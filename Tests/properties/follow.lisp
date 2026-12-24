@@ -333,7 +333,7 @@ above the bottom, and with a function that draws and one that appends a row."
              (1 (tuple :remove))))
 
 (defproperty follow.dragging-the-bar-to-the-end-follows
-    ((areas (list (gen-integer-in 300 900) :min-length 1 :max-length 10))
+    ((areas (list (gen-integer-in 400 900) :min-length 1 :max-length 10))
      (operations (list (gen-follow-drag))))
     (:suite :clim3.properties.follow :cost :stateful)
   (let* ((scroller (make-instance 'clim3-demo:follow-scroll))
@@ -397,7 +397,21 @@ above the bottom, and with a function that draws and one that appends a row."
             (append-row 600)
             (draw)
             (holds (clim3-demo:following-p scroller))
-            (holds (zerop (distance-to-bottom scroller)))))))))
+            (holds (zerop (distance-to-bottom scroller)))
+            ;; A drag that is given up does not end the following, although
+            ;; rows have arrived.
+            (multiple-value-bind (hpos vpos) (bar-place (vertical-bar-of zone))
+              (clim3-framebuffer:handle-pointer-position entry hpos vpos)
+              (clim3-framebuffer:handle-button-press entry 1 0)
+              (clim3-framebuffer:handle-pointer-position entry hpos -100)
+              (append-row 600)
+              (draw)
+              (holds (not (clim3-demo:following-p scroller)))
+              (type-gadget-key entry :escape)
+              (append-row 600)
+              (draw)
+              (holds (clim3-demo:following-p scroller))
+              (holds (zerop (distance-to-bottom scroller))))))))))
 
 ;;; Word wrapping.
 

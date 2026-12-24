@@ -184,3 +184,23 @@
 			     ,(check-level 10)
 			     (:key :left)
 			     ,(check-level 9)))))))
+
+;;; Escape undoes what dragging has done, and does not leave the demo.
+(test colors-mixer-escape
+  (flet ((find-slider (demo)
+	   (second (first (clim3-demo-colors::mixer-parts demo))))
+	 (check-red (level)
+	   (check (lambda (demo)
+		    (is (typep demo 'clim3-demo-colors:colors))
+		    (is (= level (getf (clim3-demo-colors::levels demo)
+				       (first (first clim3-demo-colors::*components*)))))
+		    (check-colors-mixture demo)))))
+    (run-script 'clim3-demo-colors:colors
+		`(,(drag-bar-event #'find-slider -1000)
+		  ,(check-red 0)
+		  ,(drag-bar-event #'find-slider 1000 :release-p nil)
+		  ,(check-red 10)
+		  (:key #\Esc)
+		  ,(check-red 0)
+		  (:release 1)
+		  ,(check-red 0)))))

@@ -82,6 +82,7 @@
    #:focus-gained #:focus-lost
    #:focus-next #:focus-previous
    #:captured-zone #:release-capture
+   #:track-pointer
    #:handle-event
    #:event-position
    #:text-ascent
@@ -256,6 +257,7 @@
    #:supply-default
    #:add-translator
    #:refresh-pointer
+   #:capture-pointer #:pointer-position
    #:add-gesture
    #:system-clipboard-text
    #:destroyed-p

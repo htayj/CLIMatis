@@ -8,7 +8,7 @@
                   in '((:home #x4a) (:page-up #x4b) (:end #x4d) (:page-down #x4e)
                        (:right #x4f) (:left #x50) (:down #x51) (:up #x52))
                 collect (cons name (logior (ash 1 30) scancode)))
-          '((:space . 32) (:tab . 9))))
+          '((:space . 32) (:tab . 9) (:escape . 27))))
 
 (defun gadget-modifiers (names)
   (loop for name in names
@@ -220,7 +220,8 @@
 (defun slider-operation-p (operation)
   (and (consp operation)
        (member (first operation)
-               '(:press-bar :press :move :release :key :set :enable :resize :lose))
+               '(:press-bar :press :move :release :key :set :enable :resize :lose
+                 :escape))
        t))
 
 (define-generator gen-slider-operation () #'slider-operation-p
@@ -233,7 +234,8 @@
              (2 (tuple :set (gen-integer-in 0 10)))
              (1 (tuple :enable (gen-boolean)))
              (1 (tuple :resize (gen-integer-in 60 300)))
-             (1 (tuple :lose))))
+             (1 (tuple :lose))
+             (1 (tuple :escape))))
 
 (defproperty gadgets.a-slider-tells-its-client
     ((step (gen-member nil 1 5/2))
@@ -245,6 +247,10 @@
          (slider nil)
          ;; The value that the client has set or has been told last.
          (known 0)
+         ;; The same, but values told during a drag count as well.
+         (heard 0)
+         ;; The value that giving up the drag restores.
+         (start 0)
          (down-p nil)
          (size 200)
          ;; True if the button was pressed inside the slider while it was
@@ -281,6 +287,8 @@
                      (multiple-value-bind (hpos vpos)
                          (zone-origin (clim3-gadgets::bar slider))
                        (if (eq orientation :horizontal) hpos vpos))))
+              (when (and (member kind '(:press-bar :press)) (not down-p))
+                (setf start before))
               (catch 'exit
                 (ecase kind
                   (:press-bar
@@ -306,11 +314,20 @@
                    (setf down-p nil
                          held-p nil)
                    (clim3-framebuffer:handle-focus-out entry))
+                  (:escape
+                   (when down-p
+                     (setf down-p nil
+                           held-p nil)
+                     (type-gadget-key entry :escape)
+                     (clim3-framebuffer:handle-button-release entry 1 0)))
                   (:key
                    (clim3:focus slider)
                    (type-gadget-key entry argument))
-                  (:set (setf (clim3-gadgets:value slider) argument
-                              known argument))
+                  (:set (unless (= argument before)
+                          (setf start argument))
+                        (setf (clim3-gadgets:value slider) argument
+                              known argument
+                              heard argument))
                   (:enable (setf (clim3-gadgets:enabled-p slider) argument))
                   (:resize (setf size argument)
                    (set-test-entry-size entry argument argument)))))
@@ -329,10 +346,18 @@
               (when (member kind '(:press :move))
                 (holds (eq (null told) (= before after)))
                 (holds (null changes)))
+              (when told
+                (setf heard (second (first told))))
+              ;; Losing the pointer, for whatever reason, is not a choice.
+              (when (and was-held-p active-p (member kind '(:lose :escape)))
+                (classify (if (= before after) :given-up-at-start :given-up))
+                (holds (null changes))
+                (holds (= after start heard))
+                (setf known after))
               (when changes
                 (holds (not (and was-held-p held-p)))
                 (setf known (second (first changes))))
-              (when (and was-down-p (member kind '(:release :lose)))
+              (when (and was-down-p (eq kind :release))
                 (classify (if changes :committed :not-committed)))
               ;; When nothing is going on, both sides know the same value.
               (unless down-p

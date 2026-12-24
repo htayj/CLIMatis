@@ -327,3 +327,21 @@ and only if a zone would get a second parent or a second place."
         (clim3:connect root port)
         (check))
       (clim3:disconnect root port))))
+
+(defproperty children.must-be-a-proper-list
+    ((count (gen-integer-in 0 6)) (end (gen-member :proper :dotted :circular))
+     (target (gen-integer-in 0 5)))
+    (:suite :clim3.properties.children)
+  (let* ((zones (loop repeat count collect (clim3:sponge)))
+         (children (copy-list zones))
+         (proper-p (or (eq end :proper) (zerop count))))
+    (unless proper-p
+      (setf (cdr (last children))
+            (if (eq end :dotted) 5 (nthcdr (mod target count) children))))
+    (if proper-p
+        (let ((found '()))
+          (clim3-ext:map-over-children (lambda (zone) (push zone found))
+                                       (clim3:vbox children))
+          (holds (null (set-exclusive-or found zones))))
+        (holds (handler-case (progn (clim3:vbox children) nil)
+                 (error () t))))))

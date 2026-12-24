@@ -217,21 +217,28 @@
       (setf (dragged-value slider) new-value)
       (value-dragged slider new-value))))
 
-;;; Dragging also ends when the slider is removed or when its window is
-;;; closed.  That is not a way of choosing a value.
-(defun in-window-p (zone)
-  (not (null (clim3-ext:parent (clim3-ext:root-zone zone)))))
+;;; If the user gives up, a client that follows the drag is told about the
+;;; old value in the same way.
+(defun abandon-value (slider value-before)
+  (let ((old-value (if (null (on-drag slider))
+		       (client-value slider)
+		       value-before)))
+    (unless (= (value slider) old-value)
+      (setf (value slider) old-value)
+      (value-dragged slider old-value))))
 
-;;; If the client is not told about the value, then the slider does not
+;;; If the client can not be told about the value, then the slider does not
 ;;; keep it.
-(defmethod stop-dragging ((slider slider))
+(defmethod stop-dragging ((slider slider) completed-p)
   (notice-client-value slider)
   (let ((value-before (shiftf (value-before slider) nil))
 	(new-value (value slider)))
-    (unless (= new-value value-before (client-value slider))
-      (if (and (active-p slider) (in-window-p slider))
-	  (value-changed slider new-value)
-	  (setf (value slider) (client-value slider))))))
+    (cond ((not (and (active-p slider) (in-window-p slider)))
+	   (setf (value slider) (client-value slider)))
+	  ((not completed-p)
+	   (abandon-value slider value-before))
+	  ((not (= new-value value-before (client-value slider)))
+	   (value-changed slider new-value)))))
 
 ;;; The bar moves so that its center is under the pointer, and it can be
 ;;; dragged from there.

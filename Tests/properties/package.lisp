@@ -48,6 +48,7 @@
     input-contexts
     pointer-documentation
     pointing
+    tracking
     focus
     scrolling
     gadgets

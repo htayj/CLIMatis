@@ -17,9 +17,7 @@
    (%orientation :initarg :orientation :reader orientation)
    ;; The distance from the start of the bar to the pointer, or NIL if
    ;; the bar is not being dragged.
-   (%grab :initform nil :accessor grab)
-   ;; The name of the button that the bar is dragged with.
-   (%drag-button :initform nil :accessor drag-button)))
+   (%grab :initform nil :accessor grab)))
 
 (defun size-along (zone orientation)
   (ecase orientation
@@ -60,21 +58,43 @@
 ;;; negative, or greater than the travel.
 (defgeneric drag-bar (control position))
 
-;;; The bar is no longer being dragged.
-(defgeneric stop-dragging (control))
+;;; The bar is no longer being dragged.  If COMPLETED-P is false, the user
+;;; has not released the button but has given up, or the pointer was lost
+;;; for some other reason.  Then the control goes back to where it was.
+(defgeneric stop-dragging (control completed-p))
 
 ;;; The button has been pressed next to the bar, at DISTANCE from the
 ;;; start of the track.
 (defgeneric press-track (control distance))
 
+(defun release-bar (control completed-p)
+  (unless (null (shiftf (grab control) nil))
+    (stop-dragging control completed-p)))
+
+(defun track-bar (control)
+  (flet ((distance (hpos vpos)
+	   (ecase (orientation control)
+	     (:horizontal hpos)
+	     (:vertical vpos))))
+    (clim3:track-pointer control
+      :relative-to (track control)
+      :motion (lambda (hpos vpos)
+		(when (and (not (null (grab control))) (operable-p control))
+		  (drag-bar control (- (distance hpos vpos) (grab control)))))
+      :end (lambda (hpos vpos)
+	     (declare (ignore vpos))
+	     (release-bar control (not (null hpos)))))))
+
 (defmethod clim3-ext:accepts-press-p ((control bar-control) event)
   (or (and (clim3:event-matches-p event :select) (operable-p control) t)
       (call-next-method)))
 
+;;; The pointer is captured first, because the client can transfer control
+;;; when it is told about a value.
 (defmethod clim3:handle-event
     ((control bar-control) (event clim3:button-press-event))
   (cond ((and (clim3:event-matches-p event :select) (operable-p control))
-	 (setf (drag-button control) (clim3:event-button event))
+	 (track-bar control)
 	 (let* ((distance (event-distance control event))
 		(start (bar-start control))
 		(grab (- distance start)))
@@ -87,28 +107,10 @@
 	(t
 	 (call-next-method))))
 
-(defmethod clim3:handle-event
-    ((control bar-control) (event clim3:motion-event))
-  (cond ((and (not (null (grab control))) (operable-p control))
-	 (drag-bar control (- (event-distance control event) (grab control)))
-	 t)
-	(t
-	 (call-next-method))))
-
-(defun release-bar (control)
-  (unless (null (shiftf (grab control) nil))
-    (stop-dragging control)))
-
-(defmethod clim3:handle-event
-    ((control bar-control) (event clim3:button-release-event))
-  (when (eq (clim3:event-button event) (drag-button control))
-    (release-bar control))
-  t)
-
-(defmethod clim3:handle-event
-    ((control bar-control) (event clim3:capture-lost-event))
-  (release-bar control)
-  t)
+;;; Dragging also ends when the control is removed or when its window is
+;;; closed.
+(defun in-window-p (zone)
+  (not (null (clim3-ext:parent (clim3-ext:root-zone zone)))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -132,6 +134,9 @@
 (defclass draggable-scrollbar (bar-control)
   ((%scroller :initarg :scroller :reader scrolled-zone)
    (%anchor :initform nil :accessor anchor)
+   ;; The scroll position when the button was pressed, or :END if the view
+   ;; was at the end.
+   (%scroll-position-before :initform 0 :accessor scroll-position-before)
    ;; The position that the bar was most recently dragged to.
    (%dragged-to :initform nil :accessor dragged-to)
    ;; What GEOMETRY returned after that.
@@ -148,7 +153,8 @@
 
 (defun interpolate-scroll-position (position anchor limit travel)
   (destructuring-bind (anchor-position . anchor-scroll-position) anchor
-    (cond ((= position anchor-position)
+    (cond ((and (= position anchor-position)
+		(or (< 0 position travel) (< travel 2)))
 	   anchor-scroll-position)
 	  ((>= position travel)
 	   limit)
@@ -163,29 +169,45 @@
 		    (round (* (- limit scroll-position) (- position middle))
 			   (- travel middle)))))))))
 
-(defmethod start-dragging ((control draggable-scrollbar) position)
+(defun set-anchor (control position)
   (setf (dragged-to control) position)
   (setf (anchor control) (cons position (scroll-position control)))
   (setf (expected-geometry control) (geometry control)))
 
+(defun scroll-along (control scroll-position)
+  (ecase (orientation control)
+    (:horizontal
+     (clim3:scroll-to (scrolled-zone control) scroll-position nil))
+    (:vertical
+     (clim3:scroll-to (scrolled-zone control) nil scroll-position))))
+
+(defmethod start-dragging ((control draggable-scrollbar) position)
+  (setf (scroll-position-before control)
+	(if (< (scroll-position control) (scroll-limit control))
+	    (scroll-position control)
+	    :end))
+  (set-anchor control position))
+
 (defmethod drag-bar ((control draggable-scrollbar) position)
   (unless (equal (geometry control) (expected-geometry control))
-    (start-dragging control (dragged-to control)))
+    (set-anchor control (dragged-to control)))
   (unless (= position (dragged-to control))
     (setf (dragged-to control) position)
-    (let ((scroll-position
-	    (interpolate-scroll-position position (anchor control)
-					 (scroll-limit control)
-					 (travel control))))
-      (ecase (orientation control)
-	(:horizontal
-	 (clim3:scroll-to (scrolled-zone control) scroll-position nil))
-	(:vertical
-	 (clim3:scroll-to (scrolled-zone control) nil scroll-position))))
+    (scroll-along control
+		  (interpolate-scroll-position position (anchor control)
+					       (scroll-limit control)
+					       (travel control)))
     (setf (expected-geometry control) (geometry control))))
 
-(defmethod stop-dragging ((control draggable-scrollbar))
-  nil)
+;;; A view that was at the end goes back to the end even if the contents
+;;; have grown, so that something that shows the newest contents goes on
+;;; doing that.
+(defmethod stop-dragging ((control draggable-scrollbar) completed-p)
+  (unless (or completed-p (not (in-window-p control)))
+    (let ((before (scroll-position-before control)))
+      (scroll-along control (if (eq before :end)
+				(scroll-limit control)
+				before)))))
 
 (defmethod press-track ((control draggable-scrollbar) distance)
   (clim3:scroll-by-units (scrolled-zone control) (orientation control) :page

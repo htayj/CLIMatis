@@ -47,6 +47,7 @@
    (:file "input-contexts")
    (:file "pointer-documentation")
    (:file "pointing")
+   (:file "tracking")
    (:file "command-table")
    (:file "key-processor")
    (:file "application")

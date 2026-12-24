@@ -181,3 +181,31 @@
 			  sum (row-major-aref mask i))
 	  do (is (< (abs (- area sum)) 1d-3)
 		 "The area of ~s is ~s and not ~s." polygon sum area))))
+
+;;; Dragging turns the polygon.  Escape turns it back, and does not leave
+;;; the demo.
+(test shapes-turn
+  (run-script
+   'clim3-demo-shapes:shapes
+   `((:call
+      ,(lambda (demo)
+	 (let ((polygon (clim3-demo-shapes::polygon demo)))
+	   (multiple-value-bind (hpos vpos) (zone-origin polygon)
+	     (let ((right (list (+ hpos 200) (+ vpos 120)))
+		   (below (list (+ hpos 120) (+ vpos 200))))
+	       (flet ((check-turn (expected)
+			(check (lambda (current)
+				 (is (eq demo current))
+				 (is (< (abs (- expected (clim3-demo-shapes::turn
+							  polygon)))
+					1d-6))
+				 (check-shapes-area demo)))))
+		 `((:move ,@right) (:press 1) (:move ,@below)
+		   ,(check-turn (/ pi 2))
+		   (:snapshot "turning")
+		   (:key #\Esc)
+		   ,(check-turn 0)
+		   (:move ,@right) (:release 1)
+		   ,(check-turn 0)
+		   (:press 1) (:move ,@below) (:release 1) (:move ,@right)
+		   ,(check-turn (/ pi 2))))))))))))

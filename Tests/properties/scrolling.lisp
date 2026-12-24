@@ -258,6 +258,9 @@ along the track: its position in the track and its size."
                        (classify :between)
                        (holds (<= (abs (- (nth-value 2 (bar-place scrollbar)) wanted))
                                   1))))))
+            (clim3-framebuffer:handle-pointer-position entry hpos (+ vpos 50))
+            (clim3-framebuffer:handle-key-press entry 27 0)
+            (holds (= before (clim3-ext:scroll-position viewport :vertical)))
             (clim3-framebuffer:handle-button-release entry 1 0)
             ;; The position grows with the distance.
             (loop for (a . position) in seen

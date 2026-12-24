@@ -24,16 +24,10 @@
 	(error "A zone was expected ~s" (car result))))
     result))
 
-;;; For now, this is a duplication of the one in Zone/zone.lisp
 (defun proper-list-p (object)
-  (let ((cells '())
-	(rest object))
-    (loop until (atom rest)
-	  do (if (member rest cells :test #'eq)
-		 (return-from proper-list-p nil)
-		 (progn (push rest cells)
-			(pop rest))))
-    (null rest)))
+  (and (listp object)
+       (handler-case (not (null (list-length object)))
+	 (type-error () nil))))
 
 (defun coerce-to-list-of-zones (thing)
   (let ((result
