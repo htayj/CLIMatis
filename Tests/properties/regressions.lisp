@@ -773,3 +773,16 @@
 
 (define-regression syntax.quotes-make-a-string.null
   syntax.quotes-make-a-string null nil "none")
+
+(define-regression pdf.paragraphs-have-the-lines-of-the-screen.several-pages
+  pdf.paragraphs-have-the-lines-of-the-screen
+  ("Wave" "in" "fjord" "Tavern" "50%" "(a)" "Wave" "λx" "<<end>>" "1,234.5" "Wave" "in"
+   "fjord" "äöü" "Tavern" "in" "50%" "Wave" "fjord" "(a)" "Tavern" "in" "Wave")
+  14 :center 120 50)
+
+(define-regression pdf.pages-are-as-high-as-their-paragraphs.two-words
+  pdf.pages-are-as-high-as-their-paragraphs ("Wave" "Wave") 6 100)
+
+(define-regression pdf.words-are-measured-with-the-fonts-of-the-port.there-and-back
+  pdf.words-are-measured-with-the-fonts-of-the-port ((:text "aaaa bbbb WAVo" 0 0)) 60
+  (nil t nil t))

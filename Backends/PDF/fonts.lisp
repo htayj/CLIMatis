@@ -163,12 +163,20 @@
      instance text)
     (nreverse result)))
 
+;;; Text that is clipped entirely, such as a line that is on another page,
+;;; would still be found by a reader that searches the page.
+(defun text-visible-p (instance)
+  (and (< *vpos* *vend*)
+       (> (+ *vpos* (clim3-fonts:ascent instance)
+	     (clim3-fonts:descent instance) 1)
+	  *vstart*)))
+
 (defmethod clim3-ext:paint-text ((port pdf-port) text text-style ink)
   (let ((instance (clim3-ext:text-style-font port text-style)))
     (cond ((not (typep instance 'clim3-truetype:font-instance))
 	   ;; The glyphs only exist as masks.
 	   (call-next-method))
-	  ((plusp (length text))
+	  ((and (plusp (length text)) (text-visible-p instance))
 	   (let* ((font (ensure-font port (clim3-truetype:font-loader instance)))
 		  (size (clim3-truetype:pixel-size instance))
 		  (glyphs (positioned-glyphs font instance size text)))

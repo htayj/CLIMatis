@@ -311,3 +311,93 @@ has only one character, because Poppler would join several of these."
                                     (clim3-pdf:with-document (port pathname) port)))
                       'error)))
     (holds (not (probe-file pathname)))))
+
+;;; Paragraphs
+
+(defun paragraph-of-words (words size align)
+  "Its natural width is that of its widest word."
+  (clim3:paragraph (printed-line words)
+                   :style (clim3:make-text-style (if (evenp size) :sans :serif) :roman size)
+                   :align align :preferred-width 0))
+
+(defun lines-on-screen (paragraph text width)
+  "The lines of PARAGRAPH, which shows TEXT, when it is WIDTH pixels wide on a
+port with pixels."
+  (let ((port (make-instance 'test-port)) (root (clim3:wrap paragraph)))
+    (clim3:connect root port)
+    (prog1 (loop for (start end) in (clim3-ext:paragraph-lines paragraph width)
+                 collect (subseq text start end))
+      (clim3:disconnect root port)
+      (setf (clim3:children root) nil))))
+
+(defun words-of-lines (lines)
+  (loop for line in lines
+        collect (remove "" (uiop:split-string line) :test #'string=)))
+
+(defproperty pdf.paragraphs-have-the-lines-of-the-screen
+    ((words (list (apply #'gen-member *printed-words*) :min-length 1 :max-length 40))
+     (size (gen-integer-in 6 20)) (align (gen-member :left :center :right))
+     (width (gen-integer-in 100 400)) (height (gen-integer-in 30 200)))
+    (:suite :clim3.properties.pdf :cost :window)
+  "No line is lost or divided between two pages, and none is on both of them. A
+paragraph that a hierarchy of the screen contains has the same lines."
+  (let* ((text (printed-line words))
+         (paragraph (paragraph-of-words words size align))
+         (lines (words-of-lines (lines-on-screen paragraph text width))))
+    (classify (if (rest lines) :several-lines :one-line))
+    (flet ((check (zone)
+             (with-pdf (pathname port :paper (list (+ width 80) (+ height 80))
+                                      :margin 40 :scale 1)
+                 (clim3-pdf:print-pages zone port)
+               (holds (equal lines (words-of-lines (text-lines (pdf-text pathname))))))))
+      (check paragraph)
+      (let ((port (make-instance 'test-port)) (root (clim3:wrap paragraph)))
+        (clim3:connect root port)
+        (let ((entry (clim3-framebuffer:find-zone-entry port root)))
+          (set-test-entry-size entry width 1000)
+          (clim3-framebuffer:update-entry entry))
+        (check root)
+        (clim3:disconnect root port)))))
+
+(defproperty pdf.pages-are-as-high-as-their-paragraphs
+    ((words (list (apply #'gen-member *printed-words*) :min-length 1 :max-length 40))
+     (size (gen-integer-in 6 20)) (width (gen-integer-in 100 400)))
+    (:suite :clim3.properties.pdf)
+  "The height is the one for the width of the page, not for the natural width."
+  (let* ((paragraph (paragraph-of-words words size :left))
+         (port (make-instance 'clim3-pdf::pdf-port :paper-width width :paper-height 1
+                                                   :margin 0 :scale 1)))
+    (clim3-pdf::call-with-layout
+     (lambda (page-width page-height)
+       (holds (= page-width width))
+       (holds (= page-height
+                 (clim3-sprawl:size (clim3-ext:vsprawl-for-width paragraph width)))))
+     paragraph port)))
+
+(defclass large-print-port (clim3-pdf::pdf-port) ()
+  (:default-initargs :paper-width 600 :paper-height 800 :margin 0 :scale 1))
+
+(defmethod clim3-ext:text-style-font ((port large-print-port) text-style)
+  (let ((style (clim3:merge-text-styles text-style)))
+    (call-next-method port (clim3:make-text-style :serif (clim3:face style)
+                                                  (* 2 (clim3:size style))))))
+
+(defproperty pdf.words-are-measured-with-the-fonts-of-the-port
+    ((items (gen-paragraph-items)) (width (gen-integer-in 0 300))
+     (large (list (gen-boolean) :min-length 1 :max-length 5)))
+    (:suite :clim3.properties.pdf)
+  "A paragraph goes from port to port. Some have other fonts and sizes."
+  (let ((screen (make-instance 'test-port))
+        (printer (make-instance 'large-print-port))
+        (paragraph (build-paragraph items))
+        (cells (paragraph-cells items)))
+    (dolist (large-p large)
+      (let* ((port (if large-p printer screen))
+             (clim3:*port* port))
+        (setf (clim3-ext:parent paragraph) port)
+        (clim3-ext:set-clients paragraph port)
+        (holds (equal (clim3-ext:paragraph-lines paragraph width)
+                      (reference-lines port cells width)))
+        (holds (= (clim3-sprawl:size (clim3-ext:vsprawl-for-width paragraph width))
+                  (reference-height port cells width)))
+        (setf (clim3-ext:parent paragraph) nil)))))
