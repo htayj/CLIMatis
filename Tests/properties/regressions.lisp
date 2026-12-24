@@ -55,16 +55,16 @@
   render.matches-reference (:bboard ((-5 0 (:brick 5 1 (:opaque 0))))) 1 1)
 
 (define-regression sprawl.tree-offsets.off-screen sprawl.tree-offsets
-  ((1 0) (7 0)) -7)
+  :vertical ((1 0) (7 0)) -7)
 
 (define-regression sprawl.tree-offsets-after-changes.insert
-  sprawl.tree-offsets-after-changes (1 1 1) ((:insert 5 0)))
+  sprawl.tree-offsets-after-changes :vertical (1 1 1) ((:insert 5 0)))
 
 (define-regression sprawl.tree-offsets-after-changes.delete
-  sprawl.tree-offsets-after-changes (1 2 3 4 5) ((:delete 0 4)))
+  sprawl.tree-offsets-after-changes :vertical (1 2 3 4 5) ((:delete 0 4)))
 
 (define-regression sprawl.tree-offsets-after-changes.change
-  sprawl.tree-offsets-after-changes (1 1 1) ((:change 5 0)))
+  sprawl.tree-offsets-after-changes :vertical (1 1 1) ((:change 5 0)))
 
 (define-regression render.paths-stay-inside-the-clipping-region.scrolled
   render.paths-stay-inside-the-clipping-region -10 -10)
@@ -93,3 +93,13 @@
 
 (define-regression children.motion-zones-work-in-a-new-window.moved
   children.motion-zones-work-in-a-new-window (:move))
+
+(define-regression sprawl.tree-offsets.horizontal sprawl.tree-offsets
+  :horizontal ((1 0) (7 0)) -7)
+
+(define-regression sprawl.tree-rows-fill-the-tree.wide sprawl.tree-rows-fill-the-tree
+  :vertical (((:sprawl 10 0 0) (:sprawl 5 0 0)) ((:sprawl 20 0 0) (:sprawl 5 0 0)))
+  30 40)
+
+(define-regression sprawl.tree-rows-fill-the-tree.one-row sprawl.tree-rows-fill-the-tree
+  :horizontal (((:sprawl 10 0 0) (:sprawl 5 0 0))) 5 40)

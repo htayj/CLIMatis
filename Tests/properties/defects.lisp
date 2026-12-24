@@ -100,3 +100,16 @@
       (clim3-ext:map-over-children
        (lambda (child) (setf (clim3-ext:parent child) zone))
        zone))))
+
+(define-planted-defect sprawl.offsets-are-vertical
+    (:suite :clim3.properties.sprawl
+     :method (clim3-layout::axis (clim3-layout::horizontal-mixin)))
+  (constantly :vertical))
+
+(define-planted-defect sprawl.rows-keep-their-natural-size
+    (:suite :clim3.properties.sprawl
+     :method (clim3-ext:impose-child-layouts (clim3-layout::leaf)))
+  (lambda (leaf)
+    (call-original leaf)
+    (let ((item (2-3-tree:item leaf)))
+      (multiple-value-call #'clim3-ext:impose-size item (clim3:natural-size item)))))

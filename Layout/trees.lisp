@@ -2,6 +2,25 @@
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
+;;; Classes VERTICAL-MIXIN and HORIZONTAL-MIXIN.
+;;;
+;;; The AXIS of a tree is the dimension in which its children follow
+;;; each other.  A tree and all of its nodes have the same axis.
+
+(defgeneric axis (zone))
+
+(defclass vertical-mixin () ())
+
+(defmethod axis ((zone vertical-mixin))
+  :vertical)
+
+(defclass horizontal-mixin () ())
+
+(defmethod axis ((zone horizontal-mixin))
+  :horizontal)
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
 ;;; Class TREE.
 ;;;
 ;;; A tree can have no children or a single child. 
@@ -84,21 +103,82 @@
     (setf (clim3-ext:hsprawl zone)
 	  (clim3:hsprawl item))))
 
+;;; The item has its natural size along the axis.  Across the axis, it
+;;; fills the tree, but it is never made smaller than its natural size.
 (defmethod clim3-ext:impose-child-layouts ((zone leaf))
-  (let ((child (2-3-tree:item zone))
-	(width (clim3:width zone))
-	(height (clim3:height zone)))
+  (let ((child (2-3-tree:item zone)))
     (clim3-ext:ensure-hsprawl-valid child)
     (clim3-ext:ensure-vsprawl-valid child)
     (setf (clim3-ext:hpos child) 0)
     (setf (clim3-ext:vpos child) 0)
-    (clim3-ext:impose-size child width height)))
+    (multiple-value-bind (width height) (clim3:natural-size child)
+      (ecase (axis zone)
+	(:vertical
+	 (clim3-ext:impose-size child (max width (clim3:width zone)) height))
+	(:horizontal
+	 (clim3-ext:impose-size child width (max height (clim3:height zone))))))))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Class INNER-NODE.
+;;;
+;;; This is the base class of the nodes that have other nodes as
+;;; children.
+
+(defclass inner-node (node)
+  ())
+
+(defun node-children (zone)
+  (let ((children '()))
+    (clim3-ext:map-over-children (lambda (child) (push child children)) zone)
+    (nreverse children)))
+
+;;; Combine SPRAWLS, which belong to the children of ZONE and to
+;;; DIMENSION.
+(defun combine-node-sprawls (zone dimension sprawls)
+  (if (eq dimension (axis zone))
+      (clim3-sprawl:combine-in-series sprawls)
+      (clim3-sprawl:combine-by-maximum sprawls)))
+
+(defmethod clim3-ext:compute-hsprawl ((zone inner-node))
+  (clim3-ext:map-over-children #'clim3-ext:ensure-hsprawl-valid zone)
+  (setf (clim3-ext:hsprawl zone)
+	(combine-node-sprawls
+	 zone :horizontal (mapcar #'clim3:hsprawl (node-children zone)))))
+
+(defmethod clim3-ext:compute-vsprawl ((zone inner-node))
+  (clim3-ext:map-over-children #'clim3-ext:ensure-vsprawl-valid zone)
+  (setf (clim3-ext:vsprawl zone)
+	(combine-node-sprawls
+	 zone :vertical (mapcar #'clim3:vsprawl (node-children zone)))))
+
+;;; Each child gets the size of ZONE across the axis, so that the size
+;;; of the tree reaches the leaves.
+(defmethod clim3-ext:impose-child-layouts ((zone inner-node))
+  (let ((position 0))
+    (clim3-ext:map-over-children
+     (lambda (child)
+       (clim3-ext:ensure-hsprawl-valid child)
+       (clim3-ext:ensure-vsprawl-valid child)
+       (multiple-value-bind (width height) (clim3:natural-size child)
+	 (ecase (axis zone)
+	   (:vertical
+	    (setf (clim3-ext:hpos child) 0)
+	    (setf (clim3-ext:vpos child) position)
+	    (clim3-ext:impose-size child (clim3:width zone) height)
+	    (incf position height))
+	   (:horizontal
+	    (setf (clim3-ext:hpos child) position)
+	    (setf (clim3-ext:vpos child) 0)
+	    (clim3-ext:impose-size child width (clim3:height zone))
+	    (incf position width)))))
+     zone)))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
 ;;; Class 2-NODE.
 
-(defclass 2-node (node 2-3-tree:2-node)
+(defclass 2-node (inner-node 2-3-tree:2-node)
   ())
 
 (defmethod clim3-ext:map-over-children (function (zone 2-node))
@@ -109,7 +189,7 @@
 ;;;
 ;;; Class 3-NODE.
 
-(defclass 3-node (node 2-3-tree:3-node)
+(defclass 3-node (inner-node 2-3-tree:3-node)
   ())
 
 (defmethod clim3-ext:map-over-children (function (zone 3-node))
@@ -197,13 +277,18 @@
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
-;;; Classes VTREE, V2-NODE, V3-NODE.
+;;; Class VTREE and the classes of its nodes.
 
-(defclass clim3:vtree (tree)
-  ())
+(defclass vleaf (vertical-mixin leaf) ())
+
+(defclass v2-node (vertical-mixin 2-node) ())
+
+(defclass v3-node (vertical-mixin 3-node) ())
+
+(defclass clim3:vtree (vertical-mixin tree) ())
 
 (defmethod 2-3-tree:leaf-class ((tree clim3:vtree))
-  'leaf)
+  'vleaf)
 
 (defmethod 2-3-tree:2-node-class ((tree clim3:vtree))
   'v2-node)
@@ -211,150 +296,26 @@
 (defmethod 2-3-tree:3-node-class ((tree clim3:vtree))
   'v3-node)
 
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
-;;; Class V2-NODE.
+;;; Class HTREE and the classes of its nodes.
 
-(defclass v2-node (2-node)
-  ())
+(defclass hleaf (horizontal-mixin leaf) ())
 
-(defmethod clim3-ext:compute-vsprawl ((zone v2-node))
-  (let ((left (2-3-tree:left zone))
-	(right (2-3-tree:right zone)))
-    (clim3-ext:ensure-vsprawl-valid left)
-    (clim3-ext:ensure-vsprawl-valid right)
-    (let ((lsprawl (clim3:vsprawl left))
-	  (rsprawl (clim3:vsprawl right)))
-      (let ((lmin (clim3-sprawl:min-size lsprawl))
-	    (lsize (clim3-sprawl:size lsprawl))
-	    (lmax (clim3-sprawl:max-size lsprawl))
-	    (rmin (clim3-sprawl:min-size rsprawl))
-	    (rsize (clim3-sprawl:size rsprawl))
-	    (rmax (clim3-sprawl:max-size rsprawl)))
-	(setf (clim3-ext:vsprawl zone)
-	      (clim3-sprawl:sprawl (+ lmin rmin)
-				   (+ lsize rsize)
-				   (if (or (null lmax) (null rmax))
-				       nil
-				       (+ lmax rmax))))))))
+(defclass h2-node (horizontal-mixin 2-node) ())
 
-(defmethod clim3-ext:compute-hsprawl ((zone v2-node))
-  (let ((left (2-3-tree:left zone))
-	(right (2-3-tree:right zone)))
-    (clim3-ext:ensure-hsprawl-valid left)
-    (clim3-ext:ensure-hsprawl-valid right)
-    (let ((lsprawl (clim3:hsprawl left))
-	  (rsprawl (clim3:hsprawl right)))
-      (let ((lmin (clim3-sprawl:min-size lsprawl))
-	    (lsize (clim3-sprawl:size lsprawl))
-	    (lmax (clim3-sprawl:max-size lsprawl))
-	    (rmin (clim3-sprawl:min-size rsprawl))
-	    (rsize (clim3-sprawl:size rsprawl))
-	    (rmax (clim3-sprawl:max-size rsprawl)))
-	(setf (clim3-ext:hsprawl zone)
-	      (clim3-sprawl:sprawl (max lmin rmin)
-				   (max lsize rsize)
-				   (if (or (null lmax) (null rmax))
-				       nil
-				       (max lmax rmax))))))))
+(defclass h3-node (horizontal-mixin 3-node) ())
 
-(defmethod clim3-ext:impose-child-layouts ((zone v2-node))
-  (let* ((left (2-3-tree:left zone))
-	 (right (2-3-tree:right zone)))
-    (clim3-ext:ensure-hsprawl-valid left)
-    (clim3-ext:ensure-vsprawl-valid left)
-    (clim3-ext:ensure-hsprawl-valid right)
-    (clim3-ext:ensure-vsprawl-valid right)
-    (multiple-value-bind (lwidth lheight) (clim3:natural-size left)
-      (multiple-value-bind (rwidth rheight) (clim3:natural-size right)
-	(setf (clim3-ext:hpos left) 0)
-	(setf (clim3-ext:vpos left) 0)
-	(clim3-ext:impose-size left lwidth lheight)
-	(setf (clim3-ext:hpos right) 0)
-	(setf (clim3-ext:vpos right) lheight)
-	(clim3-ext:impose-size right rwidth rheight)))))
+(defclass clim3:htree (horizontal-mixin tree) ())
 
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;;;
-;;; Class V3-NODE.
+(defmethod 2-3-tree:leaf-class ((tree clim3:htree))
+  'hleaf)
 
-(defclass v3-node (3-node)
-  ())
+(defmethod 2-3-tree:2-node-class ((tree clim3:htree))
+  'h2-node)
 
-(defmethod clim3-ext:compute-vsprawl ((zone v3-node))
-  (let ((left (2-3-tree:left zone))
-	(middle (2-3-tree:middle zone))
-	(right (2-3-tree:right zone)))
-    (clim3-ext:ensure-vsprawl-valid left)
-    (clim3-ext:ensure-vsprawl-valid middle)
-    (clim3-ext:ensure-vsprawl-valid right)
-    (let ((lsprawl (clim3:vsprawl left))
-	  (msprawl (clim3:vsprawl middle))
-	  (rsprawl (clim3:vsprawl right)))
-      (let ((lmin (clim3-sprawl:min-size lsprawl))
-	    (lsize (clim3-sprawl:size lsprawl))
-	    (lmax (clim3-sprawl:max-size lsprawl))
-	    (mmin (clim3-sprawl:min-size msprawl))
-	    (msize (clim3-sprawl:size msprawl))
-	    (mmax (clim3-sprawl:max-size msprawl))
-	    (rmin (clim3-sprawl:min-size rsprawl))
-	    (rsize (clim3-sprawl:size rsprawl))
-	    (rmax (clim3-sprawl:max-size rsprawl)))
-	(setf (clim3-ext:vsprawl zone)
-	      (clim3-sprawl:sprawl (+ lmin mmin rmin)
-				   (+ lsize msize rsize)
-				   (if (or (null lmax) (null mmax) (null rmax))
-				       nil
-				       (+ lmax mmax rmax))))))))
-
-(defmethod clim3-ext:compute-hsprawl ((zone v3-node))
-  (let ((left (2-3-tree:left zone))
-	(middle (2-3-tree:middle zone))
-	(right (2-3-tree:right zone)))
-    (clim3-ext:ensure-hsprawl-valid left)
-    (clim3-ext:ensure-hsprawl-valid middle)
-    (clim3-ext:ensure-hsprawl-valid right)
-    (let ((lsprawl (clim3:hsprawl left))
-	  (msprawl (clim3:hsprawl middle))
-	  (rsprawl (clim3:hsprawl right)))
-      (let ((lmin (clim3-sprawl:min-size lsprawl))
-	    (lsize (clim3-sprawl:size lsprawl))
-	    (lmax (clim3-sprawl:max-size lsprawl))
-	    (mmin (clim3-sprawl:min-size msprawl))
-	    (msize (clim3-sprawl:size msprawl))
-	    (mmax (clim3-sprawl:max-size msprawl))
-	    (rmin (clim3-sprawl:min-size rsprawl))
-	    (rsize (clim3-sprawl:size rsprawl))
-	    (rmax (clim3-sprawl:max-size rsprawl)))
-	(setf (clim3-ext:hsprawl zone)
-	      (clim3-sprawl:sprawl (max lmin mmin rmin)
-				   (max lsize msize rsize)
-				   (if (or (null lmax) (null mmax) (null rmax))
-				       nil
-				       (max lmax mmax rmax))))))))
-
-(defmethod clim3-ext:impose-child-layouts ((zone v3-node))
-  (let* ((left (2-3-tree:left zone))
-	 (middle (2-3-tree:middle zone))
-	 (right (2-3-tree:right zone)))
-    (clim3-ext:ensure-hsprawl-valid left)
-    (clim3-ext:ensure-vsprawl-valid left)
-    (clim3-ext:ensure-hsprawl-valid middle)
-    (clim3-ext:ensure-vsprawl-valid middle)
-    (clim3-ext:ensure-hsprawl-valid right)
-    (clim3-ext:ensure-vsprawl-valid right)
-    (multiple-value-bind (lwidth lheight) (clim3:natural-size left)
-      (multiple-value-bind (mwidth mheight) (clim3:natural-size middle)
-	(multiple-value-bind (rwidth rheight) (clim3:natural-size right)
-	  (setf (clim3-ext:hpos left) 0)
-	  (setf (clim3-ext:vpos left) 0)
-	  (clim3-ext:impose-size left lwidth lheight)
-	  (setf (clim3-ext:hpos middle) 0)
-	  (setf (clim3-ext:vpos middle) lheight)
-	  (clim3-ext:impose-size middle mwidth mheight)
-	  (setf (clim3-ext:hpos right) 0)
-	  (setf (clim3-ext:vpos right) (+ lheight mheight))
-	  (clim3-ext:impose-size right rwidth rheight))))))
+(defmethod 2-3-tree:3-node-class ((tree clim3:htree))
+  'h3-node)
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -393,18 +354,26 @@
 ;;; A port only lays out the zones that are visible, but the offset is
 ;;; typically wanted for a zone that is about to be scrolled into
 ;;; view.  For that reason, we lay out every zone on the path from the
-;;; tree to ZONE before we look at the positions.
+;;; tree to ZONE before we look at the positions.  The offset is along
+;;; the axis of the innermost tree that contains ZONE.
 (defmethod clim3:offset (zone)
-  (let ((path (loop for z = zone then (clim3-ext:parent z)
-		    until (typep z 'tree)
-		    collect z)))
-    (loop for z in (reverse path)
+  (let* ((path '())
+	 (tree (loop for z = zone then (clim3-ext:parent z)
+		     until (typep z 'tree)
+		     do (push z path)
+		     finally (return z))))
+    (loop for z in path
 	  do (clim3-ext:impose-child-layouts (clim3-ext:parent z))
-	  sum (clim3:vpos z))))
+	  sum (ecase (axis tree)
+		(:vertical (clim3:vpos z))
+		(:horizontal (clim3:hpos z))))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
-;;; Function VTREE (constructor).
+;;; Functions VTREE and HTREE (constructors).
 
 (defun clim3:vtree ()
   (make-instance 'clim3:vtree))
+
+(defun clim3:htree ()
+  (make-instance 'clim3:htree))

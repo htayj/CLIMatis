@@ -8,4 +8,5 @@
 	   #:max-size
 	   #:combine-in-parallel
 	   #:combine-in-series
+	   #:combine-by-maximum
 	   #:sizes-in-series))

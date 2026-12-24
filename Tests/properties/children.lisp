@@ -213,10 +213,6 @@ and only if a zone would get a second parent or a second place."
           do (holds (eq (null (pool-parent pool index))
                         (null (clim3-ext:parent zone)))))))
 
-(defun sprawl-values (sprawl)
-  (list (clim3-sprawl:min-size sprawl) (clim3-sprawl:size sprawl)
-        (clim3-sprawl:max-size sprawl)))
-
 (defun zone-sprawl-values (zone)
   (clim3-ext:ensure-hsprawl-valid zone)
   (clim3-ext:ensure-vsprawl-valid zone)

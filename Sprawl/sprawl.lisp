@@ -56,7 +56,21 @@
 			  :min-size min-size
 			  :size (max min-size (min max-size size))
 			  :max-size max-size)))))
-	   
+
+;;; Return a sprawl that is large enough for every one of SPRAWLS.  It is
+;;; for zones that all get the size of the largest one, or that do not
+;;; have to get the same size.  In contrast to COMBINE-IN-PARALLEL, no
+;;; zone is ever compressed because some other zone is smaller.
+(defun combine-by-maximum (sprawls)
+  (if (null sprawls)
+      (sprawl 0 0 nil)
+      (make-instance 'sprawl
+	:min-size (reduce #'max sprawls :key #'min-size)
+	:size (reduce #'max sprawls :key #'size)
+	:max-size (if (some #'hugep sprawls)
+		      nil
+		      (reduce #'max sprawls :key #'max-size)))))
+
 ;;; Take a list of non-negative rational numbers the sum of which is
 ;;; the integer SIZE, and return a list of integers with the same sum.
 ;;; Each number is rounded either down or up.  An integer is left
