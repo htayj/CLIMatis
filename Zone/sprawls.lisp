@@ -72,7 +72,9 @@
 
 (defun clim3-ext:ensure-hsprawl-valid (zone)
   (when (null (clim3:hsprawl zone))
-    (clim3-ext:compute-hsprawl zone)))
+    (clim3-ext:with-scale-of (zone)
+      (clim3-ext:compute-hsprawl zone))
+    (setf (hsprawl-computed-p zone) t)))
 
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -119,7 +121,9 @@
 		 (clim3-ext:vsprawl-for-width
 		  zone (clim3-sprawl:size (clim3:hsprawl zone)))))
 	  (t
-	   (clim3-ext:compute-vsprawl zone)))))
+	   (clim3-ext:with-scale-of (zone)
+	     (clim3-ext:compute-vsprawl zone))))
+    (setf (vsprawl-computed-p zone) t)))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -183,7 +187,9 @@
 	((eql width (answered-width zone))
 	 (answer zone))
 	(t
-	 (let ((vsprawl (clim3-ext:compute-vsprawl-for-width zone width)))
+	 (let ((vsprawl (clim3-ext:with-scale-of (zone)
+			  (clim3-ext:compute-vsprawl-for-width zone width))))
+	   (setf (vsprawl-computed-p zone) t)
 	   (setf (answered-width zone) width)
 	   (setf (answer zone) vsprawl)))))
 
@@ -200,12 +206,27 @@
    (%height-dependence :initform :unknown :accessor height-dependence)
    ;; The last answer of VSPRAWL-FOR-WIDTH.
    (%answered-width :initform nil :accessor answered-width)
-   (%answer :initform nil :accessor answer)))
+   (%answer :initform nil :accessor answer)
+   ;; True if the sprawl, or the last answer, comes from the methods of the
+   ;; zone and not from client code.
+   (%hsprawl-computed-p :initform nil :accessor hsprawl-computed-p)
+   (%vsprawl-computed-p :initform nil :accessor vsprawl-computed-p)))
+
+;;; The width of a text, in units, is not the same at every scale, so what
+;;; has been computed is no longer valid.
+(defmethod (setf clim3-ext:scale) :after
+    (new-scale (zone clim3-ext:sprawls-mixin))
+  (declare (ignore new-scale))
+  (when (hsprawl-computed-p zone)
+    (setf (clim3:hsprawl zone) nil))
+  (when (vsprawl-computed-p zone)
+    (setf (clim3:vsprawl zone) nil)))
 
 ;;; The height of a zone no longer depends on its width when client code
 ;;; has set its vertical sprawl.
 (defmethod (setf clim3:vsprawl) :after
     (new-vsprawl (zone clim3-ext:sprawls-mixin))
+  (setf (vsprawl-computed-p zone) nil)
   (setf (height-dependence zone) (if (null new-vsprawl) :unknown nil))
   (setf (answered-width zone) nil))
 
@@ -216,6 +237,7 @@
 (defmethod (setf clim3:hsprawl) :after
     (new-hsprawl (zone clim3-ext:sprawls-mixin))
   (declare (ignore new-hsprawl))
+  (setf (hsprawl-computed-p zone) nil)
   (when (eq (height-dependence zone) t)
     (setf (clim3:vsprawl zone) nil)))
 

@@ -24,6 +24,14 @@
       0
       (clim3-ext:baseline (clim3:children zone))))
 
+(defmethod clim3-ext:baseline ((zone clim3:scaled))
+  (let ((child (clim3:child zone)))
+    (if (null child)
+	0
+	(values (ceiling (* (clim3:scale-factor zone)
+			    (clim3-ext:with-scale-of (child)
+			      (clim3-ext:baseline child))))))))
+
 (defmethod clim3-ext:baseline ((zone clim3:pile))
   (reduce #'max (clim3:children zone)
 	  :key #'clim3-ext:baseline :initial-value 0))
@@ -95,6 +103,10 @@
 (defmethod (setf clim3-ext:client) :before (new-client (zone row))
   (unless (eq new-client (clim3-ext:client zone))
     (invalidate-row zone)))
+
+(defmethod (setf clim3-ext:scale) :before (new-scale (zone row))
+  (declare (ignore new-scale))
+  (invalidate-row zone))
 
 (defun note-row-changed (row)
   (incf (version row))

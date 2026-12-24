@@ -19,6 +19,7 @@
    #:vtree #:htree #:insert-zone #:delete-zone #:zone-count
    #:find-zone #:offset
    #:bboard #:bboard* #:at
+   #:scaled #:scale-factor
    #:wrap #:border
    #:hsnug #:vsnug
    #:pile #:pile*
@@ -102,6 +103,7 @@
    #:with-zone
    #:with-area
    #:with-position
+   #:with-pixels
    #:paint-pixel
    #:paint-mask
    #:paint-image
@@ -231,6 +233,7 @@
    #:width #:height
    #:depth
    #:set-clients
+   #:scale #:child-scale #:window-scale #:window-scale-changed #:*scale* #:with-scale-of
    #:atomic-mixin
    #:compound-mixin
    #:simple-children-mixin
@@ -280,6 +283,7 @@
    #:focused-zone
    #:map-over-zones-at-position
    #:root-zone
+   #:unit-at
    #:notify-child-position-changed
    #:notify-child-depth-changed
    #:notify-child-hsprawl-changed
@@ -316,6 +320,7 @@
    #:client
    #:parent
    #:call-with-zone #:call-with-area #:call-with-position
+   #:call-with-pixels
    #:paint
    #:appearance
    #:paint-pixel

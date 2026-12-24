@@ -18,7 +18,8 @@
 	  do (push parent zones))
     (loop for zone in zones
 	  do (when (typep zone 'clim3-ext:compound-mixin)
-	       (clim3-ext:impose-child-layouts zone)))))
+	       (clim3-port:with-root (zone)
+		 (clim3-ext:impose-child-layouts zone))))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -178,6 +179,12 @@
 	(end (max 0 (min view-size (+ position size)))))
     (values start (- end start))))
 
+;;; Return the position and the size of the units that contain an area, when
+;;; SCALE of them make one of the units that POSITION and SIZE are in.
+(defun covering-part (position size scale)
+  (let ((start (floor (* scale position))))
+    (values start (- (ceiling (* scale (+ position size))) start))))
+
 (defun clim3:scroll-into-view (zone)
   (let ((container (clim3-ext:parent zone)))
     (when (clim3:zone-p container)
@@ -192,6 +199,9 @@
 	  while (clim3:zone-p parent)
 	  do (incf hpos (clim3:hpos child))
 	     (incf vpos (clim3:vpos child))
+	     (let ((scale (clim3-ext:child-scale parent)))
+	       (setf (values hpos width) (covering-part hpos width scale)
+		     (values vpos height) (covering-part vpos height scale)))
 	     (when (typep parent 'clim3-ext:scroll-mixin)
 	       (let ((dh (scroll-dimension-into-view
 			  parent :horizontal hpos width))

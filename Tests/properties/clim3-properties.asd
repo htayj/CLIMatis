@@ -62,6 +62,7 @@
    (:file "transcript")
    (:file "buffers")
    (:file "paragraph")
+   (:file "scaled")
    (:file "pdf")
    (:file "sdl")
    (:file "update")

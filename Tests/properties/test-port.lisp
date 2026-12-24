@@ -7,7 +7,9 @@
   ((presents :initform '() :accessor test-port-presents)
    (problems :initform '() :accessor test-port-problems)
    ;; The arguments of SET-CURSOR, newest first.
-   (cursors :initform '() :accessor test-port-cursors)))
+   (cursors :initform '() :accessor test-port-cursors)
+   ;; The scale of new windows.
+   (scale :initform 1 :initarg :scale :reader test-port-scale)))
 
 (defmethod clim3-ext:set-cursor ((port test-port) window cursor)
   (push (list window cursor) (test-port-cursors port)))
@@ -20,9 +22,11 @@
 
 (defmethod clim3-framebuffer:realize-zone-entry
     ((port test-port) (entry test-entry) width height)
-  (setf (test-entry-alive entry) t
-        (clim3-framebuffer:width entry) width
-        (clim3-framebuffer:height entry) height))
+  (let ((scale (test-port-scale port)))
+    (setf (test-entry-alive entry) t
+          (clim3-framebuffer:width entry) (ceiling (* scale width))
+          (clim3-framebuffer:height entry) (ceiling (* scale height)))
+    (clim3-framebuffer:change-window-scale entry scale)))
 
 (defmethod clim3-framebuffer:destroy-zone-entry ((port test-port) (entry test-entry))
   (unless (test-entry-alive entry)

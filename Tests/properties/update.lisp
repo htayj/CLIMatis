@@ -157,6 +157,10 @@ which has no element if ARITY is :NONE and any number if it is :ANY."
 (define-update-kind :at :one (v children)
   (clim3:at (* 7 v) (* 5 v) (update-pair children)
             :halign (if (evenp v) :left :center)))
+(defparameter *update-factors* #(1 2 3/2 1/2 5/4 7/3))
+
+(define-update-kind :scaled :one (v children)
+  (clim3:scaled (aref *update-factors* v) (update-pair children)))
 (define-update-kind :square :one (v children)
   (make-instance (if (evenp v)
                      'clim3-demo-fifteen::square
@@ -944,6 +948,132 @@ is a list of a number and a variant."
           (show last t)
           (holds (eql last (clim3-gadgets:value
                             (row-part 'clim3-gadgets:slider holder)))))))))
+
+;;; A scaled zone, with another factor in each update.
+
+(defun fail-for-missing-key (warning)
+  "The harness traps errors, but not warnings."
+  (error "~A" warning))
+
+(defun scaled-origin (zone)
+  "The exact position of ZONE in the window, in pixels."
+  (loop with hpos = 0 with vpos = 0
+        for parent = (clim3-ext:parent zone)
+        while (clim3:zone-p parent)
+        do (let ((scale (clim3-ext:child-scale parent)))
+             (setf hpos (* scale (+ hpos (clim3:hpos zone)))
+                   vpos (* scale (+ vpos (clim3:vpos zone)))
+                   zone parent))
+        finally (return (list hpos vpos))))
+
+(defproperty update.scaled-zones-look-like-new-ones
+    ((descriptor (gen-update-zone 2))
+     (steps (list (tuple (gen-integer-in 0 5) (gen-update-edit)) :min-length 1 :max-length 5))
+     (memo-p (gen-boolean)))
+    (:suite :clim3.properties.update)
+  (with-update-window (holder entry)
+    (loop for (factor edit) in (cons '(0 (:nothing 0)) steps)
+          do (setf descriptor (edit-update descriptor edit))
+             (handler-bind ((clim3:missing-key #'fail-for-missing-key))
+               (update-and-compare
+                holder entry
+                (lambda ()
+                  (clim3:scaled (aref *update-factors* factor)
+                                (if memo-p
+                                    (clim3:memo-zone (:inside descriptor)
+                                      (build-update descriptor))
+                                    (build-update descriptor)))))))))
+
+;;; They have the same pixels at scale 1, but not when they are enlarged.
+(5am:test (update.a-hatch-is-not-a-tile :suite :clim3.properties.update)
+  (let ((hatch (clim3:hatch :rising clim3:+black+)))
+    (5am:is (clim3-ext:same-value-p hatch (clim3:hatch :rising clim3:+black+)))
+    (5am:is (not (clim3-ext:same-value-p hatch (clim3:tile (clim3:pixels hatch)))))))
+
+(defproperty update.another-factor-keeps-the-state
+    ((factors (list (gen-integer-in 0 5) :min-length 1 :max-length 6))
+     (scroll (gen-integer-in 1 250)) (noted (gen-integer-in 1 9))
+     (cursor (gen-integer-in 1 2)) (memo-p (gen-boolean)))
+    (:suite :clim3.properties.update)
+  (with-update-window (holder entry 300 300)
+    (let ((made 0))
+      (flet ((show (factor)
+               (handler-bind ((clim3:missing-key #'fail-for-missing-key))
+                 (clim3:update
+                  holder
+                  (flet ((content () (incf made) (update-row 1 0)))
+                    (clim3:scaled (aref *update-factors* factor)
+                                  (if memo-p (clim3:memo-zone (:row) (content)) (content))))))
+               (clim3-framebuffer:update-entry entry)
+               (check-update-hierarchy holder)))
+        (show 0)
+        (let* ((zones (zones-in 'clim3:zone holder))
+               (note (row-part 'noted-zone holder))
+               (scrolled (clim3:children (row-part 'clim3:scroll holder)))
+               (choice (row-part 'clim3-gadgets:radio-box holder)))
+          (setf (note note) noted
+                (clim3:vpos scrolled) (- scroll)
+                (clim3-gadgets::cursor choice) cursor)
+          (clim3:focus note)
+          (dolist (factor factors)
+            (show factor)
+            (holds (equal zones (zones-in 'clim3:zone holder)))
+            (holds (= (aref *update-factors* factor) (clim3-ext:scale note)
+                      (clim3-ext:scale scrolled)))
+            (holds (= noted (note note)))
+            (holds (= (- scroll) (clim3:vpos scrolled)))
+            (holds (= cursor (clim3-gadgets::cursor choice)))
+            (holds (eq note (clim3:focused-zone holder))))
+          (holds (= made (if memo-p 1 (1+ (length factors))))))))))
+
+(defproperty update.a-drag-goes-on-inside-a-scaled-zone
+    ((moves (list (tuple (gen-integer-in 0 159) (gen-integer-in 0 5) (gen-integer-in 0 5))
+                  :max-length 6))
+     (first (gen-integer-in 0 5)) (last (gen-integer-in 0 5)))
+    (:suite :clim3.properties.update)
+  (with-update-window (holder entry)
+    (flet ((make-zone (factor variant)
+             (clim3:scaled
+              (aref *update-factors* factor)
+              (clim3:vbox*
+               (clim3:brick 10 (1+ variant))
+               (clim3:keyed :text (update-text variant))
+               (clim3:keyed :slider
+                            (clim3-gadgets:slider :min 0 :max 100 :value variant
+                                                  :on-change (teller :slider variant)))))))
+      (flet ((show (factor variant)
+               (clim3:update holder (make-zone factor variant))
+               (clim3-framebuffer:update-entry entry)
+               (check-update-hierarchy holder)))
+        (show first 0)
+        (let* ((slider (row-part 'clim3-gadgets:slider holder))
+               (port (clim3-ext:parent holder))
+               (scale (clim3-ext:scale slider)))
+          (multiple-value-bind (hpos vpos)
+              (values-list (loop for size in (list 30 (floor (clim3:height slider) 2))
+                                 for start in (scaled-origin slider)
+                                 collect (floor (+ start (* scale size)))))
+            (clim3-framebuffer:handle-pointer-position entry hpos vpos)
+            (clim3-framebuffer:handle-button-press entry 1 0)
+            (holds (eq slider (clim3:captured-zone port)))
+            (loop for (position factor variant) in moves
+                  do (clim3-framebuffer:handle-pointer-position entry position vpos)
+                     (let ((value (clim3-gadgets:value slider)))
+                       (show factor variant)
+                       (holds (eq slider (row-part 'clim3-gadgets:slider holder)))
+                       (holds (eq slider (clim3:captured-zone port)))
+                       (holds (= (aref *update-factors* factor) (clim3-ext:scale slider)))
+                       ;; The pointer rests where another value can be now.
+                       (holds (<= 0 (clim3-gadgets:value slider) 100))
+                       (when (= (aref *update-factors* factor) scale)
+                         (holds (eql value (clim3-gadgets:value slider))))
+                       (setf scale (aref *update-factors* factor))))
+            (clim3-framebuffer:handle-button-release entry 1 0)
+            (holds (null (clim3:captured-zone port)))
+            (clim3-framebuffer:handle-pointer-leave entry)
+            (clim3-framebuffer::set-focus entry nil)
+            (update-and-compare holder entry (lambda () (make-zone last last)))
+            (holds (eq slider (row-part 'clim3-gadgets:slider holder)))))))))
 
 ;;; The warning about keys: once for each zone whose children lose their state,
 ;;; and never when all have keys, when none has any state, or when none moves.

@@ -102,10 +102,11 @@
 			   (* alpha (ldb (byte 8 position) argb))))
 	    (setf (aref channels row column 3) alpha)))))))
 
-(defun scale-rows (channels width)
-  (declare (type (simple-array double-float (* * 4)) channels))
+(defun scale-rows (channels weights)
+  (declare (type (simple-array double-float (* * 4)) channels)
+	   (type simple-vector weights))
   (let* ((height (array-dimension channels 0))
-	 (weights (scaling-weights (array-dimension channels 1) width))
+	 (width (length weights))
 	 (result (make-array (list height width 4)
 			     :element-type 'double-float)))
     (dotimes (row height result)
@@ -160,9 +161,33 @@
 	 (error "An image without pixels can not be scaled to ~d by ~d pixels."
 		width height))
 	(t
-	 (pack-channels
-	  (transpose
-	   (scale-rows
-	    (transpose
-	     (scale-rows (premultiplied-channels pixels) width))
-	    height))))))
+	 (destructuring-bind (source-height source-width)
+	     (array-dimensions pixels)
+	   (resample pixels
+		     (scaling-weights source-width width)
+		     (scaling-weights source-height height))))))
+
+;;; Return an image with an element for each element of ROW-WEIGHTS and of
+;;; COLUMN-WEIGHTS.
+(defun resample (pixels column-weights row-weights)
+  (pack-channels
+   (transpose
+    (scale-rows
+     (transpose (scale-rows (premultiplied-channels pixels) column-weights))
+     row-weights))))
+
+;;; Return a list that identifies the contents of PIXELS.  The array
+;;; itself can not be used, because client code can reuse it.
+(defun image-key (pixels)
+  (declare (type (simple-array (unsigned-byte 32) (* *)) pixels)
+	   (optimize speed)
+	   (sb-ext:muffle-conditions sb-ext:compiler-note))
+  (let ((a #xcbf29ce484222325)
+	(b 0))
+    (declare (type (unsigned-byte 64) a b))
+    (dotimes (i (array-total-size pixels))
+      (let ((pixel (row-major-aref pixels i)))
+	(setf a (ldb (byte 64 0) (* (logxor a pixel) #x100000001b3))
+	      b (ldb (byte 64 0)
+		     (+ (* b #x9e3779b97f4a7c15) pixel 1)))))
+    (list (array-dimensions pixels) a b)))

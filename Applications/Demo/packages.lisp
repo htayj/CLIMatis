@@ -89,6 +89,10 @@
   (:use #:common-lisp #:clim3-demo)
   (:export #:text))
 
+(defpackage #:clim3-demo-scaling
+  (:use #:common-lisp #:clim3-demo)
+  (:export #:scaling))
+
 (defpackage #:clim3-demo-transcript
   (:use #:common-lisp #:clim3-demo)
   (:export #:transcript))

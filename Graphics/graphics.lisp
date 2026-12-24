@@ -5,11 +5,14 @@
 ;;; Image zone.
 ;;;
 ;;; An image zone has individual color and alpha values for each
-;;; pixel.  The array that it is created from is copied.
+;;; pixel.  The array that it is created from is copied.  There is one
+;;; pixel for each unit of the zone.  When the zone is scaled, it is painted
+;;; from the original image, which can have more.
 
 (defclass clim3:image (clim3:standard-zone
 		       clim3-ext:atomic-mixin)
-  ((%pixels :initarg :pixels :reader clim3:pixels)))
+  ((%pixels :initarg :pixels :reader clim3:pixels)
+   (%source :initform nil :initarg :source :reader source)))
 
 ;;; If only one of WIDTH and HEIGHT is given, then the image keeps its
 ;;; proportions.
@@ -19,6 +22,7 @@
       (flet ((proportional (size other-size other-source-size)
 	       (max 1 (round (* size other-size) other-source-size))))
 	(make-instance 'clim3:image
+	  :source source
 	  :pixels
 	  (cond ((and (null width) (null height))
 		 source)
@@ -31,15 +35,24 @@
 		(t
 		 (clim3-color:scale-image-array source width height))))))))
 
-(defmethod initialize-instance :after ((zone clim3:image) &key pixels)
+(defmethod initialize-instance :after ((zone clim3:image) &key pixels source)
   (let ((copy (clim3-color:copy-image-array pixels)))
     (setf (slot-value zone '%pixels) copy)
+    (setf (slot-value zone '%source)
+	  (if (or (null source) (eq source pixels))
+	      copy
+	      (clim3-color:copy-image-array source)))
     (destructuring-bind (height width) (array-dimensions copy)
       (setf (clim3:hsprawl zone) (clim3-sprawl:sprawl width width width)
 	    (clim3:vsprawl zone) (clim3-sprawl:sprawl height height height)))))
 
 (defmethod clim3-ext:paint ((zone clim3:image))
-  (clim3:paint-image (clim3:pixels zone)))
+  (let ((pixels (clim3:pixels zone)))
+    (if (= clim3-ext:*scale* 1)
+	(clim3:paint-image pixels)
+	(clim3:paint-image (source zone)
+			   :width (array-dimension pixels 1)
+			   :height (array-dimension pixels 0)))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;

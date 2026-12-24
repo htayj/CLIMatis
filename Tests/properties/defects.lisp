@@ -1062,6 +1062,84 @@
              (funcall function top bottom))
            zone top)))
 
+(define-planted-defect scaled.sizes-are-rounded-and-not-edges
+    (:suite :clim3.properties.scaled :function clim3-port::call-with-clipped-area)
+  (lambda (thunk hpos vpos width height)
+    (let ((scale clim3-ext:*scale*))
+      (call-original thunk hpos vpos
+                     (/ (round (* scale width)) scale)
+                     (/ (round (* scale height)) scale)))))
+
+(define-planted-defect scaled.the-pointer-is-at-the-corner-of-a-pixel
+    (:suite :clim3.properties.scaled :function clim3-port:scale-place)
+  (lambda (place scale)
+    (/ place scale)))
+
+(define-planted-defect scaled.inside-gets-whole-units
+    (:suite :clim3.properties.scaled :function clim3-input::visited-at-position-p)
+  (lambda (zone hpos vpos)
+    (call-original zone (clim3-ext:unit-at hpos) (clim3-ext:unit-at vpos))))
+
+(define-planted-defect scaled.old-measures-are-kept
+    (:suite :clim3.properties.scaled
+     :method ((setf clim3-ext:scale) :after (t clim3-ext:sprawls-mixin)))
+  (constantly nil))
+
+(define-planted-defect scaled.fonts-are-not-scaled
+    (:suite :clim3.properties.scaled :function clim3-fonts:text-style-to-font)
+  (lambda (style &optional scale)
+    (declare (ignore scale))
+    (call-original style 1)))
+
+(define-planted-defect scaled.lines-keep-their-thickness
+    (:suite :clim3.properties.scaled :function clim3-rendering:scale-line-style)
+  (lambda (line-style factor)
+    (declare (ignore factor))
+    line-style))
+
+(define-planted-defect scaled.hatches-are-enlarged
+    (:suite :clim3.properties.scaled
+     :method (clim3-color:tile-part (clim3:hatch t t t t t)))
+  (lambda (tile step left top width height)
+    (let* ((first-column (floor left))
+           (first-row (floor top))
+           (pixels (call-original tile 1 first-column first-row
+                                  (+ 2 (ceiling (* step width)))
+                                  (+ 2 (ceiling (* step height)))))
+           (result (make-array (list height width) :element-type '(unsigned-byte 32))))
+      (dotimes (row height result)
+        (dotimes (column width)
+          (setf (aref result row column)
+                (aref pixels
+                      (- (floor (+ top (* step row))) first-row)
+                      (- (floor (+ left (* step column))) first-column))))))))
+
+(define-planted-defect scaled.a-child-exceeds-its-limit
+    (:suite :clim3.properties.scaled :function clim3-layout::scaled-child-size)
+  (lambda (zone sprawl size)
+    (declare (ignore sprawl))
+    (values (ceiling size (clim3:scale-factor zone)))))
+
+(define-planted-defect scaled.lines-are-not-closed-up
+    (:suite :clim3.properties.scaled :function clim3-text::closing-shifts)
+  (lambda (paragraph start count excess origins)
+    (declare (ignore paragraph start excess origins))
+    (make-array count :initial-element 0)))
+
+(define-planted-defect scaled.words-are-measured-at-the-scale
+    (:suite :clim3.properties.scaled :function clim3-text::unscaled-metrics)
+  (lambda (port style)
+    (clim3-fonts:font-metrics port style)))
+
+(define-planted-defect scaled.zones-do-not-hear-about-the-window
+    (:suite :clim3.properties.scaled :function clim3-ext:window-scale-changed)
+  (constantly nil))
+
+(define-planted-defect pdf.the-scale-of-the-window-is-printed
+    (:suite :clim3.properties.pdf :function clim3-pdf::add-page)
+  (lambda (zone port width top bottom reduction)
+    (call-original zone port width top bottom (* reduction (clim3-ext:scale zone)))))
+
 (define-planted-defect update.old-zones-keep-their-slots
     (:suite :clim3.properties.update :function clim3-update::copy-slots)
   (lambda (old new)
@@ -1133,6 +1211,30 @@
      :method (clim3-ext:appearance (clim3-text::row)))
   (lambda (row)
     (clim3-text::version row)))
+
+(define-planted-defect update.the-factor-is-not-passed-on
+    (:suite :clim3.properties.update :method (clim3-ext:take-over (clim3:scaled t)))
+  (constantly nil))
+
+(define-planted-defect update.the-scale-counts-as-state
+    (:suite :clim3.properties.update :method (clim3-ext:stateful-p (t t)))
+  (lambda (old new)
+    (or (/= (clim3-ext:scale old) (clim3-ext:scale new))
+        (call-original old new))))
+
+(define-planted-defect scaled.thin-areas-get-no-pixel
+    (:suite :clim3.properties.scaled :function clim3-port::without-pixels-p)
+  (constantly nil))
+
+(define-planted-defect scaled.thin-zones-are-painted-over
+    (:suite :clim3.properties.scaled :function clim3-paint::thin-p)
+  (constantly nil))
+
+(define-planted-defect scaled.lines-outside-a-view-are-visible
+    (:suite :clim3.properties.scaled :function clim3-port::clip-extent)
+  (lambda (start end clip-start clip-end exact-start exact-end)
+    (declare (ignore exact-start exact-end))
+    (call-original start end clip-start clip-end (1- clip-start) (1+ clip-end))))
 
 (define-planted-defect pixels.the-zone-is-first-laid-out-larger
     (:suite :clim3.properties.pixels :function clim3-framebuffer::transparent-pixels)
