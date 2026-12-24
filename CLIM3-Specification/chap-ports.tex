@@ -19,7 +19,8 @@ class of ports on the following generic functions:
 \item \code{make-port}, \code{connect}, \code{disconnect},
   \code{destroy-port}, \code{process-events}, \code{event-loop},
   \code{call-in-event-loop}, \code{captured-zone},
-  \code{release-capture}, and \code{clipboard}.
+  \code{release-capture}, \code{clim3-ext:capture-pointer},
+  \code{clim3-ext:pointer-position}, and \code{clipboard}.
 \item \code{clim3-ext:notify-child-hsprawl-changed},
   \code{clim3-ext:notify-child-vsprawl-changed},
   \code{clim3-ext:notify-child-position-changed}, and
@@ -35,7 +36,8 @@ A backend that subclasses \code{clim3-framebuffer:framebuffer-port}
 \seesec{sec-ports-framebuffer} inherits default methods for
 \code{connect}, \code{disconnect}, \code{destroy-port},
 \code{process-events}, \code{event-loop}, \code{call-in-event-loop},
-\code{captured-zone}, \code{release-capture}, \code{clipboard},
+\code{captured-zone}, \code{release-capture}, \code{clim3-ext:capture-pointer},
+\code{clim3-ext:pointer-position}, \code{clipboard},
 \code{clim3-ext:repaint}, \code{clim3-ext:post-event},
 \code{clim3-ext:next-event}, \code{clim3-ext:event-queue},
 \code{clim3-ext:refresh-pointer}, \code{clim3-ext:destroyed-p},
@@ -50,7 +52,8 @@ zone-entry generic functions, and optionally
 The event loop of a port is responsible for dispatching decoded
 \code{event} objects via \code{handle-event} (with fallback to the
 global key and button handlers), running due timers, updating
-highlighting via \code{clim3-ext:find-sensitive-zone}, calling
+highlighting via \code{clim3-ext:find-sensitive-zone}, reporting the
+path and results to \code{clim3-ext:note-sensitive-zone}, calling
 \code{enter} and \code{leave} on \code{visit} zones, and calling the
 handler of each \code{motion} zone.
 
@@ -108,7 +111,7 @@ Return \emph{true} if \code{port} has been destroyed.
 \Defun {clim3-ext:register-display-server} {name priority available-p}
 
 Make the backend that is designated by the keyword symbol \code{name}
-known to \code{make-port}.\mfigDisplayServerSelect[-5.5cm]{}  The argument
+known to \code{make-port}.\mfigDisplayServerSelect{}  The argument
 \code{available-p} is a function without parameters that returns
 \emph{true} if a port of that kind can currently be made.  Unless the
 environment variable \texttt{CLIM3\_DISPLAY\_SERVER} is set
@@ -240,7 +243,7 @@ The event loop of a framebuffer port calls the following functions:
 \Defun {clim3-framebuffer:update-entry} {entry \key force}
 
 Lay out the zone hierarchy, and then paint and present it if it has
-changed.\mfigFramebufferUpdate[-3.8cm]{}  If \code{force} is \emph{true}, it
+changed.\mfigFramebufferUpdate[-5.8cm]{}  If \code{force} is \emph{true}, it
 is presented even if it has not changed.
 
 \Defun {clim3-framebuffer:update-entries} {port \key force}
@@ -267,8 +270,11 @@ Handle the fact that the pointer has left the window.
 
 Decode and offer a \code{button-press-event} or
 \code{button-release-event}, managing pointer capture and falling back
-to \code{*button-handler*} when unhandled (except that a release
-during capture is offered only to the captured zone).
+to \code{*button-handler*} when unhandled.  For an uncaptured press,
+bind \code{clim3-ext:*pointed-zone*} and consult
+\code{clim3-ext:accepts-press-p} before calling \code{handle-event}.
+During capture only the capture client receives these events.
+\seesec{sec-input-capture}
 
 \Defun {clim3-framebuffer:handle-scroll} {entry dx dy modifiers \newline
   \key hsteps vsteps}
@@ -283,9 +289,9 @@ Offer a \code{scroll-event}; if unhandled, translate integer steps
 \Defun {clim3-framebuffer:handle-key-release} {entry key-code \newline
   modifiers}
 
-Offer a \code{key-press-event} or \code{key-release-event} along the
-focus path, handling \code{Tab}/\code{Shift+Tab} focus traversal, then
-\code{*application*}, and finally \code{*key-handler*}.
+Consume a press that aborts capture and its repeats.  Otherwise try
+the focus path, \code{Tab}/\code{Shift+Tab} traversal,
+\code{*application*}, then \code{*key-handler*}.
 
 \Defun {clim3-framebuffer:handle-resize} {entry width height}
 
@@ -378,7 +384,7 @@ style.
 \Defgeneric {text-descent} {port text-style string}
 
 Return the number of pixels that the ink of \code{string} extends
-above and below the baseline.\mfigTextMetricsInk[-3.2cm]{}  The default methods call
+above and below the baseline.\mfigTextMetricsInk[-5.4cm]{}  The default methods call
 \code{text-ink-extents}.
 
 \section{Fonts}
