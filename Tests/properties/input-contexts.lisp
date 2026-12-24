@@ -221,8 +221,10 @@ Return NIL if FUNCTION returns."
              (open (open-requests requests))
              (contexts (request-objects open))
              (zone (make-instance 'gem-area :gem object :type label))
+             (before (copy-list clim3-presentation::*translators*))
              (applicable (clim3:applicable-translators zone contexts gesture)))
         (classify (min 2 (length applicable)))
+        (holds (equal clim3-presentation::*translators* before))
         (holds (equal (loop for (translator . context) in applicable
                             collect (list (clim3:translator-name translator)
                                           (first (nth (position context contexts) open))))

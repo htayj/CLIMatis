@@ -568,3 +568,9 @@
 
 (define-regression path.containment-agrees-with-the-pixels.no-width
   path.containment-agrees-with-the-pixels ((:arc 2 2 0 3 -4 0)) :nonzero)
+
+(define-regression input-contexts.translators-match-reference.registry-is-kept
+  input-contexts.translators-match-reference
+  ((creature creature :select 0 nil 5) (creature integer :select 1 t :action)
+   (creature creature :select 0 nil 5))
+  ((integer nil)) 0 t)
