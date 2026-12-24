@@ -60,9 +60,22 @@
   (:default-initargs :hsprawl (clim3-sprawl:sprawl 0 0 nil)
 		     :vsprawl (clim3-sprawl:sprawl 0 0 nil)))
 
-(defclass vbar (bar) ())
+;;; The size of a scrollbar in the fixed dimension.
+(defparameter *scrollbar-thickness* 13)
 
-(defclass hbar (bar) ())
+;;; The smallest length of a bar.  A bar that is shorter than three
+;;; times its thickness is not painted at all.
+(defparameter *smallest-bar-length* (* 3 *scrollbar-thickness*))
+
+(defclass vbar (bar)
+  ()
+  (:default-initargs
+   :vsprawl (clim3-sprawl:sprawl *smallest-bar-length* *smallest-bar-length* nil)))
+
+(defclass hbar (bar)
+  ()
+  (:default-initargs
+   :hsprawl (clim3-sprawl:sprawl *smallest-bar-length* *smallest-bar-length* nil)))
 
 (defmethod clim3-ext:paint ((zone vbar))
   (paint-bar zone (clim3-gadgets:foreground-color clim3-gadgets:*theme*) t t))
@@ -94,7 +107,7 @@
 
 (defmethod initialize-instance :after
     ((zone vscrollbar) &key scroller &allow-other-keys)
-  (let* ((vbrick (clim3:hbrick 13))
+  (let* ((vbrick (clim3:hbrick *scrollbar-thickness*))
 	 (vbar (make-instance 'vbar))
 	 (abstract-scrollbar (clim3:vscrollbar scroller vbar))
 	 (vditch (make-instance 'vditch)))
@@ -107,7 +120,7 @@
 
 (defmethod initialize-instance :after
     ((zone hscrollbar) &key scroller &allow-other-keys)
-  (let* ((hbrick (clim3:vbrick 13))
+  (let* ((hbrick (clim3:vbrick *scrollbar-thickness*))
 	 (hbar (make-instance 'hbar))
 	 (abstract-scrollbar (clim3:hscrollbar scroller hbar))
 	 (hditch (make-instance 'hditch)))
