@@ -6,7 +6,7 @@
 ;;; ordinary output functions to a stream.
 
 (define-demo transcript
-    ((%transcript :initform (clim3:transcript :color *ink*)
+    ((%transcript :initform (clim3:transcript :color *ink* :wrap t)
 		  :reader transcript-zone)
      (%output :accessor output)
      (%scroller :accessor scroller))
@@ -27,12 +27,8 @@
 
 ;;; Move the transcript so that its last line is visible.
 (defun show-end (demo)
-  (let ((zone (transcript-zone demo)))
-    (clim3-ext:ensure-hsprawl-valid zone)
-    (clim3-ext:ensure-vsprawl-valid zone)
-    (setf (clim3:vpos zone)
-	  (min 0 (- (clim3:height (scroller demo))
-		    (nth-value 1 (clim3:natural-size zone)))))))
+  (setf (clim3:vpos (transcript-zone demo))
+	(bottom-position (scroller demo))))
 
 (defparameter *bold* (clim3:make-text-style nil :bold nil))
 
@@ -99,7 +95,7 @@
 (clim3:define-command write-long-line ()
   (let* ((demo (current-demo))
 	 (stream (output demo)))
-    (format stream "~&A line that is too long is not wrapped:~{ ~r~}.~%"
+    (format stream "~&A line that is too long is wrapped:~{ ~r~}.~%"
 	    (loop for n from 1 to 60 collect n))
     (show-end demo)))
 
@@ -113,7 +109,8 @@
     (format stream "This text was written using FORMAT.~%")
     (format stream "The value of ~s is ~s.~%"
 	    '(expt 2 100) (expt 2 100)))
-  (setf (scroller demo) (clim3:scroll (transcript-zone demo)))
+  (setf (scroller demo)
+	(make-instance 'follow-scroll :children (transcript-zone demo)))
   (clim3:border
    16
    (clim3:vbox*

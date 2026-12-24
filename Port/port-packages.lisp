@@ -12,5 +12,13 @@
    #:map-over-due-timers
    #:client
    #:tag
+   #:clipping-port
+   #:known-font-metrics
+   #:*hpos* #:*vpos* #:*hstart* #:*vstart* #:*hend* #:*vend*
+   #:*zone-hpos* #:*zone-vpos*
+   #:call-with-clipped-area
+   #:with-entire-array
+   #:layout-visible-zones
+   #:connected-port
    ))
   

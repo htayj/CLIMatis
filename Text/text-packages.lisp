@@ -6,5 +6,6 @@
    #:chars
    #:line
    #:line-string
+   #:map-over-lines
    #:text-output-stream
    ))

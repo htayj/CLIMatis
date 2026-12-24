@@ -15,4 +15,16 @@
            #:text-width
            #:text-ink-extents
            #:text-prefix-length
+           #:font-metrics
+           #:metrics-ascent
+           #:metrics-depth
+           #:space-width
+           #:next-space-width
+           #:character-metrics
+           #:word-metrics
+           #:word-lead
+           #:word-width
+           #:word-trail
+           #:word-left-overhang
+           #:word-right-overhang
            #:glyphs-string))

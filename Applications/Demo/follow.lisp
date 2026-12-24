@@ -19,16 +19,18 @@
 ;;; to the end, the view goes to the bottom, however many rows have been
 ;;; added since the button was pressed.
 ;;;
-;;; The rows can be any zones.  A row whose height depends on its width
-;;; has a method on FIT-ROW.  Only the last row may change its height,
-;;; except when the width changes.
+;;; The rows can be any zones.  Each is as wide as the view, and has the
+;;; height that it needs for that width.  Only the last row may change
+;;; its height, except when the width changes.
 
 (defclass follow-scroll (clim3:scroll clim3:visit)
   ((%following-p :initform t :accessor following-p)
    ;; The number of rows added since the view was locked.
    (%unseen-count :initform 0 :accessor unseen-count)
-   ;; The width that the rows have been told to fit in, or NIL.
+   ;; The width of the rows, or NIL before the first layout.
    (%row-width :initform nil :accessor row-width)
+   ;; What stays at the top of the view when the width changes, or NIL.
+   (%anchor :initform nil :accessor anchor)
    ;; The number of rows that have been removed.  A row is identified by
    ;; the number of rows that were added before it.
    (%removed-count :initform 0 :accessor removed-count)
@@ -39,26 +41,23 @@
 (defun rows-of (scroller)
   (clim3:children scroller))
 
-;;; Have ROW choose its height so that it fits in WIDTH, and record
-;;; both by calling SET-ROW-SIZE.
-(defgeneric fit-row (row width)
-  (:method (row width)
-    (declare (ignore row width))
-    nil))
+;;; The rows are as wide as the view.
+(defmethod clim3-ext:scrollable-p ((scroller follow-scroll) orientation)
+  (eq orientation :vertical))
 
-(defun set-row-size (row width height)
-  (setf (clim3:hsprawl row) (clim3-sprawl:sprawl width width width))
-  (setf (clim3:vsprawl row) (clim3-sprawl:sprawl height height height)))
-
-(defun natural-height (zone)
-  (clim3-ext:ensure-vsprawl-valid zone)
-  (clim3-sprawl:size (clim3:vsprawl zone)))
+;;; Return the height that ZONE, which is a row or all rows, has when it
+;;; is as wide as the view.
+(defun row-height (scroller zone)
+  (if (null (row-width scroller))
+      0
+      (clim3-sprawl:size
+       (clim3-ext:vsprawl-for-width zone (row-width scroller)))))
 
 ;;; The position of the rows for which the last row is at the bottom of
 ;;; the view, or at its place below the others if there is room for all
 ;;; of them.
 (defun bottom-position (scroller)
-  (min 0 (- (clim3:height scroller) (natural-height (rows-of scroller)))))
+  (min 0 (- (clim3:height scroller) (row-height scroller (rows-of scroller)))))
 
 (defun move-rows-to (scroller position)
   (let* ((bottom (bottom-position scroller))
@@ -66,33 +65,28 @@
     (setf (clim3-ext:vpos (rows-of scroller)) position)
     (setf (following-p scroller) (= position bottom))
     (when (following-p scroller)
+      (setf (anchor scroller) nil)
       (setf (unseen-count scroller) 0))))
 
 (defmethod clim3-ext:notify-child-position-changed :after
     (child (scroller follow-scroll))
   (setf (gesture scroller) nil)
+  (setf (anchor scroller) nil)
   (move-rows-to scroller (clim3:vpos child)))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
 ;;; Changing the rows.
 
-;;; Give ROW the height that it needs.  This function must be called
-;;; when the contents of a row have changed.
-(defun refit-row (scroller row)
-  (unless (null (row-width scroller))
-    (fit-row row (row-width scroller))))
-
 (defun append-row (scroller row)
   (let ((rows (rows-of scroller)))
-    (refit-row scroller row)
     (clim3:insert-zone rows row (clim3:zone-count rows))
     (unless (following-p scroller)
       (incf (unseen-count scroller)))))
 
 (defun remove-oldest-row (scroller)
   (let* ((rows (rows-of scroller))
-	 (height (natural-height (clim3:find-zone rows 0)))
+	 (height (row-height scroller (clim3:find-zone rows 0)))
 	 (position (min 0 (+ (clim3:vpos rows) height))))
     (clim3:delete-zone rows 0)
     (incf (removed-count scroller))
@@ -129,32 +123,76 @@
 		   (setf high middle))))
     (clim3:find-zone rows low)))
 
-(defun fit-all-rows (scroller width)
-  (let ((rows (rows-of scroller)))
-    (setf (row-width scroller) width)
-    (dotimes (index (clim3:zone-count rows))
-      (fit-row (clim3:find-zone rows index) width))))
+;;; Return the first paragraph in ZONE, or NIL if there is none.
+(defun find-paragraph (zone)
+  (labels ((search-zone (zone)
+	     (when (typep zone 'clim3:paragraph)
+	       (return-from find-paragraph zone))
+	     (clim3-ext:map-over-children #'search-zone zone)))
+    (search-zone zone)
+    nil))
 
-;;; Make the rows fit in WIDTH.  The row at the top of the view stays
-;;; there.
+;;; An anchor is a line of a paragraph, given by the index of its first
+;;; character, or a row, for which INDEX is NIL.  HIDDEN is the number of
+;;; pixels of it that are above the view.
+(defstruct (anchor (:constructor make-anchor (zone index hidden)))
+  zone index hidden)
+
+(defun find-anchor (scroller)
+  (let* ((row (top-row scroller))
+	 (paragraph (find-paragraph row))
+	 (zone (or paragraph row))
+	 (distance (- (+ (clim3:vpos (rows-of scroller))
+			 (clim3:offset zone)))))
+    (if (null paragraph)
+	(make-anchor row nil distance)
+	(let ((index (clim3-ext:paragraph-index-at paragraph 0 distance)))
+	  (make-anchor paragraph index
+		       (- distance
+			  (nth-value 1 (clim3-ext:paragraph-index-position
+					paragraph index))))))))
+
+;;; Return the position of the rows for which ANCHOR is at the top of the
+;;; view.
+(defun anchored-position (scroller anchor)
+  (let* ((zone (anchor-zone anchor))
+	 (offset (clim3:offset zone)))
+    (multiple-value-bind (hpos vpos height)
+	(if (null (anchor-index anchor))
+	    (values 0 0 (row-height scroller zone))
+	    (clim3-ext:paragraph-index-position zone (anchor-index anchor)))
+      (declare (ignore hpos))
+      (- (+ offset vpos (max 0 (min (anchor-hidden anchor) (1- height))))))))
+
+(defun inside-p (zone ancestor)
+  (loop for z = zone then (clim3-ext:parent z)
+	while (clim3:zone-p z)
+	  thereis (eq z ancestor)))
+
+;;; Give the rows a new width.  What is at the top of the view stays
+;;; there, also when the width changes several times before the view is
+;;; moved.
 (defun change-row-width (scroller width)
-  (if (following-p scroller)
-      (fit-all-rows scroller width)
-      (let* ((rows (rows-of scroller))
-	     (row (top-row scroller))
-	     (hidden (- (+ (clim3:vpos rows) (clim3:offset row)))))
-	(fit-all-rows scroller width)
-	(setf (clim3-ext:vpos rows)
-	      (- (+ (clim3:offset row)
-		    (max 0 (min hidden (1- (natural-height row))))))))))
+  (let ((rows (rows-of scroller)))
+    (cond ((following-p scroller)
+	   (setf (row-width scroller) width))
+	  (t
+	   (when (or (null (anchor scroller))
+		     (not (inside-p (anchor-zone (anchor scroller)) rows)))
+	     (setf (anchor scroller) (find-anchor scroller)))
+	   (setf (row-width scroller) width)
+	   (clim3-ext:impose-size rows width (row-height scroller rows))
+	   (setf (clim3-ext:vpos rows)
+		 (anchored-position scroller (anchor scroller)))))))
 
 (defmethod clim3-ext:impose-child-layouts ((scroller follow-scroll))
   (let ((rows (rows-of scroller))
 	(width (clim3:width scroller)))
+    (clim3-ext:ensure-hsprawl-valid rows)
     (unless (eql width (row-width scroller))
       (change-row-width scroller width))
     (setf (clim3-ext:hpos rows) 0)
-    (clim3-ext:impose-size rows width (natural-height rows))
+    (clim3-ext:impose-size rows width (row-height scroller rows))
     (move-rows-to scroller
 		  (if (following-p scroller)
 		      (bottom-position scroller)
@@ -196,7 +234,8 @@
   (let* ((rows (rows-of scroller))
 	 (count (clim3:zone-count rows)))
     (make-gesture (+ (removed-count scroller) count -1)
-		  (natural-height (clim3:find-zone rows (1- count))))))
+		  (row-height scroller
+			      (clim3:find-zone rows (1- count))))))
 
 ;;; Return true if the view reaches what was the end when GESTURE
 ;;; started, or if that has been removed.
@@ -207,7 +246,7 @@
 	(let ((row (clim3:find-zone rows index)))
 	  (<= (+ (clim3:vpos rows)
 		 (clim3:offset row)
-		 (min (gesture-height gesture) (natural-height row)))
+		 (min (gesture-height gesture) (row-height scroller row)))
 	      (clim3:height scroller))))))
 
 ;;; Show what is DISTANCE pixels further down, or further up if it is

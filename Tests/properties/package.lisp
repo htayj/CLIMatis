@@ -35,12 +35,17 @@
     render
     drawing
     color
+    tiles
+    image-files
+    pixels
     path
     stroke
     transformation
     figures
+    placement
     borders
     tables
+    wrapping
     pointer
     sensitivity
     presentation-types
@@ -65,5 +70,7 @@
     text
     edit
     transcript
+    paragraph
+    pdf
     sdl
     connection))

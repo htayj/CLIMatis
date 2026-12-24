@@ -436,3 +436,110 @@ along the track: its position in the track and its size."
       (clim3:scroll-into-view zone)
       (holds (= above (clim3-ext:scroll-position scroll :vertical)))
       (holds (not (clim3:scroll-into-view zone))))))
+
+;;; Contents whose height depends on their width. Without a horizontal scrollbar,
+;;; they are as wide as the view, and with one, they have their natural width.
+
+(defun contents-height (children width)
+  (loop for (kind a b) in children
+        sum (if (eq kind :puddle) (ceiling a (max 1 width)) b)))
+
+(defun substitute-nth (element index list)
+  (loop for old in list
+        for i from 0
+        collect (if (= i index) element old)))
+
+(defproperty scrolling.contents-have-the-height-for-their-width
+    ((kind (gen-member :vbox :vtree))
+     (children (list (gen-layout-leaf) :max-length 8))
+     (horizontal-p (gen-boolean))
+     (steps (list (tuple (gen-integer-in 60 250) (gen-integer-in 60 200)
+                         (gen-integer-in 0 3000) (gen-boolean))
+                  :min-length 1 :max-length 6)))
+    (:suite :clim3.properties.scrolling)
+  (when (null children)
+    (discard))
+  (multiple-value-bind (contents puddles) (build-layout (list kind children))
+    (let* ((scroller (clim3-gadgets:scroller contents :horizontal horizontal-p))
+           (viewport (clim3-gadgets:viewport scroller))
+           (scrollbar (vertical-bar-of scroller))
+           (index (position :puddle children :key #'first))
+           ;; The puddles are in the order in which they were made.
+           (puddle (and index (find (second (nth index children)) puddles
+                                    :key #'puddle-area))))
+      (with-window (entry scroller 100 100)
+        (loop for (width height area drag-p) in steps
+              for before = (clim3-ext:scroll-position viewport :vertical)
+              do (set-test-entry-size entry width height)
+                 (when puddle
+                   (change-puddle puddle area (puddle-natural-width puddle))
+                   (setf children (substitute-nth
+                                   (list :puddle area (puddle-natural-width puddle))
+                                   index children)))
+                 (clim3-framebuffer:update-entry entry)
+                 (let* ((contents-width
+                          (if horizontal-p
+                              (clim3-sprawl:size (clim3:hsprawl contents))
+                              (clim3:width viewport)))
+                        (contents-height (contents-height children contents-width)))
+                   (holds (= (clim3:width contents) contents-width))
+                   (holds (= (clim3:height contents) contents-height))
+                   (let ((limit (max 0 (- contents-height (clim3:height viewport)))))
+                     (classify (if (plusp limit) :scrollable :fits))
+                     (holds (= (clim3-ext:scroll-limit viewport :vertical) limit))
+                     (holds (= (clim3-ext:scroll-position viewport :vertical)
+                               (min before limit)))
+                     (cond (drag-p
+                            (multiple-value-bind (hpos vpos) (bar-place scrollbar)
+                              (clim3-framebuffer:handle-pointer-position entry hpos vpos)
+                              (clim3-framebuffer:handle-button-press entry 1 0)
+                              (clim3-framebuffer:handle-pointer-position
+                               entry hpos (+ vpos 300))
+                              (clim3-framebuffer:handle-button-release entry 1 0)))
+                           (t
+                            (clim3:scroll-to viewport nil 100000)))
+                     (clim3-framebuffer:update-entry entry)
+                     (holds (= (clim3-ext:scroll-position viewport :vertical)
+                               limit)))))))))
+
+;;; The zone behind a row has the height that the cells have for the width of the
+;;; table, whatever its own height would be, and a click in a cell is in it.
+(defproperty scrolling.row-zones-are-as-high-as-the-cells
+    ((areas (list (tuple (gen-integer-in 0 3000) (gen-integer-in 0 3000))
+                  :min-length 1 :max-length 4))
+     (row-area (gen-integer-in 0 5000))
+     (widths (list (gen-integer-in 40 200) :min-length 1 :max-length 4)))
+    (:suite :clim3.properties.scrolling)
+  (when (null areas)
+    (discard))
+  (let* ((cells (loop for row in areas
+                      collect (loop for area in row
+                                    collect (make-instance 'puddle
+                                              :area area :natural-width 90))))
+         (row-zones '())
+         (table (clim3:table cells
+                             :columns '((:align :fill) (:align :fill))
+                             :hspacing 0 :vspacing 0
+                             :row-zone (lambda (index)
+                                         (declare (ignore index))
+                                         (first (push (clim3:wrap
+                                                       (make-instance 'puddle
+                                                         :area row-area
+                                                         :natural-width 50))
+                                                      row-zones))))))
+    (setf row-zones (reverse row-zones))
+    (with-window (entry (clim3:vscroll table) (first widths) 300)
+      (loop for width in widths
+            do (set-test-entry-size entry width 300)
+               (clim3-framebuffer:update-entry entry)
+               (loop with vpos = 0
+                     for row in cells
+                     for row-zone in row-zones
+                     for height = (loop for cell in row
+                                        maximize (puddle-height cell (clim3:width cell)))
+                     do (holds (equal (list 0 vpos width height)
+                                      (list (clim3:hpos row-zone) (clim3:vpos row-zone)
+                                            (clim3:width row-zone)
+                                            (clim3:height row-zone))))
+                        (incf vpos height)
+                     finally (holds (= vpos (clim3:height table))))))))

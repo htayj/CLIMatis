@@ -11,6 +11,17 @@
         "aarch64-linux"
       ];
       forAllSystems = f: nixpkgs.lib.genAttrs systems (system: f nixpkgs.legacyPackages.${system});
+      # This library decodes JPEG files with (safety 0), so that a malformed file
+      # could overwrite memory or make it loop.
+      withSafeDecoder =
+        sbcl:
+        sbcl.withOverrides (
+          _: super: {
+            cl-jpeg = super.cl-jpeg.overrideLispAttrs (_: {
+              postPatch = "sed -i 's/(safety 0)/(safety 1)/' jpeg.lisp";
+            });
+          }
+        );
       lispDependencies =
         ps: with ps; [
           alexandria
@@ -18,9 +29,12 @@
           cffi
           check-it
           cl-fad
+          cl-jpeg
           cl-vectors
           clx
           fiveam
+          flexi-streams
+          skippy
           zpb-ttf
           zpng
         ];
@@ -29,11 +43,12 @@
       devShells = forAllSystems (pkgs: {
         default = pkgs.mkShell {
           packages = [
-            (pkgs.sbcl.withPackages lispDependencies)
+            ((withSafeDecoder pkgs.sbcl).withPackages lispDependencies)
             pkgs.coreutils
             pkgs.fontconfig
             pkgs.git
             pkgs.grim
+            pkgs.poppler-utils
             pkgs.sway
             pkgs.util-linux
             pkgs.wtype

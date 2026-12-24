@@ -173,6 +173,42 @@
 ;;; A dash without a length has a direction, which matters for its caps.
 (defparameter *shortest-dash* 1d-4)
 
+;;; If the lengths of all dashes and gaps together are less than this, then
+;;; longer ones are painted that cover the same fraction of the line.  The
+;;; coverage of a pixel then differs by at most 1/16.
+(defparameter *shortest-period* 1/32)
+
+;;; Return a line style that looks like LINE-STYLE and that has no dashes
+;;; that are too short to be seen, and none if there are no gaps.
+(defun visible-line-style (line-style)
+  (let* ((dashes (clim3:dashes line-style))
+	 (all (if (oddp (length dashes)) (append dashes dashes) dashes))
+	 (thickness (clim3:thickness line-style))
+	 (cap (clim3:cap line-style))
+	 (period (reduce #'+ dashes))
+	 (short-p (< period *shortest-period*)))
+    (flet ((copy (cap factor dashes)
+	     (clim3:line-style
+	      :thickness thickness
+	      :joint (clim3:joint line-style)
+	      :cap cap
+	      :dashes (mapcar (lambda (length) (* factor length)) dashes)
+	      :dash-phase (* factor (clim3:dash-phase line-style))))
+	   (gaps-below-p (limit)
+	     (loop for (nil gap) on all by #'cddr
+		   always (<= gap limit))))
+      (cond ((null dashes)
+	     line-style)
+	    ;; Caps close short gaps.
+	    ((gaps-below-p (if (and short-p (not (eq cap :butt)))
+			       thickness
+			       0))
+	     (copy cap 1 '()))
+	    (short-p
+	     (copy :butt (/ *shortest-period* period) dashes))
+	    (t
+	     line-style)))))
+
 (defstruct (dash-state (:constructor make-dash-state (lengths)))
   (lengths nil :type simple-vector :read-only t)
   (index 0)
@@ -449,7 +485,8 @@
 ;;; AREA is not NIL, then only what is inside that area has to be right.
 (defun map-stroke-polygons (function path line-style
 			    &key (alignment :exact) area)
-  (let* ((thickness (coerce (clim3:thickness line-style) 'double-float))
+  (let* ((line-style (visible-line-style line-style))
+	 (thickness (coerce (clim3:thickness line-style) 'double-float))
 	 (half (/ thickness 2))
 	 (dashes (clim3:dashes line-style))
 	 (margin (1+ (* half clim3-ext:+miter-limit+)))
@@ -470,6 +507,11 @@
 		(map-line-polygons function dash half
 				   (clim3:joint line-style)
 				   (clim3:cap line-style)))))))))
+
+;;; Return true if a subpath of PATH has only one point.
+(defun path-with-dot-p (path)
+  (some (lambda (subpath) (= 1 (subpath-length subpath)))
+	(path-subpaths path)))
 
 ;;; Return the outline of a stroke along PATH.
 (defun stroke-outline (path line-style &rest arguments &key alignment area)

@@ -13,6 +13,7 @@
    (:file "scrolling-tests")
    (:file "colors-tests")
    (:file "shapes-tests")
+   (:file "chart-tests")
    (:file "images-tests")
    (:file "text-tests")
    (:file "transcript-tests")

@@ -104,54 +104,37 @@ to show to anybody else"
 
 (defparameter *time-color* (clim3:make-color 0.5 0.5 0.55))
 
-(defparameter *time-position* 8)
+(defparameter *left-margin* 8)
 
-(defparameter *nickname-position* 88)
+(defparameter *time-width* 80)
 
-(defparameter *text-position* 196)
+(defparameter *nickname-width* 108)
 
 (defparameter *right-margin* 8)
 
-;;; The text is never cut into lines narrower than this.
 (defparameter *smallest-text-width* 60)
 
-(defclass message-row (clim3:standard-zone clim3-ext:atomic-mixin)
-  ((%time :initarg :time :reader message-time)
-   (%nickname :initarg :nickname :reader nickname)
-   (%color :initarg :color :reader color)
-   (%text :initarg :text :reader text)
-   (%lines :initform '() :accessor lines))
-  (:default-initargs :hsprawl (clim3-sprawl:sprawl 0 0 0)
-		     :vsprawl (clim3-sprawl:sprawl 0 0 0)))
-
-(defmethod fit-row ((row message-row) width)
-  (setf (lines row)
-	(wrap-lines clim3:*port* *label-style* (text row)
-		    (max *smallest-text-width*
-			 (- width *text-position* *right-margin*))))
-  (set-row-size row width
-		(* (length (lines row))
-		   (line-height clim3:*port* *label-style*))))
-
-(defmethod clim3-ext:appearance ((row message-row))
-  (lines row))
-
-(defmethod clim3-ext:paint ((row message-row))
-  (clim3:with-position (*time-position* 0)
-    (clim3:paint-text (message-time row) *label-style* *time-color*))
-  (clim3:with-position (*nickname-position* 0)
-    (clim3:paint-text (nickname row) *nickname-style* (color row)))
-  (clim3:with-position (*text-position* 0)
-    (paint-lines (lines row) *label-style* *ink*)))
+(defun make-row (time nickname color text)
+  (flet ((column (width string style color)
+	   (clim3:hbrick width (clim3:top-left
+				(clim3-text:text string style color)))))
+    (clim3:hbox*
+     (clim3:hbrick *left-margin*)
+     (column *time-width* time *label-style* *time-color*)
+     (column *nickname-width* nickname *nickname-style* color)
+     ;; The columns are aligned whatever the words are.
+     (clim3:hframe *smallest-text-width* *smallest-text-width* nil
+		   (clim3:paragraph text :style *label-style* :color *ink*
+					 :line-spacing 2))
+     (clim3:hbrick *right-margin*))))
 
 (defun make-message (demo)
   (let* ((random-state (message-random-state demo))
 	 (index (random (length *nicknames*) random-state)))
-    (make-instance 'message-row
-      :time (time-of-day)
-      :nickname (elt *nicknames* index)
-      :color (nickname-color index)
-      :text (random-text random-state))))
+    (make-row (time-of-day)
+	      (elt *nicknames* index)
+	      (nickname-color index)
+	      (random-text random-state))))
 
 (defun add-message (demo)
   (let ((scroller (follower demo)))

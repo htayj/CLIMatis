@@ -7,6 +7,7 @@
   ((:file "layout-packages" :depends-on ())
    (:file "layout" :depends-on ("layout-packages"))
    (:file "table" :depends-on ("layout"))
-   (:file "trees" :depends-on ("layout-packages"))
+   (:file "flow" :depends-on ("table"))
+   (:file "trees" :depends-on ("layout"))
    (:file "scrolling" :depends-on ("layout"))
    (:file "scrollbar" :depends-on ("layout" "scrolling"))))

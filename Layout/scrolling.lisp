@@ -45,20 +45,28 @@
 	0
 	(max 0 (- (scrollee-position scrollee orientation))))))
 
-;;; Return the largest possible scroll position.  The size of the
-;;; scrollee is up to date even if it has changed since the last layout.
+;;; Return the size that the layout gives SCROLLEE.  It is up to date
+;;; even if SCROLLEE has changed since the last layout.  The scrollee is
+;;; as wide as the view unless the view moves horizontally, and its
+;;; height can depend on that.
+(defun scrollee-size (zone scrollee orientation)
+  (clim3-ext:ensure-hsprawl-valid scrollee)
+  (let ((natural-width (clim3-sprawl:size (clim3:hsprawl scrollee))))
+    (ecase orientation
+      (:horizontal
+       natural-width)
+      (:vertical
+       (height-for-width scrollee (if (clim3-ext:scrollable-p zone :horizontal)
+				      natural-width
+				      (clim3:width zone)))))))
+
+;;; Return the largest possible scroll position.
 (defun clim3-ext:scroll-limit (zone orientation)
   (let ((scrollee (clim3:children zone)))
-    (cond ((or (null scrollee) (not (scrollable-p zone orientation)))
-	   0)
-	  (t
-	   (clim3-ext:ensure-hsprawl-valid scrollee)
-	   (clim3-ext:ensure-vsprawl-valid scrollee)
-	   (multiple-value-bind (width height) (clim3:natural-size scrollee)
-	     (max 0 (- (ecase orientation
-			 (:horizontal width)
-			 (:vertical height))
-		       (view-size zone orientation))))))))
+    (if (or (null scrollee) (not (clim3-ext:scrollable-p zone orientation)))
+	0
+	(max 0 (- (scrollee-size zone scrollee orientation)
+		  (view-size zone orientation))))))
 
 ;;; Move the view of the scroll zone ZONE so that the scroll position is
 ;;; HPOS, VPOS, or as close to it as possible.  Either one can be NIL,
@@ -82,9 +90,9 @@
 		 (setf moved-p t))
 	       (- position))))
       (unless (null scrollee)
-	(when (and (not (null hpos)) (scrollable-p zone :horizontal))
+	(when (and (not (null hpos)) (clim3-ext:scrollable-p zone :horizontal))
 	  (setf (clim3:hpos scrollee) (new-position hpos :horizontal)))
-	(when (and (not (null vpos)) (scrollable-p zone :vertical))
+	(when (and (not (null vpos)) (clim3-ext:scrollable-p zone :vertical))
 	  (setf (clim3:vpos scrollee) (new-position vpos :vertical)))))
     moved-p))
 
@@ -218,7 +226,7 @@
     (cond ((plusp distance)
 	   (< position (clim3-ext:scroll-limit zone orientation)))
 	  ((minusp distance)
-	   (and (scrollable-p zone orientation) (plusp position)))
+	   (and (clim3-ext:scrollable-p zone orientation) (plusp position)))
 	  (t
 	   nil))))
 

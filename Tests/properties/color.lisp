@@ -267,3 +267,39 @@
                               clim3:+cyan+ clim3:+magenta+ clim3:+orange+))
                 '(#x000000 #xffffff #xbebebe #xff0000 #x00ff00 #x0000ff #xffff00
                   #x00ffff #xff00ff #xffa500))))
+
+;;; Contrasting colors and dashes.
+
+(defun contrast (a b)
+  "The largest difference between the components of two colors, out of 255."
+  (loop for shift in '(0 8 16)
+        maximize (abs (- (ldb (byte 8 shift) (clim3-color:ink-rgb a))
+                         (ldb (byte 8 shift) (clim3-color:ink-rgb b))))))
+
+(defproperty color.contrasting-colors-differ ((count (gen-integer-in 0 14)))
+    (:suite :clim3.properties.color)
+  (if (> count 12)
+      (holds (typep (nth-value 1 (ignore-errors (clim3:contrasting-colors count)))
+                    'error))
+      (let ((colors (clim3:contrasting-colors count)))
+        (holds (= count (length colors)))
+        (loop for (color . rest) on (cons clim3:+white+ colors)
+              do (dolist (other rest)
+                   (holds (>= (contrast color other) 60)))))))
+
+(defproperty color.contrasting-dashes-differ
+    ((count (gen-integer-in 0 10)) (quarters (gen-integer-in 1 20)))
+    (:suite :clim3.properties.color)
+  (let ((thickness (/ quarters 4)))
+    (if (> count 8)
+        (holds (typep (nth-value 1 (ignore-errors (clim3:contrasting-dashes count)))
+                      'error))
+        (let ((patterns (clim3:contrasting-dashes count :thickness thickness)))
+          (holds (= count (length patterns)))
+          (holds (every #'null (subseq patterns 0 (min 1 count))))
+          (holds (= count (length (remove-duplicates patterns :test #'equal))))
+          (dolist (pattern patterns)
+            (clim3:line-style :dashes pattern)
+            (holds (evenp (length pattern)))
+            (holds (every (lambda (length) (>= length (* 2 thickness)))
+                          pattern)))))))

@@ -97,10 +97,6 @@
 (defun total-spacing (spacing count)
   (* spacing (max 0 (1- count))))
 
-(defun add-to-sprawl (sprawl size)
-  (clim3-sprawl:combine-in-series
-   (list sprawl (clim3-sprawl:sprawl size size size))))
-
 (defmethod clim3-ext:compute-hsprawl ((zone clim3:table))
   (clim3-ext:map-over-children #'clim3-ext:ensure-hsprawl-valid zone)
   (let* ((children (clim3:children zone))
@@ -150,9 +146,20 @@
 		  collect position)
 	    sizes)))
 
+(defmethod clim3-ext:compute-vsprawl-for-width ((zone clim3:table) width)
+  (clim3-ext:ensure-hsprawl-valid zone)
+  (let ((widths (nth-value 1 (positions-and-sizes
+			      (combined-cols zone) width (hspacing zone)))))
+    (setf (combined-rows zone)
+	  (row-vsprawls-for-widths (clim3:children zone) widths
+				   #'clim3-sprawl:combine-by-maximum))
+    (add-to-sprawl
+     (clim3-sprawl:combine-in-series (combined-rows zone))
+     (total-spacing (vspacing zone) (length (combined-rows zone))))))
+
 (defmethod clim3-ext:impose-child-layouts ((zone clim3:table))
   (clim3-ext:ensure-hsprawl-valid zone)
-  (clim3-ext:ensure-vsprawl-valid zone)
+  (clim3-ext:vsprawl-for-width zone (clim3:width zone))
   (let ((children (clim3:children zone)))
     (unless (zerop (array-total-size children))
       (multiple-value-bind (hpositions widths)
