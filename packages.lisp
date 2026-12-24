@@ -49,12 +49,38 @@
    #:motion
    #:handler
    #:port
-   #:make-port
+   #:make-port #:find-port #:destroy-port #:map-over-ports #:with-port
    #:close-requested
    #:event-loop
    #:call-in-event-loop
    #:connect
    #:disconnect
+   #:event #:event-window #:event-timestamp
+   #:key-event #:event-keystroke #:event-repeat-p
+   #:key-press-event #:key-release-event
+   #:pointer-event #:event-hpos #:event-vpos
+   #:event-modifiers #:event-buttons
+   #:motion-event
+   #:button-event #:event-button #:event-click-count
+   #:button-press-event #:button-release-event
+   #:scroll-event #:event-dx #:event-dy
+   #:window-event
+   #:resize-event #:event-width #:event-height
+   #:capture-lost-event
+   #:gesture-table #:*gesture-table* #:define-gesture
+   #:event-matches-p #:event-gestures
+   #:cursor
+   #:clipboard #:clipboard-text
+   #:timer-event #:event-tag
+   #:timer #:schedule #:cancel
+   #:process-events
+   #:focus-in-event #:focus-out-event
+   #:focusable #:focus #:focused-zone
+   #:focus-gained #:focus-lost
+   #:focus-next #:focus-previous
+   #:captured-zone #:release-capture
+   #:handle-event
+   #:event-position
    #:text-ascent
    #:text-descent
    #:text-positions
@@ -121,7 +147,7 @@
    #:highlight #:unhighlight
    #:presentation #:gem
    #:ptypep
-   #:zone-button-handler
+   #:sensitive-p
    #:define-command
    #:command-name
    #:command-table
@@ -185,6 +211,18 @@
    #:map-over-children
    #:map-over-children-top-to-bottom
    #:map-over-children-bottom-to-top
+   #:map-over-children-at-position
+   #:attentive-p
+   #:find-sensitive-zone
+   #:refresh-pointer
+   #:add-gesture
+   #:system-clipboard-text
+   #:destroyed-p
+   #:set-cursor
+   #:event-queue #:post-event #:next-event
+   #:focused-zone
+   #:map-over-zones-at-position
+   #:root-zone
    #:notify-child-position-changed
    #:notify-child-depth-changed
    #:notify-child-hsprawl-changed

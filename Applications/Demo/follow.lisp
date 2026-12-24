@@ -21,7 +21,7 @@
 ;;; has a method on FIT-ROW.  Only the last row may change its height,
 ;;; except when the width changes.
 
-(defclass follow-scroll (clim3:scroll clim3:visit clim3:clickable)
+(defclass follow-scroll (clim3:scroll clim3:visit)
   ((%following-p :initform t :accessor following-p)
    ;; The number of rows added since the view was locked.
    (%unseen-count :initform 0 :accessor unseen-count)
@@ -245,17 +245,13 @@
   (let ((scroller (follower (current-demo))))
     (setf (clim3:vpos (rows-of scroller)) (bottom-position scroller))))
 
-;;; The wheel arrives as buttons 4 and 5.
-(defmethod clim3:enter progn ((scroller follow-scroll))
-  (clim3:attention scroller))
-
-(defmethod clim3:leave progn ((scroller follow-scroll))
-  (clim3:at-ease scroller))
-
-(defmethod clim3:button-press progn ((scroller follow-scroll) button)
-  (case (first button)
-    (:button-4 (scroll-down scroller (* -3 *scrolled-line-height*)))
-    (:button-5 (scroll-down scroller (* 3 *scrolled-line-height*)))))
+(defmethod clim3:handle-event
+    ((scroller follow-scroll) (event clim3:scroll-event))
+  (let ((distance (round (* 3 *scrolled-line-height*
+			    (clim3:event-dy event)))))
+    (unless (zerop distance)
+      (scroll-down scroller distance)
+      t)))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;

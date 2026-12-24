@@ -112,18 +112,22 @@
 	   (clim3-framebuffer:handle-pointer-position entry hpos vpos)))
 	(:press
 	 (destructuring-bind (button &rest modifiers) arguments
-	   (clim3:handle-button-press
-	    clim3:*button-handler* button modifiers)))
+	   (case button
+	     (4 (clim3-framebuffer:handle-scroll entry 0 -1 modifiers))
+	     (5 (clim3-framebuffer:handle-scroll entry 0 1 modifiers))
+	     (6 (clim3-framebuffer:handle-scroll entry -1 0 modifiers))
+	     (7 (clim3-framebuffer:handle-scroll entry 1 0 modifiers))
+	     (t (clim3-framebuffer:handle-button-press
+		 entry button modifiers)))))
 	(:release
 	 (destructuring-bind (button &rest modifiers) arguments
-	   (clim3:handle-button-release
-	    clim3:*button-handler* button modifiers)))
+	   (clim3-framebuffer:handle-button-release entry button modifiers)))
 	(:click
 	 (setf (events port)
 	       (list* `(:move ,@arguments) '(:press 1) '(:release 1)
 		      (events port))))
 	(:key
-	 (clim3:handle-key-press clim3:*key-handler* arguments 0))
+	 (clim3-framebuffer:handle-key-press entry arguments 0))
 	(:resize
 	 (destructuring-bind (width height) arguments
 	   (setf (clim3-framebuffer:width entry) width
@@ -174,7 +178,7 @@
 ;;; An event is one of the following:
 ;;;
 ;;;   (:move HPOS VPOS)
-;;;   (:press BUTTON . MODIFIERS)
+;;;   (:press BUTTON . MODIFIERS)   the buttons 4 to 7 are the wheel
 ;;;   (:release BUTTON . MODIFIERS)
 ;;;   (:click HPOS VPOS)      move, press and release button 1
 ;;;   (:key . KEYSTROKE)      for example (:key #\z :control)

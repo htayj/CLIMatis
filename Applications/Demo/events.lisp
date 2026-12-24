@@ -46,7 +46,7 @@
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
 ;;; Zones that light up when the pointer is inside, and that log
-;;; button events.  The wheel arrives as buttons 4 to 7.
+;;; button events and what the wheel does.
 
 (defparameter *lit-color* (clim3:make-color 1.0 0.8 0.2))
 
@@ -77,6 +77,11 @@
 
 (defmethod clim3:button-release progn ((zone listener) button)
   (throw :accept `(log-event "Button release" ,button)))
+
+(defmethod clim3:handle-event ((zone listener) (event clim3:scroll-event))
+  (throw :accept
+    `(log-event "Wheel" (,(clim3:event-dx event) ,(clim3:event-dy event)
+			 ,@(clim3:event-modifiers event)))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;

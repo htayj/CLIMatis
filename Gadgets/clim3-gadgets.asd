@@ -12,6 +12,7 @@
    (:file "theme")
    (:file "gadgets")
    (:file "raise-sink")
+   (:file "action")
    (:file "button")
    (:file "butcon")
    (:file "text")

@@ -41,7 +41,7 @@
 (defun run-calls (port)
   "Do what the event loop does until nothing is left, and return true if so."
   (if (typep port 'clim3-sdl:sdl-port)
-      (loop until (zerop (clim3-sdl:process-events port)))
+      (loop until (zerop (clim3:process-events port)))
       (progn (loop while (clim3-framebuffer:call-posted-function port))
              (clim3-framebuffer:update-entries port)))
   t)
@@ -137,7 +137,7 @@
     ((intervals (list (gen-integer-in 0 200) :max-length 10)))
     (:suite :clim3.properties.calls :cost :window)
   (with-call-port (:sdl port zone entry)
-    (let* ((mailbox (clim3-sdl::mailbox port))
+    (let* ((mailbox (clim3-ext:event-queue port))
            (clim3:*key-handler* (make-instance 'recording-key-handler))
            (*zone-log* '())
            (earliest-end (+ (wall-now) *endless-seconds*))
@@ -153,7 +153,7 @@
                (run ()
                  (recolor zone (incf number))
                  (when (and remaining (minusp (decf until-next)))
-                   (clim3-sdl:mailbox-push
+                   (clim3-port:mailbox-push
                     mailbox (list :key-press entry (+ (char-code #\a) pushed) 0))
                    (incf pushed)
                    (pop remaining)
@@ -162,7 +162,7 @@
                    (clim3:call-in-event-loop port #'run))))
         (clim3:call-in-event-loop port #'run)
         (loop while (endless-p)
-              do (clim3-sdl:process-events port))
+              do (clim3:process-events port))
         (holds (>= (counting-zone-paints zone) 5))
         (run-calls port)
         (holds (equal (reverse *zone-log*)

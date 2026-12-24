@@ -41,6 +41,8 @@
   (wake-type 0)
   ;; Maps the SDL identity of each window to its NATIVE-WINDOW.
   (windows (make-hash-table))
+  ;; Maps the name of each cursor that has been used to an SDL cursor.
+  (cursors (make-hash-table))
   (event-count 0)
   (present-count 0)
   (error-count 0)
@@ -122,6 +124,8 @@
 (defconstant +event-window-resized+ #x206)
 (defconstant +event-window-pixel-size-changed+ #x207)
 (defconstant +event-window-mouse-leave+ #x20d)
+(defconstant +event-window-focus-gained+ #x20e)
+(defconstant +event-window-focus-lost+ #x20f)
 (defconstant +event-window-close-requested+ #x210)
 (defconstant +event-key-down+ #x300)
 (defconstant +event-key-up+ #x301)
@@ -148,10 +152,6 @@
   (with-zeroed-event (event)
     (setf (cffi:mem-ref event :uint32 0) (driver-wake-type driver))
     (sdl-push-event event)))
-
-;;; The largest number of presses that a single turn of the scroll
-;;; wheel is translated to.
-(defparameter *maximum-wheel-ticks* 20)
 
 ;;; The modifiers that select which character a key gives.
 (defconstant +level-modifiers+
@@ -199,6 +199,10 @@
 	     (redraw driver native))
 	    ((= type +event-window-mouse-leave+)
 	     (deliver :leave))
+	    ((= type +event-window-focus-gained+)
+	     (deliver :focus-in))
+	    ((= type +event-window-focus-lost+)
+	     (deliver :focus-out))
 	    ((= type +event-window-close-requested+)
 	     (cond ((funcall (native-window-pumping-p native))
 		    (deliver :close))
@@ -210,13 +214,15 @@
 		    (deliver :closed))))
 	    ((= type +event-key-down+)
 	     (multiple-value-bind (key modifiers) (translate-key event)
-	       (deliver :key-press key modifiers)))
+	       (if (zerop (cffi:mem-ref event :uint8 37))
+		   (deliver :key-press key modifiers)
+		   (deliver :key-press key modifiers :repeat-p t))))
 	    ((= type +event-key-up+)
 	     (multiple-value-bind (key modifiers) (translate-key event)
 	       (deliver :key-release key modifiers)))
 	    ((= type +event-mouse-motion+)
 	     (multiple-value-bind (hpos vpos) (pointer-position 28 32)
-	       (deliver :motion hpos vpos)))
+	       (deliver :motion hpos vpos :modifiers (sdl-get-mod-state))))
 	    ((or (= type +event-mouse-button-down+)
 		 (= type +event-mouse-button-up+))
 	     (let ((button (cffi:mem-ref event :uint8 24)))
@@ -227,21 +233,20 @@
 			  ;; The codes 4 to 7 are for the scroll wheel.
 			  (if (<= button 3) button (+ button 4))
 			  (sdl-get-mod-state)
-			  hpos vpos))))
+			  hpos vpos
+			  (max 1 (cffi:mem-ref event :uint8 26))))))
 	    ((= type +event-mouse-wheel+)
-	     (let ((flipped-p (= (cffi:mem-ref event :uint32 32) 1))
-		   (modifiers (sdl-get-mod-state)))
+	     ;; SDL counts away from the user and to the right as
+	     ;; positive.
+	     (let ((sign (if (= (cffi:mem-ref event :uint32 32) 1) -1 1)))
 	       (multiple-value-bind (hpos vpos) (pointer-position 36 40)
-		 (flet ((scroll (ticks positive negative)
-			  (let ((ticks (if flipped-p (- ticks) ticks)))
-			    (loop repeat (min (abs ticks) *maximum-wheel-ticks*)
-				  for button = (if (plusp ticks) positive negative)
-				  do (deliver :button-press
-					      button modifiers hpos vpos)
-				     (deliver :button-release
-					      button modifiers hpos vpos)))))
-		   (scroll (cffi:mem-ref event :int32 48) 4 5)
-		   (scroll (cffi:mem-ref event :int32 44) 7 6)))))))))))
+		 (deliver :scroll
+			  (* sign (cffi:mem-ref event :float 24))
+			  (* (- sign) (cffi:mem-ref event :float 28))
+			  (sdl-get-mod-state)
+			  hpos vpos
+			  (* sign (cffi:mem-ref event :int32 44))
+			  (* (- sign) (cffi:mem-ref event :int32 48))))))))))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -369,6 +374,57 @@
 	     result)
 	(sdl-destroy-surface converted)
 	(sdl-render-present (native-window-renderer native))))))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Cursors.  The functions in this section are called only by the driver
+;;; thread.
+
+(defparameter *cursor-numbers*
+  '((:default . 0) (:text . 1) (:wait . 2) (:crosshair . 3) (:progress . 4)
+    (:nwse-resize . 5) (:nesw-resize . 6) (:ew-resize . 7) (:ns-resize . 8)
+    (:move . 9) (:not-allowed . 10) (:pointer . 11)))
+
+;;; Return the SDL cursor for NAME, or a null pointer if there is none.
+(defun find-native-cursor (driver name)
+  (let ((cursors (driver-cursors driver)))
+    (or (gethash name cursors)
+	(setf (gethash name cursors)
+	      (sdl-create-system-cursor
+	       (or (cdr (assoc name *cursor-numbers*)) 0))))))
+
+(defun show-cursor (driver name)
+  (let ((cursor (find-native-cursor driver name)))
+    (when (cffi:null-pointer-p cursor)
+      (setf cursor (find-native-cursor driver :default)))
+    (unless (cffi:null-pointer-p cursor)
+      (sdl-set-cursor cursor))))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; The clipboard.  The functions in this section are called only by the
+;;; driver thread.
+
+;;; SDL returns an empty string if there is no text.
+(defun read-selection (selection)
+  (let ((pointer (ecase selection
+		   (:clipboard (sdl-get-clipboard-text))
+		   (:primary (sdl-get-primary-selection-text)))))
+    (if (cffi:null-pointer-p pointer)
+	nil
+	(unwind-protect
+	     ;; Some other program may have supplied bytes that are not
+	     ;; valid.
+	     (let ((babel-encodings:*suppress-character-coding-errors* t))
+	       (values (cffi:foreign-string-to-lisp pointer
+						    :encoding :utf-8)))
+	  (sdl-free pointer)))))
+
+(defun write-selection (selection text)
+  (unless (ecase selection
+	    (:clipboard (sdl-set-clipboard-text text))
+	    (:primary (sdl-set-primary-selection-text text)))
+    (sdl-failure "Setting the clipboard")))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;

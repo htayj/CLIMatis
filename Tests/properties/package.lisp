@@ -28,7 +28,10 @@
     children
     mailbox
     calls
+    timers
+    gestures
     keys
+    events
     render
     drawing
     color
@@ -39,6 +42,11 @@
     borders
     tables
     pointer
+    sensitivity
+    focus
+    cursors
+    clipboard
+    ports
     stateful
     follow
     command

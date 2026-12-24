@@ -125,12 +125,6 @@
 	     (run-command-loop application))
 	(close-windows application)))))
 
-;;; Release a port that RUN-APPLICATION has made.
-;;; FIXME: call DESTROY-PORT here when there is such a function.
-(defun release-port (port)
-  (declare (ignore port))
-  nil)
-
 ;;; Run APPLICATION in a window on PORT, or on a new port if PORT is
 ;;; NIL, and return when the application exits.  If NEW-PROCESS is
 ;;; true, do this in a new thread, and return that thread right away.
@@ -147,6 +141,6 @@
 	 (setf (port application) (or port (clim3:make-port :default)))
 	 (unwind-protect (run-on-port application)
 	   (when (null port)
-	     (release-port (port application)))
+	     (clim3:destroy-port (port application)))
 	   (setf (port application) nil))
 	 nil)))

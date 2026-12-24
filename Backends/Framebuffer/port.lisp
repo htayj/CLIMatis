@@ -10,8 +10,8 @@
 ;;; system.  A backend defines a subclass of FRAMEBUFFER-PORT and a
 ;;; subclass of ZONE-ENTRY, and it supplies methods on the generic
 ;;; functions MAKE-ZONE-ENTRY, REALIZE-ZONE-ENTRY, DESTROY-ZONE-ENTRY,
-;;; and PRESENT.  Its event loop calls HANDLE-POINTER-POSITION,
-;;; HANDLE-POINTER-LEAVE, HANDLE-CLOSE-REQUEST, and UPDATE-ENTRY.
+;;; and PRESENT.  Its event loop calls HANDLE-CLOSE-REQUEST and
+;;; UPDATE-ENTRY, and the functions in the file input.lisp.
 
 ;;; A zone entry represents a root zone connected to the port together
 ;;; with the top-level window that displays it.
@@ -27,10 +27,27 @@
    ;; pixel array was last presented, or NIL if there is none.
    (%hierarchy :initform nil :accessor hierarchy)
    (%motion-zones :initform '() :accessor motion-zones)
-   (%zone-containing-pointer :initform nil :accessor zone-containing-pointer)
+   ;; The zones that have been told that the pointer is inside them,
+   ;; innermost zone first.
+   (%entered-zones :initform '() :accessor entered-zones)
+   ;; The zone that HIGHLIGHT has been called with, or NIL.
+   (%highlighted-zone :initform nil :accessor highlighted-zone)
    ;; Either NIL, meaning that the pointer is not in the window, or a
    ;; CONS of the horizontal and the vertical position of the pointer.
-   (%pointer-position :initform nil :accessor pointer-position)))
+   (%pointer-position :initform nil :accessor pointer-position)
+   ;; The most recent position of the pointer, which is still there when
+   ;; the pointer has left the window.
+   (%last-position :initform (cons 0 0) :accessor last-position)
+   ;; The names of the modifiers and of the buttons that are down.
+   (%modifiers :initform '() :accessor modifiers)
+   (%buttons :initform '() :accessor buttons)
+   ;; The zone that has the focus of the keyboard, or NIL, and the zones
+   ;; that contained it when it was last seen, innermost zone first.
+   (%focused-zone :initform nil :accessor focused-zone)
+   (%focus-ancestors :initform '() :accessor focus-ancestors)
+   ;; Either NIL, or the CAPTURE that is in effect or whose zone has yet
+   ;; to be told that it is over.
+   (%capture :initform nil :accessor capture)))
 
 ;;; Return a new zone entry for PORT and ZONE, without creating any
 ;;; window.
@@ -74,96 +91,6 @@
 (defmethod clim3-ext:notify-child-depth-changed
     (zone (port framebuffer-port))
   nil)
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;;;
-;;; Pointer position.
-
-;;; Return the root of the hierarchy that ZONE belongs to, and as a
-;;; second value the position of ZONE relative to that root.
-(defun root-zone (zone)
-  (let ((hpos 0)
-	(vpos 0))
-    (loop for parent = (clim3-ext:parent zone)
-	  while (clim3:zone-p parent)
-	  do (incf hpos (clim3:hpos zone))
-	     (incf vpos (clim3:vpos zone))
-	     (setf zone parent))
-    (values zone hpos vpos)))
-
-(defmethod (setf clim3-ext:client) :after
-    ((new-client framebuffer-port) (zone clim3:motion))
-  (let ((entry (find-zone-entry new-client (root-zone zone))))
-    (unless (null entry)
-      (pushnew zone (motion-zones entry) :test #'eq))))
-
-(defun call-motion-handlers (entry hpos vpos)
-  ;; A zone that now belongs to some other client will never come back
-  ;; without being registered again, so we can forget about it.
-  (setf (motion-zones entry)
-	(remove (port entry) (motion-zones entry)
-		:key #'clim3-ext:client :test-not #'eq))
-  (loop for zone in (motion-zones entry)
-	do (multiple-value-bind (root zone-hpos zone-vpos) (root-zone zone)
-	     ;; A zone that is in a part of the hierarchy that is
-	     ;; temporarily detached keeps its client, so we must check
-	     ;; that it is still in this hierarchy.
-	     (when (eq root (zone entry))
-	       (funcall (clim3:handler zone)
-			zone (- hpos zone-hpos) (- vpos zone-vpos))))))
-
-;;; Return the topmost zone of the hierarchy of ENTRY that is an
-;;; instance of VISIT and that contains the position HPOS, VPOS, or NIL
-;;; if there is no such zone.
-(defun find-visited-zone (entry hpos vpos)
-  (labels ((traverse (zone hpos vpos)
-	     (when (and (<= 0 hpos (1- (clim3:width zone)))
-			(<= 0 vpos (1- (clim3:height zone))))
-	       (if (and (typep zone 'clim3:visit)
-			(funcall (clim3:inside-p zone) hpos vpos))
-		   (return-from find-visited-zone zone)
-		   (clim3-ext:map-over-children-top-to-bottom
-		    (lambda (child)
-		      (traverse child
-				(- hpos (clim3:hpos child))
-				(- vpos (clim3:vpos child))))
-		    zone)))))
-    (traverse (zone entry) hpos vpos)
-    nil))
-
-;;; Make sure that the zone that has been told that the pointer is
-;;; inside it is the one that the pointer is in right now.  This
-;;; function must be called whenever the pointer or the zones might
-;;; have moved.  Return true if some zone was told anything.
-(defun refresh-pointer (entry)
-  (let* ((previous (zone-containing-pointer entry))
-	 (position (pointer-position entry))
-	 (current (if (null position)
-		      nil
-		      (find-visited-zone entry (car position) (cdr position)))))
-    (unless (eq current previous)
-      ;; The functions LEAVE and ENTER may transfer control, so we
-      ;; record each step before taking it.
-      (unless (null previous)
-	(setf (zone-containing-pointer entry) nil)
-	(clim3:leave previous))
-      (unless (null current)
-	(setf (zone-containing-pointer entry) current)
-	(clim3:enter current))
-      t)))
-
-(defun handle-pointer-position (entry hpos vpos)
-  (let ((previous (pointer-position entry)))
-    (unless (and (not (null previous))
-		 (= hpos (car previous))
-		 (= vpos (cdr previous)))
-      (setf (pointer-position entry) (cons hpos vpos))
-      (call-motion-handlers entry hpos vpos)))
-  (refresh-pointer entry))
-
-(defun handle-pointer-leave (entry)
-  (setf (pointer-position entry) nil)
-  (refresh-pointer entry))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -314,7 +241,7 @@
 (defparameter *maximum-update-rounds* 4)
 
 ;;; Make sure the window of ENTRY shows the current state of its zone
-;;; hierarchy, and that the zone containing the pointer knows about
+;;; hierarchy, and that the zones containing the pointer know about
 ;;; it.  The pixel array is presented if it had to be painted again or
 ;;; if FORCE is true.
 (defun update-entry (entry &key force)
@@ -323,7 +250,7 @@
 	   (setf force nil)
 	   ;; A zone that is told about the pointer typically changes
 	   ;; the hierarchy, and that can move the zones again.
-	   (unless (and (refresh-pointer entry)
+	   (unless (and (refresh-entry entry)
 			(find-zone-entry (port entry) (zone entry)))
 	     (return))))
 
@@ -360,9 +287,14 @@
 		(min height *maximum-window-size*)
 		*default-window-height*))))
 
+(defun check-not-destroyed (port)
+  (when (clim3-ext:destroyed-p port)
+    (error "The port ~s has been destroyed." port)))
+
 (defmethod clim3:connect ((zone clim3:zone) (port framebuffer-port))
   (unless (null (clim3-ext:parent zone))
     (error "The zone ~s already has a parent." zone))
+  (check-not-destroyed port)
   (let ((entry (make-zone-entry port zone))
 	(clim3:*port* port)
 	(connected-p nil))
@@ -388,9 +320,15 @@
       (unwind-protect
 	   (destroy-zone-entry port entry)
 	(setf (clim3-ext:parent zone) nil))
-      ;; Tell the zone containing the pointer that the pointer is no
+      ;; Tell the zones containing the pointer that the pointer is no
       ;; longer there.  We do this last, because it runs client code.
-      (handle-pointer-leave entry)))
+      (setf (pointer-position entry) nil)
+      (setf (buttons entry) '())
+      (setf (shown-cursor port) '(nil . nil))
+      (unwind-protect (end-capture entry)
+	(unwind-protect (leave-every-zone entry)
+	  (unwind-protect (unhighlight entry)
+	    (set-focus entry nil))))))
   zone)
 
 ;;; The backend calls this function when the user asks for the window
@@ -404,38 +342,6 @@
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
-;;; Functions posted by other threads.
-;;;
-;;; These functions are kept in a queue of the port, and the event loop
-;;; of the backend calls CALL-POSTED-FUNCTION repeatedly.  A backend
-;;; that has a queue of events of its own can use that one instead, by
-;;; supplying a method on CALL-IN-EVENT-LOOP.
-
-(defmethod clim3:call-in-event-loop ((port framebuffer-port) function)
-  (cond ((null (zone-entries port))
-	 nil)
-	(t
-	 (bt:with-lock-held ((posted-functions-lock port))
-	   (push function (posted-functions port)))
-	 t)))
-
-;;; Remove the function that was posted first and call it.  Return
-;;; false if there is none.
-(defun call-posted-function (port)
-  (let ((function
-	  (bt:with-lock-held ((posted-functions-lock port))
-	    (when (null (next-functions port))
-	      (setf (next-functions port)
-		    (reverse (shiftf (posted-functions port) '()))))
-	    (pop (next-functions port)))))
-    (cond ((null function)
-	   nil)
-	  (t
-	   (funcall function)
-	   t))))
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;;;
 ;;; Fonts.  All framebuffer ports have the same font families.
 
 (defmethod clim3-ext:text-style-font ((port framebuffer-port) text-style)
@@ -444,6 +350,47 @@
 (defmethod clim3-ext:register-font-family
     ((port framebuffer-port) name &key files generic)
   (clim3-fonts:register-font-family name :files files :generic generic))
+
+;;; Close the connection to the display server, if there is one.  No zone
+;;; is connected to PORT any more.
+(defgeneric close-port (port))
+
+(defmethod close-port ((port framebuffer-port))
+  nil)
+
+;;; Disconnecting a zone runs client code, which can transfer control.
+(defun disconnect-every-zone (port)
+  (unless (null (zone-entries port))
+    (unwind-protect
+	 (clim3:disconnect (zone (first (zone-entries port))) port)
+      (disconnect-every-zone port))))
+
+(defun tear-down (port)
+  (setf (clim3-ext:destroyed-p port) t)
+  (unwind-protect (disconnect-every-zone port)
+    (clim3-port:mailbox-clear (clim3-ext:event-queue port))
+    (close-port port)))
+
+(defmethod clim3:destroy-port ((port framebuffer-port))
+  (let ((thread (loop-thread port)))
+    (cond ((clim3-ext:destroyed-p port)
+	   nil)
+	  ((or (null thread)
+	       (eq thread (bt:current-thread))
+	       (not (bt:thread-alive-p thread)))
+	   (tear-down port))
+	  (t
+	   (clim3-ext:post-event port (list :destroy nil)))))
+  nil)
+
+;;; Some other thread has destroyed PORT.
+(defun handle-destruction (port)
+  (unless (clim3-ext:destroyed-p port)
+    (let ((zones (mapcar #'zone (zone-entries port))))
+      (tear-down port)
+      (loop for zone in zones
+	    do (signal 'clim3:close-requested :zone zone :port port))
+      (abort))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;

@@ -26,7 +26,10 @@ desktop.
 | `children` | parents, clients and sprawls after random changes, refused ones included |
 | `mailbox`  | order is kept, and only superseded motion and resize events are dropped |
 | `calls`    | posted functions are called once, in order, and do not starve the display |
+| `timers`   | which timers give an event, and when, with a clock that the test sets  |
+| `gestures` | which events match a gesture, and inheritance between gesture tables    |
 | `keys`     | the key and button decoders accept anything and lose nothing           |
+| `events`   | the parts of the CLX backend that need no display: clicks, buttons     |
 | `render`   | the pixels equal those of a naive reference renderer                   |
 | `drawing`  | filled shapes agree with areas computed in rational arithmetic          |
 | `color`    | inks, and what painting with them does to the pixels                    |
@@ -36,7 +39,12 @@ desktop.
 | `figures`  | figures are as large as their ink, and are where they say               |
 | `borders`  | outlines, frames, shadows and labels against a function of the position |
 | `tables`   | tables and item lists against a reference layout                       |
-| `pointer`  | `enter` and `leave` alternate and agree with a reference hit test      |
+| `pointer`  | `enter`, `leave` and events agree with a reference path of zones       |
+| `sensitivity` | what is highlighted and what a click gives, as the context changes     |
+| `focus`    | which zone has the focus, and which zones are offered a key           |
+| `cursors`  | the shape of the pointer equals a reference, and is not set twice       |
+| `clipboard` | objects and texts that are copied, also by other programs               |
+| `ports`    | ports in two threads, finding a port, and destroying one at any time     |
 | `stateful` | random sequences of input, resizing, zone changes, closing, connecting |
 | `follow`   | the scroll zone and the word wrapping of the live demos, against a model |
 | `command`  | the command loop against a model; its events are functions given in advance |

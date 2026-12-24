@@ -17,7 +17,7 @@
   (loop with quiet = 0
         repeat 200
         until (>= quiet quiet-rounds)
-        do (if (zerop (clim3-sdl:process-events port :timeout 1/50))
+        do (if (zerop (clim3:process-events port :timeout 1/50))
                (incf quiet)
                (setf quiet 0))))
 
@@ -85,7 +85,7 @@
     (let ((state (make-window-state :zone zone :port port :entry entry)))
       (dolist (operation operations)
         (apply-window-operation state operation)
-        (clim3-sdl:process-events port)
+        (clim3:process-events port)
         (holds (null (sdl-window-difference zone port entry)))))))
 
 (defproperty sdl.windows-are-released
@@ -114,24 +114,90 @@
       (holds (= (sdl-statistic :windows) windows))
       (holds (eql (sdl-errors) errors)))))
 
+;;; Every event of SDL gives one event object with the same contents.
+
+(defun sdl-event-p (event)
+  (and (consp event)
+       (member (first event) '(:motion :button-press :button-release :key-press
+                               :key-release :wheel))
+       t))
+
+(define-generator gen-sdl-event () #'sdl-event-p
+  (frequency
+   (2 (tuple :motion (gen-integer-in 0 59) (gen-integer-in 0 59)))
+   (2 (tuple :button-press (gen-integer-in 1 5) (gen-integer-in 1 3)
+             (gen-integer-in 0 59) (gen-integer-in 0 59)))
+   (2 (tuple :button-release (gen-integer-in 1 5) (gen-integer-in 1 3)
+             (gen-integer-in 0 59) (gen-integer-in 0 59)))
+   (1 (tuple :key-press (gen-integer-in 4 29) (gen-boolean)))
+   (1 (tuple :key-release (gen-integer-in 4 29)))
+   (3 (tuple :wheel (gen-integer-in -8 8) (gen-integer-in -8 8)))))
+
+(defun inject-sdl-event (zone port event)
+  (destructuring-bind (kind a &optional b hpos vpos) event
+    (ecase kind
+      (:motion (clim3-sdl:inject-event zone port kind :hpos a :vpos b))
+      ((:button-press :button-release)
+       (clim3-sdl:inject-event zone port kind :button a :click-count b
+                                              :hpos hpos :vpos vpos))
+      (:key-press (clim3-sdl:inject-event zone port kind :scancode a :repeat-p b))
+      (:key-release (clim3-sdl:inject-event zone port kind :scancode a))
+      ;; Quarters of a step.
+      (:wheel (clim3-sdl:inject-event zone port kind
+                                      :horizontal-ticks (/ a 4) :ticks (/ b 4)
+                                      :hpos 1 :vpos 1)))))
+
+(defun sdl-event-contents (event)
+  (flet ((button () (parse-integer (symbol-name (clim3:event-button event)) :start 7))
+         (place () (list (clim3:event-hpos event) (clim3:event-vpos event)))
+         (scancode () (+ 4 (- (char-code (first (clim3:event-keystroke event)))
+                              (char-code #\a)))))
+    (etypecase event
+      (clim3:motion-event '())
+      (clim3:button-event
+       (list* (if (typep event 'clim3:button-press-event) :button-press :button-release)
+              (let ((button (button))) (if (> button 3) (- button 4) button))
+              (clim3:event-click-count event) (place)))
+      (clim3:key-press-event
+       (list :key-press (scancode) (clim3:event-repeat-p event)))
+      (clim3:key-release-event (list :key-release (scancode)))
+      (clim3:scroll-event
+       (list :wheel (* 4 (clim3:event-dx event)) (* -4 (clim3:event-dy event))))
+      ((or clim3:window-event clim3:capture-lost-event) '()))))
+
+(defun expected-sdl-events (events)
+  "EVENTS without motion, and without the releases that no press precedes."
+  (let ((down '()))
+    (loop for event in events
+          for (kind button) = event
+          when (ecase kind
+                 (:motion nil)
+                 (:button-press (pushnew button down))
+                 (:button-release (prog1 down (setf down (remove button down))))
+                 ((:key-press :key-release :wheel) t))
+            collect event)))
+
+(defproperty sdl.events-keep-their-contents
+    ((events (list (gen-sdl-event))))
+    (:suite :clim3.properties.sdl :cost :window :skip-when (sdl-skip-reason))
+  (with-sdl-window (zone port entry '(:area 0 :all :all (:brick 60 60 (:empty))))
+    (setf *zone-log* '())
+    (dolist (event events)
+      (inject-sdl-event zone port event))
+    (clim3-sdl:inject-event zone port :key-press :scancode 41)
+    (flet ((logged () (mapcar #'second (logged-events *zone-log*))))
+      (progv '(clim3:*application*) (list (make-instance 'recording-application))
+        (loop repeat 250
+              until (find-if (lambda (event)
+                               (and (typep event 'clim3:key-press-event)
+                                    (equal (clim3:event-keystroke event) '(#\Escape))))
+                             (logged))
+              do (clim3:process-events port :timeout 1/50)))
+      (holds (equalp (delete '() (mapcar #'sdl-event-contents (butlast (logged))))
+                     (expected-sdl-events events))))))
+
 ;;; Input. Events are pushed onto the queue of SDL and must come out of the
 ;;; event loop in the same order, with only pointer motion left out.
-
-(defclass recording-key-handler (clim3:key-handler) ())
-
-(defmethod clim3:handle-key-press ((handler recording-key-handler) code modifiers)
-  (push (list :key-press (clim3:standard-key-decoder code modifiers)) *zone-log*))
-
-(defmethod clim3:handle-key-release ((handler recording-key-handler) code modifiers)
-  (push (list :key-release (clim3:standard-key-decoder code modifiers)) *zone-log*))
-
-(defclass recording-button-handler (clim3:button-handler) ())
-
-(defmethod clim3:handle-button-press ((handler recording-button-handler) code modifiers)
-  (push (list :button-press (clim3:standard-button-decoder code modifiers)) *zone-log*))
-
-(defmethod clim3:handle-button-release ((handler recording-button-handler) code modifiers)
-  (push (list :button-release (clim3:standard-button-decoder code modifiers)) *zone-log*))
 
 (defun sdl-input-p (input)
   (and (consp input)
@@ -194,7 +260,7 @@
       (clim3-sdl:inject-event zone port :key-press :scancode 41)
       (loop repeat 250
             until (equal (first *zone-log*) '(:key-press (#\Escape)))
-            do (clim3-sdl:process-events port :timeout 1/50))
+            do (clim3:process-events port :timeout 1/50))
       (let* ((log (reverse *zone-log*))
              (motions (remove :motion log :key #'first :test-not #'eq)))
         (holds (equal (remove :motion log :key #'first)
@@ -245,3 +311,38 @@
                  (sleep 3/2))))
           (clim3-sdl:driver-unresponsive () nil))
         (5am:is-true went-on-p))))
+
+(defproperty sdl.every-cursor-can-be-shown
+    ((names (list (gen-member :default :text :pointer :wait :progress :crosshair :move
+                              :not-allowed :ew-resize :ns-resize :nwse-resize
+                              :nesw-resize :unknown))))
+    (:suite :clim3.properties.sdl :cost :window :skip-when (sdl-skip-reason))
+  (let ((port (clim3:make-port :sdl))
+        (errors (sdl-errors)))
+    (dolist (name names)
+      (clim3-ext:set-cursor port nil name)
+      (holds (clim3-sdl::call-in-driver
+              (lambda (driver)
+                (cffi:pointer-eq
+                 (clim3-sdl::sdl-get-cursor)
+                 (clim3-sdl::find-native-cursor driver name))))))
+    (holds (eql (sdl-errors) errors))))
+
+(defproperty sdl.clipboard-keeps-what-is-copied
+    ((selection (gen-member :clipboard :primary))
+     (descriptors (list (gen-contents) :max-length 3)))
+    (:suite :clim3.properties.sdl :cost :window :skip-when (sdl-skip-reason))
+  (with-sdl-window (zone port entry '(:brick 20 20 (:empty)))
+    (dolist (descriptor descriptors)
+      (let ((contents (build-contents descriptor)))
+        (setf (clim3:clipboard port :selection selection) contents)
+        (check-clipboard port selection contents)
+        (when contents
+          (holds (equal (clim3-ext:system-clipboard-text port selection)
+                        (clim3-port::transferable-text contents))))
+        (clim3-sdl::call-in-driver
+         (lambda (driver)
+           (declare (ignore driver))
+           (clim3-sdl::write-selection selection "from elsewhere")))
+        (check-clipboard port selection "from elsewhere")))
+    (clear-clipboard port)))

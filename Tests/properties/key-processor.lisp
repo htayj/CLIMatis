@@ -111,21 +111,23 @@
    (1 (tuple :press))))
 
 (defun perform-enabling-operation (kind command processor)
-  (flet ((move (hpos)
-           (clim3-framebuffer:handle-pointer-position
-            (first (clim3-framebuffer:zone-entries clim3:*port*)) hpos 5))
-         (press ()
-           (clim3:handle-button-press clim3:*button-handler* 1 0)))
-    (ecase kind
-      (:enable (setf (clim3:command-enabled command clim3:*application*) t))
-      (:disable (setf (clim3:command-enabled command clim3:*application*) nil))
-      (:supply (throw :accept command))
-      (:key (clim3:submit-keystroke
-             processor (list (char "abc" (position command *step-commands*)))))
-      (:press (press))
-      (:click (move -1)
-       (move (+ 5 (* 10 (position command *step-commands*))))
-       (press)))))
+  (let ((entry (first (clim3-framebuffer:zone-entries clim3:*port*))))
+    (flet ((move (hpos)
+             (clim3-framebuffer:handle-pointer-position entry hpos 5))
+           (press ()
+             (clim3-framebuffer:handle-button-press entry 1 0)))
+      ;; A press transfers control, so the release comes with the next operation.
+      (clim3-framebuffer:handle-button-release entry 1 0)
+      (ecase kind
+        (:enable (setf (clim3:command-enabled command clim3:*application*) t))
+        (:disable (setf (clim3:command-enabled command clim3:*application*) nil))
+        (:supply (throw :accept command))
+        (:key (clim3:submit-keystroke
+               processor (list (char "abc" (position command *step-commands*)))))
+        (:press (press))
+        (:click (move -1)
+         (move (+ 5 (* 10 (position command *step-commands*))))
+         (press))))))
 
 (defproperty key-processor.disabled-commands-do-not-run
     ((operations (list (gen-enabling-operation))))

@@ -46,6 +46,51 @@
 (define-regression calls.do-not-starve-the-display.pin-1
   calls.do-not-starve-the-display (3 0 20))
 
+(define-regression timers.match-a-model.late-and-repeating
+  timers.match-a-model
+  ((:schedule 1 1 nil) (:schedule 0 nil nil) (:advance 5) (:run 1000) (:run 1000)))
+
+(define-regression timers.match-a-model.exit
+  timers.match-a-model
+  ((:schedule 1 nil nil) (:schedule 1 nil nil) (:advance 1) (:run 0) (:run 1000)))
+
+(define-regression timers.match-a-model.client-is-gone
+  timers.match-a-model ((:schedule 0 1 t) (:detach) (:run 1000)))
+
+(define-regression gestures.match-exactly-the-modifiers.pin-1
+  gestures.match-exactly-the-modifiers (:button-press :button-1 :clicks 2) :shift)
+
+(define-regression gestures.are-inherited-unless-redefined.hidden
+  gestures.are-inherited-unless-redefined
+  ((1 :first ((:key #\a))) (0 :first nil)) (:key #\a))
+
+(define-regression gestures.refuse-what-makes-no-sense.clicks-without-count
+  gestures.refuse-what-makes-no-sense (:button-press :button-1 :clicks))
+
+(define-regression cursors.follow-the-pointer.captured
+  cursors.follow-the-pointer
+  (:shape :move (:shape nil (:empty))) ((:move 5 5) (:press) (:release)))
+
+(define-regression ports.destroying-leaves-nothing.exit
+  ports.destroying-leaves-nothing
+  ((:area 0 :all :all (:empty)) (:probe 1)) ((:move 5 5) (:press 1)) 0)
+
+(define-regression ports.another-thread-can-destroy.pin-1
+  ports.another-thread-can-destroy 2 nil)
+
+(define-regression clipboard.has-what-was-copied-last.other-program
+  clipboard.has-what-was-copied-last
+  t ((:copy :clipboard 0 (:object 1)) (:other-program :clipboard "x")))
+
+(define-regression clipboard.has-what-was-copied-last.empty-text-comes-back
+  clipboard.has-what-was-copied-last
+  t ((:copy :clipboard 0 (:string)) (:other-program :clipboard "x")
+     (:other-program :clipboard nil)))
+
+(define-regression clipboard.has-what-was-copied-last.selections
+  clipboard.has-what-was-copied-last
+  nil ((:copy :clipboard 0 (:object 1)) (:copy :primary 1 (:string #\a))))
+
 (define-regression pointer.disconnecting-leaves-the-zone.pin-1
   pointer.disconnecting-leaves-the-zone (:probe 0) ((:move 0 0)))
 
@@ -56,6 +101,40 @@
 (define-regression pointer.motion-is-reported-in-zone-coordinates.pin-1
   pointer.motion-is-reported-in-zone-coordinates
   (:bboard ((7 3 (:motion 0)))) ((:move 9 9)))
+
+(define-regression pointer.enter-and-leave-follow-the-pointer.leaving-the-window
+  pointer.enter-and-leave-follow-the-pointer (:probe 0) 10 10 ((:move 5 5) (:leave)))
+
+(define-regression pointer.enter-and-leave-follow-the-pointer.nested
+  pointer.enter-and-leave-follow-the-pointer
+  (:area 0 :none :all (:probe 1)) 10 10 ((:move 5 5)))
+
+(define-regression pointer.events-go-to-the-innermost-acceptor.wheel-in-a-row
+  pointer.events-go-to-the-innermost-acceptor
+  (:area 0 :wheel :all (:area 1 :buttons :all (:empty)))
+  ((:move 5 5) (:wheel 0 1) (:press 1)))
+
+(define-regression pointer.events-go-to-the-innermost-acceptor.both-accept
+  pointer.events-go-to-the-innermost-acceptor
+  (:area 0 :all :all (:area 1 :all :all (:empty))) ((:move 5 5) (:press 1)))
+
+(define-regression pointer.a-press-is-followed-by-one-end.released-elsewhere
+  pointer.a-press-is-followed-by-one-end
+  (:hbox ((:brick 9 9 (:area 0 :all :all (:empty)))
+          (:brick 9 9 (:area 1 :all :all (:empty)))))
+  ((1000 (:move 2 2)) (1000 (:press 1)) (1000 (:move 12 2)) (1000 (:release 1))))
+
+(define-regression pointer.a-press-is-followed-by-one-end.exit-from-the-press
+  pointer.a-press-is-followed-by-one-end
+  (:area 0 :all :all (:empty)) ((1000 (:move 5 5)) (0 (:press 1)) (1000 (:release 1))))
+
+(define-regression pointer.a-press-is-followed-by-one-end.zone-is-removed
+  pointer.a-press-is-followed-by-one-end
+  (:area 0 :all :all (:empty)) ((1000 (:move 5 5)) (1000 (:press 1)) (1000 (:clear 0))))
+
+(define-regression pointer.each-entered-zone-is-left-once.nested
+  pointer.each-entered-zone-is-left-once
+  (:area 0 :none :all (:area 1 :none :all (:empty))) ((4 (:move 5 5))))
 
 (define-regression render.unchanged-window-is-not-presented-again.pin-1
   render.unchanged-window-is-not-presented-again (:opaque 1) 1 1)
@@ -175,6 +254,35 @@
 
 (define-regression stroke.alignment-keeps-directions.small
   stroke.alignment-keeps-directions 0 0 4 4 1 1)
+
+(define-regression sdl.events-keep-their-contents.click
+  sdl.events-keep-their-contents
+  ((:button-release 1 1 0 0) (:button-press 5 2 0 0) (:button-release 5 2 0 0)))
+
+(define-regression events.clx-buttons-are-decoded.beyond-the-table
+  events.clx-buttons-are-decoded 10 0)
+
+(define-regression events.clx-clicks-are-counted.far-apart
+  events.clx-clicks-are-counted 0 ((0 1 0 0 0) (0 1 10 12 0)))
+
+(define-regression events.clx-clicks-are-counted.time-starts-again
+  events.clx-clicks-are-counted 4294967295 ((0 1 0 0 0) (0 1 10 0 0)))
+
+(define-regression sensitivity.follows-the-context.pointer-at-rest
+  sensitivity.follows-the-context
+  (:gem 1 (:empty)) ((:move 5 5) (:context integer) (:click) (:context nil)))
+
+(define-regression sensitivity.follows-the-context.nested
+  sensitivity.follows-the-context
+  (:gem 1 (:gem 1 (:gem "a" (:empty)))) ((:move 5 5) (:context integer) (:click)))
+
+(define-regression focus.stays-in-the-window.zone-is-removed
+  focus.stays-in-the-window
+  ((:field t (:hbox ((:field nil (:empty)) (:field t (:empty))))) (:empty))
+  ((nil (:focus 1)) (nil (:key)) (nil (:clear 1)) (nil (:tab))))
+
+(define-regression focus.survives-exits.pin-1
+  focus.survives-exits (:field t (:empty)) ((0 0 nil)))
 
 (define-regression children.parents-agree-with-children.taken
   children.parents-agree-with-children ((:set 0 (0)) (:set 1 (0)) (:set 1 (15 14))))

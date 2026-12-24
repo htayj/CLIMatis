@@ -1,7 +1,8 @@
 (cl:in-package #:asdf-user)
 
 (defsystem :clim3-properties
-  :depends-on (:clim3-framebuffer :clim3-sdl :clim3-gadgets-default :clim3-demo
+  :depends-on (:clim3-framebuffer :clim3-sdl :clim3-clx-framebuffer
+	       :clim3-gadgets-default :clim3-demo
 	       :clim3-command :clim3-application :clim3-edit
 	       :check-it :fiveam :alexandria :bordeaux-threads :sb-posix)
   :serial t
@@ -17,6 +18,7 @@
    (:file "mailbox")
    (:file "calls")
    (:file "keys")
+   (:file "events")
    (:file "render")
    (:file "drawing")
    (:file "color")
@@ -27,6 +29,13 @@
    (:file "borders")
    (:file "tables")
    (:file "pointer")
+   (:file "timers")
+   (:file "gestures")
+   (:file "sensitivity")
+   (:file "focus")
+   (:file "cursors")
+   (:file "clipboard")
+   (:file "ports")
    (:file "stateful")
    (:file "follow")
    (:file "command")

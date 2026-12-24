@@ -127,6 +127,21 @@
     (check-launch 'probe)
     (check-sizes 'probe)))
 
+;;; A button only acts if it is released where it was pressed.
+(test change-of-mind
+  (run-script 'probe
+	      `((:call ,(lambda (demo)
+			  (declare (ignore demo))
+			  (let ((there (cons :move
+					     (rest (click-action
+						    'clim3-demo:back)))))
+			    `(,there (:press 1) (:move 300 300) (:release 1)
+			      (:move 300 300) (:press 1) ,there (:release 1)
+			      ,there (:press 1) (:move 300 300) ,there))))
+		(:call ,(lambda (demo) (is (typep demo 'probe)) nil))
+		(:release 1)
+		(:call ,(lambda (demo) (is (null demo)) nil)))))
+
 (test back-button
   (run-script 'probe
 	      `((:call ,(lambda (demo)

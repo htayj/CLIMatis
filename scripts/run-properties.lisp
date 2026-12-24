@@ -18,7 +18,7 @@
              *warnings* :test #'string=)))
 
 (defun build ()
-  (dolist (system '("clim3-sdl" "clim3-gadgets-default" "clim3-command"
+  (dolist (system '("clim3-sdl" "clim3-clx-framebuffer" "clim3-gadgets-default" "clim3-command"
                     "clim3-application" "clim3-edit" "clim3-demo" "check-it" "fiveam"))
     (asdf:load-system system))
   (handler-bind ((warning #'record-warning))

@@ -1,0 +1,473 @@
+(cl:in-package #:clim3-framebuffer)
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; This file turns what the user does into events, and offers them to
+;;; the zones.
+;;;
+;;; The backend calls one of the functions HANDLE-... with codes of its
+;;; own.  Any of them can run client code, which can transfer control, so
+;;; the state of the entry is modified before client code is called.
+;;;
+;;; An input event that no zone accepts is given to the button handler or
+;;; to the key handler, together with the codes of the backend.
+
+;;; Return the names of the modifiers that MODIFIERS, which is in the
+;;; representation of the backend, stands for.
+(defgeneric decode-modifiers (port modifiers))
+
+(defmethod decode-modifiers ((port framebuffer-port) modifiers)
+  (rest (clim3-ext:standard-button-decoder port 1 modifiers)))
+
+;;; Return true if ZONE is in the hierarchy of ENTRY, and ENTRY is
+;;; connected.
+(defun attached-p (entry zone)
+  (and (member entry (zone-entries (port entry)) :test #'eq)
+       (eq (clim3-ext:root-zone zone) (zone entry))))
+
+;;; Offer EVENT to each one of ZONES until one of them accepts it.
+;;; Return that zone, or NIL if there is none.  A zone that has been
+;;; removed by one that was asked before it is not asked.
+(defun offer-event (entry zones event)
+  (loop for zone in zones
+	do (when (and (attached-p entry zone)
+		      (clim3:handle-event zone event))
+	     (return zone))))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Motion zones.
+
+(defmethod (setf clim3-ext:client) :after
+    ((new-client framebuffer-port) (zone clim3:motion))
+  (let ((entry (find-zone-entry new-client (clim3-ext:root-zone zone))))
+    (unless (null entry)
+      (pushnew zone (motion-zones entry) :test #'eq))))
+
+(defun call-motion-handlers (entry hpos vpos)
+  ;; A zone that now belongs to some other client will never come back
+  ;; without being registered again, so we can forget about it.
+  (setf (motion-zones entry)
+	(remove (port entry) (motion-zones entry)
+		:key #'clim3-ext:client :test-not #'eq))
+  (loop for zone in (motion-zones entry)
+	do (multiple-value-bind (root zone-hpos zone-vpos)
+	       (clim3-ext:root-zone zone)
+	     ;; A zone that is in a part of the hierarchy that is
+	     ;; temporarily detached keeps its client, so we must check
+	     ;; that it is still in this hierarchy.
+	     (when (eq root (zone entry))
+	       (funcall (clim3:handler zone)
+			zone (- hpos zone-hpos) (- vpos zone-vpos))))))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; The focus of the keyboard.
+
+(defun ancestors (zone)
+  (loop for parent = (clim3-ext:parent zone) then (clim3-ext:parent parent)
+	while (clim3:zone-p parent)
+	  collect parent))
+
+(defun set-focus (entry zone)
+  (let ((previous (focused-zone entry)))
+    (unless (eq zone previous)
+      (unless (null previous)
+	(setf (focused-zone entry) nil)
+	(clim3:focus-lost previous))
+      ;; FOCUS-LOST can give the focus to some zone, or remove ZONE.
+      (when (and (not (null zone))
+		 (null (focused-zone entry))
+		 (attached-p entry zone))
+	(setf (focus-ancestors entry) (ancestors zone))
+	(setf (focused-zone entry) zone)
+	(clim3:focus-gained zone)))))
+
+;;; If the zone that has the focus has been removed, find another one.
+;;; Return true if that was the case.
+(defun refresh-focus (entry)
+  (let ((zone (focused-zone entry)))
+    (cond ((null zone)
+	   nil)
+	  ((attached-p entry zone)
+	   (setf (focus-ancestors entry) (ancestors zone))
+	   nil)
+	  (t
+	   (set-focus entry
+		      (find-if (lambda (ancestor)
+				 (and (typep ancestor 'clim3:focusable)
+				      (attached-p entry ancestor)))
+			       (focus-ancestors entry)))
+	   t))))
+
+(defmethod clim3-ext:focused-zone ((port framebuffer-port) root)
+  (let* ((entry (find-zone-entry port root))
+	 (zone (if (null entry) nil (focused-zone entry))))
+    (if (and (not (null zone)) (attached-p entry zone))
+	zone
+	nil)))
+
+(defmethod (setf clim3-ext:focused-zone)
+    (zone (port framebuffer-port) root)
+  (let ((entry (find-zone-entry port root)))
+    (unless (null entry)
+      (refresh-focus entry)
+      (set-focus entry zone)))
+  zone)
+
+;;; Return the zones that keys are for.
+(defun focus-path (entry)
+  (refresh-focus entry)
+  (let ((zone (focused-zone entry)))
+    (if (null zone)
+	(list (zone entry))
+	(cons zone (ancestors zone)))))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Capture.
+
+(defclass capture ()
+  ((%zone :initarg :zone :reader zone)
+   ;; True if all buttons are up, but the zone has not been told yet.
+   (%over-p :initform nil :accessor over-p)))
+
+(defun captured-zone (entry)
+  (let ((capture (capture entry)))
+    (if (or (null capture) (over-p capture))
+	nil
+	(zone capture))))
+
+(defmethod clim3:captured-zone ((port framebuffer-port))
+  (some #'captured-zone (zone-entries port)))
+
+;;; Return true if there was a zone to tell.
+(defun end-capture (entry)
+  (let ((capture (shiftf (capture entry) nil)))
+    (unless (null capture)
+      (clim3:handle-event (zone capture)
+			  (make-instance 'clim3:capture-lost-event
+			    :window (zone entry)))
+      t)))
+
+;;; End the capture if there is a reason for it.
+(defun finish-capture (entry)
+  (let ((capture (capture entry)))
+    (when (and (not (null capture))
+	       (or (over-p capture)
+		   (not (attached-p entry (zone capture)))))
+      (end-capture entry))))
+
+(defmethod clim3:release-capture ((port framebuffer-port))
+  (loop for entry in (copy-list (zone-entries port))
+	do (end-capture entry)))
+
+;;; Offer the press EVENT to each one of ZONES until one of them accepts
+;;; it, and let that zone have the pointer.  Return true if there is
+;;; such a zone.
+(defun offer-press (entry zones event)
+  (loop for zone in zones
+	do (when (attached-p entry zone)
+	     ;; HANDLE-EVENT can transfer control, and it can run the
+	     ;; event loop, so the zone has the pointer from the start.
+	     (let ((capture (make-instance 'capture :zone zone)))
+	       (setf (capture entry) capture)
+	       (when (clim3:handle-event zone event)
+		 (return t))
+	       (when (eq (capture entry) capture)
+		 (setf (capture entry) nil))))))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; The zones that the pointer is in.
+
+;;; Return the zones of the path at the position of the pointer,
+;;; innermost zone first.
+(defun path-at-pointer (entry)
+  (let ((position (pointer-position entry))
+	(path '()))
+    (unless (null position)
+      (clim3-ext:map-over-zones-at-position
+       (lambda (zone hpos vpos)
+	 (declare (ignore hpos vpos))
+	 (push zone path))
+       (zone entry) (car position) (cdr position)))
+    path))
+
+(defun ancestor-p (zone other)
+  (member zone (ancestors other) :test #'eq))
+
+(defun zones-to-enter (entry)
+  (let* ((path (path-at-pointer entry))
+	 (captured (captured-zone entry))
+	 (outer (member captured path :test #'eq)))
+    (remove-if-not (lambda (zone)
+		     (and (typep zone 'clim3:visit)
+			  (or (null captured)
+			      (member zone outer :test #'eq)
+			      (ancestor-p zone captured))))
+		   path)))
+
+;;; Insert ZONE into ENTERED, just outside those zones that are inside
+;;; ZONE according to PATH.
+(defun insert-entered-zone (zone entered path)
+  (let ((inner (ldiff path (member zone path :test #'eq))))
+    (flet ((inner-p (other) (member other inner :test #'eq)))
+      (append (remove-if-not #'inner-p entered)
+	      (list zone)
+	      (remove-if #'inner-p entered)))))
+
+;;; Return true if there was a highlighted zone.
+(defun unhighlight (entry)
+  (let ((zone (shiftf (highlighted-zone entry) nil)))
+    (unless (null zone)
+      (clim3:unhighlight zone)
+      t)))
+
+;;; Return true if some other zone is highlighted now, or if none is any
+;;; more.
+(defun refresh-highlight (entry)
+  (let ((zone (clim3-ext:find-sensitive-zone (entered-zones entry))))
+    (unless (eq zone (highlighted-zone entry))
+      (unhighlight entry)
+      (unless (null zone)
+	(setf (highlighted-zone entry) zone)
+	(clim3:highlight zone))
+      t)))
+
+;;; Return the shape that the pointer should have.
+(defun wanted-cursor (entry)
+  (let ((captured (captured-zone entry)))
+    (or (some #'clim3:cursor
+	      (if (null captured)
+		  (path-at-pointer entry)
+		  (list captured)))
+	:default)))
+
+(defun refresh-cursor (entry)
+  (unless (null (pointer-position entry))
+    (let ((port (port entry))
+	  (cursor (wanted-cursor entry)))
+      (unless (and (eq (zone entry) (car (shown-cursor port)))
+		   (eq cursor (cdr (shown-cursor port))))
+	(setf (shown-cursor port) (cons (zone entry) cursor))
+	(clim3-ext:set-cursor port (zone entry) cursor)))))
+
+;;; Make sure that the zones that have been told that the pointer is
+;;; inside them are the ones that the pointer is in right now.  Zones
+;;; are left innermost zone first, and they are entered outermost zone
+;;; first.  This function must be called whenever the pointer or the
+;;; zones might have moved.  Return true if some zone was told anything.
+(defun refresh-entry (entry)
+  (let* ((focus-changed-p (refresh-focus entry))
+	 (changed-p (or (finish-capture entry) focus-changed-p))
+	 (position (pointer-position entry))
+	 (path (zones-to-enter entry)))
+    ;; The functions LEAVE and ENTER can run the event loop, or
+    ;; disconnect the zone.  Then PATH is no longer valid.
+    (flet ((valid-p () (eq position (pointer-position entry))))
+      (loop for zone = (find-if-not (lambda (zone) (member zone path :test #'eq))
+				    (entered-zones entry))
+	    while (and (not (null zone)) (valid-p))
+	    do (setf (entered-zones entry)
+		     (remove zone (entered-zones entry) :test #'eq))
+	       (setf changed-p t)
+	       (clim3:leave zone))
+      (loop for zone in (reverse path)
+	    while (valid-p)
+	    do (unless (member zone (entered-zones entry) :test #'eq)
+		 (setf (entered-zones entry)
+		       (insert-entered-zone zone (entered-zones entry) path))
+		 (setf changed-p t)
+		 (clim3:enter zone)))
+      (when (and (valid-p) (refresh-highlight entry))
+	(setf changed-p t))
+      (when (valid-p)
+	(refresh-cursor entry))
+      changed-p)))
+
+(defmethod clim3-ext:refresh-pointer ((port framebuffer-port))
+  (loop for entry in (copy-list (zone-entries port))
+	do (refresh-entry entry)))
+
+;;; Tell every zone that the pointer is in that it is not, even if one
+;;; of them transfers control when it is told.
+(defun leave-every-zone (entry)
+  (unless (null (entered-zones entry))
+    (unwind-protect (clim3:leave (pop (entered-zones entry)))
+      (leave-every-zone entry))))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Events of the pointer.
+
+(defun make-pointer-event (entry class &rest initargs)
+  (let ((position (last-position entry)))
+    (apply #'make-instance class
+	   :window (zone entry)
+	   :hpos (car position)
+	   :vpos (cdr position)
+	   :modifiers (modifiers entry)
+	   :buttons (buttons entry)
+	   initargs)))
+
+;;; Return true if some zone accepted the event, or if a zone has the
+;;; pointer.
+(defun offer-pointer-event (entry event)
+  (finish-capture entry)
+  (let ((captured (captured-zone entry)))
+    (cond ((not (null captured))
+	   (clim3:handle-event captured event)
+	   t)
+	  ((typep event 'clim3:button-press-event)
+	   (offer-press entry (path-at-pointer entry) event))
+	  (t
+	   (not (null (offer-event entry (path-at-pointer entry) event)))))))
+
+;;; Give the release EVENT to the zone that has the pointer.  Return
+;;; false if there is none.
+(defun offer-release (entry event)
+  (finish-capture entry)
+  (let ((captured (captured-zone entry)))
+    (unless (null captured)
+      (when (null (buttons entry))
+	(setf (over-p (capture entry)) t))
+      (clim3:handle-event captured event)
+      (finish-capture entry)
+      t)))
+
+;;; If MODIFIERS is not given, the ones of the previous event still
+;;; apply.
+(defun handle-pointer-position
+    (entry hpos vpos &key (modifiers nil modifiers-p))
+  (when modifiers-p
+    (setf (modifiers entry) (decode-modifiers (port entry) modifiers)))
+  (let* ((previous (pointer-position entry))
+	 (moved-p (or (null previous)
+		      (/= hpos (car previous))
+		      (/= vpos (cdr previous)))))
+    (when moved-p
+      (setf (last-position entry) (cons hpos vpos))
+      (setf (pointer-position entry) (last-position entry))
+      (call-motion-handlers entry hpos vpos))
+    (refresh-entry entry)
+    (when moved-p
+      (offer-pointer-event
+       entry (make-pointer-event entry 'clim3:motion-event)))))
+
+(defun handle-pointer-leave (entry)
+  (setf (pointer-position entry) nil)
+  (refresh-entry entry))
+
+;;; The position of the button is the one of the pointer, so the backend
+;;; first calls HANDLE-POINTER-POSITION if it knows a more recent one.
+(defun handle-button-press (entry button-code modifiers &key (click-count 1))
+  (destructuring-bind (button . names)
+      (clim3-ext:standard-button-decoder (port entry) button-code modifiers)
+    (setf (modifiers entry) names)
+    (pushnew button (buttons entry))
+    (unless (offer-pointer-event
+	     entry
+	     (make-pointer-event entry 'clim3:button-press-event
+				 :button button :click-count click-count))
+      (clim3:handle-button-press
+       clim3:*button-handler* button-code modifiers))))
+
+(defun handle-button-release (entry button-code modifiers &key (click-count 1))
+  (destructuring-bind (button . names)
+      (clim3-ext:standard-button-decoder (port entry) button-code modifiers)
+    (setf (modifiers entry) names)
+    (setf (buttons entry) (remove button (buttons entry)))
+    (unless (offer-release
+	     entry
+	     (make-pointer-event entry 'clim3:button-release-event
+				 :button button :click-count click-count))
+      (clim3:handle-button-release
+       clim3:*button-handler* button-code modifiers))))
+
+;;; The largest number of presses of a button that a single turn of the
+;;; wheel is translated to.
+(defparameter *maximum-wheel-steps* 20)
+
+;;; Every backend uses the button codes 4 to 7 for the wheel: up, down,
+;;; left, and right.
+(defun call-button-handler-for-wheel (steps negative positive modifiers)
+  (loop with button-code = (if (minusp steps) negative positive)
+	repeat (min (abs steps) *maximum-wheel-steps*)
+	do (clim3:handle-button-press
+	    clim3:*button-handler* button-code modifiers)
+	   (clim3:handle-button-release
+	    clim3:*button-handler* button-code modifiers)))
+
+;;; DX and DY are the ones of the event.  They need not be integers.
+;;; HSTEPS and VSTEPS are the entire steps that the wheel has been turned
+;;; by, for the button handler.
+(defun handle-scroll (entry dx dy modifiers
+		      &key (hsteps (truncate dx)) (vsteps (truncate dy)))
+  (setf (modifiers entry) (decode-modifiers (port entry) modifiers))
+  (unless (offer-pointer-event
+	   entry (make-pointer-event entry 'clim3:scroll-event :dx dx :dy dy))
+    (call-button-handler-for-wheel vsteps 4 5 modifiers)
+    (call-button-handler-for-wheel hsteps 6 7 modifiers)))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Events of the keyboard and of the window.
+
+;;; Move the focus if EVENT is a press of the tab key.  Return true if
+;;; there is a zone that has the focus as a result.
+(defun handle-tab (entry event)
+  (let ((keystroke (if (typep event 'clim3:key-press-event)
+		       (clim3:event-keystroke event)
+		       nil)))
+    (cond ((equal keystroke '(#\Tab))
+	   (clim3:focus-next (zone entry)))
+	  ((equal keystroke '(#\Tab :shift))
+	   (clim3:focus-previous (zone entry)))
+	  (t
+	   nil))))
+
+;;; Offer EVENT to the zones that keys are for, and then to the
+;;; application.  Return true if one of them accepted it.
+(defun offer-key-event (entry event)
+  (or (not (null (offer-event entry (focus-path entry) event)))
+      (not (null (handle-tab entry event)))
+      (and (boundp 'clim3:*application*)
+	   (clim3:handle-event (symbol-value 'clim3:*application*) event))))
+
+(defun make-key-event (entry class key-code modifiers &rest initargs)
+  (apply #'make-instance class
+	 :window (zone entry)
+	 :keystroke (clim3-ext:standard-key-decoder
+		     (port entry) key-code modifiers)
+	 initargs))
+
+(defun handle-key-press (entry key-code modifiers &key repeat-p)
+  (unless (offer-key-event
+	   entry (make-key-event entry 'clim3:key-press-event
+				 key-code modifiers :repeat-p repeat-p))
+    (clim3:handle-key-press clim3:*key-handler* key-code modifiers)))
+
+(defun handle-key-release (entry key-code modifiers)
+  (unless (offer-key-event
+	   entry (make-key-event entry 'clim3:key-release-event
+				 key-code modifiers))
+    (clim3:handle-key-release clim3:*key-handler* key-code modifiers)))
+
+;;; Another window gets the releases of the buttons that are still down.
+(defun handle-focus-out (entry)
+  (setf (buttons entry) '())
+  (end-capture entry)
+  (offer-event entry (focus-path entry)
+	       (make-instance 'clim3:focus-out-event :window (zone entry))))
+
+(defun handle-focus-in (entry)
+  (offer-event entry (focus-path entry)
+	       (make-instance 'clim3:focus-in-event :window (zone entry))))
+
+(defun handle-resize (entry width height)
+  (setf (width entry) width
+	(height entry) height)
+  (offer-event entry (list (zone entry))
+	       (make-instance 'clim3:resize-event
+		 :window (zone entry) :width width :height height)))
