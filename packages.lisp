@@ -14,15 +14,18 @@
    #:sponge #:hsponge #:vsponge
    #:hbox #:hbox* #:vbox #:vbox* #:grid
    #:table #:item-list
+   #:flow #:flow*
    #:vtree #:htree #:insert-zone #:delete-zone #:zone-count
    #:find-zone #:offset
-   #:bboard #:bboard*
+   #:bboard #:bboard* #:at
    #:wrap #:border
    #:hsnug #:vsnug
    #:pile #:pile*
    #:center #:top #:bottom #:left #:right
    #:top-left #:top-right #:bottom-left #:bottom-right
    #:scroll #:vscroll #:hscroll
+   #:scroll-to #:scroll-by #:scroll-by-units
+   #:scroll-into-view #:scroll-step
    #:scrollbar #:vscrollbar #:hscrollbar
    #:color #:make-color #:make-pixel #:red #:green #:blue #:find-color #:name-color
    #:make-hsv-color #:color-hsv
@@ -30,11 +33,15 @@
    #:+blue+ #:+yellow+ #:+cyan+ #:+magenta+ #:+orange+
    #:pixel #:opacity
    #:ink #:ink-argb #:argb-ink
+   #:tile #:hatch
+   #:contrasting-colors #:contrasting-dashes
    #:monochrome
    #:opaque
    #:translucent #:lighten #:darken
    #:masked #:opacities
    #:image #:pixels
+   #:read-image #:write-image #:image-file-error
+   #:zone-pixels
    #:figure #:figure-contains-p
    #:line #:polyline #:polygon #:rectangle #:ellipse #:circle #:arrow
    #:connect #:disconnect
@@ -140,6 +147,7 @@
    #:family
    #:face
    #:size
+   #:paragraph
    #:transcript
    #:clear-transcript
    #:make-text-output-stream
@@ -288,10 +296,15 @@
    #:ensure-hsprawl-valid
    #:ensure-vsprawl-valid
    #:ensure-child-layouts-valid
+   #:ensure-layout-valid
+   #:scroll-mixin
+   #:scroll-position #:scroll-limit #:scrollable-p
    #:impose-child-layouts
    #:impose-size
    #:compute-hsprawl
    #:compute-vsprawl
+   #:vsprawl-for-width #:compute-vsprawl-for-width
+   #:height-depends-on-width-p #:compute-height-depends-on-width-p
    #:client
    #:parent
    #:call-with-zone #:call-with-area #:call-with-position
@@ -314,6 +327,7 @@
    #:register-display-server
    #:text-style-font
    #:baseline
+   #:paragraph-lines #:paragraph-index-at #:paragraph-index-position
    #:append-text
    #:append-zone
    #:end-line
@@ -324,5 +338,6 @@
    #:call-with-text-color
    #:call-with-output-as-zone
    #:register-font-family
+   #:register-image-reader #:*maximum-image-size* #:image-source #:cause
    #:*command-table*
    ))

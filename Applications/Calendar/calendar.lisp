@@ -16,63 +16,6 @@
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
-;;; Butcon (name taken from the book by Alan Cooper).
-;;;
-;;; It is a combination of a button and an icon.  When the pointer
-;;; enters the zone, then it becomes darker.  When the button is
-;;; pressed when the pointer is in the zone, the buton becomes aremed.
-;;; When the button is released and the butcon is armed, then the
-;;; action is executed.  The butcon becomes disarmed if the pointer
-;;; leaves the zone, so that leaving the zone while the button is
-;;; pressed prevents the action from being executed when the button is
-;;; released.
-
-(defclass butcon (clim3:pile clim3:visit clim3:highlight)
-  ((%armedp :initform nil :accessor armedp)
-   (%action :initarg :action :reader action)
-   (%wrap :initform (clim3:wrap) :reader wrap)
-   (%icon :initarg :icon :reader icon))
-  (:default-initargs :inside-p (constantly t)))
-  
-(defmethod initialize-instance :after ((zone butcon) &key &allow-other-keys)
-  (setf (clim3:depth (wrap zone)) 100)
-  (setf (clim3:children zone)
-	(list (clim3:masked
-	       (clim3:make-color 0.0 0.0 0.0)
-	       (icon zone))
-	      (wrap zone))))
-
-(defmethod clim3:highlight ((zone butcon))
-  (setf (clim3:children (wrap zone))
-	(clim3:translucent (clim3:make-color 0.0 0.0 0.0) 0.2d0)))
-
-(defmethod clim3:unhighlight ((zone butcon))
-  (setf (clim3:children (wrap zone))
-	'()))
-
-(defmethod clim3-ext:accepts-press-p ((zone butcon) event)
-  (declare (ignore event))
-  t)
-
-(defmethod clim3:handle-event ((zone butcon) (event clim3:button-press-event))
-  (setf (armedp zone) t))
-
-(defmethod clim3:handle-event ((zone butcon) (event clim3:button-release-event))
-  (when (armedp zone)
-    (setf (armedp zone) nil)
-    (funcall (action zone)))
-  t)
-
-(defmethod clim3:leave progn ((zone butcon))
-  (setf (armedp zone) nil))
-
-(defun butcon (icon action)
-  (make-instance 'butcon
-    :action action
-    :icon icon))
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;;;
 ;;; GUI.
 
 ;;; The value is the current absolute week number, where the first
@@ -239,13 +182,21 @@
 
 (defparameter *icons* (clim3-icons:make-icons 20))
 
+(defun icon-button (icon-name function)
+  (clim3:hsnug
+   (clim3-gadgets:butcon (clim3:masked (clim3:make-color 0.0 0.0 0.0)
+				       (clim3-icons:find-icon *icons* icon-name))
+			 (lambda (gadget)
+			   (declare (ignore gadget))
+			   (funcall function)))))
+
 (defun toolbar ()
   (clim3:pile*
    (clim3:hbox*
     (clim3:sponge)
-    (butcon (clim3-icons:find-icon *icons* :left) #'previous-week)
+    (icon-button :left #'previous-week)
     *month-year*
-    (butcon (clim3-icons:find-icon *icons* :right) #'next-week)
+    (icon-button :right #'next-week)
     (clim3:sponge))
    (clim3:opaque *background*)))
 

@@ -102,8 +102,9 @@
 (defmethod clim3-ext:paint ((zone hditch))
   (paint-bar zone (clim3-gadgets:background-color clim3-gadgets:*theme*) nil nil))
 
-(defclass vscrollbar (clim3:pile)
-  ())
+(defclass vscrollbar (clim3:pile clim3-gadgets:draggable-scrollbar)
+  ()
+  (:default-initargs :orientation :vertical))
 
 (defmethod initialize-instance :after
     ((zone vscrollbar) &key scroller &allow-other-keys)
@@ -111,12 +112,14 @@
 	 (vbar (make-instance 'vbar))
 	 (abstract-scrollbar (clim3:vscrollbar scroller vbar))
 	 (vditch (make-instance 'vditch)))
+    (setf (clim3-gadgets:track zone) abstract-scrollbar)
     (setf (clim3:depth vditch) 100)
     (setf (clim3:children zone)
 	  (list vbrick vditch abstract-scrollbar))))
 
-(defclass hscrollbar (clim3:pile)
-  ())
+(defclass hscrollbar (clim3:pile clim3-gadgets:draggable-scrollbar)
+  ()
+  (:default-initargs :orientation :horizontal))
 
 (defmethod initialize-instance :after
     ((zone hscrollbar) &key scroller &allow-other-keys)
@@ -124,6 +127,7 @@
 	 (hbar (make-instance 'hbar))
 	 (abstract-scrollbar (clim3:hscrollbar scroller hbar))
 	 (hditch (make-instance 'hditch)))
+    (setf (clim3-gadgets:track zone) abstract-scrollbar)
     (setf (clim3:depth hditch) 100)
     (setf (clim3:children zone)
 	  (list hbrick hditch abstract-scrollbar))))

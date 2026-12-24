@@ -166,3 +166,7 @@
 					       (is (= (decf position 60)
 						      (view-position demo)))))))
 		    ,(check-chat-following-p nil))))))
+
+(test chat.bar
+  (check-bar-of-follower 'clim3-demo-chat:chat
+			 '((:run-posted 200)) '((:run-posted 100))))

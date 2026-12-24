@@ -187,6 +187,83 @@
 (define-regression color.scaling-keeps-the-mean-and-the-range.one-pixel
   color.scaling-keeps-the-mean-and-the-range 4 4 1 1)
 
+(define-regression color.contrasting-colors-differ.all
+  color.contrasting-colors-differ 12)
+
+(define-regression image-files.large-images-are-refused.pin-1
+  image-files.large-images-are-refused :png 150 150)
+
+(define-regression image-files.reads-every-kind-of-png.two-bits
+  image-files.reads-every-kind-of-png (0 2) 5 3 nil)
+
+(define-regression pixels.show-what-the-zone-shows-on-any-color.translucent
+  pixels.show-what-the-zone-shows-on-any-color (:translucent 1 2) 3 3 2)
+
+(define-regression image-files.an-unchecked-jpeg-decoder-is-not-used.unchecked
+  image-files.an-unchecked-jpeg-decoder-is-not-used 8 8 3 :unchecked)
+
+(define-regression stroke.the-work-for-dense-dashes-is-limited.crossings
+  stroke.the-work-for-dense-dashes-is-limited
+  ((:curve 30 0 -10 20 18 18) (:curve 20 60 60 0 12 12) (:curve 60 0 0 60 70 70))
+  (18 (1 1) 0 :miter :round) 1)
+
+(define-regression stroke.dashes-without-gaps-are-a-solid-line.curve
+  stroke.dashes-without-gaps-are-a-solid-line
+  ((:curve 19 6 3 17 13 0)) (18 (1 0) 19 :round :round) 1)
+
+(define-regression stroke.painting-through-a-clip.no-gaps
+  stroke.painting-through-a-clip
+  ((:curve 19 6 3 17 13 0) (:arc 47 40 22 8 -7 -7) (:curve 41 44 37 26 47 16)
+   (:curve 3 10 8 44 19 20) (:line 4 32) (:curve 12 48 21 40 40 5))
+  (18 (1 0) 19 :round :round) 0 3 5 8)
+
+(define-regression stroke.the-number-of-dashes-is-limited.thousandths
+  stroke.the-number-of-dashes-is-limited (1 1) 3 10 :butt)
+
+(define-regression stroke.short-dashes-cover-their-fraction.very-short
+  stroke.short-dashes-cover-their-fraction (1 1) 5 0 1)
+
+(define-regression pdf.tiles-look-the-same.moved
+  pdf.tiles-look-the-same 5 4 3 2 0 0 nil)
+
+(define-regression pdf.pages-end-between-rows.no-rows
+  pdf.pages-end-between-rows () 1 t)
+
+(define-regression pdf.pages-end-between-rows.lower-border
+  pdf.pages-end-between-rows (5) 10 t)
+
+(define-regression pdf.figures-look-the-same.thin-dash
+  pdf.figures-look-the-same (:line 0 7 0 0) (1 (3 9 7) 19 :miter :round) nil)
+
+(define-regression pdf.figures-look-the-same.dot
+  pdf.figures-look-the-same (:polygon ((0 2))) (3 nil 0 :miter :square) nil)
+
+(define-regression pdf.figures-look-the-same.empty-dash
+  pdf.figures-look-the-same (:line 6 23 20 12) (6 (2 4 0 17) -25 :miter :square) nil)
+
+(define-regression pdf.figures-look-the-same.dash-ends-at-the-start
+  pdf.figures-look-the-same (:polyline ((38 41) (3 21)))
+  (8 (20 3 4 10) -10 :miter :square) nil)
+
+(define-regression pdf.readers-agree-on-dashes.odd
+  pdf.readers-agree-on-dashes (3 9 7) 19)
+
+(define-regression pdf.text-looks-the-same.small
+  pdf.text-looks-the-same ("fjord") 8)
+
+(define-regression pdf.pages-show-what-the-screen-shows.narrow-image
+  pdf.pages-show-what-the-screen-shows
+  (:pile ((:hbox ((:bboard ((0 0 (:image 1 1 0 1)))))))) 2 1)
+
+(define-regression placement.the-anchor-is-at-the-point.three-quarters
+  placement.the-anchor-is-at-the-point (:brick 3 4) (:brick 4 4) 43 43 :left :top)
+
+(define-regression tiles.a-tile-moves-with-its-zone.pin-1
+  tiles.a-tile-moves-with-its-zone 5 5 2 1)
+
+(define-regression tiles.a-rectangle-shows-copies-of-the-image.pin-1
+  tiles.a-rectangle-shows-copies-of-the-image 5 4 -1 2)
+
 (define-regression color.names-ignore-case-spaces-and-hyphens.hyphen
   color.names-ignore-case-spaces-and-hyphens 1 12345)
 
@@ -346,6 +423,17 @@
   (((:sprawl 8 0 0) (:sprawl 10 0 0)) ((:sprawl 140 0 0) (:sprawl 10 0 0)))
   ((:right 0)) nil 8 2)
 
+(define-regression tables.cells-are-where-a-reference-puts-them.unequal-maxima
+  tables.cells-are-where-a-reference-puts-them
+  (((:sprawl 0 1 nil) (:sprawl 0 0 nil))) ((:left 0)) nil 0 0)
+
+(define-regression follow.resizing-keeps-the-first-line.narrower-twice
+  follow.resizing-keeps-the-first-line
+  ("a" "paragraph paragraph" "a" "a" "a") 40 (159 20))
+
+(define-regression wrapping.flow-is-where-a-reference-puts-it.wider-than-the-flow
+  wrapping.flow-is-where-a-reference-puts-it ((0 0) (1 0)) 0 0 1 :top)
+
 (define-regression tables.columns-fill-the-table.pin-1
   tables.columns-fill-the-table
   (((:sprawl 8 0 0) (:sprawl 10 0 0)) ((:sprawl 20 0 0) (:sprawl 10 0 0)))
@@ -363,9 +451,6 @@
 (define-regression follow.matches-model.locked follow.matches-model
   ((:append 900) (:append 900) (:append 900) (:draw) (:scroll -20) (:draw)
    (:append 60) (:draw) (:remove) (:draw)))
-
-(define-regression wrap.chunks-make-no-difference.pin-1 wrap.chunks-make-no-difference
-  ((#\a) (#\a)) 0 100)
 
 (define-regression command.missing-arguments-are-acquired.bare-name
   command.missing-arguments-are-acquired probe-one nil t)
@@ -524,6 +609,71 @@
   transcript.pixels-match-the-reference ((:string "a") (:zone 5 20)) 1
   ((:string "b") (:zone 3 3)))
 
+(define-regression scrolling.view-matches-a-model.past-the-end
+  scrolling.view-matches-a-model clim3:scroll (100 100) ((:set 400 400)))
+
+(define-regression scrolling.bars-do-not-lag.larger-window
+  scrolling.bars-do-not-lag (10 300) t t ((200 200)))
+
+(define-regression scrolling.contents-that-change-do-not-move-the-view.growth
+  scrolling.contents-that-change-do-not-move-the-view 1000 300
+  ((0 3) (2000 3) (2000 3)))
+
+(define-regression scrolling.wheel-goes-to-the-innermost-zone-with-room.inner-at-end
+  scrolling.wheel-goes-to-the-innermost-zone-with-room 70 200 (4 1))
+
+(define-regression tables.rows-contain-their-cells.one-cell
+  tables.rows-contain-their-cells (10) (10) nil 6 0 ((5 5)))
+
+(define-regression gadgets.buttons-are-dimmed-and-dead-when-inactive.disabled
+  gadgets.buttons-are-dimmed-and-dead-when-inactive clim3-gadgets:button nil
+  ((:enable nil) (:click)))
+
+(define-regression gadgets.a-slider-tells-its-client.release
+  gadgets.a-slider-tells-its-client nil :horizontal nil ((:press 100) (:release)))
+
+(define-regression gadgets.a-slider-tells-its-client.closed-while-dragging
+  gadgets.a-slider-tells-its-client nil :horizontal t ((:press 41)))
+
+(define-regression gadgets.the-value-replaces-each-question-mark-once.nested
+  gadgets.the-value-replaces-each-question-mark-once
+  (clim3:? (:a clim3:?)) (clim3:? 1) (clim3:command) t)
+
+(define-regression choices.match-a-model.order-of-items
+  choices.match-a-model :check t 5 ((:set (3 1))))
+
+(define-regression choices.match-a-model.last-row
+  choices.match-a-model :list t 12 ((:key :end nil)))
+
+(define-regression gadgets.a-slider-tells-its-client.set-while-dragging
+  gadgets.a-slider-tells-its-client 5/2 :horizontal nil
+  ((:press-bar 0) (:set 1) (:release)))
+
+(define-regression follow.dragging-the-bar-to-the-end-follows.new-rows
+  follow.dragging-the-bar-to-the-end-follows
+  (600)
+  ((:move 50) (:rows 600 5) (:end) (:rows 600 2)))
+(define-regression path.containment-agrees-with-the-pixels.no-width
+  path.containment-agrees-with-the-pixels ((:arc 2 2 0 3 -4 0)) :nonzero)
+
+(define-regression gadgets.the-bar-of-a-slider-is-visible.next-to-a-label
+  gadgets.the-bar-of-a-slider-is-visible :horizontal "x" 200 200)
+
+(define-regression gadgets.a-slider-tells-its-client.press-while-disabled
+  gadgets.a-slider-tells-its-client 1 :horizontal nil
+  ((:enable nil) (:press 100) (:enable t) (:key :right) (:move 20) (:release)))
+
+(define-regression gadgets.a-slider-tells-its-client.press-outside
+  gadgets.a-slider-tells-its-client nil :horizontal nil
+  ((:resize 60) (:press 60) (:key :right)))
+
+(define-regression tables.rows-contain-their-cells.high-table
+  tables.rows-contain-their-cells (10 12 5 14 11 15) (1) nil 0 5 ((0 60)))
+
+(define-regression gadgets.a-slider-tells-its-client.set-to-the-dragged-value
+  gadgets.a-slider-tells-its-client 1 :horizontal nil
+  ((:press-bar 0) (:move 73) (:set 5) (:enable nil) (:release)))
+
 (define-regression command.actions-interrupt-arguments.pin-1
   command.actions-interrupt-arguments ((:action probe-one) (:action probe-none)))
 
@@ -598,6 +748,20 @@
 (define-regression pointing.either-method-makes-a-zone-take-a-press.handles-only
   pointing.either-method-makes-a-zone-take-a-press (:nothing :handles :accepts))
 
+(define-regression gadgets.a-slider-tells-its-client.dragged-back
+  gadgets.a-slider-tells-its-client 5/2 :horizontal nil
+  ((:resize 207) (:set 4) (:press-bar 5) (:move 0) (:move 73)))
+
+(define-regression gadgets.a-slider-tells-its-client.dragged-back-after-set
+  gadgets.a-slider-tells-its-client 5/2 :horizontal nil
+  ((:set 4) (:key :right) (:press-bar 0) (:move 140) (:set 10) (:move 101) (:lose)))
+
+(define-regression gadgets.a-presentation-around-a-gadget-is-not-highlighted.button
+  gadgets.a-presentation-around-a-gadget-is-not-highlighted :button () (integer))
+
+(define-regression gadgets.a-presentation-around-a-gadget-is-not-highlighted.scrollbar
+  gadgets.a-presentation-around-a-gadget-is-not-highlighted :scrollbar () (integer))
+
 (define-regression tracking.matches-a-model.lost-keyboard
   tracking.matches-a-model
   ((:accept t) (:accept t) (:accept t))
@@ -649,6 +813,81 @@
   tracking.matches-a-model
   ((:accept t) (:accept t) (:accept t))
   ((:move 12 12) (:press 1) (:arm :end :throw) (:release 1) (:press 1) (:release 1)))
+
+(define-regression gadgets.a-slider-tells-its-client.escape
+  gadgets.a-slider-tells-its-client nil :horizontal nil
+  ((:press-bar 0) (:move 100) (:escape)))
+
+(define-regression scrolling.contents-that-change-do-not-move-the-view.back-to-the-end
+  scrolling.contents-that-change-do-not-move-the-view 500 313 ((1 3) (0 -3)))
+
+(define-regression gadgets.a-slider-tells-its-client.escape-to-another-value
+  gadgets.a-slider-tells-its-client 5/2 :horizontal nil
+  ((:set 6) (:resize 134) (:press 56) (:set 5) (:escape)))
+
+(define-regression gadgets.a-slider-tells-its-client.set-twice-while-dragging
+  gadgets.a-slider-tells-its-client 1 :vertical nil
+  ((:press 124) (:set 0) (:set 3) (:escape)))
+
+(define-regression gadgets.a-slider-tells-its-client.set-twice-with-steps
+  gadgets.a-slider-tells-its-client 5/2 :horizontal nil
+  ((:resize 82) (:set 1) (:press 45) (:set 0) (:set 5) (:escape)))
+
+(define-regression gadgets.a-slider-tells-its-client.after-a-disabled-drag
+  gadgets.a-slider-tells-its-client nil :horizontal nil
+  ((:press 41) (:enable nil) (:escape) (:enable t) (:press-bar 0) (:escape)))
+
+(define-regression wrapping.nothing-is-cut.two-boxes wrapping.nothing-is-cut
+  (:vbox ((:border 0 (:vbox ((:puddle 2 2)))))) 1)
+
+(define-regression wrapping.missing-method-is-an-error.alone
+  wrapping.missing-method-is-an-error nil ((:puddle 0 0)) nil)
+
+;;; The hbrick does not care about the horizontal sprawl of the row, but its
+;;; height changes when the puddles divide the width in another way.
+(define-regression wrapping.layout-does-not-depend-on-history.row-in-hbrick
+  wrapping.layout-does-not-depend-on-history
+  (:hbrick 100 (:hbox ((:puddle 1000 50) (:puddle 1000 50))))
+  ((:width 100) (:change 0 1000 10)) 100)
+
+(define-regression sprawl.nothing-is-smaller-than-it-can-be.text-beside-a-button
+  sprawl.nothing-is-smaller-than-it-can-be ((:sprawl 80 0 nil) (:sprawl 32 0 0)))
+
+(define-regression wrapping.nothing-is-cut.beside-a-button wrapping.nothing-is-cut
+  (:hbox ((:puddle 8000 50) (:rigid 50 32))) 150)
+
+(define-regression paragraph.lines-equal-those-of-a-naive-breaker.wide-word
+  paragraph.lines-equal-those-of-a-naive-breaker
+  ((:text "a WWWWWWWWWWWWWWWW b" 0 0)) 60)
+
+(define-regression paragraph.lines-equal-those-of-a-naive-breaker.word-of-two-styles
+  paragraph.lines-equal-those-of-a-naive-breaker
+  ((:text "aaaa bb" 0 0) (:text "bb cc" 1 0)) 45)
+
+(define-regression paragraph.height-does-not-depend-on-history.one-pixel
+  paragraph.height-does-not-depend-on-history
+  ((:text "aaaa bbbb aaaa" 0 0)) (90 60 59 58 57 56 40 30 100))
+
+(define-regression paragraph.height-does-not-depend-on-history.append
+  paragraph.height-does-not-depend-on-history
+  ((:text "aaaa" 0 0)) (100 (:text " bbbb aaaa bbbb aaaa" 0 0)))
+
+(define-regression paragraph.pixels-match-the-reference.two-heights
+  paragraph.pixels-match-the-reference
+  ((:text "aaaa " 0 0) (:zone 20 40) (:text " fj~%x bbbb bbbb" 1 1)) 80 :right)
+
+(define-regression paragraph.characters-are-found.second-line
+  paragraph.characters-are-found ((:text "aaaa bbbb" 0 0)) 40 :center 6)
+
+(define-regression wrapping.flow-is-where-a-reference-puts-it.space-does-not-fit
+  wrapping.flow-is-where-a-reference-puts-it
+  ((20 10) (20 5) (20 10)) 42 5 3 :bottom)
+
+(define-regression follow.resizing-keeps-the-first-line.back-and-forth
+  follow.resizing-keeps-the-first-line
+  ("a" "of the paragraph of the width the sprawl of the paragraph of the width of the sprawl"
+   "the paragraph of the width of the sprawl of the paragraph" "a" "a" "a" "a" "a")
+  35 (290 40 100 45))
 
 ;;; The center of a pixel is on an edge, in a gap that has no area.
 (define-regression path.containment-agrees-with-the-pixels.gap
@@ -702,3 +941,49 @@
 (define-regression sdl.screen-shows-the-last-pixels.smaller-as-soon-as-shown
   sdl.screen-shows-the-last-pixels
   ((:hide) (:show) (:resize 80 60)))
+
+(define-regression pdf.paragraphs-have-the-lines-of-the-screen.several-pages
+  pdf.paragraphs-have-the-lines-of-the-screen
+  ("Wave" "in" "fjord" "Tavern" "50%" "(a)" "Wave" "λx" "<<end>>" "1,234.5" "Wave" "in"
+   "fjord" "äöü" "Tavern" "in" "50%" "Wave" "fjord" "(a)" "Tavern" "in" "Wave")
+  14 :center 130 50)
+
+(define-regression pdf.pages-are-as-high-as-their-paragraphs.two-words
+  pdf.pages-are-as-high-as-their-paragraphs ("Wave" "Wave") 6 130)
+
+(define-regression pdf.words-are-measured-with-the-fonts-of-the-port.there-and-back
+  pdf.words-are-measured-with-the-fonts-of-the-port ((:text "aaaa bbbb WAVo" 0 0)) 60
+  (nil t nil t))
+
+(define-regression scrolling.contents-have-the-height-for-their-width.narrow
+  scrolling.contents-have-the-height-for-their-width
+  :vbox ((:puddle 3000 90) (:rigid 20 30)) nil ((200 80 3000 t) (60 80 3000 nil)))
+
+(define-regression pdf.gadgets-can-be-printed.list-box
+  pdf.gadgets-can-be-printed :list-box 200 150)
+
+;;; The line is one pixel higher than the page.
+(define-regression pdf.paragraphs-have-the-lines-of-the-screen.line-higher-than-a-page
+  pdf.paragraphs-have-the-lines-of-the-screen ("Wave") 19 :left 130 30)
+
+(define-regression pdf.text-can-be-extracted.line-higher-than-a-page
+  pdf.text-can-be-extracted (("Wave") ("in" "fjord")) 20 40)
+
+(define-regression pdf.lines-of-text-are-not-divided.each-kind
+  pdf.lines-of-text-are-not-divided
+  ((:text ("Wave") 19) (:line ("fjord") 19) (:paragraph ("Wave" "Tavern" "fjord") 19)) 7 25)
+
+;;; The ink of the W and of the b sticks out beyond the zone after it.
+(define-regression paragraph.pixels-match-the-reference.ink-over-a-zone
+  paragraph.pixels-match-the-reference ((:text "b" 1 0) (:zone 0 0)) 70 :right)
+
+(define-regression paragraph.lines-equal-those-of-a-naive-breaker.rest-of-a-word-fits
+  paragraph.lines-equal-those-of-a-naive-breaker ((:text "aaAW" 1 0) (:zone 0 0)) 43)
+
+(define-regression paragraph.height-does-not-depend-on-history.rest-of-a-word-fits
+  paragraph.height-does-not-depend-on-history ((:text "aaAW" 1 0) (:zone 0 0))
+  (42 43 44 45 44 42))
+
+(define-regression paragraph.height-does-not-depend-on-history.ink-inside-a-line
+  paragraph.height-does-not-depend-on-history
+  ((:text "AW" 1 0) (:zone 0 0) (:text "WWa" 1 0)) (47 46 45 44 43 42))

@@ -7,5 +7,7 @@
   :components
   ((:file "packages")
    (:file "theme" :depends-on ("packages"))
-   (:file "scrollbar" :depends-on ("packages" "theme"))))
+   (:file "scrollbar" :depends-on ("packages" "theme"))
+   (:file "slider" :depends-on ("packages" "scrollbar"))
+   (:file "indicators" :depends-on ("packages"))))
 

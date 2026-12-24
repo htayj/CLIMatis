@@ -42,6 +42,44 @@
 	       (error "a zone was expected ~s" element)))
     result))
 
+;;; Return the vertical sprawl of each of CHILDREN when it is as wide as
+;;; the corresponding element of WIDTHS.
+(defun vsprawls-for-widths (children widths)
+  (mapcar #'clim3-ext:vsprawl-for-width children widths))
+
+(defun vsprawls-for-width (children width)
+  (loop for child in children
+	collect (clim3-ext:vsprawl-for-width child width)))
+
+;;; Return the widths of the children of a row or of the columns of a
+;;; grid that is WIDTH pixels wide.
+(defun widths-in-series (zones width)
+  (mapc #'clim3-ext:ensure-hsprawl-valid zones)
+  (clim3-sprawl:sizes-in-series (mapcar #'clim3:hsprawl zones) width))
+
+;;; Make sure that the sprawls of the children of ZONE are valid when
+;;; each of them is about to become WIDTH pixels wide.
+(defun ensure-child-sprawls-valid (zone width)
+  (clim3-ext:map-over-children
+   (lambda (child)
+     (clim3-ext:ensure-hsprawl-valid child)
+     (clim3-ext:vsprawl-for-width child width))
+   zone))
+
+(defun height-for-width (zone width)
+  (clim3-sprawl:size (clim3-ext:vsprawl-for-width zone width)))
+
+;;; Return the natural size of ZONE.  If its height depends on its
+;;; width, then it is not wider than WIDTH, and it has the height that
+;;; it needs.
+(defun natural-size-within (zone width)
+  (clim3-ext:ensure-hsprawl-valid zone)
+  (let* ((natural-width (clim3-sprawl:size (clim3:hsprawl zone)))
+	 (width (if (clim3-ext:height-depends-on-width-p zone)
+		    (min width natural-width)
+		    natural-width)))
+    (values width (height-for-width zone width))))
+
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
 ;;; Class VBOX. 
@@ -72,13 +110,16 @@
 	    (clim3-sprawl:combine-in-series
 	     (mapcar #'clim3:vsprawl (clim3:children zone))))))
   
+(defmethod clim3-ext:compute-vsprawl-for-width ((zone clim3:vbox) width)
+  (clim3-sprawl:combine-in-series
+   (vsprawls-for-width (clim3:children zone) width)))
+
 (defmethod clim3-ext:impose-child-layouts ((zone clim3:vbox))
   (clim3-ext:map-over-children #'clim3-ext:ensure-hsprawl-valid zone)
-  (clim3-ext:map-over-children #'clim3-ext:ensure-vsprawl-valid zone)
   (let* ((width (clim3:width zone))
 	 (height (clim3:height zone))
 	 (children (clim3:children zone))
-	 (vertical-sprawls (mapcar #'clim3:vsprawl children))
+	 (vertical-sprawls (vsprawls-for-width children width))
 	 (heights (clim3-sprawl:sizes-in-series vertical-sprawls height)))
     (loop for vpos = 0 then (+ vpos height)
 	  for height in heights
@@ -123,14 +164,17 @@
 	    (clim3-sprawl:combine-in-parallel
 	     (mapcar #'clim3:vsprawl (clim3:children zone))))))
   
+(defmethod clim3-ext:compute-vsprawl-for-width ((zone clim3:hbox) width)
+  (let ((children (clim3:children zone)))
+    (clim3-sprawl:combine-in-parallel
+     (vsprawls-for-widths children (widths-in-series children width)))))
+
 (defmethod clim3-ext:impose-child-layouts ((zone clim3:hbox))
-  (clim3-ext:map-over-children #'clim3-ext:ensure-hsprawl-valid zone)
-  (clim3-ext:map-over-children #'clim3-ext:ensure-vsprawl-valid zone)
   (let* ((width (clim3:width zone))
 	 (height (clim3:height zone))
 	 (children (clim3:children zone))
-	 (horizontal-sprawls (mapcar #'clim3:hsprawl children))
-	 (widths (clim3-sprawl:sizes-in-series horizontal-sprawls width)))
+	 (widths (widths-in-series children width)))
+    (vsprawls-for-widths children widths)
     (loop for hpos = 0 then (+ hpos width)
 	  for width in widths
 	  for child in children
@@ -174,9 +218,12 @@
 	    (clim3-sprawl:combine-in-parallel
 	     (mapcar #'clim3:vsprawl (clim3:children zone))))))
   
+(defmethod clim3-ext:compute-vsprawl-for-width ((zone clim3:pile) width)
+  (clim3-sprawl:combine-in-parallel
+   (vsprawls-for-width (clim3:children zone) width)))
+
 (defmethod clim3-ext:impose-child-layouts ((zone clim3:pile))
-  (clim3-ext:map-over-children #'clim3-ext:ensure-hsprawl-valid zone)
-  (clim3-ext:map-over-children #'clim3-ext:ensure-vsprawl-valid zone)
+  (ensure-child-sprawls-valid zone (clim3:width zone))
   (let* ((width (clim3:width zone))
 	 (height (clim3:height zone))
 	 (children (clim3:children zone)))
@@ -218,6 +265,16 @@
 		 (loop for col from 0 below (array-dimension children 1)
 		       collect (clim3:vsprawl (aref children row col))))))
 
+;;; Return the vertical sprawl of each row when the columns have WIDTHS.
+;;; COMBINE is the function that combines the sprawls of a row.
+(defun row-vsprawls-for-widths (children widths combine)
+  (loop for row from 0 below (array-dimension children 0)
+	collect (funcall combine
+			 (loop for col from 0
+			       for width in widths
+			       collect (clim3-ext:vsprawl-for-width
+					(aref children row col) width)))))
+
 (defmethod clim3-ext:compute-hsprawl ((zone clim3:grid))
   (clim3-ext:map-over-children #'clim3-ext:ensure-hsprawl-valid zone)
   (let ((children (clim3:children zone)))
@@ -238,13 +295,23 @@
 	       (setf (clim3-ext:vsprawl zone)
 		     (clim3-sprawl:combine-in-series (combined-rows zone)))))))
 
+(defun grid-widths (zone width)
+  (clim3-ext:ensure-hsprawl-valid zone)
+  (clim3-sprawl:sizes-in-series (combined-cols zone) width))
+
+(defmethod clim3-ext:compute-vsprawl-for-width ((zone clim3:grid) width)
+  (clim3-sprawl:combine-in-series
+   (setf (combined-rows zone)
+	 (row-vsprawls-for-widths (clim3:children zone)
+				  (grid-widths zone width)
+				  #'clim3-sprawl:combine-in-parallel))))
+
 (defmethod clim3-ext:impose-child-layouts ((zone clim3:grid))
   (clim3-ext:ensure-hsprawl-valid zone)
-  (clim3-ext:ensure-vsprawl-valid zone)
+  (clim3-ext:vsprawl-for-width zone (clim3:width zone))
   (let ((children (clim3:children zone)))
     (unless (zerop (array-total-size children))
-      (let ((widths (clim3-sprawl:sizes-in-series
-		     (combined-cols zone) (clim3:width zone)))
+      (let ((widths (grid-widths zone (clim3:width zone)))
 	    (heights (clim3-sprawl:sizes-in-series
 		      (combined-rows zone) (clim3:height zone))))
 	(loop for row from 0
@@ -265,11 +332,55 @@
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
+;;; Class SCROLL-MIXIN.
+;;;
+;;; This class is a superclass of the zones that show a part of their
+;;; only child, which can be larger than the zone.  See scrolling.lisp
+;;; for the operations.
+
+(defclass clim3-ext:scroll-mixin ()
+  (;; The part of a pixel by which the wheel has been turned beyond the
+   ;; position of the child, in each dimension.
+   (%horizontal-remainder :initform 0 :accessor horizontal-remainder)
+   (%vertical-remainder :initform 0 :accessor vertical-remainder)))
+
+(defun wheel-remainder (zone orientation)
+  (ecase orientation
+    (:horizontal (horizontal-remainder zone))
+    (:vertical (vertical-remainder zone))))
+
+(defun (setf wheel-remainder) (remainder zone orientation)
+  (ecase orientation
+    (:horizontal (setf (horizontal-remainder zone) remainder))
+    (:vertical (setf (vertical-remainder zone) remainder))))
+
+;;; Return true if the child can move in the dimension ORIENTATION, which
+;;; is :HORIZONTAL or :VERTICAL.
+(defgeneric clim3-ext:scrollable-p (zone orientation))
+
+;;; Return the position closest to POSITION for which nothing outside the
+;;; child is visible, or 0 if the child is smaller than the zone.
+(defun limit-position (position size available-size)
+  (max (min 0 (- available-size size)) (min 0 position)))
+
+;;; The position is limited as part of the layout, because that is when
+;;; both sizes are known.
+(defun limit-child-position (zone child)
+  (setf (clim3-ext:hpos child)
+	(limit-position (clim3:hpos child)
+			(clim3:width child) (clim3:width zone)))
+  (setf (clim3-ext:vpos child)
+	(limit-position (clim3:vpos child)
+			(clim3:height child) (clim3:height zone))))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
 ;;; Class SCROLL.
 
 (defclass clim3:scroll
     (clim3:standard-zone
      clim3-ext:at-most-one-child-mixin
+     clim3-ext:scroll-mixin
      clim3-ext:changing-child-hsprawl-changes-nothing-mixin
      clim3-ext:changing-child-vsprawl-changes-nothing-mixin
      clim3-ext:changing-child-position-changes-nothing-mixin
@@ -292,8 +403,13 @@
      (clim3-ext:ensure-vsprawl-valid child)
      (multiple-value-bind (width height)
 	 (clim3:natural-size child)
-       (clim3-ext:impose-size child width height)))
+       (clim3-ext:impose-size child width height))
+     (limit-child-position zone child))
    zone))
+
+(defmethod clim3-ext:scrollable-p ((zone clim3:scroll) orientation)
+  (declare (ignore orientation))
+  t)
 
 (defun clim3:scroll (&optional child)
   (make-instance 'clim3:scroll :children child))
@@ -308,13 +424,14 @@
 ;;; of its child, or if it has no child, makes it very elastic
 ;;; vertically.
 ;;;
-;;; The child always has its natural width, and its horizontal
-;;; position is whatever client code sets it to.  The vertical
+;;; The child always has its natural width.  Client code can set its
+;;; horizontal position; see SCROLL-MIXIN for the limits.  The vertical
 ;;; position and the height of the child are imposed.
 
 (defclass clim3:hscroll
     (clim3:standard-zone
      clim3-ext:at-most-one-child-mixin
+     clim3-ext:scroll-mixin
      clim3-ext:horizontally-very-elastic-mixin
      clim3-ext:changing-child-hsprawl-changes-nothing-mixin
      clim3-ext:changing-child-vsprawl-changes-vsprawl-mixin
@@ -330,6 +447,9 @@
 	    (clim3-sprawl:sprawl 0 0 nil)
 	    (clim3:vsprawl (clim3:children zone)))))
 
+(defmethod clim3-ext:compute-height-depends-on-width-p ((zone clim3:hscroll))
+  nil)
+
 (defmethod clim3-ext:impose-child-layouts ((zone clim3:hscroll))
   (let ((child (clim3:children zone)))
     (unless (null child)
@@ -338,7 +458,11 @@
       (setf (clim3-ext:vpos child) 0)
       (clim3-ext:impose-size child
 			     (clim3:natural-size child)
-			     (clim3:height zone)))))
+			     (clim3:height zone))
+      (limit-child-position zone child))))
+
+(defmethod clim3-ext:scrollable-p ((zone clim3:hscroll) orientation)
+  (eq orientation :horizontal))
 
 (defun clim3:hscroll (&optional child)
   (make-instance 'clim3:hscroll :children child))
@@ -353,13 +477,14 @@
 ;;; of its child, or if it has no child, makes it very elastic
 ;;; horizontally.
 ;;;
-;;; The child always has its natural height, and its vertical position
-;;; is whatever client code sets it to.  The horizontal position and
+;;; The child always has its natural height.  Client code can set its
+;;; vertical position; see SCROLL-MIXIN for the limits.  The horizontal position and
 ;;; the width of the child are imposed.
 
 (defclass clim3:vscroll
     (clim3:standard-zone
      clim3-ext:at-most-one-child-mixin
+     clim3-ext:scroll-mixin
      clim3-ext:vertically-very-elastic-mixin
      clim3-ext:changing-child-hsprawl-changes-hsprawl-mixin
      clim3-ext:changing-child-vsprawl-changes-nothing-mixin
@@ -379,11 +504,14 @@
   (let ((child (clim3:children zone)))
     (unless (null child)
       (clim3-ext:ensure-hsprawl-valid child)
-      (clim3-ext:ensure-vsprawl-valid child)
       (setf (clim3-ext:hpos child) 0)
       (clim3-ext:impose-size child
 			     (clim3:width zone)
-			     (nth-value 1 (clim3:natural-size child))))))
+			     (height-for-width child (clim3:width zone)))
+      (limit-child-position zone child))))
+
+(defmethod clim3-ext:scrollable-p ((zone clim3:vscroll) orientation)
+  (eq orientation :vertical))
 
 (defun clim3:vscroll (&optional child)
   (make-instance 'clim3:vscroll :children child))
@@ -424,6 +552,9 @@
     (setf (clim3-ext:vsprawl zone)
 	  (clim3-sprawl:sprawl max-vpos max-vpos nil))))
 
+(defmethod clim3-ext:compute-height-depends-on-width-p ((zone clim3:bboard))
+  nil)
+
 (defmethod clim3-ext:impose-child-layouts ((zone clim3:bboard))
   (loop for child in (clim3:children zone)
 	do (clim3-ext:ensure-hsprawl-valid child)
@@ -458,8 +589,7 @@
   ())
 
 (defmethod clim3-ext:impose-child-layouts ((zone clim3:sponge))
-  (clim3-ext:map-over-children #'clim3-ext:ensure-hsprawl-valid zone)
-  (clim3-ext:map-over-children #'clim3-ext:ensure-vsprawl-valid zone)
+  (ensure-child-sprawls-valid zone (clim3:width zone))
   (let ((width (clim3:width zone))
 	(height (clim3:height zone))
 	(child (clim3:children zone)))
@@ -499,9 +629,11 @@
 	    (clim3-sprawl:sprawl 0 0 nil)
 	    (clim3:vsprawl (clim3:children zone)))))
 
+(defmethod clim3-ext:compute-vsprawl-for-width ((zone clim3:hsponge) width)
+  (clim3-ext:vsprawl-for-width (clim3:children zone) width))
+
 (defmethod clim3-ext:impose-child-layouts ((zone clim3:hsponge))
-  (clim3-ext:map-over-children #'clim3-ext:ensure-hsprawl-valid zone)
-  (clim3-ext:map-over-children #'clim3-ext:ensure-vsprawl-valid zone)
+  (ensure-child-sprawls-valid zone (clim3:width zone))
   (let ((width (clim3:width zone))
 	(height (clim3:height zone))
 	(child (clim3:children zone)))
@@ -542,8 +674,7 @@
 	    (clim3:hsprawl (clim3:children zone)))))
 
 (defmethod clim3-ext:impose-child-layouts ((zone clim3:vsponge))
-  (clim3-ext:map-over-children #'clim3-ext:ensure-hsprawl-valid zone)
-  (clim3-ext:map-over-children #'clim3-ext:ensure-vsprawl-valid zone)
+  (ensure-child-sprawls-valid zone (clim3:width zone))
   (let ((width (clim3:width zone))
 	(height (clim3:height zone))
 	(child (clim3:children zone)))
@@ -574,8 +705,7 @@
   ())
 
 (defmethod clim3-ext:impose-child-layouts ((zone clim3:brick))
-  (clim3-ext:map-over-children #'clim3-ext:ensure-hsprawl-valid zone)
-  (clim3-ext:map-over-children #'clim3-ext:ensure-vsprawl-valid zone)
+  (ensure-child-sprawls-valid zone (clim3:width zone))
   (let ((width (clim3:width zone))
 	(height (clim3:height zone))
 	(child (clim3:children zone)))
@@ -617,9 +747,11 @@
 	    (clim3-sprawl:sprawl 0 0 nil)
 	    (clim3:vsprawl (clim3:children zone)))))
 
+(defmethod clim3-ext:compute-vsprawl-for-width ((zone clim3:hbrick) width)
+  (clim3-ext:vsprawl-for-width (clim3:children zone) width))
+
 (defmethod clim3-ext:impose-child-layouts ((zone clim3:hbrick))
-  (clim3-ext:map-over-children #'clim3-ext:ensure-hsprawl-valid zone)
-  (clim3-ext:map-over-children #'clim3-ext:ensure-vsprawl-valid zone)
+  (ensure-child-sprawls-valid zone (clim3:width zone))
   (let ((width (clim3:width zone))
 	(height (clim3:height zone))
 	(child (clim3:children zone)))
@@ -661,8 +793,7 @@
 	    (clim3:hsprawl (clim3:children zone)))))
 
 (defmethod clim3-ext:impose-child-layouts ((zone clim3:vbrick))
-  (clim3-ext:map-over-children #'clim3-ext:ensure-hsprawl-valid zone)
-  (clim3-ext:map-over-children #'clim3-ext:ensure-vsprawl-valid zone)
+  (ensure-child-sprawls-valid zone (clim3:width zone))
   (let ((width (clim3:width zone))
 	(height (clim3:height zone))
 	(child (clim3:children zone)))
@@ -703,9 +834,11 @@
 	    (clim3-sprawl:sprawl 0 0 nil)
 	    (clim3:vsprawl (clim3:children zone)))))
 
+(defmethod clim3-ext:compute-vsprawl-for-width ((zone clim3:hframe) width)
+  (clim3-ext:vsprawl-for-width (clim3:children zone) width))
+
 (defmethod clim3-ext:impose-child-layouts ((zone clim3:hframe))
-  (clim3-ext:map-over-children #'clim3-ext:ensure-hsprawl-valid zone)
-  (clim3-ext:map-over-children #'clim3-ext:ensure-vsprawl-valid zone)
+  (ensure-child-sprawls-valid zone (clim3:width zone))
   (let ((width (clim3:width zone))
 	(height (clim3:height zone))
 	(child (clim3:children zone)))
@@ -747,8 +880,7 @@
 	    (clim3:hsprawl (clim3:children zone)))))
 
 (defmethod clim3-ext:impose-child-layouts ((zone clim3:vframe))
-  (clim3-ext:map-over-children #'clim3-ext:ensure-hsprawl-valid zone)
-  (clim3-ext:map-over-children #'clim3-ext:ensure-vsprawl-valid zone)
+  (ensure-child-sprawls-valid zone (clim3:width zone))
   (let ((width (clim3:width zone))
 	(height (clim3:height zone))
 	(child (clim3:children zone)))
@@ -782,8 +914,7 @@
   ())
 
 (defmethod clim3-ext:impose-child-layouts ((zone clim3:frame))
-  (clim3-ext:map-over-children #'clim3-ext:ensure-hsprawl-valid zone)
-  (clim3-ext:map-over-children #'clim3-ext:ensure-vsprawl-valid zone)
+  (ensure-child-sprawls-valid zone (clim3:width zone))
   (let ((width (clim3:width zone))
 	(height (clim3:height zone))
 	(child (clim3:children zone)))
@@ -836,9 +967,11 @@
 	    (clim3-sprawl:sprawl 0 0 nil)
 	    (clim3:vsprawl (clim3:children zone)))))
 
+(defmethod clim3-ext:compute-vsprawl-for-width ((zone clim3:wrap) width)
+  (clim3-ext:vsprawl-for-width (clim3:children zone) width))
+
 (defmethod clim3-ext:impose-child-layouts ((zone clim3:wrap))
-  (clim3-ext:map-over-children #'clim3-ext:ensure-hsprawl-valid zone)
-  (clim3-ext:map-over-children #'clim3-ext:ensure-vsprawl-valid zone)
+  (ensure-child-sprawls-valid zone (clim3:width zone))
   (let ((width (clim3:width zone))
 	(height (clim3:height zone))
 	(child (clim3:children zone)))
@@ -878,12 +1011,21 @@
 (defmethod clim3-ext:compute-vsprawl :after ((zone clim3:vsnug))
   (setf (clim3-ext:vsprawl zone) (fixed-sprawl (clim3:vsprawl zone))))
 
+(defmethod clim3-ext:compute-vsprawl-for-width :around
+    ((zone clim3:vsnug) width)
+  (declare (ignore width))
+  (fixed-sprawl (call-next-method)))
+
 (defun clim3:vsnug (&optional child)
   (make-instance 'clim3:vsnug :children child))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
 ;;; Class BORDER
+
+(defun add-to-sprawl (sprawl size)
+  (clim3-sprawl:combine-in-series
+   (list sprawl (clim3-sprawl:sprawl size size size))))
 
 (defclass clim3:border
     (clim3:standard-zone
@@ -901,46 +1043,33 @@
   (setf (clim3-ext:hsprawl zone)
 	(if (null (clim3:children zone))
 	    (clim3-sprawl:sprawl 0 0 nil)
-	    (let* ((sprawl (clim3:hsprawl (clim3:children zone)))
-		   (min-size (clim3-sprawl:min-size sprawl))
-		   (size (clim3-sprawl:size sprawl))
-		   (max-size (clim3-sprawl:max-size sprawl))
-		   (thickness (thickness zone)))
-	      (clim3-sprawl:sprawl (+ (* 2 thickness) min-size)
-				   (+ (* 2 thickness) size)
-				   (if (null max-size)
-				       nil
-				       (+ (* 2 thickness) max-size)))))))
+	    (add-to-sprawl (clim3:hsprawl (clim3:children zone))
+			   (* 2 (thickness zone))))))
 
 (defmethod clim3-ext:compute-vsprawl ((zone clim3:border))
   (clim3-ext:map-over-children #'clim3-ext:ensure-vsprawl-valid zone)
   (setf (clim3-ext:vsprawl zone)
 	(if (null (clim3:children zone))
 	    (clim3-sprawl:sprawl 0 0 nil)
-	    (let* ((sprawl (clim3:vsprawl (clim3:children zone)))
-		   (min-size (clim3-sprawl:min-size sprawl))
-		   (size (clim3-sprawl:size sprawl))
-		   (max-size (clim3-sprawl:max-size sprawl))
-		   (thickness (thickness zone)))
-	      (clim3-sprawl:sprawl (+ (* 2 thickness) min-size)
-				   (+ (* 2 thickness) size)
-				   (if (null max-size)
-				       nil
-				       (+ (* 2 thickness) max-size)))))))
+	    (add-to-sprawl (clim3:vsprawl (clim3:children zone))
+			   (* 2 (thickness zone))))))
+
+(defmethod clim3-ext:compute-vsprawl-for-width ((zone clim3:border) width)
+  (let ((space (* 2 (thickness zone))))
+    (add-to-sprawl (clim3-ext:vsprawl-for-width
+		    (clim3:children zone) (max 0 (- width space)))
+		   space)))
 
 (defmethod clim3-ext:impose-child-layouts ((zone clim3:border))
-  (clim3-ext:map-over-children #'clim3-ext:ensure-hsprawl-valid zone)
-  (clim3-ext:map-over-children #'clim3-ext:ensure-vsprawl-valid zone)
-  (let ((width (clim3:width zone))
-	(height (clim3:height zone))
-	(child (clim3:children zone))
-	(thickness (thickness zone)))
+  (let* ((child (clim3:children zone))
+	 (thickness (thickness zone))
+	 (width (max 0 (- (clim3:width zone) (* 2 thickness))))
+	 (height (max 0 (- (clim3:height zone) (* 2 thickness)))))
+    (ensure-child-sprawls-valid zone width)
     (unless (null child)
       (setf (clim3-ext:hpos child) thickness)
       (setf (clim3-ext:vpos child) thickness)
-      (clim3-ext:impose-size child
-			     (max 0 (- width (* 2 thickness)))
-			     (max 0 (- height (* 2 thickness)))))))
+      (clim3-ext:impose-size child width height))))
 
 (defun clim3:border (thickness child)
   (make-instance 'clim3:border
@@ -969,25 +1098,29 @@
   ()
   (:default-initargs :children '()))
 
+(defun unlimited-sprawl (sprawl)
+  (clim3-sprawl:sprawl (clim3-sprawl:min-size sprawl)
+		       (clim3-sprawl:size sprawl)
+		       nil))
+
 (defmethod clim3-ext:compute-hsprawl ((zone fixed-position))
   (clim3-ext:map-over-children #'clim3-ext:ensure-hsprawl-valid zone)
   (setf (clim3-ext:hsprawl zone)
 	(if (null (clim3:children zone))
 	    (clim3-sprawl:sprawl 0 0 nil)
-	    (let* ((sprawl (clim3:hsprawl (clim3:children zone)))
-		   (min-size (clim3-sprawl:min-size sprawl))
-		   (size (clim3-sprawl:size sprawl)))
-	      (clim3-sprawl:sprawl min-size size nil)))))
+	    (unlimited-sprawl (clim3:hsprawl (clim3:children zone))))))
 
 (defmethod clim3-ext:compute-vsprawl ((zone fixed-position))
   (clim3-ext:map-over-children #'clim3-ext:ensure-vsprawl-valid zone)
   (setf (clim3-ext:vsprawl zone)
 	(if (null (clim3:children zone))
 	    (clim3-sprawl:sprawl 0 0 nil)
-	    (let* ((sprawl (clim3:vsprawl (clim3:children zone)))
-		   (min-size (clim3-sprawl:min-size sprawl))
-		   (size (clim3-sprawl:size sprawl)))
-	      (clim3-sprawl:sprawl min-size size nil)))))
+	    (unlimited-sprawl (clim3:vsprawl (clim3:children zone))))))
+
+(defmethod clim3-ext:compute-vsprawl-for-width ((zone fixed-position) width)
+  (let ((child (clim3:children zone)))
+    (unlimited-sprawl
+     (clim3-ext:vsprawl-for-width child (natural-size-within child width)))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -996,14 +1129,12 @@
 (defclass clim3:center (fixed-position) ())
 
 (defmethod clim3-ext:impose-child-layouts ((zone clim3:center))
-  (clim3-ext:map-over-children #'clim3-ext:ensure-hsprawl-valid zone)
-  (clim3-ext:map-over-children #'clim3-ext:ensure-vsprawl-valid zone)
   (let ((width (clim3:width zone))
 	(height (clim3:height zone))
 	(child (clim3:children zone)))
     (unless (null child)
       (multiple-value-bind (child-width child-height)
-	  (clim3:natural-size child)
+	  (natural-size-within child width)
 	(let ((hgap (max 0 (floor (- width child-width) 2)))
 	      (vgap (max 0 (floor (- height child-height) 2)))
 	      (w (min width child-width))
@@ -1023,14 +1154,12 @@
 (defclass clim3:top (fixed-position) ())
 
 (defmethod clim3-ext:impose-child-layouts ((zone clim3:top))
-  (clim3-ext:map-over-children #'clim3-ext:ensure-hsprawl-valid zone)
-  (clim3-ext:map-over-children #'clim3-ext:ensure-vsprawl-valid zone)
   (let ((width (clim3:width zone))
 	(height (clim3:height zone))
 	(child (clim3:children zone)))
     (unless (null child)
       (multiple-value-bind (child-width child-height)
-	  (clim3:natural-size child)
+	  (natural-size-within child width)
 	(let ((hgap (max 0 (floor (- width child-width) 2)))
 	      (vgap 0)
 	      (w (min width child-width))
@@ -1050,14 +1179,12 @@
 (defclass clim3:bottom (fixed-position) ())
 
 (defmethod clim3-ext:impose-child-layouts ((zone clim3:bottom))
-  (clim3-ext:map-over-children #'clim3-ext:ensure-hsprawl-valid zone)
-  (clim3-ext:map-over-children #'clim3-ext:ensure-vsprawl-valid zone)
   (let ((width (clim3:width zone))
 	(height (clim3:height zone))
 	(child (clim3:children zone)))
     (unless (null child)
       (multiple-value-bind (child-width child-height)
-	  (clim3:natural-size child)
+	  (natural-size-within child width)
 	(let ((hgap (max 0 (floor (- width child-width) 2)))
 	      (vgap (max 0 (- height child-height)))
 	      (w (min width child-width))
@@ -1077,14 +1204,12 @@
 (defclass clim3:left (fixed-position) ())
 
 (defmethod clim3-ext:impose-child-layouts ((zone clim3:left))
-  (clim3-ext:map-over-children #'clim3-ext:ensure-hsprawl-valid zone)
-  (clim3-ext:map-over-children #'clim3-ext:ensure-vsprawl-valid zone)
   (let ((width (clim3:width zone))
 	(height (clim3:height zone))
 	(child (clim3:children zone)))
     (unless (null child)
       (multiple-value-bind (child-width child-height)
-	  (clim3:natural-size child)
+	  (natural-size-within child width)
 	(let ((hgap 0)
 	      (vgap (max 0 (floor (- height child-height) 2)))
 	      (w (min width child-width))
@@ -1104,14 +1229,12 @@
 (defclass clim3:right (fixed-position) ())
 
 (defmethod clim3-ext:impose-child-layouts ((zone clim3:right))
-  (clim3-ext:map-over-children #'clim3-ext:ensure-hsprawl-valid zone)
-  (clim3-ext:map-over-children #'clim3-ext:ensure-vsprawl-valid zone)
   (let ((width (clim3:width zone))
 	(height (clim3:height zone))
 	(child (clim3:children zone)))
     (unless (null child)
       (multiple-value-bind (child-width child-height)
-	  (clim3:natural-size child)
+	  (natural-size-within child width)
 	(let ((hgap (max 0 (- width child-width)))
 	      (vgap (max 0 (floor (- height child-height) 2)))
 	      (w (min width child-width))
@@ -1131,14 +1254,12 @@
 (defclass clim3:top-left (fixed-position) ())
 
 (defmethod clim3-ext:impose-child-layouts ((zone clim3:top-left))
-  (clim3-ext:map-over-children #'clim3-ext:ensure-hsprawl-valid zone)
-  (clim3-ext:map-over-children #'clim3-ext:ensure-vsprawl-valid zone)
   (let ((width (clim3:width zone))
 	(height (clim3:height zone))
 	(child (clim3:children zone)))
     (unless (null child)
       (multiple-value-bind (child-width child-height)
-	  (clim3:natural-size child)
+	  (natural-size-within child width)
 	(let ((hgap 0)
 	      (vgap 0)
 	      (w (min width child-width))
@@ -1158,14 +1279,12 @@
 (defclass clim3:top-right (fixed-position) ())
 
 (defmethod clim3-ext:impose-child-layouts ((zone clim3:top-right))
-  (clim3-ext:map-over-children #'clim3-ext:ensure-hsprawl-valid zone)
-  (clim3-ext:map-over-children #'clim3-ext:ensure-vsprawl-valid zone)
   (let ((width (clim3:width zone))
 	(height (clim3:height zone))
 	(child (clim3:children zone)))
     (unless (null child)
       (multiple-value-bind (child-width child-height)
-	  (clim3:natural-size child)
+	  (natural-size-within child width)
 	(let ((hgap (max 0 (- width child-width)))
 	      (vgap 0)
 	      (w (min width child-width))
@@ -1185,14 +1304,12 @@
 (defclass clim3:bottom-left (fixed-position) ())
 
 (defmethod clim3-ext:impose-child-layouts ((zone clim3:bottom-left))
-  (clim3-ext:map-over-children #'clim3-ext:ensure-hsprawl-valid zone)
-  (clim3-ext:map-over-children #'clim3-ext:ensure-vsprawl-valid zone)
   (let ((width (clim3:width zone))
 	(height (clim3:height zone))
 	(child (clim3:children zone)))
     (unless (null child)
       (multiple-value-bind (child-width child-height)
-	  (clim3:natural-size child)
+	  (natural-size-within child width)
 	(let ((hgap 0)
 	      (vgap (max 0 (- height child-height)))
 	      (w (min width child-width))
@@ -1212,14 +1329,12 @@
 (defclass clim3:bottom-right (fixed-position) ())
 
 (defmethod clim3-ext:impose-child-layouts ((zone clim3:bottom-right))
-  (clim3-ext:map-over-children #'clim3-ext:ensure-hsprawl-valid zone)
-  (clim3-ext:map-over-children #'clim3-ext:ensure-vsprawl-valid zone)
   (let ((width (clim3:width zone))
 	(height (clim3:height zone))
 	(child (clim3:children zone)))
     (unless (null child)
       (multiple-value-bind (child-width child-height)
-	  (clim3:natural-size child)
+	  (natural-size-within child width)
 	(let ((hgap (max 0 (- width child-width)))
 	      (vgap (max 0 (- height child-height)))
 	      (w (min width child-width))

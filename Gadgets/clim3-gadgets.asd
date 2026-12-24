@@ -3,6 +3,7 @@
 (defsystem :clim3-gadgets
   :depends-on (:clim3-zone
 	       :clim3-input
+	       :clim3-port
 	       :clim3-presentation
 	       :clim3-layout
 	       :clim3-text
@@ -13,8 +14,14 @@
    (:file "theme")
    (:file "gadgets")
    (:file "raise-sink")
+   (:file "protocol")
    (:file "action")
    (:file "button")
    (:file "butcon")
    (:file "text")
-   (:file "borders")))
+   (:file "borders")
+   (:file "bars")
+   (:file "scroller")
+   (:file "slider")
+   (:file "choice")
+   (:file "list")))

@@ -3,7 +3,7 @@
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
 ;;; A zone that shows one line of a response, which is typically an
-;;; entire paragraph, cut so that it fits.
+;;; entire paragraph.
 
 (defparameter *text-style* (clim3:text-style :free :sans :roman 13))
 
@@ -17,20 +17,16 @@
 
 (defparameter *cursor-width* 8)
 
-;;; The text is never cut into lines narrower than this.
 (defparameter *smallest-text-width* 60)
 
-(defclass response-row (clim3:standard-zone clim3-ext:atomic-mixin)
+(defclass response-row (clim3:wrap)
   (;; One of :BLANK, :PARAGRAPH, :ITEM, :CODE, and :FENCE, which is the
    ;; first and the last line of a block of code.
    (%kind :initform :blank :accessor kind)
    (%text :initform "" :accessor text)
-   ;; The lines, or NIL if they have to be computed again.
-   (%lines :initform nil :accessor lines)
-   (%lines-width :initform nil :accessor lines-width)
-   (%cursor-p :initform t :accessor cursor-p))
-  (:default-initargs :hsprawl (clim3-sprawl:sprawl 0 0 0)
-		     :vsprawl (clim3-sprawl:sprawl 0 0 0)))
+   ;; The zone that shows the text, or NIL if the row does not have any.
+   (%paragraph :initform nil :accessor paragraph)
+   (%cursor-p :initform t :accessor cursor-p)))
 
 (defun row-style (row)
   (if (eq (kind row) :code) *code-style* *text-style*))
@@ -42,69 +38,74 @@
 		     (:item 22)
 		     (:code 10))))
 
-(defun available-width (row width)
-  (max *smallest-text-width*
-       (- width (text-position row) *cursor-width* *right-margin*)))
+;;; The distance between the tops of two lines of text.
+(defun line-height (row)
+  (+ (clim3:text-style-ascent clim3:*port* (row-style row))
+     (clim3:text-style-descent clim3:*port* (row-style row))
+     3))
 
-(defmethod fit-row ((row response-row) width)
-  (let ((available-width (available-width row width))
-	(line-height (line-height clim3:*port* (row-style row))))
-    (unless (and (not (null (lines row)))
-		 (= available-width (lines-width row)))
-      (setf (lines row) (wrap-lines clim3:*port* (row-style row) (text row)
-				    available-width)
-	    (lines-width row) available-width))
-    (set-row-size row width
-		  (ecase (kind row)
-		    (:blank (floor line-height 2))
-		    (:fence (floor line-height 3))
-		    ((:paragraph :item :code)
-		     (* line-height (length (lines row))))))))
+;;; Make new contents for ROW.
+(defun fill-row (row)
+  (flet ((show-nothing (height)
+	   (setf (paragraph row) nil)
+	   (setf (clim3:children row) (clim3:vbrick height))))
+    (ecase (kind row)
+      (:blank (show-nothing (floor (line-height row) 2)))
+      (:fence (show-nothing (floor (line-height row) 3)))
+      ((:paragraph :item :code)
+       (setf (paragraph row)
+	     (clim3:paragraph (text row) :style (row-style row) :color *ink*
+					 :line-spacing 2))
+       (setf (clim3:children row)
+	     (clim3:hbox*
+	      (clim3:hbrick (text-position row))
+	      (clim3:hframe *smallest-text-width* *smallest-text-width* nil
+			    (paragraph row))
+	      (clim3:hbrick (+ *cursor-width* *right-margin*))))))))
 
-;;; Change what ROW shows.  When characters are only added at the end,
-;;; only the last line is laid out again.
+(defmethod initialize-instance :after ((row response-row) &key)
+  (fill-row row))
+
+;;; Change what ROW shows.  Typically, some characters have been added at
+;;; the end.
 (defun change-row (row kind text)
-  (let ((position (mismatch (text row) text))
-	(old-length (length (text row))))
-    (setf (lines row)
-	  (if (and (eq kind (kind row))
-		   (not (null (lines row)))
-		   (or (null position) (= position old-length)))
-	      (extend-lines clim3:*port* (row-style row) (lines row)
-			    (subseq text old-length) (lines-width row))
-	      nil))
+  (let* ((old-length (length (text row)))
+	 (extended-p (and (eq kind (kind row))
+			  (not (null (paragraph row)))
+			  (eql old-length
+			       (or (mismatch (text row) text) old-length)))))
     (setf (kind row) kind
-	  (text row) text)))
+	  (text row) text)
+    (if extended-p
+	(clim3-ext:append-text (paragraph row) text old-length (length text)
+			       (row-style row) *ink*)
+	(fill-row row))))
 
 (defmethod clim3-ext:appearance ((row response-row))
-  (list* (kind row) (cursor-p row) (lines row)))
+  (list (kind row) (cursor-p row)))
 
 (defun paint-cursor (row)
-  (let* ((style (row-style row))
-	 (lines (lines row))
-	 (height (line-height clim3:*port* style)))
-    (clim3:with-area ((+ (text-position row) 1
-			 (clim3:text-width clim3:*port* style
-					   (first (last lines))))
-		      (+ 1 (* height (1- (length lines))))
-		      *cursor-width*
-		      (- height 4))
+  (multiple-value-bind (hpos vpos height)
+      (if (null (paragraph row))
+	  (values 0 0 (line-height row))
+	  (clim3-ext:paragraph-index-position
+	   (paragraph row) (length (text row))))
+    (clim3:with-area ((+ (text-position row) 1 hpos) (+ 1 vpos)
+		      *cursor-width* (- height 4))
       (clim3:paint-opaque *accent*))))
 
 (defmethod clim3-ext:paint ((row response-row))
-  (let ((position (text-position row)))
-    (when (member (kind row) '(:code :fence))
-      (clim3:with-area (*left-margin* 0
-			(- (clim3:width row) *left-margin* *right-margin*)
-			(clim3:height row))
-	(clim3:paint-opaque *code-background*)))
-    (when (eq (kind row) :item)
-      (clim3:with-area ((- position 13) 8 5 5)
-	(clim3:paint-opaque *accent*)))
-    (clim3:with-position (position 0)
-      (paint-lines (lines row) (row-style row) *ink*))
-    (when (cursor-p row)
-      (paint-cursor row))))
+  (when (member (kind row) '(:code :fence))
+    (clim3:with-area (*left-margin* 0
+		      (- (clim3:width row) *left-margin* *right-margin*)
+		      (clim3:height row))
+      (clim3:paint-opaque *code-background*)))
+  (when (eq (kind row) :item)
+    (clim3:with-area ((- (text-position row) 13) 8 5 5)
+      (clim3:paint-opaque *accent*)))
+  (call-next-method)
+  (when (cursor-p row)
+    (paint-cursor row)))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -155,8 +156,7 @@
 	  (concatenate 'string (source transcript) string))
     (multiple-value-bind (kind text)
 	(classify-line (source transcript) (code-p transcript))
-      (change-row (row transcript) kind text)
-      (refit-row (scroller transcript) (row transcript)))))
+      (change-row (row transcript) kind text))))
 
 (defun hide-cursor (transcript)
   (setf (cursor-p (row transcript)) nil))

@@ -168,6 +168,48 @@
   (lambda (name)
     (string-downcase (remove #\Space name))))
 
+(define-planted-defect color.contrasting-colors-start-again
+    (:suite :clim3.properties.color :function clim3:contrasting-colors)
+  (lambda (count)
+    (loop with colors = (call-original 7)
+          for i from 0 below count
+          collect (nth (mod i 7) colors))))
+
+(define-planted-defect tiles.copies-stay-where-the-window-is
+    (:suite :clim3.properties.tiles
+     :method (clim3-ext:call-with-zone (clim3-port:clipping-port t t)))
+  (lambda (port thunk zone)
+    (let ((hpos clim3-framebuffer::*zone-hpos*)
+          (vpos clim3-framebuffer::*zone-vpos*))
+      (call-original port
+                     (lambda ()
+                       (let ((clim3-framebuffer::*zone-hpos* hpos)
+                             (clim3-framebuffer::*zone-vpos* vpos))
+                         (funcall thunk)))
+                     zone))))
+
+(define-planted-defect tiles.position-is-ignored
+    (:suite :clim3.properties.tiles :function clim3:tile)
+  (lambda (pixels &rest arguments)
+    (declare (ignore arguments))
+    (call-original pixels)))
+
+(define-planted-defect image-files.any-size-is-accepted
+    (:suite :clim3.properties.image-files :function clim3-image-files:check-size)
+  (constantly nil))
+
+(define-planted-defect image-files.first-row-has-no-filter
+    (:suite :clim3.properties.image-files :function clim3-image-files::remove-filter)
+  (lambda (filter row above pixel-size)
+    (unless (every #'zerop above)
+      (call-original filter row above pixel-size))))
+
+(define-planted-defect pixels.everything-is-opaque
+    (:suite :clim3.properties.pixels :function clim3-framebuffer::solve-opacity)
+  (lambda (on-black on-white)
+    (declare (ignore on-white))
+    (logior #xff000000 on-black)))
+
 (define-planted-defect path.curves-are-single-lines
     (:suite :clim3.properties.path :function clim3-rendering::lines-per-curve)
   (lambda (&rest arguments)
@@ -202,6 +244,40 @@
   (lambda (path filled-p line-style)
     (declare (ignore filled-p))
     (call-original path t line-style)))
+
+(define-planted-defect pdf.tiles-stay-at-the-corner-of-the-page
+    (:suite :clim3.properties.pdf :function clim3-pdf::pattern-matrix)
+  (lambda (port tile)
+    (let ((clim3-port:*zone-hpos* 0)
+          (clim3-port:*zone-vpos* 0))
+      (call-original port tile))))
+
+(define-planted-defect pdf.glyphs-have-the-widths-of-the-font
+    (:suite :clim3.properties.pdf :function clim3-pdf::positioned-glyphs)
+  (lambda (font instance size text)
+    (remove #\< (call-original font instance size text)
+            :key (lambda (element) (char element 0)) :test-not #'char=)))
+
+(define-planted-defect placement.positions-are-rounded-down
+    (:suite :clim3.properties.placement :function clim3-text::aligned-position)
+  (lambda (coordinate offset)
+    (values (floor (- coordinate offset)))))
+
+(define-planted-defect image-files.the-jpeg-decoder-is-trusted
+    (:suite :clim3.properties.image-files
+     :function clim3-image-files::jpeg-decoder-checked-p)
+  (lambda () t))
+
+(define-planted-defect stroke.bands-are-not-limited
+    (:suite :clim3.properties.stroke :function clim3-rendering:map-coverage)
+  (lambda (&rest arguments)
+    (let ((clim3-rendering::*maximum-bands* 20000))
+      (apply #'call-original arguments))))
+
+(define-planted-defect stroke.short-dashes-are-not-replaced
+    (:suite :clim3.properties.stroke :function clim3-rendering:visible-line-style)
+  (lambda (line-style)
+    line-style))
 
 (define-planted-defect stroke.curves-move-only-with-the-line-before
     (:suite :clim3.properties.stroke :function clim3-rendering::linear-shift)
@@ -316,6 +392,37 @@
     (:suite :clim3.properties.tables :function clim3-ext:check-unconnected)
   (constantly nil))
 
+(define-planted-defect sprawl.contradictions-are-averaged
+    (:suite :clim3.properties.sprawl :function clim3-sprawl:combine-in-parallel)
+  (lambda (sprawls)
+    (let* ((maxima (remove nil (mapcar #'clim3-sprawl:max-size sprawls)))
+           (min (reduce #'max sprawls :key #'clim3-sprawl:min-size
+                                      :initial-value 0))
+           (max (and maxima (reduce #'min maxima))))
+      (if (and max (< max min))
+          (let ((size (round (+ min max) 2)))
+            (clim3-sprawl:sprawl size size size))
+          (call-original sprawls)))))
+
+(define-planted-defect wrapping.widths-of-neighbors-are-forgotten
+    (:suite :clim3.properties.wrapping
+     :method ((setf clim3:hsprawl) :after (t clim3-ext:sprawls-mixin)))
+  (constantly nil))
+
+(define-planted-defect wrapping.old-heights-are-used
+    (:suite :clim3.properties.wrapping :function clim3-layout::vsprawls-for-width)
+  (lambda (children width)
+    (declare (ignore width))
+    (mapc #'clim3-ext:ensure-vsprawl-valid children)
+    (mapcar #'clim3:vsprawl children)))
+
+(define-planted-defect wrapping.missing-method-is-ignored
+    (:suite :clim3.properties.wrapping
+     :method (clim3-ext:compute-vsprawl-for-width (t t)))
+  (lambda (zone width)
+    (declare (ignore width))
+    (clim3-ext:compute-vsprawl zone)))
+
 (define-planted-defect follow.removal-moves-the-view
     (:suite :clim3.properties.follow :function clim3-demo:remove-oldest-row)
   (lambda (scroller)
@@ -329,10 +436,11 @@
     (call-original scroller position)
     (setf (clim3-demo::following-p scroller) t)))
 
-(define-planted-defect wrap.last-line-is-not-extended
-    (:suite :clim3.properties.follow :function clim3-demo:extend-lines)
-  (lambda (port style lines string width)
-    (append lines (clim3-demo:wrap-lines port style string width))))
+(define-planted-defect follow.resizing-moves-the-view-each-time
+    (:suite :clim3.properties.follow :function clim3-demo::change-row-width)
+  (lambda (scroller width)
+    (setf (clim3-demo::anchor scroller) nil)
+    (call-original scroller width)))
 
 (define-planted-defect command.arguments-are-not-asked-for
     (:suite :clim3.properties.command :function clim3-command::acquire-arguments)
@@ -486,9 +594,9 @@
 
 (define-planted-defect transcript.changed-line-looks-the-same
     (:suite :clim3.properties.transcript
-     :method (clim3-ext:appearance (clim3-text:line)))
-  (lambda (line)
-    (declare (ignore line))
+     :method (clim3-ext:appearance (clim3-text::row)))
+  (lambda (row)
+    (declare (ignore row))
     nil))
 
 (define-planted-defect transcript.arrangement-is-stale
@@ -516,6 +624,72 @@
      :method (clim3-ext:sink-column (clim3:transcript)))
   (lambda (transcript)
     (if (plusp (call-original transcript)) 1 0)))
+
+(define-planted-defect scrolling.position-is-not-limited
+    (:suite :clim3.properties.scrolling :function clim3-layout::limit-position)
+  (lambda (position size available-size)
+    (declare (ignore size available-size))
+    position))
+
+(define-planted-defect scrolling.bars-use-the-previous-layout
+    (:suite :clim3.properties.scrolling :function clim3-ext:ensure-layout-valid)
+  (constantly nil))
+
+(define-planted-defect scrolling.changed-contents-are-not-noticed
+    (:suite :clim3.properties.scrolling :function clim3-gadgets::geometry)
+  (constantly nil))
+
+(define-planted-defect scrolling.wheel-stops-at-the-inner-zone
+    (:suite :clim3.properties.scrolling :function clim3-layout::room-p)
+  (constantly t))
+
+(define-planted-defect tables.cells-hide-the-row
+    (:suite :clim3.properties.tables
+     :method (clim3-ext:map-over-children-at-position (t clim3:table t t)))
+  (lambda (function table hpos vpos)
+    (let ((row (clim3-layout::row-at-position table vpos)))
+      (when row
+        (clim3-layout::map-over-cells-at-position
+         function table row hpos
+         (- vpos (aref (clim3-layout::row-positions table) row)))))))
+
+(define-planted-defect gadgets.disabling-has-no-effect
+    (:suite :clim3.properties.gadgets
+     :method (clim3-gadgets:active-p (clim3-gadgets:gadget)))
+  (constantly t))
+
+(define-planted-defect gadgets.the-release-is-not-told
+    (:suite :clim3.properties.gadgets
+     :method (clim3-gadgets::stop-dragging (clim3-gadgets:slider t)))
+  (constantly nil))
+
+(define-planted-defect gadgets.only-the-first-question-mark-is-replaced
+    (:suite :clim3.properties.gadgets :function clim3-gadgets::perform-with-value)
+  (lambda (action gadget value)
+    (if (consp action)
+        (clim3-gadgets::perform (substitute value 'clim3:? action :count 1) gadget)
+        (call-original action gadget value))))
+
+(define-planted-defect choices.items-are-in-the-order-of-the-value
+    (:suite :clim3.properties.choices :function clim3-gadgets::normalized-value)
+  (lambda (choice value)
+    (if (consp value)
+        (loop for item in value
+              append (clim3-gadgets::items-at
+                      choice (list (clim3-gadgets::existing-index choice item))))
+        (call-original choice value))))
+
+(define-planted-defect choices.keys-do-not-scroll
+    (:suite :clim3.properties.choices :function clim3-gadgets::show-item)
+  (constantly nil))
+
+;;; The bar is dragged to where the end was when the button was pressed.
+(define-planted-defect follow.the-end-of-the-bar-is-a-fixed-position
+    (:suite :clim3.properties.follow :function clim3-gadgets::scroll-limit)
+  (let ((limits (make-hash-table :test #'eq :weakness :key)))
+    (lambda (control)
+      (or (gethash control limits)
+          (setf (gethash control limits) (call-original control))))))
 
 (define-planted-defect command.interrupting-action-is-lost
     (:suite :clim3.properties.command
@@ -668,6 +842,16 @@
                                   zones)
                    event)))
 
+(define-planted-defect gadgets.clicks-are-not-announced
+    (:suite :clim3.properties.gadgets
+     :method (clim3-ext:accepts-press-p (clim3-gadgets::release-mixin t)))
+  (constantly nil))
+
+(define-planted-defect gadgets.drags-are-not-announced
+    (:suite :clim3.properties.gadgets
+     :method (clim3-ext:accepts-press-p (clim3-gadgets::bar-control t)))
+  (constantly nil))
+
 (define-planted-defect tracking.lost-pointer-is-not-reported
     (:suite :clim3.properties.tracking
      :method (clim3:handle-event (clim3-input::tracker clim3:capture-lost-event)))
@@ -721,6 +905,47 @@
       (when entry
         (setf (clim3-framebuffer::capture entry) nil)))
     (call-original port zone client)))
+
+(define-planted-defect gadgets.giving-up-is-a-choice
+    (:suite :clim3.properties.gadgets
+     :method (clim3-gadgets::stop-dragging (clim3-gadgets:slider t)))
+  (lambda (slider completed-p)
+    (declare (ignore completed-p))
+    (call-original slider t)))
+
+(define-planted-defect paragraph.wide-words-are-not-broken
+    (:suite :clim3.properties.paragraph :function clim3-text::break-word)
+  (lambda (function paragraph width word)
+    (declare (ignore function width))
+    (let ((words (clim3-text::paragraph-words paragraph)))
+      (values t
+              (aref (clim3-text::words-starts words) word)
+              (aref (clim3-text::words-lefts words) word)
+              (aref (clim3-text::words-rights words) word)
+              (aref (clim3-text::words-origins words) word)))))
+
+(define-planted-defect paragraph.lines-are-remembered-for-wider-paragraphs
+    (:suite :clim3.properties.paragraph :function clim3-text::paragraph-height)
+  (lambda (paragraph width)
+    (prog1 (call-original paragraph width)
+      (setf (clim3-text::words-end-width (clim3-text::paragraph-words paragraph))
+            most-positive-fixnum))))
+
+(define-planted-defect paragraph.ink-is-cut-at-the-edges
+    (:suite :clim3.properties.paragraph :function clim3-fonts:character-metrics)
+  (lambda (metrics char)
+    (list (first (call-original metrics char)) 0 0)))
+
+(define-planted-defect wrapping.flow-forgets-the-space
+    (:suite :clim3.properties.wrapping :function clim3-layout::flow-rows)
+  (lambda (zone width)
+    (call-original zone (+ width (clim3-layout::hspacing zone)))))
+
+(define-planted-defect paragraph.words-have-the-width-of-another-style
+    (:suite :clim3.properties.paragraph :function clim3-fonts:font-metrics)
+  (lambda (port style)
+    (declare (ignore style))
+    (call-original port clim3:*default-text-style*)))
 
 (define-planted-defect syntax.quoted-names-are-names
     (:suite :clim3.properties.syntax :function clim3-presentation::parse-name)
@@ -792,3 +1017,41 @@
     (:suite :clim3.properties.buffers :function clim3-sdl::frame-awaited-p)
   (lambda (output)
     (clim3-sdl::frame-pending-p output)))
+
+(define-planted-defect pdf.words-have-the-width-on-another-port
+    (:suite :clim3.properties.pdf :function clim3-fonts:font-metrics)
+  (let ((table (make-hash-table :test #'equalp)))
+    (lambda (port style)
+      (or (gethash style table)
+          (setf (gethash style table) (call-original port style))))))
+
+(define-planted-defect pdf.paragraphs-are-divided-anywhere
+    (:suite :clim3.properties.pdf :function clim3-text:map-over-lines)
+  (lambda (function paragraph)
+    (funcall function 0 (clim3:height paragraph))))
+
+(define-planted-defect pdf.lines-of-other-pages-are-hidden-text
+    (:suite :clim3.properties.pdf :function clim3-pdf::text-visible-p)
+  (lambda (instance)
+    (declare (ignore instance))
+    t))
+
+(define-planted-defect scrolling.the-limit-is-for-the-natural-width
+    (:suite :clim3.properties.scrolling :function clim3-layout::scrollee-size)
+  (lambda (zone scrollee orientation)
+    (declare (ignore zone))
+    (clim3-ext:ensure-hsprawl-valid scrollee)
+    (clim3-ext:ensure-vsprawl-valid scrollee)
+    (multiple-value-bind (width height) (clim3:natural-size scrollee)
+      (ecase orientation
+        (:horizontal width)
+        (:vertical height)))))
+
+(define-planted-defect pdf.high-lines-are-divided
+    (:suite :clim3.properties.pdf :function clim3-pdf::map-over-rows)
+  (lambda (function zone &rest top)
+    (apply #'call-original
+           (lambda (top bottom &optional line-p)
+             (declare (ignore line-p))
+             (funcall function top bottom))
+           zone top)))

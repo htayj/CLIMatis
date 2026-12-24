@@ -20,17 +20,19 @@ The class of text output streams.
 \Defclass {transcript}
 
 A \emph{transcript} is both a sink and a zone that shows the output.
-It is a \code{vtree} in which every child is a \code{clim3-text:line}
-zone.  Adding output modifies at most the last line.  A line is not
-broken when it is too long.  A transcript is typically the child of a
-\code{scroll} zone.
+It is a \code{vtree}.  Adding output modifies at most the last logical
+line.
 
-\Defun {transcript} {\key style color}
+\Defun {transcript} {\key style color wrap}
 
 Create a transcript.  \code{style} (which may be partial, and is
 merged with \code{*default-text-style*}) and \code{color} (defaulting
 to black) are the initial text style and color of the streams that
-write to the transcript.
+write to the transcript.  By default each child is a
+\code{clim3-text:line} that never wraps.  Put such a transcript in a
+\code{scroll} zone.  If \code{wrap} is true, each child is a paragraph
+that wraps to the width of the transcript.  A \code{vscroll} zone is
+then appropriate.
 
 \Defun {clear-transcript} {transcript}
 
@@ -65,12 +67,68 @@ its list of children (for a multi-child zone with list children).  If
 
 \Defclass {clim3-text:line}
 
-The class of the children of a transcript.
+The class of the lines of a transcript that does not wrap.
 
 \Defun {clim3-text:line-string} {line}
 
 Return the characters of \code{line} as a string, without embedded
 zones.
+
+\section{Paragraphs}
+\label{sec-text-paragraphs}
+
+\Defclass {paragraph}
+
+A \emph{paragraph} shows characters and zones on as many lines as it takes for
+them to fit in its width.  A line ends at a newline character, or before a word
+that does not fit.  The spaces before that word are not shown.  Other spaces are,
+including those at the beginning and after a newline.  A word that is wider than
+the paragraph is broken between two characters.  A zone counts as a character
+that is not a space.  It has its natural size and is on the baseline of its line.
+
+The minimum width of a paragraph is that of its widest word.  Its natural width
+is that of its longest line, limited to the preferred width but never less than the minimum.  It has no
+maximum size.
+
+\Defun {paragraph} {contents \key style color (align :left) \newline
+  (preferred-width 400) (line-spacing 0)}
+
+Create a paragraph.  \code{contents} is a string, a zone, or a list of items.  An item is a
+string, a zone, or a list of a string and the keyword arguments \code{:style} and
+\code{:color}.  The style of an item is merged with \code{style}, and \code{style}
+is merged with \code{*default-text-style*}.  \code{align} is \code{:left},
+\code{:center}, or \code{:right}.  \code{line-spacing} is the number of additional
+pixels below each line.
+
+The preferred width and line spacing are non-negative integers.
+A paragraph is a sink, so a text output stream can write to it.
+
+An \emph{index} is the number of characters and zones before a place in the
+contents.  Characters that are not shown count as well.  The following functions
+can only be used when the paragraph is connected.  The last two of them use its
+current width.
+
+\Defun {clim3-ext:paragraph-lines} {paragraph width}
+
+Return a list with one element for each line that \code{paragraph} has when it is
+\code{width} pixels wide.  An element is a list of two indices, that of the start
+and that of the end of the line.
+
+\Defun {clim3-ext:paragraph-index-position} {paragraph index}
+
+Return three values: the horizontal position in \code{paragraph} of the place
+with the index \code{index}, the vertical position of the top of its line, and
+the height of that line.  A place that is both at the end of a line and at the
+start of the next one is considered to be in the next one.
+
+\Defun {clim3-ext:paragraph-index-at} {paragraph hpos vpos}
+
+Return the index of the place that is nearest to a position in \code{paragraph}.
+
+\Defun {clim3-text:map-over-lines} {function paragraph}
+
+Call \code{function} with the top and bottom positions of each line
+at the current width, in order from top to bottom.
 
 \section{Sinks and baselines}
 \label{sec-text-streams-sinks}

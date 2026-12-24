@@ -265,9 +265,6 @@ Return NIL if FUNCTION returns."
 ;;; PRESENT. What the window shows changes while the presentation is highlighted,
 ;;; and it is the same as before afterwards.
 
-(defun copy-pixels (entry)
-  (alexandria:copy-array (clim3-framebuffer::pixel-array entry)))
-
 (defproperty input-contexts.presenting-an-object
     ((type (gen-simple-type))
      (seed (gen-integer-in 0 200)))

@@ -1,0 +1,104 @@
+(cl:in-package #:clim3-layout)
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Class FLOW.
+;;;
+;;; A flow shows its children from left to right in as many rows as it
+;;; takes for them to fit in its width.  Each child has its natural size,
+;;; but it is not wider than the flow.  There is space between the
+;;; children of a row, and between the rows.  A row is as high as its
+;;; highest child.
+
+(defclass clim3:flow
+    (clim3:standard-zone
+     clim3-ext:list-children-mixin
+     clim3-ext:changing-child-hsprawl-changes-hsprawl-mixin
+     clim3-ext:changing-child-vsprawl-changes-vsprawl-mixin
+     clim3-ext:changing-children-changes-both-sprawls-mixin
+     clim3-ext:changing-child-position-not-allowed-mixin
+     clim3-ext:child-depth-insignificant-mixin)
+  ((%hspacing :initarg :hspacing :reader hspacing)
+   (%vspacing :initarg :vspacing :reader vspacing)
+   (%align :initarg :align :reader align)))
+
+;;; A flow can be as narrow as its widest child, and it prefers to have a
+;;; single row.
+(defmethod clim3-ext:compute-hsprawl ((zone clim3:flow))
+  (clim3-ext:map-over-children #'clim3-ext:ensure-hsprawl-valid zone)
+  (setf (clim3-ext:hsprawl zone)
+	(let ((sprawls (mapcar #'clim3:hsprawl (clim3:children zone))))
+	  (clim3-sprawl:sprawl
+	   (reduce #'max sprawls :key #'clim3-sprawl:size :initial-value 0)
+	   (+ (reduce #'+ sprawls :key #'clim3-sprawl:size)
+	      (total-spacing (hspacing zone) (length sprawls)))
+	   nil))))
+
+(defmethod clim3-ext:compute-height-depends-on-width-p ((zone clim3:flow))
+  t)
+
+(defun flow-child-size (child width)
+  (multiple-value-bind (child-width child-height)
+      (natural-size-within child width)
+    (values (min width child-width) child-height)))
+
+;;; Return a list of the rows when ZONE is WIDTH pixels wide.  A row is a
+;;; list of its height and its children.
+(defun flow-rows (zone width)
+  (let ((rows '()) (row '()) (row-width 0) (row-height 0))
+    (flet ((finish-row ()
+	     (unless (null row)
+	       (push (cons row-height (reverse row)) rows))
+	     (setf row '() row-width 0 row-height 0)))
+      (loop for child in (clim3:children zone)
+	    do (multiple-value-bind (child-width child-height)
+		   (flow-child-size child width)
+		 (when (and (not (null row))
+			    (> (+ row-width (hspacing zone) child-width) width))
+		   (finish-row))
+		 (incf row-width (if (null row)
+				     child-width
+				     (+ (hspacing zone) child-width)))
+		 (setf row-height (max row-height child-height))
+		 (push child row)))
+      (finish-row))
+    (reverse rows)))
+
+(defmethod clim3-ext:compute-vsprawl-for-width ((zone clim3:flow) width)
+  (let* ((rows (flow-rows zone width))
+	 (height (+ (reduce #'+ rows :key #'first)
+		    (total-spacing (vspacing zone) (length rows)))))
+    (clim3-sprawl:sprawl height height nil)))
+
+(defmethod clim3-ext:impose-child-layouts ((zone clim3:flow))
+  (loop with width = (clim3:width zone)
+	for vpos = 0 then (+ vpos row-height (vspacing zone))
+	for (row-height . children) in (flow-rows zone width)
+	do (loop with hpos = 0
+		 for child in children
+		 do (multiple-value-bind (child-width child-height)
+			(flow-child-size child width)
+		      (setf (clim3-ext:hpos child) hpos)
+		      (setf (clim3-ext:vpos child)
+			    (+ vpos (let ((space (- row-height child-height)))
+				      (ecase (align zone)
+					(:top 0)
+					(:center (floor space 2))
+					(:bottom space)))))
+		      (clim3-ext:impose-size child child-width child-height)
+		      (incf hpos (+ child-width (hspacing zone)))))))
+
+;;; ALIGN is one of :TOP, :CENTER, and :BOTTOM.  It is the place of a child
+;;; that is not as high as its row.
+(defun clim3:flow (children &key (hspacing 4) (vspacing 4) (align :center))
+  (check-type hspacing (integer 0))
+  (check-type vspacing (integer 0))
+  (check-type align (member :top :center :bottom))
+  (make-instance 'clim3:flow
+    :hspacing hspacing
+    :vspacing vspacing
+    :align align
+    :children (coerce-to-list-of-zones children)))
+
+(defun clim3:flow* (&rest children)
+  (clim3:flow children))

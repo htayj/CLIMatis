@@ -35,12 +35,17 @@
     render
     drawing
     color
+    tiles
+    image-files
+    pixels
     path
     stroke
     transformation
     figures
+    placement
     borders
     tables
+    wrapping
     pointer
     sensitivity
     presentation-types
@@ -50,6 +55,9 @@
     pointing
     tracking
     focus
+    scrolling
+    gadgets
+    choices
     cursors
     clipboard
     ports
@@ -63,5 +71,7 @@
     edit
     transcript
     buffers
+    paragraph
+    pdf
     sdl
     connection))

@@ -34,6 +34,19 @@
     (holds (sprawl-ordered-p (clim3-sprawl:combine-in-parallel sprawls)))
     (holds (sprawl-ordered-p (clim3-sprawl:combine-by-maximum sprawls)))))
 
+(defproperty sprawl.nothing-is-smaller-than-it-can-be
+    ((sprawls (list (gen-sprawl))))
+    (:suite :clim3.properties.sprawl)
+  (let* ((sprawls (mapcar #'realize sprawls))
+         (combined (clim3-sprawl:combine-in-parallel sprawls))
+         (maxima (remove nil (mapcar #'clim3-sprawl:max-size sprawls))))
+    (holds (= (clim3-sprawl:min-size combined)
+              (reduce #'max sprawls :key #'clim3-sprawl:min-size :initial-value 0)))
+    ;; Something is only larger than it wants to be if that can not be avoided.
+    (holds (equal (clim3-sprawl:max-size combined)
+                  (and maxima (max (reduce #'min maxima)
+                                   (clim3-sprawl:min-size combined)))))))
+
 (defproperty sprawl.sizes-fill-the-space
     ((sprawls (list (gen-sprawl)))
      (size (gen-integer-in 0 2000)))

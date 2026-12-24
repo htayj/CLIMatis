@@ -101,6 +101,31 @@ of a subpath.  \code{joint} is \code{:miter}, \code{:round}, or
 \code{:bevel}.  \code{cap} is \code{:butt}, \code{:round}, or
 \code{:square}.
 
+If the lengths sum to less than $1/32$ pixel, the renderer scales
+both the lengths and the phase to give a sum of $1/32$ pixel and uses
+butt caps.  If the original round or square caps close every gap in
+such a pattern, the stroke is solid.  A pattern with no positive gaps
+also gives a solid stroke.
+
+\Defun {contrasting-dashes} {count \key (thickness 1)}
+
+Return a list of \code{count} values for the keyword argument \code{:dashes} of
+\code{line-style} that are easy to tell from each other in lines with the
+thickness \code{thickness}.  The first one is a solid line.  An error is
+signaled if \code{count} is greater than $8$.
+
+\Defun {clim3-rendering:visible-line-style} {line-style}
+
+Return the line style adjusted as above.
+
+\Defun {clim3-rendering:align-path} {path thickness alignment}
+
+Return the path aligned for a stroke of the given thickness.
+
+\Defun {clim3-rendering:path-with-dot-p} {path}
+
+Return true if a subpath consists of a single point.
+
 \Defgeneric {thickness} {line-style}
 
 \Defgeneric {dashes} {line-style}

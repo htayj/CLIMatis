@@ -4,14 +4,23 @@
 
 (define-standard-tests clim3-demo-stream:stream)
 
+;;; Return the lines of ROW as strings.
+(defun row-lines (row)
+  (let ((paragraph (clim3-demo-stream::paragraph row)))
+    (if (null paragraph)
+	'()
+	(loop for (start end) in (clim3-ext:paragraph-lines
+				  paragraph (clim3:width paragraph))
+	      collect (subseq (clim3-demo-stream::text row) start end)))))
+
 (defun stream-rows (demo)
   (let ((rows (clim3-demo:rows-of (clim3-demo:follower demo))))
     (loop for index from 0 below (clim3:zone-count rows)
 	  for row = (clim3:find-zone rows index)
 	  collect (list (clim3-demo-stream::kind row)
 			(clim3-demo-stream::text row)
-			(clim3-demo-stream::lines row)
-			(clim3:natural-size row)
+			(row-lines row)
+			(clim3:width row)
 			(clim3-demo-stream::cursor-p row)))))
 
 (defun stream-following-p (demo)
@@ -51,8 +60,11 @@
 		 (is (equal clim3-demo-stream::*code*
 			    (loop for (kind text) in rows
 				  when (eq kind :code) collect text)))
+		 ;; Nothing is lost but the spaces between two lines.
 		 (loop for (nil text lines) in rows
-		       do (is (string= text (format nil "~{~a~}" lines)))))))
+		       do (is (string= (remove #\Space text)
+				       (remove #\Space
+					       (format nil "~{~a~}" lines))))))))
      (:key #\s)
      ,(run-until-received 10)
      ,(check-producers 1)
@@ -106,16 +118,20 @@
 	 (transcript (make-instance 'clim3-demo-stream::transcript
 		       :scroller scroller))
 	 (rows (clim3-demo:rows-of scroller)))
-    (clim3-ext:impose-size scroller width 300)
-    (clim3-ext:impose-child-layouts scroller)
+    (clim3:connect scroller clim3:*port*)
     (dolist (chunk chunks)
       (clim3-demo-stream::receive transcript chunk))
+    (clim3-ext:impose-size scroller width 100000)
+    (clim3-framebuffer::layout-visible-zones scroller width 100000)
     (loop for index from 0 below (clim3:zone-count rows)
 	  for row = (clim3:find-zone rows index)
 	  collect (list (clim3-demo-stream::kind row)
-			(clim3-demo-stream::lines row)
-			(multiple-value-list (clim3:natural-size row))
-			(clim3-demo-stream::cursor-p row)))))
+			(row-lines row)
+			(list (clim3:width row) (clim3:height row))
+			(clim3-demo-stream::cursor-p row))
+	    into result
+	  finally (clim3:disconnect scroller clim3:*port*)
+		  (return result))))
 
 (defun random-chunks (string maximum-length random-state)
   (loop with start = 0
@@ -128,7 +144,8 @@
 
 ;;; How a response is cut into chunks does not make any difference.
 (test stream.chunks
-  (loop with clim3:*port* = (make-instance 'script-port)
+  (loop with clim3:*port* = (make-instance 'script-port
+			      :events '() :width 500 :height 300)
 	with random-state = (sb-ext:seed-random-state 7)
 	for maximum-length in '(1 2 5 20 300)
 	for width in '(700 90 250 400 1000)
@@ -137,3 +154,8 @@
 		      (transcript-rows (random-chunks response maximum-length
 						      random-state)
 				       width)))))
+
+(test stream.bar
+  (check-bar-of-follower 'clim3-demo-stream:stream
+			 (list (run-until-received 1500))
+			 '((:run-posted 40))))

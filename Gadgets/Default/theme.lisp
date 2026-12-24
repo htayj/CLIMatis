@@ -17,7 +17,12 @@
    :outline-color (clim3:make-color 0.4 0.4 0.5)
    :outline-thickness 1
    :vscrollbar-class 'vscrollbar
-   :hscrollbar-class 'hscrollbar))
+   :hscrollbar-class 'hscrollbar
+   :slider-class 'slider
+   :check-mark-class 'check-mark
+   :radio-mark-class 'radio-mark
+   :disabled-opacity 0.6
+   :selection-color (clim3:make-color 0.45 0.6 0.95)))
 
 (setf clim3-gadgets:*theme* (make-instance 'theme))
 

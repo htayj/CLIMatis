@@ -34,21 +34,14 @@
    ;; Threads that produce something.
    #:start-producer
    #:stop-producer
-   ;; Cutting a text into lines.
-   #:wrap-lines
-   #:extend-lines
-   #:line-height
-   #:paint-lines
    ;; Rows of which the last one remains visible.
    #:follow-scroll
    #:rows-of
    #:following-p
    #:unseen-count
    #:scroll-down
+   #:bottom-position
    #:*clock*
-   #:fit-row
-   #:set-row-size
-   #:refit-row
    #:append-row
    #:remove-oldest-row
    #:remove-all-rows
@@ -84,6 +77,10 @@
   (:use #:common-lisp #:clim3-demo)
   (:export #:shapes))
 
+(defpackage #:clim3-demo-chart
+  (:use #:common-lisp #:clim3-demo)
+  (:export #:chart))
+
 (defpackage #:clim3-demo-images
   (:use #:common-lisp #:clim3-demo)
   (:export #:images))
@@ -99,6 +96,10 @@
 (defpackage #:clim3-demo-events
   (:use #:common-lisp #:clim3-demo)
   (:export #:events))
+
+(defpackage #:clim3-demo-gadgets
+  (:use #:common-lisp #:clim3-demo)
+  (:export #:gadgets))
 
 (defpackage #:clim3-demo-presentations
   (:use #:common-lisp #:clim3-demo)

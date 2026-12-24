@@ -107,11 +107,85 @@
 ;;;
 ;;; This function checks whether the vertical sprawl of the zone is
 ;;; valid, and if so does nothing.  Otherwise, it calls
-;;; COMPUTE-VSPRAWL.
+;;; COMPUTE-VSPRAWL, unless the height of the zone depends on its width.
+;;; The vertical sprawl of such a zone is the one that it has when it is
+;;; as wide as it prefers to be.
 
 (defun clim3-ext:ensure-vsprawl-valid (zone)
   (when (null (clim3:vsprawl zone))
-    (clim3-ext:compute-vsprawl zone)))
+    (cond ((clim3-ext:height-depends-on-width-p zone)
+	   (clim3-ext:ensure-hsprawl-valid zone)
+	   (setf (clim3-ext:vsprawl zone)
+		 (clim3-ext:vsprawl-for-width
+		  zone (clim3-sprawl:size (clim3:hsprawl zone)))))
+	  (t
+	   (clim3-ext:compute-vsprawl zone)))))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Generic function COMPUTE-HEIGHT-DEPENDS-ON-WIDTH-P.
+;;;
+;;; Return true if the vertical sprawl of the zone depends on the width
+;;; that the zone is given.  The default is that it does if this is the
+;;; case for some child, and if the vertical sprawl of the zone depends
+;;; on those of its children.  A layout zone that gives its children
+;;; their preferred width whatever its own width is has a method that
+;;; returns NIL.
+
+(defgeneric clim3-ext:compute-height-depends-on-width-p (zone))
+
+;;; This method is not specialized to ZONE, which can come before the
+;;; mixins in the class precedence list.
+(defmethod clim3-ext:compute-height-depends-on-width-p (zone)
+  (declare (ignore zone))
+  nil)
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Function HEIGHT-DEPENDS-ON-WIDTH-P.
+
+(defun clim3-ext:height-depends-on-width-p (zone)
+  (let ((known (height-dependence zone)))
+    (if (eq known :unknown)
+	(setf (height-dependence zone)
+	      (if (clim3-ext:compute-height-depends-on-width-p zone) t nil))
+	known)))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Generic function COMPUTE-VSPRAWL-FOR-WIDTH.
+;;;
+;;; Return the vertical sprawl that the zone has when it is WIDTH pixels
+;;; wide.  This function is only called on a zone whose height depends
+;;; on its width.  A method for a layout zone calls VSPRAWL-FOR-WIDTH
+;;; with each child and the width that the child then gets.
+
+(defgeneric clim3-ext:compute-vsprawl-for-width (zone width))
+
+(defmethod clim3-ext:compute-vsprawl-for-width (zone width)
+  (declare (ignore width))
+  (error "The height of ~s depends on its width, but there is no method~@
+	  on ~s for the class ~s."
+	 zone 'clim3-ext:compute-vsprawl-for-width (class-name (class-of zone))))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Function VSPRAWL-FOR-WIDTH.
+;;;
+;;; Return the vertical sprawl that ZONE has when it is WIDTH pixels
+;;; wide.  The last answer is remembered until one of the sprawls of the
+;;; zone is modified.
+
+(defun clim3-ext:vsprawl-for-width (zone width)
+  (cond ((not (clim3-ext:height-depends-on-width-p zone))
+	 (clim3-ext:ensure-vsprawl-valid zone)
+	 (clim3:vsprawl zone))
+	((eql width (answered-width zone))
+	 (answer zone))
+	(t
+	 (let ((vsprawl (clim3-ext:compute-vsprawl-for-width zone width)))
+	   (setf (answered-width zone) width)
+	   (setf (answer zone) vsprawl)))))
 
 (defclass clim3-ext:sprawls-mixin ()
   ((%hsprawl :initform nil
@@ -121,7 +195,29 @@
    (%vsprawl :initform nil
 	     :initarg :vsprawl
 	     :accessor clim3:vsprawl
-	     :writer (setf clim3-ext:vsprawl))))
+	     :writer (setf clim3-ext:vsprawl))
+   ;; T, NIL, or :UNKNOWN.
+   (%height-dependence :initform :unknown :accessor height-dependence)
+   ;; The last answer of VSPRAWL-FOR-WIDTH.
+   (%answered-width :initform nil :accessor answered-width)
+   (%answer :initform nil :accessor answer)))
+
+;;; The height of a zone no longer depends on its width when client code
+;;; has set its vertical sprawl.
+(defmethod (setf clim3:vsprawl) :after
+    (new-vsprawl (zone clim3-ext:sprawls-mixin))
+  (setf (height-dependence zone) (if (null new-vsprawl) :unknown nil))
+  (setf (answered-width zone) nil))
+
+;;; When the horizontal sprawl of a zone changes, then so can the widths
+;;; of the zones next to it, and the heights that depend on them.  Some
+;;; zones above do not care about horizontal sprawls, but they must
+;;; know about the heights.
+(defmethod (setf clim3:hsprawl) :after
+    (new-hsprawl (zone clim3-ext:sprawls-mixin))
+  (declare (ignore new-hsprawl))
+  (when (eq (height-dependence zone) t)
+    (setf (clim3:vsprawl zone) nil)))
 
 ;;; After the hsprawl of a zone has been explicitly modified, we
 ;;; notify the parent.

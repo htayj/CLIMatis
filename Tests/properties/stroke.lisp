@@ -215,6 +215,100 @@ along it in steps of a quarter."
     (dotimes (i (array-total-size coverage))
       (holds (member (row-major-aref coverage i) '(0 1) :test #'=)))))
 
+;;; Dense dashes
+
+(defun edges-in-rows (outline height)
+  "The sum of the numbers of edges that each of HEIGHT rows of pixels has."
+  (let ((sum 0))
+    (clim3-rendering::map-edges
+     (lambda (x1 y1 x2 y2 sign)
+       (declare (ignore x1 x2 sign))
+       (incf sum (max 0 (- (min height (ceiling y2)) (max 0 (floor y1))))))
+     outline)
+    sum))
+
+(defun dense-style (style divisor)
+  "STYLE with dashes that are DIVISOR times as short."
+  (destructuring-bind (thickness dashes phase joint cap) style
+    (clim3:line-style :thickness (/ thickness 4)
+                      :dashes (if (every #'zerop dashes)
+                                  (list (/ 1 4 divisor))
+                                  (loop for dash in dashes collect (/ dash 4 divisor)))
+                      :dash-phase (/ phase 4) :joint joint :cap cap)))
+
+(defproperty stroke.the-work-for-dense-dashes-is-limited
+    ((segments (gen-segments)) (style (gen-style)) (divisor (gen-integer-in 1 4)))
+    (:suite :clim3.properties.stroke)
+  "Each edge costs a limited amount of work for each row that it is in, no matter
+how many edges it crosses."
+  (let ((outline (clim3-rendering:stroke-outline
+                  (descriptor-path segments) (dense-style style divisor)
+                  :area '(0 0 20 20))))
+    (holds (<= (clim3-rendering:map-coverage (constantly nil) outline 0 0 20 20)
+               (* 1000 (edges-in-rows outline 20))))))
+
+(defproperty stroke.strips-are-nearly-exact
+    ((segments (gen-segments)) (style (gen-style)) (divisor (gen-integer-in 1 3)))
+    (:suite :clim3.properties.stroke)
+  (let ((outline (clim3-rendering:stroke-outline
+                  (descriptor-path segments) (dense-style style divisor)
+                  :area '(0 0 20 20))))
+    ;; The exact coverage of more edges takes too long.
+    (when (> (clim3-rendering::outline-count outline) 1000)
+      (discard))
+    (flet ((coverage (maximum-bands)
+             (let ((clim3-rendering::*maximum-bands* maximum-bands))
+               (coverage-array outline 20 20 :nonzero))))
+      (holds (<= (largest-difference (coverage most-positive-fixnum) (coverage 0))
+                 1/64)))))
+
+(defproperty stroke.the-number-of-dashes-is-limited
+    ((dashes (gen-dashes)) (exponent (gen-integer-in 0 9)) (length (gen-integer-in 1 100))
+     (cap (gen-member :butt :round :square)))
+    (:suite :clim3.properties.stroke)
+  "The number of polygons depends on the length of a line, but not on that of the
+dashes."
+  (let ((count 0)
+        (style (dense-style (list 4 dashes 0 :miter cap) (expt 10 exponent))))
+    (block painting
+      (clim3-rendering:map-stroke-polygons
+       (lambda (polygon)
+         (declare (ignore polygon))
+         (when (> (incf count) 100000)
+           (return-from painting)))
+       (clim3:line-path 0 5 length 5) style))
+    (holds (<= count (* 200 (1+ length))))))
+
+(defproperty stroke.dashes-without-gaps-are-a-solid-line
+    ((segments (gen-segments)) (style (gen-style)) (dash (gen-integer-in 1 20)))
+    (:suite :clim3.properties.stroke)
+  (flet ((edge-count (dashes)
+           (clim3-rendering::outline-count
+            (clim3-rendering:stroke-outline
+             (descriptor-path segments)
+             (descriptor-style (list* (first style) dashes (cddr style)))
+             :area '(0 0 20 20)))))
+    (holds (= (edge-count '()) (edge-count (list dash 0))))))
+
+(defproperty stroke.short-dashes-cover-their-fraction
+    ((dashes (gen-dashes)) (exponent (gen-integer-in 2 9)) (phase (gen-integer-in -50 50))
+     (dy (gen-integer-in -20 20)))
+    (:suite :clim3.properties.stroke)
+  "Where dashes are much shorter than a pixel, the opacity is their part of the line."
+  (when (every #'zerop dashes)
+    (discard))
+  (let* ((all (if (oddp (length dashes)) (append dashes dashes) dashes))
+         (fraction (/ (loop for (on) on all by #'cddr sum on) (reduce #'+ all)))
+         (path (clim3:line-path 0 10 20 (+ 10 (/ dy 4)))))
+    (let ((solid (stroke-coverage path (clim3:line-style :thickness 3) 20 20))
+          (dashed (stroke-coverage path (dense-style (list 12 dashes phase :miter :butt)
+                                                     (expt 10 exponent))
+                                   20 20)))
+      (dotimes (i 400)
+        (holds (<= (abs (- (* fraction (row-major-aref solid i))
+                           (row-major-aref dashed i)))
+                   1/16))))))
+
 ;;; The paths of these tests also have horizontal and vertical lines.
 
 (defun right-angled-segments (segments)

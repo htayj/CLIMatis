@@ -33,6 +33,16 @@
   (:default-initargs :vsprawl (clim3-sprawl:sprawl 0 0 nil)
 		     :hsprawl (clim3-sprawl:sprawl 0 0 nil)))
 
+;;; Return the position of the bar, given the scroll position, the
+;;; largest scroll position, and the largest position of the bar.  The
+;;; bar only touches an end of the scrollbar if the scrollee is at the
+;;; corresponding end, unless there is no room for that.
+(defun bar-position (position limit travel)
+  (let ((bar-position (round (* (/ position (max 1 limit)) travel))))
+    (if (and (< 0 position limit) (>= travel 2))
+	(max 1 (min (1- travel) bar-position))
+	bar-position)))
+
 ;;; Compute the position and the size of the bar in the variable
 ;;; dimension, given the position and the size of the scrollee, the
 ;;; size of the scroller, the size of the scrollbar zone and the
@@ -58,9 +68,9 @@
 	   ;; scrollee size, except that we make a limit as to how
 	   ;; small it can be.
 	   (let ((bar-size (bar-size scroller-size)))
-	     (values (round (* (/ (- scrollee-pos)
-				  (max 1 (- scrollee-size scroller-size)))
-			       (max 0 (- size bar-size))))
+	     (values (bar-position (- scrollee-pos)
+				   (- scrollee-size scroller-size)
+				   (max 0 (- size bar-size)))
 		     bar-size)))
 	  ((> scrollee-pos 0)
 	   (values 0 (bar-size (- scroller-size scrollee-pos))))
@@ -68,22 +78,42 @@
 	   (let ((bar-size (bar-size (+ scrollee-pos scrollee-size))))
 	     (values (- size bar-size) bar-size))))))
 
+;;; Impose the size and the position of the bar.  The scrollbar can be
+;;; laid out before the scroller, so we must make sure that the layout of
+;;; the scroller is the final one.
+(defun impose-bar-layout (zone orientation)
+  (let* ((bar (clim3:children zone))
+	 (scroller (scroller zone))
+	 (scrollee (clim3:children scroller))
+	 (size (view-size zone orientation)))
+    (clim3-ext:ensure-layout-valid scroller)
+    (clim3-ext:ensure-hsprawl-valid bar)
+    (clim3-ext:ensure-vsprawl-valid bar)
+    (multiple-value-bind (bar-position bar-size)
+	(if (null scrollee)
+	    (values 0 size)
+	    (bar-geometry (scrollee-position scrollee orientation)
+			  (view-size scrollee orientation)
+			  (view-size scroller orientation)
+			  size
+			  (clim3-sprawl:min-size
+			   (ecase orientation
+			     (:horizontal (clim3:hsprawl bar))
+			     (:vertical (clim3:vsprawl bar))))))
+      (ecase orientation
+	(:horizontal
+	 (clim3-ext:impose-size bar bar-size (clim3:height zone))
+	 (setf (clim3-ext:hpos bar) bar-position))
+	(:vertical
+	 (clim3-ext:impose-size bar (clim3:width zone) bar-size)
+	 (setf (clim3-ext:vpos bar) bar-position))))))
+
 (defclass clim3:vscrollbar (clim3:scrollbar)
   ())
 
 ;;; The default method.  It can be overridden. 
 (defmethod clim3-ext:impose-child-layouts ((zone clim3:vscrollbar))
-  (let* ((bar (clim3:children zone))
-	 (scroller (scroller zone))
-	 (scrollee (clim3:children scroller)))
-    (multiple-value-bind (bar-pos bar-height)
-	(bar-geometry (clim3:vpos scrollee)
-		      (clim3:height scrollee)
-		      (clim3:height scroller)
-		      (clim3:height zone)
-		      (clim3-sprawl:min-size (clim3:vsprawl bar)))
-      (clim3-ext:impose-size bar (clim3:width zone) bar-height)
-      (setf (clim3-ext:vpos bar) bar-pos))))
+  (impose-bar-layout zone :vertical))
 
 (defun clim3:vscrollbar (scroller bar-zone)
   (make-instance 'clim3:vscrollbar
@@ -95,17 +125,7 @@
 
 ;;; The default method.  It can be overridden. 
 (defmethod clim3-ext:impose-child-layouts ((zone clim3:hscrollbar))
-  (let* ((bar (clim3:children zone))
-	 (scroller (scroller zone))
-	 (scrollee (clim3:children scroller)))
-    (multiple-value-bind (bar-pos bar-width)
-	(bar-geometry (clim3:hpos scrollee)
-		      (clim3:width scrollee)
-		      (clim3:width scroller)
-		      (clim3:width zone)
-		      (clim3-sprawl:min-size (clim3:hsprawl bar)))
-      (clim3-ext:impose-size bar bar-width (clim3:height zone))
-      (setf (clim3-ext:hpos bar) bar-pos))))
+  (impose-bar-layout zone :horizontal))
 
 (defun clim3:hscrollbar (scroller bar-zone)
   (make-instance 'clim3:hscrollbar
