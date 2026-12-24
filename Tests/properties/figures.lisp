@@ -87,6 +87,18 @@
     (list (floor (min x1 x2) 4) (floor (min y1 y2) 4)
           (ceiling (max x1 x2) 4) (ceiling (max y1 y2) 4))))
 
+;;; A filled polygon can have a part without any area, such as a side that the
+;;; next one goes back along. The zone contains it, although it has no ink.
+(defun corners-of-points (points)
+  (if (null points)
+      '(0 0 0 0)
+      (loop for (x y) in points
+            minimize x into left
+            minimize y into top
+            maximize x into right
+            maximize y into bottom
+            finally (return (list left top right bottom)))))
+
 ;;; The dashes of a rectangle can leave out a side, but the zone is as large
 ;;; as the rectangle.
 (defun check-ink-reaches-the-sides (figure)
@@ -114,11 +126,15 @@
     (:suite :clim3.properties.figures)
   (let ((figure (descriptor-figure descriptor style filled)))
     (give-natural-size figure)
-    (if (and (eq (first descriptor) :rectangle) (not filled)
-             (clim3:dashes (descriptor-style style)))
-        (holds (equal (figure-rectangle figure)
-                      (enclosing-pixels (subseq descriptor 1 5))))
-        (check-ink-reaches-the-sides figure))))
+    (cond ((and (eq (first descriptor) :rectangle) (not filled)
+                (clim3:dashes (descriptor-style style)))
+           (holds (equal (figure-rectangle figure)
+                         (enclosing-pixels (subseq descriptor 1 5)))))
+          ((and (eq (first descriptor) :polygon) filled)
+           (holds (equal (figure-rectangle figure)
+                         (enclosing-pixels (corners-of-points (second descriptor))))))
+          (t
+           (check-ink-reaches-the-sides figure)))))
 
 (defproperty figures.a-figure-is-where-its-coordinates-say
     ((segments (gen-segments)) (style (gen-style)) (filled (gen-boolean)))

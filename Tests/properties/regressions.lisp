@@ -998,3 +998,7 @@
 
 (define-regression connection.loss-while-opening-is-survived.soon
   connection.loss-while-opening-is-survived 3)
+
+(define-regression figures.zones-are-not-larger-than-the-ink.part-without-area
+  figures.zones-are-not-larger-than-the-ink
+  (:polygon ((44 0) (44 13) (44 1) (0 0))) (1 nil 0 :miter :butt) t)
