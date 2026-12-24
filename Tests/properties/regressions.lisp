@@ -1020,3 +1020,9 @@
 (define-regression scaled.windows-can-have-a-scale.pin-1
   scaled.windows-can-have-a-scale
   (:brick 9 9 (:area 1 :none :all (:opaque 1))) 1 ((2 30 30 5 5) (5/4 30 30 11 11)))
+
+(define-regression pdf.the-scale-of-the-window-is-not-printed.pin-1
+  pdf.the-scale-of-the-window-is-not-printed 5/4)
+
+(define-regression pdf.scaled-zones-have-the-scale-of-a-document.pin-1
+  pdf.scaled-zones-have-the-scale-of-a-document 3/2)

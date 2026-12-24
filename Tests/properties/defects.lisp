@@ -1063,3 +1063,8 @@
 (define-planted-defect scaled.zones-do-not-hear-about-the-window
     (:suite :clim3.properties.scaled :function clim3-ext:window-scale-changed)
   (constantly nil))
+
+(define-planted-defect pdf.the-scale-of-the-window-is-printed
+    (:suite :clim3.properties.pdf :function clim3-pdf::add-page)
+  (lambda (zone port width top bottom reduction)
+    (call-original zone port width top bottom (* reduction (clim3-ext:scale zone)))))
