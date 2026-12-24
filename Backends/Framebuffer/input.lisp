@@ -127,8 +127,11 @@
 ;;;
 ;;; Capture.
 
+;;; The events are given to the client, which is the zone itself unless
+;;; CAPTURE-POINTER has been called.
 (defclass capture ()
   ((%zone :initarg :zone :reader zone)
+   (%client :initarg :client :reader client)
    ;; True if all buttons are up, but the zone has not been told yet.
    (%over-p :initform nil :accessor over-p)))
 
@@ -141,13 +144,16 @@
 (defmethod clim3:captured-zone ((port framebuffer-port))
   (some #'captured-zone (zone-entries port)))
 
-;;; Return true if there was a zone to tell.
+(defun tell-capture-lost (entry capture)
+  (clim3:handle-event (client capture)
+		      (make-instance 'clim3:capture-lost-event
+			:window (zone entry))))
+
+;;; Return true if there was a client to tell.
 (defun end-capture (entry)
   (let ((capture (shiftf (capture entry) nil)))
     (unless (null capture)
-      (clim3:handle-event (zone capture)
-			  (make-instance 'clim3:capture-lost-event
-			    :window (zone entry)))
+      (tell-capture-lost entry capture)
       t)))
 
 ;;; End the capture if there is a reason for it.
@@ -162,22 +168,48 @@
   (loop for entry in (copy-list (zone-entries port))
 	do (end-capture entry)))
 
+;;; The new capture is in effect before the previous client is told,
+;;; because that client can capture the pointer in turn.
+(defmethod clim3-ext:capture-pointer ((port framebuffer-port) zone client)
+  (let ((entry (find-zone-entry port (clim3-ext:root-zone zone))))
+    (unless (null entry)
+      (let ((previous (shiftf (capture entry)
+			      (make-instance 'capture
+				:zone zone :client client))))
+	(unless (or (null previous)
+		    (and (not (over-p previous))
+			 (eq (zone previous) zone)
+			 (eq (client previous) zone)))
+	  (tell-capture-lost entry previous)))
+      t)))
+
+(defmethod clim3-ext:pointer-position ((port framebuffer-port) zone)
+  (multiple-value-bind (root hpos vpos) (clim3-ext:root-zone zone)
+    (let ((entry (find-zone-entry port root)))
+      (if (null entry)
+	  nil
+	  (destructuring-bind (h . v) (last-position entry)
+	    (values (- h hpos) (- v vpos)))))))
+
 ;;; Offer the press EVENT to each one of ZONES until one of them accepts
-;;; it, and let that zone have the pointer.  Return true if there is such
-;;; a zone.
+;;; it, and let that zone have the pointer.  A zone that no longer has
+;;; the pointer after it was asked, for instance because it gave the
+;;; pointer to some client, has also accepted the press.  Return true if
+;;; there is such a zone.
 (defun offer-press (entry zones event)
   (let ((clim3-ext:*pointed-zone* (clim3-ext:find-sensitive-zone zones)))
     (loop for zone in zones
 	  do (when (attached-p entry zone)
 	       ;; HANDLE-EVENT can transfer control, and it can run the
 	       ;; event loop, so the zone has the pointer from the start.
-	       (let ((capture (make-instance 'capture :zone zone))
+	       (let ((capture (make-instance 'capture :zone zone :client zone))
 		     (accepted-p (clim3-ext:accepts-press-p zone event)))
 		 (setf (capture entry) capture)
 		 (when (or (clim3:handle-event zone event) accepted-p)
 		   (return t))
-		 (when (eq (capture entry) capture)
-		   (setf (capture entry) nil)))))))
+		 (if (eq (capture entry) capture)
+		     (setf (capture entry) nil)
+		     (return t)))))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -330,7 +362,7 @@
   (finish-capture entry)
   (let ((captured (captured-zone entry)))
     (cond ((not (null captured))
-	   (clim3:handle-event captured event)
+	   (clim3:handle-event (client (capture entry)) event)
 	   t)
 	  ((typep event 'clim3:button-press-event)
 	   (offer-press entry (path-at-pointer entry) event))
@@ -341,11 +373,11 @@
 ;;; false if there is none.
 (defun offer-release (entry event)
   (finish-capture entry)
-  (let ((captured (captured-zone entry)))
-    (unless (null captured)
+  (unless (null (captured-zone entry))
+    (let ((client (client (capture entry))))
       (when (null (buttons entry))
 	(setf (over-p (capture entry)) t))
-      (clim3:handle-event captured event)
+      (clim3:handle-event client event)
       (finish-capture entry)
       t)))
 
@@ -440,10 +472,25 @@
 	  (t
 	   nil))))
 
+;;; The gesture :ABORT ends a capture, and means nothing else then.  The
+;;; same goes for the repetitions while the key is held down.  Return true
+;;; if EVENT was used up that way.
+(defun abort-capture (entry event)
+  (cond ((not (typep event 'clim3:key-press-event))
+	 nil)
+	((and (clim3:event-repeat-p event) (aborting-p entry))
+	 t)
+	((setf (aborting-p entry)
+	       (and (not (null (captured-zone entry)))
+		    (clim3:event-matches-p event :abort)))
+	 (end-capture entry)
+	 t)))
+
 ;;; Offer EVENT to the zones that keys are for, and then to the
 ;;; application.  Return true if one of them accepted it.
 (defun offer-key-event (entry event)
-  (or (not (null (offer-event entry (focus-path entry) event)))
+  (or (abort-capture entry event)
+      (not (null (offer-event entry (focus-path entry) event)))
       (not (null (handle-tab entry event)))
       (and (boundp 'clim3:*application*)
 	   (clim3:handle-event (symbol-value 'clim3:*application*) event))))

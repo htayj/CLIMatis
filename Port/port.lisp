@@ -282,7 +282,9 @@
 ;;; When the capture ends, the zone gets a CAPTURE-LOST-EVENT, after the
 ;;; release of the last button if that is the reason.  The other reasons
 ;;; are that the zone is no longer connected, that the window has lost
-;;; the keyboard, and that RELEASE-CAPTURE has been called.
+;;; the keyboard, that the user has made the gesture :ABORT, and that
+;;; RELEASE-CAPTURE or CAPTURE-POINTER has been called.  No zone and no
+;;; key handler sees the key press of that gesture.
 ;;;
 ;;; The release of a button that was pressed when no zone accepted it is
 ;;; not offered to any zone.
@@ -293,6 +295,30 @@
 (defgeneric clim3:captured-zone (port))
 
 (defgeneric clim3:release-capture (port))
+
+;;; Let ZONE capture the pointer, and give the events that ZONE would get
+;;; to CLIENT instead.  The capture lasts until a button is released and
+;;; no other one is down, so it can also start when no button is down.
+;;; Whoever had the pointer before gets a CAPTURE-LOST-EVENT, except ZONE
+;;; itself, so that ZONE can call this function when it handles a press.
+;;; It is then as if ZONE had accepted that press.  Return false, and do
+;;; nothing, if ZONE is not connected to PORT, which can be NIL.
+
+(defgeneric clim3-ext:capture-pointer (port zone client))
+
+(defmethod clim3-ext:capture-pointer ((port null) zone client)
+  (declare (ignore zone client))
+  nil)
+
+;;; Return the most recent position of the pointer in the window of ZONE,
+;;; relative to ZONE, as two values.  Return NIL if ZONE is not connected
+;;; to PORT, which can be NIL.
+
+(defgeneric clim3-ext:pointer-position (port zone))
+
+(defmethod clim3-ext:pointer-position ((port null) zone)
+  (declare (ignore zone))
+  nil)
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
