@@ -351,7 +351,11 @@
   (((:sprawl 0 1 nil) (:sprawl 0 0 nil))) ((:left 0)) nil 0 0)
 
 (define-regression follow.resizing-keeps-the-first-line.narrower-twice
-  follow.resizing-keeps-the-first-line ("a" "paragraph paragraph" "a") 40 (159 20))
+  follow.resizing-keeps-the-first-line
+  ("a" "paragraph paragraph" "a" "a" "a") 40 (159 20))
+
+(define-regression wrapping.flow-is-where-a-reference-puts-it.wider-than-the-flow
+  wrapping.flow-is-where-a-reference-puts-it ((0 0) (1 0)) 0 0 1 :top)
 
 (define-regression tables.columns-fill-the-table.pin-1
   tables.columns-fill-the-table

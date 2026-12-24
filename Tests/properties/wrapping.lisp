@@ -247,7 +247,11 @@ puddles."
     (:suite :clim3.properties.wrapping)
   (let* ((zones (loop for (width height) in sizes collect (clim3:brick width height)))
          (flow (clim3:flow zones :hspacing hspacing :vspacing vspacing :align align))
-         (rows (reference-flow-rows sizes width hspacing))
+         ;; No child is wider than the flow.
+         (rows (reference-flow-rows
+                (loop for (zone-width height) in sizes
+                      collect (list (min zone-width width) height))
+                width hspacing))
          (heights (loop for row in rows collect (reduce #'max row :key #'second))))
     (classify (if (rest rows) :several-rows :one-row))
     (let ((height (clim3-sprawl:size (clim3-ext:vsprawl-for-width flow width))))
@@ -267,7 +271,7 @@ puddles."
                                                (:top 0)
                                                (:center (floor (- row-height zone-height) 2))
                                                (:bottom (- row-height zone-height))))
-                                          (if (rest row) zone-width (min zone-width width))
+                                          zone-width
                                           zone-height)))))
     ;; It prefers to have all of its children in a row.
     (clim3-ext:ensure-hsprawl-valid flow)

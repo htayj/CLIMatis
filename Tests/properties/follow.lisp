@@ -349,7 +349,7 @@ above the bottom, and with a function that draws and one that appends a row."
              :min-length 1 :max-length 40)))
 
 (defproperty follow.resizing-keeps-the-first-line
-    ((texts (list (gen-words) :min-length 2 :max-length 12))
+    ((texts (list (gen-words) :min-length 4 :max-length 12))
      (distance (gen-integer-in 0 600))
      (widths (list (gen-integer-in 20 300) :min-length 1 :max-length 5)))
     (:suite :clim3.properties.follow :cost :stateful)
@@ -385,18 +385,18 @@ above the bottom, and with a function that draws and one that appends a row."
                (first-line ()
                  (find 0 (lines) :key #'first :test #'>= :from-end t)))
         (draw 150)
-        (setf (clim3:vpos rows) (- distance))
+        ;; The last three paragraphs are higher than the view, so that it does not
+        ;; get to the bottom for any width.
+        (setf (clim3:vpos rows)
+              (- (mod distance (clim3:offset (first (last paragraphs 3))))))
         (draw 150)
-        (when (clim3-demo:following-p scroller)
-          (discard))
+        (holds (not (clim3-demo:following-p scroller)))
         (destructuring-bind (vpos paragraph start next) (first-line)
           (declare (ignore next))
           (let ((position (clim3:vpos rows)))
             (dolist (width widths)
               (draw width)
-              ;; With fewer lines, the end of the text can get into the view.
-              (when (clim3-demo:following-p scroller)
-                (discard))
+              (holds (not (clim3-demo:following-p scroller)))
               (destructuring-bind (new-vpos new-paragraph new-start new-next)
                   (first-line)
                 (holds (= new-vpos vpos))
