@@ -708,6 +708,91 @@ natural size while extra space along \code{side} goes to \code{zone},
 and the cross-axis sprawls are combined using
 \code{clim3-sprawl:combine-by-maximum}.
 
+\section{Menus}
+\label{sec-gadgets-menus}
+
+A menu stays inside its window, above the ordinary content.\mfigDemoMenus[-3cm]{}  It is moved, or shown on the other side of what it belongs to, if there
+is not enough room.  If it is still too large, it can be scrolled with the
+wheel, with the keys, and by moving the pointer to its upper or lower edge.
+
+An entry is chosen by a click, or by pressing a button to open the menu and
+releasing it on the entry.  Going over an entry with a submenu opens the
+submenu.  Up and Down step through entries; Home and End go to the
+first and last.  Right opens a submenu and Left closes it.  Return
+opens the current submenu or chooses the current entry.  Typing selects
+the next label with the given prefix, ignoring case.  Space acts like
+Return unless it continues a prefix.  The gesture
+\code{:abort} closes one submenu, or the menu itself.  A press outside the menu
+closes it and has no other effect.  A menu is also closed when its window loses
+the keyboard to another window.  While a menu is open, no other zone of the port
+gets input.
+
+\Defun {menu-choose} {items \key window hpos vpos anchor label \newline
+  (default nil default-p) (test \#'eql)}
+
+Show a menu and wait until the user has chosen an item.  Return the value of the
+item and \code{t}, or \code{nil} and \code{nil} if there is none.
+
+An item is one of the following:
+
+\begin{itemize}
+\item \code{:divider}, a line between two items,
+\item \code{(label . value)},
+\item \code{(label . options)}, where \code{options} is a property list that
+  starts with one of the keywords \code{:value}, \code{:items},
+  \code{:enabled-p}, and \code{:keystrokes},
+\item any other atom, which is its own value, and the label of which is what
+  \code{princ} prints.
+\end{itemize}
+
+A label is a string or a zone.  \code{:value} defaults to the label.
+\code{:items} is a list of items of a submenu.  An item for which
+\code{:enabled-p} is \emph{false} can not be chosen.  \code{:keystrokes} is a
+list of keystrokes, or a string, that is shown beside the label and has no other
+effect.
+
+\code{window} is a window or a zone inside one.  The coordinates
+\code{hpos} and \code{vpos} are relative to it and default to the
+pointer position, or zero if unknown.  An \code{anchor} zone places the
+menu below that zone instead.  If \code{window} is omitted, use the
+anchor's window or, without an anchor, the default for \code{with-modal-zone}.
+
+The label appears above the items.  If \code{default} is supplied,
+initially select the first enabled item in the outer menu without a
+submenu for which \code{(funcall test default value)} is true.
+
+\Defclass {clim3-gadgets:menu-bar}
+
+\Defun {clim3-gadgets:menu-bar} {command-table}
+
+Return a zone that shows the outermost items of the menu of
+\code{command-table} from left to right.  An item with a submenu is a heading,
+and clicking on it opens the menu.  While it is open, going over another heading
+or typing the left or the right arrow opens the menu of that one.  The action
+that is chosen is supplied as an object of the presentation type
+\code{command}.  An action that can not be supplied gives an entry that is not
+enabled, and the entry shows the value of \code{action-keystrokes}.
+
+A menu bar can have the focus.  Then the arrow keys select a heading, and the
+return key opens its menu.
+
+\Defun {clim3-gadgets:command-menu} {command-table \key \newline
+  (orientation :vertical)}
+
+Like \code{menu-bar}, but with a choice of the orientation.  When it is
+\code{:vertical}, submenus are opened to the right.
+
+\Defun {clim3-gadgets:command-table-items} {command-table \newline
+  \optional (menu (clim3:command-table-menu command-table))}
+
+Return the items of \code{menu}, by default the menu of \code{command-table}, in
+the form that \code{menu-choose} accepts.  The values are actions.
+
+\Defun {clim3-gadgets:keystroke-text} {sequence}
+
+Return a string that names a list of keystrokes, for instance
+\code{"Ctrl+X~Ctrl+S"}.
+
 \section{Classes of a theme}
 
 \Defclass {clim3-gadgets:draggable-scrollbar}

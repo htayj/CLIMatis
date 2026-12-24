@@ -41,12 +41,17 @@ A backend that subclasses \code{clim3-framebuffer:framebuffer-port}
 \code{clim3-ext:repaint}, \code{clim3-ext:post-event},
 \code{clim3-ext:next-event}, \code{clim3-ext:event-queue},
 \code{clim3-ext:refresh-pointer}, \code{clim3-ext:destroyed-p},
-\code{clim3-ext:focused-zone}, the four \code{notify-child-*} generic
+\code{clim3-ext:focused-zone}, \code{clim3-ext:window-focused-p},
+\code{clim3-ext:update-display}, \code{clim3-ext:pointer-window},
+\code{clim3-ext:pressed-buttons}, the four \code{notify-child-*} generic
 functions, text dimensions, clipping, and painting.  It therefore only
 needs to supply \code{make-port}, the input decoders, the framebuffer
 zone-entry generic functions, and optionally
 \code{clim3-framebuffer:wait-for-event},
-\code{clim3-framebuffer:close-port}, \code{clim3-ext:set-cursor}, and
+\code{clim3-framebuffer:close-port},
+\code{clim3-framebuffer:update-entry-attributes},
+\code{clim3-ext:set-cursor}, \code{clim3-ext:set-text-input},
+\code{clim3-ext:cancel-composition}, and
 \code{clim3-ext:system-clipboard-text}.
 
 The event loop of a port is responsible for dispatching decoded
@@ -122,6 +127,26 @@ method does nothing.
 
 Return \emph{true} if the window with the root zone \code{root} has the
 keyboard.  \code{port} is \code{nil} if there is no window.
+
+\Defgeneric {clim3-ext:note-disconnected} {zone port}
+
+This function is called when \code{zone} has been disconnected from \code{port}
+for any reason.  The default method does nothing.
+
+\Defgeneric {clim3-ext:update-display} {port}
+
+Make the windows show the current state of their zones.  The event loop does
+this by itself.
+
+\Defgeneric {clim3-ext:pointer-window} {port}
+
+Return the root zone of the window that the pointer is in, or of the oldest
+window if it is in none.  Return \code{nil} if there are no windows.
+
+\Defgeneric {clim3-ext:pressed-buttons} {port root}
+
+Return a list of the buttons that are down in the window with the root zone
+\code{root}.
 
 \section{Registering a backend}
 \label{sec-ports-registering}
@@ -228,6 +253,13 @@ and notify the root if it changed.  A backend calls this function during
 realization.  Later a posted event \code{(:resize entry width height scale)}
 changes size and scale together.
 
+\Defgeneric {clim3-framebuffer:update-entry-attributes} {port entry \newline
+  title icon}
+
+Called when the title or icon of the root zone changes.  The default
+method does nothing.  The SDL and CLX framebuffer ports set the window
+attributes.
+
 \Defgeneric {clim3-framebuffer:request-window-size} {port entry \newline
   width height}
 
@@ -286,9 +318,10 @@ The event loop of a framebuffer port calls the following functions:
 
 \Defun {clim3-framebuffer:update-entry} {entry \key force}
 
-Lay out the zone hierarchy, and then paint and present it if it has
-changed.\mfigFramebufferUpdate[-5.8cm]{}  If \code{force} is \emph{true}, it
-is presented even if it has not changed.
+Reopen a prematurely closed window if it is still connected, and
+refresh its title and icon.\mfigFramebufferUpdate{}  Lay out the hierarchy,
+then paint and present it if it has changed.  If \code{force} is true,
+present it even if unchanged.  Refresh focus, pointer and text input.
 
 \Defun {clim3-framebuffer:update-entries} {port \key force}
 
@@ -371,7 +404,8 @@ ends pointer capture.
 Signal \code{condition} (by default \code{close-requested}, or
 \code{connection-lost}) with \code{:zone} and \code{:port}.  If no
 handler transfers control, disconnect the zone from the port and
-invoke the \code{abort} restart.  \seesec{sec-connecting}
+invoke the \code{abort} restart.  Invoking the \code{continue} restart
+leaves the zone connected.  \seesec{sec-connecting}
 
 \Defun {clim3-framebuffer:call-posted-function} {port}
 
@@ -379,6 +413,114 @@ Remove and dispatch the oldest event from the queue of \code{port}
 (including functions posted via \code{call-in-event-loop}), returning
 \emph{true} if an event was dispatched and \code{nil} if the queue is
 empty.
+
+\section{Layers}
+\label{sec-layers}
+
+A \emph{layer} covers the content of a window.  The layer that was added most
+recently to any window of a port is the only one that gets input.  A layer is
+not a child in the sense of \code{children}, so replacing or updating the child
+of a window leaves it alone.  The child mapping functions do visit
+layers.  In a top-to-bottom traversal they precede the ordinary child.
+
+\Defclass {clim3-ext:layer}
+
+A zone with floating zones as its children, the most recent one on top.
+
+\Defun {clim3-ext:add-layer} {window layer}
+
+Put the unattached \code{layer} on top of the connected \code{window}
+and return it.  At the next focus refresh the window suspends its old
+focus.  Until a zone in the layer takes focus, keys go to the layer.
+
+\Defun {clim3-ext:remove-layer} {window layer}
+
+Remove \code{layer}.  No client code is called.  The focus goes back to the zone
+that had it or, if it is gone, to its nearest remaining ancestor that
+accepts focus, if any.
+
+\Defgeneric {clim3-ext:layers} {object}
+
+Return the layers of a window or of a port, the most recent one first.
+
+\Defclass {clim3-ext:floating}
+
+A \code{wrap} positioned relative to an anchor or to the window.
+
+\Defun {clim3-ext:float-zone} {layer zone \key \newline
+  (anchor '(0 0 0 0)) (side :below)}
+
+Show \code{zone} in \code{layer}, and return the instance of
+\code{clim3-ext:floating} that contains it.  \code{anchor} is a zone in the same
+window, or a list of the position in the window, the width, and the height.
+The side \code{:center} centers the zone in the window regardless of
+its anchor.  The other sides are \code{:below} and \code{:right}.  If there is no
+room on that side of the anchor, the zone is on the opposite side, and if there
+is none there either, it covers the anchor.  This is decided anew by each
+layout.
+
+\Defun {clim3-ext:sink-zone} {layer floating}
+
+Remove \code{floating}.
+
+\Defun {clim3-ext:floating-at-p} {layer event}
+
+Return the topmost floating zone in \code{layer} at the position of the
+pointer event, or \code{nil} if there is none or the event is for another
+window.
+
+\Defclass {clim3-ext:fitting-scroll}
+
+\Defun {clim3-ext:fitting-scroll} {child}
+
+Like \code{vscroll}, but it is not larger than its child.
+
+\subsection{Transient layers}
+
+\Defclass {clim3-gadgets:transient-layer}
+
+A layer that is shown for the duration of a function.
+
+\Definitarg {:press-dismisses-p}
+
+If \emph{true}, which is the default, a press outside the zones and the loss of
+the keyboard to another window dismiss the layer.  An unhandled
+\code{:abort} dismisses it regardless of this setting.
+
+\Definitarg {:on-return}
+
+A function without parameters that is called for the return key if no zone in
+the layer accepts it, or \code{nil}.
+
+\Defun {clim3-gadgets:transient-window} {zone}
+
+Return the connected \code{window} containing \code{zone}.  For \code{nil},
+use \code{clim3-ext:pointer-window} on \code{*port*}.  Signal an error if
+the result is not a connected instance of \code{window}.
+
+\Defgeneric {clim3-gadgets:call-with-transient-layer} {port window \newline
+  layer thunk}
+
+Call \code{thunk} while \code{layer} is on top of \code{window}.  Return its
+values, or \code{nil} if the layer is dismissed or the window is closed.
+
+\Defun {clim3-gadgets:show-transient-zone} {layer zone \key \newline
+  (anchor '(0 0 0 0)) (side :below)}
+
+Like \code{clim3-ext:float-zone}, with a frame around \code{zone}, and so that
+it can be scrolled if there is not enough room.
+
+\Defun {clim3-gadgets:hide-transient-zone} {layer transient}
+
+Remove what \code{clim3-gadgets:show-transient-zone} has returned.
+
+\Defun {clim3-gadgets:leave-layer} {layer \rest values}
+
+Make \code{clim3-gadgets:call-with-transient-layer} return \code{values}.
+
+\Defun {clim3-gadgets:dismiss} {layer}
+
+Make it return \code{nil}.
 
 \section{Text dimensions}
 \label{sec-ports-text}
@@ -443,7 +585,7 @@ style.
 \Defgeneric {text-descent} {port text-style string}
 
 Return the number of units that the ink of \code{string} extends
-above and below the baseline.\mfigTextMetricsInk[-5.4cm]{}  The default methods call
+above and below the baseline.\mfigTextMetricsInk{}  The default methods call
 \code{text-ink-extents}.
 
 \section{Fonts}

@@ -129,6 +129,10 @@ Called by the port to offer \code{event} to \code{client}.  A method
 returns \emph{true} if it has handled the event, and then no other
 client is asked.  The default method returns \code{nil}.
 
+The following describes dispatch without a layer.  While a menu or
+modal zone is open, its layer takes input for the entire port
+\seesec{sec-layers}.
+
 A pointer event is offered to the zones under the pointer, innermost
 zone first.  That path descends from the root zone through the topmost
 containing child at each level; a \code{visit} zone whose
@@ -286,12 +290,11 @@ asked.  The shapes are \code{:default}, \code{:text}, \code{:pointer},
 Each window has at most one zone that has the focus of the keyboard.
 Key events (and \code{focus-in-event}/\code{focus-out-event}) are
 offered to that zone and then to the zones that contain it; if no zone
-in the window has focus, they are offered to the root zone.  If no
-zone handles a press of \code{Tab} or \code{Shift+Tab} and the window
-contains a focusable zone, the focus moves forward or backward
-respectively (otherwise the event falls through).  If the zone with
-the focus is removed, the focus goes to the innermost focusable zone
-that contained it and that is still in the window.
+in the window has focus, they go to the active layer or, in its absence,
+the root zone.  An unhandled \code{Tab} or \code{Shift+Tab} moves focus
+forward or backward if a zone accepts it.  If the focused zone is
+removed, focus goes to its nearest remaining ancestor that accepts it,
+if any.
 
 \Defclass {focusable}
 
@@ -332,13 +335,13 @@ Return the zone that has the focus in the window with the root zone
 Called when \code{zone} gets or loses the focus.  The method
 combination is \code{progn}.
 
-\Defun {focus-next} {root}
+\Defun {focus-next} {root \optional (container root)}
 
-\Defun {focus-previous} {root}
+\Defun {focus-previous} {root \optional (container root)}
 
-Move the focus to the next or the previous focusable zone in
-\code{root}, returning the newly focused zone or \code{nil} if there
-is none.
+Move the focus in \code{root} to the next or previous zone in
+\code{container} that accepts focus.  Return the newly focused zone
+or \code{nil} if there is none.
 
 \section{Text input}
 \label{sec-input-text}
@@ -389,6 +392,12 @@ The SDL port makes these events.  The CLX port does not.
 Return the position relative to \code{zone}, the width, and the height of the
 place where the next character goes, as four values.  The window of an input
 method is placed there.  The default method returns the area of the zone.
+
+While a layer is open, zones outside it cannot capture the pointer or
+receive text or composition events, even in other windows of the port.
+The port does not request text for them.  In the layer's window a
+request to focus a zone behind the layer changes the focus to restore
+when the layer closes.  The zone must accept focus at request time.
 
 \section{Gestures}
 \label{sec-input-gestures}

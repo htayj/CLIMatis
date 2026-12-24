@@ -50,7 +50,8 @@ By default, a slot with an initarg describes what the client wants.
 The old zone takes the new value, but may keep an equivalent value.
 Other slots hold state and are left alone.  A class can specify exceptions
 \seesec{sec-protocol-update}.  The value of a gadget is part of its
-description.
+description.  A text control distinguishes the value supplied by the
+client from the text being edited \seesec{sec-gadgets-text}.
 
 The following are copied as well:
 
@@ -102,9 +103,15 @@ The key of \code{zone}, or \code{nil}.  Every standard zone accepts the initarg
 
 \Defcondition {missing-key}
 
-This warning is signaled by \code{update} when zones without keys have changed
-places and one of them has some state, which is about to end up at other data.
-There is one warning for each zone whose children are concerned.  It is signaled before the new description is installed and can be muffled.
+When an unkeyed child has state and its description matches an unkeyed
+sibling at a different position in the new hierarchy, \code{update} can
+signal this warning.  If the replacement at the old position has the
+same class but a different description, the state may pass to the wrong
+data.  If the class differs or the position is empty, the state is lost.
+The report distinguishes these cases.
+
+At most one warning is signaled per parent, before the new description
+is installed.  It can be muffled.
 
 The check compares at most twenty suspect children with their siblings.
 It does not detect every move.

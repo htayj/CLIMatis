@@ -118,7 +118,6 @@ ordinary applications can not be written.
   (command-table inheritance, keystroke sequences, menus, command
   labels, enabling/disabling commands, and
   \code{standard-key-processor} now exist \seechap{chap-command-loop}).
-\item Menus: \code{menu-choose}, menu bars, and command menus.
 \item Dialogs, i.e., the equivalent of \code{accepting-values}.
 \end{itemize}
 
@@ -130,10 +129,8 @@ ordinary applications can not be written.
   layouts (\code{standard-application}, \code{run-application},
   \code{make-application-window}, \code{exit-application}, and
   \code{quit} now provide the application lifecycle).
-\item Frame managers, several top-level windows for one application,
-  window titles and icons, and notification of the user.
-\item Standard panes such as an interactor, a pointer-documentation
-  pane, and a title pane.
+\item Frame managers.
+\item Standard panes such as an interactor and a title pane.
 \item Multiprocessing: portable processes, locks, and running the
   event loop in a thread of its own (posting UI updates from worker
   threads is now supported via \code{call-in-event-loop}, and multiple

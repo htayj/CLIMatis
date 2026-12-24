@@ -1275,14 +1275,13 @@
 \newcommand{\mfigAppLifecycleKeys}[1][0pt]{%
 \marginfig[#1]{\texttt{run-application} \& \texttt{standard-key-processor}}{%
   \texttt{run-application} binds session specials, runs \texttt{command-loop}
-  with \texttt{close-requested} / \texttt{connection-lost} handling (and
-  \texttt{destroy-port} if it made the port), and routes keys to
-  \texttt{standard-key-processor}.}{%
+  and calls \texttt{window-close-requested} on user close.  On exit it
+  closes all application windows and destroys the port if it made it.}{%
 \begin{tikzpicture}[scale=0.90]
   \node[mnode, text width=5.2cm, align=left, font=\sffamily\fontsize{5.0}{6.1}\selectfont] (run) at (2.6, 3.18)
     {\textbf{\texttt{run-application}} (\texttt{:port}, \texttt{:new-process})\\
      binds \texttt{*application*}, \texttt{*port*}, handlers, \texttt{*input-context*}\\
-     \texttt{make-application-window} $\to$ \texttt{connect} $\to$ \texttt{command-loop}\\
+     \texttt{make-application-window} $\to$ \texttt{open-window} $\to$ \texttt{command-loop}\\
      \texttt{connection-lost} $\to$ forced exit \quad error $\to$ \texttt{handle-command-error}};
 
   \node[mwarm, text width=5.2cm, align=left, font=\sffamily\fontsize{5.0}{6.1}\selectfont] (kp) at (2.6, 1.38)
@@ -1649,7 +1648,7 @@
 \marginfig[#1]{Framebuffer \texttt{zone-entry} \& \texttt{update-entry}}{%
   Each connected root zone owns a \texttt{zone-entry} caching its
   $(h \times w)$ \texttt{\#x00RRGGBB} pixel array and visible skeleton.
-  \texttt{update-entry} runs up to 4 rounds (with \texttt{refresh-pointer}),
+  \texttt{update-entry} refreshes window attributes and runs up to 4 rounds,
   skipping paint when the visible zones, order, bounds, scales and
   appearances are unchanged.}{%
 \begin{tikzpicture}[scale=0.90]
@@ -1669,7 +1668,7 @@
     {\textbf{Changed}\\repaint pixel array\\$\to$ \texttt{present} \& save};
 
   \node[mplain, minimum width=5.2cm, font=\sffamily\fontsize{5.0}{5.9}\selectfont] (ptr) at (2.6, 0.05)
-    {\textbf{3.} \texttt{refresh-pointer} changed hierarchy? repeat (max 4 rounds)};
+    {\textbf{3.} Refresh focus, pointer and text input; repeat on change};
 
   \draw[marr] (ze.south) -- (lay.north);
   \draw[marrs] ($(lay.south)+(-1.3,0)$) -- (ok.north);
@@ -1814,7 +1813,7 @@
     {\textbf{\texttt{launcher} view}\\
      5 groups of demos\\
      \texttt{:layout} 3 $\cdot$ \texttt{:graphics} 7\\
-     \texttt{:input} 5 $\cdot$ \texttt{:games} 2\\
+     \texttt{:input} 6 $\cdot$ \texttt{:games} 2\\
      \texttt{:live} 2 $\cdot$ \texttt{q}/Quit $\to$ exit};
 
   \node[mwarm, text width=2.05cm, align=left, font=\sffamily\fontsize{4.8}{5.9}\selectfont] (dm) at (4.25, 1.72)
@@ -1832,6 +1831,13 @@
   \node[mplain, text width=5.25cm, align=left, font=\sffamily\fontsize{4.9}{5.9}\selectfont] (err) at (2.65, 0.35)
     {\textbf{Two-tier \texttt{*catch-errors*}:} command/arg error $\to$ header banner (stay in demo); layout/paint/event error $\to$ \texttt{back} (launcher)};
 \end{tikzpicture}%
+}}
+
+\newcommand{\mfigDemoMenus}[1][0pt]{%
+\marginshot[#1]{Nested Menus}{%
+  The Document menu shows shortcuts beside its commands.  Color and
+  Other open submenus in the same window.}{%
+  figures/demo-submenus.png%
 }}
 
 \newcommand{\mfigDemoLauncher}[1][0pt]{%
