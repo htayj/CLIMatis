@@ -96,7 +96,10 @@
 	    for (child . partner) in suspects
 	    for alike = (gethash (class-of child) candidates)
 	    do (when (and (not (null (if (null partner) alike (rest alike))))
-			  (state-inside-p child (or partner (first alike))))
+			  (state-inside-p child
+					  (if (member partner alike :test #'eq)
+					      partner
+					      (first alike))))
 		 (when (> (incf count) *suspect-limit*)
 		   (return))
 		 (when (some (lambda (new)

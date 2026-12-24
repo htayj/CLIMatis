@@ -1261,3 +1261,8 @@
 (define-regression scaled.rows-are-painted-again.only-the-factor-changes
   scaled.rows-are-painted-again
   :line ((:text "aTi" 3 1) (:zone 7 2) (:text "y" 2 1)) 3/2 155 14 ((:factor 2) (:window 5/4)) nil)
+
+(define-regression update.shows-what-a-new-window-shows.another-class-in-the-same-place
+  update.shows-what-a-new-window-shows
+  (:hbox 0 nil (:opaque 0 nil) (:opaque 0 nil) (:canvas 3 nil) (:canvas 3 nil) (:opaque 0 nil))
+  ((:insert 0 0 (:hbox 0 nil))) 30)
