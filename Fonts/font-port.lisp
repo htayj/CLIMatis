@@ -30,8 +30,10 @@
 (defmethod clim3:text-style-ascent ((port clim3-port:clipping-port) text-style)
   (units-above (ascent (clim3-ext:text-style-font port text-style))))
 
+;;; The baseline itself is a row of units between the ascent and the descent,
+;;; and it need not be as high as a row of pixels.
 (defmethod clim3:text-style-descent ((port clim3-port:clipping-port) text-style)
-  (units-above (descent (clim3-ext:text-style-font port text-style))))
+  (1- (units-above (1+ (descent (clim3-ext:text-style-font port text-style))))))
 
 (defmethod clim3:text-positions ((port clim3-port:clipping-port) text-style string)
   (let ((positions (text-positions

@@ -45,8 +45,8 @@
 	 (scale (clim3-ext:scale zone))
 	 (units-wide width)
 	 (units-high height)
-	 (width (values (ceiling (* scale width))))
-	 (height (values (ceiling (* scale height)))))
+	 (width (edge (* scale width)))
+	 (height (edge (* scale height))))
     (clim3-ext:impose-size zone units-wide units-high)
     (layout-visible-zones zone width height)
     (let ((on-black (paint-on zone width height 0))
@@ -76,8 +76,9 @@
 ;;;
 ;;; SCALE is the number of pixels that a unit of ZONE is wide and high.  The
 ;;; default is 1 if ZONE is not connected.  Otherwise it is the scale that
-;;; ZONE has on the screen, and it can not be anything else.  The image has
-;;; as many pixels as it takes to show all of ZONE.
+;;; ZONE has on the screen, and it can not be anything else.  The size of
+;;; the image is the size in pixels of ZONE, rounded, with a half rounded
+;;; down.
 (defun clim3:zone-pixels (zone &key width height port scale)
   (check-type width (or null unsigned-byte))
   (check-type height (or null unsigned-byte))

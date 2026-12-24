@@ -990,3 +990,58 @@
              (declare (ignore line-p))
              (funcall function top bottom))
            zone top)))
+
+(define-planted-defect scaled.sizes-are-rounded-and-not-edges
+    (:suite :clim3.properties.scaled :function clim3-port::call-with-clipped-area)
+  (lambda (thunk hpos vpos width height)
+    (let ((scale clim3-ext:*scale*))
+      (call-original thunk hpos vpos
+                     (/ (round (* scale width)) scale)
+                     (/ (round (* scale height)) scale)))))
+
+(define-planted-defect scaled.the-pointer-is-at-the-corner-of-a-pixel
+    (:suite :clim3.properties.scaled :function clim3-port:scale-place)
+  (lambda (place scale)
+    (/ place scale)))
+
+(define-planted-defect scaled.inside-gets-whole-units
+    (:suite :clim3.properties.scaled :function clim3-input::visited-at-position-p)
+  (lambda (zone hpos vpos)
+    (call-original zone (clim3-ext:unit-at hpos) (clim3-ext:unit-at vpos))))
+
+(define-planted-defect scaled.old-measures-are-kept
+    (:suite :clim3.properties.scaled
+     :method ((setf clim3-ext:scale) :after (t clim3-ext:sprawls-mixin)))
+  (constantly nil))
+
+(define-planted-defect scaled.fonts-are-not-scaled
+    (:suite :clim3.properties.scaled :function clim3-fonts:text-style-to-font)
+  (lambda (style &optional scale)
+    (declare (ignore scale))
+    (call-original style 1)))
+
+(define-planted-defect scaled.lines-keep-their-thickness
+    (:suite :clim3.properties.scaled :function clim3-rendering:scale-line-style)
+  (lambda (line-style factor)
+    (declare (ignore factor))
+    line-style))
+
+(define-planted-defect scaled.hatches-are-enlarged
+    (:suite :clim3.properties.scaled
+     :method (clim3-color:tile-part (clim3:hatch t t t t t)))
+  (lambda (tile step left top width height)
+    (let ((pixels (clim3:pixels tile))
+          (result (make-array (list height width) :element-type '(unsigned-byte 32))))
+      (dotimes (row height result)
+        (dotimes (column width)
+          (setf (aref result row column)
+                (aref pixels
+                      (mod (floor (+ top (* step row))) (array-dimension pixels 0))
+                      (mod (floor (+ left (* step column)))
+                           (array-dimension pixels 1)))))))))
+
+(define-planted-defect scaled.a-child-exceeds-its-limit
+    (:suite :clim3.properties.scaled :function clim3-layout::scaled-child-size)
+  (lambda (zone sprawl size)
+    (declare (ignore sprawl))
+    (values (ceiling size (clim3:scale-factor zone)))))

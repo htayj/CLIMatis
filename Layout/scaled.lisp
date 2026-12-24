@@ -70,27 +70,41 @@
 		 (scale-sprawl (clim3:vsprawl child)
 			       (clim3:scale-factor zone)))))))
 
-;;; Return the size that the child has when the zone has the size SIZE.  The
-;;; child covers the entire zone, and it is less than one of its units
-;;; larger.
-(defun scaled-child-size (zone size)
-  (values (ceiling size (clim3:scale-factor zone))))
+;;; Return the size that the child has when the zone has the size SIZE and the
+;;; child has SPRAWL.  The child covers the entire zone, and it is less than
+;;; one of its units larger.  But if the zone only has this size because it
+;;; can not be a part of a unit larger than its child, then the child gets
+;;; the largest size that it can have, and not one that is larger still.
+(defun scaled-child-size (zone sprawl size)
+  (let* ((factor (clim3:scale-factor zone))
+	 (max-size (clim3-sprawl:max-size sprawl))
+	 (covering-size (values (ceiling size factor))))
+    (if (and (not (null max-size))
+	     (< max-size covering-size)
+	     (= size (ceiling (* factor max-size))))
+	max-size
+	covering-size)))
+
+(defun scaled-child-width (zone width)
+  (let ((child (clim3:child zone)))
+    (clim3-ext:ensure-hsprawl-valid child)
+    (scaled-child-size zone (clim3:hsprawl child) width)))
 
 (defmethod clim3-ext:compute-vsprawl-for-width ((zone clim3:scaled) width)
   (scale-sprawl (clim3-ext:vsprawl-for-width
-		 (clim3:child zone) (scaled-child-size zone width))
+		 (clim3:child zone) (scaled-child-width zone width))
 		(clim3:scale-factor zone)))
 
 (defmethod clim3-ext:impose-child-layouts ((zone clim3:scaled))
-  (let ((width (scaled-child-size zone (clim3:width zone)))
-	(height (scaled-child-size zone (clim3:height zone))))
-    (ensure-child-sprawls-valid zone width)
-    (clim3-ext:map-over-children
-     (lambda (child)
-       (setf (clim3-ext:hpos child) 0)
-       (setf (clim3-ext:vpos child) 0)
-       (clim3-ext:impose-size child width height))
-     zone)))
+  (let ((child (clim3:child zone)))
+    (unless (null child)
+      (let* ((width (scaled-child-width zone (clim3:width zone)))
+	     (vsprawl (clim3-ext:vsprawl-for-width child width)))
+	(setf (clim3-ext:hpos child) 0)
+	(setf (clim3-ext:vpos child) 0)
+	(clim3-ext:impose-size
+	 child width
+	 (scaled-child-size zone vsprawl (clim3:height zone)))))))
 
 ;;; A line of what is scaled is as high as it looks.
 (defmethod clim3:scroll-step

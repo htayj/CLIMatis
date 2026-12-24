@@ -61,6 +61,7 @@
    (:file "edit")
    (:file "transcript")
    (:file "paragraph")
+   (:file "scaled")
    (:file "pdf")
    (:file "sdl")
    (:file "connection")

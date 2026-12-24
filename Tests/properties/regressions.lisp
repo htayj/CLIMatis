@@ -945,3 +945,56 @@
 (define-regression paragraph.height-does-not-depend-on-history.ink-inside-a-line
   paragraph.height-does-not-depend-on-history
   ((:text "AW" 1 0) (:zone 0 0) (:text "WWa" 1 0)) (47 46 45 44 43 42))
+
+(define-regression scaled.pixels-belong-to-the-zone-at-their-center.neighbours
+  scaled.pixels-belong-to-the-zone-at-their-center
+  (:scaled 5/4 (:bboard ((0 0 (:brick 2 9 (:opaque 1))) (2 0 (:brick 1 9 (:opaque 2)))
+                         (3 0 (:brick 3 9 (:opaque 3))))))
+  12 12)
+
+(define-regression scaled.pixels-belong-to-the-zone-at-their-center.nested
+  scaled.pixels-belong-to-the-zone-at-their-center
+  (:scaled 3/2 (:bboard ((1 1 (:scaled 7/3 (:hbox ((:brick 1 2 (:opaque 1))
+                                                   (:brick 1 2 (:opaque 2)))))))))
+  12 12)
+
+(define-regression scaled.pointer-is-in-the-zone-that-shows-it.neighbours
+  scaled.pointer-is-in-the-zone-that-shows-it
+  (:scaled 5/4 (:bboard ((0 0 (:brick 2 9 (:area 1 :none :all (:opaque 1))))
+                         (2 0 (:brick 2 9 (:area 2 :none :all (:opaque 2)))))))
+  ((1 1) (2 1) (3 1) (4 1) (5 1)))
+
+(define-regression scaled.pointer-is-in-the-zone-that-shows-it.half
+  scaled.pointer-is-in-the-zone-that-shows-it
+  (:scaled 2 (:bboard ((1 1 (:brick 3 3 (:area 1 :none :all (:opaque 1)))))))
+  ((1 1) (2 2) (3 3) (7 7) (8 8)))
+
+(define-regression scaled.exact-places-decide-what-is-inside.pin-1
+  scaled.exact-places-decide-what-is-inside 5/4 1 1)
+
+(define-regression scaled.attached-zones-are-measured-again.pin-1
+  scaled.attached-zones-are-measured-again 1 2 nil "a" 0)
+
+(define-regression scaled.attached-zones-are-measured-again.pin-2
+  scaled.attached-zones-are-measured-again 2 5/4 t "ag" 1)
+
+(define-regression scaled.modified-factors-are-shown.pin-1
+  scaled.modified-factors-are-shown ((0 2) (1 5/4) (0 1)))
+
+(define-regression scaled.text-is-sharp-and-not-clipped.pin-1
+  scaled.text-is-sharp-and-not-clipped 0 "ag" 2)
+
+(define-regression scaled.text-is-sharp-and-not-clipped.descender
+  scaled.text-is-sharp-and-not-clipped 2 "j" 1/2)
+
+(define-regression scaled.straight-strokes-have-the-edges-times-the-factor.pin-1
+  scaled.straight-strokes-have-the-edges-times-the-factor 2 1 0 10 5 t)
+
+(define-regression scaled.fine-hatches-average-to-coarse-ones.pin-1
+  scaled.fine-hatches-average-to-coarse-ones :rising 6 1 2 1 0 0)
+
+(define-regression scaled.natural-sizes-are-kept.pin-1
+  scaled.natural-sizes-are-kept 5/4 39 13)
+
+(define-regression scaled.short-bars-do-not-disappear.pin-1
+  scaled.short-bars-do-not-disappear 5/4)

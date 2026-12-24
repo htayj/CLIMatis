@@ -46,6 +46,7 @@
     borders
     tables
     wrapping
+    scaled
     pointer
     sensitivity
     presentation-types
