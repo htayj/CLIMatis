@@ -49,7 +49,9 @@
 		path (coerce thickness 'double-float)
 		clim3-rendering:*line-alignment*))
 	 (dashes (clim3:dashes line-style))
-	 (period (* (reduce #'+ dashes) (if (oddp (length dashes)) 2 1))))
+	 ;; Some readers are wrong about the phase of an odd number of
+	 ;; dashes.
+	 (dashes (if (oddp (length dashes)) (append dashes dashes) dashes)))
     (unless (or (zerop thickness) (null (clim3-ext:path-segments path)))
       (use-clip port)
       (use-ink port ink)
@@ -63,6 +65,7 @@
 	    (decimals dashes)
 	    (decimal (if (null dashes)
 			 0
-			 (mod (clim3:dash-phase line-style) period))))
+			 (mod (clim3:dash-phase line-style)
+			      (reduce #'+ dashes)))))
       (emit-path port path)
       (emit port "S"))))

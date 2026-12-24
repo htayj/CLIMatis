@@ -208,6 +208,12 @@
 (define-regression pdf.pages-end-between-rows.lower-border
   pdf.pages-end-between-rows (5) 10 t)
 
+(define-regression pdf.figures-look-the-same.thin-dash
+  pdf.figures-look-the-same (:line 0 7 0 0) (1 (3 9 7) 19 :miter :round) nil)
+
+(define-regression pdf.readers-agree-on-dashes.odd
+  pdf.readers-agree-on-dashes (3 9 7) 19)
+
 (define-regression pdf.text-looks-the-same.small
   pdf.text-looks-the-same ("fjord") 8)
 

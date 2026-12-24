@@ -11,11 +11,11 @@
      (clim3-pdf:with-document (,port ,pathname ,@arguments) ,print)
      ,@body))
 
-(defun pdf-rendering (pathname page)
+(defun pdf-rendering (pathname page &optional (program "pdftocairo"))
   "The pixels of PAGE, 16 for each square point. The program pdftoppm would
 move the glyphs of small text."
   (uiop:with-temporary-file (:pathname output :type "png")
-    (pdf-program "pdftocairo" "-r" "288" "-png" "-singlefile"
+    (pdf-program program "-r" "288" "-png" "-singlefile"
                  "-f" (princ-to-string page) "-l" (princ-to-string page)
                  (namestring pathname)
                  (namestring (make-pathname :type nil :defaults output)))
@@ -78,9 +78,10 @@ and return an array of the results."
 
 (defun mean-difference (a b)
   "The mean difference between the components of the pixels that differ from
-white in A or in B."
+white in A or in B. Less than 8 pixels count as 8, because a figure that covers
+a small part of a pixel has only a few samples."
   (let ((sum 0) (count 0))
-    (dotimes (i (array-total-size a) (/ sum (max 1 count)))
+    (dotimes (i (array-total-size a) (/ sum (max 8 count)))
       (let ((x (row-major-aref a i)) (y (row-major-aref b i)))
         (unless (= x y #xffffff)
           (incf count)
@@ -111,6 +112,24 @@ white in A or in B."
    (lambda ()
      (clim3:brick 60 60 (clim3:bboard* (descriptor-figure descriptor style filled))))
    8))
+
+(defproperty pdf.readers-agree-on-dashes
+    ((dashes (list (gen-integer-in 1 9) :min-length 1 :max-length 5))
+     (phase (gen-integer-in 0 60)))
+    (:suite :clim3.properties.pdf :cost :window)
+  "The programs of Poppler do not share the code that paints lines."
+  (with-pdf (pathname port :paper '(60 20) :margin 0 :scale 1)
+      (clim3-pdf:print-page
+       (clim3:brick 60 20 (clim3:bboard*
+                           (clim3:line 0 10 60 10
+                                       :line-style (clim3:line-style
+                                                    :thickness 6 :dashes dashes
+                                                    :dash-phase phase))))
+       port)
+    (let ((a (pdf-rendering pathname 1 "pdftocairo"))
+          (b (pdf-rendering pathname 1 "pdftoppm")))
+      (loop for column from 2 below 240 by 4
+            do (holds (= (aref a 40 column) (aref b 40 column)))))))
 
 (defproperty pdf.tiles-look-the-same
     ((width (gen-integer-in 1 9)) (height (gen-integer-in 1 9))
