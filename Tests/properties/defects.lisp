@@ -87,3 +87,28 @@
                            0 (min (length required-types)
                                   (length initial-arguments)))
                    initial-arguments)))
+
+(define-planted-defect command-table.keystrokes-are-not-inherited
+    (:suite :clim3.properties.command-table
+     :method (clim3:lookup-keystrokes (clim3-command::standard-command-table t)))
+  (lambda (command-table sequence)
+    (clim3-command::lookup-own-keystrokes command-table sequence)))
+
+(define-planted-defect command-table.farthest-table-wins
+    (:suite :clim3.properties.command-table
+     :function clim3-command::compute-ancestors)
+  (lambda (parents)
+    (reverse (call-original parents))))
+
+(define-planted-defect command-table.tables-are-visited-twice
+    (:suite :clim3.properties.command-table
+     :function clim3-command::compute-ancestors)
+  (lambda (parents)
+    (loop for parent in parents
+          collect parent
+          append (clim3-command::ancestors parent))))
+
+(define-planted-defect command-table.conflicts-are-accepted
+    (:suite :clim3.properties.command-table
+     :function clim3-command::check-keystrokes)
+  (constantly nil))

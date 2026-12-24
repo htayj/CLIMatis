@@ -98,6 +98,11 @@
    #:command-name-in-table-p
    #:hashed-command-table
    #:list-command-table
+   #:make-command-table
+   #:map-over-command-names
+   #:lookup-keystrokes
+   #:command-table-menu
+   #:command-label
    #:command-loop
    #:command-loop-iteration
    #:acquire-action

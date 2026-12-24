@@ -4,4 +4,5 @@
   :depends-on (:climatis-packages :clim3-input :clim3-port)
   :components
   ((:file "command-packages" :depends-on ())
-   (:file "command" :depends-on ("command-packages"))))
+   (:file "command-table" :depends-on ("command-packages"))
+   (:file "command" :depends-on ("command-packages" "command-table"))))

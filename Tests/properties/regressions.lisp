@@ -80,3 +80,41 @@
 
 (define-regression command.loop-continues-after-abort.pin-1
   command.loop-continues-after-abort (probe-abort probe-none))
+
+(define-regression command-table.names-match-model.two-paths
+  command-table.names-match-model
+  ((:standard (undo) nil nil nil) (:standard nil (0) nil nil)
+   (:standard nil (0) nil nil) (:standard nil (1 2) nil nil)))
+
+(define-regression command-table.keystrokes-match-model.inherited
+  command-table.keystrokes-match-model
+  ((:standard (undo) nil ((((#\s)) undo)) nil) (:standard nil (0) nil nil))
+  ((#\s)))
+
+(define-regression command-table.keystrokes-match-model.action-hides-sequence
+  command-table.keystrokes-match-model
+  ((:standard (undo redo) nil ((((#\s) (#\s)) undo)) nil)
+   (:standard nil (0) ((((#\s)) redo)) nil))
+  ((#\s) (#\s)))
+
+(define-regression command-table.keystrokes-match-model.sequence-hides-action
+  command-table.keystrokes-match-model
+  ((:standard (undo redo) nil ((((#\s)) undo)) nil)
+   (:standard nil (0) ((((#\s) (#\s)) redo)) nil))
+  ((#\s)))
+
+(define-regression command-table.keystrokes-match-model.nearest-table-wins
+  command-table.keystrokes-match-model
+  ((:standard (undo redo) nil ((((#\s)) undo)) nil)
+   (:standard nil (0) ((((#\s)) redo)) nil)
+   (:standard nil (0) nil nil))
+  ((#\s)))
+
+(define-regression command-table.menu-matches-model.two-paths
+  command-table.menu-matches-model
+  ((:standard (undo) nil nil (("One" undo))) (:standard nil (0) nil nil)
+   (:standard nil (0) nil nil) (:standard nil (0 1) nil nil)))
+
+(define-regression command-table.mistakes-are-refused.pin-1
+  command-table.mistakes-are-refused
+  ((:standard nil nil nil nil)) ((#\s)) nil undo)

@@ -19,6 +19,7 @@
    (:file "pointer")
    (:file "stateful")
    (:file "command")
+   (:file "command-table")
    (:file "sdl")
    (:file "defects")
    (:file "regressions")

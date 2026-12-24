@@ -29,6 +29,7 @@ desktop.
 | `pointer`  | `enter` and `leave` alternate and agree with a reference hit test      |
 | `stateful` | random sequences of input, resizing, zone changes, closing, connecting |
 | `command`  | the command loop against a model; its events are functions given in advance |
+| `command-table` | names, keystrokes and menus of tables that inherit, against a model |
 | `sdl`      | real windows: the pixels SDL draws, resizing, input order, no leaks    |
 
 All modules but `sdl` use `test-port`, a port without a window system.

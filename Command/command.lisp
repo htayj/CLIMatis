@@ -64,23 +64,6 @@
 			(clim3:event-loop clim3:*port*)))
 		    (first arguments))))
 
-(defgeneric clim3:command-name-in-table-p (command-name command-table))
-
-(defclass clim3:command-table ()
-  ((%commands-names :initarg :command-names :reader command-names)))
-
-(defclass clim3:hashed-command-table (clim3:command-table) ())
-
-(defmethod clim3:command-name-in-table-p
-    (command-name (command-table clim3:hashed-command-table))
-  (gethash command-name (command-names command-table)))
-
-(defclass clim3:list-command-table (clim3:command-table) ())
-
-(defmethod clim3:command-name-in-table-p
-    (command-name (command-table clim3:list-command-table))
-  (member command-name (command-names command-table)))
-
 (defun clim3:active-command-p (command-name)
   (and (typep clim3-ext:*command-table* 'clim3:command-table)
        (clim3:command-name-in-table-p command-name clim3-ext:*command-table*)))
@@ -94,7 +77,7 @@
   (declare (ignore application))
   (let* ((action (clim3:acquire-action view))
 	 (command-name
-	   (if (symbolp action) action (car action)))
+	   (action-command-name action))
 	 (initial-arguments 
 	   (if (symbolp action) '() (cdr action)))
 	 (required-types (required-types command-name))
