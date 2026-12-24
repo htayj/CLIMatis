@@ -10,10 +10,18 @@
 (defvar *layers-behind* '()
   "The layers that were open before the most recent modal zone.")
 
+(defvar *names-of-layers* '()
+  "An association list with the name of the contents of each modal zone.")
+
 (defun reactor (name)
   (lambda (&rest arguments)
     (declare (ignore arguments))
-    (push (list name (first (clim3-ext:layers clim3:*port*))) *reactions*)))
+    ;; What the reaction does can change the layers, so this is when to ask.
+    (let ((layer (first (clim3-ext:layers clim3:*port*))))
+      (push (list name (if layer
+                           (cdr (assoc layer *names-of-layers*))
+                           :window))
+            *reactions*))))
 
 (defclass modal-probe (clim3:wrap clim3:visit clim3:focusable)
   ((name :initarg :name :reader probe-name)))
@@ -81,6 +89,7 @@
          (clim3-ext:*command-table* (clim3:make-command-table :commands '(probe-none)))
          (*reactions* '())
          (*modal-count* 0)
+         (*names-of-layers* '())
          (ends '())
          (states '()))
     (dolist (root roots)
@@ -106,6 +115,8 @@
                      (clim3:with-modal-zone ((modal-content depth)
                                              :window (entry-window second-p)
                                              :title "Modal")
+                       (push (cons (first (clim3-ext:layers port)) depth)
+                             *names-of-layers*)
                        (clim3-framebuffer:update-entries port)
                        (push (behind-states) states)
                        (push end ends)
@@ -118,11 +129,8 @@
                (clim3-framebuffer:zone (entry second-p)))
              (check ()
                (clim3-framebuffer:update-entries port)
-               (loop for (name layer) in *reactions*
-                     do (holds (eq (null layer) (eq name :window)))
-                        (when layer
-                          (holds (not (member layer *layers-behind*)))
-                          (holds (eql name *modal-count*))))
+               (loop for (name expected) in *reactions*
+                     do (holds (eql name expected)))
                (setf *reactions* '())
                (when states
                  (holds (equal (first states) (behind-states))))

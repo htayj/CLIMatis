@@ -22,7 +22,8 @@
 			      #+sbcl :synchronized #+sbcl t))
 
 (defparameter *button-names*
-  '((:button-1 . "Left") (:button-2 . "Middle") (:button-3 . "Right")))
+  '((:button-1 . "Left button") (:button-2 . "Middle button")
+    (:button-3 . "Right button")))
 
 (defparameter *modifier-names*
   '((:control . "Ctrl+") (:meta . "Alt+") (:super . "Super+")
@@ -47,7 +48,7 @@
   (if (listp entries)
       (if (null entries)
 	  nil
-	  (format nil "~{~a~^    ~}"
+	  (format nil "~{~a~^.   ~}"
 		  (loop for (gesture string) in entries
 			collect (format nil "~a: ~a"
 					(or (gesture-text gesture) "Any button")

@@ -1340,3 +1340,8 @@
 (define-regression modal.panes-show-the-documentation.request
   modal.panes-show-the-documentation
   (:action first-command (:gem 1 (:gem 1 (:pile nil)))) nil ((:context integer)))
+
+(define-regression modal.nothing-behind-reacts.drag-in-a-modal-zone
+  modal.nothing-behind-reacts
+  ((:open nil :leave) (:move nil 12 147) (:press nil 1) (:open nil :leave)
+   (:move nil 0 0)))

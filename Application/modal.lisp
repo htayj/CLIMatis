@@ -21,8 +21,21 @@
 	layer (if (null title) zone (titled-zone title zone)) :side :center)
        (funcall thunk)))))
 
+;;; A column is a VBOX that wants to be as wide as the widest one of its
+;;; children.  The buttons below a message do not make it narrower.
+(defclass column (clim3:vbox) ())
+
+(defmethod clim3-ext:compute-hsprawl ((zone column))
+  (clim3-ext:map-over-children #'clim3-ext:ensure-hsprawl-valid zone)
+  (setf (clim3-ext:hsprawl zone)
+	(clim3-sprawl:combine-by-maximum
+	 (mapcar #'clim3:hsprawl (clim3:children zone)))))
+
+(defun column (&rest zones)
+  (make-instance 'column :children zones))
+
 (defun titled-zone (title zone)
-  (clim3:vbox*
+  (column
    (clim3-gadgets:framed
     (clim3:border 5 (clim3:center (clim3-gadgets:text title)))
     :thickness 0
@@ -81,9 +94,9 @@
 	   (clim3:event-loop clim3:*port*)
 	   nil)
 	 (clim3:border
-	  14 (clim3:vbox* (message-zone message)
-			  (clim3:vbrick 14)
-			  (clim3:vsnug (choice-buttons choices #'chooser))))
+	  14 (column (message-zone message)
+		     (clim3:vbrick 14)
+		     (clim3:vsnug (choice-buttons choices #'chooser))))
 	 :window window
 	 :title title
 	 :on-return (chooser (cdr (first choices))))))))

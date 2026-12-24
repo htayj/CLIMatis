@@ -18,16 +18,19 @@
   :title "Text"
   :group :graphics
   :documentation "Text styles, and the measurements of text."
-  :commands (change-width next-style)
+  :commands (change-width next-style choose-style)
   :keystrokes (((:left) (change-width -20))
 	       ((:right) (change-width 20))
-	       ((#\s) next-style)))
+	       ((#\s) next-style)
+	       ((#\c) choose-style)))
+
+(defparameter *sample-faces*
+  '((:free :serif :roman) (:free :sans (:bold :oblique))
+    (:free :fixed :roman) (:camfer :sans :roman)))
 
 (defun sample-styles (size)
-  (list (clim3:text-style :free :serif :roman size)
-	(clim3:text-style :free :sans '(:bold :oblique) size)
-	(clim3:text-style :free :fixed :roman size)
-	(clim3:text-style :camfer :sans :roman size)))
+  (loop for (foundry family face) in *sample-faces*
+	collect (clim3:text-style foundry family face size)))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -182,6 +185,22 @@
 		  (list (first (line-styles demo)))))
     (update-line demo)))
 
+(clim3:define-command choose-style ()
+  (let* ((demo (current-demo))
+	 (styles (line-styles demo))
+	 (style (clim3:menu-choose
+		 (loop for face in *sample-faces*
+		       for style in (sample-styles 14)
+		       collect (cons (apply #'face-name face)
+				     (find style styles
+					   :test #'clim3:text-style-equal)))
+		 :anchor (line-wrap demo)
+		 :default (first styles))))
+    (unless (null style)
+      (setf (line-styles demo)
+	    (append (member style styles) (ldiff styles (member style styles))))
+      (update-line demo))))
+
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
 ;;; The zone of the demo.
@@ -210,4 +229,6 @@
      (toolbar (command-button "Narrower" '(change-width -20))
 	      (command-button "Wider" '(change-width 20))
 	      (command-button "Next style" 'next-style))
+     (clim3:vbrick 8)
+     (toolbar (command-button "Choose a style" 'choose-style))
      (clim3:sponge)))))

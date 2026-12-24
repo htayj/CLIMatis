@@ -21,6 +21,7 @@
    (:file "events-tests")
    (:file "gadgets-tests")
    (:file "presentations-tests")
+   (:file "menus-tests")
    (:file "calculator-tests")
    (:file "fifteen-tests")
    (:file "pegs-tests")
