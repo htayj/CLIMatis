@@ -89,6 +89,8 @@ All modules but `sdl`, `connection` and `buffers` use `test-port`, a port withou
 
 The cost `:window` is for properties that open windows. It gives them few trials,
 because opening a window takes elapsed time and the time cap only counts CPU time.
+The time that the kernel spends for a thread does not count either, because it depends on how
+much memory the machine has left.
 
 `defects.lisp` contains deliberate defects, each of which must be caught by a
 pinned case in `regressions.lisp`.
