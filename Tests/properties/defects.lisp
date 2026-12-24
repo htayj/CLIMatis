@@ -959,6 +959,71 @@
     (declare (ignore reader))
     (call-original candidates buffer)))
 
+(define-planted-defect buffers.frame-means-release
+    (:suite :clim3.properties.buffers :function clim3-sdl::note-frame)
+  (lambda (output)
+    (dolist (buffer (clim3-sdl::buffers output))
+      (clim3-sdl::note-release output buffer))
+    (call-original output)))
+
+(define-planted-defect buffers.pixels-are-dropped-while-a-frame-is-pending
+    (:suite :clim3.properties.buffers
+     :method (clim3-sdl::show-pixels (clim3-sdl::buffered-output t)))
+  (lambda (output pixel-array)
+    (unless (clim3-sdl::frame-pending-p output)
+      (call-original output pixel-array))))
+
+(define-planted-defect buffers.frame-of-a-hidden-window-is-awaited
+    (:suite :clim3.properties.buffers
+     :method (clim3-sdl::note-hidden (clim3-sdl::buffered-output)))
+  (lambda (output)
+    (declare (ignore output))
+    nil))
+
+(define-planted-defect buffers.old-sizes-are-kept
+    (:suite :clim3.properties.buffers :function clim3-sdl::free-old-buffers)
+  (lambda (output)
+    (declare (ignore output))
+    nil))
+
+(define-planted-defect buffers.frames-are-not-awaited
+    (:suite :clim3.properties.buffers
+     :method (clim3-sdl::advance (clim3-sdl::buffered-output)))
+  (lambda (output)
+    (clim3-sdl::note-frame output)
+    (call-original output)))
+
+(define-planted-defect buffers.size-of-the-window-is-ignored
+    (:suite :clim3.properties.buffers :function clim3-sdl::shown-size-p)
+  (lambda (output)
+    (declare (ignore output))
+    t))
+
+(define-planted-defect buffers.rest-of-the-window-is-not-white
+    (:suite :clim3.properties.buffers :function clim3-sdl::fill-buffer)
+  (lambda (buffer pixels width height)
+    (call-original buffer pixels width height)
+    (when (or (< width (clim3-sdl::buffer-width buffer))
+              (< height (clim3-sdl::buffer-height buffer)))
+      (setf (cffi:mem-aref (clim3-sdl::pointer buffer) :uint32
+                           (1- (* (clim3-sdl::buffer-width buffer)
+                                  (clim3-sdl::buffer-height buffer))))
+            0))))
+
+(define-planted-defect buffers.shown-buffer-is-overwritten
+    (:suite :clim3.properties.buffers :function clim3-sdl::writable-buffer)
+  (lambda (output width height &optional kept)
+    (let ((shown (clim3-sdl::shown output)))
+      (if (and shown (not (clim3-sdl::busy-p shown)) (not (eq shown kept))
+               (clim3-sdl::buffer-size-p shown width height))
+          shown
+          (call-original output width height kept)))))
+
+(define-planted-defect buffers.new-size-waits-for-a-frame
+    (:suite :clim3.properties.buffers :function clim3-sdl::frame-awaited-p)
+  (lambda (output)
+    (clim3-sdl::frame-pending-p output)))
+
 (define-planted-defect pdf.words-have-the-width-on-another-port
     (:suite :clim3.properties.pdf :function clim3-fonts:font-metrics)
   (let ((table (make-hash-table :test #'equalp)))
@@ -1068,3 +1133,16 @@
      :method (clim3-ext:appearance (clim3-text::row)))
   (lambda (row)
     (clim3-text::version row)))
+
+(define-planted-defect pixels.the-zone-is-first-laid-out-larger
+    (:suite :clim3.properties.pixels :function clim3-framebuffer::transparent-pixels)
+  (lambda (zone port width height)
+    (call-original zone port (+ width 100) (+ height 100))
+    (call-original zone port width height)))
+
+(define-planted-defect figures.filled-figures-are-a-pixel-too-high
+    (:suite :clim3.properties.figures :function clim3-graphics::ink-bounds)
+  (lambda (path filled-p line-style)
+    (multiple-value-bind (left top right bottom)
+        (call-original path filled-p line-style)
+      (values left top right (if filled-p (1+ bottom) bottom)))))

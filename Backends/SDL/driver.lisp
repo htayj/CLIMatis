@@ -42,10 +42,15 @@
   ;; True if the connection to the window system was lost.  The driver
   ;; then executes no more commands, and its thread ends.
   (finished-p nil)
+  ;; True if the driver is to finish because the Lisp process ends.
+  (stop-p nil)
   ;; Maps the SDL identity of each window to its NATIVE-WINDOW.
   (windows (make-hash-table))
   ;; Maps the name of each cursor that has been used to an SDL cursor.
   (cursors (make-hash-table))
+  ;; The connection for shared memory, NIL if there can not be one, or
+  ;; :UNKNOWN if no window has been opened yet.
+  (connection :unknown)
   (event-count 0)
   (present-count 0)
   (error-count 0)
@@ -54,10 +59,7 @@
 (defstruct native-window
   id
   pointer
-  renderer
-  (texture nil)
-  (texture-width 0)
-  (texture-height 0)
+  output
   ;; The zone entry that the events of this window are for.
   entry
   mailbox
@@ -69,6 +71,10 @@
   (lost-p nil))
 
 (defvar *driver* nil)
+
+;;; The driver that was started most recently.  It is *DRIVER* once SDL has
+;;; been started.
+(defvar *latest-driver* nil)
 
 ;;; True if a function of SDL, or of a library that it uses, accessed
 ;;; memory that is not there.  Such a function can hold locks and leave
@@ -104,6 +110,16 @@
 	  (promise-done-p promise) t)
     (bt:condition-notify (promise-condition promise))))
 
+;;; The number of seconds to wait for the driver when the process ends.
+(defparameter *exit-timeout* 2)
+
+;;; True from the time that Lisp has been told to exit.
+(defun exiting-p ()
+  (not (null sb-impl::*exit-in-progress*)))
+
+(defun time-limit ()
+  (if (exiting-p) *exit-timeout* *command-timeout*))
+
 ;;; Wait until PROMISE is done and return NIL, or return a string that
 ;;; says why it is not going to be.  Only time during which this thread
 ;;; can run counts.  When the entire process has been stopped for a while,
@@ -125,10 +141,10 @@
 		      nil)
 		     ((not (bt:thread-alive-p thread))
 		      (return "the driver thread is no longer running"))
-		     ((> waited *command-timeout*)
+		     ((> waited (time-limit))
 		      (return (format nil "the driver thread did not answer ~
 					   within ~d seconds; ~a"
-				      *command-timeout*
+				      (time-limit)
 				      (describe-activity)))))))))
 
 ;;; Wait for PROMISE and return its values, or signal its error.
@@ -149,6 +165,7 @@
 (defconstant +event-size+ 128)
 
 (defconstant +event-quit+ #x100)
+(defconstant +event-window-hidden+ #x203)
 (defconstant +event-window-exposed+ #x204)
 (defconstant +event-window-resized+ #x206)
 (defconstant +event-window-pixel-size-changed+ #x207)
@@ -227,6 +244,8 @@
 	  (cond
 	    ((= type +event-window-exposed+)
 	     (redraw driver native))
+	    ((= type +event-window-hidden+)
+	     (update-output driver native #'note-hidden))
 	    ((or (= type +event-window-resized+)
 		 (= type +event-window-pixel-size-changed+))
 	     (multiple-value-bind (width height)
@@ -290,126 +309,96 @@
 ;;; driver thread.
 
 (defconstant +window-resizable+ #x20)
-(defconstant +pixel-format-xrgb8888+ #x16161804)
-(defconstant +texture-access-streaming+ 1)
+;;; How windows show their pixels.  The value :SHARED-MEMORY means that the
+;;; Wayland compositor gets them without the help of OpenGL, :RENDERER that
+;;; SDL draws them, and :AUTOMATIC is the first of the two that works.  The
+;;; value in the thread that opens a window is used for that window.
+(defvar *presentation* :automatic)
 
-(defun create-native-window (driver title width height entry mailbox pumping-p)
+(defun presentation ()
+  (let ((name (uiop:getenv "CLIM3_SDL_PRESENTATION")))
+    (if (and (eq *presentation* :automatic)
+	     (not (null name)) (string/= name ""))
+	(or (find name '(:automatic :shared-memory :renderer)
+		  :test #'string-equal)
+	    (error 'sdl-error
+		   :message (format nil "CLIM3_SDL_PRESENTATION is ~s, and not ~
+					 automatic, shared-memory or renderer"
+				    name)))
+	*presentation*)))
+
+;;; Return the connection for shared memory, or NIL if there is none.
+(defun ensure-connection (driver)
+  (when (eq (driver-connection driver) :unknown)
+    (setf (driver-connection driver)
+	  (if (equal (sdl-get-current-video-driver) "wayland")
+	      (open-connection)
+	      nil)))
+  (driver-connection driver))
+
+(defun make-output (driver window presentation)
+  (let ((connection (if (eq presentation :renderer)
+			nil
+			(ensure-connection driver))))
+    (cond ((not (null connection))
+	   (make-shared-memory-output connection window
+				      (lambda () (wake driver))))
+	  ((eq presentation :shared-memory)
+	   (error 'sdl-error
+		  :message "windows can not be shown with shared memory"))
+	  (t
+	   (make-renderer-output window)))))
+
+(defun create-native-window
+    (driver title width height presentation entry mailbox pumping-p)
   (let ((window (sdl-create-window title width height +window-resizable+)))
     (when (cffi:null-pointer-p window)
       (sdl-failure "SDL_CreateWindow"))
-    (let ((renderer (sdl-create-renderer window (cffi:null-pointer))))
-      (when (cffi:null-pointer-p renderer)
-	(let ((message (sdl-get-error)))
-	  (sdl-destroy-window window)
-	  (error 'sdl-error
-		 :message (format nil "SDL_CreateRenderer failed: ~a" message))))
-      ;; We never want to wait for the display in order to present.
-      (sdl-set-render-vsync renderer 0)
-      (let ((native (make-native-window :id (sdl-get-window-id window)
-					:pointer window
-					:renderer renderer
-					:entry entry
-					:mailbox mailbox
-					:pumping-p pumping-p)))
-	(setf (gethash (native-window-id native) (driver-windows driver))
-	      native)
-	(multiple-value-bind (width height) (window-size window)
-	  (values native width height))))))
-
-(defun destroy-texture (native)
-  (unless (null (native-window-texture native))
-    (sdl-destroy-texture (native-window-texture native))
-    (setf (native-window-texture native) nil
-	  (native-window-texture-width native) 0
-	  (native-window-texture-height native) 0)))
+    (let* ((output (handler-case (make-output driver window presentation)
+		     (error (condition)
+		       (sdl-destroy-window window)
+		       (error condition))))
+	   (native (make-native-window :id (sdl-get-window-id window)
+				       :pointer window
+				       :output output
+				       :entry entry
+				       :mailbox mailbox
+				       :pumping-p pumping-p)))
+      (setf (gethash (native-window-id native) (driver-windows driver))
+	    native)
+      (multiple-value-bind (width height) (window-size window)
+	(values native width height)))))
 
 (defun destroy-native-window (driver native)
   (when (native-window-alive-p native)
     (setf (native-window-alive-p native) nil)
     (remhash (native-window-id native) (driver-windows driver))
-    (destroy-texture native)
-    (sdl-destroy-renderer (native-window-renderer native))
-    (sdl-destroy-window (native-window-pointer native))))
+    (destroy-output (native-window-output native))))
 
-;;; Draw the texture of the window, without presenting the result.
-(defun draw-texture (native)
-  (let ((renderer (native-window-renderer native)))
-    (sdl-set-render-draw-color renderer 255 255 255 255)
-    (sdl-render-clear renderer)
-    (unless (null (native-window-texture native))
-      ;; The texture is drawn at its own size, in the upper-left
-      ;; corner of the window.  While the window is being resized,
-      ;; the two sizes can differ.
-      (cffi:with-foreign-object (rectangle :float 4)
-	(setf (cffi:mem-aref rectangle :float 0) 0f0
-	      (cffi:mem-aref rectangle :float 1) 0f0
-	      (cffi:mem-aref rectangle :float 2)
-	      (float (native-window-texture-width native) 1f0)
-	      (cffi:mem-aref rectangle :float 3)
-	      (float (native-window-texture-height native) 1f0))
-	(sdl-render-texture renderer (native-window-texture native)
-			    (cffi:null-pointer) rectangle)))))
+;;; Call FUNCTION with the output of the window, and count what is presented.
+(defun update-output (driver native function)
+  (when (native-window-alive-p native)
+    (let* ((output (native-window-output native))
+	   (count (present-count output)))
+      (unwind-protect (funcall function output)
+	(incf (driver-present-count driver)
+	      (- (present-count output) count))))))
 
 ;;; Show the most recent contents of the window again.
 (defun redraw (driver native)
-  (when (native-window-alive-p native)
-    (draw-texture native)
-    (sdl-render-present (native-window-renderer native))
-    (incf (driver-present-count driver))))
+  (update-output driver native #'refresh))
 
 (defun present-pixels (driver native pixel-array)
-  (when (native-window-alive-p native)
-    (let ((height (array-dimension pixel-array 0))
-	  (width (array-dimension pixel-array 1)))
-      (unless (and (not (null (native-window-texture native)))
-		   (= width (native-window-texture-width native))
-		   (= height (native-window-texture-height native)))
-	(destroy-texture native)
-	(let ((texture (sdl-create-texture (native-window-renderer native)
-					   +pixel-format-xrgb8888+
-					   +texture-access-streaming+
-					   width height)))
-	  (when (cffi:null-pointer-p texture)
-	    (sdl-failure "SDL_CreateTexture"))
-	  (setf (native-window-texture native) texture
-		(native-window-texture-width native) width
-		(native-window-texture-height native) height)))
-      (cffi:with-pointer-to-vector-data
-	  (pixels (sb-ext:array-storage-vector pixel-array))
-	(unless (sdl-update-texture (native-window-texture native)
-				    (cffi:null-pointer) pixels (* 4 width))
-	  (sdl-failure "SDL_UpdateTexture")))
-      (redraw driver native))))
+  (update-output driver native
+		 (lambda (output) (show-pixels output pixel-array))))
 
-;;; Return what the renderer of the window draws, as an array of the
-;;; same kind as the pixel arrays that are presented.
-(defun read-native-pixels (driver native)
-  (declare (ignore driver))
-  (draw-texture native)
-  (let ((surface (sdl-render-read-pixels (native-window-renderer native)
-					 (cffi:null-pointer))))
-    (when (cffi:null-pointer-p surface)
-      (sdl-failure "SDL_RenderReadPixels"))
-    (let ((converted (sdl-convert-surface surface +pixel-format-xrgb8888+)))
-      (sdl-destroy-surface surface)
-      (when (cffi:null-pointer-p converted)
-	(sdl-failure "SDL_ConvertSurface"))
-      (unwind-protect
-	   (let* ((width (cffi:mem-ref converted :int 8))
-		  (height (cffi:mem-ref converted :int 12))
-		  (pitch (cffi:mem-ref converted :int 16))
-		  (pixels (cffi:mem-ref converted :pointer 24))
-		  (result (make-array (list height width)
-				      :element-type '(unsigned-byte 32))))
-	     (dotimes (row height)
-	       (dotimes (column width)
-		 (setf (aref result row column)
-		       (logand #xffffff
-			       (cffi:mem-ref pixels :uint32
-					     (+ (* row pitch) (* 4 column)))))))
-	     result)
-	(sdl-destroy-surface converted)
-	(sdl-render-present (native-window-renderer native))))))
+;;; Do what the windows could not do before the window system asked for it.
+(defun advance-windows (driver)
+  (note-activity "showing pixels that had to wait")
+  (loop for native in (alexandria:hash-table-values (driver-windows driver))
+	do (handler-case (update-output driver native #'advance)
+	     (error (condition)
+	       (note-error driver condition)))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -504,6 +493,9 @@
 		   (native-window-alive-p native) nil))
     (loop for (nil . promise) in commands
 	  do (fulfill-with-loss promise))
+    (unless *broken-p*
+      (loop for native in windows
+	    do (abandon-output (native-window-output native))))
     (loop for native in windows
 	  do (mailbox-push (native-window-mailbox native)
 			   (list :lost (native-window-entry native))))))
@@ -553,8 +545,13 @@
 	(return-from driver-main)))
     (fulfill promise '(t) nil)
     (cffi:with-foreign-object (event :uint8 +event-size+)
-      (loop until (driver-finished-p driver) do
+      (loop
+	(when (driver-stop-p driver)
+	  (finish-driver driver))
+	(when (driver-finished-p driver)
+	  (return))
 	(run-commands driver)
+	(advance-windows driver)
 	(note-activity "waiting for events")
 	;; The time limit is only there in case an event that was meant
 	;; to wake us up got lost.
@@ -564,6 +561,8 @@
     (note-activity "ending SDL")
     ;; This also destroys what remains of the windows.
     (unless *broken-p*
+      (when (typep (driver-connection driver) 'connection)
+	(close-connection (driver-connection driver)))
       (handler-case (sdl-quit)
 	(sb-sys:memory-fault-error ()
 	  (setf *broken-p* t))))))
@@ -579,9 +578,12 @@
 				   is restarted")))
     (when (or (null *driver*)
 	      (not (bt:thread-alive-p (driver-thread *driver*))))
+      (when (exiting-p)
+	(error 'sdl-error :message "Lisp is about to exit"))
       (load-sdl-library)
       (let ((driver (make-driver))
 	    (promise (make-promise)))
+	(setf *latest-driver* driver)
 	(setf (driver-thread driver)
 	      (bt:make-thread (lambda () (driver-main driver promise))
 			      :name "CLIM3 SDL driver"))
@@ -630,10 +632,45 @@
 ;;; a saved image starts.
 (defun forget-driver ()
   (setf *driver* nil
+	*latest-driver* nil
 	*broken-p* nil
-	*library* nil))
+	*library* nil
+	*wayland-library* nil)
+  (clrhash *wayland-symbols*)
+  (clrhash *event-functions*))
 
 (pushnew 'forget-driver sb-ext:*init-hooks*)
+
+;;; When Lisp exits, it first ends all other threads wherever they are, and
+;;; then calls the function exit of C.  If the driver is then in a library, for
+;;; instance because a window is being opened, it leaves locks behind that exit
+;;; waits for, so that the process never ends.  For that reason, the driver
+;;; finishes in an orderly way before that.  If it does not do so in time, the
+;;; process ends without the function exit.
+(defun stop-driver-at-exit ()
+  (let ((driver *latest-driver*))
+    (unless (or (null driver)
+		(null (driver-thread driver))
+		(not (bt:thread-alive-p (driver-thread driver))))
+      (bt:with-lock-held ((driver-lock driver))
+	(setf (driver-stop-p driver) t)
+	;; If SDL is still being started, the driver looks before it sleeps.
+	(unless (or (driver-finished-p driver)
+		    (zerop (driver-wake-type driver)))
+	  (wake driver)))
+      (when (eq (sb-thread:join-thread (driver-thread driver)
+				       :default :failed
+				       :timeout *exit-timeout*)
+		:failed)
+	(when (bt:thread-alive-p (driver-thread driver))
+	  (ignore-errors (finish-output *standard-output*))
+	  (ignore-errors (finish-output *error-output*))
+	  (sb-ext:exit :code sb-impl::*exit-in-progress* :abort t))))))
+
+;;; Other functions come first, because this one may not return.
+(unless (member 'stop-driver-at-exit sb-ext:*exit-hooks*)
+  (setf sb-ext:*exit-hooks*
+	(append sb-ext:*exit-hooks* (list 'stop-driver-at-exit))))
 
 (defun driver-statistics ()
   (if (null *driver*)

@@ -14,11 +14,23 @@ command -v sway > /dev/null || {
 runtime=$(mktemp -d "${TMPDIR:-/tmp}/clim3-headless.XXXXXX")
 chmod 700 "$runtime"
 sway_pid=
+command_pid=
+# The command has a process group of its own.
 cleanup() {
-  [ -n "$sway_pid" ] && kill "$sway_pid" 2> /dev/null
+  if [ -n "$command_pid" ] && kill -- "-$command_pid" 2> /dev/null; then
+    for _ in $(seq 30); do
+      kill -0 -- "-$command_pid" 2> /dev/null || break
+      sleep 0.1
+    done
+    kill -KILL -- "-$command_pid" 2> /dev/null || true
+  fi
+  if [ -n "$sway_pid" ]; then kill "$sway_pid" 2> /dev/null || true; fi
   rm -rf "$runtime"
 }
 trap cleanup EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 cat > "$runtime/config" <<'CONFIG'
 output HEADLESS-1 resolution 1280x900
@@ -29,7 +41,7 @@ CONFIG
 unset DISPLAY WAYLAND_DISPLAY SWAYSOCK HYPRLAND_INSTANCE_SIGNATURE
 export XDG_RUNTIME_DIR=$runtime
 export SWAYSOCK=$runtime/sway.sock
-WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1 \
+WLR_BACKENDS=headless WLR_RENDERER=${WLR_RENDERER:-pixman} WLR_LIBINPUT_NO_DEVICES=1 \
   sway -c "$runtime/config" > "$runtime/sway.log" 2>&1 &
 sway_pid=$!
 
@@ -47,4 +59,10 @@ export WAYLAND_DISPLAY=wayland-1
 export CLIM3_DISPLAY_SERVER=sdl
 # Without this, Mesa looks for a Vulkan driver each time a window is opened.
 export GALLIUM_DRIVER=llvmpipe LIBGL_ALWAYS_SOFTWARE=1
-"$@"
+set -m
+"$@" <&0 &
+command_pid=$!
+set +m
+status=0
+wait "$command_pid" || status=$?
+exit "$status"
