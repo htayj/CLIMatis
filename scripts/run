@@ -6,6 +6,7 @@ usage() {
   cat <<'USAGE'
 Usage: scripts/run calendar
        scripts/run clueless
+       scripts/run demo
        scripts/run SYSTEM FORM
 
 Loads the ASDF system SYSTEM from this checkout and evaluates FORM, which
@@ -17,6 +18,7 @@ case "$#:${1:-}" in
   1:-h | 1:--help) usage; exit 0 ;;
   1:calendar) system=clim3-calendar form='(clim3-calendar::calendar)' ;;
   1:clueless) system=clueless form='(clueless:inspect (find-class (quote standard-class)))' ;;
+  1:demo) system=clim3-demo form='(clim3-demo:demo)' ;;
   2:*) system=$1 form=$2 ;;
   *) usage >&2; exit 2 ;;
 esac
