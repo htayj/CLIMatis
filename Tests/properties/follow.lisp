@@ -349,7 +349,9 @@ above the bottom, and with a function that draws and one that appends a row."
              :min-length 1 :max-length 40)))
 
 (defproperty follow.resizing-keeps-the-first-line
-    ((texts (list (gen-words) :min-length 4 :max-length 12))
+    ((texts (map (lambda (texts) (append (butlast texts) (first (last texts))))
+                 (tuple (gen-words) (gen-words) (gen-words) (gen-words)
+                        (list (gen-words) :max-length 8))))
      (distance (gen-integer-in 0 600))
      (widths (list (gen-integer-in 20 300) :min-length 1 :max-length 5)))
     (:suite :clim3.properties.follow :cost :stateful)
