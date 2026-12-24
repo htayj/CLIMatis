@@ -230,11 +230,16 @@
                      (time-limit-exceeded-cpu condition)
                      (time-limit-exceeded-wall condition)))))
 
+(defconstant +current-thread+ 1
+  "The value of RUSAGE_THREAD.")
+
 (defun cpu-now ()
-  "The CPU time in seconds that the current thread has used."
-  (multiple-value-bind (seconds nanoseconds)
-      (sb-unix:clock-gettime sb-unix:clock-thread-cputime-id)
-    (+ seconds (/ nanoseconds 1000000000))))
+  "The CPU time in seconds that the current thread has used, without the time
+in the kernel, which can be many times longer when the machine is short of memory."
+  (multiple-value-bind (success-p microseconds)
+      (sb-unix:unix-getrusage +current-thread+)
+    (assert success-p)
+    (/ microseconds 1000000)))
 
 (defun wall-now ()
   (/ (get-internal-real-time) internal-time-units-per-second))
