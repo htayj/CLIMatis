@@ -76,11 +76,10 @@
     t))
 
 (define-planted-defect render.always-presents
-    (:suite :clim3.properties.render
-     :function clim3-framebuffer::visible-hierarchy-unchanged-p)
-  (lambda (&rest arguments)
-    (declare (ignore arguments))
-    nil))
+    (:suite :clim3.properties.render :function clim3-framebuffer::update-entry-once)
+  (lambda (entry force)
+    (declare (ignore force))
+    (call-original entry t)))
 
 (define-planted-defect pointer.lowest-zone-wins
     (:suite :clim3.properties.pointer
