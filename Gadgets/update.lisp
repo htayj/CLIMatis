@@ -1,0 +1,107 @@
+(cl:in-package #:clim3-gadgets)
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; What an update does with gadgets.  See the directory Update.
+;;;
+;;; The value of a gadget is a description: the data of the application
+;;; decides.  What a gadget does is not visible by itself.
+
+(defmethod clim3-ext:slot-roles append ((zone value-gadget))
+  '((%value :object) (%on-change :invisible) (%on-drag :invisible)))
+
+(defmethod clim3-ext:slot-roles append ((zone release-action))
+  '((%action :invisible)))
+
+;;; These slots follow the pointer and the focus.
+
+(defmethod clim3-ext:slot-roles append ((zone highlight-mixin))
+  '((%highlighted-p :derived)))
+
+(defmethod clim3-ext:slot-roles append ((zone focus-mixin))
+  '((%focused-p :derived)))
+
+(defmethod clim3-ext:slot-roles append ((zone release-mixin))
+  '((%armed-button :derived) (%armed-gesture :derived) (%entered-p :derived)))
+
+(defmethod clim3-ext:slot-roles append ((zone bar-control))
+  '((%grab :derived)))
+
+(defmethod clim3-ext:slot-roles append ((zone draggable-scrollbar))
+  '((%anchor :derived) (%scroll-position-before :derived)
+    (%dragged-to :derived) (%expected-geometry :derived)))
+
+(defmethod clim3-ext:slot-roles append ((zone slider))
+  '((%value-before :derived) (%dragged-value :derived)
+    (%client-value :derived) (%position-before :derived)))
+
+;;; The zone that shows the highlight is the same as long as the gadget is.
+
+(defmethod clim3-ext:slot-roles append ((zone button))
+  '((%highlight-wrap :derived)))
+
+(defmethod clim3-ext:slot-roles append ((zone butcon))
+  '((%highlight-wrap :derived)))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Choices.
+;;;
+;;; The zones of two items correspond to each other if the items are the
+;;; same according to the test.  So the zone of an item that is still there
+;;; stays, and it gets the new label.
+
+(defmethod clim3-ext:slot-roles append ((zone choice))
+  '((%items :derived) (%item-zones :derived) (%item-table :derived)
+    (%cursor :derived)))
+
+(defmethod clim3-ext:slot-roles append ((zone item-zone))
+  '((%item :object) (%index :derived)))
+
+(defmethod clim3-ext:slot-roles append ((zone list-box))
+  '((%rows :derived) (%scroller :derived) (%range-start :derived)))
+
+;;; Two items can be EQUAL and still not be the same, so an item can not be
+;;; the key of its zone.
+(defun give-keys (old new)
+  (loop for zone across (item-zones old)
+	for index = (item-index new (item zone))
+	do (unless (null index)
+	     (let ((new-zone (aref (item-zones new) index)))
+	       (when (null (clim3:key new-zone))
+		 (setf (clim3:key new-zone) (clim3:key zone))))))
+  (loop for zone across (item-zones new)
+	do (when (null (clim3:key zone))
+	     (setf (clim3:key zone) (make-symbol "ITEM")))))
+
+(defmethod clim3-ext:visit-children :before ((old choice) new)
+  (loop for zone across (item-zones old)
+	do (when (null (clim3:key zone))
+	     (setf (clim3:key zone) (make-symbol "ITEM"))))
+  (give-keys old new))
+
+;;; Return the new index of the item zone that had the index INDEX, or the
+;;; index that is closest to it if that zone is gone.
+(defun moved-index (index old-zones new-zones)
+  (let ((position (if (< index (length old-zones))
+		      (position (aref old-zones index) new-zones :test #'eq)
+		      nil)))
+    (or position (max 0 (min index (1- (length new-zones)))))))
+
+(defmethod clim3-ext:take-over ((old choice) new)
+  (let ((old-zones (item-zones old))
+	(new-zones (map 'vector #'clim3-ext:successor (item-zones new))))
+    (setf (slot-value old '%items) (items new))
+    (setf (item-table old) (item-table new))
+    (setf (item-zones old) new-zones)
+    (loop for zone across new-zones
+	  for index from 0
+	  do (setf (index zone) index))
+    (setf (cursor old) (moved-index (cursor old) old-zones new-zones))
+    (list old-zones new-zones)))
+
+(defmethod clim3-ext:take-over ((old list-box) new)
+  (declare (ignore new))
+  (destructuring-bind (old-zones new-zones) (call-next-method)
+    (setf (range-start old)
+	  (moved-index (range-start old) old-zones new-zones))))

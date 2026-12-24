@@ -28,6 +28,11 @@
    (%paragraph :initform nil :accessor paragraph)
    (%cursor-p :initform t :accessor cursor-p)))
 
+;;; What a row shows is given to CHANGE-ROW, and not to MAKE-INSTANCE.
+(defmethod clim3-ext:slot-roles append ((row response-row))
+  '((%kind :description) (%text :description) (%paragraph :description)
+    (%cursor-p :description)))
+
 (defun row-style (row)
   (if (eq (kind row) :code) *code-style* *text-style*))
 

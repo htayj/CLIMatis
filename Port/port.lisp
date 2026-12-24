@@ -294,6 +294,9 @@
 
 (defgeneric clim3:captured-zone (port))
 
+(defmethod clim3:captured-zone ((port clim3:port))
+  nil)
+
 (defgeneric clim3:release-capture (port))
 
 ;;; Let ZONE capture the pointer, and give the events that ZONE would get

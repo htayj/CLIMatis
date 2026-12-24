@@ -1,0 +1,539 @@
+(cl:in-package #:clim3-properties)
+
+;;; CLIM3:UPDATE, for every class of zones. A description of a hierarchy is
+;;;
+;;;   (KIND VARIANT KEY . CHILDREN)
+;;;
+;;; where VARIANT selects one of the looks of the kind, and KEY is NIL or an
+;;; integer. After an update to such a description, the window must show what a
+;;; new window shows for it, and what the client did not describe must survive.
+
+;;; What the functions of the zones said, newest first.
+(defvar *update-told* '())
+
+(defvar *update-kinds* '())
+
+(defstruct (update-kind (:constructor make-update-kind (name arity maker)))
+  name arity maker)
+
+(defun find-update-kind (name)
+  (find name *update-kinds* :key #'update-kind-name))
+
+(defmacro define-update-kind (name arity (variant &optional (children (gensym)))
+                              &body body)
+  "BODY returns a new zone. VARIANT is from 0 to 5. CHILDREN is a list of zones,
+which has no element if ARITY is :NONE and any number if it is :ANY."
+  `(progn
+     (setf *update-kinds*
+           (append (remove ',name *update-kinds* :key #'update-kind-name)
+                   (list (make-update-kind
+                          ',name ',arity
+                          (lambda (,variant ,children)
+                            (declare (ignorable ,variant ,children))
+                            ,@body)))))
+     ',name))
+
+(defun update-color (variant)
+  (let ((color (aref *zone-colors* variant)))
+    ;; Sometimes the same object and sometimes an equal one.
+    (if (evenp variant)
+        color
+        (clim3:make-color (clim3:red color) (clim3:green color) (clim3:blue color)))))
+
+(defun update-word (variant)
+  (copy-seq (aref #("a" "Wave" "in the fjord" "two words" "" "Tavern") variant)))
+
+(defun update-style (variant)
+  (clim3:text-style :free (if (evenp variant) :sans :fixed) :roman (+ 9 variant)))
+
+(defun update-text (variant)
+  (clim3-text:text (update-word variant) (update-style variant)
+                   (update-color variant)))
+
+(defun teller (kind variant)
+  (lambda (&rest arguments)
+    (declare (ignore arguments))
+    (push (list kind variant) *update-told*)))
+
+(defun update-pair (children)
+  "The first of CHILDREN, or something small."
+  (or (first children) (clim3:brick 9 7)))
+
+;;; Zones without children
+
+(define-update-kind :opaque :none (v) (clim3:opaque (update-color v)))
+(define-update-kind :translucent :none (v)
+  (clim3:translucent (update-color v) (/ (1+ v) 7d0)))
+(define-update-kind :lighten :none (v) (clim3:lighten (/ (1+ v) 7d0)))
+(define-update-kind :darken :none (v) (clim3:darken (/ (1+ v) 7d0)))
+(define-update-kind :image :none (v)
+  (let ((pixels (make-array (list (+ 2 v) 9))))
+    (dotimes (i (array-total-size pixels))
+      (setf (row-major-aref pixels i)
+            (clim3:make-pixel (aref *zone-colors* (mod (+ i (floor v 2)) 6)) 1d0)))
+    (clim3:image pixels)))
+(define-update-kind :masked :none (v)
+  (clim3:masked (update-color v)
+                (make-array '(8 8) :element-type 'double-float
+                                   :initial-element (/ (1+ v) 7d0))))
+(define-update-kind :text :none (v) (update-text v))
+(define-update-kind :figure :none (v)
+  (case v
+    (0 (clim3:line 0 0 30 20))
+    (1 (clim3:circle 12 12 10 :ink (update-color v)))
+    (2 (clim3:rectangle 2 3 30 18 :filled t))
+    (3 (clim3:arrow 0 0 30 25 :line-style (clim3:line-style :thickness 3)))
+    (4 (clim3:arrow 0 0 30 25 :line-style (clim3:line-style :thickness 1)))
+    (t (clim3:polygon '((0 . 0) (20 . 4) (9 . 22))))))
+(define-update-kind :motion :none (v) (clim3:motion (teller :motion v)))
+(define-update-kind :raise :none (v) (clim3-gadgets:raise))
+(define-update-kind :sink :none (v) (clim3-gadgets:sink))
+(define-update-kind :outline :none (v)
+  (clim3-gadgets:outline :thickness (mod v 4) :color (update-color v)))
+(define-update-kind :listener :none (v)
+  (clim3-demo-events::listener (update-color v) (update-color (- 5 v))))
+(define-update-kind :canvas :none (v)
+  (let ((color (update-color v)))
+    (case v
+      ((0 1) (make-instance 'clim3-demo-shapes::lamp :color color))
+      (2 (make-instance 'clim3-demo-shapes::waves :color color))
+      (t (make-instance 'clim3-demo-shapes::polygon :sides v :hole-p (oddp v)
+                                                    :color color)))))
+(define-update-kind :measured-text :none (v)
+  (make-instance 'clim3-demo-text::measured-text
+                 :style (update-style v) :chars (update-word v) :color (update-color v)))
+(define-update-kind :cut-line :none (v)
+  (make-instance 'clim3-demo-text::cut-line
+                 :style (update-style v) :chars (update-word v) :color (update-color v)))
+(define-update-kind :response-row :none (v)
+  (let ((row (make-instance 'clim3-demo-stream::response-row)))
+    (clim3-demo-stream::change-row
+     row (aref #(:blank :paragraph :item :code :fence :paragraph) v) (update-word v))
+    row))
+
+;;; Zones with one child
+
+(macrolet ((define-simple-kinds (&rest names)
+             `(progn
+                ,@(loop for name in names
+                        collect `(define-update-kind
+                                     ,(alexandria:make-keyword name) :one (v children)
+                                   (,(intern (string name) '#:clim3)
+                                    (first children)))))))
+  (define-simple-kinds wrap sponge hsponge vsponge hsnug vsnug center left right top
+    bottom top-left top-right bottom-left bottom-right scroll hscroll vscroll))
+(define-update-kind :brick :one (v children)
+  (clim3:brick (+ 10 (* 9 v)) (- 50 (* 7 v)) (first children)))
+(define-update-kind :hbrick :one (v children)
+  (clim3:hbrick (+ 10 (* 9 v)) (first children)))
+(define-update-kind :vbrick :one (v children)
+  (clim3:vbrick (+ 10 (* 7 v)) (first children)))
+(define-update-kind :frame :one (v children)
+  (clim3:frame v (* 8 v) 60 (- 5 v) 20 (+ 30 v) (first children)))
+(define-update-kind :hframe :one (v children)
+  (clim3:hframe v (* 8 v) 60 (first children)))
+(define-update-kind :vframe :one (v children)
+  (clim3:vframe v (* 8 v) 60 (first children)))
+(define-update-kind :border :one (v children)
+  (clim3:border v (update-pair children)))
+(define-update-kind :at :one (v children)
+  (clim3:at (* 7 v) (* 5 v) (update-pair children)
+            :halign (if (evenp v) :left :center)))
+(define-update-kind :square :one (v children)
+  (make-instance (if (evenp v)
+                     'clim3-demo-fifteen::square
+                     'clim3-demo-pegs::square)
+                 :children (update-pair children)))
+(define-update-kind :presentation :one (v children)
+  (make-instance 'clim3:standard-presentation
+                 :gem v :type (clim3:ptype 'integer) :content (first children)))
+(define-update-kind :framed :one (v children)
+  (clim3-gadgets:framed (update-pair children)
+                        :padding v :thickness (mod v 3)
+                        :background (if (evenp v) (update-color v) nil)))
+(define-update-kind :shadowed :one (v children)
+  (clim3-gadgets:shadowed (update-pair children) :offset v :opacity (/ (1+ v) 7.0)))
+(define-update-kind :labelled :one (v children)
+  (clim3-gadgets:labelled (update-pair children) (update-word (mod v 4))
+                          :side (aref #(:top :left :bottom :right :top :left) v)))
+(define-update-kind :spot-zone :one (v children)
+  (let ((color (update-color v)))
+    (make-instance 'clim3-demo-pegs::spot-zone
+                   :gem v :color color :children (clim3:opaque color))))
+(define-update-kind :planet-row :none (v)
+  (make-instance 'clim3-demo-gadgets::planet-row :gem v))
+(define-update-kind :tile :none (v)
+  (let ((background (clim3:opaque (update-color v))))
+    (setf (clim3:depth background) 100)
+    (make-instance (if (evenp v)
+                       'clim3-demo-fifteen::tile
+                       'clim3-demo-fifteen::movable-tile)
+                   :number v :color (update-color v) :background background
+                   :children (list background (clim3:center (update-text v))))))
+
+;;; Zones with any children
+
+(define-update-kind :hbox :any (v children) (clim3:hbox children))
+(define-update-kind :vbox :any (v children) (clim3:vbox children))
+(define-update-kind :pile :any (v children)
+  (loop for child in children
+        for depth from 0
+        do (setf (clim3:depth child) (if (evenp v) depth (- depth))))
+  (clim3:pile children))
+(define-update-kind :bboard :any (v children)
+  (loop for child in children
+        for index from 0
+        do (setf (clim3:hpos child) (* v index 5)
+                 (clim3:vpos child) (* (- 5 v) index 4)))
+  (clim3:bboard children))
+(define-update-kind :flow :any (v children)
+  (clim3:flow children :hspacing v :vspacing (- 5 v)
+                       :align (aref #(:top :center :bottom) (mod v 3))))
+(define-update-kind :grid :any (v children)
+  (let ((columns (max 1 (min (length children) (1+ (mod v 3))))))
+    (clim3:grid
+     (let* ((rest (or children (list (clim3:brick 3 3))))
+            (grid (make-array (list (ceiling (length rest) columns) columns))))
+       (dotimes (index (array-total-size grid) grid)
+         (setf (row-major-aref grid index) (or (pop rest) (clim3:brick 5 5))))))))
+(define-update-kind :table :any (v children)
+  (clim3:table (loop for child in children
+                     for index from 0
+                     collect (list child (update-text (mod (+ v index) 6))))
+               :columns (list (list :align (if (evenp v) :left :right)) '(:align :center))
+               :hspacing v :vspacing (- 5 v)
+               :row-zone (if (< v 2)
+                             nil
+                             (lambda (index)
+                               (let ((zone (clim3:opaque (update-color
+                                                          (mod (+ v index) 6)))))
+                                 (setf (clim3:key zone)
+                                       (clim3:key (nth index children)))
+                                 zone)))))
+(define-update-kind :vtree :any (v children)
+  (update-tree (if (evenp v)
+                   (clim3:vtree)
+                   (make-instance 'clim3-demo-scrolling::row-column))
+               children))
+(define-update-kind :htree :any (v children) (update-tree (clim3:htree) children))
+(define-update-kind :follow-scroll :any (v children)
+  (let ((scroller (make-instance 'clim3-demo:follow-scroll)))
+    (dolist (child children)
+      (clim3-demo::append-row scroller child))
+    (clim3:hbrick 60 (clim3-demo::follow-zone scroller "row"))))
+(define-update-kind :paragraph :any (v children)
+  (clim3:paragraph
+   (append (list (update-word v))
+           (loop for child in children
+                 collect child
+                 collect " and "))
+   :style (update-style v) :color (update-color v)
+   :align (aref #(:left :center :right) (mod v 3))))
+(define-update-kind :transcript :any (v children)
+  (let* ((transcript (clim3:transcript :wrap (evenp v)))
+         (stream (clim3:make-text-output-stream transcript)))
+    (loop repeat v
+          for index from v
+          do (write-string (update-word (mod index 6)) stream)
+             (when (oddp index)
+               (terpri stream)))
+    (dolist (child children)
+      (clim3-ext:append-zone transcript child))
+    transcript))
+
+(defun update-tree (tree children)
+  (loop for child in children
+        for index from 0
+        do (clim3:insert-zone tree child index))
+  tree)
+
+;;; Gadgets
+
+(define-update-kind :button :one (v children)
+  (clim3-gadgets:button (if children (first children) (update-text v))
+                        (teller :button v) :enabled-p (< v 4)))
+(define-update-kind :butcon :one (v children)
+  (clim3-gadgets:butcon (if children (first children) (update-text v))
+                        (teller :butcon v) :enabled-p (< v 4)))
+(define-update-kind :toggle :none (v)
+  (clim3-gadgets:toggle (update-word (mod v 4)) :value (evenp v)
+                                                :on-change (teller :toggle v)
+                                                :enabled-p (< v 4)))
+
+(defun update-items (variant)
+  (loop for index from (floor variant 2) below (+ 3 variant)
+        collect (format nil "Item ~D" index)))
+
+(define-update-kind :radio-box :none (v)
+  (clim3-gadgets:radio-box (update-items v)
+                           :test 'equal :value (nth (mod v 2) (update-items v))
+                           :orientation (if (< v 4) :vertical :horizontal)
+                           :on-change (teller :radio-box v)))
+(define-update-kind :check-box :none (v)
+  (clim3-gadgets:check-box (update-items v)
+                           :test #'equal :value (last (update-items v) (mod v 3))
+                           :on-change (teller :check-box v)))
+(define-update-kind :list-box :none (v)
+  (clim3-gadgets:list-box (update-items v)
+                          :test 'equal :mode :some
+                          :value (last (update-items v) (mod v 3))
+                          :on-change (teller :list-box v)))
+(define-update-kind :slider :none (v)
+  (clim3-gadgets:slider :min 0 :max (+ 5 v) :value v
+                        :orientation (if (< v 4) :horizontal :vertical)
+                        :on-change (teller :slider v)))
+(define-update-kind :scroller :one (v children)
+  (clim3-gadgets:scroller (update-pair children) :horizontal (evenp v)))
+(define-update-kind :plain-scrollbars :one (v children)
+  (let ((scroll (clim3:scroll (first children))))
+    (clim3:vbox*
+     (clim3:hbox* scroll (clim3:vscrollbar scroll (clim3:brick 6 6 (clim3:opaque
+                                                                    (update-color v)))))
+     (clim3:hscrollbar scroll (clim3:brick 6 6 (clim3:opaque (update-color v)))))))
+
+;;; Building
+
+(defun update-descriptor-p (descriptor)
+  (and (consp descriptor)
+       (ignore-errors
+        (destructuring-bind (name variant key &rest children) descriptor
+          (let ((kind (find-update-kind name)))
+            (and kind
+                 (typep variant '(integer 0 5))
+                 (typep key '(or null (integer 0)))
+                 (ecase (update-kind-arity kind)
+                   (:none (null children))
+                   (:one (null (rest children)))
+                   (:any t))
+                 (every #'update-descriptor-p children)))))
+       t))
+
+(defun distinct-keys (descriptors)
+  "DESCRIPTORS without the keys that occur before."
+  (loop with keys = '()
+        for (name variant key . children) in descriptors
+        collect (list* name variant
+                       (if (member key keys) nil (progn (push key keys) key))
+                       children)))
+
+(defun build-update (descriptor)
+  (destructuring-bind (name variant key &rest children) descriptor
+    (let ((zone (funcall (update-kind-maker (find-update-kind name))
+                         variant (mapcar #'build-update (distinct-keys children)))))
+      (if (null key)
+          zone
+          (clim3:keyed key zone)))))
+
+(defun update-kind-names (&rest arities)
+  (loop for kind in *update-kinds*
+        when (member (update-kind-arity kind) arities)
+          collect (update-kind-name kind)))
+
+;;; A key is less likely than none for most of a hierarchy, but the children of
+;;; one zone can all have one.
+(define-generator gen-update-zone (&optional (depth 3)) #'update-descriptor-p
+  (flet ((key () (gen-member nil nil nil 0 1 2 3 4 5 6))
+         (child () (generator (chain () (gen-update-zone (1- depth))))))
+    (let ((leaf (generator (tuple (apply #'gen-member (update-kind-names :none))
+                                  (gen-integer-in 0 5) (key)))))
+      (if (zerop depth)
+          leaf
+          (generator
+           (frequency
+            (2 leaf)
+            (3 (tuple (apply #'gen-member (update-kind-names :one))
+                      (gen-integer-in 0 5) (key) (child)))
+            (4 (map (lambda (name variant key children)
+                      (list* name variant key children))
+                    (apply #'gen-member (update-kind-names :any))
+                    (gen-integer-in 0 5) (key)
+                    (list (child) :max-length 5)))))))))
+
+;;; Changing a description
+
+(defun map-update-nodes (function descriptor)
+  "DESCRIPTOR with each node, parents first, replaced by what FUNCTION returns
+for its number and the node."
+  (let ((number -1))
+    (labels ((walk (node)
+               (destructuring-bind (name variant key &rest children)
+                   (funcall function (incf number) node)
+                 (list* name variant key (mapcar #'walk children)))))
+      (walk descriptor))))
+
+(defun count-update-nodes (descriptor)
+  (1+ (reduce #'+ (mapcar #'count-update-nodes (cdddr descriptor)))))
+
+(defun permuted (list seed)
+  (let ((rest (copy-list list)))
+    (loop while rest
+          collect (let ((element (nth (mod seed (length rest)) rest)))
+                    (setf seed (floor seed 2)
+                          rest (remove element rest :test #'eq :count 1))
+                    element))))
+
+(defun update-edit-p (edit)
+  (and (consp edit)
+       (member (first edit) '(:variant :permute :remove :insert :become :nothing))
+       t))
+
+(define-generator gen-update-edit () #'update-edit-p
+  (frequency (4 (tuple :variant (gen-natural) (gen-integer-in 0 5)))
+             (3 (tuple :permute (gen-natural) (gen-integer-in 0 200)))
+             (2 (tuple :remove (gen-natural) (gen-integer-in 0 9)))
+             (3 (tuple :insert (gen-natural) (gen-integer-in 0 9) (gen-update-zone 1)))
+             (1 (tuple :become (gen-natural) (gen-update-zone 1)))
+             (1 (tuple :nothing 0))))
+
+(defun edit-update (descriptor edit)
+  (destructuring-bind (operator number &optional argument new) edit
+    (let ((number (mod number (count-update-nodes descriptor))))
+      (map-update-nodes
+       (lambda (index node)
+         (destructuring-bind (name variant key &rest children) node
+           (let* ((any-p (eq :any (update-kind-arity (find-update-kind name))))
+                  (position (min (or (and (integerp argument) argument) 0)
+                                 (length children))))
+             (cond ((/= index number) node)
+                   ((eq operator :variant) (list* name argument key children))
+                   ((eq operator :become) argument)
+                   ((not any-p) node)
+                   (t
+                    (list* name variant key
+                           (ecase operator
+                             (:nothing children)
+                             (:permute (permuted children argument))
+                             (:remove (append (subseq children 0 position)
+                                              (rest (nthcdr position children))))
+                             (:insert (append (subseq children 0 position)
+                                              (list new)
+                                              (nthcdr position children))))))))))
+       descriptor))))
+
+;;; Checking
+
+(defun fresh-pixels (make-zone width height)
+  "What a new window shows for the zone that MAKE-ZONE returns."
+  (let ((zone nil))
+    (with-window (entry (setf zone (clim3:wrap)) width height)
+      (setf (clim3:children zone) (funcall make-zone))
+      (clim3-framebuffer:update-entry entry)
+      (copy-pixels entry))))
+
+(defun check-update-hierarchy (root)
+  "Signal a violation unless ROOT contains only zones that belong there."
+  (labels ((walk (zone)
+             (holds (not (typep zone 'clim3-update::stand-in)))
+             (holds (null (clim3-zone::partner zone)))
+             (holds (not (clim3-zone::marked-p zone clim3-zone::+claimed+)))
+             (clim3-ext:map-over-children
+              (lambda (child)
+                (holds (eq zone (clim3-ext:parent child)) "~S" child)
+                (walk child))
+              zone)))
+    (walk root)))
+
+(defparameter *update-width* 160)
+(defparameter *update-height* 120)
+
+(defmacro with-update-window ((holder entry &optional (width '*update-width*)
+                                            (height '*update-height*))
+                              &body body)
+  `(let ((,holder (clim3:wrap))
+         (*update-told* '()))
+     (with-window (,entry ,holder ,width ,height)
+       ,@body)))
+
+(defun update-and-compare (holder entry make-zone)
+  (clim3:update holder (funcall make-zone))
+  (clim3-framebuffer:update-entry entry)
+  (check-update-hierarchy holder)
+  (holds (null (first-difference
+                (clim3-framebuffer:pixel-array entry)
+                (fresh-pixels make-zone *update-width* *update-height*)))))
+
+(defproperty update.shows-what-a-new-window-shows
+    ((descriptor (gen-update-zone))
+     (edits (list (gen-update-edit) :max-length 6)))
+    (:suite :clim3.properties.update)
+  (with-update-window (holder entry)
+    (handler-bind ((clim3:missing-key #'error))
+      (update-and-compare holder entry (lambda () (build-update descriptor)))
+      (dolist (edit edits)
+        (setf descriptor (edit-update descriptor edit))
+        (update-and-compare holder entry (lambda () (build-update descriptor)))))))
+
+(defproperty update.any-two-hierarchies
+    ((descriptors (list (gen-update-zone 2) :min-length 2 :max-length 4)))
+    (:suite :clim3.properties.update)
+  (with-update-window (holder entry)
+    (dolist (descriptor descriptors)
+      (update-and-compare holder entry (lambda () (build-update descriptor))))))
+
+;;; Each kind, alone, from each of its variants to each other one.
+(defproperty update.each-kind-can-change
+    ((name (apply #'gen-member (update-kind-names :none :one :any)))
+     (variants (list (gen-integer-in 0 5) :min-length 2 :max-length 5)))
+    (:suite :clim3.properties.update)
+  (with-update-window (holder entry)
+    (dolist (variant variants)
+      (update-and-compare
+       holder entry
+       (lambda ()
+         (build-update
+          (list* name variant nil
+                 (ecase (update-kind-arity (find-update-kind name))
+                   (:none '())
+                   (:one (list (list :text variant nil)))
+                   (:any (loop for index from 0 to variant
+                               collect (list :text index index)))))))))))
+
+;;; Every class of zones is known here. When this fails for a new class, define
+;;; a kind that makes such a zone, and methods on the functions of the directory
+;;; Update if the class needs them.
+
+(defparameter *abstract-zone-classes*
+  '(clim3:zone clim3:standard-zone clim3:input clim3:monochrome clim3:scrollbar
+    clim3-layout::fixed-position clim3-layout::node clim3-layout::inner-node
+    clim3-layout::leaf clim3-layout::2-node clim3-layout::3-node clim3-layout::tree
+    clim3-text::row clim3-demo-shapes::canvas
+    clim3-gadgets::part clim3-gadgets::decorated clim3-gadgets::box
+    clim3-gadgets:choice clim3-gadgets:selection-mark clim3-gadgets:slider
+    clim3-gadgets-default::bar clim3-gadgets-default::ditch
+    clim3-gadgets-default::mark
+    ;; It takes the place of another zone before the update is done.
+    clim3-update::stand-in))
+
+(defun zone-classes-of-the-library ()
+  (let ((classes '()))
+    (labels ((walk (class)
+               (unless (member class classes)
+                 (push class classes)
+                 (mapc #'walk (sb-mop:class-direct-subclasses class)))))
+      (walk (find-class 'clim3:zone)))
+    (remove (find-package '#:clim3-properties) (mapcar #'class-name classes)
+            :key #'symbol-package)))
+
+(defun zone-classes-of-the-kinds (variants)
+  (let ((classes '()))
+    (dolist (kind *update-kinds* classes)
+      (dotimes (variant variants)
+        (with-update-window (holder entry)
+          (clim3:update
+           holder
+           (build-update
+            (list* (update-kind-name kind) variant nil
+                   (ecase (update-kind-arity kind)
+                     (:none '())
+                     (:one '((:text 0 nil)))
+                     (:any (loop repeat 9 collect (list :text 0 nil)))))))
+          (labels ((walk (zone)
+                     (pushnew (class-name (class-of zone)) classes)
+                     (clim3-ext:map-over-children #'walk zone)))
+            (walk holder)))))))
+
+(defproperty update.every-class-of-zones-is-tested ((variants (gen-member 6)))
+    (:suite :clim3.properties.update :cost :window)
+  (holds (null (set-difference (zone-classes-of-the-library)
+                               (append (zone-classes-of-the-kinds variants)
+                                       *abstract-zone-classes*)))))

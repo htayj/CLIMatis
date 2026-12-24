@@ -253,6 +253,9 @@
   ((%combined-rows :initform nil :accessor combined-rows)
    (%combined-cols :initform nil :accessor combined-cols)))
 
+(defmethod clim3-ext:slot-roles append ((zone clim3:grid))
+  '((%combined-rows :derived) (%combined-cols :derived)))
+
 (defun grid-column-hsprawls (children)
   (loop for col from 0 below (array-dimension children 1)
 	collect (clim3-sprawl:combine-in-parallel
@@ -343,6 +346,21 @@
    ;; position of the child, in each dimension.
    (%horizontal-remainder :initform 0 :accessor horizontal-remainder)
    (%vertical-remainder :initform 0 :accessor vertical-remainder)))
+
+(defmethod clim3-ext:slot-roles append ((zone clim3-ext:scroll-mixin))
+  '((%horizontal-remainder :derived) (%vertical-remainder :derived)))
+
+;;; An update leaves the child where the user has scrolled it to.
+(defmethod clim3-ext:positions-described-p ((zone clim3-ext:scroll-mixin))
+  nil)
+
+(defmethod clim3-ext:stateful-p ((old clim3-ext:scroll-mixin) new)
+  (declare (ignore new))
+  (or (call-next-method)
+      (let ((child (clim3:children old)))
+	(not (or (null child)
+		 (and (zerop (clim3:hpos child))
+		      (zerop (clim3:vpos child))))))))
 
 (defun wheel-remainder (zone orientation)
   (ecase orientation

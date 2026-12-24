@@ -56,3 +56,6 @@
   (check-type valign (member :top :center :baseline :bottom))
   (make-instance 'clim3:at
     :x x :y y :halign halign :valign valign :children zone))
+
+(defmethod clim3-ext:places-itself-p ((zone clim3:at))
+  t)

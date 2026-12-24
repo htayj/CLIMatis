@@ -1,0 +1,135 @@
+(cl:in-package #:clim3-update)
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; The second half of an update.
+
+;;; Return the successor of CHILD, which can be made a child of ZONE.  It
+;;; does not lose anything that depends on its previous parent, because
+;;; that is in the same window.
+(defun clim3-ext:successor-for (child zone)
+  (let ((successor (zone-successor child)))
+    (unless (eq (clim3-ext:parent successor) zone)
+      (setf (slot-value successor 'clim3-zone::%parent) nil))
+    successor))
+
+(defmethod clim3-ext:install-children
+    ((zone clim3-ext:simple-children-mixin) new)
+  (flet ((successor (child)
+	   (clim3-ext:successor-for child zone)))
+    (let ((children (clim3:children new)))
+      (setf (clim3:children zone)
+	    (etypecase children
+	      (list
+	       (mapcar #'successor children))
+	      (clim3:zone
+	       (successor children))
+	      (array
+	       (let ((result (make-array (array-dimensions children))))
+		 (dotimes (index (array-total-size result) result)
+		   (setf (row-major-aref result index)
+			 (successor (row-major-aref children index)))))))))))
+
+(defun note-new-look (zone)
+  (incf (revision zone)))
+
+;;; A zone that an update has changed must be painted again, also if its
+;;; class does not have a method that says so.
+(defmethod clim3-ext:appearance :around ((zone clim3-ext:update-mixin))
+  (if (zerop (revision zone))
+      (call-next-method)
+      (cons (revision zone) (call-next-method))))
+
+;;; Return true if there is a visible difference.
+(defun copy-slots (old new)
+  (let* ((info (zone-info old))
+	 (visible-p (compare-slots info old new)))
+    (loop for location across (info-locations info)
+	  do (setf (slot-at old location)
+		   (clim3-ext:successor (slot-at new location))))
+    (when visible-p
+      (note-new-look old))
+    visible-p))
+
+;;; What the user is busy with does not change its look or its size, but it
+;;; calls the functions and the commands of now.
+(defun copy-functions (old new)
+  (loop with info = (zone-info old)
+	for location across (info-locations info)
+	for role across (info-roles info)
+	for value = (slot-at new location)
+	do (when (or (functionp value) (eq role :invisible))
+	     (setf (slot-at old location) value))))
+
+;;; The width comes first, because setting it can make a zone forget its
+;;; height.
+(defun copy-sprawls (old new resized-p)
+  (flet ((new-sprawl (new-sprawl old-sprawl mark)
+	   (cond ((not (null new-sprawl))
+		  (if (same-sprawl-p new-sprawl old-sprawl)
+		      old-sprawl
+		      new-sprawl))
+		 ((or resized-p (marked-p old mark))
+		  nil)
+		 (t
+		  old-sprawl))))
+    (let ((hsprawl (new-sprawl (clim3:hsprawl new) (clim3:hsprawl old)
+			       +hsprawl-described+)))
+      (unless (eq hsprawl (clim3:hsprawl old))
+	(setf (clim3:hsprawl old) hsprawl)))
+    (let ((vsprawl (new-sprawl (clim3:vsprawl new) (clim3:vsprawl old)
+			       +vsprawl-described+)))
+      (unless (eq vsprawl (clim3:vsprawl old))
+	(setf (clim3:vsprawl old) vsprawl)))
+    (note-described-sprawls old new)))
+
+(defun copy-places (old new)
+  (let ((moved '()))
+    (loop for child in (clim3-ext:described-children new)
+	  for zone = (zone-successor child)
+	  do (when (place-differs-p zone child)
+	       (setf (clim3-ext:hpos zone) (clim3:hpos child))
+	       (setf (clim3-ext:vpos zone) (clim3:vpos child))
+	       (push zone moved)))
+    (unless (null moved)
+      (clim3-ext:notify-child-position-changed (first moved) old))))
+
+(defun commit-pair (flags old new)
+  (when (logtest flags +children+)
+    (clim3-ext:install-children old new))
+  (when (logtest flags +places+)
+    (copy-places old new))
+  (let ((resized-p (and (logtest flags +slots+) (copy-slots old new))))
+    (when (or resized-p (logtest flags +sprawls+))
+      (copy-sprawls old new resized-p)))
+  (when (logtest flags +depth+)
+    (setf (clim3:depth old) (clim3:depth new)))
+  (when (logtest flags +special+)
+    (clim3-ext:take-over old new)))
+
+(defun commit-new (flags new)
+  (when (logtest flags +children+)
+    ;; The new children make the zone forget its sprawls.
+    (let ((hsprawl (clim3:hsprawl new))
+	  (vsprawl (clim3:vsprawl new)))
+      (clim3-ext:install-children new new)
+      (unless (null hsprawl)
+	(setf (clim3:hsprawl new) hsprawl))
+      (unless (null vsprawl)
+	(setf (clim3:vsprawl new) vsprawl))))
+  (loop for location across (info-references (zone-info new))
+	for value = (slot-at new location)
+	do (when (contains-zones-p value)
+	     (setf (slot-at new location) (clim3-ext:successor value)))))
+
+(defun commit-stand-in (old new)
+  (setf (clim3:key old) (clim3:key new))
+  (unless (eql (clim3:depth old) (clim3:depth new))
+    (setf (clim3:depth old) (clim3:depth new))))
+
+(defun commit (work)
+  (loop for (flags old . new) in work
+	do (cond ((logtest flags +held+) (copy-functions old new))
+		 ((logtest flags +stand-in+) (commit-stand-in old new))
+		 ((logtest flags +new+) (commit-new flags new))
+		 (t (commit-pair flags old new)))))
