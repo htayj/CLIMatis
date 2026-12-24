@@ -51,8 +51,9 @@
 	(:focus-out
 	 (handle-focus-out entry))
 	(:resize
-	 (destructuring-bind (width height) arguments
-	   (handle-resize entry width height)))
+	 (destructuring-bind (width height &optional (scale (window-scale entry)))
+	     arguments
+	   (handle-resize entry width height scale)))
 	((:button-press :button-release)
 	 (destructuring-bind (button modifiers hpos vpos click-count) arguments
 	   (handle-pointer-position

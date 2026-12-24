@@ -18,6 +18,7 @@
    #:width
    #:height
    #:window-scale
+   #:change-window-scale
    #:pixel-array
    #:make-zone-entry
    #:realize-zone-entry

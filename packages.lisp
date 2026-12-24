@@ -232,7 +232,7 @@
    #:width #:height
    #:depth
    #:set-clients
-   #:scale #:child-scale #:window-scale #:*scale* #:with-scale-of
+   #:scale #:child-scale #:window-scale #:window-scale-changed #:*scale* #:with-scale-of
    #:atomic-mixin
    #:compound-mixin
    #:simple-children-mixin

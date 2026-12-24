@@ -1016,3 +1016,7 @@
 
 (define-regression scaled.fine-hatches-average-to-coarse-ones.pin-2
   scaled.fine-hatches-average-to-coarse-ones :horizontal 2 1 2 4/5 0 0)
+
+(define-regression scaled.windows-can-have-a-scale.pin-1
+  scaled.windows-can-have-a-scale
+  (:brick 9 9 (:area 1 :none :all (:opaque 1))) 1 ((2 30 30 5 5) (5/4 30 30 11 11)))

@@ -21,7 +21,8 @@
    ;; The size of the window as last reported by the window system.
    (%width :initform 0 :accessor width)
    (%height :initform 0 :accessor height)
-   ;; The number of pixels of the window that a unit of the zone has.
+   ;; The number of pixels of the window that a unit of the zone has.  It
+   ;; is modified by means of CHANGE-WINDOW-SCALE.
    (%window-scale :initform 1 :accessor window-scale)
    (%pixel-array :initform (make-array '(0 0) :element-type '(unsigned-byte 32))
 		 :accessor pixel-array)
@@ -59,8 +60,9 @@
 (defgeneric make-zone-entry (port zone))
 
 ;;; Create the window of ENTRY with a size as close as possible to
-;;; WIDTH and HEIGHT, and set the width and the height of ENTRY to the
-;;; size that the window actually has.
+;;; WIDTH and HEIGHT, which are in units, and set the width and the height
+;;; of ENTRY to the size in pixels that the window actually has.  If the
+;;; window has a scale, then CHANGE-WINDOW-SCALE must be called as well.
 (defgeneric realize-zone-entry (port entry width height))
 
 ;;; Destroy the window of ENTRY.
@@ -84,6 +86,14 @@
 (defmethod clim3-ext:window-scale ((port framebuffer-port) zone)
   (let ((entry (find-zone-entry port zone)))
     (if (null entry) 1 (window-scale entry))))
+
+;;; Have ENTRY be painted with SCALE pixels for each unit of its zone.
+(defun change-window-scale (entry scale)
+  (check-type scale (real (0)))
+  (let ((scale (rationalize scale)))
+    (unless (= scale (window-scale entry))
+      (setf (window-scale entry) scale)
+      (clim3-ext:window-scale-changed (zone entry)))))
 
 ;;; Give the zone of ENTRY the size that covers WIDTH by HEIGHT pixels.
 (defun impose-window-size (entry width height)

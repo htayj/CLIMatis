@@ -90,12 +90,12 @@ of its parent, and with the position of the point in the zone."
           when (member zone inside)
             collect zone)))
 
-(defun place-by-center (zone column row)
+(defun place-by-center (zone column row &optional (window-scale 1))
   "The unit of ZONE that contains the center of a pixel."
   (let ((chain (reverse (loop for z = zone then (clim3-ext:parent z)
                               while (clim3:zone-p z) collect z)))
-        (hpos (+ column 1/2))
-        (vpos (+ row 1/2)))
+        (hpos (/ (+ column 1/2) window-scale))
+        (vpos (/ (+ row 1/2) window-scale)))
     (loop for (outer . rest) on chain
           do (decf hpos (clim3:hpos outer))
              (decf vpos (clim3:vpos outer))
@@ -229,6 +229,43 @@ of its parent, and with the position of the point in the zone."
                                (multiple-value-list
                                 (clim3:natural-size (clim3:child new))))))))
     (clim3:disconnect outer port)))
+
+;;; A window that has a scale shows what a window without one shows whose zone is
+;;; scaled, and the pointer is in the same zones.
+
+(defproperty scaled.windows-can-have-a-scale
+    ((descriptor (gen-scaled-hierarchy)) (scale (gen-scale-factor))
+     (steps (list (tuple (gen-scale-factor) (gen-integer-in 0 45) (gen-integer-in 0 45)
+                         (gen-integer-in 0 44) (gen-integer-in 0 44))
+                  :max-length 3)))
+    (:suite :clim3.properties.scaled :cost :window)
+  (with-zone-registry ()
+    (let* ((zone (clim3:bboard* (build-zone descriptor)))
+           (port (make-instance 'test-port :scale scale)))
+      (clim3:connect zone port)
+      (let ((entry (clim3-framebuffer:find-zone-entry port zone)))
+        (holds (= scale (clim3-ext:scale zone)))
+        (loop for (scale width height column row) in steps
+              do (clim3-framebuffer::dispatch-event
+                  port (list :resize entry width height scale))
+                 (clim3-framebuffer:update-entry entry)
+                 (holds (= scale (clim3-ext:scale zone)))
+                 (holds (null (first-difference
+                               (shown-pixels entry)
+                               (window-pixels
+                                (clim3:bboard* (clim3:scaled
+                                                scale (clim3:bboard* (build-zone descriptor))))
+                                width height))))
+                 (when (and (< column width) (< row height))
+                   (setf *zone-log* (remove :event *zone-log* :key #'first))
+                   (clim3-framebuffer:handle-pointer-position entry column row)
+                   (loop for (kind nil receiver nil position) in *zone-log*
+                         do (when (eq kind :event)
+                              (holds (equal position
+                                            (place-by-center receiver column row
+                                                             scale)))))))
+        (holds (null (test-port-problems port))))
+      (clim3:disconnect zone port))))
 
 ;;; A zone that is moved to where the scale is another one is measured again.
 (defproperty scaled.attached-zones-are-measured-again

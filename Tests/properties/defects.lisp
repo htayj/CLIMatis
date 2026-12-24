@@ -1059,3 +1059,7 @@
     (:suite :clim3.properties.scaled :function clim3-text::unscaled-metrics)
   (lambda (port style)
     (clim3-fonts:font-metrics port style)))
+
+(define-planted-defect scaled.zones-do-not-hear-about-the-window
+    (:suite :clim3.properties.scaled :function clim3-ext:window-scale-changed)
+  (constantly nil))

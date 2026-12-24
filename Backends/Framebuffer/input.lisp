@@ -546,8 +546,12 @@
   (offer-event entry (focus-path entry)
 	       (make-instance 'clim3:focus-in-event :window (zone entry))))
 
-;;; WIDTH and HEIGHT are in pixels, and the event has the size in units.
-(defun handle-resize (entry width height)
+;;; WIDTH and HEIGHT are in pixels, and the event has the size in units.  A
+;;; window that is moved to another display can get another size and another
+;;; scale at the same time.
+(defun handle-resize
+    (entry width height &optional (scale (window-scale entry)))
+  (change-window-scale entry scale)
   (setf (width entry) width
 	(height entry) height)
   (offer-event entry (list (zone entry))
