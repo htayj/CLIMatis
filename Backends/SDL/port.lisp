@@ -196,5 +196,6 @@
 	       (cffi:mem-ref event :uint8 37) (if repeat-p 1 0)))
 	((:leave :focus-in :focus-out :exposed :close)
 	 nil))
-      (unless (sdl-push-event event)
+      ;; As in WAKE, this thread must not leave SDL in the middle.
+      (unless (sb-sys:without-interrupts (sdl-push-event event))
 	(sdl-failure "SDL_PushEvent")))))

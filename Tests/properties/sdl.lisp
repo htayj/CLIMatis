@@ -400,6 +400,40 @@ the driver and this thread are."
         (5am:is (> aborted 100))
         (5am:is-true answered-p))))
 
+(5am:def-test sdl.aborted-injections-do-not-stop-the-driver
+    (:suite :clim3.properties.sdl)
+  (if (sdl-skip-reason)
+      (5am:skip (sdl-skip-reason))
+      (with-sdl-window (zone port entry '(:brick 80 60 (:empty)))
+        (let* ((inside-p nil) (stop-p nil) (aborted 0) (answered-p nil)
+               (caller (bt:make-thread
+                        (lambda ()
+                          (loop until stop-p
+                                do (catch 'aborted
+                                     (setf inside-p t)
+                                     (loop until stop-p
+                                           do (clim3-sdl:inject-event
+                                               zone port :motion :hpos 1 :vpos 1))
+                                     (setf inside-p nil))))
+                        :name "aborted caller of INJECT-EVENT")))
+          (loop repeat 1000
+                do (sb-thread:interrupt-thread
+                    caller
+                    (lambda ()
+                      (when inside-p
+                        (setf inside-p nil)
+                        (incf aborted)
+                        (throw 'aborted nil))))
+                   (sleep 1/2000))
+          (setf stop-p t)
+          (bt:make-thread
+           (lambda ()
+             (setf answered-p (clim3-sdl::call-in-driver (constantly t))))
+           :name "caller after the aborted injections")
+          (loop repeat 200 until answered-p do (sleep 1/20))
+          (5am:is (> aborted 100))
+          (5am:is-true answered-p)))))
+
 (defproperty sdl.every-cursor-can-be-shown
     ((names (list (gen-member :default :text :pointer :wait :progress :crosshair :move
                               :not-allowed :ew-resize :ns-resize :nwse-resize
