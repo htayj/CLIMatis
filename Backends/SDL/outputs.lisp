@@ -50,6 +50,61 @@
 (defmethod abandon-output (output)
   nil)
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; The size and the scale of a window.
+;;;
+;;; SDL counts in points, except for the pixels of a window.  The size of
+;;; a window in points does not depend on the display, and the positions
+;;; of the pointer are in points, too.
+
+(defun window-size (window)
+  (cffi:with-foreign-objects ((width :int) (height :int))
+    (unless (sdl-get-window-size window width height)
+      (sdl-failure "SDL_GetWindowSize"))
+    (values (cffi:mem-ref width :int) (cffi:mem-ref height :int))))
+
+(defun window-pixel-size (window)
+  (cffi:with-foreign-objects ((width :int) (height :int))
+    (unless (sdl-get-window-size-in-pixels window width height)
+      (sdl-failure "SDL_GetWindowSizeInPixels"))
+    (values (max 1 (cffi:mem-ref width :int))
+	    (max 1 (cffi:mem-ref height :int)))))
+
+;;; A Wayland compositor gives the scale as a multiple of 1/120.
+(defparameter *scale-denominators*
+  (loop for i from 1 to 120
+	when (zerop (mod 120 i))
+	  collect i))
+
+;;; Return the scale of a window with the given sizes in points and in
+;;; pixels.  SDL has rounded the size in pixels, so the quotient of the two
+;;; sizes is not the scale.  The result is the simplest scale that gives
+;;; that size.  It is the only one unless the window is very small.
+(defun pixel-scale (width height pixel-width pixel-height)
+  (if (or (zerop width) (zerop height))
+      1
+      (let ((low (max (/ (- pixel-width 1/2) width)
+		      (/ (- pixel-height 1/2) height)))
+	    (high (min (/ (+ pixel-width 1/2) width)
+		       (/ (+ pixel-height 1/2) height))))
+	(or (loop for denominator in *scale-denominators*
+		  for scale = (/ (ceiling (* low denominator)) denominator)
+		  when (<= scale high)
+		    return scale)
+	    (if (> width height)
+		(/ pixel-width width)
+		(/ pixel-height height))))))
+
+;;; Return the pixel that contains the position X, Y in points.
+(defun pixel-position (x y width height pixel-width pixel-height)
+  (values (floor (* (rational x) pixel-width) (max 1 width))
+	  (floor (* (rational y) pixel-height) (max 1 height))))
+
+(defun window-pixel-scale (window)
+  (multiple-value-call #'pixel-scale
+    (window-size window) (window-pixel-size window)))
+
 (defun make-pixel-array (width height)
   (make-array (list height width) :element-type '(unsigned-byte 32)))
 

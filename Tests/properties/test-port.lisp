@@ -8,6 +8,8 @@
    (problems :initform '() :accessor test-port-problems)
    ;; The arguments of SET-CURSOR, newest first.
    (cursors :initform '() :accessor test-port-cursors)
+   ;; The size in units that a window was asked to have, or NIL.
+   (requested-size :initform nil :accessor test-port-requested-size)
    ;; The scale of new windows.
    (scale :initform 1 :initarg :scale :reader test-port-scale)))
 
@@ -36,9 +38,13 @@
     ((port test-port) (entry test-entry) width height)
   (let ((scale (test-port-scale port)))
     (setf (test-entry-alive entry) t
-          (clim3-framebuffer:width entry) (ceiling (* scale width))
-          (clim3-framebuffer:height entry) (ceiling (* scale height)))
+          (clim3-framebuffer:width entry) (floor (+ (* scale width) 1/2))
+          (clim3-framebuffer:height entry) (floor (+ (* scale height) 1/2)))
     (clim3-framebuffer:change-window-scale entry scale)))
+
+(defmethod clim3-framebuffer:request-window-size
+    ((port test-port) (entry test-entry) width height)
+  (setf (test-port-requested-size port) (list width height)))
 
 (defmethod clim3-framebuffer:destroy-zone-entry ((port test-port) (entry test-entry))
   (unless (test-entry-alive entry)

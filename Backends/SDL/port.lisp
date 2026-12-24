@@ -37,7 +37,7 @@
   (let ((abandoned-p nil)
 	(presentation (presentation)))
     (unwind-protect
-	 (multiple-value-bind (native width height)
+	 (multiple-value-bind (native width height scale)
 	     (call-in-driver
 	      (lambda (driver)
 		;; This thread can stop waiting before the driver gets
@@ -50,7 +50,8 @@
 				      (lambda () (clim3-framebuffer:attended-p port)))))
 	   (setf (native entry) native
 		 (clim3-framebuffer:width entry) width
-		 (clim3-framebuffer:height entry) height))
+		 (clim3-framebuffer:height entry) height)
+	   (clim3-framebuffer:change-window-scale entry scale))
       (when (null (native entry))
 	(setf abandoned-p t)
 	(post-to-driver
@@ -77,6 +78,16 @@
 (defmethod clim3-framebuffer:destroy-zone-entry
     ((port sdl-port) (entry sdl-zone-entry))
   (call-with-native-window #'destroy-native-window entry))
+
+;;; The window system can refuse.  If it does not, there is an event.
+(defmethod clim3-framebuffer:request-window-size
+    ((port sdl-port) (entry sdl-zone-entry) width height)
+  (call-with-native-window
+   (lambda (driver native)
+     (declare (ignore driver))
+     (unless (sdl-set-window-size (native-window-pointer native) width height)
+       (sdl-failure "SDL_SetWindowSize")))
+   entry))
 
 (defmethod clim3-framebuffer:present
     ((port sdl-port) (entry sdl-zone-entry) pixel-array)
@@ -158,17 +169,12 @@
 	    do (sleep 1/200))
       (ask #'read-output-pixels))))
 
+;;; WIDTH and HEIGHT are in units.
 (defun resize-window (zone port width height)
-  (let ((native (native (entry-of zone port))))
-    (call-in-driver
-     (lambda (driver)
-       (declare (ignore driver))
-       (unless (sdl-set-window-size (native-window-pointer native)
-				    width height)
-	 (sdl-failure "SDL_SetWindowSize"))))))
+  (clim3-framebuffer:request-window-size port (entry-of zone port) width height))
 
 ;;; Have SDL deliver an event for the window of ZONE, as if the window
-;;; system had sent it.
+;;; system had sent it.  HPOS and VPOS are in units.
 (defun inject-event (zone port kind &key (hpos 0) (vpos 0) (button 1)
 				      (scancode 4) (modifiers 0) (ticks 1)
 				      (horizontal-ticks 0) (click-count 1)

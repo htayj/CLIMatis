@@ -643,12 +643,17 @@
 
 ;;; WIDTH and HEIGHT are in pixels, and the event has the size in units.  A
 ;;; window that is moved to another display can get another size and another
-;;; scale at the same time.
+;;; scale at the same time.  A window that is as large as its zone wants to
+;;; be stays so.
 (defun handle-resize
     (entry width height &optional (scale (window-scale entry)))
-  (change-window-scale entry scale)
-  (setf (width entry) width
-	(height entry) height)
+  (let ((natural-p (and (/= scale (window-scale entry))
+			(natural-window-size-p (zone entry) width height scale))))
+    (change-window-scale entry scale)
+    (setf (width entry) width
+	  (height entry) height)
+    (when natural-p
+      (fit-window-to-zone entry)))
   (offer-event entry (list (zone entry))
 	       (make-instance 'clim3:resize-event
 		 :window (zone entry)
