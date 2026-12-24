@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# Measure what a repaint costs, in a window of a headless compositor. This
+# takes about a minute. Arguments: --renderer hands the pixels to SDL instead of
+# to shared memory.
+set -euo pipefail
+
+if [ "${CLIM3_DEVSHELL:-}" != 1 ]; then
+  echo "Run this through the flake: nix develop -c $0" >&2
+  exit 2
+fi
+[ "${1:-}" != --renderer ] || export CLIM3_SDL_PRESENTATION=renderer
+
+root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)
+lisp=(sbcl --noinform --no-sysinit --no-userinit --non-interactive
+      --load "$root/scripts/measure-repaints.lisp")
+CLIM3_MEASURE_STAGE=build "${lisp[@]}" > /dev/null
+exec "$root/scripts/headless" "${lisp[@]}"
