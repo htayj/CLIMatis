@@ -53,7 +53,7 @@ desktop.
 | `clipboard` | objects and texts that are copied, also by other programs               |
 | `ports`    | ports in two threads, finding a port, and destroying one at any time     |
 | `stateful` | random sequences of input, resizing, zone changes, closing, connecting |
-| `follow`   | the scroll zone and the word wrapping of the live demos, against a model |
+| `follow`   | the scroll zone of the live demos, against a model                       |
 | `command`  | the command loop against a model; its events are functions given in advance |
 | `command-table` | names, keystrokes and menus of tables that inherit, against a model |
 | `key-processor` | sequences of keystrokes against a model, and disabled commands |

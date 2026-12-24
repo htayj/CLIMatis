@@ -34,21 +34,14 @@
    ;; Threads that produce something.
    #:start-producer
    #:stop-producer
-   ;; Cutting a text into lines.
-   #:wrap-lines
-   #:extend-lines
-   #:line-height
-   #:paint-lines
    ;; Rows of which the last one remains visible.
    #:follow-scroll
    #:rows-of
    #:following-p
    #:unseen-count
    #:scroll-down
+   #:bottom-position
    #:*clock*
-   #:fit-row
-   #:set-row-size
-   #:refit-row
    #:append-row
    #:remove-oldest-row
    #:remove-all-rows

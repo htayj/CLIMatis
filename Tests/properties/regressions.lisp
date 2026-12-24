@@ -364,9 +364,6 @@
   ((:append 900) (:append 900) (:append 900) (:draw) (:scroll -20) (:draw)
    (:append 60) (:draw) (:remove) (:draw)))
 
-(define-regression wrap.chunks-make-no-difference.pin-1 wrap.chunks-make-no-difference
-  ((#\a) (#\a)) 0 100)
-
 (define-regression command.missing-arguments-are-acquired.bare-name
   command.missing-arguments-are-acquired probe-one nil t)
 
@@ -695,3 +692,9 @@
 (define-regression wrapping.flow-is-where-a-reference-puts-it.space-does-not-fit
   wrapping.flow-is-where-a-reference-puts-it
   ((20 10) (20 5) (20 10)) 42 5 3 :bottom)
+
+(define-regression follow.resizing-keeps-the-first-line.back-and-forth
+  follow.resizing-keeps-the-first-line
+  ("a" "of the paragraph of the width the sprawl of the paragraph of the width of the sprawl"
+   "the paragraph of the width of the sprawl of the paragraph" "a" "a" "a" "a" "a")
+  35 (290 40 100 45))

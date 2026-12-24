@@ -360,10 +360,11 @@
     (call-original scroller position)
     (setf (clim3-demo::following-p scroller) t)))
 
-(define-planted-defect wrap.last-line-is-not-extended
-    (:suite :clim3.properties.follow :function clim3-demo:extend-lines)
-  (lambda (port style lines string width)
-    (append lines (clim3-demo:wrap-lines port style string width))))
+(define-planted-defect follow.resizing-moves-the-view-each-time
+    (:suite :clim3.properties.follow :function clim3-demo::change-row-width)
+  (lambda (scroller width)
+    (setf (clim3-demo::anchor scroller) nil)
+    (call-original scroller width)))
 
 (define-planted-defect command.arguments-are-not-asked-for
     (:suite :clim3.properties.command :function clim3-command::acquire-arguments)

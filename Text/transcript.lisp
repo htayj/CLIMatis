@@ -106,3 +106,45 @@
   (if (zerop (clim3:zone-count zone))
       0
       (clim3-ext:baseline (clim3:find-zone zone 0))))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; A paragraph is a sink as well.  It starts a new line by adding a
+;;; newline.
+
+(defmethod clim3-ext:append-text
+    ((sink clim3:paragraph) string start end style color)
+  (append-chars sink string start end style color))
+
+(defmethod clim3-ext:append-zone ((sink clim3:paragraph) zone)
+  (clim3-ext:check-unconnected (list zone))
+  (append-child sink zone))
+
+(defmethod clim3-ext:end-line ((sink clim3:paragraph))
+  (let ((last (find-if (lambda (item) (typep item 'run)) (items sink)
+		       :from-end t)))
+    (append-chars sink (string #\Newline) 0 1
+		  (if (null last) (style sink) (style last))
+		  (if (null last) *default-color* (color last)))))
+
+(defmethod clim3-ext:sink-column ((sink clim3:paragraph))
+  (let ((column 0))
+    (loop for item across (reverse (items sink))
+	  do (if (clim3:zone-p item)
+		 (incf column)
+		 (let ((newline (position #\Newline (chars item) :from-end t)))
+		   (unless (null newline)
+		     (return (+ column (- (length (chars item)) newline 1))))
+		   (incf column (length (chars item)))))
+	  finally (return column))))
+
+(defmethod clim3-ext:clear-sink ((sink clim3:paragraph))
+  (clim3-ext:map-over-children
+   (lambda (zone) (setf (clim3-ext:parent zone) nil))
+   sink)
+  (setf (fill-pointer (items sink)) 0)
+  (setf (column sink) 0)
+  (note-row-changed sink))
+
+(defmethod clim3-ext:sink-defaults ((sink clim3:paragraph))
+  (values (style sink) *default-color*))

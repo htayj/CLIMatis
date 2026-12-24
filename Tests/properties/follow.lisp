@@ -1,6 +1,6 @@
 (cl:in-package #:clim3-properties)
 
-;;; The scroll zone and the word wrapping that the live demos share.
+;;; The scroll zone that the live demos share.
 
 ;;; A row that needs a certain area, so that its height depends on its width.
 ;;; The color is the number of the row, so that the pixels tell which row is
@@ -8,14 +8,21 @@
 
 (defclass area-row (clim3:opaque)
   ((area :initarg :area :accessor area-row-area))
-  (:default-initargs :hsprawl (clim3-sprawl:sprawl 0 0 0)
-                     :vsprawl (clim3-sprawl:sprawl 0 0 0)))
+  (:default-initargs :vsprawl nil))
 
 (defun area-height (area width)
   (floor area (max 1 width)))
 
-(defmethod clim3-demo:fit-row ((row area-row) width)
-  (clim3-demo:set-row-size row width (area-height (area-row-area row) width)))
+(defmethod clim3-ext:compute-height-depends-on-width-p ((row area-row))
+  t)
+
+(defmethod clim3-ext:compute-vsprawl-for-width ((row area-row) width)
+  (let ((height (area-height (area-row-area row) width)))
+    (clim3-sprawl:sprawl height height height)))
+
+(defun grow-row (row area)
+  (incf (area-row-area row) area)
+  (setf (clim3:vsprawl row) nil))
 
 (defun number-color (number)
   (clim3:make-color (/ (ldb (byte 8 16) number) 255)
@@ -46,7 +53,10 @@
 (defstruct follow-model
   (rows '()) (top 0) (width nil) (height 0) (following t) (unseen 0)
   ;; The number and the height of the row that a gesture goes to.
-  (goal nil) (goal-height 0))
+  (goal nil) (goal-height 0)
+  ;; The row at the top of the view when the width changed for the first time
+  ;; since the view was moved, and how much of it was hidden.
+  (anchor nil) (hidden 0))
 
 (defun follow-model-row-height (model row)
   (if (follow-model-width model) (area-height (cdr row) (follow-model-width model)) 0))
@@ -59,7 +69,13 @@
     (setf (follow-model-top model) (min bottom (max 0 top))
           (follow-model-following model) (= (follow-model-top model) bottom))
     (when (follow-model-following model)
-      (setf (follow-model-unseen model) 0))))
+      (setf (follow-model-unseen model) 0
+            (follow-model-anchor model) nil))))
+
+(defun follow-model-move (model top)
+  "Move the view as the user does."
+  (setf (follow-model-anchor model) nil)
+  (follow-model-settle model top))
 
 (defun follow-model-goal-reached-p (model)
   (loop with start = 0
@@ -75,13 +91,13 @@
   "Scroll by DISTANCE, PAUSE seconds after the previous turn of the wheel."
   (cond ((or (follow-model-following model) (minusp distance))
          (setf (follow-model-goal model) nil)
-         (follow-model-settle model (+ (follow-model-top model) distance)))
+         (follow-model-move model (+ (follow-model-top model) distance)))
         (t
          (unless (and (follow-model-goal model) (< pause 1))
            (let ((row (first (last (follow-model-rows model)))))
              (setf (follow-model-goal model) (car row)
                    (follow-model-goal-height model) (follow-model-row-height model row))))
-         (follow-model-settle model (+ (follow-model-top model) distance))
+         (follow-model-move model (+ (follow-model-top model) distance))
          (when (follow-model-goal-reached-p model)
            (unless (follow-model-following model)
              (classify :carried-to-the-bottom))
@@ -99,20 +115,22 @@
 (defun follow-model-change-width (model width)
   (if (or (follow-model-following model) (null (follow-model-rows model)))
       (setf (follow-model-width model) width)
-      (let ((first-visible nil)
-            (hidden 0))
-        (loop with start = 0
-              for row in (follow-model-rows model)
-              when (<= start (follow-model-top model))
-                do (setf first-visible row
-                         hidden (- (follow-model-top model) start))
-              do (incf start (follow-model-row-height model row)))
+      (progn
+        (unless (find (follow-model-anchor model) (follow-model-rows model))
+          (loop with start = 0
+                for row in (follow-model-rows model)
+                when (<= start (follow-model-top model))
+                  do (setf (follow-model-anchor model) row
+                           (follow-model-hidden model) (- (follow-model-top model) start))
+                do (incf start (follow-model-row-height model row))))
         (setf (follow-model-width model) width)
-        (setf (follow-model-top model)
-              (+ (loop for row in (follow-model-rows model)
-                       until (eq row first-visible)
-                       sum (follow-model-row-height model row))
-                 (max 0 (min hidden (1- (follow-model-row-height model first-visible)))))))))
+        (let* ((anchor (follow-model-anchor model))
+               (height (follow-model-row-height model anchor)))
+          (setf (follow-model-top model)
+                (+ (loop for row in (follow-model-rows model)
+                         until (eq row anchor)
+                         sum (follow-model-row-height model row))
+                   (max 0 (min (follow-model-hidden model) (1- height)))))))))
 
 (defun follow-model-draw (model width height)
   (unless (eql width (follow-model-width model))
@@ -201,8 +219,7 @@
                    (:grow
                     (when (follow-model-rows model)
                       (let ((row (clim3:find-zone rows (1- (clim3:zone-count rows)))))
-                        (incf (area-row-area row) (first arguments))
-                        (clim3-demo:refit-row scroller row)
+                        (grow-row row (first arguments))
                         (incf (cdr (first (last (follow-model-rows model))))
                               (first arguments))
                         (setf previous nil))))
@@ -218,15 +235,15 @@
                    (:scroll
                     (setf (follow-model-goal model) nil)
                     (decf (clim3:vpos rows) (first arguments))
-                    (follow-model-settle model (+ (follow-model-top model) (first arguments))))
+                    (follow-model-move model (+ (follow-model-top model) (first arguments))))
                    (:oldest
                     (setf (follow-model-goal model) nil)
                     (setf (clim3:vpos rows) 0)
-                    (follow-model-settle model 0))
+                    (follow-model-move model 0))
                    (:jump
                     (setf (follow-model-goal model) nil)
                     (setf (clim3:vpos rows) most-negative-fixnum)
-                    (follow-model-settle model most-positive-fixnum))
+                    (follow-model-move model most-positive-fixnum))
                    (:resize (setf width (first arguments)
                                   height (second arguments)))
                    (:draw (draw))))
@@ -288,8 +305,7 @@ above the bottom, and with a function that draws and one that appends a row."
                do (holds (< count limit))
                   (unless (zerop count)
                     (let ((row (clim3:find-zone rows (1- (clim3:zone-count rows)))))
-                      (incf (area-row-area row) growth)
-                      (clim3-demo:refit-row scroller row))
+                      (grow-row row growth))
                     (mapc append-row (nth (mod count (length arrivals)) arrivals))
                     (loop while (> (clim3:zone-count rows) scrollback)
                           do (clim3-demo:remove-oldest-row scroller))
@@ -323,49 +339,69 @@ above the bottom, and with a function that draws and one that appends a row."
                     (clim3-demo:scroll-down scroller notch)
                     (holds (= (clim3:vpos rows) expected)))))))))
 
-;;; Word wrapping.
+;;; When the width changes while the view is locked, the line that begins with or
+;;; contains the character at the top left of the view stays at the top, and the
+;;; view is as before when the width is.
 
-(defparameter *wrap-styles*
-  (list (clim3:text-style :free :sans :roman 12)
-        (clim3:text-style :free :fixed :roman 12)
-        (clim3:text-style :free :serif :italic 16)))
+(define-generator gen-words () #'stringp
+  (map (lambda (words) (format nil "~{~a~^ ~}" words))
+       (list (gen-member "a" "of" "width" "the" "paragraph" "sprawl" "iiii")
+             :min-length 1 :max-length 40)))
 
-(define-generator gen-wrap-character () #'characterp
-  (frequency (4 (gen-member #\a #\i #\m #\W #\f #\- #\.))
-             (1 (gen-member #\Space))))
-
-(defproperty wrap.lines-fit-and-lose-nothing
-    ((characters (list (gen-wrap-character) :max-length 400))
-     (style (gen-integer-in 0 2))
-     (width (gen-integer-in 0 300)))
-    (:suite :clim3.properties.follow)
+(defproperty follow.resizing-keeps-the-first-line
+    ((texts (list (gen-words) :min-length 2 :max-length 12))
+     (distance (gen-integer-in 0 600))
+     (widths (list (gen-integer-in 20 300) :min-length 1 :max-length 5)))
+    (:suite :clim3.properties.follow :cost :stateful)
   (let* ((port (make-instance 'test-port))
-         (style (nth style *wrap-styles*))
-         (string (coerce characters 'string))
-         (lines (clim3-demo:wrap-lines port style string width)))
-    (holds (equal string (format nil "~{~A~}" lines)))
-    (holds (consp lines))
-    (loop for (line . more) on lines
-          do (holds (or (<= (length line) 1)
-                        (<= (clim3:text-width port style line) width)))
-             (when more
-               (classify :wrapped)
-               (holds (plusp (length line)))
-               ;; A word is only cut if it does not fit on a line of its own.
-               (holds (or (char= #\Space (char line (1- (length line))))
-                          (not (find #\Space line))))))))
-
-(defproperty wrap.chunks-make-no-difference
-    ((chunks (list (list (gen-wrap-character) :max-length 12) :max-length 40))
-     (style (gen-integer-in 0 2))
-     (width (gen-integer-in 0 300)))
-    (:suite :clim3.properties.follow)
-  (let ((port (make-instance 'test-port))
-        (style (nth style *wrap-styles*))
-        (lines (list "")))
-    (dolist (chunk chunks)
-      (setf lines (clim3-demo:extend-lines port style lines
-                                           (coerce chunk 'string) width)))
-    (holds (equal lines
-                  (clim3-demo:wrap-lines port style
-                                         (format nil "~{~{~A~}~}" chunks) width)))))
+         (clim3:*port* port)
+         (clim3:*key-handler* clim3:*null-key-handler*)
+         (clim3:*button-handler* clim3:*null-button-handler*)
+         (scroller (make-instance 'clim3-demo:follow-scroll))
+         (rows (clim3-demo:rows-of scroller))
+         (paragraphs (loop for text in texts collect (clim3:paragraph text)))
+         (height 30))
+    (loop for paragraph in paragraphs
+          do (clim3-demo:append-row
+              scroller (clim3:hbox* (clim3:hbrick 5) paragraph)))
+    (clim3:connect scroller port)
+    (let ((entry (clim3-framebuffer:find-zone-entry port scroller)))
+      (labels ((draw (width)
+                 (set-test-entry-size entry width height)
+                 (clim3-framebuffer:update-entry entry))
+               ;; The top of each line in the window, with its paragraph and the
+               ;; indices of its first character and of that of the next line.
+               (lines ()
+                 (loop for (paragraph . more) on paragraphs
+                       for top = (+ (clim3:vpos rows) (clim3:offset paragraph))
+                       append
+                       (loop for ((start) next) on (clim3-ext:paragraph-lines
+                                                    paragraph (clim3:width paragraph))
+                             collect (list (+ top (nth-value
+                                                   1 (clim3-ext:paragraph-index-position
+                                                      paragraph start)))
+                                           paragraph start
+                                           (if next (first next) most-positive-fixnum)))))
+               (first-line ()
+                 (find 0 (lines) :key #'first :test #'>= :from-end t)))
+        (draw 150)
+        (setf (clim3:vpos rows) (- distance))
+        (draw 150)
+        (when (clim3-demo:following-p scroller)
+          (discard))
+        (destructuring-bind (vpos paragraph start next) (first-line)
+          (declare (ignore next))
+          (let ((position (clim3:vpos rows)))
+            (dolist (width widths)
+              (draw width)
+              ;; With fewer lines, the end of the text can get into the view.
+              (when (clim3-demo:following-p scroller)
+                (discard))
+              (destructuring-bind (new-vpos new-paragraph new-start new-next)
+                  (first-line)
+                (holds (= new-vpos vpos))
+                (holds (eq new-paragraph paragraph))
+                (holds (and (<= new-start start) (< start new-next)))))
+            (draw 150)
+            (holds (= (clim3:vpos rows) position))))))
+    (clim3:disconnect scroller port)))

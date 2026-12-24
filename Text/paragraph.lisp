@@ -57,14 +57,18 @@
   ((%align :initarg :align :initform :left :reader align)
    ;; The paragraph prefers to be this wide if its lines are longer.
    (%preferred-width :initarg :preferred-width :initform 400
-		     :reader preferred-width)))
+		     :reader preferred-width)
+   ;; The number of additional pixels below each line.
+   (%line-spacing :initarg :line-spacing :initform 0
+		  :reader line-spacing)))
 
 ;;; CONTENTS is either an item or a list of items.  An item is a string, a
 ;;; zone, or a list of a string and the keyword arguments :STYLE and
 ;;; :COLOR.  The style of an item is merged with STYLE.
 (defun clim3:paragraph (contents &key style color (align :left)
-				   (preferred-width 400))
+				   (preferred-width 400) (line-spacing 0))
   (check-type align (member :left :center :right))
+  (check-type line-spacing (integer 0))
   (check-type preferred-width (integer 0))
   (let* ((style (if (null style)
 		    clim3:*default-text-style*
@@ -74,7 +78,8 @@
 	 (paragraph (make-instance 'clim3:paragraph
 		      :style style
 		      :align align
-		      :preferred-width preferred-width)))
+		      :preferred-width preferred-width
+		      :line-spacing line-spacing)))
     (clim3-ext:check-unconnected (remove-if-not #'clim3:zone-p items))
     (flet ((add-string (string &key ((:style item-style)) ((:color item-color)))
 	     (append-chars paragraph string 0 (length string)
@@ -424,17 +429,18 @@
 (defun line-dimensions (paragraph start end first-word end-word)
   (let* ((words (paragraph-words paragraph))
 	 (ascents (words-ascents words))
-	 (depths (words-depths words)))
+	 (depths (words-depths words))
+	 (ascent (words-ascent words))
+	 (depth (words-depth words)))
     (cond ((or (/= start (aref (words-starts words) first-word))
 	       (/= end (aref (words-ends words) (1- end-word))))
-	   (range-dimensions paragraph start end))
-	  ((null ascents)
-	   (values (words-ascent words) (words-depth words)))
-	  (t
+	   (setf (values ascent depth)
+		 (range-dimensions paragraph start end)))
+	  ((not (null ascents))
 	   (loop for word from first-word below end-word
-		 maximize (aref ascents word) into ascent
-		 maximize (aref depths word) into depth
-		 finally (return (values ascent depth)))))))
+		 do (setf ascent (max ascent (aref ascents word))
+			  depth (max depth (aref depths word))))))
+    (values ascent (+ depth (line-spacing paragraph)))))
 
 ;;; Return the height of PARAGRAPH when it is WIDTH pixels wide.
 (defun paragraph-height (paragraph width)
