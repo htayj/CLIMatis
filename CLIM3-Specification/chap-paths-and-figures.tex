@@ -1,0 +1,247 @@
+\chapter{Paths and figures}
+\label{chap-paths-and-figures}
+
+\section{Paths}
+\label{sec-paths}
+
+A \emph{path} is an immutable object that consists of zero or more
+\emph{subpaths}, each of which is a sequence of lines and curves.\mfigPathSegmentsRules{}  The
+coordinates are real numbers.  The horizontal axis points to the right,
+and the vertical axis points downward.  Angles are in radians.  They
+start at the positive horizontal axis and increase toward the positive
+vertical axis, which is clockwise on the screen.
+
+\Defclass {path}
+
+\Defun {make-path} {segments}
+
+Create a path.  \code{segments} is a list of segments, each of which is
+a list of one of the following forms:
+
+\begin{itemize}
+\item \code{(:move x y)} starts a subpath at the point \code{x},
+  \code{y}.
+\item \code{(:line x y)} is a line from the current point.
+\item \code{(:curve x1 y1 x2 y2 x y)} is a cubic Bezier curve from the
+  current point to \code{x}, \code{y}.  The other two points are the
+  control points.
+\item \code{(:arc cx cy rx ry start end)} is a part of the ellipse with
+  the center \code{cx}, \code{cy} and the radii \code{rx} and
+  \code{ry}, from the angle \code{start} to the angle \code{end}.  If
+  there is a current point, then a line connects it to the arc.
+\item \code{(:close)} is a line to the start of the subpath.
+\end{itemize}
+
+An empty list produces an empty path.  An error is signaled if some
+other segment is given, or if a non-empty list begins with a segment
+that is neither a \code{:move} nor an \code{:arc}.
+
+\Defun {line-path} {x1 y1 x2 y2}
+
+\Defun {polyline-path} {points}
+
+\Defun {polygon-path} {points}
+
+Create a path that consists of straight lines.  Each element of
+\code{points} is a \code{cons} of the form \code{(x . y)}.  The path of
+a polygon is closed.
+
+\Defun {rectangle-path} {x1 y1 x2 y2 \key radius}
+
+Create the path of a rectangle.  \code{radius} is the radius of the
+corners.  It is reduced if the rectangle is too small for it.
+
+\Defun {ellipse-path} {cx cy rx ry \key start end}
+
+Create the closed path of an ellipse, or, if \code{start} or
+\code{end} is given, of an open arc.
+
+\Defun {combine-paths} {\rest paths}
+
+Create a path with the subpaths of all of \code{paths}.
+
+\Defun {path-bounds} {path}
+
+Return the left, the top, the right, and the bottom of the smallest
+rectangle that contains \code{path}.  All of them are $0$ if the path
+is empty.
+
+\Defun {path-contains-p} {path x y \key line-style tolerance rule}
+
+Return \emph{true} if the point \code{x}, \code{y} is inside
+\code{path}, or, if \code{line-style} is given, inside a stroke along
+\code{path}.  A point that is at most \code{tolerance} away is inside
+as well.  \code{rule} is \code{:nonzero}, the default, or
+\code{:even-odd}.  It determines what is inside a path that crosses
+itself or that has several subpaths.
+
+\Defgeneric {clim3-ext:path-segments} {path}
+
+Return the segments of \code{path}.  The numbers are of type
+\code{double-float}.  There are no segments of the form \code{:arc},
+and a \code{:move} follows each \code{:close} that is not the last
+segment.
+
+\section{Line styles}
+\label{sec-line-styles}
+
+\Defclass {line-style}
+
+\Defun {line-style} {\key (thickness 1) dashes (dash-phase 0) \newline
+  (joint :miter) (cap :butt)}
+
+Create a line style, which is immutable.\mfigLineStyleStroke{}
+\code{thickness} is a non-negative real number.  \code{dashes} is a
+list of non-negative real lengths of dashes and of the gaps between
+them, starting with a dash; if non-empty, at least one length must be
+positive.  The list is used repeatedly.  The default is the empty list,
+which stands for a solid line.  \code{dash-phase} is the distance from
+the start of the list to the point in it that corresponds to the start
+of a subpath.  \code{joint} is \code{:miter}, \code{:round}, or
+\code{:bevel}.  \code{cap} is \code{:butt}, \code{:round}, or
+\code{:square}.
+
+\Defgeneric {thickness} {line-style}
+
+\Defgeneric {dashes} {line-style}
+
+\Defgeneric {dash-phase} {line-style}
+
+\Defgeneric {joint} {line-style}
+
+\Defgeneric {cap} {line-style}
+
+Return the corresponding component of the line style.
+
+\Defun {clim3-ext:line-style-components} {line-style}
+
+Return a list of the components.  Two line styles that look the same
+have lists that are \code{equal}.
+
+\Defconst {clim3-ext:+miter-limit+}
+
+A miter that would be longer than this number (currently $4$) of times
+the thickness is replaced by a bevel.
+
+A port that paints pixels moves a horizontal or vertical line by at
+most half a pixel, so that its left or upper edge is between pixels.
+Curves that are connected to such a line move with it.
+
+\section{Transformations}
+\label{sec-transformations}
+
+A \emph{transformation} is an immutable object that represents an
+affine transformation of points.\mfigFiguresTransform{}
+
+\Defclass {transformation}
+
+\Defun {make-transformation} {a b c d e f}
+
+Create the transformation that maps the point $x, y$ to the point
+$ax+cy+e, bx+dy+f$.
+
+\Defun {translation} {dx dy}
+
+\Defun {scaling} {sx \optional sy x y}
+
+\Defun {rotation} {angle \optional x y}
+
+Create a transformation.  The point \code{x}, \code{y}, by default the
+origin, stays where it is.  The default of \code{sy} is \code{sx}.
+
+\Defun {fit} {x1 y1 x2 y2 u1 v1 u2 v2}
+
+Create the transformation that maps the point \code{x1}, \code{y1} to
+\code{u1}, \code{v1} and the point \code{x2}, \code{y2} to \code{u2},
+\code{v2} without rotation.  An error is signaled if the first two
+points have a coordinate in common.
+
+\Defun {compose} {\rest transformations}
+
+Return the transformation that applies the last one of
+\code{transformations} first.
+
+\Defun {invert} {transformation}
+
+Return the inverse.  An error of type \code{singular-transformation}
+is signaled if there is none.
+
+\Defcondition {singular-transformation}
+
+\Definitarg {:transformation}
+
+\Defgeneric {transformation} {singular-transformation}
+
+Return the transformation that has no inverse.
+
+\Defun {transform-point} {transformation x y}
+
+Return the coordinates of the transformed point as two values.
+
+\Defun {transform-path} {transformation path}
+
+Return the transformed path.
+
+\section{Figures}
+\label{sec-figures}
+
+A \emph{figure} is a monochrome zone that shows a path.  The
+coordinates are those of the parent.  The zone is as large as its ink,
+and its position is such that the ink is where the coordinates say,
+provided that the parent does not move its children, which is the case
+for \code{bboard}.
+
+\Defclass {figure}
+
+If a subclass of \code{figure} is also a subclass of \code{visit}, and
+the initarg \code{:inside-p} is not given, then the pointer is inside
+the zone when it is inside the path or near the stroke, and the
+bounding box of the zone is expanded on all four sides by
+\code{(ceiling tolerance)}.
+
+\Defun {figure} {path \key ink (filled t) (rule :nonzero) \newline
+  line-style tolerance}
+
+Create a figure.  \code{path} is a path, or a function of a width and a
+height that returns a path in the coordinate system of the zone.  In
+the latter case the zone is elastic.  If \code{filled} is \emph{true},
+then the inside of the path is shown, and otherwise a stroke centered
+on the path (with \code{(line-style)} as the default
+\code{line-style}).  The default ink is black.  \code{tolerance} is the
+distance from the ink at which the pointer is still inside.  The
+default is $0$ if the figure is filled and $3$ otherwise.
+
+\Defun {line} {x1 y1 x2 y2 \key ink line-style tolerance}
+
+\Defun {polyline} {points \key ink line-style tolerance}
+
+\Defun {polygon} {points \key ink (filled t) (rule :nonzero) \newline
+  line-style tolerance}
+
+\Defun {rectangle} {x1 y1 x2 y2 \key ink (filled t) radius \newline
+  line-style tolerance}
+
+\Defun {ellipse} {cx cy rx ry \key ink (filled t) line-style \newline
+  tolerance}
+
+\Defun {circle} {cx cy radius \key ink (filled t) line-style \newline
+  tolerance}
+
+Create a figure.  If \code{filled} is \code{nil}, then the stroke of a
+rectangle or of an ellipse is inside the given bounds.  The zone of a
+dashed rectangle is as large as the rectangle, even if no dash reaches
+one of the sides.  If \code{x2} and \code{y2} are both \code{nil}, then
+the rectangle is elastic and fills its zone.
+
+\Defun {arrow} {x1 y1 x2 y2 \key ink line-style (head-length 10) \newline
+  (head-width 8) from-head (to-head t) tolerance}
+
+Create an arrow from \code{x1}, \code{y1} to \code{x2}, \code{y2},
+rendered as a single filled path so that translucent arrows have
+uniform opacity.  The default is a head at the end only.  Heads are
+made smaller if there is no space for them.
+
+\Defun {figure-contains-p} {figure hpos vpos}
+
+Return \emph{true} if the pixel at \code{hpos}, \code{vpos} in the
+coordinate system of the figure is on its ink or within its tolerance.

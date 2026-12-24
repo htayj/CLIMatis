@@ -116,19 +116,25 @@ a new zone.%
 
 The \code{monochrome} zone is not intended to be instantiated
 directly.  Instead it is meant to be a superclass of other zones that
-use a single color.  
+use a single ink \seesec{sec-inks}.
 
-\Defclass{monochrome}
+\Defclass {monochrome}
 
-\Definitarg{:color}
+\Definitarg {:ink}
 
-\Defgeneric {color} {zone}
+The ink of the zone.  The initarg \code{:color} has the same meaning.
 
-Return the color of a monochrome zone.
+\Defgeneric {ink} {zone}
 
-\Defgeneric {(setf color)} {new-color zone}
+\Defgeneric {(setf ink)} {ink zone}
 
-Change the color of a monochrome zone to \code{new-color}.
+Return or replace the ink of a monochrome zone.
+
+\Defgeneric {(setf color)} {color zone}
+
+Replace the color of the zone.  The zone keeps its opacity.  The
+readers \code{color} and \code{opacity} \seesec{sec-inks} return the
+color and opacity of a monochrome zone.
 
 \subsection{Opaque}
 \label{sec-zones-graphic-opaque}
@@ -203,9 +209,8 @@ This class is a subclass of \code{monochrome}
 
 \Definitarg {:opacity}
 
-\Defgeneric {opacity} {zone}
-
-Return the opacity of a translucent zone.
+The opacity of the translucent zone (returned by \code{opacity}
+\seesec{sec-inks}).
 
 \Defun {translucent} {color opacity}
 
@@ -247,29 +252,38 @@ the completely black color as a value.
 \label{sec-zones-graphic-image}
 
 The \code{image} zone uses an \emph{image} to alter the pixels inside
-it when painted.  An image is a 2-dimensional array of \emph{pixels}.
-A pixel is a color and an opacity value.  The zone is painted using
-the \emph{compose over} color composition operation.  The minimum,
-preferred, and maximum sizes for an image zone are the same as the
-sizes for the image.  The image is considered to be positioned so that
-the upper-left corner of the image coincides with the upper-left
-corner of the zone.  If the zone is smaller than the image in some
-dimension, then the output is clipped by the zone as usual.  If the
-zone is larger than the image in some dimension, the pixels outside
-the image are considered completely transparent.
+it when painted.  An image is stored as a 2-dimensional array of
+\code{(unsigned-byte 32)} integers of the form \code{\#xAARRGGBB} (as
+returned by \code{ink-argb} \seesec{sec-inks}).  The zone is painted
+using the \emph{compose over} color composition operation.  The
+minimum, preferred, and maximum sizes for an image zone are the same
+as the sizes for the image.  The image is considered to be positioned
+so that the upper-left corner of the image coincides with the
+upper-left corner of the zone.  If the zone is smaller than the image
+in some dimension, then the output is clipped by the zone as usual.
+If the zone is larger than the image in some dimension, the pixels
+outside the image are considered completely transparent.
 
-\Defclass{image}
+\Defclass {image}
 
 \Definitarg {:pixels}
 
-A two-dimensional array of pixels.  The first dimension is the height
-of the image and the second dimension is its width.
+A two-dimensional array of inks or \code{(unsigned-byte 32)} integers.
+The first dimension is the height of the image and the second
+dimension is its width.
 
-\Defgeneric {pixels} {zone}
+\Defgeneric {pixels} {image}
 
-Return the image of an image zone.
+Return the image as an array with elements of type
+\code{(unsigned-byte 32)}.
 
-\Defun {image} {pixels}
+\Defun {image} {pixels \key width height}
+
+Create an image zone.  \code{pixels} is a two-dimensional array the
+elements of which are inks or integers as returned by \code{ink-argb}.
+The array is copied.  If \code{width} or \code{height} is given, then
+the image is scaled.  If only one of them is given, then the image
+keeps its proportions.
 
 \subsection{Text}
 \label{sec-zones-graphic-text}
@@ -538,7 +552,7 @@ horizontal size on the child.
 \label{sec-zones-layout-vbox}
 
 The \code{vbox} zone is a zone that arranges its children in a
-vertical box.\mfigBoxLayout{}  It can have an arbitrary number of children, but it is
+vertical box.\mfigBoxLayout[-2.2cm]{}  It can have an arbitrary number of children, but it is
 best suited for a moderate number of children.  When thousands of
 children are needed, the \code{vtree} zone is a better
 choice. \seesec{sec-zones-layout-vtree}
@@ -742,7 +756,7 @@ second dimension is the number of columns.
 \label{sec-zones-layout-table}
 
 A \code{table} zone is a subclass of \code{grid} with spacing between
-its rows and between its columns.\mfigTableLayout{}  When it has its
+its rows and between its columns.\mfigTableLayout[-3.6cm]{}  When it has its
 natural size, each column is at least as wide as its widest cell, and
 each row is at least as high as its highest cell.
 
