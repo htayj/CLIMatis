@@ -143,3 +143,108 @@ edge of what was modified, or NIL if nothing was."
           (holds (>= (clim3:width zone)
                      (clim3:text-width port (aref *text-styles* style) text))))))
     (clim3:disconnect root port)))
+
+;;; Text styles. A partial style is a list of a family, a face and a size.
+
+(defparameter *style-families* '(nil :sans :serif :fixed "Camfer" "FreeSerif"))
+
+(defparameter *style-faces*
+  '(nil :roman :bold :oblique :italic (:bold :oblique) (:italic :bold)))
+
+(defparameter *style-sizes* '(nil :smaller :larger 12 5 11/2 200 3 250 13.7))
+
+(defun style-list-p (list full)
+  (destructuring-bind (family face size) list
+    (and (member family *style-families* :test #'equal)
+         (member face *style-faces* :test #'equal)
+         (member size *style-sizes*)
+         (or (not full) (and family face (realp size)))
+         t)))
+
+(define-generator gen-partial-style () (lambda (value) (style-list-p value nil))
+  (tuple (apply #'gen-member *style-families*) (apply #'gen-member *style-faces*)
+         (apply #'gen-member *style-sizes*)))
+
+(define-generator gen-full-style () (lambda (value) (style-list-p value t))
+  (tuple (apply #'gen-member (remove nil *style-families*))
+         (apply #'gen-member (remove nil *style-faces*))
+         (apply #'gen-member (remove-if-not #'realp *style-sizes*))))
+
+(defun make-style (list)
+  (apply #'clim3:make-text-style list))
+
+(defun style-list (style)
+  (list (clim3:family style) (clim3:face style) (clim3:size style)))
+
+(defproperty text.merging-styles
+    ((partial (gen-partial-style)) (default (gen-full-style)))
+    (:suite :clim3.properties.text)
+  (let* ((style (make-style partial))
+         (default (make-style default))
+         (merged (clim3:merge-text-styles style default)))
+    (holds (every #'identity (style-list merged)))
+    (holds (realp (clim3:size merged)))
+    (holds (eq merged (clim3:merge-text-styles merged default)))
+    (holds (eq default (clim3:merge-text-styles default merged)))
+    (loop for component in (style-list style)
+          for default in (style-list default)
+          for result in (style-list merged)
+          do (holds (cond ((null component) (equal result default))
+                          ((eq component :smaller) (<= result default))
+                          ((eq component :larger) (<= default result))
+                          (t (equal result component)))))))
+
+(defproperty text.merging-with-a-partial-style-is-idempotent
+    ((a (gen-partial-style)) (b (gen-partial-style)))
+    (:suite :clim3.properties.text)
+  (let* ((default (make-style b))
+         (merged (clim3:merge-text-styles (make-style a) default)))
+    (holds (eq merged (clim3:merge-text-styles merged default)))))
+
+(defproperty text.smaller-and-larger-are-inverses
+    ((points (gen-integer-in 6 166)) (thirds (gen-integer-in 0 2)))
+    (:suite :clim3.properties.text)
+  (let ((style (clim3:make-text-style :sans :roman (+ points (/ thirds 3)))))
+    (flet ((resize (style how)
+             (clim3:merge-text-styles (clim3:make-text-style nil nil how) style)))
+      (holds (< (clim3:size (resize style :smaller)) (clim3:size style)
+                (clim3:size (resize style :larger))))
+      (holds (eq style (resize (resize style :smaller) :larger)))
+      (holds (eq style (resize (resize style :larger) :smaller))))))
+
+(defproperty text.equal-styles-are-identical
+    ((a (gen-partial-style)) (b (gen-partial-style)))
+    (:suite :clim3.properties.text)
+  (let ((style-a (make-style a)) (style-b (make-style b)))
+    (holds (eq (eq style-a style-b) (clim3:text-style-equal style-a style-b)))
+    (holds (eq (equal (style-list style-a) (style-list style-b))
+               (eq style-a style-b)))
+    (holds (eq style-a (make-style (copy-tree a))))))
+
+(defproperty text.every-style-has-a-font
+    ((style (gen-partial-style)) (default (gen-full-style)))
+    (:suite :clim3.properties.text)
+  (let* ((port (make-instance 'test-port))
+         (style (make-style style))
+         (clim3:*default-text-style* (make-style default))
+         (font (clim3-ext:text-style-font port style)))
+    (holds (eq font (clim3-ext:text-style-font
+                     port (clim3:merge-text-styles style))))
+    (holds (plusp (clim3:text-width port style "a")))))
+
+(defproperty text.missing-family-is-replaced
+    ((generic (gen-member :sans :serif :fixed)) (face (gen-integer-in 1 6)))
+    (:suite :clim3.properties.text)
+  (let ((port (make-instance 'test-port))
+        (face (elt *style-faces* face))
+        (clim3-fonts::*font-families* clim3-fonts::*font-families*))
+    (clim3-ext:register-font-family port "No Such Font" :generic generic
+                                    :files '((:roman "no-such-font.ttf")))
+    (unwind-protect
+         (flet ((width (family)
+                  (clim3:text-width port (clim3:make-text-style family face 12)
+                                    "The quick brown fox")))
+           (holds (= (width "no such font") (width generic)))
+           (holds (handler-case (progn (width "Not Registered") nil)
+                    (error () t))))
+      (clrhash clim3-fonts::*fonts*))))

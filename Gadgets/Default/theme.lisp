@@ -11,7 +11,7 @@
    :raise-border-opacity 0.3
    :sink-border-thickness 2
    :sink-border-opacity 0.3
-   :gadget-text-style (clim3:text-style :free :sans :roman 12)
+   :gadget-text-style (clim3:make-text-style nil nil nil)
    :gadget-text-color (clim3:make-color 0.0 0.0 0.0)
    :icon-border-thickness 5
    :vscrollbar-class 'vscrollbar

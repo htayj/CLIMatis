@@ -106,3 +106,25 @@
     (:suite :clim3.properties.text :function clim3-fonts:text-prefix-length)
   (lambda (font string width)
     (min (length string) (1+ (call-original font string width)))))
+
+(define-planted-defect text.relative-size-is-not-resolved
+    (:suite :clim3.properties.text :function clim3-text-style::merge-sizes)
+  (lambda (size default)
+    (or size default)))
+
+(define-planted-defect text.size-limit-changes-a-small-size
+    (:suite :clim3.properties.text :function clim3-text-style::smaller-size)
+  (lambda (size)
+    (max clim3-text-style::*minimum-size*
+         (/ size clim3-text-style::*size-factor*))))
+
+(define-planted-defect text.face-order-is-significant
+    (:suite :clim3.properties.text :function clim3-text-style::canonical-face)
+  (lambda (face) face))
+
+(define-planted-defect text.missing-family-has-no-font
+    (:suite :clim3.properties.text :function clim3-fonts::candidate-families)
+  (lambda (family)
+    (if (stringp family)
+        (list (first (call-original family)))
+        (call-original family))))

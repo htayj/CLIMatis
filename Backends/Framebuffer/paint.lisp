@@ -167,7 +167,7 @@
 (defmethod clim3-ext:paint-text
     ((port framebuffer-port) text text-style color)
   (font-instance-paint-text
-   port text (clim3-fonts:text-style-to-font text-style) color))
+   port text (clim3-ext:text-style-font port text-style) color))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;

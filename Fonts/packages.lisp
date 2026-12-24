@@ -1,6 +1,7 @@
 (defpackage #:clim3-fonts
   (:use #:common-lisp)
   (:export #:text-style-to-font
+           #:register-font-family
            #:ascent
            #:descent
            #:find-glyph

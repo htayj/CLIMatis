@@ -205,6 +205,27 @@
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
+;;; Generic function TEXT-STYLE-FONT.
+;;;
+;;; Take a port and a text style, and return the object that the port
+;;; uses to draw text in that style.  The components that the text
+;;; style does not specify are those of *DEFAULT-TEXT-STYLE*.
+
+(defgeneric clim3-ext:text-style-font (port text-style))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Generic function REGISTER-FONT-FAMILY.
+;;;
+;;; Make it possible to use NAME as the family of a text style on
+;;; PORT.  FILES is a list of elements of the form (FACE FILENAME), and
+;;; GENERIC is the generic family that takes the place of the font
+;;; family when it lacks a face or is not installed.
+
+(defgeneric clim3-ext:register-font-family (port name &key files generic))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
 ;;; Generic function STANDARD-KEY-DECODER.
 ;;;
 

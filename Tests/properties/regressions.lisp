@@ -83,3 +83,18 @@
 
 (define-regression text.painting-does-not-clip.blank
   text.painting-does-not-clip 4 " ")
+
+(define-regression text.merging-styles.relative-size
+  text.merging-styles (nil nil :smaller) (:sans :roman 12))
+
+(define-regression text.merging-styles.below-the-minimum
+  text.merging-styles (nil nil :smaller) (:sans :roman 3))
+
+(define-regression text.every-style-has-a-font.order-of-face
+  text.every-style-has-a-font (:serif (:italic :bold) 12) (:sans :roman 12))
+
+(define-regression text.missing-family-is-replaced.roman
+  text.missing-family-is-replaced :serif 1)
+
+(define-regression text.every-style-has-a-font.small-camfer
+  text.every-style-has-a-font ("Camfer" nil 3) (:sans :roman 12))

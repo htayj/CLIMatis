@@ -86,7 +86,10 @@
    #:null-button-handler
    #:*null-button-handler*
    #:text-style
-   #:foundry
+   #:make-text-style
+   #:merge-text-styles
+   #:text-style-equal
+   #:*default-text-style*
    #:family
    #:face
    #:size
@@ -186,5 +189,7 @@
    #:standard-button-decoder
    #:*input-context*
    #:register-display-server
+   #:text-style-font
+   #:register-font-family
    #:*command-table*
    ))
