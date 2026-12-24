@@ -121,7 +121,7 @@
       (clim3:vbrick 8)
       (make-pad demo)
       (clim3:vbrick 8)
-      (vsnug (position-wrap demo))))
+      (clim3:vsnug (position-wrap demo))))
     (clim3:hbrick 16)
     (clim3:sponge
      (clim3:vbox*

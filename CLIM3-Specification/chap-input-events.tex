@@ -314,7 +314,12 @@ supply a method on \code{enter} that calls \code{attention}.
 This generic function is called in order to make a zone insensitive to
 pointer clicks.  The argument should be an instance of
 \code{clickable}.  The class \code{clickable} supplies a method on
-this generic function that restores the original button handler.
+this generic function that restores the button handler that was in
+effect when \code{attention} was called.  If \code{attention} has not
+been called since the zone was created or since the last call to
+\code{at-ease}, then the method does nothing.  This is the case when
+the pointer leaves a \code{presentation} or an \code{action} that was
+not active when the pointer entered it.
 
 If the application wants a zone to become insensitive to pointer clicks
 when the pointer leaves the zone, then it should make the zone a

@@ -29,23 +29,44 @@
 ;;; any size.
 (defgeneric make-zone (demo))
 
-;;; Return the action that KEYSTROKE stands for, or NIL if it does not
-;;; stand for any.  This function is not called for the keystroke
-;;; (#\Esc), nor while an argument of a command is being acquired.
-(defgeneric keystroke-action (demo keystroke))
+;;; This function is called when VIEW is shown in a window.  A demo that
+;;; has threads starts them here.
+(defgeneric start-activity (view)
+  (:method (view) (declare (ignore view)) nil))
 
-(defmethod keystroke-action ((demo demo) keystroke)
-  (second (assoc keystroke (keystrokes demo) :test #'equal)))
+;;; This function is called when VIEW is no longer shown, because the
+;;; user went elsewhere, or because the window is closed.  When it
+;;; returns, no thread of VIEW is left.  It can be called several times
+;;; in a row, and also if START-ACTIVITY was not called.
+(defgeneric stop-activity (view)
+  (:method (view) (declare (ignore view)) nil))
+
+;;; Return the action that KEYSTROKE stands for, or NIL if it does not
+;;; stand for any.  This function is only called for a keystroke that
+;;; is not in the command table of VIEW.
+(defgeneric keystroke-action (view keystroke))
+
+(defmethod keystroke-action (view keystroke)
+  (declare (ignore view keystroke))
+  nil)
+
+;;; The commands that are available in every demo.
+(defparameter *common-command-table*
+  (clim3:make-command-table
+   :commands '(back quit)
+   :keystrokes '((((#\Esc)) back))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
 ;;; The registry.
 
-(defparameter *groups*
-  '((:layout "Layout")
-    (:graphics "Graphics")
-    (:input "Input")
-    (:games "Games")))
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defparameter *groups*
+    '((:layout "Layout")
+      (:graphics "Graphics")
+      (:input "Input")
+      (:games "Games")
+      (:live "Live"))))
 
 ;;; The names of the demo classes, in the order of definition.
 (defvar *demos* '())
@@ -60,17 +81,6 @@
 (defun demo-prototype (name)
   (allocate-instance (find-class name)))
 
-(eval-when (:compile-toplevel :load-toplevel :execute)
-  (defun check-demo-definition (name group commands keystrokes)
-    (unless (member group '(:layout :graphics :input :games))
-      (error "The group ~s of the demo ~s does not exist." group name))
-    (loop for (nil action) in keystrokes
-	  for command = (if (consp action) (first action) action)
-	  do (unless (member command (list* 'back 'quit commands))
-	       (error "A keystroke of the demo ~s uses the command ~s ~
-		       which is not one of its commands."
-		      name command)))))
-
 ;;; Define a class NAME that is a subclass of DEMO, and add it to the
 ;;; demos that the launcher shows.  SLOTS is a list of slot specifiers
 ;;; as for DEFCLASS.  COMMANDS is a list of names of commands to which
@@ -81,13 +91,18 @@
 (defmacro define-demo (name slots
 		       &key (title (string-capitalize name)) group
 			 documentation commands keystrokes)
-  (check-demo-definition name group commands keystrokes)
+  (unless (member group *groups* :key #'first)
+    (error "The group ~s of the demo ~s does not exist." group name))
   `(progn
      (defclass ,name (demo)
        ,slots
        (:default-initargs
-	:command-table (make-instance 'clim3:list-command-table
-			 :command-names '(,@commands back quit)))
+	:command-table (load-time-value
+			(clim3:make-command-table
+			 :commands ',commands
+			 :inherit-from (list *common-command-table*)
+			 :keystrokes ',(loop for (keystroke action) in keystrokes
+					     collect `((,keystroke) ,action)))))
        ,@(if (null documentation) '() `((:documentation ,documentation))))
      (defmethod title ((demo ,name)) ,title)
      (defmethod group ((demo ,name)) ,group)

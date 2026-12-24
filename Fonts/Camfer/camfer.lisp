@@ -3726,7 +3726,9 @@
 
 (defun make-font (size resolution)
   (let* ((pixel-size (round (/ (* size resolution) 72)))
-	 (ascent (max 4 pixel-size))
+	 ;; The paths of some glyphs are degenerate when the ascent is
+	 ;; smaller than this.
+	 (ascent (max 7 pixel-size))
 	 (stroke-width (max 1 (round (* ascent 0.08))))
 	 (font (make-instance 'font
 		 :ascent ascent

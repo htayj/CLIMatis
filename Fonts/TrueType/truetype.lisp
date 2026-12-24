@@ -149,6 +149,37 @@
    ;; values between 0 and 1.
    (%mask :initarg :mask :reader mask)))
 
+;;; The smallest opacity that is visible.  A framebuffer port does not
+;;; paint anything for an opacity that is smaller than this.
+(defparameter *minimum-opacity* 0.002)
+
+;;; Return the first column, the column after the last one, the first
+;;; row, and the row after the last one of the smallest rectangle that
+;;; contains every visible pixel of MASK, or 0 four times if there are
+;;; no visible pixels.
+(defun ink-bounds (mask)
+  (destructuring-bind (height width) (array-dimensions mask)
+    (let ((left width) (right 0) (top height) (bottom 0))
+      (dotimes (row height)
+	(dotimes (column width)
+	  (unless (< (aref mask row column) *minimum-opacity*)
+	    (setf left (min left column)
+		  right (max right (1+ column))
+		  top (min top row)
+		  bottom (max bottom (1+ row))))))
+      (if (zerop right)
+	  (values 0 0 0 0)
+	  (values left right top bottom)))))
+
+(defun crop-mask (mask left right top bottom)
+  (let ((result (make-array (list (- bottom top) (- right left))
+			    :element-type (array-element-type mask))))
+    (loop for row from top below bottom
+	  do (loop for column from left below right
+		   do (setf (aref result (- row top) (- column left))
+			    (aref mask row column))))
+    result))
+
 (defun instantiate-glyph (units/em glyph point-size resolution)
   (let* ((scale-factor (coerce (/ (* point-size resolution 1/72) units/em) 'double-float))
 	 (contours (create-contours (zpb-ttf:contours glyph)))
@@ -156,16 +187,17 @@
 	 (scaled-contours (loop for contour in flipped-contours
 				collect (scale-contour contour scale-factor)))
 	 (polygons (mapcar #'interpolate-contour scaled-contours))
-	 (advance-width (ceiling (* scale-factor (zpb-ttf:advance-width glyph)))))
+	 (advance-width (round (* scale-factor (zpb-ttf:advance-width glyph)))))
     (multiple-value-bind (mask min-x min-y)
 	(if (null polygons)
 	    (values (make-array '(0 0)) 0 0)
 	    (clim3-rendering:render-polygons polygons))
-      (make-instance 'glyph-instance
-		     :x-offset min-x
-		     :y-offset min-y
-		     :advance-width advance-width
-		     :mask mask))))
+      (multiple-value-bind (left right top bottom) (ink-bounds mask)
+	(make-instance 'glyph-instance
+		       :x-offset (+ min-x left)
+		       :y-offset (+ min-y top)
+		       :advance-width advance-width
+		       :mask (crop-mask mask left right top bottom))))))
 
 (defclass font-instance ()
   ((%font-loader :initarg :font-loader :reader font-loader)

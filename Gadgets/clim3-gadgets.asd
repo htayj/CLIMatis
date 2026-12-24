@@ -14,4 +14,5 @@
    (:file "raise-sink")
    (:file "button")
    (:file "butcon")
-   (:file "text")))
+   (:file "text")
+   (:file "borders")))

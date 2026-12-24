@@ -16,8 +16,8 @@ For that reason, each backend must supply methods specialized for its
 class of ports on the following generic functions:
 
 \begin{itemize}
-\item \code{make-port}, \code{connect}, \code{disconnect}, and
-  \code{event-loop}.
+\item \code{make-port}, \code{connect}, \code{disconnect},
+  \code{event-loop}, and \code{call-in-event-loop}.
 \item \code{clim3-ext:notify-child-hsprawl-changed},
   \code{clim3-ext:notify-child-vsprawl-changed},
   \code{clim3-ext:notify-child-position-changed}, and
@@ -31,11 +31,13 @@ class of ports on the following generic functions:
 
 A backend that subclasses \code{clim3-framebuffer:framebuffer-port}
 \seesec{sec-ports-framebuffer} inherits default methods for
-\code{connect}, \code{disconnect}, \code{clim3-ext:repaint}, the four
-\code{notify-child-*} generic functions, text dimensions, clipping,
-and painting, and therefore only needs to supply \code{make-port},
-\code{event-loop}, the two input decoders, and the framebuffer
-zone-entry generic functions.
+\code{connect}, \code{disconnect}, \code{call-in-event-loop},
+\code{clim3-ext:repaint}, the four \code{notify-child-*} generic
+functions, text dimensions, clipping, and painting, and therefore only
+needs to supply \code{make-port}, \code{event-loop}, the two input
+decoders, and the framebuffer zone-entry generic functions (a backend
+with its own event queue may also specialize \code{call-in-event-loop}
+directly).
 
 The event loop of a port is responsible for calling
 \code{handle-key-press}, \code{handle-key-release},
@@ -183,6 +185,14 @@ Signal the condition \code{close-requested} with \code{:zone} and
 from the port and invoke the \code{abort} restart.
 \seesec{sec-connecting}
 
+\Defun {clim3-framebuffer:call-posted-function} {port}
+
+Remove and call the oldest function queued on \code{port} by the
+default method on \code{call-in-event-loop}, returning \emph{true} if
+a function was called and \code{nil} if the queue is empty.  A backend
+that keeps an event queue of its own may specialize
+\code{call-in-event-loop} instead of calling this function.
+
 \section{Text dimensions}
 \label{sec-ports-text}
 
@@ -198,6 +208,10 @@ Return the descent of the text style on the port, i.e., the largest
 number of pixels below the baseline of any of the characters in the
 text style.
 
+The baseline is itself a row of pixels, which belongs neither to the
+ascent nor to the descent.\mfigDemoText{}  The height of a line of text is therefore
+one more than the sum of the ascent and the descent of the text style.
+
 \Defgeneric {text-width} {port text-style string}
 
 Return the width of \code{string} in the text style on the port,
@@ -206,7 +220,9 @@ i.e., the number of horizontal pixels required to draw it.
 \Defgeneric {text-prefix-length} {port text-style string width}
 
 Return the length of the longest prefix of \code{string} that fits in
-\code{width} pixels in the text style on the port.
+\code{width} pixels in the text style on the port.  The return value
+is a number of characters.  The width of a prefix is the one that
+\code{text-width} returns for it.
 
 \Defgeneric {text-ascent} {port text-style string}
 

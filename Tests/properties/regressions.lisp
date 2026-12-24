@@ -37,6 +37,15 @@
 (define-regression mailbox.matches-model.pin-1
   mailbox.matches-model ((:push :resize 1 0) (:push :resize 1 0)))
 
+(define-regression mailbox.matches-model.motion-behind-a-function
+  mailbox.matches-model ((:push :motion 1 0) (:push :call 0 0) (:push :motion 1 1)))
+
+(define-regression calls.are-made-once-and-in-order.exit
+  calls.are-made-once-and-in-order :sdl ((:post :throw) (:post :return) (:run)))
+
+(define-regression calls.do-not-starve-the-display.pin-1
+  calls.do-not-starve-the-display (3 0 20))
+
 (define-regression pointer.disconnecting-leaves-the-zone.pin-1
   pointer.disconnecting-leaves-the-zone (:probe 0) ((:move 0 0)))
 
@@ -55,16 +64,16 @@
   render.matches-reference (:bboard ((-5 0 (:brick 5 1 (:opaque 0))))) 1 1)
 
 (define-regression sprawl.tree-offsets.off-screen sprawl.tree-offsets
-  ((1 0) (7 0)) -7)
+  :vertical ((1 0) (7 0)) -7)
 
 (define-regression sprawl.tree-offsets-after-changes.insert
-  sprawl.tree-offsets-after-changes (1 1 1) ((:insert 5 0)))
+  sprawl.tree-offsets-after-changes :vertical (1 1 1) ((:insert 5 0)))
 
 (define-regression sprawl.tree-offsets-after-changes.delete
-  sprawl.tree-offsets-after-changes (1 2 3 4 5) ((:delete 0 4)))
+  sprawl.tree-offsets-after-changes :vertical (1 2 3 4 5) ((:delete 0 4)))
 
 (define-regression sprawl.tree-offsets-after-changes.change
-  sprawl.tree-offsets-after-changes (1 1 1) ((:change 5 0)))
+  sprawl.tree-offsets-after-changes :vertical (1 1 1) ((:change 5 0)))
 
 (define-regression render.paths-stay-inside-the-clipping-region.scrolled
   render.paths-stay-inside-the-clipping-region -10 -10)
@@ -151,3 +160,246 @@
 
 (define-regression stroke.alignment-keeps-directions.small
   stroke.alignment-keeps-directions 0 0 4 4 1 1)
+
+(define-regression children.parents-agree-with-children.taken
+  children.parents-agree-with-children ((:set 0 (0)) (:set 1 (0)) (:set 1 (15 14))))
+
+(define-regression children.parents-agree-with-children.refused-row
+  children.parents-agree-with-children
+  ((:insert 0 3 0) (:insert 0 4 1) (:insert 0 3 0)))
+
+(define-regression children.parents-agree-with-children.refused-constructor
+  children.parents-agree-with-children ((:set 0 (9)) (:construct 0 (10))))
+
+(define-regression children.sprawls-equal-those-of-a-new-hierarchy.bboard
+  children.sprawls-equal-those-of-a-new-hierarchy ((:set 3 (5)) (:resize 1 20)))
+
+(define-regression children.staying-children-are-left-alone.same
+  children.staying-children-are-left-alone :hbox (1 2) (2 1))
+
+(define-regression children.replacing-a-row-is-cheap.pin-1
+  children.replacing-a-row-is-cheap 100 (50))
+
+(define-regression children.motion-zones-work-in-a-new-window.reconnected
+  children.motion-zones-work-in-a-new-window (:reconnect))
+
+(define-regression children.motion-zones-work-in-a-new-window.moved
+  children.motion-zones-work-in-a-new-window (:move))
+
+(define-regression sprawl.tree-offsets.horizontal sprawl.tree-offsets
+  :horizontal ((1 0) (7 0)) -7)
+
+(define-regression sprawl.tree-rows-fill-the-tree.wide sprawl.tree-rows-fill-the-tree
+  :vertical (((:sprawl 10 0 0) (:sprawl 5 0 0)) ((:sprawl 20 0 0) (:sprawl 5 0 0)))
+  30 40)
+
+(define-regression sprawl.tree-rows-fill-the-tree.one-row sprawl.tree-rows-fill-the-tree
+  :horizontal (((:sprawl 10 0 0) (:sprawl 5 0 0))) 5 40)
+
+(define-regression borders.outline-paints-a-band.thick
+  borders.outline-paints-a-band 6 1 11 30)
+
+(define-regression borders.outline-paints-a-band.thin
+  borders.outline-paints-a-band 2 1 9 7)
+
+(define-regression borders.framed-content-gets-the-rest.elastic
+  borders.framed-content-gets-the-rest
+  (:sprawl 0 60 nil) (:sprawl 0 40 nil) 3 2 t 40 30)
+
+(define-regression borders.shadow-is-beside-the-content.pin-1
+  borders.shadow-is-beside-the-content (:sprawl 9 0 0) (:sprawl 9 0 0) 4 2 20 15)
+
+(define-regression borders.label-has-its-natural-size.long-label
+  borders.label-has-its-natural-size (:sprawl 20 0 0) (:sprawl 10 0 0) 50 8 :top 0)
+
+(define-regression borders.new-theme-is-shown.pin-1
+  borders.new-theme-is-shown 1 2 3 3)
+
+(define-regression borders.shadow-is-beside-the-content.empty
+  borders.shadow-is-beside-the-content (:sprawl 0 0 0) (:sprawl 0 0 0) 1 1 2 1)
+
+(define-regression tables.cells-are-where-a-reference-puts-them.unequal-widths
+  tables.cells-are-where-a-reference-puts-them
+  (((:sprawl 8 0 0) (:sprawl 10 0 0)) ((:sprawl 140 0 0) (:sprawl 10 0 0)))
+  ((:right 0)) nil 8 2)
+
+(define-regression tables.columns-fill-the-table.pin-1
+  tables.columns-fill-the-table
+  (((:sprawl 8 0 0) (:sprawl 10 0 0)) ((:sprawl 20 0 0) (:sprawl 10 0 0)))
+  ((:left 0) (:fill 30)) 8 2 100 50)
+
+(define-regression tables.refused-table-changes-nothing.connected
+  tables.refused-table-changes-nothing 2 2 3 :connected)
+
+(define-regression tables.refused-table-changes-nothing.twice
+  tables.refused-table-changes-nothing 2 2 1 :twice)
+
+(define-regression tables.items-fill-one-row-after-the-other.pin-1
+  tables.items-fill-one-row-after-the-other (5 20 10 7 3) 2 8 2)
+
+(define-regression follow.matches-model.locked follow.matches-model
+  ((:append 900) (:append 900) (:append 900) (:draw) (:scroll -20) (:draw)
+   (:append 60) (:draw) (:remove) (:draw)))
+
+(define-regression wrap.chunks-make-no-difference.pin-1 wrap.chunks-make-no-difference
+  ((#\a) (#\a)) 0 100)
+
+(define-regression command.missing-arguments-are-acquired.bare-name
+  command.missing-arguments-are-acquired probe-one nil t)
+
+(define-regression command.missing-arguments-are-acquired.optional
+  command.missing-arguments-are-acquired probe-one (1 2) nil)
+
+(define-regression command.missing-arguments-are-acquired.asked-optional
+  command.missing-arguments-are-acquired probe-none (:ask) nil)
+
+(define-regression command.loop-continues-after-abort.pin-1
+  command.loop-continues-after-abort (probe-abort probe-none))
+
+(define-regression command-table.names-match-model.two-paths
+  command-table.names-match-model
+  ((:standard (undo) nil nil nil) (:standard nil (0) nil nil)
+   (:standard nil (0) nil nil) (:standard nil (1 2) nil nil)))
+
+(define-regression command-table.keystrokes-match-model.inherited
+  command-table.keystrokes-match-model
+  ((:standard (undo) nil ((((#\s)) undo)) nil) (:standard nil (0) nil nil))
+  ((#\s)))
+
+(define-regression command-table.keystrokes-match-model.action-hides-sequence
+  command-table.keystrokes-match-model
+  ((:standard (undo redo) nil ((((#\s) (#\s)) undo)) nil)
+   (:standard nil (0) ((((#\s)) redo)) nil))
+  ((#\s) (#\s)))
+
+(define-regression command-table.keystrokes-match-model.sequence-hides-action
+  command-table.keystrokes-match-model
+  ((:standard (undo redo) nil ((((#\s)) undo)) nil)
+   (:standard nil (0) ((((#\s) (#\s)) redo)) nil))
+  ((#\s)))
+
+(define-regression command-table.keystrokes-match-model.nearest-table-wins
+  command-table.keystrokes-match-model
+  ((:standard (undo redo) nil ((((#\s)) undo)) nil)
+   (:standard nil (0) ((((#\s)) redo)) nil)
+   (:standard nil (0) nil nil))
+  ((#\s)))
+
+(define-regression command-table.menu-matches-model.two-paths
+  command-table.menu-matches-model
+  ((:standard (undo) nil nil (("One" undo))) (:standard nil (0) nil nil)
+   (:standard nil (0) nil nil) (:standard nil (0 1) nil nil)))
+
+(define-regression command-table.mistakes-are-refused.pin-1
+  command-table.mistakes-are-refused
+  ((:standard nil nil nil nil)) ((#\s)) nil undo)
+
+(define-regression key-processor.actions-match-model.sequence
+  key-processor.actions-match-model
+  ((:standard (undo) nil ((((#\s) (#\s)) undo)) nil))
+  ((:key (#\s)) (:key nil) (:key (#\s)) (:key (#\s)) (:key (#\s))))
+
+(define-regression key-processor.actions-match-model.unbound
+  key-processor.actions-match-model
+  ((:standard (undo) nil ((((#\s) (#\s)) undo)) nil))
+  ((:key (#\s)) (:key (#\x :control)) (:key (#\s))))
+
+(define-regression key-processor.actions-match-model.other-source
+  key-processor.actions-match-model
+  ((:standard (undo) nil ((((#\s) (#\s)) undo)) nil))
+  ((:key (#\s)) (:other) (:key (#\s))))
+
+(define-regression key-processor.actions-match-model.argument
+  key-processor.actions-match-model
+  ((:standard (undo) nil ((((#\s)) undo)) nil))
+  ((:argument-key (#\s)) (:argument-key (#\Esc))))
+
+(define-regression key-processor.disabled-commands-do-not-run.pin-1
+  key-processor.disabled-commands-do-not-run
+  ((:disable probe-a) (:key probe-a) (:click probe-a) (:supply probe-a)
+   (:enable probe-a) (:click probe-a) (:disable probe-a) (:press)))
+
+(define-regression application.runs-and-exits-like-model.close-while-asking
+  application.runs-and-exits-like-model ((:ask 0) (:close 0)) nil nil)
+
+(define-regression application.runs-and-exits-like-model.veto
+  application.runs-and-exits-like-model
+  ((:close 0) (:run 0) (:quit 0) (:run 0) (:exit 0)) (2) nil)
+
+(define-regression application.runs-and-exits-like-model.failure
+  application.runs-and-exits-like-model ((:fail 0) (:run 0) (:exit 0)) nil t)
+
+(define-regression application.runs-and-exits-like-model.unhandled-failure
+  application.runs-and-exits-like-model ((:fail 0) (:run 0) (:exit 0)) nil nil)
+
+(define-regression application.runs-and-exits-like-model.leave-both
+  application.runs-and-exits-like-model
+  ((:nest 0) (:nest 0) (:close 1) (:run 0) (:close 0)) (0 1) nil)
+
+(define-regression follow.gesture-reaches-the-bottom.pin-1
+  follow.gesture-reaches-the-bottom
+  (400 400 400) 60 20 (1/2) ((900)) 0 30)
+
+(define-regression follow.slow-scrolls-move-by-one-notch.pin-1
+  follow.slow-scrolls-move-by-one-notch
+  (400 400 400) 60 20 1 (nil (900) (900) (900)))
+
+(define-regression text.painting-does-not-clip.overhang
+  text.painting-does-not-clip 1 "f")
+
+(define-regression text.widths-add-up.overhang
+  text.widths-add-up 0 "f" "i")
+
+(define-regression text.positions-are-widths-of-prefixes.kerning
+  text.positions-are-widths-of-prefixes 4 "xo")
+
+(define-regression text.prefix-is-the-longest-that-fits.nothing-fits
+  text.prefix-is-the-longest-that-fits 0 "a" 0)
+
+(define-regression text.painting-does-not-clip.blank
+  text.painting-does-not-clip 4 " ")
+
+(define-regression text.merging-styles.relative-size
+  text.merging-styles (nil nil :smaller) (:sans :roman 12))
+
+(define-regression text.merging-styles.below-the-minimum
+  text.merging-styles (nil nil :smaller) (:sans :roman 3))
+
+(define-regression text.every-style-has-a-font.order-of-face
+  text.every-style-has-a-font (:serif (:italic :bold) 12) (:sans :roman 12))
+
+(define-regression text.missing-family-is-replaced.roman
+  text.missing-family-is-replaced :serif 1)
+
+(define-regression text.every-style-has-a-font.small-camfer
+  text.every-style-has-a-font ("Camfer" nil 3) (:sans :roman 12))
+
+(define-regression edit.commands-match-the-model.joined-kills
+  edit.commands-match-the-model "ab ab a"
+  (:beginning-of-buffer :kill-word :kill-word :yank :yank))
+
+(define-regression edit.commands-match-the-model.goal-column
+  edit.commands-match-the-model #.(format nil "ab~%~%ab") (:previous-line :previous-line))
+
+(define-regression edit.changes-cover-what-differs.far-apart
+  edit.changes-cover-what-differs #.(format nil "a~%~%b")
+  ((:delete-backward-char :beginning-of-buffer (:type 0))))
+
+(define-regression edit.marks-stay-between-the-same-characters.insertion
+  edit.marks-stay-between-the-same-characters "a" 0 0 ((0 0 "b")))
+
+(define-regression transcript.lines-match-the-model.empty-line
+  transcript.lines-match-the-model ((:string #.(format nil "a~%~%b"))))
+
+(define-regression transcript.lines-match-the-model.column
+  transcript.lines-match-the-model ((:string "abc") (:column 6)))
+
+(define-regression transcript.appending-leaves-other-lines-alone.open-line
+  transcript.appending-leaves-other-lines-alone ((:string "a")) "b")
+
+(define-regression transcript.pixels-match-the-reference.growing-line
+  transcript.pixels-match-the-reference ((:string "a") (:zone 5 20)) 1
+  ((:string "b") (:zone 3 3)))
+
+(define-regression path.containment-agrees-with-the-pixels.no-width
+  path.containment-agrees-with-the-pixels ((:arc 2 2 0 3 -4 0)) :nonzero)

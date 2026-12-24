@@ -95,10 +95,20 @@
 (defun connected-p (port entry)
   (member entry (clim3-framebuffer:zone-entries port) :test #'eq))
 
+(defmethod clim3:call-in-event-loop ((port sdl-port) function)
+  (cond ((null (clim3-framebuffer:zone-entries port))
+	 nil)
+	(t
+	 (mailbox-push (mailbox port) (list :call nil function))
+	 t)))
+
 (defun dispatch-event (port event)
   (destructuring-bind (kind entry &rest arguments) event
-    (when (connected-p port entry)
+    (when (or (eq kind :call) (connected-p port entry))
       (ecase kind
+	(:call
+	 (destructuring-bind (function) arguments
+	   (funcall function)))
 	(:motion
 	 (destructuring-bind (hpos vpos) arguments
 	   (clim3-framebuffer:handle-pointer-position entry hpos vpos)))
@@ -125,23 +135,35 @@
 	((:close :closed)
 	 (clim3-framebuffer:handle-close-request entry))))))
 
+;;; The number of seconds to spend handling events before the windows
+;;; are updated.  Events can arrive faster than they are handled, so
+;;; waiting for the mailbox to be empty could take forever.
+(defparameter *batch-seconds* 1/100)
+
 ;;; Bring the windows of PORT up to date, wait for at most TIMEOUT
-;;; seconds for an event, and then handle every event that has
-;;; arrived.  Return the number of events handled.  The event loop
-;;; consists of calling this function over and over, and a program
-;;; that has a loop of its own can call it from there.
+;;; seconds for an event, handle the events that have arrived for at
+;;; most *BATCH-SECONDS* seconds, and bring the windows up to date
+;;; again.  At least one event is handled if there is one, and events
+;;; that remain are left for the next call.  Return the number of events
+;;; handled.  The event loop consists of calling this function over and
+;;; over, and a program that has a loop of its own can call it from
+;;; there.
 (defun process-events (port &key (timeout 0))
   (let ((clim3:*port* port)
 	(mailbox (mailbox port))
 	(count 0))
     (clim3-framebuffer:update-entries port)
     (setf (last-poll port) (get-internal-real-time))
-    (let ((event (mailbox-pop mailbox :timeout timeout)))
+    (let* ((event (mailbox-pop mailbox :timeout timeout))
+	   (deadline (+ (get-internal-real-time)
+			(* *batch-seconds* internal-time-units-per-second))))
       (loop until (null event)
 	    do (incf count)
 	       (dispatch-event port event)
 	       (setf (last-poll port) (get-internal-real-time))
-	       (setf event (mailbox-pop mailbox))))
+	       (setf event (if (< (last-poll port) deadline)
+			       (mailbox-pop mailbox)
+			       nil))))
     (unless (zerop count)
       (clim3-framebuffer:update-entries port))
     count))

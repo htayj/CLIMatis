@@ -201,3 +201,22 @@
                       (append (expected-sdl-log inputs) '((:key-press (#\Escape))))))
         (when last-motion
           (holds (equal (rest (rest (first (last motions)))) last-motion)))))))
+
+;;; The entire process is stopped while the driver executes a command, for
+;;; longer than the driver may take to answer.
+(5am:def-test sdl.stopped-process-is-not-an-unresponsive-driver
+    (:suite :clim3.properties.sdl)
+  (if (sdl-skip-reason)
+      (5am:skip (sdl-skip-reason))
+      (let ((clim3-sdl::*command-timeout* 3/2)
+            (shell (uiop:launch-program
+                    (format nil "sleep 0.3; kill -STOP ~d; sleep 3; kill -CONT ~:*~d"
+                            (sb-posix:getpid)))))
+        (unwind-protect
+             (5am:is (eq :done
+                         (clim3-sdl::call-in-driver
+                          (lambda (driver)
+                            (declare (ignore driver))
+                            (loop repeat 10 do (sleep 1/10))
+                            :done))))
+          (uiop:wait-process shell)))))

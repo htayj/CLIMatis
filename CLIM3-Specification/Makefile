@@ -18,10 +18,14 @@ all : $(NAME).pdf
 %.code: %.lisp 
 	./codify $<
 
-$(NAME).pdf: $(TEXFILES) $(PDF) $(PDF_T) $(VERBATIM) $(CODEFILES) $(BIBFILES)
+FIGURES=$(wildcard figures/*.png)
+
+$(NAME).pdf: $(TEXFILES) $(PDF) $(PDF_T) $(VERBATIM) $(CODEFILES) $(BIBFILES) $(FIGURES)
 	pdflatex $<
 	makeindex $(NAME)
 	bibtex $(NAME)
+	pdflatex $<
+	makeindex $(NAME)
 	pdflatex $<
 	pdflatex $<
 

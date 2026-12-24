@@ -111,26 +111,49 @@
 ;;;
 ;;; Paint a mask.
 
-(defmethod clim3-ext:paint-mask ((port framebuffer-port) mask ink)
+;;; Glyphs have masks of double floats, and most of the time needed for
+;;; painting a window is spent here.  The function is inline so that the
+;;; compiler generates code for each of the types of masks that the
+;;; caller distinguishes.
+(declaim (inline paint-mask-pixels))
+(defun paint-mask-pixels (pa mask ink)
+  (declare (type pixel-array pa))
   (with-ink (r g b opacity) ink
-    (let ((height (array-dimension mask 0))
-	  (width (array-dimension mask 1))
-	  (solid (clim3-color:ink-rgb ink))
-	  (hpos *hpos*)
-	  (vpos *vpos*)
-	  (pa *pixel-array*))
-      (declare (type pixel-array pa))
-      (loop for vp from (max *vstart* vpos) below (min *vend* (+ vpos height))
-	    do (loop for hp from (max *hstart* hpos)
-		       below (min *hend* (+ hpos width))
-		     for alpha = (* opacity (coerce (aref mask (- vp vpos)
-							  (- hp hpos))
-						    'double-float))
-		     do (cond ((> alpha *solid*)
+    (let* ((solid (clim3-color:ink-rgb ink))
+	   (solid-limit *solid*)
+	   (invisible-limit *invisible*)
+	   (hpos *hpos*)
+	   (vpos *vpos*)
+	   (hstart (max *hstart* hpos))
+	   (vstart (max *vstart* vpos))
+	   (hend (min *hend* (+ hpos (array-dimension mask 1))))
+	   (vend (min *vend* (+ vpos (array-dimension mask 0)))))
+      (declare (type (unsigned-byte 32) solid hstart vstart)
+	       (type double-float solid-limit invisible-limit)
+	       (type (signed-byte 32) hpos vpos hend vend))
+      (loop for vp of-type (signed-byte 33) from vstart below vend
+	    do (loop for hp of-type (signed-byte 33) from hstart below hend
+		     for alpha of-type unit
+		       = (* opacity
+			    ;; Where the strokes of a Camfer glyph overlap,
+			    ;; the mask has values greater than 1.
+			    (max 0d0
+				 (min 1d0
+				      (coerce (aref mask (- vp vpos)
+						    (- hp hpos))
+					      'double-float))))
+		     do (cond ((< alpha invisible-limit)
+			       nil)
+			      ((> alpha solid-limit)
 			       (setf (aref pa vp hp) solid))
-			      ((>= alpha *invisible*)
+			      (t
 			       (setf (aref pa vp hp)
 				     (blend (aref pa vp hp) r g b alpha)))))))))
+
+(defmethod clim3-ext:paint-mask ((port framebuffer-port) mask ink)
+  (if (typep mask '(simple-array double-float (* *)))
+      (paint-mask-pixels *pixel-array* mask ink)
+      (paint-mask-pixels *pixel-array* mask ink)))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -179,29 +202,19 @@
 ;;; Paint text
 
 (defun font-instance-paint-text (port text font ink)
-  (unless (zerop (length text))
-    (let ((ascent (clim3-fonts:ascent font)))
-      (flet ((y-pos (glyph)
-               (+ ascent (clim3-fonts:glyph-y-offset glyph))))
-        ;; paint the first character
-        (let ((glyph (clim3-fonts:find-glyph font (char text 0))))
-          (clim3:with-position (0 (y-pos glyph))
-            (clim3-ext:paint-mask port (clim3-fonts:glyph-mask glyph) ink)))
-        (loop with x = 0
-              for i from 1 below (length text)
-              do (let* ((curr (char text i))
-                        (prev (char text (1- i)))
-                        (glyph (clim3-fonts:find-glyph font curr)))
-                   ;; compute the new x position
-                   (incf x (+ (clim3-fonts:glyph-width font prev)
-                              (clim3-fonts:glyph-space font prev curr)))
-                   (clim3:with-position (x (y-pos glyph))
-                     (clim3-ext:paint-mask port (clim3-fonts:glyph-mask glyph) ink))))))))
+  (let ((ascent (clim3-fonts:ascent font)))
+    (clim3-fonts:map-over-glyphs
+     (lambda (glyph origin pen)
+       (declare (ignore pen))
+       (clim3:with-position ((+ origin (clim3-fonts:glyph-x-offset glyph))
+			     (+ ascent (clim3-fonts:glyph-y-offset glyph)))
+	 (clim3-ext:paint-mask port (clim3-fonts:glyph-mask glyph) ink)))
+     font text)))
 
 (defmethod clim3-ext:paint-text
     ((port framebuffer-port) text text-style ink)
   (font-instance-paint-text
-   port text (clim3-fonts:text-style-to-font text-style) ink))
+   port text (clim3-ext:text-style-font port text-style) ink))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;

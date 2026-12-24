@@ -1,0 +1,249 @@
+(cl:in-package #:clim3-command)
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Protocol.
+
+(defgeneric clim3:command-name-in-table-p (command-name command-table))
+
+;;; Call FUNCTION once with each command name in COMMAND-TABLE.
+(defgeneric clim3:map-over-command-names (function command-table))
+
+;;; SEQUENCE is a list of keystrokes.  Return the action that it
+;;; stands for, or :PREFIX if it is the beginning of a sequence that
+;;; stands for an action, or NIL.
+(defgeneric clim3:lookup-keystrokes (command-table sequence))
+
+;;; Return a list of menu items.
+(defgeneric clim3:command-table-menu (command-table))
+
+(defgeneric clim3:command-label (command-name))
+
+(defmethod clim3:command-label ((command-name symbol))
+  (string-capitalize (substitute #\Space #\- (symbol-name command-name))))
+
+(defclass clim3:command-table ()
+  ((%commands-names :initarg :command-names :reader command-names)))
+
+(defmethod clim3:lookup-keystrokes ((command-table clim3:command-table) sequence)
+  (declare (ignore sequence))
+  nil)
+
+(defmethod clim3:command-table-menu ((command-table clim3:command-table))
+  '())
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Tables that contain only names.
+
+(defclass clim3:hashed-command-table (clim3:command-table) ())
+
+(defmethod clim3:command-name-in-table-p
+    (command-name (command-table clim3:hashed-command-table))
+  (gethash command-name (command-names command-table)))
+
+(defmethod clim3:map-over-command-names
+    (function (command-table clim3:hashed-command-table))
+  (maphash (lambda (command-name present-p)
+	     (when present-p
+	       (funcall function command-name)))
+	   (command-names command-table)))
+
+(defclass clim3:list-command-table (clim3:command-table) ())
+
+(defmethod clim3:command-name-in-table-p
+    (command-name (command-table clim3:list-command-table))
+  (member command-name (command-names command-table)))
+
+(defmethod clim3:map-over-command-names
+    (function (command-table clim3:list-command-table))
+  (mapc function (remove-duplicates (command-names command-table))))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Actions.
+
+(defun action-command-name (action)
+  (if (consp action) (first action) action))
+
+(defun action-p (object)
+  (let ((command-name (action-command-name object)))
+    (and (symbolp command-name)
+	 (not (null command-name))
+	 (not (keywordp command-name)))))
+
+(defun copy-action (action)
+  (if (consp action) (copy-list action) action))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Tables with inheritance, keystrokes, and a menu.
+;;;
+;;; Such a table is not modified after it has been created, and it
+;;; can only inherit from tables that already exist, so there are no
+;;; cycles.
+
+(defclass standard-command-table (clim3:list-command-table)
+  (;; The tables that this one inherits from, directly or indirectly,
+   ;; without duplicates and with the nearest one first.
+   (%ancestors :initarg :ancestors :reader ancestors)
+   (%parents :initarg :parents :reader parents)
+   ;; A list of elements of the form (SEQUENCE ACTION).
+   (%keystrokes :initarg :keystrokes :reader keystrokes)
+   (%menu :initarg :menu :reader menu)))
+
+(defmethod parents ((command-table clim3:command-table))
+  '())
+
+(defun compute-ancestors (parents)
+  (loop with ancestors = '()
+	for level = parents then (mapcan (lambda (table)
+					   (copy-list (parents table)))
+					 level)
+	until (null level)
+	do (setf level (remove-if (lambda (table)
+				    (member table ancestors :test #'eq))
+				  (remove-duplicates level :test #'eq
+							   :from-end t)))
+	   (setf ancestors (append ancestors level))
+	finally (return ancestors)))
+
+(defmethod clim3:command-name-in-table-p
+    (command-name (command-table standard-command-table))
+  (or (member command-name (command-names command-table))
+      (some (lambda (table)
+	      (if (typep table 'standard-command-table)
+		  (member command-name (command-names table))
+		  (clim3:command-name-in-table-p command-name table)))
+	    (ancestors command-table))))
+
+(defmethod clim3:map-over-command-names
+    (function (command-table standard-command-table))
+  (let ((seen (make-hash-table :test #'eq)))
+    (flet ((visit (command-name)
+	     (unless (gethash command-name seen)
+	       (setf (gethash command-name seen) t)
+	       (funcall function command-name))))
+      (mapc #'visit (command-names command-table))
+      (dolist (table (ancestors command-table))
+	(clim3:map-over-command-names #'visit table)))))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Keystrokes.
+
+(defun proper-prefix-p (sequence1 sequence2)
+  (and (< (length sequence1) (length sequence2))
+       (null (mismatch sequence1 sequence2
+		       :end2 (length sequence1) :test #'equal))))
+
+;;; Like LOOKUP-KEYSTROKES, but without the inherited keystrokes.
+(defgeneric lookup-own-keystrokes (command-table sequence))
+
+(defmethod lookup-own-keystrokes (command-table sequence)
+  (clim3:lookup-keystrokes command-table sequence))
+
+(defmethod lookup-own-keystrokes
+    ((command-table standard-command-table) sequence)
+  (let ((entry (assoc sequence (keystrokes command-table) :test #'equal)))
+    (cond ((not (null entry))
+	   (second entry))
+	  ((member sequence (keystrokes command-table)
+		   :key #'first :test #'proper-prefix-p)
+	   :prefix)
+	  (t
+	   nil))))
+
+;;; A binding is ignored if it is in conflict with one of a nearer
+;;; table.  Therefore, the beginning of SEQUENCE must not stand for
+;;; anything on its own.
+(defmethod clim3:lookup-keystrokes
+    ((command-table standard-command-table) sequence)
+  (loop with tables = (cons command-table (ancestors command-table))
+	for length from 1 to (length sequence)
+	for start = (subseq sequence 0 length)
+	for result = (some (lambda (table)
+			     (lookup-own-keystrokes table start))
+			   tables)
+	when (= length (length sequence))
+	  return result
+	while (eq result :prefix)))
+
+(defun copy-keystrokes (keystrokes)
+  (loop for entry in keystrokes
+	do (unless (and (typep entry '(cons cons (cons t null)))
+			(every #'consp (first entry))
+			(action-p (second entry)))
+	     (error "~s is not a list of a sequence of keystrokes ~
+		     and an action."
+		    entry))
+	collect (list (copy-tree (first entry)) (copy-action (second entry)))))
+
+(defun check-keystrokes (keystrokes)
+  (loop for ((sequence1) . rest) on keystrokes
+	do (loop for (sequence2) in rest
+		 do (when (or (equal sequence1 sequence2)
+			      (proper-prefix-p sequence1 sequence2)
+			      (proper-prefix-p sequence2 sequence1))
+		      (error "The keystrokes ~s and ~s are in conflict."
+			     sequence1 sequence2)))))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Menus.
+;;;
+;;; A menu item is either :DIVIDER, or a list of a label and an
+;;; action, or a list of a label followed by the items of a submenu.
+
+(defmethod clim3:command-table-menu ((command-table standard-command-table))
+  (append (menu command-table)
+	  (loop for table in (ancestors command-table)
+		append (if (typep table 'standard-command-table)
+			   (menu table)
+			   (clim3:command-table-menu table)))))
+
+(defun action-item-p (item)
+  (and (typep item '(cons t (cons t null)))
+       (action-p (second item))))
+
+(defun copy-menu-item (item)
+  (cond ((eq item :divider)
+	 item)
+	((not (and (consp item) (stringp (first item))))
+	 (error "~s is not a menu item." item))
+	((action-item-p item)
+	 (list (first item) (copy-action (second item))))
+	(t
+	 (cons (first item) (mapcar #'copy-menu-item (rest item))))))
+
+(defun menu-actions (items)
+  (loop for item in items
+	append (cond ((eq item :divider) '())
+		     ((action-item-p item) (rest item))
+		     (t (menu-actions (rest item))))))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Creation.
+
+(defun clim3:make-command-table (&key commands inherit-from keystrokes menu)
+  (dolist (command-name commands)
+    (unless (and (action-p command-name) (symbolp command-name))
+      (error "~s is not the name of a command." command-name)))
+  (dolist (table inherit-from)
+    (check-type table clim3:command-table))
+  (let* ((keystrokes (copy-keystrokes keystrokes))
+	 (menu (mapcar #'copy-menu-item menu))
+	 (table (make-instance 'standard-command-table
+		  :command-names (copy-list commands)
+		  :parents (copy-list inherit-from)
+		  :ancestors (compute-ancestors inherit-from)
+		  :keystrokes keystrokes
+		  :menu menu)))
+    (check-keystrokes keystrokes)
+    (dolist (action (append (mapcar #'second keystrokes) (menu-actions menu)))
+      (unless (clim3:command-name-in-table-p
+	       (action-command-name action) table)
+	(error "The action ~s uses a command that is not in the table."
+	       action)))
+    table))

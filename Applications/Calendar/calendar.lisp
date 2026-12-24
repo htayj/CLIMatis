@@ -123,7 +123,10 @@
    1
    (clim3:opaque (clim3:make-color 0.3d0 0d0 0d0))))
 
-(defparameter *month-year* (clim3:hbrick 200 (clim3:center)))
+;;; This variable and *DAY-NUMBERS-OF-WEEK* are bound to new zones each
+;;; time the calendar is started, because a zone can only have one
+;;; parent.
+(defvar *month-year*)
 
 (defun number-to-month-name (number)
   (elt '("Jan" "Feb" "Mar" "Apr" "May" "Jun" "Jul" "Aug" "Sep" "Oct" "Nov" "Dec") (1- number)))
@@ -144,9 +147,7 @@
 
 ;;; The day numbers are wrap zones, and the child of each such wrap
 ;;; zone will be modified to reflect what is currently on display. 
-(defparameter *day-numbers-of-week*
-  (loop repeat 7
-	collect (clim3:wrap)))
+(defvar *day-numbers-of-week*)
 
 (defun set-day-numbers ()
   (let ((utime (* *current-week* #.(* 7 24 60 60))))
@@ -257,15 +258,17 @@
    (clim3:opaque *background*)))
 
 (defun calendar ()
-  (setf *current-week* (floor (get-universal-time) #.(* 7 24 60 60)))
-  (set-month-year)
-  (set-day-numbers)
-  (let ((port (clim3:make-port :default))
-	(root (clim3:vbox*
-	       (toolbar)
-	       (calendar-zones))))
-    (clim3:connect root port)
-    (let ((clim3:*port* port))
-      (loop for keystroke = (clim3:read-keystroke)
-	    until (eql (car keystroke) #\q)))
-    (clim3:disconnect root port)))
+  (let ((*month-year* (clim3:hbrick 200 (clim3:center)))
+	(*day-numbers-of-week* (loop repeat 7 collect (clim3:wrap))))
+    (setf *current-week* (floor (get-universal-time) #.(* 7 24 60 60)))
+    (set-month-year)
+    (set-day-numbers)
+    (let ((port (clim3:make-port :default))
+	  (root (clim3:vbox*
+		 (toolbar)
+		 (calendar-zones))))
+      (clim3:connect root port)
+      (let ((clim3:*port* port))
+	(loop for keystroke = (clim3:read-keystroke)
+	      until (eql (car keystroke) #\q)))
+      (clim3:disconnect root port))))

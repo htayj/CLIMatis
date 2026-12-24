@@ -1,7 +1,7 @@
 # Property tests
 
-Property tests for the framebuffer port layer, the SDL backend, and the layout
-arithmetic, in the ASDF system `clim3-properties`. FiveAM runs and reports them,
+Property tests for the framebuffer port layer, the SDL backend, the layout
+arithmetic, and the zones that the live demos share, in the ASDF system `clim3-properties`. FiveAM runs and reports them,
 check-it generates and shrinks, and `harness.lisp` owns seeds, sizes, replay and
 error trapping. The harness comes from the property tests of the McCLIM fork, and
 the rules for writing properties and generators given there apply here too.
@@ -22,8 +22,10 @@ desktop.
 
 | Module     | What is checked                                                        |
 |------------|------------------------------------------------------------------------|
-| `sprawl`   | sizes add up and stay within limits; a `vtree` before and after changes |
+| `sprawl`   | sizes add up and stay within limits; a `vtree` and an `htree` before and after changes |
+| `children` | parents, clients and sprawls after random changes, refused ones included |
 | `mailbox`  | order is kept, and only superseded motion and resize events are dropped |
+| `calls`    | posted functions are called once, in order, and do not starve the display |
 | `keys`     | the key and button decoders accept anything and lose nothing           |
 | `render`   | the pixels equal those of a naive reference renderer                   |
 | `drawing`  | filled shapes agree with areas computed in rational arithmetic          |
@@ -32,8 +34,18 @@ desktop.
 | `stroke`   | strokes agree with distances from the path, dashes with their pattern  |
 | `transformation` | laws of composition and inverses, and what happens to paths       |
 | `figures`  | figures are as large as their ink, and are where they say               |
+| `borders`  | outlines, frames, shadows and labels against a function of the position |
+| `tables`   | tables and item lists against a reference layout                       |
 | `pointer`  | `enter` and `leave` alternate and agree with a reference hit test      |
 | `stateful` | random sequences of input, resizing, zone changes, closing, connecting |
+| `follow`   | the scroll zone and the word wrapping of the live demos, against a model |
+| `command`  | the command loop against a model; its events are functions given in advance |
+| `command-table` | names, keystrokes and menus of tables that inherit, against a model |
+| `key-processor` | sequences of keystrokes against a model, and disabled commands |
+| `application` | running, nesting and leaving applications, against a model |
+| `text`     | text is measured the way it is painted, and no ink is clipped            |
+| `edit`     | the editing core equals a model that is a string and two indices        |
+| `transcript` | an output stream makes the lines, characters and pixels of a model    |
 | `sdl`      | real windows: the pixels SDL draws, resizing, input order, no leaks    |
 
 All modules but `sdl` use `test-port`, a port without a window system.

@@ -57,6 +57,11 @@
   (loop for subpath in (clim3-rendering::path-subpaths path)
         append (clim3-rendering::subpath-polygon subpath)))
 
+(defun on-edge-p (path x y)
+  (loop for subpath in (clim3-rendering::path-subpaths path)
+          thereis (clim3-rendering::near-polygon-p
+                   x y (clim3-rendering::subpath-polygon subpath) 1d-6)))
+
 (defproperty path.containment-agrees-with-the-pixels
     ((segments (gen-segments)) (rule (gen-member :nonzero :even-odd)))
     (:suite :clim3.properties.path)
@@ -67,7 +72,10 @@
         (let ((alpha (aref coverage row column))
               (inside-p (clim3:path-contains-p path (+ column 1/2) (+ row 1/2)
                                                :rule rule)))
-          (when (= alpha 0) (holds (not inside-p)))
+          (when (= alpha 0)
+            ;; A point on an edge can be inside a path without an area.
+            (holds (or (not inside-p)
+                       (on-edge-p path (+ column 1/2) (+ row 1/2)))))
           (when (= alpha 1) (holds inside-p)))))))
 
 (defproperty path.bounds-are-those-of-the-points

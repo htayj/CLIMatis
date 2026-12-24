@@ -1,8 +1,9 @@
 (cl:in-package #:asdf-user)
 
 (defsystem :clim3-properties
-  :depends-on (:clim3-framebuffer :clim3-sdl :check-it :fiveam :alexandria
-	       :bordeaux-threads)
+  :depends-on (:clim3-framebuffer :clim3-sdl :clim3-gadgets-default :clim3-demo
+	       :clim3-command :clim3-application :clim3-edit
+	       :check-it :fiveam :alexandria :bordeaux-threads :sb-posix)
   :serial t
   :components
   ((:file "package")
@@ -12,7 +13,9 @@
    (:file "test-port")
    (:file "zones")
    (:file "sprawl")
+   (:file "children")
    (:file "mailbox")
+   (:file "calls")
    (:file "keys")
    (:file "render")
    (:file "drawing")
@@ -21,8 +24,18 @@
    (:file "stroke")
    (:file "transformation")
    (:file "figures")
+   (:file "borders")
+   (:file "tables")
    (:file "pointer")
    (:file "stateful")
+   (:file "follow")
+   (:file "command")
+   (:file "command-table")
+   (:file "key-processor")
+   (:file "application")
+   (:file "text")
+   (:file "edit")
+   (:file "transcript")
    (:file "sdl")
    (:file "defects")
    (:file "regressions")
