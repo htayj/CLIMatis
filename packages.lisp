@@ -37,6 +37,7 @@
    #:translucent #:lighten #:darken
    #:masked #:opacities
    #:image #:pixels
+   #:read-image #:write-image #:image-file-error
    #:figure #:figure-contains-p
    #:line #:polyline #:polygon #:rectangle #:ellipse #:circle #:arrow
    #:connect #:disconnect
@@ -286,5 +287,6 @@
    #:call-with-text-color
    #:call-with-output-as-zone
    #:register-font-family
+   #:register-image-reader #:*maximum-image-size* #:image-source #:cause
    #:*command-table*
    ))

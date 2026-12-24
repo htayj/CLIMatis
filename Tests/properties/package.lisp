@@ -36,6 +36,7 @@
     drawing
     color
     tiles
+    image-files
     path
     stroke
     transformation

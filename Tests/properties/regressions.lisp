@@ -190,6 +190,12 @@
 (define-regression color.contrasting-colors-differ.all
   color.contrasting-colors-differ 12)
 
+(define-regression image-files.large-images-are-refused.pin-1
+  image-files.large-images-are-refused :png 150 150)
+
+(define-regression image-files.reads-every-kind-of-png.two-bits
+  image-files.reads-every-kind-of-png (0 2) 5 3 nil)
+
 (define-regression tiles.a-tile-moves-with-its-zone.pin-1
   tiles.a-tile-moves-with-its-zone 5 5 2 1)
 

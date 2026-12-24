@@ -19,7 +19,8 @@
 
 (defun build ()
   (dolist (system '("clim3-sdl" "clim3-clx-framebuffer" "clim3-gadgets-default" "clim3-command"
-                    "clim3-application" "clim3-edit" "clim3-demo" "check-it" "fiveam"))
+                    "clim3-application" "clim3-edit" "clim3-demo" "clim3-image-files"
+                    "check-it" "fiveam"))
     (asdf:load-system system))
   (handler-bind ((warning #'record-warning))
     (asdf:load-system "clim3-properties" :force '("clim3-properties")))

@@ -193,6 +193,16 @@
     (declare (ignore arguments))
     (call-original pixels)))
 
+(define-planted-defect image-files.any-size-is-accepted
+    (:suite :clim3.properties.image-files :function clim3-image-files:check-size)
+  (constantly nil))
+
+(define-planted-defect image-files.first-row-has-no-filter
+    (:suite :clim3.properties.image-files :function clim3-image-files::remove-filter)
+  (lambda (filter row above pixel-size)
+    (unless (every #'zerop above)
+      (call-original filter row above pixel-size))))
+
 (define-planted-defect path.curves-are-single-lines
     (:suite :clim3.properties.path :function clim3-rendering::lines-per-curve)
   (lambda (&rest arguments)

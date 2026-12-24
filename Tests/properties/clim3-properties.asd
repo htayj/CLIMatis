@@ -4,6 +4,7 @@
   :depends-on (:clim3-framebuffer :clim3-sdl :clim3-clx-framebuffer
 	       :clim3-gadgets-default :clim3-demo
 	       :clim3-command :clim3-application :clim3-edit
+	       :clim3-image-files :cl-jpeg :flexi-streams :salza2 :skippy
 	       :check-it :fiveam :alexandria :bordeaux-threads :sb-posix)
   :serial t
   :components
@@ -23,6 +24,7 @@
    (:file "drawing")
    (:file "color")
    (:file "tiles")
+   (:file "image-files")
    (:file "path")
    (:file "stroke")
    (:file "transformation")
