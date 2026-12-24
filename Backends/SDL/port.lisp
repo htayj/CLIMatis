@@ -67,6 +67,18 @@
       (call-in-driver
        (lambda (driver) (present-pixels driver native pixel-array))))))
 
+(defmethod clim3-ext:system-clipboard-text ((port sdl-port) selection)
+  (call-in-driver (lambda (driver)
+		    (declare (ignore driver))
+		    (read-selection selection))))
+
+(defmethod (setf clim3-ext:system-clipboard-text)
+    (text (port sdl-port) selection)
+  (call-in-driver (lambda (driver)
+		    (declare (ignore driver))
+		    (write-selection selection (or text ""))))
+  text)
+
 ;;; SDL has one cursor for all windows.
 (defmethod clim3-ext:set-cursor ((port sdl-port) window cursor)
   (declare (ignore window))

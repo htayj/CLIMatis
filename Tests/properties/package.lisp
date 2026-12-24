@@ -39,6 +39,7 @@
     sensitivity
     focus
     cursors
+    clipboard
     ports
     stateful
     follow

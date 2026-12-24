@@ -491,3 +491,11 @@
           do (clim3:disconnect (clim3-framebuffer:zone
                                 (first (clim3-framebuffer:zone-entries port)))
                                port))))
+
+(define-planted-defect clipboard.other-programs-are-ignored
+    (:suite :clim3.properties.clipboard :function clim3-ext:system-clipboard-text)
+  (lambda (port selection)
+    (let ((contents (clim3-port::selection-contents selection)))
+      (if contents
+          (clim3-port::contents-text contents)
+          (call-original port selection)))))

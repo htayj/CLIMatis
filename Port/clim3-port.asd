@@ -8,4 +8,5 @@
    (:file "port")
    (:file "events")
    (:file "queue")
+   (:file "clipboard")
    (:file "paint")))

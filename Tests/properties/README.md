@@ -37,6 +37,7 @@ desktop.
 | `sensitivity` | what is highlighted and what a click gives, as the context changes     |
 | `focus`    | which zone has the focus, and which zones are offered a key           |
 | `cursors`  | the shape of the pointer equals a reference, and is not set twice       |
+| `clipboard` | objects and texts that are copied, also by other programs               |
 | `ports`    | ports in two threads, finding a port, and destroying one at any time     |
 | `stateful` | random sequences of input, resizing, zone changes, closing, connecting |
 | `follow`   | the scroll zone and the word wrapping of the live demos, against a model |

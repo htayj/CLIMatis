@@ -395,6 +395,32 @@
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
+;;; The clipboard.  The functions in this section are called only by the
+;;; driver thread.
+
+;;; SDL returns an empty string if there is no text.
+(defun read-selection (selection)
+  (let ((pointer (ecase selection
+		   (:clipboard (sdl-get-clipboard-text))
+		   (:primary (sdl-get-primary-selection-text)))))
+    (if (cffi:null-pointer-p pointer)
+	nil
+	(unwind-protect
+	     ;; Some other program may have supplied bytes that are not
+	     ;; valid.
+	     (let ((babel-encodings:*suppress-character-coding-errors* t))
+	       (values (cffi:foreign-string-to-lisp pointer
+						    :encoding :utf-8)))
+	  (sdl-free pointer)))))
+
+(defun write-selection (selection text)
+  (unless (ecase selection
+	    (:clipboard (sdl-set-clipboard-text text))
+	    (:primary (sdl-set-primary-selection-text text)))
+    (sdl-failure "Setting the clipboard")))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
 ;;; The driver thread.
 
 (defconstant +init-video+ #x20)

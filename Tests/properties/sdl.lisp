@@ -302,3 +302,22 @@
                  (clim3-sdl::sdl-get-cursor)
                  (clim3-sdl::find-native-cursor driver name))))))
     (holds (eql (sdl-errors) errors))))
+
+(defproperty sdl.clipboard-keeps-what-is-copied
+    ((selection (gen-member :clipboard :primary))
+     (descriptors (list (gen-contents) :max-length 3)))
+    (:suite :clim3.properties.sdl :cost :window :skip-when (sdl-skip-reason))
+  (with-sdl-window (zone port entry '(:brick 20 20 (:empty)))
+    (dolist (descriptor descriptors)
+      (let ((contents (build-contents descriptor)))
+        (setf (clim3:clipboard port :selection selection) contents)
+        (check-clipboard port selection contents)
+        (when contents
+          (holds (equal (clim3-ext:system-clipboard-text port selection)
+                        (clim3-port::transferable-text contents))))
+        (clim3-sdl::call-in-driver
+         (lambda (driver)
+           (declare (ignore driver))
+           (clim3-sdl::write-selection selection "from elsewhere")))
+        (check-clipboard port selection "from elsewhere")))
+    (clear-clipboard port)))

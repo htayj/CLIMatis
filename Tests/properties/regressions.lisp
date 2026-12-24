@@ -78,6 +78,19 @@
 (define-regression ports.another-thread-can-destroy.pin-1
   ports.another-thread-can-destroy 2 nil)
 
+(define-regression clipboard.has-what-was-copied-last.other-program
+  clipboard.has-what-was-copied-last
+  t ((:copy :clipboard 0 (:object 1)) (:other-program :clipboard "x")))
+
+(define-regression clipboard.has-what-was-copied-last.empty-text-comes-back
+  clipboard.has-what-was-copied-last
+  t ((:copy :clipboard 0 (:string)) (:other-program :clipboard "x")
+     (:other-program :clipboard nil)))
+
+(define-regression clipboard.has-what-was-copied-last.selections
+  clipboard.has-what-was-copied-last
+  nil ((:copy :clipboard 0 (:object 1)) (:copy :primary 1 (:string #\a))))
+
 (define-regression pointer.disconnecting-leaves-the-zone.pin-1
   pointer.disconnecting-leaves-the-zone (:probe 0) ((:move 0 0)))
 

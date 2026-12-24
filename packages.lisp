@@ -64,6 +64,7 @@
    #:gesture-table #:*gesture-table* #:define-gesture
    #:event-matches-p #:event-gestures
    #:cursor
+   #:clipboard #:clipboard-text
    #:timer-event #:event-tag
    #:timer #:schedule #:cancel
    #:process-events
@@ -199,6 +200,7 @@
    #:find-sensitive-zone
    #:refresh-pointer
    #:add-gesture
+   #:system-clipboard-text
    #:destroyed-p
    #:set-cursor
    #:event-queue #:post-event #:next-event

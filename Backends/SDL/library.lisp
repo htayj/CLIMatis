@@ -156,6 +156,16 @@
 (define-sdl-function sdl-set-cursor "SDL_SetCursor" sdl-bool (cursor :pointer))
 (define-sdl-function sdl-get-cursor "SDL_GetCursor" :pointer)
 
+(define-sdl-function sdl-free "SDL_free" :void (memory :pointer))
+(define-sdl-function sdl-get-clipboard-text "SDL_GetClipboardText" :pointer)
+(define-sdl-function sdl-set-clipboard-text "SDL_SetClipboardText" sdl-bool
+  (text :string))
+(define-sdl-function sdl-get-primary-selection-text
+    "SDL_GetPrimarySelectionText" :pointer)
+(define-sdl-function sdl-set-primary-selection-text
+    "SDL_SetPrimarySelectionText" sdl-bool
+  (text :string))
+
 ;;; Signal an error with the message that SDL has for the most recent
 ;;; failure in this thread.
 (defun sdl-failure (operation)
