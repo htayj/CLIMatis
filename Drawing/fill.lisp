@@ -58,19 +58,19 @@
 	do (add-edge outline x1 y1 x2 y2))
   outline)
 
-;;; Return the bounding box of OUTLINE as four integers, or NIL if
-;;; OUTLINE is empty.
-(defun outline-bounds (outline)
+;;; Return the left, the top, the right, and the bottom of OUTLINE.  They
+;;; are all 0 if OUTLINE is empty.
+(defun outline-extent (outline)
   (let ((data (outline-data outline))
 	(end (* 4 (outline-count outline))))
-    (unless (zerop end)
-      (loop for i from 0 below end by 2
-	    minimize (aref data i) into left
-	    maximize (aref data i) into right
-	    minimize (aref data (1+ i)) into top
-	    maximize (aref data (1+ i)) into bottom
-	    finally (return (values (floor left) (floor top)
-				    (ceiling right) (ceiling bottom)))))))
+    (if (zerop end)
+	(values 0 0 0 0)
+	(loop for i from 0 below end by 2
+	      minimize (aref data i) into left
+	      maximize (aref data i) into right
+	      minimize (aref data (1+ i)) into top
+	      maximize (aref data (1+ i)) into bottom
+	      finally (return (values left top right bottom))))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -378,10 +378,14 @@
 ;;; upper-left corner.
 
 (defun render-outline (outline &key (rule :nonzero))
-  (multiple-value-bind (left top right bottom) (outline-bounds outline)
-    (if (or (null left) (= left right))
+  (multiple-value-bind (left top right bottom) (outline-extent outline)
+    (if (= left right)
 	(values (make-array '(0 0) :element-type 'double-float) 0 0)
-	(let ((mask (make-array (list (- bottom top) (- right left))
+	(let* ((left (floor left))
+	       (top (floor top))
+	       (right (ceiling right))
+	       (bottom (ceiling bottom))
+	       (mask (make-array (list (- bottom top) (- right left))
 				:element-type 'double-float
 				:initial-element 0d0)))
 	  (map-coverage (lambda (row coverage start end)

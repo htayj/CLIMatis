@@ -31,6 +31,7 @@ desktop.
 | `path`     | curves, bounds and containment of paths                                 |
 | `stroke`   | strokes agree with distances from the path, dashes with their pattern  |
 | `transformation` | laws of composition and inverses, and what happens to paths       |
+| `figures`  | figures are as large as their ink, and are where they say               |
 | `pointer`  | `enter` and `leave` alternate and agree with a reference hit test      |
 | `stateful` | random sequences of input, resizing, zone changes, closing, connecting |
 | `sdl`      | real windows: the pixels SDL draws, resizing, input order, no leaks    |

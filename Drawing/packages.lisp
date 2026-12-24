@@ -13,7 +13,9 @@
    #:polygons-outline
    #:polygons-path
    #:trapezoids-path
-   #:outline-bounds
+   #:outline-extent
+   #:map-stroke-polygons
+   #:aligned-lines
    #:*line-alignment*
    #:*default-line-style*
    #:render-outline

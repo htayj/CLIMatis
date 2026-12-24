@@ -8,61 +8,186 @@
 ;;; :PIXEL   A stroke with a thickness that is an odd number is moved by
 ;;;          1/2 in both directions.
 ;;; :SNAP    Horizontal and vertical lines are moved so that their left
-;;;          and upper edges are between pixels.
+;;;          and upper edges are between pixels, and curves are moved
+;;;          with the lines that they are connected to.
 
 (deftype alignment () '(member :exact :pixel :snap))
 
 ;;; What a port that paints pixels uses.  The size of a zone that
 ;;; contains a stroke depends on it.
-(defparameter *line-alignment* :exact)
+(defparameter *line-alignment* :snap)
 
-(defun map-points (function subpath)
-  (let ((points (copy-seq (subpath-points subpath))))
-    (loop for i from 0 below (length points) by 2
-	  do (setf (values (aref points i) (aref points (1+ i)))
-		   (funcall function (floor i 2)
-			    (aref points i) (aref points (1+ i)))))
-    (make-subpath :points points
-		  :smooth (subpath-smooth subpath)
-		  :closed-p (subpath-closed-p subpath))))
+;;; A node is a point where segments of a subpath meet.  DX and DY are
+;;; the distances that it is moved by, or NIL as long as it can move
+;;; freely in that direction.
+(defstruct (node (:constructor make-node (x y)))
+  x y (dx nil) (dy nil))
 
-(defun snap-subpath (subpath thickness)
-  (let* ((count (subpath-length subpath))
-	 (half (/ thickness 2d0)))
-    (labels ((snap (position)
-	       (+ half (ffloor (+ (- position half) 0.5d0))))
-	     (neighbor (index offset)
-	       (let ((next (+ index offset)))
-		 (cond ((subpath-closed-p subpath) (mod next count))
-		       ((< -1 next count) next)
-		       (t nil))))
-	     (same-p (reader index)
-	       (and (> count 1)
-		    (zerop (bit (subpath-smooth subpath) index))
-		    (some (lambda (offset)
-			    (let ((next (neighbor index offset)))
-			      (and next
-				   (zerop (bit (subpath-smooth subpath) next))
-				   (= (funcall reader subpath next)
-				      (funcall reader subpath index)))))
-			  '(-1 1)))))
-      (map-points (lambda (index x y)
-		    (values (if (same-p #'subpath-x index) (snap x) x)
-			    (if (same-p #'subpath-y index) (snap y) y)))
-		  subpath))))
+(defun snapping-distance (position half)
+  ;; The small number makes up for rounding, so that the ends of a line
+  ;; always move together.
+  (- (+ half (ffloor (+ (- position half) 0.5d0 1d-6))) position))
 
-(defun align-subpath (subpath thickness alignment)
+;;; Return a list of lists of segments of PATH, one for each subpath.
+(defun split-subpaths (path)
+  (let ((result '()))
+    (dolist (segment (clim3-ext:path-segments path) (nreverse
+						     (mapcar #'reverse result)))
+      (if (eq (first segment) :move)
+	  (push (list segment) result)
+	  (push segment (first result))))))
+
+(defun mark-line (a b half)
+  (let ((horizontal-p (< (abs (- (node-y a) (node-y b))) +smallest-distance+))
+	(vertical-p (< (abs (- (node-x a) (node-x b))) +smallest-distance+)))
+    (unless (and horizontal-p vertical-p)
+      (cond (horizontal-p
+	     (let ((distance (snapping-distance (node-y a) half)))
+	       (setf (node-dy a) distance
+		     (node-dy b) distance)))
+	    (vertical-p
+	     (let ((distance (snapping-distance (node-x a) half)))
+	       (setf (node-dx a) distance
+		     (node-dx b) distance)))
+	    (t
+	     (setf (node-dx a) (or (node-dx a) 0d0)
+		   (node-dy a) (or (node-dy a) 0d0)
+		   (node-dx b) (or (node-dx b) 0d0)
+		   (node-dy b) (or (node-dy b) 0d0)))))))
+;;; Give a distance to the nodes that can still move freely.  READER and
+;;; WRITER access one of the directions.  Element I of CURVES is true if a
+;;; curve goes from node I to the next one.  The distances are interpolated
+;;; between those of the nearest nodes that are connected by curves.
+;;;
+;;; Then make sure that no line between two nodes changes to the opposite
+;;; direction.  POSITION is the reader for the position of a node in the
+;;; same direction.
+(defun spread-distances (nodes curves closed-p position reader writer)
+  (let* ((count (length nodes))
+	 (original (map 'vector reader nodes)))
+    (flet ((nearest (index step)
+	     (loop for steps from 1 to count
+		   for next = (+ index (* step steps))
+		   for edge = (if (plusp step) (1- next) next)
+		   while (and (or closed-p (< -1 next count))
+			      (svref curves (mod edge count)))
+		   do (let ((distance (svref original (mod next count))))
+			(unless (null distance)
+			  (return (values distance steps)))))))
+      (dotimes (i count)
+	(when (null (svref original i))
+	  (multiple-value-bind (before steps-before) (nearest i -1)
+	    (multiple-value-bind (after steps-after) (nearest i 1)
+	      (funcall writer
+		       (cond ((and before after)
+			      (/ (+ (* before steps-after)
+				    (* after steps-before))
+				 (+ steps-before steps-after)))
+			     (t (or before after 0d0)))
+		       (svref nodes i))))))
+      (dotimes (i (if closed-p count (1- count)))
+	(unless (svref curves i)
+	  (let* ((j (mod (1+ i) count))
+		 (a (svref nodes i))
+		 (b (svref nodes j))
+		 (distance-a (funcall reader a))
+		 (distance-b (funcall reader b))
+		 (length (- (funcall position b) (funcall position a))))
+	    (when (minusp (* length (+ length (- distance-b distance-a))))
+	      (let ((distance (or (svref original i)
+				  (svref original j)
+				  (/ (+ distance-a distance-b) 2))))
+		(when (null (svref original i))
+		  (funcall writer distance a))
+		(when (null (svref original j))
+		  (funcall writer distance b))))))))))
+
+(defun snap-segments (segments half)
+  (let* ((points (loop for (nil . numbers) in segments
+		       unless (null numbers)
+			 collect (last numbers 2)))
+	 (closed-p (eq (first (first (last segments))) :close))
+	 ;; The end of the last segment can be the start of the subpath.
+	 (merged-p (and closed-p
+			(not (null (rest points)))
+			(multiple-value-call #'same-point-p
+			  (values-list (first points))
+			  (values-list (first (last points))))))
+	 (nodes (map 'vector (lambda (point) (apply #'make-node point))
+		     (if merged-p (butlast points) points)))
+	 (count (length nodes))
+	 (curves (make-array count :initial-element nil)))
+    (flet ((node (index)
+	     (svref nodes (mod index count))))
+      (loop for (kind) in (rest segments)
+	    for i from 0
+	    do (cond ((eq kind :curve)
+		      (setf (svref curves (mod i count)) t))
+		     ((and (eq kind :close) merged-p))
+		     (t
+		      (mark-line (node i) (node (1+ i)) half))))
+      ;; The ends of an open subpath do not move along it.
+      (unless closed-p
+	(dolist (node (list (node 0) (node (1- count))))
+	  (setf (node-dx node) (or (node-dx node) 0d0)
+		(node-dy node) (or (node-dy node) 0d0))))
+      (spread-distances nodes curves closed-p #'node-x #'node-dx
+			(lambda (distance node)
+			  (setf (node-dx node) distance)))
+      (spread-distances nodes curves closed-p #'node-y #'node-dy
+			(lambda (distance node)
+			  (setf (node-dy node) distance)))
+      (flet ((moved (numbers node)
+	       (list (+ (first numbers) (node-dx node))
+		     (+ (second numbers) (node-dy node)))))
+	(loop for (kind . numbers) in segments
+	      for i from 0
+	      collect (cons kind
+			    (ecase kind
+			      ((:move :line) (moved numbers (node i)))
+			      ;; Moving each control point with the node
+			      ;; next to it preserves the directions there.
+			      (:curve
+			       (append (moved (subseq numbers 0 2)
+					      (node (1- i)))
+				       (moved (subseq numbers 2 4) (node i))
+				       (moved (subseq numbers 4) (node i))))
+			      (:close '()))))))))
+
+(defun align-path (path thickness alignment)
   (check-type alignment alignment)
   (ecase alignment
-    (:exact subpath)
+    (:exact path)
     (:pixel
      (if (and (= thickness (round thickness)) (oddp (round thickness)))
-	 (map-points (lambda (index x y)
-		       (declare (ignore index))
-		       (values (+ x 0.5d0) (+ y 0.5d0)))
-		     subpath)
-	 subpath))
-    (:snap (snap-subpath subpath thickness))))
+	 (clim3:transform-path (clim3:translation 1/2 1/2) path)
+	 path))
+    (:snap
+     (make-instance 'clim3:path
+       :segments (loop for segments in (split-subpaths path)
+		       append (snap-segments segments (/ thickness 2d0)))))))
+
+(defun aligned-subpaths (path thickness alignment)
+  (if (eq alignment :exact)
+      (path-subpaths path)
+      (let ((key (list thickness alignment))
+	    (cached (cached-aligned-subpaths path)))
+	(if (and (not (null cached)) (equal (car cached) key))
+	    (cdr cached)
+	    (let ((subpaths (path-subpaths
+			     (align-path path thickness alignment))))
+	      (setf (cached-aligned-subpaths path) (cons key subpaths))
+	      subpaths)))))
+
+;;; Return the lines of PATH where a port that paints pixels has them,
+;;; as lists of points.
+(defun aligned-lines (path line-style)
+  (loop for subpath in (aligned-subpaths
+			path
+			(coerce (clim3:thickness line-style) 'double-float)
+			*line-alignment*)
+	when (> (subpath-length subpath) 1)
+	  collect (subpath-polygon subpath)))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -348,18 +473,17 @@
 		 (mapcar #'+ area
 			 (list (- margin) (- margin) margin margin)))))
     (when (plusp thickness)
-      (dolist (subpath (path-subpaths path))
-	(let ((aligned (align-subpath subpath thickness alignment)))
-	  (if (= 1 (subpath-length aligned))
-	      (map-dot-polygons function aligned half (clim3:cap line-style))
-	      (dolist (dash (if (null dashes)
-				(list aligned)
-				(dash-subpath aligned dashes
-					      (clim3:dash-phase line-style)
-					      area)))
-		(map-line-polygons function dash half
-				   (clim3:joint line-style)
-				   (clim3:cap line-style)))))))))
+      (dolist (subpath (aligned-subpaths path thickness alignment))
+	(if (= 1 (subpath-length subpath))
+	    (map-dot-polygons function subpath half (clim3:cap line-style))
+	    (dolist (dash (if (null dashes)
+			      (list subpath)
+			      (dash-subpath subpath dashes
+					    (clim3:dash-phase line-style)
+					    area)))
+	      (map-line-polygons function dash half
+				 (clim3:joint line-style)
+				 (clim3:cap line-style))))))))
 
 ;;; Return the outline of a stroke along PATH.
 (defun stroke-outline (path line-style &rest arguments &key alignment area)

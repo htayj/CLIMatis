@@ -215,15 +215,68 @@ along it in steps of a quarter."
     (dotimes (i (array-total-size coverage))
       (holds (member (row-major-aref coverage i) '(0 1) :test #'=)))))
 
-(defproperty stroke.alignment-moves-ink-by-less-than-a-pixel
-    ((points (list (gen-drawing-point 0 60) :max-length 6))
-     (thickness (gen-integer-in 1 6)) (alignment (gen-member :pixel :snap)))
+;;; The paths of these tests also have horizontal and vertical lines.
+
+(defun right-angled-segments (segments)
+  (loop with x = 3 and y = 3
+        for (kind . numbers) in segments
+        for index from 0
+        collect (if (eq kind :line)
+                    (progn (if (evenp index)
+                               (setf x (first numbers))
+                               (setf y (second numbers)))
+                           (list :line x y))
+                    (progn (when (and numbers (not (eq kind :arc)))
+                             (setf x (first (last numbers 2))
+                                   y (first (last numbers))))
+                           (cons kind numbers)))))
+
+(defun segment-end (segment)
+  (last (rest segment) 2))
+
+(defun largest-distance (a b)
+  (reduce #'max (mapcar (lambda (a b) (abs (- a b))) a b) :initial-value 0))
+
+(defproperty stroke.alignment-keeps-the-pieces-together
+    ((segments (gen-segments)) (thickness (gen-integer-in 1 12))
+     (alignment (gen-member :snap :pixel)))
     (:suite :clim3.properties.stroke)
-  (dolist (subpath (clim3-rendering::path-subpaths
-                    (clim3:polyline-path (drawing-polygon points))))
-    (loop for (x . y) in (clim3-rendering::subpath-polygon subpath)
-          for (u . v) in (clim3-rendering::subpath-polygon
-                          (clim3-rendering::align-subpath
-                           subpath (float thickness 1d0) alignment))
-          do (holds (<= (abs (- u x)) 1/2))
-             (holds (<= (abs (- v y)) 1/2)))))
+  (let* ((path (descriptor-path (right-angled-segments segments)))
+         (old (clim3-ext:path-segments path))
+         (new (clim3-ext:path-segments
+               (clim3-rendering::align-path path (/ thickness 4d0) alignment))))
+    (holds (equal (mapcar #'first old) (mapcar #'first new)))
+    (loop with start = nil and new-start = nil
+          for (segment next) on old
+          for (new-segment) on new
+          ;; Everything moves by at most 1/2 in each direction.
+          do (holds (<= (largest-distance (rest segment) (rest new-segment))
+                        (+ 1/2 1d-5)))
+             (when (eq (first segment) :move)
+               (setf start (rest segment) new-start (rest new-segment)))
+             ;; A curve that led back to the start of a closed subpath still
+             ;; does.
+             (when (and (eq (first next) :close)
+                        (< (largest-distance start (segment-end segment)) 1d-9))
+               (holds (< (largest-distance new-start (segment-end new-segment))
+                         1d-9))))))
+
+(defproperty stroke.alignment-keeps-directions
+    ((left (gen-integer-in 0 40)) (top (gen-integer-in 0 40))
+     (width (gen-integer-in 4 60)) (height (gen-integer-in 4 60))
+     (radius (gen-integer-in 1 30)) (thickness (gen-integer-in 1 12)))
+    (:suite :clim3.properties.stroke)
+  "The sides of a rounded rectangle continue into its corners without a step."
+  (let* ((path (clim3:rectangle-path (/ left 4) (/ top 4) (/ (+ left width) 4)
+                                     (/ (+ top height) 4) :radius (/ radius 4)))
+         (subpath (first (clim3-rendering::aligned-subpaths
+                          path (/ thickness 4d0) :snap)))
+         (points (clim3-rendering::subpath-polygon subpath))
+         (directions (loop for ((x1 . y1) . rest) on points
+                           for (x2 . y2) = (or (first rest) (first points))
+                           collect (atan (- y2 y1) (- x2 x1)))))
+    ;; Before a corner shrinks to almost nothing, its lines turn little.
+    (loop for (a b) on (append directions (list (first directions)))
+          while b
+          for turn = (abs (- (mod (+ (- b a) pi) (* 2 pi)) pi))
+          do (holds (< turn 1.1d0)))))

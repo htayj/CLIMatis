@@ -127,3 +127,27 @@
 (define-regression transformation.composition-is-application-in-sequence.order
   transformation.composition-is-application-in-sequence
   ((:translation 3 4)) ((:scaling 2 -1)) (1 1))
+
+(define-regression figures.all-ink-is-inside-the-zone.thick-line
+  figures.all-ink-is-inside-the-zone
+  (:line 8 8 40 30) (12 nil 0 :miter :square) nil :exact)
+
+(define-regression figures.the-pointer-is-inside-near-the-ink.beside-a-line
+  figures.the-pointer-is-inside-near-the-ink ((:line 40 12)) nil 1 5 5)
+
+(define-regression figures.outlines-stay-inside-the-bounds.thick
+  figures.outlines-stay-inside-the-bounds 6 9 4 0)
+
+(define-regression figures.all-ink-is-inside-the-zone.short-side-disappears
+  figures.all-ink-is-inside-the-zone
+  (:polygon ((0 4) (4 4) (4 5) (0 5))) (3 nil 0 :miter :butt) nil :snap)
+
+(define-regression stroke.alignment-keeps-the-pieces-together.closed-curve
+  stroke.alignment-keeps-the-pieces-together
+  ((:move 8 8) (:line 40 8) (:curve 48 16 16 40 8 8) (:close)) 4 :snap)
+
+(define-regression stroke.alignment-keeps-directions.short-sides
+  stroke.alignment-keeps-directions 19 0 11 11 5 9)
+
+(define-regression stroke.alignment-keeps-directions.small
+  stroke.alignment-keeps-directions 0 0 4 4 1 1)

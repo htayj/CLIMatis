@@ -23,4 +23,4 @@
                                        (format nil "CLIM3.PROPERTIES.~A" module))
                                    :in :clim3.properties)))))
   (define-module-suites self-test sprawl mailbox keys render drawing color path stroke
-                        transformation pointer stateful sdl))
+                        transformation figures pointer stateful sdl))

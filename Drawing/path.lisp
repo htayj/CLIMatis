@@ -20,7 +20,10 @@
 
 (defclass clim3:path ()
   ((%segments :initarg :segments :reader clim3-ext:path-segments)
-   (%subpaths :initform nil :accessor cached-subpaths)))
+   (%subpaths :initform nil :accessor cached-subpaths)
+   ;; NIL or a CONS of what the subpaths are aligned with, and the
+   ;; subpaths.
+   (%aligned-subpaths :initform nil :accessor cached-aligned-subpaths)))
 
 (defmethod print-object ((path clim3:path) stream)
   (print-unreadable-object (path stream :type t :identity t)
@@ -239,8 +242,8 @@
 
 ;;; POINTS contains a horizontal and a vertical position for each point.
 ;;; No two consecutive points are the same.  SMOOTH contains 1 for each
-;;; point where the lines before and after it approximate a curve.  If
-;;; CLOSED-P is true, there is also a line from the last point to the
+;;; point where the lines before and after it approximate a curve, or a
+;;; curve and a line that continues in the same direction.  If CLOSED-P is true, there is also a line from the last point to the
 ;;; first one.  There is only one point if all lines have no length.
 (defstruct (subpath (:copier nil))
   (points nil :type coordinates :read-only t)
@@ -277,7 +280,7 @@
        (< (abs (- y2 y1)) +smallest-distance+)))
 
 ;;; VERTICES is a list, last one first, of lists of a horizontal and a
-;;; vertical position, and 1 or 0 for SMOOTH.
+;;; vertical position, and an element of SMOOTH.
 (defun vertices-subpath (vertices closed-p)
   (when (and closed-p (not (null (rest vertices))))
     (let ((first (first (last vertices)))
@@ -288,49 +291,106 @@
   (let ((points (make-array (* 2 (length vertices))
 			    :element-type 'double-float))
 	(smooth (make-array (length vertices) :element-type 'bit)))
-    (loop for (x y bit) in (reverse vertices)
+    (loop for (x y smooth-value) in (reverse vertices)
 	  for i from 0
 	  do (setf (aref points (* 2 i)) x
 		   (aref points (1+ (* 2 i))) y
-		   (aref smooth i) bit))
+		   (aref smooth i) smooth-value))
     (make-subpath :points points :smooth smooth :closed-p closed-p)))
+
+;;; Return the directions in which a Bezier curve starts and ends, as two
+;;; lists of a horizontal and a vertical distance.
+(defun curve-directions (x0 y0 x1 y1 x2 y2 x3 y3)
+  (flet ((direction (points)
+	   (loop with ((x . y) . rest) = points
+		 for (u . v) in rest
+		 unless (same-point-p x y u v)
+		   return (list (- u x) (- v y))
+		 finally (return (list 0d0 0d0)))))
+    (values (direction `((,x0 . ,y0) (,x1 . ,y1) (,x2 . ,y2) (,x3 . ,y3)))
+	    (mapcar #'- (direction `((,x3 . ,y3) (,x2 . ,y2)
+				     (,x1 . ,y1) (,x0 . ,y0)))))))
+
+(defun same-direction-p (a b)
+  (destructuring-bind (ax ay) a
+    (destructuring-bind (bx by) b
+      (let ((lengths (* (sqrt (+ (* ax ax) (* ay ay)))
+			(sqrt (+ (* bx bx) (* by by))))))
+	(and (plusp lengths)
+	     (> (+ (* ax bx) (* ay by)) (* lengths (- 1 1d-6))))))))
 
 (defun compute-subpaths (path)
   (let ((result '())
 	(vertices '())
-	(line-p nil))
+	(line-p nil)
+	;; The kinds and the directions of the first segment, at its
+	;; start, and of the last one, at its end.
+	(first-segment nil)
+	(last-segment nil))
     (labels ((finish (closed-p)
 	       (when line-p
 		 (push (vertices-subpath vertices closed-p) result))
 	       (setf vertices '()
-		     line-p nil))
+		     line-p nil
+		     first-segment nil
+		     last-segment nil))
+	     (smooth-p (a b)
+	       (and (not (null a))
+		    (not (null b))
+		    (or (eq (first a) :curve) (eq (first b) :curve))
+		    (same-direction-p (rest a) (rest b))))
 	     (extend (x y smooth)
 	       (setf line-p t)
-	       (destructuring-bind (last-x last-y last-smooth) (first vertices)
-		 (declare (ignore last-smooth))
-		 (unless (same-point-p last-x last-y x y)
-		   (push (list x y smooth) vertices)))))
+	       (unless (same-point-p (first (first vertices))
+				     (second (first vertices))
+				     x y)
+		 (push (list x y smooth) vertices)))
+	     ;; Must be called before the vertices of the segment are added.
+	     (start-segment (kind start end)
+	       (when (smooth-p last-segment (cons kind start))
+		 (setf (first vertices)
+		       (list (first (first vertices)) (second (first vertices))
+			     1)))
+	       (when (null first-segment)
+		 (setf first-segment (cons kind start)))
+	       (setf last-segment (cons kind end)))
+	     (line (x y)
+	       (destructuring-bind (x0 y0 smooth) (first vertices)
+		 (declare (ignore smooth))
+		 (let ((direction (list (- x x0) (- y y0))))
+		   (unless (same-point-p x0 y0 x y)
+		     (start-segment :line direction direction)))
+		 (extend x y 0)))
+	     (curve (x1 y1 x2 y2 x3 y3)
+	       (destructuring-bind (x0 y0 smooth) (first vertices)
+		 (declare (ignore smooth))
+		 (multiple-value-call #'start-segment :curve
+		   (curve-directions x0 y0 x1 y1 x2 y2 x3 y3))
+		 (loop with count = (lines-per-curve x0 y0 x1 y1 x2 y2 x3 y3)
+		       for i from 1 below count
+		       for s = (/ i (coerce count 'double-float))
+		       do (extend (cubic x0 x1 x2 x3 s)
+				  (cubic y0 y1 y2 y3 s)
+				  1))
+		 (extend x3 y3 0)))
+	     (close-subpath ()
+	       (let ((start (first (last vertices))))
+		 (line (first start) (second start))
+		 (when (smooth-p last-segment first-segment)
+		   (setf vertices
+			 (append (butlast vertices)
+				 (list (list (first start) (second start)
+					     1))))))
+	       (setf line-p t)
+	       (finish t)))
       (loop for (kind . numbers) in (clim3-ext:path-segments path)
 	    do (ecase kind
 		 (:move
 		  (finish nil)
 		  (push (list (first numbers) (second numbers) 0) vertices))
-		 (:line (extend (first numbers) (second numbers) 0))
-		 (:curve
-		  (destructuring-bind (x1 y1 x2 y2 x3 y3) numbers
-		    (destructuring-bind (x0 y0 smooth) (first vertices)
-		      (declare (ignore smooth))
-		      (loop with count = (lines-per-curve x0 y0 x1 y1
-							  x2 y2 x3 y3)
-			    for i from 1 below count
-			    for s = (/ i (coerce count 'double-float))
-			    do (extend (cubic x0 x1 x2 x3 s)
-				       (cubic y0 y1 y2 y3 s)
-				       1))
-		      (extend x3 y3 0))))
-		 (:close
-		  (setf line-p t)
-		  (finish t))))
+		 (:line (apply #'line numbers))
+		 (:curve (apply #'curve numbers))
+		 (:close (close-subpath))))
       (finish nil))
     (nreverse result)))
 

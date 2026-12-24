@@ -33,6 +33,8 @@
    #:translucent #:lighten #:darken
    #:masked #:opacities
    #:image #:pixels
+   #:figure #:figure-contains-p
+   #:line #:polyline #:polygon #:rectangle #:ellipse #:circle #:arrow
    #:connect #:disconnect
    #:event-loop
    #:input

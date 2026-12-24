@@ -20,6 +20,7 @@
    (:file "path")
    (:file "stroke")
    (:file "transformation")
+   (:file "figures")
    (:file "pointer")
    (:file "stateful")
    (:file "sdl")

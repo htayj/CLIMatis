@@ -135,3 +135,18 @@
     (:suite :clim3.properties.transformation :function clim3:compose)
   (lambda (&rest transformations)
     (apply #'call-original (reverse transformations))))
+
+(define-planted-defect figures.bounds-without-the-stroke
+    (:suite :clim3.properties.figures :function clim3-graphics::ink-bounds)
+  (lambda (path filled-p line-style)
+    (declare (ignore filled-p))
+    (call-original path t line-style)))
+
+(define-planted-defect stroke.curves-do-not-move-with-lines
+    (:suite :clim3.properties.stroke :function clim3-rendering::spread-distances)
+  (lambda (nodes curves closed-p position reader writer)
+    (declare (ignore curves closed-p position))
+    (map nil (lambda (node)
+               (unless (funcall reader node)
+                 (funcall writer 0d0 node)))
+         nodes)))
