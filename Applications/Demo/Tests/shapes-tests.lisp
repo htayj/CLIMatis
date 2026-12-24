@@ -159,3 +159,25 @@
 	do (is (< (abs (- area sum)) 1d-3)
 	       "The area of ~s is ~s and not ~s."
 	       trapezoid sum area)))
+
+;;; Return the area of a simple polygon.
+(defun shapes-polygon-area (points)
+  (abs (/ (loop for ((x1 . y1) (x2 . y2))
+		  on (append points (list (first points)))
+		until (null x2)
+		sum (- (* x1 y2) (* x2 y1)))
+	  2)))
+
+;;; At the topmost corner, the side that is to the left ends further to
+;;; the right than the other side does.
+(test shapes-slanted-corner
+  (let* ((points '((10 . 0) (30 . 20) (60 . 100) (40 . 100)))
+	 (mirrored (loop for (x . y) in points collect (cons (- 100 x) y))))
+    (loop for polygon in (list points (reverse points)
+			       mirrored (reverse mirrored))
+	  for area = (shapes-polygon-area polygon)
+	  for mask = (clim3-rendering:render-polygons (list polygon))
+	  for sum = (loop for i from 0 below (array-total-size mask)
+			  sum (row-major-aref mask i))
+	  do (is (< (abs (- area sum)) 1d-3)
+		 "The area of ~s is ~s and not ~s." polygon sum area))))
