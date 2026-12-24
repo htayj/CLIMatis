@@ -229,6 +229,9 @@
 	      (if (inside-p (anchor-zone (anchor new)) (rows-of old))
 		  (anchor new)
 		  nil))
+	;; The rows get their places.
+	(clim3-ext:impose-size (rows-of old) (row-width old)
+			       (row-height old (rows-of old)))
 	(setf (clim3-ext:vpos (rows-of old))
 	      (if (null (anchor old))
 		  0

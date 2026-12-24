@@ -5,5 +5,5 @@
   (:import-from #:clim3-zone
 		#:partner #:marks #:marked-p #:revision #:memo
 		#:+hsprawl-described+ #:+vsprawl-described+
-		#:+visited+ #:+claimed+ #:+highlighted+ #:+warned+
+		#:claim #:+visited+ #:+highlighted+ #:+warned+
 		#:+known+))

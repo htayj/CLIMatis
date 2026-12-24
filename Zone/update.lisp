@@ -14,6 +14,10 @@
    (%key :initform nil :initarg :key :accessor clim3:key)
    ;; For a new zone, the old zone that takes its place, or NIL.
    (%partner :initform nil :accessor partner)
+   ;; The most recent update that gave the zone a place in the new
+   ;; hierarchy because of MEMO-ZONE.  It is a list, and only its identity
+   ;; matters.
+   (%claim :initform nil :accessor claim)
    ;; Bits with the names defined below.
    (%marks :initform 0 :type fixnum :accessor marks)
    ;; The number of times that the look of the zone was changed by an
@@ -24,14 +28,11 @@
 (defconstant +vsprawl-described+ 2)
 ;;; The zone has been part of what was given to an update.
 (defconstant +visited+ 4)
-;;; The zone has a place in the new hierarchy because of MEMO-ZONE.
-(defconstant +claimed+ 8)
-(defconstant +highlighted+ 16)
+(defconstant +highlighted+ 8)
 ;;; There was a warning about the children of the zone.
-(defconstant +warned+ 32)
-
+(defconstant +warned+ 16)
 ;;; An update has made the zone part of the hierarchy at least once.
-(defconstant +known+ 64)
+(defconstant +known+ 32)
 
 (declaim (inline marked-p))
 (defun marked-p (zone mark)

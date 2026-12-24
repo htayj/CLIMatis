@@ -77,25 +77,32 @@
   (declare (ignore old new))
   t)
 
+;;; Only this many zones with some state are compared to their siblings, so
+;;; that the time for a long list without keys stays proportional to its
+;;; length.
+(defparameter *suspect-limit* 20)
+
 ;;; Each element of SUSPECTS is a pair of a child of ZONE, and the new zone
 ;;; that corresponds to it, or NIL.  Neither of them has a key, and they
 ;;; look different.  If one of the other NEW-ZONES looks like the child,
 ;;; then that is where the child belongs.
 (defun check-places (suspects new-zones zone)
   (unless (or (null suspects) *held* (marked-p zone +warned+))
-    (loop for (child . partner) in suspects
-	  do (let ((other (find-if (lambda (new)
-				     (and (null (clim3:key new))
-					  (eq (class-of new) (class-of child))))
-				   (if (null partner)
-				       new-zones
-				       (cons partner new-zones)))))
-	       (when (and (not (null other))
-			  (state-inside-p child other)
-			  (some (lambda (new)
-				  (and (not (eq new partner))
-				       (same-description-p child new)))
-				new-zones))
-		 (setf (marked-p zone +warned+) t)
-		 (warn 'clim3:missing-key :zone zone :child child)
-		 (return))))))
+    (let ((candidates (make-hash-table :test #'eq)))
+      (loop for new in new-zones
+	    do (when (null (clim3:key new))
+		 (push new (gethash (class-of new) candidates))))
+      (loop with count = 0
+	    for (child . partner) in suspects
+	    for alike = (gethash (class-of child) candidates)
+	    do (when (and (not (null (if (null partner) alike (rest alike))))
+			  (state-inside-p child (or partner (first alike))))
+		 (when (> (incf count) *suspect-limit*)
+		   (return))
+		 (when (some (lambda (new)
+			       (and (not (eq new partner))
+				    (same-description-p child new)))
+			     alike)
+		   (setf (marked-p zone +warned+) t)
+		   (warn 'clim3:missing-key :zone zone :child child)
+		   (return)))))))

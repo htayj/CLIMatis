@@ -31,7 +31,8 @@
 ;;; the children, and the key are dealt with separately.
 (defmethod clim3-ext:slot-roles append ((zone clim3-ext:update-mixin))
   '((clim3-zone::%key :derived) (clim3-zone::%partner :derived)
-    (clim3-zone::%marks :derived) (clim3-zone::%revision :derived)
+    (clim3-zone::%claim :derived) (clim3-zone::%marks :derived)
+(clim3-zone::%revision :derived)
     (clim3-zone::%parent :derived) (clim3-zone::%client :derived)
     (clim3-zone::%hpos :derived) (clim3-zone::%vpos :derived)
     (clim3-zone::%width :derived) (clim3-zone::%height :derived)
@@ -196,10 +197,18 @@
       (clrhash *infos*)
       (setf *known-methods* methods))))
 
-(defun zone-info (zone)
-  (let* ((class (class-of zone))
-	 (info (gethash class *infos*)))
+(defun find-info (class zone)
+  (let ((info (gethash class *infos*)))
     (if (and (not (null info))
 	     (eq (info-class-slots info) (sb-mop:class-slots class)))
 	info
 	(setf (gethash class *infos*) (make-class-info zone)))))
+
+;;; The answers for the classes that the update in progress has met so far.
+(defvar *current-infos*)
+
+(defun zone-info (zone)
+  (let ((class (class-of zone))
+	(infos *current-infos*))
+    (or (gethash class infos)
+	(setf (gethash class infos) (find-info class zone)))))

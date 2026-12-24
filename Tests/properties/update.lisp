@@ -425,7 +425,6 @@ for its number and the node."
   (labels ((walk (zone)
              (holds (not (typep zone 'clim3-update::stand-in)))
              (holds (null (clim3-zone::partner zone)))
-             (holds (not (clim3-zone::marked-p zone clim3-zone::+claimed+)))
              (clim3-ext:map-over-children
               (lambda (child)
                 (holds (eq zone (clim3-ext:parent child)) "~S" child)
@@ -880,3 +879,105 @@ is a list of a number and a variant."
         (holds (= (length warnings) (if expected-p 1 0)))
         (when warnings
           (holds (eq (clim3:zone (first warnings)) (clim3:children holder))))))))
+
+;;; The pointer rests somewhere. What it is on is highlighted in the same way as
+;;; in a new window, and the highlight is gone when it leaves.
+
+(defproperty update.highlights-follow-the-pointer
+    ((descriptor (gen-update-zone 2))
+     (hpos (gen-integer-in 0 159)) (vpos (gen-integer-in 0 119))
+     (edits (list (gen-update-edit) :max-length 5)))
+    (:suite :clim3.properties.update)
+  (flet ((pointed-pixels (descriptor)
+           (let ((zone (clim3:wrap (build-update descriptor))))
+             (with-window (entry zone *update-width* *update-height*)
+               (clim3-framebuffer:handle-pointer-position entry hpos vpos)
+               (clim3-framebuffer:update-entry entry)
+               (copy-pixels entry)))))
+    (with-update-window (holder entry)
+      (clim3-framebuffer:handle-pointer-position entry hpos vpos)
+      (dolist (edit (cons '(:nothing 0) edits))
+        (setf descriptor (edit-update descriptor edit))
+        (clim3:update holder (build-update descriptor))
+        (clim3-framebuffer:update-entry entry)
+        ;; What has just come under the pointer can be highlighted now.
+        (clim3-framebuffer:update-entry entry)
+        (holds (null (first-difference (copy-pixels entry)
+                                       (pointed-pixels descriptor)))))
+      (clim3-framebuffer:handle-pointer-leave entry)
+      (clim3-framebuffer:update-entry entry)
+      (holds (null (first-difference
+                    (copy-pixels entry)
+                    (fresh-pixels (lambda () (build-update descriptor))
+                                  *update-width* *update-height*)))))))
+
+;;; The scroll zone of the live demos, with rows that come and go in updates.
+
+(defun follow-edit-p (edit)
+  (and (consp edit) (member (first edit) '(:add :remove :scroll)) t))
+
+(define-generator gen-follow-edit () #'follow-edit-p
+  (frequency (3 (tuple :add (gen-integer-in 1 4)))
+             (2 (tuple :remove (gen-integer-in 1 3)))
+             (2 (tuple :scroll (gen-integer-in 0 400)))))
+
+(defproperty update.a-locked-view-does-not-move
+    ((edits (list (gen-follow-edit) :max-length 12)))
+    (:suite :clim3.properties.update)
+  (let ((first 0) (last 12) (unseen 0))
+    (flet ((show (holder)
+             (clim3:update
+              holder
+              (let ((scroller (make-instance 'clim3-demo:follow-scroll)))
+                (loop for number from first below last
+                      do (clim3-demo::append-row
+                          scroller
+                          (clim3:keyed number
+                                       (clim3:vbrick (+ 9 (mod (* 7 number) 11))
+                                                     (make-instance 'noted-zone
+                                                                    :number number
+                                                                    :color (update-color 0))))))
+                scroller)))
+           (position-of (holder number)
+             (nth-value 1 (zone-origin (find number (zones-in 'noted-zone holder)
+                                             :key #'noted-number)))))
+      (with-update-window (holder entry 80 60)
+        (show holder)
+        (clim3-framebuffer:update-entry entry)
+        (let ((scroller (clim3:children holder)))
+          (loop for (operator count) in edits
+                do (let* ((following-p (clim3-demo::following-p scroller))
+                          (old-first first)
+                          (positions (loop for number from first below last
+                                           collect (position-of holder number)))
+                          (top (+ first (count-if #'minusp positions)))
+                          (partial-p (and (> top first)
+                                          (/= 0 (nth (- top first) positions))))
+                          (top (if partial-p (1- top) top)))
+                     (ecase operator
+                       (:add (incf last count)
+                        (unless following-p (incf unseen count)))
+                       (:remove (setf first (min (1- last) (+ first count))))
+                       (:scroll (setf (clim3:vpos (clim3-demo::rows-of scroller))
+                                      (- count))
+                        (when (clim3-demo::following-p scroller)
+                          (setf unseen 0))))
+                     (unless (eq operator :scroll)
+                       (show holder)
+                       (holds (eq scroller (clim3:children holder))))
+                     (clim3-framebuffer:update-entry entry)
+                     (cond ((clim3-demo::following-p scroller)
+                            (setf unseen 0))
+                           (t
+                            (holds (= unseen (clim3-demo:unseen-count scroller)))))
+                     (cond ((eq operator :scroll) nil)
+                           (following-p
+                            (holds (clim3-demo::following-p scroller)))
+                           ((clim3-demo::following-p scroller)
+                            (classify :reached-the-end))
+                           (t
+                            (classify :locked)
+                            (holds (eql (position-of holder (max first top))
+                                        (if (>= top first)
+                                            (nth (- top old-first) positions)
+                                            0))))))))))))

@@ -40,16 +40,11 @@
       (call-next-method)
       (cons (revision zone) (call-next-method))))
 
-;;; Return true if there is a visible difference.
 (defun copy-slots (old new)
-  (let* ((info (zone-info old))
-	 (visible-p (compare-slots info old new)))
-    (loop for location across (info-locations info)
-	  do (setf (slot-at old location)
-		   (clim3-ext:successor (slot-at new location))))
-    (when visible-p
-      (note-new-look old))
-    visible-p))
+  (loop for location across (info-locations (zone-info old))
+	for value = (slot-at new location)
+	do (unless (eq value (slot-at old location))
+	     (setf (slot-at old location) (clim3-ext:successor value)))))
 
 ;;; What the user is busy with does not change its look or its size, but it
 ;;; calls the functions and the commands of now.
@@ -99,9 +94,13 @@
     (clim3-ext:install-children old new))
   (when (logtest flags +places+)
     (copy-places old new))
-  (let ((resized-p (and (logtest flags +slots+) (copy-slots old new))))
-    (when (or resized-p (logtest flags +sprawls+))
-      (copy-sprawls old new resized-p)))
+  (when (logtest flags +slots+)
+    (copy-slots old new))
+  (let ((new-look-p (logtest flags +look+)))
+    (when new-look-p
+      (note-new-look old))
+    (when (or new-look-p (logtest flags +sprawls+))
+      (copy-sprawls old new new-look-p)))
   (when (logtest flags +depth+)
     (setf (clim3:depth old) (clim3:depth new)))
   (when (logtest flags +special+)

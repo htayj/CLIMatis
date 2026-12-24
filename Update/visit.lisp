@@ -24,6 +24,8 @@
 (defconstant +new+ 64)
 (defconstant +held+ 128)
 (defconstant +stand-in+ 256)
+;;; The new slots make a visible difference.
+(defconstant +look+ 512)
 
 (defun note-work (flags old new)
   (push (list* flags old new) *work*))
@@ -55,6 +57,12 @@
 (declaim (inline stand-in-p))
 (defun stand-in-p (zone)
   (eq (class-of zone) *stand-in-class*))
+
+;;; The value that identifies the update in progress.  See the slot %CLAIM.
+(defvar *claim*)
+
+(defun claimed-p (zone)
+  (eq (claim zone) *claim*))
 
 ;;; Return the zone that is on display in the place of ZONE after the
 ;;; update.
@@ -176,7 +184,7 @@
 	((and (not (null old))
 	      (eq (class-of old) (class-of new))
 	      (not (marked-p new +known+))
-	      (not (marked-p old +claimed+))
+	      (not (claimed-p old))
 	      (info-updatable-p (zone-info old)))
 	 (visit-pair old new))
 	(t
@@ -221,7 +229,7 @@
 	     (when visible-p
 	       (setf changed-p t))
 	     (when work-p
-	       (setf flags (logior flags +slots+))))
+	       (setf flags (logior flags +slots+ (if visible-p +look+ 0)))))
 	   (cond ((sprawls-differ-p old new)
 		  (setf changed-p t)
 		  (setf flags (logior flags +sprawls+)))
@@ -291,21 +299,23 @@
 (defun signal-duplicate-key (key)
   (error "Two siblings have the same key ~s." key))
 
+;;; The key of a stand-in is unique, because MEMO-ZONE has checked that.
 (defun check-keys (zones)
   (let ((keys nil))
     (loop for zone in zones
-	  for key = (clim3:key zone)
+	  for key = (if (stand-in-p zone) nil (clim3:key zone))
 	  do (unless (null key)
 	       (when (null keys)
 		 (when (null (rest zones))
 		   (return))
-		 (setf keys (make-hash-table :test #'equal)))
+		 (setf keys (make-hash-table :test #'equal
+					     :size (length zones))))
 	       (when (gethash key keys)
 		 (signal-duplicate-key key))
 	       (setf (gethash key keys) t)))))
 
 (defun table-of-keys (zones)
-  (let ((table (make-hash-table :test #'equal)))
+  (let ((table (make-hash-table :test #'equal :size (length zones))))
     (loop for zone in zones
 	  do (unless (null (clim3:key zone))
 	       (setf (gethash (clim3:key zone) table) zone)))
@@ -367,14 +377,20 @@
 	(setf different-p t)
 	(setf moved-p t)
 	(check-keys new-zones)
-	(let ((with-key (table-of-keys old-rest))
+	(let ((with-key nil)
 	      (without-key (remove-if-not #'null old-rest :key #'clim3:key)))
 	  (loop for new-child in new-rest
 		for key = (clim3:key new-child)
-		do (visit-child (if (null key)
-				    (pop without-key)
-				    (gethash key with-key))
-				new-child))
+		do (visit-child
+		    (cond ((stand-in-p new-child)
+			   (partner new-child))
+			  ((null key)
+			   (pop without-key))
+			  (t
+			   (when (null with-key)
+			     (setf with-key (table-of-keys old-rest)))
+			   (values (gethash key with-key))))
+		    new-child))
 	  (loop for zone in without-key
 		do (push (cons zone nil) suspects)))))
     (check-places suspects new-zones old)

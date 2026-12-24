@@ -47,7 +47,7 @@
 ;;; OLD and NEW are the tables of the previous update and of this one, or
 ;;; NIL.  They map a key to an ENTRY.
 (defstruct (scope (:copier nil) (:constructor make-scope (holder old)))
-  holder old (new nil))
+  holder (old nil :type (or null hash-table)) (new nil))
 
 (defvar *scope* nil)
 
@@ -56,7 +56,12 @@
 
 (defun scope-table (scope)
   (or (scope-new scope)
-      (setf (scope-new scope) (make-hash-table :test #'equal))))
+      (setf (scope-new scope)
+	    (make-hash-table :test #'equal
+			     :size (if (null (scope-old scope))
+				       7
+				       (max 7 (hash-table-count
+					       (scope-old scope))))))))
 
 (defun find-entry (scope key)
   (if (null (scope-old scope))
@@ -71,7 +76,7 @@
   (let ((new (make-instance 'stand-in
 	       :key key :hpos hpos :vpos vpos :depth depth)))
     (setf (partner new) zone)
-    (setf (marked-p zone +claimed+) t)
+    (setf (claim zone) *claim*)
     new))
 
 (defun reuse-entry (entry)
@@ -89,7 +94,7 @@
 	 zone)
 	((stand-in-p zone)
 	 (error "The zone ~s already has a parent." (partner zone)))
-	((marked-p zone +claimed+)
+	((claimed-p zone)
 	 (error "The zone ~s has been returned twice." zone))
 	((eq (clim3-ext:root-zone zone)
 	     (clim3-ext:root-zone (scope-holder scope)))
@@ -112,7 +117,7 @@
 	  (error "The key ~s of a MEMO-ZONE form is used twice." key))
 	(cond ((and (not (null old))
 		    (equal value (entry-value old))
-		    (not (marked-p (entry-zone old) +claimed+)))
+		    (not (claimed-p (entry-zone old))))
 	       (add-entry scope key old)
 	       (reuse-entry old))
 	      (t
@@ -136,9 +141,11 @@
 (defmacro clim3:memo-zone ((key &optional value) &body body)
   `(call-memo-zone ,key ,value (lambda () ,@body)))
 
-;;; The update is done.  Remember the zones that are on display.
+;;; The update is done.  Remember the zones that are on display.  Return
+;;; true if the zone of some entry is not.
 (defun finish-entries (entries)
-  (loop for entry in entries
+  (loop with lost-p = nil
+	for entry in entries
 	for new = (entry-new entry)
 	do (cond ((marked-p new +visited+)
 		  (setf (entry-zone entry) (zone-successor new)
@@ -147,8 +154,10 @@
 			(entry-vpos entry) (clim3:vpos new)
 			(entry-depth entry) (clim3:depth new)))
 		 (t
+		  (setf lost-p t)
 		  (setf (entry-zone entry) nil)))
-	   (setf (entry-new entry) nil)))
+	   (setf (entry-new entry) nil)
+	finally (return lost-p)))
 
 (defun forget-lost-entries (table)
   (unless (null table)
