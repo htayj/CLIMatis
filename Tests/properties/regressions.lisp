@@ -1393,3 +1393,16 @@
 
 (define-regression fields.are-right-on-a-display-with-a-scale.three-halves
   fields.are-right-on-a-display-with-a-scale "aB" 1 3/2 100)
+
+(define-regression edit.extents-match-the-model.changed-and-undone
+  edit.extents-match-the-model "" ((:object 0 "ab") (:insert 2 "c") (:undo 1)))
+
+(define-regression edit.extents-match-the-model.deleted-and-undone
+  edit.extents-match-the-model "" ((:object 0 "ab") (:delete 0 3) (:undo 1) (:undo 1) (:redo 1)))
+
+(define-regression edit.extents-match-the-model.killed-in-two-parts
+  edit.extents-match-the-model "a" ((:object 1 "b") (:kill 0 1 3) (:yank 0)))
+
+(define-regression edit.objects-keep-the-text-that-fits-on-one-line.newlines
+  edit.objects-keep-the-text-that-fits-on-one-line
+  ((#.(format nil "~%~%a") nil) (#.(format nil "~%b~%~%c") t)))

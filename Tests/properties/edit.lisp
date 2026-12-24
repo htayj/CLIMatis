@@ -532,3 +532,155 @@ string that is inserted where it is, and the mark before it."
                                     (and (< -1 index (length line))
                                          (alphanumericp (char line index))))
                                   (list (1- (cdr start)) (cdr end))))))))))
+
+;;; Extents. The model is a string and a list of extents, each of them a list of two
+;;; indices and an object.
+
+(defun model-text-insert (state index text extents)
+  (destructuring-bind (old . old-extents) state
+    (cons (concatenate 'string (subseq old 0 index) text (subseq old index))
+          (append (loop with size = (length text)
+                        for (start end object) in old-extents
+                        unless (and (plusp size) (< start index end))
+                          collect (if (<= index start)
+                                      (list (+ start size) (+ end size) object)
+                                      (list start end object)))
+                  (loop for (start end object) in extents
+                        collect (list (+ start index) (+ end index) object))))))
+
+(defun model-text-delete (state low high)
+  (destructuring-bind (old . old-extents) state
+    (cons (concatenate 'string (subseq old 0 low) (subseq old high))
+          (loop for (start end object) in old-extents
+                unless (and (< low high) (< start high) (< low end))
+                  collect (if (<= high start)
+                              (list (- start (- high low)) (- end (- high low)) object)
+                              (list start end object))))))
+
+(defun model-text-part (state low high)
+  "A string and the extents in it."
+  (cons (subseq (car state) low high)
+        (loop for (start end object) in (cdr state)
+              when (<= low start end high)
+                collect (list (- start low) (- end low) object))))
+
+(defun sorted-extents (extents)
+  (sort (copy-list extents) #'< :key #'first))
+
+(defun buffer-state (buffer)
+  "The text and the extents of BUFFER, with indices."
+  (cons (clim3-edit:buffer-string buffer)
+        (loop for (start end object) in (clim3-edit:buffer-extents buffer)
+              collect (list (clim3-edit:position-index buffer start)
+                            (clim3-edit:position-index buffer end)
+                            object))))
+
+(defun extent-operation-p (operation)
+  (and (consp operation)
+       (member (first operation) '(:insert :object :delete :kill :yank :undo :redo))
+       t))
+
+(define-generator gen-extent-operation () #'extent-operation-p
+  (frequency (3 (tuple :insert (gen-natural) (gen-edit-text)))
+             (6 (tuple :object (gen-natural) (gen-edit-text)))
+             (3 (tuple :delete (gen-natural) (gen-integer-in 0 6)))
+             (4 (tuple :kill (gen-natural) (gen-integer-in 0 25) (gen-integer-in 0 25)))
+             (3 (tuple :yank (gen-natural)))
+             (5 (tuple :undo (gen-integer-in 1 3)))
+             (3 (tuple :redo (gen-integer-in 1 3)))))
+
+(defproperty edit.extents-match-the-model
+    ((text (gen-edit-text))
+     (operations (list (gen-extent-operation) :max-length 30)))
+    (:suite :clim3.properties.edit :cost :stateful)
+  (let* ((clim3-edit:*kill-ring* '())
+         (buffer (clim3-edit:make-buffer text))
+         (state (list text))
+         (undos '()) (redos '()) (kills '()) (count 0))
+    (dolist (operation operations)
+      (destructuring-bind (kind a &optional b c) operation
+        (let* ((size (length (car state)))
+               (index (mod a (1+ size))))
+          (labels ((position-of (index) (index-position (car state) index))
+                   (step-to (new)
+                     ;; A step that does nothing is not a step.
+                     (unless (equal (car new) (car state))
+                       (push state undos)
+                       (setf redos '()))
+                     (setf state new))
+                   (insert (text extents)
+                     (clim3-edit:insert buffer (position-of index)
+                                        (clim3-edit:make-fragment text extents))
+                     (step-to (model-text-insert state index text extents))))
+            (ecase kind
+              (:insert (insert b '()))
+              (:object
+               ;; There is something else on both sides of the object.
+               (unless (string= b "")
+                 (insert (format nil "<~A>" b)
+                         (list (list 1 (1+ (length b)) (incf count))))))
+              (:delete
+               (let ((end (min size (+ index b))))
+                 (clim3-edit:delete-region buffer (position-of index) (position-of end))
+                 (step-to (model-text-delete state index end))))
+              (:kill
+               ;; Two kills in a row become one element of the kill ring.
+               (clim3-edit:end-command-sequence buffer)
+               (clim3-edit:move-mark buffer (clim3-edit:point buffer) (position-of index))
+               (let ((killed nil))
+                 (dolist (size (list b c))
+                   (let ((end (min (length (car state)) (+ index size))))
+                     (when (< index end)
+                       (clim3-edit:call-as-command
+                        (lambda () (clim3-edit::kill-to buffer (position-of end)))
+                        buffer)
+                       (let ((part (model-text-part state index end)))
+                         (setf killed (if killed
+                                          (model-text-insert killed (length (car killed))
+                                                             (car part) (cdr part))
+                                          part))))
+                     (step-to (model-text-delete state index end))))
+                 (when killed (push killed kills))))
+              (:yank
+               (when kills
+                 (clim3-edit:end-command-sequence buffer)
+                 (clim3-edit:move-mark buffer (clim3-edit:point buffer) (position-of index))
+                 (clim3-edit:yank buffer)
+                 (step-to (model-text-insert state index (car (first kills))
+                                             (cdr (first kills))))))
+              (:undo
+               (clim3-edit:undo buffer a)
+               (loop repeat a while undos
+                     do (push state redos)
+                        (setf state (pop undos))))
+              (:redo
+               (clim3-edit:redo buffer a)
+               (loop repeat a while redos
+                     do (push state undos)
+                        (setf state (pop redos))))))))
+      (when (cdr state) (classify (first operation)))
+      (holds (equal (buffer-state buffer) (cons (car state) (sorted-extents (cdr state))))
+             "After ~S." operation)
+      ;; There is a mark for the point, and two for each extent.
+      (holds (<= (length (clim3-edit::marks buffer)) (+ 2 (* 2 (length (cdr state)))))))))
+
+(defproperty edit.objects-keep-the-text-that-fits-on-one-line
+    ((pieces (list (tuple (gen-edit-text) (gen-boolean)) :max-length 5)))
+    (:suite :clim3.properties.edit)
+  (let* ((text (format nil "~:{~A~*~}" pieces))
+         (extents (loop with start = 0
+                        for (piece object-p) in pieces
+                        for end = (+ start (length piece))
+                        when (and object-p (< start end))
+                          collect (list start end piece)
+                        do (setf start end)))
+         (buffer (clim3-edit:make-one-line-buffer)))
+    (clim3-edit:insert buffer '(0 . 0) (clim3-edit:make-fragment text extents))
+    (destructuring-bind (string . found) (buffer-state buffer)
+      (holds (string= string (one-line-text text)))
+      (let ((kept (loop for (nil nil piece) in extents
+                        unless (string= (one-line-text piece) "") collect piece)))
+        (when kept (classify :kept))
+        (holds (equal (mapcar #'third found) kept))
+        (loop for (start end piece) in found
+              do (holds (string= (subseq string start end) (one-line-text piece))))))))

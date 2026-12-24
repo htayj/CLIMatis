@@ -54,6 +54,8 @@
 				   :initial-element "")
 	   :reader lines)
    (%marks :initform '() :accessor marks)
+   ;; The instances of EXTENT that count, in no particular order.
+   (%extents :initform '() :accessor extents)
    (%point :accessor point)
    ;; The other end of the region, or NIL if it has not been set.
    (%mark :initform nil :accessor mark)
@@ -259,9 +261,13 @@
 ;;; so do consecutive commands that delete characters.
 
 ;;; At START, the string REMOVED was replaced by the string INSERTED.
+;;; ENDED is a list of the extents that this put an end to, and BEGUN one of
+;;; those that came with the new string.  They are in the form that
+;;; EXTENT-DESCRIPTION returns, with the positions before and after the
+;;; modification, respectively.
 (defstruct (modification (:constructor make-modification
-			     (start removed inserted)))
-  start removed inserted)
+			     (start removed inserted ended begun)))
+  start removed inserted ended begun)
 
 (defclass edit-step ()
   (;; The most recent modification first.
@@ -285,9 +291,9 @@
 	(redo-steps buffer) '())
   nil)
 
-(defun note-modification (buffer start removed inserted)
+(defun note-modification (buffer start removed inserted ended begun)
   (when *recording-p*
-    (push (make-modification start removed inserted)
+    (push (make-modification start removed inserted ended begun)
 	  (modifications (open-step buffer)))))
 
 (defun whitespace-p (char)
@@ -355,6 +361,7 @@
 	(cons (+ (line start) (count #\Newline string))
 	      (- (length string) newline 1)))))
 
+;;; The extents that OLD came with end because it is deleted.
 (defun exchange-strings (buffer start old new)
   (delete-region buffer start (position-after-string start old))
   (insert buffer start new))
@@ -369,7 +376,8 @@
 	  do (exchange-strings buffer
 			       (modification-start modification)
 			       (modification-inserted modification)
-			       (modification-removed modification)))
+			       (modification-removed modification))
+	     (add-extents buffer (modification-ended modification)))
     (move-mark buffer (point buffer) (before step))
     (push step (redo-steps buffer))))
 
@@ -381,9 +389,114 @@
 	  do (exchange-strings buffer
 			       (modification-start modification)
 			       (modification-removed modification)
-			       (modification-inserted modification)))
+			       (modification-inserted modification))
+	     (add-extents buffer (modification-begun modification)))
     (move-mark buffer (point buffer) (after step))
     (push-step buffer step)))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Extents.
+;;;
+;;; An extent is a part of the text that stands for an object.  It is not
+;;; empty, and it moves with its characters.  It ends when one of them is
+;;; deleted or when something is inserted between them, and it is there
+;;; again when that is undone.  Two extents never overlap.
+
+(defclass extent ()
+  ((%start :initarg :start :reader extent-start)
+   (%end :initarg :end :reader extent-end)
+   (%object :initarg :object :reader extent-object)))
+
+;;; Return a list of the positions of the start and the end of EXTENT, and
+;;; of its object.
+(defun extent-description (extent)
+  (list (copy-position (extent-start extent))
+	(copy-position (extent-end extent))
+	(extent-object extent)))
+
+(defun add-extents (buffer descriptions)
+  (loop for (start end object) in descriptions
+	do (push (make-instance 'extent
+		   :start (make-mark buffer (line start) (column start)
+				     :sticky :right)
+		   :end (make-mark buffer (line end) (column end)
+				   :sticky :left)
+		   :object object)
+		 (extents buffer))))
+
+;;; End the extents for which PREDICATE returns true, and return their
+;;; descriptions.
+(defun end-extents-if (predicate buffer)
+  (let ((ended (remove-if-not predicate (extents buffer))))
+    (loop for extent in ended
+	  collect (extent-description extent)
+	  do (delete-mark buffer (extent-start extent))
+	     (delete-mark buffer (extent-end extent))
+	     (setf (extents buffer)
+		   (remove extent (extents buffer) :test #'eq)))))
+
+;;; Return a list with an element (START END OBJECT) for each extent, in the
+;;; order of the text.
+(defun buffer-extents (buffer)
+  (sort (mapcar #'extent-description (extents buffer))
+	#'position< :key #'first))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Fragments.
+;;;
+;;; A fragment is a string together with extents, for text that is not in
+;;; a buffer.  Whatever inserts a string into a buffer accepts one as well.
+;;; PRINC writes the string.
+
+(defclass fragment ()
+  ((%string :initarg :string :reader fragment-string)
+   ;; Like the value of BUFFER-EXTENTS, but with indices.
+   (%extents :initarg :extents :reader fragment-extents)))
+
+;;; Return STRING itself if there are no extents.
+(defun make-fragment (string extents)
+  (if (null extents)
+      string
+      (make-instance 'fragment :string string :extents extents)))
+
+(defmethod print-object ((object fragment) stream)
+  (if *print-escape*
+      (print-unreadable-object (object stream :type t)
+	(prin1 (fragment-string object) stream))
+      (write-string (fragment-string object) stream)))
+
+(defun text-string (text)
+  (if (stringp text) text (fragment-string text)))
+
+(defun text-extents (text)
+  (if (stringp text) '() (fragment-extents text)))
+
+(defun move-extents (extents distance)
+  (loop for (start end object) in extents
+	collect (list (+ start distance) (+ end distance) object)))
+
+(defun join-texts (text1 text2)
+  (make-fragment
+   (concatenate 'string (text-string text1) (text-string text2))
+   (append (text-extents text1)
+	   (move-extents (text-extents text2)
+			 (length (text-string text1))))))
+
+;;; Return the text between two positions, which can be in any order, with
+;;; the extents that are entirely there.  It is a string if there are none.
+(defun region-text (buffer position1 position2)
+  (multiple-value-bind (start end) (order-positions position1 position2)
+    (let ((origin (position-index buffer start)))
+      (make-fragment
+       (region-string buffer start end)
+       (loop for (extent-start extent-end object) in (buffer-extents buffer)
+	     unless (or (position< extent-start start)
+			(position< end extent-end))
+	       collect (list (- (position-index buffer extent-start) origin)
+			     (- (position-index buffer extent-end) origin)
+			     object))))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -433,26 +546,55 @@
       (format nil "~{~a~^ ~}"
 	      (remove "" (split-lines string) :test #'string=))))
 
-;;; Insert STRING at POSITION.
-(defun insert (buffer position string)
+;;; An extent keeps what is left of its text.
+(defun one-line-text (text)
+  (let ((string (text-string text)))
+    (flet ((new-index (index)
+	     ;; That of a character that is not a newline.
+	     (1- (length (one-line (subseq string 0 (1+ index)))))))
+      (make-fragment
+       (one-line string)
+       (loop for (start end object) in (text-extents text)
+	     for first = (position #\Newline string :start start :end end
+						    :test #'char/=)
+	     for last = (position #\Newline string :start start :end end
+						   :test #'char/= :from-end t)
+	     unless (null first)
+	       collect (list (new-index first) (1+ (new-index last))
+			     object))))))
+
+;;; Insert TEXT, which is a string or a fragment, at POSITION.
+(defun insert (buffer position text)
   (check-position buffer position)
   (when (one-line-p buffer)
-    (setf string (one-line string)))
-  (unless (zerop (length string))
+    (setf text (one-line-text text)))
+  (unless (zerop (length (text-string text)))
     (check-writable buffer)
     (with-edit-step (buffer)
-      (insert-characters buffer position string)))
+      (insert-characters buffer position text)))
   nil)
 
-(defun insert-characters (buffer position string)
+(defun insert-characters (buffer position text)
   (let* ((position (copy-position position))
+	 (string (text-string text))
+	 (begun (loop for (start end object) in (text-extents text)
+		      collect (list (position-after-string
+				     position (subseq string 0 start))
+				    (position-after-string
+				     position (subseq string 0 end))
+				    object)))
+	 (ended (end-extents-if
+		 (lambda (extent)
+		   (and (position< (extent-start extent) position)
+			(position< position (extent-end extent))))
+		 buffer))
 	 (new-lines (split-lines string))
 	 (added (1- (length new-lines)))
 	 (end-column (+ (if (zerop added) (column position) 0)
 			(length (first (last new-lines)))))
 	 (prefix (line-prefix buffer position))
 	 (suffix (line-suffix buffer position)))
-    (note-modification buffer position "" string)
+    (note-modification buffer position "" string ended begun)
     (setf (first new-lines)
 	  (concatenate 'string prefix (first new-lines)))
     (setf (first (last new-lines))
@@ -464,7 +606,8 @@
 			    (eq (sticky mark) :right)))
 	       (when (= (mark-line mark) (line position))
 		 (incf (mark-column mark) (- end-column (column position))))
-	       (incf (mark-line mark) added)))))
+	       (incf (mark-line mark) added)))
+    (add-extents buffer begun)))
 
 ;;; Delete the text between two positions, which can be in any order.
 (defun delete-region (buffer position1 position2)
@@ -478,7 +621,13 @@
   nil)
 
 (defun delete-characters-between (buffer start end)
-  (note-modification buffer start (region-string buffer start end) "")
+  (note-modification buffer start (region-string buffer start end) ""
+		     (end-extents-if
+		      (lambda (extent)
+			(and (position< (extent-start extent) end)
+			     (position< start (extent-end extent))))
+		      buffer)
+		     '())
   (replace-lines buffer (line start) (1+ (line end))
 		 (list (concatenate 'string
 				    (line-prefix buffer start)

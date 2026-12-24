@@ -247,14 +247,14 @@
 ;;;
 ;;; Killing and yanking.
 
-;;; The strings that were killed in any buffer, the most recent one
-;;; first.
+;;; The strings and fragments that were killed in any buffer, the most
+;;; recent one first.
 (defvar *kill-ring* '())
 
 (defparameter *kill-ring-length* 60)
 
-(defun add-kill (string)
-  (setf *kill-ring* (cons string *kill-ring*))
+(defun add-kill (text)
+  (setf *kill-ring* (cons text *kill-ring*))
   (when (> (length *kill-ring*) *kill-ring-length*)
     (setf *kill-ring* (subseq *kill-ring* 0 *kill-ring-length*))))
 
@@ -262,18 +262,18 @@
 ;;; kill ring.  The text that is killed by several commands in a row
 ;;; becomes a single element.
 (defun kill-to (buffer position)
-  (let ((string (region-string buffer (point buffer) position))
+  (let ((text (region-text buffer (point buffer) position))
 	(continue-p (and (eq (previous-command-kind buffer) :kill)
 			 (not (null *kill-ring*)))))
     (setf (command-kind buffer) :kill)
-    (unless (string= string "")
+    (unless (position= position (point buffer))
       (if continue-p
 	  (setf *kill-ring*
 		(cons (if (position< position (point buffer))
-			  (concatenate 'string string (first *kill-ring*))
-			  (concatenate 'string (first *kill-ring*) string))
+			  (join-texts text (first *kill-ring*))
+			  (join-texts (first *kill-ring*) text))
 		      (rest *kill-ring*)))
-	  (add-kill string))
+	  (add-kill text))
       (delete-region buffer (point buffer) position))))
 
 (defun delete-characters (buffer count)
@@ -329,14 +329,14 @@
 	((position= (mark buffer) (point buffer))
 	 nil)
 	(t
-	 (add-kill (region-string buffer (point buffer) (mark buffer))))))
+	 (add-kill (region-text buffer (point buffer) (mark buffer))))))
 
 (define-edit-command yank (buffer count)
   (if (null *kill-ring*)
       (signal-edit-event buffer :nothing-to-yank)
-      (loop with string = (first *kill-ring*)
+      (loop with text = (first *kill-ring*)
 	    repeat count
-	    do (insert buffer (point buffer) string))))
+	    do (insert buffer (point buffer) text))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;

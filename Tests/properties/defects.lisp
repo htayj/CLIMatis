@@ -1442,3 +1442,26 @@
       (list kind (mapcar (lambda (size)
                            (floor (* size (clim3-framebuffer:window-scale entry))))
                          area)))))
+
+(define-planted-defect edit.undoing-loses-the-object
+    (:suite :clim3.properties.edit :function clim3-edit::undo-step)
+  (lambda (buffer)
+    (dolist (modification (clim3-edit::modifications (first (clim3-edit::undo-steps buffer))))
+      (setf (clim3-edit::modification-ended modification) '()))
+    (call-original buffer)))
+
+(define-planted-defect edit.objects-survive-a-change
+    (:suite :clim3.properties.edit :function clim3-edit::end-extents-if)
+  (constantly '()))
+
+(define-planted-defect edit.joined-kills-have-the-first-indices
+    (:suite :clim3.properties.edit :function clim3-edit::move-extents)
+  (lambda (extents distance)
+    (declare (ignore distance))
+    extents))
+
+(define-planted-defect edit.indices-count-dropped-newlines
+    (:suite :clim3.properties.edit :function clim3-edit::one-line-text)
+  (lambda (text)
+    (clim3-edit:make-fragment (clim3-edit::one-line (clim3-edit:text-string text))
+                              (clim3-edit:text-extents text))))
