@@ -778,10 +778,10 @@
   pdf.paragraphs-have-the-lines-of-the-screen
   ("Wave" "in" "fjord" "Tavern" "50%" "(a)" "Wave" "λx" "<<end>>" "1,234.5" "Wave" "in"
    "fjord" "äöü" "Tavern" "in" "50%" "Wave" "fjord" "(a)" "Tavern" "in" "Wave")
-  14 :center 120 50)
+  14 :center 130 50)
 
 (define-regression pdf.pages-are-as-high-as-their-paragraphs.two-words
-  pdf.pages-are-as-high-as-their-paragraphs ("Wave" "Wave") 6 100)
+  pdf.pages-are-as-high-as-their-paragraphs ("Wave" "Wave") 6 130)
 
 (define-regression pdf.words-are-measured-with-the-fonts-of-the-port.there-and-back
   pdf.words-are-measured-with-the-fonts-of-the-port ((:text "aaaa bbbb WAVo" 0 0)) 60

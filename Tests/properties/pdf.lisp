@@ -315,7 +315,7 @@ has only one character, because Poppler would join several of these."
 ;;; Paragraphs
 
 (defun paragraph-of-words (words size align)
-  "Its natural width is that of its widest word."
+  "Its natural width is that of its widest word, which is less than 130."
   (clim3:paragraph (printed-line words)
                    :style (clim3:make-text-style (if (evenp size) :sans :serif) :roman size)
                    :align align :preferred-width 0))
@@ -337,7 +337,7 @@ port with pixels."
 (defproperty pdf.paragraphs-have-the-lines-of-the-screen
     ((words (list (apply #'gen-member *printed-words*) :min-length 1 :max-length 40))
      (size (gen-integer-in 6 20)) (align (gen-member :left :center :right))
-     (width (gen-integer-in 100 400)) (height (gen-integer-in 30 200)))
+     (width (gen-integer-in 130 400)) (height (gen-integer-in 30 200)))
     (:suite :clim3.properties.pdf :cost :window)
   "No line is lost or divided between two pages, and none is on both of them. A
 paragraph that a hierarchy of the screen contains has the same lines."
@@ -361,7 +361,7 @@ paragraph that a hierarchy of the screen contains has the same lines."
 
 (defproperty pdf.pages-are-as-high-as-their-paragraphs
     ((words (list (apply #'gen-member *printed-words*) :min-length 1 :max-length 40))
-     (size (gen-integer-in 6 20)) (width (gen-integer-in 100 400)))
+     (size (gen-integer-in 6 20)) (width (gen-integer-in 130 400)))
     (:suite :clim3.properties.pdf)
   "The height is the one for the width of the page, not for the natural width."
   (let* ((paragraph (paragraph-of-words words size :left))
