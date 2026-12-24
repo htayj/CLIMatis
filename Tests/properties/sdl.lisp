@@ -413,12 +413,13 @@ the driver and this thread are."
                           (loop until stop-p
                                 do (catch 'aborted
                                      (setf inside-p t)
-                                     ;; The queue of SDL must not get full.
+                                     ;; The queue of SDL can get full.
                                      (loop until stop-p
-                                           do (loop repeat 500
-                                                    do (clim3-sdl:inject-event
-                                                        zone port :motion :hpos 1 :vpos 1))
-                                              (clim3-sdl::call-in-driver #'identity))
+                                           do (handler-case
+                                                  (clim3-sdl:inject-event
+                                                   zone port :motion :hpos 1 :vpos 1)
+                                                (clim3-sdl:sdl-error ()
+                                                  (sleep 1/100))))
                                      (setf inside-p nil))))
                         :name "aborted caller of INJECT-EVENT")))
           (loop repeat 1000
