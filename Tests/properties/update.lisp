@@ -566,15 +566,24 @@ for its number and the node."
 (defun update-rows (container numbers variant memo-p)
   (let ((rows (loop for number in numbers
                     collect (let ((number number))
-                              (if memo-p
-                                  (clim3:memo-zone (number (list number variant))
-                                    (update-row number variant))
-                                  (clim3:keyed number (update-row number variant)))))))
+                              (cond (memo-p
+                                     (clim3:memo-zone (number (list number variant))
+                                       (update-row number variant)))
+                                    ((eq container :rows-with-keys)
+                                     (update-row number variant))
+                                    (t
+                                     (clim3:keyed number (update-row number variant))))))))
     ;; An odd variant is a table with another alignment, which puts other zones
     ;; around the cells, or a tree of another class.
-    (funcall (update-kind-maker (find-update-kind container))
-             (if (member container '(:table :vtree)) (* 2 (floor variant 2)) variant)
-             rows)))
+    (if (eq container :rows-with-keys)
+        (clim3:table (mapcar #'list rows)
+                     :row-zone (lambda (index)
+                                 (clim3:keyed (nth index numbers) (clim3:sponge))))
+        (funcall (update-kind-maker (find-update-kind container))
+                 (if (member container '(:table :vtree))
+                     (* 2 (floor variant 2))
+                     variant)
+                 rows))))
 
 (defun row-of-number (holder number)
   (let ((zone (find number (zones-in 'noted-zone holder) :key #'noted-number)))
@@ -605,7 +614,7 @@ for its number and the node."
 
 (defproperty update.state-stays-with-its-item
     ((container (gen-member :vbox :hbox :vtree :htree :flow :pile :bboard :table
-                            :paragraph))
+                            :rows-with-keys :paragraph))
      (memo-p (gen-boolean))
      (operations (list (gen-update-operation) :max-length 20)))
     (:suite :clim3.properties.update :cost :stateful)
@@ -939,8 +948,11 @@ is a list of a number and a variant."
                                                                     :color (update-color 0))))))
                 scroller)))
            (position-of (holder number)
-             (nth-value 1 (zone-origin (find number (zones-in 'noted-zone holder)
-                                             :key #'noted-number)))))
+             ;; A row that is not in the view does not have a position of its own.
+             (let ((rows (clim3-demo::rows-of (clim3:children holder)))
+                   (zone (find number (zones-in 'noted-zone holder)
+                               :key #'noted-number)))
+               (+ (clim3:vpos rows) (clim3:offset (clim3-ext:parent zone))))))
       (with-update-window (holder entry 80 60)
         (show holder)
         (clim3-framebuffer:update-entry entry)
