@@ -336,7 +336,7 @@
               (holds (<= (length told) 1))
               (when (member kind '(:set :enable :resize))
                 (holds (null told)))
-              (unless active-p
+              (unless (or active-p (and was-held-p (not held-p)))
                 (holds (null told)))
               (loop for (nil value) in told
                     do (classify (first (first told)))
@@ -348,16 +348,15 @@
                 (holds (null changes)))
               (when told
                 (setf heard (second (first told))))
-              ;; Losing the pointer, for whatever reason, is not a choice.
-              (when (and was-held-p active-p (member kind '(:lose :escape)))
-                (classify (if (= before after) :given-up-at-start :given-up))
+              ;; Losing the pointer, for whatever reason, is not a choice, and
+              ;; neither is a release after the slider was disabled.
+              (when (and was-held-p (not held-p)
+                         (or (not active-p) (not (eq kind :release))))
+                (classify (list (if (= before after) :given-up-at-start :given-up)
+                                (if active-p :active :disabled)))
                 (holds (null changes))
                 (holds (= after start heard))
                 (setf known after))
-              ;; A slider that was disabled during the drag tells nobody.
-              (when (and was-held-p (not held-p) (not active-p))
-                (holds (= after known))
-                (setf heard after))
               (when changes
                 (holds (not (and was-held-p held-p)))
                 (setf known (second (first changes))))
@@ -449,3 +448,104 @@
                                      nil)))
                        (clim3-framebuffer:handle-pointer-position entry -1 -1)
                        (clim3-framebuffer:handle-button-release entry 1 0))))))))
+
+;;; The focus among gadgets that come and go, and the keys that press a button.
+
+(defun focus-gadget (kind note)
+  "A gadget of KIND. NOTE is called when the user operates it."
+  (flet ((note (&rest arguments) (declare (ignore arguments)) (funcall note)))
+    (ecase kind
+      (:button (clim3-gadgets:button (clim3-gadgets:text "ab") #'note))
+      (:butcon (clim3-gadgets:butcon (clim3-gadgets:text "ab") #'note))
+      (:toggle (clim3-gadgets:toggle "ab" :on-change #'note))
+      (:slider (clim3-gadgets:slider :max 10 :step 1 :on-change #'note))
+      (:radio-box (clim3-gadgets:radio-box '(1 2) :value 1 :on-change #'note)))))
+
+(defun gadget-focus-operation-p (operation)
+  (and (consp operation)
+       (member (first operation) '(:tab :back-tab :focus :click :enable :key))
+       t))
+
+(define-generator gen-gadget-focus-operation () #'gadget-focus-operation-p
+  (frequency (4 (tuple :tab))
+             (2 (tuple :back-tab))
+             (2 (tuple :focus (gen-natural)))
+             (2 (tuple :click (gen-natural)))
+             (3 (tuple :enable (gen-natural) (gen-boolean)))
+             (4 (tuple :key (gen-member :space :return) (gen-boolean)))))
+
+(defun next-enabled (index step enabled)
+  "The index of the enabled gadget that is next to INDEX, which can be NIL."
+  (let ((count (length enabled)))
+    (loop for i from 1 to count
+          for candidate = (mod (cond (index (+ index (* i step)))
+                                     ((plusp step) (1- i))
+                                     (t (- i)))
+                               count)
+          when (aref enabled candidate) return candidate
+          finally (return index))))
+
+(defproperty gadgets.the-focus-goes-to-active-gadgets
+    ((kinds (list (gen-member :button :butcon :toggle :slider :radio-box)
+                  :min-length 1 :max-length 5))
+     (operations (list (gen-gadget-focus-operation))))
+    (:suite :clim3.properties.gadgets)
+  (let* ((count (length kinds))
+         (calls (make-array count :initial-element 0))
+         (gadgets (coerce (loop for kind in kinds
+                                for index from 0
+                                collect (let ((index index))
+                                          (focus-gadget
+                                           kind (lambda () (incf (aref calls index))))))
+                          'vector))
+         (enabled (make-array count :initial-element t))
+         (focused nil))
+    (when (plusp count)
+      (with-window (entry (clim3:vbox (loop for gadget across gadgets
+                                            collect (clim3:vsnug (clim3:left gadget))))
+                    300 400)
+        (dolist (operation operations)
+          (destructuring-bind (kind &optional a b) operation
+            (let* ((index (and (integerp a) (mod a count)))
+                   (gadget (and index (aref gadgets index)))
+                   (before (copy-seq calls)))
+              (ecase kind
+                (:tab (type-gadget-key entry :tab)
+                 (setf focused (next-enabled focused 1 enabled)))
+                (:back-tab (type-gadget-key entry :tab '(:shift))
+                 (setf focused (next-enabled focused -1 enabled)))
+                (:focus
+                 (holds (eq (or (aref enabled index) (eql index focused))
+                            (clim3:focus gadget))
+                        "A ~S that is ~:[in~;~]active." (nth index kinds)
+                        (aref enabled index))
+                 (when (aref enabled index) (setf focused index)))
+                (:click
+                 (click-zone entry (if (eq (nth index kinds) :slider)
+                                       (clim3-gadgets::track gadget)
+                                       gadget))
+                 ;; A click presses a button, which is all that it is for.
+                 (when (and (aref enabled index)
+                            (not (member (nth index kinds) '(:button :butcon))))
+                   (setf focused index)))
+                (:enable (setf (aref enabled index) b
+                               (clim3-gadgets:enabled-p gadget) b))
+                (:key
+                 (clim3-framebuffer:handle-key-press
+                  entry (if (eq a :space) 32 13) 0 :repeat-p b)
+                 (when focused
+                   (let ((pressed-p (and (aref enabled focused) (not b))))
+                     (case (nth focused kinds)
+                       ((:button :butcon)
+                        (classify (if pressed-p :pressed :not-pressed))
+                        (when pressed-p (incf (aref before focused))))
+                       (t (setf before (copy-seq calls)))))
+                   (holds (equalp before calls)))))
+              (clim3-framebuffer:update-entry entry)
+              (let ((zone (clim3:focused-zone (clim3-framebuffer::zone entry))))
+                (holds (eql focused (position zone gadgets))
+                       "After ~S, ~S has the focus." operation zone))
+              (loop for gadget across gadgets
+                    for index from 0
+                    do (holds (eq (clim3-gadgets::focused-p gadget)
+                                  (eql index focused)))))))))))

@@ -71,7 +71,8 @@
 
 (defun set-focus (entry zone)
   (let ((previous (focused-zone entry)))
-    (unless (eq zone previous)
+    (unless (or (eq zone previous)
+		(and (not (null zone)) (not (clim3:accepts-focus-p zone))))
       (unless (null previous)
 	(setf (focused-zone entry) nil)
 	(clim3:focus-lost previous))
@@ -96,7 +97,8 @@
 	   (set-focus entry
 		      (find-if (lambda (ancestor)
 				 (and (typep ancestor 'clim3:focusable)
-				      (attached-p entry ancestor)))
+				      (attached-p entry ancestor)
+				      (clim3:accepts-focus-p ancestor)))
 			       (focus-ancestors entry)))
 	   t))))
 

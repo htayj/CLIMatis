@@ -21,9 +21,25 @@
 ;;; focusable, and that is still in the window.  If there is none, no
 ;;; zone has the focus.
 ;;;
-;;; The gesture :SELECT gives the focus to the zone that it is for.
+;;; The gesture :SELECT gives the focus to the zone that it is for, unless
+;;; PRESS-GIVES-FOCUS-P says otherwise.
 
 (defclass clim3:focusable () ())
+
+;;; Return true if ZONE, which is focusable, can be given the focus right
+;;; now.  A zone that already has the focus keeps it when this function
+;;; starts to return false.
+(defgeneric clim3:accepts-focus-p (zone))
+
+(defmethod clim3:accepts-focus-p ((zone clim3:focusable))
+  t)
+
+;;; Return true if the press EVENT gives the focus to ZONE.
+(defgeneric clim3-ext:press-gives-focus-p (zone event))
+
+(defmethod clim3-ext:press-gives-focus-p ((zone clim3:focusable) event)
+  (and (clim3:event-matches-p event :select)
+       (clim3:accepts-focus-p zone)))
 
 ;;; These functions are called when a zone gets the focus and when it no
 ;;; longer has it.  FOCUS-LOST is also called when the zone has already
@@ -65,7 +81,8 @@
   (setf (clim3-ext:focused-zone (clim3-ext:parent root) root) zone))
 
 ;;; Give the focus of its window to ZONE.  Return true if ZONE then has
-;;; the focus, which is not the case if it is not in any window.
+;;; the focus, which is not the case if it is not in any window or if it
+;;; does not accept the focus.
 (defun clim3:focus (zone)
   (check-type zone clim3:focusable)
   (let ((root (clim3-ext:root-zone zone)))
@@ -82,12 +99,14 @@
     (nreverse zones)))
 
 ;;; Give the focus to the zone that comes after the one that has it in
-;;; ZONES, or to the first one if there is none.  Return that zone, or
-;;; NIL if ZONES is empty.
+;;; ZONES, or to the first one if there is none.  The zones that do not
+;;; accept the focus are left out.  Return the zone, or NIL if there is
+;;; none.
 (defun focus-successor (root zones)
   (let* ((focused (clim3:focused-zone root))
 	 (rest (rest (member focused zones :test #'eq)))
-	 (zone (first (or rest zones))))
+	 (zone (or (find-if #'clim3:accepts-focus-p rest)
+		   (find-if #'clim3:accepts-focus-p zones))))
     (when (and (not (null zone)) (clim3:focus zone))
       zone)))
 
@@ -98,14 +117,14 @@
   (focus-successor root (reverse (focusable-zones root))))
 
 (defmethod clim3-ext:accepts-press-p ((zone clim3:focusable) event)
-  (or (call-next-method) (clim3:event-matches-p event :select)))
+  (or (call-next-method) (clim3-ext:press-gives-focus-p zone event)))
 
 (defmethod clim3:handle-event :before
     ((zone clim3:focusable) (event clim3:button-press-event))
-  (when (clim3:event-matches-p event :select)
+  (when (clim3-ext:press-gives-focus-p zone event)
     (clim3:focus zone)))
 
 (defmethod clim3:handle-event
     ((zone clim3:focusable) (event clim3:button-press-event))
   (or (call-next-method)
-      (clim3:event-matches-p event :select)))
+      (clim3-ext:press-gives-focus-p zone event)))

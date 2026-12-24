@@ -1068,3 +1068,21 @@
     (multiple-value-bind (left top right bottom)
         (call-original path filled-p line-style)
       (values left top right (if filled-p (1+ bottom) bottom)))))
+
+(define-planted-defect gadgets.disabled-gadgets-get-the-focus
+    (:suite :clim3.properties.gadgets
+     :method (clim3:accepts-focus-p (clim3-gadgets::focus-mixin)))
+  (constantly t))
+
+(define-planted-defect gadgets.a-disabled-drag-is-not-told
+    (:suite :clim3.properties.gadgets :function clim3-gadgets::abandon-value)
+  (lambda (slider value-before)
+    (if (clim3-gadgets:active-p slider)
+        (call-original slider value-before)
+        (setf (clim3-gadgets:value slider)
+              (clim3-gadgets::client-value slider)))))
+
+(define-planted-defect gadgets.holding-a-key-presses-again
+    (:suite :clim3.properties.gadgets
+     :method (clim3:event-repeat-p (clim3:key-event)))
+  (constantly nil))

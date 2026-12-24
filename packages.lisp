@@ -83,7 +83,7 @@
    #:timer #:schedule #:cancel
    #:process-events
    #:focus-in-event #:focus-out-event
-   #:focusable #:focus #:focused-zone
+   #:focusable #:focus #:focused-zone #:accepts-focus-p
    #:focus-gained #:focus-lost
    #:focus-next #:focus-previous
    #:captured-zone #:release-capture
@@ -269,7 +269,7 @@
    #:destroyed-p
    #:set-cursor
    #:event-queue #:post-event #:next-event
-   #:focused-zone
+   #:focused-zone #:press-gives-focus-p
    #:map-over-zones-at-position
    #:root-zone
    #:notify-child-position-changed

@@ -1002,3 +1002,19 @@
 (define-regression figures.zones-are-not-larger-than-the-ink.part-without-area
   figures.zones-are-not-larger-than-the-ink
   (:polygon ((44 0) (44 13) (44 1) (0 0))) (1 nil 0 :miter :butt) t)
+
+(define-regression gadgets.a-slider-tells-its-client.disabled-while-dragging
+  gadgets.a-slider-tells-its-client nil :horizontal nil
+  ((:press 100) (:enable nil) (:release)))
+
+(define-regression gadgets.the-focus-goes-to-active-gadgets.disabled
+  gadgets.the-focus-goes-to-active-gadgets (:toggle :button :slider)
+  ((:enable 0 nil) (:focus 0) (:click 0) (:tab) (:tab)))
+
+(define-regression gadgets.the-focus-goes-to-active-gadgets.keys
+  gadgets.the-focus-goes-to-active-gadgets (:button)
+  ((:tab) (:key :return nil) (:key :space nil) (:key :space t)))
+
+(define-regression gadgets.buttons-are-dimmed-and-dead-when-inactive.lit-after-a-click
+  gadgets.buttons-are-dimmed-and-dead-when-inactive clim3-gadgets:butcon t
+  ((:click) (:requests (clim3:command)) (:commands (first-command))))
