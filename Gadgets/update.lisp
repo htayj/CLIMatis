@@ -105,3 +105,75 @@
   (destructuring-bind (old-zones new-zones) (call-next-method)
     (setf (range-start old)
 	  (moved-index (range-start old) old-zones new-zones))))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Text controls.
+;;;
+;;; The zones inside belong to the control.  If the client gives the value
+;;; that it has given before, or that it has been told since, then the text
+;;; stays, and so does everything that the user has done.  Any other value
+;;; replaces the text, and the user can undo that.
+
+(defmethod clim3-ext:own-children-p ((zone text-control))
+  t)
+
+(defmethod clim3-ext:slot-roles append ((zone text-control))
+  '((%content :derived) (%edit-table :invisible)
+    (%known-value :derived) (%correctable-p :derived)
+    (%known-dimensions :derived) (%marked-range :derived) (%composition :derived)
+    (%caret-on-p :derived) (%blink-timer :derived)
+    (%anchor :derived) (%drag-timer :derived)))
+
+(defmethod clim3-ext:slot-roles append ((zone text-field))
+  '((%line :derived) (%on-activate :invisible)))
+
+(defmethod clim3-ext:slot-roles append ((zone text-editor))
+  '((%rows :derived) (%view :derived) (%goal-hpos :derived)))
+
+;;; These zones are parts of a control.
+(defmethod clim3-ext:slot-roles append ((zone edit-line))
+  '((%control :derived) (%chars :derived) (%offset :derived)
+    (%measured :derived)))
+
+(defmethod clim3-ext:slot-roles append ((zone text-rows))
+  '((%control :derived)))
+
+(defmethod clim3-ext:slot-roles append ((zone text-view))
+  '((%control :derived)))
+
+;;; A value that corrects what the user has done is undone together with it.
+(defun take-value (control)
+  (let ((given (or (slot-value control '%value) "")))
+    (unless (string= given (known-value control))
+      (let ((*told-control* (if (correctable-p control) control nil)))
+	(setf (value control) given)))
+    (setf (correctable-p control) nil)))
+
+;;; The range is one of the value that is given together with it.  If that
+;;; is not the text, then a range that was given before has moved with it.
+(defun take-wrong-range (control)
+  (let ((given (slot-value control '%wrong-range)))
+    (when (or (not (equal given (marked-range control)))
+	      (and (not (null given))
+		   (string= (or (slot-value control '%value) "")
+			    (value control))))
+      (setf (wrong-range control) given))))
+
+(defgeneric described-dimensions (control))
+
+(defmethod described-dimensions ((control text-field))
+  (list (text-style control) (columns control)))
+
+(defmethod described-dimensions ((control text-editor))
+  (list (text-style control) (columns control) (row-count control)))
+
+(defmethod clim3-ext:take-over ((old text-control) new)
+  (declare (ignore new))
+  (take-value old)
+  (take-wrong-range old)
+  (let ((dimensions (described-dimensions old)))
+    (unless (equal dimensions (known-dimensions old))
+      (setf (known-dimensions old) dimensions)
+      (forget-text-dimensions old)))
+  (note-activity old))

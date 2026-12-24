@@ -70,6 +70,8 @@
     application
     text
     edit
+    fields
+    editors
     transcript
     buffers
     paragraph

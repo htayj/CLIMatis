@@ -91,9 +91,17 @@
 (defun damage-operation-p (operation)
   (and (consp operation)
        (member (first operation)
-               '(:edit :resize :scale :point :leave :press :release :wheel :key
+               '(:edit :resize :scale :point :leave :press :release :wheel
+                 :focus :type :command :compose
                  :move :depth :color :ink :factor :append :hide))
        t))
+
+(define-generator gen-typing () #'damage-operation-p
+  (frequency
+   (2 (tuple :focus))
+   (5 (tuple :type (gen-integer-in 0 25)))
+   (6 (tuple :command (apply #'gen-member *field-commands*) (gen-boolean)))
+   (1 (tuple :compose (gen-member "" "x" "xyz")))))
 
 (define-generator gen-damage-event () #'damage-operation-p
   (frequency
@@ -101,7 +109,8 @@
    (1 (tuple :leave))
    (2 (tuple :press))
    (2 (tuple :release))
-   (2 (tuple :wheel (gen-integer-in -2 2) (gen-integer-in -2 2)))))
+   (2 (tuple :wheel (gen-integer-in -2 2) (gen-integer-in -2 2)))
+   (2 (gen-typing))))
 
 (define-generator gen-damage-change () #'damage-operation-p
   (frequency
@@ -152,6 +161,16 @@
       (:press (clim3-framebuffer:handle-button-press entry 1 0))
       (:release (clim3-framebuffer:handle-button-release entry 1 0))
       (:wheel (clim3-framebuffer:handle-scroll entry a b 0))
+      (:focus (clim3:focus-next root))
+      (:type (clim3-framebuffer:handle-key-press entry (+ 97 a) 0)
+       (clim3-framebuffer:handle-text-input entry (string (code-char (+ 97 a)))))
+      (:command
+       (let ((keystroke (first (command-keystrokes a))))
+         (when keystroke
+           (type-keystroke entry (if (and b (not (member :shift keystroke)))
+                                     (append keystroke '(:shift))
+                                     keystroke)))))
+      (:compose (clim3-framebuffer:handle-composition entry a (length a)))
       (:move
        (call-with-zone-at a #'free-position-p root
                           (lambda (zone)
@@ -187,6 +206,7 @@
 (defun call-with-damage-window (root width height scale function)
   (let* ((port (make-instance 'damage-port))
          (clim3:*port* port)
+         (clim3-edit:*kill-ring* '())
          (clim3:*key-handler* clim3:*null-key-handler*)
          (clim3:*button-handler* clim3:*null-button-handler*))
     (clim3:connect root port)
@@ -221,6 +241,25 @@
        holder width height scale
        (lambda (entry)
          (describe-operation-changes holder entry descriptor operations))))))
+
+;;; Text that is edited, selected and composed
+
+(defproperty damage.typing
+    ((field (gen-integer-in 0 5)) (editor (gen-integer-in 0 5))
+     (operations (list (frequency (4 (gen-typing)) (1 (gen-damage-event)))
+                       :min-length 2 :max-length 30))
+     (width (gen-integer-in 40 260)) (height (gen-integer-in 20 90))
+     (scale (apply #'gen-member *damage-scales*)))
+    (:suite :clim3.properties.damage)
+  (let ((holder (clim3:wrap))
+        (*update-told* '()))
+    (call-with-damage-window
+     holder width height scale
+     (lambda (entry)
+       (describe-operation-changes
+        holder entry
+        (list :hbox 0 nil (list :text-field field nil) (list :text-editor editor nil))
+        operations)))))
 
 ;;; Overlapping, hidden and thin zones
 

@@ -1235,6 +1235,126 @@
   figures.zones-are-not-larger-than-the-ink
   (:polygon ((44 0) (44 13) (44 1) (0 0))) (1 nil 0 :miter :butt) t)
 
+(define-regression gadgets.a-slider-tells-its-client.disabled-while-dragging
+  gadgets.a-slider-tells-its-client nil :horizontal nil
+  ((:press 100) (:enable nil) (:release)))
+
+(define-regression gadgets.the-focus-goes-to-active-gadgets.disabled
+  gadgets.the-focus-goes-to-active-gadgets (:toggle :button :slider)
+  ((:enable 0 nil) (:focus 0) (:click 0) (:tab) (:tab)))
+
+(define-regression gadgets.the-focus-goes-to-active-gadgets.keys
+  gadgets.the-focus-goes-to-active-gadgets (:button)
+  ((:tab) (:key :return nil) (:key :space nil) (:key :space t)))
+
+(define-regression gadgets.buttons-are-dimmed-and-dead-when-inactive.lit-after-a-click
+  gadgets.buttons-are-dimmed-and-dead-when-inactive clim3-gadgets:butcon t
+  ((:click) (:requests (clim3:command)) (:commands (first-command))))
+
+(define-regression edit.undo-and-redo-match-the-model.a-word
+  edit.undo-and-redo-match-the-model ""
+  ((:type 0) (:type 1) (:type 3) (:type 0) (:undo 1) (:undo 1) (:redo 2)))
+
+(define-regression edit.undo-and-redo-match-the-model.modified-after-undo
+  edit.undo-and-redo-match-the-model "a"
+  (:delete-backward-char (:undo 1) :newline (:redo 1)))
+
+(define-regression edit.commands-do-not-modify-a-read-only-buffer.undo
+  edit.commands-do-not-modify-a-read-only-buffer "a" (:newline) ((:undo 1)))
+
+(define-regression fields.match-the-model.motion
+  fields.match-the-model "" ((:type 0 :key) (:command :backward-char nil 0)))
+
+(define-regression fields.match-the-model.long-text
+  fields.match-the-model "aB. aB. aB. aB. aB. aB. " ((:command :end-of-line nil 0)))
+
+(define-regression fields.match-the-model.replaced-selection
+  fields.match-the-model "aB" ((:command :select-all nil 0) (:type 0 :text)))
+
+(define-regression fields.match-the-model.pasted-lines
+  fields.match-the-model "" ((:paste #.(format nil "a~%~%B~%"))))
+
+(define-regression fields.keep-a-hidden-text-secret.killed-line
+  fields.keep-a-hidden-text-secret "a"
+  ((:command :beginning-of-line nil 0) (:command :kill-line nil 0)))
+
+(define-regression fields.undo-everything.corrected
+  fields.undo-everything "" t ((:type 0 :text)))
+
+(define-regression fields.the-caret-blinks-when-typing-is-possible.no-keyboard
+  fields.the-caret-blinks-when-typing-is-possible ((:focus t) (:pass 60)))
+
+(define-regression fields.scroll-while-the-pointer-is-outside.released
+  fields.scroll-while-the-pointer-is-outside 5 10 5 t 2)
+
+;; There is nothing between the two marks.
+(define-regression fields.show-what-is-wrong.empty-range
+  fields.show-what-is-wrong "" 0 0 0 "a")
+
+(define-regression focus.the-port-knows-who-wants-text.read-only
+  focus.the-port-knows-who-wants-text (:read-only) ((0 "a")))
+
+(define-regression fields.match-the-model.nothing-to-paste
+  fields.match-the-model "a" ((:command :select-all nil 0) (:paste "")))
+
+(define-regression fields.match-the-model.only-newlines-to-paste
+  fields.match-the-model "a"
+  ((:command :select-all nil 0) (:paste #.(format nil "~%"))))
+
+(define-regression fields.undo-everything.same-character
+  fields.undo-everything "" nil
+  ((:type 3 :key) (:command :set-mark nil 0) (:command :backward-char nil 0)
+   (:type 3 :key)))
+
+(define-regression fields.match-the-model.kills-around-return
+  fields.match-the-model ""
+  ((:type 0 :key) (:command :backward-char nil 0) (:type 0 :key)
+   (:command :kill-word nil 0) (:return) (:command :backward-kill-line nil 0)))
+
+(define-regression fields.match-the-model.equal-characters
+  fields.match-the-model ""
+  ((:type 1 :key) (:type 1 :key) (:command :set-mark nil 0)
+   (:command :transpose-chars nil 0)))
+
+(define-regression editors.match-the-model.composed-over-two-lines
+  editors.match-the-model #.(format nil "~%")
+  ((:paste "acaaaaaaa") (:command :next-line t) (:compose "aa" 2)))
+
+(define-regression editors.match-the-model.all-lines-equal
+  editors.match-the-model #.(format nil "~%") ((:command :newline nil)))
+
+(define-regression editors.match-the-model.command-while-composing
+  editors.match-the-model "a" ((:compose "bb" 1) (:command :end-of-line nil)))
+
+(define-regression editors.selecting-lines-does-not-move-the-view.last-visible-line
+  editors.selecting-lines-does-not-move-the-view 20 65)
+
+(define-regression editors.match-the-model.new-lines
+  editors.match-the-model #.(format nil "a~%b")
+  ((:command :newline nil) (:command :newline nil) (:command :newline nil)
+   (:command :newline nil) (:command :newline nil)))
+
+(define-regression editors.match-the-model.goal-position
+  editors.match-the-model #.(format nil "aBaB~%.~%aBaB")
+  ((:command :end-of-line nil) (:command :next-line nil) (:command :next-line nil)))
+
+(define-regression editors.match-the-model.growing-line
+  editors.match-the-model "aaaaaaaaaa" ((:type 0) (:command :end-of-line nil)))
+
+(define-regression fields.keep-their-state-during-updates.deaf-client
+  fields.keep-their-state-during-updates nil :deaf 1 ((:type 0)))
+
+(define-regression fields.keep-their-state-during-updates.corrected
+  fields.keep-their-state-during-updates nil :corrects 1
+  ((:type 0) (:type 0) (:undo) (:undo)))
+
+(define-regression fields.keep-their-state-during-updates.composing
+  fields.keep-their-state-during-updates t :listens 3/2
+  ((:type 0) (:newline) (:compose "ab") (:compose "")))
+
+(define-regression fields.work-inside-a-scaled-zone.empty-field
+  fields.work-inside-a-scaled-zone "" 3/2 nil 0)
+
 (define-regression displays.scale-is-found-in-spite-of-rounding.quotient-is-another-scale
   displays.scale-is-found-in-spite-of-rounding
   5/4 7 1)
@@ -1343,3 +1463,6 @@
   (:grid 0 nil (:hbox 0 nil (:hbox 0 nil (:canvas 0 nil)))
          (:hbox 0 nil (:paragraph 0 nil (:text 1 nil))))
   nil 60 80 2)
+
+(define-regression fields.are-right-on-a-display-with-a-scale.three-halves
+  fields.are-right-on-a-display-with-a-scale "aB" 1 3/2 100)

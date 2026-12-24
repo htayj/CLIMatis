@@ -6,6 +6,8 @@
    ;; Buffers.
    #:buffer
    #:make-buffer
+   #:make-one-line-buffer
+   #:one-line-p
    #:buffer-string
    #:line-count
    #:buffer-line
@@ -13,6 +15,18 @@
    #:insert
    #:delete-region
    #:take-changes
+   #:changed-p
+   #:position-index
+   #:index-position
+   #:word-bounds
+   ;; The history.
+   #:call-as-step
+   #:with-edit-step
+   #:forget-history
+   #:end-command-sequence
+   #:call-as-command
+   #:command-kind #:previous-command-kind
+   #:*read-only-p*
    ;; Marks.
    #:mark
    #:make-mark
@@ -47,13 +61,19 @@
    #:kill-line
    #:kill-region
    #:copy-region
+   #:backward-kill-line
    #:yank
    #:transpose-chars
    #:set-mark
+   #:put-mark
+   #:*keystroke*
    #:exchange-point-and-mark
    #:select-all
    #:self-insert
+   #:type-string
    #:newline
+   #:undo
+   #:redo
    #:activate
    ;; Tables.
    #:edit-table

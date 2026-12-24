@@ -258,3 +258,32 @@
                      until (equal expected (clim3-framebuffer::pointer-position entry))
                      do (clim3:process-events port :timeout 1/50))
                (holds (equal expected (clim3-framebuffer::pointer-position entry)))))))
+
+;;; The window of an input method is placed in points, where the caret is painted.
+(defproperty displays.the-caret-is-told-in-points
+    ((scale (gen-member 1 5/4 3/2 2)) (text (gen-field-text)))
+    (:suite :clim3.properties.displays :cost :window
+     :skip-when (displays-skip-reason))
+  (with-display-scale ("HEADLESS-1" scale)
+    (with-driver-diagnosis ()
+      (let* ((port (clim3:make-port :sdl))
+             (clim3:*port* port)
+             (field (clim3-gadgets:text-field :value text :columns 40))
+             (root (clim3:border 20 field)))
+        (clim3:connect root port)
+        (unwind-protect
+             (let ((entry (clim3-framebuffer:find-zone-entry port root)))
+               (await-display-scale port entry scale)
+               (clim3:focus field)
+               (sdl-settle port)
+               (holds (= scale (clim3-framebuffer:window-scale entry)))
+               (destructuring-bind (hpos vpos width height)
+                   (nth-value 1 (clim3-sdl::window-text-input root port))
+                 (let ((pixels (clim3-sdl:read-window-pixels root port)))
+                   ;; The points of this area are the pixels of the caret.
+                   (loop for x in (list hpos (+ hpos width -1))
+                         do (loop for y in (list vpos (+ vpos height -1))
+                                  do (holds (zerop (aref pixels
+                                                         (floor (* scale (+ y 1/2)))
+                                                         (floor (* scale (+ x 1/2)))))))))))
+          (clim3:disconnect root port))))))

@@ -16,7 +16,7 @@
    #:hbox #:hbox* #:vbox #:vbox* #:grid
    #:table #:item-list
    #:flow #:flow*
-   #:vtree #:htree #:insert-zone #:delete-zone #:zone-count
+   #:vtree #:htree #:insert-zone #:delete-zone #:zone-count #:zone-index
    #:find-zone #:offset
    #:bboard #:bboard* #:at
    #:scaled #:scale-factor
@@ -68,6 +68,8 @@
    #:event #:event-window #:event-timestamp
    #:key-event #:event-keystroke #:event-repeat-p
    #:key-press-event #:key-release-event
+   #:text-input-event #:composition-event #:event-text #:event-cursor
+   #:accepts-text-p #:text-cursor-area
    #:pointer-event #:event-hpos #:event-vpos
    #:event-modifiers #:event-buttons
    #:motion-event
@@ -85,7 +87,7 @@
    #:timer #:schedule #:cancel
    #:process-events
    #:focus-in-event #:focus-out-event
-   #:focusable #:focus #:focused-zone
+   #:focusable #:focus #:focused-zone #:accepts-focus-p
    #:focus-gained #:focus-lost
    #:focus-next #:focus-previous
    #:captured-zone #:release-capture
@@ -280,7 +282,8 @@
    #:destroyed-p
    #:set-cursor
    #:event-queue #:post-event #:next-event
-   #:focused-zone
+   #:focused-zone #:press-gives-focus-p
+   #:window-focused-p #:set-text-input #:cancel-composition
    #:map-over-zones-at-position
    #:root-zone
    #:unit-at

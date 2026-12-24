@@ -173,7 +173,7 @@ Return the root zone of \code{entry}.
 
 \Defgeneric {(setf clim3-framebuffer:height)} {height entry}
 
-The last-reported width and height of the window of \code{entry} (each
+The last-reported width and height in pixels of the window of \code{entry} (each
 initialized to $0$).  The default method on
 \code{clim3-framebuffer:entry-size} returns these two values.
 
@@ -194,7 +194,33 @@ a window.
 \Defgeneric {clim3-framebuffer:realize-zone-entry} {port entry width height}
 
 Create the window of the entry, with a size as close as possible to
-\code{width} and \code{height}.
+\code{width} and \code{height} in units.  The entry size is in pixels.
+
+\Defgeneric {clim3-framebuffer:window-scale} {entry}
+
+\Defgeneric {(setf clim3-framebuffer:window-scale)} {scale entry}
+
+The number of pixels per unit, initially 1.  To notify the hierarchy
+of a change, use the following function rather than the writer.
+
+\Defun {clim3-framebuffer:change-window-scale} {entry scale}
+
+Set the scale to the rationalization of the positive real \code{scale}
+and notify the root if it changed.  A backend calls this function during
+realization.  Later a posted event \code{(:resize entry width height scale)}
+changes size and scale together.
+
+\Defgeneric {clim3-framebuffer:request-window-size} {port entry \newline
+  width height}
+
+Ask the window system for a size as close as possible to \code{width}
+by \code{height} units.  A change of size results in a later resize event.
+The default method does nothing.
+
+When the scale becomes known or changes, text measurements can change
+even in units.  If the window had the natural size of its zone and that
+size changes, the library requests the new natural size.  It does not
+refit a window of a different size.
 
 \Defgeneric {clim3-framebuffer:destroy-zone-entry} {port entry}
 
@@ -293,10 +319,12 @@ Consume a press that aborts capture and its repeats.  Otherwise try
 the focus path, \code{Tab}/\code{Shift+Tab} traversal,
 \code{*application*}, then \code{*key-handler*}.
 
-\Defun {clim3-framebuffer:handle-resize} {entry width height}
+\Defun {clim3-framebuffer:handle-resize} {entry width height \newline
+  \optional scale}
 
-Update \code{width} and \code{height} of \code{entry} and offer a
-\code{resize-event} to the root zone.
+Update the size in pixels and the scale of \code{entry}.  The default
+is its current scale.  Offer the root a \code{resize-event} with the
+size in units, rounded up.
 
 \Defun {clim3-framebuffer:handle-focus-in} {entry}
 
@@ -327,17 +355,17 @@ empty.
 \Defgeneric {text-style-ascent} {port text-style}
 
 Return the ascent of the text style on the port, i.e., the largest
-number of pixels above the baseline of any of the characters in the
+number of units above the baseline of any of the characters in the
 text style.
 
 \Defgeneric {text-style-descent} {port text-style}
 
 Return the descent of the text style on the port, i.e., the largest
-number of pixels below the baseline of any of the characters in the
+number of units below the baseline of any of the characters in the
 text style.
 
-The baseline is itself a row of pixels, which belongs neither to the
-ascent nor to the descent.\mfigDemoText{}  The height of a line of text is therefore
+The baseline is itself a row one unit high, which belongs neither to the
+ascent nor to the descent.\mfigDemoText[-1.5cm]{}  The height of a line of text is therefore
 one more than the sum of the ascent and the descent of the text style.
 
 A string is painted from left to right.  The \emph{pen position}
@@ -357,8 +385,8 @@ $0$, and no element is smaller than the preceding one.
 \Defgeneric {text-width} {port text-style string}
 
 Return the last element of the vector that \code{text-positions}
-returns.  The width of a concatenation is the sum of the widths and of
-the kerning where the strings meet.
+returns.  Kerning where two strings meet and rounding to units can
+make the width of their concatenation differ from the sum of their widths.
 
 \Defgeneric {text-prefix-length} {port text-style string width}
 
@@ -369,11 +397,11 @@ characters.
 \Defgeneric {text-ink-extents} {port text-style string}
 
 Return four values: the left, the right, the top, and the bottom
-half-open pixel edges of the smallest rectangle that contains the ink
+half-open edges in whole units of the smallest rectangle that contains the ink
 of \code{string} (so the ink width is $\mathit{right} - \mathit{left}$
 and the ink height is $\mathit{bottom} - \mathit{top}$).  The
 horizontal positions are relative to the initial pen position, and the
-vertical positions are relative to the top of the baseline pixel row
+vertical positions are relative to the top of the baseline row
 (positions above the baseline are negative).  The four values are $0$
 if there is no ink.  The default method returns the rectangle given by
 the width of the string and the ascent and the descent of the text
@@ -383,7 +411,7 @@ style.
 
 \Defgeneric {text-descent} {port text-style string}
 
-Return the number of pixels that the ink of \code{string} extends
+Return the number of units that the ink of \code{string} extends
 above and below the baseline.\mfigTextMetricsInk[-5.4cm]{}  The default methods call
 \code{text-ink-extents}.
 
@@ -417,7 +445,9 @@ and the clipping region of its parent.
 
 A method specialized for \code{clim3-ext:compound-mixin} is supplied.
 It calls \code{clim3-ext:paint} on each child of the zone, from the
-bottom to the top, each one inside a use of \code{with-zone}.  A
+bottom to the top, each one inside a use of \code{with-zone}.
+Where depth is insignificant, thin children can be painted last
+\seesec{sec-scale-of-a-zone}.  A
 method specialized for the class \code{input} is supplied that does
 nothing.
 
@@ -435,7 +465,11 @@ again.  The default method returns \code{nil}, and the method
 specialized for \code{monochrome} returns a list of the red, green,
 blue, and opacity components of its ink.  A zone class with a method
 on \code{clim3-ext:paint} that depends on state that can be modified
-should supply a method on this generic function.
+should supply a method on this generic function.  If what the zone paints
+itself depends on the sizes of its children, include those sizes in the
+result: the port need not compare children outside the window.
+An around method on \code{clim3-ext:update-mixin} includes a revision
+when \code{update} has changed the visible description.
 
 \section{Coordinate system and clipping region}
 
@@ -476,6 +510,19 @@ without parameters that executes the body as the second argument.
 
 \Defgeneric {clim3-ext:call-with-position} {port thunk hpos vpos}
 
+\Defmacro {with-pixels} {(width height) \body body}
+
+The variables \code{width} and \code{height} give the size of an area at
+the origin in units.  Evaluate \code{body} with these variables bound to
+its size in pixels and with a unit of one pixel.  Use this in a paint
+method that computes each pixel separately.
+
+\Defgeneric {clim3-ext:call-with-pixels} {port function width height}
+
+Call \code{function} with the two dimensions in pixels.  On a clipping
+port the area is clipped and the function is not called if it is invisible.
+\code{with-pixels} expands into a call to this generic function.
+
 \section{Paint functions}
 \label{sec-ports-paint-functions}
 
@@ -502,9 +549,8 @@ Abbreviations for \code{(paint-rectangle ink)} and
 \Defun {paint-pixel} {red green blue alpha}
 
 Compose the color with the components \code{red}, \code{green}, and
-\code{blue} with the opacity \code{alpha} over the pixel at the
-origin of the coordinate system, provided it is inside the clipping
-region.
+\code{blue} with the opacity \code{alpha} over the unit square at the
+origin, subject to clipping.  Inside \code{with-pixels} this is one pixel.
 
 \Defun {paint-mask} {mask ink}
 
@@ -513,18 +559,18 @@ opacity values of \code{mask}, which is a two-dimensional array of
 real numbers between $0$ and $1$.  The upper-left corner of the mask
 is positioned at the origin of the coordinate system.
 
-\Defun {paint-image} {pixels}
+\Defun {paint-image} {pixels \rest arguments \key width height}
 
-Compose each pixel of the two-dimensional array \code{pixels} (whose
-elements are colors, pixels or \code{(unsigned-byte 32)} \code{\#xAARRGGBB}
-integers) over the corresponding pixel of the clipping region.  The
-upper-left corner of the image is positioned at the origin of the
-coordinate system.
+Compose the image at the origin over the clipping region.  The elements
+of the two-dimensional array \code{pixels} are colors, pixels or
+\code{(unsigned-byte 32)} \code{\#xAARRGGBB} integers.  \code{width} and
+\code{height} specify the size in units, by default one unit per element
+in each direction.
 
 \Defun {paint-text} {text text-style ink}
 
 Paint the string \code{text} in the text style \code{text-style} and
-the ink \code{ink}.\mfigPaintPrimitives{}  The initial pen position
+the ink \code{ink}.\mfigPaintPrimitives[-4cm]{}  The initial pen position
 is at the origin of the coordinate system, so that ink to the left of
 it has negative horizontal positions.  The baseline is at a distance
 below the origin that is equal to the ascent of the text style.
@@ -571,7 +617,7 @@ list of points, represented as for \code{paint-polygons}.
 
 \Defgeneric {clim3-ext:paint-mask} {port mask ink}
 
-\Defgeneric {clim3-ext:paint-image} {port pixels}
+\Defgeneric {clim3-ext:paint-image} {port pixels \key width height}
 
 Backend generic function for \code{paint-image}; \code{pixels} is a
 \code{(simple-array (unsigned-byte 32) (* *))} array of
@@ -594,7 +640,7 @@ clipping and keeps a table of font metrics.
 
 \Defvar {clim3-port:*vpos*}
 
-The coordinates of the current origin.
+The exact coordinates of the current origin in pixels.
 
 \Defvar {clim3-port:*zone-hpos*}
 
@@ -624,6 +670,46 @@ rectangle of the given size visible.
 Translate the origin by the given offsets and intersect the clipping
 rectangle with the area of the given size at the new origin.  Call
 \code{thunk} with these bindings only if the intersection is nonempty.
+
+\Defgeneric {clim3-port:edge-position} {port position}
+
+Convert an exact edge in pixels to a device edge.  The default rounds to
+the nearest integer, rounding halves down.  A PDF port returns the exact edge.
+
+\Defun {clim3-port:edge} {position}
+
+Return an integer position unchanged; otherwise use
+\code{clim3-port:edge-position} on the current port.
+
+\Defun {clim3-port:call-in-pixels} {thunk}
+
+Call \code{thunk} with the origin rounded to device edges and the scale
+bound to 1.
+
+\Defun {clim3-port:call-with-pixel-area} {function width height}
+
+Clip to the area of \code{width} by \code{height} units at the origin.
+If visible, call \code{function} with the area's dimensions in pixels and
+the origin at its first pixel.  This does not bind the scale to 1.
+
+\Defmacro {clim3-port:with-root} {(zone) \body body}
+
+Evaluate \code{body} for layout or painting with the scale of the root
+\code{zone} multiplied by its child factor.
+
+\Defun {clim3-port:covering-units} {pixels scale}
+
+Return the ceiling of \code{pixels} divided by \code{scale}.
+
+\Defun {clim3-port:scale-place} {place scale}
+
+Convert a pixel place to a place in units:
+$(\mathit{place}+1/2)/\mathit{scale}-1/2$.
+
+\Defun {clim3-port:unit-position} {zone hpos vpos}
+
+Return the two integer coordinates in \code{zone} of the unit containing
+the place \code{hpos}, \code{vpos} of the root.
 
 \Defun {clim3-port:layout-visible-zones} {zone width height}
 
@@ -720,7 +806,8 @@ transfer of control.  An error is signaled if no page was printed.
 \code{paper} is \code{:a3}, \code{:a4}, \code{:a5}, \code{:letter},
 \code{:legal}, or a list of a width and a height.  \code{margin} is the
 width of the space on all four sides.  The defaults are \code{:a4} and
-$36$.  \code{scale} is the size of a pixel.  By default, text has the size
+$36$.  \code{scale} is the size of one unit of the printed zone,
+independent of the scale of any window displaying it.  By default, text has the size
 that its text style says.  All lengths are in points.
 
 \Defun {clim3-pdf:print-page} {zone port}
@@ -742,7 +829,7 @@ reduction may be needed for a single tall line.
 
 Return a list of consecutive parts covering the laid-out zone.  Each
 part is a list of its top and bottom positions.  The limit \code{height}
-is a positive integer in pixels.
+is a positive integer in units.
 
 Pagination descends through vertical boxes, vertical trees and
 single-child wrappers.  It treats the lines of a paragraph as rows,

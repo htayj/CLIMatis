@@ -26,6 +26,23 @@
 
 (defvar *edit-commands* (make-hash-table :test #'eq))
 
+(defun call-as-command (function buffer)
+  (setf (previous-command-kind buffer) (command-kind buffer)
+	(command-kind buffer) nil)
+  (catch 'refused
+    (call-as-step (lambda ()
+		    (unwind-protect (funcall function)
+		      (setf (kind (open-step buffer)) (command-kind buffer))))
+		  buffer))
+  nil)
+
+;;; Make the next command one that does not continue what the previous
+;;; ones have done.  A program calls this function when it has moved the
+;;; point for some other reason than a command.
+(defun end-command-sequence (buffer)
+  (setf (command-kind buffer) nil)
+  nil)
+
 ;;; Define the function NAME, and make it possible to bind keystrokes
 ;;; to it.  The second parameter is the number of times to repeat the
 ;;; command, and its default value is 1.  One command must not call
@@ -34,10 +51,7 @@
   `(progn
      (defun ,name (,buffer &optional (,count 1))
        (declare (ignorable ,count))
-       (setf (previous-command-kind ,buffer) (command-kind ,buffer)
-	     (command-kind ,buffer) nil)
-       ,@body
-       nil)
+       (call-as-command (lambda () ,@body) ,buffer))
      (setf (gethash ',name *edit-commands*) t)
      ',name))
 
@@ -118,6 +132,31 @@
 	repeat (abs count)
 	do (setf position (funcall step buffer position))
 	finally (return position)))
+
+;;; Return the positions of the start and the end of the word that
+;;; contains POSITION as two values.  If there is no word, then there are
+;;; spaces, or a single other character.  A word that ends at POSITION
+;;; only counts if POSITION is at the end of the line.
+(defun word-bounds (buffer position)
+  (let* ((line (line position))
+	 (string (buffer-line buffer line))
+	 (index (min (column position) (1- (length string)))))
+    (if (minusp index)
+	(values (cons line 0) (cons line 0))
+	(let* ((char (char string index))
+	       (same-p (cond ((alphanumericp char) #'alphanumericp)
+			     ((whitespace-p char) #'whitespace-p)
+			     (t nil))))
+	  (if (null same-p)
+	      (values (cons line index) (cons line (1+ index)))
+	      (values (cons line
+			    (let ((before (position-if-not
+					   same-p string
+					   :end index :from-end t)))
+			      (if (null before) 0 (1+ before))))
+		      (cons line (or (position-if-not same-p string
+						      :start index)
+				     (length string)))))))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -238,6 +277,7 @@
       (delete-region buffer (point buffer) position))))
 
 (defun delete-characters (buffer count)
+  (setf (command-kind buffer) :delete)
   (multiple-value-bind (position limit-p)
       (position-after-characters buffer (copy-position (point buffer)) count)
     (delete-region buffer (point buffer) position)
@@ -272,6 +312,12 @@
 		    (signal-edit-event buffer :end-of-buffer)
 		    (kill-to buffer position))))
 
+;;; Kill what is before the point on its line.
+(define-edit-command backward-kill-line (buffer count)
+  (if (zerop (column (point buffer)))
+      (signal-edit-event buffer :beginning-of-line)
+      (kill-to buffer (cons (line (point buffer)) 0))))
+
 (define-edit-command kill-region (buffer count)
   (if (null (mark buffer))
       (signal-edit-event buffer :no-mark)
@@ -302,8 +348,16 @@
 (define-edit-command self-insert (buffer count)
   (let ((character (first *keystroke*)))
     (when (characterp character)
+      (setf (command-kind buffer) :insert)
       (insert buffer (point buffer)
 	      (make-string (max 0 count) :initial-element character)))))
+
+;;; Insert STRING, which the user has typed, like SELF-INSERT does.
+(defun type-string (buffer string)
+  (call-as-command (lambda ()
+		     (setf (command-kind buffer) :insert)
+		     (insert buffer (point buffer) string))
+		   buffer))
 
 (define-edit-command newline (buffer count)
   (insert buffer (point buffer)
@@ -322,9 +376,28 @@
 	(let ((start (cons line (- end 2)))
 	      (end (cons line end)))
 	  (let ((pair (region-string buffer start end)))
-	    (delete-region buffer start end)
-	    (insert buffer start (reverse pair))
+	    (unless (char= (char pair 0) (char pair 1))
+	      (delete-region buffer start end)
+	      (insert buffer start (reverse pair)))
 	    (move-point buffer end))))))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Undoing.
+
+(define-edit-command undo (buffer count)
+  (loop repeat count
+	do (when (null (undo-steps buffer))
+	     (signal-edit-event buffer :nothing-to-undo)
+	     (return))
+	   (undo-step buffer)))
+
+(define-edit-command redo (buffer count)
+  (loop repeat count
+	do (when (null (redo-steps buffer))
+	     (signal-edit-event buffer :nothing-to-redo)
+	     (return))
+	   (redo-step buffer)))
 
 ;;; Do nothing other than telling the program that the user is done.
 (define-edit-command activate (buffer count)

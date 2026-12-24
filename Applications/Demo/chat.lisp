@@ -17,7 +17,9 @@
      (%random-state :initform (sb-ext:seed-random-state 1)
 		    :reader message-random-state)
      ;; The thread that has messages added, or NIL when paused.
-     (%producer :initform nil :accessor producer))
+     (%producer :initform nil :accessor producer)
+     ;; The field for what the user has to say.
+     (%message-field :accessor message-field))
   :title "Chat"
   :group :live
   :documentation "Scroll up to stop the messages from moving."
@@ -136,11 +138,20 @@ to show to anybody else"
 	      (nickname-color index)
 	      (random-text random-state))))
 
-(defun add-message (demo)
+(defun append-message (demo row)
   (let ((scroller (follower demo)))
-    (append-row scroller (make-message demo))
+    (append-row scroller row)
     (loop while (> (clim3:zone-count (rows-of scroller)) *scrollback*)
 	  do (remove-oldest-row scroller))))
+
+(defun add-message (demo)
+  (append-message demo (make-message demo)))
+
+;;; Add what the user has typed.
+(defun say (demo text)
+  (unless (string= text "")
+    (append-message demo (make-row (time-of-day) "you" *accent* text))
+    (setf (clim3-gadgets:value (message-field demo)) "")))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -181,6 +192,12 @@ to show to anybody else"
 ;;; The zone of the demo.
 
 (defmethod make-zone ((demo chat))
+  (setf (message-field demo)
+	(clim3-gadgets:text-field
+	 :prompt "Say something"
+	 :on-activate (lambda (field text)
+			(declare (ignore field))
+			(say demo text))))
   (clim3:border
    16
    (clim3:vbox*
@@ -191,4 +208,6 @@ to show to anybody else"
 	     (command-button "Page up" '(view-pages -1))
 	     (command-button "Page down" '(view-pages 1)))
     (clim3:vbrick 12)
-    (follow-zone (follower demo) "message"))))
+    (follow-zone (follower demo) "message")
+    (clim3:vbrick 8)
+    (message-field demo))))

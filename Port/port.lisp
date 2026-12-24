@@ -270,6 +270,47 @@
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
+;;; Generic functions SET-TEXT-INPUT and CANCEL-COMPOSITION.
+;;;
+;;; These functions are for backends.  WINDOW is the root zone of the
+;;; window.
+;;;
+;;; SET-TEXT-INPUT is called when something has changed about the text that
+;;; the window wants.  KIND is what ACCEPTS-TEXT-P returned for the zone
+;;; that has the focus, or NIL if text is not wanted.  AREA is a list of
+;;; the position in the window, the width and the height of the caret, in
+;;; units of the root zone, and the window of an input method is to be shown
+;;; next to it.
+;;;
+;;; While text is wanted, a backend that can do so gives the text that is
+;;; typed as such, together with the keys.  See HANDLE-TEXT-INPUT.
+;;;
+;;; CANCEL-COMPOSITION makes the input method forget the text that is being
+;;; composed.
+
+(defgeneric clim3-ext:set-text-input (port window kind area))
+
+(defmethod clim3-ext:set-text-input (port window kind area)
+  (declare (ignore port window kind area))
+  nil)
+
+(defgeneric clim3-ext:cancel-composition (port window))
+
+(defmethod clim3-ext:cancel-composition (port window)
+  (declare (ignore port window))
+  nil)
+
+;;; Return true if the window that shows the hierarchy with the root zone
+;;; ROOT has the keyboard.  PORT is NIL if ROOT is not connected.
+
+(defgeneric clim3-ext:window-focused-p (port root))
+
+(defmethod clim3-ext:window-focused-p ((port null) root)
+  (declare (ignore root))
+  nil)
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
 ;;; Generic functions CAPTURED-ZONE and RELEASE-CAPTURE.
 ;;;
 ;;; The zone that accepts the press of a button captures the pointer.
