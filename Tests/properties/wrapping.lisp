@@ -41,7 +41,7 @@
 ;;;   (KIND number zone) for the kinds in *HOLDER-KINDS*
 
 (defparameter *row-kinds*
-  '(:vbox :hbox :pile :grid :table :filled-table :vtree :htree :bboard))
+  '(:vbox :hbox :pile :grid :table :filled-table :vtree :htree :bboard :flow))
 
 (defparameter *holder-kinds*
   '(:border :center :top :bottom :left :right :top-left :top-right :bottom-left
@@ -97,7 +97,8 @@
                   :columns (if zones '((:align :fill) (:align :fill)) '())))
     (:vtree (build-tree (clim3:vtree) zones))
     (:htree (build-tree (clim3:htree) zones))
-    (:bboard (clim3:bboard zones))))
+    (:bboard (clim3:bboard zones))
+    (:flow (clim3:flow zones :hspacing 3 :vspacing 5))))
 
 (defun build-holder (kind number zone)
   (flet ((label () (clim3:brick number 7)))
@@ -224,6 +225,54 @@ puddles."
               (check 60)
               (setf (clim3:vpos content) 0)
               (check *all-of-it*))))))))
+
+;;; A flow of rigid zones against a reference that decides about each zone by
+;;; adding up the widths of all zones since the beginning of the row.
+
+(defun reference-flow-rows (sizes width spacing)
+  (loop while sizes
+        collect (loop for count from (length sizes) downto 1
+                      for row = (subseq sizes 0 count)
+                      until (or (= count 1)
+                                (<= (sum-with-spacing (mapcar #'first row) spacing)
+                                    width))
+                      finally (setf sizes (nthcdr (max 1 count) sizes))
+                              (return row))))
+
+(defproperty wrapping.flow-is-where-a-reference-puts-it
+    ((sizes (list (tuple (gen-integer-in 0 60) (gen-integer-in 0 30)) :max-length 12))
+     (width (gen-integer-in 0 200))
+     (hspacing (gen-integer-in 0 12)) (vspacing (gen-integer-in 0 12))
+     (align (gen-member :top :center :bottom)))
+    (:suite :clim3.properties.wrapping)
+  (let* ((zones (loop for (width height) in sizes collect (clim3:brick width height)))
+         (flow (clim3:flow zones :hspacing hspacing :vspacing vspacing :align align))
+         (rows (reference-flow-rows sizes width hspacing))
+         (heights (loop for row in rows collect (reduce #'max row :key #'second))))
+    (classify (if (rest rows) :several-rows :one-row))
+    (let ((height (clim3-sprawl:size (clim3-ext:vsprawl-for-width flow width))))
+      (holds (= height (if rows (sum-with-spacing heights vspacing) 0)))
+      (clim3-ext:impose-size flow width height))
+    (lay-out-below flow)
+    (loop for row in rows
+          for row-height in heights
+          for row-vpos in (running-positions heights vspacing)
+          do (loop for (zone-width zone-height) in row
+                   for hpos in (running-positions (mapcar #'first row) hspacing)
+                   for zone = (pop zones)
+                   do (holds (equal (rectangle-in-root zone)
+                                    (list hpos
+                                          (+ row-vpos
+                                             (ecase align
+                                               (:top 0)
+                                               (:center (floor (- row-height zone-height) 2))
+                                               (:bottom (- row-height zone-height))))
+                                          (if (rest row) zone-width (min zone-width width))
+                                          zone-height)))))
+    ;; It prefers to have all of its children in a row.
+    (clim3-ext:ensure-hsprawl-valid flow)
+    (holds (= (clim3-sprawl:size (clim3:hsprawl flow))
+              (if sizes (sum-with-spacing (mapcar #'first sizes) hspacing) 0)))))
 
 ;;; A layout class that does not know about widths.
 

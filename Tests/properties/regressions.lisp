@@ -691,3 +691,7 @@
 
 (define-regression paragraph.characters-are-found.second-line
   paragraph.characters-are-found ((:text "aaaa bbbb" 0 0)) 40 :center 6)
+
+(define-regression wrapping.flow-is-where-a-reference-puts-it.space-does-not-fit
+  wrapping.flow-is-where-a-reference-puts-it
+  ((20 10) (20 5) (20 10)) 42 5 3 :bottom)

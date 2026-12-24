@@ -14,6 +14,7 @@
    #:sponge #:hsponge #:vsponge
    #:hbox #:hbox* #:vbox #:vbox* #:grid
    #:table #:item-list
+   #:flow #:flow*
    #:vtree #:htree #:insert-zone #:delete-zone #:zone-count
    #:find-zone #:offset
    #:bboard #:bboard*

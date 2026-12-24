@@ -773,3 +773,8 @@
     (:suite :clim3.properties.paragraph :function clim3-text::character-metrics)
   (lambda (port style metrics char)
     (list (first (call-original port style metrics char)) 0 0)))
+
+(define-planted-defect wrapping.flow-forgets-the-space
+    (:suite :clim3.properties.wrapping :function clim3-layout::flow-rows)
+  (lambda (zone width)
+    (call-original zone (+ width (clim3-layout::hspacing zone)))))
