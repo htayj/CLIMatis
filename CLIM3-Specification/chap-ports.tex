@@ -17,7 +17,9 @@ class of ports on the following generic functions:
 
 \begin{itemize}
 \item \code{make-port}, \code{connect}, \code{disconnect},
-  \code{event-loop}, and \code{call-in-event-loop}.
+  \code{destroy-port}, \code{process-events}, \code{event-loop},
+  \code{call-in-event-loop}, \code{captured-zone},
+  \code{release-capture}, and \code{clipboard}.
 \item \code{clim3-ext:notify-child-hsprawl-changed},
   \code{clim3-ext:notify-child-vsprawl-changed},
   \code{clim3-ext:notify-child-position-changed}, and
@@ -31,25 +33,74 @@ class of ports on the following generic functions:
 
 A backend that subclasses \code{clim3-framebuffer:framebuffer-port}
 \seesec{sec-ports-framebuffer} inherits default methods for
-\code{connect}, \code{disconnect}, \code{call-in-event-loop},
-\code{clim3-ext:repaint}, the four \code{notify-child-*} generic
-functions, text dimensions, clipping, and painting, and therefore only
-needs to supply \code{make-port}, \code{event-loop}, the two input
-decoders, and the framebuffer zone-entry generic functions (a backend
-with its own event queue may also specialize \code{call-in-event-loop}
-directly).
+\code{connect}, \code{disconnect}, \code{destroy-port},
+\code{process-events}, \code{event-loop}, \code{call-in-event-loop},
+\code{captured-zone}, \code{release-capture}, \code{clipboard},
+\code{clim3-ext:repaint}, \code{clim3-ext:post-event},
+\code{clim3-ext:next-event}, \code{clim3-ext:event-queue},
+\code{clim3-ext:refresh-pointer}, \code{clim3-ext:destroyed-p},
+\code{clim3-ext:focused-zone}, the four \code{notify-child-*} generic
+functions, text dimensions, clipping, and painting.  It therefore only
+needs to supply \code{make-port}, the input decoders, the framebuffer
+zone-entry generic functions, and optionally
+\code{clim3-framebuffer:wait-for-event},
+\code{clim3-framebuffer:close-port}, \code{clim3-ext:set-cursor}, and
+\code{clim3-ext:system-clipboard-text}.
 
-The event loop of a port is responsible for calling
-\code{handle-key-press}, \code{handle-key-release},
-\code{handle-button-press}, and \code{handle-button-release} with the
-current handlers, for calling \code{enter} and \code{leave} on zones
-that are subclasses of \code{visit}, and for calling the handler of
-each \code{motion} zone.
+The event loop of a port is responsible for dispatching decoded
+\code{event} objects via \code{handle-event} (with fallback to the
+global key and button handlers), running due timers, updating
+highlighting via \code{clim3-ext:find-sensitive-zone}, calling
+\code{enter} and \code{leave} on \code{visit} zones, and calling the
+handler of each \code{motion} zone.
 
 \Defgeneric {clim3-ext:repaint} {port}
 
 Update the display of every zone hierarchy connected to \code{port},
 by imposing the layout of the visible zones and then painting them.
+
+\section{Event queues, cursors, focus, and clipboard}
+\label{sec-ports-backend-events}
+
+\Defgeneric {clim3-ext:post-event} {port event}
+
+Add an event to the queue of \code{port}.  Any thread can call this
+function.
+
+\Defgeneric {clim3-ext:next-event} {port \key timeout}
+
+Remove the oldest event from the queue and return it, or return
+\code{nil}.  If \code{timeout} is not \code{nil}, wait up to
+\code{timeout} seconds for an event to arrive.
+
+\Defgeneric {clim3-ext:event-queue} {port}
+
+Return the queue of \code{port}, which also holds its timers.
+
+\Defgeneric {clim3-ext:set-cursor} {port window cursor}
+
+Give the pointer a shape while it is in the window with the root zone
+\code{window}.
+
+\Defgeneric {clim3-ext:system-clipboard-text} {port selection}
+
+Return the text that the display server has for \code{selection}, or
+\code{nil}.  Backends also supply a method on the \code{setf} function.
+
+\Defgeneric {clim3-ext:refresh-pointer} {port}
+
+Determine again which zones the pointer is in, updating \code{enter},
+\code{leave}, highlighting, and cursor shape.
+
+\Defgeneric {clim3-ext:focused-zone} {port root}
+
+Return the zone that has keyboard focus in the window with root zone
+\code{root}, or \code{nil}.  This generic function can be used with
+\code{setf} (accepting \code{nil} to clear focus).
+
+\Defgeneric {clim3-ext:destroyed-p} {port}
+
+Return \emph{true} if \code{port} has been destroyed.
 
 \section{Registering a backend}
 \label{sec-ports-registering}
@@ -57,7 +108,7 @@ by imposing the layout of the visible zones and then painting them.
 \Defun {clim3-ext:register-display-server} {name priority available-p}
 
 Make the backend that is designated by the keyword symbol \code{name}
-known to \code{make-port}.\mfigDisplayServerSelect{}  The argument
+known to \code{make-port}.\mfigDisplayServerSelect[-5.5cm]{}  The argument
 \code{available-p} is a function without parameters that returns
 \emph{true} if a port of that kind can currently be made.  Unless the
 environment variable \texttt{CLIM3\_DISPLAY\_SERVER} is set
@@ -156,12 +207,40 @@ components of the color of a pixel are the three least significant
 bytes, in the order red, green, and blue, the blue component being the
 least significant one.
 
-The event loop of a backend calls the following functions:
+\Defgeneric {clim3-framebuffer:close-port} {port}
+
+Close the connection to the display server when \code{destroy-port}
+runs on \code{port}.
+
+\Defgeneric {clim3-framebuffer:wait-for-event} {port timeout}
+
+Wait at most \code{timeout} seconds until an event is in the queue of
+\code{port} or a timer is due.  A backend without a dedicated driver
+thread specializes this generic function to read from the display
+server and post events via \code{clim3-ext:post-event}.
+
+\Defgeneric {clim3-framebuffer:decode-modifiers} {port modifiers}
+
+Return a list of keyword modifier names for the backend-specific
+\code{modifiers}.
+
+\Defgeneric {clim3-framebuffer:lost-p} {entry}
+
+Return \emph{true} if the window of \code{entry} is gone because the
+connection to the window system was lost.  The default method returns
+\code{nil}.
+
+\Defun {clim3-framebuffer:attended-p} {port}
+
+Return \emph{true} if the event loop of \code{port} is running and has
+polled recently.
+
+The event loop of a framebuffer port calls the following functions:
 
 \Defun {clim3-framebuffer:update-entry} {entry \key force}
 
 Lay out the zone hierarchy, and then paint and present it if it has
-changed.\mfigFramebufferUpdate{}  If \code{force} is \emph{true}, it
+changed.\mfigFramebufferUpdate[-3.8cm]{}  If \code{force} is \emph{true}, it
 is presented even if it has not changed.
 
 \Defun {clim3-framebuffer:update-entries} {port \key force}
@@ -169,29 +248,72 @@ is presented even if it has not changed.
 Call \code{clim3-framebuffer:update-entry} on each zone entry
 connected to \code{port}, passing \code{force}.
 
-\Defun {clim3-framebuffer:handle-pointer-position} {entry hpos vpos}
+\Defun {clim3-framebuffer:handle-pointer-position} {entry hpos vpos \newline
+  \key modifiers}
 
-Call the handlers of the \code{motion} zones, and call \code{leave}
-and \code{enter} as required.
+Update the pointer position (and modifier state if given), call
+\code{motion} handlers, refresh \code{enter}/\code{leave},
+highlighting, and cursor shape, and offer a \code{motion-event}.
 
 \Defun {clim3-framebuffer:handle-pointer-leave} {entry}
 
 Handle the fact that the pointer has left the window.
 
-\Defun {clim3-framebuffer:handle-close-request} {entry}
+\Defun {clim3-framebuffer:handle-button-press} {entry button-code \newline
+  modifiers \key (click-count 1)}
 
-Signal the condition \code{close-requested} with \code{:zone} and
-\code{:port}.  If no handler transfers control, disconnect the zone
-from the port and invoke the \code{abort} restart.
-\seesec{sec-connecting}
+\Defun {clim3-framebuffer:handle-button-release} {entry button-code \newline
+  modifiers \key (click-count 1)}
+
+Decode and offer a \code{button-press-event} or
+\code{button-release-event}, managing pointer capture and falling back
+to \code{*button-handler*} when unhandled (except that a release
+during capture is offered only to the captured zone).
+
+\Defun {clim3-framebuffer:handle-scroll} {entry dx dy modifiers \newline
+  \key hsteps vsteps}
+
+Offer a \code{scroll-event}; if unhandled, translate integer steps
+(capped at $20$) into button $4$--$7$ press and release pairs on
+\code{*button-handler*}.
+
+\Defun {clim3-framebuffer:handle-key-press} {entry key-code modifiers \newline
+  \key repeat-p}
+
+\Defun {clim3-framebuffer:handle-key-release} {entry key-code \newline
+  modifiers}
+
+Offer a \code{key-press-event} or \code{key-release-event} along the
+focus path, handling \code{Tab}/\code{Shift+Tab} focus traversal, then
+\code{*application*}, and finally \code{*key-handler*}.
+
+\Defun {clim3-framebuffer:handle-resize} {entry width height}
+
+Update \code{width} and \code{height} of \code{entry} and offer a
+\code{resize-event} to the root zone.
+
+\Defun {clim3-framebuffer:handle-focus-in} {entry}
+
+\Defun {clim3-framebuffer:handle-focus-out} {entry}
+
+Offer a \code{focus-in-event} or \code{focus-out-event} along the
+focus path; \code{handle-focus-out} also clears pressed buttons and
+ends pointer capture.
+
+\Defun {clim3-framebuffer:handle-close-request} {entry \optional \newline
+  (condition 'close-requested)}
+
+Signal \code{condition} (by default \code{close-requested}, or
+\code{connection-lost}) with \code{:zone} and \code{:port}.  If no
+handler transfers control, disconnect the zone from the port and
+invoke the \code{abort} restart.  \seesec{sec-connecting}
 
 \Defun {clim3-framebuffer:call-posted-function} {port}
 
-Remove and call the oldest function queued on \code{port} by the
-default method on \code{call-in-event-loop}, returning \emph{true} if
-a function was called and \code{nil} if the queue is empty.  A backend
-that keeps an event queue of its own may specialize
-\code{call-in-event-loop} instead of calling this function.
+Remove and dispatch the oldest event from the queue of \code{port}
+(including functions posted via \code{call-in-event-loop}), returning
+\emph{true} if an event was dispatched and \code{nil} if the queue is
+empty.
 
 \section{Text dimensions}
 \label{sec-ports-text}
@@ -256,7 +378,7 @@ style.
 \Defgeneric {text-descent} {port text-style string}
 
 Return the number of pixels that the ink of \code{string} extends
-above and below the baseline.\mfigTextMetricsInk{}  The default methods call
+above and below the baseline.\mfigTextMetricsInk[-3.2cm]{}  The default methods call
 \code{text-ink-extents}.
 
 \section{Fonts}
@@ -304,15 +426,15 @@ its size, and its children, that determines what the zone looks like.
 A port compares the values returned by successive calls, using
 \code{equal}, in order to determine whether the zone must be painted
 again.  The default method returns \code{nil}, and the method
-specialized for \code{monochrome} returns the color of the zone.  A
-zone class with a method on \code{clim3-ext:paint} that depends on
-state that can be modified should supply a method on this generic
-function.
+specialized for \code{monochrome} returns a list of the red, green,
+blue, and opacity components of its ink.  A zone class with a method
+on \code{clim3-ext:paint} that depends on state that can be modified
+should supply a method on this generic function.
 
 \section{Coordinate system and clipping region}
 
 The following macros can be used in a method on
-\code{clim3-ext:paint}.\mfigClipStack{}  The positions are integers relative to the
+\code{clim3-ext:paint}.\mfigClipStack[-2.5cm]{}  The positions are integers relative to the
 current origin.
 
 \Defmacro {with-zone} {zone \body body}
@@ -352,18 +474,24 @@ without parameters that executes the body as the second argument.
 \label{sec-ports-paint-functions}
 
 Each function in this section alters the pixels of the current
-clipping region.  Except for \code{paint-polygons}, each one calls the
-generic function with the same name in the package \code{clim3-ext},
-with the value of \code{*port*} as an additional first argument.
+clipping region.  Each primitive calls the corresponding generic
+function in \code{clim3-ext} with the value of \code{*port*} as an
+additional first argument; \code{paint-opaque},
+\code{paint-translucent}, \code{paint-trapezoids},
+\code{paint-polygons}, and \code{paint-paths} are convenience
+functions implemented in terms of \code{clim3-ext:paint-rectangle},
+\code{clim3-ext:fill-path}, and \code{clim3-ext:stroke-path}.
 
-\Defun {paint-opaque} {color}
+\Defun {paint-rectangle} {ink}
 
-Give every pixel of the clipping region the color \code{color}.
+Compose \code{ink} over every pixel of the clipping region.
+
+\Defun {paint-opaque} {ink}
 
 \Defun {paint-translucent} {color opacity}
 
-Compose \code{color} with the opacity \code{opacity} over every pixel
-of the clipping region.
+Abbreviations for \code{(paint-rectangle ink)} and
+\code{(paint-rectangle (make-pixel color opacity))}.
 
 \Defun {paint-pixel} {red green blue alpha}
 
@@ -372,67 +500,79 @@ Compose the color with the components \code{red}, \code{green}, and
 origin of the coordinate system, provided it is inside the clipping
 region.
 
-\Defun {paint-mask} {mask color}
+\Defun {paint-mask} {mask ink}
 
-Compose \code{color} over the pixels of the clipping region, using the
+Compose \code{ink} over the pixels of the clipping region, using the
 opacity values of \code{mask}, which is a two-dimensional array of
 real numbers between $0$ and $1$.  The upper-left corner of the mask
 is positioned at the origin of the coordinate system.
 
 \Defun {paint-image} {pixels}
 
-Compose each pixel of the two-dimensional array \code{pixels} over the
-corresponding pixel of the clipping region.  The upper-left corner of
-the image is positioned at the origin of the coordinate system.
+Compose each pixel of the two-dimensional array \code{pixels} (whose
+elements are inks or \code{(unsigned-byte 32)} \code{\#xAARRGGBB}
+integers) over the corresponding pixel of the clipping region.  The
+upper-left corner of the image is positioned at the origin of the
+coordinate system.
 
-\Defun {paint-text} {text text-style color}
+\Defun {paint-text} {text text-style ink}
 
 Paint the string \code{text} in the text style \code{text-style} and
-the color \code{color}.\mfigPaintPrimitives{}  The initial pen position
+the ink \code{ink}.\mfigPaintPrimitives{}  The initial pen position
 is at the origin of the coordinate system, so that ink to the left of
 it has negative horizontal positions.  The baseline is at a distance
 below the origin that is equal to the ascent of the text style.
 
-\Defun {paint-trapezoids} {trapezoids color}
+\Defun {fill-path} {path ink \key (rule :nonzero)}
 
-Fill the trapezoids in the list \code{trapezoids} with the color
-\code{color}, using anti-aliasing.  A trapezoid is a list of the form
+Compose \code{ink} over the inside of \code{path}, using
+anti-aliasing.  \code{rule} is as for \code{path-contains-p}
+\seesec{sec-paths}.
+
+\Defun {stroke-path} {path ink \optional line-style}
+
+Compose \code{ink} over a stroke along \code{path}, using
+anti-aliasing.
+
+\Defun {paint-trapezoids} {trapezoids ink}
+
+Fill the trapezoids in the list \code{trapezoids} with \code{ink},
+using anti-aliasing.  A trapezoid is a list of the form
 \code{(yt yb xtl xbl xtr xbr)}, where \code{yt} and \code{yb} are the
 vertical positions of the top and the bottom of the trapezoid,
 \code{xtl} and \code{xbl} are the horizontal positions of the top and
 the bottom of its left edge, and \code{xtr} and \code{xbr} are the
 horizontal positions of the top and the bottom of its right edge.
 
-\Defun {paint-polygons} {polygons color}
+\Defun {paint-polygons} {polygons ink}
 
-Fill the polygons in the list \code{polygons} with the color
-\code{color}, using anti-aliasing.  A polygon is a list of points
-around its perimeter, and a point is a \code{cons} of the form
-\code{(x . y)} where \code{x} and \code{y} are real numbers.  Each
-polygon must be simple.  One polygon can be entirely contained in
-another one, and two polygons can touch, but their perimeters must
-not cross.  This function converts the polygons to trapezoids and
-calls \code{clim3-ext:paint-trapezoids}.
+Fill the polygons in the list \code{polygons} with \code{ink} using
+the \code{:even-odd} rule and anti-aliasing.  A polygon is a list of
+points around its perimeter, and a point is a \code{cons} of the form
+\code{(x . y)} where \code{x} and \code{y} are real numbers.  A
+polygon can cross itself or another one.  Nothing is painted for a
+polygon without an area or if the list is empty.
 
-\Defun {paint-paths} {paths color stroke-width}
+\Defun {paint-paths} {paths ink stroke-width}
 
 Stroke the paths in the list \code{paths} with a stroke of the width
-\code{stroke-width} in the color \code{color}, using anti-aliasing.
-A path is a list of points, represented as for
-\code{paint-polygons}.
+\code{stroke-width} in \code{ink}, using anti-aliasing.  A path is a
+list of points, represented as for \code{paint-polygons}.
 
-\Defgeneric {clim3-ext:paint-opaque} {port color}
-
-\Defgeneric {clim3-ext:paint-translucent} {port color opacity}
+\Defgeneric {clim3-ext:paint-rectangle} {port ink}
 
 \Defgeneric {clim3-ext:paint-pixel} {port red green blue alpha}
 
-\Defgeneric {clim3-ext:paint-mask} {port mask color}
+\Defgeneric {clim3-ext:paint-mask} {port mask ink}
 
 \Defgeneric {clim3-ext:paint-image} {port pixels}
 
-\Defgeneric {clim3-ext:paint-text} {port text text-style color}
+Backend generic function for \code{paint-image}; \code{pixels} is a
+\code{(simple-array (unsigned-byte 32) (* *))} array of
+\code{\#xAARRGGBB} integers.
 
-\Defgeneric {clim3-ext:paint-trapezoids} {port trapezoids color}
+\Defgeneric {clim3-ext:paint-text} {port text text-style ink}
 
-\Defgeneric {clim3-ext:paint-paths} {port paths color stroke-width}
+\Defgeneric {clim3-ext:fill-path} {port path ink \key rule}
+
+\Defgeneric {clim3-ext:stroke-path} {port path ink line-style}

@@ -34,24 +34,89 @@ Create a color.
 Return the corresponding component of the color.
 
 \clim{} maintains a database that maps names to colors.  A name is a
-string.  The database is initially empty.
+string, in which case, spaces, and hyphens are not significant.  The
+database initially contains the colors of the file \texttt{rgb.txt} of
+X.Org.
 
-\Defun {find-color} {name}
+\Defun {find-color} {name \key errorp}
 
-Return the color with the name \code{name}, or \code{nil} if there is
-no color with that name.
+Return the color with the name \code{name}.  If there is none, return
+\code{nil}, or signal an error if \code{errorp} is \emph{true}.
 
 \Defun {name-color} {color name}
 
 Give \code{color} the name \code{name}.  If some color already has
 that name, then it is replaced.
 
+\Defsymmacro {+black+}
+
+\Defsymmacro {+white+}
+
+\Defsymmacro {+gray+}
+
+\Defsymmacro {+red+}
+
+\Defsymmacro {+green+}
+
+\Defsymmacro {+blue+}
+
+\Defsymmacro {+yellow+}
+
+\Defsymmacro {+cyan+}
+
+\Defsymmacro {+magenta+}
+
+\Defsymmacro {+orange+}
+
+Symbol macros for the colors with these names.
+
+\Defun {make-hsv-color} {hue saturation value}
+
+Create a color.  The arguments are real numbers between $0$ and $1$.
+The hue $0$ is red, $1/3$ is green, $2/3$ is blue, and $1$ is red
+again.
+
+\Defun {color-hsv} {color}
+
+Return the hue, the saturation, and the value of \code{color} as three
+values.  The hue of a gray is $0$.
+
+\section{Inks}
+\label{sec-inks}
+
+An \emph{ink} is what a zone is painted with.  Colors and pixels are
+inks.  Client code can not define other inks, because every port must
+be able to paint with all of them.
+
+\Defclass {ink}
+
+The class of all inks.  Both \code{color} and \code{pixel} are
+subclasses of \code{ink}.
+
+\Defgeneric {color} {object}
+
+Return the color of an ink or of a monochrome zone, without the
+opacity.  The color of a color is the color itself.
+
+\Defgeneric {opacity} {object}
+
+Return the opacity of an ink or of a monochrome zone.  The opacity of
+a color is $1$.
+
+\Defun {ink-argb} {ink}
+
+Return an integer of the form \code{\#xAARRGGBB} that represents
+\code{ink}, with $8$ bits for the opacity and for each component.
+
+\Defun {argb-ink} {argb}
+
+Return the ink that an integer of that form represents.  It is a color
+if the opacity is $1$, and a pixel otherwise.
+
 \section{Pixels}
 
-A \emph{pixel} is an immutable object that contains a color and an
+A \emph{pixel} is an immutable ink that contains a color and an
 \emph{opacity}, the latter being a real number between $0$ and $1$.
-Pixels are the elements of the image of an \code{image} zone.
-\seesec{sec-zones-graphic-image}
 
 \Defclass {pixel}
 
@@ -64,14 +129,6 @@ Both initargs are required.
 \Defun {make-pixel} {color opacity}
 
 Create a pixel.
-
-\Defgeneric {color} {object}
-
-Return the color of a pixel or of a monochrome zone.
-
-\Defgeneric {opacity} {object}
-
-Return the opacity of a pixel or of a translucent zone.
 
 \section{Text styles}
 \label{sec-text-styles}
@@ -225,12 +282,69 @@ Return the root zone of the window.
 
 Return the port that the zone is connected to.
 
+\Defcondition {connection-lost}
+
+This condition is a subtype of \code{close-requested}.  The event loop
+signals it, by means of \code{signal}, for each root zone whose window
+is gone because the connection to the window system was lost.  A
+handler can save data, but no window is left in which to ask the user
+anything.  If no handler transfers control, the zone is disconnected
+and the \code{abort} restart is invoked.  If a handler transfers
+control and the zone remains connected, the condition is signaled
+again the next time events are handled.
+
+Currently, only the \code{:sdl} backend signals this condition.  When
+no event loop is running at the time of the loss, the condition is
+signaled the next time events are handled.  The port remains usable: a
+zone can be connected to it again when a window system is available.
+
+If a library used by SDL fails with a memory fault, which can happen
+when the connection is lost while a window is being opened, SDL is not
+called again in that Lisp process.  Open windows are treated as lost,
+and \code{make-port} with \code{:sdl} signals
+\code{clim3-sdl:sdl-error} from then on.
+
+\Defgeneric {process-events} {port \key timeout}
+
+Bring the windows up to date, wait at most \code{timeout} seconds for
+an event (defaulting to $0$ on framebuffer ports), handle the timers
+that are due and the events that have arrived (coalescing consecutive
+motion or resize events for the same window), and bring the windows up
+to date again.  Return the number of events handled.
+\code{event-loop} calls this function repeatedly.
+
 \Defgeneric {event-loop} {port}
 
 Repeatedly wait for an event from the display server, handle it, and
 update the display so that it reflects the zone hierarchies connected
-to the port.  This function does not return normally.  It is
-terminated by a non-local transfer of control from some handler.
+to the port.  This function does not return normally unless
+\code{destroy-port} is called in the thread running it; otherwise it
+is terminated by a non-local transfer of control from some handler.
+
+\Defun {find-port} {\optional (display-server :default)}
+
+Return the oldest port for \code{display-server} that has not been
+destroyed.  Make one if there is none.
+
+\Defun {map-over-ports} {function}
+
+Call \code{function} with each port that has not been destroyed.
+
+\Defgeneric {destroy-port} {port}
+
+Disconnect every zone from \code{port}, discard its events and timers,
+and close its connection to the display server.  A port that has been
+destroyed is left alone.  If another thread runs the event loop of
+\code{port}, that thread does the work and this function does not wait
+for it.  That thread then signals \code{close-requested} for each zone
+that was connected, and invokes the \code{abort} restart if no handler
+transfers control.
+
+\Defmacro {with-port} {(port \optional (display-server :default)) \newline
+  \body body}
+
+Evaluate \code{body} with \code{port} and \code{*port*} bound to a new
+port, and destroy the port afterwards.
 
 \Defgeneric {call-in-event-loop} {port function}
 
@@ -254,3 +368,19 @@ Return \code{nil}, and discard \code{function}, if no zone is
 connected to \code{port}.  If the last zone is disconnected after
 \code{function} was posted, it is still called if an event loop runs
 again, but not otherwise.
+
+\section{The clipboard}
+\label{sec-clipboard}
+
+\Defgeneric {clipboard} {port \key (selection :clipboard)}
+
+Return the contents of the selection, which is \code{:clipboard} or
+\code{:primary}.  The second value is \code{:text} if they are a
+string, \code{:object} if they are some other object, and \code{nil}
+if there are none.  This function can be used with \code{setf}.  Other
+programs see the text that \code{princ} prints for the object.  The
+object itself is returned as long as the display server has that text.
+
+\Defun {clipboard-text} {port \key (selection :clipboard)}
+
+Return the contents of the selection as a string, or \code{nil}.
