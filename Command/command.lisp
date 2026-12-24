@@ -32,8 +32,6 @@
   	      (append ordinary-required gf-remaining)
   	      (append ordinary-required remaining))))))
 
-(defparameter *required-types* nil)
-
 (defmacro clim3:define-command (name lambda-list &body body)
   (multiple-value-bind (types gf-lambda-list method-lambda-list)
       (extract-lambda-lists lambda-list)
@@ -52,14 +50,19 @@
     (catch :accept
       (clim3:event-loop clim3:*port*))))
 
+;;; An argument that the action does not give, or gives as ?, is
+;;; acquired if it is required or was asked for explicitly.
 (defun acquire-arguments (required-types initial-arguments)
-  (loop for argument in initial-arguments
-	for i from 0
-	collect (if (eq argument 'clim3:?)
-		    (let ((clim3-ext:*input-context* (elt required-types i)))
+  (loop for types = required-types then (rest types)
+	for arguments = initial-arguments then (rest arguments)
+	until (and (null types) (null arguments))
+	collect (if (or (null arguments)
+			(eq (first arguments) 'clim3:?))
+		    (let ((clim3-ext:*input-context*
+			    (if (null types) t (first types))))
 		      (catch :accept
 			(clim3:event-loop clim3:*port*)))
-		    argument)))
+		    (first arguments))))
 
 (defgeneric clim3:command-name-in-table-p (command-name command-table))
 
@@ -102,8 +105,8 @@
 (defun clim3:command-loop ()
   (let ((clim3-ext:*input-context* 'nil))
     (loop do (let ((view (clim3:current-view clim3:*application*)))
-	       (catch 'abort
+	       (catch 'clim3:abort
 		 (clim3:command-loop-iteration clim3:*application* view))))))
 
 (clim3:define-command clim3:abort ()
-  (throw 'abort nil))
+  (throw 'clim3:abort nil))

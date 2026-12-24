@@ -79,3 +79,11 @@
     (:suite :clim3.properties.pointer :function clim3-framebuffer::root-zone)
   (lambda (zone)
     (values (call-original zone) 0 0)))
+
+(define-planted-defect command.arguments-are-not-asked-for
+    (:suite :clim3.properties.command :function clim3-command::acquire-arguments)
+  (lambda (required-types initial-arguments)
+    (call-original (subseq required-types
+                           0 (min (length required-types)
+                                  (length initial-arguments)))
+                   initial-arguments)))

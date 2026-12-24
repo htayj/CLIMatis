@@ -68,3 +68,15 @@
 
 (define-regression render.paths-stay-inside-the-clipping-region.scrolled
   render.paths-stay-inside-the-clipping-region -10 -10)
+
+(define-regression command.missing-arguments-are-acquired.bare-name
+  command.missing-arguments-are-acquired probe-one nil t)
+
+(define-regression command.missing-arguments-are-acquired.optional
+  command.missing-arguments-are-acquired probe-one (1 2) nil)
+
+(define-regression command.missing-arguments-are-acquired.asked-optional
+  command.missing-arguments-are-acquired probe-none (:ask) nil)
+
+(define-regression command.loop-continues-after-abort.pin-1
+  command.loop-continues-after-abort (probe-abort probe-none))
