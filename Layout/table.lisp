@@ -319,23 +319,31 @@
 	(clim3-update::matrix-zones (clim3:children zone))))
 
 ;;; Return a function that maps the index of a row of NEW to the index of
-;;; the row of OLD that corresponds to it, or to NIL.
+;;; the row of OLD that corresponds to it, or to NIL.  The Nth row without a
+;;; key corresponds to the Nth one without a key.
 (defun row-map (old new)
-  (let ((new-row-zones (row-zones new))
-	(old-rows (make-hash-table :test #'equal)))
-    (if (or (null new-row-zones) (null (row-zones old)))
-	#'identity
-	(progn
+  (if (or (null (row-zones new)) (null (row-zones old)))
+      #'identity
+      (let ((with-key (make-hash-table :test #'equal))
+	    (without-key '())
+	    (map (make-array (length (row-zones new)))))
+	(flet ((row-key (row-zone)
+		 (if (null row-zone) nil (clim3:key row-zone))))
 	  (loop for row-zone across (row-zones old)
 		for row from 0
-		for key = (if (null row-zone) nil (clim3:key row-zone))
-		do (unless (null key)
-		     (setf (gethash key old-rows) row)))
-	  (lambda (row)
-	    (let ((row-zone (aref new-row-zones row)))
-	      (if (or (null row-zone) (null (clim3:key row-zone)))
-		  row
-		  (gethash (clim3:key row-zone) old-rows))))))))
+		for key = (row-key row-zone)
+		do (if (null key)
+		       (push row without-key)
+		       (setf (gethash key with-key) row)))
+	  (setf without-key (nreverse without-key))
+	  (loop for row-zone across (row-zones new)
+		for row from 0
+		for key = (row-key row-zone)
+		do (setf (aref map row)
+			 (if (null key)
+			     (pop without-key)
+			     (gethash key with-key))))
+	  (lambda (row) (aref map row))))))
 
 (defmethod clim3-ext:visit-children ((old clim3:table) new)
   (multiple-value-bind (different-row-p moved-row-p)

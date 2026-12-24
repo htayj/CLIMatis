@@ -537,3 +537,346 @@ for its number and the node."
   (holds (null (set-difference (zone-classes-of-the-library)
                                (append (zone-classes-of-the-kinds variants)
                                        *abstract-zone-classes*)))))
+
+;;; What the client did not describe survives. The model maps the number of an
+;;; item to what the user has done to its row.
+
+(defclass noted-zone (clim3:opaque clim3:focusable)
+  ((%note :initform 0 :accessor note)
+   (%number :initarg :number :reader noted-number)))
+
+(defun zones-in (class zone)
+  (let ((zones '()))
+    (labels ((walk (zone)
+               (when (typep zone class)
+                 (push zone zones))
+               (clim3-ext:map-over-children #'walk zone)))
+      (walk zone))
+    (nreverse zones)))
+
+(defun update-row (number variant)
+  (clim3:hbox*
+   (make-instance 'noted-zone :number number :color (update-color variant)
+                              :hsprawl (clim3-sprawl:sprawl 8 8 8))
+   (clim3:brick 20 20 (clim3:scroll (clim3:brick 40 3000 (clim3:opaque
+                                                         (update-color variant)))))
+   (clim3-gadgets:radio-box (permuted (list 0 1 2) variant)
+                            :on-change (teller number variant))
+   (clim3-gadgets:button (update-text variant) (teller number variant))))
+
+(defun update-rows (container numbers variant memo-p)
+  (let ((rows (loop for number in numbers
+                    collect (let ((number number))
+                              (if memo-p
+                                  (clim3:memo-zone (number (list number variant))
+                                    (update-row number variant))
+                                  (clim3:keyed number (update-row number variant)))))))
+    ;; An odd variant is a table with another alignment, which puts other zones
+    ;; around the cells, or a tree of another class.
+    (funcall (update-kind-maker (find-update-kind container))
+             (if (member container '(:table :vtree)) (* 2 (floor variant 2)) variant)
+             rows)))
+
+(defun row-of-number (holder number)
+  (let ((zone (find number (zones-in 'noted-zone holder) :key #'noted-number)))
+    (and zone (clim3-ext:parent zone))))
+
+(defun row-part (class row)
+  (first (zones-in class row)))
+
+(defun update-operation-p (operation)
+  (and (consp operation)
+       (member (first operation) '(:show :scroll :note :focus :cursor :click))
+       t))
+
+(define-generator gen-update-operation () #'update-operation-p
+  (frequency (6 (tuple :show (list (gen-integer-in 0 6) :max-length 6)
+                       (gen-integer-in 0 5)))
+             (2 (tuple :scroll (gen-integer-in 0 6) (gen-integer-in 1 250)))
+             (2 (tuple :note (gen-integer-in 0 6) (gen-integer-in 1 9)))
+             (2 (tuple :focus (gen-integer-in 0 6)))
+             (2 (tuple :cursor (gen-integer-in 0 6) (gen-integer-in 1 2)))
+             (2 (tuple :click (gen-integer-in 0 6)))))
+
+(defstruct (updated-row (:conc-name updated-))
+  zone (scroll 0) (note 0) (cursor 0))
+
+(defun cursor-item (choice)
+  (nth (clim3-gadgets::cursor choice) (clim3-gadgets:items choice)))
+
+(defproperty update.state-stays-with-its-item
+    ((container (gen-member :vbox :hbox :vtree :htree :flow :pile :bboard :table
+                            :paragraph))
+     (memo-p (gen-boolean))
+     (operations (list (gen-update-operation) :max-length 20)))
+    (:suite :clim3.properties.update :cost :stateful)
+  (with-update-window (holder entry 900 700)
+    (let ((model '()) (focused nil) (latest 0))
+      (flet ((row (number) (cdr (assoc number model))))
+        (dolist (operation (cons '(:show (0 1 2 3) 0) operations))
+          (destructuring-bind (operator argument &optional value) operation
+            (let ((row (and (integerp argument) (row argument))))
+              (ecase operator
+                (:show
+                 (let ((numbers (remove-duplicates argument)))
+                   (setf latest value)
+                   (handler-bind ((clim3:missing-key #'error))
+                     (clim3:update holder (update-rows container numbers value memo-p)))
+                   (clim3-framebuffer:update-entry entry)
+                   (check-update-hierarchy holder)
+                   (setf model
+                         (loop for number in numbers
+                               for zone = (row-of-number holder number)
+                               collect (cons number
+                                             (or (row number)
+                                                 (make-updated-row
+                                                  :zone zone
+                                                  :cursor (cursor-item
+                                                           (row-part 'clim3-gadgets:radio-box
+                                                                     zone)))))))
+                   (unless (member focused numbers)
+                     (setf focused nil))))
+                (:scroll
+                 (when row
+                   (let ((child (clim3:children (row-part 'clim3:scroll
+                                                          (updated-zone row)))))
+                     (setf (clim3:vpos child) (- value)
+                           (updated-scroll row) (- value)))))
+                (:note
+                 (when row
+                   (setf (note (row-part 'noted-zone (updated-zone row))) value
+                         (updated-note row) value)))
+                (:focus
+                 (when row
+                   (clim3:focus (row-part 'noted-zone (updated-zone row)))
+                   (setf focused argument)))
+                (:cursor
+                 (when row
+                   (let ((choice (row-part 'clim3-gadgets:radio-box (updated-zone row))))
+                     (setf (clim3-gadgets::cursor choice) value
+                           (updated-cursor row) (cursor-item choice)))))
+                (:click
+                 (when row
+                   (setf *update-told* '())
+                   (let ((button (row-part 'clim3-gadgets:button (updated-zone row))))
+                     (clim3-gadgets::clicked button :select))
+                   (holds (equal *update-told* (list (list argument latest)))))))))
+          (loop for (number . row) in model
+                for zone = (row-of-number holder number)
+                do (holds (eq zone (updated-zone row)) "the row ~D" number)
+                   (holds (= (updated-note row) (note (row-part 'noted-zone zone))))
+                   (holds (= (updated-scroll row)
+                             (clim3:vpos (clim3:children (row-part 'clim3:scroll zone)))))
+                   (holds (eql (updated-cursor row)
+                               (cursor-item (row-part 'clim3-gadgets:radio-box zone)))))
+          (let ((zone (clim3:focused-zone holder)))
+            (holds (eql focused (and (typep zone 'noted-zone)
+                                     (noted-number zone))))))))))
+
+;;; An error leaves everything as it was, also what is remembered.
+
+(define-condition update-failure (error) ())
+
+(defproperty update.an-error-changes-nothing
+    ((before (gen-update-zone 2)) (after (gen-update-zone 2))
+     (kind (gen-member :form :duplicate-key :memo :warning)))
+    (:suite :clim3.properties.update)
+  (with-update-window (holder entry)
+    (flet ((show (descriptor)
+             (clim3:hbox* (clim3:memo-zone (:row descriptor) (build-update descriptor))
+                          (make-instance 'noted-zone :number 1
+                                                     :color (update-color 0)))))
+      (clim3:update holder (show before))
+      (clim3-framebuffer:update-entry entry)
+      (setf (note (row-part 'noted-zone holder)) 7)
+      (let ((zones (zones-in 'clim3:zone holder))
+            (pixels (copy-pixels entry))
+            (failed-p nil))
+        (handler-case
+            (clim3:update
+             holder
+             (ecase kind
+               (:form (show after) (error 'update-failure))
+               (:memo (clim3:hbox*
+                       (clim3:memo-zone (:row after)
+                         (clim3:memo-zone (:inner 1) (build-update after))
+                         (error 'update-failure))))
+               (:duplicate-key
+                (clim3:hbox* (show before)
+                             (clim3:vbox* (clim3:keyed 1 (clim3:brick 1 1))
+                                          (clim3:keyed 1 (clim3:brick 1 1)))))
+               (:warning
+                (clim3:hbox*
+                 (make-instance 'noted-zone :number 1 :color (update-color 0))
+                 (clim3:memo-zone (:row before) (build-update before))
+                 (progn (setf failed-p t) (clim3:brick 2 2))
+                 (progn (error 'update-failure))))))
+          (error () (setf failed-p t)))
+        (holds failed-p)
+        (holds (equal zones (zones-in 'clim3:zone holder)))
+        (clim3-framebuffer:update-entry entry)
+        (holds (null (first-difference pixels (copy-pixels entry))))
+        (clim3:update holder (show before))
+        (check-update-hierarchy holder)
+        (holds (equal zones (zones-in 'clim3:zone holder)))
+        (update-and-compare holder entry (lambda () (show after)))
+        (holds (= 7 (note (row-part 'noted-zone holder))))))))
+
+;;; MEMO-ZONE at two levels makes no visible difference, whether the values say
+;;; that a zone has changed or not.
+
+(defun build-memo-list (model)
+  "MODEL is a list of elements of the form (NUMBER VARIANT . LEAVES), and each leaf
+is a list of a number and a variant."
+  (clim3:vbox
+   (loop for (number variant . leaves) in model
+         collect (let ((variant variant) (leaves leaves))
+                   (clim3:memo-zone (number (list variant leaves))
+                     (clim3:border variant
+                                   (clim3:hbox
+                                    (loop for (leaf variant) in leaves
+                                          collect (let ((variant variant))
+                                                    (clim3:memo-zone (leaf variant)
+                                                      (update-text variant)))))))))))
+
+(defun distinct-numbers (elements)
+  (remove-duplicates elements :key #'first))
+
+(define-generator gen-memo-list () #'listp
+  (list (map (lambda (number variant leaves)
+               (list* number variant (distinct-numbers leaves)))
+             (gen-integer-in 0 4) (gen-integer-in 0 5)
+             (list (tuple (gen-integer-in 0 4) (gen-integer-in 0 5)) :max-length 4))
+        :max-length 5))
+
+(defproperty update.memo-zones-are-like-new-ones
+    ((models (list (gen-memo-list) :min-length 1 :max-length 6)))
+    (:suite :clim3.properties.update)
+  (with-update-window (holder entry)
+    (dolist (model models)
+      (update-and-compare holder entry
+                          (lambda () (build-memo-list (distinct-numbers model)))))))
+
+;;; Zones that the client keeps, such as the transcript of an application, are
+;;; shown now and then, and are always themselves.
+
+(defproperty update.kept-zones-stay-themselves
+    ((steps (list (tuple (gen-member :vbox :hbox :vtree :pile :paragraph :nothing)
+                         (gen-integer-in 0 5)
+                         (list (gen-integer-in 0 2) :max-length 3))
+                  :max-length 8)))
+    (:suite :clim3.properties.update)
+  (let ((kept (loop for number below 3
+                    collect (make-instance 'noted-zone
+                                           :number number :color (update-color number)
+                                           :hsprawl (clim3-sprawl:sprawl 9 9 9)
+                                           :vsprawl (clim3-sprawl:sprawl 9 9 9)))))
+    (with-update-window (holder entry)
+      (loop for (container variant numbers) in steps
+            for shown = (if (eq container :nothing) '() (remove-duplicates numbers))
+            do (clim3:update
+                holder
+                (if (eq container :nothing)
+                    nil
+                    (funcall (update-kind-maker (find-update-kind container)) variant
+                             (loop for number in shown
+                                   collect (let ((number number))
+                                             (clim3:memo-zone (number variant)
+                                               (nth number kept)))))))
+               (clim3-framebuffer:update-entry entry)
+               (check-update-hierarchy holder)
+               (holds (equal (mapcar (lambda (number) (nth number kept)) shown)
+                             (zones-in 'noted-zone holder)))))))
+
+;;; During a capture, the slider belongs to the user.
+
+(defproperty update.a-captured-zone-is-left-alone
+    ((moves (list (tuple (gen-integer-in 0 159) (gen-integer-in 0 5)) :max-length 6))
+     (last (gen-integer-in 0 5))
+     (removed-p (gen-boolean)))
+    (:suite :clim3.properties.update)
+  (with-update-window (holder entry)
+    (flet ((show (variant slider-p)
+             (clim3:update
+              holder
+              (clim3:vbox*
+               (clim3:brick 10 (1+ variant))
+               (clim3:keyed :text (update-text variant))
+               (if slider-p
+                   (clim3:keyed :slider
+                                (clim3-gadgets:slider :min 0 :max 100 :value variant
+                                                      :on-change (teller :slider variant)))
+                   (clim3:brick 1 1))))
+             (clim3-framebuffer:update-entry entry)
+             (check-update-hierarchy holder)))
+      (show 0 t)
+      (let* ((slider (row-part 'clim3-gadgets:slider holder))
+             (port (clim3-ext:parent holder)))
+        (multiple-value-bind (hpos vpos) (zone-origin slider)
+          (clim3-framebuffer:handle-pointer-position
+           entry (+ hpos 30) (+ vpos (floor (clim3:height slider) 2)))
+          (clim3-framebuffer:handle-button-press entry 1 0)
+          (holds (eq slider (clim3:captured-zone port)))
+          (loop for (position variant) in moves
+                do (clim3-framebuffer:handle-pointer-position entry position (+ vpos 5))
+                   (let ((value (clim3-gadgets:value slider)))
+                     (show variant t)
+                     (holds (eq slider (row-part 'clim3-gadgets:slider holder)))
+                     (holds (eq slider (clim3:captured-zone port)))
+                     (holds (eql value (clim3-gadgets:value slider)))
+                     (holds (equal (update-word variant)
+                                   (coerce (clim3-text:chars
+                                            (row-part 'clim3-text:text holder))
+                                           'string)))))
+          (show last (not removed-p))
+          (setf *update-told* '())
+          (clim3-framebuffer:handle-button-release entry 1 0)
+          (holds (null (clim3:captured-zone port)))
+          (holds (subsetp *update-told* (list (list :slider last)) :test #'equal))
+          (show last t)
+          (holds (eql last (clim3-gadgets:value
+                            (row-part 'clim3-gadgets:slider holder)))))))))
+
+;;; The warning about keys: once for each zone whose children lose their state,
+;;; and never when all have keys, when none has any state, or when none moves.
+
+(defproperty update.missing-keys-are-reported-once
+    ((numbers (list (gen-integer-in 0 6) :min-length 2 :max-length 6))
+     (keys-p (gen-boolean))
+     (noted (gen-integer-in 0 6))
+     (seeds (list (gen-integer-in 0 200) :max-length 5)))
+    (:suite :clim3.properties.update)
+  (let ((numbers (remove-duplicates numbers))
+        (expected-p nil)
+        (warnings '()))
+    (with-update-window (holder entry)
+      (flet ((show (numbers)
+               (handler-bind ((clim3:missing-key
+                                (lambda (warning)
+                                  (push warning warnings)
+                                  (muffle-warning warning))))
+                 (clim3:update
+                  holder
+                  (clim3:vbox
+                   (loop for number in numbers
+                         collect (let ((zone (make-instance 'noted-zone
+                                                            :number number
+                                                            :color (update-color 0))))
+                                   (if keys-p (clim3:keyed number zone) zone))))))))
+        (show numbers)
+        (let ((state (find noted (zones-in 'noted-zone holder) :key #'noted-number))
+              (shown numbers))
+          (when state
+            (setf (note state) 5))
+          (dolist (seed seeds)
+            (let ((new (permuted shown seed)))
+              (when (and state (not keys-p)
+                         (/= (position 5 (mapcar #'note (zones-in 'noted-zone holder)))
+                             (position (noted-number state) new)))
+                (setf expected-p t))
+              (show new)
+              (setf shown new))))
+        (classify (if expected-p :warning :silence))
+        (holds (= (length warnings) (if expected-p 1 0)))
+        (when warnings
+          (holds (eq (clim3:zone (first warnings)) (clim3:children holder))))))))

@@ -422,6 +422,9 @@
 (defmethod clim3-ext:slot-roles append ((zone tree))
   '((2-3-tree::%root :derived)))
 
+(defmethod clim3-ext:positions-described-p ((zone tree))
+  nil)
+
 (defmethod clim3-ext:described-children ((zone tree))
   (let ((zones '()))
     (labels ((traverse (zone)
