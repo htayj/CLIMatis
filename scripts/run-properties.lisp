@@ -19,7 +19,7 @@
 
 (defun build ()
   (dolist (system '("clim3-sdl" "clim3-clx-framebuffer" "clim3-gadgets-default" "clim3-command"
-                    "clim3-application" "clim3-edit" "clim3-demo" "clim3-image-files"
+                    "clim3-application" "clim3-edit" "clim3-demo" "clim3-image-files" "clim3-pdf"
                     "check-it" "fiveam"))
     (asdf:load-system system))
   (handler-bind ((warning #'record-warning))

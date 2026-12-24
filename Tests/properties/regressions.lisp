@@ -199,6 +199,16 @@
 (define-regression pixels.show-what-the-zone-shows-on-any-color.translucent
   pixels.show-what-the-zone-shows-on-any-color (:translucent 1 2) 3 3 2)
 
+(define-regression pdf.tiles-look-the-same.moved
+  pdf.tiles-look-the-same 5 4 3 2 0 0 nil)
+
+(define-regression pdf.text-looks-the-same.small
+  pdf.text-looks-the-same ("fjord") 8)
+
+(define-regression pdf.pages-show-what-the-screen-shows.narrow-image
+  pdf.pages-show-what-the-screen-shows
+  (:pile ((:hbox ((:bboard ((0 0 (:image 1 1 0 1)))))))) 2 1)
+
 (define-regression placement.the-anchor-is-at-the-point.three-quarters
   placement.the-anchor-is-at-the-point (:brick 3 4) (:brick 4 4) 43 43 :left :top)
 

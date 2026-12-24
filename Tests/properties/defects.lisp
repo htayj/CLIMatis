@@ -244,6 +244,19 @@
     (declare (ignore filled-p))
     (call-original path t line-style)))
 
+(define-planted-defect pdf.tiles-stay-at-the-corner-of-the-page
+    (:suite :clim3.properties.pdf :function clim3-pdf::pattern-matrix)
+  (lambda (port tile)
+    (let ((clim3-port:*zone-hpos* 0)
+          (clim3-port:*zone-vpos* 0))
+      (call-original port tile))))
+
+(define-planted-defect pdf.glyphs-have-the-widths-of-the-font
+    (:suite :clim3.properties.pdf :function clim3-pdf::positioned-glyphs)
+  (lambda (font instance size text)
+    (remove #\< (call-original font instance size text)
+            :key (lambda (element) (char element 0)) :test-not #'char=)))
+
 (define-planted-defect placement.positions-are-rounded-down
     (:suite :clim3.properties.placement :function clim3-text::aligned-position)
   (lambda (coordinate offset)

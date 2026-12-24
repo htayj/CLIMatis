@@ -16,6 +16,7 @@
    #:outline-extent
    #:map-stroke-polygons
    #:aligned-lines
+   #:align-path
    #:*line-alignment*
    #:*default-line-style*
    #:render-outline

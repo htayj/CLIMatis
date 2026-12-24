@@ -60,5 +60,6 @@
     text
     edit
     transcript
+    pdf
     sdl
     connection))
