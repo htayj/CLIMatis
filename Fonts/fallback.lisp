@@ -99,6 +99,9 @@
 	      (push candidate result))))))
     (nreverse result)))
 
+;;; A function of a generic family and a face that returns a list of candidates.
+(defvar *candidate-source* 'fontconfig-candidates)
+
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
 ;;; The search.
@@ -137,7 +140,7 @@
   (flet ((same-generic-p (family) (eq (generic family) generic)))
     (append (family-candidates
 	     (remove-if-not #'same-generic-p *font-families*) face)
-	    (fontconfig-candidates generic face)
+	    (funcall *candidate-source* generic face)
 	    (family-candidates
 	     (remove-if #'same-generic-p *font-families*) face))))
 
