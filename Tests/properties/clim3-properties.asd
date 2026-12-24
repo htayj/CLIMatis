@@ -24,6 +24,7 @@
    (:file "tables")
    (:file "pointer")
    (:file "timers")
+   (:file "gestures")
    (:file "sensitivity")
    (:file "focus")
    (:file "stateful")

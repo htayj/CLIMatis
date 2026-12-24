@@ -461,3 +461,20 @@
 (define-planted-defect timers.removed-zones-are-told
     (:suite :clim3.properties.timers :function clim3-framebuffer::connected-client-p)
   (constantly t))
+
+(define-planted-defect gestures.more-modifiers-match
+    (:suite :clim3.properties.gestures :function clim3-input::matches-p)
+  (lambda (event specification)
+    (and (typep event (clim3-input::event-class specification))
+         (multiple-value-bind (key modifiers)
+             (clim3-input::event-key-and-modifiers event)
+           (and (eql key (clim3-input::key specification))
+                (subsetp (clim3-input::modifiers specification) modifiers))))))
+
+(define-planted-defect gestures.nothing-is-hidden
+    (:suite :clim3.properties.gestures :function clim3-input::find-gesture)
+  (lambda (name table)
+    (values (append (call-original name table)
+                    (loop for parent in (clim3-input::parents table)
+                          append (call-original name parent)))
+            t)))

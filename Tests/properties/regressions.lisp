@@ -57,6 +57,16 @@
 (define-regression timers.match-a-model.client-is-gone
   timers.match-a-model ((:schedule 0 1 t) (:detach) (:run 1000)))
 
+(define-regression gestures.match-exactly-the-modifiers.pin-1
+  gestures.match-exactly-the-modifiers (:button-press :button-1 :clicks 2) :shift)
+
+(define-regression gestures.are-inherited-unless-redefined.hidden
+  gestures.are-inherited-unless-redefined
+  ((1 :first ((:key #\a))) (0 :first nil)) (:key #\a))
+
+(define-regression gestures.refuse-what-makes-no-sense.clicks-without-count
+  gestures.refuse-what-makes-no-sense (:button-press :button-1 :clicks))
+
 (define-regression pointer.disconnecting-leaves-the-zone.pin-1
   pointer.disconnecting-leaves-the-zone (:probe 0) ((:move 0 0)))
 

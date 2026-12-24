@@ -29,6 +29,7 @@
     mailbox
     calls
     timers
+    gestures
     keys
     events
     render

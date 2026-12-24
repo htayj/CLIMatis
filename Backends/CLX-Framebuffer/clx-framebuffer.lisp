@@ -127,24 +127,41 @@
 ;;;
 ;;; Keycodes, keysyms, etc.
 
+;;; The names of the lowest bits of a modifier mask.  The keys that lock,
+;;; which have the bits that are NIL here, are ignored.
 (defparameter *modifier-names*
-  #(:shift :lock :control :meta :hyper :super :modifier-4 :modifier-5))
+  #(:shift nil :control :meta nil nil :super nil))
 
 (defparameter +shift-mask+      #b00000001)
-(defparameter +lock-mask+       #b00000010)
-(defparameter +control-mask+    #b00000100)
-(defparameter +meta-mask+       #b00001000)
-(defparameter +hyper-mask+      #b00010000)
-(defparameter +super-mask+      #b00100000)
-(defparameter +modifier-4-mask+ #b01000000)
-(defparameter +modifier-5-mask+ #b10000000)
 
 ;;; Any mask is accepted.  The bits above the lowest 8 are the ones of
 ;;; the buttons.
 (defun modifier-names (mask)
   (loop for i from 0 below 8
-	when (plusp (logand (ash 1 i) mask))
-	  collect (aref *modifier-names* i)))
+	for name = (aref *modifier-names* i)
+	when (and (not (null name)) (logbitp i mask))
+	  collect name))
+
+;;; The first element of the keystroke for keysyms that are not character
+;;; codes.
+(defparameter *special-keysyms*
+  (let ((table (make-hash-table)))
+    (loop for (keysym key)
+	    in '((#xff08 #\Backspace) (#xff09 #\Tab) (#xfe20 #\Tab)
+		 (#xff0d #\Return) (#xff8d #\Return) (#xff1b #\Escape)
+		 (#xffff #\Rubout) (#xff50 :home) (#xff51 :left) (#xff52 :up)
+		 (#xff53 :right) (#xff54 :down) (#xff55 :page-up)
+		 (#xff56 :page-down) (#xff57 :end) (#xff63 :insert)
+		 (#xff67 :menu))
+	  do (setf (gethash keysym table) key))
+    (loop for number from 1 to 12
+	  do (setf (gethash (+ #xffbd number) table)
+		   (intern (format nil "F~d" number) '#:keyword)))
+    table))
+
+(defun decode-keysym (keysym)
+  (or (gethash keysym *special-keysyms*)
+      (code-char keysym)))
 
 (defun keycode-is-modifier-p (port keycode)
   (some (lambda (modifiers)
@@ -159,19 +176,16 @@
 			     (xlib:keycode->keysym (display port) keycode 1)
 			     (xlib:keycode->keysym (display port) keycode 2)
 			     (xlib:keycode->keysym (display port) keycode 3))))
-	(cond ((= (aref keysyms 0) (aref keysyms 1))
-	       ;; FIXME: do this better
-	       (if (= (aref keysyms 0) 65293)
-		   (cons #\Return
-			 (modifier-names modifiers))
-		   (cons (code-char (aref keysyms 0))
-			 (modifier-names modifiers))))
+	(cond ((or (= (aref keysyms 0) (aref keysyms 1))
+		   (= (aref keysyms 1) #xfe20))
+	       (cons (decode-keysym (aref keysyms 0))
+		     (modifier-names modifiers)))
 	      ((plusp (logand +shift-mask+ modifiers))
-	       (cons (code-char (aref keysyms 1))
+	       (cons (decode-keysym (aref keysyms 1))
 		     (modifier-names
 		      (logandc2 modifiers +shift-mask+))))
 	      (t
-	       (cons (code-char (aref keysyms 0))
+	       (cons (decode-keysym (aref keysyms 0))
 		     (modifier-names modifiers)))))))
 
 (defmethod clim3-ext:standard-button-decoder

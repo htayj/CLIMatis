@@ -71,10 +71,11 @@
 (defmethod clim3-ext:attentive-p ((zone clim3:presentation))
   (clim3:sensitive-p zone))
 
-(defmethod clim3:button-press progn ((zone clim3:presentation) button)
-  (when (and (acceptable-p zone)
-	     (equal button '(:button-1)))
-    (throw :accept (clim3:gem zone))))
+(defmethod clim3:handle-event
+    ((zone clim3:presentation) (event clim3:button-press-event))
+  (when (and (acceptable-p zone) (clim3:event-matches-p event :select))
+    (throw :accept (clim3:gem zone)))
+  (call-next-method))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -98,8 +99,8 @@
 (defmethod clim3-ext:attentive-p ((zone clim3:action))
   (clim3:sensitive-p zone))
 
-(defmethod clim3:button-press progn ((zone clim3:action) button)
-  (when (and (active-p zone)
-	     (equal button '(:button-1)))
-    (throw :accept (clim3:action zone))))
-
+(defmethod clim3:handle-event
+    ((zone clim3:action) (event clim3:button-press-event))
+  (when (and (active-p zone) (clim3:event-matches-p event :select))
+    (throw :accept (clim3:action zone)))
+  (call-next-method))

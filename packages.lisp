@@ -61,6 +61,8 @@
    #:window-event
    #:resize-event #:event-width #:event-height
    #:capture-lost-event
+   #:gesture-table #:*gesture-table* #:define-gesture
+   #:event-matches-p #:event-gestures
    #:timer-event #:event-tag
    #:timer #:schedule #:cancel
    #:process-events
@@ -195,6 +197,7 @@
    #:attentive-p
    #:find-sensitive-zone
    #:refresh-pointer
+   #:add-gesture
    #:event-queue #:post-event #:next-event
    #:focused-zone
    #:map-over-zones-at-position
