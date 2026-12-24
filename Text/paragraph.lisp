@@ -2,93 +2,6 @@
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
-;;; The dimensions of characters and words.
-;;;
-;;; Each port remembers those of the fonts that it has used, so that
-;;; ports in different threads do not have to wait for each other.
-
-(defclass font-metrics ()
-  ((%ascent :initarg :ascent :reader ascent)
-   (%depth :initarg :depth :reader depth)
-   ;; Maps a character to a list of its width, and the number of pixels
-   ;; that its ink sticks out to the left and to the right.
-   (%characters :initform (make-hash-table :test #'eql) :reader characters)
-   ;; Maps a word to an instance of WORD-METRICS.
-   (%words :initform (make-hash-table :test #'equal) :reader known-words)
-   (%space-width :initarg :space-width :reader space-width)
-   ;; The distance that a space adds after another space.
-   (%next-space-width :initarg :next-space-width :reader next-space-width)))
-
-;;; The dimensions of a word that is a part of a longer text.  The distance
-;;; between a space and the word next to it depends on the kerning.
-(defstruct (word-metrics (:copier nil) (:conc-name word-))
-  ;; The distance from the end of a space to the word.
-  (lead 0 :type fixnum)
-  (width 0 :type fixnum)
-  ;; The distance from the end of the word to the end of a space after it.
-  (trail 0 :type fixnum)
-  (left-overhang 0 :type fixnum)
-  (right-overhang 0 :type fixnum))
-
-;;; When there are more words than this, all of them are forgotten.
-(defparameter *maximum-known-words* 20000)
-
-(defvar *port-metrics*
-  (make-hash-table :test #'eq :weakness :key :synchronized t))
-
-(defun make-font-metrics (port style)
-  (let ((spaces (clim3:text-positions port style "  ")))
-    (make-instance 'font-metrics
-      :ascent (clim3:text-style-ascent port style)
-      :depth (1+ (clim3:text-style-descent port style))
-      :space-width (aref spaces 1)
-      :next-space-width (- (aref spaces 2) (aref spaces 1)))))
-
-(defun font-metrics (port style)
-  (let ((table (or (gethash port *port-metrics*)
-		   (setf (gethash port *port-metrics*)
-			 (make-hash-table :test #'eq :weakness :key))))
-	(font (clim3-ext:text-style-font port style)))
-    (or (gethash font table)
-	(setf (gethash font table) (make-font-metrics port style)))))
-
-(defun character-metrics (port style metrics char)
-  (or (gethash char (characters metrics))
-      (setf (gethash char (characters metrics))
-	    (let* ((string (string char))
-		   (width (clim3:text-width port style string)))
-	      (multiple-value-bind (left right)
-		  (clim3:text-ink-extents port style string)
-		(list width (max 0 (- left)) (max 0 (- right width))))))))
-
-(defun measure-word (port style metrics word)
-  (let* ((length (length word))
-	 (positions (clim3:text-positions
-		     port style (concatenate 'string " " word " "))))
-    (destructuring-bind (first-width left-overhang right-overhang)
-	(character-metrics port style metrics (char word 0))
-      (declare (ignore right-overhang))
-      (let ((left (- (aref positions 2) first-width))
-	    (right (aref positions (1+ length))))
-	(make-word-metrics
-	 :lead (- left (aref positions 1))
-	 :width (- right left)
-	 :trail (- (aref positions (+ length 2)) right)
-	 :left-overhang left-overhang
-	 :right-overhang (third (character-metrics
-				 port style metrics
-				 (char word (1- length)))))))))
-
-(defun word-metrics (port style metrics word)
-  (let ((table (known-words metrics)))
-    (or (gethash word table)
-	(progn (when (>= (hash-table-count table) *maximum-known-words*)
-		 (clrhash table))
-	       (setf (gethash word table)
-		     (measure-word port style metrics word))))))
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;;;
 ;;; Class PARAGRAPH.
 ;;;
 ;;; A paragraph is a row that shows its contents on as many lines as it
@@ -217,7 +130,7 @@
 	     (finish-line (metrics)
 	       (when line-start-p
 		 (begin-word pen)
-		 (extend-word pen (ascent metrics) (depth metrics)))
+		 (extend-word pen (clim3-fonts:metrics-ascent metrics) (clim3-fonts:metrics-depth metrics)))
 	       (unless (null start)
 		 (finish-word))
 	       (push count breaks)
@@ -239,19 +152,19 @@
 	       (incf pen width)
 	       (incf index length)
 	       (unless (null start)
-		 (extend-word pen (ascent metrics) (depth metrics))))
+		 (extend-word pen (clim3-fonts:metrics-ascent metrics) (clim3-fonts:metrics-depth metrics))))
 	     (add-word (word lead metrics)
 	       (let ((left (+ pen lead)))
 		 (declare (fixnum left))
 		 (when (null start)
-		   (begin-word (- left (word-left-overhang word))))
+		   (begin-word (- left (clim3-fonts:word-left-overhang word))))
 		 (setf blank-p nil)
-		 (setf pen (+ left (word-width word)))
-		 (extend-word (+ pen (word-right-overhang word))
-			      (ascent metrics) (depth metrics))))
+		 (setf pen (+ left (clim3-fonts:word-width word)))
+		 (extend-word (+ pen (clim3-fonts:word-right-overhang word))
+			      (clim3-fonts:metrics-ascent metrics) (clim3-fonts:metrics-depth metrics))))
 	     ;; Add the characters of STRING from START to END, none of
 	     ;; which is a newline.
-	     (add-chars (string start end style metrics)
+	     (add-chars (string start end metrics)
 	       (declare (type (simple-array character (*)) string)
 			(fixnum start end))
 	       (loop with word = nil
@@ -268,16 +181,17 @@
 			  (cond (space-p
 				 (add-spaces
 				  (+ (if (null word)
-					 (space-width metrics)
-					 (word-trail word))
-				     (* (1- length) (next-space-width metrics)))
+					 (clim3-fonts:space-width metrics)
+					 (clim3-fonts:word-trail word))
+				     (* (1- length) (clim3-fonts:next-space-width metrics)))
 				  length metrics))
 				(t
-				 (setf word (word-metrics
-					     port style metrics
-					     (subseq string start next)))
+				 (setf word (clim3-fonts:word-metrics
+					     metrics (subseq string start next)))
 				 (add-word word
-					   (if after-space-p (word-lead word) 0)
+					   (if after-space-p
+					       (clim3-fonts:word-lead word)
+					       0)
 					   metrics)
 				 (incf index length)))
 			  (setf after-space-p space-p
@@ -288,18 +202,18 @@
 		     (add-zone item)
 		     (let ((string (coerce (chars item)
 					   '(simple-array character (*)))))
-		       (setf metrics (font-metrics port (style item)))
+		       (setf metrics (clim3-fonts:font-metrics port (style item)))
 		       (loop with start = 0
 			     for newline = (position #\Newline string
 						     :start start)
 			     do (add-chars string start
 					   (or newline (length string))
-					   (style item) metrics)
+					   metrics)
 			     until (null newline)
 			     do (finish-line metrics)
 				(incf index)
 				(setf start (1+ newline))))))
-	(finish-line (or metrics (font-metrics port (style paragraph))))))
+	(finish-line (or metrics (clim3-fonts:font-metrics port (style paragraph))))))
     (setf (words-starts words) (to-positions starts)
 	  (words-ends words) (to-positions ends)
 	  (words-lefts words) (to-positions lefts)
@@ -359,13 +273,13 @@
 	     (add pen (+ pen (item-dimensions item)))
 	     (loop with string = (subseq (chars item) from to)
 		   with style = (style item)
-		   with metrics = (font-metrics port style)
+		   with metrics = (clim3-fonts:font-metrics port style)
 		   with positions = (clim3:text-positions port style string)
 		   for char across string
 		   for j from 1
 		   for right = (+ pen (aref positions j))
 		   do (destructuring-bind (width left-overhang right-overhang)
-			  (character-metrics port style metrics char)
+			  (clim3-fonts:character-metrics metrics char)
 			(if ink-p
 			    (add (- right width left-overhang)
 				 (+ right right-overhang))
@@ -488,11 +402,11 @@
 	       (declare (ignore width))
 	       (add ascent depth)
 	       (setf blank-p nil))
-	     (let ((metrics (font-metrics port (style item)))
+	     (let ((metrics (clim3-fonts:font-metrics port (style item)))
 		   (solid-p (find #\Space (chars item)
 				  :start from :end to :test-not #'eql)))
 	       (when (or blank-p solid-p)
-		 (add (ascent metrics) (depth metrics)))
+		 (add (clim3-fonts:metrics-ascent metrics) (clim3-fonts:metrics-depth metrics)))
 	       (when solid-p
 		 (setf blank-p nil)))))
        paragraph start end))
@@ -611,6 +525,14 @@
 
 (defun current-lines (paragraph)
   (paragraph-lines-for-width paragraph (clim3:width paragraph)))
+
+;;; Call FUNCTION with the vertical positions of the top and of the bottom
+;;; of each line.  PARAGRAPH must have a size.
+(defun map-over-lines (function paragraph)
+  (loop for line in (current-lines paragraph)
+	do (funcall function
+		    (line-vpos line)
+		    (+ (line-vpos line) (line-ascent line) (line-depth line)))))
 
 ;;; Return a list with one element for each line that PARAGRAPH has when it
 ;;; is WIDTH pixels wide.  An element is a list of the index of the first

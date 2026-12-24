@@ -831,9 +831,9 @@
             most-positive-fixnum))))
 
 (define-planted-defect paragraph.ink-is-cut-at-the-edges
-    (:suite :clim3.properties.paragraph :function clim3-text::character-metrics)
-  (lambda (port style metrics char)
-    (list (first (call-original port style metrics char)) 0 0)))
+    (:suite :clim3.properties.paragraph :function clim3-fonts:character-metrics)
+  (lambda (metrics char)
+    (list (first (call-original metrics char)) 0 0)))
 
 (define-planted-defect wrapping.flow-forgets-the-space
     (:suite :clim3.properties.wrapping :function clim3-layout::flow-rows)
@@ -841,7 +841,7 @@
     (call-original zone (+ width (clim3-layout::hspacing zone)))))
 
 (define-planted-defect paragraph.words-have-the-width-of-another-style
-    (:suite :clim3.properties.paragraph :function clim3-text::font-metrics)
+    (:suite :clim3.properties.paragraph :function clim3-fonts:font-metrics)
   (lambda (port style)
     (declare (ignore style))
     (call-original port clim3:*default-text-style*)))
@@ -851,3 +851,21 @@
   (lambda (candidates buffer &optional reader)
     (declare (ignore reader))
     (call-original candidates buffer)))
+
+(define-planted-defect pdf.words-have-the-width-on-another-port
+    (:suite :clim3.properties.pdf :function clim3-fonts:font-metrics)
+  (let ((table (make-hash-table :test #'equalp)))
+    (lambda (port style)
+      (or (gethash style table)
+          (setf (gethash style table) (call-original port style))))))
+
+(define-planted-defect pdf.paragraphs-are-divided-anywhere
+    (:suite :clim3.properties.pdf :function clim3-text:map-over-lines)
+  (lambda (function paragraph)
+    (funcall function 0 (clim3:height paragraph))))
+
+(define-planted-defect pdf.lines-of-other-pages-are-hidden-text
+    (:suite :clim3.properties.pdf :function clim3-pdf::text-visible-p)
+  (lambda (instance)
+    (declare (ignore instance))
+    t))

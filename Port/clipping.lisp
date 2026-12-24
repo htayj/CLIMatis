@@ -25,7 +25,12 @@
 ;;; A port that paints zone hierarchies, whether or not it has windows.
 ;;; The painting functions of a subclass must only paint what is inside
 ;;; the clipping region.
-(defclass clipping-port (clim3:port) ())
+(defclass clipping-port (clim3:port)
+  (;; Maps a font to what is known about the dimensions of its characters
+   ;; and of words.  Each port has its own table, so that ports in
+   ;; different threads do not have to wait for each other.
+   (%font-metrics :initform (make-hash-table :test #'eq)
+		  :reader known-font-metrics)))
 
 (defun call-with-clipped-area (thunk hpos vpos width height)
   (let* ((new-hpos (+ *hpos* hpos))

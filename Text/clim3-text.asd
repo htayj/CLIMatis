@@ -7,6 +7,8 @@
 	       :clim3-layout
 	       :clim3-color
 	       :clim3-text-style
+	       :clim3-fonts
+	       :clim3-font-port
 	       :clim3-port
 	       :clim3-paint)
   :serial t
