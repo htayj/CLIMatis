@@ -1,0 +1,132 @@
+\chapter{Text output streams}
+\label{chap-text-streams}
+
+A \emph{text output stream} is a character output stream, so that
+standard \cl{} functions such as \code{format} and \code{print} can be
+used to write to it.\mfigTranscriptStream{}  It sends its output to a
+\emph{sink}, which turns the output into zones.  The cursor is always
+at the end of the output.  To arrange output in columns with a
+proportional font, use a \code{table} or \code{grid} zone.  Once its
+sink is connected to a port, a stream must only be used in the thread
+that runs the event loop.
+
+A tab character is replaced by spaces up to the next column that is a
+multiple of $8$, and a return character is ignored.
+
+\Defclass {clim3-text:text-output-stream}
+
+The class of text output streams.
+
+\Defclass {transcript}
+
+A \emph{transcript} is both a sink and a zone that shows the output.
+It is a \code{vtree} in which every child is a \code{clim3-text:line}
+zone.  Adding output modifies at most the last line.  A line is not
+broken when it is too long.  A transcript is typically the child of a
+\code{scroll} zone.
+
+\Defun {transcript} {\key style color}
+
+Create a transcript.  \code{style} (which may be partial, and is
+merged with \code{*default-text-style*}) and \code{color} (defaulting
+to black) are the initial text style and color of the streams that
+write to the transcript.
+
+\Defun {clear-transcript} {transcript}
+
+Remove all lines from the transcript and set the parent of any
+embedded zones to \code{nil}.
+
+\Defun {make-text-output-stream} {sink \key style color}
+
+Return a \code{clim3-text:text-output-stream} that sends its output to
+\code{sink}.  When \code{style} or \code{color} is
+omitted or \code{nil}, the initial values are taken from
+\code{clim3-ext:sink-defaults}.
+
+\Defmacro {with-text-style} {(stream style) \body body}
+
+Execute \code{body}.  The text style of the output to \code{stream} is
+\code{style}, merged with the current text style of the stream.
+
+\Defmacro {with-text-color} {(stream color) \body body}
+
+Execute \code{body}.  The color of the output to \code{stream} is
+\code{color}.
+
+\Defmacro {with-output-as-zone} {(stream zone) \body body}
+
+Insert \code{zone} (which must not already have a parent) at the
+cursor, and return it.\mfigDemoTranscript{}  If \code{body} is not empty, execute it first;
+its output to \code{stream} goes to a new transcript, which becomes
+the child of \code{zone} (for a single-child zone) or is appended to
+its list of children (for a multi-child zone with list children).  If
+\code{body} transfers control, \code{zone} is not inserted.
+
+\Defclass {clim3-text:line}
+
+The class of the children of a transcript.
+
+\Defun {clim3-text:line-string} {line}
+
+Return the characters of \code{line} as a string, without embedded
+zones.
+
+\section{Sinks and baselines}
+\label{sec-text-streams-sinks}
+
+A sink is any object with methods on the following generic functions
+in \code{clim3-ext}.
+
+\Defgeneric {clim3-ext:baseline} {zone}
+
+Return the distance in pixels from the top of \code{zone} to its
+baseline when it has its natural size.  The baseline of each item in a
+\code{clim3-text:line} is aligned with the baseline of the line.  The
+baseline of a \code{clim3-text:text} zone is the ascent of its text
+style (requiring a connected client); the baseline of a \code{wrap} is
+that of its child, that of a \code{pile} is the largest one of its
+children, and that of a \code{transcript} is that of its first line
+(each returning $0$ when empty).  By default, the baseline is the
+bottom of the zone.
+
+\Defgeneric {clim3-ext:append-text} {sink string start end \newline
+  style color}
+
+Add the characters of \code{string} from \code{start} to \code{end}.
+There is no newline among them, and \code{style} is not partial.
+
+\Defgeneric {clim3-ext:append-zone} {sink zone}
+
+Add \code{zone} at the cursor.
+
+\Defgeneric {clim3-ext:end-line} {sink}
+
+Make the output that follows start a new line.
+
+\Defgeneric {clim3-ext:clear-sink} {sink}
+
+Remove all of the output.
+
+\Defgeneric {clim3-ext:sink-column} {sink}
+
+Return the number of characters and zones after the last newline.
+
+\Defgeneric {clim3-ext:sink-defaults} {sink}
+
+Return the initial text style and the initial color of a stream as two
+values.  The default method returns \code{*default-text-style*} and
+black.
+
+\Defun {clim3-ext:call-with-text-style} {stream style thunk}
+
+\Defun {clim3-ext:call-with-text-color} {stream color thunk}
+
+Functional equivalents of \code{with-text-style} and
+\code{with-text-color}, calling \code{thunk} without arguments.
+
+\Defun {clim3-ext:call-with-output-as-zone} {stream thunk make-zone}
+
+Call \code{thunk} with its output to \code{stream} collected in a new
+transcript.  Then call \code{make-zone} with that transcript, and
+insert the zone that it returns at the cursor.

@@ -212,31 +212,71 @@ The baseline is itself a row of pixels, which belongs neither to the
 ascent nor to the descent.\mfigDemoText{}  The height of a line of text is therefore
 one more than the sum of the ascent and the descent of the text style.
 
+A string is painted from left to right.  The \emph{pen position}
+starts at $0$, and each character moves it to the right by the advance
+width of the character, adjusted by the kerning between the character
+and the preceding one.  The \emph{ink} of a character, i.e.\ the
+pixels that painting it modifies, can extend to the left of the pen
+position before the character, and to the right of the pen position
+after it.
+
+\Defgeneric {text-positions} {port text-style string}
+
+Return a vector with one more element than \code{string}.  Element $i$
+is the pen position after the first $i$ characters.  Element $0$ is
+$0$, and no element is smaller than the preceding one.
+
 \Defgeneric {text-width} {port text-style string}
 
-Return the width of \code{string} in the text style on the port,
-i.e., the number of horizontal pixels required to draw it.
+Return the last element of the vector that \code{text-positions}
+returns.  The width of a concatenation is the sum of the widths and of
+the kerning where the strings meet.
 
 \Defgeneric {text-prefix-length} {port text-style string width}
 
-Return the length of the longest prefix of \code{string} that fits in
-\code{width} pixels in the text style on the port.  The return value
-is a number of characters.  The width of a prefix is the one that
-\code{text-width} returns for it.
+Return the length of the longest prefix of \code{string} with a width
+that is not larger than \code{width}.  The return value is a number of
+characters.
+
+\Defgeneric {text-ink-extents} {port text-style string}
+
+Return four values: the left, the right, the top, and the bottom
+half-open pixel edges of the smallest rectangle that contains the ink
+of \code{string} (so the ink width is $\mathit{right} - \mathit{left}$
+and the ink height is $\mathit{bottom} - \mathit{top}$).  The
+horizontal positions are relative to the initial pen position, and the
+vertical positions are relative to the top of the baseline pixel row
+(positions above the baseline are negative).  The four values are $0$
+if there is no ink.  The default method returns the rectangle given by
+the width of the string and the ascent and the descent of the text
+style.
 
 \Defgeneric {text-ascent} {port text-style string}
 
-Return the ascent of \code{string} in the text style on the port,
-i.e., the largest number of pixels above the baseline of any of the
-characters in the string.  Framebuffer ports do not currently supply a
-method on this generic function.
-
 \Defgeneric {text-descent} {port text-style string}
 
-Return the descent of \code{string} in the text style on the port,
-i.e., the largest number of pixels below the baseline of any of the
-characters in the string.  Framebuffer ports do not currently supply a
-method on this generic function.
+Return the number of pixels that the ink of \code{string} extends
+above and below the baseline.\mfigTextMetricsInk{}  The default methods call
+\code{text-ink-extents}.
+
+\section{Fonts}
+\label{sec-ports-fonts}
+
+\Defgeneric {clim3-ext:text-style-font} {port text-style}
+
+Return the object that the port uses to paint text in
+\code{text-style}.  If \code{text-style} is partial, it is resolved
+using \code{merge-text-styles} against \code{*default-text-style*}.
+An error is signaled if no font is installed for the text style.
+
+\Defgeneric {clim3-ext:register-font-family} {port name \key files \newline
+  generic}
+
+Make the string \code{name} a font family that text styles can use.
+\code{files} is a list of elements of the form \code{(face filename)},
+and \code{generic} is one of \code{:fixed}, \code{:sans}, and
+\code{:serif}.  A family with the same name is replaced.  All
+framebuffer ports share their font families.
 
 \section{Painting zones}
 
@@ -348,10 +388,10 @@ the image is positioned at the origin of the coordinate system.
 \Defun {paint-text} {text text-style color}
 
 Paint the string \code{text} in the text style \code{text-style} and
-the color \code{color}.\mfigPaintPrimitives{}  The left edge of the text is at the origin
-of the coordinate system, and the baseline of the text is at a
-distance below the origin that is equal to the ascent of the text
-style.
+the color \code{color}.\mfigPaintPrimitives{}  The initial pen position
+is at the origin of the coordinate system, so that ink to the left of
+it has negative horizontal positions.  The baseline is at a distance
+below the origin that is equal to the ascent of the text style.
 
 \Defun {paint-trapezoids} {trapezoids color}
 

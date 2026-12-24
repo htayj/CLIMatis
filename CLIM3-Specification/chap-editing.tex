@@ -1,0 +1,177 @@
+\chapter{Editing text}
+\label{chap-editing}
+
+The package \code{clim3-edit} provides a headless text editor without
+a user interface.\mfigEditArchitecture{}  It does not depend on zones
+or ports, so it can be embedded inside interactive text gadgets or
+used independently.
+
+\section{Buffers}
+
+A \emph{buffer} contains one or more lines of text, a \emph{point},
+and possibly a \emph{mark}.  A \emph{position} is either a
+\code{clim3-edit:mark} object, or a \code{cons} of a line number and a
+column number, both starting from $0$.
+
+\Defclass {clim3-edit:buffer}
+
+The class of edit buffers.
+
+\Defclass {clim3-edit:mark}
+
+The class of tracked buffer positions.
+
+\Defun {clim3-edit:make-buffer} {\optional (string "")}
+
+Return a \code{clim3-edit:buffer} that contains \code{string}, with
+the point at the end.
+
+\Defun {clim3-edit:buffer-string} {buffer}
+
+Return the text of the buffer.  This function can be used with
+\code{setf}, which replaces the contents and moves the point to the
+end.
+
+\Defun {clim3-edit:line-count} {buffer}
+
+\Defun {clim3-edit:buffer-line} {buffer line}
+
+Return the number of lines, and the string for the line with the given
+$0$-based index.  The string that represents a line is never modified.
+
+\Defgeneric {clim3-edit:point} {buffer}
+
+\Defgeneric {clim3-edit:mark} {buffer}
+
+Return the point (a \code{:right}-sticky \code{clim3-edit:mark}), and
+the buffer mark (a \code{:left}-sticky \code{clim3-edit:mark}, or
+\code{nil} if no mark is set).
+
+\Defun {clim3-edit:region} {buffer}
+
+Return the positions of the start and the end of the text between the
+point and the mark as two values, or \code{nil} if there is no mark.
+
+\Defun {clim3-edit:region-string} {buffer position1 position2}
+
+\Defun {clim3-edit:insert} {buffer position string}
+
+\Defun {clim3-edit:delete-region} {buffer position1 position2}
+
+Return, insert, and delete text.  The two positions can be in any
+order.
+
+\Defun {clim3-edit:make-mark} {buffer line column \key \newline
+  (sticky :right)}
+
+Return a new \code{clim3-edit:mark} object.  It stays between the same
+characters when the buffer is modified.  When text is inserted at its
+position, it moves to the end of that text if \code{sticky} is
+\code{:right} (the default), and it stays before the inserted text if
+\code{sticky} is \code{:left}.
+
+\Defun {clim3-edit:move-mark} {buffer mark position}
+
+\Defun {clim3-edit:delete-mark} {buffer mark}
+
+Move a mark object to \code{position}, or stop updating it.
+
+\Defgeneric {clim3-edit:line} {position}
+
+\Defgeneric {clim3-edit:column} {position}
+
+Return the $0$-based line and column numbers of \code{position}.
+
+\Defun {clim3-edit:take-changes} {buffer}
+
+Return three values \textit{start}, \textit{old-end}, and
+\textit{new-end}.  Since the previous call, the lines from
+\textit{start} to \textit{old-end} have been replaced by the lines
+that are now from \textit{start} to \textit{new-end}, where the ends
+are exclusive.  All other lines are the same string objects as before.
+Return \code{nil} if nothing was modified.
+
+\section{Edit commands}
+
+\Defmacro {clim3-edit:define-edit-command} {name (buffer count) \newline
+  \body body}
+
+Define a function \code{name} of a buffer and an optional repetition
+count, and register it as an edit command.  An edit command must not
+call another one.
+
+\Defun {clim3-edit:execute-command} {name buffer \optional (count 1)}
+
+Execute the edit command \code{name} on \code{buffer} with repetition
+count \code{count}.
+
+\Defcondition {clim3-edit:edit-event}
+
+This condition is signaled, using \code{signal}, when a command can
+not perform its action, and by the command \code{clim3-edit:activate}.
+
+\Defun {clim3-edit:signal-edit-event} {buffer name}
+
+Signal a \code{clim3-edit:edit-event} condition for \code{buffer} and
+\code{name}.
+
+\Defgeneric {clim3-edit:event-name} {edit-event}
+
+Return \code{:beginning-of-buffer}, \code{:end-of-buffer},
+\code{:no-mark}, \code{:nothing-to-yank},
+\code{:nothing-to-transpose}, or \code{:activate}.
+
+\Defgeneric {clim3-edit:event-buffer} {edit-event}
+
+Return the buffer in which \code{edit-event} was signaled.
+
+\Defvar {clim3-edit:*kill-ring*}
+
+A list of strings, the most recently killed one first.  All buffers
+share it.  The text killed by several kill commands in a row is
+accumulated into a single element.
+
+The predefined edit commands (all exported from \code{clim3-edit}) are
+\code{forward-char}, \code{backward-char}, \code{forward-word},
+\code{backward-word}, \code{beginning-of-line}, \code{end-of-line},
+\code{beginning-of-buffer}, \code{end-of-buffer}, \code{next-line},
+\code{previous-line}, \code{delete-char}, \code{delete-backward-char},
+\code{kill-word}, \code{backward-kill-word}, \code{kill-line},
+\code{kill-region}, \code{copy-region}, \code{yank},
+\code{transpose-chars}, \code{set-mark},
+\code{exchange-point-and-mark}, \code{select-all}, \code{self-insert},
+\code{newline}, and \code{activate}.
+
+\section{Edit tables}
+
+\Defclass {clim3-edit:edit-table}
+
+The class of tables that map keystrokes to edit commands.
+
+\Defun {clim3-edit:make-edit-table} {\key parent}
+
+Return a new \code{clim3-edit:edit-table}, optionally inheriting
+bindings from \code{parent}.
+
+\Defun {clim3-edit:bind-keystroke} {table keystroke command}
+
+Bind \code{keystroke} to \code{command} in \code{table}.  The order of
+its modifiers is not significant.  If \code{command} is \code{nil},
+the keystroke has no command, even if the parent table binds it.
+
+\Defun {clim3-edit:find-edit-command} {table keystroke}
+
+Return the name of the command bound to \code{keystroke}, or
+\code{nil}.  A graphic character without modifiers that is not bound
+in the table stands for \code{clim3-edit:self-insert}.
+
+\Defun {clim3-edit:execute-keystroke} {table buffer keystroke \newline
+  \optional (count 1)}
+
+Execute the command for \code{keystroke} and return \code{:handled},
+or return \code{:unbound} if there is none.
+
+\Defvar {clim3-edit:*standard-edit-table*}
+
+The default edit table with Emacs-style and standard navigation key
+bindings.

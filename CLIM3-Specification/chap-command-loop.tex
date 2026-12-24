@@ -26,18 +26,25 @@ element corresponds to an argument of the command.  An element of an
 action can be an object that should be supplied to the command
 invocation in the corresponding argument position, or it can be the
 symbol \code{?} (in the \code{clim3} package) which indicates that the
-corresponding argument was not supplied as part of the action. 
+corresponding argument was not supplied as part of the action.
 
-To invoke the command, \clim{} must first request values for the
-unsupplied arguments in the action.  This is done, for each unsupplied
-argument, by running the event loop with the variable
-\code{clim3-ext:*input-context*} bound to the presentation type of
-the corresponding parameter of the command, until some object of that
-type is supplied, typically as a result of the user clicking on a
-\emph{presentation}.  \seesec{sec-input-actions}  When all unsupplied
-arguments have been acquired this way, the \cl{} function
-corresponding to the command is \emph{called} by using \code{apply}
-passing the command name and the list of arguments.
+If an action gives fewer arguments than the command has required
+parameters, then the remaining required arguments are unsupplied, as
+if they had been given as \code{?}.  In particular, an action that is
+just the name of a command leaves every required argument unsupplied.
+Any argument after the required parameters (such as an optional or
+keyword argument) is acquired only if the action gives it as \code{?},
+and then its presentation type is \code{t}.
+
+To invoke the command, \clim{} requests values for the unsupplied
+arguments in the action by running the event loop with
+\code{clim3-ext:*input-context*} bound to the presentation type of the
+corresponding parameter, until some object of that type is supplied,
+typically as a result of the user clicking on a \emph{presentation}.
+\seesec{sec-input-actions}  When all unsupplied arguments have been
+acquired this way, the \cl{} function corresponding to the command is
+\emph{called} by using \code{apply} passing the command name and the
+list of arguments.
 
 An action or an argument is supplied to \clim{} by executing
 \code{(throw :accept \textit{object})}.  The classes \code{action}
@@ -46,18 +53,19 @@ and \code{presentation} do this in their methods on
 as a result of a keystroke.
 
 An action can be supplied in different ways.  If the application has a
-\emph{command processor} associated with it, then an action can be
+\emph{key processor} associated with it, then an action can be
 supplied by a sequence of keystrokes, either in the form of a
 \emph{command line interface} or in the form of \emph{Emacs-style
   keystrokes}, or a combination of the two.  An action can also be
 supplied by a \emph{gadget} that has been created for that purpose.
-The gadget can be an area to click on, or a menu item.   When the
-application does not have a command processor, then the only way of
-supplying actions is by this last method. 
+The gadget can be an area to click on, or a menu item.  When the
+application does not have a key processor, then the only way of
+supplying actions is by this last method.
 
 Executing a \clim{} application involves calling the \clim{}
-\emph{command loop}.  The command loop repeatedly acquires an action,
-acquires the unsupplied arguments, and invokes the command.  
+\emph{command loop} (typically via \code{run-application}).  The
+command loop repeatedly acquires an action, acquires the unsupplied
+arguments, invokes the command, and calls \code{redisplay-application}.
 
 During the execution of the command loop, event processing continues
 as usual.  It is therefore possible to resize windows, use scroll bars
@@ -75,7 +83,7 @@ The superclass of all applications.\mfigAppViewCmdTable{}
 
 The current application.  This variable has no global value.  It must
 be bound to an instance of \code{application} around a call to
-\code{command-loop}.
+\code{command-loop}.  \code{run-application} binds it.
 
 \Defclass {view}
 
@@ -87,20 +95,103 @@ only view.
 \Defgeneric {current-view} {application}
 
 Return the current view of the application.  Each application class
-must supply a method on this generic function.
+that does not inherit from \code{standard-application} must supply a
+method on this generic function.
+
+\Defclass {standard-application}
+
+A subclass of \code{application} and of \code{view}.  An instance of
+this class can be run by \code{run-application}.  \code{current-view}
+is an accessor and \code{command-table} is a reader.
+
+\Definitarg {:current-view}
+
+The initial current view.  The default is the application itself.
+
+\Definitarg {:command-table}
+
+The command table of the application when it is its own view.  The
+default is a table that contains only the command \code{quit}.
+
+\Definitarg {:key-processor}
+
+The key processor of the application.  The default is a new instance
+of \code{standard-key-processor}.
+
+\Defun {run-application} {application \key port new-process}
+
+Call \code{make-application-window}, connect the zone that it returns
+to \code{port}, and run the command loop until the application exits.\mfigAppLifecycleKeys{}
+Then disconnect the zone and return \code{nil}.  If \code{port} is
+\code{nil}, a port is made by calling \code{make-port} with the
+argument \code{:default}.  An error is signaled if the application is
+already running.
+
+During the call, \code{*application*}, \code{*port*},
+\code{*key-handler*}, \code{*button-handler*},
+\code{clim3-ext:*input-context*}, and \code{clim3-ext:*command-table*}
+are bound.  A \cl{} \code{cl:abort} restart abandons the current
+iteration of the command loop.
+
+If \code{new-process} is \emph{true}, the application is run in a new
+thread, and that thread is returned immediately.
+
+An application can be run by a command of another application, on the
+same port.
+
+\Defgeneric {make-application-window} {application}
+
+Return a new root zone for the application.  Each application class
+must supply a method on this generic function.  It is called with the
+variables above already bound.
+
+\Defgeneric {exit-application} {application}
+
+Make the call to \code{run-application} for \code{application} return.
+This function can be called at any time during that call and in the
+same thread, for instance while an argument is being acquired.  It is
+also called when the user asks for the window of the application to be
+closed; the current iteration of the command loop has then been
+abandoned.
+
+A method that returns without calling the next method prevents the
+application from exiting.
+
+\Defgeneric {quit} {}
+
+A command that calls \code{exit-application} with the current
+application.
+
+\Defgeneric {handle-command-error} {application condition}
+
+This function is called when an error is signaled in the command loop,
+in the dynamic context of the error.  A method handles the error by a
+transfer of control, for instance by calling \code{abort}, and
+declines to handle it by returning.  The default method declines.
+
+\Defgeneric {redisplay-application} {application}
+
+This function is called by the default method of
+\code{command-loop-iteration} after each command that returns.  It is
+not called after a command that was abandoned.  The default method
+does nothing.  A method typically replaces the children of a zone.
 
 \Defgeneric {key-processor} {application view input-context}
 
-Return the key processor to use for the application, the view and the
-input context.  \clim{} does not supply any methods on this generic
-function and it does not call it.
+Return the key processor to use for the application, the view, and the
+input context.  \code{run-application} arranges for this function to
+be called for each keystroke.  The method for
+\code{standard-application} returns the key processor of the
+application.
 
 \section{Command tables}
 
-A \emph{command table} is a set of command names.  A command is
-\emph{active} if its name is in the command table of the current
-view.  Gadgets that supply actions are only sensitive when the
-command that they would invoke is active.
+A \emph{command table} holds a set of command names together with
+optional inheritance, keystroke bindings, and menu items.  A command
+is \emph{active} if its name is in the command table of the current
+view and \code{command-enabled-p} returns \emph{true}.  Gadgets that
+supply actions are only sensitive when the command that they would
+invoke is active.
 
 \Defclass {command-table}
 
@@ -121,28 +212,97 @@ table.
 A command table in which the command names are the elements of a
 list.
 
+\Defun {make-command-table} {\key commands inherit-from \newline
+  keystrokes menu}
+
+Return a new command table, which can not be modified.
+
+\code{commands} is a list of command names.  \code{inherit-from} is a
+list of command tables.  The commands, the keystrokes, and the menus
+of these tables, and of the tables that they inherit from, are also in
+the new table.  The \emph{nearest} table is the new table itself,
+followed by the elements of \code{inherit-from} in order, followed by
+the tables that those inherit from, and so on.
+
+\code{keystrokes} is a list of elements of the form
+\code{(\textit{sequence} \textit{action})} where \textit{sequence} is
+a non-empty list of keystrokes as returned by
+\code{standard-key-decoder}.
+
+\code{menu} is a list of menu items.  A menu item is either
+\code{:divider}, or a list of a string and an action, or a list of a
+string followed by the menu items of a submenu.
+
+An error is signaled if an action in \code{keystrokes} or \code{menu}
+uses a command that is not in the new table, or if a sequence in
+\code{keystrokes} is equal to another one or is the beginning of
+another one.
+
 \Defgeneric {command-name-in-table-p} {command-name command-table}
 
 Return \emph{true} if and only if \code{command-name} is in
 \code{command-table}.
 
+\Defgeneric {map-over-command-names} {function command-table}
+
+Call \code{function} once with each command name in
+\code{command-table}.
+
+\Defgeneric {lookup-keystrokes} {command-table sequence}
+
+Return the action that \code{sequence} stands for, or \code{:prefix}
+if it is the beginning of a longer sequence that stands for an action,
+or \code{nil}.  A sequence of an inherited table is ignored if it is
+equal to a sequence of a nearer table, or if one of them is the
+beginning of the other.
+
+\Defgeneric {command-table-menu} {command-table}
+
+Return the list of menu items of \code{command-table}: its own items,
+followed by the inherited ones, nearest table first.  Submenus with
+the same label are not merged.
+
+\Defgeneric {command-label} {command-name}
+
+Return a string that names the command to the user.  The default
+method derives it from the name of the symbol.  An application can
+supply methods with \code{eql} specializers.
+
 \Defgeneric {command-table} {view}
 
-Return the command table of the view.  Each view class must supply a
-method on this generic function.  If the value returned is not an
-instance of the class \code{command-table}, then no command is
-active.
+Return the command table of the view.  Each view class that does not
+inherit from \code{standard-application} must supply a method on this
+generic function.  If the value returned is not an instance of the
+class \code{command-table}, then no command is active.
 
 \Defvar {clim3-ext:*command-table*}
 
 The command table that is in effect while an action is being
 acquired.
 
+\section{Enabling commands}
+
+\Defgeneric {command-enabled} {command-name application}
+
+Return \emph{false} if and only if the command has been disabled in
+the application.  This function can be used with \code{setf}.
+
+\Defgeneric {command-enabled-p} {application view command-name}
+
+Return \emph{true} if the command makes sense at the moment.  The
+default method returns \emph{true} if the command is in the command
+table of \code{view} and it has not been disabled.  An application can
+supply a method that calculates the answer from its state.  The
+function is called often.
+
 \Defun {active-command-p} {command-name}
 
 Return \emph{true} if and only if the value of
-\code{clim3-ext:*command-table*} is a command table and
-\code{command-name} is in that command table.
+\code{clim3-ext:*command-table*} is a command table,
+\code{command-name} is in that command table, and
+\code{command-enabled-p} returns \emph{true} for the current
+application and its current view.  The last condition does not apply
+when \code{*application*} is unbound.
 
 \section{The command loop}
 
@@ -160,20 +320,50 @@ Each iteration is executed inside a \code{catch} for the symbol
 \Defgeneric {command-loop-iteration} {application view}
 
 Acquire an action by calling \code{acquire-action}, acquire the
-unsupplied arguments of the action, and invoke the command.  A
-default method is supplied.
+unsupplied arguments of the action, invoke the command, and call
+\code{redisplay-application} if the command returns.  A default method
+is supplied.
 
 \Defgeneric {acquire-action} {view}
 
 Acquire and return an action.  The default method binds
 \code{clim3-ext:*command-table*} to the command table of the view and
 runs the event loop of the port that is the value of \code{*port*}
-until an action is supplied.
+until an action is supplied, ignoring any action whose command is not
+active.
 
 \Defgeneric {abort} {}
 
 A command without parameters that abandons the current iteration of
 the command loop.  The symbol \code{abort} is shadowed in the
 \code{clim3} package.
+
+\section{The standard key processor}
+
+\Defclass {standard-key-processor}
+
+While an action is being acquired, a key processor of this class looks
+up the keystrokes since the last action in the command table in
+effect.  When they stand for an action, the action is supplied,
+provided that its command is active.  Keystrokes that do not stand for
+anything are forgotten after \code{unbound-keystrokes} has been
+called.  The beginning of a sequence is also forgotten when an action
+is supplied by other means.
+
+While an argument is being acquired, the abort keystroke invokes
+\code{abort}, and any other keystroke is ignored.  While an action is
+being acquired, the abort keystroke is like any other, except that it
+silently forgets the beginning of a sequence that it does not
+continue.
+
+\Definitarg {:abort-keystroke}
+
+The abort keystroke.  The default is \code{(\#\textbackslash Esc)}.
+
+\Defgeneric {unbound-keystrokes} {application sequence}
+
+Called by the standard key processor when \code{sequence}, a list of
+keystrokes, does not stand for anything.  The default method does
+nothing.
 
 %%  LocalWords:  unsupplied resize
