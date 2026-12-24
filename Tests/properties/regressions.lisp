@@ -202,6 +202,12 @@
 (define-regression pdf.tiles-look-the-same.moved
   pdf.tiles-look-the-same 5 4 3 2 0 0 nil)
 
+(define-regression pdf.pages-end-between-rows.no-rows
+  pdf.pages-end-between-rows () 1 t)
+
+(define-regression pdf.pages-end-between-rows.lower-border
+  pdf.pages-end-between-rows (5) 10 t)
+
 (define-regression pdf.text-looks-the-same.small
   pdf.text-looks-the-same ("fjord") 8)
 

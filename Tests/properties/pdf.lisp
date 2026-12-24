@@ -235,9 +235,11 @@ has only one character, because Poppler would join several of these."
     (setf parts (clim3-pdf:paginate zone height))
     (loop for (top bottom) in parts
           do (holds (<= 0 (- bottom top) height)))
+    (holds (= 0 (first (first parts))))
+    (holds (= (clim3:height zone) (second (first (last parts)))))
     (loop for ((nil bottom) (top nil)) on parts
           while top
-          do (holds (<= bottom top)))
+          do (holds (= bottom top)))
     (loop for row in heights
           do (let ((end (+ start row)))
                (when (plusp row)

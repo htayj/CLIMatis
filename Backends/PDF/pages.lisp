@@ -220,28 +220,31 @@
 
 ;;; Return a list of parts of ZONE, each of which is a list of the vertical
 ;;; positions of its top and its bottom, such that no part is higher than
-;;; HEIGHT.  No row is divided, except one that is itself higher than that.
-;;; ZONE must have a size.
+;;; HEIGHT.  Together they are all of ZONE.  No row is divided, except one
+;;; that is itself higher than that.  ZONE must have a size.
 (defun paginate (zone height)
   (check-type height (integer 1))
   (let ((parts '())
 	(start 0)
 	(end 0))
-    (flet ((finish (next)
-	     (when (< start end)
-	       (push (list start end) parts))
-	     (setf start next
-		   end next)))
-      (map-over-rows
-       (lambda (top bottom)
-	 (when (< top bottom)
-	   (when (> (- bottom start) height)
-	     (finish top))
-	   (loop while (> (- bottom start) height)
-		 do (setf end (+ start height))
-		    (finish end))
-	   (setf end (max end bottom))))
-       zone)
-      (finish end))
+    (labels ((finish ()
+	       (when (< start end)
+		 (push (list start end) parts)
+		 (setf start end)))
+	     (add (bottom)
+	       (when (> (- bottom start) height)
+		 (finish))
+	       (loop while (> (- bottom start) height)
+		     do (setf end (+ start height))
+			(finish))
+	       (setf end (max end bottom))))
+      ;; The space between two rows, for instance that of a border, is
+      ;; like a row.
+      (map-over-rows (lambda (top bottom)
+		       (add top)
+		       (add bottom))
+		     zone)
+      (add (clim3:height zone))
+      (finish))
     (or (nreverse parts)
-	(list (list 0 (clim3:height zone))))))
+	(list (list 0 0)))))
