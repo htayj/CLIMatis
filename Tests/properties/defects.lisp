@@ -936,6 +936,12 @@
   (lambda (metrics char)
     (list (first (call-original metrics char)) 0 0)))
 
+(define-planted-defect paragraph.moved-words-are-not-painted-again
+    (:suite :clim3.properties.paragraph
+     :method (clim3-ext:appearance (clim3-text::row)))
+  (lambda (row)
+    (clim3-text::version row)))
+
 (define-planted-defect wrapping.flow-forgets-the-space
     (:suite :clim3.properties.wrapping :function clim3-layout::flow-rows)
   (lambda (zone width)
@@ -1109,6 +1115,24 @@
   (lambda (flags new)
     (declare (ignore flags new))
     nil))
+
+(define-planted-defect update.zones-are-known-before-the-update-is-done
+    (:suite :clim3.properties.update :function clim3-update::visit-new-hierarchy)
+  (lambda (new)
+    (setf (clim3-zone::marked-p new clim3-zone::+known+) t)
+    (call-original new)))
+
+(define-planted-defect update.one-zone-gets-two-places
+    (:suite :clim3.properties.update :function clim3-update::claim-partner)
+  (lambda (stand-in)
+    (declare (ignore stand-in))
+    nil))
+
+(define-planted-defect update.moved-words-are-not-painted-again
+    (:suite :clim3.properties.update
+     :method (clim3-ext:appearance (clim3-text::row)))
+  (lambda (row)
+    (clim3-text::version row)))
 
 (define-planted-defect pixels.the-zone-is-first-laid-out-larger
     (:suite :clim3.properties.pixels :function clim3-framebuffer::transparent-pixels)

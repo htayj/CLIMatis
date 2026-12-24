@@ -64,6 +64,11 @@
 (defun claimed-p (zone)
   (eq (claim zone) *claim*))
 
+;;; The new zones that were visited.  They are known when the update is
+;;; done, and not if it fails, because then nobody has looked at what is
+;;; inside them, or it was not accepted.
+(defvar *newcomers*)
+
 ;;; Return the zone that is on display in the place of ZONE after the
 ;;; update.
 (declaim (inline zone-successor))
@@ -191,7 +196,20 @@
 	 (visit-new new)
 	 (not (eq old new)))))
 
+;;; A stand-in is from an earlier update if the client has kept what
+;;; contains it, and that update has failed.  Its partner can have got
+;;; another place since then.
+(defun claim-partner (stand-in)
+  (unless (claimed-p stand-in)
+    (let ((zone (partner stand-in)))
+      (when (claimed-p zone)
+	(error "The zone ~s, which comes from MEMO-ZONE, is in two places."
+	       zone))
+      (setf (claim zone) *claim*)
+      (setf (claim stand-in) *claim*))))
+
 (defun visit-stand-in (new)
+  (claim-partner new)
   (let ((old (partner new)))
     (setf (marked-p new +visited+) t)
     (unless (or *held*
@@ -201,6 +219,7 @@
 
 (defun visit-pair (old new)
   (setf (partner new) old)
+  (setf (claim old) *claim*)
   (cond (*held*
 	 (visit-held old new))
 	((eq old *captured*)
@@ -270,7 +289,7 @@
 (defun visit-new-hierarchy (new)
   (setf (partner new) nil)
   (setf (marked-p new +visited+) t)
-  (setf (marked-p new +known+) t)
+  (push new *newcomers*)
   (note-described-sprawls new new)
   (let ((info (zone-info new))
 	(flags 0))

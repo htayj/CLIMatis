@@ -63,6 +63,7 @@
   (let ((scope (make-scope holder (memo holder)))
 	(*claim* (list nil))
 	(*entries* '())
+	(*newcomers* '())
 	(*current-infos* (make-hash-table :test #'eq))
 	(*highlighted* '()))
     (unwind-protect
@@ -70,6 +71,8 @@
 	   (check-type new (or null clim3:standard-zone))
 	   (let ((*scope* nil))
 	     (merge-into holder new))
+	   (loop for zone in *newcomers*
+		 do (setf (marked-p zone +known+) t))
 	   (when (finish-entries *entries*)
 	     (forget-lost-entries (scope-new scope)))
 	   (setf (memo holder) (scope-new scope)))

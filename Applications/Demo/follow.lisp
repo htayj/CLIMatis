@@ -204,6 +204,10 @@
 ;;; those of APPEND-ROW and REMOVE-OLDEST-ROW.  The new zone, which is not
 ;;; going to be shown, remembers how the old one was before the update.
 
+(defmethod clim3-ext:stateful-p ((old follow-scroll) new)
+  (declare (ignore new))
+  (not (following-p old)))
+
 (defmethod clim3-ext:visit-children :before ((old follow-scroll) new)
   (setf (row-width new) (clim3:zone-count (rows-of old)))
   (setf (anchor new)

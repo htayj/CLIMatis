@@ -279,6 +279,46 @@ the first one starts."
                      (clim3-framebuffer:find-zone-entry port root) width height)
                     pixels))))))
 
+;;; A zone that is not visible still decides where the words next to it are.  The
+;;; window is often so low that it cuts a line above the zones in it.
+
+(defun build-row-of-items (kind items)
+  (ecase kind
+    (:paragraph (build-paragraph items))
+    (:line
+     (let ((line (make-instance 'clim3-text::line :style (aref *text-styles* 0))))
+       (loop for (item-kind a b c) in items
+             do (if (eq item-kind :zone)
+                    (clim3-text::append-child
+                     line (first (paragraph-contents (list (list :zone a b)))))
+                    (clim3-text::append-chars line a 0 (length a)
+                                              (aref *text-styles* b)
+                                              (aref *zone-colors* c))))
+       line))))
+
+(defproperty paragraph.words-move-when-a-zone-changes
+    ((kind (gen-member :paragraph :line))
+     (items (gen-paragraph-items))
+     (width (gen-integer-in 20 200)) (height (gen-integer-in 4 30))
+     (changes (list (tuple (gen-natural) (gen-member 0 7 30) (gen-member 0 2 12))
+                    :min-length 1 :max-length 5)))
+    (:suite :clim3.properties.paragraph)
+  (let* ((row (build-row-of-items kind items))
+         (zones (clim3:children row)))
+    (when (null zones)
+      (discard))
+    (with-window (entry (clim3:wrap row) width height)
+      (loop for (number zone-width zone-height) in changes
+            for zone = (nth (mod number (length zones)) zones)
+            do (setf (clim3:hsprawl zone)
+                     (clim3-sprawl:sprawl zone-width zone-width zone-width)
+                     (clim3:vsprawl zone)
+                     (clim3-sprawl:sprawl zone-height zone-height zone-height))
+               (clim3-framebuffer:update-entry entry)
+               (holds (null (first-difference
+                             (shown-pixels entry)
+                             (clim3-framebuffer:render-zone entry width height))))))))
+
 (defproperty paragraph.characters-are-found
     ((items (gen-paragraph-items)) (width (gen-integer-in 0 300))
      (align (gen-member :left :center :right)) (index (gen-natural)))
