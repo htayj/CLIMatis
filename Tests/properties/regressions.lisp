@@ -157,6 +157,104 @@
 (define-regression render.paths-stay-inside-the-clipping-region.scrolled
   render.paths-stay-inside-the-clipping-region -10 -10)
 
+(define-regression drawing.coverage-is-exact.hole drawing.coverage-is-exact
+  (((0 0) (24 0) (24 24) (0 24)) ((8 8) (16 8) (16 16) (8 16))) :even-odd 0 0)
+
+(define-regression drawing.coverage-is-exact.crossing-edges drawing.coverage-is-exact
+  (((0 0) (24 24) (24 0) (0 24))) :nonzero 1 1)
+
+(define-regression drawing.triangles-are-painted.corner-between-pixels
+  drawing.triangles-are-painted (92 44) (80 132) (212 32))
+
+(define-regression drawing.degenerate-polygons-paint-nothing.no-polygon
+  drawing.degenerate-polygons-paint-nothing (0 0) 0 0 0)
+
+(define-regression drawing.degenerate-polygons-paint-nothing.line
+  drawing.degenerate-polygons-paint-nothing (0 0) 3 4 0)
+
+(define-regression drawing.moving-by-whole-pixels-moves-the-pixels.rounding
+  drawing.moving-by-whole-pixels-moves-the-pixels ((7 15) (3 0) (0 0)) 1 0)
+
+(define-regression color.opacity-zero-changes-nothing.black
+  color.opacity-zero-changes-nothing (0 0 0 5))
+
+(define-regression color.compose-over-is-associative.translucent
+  color.compose-over-is-associative (5 0 0 2) (0 5 0 3) (0 0 5 1))
+
+(define-regression color.rectangles-fill-the-clipping-region.moved-origin
+  color.rectangles-fill-the-clipping-region (0 0 0 2) 5 5)
+
+(define-regression color.scaling-keeps-the-mean-and-the-range.one-pixel
+  color.scaling-keeps-the-mean-and-the-range 4 4 1 1)
+
+(define-regression color.names-ignore-case-spaces-and-hyphens.hyphen
+  color.names-ignore-case-spaces-and-hyphens 1 12345)
+
+(define-regression path.curves-are-near-their-lines.arch
+  path.curves-are-near-their-lines ((0 0) (0 40) (40 40) (40 0)) 32)
+
+(define-regression path.bounds-are-those-of-the-points.arch
+  path.bounds-are-those-of-the-points ((:curve 0 40 40 40 40 0)))
+
+(define-regression path.containment-agrees-with-the-pixels.after-closing
+  path.containment-agrees-with-the-pixels
+  ((:line 40 0) (:line 40 40) (:close) (:line 0 40) (:arc 20 20 12 8 0 8)) :even-odd)
+
+(define-regression stroke.rectangles-have-corners.thicker-than-the-side
+  stroke.rectangles-have-corners 40 40 24 24 40)
+
+(define-regression stroke.dashes-follow-the-pattern.phase
+  stroke.dashes-follow-the-pattern (4 8) 5 100)
+
+(define-regression stroke.dashes-follow-the-pattern.odd-number
+  stroke.dashes-follow-the-pattern (4 8 2) -3 100)
+
+(define-regression stroke.circles-lose-no-ink.small
+  stroke.circles-lose-no-ink 12 24)
+
+(define-regression transformation.composition-is-application-in-sequence.order
+  transformation.composition-is-application-in-sequence
+  ((:translation 3 4)) ((:scaling 2 -1)) (1 1))
+
+(define-regression figures.all-ink-is-inside-the-zone.thick-line
+  figures.all-ink-is-inside-the-zone
+  (:line 8 8 40 30) (12 nil 0 :miter :square) nil :exact)
+
+(define-regression figures.the-pointer-is-inside-near-the-ink.beside-a-line
+  figures.the-pointer-is-inside-near-the-ink ((:line 40 12)) nil 1 5 5)
+
+(define-regression figures.outlines-stay-inside-the-bounds.thick
+  figures.outlines-stay-inside-the-bounds 6 9 4 0)
+
+(define-regression figures.all-ink-is-inside-the-zone.short-side-disappears
+  figures.all-ink-is-inside-the-zone
+  (:polygon ((0 4) (4 4) (4 5) (0 5))) (3 nil 0 :miter :butt) nil :snap)
+
+(define-regression figures.zones-are-not-larger-than-the-ink.gap-at-a-side
+  figures.zones-are-not-larger-than-the-ink
+  (:rectangle 1 0 20 1 0) (1 (13) -12 :miter :butt) nil)
+
+(define-regression figures.zones-are-not-larger-than-the-ink.dash-without-length
+  figures.zones-are-not-larger-than-the-ink
+  (:line 0 12 1 0) (1 (11 0 0) 11 :miter :butt) nil)
+
+(define-regression stroke.containment-agrees-with-the-pixels.between-polygons
+  stroke.containment-agrees-with-the-pixels
+  ((:line 14 14) (:curve 21 3 16 21 37 7)) (20 nil 0 :miter :butt))
+
+(define-regression stroke.alignment-keeps-directions.side-disappears
+  stroke.alignment-keeps-directions 0 0 5 6 2 1)
+
+(define-regression stroke.alignment-keeps-the-pieces-together.closed-curve
+  stroke.alignment-keeps-the-pieces-together
+  ((:move 8 8) (:line 40 8) (:curve 48 16 16 40 8 8) (:close)) 4 :snap)
+
+(define-regression stroke.alignment-keeps-directions.short-sides
+  stroke.alignment-keeps-directions 19 0 11 11 5 9)
+
+(define-regression stroke.alignment-keeps-directions.small
+  stroke.alignment-keeps-directions 0 0 4 4 1 1)
+
 (define-regression sdl.events-keep-their-contents.click
   sdl.events-keep-their-contents
   ((:button-release 1 1 0 0) (:button-press 5 2 0 0) (:button-release 5 2 0 0)))
@@ -467,3 +565,6 @@
 
 (define-regression input-contexts.presenting-an-object.pin-1
   input-contexts.presenting-an-object integer 1)
+
+(define-regression path.containment-agrees-with-the-pixels.no-width
+  path.containment-agrees-with-the-pixels ((:arc 2 2 0 3 -4 0)) :nonzero)

@@ -140,6 +140,74 @@
   (lambda (zone)
     (values (call-original zone) 0 0)))
 
+(define-planted-defect drawing.holes-are-filled
+    (:suite :clim3.properties.drawing :function clim3-rendering:map-coverage)
+  (lambda (function outline left top right bottom &key rule)
+    (declare (ignore rule))
+    (call-original function outline left top right bottom :rule :nonzero)))
+
+(define-planted-defect drawing.crossings-are-not-seen
+    (:suite :clim3.properties.drawing :function clim3-rendering::add-polygon)
+  (lambda (outline points)
+    (call-original outline (sort (copy-list points) #'< :key #'cdr))))
+
+(define-planted-defect color.opacity-is-ignored
+    (:suite :clim3.properties.color :function clim3-color:ink-components)
+  (lambda (ink)
+    (append (subseq (call-original ink) 0 3) (list 1d0))))
+
+(define-planted-defect color.scaling-takes-the-first-pixel
+    (:suite :clim3.properties.color :function clim3-color::scaling-weights)
+  (lambda (source-size size)
+    (map 'vector (lambda (weights) (list (first weights) 1d0))
+         (call-original source-size size))))
+
+(define-planted-defect color.hyphens-matter
+    (:suite :clim3.properties.color :function clim3-color::normalize-color-name)
+  (lambda (name)
+    (string-downcase (remove #\Space name))))
+
+(define-planted-defect path.curves-are-single-lines
+    (:suite :clim3.properties.path :function clim3-rendering::lines-per-curve)
+  (lambda (&rest arguments)
+    (declare (ignore arguments))
+    1))
+
+(define-planted-defect path.bounds-ignore-extremes
+    (:suite :clim3.properties.path :function clim3-rendering::cubic-extremes)
+  (lambda (a b c d)
+    (declare (ignore a b c d))
+    '()))
+
+(define-planted-defect stroke.joints-are-missing
+    (:suite :clim3.properties.stroke :function clim3-rendering::joint-polygon)
+  (lambda (&rest arguments)
+    (declare (ignore arguments))
+    nil))
+
+(define-planted-defect stroke.phase-is-ignored
+    (:suite :clim3.properties.stroke :function clim3-rendering::initial-dash-state)
+  (lambda (dashes phase)
+    (declare (ignore phase))
+    (call-original dashes 0)))
+
+(define-planted-defect transformation.composed-in-the-wrong-order
+    (:suite :clim3.properties.transformation :function clim3:compose)
+  (lambda (&rest transformations)
+    (apply #'call-original (reverse transformations))))
+
+(define-planted-defect figures.bounds-without-the-stroke
+    (:suite :clim3.properties.figures :function clim3-graphics::ink-bounds)
+  (lambda (path filled-p line-style)
+    (declare (ignore filled-p))
+    (call-original path t line-style)))
+
+(define-planted-defect stroke.curves-move-only-with-the-line-before
+    (:suite :clim3.properties.stroke :function clim3-rendering::linear-shift)
+  (lambda (position1 distance1 position2 distance2)
+    (declare (ignore position1 position2 distance2))
+    (constantly distance1)))
+
 (define-planted-defect events.distance-is-ignored
     (:suite :clim3.properties.events :function clim3-clx-framebuffer::count-click)
   (lambda (counter window button time hpos vpos)

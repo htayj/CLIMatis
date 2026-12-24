@@ -53,30 +53,53 @@
 	     (unless (null native)
 	       (destroy-native-window driver native)))))))))
 
+;;; Have the driver call FUNCTION with itself and the native window of
+;;; ENTRY, unless that window is gone.
+(defun call-with-native-window (function entry)
+  (let ((native (native entry)))
+    (when (and (not (null native)) (native-window-alive-p native))
+      (handler-case
+	  (call-in-driver (lambda (driver) (funcall function driver native)))
+	(sdl-error (condition)
+	  (unless (native-window-lost-p native)
+	    (error condition)))))))
+
 (defmethod clim3-framebuffer:destroy-zone-entry
     ((port sdl-port) (entry sdl-zone-entry))
-  (let ((native (native entry)))
-    (unless (null native)
-      (call-in-driver
-       (lambda (driver) (destroy-native-window driver native))))))
+  (call-with-native-window #'destroy-native-window entry))
 
 (defmethod clim3-framebuffer:present
     ((port sdl-port) (entry sdl-zone-entry) pixel-array)
+  (call-with-native-window
+   (lambda (driver native) (present-pixels driver native pixel-array))
+   entry))
+
+(defmethod clim3-framebuffer:lost-p ((entry sdl-zone-entry))
   (let ((native (native entry)))
-    (unless (null native)
-      (call-in-driver
-       (lambda (driver) (present-pixels driver native pixel-array))))))
+    (and (not (null native)) (native-window-lost-p native))))
+
+;;; Have the driver call FUNCTION with itself.  Return NIL if the
+;;; connection to the window system is lost, which the event loop reports.
+(defun call-unless-lost (port function)
+  (flet ((lost-p ()
+	   (some #'clim3-framebuffer:lost-p
+		 (clim3-framebuffer:zone-entries port))))
+    (unless (lost-p)
+      (handler-case (call-in-driver function)
+	(sdl-error (condition)
+	  (unless (lost-p)
+	    (error condition)))))))
 
 (defmethod clim3-ext:system-clipboard-text ((port sdl-port) selection)
-  (call-in-driver (lambda (driver)
-		    (declare (ignore driver))
-		    (read-selection selection))))
+  (call-unless-lost port (lambda (driver)
+			   (declare (ignore driver))
+			   (read-selection selection))))
 
 (defmethod (setf clim3-ext:system-clipboard-text)
     (text (port sdl-port) selection)
-  (call-in-driver (lambda (driver)
-		    (declare (ignore driver))
-		    (write-selection selection (or text ""))))
+  (call-unless-lost port (lambda (driver)
+			   (declare (ignore driver))
+			   (write-selection selection (or text ""))))
   text)
 
 ;;; SDL has one cursor for all windows.

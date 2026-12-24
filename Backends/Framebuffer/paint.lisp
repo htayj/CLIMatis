@@ -2,6 +2,49 @@
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
+;;; Composing an ink over pixels.
+
+(deftype unit () '(double-float 0d0 1d0))
+
+(deftype pixel-array () '(simple-array (unsigned-byte 32) (* *)))
+
+;;; Return the value of a pixel with the given components.
+(declaim (inline pack))
+(defun pack (r g b)
+  (declare (type unit r g b))
+  (logior (ash (round (* 255 r)) 16)
+	  (ash (round (* 255 g)) 8)
+	  (round (* 255 b))))
+
+;;; Return the value of a pixel with the value OLD after a color with
+;;; the given components and the opacity ALPHA has been painted on it.
+(declaim (inline blend))
+(defun blend (old r g b alpha)
+  (declare (type (unsigned-byte 32) old)
+	   (type unit r g b alpha))
+  (flet ((channel (new position)
+	   (declare (type unit new))
+	   (+ (* new alpha)
+	      (* (/ (ldb (byte 8 position) old) 255d0) (- 1d0 alpha)))))
+    (declare (inline channel))
+    (flet ((unit (x)
+	     (declare (type double-float x))
+	     (max 0d0 (min 1d0 x))))
+      (declare (inline unit))
+      (pack (unit (channel r 16)) (unit (channel g 8)) (unit (channel b 0))))))
+
+;;; An opacity that is almost 0 or 1 is taken to be 0 or 1.
+(defparameter *invisible* 0.002d0)
+
+(defparameter *solid* 0.998d0)
+
+(defmacro with-ink ((r g b alpha) ink &body body)
+  `(destructuring-bind (,r ,g ,b ,alpha) (clim3-color:ink-components ,ink)
+     (declare (type unit ,r ,g ,b ,alpha))
+     ,@body))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
 ;;; Paint a single pixel.
 
 ;;; Paint a pixel at *hpos* *vpos* provided that that
@@ -12,131 +55,14 @@
 	     (>= *vpos* *vstart*)
 	     (< *hpos* *hend*)
 	     (< *vpos* *vend*))
-    (let* ((pa *pixel-array*)
-	   (hp *hpos*)
-	   (vp *vpos*)
-	   (pixel (aref pa vp hp))
-	   (old-r (/ (logand 255 (ash pixel -16)) 255d0))
-	   (old-g (/ (logand 255 (ash pixel -8)) 255d0))
-	   (old-b (/ (logand 255 pixel) 255d0))
-	   (new-r (+ (* r alpha) (* old-r (- 1d0 alpha))))
-	   (new-g (+ (* g alpha) (* old-g (- 1d0 alpha))))
-	   (new-b (+ (* b alpha) (* old-b (- 1d0 alpha))))
-	   (new-pixel (+ (ash (round (* 255 new-r)) 16)
-			 (ash (round (* 255 new-g)) 8)
-			 (ash (round (* 255 new-b)) 0))))
-      (setf (aref pa vp hp) new-pixel))))
+    (setf (aref *pixel-array* *vpos* *hpos*)
+	  (blend (aref *pixel-array* *vpos* *hpos*)
+		 (coerce r 'double-float) (coerce g 'double-float)
+		 (coerce b 'double-float) (coerce alpha 'double-float)))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
-;;; Paint the entire clipping region with an opaque color.
-
-(defmethod clim3-ext:paint-opaque
-    ((port framebuffer-port) color)
-  (let* ((pa *pixel-array*)
-	 (height (array-dimension pa 0))
-	 (width (array-dimension pa 1))
-	 (pixel (+ (ash (round (* 255 (clim3:red color))) 16)
-		   (ash (round (* 255 (clim3:green color))) 8)
-		   (ash (round (* 255 (clim3:blue color))) 0)))
-	 (hstart *hstart*)
-	 (hend *hend*)
-	 (vstart *vstart*)
-	 (vend *vend*))
-    (declare (type (simple-array (unsigned-byte 32) (* *)) pa)
-	     (type (unsigned-byte 32) pixel)
-	     (type (integer 0) hstart hend vstart vend))
-    (let ((v (make-array (* height width)
-			 :element-type '(unsigned-byte 32)
-			 :displaced-to pa)))
-      (loop for vp from vstart below vend
-	    do (fill v pixel
-		     :start (+ (* vp width) hstart)
-		     :end (+ (* vp width) hend))))))
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;;;
-;;; Paint a mask.
-
-;;; Return the value of an 8-bit color channel after painting COMPONENT
-;;; with the opacity ALPHA on top of the value OLD.
-(declaim (inline blend))
-(defun blend (component alpha old)
-  (declare (type (double-float 0d0 1d0) component alpha)
-	   (type (unsigned-byte 8) old))
-  (the (unsigned-byte 8)
-       (values (round (* 255 (+ (* component alpha)
-				(* (/ old 255d0) (- 1d0 alpha))))))))
-
-;;; Glyphs have masks of double floats, and most of the time needed for
-;;; painting a window is spent here.  The function is inline so that the
-;;; compiler generates code for each of the types of masks that the
-;;; caller distinguishes.
-(declaim (inline paint-mask-pixels))
-(defun paint-mask-pixels (pa mask color)
-  (declare (type (simple-array (unsigned-byte 32) (* *)) pa))
-  (let* ((r (coerce (clim3:red color) 'double-float))
-	 (g (coerce (clim3:green color) 'double-float))
-	 (b (coerce (clim3:blue color) 'double-float))
-	 (opaque-pixel (logior (ash (round (* 255 (clim3:red color))) 16)
-			       (ash (round (* 255 (clim3:green color))) 8)
-			       (round (* 255 (clim3:blue color)))))
-	 (hpos *hpos*)
-	 (vpos *vpos*)
-	 (hstart (max *hstart* hpos))
-	 (vstart (max *vstart* vpos))
-	 (hend (min *hend* (+ hpos (array-dimension mask 1))))
-	 (vend (min *vend* (+ vpos (array-dimension mask 0)))))
-    (declare (type (double-float 0d0 1d0) r g b)
-	     (type (unsigned-byte 32) opaque-pixel hstart vstart)
-	     (type (signed-byte 32) hpos vpos hend vend))
-    (loop for vp of-type (signed-byte 33) from vstart below vend
-	  do (loop for hp of-type (signed-byte 33) from hstart below hend
-		   for alpha = (aref mask (- vp vpos) (- hp hpos))
-		   do (cond ((< alpha 0.002)
-			     nil)
-			    ((> alpha 0.998)
-			     (setf (aref pa vp hp) opaque-pixel))
-			    (t
-			     (let ((alpha (coerce alpha 'double-float))
-				   (pixel (aref pa vp hp)))
-			       (setf (aref pa vp hp)
-				     (logior
-				      (ash (blend r alpha (ldb (byte 8 16) pixel)) 16)
-				      (ash (blend g alpha (ldb (byte 8 8) pixel)) 8)
-				      (blend b alpha (ldb (byte 8 0) pixel)))))))))))
-
-(defmethod clim3-ext:paint-mask
-    ((port framebuffer-port) mask color)
-  (if (typep mask '(simple-array double-float (* *)))
-      (paint-mask-pixels *pixel-array* mask color)
-      (paint-mask-pixels *pixel-array* mask color)))
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;;;
-;;; Paint an image, which is a two-dimensional array of pixels.  The
-;;; upper-left corner of the image is at *hpos* *vpos*.
-
-(defmethod clim3-ext:paint-image ((port framebuffer-port) pixels)
-  (let ((hpos *hpos*)
-	(vpos *vpos*)
-	(height (array-dimension pixels 0))
-	(width (array-dimension pixels 1)))
-    (loop for vp from (max *vstart* vpos) below (min *vend* (+ vpos height))
-	  do (loop for hp from (max *hstart* hpos) below (min *hend* (+ hpos width))
-		   for pixel = (aref pixels (- vp vpos) (- hp hpos))
-		   for color = (clim3:color pixel)
-		   do (let ((*hpos* hp)
-			    (*vpos* vp))
-			(clim3-ext:paint-pixel port
-					       (clim3:red color)
-					       (clim3:green color)
-					       (clim3:blue color)
-					       (clim3:opacity pixel)))))))
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;;;
-;;; Paint a uniformly translucent area. 
+;;; Paint the entire clipping region.
 
 ;;; Return a vector that contains, for each possible value OLD of an
 ;;; 8-bit color channel, the value of that channel after painting
@@ -148,65 +74,199 @@
 	    (round (* 255 (+ (* component opacity)
 			     (* (/ old 255d0) (- 1d0 opacity)))))))))
 
-(defmethod clim3-ext:paint-translucent
-    ((port framebuffer-port) color opacity)
-  (let ((r (blending-table (clim3:red color) opacity))
-	(g (blending-table (clim3:green color) opacity))
-	(b (blending-table (clim3:blue color) opacity))
-	(pa *pixel-array*)
-	(hstart (max *hstart* *hpos*))
+(defun fill-clipping-region (pa value hstart vstart hend vend)
+  (declare (type pixel-array pa)
+	   (type (unsigned-byte 32) value hstart vstart hend vend))
+  (let ((width (array-dimension pa 1))
+	(vector (sb-ext:array-storage-vector pa)))
+    (loop for vpos from vstart below vend
+	  do (fill vector value :start (+ (* vpos width) hstart)
+				:end (+ (* vpos width) hend)))))
+
+(defun blend-clipping-region (pa r g b hstart vstart hend vend)
+  (declare (type (simple-array (unsigned-byte 8) (256)) r g b)
+	   (type pixel-array pa)
+	   (type (unsigned-byte 32) hstart vstart hend vend))
+  (loop for vpos of-type (unsigned-byte 32) from vstart below vend
+	do (loop for hpos of-type (unsigned-byte 32) from hstart below hend
+		 for pixel of-type (unsigned-byte 32) = (aref pa vpos hpos)
+		 do (setf (aref pa vpos hpos)
+			  (logior (ash (aref r (ldb (byte 8 16) pixel)) 16)
+				  (ash (aref g (ldb (byte 8 8) pixel)) 8)
+				  (aref b (ldb (byte 8 0) pixel)))))))
+
+(defmethod clim3-ext:paint-rectangle ((port framebuffer-port) ink)
+  (with-ink (r g b opacity) ink
+    (cond ((= opacity 1d0)
+	   (fill-clipping-region *pixel-array* (clim3-color:ink-rgb ink)
+				 *hstart* *vstart* *hend* *vend*))
+	  ((plusp opacity)
+	   (blend-clipping-region *pixel-array*
+				  (blending-table r opacity)
+				  (blending-table g opacity)
+				  (blending-table b opacity)
+				  *hstart* *vstart* *hend* *vend*)))))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Paint a mask.
+
+;;; Glyphs have masks of double floats, and most of the time needed for
+;;; painting a window is spent here.  The function is inline so that the
+;;; compiler generates code for each of the types of masks that the
+;;; caller distinguishes.
+(declaim (inline paint-mask-pixels))
+(defun paint-mask-pixels (pa mask ink)
+  (declare (type pixel-array pa))
+  (with-ink (r g b opacity) ink
+    (let* ((solid (clim3-color:ink-rgb ink))
+	   (solid-limit *solid*)
+	   (invisible-limit *invisible*)
+	   (hpos *hpos*)
+	   (vpos *vpos*)
+	   (hstart (max *hstart* hpos))
+	   (vstart (max *vstart* vpos))
+	   (hend (min *hend* (+ hpos (array-dimension mask 1))))
+	   (vend (min *vend* (+ vpos (array-dimension mask 0)))))
+      (declare (type (unsigned-byte 32) solid hstart vstart)
+	       (type double-float solid-limit invisible-limit)
+	       (type (signed-byte 32) hpos vpos hend vend))
+      (loop for vp of-type (signed-byte 33) from vstart below vend
+	    do (loop for hp of-type (signed-byte 33) from hstart below hend
+		     for alpha of-type unit
+		       = (* opacity
+			    ;; Where the strokes of a Camfer glyph overlap,
+			    ;; the mask has values greater than 1.
+			    (max 0d0
+				 (min 1d0
+				      (coerce (aref mask (- vp vpos)
+						    (- hp hpos))
+					      'double-float))))
+		     do (cond ((< alpha invisible-limit)
+			       nil)
+			      ((> alpha solid-limit)
+			       (setf (aref pa vp hp) solid))
+			      (t
+			       (setf (aref pa vp hp)
+				     (blend (aref pa vp hp) r g b alpha)))))))))
+
+(defmethod clim3-ext:paint-mask ((port framebuffer-port) mask ink)
+  (if (typep mask '(simple-array double-float (* *)))
+      (paint-mask-pixels *pixel-array* mask ink)
+      (paint-mask-pixels *pixel-array* mask ink)))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Paint an image, which is a two-dimensional array of pixels.  The
+;;; upper-left corner of the image is at *hpos* *vpos*.
+
+;;; Return the value of a pixel with the value OLD after the element ARGB
+;;; of an image has been painted on it.
+(declaim (inline blend-argb))
+(defun blend-argb (old argb)
+  (declare (type (unsigned-byte 32) old argb))
+  (let* ((alpha (ldb (byte 8 24) argb))
+	 (rest (- 255 alpha)))
+    (flet ((channel (position)
+	     (ash (floor (+ (* alpha (ldb (byte 8 position) argb))
+			    (* rest (ldb (byte 8 position) old))
+			    127)
+			 255)
+		  position)))
+      (declare (inline channel))
+      (cond ((= alpha 255) (ldb (byte 24 0) argb))
+	    ((= alpha 0) old)
+	    (t (logior (channel 16) (channel 8) (channel 0)))))))
+
+(defun blend-image (pa pixels hpos vpos hstart vstart hend vend)
+  (declare (type pixel-array pa pixels)
+	   (type fixnum hpos vpos)
+	   (type (unsigned-byte 32) hstart vstart hend vend))
+  (loop for vp of-type (unsigned-byte 32) from vstart below vend
+	do (loop for hp of-type (unsigned-byte 32) from hstart below hend
+		 do (setf (aref pa vp hp)
+			  (blend-argb (aref pa vp hp)
+				      (aref pixels (- vp vpos) (- hp hpos)))))))
+
+(defmethod clim3-ext:paint-image ((port framebuffer-port) pixels)
+  (let ((hstart (max *hstart* *hpos*))
 	(vstart (max *vstart* *vpos*))
-	(hend *hend*)
-	(vend *vend*))
-    (declare (type (simple-array (unsigned-byte 8) (256)) r g b)
-	     (type (simple-array (unsigned-byte 32) (* *)) pa)
-	     (type (unsigned-byte 32) hstart vstart hend vend))
-    (loop for vpos of-type (unsigned-byte 32) from vstart below vend
-	  do (loop for hpos of-type (unsigned-byte 32) from hstart below hend
-		   for pixel of-type (unsigned-byte 32) = (aref pa vpos hpos)
-		   do (setf (aref pa vpos hpos)
-			    (logior (ash (aref r (ldb (byte 8 16) pixel)) 16)
-				    (ash (aref g (ldb (byte 8 8) pixel)) 8)
-				    (aref b (ldb (byte 8 0) pixel))))))))
+	(hend (min *hend* (+ *hpos* (array-dimension pixels 1))))
+	(vend (min *vend* (+ *vpos* (array-dimension pixels 0)))))
+    (when (and (< hstart hend) (< vstart vend))
+      (blend-image *pixel-array* pixels *hpos* *vpos*
+		   hstart vstart hend vend))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
 ;;; Paint text
 
-(defun font-instance-paint-text (port text font color)
+(defun font-instance-paint-text (port text font ink)
   (let ((ascent (clim3-fonts:ascent font)))
     (clim3-fonts:map-over-glyphs
      (lambda (glyph origin pen)
        (declare (ignore pen))
        (clim3:with-position ((+ origin (clim3-fonts:glyph-x-offset glyph))
 			     (+ ascent (clim3-fonts:glyph-y-offset glyph)))
-	 (clim3-ext:paint-mask port (clim3-fonts:glyph-mask glyph) color)))
+	 (clim3-ext:paint-mask port (clim3-fonts:glyph-mask glyph) ink)))
      font text)))
 
 (defmethod clim3-ext:paint-text
-    ((port framebuffer-port) text text-style color)
+    ((port framebuffer-port) text text-style ink)
   (font-instance-paint-text
-   port text (clim3-ext:text-style-font port text-style) color))
+   port text (clim3-ext:text-style-font port text-style) ink))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
-;;; Paint trapezoids.
+;;; Paint the inside of an outline.
 
-(defmethod clim3-ext:paint-trapezoids
-    ((port framebuffer-port) trapezoids color)
-  (multiple-value-bind (opacities min-x min-y)
-      (clim3-rendering:render-trapezoids trapezoids)
-    (clim3:with-position (min-x min-y)
-      (clim3-ext:paint-mask port opacities color))))
+;;; Paint one row of pixels, using the opacities that are in the vector
+;;; COVERAGE.  Element 0 of that vector corresponds to the position
+;;; ORIGIN.
+(defun paint-coverage (pa vpos coverage origin start end solid
+		       r g b opacity)
+  (declare (type pixel-array pa)
+	   (type (simple-array double-float (*)) coverage)
+	   (type (unsigned-byte 32) vpos start end solid)
+	   (type fixnum origin)
+	   (type unit r g b opacity))
+  (loop with solid-limit of-type double-float = *solid*
+	with invisible-limit of-type double-float = *invisible*
+	for hpos of-type (unsigned-byte 32) from start below end
+	for alpha of-type unit = (* opacity
+				    (the unit (aref coverage (- hpos origin))))
+	do (cond ((> alpha solid-limit)
+		  (setf (aref pa vpos hpos) solid))
+		 ((>= alpha invisible-limit)
+		  (setf (aref pa vpos hpos)
+			(blend (aref pa vpos hpos) r g b alpha))))))
 
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;;;
-;;; Paint path.
+(defun paint-outline (outline ink rule)
+  (let ((pa *pixel-array*)
+	(hpos *hpos*)
+	(vpos *vpos*)
+	(origin *hstart*)
+	(solid (clim3-color:ink-rgb ink)))
+    (with-ink (r g b opacity) ink
+      (clim3-rendering:map-coverage
+       (lambda (row coverage start end)
+	 (paint-coverage pa (+ row vpos) coverage origin
+			 (+ start hpos) (+ end hpos) solid
+			 r g b opacity))
+       outline
+       (- origin hpos) (- *vstart* vpos) (- *hend* hpos) (- *vend* vpos)
+       :rule rule))))
 
-(defmethod clim3-ext:paint-paths
-    ((port framebuffer-port) paths color stroke-width)
-  (clim3-rendering:render-paths paths *pixel-array*
-                                *hpos* *vpos*
-                                *hstart* *vstart*
-                                *hend* *vend*
-                                stroke-width color))
+(defmethod clim3-ext:fill-path
+    ((port framebuffer-port) path ink &key (rule :nonzero))
+  (paint-outline (clim3-rendering:path-outline path) ink rule))
+
+(defmethod clim3-ext:stroke-path
+    ((port framebuffer-port) path ink line-style)
+  (paint-outline
+   (clim3-rendering:stroke-outline
+    path line-style
+    :alignment clim3-rendering:*line-alignment*
+    :area (list (- *hstart* *hpos*) (- *vstart* *vpos*)
+		(- *hend* *hpos*) (- *vend* *vpos*)))
+   ink :nonzero))

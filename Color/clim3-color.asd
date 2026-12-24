@@ -4,4 +4,9 @@
   :depends-on (:climatis-packages)
   :components
   ((:file "packages" :depends-on ())
-   (:file "color" :depends-on ("packages"))))
+   (:file "ink" :depends-on ("packages"))
+   (:file "color" :depends-on ("packages" "ink"))
+   (:file "pixel" :depends-on ("packages" "color"))
+   (:file "image" :depends-on ("packages" "pixel"))
+   (:file "names" :depends-on ("packages" "image"))
+   (:file "constants" :depends-on ("packages" "names"))))

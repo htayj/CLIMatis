@@ -81,9 +81,12 @@
 ;;; Run the command loop until control is transferred out of it.  A
 ;;; request to close a window is only recorded by the handler, because
 ;;; no request that arrives while EXIT-APPLICATION asks the user
-;;; something would be handled if it were called by the handler.
+;;; something would be handled if it were called by the handler.  When
+;;; the connection to the window system is lost, EXIT-APPLICATION is
+;;; called once, but the application exits no matter what it does.
 (defun run-command-loop (application)
   (loop with close-requested-p = nil
+	with lost-p = nil
 	do (with-simple-restart (abort "Abandon the command of ~s." application)
 	     (catch 'clim3:abort
 	       (block iteration
@@ -92,6 +95,10 @@
 			(lambda (condition)
 			  (when (member (clim3:zone condition)
 					(windows application))
+			    (when (typep condition 'clim3:connection-lost)
+			      (when lost-p
+				(throw application nil))
+			      (setf lost-p t))
 			    (setf close-requested-p t)
 			    (return-from iteration))))
 		      (error
@@ -99,7 +106,9 @@
 			  (clim3:handle-command-error application condition))))
 		   (when close-requested-p
 		     (setf close-requested-p nil)
-		     (clim3:exit-application application))
+		     (clim3:exit-application application)
+		     (when lost-p
+		       (throw application nil)))
 		   (clim3:command-loop)))))))
 
 (defun open-window (application window)

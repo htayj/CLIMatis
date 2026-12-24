@@ -33,6 +33,12 @@
     keys
     events
     render
+    drawing
+    color
+    path
+    stroke
+    transformation
+    figures
     borders
     tables
     pointer
@@ -54,4 +60,5 @@
     text
     edit
     transcript
-    sdl))
+    sdl
+    connection))

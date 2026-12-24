@@ -333,10 +333,10 @@
 
 ;;; The backend calls this function when the user asks for the window
 ;;; of ENTRY to be closed.
-(defun handle-close-request (entry)
+(defun handle-close-request (entry &optional (condition 'clim3:close-requested))
   (let ((zone (zone entry))
 	(port (port entry)))
-    (signal 'clim3:close-requested :zone zone :port port)
+    (signal condition :zone zone :port port)
     (clim3:disconnect zone port)
     (abort)))
 

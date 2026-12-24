@@ -31,6 +31,12 @@ desktop.
 | `keys`     | the key and button decoders accept anything and lose nothing           |
 | `events`   | the parts of the CLX backend that need no display: clicks, buttons     |
 | `render`   | the pixels equal those of a naive reference renderer                   |
+| `drawing`  | filled shapes agree with areas computed in rational arithmetic          |
+| `color`    | inks, and what painting with them does to the pixels                    |
+| `path`     | curves, bounds and containment of paths                                 |
+| `stroke`   | strokes agree with distances from the path, dashes with their pattern  |
+| `transformation` | laws of composition and inverses, and what happens to paths       |
+| `figures`  | figures are as large as their ink, and are where they say               |
 | `borders`  | outlines, frames, shadows and labels against a function of the position |
 | `tables`   | tables and item lists against a reference layout                       |
 | `pointer`  | `enter`, `leave` and events agree with a reference path of zones       |
@@ -53,6 +59,7 @@ desktop.
 | `edit`     | the editing core equals a model that is a string and two indices        |
 | `transcript` | an output stream makes the lines, characters and pixels of a model    |
 | `sdl`      | real windows: the pixels SDL draws, resizing, input order, no leaks    |
+| `connection` | the compositor is killed: applications end, and the driver connects again |
 
 All modules but `sdl` use `test-port`, a port without a window system.
 
