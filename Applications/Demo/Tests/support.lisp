@@ -169,6 +169,7 @@
     (:scrolling clim3-demo-scrolling:scrolling)
     (:colors clim3-demo-colors:colors)
     (:shapes clim3-demo-shapes:shapes)
+    (:chart clim3-demo-chart:chart)
     (:images clim3-demo-images:images)
     (:text clim3-demo-text:text)
     (:transcript clim3-demo-transcript:transcript)

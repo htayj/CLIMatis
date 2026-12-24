@@ -77,6 +77,10 @@
   (:use #:common-lisp #:clim3-demo)
   (:export #:shapes))
 
+(defpackage #:clim3-demo-chart
+  (:use #:common-lisp #:clim3-demo)
+  (:export #:chart))
+
 (defpackage #:clim3-demo-images
   (:use #:common-lisp #:clim3-demo)
   (:export #:images))

@@ -471,6 +471,11 @@
 				   (clim3:joint line-style)
 				   (clim3:cap line-style)))))))))
 
+;;; Return true if a subpath of PATH has only one point.
+(defun path-with-dot-p (path)
+  (some (lambda (subpath) (= 1 (subpath-length subpath)))
+	(path-subpaths path)))
+
 ;;; Return the outline of a stroke along PATH.
 (defun stroke-outline (path line-style &rest arguments &key alignment area)
   (declare (ignore alignment area))

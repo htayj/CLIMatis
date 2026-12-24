@@ -21,6 +21,28 @@
                (incf quiet)
                (setf quiet 0))))
 
+(defun driver-backtrace ()
+  "What the driver thread is doing, as a string."
+  (let ((thread (find "CLIM3 SDL driver" (bt:all-threads)
+                      :key #'bt:thread-name :test #'equal))
+        (text nil))
+    (when thread
+      (bt:interrupt-thread
+       thread
+       (lambda ()
+         (setf text (with-output-to-string (stream)
+                      (sb-debug:print-backtrace :stream stream :count 40)))))
+      (loop repeat 500 until text do (sleep 1/100)))
+    (or text "There is no answer from the driver thread.")))
+
+(defmacro with-driver-diagnosis (() &body body)
+  "If the driver does not answer during BODY, show where it is."
+  `(handler-bind ((clim3-sdl:driver-unresponsive
+                    (lambda (condition)
+                      (format t "~&DRIVER-UNRESPONSIVE ~A~%~A~%"
+                              condition (driver-backtrace)))))
+     ,@body))
+
 (defmacro with-sdl-window ((zone port entry descriptor) &body body)
   `(with-zone-registry ()
      (let* ((,port (clim3:make-port :sdl))
@@ -28,11 +50,12 @@
             (clim3:*port* ,port)
             (clim3:*key-handler* clim3:*null-key-handler*)
             (clim3:*button-handler* clim3:*null-button-handler*))
-       (clim3:connect ,zone ,port)
-       (let ((,entry (clim3-framebuffer:find-zone-entry ,port ,zone)))
-         (declare (ignorable ,entry))
-         (unwind-protect (progn (sdl-settle ,port) ,@body)
-           (clim3:disconnect ,zone ,port))))))
+       (with-driver-diagnosis ()
+         (clim3:connect ,zone ,port)
+         (let ((,entry (clim3-framebuffer:find-zone-entry ,port ,zone)))
+           (declare (ignorable ,entry))
+           (unwind-protect (progn (sdl-settle ,port) ,@body)
+             (clim3:disconnect ,zone ,port)))))))
 
 (defun sdl-window-difference (zone port entry)
   "NIL if the window shows what the reference renderer paints."
@@ -286,6 +309,29 @@
                             (loop repeat 10 do (sleep 1/10))
                             :done))))
           (uiop:wait-process shell)))))
+
+;;; A driver that does not answer can not be examined later, so the error says
+;;; what it was doing.
+(5am:def-test sdl.unresponsive-driver-says-what-it-does
+    (:suite :clim3.properties.sdl)
+  (if (sdl-skip-reason)
+      (5am:skip (sdl-skip-reason))
+      (let* ((clim3-sdl::*command-timeout* 1/2)
+             (backtrace nil)
+             (message (handler-case
+                          (handler-bind
+                              ((clim3-sdl:driver-unresponsive
+                                 (lambda (condition)
+                                   (declare (ignore condition))
+                                   (setf backtrace (driver-backtrace)))))
+                            (clim3-sdl::call-in-driver
+                             (lambda (driver)
+                               (declare (ignore driver))
+                               (sleep 2))))
+                        (clim3-sdl:driver-unresponsive (condition)
+                          (princ-to-string condition)))))
+        (5am:is (search "it has been executing (LAMBDA (DRIVER)" message))
+        (5am:is (search "SLEEP" backtrace)))))
 
 ;;; The debugger may be active for as long as the user likes after the driver
 ;;; was too slow, and the driver must go on meanwhile.

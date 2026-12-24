@@ -187,6 +187,59 @@
 (define-regression color.scaling-keeps-the-mean-and-the-range.one-pixel
   color.scaling-keeps-the-mean-and-the-range 4 4 1 1)
 
+(define-regression color.contrasting-colors-differ.all
+  color.contrasting-colors-differ 12)
+
+(define-regression image-files.large-images-are-refused.pin-1
+  image-files.large-images-are-refused :png 150 150)
+
+(define-regression image-files.reads-every-kind-of-png.two-bits
+  image-files.reads-every-kind-of-png (0 2) 5 3 nil)
+
+(define-regression pixels.show-what-the-zone-shows-on-any-color.translucent
+  pixels.show-what-the-zone-shows-on-any-color (:translucent 1 2) 3 3 2)
+
+(define-regression pdf.tiles-look-the-same.moved
+  pdf.tiles-look-the-same 5 4 3 2 0 0 nil)
+
+(define-regression pdf.pages-end-between-rows.no-rows
+  pdf.pages-end-between-rows () 1 t)
+
+(define-regression pdf.pages-end-between-rows.lower-border
+  pdf.pages-end-between-rows (5) 10 t)
+
+(define-regression pdf.figures-look-the-same.thin-dash
+  pdf.figures-look-the-same (:line 0 7 0 0) (1 (3 9 7) 19 :miter :round) nil)
+
+(define-regression pdf.figures-look-the-same.dot
+  pdf.figures-look-the-same (:polygon ((0 2))) (3 nil 0 :miter :square) nil)
+
+(define-regression pdf.figures-look-the-same.empty-dash
+  pdf.figures-look-the-same (:line 6 23 20 12) (6 (2 4 0 17) -25 :miter :square) nil)
+
+(define-regression pdf.figures-look-the-same.dash-ends-at-the-start
+  pdf.figures-look-the-same (:polyline ((38 41) (3 21)))
+  (8 (20 3 4 10) -10 :miter :square) nil)
+
+(define-regression pdf.readers-agree-on-dashes.odd
+  pdf.readers-agree-on-dashes (3 9 7) 19)
+
+(define-regression pdf.text-looks-the-same.small
+  pdf.text-looks-the-same ("fjord") 8)
+
+(define-regression pdf.pages-show-what-the-screen-shows.narrow-image
+  pdf.pages-show-what-the-screen-shows
+  (:pile ((:hbox ((:bboard ((0 0 (:image 1 1 0 1)))))))) 2 1)
+
+(define-regression placement.the-anchor-is-at-the-point.three-quarters
+  placement.the-anchor-is-at-the-point (:brick 3 4) (:brick 4 4) 43 43 :left :top)
+
+(define-regression tiles.a-tile-moves-with-its-zone.pin-1
+  tiles.a-tile-moves-with-its-zone 5 5 2 1)
+
+(define-regression tiles.a-rectangle-shows-copies-of-the-image.pin-1
+  tiles.a-rectangle-shows-copies-of-the-image 5 4 -1 2)
+
 (define-regression color.names-ignore-case-spaces-and-hyphens.hyphen
   color.names-ignore-case-spaces-and-hyphens 1 12345)
 
@@ -714,3 +767,9 @@
 (define-regression path.containment-agrees-with-the-pixels.gap
   path.containment-agrees-with-the-pixels
   ((:line 0 0) (:arc 2 14 10 0 -3 3) (:curve 0 0 0 0 0 18)) :nonzero)
+
+(define-regression syntax.quotes-make-a-string.boolean
+  syntax.quotes-make-a-string boolean nil "yes")
+
+(define-regression syntax.quotes-make-a-string.null
+  syntax.quotes-make-a-string null nil "none")

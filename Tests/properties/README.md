@@ -33,10 +33,14 @@ desktop.
 | `render`   | the pixels equal those of a naive reference renderer                   |
 | `drawing`  | filled shapes agree with areas computed in rational arithmetic          |
 | `color`    | inks, and what painting with them does to the pixels                    |
+| `tiles`    | tiles and hatches against copies of the image laid side by side         |
+| `image-files` | files made by other encoders, and damaged files, which must signal an error |
+| `pixels`   | the pixels of a zone, painted on a color, against the zone on that color |
 | `path`     | curves, bounds and containment of paths                                 |
 | `stroke`   | strokes agree with distances from the path, dashes with their pattern  |
 | `transformation` | laws of composition and inverses, and what happens to paths       |
 | `figures`  | figures are as large as their ink, and are where they say               |
+| `placement` | texts and rectangles are where their alignment says                     |
 | `borders`  | outlines, frames, shadows and labels against a function of the position |
 | `tables`   | tables and item lists against a reference layout                       |
 | `wrapping` | zones whose height depends on their width, in every layout zone     |
@@ -62,6 +66,7 @@ desktop.
 | `edit`     | the editing core equals a model that is a string and two indices        |
 | `transcript` | an output stream makes the lines, characters and pixels of a model    |
 | `paragraph` | lines, pixels and positions of wrapped text against a naive breaker     |
+| `pdf`      | printed pages, rendered by Poppler, against the screen, and their text  |
 | `sdl`      | real windows: the pixels SDL draws, resizing, input order, no leaks    |
 | `connection` | the compositor is killed: applications end, and the driver connects again |
 

@@ -4,6 +4,7 @@
   :depends-on (:clim3-framebuffer :clim3-sdl :clim3-clx-framebuffer
 	       :clim3-gadgets-default :clim3-demo
 	       :clim3-command :clim3-application :clim3-edit
+	       :clim3-image-files :clim3-pdf :cl-jpeg :flexi-streams :salza2 :skippy
 	       :check-it :fiveam :alexandria :bordeaux-threads :sb-posix)
   :serial t
   :components
@@ -22,10 +23,14 @@
    (:file "render")
    (:file "drawing")
    (:file "color")
+   (:file "tiles")
+   (:file "image-files")
+   (:file "pixels")
    (:file "path")
    (:file "stroke")
    (:file "transformation")
    (:file "figures")
+   (:file "placement")
    (:file "borders")
    (:file "tables")
    (:file "wrapping")
@@ -53,6 +58,7 @@
    (:file "edit")
    (:file "transcript")
    (:file "paragraph")
+   (:file "pdf")
    (:file "sdl")
    (:file "connection")
    (:file "defects")

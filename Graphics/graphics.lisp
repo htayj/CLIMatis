@@ -68,7 +68,7 @@
     color))
 
 (defmethod clim3-ext:appearance ((zone clim3:monochrome))
-  (clim3-color:ink-components (clim3:ink zone)))
+  (clim3-color:ink-appearance (clim3:ink zone)))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;

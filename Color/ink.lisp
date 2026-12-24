@@ -1,6 +1,6 @@
 ;;; An ink is what a zone is painted with.  This is a closed set of
 ;;; classes, because every port must be able to paint with all of them:
-;;; COLOR and PIXEL.
+;;; COLOR, PIXEL, and TILE.
 
 (cl:in-package #:clim3-color)
 
@@ -20,6 +20,13 @@
 	  (coerce (clim3:green color) 'double-float)
 	  (coerce (clim3:blue color) 'double-float)
 	  (coerce (clim3:opacity ink) 'double-float))))
+
+;;; Return a list that determines what INK looks like, also if it does not
+;;; have a single color.  Two lists that are EQUAL come from inks that
+;;; look the same.
+(defgeneric ink-appearance (ink)
+  (:method (ink)
+    (ink-components ink)))
 
 ;;; Return the color of INK as an integer with 8 bits for each
 ;;; component, in the order red, green, blue.

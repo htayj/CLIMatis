@@ -35,10 +35,14 @@
     render
     drawing
     color
+    tiles
+    image-files
+    pixels
     path
     stroke
     transformation
     figures
+    placement
     borders
     tables
     wrapping
@@ -64,5 +68,6 @@
     edit
     transcript
     paragraph
+    pdf
     sdl
     connection))
