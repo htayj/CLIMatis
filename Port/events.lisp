@@ -67,6 +67,10 @@
 ;;; This is always the last event of a capture.  See CAPTURED-ZONE.
 (defclass clim3:capture-lost-event (clim3:event) ())
 
+;;; See SCHEDULE.
+(defclass clim3:timer-event (clim3:event)
+  ((%tag :initform nil :initarg :tag :reader clim3:event-tag)))
+
 (defclass clim3:window-event (clim3:event) ())
 
 (defclass clim3:resize-event (clim3:window-event)

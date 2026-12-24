@@ -5,22 +5,22 @@
 (cl:in-package #:clim3-gadgets)
 
 (defclass release-mixin (clim3:visit)
-  ((%armed-p :initform nil :accessor armed-p)
+  (;; The name of the button that has been pressed, or NIL, and the name
+   ;; of the gesture that the press was.
+   (%armed-button :initform nil :accessor armed-button)
+   (%armed-gesture :initform nil :accessor armed-gesture)
    (%entered-p :initform nil :accessor entered-p)))
 
-;;; This function is called when ZONE has been clicked on.  EVENT is the
-;;; release of the button.
-(defgeneric clicked (zone event))
+;;; This function is called when ZONE has been clicked on.  GESTURE is
+;;; what CLICK-GESTURE returned for the press of the button.
+(defgeneric clicked (zone gesture))
 
-;;; Return true if the press EVENT is the start of a click on ZONE.
-(defgeneric click-start-p (zone event))
+;;; Return the name of the gesture if the press EVENT is the start of a
+;;; click that ZONE has a use for, or NIL.
+(defgeneric click-gesture (zone event))
 
-(defun plain-click-p (event)
-  (and (eq (clim3:event-button event) :button-1)
-       (null (clim3:event-modifiers event))))
-
-(defmethod click-start-p ((zone release-mixin) event)
-  (plain-click-p event))
+(defmethod click-gesture ((zone release-mixin) event)
+  (if (clim3:event-matches-p event :select) :select nil))
 
 (defmethod clim3:sensitive-p ((zone release-mixin))
   (active-p zone))
@@ -33,24 +33,30 @@
 
 (defmethod clim3:handle-event
     ((zone release-mixin) (event clim3:button-press-event))
-  (cond ((and (click-start-p zone event) (clim3:sensitive-p zone))
-	 (setf (armed-p zone) t))
-	(t
-	 (call-next-method))))
+  (let ((gesture (click-gesture zone event)))
+    (cond ((null gesture)
+	   (call-next-method))
+	  ((clim3:sensitive-p zone)
+	   (setf (armed-gesture zone) gesture)
+	   (setf (armed-button zone) (clim3:event-button event))
+	   t)
+	  (t
+	   ;; An ACTION would act on the press.
+	   nil))))
 
 (defmethod clim3:handle-event
     ((zone release-mixin) (event clim3:button-release-event))
-  (cond ((and (armed-p zone) (eq (clim3:event-button event) :button-1))
-	 (setf (armed-p zone) nil)
+  (cond ((eq (clim3:event-button event) (armed-button zone))
+	 (setf (armed-button zone) nil)
 	 (when (and (entered-p zone) (clim3:sensitive-p zone))
-	   (clicked zone event))
+	   (clicked zone (armed-gesture zone)))
 	 t)
 	(t
 	 (call-next-method))))
 
 (defmethod clim3:handle-event
     ((zone release-mixin) (event clim3:capture-lost-event))
-  (setf (armed-p zone) nil)
+  (setf (armed-button zone) nil)
   t)
 
 ;;; A zone that triggers its action when it is clicked on.  The action
@@ -65,6 +71,6 @@
 (defmethod actions ((zone release-action))
   (list (clim3:action zone)))
 
-(defmethod clicked ((zone release-action) event)
-  (declare (ignore event))
+(defmethod clicked ((zone release-action) gesture)
+  (declare (ignore gesture))
   (perform (clim3:action zone) zone))

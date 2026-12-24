@@ -31,5 +31,9 @@
    #:handle-focus-out
    #:decode-modifiers
    #:handle-close-request
+   #:lost-p
    #:call-posted-function
+   #:wait-for-event
+   #:attended-p
+   #:close-port
    #:render-zone))

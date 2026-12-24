@@ -1,6 +1,9 @@
 (in-package #:clim3-port)
 
-(defclass clim3:port () ())
+(defclass clim3:port ()
+  (;; The name that MAKE-PORT was called with.
+   (%display-server :initform nil :accessor display-server)
+   (%destroyed-p :initform nil :accessor clim3-ext:destroyed-p)))
 
 (defparameter clim3:*port* nil)
 
@@ -44,16 +47,91 @@
 	nil
 	(intern (string-upcase value) '#:keyword))))
 
-;;; Make a port of the kind named by the environment variable
-;;; CLIM3_DISPLAY_SERVER if it is set, and otherwise of the available
-;;; kind that has the highest priority.
-(defmethod clim3:make-port ((display-server (eql :default)))
-  (let ((name (or (environment-display-server)
-		  (first (find-if #'funcall *display-servers* :key #'third)))))
-    (when (null name)
+;;; Return the name in the environment variable CLIM3_DISPLAY_SERVER if
+;;; it is set, and otherwise the name of the available display server that
+;;; has the highest priority.
+(defun default-display-server ()
+  (or (environment-display-server)
+      (first (find-if #'funcall *display-servers* :key #'third))
       (error "None of the display servers ~s is available."
-	     (mapcar #'first *display-servers*)))
-    (clim3:make-port name)))
+	     (mapcar #'first *display-servers*))))
+
+(defmethod clim3:make-port ((display-server (eql :default)))
+  (clim3:make-port (default-display-server)))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Finding ports.
+;;;
+;;; The ports that MAKE-PORT has made and that have not been destroyed
+;;; are kept in a list of weak pointers, so that a port that nobody uses
+;;; any more can be reclaimed.
+
+(defvar *ports* '())
+
+(defvar *ports-lock* (bt:make-lock "CLIM3 ports"))
+
+;;; Return a list of the ports, oldest port first.
+(defun existing-ports ()
+  (bt:with-lock-held (*ports-lock*)
+    (setf *ports* (delete-if-not #'sb-ext:weak-pointer-value *ports*))
+    (loop for pointer in *ports*
+	  for port = (sb-ext:weak-pointer-value pointer)
+	  unless (or (null port) (clim3-ext:destroyed-p port))
+	    collect port)))
+
+(defmethod clim3:make-port :around (display-server)
+  (let ((port (call-next-method)))
+    (when (null (display-server port))
+      (setf (display-server port) display-server)
+      (bt:with-lock-held (*ports-lock*)
+	(setf *ports*
+	      (append *ports* (list (sb-ext:make-weak-pointer port))))))
+    port))
+
+;;; Call FUNCTION with each port that MAKE-PORT has made and that has not
+;;; been destroyed.
+(defun clim3:map-over-ports (function)
+  (mapc function (existing-ports))
+  nil)
+
+;;; Return a port for DISPLAY-SERVER, which is a name that MAKE-PORT
+;;; accepts.  Make one only if there is none.  A port has a single event
+;;; loop, so this function is for adding a window to an application that
+;;; is running.
+(defun clim3:find-port (&optional (display-server :default))
+  (let ((name (if (eq display-server :default)
+		  (default-display-server)
+		  display-server)))
+    (or (find name (existing-ports) :key #'display-server)
+	(clim3:make-port name))))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Generic function DESTROY-PORT.
+;;;
+;;; Disconnect every zone from PORT, forget its events and its timers, and
+;;; close the connection to the display server.  PORT can not be used any
+;;; more.  Do nothing if PORT has already been destroyed.
+;;;
+;;; This function can be called from any thread.  If some other thread
+;;; runs the event loop of PORT, then that thread does the work, and this
+;;; function does not wait for it.  When it is done, that thread signals
+;;; CLOSE-REQUESTED for each zone that was connected.  If no handler
+;;; transfers control, it invokes the ABORT restart.
+;;;
+;;; An event loop during which its own thread destroys the port returns.
+
+(defgeneric clim3:destroy-port (port))
+
+;;; Evaluate BODY with PORT and *PORT* bound to a new port for
+;;; DISPLAY-SERVER, and destroy it afterwards.
+(defmacro clim3:with-port ((port &optional (display-server :default))
+			   &body body)
+  `(let* ((,port (clim3:make-port ,display-server))
+	  (clim3:*port* ,port))
+     (unwind-protect (progn ,@body)
+       (clim3:destroy-port ,port))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -69,6 +147,18 @@
    (%port :initarg :port :reader clim3:port))
   (:report (lambda (condition stream)
 	     (format stream "The user asked for the window of ~s to be closed."
+		     (clim3:zone condition)))))
+
+;;; This condition is signaled instead when the window is gone because
+;;; the connection to the window system was lost.  A handler can save
+;;; what the user has done, but it can not ask the user anything.  If
+;;; the zone remains connected, the condition is signaled again the next
+;;; time events are handled.
+
+(define-condition clim3:connection-lost (clim3:close-requested)
+  ()
+  (:report (lambda (condition stream)
+	     (format stream "The connection to the window of ~s was lost."
 		     (clim3:zone condition)))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -96,6 +186,34 @@
 ;;; Generic function EVENT-LOOP.
 
 (defgeneric clim3:event-loop (port))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Generic function PROCESS-EVENTS.
+;;;
+;;; Bring the windows of PORT up to date, wait for at most TIMEOUT
+;;; seconds for an event, handle the timers that are due and the events
+;;; that have arrived, and bring the windows up to date again.  Only some
+;;; of the events are handled if there are too many.  Return the number
+;;; of events handled.  The event loop consists of calling this function
+;;; over and over, and a program that has a loop of its own can call it
+;;; from there.
+
+(defgeneric clim3:process-events (port &key timeout))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Generic functions POST-EVENT and NEXT-EVENT.
+;;;
+;;; These functions are for backends.  EVENT is a list.  Any thread can
+;;; call POST-EVENT, and it does not wait.  NEXT-EVENT is called by the
+;;; thread that runs the event loop.  It removes the oldest event and
+;;; returns it, or it returns NIL if there is none after TIMEOUT seconds
+;;; or if a timer is due before that.
+
+(defgeneric clim3-ext:post-event (port event))
+
+(defgeneric clim3-ext:next-event (port &key timeout))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -134,6 +252,21 @@
 ;;; can not wait for that needs to call this function.
 
 (defgeneric clim3-ext:refresh-pointer (port))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Generic function SET-CURSOR.
+;;;
+;;; Give the pointer the shape CURSOR, which is one of the names that the
+;;; function CURSOR can return, while it is in the window that shows the
+;;; root zone WINDOW.  This function is for backends.  It is only called
+;;; when the pointer is in that window.
+
+(defgeneric clim3-ext:set-cursor (port window cursor))
+
+(defmethod clim3-ext:set-cursor (port window cursor)
+  (declare (ignore port window cursor))
+  nil)
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;

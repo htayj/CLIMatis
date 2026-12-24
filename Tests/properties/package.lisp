@@ -28,9 +28,17 @@
     children
     mailbox
     calls
+    timers
+    gestures
     keys
     events
     render
+    drawing
+    color
+    path
+    stroke
+    transformation
+    figures
     borders
     tables
     pointer
@@ -39,6 +47,9 @@
     scrolling
     gadgets
     choices
+    cursors
+    clipboard
+    ports
     stateful
     follow
     command
@@ -48,4 +59,5 @@
     text
     edit
     transcript
-    sdl))
+    sdl
+    connection))

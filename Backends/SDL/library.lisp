@@ -99,6 +99,7 @@
 (define-sdl-function sdl-set-hint "SDL_SetHint" sdl-bool
   (name :string) (value :string))
 (define-sdl-function sdl-init "SDL_Init" sdl-bool (flags :uint32))
+(define-sdl-function sdl-quit "SDL_Quit" :void)
 (define-sdl-function sdl-get-current-video-driver "SDL_GetCurrentVideoDriver"
   :string)
 (define-sdl-function sdl-register-events "SDL_RegisterEvents" :uint32
@@ -150,6 +151,21 @@
   (surface :pointer) (format :uint32))
 (define-sdl-function sdl-destroy-surface "SDL_DestroySurface" :void
   (surface :pointer))
+
+(define-sdl-function sdl-create-system-cursor "SDL_CreateSystemCursor" :pointer
+  (id :int))
+(define-sdl-function sdl-set-cursor "SDL_SetCursor" sdl-bool (cursor :pointer))
+(define-sdl-function sdl-get-cursor "SDL_GetCursor" :pointer)
+
+(define-sdl-function sdl-free "SDL_free" :void (memory :pointer))
+(define-sdl-function sdl-get-clipboard-text "SDL_GetClipboardText" :pointer)
+(define-sdl-function sdl-set-clipboard-text "SDL_SetClipboardText" sdl-bool
+  (text :string))
+(define-sdl-function sdl-get-primary-selection-text
+    "SDL_GetPrimarySelectionText" :pointer)
+(define-sdl-function sdl-set-primary-selection-text
+    "SDL_SetPrimarySelectionText" sdl-bool
+  (text :string))
 
 ;;; Signal an error with the message that SDL has for the most recent
 ;;; failure in this thread.

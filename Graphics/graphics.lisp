@@ -5,21 +5,38 @@
 ;;; Image zone.
 ;;;
 ;;; An image zone has individual color and alpha values for each
-;;; pixel.
+;;; pixel.  The array that it is created from is copied.
 
 (defclass clim3:image (clim3:standard-zone
 		       clim3-ext:atomic-mixin)
   ((%pixels :initarg :pixels :reader clim3:pixels)))
 
-(defun clim3:image (pixels)
-  (make-instance 'clim3:image :pixels pixels))
+;;; If only one of WIDTH and HEIGHT is given, then the image keeps its
+;;; proportions.
+(defun clim3:image (pixels &key width height)
+  (let ((source (clim3-color:ensure-image-array pixels)))
+    (destructuring-bind (source-height source-width) (array-dimensions source)
+      (flet ((proportional (size other-size other-source-size)
+	       (max 1 (round (* size other-size) other-source-size))))
+	(make-instance 'clim3:image
+	  :pixels
+	  (cond ((and (null width) (null height))
+		 source)
+		((null height)
+		 (clim3-color:scale-image-array
+		  source width (proportional source-height width source-width)))
+		((null width)
+		 (clim3-color:scale-image-array
+		  source (proportional source-width height source-height) height))
+		(t
+		 (clim3-color:scale-image-array source width height))))))))
 
 (defmethod initialize-instance :after ((zone clim3:image) &key pixels)
-  (check-type pixels (array * (* *)))
-  (let ((height (array-dimension pixels 0))
-	(width (array-dimension pixels 1)))
-    (setf (clim3:hsprawl zone) (clim3-sprawl:sprawl width width width)
-	  (clim3:vsprawl zone) (clim3-sprawl:sprawl height height height))))
+  (let ((copy (clim3-color:copy-image-array pixels)))
+    (setf (slot-value zone '%pixels) copy)
+    (destructuring-bind (height width) (array-dimensions copy)
+      (setf (clim3:hsprawl zone) (clim3-sprawl:sprawl width width width)
+	    (clim3:vsprawl zone) (clim3-sprawl:sprawl height height height)))))
 
 (defmethod clim3-ext:paint ((zone clim3:image))
   (clim3:paint-image (clim3:pixels zone)))
@@ -28,15 +45,30 @@
 ;;;
 ;;; Monochrome zone.
 ;;;
-;;; A monochrome zone is one that uses only one color, but different
+;;; A monochrome zone is one that uses only one ink, but different
 ;;; parts of the zone may use different alpha values. 
 
 (defclass clim3:monochrome (clim3:standard-zone
 			    clim3-ext:atomic-mixin)
-  ((%color :initarg :color :accessor clim3:color)))
+  ((%ink :initarg :ink :initarg :color :accessor clim3:ink)))
+
+(defmethod clim3:color ((zone clim3:monochrome))
+  (clim3:color (clim3:ink zone)))
+
+(defmethod clim3:opacity ((zone clim3:monochrome))
+  (clim3:opacity (clim3:ink zone)))
+
+;;; Give ZONE another color but let it keep its opacity.
+(defgeneric (setf clim3:color) (color zone)
+  (:method (color (zone clim3:monochrome))
+    (setf (clim3:ink zone)
+	  (if (typep (clim3:ink zone) 'clim3:pixel)
+	      (clim3:make-pixel color (clim3:opacity zone))
+	      color))
+    color))
 
 (defmethod clim3-ext:appearance ((zone clim3:monochrome))
-  (clim3:color zone))
+  (clim3-color:ink-components (clim3:ink zone)))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -51,7 +83,7 @@
   (make-instance 'clim3:opaque :color color))
 
 (defmethod clim3-ext:paint ((zone clim3:opaque))
-  (clim3:paint-opaque (clim3:color zone)))
+  (clim3:paint-rectangle (clim3:ink zone)))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -77,8 +109,7 @@
 		 :opacities opacities))
 
 (defmethod clim3-ext:paint ((zone clim3:masked))
-  (clim3::paint-mask
-   (clim3:opacities zone) (clim3:color zone)))
+  (clim3:paint-mask (clim3:opacities zone) (clim3:ink zone)))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -88,9 +119,14 @@
 ;;; is uniform across the zone.
 
 (defclass clim3:translucent (clim3:monochrome)
-  ((%opacity :initarg :opacity :reader clim3:opacity))
+  ()
   (:default-initargs :hsprawl (clim3-sprawl:sprawl 0 0 nil)
 		     :vsprawl (clim3-sprawl:sprawl 0 0 nil)))
+
+(defmethod initialize-instance :after
+    ((zone clim3:translucent) &key (opacity nil opacity-p))
+  (when opacity-p
+    (setf (clim3:ink zone) (clim3:make-pixel (clim3:color zone) opacity))))
 
 (defun clim3:translucent (color opacity)
   (make-instance 'clim3:translucent
@@ -98,7 +134,7 @@
 		 :opacity opacity))
 
 (defmethod clim3-ext:paint ((zone clim3:translucent))
-  (clim3:paint-translucent   (clim3:color zone) (clim3:opacity zone)))
+  (clim3:paint-rectangle (clim3:ink zone)))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;

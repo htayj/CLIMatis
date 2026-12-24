@@ -81,9 +81,12 @@
 ;;; Run the command loop until control is transferred out of it.  A
 ;;; request to close a window is only recorded by the handler, because
 ;;; no request that arrives while EXIT-APPLICATION asks the user
-;;; something would be handled if it were called by the handler.
+;;; something would be handled if it were called by the handler.  When
+;;; the connection to the window system is lost, EXIT-APPLICATION is
+;;; called once, but the application exits no matter what it does.
 (defun run-command-loop (application)
   (loop with close-requested-p = nil
+	with lost-p = nil
 	do (with-simple-restart (abort "Abandon the command of ~s." application)
 	     (catch 'clim3:abort
 	       (block iteration
@@ -92,6 +95,10 @@
 			(lambda (condition)
 			  (when (member (clim3:zone condition)
 					(windows application))
+			    (when (typep condition 'clim3:connection-lost)
+			      (when lost-p
+				(throw application nil))
+			      (setf lost-p t))
 			    (setf close-requested-p t)
 			    (return-from iteration))))
 		      (error
@@ -99,7 +106,9 @@
 			  (clim3:handle-command-error application condition))))
 		   (when close-requested-p
 		     (setf close-requested-p nil)
-		     (clim3:exit-application application))
+		     (clim3:exit-application application)
+		     (when lost-p
+		       (throw application nil)))
 		   (clim3:command-loop)))))))
 
 (defun open-window (application window)
@@ -125,12 +134,6 @@
 	     (run-command-loop application))
 	(close-windows application)))))
 
-;;; Release a port that RUN-APPLICATION has made.
-;;; FIXME: call DESTROY-PORT here when there is such a function.
-(defun release-port (port)
-  (declare (ignore port))
-  nil)
-
 ;;; Run APPLICATION in a window on PORT, or on a new port if PORT is
 ;;; NIL, and return when the application exits.  If NEW-PROCESS is
 ;;; true, do this in a new thread, and return that thread right away.
@@ -147,6 +150,6 @@
 	 (setf (port application) (or port (clim3:make-port :default)))
 	 (unwind-protect (run-on-port application)
 	   (when (null port)
-	     (release-port (port application)))
+	     (clim3:destroy-port (port application)))
 	   (setf (port application) nil))
 	 nil)))

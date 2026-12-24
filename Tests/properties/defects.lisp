@@ -4,50 +4,50 @@
 ;;; regressions.lisp; see scripts/properties --planted.
 
 (define-planted-defect mailbox.never-coalesces
-    (:suite :clim3.properties.mailbox :function clim3-sdl::replaces-p)
+    (:suite :clim3.properties.mailbox :function clim3-port::replaces-p)
   (lambda (new old)
     (declare (ignore new old))
     nil))
 
 (define-planted-defect mailbox.coalesces-across-windows
-    (:suite :clim3.properties.mailbox :function clim3-sdl::replaces-p)
+    (:suite :clim3.properties.mailbox :function clim3-port::replaces-p)
   (lambda (new old)
     (and (member (first new) '(:motion :resize))
          (eq (first new) (first old)))))
 
 (define-planted-defect mailbox.coalesces-every-kind
-    (:suite :clim3.properties.mailbox :function clim3-sdl::replaces-p)
+    (:suite :clim3.properties.mailbox :function clim3-port::replaces-p)
   (lambda (new old)
     (and (eq (first new) (first old))
          (eq (second new) (second old)))))
 
 (define-planted-defect mailbox.input-overtakes-functions
-    (:suite :clim3.properties.mailbox :function clim3-sdl:mailbox-push)
+    (:suite :clim3.properties.mailbox :function clim3-port:mailbox-push)
   (lambda (mailbox event)
-    (let ((cell (clim3-sdl::mailbox-last-input mailbox)))
-      (if (and cell (clim3-sdl::replaces-p event (first cell)))
+    (let ((cell (clim3-port::mailbox-last-input mailbox)))
+      (if (and cell (clim3-port::replaces-p event (first cell)))
           (setf (first cell) event)
           (call-original mailbox event)))))
 
 (define-planted-defect mailbox.functions-prevent-coalescing
-    (:suite :clim3.properties.mailbox :function clim3-sdl:mailbox-push)
+    (:suite :clim3.properties.mailbox :function clim3-port:mailbox-push)
   (lambda (mailbox event)
     (when (eq (first event) :call)
-      (setf (clim3-sdl::mailbox-last-input mailbox) nil))
+      (setf (clim3-port::mailbox-last-input mailbox) nil))
     (call-original mailbox event)))
 
 (define-planted-defect calls.exit-loses-a-function
-    (:suite :clim3.properties.calls :function clim3-sdl::dispatch-event)
+    (:suite :clim3.properties.calls :function clim3-framebuffer::dispatch-event)
   (lambda (port event)
-    (let ((next (clim3-sdl:mailbox-pop (clim3-sdl::mailbox port))))
+    (let ((next (clim3-port:mailbox-pop (clim3-ext:event-queue port))))
       (call-original port event)
       (when next
         (call-original port next)))))
 
 (define-planted-defect calls.batches-never-end
-    (:suite :clim3.properties.calls :function clim3-sdl:process-events)
+    (:suite :clim3.properties.calls :function clim3:process-events)
   (lambda (port &rest arguments)
-    (let ((clim3-sdl::*batch-seconds* 1000))
+    (let ((clim3-framebuffer::*batch-seconds* 1000))
       (apply #'call-original port arguments))))
 
 (define-planted-defect keys.shift-is-lost
@@ -139,6 +139,74 @@
     (:suite :clim3.properties.pointer :function clim3-ext:root-zone)
   (lambda (zone)
     (values (call-original zone) 0 0)))
+
+(define-planted-defect drawing.holes-are-filled
+    (:suite :clim3.properties.drawing :function clim3-rendering:map-coverage)
+  (lambda (function outline left top right bottom &key rule)
+    (declare (ignore rule))
+    (call-original function outline left top right bottom :rule :nonzero)))
+
+(define-planted-defect drawing.crossings-are-not-seen
+    (:suite :clim3.properties.drawing :function clim3-rendering::add-polygon)
+  (lambda (outline points)
+    (call-original outline (sort (copy-list points) #'< :key #'cdr))))
+
+(define-planted-defect color.opacity-is-ignored
+    (:suite :clim3.properties.color :function clim3-color:ink-components)
+  (lambda (ink)
+    (append (subseq (call-original ink) 0 3) (list 1d0))))
+
+(define-planted-defect color.scaling-takes-the-first-pixel
+    (:suite :clim3.properties.color :function clim3-color::scaling-weights)
+  (lambda (source-size size)
+    (map 'vector (lambda (weights) (list (first weights) 1d0))
+         (call-original source-size size))))
+
+(define-planted-defect color.hyphens-matter
+    (:suite :clim3.properties.color :function clim3-color::normalize-color-name)
+  (lambda (name)
+    (string-downcase (remove #\Space name))))
+
+(define-planted-defect path.curves-are-single-lines
+    (:suite :clim3.properties.path :function clim3-rendering::lines-per-curve)
+  (lambda (&rest arguments)
+    (declare (ignore arguments))
+    1))
+
+(define-planted-defect path.bounds-ignore-extremes
+    (:suite :clim3.properties.path :function clim3-rendering::cubic-extremes)
+  (lambda (a b c d)
+    (declare (ignore a b c d))
+    '()))
+
+(define-planted-defect stroke.joints-are-missing
+    (:suite :clim3.properties.stroke :function clim3-rendering::joint-polygon)
+  (lambda (&rest arguments)
+    (declare (ignore arguments))
+    nil))
+
+(define-planted-defect stroke.phase-is-ignored
+    (:suite :clim3.properties.stroke :function clim3-rendering::initial-dash-state)
+  (lambda (dashes phase)
+    (declare (ignore phase))
+    (call-original dashes 0)))
+
+(define-planted-defect transformation.composed-in-the-wrong-order
+    (:suite :clim3.properties.transformation :function clim3:compose)
+  (lambda (&rest transformations)
+    (apply #'call-original (reverse transformations))))
+
+(define-planted-defect figures.bounds-without-the-stroke
+    (:suite :clim3.properties.figures :function clim3-graphics::ink-bounds)
+  (lambda (path filled-p line-style)
+    (declare (ignore filled-p))
+    (call-original path t line-style)))
+
+(define-planted-defect stroke.curves-move-only-with-the-line-before
+    (:suite :clim3.properties.stroke :function clim3-rendering::linear-shift)
+  (lambda (position1 distance1 position2 distance2)
+    (declare (ignore position1 position2 distance2))
+    (constantly distance1)))
 
 (define-planted-defect events.distance-is-ignored
     (:suite :clim3.properties.events :function clim3-clx-framebuffer::count-click)
@@ -512,3 +580,55 @@
     (lambda (control)
       (or (gethash control limits)
           (setf (gethash control limits) (call-original control))))))
+(define-planted-defect timers.catch-up-when-late
+    (:suite :clim3.properties.timers :function clim3-port::pop-due-timer)
+  (lambda (mailbox now limit)
+    (let* ((timer (first (clim3-port:mailbox-timers mailbox)))
+           (deadline (and timer (clim3-port::deadline timer)))
+           (popped (call-original mailbox now limit)))
+      (when (and popped (clim3-port::repeat popped))
+        (setf (clim3-port::deadline popped)
+              (+ deadline (clim3-port::repeat popped))))
+      popped)))
+
+(define-planted-defect timers.removed-zones-are-told
+    (:suite :clim3.properties.timers :function clim3-framebuffer::connected-client-p)
+  (constantly t))
+
+(define-planted-defect gestures.more-modifiers-match
+    (:suite :clim3.properties.gestures :function clim3-input::matches-p)
+  (lambda (event specification)
+    (and (typep event (clim3-input::event-class specification))
+         (multiple-value-bind (key modifiers)
+             (clim3-input::event-key-and-modifiers event)
+           (and (eql key (clim3-input::key specification))
+                (subsetp (clim3-input::modifiers specification) modifiers))))))
+
+(define-planted-defect gestures.nothing-is-hidden
+    (:suite :clim3.properties.gestures :function clim3-input::find-gesture)
+  (lambda (name table)
+    (values (append (call-original name table)
+                    (loop for parent in (clim3-input::parents table)
+                          append (call-original name parent)))
+            t)))
+
+(define-planted-defect cursors.captured-zone-is-ignored
+    (:suite :clim3.properties.cursors :function clim3-framebuffer::wanted-cursor)
+  (lambda (entry)
+    (or (some #'clim3:cursor (clim3-framebuffer::path-at-pointer entry)) :default)))
+
+(define-planted-defect ports.exit-keeps-windows
+    (:suite :clim3.properties.ports :function clim3-framebuffer::disconnect-every-zone)
+  (lambda (port)
+    (loop until (null (clim3-framebuffer:zone-entries port))
+          do (clim3:disconnect (clim3-framebuffer:zone
+                                (first (clim3-framebuffer:zone-entries port)))
+                               port))))
+
+(define-planted-defect clipboard.other-programs-are-ignored
+    (:suite :clim3.properties.clipboard :function clim3-ext:system-clipboard-text)
+  (lambda (port selection)
+    (let ((contents (clim3-port::selection-contents selection)))
+      (if contents
+          (clim3-port::contents-text contents)
+          (call-original port selection)))))

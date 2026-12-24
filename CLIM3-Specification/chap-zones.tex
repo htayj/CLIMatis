@@ -279,11 +279,13 @@ The \code{text} zone displays a string in a single text style
 section are exported from the package \code{clim3-text}.
 
 The sprawls of a text zone are very rigid.  The width is the width of
-the string and the height is the sum of the ascent and the descent of
-the text style plus one pixel.  Since those values depend on the
-port, the sprawls of a text zone are valid only while the zone is
-connected, and they are invalidated whenever the zone is removed from
-its parent.
+the string, extended at either end if the ink of the string extends
+beyond it, and the height is the sum of the ascent and the descent of
+the text style plus one pixel.  The initial pen position is at the
+left edge of the zone, or to the right of it if there is ink to the
+left of the pen position.  Since those values depend on the port, the
+sprawls of a text zone are valid only while the zone is connected, and
+they are invalidated whenever the zone is removed from its parent.
 
 \Defclass {clim3-text:text}
 

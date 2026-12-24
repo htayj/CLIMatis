@@ -5,7 +5,6 @@
   :serial t
   :components
   ((:file "packages")
-   (:file "mailbox")
    (:file "keys")
    (:file "library")
    (:file "driver")

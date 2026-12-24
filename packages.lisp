@@ -27,12 +27,18 @@
    #:scroll-into-view #:scroll-step
    #:scrollbar #:vscrollbar #:hscrollbar
    #:color #:make-color #:make-pixel #:red #:green #:blue #:find-color #:name-color
+   #:make-hsv-color #:color-hsv
+   #:+black+ #:+white+ #:+gray+ #:+red+ #:+green+
+   #:+blue+ #:+yellow+ #:+cyan+ #:+magenta+ #:+orange+
    #:pixel #:opacity
+   #:ink #:ink-argb #:argb-ink
    #:monochrome
    #:opaque
    #:translucent #:lighten #:darken
    #:masked #:opacities
    #:image #:pixels
+   #:figure #:figure-contains-p
+   #:line #:polyline #:polygon #:rectangle #:ellipse #:circle #:arrow
    #:connect #:disconnect
    #:event-loop
    #:input
@@ -45,8 +51,9 @@
    #:motion
    #:handler
    #:port
-   #:make-port
+   #:make-port #:find-port #:destroy-port #:map-over-ports #:with-port
    #:close-requested
+   #:connection-lost
    #:event-loop
    #:call-in-event-loop
    #:connect
@@ -63,6 +70,13 @@
    #:window-event
    #:resize-event #:event-width #:event-height
    #:capture-lost-event
+   #:gesture-table #:*gesture-table* #:define-gesture
+   #:event-matches-p #:event-gestures
+   #:cursor
+   #:clipboard #:clipboard-text
+   #:timer-event #:event-tag
+   #:timer #:schedule #:cancel
+   #:process-events
    #:focus-in-event #:focus-out-event
    #:focusable #:focus #:focused-zone
    #:focus-gained #:focus-lost
@@ -85,6 +99,16 @@
    #:paint-mask
    #:paint-image
    #:paint-text
+   #:fill-path #:stroke-path
+   #:path #:make-path #:combine-paths
+   #:line-path #:polyline-path #:polygon-path #:rectangle-path #:ellipse-path
+   #:path-bounds #:path-contains-p
+   #:transformation #:make-transformation
+   #:translation #:scaling #:rotation #:fit #:compose #:invert
+   #:singular-transformation
+   #:transform-point #:transform-path
+   #:line-style #:thickness #:dashes #:dash-phase #:joint #:cap
+   #:paint-rectangle
    #:paint-opaque
    #:paint-translucent
    #:paint-trapezoids
@@ -194,6 +218,11 @@
    #:attentive-p
    #:find-sensitive-zone
    #:refresh-pointer
+   #:add-gesture
+   #:system-clipboard-text
+   #:destroyed-p
+   #:set-cursor
+   #:event-queue #:post-event #:next-event
    #:focused-zone
    #:map-over-zones-at-position
    #:root-zone
@@ -237,10 +266,12 @@
    #:paint-mask
    #:paint-image
    #:paint-text
-   #:paint-opaque
-   #:paint-translucent
-   #:paint-trapezoids
-   #:paint-paths
+   #:paint-rectangle
+   #:fill-path
+   #:stroke-path
+   #:path-segments
+   #:line-style-components
+   #:+miter-limit+
    #:repaint
    #:standard-key-decoder
    #:standard-button-decoder

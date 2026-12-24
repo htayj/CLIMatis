@@ -62,8 +62,8 @@
 (defun flip (toggle)
   (commit-value toggle (not (value toggle))))
 
-(defmethod clicked ((toggle toggle) event)
-  (declare (ignore event))
+(defmethod clicked ((toggle toggle) gesture)
+  (declare (ignore gesture))
   (flip toggle))
 
 (defmethod clim3:handle-event
@@ -263,16 +263,16 @@
     zone))
 
 ;;; This function is called when the user clicks on the item with the
-;;; index INDEX while the keys MODIFIERS are down.
-(defgeneric click-item (choice index modifiers))
+;;; index INDEX.  GESTURE is what CLICK-GESTURE returned.
+(defgeneric click-item (choice index gesture))
 
-(defmethod clicked ((zone item-zone) event)
-  (click-item (choice zone) (index zone) (clim3:event-modifiers event)))
+(defmethod clicked ((zone item-zone) gesture)
+  (click-item (choice zone) (index zone) gesture))
 
 ;;; The item takes the press, so the choice does not see it.
 (defmethod clim3:handle-event :before
     ((zone item-zone) (event clim3:button-press-event))
-  (when (and (click-start-p zone event) (active-p zone))
+  (when (and (not (null (click-gesture zone event))) (active-p zone))
     (clim3:focus (choice zone))))
 
 ;;; Make the items at INDEXES, which is a sorted list, the selected ones
@@ -338,13 +338,13 @@
      (marked-label (make-instance (mark-class choice) :gadget zone)
 		   (funcall (label-function choice) item)))))
 
-(defmethod click-item ((choice radio-box) index modifiers)
-  (declare (ignore modifiers))
+(defmethod click-item ((choice radio-box) index gesture)
+  (declare (ignore gesture))
   (setf (cursor choice) index)
   (select-indexes choice (list index)))
 
-(defmethod click-item ((choice check-box) index modifiers)
-  (declare (ignore modifiers))
+(defmethod click-item ((choice check-box) index gesture)
+  (declare (ignore gesture))
   (setf (cursor choice) index)
   (flip-index choice index))
 
@@ -363,7 +363,7 @@
 		   (cursor choice)
 		   (next-index choice keystroke))))
     (unless (null index)
-      (click-item choice index '())
+      (click-item choice index :select)
       t)))
 
 (defmethod handle-choice-key ((choice check-box) keystroke)
@@ -372,7 +372,7 @@
 	   (setf (cursor choice) index)
 	   t)
 	  ((equal keystroke '(#\Space))
-	   (click-item choice (cursor choice) '())
+	   (click-item choice (cursor choice) :select)
 	   t)
 	  (t
 	   nil))))

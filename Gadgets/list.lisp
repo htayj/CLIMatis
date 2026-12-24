@@ -8,10 +8,10 @@
 ;;; scroller.  It is fast enough for thousands of items, because only the
 ;;; rows that are visible are laid out.
 ;;;
-;;; A click selects one item.  If the mode is :SOME, then a click with the
-;;; control key adds or removes an item, and one with the shift key
-;;; selects everything between the item and the one that was clicked on
-;;; before.  A method on CLICK-ITEM can change this.
+;;; A click selects one item.  If the mode is :SOME, then the gesture
+;;; :SELECT-ALSO adds or removes an item, and :SELECT-RANGE selects
+;;; everything between the item and the one that was clicked on before.
+;;; A method on CLICK-ITEM can change this.
 
 (defclass list-box (choice)
   ((%rows :initform (clim3:vtree) :reader rows)
@@ -37,12 +37,15 @@
   (+ (call-next-method)
      (if (and (typep (choice zone) 'list-box) (selected-p zone)) 0.5 0)))
 
-(defmethod click-start-p ((zone item-zone) event)
-  (if (typep (choice zone) 'list-box)
-      (and (eq (clim3:event-button event) :button-1)
-	   (null (set-difference (clim3:event-modifiers event)
-				 '(:shift :control))))
-      (call-next-method)))
+(clim3:define-gesture :select-also (:button-press :button-1 :control))
+(clim3:define-gesture :select-range (:button-press :button-1 :shift))
+
+(defmethod click-gesture ((zone item-zone) event)
+  (or (call-next-method)
+      (if (typep (choice zone) 'list-box)
+	  (find-if (lambda (name) (clim3:event-matches-p event name))
+		   '(:select-also :select-range))
+	  nil)))
 
 ;;; Return true if the zones of ROWS that are among ZONES are already in
 ;;; the right order.  POSITIONS maps each zone to its new position.
@@ -83,15 +86,16 @@
 				   to (max start index)
 				 collect i))))
 
-(defmethod click-item ((choice list-box) index modifiers)
-  (cond ((and (eq (mode choice) :some) (member :shift modifiers))
-	 (select-range choice index))
-	(t
-	 (setf (cursor choice) index)
-	 (setf (range-start choice) index)
-	 (if (and (eq (mode choice) :some) (member :control modifiers))
-	     (flip-index choice index)
-	     (select-indexes choice (list index))))))
+(defmethod click-item ((choice list-box) index gesture)
+  (let ((gesture (if (eq (mode choice) :some) gesture :select)))
+    (cond ((eq gesture :select-range)
+	   (select-range choice index))
+	  (t
+	   (setf (cursor choice) index)
+	   (setf (range-start choice) index)
+	   (if (eq gesture :select-also)
+	       (flip-index choice index)
+	       (select-indexes choice (list index)))))))
 
 ;;; The number of rows to move by for a page.  One row of the old page
 ;;; remains visible.
@@ -126,11 +130,12 @@
 			   (eq (mode choice) :some))))
 	     ;; What the client does can transfer control.
 	     (show-item choice index)
-	     (click-item choice index modifiers)
+	     (click-item choice index
+			 (if (null modifiers) :select :select-range))
 	     t)
 	    ((equal keystroke '(#\Space))
 	     (click-item choice (cursor choice)
-			 (if (eq (mode choice) :some) '(:control) '()))
+			 :select-also)
 	     t)
 	    (t
 	     nil)))))

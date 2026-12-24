@@ -287,9 +287,14 @@
 		(min height *maximum-window-size*)
 		*default-window-height*))))
 
+(defun check-not-destroyed (port)
+  (when (clim3-ext:destroyed-p port)
+    (error "The port ~s has been destroyed." port)))
+
 (defmethod clim3:connect ((zone clim3:zone) (port framebuffer-port))
   (unless (null (clim3-ext:parent zone))
     (error "The zone ~s already has a parent." zone))
+  (check-not-destroyed port)
   (let ((entry (make-zone-entry port zone))
 	(clim3:*port* port)
 	(connected-p nil))
@@ -319,6 +324,7 @@
       ;; longer there.  We do this last, because it runs client code.
       (setf (pointer-position entry) nil)
       (setf (buttons entry) '())
+      (setf (shown-cursor port) '(nil . nil))
       (unwind-protect (end-capture entry)
 	(unwind-protect (leave-every-zone entry)
 	  (unwind-protect (unhighlight entry)
@@ -327,44 +333,12 @@
 
 ;;; The backend calls this function when the user asks for the window
 ;;; of ENTRY to be closed.
-(defun handle-close-request (entry)
+(defun handle-close-request (entry &optional (condition 'clim3:close-requested))
   (let ((zone (zone entry))
 	(port (port entry)))
-    (signal 'clim3:close-requested :zone zone :port port)
+    (signal condition :zone zone :port port)
     (clim3:disconnect zone port)
     (abort)))
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;;;
-;;; Functions posted by other threads.
-;;;
-;;; These functions are kept in a queue of the port, and the event loop
-;;; of the backend calls CALL-POSTED-FUNCTION repeatedly.  A backend
-;;; that has a queue of events of its own can use that one instead, by
-;;; supplying a method on CALL-IN-EVENT-LOOP.
-
-(defmethod clim3:call-in-event-loop ((port framebuffer-port) function)
-  (cond ((null (zone-entries port))
-	 nil)
-	(t
-	 (bt:with-lock-held ((posted-functions-lock port))
-	   (push function (posted-functions port)))
-	 t)))
-
-;;; Remove the function that was posted first and call it.  Return
-;;; false if there is none.
-(defun call-posted-function (port)
-  (let ((function
-	  (bt:with-lock-held ((posted-functions-lock port))
-	    (when (null (next-functions port))
-	      (setf (next-functions port)
-		    (reverse (shiftf (posted-functions port) '()))))
-	    (pop (next-functions port)))))
-    (cond ((null function)
-	   nil)
-	  (t
-	   (funcall function)
-	   t))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -376,6 +350,47 @@
 (defmethod clim3-ext:register-font-family
     ((port framebuffer-port) name &key files generic)
   (clim3-fonts:register-font-family name :files files :generic generic))
+
+;;; Close the connection to the display server, if there is one.  No zone
+;;; is connected to PORT any more.
+(defgeneric close-port (port))
+
+(defmethod close-port ((port framebuffer-port))
+  nil)
+
+;;; Disconnecting a zone runs client code, which can transfer control.
+(defun disconnect-every-zone (port)
+  (unless (null (zone-entries port))
+    (unwind-protect
+	 (clim3:disconnect (zone (first (zone-entries port))) port)
+      (disconnect-every-zone port))))
+
+(defun tear-down (port)
+  (setf (clim3-ext:destroyed-p port) t)
+  (unwind-protect (disconnect-every-zone port)
+    (clim3-port:mailbox-clear (clim3-ext:event-queue port))
+    (close-port port)))
+
+(defmethod clim3:destroy-port ((port framebuffer-port))
+  (let ((thread (loop-thread port)))
+    (cond ((clim3-ext:destroyed-p port)
+	   nil)
+	  ((or (null thread)
+	       (eq thread (bt:current-thread))
+	       (not (bt:thread-alive-p thread)))
+	   (tear-down port))
+	  (t
+	   (clim3-ext:post-event port (list :destroy nil)))))
+  nil)
+
+;;; Some other thread has destroyed PORT.
+(defun handle-destruction (port)
+  (unless (clim3-ext:destroyed-p port)
+    (let ((zones (mapcar #'zone (zone-entries port))))
+      (tear-down port)
+      (loop for zone in zones
+	    do (signal 'clim3:close-requested :zone zone :port port))
+      (abort))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;

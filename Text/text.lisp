@@ -45,5 +45,5 @@
 (defmethod clim3-ext:paint ((zone text))
   (let ((left (horizontal-extents clim3:*port* (style zone) (chars zone))))
     (clim3:with-position ((- left) 0)
-      (clim3:paint-text (chars zone) (style zone) (clim3:color zone)))))
+      (clim3:paint-text (chars zone) (style zone) (clim3:ink zone)))))
 

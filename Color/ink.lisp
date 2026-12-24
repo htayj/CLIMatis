@@ -1,0 +1,30 @@
+;;; An ink is what a zone is painted with.  This is a closed set of
+;;; classes, because every port must be able to paint with all of them:
+;;; COLOR and PIXEL.
+
+(cl:in-package #:clim3-color)
+
+(defclass clim3:ink () ())
+
+;;; Return the color of an ink, without its opacity.
+(defgeneric clim3:color (ink))
+
+;;; Return a real number between 0 and 1.
+(defgeneric clim3:opacity (ink))
+
+;;; Return a list of four numbers that determine what INK looks like.
+;;; Two inks that look the same have lists that are EQUAL.
+(defun ink-components (ink)
+  (let ((color (clim3:color ink)))
+    (list (coerce (clim3:red color) 'double-float)
+	  (coerce (clim3:green color) 'double-float)
+	  (coerce (clim3:blue color) 'double-float)
+	  (coerce (clim3:opacity ink) 'double-float))))
+
+;;; Return the color of INK as an integer with 8 bits for each
+;;; component, in the order red, green, blue.
+(defun ink-rgb (ink)
+  (let ((color (clim3:color ink)))
+    (logior (ash (round (* 255 (clim3:red color))) 16)
+	    (ash (round (* 255 (clim3:green color))) 8)
+	    (round (* 255 (clim3:blue color))))))

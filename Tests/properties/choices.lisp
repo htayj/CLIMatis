@@ -60,7 +60,8 @@
         (:radio (move) (model-select model (list item)))
         (:check (move) (model-flip model item))
         (:list
-         (cond ((or (null modifiers) (eq (choice-model-mode model) :one))
+         (cond ((equal modifiers '(:shift :control)))
+               ((or (null modifiers) (eq (choice-model-mode model) :one))
                 (move)
                 (model-select model (list item)))
                ((member :shift modifiers)

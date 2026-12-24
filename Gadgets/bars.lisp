@@ -17,7 +17,9 @@
    (%orientation :initarg :orientation :reader orientation)
    ;; The distance from the start of the bar to the pointer, or NIL if
    ;; the bar is not being dragged.
-   (%grab :initform nil :accessor grab)))
+   (%grab :initform nil :accessor grab)
+   ;; The name of the button that the bar is dragged with.
+   (%drag-button :initform nil :accessor drag-button)))
 
 (defun size-along (zone orientation)
   (ecase orientation
@@ -67,7 +69,8 @@
 
 (defmethod clim3:handle-event
     ((control bar-control) (event clim3:button-press-event))
-  (cond ((and (plain-click-p event) (operable-p control))
+  (cond ((and (clim3:event-matches-p event :select) (operable-p control))
+	 (setf (drag-button control) (clim3:event-button event))
 	 (let* ((distance (event-distance control event))
 		(start (bar-start control))
 		(grab (- distance start)))
@@ -94,7 +97,7 @@
 
 (defmethod clim3:handle-event
     ((control bar-control) (event clim3:button-release-event))
-  (when (eq (clim3:event-button event) :button-1)
+  (when (eq (clim3:event-button event) (drag-button control))
     (release-bar control))
   t)
 

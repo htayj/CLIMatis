@@ -17,7 +17,7 @@
   (loop with quiet = 0
         repeat 200
         until (>= quiet quiet-rounds)
-        do (if (zerop (clim3-sdl:process-events port :timeout 1/50))
+        do (if (zerop (clim3:process-events port :timeout 1/50))
                (incf quiet)
                (setf quiet 0))))
 
@@ -85,7 +85,7 @@
     (let ((state (make-window-state :zone zone :port port :entry entry)))
       (dolist (operation operations)
         (apply-window-operation state operation)
-        (clim3-sdl:process-events port)
+        (clim3:process-events port)
         (holds (null (sdl-window-difference zone port entry)))))))
 
 (defproperty sdl.windows-are-released
@@ -192,7 +192,7 @@
                                (and (typep event 'clim3:key-press-event)
                                     (equal (clim3:event-keystroke event) '(#\Escape))))
                              (logged))
-              do (clim3-sdl:process-events port :timeout 1/50)))
+              do (clim3:process-events port :timeout 1/50)))
       (holds (equalp (delete '() (mapcar #'sdl-event-contents (butlast (logged))))
                      (expected-sdl-events events))))))
 
@@ -260,7 +260,7 @@
       (clim3-sdl:inject-event zone port :key-press :scancode 41)
       (loop repeat 250
             until (equal (first *zone-log*) '(:key-press (#\Escape)))
-            do (clim3-sdl:process-events port :timeout 1/50))
+            do (clim3:process-events port :timeout 1/50))
       (let* ((log (reverse *zone-log*))
              (motions (remove :motion log :key #'first :test-not #'eq)))
         (holds (equal (remove :motion log :key #'first)
@@ -311,3 +311,38 @@
                  (sleep 3/2))))
           (clim3-sdl:driver-unresponsive () nil))
         (5am:is-true went-on-p))))
+
+(defproperty sdl.every-cursor-can-be-shown
+    ((names (list (gen-member :default :text :pointer :wait :progress :crosshair :move
+                              :not-allowed :ew-resize :ns-resize :nwse-resize
+                              :nesw-resize :unknown))))
+    (:suite :clim3.properties.sdl :cost :window :skip-when (sdl-skip-reason))
+  (let ((port (clim3:make-port :sdl))
+        (errors (sdl-errors)))
+    (dolist (name names)
+      (clim3-ext:set-cursor port nil name)
+      (holds (clim3-sdl::call-in-driver
+              (lambda (driver)
+                (cffi:pointer-eq
+                 (clim3-sdl::sdl-get-cursor)
+                 (clim3-sdl::find-native-cursor driver name))))))
+    (holds (eql (sdl-errors) errors))))
+
+(defproperty sdl.clipboard-keeps-what-is-copied
+    ((selection (gen-member :clipboard :primary))
+     (descriptors (list (gen-contents) :max-length 3)))
+    (:suite :clim3.properties.sdl :cost :window :skip-when (sdl-skip-reason))
+  (with-sdl-window (zone port entry '(:brick 20 20 (:empty)))
+    (dolist (descriptor descriptors)
+      (let ((contents (build-contents descriptor)))
+        (setf (clim3:clipboard port :selection selection) contents)
+        (check-clipboard port selection contents)
+        (when contents
+          (holds (equal (clim3-ext:system-clipboard-text port selection)
+                        (clim3-port::transferable-text contents))))
+        (clim3-sdl::call-in-driver
+         (lambda (driver)
+           (declare (ignore driver))
+           (clim3-sdl::write-selection selection "from elsewhere")))
+        (check-clipboard port selection "from elsewhere")))
+    (clear-clipboard port)))
