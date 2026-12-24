@@ -26,6 +26,12 @@
 (defmethod clim3-framebuffer:make-zone-entry ((port sdl-port) zone)
   (make-instance 'sdl-zone-entry :port port :zone zone))
 
+;;; The title of a window that does not have any.
+(defparameter *default-title* "CLIM3")
+
+(defun window-title (zone)
+  (or (clim3:title zone) *default-title*))
+
 (defmethod clim3-framebuffer:realize-zone-entry
     ((port sdl-port) (entry sdl-zone-entry) width height)
   (let ((abandoned-p nil)
@@ -38,7 +44,8 @@
 		;; here, in which case nobody would destroy the window.
 		(when abandoned-p
 		  (error 'sdl-error :message "the window is not wanted"))
-		(create-native-window driver "CLIM3" width height
+		(create-native-window driver (window-title (clim3-framebuffer:zone entry))
+				      width height
 				      presentation entry (clim3-ext:event-queue port)
 				      (lambda () (clim3-framebuffer:attended-p port)))))
 	   (setf (native entry) native
@@ -75,6 +82,14 @@
     ((port sdl-port) (entry sdl-zone-entry) pixel-array)
   (call-with-native-window
    (lambda (driver native) (present-pixels driver native pixel-array))
+   entry))
+
+(defmethod clim3-framebuffer:update-entry-attributes
+    ((port sdl-port) (entry sdl-zone-entry) title icon)
+  (call-with-native-window
+   (lambda (driver native)
+     (declare (ignore driver))
+     (show-attributes native (or title *default-title*) icon))
    entry))
 
 (defmethod clim3-framebuffer:lost-p ((entry sdl-zone-entry))

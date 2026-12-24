@@ -140,7 +140,9 @@
 ;;; This condition is signaled, by means of SIGNAL, in the thread that
 ;;; runs the event loop when the user asks for the window of a root
 ;;; zone to be closed.  If no handler transfers control, the zone is
-;;; disconnected and the ABORT restart is invoked.
+;;; disconnected and the ABORT restart is invoked.  A handler can invoke
+;;; the CONTINUE restart, and then the event loop goes on and the window
+;;; stays open, unless the handler has disconnected the zone.
 
 (define-condition clim3:close-requested ()
   ((%zone :initarg :zone :reader clim3:zone)
@@ -160,6 +162,30 @@
   (:report (lambda (condition stream)
 	     (format stream "The connection to the window of ~s was lost."
 		     (clim3:zone condition)))))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Generic functions TITLE and ICON.
+;;;
+;;; Return what the window system is to show for the root zone WINDOW, or
+;;; NIL.  See the class WINDOW.  The port asks each time that it updates
+;;; the display.
+
+(defgeneric clim3:title (window))
+
+(defmethod clim3:title (window)
+  (declare (ignore window))
+  nil)
+
+(defgeneric (setf clim3:title) (new-title window))
+
+(defgeneric clim3:icon (window))
+
+(defmethod clim3:icon (window)
+  (declare (ignore window))
+  nil)
+
+(defgeneric (setf clim3:icon) (new-icon window))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;

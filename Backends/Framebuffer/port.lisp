@@ -24,6 +24,10 @@
    ;; The number of pixels of the window that a unit of the zone has.  It
    ;; is modified by means of CHANGE-WINDOW-SCALE.
    (%window-scale :initform 1 :accessor window-scale)
+   ;; The title and the icon that the window system has been given.
+   (%attributes :initform '(nil nil) :accessor attributes)
+   ;; True if the window was closed before anybody could be asked.
+   (%gone-p :initform nil :accessor gone-p)
    (%pixel-array :initform (make-array '(0 0) :element-type '(unsigned-byte 32))
 		 :accessor pixel-array)
    ;; A skeleton of the visible zone hierarchy as it was when the
@@ -79,6 +83,23 @@
 ;;; rows as the window is high and as many columns as it is wide, and
 ;;; neither dimension is zero.
 (defgeneric present (port entry pixel-array))
+
+;;; Have the window of ENTRY show TITLE, which is a string or NIL, and
+;;; ICON, which is an array with the element type (UNSIGNED-BYTE 32) or NIL.
+;;; A backend ignores what its window system does not have.
+(defgeneric update-entry-attributes (port entry title icon))
+
+(defmethod update-entry-attributes (port entry title icon)
+  (declare (ignore port entry title icon))
+  nil)
+
+(defun refresh-attributes (entry)
+  (let ((title (clim3:title (zone entry)))
+	(icon (clim3:icon (zone entry))))
+    (unless (and (equal title (first (attributes entry)))
+		 (eq icon (second (attributes entry))))
+      (setf (attributes entry) (list title icon))
+      (update-entry-attributes (port entry) entry title icon))))
 
 (defun find-zone-entry (port zone)
   (find zone (zone-entries port) :key #'zone :test #'eq))
@@ -242,11 +263,23 @@
 ;;; because zones react to where the pointer is by changing.
 (defparameter *maximum-update-rounds* 4)
 
+;;; The window system has closed the window of ENTRY, but its zone is still
+;;; connected, so whoever was asked wants to keep it.  Open it again.
+(defun reopen-entry (entry)
+  (setf (gone-p entry) nil)
+  (setf (attributes entry) '(nil nil))
+  (realize-zone-entry (port entry) entry
+		      (clim3:width (zone entry)) (clim3:height (zone entry)))
+  (setf (hierarchy entry) nil))
+
 ;;; Make sure the window of ENTRY shows the current state of its zone
 ;;; hierarchy, and that the zones containing the pointer know about
 ;;; it.  The pixel array is presented if it had to be painted again or
 ;;; if FORCE is true.
 (defun update-entry (entry &key force)
+  (when (gone-p entry)
+    (reopen-entry entry))
+  (refresh-attributes entry)
   (loop repeat *maximum-update-rounds*
 	do (update-entry-once entry force)
 	   (setf force nil)
@@ -338,9 +371,10 @@
 (defun handle-close-request (entry &optional (condition 'clim3:close-requested))
   (let ((zone (zone entry))
 	(port (port entry)))
-    (signal condition :zone zone :port port)
-    (clim3:disconnect zone port)
-    (abort)))
+    (with-simple-restart (continue "Go on, and leave ~s connected." zone)
+      (signal condition :zone zone :port port)
+      (clim3:disconnect zone port)
+      (abort))))
 
 ;;; Close the connection to the display server, if there is one.  No zone
 ;;; is connected to PORT any more.

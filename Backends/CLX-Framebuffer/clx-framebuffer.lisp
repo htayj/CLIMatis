@@ -95,6 +95,7 @@
 			      :exposure
 			      :structure-notify
 			      :pointer-motion)))
+  (setf (xlib:wm-protocols (window entry)) '(:wm_delete_window))
   (xlib:map-window (window entry))
   (setf (gcontext entry)
 	(xlib:create-gcontext :drawable (window entry)
@@ -107,6 +108,31 @@
     ((port clx-framebuffer-port) (entry clx-zone-entry))
   (xlib:free-gcontext (gcontext entry))
   (xlib:destroy-window (window entry)))
+
+;;; Old window managers only know the characters of ISO 8859-1.
+(defun latin-1-codes (string)
+  (loop for character across string
+	for code = (char-code character)
+	collect (if (< code 256) code (char-code #\?))))
+
+;;; The elements of the property _NET_WM_ICON are the width, the height, and
+;;; the pixels.
+(defmethod clim3-framebuffer:update-entry-attributes
+    ((port clx-framebuffer-port) (entry clx-zone-entry) title icon)
+  (let ((window (window entry))
+	(title (or title "CLIM3")))
+    (xlib:change-property window :wm_name (latin-1-codes title) :string 8)
+    (xlib:change-property window :_net_wm_name
+			  (sb-ext:string-to-octets title :external-format :utf-8)
+			  :utf8_string 8)
+    (if (null icon)
+	(xlib:delete-property window :_net_wm_icon)
+	(xlib:change-property window :_net_wm_icon
+			      (list* (array-dimension icon 1)
+				     (array-dimension icon 0)
+				     (coerce (sb-ext:array-storage-vector icon)
+					     'list))
+			      :cardinal 32))))
 
 (defmethod clim3-framebuffer:close-port ((port clx-framebuffer-port))
   (xlib:close-display (display port)))
@@ -290,6 +316,13 @@
 	(post window '(:focus-out)))
       (:configure-notify (window width height)
 	(post window (list :resize width height)))
+      (:client-message (window type data)
+	(post window
+	      (if (and (eq type :wm_protocols)
+		       (eq (xlib:atom-name (display port) (aref data 0))
+			   :wm_delete_window))
+		  '(:close)
+		  nil)))
       (:exposure (window count)
 	(post window (if (zerop count) '(:expose) nil)))
       (t () t))))

@@ -1248,3 +1248,22 @@
     (multiple-value-bind (left top right bottom)
         (call-original path filled-p line-style)
       (values left top right (if filled-p (1+ bottom) bottom)))))
+
+(define-planted-defect windows.titles-stay-the-same
+    (:suite :clim3.properties.windows :function clim3-framebuffer::refresh-attributes)
+  (lambda (entry)
+    (when (equal (clim3-framebuffer::attributes entry) '(nil nil))
+      (call-original entry))))
+
+(define-planted-defect windows.a-closed-window-is-remembered
+    (:suite :clim3.properties.windows :function clim3-application::forget-window)
+  (constantly nil))
+
+(define-planted-defect windows.other-windows-end-the-application
+    (:suite :clim3.properties.windows :function clim3-application::main-window)
+  (lambda (application)
+    (first (clim3-application::windows application))))
+
+(define-planted-defect windows.a-refused-window-stays-away
+    (:suite :clim3.properties.windows :function clim3-framebuffer::reopen-entry)
+  (constantly nil))

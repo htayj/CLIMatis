@@ -68,6 +68,7 @@
     command-table
     key-processor
     application
+    windows
     text
     edit
     transcript

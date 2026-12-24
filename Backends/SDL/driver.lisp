@@ -375,6 +375,28 @@
     (remhash (native-window-id native) (driver-windows driver))
     (destroy-output (native-window-output native))))
 
+;;; The value of SDL_PIXELFORMAT_ARGB8888.
+(defconstant +pixel-format-argb8888+ #x16362004)
+
+;;; Return true if the window system takes icons.  SDL copies the pixels.
+(defun set-window-icon (window icon)
+  (destructuring-bind (height width) (array-dimensions icon)
+    (cffi:with-pointer-to-vector-data
+	(pixels (sb-ext:array-storage-vector icon))
+      (let ((surface (sdl-create-surface-from
+		      width height +pixel-format-argb8888+ pixels (* 4 width))))
+	(when (cffi:null-pointer-p surface)
+	  (sdl-failure "SDL_CreateSurfaceFrom"))
+	(unwind-protect (sdl-set-window-icon window surface)
+	  (sdl-destroy-surface surface))))))
+
+;;; SDL can not take an icon away again.
+(defun show-attributes (native title icon)
+  (let ((window (native-window-pointer native)))
+    (sdl-set-window-title window title)
+    (unless (or (null icon) (zerop (array-total-size icon)))
+      (set-window-icon window icon))))
+
 ;;; Call FUNCTION with the output of the window, and count what is presented.
 (defun update-output (driver native function)
   (when (native-window-alive-p native)

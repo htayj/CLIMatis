@@ -1225,3 +1225,18 @@
 (define-regression figures.zones-are-not-larger-than-the-ink.part-without-area
   figures.zones-are-not-larger-than-the-ink
   (:polygon ((44 0) (44 13) (44 1) (0 0))) (1 nil 0 :miter :butt) t)
+
+(define-regression windows.agree-with-model.retitle
+  windows.agree-with-model
+  ((:open t "a") (:title 0 "") (:title 1 "Main") (:icon 1 2) (:icon 1 0)))
+
+(define-regression windows.agree-with-model.close-while-asking
+  windows.agree-with-model
+  ((:open nil "") (:ask) (:request 1) (:late-input 0) (:answer) (:reopen 0) (:close 1)))
+
+(define-regression windows.agree-with-model.refuse
+  windows.agree-with-model
+  ((:open t "a") (:refuse 1) (:request 1) (:refuse 0) (:ask) (:request 0) (:answer)))
+
+(define-regression windows.come-back-if-the-application-refuses.pin-1
+  windows.come-back-if-the-application-refuses t "a")

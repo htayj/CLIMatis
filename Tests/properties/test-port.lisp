@@ -15,7 +15,19 @@
   (push (list window cursor) (test-port-cursors port)))
 
 (defclass test-entry (clim3-framebuffer:zone-entry)
-  ((alive :initform nil :accessor test-entry-alive)))
+  ((alive :initform nil :accessor test-entry-alive)
+   ;; The arguments of UPDATE-ENTRY-ATTRIBUTES.
+   (title :initform nil :accessor test-entry-title)
+   (icon :initform nil :accessor test-entry-icon)
+   (attribute-updates :initform 0 :accessor test-entry-attribute-updates)))
+
+(defmethod clim3-framebuffer:update-entry-attributes
+    ((port test-port) (entry test-entry) title icon)
+  (unless (test-entry-alive entry)
+    (push :attributes-without-window (test-port-problems port)))
+  (incf (test-entry-attribute-updates entry))
+  (setf (test-entry-title entry) title
+        (test-entry-icon entry) icon))
 
 (defmethod clim3-framebuffer:make-zone-entry ((port test-port) zone)
   (make-instance 'test-entry :port port :zone zone))

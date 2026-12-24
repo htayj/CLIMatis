@@ -57,6 +57,7 @@
    (:file "command-table")
    (:file "key-processor")
    (:file "application")
+   (:file "windows")
    (:file "text")
    (:file "edit")
    (:file "transcript")

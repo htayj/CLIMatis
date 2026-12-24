@@ -161,6 +161,8 @@ which has no element if ARITY is :NONE and any number if it is :ANY."
 
 (define-update-kind :scaled :one (v children)
   (clim3:scaled (aref *update-factors* v) (update-pair children)))
+(define-update-kind :window :one (v children)
+  (clim3:window (update-pair children) :title (princ-to-string v)))
 (define-update-kind :square :one (v children)
   (make-instance (if (evenp v)
                      'clim3-demo-fifteen::square

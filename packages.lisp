@@ -21,6 +21,7 @@
    #:bboard #:bboard* #:at
    #:scaled #:scale-factor
    #:wrap #:border
+   #:window #:title #:icon
    #:hsnug #:vsnug
    #:pile #:pile*
    #:center #:top #:bottom #:left #:right
@@ -220,6 +221,7 @@
    #:make-application-window
    #:run-application
    #:exit-application
+   #:open-window #:close-window #:window-close-requested
    #:handle-command-error
    #:redisplay-application
    #:quit

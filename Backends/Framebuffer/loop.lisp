@@ -77,7 +77,10 @@
 	   (handle-key-release entry key modifiers)))
 	(:expose
 	 (update-entry entry :force t))
-	((:close :closed)
+	(:close
+	 (handle-close-request entry))
+	(:closed
+	 (setf (gone-p entry) t)
 	 (handle-close-request entry))
 	(:lost
 	 (handle-close-request entry 'clim3:connection-lost))))))

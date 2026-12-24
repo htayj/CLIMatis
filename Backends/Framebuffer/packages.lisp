@@ -24,6 +24,7 @@
    #:realize-zone-entry
    #:destroy-zone-entry
    #:entry-size
+   #:update-entry-attributes
    #:present
    #:find-zone-entry
    #:update-entry
