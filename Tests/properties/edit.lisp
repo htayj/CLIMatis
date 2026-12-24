@@ -342,3 +342,190 @@ string that is inserted where it is, and the mark before it."
       (holds (eq :unbound (clim3-edit:execute-keystroke table buffer keystroke)))
       (holds (string= "a" (clim3-edit:buffer-string buffer)))
       (holds (eq :unbound (clim3-edit:execute-keystroke table buffer nil))))))
+
+;;; The history against a list of the texts that there were.
+
+(defstruct (edit-snapshot (:copier nil))
+  "A step: the text and the point before and after it."
+  before after kind)
+
+(defun edit-model-state (model)
+  (cons (edit-model-text model) (edit-model-point model)))
+
+(defun edit-operation-kind (operation)
+  (cond ((and (consp operation) (eq (first operation) :type)) :insert)
+        ((member operation '(:delete-char :delete-backward-char)) :delete)
+        (t nil)))
+
+(defun starts-word-p (old new)
+  "OLD and NEW are the states before and after a character is typed."
+  (let ((point (cdr old)))
+    (and (plusp point)
+         (member (char (car old) (1- point)) '(#\Space #\Newline))
+         (not (member (char (car new) point) '(#\Space #\Newline))))))
+
+(defun history-operation-p (operation)
+  (or (edit-operation-p operation)
+      (and (consp operation)
+           (member (first operation) '(:undo :redo :set :move))
+           t)))
+
+(define-generator gen-history-operation () #'history-operation-p
+  (frequency (6 (tuple :type (gen-integer-in 0 3)))
+             (4 (gen-edit-operation))
+             (5 (tuple :undo (gen-integer-in 1 3)))
+             (3 (tuple :redo (gen-integer-in 1 3)))
+             (1 (tuple :set (gen-edit-text)))
+             (1 (tuple :move (gen-natural)))))
+
+(defproperty edit.undo-and-redo-match-the-model
+    ((text (gen-edit-text))
+     (operations (list (gen-history-operation) :max-length 30)))
+    (:suite :clim3.properties.edit :cost :stateful)
+  (let* ((clim3-edit:*kill-ring* '())
+         (buffer (clim3-edit:make-buffer text))
+         (model (make-edit-model :text text :point (length text)))
+         (undos '())
+         (redos '())
+         (previous nil))
+    (flet ((restore (state)
+             (setf (edit-model-text model) (car state)
+                   (edit-model-point model) (cdr state))))
+      (dolist (operation operations)
+        (let ((before (edit-model-state model))
+              (kind (edit-operation-kind operation)))
+          (when (consp operation)
+            (setf (edit-model-kind model) nil))
+          (destructuring-bind (name &optional argument)
+              (if (consp operation) operation (list operation))
+            (case name
+              (:undo
+               (clim3-edit:undo buffer argument)
+               (loop repeat argument while undos
+                     do (classify :undone)
+                        (push (pop undos) redos)
+                        (restore (edit-snapshot-before (first redos)))))
+              (:redo
+               (clim3-edit:redo buffer argument)
+               (loop repeat argument while redos
+                     do (classify :redone)
+                        (push (pop redos) undos)
+                        (restore (edit-snapshot-after (first undos)))))
+              (:move
+               (let ((index (mod argument (1+ (length (car before))))))
+                 (clim3-edit:move-mark buffer (clim3-edit:point buffer)
+                                       (index-position (car before) index))
+                 (clim3-edit:end-command-sequence buffer)
+                 (setf (edit-model-point model) index)))
+              (:set
+               (setf (clim3-edit:buffer-string buffer) argument)
+               (clim3-edit:end-command-sequence buffer)
+               (restore (cons argument (length argument))))
+              (:type
+               (let ((string (string (char "ab. " argument))))
+                 (clim3-edit:type-string buffer string)
+                 (edit-model-replace model (cdr before) (cdr before) string)))
+              (t
+               ;; The model for undoing does not have a mark.
+               (unless (member operation '(:kill-region :copy-region
+                                           :exchange-point-and-mark))
+                 (setf (edit-model-mark model) nil)
+                 (run-edit-operation buffer model operation)))))
+          (let ((after (edit-model-state model)))
+            (unless (or (string= (car before) (car after))
+                        (and (consp operation)
+                             (member (first operation) '(:undo :redo))))
+              (let ((top (first undos)))
+                (cond ((and kind top
+                            (eq kind previous)
+                            (eq kind (edit-snapshot-kind top))
+                            (null redos)
+                            (not (and (eq kind :insert)
+                                      (starts-word-p before after))))
+                       (classify :continued)
+                       (setf (edit-snapshot-after top) after))
+                      (t
+                       (push (make-edit-snapshot :before before :after after :kind kind)
+                             undos))))
+              (setf redos '())))
+          (setf previous kind)
+          (holds (string= (clim3-edit:buffer-string buffer) (edit-model-text model))
+                 "After ~S." operation)
+          (holds (= (buffer-index buffer (clim3-edit:point buffer))
+                    (edit-model-point model))
+                 "After ~S." operation))))))
+
+;;; A buffer with a single line, and one that commands can not modify.
+
+(defproperty edit.one-line-buffers-have-one-line
+    ((strings (list (gen-edit-text) :max-length 5)))
+    (:suite :clim3.properties.edit)
+  (let ((buffer (clim3-edit:make-one-line-buffer (format nil "~{~a~}" strings))))
+    (dolist (string strings)
+      (let* ((words (remove "" (uiop:split-string string :separator '(#\Newline))
+                            :test #'string=))
+             (expected (format nil "~{~a~^ ~}" words))
+             (before (clim3-edit:buffer-string buffer))
+             (index (clim3-edit:position-index buffer (clim3-edit:point buffer))))
+        (clim3-edit:insert buffer (clim3-edit:point buffer) string)
+        (holds (= 1 (clim3-edit:line-count buffer)))
+        (holds (string= (clim3-edit:buffer-string buffer)
+                        (concatenate 'string (subseq before 0 index) expected
+                                     (subseq before index))))))
+    (setf (clim3-edit:buffer-string buffer) (format nil "~{~a~%~}" strings))
+    (holds (= 1 (clim3-edit:line-count buffer)))))
+
+(defproperty edit.commands-do-not-modify-a-read-only-buffer
+    ((text (gen-edit-text)) (before (list (gen-edit-operation) :max-length 5))
+     (operations (list (gen-history-operation) :max-length 15)))
+    (:suite :clim3.properties.edit)
+  (let* ((clim3-edit:*kill-ring* '())
+         (buffer (clim3-edit:make-buffer text))
+         (model (make-edit-model :text text :point (length text))))
+    (dolist (operation before)
+      (run-edit-operation buffer model operation))
+    (let ((string (clim3-edit:buffer-string buffer))
+          (steps (clim3-edit::undo-steps buffer)))
+      (let ((clim3-edit:*read-only-p* t))
+        (dolist (operation operations)
+          (destructuring-bind (name &optional argument)
+              (if (consp operation) operation (list operation))
+            (case name
+              (:type (clim3-edit:type-string buffer "a"))
+              (:undo (clim3-edit:undo buffer argument))
+              (:redo (clim3-edit:redo buffer argument))
+              ((:set :move) nil)
+              (t (clim3-edit:execute-command (edit-command-name name) buffer))))
+          (holds (string= string (clim3-edit:buffer-string buffer))
+                 "After ~S." operation)))
+      (holds (eq steps (clim3-edit::undo-steps buffer)))
+      ;; It can be modified again afterwards.
+      (clim3-edit:type-string buffer "a")
+      (holds (= (1+ (length string)) (length (clim3-edit:buffer-string buffer)))))))
+
+(defproperty edit.positions-and-indices-agree
+    ((text (gen-edit-text)))
+    (:suite :clim3.properties.edit)
+  (let ((buffer (clim3-edit:make-buffer text)))
+    (loop for index from 0 to (length text)
+          for position = (index-position text index)
+          do (holds (equal position (clim3-edit:index-position buffer index)))
+             (holds (= index (clim3-edit:position-index buffer position)))
+             (multiple-value-bind (start end) (clim3-edit:word-bounds buffer position)
+               (let* ((line (clim3-edit:buffer-line buffer (car position)))
+                      (word (subseq line (cdr start) (cdr end)))
+                      (at-end-p (= (cdr position) (length line))))
+                 (holds (= (car start) (car end) (car position)))
+                 (holds (if at-end-p
+                            (= (cdr end) (length line))
+                            (< (1- (cdr start)) (cdr position) (cdr end))))
+                 (unless (string= line "")
+                   (holds (or (every #'alphanumericp word)
+                              (every (lambda (char) (char= char #\Space)) word)
+                              (= 1 (length word)))))
+                 ;; The word can not be longer.
+                 (when (some #'alphanumericp word)
+                   (holds (notany (lambda (index)
+                                    (and (< -1 index (length line))
+                                         (alphanumericp (char line index))))
+                                  (list (1- (cdr start)) (cdr end))))))))))

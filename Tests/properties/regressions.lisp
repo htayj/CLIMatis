@@ -1018,3 +1018,14 @@
 (define-regression gadgets.buttons-are-dimmed-and-dead-when-inactive.lit-after-a-click
   gadgets.buttons-are-dimmed-and-dead-when-inactive clim3-gadgets:butcon t
   ((:click) (:requests (clim3:command)) (:commands (first-command))))
+
+(define-regression edit.undo-and-redo-match-the-model.a-word
+  edit.undo-and-redo-match-the-model ""
+  ((:type 0) (:type 1) (:type 3) (:type 0) (:undo 1) (:undo 1) (:redo 2)))
+
+(define-regression edit.undo-and-redo-match-the-model.modified-after-undo
+  edit.undo-and-redo-match-the-model "a"
+  (:delete-backward-char (:undo 1) :newline (:redo 1)))
+
+(define-regression edit.commands-do-not-modify-a-read-only-buffer.undo
+  edit.commands-do-not-modify-a-read-only-buffer "a" (:newline) ((:undo 1)))

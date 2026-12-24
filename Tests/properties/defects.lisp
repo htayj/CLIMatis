@@ -1086,3 +1086,20 @@
     (:suite :clim3.properties.gadgets
      :method (clim3:event-repeat-p (clim3:key-event)))
   (constantly nil))
+
+(define-planted-defect edit.every-character-is-a-step
+    (:suite :clim3.properties.edit :function clim3-edit::continues-p)
+  (constantly nil))
+
+(define-planted-defect edit.modifying-keeps-what-was-undone
+    (:suite :clim3.properties.edit :function clim3-edit::close-step)
+  (lambda (buffer step amend-p)
+    (let ((redos (clim3-edit::redo-steps buffer)))
+      (call-original buffer step amend-p)
+      (setf (clim3-edit::redo-steps buffer) redos))))
+
+(define-planted-defect edit.undo-ignores-read-only
+    (:suite :clim3.properties.edit :function clim3-edit::undo-step)
+  (lambda (buffer)
+    (let ((clim3-edit:*read-only-p* nil))
+      (call-original buffer))))
