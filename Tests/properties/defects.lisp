@@ -1249,3 +1249,10 @@
   (lambda (zone pixel-width pixel-height scale)
     (declare (ignore zone pixel-width pixel-height scale))
     t))
+
+(define-planted-defect scaled.empty-zones-ask-their-child
+    (:suite :clim3.properties.scaled
+     :method (clim3-ext:compute-height-depends-on-width-p
+              (clim3-ext:changing-child-vsprawl-changes-vsprawl-mixin)))
+  (lambda (zone)
+    (or (typep zone 'clim3:scaled) (call-original zone))))

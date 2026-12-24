@@ -1206,3 +1206,11 @@
 (define-regression displays.windows-keep-their-natural-size.chosen-size
   displays.windows-keep-their-natural-size
   0 "" 1 (121/120) (400 300))
+
+(define-regression scaled.children-can-be-taken-away.by-an-update
+  scaled.children-can-be-taken-away
+  3 88 4488 :update)
+
+(define-regression scaled.children-can-be-taken-away.by-the-client
+  scaled.children-can-be-taken-away
+  1/2 20 600 :child)
