@@ -196,8 +196,8 @@
 % ============================================================================
 
 \newcommand{\mfigColorTextStyle}[1][0pt]{%
-\marginfig[#1]{Inks (\texttt{color}/\texttt{pixel}) \& Partial Text Styles}{%
-  Colors, pixels (both subclasses of \texttt{ink}), and text styles are
+\marginfig[#1]{Uniform Inks \& Partial Text Styles}{%
+  Unlike repeating tiles, colors and pixels are uniform inks. Text styles are
   immutable. Named colors load X.Org \texttt{rgb.txt} plus ten
   \texttt{+...+ } symbol macros; \texttt{ink-argb}/\texttt{argb-ink} pack
   \texttt{\#xAARRGGBB}.}{%
@@ -1799,7 +1799,7 @@
 
   \node[msage, text width=2.05cm, align=left, font=\sffamily\fontsize{4.8}{5.9}\selectfont] (lch) at (1.05, 1.72)
     {\textbf{\texttt{launcher} view}\\
-     15 demos, 5 groups\\
+     5 groups of demos\\
      \texttt{:layout} 3 $\cdot$ \texttt{:graphics} 5\\
      \texttt{:input} 3 $\cdot$ \texttt{:games} 2\\
      \texttt{:live} 2 $\cdot$ \texttt{q}/Quit $\to$ exit};
@@ -1823,7 +1823,7 @@
 
 \newcommand{\mfigDemoLauncher}[1][0pt]{%
 \marginshot[#1]{The \texttt{clim3-demo} Launcher}{%
-  The launcher groups all fifteen demos under Layout, Graphics, Input,
+  The launcher groups the demos under Layout, Graphics, Input,
   Games, and Live, with a header message and Quit button.}{%
   figures/demo-launcher.png%
 }}
@@ -1886,7 +1886,7 @@
   \node[mplain, text width=5.1cm, align=left, font=\sffamily\fontsize{5.4}{6.5}\selectfont, below=0.18cm of e] (s)
     {\textbf{Secondary / Deferred}\\
      Drag-and-drop $\cdot$ translator menus $\cdot$ dialogs $\cdot$ scrollbars\\
-     region algebra $\cdot$ patterns/tiles $\cdot$ incremental redisplay $\cdot$ MP};
+     region algebra $\cdot$ incremental redisplay $\cdot$ MP};
 \end{tikzpicture}%
 }}
 

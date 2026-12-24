@@ -516,7 +516,7 @@ is positioned at the origin of the coordinate system.
 \Defun {paint-image} {pixels}
 
 Compose each pixel of the two-dimensional array \code{pixels} (whose
-elements are inks or \code{(unsigned-byte 32)} \code{\#xAARRGGBB}
+elements are colors, pixels or \code{(unsigned-byte 32)} \code{\#xAARRGGBB}
 integers) over the corresponding pixel of the clipping region.  The
 upper-left corner of the image is positioned at the origin of the
 coordinate system.
@@ -582,3 +582,112 @@ Backend generic function for \code{paint-image}; \code{pixels} is a
 \Defgeneric {clim3-ext:fill-path} {port path ink \key rule}
 
 \Defgeneric {clim3-ext:stroke-path} {port path ink line-style}
+
+\section{Support for ports}
+
+\Defclass {clim3-port:clipping-port}
+
+A superclass of framebuffer and PDF ports that implements rectangular
+clipping and keeps a table of font metrics.
+
+\Defvar {clim3-port:*hpos*}
+
+\Defvar {clim3-port:*vpos*}
+
+The coordinates of the current origin.
+
+\Defvar {clim3-port:*zone-hpos*}
+
+\Defvar {clim3-port:*zone-vpos*}
+
+The origin of the zone, used to place tiles.
+
+\Defvar {clim3-port:*hstart*}
+
+\Defvar {clim3-port:*vstart*}
+
+\Defvar {clim3-port:*hend*}
+
+\Defvar {clim3-port:*vend*}
+
+The left and top edges (inclusive) and right and bottom edges
+(exclusive) of the clipping rectangle.
+
+\Defmacro {clim3-port:with-entire-array} {(width height) \body body}
+
+Evaluate \code{body} with both origins at $(0,0)$ and the entire
+rectangle of the given size visible.
+
+\Defun {clim3-port:call-with-clipped-area} {thunk hpos vpos \newline
+  width height}
+
+Translate the origin by the given offsets and intersect the clipping
+rectangle with the area of the given size at the new origin.  Call
+\code{thunk} with these bindings only if the intersection is nonempty.
+
+\Defun {clim3-port:layout-visible-zones} {zone width height}
+
+Impose child layouts recursively in the visible rectangle of \code{zone}.
+
+\Defun {clim3-port:connected-port} {zone}
+
+Return the port to which the zone is connected, or \code{nil}.
+
+\Defgeneric {clim3-truetype:font-loader} {font-instance}
+
+Return the TrueType loader of the font instance.
+
+\Defvar {clim3-truetype:+points-per-inch+}
+
+\Defvar {clim3-truetype:*screen-resolution*}
+
+The numbers of points and pixels per inch, initially $72$ and $100$.
+
+\Defun {clim3-truetype:pixel-size} {font-instance}
+
+Return the point size converted to pixels using these two variables.
+
+\section{PDF files}
+\label{sec-pdf-files}
+
+The system \texttt{clim3-pdf}, which \texttt{climatis} does not load,
+contains a port that prints zones to a PDF file.  Paths and TrueType text
+remain paths and text, so that a reader can enlarge, search, and copy them.
+The fonts are contained in the file.
+
+\Defclass {clim3-pdf:pdf-port}
+
+\Defmacro {clim3-pdf:with-document} {(port destination \rest arguments \newline
+  \key paper margin scale title) \body body}
+
+Evaluate \code{body} with the variable \code{port} bound to a PDF port, and
+then write the document to \code{destination}, a pathname designator or a
+binary output stream.  Nothing is written if \code{body} is left by a
+transfer of control.  An error is signaled if no page was printed.
+
+\code{paper} is \code{:a3}, \code{:a4}, \code{:a5}, \code{:letter},
+\code{:legal}, or a list of a width and a height.  \code{margin} is the
+width of the space on all four sides.  The defaults are \code{:a4} and
+$36$.  \code{scale} is the size of a pixel.  By default, text has the size
+that its text style says.  All lengths are in points.
+
+\Defun {clim3-pdf:print-page} {zone port}
+
+Print \code{zone} on a page of its own.  A zone that is connected to a port
+is printed with the layout that it has there, and stays connected.  A zone
+without a parent gets its natural size, extended to fill the area inside the margins
+in each dimension without a maximum.  A zone with a parent but no
+connection to a port can not be printed.  A zone that is too large for the
+page is reduced and keeps its proportions.
+
+\Defun {clim3-pdf:print-pages} {zone port}
+
+Print \code{zone} on as many pages as its height needs, divided as by
+\code{paginate}.  It is reduced only if it is too wide.
+
+\Defun {clim3-pdf:paginate} {zone height}
+
+Return a list of parts of \code{zone}, which must have a size.  Each part is
+a list of the vertical positions of its top and its bottom, and is at most
+\code{height} high.  Together, the parts are all of \code{zone}.  No child of a vertical box or of a \code{vtree} is
+divided unless it is itself higher than that.

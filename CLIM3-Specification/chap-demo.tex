@@ -126,7 +126,7 @@ not caught.
 
 \section{The demos}
 
-The fifteen demos are organized into five groups:\mfigDemoColors[-1.0cm]{}
+The sixteen demos are organized into five groups:\mfigDemoColors[-1.0cm]{}
 
 \subsection*{Layout}
 
@@ -159,6 +159,9 @@ The fifteen demos are organized into five groups:\mfigDemoColors[-1.0cm]{}
   \code{clim3-ext:appearance} so that the zone is painted again when
   the number of sides, the hole or the angle changes.  Dragging the
   polygon turns it with \code{track-pointer}; Escape cancels the drag.
+\item[Chart] (\code{clim3-demo-chart:chart}) shows hatches, contrasting
+  colors and dashes, and labels placed with \code{at}.  It can take a
+  picture with \code{zone-pixels} and print the chart to a PDF file.
 \item[Images] (\code{clim3-demo-images:images}) shows generated
   \code{image} zones, some with transparent pixels, on two different
   backgrounds, with commands to make the pixel grid finer or coarser.
@@ -226,3 +229,7 @@ The fifteen demos are organized into five groups:\mfigDemoColors[-1.0cm]{}
   and pruning older rows without shifting a locked view while scrolled
   up.
 \end{description}
+
+\Defclass {clim3-demo-chart:chart}
+
+The application class of the Chart demo.
