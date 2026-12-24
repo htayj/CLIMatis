@@ -99,6 +99,34 @@
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
+;;; Generic function PROCESS-EVENTS.
+;;;
+;;; Bring the windows of PORT up to date, wait for at most TIMEOUT
+;;; seconds for an event, handle the timers that are due and the events
+;;; that have arrived, and bring the windows up to date again.  Only some
+;;; of the events are handled if there are too many.  Return the number
+;;; of events handled.  The event loop consists of calling this function
+;;; over and over, and a program that has a loop of its own can call it
+;;; from there.
+
+(defgeneric clim3:process-events (port &key timeout))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Generic functions POST-EVENT and NEXT-EVENT.
+;;;
+;;; These functions are for backends.  EVENT is a list.  Any thread can
+;;; call POST-EVENT, and it does not wait.  NEXT-EVENT is called by the
+;;; thread that runs the event loop.  It removes the oldest event and
+;;; returns it, or it returns NIL if there is none after TIMEOUT seconds
+;;; or if a timer is due before that.
+
+(defgeneric clim3-ext:post-event (port event))
+
+(defgeneric clim3-ext:next-event (port &key timeout))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
 ;;; Generic function CALL-IN-EVENT-LOOP.
 ;;;
 ;;; Arrange for FUNCTION to be called without arguments in the thread

@@ -61,6 +61,9 @@
    #:window-event
    #:resize-event #:event-width #:event-height
    #:capture-lost-event
+   #:timer-event #:event-tag
+   #:timer #:schedule #:cancel
+   #:process-events
    #:focus-in-event #:focus-out-event
    #:focusable #:focus #:focused-zone
    #:focus-gained #:focus-lost
@@ -192,6 +195,7 @@
    #:attentive-p
    #:find-sensitive-zone
    #:refresh-pointer
+   #:event-queue #:post-event #:next-event
    #:focused-zone
    #:map-over-zones-at-position
    #:root-zone

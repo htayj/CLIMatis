@@ -23,6 +23,7 @@
    (:file "borders")
    (:file "tables")
    (:file "pointer")
+   (:file "timers")
    (:file "sensitivity")
    (:file "focus")
    (:file "stateful")

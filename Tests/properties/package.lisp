@@ -28,6 +28,7 @@
     children
     mailbox
     calls
+    timers
     keys
     events
     render

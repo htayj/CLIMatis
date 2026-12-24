@@ -17,7 +17,7 @@
   (loop with quiet = 0
         repeat 200
         until (>= quiet quiet-rounds)
-        do (if (zerop (clim3-sdl:process-events port :timeout 1/50))
+        do (if (zerop (clim3:process-events port :timeout 1/50))
                (incf quiet)
                (setf quiet 0))))
 
@@ -85,7 +85,7 @@
     (let ((state (make-window-state :zone zone :port port :entry entry)))
       (dolist (operation operations)
         (apply-window-operation state operation)
-        (clim3-sdl:process-events port)
+        (clim3:process-events port)
         (holds (null (sdl-window-difference zone port entry)))))))
 
 (defproperty sdl.windows-are-released
@@ -192,7 +192,7 @@
                                (and (typep event 'clim3:key-press-event)
                                     (equal (clim3:event-keystroke event) '(#\Escape))))
                              (logged))
-              do (clim3-sdl:process-events port :timeout 1/50)))
+              do (clim3:process-events port :timeout 1/50)))
       (holds (equalp (delete '() (mapcar #'sdl-event-contents (butlast (logged))))
                      (expected-sdl-events events))))))
 
@@ -260,7 +260,7 @@
       (clim3-sdl:inject-event zone port :key-press :scancode 41)
       (loop repeat 250
             until (equal (first *zone-log*) '(:key-press (#\Escape)))
-            do (clim3-sdl:process-events port :timeout 1/50))
+            do (clim3:process-events port :timeout 1/50))
       (let* ((log (reverse *zone-log*))
              (motions (remove :motion log :key #'first :test-not #'eq)))
         (holds (equal (remove :motion log :key #'first)

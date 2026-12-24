@@ -5,11 +5,7 @@
 ;;; The port.
 
 (defclass sdl-port (clim3-framebuffer:framebuffer-port)
-  ((%mailbox :initform (make-mailbox) :reader mailbox)
-   ;; The number of invocations of the event loop that are active.
-   (%loop-depth :initform 0 :accessor loop-depth)
-   ;; The time at which the event loop last asked for an event.
-   (%last-poll :initform 0 :accessor last-poll)))
+  ())
 
 (defclass sdl-zone-entry (clim3-framebuffer:zone-entry)
   ((%native :initform nil :accessor native)))
@@ -27,15 +23,6 @@
 	  (or (set-p "WAYLAND_DISPLAY") (set-p "DISPLAY")))
 	(library-available-p))))
 
-;;; The number of seconds without the event loop asking for an event
-;;; after which we consider that no thread is looking after the port.
-(defparameter *unattended-seconds* 3)
-
-(defun attended-p (port)
-  (and (plusp (loop-depth port))
-       (< (- (get-internal-real-time) (last-poll port))
-	  (* *unattended-seconds* internal-time-units-per-second))))
-
 (defmethod clim3-framebuffer:make-zone-entry ((port sdl-port) zone)
   (make-instance 'sdl-zone-entry :port port :zone zone))
 
@@ -51,8 +38,8 @@
 		(when abandoned-p
 		  (error 'sdl-error :message "the window is not wanted"))
 		(create-native-window driver "CLIM3" width height
-				      entry (mailbox port)
-				      (lambda () (attended-p port)))))
+				      entry (clim3-ext:event-queue port)
+				      (lambda () (clim3-framebuffer:attended-p port)))))
 	   (setf (native entry) native
 		 (clim3-framebuffer:width entry) width
 		 (clim3-framebuffer:height entry) height))
@@ -87,103 +74,6 @@
 (defmethod clim3-ext:standard-button-decoder
     ((port sdl-port) button-code modifiers)
   (decode-button button-code modifiers))
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;;;
-;;; Handling events.
-
-(defun connected-p (port entry)
-  (member entry (clim3-framebuffer:zone-entries port) :test #'eq))
-
-(defmethod clim3:call-in-event-loop ((port sdl-port) function)
-  (cond ((null (clim3-framebuffer:zone-entries port))
-	 nil)
-	(t
-	 (mailbox-push (mailbox port) (list :call nil function))
-	 t)))
-
-(defun dispatch-event (port event)
-  (destructuring-bind (kind entry &rest arguments) event
-    (when (or (eq kind :call) (connected-p port entry))
-      (ecase kind
-	(:call
-	 (destructuring-bind (function) arguments
-	   (funcall function)))
-	(:motion
-	 (destructuring-bind (hpos vpos &rest modifiers) arguments
-	   (apply #'clim3-framebuffer:handle-pointer-position
-		  entry hpos vpos modifiers)))
-	(:leave
-	 (clim3-framebuffer:handle-pointer-leave entry))
-	(:focus-in
-	 (clim3-framebuffer:handle-focus-in entry))
-	(:focus-out
-	 (clim3-framebuffer:handle-focus-out entry))
-	(:resize
-	 (destructuring-bind (width height) arguments
-	   (clim3-framebuffer:handle-resize entry width height)))
-	((:button-press :button-release)
-	 (destructuring-bind (button modifiers hpos vpos click-count) arguments
-	   (clim3-framebuffer:handle-pointer-position
-	    entry hpos vpos :modifiers modifiers)
-	   (funcall (if (eq kind :button-press)
-			#'clim3-framebuffer:handle-button-press
-			#'clim3-framebuffer:handle-button-release)
-		    entry button modifiers :click-count click-count)))
-	(:scroll
-	 (destructuring-bind (dx dy modifiers hpos vpos hsteps vsteps) arguments
-	   (clim3-framebuffer:handle-pointer-position
-	    entry hpos vpos :modifiers modifiers)
-	   (clim3-framebuffer:handle-scroll
-	    entry dx dy modifiers :hsteps hsteps :vsteps vsteps)))
-	(:key-press
-	 (destructuring-bind (key modifiers &key repeat-p) arguments
-	   (clim3-framebuffer:handle-key-press
-	    entry key modifiers :repeat-p repeat-p)))
-	(:key-release
-	 (destructuring-bind (key modifiers) arguments
-	   (clim3-framebuffer:handle-key-release entry key modifiers)))
-	((:close :closed)
-	 (clim3-framebuffer:handle-close-request entry))))))
-
-;;; The number of seconds to spend handling events before the windows
-;;; are updated.  Events can arrive faster than they are handled, so
-;;; waiting for the mailbox to be empty could take forever.
-(defparameter *batch-seconds* 1/100)
-
-;;; Bring the windows of PORT up to date, wait for at most TIMEOUT
-;;; seconds for an event, handle the events that have arrived for at
-;;; most *BATCH-SECONDS* seconds, and bring the windows up to date
-;;; again.  At least one event is handled if there is one, and events
-;;; that remain are left for the next call.  Return the number of events
-;;; handled.  The event loop consists of calling this function over and
-;;; over, and a program that has a loop of its own can call it from
-;;; there.
-(defun process-events (port &key (timeout 0))
-  (let ((clim3:*port* port)
-	(mailbox (mailbox port))
-	(count 0))
-    (clim3-framebuffer:update-entries port)
-    (setf (last-poll port) (get-internal-real-time))
-    (let* ((event (mailbox-pop mailbox :timeout timeout))
-	   (deadline (+ (get-internal-real-time)
-			(* *batch-seconds* internal-time-units-per-second))))
-      (loop until (null event)
-	    do (incf count)
-	       (dispatch-event port event)
-	       (setf (last-poll port) (get-internal-real-time))
-	       (setf event (if (< (last-poll port) deadline)
-			       (mailbox-pop mailbox)
-			       nil))))
-    (unless (zerop count)
-      (clim3-framebuffer:update-entries port))
-    count))
-
-(defmethod clim3:event-loop ((port sdl-port))
-  (incf (loop-depth port))
-  (unwind-protect
-       (loop (process-events port :timeout 1/2))
-    (decf (loop-depth port))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;

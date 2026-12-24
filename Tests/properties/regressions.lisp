@@ -46,6 +46,17 @@
 (define-regression calls.do-not-starve-the-display.pin-1
   calls.do-not-starve-the-display (3 0 20))
 
+(define-regression timers.match-a-model.late-and-repeating
+  timers.match-a-model
+  ((:schedule 1 1 nil) (:schedule 0 nil nil) (:advance 5) (:run 1000) (:run 1000)))
+
+(define-regression timers.match-a-model.exit
+  timers.match-a-model
+  ((:schedule 1 nil nil) (:schedule 1 nil nil) (:advance 1) (:run 0) (:run 1000)))
+
+(define-regression timers.match-a-model.client-is-gone
+  timers.match-a-model ((:schedule 0 1 t) (:detach) (:run 1000)))
+
 (define-regression pointer.disconnecting-leaves-the-zone.pin-1
   pointer.disconnecting-leaves-the-zone (:probe 0) ((:move 0 0)))
 

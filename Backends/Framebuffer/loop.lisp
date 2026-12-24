@@ -1,0 +1,151 @@
+(cl:in-package #:clim3-framebuffer)
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Events.
+;;;
+;;; The functions that other threads want to have called, and the events
+;;; of the window system, arrive in the mailbox of the port.  The second
+;;; element of an event is a zone entry.
+
+(defmethod clim3-ext:post-event ((port framebuffer-port) event)
+  (clim3-port:mailbox-push (clim3-ext:event-queue port) event))
+
+(defmethod clim3-ext:next-event ((port framebuffer-port) &key timeout)
+  (unless (null timeout)
+    (wait-for-event port timeout))
+  (clim3-port:mailbox-pop (clim3-ext:event-queue port)))
+
+(defmethod clim3:call-in-event-loop ((port framebuffer-port) function)
+  (cond ((null (zone-entries port))
+	 nil)
+	(t
+	 (clim3-ext:post-event port (list :call nil function))
+	 t)))
+
+;;; Wait until there is an event in the mailbox of PORT or a timer is due,
+;;; but not for more than TIMEOUT seconds.  A backend that has no thread
+;;; that puts events into the mailbox supplies a method that does so.
+(defgeneric wait-for-event (port timeout))
+
+(defmethod wait-for-event ((port framebuffer-port) timeout)
+  (clim3-port:mailbox-wait (clim3-ext:event-queue port) timeout))
+
+(defun dispatch-event (port event)
+  (destructuring-bind (kind entry &rest arguments) event
+    (when (or (eq kind :call) (member entry (zone-entries port) :test #'eq))
+      (ecase kind
+	(:call
+	 (destructuring-bind (function) arguments
+	   (funcall function)))
+	(:motion
+	 (destructuring-bind (hpos vpos &rest modifiers) arguments
+	   (apply #'handle-pointer-position
+		  entry hpos vpos modifiers)))
+	(:leave
+	 (handle-pointer-leave entry))
+	(:focus-in
+	 (handle-focus-in entry))
+	(:focus-out
+	 (handle-focus-out entry))
+	(:resize
+	 (destructuring-bind (width height) arguments
+	   (handle-resize entry width height)))
+	((:button-press :button-release)
+	 (destructuring-bind (button modifiers hpos vpos click-count) arguments
+	   (handle-pointer-position
+	    entry hpos vpos :modifiers modifiers)
+	   (funcall (if (eq kind :button-press)
+			#'handle-button-press
+			#'handle-button-release)
+		    entry button modifiers :click-count click-count)))
+	(:scroll
+	 (destructuring-bind (dx dy modifiers hpos vpos hsteps vsteps) arguments
+	   (handle-pointer-position
+	    entry hpos vpos :modifiers modifiers)
+	   (handle-scroll
+	    entry dx dy modifiers :hsteps hsteps :vsteps vsteps)))
+	(:key-press
+	 (destructuring-bind (key modifiers &key repeat-p) arguments
+	   (handle-key-press
+	    entry key modifiers :repeat-p repeat-p)))
+	(:key-release
+	 (destructuring-bind (key modifiers) arguments
+	   (handle-key-release entry key modifiers)))
+	(:expose
+	 (update-entry entry :force t))
+	((:close :closed)
+	 (handle-close-request entry))))))
+
+;;; Handle the oldest event of PORT.  Return false if there is none.
+(defun call-posted-function (port)
+  (let ((event (clim3-ext:next-event port)))
+    (cond ((null event)
+	   nil)
+	  (t
+	   (dispatch-event port event)
+	   t))))
+
+(defun connected-client-p (port client)
+  (or (not (clim3:zone-p client))
+      (eq (clim3-ext:parent (clim3-ext:root-zone client)) port)))
+
+(defun handle-timer (port timer)
+  (let ((client (clim3-port:client timer)))
+    (if (connected-client-p port client)
+	(clim3:handle-event
+	 client
+	 (make-instance 'clim3:timer-event
+	   :window (if (clim3:zone-p client)
+		       (values (clim3-ext:root-zone client))
+		       nil)
+	   :tag (clim3-port:tag timer)))
+	(clim3:cancel timer))))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; The event loop.
+
+;;; The number of seconds without the event loop asking for an event
+;;; after which we consider that no thread is looking after the port.
+(defparameter *unattended-seconds* 3)
+
+(defun attended-p (port)
+  (and (plusp (loop-depth port))
+       (< (- (get-internal-real-time) (last-poll port))
+	  (* *unattended-seconds* internal-time-units-per-second))))
+
+;;; The number of seconds to spend handling events before the windows
+;;; are updated.  Events can arrive faster than they are handled, so
+;;; waiting for the mailbox to be empty could take forever.
+(defparameter *batch-seconds* 1/100)
+
+;;; No event is taken out of the mailbox before the timers have been
+;;; handled, because it would be lost if one of them transferred control.
+;;; At least one event is handled if there is one.
+(defmethod clim3:process-events ((port framebuffer-port) &key (timeout 0))
+  (let ((clim3:*port* port)
+	(count 0))
+    (update-entries port)
+    (setf (last-poll port) (get-internal-real-time))
+    (wait-for-event port timeout)
+    (incf count (clim3-port:map-over-due-timers
+		 (lambda (timer) (handle-timer port timer))
+		 (clim3-ext:event-queue port)))
+    (loop with deadline = (+ (get-internal-real-time)
+			     (* *batch-seconds* internal-time-units-per-second))
+	  for event = (clim3-ext:next-event port)
+	  until (null event)
+	  do (incf count)
+	     (dispatch-event port event)
+	     (setf (last-poll port) (get-internal-real-time))
+	  until (>= (last-poll port) deadline))
+    (unless (zerop count)
+      (update-entries port))
+    count))
+
+(defmethod clim3:event-loop ((port framebuffer-port))
+  (incf (loop-depth port))
+  (unwind-protect
+       (loop (clim3:process-events port :timeout 1/2))
+    (decf (loop-depth port))))

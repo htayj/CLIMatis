@@ -20,14 +20,12 @@
 
 (defclass framebuffer-port (clim3:port)
   ((%zone-entries :initform '() :accessor zone-entries)
-   ;; The functions that are to be called by the event loop.  The
-   ;; oldest ones are in the first list, in the order in which they are
-   ;; to be called.  The others are in the second list, the most recent
-   ;; one first.  The lock protects both lists.
-   (%next-functions :initform '() :accessor next-functions)
-   (%posted-functions :initform '() :accessor posted-functions)
-   (%posted-functions-lock :initform (bt:make-lock "CLIM3 posted functions")
-			   :reader posted-functions-lock)))
+   (%mailbox :initform (clim3-port:make-mailbox)
+	     :reader clim3-ext:event-queue)
+   ;; The number of invocations of the event loop that are active.
+   (%loop-depth :initform 0 :accessor loop-depth)
+   ;; The time at which the event loop last asked for an event.
+   (%last-poll :initform 0 :accessor last-poll)))
 
 (defun call-with-clipped-area (thunk hpos vpos width height)
   (let* ((new-hpos (+ *hpos* hpos))
