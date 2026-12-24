@@ -50,7 +50,11 @@
     (let ((failures '()))
       (dolist (name (library-candidates))
 	(handler-case
-	    (progn (setf *library* (cffi:load-foreign-library name))
+	    ;; A thread that leaves the loader in the middle keeps its lock,
+	    ;; and then no thread can load anything.
+	    (progn (setf *library*
+			 (sb-sys:without-interrupts
+			   (cffi:load-foreign-library name)))
 		   (return))
 	  (cffi:load-foreign-library-error (condition)
 	    (push (format nil "~a: ~a" name condition) failures))))

@@ -19,7 +19,7 @@
     (unless (or (null driver) (clim3-sdl::driver-finished-p driver))
       (clim3-sdl::with-zeroed-event (event)
         (setf (cffi:mem-ref event :uint32 0) clim3-sdl::+event-quit+)
-        (clim3-sdl::sdl-push-event event))
+        (sb-sys:without-interrupts (clim3-sdl::sdl-push-event event)))
       (bt:join-thread (clim3-sdl::driver-thread driver)))))
 
 (defun wait-until (predicate &optional (seconds 20))
