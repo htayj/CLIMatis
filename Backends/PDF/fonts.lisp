@@ -224,15 +224,16 @@
 	   ;; The glyphs only exist as masks.
 	   (call-next-method))
 	  ((and (plusp (length text)) (text-visible-p instance baseline))
-	   (use-clip port)
-	   (use-ink port ink)
-	   (dolist (run (glyph-runs port instance text))
-	     (emit port "BT /F~d ~a Tf ~a Tm [~{~a~}] TJ ET"
-		   (object (run-font run)) (decimal (run-size run))
-		   (decimals (list 1 0 0 -1
-				   (+ *hpos* (run-hpos run))
-				   (+ baseline (run-vpos run))))
-		   (loop for (glyph . rest) on (reverse (run-elements run))
-			 collect glyph
-			 ;; Two adjacent numbers can not occur.
-			 when rest collect " ")))))))
+	   (let ((runs (glyph-runs port instance text)))
+	     (use-clip port)
+	     (use-ink port ink)
+	     (dolist (run runs)
+	       (emit port "BT /F~d ~a Tf ~a Tm [~{~a~}] TJ ET"
+		     (object (run-font run)) (decimal (run-size run))
+		     (decimals (list 1 0 0 -1
+				     (+ *hpos* (run-hpos run))
+				     (+ baseline (run-vpos run))))
+		     (loop for (glyph . rest) on (reverse (run-elements run))
+			   collect glyph
+			   ;; Two adjacent numbers can not occur.
+			   when rest collect " "))))))))
