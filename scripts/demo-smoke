@@ -1,0 +1,60 @@
+#!/usr/bin/env bash
+# Start the demo application in a real window, look at it, and quit it.
+# Run this as: nix develop -c scripts/headless scripts/demo-smoke
+set -euo pipefail
+
+if [ "${CLIM3_DISPLAY_SERVER:-}" != sdl ] || [ -z "${SWAYSOCK:-}" ]; then
+  echo "Run this under the private compositor: scripts/headless $0" >&2
+  exit 2
+fi
+
+root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)
+log=$(mktemp "${TMPDIR:-/tmp}/clim3-demo-smoke.XXXXXX")
+pid=
+cleanup() {
+  if [ -n "$pid" ]; then kill "$pid" 2> /dev/null || true; fi
+  rm -f "$log"
+}
+trap cleanup EXIT
+
+fail() {
+  echo "FAIL: $1"
+  tail -n 40 "$log"
+  exit 1
+}
+
+# Text is smooth, so a window that shows some has many colors.
+color_count() {
+  grim -t ppm - | tail -c +17 | od -An -v -tx1 -w3 | sort -u | wc -l
+}
+
+"$root/scripts/run" demo < /dev/null > "$log" 2>&1 &
+pid=$!
+
+colors=0
+for _ in $(seq 120); do
+  kill -0 "$pid" 2> /dev/null || fail "the demo ended before it was asked to"
+  colors=$(color_count)
+  [ "$colors" -lt 20 ] || break
+  sleep 0.5
+done
+[ "$colors" -ge 20 ] || fail "nothing is shown in the window"
+echo "The screen has $colors colors."
+if [ -n "${CLIM3_DEMO_SNAPSHOTS:-}" ]; then
+  mkdir -p "$CLIM3_DEMO_SNAPSHOTS"
+  grim "$CLIM3_DEMO_SNAPSHOTS/smoke.png"
+fi
+
+# The compositor has no keyboard until wtype adds one, and the window needs
+# some time to notice it.
+wtype -s 500 q -s 200
+for _ in $(seq 100); do
+  kill -0 "$pid" 2> /dev/null || break
+  sleep 0.2
+done
+kill -0 "$pid" 2> /dev/null && fail "the demo did not quit within 20 seconds"
+status=0
+wait "$pid" || status=$?
+pid=
+[ "$status" -eq 0 ] || fail "the demo ended with status $status"
+echo "PASS"

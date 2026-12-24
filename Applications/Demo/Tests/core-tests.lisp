@@ -1,0 +1,204 @@
+(cl:in-package #:clim3-demo-test)
+
+(in-suite :core)
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; A demo for testing the application.
+
+(defclass gem-zone (clim3:pile clim3:presentation) ())
+
+(defmethod clim3:highlight ((zone gem-zone)) nil)
+
+(defmethod clim3:unhighlight ((zone gem-zone)) nil)
+
+(clim3-demo:define-demo probe
+    ((%gem-zone :accessor gem-zone)
+     (%acquired :initform '() :accessor acquired))
+  :title "Probe"
+  :group :layout
+  :documentation "A demo for testing."
+  :commands (acquire signal-error break-zones)
+  :keystrokes (((#\a) (acquire clim3:?))
+	       ((#\f) signal-error)
+	       ((#\b) break-zones)))
+
+(clim3:define-command acquire ((number integer))
+  (push number (acquired (clim3-demo:current-demo))))
+
+(clim3:define-command signal-error ()
+  (error "This command~%always fails."))
+
+(defclass bad-zone (clim3:opaque) ())
+
+(defmethod clim3-ext:paint ((zone bad-zone))
+  (error "This zone can not be painted."))
+
+(clim3:define-command break-zones ()
+  (setf (clim3:children (gem-zone (clim3-demo:current-demo)))
+	(list (make-instance 'bad-zone :color (clim3:make-color 1 0 0)))))
+
+(defmethod clim3-demo:make-zone ((demo probe))
+  (setf (gem-zone demo)
+	(make-instance 'gem-zone
+	  :gem 42
+	  :children (list (clim3:opaque (clim3:make-color 1 0 0)))))
+  (clim3:hbox* (clim3:hbrick 100 (gem-zone demo)) (clim3:sponge)))
+
+(clim3-demo:define-demo unfinished () :group :games)
+
+(setf clim3-demo:*demos*
+      (remove 'probe (remove 'unfinished clim3-demo:*demos*)))
+
+(defmacro with-probe-demos (() &body body)
+  `(let ((clim3-demo:*demos*
+	   (append clim3-demo:*demos* '(probe unfinished))))
+     ,@body))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Input.
+
+;;; Moving the pointer across a clickable zone that is not active must
+;;; not change the button handler.
+(test inactive-clickable
+  (run-script 'probe
+	      `((:move 50 300)
+		(:call ,(lambda (demo)
+			  (declare (ignore demo))
+			  (is (eq clim3:*button-handler*
+				  clim3:*null-button-handler*))
+			  nil))
+		(:move 300 300)
+		(:press 1)
+		(:release 1)
+		(:call ,(lambda (demo)
+			  (declare (ignore demo))
+			  (is (eq clim3:*button-handler*
+				  clim3:*null-button-handler*))
+			  nil)))))
+
+(test argument-by-clicking
+  (run-script 'probe
+	      `((:key #\a)
+		(:click 50 300)
+		(:call ,(lambda (demo)
+			  (is (equal '(42) (acquired demo)))
+			  nil)))))
+
+;;; Escape gives up acquiring an argument, and otherwise leaves the
+;;; demo.
+(test escape
+  (run-script 'probe
+	      `((:key #\a)
+		(:key #\f)
+		(:key #\Esc)
+		(:call ,(lambda (demo)
+			  (is (typep demo 'probe))
+			  (is (null (acquired demo)))
+			  (is (null clim3-ext:*input-context*))
+			  nil))
+		(:key #\Esc)
+		(:call ,(lambda (demo) (is (null demo)) nil)))))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; The launcher.
+
+(test launcher
+  (run-script nil
+	      `((:snapshot "900x640")
+		(:call ,(lambda (demo)
+			  (is (null demo))
+			  (dolist (name clim3-demo:*demos*)
+			    (is (typep (find-action-zone
+					`(clim3-demo:start ,name))
+				       'clim3-gadgets:button)))
+			  nil))
+		(:resize 320 240)
+		(:snapshot "320x240")
+		(:resize 1600 1000)
+		(:snapshot "1600x1000")
+		(:resize 0 0)
+		(:resize 1 1))))
+
+(test probe-launch
+  (with-probe-demos ()
+    (check-launch 'probe)
+    (check-sizes 'probe)))
+
+(test back-button
+  (run-script 'probe
+	      `((:call ,(lambda (demo)
+			  (is (typep demo 'probe))
+			  (list (click-action 'clim3-demo:back))))
+		(:call ,(lambda (demo) (is (null demo)) nil)))))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Leaving the application.
+
+(defun check-exit (name &rest events)
+  (let ((port nil))
+    (is (null (nth-value 1 (run-script
+			    name
+			    `((:call ,(lambda (demo)
+					(declare (ignore demo))
+					(setf port *script-port*)
+					nil))
+			      ,@events)))))
+    (is (null (clim3-framebuffer:zone-entries port)))))
+
+(test quit-key (check-exit nil '(:key #\q)))
+
+(test quit-button
+  (check-exit nil `(:call ,(lambda (demo)
+			     (declare (ignore demo))
+			     (list (click-action 'clim3-demo:quit))))))
+
+(test close-launcher (check-exit nil '(:close)))
+
+(test close-demo (check-exit 'probe '(:move 50 300) '(:close)))
+
+(test close-while-acquiring (check-exit 'probe '(:key #\a) '(:close)))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Errors.
+
+(defun run-with-errors (name events)
+  (let ((*error-output* (make-broadcast-stream)))
+    (nth-value 1 (run-script name events :catch-errors t))))
+
+(test error-in-command
+  (is (eq :end-of-script
+	  (run-with-errors
+	   'probe
+	   `((:key #\f)
+	     (:snapshot "error")
+	     (:key #\a)
+	     (:click 50 300)
+	     (:call ,(lambda (demo)
+		       (is (equal '(42) (acquired demo)))
+		       nil)))))))
+
+(test error-in-zone
+  (is (eq :end-of-script
+	  (run-with-errors
+	   'probe
+	   `((:key #\b)
+	     (:call ,(lambda (demo) (is (null demo)) nil)))))))
+
+(test error-in-start
+  (with-probe-demos ()
+    (is (eq :end-of-script
+	    (run-with-errors
+	     nil
+	     `((:call ,(lambda (demo)
+			 (declare (ignore demo))
+			 (list (click-action
+				'(clim3-demo:start unfinished)))))
+	       (:call ,(lambda (demo) (is (null demo)) nil))))))))
+
+(test errors-reach-the-tests
+  (signals error (run-script 'probe '((:key #\f)))))

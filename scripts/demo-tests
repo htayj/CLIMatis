@@ -1,0 +1,80 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+usage() {
+  cat <<'USAGE'
+Usage: scripts/demo-tests [--demo NAME]
+
+Compiles the clim3-demo and clim3-demo-test systems from this checkout and
+runs the tests, without a display. The suites run in parallel, at most
+CLIM3_DEMO_JOBS (4 if it is not set) at a time. Exits nonzero on a warning in one of these
+systems or a failure.
+
+  --demo NAME   run only the tests of this demo, or of the application itself
+                if NAME is core
+
+If CLIM3_DEMO_SNAPSHOTS is the name of a directory, the tests write PNG images
+of the demos to it.
+USAGE
+}
+
+only=
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --demo)
+      [ $# -ge 2 ] || { usage >&2; exit 2; }
+      only=$2
+      shift 2 ;;
+    -h|--help) usage; exit 0 ;;
+    *) usage >&2; exit 2 ;;
+  esac
+done
+
+if [ "${CLIM3_DEVSHELL:-}" != 1 ]; then
+  echo "Run this through the flake: nix develop -c $0" >&2
+  exit 2
+fi
+
+root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)
+unset DISPLAY WAYLAND_DISPLAY CLIM3_DEMO_SUITE
+logs=$(mktemp -d "${TMPDIR:-/tmp}/clim3-demo-tests.XXXXXX")
+trap 'rm -rf "$logs"' EXIT
+
+run_lisp() {
+  sbcl --noinform --no-sysinit --no-userinit --non-interactive \
+    --load "$root/scripts/run-demo-tests.lisp"
+}
+
+if ! run_lisp > "$logs/build" 2>&1; then
+  tail -n 80 "$logs/build"
+  echo "FAIL: the demo systems did not build without warnings"
+  exit 1
+fi
+
+read -ra suites <<< "$(sed -n 's/^SUITES //p' "$logs/build")"
+[ -z "$only" ] || suites=("$only")
+
+run_suite() {
+  if CLIM3_DEMO_SUITE=$1 run_lisp > "$logs/$1.log" 2>&1; then
+    : > "$logs/$1.passed"
+  fi
+}
+
+for suite in "${suites[@]}"; do
+  while [ "$(jobs -rp | wc -l)" -ge "${CLIM3_DEMO_JOBS:-4}" ]; do wait -n || true; done
+  run_suite "$suite" &
+done
+wait
+
+failed=()
+for suite in "${suites[@]}"; do
+  cat "$logs/$suite.log"
+  echo
+  [ -e "$logs/$suite.passed" ] || failed+=("$suite")
+done
+if [ ${#failed[@]} -eq 0 ]; then
+  echo "PASS: ${suites[*]}"
+else
+  echo "FAIL: ${failed[*]}"
+  exit 1
+fi
