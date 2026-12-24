@@ -168,6 +168,48 @@
   (lambda (name)
     (string-downcase (remove #\Space name))))
 
+(define-planted-defect color.contrasting-colors-start-again
+    (:suite :clim3.properties.color :function clim3:contrasting-colors)
+  (lambda (count)
+    (loop with colors = (call-original 7)
+          for i from 0 below count
+          collect (nth (mod i 7) colors))))
+
+(define-planted-defect tiles.copies-stay-where-the-window-is
+    (:suite :clim3.properties.tiles
+     :method (clim3-ext:call-with-zone (clim3-port:clipping-port t t)))
+  (lambda (port thunk zone)
+    (let ((hpos clim3-framebuffer::*zone-hpos*)
+          (vpos clim3-framebuffer::*zone-vpos*))
+      (call-original port
+                     (lambda ()
+                       (let ((clim3-framebuffer::*zone-hpos* hpos)
+                             (clim3-framebuffer::*zone-vpos* vpos))
+                         (funcall thunk)))
+                     zone))))
+
+(define-planted-defect tiles.position-is-ignored
+    (:suite :clim3.properties.tiles :function clim3:tile)
+  (lambda (pixels &rest arguments)
+    (declare (ignore arguments))
+    (call-original pixels)))
+
+(define-planted-defect image-files.any-size-is-accepted
+    (:suite :clim3.properties.image-files :function clim3-image-files:check-size)
+  (constantly nil))
+
+(define-planted-defect image-files.first-row-has-no-filter
+    (:suite :clim3.properties.image-files :function clim3-image-files::remove-filter)
+  (lambda (filter row above pixel-size)
+    (unless (every #'zerop above)
+      (call-original filter row above pixel-size))))
+
+(define-planted-defect pixels.everything-is-opaque
+    (:suite :clim3.properties.pixels :function clim3-framebuffer::solve-opacity)
+  (lambda (on-black on-white)
+    (declare (ignore on-white))
+    (logior #xff000000 on-black)))
+
 (define-planted-defect path.curves-are-single-lines
     (:suite :clim3.properties.path :function clim3-rendering::lines-per-curve)
   (lambda (&rest arguments)
@@ -202,6 +244,24 @@
   (lambda (path filled-p line-style)
     (declare (ignore filled-p))
     (call-original path t line-style)))
+
+(define-planted-defect pdf.tiles-stay-at-the-corner-of-the-page
+    (:suite :clim3.properties.pdf :function clim3-pdf::pattern-matrix)
+  (lambda (port tile)
+    (let ((clim3-port:*zone-hpos* 0)
+          (clim3-port:*zone-vpos* 0))
+      (call-original port tile))))
+
+(define-planted-defect pdf.glyphs-have-the-widths-of-the-font
+    (:suite :clim3.properties.pdf :function clim3-pdf::positioned-glyphs)
+  (lambda (font instance size text)
+    (remove #\< (call-original font instance size text)
+            :key (lambda (element) (char element 0)) :test-not #'char=)))
+
+(define-planted-defect placement.positions-are-rounded-down
+    (:suite :clim3.properties.placement :function clim3-text::aligned-position)
+  (lambda (coordinate offset)
+    (values (floor (- coordinate offset)))))
 
 (define-planted-defect stroke.curves-move-only-with-the-line-before
     (:suite :clim3.properties.stroke :function clim3-rendering::linear-shift)

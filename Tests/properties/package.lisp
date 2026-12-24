@@ -35,10 +35,14 @@
     render
     drawing
     color
+    tiles
+    image-files
+    pixels
     path
     stroke
     transformation
     figures
+    placement
     borders
     tables
     pointer
@@ -62,5 +66,6 @@
     text
     edit
     transcript
+    pdf
     sdl
     connection))

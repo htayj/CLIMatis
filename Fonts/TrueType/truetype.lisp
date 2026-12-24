@@ -221,6 +221,10 @@
        :ascender (floor (* (- (zpb-ttf:ascender font-loader)) factor))
        :descender (ceiling (* (- (zpb-ttf:descender font-loader)) factor)))))
 
+;;; Return the size of FONT-INSTANCE in pixels.
+(defun pixel-size (font-instance)
+  (/ (* (size font-instance) *screen-resolution*) +points-per-inch+))
+
 (defun find-glyph-instance (font-instance character)
   (let* ((font-loader (font-loader font-instance))
 	 (glyph (zpb-ttf:find-glyph character font-loader)))

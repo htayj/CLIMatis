@@ -16,7 +16,7 @@
    #:table #:item-list
    #:vtree #:htree #:insert-zone #:delete-zone #:zone-count
    #:find-zone #:offset
-   #:bboard #:bboard*
+   #:bboard #:bboard* #:at
    #:wrap #:border
    #:hsnug #:vsnug
    #:pile #:pile*
@@ -30,11 +30,15 @@
    #:+blue+ #:+yellow+ #:+cyan+ #:+magenta+ #:+orange+
    #:pixel #:opacity
    #:ink #:ink-argb #:argb-ink
+   #:tile #:hatch
+   #:contrasting-colors #:contrasting-dashes
    #:monochrome
    #:opaque
    #:translucent #:lighten #:darken
    #:masked #:opacities
    #:image #:pixels
+   #:read-image #:write-image #:image-file-error
+   #:zone-pixels
    #:figure #:figure-contains-p
    #:line #:polyline #:polygon #:rectangle #:ellipse #:circle #:arrow
    #:connect #:disconnect
@@ -324,5 +328,6 @@
    #:call-with-text-color
    #:call-with-output-as-zone
    #:register-font-family
+   #:register-image-reader #:*maximum-image-size* #:image-source #:cause
    #:*command-table*
    ))

@@ -2,6 +2,11 @@
 
 (defpackage #:clim3-framebuffer
   (:use #:common-lisp)
+  (:import-from #:clim3-port
+		#:*hpos* #:*vpos* #:*hstart* #:*vstart* #:*hend* #:*vend*
+		#:*zone-hpos* #:*zone-vpos*
+		#:call-with-clipped-area #:with-entire-array
+		#:layout-visible-zones #:connected-port)
   (:export
    #:framebuffer-port
    #:zone-entries
