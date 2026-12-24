@@ -62,6 +62,10 @@
 	      (minusp scaled) whole (zerop rest)
 	      (string-right-trim "0" (format nil "~4,'0d" rest))))))
 
+;;; The same with 10 digits, for the unit of a font.
+(defun exact-decimal (number)
+  (format nil "0.~10,'0d" (round (* (expt 10 10) number))))
+
 (defun decimals (numbers)
   (format nil "~{~a~^ ~}" (mapcar #'decimal numbers)))
 

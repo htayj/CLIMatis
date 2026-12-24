@@ -121,12 +121,27 @@
 	      (multiple-value-bind (left right) (text-ink-extents font string)
 		(list width (max 0 (- left)) (max 0 (- right width))))))))
 
+;;; Return a list like CHARACTER-METRICS does for the character at INDEX in
+;;; STRING.  The ink of a cluster belongs to its first character.
+(defun character-metrics-at (metrics string index)
+  (cond ((not (clim3-characters:boundary-p string index))
+	 (list 0 0 0))
+	((= (clim3-characters:next-boundary string index) (1+ index))
+	 (character-metrics metrics (char string index)))
+	(t
+	 (let ((cluster (subseq string index
+				(clim3-characters:next-boundary string index)))
+	       (font (font metrics)))
+	   (multiple-value-bind (left right) (text-ink-extents font cluster)
+	     (let ((width (text-width font cluster)))
+	       (list width (max 0 (- left)) (max 0 (- right width)))))))))
+
 (defun measure-word (metrics word)
   (let* ((length (length word))
 	 (positions (text-positions
 		     (font metrics) (concatenate 'string " " word " "))))
     (destructuring-bind (first-width left-overhang right-overhang)
-	(character-metrics metrics (char word 0))
+	(character-metrics-at metrics word 0)
       (declare (ignore right-overhang))
       (let ((left (- (aref positions 2) first-width))
 	    (right (aref positions (1+ length))))
@@ -135,8 +150,10 @@
 	 :width (- right left)
 	 :trail (- (aref positions (+ length 2)) right)
 	 :left-overhang left-overhang
-	 :right-overhang (third (character-metrics
-				 metrics (char word (1- length)))))))))
+	 :right-overhang (third (character-metrics-at
+				 metrics word
+				 (clim3-characters:previous-boundary
+				  word length))))))))
 
 (defun word-metrics (metrics word)
   (let ((table (known-words metrics)))
@@ -144,6 +161,14 @@
 	(progn (when (>= (hash-table-count table) *maximum-known-words*)
 		 (clrhash table))
 	       (setf (gethash word table) (measure-word metrics word))))))
+
+;;; Return the distance that the pen moves between two characters, neither of
+;;; which is a space, in addition to the width of each.
+(defun space-between (metrics char1 char2)
+  (let* ((font (font metrics))
+	 (positions (text-positions font (coerce (list char1 char2) 'string))))
+    (- (aref positions 2) (aref positions 1)
+       (first (character-metrics metrics char2)))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;

@@ -21,6 +21,10 @@
            #:space-width
            #:next-space-width
            #:character-metrics
+           #:character-metrics-at
+           #:space-between
+           #:foreign-p
+           #:has-character-p
            #:word-metrics
            #:word-lead
            #:word-width

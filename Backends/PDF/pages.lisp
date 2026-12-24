@@ -34,7 +34,9 @@
       "<< /ProcSet [/PDF /Text /ImageC /ImageB] /Font << ~{~a~^ ~} >> ~
        /XObject << ~{~a~^ ~} >> /Pattern << ~{~a~^ ~} >> ~
        /ExtGState << ~{~a~^ ~} >> >>"
-      (entries "F" (fonts port) #'object)
+      (append (entries "F" (fonts port) #'object)
+	      (loop for font in (drawn-fonts port)
+		    collect (format nil "/F~d ~:*~d 0 R" (object font))))
       (entries "I" (images port))
       (entries "P" (patterns port))
       (entries "G" (opacities port)))))
@@ -42,6 +44,8 @@
 (defun write-document (port title stream)
   (loop for font being the hash-values of (fonts port)
 	do (define-font port font))
+  (loop for font in (drawn-fonts port)
+	do (define-drawn-font port font))
   (define-resources port)
   (define-object (objects port) (page-tree port)
     "<< /Type /Pages /Count ~d /Kids [~{~d 0 R~^ ~}] >>"

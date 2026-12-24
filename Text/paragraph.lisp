@@ -7,7 +7,8 @@
 ;;; A paragraph is a row that shows its contents on as many lines as it
 ;;; takes for them to fit in its width.  A line ends at a newline, or
 ;;; before a word that does not fit.  The spaces before that word are not
-;;; shown.  A word that is wider than the paragraph is broken between two
+;;; shown.  Chinese and Japanese have no spaces, so that most of their
+;;; characters are words.  See CLIM3-CHARACTERS:BREAK-ALLOWED-P.  A word that is wider than the paragraph is broken between two
 ;;; characters.  A zone in the contents counts as a character of a word.
 ;;;
 ;;; An index is a number of characters and zones, counted from the
@@ -147,6 +148,8 @@
 	;; blank as long as it only has spaces.
 	(start nil) (origin 0) (left 0) (right 0) (ascent 0) (depth 0) (blank-p nil)
 	(line-start-p t)
+	;; The character before INDEX, or NIL if it is a space or not a character.
+	(previous nil)
 	(metrics nil) (style-ascent 0) (style-depth 0))
     (declare (fixnum count index pen origin left right ascent depth
 		     style-ascent style-depth))
@@ -175,7 +178,8 @@
 	       (unless (null start)
 		 (finish-word))
 	       (push count breaks)
-	       (setf line-start-p t))
+	       (setf line-start-p t
+		     previous nil))
 	     (add-zone (zone)
 	       (multiple-value-bind (width ascent depth) (item-dimensions zone)
 		 (when (null start)
@@ -183,6 +187,7 @@
 		 (setf blank-p nil)
 		 (incf pen width)
 		 (extend-word pen ascent depth)
+		 (setf previous nil)
 		 (incf index)))
 	     (add-spaces (width length)
 	       (cond (line-start-p
@@ -192,6 +197,7 @@
 		      (finish-word)))
 	       (incf pen width)
 	       (incf index length)
+	       (setf previous nil)
 	       (unless (null start)
 		 (extend-word pen style-ascent style-depth)))
 	     (add-word (word lead)
@@ -206,6 +212,39 @@
 		 (setf pen (+ position (clim3-fonts:word-width word)))
 		 (extend-word (+ pen (clim3-fonts:word-right-overhang word))
 			      style-ascent style-depth)))
+	     ;; Add the characters of STRING from START to END, none of which
+	     ;; is a space.  Return the dimensions of the last word.
+	     (add-solid-chars (string start end after-space-p)
+	       (declare (type (simple-array character (*)) string)
+			(fixnum start end))
+	       (when (and (not (null previous))
+			  (clim3-characters:break-allowed-p
+			   previous (schar string start)))
+		 (finish-word))
+	       (loop
+		 with lead = nil
+		 do
+		 (let* ((next (or (loop for i from (1+ start) below end
+					when (clim3-characters:break-allowed-p
+					      (schar string (1- i))
+					      (schar string i))
+					  return i)
+				  end))
+			(word (clim3-fonts:word-metrics
+			       metrics (subseq string start next))))
+		   (declare (fixnum next))
+		   (add-word word (cond (lead)
+					(after-space-p
+					 (clim3-fonts:word-lead word))
+					(t 0)))
+		   (incf index (- next start))
+		   (setf previous (schar string (1- next)))
+		   (when (= next end)
+		     (return word))
+		   (finish-word)
+		   (setf lead (clim3-fonts:space-between
+			       metrics previous (schar string next))
+			 start next))))
 	     ;; Add the characters of STRING from START to END, none of
 	     ;; which is a newline.
 	     (add-chars (string start end)
@@ -230,13 +269,8 @@
 				     (* (1- length) (clim3-fonts:next-space-width metrics)))
 				  length))
 				(t
-				 (setf word (clim3-fonts:word-metrics
-					     metrics (subseq string start next)))
-				 (add-word word
-					   (if after-space-p
-					       (clim3-fonts:word-lead word)
-					       0))
-				 (incf index length)))
+				 (setf word (add-solid-chars
+					     string start next after-space-p))))
 			  (setf after-space-p space-p
 				start next)))))
       (loop for item across (items paragraph)
@@ -328,11 +362,10 @@
 		   with positions = (clim3-fonts:text-positions
 					    (clim3-ext:text-style-font port style)
 					    string)
-		   for char across string
-		   for j from 1
+		   for j from 1 to (length string)
 		   for right = (+ pen (aref positions j))
 		   do (destructuring-bind (width left-overhang right-overhang)
-			  (clim3-fonts:character-metrics metrics char)
+			  (clim3-fonts:character-metrics-at metrics string (1- j))
 			(let ((origin (- right width)))
 			  (if ink-p
 			      (add origin
@@ -418,6 +451,11 @@
 		    paragraph start end)
     characters))
 
+;;; CHARACTERS is what CHARACTERS-BETWEEN returned.
+(defun combining-at-p (characters index)
+  (let ((char (aref characters index)))
+    (and (not (null char)) (clim3-characters:combining-p char))))
+
 ;;; Call FUNCTION with each line that is filled by a part of WORD, which
 ;;; does not fit on a line.  Return true if there is something left of the
 ;;; word, and then also its index, its left and its right edge, and where
@@ -441,7 +479,8 @@
 	  (loop while (< to count)
 		do (let ((new-left (min left (aref lefts to)))
 			 (new-right (max right (aref rights to))))
-		     (when (> (- new-right new-left) width)
+		     (when (and (> (- new-right new-left) width)
+				(not (combining-at-p characters to)))
 		       (funcall function
 				(+ start from) (+ start to)
 				(- right left) (- new-right new-left)
@@ -589,7 +628,10 @@
 		   (when (eql (aref characters i) #\Space)
 		     (incf spaces)))
 	  (loop for i from 0 below count
-		do (setf (aref shifts i) (floor (* excess i) (1- count))))))
+		do (setf (aref shifts i) (floor (* excess i) (1- count)))))
+      (loop for i from 1 below count
+	    do (when (combining-at-p characters i)
+		 (setf (aref shifts i) (aref shifts (1- i))))))
     shifts))
 
 ;;; Return the width in pixels of the line from START to END, the position of
@@ -770,6 +812,7 @@
 	   (start (line-start line))
 	   (rights (nth-value 1 (character-edges
 				 paragraph start (line-end line) nil)))
+	   (characters (characters-between paragraph start (line-end line)))
 	   (hpos (- (* hpos clim3-ext:*scale*) (line-hpos line))))
       (+ start
 	 (or (loop for left = 0 then right
@@ -778,6 +821,7 @@
 		   for right = (- natural-right
 				  (line-shift line (min (+ start offset 1)
 							(1- (line-end line)))))
-		   when (< (* 2 hpos) (+ left right))
+		   when (and (< (* 2 hpos) (+ left right))
+			     (not (combining-at-p characters offset)))
 		     return offset)
 	     (length rights))))))

@@ -10,6 +10,7 @@
 	       :clim3-command
 	       :clim3-layout
 	       :clim3-text
+	       :clim3-characters
 	       :clim3-edit
 	       :clim3-graphics)
   :serial t

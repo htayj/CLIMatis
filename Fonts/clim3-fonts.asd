@@ -3,6 +3,8 @@
 (defsystem :clim3-fonts
   :depends-on (:climatis-packages
 	       :clim3-text-style
+	       :clim3-characters
+	       :clim3-outline
 	       :mf
 	       :camfer
 	       :clim3-icons
@@ -10,4 +12,6 @@
   :serial t
   :components
   ((:file "packages")
+   (:file "fontconfig")
+   (:file "fallback")
    (:file "fonts")))

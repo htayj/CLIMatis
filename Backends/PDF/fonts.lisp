@@ -52,26 +52,28 @@
 			     (or (zpb-ttf:postscript-name loader) ""))))
     (if (string= name "") "Unnamed" name)))
 
-;;; Return the data of a stream that maps the indices of glyphs to
-;;; characters, so that a reader can search and copy text.
-(defun character-map (indices characters)
+;;; Return the data of a stream that maps the indices of glyphs, which have
+;;; DIGITS hexadecimal digits, to characters, so that a reader can search and
+;;; copy text.
+(defun character-map (indices characters &optional (digits 4))
   (with-output-to-string (stream)
     (format stream "/CIDInit /ProcSet findresource begin~%~
 		    12 dict begin~%begincmap~%~
 		    /CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) ~
 		    /Supplement 0 >> def~%~
 		    /CMapName /Adobe-Identity-UCS def~%/CMapType 2 def~%~
-		    1 begincodespacerange~%<0000> <FFFF>~%~
-		    endcodespacerange~%")
+		    1 begincodespacerange~%<~v,'0x> <~x>~%~
+		    endcodespacerange~%"
+	    digits 0 (1- (expt 16 digits)))
     ;; A section can not have more than 100 lines.
     (loop while indices
 	  do (let ((section (loop repeat 100
 				  while indices collect (pop indices))))
 	       (format stream "~d beginbfchar~%~
-			       ~:{<~4,'0x> <~{~4,'0x~}>~%~}endbfchar~%"
+			       ~:{<~v,'0x> <~{~4,'0x~}>~%~}endbfchar~%"
 		       (length section)
 		       (loop for index in section
-			     collect (list index
+			     collect (list digits index
 					   (utf-16 (string
 						    (gethash index
 							     characters))))))))
@@ -138,30 +140,75 @@
 ;;;
 ;;; Painting text.
 
-;;; Return the elements of an array for the operator TJ, which shows
-;;; glyphs and moves between them.  The glyphs are where a port that paints
-;;; pixels has them, although the width of a glyph is then rounded.
-(defun positioned-glyphs (font instance size text)
-  (let ((loader (loader font))
-	(pen 0)
-	(i 0)
-	(result '()))
+;;; A string consists of runs.  The glyphs of a run are from the same font,
+;;; have the same size, and are on the same line.
+(defstruct (glyph-run (:copier nil) (:conc-name run-))
+  ;; An instance of FONT or of DRAWN-FONT.
+  font size
+  ;; Where the first glyph is, relative to the text.
+  hpos vpos
+  ;; Where the next glyph would be if nothing moved it.
+  pen
+  ;; In reverse, the elements of an array for the operator TJ, which shows
+  ;; glyphs and moves between them.
+  (elements '()))
+
+;;; Return the font, the code as a string, and the width in thousandths of
+;;; the size, of the glyph that shows CHAR.
+(defun glyph-code (port instance glyph char)
+  (let ((own (clim3-truetype:glyph glyph)))
+    (if (or (null own) (zerop (zpb-ttf:font-index own)))
+	(multiple-value-bind (font code width)
+	    (drawn-glyph port instance glyph char)
+	  (values font (format nil "<~2,'0x>" code) width))
+	(let* ((loader (clim3-truetype:font-loader instance))
+	       (font (ensure-font port loader))
+	       (index (zpb-ttf:font-index own)))
+	  (unless (gethash index (characters font))
+	    (setf (gethash index (characters font)) char))
+	  (values font (format nil "<~4,'0x>" index)
+		  (glyph-width loader own))))))
+
+;;; A character that is shown by the glyph before it has a glyph without
+;;; anything in it.
+(defun hidden-glyph-p (glyph)
+  (and (null (clim3-truetype:glyph glyph))
+       (not (clim3-fonts:foreign-p glyph))))
+
+;;; Return a list of runs.  The glyphs are where a port that paints pixels has
+;;; them, although the width of a glyph is then rounded.
+(defun glyph-runs (port instance text)
+  (let ((runs '())
+	(i 0))
     (clim3-fonts:map-over-glyphs
-     (lambda (glyph-instance origin next-pen)
-       (declare (ignore glyph-instance next-pen))
-       (let* ((character (char text i))
-	      (glyph (zpb-ttf:find-glyph character loader))
-	      (index (zpb-ttf:font-index glyph))
-	      (distance (/ (* 1000 (- pen origin)) size)))
+     (lambda (glyph origin next-pen)
+       (declare (ignore next-pen))
+       (let ((char (char text i))
+	     (hpos (+ origin (clim3-truetype:hshift glyph)))
+	     (vpos (clim3-truetype:vshift glyph))
+	     (size (if (clim3-fonts:foreign-p glyph)
+		       (clim3-truetype:pixel-size glyph)
+		       (clim3-truetype:pixel-size instance)))
+	     (run (first runs)))
 	 (incf i)
-	 (unless (gethash index (characters font))
-	   (setf (gethash index (characters font)) character))
-	 (unless (string= (decimal distance) "0")
-	   (push (decimal distance) result))
-	 (push (format nil "<~4,'0x>" index) result)
-	 (setf pen (+ origin (/ (* size (glyph-width loader glyph)) 1000)))))
+	 (unless (hidden-glyph-p glyph)
+	   (multiple-value-bind (font code width)
+	       (glyph-code port instance glyph
+			   (or (clim3-truetype:composed glyph) char))
+	     (unless (and (not (null run))
+			  (eq font (run-font run))
+			  (= size (run-size run))
+			  (= vpos (run-vpos run)))
+	       (setf run (make-glyph-run :font font :size size
+					 :hpos hpos :vpos vpos :pen hpos))
+	       (push run runs))
+	     (let ((distance (decimal (/ (* 1000 (- (run-pen run) hpos)) size))))
+	       (unless (string= distance "0")
+		 (push distance (run-elements run))))
+	     (push code (run-elements run))
+	     (setf (run-pen run) (+ hpos (/ (* size width) 1000)))))))
      instance text)
-    (nreverse result)))
+    (reverse runs)))
 
 ;;; Text that is clipped entirely, such as a line that is on another page,
 ;;; would still be found by a reader that searches the page.
@@ -177,15 +224,15 @@
 	   ;; The glyphs only exist as masks.
 	   (call-next-method))
 	  ((and (plusp (length text)) (text-visible-p instance baseline))
-	   (let* ((font (ensure-font port (clim3-truetype:font-loader instance)))
-		  (size (clim3-truetype:pixel-size instance))
-		  (glyphs (positioned-glyphs font instance size text)))
-	     (use-clip port)
-	     (use-ink port ink)
+	   (use-clip port)
+	   (use-ink port ink)
+	   (dolist (run (glyph-runs port instance text))
 	     (emit port "BT /F~d ~a Tf ~a Tm [~{~a~}] TJ ET"
-		   (object font) (decimal size)
-		   (decimals (list 1 0 0 -1 *hpos* baseline))
-		   (loop for (glyph . rest) on glyphs
+		   (object (run-font run)) (decimal (run-size run))
+		   (decimals (list 1 0 0 -1
+				   (+ *hpos* (run-hpos run))
+				   (+ baseline (run-vpos run))))
+		   (loop for (glyph . rest) on (reverse (run-elements run))
 			 collect glyph
 			 ;; Two adjacent numbers can not occur.
 			 when rest collect " ")))))))

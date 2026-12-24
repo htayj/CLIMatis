@@ -25,6 +25,11 @@
    ;; looks like to a number.  The name of a resource is a letter that
    ;; stands for the category followed by the number of its object.
    (%fonts :initform (make-hash-table :test #'equal) :reader fonts)
+   ;; The fonts with the glyphs that the fonts of the text styles do not have.
+   ;; See GLYPH-CODE.
+   (%drawn-fonts :initform '() :accessor drawn-fonts)
+   (%drawn-glyphs :initform (make-hash-table :test #'equal)
+		  :reader drawn-glyphs)
    (%images :initform (make-hash-table :test #'equal) :reader images)
    (%patterns :initform (make-hash-table :test #'equal) :reader patterns)
    (%opacities :initform (make-hash-table :test #'equal) :reader opacities)
