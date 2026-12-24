@@ -68,6 +68,10 @@
    (%field-color
     :initarg :field-color
     :accessor field-color)
+   ;; The same for text that the user can only read and copy.
+   (%read-only-color
+    :initarg :read-only-color
+    :accessor read-only-color)
    (%prompt-color
     :initarg :prompt-color
     :accessor prompt-color)

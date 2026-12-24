@@ -1152,3 +1152,37 @@
     (let ((zone (shown-focus entry)))
       (when (and zone (clim3:accepts-text-p zone))
         (call-original entry text)))))
+
+(define-planted-defect editors.the-caret-leaves-the-view
+    (:suite :clim3.properties.editors
+     :method (clim3-gadgets::reveal-caret (clim3-gadgets:text-editor)))
+  (constantly nil))
+
+(define-planted-defect editors.the-goal-is-forgotten
+    (:suite :clim3.properties.editors :function clim3-gadgets::move-vertically)
+  (lambda (control count)
+    (clim3-edit:end-command-sequence (clim3-gadgets::buffer control))
+    (call-original control count)))
+
+(define-planted-defect editors.all-lines-are-replaced
+    (:suite :clim3.properties.editors :function clim3-gadgets::replace-lines)
+  (lambda (control start old-end new-end)
+    (declare (ignore start old-end new-end))
+    (call-original control 0 0
+                   (clim3-edit:line-count (clim3-gadgets::buffer control)))
+    (let ((rows (clim3-gadgets::rows control))
+          (count (clim3-edit:line-count (clim3-gadgets::buffer control))))
+      (loop until (= count (clim3:zone-count rows))
+            do (clim3:delete-zone rows count)))))
+
+(define-planted-defect editors.a-wider-line-keeps-its-size
+    (:suite :clim3.properties.editors :function clim3-gadgets::set-line-chars)
+  (lambda (line chars)
+    (setf (clim3-gadgets::chars line) chars)))
+
+(define-planted-defect editors.the-view-follows-the-end-of-the-selection
+    (:suite :clim3.properties.editors
+     :method (clim3-gadgets::reveal-caret (clim3-gadgets:text-editor)))
+  (lambda (control &optional position)
+    (declare (ignore position))
+    (call-original control)))

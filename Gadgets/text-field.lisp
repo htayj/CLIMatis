@@ -11,7 +11,7 @@
 (defun background-of-text (control)
   (if (editable-p control)
       (field-color *theme*)
-      (background-color *theme*)))
+      (read-only-color *theme*)))
 
 (defun frame-of-text (control)
   (cond ((not (null (wrong-marks control)))
@@ -118,7 +118,8 @@
   (field-line control))
 
 ;;; This happens when the line is laid out.
-(defmethod reveal-caret ((control text-field))
+(defmethod reveal-caret ((control text-field) &optional position)
+  (declare (ignore position))
   nil)
 
 (defparameter *hidden-char* (code-char #x2022))

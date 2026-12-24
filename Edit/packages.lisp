@@ -25,6 +25,7 @@
    #:forget-history
    #:end-command-sequence
    #:call-as-command
+   #:command-kind #:previous-command-kind
    #:*read-only-p*
    ;; Marks.
    #:mark

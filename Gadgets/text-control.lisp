@@ -58,8 +58,9 @@
 
 (defgeneric line-number (control line))
 
-;;; Move the view, if there is one, so that the caret is visible.
-(defgeneric reveal-caret (control))
+;;; Move the view, if there is one, so that a caret at POSITION would be
+;;; visible, or the actual one if POSITION is NIL.
+(defgeneric reveal-caret (control &optional position))
 
 ;;; Return the zone that contains the edit lines and nothing else, and the
 ;;; zone that shows a part of it.
@@ -135,14 +136,18 @@
 
 ;;; The user can undo this.  If the client corrects a value that it has
 ;;; just been told about, then the correction is undone together with what
-;;; the user did.  The caret stays where it is, unless it is at the end.
+;;; the user did.  The caret stays where it is, unless it is at the end of
+;;; some text or in a buffer for a single line.
 (defmethod (setf value) (new-value (control text-control))
   (let* ((buffer (buffer control))
 	 (string (or new-value ""))
 	 (old-position (caret-position control))
-	 (at-end-p (equal old-position (text-end buffer))))
+	 (at-end-p (and (equal old-position (text-end buffer))
+			(or (clim3-edit:one-line-p buffer)
+			    (not (empty-p control))))))
     (check-type string string)
     (unless (string= string (value control))
+      (drop-composition control)
       (clim3-edit:with-edit-step
 	  (buffer :amend-p (eq *told-control* control))
 	(setf (clim3-edit:buffer-string buffer) string)
@@ -299,6 +304,9 @@
 			  nil
 			  (display-columns
 			   (columns-on-line number length start end)))
+	   :selection-opacity (if (focused-p control)
+				  *selection-opacity*
+				  *idle-selection-opacity*)
 	   :end-selected-p (and (not (null start))
 				(<= (car start) number (1- (car end))))
 	   :composition (if (or (null composition) (null caret))
@@ -390,7 +398,7 @@
 (defmethod clim3:focus-lost progn ((control text-control))
   (setf (focused-p control) nil)
   (stop-blinking control)
-  (setf (composition control) nil))
+  (set-composition control nil))
 
 (defmethod clim3:handle-event
     ((control text-control) (event clim3:timer-event))
@@ -416,15 +424,17 @@
 (defgeneric activated (control value))
 
 ;;; Call FUNCTION, which does something to the buffer on behalf of the
-;;; user, and update everything else before the client is told.  If
+;;; user, and update everything else before the client is told.  The view
+;;; then shows SHOWN-POSITION, or the caret if that is NIL.  If
 ;;; UNDO-P is true, then what the client does is a step of its own.
 ;;; Return true, unless FUNCTION tried something that is not allowed or
 ;;; signaled the event :NOT-HANDLED.
-(defun operate (control function &key undo-p)
+(defun operate (control function &key undo-p shown-position)
   (let ((buffer (buffer control))
 	(activated-p nil)
 	(refused-p nil)
 	(changed-p nil))
+    (drop-composition control)
     (flet ((note-event (event)
 	     (when (eq (clim3-edit:event-buffer event) buffer)
 	       (case (clim3-edit:event-name event)
@@ -439,7 +449,7 @@
 		    (funcall function))))
 	      control))
 	(setf changed-p (sync-lines control))))
-    (reveal-caret control)
+    (reveal-caret control shown-position)
     (restart-blinking control)
     (when changed-p
       (let ((*told-control* (if undo-p nil control)))
@@ -683,7 +693,8 @@
     (setf (clim3:hsprawl (find-line control (car (caret-position control))))
 	  nil)))
 
-;;; Forget the text being composed because the caret goes elsewhere.
+;;; Forget the text being composed because something else happens to the
+;;; text or to the caret.
 (defun drop-composition (control)
   (unless (null (composition control))
     (set-composition control nil)
@@ -717,15 +728,17 @@
 	   (restart-blinking control)
 	   t)
 	  (t
-	   (set-composition control
-			    (cons text
-				  (if (null cursor)
-				      nil
-				      (max 0 (min cursor (length text))))))
-	   (if (null (selection control))
-	       (progn (reveal-caret control)
-		      (restart-blinking control))
-	       (insert-string control "" nil))
+	   (unless (null (selection control))
+	     (insert-string control "" nil))
+	   ;; The client has been told, and it can have done anything.
+	   (when (clim3:accepts-text-p control)
+	     (set-composition control
+			      (cons text
+				    (if (null cursor)
+					nil
+					(max 0 (min cursor (length text))))))
+	     (reveal-caret control)
+	     (restart-blinking control))
 	   t))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -766,7 +779,9 @@
       (and (= (car position1) (car position2))
 	   (< (cdr position1) (cdr position2)))))
 
-;;; Select everything from the anchor to a position.
+;;; Select everything from the anchor to a position.  The view shows that
+;;; position, and not the end of the word or the line.  If it did, then the
+;;; text would move under the pointer, and the next motion would select more.
 (defun select-to (control caret-position char-position)
   (destructuring-bind (anchor-start anchor-end unit) (anchor control)
     (multiple-value-bind (start end)
@@ -781,7 +796,8 @@
 			(put-caret control (if (before-p end anchor-end)
 					       anchor-end
 					       end))))
-		 (setf (selection-kind control) :extended))))))
+		 (setf (selection-kind control) :extended))
+	       :shown-position caret-position))))
 
 ;;; Return the position of the pointer relative to the text zone.
 (defun pointer-in-text (control)

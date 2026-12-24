@@ -33,7 +33,10 @@
 
 (defparameter *caret-width* 2)
 
+;;; The selection is paler while what the user types goes elsewhere.
 (defparameter *selection-opacity* 0.6)
+
+(defparameter *idle-selection-opacity* 0.3)
 
 (defparameter *underline-thickness* 1)
 
@@ -59,6 +62,7 @@
   ;; A list of the first column and the column after the last one of the
   ;; selection, or NIL.
   selection
+  selection-opacity
   ;; True if the end of the line is selected.
   end-selected-p
   ;; Lists of two columns, for the text being composed and for what is
@@ -191,7 +195,7 @@
 			 (hpos start))
 		      height
 		      (clim3:make-pixel (selection-color *theme*)
-					*selection-opacity*))))
+					(look-selection-opacity look)))))
       (clim3:with-position ((- *text-margin* (offset zone)) *line-padding*)
 	(clim3:paint-text chars style (look-color look)))
       (destructuring-bind (&optional start end) (look-composition look)

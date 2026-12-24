@@ -1083,3 +1083,29 @@
   fields.match-the-model ""
   ((:type 1 :key) (:type 1 :key) (:command :set-mark nil 0)
    (:command :transpose-chars nil 0)))
+
+(define-regression editors.match-the-model.composed-over-two-lines
+  editors.match-the-model #.(format nil "~%")
+  ((:paste "acaaaaaaa") (:command :next-line t) (:compose "aa" 2)))
+
+(define-regression editors.match-the-model.all-lines-equal
+  editors.match-the-model #.(format nil "~%") ((:command :newline nil)))
+
+(define-regression editors.match-the-model.command-while-composing
+  editors.match-the-model "a" ((:compose "bb" 1) (:command :end-of-line nil)))
+
+(define-regression editors.selecting-lines-does-not-move-the-view.last-visible-line
+  editors.selecting-lines-does-not-move-the-view 20 65)
+
+(define-regression editors.match-the-model.new-lines
+  editors.match-the-model #.(format nil "a~%b")
+  ((:command :newline nil) (:command :newline nil) (:command :newline nil)
+   (:command :newline nil) (:command :newline nil)))
+
+(define-regression editors.match-the-model.goal-position
+  editors.match-the-model #.(format nil "aBaB~%.~%aBaB")
+  ((:command :end-of-line nil) (:command :next-line nil) (:command :next-line nil)))
+
+(define-regression editors.match-the-model.growing-line
+  editors.match-the-model ""
+  ((:paste "aBaBaBaBaBaB") (:paste "aBaBaBaBaBaB")))

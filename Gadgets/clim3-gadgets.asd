@@ -28,4 +28,5 @@
    (:file "list")
    (:file "edit-line")
    (:file "text-control")
-   (:file "text-field")))
+   (:file "text-field")
+   (:file "text-editor")))
