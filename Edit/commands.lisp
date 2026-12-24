@@ -1,0 +1,331 @@
+(cl:in-package #:clim3-edit)
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Condition EDIT-EVENT.
+;;;
+;;; A command signals this condition, by means of SIGNAL, when it can
+;;; not do what it is supposed to do, or when it needs the program that
+;;; uses the buffer to do something.  The name of the event is a
+;;; keyword symbol.
+
+(define-condition edit-event ()
+  ((%name :initarg :name :reader event-name)
+   (%buffer :initarg :buffer :reader event-buffer))
+  (:report (lambda (condition stream)
+	     (format stream "The event ~s happened in the buffer ~s."
+		     (event-name condition) (event-buffer condition)))))
+
+(defun signal-edit-event (buffer name)
+  (signal 'edit-event :name name :buffer buffer)
+  nil)
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Defining commands.
+
+(defvar *edit-commands* (make-hash-table :test #'eq))
+
+;;; Define the function NAME, and make it possible to bind keystrokes
+;;; to it.  The second parameter is the number of times to repeat the
+;;; command, and its default value is 1.  One command must not call
+;;; another one, because each call is taken for one that the user made.
+(defmacro define-edit-command (name (buffer count) &body body)
+  `(progn
+     (defun ,name (,buffer &optional (,count 1))
+       (declare (ignorable ,count))
+       (setf (previous-command-kind ,buffer) (command-kind ,buffer)
+	     (command-kind ,buffer) nil)
+       ,@body
+       nil)
+     (setf (gethash ',name *edit-commands*) t)
+     ',name))
+
+(defun execute-command (name buffer &optional (count 1))
+  (unless (gethash name *edit-commands*)
+    (error "~s is not the name of an edit command." name))
+  (funcall name buffer count))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Finding positions.
+
+;;; Return the position after the character at POSITION, or NIL if
+;;; POSITION is at the end of the buffer.
+(defun next-position (buffer position)
+  (cond ((< (column position) (length (buffer-line buffer (line position))))
+	 (cons (line position) (1+ (column position))))
+	((< (1+ (line position)) (line-count buffer))
+	 (cons (1+ (line position)) 0))
+	(t
+	 nil)))
+
+(defun previous-position (buffer position)
+  (cond ((plusp (column position))
+	 (cons (line position) (1- (column position))))
+	((plusp (line position))
+	 (let ((line (1- (line position))))
+	   (cons line (length (buffer-line buffer line)))))
+	(t
+	 nil)))
+
+(defun character-at (buffer position)
+  (let ((line (buffer-line buffer (line position))))
+    (if (= (column position) (length line))
+	#\Newline
+	(char line (column position)))))
+
+;;; Return the position that is COUNT characters after POSITION, or
+;;; before it if COUNT is negative.  The second value is true if there
+;;; are not that many characters.
+(defun position-after-characters (buffer position count)
+  (loop with step = (if (minusp count) #'previous-position #'next-position)
+	repeat (abs count)
+	for next = (funcall step buffer position)
+	do (when (null next)
+	     (return (values position t)))
+	   (setf position next)
+	finally (return (values position nil))))
+
+(defun position-after-word (buffer position)
+  (flet ((skip (word-p)
+	   (loop for next = (next-position buffer position)
+		 until (or (null next)
+			   (not (eq word-p
+				    (not (null (alphanumericp
+						(character-at buffer position)))))))
+		 do (setf position next))))
+    (skip nil)
+    (skip t)
+    position))
+
+(defun position-before-word (buffer position)
+  (flet ((skip (word-p)
+	   (loop for previous = (previous-position buffer position)
+		 until (or (null previous)
+			   (not (eq word-p
+				    (not (null (alphanumericp
+						(character-at buffer previous)))))))
+		 do (setf position previous))))
+    (skip nil)
+    (skip t)
+    position))
+
+(defun position-after-words (buffer position count)
+  (loop with step = (if (minusp count)
+			#'position-before-word
+			#'position-after-word)
+	repeat (abs count)
+	do (setf position (funcall step buffer position))
+	finally (return position)))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Motion.
+
+(defun move-point (buffer position)
+  (move-mark buffer (point buffer) position))
+
+(defun move-by-characters (buffer count)
+  (multiple-value-bind (position limit-p)
+      (position-after-characters buffer (copy-position (point buffer)) count)
+    (move-point buffer position)
+    (when limit-p
+      (signal-edit-event buffer (if (minusp count)
+				    :beginning-of-buffer
+				    :end-of-buffer)))))
+
+(define-edit-command forward-char (buffer count)
+  (move-by-characters buffer count))
+
+(define-edit-command backward-char (buffer count)
+  (move-by-characters buffer (- count)))
+
+(define-edit-command forward-word (buffer count)
+  (move-point buffer (position-after-words buffer (point buffer) count)))
+
+(define-edit-command backward-word (buffer count)
+  (move-point buffer (position-after-words buffer (point buffer) (- count))))
+
+(define-edit-command beginning-of-line (buffer count)
+  (move-point buffer (cons (line (point buffer)) 0)))
+
+(define-edit-command end-of-line (buffer count)
+  (let ((line (line (point buffer))))
+    (move-point buffer (cons line (length (buffer-line buffer line))))))
+
+(define-edit-command beginning-of-buffer (buffer count)
+  (move-point buffer '(0 . 0)))
+
+(define-edit-command end-of-buffer (buffer count)
+  (move-point buffer (end-position buffer)))
+
+(defun move-by-lines (buffer count)
+  (let* ((point (point buffer))
+	 (target (+ (line point) count))
+	 (line (max 0 (min target (1- (line-count buffer))))))
+    (unless (eq (previous-command-kind buffer) :vertical)
+      (setf (goal-column buffer) (column point)))
+    (setf (command-kind buffer) :vertical)
+    (move-point buffer (cons line (min (goal-column buffer)
+				       (length (buffer-line buffer line)))))
+    (unless (= line target)
+      (signal-edit-event buffer (if (minusp target)
+				    :beginning-of-buffer
+				    :end-of-buffer)))))
+
+(define-edit-command next-line (buffer count)
+  (move-by-lines buffer count))
+
+(define-edit-command previous-line (buffer count)
+  (move-by-lines buffer (- count)))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; The mark.
+
+(defun put-mark (buffer position)
+  (if (null (mark buffer))
+      (setf (mark buffer)
+	    (make-mark buffer (line position) (column position) :sticky :left))
+      (move-mark buffer (mark buffer) position)))
+
+(define-edit-command set-mark (buffer count)
+  (put-mark buffer (point buffer)))
+
+(define-edit-command exchange-point-and-mark (buffer count)
+  (if (null (mark buffer))
+      (signal-edit-event buffer :no-mark)
+      (let ((position (copy-position (point buffer))))
+	(move-point buffer (mark buffer))
+	(put-mark buffer position))))
+
+(define-edit-command select-all (buffer count)
+  (put-mark buffer '(0 . 0))
+  (move-point buffer (end-position buffer)))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Killing and yanking.
+
+;;; The strings that were killed in any buffer, the most recent one
+;;; first.
+(defvar *kill-ring* '())
+
+(defparameter *kill-ring-length* 60)
+
+(defun add-kill (string)
+  (setf *kill-ring* (cons string *kill-ring*))
+  (when (> (length *kill-ring*) *kill-ring-length*)
+    (setf *kill-ring* (subseq *kill-ring* 0 *kill-ring-length*))))
+
+;;; Delete the text between the point and POSITION, and put it in the
+;;; kill ring.  The text that is killed by several commands in a row
+;;; becomes a single element.
+(defun kill-to (buffer position)
+  (let ((string (region-string buffer (point buffer) position))
+	(continue-p (and (eq (previous-command-kind buffer) :kill)
+			 (not (null *kill-ring*)))))
+    (setf (command-kind buffer) :kill)
+    (unless (string= string "")
+      (if continue-p
+	  (setf *kill-ring*
+		(cons (if (position< position (point buffer))
+			  (concatenate 'string string (first *kill-ring*))
+			  (concatenate 'string (first *kill-ring*) string))
+		      (rest *kill-ring*)))
+	  (add-kill string))
+      (delete-region buffer (point buffer) position))))
+
+(defun delete-characters (buffer count)
+  (multiple-value-bind (position limit-p)
+      (position-after-characters buffer (copy-position (point buffer)) count)
+    (delete-region buffer (point buffer) position)
+    (when limit-p
+      (signal-edit-event buffer (if (minusp count)
+				    :beginning-of-buffer
+				    :end-of-buffer)))))
+
+(define-edit-command delete-char (buffer count)
+  (delete-characters buffer count))
+
+(define-edit-command delete-backward-char (buffer count)
+  (delete-characters buffer (- count)))
+
+(define-edit-command kill-word (buffer count)
+  (kill-to buffer (position-after-words buffer (point buffer) count)))
+
+(define-edit-command backward-kill-word (buffer count)
+  (kill-to buffer (position-after-words buffer (point buffer) (- count))))
+
+;;; Kill the rest of the line, or the newline if there is nothing else.
+(define-edit-command kill-line (buffer count)
+  (loop with position = (copy-position (point buffer))
+	repeat count
+	for end = (cons (line position)
+			(length (buffer-line buffer (line position))))
+	do (setf position
+		 (if (position= position end)
+		     (or (next-position buffer position) position)
+		     end))
+	finally (if (position= position (point buffer))
+		    (signal-edit-event buffer :end-of-buffer)
+		    (kill-to buffer position))))
+
+(define-edit-command kill-region (buffer count)
+  (if (null (mark buffer))
+      (signal-edit-event buffer :no-mark)
+      (kill-to buffer (copy-position (mark buffer)))))
+
+(define-edit-command copy-region (buffer count)
+  (cond ((null (mark buffer))
+	 (signal-edit-event buffer :no-mark))
+	((position= (mark buffer) (point buffer))
+	 nil)
+	(t
+	 (add-kill (region-string buffer (point buffer) (mark buffer))))))
+
+(define-edit-command yank (buffer count)
+  (if (null *kill-ring*)
+      (signal-edit-event buffer :nothing-to-yank)
+      (loop with string = (first *kill-ring*)
+	    repeat count
+	    do (insert buffer (point buffer) string))))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Inserting.
+
+;;; The keystroke that made EXECUTE-KEYSTROKE execute a command.
+(defvar *keystroke* '())
+
+(define-edit-command self-insert (buffer count)
+  (let ((character (first *keystroke*)))
+    (when (characterp character)
+      (insert buffer (point buffer)
+	      (make-string (max 0 count) :initial-element character)))))
+
+(define-edit-command newline (buffer count)
+  (insert buffer (point buffer)
+	  (make-string (max 0 count) :initial-element #\Newline)))
+
+;;; Exchange the characters on each side of the point, or the two
+;;; characters before the point if it is at the end of a line, and move
+;;; the point after them.
+(define-edit-command transpose-chars (buffer count)
+  (let* ((point (point buffer))
+	 (line (line point))
+	 (string (buffer-line buffer line))
+	 (end (min (length string) (1+ (column point)))))
+    (if (or (< end 2) (zerop (column point)))
+	(signal-edit-event buffer :nothing-to-transpose)
+	(let ((start (cons line (- end 2)))
+	      (end (cons line end)))
+	  (let ((pair (region-string buffer start end)))
+	    (delete-region buffer start end)
+	    (insert buffer start (reverse pair))
+	    (move-point buffer end))))))
+
+;;; Do nothing other than telling the program that the user is done.
+(define-edit-command activate (buffer count)
+  (signal-edit-event buffer :activate))

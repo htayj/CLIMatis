@@ -6,12 +6,12 @@
 
 ;;; Return a list of the widths of the cells in COLUMN.
 (defun table-column-widths (demo column)
-  (let ((cells (clim3:children (clim3-demo-table::grid demo))))
+  (let ((cells (clim3:children (clim3:child (clim3-demo-table::grid-wrap demo)))))
     (loop for row from 0 below (array-dimension cells 0)
 	  collect (clim3:width (aref cells row column)))))
 
 (defun table-row-count (demo)
-  (array-dimension (clim3:children (clim3-demo-table::grid demo)) 0))
+  (array-dimension (clim3:children (clim3:child (clim3-demo-table::grid-wrap demo))) 0))
 
 (test table.lengthen
   (let ((before '()))

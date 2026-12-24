@@ -2,18 +2,12 @@
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
-;;; Mapping from text styles to font instances.
-;;;
-;;; Do this better later.
-
-(defparameter *camfer-sans-roman* (make-hash-table))
-
 ;;; Finding font files.
 ;;;
-;;; A font file is looked for in the directory that is the value of
-;;; the variable given for its foundry, then in the directories listed
-;;; in the environment variable CLIM3_FONT_PATH, separated by colons,
-;;; and finally among the files that Fontconfig knows about.
+;;; A font file is looked for in the directories listed in the
+;;; environment variable CLIM3_FONT_PATH, separated by colons, then in
+;;; the usual directories, and finally among the files that Fontconfig
+;;; knows about.
 
 (defun environment-font-directories ()
   (let ((value (uiop:getenv "CLIM3_FONT_PATH")))
@@ -22,6 +16,13 @@
 	(loop for name in (uiop:split-string value :separator ":")
 	      unless (string= name "")
 		collect (uiop:ensure-directory-pathname name)))))
+
+(defparameter *font-directories*
+  '(#p"/usr/share/fonts/truetype/freefont/"
+    #p"/usr/local/share/fonts/freefont/"
+    #p"/usr/share/fonts/truetype/ubuntu-font-family/"
+    #p"/usr/local/share/fonts/ubuntu/"
+    #p"/usr/share/fonts/TTF/"))
 
 (defvar *fontconfig-files* :unknown)
 
@@ -39,134 +40,168 @@
 	      '())))
   *fontconfig-files*)
 
-(defun find-font-file (filename directory)
-  (or (loop for candidate in (append (if (null directory) '() (list directory))
-				     (environment-font-directories))
-	    for pathname = (merge-pathnames filename candidate)
+;;; Return the pathname of a font file, or NIL if there is none.
+(defun find-font-file (filename)
+  (or (loop for directory in (append (environment-font-directories)
+				     *font-directories*)
+	    for pathname = (merge-pathnames filename directory)
 	    when (probe-file pathname)
 	      return pathname)
       (loop for name in (fontconfig-files)
-	    when (and (string= filename (file-namestring name))
+	    when (and (string= (file-namestring filename) (file-namestring name))
 		      (probe-file name))
-	      return (pathname name))
-      (error "The font file ~a was not found.  Install the font, or put the ~
-              directory that contains it in the environment variable ~
-              CLIM3_FONT_PATH."
-	     filename)))
-
-(defparameter *freefont-directory*
-  (or (cl-fad:directory-exists-p #p"/usr/share/fonts/truetype/freefont/")
-      (cl-fad:directory-exists-p #p"/usr/local/share/fonts/freefont/")
-      (cl-fad:directory-exists-p #p"/usr/share/fonts/TTF/")))
-
-(defparameter *freefont-files*
-  '(((:fixed :roman)            "FreeMono.ttf")
-    ((:fixed :bold)             "FreeMonoBold.ttf")
-    ((:fixed :oblique)          "FreeMonoOblique.ttf")
-    ((:fixed (:bold :oblique))  "FreeMonoBoldOblique.ttf")
-    ((:sans :roman)             "FreeSans.ttf")
-    ((:sans :bold)              "FreeSansBold.ttf")
-    ((:sans :oblique)           "FreeSansOblique.ttf")
-    ((:sans (:bold :oblique))   "FreeSansBoldOblique.ttf")
-    ((:serif :roman)            "FreeSerif.ttf")
-    ((:serif :bold)             "FreeSerifBold.ttf")
-    ((:serif :italic)           "FreeSerifItalic.ttf")
-    ((:serif (:bold :italic))   "FreeSerifBoldItalic.ttf")))
-
-;;; Keys are lists of the form (<family> <face>).  Values are of the
-;;; form (<font loader> . <instances>) where <instances> is a hash
-;;; table with the size as a key and a font instance as the value.
-(defparameter *freefont-fonts* (make-hash-table :test #'equal))
-  
-(defparameter *ubuntufont-directory*
-  (or (cl-fad:directory-exists-p #p"/usr/share/fonts/truetype/ubuntu-font-family/")
-      (cl-fad:directory-exists-p #p"/usr/local/share/fonts/ubuntu/")
-      (cl-fad:directory-exists-p #p"/usr/share/fonts/TTF/")))
-
-(defparameter *ubuntufont-files*
-  '(((:fixed :roman)            "UbuntuMono-R.ttf")
-    ((:fixed :bold)             "UbuntuMono-B.ttf")
-    ((:fixed :oblique)          "UbuntuMono-RI.ttf")
-    ((:fixed (:bold :oblique))  "UbuntuMono-BI.ttf")
-    ((:sans :roman)             "Ubuntu-R.ttf")
-    ((:sans :bold)              "Ubuntu-B.ttf")
-    ((:sans :oblique)           "Ubuntu-RI.ttf")
-    ((:sans (:bold :oblique))   "Ubuntu-BI.ttf")))
-
-;;; Keys are lists of the form (<family> <face>).  Values are of the
-;;; form (<font loader> . <instances>) where <instances> is a hash
-;;; table with the size as a key and a font instance as the value.
-(defparameter *ubuntufont-fonts* (make-hash-table :test #'equal))
-
-(defun text-style-to-font (text-style)
-  (with-accessors ((foundry clim3:foundry)
-		   (family clim3:family)
-		   (face clim3:face)
-		   (size clim3:size))
-      text-style
-    (ecase foundry
-      (:camfer (progn (unless (and (eq family :sans)
-				   (eq face :roman))
-			(error "Camfer font currently has only sans roman"))
-		      (or (gethash size *camfer-sans-roman*)
-			  (setf (gethash size *camfer-sans-roman*)
-				(camfer:make-font size 100)))))
-      (:free
-       (let* ((family-face (list (clim3:family text-style)
-				 (clim3:face text-style)))
-	      (font (gethash family-face *freefont-fonts*)))
-	 (cond ((null font)
-		(let ((filename (cadr (find family-face *freefont-files*
-					    :key #'car
-					    :test #'equal))))
-		  (when (null filename)
-		    (error "No font file found"))
-		  (let* ((pathname (find-font-file filename *freefont-directory*))
-			 (font-loader (zpb-ttf:open-font-loader pathname))
-			 (instances (make-hash-table)))
-		    (setf (gethash family-face *freefont-fonts*)
-			  (cons font-loader instances))
-		    (let ((instance (clim3-truetype:instantiate-font
-				     font-loader
-				     size)))
-		      (setf (gethash size instances) instance)))))
-	       ((null (gethash size (cdr font)))
-		(let ((instance (clim3-truetype:instantiate-font
-				 (car font)
-				 size)))
-		  (setf (gethash size (cdr font)) instance)))
-	       (t
-		(gethash size (cdr font))))))
-      (:ubuntu
-       (let* ((family-face (list (clim3:family text-style)
-				 (clim3:face text-style)))
-	      (font (gethash family-face *ubuntufont-fonts*)))
-	 (cond ((null font)
-		(let ((filename (cadr (find family-face *ubuntufont-files*
-					    :key #'car
-					    :test #'equal))))
-		  (when (null filename)
-		    (error "No font file found"))
-		  (let* ((pathname (find-font-file filename *ubuntufont-directory*))
-			 (font-loader (zpb-ttf:open-font-loader pathname))
-			 (instances (make-hash-table)))
-		    (setf (gethash family-face *ubuntufont-fonts*)
-			  (cons font-loader instances))
-		    (let ((instance (clim3-truetype:instantiate-font
-				     font-loader
-				     size)))
-		      (setf (gethash size instances) instance)))))
-	       ((null (gethash size (cdr font)))
-		(let ((instance (clim3-truetype:instantiate-font
-				 (car font)
-				 size)))
-		  (setf (gethash size (cdr font)) instance)))
-	       (t
-		(gethash size (cdr font)))))))))
+	      return (pathname name))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
-;;; Text styles.
+;;; Font families.
+
+(defclass font-family ()
+  ((%name :initarg :name :reader name)
+   ;; One of :FIXED, :SANS, and :SERIF.
+   (%generic :initarg :generic :reader generic)
+   ;; A list of elements of the form (FACE SOURCE), where SOURCE is
+   ;; the name of a TrueType file, or a function that takes a size and
+   ;; returns a font.
+   (%sources :initarg :sources :reader sources)))
+
+;;; The families in the order of registration.
+(defvar *font-families* '())
+
+;;; The fonts that have been made already.  Keys are fully specified
+;;; text styles.
+(defvar *fonts* (make-hash-table :test #'eq))
+
+;;; Keys are pathnames.
+(defvar *font-loaders* (make-hash-table :test #'equal))
+
+;;; Make a font family known.  FILES is a list of elements of the form
+;;; (FACE FILENAME).  A generic family stands for the first family that
+;;; was registered for it and that has an installed font for the face.
+(defun register-font-family (name &key files generic)
+  (check-type name string)
+  (check-type generic (member :fixed :sans :serif))
+  (let ((family (make-instance 'font-family
+		  :name name
+		  :generic generic
+		  :sources (loop for (face source) in files
+				 collect (list (canonical-face face) source))))
+	(position (position name *font-families*
+			    :key #'name :test #'string-equal)))
+    (if (null position)
+	(setf *font-families* (append *font-families* (list family)))
+	(setf (nth position *font-families*) family))
+    (clrhash *fonts*)
+    name))
+
+(defun canonical-face (face)
+  (clim3:face (clim3:make-text-style nil face nil)))
+
+;;; Few families have both an oblique and an italic face.
+(defun similar-face (face)
+  (case face
+    (:oblique :italic)
+    (:italic :oblique)
+    (t (cond ((equal face '(:bold :oblique)) '(:bold :italic))
+	     ((equal face '(:bold :italic)) '(:bold :oblique))
+	     (t face)))))
+
+(defun find-font-loader (pathname)
+  (or (gethash pathname *font-loaders*)
+      (setf (gethash pathname *font-loaders*)
+	    (zpb-ttf:open-font-loader pathname))))
+
+;;; Return a font, or NIL if FAMILY has none for FACE that is installed.
+(defun family-font (family face size)
+  (loop for candidate in (list face (similar-face face))
+	for source = (second (assoc candidate (sources family) :test #'equal))
+	for pathname = (if (or (null source) (functionp source))
+			   nil
+			   (find-font-file source))
+	when (functionp source)
+	  return (funcall source size)
+	unless (null pathname)
+	  return (clim3-truetype:instantiate-font
+		  (find-font-loader pathname) size)))
+
+;;; Return the families to look for a font in.  If the family with a
+;;; given name lacks the font, then another one with the same generic
+;;; family takes its place.
+(defun candidate-families (family)
+  (flet ((generic-families (generic)
+	   (remove generic *font-families* :key #'generic :test-not #'eq)))
+    (if (stringp family)
+	(let ((named (find family *font-families*
+			   :key #'name :test #'string-equal)))
+	  (when (null named)
+	    (error "There is no font family with the name ~s.  The families ~
+		    are ~{~s~^, ~}."
+		   family (mapcar #'name *font-families*)))
+	  (cons named (generic-families (generic named))))
+	(generic-families family))))
+
+;;; Return the font for TEXT-STYLE.  The components that it does not
+;;; specify are those of the default text style.
+(defun text-style-to-font (text-style)
+  (let ((style (clim3:merge-text-styles text-style)))
+    (or (gethash style *fonts*)
+	(setf (gethash style *fonts*)
+	      (or (loop for family in (candidate-families (clim3:family style))
+			thereis (family-font family
+					     (clim3:face style)
+					     (clim3:size style)))
+		  (error "No font for ~s was found.  Install one of the font ~
+			  files~{ ~a~}, or put the directory that contains it ~
+			  in the environment variable CLIM3_FONT_PATH."
+			 style
+			 (loop for family in (candidate-families
+					      (clim3:family style))
+			       append (loop for (nil source) in (sources family)
+					    unless (functionp source)
+					      collect source))))))))
+
+(register-font-family
+ "FreeSans" :generic :sans
+ :files '((:roman           "FreeSans.ttf")
+	  (:bold            "FreeSansBold.ttf")
+	  (:oblique         "FreeSansOblique.ttf")
+	  ((:bold :oblique) "FreeSansBoldOblique.ttf")))
+
+(register-font-family
+ "FreeSerif" :generic :serif
+ :files '((:roman          "FreeSerif.ttf")
+	  (:bold           "FreeSerifBold.ttf")
+	  (:italic         "FreeSerifItalic.ttf")
+	  ((:bold :italic) "FreeSerifBoldItalic.ttf")))
+
+(register-font-family
+ "FreeMono" :generic :fixed
+ :files '((:roman           "FreeMono.ttf")
+	  (:bold            "FreeMonoBold.ttf")
+	  (:oblique         "FreeMonoOblique.ttf")
+	  ((:bold :oblique) "FreeMonoBoldOblique.ttf")))
+
+(register-font-family
+ "Ubuntu" :generic :sans
+ :files '((:roman           "Ubuntu-R.ttf")
+	  (:bold            "Ubuntu-B.ttf")
+	  (:oblique         "Ubuntu-RI.ttf")
+	  ((:bold :oblique) "Ubuntu-BI.ttf")))
+
+(register-font-family
+ "Ubuntu Mono" :generic :fixed
+ :files '((:roman           "UbuntuMono-R.ttf")
+	  (:bold            "UbuntuMono-B.ttf")
+	  (:oblique         "UbuntuMono-RI.ttf")
+	  ((:bold :oblique) "UbuntuMono-BI.ttf")))
+
+(register-font-family
+ "Camfer" :generic :sans
+ :files (list (list :roman (lambda (size) (camfer:make-font size 100)))))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Fonts and glyphs.
 
 (defgeneric ascent (font))
 
@@ -192,27 +227,30 @@
 (defmethod find-glyph ((font clim3-truetype:font-instance) char)
   (clim3-truetype:find-glyph-instance font char))
 
-(defgeneric glyph-space (font char1 char2))
+;;; The distance from the pen position before CHAR to the pen position
+;;; after it, when there is no kerning.
+(defgeneric glyph-advance (font char))
 
-(defmethod glyph-space ((font camfer:font) char1 char2)
-  (- (* 2 (camfer::stroke-width font))
-     (camfer:kerning font
-                     (camfer:find-glyph font char1)
-                     (camfer:find-glyph font char2))))
+(defmethod glyph-advance ((font camfer:font) char)
+  (+ (* 2 (camfer::stroke-width font))
+     ;; Wing it for the space character for now.
+     (if (eql char #\Space)
+	 10
+	 (array-dimension (camfer:mask (camfer:find-glyph font char)) 1))))
 
-(defmethod glyph-space ((font clim3-truetype:font-instance) char1 char2)
-  (clim3-truetype:kerning font char1 char2))
-
-(defgeneric glyph-width (font char))
-
-(defmethod glyph-width ((font camfer:font) char)
-  ;; Wing it for the space character for now.
-  (if (eql char #\Space)
-      10
-      (array-dimension (camfer:mask (camfer:find-glyph font char)) 1)))
-
-(defmethod glyph-width ((font clim3-truetype:font-instance) char)
+(defmethod glyph-advance ((font clim3-truetype:font-instance) char)
   (clim3-truetype:advance-width (find-glyph font char)))
+
+;;; The distance to add to the pen position between CHAR1 and CHAR2.
+(defgeneric kerning (font char1 char2))
+
+(defmethod kerning ((font camfer:font) char1 char2)
+  (- (camfer:kerning font
+		     (camfer:find-glyph font char1)
+		     (camfer:find-glyph font char2))))
+
+(defmethod kerning ((font clim3-truetype:font-instance) char1 char2)
+  (clim3-truetype:kerning font char1 char2))
 
 (defgeneric glyph-x-offset (glyph))
 
@@ -223,11 +261,28 @@
 
 (defgeneric glyph-y-offset (glyph))
 
+;;; A Camfer glyph without a descender has its lowest row of pixels at
+;;; the vertical position 0, whereas that row is at -1 in a TrueType
+;;; glyph.
 (defmethod glyph-y-offset ((glyph camfer:glyph))
-  (camfer:y-offset glyph))
+  (1- (camfer:y-offset glyph)))
 
 (defmethod glyph-y-offset ((glyph clim3-truetype:glyph-instance))
   (clim3-truetype:y-offset glyph))
+
+;;; Return the first column, the column after the last one, the first
+;;; row, and the row after the last one of the part of the mask that
+;;; contains the visible pixels.
+(defgeneric glyph-ink-bounds (glyph))
+
+(defmethod glyph-ink-bounds ((glyph camfer:glyph))
+  (clim3-truetype:ink-bounds (camfer:mask glyph)))
+
+;;; The masks of these glyphs have no empty rows or columns.
+(defmethod glyph-ink-bounds ((glyph clim3-truetype:glyph-instance))
+  (destructuring-bind (height width)
+      (array-dimensions (clim3-truetype:mask glyph))
+    (values 0 width 0 height)))
 
 (defgeneric glyph-mask (glyph))
 
@@ -237,68 +292,82 @@
 (defmethod glyph-mask ((glyph clim3-truetype:glyph-instance))
   (clim3-truetype:mask glyph))
 
-(defgeneric text-width (font text))
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Layout of a string.
+;;;
+;;; The pen position after a character is the pen position before it,
+;;; plus the kerning between the preceding character and it, plus its
+;;; advance.  The origin of its glyph is where the pen is after the
+;;; kerning.  Everything that measures or paints a string does it by
+;;; calling MAP-OVER-GLYPHS.
 
-(defmethod text-width ((font camfer:font) string)
-  (if (zerop (length string))
-      0
-      (+ (glyph-width font (char string 0))
-	 (loop for i from 1 below (length string)
-	       sum (+ (glyph-width font (char string i))
-		      (glyph-space font
-				   (char string (1- i))
-				   (char string i)))))))
+;;; Call FUNCTION with each glyph of STRING, the horizontal position of
+;;; the origin of the glyph, and the pen position after the glyph.
+(defun map-over-glyphs (function font string)
+  (loop with pen = 0
+	for previous = nil then char
+	for char across string
+	for advance = (glyph-advance font char)
+	for origin = (if (null previous)
+			 pen
+			 ;; The pen never moves to the left.
+			 (max (+ pen (kerning font previous char))
+			      (- pen advance)))
+	do (setf pen (+ origin advance))
+	   (funcall function (find-glyph font char) origin pen)))
 
-(defmethod text-width ((font clim3-truetype:font-instance) string)
-  (let ((length (length string))
-	(glyphs (map 'vector
-		     (lambda (char)
-		       (clim3-truetype:find-glyph-instance font char))
-		     string)))
-    (if (zerop length)
-	0
-	(- (+ ;; This is not perfect, but also not too bad
-	    (clim3-truetype:x-offset (aref glyphs (1- length)))
-	    (loop for i from 0 to (1- length)
-		  sum (clim3-truetype:advance-width (aref glyphs i))))
-	   (clim3-truetype:x-offset (aref glyphs 0))))))
+;;; Return a vector with one more element than STRING.  Element I is
+;;; the pen position after the first I characters.
+(defun text-positions (font string)
+  (let ((positions (make-array (1+ (length string)) :initial-element 0))
+	(i 0))
+    (map-over-glyphs (lambda (glyph origin pen)
+		       (declare (ignore glyph origin))
+		       (setf (aref positions (incf i)) pen))
+		     font string)
+    positions))
 
-(defgeneric text-prefix-length (font text width))
+(defun text-width (font string)
+  (let ((width 0))
+    (map-over-glyphs (lambda (glyph origin pen)
+		       (declare (ignore glyph origin))
+		       (setf width pen))
+		     font string)
+    width))
 
-(defmethod text-prefix-length
-    ((font camfer:font) string width)
-  (if (or (zerop (length string))
-	  (> (glyph-width font (char string 0)) width))
-      0
-      (loop with w = (glyph-width font (char string 0))
-	    for i from 1 below (length string)
-	    for prev = (char string (1- i))
-	    for cur = (char string i)
-	    for space = (glyph-space font prev cur)
-	    for cur-width = (glyph-width font cur)
-	    do (incf w (+ space cur-width))
-	       (when (> w width)
-		 (return i))
-	    finally (return (length string)))))
+(defun text-prefix-length (font string width)
+  (let ((count 0))
+    (map-over-glyphs (lambda (glyph origin pen)
+		       (declare (ignore glyph origin))
+		       (when (> pen width)
+			 (return-from text-prefix-length count))
+		       (incf count))
+		     font string)
+    count))
 
-(defmethod text-prefix-length
-    ((font clim3-truetype:font-instance) string width)
-  (let ((length (length string))
-	(glyphs (map 'vector
-		     (lambda (char)
-		       (clim3-truetype:find-glyph-instance font char))
-		     string)))
-    ;; The width of a prefix must be computed in the same way as in
-    ;; TEXT-WIDTH.
-    (loop with w = 0
-	  for i from 0 below length
-	  for glyph = (aref glyphs i)
-	  do (incf w (clim3-truetype:advance-width glyph))
-	     (when (> (+ w (- (clim3-truetype:x-offset glyph)
-			      (clim3-truetype:x-offset (aref glyphs 0))))
-		      width)
-	       (return i))
-	  finally (return length))))
+;;; Return the left, right, top, and bottom edge of the smallest
+;;; rectangle that contains every pixel that painting STRING modifies.
+;;; The positions are relative to the initial pen position and to the
+;;; baseline.  All four are 0 if there are no such pixels.
+(defun text-ink-extents (font string)
+  (let ((left nil) (right nil) (top nil) (bottom nil))
+    (map-over-glyphs
+     (lambda (glyph origin pen)
+       (declare (ignore pen))
+       (multiple-value-bind (gleft gright gtop gbottom)
+	   (glyph-ink-bounds glyph)
+	 (unless (= gleft gright)
+	   (let ((x (+ origin (glyph-x-offset glyph)))
+		 (y (glyph-y-offset glyph)))
+	     (setf left (min (+ x gleft) (or left (+ x gleft)))
+		   right (max (+ x gright) (or right (+ x gright)))
+		   top (min (+ y gtop) (or top (+ y gtop)))
+		   bottom (max (+ y gbottom) (or bottom (+ y gbottom))))))))
+     font string)
+    (if (null left)
+	(values 0 0 0 0)
+	(values left right top bottom))))
 
 (defgeneric glyphs-string (font))
 

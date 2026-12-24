@@ -14,6 +14,8 @@
    #:vscrollbar-class #:hscrollbar-class
    #:vscrollbar #:hscrollbar
    #:raise #:sink
+   #:outline-color #:outline-thickness
+   #:outline #:framed #:shadowed #:labelled
    #:button #:butcon
    #:text
    ))

@@ -169,6 +169,39 @@
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
+;;; Generic function TEXT-POSITIONS.
+;;;
+;;; Take a port, a text style and a string, and return a vector with
+;;; one more element than the string has characters.  Element I is the
+;;; width of the first I characters, so it is the horizontal position
+;;; of a caret between character I - 1 and character I.
+
+(defgeneric clim3:text-positions (port text-style string))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Generic function TEXT-INK-EXTENTS.
+;;;
+;;; Take a port, a text style and a string, and return the left, the
+;;; right, the top, and the bottom edge of the smallest rectangle that
+;;; contains every pixel that painting the string modifies.  The
+;;; positions are relative to the left edge of the text and to its
+;;; baseline.  The left edge is negative and the right edge is larger
+;;; than the width of the text when a character sticks out.
+;;;
+;;; The default method is for a port that only knows the dimensions of
+;;; the text style.
+
+(defgeneric clim3:text-ink-extents (port text-style string))
+
+(defmethod clim3:text-ink-extents ((port clim3:port) text-style string)
+  (values 0
+	  (clim3:text-width port text-style string)
+	  (- (clim3:text-style-ascent port text-style))
+	  (clim3:text-style-descent port text-style)))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
 ;;; Generic function TEXT-ASCENT.
 ;;;
 ;;; Take a port, a text style and a string, and return the ascent of
@@ -176,6 +209,9 @@
 ;;; the baseline of any of the characters in the string.
 
 (defgeneric clim3:text-ascent (port text-style string))
+
+(defmethod clim3:text-ascent ((port clim3:port) text-style string)
+  (max 0 (- (nth-value 2 (clim3:text-ink-extents port text-style string)))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -187,13 +223,17 @@
 
 (defgeneric clim3:text-descent (port text-style string))
 
+(defmethod clim3:text-descent ((port clim3:port) text-style string)
+  (max 0 (nth-value 3 (clim3:text-ink-extents port text-style string))))
+
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
 ;;; Generic function TEXT-WIDTH.
 ;;;
 ;;; Take a port, a text style and a string, and return the width of
-;;; the text on that port, i.e., the number of horizontal pixels
-;;; required to draw it.
+;;; the text on that port, i.e., the distance from its left edge to the
+;;; left edge of a text that follows it.  This is the last element of
+;;; the vector that TEXT-POSITIONS returns.
 
 (defgeneric clim3:text-width (port text-style string))
 
@@ -202,8 +242,8 @@
 ;;; Generic function TEXT-PREFIX-LENGTH.
 ;;;
 ;;; Take a port, a text style, a string, and a width in pixels, and
-;;; return the length of the largest prefix of the string that will
-;;; fit in that width.
+;;; return the length of the largest prefix of the string that is not
+;;; wider than that.
 
 (defgeneric clim3:text-prefix-length (port text-style string width))
 
@@ -226,6 +266,27 @@
 ;;; baseline of any of the characters in the text style.
 
 (defgeneric clim3:text-style-descent (port text-style))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Generic function TEXT-STYLE-FONT.
+;;;
+;;; Take a port and a text style, and return the object that the port
+;;; uses to draw text in that style.  The components that the text
+;;; style does not specify are those of *DEFAULT-TEXT-STYLE*.
+
+(defgeneric clim3-ext:text-style-font (port text-style))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Generic function REGISTER-FONT-FAMILY.
+;;;
+;;; Make it possible to use NAME as the family of a text style on
+;;; PORT.  FILES is a list of elements of the form (FACE FILENAME), and
+;;; GENERIC is the generic family that takes the place of the font
+;;; family when it lacks a face or is not installed.
+
+(defgeneric clim3-ext:register-font-family (port name &key files generic))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;

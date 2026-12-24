@@ -77,6 +77,86 @@
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
+;;; Support for demos that have a producer and a FOLLOW-SCROLL.
+
+;;; Return an event that calls posted functions until PREDICATE returns
+;;; true for the demo.  After a producer has been replaced, some calls
+;;; that no longer do anything can remain, so the number of calls would
+;;; not say much.
+(defun run-until (predicate)
+  (labels ((next (demo)
+	     (if (funcall predicate demo)
+		 nil
+		 `((:run-posted 1) (:call ,#'next)))))
+    `(:call ,#'next)))
+
+;;; Return the number of threads that demos have started and that have
+;;; not ended.
+(defun producer-count ()
+  (count "CLIM3 demo producer" (bt:all-threads)
+	 :key #'bt:thread-name :test #'equal))
+
+;;; Return an event that calls FUNCTION with the demo and ignores what
+;;; it returns.
+(defun check (function)
+  `(:call ,(lambda (demo) (funcall function demo) nil)))
+
+(defun check-producers (count)
+  (check (lambda (demo)
+	   (declare (ignore demo))
+	   (is (= count (producer-count))))))
+
+;;; Check that the threads of the demo end, no matter how it is left.
+(defun check-threads-end (name restart)
+  (let ((steps `((:run-posted 5) ,(check-producers 1))))
+    (dolist (ending '(((:close))
+		      ((:key #\Esc) (:key #\q))
+		      ;; The script ends while the demo is running.
+		      ()))
+      (run-script name (append steps ending))
+      (is (= 0 (producer-count))))
+    (run-script name `(,@steps
+		       ,(click-event restart)
+		       ,@steps
+		       (:key #\Esc)
+		       ,(check-producers 0)
+		       ,(click-event `(clim3-demo:start ,name))
+		       ,@steps))
+    (is (= 0 (producer-count)))))
+
+;;; Return an event that clicks on the zone that triggers ACTION.
+(defun click-event (action)
+  `(:call ,(lambda (demo)
+	     (declare (ignore demo))
+	     (list (click-action action)))))
+
+;;; Return the vertical position in the window of the last row, relative
+;;; to the position for which it touches the bottom of the view.
+(defun last-row-distance (demo)
+  (let* ((scroller (clim3-demo:follower demo))
+	 (rows (clim3-demo:rows-of scroller))
+	 (row (clim3:find-zone rows (1- (clim3:zone-count rows)))))
+    (- (+ (clim3:vpos rows) (clim3:offset row) (clim3:height row))
+       (clim3:height scroller))))
+
+;;; Return the pixels of the part of the view that the notice never
+;;; covers.
+(defun upper-view-pixels (demo)
+  (let ((scroller (clim3-demo:follower demo))
+	(frame (current-frame)))
+    (multiple-value-bind (hpos vpos) (zone-origin scroller)
+      (loop for v from vpos below (+ vpos (- (clim3:height scroller) 80))
+	    collect (loop for h from hpos
+			    below (+ hpos (clim3:width scroller))
+			  collect (pixel frame h v))))))
+
+(defun find-notice ()
+  (find-zones-if (lambda (zone)
+		   (and (typep zone 'clim3:action)
+			(eq (clim3:action zone) 'clim3-demo:jump-to-bottom)))))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
 ;;; Suites.  There is one for the application itself and one for each
 ;;; demo.
 
@@ -91,10 +171,13 @@
     (:shapes clim3-demo-shapes:shapes)
     (:images clim3-demo-images:images)
     (:text clim3-demo-text:text)
+    (:transcript clim3-demo-transcript:transcript)
     (:events clim3-demo-events:events)
     (:calculator clim3-demo-calculator:calculator)
     (:fifteen clim3-demo-fifteen:fifteen)
-    (:pegs clim3-demo-pegs:pegs)))
+    (:pegs clim3-demo-pegs:pegs)
+    (:stream clim3-demo-stream:stream)
+    (:chat clim3-demo-chat:chat)))
 
 (loop for (suite) in *suites*
       do (make-suite suite :in :clim3-demo))

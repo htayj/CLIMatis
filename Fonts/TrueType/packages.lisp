@@ -12,5 +12,6 @@
    #:kerning
    #:advance-width
    #:mask
+   #:ink-bounds
    ))
 

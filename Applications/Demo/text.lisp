@@ -83,8 +83,9 @@
 ;;; Measurements of text.
 
 ;;; A zone that shows a text, and behind it the box that the
-;;; measurements of the text give.  The zone is larger than the box, so
-;;; that anything painted outside the box can be seen.
+;;; measurements of the text give.  The box contains the ink, and the
+;;; baseline is as long as the text is wide.  The zone is larger than
+;;; the box, so that anything painted outside the box can be seen.
 (defclass measured-text (clim3:monochrome)
   ((%style :initarg :style :reader style)
    (%chars :initarg :chars :reader chars))
@@ -97,16 +98,25 @@
 
 (defparameter *baseline-color* (clim3:make-color 0.8 0.3 0.2))
 
+;;; Return the left and the right edge of the box as two values.  They
+;;; are relative to the left edge of the text.
+(defun box-edges (zone port)
+  (multiple-value-bind (left right)
+      (clim3:text-ink-extents port (style zone) (chars zone))
+    (values left right)))
+
 (defmethod clim3-ext:paint ((zone measured-text))
   (let* ((port clim3:*port*)
 	 (style (style zone))
 	 (width (clim3:text-width port style (chars zone)))
 	 (ascent (clim3:text-style-ascent port style))
 	 (descent (clim3:text-style-descent port style)))
-    ;; The baseline is a row of pixels between the ascent and the
-    ;; descent.
-    (clim3:with-area (*margin* *margin* width (+ ascent 1 descent))
-      (clim3:paint-opaque *box-color*))
+    (multiple-value-bind (left right) (box-edges zone port)
+      ;; The baseline is a row of pixels between the ascent and the
+      ;; descent.
+      (clim3:with-area ((+ *margin* left) *margin*
+			(- right left) (+ ascent 1 descent))
+	(clim3:paint-opaque *box-color*)))
     (clim3:with-area (*margin* (+ *margin* ascent) width 1)
       (clim3:paint-opaque *baseline-color*))
     (clim3:with-position (*margin* *margin*)
@@ -117,7 +127,7 @@
 (defun measurements-zone ()
   (clim3:vbox
    (loop for style in (sample-styles 20)
-	 collect (vsnug
+	 collect (clim3:vsnug
 		  (clim3:left
 		   (panel (make-instance 'measured-text
 			    :style style
@@ -181,11 +191,11 @@
   (clim3:border
    16
    (clim3:hbox*
-    (hsnug
+    (clim3:hsnug
      (clim3:vbox*
       (heading "Styles")
       (clim3:vbrick 4)
-      (vsnug (hsnug (table-zone)))
+      (clim3:vsnug (clim3:hsnug (table-zone)))
       (clim3:sponge)))
     (clim3:hbrick 24)
     (clim3:vbox*
@@ -195,7 +205,7 @@
      (clim3:vbrick 10)
      (heading "Cut to fit")
      (clim3:vbrick 6)
-     (vsnug (clim3:left (line-wrap demo)))
+     (clim3:vsnug (clim3:left (line-wrap demo)))
      (clim3:vbrick 10)
      (toolbar (command-button "Narrower" '(change-width -20))
 	      (command-button "Wider" '(change-width 20))

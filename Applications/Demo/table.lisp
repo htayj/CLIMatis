@@ -2,16 +2,16 @@
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
-;;; A table made with a grid zone.  Each column is as wide as its
+;;; A table zone inside a wrap zone.  Each column is as wide as its
 ;;; widest cell, and each row is as high as its highest cell.
 
 (define-demo table
-    ((%grid :accessor grid)
+    ((%grid-wrap :initform (clim3:wrap) :reader grid-wrap)
      ;; A list of rows, each of which is a list of strings.
      (%rows :accessor rows))
   :title "Table"
   :group :layout
-  :documentation "A grid with a header row and a header column."
+  :documentation "A table with a header row and a header column."
   :commands (add-row remove-row lengthen-cell)
   :keystrokes (((#\a) add-row)
 	       ((#\r) remove-row)
@@ -53,9 +53,8 @@
 (defparameter *line-color* (clim3:make-color 0.60 0.62 0.75))
 
 (defun cell (alignment string style color)
-  (clim3:border
-   1 (panel (clim3:border 7 (funcall alignment (label string style)))
-	    color)))
+  (panel (clim3:border 7 (funcall alignment (label string style)))
+	 color))
 
 (defun header-cell (string)
   (cell #'clim3:left string *header-style* *header-color*))
@@ -64,35 +63,32 @@
   (cell #'clim3:right string *cell-style*
 	(if (evenp row) *even-color* *odd-color*)))
 
-;;; Return a matrix of zones for ROWS.  A zone can only have one
-;;; parent, so every change to the table makes new cells.
-(defun make-cells (rows)
-  (let ((cells (make-array (list (1+ (length rows))
-				 (length *column-titles*)))))
-    (loop for title in *column-titles*
-	  for column from 0
-	  do (setf (aref cells 0 column) (header-cell title)))
-    (loop for strings in rows
-	  for row from 1
-	  do (loop for string in strings
-		   for column from 0
-		   do (setf (aref cells row column)
-			    (if (zerop column)
-				(header-cell string)
-				(data-cell string row)))))
-    cells))
+;;; The cells fill their columns, and the lines are the space between
+;;; them.  A zone can only have one parent, so every change to the table
+;;; makes new cells.
+(defun make-grid (rows)
+  (clim3:table
+   (loop for (name . strings) in rows
+	 for row from 1
+	 collect (cons (header-cell name)
+		       (loop for string in strings
+			     collect (data-cell string row))))
+   :header (mapcar #'header-cell *column-titles*)
+   :columns (make-list (length *column-titles*)
+		       :initial-element '(:align :fill))
+   :hspacing 2
+   :vspacing 2))
 
 (defun change-rows (demo rows)
   (setf (rows demo) rows)
-  (setf (clim3:children (grid demo)) (make-cells rows)))
+  (setf (clim3:children (grid-wrap demo)) (make-grid rows)))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
 ;;; The demo.
 
 (defmethod make-zone ((demo table))
-  (setf (rows demo) (subseq *planets* 0 *initial-row-count*))
-  (setf (grid demo) (clim3:grid (make-cells (rows demo))))
+  (change-rows demo (subseq *planets* 0 *initial-row-count*))
   (clim3:border
    20
    (clim3:vbox*
@@ -100,7 +96,7 @@
 	     (command-button "Remove a row" 'remove-row)
 	     (command-button "Lengthen a cell" 'lengthen-cell))
     (clim3:vbrick 16)
-    (clim3:scroll (panel (clim3:border 1 (grid demo)) *line-color*)))))
+    (clim3:scroll (panel (clim3:border 2 (grid-wrap demo)) *line-color*)))))
 
 (clim3:define-command add-row ()
   (let* ((demo (current-demo))

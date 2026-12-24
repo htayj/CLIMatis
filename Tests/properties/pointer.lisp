@@ -27,16 +27,6 @@
   (and position
        (reference-visited zone width height (first position) (second position))))
 
-(defun zone-origin (zone)
-  "The position of ZONE in its window."
-  (let ((hpos 0) (vpos 0))
-    (loop for parent = (clim3-ext:parent zone)
-          while (clim3:zone-p parent)
-          do (incf hpos (clim3:hpos zone))
-             (incf vpos (clim3:vpos zone))
-             (setf zone parent))
-    (values hpos vpos)))
-
 (defun motion-zones (zone)
   (let ((zones '()))
     (labels ((walk (zone)

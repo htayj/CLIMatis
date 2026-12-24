@@ -2,6 +2,7 @@
 
 (defpackage #:clim3-demo
   (:use #:common-lisp)
+  (:import-from #:clim3 #:quit)
   (:export
    ;; The registry of demos.
    #:demo
@@ -11,6 +12,8 @@
    #:keystrokes
    #:make-zone
    #:keystroke-action
+   #:start-activity
+   #:stop-activity
    #:*demos*
    #:define-demo
    ;; The application.
@@ -28,6 +31,33 @@
    #:toolbar
    #:hsnug
    #:vsnug
+   ;; Threads that produce something.
+   #:start-producer
+   #:stop-producer
+   ;; Cutting a text into lines.
+   #:wrap-lines
+   #:extend-lines
+   #:line-height
+   #:paint-lines
+   ;; Rows of which the last one remains visible.
+   #:follow-scroll
+   #:rows-of
+   #:following-p
+   #:unseen-count
+   #:scroll-down
+   #:*clock*
+   #:fit-row
+   #:set-row-size
+   #:refit-row
+   #:append-row
+   #:remove-oldest-row
+   #:remove-all-rows
+   #:follow-zone
+   #:follower
+   #:view-lines
+   #:view-pages
+   #:view-oldest
+   #:jump-to-bottom
    #:*ink*
    #:*paper*
    #:*accent*
@@ -62,6 +92,10 @@
   (:use #:common-lisp #:clim3-demo)
   (:export #:text))
 
+(defpackage #:clim3-demo-transcript
+  (:use #:common-lisp #:clim3-demo)
+  (:export #:transcript))
+
 (defpackage #:clim3-demo-events
   (:use #:common-lisp #:clim3-demo)
   (:export #:events))
@@ -77,3 +111,12 @@
 (defpackage #:clim3-demo-pegs
   (:use #:common-lisp #:clim3-demo)
   (:export #:pegs))
+
+(defpackage #:clim3-demo-stream
+  (:use #:common-lisp #:clim3-demo)
+  (:shadow #:stream)
+  (:export #:stream))
+
+(defpackage #:clim3-demo-chat
+  (:use #:common-lisp #:clim3-demo)
+  (:export #:chat))

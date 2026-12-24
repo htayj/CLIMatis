@@ -130,7 +130,7 @@
   (clim3:vbox*
    (heading title)
    (clim3:vbrick 6)
-   (vsnug (clim3:left (panel canvas *canvas-color*)))))
+   (clim3:vsnug (clim3:left (panel canvas *canvas-color*)))))
 
 (defmethod make-zone ((demo shapes))
   (setf (polygon demo)

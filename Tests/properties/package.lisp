@@ -22,4 +22,27 @@
                                      ,(alexandria:make-keyword
                                        (format nil "CLIM3.PROPERTIES.~A" module))
                                    :in :clim3.properties)))))
-  (define-module-suites self-test sprawl mailbox calls keys events render pointer sensitivity focus stateful sdl))
+  (define-module-suites
+    self-test
+    sprawl
+    children
+    mailbox
+    calls
+    keys
+    events
+    render
+    borders
+    tables
+    pointer
+    sensitivity
+    focus
+    stateful
+    follow
+    command
+    command-table
+    key-processor
+    application
+    text
+    edit
+    transcript
+    sdl))

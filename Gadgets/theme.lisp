@@ -34,6 +34,12 @@
    (%icon-border-thickness
     :initarg :icon-border-thickness
     :accessor icon-border-thickness)
+   (%outline-color
+    :initarg :outline-color
+    :accessor outline-color)
+   (%outline-thickness
+    :initarg :outline-thickness
+    :accessor outline-thickness)
    (%vscrollbar-class
     :initarg :vscrollbar-class
     :accessor vscrollbar-class)

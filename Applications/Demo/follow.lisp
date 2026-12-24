@@ -1,0 +1,312 @@
+(cl:in-package #:clim3-demo)
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; A FOLLOW-SCROLL shows a part of a column of rows.  Rows are added
+;;; at the bottom, and the oldest ones, at the top, can be removed.
+;;;
+;;; When the last row is entirely visible, the zone follows: the last
+;;; row remains visible when rows are added.  Otherwise the view is
+;;; locked: the rows that are visible do not move, neither when rows
+;;; are added nor when others are removed.  If a row is removed that is
+;;; itself visible, then the view starts with the oldest row left.
+;;;
+;;; The view is moved by setting the vertical position of the rows, as
+;;; for any other scroll zone.  Whether the zone follows afterwards
+;;; depends only on where the view ends up.  Rows can be added faster
+;;; than the user can scroll, so SCROLL-DOWN has another way to reach
+;;; the bottom; see below.
+;;;
+;;; The rows can be any zones.  A row whose height depends on its width
+;;; has a method on FIT-ROW.  Only the last row may change its height,
+;;; except when the width changes.
+
+(defclass follow-scroll (clim3:scroll clim3:visit)
+  ((%following-p :initform t :accessor following-p)
+   ;; The number of rows added since the view was locked.
+   (%unseen-count :initform 0 :accessor unseen-count)
+   ;; The width that the rows have been told to fit in, or NIL.
+   (%row-width :initform nil :accessor row-width)
+   ;; The number of rows that have been removed.  A row is identified by
+   ;; the number of rows that were added before it.
+   (%removed-count :initform 0 :accessor removed-count)
+   ;; The gesture in progress, or NIL.
+   (%gesture :initform nil :accessor gesture))
+  (:default-initargs :children (clim3:vtree)))
+
+(defun rows-of (scroller)
+  (clim3:children scroller))
+
+;;; Have ROW choose its height so that it fits in WIDTH, and record
+;;; both by calling SET-ROW-SIZE.
+(defgeneric fit-row (row width)
+  (:method (row width)
+    (declare (ignore row width))
+    nil))
+
+(defun set-row-size (row width height)
+  (setf (clim3:hsprawl row) (clim3-sprawl:sprawl width width width))
+  (setf (clim3:vsprawl row) (clim3-sprawl:sprawl height height height)))
+
+(defun natural-height (zone)
+  (clim3-ext:ensure-vsprawl-valid zone)
+  (clim3-sprawl:size (clim3:vsprawl zone)))
+
+;;; The position of the rows for which the last row is at the bottom of
+;;; the view, or at its place below the others if there is room for all
+;;; of them.
+(defun bottom-position (scroller)
+  (min 0 (- (clim3:height scroller) (natural-height (rows-of scroller)))))
+
+(defun move-rows-to (scroller position)
+  (let* ((bottom (bottom-position scroller))
+	 (position (max bottom (min 0 position))))
+    (setf (clim3-ext:vpos (rows-of scroller)) position)
+    (setf (following-p scroller) (= position bottom))
+    (when (following-p scroller)
+      (setf (unseen-count scroller) 0))))
+
+(defmethod clim3-ext:notify-child-position-changed :after
+    (child (scroller follow-scroll))
+  (setf (gesture scroller) nil)
+  (move-rows-to scroller (clim3:vpos child)))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Changing the rows.
+
+;;; Give ROW the height that it needs.  This function must be called
+;;; when the contents of a row have changed.
+(defun refit-row (scroller row)
+  (unless (null (row-width scroller))
+    (fit-row row (row-width scroller))))
+
+(defun append-row (scroller row)
+  (let ((rows (rows-of scroller)))
+    (refit-row scroller row)
+    (clim3:insert-zone rows row (clim3:zone-count rows))
+    (unless (following-p scroller)
+      (incf (unseen-count scroller)))))
+
+(defun remove-oldest-row (scroller)
+  (let* ((rows (rows-of scroller))
+	 (height (natural-height (clim3:find-zone rows 0)))
+	 (position (min 0 (+ (clim3:vpos rows) height))))
+    (clim3:delete-zone rows 0)
+    (incf (removed-count scroller))
+    ;; When following, the position is not up to date before the next
+    ;; layout, but it must remain what the user sees.
+    (if (following-p scroller)
+	(setf (clim3-ext:vpos rows) position)
+	(move-rows-to scroller position))))
+
+(defun remove-all-rows (scroller)
+  (let ((rows (rows-of scroller)))
+    (loop until (zerop (clim3:zone-count rows))
+	  do (clim3:delete-zone rows 0)
+	     (incf (removed-count scroller)))
+    (setf (gesture scroller) nil)
+    (move-rows-to scroller 0)))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Layout.
+
+;;; Return the row at the top of the view.  There is at least one row.
+(defun top-row (scroller)
+  (let* ((rows (rows-of scroller))
+	 (distance (- (clim3:vpos rows)))
+	 (low 0)
+	 (high (clim3:zone-count rows)))
+    ;; The row LOW starts at or above the top of the view, and the row
+    ;; HIGH, if there is one, starts below it.
+    (loop while (> (- high low) 1)
+	  do (let ((middle (floor (+ low high) 2)))
+	       (if (<= (clim3:offset (clim3:find-zone rows middle)) distance)
+		   (setf low middle)
+		   (setf high middle))))
+    (clim3:find-zone rows low)))
+
+(defun fit-all-rows (scroller width)
+  (let ((rows (rows-of scroller)))
+    (setf (row-width scroller) width)
+    (dotimes (index (clim3:zone-count rows))
+      (fit-row (clim3:find-zone rows index) width))))
+
+;;; Make the rows fit in WIDTH.  The row at the top of the view stays
+;;; there.
+(defun change-row-width (scroller width)
+  (if (following-p scroller)
+      (fit-all-rows scroller width)
+      (let* ((rows (rows-of scroller))
+	     (row (top-row scroller))
+	     (hidden (- (+ (clim3:vpos rows) (clim3:offset row)))))
+	(fit-all-rows scroller width)
+	(setf (clim3-ext:vpos rows)
+	      (- (+ (clim3:offset row)
+		    (max 0 (min hidden (1- (natural-height row))))))))))
+
+(defmethod clim3-ext:impose-child-layouts ((scroller follow-scroll))
+  (let ((rows (rows-of scroller))
+	(width (clim3:width scroller)))
+    (unless (eql width (row-width scroller))
+      (change-row-width scroller width))
+    (setf (clim3-ext:hpos rows) 0)
+    (clim3-ext:impose-size rows width (natural-height rows))
+    (move-rows-to scroller
+		  (if (following-p scroller)
+		      (bottom-position scroller)
+		      (clim3:vpos rows)))))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Moving the view.  A demo that has a FOLLOW-SCROLL has a method on
+;;; FOLLOWER, and the names of these commands among its own.
+
+(defgeneric follower (demo))
+
+(defparameter *scrolled-line-height* 20)
+
+;;; Several downward scrolls in quick succession are a gesture.  It ends
+;;; when the view moves in any other way.  The user wants to go to what
+;;; was the end when the gesture started, but by the time the view gets
+;;; there, there can be any number of new rows below.  The view then
+;;; goes to the bottom, so that the zone follows again.
+
+(defstruct (gesture (:constructor make-gesture (row-number height)))
+  ;; The number of the row that was the last one when the gesture
+  ;; started, and its height at that time.  That row can grow.
+  row-number
+  height
+  ;; The time of the most recent scroll.
+  time)
+
+;;; A scroll belongs to the gesture in progress if fewer than this many
+;;; seconds have passed since the previous one.
+(defparameter *gesture-seconds* 1)
+
+;;; A function that returns the current time in seconds.
+(defvar *clock* 'seconds-now)
+
+(defun gesture-continues-p (gesture time)
+  (and (not (null gesture))
+       (< (- time (gesture-time gesture)) *gesture-seconds*)))
+
+(defun start-gesture (scroller)
+  (let* ((rows (rows-of scroller))
+	 (count (clim3:zone-count rows)))
+    (make-gesture (+ (removed-count scroller) count -1)
+		  (natural-height (clim3:find-zone rows (1- count))))))
+
+;;; Return true if the view reaches what was the end when GESTURE
+;;; started, or if that has been removed.
+(defun gesture-complete-p (scroller gesture)
+  (let ((rows (rows-of scroller))
+	(index (- (gesture-row-number gesture) (removed-count scroller))))
+    (or (minusp index)
+	(let ((row (clim3:find-zone rows index)))
+	  (<= (+ (clim3:vpos rows)
+		 (clim3:offset row)
+		 (min (gesture-height gesture) (natural-height row)))
+	      (clim3:height scroller))))))
+
+;;; Show what is DISTANCE pixels further down, or further up if it is
+;;; negative.
+(defun scroll-down (scroller distance)
+  (if (or (following-p scroller) (not (plusp distance)))
+      (decf (clim3:vpos (rows-of scroller)) distance)
+      (let* ((time (funcall *clock*))
+	     (gesture (if (gesture-continues-p (gesture scroller) time)
+			  (gesture scroller)
+			  (start-gesture scroller))))
+	(setf (gesture-time gesture) time)
+	(decf (clim3:vpos (rows-of scroller)) distance)
+	(cond ((following-p scroller)
+	       nil)
+	      ((gesture-complete-p scroller gesture)
+	       (move-rows-to scroller (bottom-position scroller)))
+	      (t
+	       (setf (gesture scroller) gesture))))))
+
+(clim3:define-command view-lines ((count integer))
+  (scroll-down (follower (current-demo)) (* count *scrolled-line-height*)))
+
+(clim3:define-command view-pages ((count integer))
+  (let ((scroller (follower (current-demo))))
+    (scroll-down scroller
+		 (* count (max *scrolled-line-height*
+			       (- (clim3:height scroller)
+				  *scrolled-line-height*))))))
+
+(clim3:define-command view-oldest ()
+  (setf (clim3:vpos (rows-of (follower (current-demo)))) 0))
+
+(clim3:define-command jump-to-bottom ()
+  (let ((scroller (follower (current-demo))))
+    (setf (clim3:vpos (rows-of scroller)) (bottom-position scroller))))
+
+(defmethod clim3:handle-event
+    ((scroller follow-scroll) (event clim3:scroll-event))
+  (let ((distance (round (* 3 *scrolled-line-height*
+			    (clim3:event-dy event)))))
+    (unless (zerop distance)
+      (scroll-down scroller distance)
+      t)))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; A zone in front of a FOLLOW-SCROLL that says how many rows have
+;;; been added while the view was locked, next to a button that jumps
+;;; to the bottom.  Nothing is shown when the scroll zone follows.
+;;;
+;;; Whether it follows is known only when it has been laid out.  This
+;;; zone must therefore be laid out later, and that is when it decides
+;;; what to show.
+
+(defclass unseen-notice (clim3:scroll)
+  ((%scroller :initarg :scroller :reader scroller)
+   ;; What a row is called.
+   (%noun :initarg :noun :reader noun)
+   (%shown-count :initform nil :accessor shown-count)
+   (%count-wrap :initform (clim3:wrap) :reader count-wrap)
+   (%notice :accessor notice)))
+
+(defmethod initialize-instance :after ((zone unseen-notice) &key)
+  (setf (notice zone)
+	(panel (clim3:border
+		6
+		(clim3:hbox*
+		 (clim3:hbrick 8)
+		 (clim3:center (count-wrap zone))
+		 (clim3:hbrick 12)
+		 (command-button "Jump to the bottom" 'jump-to-bottom)))
+	       (clim3:make-color 1.0 0.93 0.65))))
+
+(defmethod clim3-ext:impose-child-layouts :before ((zone unseen-notice))
+  (let ((scroller (scroller zone)))
+    (cond ((following-p scroller)
+	   (setf (clim3:children zone) nil))
+	  (t
+	   (unless (eql (shown-count zone) (unseen-count scroller))
+	     (setf (shown-count zone) (unseen-count scroller))
+	     (setf (clim3:children (count-wrap zone))
+		   (label (format nil "~d new ~a~:*~:*~p"
+				  (unseen-count scroller) (noun zone)))))
+	   (setf (clim3:children zone) (notice zone))))))
+
+(defmethod clim3-ext:impose-child-layouts :after ((zone unseen-notice))
+  (let ((child (clim3:children zone)))
+    (unless (null child)
+      (setf (clim3-ext:hpos child)
+	    (max 0 (floor (- (clim3:width zone) (clim3:width child)) 2)))
+      (setf (clim3-ext:vpos child)
+	    (max 0 (- (clim3:height zone) (clim3:height child) 12))))))
+
+;;; Return a zone that shows SCROLLER, its notice, and a scrollbar.
+(defun follow-zone (scroller noun &optional (color (clim3:make-color 1 1 1)))
+  (let ((background (clim3:opaque color))
+	(notice (make-instance 'unseen-notice :scroller scroller :noun noun)))
+    (setf (clim3:depth background) 1000)
+    (setf (clim3:depth scroller) 100)
+    (clim3:hbox* (clim3:pile* scroller notice background)
+		 (clim3-gadgets:vscrollbar scroller))))

@@ -75,24 +75,32 @@
 	  (promise-done-p promise) t)
     (bt:condition-notify (promise-condition promise))))
 
-;;; Wait for PROMISE and return its values, or signal its error.
+;;; Wait for PROMISE and return its values, or signal its error.  Only
+;;; time during which this thread can run counts.  When the entire
+;;; process has been stopped for a while, for instance because the
+;;; machine was suspended, the driver has not had a chance to answer.
 (defun await (promise thread)
-  (let ((deadline (+ (get-internal-real-time)
-		     (* *command-timeout* internal-time-units-per-second))))
+  (let ((step 1/4)
+	(waited 0))
     (bt:with-lock-held ((promise-lock promise))
       (loop until (promise-done-p promise)
-	    do (bt:condition-wait (promise-condition promise)
-				  (promise-lock promise)
-				  :timeout 1/4)
+	    do (let ((start (get-internal-real-time)))
+		 (bt:condition-wait (promise-condition promise)
+				    (promise-lock promise)
+				    :timeout step)
+		 (incf waited
+		       (min step (/ (- (get-internal-real-time) start)
+				    internal-time-units-per-second))))
 	       (unless (promise-done-p promise)
 		 (unless (bt:thread-alive-p thread)
 		   (error 'driver-unresponsive
 			  :message "the driver thread is no longer running"))
-		 (when (> (get-internal-real-time) deadline)
+		 (when (> waited *command-timeout*)
 		   (error 'driver-unresponsive
-			  :message (format nil "the driver thread did not ~
-                                                answer within ~d seconds"
-					   *command-timeout*)))))))
+			  :message
+			  (format nil "the driver thread did not answer ~
+				       within ~d seconds"
+				  *command-timeout*)))))))
   (if (null (promise-error promise))
       (values-list (promise-values promise))
       (error (promise-error promise))))
