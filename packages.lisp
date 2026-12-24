@@ -14,6 +14,7 @@
    #:sponge #:hsponge #:vsponge
    #:hbox #:hbox* #:vbox #:vbox* #:grid
    #:table #:item-list
+   #:flow #:flow*
    #:vtree #:htree #:insert-zone #:delete-zone #:zone-count
    #:find-zone #:offset
    #:bboard #:bboard* #:at
@@ -144,6 +145,7 @@
    #:family
    #:face
    #:size
+   #:paragraph
    #:transcript
    #:clear-transcript
    #:make-text-output-stream
@@ -296,6 +298,8 @@
    #:impose-size
    #:compute-hsprawl
    #:compute-vsprawl
+   #:vsprawl-for-width #:compute-vsprawl-for-width
+   #:height-depends-on-width-p #:compute-height-depends-on-width-p
    #:client
    #:parent
    #:call-with-zone #:call-with-area #:call-with-position
@@ -318,6 +322,7 @@
    #:register-display-server
    #:text-style-font
    #:baseline
+   #:paragraph-lines #:paragraph-index-at #:paragraph-index-position
    #:append-text
    #:append-zone
    #:end-line

@@ -43,6 +43,7 @@ desktop.
 | `placement` | texts and rectangles are where their alignment says                     |
 | `borders`  | outlines, frames, shadows and labels against a function of the position |
 | `tables`   | tables and item lists against a reference layout                       |
+| `wrapping` | zones whose height depends on their width, in every layout zone     |
 | `pointer`  | `enter`, `leave` and events agree with a reference path of zones       |
 | `sensitivity` | what is highlighted and what a click gives, as the context changes     |
 | `presentation-types` | membership and labels against `typep` and a naive evaluator  |
@@ -56,7 +57,7 @@ desktop.
 | `clipboard` | objects and texts that are copied, also by other programs               |
 | `ports`    | ports in two threads, finding a port, and destroying one at any time     |
 | `stateful` | random sequences of input, resizing, zone changes, closing, connecting |
-| `follow`   | the scroll zone and the word wrapping of the live demos, against a model |
+| `follow`   | the scroll zone of the live demos, against a model                       |
 | `command`  | the command loop against a model; its events are functions given in advance |
 | `command-table` | names, keystrokes and menus of tables that inherit, against a model |
 | `key-processor` | sequences of keystrokes against a model, and disabled commands |
@@ -64,6 +65,7 @@ desktop.
 | `text`     | text is measured the way it is painted, and no ink is clipped            |
 | `edit`     | the editing core equals a model that is a string and two indices        |
 | `transcript` | an output stream makes the lines, characters and pixels of a model    |
+| `paragraph` | lines, pixels and positions of wrapped text against a naive breaker     |
 | `pdf`      | printed pages, rendered by Poppler, against the screen, and their text  |
 | `sdl`      | real windows: the pixels SDL draws, resizing, input order, no leaks    |
 | `connection` | the compositor is killed: applications end, and the driver connects again |

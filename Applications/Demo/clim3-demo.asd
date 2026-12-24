@@ -10,7 +10,6 @@
    (:file "launcher")
    (:file "application")
    (:file "producer")
-   (:file "wrap")
    (:file "follow")
    (:file "boxes")
    (:file "table")

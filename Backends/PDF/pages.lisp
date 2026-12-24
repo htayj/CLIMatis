@@ -150,13 +150,13 @@
 		(progn
 		  (setf (clim3-ext:parent zone) port)
 		  (clim3-ext:ensure-hsprawl-valid zone)
-		  (clim3-ext:ensure-vsprawl-valid zone)
 		  (multiple-value-bind (available-width available-height)
 		      (printable-size port)
-		    (let ((width (size-on-page (clim3:hsprawl zone)
-					       available-width))
-			  (height (size-on-page (clim3:vsprawl zone)
-						available-height)))
+		    (let* ((width (size-on-page (clim3:hsprawl zone)
+						available-width))
+			   (height (size-on-page
+				    (clim3-ext:vsprawl-for-width zone width)
+				    available-height)))
 		      (clim3-ext:impose-size zone width height)
 		      (layout-visible-zones zone width height)
 		      (funcall function width height))))
@@ -204,19 +204,27 @@
 
 ;;; Call FUNCTION with the top and the bottom of each of the zones that
 ;;; should not be divided, from top to bottom.  They are the children of a
-;;; VBOX or of a VTREE, and of those among them and the like.
+;;; VBOX or of a VTREE, the lines of a paragraph, and of those among them
+;;; and the like.
 (defun map-over-rows (function zone &optional (top 0))
-  (if (typep zone '(or clim3:vbox clim3:vtree clim3-layout::node
-		    clim3-ext:at-most-one-child-mixin))
-      (let ((children '()))
-	(clim3-ext:map-over-children (lambda (child) (push child children))
-				     zone)
-	(if (null children)
-	    (funcall function top (+ top (clim3:height zone)))
-	    (loop for child in (sort children #'< :key #'clim3:vpos)
-		  do (map-over-rows function child
-				    (+ top (clim3:vpos child))))))
-      (funcall function top (+ top (clim3:height zone)))))
+  (typecase zone
+    (clim3:paragraph
+     (clim3-text:map-over-lines
+      (lambda (line-top line-bottom)
+	(funcall function (+ top line-top) (+ top line-bottom)))
+      zone))
+    ((or clim3:vbox clim3:vtree clim3-layout::node
+	 clim3-ext:at-most-one-child-mixin)
+     (let ((children '()))
+       (clim3-ext:map-over-children (lambda (child) (push child children))
+				    zone)
+       (if (null children)
+	   (funcall function top (+ top (clim3:height zone)))
+	   (loop for child in (sort children #'< :key #'clim3:vpos)
+		 do (map-over-rows function child
+				   (+ top (clim3:vpos child)))))))
+    (t
+     (funcall function top (+ top (clim3:height zone))))))
 
 ;;; Return a list of parts of ZONE, each of which is a list of the vertical
 ;;; positions of its top and its bottom, such that no part is higher than

@@ -45,12 +45,13 @@
 			  :min-size min-size
 			  :size (max min-size size)
 			  :max-size nil))
+	  ;; When the sprawls contradict each other, nothing is made
+	  ;; smaller than it can be, so something is stretched.
 	  ((<= max-size min-size)
-	   (let ((size (round (+ max-size min-size) 2)))
-	     (make-instance 'sprawl
-			    :min-size size
-			    :size size
-			    :max-size size)))
+	   (make-instance 'sprawl
+			  :min-size min-size
+			  :size min-size
+			  :max-size min-size))
 	  (t
 	   (make-instance 'sprawl
 			  :min-size min-size

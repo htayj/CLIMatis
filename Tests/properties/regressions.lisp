@@ -423,6 +423,17 @@
   (((:sprawl 8 0 0) (:sprawl 10 0 0)) ((:sprawl 140 0 0) (:sprawl 10 0 0)))
   ((:right 0)) nil 8 2)
 
+(define-regression tables.cells-are-where-a-reference-puts-them.unequal-maxima
+  tables.cells-are-where-a-reference-puts-them
+  (((:sprawl 0 1 nil) (:sprawl 0 0 nil))) ((:left 0)) nil 0 0)
+
+(define-regression follow.resizing-keeps-the-first-line.narrower-twice
+  follow.resizing-keeps-the-first-line
+  ("a" "paragraph paragraph" "a" "a" "a") 40 (159 20))
+
+(define-regression wrapping.flow-is-where-a-reference-puts-it.wider-than-the-flow
+  wrapping.flow-is-where-a-reference-puts-it ((0 0) (1 0)) 0 0 1 :top)
+
 (define-regression tables.columns-fill-the-table.pin-1
   tables.columns-fill-the-table
   (((:sprawl 8 0 0) (:sprawl 10 0 0)) ((:sprawl 20 0 0) (:sprawl 10 0 0)))
@@ -440,9 +451,6 @@
 (define-regression follow.matches-model.locked follow.matches-model
   ((:append 900) (:append 900) (:append 900) (:draw) (:scroll -20) (:draw)
    (:append 60) (:draw) (:remove) (:draw)))
-
-(define-regression wrap.chunks-make-no-difference.pin-1 wrap.chunks-make-no-difference
-  ((#\a) (#\a)) 0 100)
 
 (define-regression command.missing-arguments-are-acquired.bare-name
   command.missing-arguments-are-acquired probe-one nil t)
@@ -727,6 +735,58 @@
   ((:accept t) (:accept t) (:accept t))
   ((:move 12 12) (:press 1) (:arm :end :throw) (:release 1) (:press 1) (:release 1)))
 
+(define-regression wrapping.nothing-is-cut.two-boxes wrapping.nothing-is-cut
+  (:vbox ((:border 0 (:vbox ((:puddle 2 2)))))) 1)
+
+(define-regression wrapping.missing-method-is-an-error.alone
+  wrapping.missing-method-is-an-error nil ((:puddle 0 0)) nil)
+
+;;; The hbrick does not care about the horizontal sprawl of the row, but its
+;;; height changes when the puddles divide the width in another way.
+(define-regression wrapping.layout-does-not-depend-on-history.row-in-hbrick
+  wrapping.layout-does-not-depend-on-history
+  (:hbrick 100 (:hbox ((:puddle 1000 50) (:puddle 1000 50))))
+  ((:width 100) (:change 0 1000 10)) 100)
+
+(define-regression sprawl.nothing-is-smaller-than-it-can-be.text-beside-a-button
+  sprawl.nothing-is-smaller-than-it-can-be ((:sprawl 80 0 nil) (:sprawl 32 0 0)))
+
+(define-regression wrapping.nothing-is-cut.beside-a-button wrapping.nothing-is-cut
+  (:hbox ((:puddle 8000 50) (:rigid 50 32))) 150)
+
+(define-regression paragraph.lines-equal-those-of-a-naive-breaker.wide-word
+  paragraph.lines-equal-those-of-a-naive-breaker
+  ((:text "a WWWWWWWWWWWWWWWW b" 0 0)) 60)
+
+(define-regression paragraph.lines-equal-those-of-a-naive-breaker.word-of-two-styles
+  paragraph.lines-equal-those-of-a-naive-breaker
+  ((:text "aaaa bb" 0 0) (:text "bb cc" 1 0)) 45)
+
+(define-regression paragraph.height-does-not-depend-on-history.one-pixel
+  paragraph.height-does-not-depend-on-history
+  ((:text "aaaa bbbb aaaa" 0 0)) (90 60 59 58 57 56 40 30 100))
+
+(define-regression paragraph.height-does-not-depend-on-history.append
+  paragraph.height-does-not-depend-on-history
+  ((:text "aaaa" 0 0)) (100 (:text " bbbb aaaa bbbb aaaa" 0 0)))
+
+(define-regression paragraph.pixels-match-the-reference.two-heights
+  paragraph.pixels-match-the-reference
+  ((:text "aaaa " 0 0) (:zone 20 40) (:text " fj~%x bbbb bbbb" 1 1)) 80 :right)
+
+(define-regression paragraph.characters-are-found.second-line
+  paragraph.characters-are-found ((:text "aaaa bbbb" 0 0)) 40 :center 6)
+
+(define-regression wrapping.flow-is-where-a-reference-puts-it.space-does-not-fit
+  wrapping.flow-is-where-a-reference-puts-it
+  ((20 10) (20 5) (20 10)) 42 5 3 :bottom)
+
+(define-regression follow.resizing-keeps-the-first-line.back-and-forth
+  follow.resizing-keeps-the-first-line
+  ("a" "of the paragraph of the width the sprawl of the paragraph of the width of the sprawl"
+   "the paragraph of the width of the sprawl of the paragraph" "a" "a" "a" "a" "a")
+  35 (290 40 100 45))
+
 ;;; The center of a pixel is on an edge, in a gap that has no area.
 (define-regression path.containment-agrees-with-the-pixels.gap
   path.containment-agrees-with-the-pixels
@@ -737,3 +797,16 @@
 
 (define-regression syntax.quotes-make-a-string.null
   syntax.quotes-make-a-string null nil "none")
+
+(define-regression pdf.paragraphs-have-the-lines-of-the-screen.several-pages
+  pdf.paragraphs-have-the-lines-of-the-screen
+  ("Wave" "in" "fjord" "Tavern" "50%" "(a)" "Wave" "λx" "<<end>>" "1,234.5" "Wave" "in"
+   "fjord" "äöü" "Tavern" "in" "50%" "Wave" "fjord" "(a)" "Tavern" "in" "Wave")
+  14 :center 130 50)
+
+(define-regression pdf.pages-are-as-high-as-their-paragraphs.two-words
+  pdf.pages-are-as-high-as-their-paragraphs ("Wave" "Wave") 6 130)
+
+(define-regression pdf.words-are-measured-with-the-fonts-of-the-port.there-and-back
+  pdf.words-are-measured-with-the-fonts-of-the-port ((:text "aaaa bbbb WAVo" 0 0)) 60
+  (nil t nil t))

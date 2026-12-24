@@ -45,6 +45,7 @@
     placement
     borders
     tables
+    wrapping
     pointer
     sensitivity
     presentation-types
@@ -66,6 +67,7 @@
     text
     edit
     transcript
+    paragraph
     pdf
     sdl
     connection))

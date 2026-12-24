@@ -13,6 +13,7 @@
    #:client
    #:tag
    #:clipping-port
+   #:known-font-metrics
    #:*hpos* #:*vpos* #:*hstart* #:*vstart* #:*hend* #:*vend*
    #:*zone-hpos* #:*zone-vpos*
    #:call-with-clipped-area
