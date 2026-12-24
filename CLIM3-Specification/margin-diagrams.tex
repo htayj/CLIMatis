@@ -669,8 +669,8 @@
 
 \newcommand{\mfigScrollZones}[1][0pt]{%
 \marginfig[#1]{\texttt{scroll}, \texttt{vscroll} \& \texttt{hscroll}}{%
-  A \texttt{scroll} viewport behaves like a \texttt{sponge} while letting its
-  child keep its natural size at an application-set $(hpos, vpos)$.
+  A \texttt{scroll} viewport keeps its child's natural size and limits
+  its offsets to the scrollable range.
   \texttt{vscroll} locks child width to viewport width; \texttt{hscroll} locks
   height.}{%
 \begin{tikzpicture}[scale=0.94]
@@ -777,7 +777,7 @@
 \newcommand{\mfigGadgetTheme}[1][0pt]{%
 \marginfig[#1]{Theme-Driven Gadget Styling}{%
   \texttt{clim3-gadgets:*theme*} centralizes colors, bevel geometry, gadget
-  typography, and concrete scrollbar classes. Gadgets read it at creation
+  typography, and scrollbar, slider and mark classes. Gadgets read it at creation
   and paint time.}{%
 \begin{tikzpicture}[scale=0.94]
   \node[mpurp, minimum width=4.8cm, font=\sffamily\scriptsize\bfseries] (th) at (2.4, 2.55)
@@ -844,14 +844,16 @@
      \qquad\quad$\vdash$ \texttt{center} $\to$ \texttt{border} ($t_{\textrm{icon}}$) $\to$ \textit{label}\\
      \qquad\quad$\vdash$ \texttt{wrap} (depth 100, highlight)\\
      \quad$\vdash$ \texttt{raise} (bevel)\\
-     \quad$\vdash$ \texttt{opaque} base (depth 100)};
+     \quad$\vdash$ \texttt{opaque} base (depth 100)\\
+     \quad$\vdash$ \texttt{cover} (dimming)};
 
   % Right: butcon
   \node[msage, minimum width=2.45cm, align=left, font=\sffamily\fontsize{5.2}{6.3}\selectfont, below=0.20cm of bt] (bc)
     {\textbf{\texttt{butcon}} (\texttt{pile}+\texttt{action})\\
      \quad$\vdash$ \texttt{center} $\to$ \texttt{border} ($t_{\textrm{raise}}$) $\to$ \textit{label}\\
      \quad$\vdash$ \texttt{wrap} (depth 100, highlight)\\
-     \quad$\vdash$ \texttt{opaque} base (depth 100)};
+     \quad$\vdash$ \texttt{opaque} base (depth 100)\\
+     \quad$\vdash$ \texttt{cover} (dimming)};
 \end{tikzpicture}%
 }}
 
@@ -1881,11 +1883,11 @@
      1. Stream margins and arbitrary cursor positioning\\
      2. Text input UI zones/gadgets (above \texttt{clim3-edit})\\
      3. Declarative frames (\texttt{define-application-frame})\\
-     4. Value gadgets (toggle, slider, list, text)};
+     4. Option pane, text field and text editor};
 
   \node[mplain, text width=5.1cm, align=left, font=\sffamily\fontsize{5.4}{6.5}\selectfont, below=0.18cm of e] (s)
     {\textbf{Secondary / Deferred}\\
-     Drag-and-drop $\cdot$ translator menus $\cdot$ dialogs $\cdot$ scrollbars\\
+     Drag-and-drop $\cdot$ translator menus $\cdot$ dialogs\\
      region algebra $\cdot$ incremental redisplay $\cdot$ MP};
 \end{tikzpicture}%
 }}

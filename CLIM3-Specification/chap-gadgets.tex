@@ -77,6 +77,33 @@ and a horizontal scrollbar.
 The color and the thickness in pixels of an \code{outline} gadget when
 they are not given explicitly.
 
+\Definitarg {:disabled-opacity}
+
+The opacity of the background color on top of a gadget that is not active.
+
+\Definitarg {:selection-color}
+
+The color behind what is selected, or behind what a click would act on.
+
+\Definitarg {:slider-class}
+
+\Definitarg {:check-mark-class}
+
+\Definitarg {:radio-mark-class}
+
+The names of the classes to instantiate for a slider, and for the marks of
+check boxes and radio boxes.
+
+\Defgeneric {clim3-gadgets:disabled-opacity} {theme}
+
+\Defgeneric {clim3-gadgets:selection-color} {theme}
+
+\Defgeneric {clim3-gadgets:slider-class} {theme}
+
+\Defgeneric {clim3-gadgets:check-mark-class} {theme}
+
+\Defgeneric {clim3-gadgets:radio-mark-class} {theme}
+
 \Defgeneric {clim3-gadgets:background-color} {theme}
 
 \Defgeneric {clim3-gadgets:foreground-color} {theme}
@@ -183,18 +210,85 @@ generic function for each zone class that can be highlighted.
 Unhighlight the zone.  Client code should supply a method on this
 generic function for each zone class that can be highlighted.
 
+\section{Gadget protocol}
+\label{sec-gadgets-protocol}
+
+What a gadget does is given in one of the following forms.
+
+\begin{itemize}
+\item \code{nil}.  Nothing happens.
+\item A function.  It is called in the event loop with the gadget and, if there
+  is one, the new value.  Nothing is displayed until it returns.
+\item The name of a command.
+\item A list of the name of a command and its arguments.  If there is a new value,
+  it replaces each \code{?} in the list.
+\end{itemize}
+
+\Defclass {clim3-gadgets:gadget}
+
+\Definitarg {:enabled-p}
+
+False if the user can not operate the gadget.  The default is true.
+
+\Defgeneric {clim3-gadgets:enabled-p} {gadget}
+
+This function has a corresponding \code{setf} function.
+
+\Defgeneric {clim3-gadgets:active-p} {gadget}
+
+Return true if the gadget is enabled and each of its commands is accepted
+by some request in the input context.  The command loop's request counts
+even while a command waits for an argument.  Inactive gadgets do nothing.
+They appear dimmed, except that an enabled gadget is not dimmed merely
+because the input context is empty.  The display checks activity on each
+update; no notification is needed.
+
+\Defclass {clim3-gadgets:value-gadget}
+
+A subclass of \code{gadget}.
+
+\Definitarg {:value}
+
+The initial value of the gadget.
+
+\Definitarg {:on-change}
+
+What happens when the user has chosen a value.
+
+\Definitarg {:on-drag}
+
+What happens for each different value while the user is still dragging.
+
+\Defgeneric {clim3-gadgets:on-change} {gadget}
+
+\Defgeneric {clim3-gadgets:on-drag} {gadget}
+
+Return the corresponding action.  Both have \code{setf} functions.
+
+\Defgeneric {clim3-gadgets:value} {gadget}
+
+This function has a corresponding \code{setf} function, which does not call
+\code{value-changed} or \code{value-dragged}.
+
+\Defgeneric {clim3-gadgets:value-changed} {gadget value}
+
+\Defgeneric {clim3-gadgets:value-dragged} {gadget value}
+
+These functions are called when the user has given the gadget a value.  The
+default methods do what \code{:on-change} and \code{:on-drag} say.
+
 \section{Action gadgets}
 
-An action gadget is a zone that supplies an \emph{action}
-\seechap{chap-command-loop} when the pointer is clicked in it.
+An action gadget performs an action in one of the forms described in
+\refSec{sec-gadgets-protocol}.  It does so on release inside the gadget.
 
 \subsection{Button}
 
 A \code{button} is an action gadget that looks like a raised area
 with a label in the middle.\mfigButtonButcon{}  The label can be any zone.
 The pointed button is highlighted.  A \code{:select} press arms a
-sensitive button.  Releasing inside it while still sensitive throws
-the action to \code{:accept}, the outermost request.  Losing capture
+sensitive button.  Releasing inside it while still active performs
+the action.  Losing capture
 disarms the button.
 
 \Defclass {clim3-gadgets:button}
@@ -210,13 +304,10 @@ The zone to use as the label of the button.
 
 The action that the button supplies when it is clicked.
 
-\Definitarg {:command-name}
+\Defun {clim3-gadgets:button} {label action \key (enabled-p t)}
 
-The name of the command of the action.
-
-\Defun {clim3-gadgets:button} {label action}
-
-Create a button.  The command name is taken from \code{action}.
+Create a button.  For a command action, \code{command-name} returns
+the name of the command.  Otherwise it returns \code{nil}.
 
 \subsection{Butcon}
 
@@ -231,9 +322,103 @@ a \code{button}.
 This class is a subclass of \code{pile} and of \code{action}.  It
 accepts the same initargs as the class \code{button}.
 
-\Defun {clim3-gadgets:butcon} {label action}
+\Defun {clim3-gadgets:butcon} {label action \key (enabled-p t)}
 
-Create a butcon.  The command name is taken from \code{action}.
+Create a butcon with the same arguments as a button.
+
+A gadget that accepts a press is the zone that the press is for, even if it is
+inside a presentation.  The presentation is not highlighted while the pointer is
+on the gadget.  A press on a button that is not active is for the zones around
+it.
+
+\section{Gadgets with a value}
+
+The keys of these gadgets work when the gadget has the focus, which a click
+gives it.
+
+\subsection{Toggle}
+
+\Defclass {clim3-gadgets:toggle}
+
+\Defun {clim3-gadgets:toggle} {label \key value on-change (enabled-p t)}
+
+Create a gadget the value of which is true or false.  \code{label} is a string
+or a zone.  A click or the space key changes the value.
+
+\subsection{Radio box and check box}
+
+\Defclass {clim3-gadgets:choice}
+
+The superclass of gadgets that let the user choose among \emph{items}, which
+are arbitrary objects supplied in a list.
+
+\Defgeneric {clim3-gadgets:items} {choice}
+
+This function has a corresponding \code{setf} function.  Replacing the list preserves selection according to \code{test}.
+An item that is \code{eql} to an old item also keeps its zone.
+
+\Defclass {clim3-gadgets:radio-box}
+
+\Defun {clim3-gadgets:radio-box} {items \rest arguments \key value \newline
+  label test orientation on-change enabled-p}
+
+Both kinds of box default to \code{princ-to-string} for \code{label},
+\code{eql} for \code{test}, \code{:vertical} for \code{orientation}
+(the alternative is \code{:horizontal}), and true for \code{enabled-p}.
+The value of a radio box is an item, or \code{nil} if none is selected.  \code{label} is a
+function that returns a string or a zone for an item.  No two items can be the
+same according to \code{test}.  The arrow keys select another item.
+
+\Defclass {clim3-gadgets:check-box}
+
+\Defun {clim3-gadgets:check-box} {items \rest arguments \key value \newline
+  label test orientation on-change enabled-p}
+
+The value is a list of the selected items, in the order of \code{items}.  The
+arrow keys move to another item, and the space key selects it or not.
+
+\subsection{List box}
+
+\Defclass {clim3-gadgets:list-box}
+
+\Defun {clim3-gadgets:list-box} {items \key (mode :one) value \newline
+  (label \#'princ-to-string) (test \#'eql) on-change (enabled-p t)}
+
+Create a scrollable list of items.  If \code{mode} is \code{:one}, the value is
+that of a radio box, and if it is \code{:some}, the value is that of a check
+box.  In the latter case, the gesture \code{:select-also} adds or removes an
+item, and the gesture \code{:select-range} selects everything between the item
+and the range anchor.  A click without Shift sets the anchor.  The two
+gestures are Control-click and Shift-click, respectively.
+Up, Down, Page Up, Page Down, Home and End select and show a row.
+In multiple-selection mode, Shift extends the range and Space toggles
+the current row.
+
+\subsection{Slider}
+
+\Defclass {clim3-gadgets:slider}
+
+\Defun {clim3-gadgets:slider} {\key (min 0) (max 1) (value min) step \newline
+  (orientation :horizontal) label on-change on-drag \newline
+  (enabled-p t)}
+
+The value is a real number between \code{min} and \code{max}.  If \code{step}
+is not \code{nil}, the user can only choose \code{min} plus a multiple of
+\code{step}.  Such a value is exact if these numbers are.  A step must
+be positive.  The optional label is a string or a zone.
+Right and Up increase the value; Left and Down decrease it.  Without
+an explicit step the keys use a hundredth of the range.  Page Up and
+Page Down move ten steps.  Home and End select the first and last
+available values.
+
+A press beside the bar centers it on the pointer and starts a drag.
+On \code{:abort} or loss of capture, a slider with an \code{on-drag}
+action restores the value from before the drag.  Otherwise it restores
+the last value set by the client during the drag, or the value from
+before the drag if none was set.
+If the value changes, it calls \code{value-dragged} with the restored
+value.  If the slider is inactive or no longer in the window when the
+drag ends, it restores the client value without notification.
 
 \section{Scrollbars}
 \label{sec-gadgets-scrollbars}
@@ -252,10 +437,25 @@ Create a horizontal scrollbar that reflects the horizontal position
 and the width of the single child of \code{scroller}.  The class of
 the scrollbar is taken from the current theme.
 
-The scrollbars currently only display the position of the scrollee.
-They do not handle any input.  In the default theme, the bar has a
-smallest length, so that it remains visible when the scrollee is much
-larger than the scroller.
+The user can drag the bar.  When the bar reaches an end, so does the scrollee.
+When the contents change while the bar is held, the view does not move until
+the pointer does.  The gesture \code{:abort} moves the view back to where it was
+when the button was pressed, or to the end if it was at the end.  A press next to the bar moves the view by a page.  In the
+default theme, the bar has a smallest length, so that it remains visible when
+the scrollee is much larger than the scroller.
+
+\Defclass {clim3-gadgets:scroller}
+
+\Defun {clim3-gadgets:scroller} {zone \key (horizontal t) (vertical t)}
+
+Return a zone that shows a part of \code{zone}, with scrollbars.  At least one of \code{horizontal} and \code{vertical} must be true.  Without a
+scrollbar for some dimension, \code{zone} gets the size of the view in that
+dimension.  The scroller handles the arrow keys, page up, page down, home, and
+end when a zone inside it has the focus and does not handle them.
+
+\Defgeneric {clim3-gadgets:viewport} {scroller}
+
+Return the scroll zone.
 
 \section{Borders and labels}
 \label{sec-gadgets-borders}
@@ -310,3 +510,37 @@ then \code{align} is one of \code{:left} (the default),
 natural size while extra space along \code{side} goes to \code{zone},
 and the cross-axis sprawls are combined using
 \code{clim3-sprawl:combine-by-maximum}.
+
+\section{Classes of a theme}
+
+\Defclass {clim3-gadgets:draggable-scrollbar}
+
+A superclass of the scrollbars of a theme.  The initarg \code{:scroller} is the
+scroll zone, and \code{:orientation} is an orientation.
+
+\Defgeneric {clim3-gadgets:track} {control}
+
+Return the zone that has the bar as its only child.  The theme sets this to an
+abstract scrollbar, using the corresponding \code{setf} function.
+
+\Defgeneric {clim3-gadgets:orientation} {control}
+
+Return \code{:horizontal} or \code{:vertical}.
+
+\Defgeneric {clim3-gadgets:slider-parts} {slider}
+
+Return the bar, the zone behind it, and the size of both across the track.  A
+theme supplies a method for its subclass of \code{slider}.
+
+\Defclass {clim3-gadgets:selection-mark}
+
+The superclass of the marks of check boxes and radio boxes.
+
+\Defgeneric {clim3-gadgets:gadget} {part}
+
+Return the gadget to which the part belongs.
+
+\Defgeneric {clim3-gadgets:selected-p} {gadget}
+
+The method on \code{paint} of a mark calls this function with the value of
+\code{(clim3-gadgets:gadget mark)}.

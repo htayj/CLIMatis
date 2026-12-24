@@ -134,7 +134,8 @@ Return or replace the ink of a monochrome zone.
 
 Replace the color of the zone.  The zone keeps its opacity.  The
 readers \code{color} and \code{opacity} \seesec{sec-inks} return the
-color and opacity of a monochrome zone.
+color and opacity of a monochrome zone with a uniform ink.  For a
+tile, use \code{ink} and \code{(setf ink)} instead.
 
 \subsection{Opaque}
 \label{sec-zones-graphic-opaque}
@@ -304,7 +305,7 @@ could overwrite memory otherwise.  If it was not, then the error below is
 signaled.
 
 If the contents are malformed or not supported, if the file exceeds $2^{28}$ octets, or if the image has more
-than \code{*maximum-image-size*} pixels, then an error of type
+than \code{clim3-ext:*maximum-image-size*} pixels, then an error of type
 \code{image-file-error} is signaled.  If the file can not be opened, then
 the error is a \code{file-error}.
 
@@ -675,7 +676,7 @@ for children combined in series.  The vertical size imposed on the
 \label{sec-zones-layout-vtree}
 
 The \code{vtree} zone is the ideal zone for presenting a scrollable
-sequence of \emph{lines} of arbitrary objects.\mfigVtree{}
+sequence of \emph{lines} of arbitrary objects.\mfigVtree[-2.5cm]{}
 
 The \code{vtree} zone is similar in spirit to the \code{vbox} zone
 \seesec{sec-zones-layout-vbox} except that the behavior is simpler in
@@ -689,8 +690,8 @@ unbounded maximum size). \seesec{sec-zone-protocols-geometry-sprawl}
 
 However, the \code{vtree} differs from the \code{vbox} in the way that
 it imposes size on its children.  Each child has its natural height for
-the width it receives.  A child whose height depends on its width is exactly as wide as the
-\code{vtree}, and has the height that it needs for that width.
+the width it receives.  A child whose height depends on its width is
+exactly as wide as the \code{vtree}.
 For any other child, the width is the larger of its natural width and the width
 of the \code{vtree}, so that the children fill the \code{vtree}
 horizontally; a child that is wider than the \code{vtree} is clipped.
@@ -838,7 +839,8 @@ each row is at least as high as its highest cell.
 
 \Defclass {table}
 
-\Defun {table} {rows \key header columns (hspacing 8) (vspacing 2)}
+\Defun {table} {rows \key header columns (hspacing 8) (vspacing 2) \newline
+  row-zone}
 
 Create a \code{table} zone.  \code{rows} is a list of rows, each
 of which is a sequence of zones.  \code{header} is \code{nil} or a
@@ -855,6 +857,14 @@ the width of its column and the height of its row; otherwise it keeps
 its natural size and is centered vertically.  The value of
 \code{:min-width} (default $0$) is the smallest natural width of the
 column.
+
+If \code{row-zone} is not \code{nil}, it is a function that is called with the
+zero-based index of each row, not counting the header, and that returns a zone or
+\code{nil}.  The zone is put behind the cells of the row, and it has the size
+of the entire row.  It can for instance be a presentation that is also an
+\code{opaque} zone.  The path of a pointer that is inside a cell contains the
+zone of the row, and the cell comes first.  The number of rows of a table with
+such zones can not be changed.
 
 \Defun {item-list} {items \key (columns 1) (align :left) \newline
   (hspacing 8) (vspacing 2)}
@@ -956,10 +966,9 @@ child.\mfigScrollZones{}
 Either way, it ignores the sprawls of its child and imposes its own,
 making it behave exactly like a \code{sponge} zone.  
 
-If the \code{scroll} zone has a child, it does not impose any position
-or size of that child.  It always gives the child its \emph{natural
-  size}, and it does not modify the position of the child as set by
-the application.
+The child has its natural size.  Layout limits its
+position so that no space outside the child is visible unless
+the child is smaller than the view.
 
 \Defclass {scroll}
 
@@ -987,10 +996,9 @@ position are imposed on that child so that the left and right edges of
 the child align with the left and right edges of the \code{vscroll}
 zone.  
 
-If the \code{vscroll} zone has a child, it does not impose any vertical
-position or vertical size of that child.  It always gives the child
-its natural height for the width of the view, and it does not modify the vertical
-position of the child as set by the application.
+The child has its natural height for the width of the view.  Layout limits its
+vertical position so that no space outside the child is visible unless
+the child is smaller than the view.
 
 \Defclass {vscroll}
 
@@ -1020,16 +1028,79 @@ position are imposed on that child so that the upper and lower edges of
 the child align with the upper and lower edges of the \code{hscroll}
 zone.  
 
-If the \code{hscroll} zone has a child, it does not impose any horizontal
-position or horizontal size of that child.  It always gives the child
-its \emph{natural width}, and it does not modify the horizontal
-position of the child as set by the application.
+The child has its natural width.  Layout limits its
+horizontal position so that no space outside the child is visible unless
+the child is smaller than the view.
 
 \Definitarg {:child}
 
 \Defun {hscroll} {\optional child}
 
 Constructor. 
+
+\subsection{Moving the view of a scroll zone}
+\label{sec-zones-layout-scrolling}
+
+The child of a scroll zone is called the \emph{scrollee}.  The \emph{scroll
+  position} is the distance from the start of the scrollee to the start of the
+view.  An \emph{orientation} is \code{:horizontal} or \code{:vertical}.  The
+functions \code{scroll-to}, \code{scroll-by}, \code{scroll-by-units}, and
+\code{scroll-into-view} return true if some view has moved.
+
+\Defclass {clim3-ext:scroll-mixin}
+
+A superclass of \code{scroll}, \code{vscroll}, and \code{hscroll}.  It
+supplies the operations in this section.
+
+\Defgeneric {scroll-to} {zone hpos vpos}
+
+Make \code{hpos} and \code{vpos} the scroll positions of \code{zone}, or get as
+close to them as possible.  The view does not move in a dimension for which the
+position is \code{nil}.  For a disconnected zone the upper limit is
+applied at layout time.
+
+\Defgeneric {scroll-by} {zone dh dv}
+
+Show what is \code{dh} pixels further to the right and \code{dv} pixels further
+down.
+
+\Defun {scroll-by-units} {zone orientation unit count}
+
+Move the view by \code{count} times \code{unit}, which is \code{:line} or
+\code{:page}.  A negative number moves it towards the start.
+
+\Defgeneric {scroll-step} {scrollee orientation unit}
+
+Return the distance in pixels that \code{unit} stands for.  By default, a line
+is $20$ pixels, and a page is the size of the view minus one line, but at least one line.  Client code
+can supply methods for its own classes of scrollees.
+
+\Defun {scroll-into-view} {zone}
+
+Move the view of every scroll zone that contains \code{zone} no further than it
+takes to make \code{zone} visible.  If \code{zone} is larger than the view, its
+start is shown.
+
+\Defun {clim3-ext:scroll-position} {zone orientation}
+
+Return the scroll position, which is never negative.
+
+\Defun {clim3-ext:scroll-limit} {zone orientation}
+
+Return the largest scroll position.
+
+\Defgeneric {clim3-ext:scrollable-p} {zone orientation}
+
+Return true if the view of \code{zone} allows scrolling in the dimension
+\code{orientation}.  When it does not allow horizontal scrolling, the scrollee is as wide
+as \code{zone}, and has the height that it needs for that width.  A subclass of a
+scroll zone with a layout of its own supplies a method if this is not the same
+as for its superclass.
+
+An event of the wheel is handled by the innermost scroll zone that can still
+move in the direction of the event.  No command is involved, so this also works
+while a command waits for an argument.  One step of the wheel is three lines
+vertically, and two lines horizontally.
 
 \subsection{Scrollbar}
 \label{sec-zones-layout-scrollbar}
@@ -1047,6 +1118,9 @@ size of the scrollee relative to the scroller, except that the bar is
 never made smaller than the minimum size of its sprawl.  In the other
 direction, it positions the bar at $0$ and imposes its own size on the
 bar.
+
+The bar only touches an end of the scrollbar if the scrollee is at the
+corresponding end, unless the bar has less than two pixels of travel.
 
 The abstract scrollbar does not paint anything and it does not handle
 any input.  Scrollbars with a look and feel are provided as gadgets.

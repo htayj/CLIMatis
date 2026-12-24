@@ -217,7 +217,9 @@ Return the command name of the action zone.
 
 Return a command name or a list of a command name and arguments.
 An argument can be \code{?} to request its value.  A concrete action
-zone must supply a method.
+zone must supply a method.  Buttons and butcons can also return a
+function or \code{nil} instead of a command.  They invoke functions
+directly.  \seesec{sec-gadgets-protocol}
 
 \Defclass {standard-presentation}
 

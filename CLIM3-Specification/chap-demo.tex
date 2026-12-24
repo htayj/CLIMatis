@@ -126,7 +126,7 @@ not caught.
 
 \section{The demos}
 
-The sixteen demos are organized into five groups:\mfigDemoColors[-1.0cm]{}
+The seventeen demos are organized into five groups:\mfigDemoColors[-1.0cm]{}
 
 \subsection*{Layout}
 
@@ -184,6 +184,9 @@ The sixteen demos are organized into five groups:\mfigDemoColors[-1.0cm]{}
   tiles (highlighting via \code{(setf color)}) with a scrollable log,
   and overrides \code{clim3-demo:keystroke-action} to record every
   keystroke.
+\item[Gadgets] (\code{clim3-demo-gadgets:gadgets}) shows toggles, a radio box, a
+check box, sliders, a list box, and a table with a presentation for each row in
+a scroller.  A toggle enables and disables the other gadgets.
 \item[Calculator] (\code{clim3-demo-calculator:calculator}) is a
   four-function exact-rational calculator built from a
   \code{clim3-gadgets:sink} display and a \code{grid} of
@@ -204,7 +207,7 @@ The sixteen demos are organized into five groups:\mfigDemoColors[-1.0cm]{}
   \code{action} zones, playable by clicking tiles or using arrow keys.
 \item[Pegs] (\code{clim3-demo-pegs:pegs}) is a peg-solitaire board
   drawn with elastic \code{figure} zones using \code{ellipse-path}
-  for each spot.\mfigDemoPegs[-2.8cm]{}  Every spot is a presentation.  The
+  for each spot.\mfigDemoPegs[-3.5cm]{}  Every spot is a presentation.  The
   types of movable pegs and legal holes subclass \code{satisfying-type}.
   The \code{choose-peg} translator supplies \code{(jump spot ?)}.
   While choosing a hole, click another movable peg to change the
@@ -223,13 +226,19 @@ The sixteen demos are organized into five groups:\mfigDemoColors[-1.0cm]{}
   continuously (with less than about a second between turns) resumes
   following once the row that was last when scrolling began is
   reached.
-\item[Chat] (\code{clim3-demo-chat:chat})\mfigDemoLive[-3.1cm]{} runs a producer thread that
+\item[Chat] (\code{clim3-demo-chat:chat})\mfigDemoLive[-4.2cm]{} runs a producer thread that
   posts timestamped, color-coded messages via \code{call-in-event-loop}
   at an adjustable rate, retaining up to $2000$ rows in a \code{vtree}
   and pruning older rows without shifting a locked view while scrolled
   up.  In both demos, changing the window width while the view is
   locked keeps the text of the top line in view.
 \end{description}
+
+\subsection*{Demo classes and scrolling}
+
+\Defclass {clim3-demo-gadgets:gadgets}
+
+The application class of the Gadgets demo.
 
 \Defclass {clim3-demo-chart:chart}
 

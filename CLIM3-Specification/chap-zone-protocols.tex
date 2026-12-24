@@ -847,7 +847,7 @@ maintain this invariant by using the sprawls change protocol.  Thus, the
 only case where a (compound) zone can have valid sprawls even though
 some child has invalid sprawls is when that zone is such that its sprawls
 are independent of the sprawls of the children.  In particular, this is
-the case for scroll zones and bboard zones.
+the case for a \code{scroll} zone.
 
 When a zone is rendered, its position and size must be known.  In
 addition, we require that a zone that is rendered also have valid
@@ -880,10 +880,9 @@ is responsible for setting the position and the size of each child
 that the zone determines.  Methods on this function make sure the
 sprawls of the children are valid, and then call
 \texttt{(setf clim3-ext:hpos)}, \texttt{(setf clim3-ext:vpos)}, and
-\code{clim3-ext:impose-size} for each child.  A zone that lets its
-children determine their own position, such as the \code{scroll} zone
-or the \code{bboard} zone, only imposes the natural size on each
-child.
+\code{clim3-ext:impose-size} for each child.  A \code{bboard} gives each child its natural size.
+A \code{scroll} does the same but also limits the position of its child
+so that the view stays within the child whenever possible.
 
 Every compound zone class must have an applicable method on this
 function.
@@ -893,6 +892,12 @@ function.
 Make sure the positions and the sizes of the children of the zone are
 valid.  Currently, this function always calls
 \code{clim3-ext:impose-child-layouts}.
+
+\Defun {clim3-ext:ensure-layout-valid} {zone}
+
+Lay out the zones that contain \code{zone}, outermost zone first, and then
+\code{zone}.  A zone whose layout depends on a zone elsewhere in the hierarchy
+calls this function for the other zone, which must not contain the caller.
 
 \section{Client assignment protocol}
 \label{sec-zone-protocols-client-assignment}

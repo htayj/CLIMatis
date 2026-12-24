@@ -30,9 +30,6 @@ been established, so they might not be possible or practical.
 \item Currently we have \code{impose-size} and \code{natural-size}.
   Add functions \code{natural-width} and \code{natural-height}.
 
-\item Make the scrollbar gadgets handle input, so that the scrollee
-  can be moved by dragging the bar and by using the scroll wheel.
-
 \item Maintain a flag in compound zones that indicates whether the
   layouts of the children are valid, so that
   \code{ensure-child-layouts-valid} does not have to impose the
@@ -152,14 +149,7 @@ ordinary applications can not be written.
 \subsection{Gadgets}
 
 \begin{itemize}
-\item \emph{Essential.}  Gadgets with a value: toggle button, check
-  box, radio box, slider, list pane, option pane, text field, and text
-  editor.  Only the push button (\code{button}) and its variant the
-  \code{butcon} exist.
-\item A gadget protocol: callbacks, gadget values, and activating and
-  deactivating a gadget.
-\item Interactive scrolling.  The scrollbars display the position of
-  the scrollee, but the user can not scroll.
+\item \emph{Essential.}  An option pane, a text field and a text editor.
 \end{itemize}
 
 \subsection{Redisplay}
