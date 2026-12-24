@@ -131,7 +131,11 @@
 (defmethod (setf clim3:children) :before
     (new-child (zone clim3-ext:at-most-one-child-mixin))
   (unless (or (null new-child) (clim3:zone-p new-child))
-    (error "new child must be a zone or NIL")))
+    (error "new child must be a zone or NIL"))
+  (unless (or (null new-child)
+	      (eq new-child (clim3:children zone))
+	      (null (clim3-ext:parent new-child)))
+    (error "attempt to connect a zone that is already connected")))
 
 (defmethod clim3-ext:map-over-children
     (function (zone clim3-ext:at-most-one-child-mixin))

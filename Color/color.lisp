@@ -62,8 +62,11 @@
   (when (null opacity-p) (error "No opcacity supplied."))
   (check-type opacity (real 0 1)))
 
-(defun make-pixel (color opacity)
+(defun clim3:make-pixel (color opacity)
   (make-instance 'clim3:pixel :color color :opacity opacity))
+
+(defun make-pixel (color opacity)
+  (clim3:make-pixel color opacity))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;

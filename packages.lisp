@@ -22,7 +22,7 @@
    #:top-left #:top-right #:bottom-left #:bottom-right
    #:scroll #:vscroll #:hscroll
    #:scrollbar #:vscrollbar #:hscrollbar
-   #:color #:make-color #:red #:green #:blue #:find-color #:name-color
+   #:color #:make-color #:make-pixel #:red #:green #:blue #:find-color #:name-color
    #:pixel #:opacity
    #:monochrome
    #:opaque
@@ -57,6 +57,7 @@
    #:with-position
    #:paint-pixel
    #:paint-mask
+   #:paint-image
    #:paint-text
    #:paint-opaque
    #:paint-translucent
@@ -169,8 +170,10 @@
    #:parent
    #:call-with-zone #:call-with-area #:call-with-position
    #:paint
+   #:appearance
    #:paint-pixel
    #:paint-mask
+   #:paint-image
    #:paint-text
    #:paint-opaque
    #:paint-translucent

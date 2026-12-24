@@ -14,6 +14,16 @@
 (defun clim3:image (pixels)
   (make-instance 'clim3:image :pixels pixels))
 
+(defmethod initialize-instance :after ((zone clim3:image) &key pixels)
+  (check-type pixels (array * (* *)))
+  (let ((height (array-dimension pixels 0))
+	(width (array-dimension pixels 1)))
+    (setf (clim3:hsprawl zone) (clim3-sprawl:sprawl width width width)
+	  (clim3:vsprawl zone) (clim3-sprawl:sprawl height height height))))
+
+(defmethod clim3-ext:paint ((zone clim3:image))
+  (clim3:paint-image (clim3:pixels zone)))
+
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
 ;;; Monochrome zone.
@@ -24,6 +34,9 @@
 (defclass clim3:monochrome (clim3:standard-zone
 			    clim3-ext:atomic-mixin)
   ((%color :initarg :color :accessor clim3:color)))
+
+(defmethod clim3-ext:appearance ((zone clim3:monochrome))
+  (clim3:color zone))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;

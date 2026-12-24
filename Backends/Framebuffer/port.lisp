@@ -134,7 +134,7 @@
 ;;; Make sure that the zone that has been told that the pointer is
 ;;; inside it is the one that the pointer is in right now.  This
 ;;; function must be called whenever the pointer or the zones might
-;;; have moved.
+;;; have moved.  Return true if some zone was told anything.
 (defun refresh-pointer (entry)
   (let* ((previous (zone-containing-pointer entry))
 	 (position (pointer-position entry))
@@ -149,7 +149,8 @@
 	(clim3:leave previous))
       (unless (null current)
 	(setf (zone-containing-pointer entry) current)
-	(clim3:enter current)))))
+	(clim3:enter current))
+      t)))
 
 (defun handle-pointer-position (entry hpos vpos)
   (let ((previous (pointer-position entry)))
@@ -179,6 +180,7 @@
    (%vpos :initarg :vpos :reader skeleton-vpos)
    (%width :initarg :width :reader skeleton-width)
    (%height :initarg :height :reader skeleton-height)
+   (%appearance :initarg :appearance :reader skeleton-appearance)
    (%children :initform '() :initarg :children :reader skeleton-children)))
 
 ;;; Call FUNCTION with each child of ZONE that is at least partially
@@ -218,6 +220,7 @@
       :vpos (clim3:vpos zone)
       :width (clim3:width zone)
       :height (clim3:height zone)
+      :appearance (clim3-ext:appearance zone)
       :children (nreverse children))))
 
 (defun visible-hierarchy-unchanged-p (skeleton zone hmin vmin hmax vmax)
@@ -226,6 +229,7 @@
        (= (skeleton-vpos skeleton) (clim3:vpos zone))
        (= (skeleton-width skeleton) (clim3:width zone))
        (= (skeleton-height skeleton) (clim3:height zone))
+       (equal (skeleton-appearance skeleton) (clim3-ext:appearance zone))
        (let ((children (skeleton-children skeleton)))
 	 (map-over-visible-children
 	  (lambda (child hmin vmin hmax vmax)
@@ -272,10 +276,9 @@
       (let ((*pixel-array* pixel-array))
 	(clim3-ext:paint zone)))))
 
-;;; Make sure the window of ENTRY shows the current state of its zone
-;;; hierarchy.  The pixel array is presented if it had to be painted
-;;; again or if FORCE is true.
-(defun update-entry (entry &key force)
+;;; Lay out the zone hierarchy of ENTRY, and paint and present it if
+;;; it has changed since last time or if FORCE is true.
+(defun update-entry-once (entry force)
   (let* ((port (port entry))
 	 (zone (zone entry))
 	 (clim3:*port* port))
@@ -305,6 +308,24 @@
 		(when (and (plusp width) (plusp height))
 		  (present port entry (pixel-array entry)))
 		(setf (hierarchy entry) skeleton))))))))
+
+;;; The largest number of times that a window is updated in a row
+;;; because zones react to where the pointer is by changing.
+(defparameter *maximum-update-rounds* 4)
+
+;;; Make sure the window of ENTRY shows the current state of its zone
+;;; hierarchy, and that the zone containing the pointer knows about
+;;; it.  The pixel array is presented if it had to be painted again or
+;;; if FORCE is true.
+(defun update-entry (entry &key force)
+  (loop repeat *maximum-update-rounds*
+	do (update-entry-once entry force)
+	   (setf force nil)
+	   ;; A zone that is told about the pointer typically changes
+	   ;; the hierarchy, and that can move the zones again.
+	   (unless (and (refresh-pointer entry)
+			(find-zone-entry (port entry) (zone entry)))
+	     (return))))
 
 (defun update-entries (port &key force)
   ;; Updating an entry can run code that disconnects a zone.

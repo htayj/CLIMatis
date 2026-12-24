@@ -376,10 +376,17 @@
 (defmethod clim3:find-zone ((tree tree) position)
   (2-3-tree:find tree position))
 
+;;; A port only lays out the zones that are visible, but the offset is
+;;; typically wanted for a zone that is about to be scrolled into
+;;; view.  For that reason, we lay out every zone on the path from the
+;;; tree to ZONE before we look at the positions.
 (defmethod clim3:offset (zone)
-  (loop for z = zone then (clim3-ext:parent z)
-	sum (clim3:vpos z)
-	until (typep z 'tree)))
+  (let ((path (loop for z = zone then (clim3-ext:parent z)
+		    until (typep z 'tree)
+		    collect z)))
+    (loop for z in (reverse path)
+	  do (clim3-ext:impose-child-layouts (clim3-ext:parent z))
+	  sum (clim3:vpos z))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;

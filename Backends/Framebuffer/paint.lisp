@@ -95,27 +95,60 @@
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
+;;; Paint an image, which is a two-dimensional array of pixels.  The
+;;; upper-left corner of the image is at *hpos* *vpos*.
+
+(defmethod clim3-ext:paint-image ((port framebuffer-port) pixels)
+  (let ((hpos *hpos*)
+	(vpos *vpos*)
+	(height (array-dimension pixels 0))
+	(width (array-dimension pixels 1)))
+    (loop for vp from (max *vstart* vpos) below (min *vend* (+ vpos height))
+	  do (loop for hp from (max *hstart* hpos) below (min *hend* (+ hpos width))
+		   for pixel = (aref pixels (- vp vpos) (- hp hpos))
+		   for color = (clim3:color pixel)
+		   do (let ((*hpos* hp)
+			    (*vpos* vp))
+			(clim3-ext:paint-pixel port
+					       (clim3:red color)
+					       (clim3:green color)
+					       (clim3:blue color)
+					       (clim3:opacity pixel)))))))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
 ;;; Paint a uniformly translucent area. 
+
+;;; Return a vector that contains, for each possible value OLD of an
+;;; 8-bit color channel, the value of that channel after painting
+;;; COMPONENT with OPACITY on top of it.
+(defun blending-table (component opacity)
+  (let ((table (make-array 256 :element-type '(unsigned-byte 8))))
+    (dotimes (old 256 table)
+      (setf (aref table old)
+	    (round (* 255 (+ (* component opacity)
+			     (* (/ old 255d0) (- 1d0 opacity)))))))))
 
 (defmethod clim3-ext:paint-translucent
     ((port framebuffer-port) color opacity)
-  (let ((r (clim3:red color))
-	(g (clim3:green color))
-	(b (clim3:blue color)))
-    (loop for vpos from (max *vstart* *vpos*) below *vend*
-	  do (loop for hpos from (max *hstart* *hpos*) below *hend*
-		   do (let* ((pa *pixel-array*)
-			     (pixel (aref pa vpos hpos))
-			     (old-r (/ (logand 255 (ash pixel -16)) 255d0))
-			     (old-g (/ (logand 255 (ash pixel -8)) 255d0))
-			     (old-b (/ (logand 255 pixel) 255d0))
-			     (new-r (+ (* r opacity) (* old-r (- 1d0 opacity))))
-			     (new-g (+ (* g opacity) (* old-g (- 1d0 opacity))))
-			     (new-b (+ (* b opacity) (* old-b (- 1d0 opacity))))
-			     (new-pixel (+ (ash (round (* 255 new-r)) 16)
-					   (ash (round (* 255 new-g)) 8)
-					   (ash (round (* 255 new-b)) 0))))
-			(setf (aref pa vpos hpos) new-pixel))))))
+  (let ((r (blending-table (clim3:red color) opacity))
+	(g (blending-table (clim3:green color) opacity))
+	(b (blending-table (clim3:blue color) opacity))
+	(pa *pixel-array*)
+	(hstart (max *hstart* *hpos*))
+	(vstart (max *vstart* *vpos*))
+	(hend *hend*)
+	(vend *vend*))
+    (declare (type (simple-array (unsigned-byte 8) (256)) r g b)
+	     (type (simple-array (unsigned-byte 32) (* *)) pa)
+	     (type (unsigned-byte 32) hstart vstart hend vend))
+    (loop for vpos of-type (unsigned-byte 32) from vstart below vend
+	  do (loop for hpos of-type (unsigned-byte 32) from hstart below hend
+		   for pixel of-type (unsigned-byte 32) = (aref pa vpos hpos)
+		   do (setf (aref pa vpos hpos)
+			    (logior (ash (aref r (ldb (byte 8 16) pixel)) 16)
+				    (ash (aref g (ldb (byte 8 8) pixel)) 8)
+				    (aref b (ldb (byte 8 0) pixel))))))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;

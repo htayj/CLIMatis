@@ -31,6 +31,9 @@
 		   (reduce #'+ sprawls :key #'max-size))))
 
 (defun combine-in-parallel (sprawls)
+  ;; Nothing constrains the size of the combination of no sprawls.
+  (when (null sprawls)
+    (return-from combine-in-parallel (sprawl 0 0 nil)))
   (let ((min-size (reduce #'max sprawls :key #'min-size))
 	(size (round (reduce #'+ sprawls :key #'size) (length sprawls)))
 	(max-size (if (every #'hugep sprawls)
@@ -54,75 +57,46 @@
 			  :size (max min-size (min max-size size))
 			  :max-size max-size)))))
 	   
+;;; Take a list of non-negative rational numbers the sum of which is
+;;; the integer SIZE, and return a list of integers with the same sum.
+;;; Each number is rounded either down or up.  An integer is left
+;;; alone, so when each number is between two integers, then so is the
+;;; corresponding element of the result.
+(defun round-preserving-sum (numbers size)
+  (let* ((entries (loop for number in numbers
+			collect (multiple-value-list (floor number))))
+	 (missing (- size (reduce #'+ entries :key #'first))))
+    ;; The numbers with the largest fractional part are rounded up.
+    ;; There are always enough numbers with a fractional part.
+    (loop for entry in (stable-sort (copy-list entries) #'> :key #'second)
+	  repeat missing
+	  do (incf (first entry)))
+    (mapcar #'first entries)))
+
+;;; Assign sizes to SPRAWLS so that the sum is SIZE, which must be
+;;; between the sum of the sizes given by the function LOW and the sum
+;;; of the sizes given by the function HIGH.  Each sprawl is assigned
+;;; the same proportion of the distance between the two.
+(defun sizes-in-series-between (sprawls size low high)
+  (let* ((low-sum (reduce #'+ sprawls :key low))
+	 (high-sum (reduce #'+ sprawls :key high))
+	 (factor (/ (- size low-sum) (- high-sum low-sum))))
+    (round-preserving-sum
+     (loop for sprawl in sprawls
+	   for low-size = (funcall low sprawl)
+	   for high-size = (funcall high sprawl)
+	   collect (+ low-size (* factor (- high-size low-size))))
+     size)))
+
 ;;; When the size that we are given is smaller than the combined
 ;;; minimum sizes, we need to assign sizes that are smaller than the
-;;; min size of each sprawl.  We do this by calculating a shrink
-;;; factor which is the size that we are given divided by the combined
-;;; minimum sizes.  We then assign as size that is the min-size of
-;;; each sprawl multiplied by the shrink factor, everything rounded
-;;; nicely to integers.
+;;; min size of each sprawl.  Each one gets the same proportion of its
+;;; min size.
 (defun sizes-in-series-less-than-min (sprawls size)
-  (let* ((factor (/ size (reduce #'+ sprawls :key #'min-size)))
-	 ;; Build a list where each entry is a list of three things:
-	 ;; The assigned size, the sprawl, and its position in the
-	 ;; original list.
-	 (tagged (loop for sprawl in sprawls
-		       for i from 0
-		       collect (list (ceiling (* factor (min-size sprawl)))
-				     sprawl
-				     i)))
-	 (diff (- (reduce #'+ tagged :key #'car) size)))
-    ;; We may need to decrease the assigned sizes a bit.  Start by
-    ;; sorting the entries by decreasing assigned sizes.
-    (setf tagged (sort tagged #'> :key #'car))
-    (loop repeat diff
-	  do ;; Decrease the size of the largest one by one
-	     ;; unit.
-	     (decf (car (car tagged)))
-	     ;; Reestablish the order by decreasing size.
-	     (setf tagged
-		   (merge 'list (cdr tagged) (list (car tagged))
-			  #'> :key #'car)))
-    (mapcar #'car (sort tagged #'< :key #'caddr))))
+  (sizes-in-series-between sprawls size (constantly 0) #'min-size))
 
-;;; FIXME: comment is wrong.
-;;; When the size that we are given is smaller than the combined
-;;; preferred sizes, but larger than the combined minimum sizes, we
-;;; need to assign sizes that are between the minimum size and the
-;;; preferred size of each sprawl.  We do this by calculating a shrink
-;;; factor which is the size that we are given divided by the
-;;; difference between the combined preffered sizes and the combined
-;;; minimum sizes.  We then assign as size to each sprawl that is the
-;;; min-size plus the shrink factor multipled by the difference
-;;; between between the preferred and the minimum size. 
 (defun sizes-in-series-less-than-preferred (sprawls size)
-  (let* ((factor (/ (- size (reduce #'+ sprawls :key #'min-size))
-		    (- (reduce #'+ sprawls :key #'size)
-		       (reduce #'+ sprawls :key #'min-size))))
-	 ;; Build a list where each entry is a list of three things:
-	 ;; The assigned size, the sprawl, and its position in the
-	 ;; original list.
-	 (tagged (loop for sprawl in sprawls
-		       for i from 0
-		       collect (list (ceiling
-				      (+ (min-size sprawl)
-					 (* factor (- (size sprawl)
-						      (min-size sprawl)))))
-				     sprawl
-				     i)))
-	 (diff (- (reduce #'+ tagged :key #'car) size)))
-    ;; We may need to decrease the assigned sizes a bit.  Start by
-    ;; sorting the entries by decreasing assigned sizes.
-    (setf tagged (sort tagged #'> :key #'car))
-    (loop repeat diff
-	  do ;; Decrease the size of the largest one by one
-	     ;; unit.
-	     (decf (car (car tagged)))
-	     ;; Reestablish the order by decreasing size.
-	     (setf tagged
-		   (merge 'list (cdr tagged) (list (car tagged))
-			  #'> :key #'car)))
-    (mapcar #'car (sort tagged #'< :key #'caddr))))
+  (sizes-in-series-between sprawls size #'min-size #'size))
 
 (defun sizes-in-series-preferred-and-stretch (sprawls size)
   (let* ((tagged (loop for sprawl in sprawls
@@ -139,57 +113,25 @@
     (mapcar #'car tagged)))
 
 (defun sizes-in-series-less-than-max (sprawls size)
-  (let* ((factor (/ (- size (reduce #'+ sprawls :key #'size))
-		    (- (reduce #'+ sprawls :key #'max-size)
-		       (reduce #'+ sprawls :key #'size))))
-	 ;; Build a list where each entry is a list of three things:
-	 ;; The assigned size, the sprawl, and its position in the
-	 ;; original list.
-	 (tagged (loop for sprawl in sprawls
-		       for i from 0
-		       collect (list (ceiling
-				      (+ (size sprawl)
-					 (* factor (- (max-size sprawl)
-						      (size sprawl)))))
-				     sprawl
-				     i)))
-	 (diff (- (reduce #'+ tagged :key #'car) size)))
-    ;; We may need to decrease the assigned sizes a bit.  Start by
-    ;; sorting the entries by decreasing assigned sizes.
-    (setf tagged (sort tagged #'> :key #'car))
-    (loop repeat diff
-	  do ;; Decrease the size of the largest one by one
-	     ;; unit.
-	     (decf (car (car tagged)))
-	     ;; Reestablish the order by decreasing size.
-	     (setf tagged
-		   (merge 'list (cdr tagged) (list (car tagged))
-			  #'> :key #'car)))
-    (mapcar #'car (sort tagged #'< :key #'caddr))))
+  (sizes-in-series-between sprawls size #'size #'max-size))
 
+;;; When the size that we are given is greater than the combined
+;;; maximum sizes, we need to assign sizes that are greater than the
+;;; max size of each sprawl.  Each one gets the same multiple of its
+;;; max size.
 (defun sizes-in-series-greater-than-max (sprawls size)
-  (let* ((factor (/ size (reduce #'+ sprawls :key #'max-size)))
-	 ;; Build a list where each entry is a list of three things:
-	 ;; The assigned size, the sprawl, and its position in the
-	 ;; original list.
-	 (tagged (loop for sprawl in sprawls
-		       for i from 0
-		       collect (list (ceiling (* factor (max-size sprawl)))
-				     sprawl
-				     i)))
-	 (diff (- (reduce #'+ tagged :key #'car) size)))
-    ;; We may need to decrease the assigned sizes a bit.  Start by
-    ;; sorting the entries by decreasing assigned sizes.
-    (setf tagged (sort tagged #'> :key #'car))
-    (loop repeat diff
-	  do ;; Decrease the size of the largest one by one
-	     ;; unit.
-	     (decf (car (car tagged)))
-	     ;; Reestablish the order by decreasing size.
-	     (setf tagged
-		   (merge 'list (cdr tagged) (list (car tagged))
-			  #'> :key #'car)))
-    (mapcar #'car (sort tagged #'< :key #'caddr))))
+  (sizes-in-series-between sprawls size (constantly 0) #'max-size))
+
+;;; When every sprawl has a maximum size of zero, there are no
+;;; proportions to respect, so we divide the size evenly.
+(defun sizes-in-series-evenly (sprawls size)
+  (if (null sprawls)
+      '()
+      (multiple-value-bind (quotient remainder)
+	  (floor size (length sprawls))
+	(loop for nil in sprawls
+	      for i from 0
+	      collect (if (< i remainder) (1+ quotient) quotient)))))
 
 (defun sizes-in-series (sprawls size)
   (let ((combination (combine-in-series sprawls)))
@@ -206,6 +148,8 @@
 	  ((< size (max-size combination))
 	   (sizes-in-series-less-than-max sprawls size))
 	  ((= size (max-size combination))
-	   (mapcar #'max-size combination))
+	   (mapcar #'max-size sprawls))
+	  ((zerop (max-size combination))
+	   (sizes-in-series-evenly sprawls size))
 	  (t
 	   (sizes-in-series-greater-than-max sprawls size)))))

@@ -2,6 +2,8 @@
 
 (defgeneric clim3-ext:paint-pixel (port r g b alpha))
 
+(defgeneric clim3-ext:paint-image (port pixels))
+
 (defgeneric clim3-ext:paint-mask (port mask color))
 
 (defgeneric clim3-ext:paint-opaque (port color))
@@ -16,6 +18,9 @@
 
 (defun clim3:paint-pixel (r g b alpha)
   (clim3-ext:paint-pixel clim3:*port* r g b alpha))
+
+(defun clim3:paint-image (pixels)
+  (clim3-ext:paint-image clim3:*port* pixels))
 
 (defun clim3:paint-mask (mask color)
   (clim3-ext:paint-mask clim3:*port* mask color))
