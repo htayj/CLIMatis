@@ -296,17 +296,23 @@ the first one starts."
                                               (aref *zone-colors* c))))
        line))))
 
+(define-generator gen-items-with-a-zone ()
+    (lambda (items) (find :zone items :key #'first))
+  (map (lambda (before width height after)
+         (append before (list (list :zone width height)) after))
+       (list (gen-paragraph-item) :max-length 2)
+       (gen-integer-in 0 60) (gen-integer-in 0 60)
+       (list (gen-paragraph-item) :max-length 2)))
+
 (defproperty paragraph.words-move-when-a-zone-changes
     ((kind (gen-member :paragraph :line))
-     (items (gen-paragraph-items))
+     (items (gen-items-with-a-zone))
      (width (gen-integer-in 20 200)) (height (gen-integer-in 4 30))
      (changes (list (tuple (gen-natural) (gen-member 0 7 30) (gen-member 0 2 12))
                     :min-length 1 :max-length 5)))
     (:suite :clim3.properties.paragraph)
   (let* ((row (build-row-of-items kind items))
          (zones (clim3:children row)))
-    (when (null zones)
-      (discard))
     (with-window (entry (clim3:wrap row) width height)
       (loop for (number zone-width zone-height) in changes
             for zone = (nth (mod number (length zones)) zones)

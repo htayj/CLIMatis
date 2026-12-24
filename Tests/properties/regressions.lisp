@@ -748,6 +748,12 @@
 (define-regression pointing.either-method-makes-a-zone-take-a-press.handles-only
   pointing.either-method-makes-a-zone-take-a-press (:nothing :handles :accepts))
 
+(define-regression pointing.what-is-on-top-is-hit.equal-depths
+  pointing.what-is-on-top-is-hit :pile (0 0 0) nil)
+
+(define-regression pointing.what-is-on-top-is-hit.another-order
+  pointing.what-is-on-top-is-hit :bboard (1 0 0 0) ((:first 3 0) (:depth 1 0)))
+
 (define-regression gadgets.a-slider-tells-its-client.dragged-back
   gadgets.a-slider-tells-its-client 5/2 :horizontal nil
   ((:resize 207) (:set 4) (:press-bar 5) (:move 0) (:move 73)))
@@ -1347,6 +1353,21 @@
 (define-regression editors.match-the-model.growing-line
   editors.match-the-model "aaaaaaaaaa" ((:type 0) (:command :end-of-line nil)))
 
+(define-regression editors.a-visible-caret-stays-visible.lower-window
+  editors.a-visible-caret-stays-visible 20 1 ((:key (:end :control)) (:size 200 60)))
+
+(define-regression editors.a-visible-caret-stays-visible.narrower-window
+  editors.a-visible-caret-stays-visible 1 20 ((:key (:end)) (:size 100 120)))
+
+(define-regression editors.a-visible-caret-stays-visible.larger-scale
+  editors.a-visible-caret-stays-visible 20 1 ((:key (:end :control)) (:scale 2)))
+
+(define-regression editors.a-visible-caret-stays-visible.scrolled-away
+  editors.a-visible-caret-stays-visible 25 1 ((:wheel 0 8) (:size 200 60)))
+
+(define-regression editors.a-visible-caret-stays-visible.key-before-the-layout
+  editors.a-visible-caret-stays-visible 25 1 ((:wheel 0 8) (:scale-and-key 2 (:down))))
+
 (define-regression fields.keep-their-state-during-updates.deaf-client
   fields.keep-their-state-during-updates nil :deaf 1 ((:type 0)))
 
@@ -1480,3 +1501,6 @@
   pointer.events-go-to-the-innermost-acceptor
   (:scroll 0 0 (:border 3 (:bboard ((0 69 (:image 0 6 0 0))))))
   ((:move 0 0) (:wheel 0 1)))
+
+(define-regression fields.work-inside-a-scaled-zone.editor-connected-at-a-scale
+  fields.work-inside-a-scaled-zone "ab" 2 t 1)

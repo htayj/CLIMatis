@@ -397,3 +397,103 @@ end that are the same."
              (clim3-framebuffer:handle-button-release entry 1 0)
              (holds (zerop (- (timer-count port)
                               (if (clim3-gadgets::blink-timer editor) 1 0)))))))))))
+
+;;; When the size or the scale of the view changes, a caret that was visible stays
+;;; visible. If the user has scrolled away from it, the view stays where it is.
+
+(defun caret-in-view (editor)
+  "How the view shows the caret: :ENTIRELY, :PARTLY, or NIL. The second value is
+true if there is enough space for the caret."
+  (let* ((view (clim3-gadgets::view-zone editor))
+         (rows (clim3-gadgets::rows editor))
+         ;; The layout skips the lines that are not in the view, so their zones can
+         ;; have an old height.
+         (height (clim3-gadgets::control-line-height editor))
+         (left (+ (clim3:hpos rows)
+                  (clim3-ext:with-scale-of (editor) (clim3-gadgets::caret-area editor))))
+         (right (+ left clim3-gadgets::*caret-width*))
+         (top (+ (clim3:vpos rows)
+                 (* height (car (clim3-gadgets::caret-position editor)))))
+         (bottom (+ top height)))
+    (values (cond ((and (<= 0 left right (clim3:width view))
+                        (<= 0 top bottom (clim3:height view)))
+                   :entirely)
+                  ((and (< left (clim3:width view)) (< 0 right)
+                        (< top (clim3:height view)) (< 0 bottom))
+                   :partly))
+            (and (<= (+ clim3-gadgets::*caret-width* (* 2 clim3-gadgets::*text-margin*))
+                     (clim3:width view))
+                 (<= height (clim3:height view))))))
+
+(defun view-place (editor)
+  (view-position (clim3-gadgets::view-zone editor)))
+
+(defun limited-place (editor place)
+  (let ((view (clim3-gadgets::view-zone editor)))
+    (loop for position in place
+          for orientation in '(:horizontal :vertical)
+          collect (min position (clim3-ext:scroll-limit view orientation)))))
+
+(defun view-operation-p (operation)
+  (and (consp operation)
+       (member (first operation) '(:size :scale :wheel :key :scale-and-wheel :scale-and-key))
+       t))
+
+(define-generator gen-view-operation () #'view-operation-p
+  ;; The frame and the scrollbars take 19 units, and a view that gets nothing has no
+  ;; layout.
+  (frequency (4 (tuple :size (gen-integer-in 40 260) (gen-integer-in 40 200)))
+             (2 (tuple :scale (gen-member 1 2/3 5/4 3/2 2)))
+             (1 (tuple :scale-and-wheel (gen-member 1 2/3 5/4 3/2 2) (gen-integer-in -8 8)))
+             (1 (tuple :scale-and-key (gen-member 1 2/3 5/4 3/2 2)
+                       (gen-member '(:down) '(:up) '(:end) '(#\a))))
+             (3 (tuple :wheel (gen-integer-in -8 8) (gen-integer-in -8 8)))
+             (3 (tuple :key (gen-member '(:down) '(:up) '(:end) '(:home) '(:page-down)
+                                        '(:page-up) '(:end :control) '(#\a))))))
+
+(defproperty editors.a-visible-caret-stays-visible
+    ((line-count (gen-integer-in 1 25)) (width (gen-integer-in 1 40))
+     (operations (list (gen-view-operation) :max-length 12)))
+    (:suite :clim3.properties.editors :cost :stateful)
+  (let* ((text (format nil "~{~a~^~%~}"
+                       (loop for i below line-count
+                             collect (make-string (mod (* width (1+ i)) 41)
+                                                  :initial-element #\m))))
+         (editor (clim3-gadgets:text-editor :value text))
+         (view (clim3-gadgets::view-zone editor))
+         (scaled (clim3:scaled 1 editor)))
+    (with-window (entry scaled 200 120)
+      (clim3:focus editor)
+      (loop for (kind a b) in operations
+            for place = (view-place editor)
+            for (shown space-before-p) = (multiple-value-list (caret-in-view editor))
+            for moved-p = nil
+            do (ecase kind
+                 (:scale-and-wheel
+                  (setf (clim3:scale-factor scaled) a)
+                  (clim3:scroll-by view 0 (* 10 b))
+                  (setf moved-p (not (equal place (view-place editor)))
+                        place (view-place editor)))
+                 (:scale-and-key
+                  (setf (clim3:scale-factor scaled) a)
+                  (type-keystroke entry b))
+                 (:size (set-test-entry-size entry a b))
+                 (:scale (setf (clim3:scale-factor scaled) a))
+                 (:wheel (clim3:scroll-by view (* 10 a) (* 10 b)))
+                 (:key (type-keystroke entry a)))
+               (clim3-framebuffer:update-entry entry)
+               (multiple-value-bind (now space-p) (caret-in-view editor)
+                 (ecase kind
+                   ((:size :scale :scale-and-wheel)
+                    (classify (cond (moved-p :moved) (shown :visible) (t :scrolled-away)))
+                    (let ((same-place-p (equal (view-place editor)
+                                               (limited-place editor place))))
+                      ;; A view without enough space for the caret shows it
+                      ;; when it gets the space.
+                      (cond ((not (and space-before-p space-p)) (classify :no-space))
+                            (moved-p (holds (or now same-place-p)))
+                            ((eq shown :entirely) (holds (eq now :entirely)))
+                            (shown (holds now))
+                            (t (holds same-place-p)))))
+                   ((:key :scale-and-key) (holds (or (eq now :entirely) (not space-p))))
+                   (:wheel nil)))))))
