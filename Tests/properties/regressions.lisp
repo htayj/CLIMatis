@@ -1315,3 +1315,28 @@
 (define-regression menus.a-bar-has-one-open-menu.release-on-another-heading
   menus.a-bar-has-one-open-menu
   (1 1) ((:press 1) (:over 0) (:key :left) (:release)))
+
+(define-regression modal.nothing-behind-reacts.another-window
+  modal.nothing-behind-reacts
+  ((:open nil :leave) (:move t 0 133)))
+
+(define-regression modal.nothing-behind-reacts.drag-of-a-slider
+  modal.nothing-behind-reacts
+  ((:move nil 90 141) (:press nil 1) (:open nil :leave) (:move nil 120 141)
+   (:move nil 150 141) (:release nil 1)))
+
+(define-regression modal.nothing-behind-reacts.button-with-a-command
+  modal.nothing-behind-reacts
+  ((:open nil :leave) (:move nil 84 129) (:press nil 1) (:release nil 1)))
+
+(define-regression modal.nothing-behind-reacts.menu-behind
+  modal.nothing-behind-reacts
+  ((:move nil 0 0) (:press nil 1) (:open nil :leave) (:close)))
+
+(define-regression modal.nothing-behind-reacts.focus-in-the-modal-zone
+  modal.nothing-behind-reacts
+  ((:open t :leave) (:key t :tab) (:key t :space) (:release nil 1)))
+
+(define-regression modal.panes-show-the-documentation.request
+  modal.panes-show-the-documentation
+  (:action first-command (:gem 1 (:gem 1 (:pile nil)))) nil ((:context integer)))

@@ -318,6 +318,8 @@ which has no element if ARITY is :NONE and any number if it is :ANY."
                           (1 (list (format nil "Item ~D" index) 'probe-abort))
                           (2 :divider))))
    :orientation (if (< v 4) :horizontal :vertical)))
+(define-update-kind :pointer-documentation-pane :none (v)
+  (clim3:pointer-documentation-pane :default (update-word (mod v 4))))
 (define-update-kind :scroller :one (v children)
   (clim3-gadgets:scroller (update-pair (list (update-scrollee children))) :horizontal (evenp v)))
 (define-update-kind :plain-scrollbars :one (v children)

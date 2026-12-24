@@ -75,6 +75,7 @@ processor.
 | `windows`  | several windows of an application, their titles, icons and close requests, against a model |
 | `layers`   | floating zones against a naive placement; a window that had menus looks the same as one that never had any |
 | `menus`    | what is lit up, open and chosen, by pointer and keys, against a model; every entry can be reached |
+| `modal`    | nothing behind a modal zone reacts, and drags are cancelled; the answers of `notify-user`; the documentation pane |
 | `text`     | text is measured the way it is painted, and no ink is clipped            |
 | `edit`     | the editing core equals a model that is a string and two indices        |
 | `transcript` | an output stream makes the lines, characters and pixels of a model    |

@@ -1363,3 +1363,38 @@
                          :hpos (clim3:event-hpos event)
                          :vpos (clim3:event-vpos event)))
         (call-original bar layer event))))
+
+(define-planted-defect modal.other-windows-are-not-blocked
+    (:suite :clim3.properties.modal :function clim3-framebuffer::input-layer)
+  (lambda (entry)
+    (let ((zone (clim3-framebuffer:zone entry)))
+      (values (if (typep zone 'clim3:window) (first (clim3-ext:layers zone)) nil)
+              nil))))
+
+(define-planted-defect modal.commands-can-be-supplied
+    (:suite :clim3.properties.modal
+     :method (clim3-gadgets:call-with-transient-layer (t t t t)))
+  (lambda (port window layer thunk)
+    (let ((context clim3-ext:*input-context*)
+          (table clim3-ext:*command-table*))
+      (call-original port window layer
+                     (lambda ()
+                       (let ((clim3-ext:*input-context* context)
+                             (clim3-ext:*command-table* table))
+                         (funcall thunk)))))))
+
+(define-planted-defect modal.drags-are-not-cancelled
+    (:suite :clim3.properties.modal
+     :method (clim3-gadgets:call-with-transient-layer (t t t t)))
+  (lambda (port window layer thunk)
+    (let ((original (fdefinition 'clim3-framebuffer::end-capture)))
+      (sb-ext:without-package-locks
+        (setf (fdefinition 'clim3-framebuffer::end-capture) (constantly nil))
+        (unwind-protect (call-original port window layer thunk)
+          (setf (fdefinition 'clim3-framebuffer::end-capture) original))))))
+
+(define-planted-defect modal.panes-keep-their-text
+    (:suite :clim3.properties.modal :function clim3-application::show-documentation)
+  (lambda (pane entries)
+    (when (null (clim3:child pane))
+      (call-original pane entries))))

@@ -132,7 +132,10 @@
    ;; True while a call of CALL-WITH-TRANSIENT-LAYER is in progress.
    (%open-p :initform nil :accessor open-p)
    (%press-dismisses-p :initform t :initarg :press-dismisses-p
-		       :reader press-dismisses-p)))
+		       :reader press-dismisses-p)
+   ;; A function without parameters that the return key calls when no zone
+   ;; in the layer wants it, or NIL.
+   (%on-return :initform nil :initarg :on-return :reader on-return)))
 
 ;;; Have CALL-WITH-TRANSIENT-LAYER return VALUES.
 (defun leave-layer (layer &rest values)
@@ -151,7 +154,10 @@
 ;;; window is closed.
 (defgeneric call-with-transient-layer (port window layer thunk))
 
+;;; A drag is given up first, because its client can still be told
+;;; something then.
 (defmethod call-with-transient-layer (port window layer thunk)
+  (clim3:release-capture port)
   (multiple-value-prog1
       (catch (tag layer)
 	(unwind-protect
@@ -218,6 +224,8 @@
 	(window (clim3-ext:parent layer)))
     (cond ((clim3:event-matches-p event :abort)
 	   (dismiss layer))
+	  ((and (equal keystroke '(#\Return)) (not (null (on-return layer))))
+	   (funcall (on-return layer)))
 	  ((equal keystroke '(#\Tab))
 	   (clim3:focus-next window layer))
 	  ((equal keystroke '(#\Tab :shift))

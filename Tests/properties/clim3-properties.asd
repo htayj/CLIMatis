@@ -60,6 +60,7 @@
    (:file "windows")
    (:file "layers")
    (:file "menus")
+   (:file "modal")
    (:file "text")
    (:file "edit")
    (:file "transcript")

@@ -2,9 +2,13 @@
 
 (defsystem :clim3-application
   :depends-on (:climatis-packages :clim3-port :clim3-layout
-	       :clim3-command :bordeaux-threads)
+	       :clim3-command :clim3-presentation :clim3-input
+	       :clim3-text :clim3-gadgets :clim3-gadgets-default
+	       :clim3-update :bordeaux-threads)
   :serial t
   :components
   ((:file "application-packages")
    (:file "application")
-   (:file "run")))
+   (:file "run")
+   (:file "modal")
+   (:file "panes")))

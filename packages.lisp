@@ -226,6 +226,7 @@
    #:redisplay-application
    #:quit
    #:menu-choose #:with-modal-zone #:notify-user
+   #:pointer-documentation-pane
   ))
 
 (defpackage #:clim3-ext

@@ -93,10 +93,8 @@
     (when (and port (null (clim3-gadgets::find-layer zone)))
       (holds (null (clim3-ext:layers port))))))
 
-;;; A drag that is cancelled because a menu opens is told so.
 (defmethod clim3:handle-event ((zone twin-field) event)
-  (unless (typep event 'clim3:capture-lost-event)
-    (check-no-layer zone))
+  (check-no-layer zone)
   (typep event 'clim3:button-event))
 
 (defmethod clim3:enter progn ((zone twin-field))

@@ -71,6 +71,7 @@
     windows
     layers
     menus
+    modal
     text
     edit
     transcript
