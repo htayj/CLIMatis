@@ -98,3 +98,17 @@
 
 (define-regression text.every-style-has-a-font.small-camfer
   text.every-style-has-a-font ("Camfer" nil 3) (:sans :roman 12))
+
+(define-regression edit.commands-match-the-model.joined-kills
+  edit.commands-match-the-model "ab ab a"
+  (:beginning-of-buffer :kill-word :kill-word :yank :yank))
+
+(define-regression edit.commands-match-the-model.goal-column
+  edit.commands-match-the-model #.(format nil "ab~%~%ab") (:previous-line :previous-line))
+
+(define-regression edit.changes-cover-what-differs.far-apart
+  edit.changes-cover-what-differs #.(format nil "a~%~%b")
+  ((:delete-backward-char :beginning-of-buffer (:type 0))))
+
+(define-regression edit.marks-stay-between-the-same-characters.insertion
+  edit.marks-stay-between-the-same-characters "a" 0 0 ((0 0 "b")))

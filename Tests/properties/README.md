@@ -29,6 +29,7 @@ desktop.
 | `pointer`  | `enter` and `leave` alternate and agree with a reference hit test      |
 | `stateful` | random sequences of input, resizing, zone changes, closing, connecting |
 | `text`     | text is measured the way it is painted, and no ink is clipped            |
+| `edit`     | the editing core equals a model that is a string and two indices        |
 | `sdl`      | real windows: the pixels SDL draws, resizing, input order, no leaks    |
 
 All modules but `sdl` use `test-port`, a port without a window system.

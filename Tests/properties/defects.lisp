@@ -128,3 +128,28 @@
     (if (stringp family)
         (list (first (call-original family)))
         (call-original family))))
+
+(define-planted-defect edit.kills-are-not-joined
+    (:suite :clim3.properties.edit :function clim3-edit:kill-word)
+  (lambda (buffer &optional (count 1))
+    (setf (clim3-edit::command-kind buffer) nil)
+    (call-original buffer count)))
+
+(define-planted-defect edit.goal-column-is-forgotten
+    (:suite :clim3.properties.edit :function clim3-edit::move-by-lines)
+  (lambda (buffer count)
+    (setf (clim3-edit::previous-command-kind buffer) nil)
+    (call-original buffer count)))
+
+(define-planted-defect edit.only-the-last-change-is-reported
+    (:suite :clim3.properties.edit :function clim3-edit::note-change)
+  (lambda (buffer start end count)
+    (setf (clim3-edit::changes buffer) nil)
+    (call-original buffer start end count)))
+
+(define-planted-defect edit.every-mark-is-right-sticky
+    (:suite :clim3.properties.edit
+     :method (clim3-edit::sticky (clim3-edit:mark)))
+  (lambda (mark)
+    (declare (ignore mark))
+    :right))
