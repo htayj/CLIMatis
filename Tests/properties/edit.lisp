@@ -122,8 +122,9 @@ string that is inserted where it is, and the mark before it."
            (when (and (> point (edit-model-line-start model point))
                       (>= (- end 2) (edit-model-line-start model point)))
              (let ((pair (reverse (subseq text (- end 2) end))))
-               (edit-model-replace model (- end 2) end "")
-               (edit-model-replace model (- end 2) (- end 2) pair)
+               (when (char/= (char pair 0) (char pair 1))
+                 (edit-model-replace model (- end 2) end "")
+                 (edit-model-replace model (- end 2) (- end 2) pair))
                (move end)))))
         (:set-mark (setf (edit-model-mark model) point))
         (:exchange-point-and-mark
@@ -391,7 +392,12 @@ string that is inserted where it is, and the mark before it."
     (flet ((restore (state)
              (setf (edit-model-text model) (car state)
                    (edit-model-point model) (cdr state))))
-      (dolist (operation operations)
+      ;; The model for undoing does not have a mark.
+      (dolist (operation (remove-if (lambda (operation)
+                                      (member operation
+                                              '(:kill-region :copy-region
+                                                :exchange-point-and-mark)))
+                                    operations))
         (let ((before (edit-model-state model))
               (kind (edit-operation-kind operation)))
           (when (consp operation)
@@ -426,11 +432,8 @@ string that is inserted where it is, and the mark before it."
                  (clim3-edit:type-string buffer string)
                  (edit-model-replace model (cdr before) (cdr before) string)))
               (t
-               ;; The model for undoing does not have a mark.
-               (unless (member operation '(:kill-region :copy-region
-                                           :exchange-point-and-mark))
-                 (setf (edit-model-mark model) nil)
-                 (run-edit-operation buffer model operation)))))
+               (setf (edit-model-mark model) nil)
+               (run-edit-operation buffer model operation))))
           (let ((after (edit-model-state model)))
             (unless (or (string= (car before) (car after))
                         (and (consp operation)
