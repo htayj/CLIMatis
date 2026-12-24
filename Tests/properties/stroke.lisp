@@ -279,6 +279,17 @@ dashes."
        (clim3:line-path 0 5 length 5) style))
     (holds (<= count (* 200 (1+ length))))))
 
+(defproperty stroke.dashes-without-gaps-are-a-solid-line
+    ((segments (gen-segments)) (style (gen-style)) (dash (gen-integer-in 1 20)))
+    (:suite :clim3.properties.stroke)
+  (flet ((edge-count (dashes)
+           (clim3-rendering::outline-count
+            (clim3-rendering:stroke-outline
+             (descriptor-path segments)
+             (descriptor-style (list* (first style) dashes (cddr style)))
+             :area '(0 0 20 20)))))
+    (holds (= (edge-count '()) (edge-count (list dash 0))))))
+
 (defproperty stroke.short-dashes-cover-their-fraction
     ((dashes (gen-dashes)) (exponent (gen-integer-in 2 9)) (phase (gen-integer-in -50 50))
      (dy (gen-integer-in -20 20)))
