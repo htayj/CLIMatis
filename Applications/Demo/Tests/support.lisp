@@ -177,9 +177,9 @@
 	  (lambda (zone) (typep zone 'clim3-gadgets:draggable-scrollbar)))))
 
 ;;; Check that the bar can be dragged while rows arrive: up locks the
-;;; view, and down to the end follows again.  Each event of ARRIVALS adds
-;;; rows.
-(defun check-bar-of-follower (name arrivals)
+;;; view, and down to the end follows again.  The events START fill the
+;;; view, and the events ARRIVALS add rows.
+(defun check-bar-of-follower (name start arrivals)
   (let ((position nil))
     (flet ((check-following (expected)
 	     (check (lambda (demo)
@@ -192,7 +192,7 @@
 				(clim3-demo:follower demo) :vertical))))))
       (run-script
        name
-       `(,@arrivals ,@arrivals
+       `(,@start
 	 ,(check-following t)
 	 ,(drag-bar-event #'follow-scrollbar -60 :release-p nil)
 	 ,(check-following nil)

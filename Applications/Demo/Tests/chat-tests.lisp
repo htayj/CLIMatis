@@ -168,4 +168,5 @@
 		    ,(check-chat-following-p nil))))))
 
 (test chat.bar
-  (check-bar-of-follower 'clim3-demo-chat:chat '((:run-posted 100))))
+  (check-bar-of-follower 'clim3-demo-chat:chat
+			 '((:run-posted 200)) '((:run-posted 100))))

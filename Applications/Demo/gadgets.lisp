@@ -12,7 +12,7 @@
   :title "Gadgets"
   :group :input
   :documentation "Click, drag, turn the wheel, or use the tab key, the arrow keys, and space."
-  :commands (set-size describe-planet clim3:abort)
+  :commands (set-size describe-planet)
   :keystrokes (((#\p) describe-planet)))
 
 (defun report-text (demo control &rest arguments)
@@ -199,4 +199,4 @@
       (section "A list, also with the shift and control keys"
 	       (list-zone demo))))
     (clim3:vbrick 12)
-    (clim3:vbrick 28 (panel (clim3:border 6 (report demo)))))))
+    (clim3:vbrick 34 (panel (clim3:border 6 (report demo)))))))

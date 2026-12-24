@@ -137,3 +137,8 @@
 		      (transcript-rows (random-chunks response maximum-length
 						      random-state)
 				       width)))))
+
+(test stream.bar
+  (check-bar-of-follower 'clim3-demo-stream:stream
+			 (list (run-until-received 1500))
+			 '((:run-posted 40))))
