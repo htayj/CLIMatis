@@ -77,3 +77,10 @@
 
 (define-regression render.paths-stay-inside-the-clipping-region.scrolled
   render.paths-stay-inside-the-clipping-region -10 -10)
+
+(define-regression follow.matches-model.locked follow.matches-model
+  ((:append 900) (:append 900) (:append 900) (:draw) (:scroll -20) (:draw)
+   (:append 60) (:draw) (:remove) (:draw)))
+
+(define-regression wrap.chunks-make-no-difference.pin-1 wrap.chunks-make-no-difference
+  ((#\a) (#\a)) 0 100)

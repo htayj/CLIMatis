@@ -1,0 +1,126 @@
+(cl:in-package #:clim3-demo-test)
+
+(in-suite :chat)
+
+(define-standard-tests clim3-demo-chat:chat)
+
+(defun chat-row-count (demo)
+  (clim3:zone-count (clim3-demo:rows-of (clim3-demo:follower demo))))
+
+(defun check-chat-follows ()
+  (check (lambda (demo)
+	   (is (clim3-demo:following-p (clim3-demo:follower demo)))
+	   (is (= 0 (last-row-distance demo)))
+	   (is (null (find-notice))))))
+
+(defun check-chat-locked (unseen-count)
+  (check (lambda (demo)
+	   (is (not (clim3-demo:following-p (clim3-demo:follower demo))))
+	   (is (= unseen-count
+		  (clim3-demo:unseen-count (clim3-demo:follower demo))))
+	   (is (= 1 (length (find-notice)))))))
+
+(test chat.threads-end
+  (check-threads-end 'clim3-demo-chat:chat
+		     '(clim3-demo-chat::change-speed 1)))
+
+(test chat.follows
+  (run-script 'clim3-demo-chat:chat
+	      `((:run-posted 100)
+		(:snapshot "following")
+		,(check-chat-follows)
+		(:run-posted 1)
+		,(check-chat-follows)
+		(:resize 420 500)
+		(:snapshot "narrow")
+		,(check-chat-follows)
+		(:resize 900 640)
+		,(check-chat-follows))))
+
+;;; The visible messages stay where they are, however the user scrolls
+;;; up, while messages are added and also while others are removed.
+(test chat.locked
+  (dolist (events `(((:key :up))
+		    ((:key :page-up))
+		    ((:move 400 300) (:press 4) (:release 4))
+		    (,(click-event '(clim3-demo:view-pages -1)))))
+    (let ((clim3-demo-chat::*scrollback* 150)
+	  (before nil))
+      (run-script
+       'clim3-demo-chat:chat
+       `((:run-posted 150)
+	 ,@events
+	 ,(check-chat-locked 0)
+	 ,(check (lambda (demo) (setf before (upper-view-pixels demo))))
+	 (:run-posted 70)
+	 (:snapshot "locked")
+	 ,(check-chat-locked 70)
+	 ,(check (lambda (demo)
+		   (is (= 150 (chat-row-count demo)))
+		   (is (equal before (upper-view-pixels demo)))))
+	 ;; Now the messages that were visible are removed.
+	 (:run-posted 150)
+	 ,(check-chat-locked 220)
+	 ,(check (lambda (demo)
+		   (is (= 0 (clim3:vpos (clim3-demo:rows-of
+					 (clim3-demo:follower demo)))))))
+	 ,(click-event 'clim3-demo:jump-to-bottom)
+	 ,(check-chat-follows)
+	 (:run-posted 10)
+	 ,(check-chat-follows))))))
+
+(test chat.scrolling-back
+  (run-script 'clim3-demo-chat:chat
+	      `((:run-posted 100)
+		(:key :home)
+		,(check-chat-locked 0)
+		(:run-posted 3)
+		,(check-chat-locked 3)
+		,@(loop repeat 10 collect '(:key :page-down))
+		,(check-chat-follows)
+		(:key :up)
+		(:key :up)
+		,(check-chat-locked 0)
+		(:key :down)
+		,(check-chat-locked 0)
+		(:key :down)
+		,(check-chat-follows)
+		(:key :up)
+		(:key :end)
+		,(check-chat-follows))))
+
+(test chat.commands
+  (run-script 'clim3-demo-chat:chat
+	      `(,(check-producers 1)
+		,(click-event 'clim3-demo-chat::pause)
+		,(check-producers 0)
+		(:key #\Space)
+		,(check-producers 1)
+		,@(loop repeat 20 collect '(:key #\+))
+		,(run-until (lambda (demo) (= 300 (chat-row-count demo))))
+		,(check (lambda (demo)
+			  (is (>= (clim3-demo-chat::rate demo) 500))))
+		,@(loop repeat 20 collect '(:key #\-))
+		,(check (lambda (demo)
+			  (is (= 1 (clim3-demo-chat::rate demo)))))
+		,(check-producers 1))))
+
+;;; An error in a function that a thread has posted is handled like an
+;;; error in the handler of a key: the demo is abandoned.
+(test chat.error-in-posted-function
+  (let ((failing-p nil))
+    (is (eq :end-of-script
+	    (run-with-errors
+	     'clim3-demo-chat:chat
+	     `((:run-posted 5)
+	       (:call ,(lambda (demo)
+			 (declare (ignore demo))
+			 (clim3:call-in-event-loop
+			  *script-port*
+			  (lambda ()
+			    (setf failing-p t)
+			    (error "This function fails.")))
+			 nil))
+	       ,(run-until (lambda (demo) (declare (ignore demo)) failing-p))
+	       ,(check (lambda (demo) (is (null demo))))
+	       ,(check-producers 0)))))))

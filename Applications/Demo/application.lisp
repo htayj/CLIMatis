@@ -10,7 +10,9 @@
 		  :accessor clim3:current-view)
    (%header :initform (clim3:wrap) :reader header)
    (%message :initform (clim3:wrap) :accessor message)
-   (%content :initform (clim3:wrap) :reader content)))
+   (%content :initform (clim3:wrap) :reader content)
+   ;; True if there is a window.
+   (%window-p :initform nil :accessor window-p)))
 
 ;;; Return the demo that is running, or NIL if there is none.
 (defun current-demo ()
@@ -33,6 +35,7 @@
 
 (defun show-view (view title message button zone)
   (let ((application clim3:*application*))
+    (stop-activity (clim3:current-view application))
     (setf (message application) (clim3:hscroll))
     (setf (clim3:children (header application))
 	  (clim3:vbrick
@@ -50,7 +53,9 @@
 	    (clim3-gadgets:background-color clim3-gadgets:*theme*))))
     (setf (clim3:children (content application)) zone)
     (setf (clim3:current-view application) view)
-    (show-message message)))
+    (show-message message)
+    (when (window-p application)
+      (start-activity view))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -164,7 +169,11 @@
     (clim3:connect root clim3:*port*)
     (unwind-protect
 	 (catch 'quit
+	   (setf (window-p clim3:*application*) t)
+	   (start-activity (clim3:current-view clim3:*application*))
 	   (handler-case (clim3:command-loop)
 	     (clim3:close-requested () nil)))
-      (clim3:disconnect root clim3:*port*))
+      (unwind-protect
+	   (stop-activity (clim3:current-view clim3:*application*))
+	(clim3:disconnect root clim3:*port*)))
     nil))

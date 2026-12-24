@@ -1,7 +1,7 @@
 # Property tests
 
-Property tests for the framebuffer port layer, the SDL backend, and the layout
-arithmetic, in the ASDF system `clim3-properties`. FiveAM runs and reports them,
+Property tests for the framebuffer port layer, the SDL backend, the layout
+arithmetic, and the zones that the live demos share, in the ASDF system `clim3-properties`. FiveAM runs and reports them,
 check-it generates and shrinks, and `harness.lisp` owns seeds, sizes, replay and
 error trapping. The harness comes from the property tests of the McCLIM fork, and
 the rules for writing properties and generators given there apply here too.
@@ -29,6 +29,7 @@ desktop.
 | `render`   | the pixels equal those of a naive reference renderer                   |
 | `pointer`  | `enter` and `leave` alternate and agree with a reference hit test      |
 | `stateful` | random sequences of input, resizing, zone changes, closing, connecting |
+| `follow`   | the scroll zone and the word wrapping of the live demos, against a model |
 | `sdl`      | real windows: the pixels SDL draws, resizing, input order, no leaks    |
 
 All modules but `sdl` use `test-port`, a port without a window system.

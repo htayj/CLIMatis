@@ -29,6 +29,18 @@
 ;;; any size.
 (defgeneric make-zone (demo))
 
+;;; This function is called when VIEW is shown in a window.  A demo that
+;;; has threads starts them here.
+(defgeneric start-activity (view)
+  (:method (view) (declare (ignore view)) nil))
+
+;;; This function is called when VIEW is no longer shown, because the
+;;; user went elsewhere, or because the window is closed.  When it
+;;; returns, no thread of VIEW is left.  It can be called several times
+;;; in a row, and also if START-ACTIVITY was not called.
+(defgeneric stop-activity (view)
+  (:method (view) (declare (ignore view)) nil))
+
 ;;; Return the action that KEYSTROKE stands for, or NIL if it does not
 ;;; stand for any.  This function is not called for the keystroke
 ;;; (#\Esc), nor while an argument of a command is being acquired.
@@ -45,7 +57,8 @@
   '((:layout "Layout")
     (:graphics "Graphics")
     (:input "Input")
-    (:games "Games")))
+    (:games "Games")
+    (:live "Live")))
 
 ;;; The names of the demo classes, in the order of definition.
 (defvar *demos* '())
@@ -62,7 +75,7 @@
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defun check-demo-definition (name group commands keystrokes)
-    (unless (member group '(:layout :graphics :input :games))
+    (unless (member group '(:layout :graphics :input :games :live))
       (error "The group ~s of the demo ~s does not exist." group name))
     (loop for (nil action) in keystrokes
 	  for command = (if (consp action) (first action) action)
