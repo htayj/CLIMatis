@@ -162,15 +162,26 @@
 ;;;
 ;;; Paint the entire clipping region.
 
+;;; Return the value of an 8-bit color channel with the value OLD after
+;;; painting COMPONENT with OPACITY on top of it.
+(declaim (inline blend-channel))
+(defun blend-channel (old component opacity)
+  (declare (type (unsigned-byte 8) old)
+	   (type unit component opacity))
+  (let ((new (+ (* component opacity)
+		(* (/ old 255d0) (- 1d0 opacity)))))
+    (declare (type (double-float 0d0 2d0) new))
+    (the (unsigned-byte 8) (round (* 255 (min 1d0 new))))))
+
 ;;; Return a vector that contains, for each possible value OLD of an
 ;;; 8-bit color channel, the value of that channel after painting
 ;;; COMPONENT with OPACITY on top of it.
 (defun blending-table (component opacity)
+  (declare (type unit component opacity))
   (let ((table (make-array 256 :element-type '(unsigned-byte 8))))
     (dotimes (old 256 table)
       (setf (aref table old)
-	    (round (* 255 (+ (* component opacity)
-			     (* (/ old 255d0) (- 1d0 opacity)))))))))
+	    (blend-channel old component opacity)))))
 
 (defun fill-clipping-region (pa value hstart vstart hend vend)
   (declare (type pixel-array pa)
@@ -193,6 +204,21 @@
 				  (ash (aref g (ldb (byte 8 8) pixel)) 8)
 				  (aref b (ldb (byte 8 0) pixel)))))))
 
+;;; Like BLEND-CLIPPING-REGION, for a region with so few pixels that it is
+;;; not worth making tables.  The edges of raised borders are such regions.
+(defun blend-small-region (pa r g b opacity hstart vstart hend vend)
+  (declare (type unit r g b opacity)
+	   (type pixel-array pa)
+	   (type (unsigned-byte 32) hstart vstart hend vend))
+  (loop for vpos of-type (unsigned-byte 32) from vstart below vend
+	do (loop for hpos of-type (unsigned-byte 32) from hstart below hend
+		 for pixel of-type (unsigned-byte 32) = (aref pa vpos hpos)
+		 do (setf (aref pa vpos hpos)
+			  (logior
+			   (ash (blend-channel (ldb (byte 8 16) pixel) r opacity) 16)
+			   (ash (blend-channel (ldb (byte 8 8) pixel) g opacity) 8)
+			   (blend-channel (ldb (byte 8 0) pixel) b opacity))))))
+
 (defmethod clim3-ext:paint-rectangle
     ((port framebuffer-port) (ink clim3:tile))
   (multiple-value-bind (pixels hpos vpos)
@@ -206,7 +232,12 @@
     (cond ((= opacity 1d0)
 	   (fill-clipping-region *pixel-array* (clim3-color:ink-rgb ink)
 				 *hstart* *vstart* *hend* *vend*))
-	  ((plusp opacity)
+	  ((not (plusp opacity))
+	   nil)
+	  ((< (* (- *hend* *hstart*) (- *vend* *vstart*)) 256)
+	   (blend-small-region *pixel-array* r g b opacity
+			       *hstart* *vstart* *hend* *vend*))
+	  (t
 	   (blend-clipping-region *pixel-array*
 				  (blending-table r opacity)
 				  (blending-table g opacity)
