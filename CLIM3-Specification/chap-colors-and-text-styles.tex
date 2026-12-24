@@ -1,0 +1,161 @@
+\chapter{Colors and text styles}
+\label{chap-colors-and-text-styles}
+
+\section{Colors}
+\label{sec-colors}
+
+A \emph{color} is an immutable object with a \emph{red}, a
+\emph{green}, and a \emph{blue} component, each of which is a real
+number between $0$ and $1$.
+
+\Defclass {color}
+
+The class of all colors.
+
+\Definitarg {:red}
+
+\Definitarg {:green}
+
+\Definitarg {:blue}
+
+All three initargs are required, and the value of each one must be a
+real number between $0$ and $1$.
+
+\Defun {make-color} {red green blue}
+
+Create a color.
+
+\Defgeneric {red} {color}
+
+\Defgeneric {green} {color}
+
+\Defgeneric {blue} {color}
+
+Return the corresponding component of the color.
+
+\clim{} maintains a database that maps names to colors.  A name is a
+string.  The database is initially empty.
+
+\Defun {find-color} {name}
+
+Return the color with the name \code{name}, or \code{nil} if there is
+no color with that name.
+
+\Defun {name-color} {color name}
+
+Give \code{color} the name \code{name}.  If some color already has
+that name, then it is replaced.
+
+\section{Pixels}
+
+A \emph{pixel} is an immutable object that contains a color and an
+\emph{opacity}, the latter being a real number between $0$ and $1$.
+Pixels are the elements of the image of an \code{image} zone.
+\seesec{sec-zones-graphic-image}
+
+\Defclass {pixel}
+
+\Definitarg {:color}
+
+\Definitarg {:opacity}
+
+Both initargs are required.
+
+\Defgeneric {color} {object}
+
+Return the color of a pixel or of a monochrome zone.
+
+\Defgeneric {opacity} {object}
+
+Return the opacity of a pixel or of a translucent zone.
+
+\section{Text styles}
+\label{sec-text-styles}
+
+A \emph{text style} is an immutable object that determines the font
+used to display some text.  It has four components: a
+\emph{foundry}, a \emph{family}, a \emph{face}, and a \emph{size}.
+
+The foundry is one of the keyword symbols \code{:camfer},
+\code{:free}, and \code{:ubuntu}.  The font of the \code{:camfer}
+foundry is built into \clim{}.  It exists only with the family
+\code{:sans} and the face \code{:roman}.  The fonts of the other
+foundries are TrueType fonts that must be installed on the computer
+where the application runs.  For those, the family is one of
+\code{:fixed}, \code{:sans}, and \code{:serif}, and the face is one of
+\code{:roman}, \code{:bold}, \code{:oblique}, \code{:italic}, or a
+list such as \code{(:bold :oblique)}.  Not every combination exists
+for every foundry.
+
+The size is a positive integer.
+
+\Defclass {text-style}
+
+\Definitarg {:foundry}
+
+\Definitarg {:family}
+
+\Definitarg {:face}
+
+\Definitarg {:size}
+
+\Defun {text-style} {foundry family face size}
+
+Create a text style.
+
+\Defgeneric {foundry} {text-style}
+
+\Defgeneric {family} {text-style}
+
+\Defgeneric {face} {text-style}
+
+\Defgeneric {size} {text-style}
+
+Return the corresponding component of the text style.
+
+The dimensions of a text in some text style depend on the port, and
+they can therefore only be determined when a port is available.
+\seesec{sec-ports-text}
+
+\section{Connecting a zone hierarchy to a display server}
+\label{sec-connecting}
+
+In order for a hierarchy of zones to be visible, the root zone of the
+hierarchy must be \emph{connected} to a \emph{port}.  A port
+represents a connection to a display server.
+
+\Defclass {port}
+
+The superclass of all ports.
+
+\Defgeneric {make-port} {display-server}
+
+Create and return a port.  The argument is a keyword symbol
+indicating what kind of port to make.  Currently, the only backend
+is one that uses the X11 protocol, and it is designated by the symbol
+\code{:clx-framebuffer}.
+
+\Defvar {*port*}
+
+The current port.  This variable is bound by the event loop.  Several
+functions, such as \code{read-keystroke} and \code{command-loop}, use
+its value, so an application that calls those functions must bind it
+to the port that the application is using.
+
+\Defgeneric {connect} {zone port}
+
+Connect \code{zone} to \code{port}, making \code{zone} the root zone
+of a hierarchy that is displayed in a top-level window of its own.
+An error is signaled if the zone is already connected.
+
+\Defgeneric {disconnect} {zone port}
+
+Disconnect \code{zone} from \code{port}.  An error is signaled if the
+zone is not connected to that port.
+
+\Defgeneric {event-loop} {port}
+
+Repeatedly wait for an event from the display server, handle it, and
+update the display so that it reflects the zone hierarchies connected
+to the port.  This function does not return normally.  It is
+terminated by a non-local transfer of control from some handler.

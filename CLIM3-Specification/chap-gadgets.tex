@@ -1,40 +1,242 @@
 \chapter{Gadgets}
+\label{chap-gadgets}
+
+A \emph{gadget} is a zone, or a small hierarchy of zones, with a
+particular look and feel.  The names in this chapter are exported
+from the package \code{clim3-gadgets}, unless a different package
+prefix is shown.
+
+\section{Themes}
+\label{sec-gadgets-themes}
+
+The appearance of the gadgets is determined by a \emph{theme}.  A
+theme is an object that contains the colors, the thicknesses, the text
+style, etc., that the gadgets use, and the names of the classes to
+instantiate for the gadgets the implementation of which depends on the
+theme.
+
+\Defclass {clim3-gadgets:theme}
+
+The superclass of all themes.  Each of the following initargs has a
+corresponding accessor with the same name.
+
+\Definitarg {:background-color}
+
+The color of the area that surrounds a gadget, such as the ditch of a
+scrollbar.
+
+\Definitarg {:foreground-color}
+
+The base color of a gadget, such as a button or the bar of a
+scrollbar.
+
+\Definitarg {:highlight-color}
+
+\Definitarg {:highlight-opacity}
+
+The color and the opacity of the translucent zone that covers a gadget
+when it is highlighted.
+
+\Definitarg {:raise-border-thickness}
+
+\Definitarg {:raise-border-opacity}
+
+The thickness in pixels and the opacity of the bands painted by the
+\code{raise} gadget.
+
+\Definitarg {:sink-border-thickness}
+
+\Definitarg {:sink-border-opacity}
+
+The thickness in pixels and the opacity of the bands painted by the
+\code{sink} gadget.
+
+\Definitarg {:gadget-text-style}
+
+\Definitarg {:gadget-text-color}
+
+The text style and the color of the text created by the function
+\code{text}.
+
+\Definitarg {:icon-border-thickness}
+
+The thickness in pixels of the empty space surrounding the label of a
+button.
+
+\Definitarg {:vscrollbar-class}
+
+\Definitarg {:hscrollbar-class}
+
+The names of the classes to instantiate in order to create a vertical
+and a horizontal scrollbar.
+
+\Defgeneric {clim3-gadgets:background-color} {theme}
+
+\Defgeneric {clim3-gadgets:foreground-color} {theme}
+
+\Defgeneric {clim3-gadgets:highlight-color} {theme}
+
+\Defgeneric {clim3-gadgets:highlight-opacity} {theme}
+
+\Defgeneric {clim3-gadgets:raise-border-thickness} {theme}
+
+\Defgeneric {clim3-gadgets:raise-border-opacity} {theme}
+
+\Defgeneric {clim3-gadgets:sink-border-thickness} {theme}
+
+\Defgeneric {clim3-gadgets:sink-border-opacity} {theme}
+
+\Defgeneric {clim3-gadgets:gadget-text-style} {theme}
+
+\Defgeneric {clim3-gadgets:gadget-text-color} {theme}
+
+\Defgeneric {clim3-gadgets:icon-border-thickness} {theme}
+
+\Defgeneric {clim3-gadgets:vscrollbar-class} {theme}
+
+\Defgeneric {clim3-gadgets:hscrollbar-class} {theme}
+
+Each of these generic functions returns the corresponding property of
+the theme, and each one has a corresponding \code{setf} function.
+
+\Defvar {clim3-gadgets:*theme*}
+
+The current theme.  The gadgets consult this variable when they are
+created and when they are painted.  Loading the system
+\code{clim3-gadgets-default} sets the value of this variable to an
+instance of the default theme.
 
 \section{Graphics gadgets}
 
 \subsection{Raise}
 
 The \code{raise} zone makes a band of pixels in the upper and left
-edges of the zone \emph{lighter} \seesec{sec-zone-graphic-lighten} and
+edges of the zone \emph{lighter} \seesec{sec-zones-graphic-lighten} and
 a band of pixels in the lower and right edges \emph{darker}
-\seesec{sec-zone-graphic-darken}. \fixme{This gadget takes its
-  parameters from the \emph{theme}.  Change the documentation.}
+\seesec{sec-zones-graphic-darken}, so that the zone appears to stick
+out.  The thickness and the opacity of the bands are taken from the
+current theme when the zone is painted.
 
-\Defclass {raise}
+The \code{raise} zone is an atomic zone that is very elastic in both
+directions.
 
-\Definitarg {:opacity}
+\Defclass {clim3-gadgets:raise}
 
-\Definitarg {:width}
-
-This initarg provides the width in pixels of the band.
-
-\Defun {raise} {opacity width}
+\Defun {clim3-gadgets:raise} {}
 
 \subsection{Sink}
 
 The \code{sink} zone makes a band of pixels in the lower and right
-edges of the zone \emph{lighter} \seesec{sec-zone-graphic-lighten} and
+edges of the zone \emph{lighter} \seesec{sec-zones-graphic-lighten} and
 a band of pixels in the upper and left edges \emph{darker}
-\seesec{sec-zone-graphic-darken}. \fixme{This gadget takes its
-  parameters from the \emph{theme}.  Change the documentation.}
+\seesec{sec-zones-graphic-darken}, so that the zone appears to be
+pushed in.  The thickness and the opacity of the bands are taken from
+the current theme when the zone is painted.
 
-\Defclass {sink}
+The \code{sink} zone is an atomic zone that is very elastic in both
+directions.
 
-\Definitarg {:opacity}
+\Defclass {clim3-gadgets:sink}
 
-\Definitarg {:width}
+\Defun {clim3-gadgets:sink} {}
 
-This initarg provides the width in pixels of the band.
+\subsection{Text}
 
-\Defun {sink} {opacity width}
+\Defun {clim3-gadgets:text} {string}
 
+Create a \code{text} zone \seesec{sec-zones-graphic-text} displaying
+\code{string}, using the text style and the text color of the current
+theme.
+
+\section{Highlighting}
+\label{sec-gadgets-highlighting}
+
+The names in this section are exported from the package \code{clim3}.
+
+\Defclass {highlight}
+
+This class is not a subclass of \code{zone}.  It should be a
+superclass of any zone that should be highlighted when the pointer
+enters it, and unhighlighted when the pointer leaves it.  It supplies
+a method on \code{enter} \seesec{sec-input-visit} that calls
+\code{highlight} and a method on \code{leave} that calls
+\code{unhighlight}.
+
+\Defgeneric {highlight} {zone}
+
+Highlight the zone.  Client code should supply a method on this
+generic function for each zone class that can be highlighted.
+
+\Defgeneric {unhighlight} {zone}
+
+Unhighlight the zone.  Client code should supply a method on this
+generic function for each zone class that can be highlighted.
+
+\section{Action gadgets}
+
+An action gadget is a zone that supplies an \emph{action}
+\seechap{chap-command-loop} when the pointer is clicked in it.
+
+\subsection{Button}
+
+A \code{button} is an action gadget that looks like a raised area
+with a label in the middle.  The label can be any zone.  When the
+pointer enters a button the command of which is active, the button is
+highlighted.
+
+\Defclass {clim3-gadgets:button}
+
+This class is a subclass of \code{pile} and of \code{action}.
+\seesec{sec-input-actions}
+
+\Definitarg {:label}
+
+The zone to use as the label of the button.
+
+\Definitarg {:action}
+
+The action that the button supplies when it is clicked.
+
+\Definitarg {:command-name}
+
+The name of the command of the action.
+
+\Defun {clim3-gadgets:button} {label action}
+
+Create a button.  The command name is taken from \code{action}.
+
+\subsection{Butcon}
+
+A \code{butcon} is an action gadget that looks like its label, without
+any raised area.  It is meant to be used with an icon as a label, for
+instance in a tool bar.  When the pointer enters a butcon the command
+of which is active, the butcon is highlighted.
+
+\Defclass {clim3-gadgets:butcon}
+
+This class is a subclass of \code{pile} and of \code{action}.  It
+accepts the same initargs as the class \code{button}.
+
+\Defun {clim3-gadgets:butcon} {label action}
+
+Create a butcon.  The command name is taken from \code{action}.
+
+\section{Scrollbars}
+\label{sec-gadgets-scrollbars}
+
+\Defun {clim3-gadgets:vscrollbar} {scroller}
+
+Create a vertical scrollbar that reflects the vertical position and
+the height of the single child of \code{scroller}.  The class of the
+scrollbar is taken from the current theme.  The scrollbar contains an
+abstract scrollbar \seesec{sec-zones-layout-scrollbar} that it
+supplies with a bar to display.
+
+\Defun {clim3-gadgets:hscrollbar} {scroller}
+
+Create a horizontal scrollbar that reflects the horizontal position
+and the width of the single child of \code{scroller}.  The class of
+the scrollbar is taken from the current theme.
+
+The scrollbars currently only display the position of the scrollee.
+They do not handle any input.

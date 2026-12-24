@@ -145,6 +145,54 @@ When some parent zone imposes the size of child zones whose sprawls
 have been combined in parallel, the same size is imposed on each child
 zone.
 
+\subsubsection{Sprawl objects}
+
+Sprawls are immutable objects.  The names in this section are exported
+from the package \code{clim3-sprawl}.
+
+\Defclass {clim3-sprawl:sprawl}
+
+The class of all sprawls.
+
+\Defun {clim3-sprawl:sprawl} {min-size size max-size}
+
+Create a sprawl.  The arguments \code{min-size} and \code{size} must
+be non-negative integers, and \code{max-size} must be either a
+non-negative integer or \code{nil}.  It must be the case that
+\code{min-size} is less than or equal to \code{size}, and if
+\code{max-size} is not \code{nil}, that \code{size} is less than or
+equal to \code{max-size}.
+
+\Defgeneric {clim3-sprawl:min-size} {sprawl}
+
+Return the minimum size of the sprawl.
+
+\Defgeneric {clim3-sprawl:size} {sprawl}
+
+Return the preferred size of the sprawl.
+
+\Defgeneric {clim3-sprawl:max-size} {sprawl}
+
+Return the maximum size of the sprawl, or \code{nil} if the sprawl has
+no maximum size.
+
+\Defun {clim3-sprawl:combine-in-series} {sprawls}
+
+Return a sprawl that is the result of combining the sprawls in the
+non-empty list \code{sprawls} in series.
+
+\Defun {clim3-sprawl:combine-in-parallel} {sprawls}
+
+Return a sprawl that is the result of combining the sprawls in the
+non-empty list \code{sprawls} in parallel.
+
+\Defun {clim3-sprawl:sizes-in-series} {sprawls size}
+
+Distribute \code{size} among the sprawls in the list \code{sprawls},
+which are considered to be combined in series.  Return a list of
+sizes, one for each sprawl and in the same order, the sum of which is
+\code{size}.
+
 \subsection{Generic functions}
 
 \Defgeneric {hpos} {zone}
@@ -167,27 +215,25 @@ a zone that is the child of a layout zone that does not impose the
 position of its children, such as a bboard zone or a scroll
 zone.
 
-Setting the position of a zone may not have the effect that an
-application expects.  If the zone is the child of a layout zone
-that imposes the position of its children, then the change will be
-undone before the next time around the event loop, so that no
-visible effect can be detected.  
+Calling this function when the zone is the child of a layout zone that
+determines the position of its children itself signals an error.
 
 If the zone is the root zone and it is connected to some display
 server, then depending on the display server, this value may or
 may not affect the position of the corresponding top-level window
 on the display.
 
-Calling this function triggers the geometry-change protocol,
-informing the parent that a change has taken place.  
+Calling this function triggers the position-change protocol, informing
+the parent that a change has taken place by calling
+\code{clim3-ext:notify-child-position-changed}.
 
-\Defgeneric {set-hpos} {new-hpos zone}
+\Defgeneric {(setf clim3-ext:hpos)} {new-hpos zone}
 
 Set the current horizontal position of the zone relative to its
-parent, without triggering the geometry-change protocol.
+parent, without triggering the position-change protocol.
 
 This function is similar to \texttt{(setf hpos)}, with the difference
-that it does not trigger the geometry-change protocol.  It is used
+that it does not trigger the position-change protocol.  It is used
 exclusively by internal protocols to avoid infinite recursions when a
 parent needs to set the position of a child as a result of some
 previous change.
@@ -212,128 +258,247 @@ a zone that is the child of a layout zone that does not impose the
 position of its children, such as a bboard zone or a scroll
 zone.
 
-Setting the position of a zone may not have the effect that an
-application expects.  If the zone is the child of a layout zone
-that imposes the position of its children, then the change will be
-undone before the next time around the event loop, so that no
-visible effect can be detected.  
+Calling this function when the zone is the child of a layout zone that
+determines the position of its children itself signals an error.
 
 If the zone is the root zone and it is connected to some display
 server, then depending on the display server, this value may or
 may not affect the position of the corresponding top-level window
 on the display.
 
-Calling this function triggers the geometry-change protocol,
-informing the parent that a change has taken place.  
+Calling this function triggers the position-change protocol, informing
+the parent that a change has taken place by calling
+\code{clim3-ext:notify-child-position-changed}.
 
-\Defgeneric {set-vpos} {new-vpos zone}
+\Defgeneric {(setf clim3-ext:vpos)} {new-vpos zone}
 
 Set the current vertical position of the zone relative to its
-parent, without triggering the geometry-change protocol.
+parent, without triggering the position-change protocol.
 
 This function is similar to \texttt{(setf vpos)}, with the difference
-that it does not trigger the geometry-change protocol.  It is used
+that it does not trigger the position-change protocol.  It is used
 exclusively by internal protocols to avoid infinite recursions when a
 parent needs to set the position of a child as a result of some
 previous change.
+
+\Defgeneric {clim3-ext:notify-child-position-changed} {child parent}
+
+This generic function is called whenever the position of \code{child}
+is explicitly changed by a call to \texttt{(setf hpos)} or
+\texttt{(setf vpos)}.
+
+A default method is supplied that is specialized for a \code{null}
+parent, and it does nothing.  That way, it is possible to set the
+position of the root of a disconnected zone hierarchy.
+
+When the zone hierarchy is connected to a port, the root zone of the
+hierarchy has the port as its parent.  Therefore, ports must supply a
+method on this function, specialized for that type of port.  Some
+ports may decide to ignore the notification.  Others may attempt to
+move the corresponding window on the display.
+
+When the parent is a layout zone, some appropriate action is required.
+Layout zones that determine the position of the children themselves,
+such as the \code{vbox} and \code{hbox} zones, signal an error.
+Layout zones that allow their children to determine their own
+position either ignore the notification or invalidate their own
+sprawls.  The mixin classes described in
+\refSec{sec-zone-mixin-classes-position} supply methods for each of
+these cases.
 
 \Defgeneric {width} {zone}
 
 Return the current width of the zone.  
 
 If the zone is the root zone and it is connected to some display
-server, then depending on the display server, this value may or
-may not reflect the width of the corresponding top-level window.
+server, then this value reflects the width of the corresponding
+top-level window.
 
-\Defgeneric {(setf width)} {new-width zone}
+\Defgeneric {(setf clim3-ext:width)} {new-width zone}
 
 Set the current width of the zone.
 
-Calling this function is the normal way of setting the width of a
-zone that is the child of a layout zone that does not impose the
-size of its children, such as a bboard zone or a scroll zone.
+Applications should never call this function.  It is used only by
+layout zones to set the dimensions of children, and by ports to set
+the size of the root zone to be equal to the size of the corresponding
+window.
 
-Setting the position of a zone may not have the effect that an
-application expects.  If the zone is the child of a layout zone
-that imposes the size of its children, then the change will be
-undone before the next time around the event loop, so that no
-visible effect can be detected.
+Applications can influence the dimensions of a zone, provided that it
+is the child of a zone that does not impose the dimensions, such as a
+bboard zone or a scroll zone, by changing the sprawls of the zone so
+as to give it different natural dimensions.
 
-If the zone is the root zone and it is connected to some display
-server, then depending on the display server, this value may or
-may not affect the width of the corresponding top-level window
-on the display.
-
-Calling this function triggers the geometry-change protocol,
-informing the parent that a change has taken place.  
-
-\Defgeneric {set-width} {new-width zone}
-
-Set the current width of the zone relative to its parent, without
-triggering the geometry-change protocol.
-
-This function is similar to \texttt{(setf width)}, with the difference
-that it does not trigger the geometry-change protocol.  It is used
-exclusively by internal protocols to avoid infinite recursions when a
-parent needs to set the width of a child as a result of some previous
-change.
+For backward compatibility, \texttt{(setf width)} in the package
+\code{clim3} has the same effect as this function.
 
 \Defgeneric {height} {zone}
 
 Return the current height of the zone.
 
 If the zone is the root zone and it is connected to some display
-server, then depending on the display server, this value may or
-may not reflect the height of the corresponding top-level window.
+server, then this value reflects the height of the corresponding
+top-level window.
 
-\Defgeneric {(setf height)} {new-height zone}
+\Defgeneric {(setf clim3-ext:height)} {new-height zone}
 
 Set the current height of the zone.
 
-Calling this function is the normal way of setting the height of a
-zone that is the child of a layout zone that does not impose the
-size of its children, such as a bboard zone or a scroll zone.
+Applications should never call this function.  It is used only by
+layout zones to set the dimensions of children, and by ports to set
+the size of the root zone to be equal to the size of the corresponding
+window.
 
-Setting the position of a zone may not have the effect that an
-application expects.  If the zone is the child of a layout zone
-that imposes the size of its children, then the change will be
-undone before the next time around the event loop, so that no
-visible effect can be detected.
+Applications can influence the dimensions of a zone, provided that it
+is the child of a zone that does not impose the dimensions, such as a
+bboard zone or a scroll zone, by changing the sprawls of the zone so
+as to give it different natural dimensions.
 
-If the zone is the root zone and it is connected to some display
-server, then depending on the display server, this value may or
-may not affect the height of the corresponding top-level window on
-the display.
+For backward compatibility, \texttt{(setf height)} in the package
+\code{clim3} has the same effect as this function.
 
-Calling this function triggers the geometry-change protocol,
-informing the parent that a change has taken place.
+\Defun {clim3-ext:impose-size} {zone width height}
 
-\Defgeneric {set-height} {new-height zone}
+Set the width and the height of \code{zone} by calling
+\texttt{(setf clim3-ext:width)} and \texttt{(setf clim3-ext:height)}.
+This is the function that layout zones and ports call in order to
+impose a size on a zone.
 
-Set the current height of the zone relative to its parent, without
-triggering the geometry-change protocol.
+\Defgeneric {hsprawl} {zone}
 
-This function is similar to \texttt{(setf height)}, with the
-difference that it does not trigger the geometry-change protocol.  It
-is used exclusively by internal protocols to avoid infinite recursions
-when a parent needs to set the height of a child as a result of some
-previous change.
+Return the horizontal sprawl of the zone, or \code{nil} if the
+horizontal sprawl of the zone is currently invalid.
+
+\Defgeneric {(setf hsprawl)} {new-hsprawl zone}
+
+Set the horizontal sprawl of the zone.  The new value is either a
+sprawl or \code{nil}, the latter meaning that the horizontal sprawl is
+invalid and must be recomputed before it is used.
+
+Calling this function triggers the sprawls-change protocol
+\seesec{sec-zone-protocols-sprawls-change} by calling
+\code{clim3-ext:notify-child-hsprawl-changed} with the zone and its
+parent.
+
+\Defgeneric {(setf clim3-ext:hsprawl)} {new-hsprawl zone}
+
+Set the horizontal sprawl of the zone without triggering the
+sprawls-change protocol.  Methods on \code{clim3-ext:compute-hsprawl}
+use this function to store the sprawl that they compute.
+
+\Defgeneric {vsprawl} {zone}
+
+Return the vertical sprawl of the zone, or \code{nil} if the vertical
+sprawl of the zone is currently invalid.
+
+\Defgeneric {(setf vsprawl)} {new-vsprawl zone}
+
+Set the vertical sprawl of the zone.  The new value is either a
+sprawl or \code{nil}, the latter meaning that the vertical sprawl is
+invalid and must be recomputed before it is used.
+
+Calling this function triggers the sprawls-change protocol
+\seesec{sec-zone-protocols-sprawls-change} by calling
+\code{clim3-ext:notify-child-vsprawl-changed} with the zone and its
+parent.
+
+\Defgeneric {(setf clim3-ext:vsprawl)} {new-vsprawl zone}
+
+Set the vertical sprawl of the zone without triggering the
+sprawls-change protocol.  Methods on \code{clim3-ext:compute-vsprawl}
+use this function to store the sprawl that they compute.
+
+\Defun {natural-size} {zone}
+
+Return as two values the natural width and the natural height of the
+zone, i.e., the preferred sizes of its horizontal and vertical
+sprawls.  Both sprawls of the zone must be valid.  This function is
+used to determine the size of a zone the dimensions of which do not
+depend on the parent, such as the child of a bboard zone or a scroll
+zone.
 
 \Defgeneric {depth} {zone}
 
+Return the depth of the zone.  Although stored as part of the zone,
+the depth really belongs to the parent of the zone, because it
+determines the order in which the parent traverses its children.  A
+child with a smaller depth is on top of a child with a greater depth.
+
 \Defgeneric {(setf depth)} {new-depth zone}
+
+Set the depth of the zone.  This is the function that is normally used
+by client code that wishes to modify the depth of a zone relative to
+its sibling zones.
+
+Calling this function triggers the depth-notification protocol by
+calling \code{clim3-ext:notify-child-depth-changed} with the zone and
+its parent.
+
+\Defgeneric {(setf clim3-ext:depth)} {new-depth zone}
+
+Set the depth of the zone without triggering the depth-notification
+protocol.  This function is used by parents that wish to alter the
+depth of their children.
+
+\Defgeneric {clim3-ext:notify-child-depth-changed} {child parent}
+
+This generic function is called with a zone and its parent whenever
+the depth of the zone is modified by a call to \texttt{(setf depth)},
+even when the parent is \code{nil}.  A default method specialized for
+a \code{null} parent does nothing.  Ports must supply a method
+specialized for that type of port.
 
 \subsection{Classes}
 
 \Defclass {zone}
 
-The class \texttt{zone} is the base class for all zones. 
+The class \texttt{zone} is the base class for all zones.  It is a
+protocol class without any slots.
+
+\Defun {zone-p} {object}
+
+Return \emph{true} if and only if \code{object} is a zone.
+
+\Defclass {standard-zone}
+
+The class \texttt{standard-zone} is the superclass of every zone class
+supplied by \clim{}.  It is a subclass of \code{zone} and of each of
+the following mixin classes, each of which supplies a slot and the
+corresponding methods on the accessors described in this chapter.
+
+\Defclass {clim3-ext:parent-mixin}
+
+Supplies the parent of the zone.  Accepts the initarg \code{:parent}.
+
+\Defclass {clim3-ext:position-mixin}
+
+Supplies the position of the zone.  Accepts the initargs \code{:hpos}
+and \code{:vpos}, both of which default to $0$.
+
+\Defclass {clim3-ext:size-mixin}
+
+Supplies the width and the height of the zone, both initially $0$.
+
+\Defclass {clim3-ext:depth-mixin}
+
+Supplies the depth of the zone.  Accepts the initarg \code{:depth}
+which defaults to $0$.
+
+\Defclass {clim3-ext:sprawls-mixin}
+
+Supplies the sprawls of the zone.  Accepts the initargs
+\code{:hsprawl} and \code{:vsprawl}, both of which default to
+\code{nil}, meaning that the sprawls are invalid.
+
+\Defclass {clim3-ext:client-mixin}
+
+Supplies the client of the zone.
+\seesec{sec-zone-protocols-client-assignment}
 
 \section{Zone genealogy protocol}
 
 \subsection{Generic functions}
 
-\Defgeneric {parent} {zone}
+\Defgeneric {clim3-ext:parent} {zone}
 
 Return the current parent of the zone. 
 
@@ -343,7 +508,7 @@ zone is the root zone of a hierarchy connected to that client, or it
 may be nil, in which case, this zone is the root zone of a hierarchy
 not currently connected to any client.
 
-\Defgeneric {(setf parent)} {new-parent zone}
+\Defgeneric {(setf clim3-ext:parent)} {new-parent zone}
 
 Set the parent of a zone.
 
@@ -355,179 +520,243 @@ adding or removing the zone as a child of some other zone by calling
 
 \Defgeneric {children} {zone}
 
-This generic function returns the children of a compound zone.  The
-representation of the return value depends on the subclass of
-\texttt{compound-zone}.  It could be a list, a vector, a 2-D array, or
-something else.
+This generic function returns the children of a zone.  The
+representation of the return value depends on the class of the zone.
+For a zone that is a subclass of
+\code{clim3-ext:at-most-one-child-mixin}, it is either a zone or
+\code{nil}.  For other compound zones, it could be a list, a vector, a
+2-D array, or something else.  For an atomic zone, it is the empty
+list.
 
 \Defgeneric {(setf children)} {new-children zone}
 
 This generic function sets the children of a compound zone.  The
-acceptable representation of the children depends on the subclass of
-\texttt{compound-zone}.  It could be a list, a vector, a 2-D array, or
-something else.  However, the representation is consistent with what
-is returned by the \texttt{children} generic function, so that if a list is
+acceptable representation of the children depends on the class of the
+zone.  However, the representation is consistent with what is returned
+by the \texttt{children} generic function, so that if a list is
 returned by that generic function, then a list is acceptable to this
 one too.  In particular, it is acceptable to call this function with
 the exact same value as was return by a call to \texttt{children}.
 
-There are \texttt{:around} methods on this function (see below).  One
-is specialized for \texttt{at-most-one-child-mixin}, and the other for
-\texttt{any-number-of-children-mixin}, both subclasses of
-\texttt{compound-zone}.  These \texttt{:around} methods always call
-the primary methods, but they also do some extra work such as error
-checking, setting the parent of every new child, removing the parent
-of every removed child, and client notification.  The \texttt{:around}
+There are \texttt{:around} methods on this function.  One is
+specialized for \code{clim3-ext:at-most-one-child-mixin}, and the
+other for \code{clim3-ext:several-children-mixin}.  These
+\texttt{:around} methods always call the primary methods, but they
+also do some extra work such as setting the parent of every new child
+and removing the parent of every removed child.  The \texttt{:around}
 method calls \texttt{children}, which has as a consequence that in
 order to use \texttt{(setf children)} the corresponding slot must be
 bound.
 
-There is one \texttt{:after} method specialized for
-\texttt{compound-zone} that calls
+There are \texttt{:before} methods that signal an error if the new
+children do not have the representation that the zone requires, if
+some element is not a zone, or if some new child already has a parent.
 
-\Defgeneric {map-over-children} {function zone}
+Calling this function on an atomic zone signals an error.
 
-the first argument is a function of a single argument.  the second
-argument is a zone.  this function calls the function given as the
-first argument on each child of the zone given as a second argument.  
+\Defgeneric {child} {zone}
 
-\Defgeneric {map-over-children-top-to-bottom} {function zone}
+Return the single child of a zone that has at most one child, or
+\code{nil} if the zone has no child.  For a zone that is a subclass of
+\code{clim3-ext:at-most-one-child-mixin}, this function returns the
+same value as \code{children}.  For an atomic zone, it returns
+\code{nil}.
 
-the first argument is a function of a single argument.  the second
-argument is a zone.  this function calls the function given as the
-first argument on each child of the zone given as a second argument.  
+\Defgeneric {(setf child)} {new-child zone}
 
-\Defgeneric {map-over-children-bottom-to-top} {function zone}
+Set the single child of a zone that is a subclass of
+\code{clim3-ext:at-most-one-child-mixin}.  The new child is either a
+zone or \code{nil}.  This function has the same effect as
+\texttt{(setf children)}.
+
+\Defgeneric {clim3-ext:map-over-children} {function zone}
 
 The first argument is a function of a single argument.  The second
 argument is a zone.  This function calls the function given as the
-first argument on each child of the zone given as a second argument.  
+first argument on each child of the zone given as a second argument,
+in no particular order.
+
+\Defgeneric {clim3-ext:map-over-children-top-to-bottom} {function zone}
+
+The first argument is a function of a single argument.  The second
+argument is a zone.  This function calls the function given as the
+first argument on each child of the zone given as a second argument.
+
+The depths of the children are respected only if they are important
+to the rendering of the zone, i.e., if the zone is a subclass of
+\code{clim3-ext:child-depth-significant-mixin}.  In that case, the
+children are traversed in order of increasing depth.  This function is
+used mainly for traversing zones to determine which zone the pointer
+is in.
+
+\Defgeneric {clim3-ext:map-over-children-bottom-to-top} {function zone}
+
+The first argument is a function of a single argument.  The second
+argument is a zone.  This function calls the function given as the
+first argument on each child of the zone given as a second argument.
+
+The depths of the children are respected only if they are important
+to the rendering of the zone, i.e., if the zone is a subclass of
+\code{clim3-ext:child-depth-significant-mixin}.  In that case, the
+children are traversed in order of decreasing depth.  This function
+is used mainly for painting zones.
 
 \subsection{Classes}
+\label{sec-zone-protocols-genealogy-classes}
 
-\Defclass {atomic-zone}
+\Defclass {clim3-ext:atomic-mixin}
 
-\Defclass {compound-zone}
+This class is a superclass of every atomic zone.  It supplies a
+method on \code{children} that returns the empty list, a method on
+\code{child} that returns \code{nil}, a method on
+\texttt{(setf children)} that signals an error, and a method on
+\code{clim3-ext:map-over-children} that does nothing.  It is a
+subclass of \code{clim3-ext:child-depth-insignificant-mixin}.
 
-\Defclass {compound-simple-zone}
+\Defclass {clim3-ext:compound-mixin}
 
-\Defclass {compound-sequence-zone}
+This class is a superclass of every compound zone.  A zone that is an
+instance of this class takes part in the zone layout protocol.
+\seesec{sec-zone-protocols-layout}
 
-\Defclass {compound-matrix-zone}
+\Defclass {clim3-ext:simple-children-mixin}
 
-\Defclass {at-most-one-child-mixin}
+This class is a subclass of \code{clim3-ext:compound-mixin}.  It
+supplies a slot that holds the children and that can be initialized
+with the initarg \code{:children}.  When an instance is created, the
+parent of each child is set to the new zone.
 
-\Defclass {any-number-of-children-mixin}
+\Defclass {clim3-ext:at-most-one-child-mixin}
+
+This class is a subclass of \code{clim3-ext:simple-children-mixin}
+for zones that have either no children or a single child.  The value
+of the slot holding the children is either a zone or \code{nil}.  In
+addition to the initarg \code{:children}, the slot can be initialized
+with the initarg \code{:child}.
+
+\Defclass {clim3-ext:several-children-mixin}
+
+This class is a subclass of \code{clim3-ext:simple-children-mixin}
+for zones that can have any number of children.  It is not meant to
+be used directly.  Instead, a zone class should have one of the
+following three classes as a superclass.
+
+\Defclass {clim3-ext:list-children-mixin}
+
+The children are represented as a proper list of zones.
+
+\Defclass {clim3-ext:vector-children-mixin}
+
+The children are represented as a vector of zones.
+
+\Defclass {clim3-ext:matrix-children-mixin}
+
+The children are represented as a two-dimensional array of zones.
+
+\Defclass {clim3-ext:child-depth-insignificant-mixin}
+
+This class should be mixed into any compound zone for which the order
+of the children is of no importance.  This is the case for layout
+zones the children of which do not overlap, such as the \code{hbox}
+and \code{vbox} zones, and for layout zones with at most one child.
+
+When an instance of this class receives a notification that the depth
+of some child has changed, it ignores the notification.  Furthermore,
+the functions \code{clim3-ext:map-over-children-top-to-bottom} and
+\code{clim3-ext:map-over-children-bottom-to-top} have the same effect
+as \code{clim3-ext:map-over-children} for an instance of this class.
+
+\Defclass {clim3-ext:child-depth-significant-mixin}
+
+This class should be mixed into any compound zone for which the order
+of the children is important.  This is the case for zones such as the
+\code{bboard} zone and the \code{pile} zone.
+
+It maintains a vector of the children ordered by depth, which is
+invalidated whenever the children of the zone change and whenever the
+zone receives a notification that the depth of some child has changed.
 
 \section{Sprawls change protocol}
+\label{sec-zone-protocols-sprawls-change}
 
-FIXME: this section no longer reflects recent changes, so it needs
-updating.
+A sprawl of a zone is either \emph{valid}, in which case the
+corresponding accessor returns a sprawl object, or \emph{invalid}, in
+which case the corresponding accessor returns \code{nil}.  The
+horizontal sprawl and the vertical sprawl are handled independently.
 
-The sprawls change protocol is divided into four functions for maximum
-flexibility to client code, three of them generic, and one is an
-ordinary function.
+A sprawl that depends on something that has changed is invalidated by
+setting it to \code{nil} using \texttt{(setf hsprawl)} or
+\texttt{(setf vsprawl)}.  Since those functions notify the parent, and
+since a parent the sprawl of which depends on the sprawl of its
+children reacts to the notification by invalidating its own sprawl,
+the invalidation propagates up the hierarchy until a zone is reached
+that does not take child sprawls into account.
+
+An invalid sprawl is recomputed only when it is needed, by calling
+\code{clim3-ext:ensure-hsprawl-valid} or
+\code{clim3-ext:ensure-vsprawl-valid}.
 
 \subsection{Generic functions and methods}
 
-\Defgeneric {sprawls-valid-p} {zone}
+\Defgeneric {clim3-ext:compute-hsprawl} {zone}
 
-This function returns true if and only if the sprawls of the zone are
-valid.  
+This function is responsible for computing and setting the horizontal
+sprawl of a zone.  It is only called on a zone with an invalid
+horizontal sprawl.  After a call to this function, the horizontal
+sprawl of the zone is valid.
 
-For zones with sprawls that can not be invalidated, such as bboard
-zones, scroll zones, and atomic zones with sprawls that do not depend
-on a client, this function always returns \emph{true}.
+A method on this function for a compound zone typically starts by
+calling \code{clim3-ext:ensure-hsprawl-valid} on each child, and it
+stores the result by calling \texttt{(setf clim3-ext:hsprawl)} so as
+not to trigger the sprawls-change protocol.
 
-The methods of this function are paired up with methods for
-\texttt{mark-sprawls-invalid} so that they both use the same mechanism. 
+\Defgeneric {clim3-ext:compute-vsprawl} {zone}
 
-This function should return \emph{false} after a call has been made to
-\texttt{mark-sprawls-invalid}, and should return \emph{true} after a
-call has been made to \texttt{compute-sprawls}.  
+This function is responsible for computing and setting the vertical
+sprawl of a zone.  It is only called on a zone with an invalid
+vertical sprawl.  After a call to this function, the vertical sprawl
+of the zone is valid.
 
-A method specialized for \texttt{dependent-sprawls-mixin} is supplied
-that returns \emph{true} of and only if both the \texttt{vsprawl} and
-the \texttt{hsprawl} of the zone are \texttt{nil}
+A method on this function for a compound zone typically starts by
+calling \code{clim3-ext:ensure-vsprawl-valid} on each child, and it
+stores the result by calling \texttt{(setf clim3-ext:vsprawl)} so as
+not to trigger the sprawls-change protocol.
 
-A method specialized for \texttt{hdependent-sprawls-mixin} is supplied
-that returns \emph{true} if and only if the \texttt{hsprawl} of the zone
-is \texttt{nil}.
+\Defun {clim3-ext:ensure-hsprawl-valid} {zone}
 
-A method specialized for \texttt{vdependent-sprawls-mixin} is supplied
-that returns \emph{true} if and only if the \texttt{vsprawl} of the zone
-is \texttt{nil}.
+If the horizontal sprawl of the zone is valid, this function does
+nothing.  Otherwise, it calls \code{clim3-ext:compute-hsprawl}.
 
-A method specialized for \texttt{independent-sprawls-mixin} is supplied
-that always returns \emph{true}. 
+\Defun {clim3-ext:ensure-vsprawl-valid} {zone}
 
-\Defgeneric {mark-sprawls-invalid} {zone}
+If the vertical sprawl of the zone is valid, this function does
+nothing.  Otherwise, it calls \code{clim3-ext:compute-vsprawl}.
 
-This function marks the zone as having invalid sprawls.  
+\Defgeneric {clim3-ext:notify-child-hsprawl-changed} {child parent}
 
-For zones with sprawls that can not be invalidated, such as bboard
-zones, scroll zones, and atomic zones with sprawls that do not depend
-on a client, this function signals an error.
+This function is called with a zone and its parent when the horizontal
+sprawl of the zone is modified by a call to \texttt{(setf hsprawl)}.
 
-Different subclasses of \texttt{zone} do this differently.  Some set
-both the hsprawl and the vsprawl to \texttt{nil}.  Some others set one but
-not the other.  Some may use a completely different mechanism.
+A default method is supplied that is specialized for a \code{null}
+parent and that does nothing.  This way, a zone and its parent are
+always valid arguments to this function, even though the zone is
+disconnected.  Ports must supply a method specialized for that type
+of port.  No method is supplied for a parent of type \code{zone}, so
+that zone classes are compelled to make an explicit choice concerning
+the action of this function, typically by including one of the mixin
+classes described in \refSec{sec-zone-mixin-classes-child-sprawl}.
 
-The methods of this function are paired up with methods for
-\texttt{sprawls-invalid-p} so that they both use the same mechanism.
+\Defgeneric {clim3-ext:notify-child-vsprawl-changed} {child parent}
 
-A method specialized for \texttt{dependent-sprawls-mixin} is supplied
-that sets both the \texttt{vsprawl} and the \texttt{hsprawl} of the zone
-to \texttt{nil}
+This function is called with a zone and its parent when the vertical
+sprawl of the zone is modified by a call to \texttt{(setf vsprawl)}.
 
-A method specialized for \texttt{hdependent-sprawls-mixin} is supplied
-that sets the \texttt{hsprawl} of the zone to \texttt{nil}.
+The default methods and the requirements on ports and zone classes are
+the same as for \code{clim3-ext:notify-child-hsprawl-changed}.
 
-A method specialized for \texttt{vdependent-sprawls-mixin} is supplied
-that sets the \texttt{vsprawl} of the zone to \texttt{nil}.
-
-A method specialized for \texttt{independent-sprawls-mixin} is supplied
-that signals an error.
-
-\Defgeneric {notify-child-sprawls-invalid} {child parent}
-
-This function is called on a child and a parent when the sprawls of the
-child are invalidated for some reason (see the function
-\texttt{invalidate-sprawls}).  Methods on this generic function
-specialized to parent zones (the second argument) whose sprawls depend
-on the sprawls of its children must call \texttt{invalidate-sprawls} with
-the parent as an argument.
-
-Two default methods are supplied.  The first default method is
-specialized on a \texttt{null} parent and it does nothing.  This way,
-a zone and its parent are always valid arguments to this function,
-even though the zone is disconnected.  The second default method is
-specialized on a parent of type \texttt{zone} and it signals an error.
-By doing it this way, we compel zones to make an explicit choice
-concerning the action of this function.
-
-Other methods are supplied for certain mixin classes.  For the mixin
-classes \texttt{dependent-sprawls-mixin},
-\texttt{hdependent-sprawls-mixin}, and \texttt{vdependent-sprawls-mixin},
-a method is supplied that calls \texttt{invalidate-sprawls} with the
-parent as an argument, as stipulated above.  For the class
-\texttt{independent-sprawls-mixin}, a method is supplied that does
-nothing.
-
-\Defun {invalidate-sprawls} {zone}
-
-This function is used to indicate that the sprawls of some zone are no
-longer valid.  The reason for that could be that the sprawls depend on
-the contents and the contents changed, or that the sprawls of the zone
-depend on it being connected to some client, and it got disconnected.
-
-If the sprawls of the zone are already invalid, i.e.,
-\texttt{sprawls-valid-p} returns \emph{false}, then this function does
-nothing.  Otherwise, it marks them invalid by calling
-\texttt{mark-sprawls-invalid} and calls the function
-\texttt{notify-child-sprawls-invalid} with the zone and its parent.
 
 \section{Zone layout protocol}
+\label{sec-zone-protocols-layout}
 
 The zone layout protocol is designed so that if the zone hierarchy is
 appropriately designed, then layout can be done incrementally for good
@@ -569,17 +798,30 @@ geometries are valid or not.
 
 \subsection{Generic functions}
 
-\subsection{Classes}
+\Defgeneric {clim3-ext:impose-child-layouts} {compound-zone}
 
-\Defclass {dependent-sprawls-mixin}
+This function is called on a compound zone when its own position and
+size have been determined, and before its children are painted.  It
+is responsible for setting the position and the size of each child
+that the zone determines.  Methods on this function make sure the
+sprawls of the children are valid, and then call
+\texttt{(setf clim3-ext:hpos)}, \texttt{(setf clim3-ext:vpos)}, and
+\code{clim3-ext:impose-size} for each child.  A zone that lets its
+children determine their own position, such as the \code{scroll} zone
+or the \code{bboard} zone, only imposes the natural size on each
+child.
 
-\Defclass {hdependent-sprawls-mixin}
+Every compound zone class must have an applicable method on this
+function.
 
-\Defclass {vdependent-sprawls-mixin}
+\Defun {clim3-ext:ensure-child-layouts-valid} {compound-zone}
 
-\Defclass {independent-sprawls-mixin}
+Make sure the positions and the sizes of the children of the zone are
+valid.  Currently, this function always calls
+\code{clim3-ext:impose-child-layouts}.
 
 \section{Client assignment protocol}
+\label{sec-zone-protocols-client-assignment}
 
 A zone can be either \emph{connected} or \emph{disconnected}.  A zone
 is connected if it has \emph{display server} as its topmost ancestor.
@@ -625,3 +867,26 @@ This protocol represents a significant optimization, because it allows
 a subtree of zones to be temporarily disconnected and then connected
 again, possibly with newly-created intermediate zones without the need
 to traverse every zone in the subtree. 
+
+
+\subsection{Generic functions}
+
+\Defgeneric {clim3-ext:client} {zone}
+
+Return the client of the zone, or \code{nil} if the zone has no
+client.
+
+\Defgeneric {(setf clim3-ext:client)} {new-client zone}
+
+Set the client of the zone.  This function is part of the internal
+zone protocols.  A port can supply an \texttt{:after} method on this
+function in order to be informed when a zone is attached to it or
+detached from it.
+
+\Defun {clim3-ext:set-clients} {zone client}
+
+Set the client of \code{zone} and of every descendant of \code{zone}
+to \code{client}, stopping the traversal at each zone that already
+has \code{client} as its client.  This function is called from an
+\texttt{:after} method on \texttt{(setf clim3-ext:parent)} when a zone
+is given a zone or a port as its parent.

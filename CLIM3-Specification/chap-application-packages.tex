@@ -12,8 +12,14 @@ The main packages that the application writer would typically use are:
   zones, keyboard handlers, button handlers, etc. 
 \item \code{clim3-gadgets}.  This package contains names of convenient
   components for use in graphic user interfaces such as buttons,
-  butcons, scrollbars, menus, etc.
+  butcons, scrollbars, etc.
+\item \code{clim3-text}.  This package contains the name of the zone
+  that displays text.
 \end{itemize}
+
+In this document, a name that is shown without a package prefix is
+exported from the package \code{clim3}.  A name that is exported from
+some other package is shown with its package prefix.
 
 We strongly recommend that the application writer avoid the option
 \code{:use} of \code{defpackage} or the function \code{use-package}

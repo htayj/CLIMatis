@@ -1,4 +1,5 @@
 \chapter{Commands and the command loop}
+\label{chap-command-loop}
 
 A \emph{command} is a \cl{} function that has a \emph{presentation
   type} associated with each required parameter.  
@@ -10,11 +11,13 @@ required parameter can be either a symbol naming the parameter or a
 list whose first element is the name of the parameter and whose second
 element is a \emph{presentation type}.  
 
-The macro \code{define-command} does define an ordinary \cl{} function
-with the same name as the command, and that function accepts arguments
-in conformance with the given lambda list.  However, the function may
-have been altered in some way to allow \clim{} to determine the
-presentation types of the arguments. 
+The macro \code{define-command} defines a \cl{} generic function
+with the same name as the command, and with a single method that
+accepts arguments in conformance with the given lambda list.  The
+generic function is an instance of a subclass of
+\code{standard-generic-function} that allows \clim{} to determine the
+presentation types of the required parameters.  A required parameter
+that is given as a symbol has the presentation type \code{t}.
 
 To invoke a command, \clim{} first acquires an \emph{action}.  An
 action is either simply the \emph{name} of a command, or a list where
@@ -26,12 +29,21 @@ symbol \code{?} (in the \code{clim3} package) which indicates that the
 corresponding argument was not supplied as part of the action. 
 
 To invoke the command, \clim{} must first request values for the
-unsupplied arguments in the action.  This is done by calling the
-generic function \code{accept} with the presentation type of the
-corresponding parameter of the command.  When all unsupplied arguments
-have been acquired this way, the \cl{} function corresponding to the
-command is \emph{called} by using \code{apply} passing the command
-name and the list of arguments.
+unsupplied arguments in the action.  This is done, for each unsupplied
+argument, by running the event loop with the variable
+\code{clim3-ext:*input-context*} bound to the presentation type of
+the corresponding parameter of the command, until some object of that
+type is supplied, typically as a result of the user clicking on a
+\emph{presentation}.  \seesec{sec-input-actions}  When all unsupplied
+arguments have been acquired this way, the \cl{} function
+corresponding to the command is \emph{called} by using \code{apply}
+passing the command name and the list of arguments.
+
+An action or an argument is supplied to \clim{} by executing
+\code{(throw :accept \textit{object})}.  The classes \code{action}
+and \code{presentation} do this in their methods on
+\code{button-press}, and a key handler or a key processor can do it
+as a result of a keystroke.
 
 An action can be supplied in different ways.  If the application has a
 \emph{command processor} associated with it, then an action can be
@@ -52,5 +64,116 @@ as usual.  It is therefore possible to resize windows, use scroll bars
 etc.  If, as a result of executing a command, the hierarchy of zones
 is modified in some way, the visible part of this hierarchy is updated
 automatically.
+
+\section{Applications and views}
+
+\Defclass {application}
+
+The superclass of all applications.
+
+\Defvar {*application*}
+
+The current application.  This variable has no global value.  It must
+be bound to an instance of \code{application} around a call to
+\code{command-loop}.
+
+\Defclass {view}
+
+The superclass of all views.  A view determines which commands are
+available at some point in time and how input is turned into actions.
+A simple application can use the application object itself as its
+only view.
+
+\Defgeneric {current-view} {application}
+
+Return the current view of the application.  Each application class
+must supply a method on this generic function.
+
+\Defgeneric {key-processor} {application view input-context}
+
+Return the key processor to use for the application, the view and the
+input context.  \clim{} does not supply any methods on this generic
+function and it does not call it.
+
+\section{Command tables}
+
+A \emph{command table} is a set of command names.  A command is
+\emph{active} if its name is in the command table of the current
+view.  Gadgets that supply actions are only sensitive when the
+command that they would invoke is active.
+
+\Defclass {command-table}
+
+The superclass of all command tables.
+
+\Definitarg {:command-names}
+
+The command names of the command table.  The representation depends
+on the subclass.
+
+\Defclass {hashed-command-table}
+
+A command table in which the command names are the keys of a hash
+table.
+
+\Defclass {list-command-table}
+
+A command table in which the command names are the elements of a
+list.
+
+\Defgeneric {command-name-in-table-p} {command-name command-table}
+
+Return \emph{true} if and only if \code{command-name} is in
+\code{command-table}.
+
+\Defgeneric {command-table} {view}
+
+Return the command table of the view.  Each view class must supply a
+method on this generic function.  If the value returned is not an
+instance of the class \code{command-table}, then no command is
+active.
+
+\Defvar {clim3-ext:*command-table*}
+
+The command table that is in effect while an action is being
+acquired.
+
+\Defun {active-command-p} {command-name}
+
+Return \emph{true} if and only if the value of
+\code{clim3-ext:*command-table*} is a command table and
+\code{command-name} is in that command table.
+
+\section{The command loop}
+
+\Defun {command-loop} {}
+
+Repeatedly call \code{command-loop-iteration} with the current
+application and its current view, with the input context bound to
+\code{nil}.  This function does not return normally.  An application
+terminates the command loop by a non-local transfer of control, for
+instance by using \code{throw} to a tag established around the call.
+
+Each iteration is executed inside a \code{catch} for the symbol
+\code{abort} in the \code{clim3} package.
+
+\Defgeneric {command-loop-iteration} {application view}
+
+Acquire an action by calling \code{acquire-action}, acquire the
+unsupplied arguments of the action, and invoke the command.  A
+default method is supplied.
+
+\Defgeneric {acquire-action} {view}
+
+Acquire and return an action.  The default method binds
+\code{clim3-ext:*command-table*} to the command table of the view and
+runs the event loop of the port that is the value of \code{*port*}
+until an action is supplied.
+
+\Defun {abort} {}
+
+A command without parameters that abandons the current iteration of
+the command loop.  The symbol \code{abort} is shadowed in the
+\code{clim3} package.
 
 %%  LocalWords:  unsupplied resize

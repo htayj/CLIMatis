@@ -1,36 +1,113 @@
 \chapter{Zone mixin classes}
+\label{chap-zone-mixin-classes}
 
-\Defclass{horizontally-very-elastic-mixin}
+The classes in this chapter are exported from the package
+\code{clim3-ext}.  A zone class is typically defined by combining the
+class \code{standard-zone} with one mixin class from each of the
+sections of this chapter, and with one of the classes that determine
+the representation of the children.
+\seesec{sec-zone-protocols-genealogy-classes}
+
+\section{Elasticity}
+
+\Defclass{clim3-ext:horizontally-very-elastic-mixin}
 
 This class supplies a \texttt{:default-initarg} for \texttt{:hsprawl}
 with a sprawl that is infinitely elastic.
 
-\Defclass{vertically-very-elastic-mixin}
+\Defclass{clim3-ext:vertically-very-elastic-mixin}
 
 This class supplies a \texttt{:default-initarg} for \texttt{:vsprawl}
 with a sprawl that is infinitely elastic.
 
-\Defclass{changing-child-hsprawl-changes-hsprawl-mixin}
+\section{Reacting to a change in the sprawl of a child}
+\label{sec-zone-mixin-classes-child-sprawl}
 
-\Defclass{changing-child-vsprawl-changes-vsprawl-mixin}
+Each class in this section supplies a method on
+\code{clim3-ext:notify-child-hsprawl-changed} or on
+\code{clim3-ext:notify-child-vsprawl-changed}, specialized for a
+parent of that class.
 
-\Defclass{changing-child-hsprawl-changes-nothing-mixin}
+\Defclass{clim3-ext:changing-child-hsprawl-changes-hsprawl-mixin}
 
-\Defclass{changing-child-vsprawl-changes-nothing-mixin}
+When the horizontal sprawl of a child changes, the horizontal sprawl
+of the zone is invalidated.
 
-\Defclass{changing-children-changes-hsprawl-mixin}
+\Defclass{clim3-ext:changing-child-vsprawl-changes-vsprawl-mixin}
 
-\Defclass{changing-children-changes-vsprawl-mixin}
+When the vertical sprawl of a child changes, the vertical sprawl of
+the zone is invalidated.
 
-\Defclass{changing-children-changes-both-sprawls-mixin}
+\Defclass{clim3-ext:changing-child-hsprawl-changes-nothing-mixin}
 
-\Defclass{changing-children-changes-nothing-mixin}
+When the horizontal sprawl of a child changes, nothing happens.
 
-\Defclass{changing-child-position-not-allowed-mixin}
+\Defclass{clim3-ext:changing-child-vsprawl-changes-nothing-mixin}
 
-\Defclass{changing-child-position-changes-hsprawl-mixin}
+When the vertical sprawl of a child changes, nothing happens.
 
-\Defclass{changing-child-position-changes-vsprawl-mixin}
+\section{Reacting to a change of children}
 
-\Defclass{changing-child-position-changes-both-sprawls-mixin}
+Each class in this section, except the last one, supplies
+\texttt{:after} methods on \texttt{(setf children)} and on
+\texttt{(setf child)}, specialized for a zone of that class.
 
+\Defclass{clim3-ext:changing-children-changes-hsprawl-mixin}
+
+When the children of the zone change, the horizontal sprawl of the
+zone is invalidated.
+
+\Defclass{clim3-ext:changing-children-changes-vsprawl-mixin}
+
+When the children of the zone change, the vertical sprawl of the zone
+is invalidated.
+
+\Defclass{clim3-ext:changing-children-changes-both-sprawls-mixin}
+
+When the children of the zone change, both sprawls of the zone are
+invalidated.
+
+\Defclass{clim3-ext:changing-children-changes-nothing-mixin}
+
+When the children of the zone change, nothing happens.  This class
+supplies no methods.  It exists so that the choice can be made
+explicit.
+
+\section{Reacting to a change in the position of a child}
+\label{sec-zone-mixin-classes-position}
+
+Each class in this section supplies a method on
+\code{clim3-ext:notify-child-position-changed}, specialized for a
+parent of that class.
+
+\Defclass{clim3-ext:changing-child-position-not-allowed-mixin}
+
+An attempt to change the position of a child signals an error.  This
+class is used by zones that determine the position of their children.
+
+\Defclass{clim3-ext:changing-child-position-changes-nothing-mixin}
+
+When the position of a child changes, nothing happens.  This class is
+used by zones such as the \code{scroll} zone, the sprawls of which do
+not depend on the position of the child.
+
+\Defclass{clim3-ext:changing-child-position-changes-hsprawl-mixin}
+
+When the position of a child changes, the horizontal sprawl of the
+zone is invalidated.
+
+\Defclass{clim3-ext:changing-child-position-changes-vsprawl-mixin}
+
+When the position of a child changes, the vertical sprawl of the zone
+is invalidated.
+
+\Defclass{clim3-ext:changing-child-position-changes-both-sprawls-mixin}
+
+When the position of a child changes, both sprawls of the zone are
+invalidated.  This class is used by the \code{bboard} zone.
+
+\section{Reacting to a change in the depth of a child}
+
+The classes \code{clim3-ext:child-depth-insignificant-mixin} and
+\code{clim3-ext:child-depth-significant-mixin} are described in
+\refSec{sec-zone-protocols-genealogy-classes}.

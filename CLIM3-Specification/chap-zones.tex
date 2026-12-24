@@ -121,6 +121,10 @@ use a single color.
 
 \Definitarg{:color}
 
+\Defgeneric {color} {zone}
+
+Return the color of a monochrome zone.
+
 \subsection{Opaque}
 \label{sec-zones-graphic-opaque}
 
@@ -168,6 +172,11 @@ This class is a subclass of \code{monochrome}
 
 \Definitarg {:opacities}
 
+\Defgeneric {opacities} {zone}
+
+Return the mask of a masked zone, i.e., a 2-dimensional array of
+opacity values, each of which is a real number between $0$ and $1$.
+
 \Defun {masked} {color opacities}
 
 \subsection{Translucent}
@@ -190,6 +199,10 @@ This class is a subclass of \code{monochrome}
 \texttt{:color} initarg. 
 
 \Definitarg {:opacity}
+
+\Defgeneric {opacity} {zone}
+
+Return the opacity of a translucent zone.
 
 \Defun {translucent} {color opacity}
 
@@ -244,7 +257,43 @@ the image are considered completely transparent.
 
 \Defclass{image}
 
+\Definitarg {:pixels}
+
+\Defgeneric {pixels} {zone}
+
+Return the image of an image zone.
+
 \Defun {image} {pixels}
+
+\subsection{Text}
+\label{sec-zones-graphic-text}
+
+The \code{text} zone displays a string in a single text style
+\seesec{sec-text-styles} and a single color.  The names in this
+section are exported from the package \code{clim3-text}.
+
+The sprawls of a text zone are very rigid.  The width is the width of
+the string and the height is the sum of the ascent and the descent of
+the text style plus one pixel.  Since those values depend on the
+port, the sprawls of a text zone are valid only while the zone is
+connected, and they are invalidated whenever the zone is removed from
+its parent.
+
+\Defclass {clim3-text:text}
+
+This class is a subclass of \code{monochrome}
+\seesec{sec-zones-graphic-monocrome}  As such, it admits the
+\texttt{:color} initarg.
+
+\Definitarg {:style}
+
+The text style of the text.
+
+\Definitarg {:chars}
+
+The string to display.
+
+\Defun {clim3-text:text} {string style color}
 
 \section{Layout zones}
 \label{sec-zones-layout}
@@ -362,9 +411,8 @@ horizontal size on the child.
 \label{sec-zones-layout-vbrick}
 
 The \code{vbrick} zone is a zone that has either no children or a
-single child.  If it has no child, it behaves the same way as the
-\code{brick} zone. \seesec{sec-zones-layout-brick}  If it has a
-child, it copies the horizontal sprawl of the child, and it ignores
+single child.  If it has no child, it is very elastic horizontally.
+If it has a child, it copies the horizontal sprawl of the child, and it ignores
 the vertical sprawl of its child and imposes its own with identical
 minimum, preferred, and maximum sizes, determined at creation time.
 
@@ -380,9 +428,8 @@ horizontal size on the child.
 \label{sec-zones-layout-hbrick}
 
 The \code{hbrick} zone is a zone that has either no children or a
-single child.  If it has no child, it behaves the same way as the
-\code{brick} zone. \seesec{sec-zones-layout-brick}  If it has a
-child, it copies the vertical sprawl of the child, and it ignores
+single child.  If it has no child, it is very elastic vertically.
+If it has a child, it copies the vertical sprawl of the child, and it ignores
 the horizontal sprawl of its child and imposes its own with identical
 minimum, preferred, and maximum sizes, determined at creation time.
 
@@ -393,6 +440,64 @@ horizontal size on the child.
 \Defclass {hbrick}
 
 \Defun {hbrick} {width \optional child}
+
+\subsection{Frame}
+\label{sec-zones-layout-frame}
+
+The \code{frame} zone is a zone that has either no children or a
+single child.  It ignores the sprawls of its child (if it has one) and
+imposes its own.  Contrary to the \code{brick} zone
+\seesec{sec-zones-layout-brick}, the minimum, preferred, and maximum
+sizes of each sprawl are given separately when the frame is created.
+A maximum size of \code{nil} means that the corresponding sprawl has
+no maximum size.  The \code{brick} zone behaves like a \code{frame}
+zone for which the three sizes of each sprawl are the same.
+
+If the \code{frame} zone has a child, then it positions that child at
+its own upper-left corner, and it imposes its own vertical and
+horizontal size on the child.
+
+\Defclass {frame}
+
+\Defun {frame} {min-width width max-width min-height height max-height \optional child}
+
+\subsection{Vframe}
+\label{sec-zones-layout-vframe}
+
+The \code{vframe} zone is a zone that has either no children or a
+single child.  If it has a child, it copies the horizontal sprawl of
+the child, and if not, it is very elastic horizontally.  It ignores
+the vertical sprawl of its child and imposes its own with the minimum,
+preferred, and maximum sizes determined at creation time.  The
+\code{vbrick} zone \seesec{sec-zones-layout-vbrick} behaves like a
+\code{vframe} zone for which the three sizes are the same.
+
+If the \code{vframe} zone has a child, then it positions that child at
+its own upper-left corner, and it imposes its own vertical and
+horizontal size on the child.
+
+\Defclass {vframe}
+
+\Defun {vframe} {min-height height max-height \optional child}
+
+\subsection{Hframe}
+\label{sec-zones-layout-hframe}
+
+The \code{hframe} zone is a zone that has either no children or a
+single child.  If it has a child, it copies the vertical sprawl of the
+child, and if not, it is very elastic vertically.  It ignores the
+horizontal sprawl of its child and imposes its own with the minimum,
+preferred, and maximum sizes determined at creation time.  The
+\code{hbrick} zone \seesec{sec-zones-layout-hbrick} behaves like a
+\code{hframe} zone for which the three sizes are the same.
+
+If the \code{hframe} zone has a child, then it positions that child at
+its own upper-left corner, and it imposes its own vertical and
+horizontal size on the child.
+
+\Defclass {hframe}
+
+\Defun {hframe} {min-width width max-width \optional child}
 
 \subsection{Vbox}
 \label{sec-zones-layout-vbox}
@@ -491,11 +596,13 @@ zones that can not be used in a context other than as children of the
 From the point of view of application code, the \code{vtree} zone
 behaves like an \emph{editable sequence} of children.
 
+\Defclass {vtree}
+
 \Defun {vtree} {}
 
 Create an empty \code{vtree}, i.e. a \code{vtree} zone with no children.
 
-\Defgeneric {insert} {vtree zone position}
+\Defgeneric {insert-zone} {vtree zone position}
 
 Insert \code{zone} as a child at \code{position} in \code{vtree}.  The
 value of \code{position} must be between $0$ and $N$, where $N$ is the
@@ -503,17 +610,32 @@ number of children in \code{vtree}.  A value of $0$ means that the
 zone becomes the \emph{first} child and a value of $N$ means that the
 zone becomes the \emph{last} child in the sequence.
 
-\Defgeneric {find} {vtree position}
+\Defgeneric {find-zone} {vtree position}
 
 Return the child zone at \code{position} in \code{vtree}.  The value
 of \code{position} must be between $0$ and $N-1$, where $N$ is the
 number of children in \code{vtree}.
 
-\Defgeneric {delete} {vtree position}
+\Defgeneric {delete-zone} {vtree position}
 
 Delete the child zone at \code{position} in \code{vtree}.  The value
 of \code{position} must be between $0$ and $N-1$, where $N$ is the
 number of children in \code{vtree}. 
+
+\Defgeneric {zone-count} {vtree}
+
+Return the number of children in \code{vtree}.
+
+\Defgeneric {offset} {zone}
+
+Return the vertical position of \code{zone} relative to the
+\code{vtree} that it is a child of.  Since the children of a
+\code{vtree} are organized as a tree of internal zones, the value
+returned by \code{vpos} for a child is relative to an internal zone,
+and not to the \code{vtree} itself.
+
+A horizontal analogue of this zone, named \code{htree}, is planned,
+but it does not exist yet.
 
 \subsection{Grid}
 \label{sec-zones-layout-grid}
@@ -542,7 +664,17 @@ The horizontal size imposed on the \code{grid} is distributed to its
 columns according to the method described in
 \refSec{sec-zone-protocols-geometry-sprawl} for children combined in
 series, and the resulting horizontal size for each column is imposed
-as is on each child of the row.
+as is on each child of the column.
+
+\Defclass {grid}
+
+\Definitarg {:children}
+
+The children of the \code{grid}, in the form of a two-dimensional
+array of zones.  The first dimension is the number of rows and the
+second dimension is the number of columns.
+
+\Defun {grid} {children}
 
 \subsection{Pile}
 \label{sec-zones-layout-pile}
@@ -559,6 +691,10 @@ sprawls of its children are also combined in \emph{parallel}.
 The vertical and the horizontal sizes imposed on the \code{pile}
 are imposed as is on each child.
 
+The children of a \code{pile} are painted in order of decreasing
+\emph{depth}, so that a child with a smaller depth covers a child
+with a greater depth.
+
 \Defclass {pile}
 
 \Defun {pile} {children}
@@ -572,7 +708,7 @@ The \code{border} zone is a zone that positions a child so that it is
 surrounded by a an empty space of some thickness which is given at the
 time the instance of the \code{border} class is created.
 
-The \code{border} zone always has a single child.  It computes its
+The \code{border} zone has either no children or a single child.  If it has no child, it behaves like the \code{sponge} zone.  It computes its
 sprawls by taking the sprawls of the child, and adding twice the border
 thickness to the preferred and minimum size of those sprawls.  If the
 maximum size of any of the sprawls is bounded, then twice the border
@@ -602,6 +738,7 @@ The child zone.
 Constructor.
 
 \subsection{Scroll}
+\label{sec-zones-layout-scroll}
 
 The \code{scroll} zone is a zone that has either no children or a single
 child.  
@@ -684,11 +821,70 @@ position of the child as set by the application.
 
 Constructor. 
 
+\subsection{Scrollbar}
+\label{sec-zones-layout-scrollbar}
+
+An abstract scrollbar is a zone that \emph{observes} another zone,
+called the \emph{scroller}, which is typically a \code{scroll}, a
+\code{vscroll}, or an \code{hscroll} zone.  The scroller is not a
+child of the scrollbar.  The single child of the scroller is called
+the \emph{scrollee}.
+
+The scrollbar has a single child, called the \emph{bar}, which can
+be any zone.  In the direction in which the scrollbar scrolls, it
+gives the bar a position and a size that reflect the position and the
+size of the scrollee relative to the scroller, except that the bar is
+never made smaller than the minimum size of its sprawl.  In the other
+direction, it positions the bar at $0$ and imposes its own size on the
+bar.
+
+The abstract scrollbar does not paint anything and it does not handle
+any input.  Scrollbars with a look and feel are provided as gadgets.
+\seesec{sec-gadgets-scrollbars}
+
+\Defclass {scrollbar}
+
+The superclass of abstract scrollbars.  It is very elastic in both
+directions.
+
+\Definitarg {:scroller}
+
+The scroller that the scrollbar observes.
+
+\Defclass {vscrollbar}
+
+A subclass of \code{scrollbar} that reflects the vertical position
+and the height of the scrollee.
+
+\Defun {vscrollbar} {scroller bar-zone}
+
+\Defclass {hscrollbar}
+
+A subclass of \code{scrollbar} that reflects the horizontal position
+and the width of the scrollee.
+
+\Defun {hscrollbar} {scroller bar-zone}
+
 \subsection{Bboard}
+\label{sec-zones-layout-bboard}
+
+The \code{bboard} zone is a zone that can have an arbitrary number of
+children, and that lets each child determine its own position.  It
+gives each child its \emph{natural size}, and it does not modify the
+position of a child as set by the application.  The children may
+overlap, and they are painted in order of decreasing \emph{depth}.
+
+Each sprawl of the \code{bboard} is computed so that the preferred
+and the minimum size are just large enough to contain every child, and
+the maximum size is infinite.
 
 \Defclass {bboard}
 
 \Definitarg {:children}
+
+\Defun {bboard} {children}
+
+\Defun {bboard*} {\rest children}
 
 \subsection{Center}
 
@@ -725,54 +921,101 @@ Constructor.
 
 \subsection{Top}
 
+The \code{top} zone behaves like the \code{center} zone, except that
+it positions its child at the top of the zone, centered horizontally.
+
 \Defclass {top}
 
 \Definitarg {:child}
 
+\Defun {top} {\optional child}
+
 \subsection{Bottom}
+
+The \code{bottom} zone behaves like the \code{center} zone, except that
+it positions its child at the bottom of the zone, centered horizontally.
 
 \Defclass {bottom}
 
 \Definitarg {:child}
 
+\Defun {bottom} {\optional child}
+
 \subsection{Left}
+
+The \code{left} zone behaves like the \code{center} zone, except that
+it positions its child at the left edge of the zone, centered vertically.
 
 \Defclass {left}
 
 \Definitarg {:child}
 
+\Defun {left} {\optional child}
+
 \subsection{Right}
+
+The \code{right} zone behaves like the \code{center} zone, except that
+it positions its child at the right edge of the zone, centered vertically.
 
 \Defclass {right}
 
 \Definitarg {:child}
 
+\Defun {right} {\optional child}
+
 \subsection{Top-left}
+
+The \code{top-left} zone behaves like the \code{center} zone, except that
+it positions its child in the upper-left corner of the zone.
 
 \Defclass {top-left}
 
 \Definitarg {:child}
 
+\Defun {top-left} {\optional child}
+
 \subsection{Top-right}
+
+The \code{top-right} zone behaves like the \code{center} zone, except that
+it positions its child in the upper-right corner of the zone.
 
 \Defclass {top-right}
 
 \Definitarg {:child}
 
+\Defun {top-right} {\optional child}
+
 \subsection{Bottom-left}
+
+The \code{bottom-left} zone behaves like the \code{center} zone, except that
+it positions its child in the lower-left corner of the zone.
 
 \Defclass {bottom-left}
 
 \Definitarg {:child}
 
+\Defun {bottom-left} {\optional child}
+
 \subsection{Bottom-right}
+
+The \code{bottom-right} zone behaves like the \code{center} zone, except that
+it positions its child in the lower-right corner of the zone.
 
 \Defclass {bottom-right}
 
 \Definitarg {:child}
 
+\Defun {bottom-right} {\optional child}
+
 \section{Input zones}
 \label{sec-zones-input}
+
+\Defclass {input}
+
+The class \code{input} is the superclass of atomic zones that handle
+input.  An input zone is very elastic in both directions, and nothing
+is painted when it is painted.  Client code typically puts an input
+zone in a \code{pile} zone on top of the zones that it covers.
 
 \subsection{Motion}
 \label{sec-zones-input-motion}
@@ -785,5 +1028,23 @@ whether it is outside or inside the zone.  The handler is called with
 three arguments: the zone, the relative horizontal position, and the
 relative vertical position. 
 
+\Defclass {motion}
+
+This class is a subclass of \code{input}.
+
+\Definitarg {:handler}
+
+\Defgeneric {handler} {zone}
+
+Return the handler of a motion zone.
+
+\Defun {motion} {handler}
+
+\subsection{Visit}
+\label{sec-zones-input-visit}
+
+A zone that detects when the pointer enters or leaves it is created
+by mixing the class \code{visit} into a zone class.
+\seesec{sec-input-visit}
 
 %%  LocalWords:  superclass initarg scrollable

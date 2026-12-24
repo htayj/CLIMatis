@@ -7,13 +7,11 @@ improvements.  The feasibility of some of these improvements has not
 been established, so they might not be possible or practical. 
 
 \begin{itemize}
-\item Document that \code{vbrick} is a special case of \code{vframe}
-  and \code{hbrick} is a  special case of \code{hframe} and check
-  beforehand that this is actually true. 
-
-\item The setters for the height and the width of a zone should
-  probably be in the \code{clim-ext} package.  Client code that needs
-  to change the dimensions of a zone should set the sprawls instead. 
+\item The setters for the height and the width of a zone now exist
+  in the \code{clim3-ext} package.  Remove \texttt{(setf width)} and
+  \texttt{(setf height)} from the \code{clim3} package once no code
+  depends on them.  Client code that needs to change the dimensions of
+  a zone should set the sprawls instead.
 
 \item When the sprawls of a zone change for \emph{any} reason, i.e.,
   it could be that they needed to be recalculated because the sprawls
@@ -29,10 +27,30 @@ been established, so they might not be possible or practical.
   signal an error if an attempt is made to explicitly change the
   sprawls. 
 
-\item Currently we have \code{impose-size}, \code{set-vpos},
-  \code{natural-size}.  Add functions \code{(setf clim-ext:width)}
-  \code{(setf clim-ext:height)}, \code{natural-width},
-  \code{natural-height}.
+\item Currently we have \code{impose-size} and \code{natural-size}.
+  Add functions \code{natural-width} and \code{natural-height}.
+
+\item Implement the \code{htree} zone, the horizontal analogue of the
+  \code{vtree} zone.  The symbol is exported from the \code{clim3}
+  package, but nothing is defined for it.
+
+\item Make the scrollbar gadgets handle input, so that the scrollee
+  can be moved by dragging the bar and by using the scroll wheel.
+
+\item Maintain a flag in compound zones that indicates whether the
+  layouts of the children are valid, so that
+  \code{ensure-child-layouts-valid} does not have to impose the
+  layouts every time.
+
+\item Supply methods on \code{text-ascent} and \code{text-descent}
+  in the CLX framebuffer backend.
+
+\item Load a table of named colors.  The file
+  \texttt{X11-colors.lisp} is not part of any system, so the database
+  consulted by \code{find-color} is empty.
+
+\item Find the directory of the TrueType fonts in a way that does not
+  depend on the layout of a particular operating-system distribution.
 
 \item Investigate the possibility of using the MOP to verify that when
   a zone class is finalized, it has a good selection of superclasses,
@@ -127,3 +145,148 @@ underlying object itself, it seems reasonable to try to get rid of the
 parameters of the type in a presentation.  But doing so \emph{might}
 require getting rid of the independence of the underlying object and
 the presentation type.
+
+\section{Functionality of \climtwo{} that is not yet covered}
+\label{sec-roadmap-clim-ii-gaps}
+
+This section lists functionality that exists in \climtwo{} (and for
+the most part in its predecessor) and for which \clim{} currently has
+neither a specification nor an implementation.  Some of it is left out
+on purpose \seechap{chap-changes-from-clim-ii}, but most of it is
+needed in order for \clim{} to be a replacement for \climtwo{}.  The
+items that are marked \emph{essential} are the ones without which
+ordinary applications can not be written.
+
+\subsection{Geometry and drawing}
+
+\begin{itemize}
+\item \emph{Essential.}  Graphic zones for elementary figures.  The
+  introduction to the chapter on zones mentions lines, rectangles, and
+  ellipses, but the only graphic zones that exist are filled areas,
+  masks, images, and text.  There is no equivalent of
+  \code{draw-line}, \code{draw-rectangle}, \code{draw-polygon},
+  \code{draw-ellipse}, \code{draw-circle}, \code{draw-arrow}, or
+  \code{draw-text} with alignment.  The functions
+  \code{paint-polygons} and \code{paint-paths} provide what is needed
+  in order to implement them.
+\item Line styles, i.e., thickness, dashes, joint shapes and cap
+  shapes, other than the stroke width of \code{paint-paths}.
+\item Regions other than axis-aligned rectangles with integer
+  coordinates, region composition, and affine transformations.
+\item Designs other than a color with an opacity: patterns, stencils,
+  tiles, contrasting inks, and the flipping ink.  Colors can not be
+  created from intensity, hue and saturation, and there are no
+  predefined colors.
+\item Pixmaps, and reading images from files.
+\item A backend for printing, such as the PostScript backend of
+  \climtwo{}.
+\end{itemize}
+
+\subsection{Text}
+
+\begin{itemize}
+\item \emph{Essential.}  Text output with a cursor, line breaking,
+  margins, and wrapping, i.e., the equivalent of the extended output
+  streams of \climtwo{}, so that the standard \cl{} output functions
+  can be used to create zones.
+\item Merging of text styles, a default text style, and text styles
+  that are independent of the foundry.
+\item Formatting of tables, item lists, and graphs, and filled and
+  indented output.  The \code{grid} zone provides the layout for
+  tables.
+\end{itemize}
+
+\subsection{Input}
+
+\begin{itemize}
+\item \emph{Essential.}  Text input: an input editor, a text field,
+  and a text editor gadget.  There is currently no way for the user
+  to type a string.
+\item \emph{Essential.}  Keyboard focus.  There is a single global
+  key handler, so key presses can not be directed to the zone that
+  the user has selected.
+\item Event objects and event queues.  Handlers receive
+  backend-specific codes.  There are no events for pointer motion
+  with a button pressed, for double clicks, for the scroll wheel, for
+  a change in the size of the window, for a request to close the
+  window, or for timers.
+\item Gestures and gesture names, so that applications are
+  independent of the particular keys and buttons used.
+\item Tracking of the pointer during a drag, pointer grabbing, and
+  pointer cursors.
+\item Selections and the clipboard.
+\end{itemize}
+
+\subsection{Presentations and commands}
+
+\begin{itemize}
+\item \emph{Essential.}  The function \code{accept} and textual input
+  of command arguments, with parsing, completion, and prompting.  An
+  argument can currently only be supplied by clicking on a
+  presentation.
+\item \emph{Essential.}  Presentation types.  A presentation type is
+  currently a \cl{} type specifier, and \code{ptypep} is \code{typep}.
+  There is no \code{define-presentation-type}, there are no
+  presentation types with parameters, and there are no predefined
+  presentation types such as \code{member}, \code{sequence},
+  \code{or}, \code{and}, and \code{subset}.  See the following
+  section.
+\item The function \code{present} and presentation methods.
+\item Presentation translators, including translators from a
+  presentation to a command, drag-and-drop translators, and a menu of
+  the applicable translators.  A presentation is sensitive only to
+  pointer button $1$ without modifiers.
+\item Nested input contexts and pointer documentation.
+\item Command tables that inherit from other command tables, that
+  contain keystroke accelerators and menu items, and in which
+  commands have command-line names.  Enabling and disabling of
+  individual commands.
+\item A command processor that turns keystrokes into actions.  The
+  generic functions \code{key-processor} and \code{submit-keystroke}
+  exist, but no methods are supplied.
+\item Menus: \code{menu-choose}, menu bars, and command menus.
+\item Dialogs, i.e., the equivalent of \code{accepting-values}.
+\end{itemize}
+
+\subsection{Applications}
+
+\begin{itemize}
+\item \emph{Essential.}  Application frames.  The class
+  \code{application} has no slots and no behavior.  There is no
+  equivalent of \code{define-application-frame} with its panes,
+  layouts, and command table, no top-level function that creates the
+  port, connects the zones, and runs the command loop, and no orderly
+  way of exiting an application.
+\item Frame managers, several top-level windows for one application,
+  window titles and icons, and notification of the user.
+\item Standard panes such as an interactor, a pointer-documentation
+  pane, and a title pane.
+\item Multiprocessing: processes, locks, and running the event loop
+  in a thread of its own.
+\item Several ports, finding an existing port from a server path, and
+  destroying a port.
+\end{itemize}
+
+\subsection{Gadgets}
+
+\begin{itemize}
+\item \emph{Essential.}  Gadgets with a value: toggle button, check
+  box, radio box, slider, list pane, option pane, text field, and text
+  editor.  Only the push button (\code{button}) and its variant the
+  \code{butcon} exist.
+\item A gadget protocol: callbacks, gadget values, and activating and
+  deactivating a gadget.
+\item Interactive scrolling.  The scrollbars display the position of
+  the scrollee, but the user can not scroll.
+\item Labels and borders that are visible.  The \code{border} zone
+  is transparent.
+\end{itemize}
+
+\subsection{Redisplay}
+
+\begin{itemize}
+\item Incremental redisplay.
+  \seechap{chap-output-recording}  Applications must currently modify
+  the zone hierarchy themselves.
+\end{itemize}
+

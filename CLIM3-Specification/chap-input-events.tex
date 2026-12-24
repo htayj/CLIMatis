@@ -21,7 +21,7 @@ Two generic functions are involved in handling keyboard events:
 \end{itemize}
 
 These two generic functions are called whenever the corresponding
-input event is detected.  These functions take tree arguments:
+input event is detected.  These functions take three arguments:
 
 \begin{itemize}
 \item A \emph{handler} object.
@@ -60,23 +60,88 @@ As mentioned above, \clim{} provides functionality for turning the
 \emph{key code} and the \emph{modifier state} into backend-independent
 objects.  For this purpose, \clim{} provides a function
 \code{standard-key-decoder}.  This function calls the generic
-function \code{port-standard-key-decoder} which has methods for each
-backend.  The function \code{standard-key-decoder} takes a \emph{key
-  code} and a \emph{modifier} and returns a \cl{} \emph{character}
-corresponding to the two backend-specific arguments. 
+function \code{clim3-ext:standard-key-decoder} which has methods for
+each backend.  The function \code{standard-key-decoder} takes a
+\emph{key code} and a \emph{modifier state} and returns a
+\emph{keystroke} corresponding to the two backend-specific arguments.
+A keystroke is a list where the first element is a \cl{}
+\emph{character} and the remaining elements are keyword symbols
+representing modifiers, such as \code{:control} or \code{:meta}.
+The shift modifier is not included when it has been used to select
+the character.  If the key is a modifier key, then
+\code{standard-key-decoder} returns \code{nil}.
 
-\Defclass {read-keystroke-handler}
+\Defgeneric {handle-key-press} {key-handler key-code modifiers}
+
+\Defgeneric {handle-key-release} {key-handler key-code modifiers}
+
+\Defclass {key-handler}
+
+The superclass of all key handlers.
+
+\Defclass {null-key-handler}
+
+A key handler that ignores key-press and key-release events.
+
+\Defvar {*null-key-handler*}
+
+An instance of the class \code{null-key-handler}.
+
+\Defvar {*key-handler*}
+
+The current key handler.
+
+\Defun {standard-key-decoder} {key-code modifiers}
+
+Return the keystroke corresponding to \code{key-code} and
+\code{modifiers} by calling \code{clim3-ext:standard-key-decoder}
+with the value of \code{*port*} and the two arguments.
+
+\Defgeneric {clim3-ext:standard-key-decoder} {port key-code modifiers}
+
+Return the keystroke corresponding to \code{key-code} and
+\code{modifiers} for \code{port}.  Each backend supplies a method on
+this generic function.
+
+\Defclass {read-keystroke-key-handler}
 
 \Definitarg {:receiver}
 
-This initarg should be a function of one
-argument, a \emph{character}.  A method exists on
-\code{handle-key-press} specialized for \code{read-keystroke-handler}
-which calls the receiver function with a character that corresponds to
-the key that was pressed.  The corresponding method on
-\code{handle-key-press} does nothing.  To transform the key-press
-event into a character, the method on \code{handle-key-press} calls
-the function \code{standard-key-decoder} discussed above.
+This initarg should be a function of one argument, a \emph{keystroke}.
+A method exists on \code{handle-key-press} specialized for
+\code{read-keystroke-key-handler} which calls the receiver function
+with a keystroke that corresponds to the key that was pressed.  The
+corresponding method on \code{handle-key-release} does nothing.  To
+transform the key-press event into a keystroke, the method on
+\code{handle-key-press} calls the function
+\code{standard-key-decoder} discussed above.
+
+\Defun {read-keystroke} {}
+
+Run the event loop of the port that is the value of \code{*port*}
+until a key is pressed, and return the corresponding keystroke.
+During the execution of this function, the current key handler is a
+\code{read-keystroke-key-handler}.
+
+\Defclass {key-processor-key-handler}
+
+\Definitarg {:processor}
+
+A key handler that contains a \emph{key processor}.  A method exists
+on \code{handle-key-press} specialized for this class which decodes
+the key press using \code{standard-key-decoder} and, unless the key
+is a modifier key, calls \code{submit-keystroke} with the key
+processor and the keystroke.  The corresponding method on
+\code{handle-key-release} does nothing.
+
+\Defgeneric {submit-keystroke} {key-processor keystroke}
+
+This generic function is called in order to supply a keystroke to a
+key processor.  \clim{} does not supply any methods on this generic
+function.  An application supplies a method specialized for its own
+class of key processors, which typically accumulates keystrokes until
+they correspond to an \emph{action} and then supplies that action to
+the command loop.  \seechap{chap-command-loop}
 
 \section{Handling pointer button events}
 
@@ -88,7 +153,7 @@ Two generic functions are involved in handling pointer button events:
 \end{itemize}
 
 These two generic functions are called whenever the corresponding
-input event is detected.  These functions take tree arguments:
+input event is detected.  These functions take three arguments:
 
 \begin{itemize}
 \item A \emph{handler} object.
@@ -123,6 +188,58 @@ default method on \code{handle-button-press} specialized for the
 a default method on \code{handle-button-release} specialized for the
 \code{null-button-handler} class exists, and it does nothing.
 
+The function \code{standard-button-decoder} turns a \emph{button
+  code} and a \emph{modifier state} into a backend-independent
+object, namely a list where the first element is one of the keyword
+symbols \code{:button-1}, \code{:button-2}, \code{:button-3},
+\code{:button-4}, and \code{:button-5}, and the remaining elements
+are keyword symbols representing modifiers.
+
+\Defgeneric {handle-button-press} {button-handler button-code modifiers}
+
+\Defgeneric {handle-button-release} {button-handler button-code modifiers}
+
+\Defclass {button-handler}
+
+The superclass of all button handlers.
+
+\Defclass {null-button-handler}
+
+A button handler that ignores button-press and button-release events.
+
+\Defvar {*null-button-handler*}
+
+An instance of the class \code{null-button-handler}.
+
+\Defvar {*button-handler*}
+
+The current button handler.
+
+\Defun {standard-button-decoder} {button-code modifiers}
+
+Return the decoded button corresponding to \code{button-code} and
+\code{modifiers} by calling \code{clim3-ext:standard-button-decoder}
+with the value of \code{*port*} and the two arguments.
+
+\Defgeneric {clim3-ext:standard-button-decoder} {port button-code modifiers}
+
+Return the decoded button corresponding to \code{button-code} and
+\code{modifiers} for \code{port}.  Each backend supplies a method on
+this generic function.
+
+\Defclass {zone-button-handler}
+
+\Definitarg {:zone}
+
+A button handler that forwards button events to a zone.  Methods
+exist on \code{handle-button-press} and \code{handle-button-release}
+specialized for this class which call \code{button-press} and
+\code{button-release} respectively (see below) with the zone and the
+decoded button.
+
+\section{Zones that detect the pointer}
+\label{sec-input-visit}
+
 \Defclass {visit}
 
 The \code{visit} class is a class that can be used to mix into zone
@@ -142,6 +259,11 @@ $y$ coordinates of the pointer, and returns a Boolean value indicating
 whether the pointer is to be considered \emph{inside} the zone.  The
 default value for this initarg is a function that always returns
 \emph{true}. 
+
+\Defgeneric {inside-p} {zone}
+
+Return the function that was given as the \code{:inside-p} initarg
+when the zone was created.
 
 \Defgeneric {enter} {zone}
 
@@ -169,10 +291,10 @@ This generic function is called in order to make a zone sensitive to
 pointer clicks.  The argument should be an instance of
 \code{clickable}.  The class \code{clickable} supplies a method on
 this generic function that replaces the button handler by a button
-handler that calls the generic function \code{button-press} (see
-below) when a pointer button is pressed inside the zone, and that
-calls the generic function \code{button-release} (see below) when a
-pointer button is released inside the zone
+handler of the class \code{zone-button-handler} that calls the
+generic function \code{button-press} (see below) when a pointer
+button is pressed, and that calls the generic function
+\code{button-release} (see below) when a pointer button is released.
 
 If the application wants a zone to become sensitive to pointer clicks
 when the pointer enters the zone, then it should make the zone a
@@ -200,7 +322,8 @@ that zone.  The first argument is the zone and the second argument is
 the result of calling \code{standard-button-decoder} on the button
 code and the modifiers, i.e. a list where the first element is a
 keyword symbol corresponding to the button and the remaining elements
-are keyword symbols representing modifiers.
+are keyword symbols representing modifiers.  This generic function
+uses the \code{progn} method combination.
 
 \Defgeneric {button-release} {zone button}
 
@@ -211,7 +334,29 @@ that zone.  The first argument is the zone and the second argument is
 the result of calling \code{standard-button-decoder} on the button
 code and the modifiers, i.e. a list where the first element is a
 keyword symbol corresponding to the button and the remaining elements
-are keyword symbols representing modifiers.
+are keyword symbols representing modifiers.  This generic function
+uses the \code{progn} method combination.
+
+\section{Presentations and actions}
+\label{sec-input-actions}
+
+While \clim{} is waiting for input, the special variable
+\code{clim3-ext:*input-context*} indicates what kind of object is
+acceptable.  Its value is either a \emph{presentation type}, in which
+case an object of that type is requested as an argument to a command,
+or \code{nil}, in which case an \emph{action} is requested.
+\seechap{chap-command-loop}
+
+\Defvar {clim3-ext:*input-context*}
+
+The current input context.
+
+\Defun {ptypep} {object presentation-type}
+
+Return \emph{true} if and only if \code{object} is of the
+presentation type \code{presentation-type}.  Currently, a
+presentation type is a \cl{} type specifier, and this function is
+equivalent to the \cl{} function \code{typep}.
 
 \Defclass {presentation}
 
@@ -231,9 +376,16 @@ It supplies a method on the generic function \code{leave} that calls
 \code{unhighlight} and \code{at-ease},  thus unhighlighting the zone
 and making it no longer clickable. 
 
-Finally, it supplies a method on \code{button-press} that supplies the
-\emph{gem} to the input context, thus satisfying the request for an
-object. 
+Finally, it supplies a method on \code{button-press} that, when
+pointer button 1 is pressed without any modifiers and the \emph{gem}
+has the right type according to context, supplies the \emph{gem} to
+the input context, thus satisfying the request for an object.
+
+A zone class that has \code{presentation} as a superclass must supply
+methods on \code{highlight} and \code{unhighlight}.
+\seesec{sec-gadgets-highlighting}
+
+\Definitarg {:gem}
 
 \Defgeneric {gem} {presentation}
 
@@ -263,6 +415,12 @@ Finally, it supplies a method on \code{button-press} that checks that
 the input context requires and action, and if so calls the generic
 function \code{action} (see below) to generate an \emph{action} which
 is then supplied to the input context, thus satisfying the request.
+
+A zone class that has \code{action} as a superclass must supply
+methods on \code{highlight} and \code{unhighlight}
+\seesec{sec-gadgets-highlighting} and a method on \code{action}.
+
+\Definitarg {:command-name}
 
 \Defgeneric {command-name} {action}
 
