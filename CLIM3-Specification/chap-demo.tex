@@ -16,6 +16,7 @@ header button changes to ``Back''.  The Escape key and the ``Back''
 button return to the launcher, and the ``Quit'' button or the `q' key
 on the launcher quits the application.  While an argument of a command
 is being acquired, the Escape key abandons that command instead.
+During pointer capture, Escape ends the capture first.
 
 There is a single command loop.  Each demo is a \emph{view}, so that
 the command table changes when a demo starts.
@@ -125,7 +126,7 @@ not caught.
 
 \section{The demos}
 
-The fourteen demos are organized into five groups:\mfigDemoColors[-1.0cm]{}
+The fifteen demos are organized into five groups:\mfigDemoColors[-1.0cm]{}
 
 \subsection*{Layout}
 
@@ -156,7 +157,8 @@ The fourteen demos are organized into five groups:\mfigDemoColors[-1.0cm]{}
   call \code{paint-polygons}, \code{paint-trapezoids}, and
   \code{paint-paths}.\mfigDemoShapes[-0.5cm]{}  The polygon zone supplies a method on
   \code{clim3-ext:appearance} so that the zone is painted again when
-  the number of sides or the presence of an inner hole changes.
+  the number of sides, the hole or the angle changes.  Dragging the
+  polygon turns it with \code{track-pointer}; Escape cancels the drag.
 \item[Images] (\code{clim3-demo-images:images}) shows generated
   \code{image} zones, some with transparent pixels, on two different
   backgrounds, with commands to make the pixel grid finer or coarser.
@@ -174,15 +176,21 @@ The fourteen demos are organized into five groups:\mfigDemoColors[-1.0cm]{}
 \subsection*{Input}
 
 \begin{description}
-\item[Events] (\code{clim3-demo-events:events}) pairs a \code{motion}
+\item[Events] (\code{clim3-demo-events:events})\mfigDemoPresentations[-2cm]{} pairs a \code{motion}
   zone and a $4\times 4$ \code{grid} of \code{visit}/\code{clickable}
-  tiles (highlighting via \code{(setf color)}) with a scrollable log,\mfigDemoPegs{}
+  tiles (highlighting via \code{(setf color)}) with a scrollable log,
   and overrides \code{clim3-demo:keystroke-action} to record every
   keystroke.
 \item[Calculator] (\code{clim3-demo-calculator:calculator}) is a
   four-function exact-rational calculator built from a
   \code{clim3-gadgets:sink} display and a \code{grid} of
   \code{clim3-gadgets:button} zones, usable by pointer or keyboard.
+\item[Presentations] (\code{clim3-demo-presentations:presentations})
+  nests people in departments.  Salary and hours
+  are distinct subclasses of \code{integer-type}.  The commands describe
+  an object, set a salary or transfer a person.  Translators handle
+  \code{:select} and \code{:menu} and can supply the first person in a
+  department.  A bar shows the entries from \code{note-pointer-documentation}.
 \end{description}
 
 \subsection*{Games}
@@ -193,10 +201,11 @@ The fourteen demos are organized into five groups:\mfigDemoColors[-1.0cm]{}
   \code{action} zones, playable by clicking tiles or using arrow keys.
 \item[Pegs] (\code{clim3-demo-pegs:pegs}) is a peg-solitaire board
   drawn with elastic \code{figure} zones using \code{ellipse-path}
-  that demonstrates argument acquisition: clicking a movable peg
-  invokes an \code{action} with a \code{?} placeholder, activating
-  legal target holes as \code{presentation} zones until a hole is
-  clicked or Escape aborts.
+  for each spot.\mfigDemoPegs[-2.8cm]{}  Every spot is a presentation.  The
+  types of movable pegs and legal holes subclass \code{satisfying-type}.
+  The \code{choose-peg} translator supplies \code{(jump spot ?)}.
+  While choosing a hole, click another movable peg to change the
+  starting spot, or press Escape to abort.
 \end{description}
 
 \subsection*{Live}
@@ -204,14 +213,14 @@ The fourteen demos are organized into five groups:\mfigDemoColors[-1.0cm]{}
 \begin{description}
 \item[Stream] (\code{clim3-demo-stream:stream}) runs a producer thread
   that posts text chunks via \code{call-in-event-loop} into a
-  following \code{scroll} and \code{vtree} zone,\mfigDemoLive{} formatting
+  following \code{scroll} and \code{vtree} zone, formatting
   paragraphs, bulleted items, and fenced code blocks with incremental
   word wrapping via \code{text-prefix-length}.  Scrolling up holds the view steady and displays an unseen-line
   banner with a button to jump to the bottom; scrolling down
   continuously (with less than about a second between turns) resumes
   following once the row that was last when scrolling began is
   reached.
-\item[Chat] (\code{clim3-demo-chat:chat}) runs a producer thread that
+\item[Chat] (\code{clim3-demo-chat:chat})\mfigDemoLive[-3.1cm]{} runs a producer thread that
   posts timestamped, color-coded messages via \code{call-in-event-loop}
   at an adjustable rate, retaining up to $2000$ rows in a \code{vtree}
   and pruning older rows without shifting a locked view while scrolled

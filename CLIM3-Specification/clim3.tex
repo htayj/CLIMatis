@@ -11,6 +11,14 @@
 ]{geometry}
 \usepackage{makeidx}
 
+% Computer Modern uses slanted sans for italic and the symbol font
+% for OMS characters in both sans and typewriter text.
+\DeclareFontShape{OT1}{cmss}{m}{it}{<->ssub * cmss/m/sl}{}
+\DeclareFontFamily{OMS}{cmtt}{}
+\DeclareFontShape{OMS}{cmtt}{m}{n}{<->ssub * cmsy/m/n}{}
+\DeclareFontFamily{OMS}{cmss}{}
+\DeclareFontShape{OMS}{cmss}{m}{n}{<->ssub * cmsy/m/n}{}
+
 
 \def\Tiny{ \font\Tinyfont = cmb10 at 3pt \relax  \Tinyfont}
 \def\cl{Common Lisp}
