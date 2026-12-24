@@ -4,9 +4,15 @@
   :depends-on (:climatis-packages
 	       :clim3-zone
 	       :clim3-graphics
+	       :clim3-layout
+	       :clim3-color
+	       :clim3-text-style
 	       :clim3-port
 	       :clim3-paint)
   :serial t
   :components
   ((:file "text-packages")
-   (:file "text")))
+   (:file "text")
+   (:file "line")
+   (:file "transcript")
+   (:file "output-stream")))

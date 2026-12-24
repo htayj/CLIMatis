@@ -51,6 +51,8 @@
    #:disconnect
    #:text-ascent
    #:text-descent
+   #:text-positions
+   #:text-ink-extents
    #:text-width
    #:text-prefix-length
    #:text-style-ascent
@@ -87,10 +89,19 @@
    #:null-button-handler
    #:*null-button-handler*
    #:text-style
-   #:foundry
+   #:make-text-style
+   #:merge-text-styles
+   #:text-style-equal
+   #:*default-text-style*
    #:family
    #:face
    #:size
+   #:transcript
+   #:clear-transcript
+   #:make-text-output-stream
+   #:with-text-style
+   #:with-text-color
+   #:with-output-as-zone
    #:highlight #:unhighlight
    #:presentation #:gem
    #:ptypep
@@ -204,5 +215,17 @@
    #:standard-button-decoder
    #:*input-context*
    #:register-display-server
+   #:text-style-font
+   #:baseline
+   #:append-text
+   #:append-zone
+   #:end-line
+   #:clear-sink
+   #:sink-column
+   #:sink-defaults
+   #:call-with-text-style
+   #:call-with-text-color
+   #:call-with-output-as-zone
+   #:register-font-family
    #:*command-table*
    ))

@@ -2,8 +2,8 @@
 
 (defsystem :clim3-properties
   :depends-on (:clim3-framebuffer :clim3-sdl :clim3-gadgets-default :clim3-demo
-	       :clim3-command :clim3-application
-	       :check-it :fiveam :alexandria :bordeaux-threads)
+	       :clim3-command :clim3-application :clim3-edit
+	       :check-it :fiveam :alexandria :bordeaux-threads :sb-posix)
   :serial t
   :components
   ((:file "package")
@@ -27,6 +27,9 @@
    (:file "command-table")
    (:file "key-processor")
    (:file "application")
+   (:file "text")
+   (:file "edit")
+   (:file "transcript")
    (:file "sdl")
    (:file "defects")
    (:file "regressions")

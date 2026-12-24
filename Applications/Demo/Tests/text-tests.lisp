@@ -32,7 +32,9 @@
 	     (is (<= (clim3:natural-size zone) (clim3:width zone)))))
 	 nil)))))
 
-;;; There is no ink outside the box that the measurements give.
+;;; There is no ink outside the box that the measurements give, except
+;;; for the baseline, and the ink reaches the left and the right edge of
+;;; the box.
 (test text-measurements
   (run-script
    'clim3-demo-text:text
@@ -52,19 +54,32 @@
 			       (clim3:text-style-descent
 				*script-port* style)))
 		    (outside '())
+		    (columns '())
 		    (inside 0))
 	       (is (<= (+ width (* 2 margin)) (clim3:width zone)))
 	       (is (<= (+ height (* 2 margin)) (clim3:height zone)))
 	       (multiple-value-bind (hstart vstart) (zone-origin zone)
-		 (dotimes (v (clim3:height zone))
-		   (dotimes (h (clim3:width zone))
-		     (let ((pixel (pixel frame (+ hstart h) (+ vstart v))))
-		       (cond ((and (< -1 (- h margin) width)
-				   (< -1 (- v margin) height))
-			      (when (= pixel (color-pixel clim3-demo:*ink*))
-				(incf inside)))
-			     ((/= pixel #xffffff)
-			      (push (list h v) outside)))))))
+		 (multiple-value-bind (left right)
+		     (clim3-demo-text::box-edges zone *script-port*)
+		   (dotimes (v (clim3:height zone))
+		     (dotimes (h (clim3:width zone))
+		       (let ((pixel (pixel frame (+ hstart h) (+ vstart v)))
+			     (column (- h margin))
+			     (row (- v margin)))
+			 (cond ((and (< (1- left) column right)
+				     (< -1 row height))
+				(when (= pixel (color-pixel clim3-demo:*ink*))
+				  (incf inside))
+				(unless (or (= pixel (color-pixel clim3-demo-text::*box-color*))
+					    (= pixel (color-pixel clim3-demo-text::*baseline-color*)))
+				  (push column columns)))
+			       ((and (< -1 column width)
+				     (= pixel (color-pixel clim3-demo-text::*baseline-color*)))
+				nil)
+			       ((/= pixel #xffffff)
+				(push (list h v) outside))))))
+		   (is (= left (reduce #'min columns)))
+		   (is (= right (1+ (reduce #'max columns))))))
 	       (is (plusp inside))
 	       (is (null outside)
 		   "The text in the style ~s ~s has ink at ~s."

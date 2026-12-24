@@ -10,7 +10,7 @@
 (defvar *warnings* '())
 
 (defun record-warning (condition)
-  (unless (typep condition '(or sb-kernel:redefinition-warning uiop:compile-condition))
+  (unless (typep condition '(or sb-kernel:uninteresting-redefinition uiop:compile-condition))
     (pushnew (format nil "~@[~A: ~]~A"
                      (when *compile-file-truename*
                        (uiop:enough-pathname *compile-file-truename* *root*))
@@ -19,7 +19,7 @@
 
 (defun build ()
   (dolist (system '("clim3-sdl" "clim3-gadgets-default" "clim3-command"
-                    "clim3-application" "clim3-demo" "check-it" "fiveam"))
+                    "clim3-application" "clim3-edit" "clim3-demo" "check-it" "fiveam"))
     (asdf:load-system system))
   (handler-bind ((warning #'record-warning))
     (asdf:load-system "clim3-properties" :force '("clim3-properties")))

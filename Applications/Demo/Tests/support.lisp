@@ -171,6 +171,7 @@
     (:shapes clim3-demo-shapes:shapes)
     (:images clim3-demo-images:images)
     (:text clim3-demo-text:text)
+    (:transcript clim3-demo-transcript:transcript)
     (:events clim3-demo-events:events)
     (:calculator clim3-demo-calculator:calculator)
     (:fifteen clim3-demo-fifteen:fifteen)

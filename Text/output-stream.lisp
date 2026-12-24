@@ -1,0 +1,165 @@
+(cl:in-package #:clim3-text)
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Class TEXT-OUTPUT-STREAM.
+;;;
+;;; The cursor of the stream is always at the end of the output.
+
+(defclass text-output-stream (sb-gray:fundamental-character-output-stream)
+  ((%sink :initarg :sink :accessor sink)
+   (%style :initarg :style :accessor style)
+   (%color :initarg :color :accessor color)))
+
+;;; Return a stream that sends its output to SINK, which is typically a
+;;; transcript.
+(defun clim3:make-text-output-stream (sink &key style color)
+  (multiple-value-bind (default-style default-color)
+      (clim3-ext:sink-defaults sink)
+    (make-instance 'text-output-stream
+      :sink sink
+      :style (if (null style)
+		 default-style
+		 (clim3:merge-text-styles style default-style))
+      :color (or color default-color))))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Gray stream methods.
+
+(defparameter *tab-width* 8)
+
+(defun write-spaces (stream count)
+  (clim3-ext:append-text (sink stream)
+			 (make-string count :initial-element #\Space)
+			 0 count (style stream) (color stream)))
+
+(defun write-part (stream string start end)
+  (clim3-ext:append-text (sink stream) string start end
+			 (style stream) (color stream)))
+
+(defun control-character-p (char)
+  (member char '(#\Newline #\Tab #\Return)))
+
+;;; A return character is ignored, so that a line can end with a return
+;;; and a newline.
+(defun write-control-character (stream char)
+  (ecase char
+    (#\Newline
+     (clim3-ext:end-line (sink stream)))
+    (#\Tab
+     (write-spaces stream
+		   (- *tab-width*
+		      (mod (clim3-ext:sink-column (sink stream))
+			   *tab-width*))))
+    (#\Return
+     nil)))
+
+(defmethod sb-gray:stream-write-string
+    ((stream text-output-stream) string &optional (start 0) end)
+  (loop with end = (or end (length string))
+	for control = (position-if #'control-character-p string
+				   :start start :end end)
+	do (write-part stream string start (or control end))
+	until (null control)
+	do (write-control-character stream (char string control))
+	   (setf start (1+ control)))
+  string)
+
+(defmethod sb-gray:stream-write-char ((stream text-output-stream) char)
+  (if (control-character-p char)
+      (write-control-character stream char)
+      (write-part stream (string char) 0 1))
+  char)
+
+(defmethod sb-gray:stream-line-column ((stream text-output-stream))
+  (clim3-ext:sink-column (sink stream)))
+
+(defmethod sb-gray:stream-start-line-p ((stream text-output-stream))
+  (zerop (sb-gray:stream-line-column stream)))
+
+(defmethod sb-gray:stream-terpri ((stream text-output-stream))
+  (clim3-ext:end-line (sink stream))
+  nil)
+
+(defmethod sb-gray:stream-fresh-line ((stream text-output-stream))
+  (if (sb-gray:stream-start-line-p stream)
+      nil
+      (progn (clim3-ext:end-line (sink stream))
+	     t)))
+
+(defmethod sb-gray:stream-advance-to-column
+    ((stream text-output-stream) column)
+  (let ((count (- column (sb-gray:stream-line-column stream))))
+    (when (plusp count)
+      (write-spaces stream count)))
+  t)
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Macros WITH-TEXT-STYLE and WITH-TEXT-COLOR.
+
+(defun clim3-ext:call-with-text-style (stream style thunk)
+  (let ((saved-style (style stream)))
+    (setf (style stream) (clim3:merge-text-styles style saved-style))
+    (unwind-protect (funcall thunk)
+      (setf (style stream) saved-style))))
+
+;;; Execute BODY.  The components of STYLE replace those of the text
+;;; style of STREAM for the output of BODY.
+(defmacro clim3:with-text-style ((stream style) &body body)
+  `(clim3-ext:call-with-text-style ,stream ,style (lambda () ,@body)))
+
+(defun clim3-ext:call-with-text-color (stream color thunk)
+  (let ((saved-color (color stream)))
+    (setf (color stream) color)
+    (unwind-protect (funcall thunk)
+      (setf (color stream) saved-color))))
+
+(defmacro clim3:with-text-color ((stream color) &body body)
+  `(clim3-ext:call-with-text-color ,stream ,color (lambda () ,@body)))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Macro WITH-OUTPUT-AS-ZONE.
+
+;;; Call THUNK, and collect what it writes to STREAM in a new
+;;; transcript instead of in the sink of the stream.  Then call
+;;; MAKE-ZONE with the transcript, and insert the zone that it returns
+;;; at the cursor.  Nothing is inserted if control is transferred out
+;;; of this function.
+(defun clim3-ext:call-with-output-as-zone (stream thunk make-zone)
+  (let ((sink (sink stream))
+	(transcript (clim3:transcript :style (style stream)
+				      :color (color stream))))
+    (setf (sink stream) transcript)
+    (unwind-protect (funcall thunk)
+      (setf (sink stream) sink))
+    (let ((zone (funcall make-zone transcript)))
+      (clim3-ext:append-zone sink zone)
+      zone)))
+
+(defun add-contents (zone contents)
+  (setf (clim3:children zone)
+	(if (typep zone 'clim3-ext:at-most-one-child-mixin)
+	    contents
+	    (append (clim3:children zone) (list contents))))
+  zone)
+
+;;; Insert ZONE at the cursor of STREAM, on the baseline of the text.
+;;; If there is a BODY, then the output of the body becomes the only
+;;; child of ZONE, or the last one if ZONE can have several.  Return
+;;; ZONE.
+(defmacro clim3:with-output-as-zone ((stream zone) &body body)
+  (if (null body)
+      `(insert-zone-at-cursor ,stream ,zone)
+      (let ((zone-variable (gensym)))
+	`(let ((,zone-variable ,zone))
+	   (clim3-ext:call-with-output-as-zone
+	    ,stream
+	    (lambda () ,@body)
+	    (lambda (contents) (add-contents ,zone-variable contents)))))))
+
+(defun insert-zone-at-cursor (stream zone)
+  (clim3-ext:append-zone (sink stream) zone)
+  zone)

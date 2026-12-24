@@ -39,4 +39,7 @@
     command-table
     key-processor
     application
+    text
+    edit
+    transcript
     sdl))

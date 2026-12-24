@@ -38,16 +38,16 @@
 (define-generator gen-tables () #'listp
   (list (gen-table) :min-length 1 :max-length 5))
 
-(defstruct (table-model (:conc-name model-))
+(defstruct table-model
   kind commands parents keystrokes menu)
 
-(defun model-paths (model)
+(defun table-model-paths (model)
   "The paths from MODEL to each table it inherits from, as lists of the position
 in the list of parents, each followed by the table."
-  (loop for parent in (model-parents model)
+  (loop for parent in (table-model-parents model)
         for position from 0
         collect (list (list position) parent)
-        append (loop for (path table) in (model-paths parent)
+        append (loop for (path table) in (table-model-paths parent)
                      collect (list (cons position path) table))))
 
 (defun path-before-p (path1 path2)
@@ -58,14 +58,14 @@ in the list of parents, each followed by the table."
                  when (/= position1 position2)
                    return (< position1 position2)))))
 
-(defun model-lineage (model)
+(defun table-model-lineage (model)
   (cons model
         (remove-duplicates
-         (mapcar #'second (sort (model-paths model) #'path-before-p :key #'first))
+         (mapcar #'second (sort (table-model-paths model) #'path-before-p :key #'first))
          :test #'eq :from-end t)))
 
-(defun model-names (model)
-  (remove-duplicates (alexandria:mappend #'model-commands (model-lineage model))))
+(defun table-model-names (model)
+  (remove-duplicates (alexandria:mappend #'table-model-commands (table-model-lineage model))))
 
 (defun name-of-action (action)
   (if (consp action) (first action) action))
@@ -81,10 +81,10 @@ in the list of parents, each followed by the table."
       (unless (find (first binding) result :key #'first :test #'sequences-conflict-p)
         (push binding result)))))
 
-(defun model-bindings (model)
-  (without-conflicts (alexandria:mappend #'model-keystrokes (model-lineage model))))
+(defun table-model-bindings (model)
+  (without-conflicts (alexandria:mappend #'table-model-keystrokes (table-model-lineage model))))
 
-(defun model-lookup (bindings sequence)
+(defun table-model-lookup (bindings sequence)
   (let ((entry (find sequence bindings :key #'first :test #'sequences-conflict-p)))
     (cond ((null entry) nil)
           ((equal (first entry) sequence) (second entry))
@@ -107,16 +107,16 @@ in the list of parents, each followed by the table."
           for model = (make-table-model :kind kind :commands commands)
           do (when (eq kind :standard)
                (when models
-                 (setf (model-parents model)
+                 (setf (table-model-parents model)
                        (loop for index in parents
                              collect (nth (mod index (length models)) models))))
-               (let ((names (model-names model)))
-                 (setf (model-keystrokes model)
+               (let ((names (table-model-names model)))
+                 (setf (table-model-keystrokes model)
                        (without-conflicts
                         (remove-if-not (lambda (binding)
                                          (member (name-of-action (second binding)) names))
                                        keystrokes))
-                       (model-menu model) (known-items menu names))))
+                       (table-model-menu model) (known-items menu names))))
              (push model models))
     (nreverse models)))
 
@@ -130,19 +130,19 @@ in the list of parents, each followed by the table."
 (defun make-real-table (model tables)
   "TABLES is a hash table from the models that are done to their tables."
   (setf (gethash model tables)
-        (ecase (model-kind model)
+        (ecase (table-model-kind model)
           (:list (make-instance 'clim3:list-command-table
-                                :command-names (model-commands model)))
+                                :command-names (table-model-commands model)))
           (:hashed (let ((names (make-hash-table)))
-                     (dolist (name (model-commands model))
+                     (dolist (name (table-model-commands model))
                        (setf (gethash name names) t))
                      (make-instance 'clim3:hashed-command-table :command-names names)))
           (:standard
-           (let* ((commands (copy-list (model-commands model)))
-                  (parents (loop for parent in (model-parents model)
+           (let* ((commands (copy-list (table-model-commands model)))
+                  (parents (loop for parent in (table-model-parents model)
                                  collect (gethash parent tables)))
-                  (keystrokes (copy-tree (model-keystrokes model)))
-                  (menu (copy-tree (model-menu model))))
+                  (keystrokes (copy-tree (table-model-keystrokes model)))
+                  (menu (copy-tree (table-model-menu model))))
              (prog1 (clim3:make-command-table :commands commands :inherit-from parents
                                               :keystrokes keystrokes :menu menu)
                (mapc #'spoil (list commands parents keystrokes menu))))))))
@@ -159,7 +159,7 @@ in the list of parents, each followed by the table."
   (multiple-value-bind (models tables) (realize-tables tables)
     (loop for model in models
           for table in tables
-          for names = (model-names model)
+          for names = (table-model-names model)
           for visited = '()
           do (dolist (name *table-commands*)
                (holds (eq (and (clim3:command-name-in-table-p name table) t)
@@ -175,14 +175,14 @@ in the list of parents, each followed by the table."
   (multiple-value-bind (models tables) (realize-tables tables)
     (loop for model in models
           for table in tables
-          for bindings = (model-bindings model)
+          for bindings = (table-model-bindings model)
           do (dolist (sequence (cons sequence
                                      (alexandria:mappend
-                                      (lambda (model) (mapcar #'first (model-keystrokes model)))
-                                      (model-lineage model))))
-               (let ((expected (model-lookup bindings sequence)))
+                                      (lambda (model) (mapcar #'first (table-model-keystrokes model)))
+                                      (table-model-lineage model))))
+               (let ((expected (table-model-lookup bindings sequence)))
                  (classify (cond ((member expected '(nil :prefix)) expected)
-                                 ((equal expected (model-lookup (model-keystrokes model)
+                                 ((equal expected (table-model-lookup (table-model-keystrokes model)
                                                                 sequence))
                                   :own)
                                  (t :inherited)))
@@ -195,7 +195,7 @@ in the list of parents, each followed by the table."
     (loop for model in models
           for table in tables
           do (holds (equal (clim3:command-table-menu table)
-                           (alexandria:mappend #'model-menu (model-lineage model)))))))
+                           (alexandria:mappend #'table-model-menu (table-model-lineage model)))))))
 
 (defun table-refused-p (&rest arguments)
   (handler-case (progn (apply #'clim3:make-command-table arguments) nil)

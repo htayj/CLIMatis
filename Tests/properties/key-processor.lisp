@@ -20,7 +20,7 @@
   (let ((prefix '()) (actions '()) (unbound '()) (aborts 0))
     (loop for (kind keystroke) in operations
           for sequence = (append prefix (list keystroke))
-          for result = (model-lookup bindings sequence)
+          for result = (table-model-lookup bindings sequence)
           do (cond ((eq kind :other)
                     (push :other actions)
                     (setf prefix '()))
@@ -73,7 +73,7 @@
       (catch 'end-of-script
         (loop (push (clim3:acquire-action clim3:*application*) actions)))
       (multiple-value-bind (expected-actions expected-unbound expected-aborts)
-          (expected-key-results (model-bindings (first (last models))) operations)
+          (expected-key-results (table-model-bindings (first (last models))) operations)
         (dolist (action expected-actions)
           (classify (if (eq action :other) :other :action)))
         (holds (= aborts expected-aborts))

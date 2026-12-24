@@ -260,3 +260,60 @@
 (define-regression follow.slow-scrolls-move-by-one-notch.pin-1
   follow.slow-scrolls-move-by-one-notch
   (400 400 400) 60 20 1 (nil (900) (900) (900)))
+
+(define-regression text.painting-does-not-clip.overhang
+  text.painting-does-not-clip 1 "f")
+
+(define-regression text.widths-add-up.overhang
+  text.widths-add-up 0 "f" "i")
+
+(define-regression text.positions-are-widths-of-prefixes.kerning
+  text.positions-are-widths-of-prefixes 4 "xo")
+
+(define-regression text.prefix-is-the-longest-that-fits.nothing-fits
+  text.prefix-is-the-longest-that-fits 0 "a" 0)
+
+(define-regression text.painting-does-not-clip.blank
+  text.painting-does-not-clip 4 " ")
+
+(define-regression text.merging-styles.relative-size
+  text.merging-styles (nil nil :smaller) (:sans :roman 12))
+
+(define-regression text.merging-styles.below-the-minimum
+  text.merging-styles (nil nil :smaller) (:sans :roman 3))
+
+(define-regression text.every-style-has-a-font.order-of-face
+  text.every-style-has-a-font (:serif (:italic :bold) 12) (:sans :roman 12))
+
+(define-regression text.missing-family-is-replaced.roman
+  text.missing-family-is-replaced :serif 1)
+
+(define-regression text.every-style-has-a-font.small-camfer
+  text.every-style-has-a-font ("Camfer" nil 3) (:sans :roman 12))
+
+(define-regression edit.commands-match-the-model.joined-kills
+  edit.commands-match-the-model "ab ab a"
+  (:beginning-of-buffer :kill-word :kill-word :yank :yank))
+
+(define-regression edit.commands-match-the-model.goal-column
+  edit.commands-match-the-model #.(format nil "ab~%~%ab") (:previous-line :previous-line))
+
+(define-regression edit.changes-cover-what-differs.far-apart
+  edit.changes-cover-what-differs #.(format nil "a~%~%b")
+  ((:delete-backward-char :beginning-of-buffer (:type 0))))
+
+(define-regression edit.marks-stay-between-the-same-characters.insertion
+  edit.marks-stay-between-the-same-characters "a" 0 0 ((0 0 "b")))
+
+(define-regression transcript.lines-match-the-model.empty-line
+  transcript.lines-match-the-model ((:string #.(format nil "a~%~%b"))))
+
+(define-regression transcript.lines-match-the-model.column
+  transcript.lines-match-the-model ((:string "abc") (:column 6)))
+
+(define-regression transcript.appending-leaves-other-lines-alone.open-line
+  transcript.appending-leaves-other-lines-alone ((:string "a")) "b")
+
+(define-regression transcript.pixels-match-the-reference.growing-line
+  transcript.pixels-match-the-reference ((:string "a") (:zone 5 20)) 1
+  ((:string "b") (:zone 3 3)))

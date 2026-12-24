@@ -15,6 +15,7 @@
    (:file "shapes-tests")
    (:file "images-tests")
    (:file "text-tests")
+   (:file "transcript-tests")
    (:file "events-tests")
    (:file "calculator-tests")
    (:file "fifteen-tests")

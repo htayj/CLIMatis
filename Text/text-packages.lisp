@@ -4,4 +4,7 @@
    #:text
    #:style
    #:chars
+   #:line
+   #:line-string
+   #:text-output-stream
    ))

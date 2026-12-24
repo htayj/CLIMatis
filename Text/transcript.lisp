@@ -1,0 +1,103 @@
+(cl:in-package #:clim3-text)
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; The sink protocol.
+;;;
+;;; A text output stream sends its output to a sink.  The stream takes
+;;; care of styles, colors, tabs, and newlines, and the sink decides
+;;; what zones the output turns into.  In particular, the sink decides
+;;; what to do with a line that is too long.
+
+;;; Add the characters of STRING from START to END at the end of the
+;;; output.  None of them is a newline.  STYLE is fully specified.
+(defgeneric clim3-ext:append-text (sink string start end style color))
+
+;;; Add ZONE at the end of the output.
+(defgeneric clim3-ext:append-zone (sink zone))
+
+;;; Make subsequent output start a new line.
+(defgeneric clim3-ext:end-line (sink))
+
+;;; Remove all of the output.
+(defgeneric clim3-ext:clear-sink (sink))
+
+;;; Return the number of characters and zones since the last newline.
+(defgeneric clim3-ext:sink-column (sink))
+
+;;; Return the text style and the color of a new stream as two values.
+(defgeneric clim3-ext:sink-defaults (sink))
+
+(defparameter *default-color* (clim3:make-color 0 0 0))
+
+(defmethod clim3-ext:sink-defaults (sink)
+  (values clim3:*default-text-style* *default-color*))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Class TRANSCRIPT.
+;;;
+;;; A transcript is a sink, and also a zone that shows the output.
+;;; Each line is a zone of its own.  Lines are not broken.
+
+(defclass clim3:transcript (clim3:vtree)
+  ((%style :initarg :style :reader style)
+   (%color :initarg :color :reader color)
+   ;; The last line, or NIL if subsequent output starts a new one.
+   (%open-line :initform nil :accessor open-line)))
+
+(defun clim3:transcript (&key style color)
+  (make-instance 'clim3:transcript
+    :style (if (null style)
+	       clim3:*default-text-style*
+	       (clim3:merge-text-styles style))
+    :color (or color *default-color*)))
+
+(defmethod clim3-ext:sink-defaults ((sink clim3:transcript))
+  (values (style sink) (color sink)))
+
+(defun add-line (transcript)
+  (let ((line (make-instance 'line :style (style transcript))))
+    (clim3:insert-zone transcript line (clim3:zone-count transcript))
+    line))
+
+(defun ensure-open-line (transcript)
+  (or (open-line transcript)
+      (setf (open-line transcript) (add-line transcript))))
+
+(defmethod clim3-ext:append-text
+    ((sink clim3:transcript) string start end style color)
+  (when (< start end)
+    (append-chars (ensure-open-line sink) string start end style color)))
+
+(defmethod clim3-ext:append-zone ((sink clim3:transcript) zone)
+  (unless (null (clim3-ext:parent zone))
+    (error "The zone ~s already has a parent." zone))
+  (append-child (ensure-open-line sink) zone))
+
+(defmethod clim3-ext:end-line ((sink clim3:transcript))
+  (when (null (open-line sink))
+    (add-line sink))
+  (setf (open-line sink) nil))
+
+(defmethod clim3-ext:sink-column ((sink clim3:transcript))
+  (if (null (open-line sink))
+      0
+      (column (open-line sink))))
+
+;;; The zones that were in the output can be used again.
+(defmethod clim3-ext:clear-sink ((sink clim3:transcript))
+  (dotimes (i (clim3:zone-count sink))
+    (clim3-ext:map-over-children
+     (lambda (zone) (setf (clim3-ext:parent zone) nil))
+     (clim3:find-zone sink i)))
+  (setf (open-line sink) nil)
+  (setf (2-3-tree:root sink) nil))
+
+(defun clim3:clear-transcript (transcript)
+  (clim3-ext:clear-sink transcript))
+
+(defmethod clim3-ext:baseline ((zone clim3:transcript))
+  (if (zerop (clim3:zone-count zone))
+      0
+      (clim3-ext:baseline (clim3:find-zone zone 0))))

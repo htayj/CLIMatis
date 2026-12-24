@@ -266,3 +266,110 @@
 (define-planted-defect follow.gesture-chases-the-last-row
     (:suite :clim3.properties.follow :function clim3-demo::gesture-continues-p)
   (constantly nil))
+
+(define-planted-defect text.x-offset-is-ignored
+    (:suite :clim3.properties.text
+     :method (clim3-fonts:glyph-x-offset (clim3-truetype:glyph-instance)))
+  (lambda (glyph)
+    (declare (ignore glyph))
+    0))
+
+(define-planted-defect text.zone-is-as-wide-as-the-advance
+    (:suite :clim3.properties.text :function clim3-text::horizontal-extents)
+  (lambda (port style chars)
+    (values 0 (clim3:text-width port style chars))))
+
+(define-planted-defect text.width-ends-with-the-ink
+    (:suite :clim3.properties.text :function clim3-fonts:text-width)
+  (lambda (font string)
+    (nth-value 1 (clim3-fonts:text-ink-extents font string))))
+
+(define-planted-defect text.width-ignores-kerning
+    (:suite :clim3.properties.text :function clim3-fonts:text-width)
+  (lambda (font string)
+    (loop for char across string sum (clim3-fonts:glyph-advance font char))))
+
+(define-planted-defect text.prefix-may-be-too-wide
+    (:suite :clim3.properties.text :function clim3-fonts:text-prefix-length)
+  (lambda (font string width)
+    (min (length string) (1+ (call-original font string width)))))
+
+(define-planted-defect text.relative-size-is-not-resolved
+    (:suite :clim3.properties.text :function clim3-text-style::merge-sizes)
+  (lambda (size default)
+    (or size default)))
+
+(define-planted-defect text.size-limit-changes-a-small-size
+    (:suite :clim3.properties.text :function clim3-text-style::smaller-size)
+  (lambda (size)
+    (max clim3-text-style::*minimum-size*
+         (/ size clim3-text-style::*size-factor*))))
+
+(define-planted-defect text.face-order-is-significant
+    (:suite :clim3.properties.text :function clim3-text-style::canonical-face)
+  (lambda (face) face))
+
+(define-planted-defect text.missing-family-has-no-font
+    (:suite :clim3.properties.text :function clim3-fonts::candidate-families)
+  (lambda (family)
+    (if (stringp family)
+        (list (first (call-original family)))
+        (call-original family))))
+
+(define-planted-defect edit.kills-are-not-joined
+    (:suite :clim3.properties.edit :function clim3-edit:kill-word)
+  (lambda (buffer &optional (count 1))
+    (setf (clim3-edit::command-kind buffer) nil)
+    (call-original buffer count)))
+
+(define-planted-defect edit.goal-column-is-forgotten
+    (:suite :clim3.properties.edit :function clim3-edit::move-by-lines)
+  (lambda (buffer count)
+    (setf (clim3-edit::previous-command-kind buffer) nil)
+    (call-original buffer count)))
+
+(define-planted-defect edit.only-the-last-change-is-reported
+    (:suite :clim3.properties.edit :function clim3-edit::note-change)
+  (lambda (buffer start end count)
+    (setf (clim3-edit::changes buffer) nil)
+    (call-original buffer start end count)))
+
+(define-planted-defect edit.every-mark-is-right-sticky
+    (:suite :clim3.properties.edit
+     :method (clim3-edit::sticky (clim3-edit:mark)))
+  (lambda (mark)
+    (declare (ignore mark))
+    :right))
+
+(define-planted-defect transcript.changed-line-looks-the-same
+    (:suite :clim3.properties.transcript
+     :method (clim3-ext:appearance (clim3-text:line)))
+  (lambda (line)
+    (declare (ignore line))
+    nil))
+
+(define-planted-defect transcript.arrangement-is-stale
+    (:suite :clim3.properties.transcript :function clim3-text::arrangement)
+  (let ((arrangements (make-hash-table :test #'eq :weakness :key)))
+    (lambda (line)
+      (or (gethash line arrangements)
+          (setf (gethash line arrangements) (call-original line))))))
+
+(define-planted-defect transcript.zones-hang-from-the-top
+    (:suite :clim3.properties.transcript
+     :method (clim3-ext:baseline (clim3:zone)))
+  (lambda (zone)
+    (declare (ignore zone))
+    0))
+
+(define-planted-defect transcript.newline-does-not-keep-empty-lines
+    (:suite :clim3.properties.transcript
+     :method (clim3-ext:end-line (clim3:transcript)))
+  (lambda (transcript)
+    (setf (clim3-text::open-line transcript) nil)))
+
+(define-planted-defect transcript.column-is-only-zero-or-one
+    (:suite :clim3.properties.transcript
+     :method (clim3-ext:sink-column (clim3:transcript)))
+  (lambda (transcript)
+    (if (plusp (call-original transcript)) 1 0)))
