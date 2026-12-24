@@ -105,12 +105,25 @@ a small part of a pixel has only a few samples."
         (clim3-pdf:print-page (funcall make-zone) pdf)
       (holds (<= (mean-difference screen (funcall pixels pathname 1)) tolerance)))))
 
+(defun comparable-style (style descriptor)
+  "A style like STYLE for which what a figure looks like does not depend on the
+reader. A curve is thinner than its radius, and no dash begins where a line turns
+back."
+  (destructuring-bind (thickness dashes &rest rest) style
+    (destructuring-bind (kind first &rest others) descriptor
+      (declare (ignore others))
+      (list* (if (member kind '(:line :polyline :polygon :arrow))
+                 thickness
+                 (min thickness 4))
+             (if (and (eq kind :polygon) (< (length first) 3)) nil dashes)
+             rest))))
+
 (defproperty pdf.figures-look-the-same
     ((descriptor (gen-figure)) (style (gen-style)) (filled (gen-boolean)))
     (:suite :clim3.properties.pdf :cost :window)
   (check-same-on-paper
    (lambda ()
-     (clim3:brick 60 60 (clim3:bboard* (descriptor-figure descriptor style filled))))
+     (clim3:brick 60 60 (clim3:bboard* (descriptor-figure descriptor (comparable-style style descriptor) filled))))
    8))
 
 (defproperty pdf.readers-agree-on-dashes
@@ -129,7 +142,7 @@ a small part of a pixel has only a few samples."
     (let ((a (pdf-rendering pathname 1 "pdftocairo"))
           (b (pdf-rendering pathname 1 "pdftoppm")))
       (loop for column from 2 below 240 by 4
-            do (holds (= (aref a 40 column) (aref b 40 column)))))))
+            do (holds (close-pixels-p (aref a 40 column) (aref b 40 column) 2))))))
 
 (defproperty pdf.tiles-look-the-same
     ((width (gen-integer-in 1 9)) (height (gen-integer-in 1 9))

@@ -211,6 +211,16 @@
 (define-regression pdf.figures-look-the-same.thin-dash
   pdf.figures-look-the-same (:line 0 7 0 0) (1 (3 9 7) 19 :miter :round) nil)
 
+(define-regression pdf.figures-look-the-same.dot
+  pdf.figures-look-the-same (:polygon ((0 2))) (3 nil 0 :miter :square) nil)
+
+(define-regression pdf.figures-look-the-same.empty-dash
+  pdf.figures-look-the-same (:line 6 23 20 12) (6 (2 4 0 17) -25 :miter :square) nil)
+
+(define-regression pdf.figures-look-the-same.dash-ends-at-the-start
+  pdf.figures-look-the-same (:polyline ((38 41) (3 21)))
+  (8 (20 3 4 10) -10 :miter :square) nil)
+
 (define-regression pdf.readers-agree-on-dashes.odd
   pdf.readers-agree-on-dashes (3 9 7) 19)
 

@@ -17,6 +17,7 @@
    #:map-stroke-polygons
    #:aligned-lines
    #:align-path
+   #:path-with-dot-p
    #:*line-alignment*
    #:*default-line-style*
    #:render-outline

@@ -41,9 +41,15 @@
     (emit-path port path)
     (emit port (if (eq rule :even-odd) "f*" "f"))))
 
-;;; The lines are aligned with pixels in the same way as on the screen,
-;;; because the sizes of zones depend on it.
-(defmethod clim3-ext:stroke-path ((port pdf-port) path ink line-style)
+;;; Return a path the inside of which is the stroke.
+(defun stroke-path-outline (path line-style)
+  (let ((polygons '()))
+    (clim3-rendering:map-stroke-polygons
+     (lambda (polygon) (push polygon polygons))
+     path line-style :alignment clim3-rendering:*line-alignment*)
+    (clim3-rendering:polygons-path polygons)))
+
+(defun emit-stroke (port path ink line-style)
   (let* ((thickness (clim3:thickness line-style))
 	 (path (clim3-rendering:align-path
 		path (coerce thickness 'double-float)
@@ -52,20 +58,33 @@
 	 ;; Some readers are wrong about the phase of an odd number of
 	 ;; dashes.
 	 (dashes (if (oddp (length dashes)) (append dashes dashes) dashes)))
-    (unless (or (zerop thickness) (null (clim3-ext:path-segments path)))
-      (use-clip port)
-      (use-ink port ink)
-      (emit port "~a w ~d J ~d j ~d M [~a] ~a d"
-	    (decimal thickness)
-	    (ecase (clim3:cap line-style)
-	      (:butt 0) (:round 1) (:square 2))
-	    (ecase (clim3:joint line-style)
-	      (:miter 0) (:round 1) (:bevel 2))
-	    clim3-ext:+miter-limit+
-	    (decimals dashes)
-	    (decimal (if (null dashes)
-			 0
-			 (mod (clim3:dash-phase line-style)
-			      (reduce #'+ dashes)))))
-      (emit-path port path)
-      (emit port "S"))))
+    (use-clip port)
+    (use-ink port ink)
+    (emit port "~a w ~d J ~d j ~d M [~a] ~a d"
+	  (decimal thickness)
+	  (ecase (clim3:cap line-style)
+	    (:butt 0) (:round 1) (:square 2))
+	  (ecase (clim3:joint line-style)
+	    (:miter 0) (:round 1) (:bevel 2))
+	  clim3-ext:+miter-limit+
+	  (decimals dashes)
+	  (decimal (if (null dashes)
+		       0
+		       ;; If a dash ended exactly at the start of the
+		       ;; path, a reader could paint its cap there.
+		       (+ 1/1000 (mod (clim3:dash-phase line-style)
+				      (reduce #'+ dashes))))))
+    (emit-path port path)
+    (emit port "S")))
+
+;;; The lines are aligned with pixels in the same way as on the screen,
+;;; because the sizes of zones depend on it.  Readers do not agree on the
+;;; caps of a single point and of a dash without a length.
+(defmethod clim3-ext:stroke-path ((port pdf-port) path ink line-style)
+  (cond ((or (zerop (clim3:thickness line-style))
+	     (null (clim3-ext:path-segments path))))
+	((or (clim3-rendering:path-with-dot-p path)
+	     (some #'zerop (clim3:dashes line-style)))
+	 (clim3-ext:fill-path port (stroke-path-outline path line-style) ink))
+	(t
+	 (emit-stroke port path ink line-style))))
