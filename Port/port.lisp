@@ -99,6 +99,33 @@
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
+;;; Generic function CALL-IN-EVENT-LOOP.
+;;;
+;;; Arrange for FUNCTION to be called without arguments in the thread
+;;; that runs the event loop of PORT.  This function can be called
+;;; from any thread, and it returns at once.  Zones must only be
+;;; modified by the thread that runs the event loop, so this is how
+;;; another thread shows something.
+;;;
+;;; The functions are called in the order in which they were posted,
+;;; and the display is updated after one or more of them have been
+;;; called.  FUNCTION is called in the dynamic environment of the event
+;;; loop, just like a key handler.  In particular, an error in FUNCTION
+;;; is signaled in the event loop, and FUNCTION can transfer control
+;;; out of the event loop.  Neither has any influence on the functions
+;;; that remain; they are called when the event loop runs again.
+;;;
+;;; Return true if FUNCTION has been posted.  It then stays with the
+;;; port until an event loop runs, even if none is running now.
+;;; Return false, and forget about FUNCTION, if no zone is connected to
+;;; PORT.  If the last zone is disconnected after FUNCTION was posted,
+;;; FUNCTION is still called if an event loop runs again, but not
+;;; otherwise.
+
+(defgeneric clim3:call-in-event-loop (port function))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
 ;;; Generic function REDISPLAY. 
 
 (defgeneric clim3-ext:repaint (port))

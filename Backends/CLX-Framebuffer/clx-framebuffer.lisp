@@ -152,12 +152,40 @@
 ;;;
 ;;; Handling events.
 
+;;; The number of seconds to wait for an event before looking for
+;;; functions that other threads have posted.  Waiting for both at once
+;;; is not possible with CLX.
+(defparameter *poll-seconds* 0.02)
+
+;;; The number of seconds to spend calling functions before the windows
+;;; are updated.
+(defparameter *batch-seconds* 1/100)
+
+;;; Return the number of functions that were called.
+(defun call-posted-functions (port)
+  (let ((deadline (+ (get-internal-real-time)
+		     (* *batch-seconds* internal-time-units-per-second)))
+	(count 0))
+    (loop while (clim3-framebuffer:call-posted-function port)
+	  do (incf count)
+	  until (>= (get-internal-real-time) deadline))
+    (unless (zerop count)
+      (clim3-framebuffer:update-entries port))
+    count))
+
 (defmethod clim3:event-loop ((port clx-framebuffer-port))
   (let ((clim3:*port* port))
     (flet ((find-entry (window)
 	     (find window (clim3-framebuffer:zone-entries port)
 		   :test #'eq :key #'window)))
-      (loop do (let ((event (xlib:event-case ((display port))
+      ;; A function that transferred control out of an earlier invocation
+      ;; can have modified the zones.
+      (clim3-framebuffer:update-entries port)
+      (loop do (let ((event (xlib:event-case
+				((display port)
+				 :timeout (if (zerop (call-posted-functions port))
+					      *poll-seconds*
+					      0))
 			      (:key-press
 			       (window code state)
 			       `(:key-press ,window ,code ,state))
@@ -185,7 +213,9 @@
 			      (t
 			       ()
 			       `(:other)))))
-		 (cond  ((eq (car event) :other)
+		 (cond  ((null event)
+			 nil)
+			((eq (car event) :other)
 			 (loop for entry in (copy-list
 					     (clim3-framebuffer:zone-entries port))
 			       do (track-pointer entry)
