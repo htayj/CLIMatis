@@ -41,15 +41,30 @@
 
 (defmethod clim3-framebuffer:realize-zone-entry
     ((port sdl-port) (entry sdl-zone-entry) width height)
-  (multiple-value-bind (native width height)
-      (call-in-driver
-       (lambda (driver)
-	 (create-native-window driver "CLIM3" width height
-			       entry (mailbox port)
-			       (lambda () (attended-p port)))))
-    (setf (native entry) native
-	  (clim3-framebuffer:width entry) width
-	  (clim3-framebuffer:height entry) height)))
+  (let ((abandoned-p nil))
+    (unwind-protect
+	 (multiple-value-bind (native width height)
+	     (call-in-driver
+	      (lambda (driver)
+		;; This thread can stop waiting before the driver gets
+		;; here, in which case nobody would destroy the window.
+		(when abandoned-p
+		  (error 'sdl-error :message "the window is not wanted"))
+		(create-native-window driver "CLIM3" width height
+				      entry (mailbox port)
+				      (lambda () (attended-p port)))))
+	   (setf (native entry) native
+		 (clim3-framebuffer:width entry) width
+		 (clim3-framebuffer:height entry) height))
+      (when (null (native entry))
+	(setf abandoned-p t)
+	(post-to-driver
+	 (lambda (driver)
+	   (let ((native (find entry (alexandria:hash-table-values
+				      (driver-windows driver))
+			       :key #'native-window-entry :test #'eq)))
+	     (unless (null native)
+	       (destroy-native-window driver native)))))))))
 
 (defmethod clim3-framebuffer:destroy-zone-entry
     ((port sdl-port) (entry sdl-zone-entry))
@@ -110,26 +125,32 @@
 	((:close :closed)
 	 (clim3-framebuffer:handle-close-request entry))))))
 
-(defun update-windows (port)
-  (clim3-framebuffer:update-entries port)
-  (loop for entry in (copy-list (clim3-framebuffer:zone-entries port))
-	do (when (connected-p port entry)
-	     (clim3-framebuffer:refresh-pointer entry))))
+;;; Bring the windows of PORT up to date, wait for at most TIMEOUT
+;;; seconds for an event, and then handle every event that has
+;;; arrived.  Return the number of events handled.  The event loop
+;;; consists of calling this function over and over, and a program
+;;; that has a loop of its own can call it from there.
+(defun process-events (port &key (timeout 0))
+  (let ((clim3:*port* port)
+	(mailbox (mailbox port))
+	(count 0))
+    (clim3-framebuffer:update-entries port)
+    (setf (last-poll port) (get-internal-real-time))
+    (let ((event (mailbox-pop mailbox :timeout timeout)))
+      (loop until (null event)
+	    do (incf count)
+	       (dispatch-event port event)
+	       (setf (last-poll port) (get-internal-real-time))
+	       (setf event (mailbox-pop mailbox))))
+    (unless (zerop count)
+      (clim3-framebuffer:update-entries port))
+    count))
 
 (defmethod clim3:event-loop ((port sdl-port))
-  (let ((clim3:*port* port)
-	(mailbox (mailbox port)))
-    (incf (loop-depth port))
-    (unwind-protect
-	 (loop
-	   (update-windows port)
-	   (setf (last-poll port) (get-internal-real-time))
-	   (let ((event (mailbox-pop mailbox :timeout 1/2)))
-	     (loop until (null event)
-		   do (dispatch-event port event)
-		      (setf (last-poll port) (get-internal-real-time))
-		      (setf event (mailbox-pop mailbox)))))
-      (decf (loop-depth port)))))
+  (incf (loop-depth port))
+  (unwind-protect
+       (loop (process-events port :timeout 1/2))
+    (decf (loop-depth port))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;

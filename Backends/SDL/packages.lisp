@@ -4,6 +4,7 @@
   (:use #:common-lisp)
   (:export
    #:sdl-port
+   #:process-events
    #:sdl-error
    #:driver-unresponsive
    #:make-mailbox

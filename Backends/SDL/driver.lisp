@@ -429,6 +429,25 @@
 	(setf *driver* driver)))
     *driver*))
 
+;;; Have DRIVER execute the command FUNCTION, and return the promise of
+;;; its result without waiting.
+(defun submit-command (driver function)
+  (let ((promise (make-promise)))
+    (bt:with-lock-held ((driver-lock driver))
+      (setf (driver-commands driver)
+	    (append (driver-commands driver)
+		    (list (cons (lambda () (funcall function driver))
+				promise)))))
+    (wake driver)
+    promise))
+
+;;; Have the driver thread call FUNCTION some time, if there is a
+;;; driver.
+(defun post-to-driver (function)
+  (let ((driver *driver*))
+    (when (and (not (null driver)) (bt:thread-alive-p (driver-thread driver)))
+      (submit-command driver function))))
+
 ;;; Have the driver thread call FUNCTION with the driver as its
 ;;; argument, and return the values that it returns.  An error that
 ;;; FUNCTION signals is signaled in the calling thread instead.
@@ -436,14 +455,15 @@
   (let ((driver (ensure-driver)))
     (if (eq (bt:current-thread) (driver-thread driver))
 	(funcall function driver)
-	(let ((promise (make-promise)))
-	  (bt:with-lock-held ((driver-lock driver))
-	    (setf (driver-commands driver)
-		  (append (driver-commands driver)
-			  (list (cons (lambda () (funcall function driver))
-				      promise)))))
-	  (wake driver)
-	  (await promise (driver-thread driver))))))
+	(await (submit-command driver function) (driver-thread driver)))))
+
+;;; The library is loaded again, possibly at some other address, when
+;;; a saved image starts.
+(defun forget-driver ()
+  (setf *driver* nil
+	*library* nil))
+
+(pushnew 'forget-driver sb-ext:*init-hooks*)
 
 (defun driver-statistics ()
   (if (null *driver*)
