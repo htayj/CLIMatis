@@ -46,6 +46,10 @@
       (setf (clim3:hsprawl zone) (clim3-sprawl:sprawl width width width)
 	    (clim3:vsprawl zone) (clim3-sprawl:sprawl height height height)))))
 
+;;; Nobody else has the array, so its elements do not change.
+(defmethod clim3-ext:appearance ((zone clim3:image))
+  (source zone))
+
 (defmethod clim3-ext:paint ((zone clim3:image))
   (let ((pixels (clim3:pixels zone)))
     (if (= clim3-ext:*scale* 1)
@@ -95,6 +99,9 @@
 (defun clim3:opaque (color)
   (make-instance 'clim3:opaque :color color))
 
+(defmethod clim3-ext:appearance ((zone clim3:opaque))
+  (call-next-method))
+
 (defmethod clim3-ext:paint ((zone clim3:opaque))
   (clim3:paint-rectangle (clim3:ink zone)))
 
@@ -121,6 +128,8 @@
 		 :color color
 		 :opacities opacities))
 
+;;; There is no method on APPEARANCE, because the array of opacities belongs
+;;; to the client, who can modify its elements.
 (defmethod clim3-ext:paint ((zone clim3:masked))
   (clim3:paint-mask (clim3:opacities zone) (clim3:ink zone)))
 
@@ -145,6 +154,9 @@
   (make-instance 'clim3:translucent
 		 :color color
 		 :opacity opacity))
+
+(defmethod clim3-ext:appearance ((zone clim3:translucent))
+  (call-next-method))
 
 (defmethod clim3-ext:paint ((zone clim3:translucent))
   (clim3:paint-rectangle (clim3:ink zone)))

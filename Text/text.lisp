@@ -44,6 +44,9 @@
 (defun text (string style color)
   (make-instance 'text :style style :chars (copy-seq string) :color color))
   
+(defmethod clim3-ext:appearance ((zone text))
+  (list* (chars zone) (style zone) (call-next-method)))
+
 (defmethod clim3-ext:paint ((zone text))
   (let ((left (horizontal-extents clim3:*port* (style zone) (chars zone))))
     (clim3:with-position ((- left) 0)

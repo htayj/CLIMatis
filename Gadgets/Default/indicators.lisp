@@ -38,6 +38,9 @@
 
 (defclass check-mark (mark) ())
 
+(defmethod clim3-ext:appearance ((zone check-mark))
+  (list (outline-color) (mark-color) (call-next-method)))
+
 (defmethod clim3-ext:paint ((zone check-mark))
   (clim3:paint-opaque *mark-background*)
   (clim3-gadgets::paint-band 1 (outline-color) *mark-size* *mark-size*)
@@ -45,6 +48,9 @@
     (clim3:stroke-path *check-path* (mark-color) *check-line-style*)))
 
 (defclass radio-mark (mark) ())
+
+(defmethod clim3-ext:appearance ((zone radio-mark))
+  (list (outline-color) (mark-color) (call-next-method)))
 
 (defmethod clim3-ext:paint ((zone radio-mark))
   (clim3:fill-path *disk-path* (outline-color))

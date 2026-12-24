@@ -5,6 +5,7 @@
   (:import-from #:clim3-port
 		#:*hpos* #:*vpos* #:*hstart* #:*vstart* #:*hend* #:*vend*
 		#:*zone-hpos* #:*zone-vpos*
+		#:*exact-hstart* #:*exact-vstart* #:*exact-hend* #:*exact-vend*
 		#:call-with-clipped-area #:with-entire-array
 		#:layout-visible-zones #:connected-port
 		#:edge #:call-with-pixel-area #:with-root #:covering-units
@@ -26,6 +27,8 @@
    #:destroy-zone-entry
    #:entry-size
    #:present
+   #:present-damage
+   #:*complete-repaints-p*
    #:find-zone-entry
    #:update-entry
    #:update-entries

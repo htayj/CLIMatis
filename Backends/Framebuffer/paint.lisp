@@ -63,6 +63,28 @@
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
+;;; Painting only what is damaged.
+
+;;; Evaluate BODY with the variables bound to the part of the clipping
+;;; region that is damaged, unless there is none.
+(defmacro with-damaged-region ((hstart vstart hend vend) &body body)
+  `(let ((,hstart (max *hstart* *damage-hstart*))
+	 (,vstart (max *vstart* *damage-vstart*))
+	 (,hend (min *hend* *damage-hend*))
+	 (,vend (min *vend* *damage-vend*)))
+     (when (and (< ,hstart ,hend) (< ,vstart ,vend))
+       ,@body)))
+
+(defmethod clim3-ext:call-with-zone :around
+    ((port framebuffer-port) thunk zone)
+  (call-next-method port
+		    (lambda ()
+		      (with-damaged-region (hstart vstart hend vend)
+			(funcall thunk)))
+		    zone))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
 ;;; Paint with a tile.
 
 ;;; Return an image that covers the area from HSTART, VSTART to HEND, VEND
@@ -152,7 +174,9 @@
   (when (and (>= *hpos* *hstart*)
 	     (>= *vpos* *vstart*)
 	     (< *hpos* *hend*)
-	     (< *vpos* *vend*))
+	     (< *vpos* *vend*)
+	     (<= *damage-hstart* *hpos* (1- *damage-hend*))
+	     (<= *damage-vstart* *vpos* (1- *damage-vend*)))
     (setf (aref *pixel-array* *vpos* *hpos*)
 	  (blend (aref *pixel-array* *vpos* *hpos*)
 		 (coerce r 'double-float) (coerce g 'double-float)
@@ -221,28 +245,30 @@
 
 (defmethod clim3-ext:paint-rectangle
     ((port framebuffer-port) (ink clim3:tile))
-  (multiple-value-bind (pixels hpos vpos)
-      (tile-image ink *hstart* *vstart* *hend* *vend*)
-    (paint-tile *pixel-array* pixels hpos vpos
-		(lambda (vpos hpos) (declare (ignore vpos hpos)) 1d0)
-		*hstart* *vstart* *hend* *vend*)))
+  (with-damaged-region (hstart vstart hend vend)
+    (multiple-value-bind (pixels hpos vpos)
+	(tile-image ink hstart vstart hend vend)
+      (paint-tile *pixel-array* pixels hpos vpos
+		  (lambda (vpos hpos) (declare (ignore vpos hpos)) 1d0)
+		  hstart vstart hend vend))))
 
 (defmethod clim3-ext:paint-rectangle ((port framebuffer-port) ink)
-  (with-ink (r g b opacity) ink
-    (cond ((= opacity 1d0)
-	   (fill-clipping-region *pixel-array* (clim3-color:ink-rgb ink)
-				 *hstart* *vstart* *hend* *vend*))
-	  ((not (plusp opacity))
-	   nil)
-	  ((< (* (- *hend* *hstart*) (- *vend* *vstart*)) 256)
-	   (blend-small-region *pixel-array* r g b opacity
-			       *hstart* *vstart* *hend* *vend*))
-	  (t
-	   (blend-clipping-region *pixel-array*
-				  (blending-table r opacity)
-				  (blending-table g opacity)
-				  (blending-table b opacity)
-				  *hstart* *vstart* *hend* *vend*)))))
+  (with-damaged-region (hstart vstart hend vend)
+    (with-ink (r g b opacity) ink
+      (cond ((= opacity 1d0)
+	     (fill-clipping-region *pixel-array* (clim3-color:ink-rgb ink)
+				   hstart vstart hend vend))
+	    ((not (plusp opacity))
+	     nil)
+	    ((< (* (- hend hstart) (- vend vstart)) 256)
+	     (blend-small-region *pixel-array* r g b opacity
+				 hstart vstart hend vend))
+	    (t
+	     (blend-clipping-region *pixel-array*
+				    (blending-table r opacity)
+				    (blending-table g opacity)
+				    (blending-table b opacity)
+				    hstart vstart hend vend))))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -267,10 +293,10 @@
 	   (invisible-limit *invisible*)
 	   (hpos (edge *hpos*))
 	   (vpos (edge *vpos*))
-	   (hstart (max *hstart* hpos))
-	   (vstart (max *vstart* vpos))
-	   (hend (min *hend* (+ hpos (array-dimension mask 1))))
-	   (vend (min *vend* (+ vpos (array-dimension mask 0)))))
+	   (hstart (max *hstart* *damage-hstart* hpos))
+	   (vstart (max *vstart* *damage-vstart* vpos))
+	   (hend (min *hend* *damage-hend* (+ hpos (array-dimension mask 1))))
+	   (vend (min *vend* *damage-vend* (+ vpos (array-dimension mask 0)))))
       (declare (type (unsigned-byte 32) solid hstart vstart)
 	       (type double-float solid-limit invisible-limit)
 	       (type (signed-byte 32) hpos vpos hend vend))
@@ -290,10 +316,10 @@
 (defun paint-mask-tile (mask ink)
   (let* ((hpos (edge *hpos*))
 	 (vpos (edge *vpos*))
-	 (hstart (max *hstart* hpos))
-	 (vstart (max *vstart* vpos))
-	 (hend (min *hend* (+ hpos (array-dimension mask 1))))
-	 (vend (min *vend* (+ vpos (array-dimension mask 0)))))
+	 (hstart (max *hstart* *damage-hstart* hpos))
+	 (vstart (max *vstart* *damage-vstart* vpos))
+	 (hend (min *hend* *damage-hend* (+ hpos (array-dimension mask 1))))
+	 (vend (min *vend* *damage-vend* (+ vpos (array-dimension mask 0)))))
     (when (and (< hstart hend) (< vstart vend))
       (multiple-value-bind (pixels tile-hpos tile-vpos)
 	  (tile-image ink hstart vstart hend vend)
@@ -390,10 +416,10 @@
    width height))
 
 (defun paint-image-pixels (pixels)
-  (let ((hstart (max *hstart* *hpos*))
-	(vstart (max *vstart* *vpos*))
-	(hend (min *hend* (+ *hpos* (array-dimension pixels 1))))
-	(vend (min *vend* (+ *vpos* (array-dimension pixels 0)))))
+  (let ((hstart (max *hstart* *damage-hstart* *hpos*))
+	(vstart (max *vstart* *damage-vstart* *vpos*))
+	(hend (min *hend* *damage-hend* (+ *hpos* (array-dimension pixels 1))))
+	(vend (min *vend* *damage-vend* (+ *vpos* (array-dimension pixels 0)))))
     (when (and (< hstart hend) (< vstart vend))
       (blend-image *pixel-array* pixels *hpos* *vpos*
 		   hstart vstart hend vend))))
@@ -445,18 +471,29 @@
 
 ;;; OUTLINE is in pixels, relative to the origin rounded to a pixel.  *SCALE*
 ;;; is only used for the ink.
+;;;
+;;; The coverage is computed for the entire clipping region down to the last
+;;; row that is damaged, because the errors of the arithmetic depend on
+;;; where the computation starts.
 (defun paint-outline (outline ink rule)
-  (let ((painter (coverage-painter *pixel-array* ink))
-	(hpos (edge *hpos*))
-	(vpos (edge *vpos*))
-	(origin *hstart*))
-    (clim3-rendering:map-coverage
-     (lambda (row coverage start end)
-       (funcall painter (+ row vpos) coverage origin
-		(+ start hpos) (+ end hpos)))
-     outline
-     (- origin hpos) (- *vstart* vpos) (- *hend* hpos) (- *vend* vpos)
-     :rule rule)))
+  (with-damaged-region (damage-hstart damage-vstart damage-hend damage-vend)
+    (let ((painter (coverage-painter *pixel-array* ink))
+	  (hpos (edge *hpos*))
+	  (vpos (edge *vpos*))
+	  (origin *hstart*))
+      (block nil
+	(clim3-rendering:map-coverage
+	 (lambda (row coverage start end)
+	   (let ((row (+ row vpos))
+		 (start (max damage-hstart (+ start hpos)))
+		 (end (min damage-hend (+ end hpos))))
+	     (when (>= row damage-vend)
+	       (return))
+	     (when (and (>= row damage-vstart) (< start end))
+	       (funcall painter row coverage origin start end))))
+	 outline
+	 (- origin hpos) (- *vstart* vpos) (- *hend* hpos) (- *vend* vpos)
+	 :rule rule)))))
 
 ;;; Return PATH in pixels, relative to the origin rounded to a pixel.
 (defun path-in-pixels (path)

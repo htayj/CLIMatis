@@ -88,6 +88,12 @@
   (:default-initargs
    :hsprawl (clim3-sprawl:sprawl *smallest-bar-length* *smallest-bar-length* nil)))
 
+(defmethod clim3-ext:appearance ((zone vbar))
+  (clim3-gadgets:foreground-color clim3-gadgets:*theme*))
+
+(defmethod clim3-ext:appearance ((zone hbar))
+  (clim3-gadgets:foreground-color clim3-gadgets:*theme*))
+
 (defmethod clim3-ext:paint ((zone vbar))
   (paint-bar zone (clim3-gadgets:foreground-color clim3-gadgets:*theme*) t t))
 
@@ -103,6 +109,12 @@
 (defclass vditch (ditch) ())
 
 (defclass hditch (ditch) ())
+
+(defmethod clim3-ext:appearance ((zone vditch))
+  (clim3-gadgets:background-color clim3-gadgets:*theme*))
+
+(defmethod clim3-ext:appearance ((zone hditch))
+  (clim3-gadgets:background-color clim3-gadgets:*theme*))
 
 (defmethod clim3-ext:paint :before ((zone ditch))
   (clim3:paint-opaque (clim3-gadgets:background-color clim3-gadgets:*theme*)))

@@ -713,6 +713,9 @@
 		    (clim3-ext:impose-size item width (+ ascent depth)))))
 	      zone line))))
 
+(defmethod clim3-ext:appearance ((zone clim3:paragraph))
+  (call-next-method))
+
 (defmethod clim3-ext:paint ((zone clim3:paragraph))
   (loop for line in (current-lines zone)
 	do (map-placed-parts

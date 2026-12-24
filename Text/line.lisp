@@ -236,6 +236,9 @@
 	       (multiple-value-bind (width height) (clim3:natural-size item)
 		 (clim3-ext:impose-size item width height))))))
 
+(defmethod clim3-ext:appearance ((zone line))
+  (call-next-method))
+
 (defmethod clim3-ext:paint ((zone line))
   (let ((arrangement (arrangement zone)))
     (loop for item across (items zone)

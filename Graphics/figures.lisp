@@ -125,6 +125,13 @@
 			 :tolerance (tolerance zone)
 			 :rule (rule zone)))
 
+;;; If the path is a function, then it must return the same path whenever
+;;; it is given the same size.
+(defmethod clim3-ext:appearance ((zone clim3:figure))
+  (list* (path zone) (filled-p zone) (rule zone) (line-style zone)
+	 clim3-rendering:*line-alignment*
+	 (call-next-method)))
+
 (defmethod clim3-ext:paint ((zone clim3:figure))
   (if (filled-p zone)
       (clim3:fill-path (current-path zone) (clim3:ink zone) :rule (rule zone))

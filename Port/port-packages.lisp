@@ -16,6 +16,7 @@
    #:known-font-metrics
    #:*hpos* #:*vpos* #:*hstart* #:*vstart* #:*hend* #:*vend*
    #:*zone-hpos* #:*zone-vpos*
+   #:*exact-hstart* #:*exact-vstart* #:*exact-hend* #:*exact-vend*
    #:call-with-clipped-area
    #:edge #:edge-position
    #:call-in-pixels
