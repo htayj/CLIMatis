@@ -22,6 +22,9 @@
   (let ((height (puddle-height zone width)))
     (clim3-sprawl:sprawl height height nil)))
 
+(defmethod clim3-ext:paint ((zone puddle))
+  nil)
+
 (defun change-puddle (puddle area natural-width)
   "Change the size of PUDDLE, and invalidate no more than is necessary."
   (unless (= area (puddle-area puddle))
@@ -42,7 +45,7 @@
 
 (defparameter *holder-kinds*
   '(:border :center :top :bottom :left :right :top-left :top-right :bottom-left
-    :bottom-right :hframe :hbrick :hsponge :wrap :hsnug :framed
+    :bottom-right :hframe :hbrick :hsponge :wrap :hsnug :vsnug :framed
     :shadowed :label-above :label-beside :vscroll :hscroll :scroll))
 
 (defun layout-descriptor-p (descriptor)
@@ -92,9 +95,7 @@
     (:filled-table
      (clim3:table (two-columns zones)
                   :columns (if zones '((:align :fill) (:align :fill)) '())))
-    ;; The rows of a tree have their natural height, which is not that of the
-    ;; tree if it is in a zone that wants all of its children to be as high.
-    (:vtree (clim3:top-left (build-tree (clim3:vtree) zones)))
+    (:vtree (build-tree (clim3:vtree) zones))
     (:htree (build-tree (clim3:htree) zones))
     (:bboard (clim3:bboard zones))))
 
@@ -116,6 +117,7 @@
       (:hsponge (clim3:hsponge zone))
       (:wrap (clim3:wrap zone))
       (:hsnug (clim3:hsnug zone))
+      (:vsnug (clim3:vsnug zone))
       (:framed (clim3-gadgets:framed zone :thickness 1 :padding (floor number 16)
                                           :background clim3:+white+))
       (:shadowed (clim3-gadgets:shadowed zone))
@@ -133,9 +135,8 @@
                  (cond ((eq kind :puddle)
                         (first (push (make-instance 'puddle :area a :natural-width b)
                                      puddles)))
-                       ;; It can be in a place that is higher than it is.
                        ((eq kind :rigid)
-                        (clim3:top-left (clim3:brick a b)))
+                        (clim3:brick a b))
                        ((member kind *row-kinds*)
                         (build-row kind (mapcar #'build a)))
                        (t
@@ -147,21 +148,14 @@
   (clim3-ext:impose-size root width height)
   (clim3-framebuffer::layout-visible-zones root width height))
 
-(defun geometry (zone top bottom)
-  "The rectangles of the zones in ZONE that show anything between TOP and BOTTOM."
+(defun geometry (root width height)
+  "The rectangles of the zones of which ROOT shows some part."
   (let ((rectangles '()))
-    (labels ((walk (zone hpos vpos)
-               (let ((width (clim3:width zone))
-                     (height (clim3:height zone)))
-                 (when (and (plusp width) (plusp height)
-                            (< vpos bottom) (< top (+ vpos height)))
-                   (push (list hpos vpos width height) rectangles)
-                   (clim3-ext:map-over-children
-                    (lambda (child)
-                      (walk child (+ hpos (clim3:hpos child))
-                            (+ vpos (clim3:vpos child))))
-                    zone)))))
-      (walk zone 0 0))
+    (map-visible-zones
+     (lambda (zone left top right bottom hpos vpos)
+       (declare (ignore left top right bottom))
+       (push (list hpos vpos (clim3:width zone) (clim3:height zone)) rectangles))
+     root width height)
     (nreverse rectangles)))
 
 (defun connect-layout (descriptor port)
@@ -212,23 +206,24 @@ puddles."
                         (change-puddle (elt puddles (mod index (length puddles)))
                                        area natural-width)))))
                  (lay-out-visible root current-width 60))
-        (multiple-value-bind (new-root new-puddles)
-            (connect-layout descriptor clim3:*port*)
+        (multiple-value-bind (new-content new-puddles)
+            (build-layout descriptor)
           (loop for new in new-puddles
                 for puddle in puddles
                 do (change-puddle new (puddle-area puddle)
                                   (puddle-natural-width puddle)))
-          (lay-out-visible new-root width *all-of-it*)
-          (let ((new-content (clim3:child new-root))
-                (top (- (clim3:vpos content))))
-            (holds (= (clim3:height content) (clim3:height new-content)))
-            (holds (equal (geometry content top (+ top 60))
-                          (geometry new-content top (+ top 60))))
-            (lay-out-visible root width *all-of-it*)
-            (setf (clim3:vpos content) 0)
-            (lay-out-visible root width *all-of-it*)
-            (holds (equal (geometry content 0 *all-of-it*)
-                          (geometry new-content 0 *all-of-it*)))))))))
+          ;; Connecting it would lay it out with the width of its window.
+          (let ((new-root (clim3:vscroll new-content)))
+            (flet ((check (height)
+                     (setf (clim3:vpos new-content) (clim3:vpos content))
+                     (lay-out-visible root width height)
+                     (lay-out-visible new-root width height)
+                     (holds (= (clim3:height content) (clim3:height new-content)))
+                     (holds (equal (geometry root width height)
+                                   (geometry new-root width height)))))
+              (check 60)
+              (setf (clim3:vpos content) 0)
+              (check *all-of-it*))))))))
 
 ;;; A layout class that does not know about widths.
 
@@ -271,6 +266,8 @@ puddles."
                       (progn (clim3:connect root clim3:*port*)
                              (setf (clim3:children box) contents)
                              (lay-out-visible root 100 100)
+                             ;; The box can be in a zone without any height.
+                             (lay-out-below root)
                              nil)
                     (error (condition) (princ-to-string condition)))))
     (classify (if dependent-p :wrapping :rigid))
@@ -295,6 +292,7 @@ puddles."
 (defun layout-classes ()
   (loop for method in (sb-mop:generic-function-methods #'clim3-ext:compute-vsprawl)
         for class = (first (sb-mop:method-specializers method))
+        do (sb-mop:finalize-inheritance class)
         when (and (passes-height-on-p class)
                   (not (eq class (find-class 'plain-box)))
                   ;; Such a class says that its height is independent.

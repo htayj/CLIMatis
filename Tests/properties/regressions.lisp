@@ -649,3 +649,22 @@
   tracking.matches-a-model
   ((:accept t) (:accept t) (:accept t))
   ((:move 12 12) (:press 1) (:arm :end :throw) (:release 1) (:press 1) (:release 1)))
+
+(define-regression wrapping.nothing-is-cut.two-boxes wrapping.nothing-is-cut
+  (:vbox ((:border 0 (:vbox ((:puddle 2 2)))))) 1)
+
+(define-regression wrapping.missing-method-is-an-error.alone
+  wrapping.missing-method-is-an-error nil ((:puddle 0 0)) nil)
+
+;;; The hbrick does not care about the horizontal sprawl of the row, but its
+;;; height changes when the puddles divide the width in another way.
+(define-regression wrapping.layout-does-not-depend-on-history.row-in-hbrick
+  wrapping.layout-does-not-depend-on-history
+  (:hbrick 100 (:hbox ((:puddle 1000 50) (:puddle 1000 50))))
+  ((:width 100) (:change 0 1000 10)) 100)
+
+(define-regression sprawl.nothing-is-smaller-than-it-can-be.text-beside-a-button
+  sprawl.nothing-is-smaller-than-it-can-be ((:sprawl 80 0 nil) (:sprawl 32 0 0)))
+
+(define-regression wrapping.nothing-is-cut.beside-a-button wrapping.nothing-is-cut
+  (:hbox ((:puddle 8000 50) (:rigid 50 32))) 150)

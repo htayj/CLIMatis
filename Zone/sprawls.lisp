@@ -134,7 +134,10 @@
 
 (defgeneric clim3-ext:compute-height-depends-on-width-p (zone))
 
-(defmethod clim3-ext:compute-height-depends-on-width-p ((zone clim3:zone))
+;;; This method is not specialized to ZONE, which can come before the
+;;; mixins in the class precedence list.
+(defmethod clim3-ext:compute-height-depends-on-width-p (zone)
+  (declare (ignore zone))
   nil)
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -159,7 +162,7 @@
 
 (defgeneric clim3-ext:compute-vsprawl-for-width (zone width))
 
-(defmethod clim3-ext:compute-vsprawl-for-width ((zone clim3:zone) width)
+(defmethod clim3-ext:compute-vsprawl-for-width (zone width)
   (declare (ignore width))
   (error "The height of ~s depends on its width, but there is no method~@
 	  on ~s for the class ~s."

@@ -316,6 +316,18 @@
     (:suite :clim3.properties.tables :function clim3-ext:check-unconnected)
   (constantly nil))
 
+(define-planted-defect sprawl.contradictions-are-averaged
+    (:suite :clim3.properties.sprawl :function clim3-sprawl:combine-in-parallel)
+  (lambda (sprawls)
+    (let* ((maxima (remove nil (mapcar #'clim3-sprawl:max-size sprawls)))
+           (min (reduce #'max sprawls :key #'clim3-sprawl:min-size
+                                      :initial-value 0))
+           (max (and maxima (reduce #'min maxima))))
+      (if (and max (< max min))
+          (let ((size (round (+ min max) 2)))
+            (clim3-sprawl:sprawl size size size))
+          (call-original sprawls)))))
+
 (define-planted-defect wrapping.widths-of-neighbors-are-forgotten
     (:suite :clim3.properties.wrapping
      :method ((setf clim3:hsprawl) :after (t clim3-ext:sprawls-mixin)))
@@ -330,7 +342,7 @@
 
 (define-planted-defect wrapping.missing-method-is-ignored
     (:suite :clim3.properties.wrapping
-     :method (clim3-ext:compute-vsprawl-for-width (clim3:zone t)))
+     :method (clim3-ext:compute-vsprawl-for-width (t t)))
   (lambda (zone width)
     (declare (ignore width))
     (clim3-ext:compute-vsprawl zone)))
