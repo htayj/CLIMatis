@@ -45,6 +45,10 @@
    ;; that contained it when it was last seen, innermost zone first.
    (%focused-zone :initform nil :accessor focused-zone)
    (%focus-ancestors :initform '() :accessor focus-ancestors)
+   ;; True if the window has the keyboard.
+   (%keyboard-p :initform nil :accessor keyboard-p)
+   ;; The last two arguments of the most recent call to SET-TEXT-INPUT.
+   (%text-input :initform '(nil nil) :accessor text-input)
    ;; Either NIL, or the CAPTURE that is in effect or whose zone has yet
    ;; to be told that it is over.
    (%capture :initform nil :accessor capture)

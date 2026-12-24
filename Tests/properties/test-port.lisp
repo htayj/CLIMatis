@@ -7,7 +7,13 @@
   ((presents :initform '() :accessor test-port-presents)
    (problems :initform '() :accessor test-port-problems)
    ;; The arguments of SET-CURSOR, newest first.
-   (cursors :initform '() :accessor test-port-cursors)))
+   (cursors :initform '() :accessor test-port-cursors)
+   ;; Lists of the last two arguments of SET-TEXT-INPUT, newest first.
+   (text-inputs :initform '() :accessor test-port-text-inputs)))
+
+(defmethod clim3-ext:set-text-input ((port test-port) window kind area)
+  (declare (ignore window))
+  (push (list kind area) (test-port-text-inputs port)))
 
 (defmethod clim3-ext:set-cursor ((port test-port) window cursor)
   (push (list window cursor) (test-port-cursors port)))

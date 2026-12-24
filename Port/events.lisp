@@ -30,6 +30,20 @@
 
 (defclass clim3:key-release-event (clim3:key-event) ())
 
+;;; The user has typed TEXT, which is a string.  These events are offered
+;;; to the same zones as the ones of the keyboard.  A port only makes them
+;;; while the zone that has the focus wants them.  See ACCEPTS-TEXT-P.
+(defclass clim3:text-input-event (clim3:event)
+  ((%text :initarg :text :reader clim3:event-text)))
+
+;;; The user is composing TEXT by means of an input method, and it can
+;;; still change.  The text is empty when that is over.  A TEXT-INPUT-EVENT
+;;; follows if it has been accepted.  CURSOR is the number of characters of
+;;; TEXT that are before the caret, or NIL if there is to be no caret.
+(defclass clim3:composition-event (clim3:event)
+  ((%text :initarg :text :reader clim3:event-text)
+   (%cursor :initform nil :initarg :cursor :reader clim3:event-cursor)))
+
 ;;; The position is relative to the window.  MODIFIERS is a list of the
 ;;; names of the modifiers, as in a keystroke, and BUTTONS is a list of
 ;;; the names of the buttons that are down after the event.

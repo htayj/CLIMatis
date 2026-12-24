@@ -128,3 +128,31 @@
     ((zone clim3:focusable) (event clim3:button-press-event))
   (or (call-next-method)
       (clim3-ext:press-gives-focus-p zone event)))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Text.
+;;;
+;;; What the user types is not the same as the keys that are pressed: it
+;;; can take several keys to make a character, or an input method that has
+;;; a window of its own.  A zone that wants the text gets instances of
+;;; TEXT-INPUT-EVENT and COMPOSITION-EVENT when it has the focus.
+;;;
+;;; A port that supports this does not offer the key press for a character
+;;; to any zone meanwhile, because the text follows.  Another port offers
+;;; the key press as always, so a zone that wants text must accept both.
+
+;;; Return true if ZONE wants text right now, and :HIDDEN if the text must
+;;; not be seen by others.
+(defgeneric clim3:accepts-text-p (zone))
+
+(defmethod clim3:accepts-text-p (zone)
+  (declare (ignore zone))
+  nil)
+
+;;; Return the position relative to ZONE, the width, and the height of the
+;;; place where the next character goes, as four values.
+(defgeneric clim3:text-cursor-area (zone))
+
+(defmethod clim3:text-cursor-area (zone)
+  (values 0 0 (clim3:width zone) (clim3:height zone)))

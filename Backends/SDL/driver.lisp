@@ -66,6 +66,9 @@
   ;; A function without parameters that returns true if some thread
   ;; is running the event loop of the port of this window.
   pumping-p
+  ;; The kind of text that SDL gives us for this window.  See
+  ;; SET-TEXT-INPUT.
+  (text-kind nil)
   (alive-p t)
   ;; True if the window is gone because the connection was lost.
   (lost-p nil))
@@ -175,6 +178,8 @@
 (defconstant +event-window-close-requested+ #x210)
 (defconstant +event-key-down+ #x300)
 (defconstant +event-key-up+ #x301)
+(defconstant +event-text-editing+ #x302)
+(defconstant +event-text-input+ #x303)
 (defconstant +event-mouse-motion+ #x400)
 (defconstant +event-mouse-button-down+ #x401)
 (defconstant +event-mouse-button-up+ #x402)
@@ -219,6 +224,14 @@
 	    (if (= key plain)
 		modifiers
 		(logandc2 modifiers +mod-shift+)))))
+
+;;; Return the text of an event of either kind.
+(defun event-text (event)
+  (let ((babel-encodings:*suppress-character-coding-errors* t)
+	(pointer (cffi:mem-ref event :pointer 24)))
+    (if (cffi:null-pointer-p pointer)
+	""
+	(values (cffi:foreign-string-to-lisp pointer :encoding :utf-8)))))
 
 (defun window-size (window)
   (cffi:with-foreign-objects ((width :int) (height :int))
@@ -269,12 +282,23 @@
 		    (deliver :closed))))
 	    ((= type +event-key-down+)
 	     (multiple-value-bind (key modifiers) (translate-key event)
-	       (if (zerop (cffi:mem-ref event :uint8 37))
-		   (deliver :key-press key modifiers)
-		   (deliver :key-press key modifiers :repeat-p t))))
+	       (apply #'deliver :key-press key modifiers
+		      (append (if (zerop (cffi:mem-ref event :uint8 37))
+				  '()
+				  '(:repeat-p t))
+			      (if (sdl-text-input-active
+				   (native-window-pointer native))
+				  '(:text-follows-p t)
+				  '())))))
 	    ((= type +event-key-up+)
 	     (multiple-value-bind (key modifiers) (translate-key event)
 	       (deliver :key-release key modifiers)))
+	    ((= type +event-text-input+)
+	     (deliver :text (event-text event)))
+	    ((= type +event-text-editing+)
+	     (let ((cursor (cffi:mem-ref event :int32 32)))
+	       (deliver :composition (event-text event)
+			(if (minusp cursor) nil cursor))))
 	    ((= type +event-mouse-motion+)
 	     (multiple-value-bind (hpos vpos) (pointer-position 28 32)
 	       (deliver :motion hpos vpos :modifiers (sdl-get-mod-state))))
@@ -424,6 +448,49 @@
       (setf cursor (find-native-cursor driver :default)))
     (unless (cffi:null-pointer-p cursor)
       (sdl-set-cursor cursor))))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Text input.  The functions in this section are called only by the driver
+;;; thread.
+
+(defconstant +text-input-type-password-hidden+ 4)
+
+;;; An input method does not remember or suggest what is hidden.
+(defun start-hidden-text-input (window)
+  (let ((properties (sdl-create-properties)))
+    (unwind-protect
+	 (progn (sdl-set-number-property properties "SDL.textinput.type"
+					 +text-input-type-password-hidden+)
+		(sdl-start-text-input-with-properties window properties))
+      (sdl-destroy-properties properties))))
+
+(defun set-text-input-area (window area)
+  (destructuring-bind (hpos vpos width height) area
+    (cffi:with-foreign-object (rectangle :int 4)
+      (loop for value in (list (floor hpos) (floor vpos)
+			       (ceiling width) (ceiling height))
+	    for i from 0
+	    do (setf (cffi:mem-aref rectangle :int i) value))
+      (sdl-set-text-input-area window rectangle 0))))
+
+(defun change-text-input (native kind area)
+  (when (native-window-alive-p native)
+    (let ((window (native-window-pointer native)))
+      (unless (eq kind (native-window-text-kind native))
+	(unless (null (native-window-text-kind native))
+	  (sdl-stop-text-input window))
+	(setf (native-window-text-kind native) kind)
+	(case kind
+	  ((nil) nil)
+	  (:hidden (start-hidden-text-input window))
+	  (t (sdl-start-text-input window))))
+      (unless (null area)
+	(set-text-input-area window area)))))
+
+(defun forget-composition (native)
+  (when (native-window-alive-p native)
+    (sdl-clear-composition (native-window-pointer native))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;

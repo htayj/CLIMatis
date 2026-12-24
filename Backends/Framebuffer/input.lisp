@@ -300,6 +300,28 @@
 	(setf (shown-cursor port) (cons (zone entry) cursor))
 	(clim3-ext:set-cursor port (zone entry) cursor)))))
 
+;;; Return the last two arguments for SET-TEXT-INPUT.
+(defun wanted-text-input (entry)
+  (let* ((zone (clim3-ext:focused-zone (port entry) (zone entry)))
+	 (kind (if (null zone) nil (clim3:accepts-text-p zone))))
+    (if (null kind)
+	(list nil nil)
+	(multiple-value-bind (root zone-hpos zone-vpos)
+	    (clim3-ext:root-zone zone)
+	  (declare (ignore root))
+	  (multiple-value-bind (hpos vpos width height)
+	      (clim3:text-cursor-area zone)
+	    (list kind (list (+ zone-hpos hpos) (+ zone-vpos vpos)
+			     width height)))))))
+
+(defun refresh-text-input (entry)
+  (when (member entry (zone-entries (port entry)) :test #'eq)
+    (let ((wanted (wanted-text-input entry)))
+      (unless (equal wanted (text-input entry))
+	(setf (text-input entry) wanted)
+	(destructuring-bind (kind area) wanted
+	  (clim3-ext:set-text-input (port entry) (zone entry) kind area))))))
+
 ;;; Make sure that the zones that have been told that the pointer is
 ;;; inside them are the ones that the pointer is in right now.  Zones
 ;;; are left innermost zone first, and they are entered outermost zone
@@ -331,6 +353,7 @@
 	(setf changed-p t))
       (when (valid-p)
 	(refresh-cursor entry))
+      (refresh-text-input entry)
       changed-p)))
 
 (defmethod clim3-ext:refresh-pointer ((port framebuffer-port))
@@ -504,11 +527,40 @@
 		     (port entry) key-code modifiers)
 	 initargs))
 
-(defun handle-key-press (entry key-code modifiers &key repeat-p)
-  (unless (offer-key-event
-	   entry (make-key-event entry 'clim3:key-press-event
-				 key-code modifiers :repeat-p repeat-p))
-    (clim3:handle-key-press clim3:*key-handler* key-code modifiers)))
+;;; Return true if KEYSTROKE stands for the character in it and nothing
+;;; else.
+(defun text-keystroke-p (keystroke)
+  (and (characterp (first keystroke))
+       (graphic-char-p (first keystroke))
+       (subsetp (rest keystroke) '(:shift :lock))))
+
+;;; If TEXT-FOLLOWS-P is true, then the backend also calls
+;;; HANDLE-TEXT-INPUT if the key gives any text, so that the key press is
+;;; not needed for that.
+(defun handle-key-press (entry key-code modifiers &key repeat-p text-follows-p)
+  (let ((event (make-key-event entry 'clim3:key-press-event
+			       key-code modifiers :repeat-p repeat-p)))
+    (unless (or (and text-follows-p
+		     (text-keystroke-p (clim3:event-keystroke event)))
+		(offer-key-event entry event))
+      (clim3:handle-key-press clim3:*key-handler* key-code modifiers))))
+
+;;; The backend can be a little late to notice that text is no longer
+;;; wanted.  If no zone accepts TEXT, then its characters are what the keys
+;;; would have been.  A backend that calls this function uses the code of a
+;;; character as its key code.
+(defun handle-text-input (entry text)
+  (unless (offer-event entry (focus-path entry)
+		       (make-instance 'clim3:text-input-event
+			 :window (zone entry) :text text))
+    (loop for char across text
+	  do (when (member entry (zone-entries (port entry)) :test #'eq)
+	       (handle-key-press entry (char-code char) 0)))))
+
+(defun handle-composition (entry text cursor)
+  (offer-event entry (focus-path entry)
+	       (make-instance 'clim3:composition-event
+		 :window (zone entry) :text text :cursor cursor)))
 
 (defun handle-key-release (entry key-code modifiers)
   (unless (offer-key-event
@@ -518,14 +570,20 @@
 
 ;;; Another window gets the releases of the buttons that are still down.
 (defun handle-focus-out (entry)
+  (setf (keyboard-p entry) nil)
   (setf (buttons entry) '())
   (end-capture entry)
   (offer-event entry (focus-path entry)
 	       (make-instance 'clim3:focus-out-event :window (zone entry))))
 
 (defun handle-focus-in (entry)
+  (setf (keyboard-p entry) t)
   (offer-event entry (focus-path entry)
 	       (make-instance 'clim3:focus-in-event :window (zone entry))))
+
+(defmethod clim3-ext:window-focused-p ((port framebuffer-port) root)
+  (let ((entry (find-zone-entry port root)))
+    (and (not (null entry)) (keyboard-p entry))))
 
 (defun handle-resize (entry width height)
   (setf (width entry) width
