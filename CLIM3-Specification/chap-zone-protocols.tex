@@ -115,17 +115,15 @@ preferred size, and the maximum size is the sum of each individual
 maximum size, or \texttt{NIL} if any individual maximum size is
 \texttt{NIL}.
 
-Combining sprawls in parallel is a more difficult operation.  The
-basic idea is that the minimum size is computed as the maximum of each
-individual minimum size, the preferred size is computed as the average
-of the preferred sizes, and the maximum size is computed as the
-minimum of each individual maximum size, or \texttt{NIL} if all of the
-individual maximum sizes are \texttt{NIL}.  However, there are many
-situations where this method is not possible, perhaps because the
-minimum size of one individual sprawl is greater than the maximum size
-of another.  In that case, some compromise is made, the details of
-which are not terribly important.  Applications should avoid
-situations like that though.
+In parallel, the minimum is the largest minimum, and the maximum is
+the smallest finite maximum, or \code{nil} if there is none.  The
+preferred size is the rounded mean of the preferred sizes, limited to
+this interval.
+
+The minimum size of one sprawl can be greater than the maximum size of another.
+All three sizes of the combination are then the largest minimum size.  No zone
+is made smaller than it can be, and a zone that is too rigid is stretched.  To
+avoid that, put the rigid zone in a zone such as \code{top} or \code{center}.
 
 \subsubsection{Distributing space among combined sprawls}
 
@@ -753,7 +751,8 @@ nothing.  Otherwise, it calls \code{clim3-ext:compute-hsprawl}.
 \Defun {clim3-ext:ensure-vsprawl-valid} {zone}
 
 If the vertical sprawl of the zone is valid, this function does
-nothing.  Otherwise, it calls \code{clim3-ext:compute-vsprawl}.
+nothing.  Otherwise, it calls \code{clim3-ext:compute-vsprawl}, unless
+the height depends on the width, as described below.
 
 \Defgeneric {clim3-ext:notify-child-hsprawl-changed} {child parent}
 
@@ -777,6 +776,57 @@ sprawl of the zone is modified by a call to \texttt{(setf vsprawl)}.
 The default methods and the requirements on ports and zone classes are
 the same as for \code{clim3-ext:notify-child-hsprawl-changed}.
 
+
+\subsection{Heights that depend on widths}
+\label{sec-zone-protocols-height-for-width}
+
+The height that some zones need depends on the width that they are given.  A
+paragraph is an example.  A layout zone asks such a child for its vertical
+sprawl for a certain width, once that width is known.  It must be able to answer
+the same question itself.
+
+\Defun {clim3-ext:vsprawl-for-width} {zone width}
+
+Return the vertical sprawl that \code{zone} has when it is \code{width} pixels
+wide.  If the height of \code{zone} does not depend on its width, this is its
+vertical sprawl, which is computed if it is not valid.  Otherwise, the answer is
+that of \code{clim3-ext:compute-vsprawl-for-width}.  The last answer is
+remembered until a sprawl of \code{zone} is modified.
+
+\Defun {clim3-ext:height-depends-on-width-p} {zone}
+
+Return true if and only if the height of \code{zone} depends on its width.  The
+value is remembered until the vertical sprawl of \code{zone} is modified.  It is
+false after client code has set the vertical sprawl to something other than
+\code{nil}.
+
+\Defgeneric {clim3-ext:compute-height-depends-on-width-p} {zone}
+
+Compute the value of \code{clim3-ext:height-depends-on-width-p}.  The method for
+\code{clim3-ext:changing-child-vsprawl-changes-vsprawl-mixin} returns true if the
+height of some child depends on its width.  The default method returns false.  A
+class of zones whose own contents wrap has a method that returns true.  A layout
+class that gives its children their natural width in any case has a method that
+returns false.
+
+\Defgeneric {clim3-ext:compute-vsprawl-for-width} {zone width}
+
+Compute the vertical sprawl of \code{zone} for \code{width}.  This function is
+only called on a zone whose height depends on its width.  A method for a layout
+class must call \code{clim3-ext:vsprawl-for-width} with each child and the width
+that the child gets.  The default method signals an error that names the class of
+\code{zone}.  A subclass with its own method on \code{clim3-ext:compute-vsprawl}
+normally needs its own method on this function as well.
+
+A method on \code{clim3-ext:impose-child-layouts} must use the same heights.  It
+must not use \code{natural-size} for a child to which it gives another width than
+the natural one.
+
+The vertical sprawl of a zone whose height depends on its width is the one that
+the zone has for its natural width.  \code{clim3-ext:ensure-vsprawl-valid}
+computes it by calling \code{clim3-ext:vsprawl-for-width}, and not by calling
+\code{clim3-ext:compute-vsprawl}.  When the horizontal sprawl of such a zone is
+modified, its vertical sprawl becomes invalid.
 
 \section{Zone layout protocol}
 \label{sec-zone-protocols-layout}

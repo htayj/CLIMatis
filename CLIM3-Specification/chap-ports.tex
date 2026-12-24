@@ -633,6 +633,58 @@ Impose child layouts recursively in the visible rectangle of \code{zone}.
 
 Return the port to which the zone is connected, or \code{nil}.
 
+\subsection{Font metrics}
+
+\Defgeneric {clim3-port:known-font-metrics} {port}
+
+Return the hash table that maps fonts to their metrics on this port.
+
+\Defclass {clim3-fonts:font-metrics}
+
+\Defun {clim3-fonts:font-metrics} {port text-style}
+
+Return the cached metrics of the font of \code{text-style}, computing
+those not yet known.
+
+\Defgeneric {clim3-fonts:metrics-ascent} {metrics}
+
+\Defgeneric {clim3-fonts:metrics-depth} {metrics}
+
+Return the distances from the baseline to the top and bottom of a
+line.  The depth includes one pixel for the baseline.
+
+\Defgeneric {clim3-fonts:space-width} {metrics}
+
+\Defgeneric {clim3-fonts:next-space-width} {metrics}
+
+Return the advance of the first space and of a space after a space.
+
+\Defun {clim3-fonts:character-metrics} {metrics char}
+
+Return a list of the width and the left and right overhangs of the ink.
+
+\Defclass {clim3-fonts:word-metrics}
+
+\Defun {clim3-fonts:word-metrics} {metrics word}
+
+Return the metrics of the nonempty string \code{word} as a structure.
+
+\Defun {clim3-fonts:word-lead} {word-metrics}
+
+\Defun {clim3-fonts:word-width} {word-metrics}
+
+\Defun {clim3-fonts:word-trail} {word-metrics}
+
+Return the distance from the end of a preceding space to the word,
+the width of the word, and the distance from its end to the end of a
+following space, respectively.
+
+\Defun {clim3-fonts:word-left-overhang} {word-metrics}
+
+\Defun {clim3-fonts:word-right-overhang} {word-metrics}
+
+Return the overhangs of the ink of the first and last characters.
+
 \Defgeneric {clim3-truetype:font-loader} {font-instance}
 
 Return the TrueType loader of the font instance.
@@ -683,11 +735,23 @@ page is reduced and keeps its proportions.
 \Defun {clim3-pdf:print-pages} {zone port}
 
 Print \code{zone} on as many pages as its height needs, divided as by
-\code{paginate}.  It is reduced only if it is too wide.
+\code{paginate}.  The reduction needed to fit the width applies to all pages.  A separate
+reduction may be needed for a single tall line.
 
 \Defun {clim3-pdf:paginate} {zone height}
 
-Return a list of parts of \code{zone}, which must have a size.  Each part is
-a list of the vertical positions of its top and its bottom, and is at most
-\code{height} high.  Together, the parts are all of \code{zone}.  No child of a vertical box or of a \code{vtree} is
-divided unless it is itself higher than that.
+Return a list of consecutive parts covering the laid-out zone.  Each
+part is a list of its top and bottom positions.  The limit \code{height}
+is a positive integer in pixels.
+
+Pagination descends through vertical boxes, vertical trees and
+single-child wrappers.  It treats the lines of a paragraph as rows,
+and other zones, including horizontal boxes, as indivisible rows unless
+they exceed the limit.  Thus a paragraph beside another zone in an
+\code{hbox} does not determine the page breaks.
+
+A zone laid out for printing uses the height required at its page
+width.  A paragraph has the same lines as on a screen at that width.
+A text line encountered by the pagination algorithm is never split:
+if taller than the limit, it forms a part by itself and
+\code{print-pages} reduces it to fit.

@@ -688,8 +688,10 @@ maximum sizes of its children (with \code{nil} if any child has an
 unbounded maximum size). \seesec{sec-zone-protocols-geometry-sprawl} 
 
 However, the \code{vtree} differs from the \code{vbox} in the way that
-it imposes size on its children.  Each child has its natural height.
-The width of a child is the larger of its natural width and the width
+it imposes size on its children.  Each child has its natural height for
+the width it receives.  A child whose height depends on its width is exactly as wide as the
+\code{vtree}, and has the height that it needs for that width.
+For any other child, the width is the larger of its natural width and the width
 of the \code{vtree}, so that the children fill the \code{vtree}
 horizontally; a child that is wider than the \code{vtree} is clipped.
 Furthermore, the \emph{first} child of the \code{vtree} is always
@@ -862,6 +864,28 @@ Create a \code{table} zone that arranges the zones in the sequence
 after another and padding an incomplete final row with empty
 \code{wrap} zones.  \code{align} applies to every column.
 
+\subsection{Flow}
+\label{sec-zones-layout-flow}
+
+A \code{flow} zone shows its children from left to right, in as many rows as it
+takes for them to fit in its width.  Each child has its natural size, but it is
+not wider than the flow.  A row is as high as its highest child.  The natural
+width of a flow is that of a single row.  Its minimum width is the greatest natural width of a child.  It has no maximum size.
+
+\Defclass {flow}
+
+\Defun {flow} {children \key (hspacing 4) (vspacing 4) \newline
+  (align :center)}
+
+Create a \code{flow} zone.  \code{children} is a list or a vector of zones.
+\code{hspacing} is the space between two children in a row, and \code{vspacing}
+is the space between two rows.  \code{align} is the place of a child that is not
+as high as its row.  It is \code{:top}, \code{:center}, or \code{:bottom}.
+
+\Defun {flow*} {\rest children}
+
+Call \code{flow} with the list \code{children}.
+
 \subsection{Pile}
 \label{sec-zones-layout-pile}
 
@@ -965,7 +989,7 @@ zone.
 
 If the \code{vscroll} zone has a child, it does not impose any vertical
 position or vertical size of that child.  It always gives the child
-its \emph{natural height}, and it does not modify the vertical
+its natural height for the width of the view, and it does not modify the vertical
 position of the child as set by the application.
 
 \Defclass {vscroll}
@@ -1094,6 +1118,9 @@ it has no children, it behaves like the \code{sponge} zone.
 If the \code{center} zone has a child, it copies the sprawls of its
 child, except that it sets the maximum size to infinity, making it
 infinitely stretchable.  
+
+In this and the following eight alignment zones, the natural height
+of a child that wraps is computed for the width it receives.
 
 If the vertical size of the \code{center} zone is greater than or
 equal to the \emph{natural height} of its child, then it centers the

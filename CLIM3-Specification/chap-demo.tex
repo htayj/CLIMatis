@@ -171,7 +171,7 @@ The sixteen demos are organized into five groups:\mfigDemoColors[-1.0cm]{}
   \code{text-style-descent}, and a line cut with
   \code{text-prefix-length} so that it fits in its zone.
 \item[Transcript] (\code{clim3-demo-transcript:transcript}) writes to
-  a \code{transcript} via \code{make-text-output-stream}, exercising
+  a wrapping \code{transcript} via \code{make-text-output-stream}, exercising
   nested \code{with-text-style} and \code{with-text-color}, fixed-width
   \code{format} tables, and inline \code{with-output-as-zone} items.
 \end{description}
@@ -217,8 +217,8 @@ The sixteen demos are organized into five groups:\mfigDemoColors[-1.0cm]{}
 \item[Stream] (\code{clim3-demo-stream:stream}) runs a producer thread
   that posts text chunks via \code{call-in-event-loop} into a
   following \code{scroll} and \code{vtree} zone, formatting
-  paragraphs, bulleted items, and fenced code blocks with incremental
-  word wrapping via \code{text-prefix-length}.  Scrolling up holds the view steady and displays an unseen-line
+  paragraphs, bulleted items, and fenced code blocks with word wrapping
+  by \code{paragraph} zones.  Scrolling up holds the view steady and displays an unseen-line
   banner with a button to jump to the bottom; scrolling down
   continuously (with less than about a second between turns) resumes
   following once the row that was last when scrolling began is
@@ -227,9 +227,15 @@ The sixteen demos are organized into five groups:\mfigDemoColors[-1.0cm]{}
   posts timestamped, color-coded messages via \code{call-in-event-loop}
   at an adjustable rate, retaining up to $2000$ rows in a \code{vtree}
   and pruning older rows without shifting a locked view while scrolled
-  up.
+  up.  In both demos, changing the window width while the view is
+  locked keeps the text of the top line in view.
 \end{description}
 
 \Defclass {clim3-demo-chart:chart}
 
 The application class of the Chart demo.
+
+\Defun {clim3-demo:bottom-position} {scroller}
+
+Return the vertical position of the rows in a following scroll zone
+when the view is at the bottom.

@@ -534,9 +534,9 @@
 \newcommand{\mfigVtree}[1][0pt]{%
 \marginfig[#1]{\texttt{vtree} \& \texttt{htree}: Balanced 2-3 Trees}{%
   \texttt{vtree} (and horizontal \texttt{htree}) stores children in a
-  2-3 tree. Each child keeps its natural primary size and fills the tree
-  across the cross axis ($\max(\textrm{natural}, \textrm{tree})$); wider
-  children clip. Edits invalidate sprawls along the path up to the tree.}{%
+  2-3 tree. A wrapping child of a \texttt{vtree} takes the tree width
+  and the height it needs at that width. Edits invalidate sprawls along
+  the path up to the tree.}{%
 \begin{tikzpicture}[scale=0.90]
   \node[mnode, inner sep=2pt] (r) at (1.35, 2.55) {vtree/htree};
   \node[mplain, inner sep=1.6pt, font=\sffamily\fontsize{5.3}{6}\selectfont] (i1) at (0.65, 1.90) {2/3-node};
@@ -1291,7 +1291,7 @@
   Standard \cl{} output writes to a \texttt{clim3-text:text-output-stream},
   which resolves styles and calls the \texttt{clim3-ext} sink protocol.
   \texttt{transcript} is both a sink and a \texttt{vtree} of
-  \texttt{clim3-text:line} zones aligned by \texttt{clim3-ext:baseline}.}{%
+  lines or, with \texttt{:wrap t}, paragraphs.}{%
 \begin{tikzpicture}[scale=0.91]
   \node[mnode, text width=5.15cm, align=left, font=\sffamily\fontsize{5.1}{6.2}\selectfont] (cl) at (2.6, 2.95)
     {\textbf{\cl{} Output \& Macros}\\
@@ -1304,9 +1304,9 @@
      calls \texttt{clim3-ext:append-\{text,zone\}}, \texttt{end-line}, \texttt{clear-sink}};
 
   \node[msage, text width=5.15cm, align=left, font=\sffamily\fontsize{5.1}{6.2}\selectfont] (tr) at (2.6, 0.58)
-    {\textbf{\texttt{transcript}} (sink + \texttt{vtree} of \texttt{clim3-text:line})\\
+    {\textbf{\texttt{transcript}} (sink + \texttt{vtree} of lines or paragraphs)\\
      items on each line align on \texttt{clim3-ext:baseline}\\
-     appends touch at most last line (no auto-wrap; place in \texttt{scroll})};
+     use \texttt{vscroll} with \texttt{:wrap t}, otherwise \texttt{scroll}};
 
   \draw[marr] (cl.south) -- (st.north);
   \draw[marr] (st.south) -- (tr.north);
@@ -1417,7 +1417,7 @@
 
   \node[mnode, text width=5.35cm, align=left, font=\sffamily\fontsize{5.1}{6.4}\selectfont] at (2.7, 1.24)
     {\textbf{\texttt{combine-in-parallel}} (\texttt{pile}, \texttt{grid}; \texttt{'()} $\to \langle 0,0,\texttt{NIL}\rangle$)\\
-     $\min = \max_i\min_i,\; \mathrm{size} = \mathrm{avg}_i,\; \max = \min_i\max_i$ (\texttt{NIL} if all)};
+     Clamp the mean to the common range; largest minimum wins conflicts.};
 
   \node[msage, text width=5.35cm, align=left, font=\sffamily\fontsize{5.1}{6.4}\selectfont] at (2.7, 0.04)
     {\textbf{\texttt{combine-by-maximum}} (\texttt{vtree}/\texttt{htree}/\texttt{labelled}; \texttt{'()} $\to \langle 0,0,\texttt{NIL}\rangle$)\\
@@ -1878,7 +1878,7 @@
 \begin{tikzpicture}[scale=0.93]
   \node[mred, text width=5.15cm, align=left, font=\sffamily\fontsize{5.3}{6.5}\selectfont] (e)
     {\textbf{4 Remaining Essential Gaps}\\
-     1. Wrapping text streams (cursor/margins beyond \texttt{transcript})\\
+     1. Stream margins and arbitrary cursor positioning\\
      2. Text input UI zones/gadgets (above \texttt{clim3-edit})\\
      3. Declarative frames (\texttt{define-application-frame})\\
      4. Value gadgets (toggle, slider, list, text)};
