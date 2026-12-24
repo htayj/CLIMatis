@@ -152,6 +152,9 @@
 
 (defun apply-damage-operation (entry root operation)
   "Do everything but :EDIT."
+  ;; A text control can not follow the pointer while its text gets shorter.
+  (when (member (first operation) '(:type :command :compose))
+    (clim3-framebuffer:handle-button-release entry 1 0))
   (destructuring-bind (operator &optional a b c) operation
     (ecase operator
       (:resize (set-test-entry-size entry a b))
