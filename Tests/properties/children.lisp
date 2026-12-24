@@ -240,9 +240,9 @@ and only if a zone would get a second parent or a second place."
 
 (defvar *parent-changes*)
 
-(defclass counting-zone (clim3:sponge) ())
+(defclass parent-counting-zone (clim3:sponge) ())
 
-(defmethod (setf clim3-ext:parent) :before (new-parent (zone counting-zone))
+(defmethod (setf clim3-ext:parent) :before (new-parent (zone parent-counting-zone))
   (declare (ignore new-parent))
   (incf *parent-changes*))
 
@@ -252,7 +252,7 @@ and only if a zone would get a second parent or a second place."
      (after (list (gen-integer-in 0 9))))
     (:suite :clim3.properties.children)
   (let* ((*parent-changes* 0)
-         (zones (coerce (loop repeat 10 collect (make-instance 'counting-zone)) 'vector))
+         (zones (coerce (loop repeat 10 collect (make-instance 'parent-counting-zone)) 'vector))
          (limit (if (single-child-kind-p kind) 1 10)))
     (flet ((choose (indices)
              (let ((indices (remove-duplicates indices)))
