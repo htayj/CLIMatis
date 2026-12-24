@@ -97,18 +97,19 @@ A \emph{graphic zone} is an atomic zone.\mfigGraphicZones{}  When such a zone is
 \emph{painted}, some subset of the pixels inside it may have their
 color values altered.
 
-Graphic zones are \emph{immutable}, so as to guarantee that the result
-of painting one is the same each time it is painted.  If an
-application wants to alter the behavior of some graphics zone, say its
-color, then the only way is to stick it inside a compound zone (the
-simplest one is the \code{wrap} zone \seesec{sec-zones-layout-wrap})
-and replace it with a new one with the altered behavior.%
-\footnote{The reason for graphic zone to be immutable is so that
-  \clim{} can detect a change by comparing two such zones using
-  \code{eq}.  When such a comparison yields \emph{true} and if the
-  zone has the same size as before, then \clim{} uses this information
-  to decide that the result of painting the zone will be the same as
-  last time.}
+Graphic zones are largely \emph{immutable}, so that a port can
+determine efficiently whether the result of painting one is the same
+as before.  The color of a \code{monochrome} zone can be changed in
+place using \code{(setf color)}, which ports detect via
+\code{clim3-ext:appearance}.  To alter any other aspect of a graphic
+zone, such as its opacity, mask, pixel array, text, or class, an
+application places it inside a compound zone (the simplest one is the
+\code{wrap} zone \seesec{sec-zones-layout-wrap}) and replaces it with
+a new zone.%
+\footnote{Comparing zones using \code{eq} together with their
+  positions, sizes, and \code{clim3-ext:appearance} values (using
+  \code{equal}) allows \clim{} to decide without repainting that the
+  result of painting a zone will be the same as last time.}
 
 \subsection{Monochrome}
 \label{sec-zones-graphic-monocrome}
@@ -125,14 +126,16 @@ use a single color.
 
 Return the color of a monochrome zone.
 
+\Defgeneric {(setf color)} {new-color zone}
+
+Change the color of a monochrome zone to \code{new-color}.
+
 \subsection{Opaque}
 \label{sec-zones-graphic-opaque}
 
 The simplest graphic zone is the \code{opaque} zone.  It ignores the
 color values of the existing pixels and paints the entire zone with
-some fixed color value that was given when the zone was created.
-Since graphic zones are immutable, it is not possible to change this
-color value.  The \emph{sprawls} of an opaque zone are the same as
+its color.  The \emph{sprawls} of an opaque zone are the same as
 those of a \code{sponge} \seesec{sec-zones-layout-sponge}, i.e., it is
 very elastic, both vertically and horizontally, so that it can take on
 any size.
@@ -184,11 +187,11 @@ opacity values, each of which is a real number between $0$ and $1$.
 
 The \code{translucent} zone uses a \emph{color} and an \emph{opacity}
 value (also known as an \emph{alpha} value) to alter the pixels inside
-it when painted.  Since graphic zones are immutable, it is not
-possible to change the color or the opacity value.  The \emph{sprawls}
-of a translucent zone are the same as those of a \code{sponge}
-\seesec{sec-zones-layout-sponge}, i.e., it is very elastic so that it
-can take on any size.
+it when painted.  Its color can be changed using \code{(setf color)},
+but its opacity value is fixed when the zone is created.  The
+\emph{sprawls} of a translucent zone are the same as those of a
+\code{sponge} \seesec{sec-zones-layout-sponge}, i.e., it is very
+elastic so that it can take on any size.
 
 \Defclass{translucent}
 
@@ -243,7 +246,7 @@ the completely black color as a value.
 \subsection{Image}
 \label{sec-zones-graphic-image}
 
-The \code{image} zone is intended to use an \emph{image} to alter the pixels inside
+The \code{image} zone uses an \emph{image} to alter the pixels inside
 it when painted.  An image is a 2-dimensional array of \emph{pixels}.
 A pixel is a color and an opacity value.  The zone is painted using
 the \emph{compose over} color composition operation.  The minimum,

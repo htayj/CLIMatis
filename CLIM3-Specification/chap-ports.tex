@@ -29,6 +29,14 @@ class of ports on the following generic functions:
   chapter that take a port as their first argument.
 \end{itemize}
 
+A backend that subclasses \code{clim3-framebuffer:framebuffer-port}
+\seesec{sec-ports-framebuffer} inherits default methods for
+\code{connect}, \code{disconnect}, \code{clim3-ext:repaint}, the four
+\code{notify-child-*} generic functions, text dimensions, clipping,
+and painting, and therefore only needs to supply \code{make-port},
+\code{event-loop}, the two input decoders, and the framebuffer
+zone-entry generic functions.
+
 The event loop of a port is responsible for calling
 \code{handle-key-press}, \code{handle-key-release},
 \code{handle-button-press}, and \code{handle-button-release} with the
@@ -47,11 +55,14 @@ by imposing the layout of the visible zones and then painting them.
 \Defun {clim3-ext:register-display-server} {name priority available-p}
 
 Make the backend that is designated by the keyword symbol \code{name}
-known to \code{make-port}.  The argument \code{available-p} is a
-function without parameters that returns \emph{true} if a port of that
-kind can currently be made.  Among the available backends,
-\code{(make-port :default)} chooses the one with the highest
-\code{priority}, which is a real number.  A backend calls this
+known to \code{make-port}.\mfigDisplayServerSelect{}  The argument
+\code{available-p} is a function without parameters that returns
+\emph{true} if a port of that kind can currently be made.  Unless the
+environment variable \texttt{CLIM3\_DISPLAY\_SERVER} is set
+\seesec{sec-connecting}, \code{(make-port :default)} chooses the
+available backend with the highest \code{priority}, which is a real
+number (for example, \code{:sdl} registers with priority $20$ and
+\code{:clx-framebuffer} with priority $10$).  A backend calls this
 function when it is loaded.
 
 \section{Framebuffer ports}
@@ -65,58 +76,112 @@ painting, text dimensions, layout, and determining which zones contain
 the pointer.  The names in this section are exported from the package
 \code{clim3-framebuffer}.
 
-\Defclass {framebuffer-port}
+\Defclass {clim3-framebuffer:framebuffer-port}
 
 A subclass of \code{port}.  A backend defines a subclass of this class.
 
-\Defclass {zone-entry}
+\Defgeneric {clim3-framebuffer:zone-entries} {port}
+
+Return the list of zone entries currently connected to \code{port}.
+
+\Defun {clim3-framebuffer:find-zone-entry} {port zone}
+
+Return the zone entry of \code{port} whose root zone is \code{eq} to
+\code{zone}, or \code{nil} if \code{zone} is not connected to
+\code{port}.
+
+\Defclass {clim3-framebuffer:zone-entry}
+
+\Definitarg {:port}
+
+\Definitarg {:zone}
 
 An instance of this class represents a root zone together with the
 window that displays it.  A backend defines a subclass of this class.
-It must keep the values of the accessors \code{width} and
-\code{height} equal to the size of the window.
+Its \code{clim3-framebuffer:make-zone-entry} method initializes the
+entry with \code{:port} and \code{:zone}.
 
-\Defgeneric {make-zone-entry} {port zone}
+\Defgeneric {clim3-framebuffer:port} {entry}
 
-Return a zone entry, without creating a window.
+Return the framebuffer port of \code{entry}.
 
-\Defgeneric {realize-zone-entry} {port entry width height}
+\Defgeneric {clim3-framebuffer:zone} {entry}
+
+Return the root zone of \code{entry}.
+
+\Defgeneric {clim3-framebuffer:width} {entry}
+
+\Defgeneric {(setf clim3-framebuffer:width)} {width entry}
+
+\Defgeneric {clim3-framebuffer:height} {entry}
+
+\Defgeneric {(setf clim3-framebuffer:height)} {height entry}
+
+The last-reported width and height of the window of \code{entry} (each
+initialized to $0$).  The default method on
+\code{clim3-framebuffer:entry-size} returns these two values.
+
+\Defgeneric {clim3-framebuffer:entry-size} {port entry}
+
+Return the current width and height of the window of \code{entry} as
+two values.  A backend must either keep
+\code{clim3-framebuffer:width} and \code{clim3-framebuffer:height}
+equal to the window size (including in
+\code{clim3-framebuffer:realize-zone-entry}) or specialize this
+generic function.
+
+\Defgeneric {clim3-framebuffer:make-zone-entry} {port zone}
+
+Return a zone entry for \code{port} and \code{zone}, without creating
+a window.
+
+\Defgeneric {clim3-framebuffer:realize-zone-entry} {port entry width height}
 
 Create the window of the entry, with a size as close as possible to
 \code{width} and \code{height}.
 
-\Defgeneric {destroy-zone-entry} {port entry}
+\Defgeneric {clim3-framebuffer:destroy-zone-entry} {port entry}
 
 Destroy the window of the entry.
 
-\Defgeneric {present} {port entry pixel-array}
+\Defgeneric {clim3-framebuffer:present} {port entry pixel-array}
 
 Display \code{pixel-array} in the window of the entry.  It is an array
-of rank $2$ with elements of type \code{(unsigned-byte 32)}.  The
+of rank $2$ with elements of type \code{(unsigned-byte 32)}; its first
+dimension is the height (number of rows), its second dimension is the
+width (number of columns), and neither dimension is zero.  The
 components of the color of a pixel are the three least significant
 bytes, in the order red, green, and blue, the blue component being the
 least significant one.
 
 The event loop of a backend calls the following functions:
 
-\Defun {update-entry} {entry \key force}
+\Defun {clim3-framebuffer:update-entry} {entry \key force}
 
 Lay out the zone hierarchy, and then paint and present it if it has
-changed.  If \code{force} is \emph{true}, it is presented even if it
-has not changed.
+changed.\mfigFramebufferUpdate{}  If \code{force} is \emph{true}, it
+is presented even if it has not changed.
 
-\Defun {handle-pointer-position} {entry hpos vpos}
+\Defun {clim3-framebuffer:update-entries} {port \key force}
+
+Call \code{clim3-framebuffer:update-entry} on each zone entry
+connected to \code{port}, passing \code{force}.
+
+\Defun {clim3-framebuffer:handle-pointer-position} {entry hpos vpos}
 
 Call the handlers of the \code{motion} zones, and call \code{leave}
 and \code{enter} as required.
 
-\Defun {handle-pointer-leave} {entry}
+\Defun {clim3-framebuffer:handle-pointer-leave} {entry}
 
 Handle the fact that the pointer has left the window.
 
-\Defun {handle-close-request} {entry}
+\Defun {clim3-framebuffer:handle-close-request} {entry}
 
-Signal the condition \code{close-requested}. \seesec{sec-connecting}
+Signal the condition \code{close-requested} with \code{:zone} and
+\code{:port}.  If no handler transfers control, disconnect the zone
+from the port and invoke the \code{abort} restart.
+\seesec{sec-connecting}
 
 \section{Text dimensions}
 \label{sec-ports-text}
@@ -147,14 +212,14 @@ Return the length of the longest prefix of \code{string} that fits in
 
 Return the ascent of \code{string} in the text style on the port,
 i.e., the largest number of pixels above the baseline of any of the
-characters in the string.  The current backend does not supply a
+characters in the string.  Framebuffer ports do not currently supply a
 method on this generic function.
 
 \Defgeneric {text-descent} {port text-style string}
 
 Return the descent of \code{string} in the text style on the port,
 i.e., the largest number of pixels below the baseline of any of the
-characters in the string.  The current backend does not supply a
+characters in the string.  Framebuffer ports do not currently supply a
 method on this generic function.
 
 \section{Painting zones}
