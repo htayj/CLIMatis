@@ -156,6 +156,24 @@
 	      (list zone)
 	      (remove-if #'inner-p entered)))))
 
+;;; Return true if there was a highlighted zone.
+(defun unhighlight (entry)
+  (let ((zone (shiftf (highlighted-zone entry) nil)))
+    (unless (null zone)
+      (clim3:unhighlight zone)
+      t)))
+
+;;; Return true if some other zone is highlighted now, or if none is any
+;;; more.
+(defun refresh-highlight (entry)
+  (let ((zone (clim3-ext:find-sensitive-zone (entered-zones entry))))
+    (unless (eq zone (highlighted-zone entry))
+      (unhighlight entry)
+      (unless (null zone)
+	(setf (highlighted-zone entry) zone)
+	(clim3:highlight zone))
+      t)))
+
 ;;; Make sure that the zones that have been told that the pointer is
 ;;; inside them are the ones that the pointer is in right now.  Zones
 ;;; are left innermost zone first, and they are entered outermost zone
@@ -181,8 +199,13 @@
 		 (setf (entered-zones entry)
 		       (insert-entered-zone zone (entered-zones entry) path))
 		 (setf changed-p t)
-		 (clim3:enter zone))))
-    changed-p))
+		 (clim3:enter zone)))
+      (or (and (valid-p) (refresh-highlight entry))
+	  changed-p))))
+
+(defmethod clim3-ext:refresh-pointer ((port framebuffer-port))
+  (loop for entry in (copy-list (zone-entries port))
+	do (refresh-entry entry)))
 
 ;;; Tell every zone that the pointer is in that it is not, even if one
 ;;; of them transfers control when it is told.

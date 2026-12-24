@@ -17,6 +17,43 @@
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
+;;; Generic functions HIGHLIGHT and UNHIGHLIGHT.
+;;;
+;;; HIGHLIGHT is called when ZONE becomes the zone that a click is for,
+;;; and UNHIGHLIGHT when it stops being that zone.  They are also called
+;;; by the methods of the class HIGHLIGHT.  Client code supplies the
+;;; methods.
+
+(defgeneric clim3:highlight (zone))
+
+(defgeneric clim3:unhighlight (zone))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Generic function SENSITIVE-P.
+;;;
+;;; Return true if clicking on ZONE does something right now.  This
+;;; depends on the input context and on the command table, so it is asked
+;;; for each time that it matters, and never remembered.
+;;;
+;;; Of the zones that contain the pointer, the innermost one that is
+;;; sensitive is highlighted.
+
+(defgeneric clim3:sensitive-p (zone))
+
+(defmethod clim3:sensitive-p (zone)
+  (declare (ignore zone))
+  nil)
+
+;;; Return the zone to highlight if the pointer is in ZONES, which are in
+;;; order from the innermost one to the outermost one.  Return NIL if
+;;; there is none.  The port calls this function each time the pointer
+;;; or the zones might have changed.
+(defun clim3-ext:find-sensitive-zone (zones)
+  (find-if #'clim3:sensitive-p zones))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
 ;;; Class PRESENTATION.
 ;;;
 ;;; This class is a subclass of VISIT.  In addition, it contains an
@@ -25,17 +62,17 @@
 (defclass clim3:presentation (clim3:visit clim3:clickable)
   ((%gem :initarg :gem :reader clim3:gem)))
 
-(defmethod clim3:enter progn ((zone clim3:presentation))
-  (when (clim3:ptypep (clim3:gem zone) clim3-ext:*input-context*)
-    (clim3:highlight zone)
-    (clim3:attention zone)))
+(defun acceptable-p (presentation)
+  (clim3:ptypep (clim3:gem presentation) clim3-ext:*input-context*))
 
-(defmethod clim3:leave progn ((zone clim3:presentation))
-  (clim3:unhighlight zone)
-  (clim3:at-ease zone))
+(defmethod clim3:sensitive-p ((zone clim3:presentation))
+  (or (acceptable-p zone) (call-next-method)))
+
+(defmethod clim3-ext:attentive-p ((zone clim3:presentation))
+  (clim3:sensitive-p zone))
 
 (defmethod clim3:button-press progn ((zone clim3:presentation) button)
-  (when (and (clim3:ptypep (clim3:gem zone) clim3-ext:*input-context*)
+  (when (and (acceptable-p zone)
 	     (equal button '(:button-1)))
     (throw :accept (clim3:gem zone))))
 
@@ -51,18 +88,18 @@
 (defclass clim3:action (clim3:visit clim3:clickable)
   ((%command-name :initarg :command-name :reader clim3:command-name)))
     
-(defmethod clim3:enter progn ((zone clim3:action))
-  (when (and (eq clim3-ext:*input-context* 'nil)
-	     (clim3:active-command-p (clim3:command-name zone)))
-    (clim3:highlight zone)
-    (clim3:attention zone)))
+(defun active-p (action)
+  (and (null clim3-ext:*input-context*)
+       (clim3:active-command-p (clim3:command-name action))))
 
-(defmethod clim3:leave progn ((zone clim3:action))
-  (clim3:unhighlight zone)
-  (clim3:at-ease zone))
+(defmethod clim3:sensitive-p ((zone clim3:action))
+  (or (active-p zone) (call-next-method)))
+
+(defmethod clim3-ext:attentive-p ((zone clim3:action))
+  (clim3:sensitive-p zone))
 
 (defmethod clim3:button-press progn ((zone clim3:action) button)
-  (when (and (eq clim3-ext:*input-context* 'nil)
+  (when (and (active-p zone)
 	     (equal button '(:button-1)))
     (throw :accept (clim3:action zone))))
 

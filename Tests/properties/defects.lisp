@@ -145,3 +145,17 @@
   (lambda (counter window button time hpos vpos)
     (declare (ignore hpos vpos))
     (call-original counter window button time 0 0)))
+
+(define-planted-defect sensitivity.outermost-zone-wins
+    (:suite :clim3.properties.sensitivity :function clim3-ext:find-sensitive-zone)
+  (lambda (zones)
+    (call-original (reverse zones))))
+
+(define-planted-defect sensitivity.is-remembered
+    (:suite :clim3.properties.sensitivity
+     :function clim3-framebuffer::refresh-highlight)
+  (lambda (entry)
+    (unless (and (clim3-framebuffer::highlighted-zone entry)
+                 (member (clim3-framebuffer::highlighted-zone entry)
+                         (clim3-framebuffer::entered-zones entry)))
+      (call-original entry))))

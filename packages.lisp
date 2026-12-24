@@ -107,6 +107,7 @@
    #:highlight #:unhighlight
    #:presentation #:gem
    #:ptypep
+   #:sensitive-p
    #:define-command
    #:command-name
    #:command-table
@@ -155,6 +156,8 @@
    #:map-over-children-bottom-to-top
    #:map-over-children-at-position
    #:attentive-p
+   #:find-sensitive-zone
+   #:refresh-pointer
    #:map-over-zones-at-position
    #:root-zone
    #:notify-child-position-changed

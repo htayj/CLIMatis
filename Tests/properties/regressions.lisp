@@ -124,3 +124,11 @@
 
 (define-regression events.clx-clicks-are-counted.time-starts-again
   events.clx-clicks-are-counted 4294967295 ((0 1 0 0 0) (0 1 10 0 0)))
+
+(define-regression sensitivity.follows-the-context.pointer-at-rest
+  sensitivity.follows-the-context
+  (:gem 1 (:empty)) ((:move 5 5) (:context integer) (:click) (:context nil)))
+
+(define-regression sensitivity.follows-the-context.nested
+  sensitivity.follows-the-context
+  (:gem 1 (:gem 1 (:gem "a" (:empty)))) ((:move 5 5) (:context integer) (:click)))

@@ -30,6 +30,8 @@
    ;; The zones that have been told that the pointer is inside them,
    ;; innermost zone first.
    (%entered-zones :initform '() :accessor entered-zones)
+   ;; The zone that HIGHLIGHT has been called with, or NIL.
+   (%highlighted-zone :initform nil :accessor highlighted-zone)
    ;; Either NIL, meaning that the pointer is not in the window, or a
    ;; CONS of the horizontal and the vertical position of the pointer.
    (%pointer-position :initform nil :accessor pointer-position)
@@ -314,7 +316,8 @@
       (setf (pointer-position entry) nil)
       (setf (buttons entry) '())
       (unwind-protect (end-capture entry)
-	(leave-every-zone entry))))
+	(unwind-protect (leave-every-zone entry)
+	  (unhighlight entry)))))
   zone)
 
 ;;; The backend calls this function when the user asks for the window

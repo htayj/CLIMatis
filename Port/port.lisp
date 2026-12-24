@@ -126,6 +126,17 @@
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
+;;; Generic function REFRESH-POINTER.
+;;;
+;;; Find out again which zones the pointer is in and which one of them is
+;;; to be highlighted, and tell them if that has changed.  The event loop
+;;; does this whenever it updates the display, so only client code that
+;;; can not wait for that needs to call this function.
+
+(defgeneric clim3-ext:refresh-pointer (port))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
 ;;; Generic functions CAPTURED-ZONE and RELEASE-CAPTURE.
 ;;;
 ;;; The zone that accepts the press of a button captures the pointer.
