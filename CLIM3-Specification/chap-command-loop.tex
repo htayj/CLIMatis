@@ -176,7 +176,9 @@ declines to handle it by returning.  The default method declines.
 This function is called by the default method of
 \code{command-loop-iteration} after each command that returns.  It is
 not called after a command that was abandoned.  The default method
-does nothing.  A method typically replaces the children of a zone.
+does nothing.  A method typically calls \code{update} with a holder
+and a form that generates its child from the application data.
+\seechap{chap-update}
 
 \Defgeneric {key-processor} {application view input-context}
 

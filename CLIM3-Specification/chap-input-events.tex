@@ -160,19 +160,21 @@ a method that does not look at all of them.
 
 Call \code{function} with three arguments --- each zone that pointer
 events at the position are offered to, outermost zone first, and the
-position relative to that zone.
+place relative to that zone, which can have rational coordinates.
 
 \Defun {clim3-ext:root-zone} {zone}
 
 Return the root of the hierarchy that contains \code{zone}, and the
 position of \code{zone} relative to it as a second and a third value.
+The position can be fractional.  The fourth value is the number of root
+units in one unit of \code{zone} \seesec{sec-scale-of-a-zone}.
 
 \section{Pointer capture, sensitivity, and cursors}
 \label{sec-input-capture}
 
 \Defgeneric {clim3-ext:accepts-press-p} {zone event}
 
-Predict whether the zone accepts a button press.\mfigFocusCaptureGestures{}
+Predict whether the zone accepts a button press.\mfigFocusCaptureGestures[-2.4cm]{}
 The default method returns \code{nil}.  Both \code{clickable} and
 \code{focusable} specialize it.  A method must have no side effects.
 It can use the button, modifiers and click count, but not the position.
@@ -449,7 +451,7 @@ uses the \code{progn} method combination.
 \Defclass {clickable}
 
 This class can be used to mix into zone classes in order to create a
-zone that is sensitive to pointer clicks.\mfigVisitClickable{}  Notice
+zone that is sensitive to pointer clicks.\mfigVisitClickable[-3.3cm]{}  Notice
 that this class is itself not a subclass of \code{zone}.  Its
 \code{handle-event} method on \code{button-press-event} handles the
 event (starting pointer capture and calling \code{button-press}) only

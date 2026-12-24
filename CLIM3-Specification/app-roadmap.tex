@@ -37,9 +37,7 @@ been established, so they might not be possible or practical.
 
 \item Signal \code{close-requested} in the CLX backend.
 
-\item Use the actual resolution of the display in the SDL backend when
-  the window system scales windows, and support input methods and dead
-  keys.
+\item Support input methods and dead keys in the SDL backend.
 
 \item Investigate the possibility of using the MOP to verify that when
   a zone class is finalized, it has a good selection of superclasses,
@@ -88,7 +86,8 @@ ordinary applications can not be written.
 
 \begin{itemize}
 \item General region set algebra (union, intersection, difference) and
-  zone-level affine transformations (paths, figure zones, line styles,
+  general affine transformations of zones (uniform scaling of zones,
+  paths, figure zones, line styles,
   and affine \code{transformation} objects for points and paths now
   exist \seechap{chap-paths-and-figures}).
 \end{itemize}
@@ -150,13 +149,5 @@ ordinary applications can not be written.
 
 \begin{itemize}
 \item \emph{Essential.}  An option pane, a text field and a text editor.
-\end{itemize}
-
-\subsection{Redisplay}
-
-\begin{itemize}
-\item Incremental redisplay.
-  \seechap{chap-output-recording}  Applications must currently modify
-  the zone hierarchy themselves.
 \end{itemize}
 

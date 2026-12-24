@@ -114,6 +114,16 @@ Return a list of \code{count} values for the keyword argument \code{:dashes} of
 thickness \code{thickness}.  The first one is a solid line.  An error is
 signaled if \code{count} is greater than $8$.
 
+\Defun {clim3-rendering:scale-line-style} {line-style factor}
+
+Multiply the thickness, dash lengths and dash phase by \code{factor},
+keeping the cap and joint.  Return the original style for a factor of 1.
+
+\Defvar {clim3-rendering:*half-down-p*}
+
+When aligning a stroke to pixels, round ties down if true, up otherwise.
+The initial value is \code{nil}.
+
 \Defun {clim3-rendering:visible-line-style} {line-style}
 
 Return the line style adjusted as above.
@@ -156,7 +166,7 @@ Curves that are connected to such a line move with it.
 \label{sec-transformations}
 
 A \emph{transformation} is an immutable object that represents an
-affine transformation of points.\mfigFiguresTransform{}
+affine transformation of points.\mfigFiguresTransform[-1.4cm]{}
 
 \Defclass {transformation}
 
@@ -211,8 +221,9 @@ Return the transformed path.
 \label{sec-figures}
 
 A \emph{figure} is a monochrome zone that shows a path.  The
-coordinates are those of the parent.  The zone is as large as its ink,
-and its position is such that the ink is where the coordinates say,
+coordinates are those of the parent.  A stroked figure is sized by its
+ink.  A filled figure is sized by its path, including any part that
+retraces a side and encloses no area.  The ink is where the coordinates say,
 provided that the parent does not move its children, which is the case
 for \code{bboard}.
 
@@ -266,7 +277,7 @@ rendered as a single filled path so that translucent arrows have
 uniform opacity.  The default is a head at the end only.  Heads are
 made smaller if there is no space for them.
 
-\Defun {figure-contains-p} {figure hpos vpos}
+\Defun {figure-contains-p} {zone hpos vpos}
 
-Return \emph{true} if the pixel at \code{hpos}, \code{vpos} in the
+Return \emph{true} if the point at the place \code{hpos}, \code{vpos} in the
 coordinate system of the figure is on its ink or within its tolerance.

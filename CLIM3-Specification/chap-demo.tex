@@ -126,7 +126,7 @@ not caught.
 
 \section{The demos}
 
-The seventeen demos are organized into five groups:\mfigDemoColors[-1.0cm]{}
+The eighteen demos are organized into five groups:\mfigDemoColors[-1.0cm]{}
 
 \subsection*{Layout}
 
@@ -170,6 +170,8 @@ The seventeen demos are organized into five groups:\mfigDemoColors[-1.0cm]{}
   \code{text-ink-extents}, \code{text-style-ascent}, and
   \code{text-style-descent}, and a line cut with
   \code{text-prefix-length} so that it fits in its zone.
+\item[Scaling] (\code{clim3-demo-scaling:scaling}) changes the scale of
+  a page with text, figures and working gadgets.
 \item[Transcript] (\code{clim3-demo-transcript:transcript}) writes to
   a wrapping \code{transcript} via \code{make-text-output-stream}, exercising
   nested \code{with-text-style} and \code{with-text-color}, fixed-width
@@ -179,7 +181,7 @@ The seventeen demos are organized into five groups:\mfigDemoColors[-1.0cm]{}
 \subsection*{Input}
 
 \begin{description}
-\item[Events] (\code{clim3-demo-events:events})\mfigDemoPresentations[-2cm]{} pairs a \code{motion}
+\item[Events] (\code{clim3-demo-events:events})\mfigDemoPresentations[-4cm]{} pairs a \code{motion}
   zone and a $4\times 4$ \code{grid} of \code{visit}/\code{clickable}
   tiles (highlighting via \code{(setf color)}) with a scrollable log,
   and overrides \code{clim3-demo:keystroke-action} to record every
@@ -207,7 +209,7 @@ a scroller.  A toggle enables and disables the other gadgets.
   \code{action} zones, playable by clicking tiles or using arrow keys.
 \item[Pegs] (\code{clim3-demo-pegs:pegs}) is a peg-solitaire board
   drawn with elastic \code{figure} zones using \code{ellipse-path}
-  for each spot.\mfigDemoPegs[-3.5cm]{}  Every spot is a presentation.  The
+  for each spot.\mfigDemoPegs[-5.5cm]{}  Every spot is a presentation.  The
   types of movable pegs and legal holes subclass \code{satisfying-type}.
   The \code{choose-peg} translator supplies \code{(jump spot ?)}.
   While choosing a hole, click another movable peg to change the
@@ -226,7 +228,7 @@ a scroller.  A toggle enables and disables the other gadgets.
   continuously (with less than about a second between turns) resumes
   following once the row that was last when scrolling began is
   reached.
-\item[Chat] (\code{clim3-demo-chat:chat})\mfigDemoLive[-4.2cm]{} runs a producer thread that
+\item[Chat] (\code{clim3-demo-chat:chat})\mfigDemoLive[-6.2cm]{} runs a producer thread that
   posts timestamped, color-coded messages via \code{call-in-event-loop}
   at an adjustable rate, retaining up to $2000$ rows in a \code{vtree}
   and pruning older rows without shifting a locked view while scrolled
@@ -243,6 +245,10 @@ The application class of the Gadgets demo.
 \Defclass {clim3-demo-chart:chart}
 
 The application class of the Chart demo.
+
+\Defclass {clim3-demo-scaling:scaling}
+
+The Scaling demo.  Its factors range from $1/2$ to $3$.
 
 \Defun {clim3-demo:bottom-position} {scroller}
 

@@ -168,6 +168,30 @@ greater than $12$.
 
 Return the offsets reduced modulo the width and height respectively.
 
+\Defun {clim3-color:tile-period} {tile}
+
+Return the width and height of one repetition of \code{tile} as two values.
+
+\Defgeneric {clim3-color:tile-part} {tile step left top width height}
+
+Return an image of the repeated tile starting at \code{left}, \code{top}
+in tile coordinates.  The image is \code{width} by \code{height} pixels;
+each pixel covers a square of side \code{step} in tile units.
+
+\Defun {clim3-color:scale-image-array} {pixels width height}
+
+Return an image array of \code{width} by \code{height} pixels.  Both
+sizes must be positive integers.  An empty source is an error.  If the
+size is unchanged, return \code{pixels} itself.  Otherwise, resample
+with colors premultiplied by opacity, averaging by area when shrinking
+and interpolating linearly between pixel centers when enlarging.
+
+\Defun {clim3-color:image-key} {pixels}
+
+Return a list of the dimensions and two checksums of a simple
+two-dimensional array of unsigned 32-bit pixels.  This is a cache key,
+not a test of image equality.
+
 \Defgeneric {clim3-color:ink-appearance} {ink}
 
 Return a list of red, green, blue and opacity components for a uniform
@@ -282,6 +306,49 @@ recognized:
 
 An application should normally use \code{:default}.
 
+On Wayland the \code{:sdl} backend can give the compositor the pixels
+of a window in shared memory, without OpenGL.  SDL still manages the
+window, events, cursor and clipboard.  On other systems, or when shared
+memory is unavailable, the backend uses an SDL renderer.
+
+With shared memory, the backend normally hands over at most one buffer
+per frame requested by the compositor.  A new window size need not wait
+for a frame request.  Presenting does not wait for the compositor: new
+pixels replace any still waiting to be shown.
+
+On Wayland a unit is a logical pixel.  SDL reports both the logical
+size and the pixel size of the window.  The backend uses the simplest
+multiple of $1/120$ consistent with both rounded dimensions.  For a
+very small window more than one scale can fit.  If none fits, the
+backend uses the ratio for the longer dimension.  The array has one
+element per display pixel.  Moving the window to a display with a
+different scale or changing the display scale causes a new painting at
+the new scale.  On X11 the scale is 1.
+
+\Defvar {clim3-sdl:*presentation*}
+
+The value in the thread opening the window selects how that window
+shows its pixels.
+
+\begin{itemize}
+\item \code{:automatic} (initially): use shared memory if available,
+  otherwise the renderer.
+\item \code{:shared-memory}: require shared memory or signal
+  \code{clim3-sdl:sdl-error}.
+\item \code{:renderer}: use the SDL renderer.
+\end{itemize}
+
+The environment variable \code{CLIM3\_SDL\_PRESENTATION} is consulted
+only for \code{:automatic}.  An empty value is ignored.  Its value can be
+\code{automatic}, \code{shared-memory} or \code{renderer}, ignoring case.
+Any other nonempty value signals \code{clim3-sdl:sdl-error}.
+
+On orderly Lisp exit, including exit on SIGTERM, the backend asks the
+SDL driver to close its windows and connection.  If the driver is still
+running after two seconds, the process exits without C library cleanup.
+The backend appends its function to \code{sb-ext:*exit-hooks*}.  Put a
+function that must save data before it.
+
 \Defvar {*port*}
 
 The current port.  This variable is bound by the event loop.  Several
@@ -308,7 +375,7 @@ to that port, this function does nothing.
 
 This condition is signaled, by means of \code{signal}, by the event
 loop when the user asks for the window of a root zone to be
-closed.\mfigCloseRequested{}  If no handler transfers control, the zone
+closed.\mfigCloseRequested[-4cm]{}  If no handler transfers control, the zone
 is disconnected and the \code{abort} restart is invoked.  Currently,
 only the \code{:sdl} backend signals this condition.
 
@@ -342,7 +409,8 @@ signaled the next time events are handled.  The port remains usable: a
 zone can be connected to it again when a window system is available.
 
 If a library used by SDL fails with a memory fault, which can happen
-when the connection is lost while a window is being opened, SDL is not
+with the renderer if the connection is lost while opening a window,
+SDL is not
 called again in that Lisp process.  Open windows are treated as lost,
 and \code{make-port} with \code{:sdl} signals
 \code{clim3-sdl:sdl-error} from then on.

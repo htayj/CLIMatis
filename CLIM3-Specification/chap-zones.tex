@@ -15,7 +15,9 @@ axis-aligned rectangular area.  Each zone manages its own abstract
 \emph{drawing plane} which is a potentially infinite plane with its
 origin in the upper-left corner of the zone.  The position and size
 of a zone are defined with integer coordinates, and the position is
-relative to its parent zone.  The effect of drawing a zone is
+relative to its parent zone.  The coordinates count units, not
+necessarily pixels.  A window and a \code{scaled} zone can each change
+the number of pixels per unit \seesec{sec-scale-of-a-zone}.  The effect of drawing a zone is
 \emph{clipped} by its parent zone, i.e., a request to draw a zone
 is accompanied by a clipping region, and zones are not allowed to
 draw outside this region, because if they did, the result would be
@@ -62,33 +64,10 @@ their sprawls as a function of the sprawls of their children.  Yet
 others, in particular \emph{text} compute their sprawls by consulting
 the port that it is connected to.
 
-Applications can manipulate the zone hierarchy in several different
-ways:  
-
-\begin{itemize}
-\item They may explicitly insert or delete zones.  In this case
-  \clim{} may try to minimize the areas of the canvas that need to be
-  redrawn by re-using pixel colors that are known to be the same as
-  last time around the command loop.
-
-\item Simpler application might generate new zone hierarchies every
-  time around the command loop.  In this case, \clim{} will have to
-  redraw the entire contents of the zone.
-
-\item An application may produce a new collection of children for some
-  compound zone each iteration of the command loop such that some or
-  all of the new zones are \emph{the same} as the existing ones.
-  \clim{} may compare the new collection to the old one, and again
-  minimize redrawing.
-
-\item An application may \emph{move} a zone.  Since the canvas uses
-  integer coordinates, \clim{} might then be able to move the pixels
-  without requiring the application to generate new output.  This is a
-  particularly important optimization when \emph{scrolling} is
-  required.  Moving a zone is allowed only when the zone does not have
-  a parent, or when the parent is a layout zone that allows its
-  children to determine their own positions. 
-\end{itemize}
+An application may insert or delete zones.  It may move a zone if the
+zone has no parent or if its parent lets children determine their own
+positions.  Alternatively, it may generate a new description and let
+\code{update} modify the hierarchy \seechap{chap-update}.
 
 \section{Graphic zones}
 \label{sec-zones-graphic}
@@ -101,13 +80,14 @@ Graphic zones are largely \emph{immutable}, so that a port can
 determine efficiently whether the result of painting one is the same
 as before.  The color of a \code{monochrome} zone can be changed in
 place using \code{(setf color)}, which ports detect via
-\code{clim3-ext:appearance}.  To alter any other aspect of a graphic
-zone, such as its opacity, mask, pixel array, text, or class, an
+\code{clim3-ext:appearance}.  An application can also use \code{update}
+to change the description in place.  To replace a graphic
+zone by one of a different class, an
 application places it inside a compound zone (the simplest one is the
 \code{wrap} zone \seesec{sec-zones-layout-wrap}) and replaces it with
 a new zone.%
 \footnote{Comparing zones using \code{eq} together with their
-  positions, sizes, and \code{clim3-ext:appearance} values (using
+  positions, sizes, scales, and \code{clim3-ext:appearance} values (using
   \code{equal}) allows \clim{} to decide without repainting that the
   result of painting a zone will be the same as last time.}
 
@@ -282,9 +262,9 @@ Return the image of an image zone or a tile as an array with elements of type
 
 Create an image zone.  \code{pixels} is a two-dimensional array the
 elements of which are colors, pixels or integers as returned by \code{ink-argb}.
-The array is copied.  If \code{width} or \code{height} is given, then
-the image is scaled.  If only one of them is given, then the image
-keeps its proportions.
+\code{width} and \code{height} give the size in units.  If only one is
+given, the image keeps its proportions.  At scales other than 1 the
+port resamples the source image rather than the result at scale 1.
 
 \subsection{Image files}
 \label{sec-image-files}
@@ -348,11 +328,17 @@ should check the dimensions before allocating the array.
 \subsection{Pixels of a zone}
 \label{sec-zone-pixels}
 
-\Defun {zone-pixels} {zone \key width height port}
+\Defun {zone-pixels} {zone \key width height port scale}
 
 Return what \code{zone} paints as an array that can be given to
 \code{image}, \code{tile}, and \code{write-image}.  Where the zone paints
 nothing, the elements are transparent.
+
+\code{width} and \code{height} are in units.  \code{scale} is a positive
+real number of pixels per unit, by default 1 for a disconnected zone.
+A connected zone keeps its scale; specifying a different one is an error.
+The dimensions of the array are rounded to the nearest pixel, with halves
+rounded down.
 
 A zone that is connected to a framebuffer port keeps its size and stays connected.  It
 is then an error to give a different size.  A zone without a parent gets the
@@ -370,11 +356,10 @@ section are exported from the package \code{clim3-text}.
 The sprawls of a text zone are very rigid.  The width is the width of
 the string, extended at either end if the ink of the string extends
 beyond it, and the height is the sum of the ascent and the descent of
-the text style plus one pixel.  The initial pen position is at the
+the text style plus one unit.  The initial pen position is at the
 left edge of the zone, or to the right of it if there is ink to the
-left of the pen position.  Since those values depend on the port, the
-sprawls of a text zone are valid only while the zone is connected, and
-they are invalidated whenever the zone is removed from its parent.
+left of the pen position.  These values depend on the port and the scale.  Changing the scale
+invalidates the computed sprawls.
 
 \Defclass {clim3-text:text}
 
@@ -833,9 +818,11 @@ second dimension is the number of columns.
 \label{sec-zones-layout-table}
 
 A \code{table} zone is a subclass of \code{grid} with spacing between
-its rows and between its columns.\mfigTableLayout[-3.6cm]{}  When it has its
+its rows and between its columns.\mfigTableLayout[-1.8cm]{}  When it has its
 natural size, each column is at least as wide as its widest cell, and
-each row is at least as high as its highest cell.
+each row is at least as high as its highest cell.  Spacing is in units.
+At a small scale a gap may contain no pixel center and disappear.  Use
+a zone for a rule that must remain visible.
 
 \Defclass {table}
 
@@ -863,8 +850,8 @@ zero-based index of each row, not counting the header, and that returns a zone o
 \code{nil}.  The zone is put behind the cells of the row, and it has the size
 of the entire row.  It can for instance be a presentation that is also an
 \code{opaque} zone.  The path of a pointer that is inside a cell contains the
-zone of the row, and the cell comes first.  The number of rows of a table with
-such zones can not be changed.
+zone of the row, and the cell comes first.  With row zones, \code{(setf children)} cannot change the number of rows.
+Use \code{update} instead.
 
 \Defun {item-list} {items \key (columns 1) (align :left) \newline
   (hspacing 8) (vspacing 2)}
@@ -947,7 +934,7 @@ graphics zone providing the border pixels inside a \code{pile} zone
 
 \Definitarg {:thickness}
 
-The thickness of the border in pixels.  
+The thickness of the border in units.
 
 \Definitarg {:child}
 
@@ -1061,7 +1048,7 @@ applied at layout time.
 
 \Defgeneric {scroll-by} {zone dh dv}
 
-Show what is \code{dh} pixels further to the right and \code{dv} pixels further
+Show what is \code{dh} units further to the right and \code{dv} units further
 down.
 
 \Defun {scroll-by-units} {zone orientation unit count}
@@ -1071,8 +1058,8 @@ Move the view by \code{count} times \code{unit}, which is \code{:line} or
 
 \Defgeneric {scroll-step} {scrollee orientation unit}
 
-Return the distance in pixels that \code{unit} stands for.  By default, a line
-is $20$ pixels, and a page is the size of the view minus one line, but at least one line.  Client code
+Return the distance in zone units that \code{unit} stands for.  By default, a line
+is $20$ units, and a page is the size of the view minus one line, but at least one line.  Client code
 can supply methods for its own classes of scrollees.
 
 \Defun {scroll-into-view} {zone}
@@ -1120,7 +1107,7 @@ direction, it positions the bar at $0$ and imposes its own size on the
 bar.
 
 The bar only touches an end of the scrollbar if the scrollee is at the
-corresponding end, unless the bar has less than two pixels of travel.
+corresponding end, unless the bar has less than two units of travel.
 
 The abstract scrollbar does not paint anything and it does not handle
 any input.  Scrollbars with a look and feel are provided as gadgets.
@@ -1153,7 +1140,7 @@ and the width of the scrollee.
 \label{sec-zones-layout-bboard}
 
 The \code{bboard} zone is a zone that can have an arbitrary number of
-children, and that lets each child determine its own position.\mfigBboard{}  It
+children, and that lets each child determine its own position.\mfigBboard[-3.5cm]{}  It
 gives each child its \emph{natural size}, and it does not modify the
 position of a child as set by the application.  The children may
 overlap, and they are painted in order of decreasing \emph{depth}.
@@ -1184,6 +1171,44 @@ and \code{:top}.  When the size of the zone changes, it is placed again.
 A zone that decides on the positions of its children treats an \code{at}
 zone like a \code{wrap}.
 
+\subsection{Scaled zones}
+\label{sec-zones-scaled}
+
+\Defclass {scaled}
+
+A zone with at most one child.  A unit of the child is as large as
+\code{scale-factor} units of the parent.  Nested factors multiply.
+The child uses integer coordinates as before.  Glyphs, strokes, dashes,
+hatches and gadget shading are rendered at the resulting scale, not
+magnified from an image.  Text dimensions in units can change
+\seesec{sec-scale-of-a-zone}.
+
+Each finite sprawl dimension is multiplied by the factor and rounded up.
+The child starts at the origin.  Its size is the size of the zone divided
+by the factor and rounded up.  If rounding up the scaled maximum alone
+would make the child exceed its maximum, it gets that maximum instead.
+Without a child the preferred and minimum sizes are zero and the maximum
+is unbounded.
+
+\Defun {scaled} {factor zone}
+
+Return a \code{scaled} zone with child \code{zone}.  The factor must be
+a positive real number and is converted by \code{rationalize}.
+
+\Definitarg {:scale-factor}
+
+The factor, a positive rational number.
+
+\Defgeneric {scale-factor} {zone}
+
+Return the factor.
+
+\Defgeneric {(setf scale-factor)} {new-factor zone}
+
+Set the factor, converting it as in \code{scaled}.  A change invalidates
+scale-dependent measurements.  Changing just the factor with \code{update}
+also keeps the zones inside and their state.
+
 \subsection{Center}
 
 The \code{center} zone has either no children or a single child.\mfigAlignZones{}  If
@@ -1198,7 +1223,7 @@ of a child that wraps is computed for the width it receives.
 
 If the vertical size of the \code{center} zone is greater than or
 equal to the \emph{natural height} of its child, then it centers the
-child vertically (with a possible error of half a pixel) by
+child vertically (with a possible error of half a unit) by
 surrounding the child with totally transparent rows of pixels, and it
 gives the child its natural height.  If the vertical size of
 the \code{center} zone is strictly smaller than the natural height of
@@ -1206,7 +1231,7 @@ its child, it imposes its own height on the child.
 
 Similarly, if the horizontal size of the \code{center} zone is greater than or
 equal to the \emph{natural width} of its child, then it centers the
-child horizontally (with a possible error of half a pixel) by
+child horizontally (with a possible error of half a unit) by
 surrounding the child with totally transparent columns of pixels, and it
 gives the child its natural width.  If the horizontal size of
 the \code{center} zone is strictly smaller than the natural width of
