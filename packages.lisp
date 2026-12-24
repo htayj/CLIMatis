@@ -20,13 +20,13 @@
    #:pile #:pile*
    #:center #:top #:bottom #:left #:right
    #:top-left #:top-right #:bottom-left #:bottom-right
-   #:scroll 
+   #:scroll #:vscroll #:hscroll
    #:scrollbar #:vscrollbar #:hscrollbar
    #:color #:make-color #:red #:green #:blue #:find-color #:name-color
    #:pixel #:opacity
    #:monochrome
    #:opaque
-   #:translucent
+   #:translucent #:lighten #:darken
    #:masked #:opacities
    #:image #:pixels
    #:connect #:disconnect
@@ -37,8 +37,6 @@
    #:leave
    #:clickable #:attention #:at-ease
    #:action
-   #:enter-handler
-   #:leave-handler
    #:inside-p
    #:motion
    #:handler
@@ -74,6 +72,7 @@
    #:null-key-handler
    #:*null-key-handler*
    #:read-keystroke
+   #:read-keystroke-key-handler
    #:button-handler
    #:*button-handler*
    #:handle-button-press
@@ -92,6 +91,7 @@
    #:ptypep
    #:zone-button-handler
    #:define-command
+   #:command-name
    #:command-table
    #:command-name-in-table-p
    #:hashed-command-table
@@ -109,7 +109,6 @@
    #:key-processor-key-handler
    #:submit-keystroke
    #:*application*
-   #:line #:column
   ))
 
 (defpackage #:clim3-ext
@@ -117,6 +116,7 @@
   (:export
    #:hpos #:vpos
    #:hsprawl #:vsprawl
+   #:width #:height
    #:depth
    #:set-clients
    #:atomic-mixin
@@ -166,7 +166,6 @@
    #:compute-vsprawl
    #:client
    #:parent
-   #:print-components
    #:call-with-zone #:call-with-area #:call-with-position
    #:paint
    #:paint-pixel

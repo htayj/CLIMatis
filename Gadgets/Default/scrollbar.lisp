@@ -1,112 +1,93 @@
 (cl:in-package #:clim3-gadgets-default)
 
-(defclass vbar (clim3:standard-zone
-		clim3-ext:atomic-mixin)
+;;; Paint a bar with rounded ends that fills ZONE.  The bar is
+;;; vertical if VERTICAL-P is true and horizontal otherwise.  If
+;;; RAISED-P is true, the bar is shaded so that it looks like it
+;;; sticks out, and otherwise so that it looks like a ditch.
+;;;
+;;; The THICKNESS of the bar is its size in the fixed dimension and
+;;; the LENGTH is its size in the variable dimension.  ACROSS is a
+;;; coordinate in the fixed dimension and ALONG is a coordinate in the
+;;; variable dimension.
+(defun paint-bar (zone color raised-p vertical-p)
+  (let* ((thickness (if vertical-p (clim3:width zone) (clim3:height zone)))
+	 (length (if vertical-p (clim3:height zone) (clim3:width zone)))
+	 (factor 0.5) ; should be less than (/ (sqrt 2))
+	 (half (floor thickness 2))
+	 (red (clim3:red color))
+	 (green (clim3:green color))
+	 (blue (clim3:blue color))
+	 (black (clim3:make-color 0d0 0d0 0d0))
+	 (white (clim3:make-color 1d0 1d0 1d0)))
+    (flet ((paint-end-pixel (across along x y positive-is-white-p)
+	     (when (<= (+ (* x x) (* y y)) (/ (* thickness thickness) 4d0))
+	       (multiple-value-bind (hpos vpos)
+		   (if vertical-p (values across along) (values along across))
+		 (clim3:with-position (hpos vpos)
+		   (clim3:paint-pixel red green blue 1d0)
+		   (let ((opacity (* factor (/ (+ x y) (/ thickness 2)))))
+		     (if (eq (plusp opacity) positive-is-white-p)
+			 (clim3:paint-pixel 1d0 1d0 1d0 (abs opacity))
+			 (clim3:paint-pixel 0d0 0d0 0d0 (abs opacity))))))))
+	   (paint-middle-line (across opacity)
+	     (multiple-value-bind (hpos vpos width height)
+		 (if vertical-p
+		     (values across half 1 (- length (* 2 half)))
+		     (values half across (- length (* 2 half)) 1))
+	       (clim3:with-area (hpos vpos width height)
+		 (clim3:paint-opaque color)
+		 (if (eq (plusp opacity) raised-p)
+		     (clim3:paint-translucent white (abs opacity))
+		     (clim3:paint-translucent black (abs opacity)))))))
+      (when (and (>= thickness 3) (>= length (* 3 thickness)))
+	(loop for across from 0 below thickness
+	      for x = (- (/ thickness 2d0) (+ across 0.5d0))
+	      do (loop for along from 0 below half
+		       for y = (- (/ thickness 2d0) (+ along 0.5d0))
+		       do (paint-end-pixel across along x y raised-p)))
+	(loop for across from 0 below thickness
+	      for x = (- (/ thickness 2d0) (+ across 0.5d0))
+	      do (paint-middle-line across (* factor (/ x (/ thickness 2)))))
+	(loop for across from 0 below thickness
+	      for x = (- (+ across 0.5d0) (/ thickness 2d0))
+	      do (loop for along from (- length half) below length
+		       for y = (- (+ along 0.5d0) (- length (/ thickness 2d0)))
+		       do (paint-end-pixel across along x y (not raised-p))))))))
+
+(defclass bar (clim3:standard-zone
+	       clim3-ext:atomic-mixin)
   ()
   (:default-initargs :hsprawl (clim3-sprawl:sprawl 0 0 nil)
 		     :vsprawl (clim3-sprawl:sprawl 0 0 nil)))
+
+(defclass vbar (bar) ())
+
+(defclass hbar (bar) ())
 
 (defmethod clim3-ext:paint ((zone vbar))
-  (let ((fg (clim3-gadgets:foreground-color clim3-gadgets:*theme*))
-	(black (clim3:make-color 0d0 0d0 0d0))
-	(white (clim3:make-color 1d0 1d0 1d0))
-	(factor 0.5) ; should be less than (/ (sqrt 2))
-	(width (clim3:width zone))
-	(height (clim3:height zone)))
-    (let ((fgr (clim3:red fg))
-	  (fgg (clim3:green fg))
-	  (fgb (clim3:blue fg))
-	  (w/2 (floor width 2)))
-      (flet ((maybe-paint-top (c r x y)
-	       (when (<= (+ (* x x) (* y y)) (/ (*  width width) 4d0))
-		 (clim3:with-position (c r)
-		   (clim3:paint-pixel fgr fgg fgb 1d0)
-		   (let ((opacity (* factor (/ (+ x y) (/ width 2)))))
-		     (if (minusp opacity)
-			 (clim3:paint-pixel 0d0 0d0 0d0 (- opacity))
-			 (clim3:paint-pixel 1d0 1d0 1d0 opacity))))))
-	     (maybe-paint-bottom (c r x y)
-	       (when (<= (+ (* x x) (* y y)) (/ (*  width width) 4d0))
-		 (clim3:with-position (c r)
-		   (clim3:paint-pixel fgr fgg fgb 1d0)
-		   (let ((opacity (* factor (/ (+ x y) (/ width 2)))))
-		     (if (minusp opacity)
-			 (clim3:paint-pixel 1d0 1d0 1d0 (- opacity))
-			 (clim3:paint-pixel 0d0 0d0 0d0 opacity)))))))
-	(when (and (>= width 3) (>= height (* 3 width)))
-	  (loop for c from 0 below width
-		for x = (- (/ width 2d0) (+ c 0.5d0))
-		do (loop for r from 0 below w/2
-			 for y = (- (/ width 2d0) (+ r 0.5d0))
-			 do (maybe-paint-top c r x y)))
-	  (loop for c from 0 below width
-		for x = (- (/ width 2d0) (+ c 0.5d0))
-		for opacity = (* factor (/ x (/ width 2)))
-		do (clim3:with-area (c w/2 1 (- height (* 2 w/2)))
-		     (clim3:paint-opaque fg)
-		     (if (minusp opacity)
-			 (clim3:paint-translucent black (- opacity))
-			 (clim3:paint-translucent white opacity))))
-	  (loop for c from 0 below width
-		for x = (- (+ c 0.5d0) (/ width 2d0))
-		do (loop for r from (- height w/2) below height
-			 for y = (- (+ r 0.5d0) (- height (/ width 2d0)))
-			 do (maybe-paint-bottom c r x y))))))))
-			  
-(defclass vditch (clim3:standard-zone
-		     clim3-ext:atomic-mixin)
+  (paint-bar zone (clim3-gadgets:foreground-color clim3-gadgets:*theme*) t t))
+
+(defmethod clim3-ext:paint ((zone hbar))
+  (paint-bar zone (clim3-gadgets:foreground-color clim3-gadgets:*theme*) t nil))
+
+(defclass ditch (clim3:standard-zone
+		 clim3-ext:atomic-mixin)
   ()
   (:default-initargs :hsprawl (clim3-sprawl:sprawl 0 0 nil)
 		     :vsprawl (clim3-sprawl:sprawl 0 0 nil)))
 
+(defclass vditch (ditch) ())
+
+(defclass hditch (ditch) ())
+
+(defmethod clim3-ext:paint :before ((zone ditch))
+  (clim3:paint-opaque (clim3-gadgets:background-color clim3-gadgets:*theme*)))
+
 (defmethod clim3-ext:paint ((zone vditch))
-  (let ((bg (clim3-gadgets:background-color clim3-gadgets:*theme*))
-	(black (clim3:make-color 0d0 0d0 0d0))
-	(white (clim3:make-color 1d0 1d0 1d0))
-	(factor 0.5) ; should be less than (/ (sqrt 2))
-	(width (clim3:width zone))
-	(height (clim3:height zone)))
-    (clim3:with-zone zone
-      (clim3:paint-opaque bg))
-    (let ((bgr (clim3:red bg))
-	  (bgg (clim3:green bg))
-	  (bgb (clim3:blue bg))
-	  (w/2 (floor width 2)))
-      (flet ((maybe-paint-top (c r x y)
-	       (when (<= (+ (* x x) (* y y)) (/ (*  width width) 4d0))
-		 (clim3:with-position (c r)
-		   (clim3:paint-pixel bgr bgg bgb 1d0)
-		   (let ((opacity (* factor (/ (+ x y) (/ width 2)))))
-		     (if (minusp opacity)
-			 (clim3:paint-pixel 1d0 1d0 1d0 (- opacity))
-			 (clim3:paint-pixel 0d0 0d0 0d0 opacity))))))
-	     (maybe-paint-bottom (c r x y)
-	       (when (<= (+ (* x x) (* y y)) (/ (*  width width) 4d0))
-		 (clim3:with-position (c r)
-		   (clim3:paint-pixel bgr bgg bgb 1d0)
-		   (let ((opacity (* factor (/ (+ x y) (/ width 2)))))
-		     (if (minusp opacity)
-			 (clim3:paint-pixel 0d0 0d0 0d0 (- opacity))
-			 (clim3:paint-pixel 1d0 1d0 1d0 opacity)))))))
-	(when (and (>= width 3) (>= height (* 3 width)))
-	  (loop for c from 0 below width
-		for x = (- (/ width 2d0) (+ c 0.5d0))
-		do (loop for r from 0 below w/2
-			 for y = (- (/ width 2d0) (+ r 0.5d0))
-			 do (maybe-paint-top c r x y)))
-	  (loop for c from 0 below width
-		for x = (- (/ width 2d0) (+ c 0.5d0))
-		for opacity = (* factor (/ x (/ width 2)))
-		do (clim3:with-area (c w/2 1 (- height (* 2 w/2)))
-		     (clim3:paint-opaque bg)
-		     (if (minusp opacity)
-			 (clim3:paint-translucent white (- opacity))
-			 (clim3:paint-translucent black opacity))))
-	  (loop for c from 0 below width
-		for x = (- (+ c 0.5d0) (/ width 2d0))
-		do (loop for r from (- height w/2) below height
-			 for y = (- (+ r 0.5d0) (- height (/ width 2d0)))
-			 do (maybe-paint-bottom c r x y))))))))
+  (paint-bar zone (clim3-gadgets:background-color clim3-gadgets:*theme*) nil t))
+
+(defmethod clim3-ext:paint ((zone hditch))
+  (paint-bar zone (clim3-gadgets:background-color clim3-gadgets:*theme*) nil nil))
 
 (defclass vscrollbar (clim3:pile)
   ())
@@ -120,4 +101,16 @@
     (setf (clim3:depth vditch) 100)
     (setf (clim3:children zone)
 	  (list vbrick vditch abstract-scrollbar))))
-	
+
+(defclass hscrollbar (clim3:pile)
+  ())
+
+(defmethod initialize-instance :after
+    ((zone hscrollbar) &key scroller &allow-other-keys)
+  (let* ((hbrick (clim3:vbrick 13))
+	 (hbar (make-instance 'hbar))
+	 (abstract-scrollbar (clim3:hscrollbar scroller hbar))
+	 (hditch (make-instance 'hditch)))
+    (setf (clim3:depth hditch) 100)
+    (setf (clim3:children zone)
+	  (list hbrick hditch abstract-scrollbar))))

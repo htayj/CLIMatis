@@ -105,7 +105,15 @@
 ;;; Class AT-MOST-ONE-CHILD-MIXIN.
 ;;;
 
-(defclass clim3-ext:at-most-one-child-mixin (clim3-ext:simple-children-mixin) ())
+(defclass clim3-ext:at-most-one-child-mixin (clim3-ext:simple-children-mixin)
+  ((%children :initarg :child)))
+
+(defmethod clim3:child ((zone clim3-ext:at-most-one-child-mixin))
+  (clim3:children zone))
+
+(defmethod (setf clim3:child)
+    (new-child (zone clim3-ext:at-most-one-child-mixin))
+  (setf (clim3:children zone) new-child))
 
 (defmethod (setf clim3:children) :around
     (new-child (zone clim3-ext:at-most-one-child-mixin))

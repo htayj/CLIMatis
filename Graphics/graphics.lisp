@@ -87,3 +87,28 @@
 (defmethod clim3-ext:paint ((zone clim3:translucent))
   (clim3:paint-translucent   (clim3:color zone) (clim3:opacity zone)))
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Lighten zone.
+;;;
+;;; A lighten zone is a translucent zone that is completely white.
+
+(defclass clim3:lighten (clim3:translucent)
+  ()
+  (:default-initargs :color (clim3:make-color 1 1 1)))
+
+(defun clim3:lighten (opacity)
+  (make-instance 'clim3:lighten :opacity opacity))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Darken zone.
+;;;
+;;; A darken zone is a translucent zone that is completely black.
+
+(defclass clim3:darken (clim3:translucent)
+  ()
+  (:default-initargs :color (clim3:make-color 0 0 0)))
+
+(defun clim3:darken (opacity)
+  (make-instance 'clim3:darken :opacity opacity))

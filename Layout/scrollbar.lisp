@@ -33,68 +33,81 @@
   (:default-initargs :vsprawl (clim3-sprawl:sprawl 0 0 nil)
 		     :hsprawl (clim3-sprawl:sprawl 0 0 nil)))
 
+;;; Compute the position and the size of the bar in the variable
+;;; dimension, given the position and the size of the scrollee, the
+;;; size of the scroller, the size of the scrollbar zone and the
+;;; smallest size that the bar is allowed to have, all in the variable
+;;; dimension.  Return the position and the size as two values.
+(defun bar-geometry (scrollee-pos scrollee-size scroller-size size bar-min-size)
+  (flet ((bar-size (visible-size)
+	   (min size
+		(max bar-min-size
+		     (round (* (/ visible-size (max 1 scrollee-size))
+			       size))))))
+    (cond ((and (>= scrollee-pos 0)
+		(<= (+ scrollee-pos scrollee-size)
+		    scroller-size))
+	   ;; The scrollee is entirely visible.
+	   (values 0 size))
+	  ((and (<= scrollee-pos 0)
+		(>= (+ scrollee-pos scrollee-size)
+		    scroller-size))
+	   ;; The entire scroller is covered by the scrollee.  We set
+	   ;; the bar size so that it has the same fraction of the
+	   ;; size of the scrollbar as the scroller size has to the
+	   ;; scrollee size, except that we make a limit as to how
+	   ;; small it can be.
+	   (let ((bar-size (bar-size scroller-size)))
+	     (values (round (* (/ (- scrollee-pos)
+				  (max 1 (- scrollee-size scroller-size)))
+			       (max 0 (- size bar-size))))
+		     bar-size)))
+	  ((> scrollee-pos 0)
+	   (values 0 (bar-size (- scroller-size scrollee-pos))))
+	  (t
+	   (let ((bar-size (bar-size (+ scrollee-pos scrollee-size))))
+	     (values (- size bar-size) bar-size))))))
+
 (defclass clim3:vscrollbar (clim3:scrollbar)
   ())
 
 ;;; The default method.  It can be overridden. 
 (defmethod clim3-ext:impose-child-layouts ((zone clim3:vscrollbar))
   (let* ((bar (clim3:children zone))
-	 (bar-width (clim3:width zone))
-	 (bar-vsprawl (clim3:vsprawl bar))
-	 (bar-min-height (clim3-sprawl:min-size bar-vsprawl))
-	 (bar-height nil)
-	 (bar-pos nil)
 	 (scroller (scroller zone))
-	 (scroller-size (clim3:height scroller))
-	 (scrollee (clim3:children scroller))
-	 (scrollee-size (clim3:height scrollee))
-	 (scrollee-pos (clim3:vpos scrollee))
-	 (height (clim3:height zone)))
-    (cond ((and (>= scrollee-pos 0)
-		(<= (+ scrollee-pos scrollee-size)
-		    scroller-size))
-	   ;; The scrollee is entirely visible. 
-	   (setf bar-height height)
-	   (setf bar-pos 0))
-	  ((and (<= scrollee-pos 0)
-		(>= (+ scrollee-pos scrollee-size)
-		    scroller-size))
-	   ;; The entire scroller is covered vertically by the scrollee.
-	   ;; We set the bar height so that it has the same fraction of
-	   ;; the height of the scrollbar as the scroller size has to the
-	   ;; scrollee size, except that we make a limit as to how small
-	   ;; it can be. 
-	   (setf bar-height
-		 (min height
-		      (max bar-min-height
-			   (round (* (/ scroller-size (max 1 scrollee-size))
-				     height)))))
-	   (setf bar-pos
-		 (round (* (/ (- scrollee-pos)
-			      (max 1 (- scrollee-size scroller-size)))
-			   (max 0
-				(- height bar-height))))))
-	  ((> scrollee-pos 0)
-	   (setf bar-height
-		 (min height
-		      (max bar-min-height
-			   (round (* (/ (- scroller-size scrollee-pos)
-					(max 1 scrollee-size))
-				     height)))))
-	   (setf bar-pos 0))
-	  (t
-	   (setf bar-height
-		 (min height
-		      (max bar-min-height
-			   (round (* (/ (+ scrollee-pos scrollee-size)
-					(max 1 scrollee-size))
-				     height)))))
-	   (setf bar-pos
-		 (- height bar-height))))
-    (clim3-ext:impose-size bar bar-width bar-height)
-    (setf (clim3-ext:vpos bar) bar-pos)))
+	 (scrollee (clim3:children scroller)))
+    (multiple-value-bind (bar-pos bar-height)
+	(bar-geometry (clim3:vpos scrollee)
+		      (clim3:height scrollee)
+		      (clim3:height scroller)
+		      (clim3:height zone)
+		      (clim3-sprawl:min-size (clim3:vsprawl bar)))
+      (clim3-ext:impose-size bar (clim3:width zone) bar-height)
+      (setf (clim3-ext:vpos bar) bar-pos))))
 
 (defun clim3:vscrollbar (scroller bar-zone)
   (make-instance 'clim3:vscrollbar
+    :scroller scroller
+    :children bar-zone))
+
+(defclass clim3:hscrollbar (clim3:scrollbar)
+  ())
+
+;;; The default method.  It can be overridden. 
+(defmethod clim3-ext:impose-child-layouts ((zone clim3:hscrollbar))
+  (let* ((bar (clim3:children zone))
+	 (scroller (scroller zone))
+	 (scrollee (clim3:children scroller)))
+    (multiple-value-bind (bar-pos bar-width)
+	(bar-geometry (clim3:hpos scrollee)
+		      (clim3:width scrollee)
+		      (clim3:width scroller)
+		      (clim3:width zone)
+		      (clim3-sprawl:min-size (clim3:hsprawl bar)))
+      (clim3-ext:impose-size bar bar-width (clim3:height zone))
+      (setf (clim3-ext:hpos bar) bar-pos))))
+
+(defun clim3:hscrollbar (scroller bar-zone)
+  (make-instance 'clim3:hscrollbar
     :scroller scroller
     :children bar-zone))

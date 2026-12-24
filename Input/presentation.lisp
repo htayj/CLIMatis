@@ -43,14 +43,17 @@
 ;;;
 ;;; Class ACTION
 
+;;; Return the name of the command that an ACTION zone triggers.
+(defgeneric clim3:command-name (zone))
+
 (defgeneric clim3:action (zone))
 
 (defclass clim3:action (clim3:visit clim3:clickable)
-  ((%command-name :initarg :command-name :reader command-name)))
+  ((%command-name :initarg :command-name :reader clim3:command-name)))
     
 (defmethod clim3:enter progn ((zone clim3:action))
   (when (and (eq clim3-ext:*input-context* 'nil)
-	     (clim3:active-command-p (command-name zone)))
+	     (clim3:active-command-p (clim3:command-name zone)))
     (clim3:highlight zone)
     (clim3:attention zone)))
 

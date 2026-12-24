@@ -198,7 +198,7 @@
       (let ((clim3:*port* port)
 	    (clim3:*application* (make-instance 'clueless))
 	    (clim3:*key-handler*
-	      (make-instance 'clim3-port::read-keystroke-key-handler
+	      (make-instance 'clim3:read-keystroke-key-handler
 		:receiver
 		(lambda (keystroke)
 		  (when (eq clim3-ext:*input-context* 'nil)

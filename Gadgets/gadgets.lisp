@@ -47,4 +47,10 @@
   (make-instance (vscrollbar-class *theme*)
     :scroller scroller))
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Function HSCROLLBAR.
 
+(defun hscrollbar (scroller)
+  (make-instance (hscrollbar-class *theme*)
+    :scroller scroller))

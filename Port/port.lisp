@@ -176,22 +176,22 @@
 
 (defparameter clim3:*key-handler* clim3:*null-key-handler*)
 
-(defclass read-keystroke-key-handler (clim3:key-handler)
+(defclass clim3:read-keystroke-key-handler (clim3:key-handler)
   ((%receiver :initarg :receiver :reader receiver)))
 
 (defmethod clim3:handle-key-press
-    ((key-handler read-keystroke-key-handler) key-code modifiers)
+    ((key-handler clim3:read-keystroke-key-handler) key-code modifiers)
   (funcall (receiver key-handler)
 	   (clim3:standard-key-decoder key-code modifiers)))
 
 (defmethod clim3:handle-key-release
-    ((key-handler read-keystroke-key-handler) key-code modifiers)
+    ((key-handler clim3:read-keystroke-key-handler) key-code modifiers)
   (declare (ignore key-code modifiers))
   nil)
 
 (defun clim3:read-keystroke ()
   (let ((clim3:*key-handler*
-	  (make-instance 'read-keystroke-key-handler
+	  (make-instance 'clim3:read-keystroke-key-handler
 	     :receiver (lambda (keystroke)
 			 (return-from clim3:read-keystroke keystroke)))))
     (clim3:event-loop clim3:*port*)))

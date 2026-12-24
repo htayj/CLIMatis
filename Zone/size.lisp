@@ -34,6 +34,15 @@
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
+;;; Generic function (SETF CLIM3-EXT:WIDTH).
+;;;
+;;; Set the current width of the zone.  This is the function used by
+;;; layout zones and ports to impose a width on a zone.
+
+(defgeneric (setf clim3-ext:width) (new-width zone))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
 ;;; Generic function HEIGHT.
 ;;;
 ;;; Return the current height of the zone.
@@ -67,15 +76,28 @@
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
+;;; Generic function (SETF CLIM3-EXT:HEIGHT).
+;;;
+;;; Set the current height of the zone.  This is the function used by
+;;; layout zones and ports to impose a height on a zone.
+
+(defgeneric (setf clim3-ext:height) (new-height zone))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
 ;;; Function IMPOSE-SIZE.
 ;;;
 ;;; This function is called in order to set the size of a zone.  
 
 (defun clim3-ext:impose-size (zone width height)
-  (setf (clim3:width zone) width)
-  (setf (clim3:height zone) height))
+  (setf (clim3-ext:width zone) width)
+  (setf (clim3-ext:height zone) height))
 
 (defclass clim3-ext:size-mixin ()
-  ((%width :initform 0 :accessor clim3:width)
-   (%height :initform 0 :accessor clim3:height)))
+  ((%width :initform 0
+	   :accessor clim3:width
+	   :writer (setf clim3-ext:width))
+   (%height :initform 0
+	    :accessor clim3:height
+	    :writer (setf clim3-ext:height))))
 
