@@ -102,3 +102,14 @@
           (5am:is (eq :nothing (supplied (lambda ()
                                            (clim3-framebuffer:handle-scroll
                                             entry 0 1 0))))))))))
+
+;;; An application that only handles events has no view.
+(defclass viewless-application () ())
+
+(5am:test (pointer-documentation.application-without-a-view
+           :suite :clim3.properties.pointer-documentation)
+  (let ((clim3:*application* (make-instance 'viewless-application)))
+    (with-connected-zone (zone port entry '(:empty) 60 60)
+      (clim3-framebuffer:handle-pointer-position entry 5 5)
+      (5am:is (null (clim3:pointer-documentation))))
+    (5am:is (string= "5" (clim3:present-to-string 5)))))
