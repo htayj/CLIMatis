@@ -833,6 +833,16 @@
     (declare (ignore gestures))
     (call-original zone (clim3-ext:press-gestures))))
 
+(define-planted-defect pointing.equal-depths-have-any-order
+    (:suite :clim3.properties.pointing
+     :function clim3-zone::ensure-depth-ordered-children)
+  (lambda (zone)
+    (when (null (clim3-zone::depth-ordered-children zone))
+      (let ((children '()))
+        (clim3-ext:map-over-children (lambda (child) (push child children)) zone)
+        (setf (clim3-zone::depth-ordered-children zone)
+              (sort (coerce children 'vector) #'< :key #'clim3:depth))))))
+
 (define-planted-defect pointing.only-one-method-counts
     (:suite :clim3.properties.pointing :function clim3-framebuffer::offer-press)
   (lambda (entry zones event)

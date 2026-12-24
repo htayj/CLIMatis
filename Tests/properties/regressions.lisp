@@ -748,6 +748,12 @@
 (define-regression pointing.either-method-makes-a-zone-take-a-press.handles-only
   pointing.either-method-makes-a-zone-take-a-press (:nothing :handles :accepts))
 
+(define-regression pointing.what-is-on-top-is-hit.equal-depths
+  pointing.what-is-on-top-is-hit :pile (0 0 0) nil)
+
+(define-regression pointing.what-is-on-top-is-hit.another-order
+  pointing.what-is-on-top-is-hit :bboard (1 0 0 0) ((:first 3 0) (:depth 1 0)))
+
 (define-regression gadgets.a-slider-tells-its-client.dragged-back
   gadgets.a-slider-tells-its-client 5/2 :horizontal nil
   ((:resize 207) (:set 4) (:press-bar 5) (:move 0) (:move 73)))

@@ -305,3 +305,72 @@ positions of requests in OPEN."
       (5am:is (clim3:focus field))
       (clim3-framebuffer:handle-key-press entry (char-code #\a) 0)
       (5am:is (equal '(clim3:key-press-event) (bubble-events outer))))))
+
+;;; Zones that overlap. The one with the smallest depth is on top, and the one that
+;;; the client gave first if several have it.
+
+(defclass stacked-zone (clim3:opaque clim3:visit) ())
+
+(defun make-stack (kind depths)
+  "A pile or a bulletin board, and the bricks in it."
+  (let ((bricks (loop for depth in depths
+                      for index from 0
+                      for color = (clim3:make-color (/ (1+ index) 16.0) 0.5 0.5)
+                      for brick = (clim3:brick 20 20 (make-instance 'stacked-zone
+                                                       :color color))
+                      do (setf (clim3:depth brick) depth
+                               (clim3:hpos brick) (* 4 index))
+                      collect brick)))
+    (values (ecase kind
+              (:pile (clim3:pile bricks))
+              (:bboard (clim3:bboard bricks)))
+            bricks)))
+
+(defun brick-that-is-hit (root bricks hpos vpos)
+  (let ((found nil))
+    (clim3-ext:map-over-zones-at-position
+     (lambda (zone hpos vpos)
+       (declare (ignore hpos vpos))
+       (when (member zone bricks :key #'clim3:children)
+         (setf found (clim3-ext:parent zone))))
+     root hpos vpos)
+    found))
+
+(defun brick-that-is-seen (bricks pixel)
+  (find pixel bricks
+        :key (lambda (brick) (reference-pixel (clim3:color (clim3:children brick))))))
+
+(defun brick-on-top (bricks hpos)
+  "The first of the bricks with the smallest depth at HPOS."
+  (let ((there (remove-if-not (lambda (brick)
+                                (< -1 (- hpos (clim3:hpos brick)) (clim3:width brick)))
+                              bricks)))
+    (find (loop for brick in there minimize (clim3:depth brick)) there
+          :key #'clim3:depth)))
+
+(defproperty pointing.what-is-on-top-is-hit
+    ((kind (gen-member :pile :bboard))
+     (depths (list (gen-integer-in 0 2) :min-length 1 :max-length 12))
+     (changes (list (tuple (gen-member :depth :first) (gen-natural) (gen-integer-in 0 2))
+                    :max-length 4)))
+    (:suite :clim3.properties.pointing)
+  (multiple-value-bind (stack bricks) (make-stack kind depths)
+    (with-window (entry stack 64 20)
+      (flet ((check ()
+               (clim3-framebuffer:update-entry entry)
+               (loop for hpos from 1 below 64 by 4
+                     for top = (brick-on-top bricks hpos)
+                     do (holds (eq top (brick-that-is-hit stack bricks hpos 10)))
+                        (holds (eq top (brick-that-is-seen
+                                        bricks (aref (shown-pixels entry) 10 hpos)))))))
+        (classify (if (= (length depths) (length (remove-duplicates depths)))
+                      :different-depths
+                      :equal-depths))
+        (check)
+        (loop for (change number depth) in changes
+              for brick = (nth (mod number (length bricks)) bricks)
+              do (ecase change
+                   (:depth (setf (clim3:depth brick) depth))
+                   (:first (setf bricks (cons brick (remove brick bricks))
+                                 (clim3:children stack) bricks)))
+                 (check))))))
