@@ -1,8 +1,9 @@
 (cl:in-package #:clim3-properties)
 
-;;; Zones that are scaled. The reference knows a single rule: a pixel shows a
-;;; zone, and the pointer is in a zone, if and only if the center of the pixel is
-;;; in the exact rectangle of the zone and of all zones around it.
+;;; Zones that are scaled. The reference has one rule for the pointer: it is in a
+;;; zone if and only if the center of its pixel is in the exact rectangle of the
+;;; zone and of all zones around it. A pixel shows the zones for which this is true,
+;;; and in addition, a zone that is visible has at least one pixel.
 
 (defparameter *scale-factors* '(1 5/4 3/2 2 3 1/2 3/4 7/3 11/10))
 
@@ -55,18 +56,67 @@ of its parent, and with the position of the point in the zone."
              (map-zones-at-point function child (/ hpos factor) (/ vpos factor)))
            zone))))))
 
+;;; An extent is an exact interval and a list of pixels, in one direction.
+
+(defun pixels-with-centers (start end pixels)
+  (remove-if-not (lambda (pixel) (and (<= start (+ pixel 1/2)) (< (+ pixel 1/2) end)))
+                 pixels))
+
+(defun inner-extent (outer start size)
+  "The part of the extent OUTER that is between START and START + SIZE, or NIL."
+  (destructuring-bind (outer-start outer-end pixels) outer
+    (let* ((end (+ start size))
+           (visible-start (max start outer-start))
+           (visible-end (min end outer-end))
+           (inside (pixels-with-centers start end pixels))
+           (nowhere (loop for pixel from (1- (floor start)) to (ceiling end) collect pixel)))
+      (cond (inside (list visible-start visible-end inside))
+            ((or (>= visible-start visible-end)
+                 (and (pixels-with-centers start end nowhere)
+                      (pixels-with-centers outer-start outer-end pixels)))
+             nil)
+            (t
+             (let ((middle (/ (+ visible-start visible-end) 2)))
+               (flet ((distance (pixel) (abs (- (+ pixel 1/2) middle))))
+                 (list visible-start visible-end
+                       (list (reduce (lambda (a b) (if (<= (distance b) (distance a)) b a))
+                                     pixels))))))))))
+
+(defun children-to-paint (zone scale)
+  "The children of ZONE from bottom to top, but those that are thinner than a pixel
+come last if they have no depth."
+  (let ((children '()))
+    (when (typep zone 'clim3-ext:compound-mixin)
+      (clim3-ext:map-over-children-bottom-to-top (lambda (child) (push child children))
+                                                 zone))
+    (setf children (nreverse children))
+    (if (typep zone 'clim3-ext:child-depth-insignificant-mixin)
+        (stable-sort children #'<
+                     :key (lambda (child)
+                            (if (< (* scale (min (clim3:width child) (clim3:height child))) 1)
+                                1 0)))
+        children)))
+
 (defun render-by-centers (zone width height)
   (let ((pixels (white-pixels width height)))
-    (dotimes (row height pixels)
-      (dotimes (column width)
-        (map-zones-at-point
-         (lambda (zone hpos vpos)
-           (declare (ignore hpos vpos))
-           (let ((paint (reference-paint zone 0 0)))
-             (when paint
-               (setf (aref pixels row column)
-                     (funcall paint row column (aref pixels row column))))))
-         zone (+ column 1/2) (+ row 1/2))))))
+    (labels ((all (size) (list 0 size (loop for pixel below size collect pixel)))
+             (paint (zone scale hpos vpos columns rows)
+               (let* ((hpos (+ hpos (* scale (clim3:hpos zone))))
+                      (vpos (+ vpos (* scale (clim3:vpos zone))))
+                      (columns (inner-extent columns hpos (* scale (clim3:width zone))))
+                      (rows (inner-extent rows vpos (* scale (clim3:height zone))))
+                      (paint (reference-paint zone 0 0))
+                      (child-scale (* scale (factor-below zone))))
+                 (when (and columns rows)
+                   (when paint
+                     (dolist (row (third rows))
+                       (dolist (column (third columns))
+                         (setf (aref pixels row column)
+                               (funcall paint row column (aref pixels row column))))))
+                   (dolist (child (children-to-paint zone child-scale))
+                     (paint child child-scale hpos vpos columns rows))))))
+      (paint zone 1 0 0 (all width) (all height)))
+    pixels))
 
 (defproperty scaled.pixels-belong-to-the-zone-at-their-center
     ((descriptor (gen-scaled-hierarchy))
@@ -492,6 +542,97 @@ of its parent, and with the position of the point in the zone."
     (5am:is (null (first-difference
                    (window-pixels (clim3:image image) 40 32)
                    (window-pixels (clim3:scaled 4 (clim3:image image :width 10)) 40 32))))))
+
+;;; Lines, frames and marks that are thinner than a pixel do not vanish, and all
+;;; lines of the same kind have the same thickness.
+
+(define-generator gen-small-factor () (lambda (value) (typep value '(rational (0) 1)))
+  (gen-member 1/2 3/4 2/3 9/10 1/3 1))
+
+(defun runs-of (color pixels row vertical-p)
+  "The lengths of the runs of COLOR in a row, or in a column, of PIXELS."
+  (loop with runs = '() with length = 0
+        for index from 0 below (array-dimension pixels (if vertical-p 0 1))
+        for pixel = (if vertical-p (aref pixels index row) (aref pixels row index))
+        do (cond ((= pixel color) (incf length))
+                 ((plusp length) (push length runs) (setf length 0)))
+        finally (when (plusp length) (push length runs))
+                (return (nreverse runs))))
+
+(defproperty scaled.thin-lines-do-not-vanish
+    ((factor (gen-small-factor)) (gaps (list (gen-integer-in 7 15) :min-length 1 :max-length 8))
+     (hpos (gen-integer-in 0 3)) (vertical-p (gen-boolean))
+     (kind (gen-member :box :table :bboard)))
+    (:suite :clim3.properties.scaled)
+  (flet ((bar (size ink)
+           (if vertical-p
+               (clim3:brick 30 size (clim3:opaque ink))
+               (clim3:brick size 30 (clim3:opaque ink)))))
+    (let* ((bars (loop for gap in gaps
+                       collect (bar 1 clim3:+black+)
+                       collect (bar gap clim3:+green+)))
+           (zone (ecase kind
+                   (:box (if vertical-p (clim3:vbox bars) (clim3:hbox bars)))
+                   (:table (clim3:table (if vertical-p (mapcar #'list bars) (list bars))
+                                        :hspacing 0 :vspacing 0))
+                   (:bboard
+                    (clim3:bboard
+                     (loop with place = 0
+                           for bar in bars
+                           for size in (loop for gap in gaps collect 1 collect gap)
+                           collect (if vertical-p
+                                       (clim3:at 0 place bar)
+                                       (clim3:at place 0 bar))
+                           do (incf place size))))))
+           (pixels (window-pixels
+                    (clim3:scaled factor (clim3:bboard* (clim3:at hpos hpos zone)))
+                    150 150)))
+      (unless (eq kind :bboard)
+        (holds (equal (runs-of 0 pixels 8 vertical-p)
+                      (make-list (length gaps) :initial-element 1))))
+      (holds (every (lambda (length) (= length 1)) (runs-of 0 pixels 8 vertical-p))))))
+
+(defproperty scaled.frames-have-four-sides
+    ((factor (gen-small-factor)) (hpos (gen-integer-in 0 5)) (vpos (gen-integer-in 0 5))
+     (width (gen-integer-in 9 40)) (height (gen-integer-in 9 40))
+     (kind (gen-member :outline :mark)))
+    (:suite :clim3.properties.scaled)
+  (let* ((width (if (eq kind :mark) 13 width))
+         (height (if (eq kind :mark) 13 height))
+         (color (clim3-gadgets:outline-color clim3-gadgets:*theme*))
+         (frame (ecase kind
+                  (:outline (clim3-gadgets:outline :thickness 1))
+                  (:mark (make-instance 'clim3-gadgets-default::check-mark
+                                        :gadget (clim3-gadgets:toggle "a")))))
+         (pixels (window-pixels
+                  (clim3:scaled factor (clim3:bboard* (clim3:at hpos vpos
+                                                                (clim3:brick width height frame))))
+                  60 60))
+         (word (reference-pixel color)))
+    (flet ((middle (place size) (floor (* factor (+ place (/ size 2))))))
+      (holds (equal '(1 1) (runs-of word pixels (middle vpos height) nil)))
+      (holds (equal '(1 1) (runs-of word pixels (middle hpos width) t))))))
+
+;;; A line just outside a view is not visible.
+(defproperty scaled.thin-lines-stay-in-their-view
+    ((factor (gen-small-factor)) (size (gen-integer-in 5 40)) (distance (gen-integer-in 0 3)))
+    (:suite :clim3.properties.scaled)
+  (flet ((shown-p (place)
+           (not (blank-p
+                 (window-pixels
+                  (clim3:scaled
+                   factor
+                   (clim3:bboard*
+                    (clim3:at 3 3 (clim3:brick
+                                   20 size
+                                   (clim3:bboard*
+                                    (clim3:at 0 place
+                                              (clim3:brick 20 1 (clim3:opaque clim3:+black+))))))))
+                  60 60)))))
+    (holds (shown-p (1- size)))
+    (holds (shown-p 0))
+    (holds (not (shown-p (+ size distance))))
+    (holds (not (shown-p (- -1 distance))))))
 
 ;;; A child never gets more than the largest size that it can have only because
 ;;; sizes are integers.

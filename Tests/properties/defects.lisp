@@ -1132,3 +1132,17 @@
   (lambda (old new)
     (or (/= (clim3-ext:scale old) (clim3-ext:scale new))
         (call-original old new))))
+
+(define-planted-defect scaled.thin-areas-get-no-pixel
+    (:suite :clim3.properties.scaled :function clim3-port::without-pixels-p)
+  (constantly nil))
+
+(define-planted-defect scaled.thin-zones-are-painted-over
+    (:suite :clim3.properties.scaled :function clim3-paint::thin-p)
+  (constantly nil))
+
+(define-planted-defect scaled.lines-outside-a-view-are-visible
+    (:suite :clim3.properties.scaled :function clim3-port::clip-extent)
+  (lambda (start end clip-start clip-end exact-start exact-end)
+    (declare (ignore exact-start exact-end))
+    (call-original start end clip-start clip-end (1- clip-start) (1+ clip-end))))

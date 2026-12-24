@@ -19,6 +19,7 @@
    #:call-with-clipped-area
    #:edge #:edge-position
    #:call-in-pixels
+   #:call-with-pixel-area
    #:with-root
    #:covering-units
    #:scale-place

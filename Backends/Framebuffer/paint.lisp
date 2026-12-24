@@ -281,9 +281,14 @@
 	 (paint-mask-pixels *pixel-array* mask ink))))
 
 (defmethod clim3-ext:paint-mask ((port framebuffer-port) mask ink)
-  (let ((mask (if (= clim3-ext:*scale* 1) mask (scaled-mask port mask))))
-    (unless (null mask)
-      (paint-mask-in-pixels mask ink))))
+  (if (= clim3-ext:*scale* 1)
+      (paint-mask-in-pixels mask ink)
+      (call-with-pixel-area
+       (lambda (width height)
+	 (let ((mask (scaled-mask port mask width height)))
+	   (unless (null mask)
+	     (paint-mask-in-pixels mask ink))))
+       (array-dimension mask 1) (array-dimension mask 0))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -304,33 +309,29 @@
 ;;; forgotten.
 (defparameter *maximum-scaled-pixels* (expt 2 24))
 
-;;; Return the image that shows PIXELS in an area of WIDTH by HEIGHT units at
-;;; the origin, with as many pixels as this area has, or NIL if it has none.
+;;; Return an image of WIDTH by HEIGHT pixels that shows PIXELS, or NIL if
+;;; there is nothing to show.
 (defun scaled-image (port pixels width height)
-  (flet ((size (start size)
-	   (- (edge (+ start (* clim3-ext:*scale* size))) (edge start))))
-    (let ((width (size *hpos* width))
-	  (height (size *vpos* height)))
-      (cond ((or (zerop width) (zerop height)
-		 (zerop (array-total-size pixels)))
-	     nil)
-	    ((equal (array-dimensions pixels) (list height width))
-	     pixels)
-	    (t
-	     (let ((table (scaled-images port))
-		   (key (list* width height (clim3-color:image-key pixels))))
-	       (or (gethash key table)
-		   (progn
-		     (when (> (loop for image being the hash-values of table
-				    sum (array-total-size image))
-			      *maximum-scaled-pixels*)
-		       (clrhash table))
-		     (setf (gethash key table)
-			   (clim3-color:scale-image-array
-			    pixels width height))))))))))
+  (cond ((or (zerop width) (zerop height)
+	     (zerop (array-total-size pixels)))
+	 nil)
+	((equal (array-dimensions pixels) (list height width))
+	 pixels)
+	(t
+	 (let ((table (scaled-images port))
+	       (key (list* width height (clim3-color:image-key pixels))))
+	   (or (gethash key table)
+	       (progn
+		 (when (> (loop for image being the hash-values of table
+				sum (array-total-size image))
+			  *maximum-scaled-pixels*)
+		   (clrhash table))
+		 (setf (gethash key table)
+		       (clim3-color:scale-image-array
+			pixels width height))))))))
 
-;;; Return a mask for pixels, or NIL if there are none.
-(defun scaled-mask (port mask)
+;;; Return a mask of WIDTH by HEIGHT pixels that looks like MASK, or NIL.
+(defun scaled-mask (port mask new-width new-height)
   (destructuring-bind (height width) (array-dimensions mask)
     (let ((image (make-array (list height width)
 			     :element-type '(unsigned-byte 32))))
@@ -338,7 +339,7 @@
 	(dotimes (column width)
 	  (setf (aref image row column)
 		(ash (round (* 255 (mask-opacity mask row column))) 24))))
-      (let ((scaled (scaled-image port image width height)))
+      (let ((scaled (scaled-image port image new-width new-height)))
 	(if (null scaled)
 	    nil
 	    (let ((result (make-array (array-dimensions scaled)
@@ -350,9 +351,12 @@
 (defmethod clim3-ext:paint-image
     ((port framebuffer-port) pixels
      &key (width (array-dimension pixels 1)) (height (array-dimension pixels 0)))
-  (let ((image (scaled-image port pixels width height)))
-    (unless (null image)
-      (call-in-pixels (lambda () (paint-image-pixels image))))))
+  (call-with-pixel-area
+   (lambda (width height)
+     (let ((image (scaled-image port pixels width height)))
+       (unless (null image)
+	 (paint-image-pixels image))))
+   width height))
 
 (defun paint-image-pixels (pixels)
   (let ((hstart (max *hstart* *hpos*))

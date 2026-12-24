@@ -7,7 +7,7 @@
 		#:*zone-hpos* #:*zone-vpos*
 		#:call-with-clipped-area #:with-entire-array
 		#:layout-visible-zones #:connected-port
-		#:edge #:call-in-pixels #:with-root #:covering-units
+		#:edge #:call-with-pixel-area #:with-root #:covering-units
 		#:scale-place #:unit-position)
   (:export
    #:framebuffer-port

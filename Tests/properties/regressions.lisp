@@ -1115,3 +1115,21 @@
 
 (define-regression update.a-drag-goes-on-inside-a-scaled-zone.pin-1
   update.a-drag-goes-on-inside-a-scaled-zone ((90 4 1) (120 1 2)) 1 3)
+
+(define-regression scaled.thin-lines-do-not-vanish.box
+  scaled.thin-lines-do-not-vanish 1/2 (7 7 8 9) 0 t :box)
+
+(define-regression scaled.thin-lines-do-not-vanish.table
+  scaled.thin-lines-do-not-vanish 3/4 (7 8 7 9) 1 nil :table)
+
+(define-regression scaled.frames-have-four-sides.outline
+  scaled.frames-have-four-sides 1/2 1 1 20 21 :outline)
+
+(define-regression scaled.frames-have-four-sides.mark
+  scaled.frames-have-four-sides 1/2 1 0 13 13 :mark)
+
+(define-regression scaled.thin-lines-stay-in-their-view.pin-1
+  scaled.thin-lines-stay-in-their-view 1/2 7 0)
+
+(define-regression scaled.thin-lines-stay-in-their-view.pin-2
+  scaled.thin-lines-stay-in-their-view 1/2 8 0)

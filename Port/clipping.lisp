@@ -21,6 +21,12 @@
 (defparameter *hend* 0)
 (defparameter *vend* 0)
 
+;;; The clipping region before its edges were rounded.
+(defparameter *exact-hstart* 0)
+(defparameter *exact-vstart* 0)
+(defparameter *exact-hend* 0)
+(defparameter *exact-vend* 0)
+
 ;;; The position of the innermost zone being painted.  Unlike the origin,
 ;;; it is not changed by CALL-WITH-AREA and CALL-WITH-POSITION.
 (defparameter *zone-hpos* 0)
@@ -54,23 +60,57 @@
       position
       (edge-position clim3:*port* position)))
 
+(defun without-pixels-p (start end)
+  (= (edge start) (edge end)))
+
+;;; Clip the extent of an area from START to END, in one direction.  The
+;;; clipping region goes from CLIP-START to CLIP-END in pixels, and from
+;;; EXACT-START to EXACT-END before it was rounded.  Return the new values of
+;;; these four.
+;;;
+;;; When something is made smaller, an area can be so thin that it contains
+;;; no center of a pixel.  If some of it is visible, then it gets the pixel
+;;; that its middle is in, or else some of the lines of a table or some sides
+;;; of a frame would vanish and others would not.  This pixel is always
+;;; inside the clipping region.
+(defun clip-extent (start end clip-start clip-end exact-start exact-end)
+  (let ((new-start (max clip-start (edge start)))
+	(new-end (min clip-end (edge end)))
+	(new-exact-start (max exact-start start))
+	(new-exact-end (min exact-end end)))
+    (when (and (>= new-start new-end)
+	       (< new-exact-start new-exact-end)
+	       (< clip-start clip-end)
+	       (or (without-pixels-p start end)
+		   (without-pixels-p exact-start exact-end)))
+      (let ((middle (values (floor (+ new-exact-start new-exact-end) 2))))
+	(setf new-start (max clip-start (min (1- clip-end) middle)))
+	(setf new-end (1+ new-start))))
+    (values new-start new-end new-exact-start new-exact-end)))
+
 (defun call-with-clipped-area (thunk hpos vpos width height)
   (let* ((scale clim3-ext:*scale*)
 	 (new-hpos (+ *hpos* (* scale hpos)))
-	 (new-vpos (+ *vpos* (* scale vpos)))
-	 (new-hstart (max *hstart* (edge new-hpos)))
-	 (new-vstart (max *vstart* (edge new-vpos)))
-	 (new-hend (min *hend* (edge (+ new-hpos (* scale width)))))
-	 (new-vend (min *vend* (edge (+ new-vpos (* scale height))))))
-    (when (and (< new-hstart new-hend)
-	       (< new-vstart new-vend))
-      (let ((*vpos* new-vpos)
-	    (*hpos* new-hpos)
-	    (*hstart* new-hstart)
-	    (*vstart* new-vstart)
-	    (*hend* new-hend)
-	    (*vend* new-vend))
-	(funcall thunk)))))
+	 (new-vpos (+ *vpos* (* scale vpos))))
+    (multiple-value-bind (hstart hend exact-hstart exact-hend)
+	(clip-extent new-hpos (+ new-hpos (* scale width))
+		     *hstart* *hend* *exact-hstart* *exact-hend*)
+      (when (< hstart hend)
+	(multiple-value-bind (vstart vend exact-vstart exact-vend)
+	    (clip-extent new-vpos (+ new-vpos (* scale height))
+			 *vstart* *vend* *exact-vstart* *exact-vend*)
+	  (when (< vstart vend)
+	    (let ((*hpos* new-hpos)
+		  (*vpos* new-vpos)
+		  (*hstart* hstart)
+		  (*vstart* vstart)
+		  (*hend* hend)
+		  (*vend* vend)
+		  (*exact-hstart* exact-hstart)
+		  (*exact-vstart* exact-vstart)
+		  (*exact-hend* exact-hend)
+		  (*exact-vend* exact-vend))
+	      (funcall thunk))))))))
 
 (defmethod clim3-ext:call-with-zone ((port clipping-port) thunk zone)
   (let ((*zone-hpos* (+ *hpos* (* clim3-ext:*scale* (clim3:hpos zone))))
@@ -102,14 +142,36 @@
 	(clim3-ext:*scale* 1))
     (funcall thunk)))
 
+;;; Return the first pixel of an extent of SIZE units that starts at START,
+;;; and the number of its pixels.  CLIP-START is the start of the clipping
+;;; region, which is inside the extent.
+(defun extent-in-pixels (start size clip-start)
+  (let ((end (+ start (* clim3-ext:*scale* size))))
+    (if (and (plusp size) (without-pixels-p start end))
+	(values clip-start 1)
+	(values (edge start) (values (round (- (edge end) (edge start))))))))
+
+;;; Call FUNCTION with the size in pixels of the area at the origin that has
+;;; the size WIDTH, HEIGHT in units.  The area is clipped, and the origin is
+;;; its first pixel.  Do not call FUNCTION if nothing of it is visible.
+(defun call-with-pixel-area (function width height)
+  (call-with-clipped-area
+   (lambda ()
+     (multiple-value-bind (hpos width) (extent-in-pixels *hpos* width *hstart*)
+       (multiple-value-bind (vpos height)
+	   (extent-in-pixels *vpos* height *vstart*)
+	 (let ((*hpos* hpos)
+	       (*vpos* vpos))
+	   (funcall function width height)))))
+   0 0 width height))
+
 (defmethod clim3-ext:call-with-pixels
     ((port clipping-port) function width height)
-  (flet ((size (start size)
-	   (values (round (- (edge (+ start (* clim3-ext:*scale* size)))
-			     (edge start))))))
-    (let ((width (size *hpos* width))
-	  (height (size *vpos* height)))
-      (call-in-pixels (lambda () (funcall function width height))))))
+  (call-with-pixel-area
+   (lambda (width height)
+     (let ((clim3-ext:*scale* 1))
+       (funcall function width height)))
+   width height))
 
 ;;; Evaluate BODY in order to lay out or to paint ZONE, which is a root.
 (defmacro with-root ((zone) &body body)
@@ -120,14 +182,18 @@
 ;;; The area that is painted has its upper-left corner at 0, 0.  WIDTH and
 ;;; HEIGHT are in pixels.
 (defmacro with-entire-array ((width height) &body body)
-  `(let ((*hpos* 0)
-	 (*vpos* 0)
-	 (*zone-hpos* 0)
-	 (*zone-vpos* 0)
-	 (*hstart* 0)
-	 (*vstart* 0)
-	 (*hend* ,width)
-	 (*vend* ,height))
+  `(let* ((*hpos* 0)
+	  (*vpos* 0)
+	  (*zone-hpos* 0)
+	  (*zone-vpos* 0)
+	  (*hstart* 0)
+	  (*vstart* 0)
+	  (*hend* ,width)
+	  (*vend* ,height)
+	  (*exact-hstart* 0)
+	  (*exact-vstart* 0)
+	  (*exact-hend* *hend*)
+	  (*exact-vend* *vend*))
      ,@body))
 
 ;;; Return the number of units that it takes to cover PIXELS pixels.
