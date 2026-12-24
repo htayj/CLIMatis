@@ -76,22 +76,6 @@
 (defun find-zone-entry (port zone)
   (find zone (zone-entries port) :key #'zone :test #'eq))
 
-(defmethod clim3-ext:notify-child-hsprawl-changed
-    (zone (port framebuffer-port))
-  nil)
-
-(defmethod clim3-ext:notify-child-vsprawl-changed
-    (zone (port framebuffer-port))
-  nil)
-
-(defmethod clim3-ext:notify-child-position-changed
-    (zone (port framebuffer-port))
-  nil)
-
-(defmethod clim3-ext:notify-child-depth-changed
-    (zone (port framebuffer-port))
-  nil)
-
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
 ;;; A skeleton of the visible zone hierarchy.
@@ -173,29 +157,6 @@
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
 ;;; Updating a window.
-
-(defmacro with-entire-array ((width height) &body body)
-  `(let ((*hpos* 0)
-	 (*vpos* 0)
-	 (*zone-hpos* 0)
-	 (*zone-vpos* 0)
-	 (*hstart* 0)
-	 (*vstart* 0)
-	 (*hend* ,width)
-	 (*vend* ,height))
-     ,@body))
-
-(defun layout-visible-zones (zone width height)
-  (labels ((aux (zone)
-	     (when (typep zone 'clim3-ext:compound-mixin)
-	       (clim3-ext:impose-child-layouts zone)
-	       (clim3-ext:map-over-children
-		(lambda (child)
-		  (clim3:with-zone child
-		    (aux child)))
-		zone))))
-    (with-entire-array (width height)
-      (aux zone))))
 
 (defun paint-visible-area (zone pixel-array &optional (background #xffffff))
   (let ((height (array-dimension pixel-array 0))
@@ -342,17 +303,6 @@
     (clim3:disconnect zone port)
     (abort)))
 
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;;;
-;;; Fonts.  All framebuffer ports have the same font families.
-
-(defmethod clim3-ext:text-style-font ((port framebuffer-port) text-style)
-  (clim3-fonts:text-style-to-font text-style))
-
-(defmethod clim3-ext:register-font-family
-    ((port framebuffer-port) name &key files generic)
-  (clim3-fonts:register-font-family name :files files :generic generic))
-
 ;;; Close the connection to the display server, if there is one.  No zone
 ;;; is connected to PORT any more.
 (defgeneric close-port (port))
@@ -393,32 +343,6 @@
       (loop for zone in zones
 	    do (signal 'clim3:close-requested :zone zone :port port))
       (abort))))
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;;;
-;;; Text dimensions.
-
-(defmethod clim3:text-style-ascent ((port framebuffer-port) text-style)
-  (clim3-fonts:ascent (clim3-ext:text-style-font port text-style)))
-
-(defmethod clim3:text-style-descent ((port framebuffer-port) text-style)
-  (clim3-fonts:descent (clim3-ext:text-style-font port text-style)))
-
-(defmethod clim3:text-positions ((port framebuffer-port) text-style string)
-  (clim3-fonts:text-positions
-   (clim3-ext:text-style-font port text-style) string))
-
-(defmethod clim3:text-ink-extents ((port framebuffer-port) text-style string)
-  (clim3-fonts:text-ink-extents
-   (clim3-ext:text-style-font port text-style) string))
-
-(defmethod clim3:text-width ((port framebuffer-port) text-style string)
-  (clim3-fonts:text-width (clim3-ext:text-style-font port text-style) string))
-
-(defmethod clim3:text-prefix-length
-    ((port framebuffer-port) text-style string width)
-  (clim3-fonts:text-prefix-length
-   (clim3-ext:text-style-font port text-style) string width))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;

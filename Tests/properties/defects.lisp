@@ -176,7 +176,7 @@
 
 (define-planted-defect tiles.copies-stay-where-the-window-is
     (:suite :clim3.properties.tiles
-     :method (clim3-ext:call-with-zone (clim3-framebuffer:framebuffer-port t t)))
+     :method (clim3-ext:call-with-zone (clim3-port:clipping-port t t)))
   (lambda (port thunk zone)
     (let ((hpos clim3-framebuffer::*zone-hpos*)
           (vpos clim3-framebuffer::*zone-vpos*))

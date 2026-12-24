@@ -4,12 +4,12 @@
   :depends-on (:climatis-packages
 	       :clim3-port :clim3-zone :clim3-layout :clim3-graphics
 	       :clim3-paint :clim3-color :clim3-input :clim3-text-style
-	       :clim3-text :clim3-rendering :clim3-fonts
+	       :clim3-text :clim3-rendering :clim3-fonts :clim3-font-port
 	       :clim3-truetype :camfer :bordeaux-threads)
   :serial t
   :components
   ((:file "packages")
-   (:file "clipping")
+   (:file "framebuffer-port")
    (:file "paint")
    (:file "port")
    (:file "pixels")

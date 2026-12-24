@@ -59,14 +59,6 @@
       (setf (zone-entries port) (remove entry (zone-entries port)))
       (setf (clim3-ext:parent zone) nil))))
 
-;;; Return the port that the hierarchy that ZONE belongs to is connected
-;;; to, or NIL.  The client of a zone does not tell, because a zone keeps
-;;; it when it is disconnected.
-(defun connected-port (zone)
-  (loop for parent = zone then (clim3-ext:parent parent)
-	while (clim3:zone-p parent)
-	finally (return parent)))
-
 ;;; Return an array of the kind that the function IMAGE accepts, with the
 ;;; pixels that ZONE paints.  Where ZONE paints nothing, the image is
 ;;; transparent.

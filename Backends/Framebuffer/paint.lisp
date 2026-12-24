@@ -260,25 +260,6 @@
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
-;;; Paint text
-
-(defun font-instance-paint-text (port text font ink)
-  (let ((ascent (clim3-fonts:ascent font)))
-    (clim3-fonts:map-over-glyphs
-     (lambda (glyph origin pen)
-       (declare (ignore pen))
-       (clim3:with-position ((+ origin (clim3-fonts:glyph-x-offset glyph))
-			     (+ ascent (clim3-fonts:glyph-y-offset glyph)))
-	 (clim3-ext:paint-mask port (clim3-fonts:glyph-mask glyph) ink)))
-     font text)))
-
-(defmethod clim3-ext:paint-text
-    ((port framebuffer-port) text text-style ink)
-  (font-instance-paint-text
-   port text (clim3-ext:text-style-font port text-style) ink))
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;;;
 ;;; Paint the inside of an outline.
 
 ;;; Paint one row of pixels, using the opacities that are in the vector
