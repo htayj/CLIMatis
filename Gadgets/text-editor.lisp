@@ -24,9 +24,16 @@
 ;;; This scroll zone has the natural size that the client gave the editor.
 ;;; Its child is at least as wide as the view, so that the end of a line
 ;;; that is selected can be shown as such.
+;;;
+;;; When the size or the scale of the view changes, the next layout moves the
+;;; rows so that the caret is still visible.  It does not do that if the user
+;;; was looking at another part of the text.
 
 (defclass text-view (clim3:scroll)
-  ((%control :initarg :control :reader control))
+  ((%control :initarg :control :reader control)
+   ;; What the view showed before the first change since the last layout:
+   ;; :CARET, :OTHER-TEXT, or NIL if nothing has changed.
+   (%shown-before :initform nil :accessor shown-before))
   (:default-initargs :hsprawl nil :vsprawl nil))
 
 (defmethod clim3-ext:compute-hsprawl ((zone text-view))
@@ -57,7 +64,27 @@
 
 (defmethod (setf clim3-ext:scale) :before (new-scale (zone text-view))
   (declare (ignore new-scale))
+  (note-what-is-shown zone)
   (forget-natural-size zone))
+
+(defmethod (setf clim3-ext:width) :before (new-width (zone text-view))
+  (unless (= new-width (clim3:width zone))
+    (note-what-is-shown zone)))
+
+(defmethod (setf clim3-ext:height) :before (new-height (zone text-view))
+  (unless (= new-height (clim3:height zone))
+    (note-what-is-shown zone)))
+
+;;; What the view showed before does not matter after it has been moved.
+(defmethod clim3:scroll-to :around ((zone text-view) hpos vpos)
+  (declare (ignore hpos vpos))
+  (flet ((place ()
+	   (list (clim3-ext:scroll-position zone :horizontal)
+		 (clim3-ext:scroll-position zone :vertical))))
+    (let ((old-place (place)))
+      (multiple-value-prog1 (call-next-method)
+	(unless (equal old-place (place))
+	  (setf (shown-before zone) nil))))))
 
 (defmethod clim3-ext:impose-child-layouts ((zone text-view))
   (let ((rows (clim3:children zone)))
@@ -65,6 +92,10 @@
     (clim3-ext:ensure-vsprawl-valid rows)
     (multiple-value-bind (width height) (clim3:natural-size rows)
       (clim3-ext:impose-size rows (max width (clim3:width zone)) height))
+    (when (eq (shiftf (shown-before zone) nil) :caret)
+      (multiple-value-bind (hpos vpos) (revealing-place (control zone))
+	(setf (clim3-ext:hpos rows) (- hpos))
+	(setf (clim3-ext:vpos rows) (- vpos))))
     (clim3-layout::limit-child-position zone rows)))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -211,23 +242,51 @@
 	    *caret-width*
 	    (control-line-height control))))
 
+;;; Return the scroll positions for which POSITION, or the caret if that is
+;;; NIL, is visible.
+(defun revealing-place (control &optional position)
+  (let ((view (view-zone control)))
+    (multiple-value-bind (hpos vpos width height)
+	(if (null position)
+	    (caret-area control)
+	    (position-area control position))
+      (let ((top (+ vpos (* height (car (or position
+					    (caret-position control)))))))
+	(values (position-showing (clim3-ext:scroll-position view :horizontal)
+				  (- hpos *text-margin*)
+				  (+ hpos width *text-margin*)
+				  (clim3:width view))
+		(position-showing (clim3-ext:scroll-position view :vertical)
+				  top (+ top height) (clim3:height view)))))))
+
 (defmethod reveal-caret ((control text-editor) &optional position)
   (unless (null (clim3-ext:client control))
-    (let ((view (view-zone control)))
-      (multiple-value-bind (hpos vpos width height)
-	  (if (null position)
-	      (caret-area control)
-	      (position-area control position))
-	(let ((top (+ vpos (* height (car (or position
-					      (caret-position control)))))))
-	  (clim3:scroll-to
-	   view
-	   (position-showing (clim3-ext:scroll-position view :horizontal)
-			     (- hpos *text-margin*)
-			     (+ hpos width *text-margin*)
-			     (clim3:width view))
-	   (position-showing (clim3-ext:scroll-position view :vertical)
-			     top (+ top height) (clim3:height view))))))))
+    (let* ((view (view-zone control))
+	   (changed-p (shown-before view)))
+      (multiple-value-call #'clim3:scroll-to
+	view (revealing-place control position))
+      ;; The next layout can give the view another size.
+      (when (and changed-p (null position))
+	(setf (shown-before view) :caret)))))
+
+;;; Return true if at least a part of the caret is in the view.  The line of
+;;; the caret still has its old scale when the one of the view changes.
+(defun caret-in-view-p (control)
+  (let ((view (view-zone control))
+	(rows (rows control))
+	(number (car (caret-position control))))
+    (clim3-ext:with-scale-of ((find-line control number))
+      (multiple-value-bind (hpos vpos width height) (caret-area control)
+	(let ((left (+ hpos (clim3:hpos rows)))
+	      (top (+ vpos (* number height) (clim3:vpos rows))))
+	  (and (< (- width) left (clim3:width view))
+	       (< (- height) top (clim3:height view))))))))
+
+(defun note-what-is-shown (view)
+  (unless (or (shown-before view)
+	      (null (clim3-ext:client view)))
+    (setf (shown-before view)
+	  (if (caret-in-view-p (control view)) :caret :other-text))))
 
 ;;; Move the caret by COUNT lines.  It goes to the column that is closest
 ;;; to the horizontal position that it had at first, because characters do

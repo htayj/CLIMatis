@@ -1377,6 +1377,14 @@
     (declare (ignore position))
     (call-original control)))
 
+(define-planted-defect editors.a-smaller-view-loses-the-caret
+    (:suite :clim3.properties.editors :function clim3-gadgets::note-what-is-shown)
+  (constantly nil))
+
+(define-planted-defect editors.a-smaller-view-goes-back-to-the-caret
+    (:suite :clim3.properties.editors :function clim3-gadgets::caret-in-view-p)
+  (constantly t))
+
 (define-planted-defect fields.every-update-sets-the-value
     (:suite :clim3.properties.fields :function clim3-gadgets::take-value)
   (lambda (control)

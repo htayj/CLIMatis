@@ -1338,6 +1338,21 @@
 (define-regression editors.match-the-model.growing-line
   editors.match-the-model "aaaaaaaaaa" ((:type 0) (:command :end-of-line nil)))
 
+(define-regression editors.a-visible-caret-stays-visible.lower-window
+  editors.a-visible-caret-stays-visible 20 1 ((:key (:end :control)) (:size 200 60)))
+
+(define-regression editors.a-visible-caret-stays-visible.narrower-window
+  editors.a-visible-caret-stays-visible 1 20 ((:key (:end)) (:size 100 120)))
+
+(define-regression editors.a-visible-caret-stays-visible.larger-scale
+  editors.a-visible-caret-stays-visible 20 1 ((:key (:end :control)) (:scale 2)))
+
+(define-regression editors.a-visible-caret-stays-visible.scrolled-away
+  editors.a-visible-caret-stays-visible 25 1 ((:wheel 0 8) (:size 200 60)))
+
+(define-regression editors.a-visible-caret-stays-visible.key-before-the-layout
+  editors.a-visible-caret-stays-visible 25 1 ((:wheel 0 8) (:scale-and-key 2 (:down))))
+
 (define-regression fields.keep-their-state-during-updates.deaf-client
   fields.keep-their-state-during-updates nil :deaf 1 ((:type 0)))
 
