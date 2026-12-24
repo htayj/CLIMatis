@@ -30,10 +30,6 @@ been established, so they might not be possible or practical.
 \item Currently we have \code{impose-size} and \code{natural-size}.
   Add functions \code{natural-width} and \code{natural-height}.
 
-\item Implement the \code{htree} zone, the horizontal analogue of the
-  \code{vtree} zone.  The symbol is exported from the \code{clim3}
-  package, but nothing is defined for it.
-
 \item Make the scrollbar gadgets handle input, so that the scrollee
   can be moved by dragging the bar and by using the scroll wheel.
 
@@ -41,9 +37,6 @@ been established, so they might not be possible or practical.
   layouts of the children are valid, so that
   \code{ensure-child-layouts-valid} does not have to impose the
   layouts every time.
-
-\item Supply methods on \code{text-ascent} and \code{text-descent}
-  for framebuffer ports.
 
 \item Signal \code{close-requested} in the CLX backend, and supply
   keyword symbols for the keys that do not correspond to a character.
@@ -190,23 +183,23 @@ ordinary applications can not be written.
 \subsection{Text}
 
 \begin{itemize}
-\item \emph{Essential.}  Text output with a cursor, line breaking,
-  margins, and wrapping, i.e., the equivalent of the extended output
-  streams of \climtwo{}, so that the standard \cl{} output functions
-  can be used to create zones.
-\item Merging of text styles, a default text style, and text styles
-  that are independent of the foundry.
-\item Formatting of tables, item lists, and graphs, and filled and
-  indented output.  The \code{grid} zone provides the layout for
-  tables.
+\item \emph{Essential.}  Extended text output with automatic line
+  breaking, margins, wrapping, and arbitrary cursor positioning
+  (\code{transcript} and \code{make-text-output-stream}
+  \seechap{chap-text-streams} already let standard \cl{} output
+  functions create zones without wrapping).
+\item Stream-level formatting of tables, item lists, and graphs, and
+  filled and indented output.  The \code{table} and \code{item-list}
+  zones provide layout for tables and item lists.
 \end{itemize}
 
 \subsection{Input}
 
 \begin{itemize}
-\item \emph{Essential.}  Text input: an input editor, a text field,
-  and a text editor gadget.  There is currently no way for the user
-  to type a string.
+\item \emph{Essential.}  Interactive text input zones and gadgets: an
+  input-editing stream/zone, a text field, and a text editor gadget
+  (the headless editing core now exists in \code{clim3-edit}
+  \seechap{chap-editing}).
 \item \emph{Essential.}  Keyboard focus.  There is a single global
   key handler, so key presses can not be directed to the zone that
   the user has selected.
@@ -241,13 +234,10 @@ ordinary applications can not be written.
   the applicable translators.  A presentation is sensitive only to
   pointer button $1$ without modifiers.
 \item Nested input contexts and pointer documentation.
-\item Command tables that inherit from other command tables, that
-  contain keystroke accelerators and menu items, and in which
-  commands have command-line names.  Enabling and disabling of
-  individual commands.
-\item A command processor that turns keystrokes into actions.  The
-  generic functions \code{key-processor} and \code{submit-keystroke}
-  exist, but no methods are supplied.
+\item Command-line command names and a textual command-line processor
+  (command-table inheritance, keystroke sequences, menus, command
+  labels, enabling/disabling commands, and
+  \code{standard-key-processor} now exist \seechap{chap-command-loop}).
 \item Menus: \code{menu-choose}, menu bars, and command menus.
 \item Dialogs, i.e., the equivalent of \code{accepting-values}.
 \end{itemize}
@@ -255,18 +245,18 @@ ordinary applications can not be written.
 \subsection{Applications}
 
 \begin{itemize}
-\item \emph{Essential.}  Application frames.  The class
-  \code{application} has no slots and no behavior.  There is no
-  equivalent of \code{define-application-frame} with its panes,
-  layouts, and command table, no top-level function that creates the
-  port, connects the zones, and runs the command loop, and no orderly
-  way of exiting an application.
+\item \emph{Essential.}  Declarative application frames, i.e., the
+  equivalent of \code{define-application-frame} with named panes and
+  layouts (\code{standard-application}, \code{run-application},
+  \code{make-application-window}, \code{exit-application}, and
+  \code{quit} now provide the application lifecycle).
 \item Frame managers, several top-level windows for one application,
   window titles and icons, and notification of the user.
 \item Standard panes such as an interactor, a pointer-documentation
   pane, and a title pane.
-\item Multiprocessing: processes, locks, and running the event loop
-  in a thread of its own.
+\item Multiprocessing: portable processes, locks, and running the
+  event loop in a thread of its own (posting UI updates from worker
+  threads is now supported via \code{call-in-event-loop}).
 \item Several ports, finding an existing port from a server path, and
   destroying a port.
 \end{itemize}
@@ -282,8 +272,6 @@ ordinary applications can not be written.
   deactivating a gadget.
 \item Interactive scrolling.  The scrollbars display the position of
   the scrollee, but the user can not scroll.
-\item Labels and borders that are visible.  The \code{border} zone
-  is transparent.
 \end{itemize}
 
 \subsection{Redisplay}

@@ -140,11 +140,11 @@ processor and the keystroke.  The corresponding method on
 \Defgeneric {submit-keystroke} {key-processor keystroke}
 
 This generic function is called in order to supply a keystroke to a
-key processor.  \clim{} does not supply any methods on this generic
-function.  An application supplies a method specialized for its own
-class of key processors, which typically accumulates keystrokes until
-they correspond to an \emph{action} and then supplies that action to
-the command loop.  \seechap{chap-command-loop}
+key processor.  The class \code{standard-key-processor} supplies a
+method that looks up keystroke sequences in the active command table
+\seechap{chap-command-loop}.  An application can also supply methods
+specialized for its own key-processor classes to accumulate keystrokes
+and supply actions to the command loop.
 
 \section{Handling pointer button events}
 

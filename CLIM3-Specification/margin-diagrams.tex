@@ -177,7 +177,7 @@
   \node[msage, minimum width=5.4cm, minimum height=0.58cm] (app) at (0, 2.45)
     {\textbf{Application Code} \quad {\ttfamily\fontsize{5.8}{6.8}\selectfont(clim3:vbox ...)}};
   \node[mnode, minimum width=5.4cm, minimum height=0.58cm] (gad) at (0, 1.72)
-    {\texttt{clim3-gadgets} $\vert$ \texttt{clim3-text} \quad {\fontsize{5.6}{6.5}\selectfont UI \& text}};
+    {\texttt{clim3-gadgets} $\vert$ \texttt{clim3-text} $\vert$ \texttt{clim3-edit}};
   \node[mnode, fill=clBlue!14, minimum width=5.4cm, minimum height=0.58cm] (core) at (0, 0.99)
     {\texttt{clim3} \quad {\fontsize{5.6}{6.5}\selectfont standard zones, handlers, commands}};
   \node[mwarm, minimum width=5.4cm, minimum height=0.62cm, align=center] (ext) at (0, 0.24)
@@ -196,11 +196,11 @@
 % ============================================================================
 
 \newcommand{\mfigColorTextStyle}[1][0pt]{%
-\marginfig[#1]{Immutable Color, Pixel \& Text Style}{%
-  Colors, pixels, and text styles are immutable value objects. Only
-  \texttt{:camfer} (\texttt{:sans :roman}) is built in; \texttt{:free} and
-  \texttt{:ubuntu} locate TrueType fonts via default directories,
-  \texttt{CLIM3\_FONT\_PATH}, and Fontconfig.}{%
+\marginfig[#1]{Immutable Color, Pixel \& Partial Text Style}{%
+  Colors, pixels, and text styles are immutable. A \texttt{text-style} is a
+  3-tuple \texttt{(family face size)}; \texttt{nil} or
+  \texttt{:smaller}/\texttt{:larger} components merge against
+  \texttt{*default-text-style*} via \texttt{merge-text-styles}.}{%
 \begin{tikzpicture}[scale=0.90]
   % Color + Pixel row
   \node[mnode, text width=2.45cm, align=left, font=\sffamily\fontsize{5.4}{6.6}\selectfont] (col)
@@ -214,12 +214,12 @@
   \draw[marrb] (col.east) -- (pix.west);
 
   % Text Style box
-  \node[mwarm, text width=5.28cm, align=left, font=\sffamily\fontsize{5.4}{6.7}\selectfont, below=0.28cm of col.south west, anchor=north west] (ts)
-    {\textbf{\texttt{text-style}} \quad \texttt{(foundry family face size)}\\
-     \texttt{:camfer} (built-in): \texttt{:sans} + \texttt{:roman} only\\
-     \texttt{:free} (TTF): \texttt{:fixed}/\texttt{:sans} (\texttt{:oblique}), \texttt{:serif} (\texttt{:italic})\\
-     \texttt{:ubuntu} (TTF): \texttt{:fixed}/\texttt{:sans} (\texttt{:roman}, \texttt{:bold}, \texttt{:oblique})\\
-     {\fontsize{5.0}{5.9}\selectfont TTF search: default dirs $\to$ \texttt{\$CLIM3\_FONT\_PATH} $\to$ Fontconfig}};
+  \node[mwarm, text width=5.28cm, align=left, font=\sffamily\fontsize{5.1}{6.4}\selectfont, below=0.28cm of col.south west, anchor=north west] (ts)
+    {\textbf{\texttt{text-style}} \quad \texttt{(make-text-style family face size)}\\
+     family: \texttt{:fixed}/\texttt{:sans}/\texttt{:serif}, \texttt{"Camfer"}, \texttt{"Free*"}, \texttt{"Ubuntu*"}\\
+     face: \texttt{:roman}, \texttt{:bold}, \texttt{:oblique}, \texttt{:italic}, \texttt{(:bold :italic)}\\
+     size: pt $>0$, \texttt{:smaller} ($\times\frac{5}{6}$), \texttt{:larger} ($\times\frac{6}{5}$), or \texttt{nil}\\
+     {\fontsize{5.0}{5.9}\selectfont TTF search: \texttt{\$CLIM3\_FONT\_PATH} $\to$ system dirs $\to$ Fontconfig}};
 \end{tikzpicture}%
 }}
 
@@ -436,60 +436,65 @@
 
 \newcommand{\mfigElasticityMatrix}[1][0pt]{%
 \marginfig[#1]{Single-Child Sprawl Modifiers}{%
-  \texttt{sponge} zones impose $[0,0,\infty]$; \texttt{frame} zones impose an
-  explicit $[m,p,M]$ range; \texttt{brick} is the rigid special case
-  $[k,k,k]$ of \texttt{frame}. Directional variants copy the child on the
-  other axis (or default to elastic if childless).}{%
-\begin{tikzpicture}[scale=0.93]
+  \texttt{h/vsnug} lock one axis to the child's preferred size $[p,p,p]$ ($0$
+  if childless); \texttt{sponge} imposes $[0,0,\infty]$; \texttt{frame}
+  imposes $[m,p,M]$; \texttt{brick} is rigid $[k,k,k]$. Directional variants
+  copy the child on the other axis (or default to elastic if childless).}{%
+\begin{tikzpicture}[scale=0.92]
   \node[mlbl, font=\sffamily\fontsize{6}{7}\selectfont\bfseries] at (0.7, 3.05) {Zone};
   \node[mlbl, font=\sffamily\fontsize{6}{7}\selectfont\bfseries] at (2.55, 3.05) {H-sprawl};
   \node[mlbl, font=\sffamily\fontsize{6}{7}\selectfont\bfseries] at (4.55, 3.05) {V-sprawl};
   \draw[clRule] (-0.1, 2.88) -- (5.5, 2.88);
 
-  \node[font=\ttfamily\fontsize{6.3}{7}\selectfont, anchor=west] at (0, 2.58) {wrap};
-  \node[mlbl, text=clBlue] at (2.55, 2.58) {child H / $\infty$};
-  \node[mlbl, text=clBlue] at (4.55, 2.58) {child V / $\infty$};
+  \node[font=\ttfamily\fontsize{6.2}{7}\selectfont, anchor=west] at (0, 2.60) {wrap};
+  \node[mlbl, text=clBlue] at (2.55, 2.60) {child H / $\infty$};
+  \node[mlbl, text=clBlue] at (4.55, 2.60) {child V / $\infty$};
 
-  \node[font=\ttfamily\fontsize{6.3}{7}\selectfont, anchor=west] at (0, 2.18) {sponge};
-  \draw[spring] (1.75, 2.18) -- (3.35, 2.18);
-  \draw[spring] (3.75, 2.18) -- (5.35, 2.18);
+  \node[font=\ttfamily\fontsize{6.2}{7}\selectfont, anchor=west] at (0, 2.22) {h/vsnug};
+  \node[mlbl, anchor=west, text=clSage] at (1.70, 2.22) {rigid $[p,p,p]$ ($0$ if nil), child / $\infty$ on other};
 
-  \node[font=\ttfamily\fontsize{6.3}{7}\selectfont, anchor=west] at (0, 1.78) {hsponge};
-  \draw[spring] (1.75, 1.78) -- (3.35, 1.78);
-  \node[mlbl, text=clBlue] at (4.55, 1.78) {child V / $\infty$};
+  \draw[clRule!70, dashed] (-0.1, 2.00) -- (5.5, 2.00);
 
-  \node[font=\ttfamily\fontsize{6.3}{7}\selectfont, anchor=west] at (0, 1.38) {vsponge};
-  \node[mlbl, text=clBlue] at (2.55, 1.38) {child H / $\infty$};
-  \draw[spring] (3.75, 1.38) -- (5.35, 1.38);
+  \node[font=\ttfamily\fontsize{6.2}{7}\selectfont, anchor=west] at (0, 1.74) {sponge};
+  \draw[spring] (1.75, 1.74) -- (3.35, 1.74);
+  \draw[spring] (3.75, 1.74) -- (5.35, 1.74);
 
-  \draw[clRule!70, dashed] (-0.1, 1.15) -- (5.5, 1.15);
+  \node[font=\ttfamily\fontsize{6.2}{7}\selectfont, anchor=west] at (0, 1.36) {hsponge};
+  \draw[spring] (1.75, 1.36) -- (3.35, 1.36);
+  \node[mlbl, text=clBlue] at (4.55, 1.36) {child V / $\infty$};
 
-  \node[font=\ttfamily\fontsize{6.3}{7}\selectfont, anchor=west] at (0, 0.88) {frame};
-  \draw[fill=clPurpleBg, draw=clPurple, line width=0.65pt] (1.85, 0.76) rectangle (3.25, 1.00);
-  \node[font=\sffamily\fontsize{5.2}{6}\selectfont, text=clPurple] at (2.55, 0.88) {$[m_w, w, M_w]$};
-  \draw[fill=clPurpleBg, draw=clPurple, line width=0.65pt] (3.85, 0.76) rectangle (5.25, 1.00);
-  \node[font=\sffamily\fontsize{5.2}{6}\selectfont, text=clPurple] at (4.55, 0.88) {$[m_h, h, M_h]$};
+  \node[font=\ttfamily\fontsize{6.2}{7}\selectfont, anchor=west] at (0, 0.98) {vsponge};
+  \node[mlbl, text=clBlue] at (2.55, 0.98) {child H / $\infty$};
+  \draw[spring] (3.75, 0.98) -- (5.35, 0.98);
 
-  \node[font=\ttfamily\fontsize{6.3}{7}\selectfont, anchor=west] at (0, 0.48) {hframe};
+  \draw[clRule!70, dashed] (-0.1, 0.76) -- (5.5, 0.76);
+
+  \node[font=\ttfamily\fontsize{6.2}{7}\selectfont, anchor=west] at (0, 0.48) {frame};
   \draw[fill=clPurpleBg, draw=clPurple, line width=0.65pt] (1.85, 0.36) rectangle (3.25, 0.60);
   \node[font=\sffamily\fontsize{5.2}{6}\selectfont, text=clPurple] at (2.55, 0.48) {$[m_w, w, M_w]$};
-  \node[mlbl, text=clBlue] at (4.55, 0.48) {child V / $\infty$};
+  \draw[fill=clPurpleBg, draw=clPurple, line width=0.65pt] (3.85, 0.36) rectangle (5.25, 0.60);
+  \node[font=\sffamily\fontsize{5.2}{6}\selectfont, text=clPurple] at (4.55, 0.48) {$[m_h, h, M_h]$};
 
-  \node[font=\ttfamily\fontsize{6.3}{7}\selectfont, anchor=west] at (0, 0.08) {vframe};
-  \node[mlbl, text=clBlue] at (2.55, 0.08) {child H / $\infty$};
-  \draw[fill=clPurpleBg, draw=clPurple, line width=0.65pt] (3.85, -0.04) rectangle (5.25, 0.20);
-  \node[font=\sffamily\fontsize{5.2}{6}\selectfont, text=clPurple] at (4.55, 0.08) {$[m_h, h, M_h]$};
+  \node[font=\ttfamily\fontsize{6.2}{7}\selectfont, anchor=west] at (0, 0.10) {hframe};
+  \draw[fill=clPurpleBg, draw=clPurple, line width=0.65pt] (1.85, -0.02) rectangle (3.25, 0.22);
+  \node[font=\sffamily\fontsize{5.2}{6}\selectfont, text=clPurple] at (2.55, 0.10) {$[m_w, w, M_w]$};
+  \node[mlbl, text=clBlue] at (4.55, 0.10) {child V / $\infty$};
 
-  \draw[clRule!70, dashed] (-0.1, -0.15) -- (5.5, -0.15);
+  \node[font=\ttfamily\fontsize{6.2}{7}\selectfont, anchor=west] at (0, -0.28) {vframe};
+  \node[mlbl, text=clBlue] at (2.55, -0.28) {child H / $\infty$};
+  \draw[fill=clPurpleBg, draw=clPurple, line width=0.65pt] (3.85, -0.40) rectangle (5.25, -0.16);
+  \node[font=\sffamily\fontsize{5.2}{6}\selectfont, text=clPurple] at (4.55, -0.28) {$[m_h, h, M_h]$};
 
-  \node[font=\ttfamily\fontsize{6.3}{7}\selectfont, anchor=west] at (0, -0.42) {brick};
-  \draw[fill=clAmberBg, draw=clAmber, line width=0.7pt] (1.95, -0.54) rectangle (3.15, -0.30);
-  \node[font=\sffamily\fontsize{5.4}{6}\selectfont, text=clAmber] at (2.55, -0.42) {fixed $w$};
-  \draw[fill=clAmberBg, draw=clAmber, line width=0.7pt] (3.95, -0.54) rectangle (5.15, -0.30);
-  \node[font=\sffamily\fontsize{5.4}{6}\selectfont, text=clAmber] at (4.55, -0.42) {fixed $h$};
+  \draw[clRule!70, dashed] (-0.1, -0.50) -- (5.5, -0.50);
 
-  \node[font=\ttfamily\fontsize{6.3}{7}\selectfont, anchor=west] at (0, -0.82) {h/vbrick};
-  \node[mlbl, anchor=west, text=clAmber] at (1.72, -0.82) {rigid on one axis, child / $\infty$ on other};
+  \node[font=\ttfamily\fontsize{6.2}{7}\selectfont, anchor=west] at (0, -0.76) {brick};
+  \draw[fill=clAmberBg, draw=clAmber, line width=0.7pt] (1.95, -0.88) rectangle (3.15, -0.64);
+  \node[font=\sffamily\fontsize{5.4}{6}\selectfont, text=clAmber] at (2.55, -0.76) {fixed $w$};
+  \draw[fill=clAmberBg, draw=clAmber, line width=0.7pt] (3.95, -0.88) rectangle (5.15, -0.64);
+  \node[font=\sffamily\fontsize{5.4}{6}\selectfont, text=clAmber] at (4.55, -0.76) {fixed $h$};
+
+  \node[font=\ttfamily\fontsize{6.2}{7}\selectfont, anchor=west] at (0, -1.14) {h/vbrick};
+  \node[mlbl, anchor=west, text=clAmber] at (1.70, -1.14) {rigid on one axis, child / $\infty$ on other};
 \end{tikzpicture}%
 }}
 
@@ -526,13 +531,13 @@
 }}
 
 \newcommand{\mfigVtree}[1][0pt]{%
-\marginfig[#1]{\texttt{vtree}: Balanced 2-3 Tree \& Sizing}{%
-  \texttt{vtree} stores lines in a balanced 2-3 tree of internal nodes
-  (\texttt{v2-node}/\texttt{v3-node} $\to$ \texttt{leaf} $\to$ user child at
-  \texttt{vpos = 0}). Inserting, deleting, or changing a child sprawl
-  invalidates the path up to \texttt{vtree} and notifies its ancestors.}{%
+\marginfig[#1]{\texttt{vtree} \& \texttt{htree}: Balanced 2-3 Trees}{%
+  \texttt{vtree} (and horizontal \texttt{htree}) stores children in a
+  2-3 tree. Each child keeps its natural primary size and fills the tree
+  across the cross axis ($\max(\textrm{natural}, \textrm{tree})$); wider
+  children clip. Edits invalidate sprawls along the path up to the tree.}{%
 \begin{tikzpicture}[scale=0.90]
-  \node[mnode, inner sep=2pt] (r) at (1.35, 2.55) {vtree};
+  \node[mnode, inner sep=2pt] (r) at (1.35, 2.55) {vtree/htree};
   \node[mplain, inner sep=1.6pt, font=\sffamily\fontsize{5.3}{6}\selectfont] (i1) at (0.65, 1.90) {2/3-node};
   \node[mplain, inner sep=1.6pt, font=\sffamily\fontsize{5.3}{6}\selectfont] (i2) at (2.05, 1.90) {2/3-node};
   \node[mwarm, inner sep=1.4pt, font=\sffamily\fontsize{5.0}{5.8}\selectfont] (f0) at (0.22, 1.25) {leaf};
@@ -548,17 +553,17 @@
   \draw[marr] (i2) -- (f2); \draw[marr] (i2) -- (f3);
   \draw[marr] (f0) -- (l0); \draw[marr] (f1) -- (l1);
   \draw[marr] (f2) -- (l2); \draw[marr] (f3) -- (l3);
-  \node[mlbl, align=center] at (1.35, 0.04) {\texttt{vpos}($L_i$)=0 in \texttt{leaf}; \texttt{offset} rel.\ to \texttt{vtree}};
+  \node[mlbl, align=center] at (1.35, 0.04) {\texttt{offset}($L_i$) rel.\ to innermost tree};
 
   \draw[draw=clBlue, fill=clPaper, line width=0.8pt] (3.25, 0.50) rectangle (5.45, 2.50);
-  \node[mlbl, text=clBlue, anchor=south] at (4.35, 2.52) {imposed size};
-  \draw[fill=clSageBg, draw=clSage] (3.28, 2.07) rectangle (4.75, 2.47);
-  \node[font=\sffamily\fontsize{5.5}{6}\selectfont] at (4.00, 2.27) {$L_0$ (natural)};
+  \node[mlbl, text=clBlue, anchor=south] at (4.35, 2.52) {imposed width};
+  \draw[fill=clSageBg, draw=clSage] (3.28, 2.07) rectangle (5.42, 2.47);
+  \node[font=\sffamily\fontsize{5.3}{6}\selectfont] at (4.35, 2.27) {$L_0$ (fills width)};
   \draw[fill=clSageBg, draw=clSage] (3.28, 1.63) rectangle (5.80, 2.03);
-  \node[font=\sffamily\fontsize{5.5}{6}\selectfont] at (4.20, 1.83) {$L_1$ (clipped)};
+  \node[font=\sffamily\fontsize{5.3}{6}\selectfont] at (4.35, 1.83) {$L_1$ (wider, clipped)};
   \draw[fill=clRedBg, draw=clRed, dashed] (5.45, 1.63) rectangle (5.80, 2.03);
-  \draw[fill=clSageBg, draw=clSage] (3.28, 1.19) rectangle (4.55, 1.59);
-  \node[font=\sffamily\fontsize{5.5}{6}\selectfont] at (3.90, 1.39) {$L_2$};
+  \draw[fill=clSageBg, draw=clSage] (3.28, 1.19) rectangle (5.42, 1.59);
+  \node[font=\sffamily\fontsize{5.3}{6}\selectfont] at (4.35, 1.39) {$L_2$ (fills width)};
   \node[mlbl] at (4.35, 0.83) {(empty below)};
 \end{tikzpicture}%
 }}
@@ -588,12 +593,57 @@
 \end{tikzpicture}%
 }}
 
+\newcommand{\mfigTableLayout}[1][0pt]{%
+\marginfig[#1]{\texttt{table} \& \texttt{item-list} Layout}{%
+  Unlike \texttt{grid} (which clips mismatched rigid cells), \texttt{table}
+  sizes every column to its widest cell (at least \texttt{:min-width}) and
+  every row to its tallest cell, adding \texttt{hspacing}/\texttt{vspacing}
+  gutters and per-column \texttt{:align}. \texttt{item-list} wraps a sequence
+  row-major into $k$ columns.}{%
+\begin{tikzpicture}[scale=0.92]
+  % Table preview
+  \draw[draw=clBlue, fill=clBlueBg!40, line width=0.75pt] (0.15, 0.72) rectangle (5.25, 2.52);
+  % Header row
+  \draw[fill=clBlue!20, draw=clBlue!70] (0.25, 2.08) rectangle (1.65, 2.42);
+  \draw[fill=clBlue!20, draw=clBlue!70] (1.85, 2.08) rectangle (3.45, 2.42);
+  \draw[fill=clBlue!20, draw=clBlue!70] (3.65, 2.08) rectangle (5.15, 2.42);
+  \node[font=\sffamily\fontsize{5.2}{6}\selectfont\bfseries] at (0.95, 2.25) {:header};
+  \node[font=\sffamily\fontsize{5.2}{6}\selectfont\bfseries] at (2.65, 2.25) {:center};
+  \node[font=\sffamily\fontsize{5.2}{6}\selectfont\bfseries] at (4.40, 2.25) {:right};
+
+  % Row 1
+  \draw[fill=white, draw=clInk!55] (0.25, 1.46) rectangle (1.65, 1.94);
+  \draw[fill=white, draw=clInk!55] (1.85, 1.46) rectangle (3.45, 1.94);
+  \draw[fill=white, draw=clInk!55] (3.65, 1.46) rectangle (5.15, 1.94);
+  \node[font=\sffamily\fontsize{5.0}{5.8}\selectfont, anchor=west] at (0.30, 1.70) {:left};
+  \node[font=\sffamily\fontsize{5.0}{5.8}\selectfont] at (2.65, 1.70) {widest cell};
+  \node[font=\sffamily\fontsize{5.0}{5.8}\selectfont, anchor=east] at (5.10, 1.70) {42};
+
+  % Row 2 with :fill
+  \draw[fill=white, draw=clInk!55] (0.25, 0.84) rectangle (1.65, 1.32);
+  \draw[fill=clSageBg, draw=clSage] (1.85, 0.84) rectangle (3.45, 1.32);
+  \draw[fill=white, draw=clInk!55] (3.65, 0.84) rectangle (5.15, 1.32);
+  \node[font=\sffamily\fontsize{5.0}{5.8}\selectfont, anchor=west] at (0.30, 1.08) {row 2};
+  \node[font=\sffamily\fontsize{5.0}{5.8}\selectfont, text=clSage] at (2.65, 1.08) {:fill cell};
+  \node[font=\sffamily\fontsize{5.0}{5.8}\selectfont, anchor=east] at (5.10, 1.08) {100};
+
+  % Gutters annotation
+  \draw[|-|, clAmber, line width=0.55pt] (1.65, 2.62) -- node[above, font=\sffamily\fontsize{4.9}{5.5}\selectfont, text=clAmber, inner sep=1.2pt] {\texttt{hspacing}} (1.85, 2.62);
+  \draw[|-|, clAmber, line width=0.55pt] (5.38, 1.94) -- node[right, font=\sffamily\fontsize{4.9}{5.5}\selectfont, text=clAmber, inner sep=1.2pt] {\texttt{vsp}} (5.38, 2.08);
+
+  % Summary strip
+  \node[mplain, text width=5.1cm, align=left, font=\sffamily\fontsize{5.0}{6.0}\selectfont] at (2.70, 0.14)
+    {\texttt{table}: max cell width/height + \texttt{:min-width} (no clipping)\\
+     \texttt{item-list}: wraps items into $k$ cols, pads last row with \texttt{wrap}};
+\end{tikzpicture}%
+}}
+
 \newcommand{\mfigPileBorder}[1][0pt]{%
 \marginfig[#1]{\texttt{pile} + \texttt{border} Idiom}{%
   A \texttt{border} adds transparent padding ($+2t$ to min/pref/bounded max).
   To get a \emph{colored} frame, stack a \texttt{border} over an
-  \texttt{opaque} background inside a \texttt{pile} (ordered by decreasing
-  \texttt{depth}).}{%
+  \texttt{opaque} background inside a \texttt{pile} (or use
+  \texttt{clim3-gadgets:framed}, Sec.~5.6).}{%
 \begin{tikzpicture}[scale=0.95]
   \node[mlbl, font=\sffamily\fontsize{6}{7}\selectfont\bfseries] at (1.15, 2.55) {\texttt{pile} (z-stack)};
   \draw[fill=clBlue!28, draw=clBlue] (0.15, 0.45) -- (1.75, 0.45) -- (2.15, 0.90) -- (0.55, 0.90) -- cycle;
@@ -732,11 +782,11 @@
   \node[mpurp, minimum width=4.8cm, font=\sffamily\scriptsize\bfseries] (th) at (2.4, 2.55)
     {\texttt{clim3-gadgets:*theme*}};
 
-  \node[mplain, text width=2.28cm, align=left, font=\sffamily\fontsize{5.3}{6.5}\selectfont] (c1) at (1.15, 1.18)
-    {\textbf{Palette \& Highlight}\\
-     \texttt{foreground-color}\\
-     \texttt{background-color}\\
+  \node[mplain, text width=2.28cm, align=left, font=\sffamily\fontsize{5.2}{6.3}\selectfont] (c1) at (1.15, 1.15)
+    {\textbf{Palette \& Outlines}\\
+     \texttt{fore-/background-color}\\
      \texttt{highlight-color/opacity}\\
+     \texttt{outline-color/thickness}\\
      \texttt{icon-border-thickness}};
   \node[mplain, text width=2.28cm, align=left, font=\sffamily\fontsize{5.3}{6.5}\selectfont] (c2) at (3.75, 1.18)
     {\textbf{Bevels, Text \& Classes}\\
@@ -802,6 +852,49 @@
      \quad$\vdash$ \texttt{center} $\to$ \texttt{border} ($t_{\textrm{raise}}$) $\to$ \textit{label}\\
      \quad$\vdash$ \texttt{wrap} (depth 100, highlight)\\
      \quad$\vdash$ \texttt{opaque} base (depth 100)};
+\end{tikzpicture}%
+}}
+
+\newcommand{\mfigBordersLabels}[1][0pt]{%
+\marginfig[#1]{Visible Borders, Shadows \& Labels}{%
+  \texttt{clim3-gadgets} builds visible framing on top of transparent
+  \texttt{border}: \texttt{outline} paints an elastic edge band;
+  \texttt{framed} adds padding and optional background; \texttt{shadowed}
+  adds non-overlapping right/bottom strips; \texttt{labelled} pairs a snug
+  label with \texttt{zone}.}{%
+\begin{tikzpicture}[scale=0.92]
+  % 1. outline
+  \begin{scope}[shift={(0.0, 1.55)}]
+    \draw[draw=clBlue, line width=1.6pt, fill=clPaper] (0.15, 0.15) rectangle (2.15, 1.10);
+    \node[font=\ttfamily\fontsize{5.4}{6.2}\selectfont, text=clBlue] at (1.15, 0.62) {outline};
+    \node[mlbl] at (1.15, -0.08) {elastic edge band};
+  \end{scope}
+
+  % 2. framed
+  \begin{scope}[shift={(2.85, 1.55)}]
+    \draw[draw=clBlue, line width=1.4pt, fill=clAmberBg!75] (0.15, 0.15) rectangle (2.15, 1.10);
+    \draw[draw=clSage, fill=clSageBg] (0.48, 0.36) rectangle (1.82, 0.89);
+    \node[font=\sffamily\fontsize{5.2}{6}\selectfont, text=clSage] at (1.15, 0.62) {zone};
+    \node[mlbl] at (1.15, -0.08) {\texttt{framed} (pad + bg)};
+  \end{scope}
+
+  % 3. shadowed
+  \begin{scope}[shift={(0.0, 0.0)}]
+    % Non-overlapping right and bottom shadow strips
+    \fill[clInk!35] (2.02, 0.10) rectangle (2.22, 0.96);
+    \fill[clInk!35] (0.32, 0.10) rectangle (2.02, 0.30);
+    \draw[draw=clBlue, fill=clBlueBg] (0.15, 0.30) rectangle (2.02, 1.12);
+    \node[font=\sffamily\fontsize{5.2}{6}\selectfont, text=clBlue] at (1.08, 0.71) {zone};
+    \node[mlbl] at (1.15, -0.10) {\texttt{shadowed} (+offset)};
+  \end{scope}
+
+  % 4. labelled
+  \begin{scope}[shift={(2.85, 0.0)}]
+    \node[font=\sffamily\fontsize{5.1}{5.8}\selectfont\bfseries, text=clAmber, anchor=west] at (0.15, 1.04) {Label (:top/:left)};
+    \draw[draw=clPurple, fill=clPurpleBg] (0.15, 0.18) rectangle (2.15, 0.88);
+    \node[font=\sffamily\fontsize{5.2}{6}\selectfont, text=clPurple] at (1.15, 0.53) {zone (gets extra)};
+    \node[mlbl] at (1.15, -0.10) {\texttt{labelled} (max cross)};
+  \end{scope}
 \end{tikzpicture}%
 }}
 
@@ -921,44 +1014,146 @@
 \newcommand{\mfigCommandLoop}[1][0pt]{%
 \marginfig[#1]{The CLIM 3 Command Loop}{%
   Each \texttt{command-loop-iteration} runs inside \texttt{(catch 'clim3:abort ...)}.
-  Display updates happen inside \texttt{event-loop} while waiting for
-  \texttt{(throw :accept obj)}; parameterized commands prompt for explicit
-  \texttt{?} placeholders.}{%
-\begin{tikzpicture}[scale=0.92]
-  \node[mnode, minimum width=4.75cm] (act) at (2.5, 2.35)
-    {\textbf{1. \texttt{acquire-action}} (\texttt{*input-context*} = \texttt{NIL})\\{\fontsize{5.3}{6.2}\selectfont runs \texttt{event-loop} (updates display) $\to$ \texttt{(throw :accept ...)}}};
+  Omitted required arguments are implicitly \texttt{?}; extra \texttt{?}
+  arguments use ptype \texttt{t}. If the command returns,
+  \texttt{redisplay-application} runs.}{%
+\begin{tikzpicture}[scale=0.90]
+  \node[mnode, minimum width=4.85cm] (act) at (2.5, 2.85)
+    {\textbf{1. \texttt{acquire-action}} (\texttt{*input-context*} = \texttt{NIL})\\{\fontsize{5.2}{6.1}\selectfont runs \texttt{event-loop}; ignores inactive commands}};
 
-  \node[mwarm, minimum width=4.75cm] (acc) at (2.5, 1.32)
-    {\textbf{2. Fill each \texttt{?}} (\texttt{*input-context*} = ptype)\\{\fontsize{5.3}{6.2}\selectfont runs \texttt{event-loop}; ptypes from \texttt{define-command} GF}};
+  \node[mwarm, minimum width=4.85cm] (acc) at (2.5, 1.85)
+    {\textbf{2. Fill missing req.\ \& \texttt{?}} (\texttt{*input-context*} = ptype)\\{\fontsize{5.2}{6.1}\selectfont required ptypes from \texttt{define-command}; extra \texttt{?} $\to$ \texttt{t}}};
 
-  \node[mpurp, minimum width=4.75cm] (app) at (2.5, 0.34)
-    {\textbf{3. Execute} \texttt{(apply cmd args)}\\{\fontsize{5.3}{6.2}\selectfont mutates app model \& zone tree}};
+  \node[mpurp, minimum width=4.85cm] (app) at (2.5, 0.88)
+    {\textbf{3. Execute} \texttt{(apply cmd args)}\\{\fontsize{5.2}{6.1}\selectfont mutates app model \& zone tree}};
+
+  \node[msage, minimum width=4.85cm] (red) at (2.5, -0.04)
+    {\textbf{4. \texttt{redisplay-application}} (if cmd returned)\\{\fontsize{5.2}{6.1}\selectfont skipped on \texttt{abort}}};
 
   \draw[marr] (act) -- (acc);
   \draw[marr] (acc) -- (app);
-  \draw[marrb, rounded corners=4pt] (app.west) -- ++(-0.34,0) |- node[pos=0.25, left, mlbl, text=clBlue, rotate=90, anchor=south] {\texttt{catch 'clim3:abort}} (act.west);
+  \draw[marr] (app) -- (red);
+  \draw[marrb, rounded corners=4pt] (red.west) -- ++(-0.34,0) |- node[pos=0.25, left, mlbl, text=clBlue, rotate=90, anchor=south] {\texttt{catch 'clim3:abort}} (act.west);
 \end{tikzpicture}%
 }}
 
 \newcommand{\mfigAppViewCmdTable}[1][0pt]{%
-\marginfig[#1]{Application, View \& Active Commands}{%
-  \texttt{command-loop} queries \texttt{current-view} on \texttt{*application*}
-  and binds \texttt{clim3-ext:*command-table*} during \texttt{acquire-action}
-  so gadgets know via \texttt{active-command-p} whether their command is
-  permitted.}{%
-\begin{tikzpicture}[scale=0.93]
-  \node[mnode, minimum width=4.6cm] (app) at (2.35, 2.55)
-    {\texttt{*application*} \quad {\fontsize{5.5}{6.4}\selectfont(instance of \texttt{application})}};
-  \node[msage, minimum width=4.6cm] (vw) at (2.35, 1.72)
-    {\texttt{view} \quad {\fontsize{5.5}{6.4}\selectfont via \texttt{(current-view *application*)}}};
-  \node[mwarm, minimum width=4.6cm] (ct) at (2.35, 0.85)
-    {\texttt{command-table} \quad {\fontsize{5.4}{6.3}\selectfont(\texttt{hashed-} / \texttt{list-command-table})}};
-  \node[mpurp, minimum width=4.6cm] (ac) at (2.35, -0.02)
-    {\texttt{clim3-ext:*command-table*} $\to$ \texttt{active-command-p}};
+\marginfig[#1]{Application, View \& Command Tables}{%
+  \texttt{standard-application} subclasses both \texttt{application} and
+  \texttt{view}. \texttt{make-command-table} composes commands, inheritance,
+  keystroke sequences, and menus; \texttt{active-command-p} checks both table
+  membership and \texttt{command-enabled-p}.}{%
+\begin{tikzpicture}[scale=0.92]
+  \node[mnode, minimum width=4.75cm] (app) at (2.4, 2.65)
+    {\texttt{*application*} \quad {\fontsize{5.4}{6.3}\selectfont(\texttt{standard-application} $<$ \texttt{view})}};
+  \node[msage, minimum width=4.75cm] (vw) at (2.4, 1.80)
+    {\texttt{view} \quad {\fontsize{5.4}{6.3}\selectfont via \texttt{(current-view *application*)}}};
+  \node[mwarm, minimum width=4.75cm] (ct) at (2.4, 0.90)
+    {\texttt{make-command-table} {\fontsize{5.2}{6.1}\selectfont(\texttt{:inherit-from}, \texttt{:keystrokes}, \texttt{:menu})}};
+  \node[mpurp, minimum width=4.75cm] (ac) at (2.4, 0.00)
+    {\texttt{active-command-p} = in \texttt{*command-table*} $\land$ \texttt{command-enabled-p}};
 
   \draw[marr] (app) -- (vw);
   \draw[marr] (vw) -- node[right, mlbl] {\texttt{command-table}} (ct);
   \draw[marr] (ct) -- (ac);
+\end{tikzpicture}%
+}}
+
+\newcommand{\mfigAppLifecycleKeys}[1][0pt]{%
+\marginfig[#1]{\texttt{run-application} \& \texttt{standard-key-processor}}{%
+  \texttt{run-application} binds session specials, runs \texttt{command-loop}
+  with \texttt{close-requested} $\to$ \texttt{exit-application} and
+  \texttt{handle-command-error}, and routes keys to
+  \texttt{standard-key-processor}.}{%
+\begin{tikzpicture}[scale=0.90]
+  \node[mnode, text width=5.2cm, align=left, font=\sffamily\fontsize{5.0}{6.1}\selectfont] (run) at (2.6, 3.18)
+    {\textbf{\texttt{run-application}} (\texttt{:port}, \texttt{:new-process})\\
+     binds \texttt{*application*}, \texttt{*port*}, handlers, \texttt{*input-context*}\\
+     \texttt{make-application-window} $\to$ \texttt{connect} $\to$ \texttt{command-loop}\\
+     \texttt{close-requested} $\to$ \texttt{exit-application} \quad error $\to$ \texttt{handle-command-error}};
+
+  \node[mwarm, text width=5.2cm, align=left, font=\sffamily\fontsize{5.0}{6.1}\selectfont] (kp) at (2.6, 1.38)
+    {\textbf{\texttt{standard-key-processor}} (\texttt{lookup-keystrokes})\\
+     $\bullet$ action context: \texttt{:prefix} $\to$ buffer; active action $\to$ \texttt{:accept};\\
+     \quad\texttt{nil} $\to$ \texttt{unbound-keystrokes} \& clear; \texttt{Esc} clears prefix\\
+     $\bullet$ arg context: \texttt{:abort-keystroke} (\texttt{Esc}) $\to$ \texttt{abort}; else ignore};
+
+  \draw[marr] ($(run.south)+(-1.1,0)$) -- node[right, mlbl, inner sep=3pt] {\texttt{key-processor} $\to$ \texttt{submit-keystroke}} ($(kp.north)+(-1.1,0)$);
+\end{tikzpicture}%
+}}
+
+% ============================================================================
+% CHAPTER 9: TEXT OUTPUT STREAMS
+% ============================================================================
+
+\newcommand{\mfigTranscriptStream}[1][0pt]{%
+\marginfig[#1]{Text Output Streams, Sinks \& \texttt{transcript}}{%
+  Standard \cl{} output writes to a \texttt{clim3-text:text-output-stream},
+  which resolves styles and calls the \texttt{clim3-ext} sink protocol.
+  \texttt{transcript} is both a sink and a \texttt{vtree} of
+  \texttt{clim3-text:line} zones aligned by \texttt{clim3-ext:baseline}.}{%
+\begin{tikzpicture}[scale=0.91]
+  \node[mnode, text width=5.15cm, align=left, font=\sffamily\fontsize{5.1}{6.2}\selectfont] (cl) at (2.6, 2.95)
+    {\textbf{\cl{} Output \& Macros}\\
+     \texttt{format} / \texttt{print} $\cdot$ \texttt{with-text-style} $\cdot$ \texttt{with-text-color}\\
+     \texttt{with-output-as-zone} (embeds inline zones or nested transcript)};
+
+  \node[mwarm, text width=5.15cm, align=left, font=\sffamily\fontsize{5.1}{6.2}\selectfont] (st) at (2.6, 1.80)
+    {\textbf{\texttt{clim3-text:text-output-stream}}\\
+     tab $\to$ col multiple of 8, CR ignored, merges partial styles\\
+     calls \texttt{clim3-ext:append-\{text,zone\}}, \texttt{end-line}, \texttt{clear-sink}};
+
+  \node[msage, text width=5.15cm, align=left, font=\sffamily\fontsize{5.1}{6.2}\selectfont] (tr) at (2.6, 0.58)
+    {\textbf{\texttt{transcript}} (sink + \texttt{vtree} of \texttt{clim3-text:line})\\
+     items on each line align on \texttt{clim3-ext:baseline}\\
+     appends touch at most last line (no auto-wrap; place in \texttt{scroll})};
+
+  \draw[marr] (cl.south) -- (st.north);
+  \draw[marr] (st.south) -- (tr.north);
+\end{tikzpicture}%
+}}
+
+\newcommand{\mfigDemoTranscript}[1][0pt]{%
+\marginshot[#1]{Live \texttt{Transcript}: Styles, Tables \& Inline Zones}{%
+  The \texttt{Transcript} demo writes styled/colored runs, fixed-width
+  \texttt{format} columns, and inline zones (\texttt{opaque} brick,
+  \texttt{Clear} button, highlighted nested transcript) to one stream.}{%
+  figures/demo-transcript.png%
+}}
+
+% ============================================================================
+% CHAPTER 10: EDITING TEXT (clim3-edit)
+% ============================================================================
+
+\newcommand{\mfigEditArchitecture}[1][0pt]{%
+\marginfig[#1]{Headless \texttt{clim3-edit} Architecture}{%
+  \texttt{clim3-edit} decouples text editing from zones and ports: buffers
+  store immutable line strings, sticky \texttt{mark}s, and a compact
+  \texttt{take-changes} diff range; \texttt{edit-table}s inherit keystroke
+  bindings.}{%
+\begin{tikzpicture}[scale=0.91]
+  \node[mnode, text width=5.15cm, align=left, font=\sffamily\fontsize{5.0}{6.1}\selectfont] (buf) at (2.6, 3.12)
+    {\textbf{\texttt{clim3-edit:buffer}} (immutable line strings)\\
+     \texttt{point} (\texttt{:right}-sticky \texttt{mark}) $\cdot$ \texttt{mark} (\texttt{:left}-sticky / \texttt{nil})\\
+     \texttt{take-changes} $\Rightarrow$ \texttt{(values start old-end new-end)}};
+
+  \node[mwarm, text width=2.05cm, align=left, font=\sffamily\fontsize{4.9}{6.0}\selectfont] (tbl) at (1.06, 1.48)
+    {\textbf{\texttt{edit-table}}\\
+     \texttt{:parent} inheritance\\
+     \texttt{nil} unbinds parent\\
+     unbound graphic char\\
+     $\to$ \texttt{self-insert}};
+
+  \node[msage, text width=2.05cm, align=left, font=\sffamily\fontsize{4.9}{6.0}\selectfont] (cmd) at (4.14, 1.48)
+    {\textbf{25 Edit Commands}\\
+     \texttt{define-edit-command}\\
+     shared \texttt{*kill-ring*}\\
+     signals \texttt{edit-event}\\
+     (\texttt{:activate}, bounds...)};
+
+  \draw[marrw] (tbl.east) -- node[above, mlbl, text=clAmber, inner sep=1.5pt] {\texttt{exec}} (cmd.west);
+  \draw[marrs] (cmd.north) -- ($(buf.south)+(1.54,0)$);
+  \draw[marrb, dashed] (tbl.north) -- node[left, mlbl, text=clBlue, inner sep=2pt] {\texttt{keystroke}} ($(buf.south)+(-1.54,0)$);
 \end{tikzpicture}%
 }}
 
@@ -1006,26 +1201,27 @@
   A \texttt{clim3-sprawl:sprawl} is an immutable triple
   $\langle\min, \mathrm{size}, \max\rangle$ with
   $0 \le \min \le \mathrm{size} \le \max$ (or $\max = \texttt{NIL} = \infty$).
-  \texttt{sizes-in-series} distributes an imposed size across series children.}{%
-\begin{tikzpicture}[scale=0.94]
-  \draw[->, clInk, line width=0.65pt] (0.1, 2.6) -- (5.3, 2.6);
-  \fill[clBlue!25] (0.9, 2.50) rectangle (4.3, 2.70);
+  \texttt{combine-by-maximum} avoids clipping mismatched rigid zones.}{%
+\begin{tikzpicture}[scale=0.92]
+  \draw[->, clInk, line width=0.65pt] (0.1, 3.32) -- (5.3, 3.32);
+  \fill[clBlue!25] (0.9, 3.22) rectangle (4.3, 3.42);
   \foreach \x/\lbl in {0.3/0, 0.9/min, 2.3/size, 4.3/max} {
-    \draw[clBlue, line width=0.8pt] (\x, 2.45) -- (\x, 2.75);
-    \node[font=\sffamily\fontsize{5.8}{6.5}\selectfont, text=clInk, above] at (\x, 2.76) {\lbl};
+    \draw[clBlue, line width=0.8pt] (\x, 3.17) -- (\x, 3.47);
+    \node[font=\sffamily\fontsize{5.6}{6.3}\selectfont, text=clInk, above] at (\x, 3.48) {\lbl};
   }
-  \node[mlbl, anchor=west] at (4.42, 2.86) {(or \texttt{NIL}=$\infty$)};
+  \node[mlbl, anchor=west] at (4.42, 3.57) {(or \texttt{NIL}=$\infty$)};
 
-  \node[mwarm, minimum width=5.2cm, align=left, font=\sffamily\fontsize{5.5}{7.1}\selectfont] at (2.7, 1.66)
-    {\textbf{\texttt{combine-in-series}} (e.g.\ \texttt{vbox} V, \texttt{hbox} H; \texttt{'()} $\to \langle 0,0,0\rangle$)\\
-     $\min = {\textstyle\sum} \min_i,\quad \mathrm{size} = {\textstyle\sum} \mathrm{size}_i$\\
-     $\max = {\textstyle\sum} \max_i$ \;(or \texttt{NIL} if any $\max_i = \texttt{NIL}$)};
+  \node[mwarm, text width=5.35cm, align=left, font=\sffamily\fontsize{5.1}{6.4}\selectfont] at (2.7, 2.40)
+    {\textbf{\texttt{combine-in-series}} (\texttt{vbox} V, \texttt{hbox} H; \texttt{'()} $\to \langle 0,0,0\rangle$)\\
+     $\min = {\textstyle\sum}\min_i,\; \mathrm{size} = {\textstyle\sum}\mathrm{size}_i,\; \max = {\textstyle\sum}\max_i$ (\texttt{NIL} if any)};
 
-  \node[mnode, minimum width=5.2cm, align=left, font=\sffamily\fontsize{5.5}{6.9}\selectfont] at (2.7, 0.42)
-    {\textbf{\texttt{combine-in-parallel}} (\texttt{pile}, cross axis; \texttt{'()} $\to \langle 0,0,\texttt{NIL}\rangle$)\\
-     $\min = \max_i \min_i,\quad \mathrm{size} = \mathrm{avg}_i(\mathrm{size}_i)$\\
-     $\max = \min_i \max_i$ \;(or \texttt{NIL} if all $\max_i = \texttt{NIL}$)\\
-     Imposed size: given \emph{as-is} to every child.};
+  \node[mnode, text width=5.35cm, align=left, font=\sffamily\fontsize{5.1}{6.4}\selectfont] at (2.7, 1.24)
+    {\textbf{\texttt{combine-in-parallel}} (\texttt{pile}, \texttt{grid}; \texttt{'()} $\to \langle 0,0,\texttt{NIL}\rangle$)\\
+     $\min = \max_i\min_i,\; \mathrm{size} = \mathrm{avg}_i,\; \max = \min_i\max_i$ (\texttt{NIL} if all)};
+
+  \node[msage, text width=5.35cm, align=left, font=\sffamily\fontsize{5.1}{6.4}\selectfont] at (2.7, 0.04)
+    {\textbf{\texttt{combine-by-maximum}} (\texttt{vtree}/\texttt{htree}/\texttt{labelled}; \texttt{'()} $\to \langle 0,0,\texttt{NIL}\rangle$)\\
+     $\min = \max_i\min_i,\; \mathrm{size} = \max_i\mathrm{size}_i,\; \max = \max_i\max_i$ (\texttt{NIL} if any)};
 \end{tikzpicture}%
 }}
 
@@ -1096,10 +1292,11 @@
   \draw[marr] (sev) -- (vc);
   \draw[marr] (sev) -- (mc);
 
-  \node[mwarm, text width=5.15cm, align=left, font=\sffamily\fontsize{5.4}{6.5}\selectfont] at (2.65, -0.46)
-    {\texttt{(setf children)} / \texttt{(setf child)}: \texttt{:before} validates
-     zone types and unparented new children (both mixins); \texttt{:around}
-     updates \texttt{parent} links; \texttt{:after} invalidates sprawls.};
+  \node[mwarm, text width=5.15cm, align=left, font=\sffamily\fontsize{5.2}{6.3}\selectfont] at (2.65, -0.50)
+    {Constructors \& \texttt{(setf children)}: \texttt{:before} rejects non-zones,
+     foreign parents, and duplicates (\texttt{check-unconnected}); \texttt{:around}
+     updates \texttt{parent} only for added/removed children (staying children
+     keep sprawls).};
 \end{tikzpicture}%
 }}
 
@@ -1133,11 +1330,11 @@
 }}
 
 \newcommand{\mfigClientInvariant}[1][0pt]{%
-\marginfig[#1]{Lazy \texttt{set-clients} Prefix Invariant}{%
-  Disconnecting touches \emph{zero} client slots. On attach,
-  \texttt{(setf clim3-ext:parent) :after} calls \texttt{clim3-ext:set-clients},
-  propagating client $P$ only through the \texttt{NIL} prefix and stopping at
-  nodes already caching $P$.}{%
+\marginfig[#1]{Lazy \texttt{set-clients} Propagation}{%
+  Detaching or attaching under a \texttt{NIL}-client parent leaves child
+  clients untouched. Attaching under a zone with client $P$ stops at nodes
+  already caching $P$; \texttt{connect}ing a root zone to port $P$ visits
+  \emph{every} descendant so \texttt{:after} hooks run on reconnect.}{%
 \begin{tikzpicture}[scale=0.93]
   \node[mnode, minimum width=1.9cm] (B) at (2.5, 2.9) {Zone $B$ {\bfseries(client=$P$)}};
 
@@ -1155,8 +1352,8 @@
   \draw[marrd] (n1) -- (p3);
   \draw[marr, clRule] (p1) -- (p4);
 
-  \node[mlbl] at (2.5, -0.35)
-    {{\color{clAmber}Amber}: updated to $P$ \quad {\color{clBlue}Blue}: already $P$ (untouched)};
+  \node[mlbl, align=center] at (2.5, -0.38)
+    {{\color{clAmber}Amber}: updated to $P$ \quad {\color{clBlue}Blue}: stops if parent is zone (full walk on \texttt{connect})};
 \end{tikzpicture}%
 }}
 
@@ -1188,9 +1385,10 @@
     {\textbf{3. Input Decoders}\\
      \texttt{clim3-ext:standard-\{key,button\}-decoder}};
 
-  \node[mplain, draw=clBlue, text width=5.25cm, align=left, font=\sffamily\fontsize{5.1}{6.2}\selectfont, below=0.12cm of g3] (g4)
-    {\textbf{4. Metrics, Clipping \& Paint}\\
-     \texttt{text-*}, \texttt{clim3-ext:call-with-*}, \texttt{clim3-ext:paint-*} (incl.\ \texttt{paint-image})};
+  \node[mplain, draw=clBlue, text width=5.25cm, align=left, font=\sffamily\fontsize{5.0}{6.1}\selectfont, below=0.12cm of g3] (g4)
+    {\textbf{4. Fonts, Metrics, Clipping \& Paint}\\
+     \texttt{text-\{positions,ink-extents,*\}}, \texttt{clim3-ext:text-style-font},\\
+     \texttt{clim3-ext:register-font-family}, \texttt{call-with-*}, \texttt{paint-*}};
 
   \node[mplain, text width=5.25cm, align=center, font=\sffamily\fontsize{4.9}{5.8}\selectfont, below=0.12cm of g4] (fb)
     {\texttt{clim3-framebuffer:framebuffer-port} supplies Groups~2 \& 4 + \texttt{connect}/\texttt{disconnect}/\texttt{repaint}};
@@ -1298,18 +1496,53 @@
 
 \newcommand{\mfigDemoText}[1][0pt]{%
 \marginshot[#1]{Live Text Metrics \& \texttt{text-prefix-length}}{%
-  The \texttt{Text} demo renders \texttt{width} $\times$
-  $(\textrm{ascent} + 1 + \textrm{descent})$ bounding boxes with the 1px
+  The \texttt{Text} demo renders \texttt{text-ink-extents} boxes with the 1px
   baseline row in red, and clips a string via \texttt{text-prefix-length}.}{%
   figures/demo-text.png%
 }}
 
+\newcommand{\mfigTextMetricsInk}[1][0pt]{%
+\marginfig[#1]{Pen Positions vs.\ \texttt{text-ink-extents}}{%
+  \texttt{text-positions} returns monotonic pen advances $0 \dots w$ (with
+  kerning). \texttt{text-ink-extents} returns half-open pixel edges
+  $(l, r, t, b)$ relative to initial pen $0$ and baseline $0$; italic glyphs
+  can overhang $l < 0$ or $r > w$.}{%
+\begin{tikzpicture}[scale=0.92]
+  % Ink box (with left & right overhang)
+  \fill[clAmberBg!85, draw=clAmber, dashed, line width=0.65pt] (0.95, 0.35) rectangle (4.05, 2.05);
+  % Baseline y=0
+  \draw[clRed, line width=0.7pt] (0.55, 0.85) -- (4.70, 0.85);
+  \node[font=\sffamily\fontsize{4.9}{5.5}\selectfont, text=clRed, anchor=west] at (4.10, 0.98) {base $0$};
+
+  % Pen positions 0, p1, p2, w
+  \draw[clBlue, line width=0.7pt] (1.35, 0.15) -- (1.35, 2.22);
+  \draw[clBlue!65, dotted, line width=0.65pt] (2.15, 0.25) -- (2.15, 2.10);
+  \draw[clBlue!65, dotted, line width=0.65pt] (3.00, 0.25) -- (3.00, 2.10);
+  \draw[clBlue, line width=0.7pt] (3.72, 0.15) -- (3.72, 2.22);
+
+  \node[font=\sffamily\fontsize{25}{25}\selectfont\itshape, text=clInk, anchor=base west] at (1.12, 0.85) {f\hspace{4pt}g\hspace{4pt}y};
+
+  % Top labels
+  \node[font=\ttfamily\fontsize{4.9}{5.5}\selectfont, text=clAmber] at (0.85, 2.22) {$l{<}0$};
+  \node[font=\ttfamily\fontsize{4.9}{5.5}\selectfont, text=clBlue] at (1.55, 2.34) {pen $0$};
+  \node[font=\ttfamily\fontsize{4.9}{5.5}\selectfont, text=clBlue] at (3.65, 2.34) {$w$};
+  \node[font=\ttfamily\fontsize{4.9}{5.5}\selectfont, text=clAmber] at (4.22, 2.22) {$r{>}w$};
+
+  % Vertical ink edges t, b
+  \draw[<->, clSage, line width=0.55pt] (0.68, 2.05) -- node[left, font=\ttfamily\fontsize{4.8}{5.4}\selectfont, text=clSage, inner sep=2.5pt] {$t{<}0$} (0.68, 0.85);
+  \draw[<->, clPurple, line width=0.55pt] (0.68, 0.85) -- node[left, font=\ttfamily\fontsize{4.8}{5.4}\selectfont, text=clPurple, inner sep=2.5pt] {$b{>}0$} (0.68, 0.35);
+
+  \node[mlbl] at (2.65, -0.08) {\texttt{text-positions}: \#(0 $p_1$ $p_2$ \dots{} $w$) \quad ink: $w_{\mathrm{ink}}=r{-}l,\; h_{\mathrm{ink}}=b{-}t$};
+\end{tikzpicture}%
+}}
+
 \newcommand{\mfigPaintPrimitives}[1][0pt]{%
 \marginfig[#1]{Text, Trapezoid, Mask \& Image Primitives}{%
-  \texttt{paint-text} places the 1px baseline row at $y = \textrm{ascent}$
-  (line height $= \textrm{asc} + 1 + \textrm{desc}$); \texttt{paint-polygons}
-  tessellates into anti-aliased trapezoids \texttt{(yt yb xtl xbl xtr xbr)}.
-  All paint functions clip strictly to the current clipping region.}{%
+  \texttt{paint-text} puts the initial pen at $x = 0$ (left overhang at
+  $x < 0$) and the 1px baseline row at $y = \textrm{ascent}$ (line height
+  $= \textrm{asc} + 1 + \textrm{desc}$). \texttt{paint-polygons} tessellates
+  into trapezoids \texttt{(yt yb xtl xbl xtr xbr)}; all primitives clip to
+  the clipping region.}{%
 \begin{tikzpicture}[scale=0.93]
   % Left: paint-text metrics
   \begin{scope}[shift={(0.0, 0.65)}]
@@ -1361,17 +1594,17 @@
      \texttt{header}: title $\cdot$ message/error banner $\cdot$ \texttt{Quit}/\texttt{Back}\\
      \texttt{content}: \texttt{wrap} holding launcher or active demo};
 
-  \node[msage, text width=2.05cm, align=left, font=\sffamily\fontsize{4.9}{6.0}\selectfont] (lch) at (1.05, 1.72)
+  \node[msage, text width=2.05cm, align=left, font=\sffamily\fontsize{4.8}{5.9}\selectfont] (lch) at (1.05, 1.72)
     {\textbf{\texttt{launcher} view}\\
-     11 demos, 4 groups\\
-     \texttt{:layout} 3 $\cdot$ \texttt{:graphics} 4\\
+     14 demos, 5 groups\\
+     \texttt{:layout} 3 $\cdot$ \texttt{:graphics} 5\\
      \texttt{:input} 2 $\cdot$ \texttt{:games} 2\\
-     \texttt{q} / Quit $\to$ exit};
+     \texttt{:live} 2 $\cdot$ \texttt{q}/Quit $\to$ exit};
 
-  \node[mwarm, text width=2.05cm, align=left, font=\sffamily\fontsize{4.9}{6.0}\selectfont] (dm) at (4.25, 1.72)
+  \node[mwarm, text width=2.05cm, align=left, font=\sffamily\fontsize{4.8}{5.9}\selectfont] (dm) at (4.25, 1.72)
     {\textbf{\texttt{demo} view}\\
      per-demo cmd table\\
-     \texttt{keystroke-action}\\
+     \texttt{start}/\texttt{stop-activity}\\
      \texttt{Esc} $\to$ abort / \texttt{back}\\
      \texttt{*catch-errors*} guard};
 
@@ -1381,14 +1614,14 @@
   \draw[marrw] ($(dm.west)+(0,-0.22)$) -- node[below, mlbl, text=clAmber, inner sep=1.2pt] {\texttt{back}} ($(lch.east)+(0,-0.22)$);
 
   \node[mplain, text width=5.25cm, align=left, font=\sffamily\fontsize{4.9}{5.9}\selectfont] (err) at (2.65, 0.35)
-    {\textbf{Two-tier \texttt{*catch-errors*}:} command/arg error $\to$ header banner (stay in demo); layout/paint/event error $\to$ \texttt{abandon-demo} (launcher)};
+    {\textbf{Two-tier \texttt{*catch-errors*}:} command/arg error $\to$ header banner (stay in demo); layout/paint/event error $\to$ \texttt{back} (launcher)};
 \end{tikzpicture}%
 }}
 
 \newcommand{\mfigDemoLauncher}[1][0pt]{%
 \marginshot[#1]{The \texttt{clim3-demo} Launcher}{%
-  The launcher groups all eleven demos under Layout, Graphics, Input, and
-  Games, with a header message and Quit button.}{%
+  The launcher groups all fourteen demos under Layout, Graphics, Input,
+  Games, and Live, with a header message and Quit button.}{%
   figures/demo-launcher.png%
 }}
 
@@ -1416,6 +1649,14 @@
   figures/demo-pegs.png%
 }}
 
+\newcommand{\mfigDemoLive}[1][0pt]{%
+\marginshot[#1]{\texttt{Stream}: Live Producer \& Following Scroll}{%
+  A background thread posts formatted paragraphs, bullets, and Lisp code via
+  \texttt{call-in-event-loop}; scrolling up locks the view and reveals the
+  unseen-line banner.}{%
+  figures/demo-stream.png%
+}}
+
 % ============================================================================
 % APPENDIX B: ROADMAP (NEW!)
 % ============================================================================
@@ -1425,15 +1666,15 @@
   Section B.3 separates eight \emph{essential} gaps needed for ordinary
   interactive apps from secondary CLIM II features.}{%
 \begin{tikzpicture}[scale=0.93]
-  \node[mred, text width=5.1cm, align=left, font=\sffamily\fontsize{5.5}{6.7}\selectfont] (e)
-    {\textbf{8 Essential Gaps for Ordinary Apps}\\
+  \node[mred, text width=5.15cm, align=left, font=\sffamily\fontsize{5.3}{6.5}\selectfont] (e)
+    {\textbf{8 Remaining Essential Gaps}\\
      1. Elementary shape zones (line/rect/ellipse)\\
-     2. Text output streams (cursor, wrap, margins)\\
-     3. Text input (input editor, text field)\\
+     2. Wrapping text streams (cursor/margins beyond \texttt{transcript})\\
+     3. Text input UI zones/gadgets (above \texttt{clim3-edit})\\
      4. Keyboard focus (beyond 1 global handler)\\
      5. Textual \texttt{accept} (parse, complete, prompt)\\
      6. Real presentation types (\texttt{define-presentation-type})\\
-     7. Application frames (\texttt{define-application-frame})\\
+     7. Declarative frames (\texttt{define-application-frame} above \texttt{run-application})\\
      8. Value gadgets (toggle, slider, list, text)};
 
   \node[mplain, text width=5.1cm, align=left, font=\sffamily\fontsize{5.4}{6.5}\selectfont, below=0.18cm of e] (s)

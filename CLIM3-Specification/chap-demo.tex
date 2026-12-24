@@ -52,31 +52,44 @@ The argument \code{title} is the string to show on the launcher button
 and in the header of the window;\mfigDemoLauncher{} it defaults to
 \code{(string-capitalize name)}.  The argument \code{group} is checked
 at macroexpansion time and must be one of the keyword symbols
-\code{:layout}, \code{:graphics}, \code{:input}, and \code{:games}.
-The first line of \code{documentation} is shown in the header while
-the demo is running.
+\code{:layout}, \code{:graphics}, \code{:input}, \code{:games}, and
+\code{:live}.  The first line of \code{documentation} is shown in the
+header while the demo is running.
 
 The argument \code{commands} is a list of the names of the commands
 that are active while the demo is running, in addition to
 \code{clim3-demo:back} and \code{clim3-demo:quit}.  The argument
 \code{keystrokes} is a list of elements of the form
-\code{(\textit{keystroke} \textit{action})}, where each keystroke list
-is matched using \code{equal} (for example \code{((:up) (scroll-lines
--1))}) and each referenced command is checked at macroexpansion time
-to be active in the demo.  Neither \code{commands} nor
-\code{keystrokes} is evaluated.
+\code{(\textit{keystroke} \textit{action})}, compiled into the demo's
+command table via \code{make-command-table} (which checks that each
+referenced command is active in the demo).  Neither \code{commands}
+nor \code{keystrokes} is evaluated.
 
 \Defgeneric {clim3-demo:make-zone} {demo}
 
 Return a new zone hierarchy for the demo.  There is no default method.
 The hierarchy is given whatever size is available in the window.
 
-\Defgeneric {clim3-demo:keystroke-action} {demo keystroke}
+\Defgeneric {clim3-demo:keystroke-action} {view keystroke}
 
-Return the action that corresponds to \code{keystroke}, or \code{nil}
-if there is none.  The default method searches the keystrokes given to
-\code{clim3-demo:define-demo}.  This function is not called for the
-Escape key, nor while an argument of a command is being acquired.
+Called from \code{unbound-keystrokes} when \code{keystroke} is not
+bound in the command table of \code{view}.  Return the action that
+corresponds to \code{keystroke}, or \code{nil} if there is none.  The
+default method returns \code{nil}.
+
+\Defgeneric {clim3-demo:start-activity} {view}
+
+Called when \code{view} is shown in the window.  A demo that uses
+background threads starts them in a method on this generic function.
+The default method does nothing.
+
+\Defgeneric {clim3-demo:stop-activity} {view}
+
+Called when \code{view} is no longer shown (because the user switched
+views or closed the window).  When this function returns, no thread of
+\code{view} remains.  It may be called several times in a row, and
+even if \code{clim3-demo:start-activity} was not called.  The default
+method does nothing.
 
 \Defun {clim3-demo:current-demo} {}
 
@@ -91,9 +104,8 @@ another message is shown or another view becomes current.
 
 The package \code{clim3-demo} also exports small helper functions
 (\code{label}, \code{heading}, \code{panel}, \code{command-button},
-\code{toolbar}, \code{hsnug}, and \code{vsnug}) and default color and
-text-style variables used by the demos to keep their zone trees
-concise.
+and \code{toolbar}) and default color and text-style variables used by
+the demos to keep their zone trees concise.
 
 \section{Errors}
 
@@ -113,7 +125,7 @@ not caught.
 
 \section{The demos}
 
-The eleven demos are organized into four groups:\mfigDemoColors{}
+The fourteen demos are organized into five groups:\mfigDemoColors[-1.0cm]{}
 
 \subsection*{Layout}
 
@@ -123,7 +135,7 @@ The eleven demos are organized into four groups:\mfigDemoColors{}
   \code{sponge}, \code{pile} depth ordering, \code{brick}/\code{hframe}/\code{border}
   sizing, and a $3\times 3$ \code{grid} of all nine alignment zones.
 \item[Table] (\code{clim3-demo-table:table}) displays a table inside a
-  \code{grid} and \code{scroll} zone, with commands to add or remove
+  \code{table} and \code{scroll} zone, with commands to add or remove
   rows and lengthen a cell so that column and row sprawls recompute.
 \item[Scrolling] (\code{clim3-demo-scrolling:scrolling}) holds $2000$
   rows in a \code{vtree} inside a \code{scroll} zone observed by
@@ -142,7 +154,7 @@ The eleven demos are organized into four groups:\mfigDemoColors{}
   buttons and keys for changing the color components and opacity.
 \item[Shapes] (\code{clim3-demo-shapes:shapes}) has atomic zones that
   call \code{paint-polygons}, \code{paint-trapezoids}, and
-  \code{paint-paths}.  The polygon zone supplies a method on
+  \code{paint-paths}.\mfigDemoShapes[-0.5cm]{}  The polygon zone supplies a method on
   \code{clim3-ext:appearance} so that the zone is painted again when
   the number of sides or the presence of an inner hole changes.
 \item[Images] (\code{clim3-demo-images:images}) shows generated
@@ -150,9 +162,13 @@ The eleven demos are organized into four groups:\mfigDemoColors{}
   backgrounds, with commands to make the pixel grid finer or coarser.
 \item[Text] (\code{clim3-demo-text:text}) shows text styles in a
   \code{grid}, the bounding box and baseline given by
-  \code{text-width}, \code{text-style-ascent}, and
-  \code{text-style-descent},\mfigDemoShapes{} and a line cut with
+  \code{text-ink-extents}, \code{text-style-ascent}, and
+  \code{text-style-descent}, and a line cut with
   \code{text-prefix-length} so that it fits in its zone.
+\item[Transcript] (\code{clim3-demo-transcript:transcript}) writes to
+  a \code{transcript} via \code{make-text-output-stream}, exercising
+  nested \code{with-text-style} and \code{with-text-color}, fixed-width
+  \code{format} tables, and inline \code{with-output-as-zone} items.
 \end{description}
 
 \subsection*{Input}
@@ -160,7 +176,7 @@ The eleven demos are organized into four groups:\mfigDemoColors{}
 \begin{description}
 \item[Events] (\code{clim3-demo-events:events}) pairs a \code{motion}
   zone and a $4\times 4$ \code{grid} of \code{visit}/\code{clickable}
-  tiles (highlighting via \code{(setf color)}) with a scrollable log,
+  tiles (highlighting via \code{(setf color)}) with a scrollable log,\mfigDemoPegs{}
   and overrides \code{clim3-demo:keystroke-action} to record every
   keystroke.
 \item[Calculator] (\code{clim3-demo-calculator:calculator}) is a
@@ -177,7 +193,26 @@ The eleven demos are organized into four groups:\mfigDemoColors{}
   \code{action} zones, playable by clicking tiles or using arrow keys.
 \item[Pegs] (\code{clim3-demo-pegs:pegs}) is a peg-solitaire board
   painted with cached \code{paint-mask} circles that demonstrates
-  argument acquisition:\mfigDemoPegs{} clicking a movable peg invokes an \code{action}
+  argument acquisition: clicking a movable peg invokes an \code{action}
   with a \code{?} placeholder, activating legal target holes as
   \code{presentation} zones until a hole is clicked or Escape aborts.
+\end{description}
+
+\subsection*{Live}
+
+\begin{description}
+\item[Stream] (\code{clim3-demo-stream:stream}) runs a producer thread
+  that posts text chunks via \code{call-in-event-loop} into a
+  following \code{scroll} and \code{vtree} zone,\mfigDemoLive{} formatting
+  paragraphs, bulleted items, and fenced code blocks with incremental
+  word wrapping via \code{text-prefix-length}.  Scrolling up holds the view steady and displays an unseen-line
+  banner with a button to jump to the bottom; scrolling down
+  continuously (with less than about a second between turns) resumes
+  following once the row that was last when scrolling began is
+  reached.
+\item[Chat] (\code{clim3-demo-chat:chat}) runs a producer thread that
+  posts timestamped, color-coded messages via \code{call-in-event-loop}
+  at an adjustable rate, retaining up to $2000$ rows in a \code{vtree}
+  and pruning older rows without shifting a locked view while scrolled
+  up.
 \end{description}
