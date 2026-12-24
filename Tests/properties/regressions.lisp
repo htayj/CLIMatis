@@ -1029,3 +1029,57 @@
 
 (define-regression edit.commands-do-not-modify-a-read-only-buffer.undo
   edit.commands-do-not-modify-a-read-only-buffer "a" (:newline) ((:undo 1)))
+
+(define-regression fields.match-the-model.motion
+  fields.match-the-model "" ((:type 0 :key) (:command :backward-char nil 0)))
+
+(define-regression fields.match-the-model.long-text
+  fields.match-the-model "aB. aB. aB. aB. aB. aB. " ((:command :end-of-line nil 0)))
+
+(define-regression fields.match-the-model.replaced-selection
+  fields.match-the-model "aB" ((:command :select-all nil 0) (:type 0 :text)))
+
+(define-regression fields.match-the-model.pasted-lines
+  fields.match-the-model "" ((:paste #.(format nil "a~%~%B~%"))))
+
+(define-regression fields.keep-a-hidden-text-secret.killed-line
+  fields.keep-a-hidden-text-secret "a"
+  ((:command :beginning-of-line nil 0) (:command :kill-line nil 0)))
+
+(define-regression fields.undo-everything.corrected
+  fields.undo-everything "" t ((:type 0 :text)))
+
+(define-regression fields.the-caret-blinks-when-typing-is-possible.no-keyboard
+  fields.the-caret-blinks-when-typing-is-possible ((:focus t) (:pass 60)))
+
+(define-regression fields.scroll-while-the-pointer-is-outside.released
+  fields.scroll-while-the-pointer-is-outside 5 10 5 t 2)
+
+;; There is nothing between the two marks.
+(define-regression fields.show-what-is-wrong.empty-range
+  fields.show-what-is-wrong "" 0 0 0 "a")
+
+(define-regression focus.the-port-knows-who-wants-text.read-only
+  focus.the-port-knows-who-wants-text (:read-only) ((0 "a")))
+
+(define-regression fields.match-the-model.nothing-to-paste
+  fields.match-the-model "a" ((:command :select-all nil 0) (:paste "")))
+
+(define-regression fields.match-the-model.only-newlines-to-paste
+  fields.match-the-model "a"
+  ((:command :select-all nil 0) (:paste #.(format nil "~%"))))
+
+(define-regression fields.undo-everything.same-character
+  fields.undo-everything "" nil
+  ((:type 3 :key) (:command :set-mark nil 0) (:command :backward-char nil 0)
+   (:type 3 :key)))
+
+(define-regression fields.match-the-model.kills-around-return
+  fields.match-the-model ""
+  ((:type 0 :key) (:command :backward-char nil 0) (:type 0 :key)
+   (:command :kill-word nil 0) (:return) (:command :backward-kill-line nil 0)))
+
+(define-regression fields.match-the-model.equal-characters
+  fields.match-the-model ""
+  ((:type 1 :key) (:type 1 :key) (:command :set-mark nil 0)
+   (:command :transpose-chars nil 0)))

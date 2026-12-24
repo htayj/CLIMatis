@@ -22,7 +22,10 @@
    :check-mark-class 'check-mark
    :radio-mark-class 'radio-mark
    :disabled-opacity 0.6
-   :selection-color (clim3:make-color 0.45 0.6 0.95)))
+   :selection-color (clim3:make-color 0.45 0.6 0.95)
+   :field-color (clim3:make-color 1.0 1.0 1.0)
+   :prompt-color (clim3:make-color 0.5 0.5 0.55)
+   :error-color (clim3:make-color 0.8 0.1 0.1)))
 
 (setf clim3-gadgets:*theme* (make-instance 'theme))
 

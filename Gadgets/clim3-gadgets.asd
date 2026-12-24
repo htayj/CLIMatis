@@ -7,6 +7,7 @@
 	       :clim3-presentation
 	       :clim3-layout
 	       :clim3-text
+	       :clim3-edit
 	       :clim3-graphics)
   :serial t
   :components
@@ -24,4 +25,7 @@
    (:file "scroller")
    (:file "slider")
    (:file "choice")
-   (:file "list")))
+   (:file "list")
+   (:file "edit-line")
+   (:file "text-control")
+   (:file "text-field")))

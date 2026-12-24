@@ -1103,3 +1103,52 @@
   (lambda (buffer)
     (let ((clim3-edit:*read-only-p* nil))
       (call-original buffer))))
+
+(define-planted-defect fields.a-moved-caret-looks-the-same
+    (:suite :clim3.properties.fields
+     :method (clim3-ext:appearance (clim3-gadgets::edit-line)))
+  (lambda (line)
+    (butlast (call-original line))))
+
+(define-planted-defect fields.the-caret-leaves-the-view
+    (:suite :clim3.properties.fields :function clim3-gadgets::revealing-offset)
+  (constantly 0))
+
+(define-planted-defect fields.typing-keeps-the-selection
+    (:suite :clim3.properties.fields :function clim3-gadgets::delete-selection)
+  (constantly nil))
+
+(define-planted-defect fields.pasted-lines-are-joined
+    (:suite :clim3.properties.fields :function clim3-edit::one-line)
+  (lambda (string)
+    (remove #\Newline string)))
+
+(define-planted-defect fields.kills-of-a-hidden-text-are-kept
+    (:suite :clim3.properties.fields :function clim3-gadgets::call-with-kill-ring)
+  (lambda (function control)
+    (declare (ignore control))
+    (funcall function)))
+
+(define-planted-defect fields.a-correction-is-a-step
+    (:suite :clim3.properties.fields :function clim3-edit:call-as-step)
+  (lambda (function buffer &key amend-p)
+    (declare (ignore amend-p))
+    (call-original function buffer)))
+
+(define-planted-defect fields.the-caret-blinks-without-the-keyboard
+    (:suite :clim3.properties.fields :function clim3-gadgets::may-blink-p)
+  (lambda (control)
+    (and (clim3-gadgets::focused-p control)
+         (clim3-gadgets:active-p control))))
+
+(define-planted-defect fields.scrolling-continues-after-the-release
+    (:suite :clim3.properties.fields :function clim3-gadgets::end-drag)
+  (lambda (control)
+    (setf (clim3-gadgets::anchor control) nil)))
+
+(define-planted-defect focus.unwanted-text-is-lost
+    (:suite :clim3.properties.focus :function clim3-framebuffer:handle-text-input)
+  (lambda (entry text)
+    (let ((zone (shown-focus entry)))
+      (when (and zone (clim3:accepts-text-p zone))
+        (call-original entry text)))))

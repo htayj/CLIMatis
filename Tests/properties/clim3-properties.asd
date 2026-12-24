@@ -59,6 +59,7 @@
    (:file "application")
    (:file "text")
    (:file "edit")
+   (:file "fields")
    (:file "transcript")
    (:file "buffers")
    (:file "paragraph")

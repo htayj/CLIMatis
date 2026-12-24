@@ -63,7 +63,18 @@
     :accessor disabled-opacity)
    (%selection-color
     :initarg :selection-color
-    :accessor selection-color)))
+    :accessor selection-color)
+   ;; What is behind the text that the user can edit.
+   (%field-color
+    :initarg :field-color
+    :accessor field-color)
+   (%prompt-color
+    :initarg :prompt-color
+    :accessor prompt-color)
+   ;; This color marks something that the user has to correct.
+   (%error-color
+    :initarg :error-color
+    :accessor error-color)))
 
 (defvar *theme*)
 

@@ -15,6 +15,7 @@
    #:insert
    #:delete-region
    #:take-changes
+   #:changed-p
    #:position-index
    #:index-position
    #:word-bounds
@@ -23,6 +24,7 @@
    #:with-edit-step
    #:forget-history
    #:end-command-sequence
+   #:call-as-command
    #:*read-only-p*
    ;; Marks.
    #:mark
@@ -62,6 +64,8 @@
    #:yank
    #:transpose-chars
    #:set-mark
+   #:put-mark
+   #:*keystroke*
    #:exchange-point-and-mark
    #:select-all
    #:self-insert

@@ -69,6 +69,7 @@
     application
     text
     edit
+    fields
     transcript
     buffers
     paragraph

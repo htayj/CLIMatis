@@ -26,6 +26,12 @@
    #:toggle
    #:choice #:items #:radio-box #:check-box #:list-box
    #:slider
+   #:field-color #:prompt-color #:error-color
+   #:text-control #:text-field
+   #:editable-p #:prompt #:hidden-p #:wrong-range #:edit-table
+   #:on-activate #:activated
+   #:selected-text
+   #:*text-field-table*
    ;; For the classes of a theme.
    #:draggable-scrollbar #:track #:orientation
    #:slider-parts

@@ -217,6 +217,11 @@
 		  (+ old-end (- covered new-end))
 		  (+ covered (- count (- end start))))))))
 
+;;; Return true if something was modified since the previous call to
+;;; TAKE-CHANGES.
+(defun changed-p (buffer)
+  (not (null (changes buffer))))
+
 ;;; Return three values START, OLD-END, and NEW-END, meaning that since
 ;;; the previous call to this function, the lines from START inclusive
 ;;; to OLD-END exclusive were replaced by the lines from START to

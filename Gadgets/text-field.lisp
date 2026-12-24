@@ -1,0 +1,182 @@
+(cl:in-package #:clim3-gadgets)
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; The background and the frame of a text control.
+
+(defclass text-background (part)
+  ()
+  (:default-initargs :depth 100))
+
+(defun background-of-text (control)
+  (if (editable-p control)
+      (field-color *theme*)
+      (background-color *theme*)))
+
+(defun frame-of-text (control)
+  (cond ((not (null (wrong-marks control)))
+	 (list 2 (error-color *theme*)))
+	((focused-p control)
+	 (list 2 (selection-color *theme*)))
+	(t
+	 (list 1 (outline-color *theme*)))))
+
+(defmethod clim3-ext:appearance ((zone text-background))
+  (cons (background-of-text (gadget zone)) (frame-of-text (gadget zone))))
+
+(defmethod clim3-ext:paint ((zone text-background))
+  (clim3:paint-opaque (background-of-text (gadget zone)))
+  (destructuring-bind (thickness color) (frame-of-text (gadget zone))
+    (paint-band thickness color (clim3:width zone) (clim3:height zone))))
+
+;;; The space for the frame.
+(defparameter *text-frame-size* 3)
+
+(defun install-text-content (control content)
+  (setf (content control) content)
+  (setf (clim3:children control)
+	(list content
+	      (make-instance 'text-background :gadget control)
+	      (make-instance 'cover :gadget control))))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Class TEXT-FIELD.
+;;;
+;;; A text field shows a single line.  If the line is longer than the
+;;; field, then the text moves so that the caret is visible.  A field that
+;;; does not have the focus shows the start of the line.
+;;;
+;;; The value never contains a newline.  Newlines at either end of a text
+;;; that is inserted are dropped, and those in between become a space.
+;;;
+;;; If HIDDEN-P is true, a dot is displayed for each character.  Then the
+;;; text can be selected and deleted, but not copied or cut.
+
+(defclass text-field (text-control)
+  ((%line :reader field-line)
+   ;; The natural width, in characters.
+   (%columns :initarg :columns :initform 20 :reader columns)
+   (%hidden-p :initarg :hidden-p :initform nil :accessor hidden-p)
+   (%on-activate :initarg :on-activate :initform nil :accessor on-activate))
+  (:default-initargs :before *text-frame-size* :after *text-frame-size*))
+
+(defparameter *text-field-table*
+  (let ((table (clim3-edit:make-edit-table
+		:parent clim3-edit:*standard-edit-table*)))
+    (loop for keystroke in '((#\Return) (#\Newline))
+	  do (clim3-edit:bind-keystroke table keystroke 'clim3-edit:activate))
+    (loop for keystroke in '((:up) (:down) (#\p :control) (#\n :control))
+	  do (clim3-edit:bind-keystroke table keystroke nil))
+    table))
+
+(defmethod initialize-instance :before ((control text-field) &key)
+  (setf (slot-value control '%line)
+	(make-instance 'edit-line :control control)))
+
+(defmethod initialize-instance :after ((control text-field) &key)
+  (install-text-content control (field-line control)))
+
+(defmethod actions ((control text-field))
+  (cons (on-activate control) (call-next-method)))
+
+(defmethod activated ((control text-field) value)
+  (perform-with-value (on-activate control) control value))
+
+;;; If nothing happens when the field is activated, then the key can mean
+;;; something to a zone that contains the field, or to the application.
+(defmethod run-command
+    ((control text-field) (command (eql 'clim3-edit:activate)))
+  (if (null (on-activate control))
+      (clim3-edit:signal-edit-event (buffer control) :not-handled)
+      (call-next-method)))
+
+(defmethod make-control-buffer ((control text-field) string)
+  (clim3-edit:make-one-line-buffer string))
+
+(defmethod sync-lines ((control text-field))
+  (let ((line (field-line control))
+	(chars (clim3-edit:buffer-line (buffer control) 0)))
+    (clim3-edit:take-changes (buffer control))
+    (if (string= chars (chars line))
+	nil
+	(progn (setf (chars line) chars)
+	       t))))
+
+(defmethod find-line ((control text-field) index)
+  (declare (ignore index))
+  (field-line control))
+
+(defmethod line-number ((control text-field) line)
+  (declare (ignore line))
+  0)
+
+(defmethod text-zone ((control text-field))
+  (field-line control))
+
+(defmethod view-zone ((control text-field))
+  (field-line control))
+
+;;; This happens when the line is laid out.
+(defmethod reveal-caret ((control text-field))
+  nil)
+
+(defparameter *hidden-char* (code-char #x2022))
+
+(defmethod displayed-chars ((control text-field) chars)
+  (if (hidden-p control)
+      (make-string (length chars) :initial-element *hidden-char*)
+      (call-next-method)))
+
+(defun average-char-width (control port)
+  (clim3:text-width port (control-text-style control) "m"))
+
+(defparameter *smallest-column-count* 4)
+
+(defmethod line-hsprawl ((control text-field) line)
+  (let ((char-width (average-char-width control (clim3-ext:client line)))
+	(space (+ *caret-width* (* 2 *text-margin*))))
+    (flet ((width (columns) (+ space (* columns char-width))))
+      (clim3-sprawl:sprawl
+       (width (min *smallest-column-count* (columns control)))
+       (width (columns control))
+       nil))))
+
+;;; Return the offset closest to OFFSET with which the caret is visible, and
+;;; with which there is no more space after the text than necessary.
+(defun revealing-offset (offset caret-hpos extent width)
+  (let* ((largest (max 0 (- caret-hpos *text-margin*)))
+	 (smallest (- (+ caret-hpos *caret-width* *text-margin*) width)))
+    (max 0 (min largest
+		(max smallest (min offset (- extent width)))))))
+
+(defmethod arrange-line ((control text-field) line)
+  (unless (null (clim3-ext:client line))
+    (setf (offset line)
+	  (if (focused-p control)
+	      (multiple-value-bind (chars column) (line-display control line 0)
+		(revealing-offset (offset line)
+				  (column-position line chars column)
+				  (text-extent line chars)
+				  (clim3:width line)))
+	      0))))
+
+(defmethod position-at ((control text-field) hpos vpos)
+  (declare (ignore vpos))
+  (let ((line (field-line control)))
+    (multiple-value-bind (caret-column char-column)
+	(column-at line (displayed-chars control (chars line)) hpos)
+      (values (cons 0 caret-column) (cons 0 char-column)))))
+
+;;; ON-CHANGE is performed each time that the user has modified the text,
+;;; and ON-ACTIVATE when the user presses the return key.
+(defun text-field (&key (value "") prompt (columns 20) hidden-p
+		     (editable-p t) (enabled-p t) text-style wrong-range
+		     (edit-table *text-field-table*) on-change on-activate)
+  (check-type columns (integer 1))
+  (check-type prompt (or null string))
+  (make-instance 'text-field
+    :value value :prompt prompt :columns columns :hidden-p hidden-p
+    :editable-p editable-p :enabled-p enabled-p :text-style text-style
+    :wrong-range wrong-range :edit-table edit-table
+    :on-change on-change :on-activate on-activate))
