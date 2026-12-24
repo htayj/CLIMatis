@@ -17,6 +17,7 @@
    (:file "render")
    (:file "pointer")
    (:file "stateful")
+   (:file "text")
    (:file "sdl")
    (:file "defects")
    (:file "regressions")

@@ -48,6 +48,8 @@
    #:disconnect
    #:text-ascent
    #:text-descent
+   #:text-positions
+   #:text-ink-extents
    #:text-width
    #:text-prefix-length
    #:text-style-ascent

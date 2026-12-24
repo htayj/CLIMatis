@@ -4,11 +4,14 @@
            #:ascent
            #:descent
            #:find-glyph
-           #:glyph-width
-           #:glyph-space
+           #:glyph-advance
+           #:kerning
            #:glyph-x-offset
            #:glyph-y-offset
            #:glyph-mask
+           #:map-over-glyphs
+           #:text-positions
            #:text-width
+           #:text-ink-extents
            #:text-prefix-length
            #:glyphs-string))

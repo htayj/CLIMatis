@@ -14,12 +14,22 @@
   (setf (clim3:hsprawl zone) nil)
   (setf (clim3:vsprawl zone) nil))
 
+;;; The zone is wide enough for all of the ink, so the text starts to
+;;; the right of the left edge of the zone if the first character
+;;; sticks out to the left.
+(defun horizontal-extents (port style chars)
+  (multiple-value-bind (left right) (clim3:text-ink-extents port style chars)
+    (values (min 0 left)
+	    (max right (clim3:text-width port style chars)))))
+
 (defmethod clim3-ext:compute-hsprawl ((zone text))
   (setf (clim3-ext:hsprawl zone)
-	(let ((width (clim3:text-width (clim3-ext:client zone)
-				       (style zone)
-				       (chars zone))))
-	  (clim3-sprawl:sprawl width width width))))
+	(multiple-value-bind (left right)
+	    (horizontal-extents (clim3-ext:client zone)
+				(style zone)
+				(chars zone))
+	  (let ((width (- right left)))
+	    (clim3-sprawl:sprawl width width width)))))
 
 (defmethod clim3-ext:compute-vsprawl ((zone text))
   (setf (clim3-ext:vsprawl zone)
@@ -33,5 +43,7 @@
   (make-instance 'text :style style :chars string :color color))
   
 (defmethod clim3-ext:paint ((zone text))
-  (clim3:paint-text (chars zone) (style zone) (clim3:color zone)))
+  (let ((left (horizontal-extents clim3:*port* (style zone) (chars zone))))
+    (clim3:with-position ((- left) 0)
+      (clim3:paint-text (chars zone) (style zone) (clim3:color zone)))))
 

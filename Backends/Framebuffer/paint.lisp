@@ -155,24 +155,14 @@
 ;;; Paint text
 
 (defun font-instance-paint-text (port text font color)
-  (unless (zerop (length text))
-    (let ((ascent (clim3-fonts:ascent font)))
-      (flet ((y-pos (glyph)
-               (+ ascent (clim3-fonts:glyph-y-offset glyph))))
-        ;; paint the first character
-        (let ((glyph (clim3-fonts:find-glyph font (char text 0))))
-          (clim3:with-position (0 (y-pos glyph))
-            (clim3-ext:paint-mask port (clim3-fonts:glyph-mask glyph) color)))
-        (loop with x = 0
-              for i from 1 below (length text)
-              do (let* ((curr (char text i))
-                        (prev (char text (1- i)))
-                        (glyph (clim3-fonts:find-glyph font curr)))
-                   ;; compute the new x position
-                   (incf x (+ (clim3-fonts:glyph-width font prev)
-                              (clim3-fonts:glyph-space font prev curr)))
-                   (clim3:with-position (x (y-pos glyph))
-                     (clim3-ext:paint-mask port (clim3-fonts:glyph-mask glyph) color))))))))
+  (let ((ascent (clim3-fonts:ascent font)))
+    (clim3-fonts:map-over-glyphs
+     (lambda (glyph origin pen)
+       (declare (ignore pen))
+       (clim3:with-position ((+ origin (clim3-fonts:glyph-x-offset glyph))
+			     (+ ascent (clim3-fonts:glyph-y-offset glyph)))
+	 (clim3-ext:paint-mask port (clim3-fonts:glyph-mask glyph) color)))
+     font text)))
 
 (defmethod clim3-ext:paint-text
     ((port framebuffer-port) text text-style color)

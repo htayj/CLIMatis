@@ -412,6 +412,14 @@
 (defmethod clim3:text-style-descent ((port framebuffer-port) text-style)
   (clim3-fonts:descent (clim3-fonts:text-style-to-font text-style)))
 
+(defmethod clim3:text-positions ((port framebuffer-port) text-style string)
+  (clim3-fonts:text-positions
+   (clim3-fonts:text-style-to-font text-style) string))
+
+(defmethod clim3:text-ink-extents ((port framebuffer-port) text-style string)
+  (clim3-fonts:text-ink-extents
+   (clim3-fonts:text-style-to-font text-style) string))
+
 (defmethod clim3:text-width ((port framebuffer-port) text-style string)
   (clim3-fonts:text-width (clim3-fonts:text-style-to-font text-style) string))
 

@@ -79,3 +79,30 @@
     (:suite :clim3.properties.pointer :function clim3-framebuffer::root-zone)
   (lambda (zone)
     (values (call-original zone) 0 0)))
+
+(define-planted-defect text.x-offset-is-ignored
+    (:suite :clim3.properties.text
+     :method (clim3-fonts:glyph-x-offset (clim3-truetype:glyph-instance)))
+  (lambda (glyph)
+    (declare (ignore glyph))
+    0))
+
+(define-planted-defect text.zone-is-as-wide-as-the-advance
+    (:suite :clim3.properties.text :function clim3-text::horizontal-extents)
+  (lambda (port style chars)
+    (values 0 (clim3:text-width port style chars))))
+
+(define-planted-defect text.width-ends-with-the-ink
+    (:suite :clim3.properties.text :function clim3-fonts:text-width)
+  (lambda (font string)
+    (nth-value 1 (clim3-fonts:text-ink-extents font string))))
+
+(define-planted-defect text.width-ignores-kerning
+    (:suite :clim3.properties.text :function clim3-fonts:text-width)
+  (lambda (font string)
+    (loop for char across string sum (clim3-fonts:glyph-advance font char))))
+
+(define-planted-defect text.prefix-may-be-too-wide
+    (:suite :clim3.properties.text :function clim3-fonts:text-prefix-length)
+  (lambda (font string width)
+    (min (length string) (1+ (call-original font string width)))))

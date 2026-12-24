@@ -192,27 +192,30 @@
 (defmethod find-glyph ((font clim3-truetype:font-instance) char)
   (clim3-truetype:find-glyph-instance font char))
 
-(defgeneric glyph-space (font char1 char2))
+;;; The distance from the pen position before CHAR to the pen position
+;;; after it, when there is no kerning.
+(defgeneric glyph-advance (font char))
 
-(defmethod glyph-space ((font camfer:font) char1 char2)
-  (- (* 2 (camfer::stroke-width font))
-     (camfer:kerning font
-                     (camfer:find-glyph font char1)
-                     (camfer:find-glyph font char2))))
+(defmethod glyph-advance ((font camfer:font) char)
+  (+ (* 2 (camfer::stroke-width font))
+     ;; Wing it for the space character for now.
+     (if (eql char #\Space)
+	 10
+	 (array-dimension (camfer:mask (camfer:find-glyph font char)) 1))))
 
-(defmethod glyph-space ((font clim3-truetype:font-instance) char1 char2)
-  (clim3-truetype:kerning font char1 char2))
-
-(defgeneric glyph-width (font char))
-
-(defmethod glyph-width ((font camfer:font) char)
-  ;; Wing it for the space character for now.
-  (if (eql char #\Space)
-      10
-      (array-dimension (camfer:mask (camfer:find-glyph font char)) 1)))
-
-(defmethod glyph-width ((font clim3-truetype:font-instance) char)
+(defmethod glyph-advance ((font clim3-truetype:font-instance) char)
   (clim3-truetype:advance-width (find-glyph font char)))
+
+;;; The distance to add to the pen position between CHAR1 and CHAR2.
+(defgeneric kerning (font char1 char2))
+
+(defmethod kerning ((font camfer:font) char1 char2)
+  (- (camfer:kerning font
+		     (camfer:find-glyph font char1)
+		     (camfer:find-glyph font char2))))
+
+(defmethod kerning ((font clim3-truetype:font-instance) char1 char2)
+  (clim3-truetype:kerning font char1 char2))
 
 (defgeneric glyph-x-offset (glyph))
 
@@ -223,8 +226,11 @@
 
 (defgeneric glyph-y-offset (glyph))
 
+;;; A Camfer glyph without a descender has its lowest row of pixels at
+;;; the vertical position 0, whereas that row is at -1 in a TrueType
+;;; glyph.
 (defmethod glyph-y-offset ((glyph camfer:glyph))
-  (camfer:y-offset glyph))
+  (1- (camfer:y-offset glyph)))
 
 (defmethod glyph-y-offset ((glyph clim3-truetype:glyph-instance))
   (clim3-truetype:y-offset glyph))
@@ -237,68 +243,82 @@
 (defmethod glyph-mask ((glyph clim3-truetype:glyph-instance))
   (clim3-truetype:mask glyph))
 
-(defgeneric text-width (font text))
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Layout of a string.
+;;;
+;;; The pen position after a character is the pen position before it,
+;;; plus the kerning between the preceding character and it, plus its
+;;; advance.  The origin of its glyph is where the pen is after the
+;;; kerning.  Everything that measures or paints a string does it by
+;;; calling MAP-OVER-GLYPHS.
 
-(defmethod text-width ((font camfer:font) string)
-  (if (zerop (length string))
-      0
-      (+ (glyph-width font (char string 0))
-	 (loop for i from 1 below (length string)
-	       sum (+ (glyph-width font (char string i))
-		      (glyph-space font
-				   (char string (1- i))
-				   (char string i)))))))
+;;; Call FUNCTION with each glyph of STRING, the horizontal position of
+;;; the origin of the glyph, and the pen position after the glyph.
+(defun map-over-glyphs (function font string)
+  (loop with pen = 0
+	for previous = nil then char
+	for char across string
+	for advance = (glyph-advance font char)
+	for origin = (if (null previous)
+			 pen
+			 ;; The pen never moves to the left.
+			 (max (+ pen (kerning font previous char))
+			      (- pen advance)))
+	do (setf pen (+ origin advance))
+	   (funcall function (find-glyph font char) origin pen)))
 
-(defmethod text-width ((font clim3-truetype:font-instance) string)
-  (let ((length (length string))
-	(glyphs (map 'vector
-		     (lambda (char)
-		       (clim3-truetype:find-glyph-instance font char))
-		     string)))
-    (if (zerop length)
-	0
-	(- (+ ;; This is not perfect, but also not too bad
-	    (clim3-truetype:x-offset (aref glyphs (1- length)))
-	    (loop for i from 0 to (1- length)
-		  sum (clim3-truetype:advance-width (aref glyphs i))))
-	   (clim3-truetype:x-offset (aref glyphs 0))))))
+;;; Return a vector with one more element than STRING.  Element I is
+;;; the pen position after the first I characters.
+(defun text-positions (font string)
+  (let ((positions (make-array (1+ (length string)) :initial-element 0))
+	(i 0))
+    (map-over-glyphs (lambda (glyph origin pen)
+		       (declare (ignore glyph origin))
+		       (setf (aref positions (incf i)) pen))
+		     font string)
+    positions))
 
-(defgeneric text-prefix-length (font text width))
+(defun text-width (font string)
+  (let ((width 0))
+    (map-over-glyphs (lambda (glyph origin pen)
+		       (declare (ignore glyph origin))
+		       (setf width pen))
+		     font string)
+    width))
 
-(defmethod text-prefix-length
-    ((font camfer:font) string width)
-  (if (or (zerop (length string))
-	  (> (glyph-width font (char string 0)) width))
-      0
-      (loop with w = (glyph-width font (char string 0))
-	    for i from 1 below (length string)
-	    for prev = (char string (1- i))
-	    for cur = (char string i)
-	    for space = (glyph-space font prev cur)
-	    for cur-width = (glyph-width font cur)
-	    do (incf w (+ space cur-width))
-	       (when (> w width)
-		 (return i))
-	    finally (return (length string)))))
+(defun text-prefix-length (font string width)
+  (let ((count 0))
+    (map-over-glyphs (lambda (glyph origin pen)
+		       (declare (ignore glyph origin))
+		       (when (> pen width)
+			 (return-from text-prefix-length count))
+		       (incf count))
+		     font string)
+    count))
 
-(defmethod text-prefix-length
-    ((font clim3-truetype:font-instance) string width)
-  (let ((length (length string))
-	(glyphs (map 'vector
-		     (lambda (char)
-		       (clim3-truetype:find-glyph-instance font char))
-		     string)))
-    ;; The width of a prefix must be computed in the same way as in
-    ;; TEXT-WIDTH.
-    (loop with w = 0
-	  for i from 0 below length
-	  for glyph = (aref glyphs i)
-	  do (incf w (clim3-truetype:advance-width glyph))
-	     (when (> (+ w (- (clim3-truetype:x-offset glyph)
-			      (clim3-truetype:x-offset (aref glyphs 0))))
-		      width)
-	       (return i))
-	  finally (return length))))
+;;; Return the left, right, top, and bottom edge of the smallest
+;;; rectangle that contains every pixel that painting STRING modifies.
+;;; The positions are relative to the initial pen position and to the
+;;; baseline.  All four are 0 if there are no such pixels.
+(defun text-ink-extents (font string)
+  (let ((left nil) (right nil) (top nil) (bottom nil))
+    (map-over-glyphs
+     (lambda (glyph origin pen)
+       (declare (ignore pen))
+       (multiple-value-bind (gleft gright gtop gbottom)
+	   (clim3-truetype:ink-bounds (glyph-mask glyph))
+	 (unless (= gleft gright)
+	   (let ((x (+ origin (glyph-x-offset glyph)))
+		 (y (glyph-y-offset glyph)))
+	     (setf left (min (+ x gleft) (or left (+ x gleft)))
+		   right (max (+ x gright) (or right (+ x gright)))
+		   top (min (+ y gtop) (or top (+ y gtop)))
+		   bottom (max (+ y gbottom) (or bottom (+ y gbottom))))))))
+     font string)
+    (if (null left)
+	(values 0 0 0 0)
+	(values left right top bottom))))
 
 (defgeneric glyphs-string (font))
 

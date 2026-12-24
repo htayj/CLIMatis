@@ -68,3 +68,18 @@
 
 (define-regression render.paths-stay-inside-the-clipping-region.scrolled
   render.paths-stay-inside-the-clipping-region -10 -10)
+
+(define-regression text.painting-does-not-clip.overhang
+  text.painting-does-not-clip 1 "f")
+
+(define-regression text.widths-add-up.overhang
+  text.widths-add-up 0 "f" "i")
+
+(define-regression text.positions-are-widths-of-prefixes.kerning
+  text.positions-are-widths-of-prefixes 4 "xo")
+
+(define-regression text.prefix-is-the-longest-that-fits.nothing-fits
+  text.prefix-is-the-longest-that-fits 0 "a" 0)
+
+(define-regression text.painting-does-not-clip.blank
+  text.painting-does-not-clip 4 " ")

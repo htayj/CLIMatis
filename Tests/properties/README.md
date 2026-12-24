@@ -28,6 +28,7 @@ desktop.
 | `render`   | the pixels equal those of a naive reference renderer                   |
 | `pointer`  | `enter` and `leave` alternate and agree with a reference hit test      |
 | `stateful` | random sequences of input, resizing, zone changes, closing, connecting |
+| `text`     | text is measured the way it is painted, and no ink is clipped            |
 | `sdl`      | real windows: the pixels SDL draws, resizing, input order, no leaks    |
 
 All modules but `sdl` use `test-port`, a port without a window system.
