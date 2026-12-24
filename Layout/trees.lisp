@@ -55,13 +55,20 @@
 	       (setf (clim3-ext:hsprawl zone)
 		     (clim3:hsprawl root))))))
 
+;;; Each zone in a horizontal tree gets its natural width.
+(defmethod clim3-ext:compute-height-depends-on-width-p ((zone tree))
+  (and (eq (axis zone) :vertical) (call-next-method)))
+
+(defmethod clim3-ext:compute-vsprawl-for-width ((zone tree) width)
+  (clim3-ext:vsprawl-for-width (2-3-tree:root zone) width))
+
 (defmethod clim3-ext:impose-child-layouts ((zone tree))
   (let ((root (2-3-tree:root zone))
 	(width (clim3:width zone))
 	(height (clim3:height zone)))
     (unless (null root)
       (clim3-ext:ensure-hsprawl-valid root)
-      (clim3-ext:ensure-vsprawl-valid root)
+      (clim3-ext:vsprawl-for-width root width)
       (setf (clim3-ext:hpos root) 0)
       (setf (clim3-ext:vpos root) 0)
       (clim3-ext:impose-size root width height))))
@@ -80,6 +87,9 @@
 		clim3-ext:child-depth-insignificant-mixin)
 
   ())
+
+(defmethod clim3-ext:compute-height-depends-on-width-p ((zone node))
+  (and (eq (axis zone) :vertical) (call-next-method)))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -103,20 +113,31 @@
     (setf (clim3-ext:hsprawl zone)
 	  (clim3:hsprawl item))))
 
+(defmethod clim3-ext:compute-vsprawl-for-width ((zone leaf) width)
+  (clim3-ext:vsprawl-for-width (2-3-tree:item zone) width))
+
 ;;; The item has its natural size along the axis.  Across the axis, it
-;;; fills the tree, but it is never made smaller than its natural size.
+;;; fills the tree, but it is never made smaller than its natural size,
+;;; unless it can then become higher.
 (defmethod clim3-ext:impose-child-layouts ((zone leaf))
-  (let ((child (2-3-tree:item zone)))
+  (let ((child (2-3-tree:item zone))
+	(width (clim3:width zone))
+	(height (clim3:height zone)))
     (clim3-ext:ensure-hsprawl-valid child)
-    (clim3-ext:ensure-vsprawl-valid child)
     (setf (clim3-ext:hpos child) 0)
     (setf (clim3-ext:vpos child) 0)
-    (multiple-value-bind (width height) (clim3:natural-size child)
-      (ecase (axis zone)
-	(:vertical
-	 (clim3-ext:impose-size child (max width (clim3:width zone)) height))
-	(:horizontal
-	 (clim3-ext:impose-size child width (max height (clim3:height zone))))))))
+    (if (clim3-ext:height-depends-on-width-p zone)
+	(clim3-ext:impose-size child width (height-for-width child width))
+	(multiple-value-bind (natural-width natural-height)
+	    (progn (clim3-ext:ensure-vsprawl-valid child)
+		   (clim3:natural-size child))
+	  (ecase (axis zone)
+	    (:vertical
+	     (clim3-ext:impose-size
+	      child (max natural-width width) natural-height))
+	    (:horizontal
+	     (clim3-ext:impose-size
+	      child natural-width (max natural-height height))))))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -152,6 +173,10 @@
 	(combine-node-sprawls
 	 zone :vertical (mapcar #'clim3:vsprawl (node-children zone)))))
 
+(defmethod clim3-ext:compute-vsprawl-for-width ((zone inner-node) width)
+  (clim3-sprawl:combine-in-series
+   (vsprawls-for-width (node-children zone) width)))
+
 ;;; Each child gets the size of ZONE across the axis, so that the size
 ;;; of the tree reaches the leaves.
 (defmethod clim3-ext:impose-child-layouts ((zone inner-node))
@@ -159,15 +184,17 @@
     (clim3-ext:map-over-children
      (lambda (child)
        (clim3-ext:ensure-hsprawl-valid child)
-       (clim3-ext:ensure-vsprawl-valid child)
-       (multiple-value-bind (width height) (clim3:natural-size child)
-	 (ecase (axis zone)
-	   (:vertical
+       (ecase (axis zone)
+	 (:vertical
+	  (let* ((width (clim3:width zone))
+		 (height (height-for-width child width)))
 	    (setf (clim3-ext:hpos child) 0)
 	    (setf (clim3-ext:vpos child) position)
-	    (clim3-ext:impose-size child (clim3:width zone) height)
-	    (incf position height))
-	   (:horizontal
+	    (clim3-ext:impose-size child width height)
+	    (incf position height)))
+	 (:horizontal
+	  (clim3-ext:ensure-vsprawl-valid child)
+	  (let ((width (clim3:natural-size child)))
 	    (setf (clim3-ext:hpos child) position)
 	    (setf (clim3-ext:vpos child) 0)
 	    (clim3-ext:impose-size child width (clim3:height zone))

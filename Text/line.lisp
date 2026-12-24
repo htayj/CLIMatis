@@ -188,6 +188,9 @@
     (setf (clim3-ext:vsprawl zone)
 	  (clim3-sprawl:sprawl height height height))))
 
+(defmethod clim3-ext:compute-height-depends-on-width-p ((zone line))
+  nil)
+
 (defmethod clim3-ext:impose-child-layouts ((zone line))
   (let ((arrangement (arrangement zone)))
     (loop for item across (items zone)

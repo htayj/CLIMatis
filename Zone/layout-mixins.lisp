@@ -38,6 +38,15 @@
      (parent clim3-ext:changing-child-vsprawl-changes-vsprawl-mixin))
   (setf (clim3:vsprawl parent) nil))
 
+(defmethod clim3-ext:compute-height-depends-on-width-p
+    ((zone clim3-ext:changing-child-vsprawl-changes-vsprawl-mixin))
+  (clim3-ext:map-over-children
+   (lambda (child)
+     (when (clim3-ext:height-depends-on-width-p child)
+       (return-from clim3-ext:compute-height-depends-on-width-p t)))
+   zone)
+  nil)
+
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
 ;;; Class CHANGING-CHILD-HSPRAWL-CHANGES-NOTHING-MIXIN

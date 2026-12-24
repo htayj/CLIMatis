@@ -39,6 +39,7 @@ desktop.
 | `figures`  | figures are as large as their ink, and are where they say               |
 | `borders`  | outlines, frames, shadows and labels against a function of the position |
 | `tables`   | tables and item lists against a reference layout                       |
+| `wrapping` | zones whose height depends on their width, in every layout zone     |
 | `pointer`  | `enter`, `leave` and events agree with a reference path of zones       |
 | `sensitivity` | what is highlighted and what a click gives, as the context changes     |
 | `presentation-types` | membership and labels against `typep` and a naive evaluator  |

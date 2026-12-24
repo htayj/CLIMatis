@@ -28,6 +28,7 @@
    (:file "figures")
    (:file "borders")
    (:file "tables")
+   (:file "wrapping")
    (:file "pointer")
    (:file "timers")
    (:file "gestures")

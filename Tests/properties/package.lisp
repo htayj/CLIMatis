@@ -41,6 +41,7 @@
     figures
     borders
     tables
+    wrapping
     pointer
     sensitivity
     presentation-types

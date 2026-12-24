@@ -6,5 +6,5 @@
   ((:file "layout-packages" :depends-on ())
    (:file "layout" :depends-on ("layout-packages"))
    (:file "table" :depends-on ("layout"))
-   (:file "trees" :depends-on ("layout-packages"))
+   (:file "trees" :depends-on ("layout"))
    (:file "scrollbar" :depends-on ("layout-packages"))))

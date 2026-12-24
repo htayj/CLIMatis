@@ -316,6 +316,25 @@
     (:suite :clim3.properties.tables :function clim3-ext:check-unconnected)
   (constantly nil))
 
+(define-planted-defect wrapping.widths-of-neighbors-are-forgotten
+    (:suite :clim3.properties.wrapping
+     :method ((setf clim3:hsprawl) :after (t clim3-ext:sprawls-mixin)))
+  (constantly nil))
+
+(define-planted-defect wrapping.old-heights-are-used
+    (:suite :clim3.properties.wrapping :function clim3-layout::vsprawls-for-width)
+  (lambda (children width)
+    (declare (ignore width))
+    (mapc #'clim3-ext:ensure-vsprawl-valid children)
+    (mapcar #'clim3:vsprawl children)))
+
+(define-planted-defect wrapping.missing-method-is-ignored
+    (:suite :clim3.properties.wrapping
+     :method (clim3-ext:compute-vsprawl-for-width (clim3:zone t)))
+  (lambda (zone width)
+    (declare (ignore width))
+    (clim3-ext:compute-vsprawl zone)))
+
 (define-planted-defect follow.removal-moves-the-view
     (:suite :clim3.properties.follow :function clim3-demo:remove-oldest-row)
   (lambda (scroller)

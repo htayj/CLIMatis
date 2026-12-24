@@ -292,6 +292,8 @@
    #:impose-size
    #:compute-hsprawl
    #:compute-vsprawl
+   #:vsprawl-for-width #:compute-vsprawl-for-width
+   #:height-depends-on-width-p #:compute-height-depends-on-width-p
    #:client
    #:parent
    #:call-with-zone #:call-with-area #:call-with-position

@@ -88,17 +88,35 @@
 	(add-space (clim3:vsprawl (content zone))
 		   (+ (before zone) (after zone)))))
 
+(defmethod clim3-ext:compute-height-depends-on-width-p ((zone decorated))
+  (clim3-ext:height-depends-on-width-p (content zone)))
+
+(defmethod clim3-ext:compute-vsprawl-for-width ((zone decorated) width)
+  (let ((space (+ (before zone) (after zone))))
+    (add-space (clim3-ext:vsprawl-for-width
+		(content zone) (max 0 (- width space)))
+	       space)))
+
 (defun impose-area (zone hpos vpos width height)
   (setf (clim3-ext:hpos zone) hpos)
   (setf (clim3-ext:vpos zone) vpos)
   (clim3-ext:impose-size zone (max 0 width) (max 0 height)))
 
-(defmethod clim3-ext:impose-child-layouts :after ((zone decorated))
-  (let ((space (+ (before zone) (after zone))))
-    (impose-area (content zone)
-		 (before zone) (before zone)
-		 (- (clim3:width zone) space)
-		 (- (clim3:height zone) space))))
+(defmethod clim3-ext:impose-child-layouts ((zone decorated))
+  (let ((width (clim3:width zone))
+	(height (clim3:height zone))
+	(content (content zone))
+	(before (before zone))
+	(space (+ (before zone) (after zone))))
+    (clim3-ext:map-over-children #'clim3-ext:ensure-hsprawl-valid zone)
+    (clim3-ext:vsprawl-for-width content (max 0 (- width space)))
+    (impose-area content before before (- width space) (- height space))
+    (clim3-ext:map-over-children
+     (lambda (child)
+       (unless (eq child content)
+	 (clim3-ext:vsprawl-for-width child width)
+	 (impose-area child 0 0 width height)))
+     zone)))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -188,6 +206,15 @@
   (setf (clim3-ext:vsprawl zone)
 	(clim3-sprawl:combine-by-maximum
 	 (mapcar #'clim3:vsprawl (clim3:children zone)))))
+
+(defmethod clim3-ext:compute-vsprawl-for-width ((zone labelled-hbox) width)
+  (clim3-ext:map-over-children #'clim3-ext:ensure-hsprawl-valid zone)
+  (let ((children (clim3:children zone)))
+    (clim3-sprawl:combine-by-maximum
+     (mapcar #'clim3-ext:vsprawl-for-width
+	     children
+	     (clim3-sprawl:sizes-in-series
+	      (mapcar #'clim3:hsprawl children) width)))))
 
 ;;; ALIGN is one of :LEFT, :CENTER, and :RIGHT if SIDE is :TOP or
 ;;; :BOTTOM, and one of :TOP, :CENTER, and :BOTTOM otherwise.

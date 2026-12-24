@@ -194,6 +194,10 @@
 		  (clim3:with-zone child
 		    (aux child)))
 		zone))))
+    ;; No other zone asks for this height, and a zone that can not tell
+    ;; signals an error.
+    (when (clim3-ext:height-depends-on-width-p zone)
+      (clim3-ext:vsprawl-for-width zone width))
     (with-entire-array (width height)
       (aux zone))))
 
