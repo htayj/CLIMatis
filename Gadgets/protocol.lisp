@@ -177,6 +177,10 @@
 (defmethod clim3:focus-lost progn ((gadget focus-mixin))
   (setf (focused-p gadget) nil))
 
+;;; A command can give the focus to a gadget while nothing is asked for.
+(defmethod clim3:accepts-focus-p ((gadget focus-mixin))
+  (not (dimmed-p gadget)))
+
 (defclass focus-mark (part)
   ()
   (:default-initargs :depth -50))

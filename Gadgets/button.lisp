@@ -12,6 +12,7 @@
 ;;;       WRAP (for highlighting)
 ;;;   RAISE
 ;;;   BASE
+;;;   FOCUS-MARK
 ;;;   COVER (for dimming)
 
 (defmethod initialize-instance :after
@@ -30,7 +31,9 @@
     (setf (clim3:depth wrap) 100)
     (setf (highlight-wrap gadget) wrap)
     (setf (clim3:children gadget)
-	  (list b2 raise base (make-instance 'cover :gadget gadget)))))
+	  (list b2 raise base
+		(make-instance 'focus-mark :gadget gadget)
+		(make-instance 'cover :gadget gadget)))))
 
 (defmethod clim3:highlight ((zone button))
   (let ((color (clim3-gadgets:highlight-color clim3-gadgets:*theme*))

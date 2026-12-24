@@ -743,3 +743,88 @@ READY, and return true if it then ends within SECONDS, and what it printed."
           (5am:is-true
            (ends-after-p
             (format nil "(progn (sb-thread:make-thread (lambda () (loop until (functionp (car clim3-sdl::*activity*))) (sleep ~D/1000) (ready))) (show) (sleep 60))" delay)))))))
+
+;;; Text. The events are pushed onto the queue of SDL, as an input method and the
+;;; compositor would make SDL do.
+
+(defun settle-until (port function)
+  "Handle events until FUNCTION returns true, and return what it returned."
+  (loop repeat 250
+        thereis (funcall function)
+        do (clim3:process-events port :timeout 1/50)))
+
+(defproperty sdl.typed-characters-reach-a-field-once
+    ((inputs (list (frequency (4 (tuple :key (gen-integer-in 0 25)))
+                              (2 (tuple :composed (gen-integer-in 0 3)))
+                              (1 (tuple :focus (gen-boolean)))))))
+    (:suite :clim3.properties.sdl :cost :window :skip-when (sdl-skip-reason))
+  (with-driver-diagnosis ()
+    (let* ((port (clim3:make-port :sdl))
+           (clim3:*port* port)
+           (clim3:*key-handler* clim3:*null-key-handler*)
+           (field (clim3-gadgets:text-field))
+           (hidden (clim3-gadgets:text-field :hidden-p t))
+           (toggle (clim3-gadgets:toggle "a"))
+           (root (clim3:vbox* field hidden toggle))
+           (texts '("é" "日本" "ß" "a b"))
+           (errors (sdl-errors))
+           (focus field)
+           (expected (list field "" hidden "")))
+      (clim3:connect root port)
+      (unwind-protect
+           (progn
+             (sdl-settle port)
+             (flet ((focus (gadget)
+                      (setf focus gadget)
+                      (clim3:focus gadget)
+                      (clim3:process-events port)
+                      (holds (eq (clim3-sdl::window-text-input root port)
+                                 (cond ((eq gadget field) t)
+                                       ((eq gadget hidden) :hidden)
+                                       (t nil))))))
+               (focus field)
+               (dolist (input inputs)
+                 (destructuring-bind (kind argument) input
+                   (ecase kind
+                     (:key
+                      ;; SDL makes both events for such a key.
+                      (let ((char (code-char (+ argument (char-code #\a)))))
+                        (clim3-sdl:inject-event root port :key-press
+                                                :scancode (+ 4 argument))
+                        (clim3-sdl:inject-event root port :text :text (string char))
+                        (setf (getf expected focus)
+                              (concatenate 'string (getf expected focus)
+                                           (string char)))))
+                     (:composed
+                      (let ((text (nth argument texts)))
+                        (clim3-sdl:inject-event root port :composition
+                                                :text text :cursor 1)
+                        (settle-until port (lambda ()
+                                             (equal (clim3-gadgets::composition focus)
+                                                    (cons text 1))))
+                        (holds (equal (clim3-gadgets::composition focus) (cons text 1)))
+                        (clim3-sdl:inject-event root port :composition)
+                        (clim3-sdl:inject-event root port :text :text text)
+                        (setf (getf expected focus)
+                              (concatenate 'string (getf expected focus) text))))
+                     (:focus
+                      (settle-until port (lambda ()
+                                           (string= (getf expected focus)
+                                                    (clim3-gadgets:value focus))))
+                      (focus (if argument field hidden))))))
+               (settle-until port (lambda ()
+                                    (string= (getf expected focus)
+                                             (clim3-gadgets:value focus))))
+               (sdl-settle port)
+               (holds (string= (getf expected field) (clim3-gadgets:value field)))
+               (holds (string= (getf expected hidden) (clim3-gadgets:value hidden)))
+               ;; The window of the input method goes to the caret.
+               (multiple-value-bind (kind area) (clim3-sdl::window-text-input root port)
+                 (declare (ignore kind))
+                 (multiple-value-bind (hpos vpos width height)
+                     (clim3:text-cursor-area focus)
+                   (multiple-value-bind (left top) (zone-origin focus)
+                     (holds (equal area (list (+ left hpos) (+ top vpos) width height))))))
+               (focus toggle)))
+        (clim3:disconnect root port))
+      (holds (eql (sdl-errors) errors)))))

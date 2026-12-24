@@ -1249,6 +1249,130 @@
         (call-original path filled-p line-style)
       (values left top right (if filled-p (1+ bottom) bottom)))))
 
+(define-planted-defect gadgets.disabled-gadgets-get-the-focus
+    (:suite :clim3.properties.gadgets
+     :method (clim3:accepts-focus-p (clim3-gadgets::focus-mixin)))
+  (constantly t))
+
+(define-planted-defect gadgets.a-disabled-drag-is-not-told
+    (:suite :clim3.properties.gadgets :function clim3-gadgets::abandon-value)
+  (lambda (slider value-before)
+    (if (clim3-gadgets:active-p slider)
+        (call-original slider value-before)
+        (setf (clim3-gadgets:value slider)
+              (clim3-gadgets::client-value slider)))))
+
+(define-planted-defect gadgets.holding-a-key-presses-again
+    (:suite :clim3.properties.gadgets
+     :method (clim3:event-repeat-p (clim3:key-event)))
+  (constantly nil))
+
+(define-planted-defect edit.every-character-is-a-step
+    (:suite :clim3.properties.edit :function clim3-edit::continues-p)
+  (constantly nil))
+
+(define-planted-defect edit.modifying-keeps-what-was-undone
+    (:suite :clim3.properties.edit :function clim3-edit::close-step)
+  (lambda (buffer step amend-p)
+    (let ((redos (clim3-edit::redo-steps buffer)))
+      (call-original buffer step amend-p)
+      (setf (clim3-edit::redo-steps buffer) redos))))
+
+(define-planted-defect edit.undo-ignores-read-only
+    (:suite :clim3.properties.edit :function clim3-edit::undo-step)
+  (lambda (buffer)
+    (let ((clim3-edit:*read-only-p* nil))
+      (call-original buffer))))
+
+(define-planted-defect fields.a-moved-caret-looks-the-same
+    (:suite :clim3.properties.fields
+     :method (clim3-ext:appearance (clim3-gadgets::edit-line)))
+  (lambda (line)
+    (butlast (call-original line))))
+
+(define-planted-defect fields.the-caret-leaves-the-view
+    (:suite :clim3.properties.fields :function clim3-gadgets::revealing-offset)
+  (constantly 0))
+
+(define-planted-defect fields.typing-keeps-the-selection
+    (:suite :clim3.properties.fields :function clim3-gadgets::delete-selection)
+  (constantly nil))
+
+(define-planted-defect fields.pasted-lines-are-joined
+    (:suite :clim3.properties.fields :function clim3-edit::one-line)
+  (lambda (string)
+    (remove #\Newline string)))
+
+(define-planted-defect fields.kills-of-a-hidden-text-are-kept
+    (:suite :clim3.properties.fields :function clim3-gadgets::call-with-kill-ring)
+  (lambda (function control)
+    (declare (ignore control))
+    (funcall function)))
+
+(define-planted-defect fields.a-correction-is-a-step
+    (:suite :clim3.properties.fields :function clim3-edit:call-as-step)
+  (lambda (function buffer &key amend-p)
+    (declare (ignore amend-p))
+    (call-original function buffer)))
+
+(define-planted-defect fields.the-caret-blinks-without-the-keyboard
+    (:suite :clim3.properties.fields :function clim3-gadgets::may-blink-p)
+  (lambda (control)
+    (and (clim3-gadgets::focused-p control)
+         (clim3-gadgets:active-p control))))
+
+(define-planted-defect fields.scrolling-continues-after-the-release
+    (:suite :clim3.properties.fields :function clim3-gadgets::end-drag)
+  (lambda (control)
+    (setf (clim3-gadgets::anchor control) nil)))
+
+(define-planted-defect focus.unwanted-text-is-lost
+    (:suite :clim3.properties.focus :function clim3-framebuffer:handle-text-input)
+  (lambda (entry text)
+    (let ((zone (shown-focus entry)))
+      (when (and zone (clim3:accepts-text-p zone))
+        (call-original entry text)))))
+
+(define-planted-defect editors.the-caret-leaves-the-view
+    (:suite :clim3.properties.editors
+     :method (clim3-gadgets::reveal-caret (clim3-gadgets:text-editor)))
+  (constantly nil))
+
+(define-planted-defect editors.the-goal-is-forgotten
+    (:suite :clim3.properties.editors :function clim3-gadgets::move-vertically)
+  (lambda (control count)
+    (clim3-edit:end-command-sequence (clim3-gadgets::buffer control))
+    (call-original control count)))
+
+(define-planted-defect editors.all-lines-are-replaced
+    (:suite :clim3.properties.editors :function clim3-gadgets::replace-lines)
+  (lambda (control start old-end new-end)
+    (declare (ignore start old-end new-end))
+    (call-original control 0 0
+                   (clim3-edit:line-count (clim3-gadgets::buffer control)))
+    (let ((rows (clim3-gadgets::rows control))
+          (count (clim3-edit:line-count (clim3-gadgets::buffer control))))
+      (loop until (= count (clim3:zone-count rows))
+            do (clim3:delete-zone rows count)))))
+
+(define-planted-defect editors.a-wider-line-keeps-its-size
+    (:suite :clim3.properties.editors :function clim3-gadgets::set-line-chars)
+  (lambda (line chars)
+    (setf (clim3-gadgets::chars line) chars)))
+
+(define-planted-defect editors.the-view-follows-the-end-of-the-selection
+    (:suite :clim3.properties.editors
+     :method (clim3-gadgets::reveal-caret (clim3-gadgets:text-editor)))
+  (lambda (control &optional position)
+    (declare (ignore position))
+    (call-original control)))
+
+(define-planted-defect fields.every-update-sets-the-value
+    (:suite :clim3.properties.fields :function clim3-gadgets::take-value)
+  (lambda (control)
+    (setf (clim3-gadgets:value control)
+          (or (slot-value control 'clim3-gadgets::%value) ""))))
+
 (define-planted-defect displays.scale-is-the-quotient-of-the-sizes
     (:suite :clim3.properties.displays :function clim3-sdl::pixel-scale)
   (lambda (width height pixel-width pixel-height)
@@ -1293,3 +1417,11 @@
      :method (clim3-ext:appearance (clim3-text::row)))
   (lambda (row)
     (clim3-text::version row)))
+
+(define-planted-defect fields.the-caret-is-told-in-pixels
+    (:suite :clim3.properties.fields :function clim3-framebuffer::wanted-text-input)
+  (lambda (entry)
+    (destructuring-bind (kind area) (call-original entry)
+      (list kind (mapcar (lambda (size)
+                           (floor (* size (clim3-framebuffer:window-scale entry))))
+                         area)))))

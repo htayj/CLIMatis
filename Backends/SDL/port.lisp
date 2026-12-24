@@ -121,6 +121,22 @@
   (declare (ignore window))
   (post-to-driver (lambda (driver) (show-cursor driver cursor))))
 
+;;; The driver needs no answer, so this thread does not wait for one.
+(defun post-for-window (port window function)
+  (let ((entry (clim3-framebuffer:find-zone-entry port window)))
+    (unless (or (null entry) (null (native entry)))
+      (let ((native (native entry)))
+	(post-to-driver (lambda (driver)
+			  (declare (ignore driver))
+			  (funcall function native)))))))
+
+(defmethod clim3-ext:set-text-input ((port sdl-port) window kind area)
+  (post-for-window port window
+		   (lambda (native) (change-text-input native kind area))))
+
+(defmethod clim3-ext:cancel-composition ((port sdl-port) window)
+  (post-for-window port window #'forget-composition))
+
 (defmethod clim3-ext:standard-key-decoder
     ((port sdl-port) key-code modifiers)
   (decode-key key-code modifiers))
@@ -158,12 +174,29 @@
 (defun resize-window (zone port width height)
   (clim3-framebuffer:request-window-size port (entry-of zone port) width height))
 
+;;; Return the kind of text that SDL gives us for the window of ZONE, and
+;;; the area of the caret as a list, or NIL if it is not active.
+(defun window-text-input (zone port)
+  (let ((native (native (entry-of zone port))))
+    (call-in-driver
+     (lambda (driver)
+       (declare (ignore driver))
+       (let ((window (native-window-pointer native)))
+	 (if (not (sdl-text-input-active window))
+	     nil
+	     (cffi:with-foreign-objects ((rectangle :int 4) (cursor :int))
+	       (sdl-get-text-input-area window rectangle cursor)
+	       (values (native-window-text-kind native)
+		       (loop for i from 0 below 4
+			     collect (cffi:mem-aref rectangle :int i))))))))))
+
 ;;; Have SDL deliver an event for the window of ZONE, as if the window
-;;; system had sent it.  HPOS and VPOS are in units.
+;;; system had sent it.  HPOS and VPOS are in units.  The memory for TEXT is
+;;; never freed, because nobody knows when SDL is done with it.
 (defun inject-event (zone port kind &key (hpos 0) (vpos 0) (button 1)
 				      (scancode 4) (modifiers 0) (ticks 1)
 				      (horizontal-ticks 0) (click-count 1)
-				      repeat-p)
+				      repeat-p (text "") (cursor -1))
   (let ((native (native (entry-of zone port))))
     (with-zeroed-event (event)
       (setf (cffi:mem-ref event :uint32 0)
@@ -174,6 +207,8 @@
 	      (:wheel +event-mouse-wheel+)
 	      (:key-press +event-key-down+)
 	      (:key-release +event-key-up+)
+	      (:text +event-text-input+)
+	      (:composition +event-text-editing+)
 	      (:leave +event-window-mouse-leave+)
 	      (:focus-in +event-window-focus-gained+)
 	      (:focus-out +event-window-focus-lost+)
@@ -202,6 +237,12 @@
 	       (cffi:mem-ref event :uint16 32) modifiers
 	       (cffi:mem-ref event :uint8 36) (if (eq kind :key-press) 1 0)
 	       (cffi:mem-ref event :uint8 37) (if repeat-p 1 0)))
+	((:text :composition)
+	 (setf (cffi:mem-ref event :pointer 24)
+	       (cffi:foreign-string-alloc text :encoding :utf-8))
+	 (when (eq kind :composition)
+	   (setf (cffi:mem-ref event :int32 32) cursor
+		 (cffi:mem-ref event :int32 36) 0)))
 	((:leave :focus-in :focus-out :exposed :close)
 	 nil))
       ;; As in WAKE, this thread must not leave SDL in the middle.
