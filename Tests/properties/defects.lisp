@@ -95,3 +95,9 @@
     (:suite :clim3.properties.color :function clim3-color:ink-components)
   (lambda (ink)
     (append (subseq (call-original ink) 0 3) (list 1d0))))
+
+(define-planted-defect color.scaling-takes-the-first-pixel
+    (:suite :clim3.properties.color :function clim3-color::scaling-weights)
+  (lambda (source-size size)
+    (map 'vector (lambda (weights) (list (first weights) 1d0))
+         (call-original source-size size))))

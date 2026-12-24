@@ -95,3 +95,6 @@
 
 (define-regression color.rectangles-fill-the-clipping-region.moved-origin
   color.rectangles-fill-the-clipping-region (0 0 0 2) 5 5)
+
+(define-regression color.scaling-keeps-the-mean-and-the-range.one-pixel
+  color.scaling-keeps-the-mean-and-the-range 4 4 1 1)

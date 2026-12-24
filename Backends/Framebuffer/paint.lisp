@@ -137,22 +137,42 @@
 ;;; Paint an image, which is a two-dimensional array of pixels.  The
 ;;; upper-left corner of the image is at *hpos* *vpos*.
 
+;;; Return the value of a pixel with the value OLD after the element ARGB
+;;; of an image has been painted on it.
+(declaim (inline blend-argb))
+(defun blend-argb (old argb)
+  (declare (type (unsigned-byte 32) old argb))
+  (let* ((alpha (ldb (byte 8 24) argb))
+	 (rest (- 255 alpha)))
+    (flet ((channel (position)
+	     (ash (floor (+ (* alpha (ldb (byte 8 position) argb))
+			    (* rest (ldb (byte 8 position) old))
+			    127)
+			 255)
+		  position)))
+      (declare (inline channel))
+      (cond ((= alpha 255) (ldb (byte 24 0) argb))
+	    ((= alpha 0) old)
+	    (t (logior (channel 16) (channel 8) (channel 0)))))))
+
+(defun blend-image (pa pixels hpos vpos hstart vstart hend vend)
+  (declare (type pixel-array pa pixels)
+	   (type fixnum hpos vpos)
+	   (type (unsigned-byte 32) hstart vstart hend vend))
+  (loop for vp of-type (unsigned-byte 32) from vstart below vend
+	do (loop for hp of-type (unsigned-byte 32) from hstart below hend
+		 do (setf (aref pa vp hp)
+			  (blend-argb (aref pa vp hp)
+				      (aref pixels (- vp vpos) (- hp hpos)))))))
+
 (defmethod clim3-ext:paint-image ((port framebuffer-port) pixels)
-  (let ((hpos *hpos*)
-	(vpos *vpos*)
-	(height (array-dimension pixels 0))
-	(width (array-dimension pixels 1)))
-    (loop for vp from (max *vstart* vpos) below (min *vend* (+ vpos height))
-	  do (loop for hp from (max *hstart* hpos) below (min *hend* (+ hpos width))
-		   for pixel = (aref pixels (- vp vpos) (- hp hpos))
-		   for color = (clim3:color pixel)
-		   do (let ((*hpos* hp)
-			    (*vpos* vp))
-			(clim3-ext:paint-pixel port
-					       (clim3:red color)
-					       (clim3:green color)
-					       (clim3:blue color)
-					       (clim3:opacity pixel)))))))
+  (let ((hstart (max *hstart* *hpos*))
+	(vstart (max *vstart* *vpos*))
+	(hend (min *hend* (+ *hpos* (array-dimension pixels 1))))
+	(vend (min *vend* (+ *vpos* (array-dimension pixels 0)))))
+    (when (and (< hstart hend) (< vstart vend))
+      (blend-image *pixel-array* pixels *hpos* *vpos*
+		   hstart vstart hend vend))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;

@@ -24,7 +24,7 @@
    #:scrollbar #:vscrollbar #:hscrollbar
    #:color #:make-color #:make-pixel #:red #:green #:blue #:find-color #:name-color
    #:pixel #:opacity
-   #:ink
+   #:ink #:ink-argb #:argb-ink
    #:monochrome
    #:opaque
    #:translucent #:lighten #:darken

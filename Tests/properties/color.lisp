@@ -109,3 +109,111 @@
               (clim3:make-color (clim3:red old) (clim3:green old) (clim3:blue old)))
         (clim3-framebuffer:update-entry entry)
         (holds (= (test-port-present-count port) count))))))
+
+;;; Images are lists of rows of words.
+
+(defun argb-p (value)
+  (typep value '(unsigned-byte 32)))
+
+(define-generator gen-argb () #'argb-p
+  (map (lambda (alpha red green blue)
+         (logior (ash alpha 24) (ash red 16) (ash green 8) blue))
+       (frequency (1 (gen-member 0 255)) (2 (gen-integer-in 0 255)))
+       (gen-integer-in 0 255) (gen-integer-in 0 255) (gen-integer-in 0 255)))
+
+(defun random-image (width height)
+  "An image with pixels taken from *RANDOM-STATE*, which a trial fixes."
+  (let ((pixels (make-array (list height width) :element-type '(unsigned-byte 32))))
+    (dotimes (i (* width height) pixels)
+      (setf (row-major-aref pixels i)
+            (logior (ash (case (random 3) (0 0) (1 255) (t (random 256))) 24)
+                    (random (expt 2 24)))))))
+
+(defun argb-inks (pixels)
+  (let ((inks (make-array (array-dimensions pixels))))
+    (dotimes (i (array-total-size pixels) inks)
+      (setf (row-major-aref inks i) (clim3:argb-ink (row-major-aref pixels i))))))
+
+(defproperty color.words-and-inks-are-the-same ((argb (gen-argb)))
+    (:suite :clim3.properties.color)
+  (holds (= argb (clim3:ink-argb (clim3:argb-ink argb)))))
+
+(defproperty color.both-kinds-of-images-paint-the-same
+    ((width (gen-integer-in 0 8)) (height (gen-integer-in 0 8))
+     (hpos (gen-integer-in -5 12)) (vpos (gen-integer-in -5 12)))
+    (:suite :clim3.properties.color)
+  (let ((pixels (random-image width height)))
+    (flet ((draw (pixels)
+             (painting (15 15)
+               (clim3:with-area (2 3 9 9)
+                 (clim3:with-position (hpos vpos) (clim3:paint-image pixels))))))
+      (let ((painted (draw pixels)))
+        (holds (equalp painted (draw (argb-inks pixels))))
+        (dotimes (row 15)
+          (dotimes (column 15)
+            (let ((v (- row vpos 3)) (h (- column hpos 2)))
+              (holds (= (aref painted row column)
+                        (if (and (<= 3 row 11) (<= 2 column 10)
+                                 (array-in-bounds-p pixels v h))
+                            (let ((ink (clim3:argb-ink (aref pixels v h))))
+                              (reference-blend #xffffff (clim3:color ink)
+                                               (float (clim3:opacity ink) 1d0)))
+                            #xffffff))))))))))
+
+(defproperty color.image-zones-copy-their-pixels
+    ((width (gen-integer-in 1 5)) (height (gen-integer-in 1 5)))
+    (:suite :clim3.properties.color)
+  (let* ((pixels (random-image width height))
+         (copy (alexandria:copy-array pixels))
+         (zone (clim3:image pixels)))
+    (fill (sb-ext:array-storage-vector pixels) 0)
+    (holds (equalp (clim3:pixels zone) copy))
+    (holds (equalp (clim3:pixels (clim3:image copy :width width :height height))
+                   copy))))
+
+(defproperty color.scaling-keeps-the-mean-and-the-range
+    ((width (gen-integer-in 1 6)) (height (gen-integer-in 1 6))
+     (new-width (gen-integer-in 1 14)) (new-height (gen-integer-in 1 14)))
+    (:suite :clim3.properties.color)
+  (let* ((source (random-image width height))
+         (scaled (clim3:pixels (clim3:image source :width new-width
+                                                   :height new-height))))
+    (flet ((alphas (pixels)
+             (loop for i from 0 below (array-total-size pixels)
+                   collect (ldb (byte 8 24) (row-major-aref pixels i)))))
+      (let ((old (alphas source)) (new (alphas scaled)))
+        (holds (equal (array-dimensions scaled) (list new-height new-width)))
+        (holds (<= (reduce #'min old) (reduce #'min new)))
+        (holds (>= (reduce #'max old) (reduce #'max new)))
+        (when (and (<= new-width width) (<= new-height height))
+          (holds (< (abs (- (alexandria:mean old) (alexandria:mean new))) 1)))))))
+
+(defproperty color.scaling-an-even-image-keeps-the-color
+    ((argb (gen-argb)) (width (gen-integer-in 1 6)) (height (gen-integer-in 1 6))
+     (new-width (gen-integer-in 1 14)))
+    (:suite :clim3.properties.color)
+  (let ((scaled (clim3:pixels
+                 (clim3:image (make-array (list height width)
+                                          :element-type '(unsigned-byte 32)
+                                          :initial-element argb)
+                              :width new-width))))
+    (dotimes (i (array-total-size scaled))
+      (when (plusp (ldb (byte 8 24) argb))
+        (holds (= (row-major-aref scaled i) argb))))))
+
+(defproperty color.scaling-by-a-whole-factor
+    ((factor (gen-integer-in 1 4)) (width (gen-integer-in 1 4))
+     (height (gen-integer-in 1 4)))
+    (:suite :clim3.properties.color)
+  "Shrinking an image of blocks of equal pixels gives one pixel for each block."
+  (let* ((small (random-image width height))
+         (large (make-array (list (* factor height) (* factor width))
+                            :element-type '(unsigned-byte 32))))
+    (dotimes (i (array-total-size small))
+      (when (zerop (ldb (byte 8 24) (row-major-aref small i)))
+        (setf (row-major-aref small i) 0)))
+    (dotimes (row (* factor height))
+      (dotimes (column (* factor width))
+        (setf (aref large row column)
+              (aref small (floor row factor) (floor column factor)))))
+    (holds (equalp small (clim3:pixels (clim3:image large :width width))))))

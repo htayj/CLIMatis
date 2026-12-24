@@ -4,4 +4,8 @@
    #:make-pixel
    #:compose-over
    #:ink-components
-   #:ink-rgb))
+   #:ink-rgb
+   #:image-array
+   #:copy-image-array
+   #:ensure-image-array
+   #:scale-image-array))

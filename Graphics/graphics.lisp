@@ -5,21 +5,38 @@
 ;;; Image zone.
 ;;;
 ;;; An image zone has individual color and alpha values for each
-;;; pixel.
+;;; pixel.  The array that it is created from is copied.
 
 (defclass clim3:image (clim3:standard-zone
 		       clim3-ext:atomic-mixin)
   ((%pixels :initarg :pixels :reader clim3:pixels)))
 
-(defun clim3:image (pixels)
-  (make-instance 'clim3:image :pixels pixels))
+;;; If only one of WIDTH and HEIGHT is given, then the image keeps its
+;;; proportions.
+(defun clim3:image (pixels &key width height)
+  (let ((source (clim3-color:ensure-image-array pixels)))
+    (destructuring-bind (source-height source-width) (array-dimensions source)
+      (flet ((proportional (size other-size other-source-size)
+	       (max 1 (round (* size other-size) other-source-size))))
+	(make-instance 'clim3:image
+	  :pixels
+	  (cond ((and (null width) (null height))
+		 source)
+		((null height)
+		 (clim3-color:scale-image-array
+		  source width (proportional source-height width source-width)))
+		((null width)
+		 (clim3-color:scale-image-array
+		  source (proportional source-width height source-height) height))
+		(t
+		 (clim3-color:scale-image-array source width height))))))))
 
 (defmethod initialize-instance :after ((zone clim3:image) &key pixels)
-  (check-type pixels (array * (* *)))
-  (let ((height (array-dimension pixels 0))
-	(width (array-dimension pixels 1)))
-    (setf (clim3:hsprawl zone) (clim3-sprawl:sprawl width width width)
-	  (clim3:vsprawl zone) (clim3-sprawl:sprawl height height height))))
+  (let ((copy (clim3-color:copy-image-array pixels)))
+    (setf (slot-value zone '%pixels) copy)
+    (destructuring-bind (height width) (array-dimensions copy)
+      (setf (clim3:hsprawl zone) (clim3-sprawl:sprawl width width width)
+	    (clim3:vsprawl zone) (clim3-sprawl:sprawl height height height)))))
 
 (defmethod clim3-ext:paint ((zone clim3:image))
   (clim3:paint-image (clim3:pixels zone)))

@@ -6,4 +6,5 @@
   ((:file "packages" :depends-on ())
    (:file "ink" :depends-on ("packages"))
    (:file "color" :depends-on ("packages" "ink"))
-   (:file "pixel" :depends-on ("packages" "color"))))
+   (:file "pixel" :depends-on ("packages" "color"))
+   (:file "image" :depends-on ("packages" "pixel"))))
