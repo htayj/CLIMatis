@@ -30,10 +30,6 @@ been established, so they might not be possible or practical.
 \item Currently we have \code{impose-size} and \code{natural-size}.
   Add functions \code{natural-width} and \code{natural-height}.
 
-\item Implement the \code{htree} zone, the horizontal analogue of the
-  \code{vtree} zone.  The symbol is exported from the \code{clim3}
-  package, but nothing is defined for it.
-
 \item Make the scrollbar gadgets handle input, so that the scrollee
   can be moved by dragging the bar and by using the scroll wheel.
 
@@ -196,9 +192,9 @@ ordinary applications can not be written.
   can be used to create zones.
 \item Merging of text styles, a default text style, and text styles
   that are independent of the foundry.
-\item Formatting of tables, item lists, and graphs, and filled and
-  indented output.  The \code{grid} zone provides the layout for
-  tables.
+\item Stream-level formatting of tables, item lists, and graphs, and
+  filled and indented output.  The \code{table} and \code{item-list}
+  zones provide layout for tables and item lists.
 \end{itemize}
 
 \subsection{Input}
@@ -265,8 +261,9 @@ ordinary applications can not be written.
   window titles and icons, and notification of the user.
 \item Standard panes such as an interactor, a pointer-documentation
   pane, and a title pane.
-\item Multiprocessing: processes, locks, and running the event loop
-  in a thread of its own.
+\item Multiprocessing: portable processes, locks, and running the
+  event loop in a thread of its own (posting UI updates from worker
+  threads is now supported via \code{call-in-event-loop}).
 \item Several ports, finding an existing port from a server path, and
   destroying a port.
 \end{itemize}
@@ -282,8 +279,6 @@ ordinary applications can not be written.
   deactivating a gadget.
 \item Interactive scrolling.  The scrollbars display the position of
   the scrollee, but the user can not scroll.
-\item Labels and borders that are visible.  The \code{border} zone
-  is transparent.
 \end{itemize}
 
 \subsection{Redisplay}
