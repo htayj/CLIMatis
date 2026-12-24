@@ -261,6 +261,29 @@ along it in steps of a quarter."
                (holds (< (largest-distance new-start (segment-end new-segment))
                          1d-9))))))
 
+;;; The directions in which each segment starts and ends.
+(defun segment-directions (segments)
+  (loop with x and y and start-x and start-y
+        for (kind . numbers) in segments
+        for (end-x end-y) = (if (eq kind :close) (list start-x start-y) (last numbers 2))
+        unless (eq kind :move)
+          collect (destructuring-bind (&optional (x1 end-x) (y1 end-y) (x2 x) (y2 y)
+                                       &rest rest)
+                      (if (eq kind :curve) numbers '())
+                    (declare (ignore rest))
+                    (list (list (- x1 x) (- y1 y)) (list (- end-x x2) (- end-y y2))))
+        when (eq kind :move)
+          do (setf start-x end-x start-y end-y)
+        do (setf x end-x y end-y)))
+
+(defun same-direction-or-none-p (a b)
+  (let ((size (* (abs (apply #'complex a)) (abs (apply #'complex b))))
+        (dot (reduce #'+ (mapcar #'* a b)))
+        (cross (- (* (first a) (second b)) (* (second a) (first b)))))
+    (or (< (abs (apply #'complex a)) 1d-6)
+        (< (abs (apply #'complex b)) 1d-6)
+        (and (plusp dot) (< (abs cross) (* 1d-4 size))))))
+
 (defproperty stroke.alignment-keeps-directions
     ((left (gen-integer-in 0 40)) (top (gen-integer-in 0 40))
      (width (gen-integer-in 4 60)) (height (gen-integer-in 4 60))
@@ -269,14 +292,9 @@ along it in steps of a quarter."
   "The sides of a rounded rectangle continue into its corners without a step."
   (let* ((path (clim3:rectangle-path (/ left 4) (/ top 4) (/ (+ left width) 4)
                                      (/ (+ top height) 4) :radius (/ radius 4)))
-         (subpath (first (clim3-rendering::aligned-subpaths
-                          path (/ thickness 4d0) :snap)))
-         (points (clim3-rendering::subpath-polygon subpath))
-         (directions (loop for ((x1 . y1) . rest) on points
-                           for (x2 . y2) = (or (first rest) (first points))
-                           collect (atan (- y2 y1) (- x2 x1)))))
-    ;; Before a corner shrinks to almost nothing, its lines turn little.
-    (loop for (a b) on (append directions (list (first directions)))
-          while b
-          for turn = (abs (- (mod (+ (- b a) pi) (* 2 pi)) pi))
-          do (holds (< turn 1.1d0)))))
+         (directions (segment-directions
+                      (clim3-ext:path-segments
+                       (clim3-rendering::align-path path (/ thickness 4d0) :snap)))))
+    (loop for ((nil end) . rest) on directions
+          for (start) = (first (or rest directions))
+          do (holds (same-direction-or-none-p end start)))))

@@ -54,53 +54,44 @@
 		   (node-dy a) (or (node-dy a) 0d0)
 		   (node-dx b) (or (node-dx b) 0d0)
 		   (node-dy b) (or (node-dy b) 0d0)))))))
-;;; Give a distance to the nodes that can still move freely.  READER and
-;;; WRITER access one of the directions.  Element I of CURVES is true if a
-;;; curve goes from node I to the next one.  The distances are interpolated
-;;; between those of the nearest nodes that are connected by curves.
+;;; Return a vector that contains, for each of the segments between two
+;;; nodes, a function that maps a position to the distance that a point
+;;; of the segment with that position is moved by.  POSITION and DISTANCE
+;;; are readers for one of the directions of a node.
 ;;;
-;;; Then make sure that no line between two nodes changes to the opposite
-;;; direction.  POSITION is the reader for the position of a node in the
-;;; same direction.
-(defun spread-distances (nodes curves closed-p position reader writer)
-  (let* ((count (length nodes))
-	 (original (map 'vector reader nodes)))
+;;; Between the two nearest nodes that can not move freely, the distance
+;;; is a linear function of the position.  Curves are therefore stretched
+;;; as a whole, and remain smooth.
+(defun segment-shifts (nodes closed-p position distance)
+  (let ((count (length nodes)))
     (flet ((nearest (index step)
-	     (loop for steps from 1 to count
-		   for next = (+ index (* step steps))
-		   for edge = (if (plusp step) (1- next) next)
-		   while (and (or closed-p (< -1 next count))
-			      (svref curves (mod edge count)))
-		   do (let ((distance (svref original (mod next count))))
-			(unless (null distance)
-			  (return (values distance steps)))))))
-      (dotimes (i count)
-	(when (null (svref original i))
-	  (multiple-value-bind (before steps-before) (nearest i -1)
-	    (multiple-value-bind (after steps-after) (nearest i 1)
-	      (funcall writer
-		       (cond ((and before after)
-			      (/ (+ (* before steps-after)
-				    (* after steps-before))
-				 (+ steps-before steps-after)))
-			     (t (or before after 0d0)))
-		       (svref nodes i))))))
-      (dotimes (i (if closed-p count (1- count)))
-	(unless (svref curves i)
-	  (let* ((j (mod (1+ i) count))
-		 (a (svref nodes i))
-		 (b (svref nodes j))
-		 (distance-a (funcall reader a))
-		 (distance-b (funcall reader b))
-		 (length (- (funcall position b) (funcall position a))))
-	    (when (minusp (* length (+ length (- distance-b distance-a))))
-	      (let ((distance (or (svref original i)
-				  (svref original j)
-				  (/ (+ distance-a distance-b) 2))))
-		(when (null (svref original i))
-		  (funcall writer distance a))
-		(when (null (svref original j))
-		  (funcall writer distance b))))))))))
+	     (loop repeat count
+		   for i = index then (+ i step)
+		   while (or closed-p (< -1 i count))
+		   do (let ((node (svref nodes (mod i count))))
+			(unless (null (funcall distance node))
+			  (return node))))))
+      (let ((shifts (make-array (if closed-p count (1- count)))))
+	(dotimes (i (length shifts) shifts)
+	  (let ((before (nearest i -1))
+		(after (nearest (1+ i) 1)))
+	    (setf (svref shifts i)
+		  (if (null before)
+		      (constantly 0d0)
+		      (linear-shift (funcall position before)
+				    (funcall distance before)
+				    (funcall position after)
+				    (funcall distance after))))))))))
+
+(defun linear-shift (position1 distance1 position2 distance2)
+  (let ((length (- position2 position1)))
+    (if (or (= distance1 distance2)
+	    (< (abs length) +smallest-distance+))
+	(constantly distance1)
+	(lambda (position)
+	  (let ((fraction (max 0d0 (min 1d0 (/ (- position position1)
+					       length)))))
+	    (+ (* (- 1 fraction) distance1) (* fraction distance2)))))))
 
 (defun snap-segments (segments half)
   (let* ((points (loop for (nil . numbers) in segments
@@ -115,44 +106,30 @@
 			  (values-list (first (last points))))))
 	 (nodes (map 'vector (lambda (point) (apply #'make-node point))
 		     (if merged-p (butlast points) points)))
-	 (count (length nodes))
-	 (curves (make-array count :initial-element nil)))
+	 (count (length nodes)))
     (flet ((node (index)
 	     (svref nodes (mod index count))))
       (loop for (kind) in (rest segments)
 	    for i from 0
-	    do (cond ((eq kind :curve)
-		      (setf (svref curves (mod i count)) t))
-		     ((and (eq kind :close) merged-p))
-		     (t
-		      (mark-line (node i) (node (1+ i)) half))))
+	    unless (or (eq kind :curve)
+		       (and (eq kind :close) merged-p))
+	      do (mark-line (node i) (node (1+ i)) half))
       ;; The ends of an open subpath do not move along it.
       (unless closed-p
 	(dolist (node (list (node 0) (node (1- count))))
 	  (setf (node-dx node) (or (node-dx node) 0d0)
 		(node-dy node) (or (node-dy node) 0d0))))
-      (spread-distances nodes curves closed-p #'node-x #'node-dx
-			(lambda (distance node)
-			  (setf (node-dx node) distance)))
-      (spread-distances nodes curves closed-p #'node-y #'node-dy
-			(lambda (distance node)
-			  (setf (node-dy node) distance)))
-      (flet ((moved (numbers node)
-	       (list (+ (first numbers) (node-dx node))
-		     (+ (second numbers) (node-dy node)))))
-	(loop for (kind . numbers) in segments
-	      for i from 0
-	      collect (cons kind
-			    (ecase kind
-			      ((:move :line) (moved numbers (node i)))
-			      ;; Moving each control point with the node
-			      ;; next to it preserves the directions there.
-			      (:curve
-			       (append (moved (subseq numbers 0 2)
-					      (node (1- i)))
-				       (moved (subseq numbers 2 4) (node i))
-				       (moved (subseq numbers 4) (node i))))
-			      (:close '()))))))))
+      (let ((dxs (segment-shifts nodes closed-p #'node-x #'node-dx))
+	    (dys (segment-shifts nodes closed-p #'node-y #'node-dy)))
+	(flet ((moved (numbers index)
+		 (loop for (x y) on numbers by #'cddr
+		       collect (+ x (funcall (svref dxs index) x))
+		       collect (+ y (funcall (svref dys index) y)))))
+	  (if (zerop (length dxs))
+	      segments
+	      (loop for (kind . numbers) in segments
+		    for i from -1
+		    collect (cons kind (moved numbers (max i 0))))))))))
 
 (defun align-path (path thickness alignment)
   (check-type alignment alignment)
@@ -253,6 +230,13 @@
 
 ;;; Return a list of the subpaths that are the dashes of SUBPATH.  If
 ;;; AREA is not NIL, then only what is inside it has to be right.
+(defun invisible-dash-p (dash)
+  (and (not (subpath-closed-p dash))
+       (< (loop for i from 1 below (subpath-length dash)
+		sum (abs (- (subpath-x dash i) (subpath-x dash (1- i))))
+		sum (abs (- (subpath-y dash i) (subpath-y dash (1- i)))))
+	  (* 2 *shortest-dash*))))
+
 (defun dash-subpath (subpath dashes phase area)
   (let* ((state (initial-dash-state dashes phase))
 	 (period (reduce #'+ (dash-state-lengths state)))
@@ -481,9 +465,11 @@
 			      (dash-subpath subpath dashes
 					    (clim3:dash-phase line-style)
 					    area)))
-	      (map-line-polygons function dash half
-				 (clim3:joint line-style)
-				 (clim3:cap line-style))))))))
+	      (unless (and (eq (clim3:cap line-style) :butt)
+			   (invisible-dash-p dash))
+		(map-line-polygons function dash half
+				   (clim3:joint line-style)
+				   (clim3:cap line-style)))))))))
 
 ;;; Return the outline of a stroke along PATH.
 (defun stroke-outline (path line-style &rest arguments &key alignment area)
@@ -514,17 +500,20 @@
 			      &key line-style (tolerance 0) (rule :nonzero))
   (check-type tolerance (real 0))
   (check-type rule (member :nonzero :even-odd))
-  (flet ((near-p (polygon)
+  (flet ((near-p (polygon tolerance)
 	   (and (plusp tolerance)
 		(near-polygon-p x y polygon tolerance))))
     (if (null line-style)
 	(or (outline-contains-p (path-outline path) x y rule)
-	    (some (lambda (subpath) (near-p (subpath-polygon subpath)))
+	    (some (lambda (subpath) (near-p (subpath-polygon subpath) tolerance))
 		  (path-subpaths path)))
-	(let ((reach (+ 1 tolerance)))
+	(let ((reach (+ 1 tolerance))
+	      ;; A point between two adjacent polygons can be outside both of
+	      ;; them because of rounding.
+	      (tolerance (max tolerance +smallest-distance+)))
 	  (map-stroke-polygons
 	   (lambda (polygon)
-	     (when (or (near-p polygon)
+	     (when (or (near-p polygon tolerance)
 		       (outline-contains-p
 			(add-polygon (make-outline) polygon) x y :nonzero))
 	       (return-from clim3:path-contains-p t)))

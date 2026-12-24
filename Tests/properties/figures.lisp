@@ -76,29 +76,49 @@
     (holds (null (first-difference (paint-figure figure nil)
                                    (paint-figure figure t))))))
 
+;;; The left, top, right and bottom of FIGURE.
+(defun figure-rectangle (figure)
+  (let ((left (clim3:hpos figure)) (top (clim3:vpos figure)))
+    (list left top (+ left (clim3:width figure)) (+ top (clim3:height figure)))))
+
+;;; The same for the pixels touched by a rectangle given in quarters.
+(defun enclosing-pixels (corners)
+  (destructuring-bind (x1 y1 x2 y2) corners
+    (list (floor (min x1 x2) 4) (floor (min y1 y2) 4)
+          (ceiling (max x1 x2) 4) (ceiling (max y1 y2) 4))))
+
+;;; The dashes of a rectangle can leave out a side, but the zone is as large
+;;; as the rectangle.
+(defun check-ink-reaches-the-sides (figure)
+  (let ((pixels (paint-figure figure nil))
+        (left 110) (top 110) (right 0) (bottom 0))
+    (dotimes (row 110)
+      (dotimes (column 110)
+        (when (/= (aref pixels row column) #xffffff)
+          (setf left (min left column) right (max right (1+ column))
+                top (min top row) bottom (max bottom (1+ row))))))
+    ;; The corner of a slanted shape can cover too little of a pixel to be
+    ;; visible.
+    (when (< left right)
+      (holds (<= (- left *figure-margin* (clim3:hpos figure)) 2))
+      (holds (<= (- top *figure-margin* (clim3:vpos figure)) 2))
+      (holds (<= (- (+ *figure-margin* (clim3:hpos figure) (clim3:width figure))
+                    right)
+                 2))
+      (holds (<= (- (+ *figure-margin* (clim3:vpos figure) (clim3:height figure))
+                    bottom)
+                 2)))))
+
 (defproperty figures.zones-are-not-larger-than-the-ink
     ((descriptor (gen-figure)) (style (gen-style)) (filled (gen-boolean)))
     (:suite :clim3.properties.figures)
   (let ((figure (descriptor-figure descriptor style filled)))
     (give-natural-size figure)
-    (let ((pixels (paint-figure figure nil))
-          (left 110) (top 110) (right 0) (bottom 0))
-      (dotimes (row 110)
-        (dotimes (column 110)
-          (when (/= (aref pixels row column) #xffffff)
-            (setf left (min left column) right (max right (1+ column))
-                  top (min top row) bottom (max bottom (1+ row))))))
-      ;; The corner of a slanted shape can cover too little of a pixel to be
-      ;; visible.
-      (when (< left right)
-        (holds (<= (- left *figure-margin* (clim3:hpos figure)) 2))
-        (holds (<= (- top *figure-margin* (clim3:vpos figure)) 2))
-        (holds (<= (- (+ *figure-margin* (clim3:hpos figure) (clim3:width figure))
-                      right)
-                   2))
-        (holds (<= (- (+ *figure-margin* (clim3:vpos figure) (clim3:height figure))
-                      bottom)
-                   2))))))
+    (if (and (eq (first descriptor) :rectangle) (not filled)
+             (clim3:dashes (descriptor-style style)))
+        (holds (equal (figure-rectangle figure)
+                      (enclosing-pixels (subseq descriptor 1 5))))
+        (check-ink-reaches-the-sides figure))))
 
 (defproperty figures.a-figure-is-where-its-coordinates-say
     ((segments (gen-segments)) (style (gen-style)) (filled (gen-boolean)))

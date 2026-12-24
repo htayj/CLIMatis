@@ -151,6 +151,21 @@
   figures.all-ink-is-inside-the-zone
   (:polygon ((0 4) (4 4) (4 5) (0 5))) (3 nil 0 :miter :butt) nil :snap)
 
+(define-regression figures.zones-are-not-larger-than-the-ink.gap-at-a-side
+  figures.zones-are-not-larger-than-the-ink
+  (:rectangle 1 0 20 1 0) (1 (13) -12 :miter :butt) nil)
+
+(define-regression figures.zones-are-not-larger-than-the-ink.dash-without-length
+  figures.zones-are-not-larger-than-the-ink
+  (:line 0 12 1 0) (1 (11 0 0) 11 :miter :butt) nil)
+
+(define-regression stroke.containment-agrees-with-the-pixels.between-polygons
+  stroke.containment-agrees-with-the-pixels
+  ((:line 14 14) (:curve 21 3 16 21 37 7)) (20 nil 0 :miter :butt))
+
+(define-regression stroke.alignment-keeps-directions.side-disappears
+  stroke.alignment-keeps-directions 0 0 5 6 2 1)
+
 (define-regression stroke.alignment-keeps-the-pieces-together.closed-curve
   stroke.alignment-keeps-the-pieces-together
   ((:move 8 8) (:line 40 8) (:curve 48 16 16 40 8 8) (:close)) 4 :snap)
