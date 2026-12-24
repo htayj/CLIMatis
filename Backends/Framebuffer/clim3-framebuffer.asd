@@ -1,0 +1,14 @@
+(cl:in-package #:asdf-user)
+
+(defsystem :clim3-framebuffer
+  :depends-on (:climatis-packages
+	       :clim3-port :clim3-zone :clim3-layout :clim3-graphics
+	       :clim3-paint :clim3-color :clim3-input :clim3-text-style
+	       :clim3-text :clim3-rendering :clim3-fonts
+	       :clim3-truetype :camfer)
+  :serial t
+  :components
+  ((:file "packages")
+   (:file "clipping")
+   (:file "paint")
+   (:file "port")))

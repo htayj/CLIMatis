@@ -19,6 +19,6 @@
       (clim3:opaque (clim3:make-color 0.0 1.0 0.0))))))
 
 (defun test-zone (zone)
-  (let ((port (clim3:make-port :clx-framebuffer)))
+  (let ((port (clim3:make-port :default)))
     (clim3:connect zone port)
     (clim3:event-loop port)))

@@ -42,6 +42,7 @@
    #:handler
    #:port
    #:make-port
+   #:close-requested
    #:event-loop
    #:connect
    #:disconnect
@@ -179,5 +180,6 @@
    #:standard-key-decoder
    #:standard-button-decoder
    #:*input-context*
+   #:register-display-server
    #:*command-table*
    ))

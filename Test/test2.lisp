@@ -61,6 +61,6 @@
 	(force-output *debug-io*)))))))
 
 (defun test2 ()
-  (let ((port (clim3:make-port :clx-framebuffer)))
+  (let ((port (clim3:make-port :default)))
     (clim3:connect *z2* port)
     (clim3:event-loop port)))

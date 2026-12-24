@@ -60,7 +60,7 @@
 
 (defun inspect (obj)
   (let* ((objects-to-inspect (make-hash-table :test #'eq))
-	 (port (clim3:make-port :clx-framebuffer))
+	 (port (clim3:make-port :default))
 	 (wrap (clim3:wrap))
 	 (root (clim3:pile*
 		wrap

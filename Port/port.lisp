@@ -21,6 +21,58 @@
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
+;;; Function REGISTER-DISPLAY-SERVER.
+;;;
+;;; Each backend calls this function in order to make itself known.
+;;; NAME is the keyword symbol that MAKE-PORT accepts for the backend.
+;;; AVAILABLE-P is a function without parameters that returns true if
+;;; a port of that kind can be made right now.  When several backends
+;;; are available, the one with the highest PRIORITY is the default.
+
+(defvar *display-servers* '())
+
+(defun clim3-ext:register-display-server (name priority available-p)
+  (setf *display-servers*
+	(sort (cons (list name priority available-p)
+		    (remove name *display-servers* :key #'first))
+	      #'> :key #'second))
+  name)
+
+(defun environment-display-server ()
+  (let ((value (uiop:getenv "CLIM3_DISPLAY_SERVER")))
+    (if (or (null value) (string= value ""))
+	nil
+	(intern (string-upcase value) '#:keyword))))
+
+;;; Make a port of the kind named by the environment variable
+;;; CLIM3_DISPLAY_SERVER if it is set, and otherwise of the available
+;;; kind that has the highest priority.
+(defmethod clim3:make-port ((display-server (eql :default)))
+  (let ((name (or (environment-display-server)
+		  (first (find-if #'funcall *display-servers* :key #'third)))))
+    (when (null name)
+      (error "None of the display servers ~s is available."
+	     (mapcar #'first *display-servers*)))
+    (clim3:make-port name)))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Condition CLOSE-REQUESTED.
+;;;
+;;; This condition is signaled, by means of SIGNAL, in the thread that
+;;; runs the event loop when the user asks for the window of a root
+;;; zone to be closed.  If no handler transfers control, the zone is
+;;; disconnected and the ABORT restart is invoked.
+
+(define-condition clim3:close-requested ()
+  ((%zone :initarg :zone :reader clim3:zone)
+   (%port :initarg :port :reader clim3:port))
+  (:report (lambda (condition stream)
+	     (format stream "The user asked for the window of ~s to be closed."
+		     (clim3:zone condition)))))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
 ;;; Generic function CONNECT.
 ;;;
 ;;; Take a zone and a port and connect the zone to the port. 
@@ -35,8 +87,7 @@
 ;;;
 ;;; Take a zone and a port and disconnect the zone from the port.
 ;;;
-;;; Signal an error if the zone is not connected, or if it is
-;;; connected to a port other than this one.
+;;; Do nothing if the zone is not connected to this port.
 
 (defgeneric clim3:disconnect (zone port))
 

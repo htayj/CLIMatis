@@ -260,7 +260,7 @@
   (setf *current-week* (floor (get-universal-time) #.(* 7 24 60 60)))
   (set-month-year)
   (set-day-numbers)
-  (let ((port (clim3:make-port :clx-framebuffer))
+  (let ((port (clim3:make-port :default))
 	(root (clim3:vbox*
 	       (toolbar)
 	       (calendar-zones))))

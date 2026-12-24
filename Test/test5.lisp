@@ -29,6 +29,6 @@
        (clim3:brick 20 100 z2)))))
 
 (defun test-zone (zone)
-  (let ((port (clim3:make-port :clx-framebuffer)))
+  (let ((port (clim3:make-port :default)))
     (clim3:connect zone port)
     (clim3:event-loop port)))

@@ -8,6 +8,52 @@
 
 (defparameter *camfer-sans-roman* (make-hash-table))
 
+;;; Finding font files.
+;;;
+;;; A font file is looked for in the directory that is the value of
+;;; the variable given for its foundry, then in the directories listed
+;;; in the environment variable CLIM3_FONT_PATH, separated by colons,
+;;; and finally among the files that Fontconfig knows about.
+
+(defun environment-font-directories ()
+  (let ((value (uiop:getenv "CLIM3_FONT_PATH")))
+    (if (null value)
+	'()
+	(loop for name in (uiop:split-string value :separator ":")
+	      unless (string= name "")
+		collect (uiop:ensure-directory-pathname name)))))
+
+(defvar *fontconfig-files* :unknown)
+
+;;; Return the names of the font files that Fontconfig knows about, or
+;;; the empty list if Fontconfig can not be asked.
+(defun fontconfig-files ()
+  (when (eq *fontconfig-files* :unknown)
+    (setf *fontconfig-files*
+	  (or (ignore-errors
+	       (uiop:split-string
+		(uiop:run-program
+		 (list "fc-list" "--format" (format nil "%{file}~%"))
+		 :output :string)
+		:separator '(#\Newline)))
+	      '())))
+  *fontconfig-files*)
+
+(defun find-font-file (filename directory)
+  (or (loop for candidate in (append (if (null directory) '() (list directory))
+				     (environment-font-directories))
+	    for pathname = (merge-pathnames filename candidate)
+	    when (probe-file pathname)
+	      return pathname)
+      (loop for name in (fontconfig-files)
+	    when (and (string= filename (file-namestring name))
+		      (probe-file name))
+	      return (pathname name))
+      (error "The font file ~a was not found.  Install the font, or put the ~
+              directory that contains it in the environment variable ~
+              CLIM3_FONT_PATH."
+	     filename)))
+
 (defparameter *freefont-directory*
   (or (cl-fad:directory-exists-p #p"/usr/share/fonts/truetype/freefont/")
       (cl-fad:directory-exists-p #p"/usr/local/share/fonts/freefont/")
@@ -75,7 +121,7 @@
 					    :test #'equal))))
 		  (when (null filename)
 		    (error "No font file found"))
-		  (let* ((pathname (merge-pathnames filename *freefont-directory*))
+		  (let* ((pathname (find-font-file filename *freefont-directory*))
 			 (font-loader (zpb-ttf:open-font-loader pathname))
 			 (instances (make-hash-table)))
 		    (setf (gethash family-face *freefont-fonts*)
@@ -101,7 +147,7 @@
 					    :test #'equal))))
 		  (when (null filename)
 		    (error "No font file found"))
-		  (let* ((pathname (merge-pathnames filename *ubuntufont-directory*))
+		  (let* ((pathname (find-font-file filename *ubuntufont-directory*))
 			 (font-loader (zpb-ttf:open-font-loader pathname))
 			 (instances (make-hash-table)))
 		    (setf (gethash family-face *ubuntufont-fonts*)

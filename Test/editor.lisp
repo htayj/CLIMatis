@@ -309,7 +309,7 @@
 	(minibuffer-zone 30)))))))
 
 (defun editor (width height)
-  (let ((port (clim3:make-port :clx-framebuffer))
+  (let ((port (clim3:make-port :default))
 	(root (editor-zones width height)))
     (clim3:connect root port)
     (catch 'end 

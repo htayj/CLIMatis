@@ -188,7 +188,7 @@
 	 (background (clim3:opaque color))
 	 (size (clim3:brick 800 500))
 	 (root (clim3:pile* scroll size background))
-	 (port (clim3:make-port :clx-framebuffer)))
+	 (port (clim3:make-port :default)))
     (setf *stack* (list object))
     (setf (clim3:children *wrap*)
 	  (inspect-object object))

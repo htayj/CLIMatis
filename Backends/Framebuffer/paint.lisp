@@ -1,4 +1,4 @@
-(cl:in-package #:clim3-clx-framebuffer)
+(cl:in-package #:clim3-framebuffer)
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -7,7 +7,7 @@
 ;;; Paint a pixel at *hpos* *vpos* provided that that
 ;;; pixel is in the clipping region.
 (defmethod clim3-ext:paint-pixel
-    ((port clx-framebuffer-port) r g b alpha)
+    ((port framebuffer-port) r g b alpha)
   (when (and (>= *hpos* *hstart*)
 	     (>= *vpos* *vstart*)
 	     (< *hpos* *hend*)
@@ -32,7 +32,7 @@
 ;;; Paint the entire clipping region with an opaque color.
 
 (defmethod clim3-ext:paint-opaque
-    ((port clx-framebuffer-port) color)
+    ((port framebuffer-port) color)
   (let* ((pa *pixel-array*)
 	 (height (array-dimension pa 0))
 	 (width (array-dimension pa 1))
@@ -59,7 +59,7 @@
 ;;; Paint a mask.
 
 (defmethod clim3-ext:paint-mask
-    ((port clx-framebuffer-port) mask color)
+    ((port framebuffer-port) mask color)
   (let ((width (array-dimension mask 1))
 	(height (array-dimension mask 0))
 	(r (clim3:red color))
@@ -98,7 +98,7 @@
 ;;; Paint a uniformly translucent area. 
 
 (defmethod clim3-ext:paint-translucent
-    ((port clx-framebuffer-port) color opacity)
+    ((port framebuffer-port) color opacity)
   (let ((r (clim3:red color))
 	(g (clim3:green color))
 	(b (clim3:blue color)))
@@ -142,7 +142,7 @@
                      (clim3-ext:paint-mask port (clim3-fonts:glyph-mask glyph) color))))))))
 
 (defmethod clim3-ext:paint-text
-    ((port clx-framebuffer-port) text text-style color)
+    ((port framebuffer-port) text text-style color)
   (font-instance-paint-text
    port text (clim3-fonts:text-style-to-font text-style) color))
 
@@ -151,7 +151,7 @@
 ;;; Paint trapezoids.
 
 (defmethod clim3-ext:paint-trapezoids
-    ((port clx-framebuffer-port) trapezoids color)
+    ((port framebuffer-port) trapezoids color)
   (multiple-value-bind (opacities min-x min-y)
       (clim3-rendering:render-trapezoids trapezoids)
     (clim3:with-position (min-x min-y)
@@ -162,7 +162,7 @@
 ;;; Paint path.
 
 (defmethod clim3-ext:paint-paths
-    ((port clx-framebuffer-port) paths color stroke-width)
+    ((port framebuffer-port) paths color stroke-width)
   (clim3-rendering:render-paths paths *pixel-array*
                                 *hpos* *vpos*
                                 *hend* *vend*
