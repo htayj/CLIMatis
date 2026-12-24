@@ -5,6 +5,38 @@
 ;;; JPEG.
 ;;;
 ;;; The library decodes baseline files but not progressive ones.
+;;;
+;;; Its source asks for code without checks.  In such code, a damaged
+;;; file could write to memory that does not belong to the image, so that
+;;; the library is only used if it was compiled with checks.
+
+;;; Return true if the library was compiled with checks.  One of its
+;;; functions, which copies 64 octets, is given a vector with 63.  Without
+;;; checks, it reads one octet from the padding that SBCL has at the end
+;;; of that vector, which does no harm.
+(defun jpeg-decoder-checked-p ()
+  (let ((function (find-symbol "IZIGZAG8" '#:jpeg)))
+    (flet ((copy (count)
+	     (funcall function
+		      (make-array count :element-type '(unsigned-byte 8)
+					:initial-element 0)
+		      (coerce (loop repeat 8
+				    collect (make-array 8 :element-type
+							'(unsigned-byte 8)))
+			      '(simple-array (simple-array (unsigned-byte 8) (*))
+				(*))))))
+      (and (not (null function))
+	   (fboundp function)
+	   (not (null (ignore-errors (copy 64))))
+	   (handler-case (progn (copy 63) nil)
+	     (sb-int:invalid-array-index-error () t)
+	     (error () nil))))))
+
+(defun check-jpeg-decoder ()
+  (unless (jpeg-decoder-checked-p)
+    (malformed "JPEG files are not decoded, because the library cl-jpeg was ~
+		compiled without checks.  Compile it again after evaluating ~
+		(sb-ext:restrict-compiler-policy 'safety 1).")))
 
 (defparameter *maximum-scan-count* 4)
 
@@ -59,6 +91,7 @@
 	(malformed "There are no pixels.")))))
 
 (defun read-jpeg (octets)
+  (check-jpeg-decoder)
   (check-jpeg octets)
   (multiple-value-bind (buffer height width channels)
       (flexi-streams:with-input-from-sequence (stream octets)

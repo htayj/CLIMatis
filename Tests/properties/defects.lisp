@@ -263,6 +263,11 @@
   (lambda (coordinate offset)
     (values (floor (- coordinate offset)))))
 
+(define-planted-defect image-files.the-jpeg-decoder-is-trusted
+    (:suite :clim3.properties.image-files
+     :function clim3-image-files::jpeg-decoder-checked-p)
+  (lambda () t))
+
 (define-planted-defect stroke.bands-are-not-limited
     (:suite :clim3.properties.stroke :function clim3-rendering:map-coverage)
   (lambda (&rest arguments)

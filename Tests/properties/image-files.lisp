@@ -287,6 +287,48 @@ have 8 bits, and with 7 bits for the end."
                             (ash (aref samples (+ 2 (* 3 i))) 16)))
                 12))))))
 
+(defun unchecked-izigzag8 (inbuf zzbuf)
+  "What the function of the library is when it is compiled without checks."
+  (declare (optimize (safety 0) (speed 3) (debug 0))
+           (sb-ext:muffle-conditions sb-ext:compiler-note)
+           (type (simple-array (unsigned-byte 8) (*)) inbuf)
+           (type (simple-array (simple-array (unsigned-byte 8) (*)) (*)) zzbuf))
+  (dotimes (i 64 zzbuf)
+    (setf (aref (aref zzbuf (ash i -3)) (logand i 7)) (aref inbuf i))))
+
+(defproperty image-files.an-unchecked-jpeg-decoder-is-not-used
+    ((width (gen-integer-in 1 20)) (height (gen-integer-in 1 20))
+     (channels (gen-member 1 3))
+     (kind (gen-member :unchecked :other-error :missing)))
+    (:suite :clim3.properties.image-files)
+  (let ((octets (jpeg-octets width height channels
+                             (smooth-samples width height channels)))
+        (original #'jpeg::izigzag8)
+        (decoder #'jpeg:decode-stream)
+        (called-p nil))
+    (holds (arrayp (read-image-octets octets)))
+    (unwind-protect
+         (progn
+           (setf (fdefinition 'jpeg:decode-stream)
+                 (lambda (&rest arguments)
+                   (setf called-p t)
+                   (apply decoder arguments)))
+           (ecase kind
+             (:unchecked
+              (setf (fdefinition 'jpeg::izigzag8) #'unchecked-izigzag8))
+             (:other-error
+              (setf (fdefinition 'jpeg::izigzag8)
+                    (lambda (inbuf zzbuf)
+                      (declare (ignore inbuf zzbuf))
+                      (error "This function is not the expected one."))))
+             (:missing (fmakunbound 'jpeg::izigzag8)))
+           (let ((condition (nth-value 1 (ignore-errors (read-image-octets octets)))))
+             (holds (typep condition 'clim3:image-file-error))
+             (holds (search "compiled without checks" (princ-to-string condition)))
+             (holds (not called-p))))
+      (setf (fdefinition 'jpeg::izigzag8) original
+            (fdefinition 'jpeg:decode-stream) decoder))))
+
 (defun gif-octets (width height left top image-width image-height colors indices
                    transparent-index &optional (copies 1))
   (let ((gif (skippy:make-data-stream
