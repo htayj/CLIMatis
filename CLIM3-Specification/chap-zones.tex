@@ -350,11 +350,30 @@ the desired color.
 
 \Defun {wrap} {\optional child}
 
+\subsection{Hsnug and vsnug}
+\label{sec-zones-layout-snug}
+
+An \code{hsnug} zone is a subclass of \code{wrap} that is rigid
+horizontally, with the natural width of its child (or $0$ if it has no
+child); vertically it takes on the sprawl of its child (or behaves
+like a \code{sponge} if it has no child).  Symmetrically, a
+\code{vsnug} zone is a subclass of \code{wrap} that is rigid
+vertically, with the natural height of its child (or $0$ if it has no
+child).
+
+\Defclass {hsnug}
+
+\Defun {hsnug} {\optional child}
+
+\Defclass {vsnug}
+
+\Defun {vsnug} {\optional child}
+
 \subsection{Sponge}
 \label{sec-zones-layout-sponge}
 
 The \code{sponge} zone is a zone that has either no children or a
-single child.\mfigElasticityMatrix{}  
+single child.  
 
 It ignores the sprawls of its child (if any) and imposes its own.
 Each imposed sprawl has zero minimum and preferred size and infinite
@@ -372,7 +391,7 @@ horizontal size on the child.
 \label{sec-zones-layout-vsponge}
 
 The \code{vsponge} zone is a zone that has either no children or a
-single child.  If it has no child, it behaves the same way as the
+single child.\mfigElasticityMatrix{}  If it has no child, it behaves the same way as the
 \code{sponge} zone. \seesec{sec-zones-layout-sponge}  If it has a
 child, it copies the horizontal sprawl of the child, and it ignores
 the vertical sprawl of its child and imposes its own with zero minimum
@@ -579,26 +598,21 @@ maximum sizes of its children (with \code{nil} if any child has an
 unbounded maximum size). \seesec{sec-zone-protocols-geometry-sprawl} 
 
 However, the \code{vtree} differs from the \code{vbox} in the way that
-it imposes size on its children.  Each child of the \code{vtree}
-always takes on its natural size, both vertically and horizontally.
+it imposes size on its children.  Each child has its natural height.
+The width of a child is the larger of its natural width and the width
+of the \code{vtree}, so that the children fill the \code{vtree}
+horizontally; a child that is wider than the \code{vtree} is clipped.
 Furthermore, the \emph{first} child of the \code{vtree} is always
 positioned at the upper-left corner of the \code{vtree} (i.e, at
 position 0,0).  The remaining children are positioned immediately below
 the first one, in the natural order.  
 
 Should a vertical size be imposed on the \code{vtree} that is
-\emph{greater} than the sum of the natural size of each child, the
-extra space will be empty and positioned below the last child.
-Similarly, should a horizontal size be imposed on the \code{vtree}
-that is \emph{greater} than its natural size, then the extra space
-will be empty and positioned to the right of the children.
-
+\emph{greater} than the sum of the natural heights of its children,
+the extra space will be empty and positioned below the last child.
 Should a vertical size be imposed on the \code{vtree} that is
-\emph{less} than the sum of the natural size of each child, some
-suffix of the children will not be visible.  Similarly, should a
-horizontal size be imposed on the \code{vtree} that is \emph{less}
-than its natural size, then the output of each child will be clipped
-horizontally after the natural size of each child. 
+\emph{less} than the sum of the natural heights of its children, some
+suffix of the children will not be visible.
 
 The rules cited above make it impractical to make the \code{vtree}
 zone the child of any zone that does not behave essentially like the
@@ -624,40 +638,60 @@ behaves like an \emph{editable sequence} of children.
 
 Create an empty \code{vtree}, i.e. a \code{vtree} zone with no children.
 
-\Defgeneric {insert-zone} {vtree zone position}
+\Defgeneric {insert-zone} {tree zone position}
 
-Insert \code{zone} as a child at \code{position} in \code{vtree}.  The
-value of \code{position} must be between $0$ and $N$, where $N$ is the
-number of children in \code{vtree}.  A value of $0$ means that the
-zone becomes the \emph{first} child and a value of $N$ means that the
-zone becomes the \emph{last} child in the sequence.
+Insert \code{zone} as a child at \code{position} in \code{tree} (a
+\code{vtree} or an \code{htree}).  An error is signaled if \code{zone}
+is not a zone or already has a parent.  The value of \code{position}
+must be between $0$ and $N$, where $N$ is the number of children in
+\code{tree}.  A value of $0$ means that the zone becomes the
+\emph{first} child and a value of $N$ means that the zone becomes the
+\emph{last} child in the sequence.
 
-\Defgeneric {find-zone} {vtree position}
+\Defgeneric {find-zone} {tree position}
 
-Return the child zone at \code{position} in \code{vtree}.  The value
+Return the child zone at \code{position} in \code{tree}.  The value
 of \code{position} must be between $0$ and $N-1$, where $N$ is the
-number of children in \code{vtree}.
+number of children in \code{tree}.
 
-\Defgeneric {delete-zone} {vtree position}
+\Defgeneric {delete-zone} {tree position}
 
-Delete the child zone at \code{position} in \code{vtree}.  The value
-of \code{position} must be between $0$ and $N-1$, where $N$ is the
-number of children in \code{vtree}. 
+Delete the child zone at \code{position} in \code{tree} and set its
+parent to \code{nil}.  The value of \code{position} must be between
+$0$ and $N-1$, where $N$ is the number of children in \code{tree}.
 
-\Defgeneric {zone-count} {vtree}
+\Defgeneric {zone-count} {tree}
 
-Return the number of children in \code{vtree}.
+Return the number of children in \code{tree}.
 
 \Defgeneric {offset} {zone}
 
-Return the vertical position of \code{zone} relative to the
-\code{vtree} that it is a child of.  Since the children of a
-\code{vtree} are organized as a tree of internal zones, the value
-returned by \code{vpos} for a child is relative to an internal zone,
-and not to the \code{vtree} itself.
+Return the position of \code{zone} relative to the innermost
+\code{vtree} or \code{htree} that contains it: the vertical position
+in the case of a \code{vtree}, and the horizontal position in the case
+of an \code{htree}.  Since the children of a tree are organized as a
+tree of internal zones, \code{vpos} or \code{hpos} on a child is
+relative to an internal zone rather than to the tree itself.
 
-A horizontal analogue of this zone, named \code{htree}, is planned,
-but it does not exist yet.
+\subsection{Htree}
+\label{sec-zones-layout-htree}
+
+The \code{htree} zone is the horizontal analogue of the \code{vtree}
+zone.  Its children follow each other from left to right.  Its
+horizontal sprawls are combined in series and its vertical sprawls are
+combined by maximum \seesec{sec-zone-protocols-geometry-sprawl}.  Each
+child has its natural width, and the larger of its natural height and
+the height of the \code{htree}.  The generic functions
+\code{insert-zone}, \code{find-zone}, \code{delete-zone},
+\code{zone-count}, and \code{offset} operate on an \code{htree} just
+as on a \code{vtree}.
+
+\Defclass {htree}
+
+\Defun {htree} {}
+
+Create an empty \code{htree}, i.e.\ an \code{htree} zone with no
+children.
 
 \subsection{Grid}
 \label{sec-zones-layout-grid}
@@ -674,7 +708,11 @@ To compute the horizontal sprawl of the \code{grid}, the horizontal
 sprawls of the children of each \emph{column} are first combined in
 \emph{parallel}, and the resulting sprawls for each column are then
 combined in \emph{series}.
-\seesec{sec-zone-protocols-geometry-sprawl}
+\seesec{sec-zone-protocols-geometry-sprawl}  When cells in the same
+row or column are rigid and have different sizes, parallel combination
+produces a size between the smallest and the largest, so the largest
+cells are clipped.  The \code{table} zone
+\seesec{sec-zones-layout-table} avoids this behavior.
 
 The vertical size imposed on the \code{grid} is distributed to its
 rows according to the method described in
@@ -697,6 +735,42 @@ array of zones.  The first dimension is the number of rows and the
 second dimension is the number of columns.
 
 \Defun {grid} {children}
+
+\subsection{Table}
+\label{sec-zones-layout-table}
+
+A \code{table} zone is a subclass of \code{grid} with spacing between
+its rows and between its columns.\mfigTableLayout{}  When it has its
+natural size, each column is at least as wide as its widest cell, and
+each row is at least as high as its highest cell.
+
+\Defclass {table}
+
+\Defun {table} {rows \key header columns (hspacing 8) (vspacing 2)}
+
+Create a \code{table} zone.  \code{rows} is a list of rows, each
+of which is a sequence of zones.  \code{header} is \code{nil} or a
+sequence of zones that make up an additional first row.  An error is
+signaled if the rows do not all have the same length, or if any cell
+is not an unconnected zone.
+
+\code{columns} is \code{nil} or a list with one element for each
+column (an error is signaled if its length differs from the column
+count).  Each element is a list of keyword arguments.  The value of
+\code{:align} is one of \code{:left} (the default), \code{:center},
+\code{:right}, and \code{:fill}.  With \code{:fill}, a cell receives
+the width of its column and the height of its row; otherwise it keeps
+its natural size and is centered vertically.  The value of
+\code{:min-width} (default $0$) is the smallest natural width of the
+column.
+
+\Defun {item-list} {items \key (columns 1) (align :left) \newline
+  (hspacing 8) (vspacing 2)}
+
+Create a \code{table} zone that arranges the zones in the sequence
+\code{items} in \code{columns} columns (at least $1$), filling one row
+after another and padding an incomplete final row with empty
+\code{wrap} zones.  \code{align} applies to every column.
 
 \subsection{Pile}
 \label{sec-zones-layout-pile}
@@ -763,7 +837,7 @@ Constructor.
 \label{sec-zones-layout-scroll}
 
 The \code{scroll} zone is a zone that has either no children or a single
-child.\mfigScrollZones[-3.8cm]{}  
+child.\mfigScrollZones{}  
 
 Either way, it ignores the sprawls of its child and imposes its own,
 making it behave exactly like a \code{sponge} zone.  
@@ -896,9 +970,10 @@ gives each child its \emph{natural size}, and it does not modify the
 position of a child as set by the application.  The children may
 overlap, and they are painted in order of decreasing \emph{depth}.
 
-Each sprawl of the \code{bboard} is computed so that the preferred
-and the minimum size are just large enough to contain every child, and
-the maximum size is infinite.
+Each sprawl of the \code{bboard} is computed from the positions and
+natural sizes of its children (including those given when the zone is
+created), so that the preferred and the minimum size are just large
+enough to contain every child, and the maximum size is infinite.
 
 \Defclass {bboard}
 
