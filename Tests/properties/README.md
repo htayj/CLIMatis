@@ -24,6 +24,7 @@ desktop.
 |------------|------------------------------------------------------------------------|
 | `sprawl`   | sizes add up and stay within limits; a `vtree` before and after changes |
 | `mailbox`  | order is kept, and only superseded motion and resize events are dropped |
+| `calls`    | posted functions are called once, in order, and do not starve the display |
 | `keys`     | the key and button decoders accept anything and lose nothing           |
 | `render`   | the pixels equal those of a naive reference renderer                   |
 | `pointer`  | `enter` and `leave` alternate and agree with a reference hit test      |

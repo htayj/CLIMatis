@@ -44,6 +44,7 @@
    #:make-port
    #:close-requested
    #:event-loop
+   #:call-in-event-loop
    #:connect
    #:disconnect
    #:text-ascent

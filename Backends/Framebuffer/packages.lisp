@@ -23,4 +23,5 @@
    #:handle-pointer-leave
    #:refresh-pointer
    #:handle-close-request
+   #:call-posted-function
    #:render-zone))

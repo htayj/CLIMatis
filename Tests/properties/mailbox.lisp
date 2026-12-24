@@ -1,7 +1,8 @@
 (cl:in-package #:clim3-properties)
 
 ;;; Mailbox operations are (:push kind entry payload) and (:pop). The entries
-;;; are small integers that stand for windows.
+;;; are small integers that stand for windows. The kind :CALL stands for a
+;;; posted function; everything else is input.
 
 (defun mailbox-operation-p (operation)
   (and (consp operation)
@@ -15,12 +16,21 @@
 (define-generator gen-mailbox-operation () #'mailbox-operation-p
   (frequency (2 (tuple :pop))
              (5 (tuple :push
-                       (gen-member :motion :resize :key-press :button-press :leave)
+                       (gen-member :motion :motion :resize :call :call
+                                   :key-press :button-press :leave)
                        (gen-integer-in 0 2)
                        (integer)))))
 
 (defun mailbox-replaceable-p (event)
   (member (first event) '(:motion :resize)))
+
+(defun mailbox-input-p (event)
+  (not (eq (first event) :call)))
+
+(defun mailbox-supersedes-p (new old)
+  (and (mailbox-replaceable-p new)
+       (eq (first new) (first old))
+       (eql (second new) (second old))))
 
 (defun run-mailbox-operations (operations)
   "Return the pushed events and the popped events, the mailbox emptied at the end."
@@ -46,34 +56,35 @@
     (dolist (operation operations)
       (cond ((eq (first operation) :push)
              (let* ((event (copy-list (rest operation)))
-                    (newest (first (last model))))
+                    (newest (find-if #'mailbox-input-p model :from-end t)))
                (clim3-sdl:mailbox-push mailbox event)
-               (setf model
-                     (if (and newest
-                              (mailbox-replaceable-p event)
-                              (eq (first event) (first newest))
-                              (eql (second event) (second newest)))
-                         (append (butlast model) (list event))
-                         (append model (list event))))))
+               (when (and newest (mailbox-supersedes-p event newest))
+                 (classify (if (eq newest (first (last model)))
+                               :superseded
+                               :superseded-behind-a-function))
+                 (setf model (remove newest model :test #'eq)))
+               (setf model (append model (list event)))))
             (t
              (let ((expected (pop model)))
                (classify (if expected :pop :pop-empty))
                (holds (equal (clim3-sdl:mailbox-pop mailbox) expected)))))
-      (holds (= (clim3-sdl:mailbox-count mailbox) (length model))))))
+      (holds (= (clim3-sdl:mailbox-count mailbox) (length model))))
+    (holds (equal (loop for event = (clim3-sdl:mailbox-pop mailbox)
+                        while event collect event)
+                  model))))
 
 (defproperty mailbox.drops-only-superseded-events
     ((operations (list (gen-mailbox-operation))))
     (:suite :clim3.properties.mailbox)
   (multiple-value-bind (pushed popped) (run-mailbox-operations operations)
-    (loop for (event next) on pushed
+    (loop for (event . later) on pushed
+          for next = (find-if #'mailbox-input-p later)
           do (cond ((eq event (first popped))
                     (pop popped))
                    (t
                     (classify :dropped)
                     (holds (mailbox-replaceable-p event))
-                    (holds (and next
-                                (eq (first next) (first event))
-                                (eql (second next) (second event)))
+                    (holds (and next (mailbox-supersedes-p next event))
                            "~S was dropped before ~S" event next))))
     (holds (null popped))))
 

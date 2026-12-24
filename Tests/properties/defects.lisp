@@ -21,6 +21,35 @@
     (and (eq (first new) (first old))
          (eq (second new) (second old)))))
 
+(define-planted-defect mailbox.input-overtakes-functions
+    (:suite :clim3.properties.mailbox :function clim3-sdl:mailbox-push)
+  (lambda (mailbox event)
+    (let ((cell (clim3-sdl::mailbox-last-input mailbox)))
+      (if (and cell (clim3-sdl::replaces-p event (first cell)))
+          (setf (first cell) event)
+          (call-original mailbox event)))))
+
+(define-planted-defect mailbox.functions-prevent-coalescing
+    (:suite :clim3.properties.mailbox :function clim3-sdl:mailbox-push)
+  (lambda (mailbox event)
+    (when (eq (first event) :call)
+      (setf (clim3-sdl::mailbox-last-input mailbox) nil))
+    (call-original mailbox event)))
+
+(define-planted-defect calls.exit-loses-a-function
+    (:suite :clim3.properties.calls :function clim3-sdl::dispatch-event)
+  (lambda (port event)
+    (let ((next (clim3-sdl:mailbox-pop (clim3-sdl::mailbox port))))
+      (call-original port event)
+      (when next
+        (call-original port next)))))
+
+(define-planted-defect calls.batches-never-end
+    (:suite :clim3.properties.calls :function clim3-sdl:process-events)
+  (lambda (port &rest arguments)
+    (let ((clim3-sdl::*batch-seconds* 1000))
+      (apply #'call-original port arguments))))
+
 (define-planted-defect keys.shift-is-lost
     (:suite :clim3.properties.keys :function clim3-sdl:modifier-names)
   (lambda (modifiers)

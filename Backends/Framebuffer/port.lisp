@@ -404,6 +404,38 @@
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
+;;; Functions posted by other threads.
+;;;
+;;; These functions are kept in a queue of the port, and the event loop
+;;; of the backend calls CALL-POSTED-FUNCTION repeatedly.  A backend
+;;; that has a queue of events of its own can use that one instead, by
+;;; supplying a method on CALL-IN-EVENT-LOOP.
+
+(defmethod clim3:call-in-event-loop ((port framebuffer-port) function)
+  (cond ((null (zone-entries port))
+	 nil)
+	(t
+	 (bt:with-lock-held ((posted-functions-lock port))
+	   (push function (posted-functions port)))
+	 t)))
+
+;;; Remove the function that was posted first and call it.  Return
+;;; false if there is none.
+(defun call-posted-function (port)
+  (let ((function
+	  (bt:with-lock-held ((posted-functions-lock port))
+	    (when (null (next-functions port))
+	      (setf (next-functions port)
+		    (reverse (shiftf (posted-functions port) '()))))
+	    (pop (next-functions port)))))
+    (cond ((null function)
+	   nil)
+	  (t
+	   (funcall function)
+	   t))))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
 ;;; Text dimensions.
 
 (defmethod clim3:text-style-ascent ((port framebuffer-port) text-style)

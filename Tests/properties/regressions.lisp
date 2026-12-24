@@ -37,6 +37,15 @@
 (define-regression mailbox.matches-model.pin-1
   mailbox.matches-model ((:push :resize 1 0) (:push :resize 1 0)))
 
+(define-regression mailbox.matches-model.motion-behind-a-function
+  mailbox.matches-model ((:push :motion 1 0) (:push :call 0 0) (:push :motion 1 1)))
+
+(define-regression calls.are-made-once-and-in-order.exit
+  calls.are-made-once-and-in-order :sdl ((:post :throw) (:post :return) (:run)))
+
+(define-regression calls.do-not-starve-the-display.pin-1
+  calls.do-not-starve-the-display (3 0 20))
+
 (define-regression pointer.disconnecting-leaves-the-zone.pin-1
   pointer.disconnecting-leaves-the-zone (:probe 0) ((:move 0 0)))
 
