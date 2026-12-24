@@ -22,7 +22,7 @@ desktop.
 
 | Module     | What is checked                                                        |
 |------------|------------------------------------------------------------------------|
-| `sprawl`   | sizes add up and stay within limits; offsets in a `vtree`              |
+| `sprawl`   | sizes add up and stay within limits; a `vtree` before and after changes |
 | `mailbox`  | order is kept, and only superseded motion and resize events are dropped |
 | `keys`     | the key and button decoders accept anything and lose nothing           |
 | `render`   | the pixels equal those of a naive reference renderer                   |

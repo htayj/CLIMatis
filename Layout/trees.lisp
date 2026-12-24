@@ -18,18 +18,6 @@
   (unless (null (2-3-tree:root zone))
     (funcall function (2-3-tree:root zone))))
 
-;;; This method invalidates the vsprawl of the tree whenever
-;;; the vsprawl of the root of the tree changes.
-(defmethod clim3-ext:notify-child-vsprawl-changed (node (parent tree))
-  (declare (ignore node))
-  (setf (clim3-ext:vsprawl parent) nil))
-
-;;; This method invalidates the hsprawl of the tree whenever
-;;; the hsprawl of the root of the tree changes.
-(defmethod clim3-ext:notify-child-hsprawl-changed (node (parent tree))
-  (declare (ignore node))
-  (setf (clim3-ext:hsprawl parent) nil))
-
 (defmethod clim3-ext:compute-vsprawl ((zone tree))
   (let ((root (2-3-tree:root zone)))
     (if (null root)
@@ -73,20 +61,6 @@
 		clim3-ext:child-depth-insignificant-mixin)
 
   ())
-
-;;; This method invalidates the vsprawl of the node whenever the
-;;; vsprawl of the child changes.  The child can be another node, or
-;;; it can be whatever zone is contained in a leaf.
-(defmethod clim3-ext:notify-child-vsprawl-changed (child (parent node))
-  (declare (ignore child))
-  (setf (clim3-ext:vsprawl parent) nil))
-
-;;; This method invalidates the hsprawl of the node whenever the
-;;; hsprawl of the child changes.  The child can be another node, or
-;;; it can be whatever zone is contained in a leaf.
-(defmethod clim3-ext:notify-child-hsprawl-changed (child (parent node))
-  (declare (ignore child))
-  (setf (clim3-ext:hsprawl parent) nil))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -188,6 +162,38 @@
 (defmethod (setf 2-3-tree:right) :before ((new-right node) (node node))
   (assert (null (clim3-ext:parent new-right)))
   (setf (clim3-ext:parent new-right) node))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; These :AFTER methods on the same functions invalidate the sprawls
+;;; of the tree or the node, and of the zones that contain it.  A node
+;;; that is modified by an insertion or a deletion is detached from
+;;; its parent meanwhile, but then the parent is modified as well when
+;;; the node is attached again.
+
+(defun invalidate-sprawls (zone)
+  (setf (clim3:hsprawl zone) nil)
+  (setf (clim3:vsprawl zone) nil))
+
+(defmethod (setf 2-3-tree:root) :after (new-root (tree tree))
+  (declare (ignore new-root))
+  (invalidate-sprawls tree))
+
+(defmethod (setf 2-3-tree:item) :after (new-item (leaf leaf))
+  (declare (ignore new-item))
+  (invalidate-sprawls leaf))
+
+(defmethod (setf 2-3-tree:left) :after (new-left (node node))
+  (declare (ignore new-left))
+  (invalidate-sprawls node))
+
+(defmethod (setf 2-3-tree:middle) :after (new-middle (node node))
+  (declare (ignore new-middle))
+  (invalidate-sprawls node))
+
+(defmethod (setf 2-3-tree:right) :after (new-right (node node))
+  (declare (ignore new-right))
+  (invalidate-sprawls node))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;

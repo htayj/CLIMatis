@@ -56,3 +56,12 @@
 
 (define-regression sprawl.tree-offsets.off-screen sprawl.tree-offsets
   ((1 0) (7 0)) -7)
+
+(define-regression sprawl.tree-offsets-after-changes.insert
+  sprawl.tree-offsets-after-changes (1 1 1) ((:insert 5 0)))
+
+(define-regression sprawl.tree-offsets-after-changes.delete
+  sprawl.tree-offsets-after-changes (1 2 3 4 5) ((:delete 0 4)))
+
+(define-regression sprawl.tree-offsets-after-changes.change
+  sprawl.tree-offsets-after-changes (1 1 1) ((:change 5 0)))

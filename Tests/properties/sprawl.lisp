@@ -82,3 +82,53 @@
                (holds (= (clim3:offset zone) above))
                (incf above (clim3:height zone)))
       (clim3:disconnect top port))))
+
+;;; The same after changes to a tree that has already been laid out.  An
+;;; operation inserts a zone, deletes one, or changes the size of one.
+
+(defproperty sprawl.tree-offsets-after-changes
+    ((heights (list (gen-integer-in 0 20)))
+     (operations (list (tuple (gen-member :insert :delete :change)
+                              (gen-integer-in 0 20) (gen-natural)))))
+    (:suite :clim3.properties.sprawl)
+  (let* ((tree (clim3:vtree))
+         (model '())
+         (port (make-instance 'test-port))
+         (top (clim3:wrap tree)))
+    (flet ((insert (size index)
+             (let ((zone (clim3:brick size size)))
+               (clim3:insert-zone tree zone index)
+               (setf model (append (subseq model 0 index)
+                                   (list (cons zone size))
+                                   (nthcdr index model)))))
+           (check ()
+             (clim3-ext:ensure-hsprawl-valid top)
+             (clim3-ext:ensure-vsprawl-valid top)
+             (multiple-value-bind (width height) (clim3:natural-size top)
+               (holds (= width (reduce #'max model :key #'cdr :initial-value 0)))
+               (holds (= height (reduce #'+ model :key #'cdr))))
+             (loop with above = 0
+                   for (zone . size) in model
+                   do (holds (= (clim3:offset zone) above))
+                      (incf above size))))
+      (loop for height in heights
+            do (insert height (length model)))
+      (clim3:connect top port)
+      (check)
+      (loop for (operation size position) in operations
+            do (cond ((eq operation :insert)
+                      (insert size (mod position (1+ (length model)))))
+                     ((null model))
+                     ((eq operation :delete)
+                      (let ((index (mod position (length model))))
+                        (clim3:delete-zone tree index)
+                        (setf model (append (subseq model 0 index)
+                                            (nthcdr (1+ index) model)))))
+                     (t
+                      (let ((entry (nth (mod position (length model)) model))
+                            (sprawl (clim3-sprawl:sprawl size size size)))
+                        (setf (clim3:hsprawl (car entry)) sprawl
+                              (clim3:vsprawl (car entry)) sprawl
+                              (cdr entry) size))))
+               (check))
+      (clim3:disconnect top port))))
