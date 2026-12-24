@@ -199,6 +199,30 @@
 (define-regression pixels.show-what-the-zone-shows-on-any-color.translucent
   pixels.show-what-the-zone-shows-on-any-color (:translucent 1 2) 3 3 2)
 
+(define-regression image-files.an-unchecked-jpeg-decoder-is-not-used.unchecked
+  image-files.an-unchecked-jpeg-decoder-is-not-used 8 8 3 :unchecked)
+
+(define-regression stroke.the-work-for-dense-dashes-is-limited.crossings
+  stroke.the-work-for-dense-dashes-is-limited
+  ((:curve 30 0 -10 20 18 18) (:curve 20 60 60 0 12 12) (:curve 60 0 0 60 70 70))
+  (18 (1 1) 0 :miter :round) 1)
+
+(define-regression stroke.dashes-without-gaps-are-a-solid-line.curve
+  stroke.dashes-without-gaps-are-a-solid-line
+  ((:curve 19 6 3 17 13 0)) (18 (1 0) 19 :round :round) 1)
+
+(define-regression stroke.painting-through-a-clip.no-gaps
+  stroke.painting-through-a-clip
+  ((:curve 19 6 3 17 13 0) (:arc 47 40 22 8 -7 -7) (:curve 41 44 37 26 47 16)
+   (:curve 3 10 8 44 19 20) (:line 4 32) (:curve 12 48 21 40 40 5))
+  (18 (1 0) 19 :round :round) 0 3 5 8)
+
+(define-regression stroke.the-number-of-dashes-is-limited.thousandths
+  stroke.the-number-of-dashes-is-limited (1 1) 3 10 :butt)
+
+(define-regression stroke.short-dashes-cover-their-fraction.very-short
+  stroke.short-dashes-cover-their-fraction (1 1) 5 0 1)
+
 (define-regression pdf.tiles-look-the-same.moved
   pdf.tiles-look-the-same 5 4 3 2 0 0 nil)
 
