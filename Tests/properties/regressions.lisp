@@ -945,3 +945,7 @@
 (define-regression paragraph.height-does-not-depend-on-history.ink-inside-a-line
   paragraph.height-does-not-depend-on-history
   ((:text "AW" 1 0) (:zone 0 0) (:text "WWa" 1 0)) (47 46 45 44 43 42))
+
+(define-regression pixels.show-what-the-zone-shows-on-any-color.scrolled
+  pixels.show-what-the-zone-shows-on-any-color
+  (:pile ((:scroll 1 0 (:brick 2 1 (:image 2 1 1 0))))) 1 1 0)

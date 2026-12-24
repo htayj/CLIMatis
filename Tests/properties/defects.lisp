@@ -990,3 +990,9 @@
              (declare (ignore line-p))
              (funcall function top bottom))
            zone top)))
+
+(define-planted-defect pixels.the-zone-is-first-laid-out-larger
+    (:suite :clim3.properties.pixels :function clim3-framebuffer::transparent-pixels)
+  (lambda (zone port width height)
+    (call-original zone port (+ width 100) (+ height 100))
+    (call-original zone port width height)))
