@@ -48,7 +48,7 @@
 (clim3-demo:define-demo unfinished () :group :games)
 
 (setf clim3-demo:*demos*
-      (set-difference clim3-demo:*demos* '(probe unfinished)))
+      (remove 'probe (remove 'unfinished clim3-demo:*demos*)))
 
 (defmacro with-probe-demos (() &body body)
   `(let ((clim3-demo:*demos*

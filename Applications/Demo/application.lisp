@@ -63,7 +63,8 @@
 	       (command-button "Back" 'back) zone)))
 
 (clim3:define-command back ()
-  (show-view (make-instance 'launcher) "CLIM3 demos" ""
+  (show-view (make-instance 'launcher) "CLIM3 demos"
+	     "Click on a demo to start it.  Escape returns here, and q quits."
 	     (command-button "Quit" 'quit) (make-launcher-zone)))
 
 (clim3:define-command quit ()
