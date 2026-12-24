@@ -837,7 +837,9 @@
     (let ((words (clim3-text::paragraph-words paragraph)))
       (values t
               (aref (clim3-text::words-starts words) word)
-              (aref (clim3-text::words-lefts words) word)))))
+              (aref (clim3-text::words-lefts words) word)
+              (aref (clim3-text::words-rights words) word)
+              (aref (clim3-text::words-origins words) word)))))
 
 (define-planted-defect paragraph.lines-are-remembered-for-wider-paragraphs
     (:suite :clim3.properties.paragraph :function clim3-text::paragraph-height)
@@ -885,3 +887,12 @@
   (lambda (instance)
     (declare (ignore instance))
     t))
+
+(define-planted-defect pdf.high-lines-are-divided
+    (:suite :clim3.properties.pdf :function clim3-pdf::map-over-rows)
+  (lambda (function zone &rest top)
+    (apply #'call-original
+           (lambda (top bottom &optional line-p)
+             (declare (ignore line-p))
+             (funcall function top bottom))
+           zone top)))
