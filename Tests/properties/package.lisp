@@ -70,6 +70,7 @@
     text
     edit
     transcript
+    buffers
     paragraph
     pdf
     sdl

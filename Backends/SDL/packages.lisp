@@ -12,6 +12,7 @@
    #:decode-key
    #:decode-button
    #:modifier-names
+   #:*presentation*
    #:read-window-pixels
    #:inject-event
    #:resize-window

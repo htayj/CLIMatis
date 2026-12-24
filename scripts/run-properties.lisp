@@ -1,5 +1,8 @@
 (require :asdf)
 
+;;; An orderly exit can wait for a thread that a test has left in disorder.
+(sb-sys:enable-interrupt sb-unix:sigterm :default)
+
 (defvar *root*
   (uiop:pathname-parent-directory-pathname
    (uiop:pathname-directory-pathname *load-truename*)))
