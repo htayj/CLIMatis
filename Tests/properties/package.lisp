@@ -36,6 +36,9 @@
     pointer
     sensitivity
     focus
+    scrolling
+    gadgets
+    choices
     stateful
     follow
     command

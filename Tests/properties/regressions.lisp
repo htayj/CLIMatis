@@ -380,3 +380,43 @@
 (define-regression transcript.pixels-match-the-reference.growing-line
   transcript.pixels-match-the-reference ((:string "a") (:zone 5 20)) 1
   ((:string "b") (:zone 3 3)))
+
+(define-regression scrolling.view-matches-a-model.past-the-end
+  scrolling.view-matches-a-model clim3:scroll (100 100) ((:set 400 400)))
+
+(define-regression scrolling.bars-do-not-lag.larger-window
+  scrolling.bars-do-not-lag (10 300) t t ((200 200)))
+
+(define-regression scrolling.contents-that-change-do-not-move-the-view.growth
+  scrolling.contents-that-change-do-not-move-the-view 1000 300
+  ((0 3) (2000 3) (2000 3)))
+
+(define-regression scrolling.wheel-goes-to-the-innermost-zone-with-room.inner-at-end
+  scrolling.wheel-goes-to-the-innermost-zone-with-room 70 200 (4 1))
+
+(define-regression tables.rows-contain-their-cells.one-cell
+  tables.rows-contain-their-cells (10) (10) nil 6 0 ((5 5)))
+
+(define-regression gadgets.buttons-are-dimmed-and-dead-when-inactive.disabled
+  gadgets.buttons-are-dimmed-and-dead-when-inactive clim3-gadgets:button nil
+  ((:enable nil) (:click)))
+
+(define-regression gadgets.a-slider-tells-its-client.release
+  gadgets.a-slider-tells-its-client nil :horizontal nil ((:press 100) (:release)))
+
+(define-regression gadgets.a-slider-tells-its-client.closed-while-dragging
+  gadgets.a-slider-tells-its-client nil :horizontal t ((:press 41)))
+
+(define-regression gadgets.the-value-replaces-each-question-mark-once.nested
+  gadgets.the-value-replaces-each-question-mark-once
+  (clim3:? (:a clim3:?)) (clim3:? 1) nil t)
+
+(define-regression choices.match-a-model.order-of-items
+  choices.match-a-model :check t 5 ((:set (3 1))))
+
+(define-regression choices.match-a-model.last-row
+  choices.match-a-model :list t 12 ((:key :end nil)))
+
+(define-regression gadgets.a-slider-tells-its-client.set-while-dragging
+  gadgets.a-slider-tells-its-client 5/2 :horizontal nil
+  ((:press-bar 0) (:set 1) (:release)))

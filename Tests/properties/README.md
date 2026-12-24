@@ -30,10 +30,13 @@ desktop.
 | `events`   | the parts of the CLX backend that need no display: clicks, buttons     |
 | `render`   | the pixels equal those of a naive reference renderer                   |
 | `borders`  | outlines, frames, shadows and labels against a function of the position |
-| `tables`   | tables and item lists against a reference layout                       |
+| `tables`   | tables, item lists and the zones of rows against a reference layout    |
 | `pointer`  | `enter`, `leave` and events agree with a reference path of zones       |
 | `sensitivity` | what is highlighted and what a click gives, as the context changes     |
 | `focus`    | which zone has the focus, and which zones are offered a key           |
+| `scrolling` | the view, the wheel and dragged bars against a model; scrolling into view |
+| `gadgets`  | what buttons and sliders tell the client, and how they look when inactive |
+| `choices`  | toggles, radio boxes, check boxes and list boxes against a set of items |
 | `stateful` | random sequences of input, resizing, zone changes, closing, connecting |
 | `follow`   | the scroll zone and the word wrapping of the live demos, against a model |
 | `command`  | the command loop against a model; its events are functions given in advance |

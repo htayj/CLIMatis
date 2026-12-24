@@ -446,3 +446,61 @@
      :method (clim3-ext:sink-column (clim3:transcript)))
   (lambda (transcript)
     (if (plusp (call-original transcript)) 1 0)))
+
+(define-planted-defect scrolling.position-is-not-limited
+    (:suite :clim3.properties.scrolling :function clim3-layout::limit-position)
+  (lambda (position size available-size)
+    (declare (ignore size available-size))
+    position))
+
+(define-planted-defect scrolling.bars-use-the-previous-layout
+    (:suite :clim3.properties.scrolling :function clim3-ext:ensure-layout-valid)
+  (constantly nil))
+
+(define-planted-defect scrolling.changed-contents-are-not-noticed
+    (:suite :clim3.properties.scrolling :function clim3-gadgets::geometry)
+  (constantly nil))
+
+(define-planted-defect scrolling.wheel-stops-at-the-inner-zone
+    (:suite :clim3.properties.scrolling :function clim3-layout::room-p)
+  (constantly t))
+
+(define-planted-defect tables.cells-hide-the-row
+    (:suite :clim3.properties.tables
+     :method (clim3-ext:map-over-children-at-position (t clim3:table t t)))
+  (lambda (function table hpos vpos)
+    (let ((row (clim3-layout::row-at-position table vpos)))
+      (when row
+        (clim3-layout::map-over-cells-at-position
+         function table row hpos
+         (- vpos (aref (clim3-layout::row-positions table) row)))))))
+
+(define-planted-defect gadgets.disabling-has-no-effect
+    (:suite :clim3.properties.gadgets
+     :method (clim3-gadgets:active-p (clim3-gadgets:gadget)))
+  (constantly t))
+
+(define-planted-defect gadgets.the-release-is-not-told
+    (:suite :clim3.properties.gadgets
+     :method (clim3-gadgets::stop-dragging (clim3-gadgets:slider)))
+  (constantly nil))
+
+(define-planted-defect gadgets.only-the-first-question-mark-is-replaced
+    (:suite :clim3.properties.gadgets :function clim3-gadgets::perform-with-value)
+  (lambda (action gadget value)
+    (if (consp action)
+        (clim3-gadgets::perform (substitute value 'clim3:? action :count 1) gadget)
+        (call-original action gadget value))))
+
+(define-planted-defect choices.items-are-in-the-order-of-the-value
+    (:suite :clim3.properties.choices :function clim3-gadgets::normalized-value)
+  (lambda (choice value)
+    (if (consp value)
+        (loop for item in value
+              append (clim3-gadgets::items-at
+                      choice (list (clim3-gadgets::existing-index choice item))))
+        (call-original choice value))))
+
+(define-planted-defect choices.keys-do-not-scroll
+    (:suite :clim3.properties.choices :function clim3-gadgets::show-item)
+  (constantly nil))

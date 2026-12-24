@@ -203,3 +203,64 @@
                                     (loop for size in (nthcdr before sizes)
                                             by (lambda (rest) (nthcdr columns rest))
                                           maximize size))))))))
+
+;;; Row zones. The pointer is in the cell and in the zone of the row, which is
+;;; found from the vertical position alone.
+
+(defproperty tables.rows-contain-their-cells
+    ((heights (list (gen-integer-in 0 15) :min-length 1 :max-length 6))
+     (widths (list (gen-integer-in 0 20) :min-length 1 :max-length 4))
+     (header-p (gen-boolean))
+     (skipped (gen-integer-in 0 6))
+     (spacing (gen-integer-in 0 6))
+     (positions (list (tuple (gen-integer-in 0 80) (gen-integer-in 0 90)))))
+    (:suite :clim3.properties.tables)
+  (with-connected-zone (root port entry '(:empty) 80 90)
+    (let* ((rows (loop for height in heights
+                       for row from 0
+                       collect (loop for width in widths
+                                     for column from 0
+                                     collect (clim3:brick
+                                              width height
+                                              (make-instance 'probe-zone
+                                                             :id (list row column))))))
+           (header-count (if header-p 1 0))
+           (table (clim3:table
+                   (if header-p (rest rows) rows)
+                   :header (and header-p (first rows))
+                   :columns (loop for nil in widths collect '(:align :fill))
+                   :hspacing spacing :vspacing spacing
+                   :row-zone (lambda (index)
+                               (if (= index skipped)
+                                   nil
+                                   (make-instance 'probe-zone
+                                                  :id (+ index header-count)))))))
+      (setf (clim3:children root)
+            (clim3:top-left (clim3:hsnug (clim3:vsnug table))))
+      (clim3-framebuffer:update-entry entry)
+      (let ((total-width (sum-with-spacing widths spacing)))
+        (loop for (hpos vpos) in positions
+              do (clim3-framebuffer:handle-pointer-position entry hpos vpos)
+                 (flet ((index-at (position sizes)
+                          (loop for start in (running-positions sizes spacing)
+                                for size in sizes
+                                for index from 0
+                                when (< -1 (- position start) size) return index)))
+                   (let* ((row (and (< hpos total-width) (index-at vpos heights)))
+                          (column (index-at hpos widths))
+                          (row-zone-p (and row (>= row header-count)
+                                           (/= (- row header-count) skipped))))
+                     (classify (cond ((null row) :no-row)
+                                     ((null row-zone-p) :row-without-zone)
+                                     (column :cell)
+                                     (t :between-cells)))
+                     (holds (null (set-exclusive-or
+                                   (mapcar #'probe-id (entered-zones *zone-log*))
+                                   (append (and row column (list (list row column)))
+                                           (and row-zone-p (list row)))
+                                   :test #'equal)))))))
+      (when (> (length rows) header-count)
+        (holds (not (accepted-p
+                     (lambda ()
+                       (setf (clim3:children table)
+                             (make-array (list 0 (length widths))))))))))))

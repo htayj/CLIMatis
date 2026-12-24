@@ -1,0 +1,435 @@
+(cl:in-package #:clim3-properties)
+
+;;; Scroll zones, their operations, the wheel, and bars that are dragged.
+
+(defun call-with-window (zone width height function)
+  "Connect ZONE to a new test port and call FUNCTION with the entry of its window,
+which has the size WIDTH, HEIGHT."
+  (let* ((port (make-instance 'test-port))
+         (clim3:*port* port)
+         (clim3:*key-handler* clim3:*null-key-handler*)
+         (clim3:*button-handler* clim3:*null-button-handler*))
+    (clim3:connect zone port)
+    (let ((entry (clim3-framebuffer:find-zone-entry port zone)))
+      (set-test-entry-size entry width height)
+      (clim3-framebuffer:update-entry entry)
+      (unwind-protect (funcall function entry)
+        (clim3:disconnect zone port)))))
+
+(defmacro with-window ((entry zone width height) &body body)
+  `(call-with-window ,zone ,width ,height
+                     (lambda (,entry) (declare (ignorable ,entry)) ,@body)))
+
+(defun plain-brick (width height)
+  (clim3:brick width height))
+
+(defun resize-brick (brick width height)
+  (setf (clim3:hsprawl brick) (clim3-sprawl:sprawl width width width)
+        (clim3:vsprawl brick) (clim3-sprawl:sprawl height height height)))
+
+(defun view-position (scroll)
+  (list (clim3-ext:scroll-position scroll :horizontal)
+        (clim3-ext:scroll-position scroll :vertical)))
+
+;;; The view against a model, which is a pair of positions.
+
+(defun scroll-operation-p (operation)
+  (and (consp operation)
+       (member (first operation) '(:to :by :set :units :wheel :contents :window))
+       t))
+
+(define-generator gen-scroll-operation () #'scroll-operation-p
+  (frequency (3 (tuple :to (gen-member nil 0 7 90 400) (gen-integer-in -50 400)))
+             (3 (tuple :by (gen-integer-in -90 90) (gen-integer-in -90 90)))
+             (2 (tuple :set (gen-integer-in -90 400) (gen-integer-in -90 400)))
+             (2 (tuple :units (gen-member :horizontal :vertical)
+                       (gen-member :line :page) (gen-integer-in -3 3)))
+             (3 (tuple :wheel (gen-integer-in -3 3) (gen-integer-in -3 3)))
+             (1 (tuple :contents (gen-integer-in 0 300) (gen-integer-in 0 300)))
+             (1 (tuple :window (gen-integer-in 0 120) (gen-integer-in 0 120)))))
+
+(defproperty scrolling.view-matches-a-model
+    ((kind (gen-member 'clim3:scroll 'clim3:vscroll 'clim3:hscroll))
+     (contents (tuple (gen-integer-in 0 300) (gen-integer-in 0 300)))
+     (operations (list (gen-scroll-operation))))
+    (:suite :clim3.properties.scrolling)
+  (let* ((brick (apply #'plain-brick contents))
+         (scroll (funcall kind brick))
+         (window (list 60 50))
+         (model (list 0 0)))
+    (with-window (entry scroll 60 50)
+      (flet ((settle (positions)
+               (loop for position in positions
+                     for content in contents
+                     for size in window
+                     for movable in (list (not (eq kind 'clim3:vscroll))
+                                          (not (eq kind 'clim3:hscroll)))
+                     collect (if movable
+                                 (max 0 (min position (- content size)))
+                                 0))))
+        (dolist (operation operations)
+          (destructuring-bind (operator a &optional b c) operation
+            (let* ((before model)
+                   (moved-p :unknown)
+                   (target
+                     (ecase operator
+                       (:to (setf moved-p (clim3:scroll-to scroll a b))
+                        (list (or a (first model)) b))
+                       (:by (setf moved-p (clim3:scroll-by scroll a b))
+                        (list (+ (first model) a) (+ (second model) b)))
+                       (:set (setf (clim3:hpos brick) (- a) (clim3:vpos brick) (- b))
+                        (list a b))
+                       (:units
+                        (setf moved-p (clim3:scroll-by-units scroll a b c))
+                        (flet ((moved (position size axis)
+                                 (if (eq axis a)
+                                     (+ position
+                                        (* c (if (eq b :line) 20 (max 20 (- size 20)))))
+                                     position)))
+                          (list (moved (first model) (first window) :horizontal)
+                                (moved (second model) (second window) :vertical))))
+                       (:wheel
+                        (clim3-framebuffer:handle-pointer-position entry 0 0)
+                        (clim3-framebuffer:handle-scroll entry a b 0)
+                        (if (some #'zerop window)
+                            model
+                            (list (+ (first model) (* 40 a))
+                                  (+ (second model) (* 60 b)))))
+                       (:contents (setf contents (list a b))
+                        (resize-brick brick a b)
+                        model)
+                       (:window (setf window (list a b))
+                        (set-test-entry-size entry a b)
+                        model))))
+              (setf model (settle target))
+              (unless (eq moved-p :unknown)
+                (classify (if moved-p :moved :did-not-move))
+                (holds (eq (not (null moved-p)) (not (equal before model))))
+                (holds (equal (view-position scroll) model)))))
+          (clim3-framebuffer:update-entry entry)
+          (holds (equal (view-position scroll) model)))))))
+
+(defproperty scrolling.unconnected-zones-can-be-scrolled
+    ((position (gen-integer-in -50 400)))
+    (:suite :clim3.properties.scrolling)
+  (let ((scroll (clim3:scroll (plain-brick 10 300))))
+    (clim3:scroll-to scroll 0 position)
+    (with-window (entry (clim3:brick 50 100 scroll) 50 100)
+      (holds (equal (view-position scroll)
+                    (list 0 (max 0 (min 200 position))))))))
+
+;;; Turning the wheel by parts of a step adds up, and the innermost scroll zone
+;;; that can still move is the one that moves.
+
+(defproperty scrolling.parts-of-a-step-add-up
+    ((parts (list (gen-integer-in 1 30) :max-length 30)))
+    (:suite :clim3.properties.scrolling)
+  (let ((scroll (clim3:scroll (plain-brick 10 5000))))
+    (with-window (entry scroll 50 50)
+      (clim3-framebuffer:handle-pointer-position entry 5 5)
+      (dolist (part parts)
+        (clim3-framebuffer:handle-scroll entry 0 (/ part 100) 0))
+      (holds (= (clim3-ext:scroll-position scroll :vertical)
+                (floor (* 60 (reduce #'+ parts)) 100))))))
+
+(defproperty scrolling.wheel-goes-to-the-innermost-zone-with-room
+    ((inner-height (gen-integer-in 0 300))
+     (outer-height (gen-integer-in 60 300))
+     (turns (list (gen-integer-in -4 4))))
+    (:suite :clim3.properties.scrolling)
+  (let* ((inner (clim3:scroll (plain-brick 40 inner-height)))
+         (below (max 0 (- outer-height 60)))
+         (outer (clim3:scroll (clim3:vbox* (clim3:brick 40 60 inner)
+                                           (plain-brick 40 below))))
+         (inner-position 0)
+         (outer-position 0)
+         (rest-of-inner (max 0 (- inner-height 60))))
+    (with-window (entry outer 40 60)
+      (dolist (turn turns)
+        ;; The outer zone can move the inner one away from the pointer.
+        (when (< outer-position 60)
+          (clim3-framebuffer:handle-pointer-position entry 5 0)
+          (clim3-framebuffer:handle-scroll entry 0 turn 0)
+          (flet ((moved (position limit)
+                   (max 0 (min limit (+ position (* 60 turn))))))
+            (cond ((/= (moved inner-position rest-of-inner) inner-position)
+                   (classify :inner)
+                   (setf inner-position (moved inner-position rest-of-inner)))
+                  (t
+                   (classify :outer)
+                   (setf outer-position (moved outer-position below))))))
+        (clim3-framebuffer:update-entry entry)
+        (holds (= (clim3-ext:scroll-position inner :vertical) inner-position))
+        (holds (= (clim3-ext:scroll-position outer :vertical) outer-position))))))
+
+;;; Bars.
+
+(defproperty scrolling.bar-touches-an-end-when-the-scrollee-does
+    ((scrollee-size (gen-integer-in 1 5000))
+     (scroller-size (gen-integer-in 1 300))
+     (positions (tuple (gen-integer-in 0 5000) (gen-integer-in 0 5000)))
+     (size (gen-integer-in 0 300))
+     (min-size (gen-integer-in 0 40)))
+    (:suite :clim3.properties.scrolling)
+  (let* ((limit (max 0 (- scrollee-size scroller-size)))
+         (positions (sort (mapcar (lambda (position) (min limit position)) positions)
+                          #'<))
+         (bars (loop for position in positions
+                     collect (multiple-value-list
+                              (clim3-layout::bar-geometry
+                               (- position) scrollee-size scroller-size
+                               size min-size)))))
+    (holds (<= (first (first bars)) (first (second bars))))
+    (loop for position in positions
+          for (bar-position bar-size) in bars
+          for travel = (- size bar-size)
+          do (holds (<= 0 bar-position travel))
+             (when (plusp limit)
+               (when (zerop position) (holds (zerop bar-position)))
+               (when (= position limit) (holds (= bar-position travel)))
+               (when (>= travel 2)
+                 (classify :room)
+                 (when (zerop bar-position) (holds (zerop position)))
+                 (when (= bar-position travel) (holds (= position limit))))))))
+
+(defun scrollbars-of (zone)
+  (let ((bars '()))
+    (labels ((walk (zone)
+               (when (typep zone 'clim3-gadgets:draggable-scrollbar)
+                 (push zone bars))
+               (clim3-ext:map-over-children #'walk zone)))
+      (walk zone))
+    (nreverse bars)))
+
+(defun vertical-bar-of (zone)
+  (find :vertical (scrollbars-of zone) :key #'clim3-gadgets:orientation))
+
+(defun bar-place (scrollbar)
+  "The position in the window of the middle of the bar, and its two dimensions
+along the track: its position in the track and its size."
+  (let* ((track (clim3-gadgets:track scrollbar))
+         (bar (clim3:children track)))
+    (multiple-value-bind (hpos vpos) (zone-origin bar)
+      (values (+ hpos (floor (clim3:width bar) 2))
+              (+ vpos (floor (clim3:height bar) 2))
+              (clim3:vpos bar) (clim3:height bar) (clim3:height track)))))
+
+(defun make-tall-scroller (height)
+  (let ((brick (plain-brick 30 height)))
+    (values (clim3-gadgets:scroller brick) brick)))
+
+(defproperty scrolling.dragging-back-restores-the-position
+    ((height (gen-integer-in 200 20000))
+     (start (gen-integer-in 0 20000))
+     (distances (list (gen-integer-in -300 300))))
+    (:suite :clim3.properties.scrolling)
+  (let* ((scroller (make-tall-scroller height))
+         (viewport (clim3-gadgets:viewport scroller))
+         (scrollbar (vertical-bar-of scroller)))
+    (with-window (entry scroller 100 200)
+      (clim3:scroll-to viewport nil start)
+      (clim3-framebuffer:update-entry entry)
+      (let ((limit (clim3-ext:scroll-limit viewport :vertical))
+            (before (clim3-ext:scroll-position viewport :vertical))
+            (seen '()))
+        (multiple-value-bind (hpos vpos bar-start bar-size track-size)
+            (bar-place scrollbar)
+          (let ((travel (- track-size bar-size)))
+            (clim3-framebuffer:handle-pointer-position entry hpos vpos)
+            (clim3-framebuffer:handle-button-press entry 1 0)
+            (holds (= before (clim3-ext:scroll-position viewport :vertical)))
+            (dolist (distance (append distances '(0)))
+              ;; Leaving the scrollbar sideways makes no difference.
+              (clim3-framebuffer:handle-pointer-position
+               entry (- hpos (abs distance)) (+ vpos distance))
+              (clim3-framebuffer:update-entry entry)
+              (let ((position (clim3-ext:scroll-position viewport :vertical))
+                    (wanted (+ bar-start distance)))
+                (push (cons distance position) seen)
+                (cond ((zerop distance)
+                       (holds (= position before)))
+                      ((<= wanted 0)
+                       (classify :start)
+                       (holds (zerop position)))
+                      ((>= wanted travel)
+                       (classify :end)
+                       (holds (= position limit)))
+                      (t
+                       (classify :between)
+                       (holds (<= (abs (- (nth-value 2 (bar-place scrollbar)) wanted))
+                                  1))))))
+            (clim3-framebuffer:handle-button-release entry 1 0)
+            ;; The position grows with the distance.
+            (loop for (a . position) in seen
+                  do (loop for (b . other) in seen
+                           do (when (< a b) (holds (<= position other)))))
+            ;; Nothing happens after the release.
+            (clim3-framebuffer:handle-pointer-position entry hpos (+ vpos 50))
+            (holds (= before (clim3-ext:scroll-position viewport :vertical)))))))))
+
+(defproperty scrolling.contents-that-change-do-not-move-the-view
+    ((height (gen-integer-in 500 5000))
+     (start (gen-integer-in 0 5000))
+     (steps (list (tuple (gen-integer-in 0 2000) (gen-integer-in -3 3)))))
+    (:suite :clim3.properties.scrolling)
+  (multiple-value-bind (scroller brick) (make-tall-scroller height)
+    (let ((viewport (clim3-gadgets:viewport scroller))
+          (scrollbar (vertical-bar-of scroller)))
+      (with-window (entry scroller 100 200)
+        (clim3:scroll-to viewport nil start)
+        (clim3-framebuffer:update-entry entry)
+        (multiple-value-bind (hpos vpos wanted) (bar-place scrollbar)
+          (clim3-framebuffer:handle-pointer-position entry hpos vpos)
+          (clim3-framebuffer:handle-button-press entry 1 0)
+          (loop with side = 0
+                for (growth distance) in steps
+                for position = (clim3-ext:scroll-position viewport :vertical)
+                do (incf height growth)
+                   (resize-brick brick 30 height)
+                   (clim3-framebuffer:update-entry entry)
+                   ;; Moving across the track is not dragging.
+                   (setf side (- 1 side))
+                   (clim3-framebuffer:handle-pointer-position
+                    entry (- hpos side) vpos)
+                   (holds (= position (clim3-ext:scroll-position viewport :vertical)))
+                   (incf vpos distance)
+                   (incf wanted distance)
+                   (clim3-framebuffer:handle-pointer-position
+                    entry (- hpos side) vpos)
+                   (let ((new (clim3-ext:scroll-position viewport :vertical))
+                         (travel (multiple-value-bind (hpos vpos start size track-size)
+                                     (bar-place scrollbar)
+                                   (declare (ignore hpos vpos start))
+                                   (- track-size size))))
+                     (cond ((zerop distance) (holds (= new position)))
+                           ((>= wanted travel)
+                            (holds (= new (- height (clim3:height viewport)))))
+                           ((<= wanted 0) (holds (zerop new)))
+                           ;; The view moves in proportion to what is left, and
+                           ;; does not catch up with the new contents.
+                           ((and (plusp growth) (< 0 (- wanted distance) travel))
+                            (classify :after-growth)
+                            (let* ((limit (- height (clim3:height viewport)))
+                                   (from (- wanted distance))
+                                   (slope (if (plusp distance)
+                                              (/ (- limit position) (- travel from))
+                                              (/ position from))))
+                              (holds (<= (abs (- new position (* slope distance)))
+                                         1))))
+                           ((plusp distance) (holds (>= new position)))
+                           (t (holds (<= new position))))))
+          (clim3-framebuffer:handle-pointer-position entry hpos 1000)
+          (holds (= (clim3-ext:scroll-position viewport :vertical) (- height
+                                                                      (clim3:height viewport))))
+          (clim3-framebuffer:handle-pointer-position entry hpos -1000)
+          (holds (zerop (clim3-ext:scroll-position viewport :vertical))))))))
+
+(defproperty scrolling.a-press-in-the-track-pages-towards-the-pointer
+    ((height (gen-integer-in 500 5000))
+     (start (gen-integer-in 0 5000))
+     (place (gen-integer-in 0 186)))
+    (:suite :clim3.properties.scrolling)
+  (let* ((scroller (make-tall-scroller height))
+         (viewport (clim3-gadgets:viewport scroller))
+         (scrollbar (vertical-bar-of scroller)))
+    (with-window (entry scroller 100 200)
+      (clim3:scroll-to viewport nil start)
+      (clim3-framebuffer:update-entry entry)
+      (let ((before (clim3-ext:scroll-position viewport :vertical))
+            (page (clim3:scroll-step (clim3:children viewport) :vertical :page)))
+        (multiple-value-bind (hpos vpos bar-start bar-size) (bar-place scrollbar)
+          (declare (ignore vpos))
+          (clim3-framebuffer:handle-pointer-position entry hpos place)
+          (clim3-framebuffer:handle-button-press entry 1 0)
+          (clim3-framebuffer:handle-button-release entry 1 0)
+          (let ((where (cond ((< place bar-start) -1)
+                             ((< place (+ bar-start bar-size)) 0)
+                             (t 1))))
+            (classify where)
+            (holds (= (clim3-ext:scroll-position viewport :vertical)
+                      (max 0 (min (- height (clim3:height viewport))
+                                  (+ before (* where page))))))))))))
+
+;;; A bar is right in the first frame, wherever the scrollbar is.
+
+(defproperty scrolling.bars-do-not-lag
+    ((contents (tuple (gen-integer-in 0 900) (gen-integer-in 0 900)))
+     (bar-first-p (gen-boolean))
+     (deep-p (gen-boolean))
+     (sizes (list (tuple (gen-integer-in 20 200) (gen-integer-in 1 200))
+                  :min-length 1 :max-length 5)))
+    (:suite :clim3.properties.scrolling)
+  (let* ((scroll (clim3:scroll (apply #'plain-brick contents)))
+         (place (if deep-p (clim3:border 3 (clim3:vbox* (clim3:pile* scroll))) scroll))
+         (scrollbar (clim3-gadgets:vscrollbar scroll))
+         (zone (clim3:hbox (if bar-first-p
+                               (list scrollbar place)
+                               (list place scrollbar)))))
+    (with-window (entry zone 100 100)
+      (loop for (width height) in sizes
+            do (set-test-entry-size entry width height)
+               (clim3-framebuffer::update-entry-once entry nil)
+               (let* ((track (clim3-gadgets:track scrollbar))
+                      (bar (clim3:children track)))
+                 (holds (equal (list (clim3:vpos bar) (clim3:height bar))
+                               (multiple-value-list
+                                (clim3-layout::bar-geometry
+                                 (- (clim3-ext:scroll-position scroll :vertical))
+                                 (second contents) (clim3:height scroll)
+                                 (clim3:height track) 39)))))))))
+
+;;; Scrolling a zone into view. The zones are cells of nested scroll zones.
+
+(defun rectangle-visible-p (zone root)
+  "True if all of ZONE is inside every scroll zone that contains it."
+  (loop with hpos = 0 and vpos = 0
+        with width = (clim3:width zone) and height = (clim3:height zone)
+        for child = zone then parent
+        for parent = (clim3-ext:parent child)
+        until (eq child root)
+        do (incf hpos (clim3:hpos child))
+           (incf vpos (clim3:vpos child))
+        always (or (not (typep parent 'clim3-ext:scroll-mixin))
+                   (and (<= 0 hpos (- (clim3:width parent) width))
+                        (<= 0 vpos (- (clim3:height parent) height))))))
+
+(defproperty scrolling.into-view
+    ((inner-size (gen-integer-in 30 60))
+     (outer-size (gen-integer-in 60 120))
+     (inner-kind (gen-member 'clim3:scroll 'clim3:vscroll))
+     (targets (list (tuple (gen-integer-in 0 9) (gen-integer-in 0 9)))))
+    (:suite :clim3.properties.scrolling)
+  (let* ((cells '())
+         (tables (loop repeat 10
+                       collect (let ((zones (loop repeat 10
+                                                  collect (plain-brick 25 25))))
+                                 (push zones cells)
+                                 (clim3:brick inner-size inner-size
+                                              (funcall inner-kind
+                                                       (clim3:vbox zones))))))
+         (outer (clim3:scroll (clim3:vbox (reverse tables)))))
+    (with-window (entry outer outer-size outer-size)
+      (loop for (table row) in targets
+            for zone = (nth row (nth table cells))
+            do (clim3-ext:ensure-layout-valid (clim3-ext:parent zone))
+               (let ((visible-p (rectangle-visible-p zone outer))
+                     (moved-p (clim3:scroll-into-view zone)))
+                 (classify (if visible-p :already-visible :moved))
+                 (holds (eq (not (null moved-p)) (not visible-p))))
+               (holds (rectangle-visible-p zone outer))
+               (holds (not (clim3:scroll-into-view zone)))
+               (clim3-framebuffer:update-entry entry)
+               (holds (rectangle-visible-p zone outer))))))
+
+(defproperty scrolling.a-large-zone-shows-its-start
+    ((size (gen-integer-in 51 200))
+     (above (gen-integer-in 0 200))
+     (start (gen-integer-in 0 400)))
+    (:suite :clim3.properties.scrolling)
+  (let* ((zone (plain-brick 10 size))
+         (scroll (clim3:scroll (clim3:vbox* (plain-brick 10 above) zone))))
+    (with-window (entry scroll 50 50)
+      (clim3:scroll-to scroll 0 start)
+      (clim3:scroll-into-view zone)
+      (holds (= above (clim3-ext:scroll-position scroll :vertical)))
+      (holds (not (clim3:scroll-into-view zone))))))
