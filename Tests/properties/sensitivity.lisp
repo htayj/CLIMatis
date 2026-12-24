@@ -1,7 +1,8 @@
 (cl:in-package #:clim3-properties)
 
 ;;; Presentations and actions, nested at random. The input context and the
-;;; commands that are active change while the pointer rests.
+;;; commands that are active change while the pointer rests. An action is always
+;;; asked for, and sometimes an argument is, too.
 ;;;
 ;;; Descriptors: (:gem object zone), (:action command zone), (:brick w h zone),
 ;;; (:pile zones), (:empty).
@@ -78,17 +79,22 @@
 (defun reference-sensitive (zones context commands)
   (find-if (lambda (zone)
              (etypecase zone
-               (gem-area (and context (typep (clim3:gem zone) context)))
-               (action-area (and (null context)
-                                 (member (clim3:command-name zone) commands)))))
+               (gem-area (and context (typep (clim3:gem zone) context) t))
+               (action-area (member (clim3:command-name zone) commands))))
            zones))
+
+(defun nested-contexts (type)
+  (loop for type in (if type (list type 'clim3:command) '(clim3:command))
+        collect (make-instance 'clim3:input-context :type (clim3:ptype type)
+                                                    :tag :accept)))
 
 (defproperty sensitivity.follows-the-context
     ((descriptor (gen-sensitive))
      (operations (list (gen-sensitivity-operation))))
     (:suite :clim3.properties.sensitivity)
   (let ((*highlighted* '())
-        (clim3-ext:*input-context* nil)
+        (clim3-ext:*input-context* (nested-contexts nil))
+        (context nil)
         (clim3-ext:*command-table* nil)
         (commands '())
         (position nil))
@@ -100,11 +106,13 @@
           (flet ((expected ()
                    (reference-sensitive
                     (expected-zones zone 60 60 position)
-                    clim3-ext:*input-context* commands)))
+                    context commands)))
             (ecase kind
               ((:move :leave)
                (setf position (apply-pointer-operation entry operation)))
-              (:context (setf clim3-ext:*input-context* (first arguments)))
+              (:context
+               (setf context (first arguments)
+                     clim3-ext:*input-context* (nested-contexts context)))
               (:commands
                (setf commands (first arguments))
                (setf clim3-ext:*command-table*

@@ -54,29 +54,58 @@
 ;;; keystrokes it remembers belong to the same acquisition.
 (defvar *acquisition* nil)
 
+;;; The action that was supplied while the arguments of another one were
+;;; being acquired, or NIL.  ACQUIRE-ACTION returns it.
+(defvar *interrupting-action* nil)
+
+(defun wait-for-action (view)
+  (let ((*acquisition* (list view)))
+    (nth-value 0 (clim3:with-input-context ('clim3:command)
+		   (clim3:event-loop clim3:*port*)))))
+
 ;;; The zone or the key processor that supplied the action may have
 ;;; decided to do so before the command was disabled.
 (defmethod clim3:acquire-action (view)
   (let ((clim3-ext:*command-table* (clim3:command-table view)))
-    (loop for action = (let ((*acquisition* (list view)))
-			 (catch :accept
-			   (clim3:event-loop clim3:*port*)))
+    (loop for action = (or (shiftf *interrupting-action* nil)
+			   (wait-for-action view))
 	  when (clim3:active-command-p (action-command-name action))
 	    return action)))
 
+(defun argument-prompt (command-name type)
+  (format nil "~a: choose ~a"
+	  (clim3:command-label command-name)
+	  (clim3-presentation:type-description type)))
+
 ;;; An argument that the action does not give, or gives as ?, is
 ;;; acquired if it is required or was asked for explicitly.
-(defun acquire-arguments (required-types initial-arguments)
+(defun acquire-arguments (command-name required-types initial-arguments)
   (loop for types = required-types then (rest types)
 	for arguments = initial-arguments then (rest arguments)
 	until (and (null types) (null arguments))
 	collect (if (or (null arguments)
 			(eq (first arguments) 'clim3:?))
-		    (let ((clim3-ext:*input-context*
-			    (if (null types) t (first types))))
-		      (catch :accept
-			(clim3:event-loop clim3:*port*)))
+		    (let ((type (if (null types) t (first types))))
+		      (nth-value 0 (clim3:accept
+				    type
+				    :prompt (argument-prompt
+					     command-name type))))
 		    (first arguments))))
+
+;;; Acquire the arguments that ACTION does not give.  Return them, and
+;;; true as a second value.  Meanwhile, the user can choose another
+;;; action.  Then make that one the next one that ACQUIRE-ACTION returns,
+;;; and return NIL and NIL.
+(defun acquire-arguments-or-action (view command-name action)
+  (setf *interrupting-action*
+	(let ((clim3-ext:*command-table* (clim3:command-table view)))
+	  (clim3:with-input-context ('clim3:command)
+	    (return-from acquire-arguments-or-action
+	      (values (acquire-arguments command-name
+					 (required-types command-name)
+					 (if (symbolp action) '() (rest action)))
+		      t)))))
+  (values nil nil))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -119,19 +148,21 @@
   (types (fdefinition command-name)))
 
 (defmethod clim3:command-loop-iteration (application view)
-  (let* ((action (clim3:acquire-action view))
-	 (command-name
-	   (action-command-name action))
-	 (initial-arguments 
-	   (if (symbolp action) '() (cdr action)))
-	 (required-types (required-types command-name))
-	 (arguments
-	   (acquire-arguments required-types initial-arguments)))
-    (apply command-name arguments)
+  (let ((*interrupting-action* nil))
+    (loop
+      (let* ((action (clim3:acquire-action view))
+	     (command-name (action-command-name action)))
+	(multiple-value-bind (arguments acquired-p)
+	    (acquire-arguments-or-action view command-name action)
+	  (when acquired-p
+	    (apply command-name arguments)
+	    (return)))))
     (clim3:redisplay-application application)))
-  
+
+;;; No request can be answered while a command runs, except for those
+;;; that the command makes.
 (defun clim3:command-loop ()
-  (let ((clim3-ext:*input-context* 'nil))
+  (let ((clim3-ext:*input-context* '()))
     (loop do (let ((view (clim3:current-view clim3:*application*)))
 	       (catch 'clim3:abort
 		 (clim3:command-loop-iteration clim3:*application* view))))))

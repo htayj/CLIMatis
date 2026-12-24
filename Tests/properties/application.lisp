@@ -78,7 +78,7 @@
       (:nest (key #\n))
       (:quit (key #\q))
       (:escape (key #\Esc))
-      (:supply (when clim3-ext:*input-context* (throw :accept 1)))
+      (:supply (clim3:supply 1))
       (:exit (clim3:exit-application (selected-application index)))
       (:close (clim3-framebuffer:handle-close-request
                (clim3-framebuffer:find-zone-entry

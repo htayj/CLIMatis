@@ -1,0 +1,104 @@
+(cl:in-package #:clim3-properties)
+
+;;; What the application is told about the gestures that are possible, while the
+;;; pointer moves and the requests change.
+
+(defclass documented-application (probe-application)
+  ((notes :initform '() :accessor application-notes)))
+
+(defmethod clim3:note-pointer-documentation
+    ((application documented-application) view entries)
+  (declare (ignore view))
+  (push entries (application-notes application)))
+
+(defun prompted-contexts (type)
+  (loop for type in (if type (list type 'clim3:command) '(clim3:command))
+        collect (make-instance 'clim3:input-context
+                               :type (clim3:ptype type) :tag :accept
+                               :prompt (if (eq type 'clim3:command)
+                                           nil
+                                           (format nil "Give ~(~A~)" type)))))
+
+(defun reference-documentation (zone contexts)
+  "The gestures and names of the translators, or the prompt."
+  (let* ((presentation (or zone clim3-presentation::*blank-area*))
+         (applicable (clim3:applicable-translators presentation contexts))
+         (gestures (remove-duplicates
+                    (mapcar (lambda (entry)
+                              (clim3:translator-gesture (car entry)))
+                            applicable)
+                    :from-end t)))
+    (if applicable
+        (loop for gesture in gestures
+              collect (list gesture
+                            (loop for (translator) in applicable
+                                  for its-gesture = (clim3:translator-gesture translator)
+                                  when (or (eq gesture its-gesture)
+                                           (eq its-gesture t))
+                                    return (clim3:translator-name translator))))
+        (clim3:input-context-prompt (first contexts)))))
+
+(defun abbreviate-documentation (documentation)
+  (if (consp documentation)
+      (loop for (gesture string translator) in documentation
+            do (holds (stringp string))
+            collect (list gesture (clim3:translator-name translator)))
+      documentation))
+
+(define-generator gen-documentation-operation () #'consp
+  (frequency (4 (tuple :move (gen-integer-in 0 60) (gen-integer-in 0 60)))
+             (1 (tuple :leave))
+             (3 (tuple :context (gen-member nil 'integer 'string 'list)))
+             (1 (tuple :nothing))))
+
+(defproperty pointer-documentation.changes-are-noted-once
+    ((descriptor (gen-sensitive))
+     (specifications (list (gen-translator) :max-length 4))
+     (operations (list (gen-documentation-operation))))
+    (:suite :clim3.properties.pointer-documentation)
+  (with-translators (specifications)
+    (let* ((*highlighted* '())
+           (clim3-ext:*command-table*
+             (make-instance 'clim3:list-command-table
+                            :command-names '(first-command)))
+           (clim3-ext:*input-context* (prompted-contexts nil))
+           (application (make-instance 'documented-application
+                                       :command-table clim3-ext:*command-table*))
+           (clim3:*application* application))
+      (with-connected-zone (zone port entry '(:empty) 60 60)
+        (setf (clim3:children zone) (build-sensitive descriptor))
+        (clim3-framebuffer:update-entry entry)
+        (let ((before (clim3:pointer-documentation)))
+          (dolist (operation operations)
+            (setf (application-notes application) '())
+            (case (first operation)
+              ((:move :leave) (apply-pointer-operation entry operation))
+              (:context
+               (setf clim3-ext:*input-context*
+                     (prompted-contexts (second operation)))))
+            (clim3-framebuffer:update-entry entry)
+            (let ((after (clim3:pointer-documentation)))
+              (classify (cond ((consp after) :gestures) (after :prompt) (t :nothing)))
+              (holds (equal (abbreviate-documentation after)
+                            (reference-documentation (first *highlighted*)
+                                                     clim3-ext:*input-context*)))
+              (holds (equal (application-notes application)
+                            (if (equal before after) '() (list after))))
+              (setf before after))))))))
+
+;;; A gesture on the blank area, but not the wheel.
+(5am:test (pointer-documentation.blank-area
+           :suite :clim3.properties.pointer-documentation)
+  (with-translators ('((clim3:blank-area integer t 0 t 5)))
+    (let ((clim3-ext:*input-context* (nested-contexts 'integer)))
+      (with-connected-zone (zone port entry '(:empty) 60 60)
+        (clim3-framebuffer:handle-pointer-position entry 5 5)
+        (flet ((supplied (function)
+                 (catch :accept (funcall function) :nothing)))
+          (5am:is (eql 5 (supplied (lambda ()
+                                     (clim3-framebuffer:handle-button-press
+                                      entry 1 0)))))
+          (clim3-framebuffer:handle-button-release entry 1 0)
+          (5am:is (eq :nothing (supplied (lambda ()
+                                           (clim3-framebuffer:handle-scroll
+                                            entry 0 1 0))))))))))

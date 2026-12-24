@@ -16,7 +16,8 @@
 ;;;
 ;;; While an action is being acquired, sequences of keystrokes are
 ;;; looked up in the command table in effect.  While an argument is
-;;; being acquired, only the abort keystroke has any effect.
+;;; being acquired, only the abort keystroke has any effect, and the
+;;; return key if there is a default.
 
 (defclass clim3:standard-key-processor ()
   ((%abort-keystroke :initform '(#\Esc) :initarg :abort-keystroke
@@ -44,21 +45,29 @@
 	   nil)
 	  ((not (null result))
 	   (when (clim3:active-command-p (action-command-name result))
-	     (throw :accept result)))
+	     (clim3:supply result 'clim3:command)))
 	  ((and (not (null pending))
 		(equal keystroke (abort-keystroke key-processor)))
 	   nil)
 	  ((boundp 'clim3:*application*)
 	   (clim3:unbound-keystrokes clim3:*application* sequence)))))
 
+;;; Return true if the innermost request is one for an action.
+(defun acquiring-action-p ()
+  (or (null clim3-ext:*input-context*)
+      (typep (clim3:input-context-type (first clim3-ext:*input-context*))
+	     'clim3:command-type)))
+
 (defmethod clim3:submit-keystroke
     ((key-processor clim3:standard-key-processor) keystroke)
   (cond ((null keystroke)
 	 ;; A key that does not give any keystroke, such as shift.
 	 nil)
-	((null clim3-ext:*input-context*)
+	((acquiring-action-p)
 	 (submit-command-keystroke key-processor keystroke))
 	(t
 	 (setf (prefix key-processor) '())
-	 (when (equal keystroke (abort-keystroke key-processor))
-	   (clim3:abort)))))
+	 (cond ((equal keystroke (abort-keystroke key-processor))
+		(clim3:abort))
+	       ((equal keystroke '(#\Return))
+		(clim3-ext:supply-default))))))

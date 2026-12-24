@@ -73,15 +73,17 @@
   (clim3:at-ease zone))
 
 (defmethod clim3:button-press progn ((zone listener) button)
-  (throw :accept `(log-event "Button press" ,button)))
+  (clim3:supply `(log-event "Button press" ,button) 'clim3:command))
 
 (defmethod clim3:button-release progn ((zone listener) button)
-  (throw :accept `(log-event "Button release" ,button)))
+  (clim3:supply `(log-event "Button release" ,button) 'clim3:command))
 
 (defmethod clim3:handle-event ((zone listener) (event clim3:scroll-event))
-  (throw :accept
-    `(log-event "Wheel" (,(clim3:event-dx event) ,(clim3:event-dy event)
-			 ,@(clim3:event-modifiers event)))))
+  (clim3:supply
+   `(log-event "Wheel" (,(clim3:event-dx event) ,(clim3:event-dy event)
+			,@(clim3:event-modifiers event)))
+   'clim3:command)
+  t)
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;

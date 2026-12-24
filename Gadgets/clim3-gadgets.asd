@@ -3,6 +3,7 @@
 (defsystem :clim3-gadgets
   :depends-on (:clim3-zone
 	       :clim3-input
+	       :clim3-presentation
 	       :clim3-layout
 	       :clim3-text
 	       :clim3-graphics)

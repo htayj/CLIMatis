@@ -8,15 +8,19 @@
    (contexts :initform '() :accessor scripted-port-contexts)))
 
 (defmethod clim3:event-loop ((port scripted-port))
-  (push clim3-ext:*input-context* (scripted-port-contexts port))
+  (push (mapcar #'clim3:input-context-type clim3-ext:*input-context*)
+        (scripted-port-contexts port))
   (loop
     (clim3-framebuffer:update-entries port)
     (when (null (scripted-port-script port))
       (throw 'end-of-script :end-of-script))
     (funcall (pop (scripted-port-script port)))))
 
-(defun supply (object)
-  (lambda () (throw :accept object)))
+(defun supply (object &optional label)
+  (lambda () (clim3:supply object label)))
+
+(defun supply-action (action)
+  (supply action 'clim3:command))
 
 (defclass probe-application (clim3:application clim3:view)
   ((command-table :initarg :command-table :accessor clim3:command-table)))
@@ -77,6 +81,13 @@ the calls and the input contexts of the event loop, both in order."
     (lambda (value) (or (eq value :ask) (integerp value)))
   (frequency (1 (gen-member :ask)) (2 (integer))))
 
+(defun acquired-argument (type index)
+  "An object that a request for TYPE can be answered with."
+  (ecase type
+    (integer index)
+    (symbol (nth index '(red green blue white black)))
+    ((t) (list :acquired index))))
+
 (defproperty command.missing-arguments-are-acquired
     ((name (gen-probe-name))
      (arguments (list (gen-given-argument) :max-length 5))
@@ -91,30 +102,75 @@ the calls and the input contexts of the event loop, both in order."
          (action (if (and bare (null given))
                      name
                      (cons name (substitute 'clim3:? :ask given)))))
-    (classify (list (length asked) :of count))
-    (multiple-value-bind (calls contexts)
-        (run-command-loop
-         (make-instance 'probe-application :command-table (probe-table))
-         (cons (supply action)
-               (loop for index in asked collect (supply (list :acquired index)))))
-      (holds (equal calls
-                    (list (cons name
-                                (loop for index below count
-                                      collect (if (member index asked)
-                                                  (list :acquired index)
-                                                  (nth index given)))))))
-      (holds (equal contexts
-                    (append '(nil)
-                            (loop for index in asked
-                                  collect (if (< index (length types))
-                                              (nth index types)
-                                              t))
-                            '(nil)))))))
+    (flet ((argument-type (index) (if (< index (length types)) (nth index types) t)))
+      (classify (list (length asked) :of count))
+      (multiple-value-bind (calls contexts)
+          (run-command-loop
+           (make-instance 'probe-application :command-table (probe-table))
+           (cons (supply-action action)
+                 (loop for index in asked
+                       collect (supply (acquired-argument (argument-type index) index)))))
+        (holds (equal calls
+                      (list (cons name
+                                  (loop for index below count
+                                        collect (if (member index asked)
+                                                    (acquired-argument
+                                                     (argument-type index) index)
+                                                    (nth index given)))))))
+        (holds (equal contexts
+                      (mapcar (lambda (types) (mapcar #'clim3:ptype types))
+                              (append '((clim3:command))
+                                      (loop for index in asked
+                                            collect (list (argument-type index)
+                                                          'clim3:command))
+                                      '((clim3:command))))))))))
 
 (defproperty command.loop-continues-after-abort
     ((names (list (gen-member 'probe-none 'probe-abort))))
     (:suite :clim3.properties.command)
   (holds (equal (run-command-loop
                  (make-instance 'probe-application :command-table (probe-table))
-                 (mapcar #'supply names))
+                 (mapcar #'supply-action names))
                 (mapcar #'list names))))
+
+;;; Actions, arguments and requests to abort in any order. An action replaces the
+;;; one that still lacks an argument, and an object of a wrong type is ignored.
+
+(define-generator gen-interaction () #'consp
+  (frequency
+   (3 (tuple :action (gen-probe-name)))
+   (6 (tuple :argument (gen-member 1 2 'red 'green "text")))
+   (1 (tuple :abort))))
+
+(defun expected-calls (operations)
+  (let ((calls '()) (name nil) (types '()) (arguments '()))
+    (loop for (kind value) in operations
+          do (ecase kind
+               (:abort (setf name nil))
+               (:action
+                (when name (classify :interrupted))
+                (setf name value
+                      types (rest (assoc value *probe-types*))
+                      arguments '()))
+               (:argument
+                (cond ((and name (typep value (first types)))
+                       (classify :accepted)
+                       (pop types)
+                       (push value arguments))
+                      (t (classify :ignored)))))
+             (when (and name (null types))
+               (push (cons name (reverse arguments)) calls)
+               (setf name nil)))
+    (reverse calls)))
+
+(defproperty command.actions-interrupt-arguments
+    ((operations (list (gen-interaction))))
+    (:suite :clim3.properties.command)
+  (holds (equal (run-command-loop
+                 (make-instance 'probe-application :command-table (probe-table))
+                 (loop for (kind value) in operations
+                       collect (ecase kind
+                                 (:action (supply-action value))
+                                 (:argument (supply value))
+                                 (:abort (lambda () (throw 'clim3:abort nil))))))
+                (expected-calls operations))))

@@ -35,6 +35,10 @@
     tables
     pointer
     sensitivity
+    presentation-types
+    syntax
+    input-contexts
+    pointer-documentation
     focus
     stateful
     follow

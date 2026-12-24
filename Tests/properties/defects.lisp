@@ -267,8 +267,9 @@
 
 (define-planted-defect command.arguments-are-not-asked-for
     (:suite :clim3.properties.command :function clim3-command::acquire-arguments)
-  (lambda (required-types initial-arguments)
-    (call-original (subseq required-types
+  (lambda (command-name required-types initial-arguments)
+    (call-original command-name
+                   (subseq required-types
                            0 (min (length required-types)
                                   (length initial-arguments)))
                    initial-arguments)))

@@ -110,7 +110,7 @@
   (let ((action (keystroke-action (clim3:current-view application)
 				  (first (last sequence)))))
     (unless (null action)
-      (throw :accept action))))
+      (clim3:supply action 'clim3:command))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
