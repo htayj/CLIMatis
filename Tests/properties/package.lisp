@@ -75,5 +75,6 @@
     paragraph
     pdf
     sdl
+    displays
     update
     connection))

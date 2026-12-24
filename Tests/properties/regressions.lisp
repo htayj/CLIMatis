@@ -1190,3 +1190,19 @@
 (define-regression figures.zones-are-not-larger-than-the-ink.part-without-area
   figures.zones-are-not-larger-than-the-ink
   (:polygon ((44 0) (44 13) (44 1) (0 0))) (1 nil 0 :miter :butt) t)
+
+(define-regression displays.scale-is-found-in-spite-of-rounding.quotient-is-another-scale
+  displays.scale-is-found-in-spite-of-rounding
+  5/4 7 1)
+
+(define-regression displays.each-pixel-can-be-pointed-at.points-are-not-pixels
+  displays.each-pixel-can-be-pointed-at
+  121/120 60 1)
+
+(define-regression displays.windows-keep-their-natural-size.narrower-at-the-next-scale
+  displays.windows-keep-their-natural-size
+  1 "a" 1 (31/15 43/40) nil)
+
+(define-regression displays.windows-keep-their-natural-size.chosen-size
+  displays.windows-keep-their-natural-size
+  0 "" 1 (121/120) (400 300))

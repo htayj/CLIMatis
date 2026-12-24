@@ -399,16 +399,11 @@
 		(buffer-memory-size (buffer-width buffer)
 				    (buffer-height buffer))))
 
-;;; SDL has the compositor scale the buffer to the size of the window.  We
-;;; do not ask SDL for windows with a high pixel density, so the two sizes
-;;; are the same, and on a display with some other scale, it is the
-;;; compositor that makes the window larger.
+;;; SDL tells the compositor the size of the window in points, by means of a
+;;; viewport, or else the scale of the buffer.  A buffer of this size then has
+;;; one pixel for each pixel of the display.
 (defmethod output-size ((output shared-memory-output))
-  (cffi:with-foreign-objects ((width :int) (height :int))
-    (unless (sdl-get-window-size-in-pixels (window output) width height)
-      (sdl-failure "SDL_GetWindowSizeInPixels"))
-    (values (max 1 (cffi:mem-ref width :int))
-	    (max 1 (cffi:mem-ref height :int)))))
+  (window-pixel-size (window output)))
 
 (defconstant +window-hidden+ #x8)
 
@@ -437,8 +432,9 @@
     (unless (null buffer)
       (send-request surface +surface-attach+
 		    (list :pointer (proxy buffer) :int32 0 :int32 0))
-      ;; SDL never asks for a scale or a transformation of the buffer
-      ;; itself, so in old versions the units are the same.
+      ;; In old versions, the size is in points.  The buffer then has more
+      ;; pixels than the window has points, and damage outside the window
+      ;; does no harm.
       (send-request surface
 		    (if (>= (wl-proxy-get-version surface) 4)
 			+surface-damage-buffer+

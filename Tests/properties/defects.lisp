@@ -1224,3 +1224,28 @@
     (multiple-value-bind (left top right bottom)
         (call-original path filled-p line-style)
       (values left top right (if filled-p (1+ bottom) bottom)))))
+
+(define-planted-defect displays.scale-is-the-quotient-of-the-sizes
+    (:suite :clim3.properties.displays :function clim3-sdl::pixel-scale)
+  (lambda (width height pixel-width pixel-height)
+    (declare (ignore height pixel-height))
+    (/ pixel-width width)))
+
+(define-planted-defect displays.pointer-is-in-points
+    (:suite :clim3.properties.displays :function clim3-sdl::pixel-position)
+  (lambda (x y width height pixel-width pixel-height)
+    (declare (ignore width height pixel-width pixel-height))
+    (values (floor x) (floor y))))
+
+(define-planted-defect displays.windows-are-not-fitted-again
+    (:suite :clim3.properties.displays :function clim3-framebuffer::fit-window-to-zone)
+  (lambda (entry)
+    (declare (ignore entry))
+    nil))
+
+(define-planted-defect displays.chosen-sizes-are-lost
+    (:suite :clim3.properties.displays
+     :function clim3-framebuffer::natural-window-size-p)
+  (lambda (zone pixel-width pixel-height scale)
+    (declare (ignore zone pixel-width pixel-height scale))
+    t))

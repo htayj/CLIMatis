@@ -80,6 +80,15 @@
 ;;; neither dimension is zero.
 (defgeneric present (port entry pixel-array))
 
+;;; Ask the window system to give the window of ENTRY a size as close as
+;;; possible to WIDTH and HEIGHT, which are in units.  If the size changes,
+;;; HANDLE-RESIZE is called later, in the same way as when the user changes
+;;; it.
+(defgeneric request-window-size (port entry width height))
+
+(defmethod request-window-size (port entry width height)
+  nil)
+
 (defun find-zone-entry (port zone)
   (find zone (zone-entries port) :key #'zone :test #'eq))
 
@@ -289,6 +298,27 @@
 		(min height *maximum-window-size*)
 		*default-window-height*))))
 
+;;; Return true if a window with SCALE that is PIXEL-WIDTH by PIXEL-HEIGHT
+;;; pixels large is WIDTH by HEIGHT units large, apart from rounding.
+(defun window-size-p (pixel-width pixel-height scale width height)
+  (and (<= (abs (- pixel-width (* scale width))) 1/2)
+       (<= (abs (- pixel-height (* scale height))) 1/2)))
+
+;;; Return true if a window for ZONE with the size and the scale that are
+;;; given would be as large as ZONE wants to be with the scale that it has
+;;; now.  Otherwise the user or the window system has chosen the size.
+(defun natural-window-size-p (zone pixel-width pixel-height scale)
+  (multiple-value-call #'window-size-p
+    pixel-width pixel-height scale (initial-window-size zone)))
+
+;;; Characters do not have the same width at every scale, apart from the
+;;; factor, so a zone can want another size when the scale has changed.
+(defun fit-window-to-zone (entry)
+  (multiple-value-bind (width height) (initial-window-size (zone entry))
+    (unless (window-size-p (width entry) (height entry) (window-scale entry)
+			   width height)
+      (request-window-size (port entry) entry width height))))
+
 (defun check-not-destroyed (port)
   (when (clim3-ext:destroyed-p port)
     (error "The port ~s has been destroyed." port)))
@@ -307,8 +337,11 @@
 	 (progn
 	   (setf (clim3-ext:parent zone) port)
 	   (multiple-value-bind (width height) (initial-window-size zone)
-	     (realize-zone-entry port entry width height))
-	   (setf connected-p t))
+	     (realize-zone-entry port entry width height)
+	     (setf connected-p t)
+	     (when (window-size-p (width entry) (height entry)
+				  (window-scale entry) width height)
+	       (fit-window-to-zone entry))))
       (unless connected-p
 	(setf (zone-entries port) (remove entry (zone-entries port)))
 	(setf (clim3-ext:parent zone) nil)))
