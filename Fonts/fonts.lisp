@@ -270,6 +270,20 @@
 (defmethod glyph-y-offset ((glyph clim3-truetype:glyph-instance))
   (clim3-truetype:y-offset glyph))
 
+;;; Return the first column, the column after the last one, the first
+;;; row, and the row after the last one of the part of the mask that
+;;; contains the visible pixels.
+(defgeneric glyph-ink-bounds (glyph))
+
+(defmethod glyph-ink-bounds ((glyph camfer:glyph))
+  (clim3-truetype:ink-bounds (camfer:mask glyph)))
+
+;;; The masks of these glyphs have no empty rows or columns.
+(defmethod glyph-ink-bounds ((glyph clim3-truetype:glyph-instance))
+  (destructuring-bind (height width)
+      (array-dimensions (clim3-truetype:mask glyph))
+    (values 0 width 0 height)))
+
 (defgeneric glyph-mask (glyph))
 
 (defmethod glyph-mask ((glyph camfer:glyph))
@@ -342,7 +356,7 @@
      (lambda (glyph origin pen)
        (declare (ignore pen))
        (multiple-value-bind (gleft gright gtop gbottom)
-	   (clim3-truetype:ink-bounds (glyph-mask glyph))
+	   (glyph-ink-bounds glyph)
 	 (unless (= gleft gright)
 	   (let ((x (+ origin (glyph-x-offset glyph)))
 		 (y (glyph-y-offset glyph)))
