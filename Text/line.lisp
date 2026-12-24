@@ -68,9 +68,10 @@
 (defgeneric arrangement (row))
 
 ;;; The text moves when a zone in the row gets another size, also if that
-;;; zone is not visible itself.
+;;; zone is not visible itself.  Without a port, nothing can be measured.
 (defmethod clim3-ext:appearance ((zone row))
-  (list (version zone) (arrangement zone)))
+  (list (version zone)
+	(if (null (clim3-ext:client zone)) nil (arrangement zone))))
 
 (defmethod clim3-ext:map-over-children (function (zone row))
   (loop for item across (items zone)
