@@ -996,3 +996,10 @@
   (lambda (zone port width height)
     (call-original zone port (+ width 100) (+ height 100))
     (call-original zone port width height)))
+
+(define-planted-defect figures.filled-figures-are-a-pixel-too-high
+    (:suite :clim3.properties.figures :function clim3-graphics::ink-bounds)
+  (lambda (path filled-p line-style)
+    (multiple-value-bind (left top right bottom)
+        (call-original path filled-p line-style)
+      (values left top right (if filled-p (1+ bottom) bottom)))))

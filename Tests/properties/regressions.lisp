@@ -949,3 +949,7 @@
 (define-regression pixels.show-what-the-zone-shows-on-any-color.scrolled
   pixels.show-what-the-zone-shows-on-any-color
   (:pile ((:scroll 1 0 (:brick 2 1 (:image 2 1 1 0))))) 1 1 0)
+
+(define-regression figures.zones-are-not-larger-than-the-ink.part-without-area
+  figures.zones-are-not-larger-than-the-ink
+  (:polygon ((44 0) (44 13) (44 1) (0 0))) (1 nil 0 :miter :butt) t)
