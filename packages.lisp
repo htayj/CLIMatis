@@ -31,6 +31,7 @@
    #:pixel #:opacity
    #:ink #:ink-argb #:argb-ink
    #:tile #:hatch
+   #:contrasting-colors #:contrasting-dashes
    #:monochrome
    #:opaque
    #:translucent #:lighten #:darken

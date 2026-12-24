@@ -49,3 +49,23 @@
 (defmethod print-object ((line-style clim3:line-style) stream)
   (print-unreadable-object (line-style stream :type t)
     (format stream "~{~s~^ ~}" (clim3-ext:line-style-components line-style))))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Dashes that are easy to tell apart.
+
+(defparameter *contrasting-dashes*
+  '(() (8 4) (2 3) (12 3 2 3) (2 8) (12 3 2 3 2 3) (20 6) (8 3 8 3 2 3)))
+
+;;; Return a list of COUNT values for the argument :DASHES of the
+;;; function LINE-STYLE.  The first one is for a solid line.  The lengths
+;;; are those for a line of thickness THICKNESS.
+(defun clim3:contrasting-dashes (count &key (thickness 1))
+  (check-type count unsigned-byte)
+  (check-type thickness (real (0)))
+  (when (> count (length *contrasting-dashes*))
+    (error "There are only ~d contrasting patterns of dashes, not ~d."
+	   (length *contrasting-dashes*) count))
+  (loop for dashes in *contrasting-dashes*
+	repeat count
+	collect (loop for length in dashes collect (* thickness length))))

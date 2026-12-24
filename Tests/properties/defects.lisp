@@ -167,6 +167,13 @@
   (lambda (name)
     (string-downcase (remove #\Space name))))
 
+(define-planted-defect color.contrasting-colors-start-again
+    (:suite :clim3.properties.color :function clim3:contrasting-colors)
+  (lambda (count)
+    (loop with colors = (call-original 7)
+          for i from 0 below count
+          collect (nth (mod i 7) colors))))
+
 (define-planted-defect tiles.copies-stay-where-the-window-is
     (:suite :clim3.properties.tiles
      :method (clim3-ext:call-with-zone (clim3-framebuffer:framebuffer-port t t)))

@@ -187,6 +187,9 @@
 (define-regression color.scaling-keeps-the-mean-and-the-range.one-pixel
   color.scaling-keeps-the-mean-and-the-range 4 4 1 1)
 
+(define-regression color.contrasting-colors-differ.all
+  color.contrasting-colors-differ 12)
+
 (define-regression tiles.a-tile-moves-with-its-zone.pin-1
   tiles.a-tile-moves-with-its-zone 5 5 2 1)
 

@@ -9,5 +9,6 @@
    (:file "pixel" :depends-on ("packages" "color"))
    (:file "image" :depends-on ("packages" "pixel"))
    (:file "tile" :depends-on ("packages" "image"))
+   (:file "contrast" :depends-on ("packages" "image"))
    (:file "names" :depends-on ("packages" "image"))
    (:file "constants" :depends-on ("packages" "names"))))
