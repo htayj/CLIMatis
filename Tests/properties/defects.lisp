@@ -171,14 +171,11 @@
     (declare (ignore filled-p))
     (call-original path t line-style)))
 
-(define-planted-defect stroke.curves-do-not-move-with-lines
-    (:suite :clim3.properties.stroke :function clim3-rendering::spread-distances)
-  (lambda (nodes curves closed-p position reader writer)
-    (declare (ignore curves closed-p position))
-    (map nil (lambda (node)
-               (unless (funcall reader node)
-                 (funcall writer 0d0 node)))
-         nodes)))
+(define-planted-defect stroke.curves-move-only-with-the-line-before
+    (:suite :clim3.properties.stroke :function clim3-rendering::linear-shift)
+  (lambda (position1 distance1 position2 distance2)
+    (declare (ignore position1 position2 distance2))
+    (constantly distance1)))
 
 (define-planted-defect children.checks-are-left-out
     (:suite :clim3.properties.children :function clim3-zone::check-new-child)

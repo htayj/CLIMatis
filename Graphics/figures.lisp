@@ -10,7 +10,9 @@
 ;;; The coordinates of a path that is given to a figure are those of the
 ;;; parent.  The figure is as large as its ink, and its position is such
 ;;; that the ink is where the coordinates say, provided that the parent
-;;; does not move its children, which is the case for BBOARD.
+;;; does not move its children, which is the case for BBOARD.  A dashed
+;;; rectangle is as large as the rectangle, even if no dash reaches one of
+;;; the sides.
 ;;;
 ;;; Instead of a path, a figure can have a function.  The figure is then
 ;;; elastic, and the function is called with a width and a height in
