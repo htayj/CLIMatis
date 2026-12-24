@@ -82,9 +82,9 @@
   (setf (clim3:vsprawl line) nil))
 
 ;;; Text can have other dimensions on another port.
-(defmethod (setf clim3-ext:client) :after (new-client (zone line))
-  (declare (ignore new-client))
-  (invalidate-line zone))
+(defmethod (setf clim3-ext:client) :before (new-client (zone line))
+  (unless (eq new-client (clim3-ext:client zone))
+    (invalidate-line zone)))
 
 (defun note-line-changed (line)
   (incf (version line))
