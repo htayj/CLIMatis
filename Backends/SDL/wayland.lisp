@@ -64,6 +64,8 @@
 
 (define-wayland-function wl-display-flush "wl_display_flush" :int
   (display :pointer))
+(define-wayland-function wl-display-get-error "wl_display_get_error" :int
+  (display :pointer))
 (define-wayland-function wl-display-create-queue "wl_display_create_queue"
   :pointer
   (display :pointer))
@@ -239,6 +241,8 @@
       (forget-proxy registry))))
 
 ;;; Return a connection, or NIL if there is no way to use shared memory.
+;;; Signal an error if the compositor is gone, because a library that draws
+;;; would then fail in a worse way.
 (defun open-connection ()
   (let ((display (sdl-get-pointer-property (sdl-get-global-properties)
 					   "SDL.video.wayland.wl_display"
@@ -253,7 +257,11 @@
 	  (sdl-error ()
 	    nil))
 	(cond ((null (shm connection))
-	       (close-connection connection)
+	       (let ((lost-p (not (zerop (wl-display-get-error display)))))
+		 (close-connection connection)
+		 (when lost-p
+		   (error 'sdl-error
+			  :message "the connection to the window system was lost")))
 	       nil)
 	      (t
 	       connection))))))

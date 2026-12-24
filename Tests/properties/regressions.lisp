@@ -987,3 +987,10 @@
 (define-regression paragraph.height-does-not-depend-on-history.ink-inside-a-line
   paragraph.height-does-not-depend-on-history
   ((:text "AW" 1 0) (:zone 0 0) (:text "WWa" 1 0)) (47 46 45 44 43 42))
+
+;;; The compositor is gone before the first window asks it for shared memory.
+(define-regression connection.loss-while-opening-is-survived.at-once
+  connection.loss-while-opening-is-survived 0)
+
+(define-regression connection.loss-while-opening-is-survived.soon
+  connection.loss-while-opening-is-survived 3)

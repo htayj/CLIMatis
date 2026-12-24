@@ -192,7 +192,9 @@ application and what went wrong, or NIL, when it has ended."
     (classify (if problem :lost-before-the-window-was-open :lost-later))
     (holds (if (null problem)
                (= (exit-count application) 1)
-               (search "connection to the window system was lost" problem)))
+               (or (search "connection to the window system was lost" problem)
+                   ;; The compositor was gone before the application connected.
+                   (search "SDL_Init failed" problem))))
     (holds (not clim3-sdl::*broken-p*))
     (holds (zerop (shared-mapping-count)))))
 
