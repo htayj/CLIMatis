@@ -34,4 +34,5 @@
    #:call-posted-function
    #:wait-for-event
    #:attended-p
+   #:close-port
    #:render-zone))

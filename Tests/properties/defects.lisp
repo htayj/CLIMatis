@@ -483,3 +483,11 @@
     (:suite :clim3.properties.cursors :function clim3-framebuffer::wanted-cursor)
   (lambda (entry)
     (or (some #'clim3:cursor (clim3-framebuffer::path-at-pointer entry)) :default)))
+
+(define-planted-defect ports.exit-keeps-windows
+    (:suite :clim3.properties.ports :function clim3-framebuffer::disconnect-every-zone)
+  (lambda (port)
+    (loop until (null (clim3-framebuffer:zone-entries port))
+          do (clim3:disconnect (clim3-framebuffer:zone
+                                (first (clim3-framebuffer:zone-entries port)))
+                               port))))

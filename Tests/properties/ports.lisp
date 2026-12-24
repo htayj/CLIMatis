@@ -1,0 +1,165 @@
+(cl:in-package #:clim3-properties)
+
+;;; Several ports, and the end of a port.
+
+(defmethod clim3:make-port ((display-server (eql :test)))
+  (make-instance 'test-port))
+
+(defun port-operation-p (operation)
+  (and (consp operation)
+       (member (first operation) '(:move :leave :press :release :key :focus))
+       t))
+
+(define-generator gen-port-operation () #'port-operation-p
+  (frequency (5 (tuple :move (gen-integer-in 0 59) (gen-integer-in 0 59)))
+             (1 (tuple :leave))
+             (3 (tuple :press (gen-integer-in 1 3)))
+             (3 (tuple :release (gen-integer-in 1 3)))
+             (1 (tuple :key))))
+
+(defun port-operation-event (entry operation)
+  "The event of the mailbox that stands for OPERATION."
+  (destructuring-bind (kind &optional a b) operation
+    (ecase kind
+      (:move (list :motion entry a b))
+      (:leave (list :leave entry))
+      ((:press :release)
+       (list (if (eq kind :press) :button-press :button-release) entry a 0 5 5 1))
+      (:key (list :key-press entry 97 0)))))
+
+(defun plain-log (log)
+  "LOG without the objects, which are different in each run."
+  (loop for (kind id nil event position) in (reverse log)
+        collect (list kind id (and event (type-of event)) position)))
+
+(defun run-port-operations (descriptor operations end)
+  "Run an event loop on a port of its own until it has handled OPERATIONS, and
+return the log and the port. END is called in the event loop with the port."
+  (with-zone-registry ()
+    (let* ((port (clim3:make-port :test))
+           (zone (build-zone (list :slot descriptor)))
+           (clim3:*port* port))
+      (clim3:connect zone port)
+      (let ((entry (clim3-framebuffer:find-zone-entry port zone)))
+        (set-test-entry-size entry 60 60)
+        (dolist (operation operations)
+          (clim3-ext:post-event port (port-operation-event entry operation)))
+        (clim3:call-in-event-loop port (lambda () (funcall end port)))
+        (clim3:event-loop port))
+      (list (plain-log *zone-log*) port))))
+
+(defproperty ports.do-not-disturb-each-other
+    ((descriptors (tuple (gen-zone) (gen-zone)))
+     (operations (tuple (list (gen-port-operation)) (list (gen-port-operation)))))
+    (:suite :clim3.properties.ports :cost :stateful)
+  (let ((alone (loop for descriptor in descriptors
+                     for list in operations
+                     collect (run-port-operations descriptor list #'clim3:destroy-port)))
+        (together
+          (mapcar #'bt:join-thread
+                  (loop for descriptor in descriptors
+                        for list in operations
+                        collect (let ((descriptor descriptor) (list list))
+                                  (bt:make-thread
+                                   (lambda ()
+                                     (run-port-operations descriptor list
+                                                          #'clim3:destroy-port))
+                                   :name "port"))))))
+    ;; How consecutive motions are merged does not depend on the threads, because
+    ;; all events are posted before the event loop starts.
+    (holds (equal (mapcar #'first alone) (mapcar #'first together)))
+    (loop for (nil port) in (append alone together)
+          do (holds (clim3-ext:destroyed-p port))
+             (holds (null (test-port-problems port))))))
+
+(defun check-destroyed (port zones)
+  (holds (clim3-ext:destroyed-p port))
+  (holds (null (clim3-framebuffer:zone-entries port)))
+  (holds (every (lambda (zone) (null (clim3-ext:parent zone))) zones))
+  (holds (null (clim3:captured-zone port)))
+  (holds (null (clim3-port:mailbox-timers (clim3-ext:event-queue port))))
+  (holds (zerop (clim3-port:mailbox-count (clim3-ext:event-queue port))))
+  (holds (null (clim3:call-in-event-loop port #'list)))
+  (holds (nth-value 1 (ignore-errors (clim3:connect (clim3:wrap) port))))
+  (holds (nth-value 1 (ignore-errors (clim3:event-loop port))))
+  (clim3:map-over-ports (lambda (other) (holds (not (eq other port)))))
+  (clim3:destroy-port port)
+  (holds (null (test-port-problems port))))
+
+(defproperty ports.destroying-leaves-nothing
+    ((descriptors (list (gen-zone 2) :max-length 3))
+     (operations (list (gen-port-operation)))
+     (calls (gen-member 1000 0 1 2)))
+    (:suite :clim3.properties.ports)
+  (with-zone-registry ()
+    (let* ((port (clim3:make-port :test))
+           (clim3:*port* port)
+           (clim3:*key-handler* clim3:*null-key-handler*)
+           (clim3:*button-handler* clim3:*null-button-handler*)
+           (zones (loop for descriptor in descriptors
+                        collect (build-zone (list :slot descriptor)))))
+      (dolist (zone zones)
+        (clim3:connect zone port)
+        (let ((entry (clim3-framebuffer:find-zone-entry port zone)))
+          (set-test-entry-size entry 60 60)
+          (dolist (operation operations)
+            (clim3-framebuffer::dispatch-event
+             port (port-operation-event entry operation)))))
+      (clim3:schedule :nobody 0 :port port)
+      (clim3:call-in-event-loop port #'list)
+      (let ((*calls-until-exit* calls))
+        (catch 'exit (clim3:destroy-port port)))
+      (holds (null (entered-zones *zone-log*)))
+      (check-destroyed port zones))))
+
+(defproperty ports.another-thread-can-destroy
+    ((count (gen-integer-in 1 3))
+     (handled-p (gen-boolean)))
+    (:suite :clim3.properties.ports :cost :window)
+  (let* ((port (clim3:make-port :test))
+         (zones (loop repeat count collect (clim3:wrap)))
+         (running (bt:make-semaphore))
+         (asked '())
+         (thread (bt:make-thread
+                  (lambda ()
+                    (let ((clim3:*port* port))
+                      (dolist (zone zones) (clim3:connect zone port))
+                      (clim3:call-in-event-loop
+                       port (lambda () (bt:signal-semaphore running)))
+                      (block nil
+                        (handler-bind ((clim3:close-requested
+                                         (lambda (condition)
+                                           (push (clim3:zone condition) asked)
+                                           (when handled-p (return)))))
+                          (with-simple-restart (abort "Leave the event loop.")
+                            (clim3:event-loop port))))))
+                  :name "destroyed port")))
+    (bt:wait-on-semaphore running)
+    (clim3:destroy-port port)
+    (bt:join-thread thread)
+    (if handled-p
+        (holds (= (length asked) 1))
+        (holds (same-zones-p asked zones)))
+    (check-destroyed port zones)))
+
+(defproperty ports.are-found-until-they-are-destroyed
+    ((operations (list (gen-member :make :find :destroy))))
+    (:suite :clim3.properties.ports)
+  (let ((ports '()))
+    (unwind-protect
+         (progn
+           (clim3:map-over-ports
+            (lambda (port) (when (typep port 'test-port) (clim3:destroy-port port))))
+           (dolist (operation operations)
+             (ecase operation
+               (:make (setf ports (append ports (list (clim3:make-port :test)))))
+               (:find (let ((port (clim3:find-port :test)))
+                        (if ports
+                            (holds (eq port (first ports)))
+                            (push port ports))))
+               (:destroy (when ports (clim3:destroy-port (pop ports)))))
+             (let ((found '()))
+               (clim3:map-over-ports
+                (lambda (port) (when (typep port 'test-port) (push port found))))
+               (holds (equal (reverse found) ports)))))
+      (mapc #'clim3:destroy-port ports))))

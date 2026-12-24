@@ -26,6 +26,8 @@
    (%shown-cursor :initform '(nil . nil) :accessor shown-cursor)
    ;; The number of invocations of the event loop that are active.
    (%loop-depth :initform 0 :accessor loop-depth)
+   ;; The thread that runs the event loop, or NIL.
+   (%loop-thread :initform nil :accessor loop-thread)
    ;; The time at which the event loop last asked for an event.
    (%last-poll :initform 0 :accessor last-poll)))
 

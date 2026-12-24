@@ -28,6 +28,7 @@
    (:file "sensitivity")
    (:file "focus")
    (:file "cursors")
+   (:file "ports")
    (:file "stateful")
    (:file "follow")
    (:file "command")

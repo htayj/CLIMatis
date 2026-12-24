@@ -39,6 +39,7 @@
     sensitivity
     focus
     cursors
+    ports
     stateful
     follow
     command

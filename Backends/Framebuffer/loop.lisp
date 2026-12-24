@@ -33,11 +33,13 @@
 
 (defun dispatch-event (port event)
   (destructuring-bind (kind entry &rest arguments) event
-    (when (or (eq kind :call) (member entry (zone-entries port) :test #'eq))
+    (when (or (null entry) (member entry (zone-entries port) :test #'eq))
       (ecase kind
 	(:call
 	 (destructuring-bind (function) arguments
 	   (funcall function)))
+	(:destroy
+	 (handle-destruction port))
 	(:motion
 	 (destructuring-bind (hpos vpos &rest modifiers) arguments
 	   (apply #'handle-pointer-position
@@ -124,6 +126,7 @@
 ;;; handled, because it would be lost if one of them transferred control.
 ;;; At least one event is handled if there is one.
 (defmethod clim3:process-events ((port framebuffer-port) &key (timeout 0))
+  (check-not-destroyed port)
   (let ((clim3:*port* port)
 	(count 0))
     (update-entries port)
@@ -145,7 +148,11 @@
     count))
 
 (defmethod clim3:event-loop ((port framebuffer-port))
+  (check-not-destroyed port)
   (incf (loop-depth port))
+  (setf (loop-thread port) (bt:current-thread))
   (unwind-protect
-       (loop (clim3:process-events port :timeout 1/2))
-    (decf (loop-depth port))))
+       (loop until (clim3-ext:destroyed-p port)
+	     do (clim3:process-events port :timeout 1/2))
+    (when (zerop (decf (loop-depth port)))
+      (setf (loop-thread port) nil))))

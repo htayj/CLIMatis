@@ -106,9 +106,10 @@
 (defmethod clim3-framebuffer:destroy-zone-entry
     ((port clx-framebuffer-port) (entry clx-zone-entry))
   (xlib:free-gcontext (gcontext entry))
-  (xlib:destroy-window (window entry))
-  (when (null (clim3-framebuffer:zone-entries port))
-    (xlib:close-display (display port))))
+  (xlib:destroy-window (window entry)))
+
+(defmethod clim3-framebuffer:close-port ((port clx-framebuffer-port))
+  (xlib:close-display (display port)))
 
 ;;; The numbers of the glyphs in the cursor font.
 (defparameter *cursor-glyphs*

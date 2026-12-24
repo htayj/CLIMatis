@@ -43,7 +43,7 @@
    #:motion
    #:handler
    #:port
-   #:make-port
+   #:make-port #:find-port #:destroy-port #:map-over-ports #:with-port
    #:close-requested
    #:event-loop
    #:call-in-event-loop
@@ -199,6 +199,7 @@
    #:find-sensitive-zone
    #:refresh-pointer
    #:add-gesture
+   #:destroyed-p
    #:set-cursor
    #:event-queue #:post-event #:next-event
    #:focused-zone

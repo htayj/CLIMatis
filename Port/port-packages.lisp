@@ -6,6 +6,7 @@
    #:mailbox-pop
    #:mailbox-wait
    #:mailbox-count
+   #:mailbox-clear
    #:mailbox-timers
    #:mailbox-clock
    #:map-over-due-timers

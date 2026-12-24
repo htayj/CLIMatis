@@ -71,6 +71,13 @@
   cursors.follow-the-pointer
   (:shape :move (:shape nil (:empty))) ((:move 5 5) (:press) (:release)))
 
+(define-regression ports.destroying-leaves-nothing.exit
+  ports.destroying-leaves-nothing
+  ((:area 0 :all :all (:empty)) (:probe 1)) ((:move 5 5) (:press 1)) 0)
+
+(define-regression ports.another-thread-can-destroy.pin-1
+  ports.another-thread-can-destroy 2 nil)
+
 (define-regression pointer.disconnecting-leaves-the-zone.pin-1
   pointer.disconnecting-leaves-the-zone (:probe 0) ((:move 0 0)))
 

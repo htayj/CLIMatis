@@ -201,6 +201,15 @@
 	count t
 	do (funcall function timer)))
 
+;;; Forget every event and every timer.
+(defun mailbox-clear (mailbox)
+  (bt:with-lock-held ((mailbox-lock mailbox))
+    (setf (mailbox-events mailbox) '()
+	  (mailbox-last mailbox) nil
+	  (mailbox-last-input mailbox) nil
+	  (mailbox-count mailbox) 0
+	  (mailbox-timers mailbox) '())))
+
 ;;; Return the mailbox of PORT.
 (defgeneric clim3-ext:event-queue (port))
 
