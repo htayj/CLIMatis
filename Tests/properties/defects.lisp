@@ -256,3 +256,13 @@
   (lambda (application view)
     (call-original application view)
     (clim3:redisplay-application application)))
+
+(define-planted-defect follow.gesture-never-ends
+    (:suite :clim3.properties.follow :function clim3-demo::gesture-continues-p)
+  (lambda (gesture time)
+    (declare (ignore time))
+    (not (null gesture))))
+
+(define-planted-defect follow.gesture-chases-the-last-row
+    (:suite :clim3.properties.follow :function clim3-demo::gesture-continues-p)
+  (constantly nil))

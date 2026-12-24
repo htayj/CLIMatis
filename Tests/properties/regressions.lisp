@@ -252,3 +252,11 @@
 (define-regression application.runs-and-exits-like-model.leave-both
   application.runs-and-exits-like-model
   ((:nest 0) (:nest 0) (:close 1) (:run 0) (:close 0)) (0 1) nil)
+
+(define-regression follow.gesture-reaches-the-bottom.pin-1
+  follow.gesture-reaches-the-bottom
+  (400 400 400) 60 20 (1/2) ((900)) 0 30)
+
+(define-regression follow.slow-scrolls-move-by-one-notch.pin-1
+  follow.slow-scrolls-move-by-one-notch
+  (400 400 400) 60 20 1 (nil (900) (900) (900)))

@@ -7,7 +7,7 @@
 ;;; where.
 
 (defclass area-row (clim3:opaque)
-  ((area :initarg :area :reader area-row-area))
+  ((area :initarg :area :accessor area-row-area))
   (:default-initargs :hsprawl (clim3-sprawl:sprawl 0 0 0)
                      :vsprawl (clim3-sprawl:sprawl 0 0 0)))
 
@@ -25,13 +25,16 @@
 (defun follow-operation-p (operation)
   (and (consp operation)
        (member (first operation)
-               '(:append :remove :scroll :oldest :jump :resize :draw))
+               '(:append :grow :remove :scroll :wheel :oldest :jump :resize :draw))
        t))
 
 (define-generator gen-follow-operation () #'follow-operation-p
   (frequency
    (8 (tuple :append (gen-integer-in 0 900)))
+   (2 (tuple :grow (gen-integer-in 0 900)))
    (4 (tuple :remove))
+   (6 (tuple :wheel (gen-member 10 20 20 40 -20)
+             (gen-member 0 1/10 1/2 9/10 1 2)))
    (4 (tuple :scroll (gen-integer-in -60 60)))
    (1 (tuple :oldest))
    (1 (tuple :jump))
@@ -41,7 +44,9 @@
 ;;; The model. ROWS is a list of (number . area). TOP is the distance from the
 ;;; top of the first row to the top of the view.
 (defstruct (follow-model (:conc-name model-))
-  (rows '()) (top 0) (width nil) (height 0) (following t) (unseen 0))
+  (rows '()) (top 0) (width nil) (height 0) (following t) (unseen 0)
+  ;; The number and the height of the row that a gesture goes to.
+  (goal nil) (goal-height 0))
 
 (defun model-row-height (model row)
   (if (model-width model) (area-height (cdr row) (model-width model)) 0))
@@ -55,6 +60,34 @@
           (model-following model) (= (model-top model) bottom))
     (when (model-following model)
       (setf (model-unseen model) 0))))
+
+(defun model-goal-reached-p (model)
+  (loop with start = 0
+        for row in (model-rows model)
+        when (eql (car row) (model-goal model))
+          return (<= (+ start (min (model-goal-height model)
+                                   (model-row-height model row)))
+                     (+ (model-top model) (model-height model)))
+        do (incf start (model-row-height model row))
+        finally (return t)))
+
+(defun model-wheel (model distance pause)
+  "Scroll by DISTANCE, PAUSE seconds after the previous turn of the wheel."
+  (cond ((or (model-following model) (minusp distance))
+         (setf (model-goal model) nil)
+         (model-settle model (+ (model-top model) distance)))
+        (t
+         (unless (and (model-goal model) (< pause 1))
+           (let ((row (first (last (model-rows model)))))
+             (setf (model-goal model) (car row)
+                   (model-goal-height model) (model-row-height model row))))
+         (model-settle model (+ (model-top model) distance))
+         (when (model-goal-reached-p model)
+           (unless (model-following model)
+             (classify :carried-to-the-bottom))
+           (model-settle model most-positive-fixnum))
+         (when (model-following model)
+           (setf (model-goal model) nil)))))
 
 (defun model-remove (model)
   (let* ((row (pop (model-rows model)))
@@ -119,7 +152,9 @@
          (number 0)
          (width 30)
          (height 40)
-         (previous nil))
+         (previous nil)
+         (seconds 0)
+         (clim3-demo:*clock* (lambda () seconds)))
     (clim3:connect scroller port)
     (let ((entry (clim3-framebuffer:find-zone-entry port scroller)))
       (labels ((append-row (area)
@@ -163,17 +198,33 @@
                    (setf previous nil))
                  (ecase kind
                    (:append (append-row (first arguments)))
+                   (:grow
+                    (when (model-rows model)
+                      (let ((row (clim3:find-zone rows (1- (clim3:zone-count rows)))))
+                        (incf (area-row-area row) (first arguments))
+                        (clim3-demo:refit-row scroller row)
+                        (incf (cdr (first (last (model-rows model))))
+                              (first arguments))
+                        (setf previous nil))))
+                   (:wheel
+                    (destructuring-bind (distance pause) arguments
+                      (incf seconds pause)
+                      (clim3-demo:scroll-down scroller distance)
+                      (model-wheel model distance pause)))
                    (:remove
                     (when (model-rows model)
                       (clim3-demo:remove-oldest-row scroller)
                       (model-remove model)))
                    (:scroll
+                    (setf (model-goal model) nil)
                     (decf (clim3:vpos rows) (first arguments))
                     (model-settle model (+ (model-top model) (first arguments))))
                    (:oldest
+                    (setf (model-goal model) nil)
                     (setf (clim3:vpos rows) 0)
                     (model-settle model 0))
                    (:jump
+                    (setf (model-goal model) nil)
                     (setf (clim3:vpos rows) most-negative-fixnum)
                     (model-settle model most-positive-fixnum))
                    (:resize (setf width (first arguments)
@@ -181,6 +232,96 @@
                    (:draw (draw))))
         (draw)))
     (clim3:disconnect scroller port)))
+
+;;; Scrolling down while rows arrive. These properties do not use the model.
+
+(defun call-with-locked-view (areas distance function)
+  "Call FUNCTION with a scroll zone that shows rows with AREAS, DISTANCE pixels
+above the bottom, and with a function that draws and one that appends a row."
+  (let* ((port (make-instance 'test-port))
+         (clim3:*port* port)
+         (clim3:*key-handler* clim3:*null-key-handler*)
+         (clim3:*button-handler* clim3:*null-button-handler*)
+         (scroller (make-instance 'clim3-demo:follow-scroll)))
+    (flet ((append-row (area)
+             (clim3-demo:append-row
+              scroller (make-instance 'area-row
+                         :area area :color (clim3:make-color 0 0 0)))))
+      (mapc #'append-row areas)
+      (clim3:connect scroller port)
+      (let ((entry (clim3-framebuffer:find-zone-entry port scroller)))
+        (flet ((draw ()
+                 (set-test-entry-size entry 10 40)
+                 (clim3-framebuffer:update-entry entry)))
+          (draw)
+          (incf (clim3:vpos (clim3-demo:rows-of scroller)) distance)
+          (when (clim3-demo:following-p scroller)
+            (discard))
+          (funcall function scroller #'draw #'append-row)
+          (clim3:disconnect scroller port))))))
+
+(defun distance-to-bottom (scroller)
+  (- (clim3:vpos (clim3-demo:rows-of scroller))
+     (clim3-demo::bottom-position scroller)))
+
+(define-generator gen-arrivals () #'listp
+  (list (gen-integer-in 0 900) :max-length 6))
+
+(defproperty follow.gesture-reaches-the-bottom
+    ((areas (list (gen-integer-in 100 900) :min-length 3 :max-length 20))
+     (distance (gen-integer-in 1 400))
+     (notch (gen-integer-in 5 60))
+     (pauses (list (gen-member 0 1/10 1/2 99/100) :min-length 1 :max-length 5))
+     (arrivals (list (gen-arrivals) :min-length 1 :max-length 5))
+     (growth (gen-integer-in 0 300))
+     (scrollback (gen-integer-in 1 30)))
+    (:suite :clim3.properties.follow :cost :stateful)
+  (let* ((seconds 0)
+         (clim3-demo:*clock* (lambda () seconds)))
+    (call-with-locked-view
+     areas distance
+     (lambda (scroller draw append-row)
+       (let* ((rows (clim3-demo:rows-of scroller))
+              (limit (ceiling (distance-to-bottom scroller) notch)))
+         (loop for count from 0
+               until (clim3-demo:following-p scroller)
+               do (holds (< count limit))
+                  (unless (zerop count)
+                    (let ((row (clim3:find-zone rows (1- (clim3:zone-count rows)))))
+                      (incf (area-row-area row) growth)
+                      (clim3-demo:refit-row scroller row))
+                    (mapc append-row (nth (mod count (length arrivals)) arrivals))
+                    (loop while (> (clim3:zone-count rows) scrollback)
+                          do (clim3-demo:remove-oldest-row scroller))
+                    (when (evenp count)
+                      (funcall draw)))
+                  (incf seconds (nth (mod count (length pauses)) pauses))
+                  (clim3-demo:scroll-down scroller notch)
+               finally (classify (if (= count limit) :at-the-limit :earlier)))
+         (holds (zerop (distance-to-bottom scroller))))))))
+
+(defproperty follow.slow-scrolls-move-by-one-notch
+    ((areas (list (gen-integer-in 100 900) :min-length 3 :max-length 20))
+     (distance (gen-integer-in 1 400))
+     (notch (gen-integer-in 5 60))
+     (pause (gen-member 1 11/10 5))
+     (arrivals (list (gen-arrivals) :max-length 20)))
+    (:suite :clim3.properties.follow :cost :stateful)
+  (let* ((seconds 0)
+         (clim3-demo:*clock* (lambda () seconds)))
+    (call-with-locked-view
+     areas distance
+     (lambda (scroller draw append-row)
+       (let ((rows (clim3-demo:rows-of scroller)))
+         (loop for areas in arrivals
+               until (clim3-demo:following-p scroller)
+               do (mapc append-row areas)
+                  (funcall draw)
+                  (incf seconds pause)
+                  (let ((expected (max (- (clim3:vpos rows) notch)
+                                       (clim3-demo::bottom-position scroller))))
+                    (clim3-demo:scroll-down scroller notch)
+                    (holds (= (clim3:vpos rows) expected)))))))))
 
 ;;; Word wrapping.
 

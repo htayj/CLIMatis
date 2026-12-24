@@ -124,3 +124,45 @@
 	       ,(run-until (lambda (demo) (declare (ignore demo)) failing-p))
 	       ,(check (lambda (demo) (is (null demo))))
 	       ,(check-producers 0)))))))
+
+(defun check-chat-following-p (expected)
+  (check (lambda (demo)
+	   (is (eq expected
+		   (clim3-demo:following-p (clim3-demo:follower demo)))))))
+
+;;; Scrolling down without a pause resumes following, even if more is
+;;; added between two scrolls than a scroll moves the view.
+(test chat.scrolling-down-resumes
+  (dolist (scroll '((:press 5) (:key :down) (:key :page-down)))
+    (run-script 'clim3-demo-chat:chat
+		`((:run-posted 100)
+		  (:move 400 300)
+		  (:press 4) (:press 4) (:press 4)
+		  (:run-posted 50)
+		  (:wait 5)
+		  ,(check-chat-following-p nil)
+		  ,scroll
+		  ,(check-chat-following-p nil)
+		  ;; The view was moved up by 9 lines and the messages that
+		  ;; came afterwards need at least 50.
+		  ,@(loop repeat (if (equal scroll '(:key :down)) 180 60)
+			  append `((:run-posted 10) (:wait 9/10) ,scroll))
+		  ,(check-chat-following-p t)
+		  ,(check-chat-follows)))))
+
+;;; Somebody who reads slowly on the way down is not carried away.
+(test chat.slow-scrolling-stays-locked
+  (let ((position nil))
+    (flet ((view-position (demo)
+	     (clim3:vpos (clim3-demo:rows-of (clim3-demo:follower demo)))))
+      (run-script 'clim3-demo-chat:chat
+		  `((:run-posted 100)
+		    (:move 400 300)
+		    (:press 4)
+		    ,(check (lambda (demo) (setf position (view-position demo))))
+		    ,@(loop repeat 20
+			    append `((:run-posted 10) (:wait 1) (:press 5)
+				     ,(check (lambda (demo)
+					       (is (= (decf position 60)
+						      (view-position demo)))))))
+		    ,(check-chat-following-p nil))))))

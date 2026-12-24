@@ -44,6 +44,8 @@
    #:rows-of
    #:following-p
    #:unseen-count
+   #:scroll-down
+   #:*clock*
    #:fit-row
    #:set-row-size
    #:refit-row

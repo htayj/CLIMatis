@@ -13,7 +13,9 @@
 ;;;
 ;;; The view is moved by setting the vertical position of the rows, as
 ;;; for any other scroll zone.  Whether the zone follows afterwards
-;;; depends only on where the view ends up.
+;;; depends only on where the view ends up.  Rows can be added faster
+;;; than the user can scroll, so SCROLL-DOWN has another way to reach
+;;; the bottom; see below.
 ;;;
 ;;; The rows can be any zones.  A row whose height depends on its width
 ;;; has a method on FIT-ROW.  Only the last row may change its height,
@@ -24,7 +26,12 @@
    ;; The number of rows added since the view was locked.
    (%unseen-count :initform 0 :accessor unseen-count)
    ;; The width that the rows have been told to fit in, or NIL.
-   (%row-width :initform nil :accessor row-width))
+   (%row-width :initform nil :accessor row-width)
+   ;; The number of rows that have been removed.  A row is identified by
+   ;; the number of rows that were added before it.
+   (%removed-count :initform 0 :accessor removed-count)
+   ;; The gesture in progress, or NIL.
+   (%gesture :initform nil :accessor gesture))
   (:default-initargs :children (clim3:vtree)))
 
 (defun rows-of (scroller)
@@ -61,6 +68,7 @@
 
 (defmethod clim3-ext:notify-child-position-changed :after
     (child (scroller follow-scroll))
+  (setf (gesture scroller) nil)
   (move-rows-to scroller (clim3:vpos child)))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -85,6 +93,7 @@
 	 (height (natural-height (clim3:find-zone rows 0)))
 	 (position (min 0 (+ (clim3:vpos rows) height))))
     (clim3:delete-zone rows 0)
+    (incf (removed-count scroller))
     ;; When following, the position is not up to date before the next
     ;; layout, but it must remain what the user sees.
     (if (following-p scroller)
@@ -94,7 +103,9 @@
 (defun remove-all-rows (scroller)
   (let ((rows (rows-of scroller)))
     (loop until (zerop (clim3:zone-count rows))
-	  do (clim3:delete-zone rows 0))
+	  do (clim3:delete-zone rows 0)
+	     (incf (removed-count scroller)))
+    (setf (gesture scroller) nil)
     (move-rows-to scroller 0)))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -156,9 +167,66 @@
 
 (defparameter *scrolled-line-height* 20)
 
-;;; Show what is DISTANCE pixels further down.
+;;; Several downward scrolls in quick succession are a gesture.  It ends
+;;; when the view moves in any other way.  The user wants to go to what
+;;; was the end when the gesture started, but by the time the view gets
+;;; there, there can be any number of new rows below.  The view then
+;;; goes to the bottom, so that the zone follows again.
+
+(defstruct (gesture (:constructor make-gesture (row-number height)))
+  ;; The number of the row that was the last one when the gesture
+  ;; started, and its height at that time.  That row can grow.
+  row-number
+  height
+  ;; The time of the most recent scroll.
+  time)
+
+;;; A scroll belongs to the gesture in progress if fewer than this many
+;;; seconds have passed since the previous one.
+(defparameter *gesture-seconds* 1)
+
+;;; A function that returns the current time in seconds.
+(defvar *clock* 'seconds-now)
+
+(defun gesture-continues-p (gesture time)
+  (and (not (null gesture))
+       (< (- time (gesture-time gesture)) *gesture-seconds*)))
+
+(defun start-gesture (scroller)
+  (let* ((rows (rows-of scroller))
+	 (count (clim3:zone-count rows)))
+    (make-gesture (+ (removed-count scroller) count -1)
+		  (natural-height (clim3:find-zone rows (1- count))))))
+
+;;; Return true if the view reaches what was the end when GESTURE
+;;; started, or if that has been removed.
+(defun gesture-complete-p (scroller gesture)
+  (let ((rows (rows-of scroller))
+	(index (- (gesture-row-number gesture) (removed-count scroller))))
+    (or (minusp index)
+	(let ((row (clim3:find-zone rows index)))
+	  (<= (+ (clim3:vpos rows)
+		 (clim3:offset row)
+		 (min (gesture-height gesture) (natural-height row)))
+	      (clim3:height scroller))))))
+
+;;; Show what is DISTANCE pixels further down, or further up if it is
+;;; negative.
 (defun scroll-down (scroller distance)
-  (decf (clim3:vpos (rows-of scroller)) distance))
+  (if (or (following-p scroller) (not (plusp distance)))
+      (decf (clim3:vpos (rows-of scroller)) distance)
+      (let* ((time (funcall *clock*))
+	     (gesture (if (gesture-continues-p (gesture scroller) time)
+			  (gesture scroller)
+			  (start-gesture scroller))))
+	(setf (gesture-time gesture) time)
+	(decf (clim3:vpos (rows-of scroller)) distance)
+	(cond ((following-p scroller)
+	       nil)
+	      ((gesture-complete-p scroller gesture)
+	       (move-rows-to scroller (bottom-position scroller)))
+	      (t
+	       (setf (gesture scroller) gesture))))))
 
 (clim3:define-command view-lines ((count integer))
   (scroll-down (follower (current-demo)) (* count *scrolled-line-height*)))
