@@ -9,6 +9,5 @@
    (:file "cursor" :depends-on ("input-packages"))
    (:file "gestures" :depends-on ("input-packages"))
    (:file "focus" :depends-on ("input-packages" "gestures"))
-   (:file "presentation"
-    :depends-on ("input-packages" "input" "gestures"))))
+   (:file "sensitivity" :depends-on ("input-packages" "input"))))
 

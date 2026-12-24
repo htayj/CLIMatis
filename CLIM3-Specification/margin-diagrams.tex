@@ -196,25 +196,25 @@
 % ============================================================================
 
 \newcommand{\mfigColorTextStyle}[1][0pt]{%
-\marginfig[#1]{Immutable Color, Pixel \& Partial Text Style}{%
-  Colors, pixels, and text styles are immutable. A \texttt{text-style} is a
-  3-tuple \texttt{(family face size)}; \texttt{nil} or
-  \texttt{:smaller}/\texttt{:larger} components merge against
-  \texttt{*default-text-style*} via \texttt{merge-text-styles}.}{%
+\marginfig[#1]{Inks (\texttt{color}/\texttt{pixel}) \& Partial Text Styles}{%
+  Colors, pixels (both subclasses of \texttt{ink}), and text styles are
+  immutable. Named colors load X.Org \texttt{rgb.txt} plus ten
+  \texttt{+...+ } symbol macros; \texttt{ink-argb}/\texttt{argb-ink} pack
+  \texttt{\#xAARRGGBB}.}{%
 \begin{tikzpicture}[scale=0.90]
-  % Color + Pixel row
-  \node[mnode, text width=2.45cm, align=left, font=\sffamily\fontsize{5.4}{6.6}\selectfont] (col)
-    {\textbf{\texttt{color}} ($r,g,b \in [0,1]$)\\
-     \texttt{make-color} (immutable)\\
-     \texttt{find-color} / \texttt{name-color}};
-  \node[mpurp, text width=2.38cm, align=left, font=\sffamily\fontsize{5.4}{6.6}\selectfont, right=0.28cm of col] (pix)
-    {\textbf{\texttt{pixel}} (for \texttt{image})\\
+  % Ink row: Color + Pixel
+  \node[mnode, text width=2.48cm, align=left, font=\sffamily\fontsize{5.1}{6.2}\selectfont] (col)
+    {\textbf{\texttt{color}} ($<\texttt{ink}$, $\alpha{=}1$)\\
+     \texttt{make-color}, \texttt{make-hsv-color}\\
+     X.Org \texttt{find-color}, \texttt{+black+}..};
+  \node[mpurp, text width=2.38cm, align=left, font=\sffamily\fontsize{5.1}{6.2}\selectfont, right=0.25cm of col] (pix)
+    {\textbf{\texttt{pixel}} ($<\texttt{ink}$, $\alpha{\in}[0,1]$)\\
      \texttt{make-pixel} (color, $\alpha$)\\
-     {\fontsize{5.1}{6}\selectfont(2D array $\to$ compose-over)}};
+     \texttt{ink-argb} $\leftrightarrow$ \texttt{\#xAARRGGBB}};
   \draw[marrb] (col.east) -- (pix.west);
 
   % Text Style box
-  \node[mwarm, text width=5.28cm, align=left, font=\sffamily\fontsize{5.1}{6.4}\selectfont, below=0.28cm of col.south west, anchor=north west] (ts)
+  \node[mwarm, text width=5.28cm, align=left, font=\sffamily\fontsize{5.1}{6.4}\selectfont, below=0.24cm of col.south west, anchor=north west] (ts)
     {\textbf{\texttt{text-style}} \quad \texttt{(make-text-style family face size)}\\
      family: \texttt{:fixed}/\texttt{:sans}/\texttt{:serif}, \texttt{"Camfer"}, \texttt{"Free*"}, \texttt{"Ubuntu*"}\\
      face: \texttt{:roman}, \texttt{:bold}, \texttt{:oblique}, \texttt{:italic}, \texttt{(:bold :italic)}\\
@@ -224,23 +224,23 @@
 }}
 
 \newcommand{\mfigPortConnectLoop}[1][0pt]{%
-\marginfig[#1]{Connecting to a Port \& Event Loop}{%
-  \texttt{connect} attaches a root zone as a top-level window (setting the
-  port as \texttt{parent} and \texttt{client}). Applications bind
-  \texttt{*port*} around \texttt{event-loop}; other threads post zone updates
-  in FIFO order via \texttt{call-in-event-loop}.}{%
-\begin{tikzpicture}[scale=0.94]
-  \node[mnode, minimum width=4.8cm] (p) at (2.5, 2.95)
-    {\texttt{(let ((*port* (make-port :default))) ...)}};
-  \node[msage, minimum width=4.8cm] (c) at (2.5, 2.08)
-    {\texttt{(connect root-zone port)}\\{\fontsize{5.5}{6.4}\selectfont sets \texttt{parent}/\texttt{client} $\to$ opens top-level window}};
+\marginfig[#1]{Port Lifecycle \& Event Loop}{%
+  \texttt{with-port} / \texttt{find-port} / \texttt{destroy-port} manage
+  ports; \texttt{event-loop} loops on \texttt{process-events} (timers +
+  queued events + display updates); other threads post updates via
+  \texttt{call-in-event-loop}.}{%
+\begin{tikzpicture}[scale=0.93]
+  \node[mnode, minimum width=4.95cm, font=\sffamily\fontsize{5.3}{6.3}\selectfont] (p) at (2.5, 2.98)
+    {\texttt{with-port} / \texttt{find-port} / \texttt{make-port} $\to$ \texttt{destroy-port}};
+  \node[msage, minimum width=4.95cm] (c) at (2.5, 2.10)
+    {\texttt{(connect root-zone port)}\\{\fontsize{5.4}{6.3}\selectfont sets \texttt{parent}/\texttt{client} $\to$ opens top-level window}};
 
   % Event loop cycle
-  \node[mwarm, minimum width=2.1cm, font=\sffamily\fontsize{5.7}{6.6}\selectfont] (w) at (1.20, 0.95)
-    {Wait for\\server event};
-  \node[mwarm, minimum width=2.1cm, font=\sffamily\fontsize{5.7}{6.6}\selectfont] (h) at (3.85, 0.95)
-    {Dispatch to\\handler / zone};
-  \node[mnode, minimum width=3.8cm, font=\sffamily\fontsize{5.7}{6.6}\selectfont] (r) at (2.52, -0.05)
+  \node[mwarm, minimum width=2.15cm, font=\sffamily\fontsize{5.5}{6.4}\selectfont] (w) at (1.20, 0.96)
+    {\texttt{process-events}\\wait + due timers};
+  \node[mwarm, minimum width=2.15cm, font=\sffamily\fontsize{5.5}{6.4}\selectfont] (h) at (3.85, 0.96)
+    {Dispatch \texttt{event}\\(\texttt{handle-event})};
+  \node[mnode, minimum width=3.9cm, font=\sffamily\fontsize{5.5}{6.4}\selectfont] (r) at (2.52, -0.05)
     {Update dirty windows (layout + paint)};
 
   \draw[marr] (p) -- (c);
@@ -250,36 +250,35 @@
   \draw[marrb] (r.west) -- ++(-0.42,0) |- (w.west);
 
   \node[mlbl, text=clRed, align=center] at (2.5, -0.62)
-    {exits via \texttt{throw}/\texttt{return-from}/\texttt{abort} (or unhandled \texttt{close-requested})};
+    {exits via \texttt{destroy-port} (same thread), \texttt{throw}/\texttt{abort}, or \texttt{close-requested}};
 \end{tikzpicture}%
 }}
 
 \newcommand{\mfigCloseRequested}[1][0pt]{%
-\marginfig[#1]{Window Close \& Unattended Lifecycle}{%
-  When the user closes a window on \texttt{:sdl}, an attended event loop
-  signals \texttt{close-requested} (falling back to \texttt{disconnect} +
-  \texttt{abort}). If the loop has not polled for ${\ge}\,3\textrm{s}$ (e.g.\
-  in the debugger), the driver closes the window immediately and signals on
-  resume.}{%
-\begin{tikzpicture}[scale=0.91]
-  \node[mplain, minimum width=5.2cm, font=\sffamily\fontsize{5.7}{6.5}\selectfont\bfseries] (ev) at (2.6, 2.75)
-    {User clicks window close (\texttt{:sdl})};
+\marginfig[#1]{Window Close \& \texttt{connection-lost}}{%
+  \texttt{close-requested} signals on user window close (immediate destroy
+  if unattended ${\ge}\,3\textrm{s}$). Its subtype \texttt{connection-lost}
+  signals when the window-system connection drops; unhandled conditions
+  \texttt{disconnect} and invoke \texttt{abort}.}{%
+\begin{tikzpicture}[scale=0.90]
+  \node[mplain, minimum width=5.2cm, font=\sffamily\fontsize{5.5}{6.3}\selectfont\bfseries] (ev) at (2.6, 2.82)
+    {\texttt{:sdl} Window Close or Display Connection Loss};
 
-  % Attended branch
-  \node[msage, text width=2.18cm, align=left, font=\sffamily\fontsize{5.1}{6.2}\selectfont] (att) at (1.16, 1.38)
-    {\textbf{Attended} ($< 3\textrm{s}$)\\
-     queue \texttt{:close} event\\
-     $\to$ \texttt{signal} \texttt{close-requested}\\
-     {\fontsize{4.8}{5.7}\selectfont handler transfers control,}\\
-     {\fontsize{4.8}{5.7}\selectfont else \texttt{disconnect} + \texttt{(abort)}}};
+  % Attended / normal close
+  \node[msage, text width=2.22cm, align=left, font=\sffamily\fontsize{5.0}{6.0}\selectfont] (att) at (1.16, 1.38)
+    {\textbf{\texttt{close-requested}}\\
+     user closes window\\
+     ($\ge 3\textrm{s}$ unattended: driver\\
+     destroys at once)\\
+     {\fontsize{4.7}{5.5}\selectfont fallback: \texttt{disconnect}+\texttt{abort}}};
 
-  % Unattended branch
-  \node[mred, text width=2.18cm, align=left, font=\sffamily\fontsize{5.1}{6.2}\selectfont] (unatt) at (4.04, 1.38)
-    {\textbf{Unattended} ($\ge 3\textrm{s}$)\\
-     driver destroys window\\
-     at once, queues \texttt{:closed}\\
-     $\to$ signals \texttt{close-requested}\\
-     {\fontsize{4.8}{5.7}\selectfont when \texttt{event-loop} resumes}};
+  % Connection lost
+  \node[mred, text width=2.22cm, align=left, font=\sffamily\fontsize{5.0}{6.0}\selectfont] (unatt) at (4.04, 1.38)
+    {\textbf{\texttt{connection-lost}}\\
+     subtype; window gone\\
+     no UI left (save data)\\
+     port stays usable (unless\\
+     SDL fault $\to$ \texttt{sdl-error})};
 
   \draw[marrs] ($(ev.south)+(-1.2,0)$) -- (att.north);
   \draw[marrw] ($(ev.south)+(1.2,0)$) -- (unatt.north);
@@ -349,25 +348,27 @@
 
 \newcommand{\mfigGraphicZones}[1][-0.8cm]{%
 \marginfig[#1]{Graphic Zone Hierarchy \& Compositing}{%
-  Graphic zones are atomic leaves. Only \texttt{monochrome} color is mutable
-  via \texttt{(setf color)} (tracked by \texttt{clim3-ext:appearance});
-  \texttt{clim3-text:text} has port-dependent rigid sprawls
-  ($w = \textrm{text-width},\; h = \textrm{asc}+\textrm{desc}+1$).}{%
+  Graphic zones are atomic leaves. \texttt{monochrome} zones hold a mutable
+  \texttt{ink} (\texttt{(setf ink)} / \texttt{(setf color)}, tracked via
+  \texttt{clim3-ext:appearance}); \texttt{image} stores scaled
+  \texttt{\#xAARRGGBB} \texttt{(unsigned-byte 32)} arrays.}{%
 \begin{tikzpicture}[scale=0.93]
   % Class tree
-  \node[mcode] (mono) at (1.95, 3.05) {monochrome {\fontsize{5.4}{6}\selectfont(:color)}};
-  \node[mcode] (opq) at (0.35, 2.22) {opaque};
-  \node[mcode] (msk) at (1.58, 2.22) {masked};
-  \node[mcode] (trn) at (3.08, 2.22) {translucent};
-  \node[mcode, fill=clAmberBg, draw=clAmber] (txt) at (4.55, 2.22) {text};
-  \node[mcode, fill=clPaper] (lgt) at (2.45, 1.48) {lighten};
-  \node[mcode, fill=clInk!12] (drk) at (3.72, 1.48) {darken};
-  \node[mcode, draw=clSage, fill=clSageBg] (img) at (4.55, 3.05) {image {\fontsize{5.1}{6}\selectfont(:pixels)}};
+  \node[mcode] (mono) at (1.95, 3.05) {monochrome {\fontsize{5.2}{6}\selectfont(:ink/:color)}};
+  \node[mcode] (opq) at (0.32, 2.22) {opaque};
+  \node[mcode] (msk) at (1.35, 2.22) {masked};
+  \node[mcode] (trn) at (2.60, 2.22) {translucent};
+  \node[mcode, fill=clAmberBg, draw=clAmber] (txt) at (3.82, 2.22) {text};
+  \node[mcode, fill=clPurpleBg, draw=clPurple] (fig) at (4.85, 2.22) {figure};
+  \node[mcode, fill=clPaper] (lgt) at (2.05, 1.48) {lighten};
+  \node[mcode, fill=clInk!12] (drk) at (3.20, 1.48) {darken};
+  \node[mcode, draw=clSage, fill=clSageBg] (img) at (4.58, 3.05) {image {\fontsize{5.0}{5.8}\selectfont(u32)}};
 
   \draw[marr] (mono) -- (opq);
   \draw[marr] (mono) -- (msk);
   \draw[marr] (mono) -- (trn);
   \draw[marr] (mono) -- (txt);
+  \draw[marr] (mono) -- (fig);
   \draw[marr] (trn) -- (lgt);
   \draw[marr] (trn) -- (drk);
 
@@ -409,10 +410,10 @@
 
 \newcommand{\mfigWrapImmutability}[1][0pt]{%
 \marginfig[#1]{\texttt{wrap} Swapping vs.\ \texttt{appearance}}{%
-  While \texttt{monochrome} color can change in place via \texttt{(setf color)}
-  (detected via \texttt{equal} on \texttt{clim3-ext:appearance}), changing a
-  leaf's class, opacity, mask, pixels, or text swaps the child of a mutable
-  \texttt{wrap} placeholder.}{%
+  While a \texttt{monochrome} zone's ink can change in place via
+  \texttt{(setf ink)} or \texttt{(setf color)} (detected via \texttt{equal}
+  on \texttt{clim3-ext:appearance}), changing a leaf's class, mask, pixels,
+  or text swaps the child of a mutable \texttt{wrap} placeholder.}{%
 \begin{tikzpicture}[scale=0.95]
   \node[mlbl, font=\sffamily\scriptsize\bfseries] at (0.95, 2.15) {Before};
   \node[mcode] (g1) at (0.95, 1.55) {gadget};
@@ -830,11 +831,10 @@
 
 \newcommand{\mfigButtonButcon}[1][0pt]{%
 \marginfig[#1]{Internal Zone Trees: \texttt{button} vs.\ \texttt{butcon}}{%
-  Both subclass \texttt{pile} and \texttt{action}, use an opaque
-  \texttt{foreground-color} \texttt{base} (depth 100), and toggle a
-  \texttt{translucent} overlay inside a \texttt{wrap} on
-  \texttt{highlight}/\texttt{unhighlight}. \texttt{butcon} omits the
-  \texttt{raise} bevel and outer padding.}{%
+  Both subclass \texttt{pile} and \texttt{action}, arm on \texttt{:select}
+  press, and trigger on release while the pointer remains inside (disarming
+  on \texttt{capture-lost-event}). \texttt{butcon} omits the \texttt{raise}
+  bevel and outer padding.}{%
 \begin{tikzpicture}[scale=0.90]
   % Left: button
   \node[mnode, minimum width=2.45cm, align=left, font=\sffamily\fontsize{5.2}{6.3}\selectfont] (bt)
@@ -899,77 +899,249 @@
 }}
 
 % ============================================================================
+% CHAPTER 5: PATHS AND FIGURES
+% ============================================================================
+
+\newcommand{\mfigPathSegmentsRules}[1][0pt]{%
+\marginfig[#1]{Path Segments \& Fill Winding Rules}{%
+  A \texttt{path} holds real-valued subpaths (clockwise angles from $+x$).
+  Self-crossing or nested subpaths use \texttt{:nonzero} (default, winding
+  $\ne 0$) or \texttt{:even-odd} (odd parity, leaving a hole).}{%
+\begin{tikzpicture}[scale=0.92]
+  % Segment list box
+  \node[mnode, text width=5.15cm, align=left, font=\sffamily\fontsize{5.0}{6.1}\selectfont] (seg) at (2.6, 2.72)
+    {\textbf{\texttt{make-path} segments} (\texttt{'()} $\to$ empty path)\\
+     \texttt{(:move x y)} $\cdot$ \texttt{(:line x y)} $\cdot$ \texttt{(:curve x1 y1 x2 y2 x y)}\\
+     \texttt{(:arc cx cy rx ry start end)} $\cdot$ \texttt{(:close)}};
+
+  % Left: nonzero nested squares (both CW -> filled center)
+  \begin{scope}[shift={(0.25, 0.30)}]
+    \fill[clBlue!35, draw=clBlue, line width=0.75pt] (0,0) rectangle (1.85, 1.40);
+    \fill[clBlue!60, draw=clBlue, line width=0.75pt] (0.45,0.32) rectangle (1.40, 1.08);
+    \draw[->, clInk, line width=0.55pt] (0.55, 1.40) -- (1.20, 1.40);
+    \draw[->, clInk, line width=0.55pt] (0.68, 1.08) -- (1.15, 1.08);
+    \node[font=\ttfamily\fontsize{5.0}{5.8}\selectfont, text=clBlue] at (0.92, -0.22) {:nonzero (filled)};
+  \end{scope}
+
+  % Right: even-odd nested squares (hole)
+  \begin{scope}[shift={(2.95, 0.30)}]
+    \fill[clSage!40, draw=clSage, line width=0.75pt] (0,0) rectangle (1.85, 1.40);
+    \fill[white, draw=clSage, line width=0.75pt] (0.45,0.32) rectangle (1.40, 1.08);
+    \draw[->, clInk, line width=0.55pt] (0.55, 1.40) -- (1.20, 1.40);
+    \draw[->, clInk, line width=0.55pt] (0.68, 1.08) -- (1.15, 1.08);
+    \node[font=\sffamily\fontsize{5.0}{5.8}\selectfont, text=clMuted] at (0.92, 0.70) {hole};
+    \node[font=\ttfamily\fontsize{5.0}{5.8}\selectfont, text=clSage] at (0.92, -0.22) {:even-odd (parity)};
+  \end{scope}
+\end{tikzpicture}%
+}}
+
+\newcommand{\mfigLineStyleStroke}[1][0pt]{%
+\marginfig[#1]{Line Styles: Caps, Joints, Dashes \& Snapping}{%
+  \texttt{line-style} controls thickness, dashes/\texttt{dash-phase},
+  \texttt{:joint} (\texttt{+miter-limit+} $= 4$), and \texttt{:cap}.
+  Pixel ports snap H/V strokes by ${\le}\,0.5$px so edges align to pixels.}{%
+\begin{tikzpicture}[scale=0.92]
+  % Caps
+  \node[mlbl, anchor=west] at (0.05, 2.75) {\textbf{Caps} (at endpoint):};
+  \begin{scope}[shift={(0.15, 2.25)}]
+    \draw[clBlue!65, line width=5pt, line cap=butt] (0,0) -- (1.15,0);
+    \draw[clRed, densely dotted, line width=0.7pt] (1.15,-0.22) -- (1.15,0.22);
+    \node[font=\ttfamily\fontsize{4.8}{5.5}\selectfont, text=clInk] at (0.58, -0.30) {:butt};
+  \end{scope}
+  \begin{scope}[shift={(1.90, 2.25)}]
+    \draw[clBlue!65, line width=5pt, line cap=round] (0,0) -- (1.15,0);
+    \draw[clRed, densely dotted, line width=0.7pt] (1.15,-0.22) -- (1.15,0.22);
+    \node[font=\ttfamily\fontsize{4.8}{5.5}\selectfont, text=clInk] at (0.58, -0.30) {:round};
+  \end{scope}
+  \begin{scope}[shift={(3.65, 2.25)}]
+    \draw[clBlue!65, line width=5pt, line cap=rect] (0,0) -- (1.15,0);
+    \draw[clRed, densely dotted, line width=0.7pt] (1.15,-0.22) -- (1.15,0.22);
+    \node[font=\ttfamily\fontsize{4.8}{5.5}\selectfont, text=clInk] at (0.58, -0.30) {:square};
+  \end{scope}
+
+  % Joints
+  \node[mlbl, anchor=west] at (0.05, 1.55) {\textbf{Joints} (\texttt{+miter-limit+} $= 4$):};
+  \begin{scope}[shift={(0.20, 0.85)}]
+    \draw[clSage, line width=4.5pt, line join=miter] (0,0) -- (0.55,0.42) -- (1.10,0);
+    \node[font=\ttfamily\fontsize{4.8}{5.5}\selectfont, text=clInk] at (0.55, -0.25) {:miter};
+  \end{scope}
+  \begin{scope}[shift={(1.95, 0.85)}]
+    \draw[clSage, line width=4.5pt, line join=round] (0,0) -- (0.55,0.42) -- (1.10,0);
+    \node[font=\ttfamily\fontsize{4.8}{5.5}\selectfont, text=clInk] at (0.55, -0.25) {:round};
+  \end{scope}
+  \begin{scope}[shift={(3.70, 0.85)}]
+    \draw[clSage, line width=4.5pt, line join=bevel] (0,0) -- (0.55,0.42) -- (1.10,0);
+    \node[font=\ttfamily\fontsize{4.8}{5.5}\selectfont, text=clInk] at (0.55, -0.25) {:bevel};
+  \end{scope}
+
+  % Dashes + pixel snap note
+  \draw[clAmber, line width=2.2pt, dash pattern=on 10pt off 5pt on 3pt off 5pt] (0.20, 0.22) -- (4.95, 0.22);
+  \node[mlbl] at (2.60, -0.08) {\texttt{:dashes} + \texttt{:dash-phase} $\cdot$ H/V strokes snap ${\le}\,0.5$px to pixel edges};
+\end{tikzpicture}%
+}}
+
+\newcommand{\mfigFiguresTransform}[1][0pt]{%
+\marginfig[#1]{Transformations \& \texttt{figure} Zones}{%
+  Affine \texttt{transformation}s map points and paths. A \texttt{figure}
+  auto-sizes to its ink (plus \texttt{(ceiling tolerance)} if \texttt{visit}),
+  insets stroked \texttt{rectangle}/\texttt{ellipse}, and supports elastic
+  \texttt{(w, h) -> path} functions.}{%
+\begin{tikzpicture}[scale=0.91]
+  \node[mnode, text width=5.15cm, align=left, font=\sffamily\fontsize{5.0}{6.1}\selectfont] (tr) at (2.6, 2.98)
+    {\textbf{\texttt{transformation}} \quad $(x,y)\mapsto(ax{+}cy{+}e,\; bx{+}dy{+}f)$\\
+     \texttt{translation} $\cdot$ \texttt{scaling} $\cdot$ \texttt{rotation} $\cdot$ \texttt{fit} $\cdot$ \texttt{compose} $\cdot$ \texttt{invert}\\
+     \texttt{transform-point} $\cdot$ \texttt{transform-path} (\texttt{singular-transformation})};
+
+  \node[msage, text width=5.15cm, align=left, font=\sffamily\fontsize{5.0}{6.1}\selectfont] (fg) at (2.6, 1.15)
+    {\textbf{\texttt{figure}} ($<\texttt{monochrome}$) in \texttt{bboard} or elastic layout\\
+     \texttt{line} $\cdot$ \texttt{polyline} $\cdot$ \texttt{polygon} $\cdot$ \texttt{rectangle} $\cdot$ \texttt{ellipse} $\cdot$ \texttt{circle} $\cdot$ \texttt{arrow}\\
+     $\bullet$ stroked rect/ellipse fits inside bounds; \texttt{arrow} is 1 filled path\\
+     $\bullet$ \texttt{visit} mixin: hit test via \texttt{figure-contains-p} (+tolerance box)};
+
+  \draw[marr] ($(tr.south)+(-0.85,0)$) -- node[right, mlbl, inner sep=3pt] {\texttt{transform-path}} ($(fg.north)+(-0.85,0)$);
+\end{tikzpicture}%
+}}
+
+% ============================================================================
 % CHAPTER 6: INPUT
 % ============================================================================
 
 \newcommand{\mfigInputDispatch}[1][0pt]{%
-\marginfig[#1]{Global vs.\ Zone-Local Input}{%
-  Keyboard and button events dispatch \emph{globally} via
-  \texttt{*key-handler*} (e.g.\ \texttt{read-keystroke-key-handler},
-  \texttt{key-processor-key-handler}) and \texttt{*button-handler*}
-  (\texttt{zone-button-handler}); \texttt{visit} and \texttt{motion} route to
-  zones.}{%
+\marginfig[#1]{Zone-First Event Dispatch \& Fallbacks}{%
+  Decoded \texttt{event} objects are offered first via \texttt{handle-event}
+  to the captured zone, pointer hit-path, or keyboard focus path, falling
+  back to \texttt{*application*} (keys) and the global handlers.}{%
+\begin{tikzpicture}[scale=0.89]
+  \node[mplain, minimum width=5.3cm, font=\sffamily\fontsize{5.6}{6.4}\selectfont\bfseries] (be) at (2.65, 3.25) {Decoded \texttt{event} (Port Event Queue)};
+
+  % Left: Pointer path
+  \node[msage, text width=2.30cm, align=left, font=\sffamily\fontsize{4.8}{5.8}\selectfont] (ptr) at (1.20, 1.85)
+    {\textbf{Pointer Events}\\
+     1. \texttt{captured-zone} only\\
+     2. else hit-path (inner$\to$root)\\
+     3. unhandled btn/scroll\\
+     \quad$\to$ \texttt{*button-handler*}};
+
+  % Right: Key path
+  \node[mwarm, text width=2.30cm, align=left, font=\sffamily\fontsize{4.8}{5.8}\selectfont] (key) at (4.10, 1.85)
+    {\textbf{Keyboard Events}\\
+     1. focus path (or root)\\
+     2. \texttt{Tab}/\texttt{Shift+Tab} focus\\
+     3. \texttt{*application*}\\
+     4. \texttt{*key-handler*}};
+
+  % Bottom: Timers & window events
+  \node[mnode, text width=5.25cm, align=left, font=\sffamily\fontsize{4.8}{5.8}\selectfont] (win) at (2.65, 0.35)
+    {\textbf{Other:} \texttt{timer-event} $\to$ scheduled client $\cdot$ \texttt{resize-event} $\to$ root zone\\
+     \texttt{focus-in/out-event} $\to$ focus path (\texttt{focus-out} ends capture)};
+
+  \draw[marrs] ($(be.south)+(-1.45,0)$) -- (ptr.north);
+  \draw[marrw] ($(be.south)+(1.45,0)$) -- (key.north);
+\end{tikzpicture}%
+}}
+
+\newcommand{\mfigEventHierarchy}[1][0pt]{%
+\marginfig[#1]{Decoded \texttt{event} Class Hierarchy}{%
+  Every event carries \texttt{event-window} and \texttt{event-timestamp}.
+  Subclasses expose decoded, backend-independent fields for keys, pointer
+  buttons/scroll/motion, capture loss, timers, and windows.}{%
+\begin{tikzpicture}[scale=0.89]
+  \node[mnode, minimum width=5.1cm, font=\ttfamily\fontsize{5.3}{6.2}\selectfont\bfseries] (ev) at (2.6, 3.15)
+    {event {\normalfont\sffamily\fontsize{4.8}{5.5}\selectfont(\texttt{event-window}, \texttt{event-timestamp})}};
+
+  \node[mwarm, text width=2.24cm, align=left, font=\sffamily\fontsize{4.7}{5.7}\selectfont] (ke) at (1.14, 1.98)
+    {\textbf{\texttt{key-event}}\\
+     \texttt{key-press/release-event}\\
+     \texttt{event-keystroke}, \texttt{repeat-p}};
+
+  \node[msage, text width=2.24cm, align=left, font=\sffamily\fontsize{4.7}{5.7}\selectfont] (pe) at (4.06, 1.98)
+    {\textbf{\texttt{pointer-event}} ($h,v$,mods,btns)\\
+     \texttt{motion-event}, \texttt{scroll-event}\\
+     \texttt{button-press/release}};
+
+  \node[mpurp, text width=2.24cm, align=left, font=\sffamily\fontsize{4.7}{5.7}\selectfont] (we) at (1.14, 0.58)
+    {\textbf{\texttt{window-event}}\\
+     \texttt{resize-event} ($w,h$)\\
+     \texttt{focus-in/out-event}};
+
+  \node[mplain, draw=clRed, text width=2.24cm, align=left, font=\sffamily\fontsize{4.7}{5.7}\selectfont] (te) at (4.06, 0.58)
+    {\textbf{\texttt{capture-lost-event}}\\
+     \textbf{\texttt{timer-event}} (\texttt{event-tag})\\
+     {\fontsize{4.5}{5.2}\selectfont via \texttt{schedule}/\texttt{cancel}}};
+
+  % Central inheritance trunk from event to all 4 direct-subclass groups
+  \draw[clInk!65, line width=0.65pt] (ev.south) -- (2.6, 0.58);
+  \draw[marr] (2.6, 1.98) -- (ke.east);
+  \draw[marr] (2.6, 1.98) -- (pe.west);
+  \draw[marr] (2.6, 0.58) -- (we.east);
+  \draw[marr] (2.6, 0.58) -- (te.west);
+\end{tikzpicture}%
+}}
+
+\newcommand{\mfigFocusCaptureGestures}[1][0pt]{%
+\marginfig[#1]{Capture, Focus, Gestures \& Cursors}{%
+  Accepting a \texttt{button-press-event} captures the pointer until all
+  buttons release (ending with \texttt{capture-lost-event}).
+  \texttt{gesture-table} maps abstract names like \texttt{:select} onto
+  events.}{%
 \begin{tikzpicture}[scale=0.90]
-  \node[mplain, minimum width=5.4cm, font=\sffamily\scriptsize\bfseries] (be) at (2.7, 3.05) {Backend Input Events};
+  \node[mred, text width=5.2cm, align=left, font=\sffamily\fontsize{4.9}{5.9}\selectfont] (cap) at (2.6, 2.95)
+    {\textbf{Pointer Capture} (\texttt{captured-zone} / \texttt{release-capture})\\
+     press accepted $\to$ all pointer events \& \texttt{cursor} go to captured zone\\
+     ends on all buttons up / removal / \texttt{focus-out} $\to$ \texttt{capture-lost-event}};
 
-  \node[mwarm, minimum width=2.45cm, align=center] (gl) at (1.12, 2.0)
-    {\textbf{Global Dispatch}\\{\ttfamily\fontsize{5.6}{6.6}\selectfont *key-handler*}\\{\ttfamily\fontsize{5.6}{6.6}\selectfont *button-handler*}};
-  \node[mplain, minimum width=2.45cm, font=\sffamily\fontsize{5.1}{6.2}\selectfont] (dec) at (1.12, 0.72)
-    {\texttt{standard-*-decoder}\\key: \texttt{(char$\vert$:key :mod...)}\\btn: \texttt{(:button-$n$$\vert$other :mod)}};
+  \node[mnode, text width=5.2cm, align=left, font=\sffamily\fontsize{4.9}{5.9}\selectfont] (foc) at (2.6, 1.75)
+    {\textbf{Keyboard Focus} (\texttt{focusable}, \texttt{focus}, \texttt{focused-zone})\\
+     \texttt{:select} focuses; \texttt{Tab}/\texttt{Shift+Tab} cycle \texttt{focus-next}/\texttt{previous}\\
+     \texttt{focus-gained} / \texttt{focus-lost} (\texttt{progn}); fallback to ancestor on removal};
 
-  \node[msage, minimum width=2.2cm, align=center] (zn) at (4.35, 2.0)
-    {\textbf{Zone-Local}\\{\ttfamily\fontsize{5.8}{6.8}\selectfont visit} {\fontsize{5.5}{6}\selectfont(enter/leave)}\\{\ttfamily\fontsize{5.8}{6.8}\selectfont motion} {\fontsize{5.5}{6}\selectfont(rel $x,y$)}};
-  \node[mnode, minimum width=2.2cm, font=\sffamily\fontsize{5.5}{6.6}\selectfont] (att) at (4.35, 0.72)
-    {\texttt{attention} installs\\a \texttt{zone-button-handler}\\forwarding to the zone};
-
-  \draw[marrw] ($(be.south)+(-1.55,0)$) -- (gl.north);
-  \draw[marrs] ($(be.south)+(1.6,0)$) -- (zn.north);
-  \draw[marr] (gl.south) -- (dec.north);
-  \draw[marr] (zn.south) -- (att.north);
-  \draw[marrb, dashed] (att.west) -- ++(-0.32,0) |- ($(gl.east)+(0,-0.25)$);
+  \node[msage, text width=5.2cm, align=left, font=\sffamily\fontsize{4.9}{5.9}\selectfont] (ges) at (2.6, 0.52)
+    {\textbf{Gestures \& Cursors} (\texttt{*gesture-table*}, \texttt{define-gesture})\\
+     \texttt{event-matches-p} (\texttt{:select}, \texttt{:menu}, \texttt{:cut/copy/paste}\dots, ignores \texttt{:lock})\\
+     \texttt{cursor}: innermost zone returns one of 12 pointer shapes};
 \end{tikzpicture}%
 }}
 
 \newcommand{\mfigVisitClickable}[1][-1.2cm]{%
-\marginfig[#1]{\texttt{visit} + \texttt{clickable} Lifecycle}{%
-  Because button events are global, a \texttt{clickable} zone becomes active
-  when \texttt{enter} calls \texttt{attention} (installing a
-  \texttt{zone-button-handler}) and restores the old handler via
-  \texttt{at-ease} on \texttt{leave} (a no-op if \texttt{attention} was not
-  called).}{%
-\begin{tikzpicture}[scale=0.94]
-  \node[mplain, minimum width=2.0cm] (idle) at (1.1, 2.2) {\textbf{Idle}\\{\fontsize{5.6}{6.5}\selectfont prev handler}};
-  \node[mwarm, minimum width=2.2cm] (arm) at (4.15, 2.2) {\textbf{Armed}\\{\fontsize{5.6}{6.5}\selectfont \texttt{*button-handler*} =}\\{\fontsize{5.6}{6.5}\selectfont \texttt{zone-button-handler}}};
+\marginfig[#1]{\texttt{visit}, \texttt{clickable} \& Capture}{%
+  \texttt{clickable} handles \texttt{button-press-event} when
+  \texttt{clim3-ext:attentive-p} is true (\texttt{attention}/\texttt{at-ease}),
+  capturing the pointer so \texttt{button-release} fires even if the pointer
+  leaves the zone.}{%
+\begin{tikzpicture}[scale=0.92]
+  \node[mplain, minimum width=2.05cm] (idle) at (1.12, 2.2) {\textbf{Inattentive}\\{\fontsize{5.4}{6.2}\selectfont \texttt{attentive-p} = \texttt{nil}}};
+  \node[mwarm, minimum width=2.25cm] (arm) at (4.12, 2.2) {\textbf{Attentive}\\{\fontsize{5.4}{6.2}\selectfont \texttt{attentive-p} = \texttt{t}}};
 
   \draw[marrs, bend left=24] (idle.north east) to
-    node[above, font=\sffamily\fontsize{5.6}{6.4}\selectfont, text=clSage, align=center]
-    {pointer in (\texttt{inside-p})\\$\to$ \texttt{enter} $\to$ \texttt{attention}} (arm.north west);
+    node[above, font=\sffamily\fontsize{5.4}{6.2}\selectfont, text=clSage, align=center]
+    {\texttt{enter} $\to$ \texttt{attention}} (arm.north west);
 
   \draw[marrb, bend left=24] (arm.south west) to
-    node[below, font=\sffamily\fontsize{5.6}{6.4}\selectfont, text=clBlue, align=center]
-    {pointer out\\$\to$ \texttt{leave} $\to$ \texttt{at-ease}} (idle.south east);
+    node[below, font=\sffamily\fontsize{5.4}{6.2}\selectfont, text=clBlue, align=center]
+    {\texttt{leave} $\to$ \texttt{at-ease}} (idle.south east);
 
-  \draw[marrw] (arm.south) -- ++(0,-1.05) node[below, mnode, font=\ttfamily\fontsize{5.6}{6.6}\selectfont] {button-press / button-release (progn)};
+  \draw[marrw] (arm.south) -- ++(0,-0.92) node[below, mnode, font=\sffamily\fontsize{5.1}{6.1}\selectfont, align=center]
+    {\texttt{button-press-event} $\to$ capture + \texttt{button-press}\\
+     captured \texttt{button-release-event} $\to$ \texttt{button-release}};
 \end{tikzpicture}%
 }}
 
 \newcommand{\mfigPresentationAction}[1][0pt]{%
-\marginfig[#1]{\texttt{*input-context*}, \texttt{presentation} \& \texttt{action}}{%
-  \texttt{clim3-ext:*input-context*} is either a presentation type
-  (activates matching \texttt{presentation}s via \texttt{ptypep}) or
-  \texttt{NIL} (activates active \texttt{action}s). Both reply via
-  \texttt{(throw :accept ...)}.}{%
-\begin{tikzpicture}[scale=0.94]
+\marginfig[#1]{\texttt{sensitive-p}, \texttt{presentation} \& \texttt{action}}{%
+  The port queries \texttt{sensitive-p} via \texttt{find-sensitive-zone} to
+  auto-highlight the innermost sensitive zone under the pointer. Both classes
+  react to the \texttt{:select} gesture via \texttt{(throw :accept ...)}.}{%
+\begin{tikzpicture}[scale=0.93]
   \node[mcode] (v) at (1.3, 2.55) {visit};
   \node[mcode] (c) at (3.6, 2.55) {clickable};
 
-  \node[msage, minimum width=2.25cm] (p) at (1.15, 1.42)
-    {\texttt{presentation}\\{\fontsize{5.5}{6.4}\selectfont slot: \texttt{gem} (\texttt{ptypep})}\\{\fontsize{5.5}{6.4}\selectfont ctx = ptype, btn-1}};
-  \node[mwarm, minimum width=2.25cm] (a) at (3.75, 1.42)
-    {\texttt{action}\\{\fontsize{5.5}{6.4}\selectfont slot: \texttt{command-name}}\\{\fontsize{5.5}{6.4}\selectfont ctx = \texttt{NIL}, active, btn-1}};
+  \node[msage, minimum width=2.28cm] (p) at (1.15, 1.42)
+    {\texttt{presentation}\\{\fontsize{5.3}{6.2}\selectfont \texttt{sensitive-p}: \texttt{ptypep} gem}\\{\fontsize{5.3}{6.2}\selectfont \texttt{:select} $\to$ \texttt{gem}}};
+  \node[mwarm, minimum width=2.28cm] (a) at (3.75, 1.42)
+    {\texttt{action}\\{\fontsize{5.3}{6.2}\selectfont \texttt{sensitive-p}: active cmd}\\{\fontsize{5.3}{6.2}\selectfont \texttt{:select} $\to$ \texttt{(action z)}}};
 
-  \node[mpurp, minimum width=4.0cm] (pa) at (2.45, 0.22)
-    {\textbf{Combined Zone} (presentation + action)\\{\ttfamily\fontsize{5.7}{6.7}\selectfont (action z) $\Rightarrow$ (cmd-name gem)}};
+  \node[mpurp, minimum width=4.4cm] (pa) at (2.45, 0.22)
+    {\textbf{Auto-Highlighting} (\texttt{clim3-ext:find-sensitive-zone})\\{\fontsize{5.3}{6.2}\selectfont innermost \texttt{sensitive-p} zone gets \texttt{highlight}/\texttt{unhighlight}}};
 
   \draw[marr] (v) -- (p); \draw[marr] (c) -- (p);
   \draw[marr] (v) -- (a); \draw[marr] (c) -- (a);
@@ -1062,15 +1234,15 @@
 \newcommand{\mfigAppLifecycleKeys}[1][0pt]{%
 \marginfig[#1]{\texttt{run-application} \& \texttt{standard-key-processor}}{%
   \texttt{run-application} binds session specials, runs \texttt{command-loop}
-  with \texttt{close-requested} $\to$ \texttt{exit-application} and
-  \texttt{handle-command-error}, and routes keys to
+  with \texttt{close-requested} / \texttt{connection-lost} handling (and
+  \texttt{destroy-port} if it made the port), and routes keys to
   \texttt{standard-key-processor}.}{%
 \begin{tikzpicture}[scale=0.90]
   \node[mnode, text width=5.2cm, align=left, font=\sffamily\fontsize{5.0}{6.1}\selectfont] (run) at (2.6, 3.18)
     {\textbf{\texttt{run-application}} (\texttt{:port}, \texttt{:new-process})\\
      binds \texttt{*application*}, \texttt{*port*}, handlers, \texttt{*input-context*}\\
      \texttt{make-application-window} $\to$ \texttt{connect} $\to$ \texttt{command-loop}\\
-     \texttt{close-requested} $\to$ \texttt{exit-application} \quad error $\to$ \texttt{handle-command-error}};
+     \texttt{connection-lost} $\to$ forced exit \quad error $\to$ \texttt{handle-command-error}};
 
   \node[mwarm, text width=5.2cm, align=left, font=\sffamily\fontsize{5.0}{6.1}\selectfont] (kp) at (2.6, 1.38)
     {\textbf{\texttt{standard-key-processor}} (\texttt{lookup-keystrokes})\\
@@ -1366,32 +1538,34 @@
   Every backend calls \texttt{clim3-ext:register-display-server}, subclasses
   \texttt{port}, and implements four protocol groups. Subclassing
   \texttt{clim3-framebuffer:framebuffer-port} supplies Groups~2 and~4 plus
-  \texttt{connect}/\texttt{disconnect}/\texttt{repaint}.}{%
+  lifecycle, \texttt{event-loop}, \texttt{process-events}, capture, and
+  focus.}{%
 \begin{tikzpicture}[scale=0.90]
   \node[mnode, minimum width=5.3cm, font=\sffamily\scriptsize\bfseries] (pt)
     {Backend Subclass of \texttt{port}};
 
-  \node[msage, text width=5.25cm, align=left, font=\sffamily\fontsize{5.1}{6.2}\selectfont, below=0.18cm of pt] (g1)
-    {\textbf{1. Registration, Lifecycle \& Loop}\\
-     \texttt{clim3-ext:register-display-server}, \texttt{make-port}, \texttt{connect},\\
-     \texttt{disconnect}, \texttt{event-loop}, \texttt{call-in-event-loop}, \texttt{clim3-ext:repaint}};
+  \node[msage, text width=5.25cm, align=left, font=\sffamily\fontsize{5.0}{6.1}\selectfont, below=0.16cm of pt] (g1)
+    {\textbf{1. Registration, Lifecycle, Loop \& Queue}\\
+     \texttt{register-display-server}, \texttt{make/destroy-port}, \texttt{connect/disconnect},\\
+     \texttt{process-events}, \texttt{event-loop}, \texttt{post/next-event}, \texttt{call-in-event-loop}};
 
-  \node[mwarm, text width=5.25cm, align=left, font=\sffamily\fontsize{5.1}{6.2}\selectfont, below=0.12cm of g1] (g2)
+  \node[mwarm, text width=5.25cm, align=left, font=\sffamily\fontsize{5.0}{6.1}\selectfont, below=0.11cm of g1] (g2)
     {\textbf{2. Root Notifications} (port as parent)\\
      \texttt{clim3-ext:notify-child-\{hsprawl,vsprawl,}\\
      \quad\texttt{position,depth\}-changed}};
 
-  \node[mpurp, text width=5.25cm, align=left, font=\sffamily\fontsize{5.1}{6.2}\selectfont, below=0.12cm of g2] (g3)
-    {\textbf{3. Input Decoders}\\
-     \texttt{clim3-ext:standard-\{key,button\}-decoder}};
+  \node[mpurp, text width=5.25cm, align=left, font=\sffamily\fontsize{5.0}{6.1}\selectfont, below=0.11cm of g2] (g3)
+    {\textbf{3. Input, Focus, Cursors \& Clipboard}\\
+     \texttt{standard-\{key,button\}-decoder}, \texttt{captured-zone}, \texttt{focused-zone},\\
+     \texttt{set-cursor}, \texttt{refresh-pointer}, \texttt{clipboard} / \texttt{system-clipboard-text}};
 
-  \node[mplain, draw=clBlue, text width=5.25cm, align=left, font=\sffamily\fontsize{5.0}{6.1}\selectfont, below=0.12cm of g3] (g4)
-    {\textbf{4. Fonts, Metrics, Clipping \& Paint}\\
-     \texttt{text-\{positions,ink-extents,*\}}, \texttt{clim3-ext:text-style-font},\\
-     \texttt{clim3-ext:register-font-family}, \texttt{call-with-*}, \texttt{paint-*}};
+  \node[mplain, draw=clBlue, text width=5.25cm, align=left, font=\sffamily\fontsize{5.0}{6.1}\selectfont, below=0.11cm of g3] (g4)
+    {\textbf{4. Fonts, Metrics, Clipping \& Paint} (all take \texttt{ink})\\
+     \texttt{text-\{positions,ink-extents,*\}}, \texttt{text-style-font}, \texttt{call-with-*},\\
+     \texttt{paint-\{rectangle,pixel,mask,image,text\}}, \texttt{\{fill,stroke\}-path}};
 
-  \node[mplain, text width=5.25cm, align=center, font=\sffamily\fontsize{4.9}{5.8}\selectfont, below=0.12cm of g4] (fb)
-    {\texttt{clim3-framebuffer:framebuffer-port} supplies Groups~2 \& 4 + \texttt{connect}/\texttt{disconnect}/\texttt{repaint}};
+  \node[mplain, text width=5.25cm, align=center, font=\sffamily\fontsize{4.8}{5.7}\selectfont, below=0.11cm of g4] (fb)
+    {\texttt{framebuffer-port} supplies \texttt{event-loop}, \texttt{process-events}, Groups~2 \& 4};
 
   \draw[marr] (pt.south) -- (g1.north);
 \end{tikzpicture}%
@@ -1537,12 +1711,12 @@
 }}
 
 \newcommand{\mfigPaintPrimitives}[1][0pt]{%
-\marginfig[#1]{Text, Trapezoid, Mask \& Image Primitives}{%
-  \texttt{paint-text} puts the initial pen at $x = 0$ (left overhang at
-  $x < 0$) and the 1px baseline row at $y = \textrm{ascent}$ (line height
-  $= \textrm{asc} + 1 + \textrm{desc}$). \texttt{paint-polygons} tessellates
-  into trapezoids \texttt{(yt yb xtl xbl xtr xbr)}; all primitives clip to
-  the clipping region.}{%
+\marginfig[#1]{Paint Primitives (All Take \texttt{ink}) \& Clipping}{%
+  \texttt{paint-text} puts initial pen at $x = 0$ and the 1px baseline row at
+  $y = \textrm{ascent}$. Backend primitives are \texttt{paint-rectangle},
+  \texttt{fill-path}, \texttt{stroke-path}, \texttt{paint-mask},
+  \texttt{paint-image} (\texttt{\#xAARRGGBB} u32), \texttt{paint-text}, and
+  \texttt{paint-pixel}.}{%
 \begin{tikzpicture}[scale=0.93]
   % Left: paint-text metrics
   \begin{scope}[shift={(0.0, 0.65)}]
@@ -1573,9 +1747,9 @@
   \end{scope}
 
   % Bottom strip: paint-mask vs paint-image
-  \node[mplain, text width=5.15cm, align=left, font=\sffamily\fontsize{5.1}{6.2}\selectfont] at (2.60, -0.28)
-    {\texttt{paint-mask}: 2D $\alpha[r,c] \times \textrm{color}$ (compose-over at $(0,0)$)\\
-     \texttt{paint-image}: 2D \texttt{pixel}$[r,c]$ (per-pixel color \& $\alpha$ at $(0,0)$)};
+  \node[mplain, text width=5.15cm, align=left, font=\sffamily\fontsize{5.0}{6.1}\selectfont] at (2.60, -0.28)
+    {\texttt{paint-mask}: 2D $\alpha[r,c] \times \textrm{ink}$ \quad \texttt{fill-path} / \texttt{stroke-path}: anti-aliased\\
+     \texttt{paint-image}: 2D \texttt{(unsigned-byte 32)} \texttt{\#xAARRGGBB} (compose-over)};
 \end{tikzpicture}%
 }}
 
@@ -1663,24 +1837,23 @@
 
 \newcommand{\mfigRoadmapGaps}[1][0pt]{%
 \marginfig[#1]{CLIM II Parity: Essential Blockers}{%
-  Section B.3 separates eight \emph{essential} gaps needed for ordinary
-  interactive apps from secondary CLIM II features.}{%
+  Section B.3 separates six \emph{essential} gaps still needed for ordinary
+  interactive apps from secondary CLIM II features (figures, focus, events,
+  gestures, cursors, and clipboard are now implemented).}{%
 \begin{tikzpicture}[scale=0.93]
   \node[mred, text width=5.15cm, align=left, font=\sffamily\fontsize{5.3}{6.5}\selectfont] (e)
-    {\textbf{8 Remaining Essential Gaps}\\
-     1. Elementary shape zones (line/rect/ellipse)\\
-     2. Wrapping text streams (cursor/margins beyond \texttt{transcript})\\
-     3. Text input UI zones/gadgets (above \texttt{clim3-edit})\\
-     4. Keyboard focus (beyond 1 global handler)\\
-     5. Textual \texttt{accept} (parse, complete, prompt)\\
-     6. Real presentation types (\texttt{define-presentation-type})\\
-     7. Declarative frames (\texttt{define-application-frame} above \texttt{run-application})\\
-     8. Value gadgets (toggle, slider, list, text)};
+    {\textbf{6 Remaining Essential Gaps}\\
+     1. Wrapping text streams (cursor/margins beyond \texttt{transcript})\\
+     2. Text input UI zones/gadgets (above \texttt{clim3-edit})\\
+     3. Textual \texttt{accept} (parse, complete, prompt)\\
+     4. Real presentation types (\texttt{define-presentation-type})\\
+     5. Declarative frames (\texttt{define-application-frame} above \texttt{run-application})\\
+     6. Value gadgets (toggle, slider, list, text)};
 
   \node[mplain, text width=5.1cm, align=left, font=\sffamily\fontsize{5.4}{6.5}\selectfont, below=0.18cm of e] (s)
     {\textbf{Secondary / Deferred}\\
      Translators $\cdot$ menus/dialogs $\cdot$ interactive scrollbars\\
-     gestures/events $\cdot$ incremental redisplay $\cdot$ MP};
+     region algebra $\cdot$ patterns/tiles $\cdot$ incremental redisplay $\cdot$ MP};
 \end{tikzpicture}%
 }}
 

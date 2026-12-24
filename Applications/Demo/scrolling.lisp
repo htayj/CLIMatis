@@ -130,11 +130,10 @@
       (setf (extra-lines zone) extra-lines
 	    (extra-pixels zone) extra-pixels)
       (cond ((not (zerop lines))
-	     (throw :accept `(scroll-lines ,lines)))
+	     (clim3:supply `(scroll-lines ,lines) 'clim3:command))
 	    ((not (zerop pixels))
-	     (throw :accept `(scroll-sideways ,pixels)))
-	    (t
-	     t)))))
+	     (clim3:supply `(scroll-sideways ,pixels) 'clim3:command)))
+      t)))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;

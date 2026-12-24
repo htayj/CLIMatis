@@ -61,12 +61,12 @@
                       (ecase kind
                         (:key (lambda ()
                                 (clim3:submit-keystroke processor keystroke)))
-                        (:other (supply 'other-action))
+                        (:other (supply-action 'other-action))
                         (:argument-key
                          (lambda ()
                            (catch :returned
                              (catch 'clim3:abort
-                               (let ((clim3-ext:*input-context* 'integer))
+                               (clim3:with-input-context ('integer)
                                  (clim3:submit-keystroke processor keystroke))
                                (throw :returned nil))
                              (incf aborts))))))))))

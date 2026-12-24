@@ -21,6 +21,7 @@
    (:file "text")
    (:file "transcript")
    (:file "events")
+   (:file "presentations")
    (:file "calculator")
    (:file "fifteen")
    (:file "pegs")

@@ -395,8 +395,9 @@
 
 (define-planted-defect command.arguments-are-not-asked-for
     (:suite :clim3.properties.command :function clim3-command::acquire-arguments)
-  (lambda (required-types initial-arguments)
-    (call-original (subseq required-types
+  (lambda (command-name required-types initial-arguments)
+    (call-original command-name
+                   (subseq required-types
                            0 (min (length required-types)
                                   (length initial-arguments)))
                    initial-arguments)))
@@ -575,6 +576,69 @@
   (lambda (transcript)
     (if (plusp (call-original transcript)) 1 0)))
 
+(define-planted-defect command.interrupting-action-is-lost
+    (:suite :clim3.properties.command
+     :function clim3-command::acquire-arguments-or-action)
+  (lambda (view command-name action)
+    (multiple-value-prog1 (call-original view command-name action)
+      (setf clim3-command::*interrupting-action* nil))))
+
+(define-planted-defect presentation-types.lisp-classes-are-not-covered
+    (:suite :clim3.properties.presentation-types
+     :function clim3-presentation::covered-class)
+  (constantly nil))
+
+(define-planted-defect presentation-types.classes-admit-everything
+    (:suite :clim3.properties.presentation-types
+     :method (clim3:ptype-admits-p (clim3:class-type clim3:presentation-type)))
+  (constantly t))
+
+(define-planted-defect syntax.strings-are-not-quoted
+    (:suite :clim3.properties.syntax :function clim3-presentation:write-token)
+  (lambda (string stream)
+    (write-string string stream)))
+
+(define-planted-defect syntax.incomplete-text-is-wrong
+    (:suite :clim3.properties.syntax :function clim3-presentation::fail)
+  (lambda (buffer position &optional extendable-p)
+    (declare (ignore extendable-p))
+    (call-original buffer position nil)))
+
+(define-planted-defect input-contexts.outermost-request-is-answered
+    (:suite :clim3.properties.input-contexts :function clim3:supply)
+  (lambda (object &optional label gesture)
+    (let ((clim3-ext:*input-context* (reverse clim3-ext:*input-context*)))
+      (call-original object label gesture))))
+
+(define-planted-defect input-contexts.priority-is-ignored
+    (:suite :clim3.properties.input-contexts
+     :method (clim3:translator-priority (clim3:translator)))
+  (constantly 0))
+
+(define-planted-defect input-contexts.tester-is-not-asked
+    (:suite :clim3.properties.input-contexts
+     :method (clim3-presentation::tester (clim3:translator)))
+  (constantly (constantly t)))
+
+(define-planted-defect pointer-documentation.is-noted-every-time
+    (:suite :clim3.properties.pointer-documentation
+     :function clim3-presentation::update-documentation)
+  (lambda (state)
+    (setf (clim3-presentation::key state) '())
+    (call-original state)))
+
+(define-planted-defect pointer-documentation.requests-do-not-matter
+    (:suite :clim3.properties.pointer-documentation
+     :function clim3-presentation::update-documentation)
+  (lambda (state)
+    (unless (clim3-presentation::key state)
+      (call-original state))))
+
+(define-planted-defect input-contexts.highlight-remains
+    (:suite :clim3.properties.input-contexts
+     :method (clim3:unhighlight (clim3:standard-presentation)))
+  (constantly nil))
+
 (define-planted-defect timers.catch-up-when-late
     (:suite :clim3.properties.timers :function clim3-port::pop-due-timer)
   (lambda (mailbox now limit)
@@ -627,3 +691,38 @@
       (if contents
           (clim3-port::contents-text contents)
           (call-original port selection)))))
+
+(define-planted-defect pointing.innermost-zone-wins
+    (:suite :clim3.properties.pointing
+     :method (clim3-ext:request-rank (clim3:presentation t)))
+  (lambda (zone gestures)
+    (and (call-original zone gestures) 0)))
+
+(define-planted-defect pointing.buttons-are-not-boundaries
+    (:suite :clim3.properties.pointing
+     :method (clim3-ext:request-rank (clim3:action t)))
+  (lambda (zone gestures)
+    (clim3-presentation::innermost-request zone gestures)))
+
+(define-planted-defect pointing.every-presentation-accepts-a-press
+    (:suite :clim3.properties.pointing
+     :method (clim3-ext:accepts-press-p (clim3:presentation t)))
+  (lambda (zone event)
+    (let ((clim3-ext:*pointed-zone* zone))
+      (call-original zone event))))
+
+(define-planted-defect pointing.inner-zones-do-not-hide-gestures
+    (:suite :clim3.properties.pointing
+     :method (clim3-ext:request-rank (clim3:presentation t)))
+  (lambda (zone gestures)
+    (declare (ignore gestures))
+    (call-original zone (clim3-ext:press-gestures))))
+
+(define-planted-defect pointing.only-one-method-counts
+    (:suite :clim3.properties.pointing :function clim3-framebuffer::offer-press)
+  (lambda (entry zones event)
+    (call-original entry
+                   (remove-if-not (lambda (zone)
+                                    (clim3-ext:accepts-press-p zone event))
+                                  zones)
+                   event)))

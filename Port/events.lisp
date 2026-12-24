@@ -95,6 +95,9 @@
 ;;; position of the pointer, innermost zone first.  See
 ;;; MAP-OVER-ZONES-AT-POSITION.
 ;;;
+;;; The press of a button is also handled if ACCEPTS-PRESS-P returned true
+;;; before the call, no matter what the method returns.
+;;;
 ;;; The default method must not be specialized for ZONE, because that
 ;;; class can precede a mixin in the class precedence list.
 
@@ -102,6 +105,27 @@
 
 (defmethod clim3:handle-event ((client t) event)
   (declare (ignore event))
+  nil)
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Generic function ACCEPTS-PRESS-P.
+;;;
+;;; Return true if HANDLE-EVENT would handle EVENT, which is the press of
+;;; a button.  This is how the zone to highlight and the documentation of
+;;; the pointer are found before there is a press.  A method must not have side effects, and
+;;; it can use the button, the modifiers and the click count of EVENT,
+;;; but not the position.
+;;;
+;;; A class with a method on HANDLE-EVENT for the press of a button should
+;;; have one on this function, too.  Without it, presses work, but a
+;;; presentation around the zone can be highlighted when it will not get
+;;; them.
+
+(defgeneric clim3-ext:accepts-press-p (zone event))
+
+(defmethod clim3-ext:accepts-press-p (zone event)
+  (declare (ignore zone event))
   nil)
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;

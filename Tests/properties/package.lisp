@@ -47,6 +47,11 @@
     tables
     pointer
     sensitivity
+    presentation-types
+    syntax
+    input-contexts
+    pointer-documentation
+    pointing
     focus
     cursors
     clipboard

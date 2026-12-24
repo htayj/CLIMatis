@@ -38,41 +38,29 @@ been established, so they might not be possible or practical.
   \code{ensure-child-layouts-valid} does not have to impose the
   layouts every time.
 
-\item Signal \code{close-requested} in the CLX backend, and supply
-  keyword symbols for the keys that do not correspond to a character.
+\item Signal \code{close-requested} in the CLX backend.
 
 \item Use the actual resolution of the display in the SDL backend when
   the window system scales windows, and support input methods and dead
   keys.
 
-\item Load a table of named colors.  The file
-  \texttt{X11-colors.lisp} is not part of any system, so the database
-  consulted by \code{find-color} is empty.
-
 \item Investigate the possibility of using the MOP to verify that when
   a zone class is finalized, it has a good selection of superclasses,
   so that it reacts to the notification protocols in appropriate ways.
 
-\item Eliminate \code{paint-opaque} and \code{paint-translucent} in
-  favor of a single \code{paint-rectangle} (maybe with a better name)
-  that works essentially like \code{paint-translucent}.  For
-  performance reasons, put a test in the new function to capture the
-  important case when the opacity is close to 1. 
-
-\item Currently, \code{paint-opaque} and \code{paint-translucent} take
-  a \emph{color} object, whereas \code{paint-pixel} takes the three
-  color components.  Choose one method and modify accordingly.
-  Perhaps it is better on these low-level functions to go for the
-  color components in case a color object is not available. 
+\item Currently, \code{paint-rectangle} takes an \emph{ink} object,
+  whereas \code{paint-pixel} takes the four color and opacity
+  components.  Choose one convention and modify accordingly.  Perhaps
+  it is better on these low-level functions to go for the components
+  in case an ink object is not available.
 
 \item It looks a bit strange that \code{paint-pixel} does not take any
   position arguments, and instead requires a \code{with-position}
   wrapper.  On the other hand, it is consistent with how
-  \code{paint-opaque} and \code{paint-translucent} work.  We could
-  either keep it as it is, change \code{paint-opaque} and
-  \code{paint-translucent} to also take the area as arguments (bad
-  idea, I think) or provide both styles in a different set of
-  functions.   For now, probably keep it as it is.
+  \code{paint-rectangle} works.  We could either keep it as it is,
+  change \code{paint-rectangle} to also take the area as arguments
+  (bad idea, I think) or provide both styles in a different set of
+  functions.  For now, probably keep it as it is.
 
 \item Make access to the current theme more convenient, for instance
   by using global symbol macros or by using a \code{with-theme} or
@@ -158,23 +146,13 @@ ordinary applications can not be written.
 \subsection{Geometry and drawing}
 
 \begin{itemize}
-\item \emph{Essential.}  Graphic zones for elementary figures.  The
-  introduction to the chapter on zones mentions lines, rectangles, and
-  ellipses, but the only graphic zones that exist are filled areas,
-  masks, images, and text.  There is no equivalent of
-  \code{draw-line}, \code{draw-rectangle}, \code{draw-polygon},
-  \code{draw-ellipse}, \code{draw-circle}, \code{draw-arrow}, or
-  \code{draw-text} with alignment.  The functions
-  \code{paint-polygons} and \code{paint-paths} provide what is needed
-  in order to implement them.
-\item Line styles, i.e., thickness, dashes, joint shapes and cap
-  shapes, other than the stroke width of \code{paint-paths}.
-\item Regions other than axis-aligned rectangles with integer
-  coordinates, region composition, and affine transformations.
-\item Designs other than a color with an opacity: patterns, stencils,
-  tiles, contrasting inks, and the flipping ink.  Colors can not be
-  created from intensity, hue and saturation, and there are no
-  predefined colors.
+\item General region set algebra (union, intersection, difference) and
+  zone-level affine transformations (paths, figure zones, line styles,
+  and affine \code{transformation} objects for points and paths now
+  exist \seechap{chap-paths-and-figures}).
+\item Non-uniform designs beyond \code{ink}s (patterns, stencils,
+  tiles, contrasting inks, and the flipping ink; \code{make-hsv-color},
+  X.Org color names, and standard color symbol macros now exist).
 \item Pixmaps, and reading images from files.
 \item A backend for printing, such as the PostScript backend of
   \climtwo{}.
@@ -200,19 +178,10 @@ ordinary applications can not be written.
   input-editing stream/zone, a text field, and a text editor gadget
   (the headless editing core now exists in \code{clim3-edit}
   \seechap{chap-editing}).
-\item \emph{Essential.}  Keyboard focus.  There is a single global
-  key handler, so key presses can not be directed to the zone that
-  the user has selected.
-\item Event objects and event queues.  Handlers receive
-  backend-specific codes.  There are no events for pointer motion
-  with a button pressed, for double clicks, for a change in the size
-  of the window, or for timers.  The scroll wheel is reported as
-  button presses.
-\item Gestures and gesture names, so that applications are
-  independent of the particular keys and buttons used.
-\item Tracking of the pointer during a drag, pointer grabbing, and
-  pointer cursors.
-\item Selections and the clipboard.
+\item A high-level \code{tracking-pointer} macro (decoded event
+  objects, event queues, timers, keyboard focus, pointer capture,
+  pointer cursors, gesture tables, and the clipboard now exist
+  \seechap{chap-input-events}).
 \end{itemize}
 
 \subsection{Presentations and commands}
@@ -231,8 +200,8 @@ ordinary applications can not be written.
 \item The function \code{present} and presentation methods.
 \item Presentation translators, including translators from a
   presentation to a command, drag-and-drop translators, and a menu of
-  the applicable translators.  A presentation is sensitive only to
-  pointer button $1$ without modifiers.
+  the applicable translators.  A presentation currently reacts only to
+  the \code{:select} gesture.
 \item Nested input contexts and pointer documentation.
 \item Command-line command names and a textual command-line processor
   (command-table inheritance, keystroke sequences, menus, command
@@ -256,9 +225,9 @@ ordinary applications can not be written.
   pane, and a title pane.
 \item Multiprocessing: portable processes, locks, and running the
   event loop in a thread of its own (posting UI updates from worker
-  threads is now supported via \code{call-in-event-loop}).
-\item Several ports, finding an existing port from a server path, and
-  destroying a port.
+  threads is now supported via \code{call-in-event-loop}, and multiple
+  ports can be found and destroyed via \code{find-port},
+  \code{map-over-ports}, \code{destroy-port}, and \code{with-port}).
 \end{itemize}
 
 \subsection{Gadgets}

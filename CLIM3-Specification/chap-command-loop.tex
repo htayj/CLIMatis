@@ -122,16 +122,23 @@ of \code{standard-key-processor}.
 
 Call \code{make-application-window}, connect the zone that it returns
 to \code{port}, and run the command loop until the application exits.\mfigAppLifecycleKeys{}
-Then disconnect the zone and return \code{nil}.  If \code{port} is
-\code{nil}, a port is made by calling \code{make-port} with the
-argument \code{:default}.  An error is signaled if the application is
-already running.
+Then disconnect the zone, destroy the port if \code{run-application}
+created it, and return \code{nil}.  If \code{port} is \code{nil}, a
+port is made by calling \code{make-port} with the argument
+\code{:default}.  An error is signaled if the application is already
+running.
 
 During the call, \code{*application*}, \code{*port*},
 \code{*key-handler*}, \code{*button-handler*},
 \code{clim3-ext:*input-context*}, and \code{clim3-ext:*command-table*}
 are bound.  A \cl{} \code{cl:abort} restart abandons the current
 iteration of the command loop.
+
+When \code{connection-lost} is signaled for a window of the
+application, \code{exit-application} is called once, and
+\code{run-application} then returns even if \code{exit-application}
+returns normally.  If the connection is lost while the window is being
+opened, \code{run-application} can signal an error instead.
 
 If \code{new-process} is \emph{true}, the application is run in a new
 thread, and that thread is returned immediately.

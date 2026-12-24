@@ -173,6 +173,7 @@
     (:text clim3-demo-text:text)
     (:transcript clim3-demo-transcript:transcript)
     (:events clim3-demo-events:events)
+    (:presentations clim3-demo-presentations:presentations)
     (:calculator clim3-demo-calculator:calculator)
     (:fifteen clim3-demo-fifteen:fifteen)
     (:pegs clim3-demo-pegs:pegs)
