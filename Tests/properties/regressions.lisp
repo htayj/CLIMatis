@@ -573,3 +573,18 @@
 
 (define-regression gadgets.the-bar-of-a-slider-is-visible.next-to-a-label
   gadgets.the-bar-of-a-slider-is-visible :horizontal "x" 200 200)
+
+(define-regression gadgets.a-slider-tells-its-client.press-while-disabled
+  gadgets.a-slider-tells-its-client 1 :horizontal nil
+  ((:enable nil) (:press 100) (:enable t) (:key :right) (:move 20) (:release)))
+
+(define-regression gadgets.a-slider-tells-its-client.press-outside
+  gadgets.a-slider-tells-its-client nil :horizontal nil
+  ((:resize 60) (:press 60) (:key :right)))
+
+(define-regression tables.rows-contain-their-cells.high-table
+  tables.rows-contain-their-cells (10 12 5 14 11 15) (1) nil 0 5 ((0 60)))
+
+(define-regression gadgets.a-slider-tells-its-client.set-to-the-dragged-value
+  gadgets.a-slider-tells-its-client 1 :horizontal nil
+  ((:press-bar 0) (:move 73) (:set 5) (:enable nil) (:release)))

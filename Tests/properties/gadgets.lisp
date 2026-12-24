@@ -232,7 +232,11 @@
          (slider nil)
          ;; The value that the client has set or has been told last.
          (known 0)
-         (down-p nil))
+         (down-p nil)
+         (size 200)
+         ;; True if the button was pressed inside the slider while it was
+         ;; active.
+         (held-p nil))
     (flet ((tell (kind)
              (lambda (gadget value)
                (holds (eq gadget slider))
@@ -248,6 +252,7 @@
         (setf told '())
         (let ((before (clim3-gadgets:value slider))
               (was-down-p down-p)
+              (was-held-p held-p)
               (active-p (clim3-gadgets:active-p slider)))
           (destructuring-bind (kind &optional argument) operation
             (flet ((move (along)
@@ -268,21 +273,25 @@
                   (:press-bar
                    (unless down-p
                      (move (+ argument (bar-in-window)))
-                     (setf down-p t)
+                     (setf down-p t
+                           held-p active-p)
                      (clim3-framebuffer:handle-button-press entry 1 0)
                      (holds (null told))))
                   (:press
                    (unless down-p
                      (move argument)
-                     (setf down-p t)
+                     (setf down-p t
+                           held-p (and active-p (< argument size)))
                      (clim3-framebuffer:handle-button-press entry 1 0)))
                   (:move (move argument))
                   (:release
                    (when down-p
-                     (setf down-p nil)
+                     (setf down-p nil
+                           held-p nil)
                      (clim3-framebuffer:handle-button-release entry 1 0)))
                   (:lose
-                   (setf down-p nil)
+                   (setf down-p nil
+                         held-p nil)
                    (clim3-framebuffer:handle-focus-out entry))
                   (:key
                    (clim3:focus slider)
@@ -290,7 +299,8 @@
                   (:set (setf (clim3-gadgets:value slider) argument
                               known argument))
                   (:enable (setf (clim3-gadgets:enabled-p slider) argument))
-                  (:resize (set-test-entry-size entry argument argument)))))
+                  (:resize (setf size argument)
+                   (set-test-entry-size entry argument argument)))))
             (let ((after (clim3-gadgets:value slider))
                   (changes (remove :drag told :key #'first)))
               (holds (<= (length told) 1))
@@ -305,7 +315,7 @@
                 (holds (eq (null told) (= before after)))
                 (holds (null changes)))
               (when changes
-                (holds (not (and was-down-p down-p)))
+                (holds (not (and was-held-p held-p)))
                 (setf known (second (first changes))))
               (when (and was-down-p (member kind '(:release :lose)))
                 (classify (if changes :committed :not-committed)))

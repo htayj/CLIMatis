@@ -213,9 +213,10 @@
      (header-p (gen-boolean))
      (skipped (gen-integer-in 0 6))
      (spacing (gen-integer-in 0 6))
-     (positions (list (tuple (gen-integer-in 0 80) (gen-integer-in 0 90)))))
+     (positions (list (tuple (gen-integer-in 0 109) (gen-integer-in 0 129)))))
     (:suite :clim3.properties.tables)
-  (with-connected-zone (root port entry '(:empty) 80 90)
+  ;; The largest table fits, so that the rows have their natural sizes.
+  (with-connected-zone (root port entry '(:empty) 110 130)
     (let* ((rows (loop for height in heights
                        for row from 0
                        collect (loop for width in widths

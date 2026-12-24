@@ -22,6 +22,9 @@
    (%value-before :initform nil :accessor value-before)
    ;; The value that dragging has given the slider most recently.
    (%dragged-value :initform nil :accessor dragged-value)
+   ;; The value that the slider gets back if the client is not told about
+   ;; the one that dragging has given it.
+   (%client-value :initform nil :accessor client-value)
    (%position-before :initform nil :accessor position-before)))
 
 ;;; Return the bar, the zone behind it, and the size of both across the
@@ -117,6 +120,9 @@
 (defmethod (setf value) :before (new-value (slider slider))
   (check-slider-value slider new-value))
 
+(defmethod (setf value) :after (new-value (slider slider))
+  (setf (client-value slider) new-value))
+
 (defparameter *slider-length* 120)
 
 ;;; Return a zone that keeps the size of ZONE across the track, with ZONE
@@ -188,6 +194,7 @@
 (defmethod start-dragging ((slider slider) position)
   (setf (value-before slider) (value slider))
   (setf (dragged-value slider) (value slider))
+  (setf (client-value slider) (value slider))
   (setf (position-before slider) position))
 
 ;;; If the client has set the value while the user was dragging, then that
@@ -204,7 +211,9 @@
 		       (value-before slider)
 		       (value-of-position slider position (travel slider)))))
     (unless (= new-value (value slider))
-      (setf (value slider) new-value)
+      (let ((client-value (client-value slider)))
+	(setf (value slider) new-value)
+	(setf (client-value slider) client-value))
       (setf (dragged-value slider) new-value)
       (value-dragged slider new-value))))
 
@@ -222,7 +231,7 @@
     (unless (= new-value value-before)
       (if (and (active-p slider) (in-window-p slider))
 	  (value-changed slider new-value)
-	  (setf (value slider) value-before)))))
+	  (setf (value slider) (client-value slider))))))
 
 ;;; The bar moves so that its center is under the pointer, and it can be
 ;;; dragged from there.
