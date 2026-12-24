@@ -130,6 +130,22 @@
 	     (declare (ignore demo))
 	     (list (click-action action)))))
 
+;;; Return an event that drags the bar of a control by DISTANCE pixels.
+;;; FIND is called with the demo and returns the control.
+(defun drag-bar-event (find distance &key (release-p t))
+  `(:call ,(lambda (demo)
+	     (let* ((control (funcall find demo))
+		    (there (rest (click-on
+				  (clim3:children
+				   (clim3-gadgets:track control))))))
+	       (destructuring-bind (hpos vpos) there
+		 `((:move ,hpos ,vpos)
+		   (:press 1)
+		   ,(if (eq (clim3-gadgets:orientation control) :vertical)
+			`(:move ,hpos ,(+ vpos distance))
+			`(:move ,(+ hpos distance) ,vpos))
+		   ,@(if release-p '((:release 1)) '())))))))
+
 ;;; Return the vertical position in the window of the last row, relative
 ;;; to the position for which it touches the bottom of the view.
 (defun last-row-distance (demo)
@@ -155,6 +171,45 @@
 		   (and (typep zone 'clim3:action)
 			(eq (clim3:action zone) 'clim3-demo:jump-to-bottom)))))
 
+(defun follow-scrollbar (demo)
+  (declare (ignore demo))
+  (first (find-zones-if
+	  (lambda (zone) (typep zone 'clim3-gadgets:draggable-scrollbar)))))
+
+;;; Check that the bar can be dragged while rows arrive: up locks the
+;;; view, and down to the end follows again.  Each event of ARRIVALS adds
+;;; rows.
+(defun check-bar-of-follower (name arrivals)
+  (let ((position nil))
+    (flet ((check-following (expected)
+	     (check (lambda (demo)
+		      (is (eq expected (clim3-demo:following-p
+					(clim3-demo:follower demo)))))))
+	   (check-position (function)
+	     (check (lambda (demo)
+		      (funcall function
+			       (clim3-ext:scroll-position
+				(clim3-demo:follower demo) :vertical))))))
+      (run-script
+       name
+       `(,@arrivals ,@arrivals
+	 ,(check-following t)
+	 ,(drag-bar-event #'follow-scrollbar -60 :release-p nil)
+	 ,(check-following nil)
+	 ,(check-position (lambda (new) (setf position new)))
+	 ,@arrivals
+	 (:snapshot "bar-held")
+	 ,(check-following nil)
+	 ,(check-position (lambda (new) (is (= position new))))
+	 (:move 880 2000)
+	 ,(check-following t)
+	 ,@arrivals
+	 (:release 1)
+	 ,@arrivals
+	 (:snapshot "bar-at-the-end")
+	 ,(check-following t)
+	 ,(check (lambda (demo) (is (= 0 (last-row-distance demo))))))))))
+
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
 ;;; Suites.  There is one for the application itself and one for each
@@ -173,6 +228,7 @@
     (:text clim3-demo-text:text)
     (:transcript clim3-demo-transcript:transcript)
     (:events clim3-demo-events:events)
+    (:gadgets clim3-demo-gadgets:gadgets)
     (:calculator clim3-demo-calculator:calculator)
     (:fifteen clim3-demo-fifteen:fifteen)
     (:pegs clim3-demo-pegs:pegs)

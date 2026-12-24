@@ -100,6 +100,10 @@
   (:use #:common-lisp #:clim3-demo)
   (:export #:events))
 
+(defpackage #:clim3-demo-gadgets
+  (:use #:common-lisp #:clim3-demo)
+  (:export #:gadgets))
+
 (defpackage #:clim3-demo-calculator
   (:use #:common-lisp #:clim3-demo)
   (:export #:calculator))

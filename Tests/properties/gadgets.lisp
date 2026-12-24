@@ -317,3 +317,20 @@
                     (clim3-gadgets::position-of-value
                      slider (clim3-gadgets:value slider)
                      (connected-slider-travel slider)))))))))
+
+;;; The bar can be seen, however large the slider is and whatever is next
+;;; to it, so that the window looks different when the value does.
+(defproperty gadgets.the-bar-of-a-slider-is-visible
+    ((orientation (gen-member :horizontal :vertical))
+     (label (gen-member nil "x" "A longer label"))
+     (width (gen-integer-in 150 300))
+     (height (gen-integer-in 150 300)))
+    (:suite :clim3.properties.gadgets)
+  (let ((slider (clim3-gadgets:slider :min 0 :max 1 :label label
+                                      :orientation orientation)))
+    (with-window (entry slider width height)
+      (let ((before (copy-pixels entry)))
+        (setf (clim3-gadgets:value slider) 1)
+        (clim3-framebuffer:update-entry entry)
+        (holds (not (equalp before
+                            (clim3-framebuffer:pixel-array entry))))))))

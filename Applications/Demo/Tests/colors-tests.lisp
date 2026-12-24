@@ -160,3 +160,27 @@
 				      zone)))
 	     (is (plusp (count-pixels (current-frame) #xffffff zone)))))
 	 nil)))))
+
+;;; The mixture follows the bar, and the level remains when the button is
+;;; released.
+(test colors-mixer-sliders
+  (loop for (component) in clim3-demo-colors::*components*
+	do (let ((component component))
+	     (flet ((find-slider (demo)
+		      (second (assoc component
+				     (clim3-demo-colors::mixer-parts demo))))
+		    (check-level (level)
+		      (check (lambda (demo)
+			       (is (= level (getf (clim3-demo-colors::levels demo)
+						  component)))
+			       (check-colors-mixture demo)))))
+	       (run-script 'clim3-demo-colors:colors
+			   `(,(drag-bar-event #'find-slider -1000 :release-p nil)
+			     ,(check-level 0)
+			     (:snapshot "slider")
+			     (:release 1)
+			     ,(check-level 0)
+			     ,(drag-bar-event #'find-slider 1000)
+			     ,(check-level 10)
+			     (:key :left)
+			     ,(check-level 9)))))))

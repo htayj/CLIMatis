@@ -570,3 +570,6 @@
   ((:move 50) (:rows 600 5) (:end) (:rows 600 2)))
 (define-regression path.containment-agrees-with-the-pixels.no-width
   path.containment-agrees-with-the-pixels ((:arc 2 2 0 3 -4 0)) :nonzero)
+
+(define-regression gadgets.the-bar-of-a-slider-is-visible.next-to-a-label
+  gadgets.the-bar-of-a-slider-is-visible :horizontal "x" 200 200)

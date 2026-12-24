@@ -218,3 +218,43 @@
 			  (:key #\d) (:key #\d) (:key #\d) (:key #\d))
 	   collect event
 	   collect (check-offsets)))))
+
+(defun find-scrollbar (orientation)
+  (first (find-zones-if
+	  (lambda (zone)
+	    (and (typep zone 'clim3-gadgets:draggable-scrollbar)
+		 (eq (clim3-gadgets:orientation zone) orientation))))))
+
+;;; The bars can be dragged to both ends, and the wheel works on them.
+(test scrolling.bars
+  (flet ((drag (orientation distance)
+	   (drag-bar-event (lambda (demo)
+			     (declare (ignore demo))
+			     (find-scrollbar orientation))
+			   distance))
+	 (check-position (orientation function)
+	   (check (lambda (demo)
+		    (let ((scroller (clim3-demo-scrolling::scroller demo)))
+		      (is (= (funcall function scroller)
+			     (clim3-ext:scroll-position
+			      scroller orientation))))))))
+    (run-script
+     'clim3-demo-scrolling:scrolling
+     (with-scroll-checks
+       (list (drag :vertical 1000)
+	     (check-position :vertical
+			     (lambda (scroller)
+			       (clim3-ext:scroll-limit scroller :vertical)))
+	     (drag :vertical -1000)
+	     (check-top-row 0)
+	     ;; The pointer has left the scrollbar.
+	     `(:call ,(lambda (demo)
+			(declare (ignore demo))
+			(list (list* :move (rest (click-on (find-scrollbar
+							    :vertical)))))))
+	     '(:press 5)
+	     (check-top-row 3)
+	     (drag :horizontal 10)
+	     (check-top-row 3)
+	     (drag :horizontal -1000)
+	     (check-position :horizontal (constantly 0)))))))

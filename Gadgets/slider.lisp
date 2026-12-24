@@ -119,6 +119,13 @@
 
 (defparameter *slider-length* 120)
 
+;;; Return a zone that keeps the size of ZONE across the track, with ZONE
+;;; in the middle, when something larger is next to the slider.
+(defun center-across (zone horizontal-p)
+  (if horizontal-p
+      (clim3:vsnug (clim3:vbox* (clim3:sponge) zone (clim3:sponge)))
+      (clim3:hsnug (clim3:hbox* (clim3:sponge) zone (clim3:sponge)))))
+
 (defmethod initialize-instance :after ((slider slider) &key label)
   (check-slider-value slider (slot-value slider '%value))
   (multiple-value-bind (bar ditch thickness) (slider-parts slider)
@@ -127,13 +134,15 @@
       (setf (track slider) track)
       (setf (clim3:depth ditch) 100)
       (let* ((pile (clim3:pile* track ditch))
-	     (zone (clim3:border
-		    2
-		    (if horizontal-p
-			(clim3:hframe 0 *slider-length* nil
-				      (clim3:vbrick thickness pile))
-			(clim3:vframe 0 *slider-length* nil
-				      (clim3:hbrick thickness pile))))))
+	     (zone (center-across
+		    (clim3:border
+		     2
+		     (if horizontal-p
+			 (clim3:hframe 0 *slider-length* nil
+				       (clim3:vbrick thickness pile))
+			 (clim3:vframe 0 *slider-length* nil
+				       (clim3:hbrick thickness pile))))
+		    horizontal-p)))
 	(setf (content slider)
 	      (if (null label)
 		  zone
