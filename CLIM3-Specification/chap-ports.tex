@@ -105,6 +105,24 @@ Return the zone that has keyboard focus in the window with root zone
 
 Return \emph{true} if \code{port} has been destroyed.
 
+\Defgeneric {clim3-ext:set-text-input} {port window kind area}
+
+Called when what the window with the root zone \code{window} wants has
+changed.  \code{kind} is what \code{accepts-text-p} returned, or \code{nil} if
+no text is wanted.  \code{area} is \code{nil} or a list of the position, the
+width, and the height of the caret, which are integers in units of the root
+zone.  The default method does nothing.
+
+\Defgeneric {clim3-ext:cancel-composition} {port window}
+
+Make the input method forget the text that it is composing.  The default
+method does nothing.
+
+\Defgeneric {clim3-ext:window-focused-p} {port root}
+
+Return \emph{true} if the window with the root zone \code{root} has the
+keyboard.  \code{port} is \code{nil} if there is no window.
+
 \section{Registering a backend}
 \label{sec-ports-registering}
 
@@ -310,7 +328,7 @@ Offer a \code{scroll-event}; if unhandled, translate integer steps
 \code{*button-handler*}.
 
 \Defun {clim3-framebuffer:handle-key-press} {entry key-code modifiers \newline
-  \key repeat-p}
+  \key repeat-p text-follows-p}
 
 \Defun {clim3-framebuffer:handle-key-release} {entry key-code \newline
   modifiers}
@@ -318,6 +336,19 @@ Offer a \code{scroll-event}; if unhandled, translate integer steps
 Consume a press that aborts capture and its repeats.  Otherwise try
 the focus path, \code{Tab}/\code{Shift+Tab} traversal,
 \code{*application*}, then \code{*key-handler*}.
+
+If \code{text-follows-p} is true, suppress a press for a graphic
+character with no modifiers other than Shift or Lock.  The backend
+reports the resulting text separately.
+
+\Defun {clim3-framebuffer:handle-text-input} {entry text}
+
+\Defun {clim3-framebuffer:handle-composition} {entry text cursor}
+
+Offer the committed text or the current composition along the focus
+path \seesec{sec-input-text}.  If no zone handles the committed text,
+call \code{handle-key-press} for each character with its character code
+and no modifiers.
 
 \Defun {clim3-framebuffer:handle-resize} {entry width height \newline
   \optional scale}

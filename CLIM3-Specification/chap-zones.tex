@@ -732,6 +732,13 @@ Return the child zone at \code{position} in \code{tree}.  The value
 of \code{position} must be between $0$ and $N-1$, where $N$ is the
 number of children in \code{tree}.
 
+\Defun {zone-index} {zone}
+
+Return the position of \code{zone} in the innermost tree that contains it.
+\code{find-zone} returns \code{zone} for this position.  This takes a time
+proportional to the logarithm of the number of zones.  An error is signaled if
+\code{zone} is not in a tree.
+
 \Defgeneric {delete-zone} {tree position}
 
 Delete the child zone at \code{position} in \code{tree} and set its

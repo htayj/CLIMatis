@@ -91,6 +91,78 @@ that are now from \textit{start} to \textit{new-end}, where the ends
 are exclusive.  All other lines are the same string objects as before.
 Return \code{nil} if nothing was modified.
 
+\Defun {clim3-edit:make-one-line-buffer} {\optional (string "")}
+
+Return a buffer that always has one line.  Newlines at the ends of a text that
+is inserted are dropped, and each sequence of newlines in between becomes one
+space.
+
+\Defgeneric {clim3-edit:one-line-p} {buffer}
+
+Return \emph{true} if \code{buffer} was made by
+\code{make-one-line-buffer}.
+
+\Defun {clim3-edit:position-index} {buffer position}
+
+\Defun {clim3-edit:index-position} {buffer index}
+
+Convert between a position and an index into the string that
+\code{buffer-string} returns.
+
+\Defun {clim3-edit:word-bounds} {buffer position}
+
+Return the positions of the start and the end of the word, of the space, or of
+the other character at \code{position} as two values.
+
+\Defun {clim3-edit:changed-p} {buffer}
+
+Return \emph{true} if \code{take-changes} would report anything.
+
+\Defvar {clim3-edit:*read-only-p*}
+
+While this is \emph{true}, a command that tries to modify a buffer signals the
+event \code{:read-only} and does nothing more.
+
+\subsection{Undoing}
+
+The history of a buffer consists of steps.  What one command does is a step.
+Consecutive insertions form one step until a non-space character
+follows whitespace.  Consecutive character deletions form one step.  Modifying a buffer drops the steps that were undone.  At least the
+last 1000 steps are kept.
+
+\Defun {clim3-edit:undo} {buffer \optional (count 1)}
+
+\Defun {clim3-edit:redo} {buffer \optional (count 1)}
+
+Commands that undo steps, and that do them again.  They restore the point,
+too.  If there is nothing to do, they signal the event
+\code{:nothing-to-undo} or \code{:nothing-to-redo}.
+
+\Defmacro {clim3-edit:with-edit-step} {(buffer \key amend-p) \body body}
+
+\Defun {clim3-edit:call-as-step} {function buffer \key amend-p}
+
+Make the modifications during \code{body}, or by \code{function}, one step, or
+a part of the step in progress if there is one.  If \code{amend-p} is
+\emph{true}, they become a part of the last step.
+
+\Defun {clim3-edit:forget-history} {buffer}
+
+Drop all steps.
+
+\Defun {clim3-edit:type-string} {buffer string}
+
+Insert \code{string} at the point as if the user had typed it.
+
+\Defun {clim3-edit:call-as-command} {function buffer}
+
+Call \code{function} without arguments as an edit command on \code{buffer}.
+
+\Defun {clim3-edit:end-command-sequence} {buffer}
+
+Make the next command one that does not continue what the previous ones have
+done.  A program calls this function when it has moved the point itself.
+
 \section{Edit commands}
 
 \Defmacro {clim3-edit:define-edit-command} {name (buffer count) \newline
@@ -119,7 +191,9 @@ Signal a \code{clim3-edit:edit-event} condition for \code{buffer} and
 
 Return \code{:beginning-of-buffer}, \code{:end-of-buffer},
 \code{:no-mark}, \code{:nothing-to-yank},
-\code{:nothing-to-transpose}, or \code{:activate}.
+\code{:nothing-to-transpose}, \code{:beginning-of-line},
+\code{:read-only}, \code{:nothing-to-undo}, \code{:nothing-to-redo},
+\code{:not-handled}, or \code{:activate}.
 
 \Defgeneric {clim3-edit:event-buffer} {edit-event}
 
@@ -141,6 +215,28 @@ The predefined edit commands (all exported from \code{clim3-edit}) are
 \code{transpose-chars}, \code{set-mark},
 \code{exchange-point-and-mark}, \code{select-all}, \code{self-insert},
 \code{newline}, and \code{activate}.
+
+\Defun {clim3-edit:backward-kill-line} {buffer \optional (count 1)}
+
+Kill the text from the beginning of the line to the point.  The count
+is ignored.  At the beginning of the line signal \code{:beginning-of-line}.
+
+\Defun {clim3-edit:put-mark} {buffer position}
+
+Set the mark at \code{position}, creating it if necessary.
+
+\Defvar {clim3-edit:*keystroke*}
+
+The keystroke bound by \code{execute-keystroke} for the duration of the
+command.  Its first element gives \code{self-insert} the character to insert.
+
+\Defgeneric {clim3-edit:command-kind} {buffer}
+
+\Defgeneric {clim3-edit:previous-command-kind} {buffer}
+
+At the start of a command, the current kind becomes the previous kind
+and the current kind is cleared.  A command can set its kind with
+\code{setf}, for example to \code{:kill} to accumulate consecutive kills.
 
 \section{Edit tables}
 

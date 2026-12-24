@@ -37,8 +37,6 @@ been established, so they might not be possible or practical.
 
 \item Signal \code{close-requested} in the CLX backend.
 
-\item Support input methods and dead keys in the SDL backend.
-
 \item Investigate the possibility of using the MOP to verify that when
   a zone class is finalized, it has a good selection of superclasses,
   so that it reacts to the notification protocols in appropriate ways.
@@ -106,10 +104,8 @@ ordinary applications can not be written.
 \subsection{Input}
 
 \begin{itemize}
-\item \emph{Essential.}  Interactive text input zones and gadgets: an
-  input-editing stream/zone, a text field, and a text editor gadget
-  (the headless editing core now exists in \code{clim3-edit}
-  \seechap{chap-editing}).
+\item \emph{Essential.}  An input-editing stream.  For text fields and
+  editors \seesec{sec-gadgets-text}.
 \end{itemize}
 
 \subsection{Presentations and commands}
@@ -148,6 +144,6 @@ ordinary applications can not be written.
 \subsection{Gadgets}
 
 \begin{itemize}
-\item \emph{Essential.}  An option pane, a text field and a text editor.
+\item \emph{Essential.}  An option pane.
 \end{itemize}
 

@@ -138,8 +138,8 @@ uncaptured button press or release is
 given to \code{*button-handler*}; an unhandled \code{scroll-event} is
 translated into button $4$--$7$ presses and releases (capped at $20$
 steps) on \code{*button-handler*}; an unhandled \code{motion-event} is
-ignored.  Unless consumed to abort capture, keys follow the focus path, then
-checked for \code{Tab}/\code{Shift+Tab} focus movement, then offered
+ignored.  Unless consumed to abort capture, keys follow the focus path,
+are checked for \code{Tab}/\code{Shift+Tab} focus movement, then offered
 to \code{*application*}, and finally given to \code{*key-handler*}.
 
 \Defun {event-position} {event zone}
@@ -295,8 +295,24 @@ that contained it and that is still in the window.
 
 \Defclass {focusable}
 
-A mixin class for zones that can have the focus.  The gesture
-\code{:select} on such a zone gives it the focus.
+A mixin class for zones that can have the focus.  A press that
+\code{clim3-ext:press-gives-focus-p} accepts gives the zone the focus.
+
+\Defgeneric {accepts-focus-p} {zone}
+
+Return \emph{true} if \code{zone}, which is focusable, can be given the
+focus now.  The default method returns \emph{true}, and the method on
+gadgets returns \emph{true} unless the gadget is dimmed.  \code{focus}
+refuses other zones, and \code{focus-next} and \code{focus-previous} skip
+them.  A zone that has the focus keeps it when this function starts to
+return \emph{false}.
+
+\Defgeneric {clim3-ext:press-gives-focus-p} {zone event}
+
+Return \emph{true} if the button press \code{event} gives the focus to
+\code{zone}.  The method on \code{focusable} returns \emph{true} if
+\code{event} matches the gesture \code{:select} and \code{zone} accepts the
+focus.
 
 \Defun {focus} {zone}
 
@@ -323,6 +339,56 @@ combination is \code{progn}.
 Move the focus to the next or the previous focusable zone in
 \code{root}, returning the newly focused zone or \code{nil} if there
 is none.
+
+\section{Text input}
+\label{sec-input-text}
+
+The text that the user types is not the same as the keys that are pressed.
+A dead key gives nothing until the next key is pressed, and an input method
+can compose a text from many keys.
+
+\Defgeneric {accepts-text-p} {zone}
+
+Return \emph{true} if \code{zone} wants text now.  The value \code{:hidden}
+requests hidden text input from the backend.  The default method returns \code{nil}.  The function is called
+for the zone that has the focus each time the display is updated.
+
+\Defclass {text-input-event}
+
+The user has typed a text.
+
+\Defclass {composition-event}
+
+An input method is composing a text, which can still change.  An empty text
+means that this has ended.  If the text was accepted, a
+\code{text-input-event} follows.
+
+\Definitarg {:text}
+
+\Definitarg {:cursor}
+
+\Defgeneric {event-text} {event}
+
+\Defgeneric {event-cursor} {event}
+
+Both events carry a string.  Only a \code{composition-event} accepts
+\code{:cursor} and has an \code{event-cursor} method.  The cursor is the
+number of characters before the caret, or \code{nil} if there is no caret.
+
+These events are offered to the same zones as key events.  A port that makes
+them does not offer the press of a key that only stands for a character while
+text is wanted.  A port that does not make them offers every key press, so a
+zone that accepts text must handle both.  If no zone handles a
+\code{text-input-event}, then a key press for each of its characters is
+offered.
+
+The SDL port makes these events.  The CLX port does not.
+
+\Defgeneric {text-cursor-area} {zone}
+
+Return the position relative to \code{zone}, the width, and the height of the
+place where the next character goes, as four values.  The window of an input
+method is placed there.  The default method returns the area of the zone.
 
 \section{Gestures}
 \label{sec-input-gestures}
@@ -376,7 +442,8 @@ The standard gestures are \code{:select}, \code{:describe},
 \code{:abort}, \code{:help}, \code{:complete}, \code{:possibilities},
 \code{:clear-input}, \code{:newline}, \code{:cut}, \code{:copy}, and
 \code{:paste}.  Loading the gadgets also defines \code{:select-also}
-(Control and button 1) and \code{:select-range} (Shift and button 1).
+(Control and button 1) and both \code{:select-range} and
+\code{:extend-selection} (Shift and button 1).
 
 \section{Timers}
 \label{sec-input-timers}

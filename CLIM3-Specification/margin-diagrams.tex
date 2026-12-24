@@ -845,6 +845,7 @@
      \qquad\quad$\vdash$ \texttt{wrap} (depth 100, highlight)\\
      \quad$\vdash$ \texttt{raise} (bevel)\\
      \quad$\vdash$ \texttt{opaque} base (depth 100)\\
+     \quad$\vdash$ \texttt{focus-mark}\\
      \quad$\vdash$ \texttt{cover} (dimming)};
 
   % Right: butcon
@@ -852,9 +853,17 @@
     {\textbf{\texttt{butcon}} (\texttt{pile}+\texttt{action})\\
      \quad$\vdash$ \texttt{center} $\to$ \texttt{border} ($t_{\textrm{raise}}$) $\to$ \textit{label}\\
      \quad$\vdash$ \texttt{wrap} (depth 100, highlight)\\
-     \quad$\vdash$ \texttt{opaque} base (depth 100)\\
+     \quad$\vdash$ \texttt{opaque} base (depth 101)\\
+     \quad$\vdash$ \texttt{focus-mark}\\
      \quad$\vdash$ \texttt{cover} (dimming)};
 \end{tikzpicture}%
+}}
+
+\newcommand{\mfigDemoFields}[1][0pt]{%
+\marginshot[#1]{Text Fields and Editor}{%
+  The age field uses \texttt{wrong-range} to underline the letter
+  between two digits.  The editor on the right scrolls in both directions.}{%
+  figures/fields-error.png%
 }}
 
 \newcommand{\mfigBordersLabels}[1][0pt]{%
@@ -1046,7 +1055,9 @@
 \marginfig[#1]{Decoded \texttt{event} Class Hierarchy}{%
   Every event carries \texttt{event-window} and \texttt{event-timestamp}.
   Subclasses expose decoded, backend-independent fields for keys, pointer
-  buttons/scroll/motion, capture loss, timers, and windows.}{%
+  buttons/scroll/motion, capture loss, timers, and windows.
+  Two more direct subclasses carry text: \texttt{text-input-event}
+  and \texttt{composition-event}.}{%
 \begin{tikzpicture}[scale=0.89]
   \node[mnode, minimum width=5.1cm, font=\ttfamily\fontsize{5.3}{6.2}\selectfont\bfseries] (ev) at (2.6, 3.15)
     {event {\normalfont\sffamily\fontsize{4.8}{5.5}\selectfont(\texttt{event-window}, \texttt{event-timestamp})}};
@@ -1093,7 +1104,7 @@
 
   \node[mnode, text width=5.2cm, align=left, font=\sffamily\fontsize{4.9}{5.9}\selectfont] (foc) at (2.6, 1.75)
     {\textbf{Keyboard Focus} (\texttt{focusable}, \texttt{focus}, \texttt{focused-zone})\\
-     \texttt{:select} focuses; \texttt{Tab}/\texttt{Shift+Tab} cycle \texttt{focus-next}/\texttt{previous}\\
+     \texttt{press-gives-focus-p}; Tab and Shift+Tab cycle eligible zones\\
      \texttt{focus-gained} / \texttt{focus-lost} (\texttt{progn}); fallback to ancestor on removal};
 
   \node[msage, text width=5.2cm, align=left, font=\sffamily\fontsize{4.9}{5.9}\selectfont] (ges) at (2.6, 0.52)
@@ -1802,8 +1813,8 @@
   \node[msage, text width=2.05cm, align=left, font=\sffamily\fontsize{4.8}{5.9}\selectfont] (lch) at (1.05, 1.72)
     {\textbf{\texttt{launcher} view}\\
      5 groups of demos\\
-     \texttt{:layout} 3 $\cdot$ \texttt{:graphics} 5\\
-     \texttt{:input} 3 $\cdot$ \texttt{:games} 2\\
+     \texttt{:layout} 3 $\cdot$ \texttt{:graphics} 7\\
+     \texttt{:input} 5 $\cdot$ \texttt{:games} 2\\
      \texttt{:live} 2 $\cdot$ \texttt{q}/Quit $\to$ exit};
 
   \node[mwarm, text width=2.05cm, align=left, font=\sffamily\fontsize{4.8}{5.9}\selectfont] (dm) at (4.25, 1.72)
@@ -1881,9 +1892,9 @@
   \node[mred, text width=5.15cm, align=left, font=\sffamily\fontsize{5.3}{6.5}\selectfont] (e)
     {\textbf{4 Remaining Essential Gaps}\\
      1. Stream margins and arbitrary cursor positioning\\
-     2. Text input UI zones/gadgets (above \texttt{clim3-edit})\\
+     2. Input-editing streams\\
      3. Declarative frames (\texttt{define-application-frame})\\
-     4. Option pane, text field and text editor};
+     4. Option pane};
 
   \node[mplain, text width=5.1cm, align=left, font=\sffamily\fontsize{5.4}{6.5}\selectfont, below=0.18cm of e] (s)
     {\textbf{Secondary / Deferred}\\

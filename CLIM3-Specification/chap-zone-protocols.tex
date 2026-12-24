@@ -431,6 +431,10 @@ the depth really belongs to the parent of the zone, because it
 determines the order in which the parent traverses its children.  A
 child with a smaller depth is on top of a child with a greater depth.
 
+Of the children with the same depth, the one that comes first in the list of
+children is on top.  This order is the same for painting and for finding the
+zone at the position of the pointer.
+
 \Defgeneric {(setf depth)} {new-depth zone}
 
 Set the depth of the zone.  This is the function that is normally used
@@ -680,6 +684,10 @@ This class should be mixed into any compound zone for which the order
 of the children is of no importance.  This is the case for layout
 zones the children of which do not overlap, such as the \code{hbox}
 and \code{vbox} zones, and for layout zones with at most one child.
+
+The children of an instance of this class must not overlap.  Which one is on
+top is not specified if they do, and painting and the pointer can disagree
+about it.
 
 When an instance of this class receives a notification that the depth
 of some child has changed, it ignores the notification.  Furthermore,
