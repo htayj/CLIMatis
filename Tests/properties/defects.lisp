@@ -832,6 +832,16 @@
     (declare (ignore gestures))
     (call-original zone (clim3-ext:press-gestures))))
 
+(define-planted-defect pointing.equal-depths-have-any-order
+    (:suite :clim3.properties.pointing
+     :function clim3-zone::ensure-depth-ordered-children)
+  (lambda (zone)
+    (when (null (clim3-zone::depth-ordered-children zone))
+      (let ((children '()))
+        (clim3-ext:map-over-children (lambda (child) (push child children)) zone)
+        (setf (clim3-zone::depth-ordered-children zone)
+              (sort (coerce children 'vector) #'< :key #'clim3:depth))))))
+
 (define-planted-defect pointing.only-one-method-counts
     (:suite :clim3.properties.pointing :function clim3-framebuffer::offer-press)
   (lambda (entry zones event)
@@ -1253,6 +1263,26 @@
         (call-original path filled-p line-style)
       (values left top right (if filled-p (1+ bottom) bottom)))))
 
+(define-planted-defect windows.titles-stay-the-same
+    (:suite :clim3.properties.windows :function clim3-framebuffer::refresh-attributes)
+  (lambda (entry)
+    (when (equal (clim3-framebuffer::attributes entry) '(nil nil))
+      (call-original entry))))
+
+(define-planted-defect windows.a-closed-window-is-remembered
+    (:suite :clim3.properties.windows :function clim3-application::forget-window)
+  (constantly nil))
+
+(define-planted-defect windows.other-windows-end-the-application
+    (:suite :clim3.properties.windows :function clim3-application::main-window)
+  (lambda (application)
+    (first (clim3-application::windows application))))
+
+(define-planted-defect windows.a-refused-window-stays-away
+    (:suite :clim3.properties.windows :function clim3-framebuffer::reopen-entry)
+  (constantly nil))
+
+
 (define-planted-defect gadgets.disabled-gadgets-get-the-focus
     (:suite :clim3.properties.gadgets
      :method (clim3:accepts-focus-p (clim3-gadgets::focus-mixin)))
@@ -1370,6 +1400,14 @@
   (lambda (control &optional position)
     (declare (ignore position))
     (call-original control)))
+
+(define-planted-defect editors.a-smaller-view-loses-the-caret
+    (:suite :clim3.properties.editors :function clim3-gadgets::note-what-is-shown)
+  (constantly nil))
+
+(define-planted-defect editors.a-smaller-view-goes-back-to-the-caret
+    (:suite :clim3.properties.editors :function clim3-gadgets::caret-in-view-p)
+  (constantly t))
 
 (define-planted-defect fields.every-update-sets-the-value
     (:suite :clim3.properties.fields :function clim3-gadgets::take-value)
@@ -1514,6 +1552,92 @@
     (let ((words (clim3-text::arrangement paragraph)))
       (or (clim3-text::words-lines words) (call-original paragraph)))))
 
+(define-planted-defect layers.the-port-keeps-a-closed-layer
+    (:suite :clim3.properties.layers :function clim3-ext:remove-layer)
+  (lambda (window layer)
+    (setf (clim3-ext:layers window) (remove layer (clim3-ext:layers window)))
+    (setf (clim3-ext:parent layer) nil)))
+
+(define-planted-defect layers.the-focus-stays-behind-the-layer
+    (:suite :clim3.properties.layers
+     :function clim3-framebuffer::refresh-focus-layer)
+  (constantly nil))
+
+(define-planted-defect layers.drags-go-on-behind-the-layer
+    (:suite :clim3.properties.layers :function clim3-framebuffer::reachable-p)
+  (constantly t))
+
+(define-planted-defect layers.floating-zones-cover-their-anchor
+    (:suite :clim3.properties.layers :function clim3-layout::place-beside)
+  (lambda (start end size limit)
+    (declare (ignore start))
+    (max 0 (min (- limit size) end))))
+
+(define-planted-defect layers.nobody-notices-that-the-window-is-closed
+    (:suite :clim3.properties.layers :function clim3-gadgets::dismiss-later)
+  (constantly nil))
+
+(define-planted-defect menus.disabled-entries-can-be-chosen
+    (:suite :clim3.properties.menus :function clim3-gadgets::usable-p)
+  (lambda (entry)
+    (not (null entry))))
+
+(define-planted-defect menus.current-entry-is-not-scrolled-into-view
+    (:suite :clim3.properties.menus :function clim3-gadgets::show-current)
+  (lambda (panel entry)
+    (setf (clim3-gadgets::current panel) entry)))
+
+(define-planted-defect menus.submenus-stay-open
+    (:suite :clim3.properties.menus :function clim3-gadgets::close-panels-above)
+  (constantly nil))
+
+(define-planted-defect menus.the-release-of-a-button-switches-the-menu
+    (:suite :clim3.properties.menus
+     :method (clim3-gadgets::heading-event (clim3-gadgets:menu-bar t t)))
+  (lambda (bar layer event)
+    (if (typep event 'clim3:button-release-event)
+        (call-original bar layer
+                       (make-instance 'clim3:motion-event
+                         :window (clim3:event-window event)
+                         :hpos (clim3:event-hpos event)
+                         :vpos (clim3:event-vpos event)))
+        (call-original bar layer event))))
+
+(define-planted-defect modal.other-windows-are-not-blocked
+    (:suite :clim3.properties.modal :function clim3-framebuffer::input-layer)
+  (lambda (entry)
+    (let ((zone (clim3-framebuffer:zone entry)))
+      (values (if (typep zone 'clim3:window) (first (clim3-ext:layers zone)) nil)
+              nil))))
+
+(define-planted-defect modal.commands-can-be-supplied
+    (:suite :clim3.properties.modal
+     :method (clim3-gadgets:call-with-transient-layer (t t t t)))
+  (lambda (port window layer thunk)
+    (let ((context clim3-ext:*input-context*)
+          (table clim3-ext:*command-table*))
+      (call-original port window layer
+                     (lambda ()
+                       (let ((clim3-ext:*input-context* context)
+                             (clim3-ext:*command-table* table))
+                         (funcall thunk)))))))
+
+(define-planted-defect modal.drags-are-not-cancelled
+    (:suite :clim3.properties.modal
+     :method (clim3-gadgets:call-with-transient-layer (t t t t)))
+  (lambda (port window layer thunk)
+    (let ((original (fdefinition 'clim3-framebuffer::end-capture)))
+      (sb-ext:without-package-locks
+        (setf (fdefinition 'clim3-framebuffer::end-capture) (constantly nil))
+        (unwind-protect (call-original port window layer thunk)
+          (setf (fdefinition 'clim3-framebuffer::end-capture) original))))))
+
+(define-planted-defect modal.panes-keep-their-text
+    (:suite :clim3.properties.modal :function clim3-application::show-documentation)
+  (lambda (pane entries)
+    (when (null (clim3:child pane))
+      (call-original pane entries))))
+
 (define-planted-defect fields.the-caret-is-told-in-pixels
     (:suite :clim3.properties.fields :function clim3-framebuffer::wanted-text-input)
   (lambda (entry)
@@ -1521,3 +1645,66 @@
       (list kind (mapcar (lambda (size)
                            (floor (* size (clim3-framebuffer:window-scale entry))))
                          area)))))
+
+(define-planted-defect fields.other-windows-get-text-behind-a-layer
+    (:suite :clim3.properties.fields :function clim3-framebuffer::offer-text-event)
+  (lambda (entry event)
+    (clim3-framebuffer::offer-event
+     entry (clim3-framebuffer::focus-path entry) event)))
+
+(define-planted-defect modal.the-frame-stays-on-the-first-button
+    (:suite :clim3.properties.modal :function clim3-application::return-button)
+  #'first)
+
+(define-planted-defect fields.typed-text-is-no-state
+    (:suite :clim3.properties.fields :function clim3-update::state-inside-p)
+  (constantly nil))
+
+;;; Layers
+
+(define-planted-defect damage.what-a-closed-layer-covered-is-forgotten
+    (:suite :clim3.properties.damage
+     :function clim3-framebuffer::map-over-child-differences)
+  (lambda (function old new)
+    (let ((zones (mapcar #'clim3-framebuffer::skeleton-zone
+                         (clim3-framebuffer::skeleton-children new))))
+      (call-original
+       function
+       (clim3-framebuffer::make-skeleton
+        :children (remove-if (lambda (child)
+                               (let ((zone (clim3-framebuffer::skeleton-zone child)))
+                                 (and (typep zone 'clim3-ext:layer)
+                                      (not (member zone zones)))))
+                             (clim3-framebuffer::skeleton-children old)))
+       new))))
+
+(define-planted-defect damage.changes-behind-a-closed-layer-are-forgotten
+    (:suite :clim3.properties.damage
+     :function clim3-framebuffer::map-over-child-differences)
+  (lambda (function old new)
+    (let* ((zones (mapcar #'clim3-framebuffer::skeleton-zone
+                          (clim3-framebuffer::skeleton-children new)))
+           (closed (remove-if-not
+                    (lambda (child)
+                      (let ((zone (clim3-framebuffer::skeleton-zone child)))
+                        (and (typep zone 'clim3-ext:layer) (not (member zone zones)))))
+                    (clim3-framebuffer::skeleton-children old))))
+      (if (null closed)
+          (call-original function old new)
+          (dolist (child closed)
+            (clim3-framebuffer::map-over-painted-areas function child))))))
+
+(define-planted-defect damage.reopened-window-is-thought-to-show-the-pixels
+    (:suite :clim3.properties.damage :function clim3-framebuffer::reopen-entry)
+  (lambda (entry)
+    (let ((hierarchy (clim3-framebuffer::hierarchy entry)))
+      (call-original entry)
+      (setf (clim3-framebuffer::hierarchy entry) hierarchy))))
+
+(define-planted-defect damage.a-new-title-repaints-the-window
+    (:suite :clim3.properties.damage :function clim3-framebuffer::refresh-attributes)
+  (lambda (entry)
+    (let ((attributes (clim3-framebuffer::attributes entry)))
+      (call-original entry)
+      (unless (eq attributes (clim3-framebuffer::attributes entry))
+        (setf (clim3-framebuffer::hierarchy entry) nil)))))

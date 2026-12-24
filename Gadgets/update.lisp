@@ -43,6 +43,24 @@
 (defmethod clim3-ext:slot-roles append ((zone butcon))
   '((%highlight-wrap :derived)))
 
+;;; The menus are made when they are opened.
+
+(defmethod clim3-ext:slot-roles append ((zone menu-bar))
+  '((%command-table :invisible) (%headings :derived)
+    (%open-heading :derived) (%marked-heading :derived)))
+
+(defmethod clim3-ext:slot-roles append ((zone menu-heading))
+  '((%menu :invisible)))
+
+(defmethod clim3-ext:take-over ((old menu-bar) new)
+  (let ((position (or (position (marked-heading old) (headings old)) 0)))
+    (setf (headings old)
+	  (mapcar #'clim3-ext:successor (headings new)))
+    (setf (marked-heading old)
+	  (if (member (marked-heading old) (headings old))
+	      (marked-heading old)
+	      (or (nth position (headings old)) (first (headings old)))))))
+
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
 ;;; Choices.
@@ -121,7 +139,8 @@
 (defmethod clim3-ext:slot-roles append ((zone text-control))
   '((%content :derived) (%edit-table :invisible)
     (%known-value :derived) (%correctable-p :derived)
-    (%known-dimensions :derived) (%marked-range :derived) (%composition :derived)
+    (%known-dimensions :derived) (%marked-range :derived)
+    (%wrong-marks :derived) (%composition :derived)
     (%caret-on-p :derived) (%blink-timer :derived)
     (%anchor :derived) (%drag-timer :derived)))
 
@@ -140,7 +159,13 @@
   '((%control :derived)))
 
 (defmethod clim3-ext:slot-roles append ((zone text-view))
-  '((%control :derived)))
+  '((%control :derived) (%shown-before :derived)))
+
+;;; The text is in the buffer, and it is only state if the client has not
+;;; given it back as the value.
+(defmethod clim3-ext:stateful-p ((old text-control) new)
+  (or (call-next-method)
+      (string/= (value old) (or (slot-value old '%value) ""))))
 
 ;;; A value that corrects what the user has done is undone together with it.
 (defun take-value (control)

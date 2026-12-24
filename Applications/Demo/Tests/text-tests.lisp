@@ -130,6 +130,28 @@
       (list '(:key #\s) '(:key #\s) '(:key #\s) (check 240)
 	    '(:snapshot "camfer"))))))
 
+;;; The menu of styles starts at the current one.
+(test text-choose-style
+  (flet ((check-style (index)
+	   (check (lambda (demo)
+		    (let ((styles (clim3-demo-text::line-styles demo)))
+		      (is (= 4 (length styles)))
+		      (is (clim3:text-style-equal
+			   (first styles)
+			   (nth index
+				(clim3-demo-text::sample-styles 14)))))))))
+    (run-script
+     'clim3-demo-text:text
+     `(,(click-event 'clim3-demo-text::choose-style)
+       (:key :down) (:key :down)
+       (:snapshot "styles")
+       (:key #\Return)
+       ,(check-style 2)
+       (:key #\c) (:key :down) (:key #\Return)
+       ,(check-style 3)
+       (:key #\c) (:key #\Esc)
+       ,(check-style 3)))))
+
 ;;; Every glyph of the fonts that the demo uses can be rendered.
 (test text-glyphs
   (loop for (foundry family face) in clim3-demo-text::*faces*

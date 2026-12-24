@@ -69,15 +69,17 @@
   (clim3:brick
    *chart-width* *chart-height*
    (clim3:pile*
+    ;; What is drawn later is on top.
     (clim3:bboard
-     (append (bars)
-	     (lines)
-	     (list (clim3:line 30 *base* (- *chart-width* 20) *base*))
-	     (loop for quarter in *quarters*
-		   for i from 0
-		   collect (clim3:at (quarter-hpos i) (+ *base* 20)
-				     (label quarter)
-				     :halign :center :valign :baseline))))
+     (reverse
+      (append (bars)
+	      (lines)
+	      (list (clim3:line 30 *base* (- *chart-width* 20) *base*))
+	      (loop for quarter in *quarters*
+		    for i from 0
+		    collect (clim3:at (quarter-hpos i) (+ *base* 20)
+				      (label quarter)
+				      :halign :center :valign :baseline)))))
     (clim3:opaque *paper*))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;

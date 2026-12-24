@@ -117,10 +117,12 @@ the event and its position in the zone."
     (:suite :clim3.properties.pointer)
   (with-connected-zone (zone port entry descriptor 80 80)
     (let ((clim3:*button-handler* (make-instance 'recording-button-handler))
-          (position nil))
+          (position nil)
+          (scrolls (zones-in 'clim3-ext:scroll-mixin zone)))
       (dolist (operation operations)
         (setf *zone-log* '())
-        (let ((class (ecase (first operation)
+        (let ((scroll-positions (mapcar #'view-position scrolls))
+              (class (ecase (first operation)
                        (:move 'clim3:motion-event)
                        (:wheel 'clim3:scroll-event)
                        (:press 'clim3:button-press-event)))
@@ -139,7 +141,10 @@ the event and its position in the zone."
                  (acceptor (and event
                                 (find-if (lambda (zone) (accepts-event-p zone event))
                                          path)))
-                 (presses (count :button-press *zone-log* :key #'first)))
+                 (presses (count :button-press *zone-log* :key #'first))
+                 (scrolled-p (and (eq class 'clim3:scroll-event)
+                                  (not (equal scroll-positions
+                                              (mapcar #'view-position scrolls))))))
             (unless (and (eq class 'clim3:motion-event) (equal previous position))
               (holds (equal (mapcar #'first offered)
                             (if acceptor
@@ -156,7 +161,7 @@ the event and its position in the zone."
                     do (holds (equal (multiple-value-list (zone-origin zone))
                                      (mapcar #'- position zone-position)))))
             (holds (= presses
-                      (cond (acceptor 0)
+                      (cond ((or acceptor scrolled-p) 0)
                             ((eq (first operation) :move) 0)
                             ((eq (first operation) :press) 1)
                             (t (+ (abs (second operation))

@@ -34,8 +34,9 @@
               thereis (and (<= left column) (< column right)
                            (<= top row) (< row bottom)))))
 
-(defun check-damage (entry before)
-  "Update the window of ENTRY, which shows BEFORE, and return what it shows then."
+(defun check-damage (entry before &optional expected-damage)
+  "Update the window of ENTRY, which shows BEFORE, and return what it shows then.
+EXPECTED-DAMAGE is :EVERYTHING, :NOTHING or NIL."
   (let* ((port (clim3-framebuffer:port entry))
          (pixels (shown-pixels entry)))
     (setf (port-damage port) '())
@@ -47,6 +48,11 @@
       (classify (cond ((eq damage :everything) :complete)
                       ((null damage) :nothing)
                       (t :partial)))
+      (ecase expected-damage
+        ((nil) nil)
+        (:nothing (holds (null damage)))
+        (:everything
+         (holds (or (eq damage :everything) (zerop (array-total-size new))))))
       (unless (equal (array-dimensions new) (array-dimensions before))
         (holds (or (eq damage :everything) (zerop (array-total-size new)))))
       (dotimes (row (array-dimension new 0))
@@ -333,6 +339,175 @@
            (dolist (operation operations)
              (apply-damage-operation entry root operation)
              (setf shown (check-damage entry shown)))))))))
+
+;;; Layers in two windows of a port. Several things can happen between two
+;;; updates, such as a layer that is closed while what is behind it changes.
+
+(define-generator gen-layer-operation () #'consp
+  (frequency
+   (3 (tuple :add))
+   (6 (tuple :float (tuple (gen-integer-in 0 24) (gen-integer-in 0 24)
+                           (gen-integer-in 0 6) (gen-integer-in 0 6))
+             (gen-boolean) (gen-member :below :right :center)
+             (tuple :brick (gen-integer-in 1 14) (gen-integer-in 1 40)
+                    (gen-crowd 0))))
+   (2 (tuple :sink (gen-natural)))
+   (2 (tuple :remove (gen-natural)))
+   (3 (tuple :scroll (gen-natural) (gen-integer-in -3 3)))
+   (6 (tuple :change (gen-small-change)))
+   (1 (tuple :resize (gen-integer-in 0 30) (gen-integer-in 0 30)))
+   (1 (tuple :scale (apply #'gen-member *damage-scales*)))
+   (2 (tuple :title (gen-window-title)))
+   (1 (tuple :icon (gen-integer-in 0 2)))
+   (1 (tuple :refuse-to-close))))
+
+(define-generator gen-layer-step () #'consp
+  (list (tuple (gen-boolean) (gen-layer-operation)) :min-length 1 :max-length 3))
+
+(defun close-and-refuse (entry)
+  "The window system closes the window of ENTRY, and the application keeps it."
+  (let ((port (clim3-framebuffer:port entry)))
+    (clim3-framebuffer:destroy-zone-entry port entry)
+    (clim3-ext:post-event port (list :closed entry))
+    (handler-bind ((clim3:close-requested
+                     (lambda (condition)
+                       (declare (ignore condition))
+                       (invoke-restart 'continue))))
+      (handle-posted-events port))))
+
+(defun apply-layer-operation (entry operation)
+  (let* ((window (clim3-framebuffer:zone entry))
+         (layers (clim3-ext:layers window)))
+    (destructuring-bind (kind &optional a b c d) operation
+      (ecase kind
+        (:add (clim3-ext:add-layer window (make-instance 'clim3-ext:layer)))
+        (:float
+         (when layers
+           (clim3-ext:float-zone
+            (first layers) (clim3-ext:fitting-scroll (build-zone d))
+            :anchor (or (and b (nth-zone (first a) (constantly t) (clim3:child window)))
+                        a)
+            :side c)))
+        (:sink
+         (let ((floating (loop for layer in layers append (clim3:children layer))))
+           (when floating
+             (let ((zone (nth (mod a (length floating)) floating)))
+               (clim3-ext:sink-zone (clim3-ext:parent zone) zone)))))
+        (:remove
+         (when layers
+           (clim3-ext:remove-layer window (nth (mod a (length layers)) layers))))
+        (:scroll
+         (let ((zone (nth-zone a (lambda (zone) (typep zone 'clim3-ext:fitting-scroll))
+                               window)))
+           (when zone
+             (clim3:scroll-by-units zone :vertical :line b))))
+        (:change (apply-damage-operation entry window a))
+        (:resize (set-test-entry-size entry a b))
+        (:scale (clim3-framebuffer:change-window-scale entry a))
+        (:title (setf (clim3:title window) a))
+        (:icon (setf (clim3:icon window) (test-icon a)))
+        (:refuse-to-close
+         (when (test-entry-alive entry)
+           (close-and-refuse entry)))))))
+
+(defun expected-layer-damage (operations)
+  (cond ((find :refuse-to-close operations :key #'first) :everything)
+        ((every (lambda (operation) (member (first operation) '(:title :icon)))
+                operations)
+         :nothing)))
+
+(defproperty damage.layers
+    ((contents (tuple (gen-crowded-zones) (gen-crowded-zones)))
+     (steps (list (gen-layer-step) :min-length 2 :max-length 30))
+     (width (gen-integer-in 1 26)) (height (gen-integer-in 1 26))
+     (scale (gen-member 1 1 1/2 3/2 2 2/3)))
+    (:suite :clim3.properties.damage)
+  (with-zone-registry ()
+    (destructuring-bind (root other-root)
+        (loop for content in contents collect (clim3:window (build-zone content)))
+      (call-with-damage-window
+       root width height scale
+       (lambda (entry)
+         (let ((port (clim3-framebuffer:port entry)))
+           (clim3:connect other-root port)
+           (let* ((other (clim3-framebuffer:find-zone-entry port other-root))
+                  (entries (list entry other)))
+             (set-test-entry-size other height width)
+             (dolist (entry entries)
+               (check-damage entry (copy-pixels entry)))
+             (dolist (step steps)
+               (loop for (other-p operation) in step
+                     do (apply-layer-operation (if other-p other entry) operation))
+               (loop for entry in entries
+                     for other-p in '(nil t)
+                     for operations = (loop for (p operation) in step
+                                            when (eq p other-p) collect operation)
+                     do (check-damage entry (copy-pixels entry)
+                                      (expected-layer-damage operations))))
+             (holds (null (test-port-problems port))))
+           (clim3:disconnect other-root port)))))))
+
+;;; Menus, with their own event loops
+
+(defmethod clim3:event-loop :around ((port damage-port))
+  (cond ((null *twin-with-menu*)
+         (call-next-method))
+        (t
+         (funcall *twin-with-menu*)
+         (throw 'away nil))))
+
+(defproperty damage.menus
+    ((operations (list (frequency (6 (gen-twin-operation))
+                                  (2 (tuple :menu (gen-twin-items)
+                                            (gen-integer-in -10 200)
+                                            (gen-integer-in -10 200))))
+                       :max-length 30))
+     (scale (gen-member 1 3/2 1/2)))
+    (:suite :clim3.properties.damage)
+  (let ((root (clim3:window (twin-content 0))))
+    (call-with-damage-window
+     root 200 200 scale
+     (lambda (entry)
+       (let ((port (clim3-framebuffer:port entry)))
+         (labels ((check ()
+                    (check-damage entry (copy-pixels entry)))
+                  (run ()
+                    (check)
+                    (loop until (null operations)
+                          do (perform (pop operations))
+                             (handle-posted-events port)
+                             (check)))
+                  (perform (operation)
+                    (destructuring-bind (kind &optional a b c) operation
+                      (ecase kind
+                        (:menu
+                         (clim3-gadgets::run-menu
+                          root (make-instance 'clim3-gadgets::menu-layer)
+                          (lambda (layer)
+                            (clim3-gadgets::open-panel
+                             layer (clim3-gadgets::parse-menu-items a)
+                             :anchor (list b c 1 1) :side :below))))
+                        (:plain
+                         (let ((layer (make-instance 'clim3-gadgets:transient-layer
+                                                     :press-dismisses-p a)))
+                           (clim3-gadgets:call-with-transient-layer
+                            port root layer
+                            (lambda ()
+                              (clim3-gadgets:show-transient-zone
+                               layer (twin-content 0) :side :center)
+                              (clim3:event-loop port)))))
+                        (:capture nil)
+                        ((:throw :error)
+                         (when (layers-in-entry entry) (throw 'away nil)))
+                        ((:move :leave :resize :content :focus-out :press :release
+                          :wheel :key)
+                         (perform-twin-operation entry operation))))
+                    (classify (if (layers-in-entry entry) :open :closed))))
+           (let ((*twin-with-menu* #'run))
+             (check)
+             (loop until (null operations)
+                   do (catch 'away (run))
+                      (check)))))))))
 
 ;;; What arrives on a real display. The window system gets some frames and not
 ;;; others, so its buffers are older than the previous update.

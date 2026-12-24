@@ -26,6 +26,7 @@
    #:request-window-size
    #:destroy-zone-entry
    #:entry-size
+   #:update-entry-attributes
    #:present
    #:present-damage
    #:add-area

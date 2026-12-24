@@ -85,12 +85,13 @@
 ;;; demos that the launcher shows.  SLOTS is a list of slot specifiers
 ;;; as for DEFCLASS.  COMMANDS is a list of names of commands to which
 ;;; BACK and QUIT are added.  KEYSTROKES is a list of elements of the
-;;; form (KEYSTROKE ACTION).  COMMANDS and KEYSTROKES are not
-;;; evaluated.  The first line of DOCUMENTATION is shown in the header
+;;; form (KEYSTROKE ACTION).  MENU is what the command table of the demo
+;;; has as its menu.  COMMANDS, KEYSTROKES, and MENU are not evaluated.
+;;; The first line of DOCUMENTATION is shown in the header
 ;;; while the demo is running.
 (defmacro define-demo (name slots
 		       &key (title (string-capitalize name)) group
-			 documentation commands keystrokes)
+			 documentation commands keystrokes menu)
   (unless (member group *groups* :key #'first)
     (error "The group ~s of the demo ~s does not exist." group name))
   `(progn
@@ -102,7 +103,8 @@
 			 :commands ',commands
 			 :inherit-from (list *common-command-table*)
 			 :keystrokes ',(loop for (keystroke action) in keystrokes
-					     collect `((,keystroke) ,action)))))
+					     collect `((,keystroke) ,action))
+			 :menu ',menu)))
        ,@(if (null documentation) '() `((:documentation ,documentation))))
      (defmethod title ((demo ,name)) ,title)
      (defmethod group ((demo ,name)) ,group)

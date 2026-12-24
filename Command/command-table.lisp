@@ -14,6 +14,14 @@
 ;;; stands for an action, or NIL.
 (defgeneric clim3:lookup-keystrokes (command-table sequence))
 
+;;; Return the shortest way to type ACTION, which is a list of keystrokes,
+;;; or NIL if there is none.
+(defgeneric clim3:action-keystrokes (command-table action))
+
+(defmethod clim3:action-keystrokes (command-table action)
+  (declare (ignore command-table action))
+  nil)
+
 ;;; Return a list of menu items.
 (defgeneric clim3:command-table-menu (command-table))
 
@@ -168,6 +176,22 @@
 	when (= length (length sequence))
 	  return result
 	while (eq result :prefix)))
+
+;;; A binding that a nearer table hides does not count.
+(defmethod clim3:action-keystrokes
+    ((command-table standard-command-table) action)
+  (let ((best nil))
+    (loop for table in (cons command-table (ancestors command-table))
+	  do (when (typep table 'standard-command-table)
+	       (loop for (sequence other-action) in (keystrokes table)
+		     do (when (and (equal action other-action)
+				   (or (null best)
+				       (< (length sequence) (length best)))
+				   (equal (clim3:lookup-keystrokes
+					   command-table sequence)
+					  action))
+			  (setf best sequence)))))
+    best))
 
 (defun copy-keystrokes (keystrokes)
   (loop for entry in keystrokes

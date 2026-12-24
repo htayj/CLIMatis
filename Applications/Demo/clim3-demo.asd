@@ -25,6 +25,7 @@
    (:file "gadgets")
    (:file "fields")
    (:file "presentations")
+   (:file "menus")
    (:file "calculator")
    (:file "fifteen")
    (:file "pegs")
