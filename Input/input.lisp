@@ -24,7 +24,8 @@
 ;;; When the pointer enters the zone, the generic function ENTER is
 ;;; called with the zone as an argument.  When the pointer leaves the
 ;;; zone, the generic function LEAVE is called with the zone as an
-;;; argument.
+;;; argument.  When such zones are nested, the pointer is inside all of
+;;; them at the same time.
 
 (defgeneric clim3:enter (zone)
   (:method-combination progn))
@@ -63,38 +64,43 @@
   (declare (ignore zone button))
   nil)
 
-(defclass clim3:zone-button-handler (clim3:button-handler)
-  ((%zone :initarg :zone :reader zone)))
-
-(defmethod clim3:handle-button-press
-    ((button-handler clim3:zone-button-handler) code modifiers)
-  (clim3:button-press (zone button-handler)
-		      (clim3:standard-button-decoder code modifiers)))
-
-(defmethod clim3:handle-button-release
-    ((button-handler clim3:zone-button-handler) code modifiers)
-  (clim3:button-release (zone button-handler)
-			(clim3:standard-button-decoder code modifiers)))
-
+;;; A clickable zone handles every press and every release of a button
+;;; from when ATTENTION is called with it until AT-EASE is called with
+;;; it.  The BUTTON that BUTTON-PRESS and BUTTON-RELEASE are called with
+;;; is a list of the name of the button and the names of the modifiers.
+;;; Turning the wheel gives a SCROLL-EVENT, which such a zone does not
+;;; handle.
 (defclass clim3:clickable ()
-  ((%previous :initform nil :accessor previous)))
+  ((%attentive-p :initform nil :accessor attentive-p)))
 
 (defgeneric clim3:attention (zone))
 
 (defmethod clim3:attention ((zone clim3:clickable))
-  (setf (previous zone) clim3:*button-handler*)
-  (setf clim3:*button-handler*
-	(make-instance 'clim3:zone-button-handler :zone zone)))
+  (setf (attentive-p zone) t))
 
 (defgeneric clim3:at-ease (zone))
 
-;;; A zone that is not active when the pointer enters it does not get
-;;; any attention, but it is still at ease when the pointer leaves it.
-;;; Then there is no previous button handler to restore.
 (defmethod clim3:at-ease ((zone clim3:clickable))
-  (unless (null (previous zone))
-    (setf clim3:*button-handler* (previous zone))
-    (setf (previous zone) nil)))
+  (setf (attentive-p zone) nil))
+
+(defun button-and-modifiers (event)
+  (cons (clim3:event-button event) (clim3:event-modifiers event)))
+
+(defmethod clim3:handle-event
+    ((zone clim3:clickable) (event clim3:button-press-event))
+  (cond ((attentive-p zone)
+	 (clim3:button-press zone (button-and-modifiers event))
+	 t)
+	(t
+	 (call-next-method))))
+
+(defmethod clim3:handle-event
+    ((zone clim3:clickable) (event clim3:button-release-event))
+  (cond ((attentive-p zone)
+	 (clim3:button-release zone (button-and-modifiers event))
+	 t)
+	(t
+	 (call-next-method))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;

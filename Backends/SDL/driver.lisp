@@ -134,10 +134,6 @@
     (setf (cffi:mem-ref event :uint32 0) (driver-wake-type driver))
     (sdl-push-event event)))
 
-;;; The largest number of presses that a single turn of the scroll
-;;; wheel is translated to.
-(defparameter *maximum-wheel-ticks* 20)
-
 ;;; The modifiers that select which character a key gives.
 (defconstant +level-modifiers+
   (logior +mod-shift+ +mod-caps+ +mod-mode+ +mod-num+))
@@ -195,13 +191,15 @@
 		    (deliver :closed))))
 	    ((= type +event-key-down+)
 	     (multiple-value-bind (key modifiers) (translate-key event)
-	       (deliver :key-press key modifiers)))
+	       (if (zerop (cffi:mem-ref event :uint8 37))
+		   (deliver :key-press key modifiers)
+		   (deliver :key-press key modifiers :repeat-p t))))
 	    ((= type +event-key-up+)
 	     (multiple-value-bind (key modifiers) (translate-key event)
 	       (deliver :key-release key modifiers)))
 	    ((= type +event-mouse-motion+)
 	     (multiple-value-bind (hpos vpos) (pointer-position 28 32)
-	       (deliver :motion hpos vpos)))
+	       (deliver :motion hpos vpos :modifiers (sdl-get-mod-state))))
 	    ((or (= type +event-mouse-button-down+)
 		 (= type +event-mouse-button-up+))
 	     (let ((button (cffi:mem-ref event :uint8 24)))
@@ -212,21 +210,20 @@
 			  ;; The codes 4 to 7 are for the scroll wheel.
 			  (if (<= button 3) button (+ button 4))
 			  (sdl-get-mod-state)
-			  hpos vpos))))
+			  hpos vpos
+			  (max 1 (cffi:mem-ref event :uint8 26))))))
 	    ((= type +event-mouse-wheel+)
-	     (let ((flipped-p (= (cffi:mem-ref event :uint32 32) 1))
-		   (modifiers (sdl-get-mod-state)))
+	     ;; SDL counts away from the user and to the right as
+	     ;; positive.
+	     (let ((sign (if (= (cffi:mem-ref event :uint32 32) 1) -1 1)))
 	       (multiple-value-bind (hpos vpos) (pointer-position 36 40)
-		 (flet ((scroll (ticks positive negative)
-			  (let ((ticks (if flipped-p (- ticks) ticks)))
-			    (loop repeat (min (abs ticks) *maximum-wheel-ticks*)
-				  for button = (if (plusp ticks) positive negative)
-				  do (deliver :button-press
-					      button modifiers hpos vpos)
-				     (deliver :button-release
-					      button modifiers hpos vpos)))))
-		   (scroll (cffi:mem-ref event :int32 48) 4 5)
-		   (scroll (cffi:mem-ref event :int32 44) 7 6)))))))))))
+		 (deliver :scroll
+			  (* sign (cffi:mem-ref event :float 24))
+			  (* (- sign) (cffi:mem-ref event :float 28))
+			  (sdl-get-mod-state)
+			  hpos vpos
+			  (* sign (cffi:mem-ref event :int32 44))
+			  (* (- sign) (cffi:mem-ref event :int32 48))))))))))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;

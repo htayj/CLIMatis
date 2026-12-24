@@ -21,7 +21,13 @@
    #:update-entries
    #:handle-pointer-position
    #:handle-pointer-leave
-   #:refresh-pointer
+   #:handle-button-press
+   #:handle-button-release
+   #:handle-scroll
+   #:handle-key-press
+   #:handle-key-release
+   #:handle-resize
+   #:decode-modifiers
    #:handle-close-request
    #:call-posted-function
    #:render-zone))

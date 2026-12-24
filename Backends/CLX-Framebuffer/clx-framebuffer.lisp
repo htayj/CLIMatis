@@ -1,11 +1,55 @@
 (in-package #:clim3-clx-framebuffer)
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Counting clicks.  The X Window System only reports each press.
+
+;;; The longest time in milliseconds, and the longest distance in pixels
+;;; in each dimension, between two presses of a multiple click.
+(defparameter *click-milliseconds* 500)
+(defparameter *click-distance* 5)
+
+(defstruct click-counter
+  (count 0)
+  (window nil)
+  (button nil)
+  (time 0)
+  (hpos 0)
+  (vpos 0))
+
+;;; Take note of a press of BUTTON and return its click count.  TIME is
+;;; the one of the X server, which starts again at 0 after 2^32
+;;; milliseconds.
+(defun count-click (counter window button time hpos vpos)
+  (setf (click-counter-count counter)
+	(if (and (eql window (click-counter-window counter))
+		 (eql button (click-counter-button counter))
+		 (<= (ldb (byte 32 0) (- time (click-counter-time counter)))
+		     *click-milliseconds*)
+		 (<= (abs (- hpos (click-counter-hpos counter)))
+		     *click-distance*)
+		 (<= (abs (- vpos (click-counter-vpos counter)))
+		     *click-distance*))
+	    (1+ (click-counter-count counter))
+	    1))
+  (setf (click-counter-window counter) window
+	(click-counter-button counter) button
+	(click-counter-time counter) time
+	(click-counter-hpos counter) hpos
+	(click-counter-vpos counter) vpos)
+  (click-counter-count counter))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; The port.
+
 (defclass clx-framebuffer-port (clim3-framebuffer:framebuffer-port)
   ((%display :accessor display)
    (%screen :accessor screen)
    (%root :accessor root)
    (%white :accessor white)
-   (%black :accessor black)))
+   (%black :accessor black)
+   (%click-counter :initform (make-click-counter) :reader click-counter)))
 
 (defmethod clim3:make-port ((display-server (eql :clx-framebuffer)))
   (let ((port (make-instance 'clx-framebuffer-port)))
@@ -82,9 +126,10 @@
     (xlib:put-image (window entry) (gcontext entry) (image entry)
 		    :x 0 :y 0 :width width :height height)))
 
-(defun track-pointer (entry)
+(defun track-pointer (entry &rest modifiers)
   (multiple-value-bind (hpos vpos) (xlib:pointer-position (window entry))
-    (clim3-framebuffer:handle-pointer-position entry hpos vpos)))
+    (apply #'clim3-framebuffer:handle-pointer-position
+	   entry hpos vpos modifiers)))
 
 (defun update (entry)
   (clim3-framebuffer:update-entry entry :force t))
@@ -105,6 +150,8 @@
 (defparameter +modifier-4-mask+ #b01000000)
 (defparameter +modifier-5-mask+ #b10000000)
 
+;;; Any mask is accepted.  The bits above the lowest 8 are the ones of
+;;; the buttons.
 (defun modifier-names (mask)
   (loop for i from 0 below 8
 	when (plusp (logand (ash 1 i) mask))
@@ -140,12 +187,11 @@
 
 (defmethod clim3-ext:standard-button-decoder
     ((port clx-framebuffer-port) button-code modifiers)
-  (cons (ecase button-code
-	  (1 :button-1)
-	  (2 :button-2)
-	  (3 :button-3)
-	  (4 :button-4)
-	  (5 :button-5))
+  (cons (if (typep button-code '(integer 1 9))
+	    (aref #(:button-1 :button-2 :button-3 :button-4 :button-5
+		    :button-6 :button-7 :button-8 :button-9)
+		  (1- button-code))
+	    :button-other)
 	(modifier-names modifiers)))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -160,6 +206,27 @@
 ;;; The number of seconds to spend calling functions before the windows
 ;;; are updated.
 (defparameter *batch-seconds* 1/100)
+
+;;; The X server reports each step of the wheel as a press and a release
+;;; of one of the buttons 4 to 7.
+(defun wheel-button-p (button-code)
+  (<= 4 button-code 7))
+
+(defun handle-button-press (entry button-code state time)
+  (if (wheel-button-p button-code)
+      (destructuring-bind (dx dy)
+	  (ecase button-code
+	    (4 '(0 -1)) (5 '(0 1)) (6 '(-1 0)) (7 '(1 0)))
+	(clim3-framebuffer:handle-scroll entry dx dy state))
+      (multiple-value-bind (hpos vpos) (xlib:pointer-position (window entry))
+	(clim3-framebuffer:handle-button-press
+	 entry button-code state
+	 :click-count (count-click (click-counter (clim3-framebuffer:port entry))
+				   (window entry) button-code time hpos vpos)))))
+
+(defun handle-button-release (entry button-code state)
+  (unless (wheel-button-p button-code)
+    (clim3-framebuffer:handle-button-release entry button-code state)))
 
 ;;; Return the number of functions that were called.
 (defun call-posted-functions (port)
@@ -193,8 +260,8 @@
 			       (window code state)
 			       `(:key-release ,window ,code ,state))
 			      (:button-press
-			       (window code state)
-			       `(:button-press ,window ,code ,state))
+			       (window code state time)
+			       `(:button-press ,window ,code ,state ,time))
 			      (:button-release
 			       (window code state)
 			       `(:button-release ,window ,code ,state))
@@ -230,26 +297,28 @@
 			(t
 			 (let ((entry (find-entry (cadr event))))
 			   (unless (null entry)
-			     (if (eq (car event) :leave-notify)
-				 (clim3-framebuffer:handle-pointer-leave entry)
-				 (track-pointer entry))
+			     (case (car event)
+			       (:leave-notify
+				(clim3-framebuffer:handle-pointer-leave entry))
+			       ((:button-press :button-release)
+				(track-pointer entry :modifiers (cadddr event)))
+			       (t
+				(track-pointer entry)))
 			     (ecase (car event)
 			       (:key-press
 				(destructuring-bind (code state) (cddr event)
-				  (clim3:handle-key-press
-				   clim3:*key-handler* code state)))
+				  (clim3-framebuffer:handle-key-press
+				   entry code state)))
 			       (:key-release
 				(destructuring-bind (code state) (cddr event)
-				  (clim3:handle-key-release
-				   clim3:*key-handler* code state)))
+				  (clim3-framebuffer:handle-key-release
+				   entry code state)))
 			       (:button-press
-				(destructuring-bind (code state) (cddr event)
-				  (clim3:handle-button-press
-				   clim3:*button-handler* code state)))
+				(destructuring-bind (code state time) (cddr event)
+				  (handle-button-press entry code state time)))
 			       (:button-release
 				(destructuring-bind (code state) (cddr event)
-				  (clim3:handle-button-release
-				   clim3:*button-handler* code state)))
+				  (handle-button-release entry code state)))
 			       ((:exposure :enter-notify :leave-notify)
 				nil))
 			     (update entry))))))))))

@@ -47,6 +47,19 @@
    #:call-in-event-loop
    #:connect
    #:disconnect
+   #:event #:event-window #:event-timestamp
+   #:key-event #:event-keystroke #:event-repeat-p
+   #:key-press-event #:key-release-event
+   #:pointer-event #:event-hpos #:event-vpos
+   #:event-modifiers #:event-buttons
+   #:motion-event
+   #:button-event #:event-button #:event-click-count
+   #:button-press-event #:button-release-event
+   #:scroll-event #:event-dx #:event-dy
+   #:window-event
+   #:resize-event #:event-width #:event-height
+   #:handle-event
+   #:event-position
    #:text-ascent
    #:text-descent
    #:text-width
@@ -92,7 +105,6 @@
    #:highlight #:unhighlight
    #:presentation #:gem
    #:ptypep
-   #:zone-button-handler
    #:define-command
    #:command-name
    #:command-table
@@ -139,6 +151,9 @@
    #:map-over-children
    #:map-over-children-top-to-bottom
    #:map-over-children-bottom-to-top
+   #:map-over-children-at-position
+   #:map-over-zones-at-position
+   #:root-zone
    #:notify-child-position-changed
    #:notify-child-depth-changed
    #:notify-child-hsprawl-changed

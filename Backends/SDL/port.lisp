@@ -110,28 +110,35 @@
 	 (destructuring-bind (function) arguments
 	   (funcall function)))
 	(:motion
-	 (destructuring-bind (hpos vpos) arguments
-	   (clim3-framebuffer:handle-pointer-position entry hpos vpos)))
+	 (destructuring-bind (hpos vpos &rest modifiers) arguments
+	   (apply #'clim3-framebuffer:handle-pointer-position
+		  entry hpos vpos modifiers)))
 	(:leave
 	 (clim3-framebuffer:handle-pointer-leave entry))
 	(:resize
 	 (destructuring-bind (width height) arguments
-	   (setf (clim3-framebuffer:width entry) width
-		 (clim3-framebuffer:height entry) height)))
+	   (clim3-framebuffer:handle-resize entry width height)))
 	((:button-press :button-release)
-	 (destructuring-bind (button modifiers hpos vpos) arguments
-	   (clim3-framebuffer:handle-pointer-position entry hpos vpos)
-	   (if (eq kind :button-press)
-	       (clim3:handle-button-press
-		clim3:*button-handler* button modifiers)
-	       (clim3:handle-button-release
-		clim3:*button-handler* button modifiers))))
+	 (destructuring-bind (button modifiers hpos vpos click-count) arguments
+	   (clim3-framebuffer:handle-pointer-position
+	    entry hpos vpos :modifiers modifiers)
+	   (funcall (if (eq kind :button-press)
+			#'clim3-framebuffer:handle-button-press
+			#'clim3-framebuffer:handle-button-release)
+		    entry button modifiers :click-count click-count)))
+	(:scroll
+	 (destructuring-bind (dx dy modifiers hpos vpos hsteps vsteps) arguments
+	   (clim3-framebuffer:handle-pointer-position
+	    entry hpos vpos :modifiers modifiers)
+	   (clim3-framebuffer:handle-scroll
+	    entry dx dy modifiers :hsteps hsteps :vsteps vsteps)))
 	(:key-press
-	 (destructuring-bind (key modifiers) arguments
-	   (clim3:handle-key-press clim3:*key-handler* key modifiers)))
+	 (destructuring-bind (key modifiers &key repeat-p) arguments
+	   (clim3-framebuffer:handle-key-press
+	    entry key modifiers :repeat-p repeat-p)))
 	(:key-release
 	 (destructuring-bind (key modifiers) arguments
-	   (clim3:handle-key-release clim3:*key-handler* key modifiers)))
+	   (clim3-framebuffer:handle-key-release entry key modifiers)))
 	((:close :closed)
 	 (clim3-framebuffer:handle-close-request entry))))))
 
@@ -199,7 +206,9 @@
 ;;; Have SDL deliver an event for the window of ZONE, as if the window
 ;;; system had sent it.
 (defun inject-event (zone port kind &key (hpos 0) (vpos 0) (button 1)
-				      (scancode 4) (modifiers 0) (ticks 1))
+				      (scancode 4) (modifiers 0) (ticks 1)
+				      (horizontal-ticks 0) (click-count 1)
+				      repeat-p)
   (let ((native (native (entry-of zone port))))
     (with-zeroed-event (event)
       (setf (cffi:mem-ref event :uint32 0)
@@ -221,16 +230,21 @@
 	((:button-press :button-release)
 	 (setf (cffi:mem-ref event :uint8 24) button
 	       (cffi:mem-ref event :uint8 25) (if (eq kind :button-press) 1 0)
+	       (cffi:mem-ref event :uint8 26) click-count
 	       (cffi:mem-ref event :float 28) (float hpos 1f0)
 	       (cffi:mem-ref event :float 32) (float vpos 1f0)))
 	(:wheel
-	 (setf (cffi:mem-ref event :float 36) (float hpos 1f0)
+	 (setf (cffi:mem-ref event :float 24) (float horizontal-ticks 1f0)
+	       (cffi:mem-ref event :float 28) (float ticks 1f0)
+	       (cffi:mem-ref event :float 36) (float hpos 1f0)
 	       (cffi:mem-ref event :float 40) (float vpos 1f0)
-	       (cffi:mem-ref event :int32 48) ticks))
+	       (cffi:mem-ref event :int32 44) (truncate horizontal-ticks)
+	       (cffi:mem-ref event :int32 48) (truncate ticks)))
 	((:key-press :key-release)
 	 (setf (cffi:mem-ref event :int 24) scancode
 	       (cffi:mem-ref event :uint16 32) modifiers
-	       (cffi:mem-ref event :uint8 36) (if (eq kind :key-press) 1 0)))
+	       (cffi:mem-ref event :uint8 36) (if (eq kind :key-press) 1 0)
+	       (cffi:mem-ref event :uint8 37) (if repeat-p 1 0)))
 	((:leave :exposed :close)
 	 nil))
       (unless (sdl-push-event event)

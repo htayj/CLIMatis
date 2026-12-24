@@ -26,8 +26,9 @@ desktop.
 | `mailbox`  | order is kept, and only superseded motion and resize events are dropped |
 | `calls`    | posted functions are called once, in order, and do not starve the display |
 | `keys`     | the key and button decoders accept anything and lose nothing           |
+| `events`   | the parts of the CLX backend that need no display: clicks, buttons      |
 | `render`   | the pixels equal those of a naive reference renderer                   |
-| `pointer`  | `enter` and `leave` alternate and agree with a reference hit test      |
+| `pointer`  | `enter`, `leave` and events agree with a reference path of zones       |
 | `stateful` | random sequences of input, resizing, zone changes, closing, connecting |
 | `sdl`      | real windows: the pixels SDL draws, resizing, input order, no leaks    |
 

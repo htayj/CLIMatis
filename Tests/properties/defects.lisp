@@ -84,18 +84,34 @@
 
 (define-planted-defect pointer.lowest-zone-wins
     (:suite :clim3.properties.pointer
-     :function clim3-framebuffer::find-visited-zone)
-  (lambda (entry hpos vpos)
-    (let ((visited nil))
-      (map-visible-zones
-       (lambda (zone left top right bottom zone-hpos zone-vpos)
-         (declare (ignore zone-hpos zone-vpos))
-         (when (and (null visited) (typep zone 'clim3:visit)
-                    (<= left hpos (1- right)) (<= top vpos (1- bottom)))
-           (setf visited zone)))
-       (clim3-framebuffer:zone entry)
-       (clim3-framebuffer:width entry) (clim3-framebuffer:height entry))
-      visited)))
+     :method (clim3-ext:map-over-children-at-position (t t t t)))
+  (lambda (function zone hpos vpos)
+    (let ((children '()))
+      (call-original (lambda (&rest arguments) (push arguments children))
+                     zone hpos vpos)
+      (loop for arguments in children do (apply function arguments)))))
+
+(define-planted-defect pointer.outer-zone-hides-inner-zones
+    (:suite :clim3.properties.pointer :function clim3-input::path-at-position)
+  (lambda (zone hpos vpos)
+    (if (clim3-input::visited-at-position-p zone hpos vpos)
+        (values (list (list zone hpos vpos)) t)
+        (call-original zone hpos vpos))))
+
+(define-planted-defect pointer.every-zone-is-asked
+    (:suite :clim3.properties.pointer :function clim3-framebuffer::offer-event)
+  (lambda (entry zones event)
+    (loop with acceptor = nil
+          for zone in zones
+          do (when (call-original entry (list zone) event)
+               (setf acceptor (or acceptor zone)))
+          finally (return acceptor))))
+
+(define-planted-defect pointer.exit-forgets-zones
+    (:suite :clim3.properties.pointer :function clim3-framebuffer::leave-every-zone)
+  (lambda (entry)
+    (loop until (null (clim3-framebuffer::entered-zones entry))
+          do (clim3:leave (pop (clim3-framebuffer::entered-zones entry))))))
 
 (define-planted-defect pointer.leave-is-not-told
     (:suite :clim3.properties.pointer
@@ -105,6 +121,12 @@
     nil))
 
 (define-planted-defect pointer.motion-in-window-coordinates
-    (:suite :clim3.properties.pointer :function clim3-framebuffer::root-zone)
+    (:suite :clim3.properties.pointer :function clim3-ext:root-zone)
   (lambda (zone)
     (values (call-original zone) 0 0)))
+
+(define-planted-defect events.distance-is-ignored
+    (:suite :clim3.properties.events :function clim3-clx-framebuffer::count-click)
+  (lambda (counter window button time hpos vpos)
+    (declare (ignore hpos vpos))
+    (call-original counter window button time 0 0)))

@@ -8,7 +8,7 @@
   (and (consp operation)
        (member (first operation)
                '(:move :leave :resize :set-slot :clear-slot :place :press :release
-                 :key :close :connect :force))
+                 :wheel :key :close :connect :force))
        t))
 
 (define-generator gen-window-operation () #'window-operation-p
@@ -21,6 +21,7 @@
    (3 (tuple :place (gen-natural) (gen-integer-in -30 70) (gen-integer-in -30 70)))
    (1 (tuple :press (gen-integer-in 1 9) (gen-modifier-mask)))
    (1 (tuple :release (gen-integer-in 1 9) (gen-modifier-mask)))
+   (1 (tuple :wheel (gen-integer-in -30 30) (gen-integer-in -30 30)))
    (1 (tuple :key (gen-key-argument) (gen-modifier-mask)))
    (1 (tuple :close))
    (1 (tuple :connect))
@@ -62,16 +63,23 @@
                (setf (clim3:hpos zone) (second arguments)
                      (clim3:vpos zone) (third arguments)))))
           (:press
-           (clim3:handle-button-press clim3:*button-handler*
-                                      (first arguments) (second arguments)))
+           (when entry
+             (clim3-framebuffer:handle-button-press
+              entry (first arguments) (second arguments))))
           (:release
-           (clim3:handle-button-release clim3:*button-handler*
-                                        (first arguments) (second arguments)))
+           (when entry
+             (clim3-framebuffer:handle-button-release
+              entry (first arguments) (second arguments))))
+          (:wheel
+           (when entry
+             (clim3-framebuffer:handle-scroll
+              entry (first arguments) (second arguments) 0)))
           (:key
-           (clim3:handle-key-press clim3:*key-handler*
-                                   (first arguments) (second arguments))
-           (clim3:handle-key-release clim3:*key-handler*
-                                     (first arguments) (second arguments)))
+           (when entry
+             (clim3-framebuffer:handle-key-press
+              entry (first arguments) (second arguments))
+             (clim3-framebuffer:handle-key-release
+              entry (first arguments) (second arguments))))
           (:close
            (when entry
              (let ((asked nil))
@@ -98,7 +106,7 @@
     (cond ((null entry)
            (holds (null (clim3-ext:parent zone)))
            (holds (null (clim3-framebuffer:zone-entries port)))
-           (holds (null (entered-probe *zone-log*))))
+           (holds (null (entered-zones *zone-log*))))
           (t
            (clim3-framebuffer:update-entry entry)
            (let ((width (clim3-framebuffer:width entry))
@@ -106,8 +114,9 @@
              (holds (eq (clim3-ext:parent zone) port))
              (holds (null (first-difference (shown-pixels entry)
                                             (reference-render zone width height))))
-             (holds (eql (entered-probe *zone-log*)
-                         (expected-probe zone width height (window-pointer state)))))))))
+             (holds (same-zones-p
+                     (entered-zones *zone-log*)
+                     (expected-zones zone width height (window-pointer state)))))))))
 
 (defproperty stateful.window-stays-consistent
     ((descriptor (gen-zone))
@@ -185,5 +194,5 @@
            window
            (lambda (state)
              (clim3:disconnect (window-zone state) port)
-             (holds (null (entered-probe *zone-log*))))))
+             (holds (null (entered-zones *zone-log*))))))
         (holds (null (clim3-framebuffer:zone-entries port)))))))

@@ -1,0 +1,117 @@
+(cl:in-package #:clim3-port)
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Events.
+;;;
+;;; An event is an object that says what the user did.  The port makes
+;;; it in the thread that runs the event loop, and everything in it is
+;;; already decoded, so that a method on HANDLE-EVENT does not depend
+;;; on the backend.
+
+;;; The WINDOW of an event is the root zone of the window that the
+;;; event is for, or NIL.  The TIMESTAMP is in the units and has the
+;;; origin of GET-INTERNAL-REAL-TIME.
+(defclass clim3:event ()
+  ((%window :initform nil :initarg :window :reader clim3:event-window)
+   (%timestamp :initform (get-internal-real-time)
+	       :initarg :timestamp
+	       :reader clim3:event-timestamp)))
+
+;;; The KEYSTROKE is NIL if the key does not give any keystroke, such as
+;;; a modifier key.
+(defclass clim3:key-event (clim3:event)
+  ((%keystroke :initform nil
+	       :initarg :keystroke
+	       :reader clim3:event-keystroke)
+   (%repeat-p :initform nil :initarg :repeat-p :reader clim3:event-repeat-p)))
+
+(defclass clim3:key-press-event (clim3:key-event) ())
+
+(defclass clim3:key-release-event (clim3:key-event) ())
+
+;;; The position is relative to the window.  MODIFIERS is a list of the
+;;; names of the modifiers, as in a keystroke, and BUTTONS is a list of
+;;; the names of the buttons that are down after the event.
+(defclass clim3:pointer-event (clim3:event)
+  ((%hpos :initarg :hpos :reader clim3:event-hpos)
+   (%vpos :initarg :vpos :reader clim3:event-vpos)
+   (%modifiers :initform '()
+	       :initarg :modifiers
+	       :reader clim3:event-modifiers)
+   (%buttons :initform '() :initarg :buttons :reader clim3:event-buttons)))
+
+(defclass clim3:motion-event (clim3:pointer-event) ())
+
+;;; BUTTON is the name of the button, for instance :BUTTON-1.  The
+;;; CLICK-COUNT is 1 for a press on its own, 2 for the second press of a
+;;; double click, and so on.
+(defclass clim3:button-event (clim3:pointer-event)
+  ((%button :initarg :button :reader clim3:event-button)
+   (%click-count :initform 1
+		 :initarg :click-count
+		 :reader clim3:event-click-count)))
+
+(defclass clim3:button-press-event (clim3:button-event) ())
+
+(defclass clim3:button-release-event (clim3:button-event) ())
+
+;;; The distance is in lines, where one step of an ordinary wheel is
+;;; one line.  It is not necessarily an integer.  A positive DY means
+;;; that the user wants to see what is further down, and a positive DX
+;;; what is further to the right.
+(defclass clim3:scroll-event (clim3:pointer-event)
+  ((%dx :initform 0 :initarg :dx :reader clim3:event-dx)
+   (%dy :initform 0 :initarg :dy :reader clim3:event-dy)))
+
+(defclass clim3:window-event (clim3:event) ())
+
+(defclass clim3:resize-event (clim3:window-event)
+  ((%width :initarg :width :reader clim3:event-width)
+   (%height :initarg :height :reader clim3:event-height)))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Generic function HANDLE-EVENT.
+;;;
+;;; The port offers an event to one client after the other.  A method
+;;; returns true if CLIENT has handled EVENT, and then no other client
+;;; is asked.  A method can also transfer control.
+;;;
+;;; An event of the pointer is offered to the zones of the path at the
+;;; position of the pointer, innermost zone first.  See
+;;; MAP-OVER-ZONES-AT-POSITION.
+;;;
+;;; The default method must not be specialized for ZONE, because that
+;;; class can precede a mixin in the class precedence list.
+
+(defgeneric clim3:handle-event (client event))
+
+(defmethod clim3:handle-event ((client t) event)
+  (declare (ignore event))
+  nil)
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Positions.
+
+;;; Return the root of the hierarchy that ZONE belongs to, and as a
+;;; second and a third value the position of ZONE relative to that root.
+(defun clim3-ext:root-zone (zone)
+  (let ((hpos 0)
+	(vpos 0))
+    (loop for parent = (clim3-ext:parent zone)
+	  while (clim3:zone-p parent)
+	  do (incf hpos (clim3:hpos zone))
+	     (incf vpos (clim3:vpos zone))
+	     (setf zone parent))
+    (values zone hpos vpos)))
+
+;;; Return the position of the pointer event EVENT relative to ZONE as
+;;; two values.  The place where ZONE is when this function is called
+;;; counts, and not the place where it was when EVENT happened.
+(defun clim3:event-position (event zone)
+  (multiple-value-bind (root hpos vpos) (clim3-ext:root-zone zone)
+    (declare (ignore root))
+    (values (- (clim3:event-hpos event) hpos)
+	    (- (clim3:event-vpos event) vpos))))

@@ -6,4 +6,5 @@
   :components
   ((:file "port-packages")
    (:file "port")
+   (:file "events")
    (:file "paint")))

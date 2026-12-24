@@ -1,7 +1,7 @@
 (cl:in-package #:asdf-user)
 
 (defsystem :clim3-properties
-  :depends-on (:clim3-framebuffer :clim3-sdl :check-it :fiveam :alexandria
+  :depends-on (:clim3-framebuffer :clim3-sdl :clim3-clx-framebuffer :check-it :fiveam :alexandria
 	       :bordeaux-threads)
   :serial t
   :components
@@ -15,6 +15,7 @@
    (:file "mailbox")
    (:file "calls")
    (:file "keys")
+   (:file "events")
    (:file "render")
    (:file "pointer")
    (:file "stateful")

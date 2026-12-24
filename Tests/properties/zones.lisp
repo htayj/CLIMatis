@@ -7,6 +7,9 @@
 ;;;   (:translucent color quarters) opacity is quarters/4
 ;;;   (:image width height color quarters) alternates between two opacities
 ;;;   (:probe id)                   records ENTER and LEAVE
+;;;   (:area id answer shape zone)  records ENTER, LEAVE and events; ANSWER says
+;;;                                 which events it accepts, see AREA-ANSWER, and
+;;;                                 only SHAPE of it is inside
 ;;;   (:motion id)                  records pointer motion
 ;;;   (:brick width height zone)
 ;;;   (:hbox zones) (:vbox zones) (:pile zones)
@@ -36,11 +39,59 @@
 (defclass probe-zone (clim3:visit clim3:input)
   ((id :initarg :id :reader probe-id)))
 
+;;; The number of calls of ENTER, LEAVE and HANDLE-EVENT after which one of them
+;;; transfers control, or NIL.
+(defvar *calls-until-exit* nil)
+
+(defun maybe-exit ()
+  (when (and *calls-until-exit* (minusp (decf *calls-until-exit*)))
+    (setf *calls-until-exit* nil)
+    (throw 'exit :exit)))
+
+(defun log-pointer-call (kind zone)
+  (push (list kind (probe-id zone) zone) *zone-log*)
+  (maybe-exit))
+
 (defmethod clim3:enter progn ((zone probe-zone))
-  (push (list :enter (probe-id zone)) *zone-log*))
+  (log-pointer-call :enter zone))
 
 (defmethod clim3:leave progn ((zone probe-zone))
-  (push (list :leave (probe-id zone)) *zone-log*))
+  (log-pointer-call :leave zone))
+
+(defclass area-zone (clim3:wrap clim3:visit)
+  ((id :initarg :id :reader probe-id)
+   (answer :initarg :answer :reader area-answer)
+   (shape :initarg :shape :reader area-shape)))
+
+(defun in-shape-p (zone hpos)
+  (ecase (area-shape zone)
+    (:all t)
+    (:left (< (* 2 hpos) (clim3:width zone)))))
+
+(defmethod initialize-instance :after ((zone area-zone) &key)
+  (setf (slot-value zone 'clim3-input::%inside-p)
+        (lambda (hpos vpos) (declare (ignore vpos)) (in-shape-p zone hpos))))
+
+(defmethod clim3:enter progn ((zone area-zone))
+  (log-pointer-call :enter zone))
+
+(defmethod clim3:leave progn ((zone area-zone))
+  (log-pointer-call :leave zone))
+
+(defun accepts-event-p (zone event)
+  (ecase (area-answer zone)
+    (:all t)
+    (:none nil)
+    (:wheel (typep event 'clim3:scroll-event))
+    (:buttons (typep event 'clim3:button-event))))
+
+(defmethod clim3:handle-event ((zone area-zone) event)
+  (push (list :event (probe-id zone) zone event
+              (when (typep event 'clim3:pointer-event)
+                (multiple-value-list (clim3:event-position event zone))))
+        *zone-log*)
+  (maybe-exit)
+  (accepts-event-p zone event))
 
 (defclass motion-probe-zone (clim3:motion)
   ((id :initarg :id :reader probe-id)))
@@ -59,6 +110,10 @@
               (:image (and (index-p (first arguments) 9) (index-p (second arguments) 9)
                            (index-p (third arguments) 5) (index-p (fourth arguments) 4)))
               ((:probe :motion) (index-p (first arguments) 9))
+              (:area (and (index-p (first arguments) 9)
+                          (member (second arguments) '(:all :none :wheel :buttons))
+                          (member (third arguments) '(:all :left))
+                          (zone-descriptor-p (fourth arguments))))
               (:brick (and (index-p (first arguments) 60) (index-p (second arguments) 60)
                            (zone-descriptor-p (third arguments))))
               ((:hbox :vbox :pile) (zones-p (first arguments)))
@@ -101,6 +156,10 @@
                                              1d0)))))
              (clim3:image pixels))))
         (:probe (make-instance 'probe-zone :id (first arguments)))
+        (:area (make-instance 'area-zone :id (first arguments)
+                                         :answer (second arguments)
+                                         :shape (third arguments)
+                                         :children (build-zone (fourth arguments))))
         (:motion
          (let ((id (first arguments)))
            (make-instance 'motion-probe-zone
@@ -150,6 +209,10 @@
                               :max-length 3)))
       (1 (tuple :scroll (gen-integer-in -20 40) (gen-integer-in -20 40) (child)))
       (1 (tuple :border (gen-integer-in 0 5) (child)))
+      (4 (tuple :area (gen-integer-in 0 9)
+                (gen-member :none :all :wheel :buttons)
+                (gen-member :all :all :left)
+                (child)))
       (2 (tuple :slot (child)))))))
 
 (define-generator gen-zone (&optional (depth 3)) #'zone-descriptor-p
@@ -160,6 +223,32 @@
 (define-generator gen-window-size () (lambda (value) (typep value '(integer 0 80)))
   (frequency (1 (gen-member 0 1))
              (6 (gen-integer-in 0 80))))
+
+;;; Handlers that record what no zone accepts
+
+(defclass recording-key-handler (clim3:key-handler) ())
+
+(defmethod clim3:handle-key-press ((handler recording-key-handler) code modifiers)
+  (push (list :key-press (clim3:standard-key-decoder code modifiers)) *zone-log*))
+
+(defmethod clim3:handle-key-release ((handler recording-key-handler) code modifiers)
+  (push (list :key-release (clim3:standard-key-decoder code modifiers)) *zone-log*))
+
+(defclass recording-button-handler (clim3:button-handler) ())
+
+(defmethod clim3:handle-button-press ((handler recording-button-handler) code modifiers)
+  (push (list :button-press (clim3:standard-button-decoder code modifiers)) *zone-log*))
+
+(defmethod clim3:handle-button-release ((handler recording-button-handler) code modifiers)
+  (push (list :button-release (clim3:standard-button-decoder code modifiers)) *zone-log*))
+
+;;; An application that accepts and records every event
+
+(defclass recording-application () ())
+
+(defmethod clim3:handle-event ((application recording-application) event)
+  (push (list :event nil application event nil) *zone-log*)
+  t)
 
 ;;; Connecting a hierarchy to a test port
 
@@ -264,32 +353,46 @@ NIL if ZONE does not paint."
                  (list :row row :column column
                        (aref a row column) (aref b row column)))))))))
 
-;;; The reference for the pointer: the topmost probe that shows the position.
+;;; The reference for the pointer: the topmost visit zone that shows the
+;;; position, and the visit zones that contain it.
+
+(defun inside-visited-p (zone hpos)
+  (and (typep zone 'clim3:visit)
+       (or (not (typep zone 'area-zone))
+           (in-shape-p zone hpos))))
 
 (defun reference-visited (zone width height hpos vpos)
-  (let ((visited nil))
+  "The visit zones at a position of the window, innermost first."
+  (let ((topmost nil)
+        (inside '()))
     (map-visible-zones
      (lambda (zone left top right bottom zone-hpos zone-vpos)
-       (declare (ignore zone-hpos zone-vpos))
-       (when (and (typep zone 'clim3:visit)
+       (declare (ignore zone-vpos))
+       (when (and (inside-visited-p zone (- hpos zone-hpos))
                   (<= left hpos (1- right))
                   (<= top vpos (1- bottom)))
-         (setf visited zone)))
+         (push zone inside)
+         (setf topmost zone)))
      zone width height)
-    visited))
+    (when topmost
+      (loop for zone = topmost then (clim3-ext:parent zone)
+            while (clim3:zone-p zone)
+            when (member zone inside)
+              collect zone))))
 
-(defun entered-probe (log)
-  "The id of the probe that LOG, newest first, says the pointer is in. Signal an
-error if the log does not alternate."
-  (let ((entered nil))
-    (dolist (event (reverse log) entered)
-      (destructuring-bind (kind id &rest rest) event
-        (declare (ignore rest))
-        (ecase kind
-          (:enter (when entered
-                    (error "Probe ~S was entered while ~S was." id entered))
-           (setf entered id))
-          (:leave (unless (eql entered id)
-                    (error "Probe ~S was left while ~S was entered." id entered))
-           (setf entered nil))
-          (:motion nil))))))
+(defun entered-zones (log)
+  "The zones that LOG, newest first, says the pointer is in. Signal an error if
+a zone is entered or left twice in a row."
+  (let ((entered '()))
+    (loop for (kind nil zone) in (reverse log)
+          do (case kind
+               (:enter (when (member zone entered)
+                         (error "The zone ~S was entered twice." zone))
+                (push zone entered))
+               (:leave (unless (member zone entered)
+                         (error "The zone ~S was left but not entered." zone))
+                (setf entered (remove zone entered)))))
+    entered))
+
+(defun same-zones-p (a b)
+  (null (set-exclusive-or a b)))

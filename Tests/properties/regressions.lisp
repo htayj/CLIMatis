@@ -57,6 +57,26 @@
   pointer.motion-is-reported-in-zone-coordinates
   (:bboard ((7 3 (:motion 0)))) ((:move 9 9)))
 
+(define-regression pointer.enter-and-leave-follow-the-pointer.leaving-the-window
+  pointer.enter-and-leave-follow-the-pointer (:probe 0) 10 10 ((:move 5 5) (:leave)))
+
+(define-regression pointer.enter-and-leave-follow-the-pointer.nested
+  pointer.enter-and-leave-follow-the-pointer
+  (:area 0 :none :all (:probe 1)) 10 10 ((:move 5 5)))
+
+(define-regression pointer.events-go-to-the-innermost-acceptor.wheel-in-a-row
+  pointer.events-go-to-the-innermost-acceptor
+  (:area 0 :wheel :all (:area 1 :buttons :all (:empty)))
+  ((:move 5 5) (:wheel 0 1) (:press 1)))
+
+(define-regression pointer.events-go-to-the-innermost-acceptor.both-accept
+  pointer.events-go-to-the-innermost-acceptor
+  (:area 0 :all :all (:area 1 :all :all (:empty))) ((:move 5 5) (:press 1)))
+
+(define-regression pointer.each-entered-zone-is-left-once.nested
+  pointer.each-entered-zone-is-left-once
+  (:area 0 :none :all (:area 1 :none :all (:empty))) ((4 (:move 5 5))))
+
 (define-regression render.unchanged-window-is-not-presented-again.pin-1
   render.unchanged-window-is-not-presented-again (:opaque 1) 1 1)
 
@@ -77,3 +97,12 @@
 
 (define-regression render.paths-stay-inside-the-clipping-region.scrolled
   render.paths-stay-inside-the-clipping-region -10 -10)
+
+(define-regression events.clx-buttons-are-decoded.beyond-the-table
+  events.clx-buttons-are-decoded 10 0)
+
+(define-regression events.clx-clicks-are-counted.far-apart
+  events.clx-clicks-are-counted 0 ((0 1 0 0 0) (0 1 10 12 0)))
+
+(define-regression events.clx-clicks-are-counted.time-starts-again
+  events.clx-clicks-are-counted 4294967295 ((0 1 0 0 0) (0 1 10 0 0)))

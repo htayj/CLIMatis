@@ -114,24 +114,27 @@
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
 ;;; A zone that scrolls its contents when the wheel is turned while
-;;; the pointer is inside.  The wheel arrives as buttons 4 to 7.
+;;; the pointer is inside.
 
-(defclass wheel-area (clim3:pile clim3:visit clim3:clickable) ())
+(defclass wheel-area (clim3:pile)
+  ;; How far the wheel has been turned beyond the last whole line, and
+  ;; the last whole pixel, that the contents have moved by.
+  ((%extra-lines :initform 0 :accessor extra-lines)
+   (%extra-pixels :initform 0 :accessor extra-pixels)))
 
-(defmethod clim3:enter progn ((zone wheel-area))
-  (clim3:attention zone))
-
-(defmethod clim3:leave progn ((zone wheel-area))
-  (clim3:at-ease zone))
-
-(defmethod clim3:button-press progn ((zone wheel-area) button)
-  (let ((action (case (first button)
-		  (:button-4 '(scroll-lines -3))
-		  (:button-5 '(scroll-lines 3))
-		  (:button-6 '(scroll-sideways -40))
-		  (:button-7 '(scroll-sideways 40)))))
-    (unless (null action)
-      (throw :accept action))))
+(defmethod clim3:handle-event ((zone wheel-area) (event clim3:scroll-event))
+  (multiple-value-bind (lines extra-lines)
+      (truncate (+ (extra-lines zone) (* 3 (clim3:event-dy event))))
+    (multiple-value-bind (pixels extra-pixels)
+	(truncate (+ (extra-pixels zone) (* 40 (clim3:event-dx event))))
+      (setf (extra-lines zone) extra-lines
+	    (extra-pixels zone) extra-pixels)
+      (cond ((not (zerop lines))
+	     (throw :accept `(scroll-lines ,lines)))
+	    ((not (zerop pixels))
+	     (throw :accept `(scroll-sideways ,pixels)))
+	    (t
+	     t)))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;

@@ -114,24 +114,78 @@
       (holds (= (sdl-statistic :windows) windows))
       (holds (eql (sdl-errors) errors)))))
 
+;;; Every event of SDL gives one event object with the same contents.
+
+(defun sdl-event-p (event)
+  (and (consp event)
+       (member (first event) '(:motion :button-press :button-release :key-press
+                               :key-release :wheel))
+       t))
+
+(define-generator gen-sdl-event () #'sdl-event-p
+  (frequency
+   (2 (tuple :motion (gen-integer-in 0 59) (gen-integer-in 0 59)))
+   (2 (tuple :button-press (gen-integer-in 1 5) (gen-integer-in 1 3)
+             (gen-integer-in 0 59) (gen-integer-in 0 59)))
+   (2 (tuple :button-release (gen-integer-in 1 5) (gen-integer-in 1 3)
+             (gen-integer-in 0 59) (gen-integer-in 0 59)))
+   (1 (tuple :key-press (gen-integer-in 4 29) (gen-boolean)))
+   (1 (tuple :key-release (gen-integer-in 4 29)))
+   (3 (tuple :wheel (gen-integer-in -8 8) (gen-integer-in -8 8)))))
+
+(defun inject-sdl-event (zone port event)
+  (destructuring-bind (kind a &optional b hpos vpos) event
+    (ecase kind
+      (:motion (clim3-sdl:inject-event zone port kind :hpos a :vpos b))
+      ((:button-press :button-release)
+       (clim3-sdl:inject-event zone port kind :button a :click-count b
+                                              :hpos hpos :vpos vpos))
+      (:key-press (clim3-sdl:inject-event zone port kind :scancode a :repeat-p b))
+      (:key-release (clim3-sdl:inject-event zone port kind :scancode a))
+      ;; Quarters of a step.
+      (:wheel (clim3-sdl:inject-event zone port kind
+                                      :horizontal-ticks (/ a 4) :ticks (/ b 4)
+                                      :hpos 1 :vpos 1)))))
+
+(defun sdl-event-contents (event)
+  (flet ((button () (parse-integer (symbol-name (clim3:event-button event)) :start 7))
+         (place () (list (clim3:event-hpos event) (clim3:event-vpos event)))
+         (scancode () (+ 4 (- (char-code (first (clim3:event-keystroke event)))
+                              (char-code #\a)))))
+    (etypecase event
+      (clim3:motion-event '())
+      (clim3:button-event
+       (list* (if (typep event 'clim3:button-press-event) :button-press :button-release)
+              (let ((button (button))) (if (> button 3) (- button 4) button))
+              (clim3:event-click-count event) (place)))
+      (clim3:key-press-event
+       (list :key-press (scancode) (clim3:event-repeat-p event)))
+      (clim3:key-release-event (list :key-release (scancode)))
+      (clim3:scroll-event
+       (list :wheel (* 4 (clim3:event-dx event)) (* -4 (clim3:event-dy event))))
+      (clim3:window-event '()))))
+
+(defproperty sdl.events-keep-their-contents
+    ((events (list (gen-sdl-event))))
+    (:suite :clim3.properties.sdl :cost :window :skip-when (sdl-skip-reason))
+  (with-sdl-window (zone port entry '(:area 0 :all :all (:brick 60 60 (:empty))))
+    (setf *zone-log* '())
+    (dolist (event events)
+      (inject-sdl-event zone port event))
+    (clim3-sdl:inject-event zone port :key-press :scancode 41)
+    (flet ((logged () (mapcar #'second (logged-events *zone-log*))))
+      (progv '(clim3:*application*) (list (make-instance 'recording-application))
+        (loop repeat 250
+              until (find-if (lambda (event)
+                               (and (typep event 'clim3:key-press-event)
+                                    (equal (clim3:event-keystroke event) '(#\Escape))))
+                             (logged))
+              do (clim3-sdl:process-events port :timeout 1/50)))
+      (holds (equalp (delete '() (mapcar #'sdl-event-contents (butlast (logged))))
+                     (remove :motion events :key #'first))))))
+
 ;;; Input. Events are pushed onto the queue of SDL and must come out of the
 ;;; event loop in the same order, with only pointer motion left out.
-
-(defclass recording-key-handler (clim3:key-handler) ())
-
-(defmethod clim3:handle-key-press ((handler recording-key-handler) code modifiers)
-  (push (list :key-press (clim3:standard-key-decoder code modifiers)) *zone-log*))
-
-(defmethod clim3:handle-key-release ((handler recording-key-handler) code modifiers)
-  (push (list :key-release (clim3:standard-key-decoder code modifiers)) *zone-log*))
-
-(defclass recording-button-handler (clim3:button-handler) ())
-
-(defmethod clim3:handle-button-press ((handler recording-button-handler) code modifiers)
-  (push (list :button-press (clim3:standard-button-decoder code modifiers)) *zone-log*))
-
-(defmethod clim3:handle-button-release ((handler recording-button-handler) code modifiers)
-  (push (list :button-release (clim3:standard-button-decoder code modifiers)) *zone-log*))
 
 (defun sdl-input-p (input)
   (and (consp input)
