@@ -123,10 +123,22 @@
   (or (clim3-framebuffer:find-zone-entry port zone)
       (error "The zone ~s is not connected to the port ~s." zone port)))
 
-;;; Return what SDL draws in the window of ZONE.
+;;; The number of seconds to wait until the window system wants the most
+;;; recent pixels.  It never does for a window that nobody can see.
+(defparameter *settling-time* 1)
+
+;;; Return the pixels that the window system was given for the window of
+;;; ZONE.
 (defun read-window-pixels (zone port)
-  (let ((native (native (entry-of zone port))))
-    (call-in-driver (lambda (driver) (read-native-pixels driver native)))))
+  (let ((output (native-window-output (native (entry-of zone port)))))
+    (flet ((ask (function)
+	     (call-in-driver (lambda (driver)
+			       (declare (ignore driver))
+			       (funcall function output)))))
+      (loop repeat (ceiling *settling-time* 1/200)
+	    until (ask #'settled-p)
+	    do (sleep 1/200))
+      (ask #'read-output-pixels))))
 
 (defun resize-window (zone port width height)
   (let ((native (native (entry-of zone port))))

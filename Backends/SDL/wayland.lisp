@@ -1,0 +1,461 @@
+(cl:in-package #:clim3-sdl)
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; An output that hands its pixels to a Wayland compositor in shared
+;;; memory.
+;;;
+;;; SDL owns the connection and the surface of the window, and it handles
+;;; every event of the compositor.  It attaches no buffer to the surface
+;;; unless there is a renderer, and when SDL_CreateWindow or
+;;; SDL_ShowWindow returns, the surface has been configured, so that we
+;;; can attach one.
+;;;
+;;; What we create when we connect has an event queue of its own, because
+;;; we then have to wait for events, and we must not handle those of SDL.
+;;; The events for buffers and frames are in the queue of SDL instead.
+;;; While the driver sleeps, SDL reads the events of all queues, but it
+;;; wakes the driver up only for an event of its own, so nobody would
+;;; notice an event in some other queue.
+
+;;; The library that SDL has loaded, as a pointer, or NIL.
+(defvar *wayland-library* nil)
+
+(defvar *wayland-symbols* (make-hash-table :test #'equal))
+
+(defconstant +rtld-lazy+ 1)
+(defconstant +rtld-noload+ 4)
+
+(defun open-wayland-library ()
+  (when (null *wayland-library*)
+    ;; The connection belongs to the copy of the library that SDL uses, so
+    ;; we must not load another one.
+    (let ((library (cffi:foreign-funcall "dlopen"
+					 :string "libwayland-client.so.0"
+					 :int (logior +rtld-lazy+ +rtld-noload+)
+					 :pointer)))
+      (unless (cffi:null-pointer-p library)
+	(setf *wayland-library* library))))
+  *wayland-library*)
+
+(defun close-wayland-library ()
+  (clrhash *wayland-symbols*)
+  (unless (null *wayland-library*)
+    (cffi:foreign-funcall "dlclose" :pointer (shiftf *wayland-library* nil)
+				    :int)))
+
+(defun wayland-symbol (name)
+  (or (gethash name *wayland-symbols*)
+      (let ((pointer (cffi:foreign-funcall "dlsym" :pointer *wayland-library*
+						   :string name :pointer)))
+	(when (cffi:null-pointer-p pointer)
+	  (error 'sdl-error
+		 :message (format nil "libwayland-client has no ~a" name)))
+	(setf (gethash name *wayland-symbols*) pointer))))
+
+(defmacro define-wayland-function (name c-name return-type &rest parameters)
+  `(defun ,name ,(mapcar #'first parameters)
+     (cffi:foreign-funcall-pointer
+      (wayland-symbol ,c-name) ()
+      ,@(loop for (parameter type) in parameters
+	      collect type
+	      collect parameter)
+      ,return-type)))
+
+(define-wayland-function wl-display-flush "wl_display_flush" :int
+  (display :pointer))
+(define-wayland-function wl-display-create-queue "wl_display_create_queue"
+  :pointer
+  (display :pointer))
+(define-wayland-function wl-event-queue-destroy "wl_event_queue_destroy" :void
+  (queue :pointer))
+(define-wayland-function wl-display-roundtrip-queue
+    "wl_display_roundtrip_queue" :int
+  (display :pointer) (queue :pointer))
+(define-wayland-function wl-proxy-create-wrapper "wl_proxy_create_wrapper"
+  :pointer
+  (proxy :pointer))
+(define-wayland-function wl-proxy-wrapper-destroy "wl_proxy_wrapper_destroy"
+  :void
+  (wrapper :pointer))
+(define-wayland-function wl-proxy-set-queue "wl_proxy_set_queue" :void
+  (proxy :pointer) (queue :pointer))
+(define-wayland-function wl-proxy-get-version "wl_proxy_get_version" :uint32
+  (proxy :pointer))
+(define-wayland-function wl-proxy-add-listener "wl_proxy_add_listener" :int
+  (proxy :pointer) (listener :pointer) (data :pointer))
+(define-wayland-function wl-proxy-destroy "wl_proxy_destroy" :void
+  (proxy :pointer))
+(define-wayland-function wl-proxy-marshal-array-flags
+    "wl_proxy_marshal_array_flags" :pointer
+  (proxy :pointer) (opcode :uint32) (interface :pointer) (version :uint32)
+  (flags :uint32) (arguments :pointer))
+
+(defconstant +marshal-flag-destroy+ 1)
+
+;;; Send a request.  ARGUMENTS is a list with a type and a value for each
+;;; argument.  If INTERFACE is given, the request creates an object, which
+;;; is returned, and its argument for that object is a null pointer.
+(defun send-request (proxy opcode arguments
+		     &key interface (version (wl-proxy-get-version proxy))
+		       destroy-p)
+  (cffi:with-foreign-object (array :uint64 (max 1 (/ (length arguments) 2)))
+    (loop for (type value) on arguments by #'cddr
+	  for offset from 0 by 8
+	  do (setf (cffi:mem-ref array type offset) value))
+    (let ((result (wl-proxy-marshal-array-flags
+		   proxy opcode
+		   (if (null interface)
+		       (cffi:null-pointer)
+		       (wayland-symbol interface))
+		   version (if destroy-p +marshal-flag-destroy+ 0) array)))
+      (when (and (not (null interface)) (cffi:null-pointer-p result))
+	(error 'sdl-error
+	       :message (format nil "a ~a could not be created" interface)))
+      result)))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Events.
+
+;;; Maps the address of each of our objects to the function to call with
+;;; the arguments of its events.
+(defvar *event-functions* (make-hash-table))
+
+(defun call-event-function (proxy &rest arguments)
+  (let ((function (gethash (cffi:pointer-address proxy) *event-functions*)))
+    (unless (null function)
+      (apply function arguments))))
+
+(cffi:defcallback handle-global :void
+    ((data :pointer) (registry :pointer) (name :uint32) (interface :pointer)
+     (version :uint32))
+  (declare (ignore data version))
+  (call-event-function registry name (cffi:foreign-string-to-lisp interface)))
+
+(cffi:defcallback handle-global-remove :void
+    ((data :pointer) (registry :pointer) (name :uint32))
+  (declare (ignore data registry name)))
+
+(cffi:defcallback handle-number :void
+    ((data :pointer) (proxy :pointer) (number :uint32))
+  (declare (ignore data))
+  (call-event-function proxy number))
+
+(cffi:defcallback handle-release :void ((data :pointer) (buffer :pointer))
+  (declare (ignore data))
+  (call-event-function buffer))
+
+(defun make-listener (&rest callbacks)
+  (cffi:foreign-alloc :pointer :initial-contents callbacks))
+
+(defun listen-to (proxy listener function)
+  (setf (gethash (cffi:pointer-address proxy) *event-functions*) function)
+  (wl-proxy-add-listener proxy listener (cffi:null-pointer)))
+
+(defun forget-proxy (proxy)
+  (remhash (cffi:pointer-address proxy) *event-functions*)
+  (wl-proxy-destroy proxy))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; The connection.
+
+(defclass connection ()
+  ((%display :initarg :display :reader display)
+   (%shm :initform nil :accessor shm)
+   ;; Pointers to the functions for the events of each kind of object.
+   (%registry-listener
+    :initform (make-listener (cffi:callback handle-global)
+			     (cffi:callback handle-global-remove))
+    :reader registry-listener)
+   (%number-listener
+    :initform (make-listener (cffi:callback handle-number))
+    :reader number-listener)
+   (%release-listener
+    :initform (make-listener (cffi:callback handle-release))
+    :reader release-listener)))
+
+(defconstant +display-get-registry+ 1)
+(defconstant +registry-bind+ 0)
+(defconstant +shm-create-pool+ 0)
+(defconstant +shm-pool-create-buffer+ 0)
+(defconstant +shm-pool-destroy+ 1)
+(defconstant +buffer-destroy+ 0)
+(defconstant +surface-attach+ 1)
+(defconstant +surface-damage+ 2)
+(defconstant +surface-frame+ 3)
+(defconstant +surface-commit+ 6)
+(defconstant +surface-damage-buffer+ 9)
+
+(defconstant +shm-format-xrgb8888+ 1)
+
+(defun close-connection (connection)
+  (unless (null (shm connection))
+    (forget-proxy (shiftf (shm connection) nil)))
+  (cffi:foreign-free (registry-listener connection))
+  (cffi:foreign-free (number-listener connection))
+  (cffi:foreign-free (release-listener connection))
+  (close-wayland-library))
+
+;;; Have the shared memory object of the compositor in CONNECTION if it
+;;; has the pixel format that we need.
+(defun find-shm (connection queue)
+  (let* ((display (display connection))
+	 (wrapper (wl-proxy-create-wrapper display))
+	 (registry (progn
+		     (wl-proxy-set-queue wrapper queue)
+		     (unwind-protect
+			  (send-request wrapper +display-get-registry+
+					(list :pointer (cffi:null-pointer))
+					:interface "wl_registry_interface")
+		       (wl-proxy-wrapper-destroy wrapper))))
+	 (global nil)
+	 (formats '()))
+    (unwind-protect
+	 (progn
+	   (listen-to registry (registry-listener connection)
+		      (lambda (name interface)
+			(when (string= interface "wl_shm")
+			  (setf global name))))
+	   (when (and (not (minusp (wl-display-roundtrip-queue display queue)))
+		      (not (null global)))
+	     (let ((shm (cffi:with-foreign-string (name "wl_shm")
+			  (send-request registry +registry-bind+
+					(list :uint32 global
+					      :pointer name
+					      :uint32 1
+					      :pointer (cffi:null-pointer))
+					:interface "wl_shm_interface"
+					:version 1))))
+	       (setf (shm connection) shm)
+	       (listen-to shm (number-listener connection)
+			  (lambda (format) (push format formats)))
+	       (wl-display-roundtrip-queue display queue)
+	       ;; The buffers inherit the queue.
+	       (wl-proxy-set-queue shm (cffi:null-pointer))
+	       (unless (member +shm-format-xrgb8888+ formats)
+		 (forget-proxy (shiftf (shm connection) nil))))))
+      (forget-proxy registry))))
+
+;;; Return a connection, or NIL if there is no way to use shared memory.
+(defun open-connection ()
+  (let ((display (sdl-get-pointer-property (sdl-get-global-properties)
+					   "SDL.video.wayland.wl_display"
+					   (cffi:null-pointer))))
+    (unless (or (cffi:null-pointer-p display)
+		(null (open-wayland-library)))
+      (let ((connection (make-instance 'connection :display display)))
+	(handler-case
+	    (let ((queue (wl-display-create-queue display)))
+	      (unwind-protect (find-shm connection queue)
+		(wl-event-queue-destroy queue)))
+	  (sdl-error ()
+	    nil))
+	(cond ((null (shm connection))
+	       (close-connection connection)
+	       nil)
+	      (t
+	       connection))))))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Shared memory.
+
+(defconstant +memfd-close-on-exec+ 1)
+(defconstant +memfd-allow-sealing+ 2)
+(defconstant +add-seals+ 1033)
+(defconstant +seal-shrink+ 2)
+(defconstant +protection-read-write+ 3)
+(defconstant +map-shared+ 1)
+(defconstant +error-interrupted+ 4)
+
+(defun memory-failure (operation error-number)
+  (error 'sdl-error
+	 :message (format nil "~a failed: ~a"
+			  operation (sb-int:strerror error-number))))
+
+;;; Call FUNCTION with a descriptor for SIZE bytes of memory.  The memory is
+;;; there from the start, because a process that writes to it later, when
+;;; there is none left, gets a signal instead of an error.
+(defun call-with-memory-file (function size)
+  (let ((descriptor (cffi:foreign-funcall
+		     "memfd_create" :string "clim3"
+				    :unsigned-int (logior +memfd-close-on-exec+
+							  +memfd-allow-sealing+)
+				    :int)))
+    (when (minusp descriptor)
+      (memory-failure "memfd_create" (sb-alien:get-errno)))
+    (unwind-protect
+	 (progn
+	   (loop for result = (cffi:foreign-funcall
+			       "posix_fallocate" :int descriptor
+						 :int64 0 :int64 size :int)
+		 until (zerop result)
+		 unless (= result +error-interrupted+)
+		   do (memory-failure "posix_fallocate" result))
+	   ;; The compositor need not be afraid that the file gets shorter.
+	   (cffi:foreign-funcall "fcntl" :int descriptor :int +add-seals+
+					 :int +seal-shrink+ :int)
+	   (funcall function descriptor))
+      (cffi:foreign-funcall "close" :int descriptor :int))))
+
+(defun map-memory (descriptor size)
+  (let ((pointer (cffi:foreign-funcall "mmap"
+				       :pointer (cffi:null-pointer) :size size
+				       :int +protection-read-write+
+				       :int +map-shared+
+				       :int descriptor :int64 0 :pointer)))
+    (when (= (cffi:pointer-address pointer) (ldb (byte 64 0) -1))
+      (memory-failure "mmap" (sb-alien:get-errno)))
+    pointer))
+
+(defun unmap-memory (pointer size)
+  (cffi:foreign-funcall "munmap" :pointer pointer :size size :int))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; The output.
+
+(defclass shared-buffer (buffer)
+  ((%proxy :initarg :proxy :reader proxy)))
+
+(defclass shared-memory-output (buffered-output)
+  ((%connection :initarg :connection :reader connection)
+   (%surface :initarg :surface :reader surface)
+   ;; The object that says when to show another frame, or NIL.
+   (%frame :initform nil :accessor frame)
+   ;; A function without parameters that wakes the driver up.
+   (%waker :initarg :waker :reader waker)))
+
+(defun make-shared-memory-output (connection window waker)
+  (let ((surface (sdl-get-pointer-property (sdl-get-window-properties window)
+					   "SDL.window.wayland.surface"
+					   (cffi:null-pointer))))
+    (when (cffi:null-pointer-p surface)
+      (error 'sdl-error :message "the window has no Wayland surface"))
+    (make-instance 'shared-memory-output
+      :window window :connection connection :surface surface :waker waker)))
+
+(defun buffer-memory-size (width height)
+  (* 4 width height))
+
+(defun create-shared-buffer (connection width height)
+  (let ((size (buffer-memory-size width height)))
+    (call-with-memory-file
+     (lambda (descriptor)
+       (let ((pointer (map-memory descriptor size))
+	     (proxy nil))
+	 (unwind-protect
+	      (let ((pool (send-request (shm connection) +shm-create-pool+
+					(list :pointer (cffi:null-pointer)
+					      :int32 descriptor
+					      :int32 size)
+					:interface "wl_shm_pool_interface")))
+		(unwind-protect
+		     (setf proxy
+			   (send-request pool +shm-pool-create-buffer+
+					 (list :pointer (cffi:null-pointer)
+					       :int32 0
+					       :int32 width
+					       :int32 height
+					       :int32 (* 4 width)
+					       :uint32 +shm-format-xrgb8888+)
+					 :interface "wl_buffer_interface"))
+		  (send-request pool +shm-pool-destroy+ '() :destroy-p t)))
+	   (when (null proxy)
+	     (unmap-memory pointer size)))
+	 (make-instance 'shared-buffer
+	   :pointer pointer :proxy proxy :width width :height height)))
+     size)))
+
+;;; There is nothing to do for an event unless something waits for it.
+(defun wake-if-due (output)
+  (when (due-p output)
+    (funcall (waker output))))
+
+(defmethod allocate-buffer ((output shared-memory-output) width height)
+  (let* ((connection (connection output))
+	 (buffer (create-shared-buffer connection width height)))
+    (listen-to (proxy buffer) (release-listener connection)
+	       (lambda ()
+		 (note-release output buffer)
+		 (wake-if-due output)))
+    buffer))
+
+(defmethod free-buffer ((output shared-memory-output) buffer)
+  (let ((proxy (proxy buffer)))
+    (remhash (cffi:pointer-address proxy) *event-functions*)
+    (send-request proxy +buffer-destroy+ '() :destroy-p t))
+  (unmap-memory (pointer buffer)
+		(buffer-memory-size (buffer-width buffer)
+				    (buffer-height buffer))))
+
+;;; SDL has the compositor scale the buffer to the size of the window.  We
+;;; do not ask SDL for windows with a high pixel density, so the two sizes
+;;; are the same, and on a display with some other scale, it is the
+;;; compositor that makes the window larger.
+(defmethod output-size ((output shared-memory-output))
+  (cffi:with-foreign-objects ((width :int) (height :int))
+    (unless (sdl-get-window-size-in-pixels (window output) width height)
+      (sdl-failure "SDL_GetWindowSizeInPixels"))
+    (values (max 1 (cffi:mem-ref width :int))
+	    (max 1 (cffi:mem-ref height :int)))))
+
+(defconstant +window-hidden+ #x8)
+
+(defmethod mapped-p ((output shared-memory-output))
+  (not (logtest +window-hidden+ (sdl-get-window-flags (window output)))))
+
+(defun forget-frame (output)
+  (unless (null (frame output))
+    (forget-proxy (shiftf (frame output) nil))))
+
+(defun request-frame (output)
+  (forget-frame output)
+  (let ((frame (send-request (surface output) +surface-frame+
+			     (list :pointer (cffi:null-pointer))
+			     :interface "wl_callback_interface")))
+    (setf (frame output) frame)
+    (listen-to frame (number-listener (connection output))
+	       (lambda (time)
+		 (declare (ignore time))
+		 (forget-frame output)
+		 (note-frame output)
+		 (wake-if-due output)))))
+
+(defmethod hand-over ((output shared-memory-output) buffer)
+  (let ((surface (surface output)))
+    (unless (null buffer)
+      (send-request surface +surface-attach+
+		    (list :pointer (proxy buffer) :int32 0 :int32 0))
+      ;; SDL never asks for a scale or a transformation of the buffer
+      ;; itself, so in old versions the units are the same.
+      (send-request surface
+		    (if (>= (wl-proxy-get-version surface) 4)
+			+surface-damage-buffer+
+			+surface-damage+)
+		    (list :int32 0 :int32 0
+			  :int32 (buffer-width buffer)
+			  :int32 (buffer-height buffer))))
+    (request-frame output)
+    (send-request surface +surface-commit+ '())
+    ;; This does not wait.  SDL sends later what does not fit now.
+    (wl-display-flush (display (connection output)))))
+
+(defmethod note-hidden :before ((output shared-memory-output))
+  (forget-frame output))
+
+(defmethod abandon-output ((output shared-memory-output))
+  (forget-frame output)
+  (free-all-buffers output))
+
+;;; The compositor can show anything once a buffer that it has is destroyed,
+;;; so the buffers go away after the window.  SDL handles events while it
+;;; destroys the window, and nothing may listen to them any more.
+(defmethod destroy-output ((output shared-memory-output))
+  (forget-frame output)
+  (loop for buffer in (buffers output)
+	do (remhash (cffi:pointer-address (proxy buffer)) *event-functions*))
+  (sdl-destroy-window (window output))
+  (abandon-output output))
