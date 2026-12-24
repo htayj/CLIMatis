@@ -1161,7 +1161,7 @@ is a list of a number and a variant."
 ;;; could end up in the wrong place.
 
 (defproperty update.unused-zones-can-change-places
-    ((descriptor (gen-update-zone 2)))
+    ((descriptor (gen-update-zone 2)) (alike-p (gen-boolean)))
     (:suite :clim3.properties.update)
   (with-update-window (holder entry)
     (flet ((show (moved-p)
@@ -1170,10 +1170,17 @@ is a list of a number and a variant."
                (flet ((make (variant)
                         (build-update (list* name variant nil children))))
                  (handler-bind ((clim3:missing-key #'fail-for-missing-key))
-                   (clim3:update holder (if moved-p
-                                            (clim3:vbox* (make (mod (1+ variant) 6))
-                                                         (make variant))
-                                            (clim3:vbox* (make variant)))))))
+                   (clim3:update holder
+                                 (cond ((and alike-p moved-p)
+                                        (clim3:vbox* (make (mod (1+ variant) 6))
+                                                     (make variant)))
+                                       (alike-p
+                                        (clim3:vbox* (make variant)))
+                                       (moved-p
+                                        (clim3:vbox* (clim3:brick 1 1) (make variant)))
+                                       (t
+                                        (clim3:vbox* (make variant)
+                                                     (clim3:brick 1 1))))))))
              (clim3-framebuffer:update-entry entry)))
       (show nil)
       (show t))))
