@@ -17,6 +17,7 @@
    #:find-zone #:offset
    #:bboard #:bboard*
    #:wrap #:border
+   #:hsnug #:vsnug
    #:pile #:pile*
    #:center #:top #:bottom #:left #:right
    #:top-left #:top-right #:bottom-left #:bottom-right

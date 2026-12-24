@@ -103,3 +103,25 @@
 
 (define-regression sprawl.tree-rows-fill-the-tree.one-row sprawl.tree-rows-fill-the-tree
   :horizontal (((:sprawl 10 0 0) (:sprawl 5 0 0))) 5 40)
+
+(define-regression borders.outline-paints-a-band.thick
+  borders.outline-paints-a-band 6 1 11 30)
+
+(define-regression borders.outline-paints-a-band.thin
+  borders.outline-paints-a-band 2 1 9 7)
+
+(define-regression borders.framed-content-gets-the-rest.elastic
+  borders.framed-content-gets-the-rest
+  (:sprawl 0 60 nil) (:sprawl 0 40 nil) 3 2 t 40 30)
+
+(define-regression borders.shadow-is-beside-the-content.pin-1
+  borders.shadow-is-beside-the-content (:sprawl 9 0 0) (:sprawl 9 0 0) 4 2 20 15)
+
+(define-regression borders.label-has-its-natural-size.long-label
+  borders.label-has-its-natural-size (:sprawl 20 0 0) (:sprawl 10 0 0) 50 8 :top 0)
+
+(define-regression borders.new-theme-is-shown.pin-1
+  borders.new-theme-is-shown 1 2 3 3)
+
+(define-regression borders.shadow-is-beside-the-content.empty
+  borders.shadow-is-beside-the-content (:sprawl 0 0 0) (:sprawl 0 0 0) 1 1 2 1)

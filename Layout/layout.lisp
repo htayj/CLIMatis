@@ -861,6 +861,34 @@
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
+;;; Classes HSNUG and VSNUG.
+;;;
+;;; A hsnug zone is a wrap that is rigid horizontally, and that has the
+;;; natural width of its child no matter how elastic the child is.  A
+;;; vsnug zone is the vertical analogue.
+
+(defun fixed-sprawl (sprawl)
+  (let ((size (clim3-sprawl:size sprawl)))
+    (clim3-sprawl:sprawl size size size)))
+
+(defclass clim3:hsnug (clim3:wrap) ())
+
+(defmethod clim3-ext:compute-hsprawl :after ((zone clim3:hsnug))
+  (setf (clim3-ext:hsprawl zone) (fixed-sprawl (clim3:hsprawl zone))))
+
+(defun clim3:hsnug (&optional child)
+  (make-instance 'clim3:hsnug :children child))
+
+(defclass clim3:vsnug (clim3:wrap) ())
+
+(defmethod clim3-ext:compute-vsprawl :after ((zone clim3:vsnug))
+  (setf (clim3-ext:vsprawl zone) (fixed-sprawl (clim3:vsprawl zone))))
+
+(defun clim3:vsnug (&optional child)
+  (make-instance 'clim3:vsnug :children child))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
 ;;; Class BORDER
 
 (defclass clim3:border

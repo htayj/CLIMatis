@@ -117,7 +117,7 @@
 (defun measurements-zone ()
   (clim3:vbox
    (loop for style in (sample-styles 20)
-	 collect (vsnug
+	 collect (clim3:vsnug
 		  (clim3:left
 		   (panel (make-instance 'measured-text
 			    :style style
@@ -181,11 +181,11 @@
   (clim3:border
    16
    (clim3:hbox*
-    (hsnug
+    (clim3:hsnug
      (clim3:vbox*
       (heading "Styles")
       (clim3:vbrick 4)
-      (vsnug (hsnug (table-zone)))
+      (clim3:vsnug (clim3:hsnug (table-zone)))
       (clim3:sponge)))
     (clim3:hbrick 24)
     (clim3:vbox*
@@ -195,7 +195,7 @@
      (clim3:vbrick 10)
      (heading "Cut to fit")
      (clim3:vbrick 6)
-     (vsnug (clim3:left (line-wrap demo)))
+     (clim3:vsnug (clim3:left (line-wrap demo)))
      (clim3:vbrick 10)
      (toolbar (command-button "Narrower" '(change-width -20))
 	      (command-button "Wider" '(change-width 20))

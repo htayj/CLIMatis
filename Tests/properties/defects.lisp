@@ -113,3 +113,20 @@
     (call-original leaf)
     (let ((item (2-3-tree:item leaf)))
       (multiple-value-call #'clim3-ext:impose-size item (clim3:natural-size item)))))
+
+(define-planted-defect borders.corners-are-left-out
+    (:suite :clim3.properties.borders
+     :method (clim3-ext:paint (clim3-gadgets:outline)))
+  (lambda (zone)
+    (clim3:with-area (1 0 (- (clim3:width zone) 2) (clim3:height zone))
+      (call-original zone))))
+
+(define-planted-defect borders.space-is-counted-once
+    (:suite :clim3.properties.borders :function clim3-gadgets::add-space)
+  (lambda (sprawl space)
+    (call-original sprawl (floor space 2))))
+
+(define-planted-defect borders.theme-is-not-noticed
+    (:suite :clim3.properties.borders
+     :method (clim3-ext:appearance (clim3-gadgets:outline)))
+  (constantly nil))
