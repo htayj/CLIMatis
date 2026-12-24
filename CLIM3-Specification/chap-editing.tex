@@ -54,7 +54,7 @@ point and the mark as two values, or \code{nil} if there is no mark.
 
 \Defun {clim3-edit:region-string} {buffer position1 position2}
 
-\Defun {clim3-edit:insert} {buffer position string}
+\Defun {clim3-edit:insert} {buffer position text}
 
 \Defun {clim3-edit:delete-region} {buffer position1 position2}
 
@@ -163,6 +163,46 @@ Call \code{function} without arguments as an edit command on \code{buffer}.
 Make the next command one that does not continue what the previous ones have
 done.  A program calls this function when it has moved the point itself.
 
+\subsection{Extents}
+\label{sec-edit-extents}
+
+An \emph{extent} is a nonempty part of a buffer's text that stands for
+an object.  Extents move with their characters and do not overlap.
+Deleting any character of an extent or inserting text between two of
+its characters ends the extent.  Undoing the edit restores it.  Typing
+the same characters again does not.
+
+\Defun {clim3-edit:buffer-extents} {buffer}
+
+Return a list of triples \code{(start end object)}, one per extent in
+text order.  The first two elements are buffer positions.
+
+\Defclass {clim3-edit:fragment}
+
+A string with extents.  \code{princ} writes the string.
+\code{clim3-edit:insert} accepts a fragment in place of a string.
+In a one-line buffer each extent runs from its first to its last
+non-newline character.  An extent containing only newlines disappears.
+
+\Defun {clim3-edit:make-fragment} {string extents}
+
+Return a fragment, or \code{string} itself if \code{extents} is empty.
+Each extent is a list \code{(start end object)} with indices into the
+string, the end exclusive.  The caller supplies nonempty, disjoint extents.
+
+\Defun {clim3-edit:text-string} {text}
+
+\Defun {clim3-edit:text-extents} {text}
+
+Return the string and the list of extents, respectively.  For a string
+these are the string itself and the empty list.
+
+\Defun {clim3-edit:region-text} {buffer position1 position2}
+
+Return the text between the positions, in either order, as a fragment
+with the extents entirely inside the region, or as a string if there
+are none.  Fragment indices are relative to the start of the region.
+
 \section{Edit commands}
 
 \Defmacro {clim3-edit:define-edit-command} {name (buffer count) \newline
@@ -201,7 +241,8 @@ Return the buffer in which \code{edit-event} was signaled.
 
 \Defvar {clim3-edit:*kill-ring*}
 
-A list of strings, the most recently killed one first.  All buffers
+A list of strings and fragments \seesec{sec-edit-extents}, the most
+recently killed one first.  All buffers
 share it.  The text killed by several kill commands in a row is
 accumulated into a single element.
 
