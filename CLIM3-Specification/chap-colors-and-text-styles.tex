@@ -61,6 +61,10 @@ Pixels are the elements of the image of an \code{image} zone.
 
 Both initargs are required.
 
+\Defun {make-pixel} {color opacity}
+
+Create a pixel.
+
 \Defgeneric {color} {object}
 
 Return the color of a pixel or of a monochrome zone.
@@ -81,7 +85,10 @@ The foundry is one of the keyword symbols \code{:camfer},
 foundry is built into \clim{}.  It exists only with the family
 \code{:sans} and the face \code{:roman}.  The fonts of the other
 foundries are TrueType fonts that must be installed on the computer
-where the application runs.  For those, the family is one of
+where the application runs.  In addition to the usual directories, they
+are looked for in the directories listed in the environment variable
+\texttt{CLIM3\_FONT\_PATH}, separated by colons, and among the files
+known to Fontconfig.  For those foundries, the family is one of
 \code{:fixed}, \code{:sans}, and \code{:serif}, and the face is one of
 \code{:roman}, \code{:bold}, \code{:oblique}, \code{:italic}, or a
 list such as \code{(:bold :oblique)}.  Not every combination exists
@@ -131,9 +138,21 @@ The superclass of all ports.
 \Defgeneric {make-port} {display-server}
 
 Create and return a port.  The argument is a keyword symbol
-indicating what kind of port to make.  Currently, the only backend
-is one that uses the X11 protocol, and it is designated by the symbol
-\code{:clx-framebuffer}.
+indicating what kind of port to make.  The following symbols are
+recognized:
+
+\begin{itemize}
+\item \code{:sdl} for the backend that uses the SDL3 library, which
+  works with Wayland and with X11.
+\item \code{:clx-framebuffer} for the backend that uses the X11
+  protocol by means of the CLX library.
+\item \code{:default} for the kind of port named by the environment
+  variable \texttt{CLIM3\_DISPLAY\_SERVER} if it is set, and otherwise
+  for the available kind with the highest priority.
+  \seesec{sec-ports-registering}
+\end{itemize}
+
+An application should normally use \code{:default}.
 
 \Defvar {*port*}
 
@@ -150,8 +169,29 @@ An error is signaled if the zone is already connected.
 
 \Defgeneric {disconnect} {zone port}
 
-Disconnect \code{zone} from \code{port}.  An error is signaled if the
-zone is not connected to that port.
+Disconnect \code{zone} from \code{port}.  If the zone is not connected
+to that port, this function does nothing.
+
+\Defclass {close-requested}
+
+This condition is signaled, by means of \code{signal}, by the event
+loop when the user asks for the window of a root zone to be closed.
+If no handler transfers control, the zone is disconnected and the
+\code{abort} restart is invoked.  Currently, only the \code{:sdl}
+backend signals this condition.
+
+When the event loop has not asked for an event for some time, for
+instance because the application is in the debugger, the backend closes
+the window at once.  The condition is then signaled when the event
+loop resumes.
+
+\Defgeneric {zone} {close-requested}
+
+Return the root zone of the window.
+
+\Defgeneric {port} {close-requested}
+
+Return the port that the zone is connected to.
 
 \Defgeneric {event-loop} {port}
 

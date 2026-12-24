@@ -68,8 +68,10 @@ A keystroke is a list where the first element is a \cl{}
 \emph{character} and the remaining elements are keyword symbols
 representing modifiers, such as \code{:control} or \code{:meta}.
 The shift modifier is not included when it has been used to select
-the character.  If the key is a modifier key, then
-\code{standard-key-decoder} returns \code{nil}.
+the character.  For a key that does not correspond to a character, the
+\code{:sdl} backend supplies a keyword symbol as the first element,
+such as \code{:left}, \code{:page-up}, or \code{:f1}.  If the key is a
+modifier key, then \code{standard-key-decoder} returns \code{nil}.
 
 \Defgeneric {handle-key-press} {key-handler key-code modifiers}
 
@@ -193,7 +195,12 @@ The function \code{standard-button-decoder} turns a \emph{button
 object, namely a list where the first element is one of the keyword
 symbols \code{:button-1}, \code{:button-2}, \code{:button-3},
 \code{:button-4}, and \code{:button-5}, and the remaining elements
-are keyword symbols representing modifiers.
+are keyword symbols representing modifiers.  Turning the scroll wheel
+up or down is reported as a press and a release of button $4$ or
+button $5$.  The \code{:sdl} backend also reports horizontal scrolling
+as \code{:button-6} and \code{:button-7}, additional buttons as
+\code{:button-8} and \code{:button-9}, and any other button as
+\code{:button-other}.
 
 \Defgeneric {handle-button-press} {button-handler button-code modifiers}
 

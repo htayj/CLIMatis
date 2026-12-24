@@ -253,13 +253,14 @@ the upper-left corner of the image coincides with the upper-left
 corner of the zone.  If the zone is smaller than the image in some
 dimension, then the output is clipped by the zone as usual.  If the
 zone is larger than the image in some dimension, the pixels outside
-the image are considered completely transparent.  Currently, only the
-class, slot, and constructor are defined; sprawl computation and
-painting are not yet implemented.
+the image are considered completely transparent.
 
 \Defclass{image}
 
 \Definitarg {:pixels}
+
+A two-dimensional array of pixels.  The first dimension is the height
+of the image and the second dimension is its width.
 
 \Defgeneric {pixels} {zone}
 

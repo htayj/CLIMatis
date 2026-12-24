@@ -43,14 +43,18 @@ been established, so they might not be possible or practical.
   layouts every time.
 
 \item Supply methods on \code{text-ascent} and \code{text-descent}
-  in the CLX framebuffer backend.
+  for framebuffer ports.
+
+\item Signal \code{close-requested} in the CLX backend, and supply
+  keyword symbols for the keys that do not correspond to a character.
+
+\item Use the actual resolution of the display in the SDL backend when
+  the window system scales windows, and support input methods and dead
+  keys.
 
 \item Load a table of named colors.  The file
   \texttt{X11-colors.lisp} is not part of any system, so the database
   consulted by \code{find-color} is empty.
-
-\item Find the directory of the TrueType fonts in a way that does not
-  depend on the layout of a particular operating-system distribution.
 
 \item Investigate the possibility of using the MOP to verify that when
   a zone class is finalized, it has a good selection of superclasses,
@@ -208,9 +212,9 @@ ordinary applications can not be written.
   the user has selected.
 \item Event objects and event queues.  Handlers receive
   backend-specific codes.  There are no events for pointer motion
-  with a button pressed, for double clicks, for the scroll wheel, for
-  a change in the size of the window, for a request to close the
-  window, or for timers.
+  with a button pressed, for double clicks, for a change in the size
+  of the window, or for timers.  The scroll wheel is reported as
+  button presses.
 \item Gestures and gesture names, so that applications are
   independent of the particular keys and buttons used.
 \item Tracking of the pointer during a drag, pointer grabbing, and

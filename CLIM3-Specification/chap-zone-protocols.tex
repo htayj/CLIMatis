@@ -179,12 +179,14 @@ no maximum size.
 \Defun {clim3-sprawl:combine-in-series} {sprawls}
 
 Return a sprawl that is the result of combining the sprawls in the
-non-empty list \code{sprawls} in series.
+list \code{sprawls} in series.  If the list is empty, the size of the
+result is always $0$.
 
 \Defun {clim3-sprawl:combine-in-parallel} {sprawls}
 
 Return a sprawl that is the result of combining the sprawls in the
-non-empty list \code{sprawls} in parallel.
+list \code{sprawls} in parallel.  If the list is empty, the result has
+a minimum size and a preferred size of $0$ and no maximum size.
 
 \Defun {clim3-sprawl:sizes-in-series} {sprawls size}
 
@@ -550,9 +552,9 @@ bound.
 
 There are \texttt{:before} methods that signal an error if the new
 children do not have the representation that the zone requires or if
-some element is not a zone, and (for
-\code{clim3-ext:several-children-mixin}) if some new child already has
-a parent.
+some element is not a zone, and if some new child already has a
+parent.  For \code{clim3-ext:at-most-one-child-mixin}, the new child
+can be the current child of the zone.
 
 Calling this function on an atomic zone signals an error.
 

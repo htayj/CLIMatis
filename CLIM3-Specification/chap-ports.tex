@@ -41,6 +41,83 @@ each \code{motion} zone.
 Update the display of every zone hierarchy connected to \code{port},
 by imposing the layout of the visible zones and then painting them.
 
+\section{Registering a backend}
+\label{sec-ports-registering}
+
+\Defun {clim3-ext:register-display-server} {name priority available-p}
+
+Make the backend that is designated by the keyword symbol \code{name}
+known to \code{make-port}.  The argument \code{available-p} is a
+function without parameters that returns \emph{true} if a port of that
+kind can currently be made.  Among the available backends,
+\code{(make-port :default)} chooses the one with the highest
+\code{priority}, which is a real number.  A backend calls this
+function when it is loaded.
+
+\section{Framebuffer ports}
+\label{sec-ports-framebuffer}
+
+The backends that \clim{} supplies paint each zone hierarchy into an
+array of pixels, which is then displayed by the window system.  The
+system \code{clim3-framebuffer} contains everything that such a
+backend needs and that does not depend on the window system: clipping,
+painting, text dimensions, layout, and determining which zones contain
+the pointer.  The names in this section are exported from the package
+\code{clim3-framebuffer}.
+
+\Defclass {framebuffer-port}
+
+A subclass of \code{port}.  A backend defines a subclass of this class.
+
+\Defclass {zone-entry}
+
+An instance of this class represents a root zone together with the
+window that displays it.  A backend defines a subclass of this class.
+It must keep the values of the accessors \code{width} and
+\code{height} equal to the size of the window.
+
+\Defgeneric {make-zone-entry} {port zone}
+
+Return a zone entry, without creating a window.
+
+\Defgeneric {realize-zone-entry} {port entry width height}
+
+Create the window of the entry, with a size as close as possible to
+\code{width} and \code{height}.
+
+\Defgeneric {destroy-zone-entry} {port entry}
+
+Destroy the window of the entry.
+
+\Defgeneric {present} {port entry pixel-array}
+
+Display \code{pixel-array} in the window of the entry.  It is an array
+of rank $2$ with elements of type \code{(unsigned-byte 32)}.  The
+components of the color of a pixel are the three least significant
+bytes, in the order red, green, and blue, the blue component being the
+least significant one.
+
+The event loop of a backend calls the following functions:
+
+\Defun {update-entry} {entry \key force}
+
+Lay out the zone hierarchy, and then paint and present it if it has
+changed.  If \code{force} is \emph{true}, it is presented even if it
+has not changed.
+
+\Defun {handle-pointer-position} {entry hpos vpos}
+
+Call the handlers of the \code{motion} zones, and call \code{leave}
+and \code{enter} as required.
+
+\Defun {handle-pointer-leave} {entry}
+
+Handle the fact that the pointer has left the window.
+
+\Defun {handle-close-request} {entry}
+
+Signal the condition \code{close-requested}. \seesec{sec-connecting}
+
 \section{Text dimensions}
 \label{sec-ports-text}
 
@@ -98,6 +175,18 @@ nothing.
 A new class of atomic zones that should be visible must supply a
 method on this generic function.  The method paints the zone by
 calling the functions in \refSec{sec-ports-paint-functions}.
+
+\Defgeneric {clim3-ext:appearance} {zone}
+
+Return an object that represents everything, other than its position,
+its size, and its children, that determines what the zone looks like.
+A port compares the values returned by successive calls, using
+\code{equal}, in order to determine whether the zone must be painted
+again.  The default method returns \code{nil}, and the method
+specialized for \code{monochrome} returns the color of the zone.  A
+zone class with a method on \code{clim3-ext:paint} that depends on
+state that can be modified should supply a method on this generic
+function.
 
 \section{Coordinate system and clipping region}
 
@@ -169,6 +258,12 @@ opacity values of \code{mask}, which is a two-dimensional array of
 real numbers between $0$ and $1$.  The upper-left corner of the mask
 is positioned at the origin of the coordinate system.
 
+\Defun {paint-image} {pixels}
+
+Compose each pixel of the two-dimensional array \code{pixels} over the
+corresponding pixel of the clipping region.  The upper-left corner of
+the image is positioned at the origin of the coordinate system.
+
 \Defun {paint-text} {text text-style color}
 
 Paint the string \code{text} in the text style \code{text-style} and
@@ -212,6 +307,8 @@ A path is a list of points, represented as for
 \Defgeneric {clim3-ext:paint-pixel} {port red green blue alpha}
 
 \Defgeneric {clim3-ext:paint-mask} {port mask color}
+
+\Defgeneric {clim3-ext:paint-image} {port pixels}
 
 \Defgeneric {clim3-ext:paint-text} {port text text-style color}
 
