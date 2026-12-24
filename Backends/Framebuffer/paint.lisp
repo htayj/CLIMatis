@@ -181,14 +181,66 @@
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
-;;; Paint trapezoids.
+;;; Paint the inside of an outline.
+
+;;; Compose the color with the components R, G, and B over one row of
+;;; pixels, using the opacities that are in the vector COVERAGE.
+;;; Element 0 of that vector corresponds to the position ORIGIN.
+(defun paint-coverage (pa vpos coverage origin start end r g b)
+  (declare (type (simple-array (unsigned-byte 32) (* *)) pa)
+	   (type (simple-array double-float (*)) coverage)
+	   (type (unsigned-byte 32) vpos start end)
+	   (type fixnum origin)
+	   (type (double-float 0d0 1d0) r g b))
+  (let ((solid (logior (ash (round (* 255 r)) 16)
+		       (ash (round (* 255 g)) 8)
+		       (round (* 255 b)))))
+    (loop for hpos of-type (unsigned-byte 32) from start below end
+	  for alpha of-type (double-float 0d0 1d0)
+	    = (aref coverage (- hpos origin))
+	  do (cond ((> alpha 0.998d0)
+		    (setf (aref pa vpos hpos) solid))
+		   ((>= alpha 0.002d0)
+		    (let ((old (aref pa vpos hpos)))
+		      (flet ((channel (new position)
+			       (declare (type (double-float 0d0 1d0) new))
+			       (ash (round (* 255 (+ (* new alpha)
+						     (* (/ (ldb (byte 8 position)
+								old)
+							   255d0)
+							(- 1d0 alpha)))))
+				    position)))
+			(declare (inline channel))
+			(setf (aref pa vpos hpos)
+			      (logand #xffffff
+				      (logior (channel r 16)
+					      (channel g 8)
+					      (channel b 0)))))))))))
+
+(defun paint-outline (outline color rule)
+  (let ((pa *pixel-array*)
+	(hpos *hpos*)
+	(vpos *vpos*)
+	(r (coerce (clim3:red color) 'double-float))
+	(g (coerce (clim3:green color) 'double-float))
+	(b (coerce (clim3:blue color) 'double-float)))
+    (clim3-rendering:map-coverage
+     (lambda (row coverage start end)
+       (paint-coverage pa (+ row vpos) coverage *hstart*
+		       (+ start hpos) (+ end hpos) r g b))
+     outline
+     (- *hstart* hpos) (- *vstart* vpos) (- *hend* hpos) (- *vend* vpos)
+     :rule rule)))
 
 (defmethod clim3-ext:paint-trapezoids
     ((port framebuffer-port) trapezoids color)
-  (multiple-value-bind (opacities min-x min-y)
-      (clim3-rendering:render-trapezoids trapezoids)
-    (clim3:with-position (min-x min-y)
-      (clim3-ext:paint-mask port opacities color))))
+  (paint-outline (clim3-rendering:trapezoids-outline trapezoids)
+		 color :nonzero))
+
+(defmethod clim3-ext:paint-polygons
+    ((port framebuffer-port) polygons color)
+  (paint-outline (clim3-rendering:polygons-outline polygons)
+		 color :even-odd))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;

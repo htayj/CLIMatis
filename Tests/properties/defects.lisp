@@ -79,3 +79,14 @@
     (:suite :clim3.properties.pointer :function clim3-framebuffer::root-zone)
   (lambda (zone)
     (values (call-original zone) 0 0)))
+
+(define-planted-defect drawing.holes-are-filled
+    (:suite :clim3.properties.drawing :function clim3-rendering:map-coverage)
+  (lambda (function outline left top right bottom &key rule)
+    (declare (ignore rule))
+    (call-original function outline left top right bottom :rule :nonzero)))
+
+(define-planted-defect drawing.crossings-are-not-seen
+    (:suite :clim3.properties.drawing :function clim3-rendering::add-polygon)
+  (lambda (outline points)
+    (call-original outline (sort (copy-list points) #'< :key #'cdr))))

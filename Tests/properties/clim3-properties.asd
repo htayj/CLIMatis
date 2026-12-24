@@ -15,6 +15,7 @@
    (:file "mailbox")
    (:file "keys")
    (:file "render")
+   (:file "drawing")
    (:file "pointer")
    (:file "stateful")
    (:file "sdl")

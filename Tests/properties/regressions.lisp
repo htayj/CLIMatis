@@ -68,3 +68,21 @@
 
 (define-regression render.paths-stay-inside-the-clipping-region.scrolled
   render.paths-stay-inside-the-clipping-region -10 -10)
+
+(define-regression drawing.coverage-is-exact.hole drawing.coverage-is-exact
+  (((0 0) (24 0) (24 24) (0 24)) ((8 8) (16 8) (16 16) (8 16))) :even-odd 0 0)
+
+(define-regression drawing.coverage-is-exact.crossing-edges drawing.coverage-is-exact
+  (((0 0) (24 24) (24 0) (0 24))) :nonzero 1 1)
+
+(define-regression drawing.triangles-are-painted.corner-between-pixels
+  drawing.triangles-are-painted (92 44) (80 132) (212 32))
+
+(define-regression drawing.degenerate-polygons-paint-nothing.no-polygon
+  drawing.degenerate-polygons-paint-nothing (0 0) 0 0 0)
+
+(define-regression drawing.degenerate-polygons-paint-nothing.line
+  drawing.degenerate-polygons-paint-nothing (0 0) 3 4 0)
+
+(define-regression drawing.moving-by-whole-pixels-moves-the-pixels.rounding
+  drawing.moving-by-whole-pixels-moves-the-pixels ((7 15) (3 0) (0 0)) 1 0)

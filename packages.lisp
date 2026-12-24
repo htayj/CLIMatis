@@ -178,6 +178,7 @@
    #:paint-opaque
    #:paint-translucent
    #:paint-trapezoids
+   #:paint-polygons
    #:paint-paths
    #:repaint
    #:standard-key-decoder

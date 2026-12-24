@@ -26,6 +26,7 @@ desktop.
 | `mailbox`  | order is kept, and only superseded motion and resize events are dropped |
 | `keys`     | the key and button decoders accept anything and lose nothing           |
 | `render`   | the pixels equal those of a naive reference renderer                   |
+| `drawing`  | filled shapes agree with areas computed in rational arithmetic          |
 | `pointer`  | `enter` and `leave` alternate and agree with a reference hit test      |
 | `stateful` | random sequences of input, resizing, zone changes, closing, connecting |
 | `sdl`      | real windows: the pixels SDL draws, resizing, input order, no leaks    |
