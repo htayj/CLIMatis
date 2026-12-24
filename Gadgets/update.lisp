@@ -139,7 +139,8 @@
 (defmethod clim3-ext:slot-roles append ((zone text-control))
   '((%content :derived) (%edit-table :invisible)
     (%known-value :derived) (%correctable-p :derived)
-    (%known-dimensions :derived) (%marked-range :derived) (%composition :derived)
+    (%known-dimensions :derived) (%marked-range :derived)
+    (%wrong-marks :derived) (%composition :derived)
     (%caret-on-p :derived) (%blink-timer :derived)
     (%anchor :derived) (%drag-timer :derived)))
 
@@ -158,7 +159,13 @@
   '((%control :derived)))
 
 (defmethod clim3-ext:slot-roles append ((zone text-view))
-  '((%control :derived)))
+  '((%control :derived) (%shown-before :derived)))
+
+;;; The text is in the buffer, and it is only state if the client has not
+;;; given it back as the value.
+(defmethod clim3-ext:stateful-p ((old text-control) new)
+  (or (call-next-method)
+      (string/= (value old) (or (slot-value old '%value) ""))))
 
 ;;; A value that corrects what the user has done is undone together with it.
 (defun take-value (control)

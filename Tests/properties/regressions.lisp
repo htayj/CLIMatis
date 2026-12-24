@@ -1504,3 +1504,19 @@
 
 (define-regression fields.work-inside-a-scaled-zone.editor-connected-at-a-scale
   fields.work-inside-a-scaled-zone "ab" 2 t 1)
+
+(define-regression update.scaled-zones-look-like-new-ones.field-with-a-wrong-range
+  update.scaled-zones-look-like-new-ones
+  (:hbox 0 nil (:wrap 0 nil (:opaque 0 nil)) (:opaque 0 nil)
+         (:hbox 0 nil (:opaque 0 nil) (:opaque 0 nil) (:text-field 5 nil))
+         (:wrap 0 nil (:opaque 0 nil)))
+  ((0 (:become 15 (:hbox 0 0)))) nil)
+
+(define-regression fields.only-a-used-field-needs-a-key.wrong-range
+  fields.only-a-used-field-needs-a-key nil t nil nil)
+
+(define-regression fields.only-a-used-field-needs-a-key.typed
+  fields.only-a-used-field-needs-a-key nil nil t nil)
+
+(define-regression update.unused-zones-can-change-places.field-with-a-wrong-range
+  update.unused-zones-can-change-places (:text-field 5 nil))

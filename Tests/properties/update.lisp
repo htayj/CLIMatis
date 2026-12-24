@@ -1156,6 +1156,27 @@ is a list of a number and a variant."
         (when warnings
           (holds (eq (clim3:zone (first warnings)) (clim3:children holder))))))))
 
+;;; What a zone has computed, and what only that zone can have, is no state that
+;;; could end up in the wrong place.
+
+(defproperty update.unused-zones-can-change-places
+    ((descriptor (gen-update-zone 2)))
+    (:suite :clim3.properties.update)
+  (with-update-window (holder entry)
+    (flet ((show (moved-p)
+             (destructuring-bind (name variant key &rest children) descriptor
+               (declare (ignore key))
+               (flet ((make (variant)
+                        (build-update (list* name variant nil children))))
+                 (handler-bind ((clim3:missing-key #'fail-for-missing-key))
+                   (clim3:update holder (if moved-p
+                                            (clim3:vbox* (make (mod (1+ variant) 6))
+                                                         (make variant))
+                                            (clim3:vbox* (make variant)))))))
+             (clim3-framebuffer:update-entry entry)))
+      (show nil)
+      (show t))))
+
 ;;; The pointer rests somewhere. What it is on is highlighted in the same way as
 ;;; in a new window, and the highlight is gone when it leaves.
 

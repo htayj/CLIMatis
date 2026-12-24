@@ -1555,3 +1555,7 @@
   (lambda (entry event)
     (clim3-framebuffer::offer-event
      entry (clim3-framebuffer::focus-path entry) event)))
+
+(define-planted-defect fields.typed-text-is-no-state
+    (:suite :clim3.properties.fields :function clim3-update::state-inside-p)
+  (constantly nil))

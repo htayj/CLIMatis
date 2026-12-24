@@ -1085,3 +1085,38 @@ COLUMN, and return it."
                  (check))))
     (dolist (root roots)
       (clim3:disconnect root port))))
+
+;;; A field without a key that changes places keeps what the user has done in the
+;;; wrong place, which is worth a warning. A field that nobody has used has
+;;; nothing to lose.
+
+(defproperty fields.only-a-used-field-needs-a-key
+    ((editor-p (gen-boolean)) (wrong-p (gen-boolean))
+     (used-p (gen-boolean)) (key-p (gen-boolean)))
+    (:suite :clim3.properties.fields)
+  (let ((holder (clim3:wrap))
+        (warnings 0))
+    (with-window (entry holder 150 120)
+      (flet ((show (moved-p)
+               (flet ((make (value)
+                        (let ((control (funcall (if editor-p
+                                                    #'clim3-gadgets:text-editor
+                                                    #'clim3-gadgets:text-field)
+                                                :value value
+                                                :wrong-range (if wrong-p (cons 0 1) nil))))
+                          (if key-p (clim3:keyed value control) control))))
+                 (handler-bind ((clim3:missing-key
+                                  (lambda (warning)
+                                    (incf warnings)
+                                    (muffle-warning warning))))
+                   (clim3:update holder (if moved-p
+                                            (clim3:vbox* (make "cd") (make "ab"))
+                                            (clim3:vbox* (make "ab"))))))
+               (clim3-framebuffer:update-entry entry)))
+        (show nil)
+        (when used-p
+          (clim3:focus (first (zones-in 'clim3-gadgets:text-control holder)))
+          (clim3-framebuffer:handle-text-input entry "x")
+          (setf (clim3:focused-zone holder) nil))
+        (show t)
+        (holds (= warnings (if (and used-p (not key-p)) 1 0)))))))
