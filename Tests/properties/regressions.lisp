@@ -1012,3 +1012,7 @@
 
 (define-regression update.kept-zones-stay-themselves.in-a-new-box
   update.kept-zones-stay-themselves ((:vbox 0 (0 1)) (:hbox 0 (1 0)) (:nothing 0 nil) (:vbox 0 (0))))
+
+(define-regression pixels.show-what-the-zone-shows-on-any-color.scrolled
+  pixels.show-what-the-zone-shows-on-any-color
+  (:pile ((:scroll 1 0 (:brick 2 1 (:image 2 1 1 0))))) 1 1 0)

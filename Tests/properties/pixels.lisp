@@ -22,6 +22,8 @@
              always (close-pixels-p (row-major-aref a i) (row-major-aref b i)
                                     tolerance))))
 
+;;; A window without a size of its own is first laid out at a large one, and that
+;;; moves what a scroll zone shows. The brick prevents it.
 (defproperty pixels.show-what-the-zone-shows-on-any-color
     ((descriptor (gen-zone)) (width (gen-integer-in 0 60)) (height (gen-integer-in 0 60))
      (color (gen-integer-in 0 5)))
@@ -32,10 +34,12 @@
                                       :width width :height height)))
          (port (make-instance 'test-port))
          (zone (with-zone-registry ()
-                 (clim3:pile* (build-zone descriptor)
-                              (let ((background (clim3:opaque color)))
-                                (setf (clim3:depth background) 1000)
-                                background)))))
+                 (clim3:brick
+                  width height
+                  (clim3:pile* (build-zone descriptor)
+                               (let ((background (clim3:opaque color)))
+                                 (setf (clim3:depth background) 1000)
+                                 background))))))
     (holds (equal (array-dimensions pixels) (list height width)))
     (clim3:connect zone port)
     (let ((entry (clim3-framebuffer:find-zone-entry port zone)))
