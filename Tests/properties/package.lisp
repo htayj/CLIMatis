@@ -30,6 +30,12 @@
     calls
     keys
     render
+    drawing
+    color
+    path
+    stroke
+    transformation
+    figures
     borders
     tables
     pointer

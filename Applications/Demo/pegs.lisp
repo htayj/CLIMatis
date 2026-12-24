@@ -156,40 +156,11 @@
 ;;; A zone that shows a disc in its center.  The diameter is a
 ;;; fraction of the smaller one of the dimensions of the zone.
 
-(defclass disc (clim3:monochrome)
-  ((%fraction :initarg :fraction :reader fraction))
-  (:default-initargs :hsprawl (clim3-sprawl:sprawl 0 0 nil)
-		     :vsprawl (clim3-sprawl:sprawl 0 0 nil)))
-
 (defun disc (fraction color)
-  (make-instance 'disc :fraction fraction :color color))
-
-(defun make-disc-mask (diameter)
-  (let ((mask (make-array (list diameter diameter)
-			  :element-type 'double-float))
-	(center (/ (1- diameter) 2d0))
-	(radius (/ diameter 2d0)))
-    (dotimes (row diameter mask)
-      (dotimes (column diameter)
-	(let ((distance (sqrt (+ (expt (- row center) 2)
-				 (expt (- column center) 2)))))
-	  (setf (aref mask row column)
-		(max 0d0 (min 1d0 (- radius distance)))))))))
-
-(defvar *disc-masks* (make-hash-table))
-
-(defun disc-mask (diameter)
-  (or (gethash diameter *disc-masks*)
-      (setf (gethash diameter *disc-masks*) (make-disc-mask diameter))))
-
-(defmethod clim3-ext:paint ((zone disc))
-  (let* ((width (clim3:width zone))
-	 (height (clim3:height zone))
-	 (diameter (floor (* (fraction zone) (min width height)))))
-    (when (plusp diameter)
-      (clim3:with-position ((floor (- width diameter) 2)
-			    (floor (- height diameter) 2))
-	(clim3:paint-mask (disc-mask diameter) (clim3:color zone))))))
+  (clim3:figure (lambda (width height)
+		  (let ((radius (/ (* fraction (min width height)) 2)))
+		    (clim3:ellipse-path (/ width 2) (/ height 2) radius radius)))
+		:ink color))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;

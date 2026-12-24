@@ -28,6 +28,12 @@ desktop.
 | `calls`    | posted functions are called once, in order, and do not starve the display |
 | `keys`     | the key and button decoders accept anything and lose nothing           |
 | `render`   | the pixels equal those of a naive reference renderer                   |
+| `drawing`  | filled shapes agree with areas computed in rational arithmetic          |
+| `color`    | inks, and what painting with them does to the pixels                    |
+| `path`     | curves, bounds and containment of paths                                 |
+| `stroke`   | strokes agree with distances from the path, dashes with their pattern  |
+| `transformation` | laws of composition and inverses, and what happens to paths       |
+| `figures`  | figures are as large as their ink, and are where they say               |
 | `borders`  | outlines, frames, shadows and labels against a function of the position |
 | `tables`   | tables and item lists against a reference layout                       |
 | `pointer`  | `enter` and `leave` alternate and agree with a reference hit test      |

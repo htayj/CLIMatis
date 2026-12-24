@@ -1,44 +1,63 @@
 (cl:in-package #:clim3-port)
 
+;;; The parameter INK of the functions below is an instance of the class
+;;; CLIM3:INK.
+
 (defgeneric clim3-ext:paint-pixel (port r g b alpha))
 
+;;; PIXELS is an array of the type CLIM3-COLOR:IMAGE-ARRAY.
 (defgeneric clim3-ext:paint-image (port pixels))
 
-(defgeneric clim3-ext:paint-mask (port mask color))
+(defgeneric clim3-ext:paint-mask (port mask ink))
 
-(defgeneric clim3-ext:paint-opaque (port color))
+(defgeneric clim3-ext:paint-rectangle (port ink))
 
-(defgeneric clim3-ext:paint-translucent (port color opacity))
+(defgeneric clim3-ext:paint-text (port text text-style ink))
 
-(defgeneric clim3-ext:paint-text (port text text-style color))
+;;; Paint the inside of PATH.  RULE is :NONZERO or :EVEN-ODD, and it
+;;; determines what is inside a path that crosses itself or that has
+;;; several subpaths.
+(defgeneric clim3-ext:fill-path (port path ink &key rule))
 
-(defgeneric clim3-ext:paint-trapezoids (port trapezoids color))
-
-(defgeneric clim3-ext:paint-paths (port paths color stroke-width))
+(defgeneric clim3-ext:stroke-path (port path ink line-style))
 
 (defun clim3:paint-pixel (r g b alpha)
   (clim3-ext:paint-pixel clim3:*port* r g b alpha))
 
 (defun clim3:paint-image (pixels)
-  (clim3-ext:paint-image clim3:*port* pixels))
+  (clim3-ext:paint-image clim3:*port*
+			 (clim3-color:ensure-image-array pixels)))
 
-(defun clim3:paint-mask (mask color)
-  (clim3-ext:paint-mask clim3:*port* mask color))
+(defun clim3:paint-mask (mask ink)
+  (clim3-ext:paint-mask clim3:*port* mask ink))
+
+(defun clim3:paint-rectangle (ink)
+  (clim3-ext:paint-rectangle clim3:*port* ink))
 
 (defun clim3:paint-opaque (color)
-  (clim3-ext:paint-opaque clim3:*port* color))
+  (clim3:paint-rectangle color))
 
 (defun clim3:paint-translucent (color opacity)
-  (clim3-ext:paint-translucent clim3:*port* color opacity))
+  (clim3:paint-rectangle (clim3:make-pixel color opacity)))
 
-(defun clim3:paint-text (text text-style color)
-  (clim3-ext:paint-text clim3:*port* text text-style color))
+(defun clim3:paint-text (text text-style ink)
+  (clim3-ext:paint-text clim3:*port* text text-style ink))
 
-(defun clim3:paint-trapezoids (trapezoids color)
-  (clim3-ext:paint-trapezoids clim3:*port* trapezoids color))
+(defun clim3:fill-path (path ink &key (rule :nonzero))
+  (clim3-ext:fill-path clim3:*port* path ink :rule rule))
 
-(defun clim3:paint-polygons (polygons color)
-  (clim3-ext:paint-trapezoids clim3:*port* (clim3-rendering:trapezoids-from-polygons polygons) color))
+(defun clim3:stroke-path
+    (path ink &optional (line-style clim3-rendering:*default-line-style*))
+  (clim3-ext:stroke-path clim3:*port* path ink line-style))
 
-(defun clim3:paint-paths (paths color stroke-width)
-  (clim3-ext:paint-paths clim3:*port* paths color stroke-width))
+(defun clim3:paint-trapezoids (trapezoids ink)
+  (clim3:fill-path (clim3-rendering:trapezoids-path trapezoids) ink))
+
+(defun clim3:paint-polygons (polygons ink)
+  (clim3:fill-path (clim3-rendering:polygons-path polygons) ink
+		   :rule :even-odd))
+
+(defun clim3:paint-paths (paths ink stroke-width)
+  (clim3:stroke-path
+   (apply #'clim3:combine-paths (mapcar #'clim3:polyline-path paths))
+   ink (clim3:line-style :thickness stroke-width)))

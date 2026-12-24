@@ -40,7 +40,8 @@
 							   (+ hstart h)
 							   (+ vstart v))
 						    (images-expected
-						     (aref pixels v h)
+						     (clim3:argb-ink
+						      (aref pixels v h))
 						     background)))))))
 		 ;; The border around the image shows the background.
 		 (is (= (color-pixel background)
@@ -63,12 +64,15 @@
 	       for wrap in wraps
 	       for background in clim3-demo-images::*background-colors*
 	       for image = (clim3:children wrap)
-	       for pixels = (clim3:pixels image)
+	       for (opaque transparent)
+		 = (loop for hpos in '(0 40)
+			 collect (clim3:argb-ink
+				  (aref (clim3:pixels image) 0 hpos)))
 	       do (multiple-value-bind (hstart vstart) (zone-origin image)
-		    (is (= 1 (clim3:opacity (aref pixels 0 0))))
-		    (is (= (color-pixel (clim3:color (aref pixels 0 0)))
+		    (is (= 1 (clim3:opacity opaque)))
+		    (is (= (color-pixel (clim3:color opaque))
 			   (pixel (current-frame) hstart vstart)))
-		    (is (= 0 (clim3:opacity (aref pixels 0 40))))
+		    (is (= 0 (clim3:opacity transparent)))
 		    (is (= (color-pixel background)
 			   (pixel (current-frame) (+ hstart 40) vstart)))))
 	 nil)))))

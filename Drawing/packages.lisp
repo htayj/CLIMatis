@@ -3,7 +3,21 @@
 (defpackage #:clim3-rendering
   (:use #:common-lisp)
   (:export
+   #:outline
+   #:make-outline
+   #:add-edge
+   #:add-polygon
+   #:map-coverage
+   #:path-outline
+   #:stroke-outline
+   #:polygons-outline
+   #:polygons-path
+   #:trapezoids-path
+   #:outline-extent
+   #:map-stroke-polygons
+   #:aligned-lines
+   #:*line-alignment*
+   #:*default-line-style*
+   #:render-outline
    #:render-trapezoids
-   #:render-polygons
-   #:render-paths
-   #:trapezoids-from-polygons))
+   #:render-polygons))

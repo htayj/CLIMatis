@@ -233,8 +233,9 @@ NIL if ZONE does not paint."
        (lambda (row column old)
          (let ((row (- row vpos)) (column (- column hpos)))
            (if (array-in-bounds-p pixels row column)
-               (let ((pixel (aref pixels row column)))
-                 (reference-blend old (clim3:color pixel) (clim3:opacity pixel)))
+               (let ((ink (clim3:argb-ink (aref pixels row column))))
+                 (reference-blend old (clim3:color ink)
+                                  (coerce (clim3:opacity ink) 'double-float)))
                old)))))))
 
 (defun reference-render (zone width height)
