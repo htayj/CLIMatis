@@ -29,7 +29,7 @@ CONFIG
 unset DISPLAY WAYLAND_DISPLAY SWAYSOCK HYPRLAND_INSTANCE_SIGNATURE
 export XDG_RUNTIME_DIR=$runtime
 export SWAYSOCK=$runtime/sway.sock
-WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1 \
+WLR_BACKENDS=headless WLR_RENDERER=${WLR_RENDERER:-pixman} WLR_LIBINPUT_NO_DEVICES=1 \
   sway -c "$runtime/config" > "$runtime/sway.log" 2>&1 &
 sway_pid=$!
 

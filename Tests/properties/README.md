@@ -18,6 +18,11 @@ the rules for writing properties and generators given there apply here too.
 The script starts a private headless compositor, so no window appears on your
 desktop.
 
+On Wayland, the modules `sdl` and `connection` test windows that are shown with
+shared memory. Set `CLIM3_SDL_PRESENTATION=renderer` to test the renderer of SDL
+instead. `WLR_RENDERER=gles2` has the headless compositor use the graphics
+processor.
+
 ## Modules
 
 | Module     | What is checked                                                        |
@@ -60,10 +65,11 @@ desktop.
 | `text`     | text is measured the way it is painted, and no ink is clipped            |
 | `edit`     | the editing core equals a model that is a string and two indices        |
 | `transcript` | an output stream makes the lines, characters and pixels of a model    |
+| `buffers`  | what the compositor has is not written to, and the last pixels win, against a model |
 | `sdl`      | real windows: the pixels SDL draws, resizing, input order, no leaks    |
 | `connection` | the compositor is killed: applications end, and the driver connects again |
 
-All modules but `sdl` use `test-port`, a port without a window system.
+All modules but `sdl`, `connection` and `buffers` use `test-port`, a port without a window system.
 
 The cost `:window` is for properties that open windows. It gives them few trials,
 because opening a window takes elapsed time and the time cap only counts CPU time.

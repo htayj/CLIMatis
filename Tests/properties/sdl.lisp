@@ -435,3 +435,205 @@ the driver and this thread are."
            (clim3-sdl::write-selection selection "from elsewhere")))
         (check-clipboard port selection "from elsewhere")))
     (clear-clipboard port)))
+
+;;; What is on the screen. The compositor makes a picture of it.
+
+(defun screen-skip-reason ()
+  (or (sdl-skip-reason)
+      (when (string= (or (uiop:getenv "SWAYSOCK") "") "")
+        "the compositor is not the one of scripts/headless")))
+
+(defun screen-pixels (left top width height)
+  "The pixels of a part of the screen."
+  (let* ((bytes (uiop:run-program
+                 (list "grim" "-t" "ppm" "-g"
+                       (format nil "~D,~D ~Dx~D" left top width height) "-")
+                 :element-type '(unsigned-byte 8)
+                 :output (lambda (stream)
+                           (alexandria:read-stream-content-into-byte-vector stream))))
+         (start (- (length bytes) (* 3 width height)))
+         (pixels (make-array (list height width) :element-type '(unsigned-byte 32))))
+    (dotimes (index (* width height) pixels)
+      (setf (row-major-aref pixels index)
+            (loop with pixel = 0
+                  for offset from (+ start (* 3 index)) repeat 3
+                  do (setf pixel (+ (* 256 pixel) (aref bytes offset)))
+                  finally (return pixel))))))
+
+(defun move-window-to-corner ()
+  (uiop:run-program '("swaymsg" "[app_id=\"clim3\"] move absolute position 0 0")))
+
+(defun screen-difference (pixels)
+  "NIL if the screen shows PIXELS in its corner, possibly after a while."
+  (destructuring-bind (height width) (array-dimensions pixels)
+    (loop with end = (+ (wall-now) 3)
+          for difference = (first-difference (screen-pixels 0 0 width height) pixels)
+          while (and difference (< (wall-now) end))
+          do (sleep 1/50)
+          finally (return difference))))
+
+(defun native-of (entry)
+  (clim3-sdl::native entry))
+
+(defun call-with-sdl-window (entry function)
+  (clim3-sdl::call-in-driver
+   (lambda (driver)
+     (declare (ignore driver))
+     (funcall function (clim3-sdl::native-window-pointer (native-of entry))))))
+
+(defun screen-operation-p (operation)
+  (and (consp operation)
+       (member (first operation) '(:present :resize :hide :show :expose :pause))
+       t))
+
+(define-generator gen-screen-operation () #'screen-operation-p
+  (frequency
+   (8 (tuple :present (gen-integer-in 1 200)))
+   (2 (tuple :resize (gen-integer-in 60 200) (gen-integer-in 60 200)))
+   (1 (tuple :hide))
+   (2 (tuple :show))
+   (1 (tuple :expose))
+   (2 (tuple :pause (gen-integer-in 0 30)))))
+
+(defproperty sdl.screen-shows-the-last-pixels
+    ((operations (list (gen-screen-operation) :max-length 25)))
+    (:suite :clim3.properties.sdl :cost :window :skip-when (screen-skip-reason))
+  (let ((errors (sdl-errors)))
+    (with-sdl-window (zone port entry '(:brick 90 70 (:opaque 1)))
+      (loop with (width height) = '(90 70)
+            for (kind a b) in operations
+            do (ecase kind
+                 (:present
+                  (clim3-framebuffer:present port entry (numbered-pixels a width height)))
+                 (:resize (setf width a height b)
+                  (clim3-sdl:resize-window zone port a b))
+                 (:hide (call-with-sdl-window entry #'clim3-sdl::sdl-hide-window))
+                 (:show (call-with-sdl-window entry #'clim3-sdl::sdl-show-window))
+                 (:expose (clim3-sdl:inject-event zone port :exposed))
+                 (:pause (sleep (/ a 1000)))))
+      (call-with-sdl-window entry #'clim3-sdl::sdl-show-window)
+      (sdl-settle port)
+      (move-window-to-corner)
+      (let ((pixels (numbered-pixels 77 (clim3-framebuffer:width entry)
+                                     (clim3-framebuffer:height entry))))
+        (dolist (number '(75 76 77))
+          (clim3-framebuffer:present
+           port entry (numbered-pixels number (clim3-framebuffer:width entry)
+                                       (clim3-framebuffer:height entry))))
+        (holds (null (first-difference (clim3-sdl:read-window-pixels zone port) pixels)))
+        (holds (null (screen-difference pixels)))))
+    (holds (eql (sdl-errors) errors))))
+
+;;; Windows leave nothing behind.
+
+(defun directory-size (name)
+  (length (uiop:run-program (list "ls" (format nil "/proc/~D/~A" (sb-posix:getpid) name))
+                            :output :lines)))
+
+(defun shared-mapping-count ()
+  (with-open-file (stream "/proc/self/maps" :external-format :latin-1)
+    (loop for line = (read-line stream nil)
+          while line
+          count (search "memfd:clim3" line))))
+
+(defproperty sdl.many-windows-leave-nothing
+    ((count (gen-integer-in 4 12)) (width (gen-integer-in 1 300))
+     (height (gen-integer-in 1 300)))
+    (:suite :clim3.properties.sdl :cost :window :skip-when (sdl-skip-reason))
+  (flet ((resources ()
+           (list :descriptors (directory-size "fd") :threads (directory-size "task")
+                 :mappings (shared-mapping-count)))
+         (use-window (width height)
+           (with-sdl-window (zone port entry (list :brick width height '(:opaque 2)))
+             (dotimes (number 5)
+               (clim3-framebuffer:present
+                port entry (numbered-pixels number (clim3-framebuffer:width entry)
+                                            (clim3-framebuffer:height entry)))))))
+    (use-window 50 50)
+    (let ((before (resources)))
+      (loop for number below count
+            do (use-window (+ width (* 7 number)) (+ height (* 5 number))))
+      (holds (equal (resources) before)))
+    (holds (zerop (shared-mapping-count)))))
+
+;;; Without shared memory there are still windows. The renderer is not loaded
+;;; here, because that takes a lot of memory.
+(5am:def-test sdl.presentation-is-chosen
+    (:suite :clim3.properties.sdl)
+  (if (sdl-skip-reason)
+      (5am:skip (sdl-skip-reason))
+      (let ((port (clim3:make-port :sdl))
+            (windows (sdl-statistic :windows))
+            (original #'clim3-sdl::make-renderer-output)
+            (renderer-count 0))
+        (flet ((open-one (presentation connection)
+                 (let ((saved (clim3-sdl::driver-connection clim3-sdl::*driver*))
+                       (zone (clim3:brick 20 20 (clim3:wrap))))
+                   (setf (clim3-sdl::driver-connection clim3-sdl::*driver*) connection)
+                   (unwind-protect
+                        (let ((clim3-sdl:*presentation* presentation))
+                          (handler-case (progn (clim3:connect zone port)
+                                               (clim3:disconnect zone port)
+                                               :opened)
+                            (clim3-sdl:sdl-error () :refused)))
+                     (setf (clim3-sdl::driver-connection clim3-sdl::*driver*) saved)))))
+          (setf (fdefinition 'clim3-sdl::make-renderer-output)
+                (lambda (window)
+                  (declare (ignore window))
+                  (incf renderer-count)
+                  (error 'clim3-sdl:sdl-error :message "no renderer in this test")))
+          (unwind-protect
+               (progn
+                 (5am:is (eq :refused (open-one :shared-memory nil)))
+                 (5am:is (= renderer-count 0))
+                 (5am:is (eq :refused (open-one :automatic nil)))
+                 (5am:is (= renderer-count 1))
+                 (5am:is (= (sdl-statistic :windows) windows)))
+            (setf (fdefinition 'clim3-sdl::make-renderer-output) original))))))
+
+;;; The driver also wakes itself up, when the compositor wants a frame while
+;;; newer pixels wait. Callers are aborted meanwhile.
+(5am:def-test sdl.aborted-callers-do-not-stop-the-frames
+    (:suite :clim3.properties.sdl)
+  (if (sdl-skip-reason)
+      (5am:skip (sdl-skip-reason))
+      (with-sdl-window (zone port entry '(:brick 100 80 (:opaque 1)))
+        (let* ((inside-p nil) (stop-p nil) (aborted 0) (waited 0)
+               (native (native-of entry))
+               (pixels (loop for number below 8 collect (numbered-pixels number 100 80)))
+               (caller (bt:make-thread
+                        (lambda ()
+                          (loop until stop-p
+                                do (catch 'aborted
+                                     (setf inside-p t)
+                                     (loop until stop-p
+                                           do (let ((array (alexandria:random-elt pixels)))
+                                                (clim3-sdl::post-to-driver
+                                                 (lambda (driver)
+                                                   (clim3-sdl::present-pixels
+                                                    driver native array)
+                                                   (unless (clim3-sdl::settled-p
+                                                            (clim3-sdl::native-window-output
+                                                             native))
+                                                     (incf waited)))))
+                                              (sleep 1/5000))
+                                     (setf inside-p nil))))
+                        :name "aborted caller of frames")))
+          (loop repeat 1500
+                do (sb-thread:interrupt-thread
+                    caller
+                    (lambda ()
+                      (when inside-p
+                        (setf inside-p nil)
+                        (incf aborted)
+                        (throw 'aborted nil))))
+                   (sleep 1/2000))
+          (setf stop-p t)
+          (bt:join-thread caller)
+          (clim3-framebuffer:present port entry (numbered-pixels 99 100 80))
+          (5am:is (> aborted 100))
+          (when (typep (clim3-sdl::native-window-output native)
+                       'clim3-sdl::buffered-output)
+            (5am:is (plusp waited)))
+          (5am:is (null (first-difference (clim3-sdl:read-window-pixels zone port)
+                                          (numbered-pixels 99 100 80))))))))

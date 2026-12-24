@@ -326,9 +326,16 @@
 (defun shown-size-p (output)
   (multiple-value-call #'buffer-size-p (shown output) (output-size output)))
 
+;;; A buffer with a new size does not wait for the window system to ask for
+;;; a frame.  The window system can itself be waiting for that buffer, and
+;;; when it does not get one, it gives the window the old size again.
+(defun frame-awaited-p (output)
+  (and (frame-pending-p output)
+       (shown-size-p output)))
+
 (defmethod advance ((output buffered-output))
   (when (and (due-p output)
-	     (not (frame-pending-p output))
+	     (not (frame-awaited-p output))
 	     (mapped-p output))
     (cond ((and (current-p output) (shown-size-p output))
 	   (hand-over output nil)

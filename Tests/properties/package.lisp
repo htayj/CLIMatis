@@ -62,5 +62,6 @@
     text
     edit
     transcript
+    buffers
     sdl
     connection))

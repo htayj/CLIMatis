@@ -296,7 +296,7 @@
 ;;; How windows show their pixels.  The value :SHARED-MEMORY means that the
 ;;; Wayland compositor gets them without the help of OpenGL, :RENDERER that
 ;;; SDL draws them, and :AUTOMATIC is the first of the two that works.  The
-;;; value is used each time a window is opened.
+;;; value in the thread that opens a window is used for that window.
 (defvar *presentation* :automatic)
 
 (defun presentation ()
@@ -320,11 +320,10 @@
 	      nil)))
   (driver-connection driver))
 
-(defun make-output (driver window)
-  (let* ((presentation (presentation))
-	 (connection (if (eq presentation :renderer)
-			 nil
-			 (ensure-connection driver))))
+(defun make-output (driver window presentation)
+  (let ((connection (if (eq presentation :renderer)
+			nil
+			(ensure-connection driver))))
     (cond ((not (null connection))
 	   (make-shared-memory-output connection window
 				      (lambda () (wake driver))))
@@ -334,11 +333,12 @@
 	  (t
 	   (make-renderer-output window)))))
 
-(defun create-native-window (driver title width height entry mailbox pumping-p)
+(defun create-native-window
+    (driver title width height presentation entry mailbox pumping-p)
   (let ((window (sdl-create-window title width height +window-resizable+)))
     (when (cffi:null-pointer-p window)
       (sdl-failure "SDL_CreateWindow"))
-    (let* ((output (handler-case (make-output driver window)
+    (let* ((output (handler-case (make-output driver window presentation)
 		     (error (condition)
 		       (sdl-destroy-window window)
 		       (error condition))))

@@ -28,7 +28,8 @@
 
 (defmethod clim3-framebuffer:realize-zone-entry
     ((port sdl-port) (entry sdl-zone-entry) width height)
-  (let ((abandoned-p nil))
+  (let ((abandoned-p nil)
+	(presentation (presentation)))
     (unwind-protect
 	 (multiple-value-bind (native width height)
 	     (call-in-driver
@@ -38,7 +39,7 @@
 		(when abandoned-p
 		  (error 'sdl-error :message "the window is not wanted"))
 		(create-native-window driver "CLIM3" width height
-				      entry (clim3-ext:event-queue port)
+				      presentation entry (clim3-ext:event-queue port)
 				      (lambda () (clim3-framebuffer:attended-p port)))))
 	   (setf (native entry) native
 		 (clim3-framebuffer:width entry) width

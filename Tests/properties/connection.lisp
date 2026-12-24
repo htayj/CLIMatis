@@ -135,6 +135,7 @@ application and what went wrong, or NIL, when it has ended."
                                             clim3-sdl::*driver*)))))
                           (sleep (/ delay 1000))))
       (holds (null problem))
+      (holds (zerop (shared-mapping-count)))
       (holds (= (exit-count application) 1)))))
 
 ;;; Nobody runs an event loop when the connection is lost. Each root zone is
@@ -176,6 +177,25 @@ application and what went wrong, or NIL, when it has ended."
                                                   port zone))))))
            (clim3:disconnect zone port)))))))
 
+(defun shared-memory-expected-p ()
+  (not (eq (clim3-sdl::presentation) :renderer)))
+
+;;; With shared memory, no library is there that could fail.
+(defproperty connection.loss-while-opening-is-survived
+    ((delay (gen-integer-in 0 60)))
+    (:suite :clim3.properties.connection :cost :window
+     :skip-when (or (connection-skip-reason)
+                    (unless (shared-memory-expected-p)
+                      "the renderer can break the process")))
+  (multiple-value-bind (application problem)
+      (run-until-loss nil nil (lambda () (sleep (/ delay 1000))))
+    (classify (if problem :lost-before-the-window-was-open :lost-later))
+    (holds (if (null problem)
+               (= (exit-count application) 1)
+               (search "connection to the window system was lost" problem)))
+    (holds (not clim3-sdl::*broken-p*))
+    (holds (zerop (shared-mapping-count)))))
+
 ;;; Mesa accesses memory that is not there when the connection is lost while it
 ;;; prepares to draw in a new window. This test is the last one, because SDL can
 ;;; not be used any more in this process if that happens.
@@ -188,5 +208,7 @@ application and what went wrong, or NIL, when it has ended."
         (5am:is (if (null problem)
                     (= (exit-count application) 1)
                     (search "connection to the window system was lost" problem)))
+        (when (shared-memory-expected-p)
+          (5am:is-false clim3-sdl::*broken-p*))
         (when clim3-sdl::*broken-p*
           (5am:signals clim3-sdl:sdl-error (clim3:make-port :sdl))))))
