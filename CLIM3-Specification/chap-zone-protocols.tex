@@ -82,7 +82,7 @@ reached that does not take child sprawls into account.
 \label{sec-zone-protocols-geometry-sprawl}
 
 The desired dimensions of a zone are expressed in the form of objects
-of type \emph{sprawl}.\mfigSprawlAlgebra{}  A sprawl is an object with three components:
+of type \emph{sprawl}.\mfigSprawlAlgebra[-1.5cm]{}  A sprawl is an object with three components:
 the \emph{minimum size}, the \emph{preferred size} and the \emph{maximum
   size}.  Each zone has one horizontal sprawl and one vertical sprawl.
 
@@ -187,6 +187,14 @@ result is always $0$.
 Return a sprawl that is the result of combining the sprawls in the
 list \code{sprawls} in parallel.  If the list is empty, the result has
 a minimum size and a preferred size of $0$ and no maximum size.
+
+\Defun {clim3-sprawl:combine-by-maximum} {sprawls}
+
+Return a sprawl whose minimum, preferred, and maximum sizes are the
+largest ones of the sprawls in the list \code{sprawls}.  The result
+has no maximum size if any element of \code{sprawls} has no maximum
+size, or if \code{sprawls} is empty (in which case the minimum and
+preferred sizes are $0$).
 
 \Defun {clim3-sprawl:sizes-in-series} {sprawls size}
 
@@ -540,23 +548,33 @@ returned by that generic function, then a list is acceptable to this
 one too.  In particular, it is acceptable to call this function with
 the exact same value as was returned by a call to \texttt{children}.
 
-There are \texttt{:around} methods on this function.  One is
-specialized for \code{clim3-ext:at-most-one-child-mixin}, and the
-other for \code{clim3-ext:several-children-mixin}.  These
-\texttt{:around} methods always call the primary methods, but they
-also do some extra work such as setting the parent of every new child
-and removing the parent of every removed child.  The \texttt{:around}
-method calls \texttt{children}, which has as a consequence that in
-order to use \texttt{(setf children)} the corresponding slot must be
-bound.
+There are \texttt{:before} methods that validate the new children
+before anything is changed.  An error is signaled if the new children
+do not have the representation that the zone requires, if some element
+is not a zone, if some new child already has a parent other than the
+zone itself, or if the same zone occurs more than once.  When an error
+is signaled, the zone keeps its old children.
 
-There are \texttt{:before} methods that signal an error if the new
-children do not have the representation that the zone requires or if
-some element is not a zone, and if some new child already has a
-parent.  For \code{clim3-ext:at-most-one-child-mixin}, the new child
-can be the current child of the zone.
+There are \texttt{:around} methods on this function, one specialized
+for \code{clim3-ext:at-most-one-child-mixin} and one for
+\code{clim3-ext:several-children-mixin}.  They call the primary
+method, and modify a child's parent only if the child was not a child
+before or is no longer one; a child that stays keeps its parent and
+its sprawls.  The \texttt{:around} method calls \code{children}, so
+the corresponding slot must be bound before calling
+\texttt{(setf children)}.
+
+The functions that create compound zones perform the same validation
+on their initial children and signal the same errors.
 
 Calling this function on an atomic zone signals an error.
+
+\Defun {clim3-ext:check-unconnected} {zones}
+
+Signal an error unless the elements of the list \code{zones} are
+distinct zones without a parent.  A constructor that places several
+zones into internal containers of its own should call this function
+first, so that no zone receives a parent when another one is refused.
 
 \Defgeneric {child} {zone}
 
@@ -628,6 +646,7 @@ instance of this class takes part in the zone layout protocol.
 This class is a subclass of \code{clim3-ext:compound-mixin}.  It
 supplies a slot that holds the children and that can be initialized
 with the initarg \code{:children}.  When an instance is created, the
+initial children are validated as for \texttt{(setf children)} and the
 parent of each child is set to the new zone.
 
 \Defclass {clim3-ext:at-most-one-child-mixin}
@@ -837,41 +856,23 @@ involve only connected zones.  In particular, the generic function
 
 To speed up access to the client of a connected zone, this client is
 stored in a slot of the zone.\mfigClientInvariant{}  However, it would be too costly to
-modify the value of this slot every time a zone is added or removed as
-a child of another zone.  For that reason, while the client slot of
-each zone of a tree of connected zones must have the display server
-as a value, we relax the requirement on a tree of disconnected zones
-as follows:
+modify the value of this slot every time a zone is detached from its
+parent.  A zone that is detached from its parent therefore keeps its
+client, and it also keeps its client when it becomes the child of a
+zone that has no client (so a disconnected hierarchy may contain zones
+retaining clients from previous connections alongside \code{nil}).
 
-\begin{itemize}
-\item The set of all values of the client slot of each zone in a tree
-  of disconnected zones can contain at most two different values, and
-  if it contains two different values then one of them is \code{nil}.
-\item If some zone in the tree contains a value other than \code{nil}
-  in its client slot, then every one of its descendants has the same
-  value in its client slot.  
-\end{itemize}
+When a zone $A$ is added as a child of a zone $B$ whose client $P$ is
+not \code{nil}, $P$ is propagated to $A$ and its descendants, stopping
+the traversal at each zone that already has $P$ as its client.  When a
+root zone is connected to a port $P$, however, the client of every
+zone in the hierarchy is set to $P$, even if a zone already has $P$ as
+its client (so that \texttt{:after} methods on
+\texttt{(setf clim3-ext:client)} are notified on reconnect).
 
-In other words, either all zones in a disconnected hierarchy contain a
-particular client, or a \emph{prefix} of zones of the hierarchy
-contain \code{nil}.
-
-To maintain this invariant, whenever a zone is removed as a child of
-some other zone, no action needs to be taken as far as the client slot
-is concerned.  When a zone A is added as a child of a zone B, and
-either B has \code{nil} in its client slot or the same value in its
-client slot as A does, no action needs to be taken.  It is only when a
-zone A is added as a child of zone B, and zone B has a client other
-than \code{nil} and this client is different from that of A that some
-action needs to be taken.  The action in that case is to propagate the
-client of B to A and all its descendants.  Furthermore, the
-propagation can stop when a zone is reached that already has the same
-client value. 
-
-This protocol represents a significant optimization, because it allows
-a subtree of zones to be temporarily disconnected and then connected
-again, possibly with newly-created intermediate zones without the need
-to traverse every zone in the subtree. 
+This protocol avoids traversing a subtree on detachment or while
+building disconnected hierarchies, while ensuring that every connected
+zone holds its display server as its client.
 
 
 \subsection{Generic functions}
@@ -890,8 +891,12 @@ detached from it.
 
 \Defun {clim3-ext:set-clients} {zone client}
 
-Set the client of \code{zone} and of every descendant of \code{zone}
-to \code{client}, stopping the traversal at each zone that already
-has \code{client} as its client.  This function is called from an
-\texttt{:after} method on \texttt{(setf clim3-ext:parent)} when a zone
-is given a zone or a port as its parent.
+Set the client of \code{zone} and of its descendants to \code{client}.
+When \code{zone} is being attached as a child of a zone (its parent is
+not \code{eq} to \code{client}), traversal stops at each zone that
+already has \code{client} as its client; when \code{zone} is being
+connected directly to a port (its parent is \code{eq} to
+\code{client}), every descendant is visited.  This function is called
+from \texttt{:after} methods on \texttt{(setf clim3-ext:parent)} when
+\code{zone} is given a port as its parent or a parent zone whose
+client is not \code{nil}.

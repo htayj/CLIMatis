@@ -70,6 +70,13 @@ button.
 The names of the classes to instantiate in order to create a vertical
 and a horizontal scrollbar.
 
+\Definitarg {:outline-color}
+
+\Definitarg {:outline-thickness}
+
+The color and the thickness in pixels of an \code{outline} gadget when
+they are not given explicitly.
+
 \Defgeneric {clim3-gadgets:background-color} {theme}
 
 \Defgeneric {clim3-gadgets:foreground-color} {theme}
@@ -95,6 +102,10 @@ and a horizontal scrollbar.
 \Defgeneric {clim3-gadgets:vscrollbar-class} {theme}
 
 \Defgeneric {clim3-gadgets:hscrollbar-class} {theme}
+
+\Defgeneric {clim3-gadgets:outline-color} {theme}
+
+\Defgeneric {clim3-gadgets:outline-thickness} {theme}
 
 Each of these generic functions returns the corresponding property of
 the theme, and each one has a corresponding \code{setf} function.
@@ -243,3 +254,57 @@ The scrollbars currently only display the position of the scrollee.
 They do not handle any input.  In the default theme, the bar has a
 smallest length, so that it remains visible when the scrollee is much
 larger than the scroller.
+
+\section{Borders and labels}
+\label{sec-gadgets-borders}
+
+The functions in this section construct visible outlines, framed
+panels, shadows, and labelled zones using the outline properties of
+\code{clim3-gadgets:*theme*} \seesec{sec-gadgets-themes}.\mfigBordersLabels{}
+
+\Defclass {clim3-gadgets:outline}
+
+\Definitarg {:thickness}
+
+\Definitarg {:color}
+
+An atomic zone that paints a band along its edges.  It is very elastic
+in both dimensions.  If \code{:thickness} or \code{:color} is
+\code{nil}, the value is taken from \code{clim3-gadgets:*theme*} when
+the zone is painted.
+
+\Defun {clim3-gadgets:outline} {\key thickness color}
+
+Create an \code{outline} zone.
+
+\Defun {clim3-gadgets:framed} {zone \key (padding 0) thickness \newline
+  color background}
+
+Return a zone that shows \code{zone} inside an \code{outline}, with
+empty space of size \code{padding} between them.  If \code{thickness}
+is not given, it is taken from \code{clim3-gadgets:*theme*} when the
+zone is created; if \code{color} is \code{nil}, it is taken from the
+theme when painted.  If \code{background} is not \code{nil}, it is a
+color painted behind \code{zone} and the padding.  The sprawls are
+those of \code{zone} with the padding and the thickness added on each
+side.
+
+\Defun {clim3-gadgets:shadowed} {zone \key (offset 4) (opacity 0.3)}
+
+Return a zone that shows \code{zone} with a shadow shifted right and
+down by \code{offset} pixels.  The shadow is not painted behind
+\code{zone}.  The sprawls are those of \code{zone} with \code{offset}
+added horizontally and vertically.
+
+\Defun {clim3-gadgets:labelled} {zone label \key (side :top) align}
+
+Return a zone that shows \code{zone} with \code{label} (a zone or a
+string, which is converted using \code{clim3-gadgets:text}) next to
+it.  \code{side} is one of \code{:top}, \code{:bottom}, \code{:left},
+and \code{:right}.  If \code{side} is \code{:top} or \code{:bottom},
+then \code{align} is one of \code{:left} (the default),
+\code{:center}, and \code{:right}; otherwise it is one of \code{:top},
+\code{:center} (the default), and \code{:bottom}.  The label keeps its
+natural size while extra space along \code{side} goes to \code{zone},
+and the cross-axis sprawls are combined using
+\code{clim3-sprawl:combine-by-maximum}.
