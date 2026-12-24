@@ -7,8 +7,9 @@
 
 (defclass launcher (clim3:view)
   ((%command-table
-    :initform (make-instance 'clim3:list-command-table
-		:command-names '(start back quit))
+    :initform (clim3:make-command-table
+	       :commands '(start back quit)
+	       :keystrokes '((((#\q)) quit)))
     :reader clim3:command-table)))
 
 (defun group-zone (title names)
