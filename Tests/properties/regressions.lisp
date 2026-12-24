@@ -751,3 +751,8 @@
 (define-regression gadgets.a-slider-tells-its-client.after-a-disabled-drag
   gadgets.a-slider-tells-its-client nil :horizontal nil
   ((:press 41) (:enable nil) (:escape) (:enable t) (:press-bar 0) (:escape)))
+
+;;; The center of a pixel is on an edge, in a gap that has no area.
+(define-regression path.containment-agrees-with-the-pixels.gap
+  path.containment-agrees-with-the-pixels
+  ((:line 0 0) (:arc 2 14 10 0 -3 3) (:curve 0 0 0 0 0 18)) :nonzero)

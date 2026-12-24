@@ -1,47 +1,498 @@
 \chapter{Presentations and presentation types}
 \label{chap-presentations}
 
-One of the unique features of \clim{}, and one that was inherited from
-its predecessor \climtwo{} is the concept of a \emph{presentation
-  type}.  Using presentation types allows for a more modular and
-flexible user interface.  In this chapter, we use several examples of
-typical interaction scenarios based on presentations and presentation
-types. 
+A presentation pairs an application object, the \emph{gem}, with a
+presentation type, the \emph{label}.\mfigPresentations{}  The label
+says what the object represents.  For example, a salary and a number
+of hours can both be integers.  A request for an integer can accept
+both.  A request for a salary need not accept hours.
 
-When an application displays objects of the application model as
-potentially clickable figures or images, it does so using a
-\emph{presentation}.\mfigPresentations{}  A presentation is a zone subclass that contains
-the application object and a \emph{class prototype} indicating the
-\emph{presentation type} of the object.  In some cases the application
-object and the class prototype can be the same identical object.  In
-other cases, they are different.  We refer to this class prototype as
-the \emph{presentation prototype}. 
+\section{Presentation types}
 
-Take for instance an \emph{information system} that displays
-application objects such as \emph{people} and \emph{organizations}.
-These objects are instances of corresponding application model classes
-such as \texttt{person} and \texttt{organization}.  A presentation of
-a person would typically contain that person both as the application
-object and as the presentation prototype.  In other cases, the system
-might display information about the \emph{salary} of people, or the
-total number of \emph{hours} spent on a project.  In these cases, the
-application object might in both cases be a \cl{} \texttt{number}, but
-to distinguish them, the presentation prototype might be an instance
-of the class \texttt{salary} in one case and \texttt{duration} in the
-other case.
+\Defclass {presentation-type}
 
-Ultimately, only the application itself can decide how an object
-should be displayed as graphics.  A \emph{person}, for instance, might
-be displayed as a silhouette of a person with a name underneath.  
+The superclass of presentation types.  A type is an instance.  Its
+parameters are slots of the instance.
 
-When the function \texttt{accept} is called, it is given the name of a
-presentation type and an optional predicate that can be used to
-further discriminate possible input.  When the pointer enters a
-presentation, the presentation prototype is checked against the
-presentation type given to \texttt{accept}, and if it is the right
-type, then the optional predicate is applied to the underlying
-application object.  If the predicate returns \emph{true}, then the
-application is a candidate for satisfying the call to
-\texttt{accept}.
+\Defmacro {define-presentation-type} {name superclasses slots \newline
+  \rest class-options}
 
+Define a class as with \code{defclass} and register it under its own
+name.  With no superclasses, the superclass is \code{presentation-type}.
 
+\Defun {clim3-ext:register-presentation-type} {name class-name}
+
+Make \code{name} designate the presentation type class named by
+\code{class-name}.  Discard the cached instance of that class.
+Return \code{name}.
+
+\Defgeneric {ptype} {designator \rest initargs}
+
+Return the type designated by a type, a type name, a class, a class
+name, or a list of a name and initargs.  Additional initargs follow
+those in the list.  Without initargs, repeated lookup of a class
+returns the same instance.  An existing instance takes no initargs.
+
+\Defclass {class-type}
+
+The type for a \cl{} class without a presentation type of its own.
+Its members are the instances of that class.  It takes no parameters.
+
+\Defgeneric {ptype-of} {object}
+
+Return the default label of \code{object}.  The default method uses
+\code{integer}, \code{rational}, \code{float}, \code{string}, or
+\code{pathname} where applicable, and otherwise the class of the object.
+
+\Defgeneric {ptypep} {object type}
+
+Return \emph{true} if \code{object} belongs to \code{type}, taking its
+parameters into account.  The type can be a designator.  The method
+for \code{presentation-type} accepts every object.
+
+\Defgeneric {ptype-admits-p} {type label}
+
+Test the label independently of the object.  By default a type admits
+labels of its own class and subclasses.  A type representing a \cl{}
+class admits labels whose members belong to that class.  For example,
+\code{keyword} and \code{boolean} both represent the class \code{symbol}
+for this test.  Bounds on a numeric label do not constrain a request.
+
+\Defgeneric {clim3-ext:type-matches-p} {type object label}
+
+Test both admission of the label and membership of the object.  For
+\code{or}, the same alternative must pass both tests.
+
+\Defgeneric {describe-type} {type stream}
+
+Write a phrase describing the type to \code{stream}, for instance
+``an integer from 0 to 9''.
+
+\section{Predefined types}
+
+\Defclass {universal-type}
+
+\Defclass {empty-type}
+
+The types \code{t} and \code{nil} contain all objects and no objects,
+respectively.  The other predefined classes below have the name of the
+type followed by \code{-type}, except that \code{path-type} is the
+class for \code{pathname}.
+
+\Defclass {clim3-ext:reserved-type}
+
+The superclass of \code{command-type} and \code{blank-area-type}.
+The types \code{t}, \code{member}, \code{subset}, and \code{sequence}
+admit every label except instances of this class.
+
+\Defclass {real-type}
+
+\Defclass {rational-type}
+
+\Defclass {integer-type}
+
+\Defclass {float-type}
+
+\Defgeneric {low} {type}
+
+\Defgeneric {high} {type}
+
+The numeric types take inclusive bounds \code{:low} and \code{:high}.
+Each defaults to \code{nil} for no bound.  The readers return the bounds.
+
+\Defclass {character-type}
+
+\Defclass {string-type}
+
+\Defclass {path-type}
+
+\Defclass {symbol-type}
+
+\Defclass {keyword-type}
+
+\Defclass {null-type}
+
+\Defclass {boolean-type}
+
+These types have the members of the corresponding \cl{} types and no
+parameters.  The texts for booleans are ``yes'' and ``no''; the text
+for \code{nil} of type \code{null} is ``none''.
+
+\Defclass {member-type}
+
+\Defclass {subset-type}
+
+\Defptype {subset} {\key choices test name-key}
+
+\Defgeneric {choices} {type}
+
+A member is one of the choices; a subset is a proper list of choices.
+Both types take \code{:choices}, the list returned by \code{choices}
+(initially empty), \code{:test}, the comparison function (initially
+\code{eql}), and \code{:name-key}, a function naming each choice.
+
+\Defclass {sequence-type}
+
+\Defgeneric {element-type} {type}
+
+A sequence is a vector or proper list whose elements belong to the type
+\code{:element}, by default \code{t}.  Return that designator for a
+sequence, or the corresponding \code{member} type for a subset.
+
+\Defclass {or-type}
+
+\Defclass {and-type}
+
+\Defgeneric {types} {type}
+
+Return the list supplied as \code{:types}, initially empty.  For
+\code{or}, some type must admit the label; for \code{and}, the first
+one (or \code{t} for an empty list) determines admission and syntax.
+Membership requires some or all of the tests, respectively.
+
+\Defclass {satisfying-type}
+
+\Defptype {satisfying} {\key (type t) predicate}
+
+Use the labels and syntax of \code{type}.  A member must also satisfy
+\code{predicate}, which by default always returns true.
+
+\Defclass {command-type}
+
+\Defptype {command} {}
+
+\Defclass {command-name-type}
+
+\Defptype {command-name} {}
+
+An action for an active command, and the name of an active command,
+respectively.  A command text starts with the command name.  Required
+arguments are parsed according to their declared types.
+\seechap{chap-command-loop}
+
+\Defclass {blank-area-type}
+
+\Defptype {blank-area} {}
+
+The label of the presentation used for an unhandled press when there
+is no pointed zone.
+
+\section{Presentations and actions}
+\label{sec-input-actions}
+
+\Defclass {presentation}
+
+A subclass of \code{visit}.\mfigPresentationAction{}  A presentation is
+sensitive when a translator applies.  Its methods on \code{handle-event}
+and \code{clim3-ext:accepts-press-p} use translators only when it is the
+pointed zone.  Supply methods on \code{highlight} and \code{unhighlight}
+for a concrete zone.  \seesec{sec-gadgets-highlighting}
+
+\Definitarg {:gem}
+
+\Defgeneric {gem} {presentation}
+
+Return the object being presented.
+
+\Definitarg {:type}
+
+\Defgeneric {presentation-label} {presentation}
+
+Return the type designated by \code{:type}.  If omitted or \code{nil},
+use \code{ptype-of} on the gem.
+
+\Defclass {action}
+
+A presentation with default label \code{command}.  Its gem is the
+result of calling \code{action} on it.  It forms a boundary between
+presentations inside and outside it.
+
+\Definitarg {:command-name}
+
+\Defgeneric {command-name} {zone}
+
+Return the command name of the action zone.
+
+\Defgeneric {action} {zone}
+
+Return a command name or a list of a command name and arguments.
+An argument can be \code{?} to request its value.  A concrete action
+zone must supply a method.
+
+\Defclass {standard-presentation}
+
+A subclass of \code{pile} and \code{presentation}.  The initarg
+\code{:content} gives the zone to display.
+
+\Defvar {*presentation-highlight-color*}
+
+The highlight background, initially \code{(make-color 0.5 1.0 0.5)}.
+
+\Defvar {*presentation-text-color*}
+
+The default color of the text, initially black.
+
+\Defun {present} {object \key (type (ptype-of object)) \newline
+  (view (default-view))}
+
+Return a new \code{standard-presentation} containing the result of
+\code{presentation-content}.  Here and below, \code{(default-view)}
+means the current view of \code{*application*}, or \code{nil} if the
+variable is unbound.
+
+\Defgeneric {presentation-content} {type object view}
+
+Return a new zone showing the object.  The default method displays the
+result of \code{present-to-string} in \code{*default-text-style*} and
+\code{*presentation-text-color*}.  The object takes precedence over
+the type in method selection.
+
+\Defun {present-to-string} {object \optional (type (ptype-of object)) \newline
+  (view (default-view))}
+
+Return the string written by \code{unparse}.
+
+\section{Texts}
+
+\Defgeneric {unparse} {type object stream view}
+
+Write the text of the object to the stream.\mfigPresentationSyntax{}
+As for \code{presentation-content}, the object takes precedence over the
+type in method selection.
+
+\Defgeneric {parse} {type buffer view}
+
+Read an object at the current position and advance past it.  A method
+can use \code{read-token} for a token and \code{parse} for a part.
+The around method checks membership and returns the object and its
+label, using \code{type} if the method supplies no non-null second value.
+If the next element after whitespace is a matching \code{buffer-object},
+the around method consumes it and returns its object and label without
+calling the primary method.
+
+\Defgeneric {completions} {type buffer view}
+
+Return a list of pairs \code{(string . object)} completing the token at
+the end of the buffer, and the starting position of the token.
+
+\Defun {accept-from-string} {type string \key (start 0) end \newline
+  (view (default-view))}
+
+Parse one object in the indicated part of the string.  Return the object
+and the position following its text.
+
+\Defclass {input-buffer}
+
+\Defun {make-input-buffer} {elements \key (start 0) end}
+
+Make a buffer over a string or a sequence of characters and buffered
+objects.  Reading starts at \code{start} and stops before \code{end},
+by default the length of the sequence.
+
+\Defgeneric {buffer-position} {buffer}
+
+\Defgeneric {(setf buffer-position)} {position buffer}
+
+Read or set the index of the next element.
+
+\Defclass {buffer-object}
+
+\Defun {buffer-object} {object \optional (label (ptype-of object))}
+
+Make a single buffer element containing the object and its label.
+
+\Defun {peek-element} {buffer}
+
+Return the next element without advancing, or \code{nil} at the end.
+
+\Defun {read-token} {buffer}
+
+Skip whitespace.  Signal \code{input-incomplete} at the end.  Return a
+buffered object directly, or a string and a flag indicating double
+quotes.  Inside double quotes a backslash quotes the next character.
+In plain tokens, backslashes and vertical bars are retained.  Unescaped
+whitespace, commas and parentheses delimit plain tokens.
+
+\Defcondition {parse-error*}
+
+An error in parsing the input.
+
+\Defgeneric {parse-error-position} {condition}
+
+Return the position reported for the error.
+
+\Defgeneric {expected-types} {condition}
+
+Return the types being parsed, innermost first.
+
+\Defun {expected-type} {condition}
+
+Return the first of these types, or \code{(ptype t)} for an empty list.
+
+\Defcondition {input-incomplete}
+
+A subclass of \code{parse-error*}.  More input might complete the text.
+
+\section{Input contexts}
+
+\Defclass {input-context}
+
+A request for an object of a given type.\mfigContextsTranslators{}
+Answering an outer request abandons the intervening ones.
+
+\Defvar {clim3-ext:*input-context*}
+
+The list of requests that can be answered, innermost first.
+
+\Defgeneric {input-context-type} {context}
+
+\Defgeneric {input-context-prompt} {context}
+
+Return the requested type and the prompt (a string or \code{nil}),
+respectively.
+
+\Defmacro {with-input-context} {(type \key prompt override) \body forms}
+
+Evaluate the forms with a new request.  Return their values or, if the
+request is answered, the object, its label and the gesture name or
+\code{nil}.  A true \code{override} hides the outer requests.
+
+\Defun {clim3-ext:call-with-input-context} {thunk type \key prompt \newline
+  default override}
+
+Call the function of no arguments in the new context.  Here
+\code{default} is a one-element list containing the default, or the
+empty list for none.  The outermost request catches the tag
+\code{:accept}; use \code{supply} to select the intended request.
+
+\Defun {supply} {object \optional label gesture}
+
+Transfer control to the innermost matching request.  Without a non-null
+label, membership suffices and \code{ptype-of} supplies the label.
+Otherwise use \code{clim3-ext:type-matches-p}.  Supply an action with
+label \code{command} so it is not mistaken for an argument.  Return
+\code{nil} only if no request matches.
+
+\Defun {clim3-ext:supply-default} {}
+
+Answer the innermost request with its default.  Return \code{nil} if
+there is no such request or it has no default.
+
+\Defun {accept} {type \key prompt (default nil default-p) predicate \newline
+  (view (default-view))}
+
+Run the event loop until a member of the type satisfying the optional
+predicate is supplied.  Return the object and its label.  Outer requests
+remain active.  A supplied default, even \code{nil}, is accepted by
+\code{eql} even outside the type.  With no prompt string, use ``Choose''
+followed by the type description and, if given, the default in brackets.
+The standard key processor handles Return for non-command requests.
+
+\section{Translators}
+
+\Defclass {translator}
+
+A rule for a gesture on a presentation during a request.
+
+\Defmacro {define-translator} {name (from-type to-type) (\rest options) \newline
+  (variable) \body body}
+
+Register a translator and return its name.  The name and both type
+designators are unevaluated.  The options are evaluated.  The gem must
+match \code{from-type} with its label and pass \code{:tester}, a
+function of the gem that by default always returns true.  The request
+must admit \code{to-type} unless that type is \code{t}.
+
+Bind \code{variable} to the gem.  The body returns the object to supply
+and optionally its label.  The default label is \code{to-type}, or
+\code{(ptype-of object)} for \code{t}.  No values, or a result failing
+\code{clim3-ext:type-matches-p} for the request, declines the translation.
+The body runs during applicability tests and must not have side effects.
+With \code{:action t} instead of the default \code{nil}, it runs only
+when invoked and supplies nothing.  The option \code{:documentation}
+is a string, a function of the gem and a stream, or \code{nil}.
+
+\Defgeneric {translator-name} {translator}
+
+\Defgeneric {translator-gesture} {translator}
+
+\Defgeneric {translator-priority} {translator}
+
+\Defgeneric {translator-menu-p} {translator}
+
+Return the name, \code{:gesture} (default \code{:select}, or \code{t}
+for any gesture), \code{:priority} (default zero), and \code{:menu}
+(default true, for inclusion in menus), respectively.
+
+\Defun {clim3-ext:add-translator} {translator}
+
+Register and return the translator.  A replacement retains the position
+of the previous translator of the same name.
+
+\Defun {find-translator} {name}
+
+Return the translator named by \code{name}, compared by \code{eq}, or
+\code{nil}.  Initially \code{:identity} supplies the gem with its own
+label on \code{:select} at priority zero, except on the blank area.
+
+\Defun {remove-translator} {name}
+
+Remove the translator if present and return \code{name}.
+
+\Defun {applicable-translators} {presentation contexts \newline
+  \optional (gesture t)}
+
+Return pairs \code{(translator . context)} in context order, then by
+decreasing priority, then in definition order.  The gesture can be a
+name, an event, or \code{t} for all gestures.
+
+\Defun {call-translator} {translator presentation context \newline
+  \optional (gesture (translator-gesture translator))}
+
+Invoke the translator for this request.  Return \code{nil} only if
+nothing is supplied.
+
+\section{The pointed zone}
+
+\Defvar {clim3-ext:*pointed-zone*}
+
+The zone selected during a press, or \code{nil}.\mfigPointedZoneDoc{}
+Only a pointed presentation translates the press, using the first
+applicable translator.  Other zones can still handle unused presses.
+This selection does not route wheel or keyboard events.
+
+\Defgeneric {clim3-ext:request-rank} {zone gestures}
+
+For a sensitive zone, return \code{nil} if no remaining press applies,
+\code{t} for a boundary, or the zero-based position of the innermost
+request served by a translator.  The default method returns \code{t}
+if the zone accepts any given press and \code{nil} otherwise.
+
+Among presentations the lowest rank wins, with ties going to the
+innermost presentation.  For example, a department enclosing a person
+wins if it answers an inner request and the person answers only an
+outer one.  A sensitive action with an applicable gesture is a boundary:
+a presentation inside it takes precedence and is not compared with
+presentations outside it.  A press accepted by an inner zone, such as
+\code{:select} to take focus, is unavailable to enclosing presentations.
+\seesec{sec-input-capture}
+
+\Defgeneric {clim3-ext:note-sensitive-zone} {zones zone gestures}
+
+The port reports the path and both results of
+\code{clim3-ext:find-sensitive-zone}.  The path is empty outside the
+window.  An after method updates pointer documentation.
+
+\section{Pointer documentation}
+
+\Defun {pointer-documentation} {}
+
+Return a list of triples \code{(gesture string translator)}, one per
+applicable gesture on the pointed presentation or, if no zone is
+pointed at, the blank area.  With no entries return the innermost
+prompt or \code{nil}.
+
+\Defgeneric {note-pointer-documentation} {application view entries}
+
+Report changes of documentation, application or view.  The default
+method does nothing.

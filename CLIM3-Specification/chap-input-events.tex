@@ -4,10 +4,9 @@
 Input is delivered primarily as decoded \code{event} objects offered
 to zones via the generic function \code{handle-event}.\mfigInputDispatch{}
 Pointer events are offered along the path of zones under the pointer
-(or to the zone that has captured the pointer), and keyboard events
-are offered along the keyboard focus path (then to \code{*application*}).
-Events that no zone handles fall back to the global key and button
-handlers.  Zones can also detect pointer entry and exit
+or to the capture client.  Keyboard events normally follow the focus
+path, then go to \code{*application*}.  Global key and button handlers
+provide fallbacks.  Zones can also detect pointer entry and exit
 \seesec{sec-input-visit}, track pointer motion
 \seesec{sec-zones-input-motion}, and schedule timers.
 
@@ -135,11 +134,11 @@ zone first.  That path descends from the root zone through the topmost
 containing child at each level; a \code{visit} zone whose
 \code{inside-p} function returns \code{nil} is omitted from the path,
 though its descendants can still be included.  An unhandled
-\code{button-press-event} or uncaptured \code{button-release-event} is
+uncaptured button press or release is
 given to \code{*button-handler*}; an unhandled \code{scroll-event} is
 translated into button $4$--$7$ presses and releases (capped at $20$
 steps) on \code{*button-handler*}; an unhandled \code{motion-event} is
-ignored.  Key events are offered along the keyboard focus path, then
+ignored.  Unless consumed to abort capture, keys follow the focus path, then
 checked for \code{Tab}/\code{Shift+Tab} focus movement, then offered
 to \code{*application*}, and finally given to \code{*key-handler*}.
 
@@ -171,19 +170,31 @@ position of \code{zone} relative to it as a second and a third value.
 \section{Pointer capture, sensitivity, and cursors}
 \label{sec-input-capture}
 
-The zone that handles a \code{button-press-event} (by returning
-\emph{true} or by transferring control) captures the pointer.\mfigFocusCaptureGestures{}
-Until all buttons have been released, pointer events are offered to
-that zone only (wherever the pointer is), \code{button-release-event}
-does not fall back to \code{*button-handler*}, and only the captured
-zone and its ancestors receive \code{enter} and \code{leave}.
+\Defgeneric {clim3-ext:accepts-press-p} {zone event}
+
+Predict whether the zone accepts a button press.\mfigFocusCaptureGestures{}
+The default method returns \code{nil}.  Both \code{clickable} and
+\code{focusable} specialize it.  A method must have no side effects.
+It can use the button, modifiers and click count, but not the position.
+Supply a method along with a press handler so that highlighting and
+pointer documentation take the handler into account.
+
+For an uncaptured press, the port asks each zone, innermost first,
+then gives it temporary capture and calls \code{handle-event}.  The
+press is accepted if either call returns true, the handler transfers
+control, or the capture changes.  Otherwise the port tries the next
+zone.  During capture only the capture client receives pointer events,
+without fallback to \code{*button-handler*}.  Only the captured zone
+and its ancestors receive \code{enter} and \code{leave}.
 
 \Defclass {capture-lost-event}
 
-A subclass of \code{event}.  This is the last event of every capture.
-It is also given to the zone when the capture ends early, for instance
-because the zone is removed, its window is disconnected, or the window
-loses focus.
+A subclass of \code{event}.  The capture client receives this event
+when the last button is released or capture ends early.  Removal,
+disconnection, loss of keyboard focus by the window, the \code{:abort}
+gesture, explicit release and replacement can end capture early.
+The aborting key press (normally Escape or Control-G) and its repeats
+are not offered to zones, the application or the key handler.
 
 \Defgeneric {captured-zone} {port}
 
@@ -191,20 +202,71 @@ Return the zone that has captured the pointer, or \code{nil}.
 
 \Defgeneric {release-capture} {port}
 
-End the capture, if there is one.
+End any captures on the port.
+
+\Defun {track-pointer} {zone \key motion end (relative-to zone)}
+
+Capture the pointer for \code{zone} and return \code{nil} immediately.
+The event loop continues.  Calling this function from a button press
+handler accepts the press.  If no button is down, tracking continues
+until a button has been pressed and all buttons released.
+
+Call \code{motion} with the horizontal and vertical positions on each
+move.  Call \code{end} exactly once with the position of the last
+release, or with two \code{nil}s if capture ends early.  In the latter
+case the callback should undo the effects of motion.  If disconnected,
+call \code{end} with two \code{nil}s before returning.  Either callback
+can be omitted.  Starting another capture in the same window ends
+tracking.
+
+Positions are relative to \code{relative-to}, a zone in the same
+window.  Specify a fixed reference zone if the tracked zone moves.
+
+\begin{verbatim}
+(defmethod clim3:handle-event
+    ((tile tile) (event clim3:button-press-event))
+  (multiple-value-bind (h v)
+      (clim3:event-position event tile)
+    (clim3:track-pointer tile
+      :relative-to (board tile)
+      :motion (lambda (x y) (move-to tile (- x h) (- y v)))
+      :end (lambda (x y)
+             (if (null x)
+                 (move-home tile)
+                 (drop tile x y))))
+    t))
+\end{verbatim}
+
+\Defgeneric {clim3-ext:capture-pointer} {port zone client}
+
+Capture the pointer for \code{zone}, directing pointer events to
+\code{client} via \code{handle-event}.  Install the new capture before
+notifying the previous client of capture loss.  Omit that notification
+when handing off an unfinished capture held by the same zone as its
+own client.  Return true on success.  If the zone is not connected to
+\code{port}, which can be \code{nil}, do nothing and return false.
+
+\Defgeneric {clim3-ext:pointer-position} {port zone}
+
+Return the last pointer position in the window as two values relative
+to \code{zone}.  Return \code{nil} if the zone is not connected to
+\code{port}, which can be \code{nil}.
 
 \Defgeneric {sensitive-p} {zone}
 
 Return \emph{true} if \code{zone} reacts to the pointer now.  The port
 asks whenever it matters, so the value can change at any time.  The
-default method returns \code{nil}.  Of the zones under the pointer,
-the port automatically calls \code{highlight} on the innermost
-sensitive zone and \code{unhighlight} when it stops being that zone.
+default method returns \code{nil}.  The port calls \code{highlight}
+on the pointed zone and \code{unhighlight} when it ceases to be pointed at.
 
-\Defun {clim3-ext:find-sensitive-zone} {zones}
+\Defun {clim3-ext:find-sensitive-zone} {zones \optional \newline
+  (gestures (clim3-ext:press-gestures))}
 
-Return the first zone in \code{zones} (ordered innermost first) for
-which \code{sensitive-p} returns \emph{true}, or \code{nil}.
+Examine the path innermost first.  Return the pointed zone among
+sensitive \code{visit} zones, or \code{nil}, and the gestures not
+accepted inside it (anywhere on the path if none was chosen).
+Presentation requests determine the order of preference.
+\seechap{chap-presentations}
 
 \Defgeneric {cursor} {zone}
 
@@ -296,6 +358,11 @@ to \code{*gesture-table*}.
 
 Return \emph{true} if \code{event} matches the gesture \code{name} in
 \code{table} (defaulting to \code{*gesture-table*}).
+
+\Defun {clim3-ext:press-gestures} {\optional (table *gesture-table*)}
+
+Return a list of pairs of a gesture name and a sample button press
+event, one per press specification in the table.
 
 \Defun {event-gestures} {event \optional table}
 
@@ -395,8 +462,7 @@ not handled by \code{clickable}.
 
 Return \emph{true} if a \code{clickable} zone currently handles
 \code{button-press-event}.  This generic function can be used with
-\code{setf}.  The classes \code{presentation} and \code{action}
-specialize it to return \code{(sensitive-p zone)}.
+\code{setf}.
 
 \Defgeneric {attention} {zone}
 
@@ -416,83 +482,6 @@ Called by \code{clickable} on a button press or captured release.
 \code{button} is a list whose first element is the keyword button name
 and whose remaining elements are the modifier names.  Both generic
 functions use the \code{progn} method combination.
-
-\section{Presentations and actions}
-\label{sec-input-actions}
-
-While \clim{} is waiting for input, the special variable
-\code{clim3-ext:*input-context*} indicates what kind of object is
-acceptable.\mfigPresentationAction{}  Its value is either a
-\emph{presentation type}, in which case an object of that type is
-requested as an argument to a command, or \code{nil}, in which case an
-\emph{action} is requested.  \seechap{chap-command-loop}
-
-\Defvar {clim3-ext:*input-context*}
-
-The current input context.
-
-\Defun {ptypep} {object presentation-type}
-
-Return \emph{true} if and only if \code{object} is of the
-presentation type \code{presentation-type}.  Currently, a
-presentation type is a \cl{} type specifier, and this function is
-equivalent to the \cl{} function \code{typep}.
-
-\Defclass {presentation}
-
-This class contains an object (called the \code{gem}) that can be
-supplied as an argument to a \emph{command} provided that the object
-has the right \emph{presentation type} as required by the context.
-
-The class \code{presentation} is a subclass of \code{visit} and
-\code{clickable}.  It specializes \code{sensitive-p} (and
-\code{clim3-ext:attentive-p}) to return \emph{true} when its
-\emph{gem} satisfies \code{ptypep} for \code{clim3-ext:*input-context*},
-causing the port to highlight and unhighlight it automatically.  Its
-\code{handle-event} method on \code{button-press-event} supplies the
-\emph{gem} to the input context when the \code{:select} gesture
-matches and the gem is acceptable.
-
-A zone class that has \code{presentation} as a superclass must supply
-methods on \code{highlight} and \code{unhighlight}.
-\seesec{sec-gadgets-highlighting}
-
-\Definitarg {:gem}
-
-\Defgeneric {gem} {presentation}
-
-Return the object being presented in a presentation.
-
-\Defclass {action}
-
-This class contains a symbol that represents a \emph{command name},
-and it is used to mix into zones that should supply an \emph{action}
-to satisfy such a request.
-
-The class \code{action} is a subclass of \code{visit} and
-\code{clickable}.  It specializes \code{sensitive-p} (and
-\code{clim3-ext:attentive-p}) to return \emph{true} when
-\code{clim3-ext:*input-context*} is \code{nil} and its command name is
-active, causing the port to highlight and unhighlight it automatically.
-Its \code{handle-event} method on \code{button-press-event} calls
-\code{action} and supplies the result to the input context when the
-\code{:select} gesture matches and the command is active.
-
-A zone class that has \code{action} as a superclass must supply
-methods on \code{highlight} and \code{unhighlight}
-\seesec{sec-gadgets-highlighting} and a method on \code{action}.
-
-\Definitarg {:command-name}
-
-\Defgeneric {command-name} {action}
-
-Return the command name of its argument.
-
-\Defgeneric {action} {action}
-
-Return an \emph{action} for an instance of \code{action}, i.e., either
-a \emph{command name} or a list whose first element is a command name
-and whose remaining elements supply arguments or \code{?}.
 
 \section{Global key and button handlers}
 \label{sec-input-global-handlers}
@@ -603,7 +592,9 @@ The superclass of all button handlers.
 
 \Defclass {null-button-handler}
 
-A button handler that ignores button-press and button-release events.
+Ignore releases and wheel codes $4$--$7$.  When there is an input
+request and no pointed zone, an after method offers other presses to
+translators for \code{blank-area}.  Otherwise ignore the press.
 
 \Defvar {*null-button-handler*}
 
