@@ -4,32 +4,33 @@
   ((%types :initarg :types :reader types))
   (:metaclass #.(class-name (class-of (find-class 'standard-generic-function)))))
 
-(defun split-lambda-list (lambda-list)
-  (let* ((position-or-nil (position-if (lambda (item)
-					 (member item lambda-list-keywords
-						 :test #'eq))
-				       lambda-list))
-	 (position (if (null position-or-nil)
-		       (length lambda-list)
-		       position-or-nil)))
-    (values (subseq lambda-list 0 position)
-	    (subseq lambda-list position))))
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun split-lambda-list (lambda-list)
+    (let* ((position-or-nil (position-if (lambda (item)
+  					 (member item lambda-list-keywords
+  						 :test #'eq))
+  				       lambda-list))
+  	 (position (if (null position-or-nil)
+  		       (length lambda-list)
+  		       position-or-nil)))
+      (values (subseq lambda-list 0 position)
+  	    (subseq lambda-list position))))
 
-(defun extract-lambda-lists (lambda-list)
-  (multiple-value-bind (required remaining)
-      (split-lambda-list lambda-list)
-    (let ((ordinary-required
-	    (loop for req in required
-		  collect (if (symbolp req) req (first req))))
-	  (gf-remaining
-	    (loop for element in remaining
-		  collect (cond ((symbolp element) element)
-				((symbolp (first element)) (first element))
-				(t (second (first element)))))))
-      (values (loop for req in required
-		    collect (if (symbolp req) t (second req)))
-	      (append ordinary-required gf-remaining)
-	      (append ordinary-required remaining)))))
+  (defun extract-lambda-lists (lambda-list)
+    (multiple-value-bind (required remaining)
+        (split-lambda-list lambda-list)
+      (let ((ordinary-required
+  	    (loop for req in required
+  		  collect (if (symbolp req) req (first req))))
+  	  (gf-remaining
+  	    (loop for element in remaining
+  		  collect (cond ((symbolp element) element)
+  				((symbolp (first element)) (first element))
+  				(t (second (first element)))))))
+        (values (loop for req in required
+  		    collect (if (symbolp req) t (second req)))
+  	      (append ordinary-required gf-remaining)
+  	      (append ordinary-required remaining))))))
 
 (defparameter *required-types* nil)
 
