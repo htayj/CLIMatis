@@ -126,3 +126,13 @@
     (:suite :clim3.properties.follow :function clim3-demo:extend-lines)
   (lambda (port style lines string width)
     (append lines (clim3-demo:wrap-lines port style string width))))
+
+(define-planted-defect follow.gesture-never-ends
+    (:suite :clim3.properties.follow :function clim3-demo::gesture-continues-p)
+  (lambda (gesture time)
+    (declare (ignore time))
+    (not (null gesture))))
+
+(define-planted-defect follow.gesture-chases-the-last-row
+    (:suite :clim3.properties.follow :function clim3-demo::gesture-continues-p)
+  (constantly nil))

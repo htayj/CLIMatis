@@ -10,6 +10,8 @@
    (%name :initarg :name :reader name)
    (%width :initarg :width :reader width)
    (%height :initarg :height :reader height)
+   ;; The time in seconds, which only changes when the script says so.
+   (%seconds :initform 0 :accessor seconds)
    ;; The pixel array most recently presented.
    (%frame :initform nil :accessor frame)))
 
@@ -128,6 +130,8 @@
 		 (clim3-framebuffer:height entry) height)))
 	(:close
 	 (clim3-framebuffer:handle-close-request entry))
+	(:wait
+	 (incf (seconds port) (first arguments)))
 	(:run-posted
 	 (run-posted-functions port (first arguments)))
 	(:snapshot
@@ -176,6 +180,7 @@
 ;;;   (:key . KEYSTROKE)      for example (:key #\z :control)
 ;;;   (:resize WIDTH HEIGHT)
 ;;;   (:close)                the user closes the window
+;;;   (:wait SECONDS)        advance the clock, without really waiting
 ;;;   (:run-posted COUNT)     wait until COUNT functions have been posted
 ;;;                           by other threads, and call them
 ;;;   (:snapshot NAME)
@@ -191,6 +196,7 @@
 			  :width width :height height))
 	 (clim3-demo:*catch-errors* catch-errors)
 	 (clim3-demo::*delay-factor* 0)
+	 (clim3-demo:*clock* (lambda () (seconds *script-port*)))
 	 (outcome (catch 'end-of-script
 		    (clim3-demo:demo :port *script-port* :start name))))
     (values (current-frame) outcome)))
