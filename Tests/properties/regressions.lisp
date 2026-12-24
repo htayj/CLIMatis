@@ -187,6 +187,12 @@
 (define-regression color.scaling-keeps-the-mean-and-the-range.one-pixel
   color.scaling-keeps-the-mean-and-the-range 4 4 1 1)
 
+(define-regression tiles.a-tile-moves-with-its-zone.pin-1
+  tiles.a-tile-moves-with-its-zone 5 5 2 1)
+
+(define-regression tiles.a-rectangle-shows-copies-of-the-image.pin-1
+  tiles.a-rectangle-shows-copies-of-the-image 5 4 -1 2)
+
 (define-regression color.names-ignore-case-spaces-and-hyphens.hyphen
   color.names-ignore-case-spaces-and-hyphens 1 12345)
 

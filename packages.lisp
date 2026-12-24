@@ -30,6 +30,7 @@
    #:+blue+ #:+yellow+ #:+cyan+ #:+magenta+ #:+orange+
    #:pixel #:opacity
    #:ink #:ink-argb #:argb-ink
+   #:tile #:hatch
    #:monochrome
    #:opaque
    #:translucent #:lighten #:darken

@@ -177,6 +177,8 @@
 (defmacro with-entire-array ((width height) &body body)
   `(let ((*hpos* 0)
 	 (*vpos* 0)
+	 (*zone-hpos* 0)
+	 (*zone-vpos* 0)
 	 (*hstart* 0)
 	 (*vstart* 0)
 	 (*hend* ,width)

@@ -43,6 +43,69 @@
      (declare (type unit ,r ,g ,b ,alpha))
      ,@body))
 
+;;; Return the value of a pixel with the value OLD after the element ARGB
+;;; of an image has been painted on it.
+(declaim (inline blend-argb))
+(defun blend-argb (old argb)
+  (declare (type (unsigned-byte 32) old argb))
+  (let* ((alpha (ldb (byte 8 24) argb))
+	 (rest (- 255 alpha)))
+    (flet ((channel (position)
+	     (ash (floor (+ (* alpha (ldb (byte 8 position) argb))
+			    (* rest (ldb (byte 8 position) old))
+			    127)
+			 255)
+		  position)))
+      (declare (inline channel))
+      (cond ((= alpha 255) (ldb (byte 24 0) argb))
+	    ((= alpha 0) old)
+	    (t (logior (channel 16) (channel 8) (channel 0)))))))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Paint with a tile.
+
+;;; Call COVERAGE with each position in the given part of the pixel array,
+;;; and paint the pixel that TILE has there with the opacity that is
+;;; returned.
+(declaim (inline paint-tile))
+(defun paint-tile (pa tile coverage hstart vstart hend vend)
+  (declare (type pixel-array pa)
+	   (type fixnum hstart vstart hend vend))
+  (let* ((pixels (clim3:pixels tile))
+	 (height (array-dimension pixels 0))
+	 (width (array-dimension pixels 1))
+	 (left (mod (- hstart *zone-hpos* (clim3-color:tile-hpos tile)) width))
+	 (top (+ *zone-vpos* (clim3-color:tile-vpos tile)))
+	 (solid-limit *solid*)
+	 (invisible-limit *invisible*))
+    (declare (type pixel-array pixels)
+	     (type fixnum height width left top)
+	     (type double-float solid-limit invisible-limit))
+    (loop for vp of-type fixnum from vstart below vend
+	  for row of-type fixnum = (mod (- vp top) height)
+	  do (loop with column of-type fixnum = left
+		   for hp of-type fixnum from hstart below hend
+		   for alpha of-type unit = (funcall coverage vp hp)
+		   for argb = (aref pixels row column)
+		   do (cond ((< alpha invisible-limit)
+			     nil)
+			    ((> alpha solid-limit)
+			     (setf (aref pa vp hp)
+				   (blend-argb (aref pa vp hp) argb)))
+			    (t
+			     (flet ((component (position)
+				      (/ (ldb (byte 8 position) argb) 255d0)))
+			       (declare (inline component))
+			       (setf (aref pa vp hp)
+				     (blend (aref pa vp hp)
+					    (component 16) (component 8)
+					    (component 0)
+					    (* alpha (component 24)))))))
+		      (incf column)
+		      (when (= column width)
+			(setf column 0))))))
+
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
 ;;; Paint a single pixel.
@@ -95,6 +158,12 @@
 				  (ash (aref g (ldb (byte 8 8) pixel)) 8)
 				  (aref b (ldb (byte 8 0) pixel)))))))
 
+(defmethod clim3-ext:paint-rectangle
+    ((port framebuffer-port) (ink clim3:tile))
+  (paint-tile *pixel-array* ink
+	      (lambda (vpos hpos) (declare (ignore vpos hpos)) 1d0)
+	      *hstart* *vstart* *hend* *vend*))
+
 (defmethod clim3-ext:paint-rectangle ((port framebuffer-port) ink)
   (with-ink (r g b opacity) ink
     (cond ((= opacity 1d0)
@@ -115,6 +184,12 @@
 ;;; painting a window is spent here.  The function is inline so that the
 ;;; compiler generates code for each of the types of masks that the
 ;;; caller distinguishes.
+(declaim (inline mask-opacity))
+(defun mask-opacity (mask row column)
+  ;; Where the strokes of a Camfer glyph overlap, the mask has values
+  ;; greater than 1.
+  (max 0d0 (min 1d0 (coerce (aref mask row column) 'double-float))))
+
 (declaim (inline paint-mask-pixels))
 (defun paint-mask-pixels (pa mask ink)
   (declare (type pixel-array pa))
@@ -135,13 +210,7 @@
 	    do (loop for hp of-type (signed-byte 33) from hstart below hend
 		     for alpha of-type unit
 		       = (* opacity
-			    ;; Where the strokes of a Camfer glyph overlap,
-			    ;; the mask has values greater than 1.
-			    (max 0d0
-				 (min 1d0
-				      (coerce (aref mask (- vp vpos)
-						    (- hp hpos))
-					      'double-float))))
+			    (mask-opacity mask (- vp vpos) (- hp hpos)))
 		     do (cond ((< alpha invisible-limit)
 			       nil)
 			      ((> alpha solid-limit)
@@ -149,6 +218,16 @@
 			      (t
 			       (setf (aref pa vp hp)
 				     (blend (aref pa vp hp) r g b alpha)))))))))
+
+(defmethod clim3-ext:paint-mask
+    ((port framebuffer-port) mask (ink clim3:tile))
+  (let ((hpos *hpos*)
+	(vpos *vpos*))
+    (paint-tile *pixel-array* ink
+		(lambda (vp hp) (mask-opacity mask (- vp vpos) (- hp hpos)))
+		(max *hstart* hpos) (max *vstart* vpos)
+		(min *hend* (+ hpos (array-dimension mask 1)))
+		(min *vend* (+ vpos (array-dimension mask 0))))))
 
 (defmethod clim3-ext:paint-mask ((port framebuffer-port) mask ink)
   (if (typep mask '(simple-array double-float (* *)))
@@ -159,24 +238,6 @@
 ;;;
 ;;; Paint an image, which is a two-dimensional array of pixels.  The
 ;;; upper-left corner of the image is at *hpos* *vpos*.
-
-;;; Return the value of a pixel with the value OLD after the element ARGB
-;;; of an image has been painted on it.
-(declaim (inline blend-argb))
-(defun blend-argb (old argb)
-  (declare (type (unsigned-byte 32) old argb))
-  (let* ((alpha (ldb (byte 8 24) argb))
-	 (rest (- 255 alpha)))
-    (flet ((channel (position)
-	     (ash (floor (+ (* alpha (ldb (byte 8 position) argb))
-			    (* rest (ldb (byte 8 position) old))
-			    127)
-			 255)
-		  position)))
-      (declare (inline channel))
-      (cond ((= alpha 255) (ldb (byte 24 0) argb))
-	    ((= alpha 0) old)
-	    (t (logior (channel 16) (channel 8) (channel 0)))))))
 
 (defun blend-image (pa pixels hpos vpos hstart vstart hend vend)
   (declare (type pixel-array pa pixels)
@@ -241,21 +302,36 @@
 		  (setf (aref pa vpos hpos)
 			(blend (aref pa vpos hpos) r g b alpha))))))
 
+;;; Return a function that paints a part of one row of pixels.  Its
+;;; arguments are those that PAINT-COVERAGE has in the same places.
+(defun coverage-painter (pa ink)
+  (if (typep ink 'clim3:tile)
+      (lambda (vpos coverage origin start end)
+	(declare (type (simple-array double-float (*)) coverage)
+		 (type fixnum vpos origin start end))
+	(paint-tile pa ink
+		    (lambda (vp hp)
+		      (declare (ignore vp) (type fixnum hp))
+		      (aref coverage (- hp origin)))
+		    start vpos end (1+ vpos)))
+      (let ((solid (clim3-color:ink-rgb ink)))
+	(with-ink (r g b opacity) ink
+	  (lambda (vpos coverage origin start end)
+	    (paint-coverage pa vpos coverage origin start end solid
+			    r g b opacity))))))
+
 (defun paint-outline (outline ink rule)
-  (let ((pa *pixel-array*)
+  (let ((painter (coverage-painter *pixel-array* ink))
 	(hpos *hpos*)
 	(vpos *vpos*)
-	(origin *hstart*)
-	(solid (clim3-color:ink-rgb ink)))
-    (with-ink (r g b opacity) ink
-      (clim3-rendering:map-coverage
-       (lambda (row coverage start end)
-	 (paint-coverage pa (+ row vpos) coverage origin
-			 (+ start hpos) (+ end hpos) solid
-			 r g b opacity))
-       outline
-       (- origin hpos) (- *vstart* vpos) (- *hend* hpos) (- *vend* vpos)
-       :rule rule))))
+	(origin *hstart*))
+    (clim3-rendering:map-coverage
+     (lambda (row coverage start end)
+       (funcall painter (+ row vpos) coverage origin
+		(+ start hpos) (+ end hpos)))
+     outline
+     (- origin hpos) (- *vstart* vpos) (- *hend* hpos) (- *vend* vpos)
+     :rule rule)))
 
 (defmethod clim3-ext:fill-path
     ((port framebuffer-port) path ink &key (rule :nonzero))

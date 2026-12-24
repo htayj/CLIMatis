@@ -35,6 +35,7 @@
     render
     drawing
     color
+    tiles
     path
     stroke
     transformation

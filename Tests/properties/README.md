@@ -33,6 +33,7 @@ desktop.
 | `render`   | the pixels equal those of a naive reference renderer                   |
 | `drawing`  | filled shapes agree with areas computed in rational arithmetic          |
 | `color`    | inks, and what painting with them does to the pixels                    |
+| `tiles`    | tiles and hatches against copies of the image laid side by side         |
 | `path`     | curves, bounds and containment of paths                                 |
 | `stroke`   | strokes agree with distances from the path, dashes with their pattern  |
 | `transformation` | laws of composition and inverses, and what happens to paths       |

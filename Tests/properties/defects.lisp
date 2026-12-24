@@ -167,6 +167,25 @@
   (lambda (name)
     (string-downcase (remove #\Space name))))
 
+(define-planted-defect tiles.copies-stay-where-the-window-is
+    (:suite :clim3.properties.tiles
+     :method (clim3-ext:call-with-zone (clim3-framebuffer:framebuffer-port t t)))
+  (lambda (port thunk zone)
+    (let ((hpos clim3-framebuffer::*zone-hpos*)
+          (vpos clim3-framebuffer::*zone-vpos*))
+      (call-original port
+                     (lambda ()
+                       (let ((clim3-framebuffer::*zone-hpos* hpos)
+                             (clim3-framebuffer::*zone-vpos* vpos))
+                         (funcall thunk)))
+                     zone))))
+
+(define-planted-defect tiles.position-is-ignored
+    (:suite :clim3.properties.tiles :function clim3:tile)
+  (lambda (pixels &rest arguments)
+    (declare (ignore arguments))
+    (call-original pixels)))
+
 (define-planted-defect path.curves-are-single-lines
     (:suite :clim3.properties.path :function clim3-rendering::lines-per-curve)
   (lambda (&rest arguments)

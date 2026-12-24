@@ -5,6 +5,9 @@
    #:compose-over
    #:ink-components
    #:ink-rgb
+   #:ink-appearance
+   #:tile-hpos
+   #:tile-vpos
    #:image-array
    #:copy-image-array
    #:ensure-image-array

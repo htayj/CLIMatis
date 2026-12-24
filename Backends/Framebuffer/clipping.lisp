@@ -18,6 +18,12 @@
 (defparameter *vend* 0)
 (defparameter *pixel-array* nil)
 
+;;; The position in the pixel array of the innermost zone being painted.
+;;; Unlike the origin, it is not changed by CALL-WITH-AREA and
+;;; CALL-WITH-POSITION.
+(defparameter *zone-hpos* 0)
+(defparameter *zone-vpos* 0)
+
 (defclass framebuffer-port (clim3:port)
   ((%zone-entries :initform '() :accessor zone-entries)
    (%mailbox :initform (clim3-port:make-mailbox)
@@ -49,9 +55,11 @@
 	(funcall thunk)))))
 
 (defmethod clim3-ext:call-with-zone ((port framebuffer-port) thunk zone)
-  (call-with-clipped-area thunk
-			  (clim3:hpos zone) (clim3:vpos zone)
-			  (clim3:width zone) (clim3:height zone)))
+  (let ((*zone-hpos* (+ *hpos* (clim3:hpos zone)))
+	(*zone-vpos* (+ *vpos* (clim3:vpos zone))))
+    (call-with-clipped-area thunk
+			    (clim3:hpos zone) (clim3:vpos zone)
+			    (clim3:width zone) (clim3:height zone))))
 
 (defmethod clim3-ext:call-with-area
     ((port framebuffer-port) thunk hpos vpos width height)

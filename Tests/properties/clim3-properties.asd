@@ -22,6 +22,7 @@
    (:file "render")
    (:file "drawing")
    (:file "color")
+   (:file "tiles")
    (:file "path")
    (:file "stroke")
    (:file "transformation")
