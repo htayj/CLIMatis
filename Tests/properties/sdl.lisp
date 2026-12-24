@@ -211,13 +211,15 @@ the driver and this thread are."
     (setf *zone-log* '())
     (dolist (event events)
       (inject-sdl-event zone port event))
-    (clim3-sdl:inject-event zone port :key-press :scancode 41)
+    ;; The return key marks the end.  The escape key is not reported while a
+    ;; button is down.
+    (clim3-sdl:inject-event zone port :key-press :scancode 40)
     (flet ((logged () (mapcar #'second (logged-events *zone-log*))))
       (progv '(clim3:*application*) (list (make-instance 'recording-application))
         (loop repeat 250
               until (find-if (lambda (event)
                                (and (typep event 'clim3:key-press-event)
-                                    (equal (clim3:event-keystroke event) '(#\Escape))))
+                                    (equal (clim3:event-keystroke event) '(#\Return))))
                              (logged))
               do (clim3:process-events port :timeout 1/50)))
       (holds (equalp (delete '() (mapcar #'sdl-event-contents (butlast (logged))))
@@ -602,6 +604,7 @@ the driver and this thread are."
       (let ((port (clim3:make-port :sdl))
             (windows (sdl-statistic :windows))
             (original #'clim3-sdl::make-renderer-output)
+            (chosen (or (uiop:getenv "CLIM3_SDL_PRESENTATION") ""))
             (renderer-count 0))
         (flet ((open-one (presentation connection)
                  (let ((saved (clim3-sdl::driver-connection clim3-sdl::*driver*))
@@ -614,6 +617,7 @@ the driver and this thread are."
                                                :opened)
                             (clim3-sdl:sdl-error () :refused)))
                      (setf (clim3-sdl::driver-connection clim3-sdl::*driver*) saved)))))
+          (sb-posix:setenv "CLIM3_SDL_PRESENTATION" "" 1)
           (setf (fdefinition 'clim3-sdl::make-renderer-output)
                 (lambda (window)
                   (declare (ignore window))
@@ -626,6 +630,7 @@ the driver and this thread are."
                  (5am:is (eq :refused (open-one :automatic nil)))
                  (5am:is (= renderer-count 1))
                  (5am:is (= (sdl-statistic :windows) windows)))
+            (sb-posix:setenv "CLIM3_SDL_PRESENTATION" chosen 1)
             (setf (fdefinition 'clim3-sdl::make-renderer-output) original))))))
 
 ;;; The driver also wakes itself up, when the compositor wants a frame while
