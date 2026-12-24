@@ -1133,3 +1133,7 @@
 
 (define-regression scaled.thin-lines-stay-in-their-view.pin-2
   scaled.thin-lines-stay-in-their-view 1/2 8 0)
+
+(define-regression pixels.show-what-the-zone-shows-on-any-color.scrolled
+  pixels.show-what-the-zone-shows-on-any-color
+  (:pile ((:scroll 1 0 (:brick 2 1 (:image 2 1 1 0))))) 1 1 0)

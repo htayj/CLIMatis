@@ -1146,3 +1146,9 @@
   (lambda (start end clip-start clip-end exact-start exact-end)
     (declare (ignore exact-start exact-end))
     (call-original start end clip-start clip-end (1- clip-start) (1+ clip-end))))
+
+(define-planted-defect pixels.the-zone-is-first-laid-out-larger
+    (:suite :clim3.properties.pixels :function clim3-framebuffer::transparent-pixels)
+  (lambda (zone port width height)
+    (call-original zone port (+ width 100) (+ height 100))
+    (call-original zone port width height)))
