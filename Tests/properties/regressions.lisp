@@ -956,13 +956,13 @@
 
 (define-regression update.shows-what-a-new-window-shows.tree-loses-a-zone
   update.shows-what-a-new-window-shows
-  (:hbox 0 nil (:hbox 0 nil (:vtree 0 nil (:figure 0 nil)))) ((:remove 3 0)))
+  (:hbox 0 nil (:hbox 0 nil (:vtree 0 nil (:figure 0 nil)))) ((:remove 3 0)) 120)
 
 ;;; Two new rows without a key are not both the same old one.
 (define-regression update.shows-what-a-new-window-shows.rows-with-and-without-keys
   update.shows-what-a-new-window-shows
   (:hbox 0 nil (:table 2 nil (:hbox 0 nil) (:hbox 0 nil) (:wrap 0 0 (:opaque 0 nil))))
-  ((:permute 1 2)))
+  ((:permute 1 2)) 120)
 
 ;;; The zone of a row has the same key as the cells of the row.
 (define-regression update.any-two-hierarchies.table-with-keys
@@ -1020,3 +1020,30 @@
 
 (define-regression update.kept-zones-stay-themselves.in-a-new-box
   update.kept-zones-stay-themselves ((:vbox 0 (0 1)) (:hbox 0 (1 0)) (:nothing 0 nil) (:vbox 0 (0))))
+
+;;; The image is below the window, and the words next to it move.
+(define-regression update.shows-what-a-new-window-shows.words-beside-a-hidden-zone
+  update.shows-what-a-new-window-shows
+  (:paragraph 2 nil (:radio-box 1 nil) (:vsponge 0 nil (:hbox 0 nil (:image 0 nil))))
+  ((:become 3 (:opaque 0 nil))) 120)
+
+(define-regression update.shows-what-a-new-window-shows.figure-in-a-scroll-zone
+  update.shows-what-a-new-window-shows
+  (:hbox 0 nil (:hbox 0 nil) (:opaque 0 nil))
+  ((:insert 7 0 (:grid 0 nil (:opaque 0 nil) (:image 0 nil) (:opaque 0 nil) (:opaque 0 nil)))
+   (:insert 10 0 (:scroll 0 nil (:figure 3 nil))) (:insert 2 1 (:hbox 0 nil)))
+  120)
+
+(define-regression update.shows-what-a-new-window-shows.keyless-follow-scrolls-swap
+  update.shows-what-a-new-window-shows
+  (:vbox 0 nil (:follow-scroll 0 nil (:text 1 nil)) (:follow-scroll 0 nil (:text 2 nil)))
+  ((:permute 0 1)) 120)
+
+(define-regression update.a-failed-update-can-be-repeated.memo-zone-inside
+  update.a-failed-update-can-be-repeated :memo :vbox 0 1)
+
+(define-regression update.a-failed-update-can-be-repeated.memo-zone-in-two-places
+  update.a-failed-update-can-be-repeated :memo-twice :vbox 0 1)
+
+(define-regression update.a-failed-update-can-be-repeated.duplicate-key-inside
+  update.a-failed-update-can-be-repeated :duplicate-key :vbox 1 1)

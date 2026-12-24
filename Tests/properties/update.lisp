@@ -121,7 +121,25 @@ which has no element if ARITY is :NONE and any number if it is :ANY."
                                    (,(intern (string name) '#:clim3)
                                     (first children)))))))
   (define-simple-kinds wrap sponge hsponge vsponge hsnug vsnug center left right top
-    bottom top-left top-right bottom-left bottom-right scroll hscroll vscroll))
+    bottom top-left top-right bottom-left bottom-right))
+
+;;; A figure is made with the position of its ink.  For a scroll zone that would be
+;;; how far it has been scrolled, and that is state.
+(defun update-scrollee (children)
+  (let ((child (first children)))
+    (unless (null child)
+      (setf (clim3:hpos child) 0
+            (clim3:vpos child) 0))
+    child))
+
+(define-update-kind :scroll :one (v children)
+  (clim3:scroll (update-scrollee children)))
+(define-update-kind :hscroll :one (v children)
+  (clim3:hscroll (update-scrollee children)))
+(define-update-kind :vscroll :one (v children)
+  (clim3:vscroll (update-scrollee children)))
+;;; Nothing to see, but in a paragraph it moves the words.
+(define-update-kind :spacer :none (v) (clim3:brick (* 9 v) 0))
 (define-update-kind :brick :one (v children)
   (clim3:brick (+ 10 (* 9 v)) (- 50 (* 7 v)) (first children)))
 (define-update-kind :hbrick :one (v children)
@@ -283,9 +301,9 @@ which has no element if ARITY is :NONE and any number if it is :ANY."
                         :orientation (if (< v 4) :horizontal :vertical)
                         :on-change (teller :slider v)))
 (define-update-kind :scroller :one (v children)
-  (clim3-gadgets:scroller (update-pair children) :horizontal (evenp v)))
+  (clim3-gadgets:scroller (update-pair (list (update-scrollee children))) :horizontal (evenp v)))
 (define-update-kind :plain-scrollbars :one (v children)
-  (let ((scroll (clim3:scroll (first children))))
+  (let ((scroll (clim3:scroll (update-scrollee children))))
     (clim3:vbox*
      (clim3:hbox* scroll (clim3:vscrollbar scroll (clim3:brick 6 6 (clim3:opaque
                                                                     (update-color v)))))
@@ -341,6 +359,13 @@ which has no element if ARITY is :NONE and any number if it is :ANY."
           (generator
            (frequency
             (2 leaf)
+            ;; Words move when a zone between them changes, also if it is hidden.
+            (2 (map (lambda (variant key children)
+                      (list* :paragraph variant key children))
+                    (gen-integer-in 0 5) (key)
+                    (list (tuple (gen-member :spacer :image :text)
+                                 (gen-integer-in 0 5) (key))
+                          :min-length 1 :max-length 4)))
             (3 (tuple (apply #'gen-member (update-kind-names :one))
                       (gen-integer-in 0 5) (key) (child)))
             (4 (map (lambda (name variant key children)
@@ -453,14 +478,18 @@ for its number and the node."
 
 (defproperty update.shows-what-a-new-window-shows
     ((descriptor (gen-update-zone))
-     (edits (list (gen-update-edit) :max-length 6)))
+     (edits (list (gen-update-edit) :max-length 6))
+     (height (gen-member 12 30 120)))
     (:suite :clim3.properties.update)
-  (with-update-window (holder entry)
-    (handler-bind ((clim3:missing-key #'error))
-      (update-and-compare holder entry (lambda () (build-update descriptor)))
-      (dolist (edit edits)
-        (setf descriptor (edit-update descriptor edit))
-        (update-and-compare holder entry (lambda () (build-update descriptor)))))))
+  (let ((*update-height* height))
+    (with-update-window (holder entry)
+      ;; The harness only traps a SERIOUS-CONDITION.
+      (handler-bind ((clim3:missing-key
+                       (lambda (warning) (error "Unexpected warning: ~A" warning))))
+        (update-and-compare holder entry (lambda () (build-update descriptor)))
+        (dolist (edit edits)
+          (setf descriptor (edit-update descriptor edit))
+          (update-and-compare holder entry (lambda () (build-update descriptor))))))))
 
 (defproperty update.any-two-hierarchies
     ((descriptors (list (gen-update-zone 2) :min-length 2 :max-length 4)))
@@ -762,6 +791,71 @@ is a list of a number and a variant."
              (gen-integer-in 0 4) (gen-integer-in 0 5)
              (list (tuple (gen-integer-in 0 4) (gen-integer-in 0 5)) :max-length 4))
         :max-length 5))
+
+;;; The client keeps a zone that was made for an update that failed, and gives it
+;;; to the next one.  TROUBLE says what is inside the kept zone: a zone from
+;;; MEMO-ZONE that is on display, the same one while the next update also has it
+;;; somewhere else, or two zones with the same key.
+(defproperty update.a-failed-update-can-be-repeated
+    ((trouble (gen-member :memo :memo-twice :duplicate-key))
+     (container (gen-member :vbox :hbox :vtree :pile :flow :paragraph))
+     (depth (gen-integer-in 0 2))
+     (failures (gen-integer-in 1 3)))
+    (:suite :clim3.properties.update)
+  (let ((kept nil))
+    (labels ((word (variant) (update-text variant))
+             (memo () (clim3:memo-zone (:memo) (word 1)))
+             (box (zones)
+               (funcall (update-kind-maker (find-update-kind container)) 0 zones))
+             (inside ()
+               (let ((zone (box (if (eq trouble :duplicate-key)
+                                    (list (clim3:keyed 1 (word 1))
+                                          (clim3:keyed 1 (word 2)))
+                                    (list (word 5) (memo))))))
+                 (loop repeat depth do (setf zone (clim3:wrap zone)))
+                 zone))
+             (kept ()
+               (when (null kept)
+                 (setf kept (inside)))
+               (clim3:memo-zone (:kept) kept))
+             (fail ()
+               (clim3:vbox* (clim3:keyed 1 (word 0)) (clim3:keyed 1 (word 0))))
+             (signals-p (holder function)
+               (handler-case (progn (clim3:update holder (funcall function)) nil)
+                 (error () t))))
+      (with-update-window (holder entry)
+        (clim3:update holder (clim3:vbox* (memo)))
+        (clim3-framebuffer:update-entry entry)
+        (let ((pixels (copy-pixels entry))
+              (memo (first (clim3:children (clim3:children holder)))))
+          (flet ((check-unchanged ()
+                   (clim3-framebuffer:update-entry entry)
+                   (check-update-hierarchy holder)
+                   (holds (null (first-difference (copy-pixels entry) pixels)))))
+            (loop repeat failures
+                  do (holds (signals-p holder
+                                       (lambda ()
+                                         (clim3:vbox* (kept) (fail)))))
+                     (check-unchanged))
+            (cond ((eq trouble :memo)
+                   (loop repeat 2
+                         do (clim3:update holder (clim3:vbox* (kept)))
+                            (clim3-framebuffer:update-entry entry)
+                            (check-update-hierarchy holder)
+                            (holds (eq (clim3-ext:root-zone memo) holder)))
+                   (holds (null (first-difference
+                                 (copy-pixels entry)
+                                 (fresh-pixels (lambda ()
+                                                 (let ((zone (inside)))
+                                                   (clim3:vbox* zone)))
+                                               *update-width* *update-height*)))))
+                  (t
+                   (holds (signals-p holder
+                                     (lambda ()
+                                       (if (eq trouble :memo-twice)
+                                           (clim3:vbox* (kept) (memo))
+                                           (clim3:vbox* (kept))))))
+                   (check-unchanged)))))))))
 
 (defproperty update.memo-zones-are-like-new-ones
     ((models (list (gen-memo-list) :min-length 1 :max-length 6)))
