@@ -75,18 +75,23 @@
                 (second group)
                 (clim3:text-width port (second group) (first group)))))
 
-(defun reference-insets (port cells)
-  "The largest number of pixels that a character sticks out on either side."
-  (let ((left 0) (right 0))
-    (loop for (char style) in cells
-          do (when (and (characterp char) (graphic-char-p char) (char/= char #\Space))
-               (multiple-value-bind (ink-left ink-right)
-                   (clim3:text-ink-extents port style (string char))
-                 (setf left (max left (- ink-left))
-                       right (max right (- ink-right
-                                           (clim3:text-width port style
-                                                             (string char))))))))
-    (values left right)))
+(defun cell-overhangs (port cell)
+  "The numbers of pixels that a character sticks out to the left and the right."
+  (destructuring-bind (char style &rest rest) cell
+    (declare (ignore rest))
+    (if (or (eq char :zone) (char= char #\Space))
+        (values 0 0)
+        (multiple-value-bind (left right)
+            (clim3:text-ink-extents port style (string char))
+          (values (max 0 (- left))
+                  (max 0 (- right (clim3:text-width port style (string char)))))))))
+
+(defun cells-ink-width (port cells)
+  (if (null cells)
+      0
+      (+ (cell-overhangs port (first cells))
+         (cells-width port cells)
+         (nth-value 1 (cell-overhangs port (first (last cells)))))))
 
 (defun naive-breaks (port cells width)
   "The lines of CELLS, which have no newline, as lists of a start and an end."
@@ -96,7 +101,7 @@
          (start 0)
          (lines '()))
     (flet ((fits-p (end)
-             (<= (cells-width port (subseq cells start end)) width))
+             (<= (cells-ink-width port (subseq cells start end)) width))
            (word-end-p (index)
              (or (= index words-end)
                  (and (space-cell-p (nth index cells))
@@ -121,14 +126,13 @@
 
 (defun reference-lines (port cells width)
   "The lines of a paragraph of WIDTH pixels, as lists of a start and an end."
-  (multiple-value-bind (left right) (reference-insets port cells)
-    (loop with start = 0
-          for newline = (position #\Newline cells :key #'first :start start)
-          append (loop for (from to) in (naive-breaks port (subseq cells start newline)
-                                                      (- width left right))
-                       collect (list (+ start from) (+ start to)))
-          until (null newline)
-          do (setf start (1+ newline)))))
+  (loop with start = 0
+        for newline = (position #\Newline cells :key #'first :start start)
+        append (loop for (from to) in (naive-breaks port (subseq cells start newline)
+                                                    width)
+                     collect (list (+ start from) (+ start to)))
+        until (null newline)
+        do (setf start (1+ newline))))
 
 (defun reference-line-dimensions (port cells start end)
   "The ascent and the depth of the line from START to END."
@@ -202,11 +206,11 @@
                          (reference-height port (paragraph-cells items) width)))))))
 
 (defun reference-line-position (port cells start end align width)
-  (multiple-value-bind (left right) (reference-insets port cells)
-    (let ((space (max 0 (- width left right
-                           (cells-width port (subseq cells start end))))))
-      (+ left (ecase align
-                (:left 0) (:center (floor space 2)) (:right space))))))
+  (let* ((line (subseq cells start end))
+         (space (max 0 (- width (cells-ink-width port line)))))
+    (+ (if line (values (cell-overhangs port (first line))) 0)
+       (ecase align
+         (:left 0) (:center (floor space 2)) (:right space)))))
 
 (defun paint-reference-line (pixels port cells hpos baseline)
   "Paint the characters, and then the zones."
@@ -315,3 +319,33 @@
       (holds (= (clim3:height wrapping)
                 (loop for cells in (transcript-cells wrapping)
                       sum (reference-height port cells width)))))))
+
+;;; A paragraph can take the output of a stream as well, with a newline for each
+;;; new line.
+
+(defproperty paragraph.is-a-sink
+    ((operations (list (gen-output-operation 0) :max-length 12)))
+    (:suite :clim3.properties.paragraph)
+  (with-transcript (transcript stream)
+    (let* ((paragraph (clim3:paragraph "" :style (aref *text-styles* 0)
+                                          :color (aref *zone-colors* 0)))
+           (paragraph-stream (clim3:make-text-output-stream
+                              paragraph :color (aref *zone-colors* 0))))
+      (dolist (operation operations)
+        (run-output-operation stream operation)
+        (run-output-operation paragraph-stream operation)
+        (holds (= (sb-gray:stream-line-column paragraph-stream)
+                  (sb-gray:stream-line-column stream))))
+      (let ((lines (list '())))
+        (dolist (cell (line-cells paragraph))
+          (if (eql (first cell) #\Newline)
+              (push '() lines)
+              (push cell (first lines))))
+        (setf lines (reverse (mapcar #'reverse lines)))
+        ;; The transcript has no line after the last newline.
+        (when (zerop (sb-gray:stream-line-column stream))
+          (setf lines (butlast lines)))
+        (holds (equal lines (transcript-cells transcript))))
+      (clim3-ext:clear-sink paragraph)
+      (holds (null (line-cells paragraph)))
+      (holds (= 0 (sb-gray:stream-line-column paragraph-stream))))))

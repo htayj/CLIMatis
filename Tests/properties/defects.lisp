@@ -779,3 +779,9 @@
     (:suite :clim3.properties.wrapping :function clim3-layout::flow-rows)
   (lambda (zone width)
     (call-original zone (+ width (clim3-layout::hspacing zone)))))
+
+(define-planted-defect paragraph.words-have-the-width-of-another-style
+    (:suite :clim3.properties.paragraph :function clim3-text::font-metrics)
+  (lambda (port style)
+    (declare (ignore style))
+    (call-original port clim3:*default-text-style*)))
