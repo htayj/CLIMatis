@@ -885,3 +885,11 @@
   (lambda (instance)
     (declare (ignore instance))
     t))
+
+(define-planted-defect pdf.high-lines-are-divided
+    (:suite :clim3.properties.pdf :function clim3-pdf::map-over-rows)
+  (lambda (function zone)
+    (call-original (lambda (top bottom &optional line-p)
+                     (declare (ignore line-p))
+                     (funcall function top bottom))
+                   zone)))

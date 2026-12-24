@@ -810,3 +810,14 @@
 (define-regression pdf.words-are-measured-with-the-fonts-of-the-port.there-and-back
   pdf.words-are-measured-with-the-fonts-of-the-port ((:text "aaaa bbbb WAVo" 0 0)) 60
   (nil t nil t))
+
+;;; The line is one pixel higher than the page.
+(define-regression pdf.paragraphs-have-the-lines-of-the-screen.line-higher-than-a-page
+  pdf.paragraphs-have-the-lines-of-the-screen ("Wave") 19 :left 130 30)
+
+(define-regression pdf.text-can-be-extracted.line-higher-than-a-page
+  pdf.text-can-be-extracted (("Wave") ("in" "fjord")) 20 40)
+
+(define-regression pdf.lines-of-text-are-not-divided.each-kind
+  pdf.lines-of-text-are-not-divided
+  ((:text ("Wave") 19) (:line ("fjord") 19) (:paragraph ("Wave" "Tavern" "fjord") 19)) 7 25)

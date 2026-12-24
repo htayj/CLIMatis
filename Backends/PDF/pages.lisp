@@ -184,7 +184,8 @@
   nil)
 
 ;;; Print ZONE on as many pages as its height needs.  It is made smaller
-;;; only if it is too wide.
+;;; only if it is too wide.  A line of text that is higher than a page is
+;;; made smaller on a page of its own.
 (defun print-pages (zone port)
   (call-with-layout
    (lambda (width height)
@@ -194,7 +195,10 @@
        (let ((reduction (reduction available-width width)))
 	 (loop for (top bottom)
 		 in (paginate zone (max 1 (floor available-height reduction)))
-	       do (add-page zone port width top bottom reduction)))))
+	       do (add-page zone port width top bottom
+			    (min reduction
+				 (reduction available-height
+					    (- bottom top))))))))
    zone port)
   nil)
 
@@ -205,14 +209,22 @@
 ;;; Call FUNCTION with the top and the bottom of each of the zones that
 ;;; should not be divided, from top to bottom.  They are the children of a
 ;;; VBOX or of a VTREE, the lines of a paragraph, and of those among them
-;;; and the like.
+;;; and the like.  For a line of text, there is a third argument, which is
+;;; true.
 (defun map-over-rows (function zone &optional (top 0))
   (typecase zone
     (clim3:paragraph
      (clim3-text:map-over-lines
       (lambda (line-top line-bottom)
-	(funcall function (+ top line-top) (+ top line-bottom)))
+	(funcall function (+ top line-top) (+ top line-bottom) t))
       zone))
+    ((or clim3-text:text clim3-text:line)
+     (clim3-ext:ensure-vsprawl-valid zone)
+     (funcall function
+	      top
+	      (+ top (min (clim3:height zone)
+			  (clim3-sprawl:size (clim3:vsprawl zone))))
+	      t))
     ((or clim3:vbox clim3:vtree clim3-layout::node
 	 clim3-ext:at-most-one-child-mixin)
      (let ((children '()))
@@ -229,7 +241,9 @@
 ;;; Return a list of parts of ZONE, each of which is a list of the vertical
 ;;; positions of its top and its bottom, such that no part is higher than
 ;;; HEIGHT.  Together they are all of ZONE.  No row is divided, except one
-;;; that is itself higher than that.  ZONE must have a size.
+;;; that is itself higher than that.  A line of text is not divided even
+;;; then, because half a line can not be read, and a search would find it
+;;; twice.  It is a part of its own.  ZONE must have a size.
 (defun paginate (zone height)
   (check-type height (integer 1))
   (let ((parts '())
@@ -239,18 +253,23 @@
 	       (when (< start end)
 		 (push (list start end) parts)
 		 (setf start end)))
-	     (add (bottom)
+	     (add (bottom &optional line-p)
 	       (when (> (- bottom start) height)
 		 (finish))
-	       (loop while (> (- bottom start) height)
-		     do (setf end (+ start height))
-			(finish))
-	       (setf end (max end bottom))))
+	       (cond ((<= (- bottom start) height)
+		      (setf end (max end bottom)))
+		     (line-p
+		      (setf end bottom)
+		      (finish))
+		     (t
+		      (setf end (+ start height))
+		      (finish)
+		      (add bottom)))))
       ;; The space between two rows, for instance that of a border, is
       ;; like a row.
-      (map-over-rows (lambda (top bottom)
+      (map-over-rows (lambda (top bottom &optional line-p)
 		       (add top)
-		       (add bottom))
+		       (add bottom line-p))
 		     zone)
       (add (clim3:height zone))
       (finish))
