@@ -1,0 +1,649 @@
+(cl:in-package #:clim3-properties)
+
+;;; Painting only what has changed. Before each update, every pixel of the window
+;;; gets a value that no painting gives. Afterwards, the pixels that were presented
+;;; as damaged must be those of a complete repaint, the others must still have that
+;;; value, and a complete repaint must not have changed them.
+
+(defclass damage-port (test-port)
+  (;; The areas that were presented since the last check, or :EVERYTHING.
+   (damage :initform '() :accessor port-damage)))
+
+(defmethod clim3-framebuffer:present :after ((port damage-port) entry pixel-array)
+  (declare (ignore entry pixel-array))
+  (setf (port-damage port) :everything))
+
+(defmethod clim3-framebuffer:present-damage ((port damage-port) entry pixel-array damage)
+  (declare (ignore entry pixel-array))
+  (holds damage)
+  (unless (eq (port-damage port) :everything)
+    (setf (port-damage port) (append damage (port-damage port)))))
+
+(defconstant +poison+ #xff123456)
+
+(defun complete-repaint (entry)
+  (let ((pixels (make-array (array-dimensions (shown-pixels entry))
+                            :element-type '(unsigned-byte 32)))
+        (clim3:*port* (clim3-framebuffer:port entry)))
+    (clim3-framebuffer::paint-visible-area (clim3-framebuffer:zone entry) pixels)
+    pixels))
+
+(defun damaged-pixel-p (damage row column)
+  (or (eq damage :everything)
+      (loop for (left top right bottom) in damage
+              thereis (and (<= left column) (< column right)
+                           (<= top row) (< row bottom)))))
+
+(defun check-damage (entry before &optional expected-damage)
+  "Update the window of ENTRY, which shows BEFORE, and return what it shows then.
+EXPECTED-DAMAGE is :EVERYTHING, :NOTHING or NIL."
+  (let* ((port (clim3-framebuffer:port entry))
+         (pixels (shown-pixels entry)))
+    (setf (port-damage port) '())
+    (fill (sb-ext:array-storage-vector pixels) +poison+)
+    (clim3-framebuffer:update-entry entry)
+    (let ((new (shown-pixels entry))
+          (expected (complete-repaint entry))
+          (damage (port-damage port)))
+      (classify (cond ((eq damage :everything) :complete)
+                      ((null damage) :nothing)
+                      (t :partial)))
+      (ecase expected-damage
+        ((nil) nil)
+        (:nothing (holds (null damage)))
+        (:everything
+         (holds (or (eq damage :everything) (zerop (array-total-size new))))))
+      (unless (equal (array-dimensions new) (array-dimensions before))
+        (holds (or (eq damage :everything) (zerop (array-total-size new)))))
+      (dotimes (row (array-dimension new 0))
+        (dotimes (column (array-dimension new 1))
+          (cond ((damaged-pixel-p damage row column)
+                 (holds (= (aref new row column) (aref expected row column))
+                        "damaged, at row ~D, column ~D" row column))
+                (t
+                 (holds (= (aref new row column) +poison+)
+                        "outside, at row ~D, column ~D" row column)
+                 (holds (= (aref before row column) (aref expected row column))
+                        "missed, at row ~D, column ~D" row column)))))
+      (setf (port-damage port) '())
+      (fill (sb-ext:array-storage-vector new) +poison+)
+      (clim3-framebuffer:update-entry entry)
+      (holds (null (port-damage port)))
+      (holds (every (lambda (pixel) (= pixel +poison+))
+                    (sb-ext:array-storage-vector new)))
+      (replace (sb-ext:array-storage-vector new)
+               (sb-ext:array-storage-vector expected))
+      expected)))
+
+;;; Changing things
+
+(defun nth-zone (index predicate root)
+  "One of the zones below ROOT that satisfy PREDICATE, or NIL."
+  (let ((zones (remove-if-not predicate (zones-in 'clim3:zone root))))
+    (if zones (nth (mod index (length zones)) zones) nil)))
+
+(defun free-position-p (zone)
+  "True if the client can move ZONE."
+  (typep (clim3-ext:parent zone)
+         '(or clim3:bboard clim3:scroll clim3:hscroll clim3:vscroll)))
+
+(defun call-with-zone-at (index predicate root function)
+  (let ((zone (nth-zone index predicate root)))
+    (when zone
+      (funcall function zone))))
+
+(defparameter *damage-scales* '(1 2 3/2 5/4 4/3 1/2 7/3 121/120))
+
+(defun damage-operation-p (operation)
+  (and (consp operation)
+       (member (first operation)
+               '(:edit :resize :scale :point :leave :press :release :wheel
+                 :focus :type :command :compose
+                 :move :depth :color :ink :factor :append :hide))
+       t))
+
+(define-generator gen-typing () #'damage-operation-p
+  (frequency
+   (2 (tuple :focus))
+   (5 (tuple :type (gen-integer-in 0 25)))
+   (6 (tuple :command (apply #'gen-member *field-commands*) (gen-boolean)))
+   (1 (tuple :compose (gen-member "" "x" "xyz")))))
+
+(define-generator gen-damage-event () #'damage-operation-p
+  (frequency
+   (4 (tuple :point (gen-integer-in 0 70) (gen-integer-in 0 70)))
+   (1 (tuple :leave))
+   (2 (tuple :press))
+   (2 (tuple :release))
+   (2 (tuple :wheel (gen-integer-in -2 2) (gen-integer-in -2 2)))
+   (2 (gen-typing))))
+
+(define-generator gen-damage-change () #'damage-operation-p
+  (frequency
+   (2 (tuple :resize (gen-integer-in 0 70) (gen-integer-in 0 70)))
+   (1 (tuple :scale (apply #'gen-member *damage-scales*)))
+   (5 (tuple :move (gen-natural) (gen-integer-in -9 40) (gen-integer-in -9 40)))
+   (4 (tuple :depth (gen-natural) (gen-integer-in -3 3)))
+   (3 (tuple :color (gen-natural) (gen-integer-in 0 5)))
+   (3 (tuple :ink (gen-natural) (gen-integer-in 0 5)))
+   (2 (tuple :factor (gen-natural) (apply #'gen-member *damage-scales*)))
+   (2 (tuple :append (gen-natural) (gen-integer-in 0 5)))
+   (3 (tuple :hide (gen-natural)))))
+
+(define-generator gen-damage-operation () #'damage-operation-p
+  (frequency
+   (4 (tuple :edit (gen-update-edit)))
+   (3 (gen-damage-event))
+   (5 (gen-damage-change))))
+
+(defparameter *damage-inks*
+  (let ((color (aref *zone-colors* 1)))
+    (vector (clim3:make-pixel color 1/3)
+            (clim3:hatch :rising color :spacing 5 :thickness 2)
+            (clim3:hatch :falling color :spacing 7)
+            (clim3:hatch :horizontal color :spacing 3 :background (aref *zone-colors* 5))
+            (clim3:tile (make-array '(3 5) :initial-contents
+                                    (loop for row below 3
+                                          collect (loop for column below 5
+                                                        collect (aref *zone-colors*
+                                                                      (mod (+ row column)
+                                                                           6))))))
+            color)))
+
+(defun any-ink-p (zone)
+  "True if ZONE can be painted with a tile. The classes of the demo need a color."
+  (typep zone '(and clim3:monochrome
+                    (not (or clim3-demo-shapes::canvas clim3-demo-text::measured-text
+                             clim3-demo-text::cut-line)))))
+
+(defun apply-damage-operation (entry root operation)
+  "Do everything but :EDIT."
+  ;; A text control can not follow the pointer while its text gets shorter.
+  (when (member (first operation) '(:type :command :compose))
+    (clim3-framebuffer:handle-button-release entry 1 0))
+  (destructuring-bind (operator &optional a b c) operation
+    (ecase operator
+      (:resize (set-test-entry-size entry a b))
+      (:scale (clim3-framebuffer:change-window-scale entry a))
+      (:point (clim3-framebuffer:handle-pointer-position entry a b))
+      (:leave (clim3-framebuffer:handle-pointer-leave entry))
+      (:press (clim3-framebuffer:handle-button-press entry 1 0))
+      (:release (clim3-framebuffer:handle-button-release entry 1 0))
+      (:wheel (clim3-framebuffer:handle-scroll entry a b 0))
+      (:focus (clim3:focus-next root))
+      (:type (clim3-framebuffer:handle-key-press entry (+ 97 a) 0)
+       (clim3-framebuffer:handle-text-input entry (string (code-char (+ 97 a)))))
+      (:command
+       (let ((keystroke (first (command-keystrokes a))))
+         (when keystroke
+           (type-keystroke entry (if (and b (not (member :shift keystroke)))
+                                     (append keystroke '(:shift))
+                                     keystroke)))))
+      (:compose (clim3-framebuffer:handle-composition entry a (length a)))
+      (:move
+       (call-with-zone-at a #'free-position-p root
+                          (lambda (zone)
+                            (setf (clim3:hpos zone) b
+                                  (clim3:vpos zone) c))))
+      (:depth
+       (call-with-zone-at a (constantly t) root
+                          (lambda (zone) (setf (clim3:depth zone) b))))
+      (:color
+       (call-with-zone-at a (lambda (zone) (typep zone 'clim3:monochrome)) root
+                          (lambda (zone)
+                            (setf (clim3:color zone) (aref *zone-colors* b)))))
+      (:ink
+       (call-with-zone-at a #'any-ink-p root
+                          (lambda (zone)
+                            (setf (clim3:ink zone) (aref *damage-inks* b)))))
+      (:factor
+       (call-with-zone-at a (lambda (zone) (typep zone 'clim3:scaled)) root
+                          (lambda (zone) (setf (clim3:scale-factor zone) b))))
+      (:append
+       (call-with-zone-at a (lambda (zone) (typep zone 'clim3-text::row)) root
+                          (lambda (zone)
+                            (let ((word (update-word b)))
+                              (clim3-text::append-chars zone word 0 (length word)
+                                                        (update-style b)
+                                                        (update-color b))))))
+      (:hide
+       (call-with-zone-at a (lambda (zone) (eq (type-of zone) 'clim3:wrap)) root
+                          (lambda (zone)
+                            (unless (eq zone root)
+                              (setf (clim3:children zone) nil))))))))
+
+(defun call-with-damage-window (root width height scale function)
+  (let* ((port (make-instance 'damage-port))
+         (clim3:*port* port)
+         (clim3-edit:*kill-ring* '())
+         (clim3:*key-handler* clim3:*null-key-handler*)
+         (clim3:*button-handler* clim3:*null-button-handler*))
+    (clim3:connect root port)
+    (let ((entry (clim3-framebuffer:find-zone-entry port root)))
+      (clim3-framebuffer:change-window-scale entry scale)
+      (set-test-entry-size entry width height)
+      (unwind-protect (funcall function entry)
+        (clim3:disconnect root port)))))
+
+;;; Every class of zones
+
+(defun describe-operation-changes (holder entry descriptor operations)
+  (let ((shown (progn (clim3:update holder (build-update descriptor))
+                      (check-damage entry (copy-pixels entry)))))
+    (dolist (operation operations)
+      (if (eq (first operation) :edit)
+          (progn (setf descriptor (edit-update descriptor (second operation)))
+                 (clim3:update holder (build-update descriptor)))
+          (apply-damage-operation entry holder operation))
+      (setf shown (check-damage entry shown)))))
+
+(defproperty damage.equals-a-complete-repaint
+    ((descriptor (gen-update-zone))
+     (operations (list (gen-damage-operation) :max-length 8))
+     (width (gen-member 60 30 7 90)) (height (gen-member 40 12 5 80))
+     (scale (apply #'gen-member *damage-scales*)))
+    (:suite :clim3.properties.damage)
+  (let ((holder (clim3:wrap))
+        (*update-told* '()))
+    (handler-bind ((clim3:missing-key #'muffle-warning))
+      (call-with-damage-window
+       holder width height scale
+       (lambda (entry)
+         (describe-operation-changes holder entry descriptor operations))))))
+
+;;; Text that is edited, selected and composed
+
+(defproperty damage.typing
+    ((field (gen-integer-in 0 5)) (editor (gen-integer-in 0 5))
+     (operations (list (frequency (4 (gen-typing)) (1 (gen-damage-event)))
+                       :min-length 2 :max-length 30))
+     (width (gen-integer-in 40 260)) (height (gen-integer-in 20 90))
+     (scale (apply #'gen-member *damage-scales*)))
+    (:suite :clim3.properties.damage)
+  (let ((holder (clim3:wrap))
+        (*update-told* '()))
+    (call-with-damage-window
+     holder width height scale
+     (lambda (entry)
+       (describe-operation-changes
+        holder entry
+        (list :hbox 0 nil (list :text-field field nil) (list :text-editor editor nil))
+        operations)))))
+
+;;; Overlapping, hidden and thin zones
+
+(defproperty damage.overlaps-and-thin-zones
+    ((descriptor (gen-scaled-hierarchy))
+     (operations (list (gen-damage-change) :max-length 10))
+     (width (gen-integer-in 1 50)) (height (gen-integer-in 1 50))
+     (scale (apply #'gen-member *damage-scales*)))
+    (:suite :clim3.properties.damage)
+  (with-zone-registry ()
+    (let ((root (clim3:wrap (build-zone descriptor))))
+      (call-with-damage-window
+       root width height scale
+       (lambda (entry)
+         (let ((shown (check-damage entry (copy-pixels entry))))
+           (dolist (operation operations)
+             (apply-damage-operation entry root operation)
+             (setf shown (check-damage entry shown)))))))))
+
+;;; Many small zones close to each other, most of which overlap. At a small scale
+;;; several of them share a pixel, and at an uneven one their edges are between
+;;; pixels.
+
+(defun gen-crowd (depth)
+  (flet ((size ()
+           ;; What is inside a small zone can not be seen.
+           (if (zerop depth)
+               (generator (frequency (1 (gen-integer-in 0 3)) (1 (gen-integer-in 2 9))))
+               (generator (frequency (1 (gen-integer-in 0 3)) (4 (gen-integer-in 5 14))))))
+         (content ()
+           (if (zerop depth)
+               (generator (frequency (3 (tuple :opaque (gen-integer-in 0 5)))
+                                     (1 (tuple :translucent (gen-integer-in 0 5)
+                                               (gen-integer-in 1 3)))))
+               (generator (chain () (gen-crowd (1- depth)))))))
+    (generator
+     (frequency
+      (6 (tuple :bboard (list (tuple (gen-integer-in -2 7) (gen-integer-in -2 7)
+                                     (tuple :brick (size) (size) (content)))
+                              :min-length 1 :max-length 5)))
+      (1 (tuple :scaled (apply #'gen-member *damage-scales*) (content)))
+      (1 (tuple :hbox (list (tuple :brick (size) (size) (content))
+                            :min-length 1 :max-length 4)))))))
+
+(define-generator gen-crowded-zones () #'zone-descriptor-p
+  (frequency (2 (gen-crowd 0)) (2 (gen-crowd 1)) (1 (gen-crowd 2))))
+
+(define-generator gen-small-change () #'damage-operation-p
+  (frequency
+   (4 (tuple :move (gen-natural) (gen-integer-in -2 7) (gen-integer-in -2 7)))
+   (4 (tuple :depth (gen-natural) (gen-integer-in -2 2)))
+   (3 (tuple :color (gen-natural) (gen-integer-in 0 5)))
+   (3 (tuple :ink (gen-natural) (gen-integer-in 0 5)))
+   (1 (tuple :factor (gen-natural) (apply #'gen-member *damage-scales*)))))
+
+(defproperty damage.crowded-zones
+    ((descriptor (gen-crowded-zones))
+     (operations (list (gen-small-change) :min-length 2 :max-length 50))
+     (width (gen-integer-in 1 16)) (height (gen-integer-in 1 16))
+     (scale (gen-member 1 1/2 3/4 1/3 5/4 2/3 2 2/5 1/2 1/3)))
+    (:suite :clim3.properties.damage)
+  (with-zone-registry ()
+    (let ((root (clim3:wrap (build-zone descriptor))))
+      (call-with-damage-window
+       root width height scale
+       (lambda (entry)
+         (let ((shown (check-damage entry (copy-pixels entry))))
+           (dolist (operation operations)
+             (apply-damage-operation entry root operation)
+             (setf shown (check-damage entry shown)))))))))
+
+;;; Layers in two windows of a port. Several things can happen between two
+;;; updates, such as a layer that is closed while what is behind it changes.
+
+(define-generator gen-layer-operation () #'consp
+  (frequency
+   (3 (tuple :add))
+   (6 (tuple :float (tuple (gen-integer-in 0 24) (gen-integer-in 0 24)
+                           (gen-integer-in 0 6) (gen-integer-in 0 6))
+             (gen-boolean) (gen-member :below :right :center)
+             (tuple :brick (gen-integer-in 1 14) (gen-integer-in 1 40)
+                    (gen-crowd 0))))
+   (2 (tuple :sink (gen-natural)))
+   (2 (tuple :remove (gen-natural)))
+   (3 (tuple :scroll (gen-natural) (gen-integer-in -3 3)))
+   (6 (tuple :change (gen-small-change)))
+   (1 (tuple :resize (gen-integer-in 0 30) (gen-integer-in 0 30)))
+   (1 (tuple :scale (apply #'gen-member *damage-scales*)))
+   (2 (tuple :title (gen-window-title)))
+   (1 (tuple :icon (gen-integer-in 0 2)))
+   (1 (tuple :refuse-to-close))))
+
+(define-generator gen-layer-step () #'consp
+  (list (tuple (gen-boolean) (gen-layer-operation)) :min-length 1 :max-length 3))
+
+(defun close-and-refuse (entry)
+  "The window system closes the window of ENTRY, and the application keeps it."
+  (let ((port (clim3-framebuffer:port entry)))
+    (clim3-framebuffer:destroy-zone-entry port entry)
+    (clim3-ext:post-event port (list :closed entry))
+    (handler-bind ((clim3:close-requested
+                     (lambda (condition)
+                       (declare (ignore condition))
+                       (invoke-restart 'continue))))
+      (handle-posted-events port))))
+
+(defun apply-layer-operation (entry operation)
+  (let* ((window (clim3-framebuffer:zone entry))
+         (layers (clim3-ext:layers window)))
+    (destructuring-bind (kind &optional a b c d) operation
+      (ecase kind
+        (:add (clim3-ext:add-layer window (make-instance 'clim3-ext:layer)))
+        (:float
+         (when layers
+           (clim3-ext:float-zone
+            (first layers) (clim3-ext:fitting-scroll (build-zone d))
+            :anchor (or (and b (nth-zone (first a) (constantly t) (clim3:child window)))
+                        a)
+            :side c)))
+        (:sink
+         (let ((floating (loop for layer in layers append (clim3:children layer))))
+           (when floating
+             (let ((zone (nth (mod a (length floating)) floating)))
+               (clim3-ext:sink-zone (clim3-ext:parent zone) zone)))))
+        (:remove
+         (when layers
+           (clim3-ext:remove-layer window (nth (mod a (length layers)) layers))))
+        (:scroll
+         (let ((zone (nth-zone a (lambda (zone) (typep zone 'clim3-ext:fitting-scroll))
+                               window)))
+           (when zone
+             (clim3:scroll-by-units zone :vertical :line b))))
+        (:change (apply-damage-operation entry window a))
+        (:resize (set-test-entry-size entry a b))
+        (:scale (clim3-framebuffer:change-window-scale entry a))
+        (:title (setf (clim3:title window) a))
+        (:icon (setf (clim3:icon window) (test-icon a)))
+        (:refuse-to-close
+         (when (test-entry-alive entry)
+           (close-and-refuse entry)))))))
+
+(defun expected-layer-damage (operations)
+  (cond ((find :refuse-to-close operations :key #'first) :everything)
+        ((every (lambda (operation) (member (first operation) '(:title :icon)))
+                operations)
+         :nothing)))
+
+(defproperty damage.layers
+    ((contents (tuple (gen-crowded-zones) (gen-crowded-zones)))
+     (steps (list (gen-layer-step) :min-length 2 :max-length 30))
+     (width (gen-integer-in 1 26)) (height (gen-integer-in 1 26))
+     (scale (gen-member 1 1 1/2 3/2 2 2/3)))
+    (:suite :clim3.properties.damage)
+  (with-zone-registry ()
+    (destructuring-bind (root other-root)
+        (loop for content in contents collect (clim3:window (build-zone content)))
+      (call-with-damage-window
+       root width height scale
+       (lambda (entry)
+         (let ((port (clim3-framebuffer:port entry)))
+           (clim3:connect other-root port)
+           (let* ((other (clim3-framebuffer:find-zone-entry port other-root))
+                  (entries (list entry other)))
+             (set-test-entry-size other height width)
+             (dolist (entry entries)
+               (check-damage entry (copy-pixels entry)))
+             (dolist (step steps)
+               (loop for (other-p operation) in step
+                     do (apply-layer-operation (if other-p other entry) operation))
+               (loop for entry in entries
+                     for other-p in '(nil t)
+                     for operations = (loop for (p operation) in step
+                                            when (eq p other-p) collect operation)
+                     do (check-damage entry (copy-pixels entry)
+                                      (expected-layer-damage operations))))
+             (holds (null (test-port-problems port))))
+           (clim3:disconnect other-root port)))))))
+
+;;; Menus, with their own event loops
+
+(defmethod clim3:event-loop :around ((port damage-port))
+  (cond ((null *twin-with-menu*)
+         (call-next-method))
+        (t
+         (funcall *twin-with-menu*)
+         (throw 'away nil))))
+
+(defproperty damage.menus
+    ((operations (list (frequency (6 (gen-twin-operation))
+                                  (2 (tuple :menu (gen-twin-items)
+                                            (gen-integer-in -10 200)
+                                            (gen-integer-in -10 200))))
+                       :max-length 30))
+     (scale (gen-member 1 3/2 1/2)))
+    (:suite :clim3.properties.damage)
+  (let ((root (clim3:window (twin-content 0))))
+    (call-with-damage-window
+     root 200 200 scale
+     (lambda (entry)
+       (let ((port (clim3-framebuffer:port entry)))
+         (labels ((check ()
+                    (check-damage entry (copy-pixels entry)))
+                  (run ()
+                    (check)
+                    (loop until (null operations)
+                          do (perform (pop operations))
+                             (handle-posted-events port)
+                             (check)))
+                  (perform (operation)
+                    (destructuring-bind (kind &optional a b c) operation
+                      (ecase kind
+                        (:menu
+                         (clim3-gadgets::run-menu
+                          root (make-instance 'clim3-gadgets::menu-layer)
+                          (lambda (layer)
+                            (clim3-gadgets::open-panel
+                             layer (clim3-gadgets::parse-menu-items a)
+                             :anchor (list b c 1 1) :side :below))))
+                        (:plain
+                         (let ((layer (make-instance 'clim3-gadgets:transient-layer
+                                                     :press-dismisses-p a)))
+                           (clim3-gadgets:call-with-transient-layer
+                            port root layer
+                            (lambda ()
+                              (clim3-gadgets:show-transient-zone
+                               layer (twin-content 0) :side :center)
+                              (clim3:event-loop port)))))
+                        (:capture nil)
+                        ((:throw :error)
+                         (when (layers-in-entry entry) (throw 'away nil)))
+                        ((:move :leave :resize :content :focus-out :press :release
+                          :wheel :key)
+                         (perform-twin-operation entry operation))))
+                    (classify (if (layers-in-entry entry) :open :closed))))
+           (let ((*twin-with-menu* #'run))
+             (check)
+             (loop until (null operations)
+                   do (catch 'away (run))
+                      (check)))))))))
+
+;;; What arrives on a real display. The window system gets some frames and not
+;;; others, so its buffers are older than the previous update.
+
+(defun change-only-p (operation)
+  (not (member (first operation) '(:resize :scale))))
+
+(defproperty damage.display-shows-the-pixels
+    ((descriptor (gen-scaled-hierarchy))
+     (operations (list (tuple (gen-damage-change) (gen-boolean)) :min-length 2
+                                                                 :max-length 14))
+     (scale (gen-member 1 2 3/2)))
+    (:suite :clim3.properties.damage :cost :window
+     :skip-when (displays-skip-reason))
+  (with-display-scale ("HEADLESS-1" scale)
+    (let ((errors (sdl-errors)))
+      (with-sdl-window (zone port entry (list :brick 120 80 descriptor))
+        (await-display-scale port entry scale)
+        (move-to-corner "HEADLESS-1")
+        (sdl-settle port)
+        (flet ((check ()
+                 (let ((pixels (clim3-sdl:read-window-pixels zone port)))
+                   (holds (null (first-difference (shown-pixels entry)
+                                                  (complete-repaint entry))))
+                   (holds (null (first-difference pixels (shown-pixels entry))))
+                   (holds (null (screenshot-difference "HEADLESS-1" pixels))))))
+          (loop for (operation wait-p) in operations
+                do (when (change-only-p operation)
+                     (apply-damage-operation entry zone operation)
+                     (clim3-framebuffer:update-entry entry)
+                     (when wait-p
+                       (clim3:process-events port :timeout 1/50))))
+          (check)))
+      (holds (eql (sdl-errors) errors)))))
+
+;;; Classes that do not say what they look like
+
+(defvar *fickle-color* 0)
+
+(defclass fickle-zone (clim3:opaque) ())
+
+(defmethod clim3-ext:paint ((zone fickle-zone))
+  (clim3:paint-opaque (aref *zone-colors* *fickle-color*)))
+
+(defclass fickle-frame (clim3:wrap) ())
+
+(defmethod clim3-ext:paint ((zone fickle-frame))
+  (call-next-method)
+  (clim3:with-area (0 0 3 (clim3:height zone))
+    (clim3:paint-opaque (aref *zone-colors* *fickle-color*))))
+
+(defproperty damage.unknown-looks-are-painted-again
+    ((hpos (gen-integer-in -5 40)) (vpos (gen-integer-in -5 40))
+     (frame-p (gen-boolean)) (covered-p (gen-boolean))
+     (colors (list (gen-integer-in 0 5) :max-length 5)))
+    (:suite :clim3.properties.damage)
+  (let* ((*fickle-color* 0)
+         (marker (clim3:opaque (aref *zone-colors* 0)))
+         (zone (clim3:brick 12 9 (if frame-p
+                                     (make-instance 'fickle-frame
+                                                    :children (clim3:brick 20 20))
+                                     (make-instance 'fickle-zone :color clim3:+black+))))
+         (cover (clim3:brick 6 40 (clim3:translucent (aref *zone-colors* 1) 0.5)))
+         (root (clim3:bboard (list* (clim3:brick 5 5 marker) zone
+                                    (if covered-p (list cover) '())))))
+    (setf (clim3:hpos zone) hpos
+          (clim3:vpos zone) vpos
+          (clim3:depth cover) -1)
+    (call-with-damage-window
+     root 40 40 1
+     (lambda (entry)
+       (let ((shown (check-damage entry (copy-pixels entry))))
+         (loop for color in colors
+               for number from 1
+               do (setf *fickle-color* color
+                        (clim3:color marker) (aref *zone-colors* (mod number 6)))
+                  (setf shown (check-damage entry shown))))))))
+
+;;; The library says what its zones look like, so that not too much is painted.
+(defparameter *classes-with-unknown-looks*
+  '(clim3:masked clim3-demo-shapes::lamp clim3-demo-shapes::waves
+    clim3-demo-text::measured-text clim3-demo-text::cut-line))
+
+(defproperty damage.looks-of-the-library-are-known ((index (gen-natural)))
+    (:suite :clim3.properties.damage)
+  (let* ((names (remove-if (lambda (name) (member name *abstract-zone-classes*))
+                           (zone-classes-of-the-library)))
+         (class (find-class (nth (mod index (length names)) names))))
+    (unless (sb-mop:class-finalized-p class)
+      (sb-mop:finalize-inheritance class))
+    (holds (eq (eq :unknown (clim3-framebuffer::compute-kind
+                             class (sb-mop:class-precedence-list class)))
+               (and (member (class-name class) *classes-with-unknown-looks*) t))
+           "~S" class)))
+
+;;; A small change paints little.
+(defproperty damage.one-zone-is-as-much-as-is-painted
+    ((index (gen-integer-in 0 99)) (scale (gen-member 1 2)))
+    (:suite :clim3.properties.damage)
+  (let* ((zones (loop repeat 100 collect (clim3:opaque (aref *zone-colors* 0))))
+         (matrix (make-array '(10 10) :initial-contents
+                             (loop for row below 10
+                                   collect (loop for column below 10
+                                                 collect (clim3:brick
+                                                          4 4 (nth (+ (* 10 row) column)
+                                                                   zones))))))
+         (root (clim3:bboard* (clim3:grid matrix))))
+    (call-with-damage-window
+     root (* 40 scale) (* 40 scale) scale
+     (lambda (entry)
+       (check-damage entry (copy-pixels entry))
+       (setf (clim3:color (nth index zones)) (aref *zone-colors* 1))
+       (setf (port-damage (clim3-framebuffer:port entry)) '())
+       (clim3-framebuffer:update-entry entry)
+       (multiple-value-bind (row column) (floor index 10)
+         (holds (equal (port-damage (clim3-framebuffer:port entry))
+                       (list (list (* 4 scale column) (* 4 scale row)
+                                   (* 4 scale (1+ column)) (* 4 scale (1+ row)))))))))))
+
+;;; Regions
+
+(define-generator gen-area () #'consp
+  (map (lambda (left top width height) (list left top (+ left width) (+ top height)))
+       (gen-integer-in 0 60) (gen-integer-in 0 60)
+       (gen-integer-in 0 12) (gen-integer-in 0 12)))
+
+(defproperty damage.regions-contain-their-areas
+    ((areas (list (gen-area) :max-length 40)))
+    (:suite :clim3.properties.damage)
+  (let ((region '()))
+    (dolist (area areas)
+      (setf region (clim3-framebuffer::add-area area region))
+      (holds (<= (length region) clim3-framebuffer::*maximum-area-count*)))
+    (loop for (left top right bottom) in areas
+          do (loop for row from top below bottom
+                   do (loop for column from left below right
+                            do (holds (damaged-pixel-p region row column)))))
+    (when (null (remove-if #'clim3-framebuffer::area-empty-p areas))
+      (holds (null region)))))

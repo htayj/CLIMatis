@@ -5,9 +5,10 @@
   (:import-from #:clim3-port
 		#:*hpos* #:*vpos* #:*hstart* #:*vstart* #:*hend* #:*vend*
 		#:*zone-hpos* #:*zone-vpos*
+		#:*exact-hstart* #:*exact-vstart* #:*exact-hend* #:*exact-vend*
 		#:call-with-clipped-area #:with-entire-array
 		#:layout-visible-zones #:connected-port
-		#:edge #:call-with-pixel-area #:with-root #:covering-units
+		#:edge #:rows-painted-p #:call-with-pixel-area #:with-root #:covering-units
 		#:scale-place #:unit-position)
   (:export
    #:framebuffer-port
@@ -27,6 +28,9 @@
    #:entry-size
    #:update-entry-attributes
    #:present
+   #:present-damage
+   #:add-area
+   #:*complete-repaints-p*
    #:find-zone-entry
    #:update-entry
    #:update-entries

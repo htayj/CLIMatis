@@ -948,6 +948,15 @@
   buffers.last-pixels-win
   ((:present 0 0) (:release 0) (:present 0 0)))
 
+(define-regression buffers.last-pixels-win.buffer-is-two-frames-old
+  buffers.last-pixels-win
+  ((:present 0 0) (:frame) (:change 0 0 1 1) (:release 1) (:frame) (:change 3 2 1 1)
+   (:frame)))
+
+(define-regression buffers.last-pixels-win.changed-while-hidden
+  buffers.last-pixels-win
+  ((:present 0 0) (:frame) (:hide) (:change 0 0 1 1)))
+
 (define-regression buffers.last-pixels-win.larger-before-the-frame
   buffers.last-pixels-win
   ((:present 0 0) (:resize 7 8)))
@@ -1418,6 +1427,79 @@
   scaled.rows-are-painted-again
   :line ((:text "aTi" 3 1) (:zone 7 2) (:text "y" 2 1)) 3/2 155 14 ((:factor 2) (:window 5/4)) nil)
 
+(define-regression update.shows-what-a-new-window-shows.another-class-in-the-same-place
+  update.shows-what-a-new-window-shows
+  (:hbox 0 nil (:opaque 0 nil) (:opaque 0 nil) (:canvas 3 nil) (:canvas 3 nil) (:opaque 0 nil))
+  ((:insert 0 0 (:hbox 0 nil))) 30)
+
+(define-regression damage.crowded-zones.color
+  damage.crowded-zones
+  (:bboard ((0 0 (:brick 4 4 (:opaque 0))))) ((:color 0 1) (:color 0 2)) 6 6 1)
+
+(define-regression damage.crowded-zones.moved
+  damage.crowded-zones
+  (:bboard ((0 0 (:brick 3 3 (:opaque 0))))) ((:move 0 3 3) (:move 0 1 0)) 6 6 1)
+
+(define-regression damage.crowded-zones.moved-by-less-than-a-pixel
+  damage.crowded-zones
+  (:hbox ((:brick 0 0 (:scaled 1 (:bboard ((0 0 (:brick 0 0 (:translucent 0 1)))))))))
+  ((:move 0 0 0) (:move 0 0 1)) 1 1 1/2)
+
+(define-regression damage.crowded-zones.outside-but-in-the-same-pixel
+  damage.crowded-zones
+  (:hbox ((:brick 0 0 (:bboard ((0 0 (:brick 1 1 (:bboard ((0 1 (:brick 1 1 (:translucent 0 1))))))))))))
+  ((:color 0 0) (:color 0 1)) 1 1 1/2)
+
+(define-regression damage.crowded-zones.other-order
+  damage.crowded-zones
+  (:bboard ((0 0 (:brick 6 6 (:opaque 0))) (2 2 (:brick 6 6 (:opaque 1)))))
+  ((:depth 0 2) (:depth 0 -2) (:depth 1 2) (:depth 1 -2)
+   (:depth 2 2) (:depth 2 -2) (:depth 3 2) (:depth 3 -2))
+  10 10 1)
+
+;;; The pattern moves, but the part of the window that it fills does not.
+(define-regression damage.crowded-zones.pattern-moves-behind-its-frame
+  damage.crowded-zones
+  (:bboard ((0 0 (:brick 6 6 (:bboard ((-2 -2 (:brick 14 14 (:opaque 0)))))))))
+  ((:ink 0 4) (:move 0 -3 -3) (:move 1 -4 -3) (:move 2 -3 -4) (:move 3 -1 -2))
+  6 6 1)
+
+;;; The narrow zone is from 5/3 to 7/3, and has the pixel at 2. The other one
+;;; ends at 2.
+(define-regression damage.crowded-zones.thin-next-to-the-damage
+  damage.crowded-zones
+  (:bboard ((0 0 (:brick 6 6 (:opaque 0))) (5 0 (:brick 2 6 (:opaque 1)))))
+  ((:depth 1 1) (:color 0 2) (:color 1 3)
+   (:depth 1 2) (:color 0 4) (:color 1 5)
+   (:depth 2 3) (:color 0 2) (:color 1 3)
+   (:depth 2 4) (:color 0 4) (:color 1 5)
+   (:depth 3 5) (:color 0 2) (:color 1 3)
+   (:depth 3 6) (:color 0 4) (:color 1 5)
+   (:depth 4 7) (:color 0 2) (:color 1 3)
+   (:depth 4 8) (:color 0 4) (:color 1 5))
+  4 4 1/3)
+
+(define-regression damage.regions-contain-their-areas.more-than-the-limit
+  damage.regions-contain-their-areas
+  ((0 0 1 1) (0 2 1 3) (0 1 2 2) (0 4 1 5) (0 3 2 4) (2 0 3 1) (0 5 2 6) (0 6 3 7)
+   (0 7 1 8)))
+
+(define-regression damage.unknown-looks-are-painted-again.lamp
+  damage.unknown-looks-are-painted-again
+  0 0 nil nil (1))
+
+(define-regression damage.equals-a-complete-repaint.text-in-a-paragraph
+  damage.equals-a-complete-repaint
+  (:hbox 0 nil (:vtree 0 nil (:paragraph 2 nil (:spacer 4 nil))
+                       (:paragraph 0 nil (:figure 3 nil))))
+  nil 90 80 121/120)
+
+(define-regression damage.equals-a-complete-repaint.text-at-scale-2
+  damage.equals-a-complete-repaint
+  (:grid 0 nil (:hbox 0 nil (:hbox 0 nil (:canvas 0 nil)))
+         (:hbox 0 nil (:paragraph 0 nil (:text 1 nil))))
+  nil 60 80 2)
+
 (define-regression layers.floating-zones-stay-in-the-window.above-the-anchor
   layers.floating-zones-stay-in-the-window
   (1 7) (0 6 1 1) (1 1) :below nil (1 1))
@@ -1532,3 +1614,34 @@
 
 (define-regression fields.only-a-used-field-needs-a-key.removed-sibling
   fields.only-a-used-field-needs-a-key nil nil t nil :remove)
+
+(define-regression damage.layers.closed
+  damage.layers
+  ((:bboard ((0 0 (:brick 20 20 (:opaque 0))))) (:bboard nil))
+  (((nil (:add)) (nil (:float (2 2 4 4) nil :below (:brick 6 6 (:bboard ((0 0 (:brick 6 6 (:opaque 1)))))))))
+   ((nil (:remove 0))))
+  20 20 1)
+
+(define-regression damage.layers.closed-while-something-behind-changes
+  damage.layers
+  ((:bboard ((0 0 (:brick 20 20 (:opaque 0))))) (:bboard nil))
+  (((nil (:add)) (nil (:float (2 2 4 4) nil :below (:brick 6 6 (:bboard ((0 0 (:brick 6 6 (:opaque 1)))))))))
+   ((nil (:remove 0)) (nil (:change (:color 0 2)))))
+  20 20 1)
+
+(define-regression damage.layers.scrolled
+  damage.layers
+  ((:bboard ((0 0 (:brick 20 20 (:opaque 0))))) (:bboard nil))
+  (((nil (:add)) (nil (:float (2 2 4 4) nil :below (:brick 6 40 (:bboard ((0 0 (:brick 6 9 (:opaque 1)))))))))
+   ((nil (:scroll 0 1))) ((nil (:scroll 0 -1))))
+  20 20 1)
+
+(define-regression damage.layers.reopened-after-a-refusal
+  damage.layers
+  ((:bboard ((0 0 (:brick 20 20 (:opaque 0))))) (:bboard nil))
+  (((nil (:refuse-to-close))) ((nil (:add)))) 20 20 1)
+
+(define-regression damage.layers.only-the-title
+  damage.layers
+  ((:bboard ((0 0 (:brick 20 20 (:opaque 0))))) (:bboard nil))
+  (((nil (:title "a"))) ((t (:icon 2)))) 20 20 1)

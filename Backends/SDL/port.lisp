@@ -95,6 +95,12 @@
    (lambda (driver native) (present-pixels driver native pixel-array))
    entry))
 
+(defmethod clim3-framebuffer:present-damage
+    ((port sdl-port) (entry sdl-zone-entry) pixel-array damage)
+  (call-with-native-window
+   (lambda (driver native) (present-pixels driver native pixel-array damage))
+   entry))
+
 (defmethod clim3-framebuffer:update-entry-attributes
     ((port sdl-port) (entry sdl-zone-entry) title icon)
   (call-with-native-window

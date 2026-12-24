@@ -12,8 +12,11 @@
    (%window :initarg :window :reader window)
    (%present-count :initform 0 :accessor present-count)))
 
-;;; Show PIXEL-ARRAY in the upper-left corner of the window.
-(defgeneric show-pixels (output pixel-array))
+;;; Show PIXEL-ARRAY in the upper-left corner of the window.  If DAMAGE is
+;;; not :EVERYTHING, then it is a list of areas, and only pixels inside them
+;;; are different from those of the previous call, which had an array of the
+;;; same size.
+(defgeneric show-pixels (output pixel-array &optional damage))
 
 ;;; Show the most recent pixels again, because the window system asks for
 ;;; it or because the window has a different size.
@@ -176,7 +179,9 @@
   (sdl-render-present (renderer output))
   (incf (present-count output)))
 
-(defmethod show-pixels ((output renderer-output) pixel-array)
+(defmethod show-pixels
+    ((output renderer-output) pixel-array &optional damage)
+  (declare (ignore damage))
   (let ((height (array-dimension pixel-array 0))
 	(width (array-dimension pixel-array 1)))
     (unless (and (not (null (texture output)))
@@ -235,7 +240,10 @@
    (%width :initarg :width :reader buffer-width)
    (%height :initarg :height :reader buffer-height)
    ;; True from the time the buffer is handed over until it is released.
-   (%busy-p :initform nil :accessor busy-p)))
+   (%busy-p :initform nil :accessor busy-p)
+   ;; The region in which the pixels of the buffer can be different from the
+   ;; most recent ones, or :EVERYTHING.
+   (%stale-region :initform :everything :accessor stale-region)))
 
 (defclass buffered-output (output)
   ((%buffers :initform '() :accessor buffers)
@@ -246,6 +254,9 @@
    (%shown :initform nil :accessor shown)
    ;; True if the window shows the pixels of CONTENTS.
    (%current-p :initform nil :accessor current-p)
+   ;; The region in which what the window shows can be different from the
+   ;; most recent pixels, or :EVERYTHING.
+   (%changed-region :initform :everything :accessor changed-region)
    ;; True if something must be handed over.
    (%due-p :initform nil :accessor due-p)
    ;; True if the window system has not asked for another frame yet.
@@ -263,7 +274,8 @@
 (defgeneric mapped-p (output))
 
 ;;; Give BUFFER to the window system, or only what else has changed if
-;;; BUFFER is NIL, and ask to be told when to do that again.
+;;; BUFFER is NIL, and ask to be told when to do that again.  The window
+;;; system need not look at what is outside of CHANGED-REGION.
 (defgeneric hand-over (output buffer))
 
 ;;; The number of buffers that the window system can have.  Usually it has
@@ -332,13 +344,43 @@
       (when (< rows buffer-height)
 	(whiten (place rows 0) (* buffer-width (- buffer-height rows)))))))
 
-(defmethod show-pixels ((output buffered-output) pixel-array)
+;;; Return a region that contains DAMAGE and REGION.
+(defun extend-region (region damage)
+  (cond ((or (eq region :everything) (eq damage :everything))
+	 :everything)
+	(t
+	 (dolist (area damage region)
+	   (setf region (clim3-framebuffer:add-area area region))))))
+
+;;; Copy the pixels in REGION to BUFFER, which has the same size as PIXELS.
+(defun copy-region (buffer pixels region)
+  (let ((width (buffer-width buffer)))
+    (loop for (hstart vstart hend vend) in region
+	  do (loop for row from vstart below vend
+		   for offset = (* 4 (+ (* row width) hstart))
+		   do (copy-memory (cffi:inc-pointer (pointer buffer) offset)
+				   (cffi:inc-pointer pixels offset)
+				   (* 4 (- hend hstart)))))))
+
+;;; There are several buffers, so the one that is used can be older than
+;;; the previous pixels.  It gets everything that has changed since it was
+;;; written to.
+(defmethod show-pixels ((output buffered-output) pixel-array
+			&optional (damage :everything))
   (destructuring-bind (height width) (array-dimensions pixel-array)
     (let ((buffer (writable-buffer output width height)))
+      (loop for buffer in (buffers output)
+	    do (setf (stale-region buffer)
+		     (extend-region (stale-region buffer) damage)))
+      (setf (changed-region output)
+	    (extend-region (changed-region output) damage))
       (cffi:with-pointer-to-vector-data
 	  (pixels (sb-ext:array-storage-vector pixel-array))
-	(fill-buffer buffer pixels width height))
-      (setf (contents output) buffer
+	(if (eq (stale-region buffer) :everything)
+	    (fill-buffer buffer pixels width height)
+	    (copy-region buffer pixels (stale-region buffer))))
+      (setf (stale-region buffer) '()
+	    (contents output) buffer
 	    (current-p output) nil
 	    (due-p output) t)))
   (advance output))
@@ -356,7 +398,8 @@
 ;;; back.
 (defmethod note-hidden ((output buffered-output))
   (setf (frame-pending-p output) nil
-	(current-p output) nil)
+	(current-p output) nil
+	(changed-region output) :everything)
   (refresh output))
 
 (defun note-frame (output)
@@ -376,6 +419,8 @@
 	  (let ((buffer (writable-buffer output width height contents)))
 	    (fill-buffer buffer (pointer contents)
 			 (buffer-width contents) (buffer-height contents))
+	    (setf (stale-region buffer)
+		  (if (buffer-size-p contents width height) '() :everything))
 	    buffer)))))
 
 (defun shown-size-p (output)
@@ -398,11 +443,15 @@
 		 (due-p output) nil))
 	  ((< (count-if #'busy-p (buffers output)) +maximum-busy-buffers+)
 	   (let ((buffer (buffer-to-hand-over output)))
+	     (unless (and (not (null (shown output)))
+			  (shown-size-p output))
+	       (setf (changed-region output) :everything))
 	     (hand-over output buffer)
 	     (incf (present-count output))
 	     (setf (busy-p buffer) t
 		   (shown output) buffer
 		   (current-p output) t
+		   (changed-region output) '()
 		   (frame-pending-p output) t
 		   (due-p output) nil)))))
   (free-old-buffers output))

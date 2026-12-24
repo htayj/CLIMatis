@@ -76,11 +76,10 @@
     t))
 
 (define-planted-defect render.always-presents
-    (:suite :clim3.properties.render
-     :function clim3-framebuffer::visible-hierarchy-unchanged-p)
-  (lambda (&rest arguments)
-    (declare (ignore arguments))
-    nil))
+    (:suite :clim3.properties.render :function clim3-framebuffer::update-entry-once)
+  (lambda (entry force)
+    (declare (ignore force))
+    (call-original entry t)))
 
 (define-planted-defect pointer.lowest-zone-wins
     (:suite :clim3.properties.pointer
@@ -979,9 +978,14 @@
 (define-planted-defect buffers.pixels-are-dropped-while-a-frame-is-pending
     (:suite :clim3.properties.buffers
      :method (clim3-sdl::show-pixels (clim3-sdl::buffered-output t)))
-  (lambda (output pixel-array)
+  (lambda (output pixel-array &rest damage)
     (unless (clim3-sdl::frame-pending-p output)
-      (call-original output pixel-array))))
+      (apply #'call-original output pixel-array damage))))
+
+(define-planted-defect buffers.earlier-damage-is-forgotten
+    (:suite :clim3.properties.buffers :function clim3-sdl::extend-region)
+  (lambda (region damage)
+    (if (eq region :everything) region damage)))
 
 (define-planted-defect buffers.frame-of-a-hidden-window-is-awaited
     (:suite :clim3.properties.buffers
@@ -1456,6 +1460,98 @@
   (lambda (row)
     (clim3-text::version row)))
 
+(define-planted-defect damage.old-places-are-forgotten
+    (:suite :clim3.properties.damage :function clim3-framebuffer::map-over-differences)
+  (lambda (function old new)
+    (declare (ignore old))
+    (clim3-framebuffer::map-over-painted-areas function new)))
+
+(define-planted-defect damage.order-of-siblings-is-ignored
+    (:suite :clim3.properties.damage
+     :function clim3-framebuffer::map-over-child-differences)
+  (lambda (function old new)
+    (let ((zones (mapcar #'clim3-framebuffer::skeleton-zone
+                         (clim3-framebuffer::skeleton-children old))))
+      (call-original
+       function old
+       (clim3-framebuffer::make-skeleton
+        :children (stable-sort
+                   (copy-list (clim3-framebuffer::skeleton-children new)) #'<
+                   :key (lambda (child)
+                          (or (position (clim3-framebuffer::skeleton-zone child) zones)
+                              -1))))))))
+
+(define-planted-defect damage.unknown-looks-are-trusted
+    (:suite :clim3.properties.damage :function clim3-framebuffer::zone-kind)
+  (lambda (zone)
+    (let ((kind (call-original zone)))
+      (if (eq kind :unknown) :known kind))))
+
+(define-planted-defect damage.areas-are-a-pixel-too-narrow
+    (:suite :clim3.properties.damage :function clim3-framebuffer::skeleton-area)
+  (lambda (skeleton)
+    (destructuring-bind (left top right bottom) (call-original skeleton)
+      (list left top (max left (1- right)) bottom))))
+
+(define-planted-defect damage.exact-places-are-ignored
+    (:suite :clim3.properties.damage :function clim3-framebuffer::same-look-p)
+  (lambda (old new)
+    (and (eq (clim3-framebuffer::skeleton-kind new) :known)
+         (flet ((pixels (skeleton)
+                  (let ((place (clim3-framebuffer::skeleton-place skeleton)))
+                    (if (null place) '() (subseq place 0 4)))))
+           (equal (pixels old) (pixels new)))
+         (equal (clim3-framebuffer::skeleton-appearance old)
+                (clim3-framebuffer::skeleton-appearance new)))))
+
+(define-planted-defect damage.appearances-are-ignored
+    (:suite :clim3.properties.damage :function clim3-framebuffer::same-look-p)
+  (lambda (old new)
+    (equal (clim3-framebuffer::skeleton-place old)
+           (clim3-framebuffer::skeleton-place new))))
+
+(define-planted-defect damage.neighbors-of-thin-zones-are-invisible
+    (:suite :clim3.properties.damage :function clim3-framebuffer::visible-margin)
+  (constantly 0))
+
+(define-planted-defect damage.areas-get-lost
+    (:suite :clim3.properties.damage :function clim3-framebuffer::join-cheapest-pair)
+  #'butlast)
+
+;;; The clipping region is the damaged area.
+(define-planted-defect damage.thin-zones-depend-on-the-damage
+    (:suite :clim3.properties.damage :function clim3-framebuffer::paint-area)
+  (lambda (zone pixel-array area background)
+    (destructuring-bind (left top right bottom) area
+      (clim3-framebuffer::fill-clipping-region pixel-array background
+                                               left top right bottom)
+      (clim3-port:with-entire-array (right bottom)
+        (let ((clim3-port:*hstart* left)
+              (clim3-port:*vstart* top)
+              (clim3-port:*exact-hstart* left)
+              (clim3-port:*exact-vstart* top)
+              (clim3-framebuffer::*pixel-array* pixel-array))
+          (clim3-port:with-root (zone)
+            (clim3-ext:paint zone)))))))
+
+(define-planted-defect damage.everything-is-painted
+    (:suite :clim3.properties.damage :function clim3-framebuffer::paint-damage)
+  (lambda (zone pixel-array damage)
+    (declare (ignore damage))
+    (clim3-framebuffer::paint-visible-area zone pixel-array)))
+
+(define-planted-defect damage.text-close-to-the-damage-is-skipped
+    (:suite :clim3.properties.damage
+     :method (clim3-port:rows-painted-p (clim3-framebuffer:framebuffer-port t t)))
+  (lambda (port top bottom)
+    (call-original port (+ top 2) bottom)))
+
+(define-planted-defect paragraph.lines-are-remembered-for-any-width
+    (:suite :clim3.properties.paragraph :function clim3-text::current-lines)
+  (lambda (paragraph)
+    (let ((words (clim3-text::arrangement paragraph)))
+      (or (clim3-text::words-lines words) (call-original paragraph)))))
+
 (define-planted-defect layers.the-port-keeps-a-closed-layer
     (:suite :clim3.properties.layers :function clim3-ext:remove-layer)
   (lambda (window layer)
@@ -1563,3 +1659,52 @@
 (define-planted-defect fields.typed-text-is-no-state
     (:suite :clim3.properties.fields :function clim3-update::state-inside-p)
   (constantly nil))
+
+;;; Layers
+
+(define-planted-defect damage.what-a-closed-layer-covered-is-forgotten
+    (:suite :clim3.properties.damage
+     :function clim3-framebuffer::map-over-child-differences)
+  (lambda (function old new)
+    (let ((zones (mapcar #'clim3-framebuffer::skeleton-zone
+                         (clim3-framebuffer::skeleton-children new))))
+      (call-original
+       function
+       (clim3-framebuffer::make-skeleton
+        :children (remove-if (lambda (child)
+                               (let ((zone (clim3-framebuffer::skeleton-zone child)))
+                                 (and (typep zone 'clim3-ext:layer)
+                                      (not (member zone zones)))))
+                             (clim3-framebuffer::skeleton-children old)))
+       new))))
+
+(define-planted-defect damage.changes-behind-a-closed-layer-are-forgotten
+    (:suite :clim3.properties.damage
+     :function clim3-framebuffer::map-over-child-differences)
+  (lambda (function old new)
+    (let* ((zones (mapcar #'clim3-framebuffer::skeleton-zone
+                          (clim3-framebuffer::skeleton-children new)))
+           (closed (remove-if-not
+                    (lambda (child)
+                      (let ((zone (clim3-framebuffer::skeleton-zone child)))
+                        (and (typep zone 'clim3-ext:layer) (not (member zone zones)))))
+                    (clim3-framebuffer::skeleton-children old))))
+      (if (null closed)
+          (call-original function old new)
+          (dolist (child closed)
+            (clim3-framebuffer::map-over-painted-areas function child))))))
+
+(define-planted-defect damage.reopened-window-is-thought-to-show-the-pixels
+    (:suite :clim3.properties.damage :function clim3-framebuffer::reopen-entry)
+  (lambda (entry)
+    (let ((hierarchy (clim3-framebuffer::hierarchy entry)))
+      (call-original entry)
+      (setf (clim3-framebuffer::hierarchy entry) hierarchy))))
+
+(define-planted-defect damage.a-new-title-repaints-the-window
+    (:suite :clim3.properties.damage :function clim3-framebuffer::refresh-attributes)
+  (lambda (entry)
+    (let ((attributes (clim3-framebuffer::attributes entry)))
+      (call-original entry)
+      (unless (eq attributes (clim3-framebuffer::attributes entry))
+        (setf (clim3-framebuffer::hierarchy entry) nil)))))

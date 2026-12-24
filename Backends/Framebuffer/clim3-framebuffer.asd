@@ -10,7 +10,9 @@
   :components
   ((:file "packages")
    (:file "framebuffer-port")
+   (:file "region")
    (:file "paint")
+   (:file "damage")
    (:file "port")
    (:file "pixels")
    (:file "input")

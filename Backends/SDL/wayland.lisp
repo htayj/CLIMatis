@@ -427,6 +427,15 @@
 		 (note-frame output)
 		 (wake-if-due output)))))
 
+(defun send-damage (surface area)
+  (destructuring-bind (hstart vstart hend vend) area
+    (send-request surface
+		  (if (>= (wl-proxy-get-version surface) 4)
+		      +surface-damage-buffer+
+		      +surface-damage+)
+		  (list :int32 hstart :int32 vstart
+			:int32 (- hend hstart) :int32 (- vend vstart)))))
+
 (defmethod hand-over ((output shared-memory-output) buffer)
   (let ((surface (surface output)))
     (unless (null buffer)
@@ -435,13 +444,12 @@
       ;; In old versions, the size is in points.  The buffer then has more
       ;; pixels than the window has points, and damage outside the window
       ;; does no harm.
-      (send-request surface
-		    (if (>= (wl-proxy-get-version surface) 4)
-			+surface-damage-buffer+
-			+surface-damage+)
-		    (list :int32 0 :int32 0
-			  :int32 (buffer-width buffer)
-			  :int32 (buffer-height buffer))))
+      (if (or (< (wl-proxy-get-version surface) 4)
+	      (eq (changed-region output) :everything))
+	  (send-damage surface
+		       (list 0 0 (buffer-width buffer) (buffer-height buffer)))
+	  (loop for area in (changed-region output)
+		do (send-damage surface area))))
     (request-frame output)
     (send-request surface +surface-commit+ '())
     ;; This does not wait.  SDL sends later what does not fit now.

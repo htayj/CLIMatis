@@ -65,6 +65,10 @@
 ;;; a text style stands for, and its size, can be different on another
 ;;; port.  All of these dimensions are in pixels.
 
+;;; Characters with a code that is not smaller than this are looked up each
+;;; time.
+(defconstant +painted-codes+ 8192)
+
 (defclass font-metrics ()
   ((%font :initarg :font :reader font)
    (%ascent :initarg :ascent :reader metrics-ascent)
@@ -77,7 +81,15 @@
    (%words :initform (make-hash-table :test #'equal) :reader known-words)
    (%space-width :initarg :space-width :reader space-width)
    ;; The distance that a space adds after another space.
-   (%next-space-width :initarg :next-space-width :reader next-space-width)))
+   (%next-space-width :initarg :next-space-width :reader next-space-width)
+   ;; The rows of pixels between which all of the ink is of the characters
+   ;; that have been painted, relative to the baseline.
+   (%ink-top :initform 0 :accessor ink-top)
+   (%ink-bottom :initform 0 :accessor ink-bottom)
+   ;; For each character code, 1 if its ink is between these rows.
+   (%painted-codes :initform (make-array +painted-codes+
+					 :element-type 'bit :initial-element 0)
+		   :reader painted-codes)))
 
 ;;; The dimensions of a word that is a part of a longer text.  The distance
 ;;; between a space and the word next to it depends on the kerning.
@@ -174,6 +186,27 @@
 ;;;
 ;;; Paint text
 
+(defun include-ink (metrics glyph)
+  (let ((top (glyph-y-offset glyph)))
+    (setf (ink-top metrics) (min top (ink-top metrics))
+	  (ink-bottom metrics) (max (+ top (array-dimension (glyph-mask glyph) 0))
+				    (ink-bottom metrics)))))
+
+;;; Return two rows of pixels, relative to the baseline, between which all
+;;; of the ink of TEXT is.  There can be some space between them and the ink.
+(defun text-ink-rows (metrics text)
+  (let ((painted-codes (painted-codes metrics)))
+    (declare (type simple-bit-vector painted-codes)
+	     (type string text))
+    (loop for char across text
+	  for code = (char-code char)
+	  for small-p = (< code +painted-codes+)
+	  do (unless (and small-p (= 1 (sbit painted-codes code)))
+	       (include-ink metrics (find-glyph (font metrics) char))
+	       (when small-p
+		 (setf (sbit painted-codes code) 1))))
+    (values (ink-top metrics) (ink-bottom metrics))))
+
 ;;; The baseline is at the origin.
 (defun font-instance-paint-text (port text font ink)
   (map-over-glyphs
@@ -189,7 +222,13 @@
 ;;; they are placed by means of TEXT-STYLE-ASCENT.
 (defmethod clim3-ext:paint-text
     ((port clim3-port:clipping-port) text text-style ink)
-  (let ((font (clim3-ext:text-style-font port text-style)))
+  (let* ((metrics (font-metrics port text-style))
+	 (font (font metrics)))
     (clim3:with-position (0 (units-above (ascent font)))
       (clim3-port:call-in-pixels
-       (lambda () (font-instance-paint-text port text font ink))))))
+       (lambda ()
+	 (multiple-value-bind (top bottom) (text-ink-rows metrics text)
+	   (when (clim3-port:rows-painted-p port
+					    (+ clim3-port:*vpos* top)
+					    (+ clim3-port:*vpos* bottom))
+	     (font-instance-paint-text port text font ink))))))))

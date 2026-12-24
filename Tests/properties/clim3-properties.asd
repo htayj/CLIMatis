@@ -77,6 +77,7 @@
    (:file "sdl")
    (:file "displays")
    (:file "update")
+   (:file "damage")
    (:file "connection")
    (:file "defects")
    (:file "regressions")

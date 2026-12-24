@@ -17,6 +17,10 @@
   (:default-initargs :hsprawl (clim3-sprawl:sprawl 0 0 nil)
 		     :vsprawl (clim3-sprawl:sprawl 0 0 nil)))
 
+(defmethod clim3-ext:appearance ((zone clim3-gadgets:raise))
+  (list (clim3-gadgets:raise-border-opacity clim3-gadgets:*theme*)
+	(clim3-gadgets:raise-border-thickness clim3-gadgets:*theme*)))
+
 (defmethod clim3-ext:paint ((zone clim3-gadgets:raise))
   (let ((black (clim3:make-color 0.0 0.0 0.0))
 	(white (clim3:make-color 1.0 1.0 1.0))
@@ -67,6 +71,10 @@
   ()
   (:default-initargs :hsprawl (clim3-sprawl:sprawl 0 0 nil)
 		     :vsprawl (clim3-sprawl:sprawl 0 0 nil)))
+
+(defmethod clim3-ext:appearance ((zone clim3-gadgets:sink))
+  (list (clim3-gadgets:sink-border-opacity clim3-gadgets:*theme*)
+	(clim3-gadgets:sink-border-thickness clim3-gadgets:*theme*)))
 
 (defmethod clim3-ext:paint ((zone clim3-gadgets:sink))
   (let ((black (clim3:make-color 0.0 0.0 0.0))

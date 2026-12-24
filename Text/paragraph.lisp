@@ -98,7 +98,10 @@
   ;; including, END-WIDTH.
   (least-width 1 :type fixnum)
   (end-width 0 :type fixnum)
-  (height 0 :type fixnum))
+  (height 0 :type fixnum)
+  ;; What CURRENT-LINES returned most recently, and what for.
+  (lines '())
+  (lines-key nil))
 
 (defun to-positions (list)
   (coerce (reverse list) 'positions))
@@ -714,8 +717,17 @@
 		      (incf index count)))))
      paragraph (line-start line) (line-end line))))
 
+;;; The lines are remembered, because they are needed each time that some
+;;; part of a paragraph is painted.
 (defun current-lines (paragraph)
-  (paragraph-lines-for-width paragraph (clim3:width paragraph)))
+  (let* ((words (arrangement paragraph))
+	 (width (clim3:width paragraph))
+	 (key (list width clim3-ext:*scale* (align paragraph)
+		    (line-spacing paragraph))))
+    (unless (equal key (words-lines-key words))
+      (setf (words-lines words) (paragraph-lines-for-width paragraph width)
+	    (words-lines-key words) key))
+    (words-lines words)))
 
 ;;; Call FUNCTION with the vertical positions of the top and of the bottom
 ;;; of each line.  PARAGRAPH must have a size.
@@ -754,6 +766,9 @@
 			  (+ (line-vpos line) (- (line-ascent line) ascent)))
 		    (clim3-ext:impose-size item width (+ ascent depth)))))
 	      zone line))))
+
+(defmethod clim3-ext:appearance ((zone clim3:paragraph))
+  (call-next-method))
 
 (defmethod clim3-ext:paint ((zone clim3:paragraph))
   (loop for line in (current-lines zone)

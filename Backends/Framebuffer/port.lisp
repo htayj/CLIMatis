@@ -93,6 +93,17 @@
 ;;; neither dimension is zero.
 (defgeneric present (port entry pixel-array))
 
+;;; Display PIXEL-ARRAY in the window of ENTRY, as PRESENT does.  It is the
+;;; array that was presented most recently, and only the pixels in DAMAGE
+;;; can have changed since then.  DAMAGE is a list of areas, each of which
+;;; is a list of the horizontal and the vertical position of the first pixel
+;;; and of the first pixel after it.
+(defgeneric present-damage (port entry pixel-array damage))
+
+(defmethod present-damage (port entry pixel-array damage)
+  (declare (ignore damage))
+  (present port entry pixel-array))
+
 ;;; Have the window of ENTRY show TITLE, which is a string or NIL, and
 ;;; ICON, which is an array with the element type (UNSIGNED-BYTE 32) or NIL.
 ;;; A backend ignores what its window system does not have.
@@ -143,106 +154,68 @@
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
-;;; A skeleton of the visible zone hierarchy.
-;;;
-;;; We build a skeletal version of the visible zone hierarchy each
-;;; time we paint, so that it can be compared to the hierarchy the
-;;; next time around the event loop in order to determine whether we
-;;; need to paint anything at all.
-
-(defclass skeleton ()
-  ((%zone :initarg :zone :reader skeleton-zone)
-   (%hpos :initarg :hpos :reader skeleton-hpos)
-   (%vpos :initarg :vpos :reader skeleton-vpos)
-   (%width :initarg :width :reader skeleton-width)
-   (%height :initarg :height :reader skeleton-height)
-   (%scale :initarg :scale :reader skeleton-scale)
-   (%appearance :initarg :appearance :reader skeleton-appearance)
-   (%children :initform '() :initarg :children :reader skeleton-children)))
-
-;;; Call FUNCTION with each child of ZONE that is at least partially
-;;; inside the area given by HMIN, VMIN, HMAX, and VMAX, and with the
-;;; part of that area that is inside the child, expressed in the
-;;; coordinate system of the child.  The children are traversed from
-;;; top to bottom.
-(defun map-over-visible-children (function zone hmin vmin hmax vmax)
-  (let ((scale (clim3-ext:child-scale zone)))
-    (unless (= scale 1)
-      (setf hmin (floor hmin scale)
-	    vmin (floor vmin scale)
-	    hmax (ceiling hmax scale)
-	    vmax (ceiling vmax scale))))
-  (clim3-ext:map-over-children-top-to-bottom
-   (lambda (child)
-     (let ((chpos (clim3:hpos child))
-	   (cvpos (clim3:vpos child))
-	   (cwidth (clim3:width child))
-	   (cheight (clim3:height child)))
-       (when (and (< chpos hmax)
-		  (< cvpos vmax)
-		  (> (+ chpos cwidth) hmin)
-		  (> (+ cvpos cheight) vmin))
-	 (funcall function child
-		  (max 0 (- hmin chpos))
-		  (max 0 (- vmin cvpos))
-		  (min cwidth (- hmax chpos))
-		  (min cheight (- vmax cvpos))))))
-   zone))
-
-;;; The parameters HMIN, VMIN, HMAX, and VMAX are in the coordinate
-;;; system of ZONE, and they are inside ZONE.
-(defun build-visible-hierarchy (zone hmin vmin hmax vmax)
-  (let ((children '()))
-    (map-over-visible-children
-     (lambda (child hmin vmin hmax vmax)
-       (push (build-visible-hierarchy child hmin vmin hmax vmax) children))
-     zone hmin vmin hmax vmax)
-    (make-instance 'skeleton
-      :zone zone
-      :hpos (clim3:hpos zone)
-      :vpos (clim3:vpos zone)
-      :width (clim3:width zone)
-      :height (clim3:height zone)
-      :scale (clim3-ext:scale zone)
-      :appearance (clim3-ext:appearance zone)
-      :children (nreverse children))))
-
-(defun visible-hierarchy-unchanged-p (skeleton zone hmin vmin hmax vmax)
-  (and (eq (skeleton-zone skeleton) zone)
-       (= (skeleton-hpos skeleton) (clim3:hpos zone))
-       (= (skeleton-vpos skeleton) (clim3:vpos zone))
-       (= (skeleton-width skeleton) (clim3:width zone))
-       (= (skeleton-height skeleton) (clim3:height zone))
-       (= (skeleton-scale skeleton) (clim3-ext:scale zone))
-       (equal (skeleton-appearance skeleton) (clim3-ext:appearance zone))
-       (let ((children (skeleton-children skeleton)))
-	 (map-over-visible-children
-	  (lambda (child hmin vmin hmax vmax)
-	    (if (and (not (null children))
-		     (visible-hierarchy-unchanged-p
-		      (car children) child hmin vmin hmax vmax))
-		(pop children)
-		(return-from visible-hierarchy-unchanged-p nil)))
-	  zone hmin vmin hmax vmax)
-	 ;; If there are any children left in the skeleton, then
-	 ;; something has changed.
-	 (null children))))
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;;;
 ;;; Updating a window.
 
-(defun paint-visible-area (zone pixel-array &optional (background #xffffff))
-  (let ((height (array-dimension pixel-array 0))
-	(width (array-dimension pixel-array 1)))
-    (fill (sb-ext:array-storage-vector pixel-array) background)
-    (with-entire-array (width height)
+;;; Paint ZONE into PIXEL-ARRAY, wherever AREA is, which must be inside
+;;; PIXEL-ARRAY.  Other pixels are left alone.
+(defun paint-area (zone pixel-array area background)
+  (destructuring-bind (*damage-hstart* *damage-vstart*
+		       *damage-hend* *damage-vend*)
+      area
+    (fill-clipping-region pixel-array background
+			  *damage-hstart* *damage-vstart*
+			  *damage-hend* *damage-vend*)
+    (with-entire-array ((array-dimension pixel-array 1)
+			(array-dimension pixel-array 0))
       (let ((*pixel-array* pixel-array))
 	(with-root (zone)
 	  (clim3-ext:paint zone))))))
 
-;;; Lay out the zone hierarchy of ENTRY, and paint and present it if
-;;; it has changed since last time or if FORCE is true.
+(defun paint-visible-area (zone pixel-array &optional (background #xffffff))
+  (destructuring-bind (height width) (array-dimensions pixel-array)
+    (paint-area zone pixel-array (list 0 0 width height) background)))
+
+(defun paint-damage (zone pixel-array damage)
+  (loop for area in damage
+	do (paint-area zone pixel-array area #xffffff)))
+
+(defun visible-skeleton (zone width height)
+  (with-entire-array (width height)
+    (with-root (zone)
+      (build-visible-hierarchy
+       zone 0 0 (clim3:width zone) (clim3:height zone)))))
+
+;;; When this is true, then a window in which something has changed is
+;;; painted completely.  The pixels are the same, so this is for finding
+;;; errors and for comparing times.
+(defparameter *complete-repaints-p* nil)
+
+;;; Paint and present ENTRY, the zone of which looks like SKELETON.
+(defun repaint-entry (entry skeleton force)
+  (let ((port (port entry))
+	(zone (zone entry))
+	(pixel-array (pixel-array entry))
+	(old-skeleton (hierarchy entry)))
+    (destructuring-bind (height width) (array-dimensions pixel-array)
+      (let* ((complete-p (or *complete-repaints-p* (null old-skeleton)))
+	     (damage (if complete-p '() (find-damage old-skeleton skeleton)))
+	     (visible-p (and (plusp width) (plusp height))))
+	;; If painting or presenting transfers control, then we
+	;; must start over next time.
+	(setf (hierarchy entry) nil)
+	(if complete-p
+	    (paint-visible-area zone pixel-array)
+	    (paint-damage zone pixel-array damage))
+	(cond ((not visible-p)
+	       nil)
+	      ((or complete-p force)
+	       (present port entry pixel-array))
+	      ((not (null damage))
+	       (present-damage port entry pixel-array damage)))
+	(setf (hierarchy entry) skeleton)))))
+
+;;; Lay out the zone hierarchy of ENTRY, and paint and present what has
+;;; changed since last time.  If FORCE is true, present all of it.
 (defun update-entry-once (entry force)
   (let* ((port (port entry))
 	 (zone (zone entry))
@@ -259,23 +232,13 @@
 			    :element-type '(unsigned-byte 32)
 			    :initial-element #x00ffffff)))
 	(layout-visible-zones zone width height)
-	(let ((unchanged-p (and (not (null (hierarchy entry)))
-				(visible-hierarchy-unchanged-p
-				 (hierarchy entry) zone 0 0
-					 (clim3:width zone) (clim3:height zone)))))
-	  (if unchanged-p
-	      (when (and force (plusp width) (plusp height))
-		(present port entry (pixel-array entry)))
-	      (let ((skeleton (build-visible-hierarchy
-				 zone 0 0
-				 (clim3:width zone) (clim3:height zone))))
-		;; If painting or presenting transfers control, then we
-		;; must start over next time.
-		(setf (hierarchy entry) nil)
-		(paint-visible-area zone (pixel-array entry))
-		(when (and (plusp width) (plusp height))
-		  (present port entry (pixel-array entry)))
-		(setf (hierarchy entry) skeleton))))))))
+	(cond ((or (null (hierarchy entry))
+		   (not (visible-hierarchy-unchanged-p
+			 (hierarchy entry) zone 0 0
+			 (clim3:width zone) (clim3:height zone))))
+	       (repaint-entry entry (visible-skeleton zone width height) force))
+	      ((and force (plusp width) (plusp height))
+	       (present port entry (pixel-array entry))))))))
 
 ;;; The largest number of times that a window is updated in a row
 ;;; because zones react to where the pointer is by changing.

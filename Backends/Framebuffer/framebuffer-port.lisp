@@ -3,6 +3,14 @@
 ;;; The array that is being painted.
 (defparameter *pixel-array* nil)
 
+;;; Only the pixels in this area are painted.  It is not a part of the
+;;; clipping region, because the clipping region has an influence on which
+;;; pixel a zone gets that is thinner than a pixel.
+(defparameter *damage-hstart* 0)
+(defparameter *damage-vstart* 0)
+(defparameter *damage-hend* most-positive-fixnum)
+(defparameter *damage-vend* most-positive-fixnum)
+
 (defclass framebuffer-port (clim3-port:clipping-port)
   ((%zone-entries :initform '() :accessor zone-entries)
    (%mailbox :initform (clim3-port:make-mailbox)

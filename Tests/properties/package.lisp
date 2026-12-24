@@ -85,4 +85,5 @@
     sdl
     displays
     update
+    damage
     connection))

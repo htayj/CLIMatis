@@ -103,6 +103,9 @@
   ()
   (:default-initargs :hsprawl (clim3-sprawl:sprawl 8 8 8)))
 
+(defmethod clim3-ext:appearance ((zone submenu-mark))
+  (gadget-text-color *theme*))
+
 (defmethod clim3-ext:paint ((zone submenu-mark))
   (let ((middle (floor (clim3:height zone) 2)))
     (paint-triangle (list (cons 1 (- middle 4))
