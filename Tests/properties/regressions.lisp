@@ -640,3 +640,55 @@
 
 (define-regression pointing.either-method-makes-a-zone-take-a-press.handles-only
   pointing.either-method-makes-a-zone-take-a-press (:nothing :handles :accepts))
+
+(define-regression tracking.matches-a-model.lost-keyboard
+  tracking.matches-a-model
+  ((:accept t) (:accept t) (:accept t))
+  ((:move 12 12) (:press 1) (:move 40 40) (:focus-out)))
+
+(define-regression tracking.matches-a-model.removed-tile
+  tracking.matches-a-model
+  ((:accept t) (:accept t) (:accept t))
+  ((:move 12 12) (:press 1) (:move 40 40) (:remove 0) (:release 1)))
+
+(define-regression tracking.matches-a-model.two-buttons
+  tracking.matches-a-model
+  ((:accept nil) (:accept t) (:accept t))
+  ((:move 12 12) (:press 1) (:press 2) (:release 1) (:move 40 40) (:release 2)))
+
+(define-regression tracking.matches-a-model.held-escape
+  tracking.matches-a-model
+  ((:accept t) (:accept t) (:accept t))
+  ((:move 12 12) (:press 1) (:move 40 40) (:escape nil) (:escape t) (:release 1)
+   (:escape nil)))
+
+(define-regression tracking.matches-a-model.silent-tile
+  tracking.matches-a-model
+  ((:silent t) (:accept t) (:accept t))
+  ((:move 12 12) (:press 1) (:move 40 40) (:release 1)))
+
+(define-regression tracking.matches-a-model.silent-tile-and-dialog
+  tracking.matches-a-model
+  ((:silent t) (:accept t) (:accept t))
+  ((:move 12 12) (:arm :start ((:move 40 40) (:release 1))) (:press 1)))
+
+(define-regression tracking.matches-a-model.release-in-a-dialog
+  tracking.matches-a-model
+  ((:accept t) (:accept t) (:accept t))
+  ((:move 12 12) (:press 1) (:arm :motion ((:release 1) (:press 1))) (:move 40 40)
+   (:release 1)))
+
+(define-regression tracking.matches-a-model.closed-in-a-dialog
+  tracking.matches-a-model
+  ((:accept t) (:accept t) (:accept t))
+  ((:move 12 12) (:press 1) (:arm :motion ((:close))) (:move 40 40)))
+
+(define-regression tracking.matches-a-model.end-starts-another
+  tracking.matches-a-model
+  ((:accept t) (:accept t) (:accept t))
+  ((:move 12 12) (:press 1) (:arm :end ((:grab 2))) (:grab 1) (:release 1)))
+
+(define-regression tracking.matches-a-model.exit-from-the-end
+  tracking.matches-a-model
+  ((:accept t) (:accept t) (:accept t))
+  ((:move 12 12) (:press 1) (:arm :end :throw) (:release 1) (:press 1) (:release 1)))

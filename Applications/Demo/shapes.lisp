@@ -36,19 +36,22 @@
 
 (defclass polygon (canvas)
   ((%sides :initarg :sides :accessor sides)
+   ;; An angle in radians, clockwise.
+   (%turn :initform 0 :accessor turn)
    (%hole-p :initarg :hole-p :accessor hole-p)))
 
 ;;; Without this method, a port would not notice that the polygon must
-;;; be painted again when it has a different number of sides.
+;;; be painted again when it has a different number of sides or has been
+;;; turned.
 (defmethod clim3-ext:appearance ((zone polygon))
-  (list (call-next-method) (sides zone) (hole-p zone)))
+  (list (call-next-method) (sides zone) (hole-p zone) (turn zone)))
 
 ;;; Return the corners of a regular polygon in the center of a canvas.
-;;; The first corner is at the top.
-(defun regular-polygon (sides radius)
+;;; The first corner is at the top if TURN is 0.
+(defun regular-polygon (sides radius turn)
   (loop with center = (/ *canvas-size* 2)
 	for i from 0 below sides
-	for angle = (* 2 pi (/ i sides))
+	for angle = (+ turn (* 2 pi (/ i sides)))
 	collect (flet ((coordinate (offset)
 			 (+ center (/ (round (* 16 radius offset)) 16d0))))
 		  (cons (coordinate (sin angle))
@@ -56,11 +59,36 @@
 
 (defmethod clim3-ext:paint ((zone polygon))
   (clim3:paint-polygons
-   (cons (regular-polygon (sides zone) 110)
+   (cons (regular-polygon (sides zone) 110 (turn zone))
 	 (if (hole-p zone)
-	     (list (regular-polygon (sides zone) 50))
+	     (list (regular-polygon (sides zone) 50 (turn zone)))
 	     '()))
    (clim3:color zone)))
+
+;;; The polygon is turned by dragging it.
+
+(defun direction (hpos vpos)
+  (let ((center (/ *canvas-size* 2d0)))
+    (atan (- vpos center) (- hpos center))))
+
+(defmethod clim3-ext:accepts-press-p ((zone polygon) event)
+  (clim3:event-matches-p event :select))
+
+(defmethod clim3:handle-event
+    ((zone polygon) (event clim3:button-press-event))
+  (when (clim3:event-matches-p event :select)
+    (let* ((before (turn zone))
+	   (grip (- (multiple-value-call #'direction
+		      (clim3:event-position event zone))
+		    before)))
+      (clim3:track-pointer zone
+	:motion (lambda (hpos vpos)
+		  (setf (turn zone) (- (direction hpos vpos) grip)))
+	:end (lambda (hpos vpos)
+	       (declare (ignore vpos))
+	       (when (null hpos)
+		 (setf (turn zone) before)))))
+    t))
 
 (defun update-sides (demo)
   (setf (clim3:children (sides-wrap demo))
@@ -152,5 +180,6 @@
     (toolbar (clim3:hbrick 32 (command-button "-" '(change-sides -1)))
 	     (clim3:hbrick 70 (sides-wrap demo))
 	     (clim3:hbrick 32 (command-button "+" '(change-sides 1)))
-	     (command-button "Hole" 'toggle-hole))
+	     (command-button "Hole" 'toggle-hole)
+	     (label "Drag the polygon to turn it."))
     (clim3:sponge))))

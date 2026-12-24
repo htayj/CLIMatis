@@ -52,6 +52,7 @@
     input-contexts
     pointer-documentation
     pointing
+    tracking
     focus
     cursors
     clipboard

@@ -47,7 +47,9 @@
    (%focus-ancestors :initform '() :accessor focus-ancestors)
    ;; Either NIL, or the CAPTURE that is in effect or whose zone has yet
    ;; to be told that it is over.
-   (%capture :initform nil :accessor capture)))
+   (%capture :initform nil :accessor capture)
+   ;; True if the most recent key press ended a capture.
+   (%aborting-p :initform nil :accessor aborting-p)))
 
 ;;; Return a new zone entry for PORT and ZONE, without creating any
 ;;; window.

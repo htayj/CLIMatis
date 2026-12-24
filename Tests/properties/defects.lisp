@@ -119,7 +119,8 @@
     (let ((zone (clim3-framebuffer::offer-event entry zones event)))
       (when zone
         (setf (clim3-framebuffer::capture entry)
-              (make-instance 'clim3-framebuffer::capture :zone zone))
+              (make-instance 'clim3-framebuffer::capture
+                             :zone zone :client zone))
         t))))
 
 (define-planted-defect pointer.exit-forgets-zones
@@ -726,3 +727,57 @@
                                     (clim3-ext:accepts-press-p zone event))
                                   zones)
                    event)))
+
+(define-planted-defect tracking.lost-pointer-is-not-reported
+    (:suite :clim3.properties.tracking
+     :method (clim3:handle-event (clim3-input::tracker clim3:capture-lost-event)))
+  (lambda (tracker event)
+    (declare (ignore tracker event))
+    nil))
+
+(define-planted-defect tracking.end-is-called-again
+    (:suite :clim3.properties.tracking :function clim3-input::end-tracking)
+  (lambda (tracker &optional hpos vpos)
+    (funcall (clim3-input::end tracker) hpos vpos)))
+
+(define-planted-defect tracking.first-release-ends-the-drag
+    (:suite :clim3.properties.tracking
+     :method (clim3:handle-event (clim3-input::tracker clim3:button-release-event)))
+  (lambda (tracker event)
+    (multiple-value-call #'clim3-input::end-tracking tracker
+      (clim3:event-position event (clim3-input::relative-to tracker)))))
+
+(define-planted-defect tracking.escape-is-not-special
+    (:suite :clim3.properties.tracking :function clim3-framebuffer::abort-capture)
+  (lambda (entry event)
+    (declare (ignore entry event))
+    nil))
+
+(define-planted-defect tracking.escape-is-seen-by-others
+    (:suite :clim3.properties.tracking :function clim3-framebuffer::abort-capture)
+  (lambda (entry event)
+    (call-original entry event)
+    nil))
+
+(define-planted-defect tracking.held-escape-is-seen-by-others
+    (:suite :clim3.properties.tracking :function clim3-framebuffer::abort-capture)
+  (lambda (entry event)
+    (setf (clim3-framebuffer::aborting-p entry) nil)
+    (call-original entry event)))
+
+(define-planted-defect tracking.outer-zone-gets-the-press-too
+    (:suite :clim3.properties.tracking :function clim3-framebuffer::offer-press)
+  (lambda (entry zones event)
+    (loop for zone in zones
+          do (when (call-original entry (list zone) event)
+               (unless (and (typep zone 'drag-tile) (eq (tile-style zone) :silent))
+                 (return t))))))
+
+(define-planted-defect tracking.previous-drag-is-dropped
+    (:suite :clim3.properties.tracking
+     :method (clim3-ext:capture-pointer (clim3-framebuffer:framebuffer-port t t)))
+  (lambda (port zone client)
+    (let ((entry (clim3-framebuffer:find-zone-entry port (clim3-ext:root-zone zone))))
+      (when entry
+        (setf (clim3-framebuffer::capture entry) nil)))
+    (call-original port zone client)))
