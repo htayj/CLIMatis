@@ -7,6 +7,7 @@
    #:zone #:children #:child #:hpos #:vpos #:depth #:width #:height
    #:zone-p
    #:standard-zone
+   #:key #:keyed #:update #:memo-zone #:missing-key
    #:hsprawl #:vsprawl
    #:natural-size
    #:frame #:hframe #:vframe
@@ -239,6 +240,13 @@
    #:depth-mixin
    #:sprawls-mixin
    #:client-mixin
+   #:update-mixin
+   #:call-update
+   #:slot-roles #:same-value-p #:same-contents-p #:stateful-p
+   #:described-children #:sibling-groups #:own-children-p
+   #:positions-described-p #:places-itself-p
+   #:visit-children #:install-children #:take-over
+   #:successor #:successor-for #:set-tree-zones
    #:at-most-one-child-mixin
    #:several-children-mixin
    #:list-children-mixin

@@ -141,6 +141,8 @@
 
 ;;; This function is called after each command that returns, so that
 ;;; the application can show the result of the command.
+;;; A method typically calls CLIM3:UPDATE with a WRAP and a form that
+;;; generates everything that the WRAP shows.
 (defgeneric clim3:redisplay-application (application))
 
 (defmethod clim3:redisplay-application (application)

@@ -122,13 +122,21 @@
        (lambda (child) (setf (clim3-ext:parent child) zone))
        zone))))
 
+;;; CHILD is no longer a child of ZONE.  An update can already have given
+;;; it another parent.
+(defun release-child (child zone)
+  (when (eq (clim3-ext:parent child) zone)
+    (setf (clim3-ext:parent child) nil)))
+
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
 ;;; Class AT-MOST-ONE-CHILD-MIXIN.
 ;;;
 
 (defclass clim3-ext:at-most-one-child-mixin (clim3-ext:simple-children-mixin)
-  ((%children :initarg :child)))
+  ((%children :initarg :child)
+   ;; What MEMO-ZONE remembers between two updates of the child.
+   (%memo :initform nil :accessor memo)))
 
 (defmethod clim3:child ((zone clim3-ext:at-most-one-child-mixin))
   (clim3:children zone))
@@ -145,7 +153,7 @@
     (let ((child-after (clim3:children zone)))
       (unless (eq child-before child-after)
 	(unless (null child-before)
-	  (setf (clim3-ext:parent child-before) nil))
+	  (release-child child-before zone))
 	(unless (null child-after)
 	  (setf (clim3-ext:parent child-after) zone)))))
   new-child)
@@ -181,7 +189,7 @@
      (lambda (child) (setf (gethash child staying) t)) zone)
     (loop for child in old-children
 	  do (unless (gethash child staying)
-	       (setf (clim3-ext:parent child) nil)))
+	       (release-child child zone)))
     (clim3-ext:map-over-children
      (lambda (child)
        (unless (eq (clim3-ext:parent child) zone)

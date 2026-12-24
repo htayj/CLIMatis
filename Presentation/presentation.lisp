@@ -17,6 +17,9 @@
   ((%gem :initarg :gem :reader clim3:gem)
    (%label :initform nil :initarg :type)))
 
+(defmethod clim3-ext:slot-roles append ((zone clim3:presentation))
+  '((%gem :object)))
+
 (defgeneric clim3:presentation-label (presentation))
 
 (defmethod clim3:presentation-label ((presentation clim3:presentation))

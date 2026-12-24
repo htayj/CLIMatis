@@ -13,8 +13,7 @@
      ;; The operator that waits for its second operand, or NIL.
      (%pending :initform nil :accessor pending)
      (%failure :initform nil :accessor failure)
-     (%display :initform (clim3:wrap) :reader display)
-     (%history :initform (clim3:wrap) :reader history))
+     (%display :initform (clim3:wrap) :reader display))
   :title "Calculator"
   :group :input
   :documentation "Click on the buttons, or use the keyboard."
@@ -116,18 +115,21 @@
       (format-number (result demo))))
 
 (defun update-display (demo)
-  (setf (clim3:children (display demo))
-	(let ((string (display-string demo)))
-	  (clim3:right (label string
-			      (if (> (length string) 14)
-				  *small-display-style*
-				  *display-style*)))))
-  (setf (clim3:children (history demo))
-	(clim3:right
-	 (label (if (null (pending demo))
-		    ""
-		    (format nil "~a ~a" (format-number (result demo))
-			    (pending demo)))))))
+  (clim3:update
+   (display demo)
+   (let ((string (display-string demo)))
+     (clim3:vbox*
+      (clim3:vbrick
+       20 (clim3:right
+	   (label (if (null (pending demo))
+		      ""
+		      (format nil "~a ~a" (format-number (result demo))
+			      (pending demo))))))
+      (clim3:sponge
+       (clim3:right (label string
+			   (if (> (length string) 14)
+			       *small-display-style*
+			       *display-style*))))))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -241,10 +243,7 @@
        2
        (clim3:pile*
 	(clim3-gadgets:sink)
-	(panel (clim3:border
-		8 (clim3:vbox* (clim3:vbrick 20 (history demo))
-			       (clim3:sponge (display demo))))
-	       *display-color*))))
+	(panel (clim3:border 8 (display demo)) *display-color*))))
      (clim3:vframe 26 50 50 (clim3:hbox* (key "Clear" 'clear)
 					(key "Erase" 'erase)))
      (keypad)))))

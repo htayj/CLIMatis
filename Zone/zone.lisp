@@ -20,7 +20,8 @@
 			       clim3-ext:size-mixin
 			       clim3-ext:depth-mixin
 			       clim3-ext:sprawls-mixin
-			       clim3-ext:client-mixin)
+			       clim3-ext:client-mixin
+			       clim3-ext:update-mixin)
   ())
 
 (defun clim3:zone-p (object)

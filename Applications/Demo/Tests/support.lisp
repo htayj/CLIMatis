@@ -34,6 +34,16 @@
       (traverse (clim3-framebuffer:zone (script-entry *script-port*))))
     (nreverse result)))
 
+;;; Return a list of the zones inside ZONE that are instances of CLASS.
+(defun zones-inside (zone class)
+  (let ((result '()))
+    (labels ((traverse (child)
+	       (when (typep child class)
+		 (push child result))
+	       (clim3-ext:map-over-children #'traverse child)))
+      (clim3-ext:map-over-children #'traverse zone))
+    (nreverse result)))
+
 ;;; Return the first zone in the window that triggers ACTION.
 (defun find-action-zone (action)
   (or (first (find-zones-if

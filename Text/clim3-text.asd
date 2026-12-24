@@ -10,7 +10,8 @@
 	       :clim3-fonts
 	       :clim3-font-port
 	       :clim3-port
-	       :clim3-paint)
+	       :clim3-paint
+	       :clim3-update)
   :serial t
   :components
   ((:file "text-packages")

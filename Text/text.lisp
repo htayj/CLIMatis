@@ -39,8 +39,10 @@
 			  (clim3-ext:client zone) (style zone)))))
 	  (clim3-sprawl:sprawl height height height))))
 
+;;; STRING is copied, so that it can be modified and then used for another
+;;; zone.
 (defun text (string style color)
-  (make-instance 'text :style style :chars string :color color))
+  (make-instance 'text :style style :chars (copy-seq string) :color color))
   
 (defmethod clim3-ext:paint ((zone text))
   (let ((left (horizontal-extents clim3:*port* (style zone) (chars zone))))
