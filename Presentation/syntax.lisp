@@ -237,9 +237,9 @@
 
 ;;; CANDIDATES is as for COMPLETE-NAMES.  Read a token and return the
 ;;; object that has it as its name.  A name with the same case is
-;;; preferred.
-(defun parse-name (candidates buffer)
-  (let* ((token (read-text buffer))
+;;; preferred.  READER is the function that reads the token.
+(defun parse-name (candidates buffer &optional (reader #'read-text))
+  (let* ((token (funcall reader buffer))
 	 (entry (or (assoc token candidates :test #'string=)
 		    (assoc token candidates :test #'string-equal))))
     (if (null entry)
@@ -264,11 +264,12 @@
   (declare (ignore view))
   (complete-names (choice-names type) buffer))
 
+;;; None of the names below needs quotes, so a quoted token is a string.
 (defparameter *boolean-names* '(("yes" . t) ("no" . nil)))
 
 (defmethod clim3:parse ((type clim3:boolean-type) buffer view)
   (declare (ignore view))
-  (parse-name *boolean-names* buffer))
+  (parse-name *boolean-names* buffer #'read-unquoted-text))
 
 (defmethod clim3:unparse ((type clim3:boolean-type) object stream view)
   (declare (ignore view))
@@ -282,7 +283,7 @@
 
 (defmethod clim3:parse ((type clim3:null-type) buffer view)
   (declare (ignore view))
-  (parse-name *null-names* buffer))
+  (parse-name *null-names* buffer #'read-unquoted-text))
 
 (defmethod clim3:unparse ((type clim3:null-type) object stream view)
   (declare (ignore object view))

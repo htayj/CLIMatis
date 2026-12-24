@@ -121,6 +121,19 @@
                    (clim3:accept-from-string type (format nil " ~A , 1" text) :view nil))
                   (list object (1+ (length text)))))))
 
+;;; An object that has the text of another type is still told apart from it.
+(defproperty syntax.quotes-make-a-string
+    ((other (gen-member 'boolean 'null 'integer 'symbol 'character))
+     (string-first-p (gen-member nil t))
+     (string (gen-member "yes" "no" "none" "42" "red" "#\\a" "a b" "")))
+    (:suite :clim3.properties.syntax)
+  (let ((type (list 'or :types (if string-first-p
+                                   (list 'string other)
+                                   (list other 'string)))))
+    (holds (equal string
+                  (clim3:accept-from-string
+                   type (clim3:present-to-string string type nil) :view nil)))))
+
 (defun parse-outcome (type text)
   "Return :MEMBER, :INCOMPLETE or :ERROR. The object, if any, is a member, and the
 position of an error is in the text."
