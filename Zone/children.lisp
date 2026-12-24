@@ -199,6 +199,13 @@
 	(error "The zone ~s occurs more than once among the new children." child))
       (setf (gethash child seen) t))))
 
+;;; Signal an error unless the elements of the list ZONES are different
+;;; zones without a parent.  A function that puts several zones into
+;;; containers of their own calls this one first, so that either all of
+;;; them get a parent or none.
+(defun clim3-ext:check-unconnected (zones)
+  (mapc (make-child-checker nil) zones))
+
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
 ;;; Class LIST-CHILDREN-MIXIN.

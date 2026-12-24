@@ -130,3 +130,17 @@
     (:suite :clim3.properties.borders
      :method (clim3-ext:appearance (clim3-gadgets:outline)))
   (constantly nil))
+
+(define-planted-defect tables.columns-have-the-average-width
+    (:suite :clim3.properties.tables :function clim3-sprawl:combine-by-maximum)
+  (lambda (sprawls)
+    (clim3-sprawl:combine-in-parallel sprawls)))
+
+(define-planted-defect tables.space-after-the-last-column
+    (:suite :clim3.properties.tables :function clim3-layout::total-spacing)
+  (lambda (spacing count)
+    (* spacing count)))
+
+(define-planted-defect tables.cells-are-not-checked
+    (:suite :clim3.properties.tables :function clim3-ext:check-unconnected)
+  (constantly nil))

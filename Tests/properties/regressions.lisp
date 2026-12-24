@@ -125,3 +125,22 @@
 
 (define-regression borders.shadow-is-beside-the-content.empty
   borders.shadow-is-beside-the-content (:sprawl 0 0 0) (:sprawl 0 0 0) 1 1 2 1)
+
+(define-regression tables.cells-are-where-a-reference-puts-them.unequal-widths
+  tables.cells-are-where-a-reference-puts-them
+  (((:sprawl 8 0 0) (:sprawl 10 0 0)) ((:sprawl 140 0 0) (:sprawl 10 0 0)))
+  ((:right 0)) nil 8 2)
+
+(define-regression tables.columns-fill-the-table.pin-1
+  tables.columns-fill-the-table
+  (((:sprawl 8 0 0) (:sprawl 10 0 0)) ((:sprawl 20 0 0) (:sprawl 10 0 0)))
+  ((:left 0) (:fill 30)) 8 2 100 50)
+
+(define-regression tables.refused-table-changes-nothing.connected
+  tables.refused-table-changes-nothing 2 2 3 :connected)
+
+(define-regression tables.refused-table-changes-nothing.twice
+  tables.refused-table-changes-nothing 2 2 1 :twice)
+
+(define-regression tables.items-fill-one-row-after-the-other.pin-1
+  tables.items-fill-one-row-after-the-other (5 20 10 7 3) 2 8 2)

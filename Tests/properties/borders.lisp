@@ -191,3 +191,16 @@
                         (shown-pixels entry)
                         (clim3-framebuffer:render-zone entry 20 20)))))
         (clim3:disconnect zone port)))))
+
+(defproperty borders.refused-label-changes-nothing
+    ((side (gen-member :top :bottom :left :right))
+     (taken (gen-member :content :label :same)))
+    (:suite :clim3.properties.borders)
+  (let* ((content (clim3:brick 5 5))
+         (label (if (eq taken :same) content (clim3:brick 5 5)))
+         (parent (unless (eq taken :same)
+                   (clim3:wrap (if (eq taken :label) label content)))))
+    (holds (not (accepted-p
+                 (lambda () (clim3-gadgets:labelled content label :side side)))))
+    (holds (eq (clim3-ext:parent content) (and (eq taken :content) parent)))
+    (holds (eq (clim3-ext:parent label) (and (eq taken :label) parent)))))

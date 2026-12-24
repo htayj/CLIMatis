@@ -17,6 +17,7 @@
    (:file "keys")
    (:file "render")
    (:file "borders")
+   (:file "tables")
    (:file "pointer")
    (:file "stateful")
    (:file "sdl")

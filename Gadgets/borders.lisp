@@ -194,6 +194,8 @@
 (defun labelled (zone label
 		 &key (side :top)
 		   (align (if (member side '(:top :bottom)) :left :center)))
+  (clim3-ext:check-unconnected
+   (if (stringp label) (list zone) (list zone label)))
   (let* ((label (if (stringp label) (text label) label))
 	 (aligned (ecase side
 		    ((:top :bottom)
