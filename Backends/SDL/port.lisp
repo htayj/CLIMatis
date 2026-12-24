@@ -67,6 +67,11 @@
       (call-in-driver
        (lambda (driver) (present-pixels driver native pixel-array))))))
 
+;;; SDL has one cursor for all windows.
+(defmethod clim3-ext:set-cursor ((port sdl-port) window cursor)
+  (declare (ignore window))
+  (post-to-driver (lambda (driver) (show-cursor driver cursor))))
+
 (defmethod clim3-ext:standard-key-decoder
     ((port sdl-port) key-code modifiers)
   (decode-key key-code modifiers))

@@ -63,6 +63,7 @@
    #:capture-lost-event
    #:gesture-table #:*gesture-table* #:define-gesture
    #:event-matches-p #:event-gestures
+   #:cursor
    #:timer-event #:event-tag
    #:timer #:schedule #:cancel
    #:process-events
@@ -198,6 +199,7 @@
    #:find-sensitive-zone
    #:refresh-pointer
    #:add-gesture
+   #:set-cursor
    #:event-queue #:post-event #:next-event
    #:focused-zone
    #:map-over-zones-at-position

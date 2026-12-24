@@ -478,3 +478,8 @@
                     (loop for parent in (clim3-input::parents table)
                           append (call-original name parent)))
             t)))
+
+(define-planted-defect cursors.captured-zone-is-ignored
+    (:suite :clim3.properties.cursors :function clim3-framebuffer::wanted-cursor)
+  (lambda (entry)
+    (or (some #'clim3:cursor (clim3-framebuffer::path-at-pointer entry)) :default)))

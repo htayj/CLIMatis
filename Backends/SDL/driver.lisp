@@ -41,6 +41,8 @@
   (wake-type 0)
   ;; Maps the SDL identity of each window to its NATIVE-WINDOW.
   (windows (make-hash-table))
+  ;; Maps the name of each cursor that has been used to an SDL cursor.
+  (cursors (make-hash-table))
   (event-count 0)
   (present-count 0)
   (error-count 0)
@@ -365,6 +367,31 @@
 	     result)
 	(sdl-destroy-surface converted)
 	(sdl-render-present (native-window-renderer native))))))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Cursors.  The functions in this section are called only by the driver
+;;; thread.
+
+(defparameter *cursor-numbers*
+  '((:default . 0) (:text . 1) (:wait . 2) (:crosshair . 3) (:progress . 4)
+    (:nwse-resize . 5) (:nesw-resize . 6) (:ew-resize . 7) (:ns-resize . 8)
+    (:move . 9) (:not-allowed . 10) (:pointer . 11)))
+
+;;; Return the SDL cursor for NAME, or a null pointer if there is none.
+(defun find-native-cursor (driver name)
+  (let ((cursors (driver-cursors driver)))
+    (or (gethash name cursors)
+	(setf (gethash name cursors)
+	      (sdl-create-system-cursor
+	       (or (cdr (assoc name *cursor-numbers*)) 0))))))
+
+(defun show-cursor (driver name)
+  (let ((cursor (find-native-cursor driver name)))
+    (when (cffi:null-pointer-p cursor)
+      (setf cursor (find-native-cursor driver :default)))
+    (unless (cffi:null-pointer-p cursor)
+      (sdl-set-cursor cursor))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;

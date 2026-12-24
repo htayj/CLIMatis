@@ -38,6 +38,7 @@
     pointer
     sensitivity
     focus
+    cursors
     stateful
     follow
     command

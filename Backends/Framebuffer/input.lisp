@@ -235,6 +235,24 @@
 	(clim3:highlight zone))
       t)))
 
+;;; Return the shape that the pointer should have.
+(defun wanted-cursor (entry)
+  (let ((captured (captured-zone entry)))
+    (or (some #'clim3:cursor
+	      (if (null captured)
+		  (path-at-pointer entry)
+		  (list captured)))
+	:default)))
+
+(defun refresh-cursor (entry)
+  (unless (null (pointer-position entry))
+    (let ((port (port entry))
+	  (cursor (wanted-cursor entry)))
+      (unless (and (eq (zone entry) (car (shown-cursor port)))
+		   (eq cursor (cdr (shown-cursor port))))
+	(setf (shown-cursor port) (cons (zone entry) cursor))
+	(clim3-ext:set-cursor port (zone entry) cursor)))))
+
 ;;; Make sure that the zones that have been told that the pointer is
 ;;; inside them are the ones that the pointer is in right now.  Zones
 ;;; are left innermost zone first, and they are entered outermost zone
@@ -262,8 +280,11 @@
 		       (insert-entered-zone zone (entered-zones entry) path))
 		 (setf changed-p t)
 		 (clim3:enter zone)))
-      (or (and (valid-p) (refresh-highlight entry))
-	  changed-p))))
+      (when (and (valid-p) (refresh-highlight entry))
+	(setf changed-p t))
+      (when (valid-p)
+	(refresh-cursor entry))
+      changed-p)))
 
 (defmethod clim3-ext:refresh-pointer ((port framebuffer-port))
   (loop for entry in (copy-list (zone-entries port))

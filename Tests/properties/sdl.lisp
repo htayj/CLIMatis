@@ -286,3 +286,19 @@
                             (loop repeat 10 do (sleep 1/10))
                             :done))))
           (uiop:wait-process shell)))))
+
+(defproperty sdl.every-cursor-can-be-shown
+    ((names (list (gen-member :default :text :pointer :wait :progress :crosshair :move
+                              :not-allowed :ew-resize :ns-resize :nwse-resize
+                              :nesw-resize :unknown))))
+    (:suite :clim3.properties.sdl :cost :window :skip-when (sdl-skip-reason))
+  (let ((port (clim3:make-port :sdl))
+        (errors (sdl-errors)))
+    (dolist (name names)
+      (clim3-ext:set-cursor port nil name)
+      (holds (clim3-sdl::call-in-driver
+              (lambda (driver)
+                (cffi:pointer-eq
+                 (clim3-sdl::sdl-get-cursor)
+                 (clim3-sdl::find-native-cursor driver name))))))
+    (holds (eql (sdl-errors) errors))))

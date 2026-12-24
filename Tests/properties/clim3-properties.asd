@@ -27,6 +27,7 @@
    (:file "gestures")
    (:file "sensitivity")
    (:file "focus")
+   (:file "cursors")
    (:file "stateful")
    (:file "follow")
    (:file "command")

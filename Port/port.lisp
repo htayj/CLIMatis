@@ -165,6 +165,21 @@
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
+;;; Generic function SET-CURSOR.
+;;;
+;;; Give the pointer the shape CURSOR, which is one of the names that the
+;;; function CURSOR can return, while it is in the window that shows the
+;;; root zone WINDOW.  This function is for backends.  It is only called
+;;; when the pointer is in that window.
+
+(defgeneric clim3-ext:set-cursor (port window cursor))
+
+(defmethod clim3-ext:set-cursor (port window cursor)
+  (declare (ignore port window cursor))
+  nil)
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
 ;;; Generic functions CAPTURED-ZONE and RELEASE-CAPTURE.
 ;;;
 ;;; The zone that accepts the press of a button captures the pointer.

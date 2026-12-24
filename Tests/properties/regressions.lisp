@@ -67,6 +67,10 @@
 (define-regression gestures.refuse-what-makes-no-sense.clicks-without-count
   gestures.refuse-what-makes-no-sense (:button-press :button-1 :clicks))
 
+(define-regression cursors.follow-the-pointer.captured
+  cursors.follow-the-pointer
+  (:shape :move (:shape nil (:empty))) ((:move 5 5) (:press) (:release)))
+
 (define-regression pointer.disconnecting-leaves-the-zone.pin-1
   pointer.disconnecting-leaves-the-zone (:probe 0) ((:move 0 0)))
 

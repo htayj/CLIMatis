@@ -319,6 +319,7 @@
       ;; longer there.  We do this last, because it runs client code.
       (setf (pointer-position entry) nil)
       (setf (buttons entry) '())
+      (setf (shown-cursor port) '(nil . nil))
       (unwind-protect (end-capture entry)
 	(unwind-protect (leave-every-zone entry)
 	  (unwind-protect (unhighlight entry)

@@ -22,6 +22,8 @@
   ((%zone-entries :initform '() :accessor zone-entries)
    (%mailbox :initform (clim3-port:make-mailbox)
 	     :reader clim3-ext:event-queue)
+   ;; The last arguments of SET-CURSOR, a root zone and a shape.
+   (%shown-cursor :initform '(nil . nil) :accessor shown-cursor)
    ;; The number of invocations of the event loop that are active.
    (%loop-depth :initform 0 :accessor loop-depth)
    ;; The time at which the event loop last asked for an event.

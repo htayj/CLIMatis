@@ -49,6 +49,8 @@
    (%root :accessor root)
    (%white :accessor white)
    (%black :accessor black)
+   ;; Maps names of cursors to X cursors.
+   (%cursors :initform (make-hash-table) :reader cursors)
    (%click-counter :initform (make-click-counter) :reader click-counter)))
 
 (defmethod clim3:make-port ((display-server (eql :clx-framebuffer)))
@@ -107,6 +109,33 @@
   (xlib:destroy-window (window entry))
   (when (null (clim3-framebuffer:zone-entries port))
     (xlib:close-display (display port))))
+
+;;; The numbers of the glyphs in the cursor font.
+(defparameter *cursor-glyphs*
+  '((:text . 152) (:pointer . 60) (:wait . 150) (:progress . 150)
+    (:crosshair . 34) (:move . 52) (:not-allowed . 0)
+    (:ew-resize . 108) (:ns-resize . 116)
+    (:nwse-resize . 14) (:nesw-resize . 12)))
+
+(defun find-cursor (port name)
+  (let ((glyph (cdr (assoc name *cursor-glyphs*))))
+    (if (null glyph)
+	:none
+	(or (gethash name (cursors port))
+	    (setf (gethash name (cursors port))
+		  (let ((font (xlib:open-font (display port) "cursor")))
+		    (prog1 (xlib:create-glyph-cursor
+			    :source-font font :source-char glyph
+			    :mask-font font :mask-char (1+ glyph)
+			    :foreground (xlib:make-color :red 0 :green 0 :blue 0)
+			    :background (xlib:make-color :red 1 :green 1 :blue 1))
+		      (xlib:close-font font))))))))
+
+(defmethod clim3-ext:set-cursor
+    ((port clx-framebuffer-port) window cursor)
+  (let ((entry (clim3-framebuffer:find-zone-entry port window)))
+    (unless (null entry)
+      (setf (xlib:window-cursor (window entry)) (find-cursor port cursor)))))
 
 (defmethod clim3-framebuffer:present
     ((port clx-framebuffer-port) (entry clx-zone-entry) pixel-array)

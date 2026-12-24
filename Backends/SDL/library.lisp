@@ -151,6 +151,11 @@
 (define-sdl-function sdl-destroy-surface "SDL_DestroySurface" :void
   (surface :pointer))
 
+(define-sdl-function sdl-create-system-cursor "SDL_CreateSystemCursor" :pointer
+  (id :int))
+(define-sdl-function sdl-set-cursor "SDL_SetCursor" sdl-bool (cursor :pointer))
+(define-sdl-function sdl-get-cursor "SDL_GetCursor" :pointer)
+
 ;;; Signal an error with the message that SDL has for the most recent
 ;;; failure in this thread.
 (defun sdl-failure (operation)
