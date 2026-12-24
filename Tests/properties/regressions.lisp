@@ -86,3 +86,12 @@
 
 (define-regression drawing.moving-by-whole-pixels-moves-the-pixels.rounding
   drawing.moving-by-whole-pixels-moves-the-pixels ((7 15) (3 0) (0 0)) 1 0)
+
+(define-regression color.opacity-zero-changes-nothing.black
+  color.opacity-zero-changes-nothing (0 0 0 5))
+
+(define-regression color.compose-over-is-associative.translucent
+  color.compose-over-is-associative (5 0 0 2) (0 5 0 3) (0 0 5 1))
+
+(define-regression color.rectangles-fill-the-clipping-region.moved-origin
+  color.rectangles-fill-the-clipping-region (0 0 0 2) 5 5)

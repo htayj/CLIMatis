@@ -24,6 +24,7 @@
    #:scrollbar #:vscrollbar #:hscrollbar
    #:color #:make-color #:make-pixel #:red #:green #:blue #:find-color #:name-color
    #:pixel #:opacity
+   #:ink
    #:monochrome
    #:opaque
    #:translucent #:lighten #:darken
@@ -59,6 +60,7 @@
    #:paint-mask
    #:paint-image
    #:paint-text
+   #:paint-rectangle
    #:paint-opaque
    #:paint-translucent
    #:paint-trapezoids
@@ -175,8 +177,7 @@
    #:paint-mask
    #:paint-image
    #:paint-text
-   #:paint-opaque
-   #:paint-translucent
+   #:paint-rectangle
    #:paint-trapezoids
    #:paint-polygons
    #:paint-paths

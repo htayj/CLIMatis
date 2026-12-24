@@ -90,3 +90,8 @@
     (:suite :clim3.properties.drawing :function clim3-rendering::add-polygon)
   (lambda (outline points)
     (call-original outline (sort (copy-list points) #'< :key #'cdr))))
+
+(define-planted-defect color.opacity-is-ignored
+    (:suite :clim3.properties.color :function clim3-color:ink-components)
+  (lambda (ink)
+    (append (subseq (call-original ink) 0 3) (list 1d0))))

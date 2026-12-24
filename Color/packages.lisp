@@ -2,5 +2,6 @@
     (:use #:common-lisp)
   (:export
    #:make-pixel
-   #:compose-over))
-
+   #:compose-over
+   #:ink-components
+   #:ink-rgb))

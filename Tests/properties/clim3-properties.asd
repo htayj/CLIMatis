@@ -16,6 +16,7 @@
    (:file "keys")
    (:file "render")
    (:file "drawing")
+   (:file "color")
    (:file "pointer")
    (:file "stateful")
    (:file "sdl")

@@ -12,4 +12,4 @@
    #:trapezoids-outline
    #:render-trapezoids
    #:render-polygons
-   #:render-paths))
+   #:strokes-outline))
