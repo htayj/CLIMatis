@@ -36,11 +36,15 @@
     (or text "There is no answer from the driver thread.")))
 
 (defmacro with-driver-diagnosis (() &body body)
-  "If the driver does not answer during BODY, show where it is."
-  `(handler-bind ((clim3-sdl:driver-unresponsive
+  "If the driver does not answer during BODY, or BODY takes too long, show where
+the driver and this thread are."
+  `(handler-bind (((or clim3-sdl:driver-unresponsive time-limit-exceeded)
                     (lambda (condition)
-                      (format t "~&DRIVER-UNRESPONSIVE ~A~%~A~%"
-                              condition (driver-backtrace)))))
+                      (format t "~&DRIVER-UNRESPONSIVE ~A~%~A~%~A~%This thread:~%"
+                              condition (clim3-sdl::describe-activity)
+                              (driver-backtrace))
+                      (sb-debug:print-backtrace :stream *standard-output* :count 40)
+                      (terpri))))
      ,@body))
 
 (defmacro with-sdl-window ((zone port entry descriptor) &body body)
@@ -363,16 +367,17 @@
                               :not-allowed :ew-resize :ns-resize :nwse-resize
                               :nesw-resize :unknown))))
     (:suite :clim3.properties.sdl :cost :window :skip-when (sdl-skip-reason))
-  (let ((port (clim3:make-port :sdl))
-        (errors (sdl-errors)))
-    (dolist (name names)
-      (clim3-ext:set-cursor port nil name)
-      (holds (clim3-sdl::call-in-driver
-              (lambda (driver)
-                (cffi:pointer-eq
-                 (clim3-sdl::sdl-get-cursor)
-                 (clim3-sdl::find-native-cursor driver name))))))
-    (holds (eql (sdl-errors) errors))))
+  (with-driver-diagnosis ()
+    (let ((port (clim3:make-port :sdl))
+          (errors (sdl-errors)))
+      (dolist (name names)
+        (clim3-ext:set-cursor port nil name)
+        (holds (clim3-sdl::call-in-driver
+                (lambda (driver)
+                  (cffi:pointer-eq
+                   (clim3-sdl::sdl-get-cursor)
+                   (clim3-sdl::find-native-cursor driver name))))))
+      (holds (eql (sdl-errors) errors)))))
 
 (defproperty sdl.clipboard-keeps-what-is-copied
     ((selection (gen-member :clipboard :primary))
