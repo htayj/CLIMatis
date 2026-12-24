@@ -657,3 +657,12 @@
   (lambda (zone gestures)
     (declare (ignore gestures))
     (call-original zone (clim3-ext:press-gestures))))
+
+(define-planted-defect pointing.only-one-method-counts
+    (:suite :clim3.properties.pointing :function clim3-framebuffer::offer-press)
+  (lambda (entry zones event)
+    (call-original entry
+                   (remove-if-not (lambda (zone)
+                                    (clim3-ext:accepts-press-p zone event))
+                                  zones)
+                   event)))

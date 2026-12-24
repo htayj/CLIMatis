@@ -162,19 +162,22 @@
   (loop for entry in (copy-list (zone-entries port))
 	do (end-capture entry)))
 
-;;; Give the press EVENT to the first one of ZONES that accepts it, and
-;;; let that zone have the pointer.  Return true if there is such a zone.
+;;; Offer the press EVENT to each one of ZONES until one of them accepts
+;;; it, and let that zone have the pointer.  Return true if there is such
+;;; a zone.
 (defun offer-press (entry zones event)
-  (let* ((clim3-ext:*pointed-zone* (clim3-ext:find-sensitive-zone zones))
-	 (zone (find-if (lambda (zone)
-			  (clim3-ext:accepts-press-p zone event))
-			zones)))
-    (unless (null zone)
-      ;; HANDLE-EVENT can transfer control, and it can run the event
-      ;; loop, so the zone has the pointer from the start.
-      (setf (capture entry) (make-instance 'capture :zone zone))
-      (clim3:handle-event zone event)
-      t)))
+  (let ((clim3-ext:*pointed-zone* (clim3-ext:find-sensitive-zone zones)))
+    (loop for zone in zones
+	  do (when (attached-p entry zone)
+	       ;; HANDLE-EVENT can transfer control, and it can run the
+	       ;; event loop, so the zone has the pointer from the start.
+	       (let ((capture (make-instance 'capture :zone zone))
+		     (accepted-p (clim3-ext:accepts-press-p zone event)))
+		 (setf (capture entry) capture)
+		 (when (or (clim3:handle-event zone event) accepted-p)
+		   (return t))
+		 (when (eq (capture entry) capture)
+		   (setf (capture entry) nil)))))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
