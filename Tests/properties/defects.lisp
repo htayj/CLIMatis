@@ -936,6 +936,12 @@
   (lambda (metrics char)
     (list (first (call-original metrics char)) 0 0)))
 
+(define-planted-defect paragraph.moved-words-are-not-painted-again
+    (:suite :clim3.properties.paragraph
+     :method (clim3-ext:appearance (clim3-text::row)))
+  (lambda (row)
+    (clim3-text::version row)))
+
 (define-planted-defect wrapping.flow-forgets-the-space
     (:suite :clim3.properties.wrapping :function clim3-layout::flow-rows)
   (lambda (zone width)

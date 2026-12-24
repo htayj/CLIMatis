@@ -876,6 +876,14 @@
   paragraph.pixels-match-the-reference
   ((:text "aaaa " 0 0) (:zone 20 40) (:text " fj~%x bbbb bbbb" 1 1)) 80 :right)
 
+(define-regression paragraph.words-move-when-a-zone-changes.paragraph
+  paragraph.words-move-when-a-zone-changes
+  :paragraph ((:zone 7 0) (:text "WWW" 0 0)) 100 8 ((0 30 0)))
+
+(define-regression paragraph.words-move-when-a-zone-changes.line
+  paragraph.words-move-when-a-zone-changes
+  :line ((:text "aa" 2 0) (:zone 0 19)) 20 10 ((0 0 0)))
+
 (define-regression paragraph.characters-are-found.second-line
   paragraph.characters-are-found ((:text "aaaa bbbb" 0 0)) 40 :center 6)
 
