@@ -203,3 +203,26 @@ Repeatedly wait for an event from the display server, handle it, and
 update the display so that it reflects the zone hierarchies connected
 to the port.  This function does not return normally.  It is
 terminated by a non-local transfer of control from some handler.
+
+\Defgeneric {call-in-event-loop} {port function}
+
+Arrange for \code{function} to be called without arguments in the
+thread that runs the event loop of \code{port}.  This function may be
+called from any thread and returns immediately.  Because zones must
+only be modified by the thread that runs the event loop, other threads
+use this function to update the display.
+
+Posted functions are called in the order in which they were posted,
+and the display is updated after one or more of them have been called.
+Each function is called in the dynamic environment of the event loop,
+just like a key handler: an error is signaled in the event loop, and
+the function may transfer control out of the event loop without
+affecting functions that remain queued (they are called when the event
+loop runs again).
+
+Return \emph{true} if \code{function} has been posted; it then stays
+with the port until an event loop runs, even if none is running now.
+Return \code{nil}, and discard \code{function}, if no zone is
+connected to \code{port}.  If the last zone is disconnected after
+\code{function} was posted, it is still called if an event loop runs
+again, but not otherwise.

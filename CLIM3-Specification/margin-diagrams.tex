@@ -227,8 +227,8 @@
 \marginfig[#1]{Connecting to a Port \& Event Loop}{%
   \texttt{connect} attaches a root zone as a top-level window (setting the
   port as \texttt{parent} and \texttt{client}). Applications bind
-  \texttt{*port*} around \texttt{event-loop}, which updates dirty windows and
-  exits only via a non-local transfer or unhandled \texttt{close-requested}.}{%
+  \texttt{*port*} around \texttt{event-loop}; other threads post zone updates
+  in FIFO order via \texttt{call-in-event-loop}.}{%
 \begin{tikzpicture}[scale=0.94]
   \node[mnode, minimum width=4.8cm] (p) at (2.5, 2.95)
     {\texttt{(let ((*port* (make-port :default))) ...)}};
@@ -1177,7 +1177,7 @@
   \node[msage, text width=5.25cm, align=left, font=\sffamily\fontsize{5.1}{6.2}\selectfont, below=0.18cm of pt] (g1)
     {\textbf{1. Registration, Lifecycle \& Loop}\\
      \texttt{clim3-ext:register-display-server}, \texttt{make-port}, \texttt{connect},\\
-     \texttt{disconnect}, \texttt{event-loop}, \texttt{clim3-ext:repaint}};
+     \texttt{disconnect}, \texttt{event-loop}, \texttt{call-in-event-loop}, \texttt{clim3-ext:repaint}};
 
   \node[mwarm, text width=5.25cm, align=left, font=\sffamily\fontsize{5.1}{6.2}\selectfont, below=0.12cm of g1] (g2)
     {\textbf{2. Root Notifications} (port as parent)\\
