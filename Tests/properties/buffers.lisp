@@ -1,7 +1,8 @@
 (cl:in-package #:clim3-properties)
 
 ;;; Properties of the outputs of the SDL backend that hand over buffers, with a
-;;; window system that the test controls. No display is needed.
+;;; window system that the test controls. No display is needed. The window system
+;;; takes only those pixels from a buffer that it is told have changed.
 
 (defclass model-buffer (clim3-sdl::buffer) ())
 
@@ -17,7 +18,28 @@
    (frame-wanted-p :initform nil :accessor model-frame-wanted-p)
    ;; True if the event that says that the window was hidden is on its way.
    (notice-p :initform nil :accessor model-notice-p)
-   (live :initform '() :accessor model-live)))
+   (live :initform '() :accessor model-live)
+   ;; The pixels that were presented most recently, or NIL.
+   (latest :initform nil :accessor model-latest)))
+
+(defun update-model-screen (output pixels)
+  "Copy what has changed from PIXELS to the screen."
+  (let ((region (clim3-sdl::changed-region output))
+        (screen (model-screen output)))
+    ;; A window that is new to the window system shows nothing yet, whether or
+    ;; not the output has been told.
+    (cond ((or (eq region :everything)
+               (and (null screen) (model-notice-p output)))
+           (setf (model-screen output) (alexandria:copy-array pixels)))
+          (t
+           (holds screen)
+           (holds (equal (array-dimensions screen) (array-dimensions pixels)))
+           (loop for (left top right bottom) in region
+                 do (loop for row from top below (min bottom (array-dimension pixels 0))
+                          do (loop for column from left
+                                     below (min right (array-dimension pixels 1))
+                                   do (setf (aref screen row column)
+                                            (aref pixels row column)))))))))
 
 (defun buffer-pixels (buffer)
   (clim3-sdl::pixels-at (clim3-sdl::pointer buffer)
@@ -59,8 +81,9 @@
                        (model-size output)))
          (let ((pixels (buffer-pixels buffer)))
            (push (cons buffer pixels) (model-held output))
-           (setf (model-screen output) pixels
-                 (model-given output) pixels)))
+           (update-model-screen output pixels)
+           (setf (model-given output) pixels)
+           (holds (null (first-difference (model-screen output) pixels)))))
         ;; This does nothing if the window is new to the window system, and the
         ;; output is about to be told.
         ((model-notice-p output))
@@ -104,15 +127,36 @@
       (clim3-sdl::note-release output buffer)
       (clim3-sdl::advance output))))
 
+(defun changed-pixels (pixels number left top width height)
+  "A copy of PIXELS with other values in an area, and the area."
+  (destructuring-bind (rows columns) (array-dimensions pixels)
+    (let* ((copy (alexandria:copy-array pixels))
+           (left (mod left columns))
+           (top (mod top rows))
+           (right (min columns (+ left width)))
+           (bottom (min rows (+ top height)))
+           (other (numbered-pixels number columns rows)))
+      (loop for row from top below bottom
+            do (loop for column from left below right
+                     do (setf (aref copy row column) (aref other row column))))
+      (values copy (list left top right bottom)))))
+
 (defun apply-buffer-operation (output operation number)
   "Return the pixels if OPERATION presents some."
-  (destructuring-bind (kind &optional a b) operation
+  (destructuring-bind (kind &optional a b c d) operation
     (ecase kind
+      (:change
+       (if (null (model-latest output))
+           nil
+           (multiple-value-bind (pixels area)
+               (changed-pixels (model-latest output) number a b c d)
+             (clim3-sdl::show-pixels output pixels (list area))
+             (setf (model-latest output) pixels))))
       (:present
        (destructuring-bind (width height) (model-size output)
          (let ((pixels (numbered-pixels number (max 1 (+ width a)) (max 1 (+ height b)))))
            (clim3-sdl::show-pixels output pixels)
-           pixels)))
+           (setf (model-latest output) pixels))))
       (:resize (setf (model-size output) (list a b))
        (clim3-sdl::refresh output)
        nil)
@@ -134,6 +178,9 @@
   (and (consp operation)
        (case (first operation)
          (:present (and (= (length operation) 3) (every #'integerp (rest operation))))
+         (:change (and (= (length operation) 5)
+                       (every (lambda (number) (typep number '(integer 0)))
+                              (rest operation))))
          (:resize (and (= (length operation) 3)
                        (every (lambda (size) (typep size '(integer 1))) (rest operation))))
          (:release (typep (second operation) '(integer 0)))
@@ -141,7 +188,9 @@
 
 (define-generator gen-buffer-operation () #'buffer-operation-p
   (frequency
-   (6 (tuple :present (gen-integer-in 0 0) (gen-integer-in 0 0)))
+   (3 (tuple :present (gen-integer-in 0 0) (gen-integer-in 0 0)))
+   (8 (tuple :change (gen-integer-in 0 8) (gen-integer-in 0 8)
+             (gen-integer-in 1 3) (gen-integer-in 1 3)))
    (1 (tuple :present (gen-integer-in -2 2) (gen-integer-in -2 2)))
    (2 (tuple :resize (gen-integer-in 1 9) (gen-integer-in 1 9)))
    (1 (tuple :expose))

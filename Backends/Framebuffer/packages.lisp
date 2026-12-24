@@ -28,6 +28,7 @@
    #:entry-size
    #:present
    #:present-damage
+   #:add-area
    #:*complete-repaints-p*
    #:find-zone-entry
    #:update-entry

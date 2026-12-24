@@ -92,7 +92,7 @@
   (and (consp operation)
        (member (first operation)
                '(:edit :resize :scale :point :leave :press :release :wheel :key
-                 :move :depth :color :factor :theme :append :hide))
+                 :move :depth :color :ink :factor :append :hide))
        t))
 
 (define-generator gen-damage-event () #'damage-operation-p
@@ -109,7 +109,8 @@
    (1 (tuple :scale (apply #'gen-member *damage-scales*)))
    (5 (tuple :move (gen-natural) (gen-integer-in -9 40) (gen-integer-in -9 40)))
    (4 (tuple :depth (gen-natural) (gen-integer-in -3 3)))
-   (4 (tuple :color (gen-natural) (gen-integer-in 0 5)))
+   (3 (tuple :color (gen-natural) (gen-integer-in 0 5)))
+   (3 (tuple :ink (gen-natural) (gen-integer-in 0 5)))
    (2 (tuple :factor (gen-natural) (apply #'gen-member *damage-scales*)))
    (2 (tuple :append (gen-natural) (gen-integer-in 0 5)))
    (3 (tuple :hide (gen-natural)))))
@@ -119,6 +120,26 @@
    (4 (tuple :edit (gen-update-edit)))
    (3 (gen-damage-event))
    (5 (gen-damage-change))))
+
+(defparameter *damage-inks*
+  (let ((color (aref *zone-colors* 1)))
+    (vector (clim3:make-pixel color 1/3)
+            (clim3:hatch :rising color :spacing 5 :thickness 2)
+            (clim3:hatch :falling color :spacing 7)
+            (clim3:hatch :horizontal color :spacing 3 :background (aref *zone-colors* 5))
+            (clim3:tile (make-array '(3 5) :initial-contents
+                                    (loop for row below 3
+                                          collect (loop for column below 5
+                                                        collect (aref *zone-colors*
+                                                                      (mod (+ row column)
+                                                                           6))))))
+            color)))
+
+(defun any-ink-p (zone)
+  "True if ZONE can be painted with a tile. The classes of the demo need a color."
+  (typep zone '(and clim3:monochrome
+                    (not (or clim3-demo-shapes::canvas clim3-demo-text::measured-text
+                             clim3-demo-text::cut-line)))))
 
 (defun apply-damage-operation (entry root operation)
   "Do everything but :EDIT."
@@ -143,6 +164,10 @@
        (call-with-zone-at a (lambda (zone) (typep zone 'clim3:monochrome)) root
                           (lambda (zone)
                             (setf (clim3:color zone) (aref *zone-colors* b)))))
+      (:ink
+       (call-with-zone-at a #'any-ink-p root
+                          (lambda (zone)
+                            (setf (clim3:ink zone) (aref *damage-inks* b)))))
       (:factor
        (call-with-zone-at a (lambda (zone) (typep zone 'clim3:scaled)) root
                           (lambda (zone) (setf (clim3:scale-factor zone) b))))
@@ -214,6 +239,92 @@
            (dolist (operation operations)
              (apply-damage-operation entry root operation)
              (setf shown (check-damage entry shown)))))))))
+
+;;; Many small zones close to each other, most of which overlap. At a small scale
+;;; several of them share a pixel, and at an uneven one their edges are between
+;;; pixels.
+
+(defun gen-crowd (depth)
+  (flet ((size ()
+           ;; What is inside a small zone can not be seen.
+           (if (zerop depth)
+               (generator (frequency (1 (gen-integer-in 0 3)) (1 (gen-integer-in 2 9))))
+               (generator (frequency (1 (gen-integer-in 0 3)) (4 (gen-integer-in 5 14))))))
+         (content ()
+           (if (zerop depth)
+               (generator (frequency (3 (tuple :opaque (gen-integer-in 0 5)))
+                                     (1 (tuple :translucent (gen-integer-in 0 5)
+                                               (gen-integer-in 1 3)))))
+               (generator (chain () (gen-crowd (1- depth)))))))
+    (generator
+     (frequency
+      (6 (tuple :bboard (list (tuple (gen-integer-in -2 7) (gen-integer-in -2 7)
+                                     (tuple :brick (size) (size) (content)))
+                              :min-length 1 :max-length 5)))
+      (1 (tuple :scaled (apply #'gen-member *damage-scales*) (content)))
+      (1 (tuple :hbox (list (tuple :brick (size) (size) (content))
+                            :min-length 1 :max-length 4)))))))
+
+(define-generator gen-crowded-zones () #'zone-descriptor-p
+  (frequency (2 (gen-crowd 0)) (2 (gen-crowd 1)) (1 (gen-crowd 2))))
+
+(define-generator gen-small-change () #'damage-operation-p
+  (frequency
+   (4 (tuple :move (gen-natural) (gen-integer-in -2 7) (gen-integer-in -2 7)))
+   (4 (tuple :depth (gen-natural) (gen-integer-in -2 2)))
+   (3 (tuple :color (gen-natural) (gen-integer-in 0 5)))
+   (3 (tuple :ink (gen-natural) (gen-integer-in 0 5)))
+   (1 (tuple :factor (gen-natural) (apply #'gen-member *damage-scales*)))))
+
+(defproperty damage.crowded-zones
+    ((descriptor (gen-crowded-zones))
+     (operations (list (gen-small-change) :min-length 2 :max-length 50))
+     (width (gen-integer-in 1 16)) (height (gen-integer-in 1 16))
+     (scale (gen-member 1 1/2 3/4 1/3 5/4 2/3 2 2/5 1/2 1/3)))
+    (:suite :clim3.properties.damage)
+  (with-zone-registry ()
+    (let ((root (clim3:wrap (build-zone descriptor))))
+      (call-with-damage-window
+       root width height scale
+       (lambda (entry)
+         (let ((shown (check-damage entry (copy-pixels entry))))
+           (dolist (operation operations)
+             (apply-damage-operation entry root operation)
+             (setf shown (check-damage entry shown)))))))))
+
+;;; What arrives on a real display. The window system gets some frames and not
+;;; others, so its buffers are older than the previous update.
+
+(defun change-only-p (operation)
+  (not (member (first operation) '(:resize :scale))))
+
+(defproperty damage.display-shows-the-pixels
+    ((descriptor (gen-scaled-hierarchy))
+     (operations (list (tuple (gen-damage-change) (gen-boolean)) :min-length 2
+                                                                 :max-length 14))
+     (scale (gen-member 1 2 3/2)))
+    (:suite :clim3.properties.damage :cost :window
+     :skip-when (displays-skip-reason))
+  (with-display-scale ("HEADLESS-1" scale)
+    (let ((errors (sdl-errors)))
+      (with-sdl-window (zone port entry (list :brick 120 80 descriptor))
+        (await-display-scale port entry scale)
+        (move-to-corner "HEADLESS-1")
+        (sdl-settle port)
+        (flet ((check ()
+                 (let ((pixels (clim3-sdl:read-window-pixels zone port)))
+                   (holds (null (first-difference (shown-pixels entry)
+                                                  (complete-repaint entry))))
+                   (holds (null (first-difference pixels (shown-pixels entry))))
+                   (holds (null (screenshot-difference "HEADLESS-1" pixels))))))
+          (loop for (operation wait-p) in operations
+                do (when (change-only-p operation)
+                     (apply-damage-operation entry zone operation)
+                     (clim3-framebuffer:update-entry entry)
+                     (when wait-p
+                       (clim3:process-events port :timeout 1/50))))
+          (check)))
+      (holds (eql (sdl-errors) errors)))))
 
 ;;; Classes that do not say what they look like
 

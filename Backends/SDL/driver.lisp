@@ -393,9 +393,9 @@
 (defun redraw (driver native)
   (update-output driver native #'refresh))
 
-(defun present-pixels (driver native pixel-array)
+(defun present-pixels (driver native pixel-array &optional (damage :everything))
   (update-output driver native
-		 (lambda (output) (show-pixels output pixel-array))))
+		 (lambda (output) (show-pixels output pixel-array damage))))
 
 ;;; Do what the windows could not do before the window system asked for it.
 (defun advance-windows (driver)

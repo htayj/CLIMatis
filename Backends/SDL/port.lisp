@@ -88,6 +88,12 @@
    (lambda (driver native) (present-pixels driver native pixel-array))
    entry))
 
+(defmethod clim3-framebuffer:present-damage
+    ((port sdl-port) (entry sdl-zone-entry) pixel-array damage)
+  (call-with-native-window
+   (lambda (driver native) (present-pixels driver native pixel-array damage))
+   entry))
+
 (defmethod clim3-framebuffer:lost-p ((entry sdl-zone-entry))
   (let ((native (native entry)))
     (and (not (null native)) (native-window-lost-p native))))

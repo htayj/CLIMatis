@@ -158,6 +158,17 @@
       (prog1 (alexandria:copy-array (shown-pixels entry))
         (clim3:disconnect zone port)))))
 
+(defun screenshot-difference (output pixels)
+  "NIL if the upper-left corner of the display shows PIXELS after a while."
+  (destructuring-bind (height width) (array-dimensions pixels)
+    (loop with difference = nil
+          repeat 20
+          do (setf difference
+                   (first-difference (screenshot-pixels output width height) pixels))
+          while difference
+          do (sleep 1/50)
+          finally (return difference))))
+
 (defun display-difference (descriptor zone port entry output scale)
   "NIL if the display shows ZONE at SCALE, with one pixel for each of its own."
   (let ((width (clim3-framebuffer:width entry))
@@ -167,13 +178,7 @@
                           (scaled-window-pixels (build-zone descriptor) scale
                                                 width height))
         (first-difference pixels (shown-pixels entry))
-        (loop with difference = nil
-              repeat 20
-              do (setf difference
-                       (first-difference (screenshot-pixels output width height) pixels))
-              while difference
-              do (sleep 1/50)
-              finally (return difference)))))
+        (screenshot-difference output pixels))))
 
 (defmacro with-display-scale ((output scale) &body body)
   `(unwind-protect (progn (set-display-scale ,output ,scale) ,@body)
