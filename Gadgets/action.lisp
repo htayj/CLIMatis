@@ -72,8 +72,12 @@
 
 ;;; A zone that triggers its action when it is clicked on.  The action
 ;;; is given in the form described in the file protocol.lisp.
+;;;
+;;; When the zone has the focus, the space bar and the return key trigger
+;;; the action, too.  A click does not give it the focus, so that a zone in
+;;; which something is typed or selected keeps it.
 
-(defclass release-action (release-mixin gadget clim3:action)
+(defclass release-action (release-mixin focus-mixin gadget clim3:action)
   ((%action :initarg :action :reader clim3:action)))
 
 (defmethod clim3:command-name ((zone release-action))
@@ -85,3 +89,18 @@
 (defmethod clicked ((zone release-action) gesture)
   (declare (ignore gesture))
   (perform (clim3:action zone) zone))
+
+(defmethod clim3-ext:press-gives-focus-p ((zone release-action) event)
+  (declare (ignore event))
+  nil)
+
+(defmethod clim3:handle-event
+    ((zone release-action) (event clim3:key-press-event))
+  (cond ((and (member (clim3:event-keystroke event) '((#\Space) (#\Return))
+		      :test #'equal)
+	      (active-p zone))
+	 (unless (clim3:event-repeat-p event)
+	   (clicked zone :select))
+	 t)
+	(t
+	 (call-next-method))))

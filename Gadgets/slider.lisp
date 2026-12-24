@@ -229,13 +229,14 @@
       (value-dragged slider old-value))))
 
 ;;; If the client can not be told about the value, then the slider does not
-;;; keep it.
+;;; keep it.  A slider that is disabled during the drag has told the client
+;;; about values that do not count, so this is like giving up.
 (defmethod stop-dragging ((slider slider) completed-p)
   (let ((value-before (shiftf (value-before slider) nil))
 	(new-value (value slider)))
-    (cond ((not (and (active-p slider) (in-window-p slider)))
+    (cond ((not (and (in-window-p slider) (available-p (on-drag slider))))
 	   (setf (value slider) (client-value slider)))
-	  ((not completed-p)
+	  ((not (and completed-p (active-p slider)))
 	   (abandon-value slider value-before))
 	  ((not (= new-value value-before (client-value slider)))
 	   (value-changed slider new-value)))))

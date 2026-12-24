@@ -37,6 +37,8 @@
    #:handle-scroll
    #:handle-key-press
    #:handle-key-release
+   #:handle-text-input
+   #:handle-composition
    #:handle-resize
    #:handle-focus-in
    #:handle-focus-out

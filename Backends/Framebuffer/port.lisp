@@ -58,6 +58,10 @@
    ;; is when some other layer is closed.
    (%focus-layer :initform nil :accessor focus-layer)
    (%suspended-focuses :initform '() :accessor suspended-focuses)
+   ;; True if the window has the keyboard.
+   (%keyboard-p :initform nil :accessor keyboard-p)
+   ;; The last two arguments of the most recent call to SET-TEXT-INPUT.
+   (%text-input :initform '(nil nil) :accessor text-input)
    ;; Either NIL, or the CAPTURE that is in effect or whose zone has yet
    ;; to be told that it is over.
    (%capture :initform nil :accessor capture)

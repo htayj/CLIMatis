@@ -37,10 +37,14 @@
 ;;; Return a scroller that shows ZONE.  If there is no scrollbar for some
 ;;; dimension, then ZONE gets the size of the view in that dimension.
 (defun scroller (zone &key (horizontal t) (vertical t))
-  (let* ((viewport (cond ((and horizontal vertical) (clim3:scroll zone))
-			 (vertical (clim3:vscroll zone))
-			 (horizontal (clim3:hscroll zone))
-			 (t (error "A scroller needs at least one scrollbar."))))
+  (make-scroller (cond ((and horizontal vertical) (clim3:scroll zone))
+		       (vertical (clim3:vscroll zone))
+		       (horizontal (clim3:hscroll zone))
+		       (t (error "A scroller needs at least one scrollbar.")))))
+
+(defun make-scroller (viewport)
+  (let* ((horizontal (clim3-ext:scrollable-p viewport :horizontal))
+	 (vertical (clim3-ext:scrollable-p viewport :vertical))
 	 (contents
 	   (cond ((and horizontal vertical)
 		  (clim3:grid (make-array

@@ -23,6 +23,7 @@
    (:file "transcript")
    (:file "events")
    (:file "gadgets")
+   (:file "fields")
    (:file "presentations")
    (:file "menus")
    (:file "calculator")

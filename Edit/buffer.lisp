@@ -45,7 +45,9 @@
 ;;; Buffers.
 
 (defclass buffer ()
-  (;; An adjustable vector of strings without newlines.  There is
+  (;; True if the buffer always has exactly one line.
+   (%one-line-p :initarg :one-line-p :initform nil :reader one-line-p)
+   ;; An adjustable vector of strings without newlines.  There is
    ;; always at least one.  A string is never modified, so two versions
    ;; of a line can be compared using EQ.
    (%lines :initform (make-array 1 :adjustable t :fill-pointer t
@@ -60,11 +62,22 @@
    ;; START to NEW-END.
    (%changes :initform nil :accessor changes)
    ;; What kind of command was executed last.  Either :KILL,
-   ;; :VERTICAL, or NIL.
+   ;; :VERTICAL, :INSERT, :DELETE, or NIL.
    (%command-kind :initform nil :accessor command-kind)
    (%previous-command-kind :initform nil :accessor previous-command-kind)
    ;; The column that a sequence of vertical motions tries to reach.
-   (%goal-column :initform 0 :accessor goal-column)))
+   (%goal-column :initform 0 :accessor goal-column)
+   ;; The step that modifications belong to right now, or NIL.
+   (%open-step :initform nil :accessor open-step)
+   ;; The steps that can be undone and the ones that can be redone, the
+   ;; next one first.
+   (%undo-steps :initform '() :accessor undo-steps)
+   (%undo-count :initform 0 :accessor undo-count)
+   (%redo-steps :initform '() :accessor redo-steps)))
+
+;;; See CALL-AS-STEP.
+(defmacro with-edit-step ((buffer &key amend-p) &body body)
+  `(call-as-step (lambda () ,@body) ,buffer :amend-p ,amend-p))
 
 (defun check-position (buffer position)
   (unless (and (< -1 (line position) (line-count buffer))
@@ -97,10 +110,18 @@
 ;;; Return a new buffer that contains STRING, with the point at the
 ;;; end.
 (defun make-buffer (&optional (string ""))
-  (let ((buffer (make-instance 'buffer)))
-    (insert buffer (point buffer) string)
-    (setf (changes buffer) nil)
-    buffer))
+  (fill-new-buffer (make-instance 'buffer) string))
+
+;;; Return a new buffer that always has a single line.  Whatever is
+;;; inserted into it is first changed by the function ONE-LINE.
+(defun make-one-line-buffer (&optional (string ""))
+  (fill-new-buffer (make-instance 'buffer :one-line-p t) string))
+
+(defun fill-new-buffer (buffer string)
+  (insert buffer (point buffer) string)
+  (setf (changes buffer) nil)
+  (forget-history buffer)
+  buffer)
 
 (defun line-count (buffer)
   (length (lines buffer)))
@@ -134,22 +155,51 @@
   (check-position buffer position1)
   (check-position buffer position2)
   (multiple-value-bind (start end) (order-positions position1 position2)
-    (with-output-to-string (stream)
-      (loop for line from (line start) to (line end)
-	    do (unless (= line (line start))
-		 (terpri stream))
-	       (write-string (buffer-line buffer line) stream
-			     :start (if (= line (line start)) (column start) 0)
-			     :end (if (= line (line end)) (column end) nil))))))
+    (flet ((line-start (line)
+	     (if (= line (line start)) (column start) 0))
+	   (line-end (line)
+	     (if (= line (line end))
+		 (column end)
+		 (length (buffer-line buffer line)))))
+      (loop with result = (make-string
+			   (+ (- (line end) (line start))
+			      (loop for line from (line start) to (line end)
+				    sum (- (line-end line) (line-start line))))
+			   :initial-element #\Newline)
+	    with position = 0
+	    for line from (line start) to (line end)
+	    do (replace result (buffer-line buffer line)
+			:start1 position
+			:start2 (line-start line) :end2 (line-end line))
+	       (incf position (1+ (- (line-end line) (line-start line))))
+	    finally (return result)))))
 
 (defun buffer-string (buffer)
   (region-string buffer '(0 . 0) (end-position buffer)))
 
 (defun (setf buffer-string) (string buffer)
-  (delete-region buffer '(0 . 0) (end-position buffer))
-  (insert buffer '(0 . 0) string)
-  (move-mark buffer (point buffer) (end-position buffer))
+  (with-edit-step (buffer)
+    (delete-region buffer '(0 . 0) (end-position buffer))
+    (insert buffer '(0 . 0) string)
+    (move-mark buffer (point buffer) (end-position buffer)))
   string)
+
+;;; Convert between a position and the number of characters before it in
+;;; the string that BUFFER contains.
+(defun position-index (buffer position)
+  (check-position buffer position)
+  (+ (column position)
+     (loop for line from 0 below (line position)
+	   sum (1+ (length (buffer-line buffer line))))))
+
+(defun index-position (buffer index)
+  (loop for line from 0 below (line-count buffer)
+	for length = (length (buffer-line buffer line))
+	do (when (<= 0 index length)
+	     (return (cons line index)))
+	   (decf index (1+ length))
+	finally (error "The buffer ~s does not have that many characters."
+		       buffer)))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -167,6 +217,11 @@
 		  (+ old-end (- covered new-end))
 		  (+ covered (- count (- end start))))))))
 
+;;; Return true if something was modified since the previous call to
+;;; TAKE-CHANGES.
+(defun changed-p (buffer)
+  (not (null (changes buffer))))
+
 ;;; Return three values START, OLD-END, and NEW-END, meaning that since
 ;;; the previous call to this function, the lines from START inclusive
 ;;; to OLD-END exclusive were replaced by the lines from START to
@@ -178,6 +233,157 @@
     (if (null changes)
 	nil
 	(values-list changes))))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Refusing modifications.
+
+;;; While this is true, a command that tries to modify a buffer signals
+;;; the event :READ-ONLY and does nothing more.  It must only be bound
+;;; around the execution of commands.
+(defvar *read-only-p* nil)
+
+(defun check-writable (buffer)
+  (when *read-only-p*
+    (signal-edit-event buffer :read-only)
+    (throw 'refused nil)))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; The history.
+;;;
+;;; A step is what the user undoes at once.  It consists of the
+;;; modifications that one command makes, or that are made during
+;;; CALL-AS-STEP.  A modification outside of any step is a step of its
+;;; own.  Consecutive commands that type a word belong to one step, and
+;;; so do consecutive commands that delete characters.
+
+;;; At START, the string REMOVED was replaced by the string INSERTED.
+(defstruct (modification (:constructor make-modification
+			     (start removed inserted)))
+  start removed inserted)
+
+(defclass edit-step ()
+  (;; The most recent modification first.
+   (%modifications :initform '() :accessor modifications)
+   ;; What the point was before the step, and what it was afterwards.
+   (%before :initarg :before :reader before)
+   (%after :accessor after)
+   ;; The kind of the command that was executed.
+   (%kind :initform nil :accessor kind)))
+
+;;; When there are twice as many steps as this, only the most recent ones
+;;; are kept, and there are this many of them.
+(defparameter *history-length* 1000)
+
+;;; This is false while a step is undone or redone.
+(defvar *recording-p* t)
+
+(defun forget-history (buffer)
+  (setf (undo-steps buffer) '()
+	(undo-count buffer) 0
+	(redo-steps buffer) '())
+  nil)
+
+(defun note-modification (buffer start removed inserted)
+  (when *recording-p*
+    (push (make-modification start removed inserted)
+	  (modifications (open-step buffer)))))
+
+(defun whitespace-p (char)
+  (member char '(#\Space #\Tab #\Newline)))
+
+;;; Return true if STEP, which consists of typing, starts a new word
+;;; after what was typed in PREVIOUS.
+(defun new-word-p (step previous)
+  (let ((old (modification-inserted (first (modifications previous))))
+	(new (modification-inserted (first (last (modifications step))))))
+    (and (plusp (length old))
+	 (plusp (length new))
+	 (whitespace-p (char old (1- (length old))))
+	 (not (whitespace-p (char new 0))))))
+
+(defun continues-p (buffer step)
+  (let ((previous (first (undo-steps buffer)))
+	(kind (kind step)))
+    (and (member kind '(:insert :delete))
+	 (eq (previous-command-kind buffer) kind)
+	 (not (null previous))
+	 (eq (kind previous) kind)
+	 (null (redo-steps buffer))
+	 (not (and (eq kind :insert) (new-word-p step previous))))))
+
+(defun push-step (buffer step)
+  (push step (undo-steps buffer))
+  (when (> (incf (undo-count buffer)) (* 2 *history-length*))
+    (setf (undo-steps buffer)
+	  (subseq (undo-steps buffer) 0 *history-length*))
+    (setf (undo-count buffer) *history-length*)))
+
+(defun close-step (buffer step amend-p)
+  (unless (null (modifications step))
+    (let ((previous (first (undo-steps buffer))))
+      (cond ((if amend-p
+		 (not (null previous))
+		 (continues-p buffer step))
+	     (setf (modifications previous)
+		   (append (modifications step) (modifications previous)))
+	     (setf (after previous) (copy-position (point buffer))))
+	    (t
+	     (setf (after step) (copy-position (point buffer)))
+	     (push-step buffer step))))
+    (setf (redo-steps buffer) '())))
+
+;;; Call FUNCTION, and make the modifications of BUFFER that it makes a
+;;; single step.  If there already is a step that is not finished, they
+;;; belong to that one.  If AMEND-P is true, they belong to the most
+;;; recent step.
+(defun call-as-step (function buffer &key amend-p)
+  (if (not (null (open-step buffer)))
+      (funcall function)
+      (let ((step (make-instance 'edit-step
+		    :before (copy-position (point buffer)))))
+	(setf (open-step buffer) step)
+	(unwind-protect (funcall function)
+	  (setf (open-step buffer) nil)
+	  (close-step buffer step amend-p)))))
+
+(defun position-after-string (start string)
+  (let ((newline (position #\Newline string :from-end t)))
+    (if (null newline)
+	(cons (line start) (+ (column start) (length string)))
+	(cons (+ (line start) (count #\Newline string))
+	      (- (length string) newline 1)))))
+
+(defun exchange-strings (buffer start old new)
+  (delete-region buffer start (position-after-string start old))
+  (insert buffer start new))
+
+;;; The caller has made sure that there is a step.
+(defun undo-step (buffer)
+  (check-writable buffer)
+  (let ((step (pop (undo-steps buffer)))
+	(*recording-p* nil))
+    (decf (undo-count buffer))
+    (loop for modification in (modifications step)
+	  do (exchange-strings buffer
+			       (modification-start modification)
+			       (modification-inserted modification)
+			       (modification-removed modification)))
+    (move-mark buffer (point buffer) (before step))
+    (push step (redo-steps buffer))))
+
+(defun redo-step (buffer)
+  (check-writable buffer)
+  (let ((step (pop (redo-steps buffer)))
+	(*recording-p* nil))
+    (loop for modification in (reverse (modifications step))
+	  do (exchange-strings buffer
+			       (modification-start modification)
+			       (modification-removed modification)
+			       (modification-inserted modification)))
+    (move-mark buffer (point buffer) (after step))
+    (push-step buffer step)))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -218,30 +424,47 @@
 (defun line-suffix (buffer position)
   (subseq (buffer-line buffer (line position)) (column position)))
 
+;;; Return STRING without any newline.  Those at either end are dropped,
+;;; and the ones in between are replaced by a space, which is a single
+;;; one if there are several newlines in a row.
+(defun one-line (string)
+  (if (null (position #\Newline string))
+      string
+      (format nil "~{~a~^ ~}"
+	      (remove "" (split-lines string) :test #'string=))))
+
 ;;; Insert STRING at POSITION.
 (defun insert (buffer position string)
   (check-position buffer position)
+  (when (one-line-p buffer)
+    (setf string (one-line string)))
   (unless (zerop (length string))
-    (let* ((position (copy-position position))
-	   (new-lines (split-lines string))
-	   (added (1- (length new-lines)))
-	   (end-column (+ (if (zerop added) (column position) 0)
-			  (length (first (last new-lines)))))
-	   (prefix (line-prefix buffer position))
-	   (suffix (line-suffix buffer position)))
-      (setf (first new-lines)
-	    (concatenate 'string prefix (first new-lines)))
-      (setf (first (last new-lines))
-	    (concatenate 'string (first (last new-lines)) suffix))
-      (replace-lines buffer (line position) (1+ (line position)) new-lines)
-      (loop for mark in (marks buffer)
-	    do (when (or (position< position mark)
-			 (and (position= position mark)
-			      (eq (sticky mark) :right)))
-		 (when (= (mark-line mark) (line position))
-		   (incf (mark-column mark) (- end-column (column position))))
-		 (incf (mark-line mark) added)))))
+    (check-writable buffer)
+    (with-edit-step (buffer)
+      (insert-characters buffer position string)))
   nil)
+
+(defun insert-characters (buffer position string)
+  (let* ((position (copy-position position))
+	 (new-lines (split-lines string))
+	 (added (1- (length new-lines)))
+	 (end-column (+ (if (zerop added) (column position) 0)
+			(length (first (last new-lines)))))
+	 (prefix (line-prefix buffer position))
+	 (suffix (line-suffix buffer position)))
+    (note-modification buffer position "" string)
+    (setf (first new-lines)
+	  (concatenate 'string prefix (first new-lines)))
+    (setf (first (last new-lines))
+	  (concatenate 'string (first (last new-lines)) suffix))
+    (replace-lines buffer (line position) (1+ (line position)) new-lines)
+    (loop for mark in (marks buffer)
+	  do (when (or (position< position mark)
+		       (and (position= position mark)
+			    (eq (sticky mark) :right)))
+	       (when (= (mark-line mark) (line position))
+		 (incf (mark-column mark) (- end-column (column position))))
+	       (incf (mark-line mark) added)))))
 
 ;;; Delete the text between two positions, which can be in any order.
 (defun delete-region (buffer position1 position2)
@@ -249,18 +472,24 @@
   (check-position buffer position2)
   (multiple-value-bind (start end) (order-positions position1 position2)
     (unless (position= start end)
-      (replace-lines buffer (line start) (1+ (line end))
-		     (list (concatenate 'string
-					(line-prefix buffer start)
-					(line-suffix buffer end))))
-      (loop for mark in (marks buffer)
-	    do (cond ((not (position< start mark))
-		      nil)
-		     ((position< mark end)
-		      (move-mark buffer mark start))
-		     (t
-		      (when (= (mark-line mark) (line end))
-			(incf (mark-column mark)
-			      (- (column start) (column end))))
-		      (decf (mark-line mark) (- (line end) (line start))))))))
+      (check-writable buffer)
+      (with-edit-step (buffer)
+	(delete-characters-between buffer start end))))
   nil)
+
+(defun delete-characters-between (buffer start end)
+  (note-modification buffer start (region-string buffer start end) "")
+  (replace-lines buffer (line start) (1+ (line end))
+		 (list (concatenate 'string
+				    (line-prefix buffer start)
+				    (line-suffix buffer end))))
+  (loop for mark in (marks buffer)
+	do (cond ((not (position< start mark))
+		  nil)
+		 ((position< mark end)
+		  (move-mark buffer mark start))
+		 (t
+		  (when (= (mark-line mark) (line end))
+		    (incf (mark-column mark)
+			  (- (column start) (column end))))
+		  (decf (mark-line mark) (- (line end) (line start)))))))

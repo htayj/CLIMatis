@@ -182,6 +182,27 @@
 (define-sdl-function sdl-set-cursor "SDL_SetCursor" sdl-bool (cursor :pointer))
 (define-sdl-function sdl-get-cursor "SDL_GetCursor" :pointer)
 
+(define-sdl-function sdl-start-text-input "SDL_StartTextInput" sdl-bool
+  (window :pointer))
+(define-sdl-function sdl-start-text-input-with-properties
+    "SDL_StartTextInputWithProperties" sdl-bool
+  (window :pointer) (properties :uint32))
+(define-sdl-function sdl-stop-text-input "SDL_StopTextInput" sdl-bool
+  (window :pointer))
+(define-sdl-function sdl-text-input-active "SDL_TextInputActive" sdl-bool
+  (window :pointer))
+(define-sdl-function sdl-set-text-input-area "SDL_SetTextInputArea" sdl-bool
+  (window :pointer) (rectangle :pointer) (cursor :int))
+(define-sdl-function sdl-get-text-input-area "SDL_GetTextInputArea" sdl-bool
+  (window :pointer) (rectangle :pointer) (cursor :pointer))
+(define-sdl-function sdl-clear-composition "SDL_ClearComposition" sdl-bool
+  (window :pointer))
+(define-sdl-function sdl-create-properties "SDL_CreateProperties" :uint32)
+(define-sdl-function sdl-set-number-property "SDL_SetNumberProperty" sdl-bool
+  (properties :uint32) (name :string) (value :int64))
+(define-sdl-function sdl-destroy-properties "SDL_DestroyProperties" :void
+  (properties :uint32))
+
 (define-sdl-function sdl-free "SDL_free" :void (memory :pointer))
 (define-sdl-function sdl-get-clipboard-text "SDL_GetClipboardText" :pointer)
 (define-sdl-function sdl-set-clipboard-text "SDL_SetClipboardText" sdl-bool

@@ -78,6 +78,8 @@ processor.
 | `modal`    | nothing behind a modal zone reacts, and drags are cancelled; the answers of `notify-user`; the documentation pane |
 | `text`     | text is measured the way it is painted, and no ink is clipped            |
 | `edit`     | the editing core equals a model that is a string and two indices        |
+| `fields`   | text fields against a model, operated by keys, the pointer, the clipboard, text events and updates |
+| `editors`  | the same for text editors, and which zones stay when lines change       |
 | `transcript` | an output stream makes the lines, characters and pixels of a model    |
 | `buffers`  | what the compositor has is not written to, and the last pixels win, against a model |
 | `paragraph` | lines, pixels and positions of wrapped text against a naive breaker     |

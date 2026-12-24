@@ -108,7 +108,8 @@
     (clim3:focus-gained zone)))
 
 (defun set-focus (entry zone)
-  (unless (eq zone (focused-zone entry))
+  (unless (or (eq zone (focused-zone entry))
+	      (and (not (null zone)) (not (clim3:accepts-focus-p zone))))
     (lose-focus entry)
     ;; FOCUS-LOST can give the focus to some zone, or remove ZONE.
     (when (and (not (null zone))
@@ -119,7 +120,8 @@
 (defun next-focused-zone (entry ancestors)
   (find-if (lambda (ancestor)
 	     (and (typep ancestor 'clim3:focusable)
-		  (attached-p entry ancestor)))
+		  (attached-p entry ancestor)
+		  (clim3:accepts-focus-p ancestor)))
 	   ancestors))
 
 ;;; If a zone that is to get the focus back has been removed, find another
@@ -196,10 +198,11 @@
 			     (or (null (first suspended))
 				 (inside-p (first suspended) zone)))
 			   (suspended-focuses entry)))))
-	(if (null suspended)
-	    (set-focus entry zone)
-	    (setf (second suspended) zone
-		  (third suspended) (ancestors zone))))))
+	(cond ((null suspended)
+	       (set-focus entry zone))
+	      ((clim3:accepts-focus-p zone)
+	       (setf (second suspended) zone
+		     (third suspended) (ancestors zone)))))))
   zone)
 
 ;;; Return the zones that keys are for.
@@ -407,6 +410,38 @@
 	(setf (shown-cursor port) (cons (zone entry) cursor))
 	(clim3-ext:set-cursor port (zone entry) cursor)))))
 
+;;; Return the last two arguments for SET-TEXT-INPUT.
+(defun wanted-text-input (entry)
+  (let* ((zone (clim3-ext:focused-zone (port entry) (zone entry)))
+	 (kind (if (or (null zone) (not (reachable-p entry zone)))
+		   nil
+		   (clim3:accepts-text-p zone))))
+    (if (null kind)
+	(list nil nil)
+	(multiple-value-bind (root zone-hpos zone-vpos scale)
+	    (clim3-ext:root-zone zone)
+	  (declare (ignore root))
+	  (multiple-value-bind (hpos vpos width height)
+	      (clim3-ext:with-scale-of (zone)
+		(clim3:text-cursor-area zone))
+	    (flet ((covering (start position size)
+		     (let ((position (+ start (* scale position))))
+		       (values (floor position)
+			       (- (ceiling (+ position (* scale size)))
+				  (floor position))))))
+	      (multiple-value-bind (hpos width) (covering zone-hpos hpos width)
+		(multiple-value-bind (vpos height)
+		    (covering zone-vpos vpos height)
+		  (list kind (list hpos vpos width height))))))))))
+
+(defun refresh-text-input (entry)
+  (when (member entry (zone-entries (port entry)) :test #'eq)
+    (let ((wanted (wanted-text-input entry)))
+      (unless (equal wanted (text-input entry))
+	(setf (text-input entry) wanted)
+	(destructuring-bind (kind area) wanted
+	  (clim3-ext:set-text-input (port entry) (zone entry) kind area))))))
+
 ;;; Make sure that the zones that have been told that the pointer is
 ;;; inside them are the ones that the pointer is in right now.  Zones
 ;;; are left innermost zone first, and they are entered outermost zone
@@ -440,6 +475,7 @@
 	(setf changed-p t))
       (when (valid-p)
 	(refresh-cursor entry))
+      (refresh-text-input entry)
       changed-p)))
 
 (defmethod clim3-ext:refresh-pointer ((port framebuffer-port))
@@ -624,11 +660,46 @@
 		     (port entry) key-code modifiers)
 	 initargs))
 
-(defun handle-key-press (entry key-code modifiers &key repeat-p)
-  (unless (offer-key-event
-	   entry (make-key-event entry 'clim3:key-press-event
-				 key-code modifiers :repeat-p repeat-p))
-    (clim3:handle-key-press clim3:*key-handler* key-code modifiers)))
+;;; Return true if KEYSTROKE stands for the character in it and nothing
+;;; else.
+(defun text-keystroke-p (keystroke)
+  (and (characterp (first keystroke))
+       (graphic-char-p (first keystroke))
+       (subsetp (rest keystroke) '(:shift :lock))))
+
+;;; If TEXT-FOLLOWS-P is true, then the backend also calls
+;;; HANDLE-TEXT-INPUT if the key gives any text, so that the key press is
+;;; not needed for that.
+(defun handle-key-press (entry key-code modifiers &key repeat-p text-follows-p)
+  (let ((event (make-key-event entry 'clim3:key-press-event
+			       key-code modifiers :repeat-p repeat-p)))
+    (unless (or (and text-follows-p
+		     (text-keystroke-p (clim3:event-keystroke event)))
+		(offer-key-event entry event))
+      (clim3:handle-key-press clim3:*key-handler* key-code modifiers))))
+
+;;; A window without the layer that gets the input accepts no text.
+(defun offer-text-event (entry event)
+  (if (nth-value 1 (input-layer entry))
+      nil
+      (offer-event entry (focus-path entry) event)))
+
+;;; The backend can be a little late to notice that text is no longer
+;;; wanted.  If no zone accepts TEXT, then its characters are what the keys
+;;; would have been.  A backend that calls this function uses the code of a
+;;; character as its key code.
+(defun handle-text-input (entry text)
+  (unless (offer-text-event entry
+			    (make-instance 'clim3:text-input-event
+			      :window (zone entry) :text text))
+    (loop for char across text
+	  do (when (member entry (zone-entries (port entry)) :test #'eq)
+	       (handle-key-press entry (char-code char) 0)))))
+
+(defun handle-composition (entry text cursor)
+  (offer-text-event entry
+		    (make-instance 'clim3:composition-event
+		      :window (zone entry) :text text :cursor cursor)))
 
 (defun handle-key-release (entry key-code modifiers)
   (unless (offer-key-event
@@ -638,14 +709,20 @@
 
 ;;; Another window gets the releases of the buttons that are still down.
 (defun handle-focus-out (entry)
+  (setf (keyboard-p entry) nil)
   (setf (buttons entry) '())
   (end-capture entry)
   (offer-event entry (focus-path entry)
 	       (make-instance 'clim3:focus-out-event :window (zone entry))))
 
 (defun handle-focus-in (entry)
+  (setf (keyboard-p entry) t)
   (offer-event entry (focus-path entry)
 	       (make-instance 'clim3:focus-in-event :window (zone entry))))
+
+(defmethod clim3-ext:window-focused-p ((port framebuffer-port) root)
+  (let ((entry (find-zone-entry port root)))
+    (and (not (null entry)) (keyboard-p entry))))
 
 ;;; WIDTH and HEIGHT are in pixels, and the event has the size in units.  A
 ;;; window that is moved to another display can get another size and another

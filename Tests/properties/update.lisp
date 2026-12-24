@@ -320,6 +320,18 @@ which has no element if ARITY is :NONE and any number if it is :ANY."
    :orientation (if (< v 4) :horizontal :vertical)))
 (define-update-kind :pointer-documentation-pane :none (v)
   (clim3:pointer-documentation-pane :default (update-word (mod v 4))))
+(define-update-kind :text-field :none (v)
+  (clim3-gadgets:text-field :value (update-word v) :prompt (update-word v)
+                            :columns (+ 3 v) :hidden-p (= v 3)
+                            :editable-p (/= v 2) :enabled-p (/= v 4)
+                            :wrong-range (if (oddp v) (cons 0 (min v 2)) nil)
+                            :on-change (teller :text-field v)))
+(define-update-kind :text-editor :none (v)
+  (clim3-gadgets:text-editor :value (format nil "~a~%~a" (update-word v) v)
+                             :columns (+ 3 v) :rows (1+ (mod v 3))
+                             :wrong-range (if (oddp v) (cons 0 (min v 2)) nil)
+                             :editable-p (/= v 2) :enabled-p (/= v 4)
+                             :on-change (teller :text-editor v)))
 (define-update-kind :scroller :one (v children)
   (clim3-gadgets:scroller (update-pair (list (update-scrollee children))) :horizontal (evenp v)))
 (define-update-kind :plain-scrollbars :one (v children)
@@ -546,6 +558,7 @@ for its number and the node."
     clim3-layout::leaf clim3-layout::2-node clim3-layout::3-node clim3-layout::tree
     clim3-text::row clim3-demo-shapes::canvas
     clim3-gadgets::part clim3-gadgets::decorated clim3-gadgets::box
+    clim3-gadgets:text-control
     clim3-gadgets:choice clim3-gadgets:selection-mark clim3-gadgets:slider
     clim3-gadgets-default::bar clim3-gadgets-default::ditch
     clim3-gadgets-default::mark

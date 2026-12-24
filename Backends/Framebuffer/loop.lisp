@@ -69,9 +69,14 @@
 	   (handle-scroll
 	    entry dx dy modifiers :hsteps hsteps :vsteps vsteps)))
 	(:key-press
-	 (destructuring-bind (key modifiers &key repeat-p) arguments
-	   (handle-key-press
-	    entry key modifiers :repeat-p repeat-p)))
+	 (destructuring-bind (key modifiers &rest options) arguments
+	   (apply #'handle-key-press entry key modifiers options)))
+	(:text
+	 (destructuring-bind (text) arguments
+	   (handle-text-input entry text)))
+	(:composition
+	 (destructuring-bind (text cursor) arguments
+	   (handle-composition entry text cursor)))
 	(:key-release
 	 (destructuring-bind (key modifiers) arguments
 	   (handle-key-release entry key modifiers)))
