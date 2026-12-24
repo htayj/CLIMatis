@@ -132,3 +132,11 @@
 (define-regression sensitivity.follows-the-context.nested
   sensitivity.follows-the-context
   (:gem 1 (:gem 1 (:gem "a" (:empty)))) ((:move 5 5) (:context integer) (:click)))
+
+(define-regression focus.stays-in-the-window.zone-is-removed
+  focus.stays-in-the-window
+  ((:field t (:hbox ((:field nil (:empty)) (:field t (:empty))))) (:empty))
+  ((nil (:focus 1)) (nil (:key)) (nil (:clear 1)) (nil (:tab))))
+
+(define-regression focus.survives-exits.pin-1
+  focus.survives-exits (:field t (:empty)) ((0 0 nil)))

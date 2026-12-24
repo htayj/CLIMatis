@@ -30,6 +30,7 @@ desktop.
 | `render`   | the pixels equal those of a naive reference renderer                   |
 | `pointer`  | `enter`, `leave` and events agree with a reference path of zones       |
 | `sensitivity` | what is highlighted and what a click gives, as the context changes     |
+| `focus`    | which zone has the focus, and which zones are offered a key             |
 | `stateful` | random sequences of input, resizing, zone changes, closing, connecting |
 | `sdl`      | real windows: the pixels SDL draws, resizing, input order, no leaks    |
 

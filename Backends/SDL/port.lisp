@@ -115,6 +115,8 @@
 		  entry hpos vpos modifiers)))
 	(:leave
 	 (clim3-framebuffer:handle-pointer-leave entry))
+	(:focus-in
+	 (clim3-framebuffer:handle-focus-in entry))
 	(:focus-out
 	 (clim3-framebuffer:handle-focus-out entry))
 	(:resize
@@ -222,6 +224,7 @@
 	      (:key-press +event-key-down+)
 	      (:key-release +event-key-up+)
 	      (:leave +event-window-mouse-leave+)
+	      (:focus-in +event-window-focus-gained+)
 	      (:focus-out +event-window-focus-lost+)
 	      (:exposed +event-window-exposed+)
 	      (:close +event-window-close-requested+)))
@@ -248,7 +251,7 @@
 	       (cffi:mem-ref event :uint16 32) modifiers
 	       (cffi:mem-ref event :uint8 36) (if (eq kind :key-press) 1 0)
 	       (cffi:mem-ref event :uint8 37) (if repeat-p 1 0)))
-	((:leave :focus-out :exposed :close)
+	((:leave :focus-in :focus-out :exposed :close)
 	 nil))
       (unless (sdl-push-event event)
 	(sdl-failure "SDL_PushEvent")))))

@@ -73,6 +73,12 @@
   ((%width :initarg :width :reader clim3:event-width)
    (%height :initarg :height :reader clim3:event-height)))
 
+;;; The window gets the keyboard, or it no longer has it.  These events
+;;; are offered to the same zones as the ones of the keyboard.
+(defclass clim3:focus-in-event (clim3:window-event) ())
+
+(defclass clim3:focus-out-event (clim3:window-event) ())
+
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
 ;;; Generic function HANDLE-EVENT.

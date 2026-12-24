@@ -274,6 +274,9 @@
 			      (:leave-notify
 			       (window)
 			       `(:leave-notify ,window))
+			      (:focus-in
+			       (window)
+			       `(:focus-in ,window))
 			      (:focus-out
 			       (window)
 			       `(:focus-out ,window))
@@ -303,6 +306,8 @@
 			     (case (car event)
 			       (:leave-notify
 				(clim3-framebuffer:handle-pointer-leave entry))
+			       (:focus-in
+				(clim3-framebuffer:handle-focus-in entry))
 			       (:focus-out
 				(clim3-framebuffer:handle-focus-out entry))
 			       ((:button-press :button-release)
@@ -324,6 +329,7 @@
 			       (:button-release
 				(destructuring-bind (code state) (cddr event)
 				  (handle-button-release entry code state)))
-			       ((:exposure :enter-notify :leave-notify :focus-out)
+			       ((:exposure :enter-notify :leave-notify
+				:focus-in :focus-out)
 				nil))
 			     (update entry))))))))))

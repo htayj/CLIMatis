@@ -59,6 +59,10 @@
    #:window-event
    #:resize-event #:event-width #:event-height
    #:capture-lost-event
+   #:focus-in-event #:focus-out-event
+   #:focusable #:focus #:focused-zone
+   #:focus-gained #:focus-lost
+   #:focus-next #:focus-previous
    #:captured-zone #:release-capture
    #:handle-event
    #:event-position
@@ -158,6 +162,7 @@
    #:attentive-p
    #:find-sensitive-zone
    #:refresh-pointer
+   #:focused-zone
    #:map-over-zones-at-position
    #:root-zone
    #:notify-child-position-changed

@@ -159,3 +159,25 @@
                  (member (clim3-framebuffer::highlighted-zone entry)
                          (clim3-framebuffer::entered-zones entry)))
       (call-original entry))))
+
+(define-planted-defect focus.stays-on-a-removed-zone
+    (:suite :clim3.properties.focus :function clim3-framebuffer::refresh-focus)
+  (lambda (entry)
+    (declare (ignore entry))
+    nil))
+
+(define-planted-defect focus.is-recorded-too-late
+    (:suite :clim3.properties.focus :function clim3-framebuffer::set-focus)
+  (lambda (entry zone)
+    (let ((previous (clim3-framebuffer::focused-zone entry)))
+      (unless (eq zone previous)
+        (when previous (clim3:focus-lost previous))
+        (when zone (clim3:focus-gained zone))
+        (setf (clim3-framebuffer::focus-ancestors entry)
+              (and zone (clim3-framebuffer::ancestors zone))
+              (clim3-framebuffer::focused-zone entry) zone)))))
+
+(define-planted-defect focus.ancestors-are-not-asked
+    (:suite :clim3.properties.focus :function clim3-framebuffer::focus-path)
+  (lambda (entry)
+    (list (first (call-original entry)))))

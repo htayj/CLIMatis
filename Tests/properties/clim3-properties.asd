@@ -19,6 +19,7 @@
    (:file "render")
    (:file "pointer")
    (:file "sensitivity")
+   (:file "focus")
    (:file "stateful")
    (:file "sdl")
    (:file "defects")

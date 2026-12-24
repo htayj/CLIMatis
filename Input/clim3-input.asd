@@ -6,5 +6,6 @@
   ((:file "input-packages" :depends-on ())
    (:file "input" :depends-on ("input-packages"))
    (:file "path" :depends-on ("input-packages" "input"))
+   (:file "focus" :depends-on ("input-packages"))
    (:file "presentation" :depends-on ("input-packages" "input"))))
 

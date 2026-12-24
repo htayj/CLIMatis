@@ -41,6 +41,10 @@
    ;; The names of the modifiers and of the buttons that are down.
    (%modifiers :initform '() :accessor modifiers)
    (%buttons :initform '() :accessor buttons)
+   ;; The zone that has the focus of the keyboard, or NIL, and the zones
+   ;; that contained it when it was last seen, innermost zone first.
+   (%focused-zone :initform nil :accessor focused-zone)
+   (%focus-ancestors :initform '() :accessor focus-ancestors)
    ;; Either NIL, or the CAPTURE that is in effect or whose zone has yet
    ;; to be told that it is over.
    (%capture :initform nil :accessor capture)))
@@ -317,7 +321,8 @@
       (setf (buttons entry) '())
       (unwind-protect (end-capture entry)
 	(unwind-protect (leave-every-zone entry)
-	  (unhighlight entry)))))
+	  (unwind-protect (unhighlight entry)
+	    (set-focus entry nil))))))
   zone)
 
 ;;; The backend calls this function when the user asks for the window

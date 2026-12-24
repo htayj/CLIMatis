@@ -62,6 +62,69 @@
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
+;;; The focus of the keyboard.
+
+(defun ancestors (zone)
+  (loop for parent = (clim3-ext:parent zone) then (clim3-ext:parent parent)
+	while (clim3:zone-p parent)
+	  collect parent))
+
+(defun set-focus (entry zone)
+  (let ((previous (focused-zone entry)))
+    (unless (eq zone previous)
+      (unless (null previous)
+	(setf (focused-zone entry) nil)
+	(clim3:focus-lost previous))
+      ;; FOCUS-LOST can give the focus to some zone, or remove ZONE.
+      (when (and (not (null zone))
+		 (null (focused-zone entry))
+		 (attached-p entry zone))
+	(setf (focus-ancestors entry) (ancestors zone))
+	(setf (focused-zone entry) zone)
+	(clim3:focus-gained zone)))))
+
+;;; If the zone that has the focus has been removed, find another one.
+;;; Return true if that was the case.
+(defun refresh-focus (entry)
+  (let ((zone (focused-zone entry)))
+    (cond ((null zone)
+	   nil)
+	  ((attached-p entry zone)
+	   (setf (focus-ancestors entry) (ancestors zone))
+	   nil)
+	  (t
+	   (set-focus entry
+		      (find-if (lambda (ancestor)
+				 (and (typep ancestor 'clim3:focusable)
+				      (attached-p entry ancestor)))
+			       (focus-ancestors entry)))
+	   t))))
+
+(defmethod clim3-ext:focused-zone ((port framebuffer-port) root)
+  (let* ((entry (find-zone-entry port root))
+	 (zone (if (null entry) nil (focused-zone entry))))
+    (if (and (not (null zone)) (attached-p entry zone))
+	zone
+	nil)))
+
+(defmethod (setf clim3-ext:focused-zone)
+    (zone (port framebuffer-port) root)
+  (let ((entry (find-zone-entry port root)))
+    (unless (null entry)
+      (refresh-focus entry)
+      (set-focus entry zone)))
+  zone)
+
+;;; Return the zones that keys are for.
+(defun focus-path (entry)
+  (refresh-focus entry)
+  (let ((zone (focused-zone entry)))
+    (if (null zone)
+	(list (zone entry))
+	(cons zone (ancestors zone)))))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
 ;;; Capture.
 
 (defclass capture ()
@@ -132,9 +195,7 @@
     path))
 
 (defun ancestor-p (zone other)
-  (loop for parent = (clim3-ext:parent other) then (clim3-ext:parent parent)
-	while (clim3:zone-p parent)
-	  thereis (eq parent zone)))
+  (member zone (ancestors other) :test #'eq))
 
 (defun zones-to-enter (entry)
   (let* ((path (path-at-pointer entry))
@@ -180,7 +241,8 @@
 ;;; first.  This function must be called whenever the pointer or the
 ;;; zones might have moved.  Return true if some zone was told anything.
 (defun refresh-entry (entry)
-  (let* ((changed-p (finish-capture entry))
+  (let* ((focus-changed-p (refresh-focus entry))
+	 (changed-p (or (finish-capture entry) focus-changed-p))
 	 (position (pointer-position entry))
 	 (path (zones-to-enter entry)))
     ;; The functions LEAVE and ENTER can run the event loop, or
@@ -331,10 +393,24 @@
 ;;;
 ;;; Events of the keyboard and of the window.
 
+;;; Move the focus if EVENT is a press of the tab key.  Return true if
+;;; there is a zone that has the focus as a result.
+(defun handle-tab (entry event)
+  (let ((keystroke (if (typep event 'clim3:key-press-event)
+		       (clim3:event-keystroke event)
+		       nil)))
+    (cond ((equal keystroke '(#\Tab))
+	   (clim3:focus-next (zone entry)))
+	  ((equal keystroke '(#\Tab :shift))
+	   (clim3:focus-previous (zone entry)))
+	  (t
+	   nil))))
+
 ;;; Offer EVENT to the zones that keys are for, and then to the
 ;;; application.  Return true if one of them accepted it.
 (defun offer-key-event (entry event)
-  (or (not (null (offer-event entry (list (zone entry)) event)))
+  (or (not (null (offer-event entry (focus-path entry) event)))
+      (not (null (handle-tab entry event)))
       (and (boundp 'clim3:*application*)
 	   (clim3:handle-event (symbol-value 'clim3:*application*) event))))
 
@@ -360,7 +436,13 @@
 ;;; Another window gets the releases of the buttons that are still down.
 (defun handle-focus-out (entry)
   (setf (buttons entry) '())
-  (end-capture entry))
+  (end-capture entry)
+  (offer-event entry (focus-path entry)
+	       (make-instance 'clim3:focus-out-event :window (zone entry))))
+
+(defun handle-focus-in (entry)
+  (offer-event entry (focus-path entry)
+	       (make-instance 'clim3:focus-in-event :window (zone entry))))
 
 (defun handle-resize (entry width height)
   (setf (width entry) width
