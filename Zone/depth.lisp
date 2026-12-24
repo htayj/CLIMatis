@@ -155,7 +155,8 @@
 ;;; such as the BBOARD zone and the PILE zone. 
 ;;;
 ;;; It supplies a slot containing a vector of the children, ordered by
-;;; depth.
+;;; depth.  Of the children with the same depth, the one that the client
+;;; gave first is on top.
 ;;;
 ;;; When an instance of this zone receives notification that the depth
 ;;; of some child has changed, then it sets the slot to NIL,
@@ -193,7 +194,8 @@
       (clim3-ext:map-over-children (lambda (child) (push child children))
 				   zone)
       (setf (depth-ordered-children zone)
-	    (sort (coerce children 'vector) #'< :key #'clim3:depth)))))
+	    (stable-sort (coerce (nreverse children) 'vector) #'<
+			 :key #'clim3:depth)))))
 
 (defmethod clim3-ext:map-over-children-top-to-bottom :before
     (function (zone clim3-ext:child-depth-significant-mixin))

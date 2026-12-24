@@ -571,7 +571,8 @@ for its number and the node."
     clim3-gadgets::strip
     clim3-gadgets::menu-layer clim3-gadgets::bar-layer
     clim3-gadgets::menu-panel clim3-gadgets::menu-entry
-    clim3-gadgets::submenu-mark clim3-application::column))
+    clim3-gadgets::submenu-mark clim3-application::column
+    clim3-application::return-mark))
 
 (defun zone-classes-of-the-library ()
   (let ((classes '()))
@@ -1155,6 +1156,34 @@ is a list of a number and a variant."
         (holds (= (length warnings) (if expected-p 1 0)))
         (when warnings
           (holds (eq (clim3:zone (first warnings)) (clim3:children holder))))))))
+
+;;; What a zone has computed, and what only that zone can have, is no state that
+;;; could end up in the wrong place.
+
+(defproperty update.unused-zones-can-change-places
+    ((descriptor (gen-update-zone 2)) (alike-p (gen-boolean)))
+    (:suite :clim3.properties.update)
+  (with-update-window (holder entry)
+    (flet ((show (moved-p)
+             (destructuring-bind (name variant key &rest children) descriptor
+               (declare (ignore key))
+               (flet ((make (variant)
+                        (build-update (list* name variant nil children))))
+                 (handler-bind ((clim3:missing-key #'fail-for-missing-key))
+                   (clim3:update holder
+                                 (cond ((and alike-p moved-p)
+                                        (clim3:vbox* (make (mod (1+ variant) 6))
+                                                     (make variant)))
+                                       (alike-p
+                                        (clim3:vbox* (make variant)))
+                                       (moved-p
+                                        (clim3:vbox* (clim3:brick 1 1) (make variant)))
+                                       (t
+                                        (clim3:vbox* (make variant)
+                                                     (clim3:brick 1 1))))))))
+             (clim3-framebuffer:update-entry entry)))
+      (show nil)
+      (show t))))
 
 ;;; The pointer rests somewhere. What it is on is highlighted in the same way as
 ;;; in a new window, and the highlight is gone when it leaves.

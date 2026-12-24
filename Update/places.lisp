@@ -6,20 +6,24 @@
 ;;;
 ;;; When a list of zones without keys is reordered, or when one is added
 ;;; or removed in the middle, then each zone keeps its place, and the
-;;; state of a zone ends up at what is now in that place.  This warning is
+;;; state of a zone ends up at what is now in that place, or it is lost if
+;;; that is a zone of another class or nothing at all.  This warning is
 ;;; signaled by an update that finds that this is about to happen.  There
 ;;; is one warning for each zone with such children.  No zone has been
 ;;; changed yet when it is signaled.
 
 (define-condition clim3:missing-key (warning)
   ((%zone :initarg :zone :reader clim3:zone)
-   (%child :initarg :child :reader clim3:child))
+   (%child :initarg :child :reader clim3:child)
+   ;; True if no new zone takes the place of the child and has its state.
+   (%lost-p :initarg :lost-p :initform nil :reader lost-p))
   (:report (lambda (condition stream)
 	     (format stream "The children of ~s have changed places, but ~s,~@
-			     which has some state, stays where it was, because~@
+			     which has some state, ~:[stays where it was~;~
+			     is not used again and its state is lost~], because~@
 			     it has no key.  See the function ~s."
 		     (clim3:zone condition) (clim3:child condition)
-		     'clim3:keyed))))
+		     (lost-p condition) 'clim3:keyed))))
 
 ;;; Return true if OLD has some state that NEW, a new zone of the same
 ;;; class, does not have.  The children do not count.
@@ -84,7 +88,8 @@
 
 ;;; Each element of SUSPECTS is a pair of a child of ZONE, and the new zone
 ;;; that corresponds to it, or NIL.  Neither of them has a key, and they
-;;; look different.  If one of the other NEW-ZONES looks like the child,
+;;; look different.  They can have different classes, and then the child
+;;; does not stay.  If one of the other NEW-ZONES looks like the child,
 ;;; then that is where the child belongs.
 (defun check-places (suspects new-zones zone)
   (unless (or (null suspects) *held* (marked-p zone +warned+))
@@ -95,8 +100,10 @@
       (loop with count = 0
 	    for (child . partner) in suspects
 	    for alike = (gethash (class-of child) candidates)
-	    do (when (and (not (null (if (null partner) alike (rest alike))))
-			  (state-inside-p child (or partner (first alike))))
+	    for stays-p = (eq (class-of child) (class-of partner))
+	    do (when (and (not (null (if stays-p (rest alike) alike)))
+			  (state-inside-p child
+					  (if stays-p partner (first alike))))
 		 (when (> (incf count) *suspect-limit*)
 		   (return))
 		 (when (some (lambda (new)
@@ -104,5 +111,6 @@
 				    (same-description-p child new)))
 			     alike)
 		   (setf (marked-p zone +warned+) t)
-		   (warn 'clim3:missing-key :zone zone :child child)
+		   (warn 'clim3:missing-key
+			 :zone zone :child child :lost-p (not stays-p))
 		   (return)))))))

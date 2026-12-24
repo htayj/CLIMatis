@@ -1085,3 +1085,63 @@ COLUMN, and return it."
                  (check))))
     (dolist (root roots)
       (clim3:disconnect root port))))
+
+;;; A field without a key that changes places leaves what the user has done in the
+;;; wrong place, or loses it, which is worth a warning. A field that nobody has used
+;;; has nothing to lose.
+
+(defproperty fields.only-a-used-field-needs-a-key
+    ((editor-p (gen-boolean)) (wrong-p (gen-boolean))
+     (used-p (gen-boolean)) (key-p (gen-boolean))
+     (change (gen-member :insert :remove :brick :toggle)))
+    (:suite :clim3.properties.fields)
+  (let ((holder (clim3:wrap))
+        (warnings '()))
+    (with-window (entry holder 150 120)
+      (labels ((make (value)
+                 (let ((control (funcall (if editor-p
+                                             #'clim3-gadgets:text-editor
+                                             #'clim3-gadgets:text-field)
+                                         :value value
+                                         :wrong-range (if wrong-p (cons 0 1) nil))))
+                   (if key-p (clim3:keyed value control) control)))
+               (show (moved-p)
+                 (handler-bind ((clim3:missing-key
+                                  (lambda (warning)
+                                    (push (princ-to-string warning) warnings)
+                                    (muffle-warning warning))))
+                   (clim3:update
+                    holder
+                    (clim3:vbox
+                     (ecase change
+                       (:insert (if moved-p
+                                    (list (make "cd") (make "ab"))
+                                    (list (make "ab"))))
+                       (:remove (if moved-p
+                                    (list (make "ab"))
+                                    (list (make "cd") (make "ab"))))
+                       ((:brick :toggle)
+                        (let ((sibling (if (eq change :brick)
+                                           (clim3:brick 9 9)
+                                           (clim3-gadgets:toggle "a"))))
+                          (if moved-p
+                              (list sibling (make "ab"))
+                              (list (make "ab") sibling))))))))
+                 (clim3-framebuffer:update-entry entry))
+               (controls ()
+                 (zones-in 'clim3-gadgets:text-control holder)))
+        (show nil)
+        (let ((control (find "ab" (controls)
+                             :key #'clim3-gadgets:value :test #'string=)))
+          (when used-p
+            (clim3:focus control)
+            (clim3-framebuffer:handle-text-input entry "x")
+            (setf (clim3:focused-zone holder) nil))
+          (show t)
+          (classify (list change (if warnings :warning :silence)))
+          (holds (= (length warnings) (if (and used-p (not key-p)) 1 0)))
+          (when warnings
+            (holds (eq (not (null (member control (controls))))
+                       (not (null (search "stays where it was" (first warnings))))))
+            (holds (eq (null (member control (controls)))
+                       (not (null (search "is lost" (first warnings))))))))))))

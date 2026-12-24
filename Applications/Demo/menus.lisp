@@ -107,7 +107,7 @@
 	   (format nil "The document ~a can not be brought back."
 		   (name document))
 	   :title "Delete"
-	   :choices '(("Delete" . t) ("Keep" . nil)))
+	   :choices '(("Keep" . nil) ("Delete" . t)))
       (setf (documents demo) (remove document (documents demo)))
       (show-documents demo)
       (show-message (format nil "~a is gone." (name document))))))
@@ -119,7 +119,7 @@
 			Delete all of them?"
 		   (length (documents demo)))
 	   :title "Delete all"
-	   :choices '(("Delete" . t) ("Keep" . nil)))
+	   :choices '(("Keep" . nil) ("Delete" . t)))
       (setf (documents demo) '())
       (show-documents demo))))
 

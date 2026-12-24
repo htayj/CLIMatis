@@ -833,6 +833,16 @@
     (declare (ignore gestures))
     (call-original zone (clim3-ext:press-gestures))))
 
+(define-planted-defect pointing.equal-depths-have-any-order
+    (:suite :clim3.properties.pointing
+     :function clim3-zone::ensure-depth-ordered-children)
+  (lambda (zone)
+    (when (null (clim3-zone::depth-ordered-children zone))
+      (let ((children '()))
+        (clim3-ext:map-over-children (lambda (child) (push child children)) zone)
+        (setf (clim3-zone::depth-ordered-children zone)
+              (sort (coerce children 'vector) #'< :key #'clim3:depth))))))
+
 (define-planted-defect pointing.only-one-method-counts
     (:suite :clim3.properties.pointing :function clim3-framebuffer::offer-press)
   (lambda (entry zones event)
@@ -1387,6 +1397,14 @@
     (declare (ignore position))
     (call-original control)))
 
+(define-planted-defect editors.a-smaller-view-loses-the-caret
+    (:suite :clim3.properties.editors :function clim3-gadgets::note-what-is-shown)
+  (constantly nil))
+
+(define-planted-defect editors.a-smaller-view-goes-back-to-the-caret
+    (:suite :clim3.properties.editors :function clim3-gadgets::caret-in-view-p)
+  (constantly t))
+
 (define-planted-defect fields.every-update-sets-the-value
     (:suite :clim3.properties.fields :function clim3-gadgets::take-value)
   (lambda (control)
@@ -1537,3 +1555,11 @@
   (lambda (entry event)
     (clim3-framebuffer::offer-event
      entry (clim3-framebuffer::focus-path entry) event)))
+
+(define-planted-defect modal.the-frame-stays-on-the-first-button
+    (:suite :clim3.properties.modal :function clim3-application::return-button)
+  #'first)
+
+(define-planted-defect fields.typed-text-is-no-state
+    (:suite :clim3.properties.fields :function clim3-update::state-inside-p)
+  (constantly nil))
