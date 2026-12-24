@@ -173,6 +173,13 @@
        (funcall function width height)))
    width height))
 
+;;; Return false if nothing that is between the rows of pixels VSTART and
+;;; VEND would be painted right now, so that it need not be computed.
+(defgeneric rows-painted-p (port vstart vend))
+
+(defmethod rows-painted-p ((port clipping-port) vstart vend)
+  (and (< vstart *vend*) (> vend *vstart*)))
+
 ;;; Evaluate BODY in order to lay out or to paint ZONE, which is a root.
 (defmacro with-root ((zone) &body body)
   `(let ((clim3-ext:*scale* (* (clim3-ext:scale ,zone)

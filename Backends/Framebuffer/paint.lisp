@@ -83,6 +83,11 @@
 			(funcall thunk)))
 		    zone))
 
+(defmethod rows-painted-p ((port framebuffer-port) vstart vend)
+  (and (call-next-method)
+       (< vstart *damage-vend*)
+       (> vend *damage-vstart*)))
+
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
 ;;; Paint with a tile.

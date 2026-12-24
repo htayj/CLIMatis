@@ -8,7 +8,7 @@
 		#:*exact-hstart* #:*exact-vstart* #:*exact-hend* #:*exact-vend*
 		#:call-with-clipped-area #:with-entire-array
 		#:layout-visible-zones #:connected-port
-		#:edge #:call-with-pixel-area #:with-root #:covering-units
+		#:edge #:rows-painted-p #:call-with-pixel-area #:with-root #:covering-units
 		#:scale-place #:unit-position)
   (:export
    #:framebuffer-port
