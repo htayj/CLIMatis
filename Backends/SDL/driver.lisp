@@ -77,6 +77,23 @@
 
 (defvar *driver-lock* (bt:make-lock "CLIM3 SDL driver start"))
 
+;;; What the driver does right now, and since when.  The first element is
+;;; a string, or a function that some other thread wants to have called.
+(defvar *activity* '("not started" . 0))
+
+(defun note-activity (activity)
+  (setf *activity* (cons activity (get-internal-real-time))))
+
+(defun describe-activity ()
+  (destructuring-bind (activity . start) *activity*
+    (format nil "for ~,1f seconds, it has been ~a"
+	    (/ (- (get-internal-real-time) start)
+	       internal-time-units-per-second)
+	    (if (functionp activity)
+		(format nil "executing ~s"
+			(nth-value 2 (function-lambda-expression activity)))
+		activity))))
+
 ;;; The number of seconds to wait for the driver to execute a command.
 (defparameter *command-timeout* 30)
 
@@ -110,8 +127,9 @@
 		      (return "the driver thread is no longer running"))
 		     ((> waited *command-timeout*)
 		      (return (format nil "the driver thread did not answer ~
-					   within ~d seconds"
-				      *command-timeout*))))))))
+					   within ~d seconds; ~a"
+				      *command-timeout*
+				      (describe-activity)))))))))
 
 ;;; Wait for PROMISE and return its values, or signal its error.
 (defun await (promise thread)
@@ -506,6 +524,7 @@
 		 (fulfill promise '() condition))))))
 
 (defun try-to-translate-event (driver event)
+  (note-activity "translating an event")
   (handler-case (translate-event driver event)
     (sb-sys:memory-fault-error ()
       (note-broken driver))
@@ -523,6 +542,7 @@
   ;; system would otherwise report as errors.
   (sb-int:with-float-traps-masked
       (:invalid :divide-by-zero :overflow :underflow :inexact)
+    (note-activity "starting SDL")
     (handler-case (initialize-sdl driver)
       (error (condition)
 	(fulfill promise '() condition)
@@ -531,11 +551,13 @@
     (cffi:with-foreign-object (event :uint8 +event-size+)
       (loop until (driver-finished-p driver) do
 	(run-commands driver)
+	(note-activity "waiting for events")
 	;; The time limit is only there in case an event that was meant
 	;; to wake us up got lost.
 	(when (sdl-wait-event-timeout event 1000)
 	  (try-to-translate-event driver event)
 	  (translate-pending-events driver event))))
+    (note-activity "ending SDL")
     ;; This also destroys what remains of the windows.
     (unless *broken-p*
       (handler-case (sdl-quit)
@@ -573,7 +595,9 @@
 	      (unless (driver-finished-p driver)
 		(setf (driver-commands driver)
 		      (append (driver-commands driver)
-			      (list (cons (lambda () (funcall function driver))
+			      (list (cons (lambda ()
+					    (note-activity function)
+					    (funcall function driver))
 					  promise))))
 		(wake driver)
 		t))
