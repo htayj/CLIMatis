@@ -721,3 +721,9 @@
       (when entry
         (setf (clim3-framebuffer::capture entry) nil)))
     (call-original port zone client)))
+
+(define-planted-defect syntax.quoted-names-are-names
+    (:suite :clim3.properties.syntax :function clim3-presentation::parse-name)
+  (lambda (candidates buffer &optional reader)
+    (declare (ignore reader))
+    (call-original candidates buffer)))
