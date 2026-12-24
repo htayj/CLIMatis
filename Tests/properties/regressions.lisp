@@ -68,3 +68,28 @@
 
 (define-regression render.paths-stay-inside-the-clipping-region.scrolled
   render.paths-stay-inside-the-clipping-region -10 -10)
+
+(define-regression children.parents-agree-with-children.taken
+  children.parents-agree-with-children ((:set 0 (0)) (:set 1 (0)) (:set 1 (15 14))))
+
+(define-regression children.parents-agree-with-children.refused-row
+  children.parents-agree-with-children
+  ((:insert 0 3 0) (:insert 0 4 1) (:insert 0 3 0)))
+
+(define-regression children.parents-agree-with-children.refused-constructor
+  children.parents-agree-with-children ((:set 0 (9)) (:construct 0 (10))))
+
+(define-regression children.sprawls-equal-those-of-a-new-hierarchy.bboard
+  children.sprawls-equal-those-of-a-new-hierarchy ((:set 3 (5)) (:resize 1 20)))
+
+(define-regression children.staying-children-are-left-alone.same
+  children.staying-children-are-left-alone :hbox (1 2) (2 1))
+
+(define-regression children.replacing-a-row-is-cheap.pin-1
+  children.replacing-a-row-is-cheap 100 (50))
+
+(define-regression children.motion-zones-work-in-a-new-window.reconnected
+  children.motion-zones-work-in-a-new-window (:reconnect))
+
+(define-regression children.motion-zones-work-in-a-new-window.moved
+  children.motion-zones-work-in-a-new-window (:move))

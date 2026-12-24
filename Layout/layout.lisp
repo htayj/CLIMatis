@@ -406,9 +406,7 @@
      clim3-ext:changing-children-changes-both-sprawls-mixin
      clim3-ext:changing-child-position-changes-both-sprawls-mixin
      clim3-ext:child-depth-significant-mixin)
-  ()
-  (:default-initargs :vsprawl (clim3-sprawl:sprawl 0 0 nil)
-		     :hsprawl (clim3-sprawl:sprawl 0 0 nil)))
+  ())
 
 (defmethod clim3-ext:compute-hsprawl ((zone clim3:bboard))
   (clim3-ext:map-over-children #'clim3-ext:ensure-hsprawl-valid zone)

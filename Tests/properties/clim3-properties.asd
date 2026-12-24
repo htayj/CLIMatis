@@ -12,6 +12,7 @@
    (:file "test-port")
    (:file "zones")
    (:file "sprawl")
+   (:file "children")
    (:file "mailbox")
    (:file "keys")
    (:file "render")

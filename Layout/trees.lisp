@@ -370,11 +370,19 @@
 
 (defgeneric clim3:offset (zone))
 
+;;; An insertion takes the tree apart, so we must check ZONE first.  The
+;;; 2-3-tree checks the position before it changes anything.
 (defmethod clim3:insert-zone ((tree tree) zone position)
+  (unless (clim3:zone-p zone)
+    (error "A new child must be a zone: ~s" zone))
+  (unless (null (clim3-ext:parent zone))
+    (error "Attempt to connect the zone ~s, which is already connected." zone))
   (2-3-tree:insert tree zone position))
 
 (defmethod clim3:delete-zone ((tree tree) position)
-  (2-3-tree:delete tree position))
+  (let ((zone (2-3-tree:find tree position)))
+    (2-3-tree:delete tree position)
+    (setf (clim3-ext:parent zone) nil)))
 
 (defmethod clim3:zone-count ((tree tree))
   (2-3-tree:size tree))

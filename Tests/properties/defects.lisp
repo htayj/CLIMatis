@@ -79,3 +79,24 @@
     (:suite :clim3.properties.pointer :function clim3-framebuffer::root-zone)
   (lambda (zone)
     (values (call-original zone) 0 0)))
+
+(define-planted-defect children.checks-are-left-out
+    (:suite :clim3.properties.children :function clim3-zone::check-new-child)
+  (lambda (child zone)
+    (declare (ignore child zone))
+    nil))
+
+(define-planted-defect children.clients-are-cleared
+    (:suite :clim3.properties.children
+     :method ((setf clim3-ext:parent) :after (clim3:zone clim3-ext:client-mixin)))
+  (lambda (new-parent zone)
+    (clim3-ext:set-clients zone (clim3-ext:client new-parent))))
+
+(define-planted-defect children.staying-children-are-told
+    (:suite :clim3.properties.children
+     :method ((setf clim3:children) :around (t clim3-ext:several-children-mixin)))
+  (lambda (new-children zone)
+    (prog1 (call-original new-children zone)
+      (clim3-ext:map-over-children
+       (lambda (child) (setf (clim3-ext:parent child) zone))
+       zone))))
