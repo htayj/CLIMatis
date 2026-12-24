@@ -17,6 +17,7 @@
    (:file "text-tests")
    (:file "transcript-tests")
    (:file "events-tests")
+   (:file "presentations-tests")
    (:file "calculator-tests")
    (:file "fifteen-tests")
    (:file "pegs-tests")

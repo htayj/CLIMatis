@@ -335,8 +335,9 @@
 
 (define-planted-defect command.arguments-are-not-asked-for
     (:suite :clim3.properties.command :function clim3-command::acquire-arguments)
-  (lambda (required-types initial-arguments)
-    (call-original (subseq required-types
+  (lambda (command-name required-types initial-arguments)
+    (call-original command-name
+                   (subseq required-types
                            0 (min (length required-types)
                                   (length initial-arguments)))
                    initial-arguments)))
@@ -514,6 +515,69 @@
      :method (clim3-ext:sink-column (clim3:transcript)))
   (lambda (transcript)
     (if (plusp (call-original transcript)) 1 0)))
+
+(define-planted-defect command.interrupting-action-is-lost
+    (:suite :clim3.properties.command
+     :function clim3-command::acquire-arguments-or-action)
+  (lambda (view command-name action)
+    (multiple-value-prog1 (call-original view command-name action)
+      (setf clim3-command::*interrupting-action* nil))))
+
+(define-planted-defect presentation-types.lisp-classes-are-not-covered
+    (:suite :clim3.properties.presentation-types
+     :function clim3-presentation::covered-class)
+  (constantly nil))
+
+(define-planted-defect presentation-types.classes-admit-everything
+    (:suite :clim3.properties.presentation-types
+     :method (clim3:ptype-admits-p (clim3:class-type clim3:presentation-type)))
+  (constantly t))
+
+(define-planted-defect syntax.strings-are-not-quoted
+    (:suite :clim3.properties.syntax :function clim3-presentation:write-token)
+  (lambda (string stream)
+    (write-string string stream)))
+
+(define-planted-defect syntax.incomplete-text-is-wrong
+    (:suite :clim3.properties.syntax :function clim3-presentation::fail)
+  (lambda (buffer position &optional extendable-p)
+    (declare (ignore extendable-p))
+    (call-original buffer position nil)))
+
+(define-planted-defect input-contexts.outermost-request-is-answered
+    (:suite :clim3.properties.input-contexts :function clim3:supply)
+  (lambda (object &optional label gesture)
+    (let ((clim3-ext:*input-context* (reverse clim3-ext:*input-context*)))
+      (call-original object label gesture))))
+
+(define-planted-defect input-contexts.priority-is-ignored
+    (:suite :clim3.properties.input-contexts
+     :method (clim3:translator-priority (clim3:translator)))
+  (constantly 0))
+
+(define-planted-defect input-contexts.tester-is-not-asked
+    (:suite :clim3.properties.input-contexts
+     :method (clim3-presentation::tester (clim3:translator)))
+  (constantly (constantly t)))
+
+(define-planted-defect pointer-documentation.is-noted-every-time
+    (:suite :clim3.properties.pointer-documentation
+     :function clim3-presentation::update-documentation)
+  (lambda (state)
+    (setf (clim3-presentation::key state) '())
+    (call-original state)))
+
+(define-planted-defect pointer-documentation.requests-do-not-matter
+    (:suite :clim3.properties.pointer-documentation
+     :function clim3-presentation::update-documentation)
+  (lambda (state)
+    (unless (clim3-presentation::key state)
+      (call-original state))))
+
+(define-planted-defect input-contexts.highlight-remains
+    (:suite :clim3.properties.input-contexts
+     :method (clim3:unhighlight (clim3:standard-presentation)))
+  (constantly nil))
 
 (define-planted-defect timers.catch-up-when-late
     (:suite :clim3.properties.timers :function clim3-port::pop-due-timer)

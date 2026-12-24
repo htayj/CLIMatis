@@ -11,7 +11,7 @@
   (first (find-zones-if
 	  (lambda (zone)
 	    (and (typep zone 'clim3-demo-pegs::spot-zone)
-		 (eq spot (clim3-demo-pegs::spot zone)))))))
+		 (eq spot (clim3:gem zone)))))))
 
 ;;; Return a list that says for each spot whether it is occupied.
 (defun peg-positions (demo)
@@ -141,9 +141,9 @@
        (:key #\Esc)
        (:call ,(lambda (demo) (is (null demo)) nil))))))
 
-;;; While a hole is being acquired, no peg is active.  Moving the
-;;; pointer across the pegs and clicking on them, on holes that are
-;;; not legal, or outside the board, does nothing.
+;;; While a hole is being acquired, moving the pointer across the pegs
+;;; and clicking on pegs that can not jump, on the selected peg, on holes
+;;; that are not legal, or outside the board, does nothing.
 (test pegs.inactive-pegs
   (let ((before nil))
     (run-script
@@ -159,7 +159,7 @@
 	   (is (eq clim3:*button-handler* clim3:*null-button-handler*))))
        (:press 1)
        (:release 1)
-       ,(click-spot 1 3)
+       ,(click-spot 0 3)
        ,(click-spot 3 1)
        ,(check-pegs
 	 (lambda (demo)
@@ -168,6 +168,46 @@
        ,(click-spot 3 3)
        ,(check-pegs
 	 (lambda (demo) (is (= 31 (count t (peg-positions demo))))))))))
+
+;;; A click on another peg that can jump selects that one, and then the
+;;; hole is for the new peg.
+(test pegs.another-peg
+  (run-script
+   'clim3-demo-pegs:pegs
+   `(,(click-spot 3 1)
+     ,(point-at-spot 1 3)
+     ,(check-pegs (lambda (demo)
+		    (declare (ignore demo))
+		    (is (highlighted-p))))
+     (:press 1)
+     (:release 1)
+     ,(check-pegs
+       (lambda (demo)
+	 (is (eq (peg-spot demo 1 3) (clim3-demo-pegs::selected-peg demo)))
+	 (is (= 32 (count t (peg-positions demo))))))
+     (:snapshot "another-peg")
+     ,(click-spot 3 3)
+     ,(check-pegs
+       (lambda (demo)
+	 (is (clim3-demo-pegs::occupied-p (peg-spot demo 3 1)))
+	 (is (not (clim3-demo-pegs::occupied-p (peg-spot demo 1 3))))
+	 (is (not (clim3-demo-pegs::occupied-p (peg-spot demo 2 3)))))))))
+
+;;; A command of a button also takes the place of a jump that has not been
+;;; completed.
+(test pegs.button-while-jumping
+  (run-script
+   'clim3-demo-pegs:pegs
+   `(,(click-spot 3 1)
+     ,(click-spot 3 3)
+     ,(click-spot 3 4)
+     (:call ,(lambda (demo)
+	       (declare (ignore demo))
+	       (list (click-action 'clim3-demo-pegs::undo))))
+     ,(check-pegs
+       (lambda (demo)
+	 (is (= 32 (count t (peg-positions demo))))
+	 (is (null (clim3-demo-pegs::selected-peg demo))))))))
 
 (test pegs.end-of-game
   (flet ((end-with (positions text)

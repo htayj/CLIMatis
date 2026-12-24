@@ -524,5 +524,47 @@
   transcript.pixels-match-the-reference ((:string "a") (:zone 5 20)) 1
   ((:string "b") (:zone 3 3)))
 
+(define-regression command.actions-interrupt-arguments.pin-1
+  command.actions-interrupt-arguments ((:action probe-one) (:action probe-none)))
+
+(define-regression presentation-types.classes-are-types.integer
+  presentation-types.classes-are-types 3 real)
+
+(define-regression presentation-types.admission-matches-reference.unrelated-class
+  presentation-types.admission-matches-reference (dog integer dog))
+
+(define-regression syntax.objects-can-be-read-back.space
+  syntax.objects-can-be-read-back string 2)
+
+(define-regression syntax.a-prefix-is-incomplete.sign
+  syntax.a-prefix-is-incomplete integer 5)
+
+(define-regression syntax.actions-can-be-read-back.integer-as-anything
+  syntax.actions-can-be-read-back probe-three (-1 -1))
+
+(define-regression input-contexts.innermost-request-is-answered.both-match
+  input-contexts.innermost-request-is-answered ((animal nil) (dog nil)) 0 :supply)
+
+(define-regression input-contexts.translators-match-reference.priority
+  input-contexts.translators-match-reference
+  ((integer integer :select 0 t 5) (integer integer :select 1 t 5))
+  ((integer nil)) 3 t)
+
+(define-regression input-contexts.translators-match-reference.tester
+  input-contexts.translators-match-reference
+  ((integer integer :select 0 nil 5)) ((integer nil)) 3 t)
+
+(define-regression pointer-documentation.changes-are-noted-once.nothing-happens
+  pointer-documentation.changes-are-noted-once (:empty) () ((:nothing)))
+
+(define-regression pointer-documentation.changes-are-noted-once.request
+  pointer-documentation.changes-are-noted-once (:empty) () ((:context integer)))
+
+(define-regression presentation-types.admission-matches-reference.keyword
+  presentation-types.admission-matches-reference (keyword symbol real))
+
+(define-regression input-contexts.presenting-an-object.pin-1
+  input-contexts.presenting-an-object integer 1)
+
 (define-regression path.containment-agrees-with-the-pixels.no-width
   path.containment-agrees-with-the-pixels ((:arc 2 2 0 3 -4 0)) :nonzero)
