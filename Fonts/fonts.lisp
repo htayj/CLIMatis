@@ -278,8 +278,8 @@
 	    for cur-width = (glyph-width font cur)
 	    do (incf w (+ space cur-width))
 	       (when (> w width)
-		 (return w))
-	    finally (return width))))
+		 (return i))
+	    finally (return (length string)))))
 
 (defmethod text-prefix-length
     ((font clim3-truetype:font-instance) string width)
@@ -288,12 +288,15 @@
 		     (lambda (char)
 		       (clim3-truetype:find-glyph-instance font char))
 		     string)))
+    ;; The width of a prefix must be computed in the same way as in
+    ;; TEXT-WIDTH.
     (loop with w = 0
 	  for i from 0 below length
 	  for glyph = (aref glyphs i)
-	  for advance-width = (clim3-truetype:advance-width glyph)
-	  do (incf w advance-width)
-	     (when (> w width)
+	  do (incf w (clim3-truetype:advance-width glyph))
+	     (when (> (+ w (- (clim3-truetype:x-offset glyph)
+			      (clim3-truetype:x-offset (aref glyphs 0))))
+		      width)
 	       (return i))
 	  finally (return length))))
 

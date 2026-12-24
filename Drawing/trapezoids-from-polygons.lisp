@@ -100,6 +100,13 @@
 	       (setf rest (cdr rest)))
 	finally (return rest)))
 
+;;; Return the amount by which the x coordinate changes when the y
+;;; coordinate increases by 1 on the line from P1 to P2, which must have
+;;; different y coordinates.  Of two lines that go down from the same
+;;; point, the one with the smaller value is to the left.
+(defun inverse-slope (p1 p2)
+  (/ (- (x p2) (x p1)) (- (y p2) (y p1))))
+
 ;;; Take the sequence of points of a polygon, and return a list of
 ;;; chain pairs.  The chain pairs returned are in no particular order.
 ;;; When there is a extreme point of the polygon that is surronded by
@@ -202,7 +209,7 @@
     ;; that is strictly greater than that of p2, by the NEXT field of
     ;; p2 does not point to p1 represent an extreme point in p2.  We
     ;; construct a chain pair by duplicating p2 and making the NEXT
-    ;; field of the copy point to p1.  We check the x coordinates to
+    ;; field of the copy point to p1.  We compare the slopes to
     ;; respect the restriction on chain pairs.
     (let ((chain-pairs '()))
       (loop for (p1 p2) on points
@@ -219,7 +226,8 @@
 			   (not (eq (next p2) p1)))
 		      (let ((pp2 (make-instance 'point
 						:x (x p2) :y (y p2) :next p1)))
-			(push (if (< (x p1) (x (next p2)))
+			(push (if (< (inverse-slope p2 p1)
+				     (inverse-slope p2 (next p2)))
 				  (cons pp2 p2)
 				  (cons p2 pp2))
 			      chain-pairs)))

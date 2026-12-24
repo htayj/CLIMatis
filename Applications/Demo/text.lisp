@@ -1,1 +1,203 @@
 (cl:in-package #:clim3-demo-text)
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; The demo.
+
+(defparameter *minimum-width* 40)
+
+(defparameter *maximum-width* 360)
+
+(define-demo text
+    (;; The width of the line that is cut.
+     (%line-width :initform 240 :accessor line-width)
+     ;; A WRAP that contains the line that is cut.
+     (%line-wrap :initform (clim3:wrap) :reader line-wrap)
+     ;; The line has the first one of these text styles.
+     (%line-styles :initform (sample-styles 14) :accessor line-styles))
+  :title "Text"
+  :group :graphics
+  :documentation "Text styles, and the measurements of text."
+  :commands (change-width next-style)
+  :keystrokes (((:left) (change-width -20))
+	       ((:right) (change-width 20))
+	       ((#\s) next-style)))
+
+(defun sample-styles (size)
+  (list (clim3:text-style :free :serif :roman size)
+	(clim3:text-style :free :sans '(:bold :oblique) size)
+	(clim3:text-style :free :fixed :roman size)
+	(clim3:text-style :camfer :sans :roman size)))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; A table of text styles.
+
+(defparameter *faces*
+  '((:free :serif :roman) (:free :serif :bold)
+    (:free :serif :italic) (:free :serif (:bold :italic))
+    (:free :sans :roman) (:free :sans :bold)
+    (:free :sans :oblique) (:free :sans (:bold :oblique))
+    (:free :fixed :roman) (:free :fixed :bold)
+    (:free :fixed :oblique) (:free :fixed (:bold :oblique))
+    (:camfer :sans :roman)))
+
+(defparameter *sizes* '(9 12 16))
+
+(defun face-name (foundry family face)
+  (format nil "~:[~(~a~)~;~:*~*camfer ~(~a~)~] ~(~{~a~^ ~}~)"
+	  (eq foundry :camfer) family (if (listp face) face (list face))))
+
+;;; The column that contains the names, and then one for each size.  A
+;;; column of a grid that has zones of different widths would be too
+;;; narrow for the widest one.
+(defparameter *column-widths* '(158 80 102 134))
+
+(defun cell (column zone)
+  (clim3:hbrick (elt *column-widths* column)
+		(clim3:border 2 (clim3:left zone))))
+
+(defun table-zone ()
+  (let ((cells (make-array (list (1+ (length *faces*))
+				 (1+ (length *sizes*))))))
+    (setf (aref cells 0 0) (cell 0 (label "")))
+    (loop for size in *sizes*
+	  for column from 1
+	  do (setf (aref cells 0 column)
+		   (cell column (label (format nil "~d points" size)))))
+    (loop for (foundry family face) in *faces*
+	  for row from 1
+	  do (setf (aref cells row 0)
+		   (cell 0 (label (face-name foundry family face))))
+	     (loop for size in *sizes*
+		   for column from 1
+		   do (setf (aref cells row column)
+			    (cell column
+				  (label "Quick fox"
+					 (clim3:text-style
+					  foundry family face size))))))
+    (clim3:grid cells)))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Measurements of text.
+
+;;; A zone that shows a text, and behind it the box that the
+;;; measurements of the text give.  The zone is larger than the box, so
+;;; that anything painted outside the box can be seen.
+(defclass measured-text (clim3:monochrome)
+  ((%style :initarg :style :reader style)
+   (%chars :initarg :chars :reader chars))
+  (:default-initargs :hsprawl (clim3-sprawl:sprawl 330 330 330)
+		     :vsprawl (clim3-sprawl:sprawl 64 64 64)))
+
+(defparameter *margin* 12)
+
+(defparameter *box-color* (clim3:make-color 1.0 0.9 0.6))
+
+(defparameter *baseline-color* (clim3:make-color 0.8 0.3 0.2))
+
+(defmethod clim3-ext:paint ((zone measured-text))
+  (let* ((port clim3:*port*)
+	 (style (style zone))
+	 (width (clim3:text-width port style (chars zone)))
+	 (ascent (clim3:text-style-ascent port style))
+	 (descent (clim3:text-style-descent port style)))
+    ;; The baseline is a row of pixels between the ascent and the
+    ;; descent.
+    (clim3:with-area (*margin* *margin* width (+ ascent 1 descent))
+      (clim3:paint-opaque *box-color*))
+    (clim3:with-area (*margin* (+ *margin* ascent) width 1)
+      (clim3:paint-opaque *baseline-color*))
+    (clim3:with-position (*margin* *margin*)
+      (clim3:paint-text (chars zone) style (clim3:color zone)))))
+
+(defparameter *measured-chars* "Type, jug; Quay!")
+
+(defun measurements-zone ()
+  (clim3:vbox
+   (loop for style in (sample-styles 20)
+	 collect (vsnug
+		  (clim3:left
+		   (panel (make-instance 'measured-text
+			    :style style
+			    :chars *measured-chars*
+			    :color *ink*)
+			  (clim3:make-color 1 1 1))))
+	 collect (clim3:vbrick 6))))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; A line that is cut so that it fits in its zone.
+
+(defclass cut-line (clim3:monochrome)
+  ((%style :initarg :style :reader style)
+   (%chars :initarg :chars :reader chars))
+  (:default-initargs :hsprawl (clim3-sprawl:sprawl 0 0 nil)
+		     :vsprawl (clim3-sprawl:sprawl 0 0 nil)))
+
+;;; Return the part of the characters of ZONE that there is room for.
+(defun visible-chars (zone port)
+  (let ((chars (chars zone)))
+    (subseq chars 0 (clim3:text-prefix-length
+		     port (style zone) chars (clim3:width zone)))))
+
+(defmethod clim3-ext:paint ((zone cut-line))
+  (clim3:paint-text (visible-chars zone clim3:*port*)
+		    (style zone) (clim3:color zone)))
+
+(defparameter *line* "The quick brown fox jumps over the lazy dog.")
+
+(defun update-line (demo)
+  (setf (clim3:children (line-wrap demo))
+	(clim3:brick
+	 (line-width demo) 32
+	 (panel (make-instance 'cut-line
+		  :style (first (line-styles demo))
+		  :chars *line*
+		  :color *ink*)
+		(clim3:make-color 1 1 1)))))
+
+(clim3:define-command change-width (amount)
+  (let ((demo (current-demo)))
+    (setf (line-width demo)
+	  (max *minimum-width*
+	       (min *maximum-width* (+ (line-width demo) amount))))
+    (update-line demo)))
+
+(clim3:define-command next-style ()
+  (let ((demo (current-demo)))
+    (setf (line-styles demo)
+	  (append (rest (line-styles demo))
+		  (list (first (line-styles demo)))))
+    (update-line demo)))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; The zone of the demo.
+
+(defmethod make-zone ((demo text))
+  (update-line demo)
+  (clim3:border
+   16
+   (clim3:hbox*
+    (hsnug
+     (clim3:vbox*
+      (heading "Styles")
+      (clim3:vbrick 4)
+      (vsnug (hsnug (table-zone)))
+      (clim3:sponge)))
+    (clim3:hbrick 24)
+    (clim3:vbox*
+     (heading "Width, ascent, and descent")
+     (clim3:vbrick 6)
+     (measurements-zone)
+     (clim3:vbrick 10)
+     (heading "Cut to fit")
+     (clim3:vbrick 6)
+     (vsnug (clim3:left (line-wrap demo)))
+     (clim3:vbrick 10)
+     (toolbar (command-button "Narrower" '(change-width -20))
+	      (command-button "Wider" '(change-width 20))
+	      (command-button "Next style" 'next-style))
+     (clim3:sponge)))))

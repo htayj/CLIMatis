@@ -130,7 +130,7 @@
 	 (rectangle opacities row height x2 x3))
 	((< x3 x2)
 	 (let* ((slope1 (/ height (- x2 x1)))
-		(height1 (* slope1 x3))
+		(height1 (* slope1 (- x3 x1)))
 		(slope2 (/ height (- x4 x3)))
 		(height2 (* slope2 (- x4 x2))))
 	   (small-trapezoid opacities row 0d0 height1 x1 x3)
@@ -152,8 +152,16 @@
 			  (- yb yt) xtl xbl xtr xbr)
       (let ((left-slope (/ (- xbl xtl) (- yb yt)))
 	    (right-slope (/ (- xbr xtr) (- yb yt))))
-	(flet ((xl (y) (+ xtl (* left-slope (- y yt))))
-	       (xr (y) (+ xtr (* right-slope (- y yt)))))
+	;; Rounding must not move a point beyond the ends of its side,
+	;; because then it could be outside the array.
+	(flet ((xl (y)
+		 (max (min xtl xbl)
+		      (min (max xtl xbl)
+			   (+ xtl (* left-slope (- y yt))))))
+	       (xr (y)
+		 (max (min xtr xbr)
+		      (min (max xtr xbr)
+			   (+ xtr (* right-slope (- y yt)))))))
 	  ;; handle first scanline
 	  (let* ((yyb (+ (ffloor yt) 1d0))
 		 (height (-  yyb yt))
