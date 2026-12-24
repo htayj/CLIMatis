@@ -31,6 +31,17 @@
 (defmethod clim3:leave progn ((zone release-mixin))
   (setf (entered-p zone) nil))
 
+(defmethod clim3-ext:accepts-press-p ((zone release-mixin) event)
+  (if (null (click-gesture zone event))
+      (call-next-method)
+      (clim3:sensitive-p zone)))
+
+;;; The zone acts by itself, so it does not compete with the presentations
+;;; around it for a request, even if it is a presentation.
+(defmethod clim3-ext:request-rank ((zone release-mixin) gestures)
+  (loop for (nil . event) in gestures
+	  thereis (and (clim3-ext:accepts-press-p zone event) t)))
+
 (defmethod clim3:handle-event
     ((zone release-mixin) (event clim3:button-press-event))
   (let ((gesture (click-gesture zone event)))

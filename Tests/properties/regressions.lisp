@@ -552,7 +552,7 @@
 
 (define-regression gadgets.the-value-replaces-each-question-mark-once.nested
   gadgets.the-value-replaces-each-question-mark-once
-  (clim3:? (:a clim3:?)) (clim3:? 1) nil t)
+  (clim3:? (:a clim3:?)) (clim3:? 1) (clim3:command) t)
 
 (define-regression choices.match-a-model.order-of-items
   choices.match-a-model :check t 5 ((:set (3 1))))
@@ -588,3 +588,91 @@
 (define-regression gadgets.a-slider-tells-its-client.set-to-the-dragged-value
   gadgets.a-slider-tells-its-client 1 :horizontal nil
   ((:press-bar 0) (:move 73) (:set 5) (:enable nil) (:release)))
+
+(define-regression command.actions-interrupt-arguments.pin-1
+  command.actions-interrupt-arguments ((:action probe-one) (:action probe-none)))
+
+(define-regression presentation-types.classes-are-types.integer
+  presentation-types.classes-are-types 3 real)
+
+(define-regression presentation-types.admission-matches-reference.unrelated-class
+  presentation-types.admission-matches-reference (dog integer dog))
+
+(define-regression syntax.objects-can-be-read-back.space
+  syntax.objects-can-be-read-back string 2)
+
+(define-regression syntax.a-prefix-is-incomplete.sign
+  syntax.a-prefix-is-incomplete integer 5)
+
+(define-regression syntax.actions-can-be-read-back.integer-as-anything
+  syntax.actions-can-be-read-back probe-three (-1 -1))
+
+(define-regression input-contexts.innermost-request-is-answered.both-match
+  input-contexts.innermost-request-is-answered ((animal nil) (dog nil)) 0 :supply)
+
+(define-regression input-contexts.translators-match-reference.priority
+  input-contexts.translators-match-reference
+  ((integer integer :select 0 t 5) (integer integer :select 1 t 5))
+  ((integer nil)) 3 t)
+
+(define-regression input-contexts.translators-match-reference.tester
+  input-contexts.translators-match-reference
+  ((integer integer :select 0 nil 5)) ((integer nil)) 3 t)
+
+(define-regression pointer-documentation.changes-are-noted-once.nothing-happens
+  pointer-documentation.changes-are-noted-once (:empty) () ((:nothing)))
+
+(define-regression pointer-documentation.changes-are-noted-once.request
+  pointer-documentation.changes-are-noted-once (:empty) () ((:context integer)))
+
+(define-regression presentation-types.admission-matches-reference.keyword
+  presentation-types.admission-matches-reference (keyword symbol real))
+
+(define-regression input-contexts.presenting-an-object.pin-1
+  input-contexts.presenting-an-object integer 1)
+
+(define-regression path.containment-agrees-with-the-pixels.no-width
+  path.containment-agrees-with-the-pixels ((:arc 2 2 0 3 -4 0)) :nonzero)
+
+(define-regression input-contexts.translators-match-reference.registry-is-kept
+  input-contexts.translators-match-reference
+  ((creature creature :select 0 nil 5) (creature integer :select 1 t :action)
+   (creature creature :select 0 nil 5))
+  ((integer nil)) 0 t)
+
+;;; A dog in a presentation of an integer, which is what is asked for last.
+(define-regression pointing.highlight-documentation-and-press-agree.request-first
+  pointing.highlight-documentation-and-press-agree
+  (:gem 3 (:gem 0 (:empty))) () ((dog nil) (integer nil)) (5 5))
+
+;;; The same with a button between them.
+(define-regression pointing.highlight-documentation-and-press-agree.boundary
+  pointing.highlight-documentation-and-press-agree
+  (:gem 3 (:action probe-none (:gem 0 (:empty)))) ()
+  ((clim3:command nil) (dog nil) (integer nil)) (5 5))
+
+(define-regression pointing.highlight-documentation-and-press-agree.button-inside
+  pointing.highlight-documentation-and-press-agree
+  (:gem 3 (:action probe-none (:empty))) ()
+  ((clim3:command nil) (integer nil)) (5 5))
+
+(define-regression pointing.highlight-documentation-and-press-agree.hidden
+  pointing.highlight-documentation-and-press-agree
+  (:gem 3 (:field (:empty))) () ((integer nil)) (5 5))
+
+(define-regression pointing.either-method-makes-a-zone-take-a-press.handles-only
+  pointing.either-method-makes-a-zone-take-a-press (:nothing :handles :accepts))
+
+(define-regression gadgets.a-slider-tells-its-client.dragged-back
+  gadgets.a-slider-tells-its-client 5/2 :horizontal nil
+  ((:resize 207) (:set 4) (:press-bar 5) (:move 0) (:move 73)))
+
+(define-regression gadgets.a-slider-tells-its-client.dragged-back-after-set
+  gadgets.a-slider-tells-its-client 5/2 :horizontal nil
+  ((:set 4) (:key :right) (:press-bar 0) (:move 140) (:set 10) (:move 101) (:lose)))
+
+(define-regression gadgets.a-presentation-around-a-gadget-is-not-highlighted.button
+  gadgets.a-presentation-around-a-gadget-is-not-highlighted :button () (integer))
+
+(define-regression gadgets.a-presentation-around-a-gadget-is-not-highlighted.scrollbar
+  gadgets.a-presentation-around-a-gadget-is-not-highlighted :scrollbar () (integer))

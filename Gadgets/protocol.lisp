@@ -25,8 +25,11 @@
 
 (defun available-p (action)
   (or (null (action-command-name action))
-      (and (null clim3-ext:*input-context*)
-	   (clim3:active-command-p (action-command-name action)))))
+      (let ((label (clim3:ptype 'clim3:command)))
+	(some (lambda (context)
+		(clim3-ext:type-matches-p
+		 (clim3:input-context-type context) action label))
+	      clim3-ext:*input-context*))))
 
 ;;; This function does not return if it supplies a command, so the state
 ;;; of GADGET must be modified before it is called.
@@ -35,8 +38,7 @@
     (null nil)
     (function (funcall action gadget))
     ((or symbol cons)
-     (when (available-p action)
-       (throw :accept action)))))
+     (clim3:supply action 'clim3:command))))
 
 (defun perform-with-value (action gadget value)
   (etypecase action
@@ -65,16 +67,12 @@
   (and (enabled-p gadget)
        (every #'available-p (actions gadget))))
 
-;;; When the application waits neither for a command nor for an argument,
-;;; no command is active.  This is the case for a moment when a window is
-;;; opened, and it is not a reason for dimming a gadget.
-(defun waiting-for-input-p ()
-  (not (and (null clim3-ext:*input-context*)
-	    (null clim3-ext:*command-table*))))
-
+;;; When nothing is asked for, no command can be supplied.  This is the
+;;; case for a moment when a window is opened, and it is not a reason for
+;;; dimming a gadget.
 (defun dimmed-p (gadget)
   (not (or (active-p gadget)
-	   (and (enabled-p gadget) (not (waiting-for-input-p))))))
+	   (and (enabled-p gadget) (null clim3-ext:*input-context*)))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;

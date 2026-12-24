@@ -104,6 +104,10 @@
   (:use #:common-lisp #:clim3-demo)
   (:export #:gadgets))
 
+(defpackage #:clim3-demo-presentations
+  (:use #:common-lisp #:clim3-demo)
+  (:export #:presentations))
+
 (defpackage #:clim3-demo-calculator
   (:use #:common-lisp #:clim3-demo)
   (:export #:calculator))

@@ -148,8 +148,35 @@
    #:with-text-color
    #:with-output-as-zone
    #:highlight #:unhighlight
-   #:presentation #:gem
-   #:ptypep
+   #:presentation #:gem #:presentation-label
+   #:presentation-type #:define-presentation-type
+   #:ptype #:ptype-of #:ptypep #:ptype-admits-p #:describe-type
+   #:class-type #:universal-type #:empty-type
+   #:real-type #:rational-type #:integer-type #:float-type
+   #:character-type #:string-type #:path-type
+   #:symbol-type #:keyword-type #:null-type #:boolean-type
+   #:subset #:satisfying
+   #:member-type #:subset-type #:sequence-type
+   #:or-type #:and-type #:satisfying-type
+   #:command #:command-type #:command-name-type
+   #:blank-area #:blank-area-type
+   #:low #:high #:choices #:element-type #:types
+   #:present #:present-to-string #:unparse #:presentation-content
+   #:standard-presentation
+   #:*presentation-highlight-color* #:*presentation-text-color*
+   #:accept #:accept-from-string
+   #:parse #:completions
+   #:parse-error* #:parse-error-position #:expected-type #:expected-types
+   #:input-incomplete
+   #:input-buffer #:make-input-buffer #:buffer-object #:buffer-position
+   #:read-token #:peek-element
+   #:input-context #:input-context-type #:input-context-prompt
+   #:with-input-context #:supply
+   #:translator #:translator-name #:translator-gesture
+   #:translator-priority #:translator-menu-p
+   #:define-translator #:find-translator #:remove-translator
+   #:applicable-translators #:call-translator
+   #:pointer-documentation #:note-pointer-documentation
    #:sensitive-p
    #:define-command
    #:command-name
@@ -217,6 +244,17 @@
    #:map-over-children-at-position
    #:attentive-p
    #:find-sensitive-zone
+   #:note-sensitive-zone
+   #:accepts-press-p
+   #:*pointed-zone*
+   #:request-rank
+   #:press-gestures
+   #:reserved-type
+   #:register-presentation-type
+   #:type-matches-p
+   #:call-with-input-context
+   #:supply-default
+   #:add-translator
    #:refresh-pointer
    #:add-gesture
    #:system-clipboard-text

@@ -96,7 +96,10 @@
 		(:call ,(lambda (demo)
 			  (is (typep demo 'probe))
 			  (is (null (acquired demo)))
-			  (is (null clim3-ext:*input-context*))
+			  (is (= 1 (length clim3-ext:*input-context*)))
+			  (is (typep (clim3:input-context-type
+				      (first clim3-ext:*input-context*))
+				     'clim3:command-type))
 			  nil))
 		(:key #\Esc)
 		(:call ,(lambda (demo) (is (null demo)) nil)))))

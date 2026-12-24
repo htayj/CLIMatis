@@ -75,15 +75,15 @@
 			  (find-text-zone "Two Thousand")
 			  nil)))))
 
-;;; While the command waits for a planet, the table can be scrolled, and
-;;; the gadgets that execute a command are dimmed.
+;;; While the command waits for a planet, the table can be scrolled.  A
+;;; gadget that executes a command takes the place of the waiting one.
 (test gadgets.planets
   (dolist (start `((:key #\p) ,(click-event 'clim3-demo-gadgets::describe-planet)))
     (run-script 'clim3-demo-gadgets:gadgets
 		`(,start
 		  (:call ,(lambda (demo)
-			    (is (not (clim3-gadgets:active-p
-				      (find-gadget demo 'clim3-gadgets:slider))))
+			    (is (clim3-gadgets:active-p
+				 (find-gadget demo 'clim3-gadgets:slider)))
 			    (is (clim3-gadgets:active-p
 				 (find-gadget demo 'clim3-gadgets:list-box)))
 			    (list (list* :move (rest (click-on
@@ -94,7 +94,14 @@
 		  ,(check-report "The diameter of Neptune is 49528 km.")
 		  (:key #\p)
 		  (:key #\Esc)
-		  ,(check-report "The diameter of Neptune is 49528 km.")))))
+		  ,(check-report "The diameter of Neptune is 49528 km.")
+		  (:key #\p)
+		  ,(drag-bar-event (lambda (demo)
+				     (find-gadget demo 'clim3-gadgets:slider))
+				   1000)
+		  ,(check-report "The size is 20.")
+		  ,(click-text "Venus")
+		  ,(check-report "The size is 20.")))))
 
 (test gadgets.disabled
   (let ((before nil))
@@ -116,7 +123,7 @@
 		  ,(check-report "The other gadgets are disabled.")
 		  ,(check (lambda (demo)
 			    (declare (ignore demo))
-			    (is (null clim3-ext:*input-context*))
+			    (is (= 1 (length clim3-ext:*input-context*)))
 			    (is (not (equalp before (current-frame))))))
 		  ,(click-text "Enable the other gadgets")
 		  ,(check-report "The other gadgets are enabled.")

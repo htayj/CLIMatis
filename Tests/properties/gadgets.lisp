@@ -48,13 +48,25 @@
         ((consp tree) (mapcar (lambda (element) (reference-filled element value)) tree))
         (t tree)))
 
+;;; The types of the requests that can be answered, innermost one first.
+(define-generator gen-requests () #'listp
+  (gen-member '() '(clim3:command) '(integer clim3:command) '(integer)))
+
+(defun requests (types)
+  (loop for type in types
+        collect (make-instance 'clim3:input-context :type (clim3:ptype type)
+                                                    :tag :accept)))
+
+(defun command-wanted-p (types)
+  (not (null (member 'clim3:command types))))
+
 (defproperty gadgets.the-value-replaces-each-question-mark-once
     ((arguments (list (gen-action-tree) :max-length 4))
      (value (gen-member 7 'clim3:? '(clim3:? 1)))
-     (context (gen-member nil 'integer))
+     (requests (gen-requests))
      (active-p (gen-boolean)))
     (:suite :clim3.properties.gadgets)
-  (let* ((clim3-ext:*input-context* context)
+  (let* ((clim3-ext:*input-context* (requests requests))
          (clim3-ext:*command-table*
            (make-instance 'clim3:list-command-table
                           :command-names (if active-p '(first-command) '())))
@@ -64,9 +76,9 @@
                      (clim3-gadgets:value-changed gadget value)
                      :nothing)))
     (holds (eq (not (null (clim3-gadgets:active-p gadget)))
-               (and active-p (null context))))
+               (and active-p (command-wanted-p requests))))
     (holds (equal supplied
-                  (if (and active-p (null context))
+                  (if (and active-p (command-wanted-p requests))
                       (cons 'first-command (reference-filled arguments value))
                       :nothing)))))
 
@@ -74,12 +86,12 @@
 
 (defun button-operation-p (operation)
   (and (consp operation)
-       (member (first operation) '(:enable :context :commands :click))
+       (member (first operation) '(:enable :requests :commands :click))
        t))
 
 (define-generator gen-button-operation () #'button-operation-p
   (frequency (2 (tuple :enable (gen-boolean)))
-             (1 (tuple :context (gen-member nil 'integer)))
+             (1 (tuple :requests (gen-requests)))
              (2 (tuple :commands (gen-member :none '() '(first-command))))
              (3 (tuple :click))))
 
@@ -99,6 +111,7 @@
                                 (incf calls)))))
          (looks '())
          (enabled-p t)
+         (requests '())
          (commands :none))
     (with-window (entry button 60 40)
       (clim3-framebuffer:handle-pointer-position entry 20 20)
@@ -106,12 +119,13 @@
         (flet ((active-p ()
                  (and enabled-p
                       (or (not command-p)
-                          (and (consp commands) (null clim3-ext:*input-context*))))))
+                          (and (consp commands) (command-wanted-p requests))))))
           (destructuring-bind (kind &optional argument) operation
             (ecase kind
               (:enable (setf enabled-p argument
                              (clim3-gadgets:enabled-p button) argument))
-              (:context (setf clim3-ext:*input-context* argument))
+              (:requests (setf requests argument
+                               clim3-ext:*input-context* (requests argument)))
               (:commands
                (setf commands argument
                      clim3-ext:*command-table*
@@ -132,8 +146,7 @@
           (clim3-framebuffer:update-entry entry)
           ;; One look for each combination of being active and being dimmed.
           (let* ((dimmed-p (not (or (active-p)
-                                    (and enabled-p (eq commands :none)
-                                         (null clim3-ext:*input-context*)))))
+                                    (and enabled-p (null requests)))))
                  (key (list (active-p) dimmed-p))
                  (look (cdr (assoc key looks :test #'equal)))
                  (pixels (copy-pixels entry)))
@@ -310,7 +323,9 @@
                 (holds (null told)))
               (loop for (nil value) in told
                     do (classify (first (first told)))
-                       (holds (allowed-value-p value 0 10 step)))
+                       ;; The bar can be dragged back to where it was.
+                       (holds (or (allowed-value-p value 0 10 step)
+                                  (= value known))))
               (when (member kind '(:press :move))
                 (holds (eq (null told) (= before after)))
                 (holds (null changes)))
@@ -344,3 +359,64 @@
         (clim3-framebuffer:update-entry entry)
         (holds (not (equalp before
                             (clim3-framebuffer:pixel-array entry))))))))
+
+;;; A gadget inside a presentation. A click that is for the gadget is not for the
+;;; presentation, which must not be highlighted then.
+
+(defun gadget-for-pointing (kind)
+  "A gadget, and the zone in it to point at."
+  (flet ((itself (gadget) (values gadget gadget))
+         (ignore-value (gadget &optional value) (declare (ignore gadget value)) nil))
+    (ecase kind
+      (:button (itself (clim3-gadgets:button (clim3-gadgets:text "ab") #'ignore-value)))
+      (:command (itself (clim3-gadgets:button (clim3-gadgets:text "ab") 'first-command)))
+      (:disabled (itself (clim3-gadgets:button (clim3-gadgets:text "ab") #'ignore-value
+                                               :enabled-p nil)))
+      (:toggle (itself (clim3-gadgets:toggle "ab")))
+      (:slider (itself (clim3-gadgets:slider)))
+      (:item (let ((box (clim3-gadgets:radio-box '(1 2))))
+               (values box (aref (clim3-gadgets::item-zones box) 0))))
+      (:scrollbar (itself (clim3-gadgets:vscrollbar
+                           (clim3:vscroll (clim3:brick 10 1000))))))))
+
+(defproperty gadgets.a-presentation-around-a-gadget-is-not-highlighted
+    ((kind (gen-member :button :command :disabled :toggle :slider :item :scrollbar))
+     (positions (list (tuple (gen-integer-in 0 199) (gen-integer-in 0 199))))
+     (requests (gen-member '(integer clim3:command) '(clim3:command integer) '(integer))))
+    (:suite :clim3.properties.gadgets)
+  (let ((clim3-ext:*input-context* (requests requests))
+        (clim3-ext:*command-table*
+          (make-instance 'clim3:list-command-table :command-names '(first-command)))
+        (*highlighted* '()))
+    (multiple-value-bind (gadget target) (gadget-for-pointing kind)
+      (let ((presentation (make-instance 'gem-area
+                            :gem 5 :children (clim3:border 40 gadget))))
+        (with-window (entry presentation 200 200)
+          (destructuring-bind (left top width height) (rectangle-in-root target)
+            (loop for (hpos vpos) in (cons (list (+ left (floor width 2))
+                                                 (+ top (floor height 2)))
+                                           positions)
+                  for on-target-p = (and (< -1 (- hpos left) width)
+                                         (< -1 (- vpos top) height))
+                  for on-gadget-p = (or on-target-p
+                                        (destructuring-bind (left top width height)
+                                            (rectangle-in-root gadget)
+                                          (and (< -1 (- hpos left) width)
+                                               (< -1 (- vpos top) height))))
+                  for taken-p = (case kind
+                                  (:disabled nil)
+                                  (:command (and on-target-p
+                                                 (command-wanted-p requests)))
+                                  (t on-target-p))
+                  unless (and on-gadget-p (not on-target-p))
+                    do (classify (if taken-p :taken :left))
+                       (clim3-framebuffer:handle-pointer-position entry hpos vpos)
+                       (clim3-framebuffer:update-entry entry)
+                       (holds (eq (not taken-p)
+                                  (not (null (member presentation *highlighted*)))))
+                       (holds (eql (if taken-p nil 5)
+                                   (catch :accept
+                                     (clim3-framebuffer:handle-button-press entry 1 0)
+                                     nil)))
+                       (clim3-framebuffer:handle-pointer-position entry -1 -1)
+                       (clim3-framebuffer:handle-button-release entry 1 0))))))))

@@ -67,6 +67,10 @@
 ;;; start of the track.
 (defgeneric press-track (control distance))
 
+(defmethod clim3-ext:accepts-press-p ((control bar-control) event)
+  (or (and (clim3:event-matches-p event :select) (operable-p control) t)
+      (call-next-method)))
+
 (defmethod clim3:handle-event
     ((control bar-control) (event clim3:button-press-event))
   (cond ((and (clim3:event-matches-p event :select) (operable-p control))

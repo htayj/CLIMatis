@@ -13,39 +13,25 @@
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
-;;; A zone that contains the object to be inspected when clicked on.
+;;; A presentation of an object, which is inspected when clicked on.
 
-(defclass inspectable-object-zone (clim3:pile clim3:action clim3:presentation)
-  ((%background :initarg :background :reader background)))
+(defclass inspection-view () ())
 
-(defmethod initialize-instance :after
-    ((zone inspectable-object-zone) &key &allow-other-keys)
-  (setf (clim3:depth (background zone)) 100))
+(defparameter *inspection-view* (make-instance 'inspection-view))
+
+(defmethod clim3:presentation-content (type object (view inspection-view))
+  (declare (ignore type))
+  (clim3-text:text (let ((*print-circle* t)) (format nil "~s" object))
+		   *inspectable-object-style*
+		   *inspectable-object-color*))
 
 (defun make-inspectable-object-zone (object)
-  (let ((background (clim3:wrap)))
-    (make-instance 'inspectable-object-zone
-      :inside-p (constantly t)
-      :gem object
-      :command-name 'inspect-item
-      :children 
-      (list
-       (clim3-text:text (let ((*print-circle* t)) (format nil "~s" object))
-			*inspectable-object-style*
-			*inspectable-object-color*)
-       background)
-      :background background)))
+  (clim3:present object :view *inspection-view*))
 
-(defmethod clim3:highlight ((zone inspectable-object-zone))
-  (let* ((color (clim3:make-color 0.5 1.0 0.5))
-	 (opaque (clim3:opaque color)))
-    (setf (clim3:children (background zone)) opaque)))
-
-(defmethod clim3:unhighlight ((zone inspectable-object-zone))
-  (setf (clim3:children (background zone)) '()))
-
-(defmethod clim3:action ((zone inspectable-object-zone))
-  `(inspect-item ,(clim3:gem zone)))
+(clim3:define-translator inspect-this (t clim3:command)
+    (:documentation "Inspect this object")
+  (object)
+  `(inspect-item ,object))
 
 (clim3:define-command inspect-item (object)
   (push object (stack clim3:*application*)))

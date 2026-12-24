@@ -228,7 +228,7 @@
   (notice-client-value slider)
   (let ((value-before (shiftf (value-before slider) nil))
 	(new-value (value slider)))
-    (unless (= new-value value-before)
+    (unless (= new-value value-before (client-value slider))
       (if (and (active-p slider) (in-window-p slider))
 	  (value-changed slider new-value)
 	  (setf (value slider) (client-value slider))))))
