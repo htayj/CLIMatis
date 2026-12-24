@@ -945,3 +945,71 @@ COLUMN, and return it."
                             (* factor (clim3-ext:with-scale-of (zone)
                                         (clim3-gadgets::control-line-height control))))
                          (+ top height))))))))))
+
+;;; At the scale of a display: the field equals a reference painting with the same
+;;; scale, a click on a pixel goes to the nearest character, and the port is told the
+;;; area in units of the root zone, which are the points of the window system.
+
+(defun image-at-scale (scale width height make-zone function)
+  "Call FUNCTION with the port, the entry and the zone of a window at SCALE."
+  (let ((port (make-instance 'test-port :scale scale))
+        (zone (funcall make-zone)))
+    (clim3:connect zone port)
+    (unwind-protect
+         (let ((entry (clim3-framebuffer:find-zone-entry port zone)))
+           (set-test-entry-size entry (size-in-pixels width scale)
+                                (size-in-pixels height scale))
+           (clim3-framebuffer:update-entry entry)
+           (funcall function port entry zone)
+           (copy-pixels entry))
+      (clim3:disconnect zone port))))
+
+(defproperty fields.are-right-on-a-display-with-a-scale
+    ((text (gen-field-text)) (index (gen-natural)) (scale (gen-display-scale))
+     (width (gen-integer-in 60 200)))
+    (:suite :clim3.properties.fields)
+  (let* ((index (mod index (1+ (length text))))
+         (offset 0) (column 0) (height 0)
+         (image
+           (image-at-scale
+            scale width 40
+            (lambda () (clim3-gadgets:text-field :value text))
+            (lambda (port entry field)
+              (let* ((line (clim3-gadgets::field-line field))
+                     (positions (clim3-ext:with-scale-of (line)
+                                  (line-positions port text))))
+                (setf height (clim3-ext:with-scale-of (field)
+                               (clim3-gadgets::control-line-height field)))
+                (clim3-framebuffer:handle-pointer-position
+                 entry
+                 (floor (* scale (min (- width 4) (+ 3 5/2 (aref positions index)))))
+                 (floor (* scale 8)))
+                (clim3-framebuffer:handle-button-press entry 1 0)
+                (clim3-framebuffer:handle-button-release entry 1 0)
+                (clim3-framebuffer:update-entry entry)
+                (setf column (cdr (clim3-gadgets::caret-position field))
+                      offset (clim3-gadgets::offset line))
+                (when (<= (+ 3 5/2 (aref positions index)) (- width 4))
+                  (holds (<= (abs (- (aref positions column) (aref positions index))) 1)))
+                (holds (equal (second (first (test-port-text-inputs port)))
+                              (list (- (+ 3 2 (aref positions column)) offset) 3
+                                    2 height)))))))
+         (reference
+           (image-at-scale
+            scale width 40
+            (lambda ()
+              (clim3:border
+               3 (make-instance 'field-reference
+                                :painter (lambda ()
+                                           (funcall (text-line-painter
+                                                     text nil column offset
+                                                     (- width 6) 34))))))
+            (lambda (port entry zone) (declare (ignore port entry zone))))))
+    ;; The frame around the line is not compared.
+    (let ((start (ceiling (* 3 scale)))
+          (row-end (floor (* 37 scale)))
+          (column-end (floor (* (- width 3) scale))))
+      (loop for row from start below row-end
+            do (loop for column from start below column-end
+                     do (holds (= (aref image row column) (aref reference row column))
+                               "At ~D, ~D." column row))))))

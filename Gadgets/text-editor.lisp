@@ -10,7 +10,8 @@
   ((%control :initarg :control :reader control)))
 
 (defun control-line-height (control)
-  (line-height (clim3-ext:client control) (control-text-style control)))
+  (clim3-ext:with-scale-of (control)
+    (line-height (clim3-ext:client control) (control-text-style control))))
 
 (defmethod clim3:scroll-step
     ((rows text-rows) (orientation (eql :vertical)) (unit (eql :line)))

@@ -233,12 +233,6 @@
 	""
 	(values (cffi:foreign-string-to-lisp pointer :encoding :utf-8)))))
 
-(defun window-size (window)
-  (cffi:with-foreign-objects ((width :int) (height :int))
-    (unless (sdl-get-window-size window width height)
-      (sdl-failure "SDL_GetWindowSize"))
-    (values (cffi:mem-ref width :int) (cffi:mem-ref height :int))))
-
 (defun translate-event (driver event)
   (let* ((type (event-type event))
 	 (native (gethash (event-window-id event) (driver-windows driver))))
@@ -252,8 +246,11 @@
 		 (mailbox-push (native-window-mailbox native)
 			       (list* kind entry arguments)))
 	       (pointer-position (hpos-offset vpos-offset)
-		 (values (floor (cffi:mem-ref event :float hpos-offset))
-			 (floor (cffi:mem-ref event :float vpos-offset)))))
+		 (let ((window (native-window-pointer native)))
+		   (multiple-value-call #'pixel-position
+		     (cffi:mem-ref event :float hpos-offset)
+		     (cffi:mem-ref event :float vpos-offset)
+		     (window-size window) (window-pixel-size window)))))
 	  (cond
 	    ((= type +event-window-exposed+)
 	     (redraw driver native))
@@ -261,9 +258,9 @@
 	     (update-output driver native #'note-hidden))
 	    ((or (= type +event-window-resized+)
 		 (= type +event-window-pixel-size-changed+))
-	     (multiple-value-bind (width height)
-		 (window-size (native-window-pointer native))
-	       (deliver :resize width height))
+	     (let ((window (native-window-pointer native)))
+	       (multiple-value-bind (width height) (window-pixel-size window)
+		 (deliver :resize width height (window-pixel-scale window))))
 	     (redraw driver native))
 	    ((= type +event-window-mouse-leave+)
 	     (deliver :leave))
@@ -333,6 +330,10 @@
 ;;; driver thread.
 
 (defconstant +window-resizable+ #x20)
+;;; Without this flag, a window has one pixel for each point, and the
+;;; window system enlarges it on a display that has a scale.
+(defconstant +window-high-pixel-density+ #x2000)
+
 ;;; How windows show their pixels.  The value :SHARED-MEMORY means that the
 ;;; Wayland compositor gets them without the help of OpenGL, :RENDERER that
 ;;; SDL draws them, and :AUTOMATIC is the first of the two that works.  The
@@ -373,9 +374,13 @@
 	  (t
 	   (make-renderer-output window)))))
 
+;;; WIDTH and HEIGHT are in points.  Return the native window, its size in
+;;; pixels, and its scale.
 (defun create-native-window
     (driver title width height presentation entry mailbox pumping-p)
-  (let ((window (sdl-create-window title width height +window-resizable+)))
+  (let ((window (sdl-create-window title width height
+				   (logior +window-resizable+
+					   +window-high-pixel-density+))))
     (when (cffi:null-pointer-p window)
       (sdl-failure "SDL_CreateWindow"))
     (let* ((output (handler-case (make-output driver window presentation)
@@ -390,8 +395,8 @@
 				       :pumping-p pumping-p)))
       (setf (gethash (native-window-id native) (driver-windows driver))
 	    native)
-      (multiple-value-bind (width height) (window-size window)
-	(values native width height)))))
+      (multiple-value-bind (width height) (window-pixel-size window)
+	(values native width height (window-pixel-scale window))))))
 
 (defun destroy-native-window (driver native)
   (when (native-window-alive-p native)
@@ -465,6 +470,7 @@
 		(sdl-start-text-input-with-properties window properties))
       (sdl-destroy-properties properties))))
 
+;;; AREA is in units of the root zone, and such a unit is a point of SDL.
 (defun set-text-input-area (window area)
   (destructuring-bind (hpos vpos width height) area
     (cffi:with-foreign-object (rectangle :int 4)

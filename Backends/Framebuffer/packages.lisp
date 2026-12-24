@@ -22,6 +22,7 @@
    #:pixel-array
    #:make-zone-entry
    #:realize-zone-entry
+   #:request-window-size
    #:destroy-zone-entry
    #:entry-size
    #:present

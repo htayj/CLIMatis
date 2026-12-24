@@ -1372,3 +1372,56 @@
   (lambda (control)
     (setf (clim3-gadgets:value control)
           (or (slot-value control 'clim3-gadgets::%value) ""))))
+
+(define-planted-defect displays.scale-is-the-quotient-of-the-sizes
+    (:suite :clim3.properties.displays :function clim3-sdl::pixel-scale)
+  (lambda (width height pixel-width pixel-height)
+    (declare (ignore height pixel-height))
+    (/ pixel-width width)))
+
+(define-planted-defect displays.pointer-is-in-points
+    (:suite :clim3.properties.displays :function clim3-sdl::pixel-position)
+  (lambda (x y width height pixel-width pixel-height)
+    (declare (ignore width height pixel-width pixel-height))
+    (values (floor x) (floor y))))
+
+(define-planted-defect displays.windows-are-not-fitted-again
+    (:suite :clim3.properties.displays :function clim3-framebuffer::fit-window-to-zone)
+  (lambda (entry)
+    (declare (ignore entry))
+    nil))
+
+(define-planted-defect displays.chosen-sizes-are-lost
+    (:suite :clim3.properties.displays
+     :function clim3-framebuffer::natural-window-size-p)
+  (lambda (zone pixel-width pixel-height scale)
+    (declare (ignore zone pixel-width pixel-height scale))
+    t))
+
+(define-planted-defect scaled.empty-zones-ask-their-child
+    (:suite :clim3.properties.scaled
+     :method (clim3-ext:compute-height-depends-on-width-p
+              (clim3-ext:changing-child-vsprawl-changes-vsprawl-mixin)))
+  (lambda (zone)
+    (or (typep zone 'clim3:scaled) (call-original zone))))
+
+(define-planted-defect scaled.rows-are-measured-at-any-scale
+    (:suite :clim3.properties.scaled
+     :method (clim3-ext:appearance (clim3-text::row)))
+  (lambda (row)
+    (list (clim3-text::version row)
+          (if (null (clim3-ext:client row)) nil (clim3-text::arrangement row)))))
+
+(define-planted-defect scaled.moved-words-are-not-painted-again
+    (:suite :clim3.properties.scaled
+     :method (clim3-ext:appearance (clim3-text::row)))
+  (lambda (row)
+    (clim3-text::version row)))
+
+(define-planted-defect fields.the-caret-is-told-in-pixels
+    (:suite :clim3.properties.fields :function clim3-framebuffer::wanted-text-input)
+  (lambda (entry)
+    (destructuring-bind (kind area) (call-original entry)
+      (list kind (mapcar (lambda (size)
+                           (floor (* size (clim3-framebuffer:window-scale entry))))
+                         area)))))

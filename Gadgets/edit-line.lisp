@@ -119,15 +119,17 @@
   (arrange-line (control zone) zone))
 
 ;;; Return the positions of the characters of STRING, which is what LINE
-;;; displays.  LINE has a client.
+;;; displays.  LINE has a client.  The positions are remembered, so they
+;;; must be the ones for the scale of LINE, no matter who asks.
 (defun char-positions (line string)
   (unless (and (not (null (measured line)))
 	       (string= string (car (measured line))))
     (setf (measured line)
 	  (cons string
-		(clim3:text-positions (clim3-ext:client line)
-				      (control-text-style (control line))
-				      string))))
+		(clim3-ext:with-scale-of (line)
+		  (clim3:text-positions (clim3-ext:client line)
+					(control-text-style (control line))
+					string)))))
   (cdr (measured line)))
 
 ;;; Return the horizontal position of the caret when it is at COLUMN,
