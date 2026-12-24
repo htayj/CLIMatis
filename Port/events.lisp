@@ -64,6 +64,9 @@
   ((%dx :initform 0 :initarg :dx :reader clim3:event-dx)
    (%dy :initform 0 :initarg :dy :reader clim3:event-dy)))
 
+;;; This is always the last event of a capture.  See CAPTURED-ZONE.
+(defclass clim3:capture-lost-event (clim3:event) ())
+
 (defclass clim3:window-event (clim3:event) ())
 
 (defclass clim3:resize-event (clim3:window-event)

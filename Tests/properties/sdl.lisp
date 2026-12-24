@@ -163,7 +163,19 @@
       (clim3:key-release-event (list :key-release (scancode)))
       (clim3:scroll-event
        (list :wheel (* 4 (clim3:event-dx event)) (* -4 (clim3:event-dy event))))
-      (clim3:window-event '()))))
+      ((or clim3:window-event clim3:capture-lost-event) '()))))
+
+(defun expected-sdl-events (events)
+  "EVENTS without motion, and without the releases that no press precedes."
+  (let ((down '()))
+    (loop for event in events
+          for (kind button) = event
+          when (ecase kind
+                 (:motion nil)
+                 (:button-press (pushnew button down))
+                 (:button-release (prog1 down (setf down (remove button down))))
+                 ((:key-press :key-release :wheel) t))
+            collect event)))
 
 (defproperty sdl.events-keep-their-contents
     ((events (list (gen-sdl-event))))
@@ -182,7 +194,7 @@
                              (logged))
               do (clim3-sdl:process-events port :timeout 1/50)))
       (holds (equalp (delete '() (mapcar #'sdl-event-contents (butlast (logged))))
-                     (remove :motion events :key #'first))))))
+                     (expected-sdl-events events))))))
 
 ;;; Input. Events are pushed onto the queue of SDL and must come out of the
 ;;; event loop in the same order, with only pointer motion left out.

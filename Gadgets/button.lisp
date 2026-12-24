@@ -1,6 +1,6 @@
 (cl:in-package #:clim3-gadgets)
 
-(defclass button (clim3:pile clim3:action)
+(defclass button (clim3:pile release-action)
   ((%action :initarg :action :reader clim3:action)
    (%highlight-wrap :accessor highlight-wrap)))
 

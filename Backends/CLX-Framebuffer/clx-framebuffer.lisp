@@ -89,7 +89,7 @@
 			    :event-mask
 			    '(:key-press :key-release
 			      :button-motion :button-press :button-release
-			      :enter-window :leave-window
+			      :enter-window :leave-window :focus-change
 			      :exposure
 			      :structure-notify
 			      :pointer-motion)))
@@ -274,6 +274,9 @@
 			      (:leave-notify
 			       (window)
 			       `(:leave-notify ,window))
+			      (:focus-out
+			       (window)
+			       `(:focus-out ,window))
 			      (:motion-notify
 			       (window display)
 			       `(:motion-notify ,display ,window))
@@ -300,6 +303,8 @@
 			     (case (car event)
 			       (:leave-notify
 				(clim3-framebuffer:handle-pointer-leave entry))
+			       (:focus-out
+				(clim3-framebuffer:handle-focus-out entry))
 			       ((:button-press :button-release)
 				(track-pointer entry :modifiers (cadddr event)))
 			       (t
@@ -319,6 +324,6 @@
 			       (:button-release
 				(destructuring-bind (code state) (cddr event)
 				  (handle-button-release entry code state)))
-			       ((:exposure :enter-notify :leave-notify)
+			       ((:exposure :enter-notify :leave-notify :focus-out)
 				nil))
 			     (update entry))))))))))

@@ -1,6 +1,6 @@
 (cl:in-package #:clim3-gadgets)
 
-(defclass butcon (clim3:pile clim3:action)
+(defclass butcon (clim3:pile release-action)
   ((%action :initarg :action :reader clim3:action)
    (%highlight-wrap :accessor highlight-wrap)))
   

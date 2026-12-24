@@ -64,31 +64,32 @@
   (declare (ignore zone button))
   nil)
 
-;;; A clickable zone handles every press and every release of a button
-;;; from when ATTENTION is called with it until AT-EASE is called with
-;;; it.  The BUTTON that BUTTON-PRESS and BUTTON-RELEASE are called with
+;;; A clickable zone handles every press of a button from when ATTENTION
+;;; is called with it until AT-EASE is called with it.  It also handles
+;;; the release that belongs to such a press, no matter where the pointer
+;;; is by then.  The BUTTON that BUTTON-PRESS and BUTTON-RELEASE are called with
 ;;; is a list of the name of the button and the names of the modifiers.
 ;;; Turning the wheel gives a SCROLL-EVENT, which such a zone does not
 ;;; handle.
 (defclass clim3:clickable ()
-  ((%attentive-p :initform nil :accessor attentive-p)))
+  ((%attentive-p :initform nil :accessor clim3-ext:attentive-p)))
 
 (defgeneric clim3:attention (zone))
 
 (defmethod clim3:attention ((zone clim3:clickable))
-  (setf (attentive-p zone) t))
+  (setf (clim3-ext:attentive-p zone) t))
 
 (defgeneric clim3:at-ease (zone))
 
 (defmethod clim3:at-ease ((zone clim3:clickable))
-  (setf (attentive-p zone) nil))
+  (setf (clim3-ext:attentive-p zone) nil))
 
 (defun button-and-modifiers (event)
   (cons (clim3:event-button event) (clim3:event-modifiers event)))
 
 (defmethod clim3:handle-event
     ((zone clim3:clickable) (event clim3:button-press-event))
-  (cond ((attentive-p zone)
+  (cond ((clim3-ext:attentive-p zone)
 	 (clim3:button-press zone (button-and-modifiers event))
 	 t)
 	(t
@@ -96,11 +97,8 @@
 
 (defmethod clim3:handle-event
     ((zone clim3:clickable) (event clim3:button-release-event))
-  (cond ((attentive-p zone)
-	 (clim3:button-release zone (button-and-modifiers event))
-	 t)
-	(t
-	 (call-next-method))))
+  (clim3:button-release zone (button-and-modifiers event))
+  t)
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;

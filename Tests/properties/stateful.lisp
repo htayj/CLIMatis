@@ -116,7 +116,9 @@
                                             (reference-render zone width height))))
              (holds (same-zones-p
                      (entered-zones *zone-log*)
-                     (expected-zones zone width height (window-pointer state)))))))))
+                     (reference-during-capture
+                      (expected-zones zone width height (window-pointer state))
+                      (clim3:captured-zone port)))))))))
 
 (defproperty stateful.window-stays-consistent
     ((descriptor (gen-zone))

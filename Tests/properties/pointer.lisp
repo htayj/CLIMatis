@@ -174,6 +174,109 @@ the event and its position in the zone."
         (when (eq (first operation) :press)
           (clim3-framebuffer:handle-button-release entry (second operation) 0))))))
 
+;;; Capture. An operation is paired with the number of calls of client code after
+;;; which one of them transfers control; a large number means that none does.
+
+(defun capture-operation-p (operation)
+  (and (consp operation)
+       (member (first operation)
+               '(:move :leave :wheel :press :release :clear :focus-out :give-up))
+       t))
+
+(define-generator gen-capture-operation () #'capture-operation-p
+  (frequency (5 (tuple :move (gen-integer-in 0 80) (gen-integer-in 0 80)))
+             (1 (tuple :leave))
+             (1 (tuple :wheel (gen-integer-in -3 3) (gen-integer-in -3 3)))
+             (5 (tuple :press (gen-integer-in 1 3)))
+             (5 (tuple :release (gen-integer-in 1 3)))
+             (1 (tuple :clear (gen-natural)))
+             (1 (tuple :focus-out))
+             (1 (tuple :give-up))))
+
+(defun apply-capture-operation (port entry operation)
+  (destructuring-bind (kind &optional a b) operation
+    (ecase kind
+      (:move (clim3-framebuffer:handle-pointer-position entry a b))
+      (:leave (clim3-framebuffer:handle-pointer-leave entry))
+      (:wheel (clim3-framebuffer:handle-scroll entry a b 0))
+      (:press (clim3-framebuffer:handle-button-press entry a 0))
+      (:release (clim3-framebuffer:handle-button-release entry a 0))
+      (:clear (setf (clim3:children (aref *zone-slots* (mod a (length *zone-slots*))))
+                    nil))
+      (:focus-out (clim3-framebuffer:handle-focus-out entry))
+      (:give-up (clim3:release-capture port)))))
+
+(defun follow-captures (log captured)
+  "The zone that has the pointer after the calls in LOG, newest first, if CAPTURED
+had it before. Signal an error if an event goes elsewhere meanwhile."
+  (loop for ((kind nil zone event) . later) on (reverse log)
+        do (when (eq kind :event)
+             (typecase event
+               (clim3:capture-lost-event
+                (unless (eq zone captured)
+                  (error "~S lost the pointer that ~S had." zone captured))
+                (setf captured nil))
+               (clim3:pointer-event
+                (when (and captured (not (eq zone captured)))
+                  (error "~S got an event while ~S had the pointer." zone captured))
+                (when (and (typep event 'clim3:button-release-event) (null captured))
+                  (error "~S got a release without a press." zone))
+                (when (and (typep event 'clim3:button-press-event)
+                           (or (accepts-event-p zone event)
+                               (equal (first later) '(:exit))))
+                  (setf captured zone))))))
+  captured)
+
+(defproperty pointer.a-press-is-followed-by-one-end
+    ((descriptor (gen-zone))
+     (operations (list (tuple (gen-member 1000 1000 0 1 2 3)
+                              (gen-capture-operation)))))
+    (:suite :clim3.properties.pointer)
+  (with-connected-zone (zone port entry descriptor 80 80)
+    (let ((captured nil)
+          (down '())
+          (position nil))
+      (loop
+        for (calls operation) in operations
+        for (kind argument) = operation
+        do (setf *zone-log* (remove-if-not (lambda (kind) (member kind '(:enter :leave)))
+                                           *zone-log* :key #'first))
+           (case kind
+             (:move (setf position (rest operation)))
+             (:leave (setf position nil))
+             (:press (pushnew argument down))
+             (:release (setf down (remove argument down)))
+             (:focus-out (setf down '())))
+           (let ((*calls-until-exit* calls))
+             (catch 'exit (apply-capture-operation port entry operation)))
+           (clim3-framebuffer:update-entry entry)
+           (let ((before captured)
+                 (events (remove-if-not (lambda (kind) (member kind '(:event :exit)))
+                                        *zone-log* :key #'first)))
+             (setf captured (follow-captures events before))
+             (when (and before (eq kind :release))
+               (classify :release)
+               ;; The zone is told about the release, and then about the end.
+               (holds (typep (fourth (find :event (reverse events) :key #'first))
+                             'clim3:button-release-event)))
+             (when (or (null down) (eq kind :give-up)
+                       (and before (not (eq (clim3-ext:root-zone before) zone))))
+               (holds (null captured)))
+             (when (and before (null captured))
+               (classify (list :end kind)))
+             (when (and before down (not (member kind '(:give-up :focus-out)))
+                        (eq (clim3-ext:root-zone before) zone))
+               (holds (eq captured before)))
+             (holds (eq captured (clim3:captured-zone port))))
+           (holds (same-zones-p (entered-zones *zone-log*)
+                                (reference-during-capture
+                                 (expected-zones zone 80 80 position) captured))))
+      (setf *zone-log* '())
+      (let ((*calls-until-exit* 0))
+        (catch 'exit (clim3:disconnect zone port)))
+      (holds (null (follow-captures *zone-log* captured)))
+      (holds (null (clim3:captured-zone port))))))
+
 ;;; A table answers with its rows, and a row answers with the cells of the table
 ;;; that are in it.
 

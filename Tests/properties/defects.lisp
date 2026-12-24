@@ -107,6 +107,21 @@
                (setf acceptor (or acceptor zone)))
           finally (return acceptor))))
 
+(define-planted-defect pointer.release-does-not-end-the-capture
+    (:suite :clim3.properties.pointer :function clim3-framebuffer::finish-capture)
+  (lambda (entry)
+    (declare (ignore entry))
+    nil))
+
+(define-planted-defect pointer.exit-from-a-press-does-not-capture
+    (:suite :clim3.properties.pointer :function clim3-framebuffer::offer-press)
+  (lambda (entry zones event)
+    (let ((zone (clim3-framebuffer::offer-event entry zones event)))
+      (when zone
+        (setf (clim3-framebuffer::capture entry)
+              (make-instance 'clim3-framebuffer::capture :zone zone))
+        t))))
+
 (define-planted-defect pointer.exit-forgets-zones
     (:suite :clim3.properties.pointer :function clim3-framebuffer::leave-every-zone)
   (lambda (entry)

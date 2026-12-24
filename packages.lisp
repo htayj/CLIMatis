@@ -58,6 +58,8 @@
    #:scroll-event #:event-dx #:event-dy
    #:window-event
    #:resize-event #:event-width #:event-height
+   #:capture-lost-event
+   #:captured-zone #:release-capture
    #:handle-event
    #:event-position
    #:text-ascent
@@ -152,6 +154,7 @@
    #:map-over-children-top-to-bottom
    #:map-over-children-bottom-to-top
    #:map-over-children-at-position
+   #:attentive-p
    #:map-over-zones-at-position
    #:root-zone
    #:notify-child-position-changed

@@ -73,6 +73,20 @@
   pointer.events-go-to-the-innermost-acceptor
   (:area 0 :all :all (:area 1 :all :all (:empty))) ((:move 5 5) (:press 1)))
 
+(define-regression pointer.a-press-is-followed-by-one-end.released-elsewhere
+  pointer.a-press-is-followed-by-one-end
+  (:hbox ((:brick 9 9 (:area 0 :all :all (:empty)))
+          (:brick 9 9 (:area 1 :all :all (:empty)))))
+  ((1000 (:move 2 2)) (1000 (:press 1)) (1000 (:move 12 2)) (1000 (:release 1))))
+
+(define-regression pointer.a-press-is-followed-by-one-end.exit-from-the-press
+  pointer.a-press-is-followed-by-one-end
+  (:area 0 :all :all (:empty)) ((1000 (:move 5 5)) (0 (:press 1)) (1000 (:release 1))))
+
+(define-regression pointer.a-press-is-followed-by-one-end.zone-is-removed
+  pointer.a-press-is-followed-by-one-end
+  (:area 0 :all :all (:empty)) ((1000 (:move 5 5)) (1000 (:press 1)) (1000 (:clear 0))))
+
 (define-regression pointer.each-entered-zone-is-left-once.nested
   pointer.each-entered-zone-is-left-once
   (:area 0 :none :all (:area 1 :none :all (:empty))) ((4 (:move 5 5))))
@@ -97,6 +111,10 @@
 
 (define-regression render.paths-stay-inside-the-clipping-region.scrolled
   render.paths-stay-inside-the-clipping-region -10 -10)
+
+(define-regression sdl.events-keep-their-contents.click
+  sdl.events-keep-their-contents
+  ((:button-release 1 1 0 0) (:button-press 5 2 0 0) (:button-release 5 2 0 0)))
 
 (define-regression events.clx-buttons-are-decoded.beyond-the-table
   events.clx-buttons-are-decoded 10 0)

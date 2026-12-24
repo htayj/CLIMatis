@@ -126,6 +126,32 @@
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
+;;; Generic functions CAPTURED-ZONE and RELEASE-CAPTURE.
+;;;
+;;; The zone that accepts the press of a button captures the pointer.
+;;; From then on, and until no button is down, it is the only zone that
+;;; is offered the events of the pointer, wherever the pointer is.
+;;; Meanwhile, only that zone and the zones that contain it are entered
+;;; and left.  A method that transfers control when it is called with
+;;; the press counts as having accepted it.
+;;;
+;;; When the capture ends, the zone gets a CAPTURE-LOST-EVENT, after the
+;;; release of the last button if that is the reason.  The other reasons
+;;; are that the zone is no longer connected, that the window has lost
+;;; the keyboard, and that RELEASE-CAPTURE has been called.
+;;;
+;;; The release of a button that was pressed when no zone accepted it is
+;;; not offered to any zone.
+;;;
+;;; CAPTURED-ZONE returns the zone that has captured the pointer, or NIL
+;;; if there is none.
+
+(defgeneric clim3:captured-zone (port))
+
+(defgeneric clim3:release-capture (port))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
 ;;; Generic function REDISPLAY. 
 
 (defgeneric clim3-ext:repaint (port))

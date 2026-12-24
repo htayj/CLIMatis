@@ -38,7 +38,10 @@
    (%last-position :initform (cons 0 0) :accessor last-position)
    ;; The names of the modifiers and of the buttons that are down.
    (%modifiers :initform '() :accessor modifiers)
-   (%buttons :initform '() :accessor buttons)))
+   (%buttons :initform '() :accessor buttons)
+   ;; Either NIL, or the CAPTURE that is in effect or whose zone has yet
+   ;; to be told that it is over.
+   (%capture :initform nil :accessor capture)))
 
 ;;; Return a new zone entry for PORT and ZONE, without creating any
 ;;; window.
@@ -309,7 +312,9 @@
       ;; Tell the zones containing the pointer that the pointer is no
       ;; longer there.  We do this last, because it runs client code.
       (setf (pointer-position entry) nil)
-      (leave-every-zone entry)))
+      (setf (buttons entry) '())
+      (unwind-protect (end-capture entry)
+	(leave-every-zone entry))))
   zone)
 
 ;;; The backend calls this function when the user asks for the window

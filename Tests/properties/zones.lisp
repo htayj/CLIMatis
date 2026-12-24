@@ -46,6 +46,7 @@
 (defun maybe-exit ()
   (when (and *calls-until-exit* (minusp (decf *calls-until-exit*)))
     (setf *calls-until-exit* nil)
+    (push '(:exit) *zone-log*)
     (throw 'exit :exit)))
 
 (defun log-pointer-call (kind zone)
@@ -379,6 +380,15 @@ NIL if ZONE does not paint."
             while (clim3:zone-p zone)
             when (member zone inside)
               collect zone))))
+
+(defun reference-during-capture (zones captured)
+  "Those of ZONES that are told about the pointer while CAPTURED, which can be
+NIL, has it."
+  (if (null captured)
+      zones
+      (let ((chain (loop for zone = captured then (clim3-ext:parent zone)
+                         while (clim3:zone-p zone) collect zone)))
+        (remove-if-not (lambda (zone) (member zone chain)) zones))))
 
 (defun entered-zones (log)
   "The zones that LOG, newest first, says the pointer is in. Signal an error if

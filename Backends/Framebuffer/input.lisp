@@ -62,6 +62,60 @@
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
+;;; Capture.
+
+(defclass capture ()
+  ((%zone :initarg :zone :reader zone)
+   ;; True if all buttons are up, but the zone has not been told yet.
+   (%over-p :initform nil :accessor over-p)))
+
+(defun captured-zone (entry)
+  (let ((capture (capture entry)))
+    (if (or (null capture) (over-p capture))
+	nil
+	(zone capture))))
+
+(defmethod clim3:captured-zone ((port framebuffer-port))
+  (some #'captured-zone (zone-entries port)))
+
+;;; Return true if there was a zone to tell.
+(defun end-capture (entry)
+  (let ((capture (shiftf (capture entry) nil)))
+    (unless (null capture)
+      (clim3:handle-event (zone capture)
+			  (make-instance 'clim3:capture-lost-event
+			    :window (zone entry)))
+      t)))
+
+;;; End the capture if there is a reason for it.
+(defun finish-capture (entry)
+  (let ((capture (capture entry)))
+    (when (and (not (null capture))
+	       (or (over-p capture)
+		   (not (attached-p entry (zone capture)))))
+      (end-capture entry))))
+
+(defmethod clim3:release-capture ((port framebuffer-port))
+  (loop for entry in (copy-list (zone-entries port))
+	do (end-capture entry)))
+
+;;; Offer the press EVENT to each one of ZONES until one of them accepts
+;;; it, and let that zone have the pointer.  Return true if there is
+;;; such a zone.
+(defun offer-press (entry zones event)
+  (loop for zone in zones
+	do (when (attached-p entry zone)
+	     ;; HANDLE-EVENT can transfer control, and it can run the
+	     ;; event loop, so the zone has the pointer from the start.
+	     (let ((capture (make-instance 'capture :zone zone)))
+	       (setf (capture entry) capture)
+	       (when (clim3:handle-event zone event)
+		 (return t))
+	       (when (eq (capture entry) capture)
+		 (setf (capture entry) nil))))))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
 ;;; The zones that the pointer is in.
 
 ;;; Return the zones of the path at the position of the pointer,
@@ -77,9 +131,21 @@
        (zone entry) (car position) (cdr position)))
     path))
 
+(defun ancestor-p (zone other)
+  (loop for parent = (clim3-ext:parent other) then (clim3-ext:parent parent)
+	while (clim3:zone-p parent)
+	  thereis (eq parent zone)))
+
 (defun zones-to-enter (entry)
-  (remove-if-not (lambda (zone) (typep zone 'clim3:visit))
-		 (path-at-pointer entry)))
+  (let* ((path (path-at-pointer entry))
+	 (captured (captured-zone entry))
+	 (outer (member captured path :test #'eq)))
+    (remove-if-not (lambda (zone)
+		     (and (typep zone 'clim3:visit)
+			  (or (null captured)
+			      (member zone outer :test #'eq)
+			      (ancestor-p zone captured))))
+		   path)))
 
 ;;; Insert ZONE into ENTERED, just outside those zones that are inside
 ;;; ZONE according to PATH.
@@ -96,9 +162,9 @@
 ;;; first.  This function must be called whenever the pointer or the
 ;;; zones might have moved.  Return true if some zone was told anything.
 (defun refresh-entry (entry)
-  (let ((position (pointer-position entry))
-	(path (zones-to-enter entry))
-	(changed-p nil))
+  (let* ((changed-p (finish-capture entry))
+	 (position (pointer-position entry))
+	 (path (zones-to-enter entry)))
     ;; The functions LEAVE and ENTER can run the event loop, or
     ;; disconnect the zone.  Then PATH is no longer valid.
     (flet ((valid-p () (eq position (pointer-position entry))))
@@ -139,9 +205,30 @@
 	   :buttons (buttons entry)
 	   initargs)))
 
-;;; Return true if some zone accepted the event.
+;;; Return true if some zone accepted the event, or if a zone has the
+;;; pointer.
 (defun offer-pointer-event (entry event)
-  (not (null (offer-event entry (path-at-pointer entry) event))))
+  (finish-capture entry)
+  (let ((captured (captured-zone entry)))
+    (cond ((not (null captured))
+	   (clim3:handle-event captured event)
+	   t)
+	  ((typep event 'clim3:button-press-event)
+	   (offer-press entry (path-at-pointer entry) event))
+	  (t
+	   (not (null (offer-event entry (path-at-pointer entry) event)))))))
+
+;;; Give the release EVENT to the zone that has the pointer.  Return
+;;; false if there is none.
+(defun offer-release (entry event)
+  (finish-capture entry)
+  (let ((captured (captured-zone entry)))
+    (unless (null captured)
+      (when (null (buttons entry))
+	(setf (over-p (capture entry)) t))
+      (clim3:handle-event captured event)
+      (finish-capture entry)
+      t)))
 
 ;;; If MODIFIERS is not given, the ones of the previous event still
 ;;; apply.
@@ -185,7 +272,7 @@
       (clim3-ext:standard-button-decoder (port entry) button-code modifiers)
     (setf (modifiers entry) names)
     (setf (buttons entry) (remove button (buttons entry)))
-    (unless (offer-pointer-event
+    (unless (offer-release
 	     entry
 	     (make-pointer-event entry 'clim3:button-release-event
 				 :button button :click-count click-count))
@@ -246,6 +333,11 @@
 	   entry (make-key-event entry 'clim3:key-release-event
 				 key-code modifiers))
     (clim3:handle-key-release clim3:*key-handler* key-code modifiers)))
+
+;;; Another window gets the releases of the buttons that are still down.
+(defun handle-focus-out (entry)
+  (setf (buttons entry) '())
+  (end-capture entry))
 
 (defun handle-resize (entry width height)
   (setf (width entry) width

@@ -27,22 +27,6 @@
 ;;; pressed prevents the action from being executed when the button is
 ;;; released.
 
-(defclass action-button-handler (clim3:button-handler)
-  ((%armedp :initform nil :accessor armedp)
-   (%action :initarg :action :reader action)))
-
-(defmethod clim3:handle-button-press
-    ((handler action-button-handler) button-code modifiers)
-  (declare (ignore button-code modifiers))
-  (setf (armedp handler) t))
-
-(defmethod clim3:handle-button-release
-    ((handler action-button-handler) button-code modifiers)
-  (declare (ignore button-code modifiers))
-  (when (armedp handler)
-    (setf (armedp handler) nil)
-    (funcall (action handler))))
-
 (defclass butcon (clim3:pile clim3:visit clim3:highlight)
   ((%armedp :initform nil :accessor armedp)
    (%action :initarg :action :reader action)
@@ -66,13 +50,17 @@
   (setf (clim3:children (wrap zone))
 	'()))
 
-(defmethod clim3:enter progn ((zone butcon))
-  (setf clim3:*button-handler*
-	(make-instance 'action-button-handler
-	  :action (action zone))))
-	      
+(defmethod clim3:handle-event ((zone butcon) (event clim3:button-press-event))
+  (setf (armedp zone) t))
+
+(defmethod clim3:handle-event ((zone butcon) (event clim3:button-release-event))
+  (when (armedp zone)
+    (setf (armedp zone) nil)
+    (funcall (action zone)))
+  t)
+
 (defmethod clim3:leave progn ((zone butcon))
-  (setf clim3:*button-handler* clim3:*null-button-handler*))
+  (setf (armedp zone) nil))
 
 (defun butcon (icon action)
   (make-instance 'butcon

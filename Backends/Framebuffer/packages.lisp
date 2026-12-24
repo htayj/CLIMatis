@@ -27,6 +27,7 @@
    #:handle-key-press
    #:handle-key-release
    #:handle-resize
+   #:handle-focus-out
    #:decode-modifiers
    #:handle-close-request
    #:call-posted-function
