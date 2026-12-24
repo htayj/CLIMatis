@@ -708,15 +708,32 @@
   (constantly t))
 
 (define-planted-defect syntax.strings-are-not-quoted
-    (:suite :clim3.properties.syntax :function clim3-presentation:write-token)
+    (:suite :clim3.properties.syntax :function clim3:write-token)
   (lambda (string stream)
     (write-string string stream)))
 
 (define-planted-defect syntax.incomplete-text-is-wrong
     (:suite :clim3.properties.syntax :function clim3-presentation::fail)
-  (lambda (buffer position &optional extendable-p)
+  (lambda (buffer position &optional extendable-p message)
     (declare (ignore extendable-p))
-    (call-original buffer position nil)))
+    (call-original buffer position nil message)))
+
+(define-planted-defect syntax.backslashes-are-dropped
+    (:suite :clim3.properties.syntax :function clim3-presentation::unfinished-text)
+  (lambda (characters)
+    (remove #\\ characters)))
+
+(define-planted-defect syntax.a-common-beginning-has-no-quote
+    (:suite :clim3.properties.syntax :function clim3:common-completion)
+  (lambda (completions)
+    (multiple-value-bind (text only-p) (call-original completions)
+      (values (and text (remove #\" text)) only-p))))
+
+(define-planted-defect syntax.messages-are-lost
+    (:suite :clim3.properties.syntax :function clim3-presentation::fail)
+  (lambda (buffer position &optional (extendable-p t) message)
+    (declare (ignore message))
+    (call-original buffer position extendable-p)))
 
 (define-planted-defect input-contexts.outermost-request-is-answered
     (:suite :clim3.properties.input-contexts :function clim3:supply)
@@ -1645,6 +1662,58 @@
       (list kind (mapcar (lambda (size)
                            (floor (* size (clim3-framebuffer:window-scale entry))))
                          area)))))
+
+(define-planted-defect edit.undoing-loses-the-object
+    (:suite :clim3.properties.edit :function clim3-edit::undo-step)
+  (lambda (buffer)
+    (dolist (modification (clim3-edit::modifications (first (clim3-edit::undo-steps buffer))))
+      (setf (clim3-edit::modification-ended modification) '()))
+    (call-original buffer)))
+
+(define-planted-defect edit.objects-survive-a-change
+    (:suite :clim3.properties.edit :function clim3-edit::end-extents-if)
+  (constantly '()))
+
+(define-planted-defect edit.joined-kills-have-the-first-indices
+    (:suite :clim3.properties.edit :function clim3-edit::move-extents)
+  (lambda (extents distance)
+    (declare (ignore distance))
+    extents))
+
+(define-planted-defect edit.indices-count-dropped-newlines
+    (:suite :clim3.properties.edit :function clim3-edit::one-line-text)
+  (lambda (text)
+    (clim3-edit:make-fragment (clim3-edit::one-line (clim3-edit:text-string text))
+                              (clim3-edit:text-extents text))))
+
+(define-planted-defect text-objects.pasting-gives-a-string
+    (:suite :clim3.properties.text-objects :function clim3-gadgets::text-to-paste)
+  (lambda (control)
+    (clim3-edit:text-string (call-original control))))
+
+(define-planted-defect text-objects.objects-look-like-text
+    (:suite :clim3.properties.text-objects :function clim3-gadgets::visible-extents)
+  (constantly '()))
+
+(define-planted-defect text-objects.a-hidden-text-has-objects
+    (:suite :clim3.properties.text-objects :function clim3-gadgets::visible-extents)
+  (lambda (control)
+    (clim3-edit:buffer-extents (clim3-gadgets::buffer control))))
+
+(define-planted-defect text-objects.typing-is-not-told
+    (:suite :clim3.properties.text-objects
+     :method (clim3-gadgets:selection-changed (clim3-gadgets:text-control)))
+  (lambda (control)
+    (when (clim3-gadgets:selection-range control)
+      (call-original control))))
+
+(define-planted-defect text-objects.a-drag-starts-at-the-old-column
+    (:suite :clim3.properties.text-objects :function clim3-gadgets::place-anchor)
+  (lambda (control start end unit)
+    (flet ((numbers (position)
+             (cons (clim3-edit:line position) (clim3-edit:column position))))
+      (setf (clim3-gadgets::anchor control)
+            (list (numbers start) (numbers end) unit)))))
 
 (define-planted-defect fields.other-windows-get-text-behind-a-layer
     (:suite :clim3.properties.fields :function clim3-framebuffer::offer-text-event)

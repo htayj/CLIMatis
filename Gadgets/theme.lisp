@@ -78,7 +78,11 @@
    ;; This color marks something that the user has to correct.
    (%error-color
     :initarg :error-color
-    :accessor error-color)))
+    :accessor error-color)
+   ;; The background of a part of a text that stands for an object.
+   (%object-color
+    :initarg :object-color
+    :accessor object-color)))
 
 (defvar *theme*)
 

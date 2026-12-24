@@ -31,7 +31,7 @@
 (defmethod clim3:unparse
     ((type clim3:command-name-type) object stream view)
   (declare (ignore view))
-  (clim3-presentation:write-token (string-downcase object) stream))
+  (clim3:write-token (string-downcase object) stream))
 
 (defmethod clim3:parse ((type clim3:command-name-type) buffer view)
   (declare (ignore view))

@@ -58,13 +58,13 @@
   (or (whitespace-p element)
       (member element '(#\, #\( #\)))))
 
-(defun skip-whitespace (buffer)
+(defun clim3:skip-whitespace (buffer)
   (loop while (whitespace-p (clim3:peek-element buffer))
 	do (next-element buffer)
 	   (setf (open-p buffer) nil)))
 
 ;;; Consume the character CHARACTER if it comes next.
-(defun skip-character (buffer character)
+(defun clim3:skip-character (buffer character)
   (when (eql (clim3:peek-element buffer) character)
     (next-element buffer)
     (setf (open-p buffer) nil)
@@ -73,7 +73,7 @@
 ;;; Return true if something other than whitespace and the end of a
 ;;; surrounding text comes next.
 (defun more-tokens-p (buffer)
-  (skip-whitespace buffer)
+  (clim3:skip-whitespace buffer)
   (not (or (at-end-p buffer)
 	   (member (clim3:peek-element buffer) '(#\, #\))))))
 
@@ -87,18 +87,25 @@
 
 ;;; The text at POSITION is not what a member of EXPECTED-TYPE looks
 ;;; like.  EXPECTED-TYPES are all the types that were being parsed,
-;;; innermost first.
+;;; innermost first.  MESSAGE is a sentence for the user, or NIL.
 (define-condition clim3:parse-error* (error)
   ((%position :initarg :position :reader clim3:parse-error-position)
    (%expected-types :initarg :expected-types
 		    :initform '()
-		    :reader clim3:expected-types))
+		    :reader clim3:expected-types)
+   (%message :initarg :message :initform nil :reader message))
   (:report (lambda (condition stream)
-	     (format stream "~a was expected at position ~d."
-		     (string-capitalize
-		      (type-description (clim3:expected-type condition))
-		      :end 1)
-		     (clim3:parse-error-position condition)))))
+	     (format stream "At position ~d: ~a"
+		     (clim3:parse-error-position condition)
+		     (clim3:parse-error-message condition)))))
+
+;;; Return a sentence that does not mention the position, because an
+;;; application can show the user where it is.
+(defun clim3:parse-error-message (condition)
+  (or (message condition)
+      (let ((type (type-description (clim3:expected-type condition))))
+	(format nil "~a was expected."
+		(string-upcase type :end (min 1 (length type)))))))
 
 (defun clim3:expected-type (condition)
   (clim3:ptype (first (append (clim3:expected-types condition) '(t)))))
@@ -109,12 +116,23 @@
 ;;; Signal that the text at POSITION is wrong.  If what has been parsed
 ;;; goes up to the end of the buffer and EXTENDABLE-P is true, then the
 ;;; text is merely incomplete.
-(defun fail (buffer position &optional (extendable-p t))
+(defun fail (buffer position &optional (extendable-p t) message)
   (error (if (and extendable-p (at-end-p buffer) (open-p buffer))
 	     'clim3:input-incomplete
 	     'clim3:parse-error*)
 	 :position position
+	 :message message
 	 :expected-types (mapcar #'first *parsing*)))
+
+;;; For a method on PARSE.  The text at POSITION, which is the start of the
+;;; last token unless it is given, is wrong.  If a longer token could be
+;;; right, EXTENDABLE-P should be true.
+(defun clim3:signal-parse-error
+    (buffer &key message (extendable-p t)
+	      (position (or (token-start buffer)
+			    (clim3:buffer-position buffer))))
+  (check-type message (or null string))
+  (fail buffer position extendable-p message))
 
 (defun fail-at-end (buffer position)
   (setf (open-p buffer) t)
@@ -171,7 +189,7 @@
 ;;; return the instance of BUFFER-OBJECT.  If nothing comes next, signal
 ;;; INPUT-INCOMPLETE.
 (defun clim3:read-token (buffer)
-  (skip-whitespace buffer)
+  (clim3:skip-whitespace buffer)
   (let* ((start (clim3:buffer-position buffer))
 	 (element (clim3:peek-element buffer)))
     (setf (token-start buffer) start
@@ -187,7 +205,7 @@
 	   (values (read-plain-token buffer start) nil)))))
 
 ;;; Like READ-TOKEN, but signal an error if an object comes next.
-(defun read-text (buffer)
+(defun clim3:read-text-token (buffer)
   (multiple-value-bind (token quoted-p) (clim3:read-token buffer)
     (unless (stringp token)
       (fail buffer (token-start buffer)))
@@ -195,7 +213,7 @@
 
 ;;; Return a token for which quotes make a difference.
 (defun read-unquoted-text (buffer)
-  (multiple-value-bind (token quoted-p) (read-text buffer)
+  (multiple-value-bind (token quoted-p) (clim3:read-text-token buffer)
     (when quoted-p
       (fail buffer (token-start buffer)))
     token))
@@ -203,17 +221,23 @@
 ;;; While this is true, every string is written with quotes.
 (defvar *always-quote-p* nil)
 
-(defun write-token (string stream)
-  (cond ((or *always-quote-p*
-	     (string= string "")
-	     (some (lambda (character)
-		     (or (delimiter-p character) (find character "\"|\\")))
-		   string))
-	 (write-char #\" stream)
-	 (loop for character across string
-	       do (when (find character "\"\\")
-		    (write-char #\\ stream))
-		  (write-char character stream))
+(defun needs-quotes-p (string)
+  (some (lambda (character)
+	  (or (delimiter-p character) (find character "\"|\\")))
+	string))
+
+;;; Write a double quote and STRING, but not the double quote at the end.
+(defun write-open-token (string stream)
+  (write-char #\" stream)
+  (loop for character across string
+	do (when (find character "\"\\")
+	     (write-char #\\ stream))
+	   (write-char character stream)))
+
+;;; Write STRING so that READ-TOKEN returns it.
+(defun clim3:write-token (string stream)
+  (cond ((or *always-quote-p* (string= string "") (needs-quotes-p string))
+	 (write-open-token string stream)
 	 (write-char #\" stream))
 	(t
 	 (write-string string stream))))
@@ -268,7 +292,7 @@
 (defmethod clim3:parse :around
     ((type clim3:presentation-type) buffer view)
   (declare (ignore view))
-  (skip-whitespace buffer)
+  (clim3:skip-whitespace buffer)
   (let* ((start (clim3:buffer-position buffer))
 	 (*parsing* (cons (list type start) *parsing*))
 	 (element (clim3:peek-element buffer)))
@@ -294,9 +318,10 @@
 ;;; Generic function COMPLETIONS.
 ;;;
 ;;; The end of BUFFER can be in the middle of a token.  Return a list of
-;;; the tokens that start like that and that make sense there.  Each
-;;; element is a cons of a string and the object that it stands for.  The
-;;; second value is the position where the token starts.
+;;; what starts like that and makes sense there.  Each element is a cons of
+;;; a name and the object that it stands for.  WRITE-TOKEN writes the text
+;;; of a name, which can have quotes.  The second value is the position
+;;; where the token starts.
 
 (defgeneric clim3:completions (type buffer view))
 
@@ -323,16 +348,30 @@
 	   (setf (clim3:buffer-position buffer) start)
 	   (clim3:completions inner-type buffer view)))))
 
+;;; Return what the characters after a double quote stand for if the
+;;; token is not finished, or NIL if it is.
+(defun unfinished-text (characters)
+  (with-output-to-string (text)
+    (loop with position = 0
+	  while (< position (length characters))
+	  do (let ((character (elt characters position)))
+	       (case character
+		 (#\" (return-from unfinished-text nil))
+		 (#\\ (incf position)))
+	       (when (< position (length characters))
+		 (write-char (elt characters position) text))
+	       (incf position)))))
+
 ;;; Return the text of the token at the end of BUFFER, without a quote,
 ;;; and the position where it starts.  Return NIL if there is more than
 ;;; a token.
 (defun partial-token (buffer)
-  (skip-whitespace buffer)
+  (clim3:skip-whitespace buffer)
   (let* ((start (clim3:buffer-position buffer))
 	 (rest (subseq (elements buffer) start (end buffer)))
 	 (quoted-p (and (plusp (length rest)) (eql (aref rest 0) #\"))))
     (values (cond ((notevery #'characterp rest) nil)
-		  (quoted-p (remove #\\ (subseq rest 1)))
+		  (quoted-p (unfinished-text (subseq rest 1)))
 		  ((some #'delimiter-p rest) nil)
 		  (t (coerce rest 'string)))
 	    start)))
@@ -349,7 +388,29 @@
 		'()
 		(loop for (name . object) in candidates
 		      when (prefix-p text name)
-			collect (cons (with-output-to-string (stream)
-					(write-token name stream))
-				      object)))
+			collect (cons name object)))
 	    start)))
+
+(defun common-prefix-length (string1 string2)
+  (or (mismatch string1 string2 :test #'char-equal)
+      (length string1)))
+
+;;; COMPLETIONS is a list like the one that the function of that name
+;;; returns.  Return the text that all of them have in common, which can take
+;;; the place of the token at the end, or NIL if there are none.  The second
+;;; value is true if it is the entire text of the only one.
+(defun clim3:common-completion (completions)
+  (if (null completions)
+      (values nil nil)
+      (let* ((names (mapcar #'car completions))
+	     (name (first names))
+	     (prefix (subseq name 0
+			     (loop for other in names
+				   minimize (common-prefix-length name other))))
+	     (only-p (null (rest names))))
+	(values (with-output-to-string (stream)
+		  (cond (only-p (clim3:write-token name stream))
+			((needs-quotes-p prefix)
+			 (write-open-token prefix stream))
+			(t (write-string prefix stream))))
+		only-p))))

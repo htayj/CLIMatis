@@ -173,14 +173,18 @@
       (values (cons 0 caret-column) (cons 0 char-column)))))
 
 ;;; ON-CHANGE is performed each time that the user has modified the text,
-;;; and ON-ACTIVATE when the user presses the return key.
+;;; ON-ACTIVATE when the user presses the return key, and
+;;; ON-SELECTION-CHANGE when the user has moved the caret or modified the
+;;; selection.
 (defun text-field (&key (value "") prompt (columns 20) hidden-p
 		     (editable-p t) (enabled-p t) text-style wrong-range
-		     (edit-table *text-field-table*) on-change on-activate)
+		     (edit-table *text-field-table*) on-change on-activate
+		     on-selection-change)
   (check-type columns (integer 1))
   (check-type prompt (or null string))
   (make-instance 'text-field
     :value value :prompt prompt :columns columns :hidden-p hidden-p
     :editable-p editable-p :enabled-p enabled-p :text-style text-style
     :wrong-range wrong-range :edit-table edit-table
-    :on-change on-change :on-activate on-activate))
+    :on-change on-change :on-activate on-activate
+    :on-selection-change on-selection-change))

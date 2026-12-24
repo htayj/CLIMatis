@@ -19,6 +19,13 @@
    #:position-index
    #:index-position
    #:word-bounds
+   ;; Text that stands for objects.
+   #:buffer-extents
+   #:fragment
+   #:make-fragment
+   #:text-string
+   #:text-extents
+   #:region-text
    ;; The history.
    #:call-as-step
    #:with-edit-step

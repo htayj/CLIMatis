@@ -76,6 +76,7 @@
     edit
     fields
     editors
+    text-objects
     transcript
     buffers
     paragraph

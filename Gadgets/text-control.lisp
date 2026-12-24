@@ -18,6 +18,9 @@
    ;; NIL stands for the style in the theme.
    (%text-style :initarg :text-style :initform nil :reader text-style)
    (%edit-table :initarg :edit-table :accessor edit-table)
+   ;; Performed with the index of the caret.  See SELECTION-CHANGED.
+   (%on-selection-change :initarg :on-selection-change :initform nil
+			 :accessor on-selection-change)
    ;; NIL, or a CONS of the indices of the start and the end of what is
    ;; wrong with the value.
    (%wrong-range :initarg :wrong-range :initform nil)
@@ -46,7 +49,8 @@
    (%blink-timer :initform nil :accessor blink-timer)
    ;; While text is being selected by means of the pointer, a list of the
    ;; start and the end of what the first press selected, and of :CHARACTER,
-   ;; :WORD, or :ALL.
+   ;; :WORD, or :ALL.  The first two are marks, because the text can be
+   ;; modified while the button is held.
    (%anchor :initform nil :accessor anchor)
    (%drag-timer :initform nil :accessor drag-timer)))
 
@@ -123,6 +127,9 @@
   (setf (known-value control) (or value ""))
   (sync-lines control)
   (setf (wrong-range control) wrong-range))
+
+(defmethod actions ((control text-control))
+  (cons (on-selection-change control) (call-next-method)))
 
 (defmethod value ((control text-control))
   (clim3-edit:buffer-string (buffer control)))
@@ -236,6 +243,37 @@
 	    nil
 	    (values start end)))))
 
+;;; Return the number of characters before the caret.
+(defun caret-index (control)
+  (clim3-edit:position-index (buffer control) (caret-position control)))
+
+;;; Return a CONS of the indices of the start and the end of the selection,
+;;; or NIL if nothing is selected.
+(defun selection-range (control)
+  (multiple-value-bind (start end) (selection control)
+    (if (null start)
+	nil
+	(cons (clim3-edit:position-index (buffer control) start)
+	      (clim3-edit:position-index (buffer control) end)))))
+
+;;; Return the positions of the caret and of the selection.
+(defun selection-state (control)
+  (cons (caret-position control)
+	(loop for position in (multiple-value-list (selection control))
+	      unless (null position)
+		collect (cons (clim3-edit:line position)
+			      (clim3-edit:column position)))))
+
+;;; This function is called when the user has moved the caret or modified
+;;; the selection, including by modifying the text.  It is called after
+;;; VALUE-CHANGED.
+(defgeneric selection-changed (control))
+
+(defmethod selection-changed ((control text-control))
+  (unless (null (on-selection-change control))
+    (perform-with-value (on-selection-change control)
+			control (caret-index control))))
+
 ;;; Return the text that is selected, or NIL if there is none.
 (defun selected-text (control)
   (multiple-value-bind (start end) (selection control)
@@ -319,6 +357,11 @@
 			  nil
 			  (display-columns
 			   (columns-on-line number length start end)))
+	   :objects (loop for (start end) in (visible-extents control)
+			  for columns = (columns-on-line
+					 number length start end)
+			  unless (or (null columns) (apply #'= columns))
+			    collect (display-columns columns))
 	   :selection-opacity (if (focused-p control)
 				  *selection-opacity*
 				  *idle-selection-opacity*)
@@ -439,10 +482,11 @@
 ;;; Operating a text control.
 
 ;;; What the user deletes from a hidden text can not be inserted anywhere
-;;; else, but text from elsewhere can be inserted there.
+;;; else, but text from elsewhere can be inserted there, without objects.
 (defun call-with-kill-ring (function control)
   (if (hidden-p control)
-      (let ((clim3-edit:*kill-ring* clim3-edit:*kill-ring*))
+      (let ((clim3-edit:*kill-ring*
+	      (mapcar #'clim3-edit:text-string clim3-edit:*kill-ring*)))
 	(funcall function))
       (funcall function)))
 
@@ -458,6 +502,7 @@
 ;;; signaled the event :NOT-HANDLED.
 (defun operate (control function &key undo-p shown-position)
   (let ((buffer (buffer control))
+	(selection-before (selection-state control))
 	(activated-p nil)
 	(refused-p nil)
 	(changed-p nil))
@@ -485,6 +530,8 @@
 	(unless (null (on-change control))
 	  (setf (known-value control) value))
 	(value-changed control value)))
+    (unless (equal selection-before (selection-state control))
+      (selection-changed control))
     (when activated-p
       (activated control (value control)))
     (not refused-p)))
@@ -566,19 +613,20 @@
 	       (run-command-on-selection control command extending-p))
 	     :undo-p (member command '(clim3-edit:undo clim3-edit:redo)))))
 
-;;; Insert STRING in the place of the selection.  If TYPED-P is true, then
-;;; it continues the text that was typed before.
-(defun insert-string (control string typed-p)
+;;; Insert TEXT, which is a string or a fragment, in the place of the
+;;; selection.  If TYPED-P is true, then it is a string, and it continues
+;;; the text that was typed before.
+(defun insert-text (control text typed-p)
   (operate control
 	   (lambda ()
 	     (let ((buffer (buffer control)))
 	       (delete-selection control)
 	       (if typed-p
-		   (clim3-edit:type-string buffer string)
+		   (clim3-edit:type-string buffer text)
 		   (clim3-edit:call-as-command
 		    (lambda ()
 		      (clim3-edit:insert
-		       buffer (clim3-edit:point buffer) string))
+		       buffer (clim3-edit:point buffer) text))
 		    buffer))
 	       (setf (selection-kind control) nil)))))
 
@@ -586,11 +634,15 @@
 ;;;
 ;;; The clipboard.  A hidden text is never copied, so nothing is cut from
 ;;; it either.
+;;;
+;;; If there are objects in the selection, then a fragment is copied.  Other
+;;; programs get its text.
 
 (defun copy-selection (control)
-  (let ((text (selected-text control)))
-    (unless (or (null text) (hidden-p control))
-      (setf (clim3:clipboard (clim3-ext:client control)) text))))
+  (multiple-value-bind (start end) (selection control)
+    (unless (or (null start) (hidden-p control))
+      (setf (clim3:clipboard (clim3-ext:client control))
+	    (clim3-edit:region-text (buffer control) start end)))))
 
 (defun cut-selection (control)
   (unless (or (null (selection control)) (hidden-p control))
@@ -614,14 +666,100 @@
 		       (t
 			(terpri stream)))))))
 
+;;; Return a string or a fragment.
+(defun text-to-paste (control)
+  (let* ((port (clim3-ext:client control))
+	 (copied (clim3:clipboard port)))
+    (if (and (typep copied 'clim3-edit:fragment) (not (hidden-p control)))
+	copied
+	(normalize-line-ends (or (clim3:clipboard-text port) "")))))
+
 ;;; If nothing would be inserted, then the selection stays.
 (defun paste (control)
-  (let* ((copied (clim3:clipboard-text (clim3-ext:client control)))
-	 (text (normalize-line-ends (or copied ""))))
+  (let* ((text (text-to-paste control))
+	 (string (clim3-edit:text-string text)))
     (unless (string= "" (if (clim3-edit:one-line-p (buffer control))
-			    (string-trim '(#\Newline) text)
-			    text))
-      (insert-string control text nil))))
+			    (string-trim '(#\Newline) string)
+			    string))
+      (insert-text control text nil))))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Objects.
+;;;
+;;; A part of the text can stand for an object, and it is painted on a
+;;; background of its own.  When the user modifies it, it becomes ordinary
+;;; text, until that is undone.  The object of the extent in the buffer is
+;;; an instance of BUFFER-OBJECT, for the parser.  There are no objects in a
+;;; hidden text.
+
+;;; Return a list with the start and the end of each object.
+(defun visible-extents (control)
+  (if (hidden-p control)
+      '()
+      (clim3-edit:buffer-extents (buffer control))))
+
+;;; Put OBJECT, presented as TYPE, in the place of the text between the
+;;; indices START and END, or in the place of the selection.  A caret in that
+;;; text is after the object then.  As for (SETF VALUE), the client is not
+;;; told, and the user can undo it.
+(defun insert-object (control object
+		      &key (type (clim3:ptype-of object)) range)
+  (check-type range (or null (cons (integer 0) (integer 0))))
+  (when (hidden-p control)
+    (error "There can not be an object in the hidden text of ~s." control))
+  (let* ((buffer (buffer control))
+	 (string (clim3:present-to-string object type))
+	 (label (clim3:ptype type)))
+    (when (every (lambda (char) (char= char #\Newline)) string)
+      (error "The object ~s does not have a text." object))
+    (drop-composition control)
+    (multiple-value-bind (start end)
+	(if (null range)
+	    (selection control)
+	    (values (clim3-edit:index-position buffer (car range))
+		    (clim3-edit:index-position buffer (cdr range))))
+      (let ((start (or start (caret-position control))))
+	(setf start (cons (clim3-edit:line start) (clim3-edit:column start)))
+	(clim3-edit:with-edit-step
+	    (buffer :amend-p (eq *told-control* control))
+	  (unless (null end)
+	    (clim3-edit:delete-region buffer start end))
+	  (clim3-edit:insert
+	   buffer start
+	   (clim3-edit:make-fragment
+	    string
+	    (list (list 0 (length string)
+			(clim3:buffer-object object label))))))))
+    (clim3-edit:end-command-sequence buffer)
+    (setf (selection-kind control) nil)
+    (sync-lines control)
+    (setf (known-value control) (value control))
+    (reveal-caret control))
+  object)
+
+;;; Return a vector of the characters and of the instances of BUFFER-OBJECT
+;;; in the text, for MAKE-INPUT-BUFFER.  The second value is a vector of the
+;;; index in the value where each of them starts, and of the length of the
+;;; value.
+(defun text-elements (control)
+  (let* ((string (value control))
+	 (buffer (buffer control))
+	 (elements '())
+	 (indices '())
+	 (index 0))
+    (flet ((add (element new-index)
+	     (push element elements)
+	     (push index indices)
+	     (setf index new-index)))
+      (loop for (start end object) in (visible-extents control)
+	    do (loop while (< index (clim3-edit:position-index buffer start))
+		     do (add (char string index) (1+ index)))
+	       (add object (clim3-edit:position-index buffer end)))
+      (loop while (< index (length string))
+	    do (add (char string index) (1+ index))))
+    (values (coerce (nreverse elements) 'vector)
+	    (coerce (nreverse (cons index indices)) 'vector))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -661,8 +799,7 @@
 	 t)
 	((and (eq (selection-kind control) :mark)
 	      (clim3:event-matches-p event :abort))
-	 (setf (selection-kind control) nil)
-	 t)
+	 (operate control (lambda () (setf (selection-kind control) nil))))
 	(t
 	 (let ((clim3-edit:*keystroke*
 		 (simplified-keystroke (clim3:event-keystroke event))))
@@ -747,7 +884,7 @@
 	 (let ((text (without-control-characters
 		      (clim3:event-text event))))
 	   (unless (string= text "")
-	     (insert-string control text t)))
+	     (insert-text control text t)))
 	 t)))
 
 ;;; The text being composed takes the place of the selection.
@@ -763,7 +900,7 @@
 	   t)
 	  (t
 	   (unless (null (selection control))
-	     (insert-string control "" nil))
+	     (insert-text control "" nil))
 	   ;; The client has been told, and it can have done anything.
 	   (when (clim3:accepts-text-p control)
 	     (set-composition control
@@ -813,11 +950,33 @@
       (and (= (car position1) (car position2))
 	   (< (cdr position1) (cdr position2)))))
 
+;;; Let a drag start with the text between two positions.
+(defun place-anchor (control start end unit)
+  (forget-anchor control)
+  (setf (anchor control)
+	(flet ((mark-at (position)
+		 (clim3-edit:make-mark (buffer control)
+				       (clim3-edit:line position)
+				       (clim3-edit:column position)
+				       :sticky :left)))
+	  (list (mark-at start) (mark-at end) unit))))
+
+(defun forget-anchor (control)
+  (loop for mark in (butlast (shiftf (anchor control) nil))
+	do (clim3-edit:delete-mark (buffer control) mark)))
+
+;;; Return the start and the end as positions, and the unit.
+(defun anchor-bounds (control)
+  (destructuring-bind (start end unit) (anchor control)
+    (values (cons (clim3-edit:line start) (clim3-edit:column start))
+	    (cons (clim3-edit:line end) (clim3-edit:column end))
+	    unit)))
+
 ;;; Select everything from the anchor to a position.  The view shows that
 ;;; position, and not the end of the word or the line.  If it did, then the
 ;;; text would move under the pointer, and the next motion would select more.
 (defun select-to (control caret-position char-position)
-  (destructuring-bind (anchor-start anchor-end unit) (anchor control)
+  (multiple-value-bind (anchor-start anchor-end unit) (anchor-bounds control)
     (multiple-value-bind (start end)
 	(unit-bounds control unit caret-position char-position)
       (operate control
@@ -893,7 +1052,7 @@
 
 (defun end-drag (control)
   (stop-drag-timer control)
-  (setf (anchor control) nil))
+  (forget-anchor control))
 
 (defun start-drag (control event)
   (drop-composition control)
@@ -904,19 +1063,14 @@
 		  (1 :character)
 		  (2 :word)
 		  (t :all))))
-      (setf (anchor control)
-	    (if (clim3:event-matches-p event :extend-selection)
-		(let ((start (if (null (selection control))
-				 (caret-position control)
-				 (clim3-edit:mark (buffer control)))))
-		  (list (cons (clim3-edit:line start)
-			      (clim3-edit:column start))
-			(cons (clim3-edit:line start)
-			      (clim3-edit:column start))
-			:character))
-		(multiple-value-bind (start end)
-		    (unit-bounds control unit caret-position char-position)
-		  (list start end unit))))
+      (if (clim3:event-matches-p event :extend-selection)
+	  (let ((start (if (null (selection control))
+			   (caret-position control)
+			   (clim3-edit:mark (buffer control)))))
+	    (place-anchor control start start :character))
+	  (multiple-value-bind (start end)
+	      (unit-bounds control unit caret-position char-position)
+	    (place-anchor control start end unit)))
       (clim3:track-pointer control
 	:motion (lambda (hpos vpos)
 		  (declare (ignore hpos vpos))

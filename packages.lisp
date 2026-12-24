@@ -179,10 +179,13 @@
    #:*presentation-highlight-color* #:*presentation-text-color*
    #:accept #:accept-from-string
    #:parse #:completions
-   #:parse-error* #:parse-error-position #:expected-type #:expected-types
-   #:input-incomplete
+   #:common-completion
+   #:parse-error* #:parse-error-position #:parse-error-message
+   #:expected-type #:expected-types
+   #:input-incomplete #:signal-parse-error
    #:input-buffer #:make-input-buffer #:buffer-object #:buffer-position
-   #:read-token #:peek-element
+   #:read-token #:read-text-token #:write-token #:peek-element
+   #:skip-whitespace #:skip-character
    #:input-context #:input-context-type #:input-context-prompt
    #:with-input-context #:supply
    #:translator #:translator-name #:translator-gesture
