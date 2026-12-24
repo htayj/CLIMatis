@@ -146,3 +146,13 @@
 
 (defmethod clim3-ext:sink-defaults ((sink clim3:paragraph))
   (values (style sink) (color sink)))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Updating a transcript.
+
+(defmethod clim3-ext:slot-roles append ((zone clim3:transcript))
+  '((%open-line :derived)))
+
+(defmethod clim3-ext:take-over ((old clim3:transcript) new)
+  (setf (open-line old) (clim3-ext:successor (open-line new))))

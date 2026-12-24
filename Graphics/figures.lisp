@@ -25,12 +25,18 @@
    (%rule :initarg :rule :reader rule)
    (%line-style :initarg :line-style :reader line-style)
    ;; How far from the ink the pointer can be and still be inside.
-   (%tolerance :initarg :tolerance :reader tolerance))
+   (%tolerance :initarg :tolerance :reader tolerance)
+   ;; True if the pointer is inside when it is on the ink, and the client
+   ;; has not given a function that says something else.
+   (%ink-inside-p :initform nil :accessor ink-inside-p))
   (:default-initargs :ink clim3:+black+
 		     :filled t
 		     :rule :nonzero
 		     :line-style clim3-rendering:*default-line-style*
 		     :tolerance nil))
+
+(defmethod clim3-ext:slot-roles append ((zone clim3:figure))
+  '((%ink-inside-p :derived)))
 
 (defparameter *stroke-tolerance* 3)
 
@@ -90,9 +96,20 @@
 	    (clim3:vsprawl zone) (clim3-sprawl:sprawl 0 0 nil))
       (fit-to-ink zone bounds))
   (when (and (typep zone 'clim3:visit) (not inside-p-p))
-    (reinitialize-instance
-     zone :inside-p (lambda (hpos vpos)
-		      (clim3:figure-contains-p zone hpos vpos)))))
+    (setf (ink-inside-p zone) t)
+    (let-in-ink zone)))
+
+;;; Let the pointer be inside ZONE when it is on the ink.
+(defun let-in-ink (zone)
+  (reinitialize-instance
+   zone :inside-p (lambda (hpos vpos)
+		    (clim3:figure-contains-p zone hpos vpos))))
+
+;;; The function of the new zone is about the path of the new zone.
+(defmethod clim3-ext:take-over ((old clim3:figure) new)
+  (setf (ink-inside-p old) (ink-inside-p new))
+  (when (ink-inside-p old)
+    (let-in-ink old)))
 
 (defun current-path (zone)
   (let ((path (path zone)))

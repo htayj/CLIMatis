@@ -235,3 +235,56 @@
 		       (clim3:text-style-ascent clim3:*port* (style item))))
 		 (clim3:paint-text (chars item) (style item) (color item))))))
   (call-next-method))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Updating a row.  Its contents are a description, although they are not
+;;; given by means of initargs.
+
+(defmethod clim3-ext:slot-roles append ((zone row))
+  '((%items :derived) (%column :derived) (%version :derived)
+    (%arrangement :derived)))
+
+(defmethod clim3-ext:described-children ((zone row))
+  (clim3:children zone))
+
+(defun same-run-p (run1 run2)
+  (and (string= (chars run1) (chars run2))
+       (clim3:text-style-equal (style run1) (style run2))
+       (or (eq (color run1) (color run2))
+	   (clim3-ext:same-value-p (color run1) (color run2)))))
+
+;;; Any two zones are the same here.
+(defmethod clim3-ext:same-contents-p ((old row) new)
+  (and (= (length (items old)) (length (items new)))
+       (every (lambda (item1 item2)
+		(if (or (clim3:zone-p item1) (clim3:zone-p item2))
+		    (and (clim3:zone-p item1) (clim3:zone-p item2))
+		    (same-run-p item1 item2)))
+	      (items old) (items new))))
+
+(defmethod clim3-ext:visit-children ((old row) new)
+  (multiple-value-bind (different-p moved-p) (call-next-method)
+    (let ((same-p (clim3-ext:same-contents-p old new)))
+      (values (or different-p (not same-p))
+	      (or moved-p (not same-p))))))
+
+(defmethod clim3-ext:install-children ((zone row) new)
+  (let ((old-zones (clim3:children zone))
+	(items (loop for item across (items new)
+		     collect (if (clim3:zone-p item)
+				 (clim3-ext:successor-for item zone)
+				 item))))
+    (loop for old-zone in old-zones
+	  do (when (and (eq (clim3-ext:parent old-zone) zone)
+			(not (member old-zone items :test #'eq)))
+	       (setf (clim3-ext:parent old-zone) nil)))
+    (setf (slot-value zone '%items)
+	  (make-array (length items)
+		      :adjustable t :fill-pointer t :initial-contents items))
+    (loop for item in items
+	  do (when (and (clim3:zone-p item)
+			(null (clim3-ext:parent item)))
+	       (setf (clim3-ext:parent item) zone)))
+    (setf (column zone) (column new))
+    (note-row-changed zone)))

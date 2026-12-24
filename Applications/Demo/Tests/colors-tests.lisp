@@ -88,7 +88,9 @@
 
 ;;; Check the two halves of the mixture against the levels.
 (defun check-colors-mixture (demo)
-  (let* ((zone (clim3-demo-colors::mixture demo))
+  (let* (;; The highlight of a button is translucent as well.
+	 (zone (first (last (zones-inside (clim3-demo-colors::mixer demo)
+					  'clim3:translucent))))
 	 (levels (clim3-demo-colors::levels demo))
 	 (color (loop for component in '(:red :green :blue)
 		      collect (/ (getf levels component) 10)))
@@ -161,14 +163,17 @@
 	     (is (plusp (count-pixels (current-frame) #xffffff zone)))))
 	 nil)))))
 
+(defun colors-slider (demo component)
+  (nth (position component clim3-demo-colors::*components* :key #'first)
+       (zones-inside (clim3-demo-colors::mixer demo) 'clim3-gadgets:slider)))
+
 ;;; The mixture follows the bar, and the level remains when the button is
 ;;; released.
 (test colors-mixer-sliders
   (loop for (component) in clim3-demo-colors::*components*
 	do (let ((component component))
 	     (flet ((find-slider (demo)
-		      (second (assoc component
-				     (clim3-demo-colors::mixer-parts demo))))
+		      (colors-slider demo component))
 		    (check-level (level)
 		      (check (lambda (demo)
 			       (is (= level (getf (clim3-demo-colors::levels demo)
@@ -188,7 +193,7 @@
 ;;; Escape undoes what dragging has done, and does not leave the demo.
 (test colors-mixer-escape
   (flet ((find-slider (demo)
-	   (second (first (clim3-demo-colors::mixer-parts demo))))
+	   (colors-slider demo :red))
 	 (check-red (level)
 	   (check (lambda (demo)
 		    (is (typep demo 'clim3-demo-colors:colors))

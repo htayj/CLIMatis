@@ -47,33 +47,8 @@
 		   '(:select-also :select-range))
 	  nil)))
 
-;;; Return true if the zones of ROWS that are among ZONES are already in
-;;; the right order.  POSITIONS maps each zone to its new position.
-(defun rows-in-order-p (rows positions)
-  (loop for index from 0 below (clim3:zone-count rows)
-	for position = (gethash (clim3:find-zone rows index) positions)
-	for previous = -1 then previous-position
-	for previous-position = position
-	always (< previous position)))
-
-;;; Rows that stay are left alone, unless the order changes.
 (defmethod arrange-item-zones ((choice list-box) zones)
-  (let ((rows (rows choice))
-	(positions (make-hash-table :test #'eq)))
-    (loop for zone in zones
-	  for position from 0
-	  do (setf (gethash zone positions) position))
-    (loop for index downfrom (1- (clim3:zone-count rows)) to 0
-	  do (when (null (gethash (clim3:find-zone rows index) positions))
-	       (clim3:delete-zone rows index)))
-    (unless (rows-in-order-p rows positions)
-      (loop until (zerop (clim3:zone-count rows))
-	    do (clim3:delete-zone rows (1- (clim3:zone-count rows)))))
-    (loop for zone in zones
-	  for index from 0
-	  do (unless (and (< index (clim3:zone-count rows))
-			  (eq zone (clim3:find-zone rows index)))
-	       (clim3:insert-zone rows zone index)))))
+  (clim3-ext:set-tree-zones (rows choice) zones))
 
 (defmethod (setf items) :after (new-items (choice list-box))
   (declare (ignore new-items))

@@ -1026,3 +1026,70 @@
 
 (define-regression pdf.scaled-zones-have-the-scale-of-a-document.pin-1
   pdf.scaled-zones-have-the-scale-of-a-document 3/2)
+
+(define-regression update.shows-what-a-new-window-shows.tree-loses-a-zone
+  update.shows-what-a-new-window-shows
+  (:hbox 0 nil (:hbox 0 nil (:vtree 0 nil (:figure 0 nil)))) ((:remove 3 0)))
+
+;;; Two new rows without a key are not both the same old one.
+(define-regression update.shows-what-a-new-window-shows.rows-with-and-without-keys
+  update.shows-what-a-new-window-shows
+  (:hbox 0 nil (:table 2 nil (:hbox 0 nil) (:hbox 0 nil) (:wrap 0 0 (:opaque 0 nil))))
+  ((:permute 1 2)))
+
+;;; The zone of a row has the same key as the cells of the row.
+(define-regression update.any-two-hierarchies.table-with-keys
+  update.any-two-hierarchies
+  ((:wrap 0 nil) (:hbox 0 nil (:table 2 nil (:opaque 0 0))) (:table 3 nil (:opaque 1 0))))
+
+(define-regression update.each-kind-can-change.text update.each-kind-can-change
+  :text (0 1 2 2 5))
+
+(define-regression update.each-kind-can-change.list-box update.each-kind-can-change
+  :list-box (0 5 1 4))
+
+(define-regression update.state-stays-with-its-item.rows-go-and-come
+  update.state-stays-with-its-item :vbox nil
+  ((:note 2 5) (:scroll 2 40) (:focus 2) (:show (3 2 0) 1) (:show (5 2) 1) (:click 2)))
+
+(define-regression update.state-stays-with-its-item.rows-of-a-table
+  update.state-stays-with-its-item :table nil
+  ((:note 3 5) (:show (3 1) 3) (:show (1 3) 3)))
+
+(define-regression update.state-stays-with-its-item.cells-without-keys
+  update.state-stays-with-its-item :rows-with-keys nil
+  ((:note 3 5) (:show (3 1) 3) (:show (1 3) 3)))
+
+(define-regression update.state-stays-with-its-item.memo-zones
+  update.state-stays-with-its-item :vtree t
+  ((:note 3 5) (:show (3 1 0) 0) (:show (1 3) 0) (:show (3 1) 4)))
+
+(define-regression update.an-error-changes-nothing.duplicate-key
+  update.an-error-changes-nothing (:text 1 nil) (:text 2 nil) :duplicate-key)
+
+(define-regression update.an-error-changes-nothing.inside-a-memo-zone
+  update.an-error-changes-nothing (:text 1 nil) (:text 2 nil) :memo)
+
+(define-regression update.memo-zones-are-like-new-ones.inner-value
+  update.memo-zones-are-like-new-ones
+  (((0 1 (0 1) (1 2))) ((0 1 (0 1) (1 3))) ((1 1 (0 1)) (0 1 (1 3) (0 1)))))
+
+(define-regression update.a-captured-zone-is-left-alone.dragged-twice
+  update.a-captured-zone-is-left-alone ((90 1) (120 2)) 3 nil)
+
+(define-regression update.a-captured-zone-is-left-alone.removed
+  update.a-captured-zone-is-left-alone ((90 1)) 3 t)
+
+(define-regression update.missing-keys-are-reported-once.two-zones
+  update.missing-keys-are-reported-once (0 1) nil 0 (1 1))
+
+(define-regression update.highlights-follow-the-pointer.button
+  update.highlights-follow-the-pointer (:button 0 nil) 80 60 ((:variant 0 1)))
+
+;;; The rows above the view, some of which are removed, have not been laid out.
+(define-regression update.a-locked-view-does-not-move.rows-removed-twice
+  update.a-locked-view-does-not-move
+  ((:add 1) (:remove 1) (:scroll 105) (:remove 1) (:remove 1)))
+
+(define-regression update.kept-zones-stay-themselves.in-a-new-box
+  update.kept-zones-stay-themselves ((:vbox 0 (0 1)) (:hbox 0 (1 0)) (:nothing 0 nil) (:vbox 0 (0))))

@@ -58,43 +58,25 @@
    1
    (clim3:opaque (clim3:make-color 0.3d0 0d0 0d0))))
 
-;;; This variable and *DAY-NUMBERS-OF-WEEK* are bound to new zones each
-;;; time the calendar is started, because a zone can only have one
-;;; parent.
-(defvar *month-year*)
-
 (defun number-to-month-name (number)
   (elt '("Jan" "Feb" "Mar" "Apr" "May" "Jun" "Jul" "Aug" "Sep" "Oct" "Nov" "Dec") (1- number)))
 
-(defun set-month-year ()
+(defun month-year-zone ()
   (let* ((utime (* *current-week* #.(* 7 24 60 60)))
          (mstart (third (multiple-value-list (dut utime)))))
     (multiple-value-bind (hh d mend year) (dut (+ utime (* 6 #.(* 24 60 60))))
       (declare (ignore hh d))
-      (setf (clim3:children (clim3:children *month-year*))
-            (clim3-text:text (if (= mstart mend)
-                                 (format nil "~a ~d" (number-to-month-name mstart) year)
-                                 (format nil "~a/~a ~d"
-                                         (number-to-month-name mstart)
-                                         (number-to-month-name mend)
-                                         year))
-                             *month-year-text-style* *black*)))))
+      (clim3-text:text (if (= mstart mend)
+			   (format nil "~a ~d" (number-to-month-name mstart) year)
+			   (format nil "~a/~a ~d"
+				   (number-to-month-name mstart)
+				   (number-to-month-name mend)
+				   year))
+		       *month-year-text-style* *black*))))
 
-;;; The day numbers are wrap zones, and the child of each such wrap
-;;; zone will be modified to reflect what is currently on display. 
-(defvar *day-numbers-of-week*)
-
-(defun set-day-numbers ()
-  (let ((utime (* *current-week* #.(* 7 24 60 60))))
-    (loop for i from 0 below 7
-	  for dno = (second (multiple-value-list
-			     (dut (+ utime (* i #.(* 24 60 60))))))
-	  for wrap in *day-numbers-of-week*
-	  do (setf (clim3:children wrap)
-		   (clim3-text:text
-		    (format nil "~2,'0d" dno)
-		    *day-number-text-style*
-		    *black*)))))
+(defun day-number (day-of-week)
+  (second (multiple-value-list
+	   (dut (* (+ (* *current-week* 7) day-of-week) #.(* 24 60 60))))))
 
 (defun dayname-zone (name number)
   (clim3:vbrick
@@ -107,7 +89,9 @@
       40
       (clim3:vbox*
        (clim3:sponge)
-       number))
+       (clim3-text:text (format nil "~2,'0d" number)
+			*day-number-text-style*
+			*black*)))
      (clim3:hbrick
       40
       (clim3:vbox*
@@ -122,8 +106,8 @@
 (defun day-names ()
   (clim3:hbox 
    (loop for name in '("Mon" "Tue" "Wed" "Thu" "Fri" "Sat" "Sun")
-	 for number in *day-numbers-of-week*
-	 collect (dayname-zone name number))))
+	 for day-of-week from 0
+	 collect (dayname-zone name (day-number day-of-week)))))
 
 (defun day-zone ()
   (clim3:hbox*
@@ -172,13 +156,11 @@
 
 (defun previous-week ()
   (decf *current-week*)
-  (set-month-year)
-  (set-day-numbers))
+  (show-week))
 
 (defun next-week ()
   (incf *current-week*)
-  (set-month-year)
-  (set-day-numbers))
+  (show-week))
 
 (defparameter *icons* (clim3-icons:make-icons 20))
 
@@ -195,21 +177,22 @@
    (clim3:hbox*
     (clim3:sponge)
     (icon-button :left #'previous-week)
-    *month-year*
+    (clim3:hbrick 200 (clim3:center (month-year-zone)))
     (icon-button :right #'next-week)
     (clim3:sponge))
    (clim3:opaque *background*)))
 
+;;; A WRAP that contains everything.
+(defvar *window*)
+
+(defun show-week ()
+  (clim3:update *window* (clim3:vbox* (toolbar) (calendar-zones))))
+
 (defun calendar ()
-  (let ((*month-year* (clim3:hbrick 200 (clim3:center)))
-	(*day-numbers-of-week* (loop repeat 7 collect (clim3:wrap))))
+  (let ((*window* (clim3:wrap)))
     (setf *current-week* (floor (get-universal-time) #.(* 7 24 60 60)))
-    (set-month-year)
-    (set-day-numbers)
-    (let ((root (clim3:vbox*
-		 (toolbar)
-		 (calendar-zones))))
-      (clim3:with-port (port)
-	(clim3:connect root port)
-	(loop for keystroke = (clim3:read-keystroke)
-	      until (eql (car keystroke) #\q))))))
+    (show-week)
+    (clim3:with-port (port)
+      (clim3:connect *window* port)
+      (loop for keystroke = (clim3:read-keystroke)
+	    until (eql (car keystroke) #\q)))))

@@ -1068,3 +1068,57 @@
     (:suite :clim3.properties.pdf :function clim3-pdf::add-page)
   (lambda (zone port width top bottom reduction)
     (call-original zone port width top bottom (* reduction (clim3-ext:scale zone)))))
+
+(define-planted-defect update.old-zones-keep-their-slots
+    (:suite :clim3.properties.update :function clim3-update::copy-slots)
+  (lambda (old new)
+    (declare (ignore old new))
+    nil))
+
+(define-planted-defect update.keys-are-not-found
+    (:suite :clim3.properties.update :function clim3-update::table-of-keys)
+  (lambda (zones)
+    (declare (ignore zones))
+    (make-hash-table)))
+
+(define-planted-defect update.duplicate-keys-are-accepted
+    (:suite :clim3.properties.update :function clim3-update::check-keys)
+  (lambda (zones)
+    (declare (ignore zones))
+    nil))
+
+(define-planted-defect update.captures-are-not-noticed
+    (:suite :clim3.properties.update :function clim3-update::find-captured-zone)
+  (lambda (holder)
+    (declare (ignore holder))
+    nil))
+
+(define-planted-defect update.memo-zones-forget-their-value
+    (:suite :clim3.properties.update :function clim3-update::call-memo-zone)
+  (lambda (key value function)
+    (declare (ignore value))
+    (call-original key nil function)))
+
+(define-planted-defect update.highlights-are-lost
+    (:suite :clim3.properties.update :function clim3-update::light-up-again)
+  (lambda (zones holder)
+    (declare (ignore zones holder))
+    nil))
+
+(define-planted-defect update.missing-keys-are-not-reported
+    (:suite :clim3.properties.update :function clim3-update::check-places)
+  (lambda (suspects new-zones zone)
+    (declare (ignore suspects new-zones zone))
+    nil))
+
+(define-planted-defect update.rows-of-a-table-stay-where-they-are
+    (:suite :clim3.properties.update :function clim3-layout::row-map)
+  (lambda (old new)
+    (declare (ignore old new))
+    #'identity))
+
+(define-planted-defect update.a-stand-in-stays
+    (:suite :clim3.properties.update :function clim3-update::commit-new)
+  (lambda (flags new)
+    (declare (ignore flags new))
+    nil))

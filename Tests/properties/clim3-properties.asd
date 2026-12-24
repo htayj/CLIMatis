@@ -64,6 +64,7 @@
    (:file "scaled")
    (:file "pdf")
    (:file "sdl")
+   (:file "update")
    (:file "connection")
    (:file "defects")
    (:file "regressions")

@@ -4,6 +4,7 @@
   :depends-on (:clim3-zone
 	       :clim3-input
 	       :clim3-port
+	       :clim3-update
 	       :clim3-presentation
 	       :clim3-layout
 	       :clim3-text
@@ -24,4 +25,5 @@
    (:file "scroller")
    (:file "slider")
    (:file "choice")
-   (:file "list")))
+   (:file "list")
+   (:file "update")))

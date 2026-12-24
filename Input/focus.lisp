@@ -47,8 +47,8 @@
 ;;; NIL if ROOT is not connected.
 (defgeneric clim3-ext:focused-zone (port root))
 
-(defmethod clim3-ext:focused-zone ((port null) root)
-  (declare (ignore root))
+(defmethod clim3-ext:focused-zone (port root)
+  (declare (ignore port root))
   nil)
 
 ;;; Give the focus to ZONE, which is NIL or a focusable zone.

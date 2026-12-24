@@ -144,8 +144,8 @@
   (:default-initargs :command-table *command-table*))
 
 (defmethod clim3:redisplay-application ((application clueless))
-  (setf (clim3:children (wrap application))
-	(inspect-object (first (stack application)))))
+  (clim3:update (wrap application)
+		(inspect-object (first (stack application)))))
 
 (defmethod clim3:make-application-window ((application clueless))
   (let ((background (clim3:opaque (clim3:make-color 1.0 1.0 1.0))))
