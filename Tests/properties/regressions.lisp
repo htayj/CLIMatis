@@ -346,6 +346,13 @@
   (((:sprawl 8 0 0) (:sprawl 10 0 0)) ((:sprawl 140 0 0) (:sprawl 10 0 0)))
   ((:right 0)) nil 8 2)
 
+(define-regression tables.cells-are-where-a-reference-puts-them.unequal-maxima
+  tables.cells-are-where-a-reference-puts-them
+  (((:sprawl 0 1 nil) (:sprawl 0 0 nil))) ((:left 0)) nil 0 0)
+
+(define-regression follow.resizing-keeps-the-first-line.narrower-twice
+  follow.resizing-keeps-the-first-line ("a" "paragraph paragraph" "a") 40 (159 20))
+
 (define-regression tables.columns-fill-the-table.pin-1
   tables.columns-fill-the-table
   (((:sprawl 8 0 0) (:sprawl 10 0 0)) ((:sprawl 20 0 0) (:sprawl 10 0 0)))

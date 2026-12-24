@@ -1,5 +1,7 @@
 (cl:in-package #:clim3-text)
 
+(defparameter *default-color* (clim3:make-color 0 0 0))
+
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
 ;;; Generic function BASELINE.

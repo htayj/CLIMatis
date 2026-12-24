@@ -103,6 +103,8 @@
 
 (defclass clim3:paragraph (row)
   ((%align :initarg :align :initform :left :reader align)
+   ;; The color of the text of a stream that writes to the paragraph.
+   (%color :initarg :color :initform *default-color* :reader color)
    ;; The paragraph prefers to be this wide if its lines are longer.
    (%preferred-width :initarg :preferred-width :initform 400
 		     :reader preferred-width)
@@ -125,6 +127,7 @@
 	 (items (if (listp contents) contents (list contents)))
 	 (paragraph (make-instance 'clim3:paragraph
 		      :style style
+		      :color color
 		      :align align
 		      :preferred-width preferred-width
 		      :line-spacing line-spacing)))

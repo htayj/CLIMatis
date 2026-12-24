@@ -518,9 +518,9 @@
 
 (define-planted-defect transcript.changed-line-looks-the-same
     (:suite :clim3.properties.transcript
-     :method (clim3-ext:appearance (clim3-text:line)))
-  (lambda (line)
-    (declare (ignore line))
+     :method (clim3-ext:appearance (clim3-text::row)))
+  (lambda (row)
+    (declare (ignore row))
     nil))
 
 (define-planted-defect transcript.arrangement-is-stale

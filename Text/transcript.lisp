@@ -28,8 +28,6 @@
 ;;; Return the text style and the color of a new stream as two values.
 (defgeneric clim3-ext:sink-defaults (sink))
 
-(defparameter *default-color* (clim3:make-color 0 0 0))
-
 (defmethod clim3-ext:sink-defaults (sink)
   (values clim3:*default-text-style* *default-color*))
 
@@ -125,7 +123,7 @@
 		       :from-end t)))
     (append-chars sink (string #\Newline) 0 1
 		  (if (null last) (style sink) (style last))
-		  (if (null last) *default-color* (color last)))))
+		  (color (if (null last) sink last)))))
 
 (defmethod clim3-ext:sink-column ((sink clim3:paragraph))
   (let ((column 0))
@@ -147,4 +145,4 @@
   (note-row-changed sink))
 
 (defmethod clim3-ext:sink-defaults ((sink clim3:paragraph))
-  (values (style sink) *default-color*))
+  (values (style sink) (color sink)))

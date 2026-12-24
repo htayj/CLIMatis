@@ -329,8 +329,7 @@
   (with-transcript (transcript stream)
     (let* ((paragraph (clim3:paragraph "" :style (aref *text-styles* 0)
                                           :color (aref *zone-colors* 0)))
-           (paragraph-stream (clim3:make-text-output-stream
-                              paragraph :color (aref *zone-colors* 0))))
+           (paragraph-stream (clim3:make-text-output-stream paragraph)))
       (dolist (operation operations)
         (run-output-operation stream operation)
         (run-output-operation paragraph-stream operation)
