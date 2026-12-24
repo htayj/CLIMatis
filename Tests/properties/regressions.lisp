@@ -668,3 +668,26 @@
 
 (define-regression wrapping.nothing-is-cut.beside-a-button wrapping.nothing-is-cut
   (:hbox ((:puddle 8000 50) (:rigid 50 32))) 150)
+
+(define-regression paragraph.lines-equal-those-of-a-naive-breaker.wide-word
+  paragraph.lines-equal-those-of-a-naive-breaker
+  ((:text "a WWWWWWWWWWWWWWWW b" 0 0)) 60)
+
+(define-regression paragraph.lines-equal-those-of-a-naive-breaker.word-of-two-styles
+  paragraph.lines-equal-those-of-a-naive-breaker
+  ((:text "aaaa bb" 0 0) (:text "bb cc" 1 0)) 45)
+
+(define-regression paragraph.height-does-not-depend-on-history.one-pixel
+  paragraph.height-does-not-depend-on-history
+  ((:text "aaaa bbbb aaaa" 0 0)) (90 60 59 58 57 56 40 30 100))
+
+(define-regression paragraph.height-does-not-depend-on-history.append
+  paragraph.height-does-not-depend-on-history
+  ((:text "aaaa" 0 0)) (100 (:text " bbbb aaaa bbbb aaaa" 0 0)))
+
+(define-regression paragraph.pixels-match-the-reference.two-heights
+  paragraph.pixels-match-the-reference
+  ((:text "aaaa " 0 0) (:zone 20 40) (:text " fj~%x bbbb bbbb" 1 1)) 80 :right)
+
+(define-regression paragraph.characters-are-found.second-line
+  paragraph.characters-are-found ((:text "aaaa bbbb" 0 0)) 40 :center 6)

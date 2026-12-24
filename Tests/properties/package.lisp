@@ -63,5 +63,6 @@
     text
     edit
     transcript
+    paragraph
     sdl
     connection))

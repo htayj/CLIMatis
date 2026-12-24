@@ -38,16 +38,20 @@
 ;;; Class TRANSCRIPT.
 ;;;
 ;;; A transcript is a sink, and also a zone that shows the output.
-;;; Each line is a zone of its own.  Lines are not broken.
+;;; Each line is a zone of its own.  If the transcript wraps, then that
+;;; zone is a paragraph, and it is broken so that it fits in the width of
+;;; the transcript.  Otherwise, lines are not broken.
 
 (defclass clim3:transcript (clim3:vtree)
   ((%style :initarg :style :reader style)
    (%color :initarg :color :reader color)
+   (%wrap-p :initarg :wrap-p :initform nil :reader wrap-p)
    ;; The last line, or NIL if subsequent output starts a new one.
    (%open-line :initform nil :accessor open-line)))
 
-(defun clim3:transcript (&key style color)
+(defun clim3:transcript (&key style color wrap)
   (make-instance 'clim3:transcript
+    :wrap-p wrap
     :style (if (null style)
 	       clim3:*default-text-style*
 	       (clim3:merge-text-styles style))
@@ -57,7 +61,8 @@
   (values (style sink) (color sink)))
 
 (defun add-line (transcript)
-  (let ((line (make-instance 'line :style (style transcript))))
+  (let ((line (make-instance (if (wrap-p transcript) 'clim3:paragraph 'line)
+		:style (style transcript))))
     (clim3:insert-zone transcript line (clim3:zone-count transcript))
     line))
 

@@ -140,6 +140,7 @@
    #:family
    #:face
    #:size
+   #:paragraph
    #:transcript
    #:clear-transcript
    #:make-text-output-stream
@@ -316,6 +317,7 @@
    #:register-display-server
    #:text-style-font
    #:baseline
+   #:paragraph-lines #:paragraph-index-at #:paragraph-index-position
    #:append-text
    #:append-zone
    #:end-line

@@ -1,0 +1,317 @@
+(cl:in-package #:clim3-properties)
+
+;;; The contents of a paragraph are a list of items: (:text string style color),
+;;; where style and color are indices, and (:zone width height).
+;;;
+;;; The reference works on cells, one for each character or zone. It measures a
+;;; line by measuring its cells again each time.
+
+(defparameter *paragraph-characters*
+  (format nil "abfjWAVo.  ~%i Tyg"))
+
+(defun paragraph-item-p (item)
+  (and (consp item)
+       (destructuring-bind (kind a b &optional c) item
+         (case kind
+           (:text (and (stringp a) (typep b '(integer 0 3)) (typep c '(integer 0 1))))
+           (:zone (and (typep a '(integer 0 60)) (typep b '(integer 0 60))))))
+       t))
+
+(define-generator gen-paragraph-item () #'paragraph-item-p
+  (frequency
+   (5 (tuple :text
+             (map (lambda (indices)
+                    (map 'string (lambda (index) (char *paragraph-characters* index))
+                         indices))
+                  (list (gen-integer-in 0 (1- (length *paragraph-characters*)))
+                        :max-length 40))
+             (gen-integer-in 0 3) (gen-integer-in 0 1)))
+   (1 (tuple :zone (gen-integer-in 0 60) (gen-integer-in 0 60)))))
+
+(defun gen-paragraph-items ()
+  (generator (list (gen-paragraph-item) :max-length 5)))
+
+(defun paragraph-contents (items)
+  (loop for (kind a b c) in items
+        collect (ecase kind
+                  (:text (list a :style (aref *text-styles* b)
+                                 :color (aref *zone-colors* c)))
+                  (:zone (clim3:brick a b (clim3:opaque (aref *zone-colors* 5)))))))
+
+(defun build-paragraph (items &rest options)
+  (apply #'clim3:paragraph (paragraph-contents items)
+         :style (aref *text-styles* 0) options))
+
+(defun paragraph-cells (items)
+  (loop for (kind a b c) in items
+        append (ecase kind
+                 (:text (loop for char across a
+                              collect (list char (aref *text-styles* b)
+                                            (aref *zone-colors* c))))
+                 (:zone (list (list :zone a b))))))
+
+(defun space-cell-p (cell)
+  (eql (first cell) #\Space))
+
+(defun cell-groups (cells)
+  "CELLS as a list of zones, and of lists of a string, a style and a color."
+  (loop while cells
+        collect (if (eq (first (first cells)) :zone)
+                    (pop cells)
+                    (let* ((attributes (rest (first cells)))
+                           (end (or (position-if-not
+                                     (lambda (cell)
+                                       (and (characterp (first cell))
+                                            (equal (rest cell) attributes)))
+                                     cells)
+                                    (length cells))))
+                      (prog1 (cons (map 'string #'first (subseq cells 0 end))
+                                   attributes)
+                        (setf cells (nthcdr end cells)))))))
+
+(defun cells-width (port cells)
+  (loop for group in (cell-groups cells)
+        sum (if (eq (first group) :zone)
+                (second group)
+                (clim3:text-width port (second group) (first group)))))
+
+(defun reference-insets (port cells)
+  "The largest number of pixels that a character sticks out on either side."
+  (let ((left 0) (right 0))
+    (loop for (char style) in cells
+          do (when (and (characterp char) (graphic-char-p char) (char/= char #\Space))
+               (multiple-value-bind (ink-left ink-right)
+                   (clim3:text-ink-extents port style (string char))
+                 (setf left (max left (- ink-left))
+                       right (max right (- ink-right
+                                           (clim3:text-width port style
+                                                             (string char))))))))
+    (values left right)))
+
+(defun naive-breaks (port cells width)
+  "The lines of CELLS, which have no newline, as lists of a start and an end."
+  (let* ((count (length cells))
+         (words-end (or (position-if-not #'space-cell-p cells :from-end t) -1))
+         (words-end (if (minusp words-end) count (1+ words-end)))
+         (start 0)
+         (lines '()))
+    (flet ((fits-p (end)
+             (<= (cells-width port (subseq cells start end)) width))
+           (word-end-p (index)
+             (or (= index words-end)
+                 (and (space-cell-p (nth index cells))
+                      (not (every #'space-cell-p (subseq cells 0 index)))
+                      (not (space-cell-p (nth (1- index) cells)))))))
+      (loop
+        (let* ((ends (loop for index from (1+ start) to words-end
+                           when (word-end-p index) collect index))
+               (end (cond ((null ends)
+                           start)
+                          ((fits-p (first ends))
+                           (find-if #'fits-p ends :from-end t))
+                          (t
+                           (loop for index from (1+ start)
+                                 while (and (< index (first ends))
+                                            (fits-p (1+ index)))
+                                 finally (return index))))))
+          (push (list start end) lines)
+          (setf start (position-if-not #'space-cell-p cells :start end))
+          (when (null start)
+            (return (reverse lines))))))))
+
+(defun reference-lines (port cells width)
+  "The lines of a paragraph of WIDTH pixels, as lists of a start and an end."
+  (multiple-value-bind (left right) (reference-insets port cells)
+    (loop with start = 0
+          for newline = (position #\Newline cells :key #'first :start start)
+          append (loop for (from to) in (naive-breaks port (subseq cells start newline)
+                                                      (- width left right))
+                       collect (list (+ start from) (+ start to)))
+          until (null newline)
+          do (setf start (1+ newline)))))
+
+(defun reference-line-dimensions (port cells start end)
+  "The ascent and the depth of the line from START to END."
+  (let ((ascent 0) (depth 0))
+    (flet ((note-style (style)
+             (setf ascent (max ascent (clim3:text-style-ascent port style))
+                   depth (max depth (1+ (clim3:text-style-descent port style))))))
+      (loop with line = (subseq cells start end)
+            ;; Spaces only count when there is nothing before them.
+            with blank = (position-if-not #'space-cell-p line)
+            for cell in line
+            for i from 0
+            do (cond ((eq (first cell) :zone)
+                      (setf ascent (max ascent (third cell))))
+                     ((or (not (space-cell-p cell)) (null blank) (< i blank))
+                      (note-style (second cell)))))
+      (when (= start end)
+        ;; An empty line is as high as the newline that ends it, and the last
+        ;; line is as high as the characters before it.
+        (note-style (second (or (nth end cells)
+                                (find :zone cells :key #'first :test-not #'eq
+                                                  :from-end t)
+                                (list nil (aref *text-styles* 0)))))))
+    (values ascent depth)))
+
+(defun reference-height (port cells width)
+  (loop for (start end) in (reference-lines port cells width)
+        sum (multiple-value-call #'+
+              (reference-line-dimensions port cells start end))))
+
+(defmacro with-paragraph ((paragraph port items &rest options) &body body)
+  `(let* ((,port (make-instance 'test-port))
+          (clim3:*port* ,port)
+          (,paragraph (build-paragraph ,items ,@options)))
+     (clim3:connect (clim3:wrap ,paragraph) ,port)
+     ,@body))
+
+(defproperty paragraph.lines-equal-those-of-a-naive-breaker
+    ((items (gen-paragraph-items)) (width (gen-integer-in 0 300)))
+    (:suite :clim3.properties.paragraph)
+  (with-paragraph (paragraph port items)
+    (let* ((cells (paragraph-cells items))
+           (lines (reference-lines port cells width)))
+      (classify (if (rest lines) :several-lines :one-line))
+      (holds (equal (clim3-ext:paragraph-lines paragraph width) lines))
+      (holds (= (clim3-sprawl:size (clim3-ext:vsprawl-for-width paragraph width))
+                (reference-height port cells width))))))
+
+;;; The height for a width is remembered for other widths, and it must be
+;;; forgotten when something is added.
+
+(defproperty paragraph.height-does-not-depend-on-history
+    ((items (gen-paragraph-items))
+     (steps (list (frequency (4 (gen-integer-in 0 300)) (1 (gen-paragraph-item)))
+                  :max-length 12)))
+    (:suite :clim3.properties.paragraph)
+  (with-paragraph (paragraph port items)
+    (dolist (step steps)
+      (when (consp step)
+        (setf items (append items (list step)))
+        (if (eq (first step) :zone)
+            (clim3-text::append-child paragraph
+                                      (first (paragraph-contents (list step))))
+            (clim3-text::append-chars paragraph (second step) 0
+                                      (length (second step))
+                                      (aref *text-styles* (third step))
+                                      (aref *zone-colors* (fourth step)))))
+      (loop for width in (if (integerp step) (list step (1+ step)) (list 100))
+            do (holds (= (clim3-sprawl:size
+                          (clim3-ext:vsprawl-for-width paragraph width))
+                         (reference-height port (paragraph-cells items) width)))))))
+
+(defun reference-line-position (port cells start end align width)
+  (multiple-value-bind (left right) (reference-insets port cells)
+    (let ((space (max 0 (- width left right
+                           (cells-width port (subseq cells start end))))))
+      (+ left (ecase align
+                (:left 0) (:center (floor space 2)) (:right space))))))
+
+(defun paint-reference-line (pixels port cells hpos baseline)
+  "Paint the characters, and then the zones."
+  (loop with height = (array-dimension pixels 0)
+        with width = (array-dimension pixels 1)
+        for zones-p in '(nil t)
+        do (loop with pen = hpos
+                 for group in (cell-groups cells)
+                 do (cond ((not (eq (first group) :zone))
+                           (destructuring-bind (text style color) group
+                             (unless zones-p
+                               (reference-text
+                                pixels text (clim3-ext:text-style-font port style)
+                                color pen
+                                (- baseline (clim3:text-style-ascent port style))))
+                             (incf pen (clim3:text-width port style text))))
+                          (t
+                           (destructuring-bind (zone-width zone-height) (rest group)
+                             (when zones-p
+                               (loop for row from (max 0 (- baseline zone-height))
+                                       below (min height baseline)
+                                     do (loop for column from pen
+                                                below (min width (+ pen zone-width))
+                                              do (setf (aref pixels row column)
+                                                       (reference-pixel
+                                                        (aref *zone-colors* 5))))))
+                             (incf pen zone-width)))))))
+
+(defproperty paragraph.pixels-match-the-reference
+    ((items (gen-paragraph-items)) (width (gen-integer-in 70 300))
+     (align (gen-member :left :center :right)))
+    (:suite :clim3.properties.paragraph :cost :heavy)
+  (with-paragraph (paragraph port items :align align)
+    (let* ((cells (paragraph-cells items))
+           (height (reference-height port cells width))
+           (root (clim3-ext:parent paragraph))
+           (pixels (white-pixels width height))
+           (vpos 0))
+      (loop for (start end) in (reference-lines port cells width)
+            do (multiple-value-bind (ascent depth)
+                   (reference-line-dimensions port cells start end)
+                 (paint-reference-line
+                  pixels port (subseq cells start end)
+                  (reference-line-position port cells start end align width)
+                  (+ vpos ascent))
+                 (incf vpos (+ ascent depth))))
+      (holds (null (first-difference
+                    (clim3-framebuffer:render-zone
+                     (clim3-framebuffer:find-zone-entry port root) width height)
+                    pixels))))))
+
+(defproperty paragraph.characters-are-found
+    ((items (gen-paragraph-items)) (width (gen-integer-in 0 300))
+     (align (gen-member :left :center :right)) (index (gen-natural)))
+    (:suite :clim3.properties.paragraph)
+  (with-paragraph (paragraph port items :align align)
+    (let* ((cells (paragraph-cells items))
+           (index (mod index (1+ (length cells))))
+           (vpos 0))
+      (clim3-ext:impose-size paragraph width (reference-height port cells width))
+      (multiple-value-bind (found-hpos found-vpos found-height)
+          (clim3-ext:paragraph-index-position paragraph index)
+        (loop for ((start end) next) on (reference-lines port cells width)
+              for height = (multiple-value-call #'+
+                             (reference-line-dimensions port cells start end))
+              until (or (null next) (< index (first next)))
+              do (incf vpos height)
+              finally
+                 (holds (= found-vpos vpos))
+                 (holds (= found-height height))
+                 (holds (= found-hpos
+                           (+ (reference-line-position port cells start end align
+                                                       width)
+                              (cells-width port (subseq cells start
+                                                        (min index end)))))))
+        ;; Different places can have the same position.
+        (let ((found (clim3-ext:paragraph-index-at
+                      paragraph found-hpos (+ found-vpos (floor found-height 2)))))
+          (holds (<= 0 found (length cells)))
+          (multiple-value-bind (hpos vpos)
+              (clim3-ext:paragraph-index-position paragraph found)
+            ;; The end of a line in the middle of a word is also the beginning
+            ;; of the next one, and there can be spaces that are not shown.
+            (holds (or (and (= hpos found-hpos) (= vpos found-vpos))
+                       (= vpos (+ found-vpos found-height))))))))))
+
+;;; A transcript that wraps has the same contents as one that does not.
+
+(defproperty paragraph.transcript-has-the-same-lines
+    ((operations (list (gen-output-operation 0) :max-length 12))
+     (width (gen-integer-in 0 300)))
+    (:suite :clim3.properties.paragraph)
+  (with-transcript (transcript stream)
+    (let* ((wrapping (clim3:transcript :style (aref *text-styles* 0) :wrap t
+                                       :color (aref *zone-colors* 0)))
+           (wrapping-stream (clim3:make-text-output-stream wrapping))
+           (port (make-instance 'test-port))
+           (clim3:*port* port)
+           (root (clim3:vscroll wrapping)))
+      (dolist (operation operations)
+        (run-output-operation stream operation)
+        (run-output-operation wrapping-stream operation))
+      (holds (equal (transcript-cells wrapping) (transcript-cells transcript)))
+      (clim3:connect root port)
+      (lay-out-visible root width *all-of-it*)
+      (holds (= (clim3:height wrapping)
+                (loop for cells in (transcript-cells wrapping)
+                      sum (reference-height port cells width)))))))

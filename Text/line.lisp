@@ -28,11 +28,11 @@
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
-;;; Class LINE.
+;;; Class ROW.
 ;;;
-;;; A line is a zone that contains runs of characters and other zones,
-;;; from left to right on a common baseline.  A line can only grow at
-;;; its end.
+;;; A row is a zone that contains runs of characters and other zones.
+;;; It can only grow at its end.  The subclasses decide where the
+;;; contents are.
 
 ;;; Characters that have the same text style and the same color.
 (defclass run ()
@@ -42,57 +42,58 @@
    (%style :initarg :style :reader style)
    (%color :initarg :color :reader color)))
 
-(defclass line (clim3:standard-zone
-		clim3-ext:compound-mixin
-		clim3-ext:changing-child-hsprawl-changes-hsprawl-mixin
-		clim3-ext:changing-child-vsprawl-changes-vsprawl-mixin
-		clim3-ext:changing-child-position-not-allowed-mixin
-		clim3-ext:child-depth-insignificant-mixin)
+(defclass row (clim3:standard-zone
+	       clim3-ext:compound-mixin
+	       clim3-ext:changing-child-hsprawl-changes-hsprawl-mixin
+	       clim3-ext:changing-child-vsprawl-changes-vsprawl-mixin
+	       clim3-ext:changing-child-position-not-allowed-mixin
+	       clim3-ext:child-depth-insignificant-mixin)
   (;; The runs and the zones.
    (%items :initform (make-array 1 :adjustable t :fill-pointer 0)
 	   :reader items)
    ;; The number of characters, where a zone counts as one.
    (%column :initform 0 :accessor column)
-   ;; A line that contains nothing is as high as this text style.
+   ;; A row that contains nothing is as high as this text style.
    (%style :initarg :style :reader style)
-   ;; The number of times that the line has been modified.
+   ;; The number of times that the row has been modified.
    (%version :initform 0 :accessor version)
-   ;; The value of COMPUTE-ARRANGEMENT, or NIL if it is not known.
+   ;; What the subclass has found out about the dimensions of the
+   ;; contents, or NIL if it is not known.
    (%arrangement :initform nil :accessor cached-arrangement)))
 
-(defmethod clim3-ext:appearance ((zone line))
+(defmethod clim3-ext:appearance ((zone row))
   (version zone))
 
-(defmethod clim3-ext:map-over-children (function (zone line))
+(defmethod clim3-ext:map-over-children (function (zone row))
   (loop for item across (items zone)
 	do (when (clim3:zone-p item)
 	     (funcall function item))))
 
-(defmethod clim3:children ((zone line))
+(defmethod clim3:children ((zone row))
   (coerce (remove-if-not #'clim3:zone-p (items zone)) 'list))
 
-(defmethod (setf clim3:hsprawl) :before ((new-sprawl null) (zone line))
+(defmethod (setf clim3:hsprawl) :before ((new-sprawl null) (zone row))
   (setf (cached-arrangement zone) nil))
 
-(defmethod (setf clim3:vsprawl) :before ((new-sprawl null) (zone line))
+(defmethod (setf clim3:vsprawl) :before ((new-sprawl null) (zone row))
   (setf (cached-arrangement zone) nil))
 
-(defun invalidate-line (line)
-  (setf (clim3:hsprawl line) nil)
-  (setf (clim3:vsprawl line) nil))
+(defun invalidate-row (row)
+  (setf (clim3:hsprawl row) nil)
+  (setf (clim3:vsprawl row) nil))
 
 ;;; Text can have other dimensions on another port.
-(defmethod (setf clim3-ext:client) :before (new-client (zone line))
+(defmethod (setf clim3-ext:client) :before (new-client (zone row))
   (unless (eq new-client (clim3-ext:client zone))
-    (invalidate-line zone)))
+    (invalidate-row zone)))
 
-(defun note-line-changed (line)
-  (incf (version line))
-  (invalidate-line line))
+(defun note-row-changed (row)
+  (incf (version row))
+  (invalidate-row row))
 
-(defun append-chars (line string start end style color)
+(defun append-chars (row string start end style color)
   (when (< start end)
-    (let* ((items (items line))
+    (let* ((items (items row))
 	   (count (length items))
 	   (last (if (zerop count) nil (aref items (1- count)))))
       (unless (and (typep last 'run)
@@ -102,25 +103,30 @@
 	(vector-push-extend last items))
       (loop for i from start below end
 	    do (vector-push-extend (char string i) (chars last)))
-      (incf (column line) (- end start))
-      (note-line-changed line))))
+      (incf (column row) (- end start))
+      (note-row-changed row))))
 
-(defun append-child (line zone)
-  (vector-push-extend zone (items line))
-  (setf (clim3-ext:parent zone) line)
-  (incf (column line))
-  (note-line-changed line))
+(defun append-child (row zone)
+  (vector-push-extend zone (items row))
+  (setf (clim3-ext:parent zone) row)
+  (incf (column row))
+  (note-row-changed row))
 
-;;; Return the characters of LINE.  Zones are left out.
-(defun line-string (line)
+;;; Return the characters of ROW.  Zones are left out.
+(defun line-string (row)
   (with-output-to-string (stream)
-    (loop for item across (items line)
+    (loop for item across (items row)
 	  do (when (typep item 'run)
 	       (write-string (chars item) stream)))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
-;;; Layout.
+;;; Class LINE.
+;;;
+;;; A line is a row that shows its contents from left to right on a
+;;; common baseline.
+
+(defclass line (row) ())
 
 (defclass arrangement ()
   (;; The horizontal position of each item.

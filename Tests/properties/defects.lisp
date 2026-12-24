@@ -752,3 +752,24 @@
       (when entry
         (setf (clim3-framebuffer::capture entry) nil)))
     (call-original port zone client)))
+
+(define-planted-defect paragraph.wide-words-are-not-broken
+    (:suite :clim3.properties.paragraph :function clim3-text::break-word)
+  (lambda (function paragraph width word)
+    (declare (ignore function width))
+    (let ((words (clim3-text::paragraph-words paragraph)))
+      (values t
+              (aref (clim3-text::words-starts words) word)
+              (aref (clim3-text::words-lefts words) word)))))
+
+(define-planted-defect paragraph.lines-are-remembered-for-wider-paragraphs
+    (:suite :clim3.properties.paragraph :function clim3-text::paragraph-height)
+  (lambda (paragraph width)
+    (prog1 (call-original paragraph width)
+      (setf (clim3-text::words-end-width (clim3-text::paragraph-words paragraph))
+            most-positive-fixnum))))
+
+(define-planted-defect paragraph.ink-is-cut-at-the-edges
+    (:suite :clim3.properties.paragraph :function clim3-text::character-metrics)
+  (lambda (port style metrics char)
+    (list (first (call-original port style metrics char)) 0 0)))

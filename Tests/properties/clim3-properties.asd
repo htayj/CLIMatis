@@ -52,6 +52,7 @@
    (:file "text")
    (:file "edit")
    (:file "transcript")
+   (:file "paragraph")
    (:file "sdl")
    (:file "connection")
    (:file "defects")
