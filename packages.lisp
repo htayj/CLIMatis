@@ -63,6 +63,11 @@
    #:paint-mask
    #:paint-image
    #:paint-text
+   #:fill-path #:stroke-path
+   #:path #:make-path #:combine-paths
+   #:line-path #:polyline-path #:polygon-path #:rectangle-path #:ellipse-path
+   #:path-bounds #:path-contains-p
+   #:line-style #:thickness #:dashes #:dash-phase #:joint #:cap
    #:paint-rectangle
    #:paint-opaque
    #:paint-translucent
@@ -181,9 +186,11 @@
    #:paint-image
    #:paint-text
    #:paint-rectangle
-   #:paint-trapezoids
-   #:paint-polygons
-   #:paint-paths
+   #:fill-path
+   #:stroke-path
+   #:path-segments
+   #:line-style-components
+   #:+miter-limit+
    #:repaint
    #:standard-key-decoder
    #:standard-button-decoder

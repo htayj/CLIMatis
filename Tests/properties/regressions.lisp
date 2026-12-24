@@ -101,3 +101,25 @@
 
 (define-regression color.names-ignore-case-spaces-and-hyphens.hyphen
   color.names-ignore-case-spaces-and-hyphens 1 12345)
+
+(define-regression path.curves-are-near-their-lines.arch
+  path.curves-are-near-their-lines ((0 0) (0 40) (40 40) (40 0)) 32)
+
+(define-regression path.bounds-are-those-of-the-points.arch
+  path.bounds-are-those-of-the-points ((:curve 0 40 40 40 40 0)))
+
+(define-regression path.containment-agrees-with-the-pixels.after-closing
+  path.containment-agrees-with-the-pixels
+  ((:line 40 0) (:line 40 40) (:close) (:line 0 40) (:arc 20 20 12 8 0 8)) :even-odd)
+
+(define-regression stroke.rectangles-have-corners.thicker-than-the-side
+  stroke.rectangles-have-corners 40 40 24 24 40)
+
+(define-regression stroke.dashes-follow-the-pattern.phase
+  stroke.dashes-follow-the-pattern (4 8) 5 100)
+
+(define-regression stroke.dashes-follow-the-pattern.odd-number
+  stroke.dashes-follow-the-pattern (4 8 2) -3 100)
+
+(define-regression stroke.circles-lose-no-ink.small
+  stroke.circles-lose-no-ink 12 24)

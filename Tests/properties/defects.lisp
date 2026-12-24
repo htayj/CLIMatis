@@ -106,3 +106,27 @@
     (:suite :clim3.properties.color :function clim3-color::normalize-color-name)
   (lambda (name)
     (string-downcase (remove #\Space name))))
+
+(define-planted-defect path.curves-are-single-lines
+    (:suite :clim3.properties.path :function clim3-rendering::lines-per-curve)
+  (lambda (&rest arguments)
+    (declare (ignore arguments))
+    1))
+
+(define-planted-defect path.bounds-ignore-extremes
+    (:suite :clim3.properties.path :function clim3-rendering::cubic-extremes)
+  (lambda (a b c d)
+    (declare (ignore a b c d))
+    '()))
+
+(define-planted-defect stroke.joints-are-missing
+    (:suite :clim3.properties.stroke :function clim3-rendering::joint-polygon)
+  (lambda (&rest arguments)
+    (declare (ignore arguments))
+    nil))
+
+(define-planted-defect stroke.phase-is-ignored
+    (:suite :clim3.properties.stroke :function clim3-rendering::initial-dash-state)
+  (lambda (dashes phase)
+    (declare (ignore phase))
+    (call-original dashes 0)))

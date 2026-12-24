@@ -396,19 +396,5 @@
     (dolist (polygon polygons outline)
       (add-polygon outline polygon))))
 
-;;; The elements of a trapezoid are the vertical positions of the top
-;;; and the bottom, and then the horizontal positions of the left side
-;;; at the top and at the bottom, and of the right side at the top and
-;;; at the bottom.
-(defun trapezoids-outline (trapezoids)
-  (let ((outline (make-outline)))
-    (loop for (yt yb xtl xbl xtr xbr) in trapezoids
-	  do (add-edge outline xtl yt xbl yb)
-	     (add-edge outline xbr yb xtr yt))
-    outline))
-
 (defun render-polygons (polygons)
   (render-outline (polygons-outline polygons) :rule :even-odd))
-
-(defun render-trapezoids (trapezoids)
-  (render-outline (trapezoids-outline trapezoids)))

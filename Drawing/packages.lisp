@@ -8,8 +8,12 @@
    #:add-edge
    #:add-polygon
    #:map-coverage
+   #:path-outline
+   #:stroke-outline
    #:polygons-outline
-   #:trapezoids-outline
+   #:polygons-path
+   #:trapezoids-path
+   #:*default-line-style*
+   #:render-outline
    #:render-trapezoids
-   #:render-polygons
-   #:strokes-outline))
+   #:render-polygons))

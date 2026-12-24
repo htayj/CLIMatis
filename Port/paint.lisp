@@ -14,11 +14,12 @@
 
 (defgeneric clim3-ext:paint-text (port text text-style ink))
 
-(defgeneric clim3-ext:paint-trapezoids (port trapezoids ink))
+;;; Paint the inside of PATH.  RULE is :NONZERO or :EVEN-ODD, and it
+;;; determines what is inside a path that crosses itself or that has
+;;; several subpaths.
+(defgeneric clim3-ext:fill-path (port path ink &key rule))
 
-(defgeneric clim3-ext:paint-polygons (port polygons ink))
-
-(defgeneric clim3-ext:paint-paths (port paths ink stroke-width))
+(defgeneric clim3-ext:stroke-path (port path ink line-style))
 
 (defun clim3:paint-pixel (r g b alpha)
   (clim3-ext:paint-pixel clim3:*port* r g b alpha))
@@ -42,11 +43,21 @@
 (defun clim3:paint-text (text text-style ink)
   (clim3-ext:paint-text clim3:*port* text text-style ink))
 
+(defun clim3:fill-path (path ink &key (rule :nonzero))
+  (clim3-ext:fill-path clim3:*port* path ink :rule rule))
+
+(defun clim3:stroke-path
+    (path ink &optional (line-style clim3-rendering:*default-line-style*))
+  (clim3-ext:stroke-path clim3:*port* path ink line-style))
+
 (defun clim3:paint-trapezoids (trapezoids ink)
-  (clim3-ext:paint-trapezoids clim3:*port* trapezoids ink))
+  (clim3:fill-path (clim3-rendering:trapezoids-path trapezoids) ink))
 
 (defun clim3:paint-polygons (polygons ink)
-  (clim3-ext:paint-polygons clim3:*port* polygons ink))
+  (clim3:fill-path (clim3-rendering:polygons-path polygons) ink
+		   :rule :even-odd))
 
 (defun clim3:paint-paths (paths ink stroke-width)
-  (clim3-ext:paint-paths clim3:*port* paths ink stroke-width))
+  (clim3:stroke-path
+   (apply #'clim3:combine-paths (mapcar #'clim3:polyline-path paths))
+   ink (clim3:line-style :thickness stroke-width)))

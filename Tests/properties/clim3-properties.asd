@@ -17,6 +17,8 @@
    (:file "render")
    (:file "drawing")
    (:file "color")
+   (:file "path")
+   (:file "stroke")
    (:file "pointer")
    (:file "stateful")
    (:file "sdl")

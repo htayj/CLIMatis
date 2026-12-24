@@ -244,21 +244,19 @@
        (- origin hpos) (- *vstart* vpos) (- *hend* hpos) (- *vend* vpos)
        :rule rule))))
 
-(defmethod clim3-ext:paint-trapezoids
-    ((port framebuffer-port) trapezoids ink)
-  (paint-outline (clim3-rendering:trapezoids-outline trapezoids)
-		 ink :nonzero))
+(defmethod clim3-ext:fill-path
+    ((port framebuffer-port) path ink &key (rule :nonzero))
+  (paint-outline (clim3-rendering:path-outline path) ink rule))
 
-(defmethod clim3-ext:paint-polygons
-    ((port framebuffer-port) polygons ink)
-  (paint-outline (clim3-rendering:polygons-outline polygons)
-		 ink :even-odd))
+;;; How strokes are aligned with the pixels.  See Drawing/stroke.lisp.
+(defparameter *line-alignment* :exact)
 
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;;;
-;;; Paint path.
-
-(defmethod clim3-ext:paint-paths
-    ((port framebuffer-port) paths ink stroke-width)
-  (paint-outline (clim3-rendering:strokes-outline paths stroke-width)
-		 ink :nonzero))
+(defmethod clim3-ext:stroke-path
+    ((port framebuffer-port) path ink line-style)
+  (paint-outline
+   (clim3-rendering:stroke-outline
+    path line-style
+    :alignment *line-alignment*
+    :area (list (- *hstart* *hpos*) (- *vstart* *vpos*)
+		(- *hend* *hpos*) (- *vend* *vpos*)))
+   ink :nonzero))
