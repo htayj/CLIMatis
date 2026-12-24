@@ -5,7 +5,8 @@
   (:import-from #:clim3-port
 		#:*hpos* #:*vpos* #:*hstart* #:*vstart* #:*hend* #:*vend*
 		#:*zone-hpos* #:*zone-vpos*
-		#:with-entire-array #:layout-visible-zones #:connected-port)
+		#:with-entire-array #:layout-visible-zones #:connected-port
+		#:edge-position #:with-root)
   (:export
    #:pdf-port
    #:with-document

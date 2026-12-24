@@ -102,10 +102,16 @@
   (or (not (clim3:zone-p client))
       (eq (clim3-ext:parent (clim3-ext:root-zone client)) port)))
 
+(defun handle-timer-event (client event)
+  (if (clim3:zone-p client)
+      (clim3-ext:with-scale-of (client)
+	(clim3:handle-event client event))
+      (clim3:handle-event client event)))
+
 (defun handle-timer (port timer)
   (let ((client (clim3-port:client timer)))
     (if (connected-client-p port client)
-	(clim3:handle-event
+	(handle-timer-event
 	 client
 	 (make-instance 'clim3:timer-event
 	   :window (if (clim3:zone-p client)

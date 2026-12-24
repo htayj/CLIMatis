@@ -14,18 +14,25 @@
 ;;; For example, if the rows and the cells of a table are all children
 ;;; of the table, then the table can answer with the row, and the row
 ;;; can answer with the cell.
+;;;
+;;; The position is the exact place of the pointer.  Below a zone that
+;;; scales its child, it need not be an integer.  UNIT-AT returns the unit
+;;; that contains it, and that unit is in a child if and only if the
+;;; pointer is.
 
 (defgeneric clim3-ext:map-over-children-at-position (function zone hpos vpos))
 
 (defmethod clim3-ext:map-over-children-at-position (function zone hpos vpos)
-  (clim3-ext:map-over-children-top-to-bottom
-   (lambda (child)
-     (let ((hpos (- hpos (clim3:hpos child)))
-	   (vpos (- vpos (clim3:vpos child))))
-       (when (and (< -1 hpos (clim3:width child))
-		  (< -1 vpos (clim3:height child)))
-	 (funcall function child hpos vpos))))
-   zone))
+  (let ((hpos (clim3-port:scale-place hpos (clim3-ext:child-scale zone)))
+	(vpos (clim3-port:scale-place vpos (clim3-ext:child-scale zone))))
+    (clim3-ext:map-over-children-top-to-bottom
+     (lambda (child)
+       (let ((hpos (- hpos (clim3:hpos child)))
+	     (vpos (- vpos (clim3:vpos child))))
+	 (when (and (< -1 (clim3-ext:unit-at hpos) (clim3:width child))
+		    (< -1 (clim3-ext:unit-at vpos) (clim3:height child)))
+	   (funcall function child hpos vpos))))
+     zone)))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -40,7 +47,8 @@
 ;;; that contains the position.  From there, and from ZONE if there is
 ;;; no such instance, it goes on to the topmost zone inside.  An
 ;;; instance of VISIT with an INSIDE-P function that returns false is
-;;; not in the path, though the zones that it contains can be.
+;;; not in the path, though the zones that it contains can be.  All of
+;;; these functions get the exact place of the pointer.
 
 (defun visited-at-position-p (zone hpos vpos)
   (and (typep zone 'clim3:visit)
@@ -68,8 +76,8 @@
       (values (steps topmost) visited-p))))
 
 (defun clim3-ext:map-over-zones-at-position (function zone hpos vpos)
-  (when (and (< -1 hpos (clim3:width zone))
-	     (< -1 vpos (clim3:height zone)))
+  (when (and (< -1 (clim3-ext:unit-at hpos) (clim3:width zone))
+	     (< -1 (clim3-ext:unit-at vpos) (clim3:height zone)))
     (loop for step in (path-at-position zone hpos vpos)
 	  do (apply function step)))
   nil)

@@ -9,6 +9,10 @@
 ;;; painted.  The clipping region is the rectangle from *HSTART*,
 ;;; *VSTART* inclusive to *HEND*, *VEND* exclusive.  It is always inside
 ;;; that area.
+;;;
+;;; All of these are in pixels.  The clipping region is between pixels, but
+;;; the origin is exact, so it need not be an integer when something is
+;;; scaled.  A unit is *SCALE* pixels wide and high.
 
 (defparameter *hpos* 0)
 (defparameter *vpos* 0)
@@ -32,13 +36,32 @@
    (%font-metrics :initform (make-hash-table :test #'eq)
 		  :reader known-font-metrics)))
 
+;;; Return the place where PORT has the edge of an area that is at POSITION
+;;; when it is not rounded.  The edges are rounded and not the sizes.  Areas
+;;; that touch have the same exact edge, so there is neither a gap between
+;;; them nor an overlap.
+(defgeneric edge-position (port position))
+
+;;; A half is rounded down.  Then a pixel is in an area if and only if its
+;;; center is, where the start of an area belongs to it and the end does not.
+(defmethod edge-position (port position)
+  (declare (ignore port))
+  (values (ceiling (- position 1/2))))
+
+(declaim (inline edge))
+(defun edge (position)
+  (if (integerp position)
+      position
+      (edge-position clim3:*port* position)))
+
 (defun call-with-clipped-area (thunk hpos vpos width height)
-  (let* ((new-hpos (+ *hpos* hpos))
-	 (new-vpos (+ *vpos* vpos))
-	 (new-hstart (max *hstart* new-hpos))
-	 (new-vstart (max *vstart* new-vpos))
-	 (new-hend (min *hend* (+ new-hpos width)))
-	 (new-vend (min *vend* (+ new-vpos height))))
+  (let* ((scale clim3-ext:*scale*)
+	 (new-hpos (+ *hpos* (* scale hpos)))
+	 (new-vpos (+ *vpos* (* scale vpos)))
+	 (new-hstart (max *hstart* (edge new-hpos)))
+	 (new-vstart (max *vstart* (edge new-vpos)))
+	 (new-hend (min *hend* (edge (+ new-hpos (* scale width)))))
+	 (new-vend (min *vend* (edge (+ new-vpos (* scale height))))))
     (when (and (< new-hstart new-hend)
 	       (< new-vstart new-vend))
       (let ((*vpos* new-vpos)
@@ -50,9 +73,12 @@
 	(funcall thunk)))))
 
 (defmethod clim3-ext:call-with-zone ((port clipping-port) thunk zone)
-  (let ((*zone-hpos* (+ *hpos* (clim3:hpos zone)))
-	(*zone-vpos* (+ *vpos* (clim3:vpos zone))))
-    (call-with-clipped-area thunk
+  (let ((*zone-hpos* (+ *hpos* (* clim3-ext:*scale* (clim3:hpos zone))))
+	(*zone-vpos* (+ *vpos* (* clim3-ext:*scale* (clim3:vpos zone))))
+	(child-scale (* clim3-ext:*scale* (clim3-ext:child-scale zone))))
+    (call-with-clipped-area (lambda ()
+			      (let ((clim3-ext:*scale* child-scale))
+				(funcall thunk)))
 			    (clim3:hpos zone) (clim3:vpos zone)
 			    (clim3:width zone) (clim3:height zone))))
 
@@ -64,11 +90,35 @@
 ;;; coordinate system.
 (defmethod clim3-ext:call-with-position
     ((port clipping-port) thunk hpos vpos)
-  (let ((*hpos* (+ *hpos* hpos))
-	(*vpos* (+ *vpos* vpos)))
+  (let ((*hpos* (+ *hpos* (* clim3-ext:*scale* hpos)))
+	(*vpos* (+ *vpos* (* clim3-ext:*scale* vpos))))
     (funcall thunk)))
 
-;;; The area that is painted has its upper-left corner at 0, 0.
+;;; Call THUNK with the origin between pixels and with a unit that is one
+;;; pixel.
+(defun call-in-pixels (thunk)
+  (let ((*hpos* (edge *hpos*))
+	(*vpos* (edge *vpos*))
+	(clim3-ext:*scale* 1))
+    (funcall thunk)))
+
+(defmethod clim3-ext:call-with-pixels
+    ((port clipping-port) function width height)
+  (flet ((size (start size)
+	   (values (round (- (edge (+ start (* clim3-ext:*scale* size)))
+			     (edge start))))))
+    (let ((width (size *hpos* width))
+	  (height (size *vpos* height)))
+      (call-in-pixels (lambda () (funcall function width height))))))
+
+;;; Evaluate BODY in order to lay out or to paint ZONE, which is a root.
+(defmacro with-root ((zone) &body body)
+  `(let ((clim3-ext:*scale* (* (clim3-ext:scale ,zone)
+			       (clim3-ext:child-scale ,zone))))
+     ,@body))
+
+;;; The area that is painted has its upper-left corner at 0, 0.  WIDTH and
+;;; HEIGHT are in pixels.
 (defmacro with-entire-array ((width height) &body body)
   `(let ((*hpos* 0)
 	 (*vpos* 0)
@@ -80,6 +130,11 @@
 	 (*vend* ,height))
      ,@body))
 
+;;; Return the number of units that it takes to cover PIXELS pixels.
+(defun covering-units (pixels scale)
+  (values (ceiling pixels scale)))
+
+;;; WIDTH and HEIGHT are the size in pixels of the area that shows ZONE.
 (defun layout-visible-zones (zone width height)
   (labels ((aux (zone)
 	     (when (typep zone 'clim3-ext:compound-mixin)
@@ -92,9 +147,10 @@
     ;; No other zone asks for this height, and a zone that can not tell
     ;; signals an error.
     (when (clim3-ext:height-depends-on-width-p zone)
-      (clim3-ext:vsprawl-for-width zone width))
+      (clim3-ext:vsprawl-for-width zone (clim3:width zone)))
     (with-entire-array (width height)
-      (aux zone))))
+      (with-root (zone)
+	(aux zone)))))
 
 (defmethod clim3-ext:notify-child-hsprawl-changed
     (zone (port clipping-port))

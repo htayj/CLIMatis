@@ -39,9 +39,15 @@
     (paint-visible-area zone pixels background)
     pixels))
 
+;;; WIDTH and HEIGHT are in units.
 (defun transparent-pixels (zone port width height)
-  (let ((clim3:*port* port))
-    (clim3-ext:impose-size zone width height)
+  (let* ((clim3:*port* port)
+	 (scale (clim3-ext:scale zone))
+	 (units-wide width)
+	 (units-high height)
+	 (width (values (ceiling (* scale width))))
+	 (height (values (ceiling (* scale height)))))
+    (clim3-ext:impose-size zone units-wide units-high)
     (layout-visible-zones zone width height)
     (let ((on-black (paint-on zone width height 0))
 	  (on-white (paint-on zone width height #xffffff)))
@@ -50,9 +56,10 @@
 	      (solve-opacity (row-major-aref on-black i)
 			     (row-major-aref on-white i)))))))
 
-(defun call-with-temporary-connection (function zone port)
+(defun call-with-temporary-connection (function zone port scale)
   (let ((entry (make-instance 'zone-entry :port port :zone zone))
 	(clim3:*port* port))
+    (setf (window-scale entry) scale)
     (push entry (zone-entries port))
     (unwind-protect (progn (setf (clim3-ext:parent zone) port)
 			   (funcall function))
@@ -66,9 +73,15 @@
 ;;; A zone that is not connected has the size WIDTH, HEIGHT, or its
 ;;; natural size, and it uses the text styles of PORT.  A connected zone
 ;;; keeps the size that it has.
-(defun clim3:zone-pixels (zone &key width height port)
+;;;
+;;; SCALE is the number of pixels that a unit of ZONE is wide and high.  The
+;;; default is 1 if ZONE is not connected.  Otherwise it is the scale that
+;;; ZONE has on the screen, and it can not be anything else.  The image has
+;;; as many pixels as it takes to show all of ZONE.
+(defun clim3:zone-pixels (zone &key width height port scale)
   (check-type width (or null unsigned-byte))
   (check-type height (or null unsigned-byte))
+  (check-type scale (or null (real (0))))
   (cond ((null (clim3-ext:parent zone))
 	 (let ((port (or port (make-instance 'offscreen-port))))
 	   (check-not-destroyed port)
@@ -81,7 +94,7 @@
 		(transparent-pixels zone port
 				    (or width natural-width)
 				    (or height natural-height))))
-	    zone port)))
+	    zone port (rationalize (or scale 1)))))
 	((not (typep (connected-port zone) 'framebuffer-port))
 	 (error "The zone ~s has a parent, but it is not connected to a port."
 		zone))
@@ -90,6 +103,10 @@
 	 (error "The zone ~s is connected, so its size can not be changed from ~
 		 ~d by ~d."
 		zone (clim3:width zone) (clim3:height zone)))
+	((not (or (null scale) (= (rationalize scale) (clim3-ext:scale zone))))
+	 (error "The zone ~s is connected, so its scale can not be changed from ~
+		 ~a to ~a."
+		zone (clim3-ext:scale zone) scale))
 	(t
 	 (transparent-pixels zone (connected-port zone)
 			     (clim3:width zone) (clim3:height zone)))))

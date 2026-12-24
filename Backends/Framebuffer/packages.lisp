@@ -6,7 +6,9 @@
 		#:*hpos* #:*vpos* #:*hstart* #:*vstart* #:*hend* #:*vend*
 		#:*zone-hpos* #:*zone-vpos*
 		#:call-with-clipped-area #:with-entire-array
-		#:layout-visible-zones #:connected-port)
+		#:layout-visible-zones #:connected-port
+		#:edge #:call-in-pixels #:with-root #:covering-units
+		#:scale-place #:unit-position)
   (:export
    #:framebuffer-port
    #:zone-entries
@@ -15,6 +17,7 @@
    #:zone
    #:width
    #:height
+   #:window-scale
    #:pixel-array
    #:make-zone-entry
    #:realize-zone-entry

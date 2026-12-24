@@ -5,7 +5,7 @@
 ;;; Fonts.  All these ports have the same font families.
 
 (defmethod clim3-ext:text-style-font ((port clim3-port:clipping-port) text-style)
-  (text-style-to-font text-style))
+  (text-style-to-font text-style clim3-ext:*scale*))
 
 (defmethod clim3-ext:register-font-family
     ((port clim3-port:clipping-port) name &key files generic)
@@ -14,28 +14,46 @@
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
 ;;; Text dimensions.
+;;;
+;;; The text is measured with the font that it is painted with, so its size
+;;; in units is not the same at every scale: the width of each glyph is
+;;; rounded to pixels.  The results are integers.  They are rounded in such a
+;;; way that whatever has the size that they say contains the text.
+
+(declaim (inline units-below units-above))
+(defun units-below (pixels)
+  (values (floor pixels clim3-ext:*scale*)))
+
+(defun units-above (pixels)
+  (values (ceiling pixels clim3-ext:*scale*)))
 
 (defmethod clim3:text-style-ascent ((port clim3-port:clipping-port) text-style)
-  (ascent (clim3-ext:text-style-font port text-style)))
+  (units-above (ascent (clim3-ext:text-style-font port text-style))))
 
 (defmethod clim3:text-style-descent ((port clim3-port:clipping-port) text-style)
-  (descent (clim3-ext:text-style-font port text-style)))
+  (units-above (descent (clim3-ext:text-style-font port text-style))))
 
 (defmethod clim3:text-positions ((port clim3-port:clipping-port) text-style string)
-  (text-positions
-   (clim3-ext:text-style-font port text-style) string))
+  (let ((positions (text-positions
+		    (clim3-ext:text-style-font port text-style) string)))
+    (if (= clim3-ext:*scale* 1)
+	positions
+	(map-into positions #'units-above positions))))
 
 (defmethod clim3:text-ink-extents ((port clim3-port:clipping-port) text-style string)
-  (text-ink-extents
-   (clim3-ext:text-style-font port text-style) string))
+  (multiple-value-bind (left right top bottom)
+      (text-ink-extents (clim3-ext:text-style-font port text-style) string)
+    (values (units-below left) (units-above right)
+	    (units-below top) (units-above bottom))))
 
 (defmethod clim3:text-width ((port clim3-port:clipping-port) text-style string)
-  (text-width (clim3-ext:text-style-font port text-style) string))
+  (units-above (text-width (clim3-ext:text-style-font port text-style) string)))
 
 (defmethod clim3:text-prefix-length
     ((port clim3-port:clipping-port) text-style string width)
   (text-prefix-length
-   (clim3-ext:text-style-font port text-style) string width))
+   (clim3-ext:text-style-font port text-style) string
+   (* width clim3-ext:*scale*)))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -43,7 +61,7 @@
 ;;;
 ;;; A port remembers them for each font that it has used.  The font that
 ;;; a text style stands for, and its size, can be different on another
-;;; port.
+;;; port.  All of these dimensions are in pixels.
 
 (defclass font-metrics ()
   ((%font :initarg :font :reader font)
@@ -82,11 +100,15 @@
       :space-width (aref spaces 1)
       :next-space-width (- (aref spaces 2) (aref spaces 1)))))
 
+(defparameter *maximum-font-metrics* 200)
+
 (defun font-metrics (port text-style)
   (let ((font (clim3-ext:text-style-font port text-style))
 	(table (clim3-port:known-font-metrics port)))
     (or (gethash font table)
-	(setf (gethash font table) (make-font-metrics font)))))
+	(progn (when (>= (hash-table-count table) *maximum-font-metrics*)
+		 (clrhash table))
+	       (setf (gethash font table) (make-font-metrics font))))))
 
 (defun character-metrics (metrics char)
   (or (gethash char (characters metrics))
@@ -125,17 +147,22 @@
 ;;;
 ;;; Paint text
 
+;;; The baseline is at the origin.
 (defun font-instance-paint-text (port text font ink)
-  (let ((ascent (ascent font)))
-    (map-over-glyphs
-     (lambda (glyph origin pen)
-       (declare (ignore pen))
-       (clim3:with-position ((+ origin (glyph-x-offset glyph))
-			     (+ ascent (glyph-y-offset glyph)))
-	 (clim3-ext:paint-mask port (glyph-mask glyph) ink)))
-     font text)))
+  (map-over-glyphs
+   (lambda (glyph origin pen)
+     (declare (ignore pen))
+     (clim3:with-position ((+ origin (glyph-x-offset glyph))
+			   (glyph-y-offset glyph))
+       (clim3-ext:paint-mask port (glyph-mask glyph) ink)))
+   font text))
 
+;;; The baseline is as many units below the origin as the text style has
+;;; above it.  So texts with different styles are on the same baseline if
+;;; they are placed by means of TEXT-STYLE-ASCENT.
 (defmethod clim3-ext:paint-text
     ((port clim3-port:clipping-port) text text-style ink)
-  (font-instance-paint-text
-   port text (clim3-ext:text-style-font port text-style) ink))
+  (let ((font (clim3-ext:text-style-font port text-style)))
+    (clim3:with-position (0 (units-above (ascent font)))
+      (clim3-port:call-in-pixels
+       (lambda () (font-instance-paint-text port text font ink))))))

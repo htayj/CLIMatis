@@ -23,10 +23,17 @@
 (defstruct (node (:constructor make-node (x y)))
   x y (dx nil) (dy nil))
 
+;;; If the left edge of a line is in the middle between two places, then the
+;;; line moves to the right, or to the left if this is true.  The edges of
+;;; zones that are scaled move to the left, and a line that is as large as
+;;; its zone must start with it.
+(defvar *half-down-p* nil)
+
 (defun snapping-distance (position half)
   ;; The small number makes up for rounding, so that the ends of a line
   ;; always move together.
-  (- (+ half (ffloor (+ (- position half) 0.5d0 1d-6))) position))
+  (let ((tolerance (if *half-down-p* -1d-6 1d-6)))
+    (- (+ half (ffloor (+ (- position half) 0.5d0 tolerance))) position)))
 
 ;;; Return a list of lists of segments of PATH, one for each subpath.
 (defun split-subpaths (path)

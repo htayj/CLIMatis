@@ -65,22 +65,44 @@
 ;;;
 ;;; Paint with a tile.
 
+;;; Return an image that covers the area from HSTART, VSTART to HEND, VEND
+;;; with TILE when it is repeated, and the position of its upper-left
+;;; corner.  *SCALE* must be the one of the zone.
+(defun tile-image (tile hstart vstart hend vend)
+  (let ((hpos (+ *zone-hpos* (* clim3-ext:*scale* (clim3-color:tile-hpos tile))))
+	(vpos (+ *zone-vpos* (* clim3-ext:*scale* (clim3-color:tile-vpos tile)))))
+    (if (unscaled-p hpos vpos)
+	(values (clim3:pixels tile) hpos vpos)
+	(multiple-value-bind (width height) (clim3-color:tile-period tile)
+	  ;; The numerator is the smallest multiple of the period that is an
+	  ;; entire number of pixels.
+	  (flet ((size (period start end)
+		   (max 0 (min (numerator (* clim3-ext:*scale* period))
+			       (- end start)))))
+	    (values (clim3-color:tile-part
+		     tile
+		     (/ clim3-ext:*scale*)
+		     (/ (- hstart hpos) clim3-ext:*scale*)
+		     (/ (- vstart vpos) clim3-ext:*scale*)
+		     (size width hstart hend)
+		     (size height vstart vend))
+		    hstart
+		    vstart))))))
+
 ;;; Call COVERAGE with each position in the given part of the pixel array,
-;;; and paint the pixel that TILE has there with the opacity that is
-;;; returned.
+;;; and paint the pixel that PIXELS has there with the opacity that is
+;;; returned.  PIXELS is repeated, and one copy is at HPOS, VPOS.
 (declaim (inline paint-tile))
-(defun paint-tile (pa tile coverage hstart vstart hend vend)
-  (declare (type pixel-array pa)
-	   (type fixnum hstart vstart hend vend))
-  (let* ((pixels (clim3:pixels tile))
-	 (height (array-dimension pixels 0))
+(defun paint-tile (pa pixels hpos vpos coverage hstart vstart hend vend)
+  (declare (type pixel-array pa pixels)
+	   (type fixnum hpos vpos hstart vstart hend vend))
+  (let* ((height (array-dimension pixels 0))
 	 (width (array-dimension pixels 1))
-	 (left (mod (- hstart *zone-hpos* (clim3-color:tile-hpos tile)) width))
-	 (top (+ *zone-vpos* (clim3-color:tile-vpos tile)))
+	 (left (if (zerop width) 0 (mod (- hstart hpos) width)))
+	 (top vpos)
 	 (solid-limit *solid*)
 	 (invisible-limit *invisible*))
-    (declare (type pixel-array pixels)
-	     (type fixnum height width left top)
+    (declare (type fixnum height width left top)
 	     (type double-float solid-limit invisible-limit))
     (loop for vp of-type fixnum from vstart below vend
 	  for row of-type fixnum = (mod (- vp top) height)
@@ -110,10 +132,23 @@
 ;;;
 ;;; Paint a single pixel.
 
-;;; Paint a pixel at *hpos* *vpos* provided that that
-;;; pixel is in the clipping region.
+;;; Return true if the units at an origin are pixels.
+(defun unscaled-p (hpos vpos)
+  (and (= clim3-ext:*scale* 1) (integerp hpos) (integerp vpos)))
+
+;;; Paint the unit at the origin, provided that it is in the clipping
+;;; region.
 (defmethod clim3-ext:paint-pixel
     ((port framebuffer-port) r g b alpha)
+  (if (unscaled-p *hpos* *vpos*)
+      (paint-single-pixel r g b alpha)
+      (call-with-clipped-area
+       (lambda ()
+	 (clim3-ext:paint-rectangle
+	  port (clim3:make-pixel (clim3:make-color r g b) alpha)))
+       0 0 1 1)))
+
+(defun paint-single-pixel (r g b alpha)
   (when (and (>= *hpos* *hstart*)
 	     (>= *vpos* *vstart*)
 	     (< *hpos* *hend*)
@@ -160,9 +195,11 @@
 
 (defmethod clim3-ext:paint-rectangle
     ((port framebuffer-port) (ink clim3:tile))
-  (paint-tile *pixel-array* ink
-	      (lambda (vpos hpos) (declare (ignore vpos hpos)) 1d0)
-	      *hstart* *vstart* *hend* *vend*))
+  (multiple-value-bind (pixels hpos vpos)
+      (tile-image ink *hstart* *vstart* *hend* *vend*)
+    (paint-tile *pixel-array* pixels hpos vpos
+		(lambda (vpos hpos) (declare (ignore vpos hpos)) 1d0)
+		*hstart* *vstart* *hend* *vend*)))
 
 (defmethod clim3-ext:paint-rectangle ((port framebuffer-port) ink)
   (with-ink (r g b opacity) ink
@@ -197,8 +234,8 @@
     (let* ((solid (clim3-color:ink-rgb ink))
 	   (solid-limit *solid*)
 	   (invisible-limit *invisible*)
-	   (hpos *hpos*)
-	   (vpos *vpos*)
+	   (hpos (edge *hpos*))
+	   (vpos (edge *vpos*))
 	   (hstart (max *hstart* hpos))
 	   (vstart (max *vstart* vpos))
 	   (hend (min *hend* (+ hpos (array-dimension mask 1))))
@@ -219,20 +256,34 @@
 			       (setf (aref pa vp hp)
 				     (blend (aref pa vp hp) r g b alpha)))))))))
 
-(defmethod clim3-ext:paint-mask
-    ((port framebuffer-port) mask (ink clim3:tile))
-  (let ((hpos *hpos*)
-	(vpos *vpos*))
-    (paint-tile *pixel-array* ink
-		(lambda (vp hp) (mask-opacity mask (- vp vpos) (- hp hpos)))
-		(max *hstart* hpos) (max *vstart* vpos)
-		(min *hend* (+ hpos (array-dimension mask 1)))
-		(min *vend* (+ vpos (array-dimension mask 0))))))
+(defun paint-mask-tile (mask ink)
+  (let* ((hpos (edge *hpos*))
+	 (vpos (edge *vpos*))
+	 (hstart (max *hstart* hpos))
+	 (vstart (max *vstart* vpos))
+	 (hend (min *hend* (+ hpos (array-dimension mask 1))))
+	 (vend (min *vend* (+ vpos (array-dimension mask 0)))))
+    (when (and (< hstart hend) (< vstart vend))
+      (multiple-value-bind (pixels tile-hpos tile-vpos)
+	  (tile-image ink hstart vstart hend vend)
+	(paint-tile *pixel-array* pixels tile-hpos tile-vpos
+		    (lambda (vp hp) (mask-opacity mask (- vp vpos) (- hp hpos)))
+		    hstart vstart hend vend)))))
+
+;;; Paint MASK, the elements of which are for pixels.  *SCALE* is only used
+;;; for the ink.
+(defun paint-mask-in-pixels (mask ink)
+  (cond ((typep ink 'clim3:tile)
+	 (paint-mask-tile mask ink))
+	((typep mask '(simple-array double-float (* *)))
+	 (paint-mask-pixels *pixel-array* mask ink))
+	(t
+	 (paint-mask-pixels *pixel-array* mask ink))))
 
 (defmethod clim3-ext:paint-mask ((port framebuffer-port) mask ink)
-  (if (typep mask '(simple-array double-float (* *)))
-      (paint-mask-pixels *pixel-array* mask ink)
-      (paint-mask-pixels *pixel-array* mask ink)))
+  (let ((mask (if (= clim3-ext:*scale* 1) mask (scaled-mask port mask))))
+    (unless (null mask)
+      (paint-mask-in-pixels mask ink))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -249,7 +300,61 @@
 			  (blend-argb (aref pa vp hp)
 				      (aref pixels (- vp vpos) (- hp hpos)))))))
 
-(defmethod clim3-ext:paint-image ((port framebuffer-port) pixels)
+;;; When there are more pixels in these images than this, all of them are
+;;; forgotten.
+(defparameter *maximum-scaled-pixels* (expt 2 24))
+
+;;; Return the image that shows PIXELS in an area of WIDTH by HEIGHT units at
+;;; the origin, with as many pixels as this area has, or NIL if it has none.
+(defun scaled-image (port pixels width height)
+  (flet ((size (start size)
+	   (- (edge (+ start (* clim3-ext:*scale* size))) (edge start))))
+    (let ((width (size *hpos* width))
+	  (height (size *vpos* height)))
+      (cond ((or (zerop width) (zerop height)
+		 (zerop (array-total-size pixels)))
+	     nil)
+	    ((equal (array-dimensions pixels) (list height width))
+	     pixels)
+	    (t
+	     (let ((table (scaled-images port))
+		   (key (list* width height (clim3-color:image-key pixels))))
+	       (or (gethash key table)
+		   (progn
+		     (when (> (loop for image being the hash-values of table
+				    sum (array-total-size image))
+			      *maximum-scaled-pixels*)
+		       (clrhash table))
+		     (setf (gethash key table)
+			   (clim3-color:scale-image-array
+			    pixels width height))))))))))
+
+;;; Return a mask for pixels, or NIL if there are none.
+(defun scaled-mask (port mask)
+  (destructuring-bind (height width) (array-dimensions mask)
+    (let ((image (make-array (list height width)
+			     :element-type '(unsigned-byte 32))))
+      (dotimes (row height)
+	(dotimes (column width)
+	  (setf (aref image row column)
+		(ash (round (* 255 (mask-opacity mask row column))) 24))))
+      (let ((scaled (scaled-image port image width height)))
+	(if (null scaled)
+	    nil
+	    (let ((result (make-array (array-dimensions scaled)
+				      :element-type 'double-float)))
+	      (dotimes (i (array-total-size scaled) result)
+		(setf (row-major-aref result i)
+		      (/ (ash (row-major-aref scaled i) -24) 255d0)))))))))
+
+(defmethod clim3-ext:paint-image
+    ((port framebuffer-port) pixels
+     &key (width (array-dimension pixels 1)) (height (array-dimension pixels 0)))
+  (let ((image (scaled-image port pixels width height)))
+    (unless (null image)
+      (call-in-pixels (lambda () (paint-image-pixels image))))))
+
+(defun paint-image-pixels (pixels)
   (let ((hstart (max *hstart* *hpos*))
 	(vstart (max *vstart* *vpos*))
 	(hend (min *hend* (+ *hpos* (array-dimension pixels 1))))
@@ -287,24 +392,28 @@
 ;;; arguments are those that PAINT-COVERAGE has in the same places.
 (defun coverage-painter (pa ink)
   (if (typep ink 'clim3:tile)
-      (lambda (vpos coverage origin start end)
+      (multiple-value-bind (pixels hpos tile-vpos)
+	  (tile-image ink *hstart* *vstart* *hend* *vend*)
+       (lambda (vpos coverage origin start end)
 	(declare (type (simple-array double-float (*)) coverage)
 		 (type fixnum vpos origin start end))
-	(paint-tile pa ink
+	(paint-tile pa pixels hpos tile-vpos
 		    (lambda (vp hp)
 		      (declare (ignore vp) (type fixnum hp))
 		      (aref coverage (- hp origin)))
-		    start vpos end (1+ vpos)))
+		    start vpos end (1+ vpos))))
       (let ((solid (clim3-color:ink-rgb ink)))
 	(with-ink (r g b opacity) ink
 	  (lambda (vpos coverage origin start end)
 	    (paint-coverage pa vpos coverage origin start end solid
 			    r g b opacity))))))
 
+;;; OUTLINE is in pixels, relative to the origin rounded to a pixel.  *SCALE*
+;;; is only used for the ink.
 (defun paint-outline (outline ink rule)
   (let ((painter (coverage-painter *pixel-array* ink))
-	(hpos *hpos*)
-	(vpos *vpos*)
+	(hpos (edge *hpos*))
+	(vpos (edge *vpos*))
 	(origin *hstart*))
     (clim3-rendering:map-coverage
      (lambda (row coverage start end)
@@ -314,16 +423,45 @@
      (- origin hpos) (- *vstart* vpos) (- *hend* hpos) (- *vend* vpos)
      :rule rule)))
 
+;;; Return PATH in pixels, relative to the origin rounded to a pixel.
+(defun path-in-pixels (path)
+  (if (unscaled-p *hpos* *vpos*)
+      path
+      (clim3:transform-path
+       (clim3:make-transformation clim3-ext:*scale* 0 0 clim3-ext:*scale*
+				  (- *hpos* (edge *hpos*))
+				  (- *vpos* (edge *vpos*)))
+       path)))
+
 (defmethod clim3-ext:fill-path
     ((port framebuffer-port) path ink &key (rule :nonzero))
-  (paint-outline (clim3-rendering:path-outline path) ink rule))
+  (paint-outline (clim3-rendering:path-outline (path-in-pixels path)) ink rule))
 
+;;; When something is scaled, the path is first aligned as if it were not,
+;;; because the size and the position of a figure depend on that.  Then the
+;;; lines are aligned with the pixels that there are.
 (defmethod clim3-ext:stroke-path
     ((port framebuffer-port) path ink line-style)
-  (paint-outline
-   (clim3-rendering:stroke-outline
-    path line-style
-    :alignment clim3-rendering:*line-alignment*
-    :area (list (- *hstart* *hpos*) (- *vstart* *vpos*)
-		(- *hend* *hpos*) (- *vend* *vpos*)))
-   ink :nonzero))
+  (if (unscaled-p *hpos* *vpos*)
+      (stroke-in-pixels path ink line-style clim3-rendering:*line-alignment*)
+      (let ((alignment clim3-rendering:*line-alignment*)
+	    (thickness (coerce (clim3:thickness line-style) 'double-float))
+	    (clim3-rendering:*half-down-p* nil))
+	(let ((path (path-in-pixels (clim3-rendering:align-path
+				     path thickness alignment)))
+	      (clim3-rendering:*half-down-p* t))
+	  (stroke-in-pixels
+	   path ink
+	   (clim3-rendering:scale-line-style line-style clim3-ext:*scale*)
+	   (if (eq alignment :snap) :snap :exact))))))
+
+(defun stroke-in-pixels (path ink line-style alignment)
+  (let ((hpos (edge *hpos*))
+	(vpos (edge *vpos*)))
+    (paint-outline
+     (clim3-rendering:stroke-outline
+      path line-style
+      :alignment alignment
+      :area (list (- *hstart* hpos) (- *vstart* vpos)
+		  (- *hend* hpos) (- *vend* vpos)))
+     ink :nonzero)))

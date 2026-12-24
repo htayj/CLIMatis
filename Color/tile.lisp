@@ -31,24 +31,158 @@
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
+;;; Tiles that are scaled.
+
+;;; Return the number of units after which a tile repeats itself, both
+;;; horizontally and vertically.
+(defun tile-period (tile)
+  (destructuring-bind (height width) (array-dimensions (clim3:pixels tile))
+    (values width height)))
+
+;;; Return an image of a part of the plane that is covered with TILE.  The
+;;; image has the size WIDTH, HEIGHT, each of its pixels is as large as STEP
+;;; units, and its upper-left corner is at LEFT, TOP in the coordinate
+;;; system of TILE.
+(defgeneric tile-part (tile step left top width height))
+
+;;; Like SCALING-WEIGHTS, for a source that repeats itself.  The first
+;;; position is an integer that can be outside the source.
+(defun repeating-weights (step start size)
+  (let ((result (make-array size)))
+    (dotimes (i size result)
+      (let ((from (+ start (* i step))))
+	(setf (aref result i)
+	      (if (>= step 1)
+		  (cons (floor from)
+			(loop with end = (+ from step)
+			      for position from (floor from) below end
+			      collect (coerce
+				       (/ (- (min end (1+ position))
+					     (max from position))
+					  step)
+				       'double-float)))
+		  (multiple-value-bind (position fraction)
+		      (floor (- (+ from (/ step 2)) 1/2))
+		    (list position
+			  (coerce (- 1 fraction) 'double-float)
+			  (coerce fraction 'double-float)))))))))
+
+;;; Return weights for the positions from 0 on, and as a second value the
+;;; positions of the source that these stand for.
+(defun compact-weights (weights source-size)
+  (let ((start (reduce #'min weights :key #'first))
+	(end (loop for (position . rest) across weights
+		   maximize (+ position (length rest)))))
+    (values (map 'vector (lambda (element)
+			   (cons (- (first element) start) (rest element)))
+		 weights)
+	    (loop for position from start below end
+		  collect (mod position source-size)))))
+
+(defmethod tile-part ((tile clim3:tile) step left top width height)
+  (let ((pixels (clim3:pixels tile)))
+    (multiple-value-bind (column-weights columns)
+	(compact-weights (repeating-weights step left width)
+			 (array-dimension pixels 1))
+      (multiple-value-bind (row-weights rows)
+	  (compact-weights (repeating-weights step top height)
+			   (array-dimension pixels 0))
+	(let ((source (make-array (list (length rows) (length columns))
+				  :element-type '(unsigned-byte 32))))
+	  (loop for row in rows
+		for i from 0
+		do (loop for column in columns
+			 for j from 0
+			 do (setf (aref source i j) (aref pixels row column))))
+	  (resample source column-weights row-weights))))))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
 ;;; Hatches.
 
-;;; Return the part of the pixel in column I of a row that is covered by
-;;; the stripes that start at the multiples of SPACING.
-(defun stripe-coverage (i spacing thickness)
-  (max 0 (- (min (1+ i) thickness) (min i spacing))))
+;;; A hatch knows its stripes, so that it is sharp at every scale.
+(defclass clim3:hatch (clim3:tile)
+  ((%kind :initarg :kind :reader kind)
+   (%spacing :initarg :spacing :reader spacing)
+   ;; The thickness along the axis that SPACING is measured along.
+   (%stripe-size :initarg :stripe-size :reader stripe-size)
+   (%stripe-ink :initarg :stripe-ink :reader stripe-ink)
+   (%background :initarg :background :reader background)))
 
-;;; The same for diagonal stripes, where I is the sum of the row and the
-;;; column.  The sum of the coordinates of a point in the pixel is
-;;; between I and I + 2, and THICKNESS is measured along the same axis.
-(defun diagonal-coverage (i spacing thickness)
-  (flet ((part-below (sum)
-	   (let ((x (max 0 (min 2 (- sum i)))))
-	     (if (<= x 1)
-		 (/ (* x x) 2)
-		 (- 1 (/ (expt (- 2 x) 2) 2))))))
-    (loop for start in (list 0 spacing)
-	  sum (- (part-below (+ start thickness)) (part-below start)))))
+;;; Return the length of what is covered by the stripes that start at the
+;;; multiples of SPACING, between 0 and X.
+(defun covered-length (x spacing size)
+  (multiple-value-bind (count rest) (floor x spacing)
+    (+ (* count size) (min rest size))))
+
+;;; Return the integral of COVERED-LENGTH from 0 to X.
+(defun covered-area (x spacing size)
+  (flet ((area (rest)
+	   (if (<= rest size)
+	       (/ (* rest rest) 2)
+	       (+ (/ (* size size) 2) (* size (- rest size))))))
+    (multiple-value-bind (count rest) (floor x spacing)
+      (+ (* size spacing (/ (* count (1- count)) 2))
+	 (* count (area spacing))
+	 (* count size rest)
+	 (area rest)))))
+
+;;; Return the part that the stripes cover of a pixel that is as wide as
+;;; STEP and starts at X.
+(defun stripe-coverage (x step spacing size)
+  (/ (- (covered-length (+ x step) spacing size)
+	(covered-length x spacing size))
+     step))
+
+;;; The same for diagonal stripes, where X is the smallest sum of the
+;;; coordinates of a point in the pixel.  The sum is between X and X + 2
+;;; STEP, and the size of a stripe is measured along the same axis.
+(defun diagonal-coverage (x step spacing size)
+  (/ (+ (covered-area (+ x (* 2 step)) spacing size)
+	(* -2 (covered-area (+ x step) spacing size))
+	(covered-area x spacing size))
+     (* step step)))
+
+(defun hatch-shade (hatch coverage)
+  (let* ((ink (stripe-ink hatch))
+	 (background (background hatch))
+	 (stripe (clim3:make-pixel
+		  (clim3:color ink)
+		  (max 0 (min 1 (* coverage (clim3:opacity ink)))))))
+    (clim3:ink-argb (if (null background)
+			stripe
+			(compose-over stripe background)))))
+
+;;; What a pixel looks like only depends on a single number: its row, its
+;;; column, their sum, or their difference.
+(defmethod tile-part ((tile clim3:hatch) step left top width height)
+  (let* ((kind (kind tile))
+	 (spacing (spacing tile))
+	 (size (stripe-size tile))
+	 (offset (if (eq kind :falling) (1- height) 0))
+	 (start (ecase kind
+		  (:horizontal top)
+		  (:vertical left)
+		  (:rising (+ left top))
+		  (:falling (- left top step))))
+	 (shades (make-array (+ width height) :element-type '(unsigned-byte 32)))
+	 (pixels (make-array (list height width)
+			     :element-type '(unsigned-byte 32))))
+    (dotimes (i (+ width height))
+      (let ((x (mod (+ start (* step (- i offset))) spacing)))
+	(setf (aref shades i)
+	      (hatch-shade tile
+			   (if (member kind '(:rising :falling))
+			       (diagonal-coverage x step spacing size)
+			       (stripe-coverage x step spacing size))))))
+    (dotimes (row height pixels)
+      (dotimes (column width)
+	(setf (aref pixels row column)
+	      (aref shades (ecase kind
+			     (:horizontal row)
+			     (:vertical column)
+			     (:rising (+ row column))
+			     (:falling (+ offset (- column row))))))))))
 
 ;;; Return a tile with parallel stripes.  KIND is :HORIZONTAL, :VERTICAL,
 ;;; :RISING, or :FALLING.  SPACING is the distance from one stripe to
@@ -59,30 +193,18 @@
   (check-type spacing (integer 2))
   (check-type thickness (real 0))
   (let* ((diagonal-p (member kind '(:rising :falling)))
-	 (thickness (min spacing
-			 (if diagonal-p (* thickness (sqrt 2)) thickness)))
-	 (color (clim3:color ink))
-	 (shades (make-array spacing :element-type '(unsigned-byte 32)))
 	 (height (if (eq kind :vertical) 1 spacing))
 	 (width (if (eq kind :horizontal) 1 spacing))
-	 (pixels (make-array (list height width)
-			     :element-type '(unsigned-byte 32))))
-    (dotimes (i spacing)
-      (let* ((coverage (if diagonal-p
-			   (diagonal-coverage i spacing thickness)
-			   (stripe-coverage i spacing thickness)))
-	     (stripe (clim3:make-pixel
-		      color
-		      (max 0 (min 1 (* coverage (clim3:opacity ink)))))))
-	(setf (aref shades i)
-	      (clim3:ink-argb (if (null background)
-				  stripe
-				  (compose-over stripe background))))))
-    (dotimes (row height)
-      (dotimes (column width)
-	(setf (aref pixels row column)
-	      (aref shades (mod (if (eq kind :falling)
-				    (- column row 1)
-				    (+ row column))
-				spacing)))))
-    (clim3:tile pixels)))
+	 (hatch (make-instance 'clim3:hatch
+		  :hpos 0
+		  :vpos 0
+		  :kind kind
+		  :spacing spacing
+		  :stripe-size (min spacing
+				    (if diagonal-p
+					(* thickness (sqrt 2))
+					thickness))
+		  :stripe-ink ink
+		  :background background)))
+    (setf (slot-value hatch '%pixels) (tile-part hatch 1 0 0 width height))
+    hatch))

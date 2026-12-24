@@ -100,11 +100,14 @@
 	   (/ (- length (* 2 (margin port))) (scale port))))
     (values (pixels (paper-width port)) (pixels (paper-height port)))))
 
-;;; Print what ZONE, which is WIDTH pixels wide, shows between the vertical
-;;; positions TOP and BOTTOM, reduced by the factor REDUCTION.
+;;; Print what ZONE, which is WIDTH units wide, shows between the vertical
+;;; positions TOP and BOTTOM, reduced by the factor REDUCTION.  What the port
+;;; calls a pixel is a unit of ZONE, so the scale of the screen has no
+;;; influence on how large a connected zone is on the page.
 (defun add-page (zone port width top bottom reduction)
-  (let ((scale (* (scale port) reduction))
-	(clim3:*port* port))
+  (let* ((clim3:*port* port)
+	 (zone-scale (clim3-ext:scale zone))
+	 (scale (/ (* (scale port) reduction) zone-scale)))
     (setf (matrix port) (list scale 0 0 (- scale)
 			      (margin port)
 			      (- (paper-height port) (margin port)))
@@ -114,10 +117,12 @@
 	    (with-output-to-string (stream)
 	      (setf (operations port) stream)
 	      (emit port "~a cm" (decimals (matrix port)))
-	      (with-entire-array (width (- bottom top))
-		(let ((*vpos* (- top))
-		      (*zone-vpos* (- top)))
-		  (clim3-ext:paint zone)))
+	      (with-entire-array ((* zone-scale width)
+				  (* zone-scale (- bottom top)))
+		(let ((*vpos* (- (* zone-scale top)))
+		      (*zone-vpos* (- (* zone-scale top))))
+		  (with-root (zone)
+		    (clim3-ext:paint zone))))
 	      (remove-clip port))))
       (push (add-object (objects port)
 			"<< /Type /Page /Parent ~d 0 R /MediaBox [0 0 ~a] ~
@@ -210,20 +215,21 @@
 ;;; should not be divided, from top to bottom.  They are the children of a
 ;;; VBOX or of a VTREE, the lines of a paragraph, and of those among them
 ;;; and the like.  For a line of text, there is a third argument, which is
-;;; true.
-(defun map-over-rows (function zone &optional (top 0))
+;;; true.  ZONE starts at TOP, and SCALE is the size of its units.
+(defun map-over-rows (function zone &optional (top 0) (scale 1))
   (typecase zone
     (clim3:paragraph
      (clim3-text:map-over-lines
       (lambda (line-top line-bottom)
-	(funcall function (+ top line-top) (+ top line-bottom) t))
+	(funcall function
+		 (+ top (* scale line-top)) (+ top (* scale line-bottom)) t))
       zone))
     ((or clim3-text:text clim3-text:line)
      (clim3-ext:ensure-vsprawl-valid zone)
      (funcall function
 	      top
-	      (+ top (min (clim3:height zone)
-			  (clim3-sprawl:size (clim3:vsprawl zone))))
+	      (+ top (* scale (min (clim3:height zone)
+				   (clim3-sprawl:size (clim3:vsprawl zone)))))
 	      t))
     ((or clim3:vbox clim3:vtree clim3-layout::node
 	 clim3-ext:at-most-one-child-mixin)
@@ -231,12 +237,14 @@
        (clim3-ext:map-over-children (lambda (child) (push child children))
 				    zone)
        (if (null children)
-	   (funcall function top (+ top (clim3:height zone)))
-	   (loop for child in (sort children #'< :key #'clim3:vpos)
+	   (funcall function top (+ top (* scale (clim3:height zone))))
+	   (loop with child-scale = (* scale (clim3-ext:child-scale zone))
+		 for child in (sort children #'< :key #'clim3:vpos)
 		 do (map-over-rows function child
-				   (+ top (clim3:vpos child)))))))
+				   (+ top (* child-scale (clim3:vpos child)))
+				   child-scale)))))
     (t
-     (funcall function top (+ top (clim3:height zone))))))
+     (funcall function top (+ top (* scale (clim3:height zone)))))))
 
 ;;; Return a list of parts of ZONE, each of which is a list of the vertical
 ;;; positions of its top and its bottom, such that no part is higher than

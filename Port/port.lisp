@@ -471,6 +471,14 @@
 
 (defgeneric clim3-ext:call-with-position (port thunk hpos vpos))
 
+;;; Call FUNCTION with the size in pixels of an area at the origin that is
+;;; WIDTH units wide and HEIGHT units high.  Meanwhile, a unit is one pixel.
+(defgeneric clim3-ext:call-with-pixels (port function width height))
+
+(defmethod clim3-ext:call-with-pixels (port function width height)
+  (declare (ignore port))
+  (funcall function width height))
+
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -485,6 +493,14 @@
 
 (defmacro clim3:with-position ((hpos vpos) &body body)
   `(clim3-ext:call-with-position clim3:*port* (lambda () ,@body) ,hpos  ,vpos))
+
+;;; WIDTH and HEIGHT are variables that contain the size in units of the
+;;; area to paint.  Evaluate BODY with the same variables bound to its size
+;;; in pixels, and with a unit that is one pixel.  This is for a method on
+;;; PAINT that computes what each pixel looks like.
+(defmacro clim3:with-pixels ((width height) &body body)
+  `(clim3-ext:call-with-pixels clim3:*port* (lambda (,width ,height) ,@body)
+			       ,width ,height))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;

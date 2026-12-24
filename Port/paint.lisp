@@ -5,8 +5,10 @@
 
 (defgeneric clim3-ext:paint-pixel (port r g b alpha))
 
-;;; PIXELS is an array of the type CLIM3-COLOR:IMAGE-ARRAY.
-(defgeneric clim3-ext:paint-image (port pixels))
+;;; PIXELS is an array of the type CLIM3-COLOR:IMAGE-ARRAY.  It fills an
+;;; area of WIDTH by HEIGHT units.  The default is that each element is as
+;;; large as a unit.
+(defgeneric clim3-ext:paint-image (port pixels &key width height))
 
 (defgeneric clim3-ext:paint-mask (port mask ink))
 
@@ -24,9 +26,10 @@
 (defun clim3:paint-pixel (r g b alpha)
   (clim3-ext:paint-pixel clim3:*port* r g b alpha))
 
-(defun clim3:paint-image (pixels)
-  (clim3-ext:paint-image clim3:*port*
-			 (clim3-color:ensure-image-array pixels)))
+(defun clim3:paint-image (pixels &rest arguments &key width height)
+  (declare (ignore width height))
+  (apply #'clim3-ext:paint-image clim3:*port*
+	 (clim3-color:ensure-image-array pixels) arguments))
 
 (defun clim3:paint-mask (mask ink)
   (clim3-ext:paint-mask clim3:*port* mask ink))

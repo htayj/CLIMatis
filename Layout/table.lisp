@@ -48,7 +48,8 @@
 ;;; Return the index of the row at the vertical position VPOS, or NIL if
 ;;; there is none.
 (defun row-at-position (table vpos)
-  (let* ((positions (row-positions table))
+  (let* ((vpos (clim3-ext:unit-at vpos))
+	 (positions (row-positions table))
 	 (low 0)
 	 (high (length positions)))
     ;; The rows before LOW start at or above VPOS, and the ones from HIGH
@@ -69,7 +70,7 @@
     (loop for col from 0 below (array-dimension children 1)
 	  for cell = (aref children row col)
 	  for cell-hpos = (- hpos (clim3:hpos cell))
-	  do (when (< -1 cell-hpos (clim3:width cell))
+	  do (when (< -1 (clim3-ext:unit-at cell-hpos) (clim3:width cell))
 	       (funcall function cell cell-hpos vpos)))))
 
 (defmethod clim3-ext:map-over-children-at-position

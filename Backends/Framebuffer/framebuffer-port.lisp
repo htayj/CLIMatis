@@ -7,6 +7,10 @@
   ((%zone-entries :initform '() :accessor zone-entries)
    (%mailbox :initform (clim3-port:make-mailbox)
 	     :reader clim3-ext:event-queue)
+   ;; Images that are shown with another number of pixels than they have.
+   ;; Keys consist of the size, and of what IMAGE-KEY returns.
+   (%scaled-images :initform (make-hash-table :test #'equal)
+		   :reader scaled-images)
    ;; The last arguments of SET-CURSOR, a root zone and a shape.
    (%shown-cursor :initform '(nil . nil) :accessor shown-cursor)
    ;; The number of invocations of the event loop that are active.

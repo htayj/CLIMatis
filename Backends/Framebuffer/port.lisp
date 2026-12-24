@@ -21,6 +21,8 @@
    ;; The size of the window as last reported by the window system.
    (%width :initform 0 :accessor width)
    (%height :initform 0 :accessor height)
+   ;; The number of pixels of the window that a unit of the zone has.
+   (%window-scale :initform 1 :accessor window-scale)
    (%pixel-array :initform (make-array '(0 0) :element-type '(unsigned-byte 32))
 		 :accessor pixel-array)
    ;; A skeleton of the visible zone hierarchy as it was when the
@@ -33,7 +35,8 @@
    ;; The zone that HIGHLIGHT has been called with, or NIL.
    (%highlighted-zone :initform nil :accessor highlighted-zone)
    ;; Either NIL, meaning that the pointer is not in the window, or a
-   ;; CONS of the horizontal and the vertical position of the pointer.
+   ;; CONS of the horizontal and the vertical position of the pointer, in
+   ;; pixels.
    (%pointer-position :initform nil :accessor pointer-position)
    ;; The most recent position of the pointer, which is still there when
    ;; the pointer has left the window.
@@ -78,6 +81,17 @@
 (defun find-zone-entry (port zone)
   (find zone (zone-entries port) :key #'zone :test #'eq))
 
+(defmethod clim3-ext:window-scale ((port framebuffer-port) zone)
+  (let ((entry (find-zone-entry port zone)))
+    (if (null entry) 1 (window-scale entry))))
+
+;;; Give the zone of ENTRY the size that covers WIDTH by HEIGHT pixels.
+(defun impose-window-size (entry width height)
+  (let ((scale (window-scale entry)))
+    (clim3-ext:impose-size (zone entry)
+			   (covering-units width scale)
+			   (covering-units height scale))))
+
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
 ;;; A skeleton of the visible zone hierarchy.
@@ -93,6 +107,7 @@
    (%vpos :initarg :vpos :reader skeleton-vpos)
    (%width :initarg :width :reader skeleton-width)
    (%height :initarg :height :reader skeleton-height)
+   (%scale :initarg :scale :reader skeleton-scale)
    (%appearance :initarg :appearance :reader skeleton-appearance)
    (%children :initform '() :initarg :children :reader skeleton-children)))
 
@@ -102,6 +117,12 @@
 ;;; coordinate system of the child.  The children are traversed from
 ;;; top to bottom.
 (defun map-over-visible-children (function zone hmin vmin hmax vmax)
+  (let ((scale (clim3-ext:child-scale zone)))
+    (unless (= scale 1)
+      (setf hmin (floor hmin scale)
+	    vmin (floor vmin scale)
+	    hmax (ceiling hmax scale)
+	    vmax (ceiling vmax scale))))
   (clim3-ext:map-over-children-top-to-bottom
    (lambda (child)
      (let ((chpos (clim3:hpos child))
@@ -133,6 +154,7 @@
       :vpos (clim3:vpos zone)
       :width (clim3:width zone)
       :height (clim3:height zone)
+      :scale (clim3-ext:scale zone)
       :appearance (clim3-ext:appearance zone)
       :children (nreverse children))))
 
@@ -142,6 +164,7 @@
        (= (skeleton-vpos skeleton) (clim3:vpos zone))
        (= (skeleton-width skeleton) (clim3:width zone))
        (= (skeleton-height skeleton) (clim3:height zone))
+       (= (skeleton-scale skeleton) (clim3-ext:scale zone))
        (equal (skeleton-appearance skeleton) (clim3-ext:appearance zone))
        (let ((children (skeleton-children skeleton)))
 	 (map-over-visible-children
@@ -166,7 +189,8 @@
     (fill (sb-ext:array-storage-vector pixel-array) background)
     (with-entire-array (width height)
       (let ((*pixel-array* pixel-array))
-	(clim3-ext:paint zone)))))
+	(with-root (zone)
+	  (clim3-ext:paint zone))))))
 
 ;;; Lay out the zone hierarchy of ENTRY, and paint and present it if
 ;;; it has changed since last time or if FORCE is true.
@@ -177,7 +201,7 @@
     (multiple-value-bind (width height) (entry-size port entry)
       (let ((width (max 0 width))
 	    (height (max 0 height)))
-	(clim3-ext:impose-size zone width height)
+	(impose-window-size entry width height)
 	(unless (and (= height (array-dimension (pixel-array entry) 0))
 		     (= width (array-dimension (pixel-array entry) 1)))
 	  (setf (hierarchy entry) nil)
@@ -188,11 +212,14 @@
 	(layout-visible-zones zone width height)
 	(let ((unchanged-p (and (not (null (hierarchy entry)))
 				(visible-hierarchy-unchanged-p
-				 (hierarchy entry) zone 0 0 width height))))
+				 (hierarchy entry) zone 0 0
+					 (clim3:width zone) (clim3:height zone)))))
 	  (if unchanged-p
 	      (when (and force (plusp width) (plusp height))
 		(present port entry (pixel-array entry)))
-	      (let ((skeleton (build-visible-hierarchy zone 0 0 width height)))
+	      (let ((skeleton (build-visible-hierarchy
+				 zone 0 0
+				 (clim3:width zone) (clim3:height zone))))
 		;; If painting or presenting transfers control, then we
 		;; must start over next time.
 		(setf (hierarchy entry) nil)
@@ -358,7 +385,7 @@
 	 (clim3:*port* (port entry))
 	 (pixel-array (make-array (list height width)
 				  :element-type '(unsigned-byte 32))))
-    (clim3-ext:impose-size zone width height)
+    (impose-window-size entry width height)
     (layout-visible-zones zone width height)
     (paint-visible-area zone pixel-array)
     pixel-array))

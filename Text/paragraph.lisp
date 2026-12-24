@@ -13,6 +13,10 @@
 ;;; An index is a number of characters and zones, counted from the
 ;;; beginning of the contents.  The characters are those of the strings,
 ;;; so newlines and spaces that are not shown count as well.
+;;;
+;;; The sizes and the positions of words and lines are in pixels, so that
+;;; nothing is rounded before the end when the paragraph is scaled.  What
+;;; other zones and client code see is in units.
 
 (defclass clim3:paragraph (row)
   ((%align :initarg :align :initform :left :reader align)
@@ -21,7 +25,7 @@
    ;; The paragraph prefers to be this wide if its lines are longer.
    (%preferred-width :initarg :preferred-width :initform 400
 		     :reader preferred-width)
-   ;; The number of additional pixels below each line.
+   ;; The number of additional units below each line.
    (%line-spacing :initarg :line-spacing :initform 0
 		  :reader line-spacing)))
 
@@ -97,12 +101,32 @@
 (defun uniform-p (list)
   (every (lambda (element) (eql element (first list))) (rest list)))
 
-(defun item-dimensions (zone)
+(defun pixels-above (units)
+  (values (ceiling (* units clim3-ext:*scale*))))
+
+(defun units-above (pixels)
+  (values (ceiling pixels clim3-ext:*scale*)))
+
+;;; Return the width, the ascent and the depth of ZONE in units.
+(defun item-size (zone)
   (clim3-ext:ensure-hsprawl-valid zone)
   (clim3-ext:ensure-vsprawl-valid zone)
   (multiple-value-bind (width height) (clim3:natural-size zone)
     (let ((baseline (clim3-ext:baseline zone)))
       (values width baseline (- height baseline)))))
+
+;;; Return the number of pixels that a zone needs that is SIZE units large.
+;;; The position of a zone is an integer in units, so it can not start at
+;;; every pixel when a unit is not one pixel.
+(defun pixels-for-zone (size)
+  (pixels-above (if (= clim3-ext:*scale* 1) size (1+ size))))
+
+;;; Return the same in pixels.
+(defun item-dimensions (zone)
+  (multiple-value-bind (width ascent depth) (item-size zone)
+    (values (pixels-for-zone width)
+	    (pixels-for-zone ascent)
+	    (pixels-above depth))))
 
 (defun measure-words (paragraph)
   (let ((port (clim3-ext:client paragraph))
@@ -257,8 +281,8 @@
 	       (funcall function item from to pen)
 	       (incf pen (if (clim3:zone-p item)
 			     (values (item-dimensions item))
-			     (clim3:text-width
-			      port (style item)
+			     (clim3-fonts:text-width
+			      (clim3-ext:text-style-font port (style item))
 			      (subseq (chars item) from to))))))))
 
 ;;; Return the left and the right edges of the characters from START to END
@@ -283,7 +307,9 @@
 	     (loop with string = (subseq (chars item) from to)
 		   with style = (style item)
 		   with metrics = (clim3-fonts:font-metrics port style)
-		   with positions = (clim3:text-positions port style string)
+		   with positions = (clim3-fonts:text-positions
+					    (clim3-ext:text-style-font port style)
+					    string)
 		   for char across string
 		   for j from 1
 		   for right = (+ pen (aref positions j))
@@ -457,9 +483,15 @@
 	   (loop for word from first-word below end-word
 		 do (setf ascent (max ascent (aref ascents word))
 			  depth (max depth (aref depths word))))))
-    (values ascent (+ depth (line-spacing paragraph)))))
+    (values ascent (+ depth (pixels-above (line-spacing paragraph))))))
 
-;;; Return the height of PARAGRAPH when it is WIDTH pixels wide.
+;;; Return the number of pixels for the characters of a line when a
+;;; paragraph is WIDTH units wide.
+(defun line-width-limit (width)
+  (values (floor (* width clim3-ext:*scale*))))
+
+;;; Return the height of PARAGRAPH in pixels when there are WIDTH pixels for
+;;; the characters.
 (defun paragraph-height (paragraph width)
   (let ((words (paragraph-words paragraph)))
     (unless (and (<= (words-least-width words) width)
@@ -500,17 +532,20 @@
 			    maximize (- (aref rights (1- break))
 					(aref lefts first)))))
     (setf (clim3-ext:hsprawl zone)
-	  (clim3-sprawl:sprawl widest-word
-			       (max widest-word
-				    (min widest-line (preferred-width zone)))
-			       nil))))
+	  (let ((widest-word (units-above widest-word))
+		(widest-line (units-above widest-line)))
+	    (clim3-sprawl:sprawl widest-word
+				 (max widest-word
+				      (min widest-line (preferred-width zone)))
+				 nil)))))
 
 (defmethod clim3-ext:compute-height-depends-on-width-p
     ((zone clim3:paragraph))
   t)
 
 (defmethod clim3-ext:compute-vsprawl-for-width ((zone clim3:paragraph) width)
-  (let ((height (paragraph-height zone width)))
+  (let ((height (units-above
+		 (paragraph-height zone (line-width-limit width)))))
     (clim3-sprawl:sprawl height height nil)))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -523,8 +558,10 @@
   hpos vpos
   width ascent depth)
 
+;;; WIDTH is in units.
 (defun paragraph-lines-for-width (paragraph width)
   (let ((vpos 0)
+	(width (line-width-limit width))
 	(lines '()))
     (map-lines
      (lambda (start end line-width next-width first-word end-word ink-left)
@@ -550,24 +587,30 @@
   (paragraph-lines-for-width paragraph (clim3:width paragraph)))
 
 ;;; Call FUNCTION with the vertical positions of the top and of the bottom
-;;; of each line.  PARAGRAPH must have a size.
+;;; of each line, which need not be integers when PARAGRAPH is scaled.
+;;; PARAGRAPH must have a size.
 (defun map-over-lines (function paragraph)
-  (loop for line in (current-lines paragraph)
-	do (funcall function
-		    (line-vpos line)
-		    (+ (line-vpos line) (line-ascent line) (line-depth line)))))
+  (clim3-ext:with-scale-of (paragraph)
+    (loop for line in (current-lines paragraph)
+	  do (funcall function
+		      (/ (line-vpos line) clim3-ext:*scale*)
+		      (/ (+ (line-vpos line) (line-ascent line)
+			    (line-depth line))
+			 clim3-ext:*scale*)))))
 
 ;;; Return a list with one element for each line that PARAGRAPH has when it
-;;; is WIDTH pixels wide.  An element is a list of the index of the first
+;;; is WIDTH units wide.  An element is a list of the index of the first
 ;;; character and that of the one after the last.
 (defun clim3-ext:paragraph-lines (paragraph width)
-  (loop for line in (paragraph-lines-for-width paragraph width)
-	collect (list (line-start line) (line-end line))))
+  (clim3-ext:with-scale-of (paragraph)
+    (loop for line in (paragraph-lines-for-width paragraph width)
+	  collect (list (line-start line) (line-end line)))))
 
 (defmethod clim3-ext:baseline ((zone clim3:paragraph))
   (clim3-ext:ensure-hsprawl-valid zone)
-  (line-ascent (first (paragraph-lines-for-width
-		       zone (clim3-sprawl:size (clim3:hsprawl zone))))))
+  (units-above
+   (line-ascent (first (paragraph-lines-for-width
+			zone (clim3-sprawl:size (clim3:hsprawl zone)))))))
 
 (defmethod clim3-ext:impose-child-layouts ((zone clim3:paragraph))
   (when (some #'clim3:zone-p (items zone))
@@ -577,10 +620,14 @@
 		(declare (ignore from to))
 		(when (clim3:zone-p item)
 		  (multiple-value-bind (width ascent depth)
-		      (item-dimensions item)
-		    (setf (clim3-ext:hpos item) (+ (line-hpos line) pen))
+		      (item-size item)
+		    (setf (clim3-ext:hpos item)
+			  (units-above (+ (line-hpos line) pen)))
 		    (setf (clim3-ext:vpos item)
-			  (+ (line-vpos line) (- (line-ascent line) ascent)))
+			  (- (values (floor (+ (line-vpos line)
+					       (line-ascent line))
+					    clim3-ext:*scale*))
+			     ascent))
 		    (clim3-ext:impose-size item width (+ ascent depth)))))
 	      zone (line-start line) (line-end line)))))
 
@@ -590,10 +637,10 @@
 	    (lambda (item from to pen)
 	      (unless (clim3:zone-p item)
 		(clim3:with-position
-		    ((+ (line-hpos line) pen)
-		     (+ (line-vpos line)
-			(- (line-ascent line)
-			   (clim3:text-style-ascent clim3:*port* (style item)))))
+		    ((/ (+ (line-hpos line) pen) clim3-ext:*scale*)
+		     (- (/ (+ (line-vpos line) (line-ascent line))
+			   clim3-ext:*scale*)
+			(clim3:text-style-ascent clim3:*port* (style item))))
 		  (clim3:paint-text (subseq (chars item) from to)
 				    (style item) (color item)))))
 	    zone (line-start line) (line-end line)))
@@ -612,22 +659,39 @@
   (check-type index (integer 0))
   (unless (<= index (column paragraph))
     (error "There is no index ~d in ~s." index paragraph))
+  (clim3-ext:with-scale-of (paragraph)
+    (index-position paragraph index)))
+
+(defun index-position (paragraph index)
   (let* ((line (find index (current-lines paragraph)
 		     :key #'line-start :test #'>= :from-end t))
 	 (start (line-start line))
 	 (offset (- (min index (line-end line)) start)))
-    (values (+ (line-hpos line)
-	       (if (zerop offset)
-		   0
-		   (aref (nth-value 1 (character-edges
-				       paragraph start (+ start offset) nil))
-			 (1- offset))))
-	    (line-vpos line)
-	    (+ (line-ascent line) (line-depth line)))))
+    (let ((hpos (+ (line-hpos line)
+		   (if (zerop offset)
+		       0
+		       (aref (nth-value 1 (character-edges
+					   paragraph start (+ start offset)
+					   nil))
+			     (1- offset)))))
+	  (top (values (floor (line-vpos line) clim3-ext:*scale*)))
+	  (bottom (units-above (+ (line-vpos line) (line-ascent line)
+				  (line-depth line)))))
+      (values (values (floor hpos clim3-ext:*scale*)) top (- bottom top)))))
 
 ;;; Return the index of the place between two characters that is nearest to
-;;; a position in PARAGRAPH.
+;;; the unit at a position in PARAGRAPH.
 (defun clim3-ext:paragraph-index-at (paragraph hpos vpos)
+  (clim3-ext:with-scale-of (paragraph)
+    (index-at paragraph
+	      (* hpos clim3-ext:*scale*)
+	      ;; The center of the unit, unless it is a pixel.
+	      (if (= clim3-ext:*scale* 1)
+		  vpos
+		  (* (+ vpos 1/2) clim3-ext:*scale*)))))
+
+;;; The position is in pixels.
+(defun index-at (paragraph hpos vpos)
   (let* ((lines (current-lines paragraph))
 	 (line (or (find vpos lines :key #'line-vpos :test #'>= :from-end t)
 		   (first lines)))
