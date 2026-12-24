@@ -178,6 +178,14 @@ Return an image of the repeated tile starting at \code{left}, \code{top}
 in tile coordinates.  The image is \code{width} by \code{height} pixels;
 each pixel covers a square of side \code{step} in tile units.
 
+\Defun {clim3-color:scale-image-array} {pixels width height}
+
+Return an image array of \code{width} by \code{height} pixels.  Both
+sizes must be positive integers.  An empty source is an error.  If the
+size is unchanged, return \code{pixels} itself.  Otherwise, resample
+with colors premultiplied by opacity, averaging by area when shrinking
+and interpolating linearly between pixel centers when enlarging.
+
 \Defun {clim3-color:image-key} {pixels}
 
 Return a list of the dimensions and two checksums of a simple
