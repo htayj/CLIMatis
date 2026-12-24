@@ -1,0 +1,91 @@
+\section{Units, pixels and the scale of a zone}
+\label{sec-scale-of-a-zone}
+
+The positions and the sizes of zones are integers in \emph{units}.  The
+\emph{scale} of a zone is the number of pixels that its unit is wide and
+high.  It is a positive rational number, the product of the scale of the
+window and of the factors of the scaled zones around the zone.  At scale
+1, a unit is a pixel.
+
+The exact position of a zone in the window is a rational number of
+pixels.  When it is painted, its edges are rounded, and its size is not:
+a pixel belongs to an area if and only if the center of the pixel is
+inside the exact area, where a center on an edge belongs to the area
+below it or to its right.  Zones that are neighbors at scale 1 therefore
+have neither gaps nor overlaps at any scale.
+
+The exception is an area that has a size above 0, but is so thin that it
+contains no center of a pixel.  If some of it is inside the clipping
+region, it is painted on the pixel that its middle is in, or on the
+nearest one in the clipping region.  The children of a zone whose
+class has \code{clim3-ext:child-depth-insignificant-mixin} as a
+superclass are painted after their siblings if they are thinner than a
+pixel.  Lines and frames therefore do not vanish when they are made
+smaller.  This has no influence on the layout or on the place of the
+pointer.  Space between zones is not painted, so it can vanish: a line
+that must stay visible is a zone, and not a gap.
+
+A port that writes a document \seesec{sec-pdf-files} does not round.
+
+The place of the pointer is the center of a pixel.  It is passed on
+exactly, so that the pointer is in the zone that the pixel shows, and in
+one of two neighbors at most.  A place is given as the position of the
+center minus one half, so that it is the integer position of the pixel
+at scale 1.  \code{clim3-ext:map-over-children-at-position} and the
+function \code{inside-p} of a \code{visit} zone receive a place, which
+can be any rational number.  Positions that are given to client code by
+\code{event-position}, \code{clim3-ext:pointer-position},
+\code{track-pointer} and the handlers of motion zones are integers: the
+unit of the zone that contains the point.
+
+Text is measured with the font at the current scale.  Widths and ascents
+are rounded up to whole units.  The descent including the baseline is
+rounded up, then one unit is subtracted for the baseline.  Fonts are hinted, so the width of a
+text in units depends on the scale.  A paragraph \seesec{sec-text-paragraphs}
+divides its lines where they are divided at scale 1, and its horizontal
+sprawl is the one at scale 1.  A line that is wider than the paragraph
+at some other scale is closed up.  The rows of a \code{flow} can differ
+if its children are texts.
+
+\Defgeneric {clim3-ext:scale} {zone}
+
+Return the scale of \code{zone}.  It is valid when the zone has a
+client.
+
+\Defgeneric {(setf clim3-ext:scale)} {new-scale zone}
+
+The library calls this function when the required scale changes, even
+if the client stays the same.  Sprawls that were computed are then forgotten.
+
+\Defgeneric {clim3-ext:child-scale} {zone}
+
+Return the number of units of \code{zone} that a unit of its children
+is large.  The default method returns 1.  A compound zone class other
+than \code{scaled} can have a method.
+
+\Defgeneric {clim3-ext:window-scale} {client zone}
+
+Return the scale of the window of the root zone \code{zone}.  The
+default method returns 1.
+
+\Defun {clim3-ext:window-scale-changed} {zone}
+
+A port calls this function when \code{clim3-ext:window-scale} returns
+another value than before for the root zone \code{zone}.
+
+\Defvar {clim3-ext:*scale*}
+
+The current scale, bound during measurement, layout, painting and event
+handling.  Inside \code{with-zone} it includes the zone's child factor.
+The functions that measure text use it.  Its global value is 1.
+
+\Defmacro {clim3-ext:with-scale-of} {(zone) \body body}
+
+Evaluate \code{body} with \code{clim3-ext:*scale*} bound to the scale of
+\code{zone}.  It is needed only by code that measures text for some
+other zone than the one whose method is running.
+
+\Defun {clim3-ext:unit-at} {place}
+
+Return the position of the unit containing the point, that is,
+$\lfloor\mathit{place}+1/2\rfloor$.

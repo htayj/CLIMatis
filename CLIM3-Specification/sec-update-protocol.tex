@@ -1,0 +1,111 @@
+\section{Update protocol}
+\label{sec-protocol-update}
+
+A class of atomic zones or one using a standard children mixin usually
+needs no methods if its slots follow the rule in \refSec{sec-update-slots}.
+The answers to \code{slot-roles}, \code{own-children-p},
+\code{positions-described-p} and \code{places-itself-p} in \code{clim3-ext}
+must be the same for all instances of a class.
+
+A zone of a class with children that has no method on
+\code{clim3-ext:install-children} is replaced, not kept.  It is an error
+if installing a remembered child would require such a method.
+
+\Defgeneric {clim3-ext:slot-roles} {zone}
+
+Return a list of elements of the form \code{(\textit{slot-name role})} for the
+slots that do not have the usual role.  The method combination is \code{append}.
+\textit{role} is one of the following.
+
+\begin{itemize}
+\item \code{:description}.  The slot says what the client wants, although it does
+  not have an initarg.
+\item \code{:object}.  The same, but two values that look the same are still
+  different to the client.
+\item \code{:invisible}.  The slot says what the client wants, and it has no
+  influence on the look, the size, or the children of the zone.
+\item \code{:state}.  The slot is state, although it has an initarg.
+\item \code{:derived}.  The slot is left alone.  Its value can be computed again,
+  or it follows the pointer, so no warning is given when it is lost.
+\end{itemize}
+
+\Defgeneric {clim3-ext:own-children-p} {zone}
+
+Return true if \code{zone} makes its children from its own state.  Then they are
+left alone.
+
+\Defgeneric {clim3-ext:positions-described-p} {zone}
+
+Return true if the client determines the positions of the children.  The default
+method returns true unless the class has
+\code{clim3-ext:changing-child-position-not-allowed-mixin} as a superclass.
+
+\Defgeneric {clim3-ext:places-itself-p} {zone}
+
+Return true if \code{zone} determines its own position.
+
+\Defgeneric {clim3-ext:take-over} {old new}
+
+This function is called after \code{old} has been given everything else that
+\code{new} has.  The default method does nothing.
+
+\Defgeneric {clim3-ext:described-children} {zone}
+
+Return a list of the children that the client has given to this \code{zone}.
+
+\Defgeneric {clim3-ext:sibling-groups} {zone}
+
+Return a list of lists of these children.  The non-null keys in each list must be distinct.
+
+\Defgeneric {clim3-ext:visit-children} {old new}
+
+Find the zone inside \code{old} that corresponds to each child of \code{new}.
+This function must not modify \code{old}.  Return two values: true if some child
+is different, and true if the children of \code{old} must be replaced.
+
+\Defgeneric {clim3-ext:install-children} {zone new}
+
+Make the successors of the children of \code{new} the children of \code{zone},
+which can be \code{new} itself.
+
+\Defun {clim3-ext:successor} {value}
+
+Return the zone that takes the place of the new zone \code{value}.  If
+\code{value} is a list or a vector, replace each zone in it.  Return any other
+object as it is.
+
+\Defun {clim3-ext:successor-for} {child zone}
+
+Return the successor of \code{child}.  It does not have any parent other than
+\code{zone}.
+
+\Defgeneric {clim3-ext:same-value-p} {value1 value2}
+
+Return true if it makes no visible difference which one of the two values a slot
+has.  This function is not called if the values are \code{eql}.  There are methods
+for strings, lists, arrays, inks, paths, and line styles.  The default method returns false.  A visible difference invalidates the
+old appearance; the port decides whether to paint.
+
+\Defgeneric {clim3-ext:stateful-p} {old new}
+
+Return true if \code{old} has some state that a new zone does not have.
+
+\Defgeneric {clim3-ext:same-contents-p} {old new}
+
+Compare what two zones of one class describe by other means than slots and
+children.  The default method returns true.
+
+\Defun {clim3-ext:call-update} {holder function}
+
+Call \code{function} without arguments to generate the new child of
+\code{holder}.  The macro \code{update} expands to a call to this function.
+
+\Defun {clim3-ext:set-tree-zones} {tree zones}
+
+Make the list \code{zones} the items of a \code{vtree} or an \code{htree}.  Items
+that stay are left alone unless the order changes.
+
+\Defclass {clim3-ext:update-mixin}
+
+A superclass of \code{standard-zone} that supplies the key and what \code{update}
+has to know about a zone.

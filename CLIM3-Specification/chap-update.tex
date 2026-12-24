@@ -1,0 +1,153 @@
+\chapter{Updating a hierarchy of zones}
+\label{chap-update}
+
+An application can generate a fresh hierarchy whenever its data changes.
+The macro \code{update} gives each corresponding old zone the new
+description.  The old zone keeps its state, such as the scroll position
+or focus.  Unchanged zones can keep their computed sprawls.
+
+\section{The macro update}
+
+\Defmacro {update} {holder form}
+
+Evaluate \code{form}, which returns a \code{standard-zone} or \code{nil},
+and make the child of \code{holder} look like it.  With \code{nil}, remove
+the child.  The holder must be an instance of
+\code{clim3-ext:at-most-one-child-mixin}, for instance a \code{wrap}.  Return the child of \code{holder}, which is not
+necessarily the zone that \code{form} returned.
+
+The zones that \code{form} generates are only a description.  Once \code{update}
+has returned, client code must not rely on any of them being on display.
+
+If evaluation fails or two siblings have the same non-null key,
+\code{update} does not install the new description or replace what
+\code{memo-zone} remembers.  It does not undo side effects of \code{form}.
+
+\subsection{Which zones correspond to each other}
+
+The children of two corresponding zones are compared to each other.
+
+\begin{itemize}
+\item A new zone with a key corresponds to the old sibling with the same key.
+\item The new zone number $n$ among its siblings without a key corresponds to the
+  old zone number $n$ among those without a key.
+\item Zones of different classes do not correspond to each other, and neither do
+  zones with different keys.
+\end{itemize}
+
+A new zone without an old one becomes a part of the hierarchy itself.  An old
+zone without a new one is removed.
+
+In a table with zones behind the rows, the key of the zone of a row moves the
+entire row.  The key of a cell tells the cell from all other cells of the table.
+The items of a choice, such as a list box, do not need keys, because the test of
+the choice says which ones are the same.
+
+\subsection{What an old zone gets from the new one}
+\label{sec-update-slots}
+
+By default, a slot with an initarg describes what the client wants.
+The old zone takes the new value, but may keep an equivalent value.
+Other slots hold state and are left alone.  A class can specify exceptions
+\seesec{sec-protocol-update}.  The value of a gadget is part of its
+description.
+
+The following are copied as well:
+
+\begin{itemize}
+\item the depth;
+\item sprawls that the client has set, but not those that were computed;
+\item the positions of the children of a \code{bboard}, but not the position of
+  the child of a scroll zone, which belongs to the user.
+\end{itemize}
+
+A function in the description is copied because it can refer to new data.
+A new function alone does not invalidate layout except on an atomic zone
+where the slot can affect the appearance.
+
+What follows the pointer belongs in methods on \code{highlight} and
+\code{unhighlight}, or in a slot without an initarg.  A highlighted zone is
+highlighted again after it has been given the new values.
+
+\subsection{Pointer captures}
+
+The zone that has captured the pointer is left alone, together with the zones
+inside it, until the capture is over.  That is the case while the user drags the
+bar of a slider or a scroll bar, while a button is held down, and during
+\code{track-pointer}.  Corresponding zones receive only new functions
+and slots marked \code{:invisible}, including commands.  An enclosing
+\code{memo-zone} does not remember a description deferred by a capture.
+
+Release leaves the zone as the user made it.  If the application updates
+during a drag, it must update again at the end, for example in its method
+on \code{redisplay-application} after a gadget command.
+
+Removing the captured zone ends the capture.
+
+\section{Keys}
+
+\Defun {keyed} {key zone}
+
+Give \code{zone} the key \code{key}, which tells it from its siblings, and return
+\code{zone}.  Keys are compared using \code{equal}.  A list of zones should have
+keys if its elements can be added, removed, or moved, and if they have some state
+that belongs to the data.  The key is typically what identifies the data.
+
+\Defgeneric {key} {zone}
+
+\Defgeneric {(setf key)} {new-key zone}
+
+The key of \code{zone}, or \code{nil}.  Every standard zone accepts the initarg
+\code{:key}.
+
+\Defcondition {missing-key}
+
+This warning is signaled by \code{update} when zones without keys have changed
+places and one of them has some state, which is about to end up at other data.
+There is one warning for each zone whose children are concerned.  It is signaled before the new description is installed and can be muffled.
+
+The check compares at most twenty suspect children with their siblings.
+It does not detect every move.
+
+\Defgeneric {zone} {missing-key}
+
+Return the zone whose children have changed places.
+
+\Defgeneric {child} {missing-key}
+
+Return a child that has some state and that does not have a key.
+
+\section{Zones that are not generated again}
+
+\Defmacro {memo-zone} {(key \optional value) \body body}
+
+Return the zone that \code{body} returns.  During an \code{update}, if a
+\code{memo-zone} with the same key was evaluated in the previous update of the
+same holder with the same \code{value}, then \code{body} is not evaluated, and the
+zone from before stays with everything inside it.  Keys and values are compared
+using \code{equal}.
+
+\code{value} must contain everything that \code{body} depends on, except what
+\code{key} contains.  This includes what the functions of the zones refer to.
+A value that is a modified object is the same as before.
+
+The key must be unique among all \code{memo-zone} forms that are evaluated
+directly inside the same \code{update} or the same outer \code{memo-zone}.
+Otherwise, an error is signaled.  It is also the key of the zone among its
+siblings.  The zone can have another key from \code{keyed} in addition.
+
+If the zone is the one from before, then what this macro returns is only
+something that takes its place.  Client code can give it to the function that
+makes the zone around it, give it to \code{keyed}, and set its depth or its
+position, but not call any other function with it.
+
+\code{body} can also return a zone that the client keeps, for instance a
+transcript to which it adds text.  That zone is never merged with another one if
+its \code{key} is not used for other zones.  It can be left out of one update, and
+be a part of a later one.
+If an update fails, the same zone can be given to the next one.  An error is
+signaled if it contains a zone from \code{memo-zone} that also has another place
+by then.
+
+Outside \code{update}, the macro evaluates but ignores the key and value
+and returns the values of \code{body}.

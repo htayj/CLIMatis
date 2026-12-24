@@ -98,7 +98,7 @@ string, a zone, or a list of a string and the keyword arguments \code{:style} an
 \code{:color}.  The style of an item is merged with \code{style}, and \code{style}
 is merged with \code{*default-text-style*}.  \code{align} is \code{:left},
 \code{:center}, or \code{:right}.  \code{line-spacing} is the number of additional
-pixels below each line.
+units below each line.
 
 The preferred width and line spacing are non-negative integers.
 A paragraph is a sink, so a text output stream can write to it.
@@ -111,7 +111,7 @@ current width.
 \Defun {clim3-ext:paragraph-lines} {paragraph width}
 
 Return a list with one element for each line that \code{paragraph} has when it is
-\code{width} pixels wide.  An element is a list of two indices, that of the start
+\code{width} units wide.  An element is a list of two indices, that of the start
 and that of the end of the line.
 
 \Defun {clim3-ext:paragraph-index-position} {paragraph index}
@@ -138,7 +138,7 @@ in \code{clim3-ext}.
 
 \Defgeneric {clim3-ext:baseline} {zone}
 
-Return the distance in pixels from the top of \code{zone} to its
+Return the distance in units from the top of \code{zone} to its
 baseline when it has its natural size.  The baseline of each item in a
 \code{clim3-text:line} is aligned with the baseline of the line.  The
 baseline of a \code{clim3-text:text} zone is the ascent of its text

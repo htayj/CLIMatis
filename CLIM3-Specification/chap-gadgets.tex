@@ -41,14 +41,14 @@ when it is highlighted.
 
 \Definitarg {:raise-border-opacity}
 
-The thickness in pixels and the opacity of the bands painted by the
+The thickness in units and the opacity of the bands painted by the
 \code{raise} gadget.
 
 \Definitarg {:sink-border-thickness}
 
 \Definitarg {:sink-border-opacity}
 
-The thickness in pixels and the opacity of the bands painted by the
+The thickness in units and the opacity of the bands painted by the
 \code{sink} gadget.
 
 \Definitarg {:gadget-text-style}
@@ -60,7 +60,7 @@ The text style and the color of the text created by the function
 
 \Definitarg {:icon-border-thickness}
 
-The thickness in pixels of the empty space surrounding the label of a
+The thickness in units of the empty space surrounding the label of a
 button.
 
 \Definitarg {:vscrollbar-class}
@@ -74,7 +74,7 @@ and a horizontal scrollbar.
 
 \Definitarg {:outline-thickness}
 
-The color and the thickness in pixels of an \code{outline} gadget when
+The color and the thickness in units of an \code{outline} gadget when
 they are not given explicitly.
 
 \Definitarg {:disabled-opacity}
@@ -494,7 +494,7 @@ side.
 \Defun {clim3-gadgets:shadowed} {zone \key (offset 4) (opacity 0.3)}
 
 Return a zone that shows \code{zone} with a shadow shifted right and
-down by \code{offset} pixels.  The shadow is not painted behind
+down by \code{offset} units.  The shadow is not painted behind
 \code{zone}.  The sprawls are those of \code{zone} with \code{offset}
 added horizontally and vertically.
 

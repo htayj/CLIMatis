@@ -412,8 +412,8 @@
 \marginfig[#1]{\texttt{wrap} Swapping vs.\ \texttt{appearance}}{%
   While a \texttt{monochrome} zone's ink can change in place via
   \texttt{(setf ink)} or \texttt{(setf color)} (detected via \texttt{equal}
-  on \texttt{clim3-ext:appearance}), changing a leaf's class, mask, pixels,
-  or text swaps the child of a mutable \texttt{wrap} placeholder.}{%
+  on \texttt{clim3-ext:appearance}), changing a leaf's class replaces it.
+  With the same class, \texttt{update} can keep the child.}{%
 \begin{tikzpicture}[scale=0.95]
   \node[mlbl, font=\sffamily\scriptsize\bfseries] at (0.95, 2.15) {Before};
   \node[mcode] (g1) at (0.95, 1.55) {gadget};
@@ -707,7 +707,7 @@
   An abstract \texttt{scrollbar} holds a non-child \texttt{:scroller}
   reference and positions/scales its single \texttt{bar} child proportionally
   to the scrollee, clamped below by \texttt{clim3-sprawl:min-size}
-  (default theme min $= 39\textrm{px}$).}{%
+  (default theme min $= 39\,\textrm{units}$).}{%
 \begin{tikzpicture}[scale=0.92]
   \node[mnode, minimum width=1.9cm] (scr) at (0.95, 2.15) {\texttt{vscroll}\\{\fontsize{5.3}{6}\selectfont(scroller)}};
   \node[msage, minimum width=1.9cm] (sce) at (0.95, 1.05) {scrollee\\{\fontsize{5.3}{6}\selectfont(child)}};
@@ -985,7 +985,7 @@
 \newcommand{\mfigFiguresTransform}[1][0pt]{%
 \marginfig[#1]{Transformations \& \texttt{figure} Zones}{%
   Affine \texttt{transformation}s map points and paths. A \texttt{figure}
-  auto-sizes to its ink (plus \texttt{(ceiling tolerance)} if \texttt{visit}),
+  uses stroke bounds or, for fills, path bounds (plus \texttt{(ceiling tolerance)} if \texttt{visit}),
   insets stroked \texttt{rectangle}/\texttt{ellipse}, and supports elastic
   \texttt{(w, h) -> path} functions.}{%
 \begin{tikzpicture}[scale=0.91]
@@ -1535,7 +1535,7 @@
 \marginfig[#1]{Lazy \texttt{set-clients} Propagation}{%
   Detaching or attaching under a \texttt{NIL}-client parent leaves child
   clients untouched. Attaching under a zone with client $P$ stops at nodes
-  already caching $P$; \texttt{connect}ing a root zone to port $P$ visits
+  already caching $P$ and the required scale; \texttt{connect}ing a root zone to port $P$ visits
   \emph{every} descendant so \texttt{:after} hooks run on reconnect.}{%
 \begin{tikzpicture}[scale=0.93]
   \node[mnode, minimum width=1.9cm] (B) at (2.5, 2.9) {Zone $B$ {\bfseries(client=$P$)}};
@@ -1555,7 +1555,7 @@
   \draw[marr, clRule] (p1) -- (p4);
 
   \node[mlbl, align=center] at (2.5, -0.38)
-    {{\color{clAmber}Amber}: updated to $P$ \quad {\color{clBlue}Blue}: stops if parent is zone (full walk on \texttt{connect})};
+    {{\color{clAmber}Amber}: updated to $P$ \quad {\color{clBlue}Blue}: client and scale match (full walk on \texttt{connect})};
 \end{tikzpicture}%
 }}
 
@@ -1639,17 +1639,17 @@
   Each connected root zone owns a \texttt{zone-entry} caching its
   $(h \times w)$ \texttt{\#x00RRGGBB} pixel array and visible skeleton.
   \texttt{update-entry} runs up to 4 rounds (with \texttt{refresh-pointer}),
-  skipping paint and \texttt{present} when zone identity, bounds, and
-  \texttt{clim3-ext:appearance} are unchanged.}{%
+  skipping paint when the visible zones, order, bounds, scales and
+  appearances are unchanged.}{%
 \begin{tikzpicture}[scale=0.90]
   \node[mnode, text width=5.2cm, align=left, font=\sffamily\fontsize{5.1}{6.2}\selectfont] (ze) at (2.6, 3.00)
     {\textbf{\texttt{clim3-framebuffer:zone-entry}} (\texttt{:port}, \texttt{:zone})\\
      \texttt{pixel-array}: $(h \times w)$ \texttt{(unsigned-byte 32)} \texttt{\#x00RRGGBB}\\
-     \texttt{hierarchy}: cached visible skeleton \texttt{(zone, rect, appearance)}};
+     \texttt{hierarchy}: visible tree \texttt{(zone, rect, scale, appearance)}};
 
   \node[mwarm, text width=5.2cm, align=left, font=\sffamily\fontsize{5.1}{6.2}\selectfont] (lay) at (2.6, 1.98)
     {\textbf{1.} \texttt{entry-size} $\to$ \texttt{impose-size} \& layout visible zones\\
-     \textbf{2.} Compare vs.\ skeleton: \texttt{eq} zone, \texttt{=} rect, \texttt{equal} \texttt{appearance}};
+     \textbf{2.} Compare identity, bounds, scale and appearance};
 
   \node[msage, text width=2.20cm, align=center, font=\sffamily\fontsize{5.0}{6.0}\selectfont] (ok) at (1.16, 0.96)
     {\textbf{Unchanged}\\skip paint\\{\fontsize{4.7}{5.5}\selectfont(\texttt{present} if \texttt{:force t})}};
@@ -1701,7 +1701,7 @@
 
 \newcommand{\mfigDemoText}[1][0pt]{%
 \marginshot[#1]{Live Text Metrics \& \texttt{text-prefix-length}}{%
-  The \texttt{Text} demo renders \texttt{text-ink-extents} boxes with the 1px
+  The \texttt{Text} demo renders \texttt{text-ink-extents} boxes with the one-unit
   baseline row in red, and clips a string via \texttt{text-prefix-length}.}{%
   figures/demo-text.png%
 }}
@@ -1709,7 +1709,7 @@
 \newcommand{\mfigTextMetricsInk}[1][0pt]{%
 \marginfig[#1]{Pen Positions vs.\ \texttt{text-ink-extents}}{%
   \texttt{text-positions} returns monotonic pen advances $0 \dots w$ (with
-  kerning). \texttt{text-ink-extents} returns half-open pixel edges
+  kerning). \texttt{text-ink-extents} returns half-open edges in units
   $(l, r, t, b)$ relative to initial pen $0$ and baseline $0$; italic glyphs
   can overhang $l < 0$ or $r > w$.}{%
 \begin{tikzpicture}[scale=0.92]
@@ -1743,7 +1743,7 @@
 
 \newcommand{\mfigPaintPrimitives}[1][0pt]{%
 \marginfig[#1]{Paint Primitives (All Take \texttt{ink}) \& Clipping}{%
-  \texttt{paint-text} puts initial pen at $x = 0$ and the 1px baseline row at
+  \texttt{paint-text} puts initial pen at $x = 0$ and the one-unit baseline row at
   $y = \textrm{ascent}$. Backend primitives are \texttt{paint-rectangle},
   \texttt{fill-path}, \texttt{stroke-path}, \texttt{paint-mask},
   \texttt{paint-image} (\texttt{\#xAARRGGBB} u32), \texttt{paint-text}, and
@@ -1790,7 +1790,7 @@
 
 \newcommand{\mfigDemoApp}[1][0pt]{%
 \marginfig[#1]{\texttt{clim3-demo} Application Architecture}{%
-  A single window holds a 48px \texttt{header} and a \texttt{content}
+  A single window holds a 48-unit \texttt{header} and a \texttt{content}
   \texttt{wrap} switched via \texttt{current-view} between \texttt{launcher}
   and a \texttt{clim3-demo:demo} view (replacing the active command table).}{%
 \begin{tikzpicture}[scale=0.91]
@@ -1888,7 +1888,7 @@
   \node[mplain, text width=5.1cm, align=left, font=\sffamily\fontsize{5.4}{6.5}\selectfont, below=0.18cm of e] (s)
     {\textbf{Secondary / Deferred}\\
      Drag-and-drop $\cdot$ translator menus $\cdot$ dialogs\\
-     region algebra $\cdot$ incremental redisplay $\cdot$ MP};
+     region algebra $\cdot$ multiprocessing};
 \end{tikzpicture}%
 }}
 
@@ -1921,93 +1921,26 @@
 }}
 
 % ============================================================================
-% APPENDIX D: OPTIMAL REDRAWING
-% ============================================================================
-
-\newcommand{\mfigTwoPassRedraw}[1][0pt]{%
-\marginfig[#1]{Two-Pass Redraw \& Six Zone States}{%
-  Pass 1 sweeps \textbf{top-to-bottom} to accumulate the minimal
-  \texttt{region-to-redraw}. Pass 2 sweeps \textbf{bottom-to-top}, skipping
-  every zone disjoint from that region.}{%
-\begin{tikzpicture}[scale=0.94]
-  \foreach \y/\lbl/\st in {%
-    2.35/{Top zone (inserted)}/clSageBg,%
-    1.75/{Middle zone (unchanged)}/clPaper,%
-    1.15/{Old zone (deleted)}/clRedBg,%
-    0.55/{Background (unchanged)}/clBlueBg%
-  } {
-    \draw[fill=\st, draw=clInk!65, rounded corners=1.5pt] (1.05, \y-0.20) rectangle (4.05, \y+0.20);
-    \node[font=\sffamily\fontsize{5.7}{6.5}\selectfont, text=clInk] at (2.55, \y) {\lbl};
-  }
-
-  \draw[marrw, line width=1.1pt] (0.65, 2.55) -- (0.65, 0.35);
-  \node[font=\sffamily\fontsize{5.8}{6.6}\selectfont\bfseries, text=clAmber, rotate=90, anchor=south] at (0.52, 1.45) {Pass 1: Top $\to$ Bot};
-
-  \draw[marrb, line width=1.1pt] (4.45, 0.35) -- (4.45, 2.55);
-  \node[font=\sffamily\fontsize{5.8}{6.6}\selectfont\bfseries, text=clBlue, rotate=90, anchor=north] at (4.58, 1.45) {Pass 2: Bot $\to$ Top};
-
-  \node[mplain, minimum width=5.1cm, align=left, font=\sffamily\fontsize{5.5}{6.7}\selectfont] at (2.55, -0.45)
-    {\textbf{Six states:} Unchanged $\cdot$ Deleted (old rect) $\cdot$ Inserted (new rect)\\
-     Moved (delete+insert) $\cdot$ Modified (recurse) $\cdot$ Moved+Mod};
-\end{tikzpicture}%
-}}
-
-\newcommand{\mfigThreeRegions}[1][0pt]{%
-\marginfig[#1]{The Three-Region Optimization}{%
-  Sweeping top-to-bottom tracks three regions. An inserted translucent zone
-  is skipped where occluded by an opaque zone, forces a full erase-and-redraw
-  where covered by \texttt{visible-translucent-covering-region-after}, and
-  paints directly on top elsewhere.}{%
-\begin{tikzpicture}[scale=0.93]
-  \node[mlbl, anchor=west] at (0.0, 2.85) {\textbf{Top} ($z$ small)};
-  \node[mlbl, anchor=west] at (0.0, 0.96) {\textbf{Bottom}};
-
-  \draw[fill=clBlue!45, draw=clBlue, line width=0.7pt] (0.2, 2.25) rectangle (1.85, 2.58);
-  \node[font=\sffamily\fontsize{5.4}{6}\selectfont, text=white] at (1.02, 2.41) {opaque};
-
-  \draw[fill=clPurpleBg, draw=clPurple, dashed, line width=0.7pt] (1.45, 1.68) rectangle (3.55, 2.02);
-  \node[font=\sffamily\fontsize{5.4}{6}\selectfont, text=clPurple] at (2.5, 1.85) {translucent (unch.)};
-
-  \draw[fill=clAmberBg, draw=clAmber, line width=0.8pt] (1.0, 1.05) rectangle (5.15, 1.40);
-  \node[font=\sffamily\fontsize{5.4}{6}\selectfont, text=clAmber!90!black] at (3.25, 1.22) {NEW translucent (inserted)};
-
-  \draw[clRule] (0.1, 0.78) -- (5.2, 0.78);
-
-  \draw[clBlue!70, line width=2pt] (1.0, 0.45) -- (1.85, 0.45);
-  \draw[clRed, line width=2pt] (1.85, 0.45) -- (3.55, 0.45);
-  \draw[clSage, line width=2pt] (3.55, 0.45) -- (5.15, 0.45);
-  \draw[clBlue!60, dotted, line width=0.9pt] (1.0, 1.05) -- (1.0, 0.45);
-  \draw[clBlue!60, dotted, line width=0.9pt] (1.85, 2.25) -- (1.85, 0.45);
-  \draw[clPurple!60, dotted, line width=0.8pt] (3.55, 1.68) -- (3.55, 0.45);
-
-  \node[font=\sffamily\fontsize{5.4}{6.2}\selectfont, text=clBlue, align=center] at (1.35, 0.08) {occluded\\(skipped)};
-  \node[font=\sffamily\fontsize{5.4}{6.2}\selectfont, text=clRed, align=center] at (2.70, 0.08) {erase \&\\redraw};
-  \node[font=\sffamily\fontsize{5.4}{6.2}\selectfont, text=clSage, align=center] at (4.35, 0.08) {paint directly\\on top};
-\end{tikzpicture}%
-}}
-
-% ============================================================================
 % APPENDIX E: OUTPUT RECORDING
 % ============================================================================
 
 \newcommand{\mfigIncrementalTiers}[1][0pt]{%
-\marginfig[#1]{Three Tiers of Incremental Redisplay}{%
-  CLIM 3 lets applications trade code simplicity against update cost along a
-  smooth continuum, reusing unchanged subtrees automatically via zone
-  comparison.}{%
+\marginfig[#1]{Redisplaying a Document}{%
+  An editor can generate a fresh description without discarding the
+  state of the paragraphs.  Memoization also saves the work of
+  generating unchanged paragraphs.}{%
 \begin{tikzpicture}[scale=0.94]
   \node[mplain, text width=5.15cm, align=left, font=\sffamily\fontsize{5.6}{6.7}\selectfont] (t1)
-    {\textbf{Tier 1: Rebuild All} \hfill {\color{clRed}$O(\textrm{document})$}\\
-     Clear pane \& regenerate every zone each loop.};
+    {\textbf{Replace the child}\\
+     Generate a new box and all its paragraphs.};
 
   \node[mwarm, text width=5.15cm, align=left, font=\sffamily\fontsize{5.6}{6.7}\selectfont, below=0.32cm of t1] (t2)
-    {\textbf{Tier 2: Reuse Subtrees} \hfill {\color{clAmber}$O(\textrm{paragraphs})$}\\
-     Skip unchanged paragraphs; return existing zone.};
+    {\textbf{Use \texttt{update} and \texttt{keyed}}\\
+     Keep corresponding zones and their state.};
 
   \node[msage, text width=5.15cm, align=left, font=\sffamily\fontsize{5.6}{6.7}\selectfont, below=0.32cm of t2] (t3)
-    {\textbf{Tier 3: 1:1 Incremental} \hfill {\color{clSage}$O(\textrm{top pages})$}\\
-     Map incremental page/para/line model to zones;\\
-     CLIM 3 diffs top sequences to minimize redraws.};
+    {\textbf{Use \texttt{memo-zone} inside \texttt{update}}\\
+     Compare revisions before generating paragraphs.};
 
   \draw[marr] (t1.south) -- (t2.north);
   \draw[marr] (t2.south) -- (t3.north);
