@@ -274,6 +274,9 @@
   (or (cached-arrangement paragraph)
       (setf (cached-arrangement paragraph) (measure-words paragraph))))
 
+(defmethod arrangement ((row clim3:paragraph))
+  (paragraph-words row))
+
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
 ;;; Breaking lines.

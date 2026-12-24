@@ -77,6 +77,7 @@
 	       :key key :hpos hpos :vpos vpos :depth depth)))
     (setf (partner new) zone)
     (setf (claim zone) *claim*)
+    (setf (claim new) *claim*)
     new))
 
 (defun reuse-entry (entry)

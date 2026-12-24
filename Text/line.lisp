@@ -71,8 +71,15 @@
    ;; contents, or NIL if it is not known.
    (%arrangement :initform nil :accessor cached-arrangement)))
 
+;;; Return an object that says where the contents of ROW are.  It is the
+;;; same one until some dimension of the contents changes.
+(defgeneric arrangement (row))
+
+;;; The text moves when a zone in the row gets another size, also if that
+;;; zone is not visible itself.  Without a port, nothing can be measured.
 (defmethod clim3-ext:appearance ((zone row))
-  (version zone))
+  (list (version zone)
+	(if (null (clim3-ext:client zone)) nil (arrangement zone))))
 
 (defmethod clim3-ext:map-over-children (function (zone row))
   (loop for item across (items zone)
@@ -190,7 +197,7 @@
 	  :ascent ascent
 	  :depth depth)))))
 
-(defun arrangement (line)
+(defmethod arrangement ((line line))
   (or (cached-arrangement line)
       (setf (cached-arrangement line) (compute-arrangement line))))
 
