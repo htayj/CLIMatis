@@ -45,4 +45,6 @@ done
 
 export WAYLAND_DISPLAY=wayland-1
 export CLIM3_DISPLAY_SERVER=sdl
+# Without this, Mesa looks for a Vulkan driver each time a window is opened.
+export GALLIUM_DRIVER=llvmpipe LIBGL_ALWAYS_SOFTWARE=1
 "$@"

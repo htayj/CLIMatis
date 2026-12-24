@@ -176,11 +176,15 @@
   (cffi:mem-ref event :uint32 16))
 
 ;;; The driver thread sleeps in SDL, so we wake it up with an event.
-;;; The function SDL_PushEvent can be called from any thread.
+;;; The function SDL_PushEvent can be called from any thread.  It has a
+;;; lock while it adds the event, and a thread that is interrupted there
+;;; and does not return would keep that lock for ever, so interrupts
+;;; have to wait.
 (defun wake (driver)
-  (with-zeroed-event (event)
-    (setf (cffi:mem-ref event :uint32 0) (driver-wake-type driver))
-    (sdl-push-event event)))
+  (sb-sys:without-interrupts
+    (with-zeroed-event (event)
+      (setf (cffi:mem-ref event :uint32 0) (driver-wake-type driver))
+      (sdl-push-event event))))
 
 ;;; The modifiers that select which character a key gives.
 (defconstant +level-modifiers+
@@ -590,17 +594,19 @@
 (defun submit-command (driver function)
   (let ((promise (make-promise)))
     ;; The driver finishes only when it has the lock, so SDL is still
-    ;; there when we wake the driver up.
+    ;; there when we wake the driver up.  No interrupt may come between
+    ;; the command and the wake-up call, or the command could stay there.
     (unless (bt:with-lock-held ((driver-lock driver))
-	      (unless (driver-finished-p driver)
-		(setf (driver-commands driver)
-		      (append (driver-commands driver)
-			      (list (cons (lambda ()
-					    (note-activity function)
-					    (funcall function driver))
-					  promise))))
-		(wake driver)
-		t))
+	      (sb-sys:without-interrupts
+		(unless (driver-finished-p driver)
+		  (setf (driver-commands driver)
+			(append (driver-commands driver)
+				(list (cons (lambda ()
+					      (note-activity function)
+					      (funcall function driver))
+					    promise))))
+		  (wake driver)
+		  t)))
       (fulfill-with-loss promise))
     promise))
 
