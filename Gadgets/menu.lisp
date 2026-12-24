@@ -383,6 +383,7 @@
     ((layer menu-layer) (event clim3:button-release-event))
   (when (null (clim3:event-buttons event))
     (setf (released-p layer) t)
+    (setf (start layer) nil)
     (stop-scrolling layer)
     (when (shiftf (armed-p layer) nil)
       (multiple-value-bind (panel target) (find-target layer event)

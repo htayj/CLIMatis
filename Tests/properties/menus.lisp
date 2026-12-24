@@ -349,3 +349,170 @@
                                                                index))
                                            :window root :hpos 3 :vpos 3))
                       target)))))))
+
+;;; A menu bar with headings, each of which has some entries, some of them with a
+;;; command that is not enabled. The model is the index of the open heading, or NIL.
+
+(defun bar-table (counts)
+  (clim3:make-command-table
+   :commands '(probe-none probe-one)
+   :keystrokes '((((#\k :control)) (probe-one 0 1)))
+   :menu (loop for count in counts
+               for heading from 0
+               collect (list* (format nil "Heading ~D" heading)
+                              (loop for index below count
+                                    collect (list (format nil "Entry ~D" index)
+                                                  (if (= index 3)
+                                                      'probe-none
+                                                      (list 'probe-one heading
+                                                            index))))))))
+
+(define-generator gen-bar-operation () #'consp
+  (frequency (5 (tuple :over (gen-natural)))
+             (4 (tuple :press (gen-natural)))
+             (3 (tuple :release))
+             (4 (tuple :key (gen-member :left :right :escape)))
+             (3 (tuple :choose (gen-natural)))
+             (2 (tuple :drag (gen-natural) (gen-natural)))))
+
+(defproperty menus.a-bar-has-one-open-menu
+    ((counts (list (gen-integer-in 1 6) :min-length 1 :max-length 4))
+     (operations (list (gen-bar-operation))))
+    (:suite :clim3.properties.menus :cost :stateful)
+  (let* ((bar (clim3-gadgets:menu-bar (bar-table counts)))
+         (root (clim3:window (clim3:vbox* bar (clim3:sponge))))
+         (open nil)
+         (down-p nil)
+         ;; The heading that the pointer is on, or NIL.
+         (place nil)
+         (clim3-ext:*input-context* (requests '(clim3:command)))
+         (clim3-ext:*command-table* (clim3:make-command-table :commands '(probe-one)))
+         (expected nil))
+    (with-window (entry root 600 400)
+      (labels ((heading (index)
+                 (nth index (clim3-gadgets::headings bar)))
+               (press ()
+                 (setf down-p t)
+                 (clim3-framebuffer:handle-button-press entry 1 0))
+               (release ()
+                 (setf down-p nil)
+                 (clim3-framebuffer:handle-button-release entry 1 0))
+               (check ()
+                 (clim3-framebuffer:update-entry entry)
+                 (let ((panels (open-panels entry)))
+                   (holds (= (length panels) (if open 1 0)))
+                   (holds (eq (clim3-gadgets::open-heading bar)
+                              (and open (heading open))))
+                   (when open
+                     (holds (= (length (menu-entry-zones (first panels)))
+                               (nth open counts))))))
+               (entry-zone (index)
+                 (nth index (menu-entry-zones (first (open-panels entry)))))
+               (choose (index)
+                 (setf place nil)
+                 (move-to-zone entry (entry-zone index))
+                 (unless (= index 3)
+                   (setf expected (list 'probe-one open index)
+                         open nil)))
+               (go-to-heading (index)
+                 (when (and open (not (eql place index)))
+                   (setf open index))
+                 (setf place index)
+                 (move-to-zone entry (heading index)))
+               (perform (operation)
+                 (destructuring-bind (kind &optional a b) operation
+                   (classify (list kind (if open :open :closed) down-p))
+                   (ecase kind
+                     (:over
+                      (go-to-heading (mod a (length counts))))
+                     (:press
+                      (unless down-p
+                        (let ((index (mod a (length counts))))
+                          (go-to-heading index)
+                          (setf open (if (eql open index) nil index))
+                          (press))))
+                     (:release
+                      ;; The pointer is on the bar.
+                      (when down-p (release)))
+                     (:key
+                      (when open
+                        (ecase a
+                          (:left (setf open (mod (1- open) (length counts))))
+                          (:right (setf open (mod (1+ open) (length counts))))
+                          (:escape (setf open nil)))
+                        (type-menu-key entry a)
+                        ;; With a button down, the window system is told that
+                        ;; the drag is over, and the menu closes after that.
+                        (handle-posted-events (clim3-framebuffer:port entry))))
+                     (:choose
+                      (when (and open (not down-p))
+                        (choose (mod a (nth open counts)))
+                        (press)
+                        (release)))
+                     (:drag
+                      (unless (or open down-p)
+                        (go-to-heading (mod a (length counts)))
+                        (setf open place)
+                        ;; The rest happens in the event loop of the menu.
+                        (push (list :drag-to b) operations)
+                        (press)))
+                     (:drag-to
+                      (when (and open down-p)
+                        (choose (mod a (nth open counts)))
+                        (release)))))
+                 (check))
+               (run ()
+                 (loop until (null operations)
+                       do (perform (pop operations)))))
+        (let ((*twin-with-menu* #'run))
+          (catch 'away
+            (loop
+              (let ((action (catch :accept (run) :nothing)))
+                (when (eq action :nothing)
+                  (return))
+                (holds (equal action (shiftf expected nil)))
+                (setf down-p nil)
+                (check)))))
+        (holds (null expected))
+        (holds (null (clim3-gadgets::open-heading bar)))))))
+
+;;; The keys that are shown beside an entry do what the entry does.
+(defproperty menus.keystrokes-are-the-ones-of-the-table
+    ((sequences (list (list (tuple (gen-member #\a #\b #\Escape :f1)
+                                   (gen-member nil :control :meta))
+                            :min-length 1 :max-length 2)
+                      :max-length 6)))
+    (:suite :clim3.properties.menus)
+  (let* ((sequences (loop for sequence in sequences
+                          collect (loop for (key modifier) in sequence
+                                        collect (list* key (and modifier
+                                                                (list modifier))))))
+         (sequences (remove-if (lambda (sequence)
+                                 (some (lambda (other)
+                                         (and (not (eq sequence other))
+                                              (eql (mismatch sequence other
+                                                             :test #'equal)
+                                                   (length sequence))))
+                                       sequences))
+                               (remove-duplicates sequences :test #'equal)))
+         (table (clim3:make-command-table
+                 :commands '(probe-one)
+                 :keystrokes (loop for sequence in sequences
+                                   for index from 0
+                                   collect (list sequence
+                                                 (list 'probe-one (mod index 3))))
+                 :menu (loop for index below 3
+                             collect (list (format nil "~D" index)
+                                           (list 'probe-one index))))))
+    (loop for (nil . options) in (clim3-gadgets:command-table-items table)
+          for action = (getf options :value)
+          for shown = (getf options :keystrokes)
+          for candidates = (loop for sequence in sequences
+                                 when (equal (clim3:lookup-keystrokes table sequence)
+                                             action)
+                                   collect sequence)
+          do (cond (candidates
+                    (holds (member shown candidates :test #'equal))
+                    (holds (= (length shown)
+                              (reduce #'min candidates :key #'length))))
+                   (t (holds (null shown)))))))

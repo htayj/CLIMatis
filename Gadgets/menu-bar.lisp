@@ -172,7 +172,8 @@
 	(perform action bar)))))
 
 ;;; Going over another heading opens its menu.  A press on the heading of
-;;; the menu that is open closes it, and a release there leaves it open.
+;;; the menu that is open closes it, and a release on any heading leaves
+;;; everything as it is.
 (defmethod heading-event ((bar menu-bar) layer event)
   (let ((heading (if (eq (clim3:event-window event) (clim3-ext:parent layer))
 		     (find-if (lambda (heading) (inside-zone-p heading event))
@@ -180,6 +181,8 @@
 		     nil)))
     (cond ((null heading)
 	   nil)
+	  ((typep event 'clim3:button-release-event)
+	   t)
 	  ((not (eq heading (open-heading bar)))
 	   (switch-to-heading layer heading)
 	   t)

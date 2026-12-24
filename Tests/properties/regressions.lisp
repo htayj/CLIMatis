@@ -1305,3 +1305,13 @@
   menus.agree-with-model
   ((:menu t "a" nil) (:menu t "a" nil) (:leaf t "a") (:leaf t "a"))
   ((:point 0 4) (:point 2 1)))
+
+(define-regression menus.a-bar-has-one-open-menu.back-to-the-start
+  menus.a-bar-has-one-open-menu
+  (1 4 1 1)
+  ((:press 5) (:key :right) (:key :right) (:key :left) (:key :left) (:release)
+   (:choose 11) (:key :left) (:press 13)))
+
+(define-regression menus.a-bar-has-one-open-menu.release-on-another-heading
+  menus.a-bar-has-one-open-menu
+  (1 1) ((:press 1) (:over 0) (:key :left) (:release)))

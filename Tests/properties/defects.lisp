@@ -1351,3 +1351,15 @@
 (define-planted-defect menus.submenus-stay-open
     (:suite :clim3.properties.menus :function clim3-gadgets::close-panels-above)
   (constantly nil))
+
+(define-planted-defect menus.the-release-of-a-button-switches-the-menu
+    (:suite :clim3.properties.menus
+     :method (clim3-gadgets::heading-event (clim3-gadgets:menu-bar t t)))
+  (lambda (bar layer event)
+    (if (typep event 'clim3:button-release-event)
+        (call-original bar layer
+                       (make-instance 'clim3:motion-event
+                         :window (clim3:event-window event)
+                         :hpos (clim3:event-hpos event)
+                         :vpos (clim3:event-vpos event)))
+        (call-original bar layer event))))
