@@ -1486,3 +1486,11 @@
   (lambda (control)
     (when (clim3-gadgets:selection-range control)
       (call-original control))))
+
+(define-planted-defect text-objects.a-drag-starts-at-the-old-column
+    (:suite :clim3.properties.text-objects :function clim3-gadgets::place-anchor)
+  (lambda (control start end unit)
+    (flet ((numbers (position)
+             (cons (clim3-edit:line position) (clim3-edit:column position))))
+      (setf (clim3-gadgets::anchor control)
+            (list (numbers start) (numbers end) unit)))))

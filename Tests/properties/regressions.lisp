@@ -1424,3 +1424,15 @@
 
 (define-regression text-objects.the-client-knows-the-selection.typed
   text-objects.the-client-knows-the-selection nil "" nil ((:type 0 :key)))
+
+(define-regression text-objects.a-drag-starts-where-the-press-was.composed
+  text-objects.a-drag-starts-where-the-press-was nil "a" 40 10 1
+  ((:command :backward-char t) (:compose "x") (:move 5 10)))
+
+(define-regression text-objects.a-drag-starts-where-the-press-was.killed
+  text-objects.a-drag-starts-where-the-press-was t "ab" 40 10 1
+  ((:command :backward-kill-word nil) (:move 5 10)))
+
+(define-regression text-objects.a-drag-starts-where-the-press-was.typed-before
+  text-objects.a-drag-starts-where-the-press-was nil "ab" 40 10 1
+  ((:command :beginning-of-line nil) (:type 0) (:move 5 10)))

@@ -49,7 +49,8 @@
    (%blink-timer :initform nil :accessor blink-timer)
    ;; While text is being selected by means of the pointer, a list of the
    ;; start and the end of what the first press selected, and of :CHARACTER,
-   ;; :WORD, or :ALL.
+   ;; :WORD, or :ALL.  The first two are marks, because the text can be
+   ;; modified while the button is held.
    (%anchor :initform nil :accessor anchor)
    (%drag-timer :initform nil :accessor drag-timer)))
 
@@ -949,11 +950,33 @@
       (and (= (car position1) (car position2))
 	   (< (cdr position1) (cdr position2)))))
 
+;;; Let a drag start with the text between two positions.
+(defun place-anchor (control start end unit)
+  (forget-anchor control)
+  (setf (anchor control)
+	(flet ((mark-at (position)
+		 (clim3-edit:make-mark (buffer control)
+				       (clim3-edit:line position)
+				       (clim3-edit:column position)
+				       :sticky :left)))
+	  (list (mark-at start) (mark-at end) unit))))
+
+(defun forget-anchor (control)
+  (loop for mark in (butlast (shiftf (anchor control) nil))
+	do (clim3-edit:delete-mark (buffer control) mark)))
+
+;;; Return the start and the end as positions, and the unit.
+(defun anchor-bounds (control)
+  (destructuring-bind (start end unit) (anchor control)
+    (values (cons (clim3-edit:line start) (clim3-edit:column start))
+	    (cons (clim3-edit:line end) (clim3-edit:column end))
+	    unit)))
+
 ;;; Select everything from the anchor to a position.  The view shows that
 ;;; position, and not the end of the word or the line.  If it did, then the
 ;;; text would move under the pointer, and the next motion would select more.
 (defun select-to (control caret-position char-position)
-  (destructuring-bind (anchor-start anchor-end unit) (anchor control)
+  (multiple-value-bind (anchor-start anchor-end unit) (anchor-bounds control)
     (multiple-value-bind (start end)
 	(unit-bounds control unit caret-position char-position)
       (operate control
@@ -1029,7 +1052,7 @@
 
 (defun end-drag (control)
   (stop-drag-timer control)
-  (setf (anchor control) nil))
+  (forget-anchor control))
 
 (defun start-drag (control event)
   (drop-composition control)
@@ -1040,19 +1063,14 @@
 		  (1 :character)
 		  (2 :word)
 		  (t :all))))
-      (setf (anchor control)
-	    (if (clim3:event-matches-p event :extend-selection)
-		(let ((start (if (null (selection control))
-				 (caret-position control)
-				 (clim3-edit:mark (buffer control)))))
-		  (list (cons (clim3-edit:line start)
-			      (clim3-edit:column start))
-			(cons (clim3-edit:line start)
-			      (clim3-edit:column start))
-			:character))
-		(multiple-value-bind (start end)
-		    (unit-bounds control unit caret-position char-position)
-		  (list start end unit))))
+      (if (clim3:event-matches-p event :extend-selection)
+	  (let ((start (if (null (selection control))
+			   (caret-position control)
+			   (clim3-edit:mark (buffer control)))))
+	    (place-anchor control start start :character))
+	  (multiple-value-bind (start end)
+	      (unit-bounds control unit caret-position char-position)
+	    (place-anchor control start end unit)))
       (clim3:track-pointer control
 	:motion (lambda (hpos vpos)
 		  (declare (ignore hpos vpos))

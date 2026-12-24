@@ -10,9 +10,9 @@
   "Select what is between two indices like the pointer does, with the caret at END."
   (let ((anchor (control-index-position control start))
         (position (control-index-position control end)))
-    (setf (clim3-gadgets::anchor control) (list anchor anchor :character))
+    (clim3-gadgets::place-anchor control anchor anchor :character)
     (clim3-gadgets::select-to control position position)
-    (setf (clim3-gadgets::anchor control) nil)))
+    (clim3-gadgets::forget-anchor control)))
 
 (defun control-objects (control)
   "The start and the end of each object, and the object."
@@ -319,3 +319,100 @@
             (holds (<= (length told) 1) "After ~S." operation))
           (when told (setf known (first told)))
           (holds (equal known (state)) "After ~S." operation))))))
+
+;;; While the button is held, anything can happen to the text. The selection still
+;;; starts where the press was, which is a place between two characters.
+
+(defun held-operation-p (operation)
+  (and (consp operation)
+       (member (first operation)
+               '(:move :type :command :undo :redo :compose :paste :set :update :drag-timer))
+       t))
+
+(define-generator gen-held-operation () #'held-operation-p
+  (frequency (8 (tuple :move (gen-integer-in -30 180) (gen-integer-in -10 70)))
+             (2 (tuple :type (gen-integer-in 0 3)))
+             (5 (tuple :command (apply #'gen-member *field-commands*) (gen-boolean)))
+             (2 (tuple :undo))
+             (1 (tuple :redo))
+             (2 (tuple :compose (gen-field-text)))
+             (1 (tuple :paste (gen-edit-text)))
+             (2 (tuple :set (gen-edit-text)))
+             (1 (tuple :update (gen-edit-text)))
+             (1 (tuple :drag-timer))))
+
+(defproperty text-objects.a-drag-starts-where-the-press-was
+    ((editor-p (gen-boolean))
+     (text (gen-edit-text))
+     (hpos (gen-integer-in 4 140)) (vpos (gen-integer-in 4 50))
+     (clicks (gen-integer-in 1 3))
+     (operations (list (gen-held-operation) :max-length 20)))
+    (:suite :clim3.properties.text-objects :cost :stateful)
+  (let* ((clim3-edit:*kill-ring* '())
+         (data (if editor-p text (one-line-text text)))
+         (holder (clim3:wrap)))
+    (flet ((make ()
+             (funcall (if editor-p #'clim3-gadgets:text-editor #'clim3-gadgets:text-field)
+                      :value data
+                      :on-change (lambda (control value)
+                                   (declare (ignore control))
+                                   (setf data value)))))
+      (with-window (entry holder 150 60)
+        (clim3:update holder (make))
+        (clim3-framebuffer:update-entry entry)
+        (let* ((control (first (zones-in 'clim3-gadgets:text-control holder)))
+               (buffer (clim3-gadgets::buffer control))
+               (pointer (list hpos vpos))
+               (marks '()))
+          (flet ((selected ()
+                   (or (clim3-gadgets:selection-range control)
+                       (let ((caret (clim3-gadgets:caret-index control)))
+                         (cons caret caret))))
+                 (mark-at (index)
+                   (destructuring-bind (line . column)
+                       (clim3-edit:index-position buffer index)
+                     (clim3-edit:make-mark buffer line column :sticky :left))))
+            (clim3-framebuffer:handle-pointer-position entry hpos vpos)
+            (clim3-framebuffer:handle-button-press entry 1 0 :click-count clicks)
+            (destructuring-bind (start . end) (selected)
+              (setf marks (list (mark-at start) (mark-at end))))
+            (dolist (operation (if (null (clim3-gadgets::anchor control))
+                                   ;; The press was on a scrollbar.
+                                   '()
+                                   operations))
+              (let ((moved-p nil))
+                (destructuring-bind (kind &optional a b) operation
+                  (ecase kind
+                    (:move
+                     (setf moved-p (not (equal pointer (list a b)))
+                           pointer (list a b))
+                     (clim3-framebuffer:handle-pointer-position entry a b))
+                    (:type (clim3-framebuffer:handle-text-input
+                            entry (string (char *field-characters* a))))
+                    (:command
+                     (let ((keystroke (first (command-keystrokes a))))
+                       (type-keystroke entry (if b (append keystroke '(:shift)) keystroke))))
+                    (:undo (type-keystroke entry '(#\z :control)))
+                    (:redo (type-keystroke entry '(#\z :control :shift)))
+                    (:compose (clim3-framebuffer:handle-composition entry a (length a)))
+                    (:paste (setf (clim3:clipboard (clim3-ext:client control)) a)
+                     (type-keystroke entry '(#\v :control)))
+                    (:set (setf data (if editor-p a (one-line-text a))
+                                (clim3-gadgets:value control) data))
+                    (:update (setf data (if editor-p a (one-line-text a)))
+                     (clim3:update holder (make)))
+                    ;; The timer selects more while the pointer is outside.
+                    (:drag-timer (clim3-gadgets::scroll-drag control))))
+                (clim3-framebuffer:update-entry entry)
+                (when moved-p
+                  (destructuring-bind (low . high) (selected)
+                    (destructuring-bind (start end)
+                        (loop for mark in marks
+                              collect (clim3-edit:position-index buffer mark))
+                      (classify (if (< low high) :selected :nothing))
+                      (holds (<= low start end high) "After ~S." operation)
+                      ;; The caret is at one end, and the press at the other.
+                      (holds (or (= low start) (= high end)) "After ~S." operation))))))
+            (clim3-framebuffer:handle-button-release entry 1 0)
+            ;; Nothing of the drag is left in the buffer.
+            (holds (<= (length (clim3-edit::marks buffer)) 4))))))))
