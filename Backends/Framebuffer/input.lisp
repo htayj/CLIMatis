@@ -284,6 +284,10 @@
 			 (scale-place hpos (window-scale entry))
 			 (scale-place vpos (window-scale entry)))))))
 
+(defmethod clim3-ext:pressed-buttons ((port framebuffer-port) root)
+  (let ((entry (find-zone-entry port root)))
+    (if (null entry) '() (copy-list (buttons entry)))))
+
 (defmethod clim3-ext:pointer-window ((port framebuffer-port))
   (let* ((entries (zone-entries port))
 	 (entry (or (find-if #'pointer-position entries)

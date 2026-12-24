@@ -1312,3 +1312,42 @@
      :method (clim3-ext:appearance (clim3-text::row)))
   (lambda (row)
     (clim3-text::version row)))
+
+(define-planted-defect layers.the-port-keeps-a-closed-layer
+    (:suite :clim3.properties.layers :function clim3-ext:remove-layer)
+  (lambda (window layer)
+    (setf (clim3-ext:layers window) (remove layer (clim3-ext:layers window)))
+    (setf (clim3-ext:parent layer) nil)))
+
+(define-planted-defect layers.the-focus-stays-behind-the-layer
+    (:suite :clim3.properties.layers
+     :function clim3-framebuffer::refresh-focus-layer)
+  (constantly nil))
+
+(define-planted-defect layers.drags-go-on-behind-the-layer
+    (:suite :clim3.properties.layers :function clim3-framebuffer::reachable-p)
+  (constantly t))
+
+(define-planted-defect layers.floating-zones-cover-their-anchor
+    (:suite :clim3.properties.layers :function clim3-layout::place-beside)
+  (lambda (start end size limit)
+    (declare (ignore start))
+    (max 0 (min (- limit size) end))))
+
+(define-planted-defect layers.nobody-notices-that-the-window-is-closed
+    (:suite :clim3.properties.layers :function clim3-gadgets::dismiss-later)
+  (constantly nil))
+
+(define-planted-defect menus.disabled-entries-can-be-chosen
+    (:suite :clim3.properties.menus :function clim3-gadgets::usable-p)
+  (lambda (entry)
+    (not (null entry))))
+
+(define-planted-defect menus.current-entry-is-not-scrolled-into-view
+    (:suite :clim3.properties.menus :function clim3-gadgets::show-current)
+  (lambda (panel entry)
+    (setf (clim3-gadgets::current panel) entry)))
+
+(define-planted-defect menus.submenus-stay-open
+    (:suite :clim3.properties.menus :function clim3-gadgets::close-panels-above)
+  (constantly nil))

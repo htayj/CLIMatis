@@ -1276,3 +1276,32 @@
 (define-regression scaled.rows-are-painted-again.only-the-factor-changes
   scaled.rows-are-painted-again
   :line ((:text "aTi" 3 1) (:zone 7 2) (:text "y" 2 1)) 3/2 155 14 ((:factor 2) (:window 5/4)) nil)
+
+(define-regression layers.floating-zones-stay-in-the-window.above-the-anchor
+  layers.floating-zones-stay-in-the-window
+  (1 7) (0 6 1 1) (1 1) :below nil (1 1))
+
+(define-regression layers.closing-the-window-dismisses-the-menus.one-menu
+  layers.closing-the-window-dismisses-the-menus
+  (nil) nil)
+
+(define-regression layers.leave-nothing-behind.key-for-the-menu
+  layers.leave-nothing-behind
+  ((:key :tab) (:menu nil 0 0) (:key :down)))
+
+(define-regression layers.leave-nothing-behind.drag-when-a-layer-opens
+  layers.leave-nothing-behind
+  ((:move 5 10) (:press 1) (:plain nil) (:move 50 50) (:release 1)))
+
+(define-regression menus.every-entry-can-be-reached.by-keys
+  menus.every-entry-can-be-reached
+  2 1 (20 10) :keys)
+
+(define-regression menus.agree-with-model.disabled-entry
+  menus.agree-with-model
+  ((:menu nil "a" nil)) ((:key :down)))
+
+(define-regression menus.agree-with-model.another-submenu
+  menus.agree-with-model
+  ((:menu t "a" nil) (:menu t "a" nil) (:leaf t "a") (:leaf t "a"))
+  ((:point 0 4) (:point 2 1)))

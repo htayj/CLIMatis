@@ -176,8 +176,8 @@
 ;;; The first panel is on top, and the last one is the menu itself.  The
 ;;; ones between them are submenus.
 ;;;
-;;; The layer captures the pointer when the menu is opened, so that the
-;;; button that opened it can be released on an entry.  If the button is
+;;; If a button opened the menu, then the layer captures the pointer, so
+;;; that the button can be released on an entry.  If the button is
 ;;; released before the pointer has moved, then the menu stays, and the
 ;;; next click chooses an entry.
 
@@ -395,13 +395,14 @@
 	       (choose layer target))))))
   t)
 
-;;; The wheel turns the panel that the pointer is in, and the entry under
-;;; the pointer is then another one.
+;;; After the wheel is turned, the entry under the pointer is another one.
+(defmethod note-scrolled ((layer menu-layer) event)
+  (follow-pointer layer event))
+
 (defmethod clim3:handle-event ((layer menu-layer) (event clim3:scroll-event))
   (let ((panel (find-target layer event)))
     (unless (null panel)
-      (clim3:handle-event (viewport (scroll-of (transient panel))) event)
-      (follow-pointer layer event)))
+      (clim3:handle-event (viewport (scroll-of (transient panel))) event)))
   t)
 
 ;;; The user has given up while a button was down.
@@ -531,7 +532,9 @@
 	     (unless (null hpos)
 	       (setf (start layer) (cons hpos vpos))))
 	   (funcall open layer)
-	   (clim3-ext:capture-pointer port layer layer)
+	   (if (null (clim3-ext:pressed-buttons port window))
+	       (setf (released-p layer) t)
+	       (clim3-ext:capture-pointer port layer layer))
 	   (clim3:event-loop port)
 	   nil))
       (if chosen-p (values value t) (values nil nil)))))

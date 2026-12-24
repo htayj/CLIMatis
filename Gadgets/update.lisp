@@ -43,6 +43,24 @@
 (defmethod clim3-ext:slot-roles append ((zone butcon))
   '((%highlight-wrap :derived)))
 
+;;; The menus are made when they are opened.
+
+(defmethod clim3-ext:slot-roles append ((zone menu-bar))
+  '((%command-table :invisible) (%headings :derived)
+    (%open-heading :derived) (%marked-heading :derived)))
+
+(defmethod clim3-ext:slot-roles append ((zone menu-heading))
+  '((%menu :invisible)))
+
+(defmethod clim3-ext:take-over ((old menu-bar) new)
+  (let ((position (or (position (marked-heading old) (headings old)) 0)))
+    (setf (headings old)
+	  (mapcar #'clim3-ext:successor (headings new)))
+    (setf (marked-heading old)
+	  (if (member (marked-heading old) (headings old))
+	      (marked-heading old)
+	      (or (nth position (headings old)) (first (headings old)))))))
+
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
 ;;; Choices.

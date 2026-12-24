@@ -69,6 +69,8 @@
     key-processor
     application
     windows
+    layers
+    menus
     text
     edit
     transcript

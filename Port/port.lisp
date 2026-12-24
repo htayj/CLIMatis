@@ -361,6 +361,10 @@
   (declare (ignore zone))
   nil)
 
+;;; Return a list of the buttons that are down in the window with the root
+;;; zone ROOT.
+(defgeneric clim3-ext:pressed-buttons (port root))
+
 ;;; Return the root zone of the window that the pointer is in.  If it is in
 ;;; none, return the one of the oldest window, or NIL if there is no window.
 

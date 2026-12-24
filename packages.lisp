@@ -339,7 +339,7 @@
    #:path-segments
    #:line-style-components
    #:+miter-limit+
-   #:repaint #:update-display #:pointer-window
+   #:repaint #:update-display #:pointer-window #:pressed-buttons
    #:standard-key-decoder
    #:standard-button-decoder
    #:*input-context*

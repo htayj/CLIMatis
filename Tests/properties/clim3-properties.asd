@@ -58,6 +58,8 @@
    (:file "key-processor")
    (:file "application")
    (:file "windows")
+   (:file "layers")
+   (:file "menus")
    (:file "text")
    (:file "edit")
    (:file "transcript")

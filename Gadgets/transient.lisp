@@ -15,11 +15,33 @@
   ;; -1 for the strip above the contents, and 1 for the other one.
   ((%direction :initarg :direction :reader direction)))
 
+(defclass overflow-viewport (clim3-ext:fitting-scroll) ())
+
+;;; This function is called when EVENT has scrolled something in LAYER.
+(defgeneric note-scrolled (layer event))
+
+(defmethod note-scrolled (layer event)
+  (declare (ignore layer event))
+  nil)
+
+(defun find-layer (zone)
+  (loop for ancestor = zone then (clim3-ext:parent ancestor)
+	while (clim3:zone-p ancestor)
+	do (when (typep ancestor 'clim3-ext:layer)
+	     (return ancestor))))
+
+(defmethod clim3:handle-event
+    ((zone overflow-viewport) (event clim3:scroll-event))
+  (let ((handled-p (call-next-method)))
+    (when handled-p
+      (note-scrolled (find-layer zone) event))
+    handled-p))
+
 (defclass overflow-scroll (clim3:vbox)
   ((%viewport :initarg :viewport :reader viewport)))
 
 (defun overflow-scroll (zone)
-  (let* ((viewport (clim3-ext:fitting-scroll zone))
+  (let* ((viewport (make-instance 'overflow-viewport :child zone))
 	 (before (make-instance 'strip :direction -1))
 	 (after (make-instance 'strip :direction 1))
 	 (scroll (make-instance 'overflow-scroll

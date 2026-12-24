@@ -73,6 +73,8 @@ processor.
 | `key-processor` | sequences of keystrokes against a model, and disabled commands |
 | `application` | running, nesting and leaving applications, against a model |
 | `windows`  | several windows of an application, their titles, icons and close requests, against a model |
+| `layers`   | floating zones against a naive placement; a window that had menus looks the same as one that never had any |
+| `menus`    | what is lit up, open and chosen, by pointer and keys, against a model; every entry can be reached |
 | `text`     | text is measured the way it is painted, and no ink is clipped            |
 | `edit`     | the editing core equals a model that is a string and two indices        |
 | `transcript` | an output stream makes the lines, characters and pixels of a model    |
