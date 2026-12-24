@@ -61,6 +61,7 @@
    (:file "edit")
    (:file "fields")
    (:file "editors")
+   (:file "text-objects")
    (:file "transcript")
    (:file "buffers")
    (:file "paragraph")

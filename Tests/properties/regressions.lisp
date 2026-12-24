@@ -1406,3 +1406,21 @@
 (define-regression edit.objects-keep-the-text-that-fits-on-one-line.newlines
   edit.objects-keep-the-text-that-fits-on-one-line
   ((#.(format nil "~%~%a") nil) (#.(format nil "~%b~%~%c") t)))
+
+(define-regression text-objects.match-the-model.pasted
+  text-objects.match-the-model nil "" ((:object 0 0 12) (:copy 0 2 0)))
+
+(define-regression text-objects.match-the-model.undone
+  text-objects.match-the-model t "a" ((:object 1 0 12) (:backspace 3) (:undo)))
+
+(define-regression text-objects.have-a-background.two
+  text-objects.have-a-background (("a" 10) ("" 20)) nil)
+
+(define-regression text-objects.are-not-in-a-hidden-text.hidden-later
+  text-objects.are-not-in-a-hidden-text 10 :hide)
+
+(define-regression text-objects.are-not-in-a-hidden-text.yanked
+  text-objects.are-not-in-a-hidden-text 10 :yank)
+
+(define-regression text-objects.the-client-knows-the-selection.typed
+  text-objects.the-client-knows-the-selection nil "" nil ((:type 0 :key)))

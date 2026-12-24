@@ -26,7 +26,8 @@
    :field-color (clim3:make-color 1.0 1.0 1.0)
    :read-only-color (clim3:make-color 0.93 0.93 0.95)
    :prompt-color (clim3:make-color 0.5 0.5 0.55)
-   :error-color (clim3:make-color 0.8 0.1 0.1)))
+   :error-color (clim3:make-color 0.8 0.1 0.1)
+   :object-color (clim3:make-color 0.85 0.91 0.98)))
 
 (setf clim3-gadgets:*theme* (make-instance 'theme))
 

@@ -1465,3 +1465,24 @@
   (lambda (text)
     (clim3-edit:make-fragment (clim3-edit::one-line (clim3-edit:text-string text))
                               (clim3-edit:text-extents text))))
+
+(define-planted-defect text-objects.pasting-gives-a-string
+    (:suite :clim3.properties.text-objects :function clim3-gadgets::text-to-paste)
+  (lambda (control)
+    (clim3-edit:text-string (call-original control))))
+
+(define-planted-defect text-objects.objects-look-like-text
+    (:suite :clim3.properties.text-objects :function clim3-gadgets::visible-extents)
+  (constantly '()))
+
+(define-planted-defect text-objects.a-hidden-text-has-objects
+    (:suite :clim3.properties.text-objects :function clim3-gadgets::visible-extents)
+  (lambda (control)
+    (clim3-edit:buffer-extents (clim3-gadgets::buffer control))))
+
+(define-planted-defect text-objects.typing-is-not-told
+    (:suite :clim3.properties.text-objects
+     :method (clim3-gadgets:selection-changed (clim3-gadgets:text-control)))
+  (lambda (control)
+    (when (clim3-gadgets:selection-range control)
+      (call-original control))))

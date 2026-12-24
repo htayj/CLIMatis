@@ -120,6 +120,7 @@
 
 (defmethod clim3-ext:slot-roles append ((zone text-control))
   '((%content :derived) (%edit-table :invisible)
+    (%on-selection-change :invisible)
     (%known-value :derived) (%correctable-p :derived)
     (%known-dimensions :derived) (%marked-range :derived) (%composition :derived)
     (%caret-on-p :derived) (%blink-timer :derived)

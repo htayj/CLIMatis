@@ -296,11 +296,13 @@
 
 (defun text-editor (&key (value "") prompt (columns 40) (rows 10)
 		      (editable-p t) (enabled-p t) text-style wrong-range
-		      (edit-table *text-editor-table*) on-change)
+		      (edit-table *text-editor-table*) on-change
+		      on-selection-change)
   (check-type columns (integer 1))
   (check-type rows (integer 1))
   (check-type prompt (or null string))
   (make-instance 'text-editor
     :value value :prompt prompt :columns columns :row-count rows
     :editable-p editable-p :enabled-p enabled-p :text-style text-style
-    :wrong-range wrong-range :edit-table edit-table :on-change on-change))
+    :wrong-range wrong-range :edit-table edit-table :on-change on-change
+    :on-selection-change on-selection-change))
