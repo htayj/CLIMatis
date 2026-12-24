@@ -13,6 +13,8 @@
    #:polygons-outline
    #:polygons-path
    #:trapezoids-path
+   #:outline-bounds
+   #:*line-alignment*
    #:*default-line-style*
    #:render-outline
    #:render-trapezoids

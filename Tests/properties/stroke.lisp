@@ -204,3 +204,26 @@ along it in steps of a quarter."
     (holds (equal (components style) (components (copy-tree style))))
     (holds (eq (equalp (components style) (components other))
                (equal (components style) (components other))))))
+
+(defproperty stroke.snapped-lines-cover-whole-pixels
+    ((x1 (gen-integer-in 6 30)) (y1 (gen-integer-in 6 30)) (x2 (gen-integer-in 6 30))
+     (y2 (gen-integer-in 6 30)) (thickness (gen-integer-in 1 6)))
+    (:suite :clim3.properties.stroke)
+  (let ((coverage (stroke-coverage (clim3:rectangle-path x1 y1 x2 y2)
+                                   (clim3:line-style :thickness thickness) 40 40
+                                   :alignment :snap)))
+    (dotimes (i (array-total-size coverage))
+      (holds (member (row-major-aref coverage i) '(0 1) :test #'=)))))
+
+(defproperty stroke.alignment-moves-ink-by-less-than-a-pixel
+    ((points (list (gen-drawing-point 0 60) :max-length 6))
+     (thickness (gen-integer-in 1 6)) (alignment (gen-member :pixel :snap)))
+    (:suite :clim3.properties.stroke)
+  (dolist (subpath (clim3-rendering::path-subpaths
+                    (clim3:polyline-path (drawing-polygon points))))
+    (loop for (x . y) in (clim3-rendering::subpath-polygon subpath)
+          for (u . v) in (clim3-rendering::subpath-polygon
+                          (clim3-rendering::align-subpath
+                           subpath (float thickness 1d0) alignment))
+          do (holds (<= (abs (- u x)) 1/2))
+             (holds (<= (abs (- v y)) 1/2)))))

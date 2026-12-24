@@ -12,6 +12,10 @@
 
 (deftype alignment () '(member :exact :pixel :snap))
 
+;;; What a port that paints pixels uses.  The size of a zone that
+;;; contains a stroke depends on it.
+(defparameter *line-alignment* :exact)
+
 (defun map-points (function subpath)
   (let ((points (copy-seq (subpath-points subpath))))
     (loop for i from 0 below (length points) by 2

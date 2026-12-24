@@ -248,15 +248,12 @@
     ((port framebuffer-port) path ink &key (rule :nonzero))
   (paint-outline (clim3-rendering:path-outline path) ink rule))
 
-;;; How strokes are aligned with the pixels.  See Drawing/stroke.lisp.
-(defparameter *line-alignment* :exact)
-
 (defmethod clim3-ext:stroke-path
     ((port framebuffer-port) path ink line-style)
   (paint-outline
    (clim3-rendering:stroke-outline
     path line-style
-    :alignment *line-alignment*
+    :alignment clim3-rendering:*line-alignment*
     :area (list (- *hstart* *hpos*) (- *vstart* *vpos*)
 		(- *hend* *hpos*) (- *vend* *vpos*)))
    ink :nonzero))
