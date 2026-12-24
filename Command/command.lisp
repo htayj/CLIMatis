@@ -105,13 +105,20 @@
 	    (clim3:current-view clim3:*application*)
 	    command-name))))
 
+;;; This function is called after each command that returns, so that
+;;; the application can show the result of the command.
+(defgeneric clim3:redisplay-application (application))
+
+(defmethod clim3:redisplay-application (application)
+  (declare (ignore application))
+  nil)
+
 (defgeneric clim3:command-loop-iteration (application view))
 
 (defun required-types (command-name)
   (types (fdefinition command-name)))
 
 (defmethod clim3:command-loop-iteration (application view)
-  (declare (ignore application))
   (let* ((action (clim3:acquire-action view))
 	 (command-name
 	   (action-command-name action))
@@ -120,7 +127,8 @@
 	 (required-types (required-types command-name))
 	 (arguments
 	   (acquire-arguments required-types initial-arguments)))
-    (apply command-name arguments)))
+    (apply command-name arguments)
+    (clim3:redisplay-application application)))
   
 (defun clim3:command-loop ()
   (let ((clim3-ext:*input-context* 'nil))

@@ -132,3 +132,15 @@
     (:suite :clim3.properties.key-processor
      :method (clim3:command-enabled (t clim3:application)))
   (constantly t))
+
+(define-planted-defect application.windows-stay-connected
+    (:suite :clim3.properties.application
+     :function clim3-application::close-windows)
+  (constantly nil))
+
+(define-planted-defect application.redisplay-is-repeated
+    (:suite :clim3.properties.application
+     :method (clim3:command-loop-iteration (t t)))
+  (lambda (application view)
+    (call-original application view)
+    (clim3:redisplay-application application)))

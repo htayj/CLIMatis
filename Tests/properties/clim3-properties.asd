@@ -21,6 +21,7 @@
    (:file "command")
    (:file "command-table")
    (:file "key-processor")
+   (:file "application")
    (:file "sdl")
    (:file "defects")
    (:file "regressions")

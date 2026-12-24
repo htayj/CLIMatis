@@ -120,6 +120,13 @@
    #:standard-key-processor
    #:unbound-keystrokes
    #:*application*
+   #:standard-application
+   #:make-application-window
+   #:run-application
+   #:exit-application
+   #:handle-command-error
+   #:redisplay-application
+   #:quit
   ))
 
 (defpackage #:clim3-ext

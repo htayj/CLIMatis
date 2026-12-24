@@ -127,7 +127,7 @@
 (define-regression key-processor.actions-match-model.unbound
   key-processor.actions-match-model
   ((:standard (undo) nil ((((#\s) (#\s)) undo)) nil))
-  ((:key (#\s)) (:key (#\x :control)) (:key (#\s)) (:key (#\s))))
+  ((:key (#\s)) (:key (#\x :control)) (:key (#\s))))
 
 (define-regression key-processor.actions-match-model.other-source
   key-processor.actions-match-model
@@ -143,3 +143,20 @@
   key-processor.disabled-commands-do-not-run
   ((:disable probe-a) (:key probe-a) (:click probe-a) (:supply probe-a)
    (:enable probe-a) (:click probe-a) (:disable probe-a) (:press)))
+
+(define-regression application.runs-and-exits-like-model.close-while-asking
+  application.runs-and-exits-like-model ((:ask 0) (:close 0)) nil nil)
+
+(define-regression application.runs-and-exits-like-model.veto
+  application.runs-and-exits-like-model
+  ((:close 0) (:run 0) (:quit 0) (:run 0) (:exit 0)) (2) nil)
+
+(define-regression application.runs-and-exits-like-model.failure
+  application.runs-and-exits-like-model ((:fail 0) (:run 0) (:exit 0)) nil t)
+
+(define-regression application.runs-and-exits-like-model.unhandled-failure
+  application.runs-and-exits-like-model ((:fail 0) (:run 0) (:exit 0)) nil nil)
+
+(define-regression application.runs-and-exits-like-model.leave-both
+  application.runs-and-exits-like-model
+  ((:nest 0) (:nest 0) (:close 1) (:run 0) (:close 0)) (0 1) nil)

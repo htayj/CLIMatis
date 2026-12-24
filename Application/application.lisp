@@ -18,5 +18,3 @@
 (defclass clim3:view () ())
 
 (defgeneric clim3:key-processor (application view input-context))
-
-
