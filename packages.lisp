@@ -67,6 +67,10 @@
    #:path #:make-path #:combine-paths
    #:line-path #:polyline-path #:polygon-path #:rectangle-path #:ellipse-path
    #:path-bounds #:path-contains-p
+   #:transformation #:make-transformation
+   #:translation #:scaling #:rotation #:fit #:compose #:invert
+   #:singular-transformation
+   #:transform-point #:transform-path
    #:line-style #:thickness #:dashes #:dash-phase #:joint #:cap
    #:paint-rectangle
    #:paint-opaque

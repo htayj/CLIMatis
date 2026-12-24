@@ -130,3 +130,8 @@
   (lambda (dashes phase)
     (declare (ignore phase))
     (call-original dashes 0)))
+
+(define-planted-defect transformation.composed-in-the-wrong-order
+    (:suite :clim3.properties.transformation :function clim3:compose)
+  (lambda (&rest transformations)
+    (apply #'call-original (reverse transformations))))

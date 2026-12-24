@@ -7,5 +7,6 @@
   ((:file "packages")
    (:file "fill")
    (:file "path")
+   (:file "transformation")
    (:file "line-style")
    (:file "stroke")))

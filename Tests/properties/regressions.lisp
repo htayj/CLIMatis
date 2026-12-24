@@ -123,3 +123,7 @@
 
 (define-regression stroke.circles-lose-no-ink.small
   stroke.circles-lose-no-ink 12 24)
+
+(define-regression transformation.composition-is-application-in-sequence.order
+  transformation.composition-is-application-in-sequence
+  ((:translation 3 4)) ((:scaling 2 -1)) (1 1))

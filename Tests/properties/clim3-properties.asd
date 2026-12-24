@@ -19,6 +19,7 @@
    (:file "color")
    (:file "path")
    (:file "stroke")
+   (:file "transformation")
    (:file "pointer")
    (:file "stateful")
    (:file "sdl")
