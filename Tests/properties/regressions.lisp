@@ -46,6 +46,51 @@
 (define-regression calls.do-not-starve-the-display.pin-1
   calls.do-not-starve-the-display (3 0 20))
 
+(define-regression timers.match-a-model.late-and-repeating
+  timers.match-a-model
+  ((:schedule 1 1 nil) (:schedule 0 nil nil) (:advance 5) (:run 1000) (:run 1000)))
+
+(define-regression timers.match-a-model.exit
+  timers.match-a-model
+  ((:schedule 1 nil nil) (:schedule 1 nil nil) (:advance 1) (:run 0) (:run 1000)))
+
+(define-regression timers.match-a-model.client-is-gone
+  timers.match-a-model ((:schedule 0 1 t) (:detach) (:run 1000)))
+
+(define-regression gestures.match-exactly-the-modifiers.pin-1
+  gestures.match-exactly-the-modifiers (:button-press :button-1 :clicks 2) :shift)
+
+(define-regression gestures.are-inherited-unless-redefined.hidden
+  gestures.are-inherited-unless-redefined
+  ((1 :first ((:key #\a))) (0 :first nil)) (:key #\a))
+
+(define-regression gestures.refuse-what-makes-no-sense.clicks-without-count
+  gestures.refuse-what-makes-no-sense (:button-press :button-1 :clicks))
+
+(define-regression cursors.follow-the-pointer.captured
+  cursors.follow-the-pointer
+  (:shape :move (:shape nil (:empty))) ((:move 5 5) (:press) (:release)))
+
+(define-regression ports.destroying-leaves-nothing.exit
+  ports.destroying-leaves-nothing
+  ((:area 0 :all :all (:empty)) (:probe 1)) ((:move 5 5) (:press 1)) 0)
+
+(define-regression ports.another-thread-can-destroy.pin-1
+  ports.another-thread-can-destroy 2 nil)
+
+(define-regression clipboard.has-what-was-copied-last.other-program
+  clipboard.has-what-was-copied-last
+  t ((:copy :clipboard 0 (:object 1)) (:other-program :clipboard "x")))
+
+(define-regression clipboard.has-what-was-copied-last.empty-text-comes-back
+  clipboard.has-what-was-copied-last
+  t ((:copy :clipboard 0 (:string)) (:other-program :clipboard "x")
+     (:other-program :clipboard nil)))
+
+(define-regression clipboard.has-what-was-copied-last.selections
+  clipboard.has-what-was-copied-last
+  nil ((:copy :clipboard 0 (:object 1)) (:copy :primary 1 (:string #\a))))
+
 (define-regression pointer.disconnecting-leaves-the-zone.pin-1
   pointer.disconnecting-leaves-the-zone (:probe 0) ((:move 0 0)))
 

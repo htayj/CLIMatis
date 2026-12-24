@@ -43,7 +43,7 @@
    #:motion
    #:handler
    #:port
-   #:make-port
+   #:make-port #:find-port #:destroy-port #:map-over-ports #:with-port
    #:close-requested
    #:event-loop
    #:call-in-event-loop
@@ -61,6 +61,13 @@
    #:window-event
    #:resize-event #:event-width #:event-height
    #:capture-lost-event
+   #:gesture-table #:*gesture-table* #:define-gesture
+   #:event-matches-p #:event-gestures
+   #:cursor
+   #:clipboard #:clipboard-text
+   #:timer-event #:event-tag
+   #:timer #:schedule #:cancel
+   #:process-events
    #:focus-in-event #:focus-out-event
    #:focusable #:focus #:focused-zone
    #:focus-gained #:focus-lost
@@ -226,6 +233,11 @@
    #:supply-default
    #:add-translator
    #:refresh-pointer
+   #:add-gesture
+   #:system-clipboard-text
+   #:destroyed-p
+   #:set-cursor
+   #:event-queue #:post-event #:next-event
    #:focused-zone
    #:map-over-zones-at-position
    #:root-zone

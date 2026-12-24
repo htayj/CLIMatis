@@ -79,4 +79,5 @@
       (clim3:connect root port)
       (let ((clim3:*port* port))
 	(loop for keystroke = (clim3:read-keystroke)
-	      until (eql (car keystroke) #\q))))))
+	      until (eql (car keystroke) #\q)))
+      (clim3:destroy-port port))))

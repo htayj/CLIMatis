@@ -34,30 +34,30 @@
 
 (defun run-mailbox-operations (operations)
   "Return the pushed events and the popped events, the mailbox emptied at the end."
-  (let ((mailbox (clim3-sdl:make-mailbox))
+  (let ((mailbox (clim3-port:make-mailbox))
         (pushed '())
         (popped '()))
     (dolist (operation operations)
       (if (eq (first operation) :push)
           (let ((event (copy-list (rest operation))))
             (push event pushed)
-            (clim3-sdl:mailbox-push mailbox event))
-          (let ((event (clim3-sdl:mailbox-pop mailbox)))
+            (clim3-port:mailbox-push mailbox event))
+          (let ((event (clim3-port:mailbox-pop mailbox)))
             (when event (push event popped)))))
-    (loop for event = (clim3-sdl:mailbox-pop mailbox)
+    (loop for event = (clim3-port:mailbox-pop mailbox)
           while event do (push event popped))
     (values (nreverse pushed) (nreverse popped) mailbox)))
 
 (defproperty mailbox.matches-model
     ((operations (list (gen-mailbox-operation))))
     (:suite :clim3.properties.mailbox)
-  (let ((mailbox (clim3-sdl:make-mailbox))
+  (let ((mailbox (clim3-port:make-mailbox))
         (model '()))
     (dolist (operation operations)
       (cond ((eq (first operation) :push)
              (let* ((event (copy-list (rest operation)))
                     (newest (find-if #'mailbox-input-p model :from-end t)))
-               (clim3-sdl:mailbox-push mailbox event)
+               (clim3-port:mailbox-push mailbox event)
                (when (and newest (mailbox-supersedes-p event newest))
                  (classify (if (eq newest (first (last model)))
                                :superseded
@@ -67,9 +67,9 @@
             (t
              (let ((expected (pop model)))
                (classify (if expected :pop :pop-empty))
-               (holds (equal (clim3-sdl:mailbox-pop mailbox) expected)))))
-      (holds (= (clim3-sdl:mailbox-count mailbox) (length model))))
-    (holds (equal (loop for event = (clim3-sdl:mailbox-pop mailbox)
+               (holds (equal (clim3-port:mailbox-pop mailbox) expected)))))
+      (holds (= (clim3-port:mailbox-count mailbox) (length model))))
+    (holds (equal (loop for event = (clim3-port:mailbox-pop mailbox)
                         while event collect event)
                   model))))
 
@@ -98,17 +98,17 @@
 (defproperty mailbox.carries-events-between-threads
     ((count (gen-integer-in 0 300)))
     (:suite :clim3.properties.mailbox :cost :stateful)
-  (let* ((mailbox (clim3-sdl:make-mailbox))
+  (let* ((mailbox (clim3-port:make-mailbox))
          (producer (bt:make-thread
                     (lambda ()
                       (dotimes (index count)
-                        (clim3-sdl:mailbox-push mailbox (list :key-press 0 index))
+                        (clim3-port:mailbox-push mailbox (list :key-press 0 index))
                         (when (zerop (mod index 17)) (bt:thread-yield))))
                     :name "mailbox producer"))
          (received (loop repeat count
-                         for event = (clim3-sdl:mailbox-pop mailbox :timeout 5)
+                         for event = (clim3-port:mailbox-pop mailbox :timeout 5)
                          while event
                          collect (third event))))
     (bt:join-thread producer)
     (holds (equal received (alexandria:iota count)))
-    (holds (null (clim3-sdl:mailbox-pop mailbox)))))
+    (holds (null (clim3-port:mailbox-pop mailbox)))))

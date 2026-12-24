@@ -2,15 +2,13 @@
 
 (defpackage #:clim3-sdl
   (:use #:common-lisp)
+  (:import-from #:clim3 #:process-events)
+  (:import-from #:clim3-port #:mailbox-push)
   (:export
    #:sdl-port
    #:process-events
    #:sdl-error
    #:driver-unresponsive
-   #:make-mailbox
-   #:mailbox-push
-   #:mailbox-pop
-   #:mailbox-count
    #:decode-key
    #:decode-button
    #:modifier-names

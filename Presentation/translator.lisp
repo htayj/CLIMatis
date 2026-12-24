@@ -2,27 +2,6 @@
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
-;;; Gestures.
-
-;;; Each element is a list of the name of a gesture, and a button and
-;;; modifiers.
-(defparameter *gestures*
-  '((:select :button-1)
-    (:describe :button-2)
-    (:menu :button-3)
-    (:edit :button-1 :meta)))
-
-;;; This is the only function that knows which button a gesture is.
-(defun gesture-matches-p (event name)
-  (let ((specification (rest (assoc name *gestures* :test #'eq))))
-    (and (typep event 'clim3:button-press-event)
-	 (not (null specification))
-	 (eq (clim3:event-button event) (first specification))
-	 (null (set-exclusive-or (remove :lock (clim3:event-modifiers event))
-				 (rest specification))))))
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;;;
 ;;; Class TRANSLATOR.
 ;;;
 ;;; A translator says that a gesture on a presentation of one type
@@ -166,7 +145,7 @@
     (or (eq gesture t)
 	(eq name t)
 	(if (typep gesture 'clim3:event)
-	    (gesture-matches-p gesture name)
+	    (clim3:event-matches-p gesture name)
 	    (eq gesture name)))))
 
 ;;; Return a list with an element (TRANSLATOR . CONTEXT) for each way in

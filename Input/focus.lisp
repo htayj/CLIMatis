@@ -21,7 +21,7 @@
 ;;; focusable, and that is still in the window.  If there is none, no
 ;;; zone has the focus.
 ;;;
-;;; Clicking on a focusable zone gives it the focus.
+;;; The gesture :SELECT gives the focus to the zone that it is for.
 
 (defclass clim3:focusable () ())
 
@@ -97,15 +97,12 @@
 (defun clim3:focus-previous (root)
   (focus-successor root (reverse (focusable-zones root))))
 
-(defun selecting-p (event)
-  (and (eq (clim3:event-button event) :button-1)
-       (null (clim3:event-modifiers event))))
-
 (defmethod clim3:handle-event :before
     ((zone clim3:focusable) (event clim3:button-press-event))
-  (when (selecting-p event)
+  (when (clim3:event-matches-p event :select)
     (clim3:focus zone)))
 
 (defmethod clim3:handle-event
     ((zone clim3:focusable) (event clim3:button-press-event))
-  (or (call-next-method) (selecting-p event)))
+  (or (call-next-method)
+      (clim3:event-matches-p event :select)))

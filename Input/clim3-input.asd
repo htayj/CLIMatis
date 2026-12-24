@@ -6,6 +6,8 @@
   ((:file "input-packages" :depends-on ())
    (:file "input" :depends-on ("input-packages"))
    (:file "path" :depends-on ("input-packages" "input"))
-   (:file "focus" :depends-on ("input-packages"))
+   (:file "cursor" :depends-on ("input-packages"))
+   (:file "gestures" :depends-on ("input-packages"))
+   (:file "focus" :depends-on ("input-packages" "gestures"))
    (:file "sensitivity" :depends-on ("input-packages" "input"))))
 

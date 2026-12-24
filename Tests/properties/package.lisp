@@ -28,6 +28,8 @@
     children
     mailbox
     calls
+    timers
+    gestures
     keys
     events
     render
@@ -40,6 +42,9 @@
     input-contexts
     pointer-documentation
     focus
+    cursors
+    clipboard
+    ports
     stateful
     follow
     command

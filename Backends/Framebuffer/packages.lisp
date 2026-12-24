@@ -32,4 +32,7 @@
    #:decode-modifiers
    #:handle-close-request
    #:call-posted-function
+   #:wait-for-event
+   #:attended-p
+   #:close-port
    #:render-zone))

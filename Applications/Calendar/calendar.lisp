@@ -251,12 +251,10 @@
     (setf *current-week* (floor (get-universal-time) #.(* 7 24 60 60)))
     (set-month-year)
     (set-day-numbers)
-    (let ((port (clim3:make-port :default))
-	  (root (clim3:vbox*
+    (let ((root (clim3:vbox*
 		 (toolbar)
 		 (calendar-zones))))
-      (clim3:connect root port)
-      (let ((clim3:*port* port))
+      (clim3:with-port (port)
+	(clim3:connect root port)
 	(loop for keystroke = (clim3:read-keystroke)
-	      until (eql (car keystroke) #\q)))
-      (clim3:disconnect root port))))
+	      until (eql (car keystroke) #\q))))))

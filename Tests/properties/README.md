@@ -26,6 +26,8 @@ desktop.
 | `children` | parents, clients and sprawls after random changes, refused ones included |
 | `mailbox`  | order is kept, and only superseded motion and resize events are dropped |
 | `calls`    | posted functions are called once, in order, and do not starve the display |
+| `timers`   | which timers give an event, and when, with a clock that the test sets  |
+| `gestures` | which events match a gesture, and inheritance between gesture tables    |
 | `keys`     | the key and button decoders accept anything and lose nothing           |
 | `events`   | the parts of the CLX backend that need no display: clicks, buttons     |
 | `render`   | the pixels equal those of a naive reference renderer                   |
@@ -38,6 +40,9 @@ desktop.
 | `input-contexts` | which request an object answers, and which translators apply     |
 | `pointer-documentation` | the application is told once about each change            |
 | `focus`    | which zone has the focus, and which zones are offered a key           |
+| `cursors`  | the shape of the pointer equals a reference, and is not set twice       |
+| `clipboard` | objects and texts that are copied, also by other programs               |
+| `ports`    | ports in two threads, finding a port, and destroying one at any time     |
 | `stateful` | random sequences of input, resizing, zone changes, closing, connecting |
 | `follow`   | the scroll zone and the word wrapping of the live demos, against a model |
 | `command`  | the command loop against a model; its events are functions given in advance |

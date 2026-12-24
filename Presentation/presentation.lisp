@@ -44,8 +44,7 @@
 (defun event-gesture (event translator)
   (let ((name (clim3:translator-gesture translator)))
     (if (eq name t)
-	(find-if (lambda (name) (gesture-matches-p event name))
-		 (mapcar #'first *gestures*))
+	(first (clim3:event-gestures event))
 	name)))
 
 (defmethod clim3:handle-event

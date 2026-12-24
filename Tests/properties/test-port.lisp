@@ -5,7 +5,12 @@
 
 (defclass test-port (clim3-framebuffer:framebuffer-port)
   ((presents :initform '() :accessor test-port-presents)
-   (problems :initform '() :accessor test-port-problems)))
+   (problems :initform '() :accessor test-port-problems)
+   ;; The arguments of SET-CURSOR, newest first.
+   (cursors :initform '() :accessor test-port-cursors)))
+
+(defmethod clim3-ext:set-cursor ((port test-port) window cursor)
+  (push (list window cursor) (test-port-cursors port)))
 
 (defclass test-entry (clim3-framebuffer:zone-entry)
   ((alive :initform nil :accessor test-entry-alive)))

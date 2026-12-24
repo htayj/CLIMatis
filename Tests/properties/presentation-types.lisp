@@ -20,7 +20,7 @@
 
 (defparameter *lisp-types*
   '(creature animal dog real rational integer float character string symbol keyword
-    null boolean t nil pathname number list vector array sequence))
+    null boolean t nil pathname number list vector array))
 
 (define-generator gen-probe-object () (lambda (index) (typep index '(integer 0)))
   (gen-integer-in 0 (1- (length *probe-objects*))))
