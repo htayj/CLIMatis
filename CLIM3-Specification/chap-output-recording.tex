@@ -28,7 +28,7 @@ automatically.
 \section{Incremental redisplay}
 
 Applications can be written with various degrees of performance in
-mind.  A very basic application may simply clear the application pane
+mind.\mfigIncrementalTiers{}  A very basic application may simply clear the application pane
 and traverse the entire application data structure at the end of each
 iteration of the command loop and generate fresh output for its entire
 data structure.  For instance, a text-editor application might have a
@@ -57,7 +57,7 @@ traversal of the paragraph being necessary.  The time spent by the
 application is thus linear in the number of top-level data-structure
 elements (paragraphs) in most cases.  
 
-A more compound application will manipulate the hierarchy of zones
+A more complex application will manipulate the hierarchy of zones
 explicitly.  For instance, a word-processor application might have a
 data structure consisting of chapters, sections, paragraphs, words,
 and characters.  A complicated incremental page-layout algorithm might
@@ -68,7 +68,7 @@ needs to maintain a copy of the resulting data structure and only
 update it when necessary.  An application of this degree of complexity
 would simply map each element of the resulting data structure (pages,
 paragraphs, lines, words) to a \clim{} zone.  At each iteration of
-the command loop, such an application can still take care of the
+the command loop, such an application can still take advantage of the
 capability of \clim{} to compare two data structures, by generating a
 new hierarchy each time around the command loop.  Most of the
 top-level zones (corresponding to pages) will be the same, and

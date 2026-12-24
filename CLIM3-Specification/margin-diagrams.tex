@@ -1,0 +1,1366 @@
+% ============================================================================
+% CLIM 3 / CLIMatis Specification — Marginal Diagrams & Figures
+% Tufte-style marginalia crafted with TikZ to illuminate core protocols.
+% Maintained by Antigravity (spec editor & annotator).
+% ============================================================================
+
+\usepackage[dvipsnames,svgnames]{xcolor}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{microtype}
+\usepackage{tikz}
+\usetikzlibrary{
+  arrows.meta,
+  positioning,
+  calc,
+  shapes.geometric,
+  patterns,
+  fit,
+  backgrounds,
+  decorations.pathmorphing
+}
+
+% --- Scholarly Technical Palette ---
+\definecolor{clInk}{HTML}{1F2933}
+\definecolor{clMuted}{HTML}{52606D}
+\definecolor{clRule}{HTML}{CBD2D9}
+\definecolor{clBlue}{HTML}{1D4E89}
+\definecolor{clBlueBg}{HTML}{EDF4FA}
+\definecolor{clAmber}{HTML}{B45309}
+\definecolor{clAmberBg}{HTML}{FEF6E4}
+\definecolor{clSage}{HTML}{2D6A4F}
+\definecolor{clSageBg}{HTML}{EBF6F0}
+\definecolor{clRed}{HTML}{9B2226}
+\definecolor{clRedBg}{HTML}{FDEEEE}
+\definecolor{clPurple}{HTML}{5B3E96}
+\definecolor{clPurpleBg}{HTML}{F3EFFA}
+\definecolor{clPaper}{HTML}{FAFBFD}
+
+% --- Margin Figure Counter & Styling ---
+\newcounter{marginfig}[chapter]
+\renewcommand{\themarginfig}{\thechapter.\arabic{marginfig}}
+\setlength{\marginparpush}{12pt}
+
+% Auto-fit box: never exceeds marginparwidth, preserves natural font size if smaller
+\newsavebox{\mfigbox}
+\newcommand{\fitmargin}[1]{%
+  \sbox{\mfigbox}{#1}%
+  \ifdim\wd\mfigbox>\linewidth
+    \resizebox{\linewidth}{!}{\usebox{\mfigbox}}%
+  \else
+    \usebox{\mfigbox}%
+  \fi
+}
+
+% \marginfig[vshift]{Title}{Caption}{TikZ body}
+\newcommand{\marginfig}[4][0pt]{%
+  \marginpar{%
+    \vspace*{#1}%
+    \refstepcounter{marginfig}%
+    \begingroup
+    \setlength{\parskip}{0pt}%
+    \setlength{\parindent}{0pt}%
+    \raggedright
+    {\color{clBlue!55}\hrule height 0.7pt}\vspace{3.5pt}%
+    {\sffamily\scriptsize\bfseries\color{clBlue}Fig.~\themarginfig\enskip}%
+    {\sffamily\scriptsize\bfseries\color{clInk}#2}\par\vspace{4.5pt}%
+    \centering
+    \fitmargin{#4}\par\vspace{4pt}%
+    \raggedright
+    {\sffamily\fontsize{6.8}{8.4}\selectfont\color{clMuted}#3}\par\vspace{3pt}%
+    {\color{clRule}\hrule height 0.4pt}%
+    \endgroup
+  }%
+}
+
+% --- Shared TikZ Styles ---
+\tikzset{
+  >=Stealth,
+  every picture/.style={line cap=round, line join=round},
+  mnode/.style={
+    draw=clBlue, fill=clBlueBg, rounded corners=2pt,
+    font=\sffamily\scriptsize, text=clInk,
+    inner sep=3pt, align=center, line width=0.6pt
+  },
+  mcode/.style={
+    draw=clBlue!80, fill=clBlueBg, rounded corners=2pt,
+    font=\ttfamily\fontsize{6.3}{7.3}\selectfont, text=clInk,
+    inner sep=2.4pt, align=center, line width=0.55pt
+  },
+  mwarm/.style={
+    draw=clAmber, fill=clAmberBg, rounded corners=2pt,
+    font=\sffamily\scriptsize, text=clInk,
+    inner sep=3pt, align=center, line width=0.6pt
+  },
+  msage/.style={
+    draw=clSage, fill=clSageBg, rounded corners=2pt,
+    font=\sffamily\scriptsize, text=clInk,
+    inner sep=3pt, align=center, line width=0.6pt
+  },
+  mred/.style={
+    draw=clRed, fill=clRedBg, rounded corners=2pt,
+    font=\sffamily\scriptsize, text=clInk,
+    inner sep=3pt, align=center, line width=0.6pt
+  },
+  mpurp/.style={
+    draw=clPurple, fill=clPurpleBg, rounded corners=2pt,
+    font=\sffamily\scriptsize, text=clInk,
+    inner sep=3pt, align=center, line width=0.6pt
+  },
+  mplain/.style={
+    draw=clRule, fill=clPaper, rounded corners=2pt,
+    font=\sffamily\scriptsize, text=clInk,
+    inner sep=3pt, align=center, line width=0.5pt
+  },
+  marr/.style={->, draw=clInk!80, line width=0.65pt},
+  marrb/.style={->, draw=clBlue, line width=0.7pt},
+  marrw/.style={->, draw=clAmber, line width=0.7pt},
+  marrs/.style={->, draw=clSage, line width=0.7pt},
+  marrd/.style={->, draw=clMuted, dashed, line width=0.6pt},
+  mlbl/.style={font=\sffamily\fontsize{6}{7}\selectfont, text=clMuted, align=center},
+  spring/.style={
+    decorate,
+    decoration={zigzag, segment length=3.2pt, amplitude=1.6pt},
+    draw=clSage, line width=0.7pt
+  },
+}
+
+% ============================================================================
+% CHAPTER 1: INTRODUCTION
+% ============================================================================
+
+\newcommand{\mfigIntroUnification}[1][0pt]{%
+\marginfig[#1]{CLIM II $\to$ CLIM 3 Unification}{%
+  CLIM 3 collapses CLIM II's three separate concepts
+  (\emph{sheet}, \emph{output record}, and \emph{design}) into a single
+  uniform \textbf{zone} tree realized by a backend onto an opaque pixel canvas.}{%
+\begin{tikzpicture}[scale=0.98]
+  \node[mlbl, font=\sffamily\scriptsize\bfseries, text=clMuted] at (1.55, 3.05) {CLIM II (three concepts)};
+  \node[mplain, minimum width=1.45cm] (sh) at (0.0, 2.45) {Sheet};
+  \node[mplain, minimum width=1.55cm] (or) at (1.6, 2.45) {Output\\Record};
+  \node[mplain, minimum width=1.45cm] (ds) at (3.2, 2.45) {Design};
+
+  \node[mnode, minimum width=3.8cm, line width=0.9pt, font=\sffamily\scriptsize\bfseries] (z) at (1.6, 1.3)
+    {Unified \textbf{Zone} Hierarchy\\{\fontsize{6}{7}\selectfont\mdseries (geometry + graphics + input)}};
+  \draw[marrb] (sh.south) -- ($(z.north)+(-1.1,0)$);
+  \draw[marrb] (or.south) -- (z.north);
+  \draw[marrb] (ds.south) -- ($(z.north)+(1.1,0)$);
+
+  \node[mwarm, minimum width=3.8cm] (be) at (1.6, 0.28)
+    {Port / Backend {\fontsize{6}{7}\selectfont(realizes zones)}};
+  \node[draw=clInk, fill=clInk!8, rounded corners=1.5pt, minimum width=3.8cm,
+        font=\sffamily\fontsize{6.5}{7.5}\selectfont, inner sep=2.5pt] (cv) at (1.6, -0.52)
+    {Opaque Pixel Canvas (integer coords)};
+  \draw[marr] (z.south) -- (be.north);
+  \draw[marr] (be.south) -- (cv.north);
+\end{tikzpicture}%
+}}
+
+% ============================================================================
+% CHAPTER 2: PACKAGES
+% ============================================================================
+
+\newcommand{\mfigPackages}[1][0pt]{%
+\marginfig[#1]{Stratified Package Layers}{%
+  Unprefixed names in this document live in \texttt{clim3}. Applications use
+  explicit prefixes (\texttt{clim3:vbox}, \texttt{clim3-text:text}) instead of
+  \texttt{:use}, cleanly isolating app, gadget, extension, and sprawl APIs.}{%
+\begin{tikzpicture}[scale=0.95]
+  \node[msage, minimum width=5.4cm, minimum height=0.58cm] (app) at (0, 2.45)
+    {\textbf{Application Code} \quad {\ttfamily\fontsize{5.8}{6.8}\selectfont(clim3:vbox ...)}};
+  \node[mnode, minimum width=5.4cm, minimum height=0.58cm] (gad) at (0, 1.72)
+    {\texttt{clim3-gadgets} $\vert$ \texttt{clim3-text} \quad {\fontsize{5.6}{6.5}\selectfont UI \& text}};
+  \node[mnode, fill=clBlue!14, minimum width=5.4cm, minimum height=0.58cm] (core) at (0, 0.99)
+    {\texttt{clim3} \quad {\fontsize{5.6}{6.5}\selectfont standard zones, handlers, commands}};
+  \node[mwarm, minimum width=5.4cm, minimum height=0.58cm] (ext) at (0, 0.26)
+    {\texttt{clim3-ext} $\vert$ \texttt{clim3-sprawl} \quad {\fontsize{5.6}{6.5}\selectfont protocols}};
+  \node[mplain, minimum width=5.4cm, minimum height=0.50cm] (int) at (0, -0.44)
+    {\textit{Internal \& backend packages} {\fontsize{5.6}{6.5}\selectfont(hidden)}};
+
+  \draw[marrs] ($(app.south)+(-0.8,0)$) -- ($(gad.north)+(-0.8,0)$);
+  \draw[marrb] (app.west) -- ++(-0.26,0) |- (core.west);
+  \draw[marrw, dashed] (app.east) -- ++(0.28,0) |- node[pos=0.25, right, mlbl, align=left, text=clAmber] {custom\\zones} (ext.east);
+\end{tikzpicture}%
+}}
+
+% ============================================================================
+% CHAPTER 3: COLORS, TEXT STYLES & CONNECTING
+% ============================================================================
+
+\newcommand{\mfigColorTextStyle}[1][0pt]{%
+\marginfig[#1]{Immutable Color, Pixel \& Text Style}{%
+  Colors, pixels, and text styles are immutable value objects. Only
+  \texttt{:camfer} (\texttt{:sans :roman}) is built in; \texttt{:free} and
+  \texttt{:ubuntu} load host TrueType fonts.}{%
+\begin{tikzpicture}[scale=0.90]
+  % Color + Pixel row
+  \node[mnode, text width=2.45cm, align=left, font=\sffamily\fontsize{5.5}{6.7}\selectfont] (col)
+    {\textbf{\texttt{color}} (immutable)\\
+     \texttt{red, green, blue} $\in [0,1]$\\
+     \texttt{find-color} / \texttt{name-color}};
+  \node[mpurp, text width=2.35cm, align=left, font=\sffamily\fontsize{5.5}{6.7}\selectfont, right=0.32cm of col] (pix)
+    {\textbf{\texttt{pixel}} (for \texttt{image})\\
+     \texttt{color} + \texttt{opacity} $\in [0,1]$\\
+     {\fontsize{5.1}{6}\selectfont(2D array $\to$ compose-over)}};
+  \draw[marrb] (col.east) -- (pix.west);
+
+  % Text Style box
+  \node[mwarm, text width=5.25cm, align=left, font=\sffamily\fontsize{5.5}{6.8}\selectfont, below=0.30cm of col.south west, anchor=north west] (ts)
+    {\textbf{\texttt{text-style}} \quad \texttt{(foundry family face size)}\\
+     \texttt{:camfer} (built-in): \texttt{:sans} + \texttt{:roman} only\\
+     \texttt{:free} (TTF): \texttt{:fixed}/\texttt{:sans} (\texttt{:oblique}), \texttt{:serif} (\texttt{:italic})\\
+     \texttt{:ubuntu} (TTF): \texttt{:fixed}/\texttt{:sans} (\texttt{:roman}, \texttt{:bold}, \texttt{:oblique})};
+\end{tikzpicture}%
+}}
+
+\newcommand{\mfigPortConnectLoop}[1][0pt]{%
+\marginfig[#1]{Connecting to a Port \& Event Loop}{%
+  \texttt{connect} attaches a root zone as a top-level window (setting the
+  port as \texttt{parent} and \texttt{client}). Applications bind
+  \texttt{*port*} around \texttt{event-loop}, which updates dirty windows and
+  exits only via a non-local transfer.}{%
+\begin{tikzpicture}[scale=0.94]
+  \node[mnode, minimum width=4.8cm] (p) at (2.5, 2.95)
+    {\texttt{(let ((*port* (make-port ...))) ...)}};
+  \node[msage, minimum width=4.8cm] (c) at (2.5, 2.08)
+    {\texttt{(connect root-zone port)}\\{\fontsize{5.5}{6.4}\selectfont sets \texttt{parent}/\texttt{client} $\to$ opens top-level window}};
+
+  % Event loop cycle
+  \node[mwarm, minimum width=2.1cm, font=\sffamily\fontsize{5.7}{6.6}\selectfont] (w) at (1.20, 0.95)
+    {Wait for\\server event};
+  \node[mwarm, minimum width=2.1cm, font=\sffamily\fontsize{5.7}{6.6}\selectfont] (h) at (3.85, 0.95)
+    {Dispatch to\\handler / zone};
+  \node[mnode, minimum width=3.8cm, font=\sffamily\fontsize{5.7}{6.6}\selectfont] (r) at (2.52, -0.05)
+    {Update dirty windows (layout + paint)};
+
+  \draw[marr] (p) -- (c);
+  \draw[marr] ($(c.south)+(-1.3,0)$) -- (w.north);
+  \draw[marrw] (w.east) -- (h.west);
+  \draw[marrw] (h.south) -- (h.south |- r.north);
+  \draw[marrb] (r.west) -- ++(-0.42,0) |- (w.west);
+
+  \node[mlbl, text=clRed] at (2.5, -0.58) {exits via non-local transfer (\texttt{throw}, \texttt{return-from}, \texttt{abort})};
+\end{tikzpicture}%
+}}
+
+% ============================================================================
+% CHAPTER 4: ZONES
+% ============================================================================
+
+\newcommand{\mfigZoneCoords}[1][0pt]{%
+\marginfig[#1]{Zone Coords, Clipping \& Depth}{%
+  Each zone has an infinite local drawing plane rooted at its upper-left
+  $(0,0)$, positioned at integer $(hpos, vpos)$ relative to its parent.
+  Parent bounds strictly clip children; siblings composite via
+  \emph{compose-over} in decreasing depth order (back-to-front).}{%
+\begin{tikzpicture}[scale=0.95]
+  \draw[draw=clBlue, fill=clBlueBg!65, line width=0.9pt] (0,0) rectangle (4.5, 2.75);
+  \fill[clBlue] (0,2.75) circle (1.6pt);
+  \node[anchor=south west, font=\sffamily\fontsize{6.2}{7}\selectfont\bfseries, text=clBlue] at (0.02, 2.77) {Parent $(0,0)$};
+
+  \draw[draw=clSage, fill=clSageBg, line width=0.65pt] (0.95, 0.55) rectangle (3.05, 2.02);
+  \node[font=\sffamily\fontsize{6.2}{7}\selectfont, text=clSage, align=left, anchor=north west] at (1.02, 1.98) {Child A\\{\fontsize{5.5}{6.3}\selectfont depth = 2 (back)}};
+
+  \begin{scope}
+    \clip (0,0) rectangle (4.5, 2.75);
+    \draw[draw=clAmber, fill=clAmberBg, fill opacity=0.92, line width=0.75pt] (2.25, 0.22) rectangle (5.25, 1.40);
+  \end{scope}
+  \draw[draw=clRed, dashed, fill=clRedBg, fill opacity=0.45, line width=0.6pt] (4.5, 0.22) rectangle (5.25, 1.40);
+  \node[font=\sffamily\fontsize{6}{7}\selectfont, text=clAmber!90!black, align=left, anchor=north west] at (2.32, 1.35) {Child B\\{\fontsize{5.5}{6.3}\selectfont depth = 1 (front)}};
+  \node[font=\sffamily\fontsize{5.5}{6.5}\selectfont, text=clRed, align=center] at (4.88, 0.81) {clipped\\out};
+
+  \draw[<->, clInk!75, line width=0.5pt] (0, 2.50) -- node[below, mlbl, text=clInk, inner sep=1.2pt] {$hpos$} (0.95, 2.50);
+  \draw[<->, clInk!75, line width=0.5pt] (1.15, 2.75) -- node[right, mlbl, text=clInk, inner sep=1.5pt] {$vpos$} (1.15, 2.02);
+
+  \draw[marrb] (0.2, -0.35) -- (4.3, -0.35);
+  \node[mlbl, anchor=west] at (0.2, -0.58) {draw order: decreasing depth (A then B)};
+\end{tikzpicture}%
+}}
+
+\newcommand{\mfigAtomicCompound}[1][0pt]{%
+\marginfig[#1]{Atomic vs.\ Compound \& Backends}{%
+  A zone tree mixes \textbf{compound} containers (lists, vectors, 2D arrays,
+  trees) with \textbf{atomic} leaves (graphics or \texttt{input}). Backends
+  realize the tree as nested native windows or a single canvas.}{%
+\begin{tikzpicture}[scale=0.95]
+  \node[mnode, font=\sffamily\scriptsize\bfseries] (root) at (2.4, 2.55) {Compound Root};
+  \node[mnode] (c1) at (1.1, 1.65) {Compound\\(vbox)};
+  \node[mwarm] (a3) at (3.65, 1.65) {Atomic\\(\texttt{input}/\texttt{motion})};
+  \node[msage] (a1) at (0.35, 0.7) {Graphic\\(opaque)};
+  \node[msage] (a2) at (1.85, 0.7) {Graphic\\(text)};
+
+  \draw[marr] (root) -- (c1);
+  \draw[marr] (root) -- (a3);
+  \draw[marr] (c1) -- (a1);
+  \draw[marr] (c1) -- (a2);
+
+  \draw[clRule, dashed] (-0.3, 0.12) -- (4.9, 0.12);
+  \node[mlbl, fill=white, inner sep=1.5pt] at (2.3, 0.12) {Backend Realization};
+
+  \node[mplain, align=left, font=\sffamily\fontsize{5.8}{7}\selectfont] (x11) at (1.0, -0.55)
+    {\textbf{Nested-window}\\(e.g.\ X11 subwindows)};
+  \node[mplain, align=left, font=\sffamily\fontsize{5.8}{7}\selectfont] (one) at (3.7, -0.55)
+    {\textbf{Single-window}\\(top zone $\to$ 1 canvas)};
+\end{tikzpicture}%
+}}
+
+\newcommand{\mfigGraphicZones}[1][0pt]{%
+\marginfig[#1]{Graphic Zone Hierarchy \& Compositing}{%
+  All graphic zones are \textbf{immutable} leaves. \texttt{clim3-text:text}
+  also subclasses \texttt{monochrome} with port-dependent rigid sprawls
+  ($w = \textrm{text-width},\; h = \textrm{asc}+\textrm{desc}+1$), invalidated
+  when disconnected.}{%
+\begin{tikzpicture}[scale=0.93]
+  % Class tree
+  \node[mcode] (mono) at (2.15, 3.05) {monochrome {\fontsize{5.4}{6}\selectfont(:color)}};
+  \node[mcode] (opq) at (0.35, 2.22) {opaque};
+  \node[mcode] (msk) at (1.58, 2.22) {masked};
+  \node[mcode] (trn) at (3.08, 2.22) {translucent};
+  \node[mcode, fill=clAmberBg, draw=clAmber] (txt) at (4.55, 2.22) {text};
+  \node[mcode, fill=clPaper] (lgt) at (2.45, 1.48) {lighten};
+  \node[mcode, fill=clInk!12] (drk) at (3.72, 1.48) {darken};
+  \node[mcode, draw=clSage, fill=clSageBg] (img) at (4.78, 3.05) {image};
+
+  \draw[marr] (mono) -- (opq);
+  \draw[marr] (mono) -- (msk);
+  \draw[marr] (mono) -- (trn);
+  \draw[marr] (mono) -- (txt);
+  \draw[marr] (trn) -- (lgt);
+  \draw[marr] (trn) -- (drk);
+
+  % Visual swatches
+  \begin{scope}[shift={(0.0, 0.0)}]
+    \fill[clAmber!45] (0,0) rectangle (0.95, 0.85);
+    \fill[clBlue] (0.25, 0.15) rectangle (0.88, 0.72);
+    \draw[clInk!60] (0,0) rectangle (0.95, 0.85);
+    \node[mlbl, anchor=north] at (0.48, -0.04) {opaque};
+  \end{scope}
+
+  \begin{scope}[shift={(1.3, 0.0)}]
+    \fill[clBlue!65] (0,0) rectangle (0.95, 0.85);
+    \fill[white, fill opacity=0.45] (0.05, 0.44) rectangle (0.90, 0.80);
+    \fill[black, fill opacity=0.40] (0.05, 0.05) rectangle (0.90, 0.41);
+    \draw[clInk!60] (0,0) rectangle (0.95, 0.85);
+    \node[font=\sffamily\fontsize{5}{5.5}\selectfont, text=clInk] at (0.48, 0.62) {lighten};
+    \node[font=\sffamily\fontsize{5}{5.5}\selectfont, text=white] at (0.48, 0.23) {darken};
+    \node[mlbl, anchor=north] at (0.48, -0.04) {translucent};
+  \end{scope}
+
+  \begin{scope}[shift={(2.6, 0.0)}]
+    \fill[clAmber!25] (0,0) rectangle (0.95, 0.85);
+    \fill[clBlue, fill opacity=0.85] (0.15, 0.15) -- (0.8, 0.15) -- (0.48, 0.75) -- cycle;
+    \draw[clInk!60] (0,0) rectangle (0.95, 0.85);
+    \node[mlbl, anchor=north] at (0.48, -0.04) {masked ($\alpha$)};
+  \end{scope}
+
+  \begin{scope}[shift={(3.9, 0.0)}]
+    \draw[clBlue, dashed, fill=clPaper] (0,0) rectangle (1.42, 0.85);
+    \fill[clSage!45] (0, 0.32) rectangle (0.80, 0.85);
+    \draw[clSage, line width=0.6pt] (0, 0.32) rectangle (0.80, 0.85);
+    \node[font=\sffamily\fontsize{5}{5.5}\selectfont, text=clInk] at (0.40, 0.58) {array};
+    \node[font=\sffamily\fontsize{4.6}{5.2}\selectfont, text=clMuted] at (0.72, 0.16) {transparent};
+    \node[mlbl, anchor=north] at (0.71, -0.04) {zone $>$ mask};
+  \end{scope}
+\end{tikzpicture}%
+}}
+
+\newcommand{\mfigWrapImmutability}[1][0pt]{%
+\marginfig[#1]{Immutability \& \texttt{wrap} Swapping}{%
+  Because graphic zones are immutable, CLIM 3 detects unchanged leaves in
+  $O(1)$ using \texttt{eq}. To recolor a background, keep a mutable
+  \texttt{wrap} placeholder and replace its child with a new \texttt{opaque}
+  zone.}{%
+\begin{tikzpicture}[scale=0.95]
+  \node[mlbl, font=\sffamily\scriptsize\bfseries] at (0.95, 2.15) {Before};
+  \node[mcode] (g1) at (0.95, 1.55) {gadget};
+  \node[mwarm, font=\ttfamily\scriptsize] (w1) at (0.95, 0.85) {wrap};
+  \node[draw=clBlue, fill=clBlue!30, rounded corners=2pt, font=\ttfamily\fontsize{6}{7}\selectfont, inner sep=2.5pt] (o1) at (0.95, 0.1) {(opaque blue)};
+  \draw[marr] (g1) -- (w1);
+  \draw[marr] (w1) -- (o1);
+
+  \draw[marrw, line width=0.9pt] (2.05, 0.85) -- node[above, mlbl, text=clAmber] {replace} node[below, mlbl, text=clAmber] {child} (3.25, 0.85);
+
+  \node[mlbl, font=\sffamily\scriptsize\bfseries] at (4.35, 2.15) {After};
+  \node[mcode] (g2) at (4.35, 1.55) {gadget};
+  \node[mwarm, font=\ttfamily\scriptsize] (w2) at (4.35, 0.85) {wrap {\fontsize{5.5}{6}\selectfont(same)}};
+  \node[draw=clAmber, fill=clAmber!35, rounded corners=2pt, font=\ttfamily\fontsize{6}{7}\selectfont, inner sep=2.5pt] (o2) at (4.35, 0.1) {(opaque gold)};
+  \draw[marr] (g2) -- (w2);
+  \draw[marr] (w2) -- (o2);
+
+  \node[mlbl] at (2.65, -0.45) {\texttt{(eq old new)} $\Rightarrow$ \texttt{NIL} $\Rightarrow$ repaint};
+\end{tikzpicture}%
+}}
+
+\newcommand{\mfigElasticityMatrix}[1][0pt]{%
+\marginfig[#1]{Single-Child Sprawl Modifiers}{%
+  \texttt{sponge} zones impose $[0,0,\infty]$; \texttt{frame} zones impose an
+  explicit $[m,p,M]$ range; \texttt{brick} is the rigid special case
+  $[k,k,k]$ of \texttt{frame}. Directional variants copy the child on the
+  other axis (or default to elastic if childless).}{%
+\begin{tikzpicture}[scale=0.93]
+  \node[mlbl, font=\sffamily\fontsize{6}{7}\selectfont\bfseries] at (0.7, 3.05) {Zone};
+  \node[mlbl, font=\sffamily\fontsize{6}{7}\selectfont\bfseries] at (2.55, 3.05) {H-sprawl};
+  \node[mlbl, font=\sffamily\fontsize{6}{7}\selectfont\bfseries] at (4.55, 3.05) {V-sprawl};
+  \draw[clRule] (-0.1, 2.88) -- (5.5, 2.88);
+
+  \node[font=\ttfamily\fontsize{6.3}{7}\selectfont, anchor=west] at (0, 2.58) {wrap};
+  \node[mlbl, text=clBlue] at (2.55, 2.58) {child H / $\infty$};
+  \node[mlbl, text=clBlue] at (4.55, 2.58) {child V / $\infty$};
+
+  \node[font=\ttfamily\fontsize{6.3}{7}\selectfont, anchor=west] at (0, 2.18) {sponge};
+  \draw[spring] (1.75, 2.18) -- (3.35, 2.18);
+  \draw[spring] (3.75, 2.18) -- (5.35, 2.18);
+
+  \node[font=\ttfamily\fontsize{6.3}{7}\selectfont, anchor=west] at (0, 1.78) {hsponge};
+  \draw[spring] (1.75, 1.78) -- (3.35, 1.78);
+  \node[mlbl, text=clBlue] at (4.55, 1.78) {child V / $\infty$};
+
+  \node[font=\ttfamily\fontsize{6.3}{7}\selectfont, anchor=west] at (0, 1.38) {vsponge};
+  \node[mlbl, text=clBlue] at (2.55, 1.38) {child H / $\infty$};
+  \draw[spring] (3.75, 1.38) -- (5.35, 1.38);
+
+  \draw[clRule!70, dashed] (-0.1, 1.15) -- (5.5, 1.15);
+
+  \node[font=\ttfamily\fontsize{6.3}{7}\selectfont, anchor=west] at (0, 0.88) {frame};
+  \draw[fill=clPurpleBg, draw=clPurple, line width=0.65pt] (1.85, 0.76) rectangle (3.25, 1.00);
+  \node[font=\sffamily\fontsize{5.2}{6}\selectfont, text=clPurple] at (2.55, 0.88) {$[m_w, w, M_w]$};
+  \draw[fill=clPurpleBg, draw=clPurple, line width=0.65pt] (3.85, 0.76) rectangle (5.25, 1.00);
+  \node[font=\sffamily\fontsize{5.2}{6}\selectfont, text=clPurple] at (4.55, 0.88) {$[m_h, h, M_h]$};
+
+  \node[font=\ttfamily\fontsize{6.3}{7}\selectfont, anchor=west] at (0, 0.48) {hframe};
+  \draw[fill=clPurpleBg, draw=clPurple, line width=0.65pt] (1.85, 0.36) rectangle (3.25, 0.60);
+  \node[font=\sffamily\fontsize{5.2}{6}\selectfont, text=clPurple] at (2.55, 0.48) {$[m_w, w, M_w]$};
+  \node[mlbl, text=clBlue] at (4.55, 0.48) {child V / $\infty$};
+
+  \node[font=\ttfamily\fontsize{6.3}{7}\selectfont, anchor=west] at (0, 0.08) {vframe};
+  \node[mlbl, text=clBlue] at (2.55, 0.08) {child H / $\infty$};
+  \draw[fill=clPurpleBg, draw=clPurple, line width=0.65pt] (3.85, -0.04) rectangle (5.25, 0.20);
+  \node[font=\sffamily\fontsize{5.2}{6}\selectfont, text=clPurple] at (4.55, 0.08) {$[m_h, h, M_h]$};
+
+  \draw[clRule!70, dashed] (-0.1, -0.15) -- (5.5, -0.15);
+
+  \node[font=\ttfamily\fontsize{6.3}{7}\selectfont, anchor=west] at (0, -0.42) {brick};
+  \draw[fill=clAmberBg, draw=clAmber, line width=0.7pt] (1.95, -0.54) rectangle (3.15, -0.30);
+  \node[font=\sffamily\fontsize{5.4}{6}\selectfont, text=clAmber] at (2.55, -0.42) {fixed $w$};
+  \draw[fill=clAmberBg, draw=clAmber, line width=0.7pt] (3.95, -0.54) rectangle (5.15, -0.30);
+  \node[font=\sffamily\fontsize{5.4}{6}\selectfont, text=clAmber] at (4.55, -0.42) {fixed $h$};
+
+  \node[font=\ttfamily\fontsize{6.3}{7}\selectfont, anchor=west] at (0, -0.82) {h/vbrick};
+  \node[mlbl, anchor=west, text=clAmber] at (1.72, -0.82) {rigid on one axis, child / $\infty$ on other};
+\end{tikzpicture}%
+}}
+
+\newcommand{\mfigBoxLayout}[1][0pt]{%
+\marginfig[#1]{\texttt{vbox} vs.\ \texttt{hbox} Layout}{%
+  Boxes combine children in \textbf{series} along their primary axis
+  (distributing imposed space) and in \textbf{parallel} along their cross
+  axis (imposing full cross size on every child).}{%
+\begin{tikzpicture}[scale=0.95]
+  \node[font=\ttfamily\scriptsize\bfseries, text=clBlue] at (1.15, 2.5) {vbox};
+  \draw[draw=clBlue, fill=clBlueBg!40, line width=0.8pt] (0.2, 0.2) rectangle (2.1, 2.25);
+  \draw[draw=clInk!70, fill=white] (0.32, 1.62) rectangle (1.98, 2.13);
+  \draw[draw=clInk!70, fill=clSageBg] (0.32, 0.92) rectangle (1.98, 1.54);
+  \draw[draw=clInk!70, fill=white] (0.32, 0.32) rectangle (1.98, 0.84);
+  \node[mlbl, text=clInk] at (1.15, 1.88) {child 1};
+  \node[mlbl, text=clSage] at (1.15, 1.23) {child 2};
+  \node[mlbl, text=clInk] at (1.15, 0.58) {child 3};
+
+  \draw[<->, clAmber, line width=0.65pt] (0.04, 0.2) -- node[left, font=\sffamily\fontsize{5.5}{6}\selectfont, text=clAmber, rotate=90, anchor=south] {V: series} (0.04, 2.25);
+  \draw[<->, clBlue, line width=0.65pt] (0.2, 0.02) -- node[below, font=\sffamily\fontsize{5.5}{6}\selectfont, text=clBlue] {H: parallel} (2.1, 0.02);
+
+  \node[font=\ttfamily\scriptsize\bfseries, text=clBlue] at (4.25, 2.5) {hbox};
+  \draw[draw=clBlue, fill=clBlueBg!40, line width=0.8pt] (2.95, 0.55) rectangle (5.55, 2.0);
+  \draw[draw=clInk!70, fill=white] (3.06, 0.67) rectangle (3.78, 1.88);
+  \draw[draw=clInk!70, fill=clSageBg] (3.86, 0.67) rectangle (4.70, 1.88);
+  \draw[draw=clInk!70, fill=white] (4.78, 0.67) rectangle (5.44, 1.88);
+  \node[mlbl, text=clInk] at (3.42, 1.28) {$c_1$};
+  \node[mlbl, text=clSage] at (4.28, 1.28) {$c_2$};
+  \node[mlbl, text=clInk] at (5.11, 1.28) {$c_3$};
+
+  \draw[<->, clAmber, line width=0.65pt] (2.95, 0.36) -- node[below, font=\sffamily\fontsize{5.5}{6}\selectfont, text=clAmber] {H: series} (5.55, 0.36);
+  \draw[<->, clBlue, line width=0.65pt] (2.78, 0.55) -- node[left, font=\sffamily\fontsize{5.5}{6}\selectfont, text=clBlue, rotate=90, anchor=south] {V: parallel} (2.78, 2.0);
+\end{tikzpicture}%
+}}
+
+\newcommand{\mfigVtree}[1][0pt]{%
+\marginfig[#1]{\texttt{vtree}: Balanced 2-3 Tree \& Sizing}{%
+  \texttt{vtree} stores lines in a balanced 2-3 tree of internal nodes
+  (\texttt{v2-node}/\texttt{v3-node} $\to$ \texttt{leaf} wrapper $\to$ user
+  child at \texttt{vpos = 0}). H-sprawl takes componentwise \texttt{max};
+  children keep natural sizes and overflow is clipped.}{%
+\begin{tikzpicture}[scale=0.90]
+  \node[mnode, inner sep=2pt] (r) at (1.35, 2.55) {vtree};
+  \node[mplain, inner sep=1.6pt, font=\sffamily\fontsize{5.3}{6}\selectfont] (i1) at (0.65, 1.90) {2/3-node};
+  \node[mplain, inner sep=1.6pt, font=\sffamily\fontsize{5.3}{6}\selectfont] (i2) at (2.05, 1.90) {2/3-node};
+  \node[mwarm, inner sep=1.4pt, font=\sffamily\fontsize{5.0}{5.8}\selectfont] (f0) at (0.22, 1.25) {leaf};
+  \node[mwarm, inner sep=1.4pt, font=\sffamily\fontsize{5.0}{5.8}\selectfont] (f1) at (0.98, 1.25) {leaf};
+  \node[mwarm, inner sep=1.4pt, font=\sffamily\fontsize{5.0}{5.8}\selectfont] (f2) at (1.72, 1.25) {leaf};
+  \node[mwarm, inner sep=1.4pt, font=\sffamily\fontsize{5.0}{5.8}\selectfont] (f3) at (2.48, 1.25) {leaf};
+  \node[msage, inner sep=1.6pt, font=\sffamily\fontsize{5.2}{6}\selectfont] (l0) at (0.22, 0.65) {$L_0$};
+  \node[msage, inner sep=1.6pt, font=\sffamily\fontsize{5.2}{6}\selectfont] (l1) at (0.98, 0.65) {$L_1$};
+  \node[msage, inner sep=1.6pt, font=\sffamily\fontsize{5.2}{6}\selectfont] (l2) at (1.72, 0.65) {$L_2$};
+  \node[msage, inner sep=1.6pt, font=\sffamily\fontsize{5.2}{6}\selectfont] (l3) at (2.48, 0.65) {$L_3$};
+  \draw[marr] (r) -- (i1); \draw[marr] (r) -- (i2);
+  \draw[marr] (i1) -- (f0); \draw[marr] (i1) -- (f1);
+  \draw[marr] (i2) -- (f2); \draw[marr] (i2) -- (f3);
+  \draw[marr] (f0) -- (l0); \draw[marr] (f1) -- (l1);
+  \draw[marr] (f2) -- (l2); \draw[marr] (f3) -- (l3);
+  \node[mlbl] at (1.35, 0.08) {\texttt{vpos} of $L_i$ is 0 (rel.\ to \texttt{leaf})};
+
+  \draw[draw=clBlue, fill=clPaper, line width=0.8pt] (3.25, 0.50) rectangle (5.45, 2.50);
+  \node[mlbl, text=clBlue, anchor=south] at (4.35, 2.52) {imposed size};
+  \draw[fill=clSageBg, draw=clSage] (3.28, 2.07) rectangle (4.75, 2.47);
+  \node[font=\sffamily\fontsize{5.5}{6}\selectfont] at (4.00, 2.27) {$L_0$ (natural)};
+  \draw[fill=clSageBg, draw=clSage] (3.28, 1.63) rectangle (5.80, 2.03);
+  \node[font=\sffamily\fontsize{5.5}{6}\selectfont] at (4.20, 1.83) {$L_1$ (clipped)};
+  \draw[fill=clRedBg, draw=clRed, dashed] (5.45, 1.63) rectangle (5.80, 2.03);
+  \draw[fill=clSageBg, draw=clSage] (3.28, 1.19) rectangle (4.55, 1.59);
+  \node[font=\sffamily\fontsize{5.5}{6}\selectfont] at (3.90, 1.39) {$L_2$};
+  \node[mlbl] at (4.35, 0.83) {(empty below)};
+\end{tikzpicture}%
+}}
+
+\newcommand{\mfigGridLayout}[1][0pt]{%
+\marginfig[#1]{\texttt{grid}: Two-Pass Sprawl Composition}{%
+  Each row combines V-sprawls in \emph{parallel}, then rows combine vertically
+  in \emph{series}. Symmetrically, each column combines H-sprawls in
+  \emph{parallel}, then columns combine horizontally in \emph{series}.}{%
+\begin{tikzpicture}[scale=0.95]
+  \draw[draw=clBlue, fill=clBlueBg!35, line width=0.75pt] (0.6, 0.6) rectangle (4.2, 2.25);
+  \foreach \x/\w in {0.7/1.0, 1.8/1.25, 3.15/0.95} {
+    \draw[fill=white, draw=clInk!60] (\x, 1.48) rectangle (\x+\w, 2.13);
+    \draw[fill=clSageBg!70, draw=clInk!60] (\x, 0.72) rectangle (\x+\w, 1.38);
+  }
+  \node[mlbl] at (1.2, 1.8) {$c_{0,0}$}; \node[mlbl] at (2.42, 1.8) {$c_{0,1}$}; \node[mlbl] at (3.62, 1.8) {$c_{0,2}$};
+  \node[mlbl] at (1.2, 1.05) {$c_{1,0}$}; \node[mlbl] at (2.42, 1.05) {$c_{1,1}$}; \node[mlbl] at (3.62, 1.05) {$c_{1,2}$};
+
+  \draw[marrb] (4.28, 1.8) -- ++(0.35,0) node[right, mlbl, text=clBlue] {row 0 ($\parallel_V$)};
+  \draw[marrb] (4.28, 1.05) -- ++(0.35,0) node[right, mlbl, text=clBlue] {row 1 ($\parallel_V$)};
+  \draw[<->, clAmber, line width=0.65pt] (0.42, 0.6) -- node[left, mlbl, text=clAmber, rotate=90, anchor=south] {$\Sigma_V$ series} (0.42, 2.25);
+
+  \node[mlbl, text=clSage] at (1.2, 0.36) {$\parallel_H$};
+  \node[mlbl, text=clSage] at (2.42, 0.36) {$\parallel_H$};
+  \node[mlbl, text=clSage] at (3.62, 0.36) {$\parallel_H$};
+  \draw[<->, clAmber, line width=0.65pt] (0.6, 0.08) -- node[below, mlbl, text=clAmber] {columns combined in H-series ($\Sigma_H$)} (4.2, 0.08);
+\end{tikzpicture}%
+}}
+
+\newcommand{\mfigPileBorder}[1][0pt]{%
+\marginfig[#1]{\texttt{pile} + \texttt{border} Idiom}{%
+  A \texttt{border} adds transparent padding ($+2t$ to min/pref/bounded max).
+  To get a \emph{colored} frame, stack a \texttt{border} over an
+  \texttt{opaque} background inside a \texttt{pile} (ordered by decreasing
+  \texttt{depth}).}{%
+\begin{tikzpicture}[scale=0.95]
+  \node[mlbl, font=\sffamily\fontsize{6}{7}\selectfont\bfseries] at (1.15, 2.55) {\texttt{pile} (z-stack)};
+  \draw[fill=clBlue!28, draw=clBlue] (0.15, 0.45) -- (1.75, 0.45) -- (2.15, 0.90) -- (0.55, 0.90) -- cycle;
+  \node[font=\sffamily\fontsize{5.4}{6}\selectfont, text=clBlue] at (1.15, 0.68) {opaque (frame)};
+
+  \draw[fill=clPaper, draw=clMuted, dashed] (0.15, 1.15) -- (1.75, 1.15) -- (2.15, 1.60) -- (0.55, 1.60) -- cycle;
+  \draw[fill=clAmberBg, draw=clAmber] (0.45, 1.25) -- (1.45, 1.25) -- (1.75, 1.50) -- (0.75, 1.50) -- cycle;
+  \node[font=\sffamily\fontsize{5.4}{6}\selectfont, text=clAmber!90!black] at (1.1, 1.37) {child};
+  \node[font=\sffamily\fontsize{5.2}{6}\selectfont, text=clMuted] at (1.15, 1.78) {border ($t$, transp.)};
+
+  \draw[marr] (2.28, 1.1) -- (2.92, 1.1);
+
+  \node[mlbl, font=\sffamily\fontsize{6}{7}\selectfont\bfseries] at (4.25, 2.55) {Result};
+  \draw[fill=clBlue!28, draw=clBlue, line width=0.8pt] (3.1, 0.35) rectangle (5.4, 2.15);
+  \draw[fill=clAmberBg, draw=clAmber, line width=0.7pt] (3.45, 0.70) rectangle (5.05, 1.80);
+  \node[font=\sffamily\scriptsize, text=clInk] at (4.25, 1.25) {child};
+  \draw[<->, clInk, line width=0.5pt] (3.1, 1.25) -- node[above, font=\sffamily\fontsize{5.2}{6}\selectfont] {$t$} (3.45, 1.25);
+  \draw[<->, clInk, line width=0.5pt] (5.05, 1.25) -- node[above, font=\sffamily\fontsize{5.2}{6}\selectfont] {$t$} (5.4, 1.25);
+  \node[mlbl] at (4.25, 0.08) {$w' = w + 2t,\; h' = h + 2t$};
+\end{tikzpicture}%
+}}
+
+\newcommand{\mfigScrollZones}[1][0pt]{%
+\marginfig[#1]{\texttt{scroll}, \texttt{vscroll} \& \texttt{hscroll}}{%
+  A \texttt{scroll} viewport behaves like a \texttt{sponge} while letting its
+  child keep its natural size at an application-set $(hpos, vpos)$.
+  \texttt{vscroll} locks child width to viewport width; \texttt{hscroll} locks
+  height.}{%
+\begin{tikzpicture}[scale=0.94]
+  \begin{scope}[shift={(0,0)}]
+    \draw[fill=clSageBg!75, draw=clSage, dashed] (0.0, 0.0) rectangle (2.35, 2.1);
+    \draw[fill=white, fill opacity=0.72, draw=clBlue, line width=1.0pt] (0.55, 0.55) rectangle (2.0, 1.75);
+    \node[font=\sffamily\fontsize{5.8}{6.5}\selectfont\bfseries, text=clBlue] at (1.28, 1.22) {viewport};
+    \node[font=\sffamily\fontsize{5.3}{6}\selectfont, text=clSage] at (1.15, 0.25) {natural child};
+    \draw[marrw] (0.55, 1.75) -- (0.04, 2.06);
+    \node[font=\sffamily\fontsize{5.2}{5.8}\selectfont, text=clAmber] at (0.58, 2.26) {offset $(h,v)$};
+    \node[font=\ttfamily\fontsize{6.2}{7}\selectfont, text=clInk] at (1.18, -0.28) {scroll (2D)};
+  \end{scope}
+
+  \begin{scope}[shift={(2.75,0)}]
+    \draw[fill=clSageBg!75, draw=clSage, dashed] (0.0, 0.0) rectangle (1.15, 2.1);
+    \draw[fill=white, fill opacity=0.72, draw=clBlue, line width=1.0pt] (0.0, 0.65) rectangle (1.15, 1.65);
+    \draw[<->, clAmber, line width=0.55pt] (0.58, 0.72) -- (0.58, 1.58);
+    \node[font=\sffamily\fontsize{5.2}{6}\selectfont, text=clBlue] at (0.58, 2.24) {same $w$};
+    \node[font=\ttfamily\fontsize{6.2}{7}\selectfont, text=clInk] at (0.58, -0.28) {vscroll};
+  \end{scope}
+
+  \begin{scope}[shift={(4.2,0)}]
+    \draw[fill=clSageBg!75, draw=clSage, dashed] (0.0, 0.55) rectangle (1.55, 1.65);
+    \draw[fill=white, fill opacity=0.72, draw=clBlue, line width=1.0pt] (0.32, 0.55) rectangle (1.22, 1.65);
+    \draw[<->, clAmber, line width=0.55pt] (0.38, 1.1) -- (1.16, 1.1);
+    \node[font=\sffamily\fontsize{5.2}{6}\selectfont, text=clBlue] at (0.78, 1.82) {same $h$};
+    \node[font=\ttfamily\fontsize{6.2}{7}\selectfont, text=clInk] at (0.78, -0.28) {hscroll};
+  \end{scope}
+\end{tikzpicture}%
+}}
+
+\newcommand{\mfigScrollbar}[1][0pt]{%
+\marginfig[#1]{Abstract \texttt{scrollbar} Observer Pattern}{%
+  An abstract \texttt{scrollbar} holds a non-child \texttt{:scroller}
+  reference and positions/scales its single \texttt{bar} child proportionally
+  to the scrollee, clamped below by \texttt{clim3-sprawl:min-size}.}{%
+\begin{tikzpicture}[scale=0.92]
+  \node[mnode, minimum width=1.9cm] (scr) at (0.95, 2.15) {\texttt{vscroll}\\{\fontsize{5.3}{6}\selectfont(scroller)}};
+  \node[msage, minimum width=1.9cm] (sce) at (0.95, 1.05) {scrollee\\{\fontsize{5.3}{6}\selectfont(child)}};
+  \node[mwarm, minimum width=1.9cm] (sb) at (4.20, 2.15) {\texttt{vscrollbar}\\{\fontsize{5.3}{6}\selectfont(:scroller)}};
+  \node[mplain, minimum width=1.9cm] (bar) at (4.20, 1.05) {\texttt{bar} zone\\{\fontsize{5.2}{6}\selectfont($\ge$ \texttt{min-size})}};
+
+  \draw[marr] (scr) -- (sce);
+  \draw[marr] (sb) -- (bar);
+  \draw[marrw, dashed] (sb.west) -- node[above, mlbl, text=clAmber] {observes} (scr.east);
+\end{tikzpicture}%
+}}
+
+\newcommand{\mfigBboard}[1][0pt]{%
+\marginfig[#1]{\texttt{bboard}: Free Positioning \& Depth}{%
+  \texttt{bboard} gives every child its \emph{natural size} at its
+  application-set $(hpos, vpos)$, paints in decreasing \texttt{depth} order,
+  and computes a tight bounding-box sprawl $[B, B, \infty]$.}{%
+\begin{tikzpicture}[scale=0.94]
+  \draw[draw=clBlue, fill=clBlueBg!40, line width=0.8pt] (0.2, 0.25) rectangle (4.8, 1.95);
+  \node[anchor=south west, font=\ttfamily\fontsize{6.0}{6.8}\selectfont, text=clBlue] at (0.22, 1.97) {bboard (min = pref = tight box, max = $\infty$)};
+  \draw[draw=clSage, fill=clSageBg] (0.50, 0.50) rectangle (2.15, 1.65);
+  \node[font=\sffamily\fontsize{5.3}{6}\selectfont, text=clSage] at (1.15, 1.42) {depth 2};
+  \draw[draw=clAmber, fill=clAmberBg, fill opacity=0.92] (1.65, 0.72) rectangle (3.35, 1.78);
+  \node[font=\sffamily\fontsize{5.3}{6}\selectfont, text=clAmber!90!black] at (2.50, 1.25) {depth 1};
+  \draw[draw=clPurple, fill=clPurpleBg] (3.55, 0.40) rectangle (4.62, 1.25);
+  \node[font=\sffamily\fontsize{5.3}{6}\selectfont, text=clPurple] at (4.08, 0.82) {depth 0};
+\end{tikzpicture}%
+}}
+
+\newcommand{\mfigAlignZones}[1][0pt]{%
+\marginfig[#1]{\texttt{center} \& 9-Way Alignment Zones}{%
+  Alignment zones set $\max = \infty$. When given more space than the child's
+  natural size, they pad with transparent pixels; when smaller, they clamp
+  the child to the imposed size.}{%
+\begin{tikzpicture}[scale=0.95]
+  \draw[draw=clBlue, fill=clPaper, dashed] (0.0, 1.15) rectangle (2.1, 2.25);
+  \draw[draw=clSage, fill=clSageBg, line width=0.7pt] (0.5, 1.40) rectangle (1.6, 2.00);
+  \node[font=\sffamily\fontsize{5.5}{6}\selectfont, text=clSage] at (1.05, 1.70) {natural};
+  \node[mlbl] at (1.05, 0.96) {imposed $\ge$ natural};
+
+  \draw[draw=clBlue, fill=clAmberBg, line width=0.8pt] (0.35, 0.1) rectangle (1.75, 0.65);
+  \node[font=\sffamily\fontsize{5.5}{6}\selectfont, text=clAmber!90!black] at (1.05, 0.37) {clamped};
+  \node[mlbl] at (1.05, -0.10) {imposed $<$ natural};
+
+  \begin{scope}[shift={(2.65, 0.25)}]
+    \draw[draw=clBlue, fill=clBlueBg!35, line width=0.75pt] (0, 0) rectangle (2.7, 1.95);
+    \draw[clRule] (0.9,0) -- (0.9,1.95) (1.8,0) -- (1.8,1.95);
+    \draw[clRule] (0,0.65) -- (2.7,0.65) (0,1.3) -- (2.7,1.3);
+    \fill[clBlue] (0.08, 1.72) rectangle (0.34, 1.88);
+    \fill[clBlue] (1.22, 1.72) rectangle (1.48, 1.88);
+    \fill[clBlue] (2.36, 1.72) rectangle (2.62, 1.88);
+    \fill[clBlue] (0.08, 0.89) rectangle (0.34, 1.06);
+    \fill[clAmber] (1.22, 0.89) rectangle (1.48, 1.06);
+    \fill[clBlue] (2.36, 0.89) rectangle (2.62, 1.06);
+    \fill[clBlue] (0.08, 0.08) rectangle (0.34, 0.24);
+    \fill[clBlue] (1.22, 0.08) rectangle (1.48, 0.24);
+    \fill[clBlue] (2.36, 0.08) rectangle (2.62, 0.24);
+    \node[mlbl] at (1.35, -0.25) {9 alignment classes};
+  \end{scope}
+\end{tikzpicture}%
+}}
+
+% ============================================================================
+% CHAPTER 5: GADGETS
+% ============================================================================
+
+\newcommand{\mfigGadgetTheme}[1][0pt]{%
+\marginfig[#1]{Theme-Driven Gadget Styling}{%
+  \texttt{clim3-gadgets:*theme*} centralizes colors, bevel geometry, gadget
+  typography, and concrete scrollbar classes. Gadgets read it at creation
+  and paint time.}{%
+\begin{tikzpicture}[scale=0.94]
+  \node[mpurp, minimum width=4.8cm, font=\sffamily\scriptsize\bfseries] (th) at (2.4, 2.55)
+    {\texttt{clim3-gadgets:*theme*}};
+
+  \node[mplain, text width=2.28cm, align=left, font=\sffamily\fontsize{5.3}{6.5}\selectfont] (c1) at (1.15, 1.18)
+    {\textbf{Palette \& Highlight}\\
+     \texttt{foreground-color}\\
+     \texttt{background-color}\\
+     \texttt{highlight-color/opacity}\\
+     \texttt{icon-border-thickness}};
+  \node[mplain, text width=2.28cm, align=left, font=\sffamily\fontsize{5.3}{6.5}\selectfont] (c2) at (3.75, 1.18)
+    {\textbf{Bevels, Text \& Classes}\\
+     \texttt{raise/sink-border-*}\\
+     \texttt{gadget-text-style}\\
+     \texttt{gadget-text-color}\\
+     \texttt{\{v,h\}scrollbar-class}};
+
+  \draw[marr] ($(th.south)+(-1.2,0)$) -- (c1.north);
+  \draw[marr] ($(th.south)+(1.2,0)$) -- (c2.north);
+\end{tikzpicture}%
+}}
+
+\newcommand{\mfigRaiseSink}[1][-2.6cm]{%
+\marginfig[#1]{\texttt{raise} vs.\ \texttt{sink} Bevel Bands}{%
+  Both are very-elastic atomic zones that call \texttt{paint-translucent}
+  with white and black edge bands whose thickness and opacity come from
+  \texttt{clim3-gadgets:*theme*} at paint time.}{%
+\begin{tikzpicture}[scale=0.95]
+  \begin{scope}[shift={(0, 0)}]
+    \fill[clBlue!35] (0,0) rectangle (2.15, 1.20);
+    \fill[white, fill opacity=0.58] (0, 1.20) -- (2.15, 1.20) -- (1.92, 0.97) -- (0.23, 0.97) -- (0.23, 0.23) -- (0, 0) -- cycle;
+    \fill[black, fill opacity=0.35] (0, 0) -- (2.15, 0) -- (2.15, 1.20) -- (1.92, 0.97) -- (1.92, 0.23) -- (0.23, 0.23) -- cycle;
+    \draw[clInk!45] (0,0) rectangle (2.15, 1.20);
+    \node[font=\ttfamily\scriptsize\bfseries, text=clInk] at (1.08, 0.60) {raise};
+    \node[mlbl, anchor=south] at (1.08, 1.22) {top/left: lighter};
+    \node[mlbl, anchor=north] at (1.08, -0.04) {bot/right: darker};
+  \end{scope}
+
+  \begin{scope}[shift={(2.75, 0)}]
+    \fill[clBlue!35] (0,0) rectangle (2.15, 1.20);
+    \fill[black, fill opacity=0.35] (0, 1.20) -- (2.15, 1.20) -- (1.92, 0.97) -- (0.23, 0.97) -- (0.23, 0.23) -- (0, 0) -- cycle;
+    \fill[white, fill opacity=0.58] (0, 0) -- (2.15, 0) -- (2.15, 1.20) -- (1.92, 0.97) -- (1.92, 0.23) -- (0.23, 0.23) -- cycle;
+    \draw[clInk!45] (0,0) rectangle (2.15, 1.20);
+    \node[font=\ttfamily\scriptsize\bfseries, text=clInk] at (1.08, 0.60) {sink};
+    \node[mlbl, anchor=south] at (1.08, 1.22) {top/left: darker};
+    \node[mlbl, anchor=north] at (1.08, -0.04) {bot/right: lighter};
+  \end{scope}
+\end{tikzpicture}%
+}}
+
+\newcommand{\mfigButtonButcon}[1][0pt]{%
+\marginfig[#1]{Internal Zone Trees: \texttt{button} vs.\ \texttt{butcon}}{%
+  Both subclass \texttt{pile} and \texttt{action}, use an opaque
+  \texttt{foreground-color} \texttt{base} (depth 100), and toggle a
+  \texttt{translucent} overlay inside a \texttt{wrap} on
+  \texttt{highlight}/\texttt{unhighlight}. \texttt{butcon} omits the
+  \texttt{raise} bevel and outer padding.}{%
+\begin{tikzpicture}[scale=0.90]
+  % Left: button
+  \node[mnode, minimum width=2.45cm, align=left, font=\sffamily\fontsize{5.2}{6.3}\selectfont] (bt)
+    {\textbf{\texttt{button}} (\texttt{pile}+\texttt{action})\\
+     \quad$\vdash$ \texttt{border} ($t_{\textrm{raise}}$)\\
+     \qquad$\vdash$ \texttt{pile}\\
+     \qquad\quad$\vdash$ \texttt{center} $\to$ \texttt{border} ($t_{\textrm{icon}}$) $\to$ \textit{label}\\
+     \qquad\quad$\vdash$ \texttt{wrap} (depth 100, highlight)\\
+     \quad$\vdash$ \texttt{raise} (bevel)\\
+     \quad$\vdash$ \texttt{opaque} base (depth 100)};
+
+  % Right: butcon
+  \node[msage, minimum width=2.45cm, align=left, font=\sffamily\fontsize{5.2}{6.3}\selectfont, below=0.20cm of bt] (bc)
+    {\textbf{\texttt{butcon}} (\texttt{pile}+\texttt{action})\\
+     \quad$\vdash$ \texttt{center} $\to$ \texttt{border} ($t_{\textrm{raise}}$) $\to$ \textit{label}\\
+     \quad$\vdash$ \texttt{wrap} (depth 100, highlight)\\
+     \quad$\vdash$ \texttt{opaque} base (depth 100)};
+\end{tikzpicture}%
+}}
+
+% ============================================================================
+% CHAPTER 6: INPUT
+% ============================================================================
+
+\newcommand{\mfigInputDispatch}[1][0pt]{%
+\marginfig[#1]{Global vs.\ Zone-Local Input}{%
+  Keyboard and button events dispatch \emph{globally} via
+  \texttt{*key-handler*} (e.g.\ \texttt{read-keystroke-key-handler},
+  \texttt{key-processor-key-handler}) and \texttt{*button-handler*}
+  (\texttt{zone-button-handler}); \texttt{visit} and \texttt{motion} route to
+  zones.}{%
+\begin{tikzpicture}[scale=0.90]
+  \node[mplain, minimum width=5.4cm, font=\sffamily\scriptsize\bfseries] (be) at (2.7, 3.05) {Backend Input Events};
+
+  \node[mwarm, minimum width=2.45cm, align=center] (gl) at (1.12, 2.0)
+    {\textbf{Global Dispatch}\\{\ttfamily\fontsize{5.6}{6.6}\selectfont *key-handler*}\\{\ttfamily\fontsize{5.6}{6.6}\selectfont *button-handler*}};
+  \node[mplain, minimum width=2.45cm, font=\sffamily\fontsize{5.4}{6.5}\selectfont] (dec) at (1.12, 0.72)
+    {\texttt{standard-*-decoder}\\key: \texttt{(char$\vert$:key :mod...)}\\btn: \texttt{(:button-$n$ :mod...)}};
+
+  \node[msage, minimum width=2.2cm, align=center] (zn) at (4.35, 2.0)
+    {\textbf{Zone-Local}\\{\ttfamily\fontsize{5.8}{6.8}\selectfont visit} {\fontsize{5.5}{6}\selectfont(enter/leave)}\\{\ttfamily\fontsize{5.8}{6.8}\selectfont motion} {\fontsize{5.5}{6}\selectfont(rel $x,y$)}};
+  \node[mnode, minimum width=2.2cm, font=\sffamily\fontsize{5.5}{6.6}\selectfont] (att) at (4.35, 0.72)
+    {\texttt{attention} installs\\a \texttt{zone-button-handler}\\forwarding to the zone};
+
+  \draw[marrw] ($(be.south)+(-1.55,0)$) -- (gl.north);
+  \draw[marrs] ($(be.south)+(1.6,0)$) -- (zn.north);
+  \draw[marr] (gl.south) -- (dec.north);
+  \draw[marr] (zn.south) -- (att.north);
+  \draw[marrb, dashed] (att.west) -- ++(-0.32,0) |- ($(gl.east)+(0,-0.25)$);
+\end{tikzpicture}%
+}}
+
+\newcommand{\mfigVisitClickable}[1][-1.2cm]{%
+\marginfig[#1]{\texttt{visit} + \texttt{clickable} Lifecycle}{%
+  Because button events are global, a \texttt{clickable} zone becomes active
+  when \texttt{enter} calls \texttt{attention} (installing a
+  \texttt{zone-button-handler}) and restores the old handler via
+  \texttt{at-ease} on \texttt{leave}.}{%
+\begin{tikzpicture}[scale=0.94]
+  \node[mplain, minimum width=2.0cm] (idle) at (1.1, 2.2) {\textbf{Idle}\\{\fontsize{5.6}{6.5}\selectfont prev handler}};
+  \node[mwarm, minimum width=2.2cm] (arm) at (4.15, 2.2) {\textbf{Armed}\\{\fontsize{5.6}{6.5}\selectfont \texttt{*button-handler*} =}\\{\fontsize{5.6}{6.5}\selectfont \texttt{zone-button-handler}}};
+
+  \draw[marrs, bend left=24] (idle.north east) to
+    node[above, font=\sffamily\fontsize{5.6}{6.4}\selectfont, text=clSage, align=center]
+    {pointer in (\texttt{inside-p})\\$\to$ \texttt{enter} $\to$ \texttt{attention}} (arm.north west);
+
+  \draw[marrb, bend left=24] (arm.south west) to
+    node[below, font=\sffamily\fontsize{5.6}{6.4}\selectfont, text=clBlue, align=center]
+    {pointer out\\$\to$ \texttt{leave} $\to$ \texttt{at-ease}} (idle.south east);
+
+  \draw[marrw] (arm.south) -- ++(0,-1.05) node[below, mnode, font=\ttfamily\fontsize{5.6}{6.6}\selectfont] {button-press / button-release (progn)};
+\end{tikzpicture}%
+}}
+
+\newcommand{\mfigPresentationAction}[1][0pt]{%
+\marginfig[#1]{\texttt{*input-context*}, \texttt{presentation} \& \texttt{action}}{%
+  \texttt{clim3-ext:*input-context*} is either a presentation type
+  (activates matching \texttt{presentation}s via \texttt{ptypep}) or
+  \texttt{NIL} (activates active \texttt{action}s). Both reply via
+  \texttt{(throw :accept ...)}.}{%
+\begin{tikzpicture}[scale=0.94]
+  \node[mcode] (v) at (1.3, 2.55) {visit};
+  \node[mcode] (c) at (3.6, 2.55) {clickable};
+
+  \node[msage, minimum width=2.25cm] (p) at (1.15, 1.42)
+    {\texttt{presentation}\\{\fontsize{5.5}{6.4}\selectfont slot: \texttt{gem} (\texttt{ptypep})}\\{\fontsize{5.5}{6.4}\selectfont ctx = ptype, btn-1}};
+  \node[mwarm, minimum width=2.25cm] (a) at (3.75, 1.42)
+    {\texttt{action}\\{\fontsize{5.5}{6.4}\selectfont slot: \texttt{command-name}}\\{\fontsize{5.5}{6.4}\selectfont ctx = \texttt{NIL}, active, btn-1}};
+
+  \node[mpurp, minimum width=4.0cm] (pa) at (2.45, 0.22)
+    {\textbf{Combined Zone} (presentation + action)\\{\ttfamily\fontsize{5.7}{6.7}\selectfont (action z) $\Rightarrow$ (cmd-name gem)}};
+
+  \draw[marr] (v) -- (p); \draw[marr] (c) -- (p);
+  \draw[marr] (v) -- (a); \draw[marr] (c) -- (a);
+  \draw[marr, dashed] (p) -- (pa);
+  \draw[marr, dashed] (a) -- (pa);
+\end{tikzpicture}%
+}}
+
+% ============================================================================
+% CHAPTER 7: PRESENTATIONS
+% ============================================================================
+
+\newcommand{\mfigPresentations}[1][0pt]{%
+\marginfig[#1]{Object vs.\ Prototype \& \texttt{accept} Gate}{%
+  Design model: a presentation pairs an application object (\texttt{gem}) with
+  a \emph{presentation prototype} so identical Lisp types (two
+  \texttt{number}s) stay distinct before \texttt{accept}'s optional predicate
+  runs.}{%
+\begin{tikzpicture}[scale=0.92]
+  \node[mnode, minimum width=2.30cm, align=left, font=\sffamily\fontsize{5.8}{7}\selectfont] (e1) at (1.12, 2.50)
+    {\textbf{Direct object}\\obj: \texttt{\#<person>}\\proto: \emph{same object}};
+  \node[mwarm, minimum width=2.50cm, align=left, font=\sffamily\fontsize{5.8}{7}\selectfont] (e2) at (4.10, 2.50)
+    {\textbf{Typed numbers}\\obj: \texttt{42000} $\vert$ proto: \texttt{salary}\\obj: \texttt{40} \quad $\vert$ proto: \texttt{duration}};
+
+  \node[mlbl, font=\sffamily\fontsize{6}{7}\selectfont\bfseries, text=clInk] at (2.6, 1.62) {\texttt{(accept ptype predicate)}};
+  \node[mplain, minimum width=2.15cm, font=\sffamily\fontsize{5.8}{6.8}\selectfont] (g1) at (1.15, 0.92)
+    {1. Match \textbf{prototype}\\against \texttt{ptype}};
+  \node[mplain, minimum width=2.15cm, font=\sffamily\fontsize{5.8}{6.8}\selectfont] (g2) at (4.05, 0.92)
+    {2. Apply \textbf{predicate}\\to underlying \texttt{gem}};
+  \node[msage, minimum width=4.0cm, font=\sffamily\fontsize{6}{7}\selectfont] (ok) at (2.6, -0.10)
+    {Highlight + \texttt{attention} $\to$ click satisfies \texttt{accept}};
+
+  \draw[marrb] (g1.east) -- node[above, mlbl] {yes} (g2.west);
+  \draw[marrs] (g2.south) -- ++(0,-0.25) -| node[pos=0.72, right, mlbl, text=clSage] {true} (ok.north);
+\end{tikzpicture}%
+}}
+
+% ============================================================================
+% CHAPTER 8: COMMANDS & COMMAND LOOP
+% ============================================================================
+
+\newcommand{\mfigCommandLoop}[1][0pt]{%
+\marginfig[#1]{The CLIM 3 Command Loop}{%
+  Each \texttt{command-loop-iteration} runs inside \texttt{(catch 'clim3:abort ...)}.
+  Display updates happen inside \texttt{event-loop} while waiting for
+  \texttt{(throw :accept obj)}; parameterized commands prompt for explicit
+  \texttt{?} placeholders.}{%
+\begin{tikzpicture}[scale=0.92]
+  \node[mnode, minimum width=4.75cm] (act) at (2.5, 2.35)
+    {\textbf{1. \texttt{acquire-action}} (\texttt{*input-context*} = \texttt{NIL})\\{\fontsize{5.3}{6.2}\selectfont runs \texttt{event-loop} (updates display) $\to$ \texttt{(throw :accept ...)}}};
+
+  \node[mwarm, minimum width=4.75cm] (acc) at (2.5, 1.32)
+    {\textbf{2. Fill each \texttt{?}} (\texttt{*input-context*} = ptype)\\{\fontsize{5.3}{6.2}\selectfont runs \texttt{event-loop}; ptypes from \texttt{define-command} GF}};
+
+  \node[mpurp, minimum width=4.75cm] (app) at (2.5, 0.34)
+    {\textbf{3. Execute} \texttt{(apply cmd args)}\\{\fontsize{5.3}{6.2}\selectfont mutates app model \& zone tree}};
+
+  \draw[marr] (act) -- (acc);
+  \draw[marr] (acc) -- (app);
+  \draw[marrb, rounded corners=4pt] (app.west) -- ++(-0.34,0) |- node[pos=0.25, left, mlbl, text=clBlue, rotate=90, anchor=south] {\texttt{catch 'clim3:abort}} (act.west);
+\end{tikzpicture}%
+}}
+
+\newcommand{\mfigAppViewCmdTable}[1][0pt]{%
+\marginfig[#1]{Application, View \& Active Commands}{%
+  \texttt{command-loop} queries \texttt{current-view} on \texttt{*application*}
+  and binds \texttt{clim3-ext:*command-table*} during \texttt{acquire-action}
+  so gadgets know via \texttt{active-command-p} whether their command is
+  permitted.}{%
+\begin{tikzpicture}[scale=0.93]
+  \node[mnode, minimum width=4.6cm] (app) at (2.35, 2.55)
+    {\texttt{*application*} \quad {\fontsize{5.5}{6.4}\selectfont(instance of \texttt{application})}};
+  \node[msage, minimum width=4.6cm] (vw) at (2.35, 1.72)
+    {\texttt{view} \quad {\fontsize{5.5}{6.4}\selectfont via \texttt{(current-view *application*)}}};
+  \node[mwarm, minimum width=4.6cm] (ct) at (2.35, 0.85)
+    {\texttt{command-table} \quad {\fontsize{5.4}{6.3}\selectfont(\texttt{hashed-} / \texttt{list-command-table})}};
+  \node[mpurp, minimum width=4.6cm] (ac) at (2.35, -0.02)
+    {\texttt{clim3-ext:*command-table*} $\to$ \texttt{active-command-p}};
+
+  \draw[marr] (app) -- (vw);
+  \draw[marr] (vw) -- node[right, mlbl] {\texttt{command-table}} (ct);
+  \draw[marr] (ct) -- (ac);
+\end{tikzpicture}%
+}}
+
+% ============================================================================
+% CHAPTER 9: ZONE MIXIN CLASSES
+% ============================================================================
+
+\newcommand{\mfigMixinMatrix}[1][0pt]{%
+\marginfig[#1]{Composable Zone Mixin Axes}{%
+  A concrete zone class inherits \texttt{standard-zone} + one children
+  representation + one notification mixin along each orthogonal change axis
+  (\texttt{clim3-ext}).}{%
+\begin{tikzpicture}[scale=0.92]
+  \node[mnode, text width=5.2cm, align=left, font=\sffamily\fontsize{5.4}{6.6}\selectfont] (b1)
+    {\textbf{Elasticity Defaults} (\texttt{:default-initargs})\\
+     $\bullet$ \texttt{\{horizontally,vertically\}-very-elastic-mixin}};
+
+  \node[mwarm, text width=5.2cm, align=left, font=\sffamily\fontsize{5.4}{6.6}\selectfont, below=0.16cm of b1] (b2)
+    {\textbf{Child H/V Sprawl Changed}\\
+     $\bullet$ \texttt{changing-child-\{h,v\}sprawl-changes-}\\
+     \quad\texttt{\{h,v\}sprawl-mixin} $\vert$ \texttt{nothing-mixin}};
+
+  \node[msage, text width=5.2cm, align=left, font=\sffamily\fontsize{5.4}{6.6}\selectfont, below=0.16cm of b2] (b3)
+    {\textbf{Children Collection Changed} (\texttt{:after})\\
+     $\bullet$ \texttt{changing-children-changes-\{hsprawl,vsprawl,}\\
+     \quad\texttt{both-sprawls,nothing\}-mixin}};
+
+  \node[mred, text width=5.2cm, align=left, font=\sffamily\fontsize{5.4}{6.6}\selectfont, below=0.16cm of b3] (b4)
+    {\textbf{Child Position Changed}\\
+     $\bullet$ \texttt{...-not-allowed-mixin} $\vert$ \texttt{...-changes-nothing-mixin}\\
+     $\bullet$ \texttt{...-changes-\{hsprawl,vsprawl,both-sprawls\}-mixin}};
+
+  \node[mpurp, text width=5.2cm, align=left, font=\sffamily\fontsize{5.4}{6.6}\selectfont, below=0.16cm of b4] (b5)
+    {\textbf{Child Depth Significance}\\
+     $\bullet$ \texttt{child-depth-\{insignificant,significant\}-mixin}};
+\end{tikzpicture}%
+}}
+
+% ============================================================================
+% CHAPTER 10: ZONE PROTOCOLS
+% ============================================================================
+
+\newcommand{\mfigSprawlAlgebra}[1][0pt]{%
+\marginfig[#1]{Sprawl Tuple \& \texttt{clim3-sprawl} Algebra}{%
+  A \texttt{clim3-sprawl:sprawl} is an immutable triple
+  $\langle\min, \mathrm{size}, \max\rangle$ with
+  $0 \le \min \le \mathrm{size} \le \max$ (or $\max = \texttt{NIL} = \infty$).
+  \texttt{sizes-in-series} distributes an imposed size across series children.}{%
+\begin{tikzpicture}[scale=0.94]
+  \draw[->, clInk, line width=0.65pt] (0.1, 2.6) -- (5.3, 2.6);
+  \fill[clBlue!25] (0.9, 2.50) rectangle (4.3, 2.70);
+  \foreach \x/\lbl in {0.3/0, 0.9/min, 2.3/size, 4.3/max} {
+    \draw[clBlue, line width=0.8pt] (\x, 2.45) -- (\x, 2.75);
+    \node[font=\sffamily\fontsize{5.8}{6.5}\selectfont, text=clInk, above] at (\x, 2.76) {\lbl};
+  }
+  \node[mlbl, anchor=west] at (4.42, 2.86) {(or \texttt{NIL}=$\infty$)};
+
+  \node[mwarm, minimum width=5.2cm, align=left, font=\sffamily\fontsize{5.7}{7.5}\selectfont] at (2.7, 1.66)
+    {\textbf{\texttt{combine-in-series}} (e.g.\ \texttt{vbox} V, \texttt{hbox} H)\\
+     $\min = {\textstyle\sum} \min_i,\quad \mathrm{size} = {\textstyle\sum} \mathrm{size}_i$\\
+     $\max = {\textstyle\sum} \max_i$ \;(or \texttt{NIL} if any $\max_i = \texttt{NIL}$)};
+
+  \node[mnode, minimum width=5.2cm, align=left, font=\sffamily\fontsize{5.7}{7.1}\selectfont] at (2.7, 0.45)
+    {\textbf{\texttt{combine-in-parallel}} (e.g.\ \texttt{pile}, cross axis)\\
+     $\min = \max_i \min_i,\quad \mathrm{size} = \mathrm{avg}_i(\mathrm{size}_i)$\\
+     $\max = \min_i \max_i$ \;(or \texttt{NIL} if all $\max_i = \texttt{NIL}$)\\
+     Imposed size: given \emph{as-is} to every child.};
+\end{tikzpicture}%
+}}
+
+\newcommand{\mfigSprawlDistribution}[1][0pt]{%
+\marginfig[#1]{Space Distribution (\texttt{sizes-in-series})}{%
+  \texttt{clim3-sprawl:sizes-in-series} partitions the imposed size $S$ into
+  five regimes relative to combined $\Sigma\min$, $\Sigma\textrm{size}$, and
+  $\Sigma\max$, rounding to integers while preserving the exact sum $S$.}{%
+\begin{tikzpicture}[scale=0.92]
+  \node[mred, text width=5.15cm, align=left, font=\sffamily\fontsize{5.3}{6.3}\selectfont] (r1)
+    {\textbf{1. $S < \Sigma\min$}: shrink proportionally in $[0, \min_i]$};
+  \node[mwarm, text width=5.15cm, align=left, font=\sffamily\fontsize{5.3}{6.3}\selectfont, below=0.13cm of r1] (r2)
+    {\textbf{2. $\Sigma\min \le S < \Sigma\textrm{size}$}: interpolate in $[\min_i, \textrm{size}_i]$};
+  \node[msage, text width=5.15cm, align=left, font=\sffamily\fontsize{5.3}{6.3}\selectfont, below=0.13cm of r2] (r3)
+    {\textbf{3. $S = \Sigma\textrm{size}$}: assign exact preferred $\textrm{size}_i$};
+  \node[mnode, text width=5.15cm, align=left, font=\sffamily\fontsize{5.3}{6.3}\selectfont, below=0.13cm of r3] (r4)
+    {\textbf{4. $S > \Sigma\textrm{size}$, any $\max_i{=}\texttt{NIL}$}: split surplus evenly among elastic children};
+  \node[mpurp, text width=5.15cm, align=left, font=\sffamily\fontsize{5.3}{6.3}\selectfont, below=0.13cm of r4] (r5)
+    {\textbf{5. Bounded $\max$}: interpolate $[\textrm{size}_i, \max_i]$; if $S > \Sigma\max$, scale proportionally (or evenly if $\Sigma\max{=}0$)};
+\end{tikzpicture}%
+}}
+
+\newcommand{\mfigSetfVsInternal}[1][0pt]{%
+\marginfig[#1]{Public \texttt{clim3:} vs.\ Internal \texttt{clim3-ext:} Setters}{%
+  Position (\texttt{hpos}/\texttt{vpos}), sprawl, and \texttt{depth} slots
+  have paired setters: \texttt{(setf clim3:*)} notifies the parent;
+  \texttt{(setf clim3-ext:*)} writes silently so layout and
+  \texttt{compute-*sprawl} avoid infinite recursion.}{%
+\begin{tikzpicture}[scale=0.94]
+  \node[mnode, minimum width=1.95cm] (app) at (1.05, 2.42) {Application};
+  \node[msage, minimum width=1.95cm] (ch) at (1.05, 1.05) {Child Zone};
+  \node[mwarm, minimum width=2.05cm] (pa) at (4.2, 1.05) {Parent Layout};
+
+  \draw[marrb] (app) -- node[left, font=\ttfamily\fontsize{5.4}{6.3}\selectfont, text=clBlue, align=right] {(setf hpos)\\(setf hsprawl)} (ch);
+  \draw[marrw, bend left=26] (ch.north east) to
+    node[above, font=\sffamily\fontsize{5.4}{6.2}\selectfont, text=clAmber] {triggers \texttt{notify-child-*}} (pa.north west);
+  \draw[marrs, bend left=26] (pa.south west) to
+    node[below, font=\ttfamily\fontsize{5.4}{6.3}\selectfont, text=clSage, align=center] {(setf clim3-ext:hpos)\\impose-size {\sffamily\fontsize{5}{5.8}\selectfont(no notify)}} (ch.south east);
+\end{tikzpicture}%
+}}
+
+\newcommand{\mfigGenealogy}[1][0pt]{%
+\marginfig[#1]{\texttt{standard-zone} \& Genealogy Mixins}{%
+  \texttt{standard-zone} bundles six slot mixins (\texttt{parent},
+  \texttt{position}, \texttt{size}, \texttt{depth}, \texttt{sprawls},
+  \texttt{client}). Children representation and depth-sorting mixins plug in
+  alongside it.}{%
+\begin{tikzpicture}[scale=0.90]
+  \node[mpurp, text width=5.15cm, align=center, font=\sffamily\fontsize{5.3}{6.3}\selectfont] (sz) at (2.65, 3.60)
+    {\textbf{\texttt{standard-zone}} $<$ \texttt{zone}\\
+     {\ttfamily\fontsize{4.9}{5.8}\selectfont parent $\cdot$ position $\cdot$ size $\cdot$ depth $\cdot$ sprawls $\cdot$ client}};
+
+  \node[mcode, fill=clSageBg, draw=clSage] (az) at (0.95, 2.65) {atomic-mixin};
+  \node[mcode] (cz) at (3.45, 2.65) {compound-mixin};
+  \node[mcode] (sc) at (3.45, 1.92) {simple-children-mixin};
+
+  \node[mcode, font=\ttfamily\fontsize{5.3}{6.1}\selectfont] (one) at (1.35, 1.15) {at-most-one-child};
+  \node[mcode, font=\ttfamily\fontsize{5.3}{6.1}\selectfont] (sev) at (3.95, 1.15) {several-children};
+
+  \node[mplain, font=\ttfamily\fontsize{5.2}{6.0}\selectfont, inner sep=2pt] (lc) at (2.45, 0.40) {list};
+  \node[mplain, font=\ttfamily\fontsize{5.2}{6.0}\selectfont, inner sep=2pt] (vc) at (3.65, 0.40) {vector};
+  \node[mplain, font=\ttfamily\fontsize{5.2}{6.0}\selectfont, inner sep=2pt] (mc) at (4.85, 0.40) {matrix};
+
+  \draw[marr] (cz) -- (sc);
+  \draw[marr] (sc) -- (one);
+  \draw[marr] (sc) -- (sev);
+  \draw[marr] (sev) -- (lc);
+  \draw[marr] (sev) -- (vc);
+  \draw[marr] (sev) -- (mc);
+
+  \node[mwarm, text width=5.15cm, align=left, font=\sffamily\fontsize{5.4}{6.5}\selectfont] at (2.65, -0.46)
+    {\texttt{(setf children)} / \texttt{(setf child)}: \texttt{:before} validates
+     zones (and unparented on \texttt{several-children}); \texttt{:around}
+     updates \texttt{parent} links; \texttt{:after} invalidates sprawls.};
+\end{tikzpicture}%
+}}
+
+\newcommand{\mfigSprawlInvalidation}[1][-3.4cm]{%
+\marginfig[#1]{Two-Phase Sprawl \& Layout Protocol}{%
+  \textbf{Upward:} \texttt{(setf (hsprawl z) nil)} propagates via
+  \texttt{notify-child-hsprawl-changed} until a \texttt{changes-nothing}
+  firewall (H \& V are independent). \textbf{Downward:} \texttt{ensure-*sprawl-valid}
+  computes lazily, then \texttt{impose-child-layouts} sets positions \& sizes.}{%
+\begin{tikzpicture}[scale=0.92]
+  \node[msage, minimum width=3.55cm] (sc) at (2.5, 3.05)
+    {\texttt{scroll} \quad {\fontsize{5.3}{6}\selectfont(changes-nothing)}};
+  \node[mred, minimum width=3.55cm] (vb) at (2.5, 2.02)
+    {\texttt{vbox} \quad {\fontsize{5.3}{6}\selectfont(hsprawl $\to$ NIL)}};
+  \node[mred, minimum width=3.55cm] (hb) at (2.5, 1.02)
+    {\texttt{hbox} \quad {\fontsize{5.3}{6}\selectfont(hsprawl $\to$ NIL)}};
+  \node[mwarm, minimum width=3.0cm] (lf) at (2.5, 0.08)
+    {Changed leaf (\texttt{setf hsprawl})};
+
+  \draw[marrw, line width=0.8pt] ($(lf.north)+(0.55,0)$) -- node[right, mlbl, text=clAmber] {\texttt{notify-child-*}} ($(hb.south)+(0.55,0)$);
+  \draw[marrw, line width=0.8pt] ($(hb.north)+(0.55,0)$) -- node[right, mlbl, text=clRed] {\texttt{notify-child-*}} ($(vb.south)+(0.55,0)$);
+  \draw[marrd] ($(vb.north)+(0.55,0)$) -- ($(sc.south)+(0.55,0)$);
+
+  \draw[clSage, line width=1.4pt] (0.65, 2.58) -- (4.35, 2.58);
+  \node[mlbl, text=clSage, anchor=west] at (3.15, 2.40) {stops};
+
+  \draw[marrb, line width=0.8pt] ($(sc.south)+(-0.9,0)$) -- ($(vb.north)+(-0.9,0)$);
+  \draw[marrb, line width=0.8pt] ($(vb.south)+(-0.9,0)$) -- node[left, mlbl, text=clBlue, align=right] {\texttt{compute-*}\\{\fontsize{5}{5.6}\selectfont\& \texttt{impose}}} ($(hb.north)+(-0.9,0)$);
+  \draw[marrb, line width=0.8pt] ($(hb.south)+(-0.9,0)$) -- ($(lf.north)+(-0.9,0)$);
+\end{tikzpicture}%
+}}
+
+\newcommand{\mfigClientInvariant}[1][0pt]{%
+\marginfig[#1]{Lazy \texttt{set-clients} Prefix Invariant}{%
+  Disconnecting touches \emph{zero} client slots. On attach,
+  \texttt{(setf clim3-ext:parent) :after} calls \texttt{clim3-ext:set-clients},
+  propagating client $P$ only through the \texttt{NIL} prefix and stopping at
+  nodes already caching $P$.}{%
+\begin{tikzpicture}[scale=0.93]
+  \node[mnode, minimum width=1.9cm] (B) at (2.5, 2.9) {Zone $B$ {\bfseries(client=$P$)}};
+
+  \node[mplain, draw=clAmber, fill=clAmberBg] (A) at (2.5, 1.95) {$A$ (\texttt{NIL})};
+  \node[mplain, draw=clAmber, fill=clAmberBg] (n1) at (1.35, 1.1) {node (\texttt{NIL})};
+  \node[mnode] (p1) at (3.65, 1.1) {sub ($P$)};
+  \node[mnode] (p2) at (0.65, 0.25) {leaf ($P$)};
+  \node[mnode] (p3) at (2.05, 0.25) {leaf ($P$)};
+  \node[mnode] (p4) at (3.65, 0.25) {sub ($P$)};
+
+  \draw[marrw, line width=0.9pt] (B) -- node[right, mlbl, text=clAmber] {\texttt{set-clients}} (A);
+  \draw[marrw] (A) -- (n1);
+  \draw[marrd] (A) -- node[right, mlbl, text=clSage] {stop} (p1);
+  \draw[marrd] (n1) -- (p2);
+  \draw[marrd] (n1) -- (p3);
+  \draw[marr, clRule] (p1) -- (p4);
+
+  \node[mlbl] at (2.5, -0.35)
+    {{\color{clAmber}Amber}: updated to $P$ \quad {\color{clBlue}Blue}: already $P$ (untouched)};
+\end{tikzpicture}%
+}}
+
+% ============================================================================
+% CHAPTER 11: PORTS AND PAINTING (NEW!)
+% ============================================================================
+
+\newcommand{\mfigBackendContract}[1][0pt]{%
+\marginfig[#1]{Backend Port Protocol Contract}{%
+  Every backend subclasses \texttt{port} and implements four protocol groups:
+  lifecycle, root-zone notifications, input decoders, and text/painting
+  primitives.}{%
+\begin{tikzpicture}[scale=0.90]
+  \node[mnode, minimum width=5.3cm, font=\sffamily\scriptsize\bfseries] (pt)
+    {Backend Subclass of \texttt{port}};
+
+  \node[msage, text width=5.25cm, align=left, font=\sffamily\fontsize{5.2}{6.3}\selectfont, below=0.20cm of pt] (g1)
+    {\textbf{1. Lifecycle \& Event Loop}\\
+     \texttt{make-port}, \texttt{connect}, \texttt{disconnect}, \texttt{event-loop}, \texttt{clim3-ext:repaint}};
+
+  \node[mwarm, text width=5.25cm, align=left, font=\sffamily\fontsize{5.2}{6.3}\selectfont, below=0.14cm of g1] (g2)
+    {\textbf{2. Root Notifications} (port as parent)\\
+     \texttt{clim3-ext:notify-child-\{hsprawl,vsprawl,}\\
+     \quad\texttt{position,depth\}-changed}};
+
+  \node[mpurp, text width=5.25cm, align=left, font=\sffamily\fontsize{5.2}{6.3}\selectfont, below=0.14cm of g2] (g3)
+    {\textbf{3. Input Decoders}\\
+     \texttt{clim3-ext:standard-\{key,button\}-decoder}};
+
+  \node[mplain, draw=clBlue, text width=5.25cm, align=left, font=\sffamily\fontsize{5.2}{6.3}\selectfont, below=0.14cm of g3] (g4)
+    {\textbf{4. Metrics, Clipping \& Paint}\\
+     \texttt{text-*}, \texttt{clim3-ext:call-with-\{zone,area,position\}}, \texttt{clim3-ext:paint-*}};
+
+  \draw[marr] (pt.south) -- (g1.north);
+\end{tikzpicture}%
+}}
+
+\newcommand{\mfigClipStack}[1][-3.5cm]{%
+\marginfig[#1]{Origin \& Clipping Stack (\texttt{with-*})}{%
+  \texttt{with-zone} and \texttt{with-area} translate the origin \emph{and}
+  intersect the clipping rect---skipping their body entirely if the
+  intersection is empty. \texttt{with-position} translates without modifying
+  clipping.}{%
+\begin{tikzpicture}[scale=0.94]
+  % Parent clip rect
+  \draw[draw=clBlue, fill=clBlueBg!45, line width=0.8pt] (0.2, 0.65) rectangle (3.5, 2.55);
+  \fill[clBlue] (0.2, 2.55) circle (1.5pt);
+  \node[anchor=south west, font=\sffamily\fontsize{5.6}{6.4}\selectfont, text=clBlue] at (0.22, 2.56) {parent clip};
+
+  % Child zone intersecting parent
+  \draw[draw=clAmber, dashed, line width=0.7pt] (1.6, 0.25) rectangle (4.7, 1.95);
+  % Intersection shaded sage
+  \fill[clSageBg, draw=clSage, line width=0.9pt] (1.6, 0.65) rectangle (3.5, 1.95);
+  \fill[clSage] (1.6, 1.95) circle (1.6pt);
+  \node[font=\sffamily\fontsize{5.6}{6.4}\selectfont\bfseries, text=clSage, align=center] at (2.55, 1.30) {new clip\\(body runs)};
+  \node[font=\sffamily\fontsize{5.3}{6}\selectfont, text=clAmber, align=center] at (4.12, 1.12) {clipped\\away};
+
+  % Disjoint child -> body skipped
+  \draw[draw=clRed, fill=clRedBg!70, dashed] (3.85, 2.05) rectangle (5.15, 2.65);
+  \node[font=\sffamily\fontsize{5.2}{6}\selectfont, text=clRed, align=center] at (4.5, 2.35) {empty $\cap$\\(skip body)};
+
+  % Summary table below
+  \node[mplain, text width=5.2cm, align=left, font=\sffamily\fontsize{5.2}{6.3}\selectfont] at (2.68, -0.25)
+    {\texttt{with-zone} / \texttt{with-area}: shift origin + intersect clip (skip if $\emptyset$)\\
+     \texttt{with-position}: shift origin only (clip unchanged)};
+\end{tikzpicture}%
+}}
+
+\newcommand{\mfigPaintPrimitives}[1][-3.0cm]{%
+\marginfig[#1]{Text Baseline \& Trapezoid Geometry}{%
+  \texttt{paint-text} places the baseline at $y = \textrm{ascent}$ below the
+  origin. \texttt{paint-polygons} tessellates simple non-crossing polygons
+  into anti-aliased horizontal trapezoids \texttt{(yt yb xtl xbl xtr xbr)}.}{%
+\begin{tikzpicture}[scale=0.94]
+  % Left: paint-text metrics
+  \begin{scope}[shift={(0.0, 0.15)}]
+    \draw[draw=clRule, fill=clPaper] (0.0, 0.0) rectangle (2.25, 1.95);
+    \fill[clBlue] (0.0, 1.95) circle (1.6pt);
+    \node[anchor=south west, font=\sffamily\fontsize{5.3}{6}\selectfont, text=clBlue] at (0.02, 1.97) {origin $(0,0)$};
+    % Baseline
+    \draw[clRed, dashed, line width=0.65pt] (0.0, 0.58) -- (2.25, 0.58);
+    \node[font=\sffamily\fontsize{16}{16}\selectfont, text=clInk, anchor=base west] at (0.28, 0.58) {Ag};
+    % Ascent / descent arrows
+    \draw[<->, clSage, line width=0.55pt] (1.92, 1.95) -- node[right, font=\sffamily\fontsize{5.0}{5.6}\selectfont, text=clSage, inner sep=1pt] {asc} (1.92, 0.58);
+    \draw[<->, clAmber, line width=0.55pt] (1.92, 0.58) -- node[right, font=\sffamily\fontsize{5.0}{5.6}\selectfont, text=clAmber, inner sep=1pt] {desc} (1.92, 0.05);
+    \node[mlbl] at (1.12, -0.26) {\texttt{paint-text}};
+  \end{scope}
+
+  % Right: Trapezoid geometry
+  \begin{scope}[shift={(2.85, 0.15)}]
+    \fill[clBlueBg, draw=clBlue, line width=0.8pt] (0.45, 1.75) -- (1.85, 1.75) -- (2.25, 0.35) -- (0.15, 0.35) -- cycle;
+    \draw[clRule, dotted] (-0.1, 1.75) -- (0.45, 1.75);
+    \draw[clRule, dotted] (-0.1, 0.35) -- (0.15, 0.35);
+    \node[font=\ttfamily\fontsize{5.0}{5.6}\selectfont, text=clMuted, anchor=east] at (-0.06, 1.75) {yt};
+    \node[font=\ttfamily\fontsize{5.0}{5.6}\selectfont, text=clMuted, anchor=east] at (-0.06, 0.35) {yb};
+    \fill[clAmber] (0.45, 1.75) circle (1.3pt) node[above, font=\ttfamily\fontsize{5.0}{5.6}\selectfont, text=clInk] {xtl};
+    \fill[clAmber] (1.85, 1.75) circle (1.3pt) node[above, font=\ttfamily\fontsize{5.0}{5.6}\selectfont, text=clInk] {xtr};
+    \fill[clAmber] (0.15, 0.35) circle (1.3pt) node[below, font=\ttfamily\fontsize{5.0}{5.6}\selectfont, text=clInk] {xbl};
+    \fill[clAmber] (2.25, 0.35) circle (1.3pt) node[below, font=\ttfamily\fontsize{5.0}{5.6}\selectfont, text=clInk] {xbr};
+    \node[mlbl] at (1.15, -0.26) {\texttt{paint-trapezoids}};
+  \end{scope}
+\end{tikzpicture}%
+}}
+
+% ============================================================================
+% APPENDIX B: ROADMAP (NEW!)
+% ============================================================================
+
+\newcommand{\mfigRoadmapGaps}[1][0pt]{%
+\marginfig[#1]{CLIM II Parity: Essential Blockers}{%
+  Section B.3 separates eight \emph{essential} gaps needed for ordinary
+  interactive apps from secondary CLIM II features.}{%
+\begin{tikzpicture}[scale=0.93]
+  \node[mred, text width=5.1cm, align=left, font=\sffamily\fontsize{5.5}{6.7}\selectfont] (e)
+    {\textbf{8 Essential Gaps for Ordinary Apps}\\
+     1. Elementary shape zones (line/rect/ellipse)\\
+     2. Text output streams (cursor, wrap, margins)\\
+     3. Text input (input editor, text field)\\
+     4. Keyboard focus (beyond 1 global handler)\\
+     5. Textual \texttt{accept} (parse, complete, prompt)\\
+     6. Real presentation types (\texttt{define-presentation-type})\\
+     7. Application frames (\texttt{define-application-frame})\\
+     8. Value gadgets (toggle, slider, list, text)};
+
+  \node[mplain, text width=5.1cm, align=left, font=\sffamily\fontsize{5.4}{6.5}\selectfont, below=0.18cm of e] (s)
+    {\textbf{Secondary / Deferred}\\
+     Translators $\cdot$ menus/dialogs $\cdot$ interactive scrollbars\\
+     gestures/events $\cdot$ incremental redisplay $\cdot$ MP};
+\end{tikzpicture}%
+}}
+
+% ============================================================================
+% APPENDIX C: CHANGES FROM CLIM II
+% ============================================================================
+
+\newcommand{\mfigClimTwoDiff}[1][0pt]{%
+\marginfig[#1]{CLIM II $\to$ CLIM 3 Key Simplifications}{%
+  CLIM 3 removes historical complexity driven by 1990s hardware constraints and
+  replaces ad-hoc options with composable zones.}{%
+\begin{tikzpicture}[scale=0.94]
+  \node[font=\sffamily\fontsize{6}{7}\selectfont\bfseries, text=clMuted] at (1.15, 2.95) {CLIM II};
+  \node[font=\sffamily\fontsize{6}{7}\selectfont\bfseries, text=clBlue] at (4.05, 2.95) {CLIM 3};
+  \draw[clRule] (0, 2.78) -- (5.3, 2.78);
+
+  \foreach \y/\old/\new in {
+    2.40/{Sheet + Output Rec}/{Unified Zone},
+    1.85/{Arbitrary transforms}/{Integer axis rects},
+    1.30/{Explicit mirrors}/{Backend decides},
+    0.75/{Align/spacing opts}/{\texttt{sponge} / \texttt{brick}},
+    0.20/{Space requirements}/{H \& V sprawls},
+    -0.35/{Cmd-table names}/{Locale objects}
+  } {
+    \node[mplain, minimum width=2.25cm, font=\sffamily\fontsize{5.6}{6.4}\selectfont, inner sep=2pt] at (1.15, \y) {\old};
+    \draw[marrb] (2.35, \y) -- (2.82, \y);
+    \node[mnode, minimum width=2.35cm, font=\sffamily\fontsize{5.6}{6.4}\selectfont, inner sep=2pt] at (4.05, \y) {\new};
+  }
+\end{tikzpicture}%
+}}
+
+% ============================================================================
+% APPENDIX D: OPTIMAL REDRAWING
+% ============================================================================
+
+\newcommand{\mfigTwoPassRedraw}[1][0pt]{%
+\marginfig[#1]{Two-Pass Redraw \& Six Zone States}{%
+  Pass 1 sweeps \textbf{top-to-bottom} to accumulate the minimal
+  \texttt{region-to-redraw}. Pass 2 sweeps \textbf{bottom-to-top}, skipping
+  every zone disjoint from that region.}{%
+\begin{tikzpicture}[scale=0.94]
+  \foreach \y/\lbl/\st in {%
+    2.35/{Top zone (inserted)}/clSageBg,%
+    1.75/{Middle zone (unchanged)}/clPaper,%
+    1.15/{Old zone (deleted)}/clRedBg,%
+    0.55/{Background (unchanged)}/clBlueBg%
+  } {
+    \draw[fill=\st, draw=clInk!65, rounded corners=1.5pt] (1.05, \y-0.20) rectangle (4.05, \y+0.20);
+    \node[font=\sffamily\fontsize{5.7}{6.5}\selectfont, text=clInk] at (2.55, \y) {\lbl};
+  }
+
+  \draw[marrw, line width=1.1pt] (0.65, 2.55) -- (0.65, 0.35);
+  \node[font=\sffamily\fontsize{5.8}{6.6}\selectfont\bfseries, text=clAmber, rotate=90, anchor=south] at (0.52, 1.45) {Pass 1: Top $\to$ Bot};
+
+  \draw[marrb, line width=1.1pt] (4.45, 0.35) -- (4.45, 2.55);
+  \node[font=\sffamily\fontsize{5.8}{6.6}\selectfont\bfseries, text=clBlue, rotate=90, anchor=north] at (4.58, 1.45) {Pass 2: Bot $\to$ Top};
+
+  \node[mplain, minimum width=5.1cm, align=left, font=\sffamily\fontsize{5.5}{6.7}\selectfont] at (2.55, -0.45)
+    {\textbf{Six states:} Unchanged $\cdot$ Deleted (old rect) $\cdot$ Inserted (new rect)\\
+     Moved (delete+insert) $\cdot$ Modified (recurse) $\cdot$ Moved+Mod};
+\end{tikzpicture}%
+}}
+
+\newcommand{\mfigThreeRegions}[1][0pt]{%
+\marginfig[#1]{The Three-Region Optimization}{%
+  Sweeping top-to-bottom tracks three regions. An inserted translucent zone
+  is skipped where occluded by an opaque zone, forces a full erase-and-redraw
+  where covered by \texttt{visible-translucent-covering-region-after}, and
+  paints directly on top elsewhere.}{%
+\begin{tikzpicture}[scale=0.93]
+  \node[mlbl, anchor=west] at (0.0, 2.85) {\textbf{Top} ($z$ small)};
+  \node[mlbl, anchor=west] at (0.0, 0.96) {\textbf{Bottom}};
+
+  \draw[fill=clBlue!45, draw=clBlue, line width=0.7pt] (0.2, 2.25) rectangle (1.85, 2.58);
+  \node[font=\sffamily\fontsize{5.4}{6}\selectfont, text=white] at (1.02, 2.41) {opaque};
+
+  \draw[fill=clPurpleBg, draw=clPurple, dashed, line width=0.7pt] (1.45, 1.68) rectangle (3.55, 2.02);
+  \node[font=\sffamily\fontsize{5.4}{6}\selectfont, text=clPurple] at (2.5, 1.85) {translucent (unch.)};
+
+  \draw[fill=clAmberBg, draw=clAmber, line width=0.8pt] (1.0, 1.05) rectangle (5.15, 1.40);
+  \node[font=\sffamily\fontsize{5.4}{6}\selectfont, text=clAmber!90!black] at (3.25, 1.22) {NEW translucent (inserted)};
+
+  \draw[clRule] (0.1, 0.78) -- (5.2, 0.78);
+
+  \draw[clBlue!70, line width=2pt] (1.0, 0.45) -- (1.85, 0.45);
+  \draw[clRed, line width=2pt] (1.85, 0.45) -- (3.55, 0.45);
+  \draw[clSage, line width=2pt] (3.55, 0.45) -- (5.15, 0.45);
+  \draw[clBlue!60, dotted, line width=0.9pt] (1.0, 1.05) -- (1.0, 0.45);
+  \draw[clBlue!60, dotted, line width=0.9pt] (1.85, 2.25) -- (1.85, 0.45);
+  \draw[clPurple!60, dotted, line width=0.8pt] (3.55, 1.68) -- (3.55, 0.45);
+
+  \node[font=\sffamily\fontsize{5.4}{6.2}\selectfont, text=clBlue, align=center] at (1.35, 0.08) {occluded\\(skipped)};
+  \node[font=\sffamily\fontsize{5.4}{6.2}\selectfont, text=clRed, align=center] at (2.70, 0.08) {erase \&\\redraw};
+  \node[font=\sffamily\fontsize{5.4}{6.2}\selectfont, text=clSage, align=center] at (4.35, 0.08) {paint directly\\on top};
+\end{tikzpicture}%
+}}
+
+% ============================================================================
+% APPENDIX E: OUTPUT RECORDING
+% ============================================================================
+
+\newcommand{\mfigIncrementalTiers}[1][0pt]{%
+\marginfig[#1]{Three Tiers of Incremental Redisplay}{%
+  CLIM 3 lets applications trade code simplicity against update cost along a
+  smooth continuum, reusing unchanged subtrees automatically via zone
+  comparison.}{%
+\begin{tikzpicture}[scale=0.94]
+  \node[mplain, text width=5.15cm, align=left, font=\sffamily\fontsize{5.6}{6.7}\selectfont] (t1)
+    {\textbf{Tier 1: Rebuild All} \hfill {\color{clRed}$O(\textrm{document})$}\\
+     Clear pane \& regenerate every zone each loop.};
+
+  \node[mwarm, text width=5.15cm, align=left, font=\sffamily\fontsize{5.6}{6.7}\selectfont, below=0.32cm of t1] (t2)
+    {\textbf{Tier 2: Reuse Subtrees} \hfill {\color{clAmber}$O(\textrm{paragraphs})$}\\
+     Skip unchanged paragraphs; return existing zone.};
+
+  \node[msage, text width=5.15cm, align=left, font=\sffamily\fontsize{5.6}{6.7}\selectfont, below=0.32cm of t2] (t3)
+    {\textbf{Tier 3: 1:1 Incremental} \hfill {\color{clSage}$O(\textrm{top pages})$}\\
+     Map incremental page/para/line model to zones;\\
+     CLIM 3 diffs top sequences to minimize redraws.};
+
+  \draw[marr] (t1.south) -- (t2.north);
+  \draw[marr] (t2.south) -- (t3.north);
+\end{tikzpicture}%
+}}

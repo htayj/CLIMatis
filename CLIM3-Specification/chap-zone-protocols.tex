@@ -51,7 +51,7 @@ a different place next time.
 If the zone is the child of a scroll zone, the scrollbar will have
 to be rendered differently next time. 
 
-If the zone if part of a layout zone that imposes positions of the
+If the zone is part of a layout zone that imposes positions of the
 child, then an error will be signaled. 
 
 \subsection{Modifying the depth of a zone}
@@ -65,7 +65,7 @@ next time.
 \subsection{Changing the children of a zone}
 
 If the zone is a bboard zone, new children must have valid sprawls so
-that we can compute their natural sizes before rendering
+that we can compute their natural sizes before rendering.
 
 If the zone is a scroll zone, we must make sure the child has a
 valid sprawl so that we can compute its natural size before rendering.
@@ -82,7 +82,7 @@ reached that does not take child sprawls into account.
 \label{sec-zone-protocols-geometry-sprawl}
 
 The desired dimensions of a zone are expressed in the form of objects
-of type \emph{sprawl}.  A sprawl is an object with three components:
+of type \emph{sprawl}.\mfigSprawlAlgebra{}  A sprawl is an object with three components:
 the \emph{minimum size}, the \emph{preferred size} and the \emph{maximum
   size}.  Each zone has one horizontal sprawl and one vertical sprawl.
 
@@ -106,7 +106,7 @@ to the preferred size.
 
 Sprawls can be combined either in \emph{series} (like the vertical
 sprawls of the zones inside a vbox), or in \emph{parallel} (like the
-horizontal sprawls of a the zones inside a vbox).  
+horizontal sprawls of the zones inside a vbox).  
 
 When combined in series, the different components are then summed up
 individually so that the minimum size is the sum of each individual
@@ -131,7 +131,7 @@ situations like that though.
 
 When some parent zone imposes the size of child zones whose sprawls
 have been combined in series, the imposed size of the parent must be
-distributed among the individual child zones.  In some situations,
+distributed among the individual child zones.\mfigSprawlDistribution{}  In some situations,
 this is easy, such as when the imposed size of the parent is greater
 than the sum of the preferred sizes of its children, and some maximum
 child size is \texttt{NIL}.  In that case, the difference between the
@@ -233,7 +233,7 @@ Set the current horizontal position of the zone relative to its
 parent, without triggering the position-change protocol.
 
 This function is similar to \texttt{(setf hpos)}, with the difference
-that it does not trigger the position-change protocol.  It is used
+that it does not trigger the position-change protocol.\mfigSetfVsInternal{}  It is used
 exclusively by internal protocols to avoid infinite recursions when a
 parent needs to set the position of a child as a result of some
 previous change.
@@ -530,13 +530,13 @@ list.
 
 \Defgeneric {(setf children)} {new-children zone}
 
-This generic function sets the children of a compound zone.  The
+This generic function sets the children of a compound zone.\mfigGenealogy{}  The
 acceptable representation of the children depends on the class of the
 zone.  However, the representation is consistent with what is returned
 by the \texttt{children} generic function, so that if a list is
 returned by that generic function, then a list is acceptable to this
 one too.  In particular, it is acceptable to call this function with
-the exact same value as was return by a call to \texttt{children}.
+the exact same value as was returned by a call to \texttt{children}.
 
 There are \texttt{:around} methods on this function.  One is
 specialized for \code{clim3-ext:at-most-one-child-mixin}, and the
@@ -549,8 +549,10 @@ order to use \texttt{(setf children)} the corresponding slot must be
 bound.
 
 There are \texttt{:before} methods that signal an error if the new
-children do not have the representation that the zone requires, if
-some element is not a zone, or if some new child already has a parent.
+children do not have the representation that the zone requires or if
+some element is not a zone, and (for
+\code{clim3-ext:several-children-mixin}) if some new child already has
+a parent.
 
 Calling this function on an atomic zone signals an error.
 
@@ -686,7 +688,7 @@ horizontal sprawl and the vertical sprawl are handled independently.
 
 A sprawl that depends on something that has changed is invalidated by
 setting it to \code{nil} using \texttt{(setf hsprawl)} or
-\texttt{(setf vsprawl)}.  Since those functions notify the parent, and
+\texttt{(setf vsprawl)}.\mfigSprawlInvalidation{}  Since those functions notify the parent, and
 since a parent the sprawl of which depends on the sprawl of its
 children reacts to the notification by invalidating its own sprawl,
 the invalidation propagates up the hierarchy until a zone is reached
@@ -787,14 +789,15 @@ possible that its children do not have the correct position and size.
 For instance, if the position of a child of a hbox zone is modified by
 the application, then it is likely wrong, so it must be fixed before
 the hbox zone can be rendered.  Similarly, if the sprawls of a child of
-a bbox zone have changed, then the natural size of that child is very
-likely wrong, so it must be fixed before the bbox zone can be
+a bboard zone have changed, then the natural size of that child is very
+likely wrong, so it must be fixed before the bboard zone can be
 rendered.
 
 When the position or the sprawls of a zone change, we want to delay the
-fixes until the parent zone must be rendered.  We do this by
-maintaining a flag in compound zones that indicate whether the child
-geometries are valid or not.  
+fixes until the parent zone must be rendered.  In the future, this can
+be optimized by maintaining a validity flag in compound zones; currently
+\code{clim3-ext:ensure-child-layouts-valid} always recomputes the child
+layouts.
 
 \subsection{Generic functions}
 
@@ -824,23 +827,23 @@ valid.  Currently, this function always calls
 \label{sec-zone-protocols-client-assignment}
 
 A zone can be either \emph{connected} or \emph{disconnected}.  A zone
-is connected if it has \emph{display server} as its topmost ancestor.
+is connected if it has a \emph{display server} as its topmost ancestor.
 Otherwise it is disconnected.  For a connected zone, the display
 server is called the \emph{client} of the zone.  Most zone protocols
 involve only connected zones.  In particular, the generic function
 \code{client} will never be invoked on a disconnected zone.
 
 To speed up access to the client of a connected zone, this client is
-stored in a slot of the zone.  However, it would be too costly to
+stored in a slot of the zone.\mfigClientInvariant{}  However, it would be too costly to
 modify the value of this slot every time a zone is added or removed as
 a child of another zone.  For that reason, while the client slot of
-each zone of a tree of connected zones must have the display servers
+each zone of a tree of connected zones must have the display server
 as a value, we relax the requirement on a tree of disconnected zones
 as follows:
 
 \begin{itemize}
 \item The set of all values of the client slot of each zone in a tree
-  or disconnected zones can contain at most two different values, and
+  of disconnected zones can contain at most two different values, and
   if it contains two different values then one of them is \code{nil}.
 \item If some zone in the tree contains a value other than \code{nil}
   in its client slot, then every one of its descendants has the same
@@ -854,7 +857,7 @@ contain \code{nil}.
 To maintain this invariant, whenever a zone is removed as a child of
 some other zone, no action needs to be taken as far as the client slot
 is concerned.  When a zone A is added as a child of a zone B, and
-ether B has \code{nil} in its client slot or the same value in its
+either B has \code{nil} in its client slot or the same value in its
 client slot as A does, no action needs to be taken.  It is only when a
 zone A is added as a child of zone B, and zone B has a client other
 than \code{nil} and this client is different from that of A that some

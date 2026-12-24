@@ -9,7 +9,7 @@ prefix is shown.
 \section{Themes}
 \label{sec-gadgets-themes}
 
-The appearance of the gadgets is determined by a \emph{theme}.  A
+The appearance of the gadgets is determined by a \emph{theme}.\mfigGadgetTheme{}  A
 theme is an object that contains the colors, the thicknesses, the text
 style, etc., that the gadgets use, and the names of the classes to
 instantiate for the gadgets the implementation of which depends on the
@@ -112,7 +112,7 @@ instance of the default theme.
 
 The \code{raise} zone makes a band of pixels in the upper and left
 edges of the zone \emph{lighter} \seesec{sec-zones-graphic-lighten} and
-a band of pixels in the lower and right edges \emph{darker}
+a band of pixels in the lower and right edges \emph{darker}\mfigRaiseSink{}
 \seesec{sec-zones-graphic-darken}, so that the zone appears to stick
 out.  The thickness and the opacity of the bands are taken from the
 current theme when the zone is painted.
@@ -180,7 +180,7 @@ An action gadget is a zone that supplies an \emph{action}
 \subsection{Button}
 
 A \code{button} is an action gadget that looks like a raised area
-with a label in the middle.  The label can be any zone.  When the
+with a label in the middle.\mfigButtonButcon{}  The label can be any zone.  When the
 pointer enters a button the command of which is active, the button is
 highlighted.
 
@@ -207,8 +207,9 @@ Create a button.  The command name is taken from \code{action}.
 
 \subsection{Butcon}
 
-A \code{butcon} is an action gadget that looks like its label, without
-any raised area.  It is meant to be used with an icon as a label, for
+A \code{butcon} is an action gadget that displays its label centered
+over a padded background in the theme's foreground color, without a
+raised bevel.  It is meant to be used with an icon as a label, for
 instance in a tool bar.  When the pointer enters a butcon the command
 of which is active, the butcon is highlighted.
 

@@ -84,6 +84,7 @@ been established, so they might not be possible or practical.
 \end{itemize}
 
 \section{Presentation types}
+\label{sec-roadmap-presentation-types}
 
 Presentation types are an essential part of \climtwo{} and we think of
 \clim{} too.  However there are many aspects of the way presentation
@@ -146,12 +147,12 @@ parameters of the type in a presentation.  But doing so \emph{might}
 require getting rid of the independence of the underlying object and
 the presentation type.
 
-\section{Functionality of \climtwo{} that is not yet covered}
+\section{Functionality of \texorpdfstring{\climtwo{}}{CLIM II} that is not yet covered}
 \label{sec-roadmap-clim-ii-gaps}
 
 This section lists functionality that exists in \climtwo{} (and for
 the most part in its predecessor) and for which \clim{} currently has
-neither a specification nor an implementation.  Some of it is left out
+neither a specification nor an implementation.\mfigRoadmapGaps{}  Some of it is left out
 on purpose \seechap{chap-changes-from-clim-ii}, but most of it is
 needed in order for \clim{} to be a replacement for \climtwo{}.  The
 items that are marked \emph{essential} are the ones without which
@@ -229,8 +230,7 @@ ordinary applications can not be written.
   There is no \code{define-presentation-type}, there are no
   presentation types with parameters, and there are no predefined
   presentation types such as \code{member}, \code{sequence},
-  \code{or}, \code{and}, and \code{subset}.  See the following
-  section.
+  \code{or}, \code{and}, and \code{subset}.  \seesec{sec-roadmap-presentation-types}
 \item The function \code{present} and presentation methods.
 \item Presentation translators, including translators from a
   presentation to a command, drag-and-drop translators, and a menu of

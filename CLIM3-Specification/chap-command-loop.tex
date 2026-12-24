@@ -19,12 +19,12 @@ generic function is an instance of a subclass of
 presentation types of the required parameters.  A required parameter
 that is given as a symbol has the presentation type \code{t}.
 
-To invoke a command, \clim{} first acquires an \emph{action}.  An
+To invoke a command, \clim{} first acquires an \emph{action}.\mfigCommandLoop{}  An
 action is either simply the \emph{name} of a command, or a list where
 the first element is the name of the command and each remaining
 element corresponds to an argument of the command.  An element of an
 action can be an object that should be supplied to the command
-invocation in the corresponding argument position, or in can be the
+invocation in the corresponding argument position, or it can be the
 symbol \code{?} (in the \code{clim3} package) which indicates that the
 corresponding argument was not supplied as part of the action. 
 
@@ -69,7 +69,7 @@ automatically.
 
 \Defclass {application}
 
-The superclass of all applications.
+The superclass of all applications.\mfigAppViewCmdTable{}
 
 \Defvar {*application*}
 

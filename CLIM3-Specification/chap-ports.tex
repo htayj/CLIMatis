@@ -8,7 +8,7 @@ every backend.
 
 \section{Requirements on ports}
 
-A port is an instance of a subclass of the class \code{port}.
+A port is an instance of a subclass of the class \code{port}.\mfigBackendContract{}
 \seesec{sec-connecting} When a zone is connected to a port, the port
 becomes the \emph{parent} of that zone and the \emph{client} of every
 zone in the hierarchy.  \seesec{sec-zone-protocols-client-assignment}
@@ -102,7 +102,7 @@ calling the functions in \refSec{sec-ports-paint-functions}.
 \section{Coordinate system and clipping region}
 
 The following macros can be used in a method on
-\code{clim3-ext:paint}.  The positions are integers relative to the
+\code{clim3-ext:paint}.\mfigClipStack{}  The positions are integers relative to the
 current origin.
 
 \Defmacro {with-zone} {zone \body body}
@@ -142,9 +142,9 @@ without parameters that executes the body as the second argument.
 \label{sec-ports-paint-functions}
 
 Each function in this section alters the pixels of the current
-clipping region.  Each one calls the generic function with the same
-name in the package \code{clim3-ext}, with the value of \code{*port*}
-as an additional first argument.
+clipping region.  Except for \code{paint-polygons}, each one calls the
+generic function with the same name in the package \code{clim3-ext},
+with the value of \code{*port*} as an additional first argument.
 
 \Defun {paint-opaque} {color}
 
@@ -172,7 +172,7 @@ is positioned at the origin of the coordinate system.
 \Defun {paint-text} {text text-style color}
 
 Paint the string \code{text} in the text style \code{text-style} and
-the color \code{color}.  The left edge of the text is at the origin
+the color \code{color}.\mfigPaintPrimitives{}  The left edge of the text is at the origin
 of the coordinate system, and the baseline of the text is at a
 distance below the origin that is equal to the ascent of the text
 style.

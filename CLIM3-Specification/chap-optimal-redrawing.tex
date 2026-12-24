@@ -31,7 +31,7 @@ visibility, and can write the application as if every part of the
 output is visible.
 
 The algorithm makes two passes over a hierarchy of zones, the first
-one from top to bottom, and the second one from bottom to top.  For
+one from top to bottom, and the second one from bottom to top.\mfigTwoPassRedraw{}  For
 this reason the sequence of zones is probably best represented as a
 doubly-linked list.
 
@@ -117,7 +117,7 @@ pass is used to draw the zones from bottom to top.
 \begin{itemize}
 \item If a zone does not overlap the region, then do nothing
 \item If it does overlap the region, and it is an atomic zone,
-  request an \emph{redisplay} of the relevant region from the
+  request a \emph{redisplay} of the relevant region from the
   application. 
 \item If it does overlap the region and it is a compound zone,
   recursively traverse its children.
@@ -129,7 +129,7 @@ The algorithm for optimal redrawing is divided into two parts.  The
 first part computes the region to be redrawn, and the second part
 redraws that region.
 
-To compute the region to redraw, the algorithm manages three regions:
+To compute the region to redraw, the algorithm manages three regions:\mfigThreeRegions{}
 
 \begin{itemize}
 \item A region called \texttt{region-to-redraw}, which is the region
@@ -147,7 +147,7 @@ To compute the region to redraw, the algorithm manages three regions:
   when a region needs to be redrawn and it is not covered by any
   translucent zones, it can be drawn on top of what is already
   there.  If, however, it has translucent zones on top, the region
-  needs to be ``erases'', meaning all zones in that region need to
+  needs to be ``erased'', meaning all zones in that region need to
   be redrawn from bottom to top. 
 \end{itemize}
 
@@ -164,14 +164,14 @@ For an \emph{opaque} zone, the regions are modified as follows:
 \item \texttt{region-to-redraw}.  If the zone has been deleted, then
   add its visible subregion to \texttt{region-to-redraw}.  Otherwise,
   this region stays the same.
-\item \texttt{visible-region-after}.  Of the zone has been inserted,
+\item \texttt{visible-region-after}.  If the zone has been inserted,
   or is the same, from this region we subtract the region of the
   zone, because of the opacity of the zone.
 \item \texttt{visible-translucent-covering-region-after}.  This region
   is treated the same way as the previous one.
 \end{itemize}
 
-For a \emph{atomic translucent zone}, the regions are modified as
+For an \emph{atomic translucent zone}, the regions are modified as
 follows:
 
 \begin{itemize}

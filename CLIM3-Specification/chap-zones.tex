@@ -10,7 +10,7 @@ made is thus important.  The canvas uses integer coordinates.
 
 Applications do not draw directly to the canvas, and in fact \clim{}
 does not have any representation of the canvas.  Instead,
-\clim{} manages a \emph{hierarchy} of \emph{zones}.  A zone is an
+\clim{} manages a \emph{hierarchy} of \emph{zones}.\mfigZoneCoords{}  A zone is an
 axis-aligned rectangular area.  Each zone manages its own abstract
 \emph{drawing plane} which is a potentially infinite plane with its
 origin in the upper-left corner of the zone.  The position and size
@@ -26,7 +26,7 @@ server), the \emph{backend} takes this hierarchy of zones and
 \emph{realizes} each zone in the hierarchy in some device-specific
 way.  Some backends (such as X11) which allow for windows to be
 nested, may choose to create a window for each zone.  Other backends
-may chose to create a single window for the top zone.
+may choose to create a single window for the top zone.
 
 Zones are either \emph{atomic} or \emph{compound}.  An atomic zone
 represents an elementary graphics object such as a line, a rectangle,
@@ -49,12 +49,12 @@ rendering the children in order of decreasing depth, except that the
 output is clipped by the parent. 
 
 Most zones are not created with exact sizes, because the exact size of
-a zone may depend on the backend.  This is in particular the case for
+a zone may depend on the backend.\mfigAtomicCompound{}  This is in particular the case for
 a \emph{text zone} the size of which depends on the \emph{font} used
 to render it, and the font is specific to each backend.  Instead, each
 zone has a horizontal and a vertical \emph{sprawl}.  A sprawl is an
 object that represents the \emph{desired} preferred, minimum, and
-maximum sizes of a zone.  The are just \emph{desired} because each
+maximum sizes of a zone.  They are just \emph{desired} because each
 zone type must be able to handle being assigned any size as decided by
 the parent zone or the backend.  Some zones have sprawls assigned at
 creation time.  Others, such as many compound layout zones, compute
@@ -93,7 +93,7 @@ ways:
 \section{Graphic zones}
 \label{sec-zones-graphic}
 
-A \emph{graphic zone} is an atomic zone.  When such a zone is
+A \emph{graphic zone} is an atomic zone.\mfigGraphicZones{}  When such a zone is
 \emph{painted}, some subset of the pixels inside it may have their
 color values altered.
 
@@ -243,7 +243,7 @@ the completely black color as a value.
 \subsection{Image}
 \label{sec-zones-graphic-image}
 
-The \code{image} zone uses an \emph{image} to alter the pixels inside
+The \code{image} zone is intended to use an \emph{image} to alter the pixels inside
 it when painted.  An image is a 2-dimensional array of \emph{pixels}.
 A pixel is a color and an opacity value.  The zone is painted using
 the \emph{compose over} color composition operation.  The minimum,
@@ -253,7 +253,9 @@ the upper-left corner of the image coincides with the upper-left
 corner of the zone.  If the zone is smaller than the image in some
 dimension, then the output is clipped by the zone as usual.  If the
 zone is larger than the image in some dimension, the pixels outside
-the image are considered completely transparent.
+the image are considered completely transparent.  Currently, only the
+class, slot, and constructor are defined; sprawl computation and
+painting are not yet implemented.
 
 \Defclass{image}
 
@@ -320,7 +322,7 @@ are also zones.  Each type of layout zone is characterized by:
 \label{sec-zones-layout-wrap}
 
 The \code{wrap} zone is a zone that has either no children or a single
-child.  
+child.\mfigWrapImmutability{}  
 
 If the \code{wrap} zone has no child, it behaves in the same way as
 the \code{sponge} zone. \seesec{sec-zones-layout-sponge} If it has a
@@ -348,7 +350,7 @@ the desired color.
 \label{sec-zones-layout-sponge}
 
 The \code{sponge} zone is a zone that has either no children or a
-single child.  
+single child.\mfigElasticityMatrix{}  
 
 It ignores the sprawls of its child (if any) and imposes its own.
 Each imposed sprawl has zero minimum and preferred size and infinite
@@ -511,7 +513,7 @@ horizontal size on the child.
 \label{sec-zones-layout-vbox}
 
 The \code{vbox} zone is a zone that arranges its children in a
-vertical box.  It can have an arbitrary number of children, but it is
+vertical box.\mfigBoxLayout{}  It can have an arbitrary number of children, but it is
 best suited for a moderate number of children.  When thousands of
 children are needed, the \code{vtree} zone is a better
 choice. \seesec{sec-zones-layout-vtree}
@@ -560,22 +562,24 @@ for children combined in series.  The vertical size imposed on the
 \label{sec-zones-layout-vtree}
 
 The \code{vtree} zone is the ideal zone for presenting a scrollable
-sequence of \emph{lines} of arbitrary objects.
+sequence of \emph{lines} of arbitrary objects.\mfigVtree{}
 
 The \code{vtree} zone is similar in spirit to the \code{vbox} zone
 \seesec{sec-zones-layout-vbox} except that the behavior is simpler in
 order to provide optimal performance for a very common use case.
 
 Just like the \code{vbox}, the vertical sprawls of the children are
-combined in \emph{series} and the horizontal sprawls of the children
-are combined in parallel. \seesec{sec-zone-protocols-geometry-sprawl} 
+combined in \emph{series}.  The horizontal sprawl of the \code{vtree}
+is computed by taking the maximum of the minimum, preferred, and
+maximum sizes of its children (with \code{nil} if any child has an
+unbounded maximum size). \seesec{sec-zone-protocols-geometry-sprawl} 
 
 However, the \code{vtree} differs from the \code{vbox} in the way that
 it imposes size on its children.  Each child of the \code{vtree}
-always take on its natural size, both vertically and horizontally.
+always takes on its natural size, both vertically and horizontally.
 Furthermore, the \emph{first} child of the \code{vtree} is always
 positioned at the upper-left corner of the \code{vtree} (i.e, at
-positio 0,0).  The remaining children are positioned immediately below
+position 0,0).  The remaining children are positioned immediately below
 the first one, in the natural order.  
 
 Should a vertical size be imposed on the \code{vtree} that is
@@ -649,7 +653,7 @@ but it does not exist yet.
 \label{sec-zones-layout-grid}
 
 The \code{grid} zone is a zone that arranges its children in a
-two-dimensional grid.  
+two-dimensional grid.\mfigGridLayout{}  
 
 To compute the vertical sprawl of the \code{grid}, the vertical
 sprawls of the children of each \emph{row} are first combined in
@@ -713,8 +717,8 @@ with a greater depth.
 \label{sec-zones-layout-border}
 
 The \code{border} zone is a zone that positions a child so that it is
-surrounded by a an empty space of some thickness which is given at the
-time the instance of the \code{border} class is created.
+surrounded by an empty space of some thickness which is given at the
+time the instance of the \code{border} class is created.\mfigPileBorder{}
 
 The \code{border} zone has either no children or a single child.  If it has no child, it behaves like the \code{sponge} zone.  It computes its
 sprawls by taking the sprawls of the child, and adding twice the border
@@ -722,7 +726,7 @@ thickness to the preferred and minimum size of those sprawls.  If the
 maximum size of any of the sprawls is bounded, then twice the border
 thickness is also added to the maximum size in order to obtain the
 maximum size of the corresponding sprawl of the \code{border} zone.
-If the maximum size of any of the sprawls of the child is unbound,
+If the maximum size of any of the sprawls of the child is unbounded,
 then the maximum size of the corresponding sprawl of the \code{border}
 zone is also unbounded.
 
@@ -749,7 +753,7 @@ Constructor.
 \label{sec-zones-layout-scroll}
 
 The \code{scroll} zone is a zone that has either no children or a single
-child.  
+child.\mfigScrollZones{}  
 
 Either way, it ignores the sprawls of its child and imposes its own,
 making it behave exactly like a \code{sponge} zone.  
@@ -785,7 +789,7 @@ position are imposed on that child so that the left and right edges of
 the child align with the left and right edges of the \code{vscroll}
 zone.  
 
-If the \code{scroll} zone has a child, it does not impose any vertical
+If the \code{vscroll} zone has a child, it does not impose any vertical
 position or vertical size of that child.  It always gives the child
 its \emph{natural height}, and it does not modify the vertical
 position of the child as set by the application.
@@ -818,7 +822,7 @@ position are imposed on that child so that the upper and lower edges of
 the child align with the upper and lower edges of the \code{hscroll}
 zone.  
 
-If the \code{scroll} zone has a child, it does not impose any horizontal
+If the \code{hscroll} zone has a child, it does not impose any horizontal
 position or horizontal size of that child.  It always gives the child
 its \emph{natural width}, and it does not modify the horizontal
 position of the child as set by the application.
@@ -834,7 +838,7 @@ Constructor.
 
 An abstract scrollbar is a zone that \emph{observes} another zone,
 called the \emph{scroller}, which is typically a \code{scroll}, a
-\code{vscroll}, or an \code{hscroll} zone.  The scroller is not a
+\code{vscroll}, or an \code{hscroll} zone.\mfigScrollbar{}  The scroller is not a
 child of the scrollbar.  The single child of the scroller is called
 the \emph{scrollee}.
 
@@ -877,7 +881,7 @@ and the width of the scrollee.
 \label{sec-zones-layout-bboard}
 
 The \code{bboard} zone is a zone that can have an arbitrary number of
-children, and that lets each child determine its own position.  It
+children, and that lets each child determine its own position.\mfigBboard{}  It
 gives each child its \emph{natural size}, and it does not modify the
 position of a child as set by the application.  The children may
 overlap, and they are painted in order of decreasing \emph{depth}.
@@ -896,7 +900,7 @@ the maximum size is infinite.
 
 \subsection{Center}
 
-The \code{center} zone has either no children or a single child.  If
+The \code{center} zone has either no children or a single child.\mfigAlignZones{}  If
 it has no children, it behaves like the \code{sponge} zone.
 
 If the \code{center} zone has a child, it copies the sprawls of its

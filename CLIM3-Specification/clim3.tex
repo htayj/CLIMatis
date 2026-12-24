@@ -1,5 +1,14 @@
+\RequirePackage{fix-cm}
 \documentclass{report}
-\usepackage{color}
+\usepackage[
+  letterpaper,
+  top=0.8in,
+  bottom=0.85in,
+  left=0.68in,
+  textwidth=4.42in,
+  marginparsep=0.25in,
+  marginparwidth=2.65in
+]{geometry}
 \usepackage{makeidx}
 
 
@@ -22,9 +31,25 @@
 \inputtex{refmacros.tex}
 \inputtex{other-macros.tex}
 \inputtex{spec-macros.tex}
+\inputtex{margin-diagrams.tex}
+
+% Allow long \Defgeneric/\Defclass headers to wrap [Kind] flush-right cleanly
+\renewcommand{\Dodocf}[3]{%
+  \outdent{$\Rightarrow$}{\ttfamily #1 {\itshape #2}}%
+  {\unskip\nobreak\hfil\penalty50\hskip 1em\hbox{}\nobreak\hfil\mbox{\brac{\itshape #3\/}}\parfillskip=0pt\finalhyphendemerits=0\par}%
+  \index{{\tt #1} #3}%
+  \Vskip\normalparskip!}
+\renewcommand{\Dodocv}[2]{%
+  \outdent{$\Rightarrow$}{\ttfamily #1}%
+  {\unskip\nobreak\hfil\penalty50\hskip 1em\hbox{}\nobreak\hfil\mbox{\brac{\itshape #2\/}}\parfillskip=0pt\finalhyphendemerits=0\par}%
+  \index{{\tt #1} #2}%
+  \Vskip\normalparskip!}
+
+\usepackage[colorlinks=true,linkcolor=clBlue,citecolor=clBlue,urlcolor=clBlue,plainpages=false,pdfpagelabels]{hyperref}
 
 \setlength{\parskip}{0.3cm}
 \setlength{\parindent}{0cm}
+\setlength{\emergencystretch}{3em}
 
 \title{\clim{}\\ A new interface manager for\\ \cl{}}
 \author{Robert Strandh}
@@ -52,6 +77,11 @@
 \bibliography{clim3}{}
 \bibliographystyle{alpha}
 
+\clearpage
+\newgeometry{top=0.8in,bottom=0.85in,left=0.6in,right=0.6in}
+\begingroup
+\footnotesize\raggedright
 \printindex
+\endgroup
 
 \end{document}
