@@ -19,12 +19,19 @@
 (defclass clim3-ext:client-mixin ()
   ((%client :initform nil :accessor clim3-ext:client)))
 
+;;; When a zone already has the right client, then so do the zones below
+;;; it, and we can stop.  The exception is when ZONE is the root of a
+;;; hierarchy that is being connected.  A client might then need to
+;;; hear about every zone, even if it is the client that the zones had
+;;; before.
 (defun clim3-ext:set-clients (zone client)
-  (labels ((aux (zone)
-	     (unless (eq (clim3-ext:client zone) client)
-	       (setf (clim3-ext:client zone) client)
-	       (clim3-ext:map-over-children #'aux zone))))
-    (aux zone)))
+  (let ((connecting-p (eq (clim3-ext:parent zone) client)))
+    (labels ((aux (zone)
+	       (when (or connecting-p
+			 (not (eq (clim3-ext:client zone) client)))
+		 (setf (clim3-ext:client zone) client)
+		 (clim3-ext:map-over-children #'aux zone))))
+      (aux zone))))
 
 ;;; A zone keeps its client when it is detached.  It also keeps it when
 ;;; it is attached to a zone without a client, because the nodes of a
