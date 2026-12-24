@@ -18,6 +18,7 @@
    #:aligned-lines
    #:align-path
    #:path-with-dot-p
+   #:visible-line-style
    #:*line-alignment*
    #:*default-line-style*
    #:render-outline

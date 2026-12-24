@@ -87,4 +87,6 @@
 	     (some #'zerop (clim3:dashes line-style)))
 	 (clim3-ext:fill-path port (stroke-path-outline path line-style) ink))
 	(t
-	 (emit-stroke port path ink line-style))))
+	 ;; Very short dashes could be rounded to 0.
+	 (emit-stroke port path ink
+		      (clim3-rendering:visible-line-style line-style)))))

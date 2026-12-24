@@ -263,6 +263,17 @@
   (lambda (coordinate offset)
     (values (floor (- coordinate offset)))))
 
+(define-planted-defect stroke.bands-are-not-limited
+    (:suite :clim3.properties.stroke :function clim3-rendering:map-coverage)
+  (lambda (&rest arguments)
+    (let ((clim3-rendering::*maximum-bands* 20000))
+      (apply #'call-original arguments))))
+
+(define-planted-defect stroke.short-dashes-are-not-replaced
+    (:suite :clim3.properties.stroke :function clim3-rendering:visible-line-style)
+  (lambda (line-style)
+    line-style))
+
 (define-planted-defect stroke.curves-move-only-with-the-line-before
     (:suite :clim3.properties.stroke :function clim3-rendering::linear-shift)
   (lambda (position1 distance1 position2 distance2)

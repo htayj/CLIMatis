@@ -199,6 +199,17 @@
 (define-regression pixels.show-what-the-zone-shows-on-any-color.translucent
   pixels.show-what-the-zone-shows-on-any-color (:translucent 1 2) 3 3 2)
 
+(define-regression stroke.the-work-for-dense-dashes-is-limited.crossings
+  stroke.the-work-for-dense-dashes-is-limited
+  ((:curve 30 0 -10 20 18 18) (:curve 20 60 60 0 12 12) (:curve 60 0 0 60 70 70))
+  (18 (1 1) 0 :miter :round) 1)
+
+(define-regression stroke.the-number-of-dashes-is-limited.thousandths
+  stroke.the-number-of-dashes-is-limited (1 1) 3 10 :butt)
+
+(define-regression stroke.short-dashes-cover-their-fraction.very-short
+  stroke.short-dashes-cover-their-fraction (1 1) 5 0 1)
+
 (define-regression pdf.tiles-look-the-same.moved
   pdf.tiles-look-the-same 5 4 3 2 0 0 nil)
 
