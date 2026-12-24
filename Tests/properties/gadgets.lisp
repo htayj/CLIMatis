@@ -340,9 +340,9 @@
                 (holds (null told)))
               (loop for (nil value) in told
                     do (classify (first (first told)))
-                       ;; The bar can be dragged back to where it was.
+                       ;; The bar can go back to where it was.
                        (holds (or (allowed-value-p value 0 10 step)
-                                  (= value known))))
+                                  (member value (list known start)))))
               (when (member kind '(:press :move))
                 (holds (eq (null told) (= before after)))
                 (holds (null changes)))
@@ -354,6 +354,10 @@
                 (holds (null changes))
                 (holds (= after start heard))
                 (setf known after))
+              ;; A slider that was disabled during the drag tells nobody.
+              (when (and was-held-p (not held-p) (not active-p))
+                (holds (= after known))
+                (setf heard after))
               (when changes
                 (holds (not (and was-held-p held-p)))
                 (setf known (second (first changes))))

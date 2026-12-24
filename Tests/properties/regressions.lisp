@@ -735,3 +735,19 @@
 
 (define-regression scrolling.contents-that-change-do-not-move-the-view.back-to-the-end
   scrolling.contents-that-change-do-not-move-the-view 500 313 ((1 3) (0 -3)))
+
+(define-regression gadgets.a-slider-tells-its-client.escape-to-another-value
+  gadgets.a-slider-tells-its-client 5/2 :horizontal nil
+  ((:set 6) (:resize 134) (:press 56) (:set 5) (:escape)))
+
+(define-regression gadgets.a-slider-tells-its-client.set-twice-while-dragging
+  gadgets.a-slider-tells-its-client 1 :vertical nil
+  ((:press 124) (:set 0) (:set 3) (:escape)))
+
+(define-regression gadgets.a-slider-tells-its-client.set-twice-with-steps
+  gadgets.a-slider-tells-its-client 5/2 :horizontal nil
+  ((:resize 82) (:set 1) (:press 45) (:set 0) (:set 5) (:escape)))
+
+(define-regression gadgets.a-slider-tells-its-client.after-a-disabled-drag
+  gadgets.a-slider-tells-its-client nil :horizontal nil
+  ((:press 41) (:enable nil) (:escape) (:enable t) (:press-bar 0) (:escape)))

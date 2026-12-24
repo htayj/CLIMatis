@@ -120,8 +120,16 @@
 (defmethod (setf value) :before (new-value (slider slider))
   (check-slider-value slider new-value))
 
+;;; If the client sets the value while the user is dragging, then that is
+;;; the value from before the drag from now on.  A client that only repeats
+;;; the value that it has been told does not change anything.
 (defmethod (setf value) :after (new-value (slider slider))
-  (setf (client-value slider) new-value))
+  (setf (client-value slider) new-value)
+  (unless (or (null (value-before slider))
+	      (= new-value (dragged-value slider)))
+    (setf (value-before slider) new-value)
+    (setf (dragged-value slider) new-value)
+    (setf (position-before slider) nil)))
 
 (defparameter *slider-length* 120)
 
@@ -197,24 +205,17 @@
   (setf (client-value slider) (value slider))
   (setf (position-before slider) position))
 
-;;; If the client has set the value while the user was dragging, then that
-;;; is the value that the client knows about.
-(defun notice-client-value (slider)
-  (unless (= (value slider) (dragged-value slider))
-    (start-dragging slider nil)))
-
 ;;; Several values can belong to one position, so the value at the
 ;;; position where the bar was is the one that the slider had.
 (defmethod drag-bar ((slider slider) position)
-  (notice-client-value slider)
   (let ((new-value (if (eql position (position-before slider))
 		       (value-before slider)
 		       (value-of-position slider position (travel slider)))))
     (unless (= new-value (value slider))
+      (setf (dragged-value slider) new-value)
       (let ((client-value (client-value slider)))
 	(setf (value slider) new-value)
 	(setf (client-value slider) client-value))
-      (setf (dragged-value slider) new-value)
       (value-dragged slider new-value))))
 
 ;;; If the user gives up, a client that follows the drag is told about the
@@ -230,7 +231,6 @@
 ;;; If the client can not be told about the value, then the slider does not
 ;;; keep it.
 (defmethod stop-dragging ((slider slider) completed-p)
-  (notice-client-value slider)
   (let ((value-before (shiftf (value-before slider) nil))
 	(new-value (value slider)))
     (cond ((not (and (active-p slider) (in-window-p slider)))
