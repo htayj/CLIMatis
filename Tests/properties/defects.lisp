@@ -837,7 +837,9 @@
     (let ((words (clim3-text::paragraph-words paragraph)))
       (values t
               (aref (clim3-text::words-starts words) word)
-              (aref (clim3-text::words-lefts words) word)))))
+              (aref (clim3-text::words-lefts words) word)
+              (aref (clim3-text::words-rights words) word)
+              (aref (clim3-text::words-origins words) word)))))
 
 (define-planted-defect paragraph.lines-are-remembered-for-wider-paragraphs
     (:suite :clim3.properties.paragraph :function clim3-text::paragraph-height)

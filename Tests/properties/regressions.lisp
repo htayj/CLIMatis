@@ -822,7 +822,10 @@
   pdf.lines-of-text-are-not-divided
   ((:text ("Wave") 19) (:line ("fjord") 19) (:paragraph ("Wave" "Tavern" "fjord") 19)) 7 25)
 
-;;; The ink of the W sticks out beyond the zone after it.
+;;; The ink of the W and of the b sticks out beyond the zone after it.
+(define-regression paragraph.pixels-match-the-reference.ink-over-a-zone
+  paragraph.pixels-match-the-reference ((:text "b" 1 0) (:zone 0 0)) 70 :right)
+
 (define-regression paragraph.lines-equal-those-of-a-naive-breaker.rest-of-a-word-fits
   paragraph.lines-equal-those-of-a-naive-breaker ((:text "aaAW" 1 0) (:zone 0 0)) 43)
 

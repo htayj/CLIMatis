@@ -86,12 +86,29 @@
           (values (max 0 (- left))
                   (max 0 (- right (clim3:text-width port style (string char)))))))))
 
+(defun cells-ink-extent (port cells)
+  "The left and the right edge of CELLS with all of their ink, relative to where
+the first one starts."
+  (let ((pen 0) (left 0) (right 0))
+    (dolist (group (cell-groups cells) (values left right))
+      (if (eq (first group) :zone)
+          (setf pen (+ pen (second group))
+                right (max right pen))
+          (destructuring-bind (string style color) group
+            (loop with positions = (clim3:text-positions port style string)
+                  for char across string
+                  for end from 1
+                  for char-right = (+ pen (aref positions end))
+                  do (multiple-value-bind (left-overhang right-overhang)
+                         (cell-overhangs port (list char style color))
+                       (setf left (min left (- char-right left-overhang
+                                               (clim3:text-width port style (string char))))
+                             right (max right (+ char-right right-overhang)))))
+            (incf pen (clim3:text-width port style string)))))))
+
 (defun cells-ink-width (port cells)
-  (if (null cells)
-      0
-      (+ (cell-overhangs port (first cells))
-         (cells-width port cells)
-         (nth-value 1 (cell-overhangs port (first (last cells)))))))
+  (multiple-value-bind (left right) (cells-ink-extent port cells)
+    (- right left)))
 
 (defun naive-breaks (port cells width)
   "The lines of CELLS, which have no newline, as lists of a start and an end."
@@ -208,9 +225,9 @@
 (defun reference-line-position (port cells start end align width)
   (let* ((line (subseq cells start end))
          (space (max 0 (- width (cells-ink-width port line)))))
-    (+ (if line (values (cell-overhangs port (first line))) 0)
-       (ecase align
-         (:left 0) (:center (floor space 2)) (:right space)))))
+    (- (ecase align
+         (:left 0) (:center (floor space 2)) (:right space))
+       (cells-ink-extent port line))))
 
 (defun paint-reference-line (pixels port cells hpos baseline)
   "Paint the characters, and then the zones."
