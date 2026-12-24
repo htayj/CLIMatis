@@ -196,8 +196,8 @@
 % ============================================================================
 
 \newcommand{\mfigColorTextStyle}[1][0pt]{%
-\marginfig[#1]{Inks (\texttt{color}/\texttt{pixel}) \& Partial Text Styles}{%
-  Colors, pixels (both subclasses of \texttt{ink}), and text styles are
+\marginfig[#1]{Uniform Inks \& Partial Text Styles}{%
+  Unlike repeating tiles, colors and pixels are uniform inks. Text styles are
   immutable. Named colors load X.Org \texttt{rgb.txt} plus ten
   \texttt{+...+ } symbol macros; \texttt{ink-argb}/\texttt{argb-ink} pack
   \texttt{\#xAARRGGBB}.}{%
@@ -534,9 +534,9 @@
 \newcommand{\mfigVtree}[1][0pt]{%
 \marginfig[#1]{\texttt{vtree} \& \texttt{htree}: Balanced 2-3 Trees}{%
   \texttt{vtree} (and horizontal \texttt{htree}) stores children in a
-  2-3 tree. Each child keeps its natural primary size and fills the tree
-  across the cross axis ($\max(\textrm{natural}, \textrm{tree})$); wider
-  children clip. Edits invalidate sprawls along the path up to the tree.}{%
+  2-3 tree. A wrapping child of a \texttt{vtree} takes the tree width
+  and the height it needs at that width. Edits invalidate sprawls along
+  the path up to the tree.}{%
 \begin{tikzpicture}[scale=0.90]
   \node[mnode, inner sep=2pt] (r) at (1.35, 2.55) {vtree/htree};
   \node[mplain, inner sep=1.6pt, font=\sffamily\fontsize{5.3}{6}\selectfont] (i1) at (0.65, 1.90) {2/3-node};
@@ -669,8 +669,8 @@
 
 \newcommand{\mfigScrollZones}[1][0pt]{%
 \marginfig[#1]{\texttt{scroll}, \texttt{vscroll} \& \texttt{hscroll}}{%
-  A \texttt{scroll} viewport behaves like a \texttt{sponge} while letting its
-  child keep its natural size at an application-set $(hpos, vpos)$.
+  A \texttt{scroll} viewport keeps its child's natural size and limits
+  its offsets to the scrollable range.
   \texttt{vscroll} locks child width to viewport width; \texttt{hscroll} locks
   height.}{%
 \begin{tikzpicture}[scale=0.94]
@@ -777,7 +777,7 @@
 \newcommand{\mfigGadgetTheme}[1][0pt]{%
 \marginfig[#1]{Theme-Driven Gadget Styling}{%
   \texttt{clim3-gadgets:*theme*} centralizes colors, bevel geometry, gadget
-  typography, and concrete scrollbar classes. Gadgets read it at creation
+  typography, and scrollbar, slider and mark classes. Gadgets read it at creation
   and paint time.}{%
 \begin{tikzpicture}[scale=0.94]
   \node[mpurp, minimum width=4.8cm, font=\sffamily\scriptsize\bfseries] (th) at (2.4, 2.55)
@@ -844,14 +844,16 @@
      \qquad\quad$\vdash$ \texttt{center} $\to$ \texttt{border} ($t_{\textrm{icon}}$) $\to$ \textit{label}\\
      \qquad\quad$\vdash$ \texttt{wrap} (depth 100, highlight)\\
      \quad$\vdash$ \texttt{raise} (bevel)\\
-     \quad$\vdash$ \texttt{opaque} base (depth 100)};
+     \quad$\vdash$ \texttt{opaque} base (depth 100)\\
+     \quad$\vdash$ \texttt{cover} (dimming)};
 
   % Right: butcon
   \node[msage, minimum width=2.45cm, align=left, font=\sffamily\fontsize{5.2}{6.3}\selectfont, below=0.20cm of bt] (bc)
     {\textbf{\texttt{butcon}} (\texttt{pile}+\texttt{action})\\
      \quad$\vdash$ \texttt{center} $\to$ \texttt{border} ($t_{\textrm{raise}}$) $\to$ \textit{label}\\
      \quad$\vdash$ \texttt{wrap} (depth 100, highlight)\\
-     \quad$\vdash$ \texttt{opaque} base (depth 100)};
+     \quad$\vdash$ \texttt{opaque} base (depth 100)\\
+     \quad$\vdash$ \texttt{cover} (dimming)};
 \end{tikzpicture}%
 }}
 
@@ -1291,7 +1293,7 @@
   Standard \cl{} output writes to a \texttt{clim3-text:text-output-stream},
   which resolves styles and calls the \texttt{clim3-ext} sink protocol.
   \texttt{transcript} is both a sink and a \texttt{vtree} of
-  \texttt{clim3-text:line} zones aligned by \texttt{clim3-ext:baseline}.}{%
+  lines or, with \texttt{:wrap t}, paragraphs.}{%
 \begin{tikzpicture}[scale=0.91]
   \node[mnode, text width=5.15cm, align=left, font=\sffamily\fontsize{5.1}{6.2}\selectfont] (cl) at (2.6, 2.95)
     {\textbf{\cl{} Output \& Macros}\\
@@ -1304,9 +1306,9 @@
      calls \texttt{clim3-ext:append-\{text,zone\}}, \texttt{end-line}, \texttt{clear-sink}};
 
   \node[msage, text width=5.15cm, align=left, font=\sffamily\fontsize{5.1}{6.2}\selectfont] (tr) at (2.6, 0.58)
-    {\textbf{\texttt{transcript}} (sink + \texttt{vtree} of \texttt{clim3-text:line})\\
+    {\textbf{\texttt{transcript}} (sink + \texttt{vtree} of lines or paragraphs)\\
      items on each line align on \texttt{clim3-ext:baseline}\\
-     appends touch at most last line (no auto-wrap; place in \texttt{scroll})};
+     use \texttt{vscroll} with \texttt{:wrap t}, otherwise \texttt{scroll}};
 
   \draw[marr] (cl.south) -- (st.north);
   \draw[marr] (st.south) -- (tr.north);
@@ -1417,7 +1419,7 @@
 
   \node[mnode, text width=5.35cm, align=left, font=\sffamily\fontsize{5.1}{6.4}\selectfont] at (2.7, 1.24)
     {\textbf{\texttt{combine-in-parallel}} (\texttt{pile}, \texttt{grid}; \texttt{'()} $\to \langle 0,0,\texttt{NIL}\rangle$)\\
-     $\min = \max_i\min_i,\; \mathrm{size} = \mathrm{avg}_i,\; \max = \min_i\max_i$ (\texttt{NIL} if all)};
+     Clamp the mean to the common range; largest minimum wins conflicts.};
 
   \node[msage, text width=5.35cm, align=left, font=\sffamily\fontsize{5.1}{6.4}\selectfont] at (2.7, 0.04)
     {\textbf{\texttt{combine-by-maximum}} (\texttt{vtree}/\texttt{htree}/\texttt{labelled}; \texttt{'()} $\to \langle 0,0,\texttt{NIL}\rangle$)\\
@@ -1799,7 +1801,7 @@
 
   \node[msage, text width=2.05cm, align=left, font=\sffamily\fontsize{4.8}{5.9}\selectfont] (lch) at (1.05, 1.72)
     {\textbf{\texttt{launcher} view}\\
-     15 demos, 5 groups\\
+     5 groups of demos\\
      \texttt{:layout} 3 $\cdot$ \texttt{:graphics} 5\\
      \texttt{:input} 3 $\cdot$ \texttt{:games} 2\\
      \texttt{:live} 2 $\cdot$ \texttt{q}/Quit $\to$ exit};
@@ -1823,7 +1825,7 @@
 
 \newcommand{\mfigDemoLauncher}[1][0pt]{%
 \marginshot[#1]{The \texttt{clim3-demo} Launcher}{%
-  The launcher groups all fifteen demos under Layout, Graphics, Input,
+  The launcher groups the demos under Layout, Graphics, Input,
   Games, and Live, with a header message and Quit button.}{%
   figures/demo-launcher.png%
 }}
@@ -1878,15 +1880,15 @@
 \begin{tikzpicture}[scale=0.93]
   \node[mred, text width=5.15cm, align=left, font=\sffamily\fontsize{5.3}{6.5}\selectfont] (e)
     {\textbf{4 Remaining Essential Gaps}\\
-     1. Wrapping text streams (cursor/margins beyond \texttt{transcript})\\
+     1. Stream margins and arbitrary cursor positioning\\
      2. Text input UI zones/gadgets (above \texttt{clim3-edit})\\
      3. Declarative frames (\texttt{define-application-frame})\\
-     4. Value gadgets (toggle, slider, list, text)};
+     4. Option pane, text field and text editor};
 
   \node[mplain, text width=5.1cm, align=left, font=\sffamily\fontsize{5.4}{6.5}\selectfont, below=0.18cm of e] (s)
     {\textbf{Secondary / Deferred}\\
-     Drag-and-drop $\cdot$ translator menus $\cdot$ dialogs $\cdot$ scrollbars\\
-     region algebra $\cdot$ patterns/tiles $\cdot$ incremental redisplay $\cdot$ MP};
+     Drag-and-drop $\cdot$ translator menus $\cdot$ dialogs\\
+     region algebra $\cdot$ incremental redisplay $\cdot$ MP};
 \end{tikzpicture}%
 }}
 

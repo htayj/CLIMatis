@@ -84,28 +84,28 @@ values.  The hue of a gray is $0$.
 \section{Inks}
 \label{sec-inks}
 
-An \emph{ink} is what a zone is painted with.  Colors and pixels are
-inks.  Client code can not define other inks, because every port must
+An \emph{ink} is what a zone is painted with.  Colors, pixels, and tiles
+are inks.  Client code can not define other inks, because every port must
 be able to paint with all of them.
 
 \Defclass {ink}
 
-The class of all inks.  Both \code{color} and \code{pixel} are
+The class of all inks.  \code{color}, \code{pixel}, and \code{tile} are
 subclasses of \code{ink}.
 
 \Defgeneric {color} {object}
 
-Return the color of an ink or of a monochrome zone, without the
+Return the color of a uniform ink or of a zone painted with one, without the
 opacity.  The color of a color is the color itself.
 
 \Defgeneric {opacity} {object}
 
-Return the opacity of an ink or of a monochrome zone.  The opacity of
+Return the opacity of a uniform ink or of a zone painted with one.  The opacity of
 a color is $1$.
 
 \Defun {ink-argb} {ink}
 
-Return an integer of the form \code{\#xAARRGGBB} that represents
+For a color or a pixel, return an integer of the form \code{\#xAARRGGBB} that represents
 \code{ink}, with $8$ bits for the opacity and for each component.
 
 \Defun {argb-ink} {argb}
@@ -129,6 +129,49 @@ Both initargs are required.
 \Defun {make-pixel} {color opacity}
 
 Create a pixel.
+
+\section{Tiles and contrasting colors}
+
+\Defclass {tile}
+
+The class of inks that repeat an image in both directions.  A tile has
+neither a color nor an opacity.
+
+\Defun {tile} {pixels \key (hpos 0) (vpos 0)}
+
+Create a tile.  \code{pixels} is an array as for \code{image}, and it is
+copied.  It is an error if it has no elements.  \code{hpos} and
+\code{vpos}, which are $0$ by default, are the integer coordinates of the upper-left
+corner of one of the copies in the coordinate system of the zone that is
+painted, so that the pattern moves with the zone.
+
+\Defun {hatch} {kind ink \key (spacing 8) (thickness 1) background}
+
+Create a tile that shows parallel lines.  \code{kind} is
+\code{:horizontal}, \code{:vertical}, \code{:rising}, or
+\code{:falling}.  \code{ink} is a color or pixel for the lines, \code{spacing} is
+an integer of at least $2$ giving their spacing (measured horizontally for diagonal lines), and \code{thickness} is their non-negative thickness.
+Without \code{background}, the space between the lines is transparent.
+
+To paint with a stencil, use the zone \code{masked}, which takes an ink,
+including a tile, and an array of opacities.
+
+\Defun {contrasting-colors} {count}
+
+Return a list of \code{count} colors that are easy to tell from each other
+and from a white background.  An error is signaled if \code{count} is
+greater than $12$.
+
+\Defgeneric {clim3-color:tile-hpos} {tile}
+
+\Defgeneric {clim3-color:tile-vpos} {tile}
+
+Return the offsets reduced modulo the width and height respectively.
+
+\Defgeneric {clim3-color:ink-appearance} {ink}
+
+Return a list of red, green, blue and opacity components for a uniform
+ink, or of the pixel array and the two offsets for a tile.
 
 \section{Text styles}
 \label{sec-text-styles}

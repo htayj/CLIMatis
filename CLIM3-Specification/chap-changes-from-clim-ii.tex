@@ -51,6 +51,19 @@ In \climtwo{} this is a very general concept.  We will probably keep
 these, but the \clim{} equivalent of a \climtwo{} sheet (called a
 \emph{zone}) will not admit arbitrary regions and transformations. 
 
+\section{Drawing}
+
+There are no flipping inks.  What they are used for, temporary feedback, is
+done by adding a zone and by removing it again.
+
+There are no pixmaps and no operators that copy areas between mediums.  The
+function \code{zone-pixels} returns what a zone paints as an array, which an
+\code{image} zone can show.
+
+Instead of the design \code{make-rectangular-tile}, there is the ink
+\code{tile}.  Stencils are arrays of opacities, which the zone \code{masked}
+paints with any ink.
+
 \section{Sheets}
 
 \section{Commands and command tables}
