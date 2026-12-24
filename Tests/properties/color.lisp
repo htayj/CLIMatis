@@ -217,3 +217,53 @@
         (setf (aref large row column)
               (aref small (floor row factor) (floor column factor)))))
     (holds (equalp small (clim3:pixels (clim3:image large :width width))))))
+
+;;; Names.
+
+(defproperty color.names-ignore-case-spaces-and-hyphens
+    ((index (gen-integer-in 0 (1- (length clim3-color::*standard-colors*))))
+     (choices (gen-integer-in 0 (1- (expt 2 24)))))
+    (:suite :clim3.properties.color)
+  (destructuring-bind (name rgb) (nth index clim3-color::*standard-colors*)
+    (flet ((choose () (logbitp 0 (setf choices (mix-64 choices)))))
+      (let ((variant (with-output-to-string (stream)
+                       (loop for character across name
+                             do (when (choose)
+                                  (write-char (if (choose) #\Space #\-) stream))
+                                (unless (char= character #\Space)
+                                  (write-char (if (choose)
+                                                  (char-upcase character)
+                                                  character)
+                                              stream))))))
+        (holds (typep (clim3:find-color name) 'clim3:color))
+        (holds (eq (clim3:find-color name) (clim3:find-color variant :errorp t))
+               "for ~S" variant)
+        (holds (= rgb (clim3-color:ink-rgb (clim3:find-color name))))))))
+
+(defproperty color.unknown-names-are-not-found ((suffix (gen-natural)))
+    (:suite :clim3.properties.color)
+  (let ((name (format nil "no such color ~D" suffix)))
+    (holds (null (clim3:find-color name)))
+    (holds (typep (nth-value 1 (ignore-errors (clim3:find-color name :errorp t)))
+                  'error))))
+
+(defproperty color.hsv-and-back ((rgb (gen-integer-in 0 (1- (expt 2 24)))))
+    (:suite :clim3.properties.color)
+  (let ((color (clim3:argb-ink (logior #xff000000 rgb))))
+    (multiple-value-bind (hue saturation value) (clim3:color-hsv color)
+      (holds (<= 0 saturation 1))
+      (holds (= rgb (clim3-color:ink-rgb
+                     (clim3:make-hsv-color hue saturation value))))
+      (holds (= rgb (clim3-color:ink-rgb
+                     (clim3:make-hsv-color (float hue 1f0) (float saturation 1f0)
+                                           (float value 1f0))))))))
+
+(defproperty color.constants-are-the-named-colors ((index (gen-integer-in 0 0)))
+    (:suite :clim3.properties.color)
+  (declare (ignore index))
+  (holds (equal (mapcar #'clim3-color:ink-rgb
+                        (list clim3:+black+ clim3:+white+ clim3:+gray+ clim3:+red+
+                              clim3:+green+ clim3:+blue+ clim3:+yellow+
+                              clim3:+cyan+ clim3:+magenta+ clim3:+orange+))
+                '(#x000000 #xffffff #xbebebe #xff0000 #x00ff00 #x0000ff #xffff00
+                  #x00ffff #xff00ff #xffa500))))

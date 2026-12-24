@@ -23,6 +23,9 @@
    #:scroll #:vscroll #:hscroll
    #:scrollbar #:vscrollbar #:hscrollbar
    #:color #:make-color #:make-pixel #:red #:green #:blue #:find-color #:name-color
+   #:make-hsv-color #:color-hsv
+   #:+black+ #:+white+ #:+gray+ #:+red+ #:+green+
+   #:+blue+ #:+yellow+ #:+cyan+ #:+magenta+ #:+orange+
    #:pixel #:opacity
    #:ink #:ink-argb #:argb-ink
    #:monochrome

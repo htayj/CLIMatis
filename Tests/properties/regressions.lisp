@@ -98,3 +98,6 @@
 
 (define-regression color.scaling-keeps-the-mean-and-the-range.one-pixel
   color.scaling-keeps-the-mean-and-the-range 4 4 1 1)
+
+(define-regression color.names-ignore-case-spaces-and-hyphens.hyphen
+  color.names-ignore-case-spaces-and-hyphens 1 12345)

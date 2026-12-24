@@ -101,3 +101,8 @@
   (lambda (source-size size)
     (map 'vector (lambda (weights) (list (first weights) 1d0))
          (call-original source-size size))))
+
+(define-planted-defect color.hyphens-matter
+    (:suite :clim3.properties.color :function clim3-color::normalize-color-name)
+  (lambda (name)
+    (string-downcase (remove #\Space name))))
