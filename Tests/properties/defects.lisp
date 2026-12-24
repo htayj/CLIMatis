@@ -173,3 +173,21 @@
 (define-planted-defect tables.cells-are-not-checked
     (:suite :clim3.properties.tables :function clim3-ext:check-unconnected)
   (constantly nil))
+
+(define-planted-defect follow.removal-moves-the-view
+    (:suite :clim3.properties.follow :function clim3-demo:remove-oldest-row)
+  (lambda (scroller)
+    (let ((position (clim3:vpos (clim3-demo:rows-of scroller))))
+      (call-original scroller)
+      (setf (clim3-ext:vpos (clim3-demo:rows-of scroller)) position))))
+
+(define-planted-defect follow.is-never-locked
+    (:suite :clim3.properties.follow :function clim3-demo::move-rows-to)
+  (lambda (scroller position)
+    (call-original scroller position)
+    (setf (clim3-demo::following-p scroller) t)))
+
+(define-planted-defect wrap.last-line-is-not-extended
+    (:suite :clim3.properties.follow :function clim3-demo:extend-lines)
+  (lambda (port style lines string width)
+    (append lines (clim3-demo:wrap-lines port style string width))))

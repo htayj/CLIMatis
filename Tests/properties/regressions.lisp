@@ -153,3 +153,10 @@
 
 (define-regression tables.items-fill-one-row-after-the-other.pin-1
   tables.items-fill-one-row-after-the-other (5 20 10 7 3) 2 8 2)
+
+(define-regression follow.matches-model.locked follow.matches-model
+  ((:append 900) (:append 900) (:append 900) (:draw) (:scroll -20) (:draw)
+   (:append 60) (:draw) (:remove) (:draw)))
+
+(define-regression wrap.chunks-make-no-difference.pin-1 wrap.chunks-make-no-difference
+  ((#\a) (#\a)) 0 100)

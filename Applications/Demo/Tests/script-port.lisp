@@ -85,6 +85,22 @@
   (or (first (clim3-framebuffer:zone-entries port))
       (error "The window of the script is closed.")))
 
+;;; Another thread can post a function at any time, but it is only
+;;; called when the script says so.  That way, a script always gives the
+;;; same result.
+
+(defparameter *posting-seconds* 20)
+
+(defun run-posted-functions (port count)
+  (loop with deadline = (+ (get-internal-real-time)
+			   (* *posting-seconds* internal-time-units-per-second))
+	repeat count
+	do (loop until (clim3-framebuffer:call-posted-function port)
+		 do (when (> (get-internal-real-time) deadline)
+		      (error "No function was posted for ~d seconds."
+			     *posting-seconds*))
+		    (sleep 1/1000))))
+
 (defun handle-script-event (port event)
   (let ((entry (script-entry port)))
     (destructuring-bind (kind &rest arguments) event
@@ -112,6 +128,8 @@
 		 (clim3-framebuffer:height entry) height)))
 	(:close
 	 (clim3-framebuffer:handle-close-request entry))
+	(:run-posted
+	 (run-posted-functions port (first arguments)))
 	(:snapshot
 	 (take-snapshot port (first arguments)))
 	(:call
@@ -158,6 +176,8 @@
 ;;;   (:key . KEYSTROKE)      for example (:key #\z :control)
 ;;;   (:resize WIDTH HEIGHT)
 ;;;   (:close)                the user closes the window
+;;;   (:run-posted COUNT)     wait until COUNT functions have been posted
+;;;                           by other threads, and call them
 ;;;   (:snapshot NAME)
 ;;;   (:call FUNCTION)
 ;;;
@@ -170,6 +190,7 @@
 			  :name name :events events
 			  :width width :height height))
 	 (clim3-demo:*catch-errors* catch-errors)
+	 (clim3-demo::*delay-factor* 0)
 	 (outcome (catch 'end-of-script
 		    (clim3-demo:demo :port *script-port* :start name))))
     (values (current-frame) outcome)))

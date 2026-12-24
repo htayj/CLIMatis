@@ -1,7 +1,7 @@
 (cl:in-package #:asdf-user)
 
 (defsystem :clim3-demo
-  :depends-on (:climatis :clim3-icons)
+  :depends-on (:climatis :clim3-icons :bordeaux-threads)
   :serial t
   :components
   ((:file "packages")
@@ -9,6 +9,9 @@
    (:file "widgets")
    (:file "launcher")
    (:file "application")
+   (:file "producer")
+   (:file "wrap")
+   (:file "follow")
    (:file "boxes")
    (:file "table")
    (:file "scrolling")
@@ -19,4 +22,7 @@
    (:file "events")
    (:file "calculator")
    (:file "fifteen")
-   (:file "pegs")))
+   (:file "pegs")
+   (:file "response")
+   (:file "stream")
+   (:file "chat")))

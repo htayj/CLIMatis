@@ -11,6 +11,8 @@
    #:keystrokes
    #:make-zone
    #:keystroke-action
+   #:start-activity
+   #:stop-activity
    #:*demos*
    #:define-demo
    ;; The application.
@@ -26,6 +28,33 @@
    #:panel
    #:command-button
    #:toolbar
+   #:hsnug
+   #:vsnug
+   ;; Threads that produce something.
+   #:start-producer
+   #:stop-producer
+   ;; Cutting a text into lines.
+   #:wrap-lines
+   #:extend-lines
+   #:line-height
+   #:paint-lines
+   ;; Rows of which the last one remains visible.
+   #:follow-scroll
+   #:rows-of
+   #:following-p
+   #:unseen-count
+   #:fit-row
+   #:set-row-size
+   #:refit-row
+   #:append-row
+   #:remove-oldest-row
+   #:remove-all-rows
+   #:follow-zone
+   #:follower
+   #:view-lines
+   #:view-pages
+   #:view-oldest
+   #:jump-to-bottom
    #:*ink*
    #:*paper*
    #:*accent*
@@ -75,3 +104,12 @@
 (defpackage #:clim3-demo-pegs
   (:use #:common-lisp #:clim3-demo)
   (:export #:pegs))
+
+(defpackage #:clim3-demo-stream
+  (:use #:common-lisp #:clim3-demo)
+  (:shadow #:stream)
+  (:export #:stream))
+
+(defpackage #:clim3-demo-chat
+  (:use #:common-lisp #:clim3-demo)
+  (:export #:chat))

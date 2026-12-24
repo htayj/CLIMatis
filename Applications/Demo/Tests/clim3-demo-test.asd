@@ -1,7 +1,7 @@
 (cl:in-package #:asdf-user)
 
 (defsystem :clim3-demo-test
-  :depends-on (:clim3-demo :fiveam :zpng)
+  :depends-on (:clim3-demo :fiveam :zpng :bordeaux-threads)
   :serial t
   :components
   ((:file "packages")
@@ -18,4 +18,6 @@
    (:file "events-tests")
    (:file "calculator-tests")
    (:file "fifteen-tests")
-   (:file "pegs-tests")))
+   (:file "pegs-tests")
+   (:file "stream-tests")
+   (:file "chat-tests")))
