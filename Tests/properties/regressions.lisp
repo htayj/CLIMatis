@@ -919,3 +919,29 @@
 
 (define-regression pdf.gadgets-can-be-printed.list-box
   pdf.gadgets-can-be-printed :list-box 200 150)
+
+;;; The line is one pixel higher than the page.
+(define-regression pdf.paragraphs-have-the-lines-of-the-screen.line-higher-than-a-page
+  pdf.paragraphs-have-the-lines-of-the-screen ("Wave") 19 :left 130 30)
+
+(define-regression pdf.text-can-be-extracted.line-higher-than-a-page
+  pdf.text-can-be-extracted (("Wave") ("in" "fjord")) 20 40)
+
+(define-regression pdf.lines-of-text-are-not-divided.each-kind
+  pdf.lines-of-text-are-not-divided
+  ((:text ("Wave") 19) (:line ("fjord") 19) (:paragraph ("Wave" "Tavern" "fjord") 19)) 7 25)
+
+;;; The ink of the W and of the b sticks out beyond the zone after it.
+(define-regression paragraph.pixels-match-the-reference.ink-over-a-zone
+  paragraph.pixels-match-the-reference ((:text "b" 1 0) (:zone 0 0)) 70 :right)
+
+(define-regression paragraph.lines-equal-those-of-a-naive-breaker.rest-of-a-word-fits
+  paragraph.lines-equal-those-of-a-naive-breaker ((:text "aaAW" 1 0) (:zone 0 0)) 43)
+
+(define-regression paragraph.height-does-not-depend-on-history.rest-of-a-word-fits
+  paragraph.height-does-not-depend-on-history ((:text "aaAW" 1 0) (:zone 0 0))
+  (42 43 44 45 44 42))
+
+(define-regression paragraph.height-does-not-depend-on-history.ink-inside-a-line
+  paragraph.height-does-not-depend-on-history
+  ((:text "AW" 1 0) (:zone 0 0) (:text "WWa" 1 0)) (47 46 45 44 43 42))

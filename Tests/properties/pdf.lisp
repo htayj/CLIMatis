@@ -185,7 +185,7 @@ back."
 
 (defproperty pdf.text-can-be-extracted
     ((lines (list (gen-printed-line) :min-length 1 :max-length 12))
-     (size (gen-integer-in 6 20)) (height (gen-integer-in 60 200)))
+     (size (gen-integer-in 6 20)) (height (gen-integer-in 28 200)))
     (:suite :clim3.properties.pdf :cost :window)
   "The lines are in order, and none of them is lost between two pages. No word
 has only one character, because Poppler would join several of these."
@@ -314,6 +314,61 @@ has only one character, because Poppler would join several of these."
 
 ;;; Paragraphs
 
+(defproperty pdf.lines-of-text-are-not-divided
+    ((texts (list (tuple (gen-member :text :line :paragraph) (gen-printed-line)
+                         (gen-integer-in 6 20))
+                  :min-length 1 :max-length 8))
+     (space (gen-integer-in 0 40)) (height (gen-integer-in 1 100)))
+    (:suite :clim3.properties.pdf)
+  "Each line is on one page. A page is only too high if it has nothing but one
+line."
+  (let* ((top 0)
+         (lines '())
+         (zones (loop for (kind words size) in texts
+                      for style = (clim3:make-text-style :sans :roman size)
+                      for string = (printed-line words)
+                      collect (ecase kind
+                                (:text (clim3-text:text string style clim3:+black+))
+                                (:line (let ((line (make-instance 'clim3-text:line
+                                                                  :style style)))
+                                         (clim3-text::append-chars line string 0
+                                                                   (length string) style
+                                                                   clim3:+black+)
+                                         line))
+                                (:paragraph (clim3:paragraph string :style style
+                                                                    :preferred-width 0)))))
+         (zone (clim3:vbox (loop for zone in zones
+                                 collect (clim3:brick 5 space) collect zone)))
+         (port (make-instance 'clim3-pdf::pdf-port :paper-width 130 :paper-height 1
+                                                   :margin 0 :scale 1)))
+    (clim3-pdf::call-with-layout
+     (lambda (page-width page-height)
+       (declare (ignore page-width))
+       (loop for zone in zones
+             for (nil nil size) in texts
+             for style = (clim3:make-text-style :sans :roman size)
+             for line-height = (+ (clim3:text-style-ascent port style)
+                                  (clim3:text-style-descent port style) 1)
+             do (incf top space)
+                (loop repeat (/ (clim3:height zone) line-height)
+                      do (push (list top (incf top line-height)) lines)))
+       (let ((parts (clim3-pdf:paginate zone height)))
+         (classify (if (some (lambda (line) (> (- (second line) (first line)) height)) lines)
+                       :too-high :fits))
+         (loop for (top bottom) in lines
+               do (holds (= 1 (count-if (lambda (part)
+                                          (<= (first part) top bottom (second part)))
+                                        parts))))
+         (loop for part in parts
+               do (holds (or (<= (- (second part) (first part)) height)
+                             (member part lines :test #'equal))))
+         (holds (= 0 (first (first parts))))
+         (holds (= page-height (second (first (last parts)))))
+         (loop for ((nil bottom) (next-top nil)) on parts
+               while next-top
+               do (holds (= bottom next-top)))))
+     zone port)))
+
 (defun paragraph-of-words (words size align)
   "Its natural width is that of its widest word, which is less than 130."
   (clim3:paragraph (printed-line words)
@@ -337,7 +392,7 @@ port with pixels."
 (defproperty pdf.paragraphs-have-the-lines-of-the-screen
     ((words (list (apply #'gen-member *printed-words*) :min-length 1 :max-length 40))
      (size (gen-integer-in 6 20)) (align (gen-member :left :center :right))
-     (width (gen-integer-in 130 400)) (height (gen-integer-in 30 200)))
+     (width (gen-integer-in 130 400)) (height (gen-integer-in 8 200)))
     (:suite :clim3.properties.pdf :cost :window)
   "No line is lost or divided between two pages, and none is on both of them. A
 paragraph that a hierarchy of the screen contains has the same lines."
