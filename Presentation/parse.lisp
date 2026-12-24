@@ -323,6 +323,20 @@
 	   (setf (clim3:buffer-position buffer) start)
 	   (clim3:completions inner-type buffer view)))))
 
+;;; Return what the characters after a double quote stand for if the
+;;; token is not finished, or NIL if it is.
+(defun unfinished-text (characters)
+  (with-output-to-string (text)
+    (loop with position = 0
+	  while (< position (length characters))
+	  do (let ((character (elt characters position)))
+	       (case character
+		 (#\" (return-from unfinished-text nil))
+		 (#\\ (incf position)))
+	       (when (< position (length characters))
+		 (write-char (elt characters position) text))
+	       (incf position)))))
+
 ;;; Return the text of the token at the end of BUFFER, without a quote,
 ;;; and the position where it starts.  Return NIL if there is more than
 ;;; a token.
@@ -332,7 +346,7 @@
 	 (rest (subseq (elements buffer) start (end buffer)))
 	 (quoted-p (and (plusp (length rest)) (eql (aref rest 0) #\"))))
     (values (cond ((notevery #'characterp rest) nil)
-		  (quoted-p (remove #\\ (subseq rest 1)))
+		  (quoted-p (unfinished-text (subseq rest 1)))
 		  ((some #'delimiter-p rest) nil)
 		  (t (coerce rest 'string)))
 	    start)))

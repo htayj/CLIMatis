@@ -190,6 +190,42 @@ position of an error is in the text."
                                (clim3:make-input-buffer (subseq text 0 end)) nil)
                               :test #'equal))))))
 
+;;; Every beginning of a name, with quotes or without them where they are not needed.
+
+(defparameter *probe-names*
+  '("Al" "Alba" "alban" "Al Lee" "Al Long" "Al\\x" "Al\\\\y" "Al\"q" "a|b" "a,b" "" "Bo"))
+
+(defun open-text (name quoted-p)
+  "The text of the beginning NAME of a name."
+  (if quoted-p
+      (with-output-to-string (stream)
+        (write-char #\" stream)
+        (loop for char across name
+              do (when (find char "\"\\") (write-char #\\ stream))
+                 (write-char char stream)))
+      name))
+
+(defun complete-text (choices text)
+  (clim3:completions (clim3:ptype 'member :choices choices)
+                     (clim3:make-input-buffer text) nil))
+
+(defproperty syntax.each-beginning-has-its-completions
+    ((indices (list (gen-integer-in 0 (1- (length *probe-names*))) :min-length 1 :max-length 6))
+     (index (gen-natural)) (size (gen-natural)) (quoted-p (gen-boolean)))
+    (:suite :clim3.properties.syntax)
+  (when indices
+    (let* ((choices (remove-duplicates (loop for index in indices
+                                             collect (nth index *probe-names*))))
+           (name (nth (mod index (length choices)) choices))
+           (typed (subseq name 0 (mod size (1+ (length name))))))
+      (when (and (not quoted-p) (find-if (lambda (char) (find char " ,\"\\|")) typed))
+        (discard))
+      (holds (equal (mapcar #'cdr (complete-text choices (open-text typed quoted-p)))
+                    (remove-if-not (lambda (choice)
+                                     (let ((mismatch (mismatch typed choice :test #'char-equal)))
+                                       (or (null mismatch) (= mismatch (length typed)))))
+                                   choices))))))
+
 ;;; An object that was pointed at takes the place of a text.
 (5am:test (syntax.objects-in-the-buffer :suite :clim3.properties.syntax)
   (let ((dog (make-instance 'dog)))

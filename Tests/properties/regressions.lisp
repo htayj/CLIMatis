@@ -692,6 +692,9 @@
 (define-regression syntax.actions-can-be-read-back.integer-as-anything
   syntax.actions-can-be-read-back probe-three (-1 -1))
 
+(define-regression syntax.each-beginning-has-its-completions.backslash
+  syntax.each-beginning-has-its-completions (1 0 2 5) 3 3 t)
+
 (define-regression input-contexts.innermost-request-is-answered.both-match
   input-contexts.innermost-request-is-answered ((animal nil) (dog nil)) 0 :supply)
 
