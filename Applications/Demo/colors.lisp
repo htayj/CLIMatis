@@ -162,16 +162,17 @@
    :on-change `(set-level ,component clim3:?)))
 
 (defun mixer-row (component title slider wrap)
-  (clim3:vbrick
-   36
-   (clim3:hbox*
-    (clim3:hbrick 56 (clim3:left (label title)))
-    (clim3:hbrick 28 (command-button "-" `(step-level ,component -1)))
-    (clim3:hbrick 4)
-    (clim3:center slider)
-    (clim3:hbrick 4)
-    (clim3:hbrick 28 (command-button "+" `(step-level ,component 1)))
-    (clim3:hbrick 50 wrap))))
+  (clim3:vbox*
+   (clim3:vbrick
+    36
+    (clim3:hbox*
+     (clim3:hbrick 68 (clim3:left (label title)))
+     (clim3:hbrick 32 (command-button "-" `(step-level ,component -1)))
+     (clim3:hbrick 56 wrap)
+     (clim3:hbrick 32 (command-button "+" `(step-level ,component 1)))
+     (clim3:sponge)))
+   (clim3:vbrick 4)
+   slider))
 
 ;;; The left half of the mixture is on top of white, and the right half
 ;;; is on top of black.
@@ -192,7 +193,7 @@
    (append (loop for (component title) in *components*
 		 for (nil slider wrap) in (mixer-parts demo)
 		 collect (mixer-row component title slider wrap)
-		 collect (clim3:vbrick 4))
+		 collect (clim3:vbrick 8))
 	   (list (clim3:vsnug (clim3:left (mixture-zone demo)))))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
