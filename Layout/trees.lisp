@@ -358,6 +358,24 @@
 
 (defgeneric clim3:offset (zone))
 
+;;; Return the position of ZONE in the innermost tree that contains it, so
+;;; that FIND-ZONE returns ZONE if it is given that position.
+(defun clim3:zone-index (zone)
+  (loop with index = 0
+	for child = zone then parent
+	for parent = (clim3-ext:parent child)
+	until (typep parent 'tree)
+	do (when (null parent)
+	     (error "The zone ~s is not in any tree." zone))
+	   (block siblings
+	     (clim3-ext:map-over-children
+	      (lambda (sibling)
+		(when (eq sibling child)
+		  (return-from siblings))
+		(incf index (2-3-tree:size sibling)))
+	      parent))
+	finally (return index)))
+
 ;;; An insertion takes the tree apart, so we must check ZONE first.  The
 ;;; 2-3-tree checks the position before it changes anything.
 (defmethod clim3:insert-zone ((tree tree) zone position)
