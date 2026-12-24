@@ -113,14 +113,33 @@
      ,(department-event "Workshop")
      ,(check-text "Workshop has three members."))))
 
-;;; The innermost zone that does something wins, even if what it does is for
-;;; an outer request and a zone around it is good for the inner one.
-(test presentations.innermost-zone-wins
-  (run-script
-   'clim3-demo-presentations:presentations
-   `((:key #\t)
-     ,(click-person "Ada")
-     ,(click-person "Vera")
-     ,(check-text "Vera earns 4400 for 160 hours.")
-     (:move 1 639)
-     ,(check-text "Click on a person"))))
+;;; The request comes before the zone.  While a department is asked for,
+;;; the name of a person stands for the department around it, and
+;;; otherwise for the person.
+(test presentations.innermost-request-wins
+  (flet ((check-highlighted (type name)
+	   (check (lambda (demo)
+		    (let ((zone (clim3-framebuffer::highlighted-zone
+				 (script-entry *script-port*))))
+		      (is (eq (clim3:gem zone)
+			      (if (eq type :person)
+				  (find-person demo name)
+				  (find-department demo name)))))))))
+    (run-script
+     'clim3-demo-presentations:presentations
+     `(,(click-person "Vera")
+       ,(check-text "Vera earns 4400 for 160 hours.")
+       ,(check-highlighted :person "Vera")
+       (:key #\t)
+       ,(click-person "Ada")
+       (:call ,(lambda (demo)
+		 (list (list* :move (rest (click-on
+					   (find-presentation
+					    (find-person demo "Vera")
+					    'clim3-demo-presentations::person)))))))
+       ,(check-highlighted :department "Workshop")
+       ,(check-text "Left button: Workshop")
+       (:snapshot "innermost-request")
+       (:press 1)
+       (:release 1)
+       ,(check-text "Ada now works in Workshop.")))))

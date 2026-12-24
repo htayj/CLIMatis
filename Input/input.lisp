@@ -87,6 +87,9 @@
 (defun button-and-modifiers (event)
   (cons (clim3:event-button event) (clim3:event-modifiers event)))
 
+(defmethod clim3-ext:accepts-press-p ((zone clim3:clickable) event)
+  (or (clim3-ext:attentive-p zone) (call-next-method)))
+
 (defmethod clim3:handle-event
     ((zone clim3:clickable) (event clim3:button-press-event))
   (cond ((clim3-ext:attentive-p zone)

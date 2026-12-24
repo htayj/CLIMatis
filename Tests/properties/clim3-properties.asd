@@ -43,6 +43,7 @@
    (:file "syntax")
    (:file "input-contexts")
    (:file "pointer-documentation")
+   (:file "pointing")
    (:file "command-table")
    (:file "key-processor")
    (:file "application")

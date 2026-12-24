@@ -86,9 +86,10 @@ Return NIL if FUNCTION returns."
                    (let ((zone (make-instance 'gem-area :gem object :type label)))
                      (holds (eq (and (clim3:sensitive-p zone) t)
                                 (and expected t)))
-                     (clim3:handle-event
-                      zone (make-instance 'clim3:button-press-event
-                                          :button :button-1)))))))))
+                     (let ((clim3-ext:*pointed-zone* zone))
+                       (clim3:handle-event
+                        zone (make-instance 'clim3:button-press-event
+                                            :button :button-1))))))))))
       (classify (cond ((null expected) :nothing)
                       ((= (first expected) (1- (length requests))) :innermost)
                       (t :outer)))
