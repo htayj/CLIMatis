@@ -166,6 +166,9 @@ position of an error is in the text."
     (:suite :clim3.properties.syntax)
   (classify (parse-outcome type (apply #'concatenate 'string pieces))))
 
+(defun token-text (name)
+  (with-output-to-string (stream) (clim3:write-token name stream)))
+
 (defproperty syntax.completions-extend-the-token
     ((type (gen-type))
      (seed (gen-integer-in 0 200)))
@@ -177,14 +180,16 @@ position of an error is in the text."
                  (clim3:completions (clim3:ptype type)
                                     (clim3:make-input-buffer prefix) nil)
                (when completions (classify :completions))
-               (loop for (string) in completions
-                     for whole = (concatenate 'string (subseq prefix 0 start) string)
+               (loop for (name) in completions
+                     for whole = (concatenate 'string (subseq prefix 0 start)
+                                              (token-text name))
                      do (holds (member (parse-outcome type whole) '(:member :incomplete))
                                "The text is ~S." whole))))
     ;; The beginning of a choice can be completed to that choice.
     (when (typep type '(cons (eql member)))
       (loop for end from 0 below (length text)
-            do (holds (member (cons text object)
+            do (holds (member (cons (clim3-presentation::choice-name (clim3:ptype type) object)
+                                    object)
                               (clim3:completions
                                (clim3:ptype type)
                                (clim3:make-input-buffer (subseq text 0 end)) nil)
@@ -225,6 +230,86 @@ position of an error is in the text."
                                      (let ((mismatch (mismatch typed choice :test #'char-equal)))
                                        (or (null mismatch) (= mismatch (length typed)))))
                                    choices))))))
+
+;;; What several names have in common takes the place of what was typed. Nothing
+;;; else is possible then, and one more character would exclude a name.
+(defproperty syntax.the-common-beginning-is-the-longest
+    ((indices (list (gen-integer-in 0 (1- (length *probe-names*))) :min-length 1 :max-length 6))
+     (index (gen-natural)) (size (gen-natural)))
+    (:suite :clim3.properties.syntax)
+  (when indices
+    (let* ((choices (remove-duplicates (loop for index in indices
+                                             collect (nth index *probe-names*))))
+           (name (nth (mod index (length choices)) choices))
+           (typed (subseq name 0 (mod size (1+ (length name)))))
+           (completions (complete-text choices (open-text typed t)))
+           (names (mapcar #'car completions)))
+      (multiple-value-bind (text only-p) (clim3:common-completion completions)
+        (classify (if only-p :one :several))
+        (holds (eq only-p (null (rest names))))
+        (if only-p
+            (holds (string= (first names)
+                            (clim3:accept-from-string
+                             (list 'member :choices choices) text :view nil)))
+            (let ((shared (loop for size from 0
+                                while (loop for name in names
+                                            always (and (< size (length name))
+                                                        (char-equal (char name size)
+                                                                    (char (first names) size))))
+                                finally (return size))))
+              (holds (<= (length typed) shared))
+              (holds (string= (or (clim3-presentation::partial-token
+                                   (clim3:make-input-buffer text))
+                                  "")
+                              (subseq (first names) 0 shared)))
+              (holds (equal completions (complete-text choices text)))))))))
+
+(5am:test (syntax.nothing-in-common :suite :clim3.properties.syntax)
+  (5am:is (equal '(nil nil) (multiple-value-list (clim3:common-completion '())))))
+
+;;; A type of an application, with errors of its own.
+
+(clim3:define-presentation-type probe-pair () ())
+
+(defmethod clim3:ptypep (object (type probe-pair))
+  (consp object))
+
+(defmethod clim3:parse ((type probe-pair) buffer view)
+  (let* ((start (clim3:buffer-position buffer))
+         (low (clim3:parse (clim3:ptype 'integer) buffer view))
+         (word (clim3:read-text-token buffer)))
+    (unless (string= word "to")
+      (clim3:signal-parse-error buffer :extendable-p (string= word "t")))
+    (let ((high (clim3:parse (clim3:ptype 'integer) buffer view)))
+      (when (< high low)
+        (clim3:signal-parse-error buffer :position start :extendable-p nil
+                                         :message "The order is wrong."))
+      (cons low high))))
+
+(defproperty syntax.an-application-can-signal-errors
+    ((low (gen-integer-in -20 20)) (high (gen-integer-in -20 20))
+     (word (gen-member "to" "t" "x" "toto")) (space (gen-integer-in 0 3))
+     (cut-p (gen-boolean)))
+    (:suite :clim3.properties.syntax)
+  (let* ((first-word (format nil "~A~D " (make-string space :initial-element #\Space) low))
+         (text (format nil "~A~A~@[ ~D~]" first-word word (if cut-p nil high))))
+    (flet ((failure (type)
+             (handler-case (progn (clim3:accept-from-string type text :view nil) nil)
+               (clim3:parse-error* (condition)
+                 (list (clim3:parse-error-position condition)
+                       (clim3:parse-error-message condition)
+                       (if (typep condition 'clim3:input-incomplete) :incomplete :wrong))))))
+      ;; An alternative that fails earlier does not hide the message.
+      (dolist (type '(probe-pair (or :types (probe-pair boolean))))
+        (holds (equal (failure type)
+                      (cond ((string/= word "to")
+                             (list (length first-word) "A probe pair was expected."
+                                   (if (and cut-p (string= word "t")) :incomplete :wrong)))
+                            (cut-p
+                             (list (length text) "An integer was expected." :incomplete))
+                            ((< high low) (list space "The order is wrong." :wrong))
+                            (t nil)))
+               "The text is ~S." text)))))
 
 ;;; An object that was pointed at takes the place of a text.
 (5am:test (syntax.objects-in-the-buffer :suite :clim3.properties.syntax)

@@ -695,6 +695,12 @@
 (define-regression syntax.each-beginning-has-its-completions.backslash
   syntax.each-beginning-has-its-completions (1 0 2 5) 3 3 t)
 
+(define-regression syntax.the-common-beginning-is-the-longest.space
+  syntax.the-common-beginning-is-the-longest (3 4) 0 0)
+
+(define-regression syntax.an-application-can-signal-errors.order
+  syntax.an-application-can-signal-errors 1 0 "to" 1 nil)
+
 (define-regression input-contexts.innermost-request-is-answered.both-match
   input-contexts.innermost-request-is-answered ((animal nil) (dog nil)) 0 :supply)
 

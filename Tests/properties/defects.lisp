@@ -709,15 +709,32 @@
   (constantly t))
 
 (define-planted-defect syntax.strings-are-not-quoted
-    (:suite :clim3.properties.syntax :function clim3-presentation:write-token)
+    (:suite :clim3.properties.syntax :function clim3:write-token)
   (lambda (string stream)
     (write-string string stream)))
 
 (define-planted-defect syntax.incomplete-text-is-wrong
     (:suite :clim3.properties.syntax :function clim3-presentation::fail)
-  (lambda (buffer position &optional extendable-p)
+  (lambda (buffer position &optional extendable-p message)
     (declare (ignore extendable-p))
-    (call-original buffer position nil)))
+    (call-original buffer position nil message)))
+
+(define-planted-defect syntax.backslashes-are-dropped
+    (:suite :clim3.properties.syntax :function clim3-presentation::unfinished-text)
+  (lambda (characters)
+    (remove #\\ characters)))
+
+(define-planted-defect syntax.a-common-beginning-has-no-quote
+    (:suite :clim3.properties.syntax :function clim3:common-completion)
+  (lambda (completions)
+    (multiple-value-bind (text only-p) (call-original completions)
+      (values (and text (remove #\" text)) only-p))))
+
+(define-planted-defect syntax.messages-are-lost
+    (:suite :clim3.properties.syntax :function clim3-presentation::fail)
+  (lambda (buffer position &optional (extendable-p t) message)
+    (declare (ignore message))
+    (call-original buffer position extendable-p)))
 
 (define-planted-defect input-contexts.outermost-request-is-answered
     (:suite :clim3.properties.input-contexts :function clim3:supply)
