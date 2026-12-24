@@ -516,9 +516,11 @@ trial was classified under."
 
 (defun run-regression (name property-name descriptors)
   (let* ((property (find-property property-name))
+         (skip-reason (funcall (property-skip-reason property)))
          (known (property-known-failure property))
-         (condition (run-pinned property descriptors)))
-    (cond ((and condition known) (report-known-failure property name))
+         (condition (unless skip-reason (run-pinned property descriptors))))
+    (cond (skip-reason (5am:skip skip-reason))
+          ((and condition known) (report-known-failure property name))
           (known (fail-unexpected-success property))
           (condition
            (5am:fail "~A" (with-descriptor-syntax
