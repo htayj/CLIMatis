@@ -1093,3 +1093,25 @@
 
 (define-regression update.kept-zones-stay-themselves.in-a-new-box
   update.kept-zones-stay-themselves ((:vbox 0 (0 1)) (:hbox 0 (1 0)) (:nothing 0 nil) (:vbox 0 (0))))
+
+(define-regression update.scaled-zones-look-like-new-ones.larger
+  update.scaled-zones-look-like-new-ones
+  (:border 2 nil (:text 1 nil)) ((1 (:nothing 0)) (4 (:nothing 0))) nil)
+
+(define-regression update.scaled-zones-look-like-new-ones.memo-zone
+  update.scaled-zones-look-like-new-ones
+  (:border 2 nil (:text 1 nil)) ((1 (:nothing 0)) (3 (:variant 1 2))) t)
+
+(define-regression update.scaled-zones-look-like-new-ones.siblings-move
+  update.scaled-zones-look-like-new-ones
+  (:hbox 0 nil (:text 1 nil) (:raise 0 nil) (:text 2 nil))
+  ((1 (:nothing 0)) (1 (:permute 0 1))) nil)
+
+(define-regression update.another-factor-keeps-the-state.pin-1
+  update.another-factor-keeps-the-state (1 3 0) 40 5 2 nil)
+
+(define-regression update.another-factor-keeps-the-state.memo-zone
+  update.another-factor-keeps-the-state (1 4) 40 5 1 t)
+
+(define-regression update.a-drag-goes-on-inside-a-scaled-zone.pin-1
+  update.a-drag-goes-on-inside-a-scaled-zone ((90 4 1) (120 1 2)) 1 3)

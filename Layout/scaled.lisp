@@ -118,3 +118,12 @@
   (make-instance 'clim3:scaled
     :scale-factor (canonical-factor factor)
     :child zone))
+
+;;; An update has given ZONE the factor of the new zone.  If it has changed,
+;;; then the zones inside do not know about it yet.
+(defmethod clim3-ext:take-over ((zone clim3:scaled) new)
+  (declare (ignore new))
+  (let ((child (clim3:child zone))
+	(client (clim3-ext:client zone)))
+    (unless (or (null child) (null client))
+      (clim3-ext:set-clients child client))))

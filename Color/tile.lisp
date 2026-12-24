@@ -109,6 +109,11 @@
    (%stripe-ink :initarg :stripe-ink :reader stripe-ink)
    (%background :initarg :background :reader background)))
 
+;;; Two hatches that have the same pixels at scale 1 can look different at
+;;; some other scale.
+(defmethod ink-appearance ((ink clim3:hatch))
+  (list* (kind ink) (spacing ink) (stripe-size ink) (call-next-method)))
+
 ;;; Return the length of what is covered by the stripes that start at the
 ;;; multiples of SPACING, between 0 and X.
 (defun covered-length (x spacing size)

@@ -1122,3 +1122,13 @@
   (lambda (flags new)
     (declare (ignore flags new))
     nil))
+
+(define-planted-defect update.the-factor-is-not-passed-on
+    (:suite :clim3.properties.update :method (clim3-ext:take-over (clim3:scaled t)))
+  (constantly nil))
+
+(define-planted-defect update.the-scale-counts-as-state
+    (:suite :clim3.properties.update :method (clim3-ext:stateful-p (t t)))
+  (lambda (old new)
+    (or (/= (clim3-ext:scale old) (clim3-ext:scale new))
+        (call-original old new))))
