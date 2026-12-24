@@ -1520,3 +1520,9 @@
 
 (define-regression update.unused-zones-can-change-places.field-with-a-wrong-range
   update.unused-zones-can-change-places (:text-field 5 nil))
+
+(define-regression modal.return-presses-the-framed-button.first
+  modal.return-presses-the-framed-button 2 nil)
+
+(define-regression modal.return-presses-the-framed-button.focus
+  modal.return-presses-the-framed-button 3 (nil nil))

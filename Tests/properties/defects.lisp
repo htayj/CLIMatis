@@ -1556,6 +1556,10 @@
     (clim3-framebuffer::offer-event
      entry (clim3-framebuffer::focus-path entry) event)))
 
+(define-planted-defect modal.the-frame-stays-on-the-first-button
+    (:suite :clim3.properties.modal :function clim3-application::return-button)
+  #'first)
+
 (define-planted-defect fields.typed-text-is-no-state
     (:suite :clim3.properties.fields :function clim3-update::state-inside-p)
   (constantly nil))

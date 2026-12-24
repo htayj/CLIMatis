@@ -65,20 +65,44 @@
        :preferred-width *message-width*)
       message))
 
+;;; A frame around the one of BUTTONS that the return key presses.  That is
+;;; the one that has the focus, or else the first one.
+(defclass return-mark (clim3-gadgets::part)
+  ((%buttons :initarg :buttons :reader buttons)))
+
+(defun return-button (buttons)
+  (or (find-if #'clim3-gadgets::focused-p buttons)
+      (first buttons)))
+
+(defmethod clim3-ext:appearance ((zone return-mark))
+  (list (eq (clim3-gadgets::gadget zone) (return-button (buttons zone)))
+	(clim3-gadgets:outline-color clim3-gadgets:*theme*)))
+
+(defmethod clim3-ext:paint ((zone return-mark))
+  (destructuring-bind (marked-p color) (clim3-ext:appearance zone)
+    (when marked-p
+      (clim3-gadgets::paint-band
+       2 color (clim3:width zone) (clim3:height zone)))))
+
 (defun choice-buttons (choices chooser)
-  (clim3:hbox
-   (cons (clim3:sponge)
-	 (loop for (label . value) in choices
-	       collect (clim3:hbrick 8)
-	       collect (clim3:hsnug
-			(clim3-gadgets:button
-			 (clim3:border 4 (clim3-gadgets:text label))
-			 (funcall chooser value)))))))
+  (let ((buttons (loop for (label . value) in choices
+		       collect (clim3-gadgets:button
+				(clim3:border 4 (clim3-gadgets:text label))
+				(funcall chooser value)))))
+    (clim3:hbox
+     (cons (clim3:sponge)
+	   (loop for button in buttons
+		 collect (clim3:hbrick 2)
+		 collect (clim3:hsnug
+			  (clim3:pile*
+			   (clim3:border 3 button)
+			   (make-instance 'return-mark
+			     :gadget button :buttons buttons))))))))
 
 ;;; Show MESSAGE, which is a string or a zone, and wait until the user has
 ;;; chosen one of CHOICES.  Each choice is a cons of a label and a value.
 ;;; The return key stands for the first choice, unless some zone with the
-;;; focus wants it.  Return the value, or NIL if the user makes the gesture
+;;; focus wants it, so that choice should be the harmless one.  Return the value, or NIL if the user makes the gesture
 ;;; :ABORT.
 (defun clim3:notify-user
     (message &key (choices '(("OK" . t))) title window)

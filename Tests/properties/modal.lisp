@@ -230,6 +230,54 @@
         (when (eq means :close)
           (clim3:connect root port))))))
 
+;;; One button has a frame, and the return key presses that one.
+
+(defun opaque-color-pixel (color)
+  (reduce (lambda (pixel component) (+ (* 256 pixel) (round (* 255 component))))
+          (list (clim3:red color) (clim3:green color) (clim3:blue color))
+          :initial-value 0))
+
+(defun framed-button-p (entry button)
+  "True if the window shows a frame around BUTTON."
+  (let ((mark (find-if (lambda (mark) (eq (clim3-gadgets::gadget mark) button))
+                       (zones-in 'clim3-application::return-mark
+                                 (first (clim3-ext:layers (clim3-framebuffer:port entry)))))))
+    (multiple-value-bind (hpos vpos) (zone-origin mark)
+      (= (aref (clim3-framebuffer:pixel-array entry) vpos hpos)
+         (opaque-color-pixel (clim3-gadgets:outline-color clim3-gadgets:*theme*))))))
+
+(defproperty modal.return-presses-the-framed-button
+    ((count (gen-integer-in 1 4))
+     (tabs (list (gen-boolean) :max-length 6)))
+    (:suite :clim3.properties.modal)
+  (let ((root (clim3:window (modal-content :window)))
+        (*reactions* '())
+        (framed '()))
+    (with-window (entry root 500 300)
+      (let* ((*twin-with-menu*
+               (lambda ()
+                 (clim3-framebuffer:update-entry entry)
+                 (dolist (back-p tabs)
+                   (type-gadget-key entry :tab (if back-p '(:shift) '()))
+                   (clim3-framebuffer:update-entry entry))
+                 (setf framed
+                       (loop for button in (zones-in 'clim3-gadgets:button
+                                                     (first (clim3-ext:layers root)))
+                             for index from 0
+                             when (framed-button-p entry button)
+                               collect index))
+                 (type-menu-key entry :return)))
+             (answer (catch 'away
+                       (clim3:notify-user
+                        "Question"
+                        :choices (loop for index below count
+                                       collect (cons (format nil "~D" index) index))
+                        :window root))))
+        (classify (if tabs :focus :default))
+        (holds (equal framed (list answer)))
+        (when (null tabs)
+          (holds (eql answer 0)))))))
+
 ;;; The documentation pane shows what POINTER-DOCUMENTATION returns, also when it
 ;;; was made earlier, or is in another window.
 
