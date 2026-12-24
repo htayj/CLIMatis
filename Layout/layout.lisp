@@ -271,11 +271,55 @@
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
+;;; Class SCROLL-MIXIN.
+;;;
+;;; This class is a superclass of the zones that show a part of their
+;;; only child, which can be larger than the zone.  See scrolling.lisp
+;;; for the operations.
+
+(defclass clim3-ext:scroll-mixin ()
+  (;; The part of a pixel by which the wheel has been turned beyond the
+   ;; position of the child, in each dimension.
+   (%horizontal-remainder :initform 0 :accessor horizontal-remainder)
+   (%vertical-remainder :initform 0 :accessor vertical-remainder)))
+
+(defun wheel-remainder (zone orientation)
+  (ecase orientation
+    (:horizontal (horizontal-remainder zone))
+    (:vertical (vertical-remainder zone))))
+
+(defun (setf wheel-remainder) (remainder zone orientation)
+  (ecase orientation
+    (:horizontal (setf (horizontal-remainder zone) remainder))
+    (:vertical (setf (vertical-remainder zone) remainder))))
+
+;;; Return true if the child can move in the dimension ORIENTATION, which
+;;; is :HORIZONTAL or :VERTICAL.
+(defgeneric scrollable-p (zone orientation))
+
+;;; Return the position closest to POSITION for which nothing outside the
+;;; child is visible, or 0 if the child is smaller than the zone.
+(defun limit-position (position size available-size)
+  (max (min 0 (- available-size size)) (min 0 position)))
+
+;;; The position is limited as part of the layout, because that is when
+;;; both sizes are known.
+(defun limit-child-position (zone child)
+  (setf (clim3-ext:hpos child)
+	(limit-position (clim3:hpos child)
+			(clim3:width child) (clim3:width zone)))
+  (setf (clim3-ext:vpos child)
+	(limit-position (clim3:vpos child)
+			(clim3:height child) (clim3:height zone))))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
 ;;; Class SCROLL.
 
 (defclass clim3:scroll
     (clim3:standard-zone
      clim3-ext:at-most-one-child-mixin
+     clim3-ext:scroll-mixin
      clim3-ext:changing-child-hsprawl-changes-nothing-mixin
      clim3-ext:changing-child-vsprawl-changes-nothing-mixin
      clim3-ext:changing-child-position-changes-nothing-mixin
@@ -298,8 +342,13 @@
      (clim3-ext:ensure-vsprawl-valid child)
      (multiple-value-bind (width height)
 	 (clim3:natural-size child)
-       (clim3-ext:impose-size child width height)))
+       (clim3-ext:impose-size child width height))
+     (limit-child-position zone child))
    zone))
+
+(defmethod scrollable-p ((zone clim3:scroll) orientation)
+  (declare (ignore orientation))
+  t)
 
 (defun clim3:scroll (&optional child)
   (make-instance 'clim3:scroll :children child))
@@ -314,13 +363,14 @@
 ;;; of its child, or if it has no child, makes it very elastic
 ;;; vertically.
 ;;;
-;;; The child always has its natural width, and its horizontal
-;;; position is whatever client code sets it to.  The vertical
+;;; The child always has its natural width.  Client code can set its
+;;; horizontal position; see SCROLL-MIXIN for the limits.  The vertical
 ;;; position and the height of the child are imposed.
 
 (defclass clim3:hscroll
     (clim3:standard-zone
      clim3-ext:at-most-one-child-mixin
+     clim3-ext:scroll-mixin
      clim3-ext:horizontally-very-elastic-mixin
      clim3-ext:changing-child-hsprawl-changes-nothing-mixin
      clim3-ext:changing-child-vsprawl-changes-vsprawl-mixin
@@ -344,7 +394,11 @@
       (setf (clim3-ext:vpos child) 0)
       (clim3-ext:impose-size child
 			     (clim3:natural-size child)
-			     (clim3:height zone)))))
+			     (clim3:height zone))
+      (limit-child-position zone child))))
+
+(defmethod scrollable-p ((zone clim3:hscroll) orientation)
+  (eq orientation :horizontal))
 
 (defun clim3:hscroll (&optional child)
   (make-instance 'clim3:hscroll :children child))
@@ -359,13 +413,14 @@
 ;;; of its child, or if it has no child, makes it very elastic
 ;;; horizontally.
 ;;;
-;;; The child always has its natural height, and its vertical position
-;;; is whatever client code sets it to.  The horizontal position and
+;;; The child always has its natural height.  Client code can set its
+;;; vertical position; see SCROLL-MIXIN for the limits.  The horizontal position and
 ;;; the width of the child are imposed.
 
 (defclass clim3:vscroll
     (clim3:standard-zone
      clim3-ext:at-most-one-child-mixin
+     clim3-ext:scroll-mixin
      clim3-ext:vertically-very-elastic-mixin
      clim3-ext:changing-child-hsprawl-changes-hsprawl-mixin
      clim3-ext:changing-child-vsprawl-changes-nothing-mixin
@@ -389,7 +444,11 @@
       (setf (clim3-ext:hpos child) 0)
       (clim3-ext:impose-size child
 			     (clim3:width zone)
-			     (nth-value 1 (clim3:natural-size child))))))
+			     (nth-value 1 (clim3:natural-size child)))
+      (limit-child-position zone child))))
+
+(defmethod scrollable-p ((zone clim3:vscroll) orientation)
+  (eq orientation :vertical))
 
 (defun clim3:vscroll (&optional child)
   (make-instance 'clim3:vscroll :children child))

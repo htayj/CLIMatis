@@ -23,6 +23,8 @@
    #:center #:top #:bottom #:left #:right
    #:top-left #:top-right #:bottom-left #:bottom-right
    #:scroll #:vscroll #:hscroll
+   #:scroll-to #:scroll-by #:scroll-by-units
+   #:scroll-into-view #:scroll-step
    #:scrollbar #:vscrollbar #:hscrollbar
    #:color #:make-color #:make-pixel #:red #:green #:blue #:find-color #:name-color
    #:pixel #:opacity
@@ -219,6 +221,9 @@
    #:ensure-hsprawl-valid
    #:ensure-vsprawl-valid
    #:ensure-child-layouts-valid
+   #:ensure-layout-valid
+   #:scroll-mixin
+   #:scroll-position #:scroll-limit
    #:impose-child-layouts
    #:impose-size
    #:compute-hsprawl
