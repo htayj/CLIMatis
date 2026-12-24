@@ -220,3 +220,28 @@
                             (loop repeat 10 do (sleep 1/10))
                             :done))))
           (uiop:wait-process shell)))))
+
+;;; The debugger may be active for as long as the user likes after the driver
+;;; was too slow, and the driver must go on meanwhile.
+(5am:def-test sdl.driver-goes-on-while-its-slowness-is-reported
+    (:suite :clim3.properties.sdl)
+  (if (sdl-skip-reason)
+      (5am:skip (sdl-skip-reason))
+      (let ((clim3-sdl::*command-timeout* 1/2)
+            (went-on-p nil))
+        (handler-case
+            (handler-bind
+                ((clim3-sdl:driver-unresponsive
+                   (lambda (condition)
+                     (declare (ignore condition))
+                     (clim3-sdl::post-to-driver
+                      (lambda (driver)
+                        (declare (ignore driver))
+                        (setf went-on-p t)))
+                     (loop repeat 100 until went-on-p do (sleep 1/20)))))
+              (clim3-sdl::call-in-driver
+               (lambda (driver)
+                 (declare (ignore driver))
+                 (sleep 3/2))))
+          (clim3-sdl:driver-unresponsive () nil))
+        (5am:is-true went-on-p))))
