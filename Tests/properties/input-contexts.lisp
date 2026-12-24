@@ -86,9 +86,10 @@ Return NIL if FUNCTION returns."
                    (let ((zone (make-instance 'gem-area :gem object :type label)))
                      (holds (eq (and (clim3:sensitive-p zone) t)
                                 (and expected t)))
-                     (clim3:handle-event
-                      zone (make-instance 'clim3:button-press-event
-                                          :button :button-1)))))))))
+                     (let ((clim3-ext:*pointed-zone* zone))
+                       (clim3:handle-event
+                        zone (make-instance 'clim3:button-press-event
+                                            :button :button-1))))))))))
       (classify (cond ((null expected) :nothing)
                       ((= (first expected) (1- (length requests))) :innermost)
                       (t :outer)))
@@ -221,8 +222,10 @@ Return NIL if FUNCTION returns."
              (open (open-requests requests))
              (contexts (request-objects open))
              (zone (make-instance 'gem-area :gem object :type label))
+             (before (copy-list clim3-presentation::*translators*))
              (applicable (clim3:applicable-translators zone contexts gesture)))
         (classify (min 2 (length applicable)))
+        (holds (equal clim3-presentation::*translators* before))
         (holds (equal (loop for (translator . context) in applicable
                             collect (list (clim3:translator-name translator)
                                           (first (nth (position context contexts) open))))

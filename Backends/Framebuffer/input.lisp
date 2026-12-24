@@ -162,20 +162,19 @@
   (loop for entry in (copy-list (zone-entries port))
 	do (end-capture entry)))
 
-;;; Offer the press EVENT to each one of ZONES until one of them accepts
-;;; it, and let that zone have the pointer.  Return true if there is
-;;; such a zone.
+;;; Give the press EVENT to the first one of ZONES that accepts it, and
+;;; let that zone have the pointer.  Return true if there is such a zone.
 (defun offer-press (entry zones event)
-  (loop for zone in zones
-	do (when (attached-p entry zone)
-	     ;; HANDLE-EVENT can transfer control, and it can run the
-	     ;; event loop, so the zone has the pointer from the start.
-	     (let ((capture (make-instance 'capture :zone zone)))
-	       (setf (capture entry) capture)
-	       (when (clim3:handle-event zone event)
-		 (return t))
-	       (when (eq (capture entry) capture)
-		 (setf (capture entry) nil))))))
+  (let* ((clim3-ext:*pointed-zone* (clim3-ext:find-sensitive-zone zones))
+	 (zone (find-if (lambda (zone)
+			  (clim3-ext:accepts-press-p zone event))
+			zones)))
+    (unless (null zone)
+      ;; HANDLE-EVENT can transfer control, and it can run the event
+      ;; loop, so the zone has the pointer from the start.
+      (setf (capture entry) (make-instance 'capture :zone zone))
+      (clim3:handle-event zone event)
+      t)))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -224,10 +223,21 @@
       (clim3:unhighlight zone)
       t)))
 
+;;; Return the zones of the path at the pointer, without those that are
+;;; not entered because some other zone has the pointer.
+(defun reachable-zones (entry)
+  (remove-if (lambda (zone)
+	       (and (typep zone 'clim3:visit)
+		    (not (member zone (entered-zones entry) :test #'eq))))
+	     (path-at-pointer entry)))
+
 ;;; Return true if some other zone is highlighted now, or if none is any
 ;;; more.
 (defun refresh-highlight (entry)
-  (let ((zone (clim3-ext:find-sensitive-zone (entered-zones entry))))
+  (let* ((zones (reachable-zones entry))
+	 (values (multiple-value-list (clim3-ext:find-sensitive-zone zones)))
+	 (zone (first values)))
+    (clim3-ext:note-sensitive-zone zones zone (second values))
     (unless (eq zone (highlighted-zone entry))
       (unhighlight entry)
       (unless (null zone)

@@ -568,3 +568,29 @@
 
 (define-regression path.containment-agrees-with-the-pixels.no-width
   path.containment-agrees-with-the-pixels ((:arc 2 2 0 3 -4 0)) :nonzero)
+
+(define-regression input-contexts.translators-match-reference.registry-is-kept
+  input-contexts.translators-match-reference
+  ((creature creature :select 0 nil 5) (creature integer :select 1 t :action)
+   (creature creature :select 0 nil 5))
+  ((integer nil)) 0 t)
+
+;;; A dog in a presentation of an integer, which is what is asked for last.
+(define-regression pointing.highlight-documentation-and-press-agree.request-first
+  pointing.highlight-documentation-and-press-agree
+  (:gem 3 (:gem 0 (:empty))) () ((dog nil) (integer nil)) (5 5))
+
+;;; The same with a button between them.
+(define-regression pointing.highlight-documentation-and-press-agree.boundary
+  pointing.highlight-documentation-and-press-agree
+  (:gem 3 (:action probe-none (:gem 0 (:empty)))) ()
+  ((clim3:command nil) (dog nil) (integer nil)) (5 5))
+
+(define-regression pointing.highlight-documentation-and-press-agree.button-inside
+  pointing.highlight-documentation-and-press-agree
+  (:gem 3 (:action probe-none (:empty))) ()
+  ((clim3:command nil) (integer nil)) (5 5))
+
+(define-regression pointing.highlight-documentation-and-press-agree.hidden
+  pointing.highlight-documentation-and-press-agree
+  (:gem 3 (:field (:empty))) () ((integer nil)) (5 5))

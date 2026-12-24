@@ -97,6 +97,9 @@
 (defun clim3:focus-previous (root)
   (focus-successor root (reverse (focusable-zones root))))
 
+(defmethod clim3-ext:accepts-press-p ((zone clim3:focusable) event)
+  (or (call-next-method) (clim3:event-matches-p event :select)))
+
 (defmethod clim3:handle-event :before
     ((zone clim3:focusable) (event clim3:button-press-event))
   (when (clim3:event-matches-p event :select)

@@ -134,6 +134,21 @@
   (remove-if-not (lambda (name) (clim3:event-matches-p event name table))
 		 (gesture-names table)))
 
+;;; Return a list with an element (NAME . EVENT) for each way to make a
+;;; gesture by pressing a button.  EVENT is such a press.  It does not
+;;; have a position.
+(defun clim3-ext:press-gestures (&optional (table clim3:*gesture-table*))
+  (loop for name in (gesture-names table)
+	append (loop for specification in (find-gesture name table)
+		     when (eq (event-class specification)
+			      'clim3:button-press-event)
+		       collect (cons name
+				     (make-instance 'clim3:button-press-event
+				       :button (key specification)
+				       :modifiers (modifiers specification)
+				       :click-count (or (clicks specification)
+							1))))))
+
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
 ;;; The standard gestures.

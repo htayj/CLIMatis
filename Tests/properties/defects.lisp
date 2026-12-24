@@ -631,3 +631,29 @@
       (if contents
           (clim3-port::contents-text contents)
           (call-original port selection)))))
+
+(define-planted-defect pointing.innermost-zone-wins
+    (:suite :clim3.properties.pointing
+     :method (clim3-ext:request-rank (clim3:presentation t)))
+  (lambda (zone gestures)
+    (and (call-original zone gestures) 0)))
+
+(define-planted-defect pointing.buttons-are-not-boundaries
+    (:suite :clim3.properties.pointing
+     :method (clim3-ext:request-rank (clim3:action t)))
+  (lambda (zone gestures)
+    (clim3-presentation::innermost-request zone gestures)))
+
+(define-planted-defect pointing.every-presentation-accepts-a-press
+    (:suite :clim3.properties.pointing
+     :method (clim3-ext:accepts-press-p (clim3:presentation t)))
+  (lambda (zone event)
+    (let ((clim3-ext:*pointed-zone* zone))
+      (call-original zone event))))
+
+(define-planted-defect pointing.inner-zones-do-not-hide-gestures
+    (:suite :clim3.properties.pointing
+     :method (clim3-ext:request-rank (clim3:presentation t)))
+  (lambda (zone gestures)
+    (declare (ignore gestures))
+    (call-original zone (clim3-ext:press-gestures))))

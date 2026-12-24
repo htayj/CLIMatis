@@ -8,7 +8,8 @@
 (defmethod clim3:cursor ((zone cursor-zone))
   (zone-cursor zone))
 
-(defmethod clim3:handle-event ((zone cursor-zone) (event clim3:button-press-event))
+(defmethod clim3-ext:accepts-press-p ((zone cursor-zone) event)
+  (declare (ignore event))
   t)
 
 (defun cursor-descriptor-p (descriptor)

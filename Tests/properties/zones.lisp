@@ -86,6 +86,9 @@
     (:wheel (typep event 'clim3:scroll-event))
     (:buttons (typep event 'clim3:button-event))))
 
+(defmethod clim3-ext:accepts-press-p ((zone area-zone) event)
+  (accepts-event-p zone event))
+
 (defmethod clim3:handle-event ((zone area-zone) event)
   (push (list :event (probe-id zone) zone event
               (when (typep event 'clim3:pointer-event)

@@ -45,6 +45,7 @@ desktop.
 | `syntax`   | objects are read back from their text, prefixes are incomplete, completions |
 | `input-contexts` | which request an object answers, and which translators apply     |
 | `pointer-documentation` | the application is told once about each change            |
+| `pointing` | highlight, documentation and press agree on the zone, against a model |
 | `focus`    | which zone has the focus, and which zones are offered a key           |
 | `cursors`  | the shape of the pointer equals a reference, and is not set twice       |
 | `clipboard` | objects and texts that are copied, also by other programs               |

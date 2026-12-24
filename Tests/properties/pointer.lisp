@@ -136,16 +136,19 @@ the event and its position in the zone."
                  (offered (remove-if-not (lambda (event) (typep event class))
                                          (logged-events *zone-log*) :key #'second))
                  (event (second (first offered)))
-                 (acceptor (and event
-                                (find-if (lambda (zone) (accepts-event-p zone event))
-                                         path)))
+                 (kind (first operation))
+                 (acceptor (find-if (lambda (zone)
+                                      (accepts-event-p zone (make-instance class)))
+                                    path))
                  (presses (count :button-press *zone-log* :key #'first)))
+            ;; Only the zone that accepts a press is told about it.
             (unless (and (eq class 'clim3:motion-event) (equal previous position))
               (holds (equal (mapcar #'first offered)
-                            (if acceptor
-                                (append (ldiff path (member acceptor path))
-                                        (list acceptor))
-                                path))))
+                            (cond ((eq kind :press) (if acceptor (list acceptor) '()))
+                                  (acceptor
+                                   (append (ldiff path (member acceptor path))
+                                           (list acceptor)))
+                                  (t path)))))
             (when offered
               (classify (list class (if acceptor :accepted :declined)))
               (holds (every (lambda (offer) (eq (second offer) event)) offered))

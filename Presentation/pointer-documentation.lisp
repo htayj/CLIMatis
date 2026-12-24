@@ -5,8 +5,11 @@
 ;;; What the pointer is on.
 
 (defclass pointer-state ()
-  (;; The presentation that is highlighted, or NIL.
-   (%live :initform nil :accessor live-presentation)
+  (;; The zone that is highlighted, or NIL.
+   (%pointed-zone :initform nil :accessor pointed-zone)
+   ;; The gestures that are left for that zone, or for the blank area.
+   ;; See PRESS-GESTURES.
+   (%gestures :initform (clim3-ext:press-gestures) :accessor gestures)
    ;; What the documentation was computed from, and the documentation that
    ;; the application has been told about.
    (%key :initform '() :accessor key)
@@ -22,9 +25,13 @@
       (setf (gethash clim3:*port* *pointer-states*)
 	    (make-instance 'pointer-state))))
 
-;;; Return the presentation that a gesture is for right now.
+;;; Return the presentation that a gesture is for right now, or NIL if
+;;; there is none.
 (defun current-presentation (state)
-  (or (live-presentation state) *blank-area*))
+  (let ((zone (pointed-zone state)))
+    (cond ((null zone) *blank-area*)
+	  ((typep zone 'clim3:presentation) zone)
+	  (t nil))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -60,31 +67,46 @@
 	     (with-output-to-string (stream)
 	       (document-object object label stream)))))))
 
-;;; Return the best element of APPLICABLE for each gesture.  A translator
-;;; for any gesture counts for each one, and is also listed on its own.
-(defun best-by-gesture (applicable)
-  (loop for gesture in (remove-duplicates
-			(loop for (translator) in applicable
-			      collect (clim3:translator-gesture translator))
-			:from-end t)
-	collect (cons gesture
-		      (find-if (lambda (translator)
-				 (if (eq gesture t)
-				     (eq (clim3:translator-gesture translator)
-					 t)
-				     (translator-matches-p
-				      translator gesture)))
-			       applicable :key #'car))))
+;;; Return a list with an element (NAME TRANSLATOR . CONTEXT) for each
+;;; gesture in GESTURES that does something, where the translator is the
+;;; one that is used when the user makes the gesture.  The name T stands
+;;; for the remaining gestures if there is a translator for any gesture.
+(defun best-by-gesture (applicable gestures)
+  (loop for name in (remove-duplicates
+		     (loop for (translator) in applicable
+			   collect (clim3:translator-gesture translator))
+		     :from-end t)
+	for event = (cdr (assoc name gestures :test #'eq))
+	for best = (cond ((not (null event))
+			  (find-if (lambda (translator)
+				     (translator-matches-p translator event))
+				   applicable :key #'car))
+			 ((eq name t)
+			  (find t applicable
+				:key (lambda (entry)
+				       (clim3:translator-gesture
+					(car entry)))
+				:test #'eq))
+			 (t nil))
+	unless (null best)
+	  collect (cons name best)))
 
-(defun compute-entries (presentation applicable)
-  (loop for (gesture translator . context) in (best-by-gesture applicable)
-	collect (list gesture
+;;; Return the ways in which one of GESTURES does something.
+(defun applicable-now (presentation gestures)
+  (if (or (null presentation) (null gestures))
+      '()
+      (clim3:applicable-translators
+       presentation clim3-ext:*input-context*)))
+
+(defun compute-entries (presentation applicable gestures)
+  (loop for (name translator . context)
+	  in (best-by-gesture applicable gestures)
+	collect (list name
 		      (document-translator translator presentation context)
 		      translator)))
 
-(defun compute-documentation (presentation applicable)
-  (cond ((not (null applicable))
-	 (compute-entries presentation applicable))
+(defun compute-documentation (presentation applicable gestures)
+  (cond ((compute-entries presentation applicable gestures))
 	((null clim3-ext:*input-context*)
 	 '())
 	(t
@@ -95,10 +117,12 @@
 ;;; blank area if none is highlighted.  If there is no such gesture,
 ;;; return the prompt of the innermost request, which is a string or NIL.
 (defun clim3:pointer-documentation ()
-  (let ((presentation (current-presentation (pointer-state))))
+  (let* ((state (pointer-state))
+	 (presentation (current-presentation state))
+	 (gestures (gestures state)))
     (compute-documentation presentation
-			   (clim3:applicable-translators
-			    presentation clim3-ext:*input-context*))))
+			   (applicable-now presentation gestures)
+			   gestures)))
 
 ;;; This function is called when what POINTER-DOCUMENTATION returns is
 ;;; no longer the same.  It can modify the zones.
@@ -116,16 +140,20 @@
     (let* ((application (symbol-value 'clim3:*application*))
 	   (view (clim3:current-view application))
 	   (presentation (current-presentation state))
-	   (applicable (clim3:applicable-translators
-			presentation clim3-ext:*input-context*))
+	   (gestures (gestures state))
+	   (applicable (applicable-now presentation gestures))
 	   (key (list* application view (first clim3-ext:*input-context*)
-		       presentation (clim3:gem presentation)
-		       (loop for (translator . context) in applicable
-			     collect translator
-			     collect context))))
+		       presentation
+		       (if (null presentation) nil (clim3:gem presentation))
+		       (length gestures)
+		       (append (mapcar #'car gestures)
+			       (loop for (translator . context) in applicable
+				     collect translator
+				     collect context)))))
       (unless (and (= (length key) (length (key state)))
 		   (every #'eql key (key state)))
-	(let ((entries (compute-documentation presentation applicable))
+	(let ((entries (compute-documentation
+			presentation applicable gestures))
 	      (same-view-p (and (eq application (first (key state)))
 				(eq view (second (key state))))))
 	  (setf (key state) key)
@@ -137,25 +165,25 @@
 ;;;
 ;;; When to compute the documentation.
 
-;;; The port calls this function for each window.  That there is no
-;;; sensitive zone in one window does not mean that there is none in
-;;; another one, so in that case we wait until the presentation is
-;;; unhighlighted.
-(defmethod clim3-ext:note-sensitive-zone :after (zone)
+;;; The port calls this function for each window.  The pointer is in at
+;;; most one of them, and that is the one that counts.  When it is in
+;;; none, we wait until the zone is unhighlighted.
+(defmethod clim3-ext:note-sensitive-zone :after (zones zone gestures)
   (let ((state (pointer-state)))
-    (cond ((typep zone 'clim3:presentation)
-	   (setf (live-presentation state) zone)
-	   (update-documentation state))
-	  ((not (null zone))
-	   (setf (live-presentation state) nil)
-	   (update-documentation state))
-	  ((null (live-presentation state))
-	   (update-documentation state)))))
+    (unless (null zones)
+      (setf (pointed-zone state) zone)
+      (setf (gestures state) gestures))
+    (when (or (not (null zones)) (null (pointed-zone state)))
+      (update-documentation state))))
 
-(defmethod clim3:unhighlight :after ((zone clim3:presentation))
+(defun forget-pointed-zone (state)
+  (setf (pointed-zone state) nil)
+  (setf (gestures state) (clim3-ext:press-gestures)))
+
+(defmethod clim3:unhighlight :after (zone)
   (let ((state (pointer-state)))
-    (when (eq zone (live-presentation state))
-      (setf (live-presentation state) nil)
+    (when (eq zone (pointed-zone state))
+      (forget-pointed-zone state)
       (update-documentation state))))
 
 (defun in-window-p (zone)
@@ -165,7 +193,7 @@
 ;;; time after a request has been made.
 (defmethod note-input-context ((context clim3:input-context))
   (let* ((state (pointer-state))
-	 (live (live-presentation state)))
-    (unless (or (null live) (in-window-p live))
-      (setf (live-presentation state) nil))
+	 (zone (pointed-zone state)))
+    (unless (or (null zone) (in-window-p zone))
+      (forget-pointed-zone state))
     (update-documentation state)))

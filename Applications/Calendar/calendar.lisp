@@ -50,6 +50,10 @@
   (setf (clim3:children (wrap zone))
 	'()))
 
+(defmethod clim3-ext:accepts-press-p ((zone butcon) event)
+  (declare (ignore event))
+  t)
+
 (defmethod clim3:handle-event ((zone butcon) (event clim3:button-press-event))
   (setf (armedp zone) t))
 

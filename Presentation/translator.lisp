@@ -159,10 +159,11 @@
       (let ((gem (clim3:gem presentation))
 	    (label (clim3:presentation-label presentation))
 	    (translators
+	      ;; REMOVE-IF-NOT can return its argument.
 	      (stable-sort (remove-if-not (lambda (translator)
 					    (translator-matches-p
 					     translator gesture))
-					  *translators*)
+					  (copy-list *translators*))
 			   #'> :key #'clim3:translator-priority)))
 	(loop for context in contexts
 	      append (loop for translator in translators

@@ -243,6 +243,10 @@
    #:attentive-p
    #:find-sensitive-zone
    #:note-sensitive-zone
+   #:accepts-press-p
+   #:*pointed-zone*
+   #:request-rank
+   #:press-gestures
    #:reserved-type
    #:register-presentation-type
    #:type-matches-p
