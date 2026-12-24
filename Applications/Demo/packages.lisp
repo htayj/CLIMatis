@@ -105,6 +105,10 @@
   (:use #:common-lisp #:clim3-demo)
   (:export #:gadgets))
 
+(defpackage #:clim3-demo-fields
+  (:use #:common-lisp #:clim3-demo)
+  (:export #:fields))
+
 (defpackage #:clim3-demo-presentations
   (:use #:common-lisp #:clim3-demo)
   (:export #:presentations))

@@ -170,3 +170,28 @@
 (test chat.bar
   (check-bar-of-follower 'clim3-demo-chat:chat
 			 '((:run-posted 200)) '((:run-posted 100))))
+
+;;; The keys belong to the field while it has the focus, except for the ones
+;;; that it does not use.
+(test chat.say-something
+  (run-script 'clim3-demo-chat:chat
+	      `((:run-posted 40)
+		,(click-event 'clim3-demo-chat::pause)
+		(:call ,(lambda (demo)
+			  (list (click-on
+				 (clim3-demo-chat::message-field demo)))))
+		(:key #\a) (:key #\Space) (:key #\-) (:key #\b)
+		,(check (lambda (demo)
+			  (is (equal "a -b"
+				     (clim3-gadgets:value
+				      (clim3-demo-chat::message-field demo))))
+			  (is (null (clim3-demo-chat::producer demo)))))
+		(:snapshot "typing")
+		(:key #\Return)
+		,(check (lambda (demo)
+			  (is (equal "" (clim3-gadgets:value
+					 (clim3-demo-chat::message-field demo))))
+			  (is (= 41 (chat-row-count demo)))))
+		(:snapshot "said")
+		(:key :page-up)
+		,(check-chat-locked 0))))
