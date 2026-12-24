@@ -56,7 +56,8 @@
                (error "The compositor did not start."))
              (sb-posix:setenv "XDG_RUNTIME_DIR" directory 1)
              (sb-posix:setenv "WAYLAND_DISPLAY" "wayland-1" 1)
-             (funcall function #'kill-compositor))
+             (with-driver-diagnosis ()
+               (funcall function #'kill-compositor)))
         (loop for (name . value) in saved
               do (sb-posix:setenv name value 1))
         (when process

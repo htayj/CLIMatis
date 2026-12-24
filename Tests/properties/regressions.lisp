@@ -756,3 +756,9 @@
 (define-regression path.containment-agrees-with-the-pixels.gap
   path.containment-agrees-with-the-pixels
   ((:line 0 0) (:arc 2 14 10 0 -3 3) (:curve 0 0 0 0 0 18)) :nonzero)
+
+(define-regression syntax.quotes-make-a-string.boolean
+  syntax.quotes-make-a-string boolean nil "yes")
+
+(define-regression syntax.quotes-make-a-string.null
+  syntax.quotes-make-a-string null nil "none")
