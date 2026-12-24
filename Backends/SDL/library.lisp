@@ -1,0 +1,158 @@
+(cl:in-package #:clim3-sdl)
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Loading the SDL library and calling its functions.
+;;;
+;;; The library is loaded the first time a port is made, so loading
+;;; this system does not require the library to be present.  The
+;;; functions are looked up by name once the library is loaded, and
+;;; they are called through the pointers found that way.
+
+(define-condition sdl-error (error)
+  ((%message :initarg :message :reader sdl-error-message))
+  (:report (lambda (condition stream)
+	     (format stream "SDL: ~a" (sdl-error-message condition)))))
+
+(defvar *library* nil)
+
+;;; A table that maps the name of each Lisp function that calls an
+;;; SDL function to a function without parameters that looks up that
+;;; SDL function.
+(defvar *resolvers* (make-hash-table :test #'eq))
+
+;;; Return the names of the files to try, in order.
+(defun library-candidates ()
+  (let ((explicit (uiop:getenv "CLIM3_SDL3_LIBRARY")))
+    (if (and (not (null explicit)) (string/= explicit ""))
+	(list explicit)
+	(append
+	 (list "libSDL3.so.0" "libSDL3.so")
+	 (loop for directory in (list (merge-pathnames ".nix-profile/lib/"
+						       (user-homedir-pathname))
+				      #p"/run/current-system/sw/lib/"
+				      #p"/usr/lib64/"
+				      #p"/usr/lib/x86_64-linux-gnu/"
+				      #p"/usr/local/lib/")
+	       for pathname = (merge-pathnames "libSDL3.so.0" directory)
+	       when (probe-file pathname)
+		 collect (namestring pathname))
+	 ;; On a system that uses Nix, a library is only on the search
+	 ;; path of a program that was built to use it.  As a last
+	 ;; resort, we look for the library in the store.
+	 (sort (mapcar #'namestring
+		       (ignore-errors
+			(directory #p"/nix/store/*-sdl3-*-lib/lib/libSDL3.so.0")))
+	       #'string>)))))
+
+(defun load-sdl-library ()
+  (when (null *library*)
+    (let ((failures '()))
+      (dolist (name (library-candidates))
+	(handler-case
+	    (progn (setf *library* (cffi:load-foreign-library name))
+		   (return))
+	  (cffi:load-foreign-library-error (condition)
+	    (push (format nil "~a: ~a" name condition) failures))))
+      (when (null *library*)
+	(error 'sdl-error
+	       :message (format nil "the library libSDL3 could not be loaded.  ~
+                                     Set the environment variable ~
+                                     CLIM3_SDL3_LIBRARY to the name of the ~
+                                     file.~{~%  ~a~}"
+				(reverse failures)))))
+    (handler-case (loop for resolver being the hash-values of *resolvers*
+			do (funcall resolver))
+      (error (condition)
+	(cffi:close-foreign-library *library*)
+	(setf *library* nil)
+	(error condition))))
+  *library*)
+
+(defun library-available-p ()
+  (or (not (null *library*))
+      (not (null (ignore-errors (load-sdl-library))))))
+
+(cffi:defctype sdl-bool (:boolean :unsigned-char))
+
+(defmacro define-sdl-function (name c-name return-type &rest parameters)
+  (let ((pointer (intern (format nil "*~a-POINTER*" name))))
+    `(progn
+       (defvar ,pointer nil)
+       (setf (gethash ',name *resolvers*)
+	     (lambda ()
+	       (setf ,pointer
+		     (or (cffi:foreign-symbol-pointer ,c-name)
+			 (error 'sdl-error
+				:message (format nil "the library has no ~
+                                                      function named ~a"
+						 ,c-name))))))
+       (defun ,name ,(mapcar #'first parameters)
+	 (cffi:foreign-funcall-pointer
+	  ,pointer ()
+	  ,@(loop for (parameter type) in parameters
+		  collect type
+		  collect parameter)
+	  ,return-type)))))
+
+(define-sdl-function sdl-get-error "SDL_GetError" :string)
+(define-sdl-function sdl-set-hint "SDL_SetHint" sdl-bool
+  (name :string) (value :string))
+(define-sdl-function sdl-init "SDL_Init" sdl-bool (flags :uint32))
+(define-sdl-function sdl-get-current-video-driver "SDL_GetCurrentVideoDriver"
+  :string)
+(define-sdl-function sdl-register-events "SDL_RegisterEvents" :uint32
+  (count :int))
+(define-sdl-function sdl-wait-event-timeout "SDL_WaitEventTimeout" sdl-bool
+  (event :pointer) (milliseconds :int32))
+(define-sdl-function sdl-poll-event "SDL_PollEvent" sdl-bool (event :pointer))
+(define-sdl-function sdl-push-event "SDL_PushEvent" sdl-bool (event :pointer))
+(define-sdl-function sdl-get-mod-state "SDL_GetModState" :uint16)
+(define-sdl-function sdl-get-key-from-scancode "SDL_GetKeyFromScancode" :uint32
+  (scancode :int) (modifiers :uint16) (key-event sdl-bool))
+(define-sdl-function sdl-create-window "SDL_CreateWindow" :pointer
+  (title :string) (width :int) (height :int) (flags :uint64))
+(define-sdl-function sdl-destroy-window "SDL_DestroyWindow" :void
+  (window :pointer))
+(define-sdl-function sdl-get-window-id "SDL_GetWindowID" :uint32
+  (window :pointer))
+(define-sdl-function sdl-get-window-size "SDL_GetWindowSize" sdl-bool
+  (window :pointer) (width :pointer) (height :pointer))
+(define-sdl-function sdl-set-window-size "SDL_SetWindowSize" sdl-bool
+  (window :pointer) (width :int) (height :int))
+(define-sdl-function sdl-create-renderer "SDL_CreateRenderer" :pointer
+  (window :pointer) (name :pointer))
+(define-sdl-function sdl-get-renderer-name "SDL_GetRendererName" :string
+  (renderer :pointer))
+(define-sdl-function sdl-destroy-renderer "SDL_DestroyRenderer" :void
+  (renderer :pointer))
+(define-sdl-function sdl-set-render-vsync "SDL_SetRenderVSync" sdl-bool
+  (renderer :pointer) (vsync :int))
+(define-sdl-function sdl-set-render-draw-color "SDL_SetRenderDrawColor" sdl-bool
+  (renderer :pointer)
+  (red :uint8) (green :uint8) (blue :uint8) (alpha :uint8))
+(define-sdl-function sdl-render-clear "SDL_RenderClear" sdl-bool
+  (renderer :pointer))
+(define-sdl-function sdl-render-texture "SDL_RenderTexture" sdl-bool
+  (renderer :pointer) (texture :pointer)
+  (source :pointer) (destination :pointer))
+(define-sdl-function sdl-render-present "SDL_RenderPresent" sdl-bool
+  (renderer :pointer))
+(define-sdl-function sdl-render-read-pixels "SDL_RenderReadPixels" :pointer
+  (renderer :pointer) (rectangle :pointer))
+(define-sdl-function sdl-create-texture "SDL_CreateTexture" :pointer
+  (renderer :pointer) (format :uint32) (access :int) (width :int) (height :int))
+(define-sdl-function sdl-update-texture "SDL_UpdateTexture" sdl-bool
+  (texture :pointer) (rectangle :pointer) (pixels :pointer) (pitch :int))
+(define-sdl-function sdl-destroy-texture "SDL_DestroyTexture" :void
+  (texture :pointer))
+(define-sdl-function sdl-convert-surface "SDL_ConvertSurface" :pointer
+  (surface :pointer) (format :uint32))
+(define-sdl-function sdl-destroy-surface "SDL_DestroySurface" :void
+  (surface :pointer))
+
+;;; Signal an error with the message that SDL has for the most recent
+;;; failure in this thread.
+(defun sdl-failure (operation)
+  (error 'sdl-error
+	 :message (format nil "~a failed: ~a" operation (sdl-get-error))))

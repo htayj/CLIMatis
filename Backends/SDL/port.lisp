@@ -1,0 +1,194 @@
+(cl:in-package #:clim3-sdl)
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; The port.
+
+(defclass sdl-port (clim3-framebuffer:framebuffer-port)
+  ((%mailbox :initform (make-mailbox) :reader mailbox)
+   ;; The number of invocations of the event loop that are active.
+   (%loop-depth :initform 0 :accessor loop-depth)
+   ;; The time at which the event loop last asked for an event.
+   (%last-poll :initform 0 :accessor last-poll)))
+
+(defclass sdl-zone-entry (clim3-framebuffer:zone-entry)
+  ((%native :initform nil :accessor native)))
+
+(defmethod clim3:make-port ((display-server (eql :sdl)))
+  (ensure-driver)
+  (make-instance 'sdl-port))
+
+(clim3-ext:register-display-server
+ :sdl 20
+ (lambda ()
+   (and (flet ((set-p (name)
+		 (let ((value (uiop:getenv name)))
+		   (and (not (null value)) (string/= value "")))))
+	  (or (set-p "WAYLAND_DISPLAY") (set-p "DISPLAY")))
+	(library-available-p))))
+
+;;; The number of seconds without the event loop asking for an event
+;;; after which we consider that no thread is looking after the port.
+(defparameter *unattended-seconds* 3)
+
+(defun attended-p (port)
+  (and (plusp (loop-depth port))
+       (< (- (get-internal-real-time) (last-poll port))
+	  (* *unattended-seconds* internal-time-units-per-second))))
+
+(defmethod clim3-framebuffer:make-zone-entry ((port sdl-port) zone)
+  (make-instance 'sdl-zone-entry :port port :zone zone))
+
+(defmethod clim3-framebuffer:realize-zone-entry
+    ((port sdl-port) (entry sdl-zone-entry) width height)
+  (multiple-value-bind (native width height)
+      (call-in-driver
+       (lambda (driver)
+	 (create-native-window driver "CLIM3" width height
+			       entry (mailbox port)
+			       (lambda () (attended-p port)))))
+    (setf (native entry) native
+	  (clim3-framebuffer:width entry) width
+	  (clim3-framebuffer:height entry) height)))
+
+(defmethod clim3-framebuffer:destroy-zone-entry
+    ((port sdl-port) (entry sdl-zone-entry))
+  (let ((native (native entry)))
+    (unless (null native)
+      (call-in-driver
+       (lambda (driver) (destroy-native-window driver native))))))
+
+(defmethod clim3-framebuffer:present
+    ((port sdl-port) (entry sdl-zone-entry) pixel-array)
+  (let ((native (native entry)))
+    (unless (null native)
+      (call-in-driver
+       (lambda (driver) (present-pixels driver native pixel-array))))))
+
+(defmethod clim3-ext:standard-key-decoder
+    ((port sdl-port) key-code modifiers)
+  (decode-key key-code modifiers))
+
+(defmethod clim3-ext:standard-button-decoder
+    ((port sdl-port) button-code modifiers)
+  (decode-button button-code modifiers))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Handling events.
+
+(defun connected-p (port entry)
+  (member entry (clim3-framebuffer:zone-entries port) :test #'eq))
+
+(defun dispatch-event (port event)
+  (destructuring-bind (kind entry &rest arguments) event
+    (when (connected-p port entry)
+      (ecase kind
+	(:motion
+	 (destructuring-bind (hpos vpos) arguments
+	   (clim3-framebuffer:handle-pointer-position entry hpos vpos)))
+	(:leave
+	 (clim3-framebuffer:handle-pointer-leave entry))
+	(:resize
+	 (destructuring-bind (width height) arguments
+	   (setf (clim3-framebuffer:width entry) width
+		 (clim3-framebuffer:height entry) height)))
+	((:button-press :button-release)
+	 (destructuring-bind (button modifiers hpos vpos) arguments
+	   (clim3-framebuffer:handle-pointer-position entry hpos vpos)
+	   (if (eq kind :button-press)
+	       (clim3:handle-button-press
+		clim3:*button-handler* button modifiers)
+	       (clim3:handle-button-release
+		clim3:*button-handler* button modifiers))))
+	(:key-press
+	 (destructuring-bind (key modifiers) arguments
+	   (clim3:handle-key-press clim3:*key-handler* key modifiers)))
+	(:key-release
+	 (destructuring-bind (key modifiers) arguments
+	   (clim3:handle-key-release clim3:*key-handler* key modifiers)))
+	((:close :closed)
+	 (clim3-framebuffer:handle-close-request entry))))))
+
+(defun update-windows (port)
+  (clim3-framebuffer:update-entries port)
+  (loop for entry in (copy-list (clim3-framebuffer:zone-entries port))
+	do (when (connected-p port entry)
+	     (clim3-framebuffer:refresh-pointer entry))))
+
+(defmethod clim3:event-loop ((port sdl-port))
+  (let ((clim3:*port* port)
+	(mailbox (mailbox port)))
+    (incf (loop-depth port))
+    (unwind-protect
+	 (loop
+	   (update-windows port)
+	   (setf (last-poll port) (get-internal-real-time))
+	   (let ((event (mailbox-pop mailbox :timeout 1/2)))
+	     (loop until (null event)
+		   do (dispatch-event port event)
+		      (setf (last-poll port) (get-internal-real-time))
+		      (setf event (mailbox-pop mailbox)))))
+      (decf (loop-depth port)))))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Functions for testing.
+
+(defun entry-of (zone port)
+  (or (clim3-framebuffer:find-zone-entry port zone)
+      (error "The zone ~s is not connected to the port ~s." zone port)))
+
+;;; Return what SDL draws in the window of ZONE.
+(defun read-window-pixels (zone port)
+  (let ((native (native (entry-of zone port))))
+    (call-in-driver (lambda (driver) (read-native-pixels driver native)))))
+
+(defun resize-window (zone port width height)
+  (let ((native (native (entry-of zone port))))
+    (call-in-driver
+     (lambda (driver)
+       (declare (ignore driver))
+       (unless (sdl-set-window-size (native-window-pointer native)
+				    width height)
+	 (sdl-failure "SDL_SetWindowSize"))))))
+
+;;; Have SDL deliver an event for the window of ZONE, as if the window
+;;; system had sent it.
+(defun inject-event (zone port kind &key (hpos 0) (vpos 0) (button 1)
+				      (scancode 4) (modifiers 0) (ticks 1))
+  (let ((native (native (entry-of zone port))))
+    (with-zeroed-event (event)
+      (setf (cffi:mem-ref event :uint32 0)
+	    (ecase kind
+	      (:motion +event-mouse-motion+)
+	      (:button-press +event-mouse-button-down+)
+	      (:button-release +event-mouse-button-up+)
+	      (:wheel +event-mouse-wheel+)
+	      (:key-press +event-key-down+)
+	      (:key-release +event-key-up+)
+	      (:leave +event-window-mouse-leave+)
+	      (:exposed +event-window-exposed+)
+	      (:close +event-window-close-requested+)))
+      (setf (cffi:mem-ref event :uint32 16) (native-window-id native))
+      (ecase kind
+	(:motion
+	 (setf (cffi:mem-ref event :float 28) (float hpos 1f0)
+	       (cffi:mem-ref event :float 32) (float vpos 1f0)))
+	((:button-press :button-release)
+	 (setf (cffi:mem-ref event :uint8 24) button
+	       (cffi:mem-ref event :uint8 25) (if (eq kind :button-press) 1 0)
+	       (cffi:mem-ref event :float 28) (float hpos 1f0)
+	       (cffi:mem-ref event :float 32) (float vpos 1f0)))
+	(:wheel
+	 (setf (cffi:mem-ref event :float 36) (float hpos 1f0)
+	       (cffi:mem-ref event :float 40) (float vpos 1f0)
+	       (cffi:mem-ref event :int32 48) ticks))
+	((:key-press :key-release)
+	 (setf (cffi:mem-ref event :int 24) scancode
+	       (cffi:mem-ref event :uint16 32) modifiers
+	       (cffi:mem-ref event :uint8 36) (if (eq kind :key-press) 1 0)))
+	((:leave :exposed :close)
+	 nil))
+      (unless (sdl-push-event event)
+	(sdl-failure "SDL_PushEvent")))))

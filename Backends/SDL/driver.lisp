@@ -1,0 +1,459 @@
+(cl:in-package #:clim3-sdl)
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; The driver.
+;;;
+;;; SDL requires that the functions that deal with windows and events
+;;; all be called from the same thread.  The thread that runs the
+;;; event loop of a port is whatever thread the application happens to
+;;; use, and it can be stopped for a long time, for instance while the
+;;; debugger is active.  For those reasons, a single thread, called
+;;; the driver, makes every call to SDL, for as long as the Lisp image
+;;; exists.
+;;;
+;;; The driver waits for events from SDL.  It translates each one to a
+;;; list and puts that list in the mailbox of the port that the window
+;;; of the event belongs to.  It answers the window system even when
+;;; no application thread is running, and it shows the most recent
+;;; contents of a window again whenever the window system asks for it.
+;;;
+;;; Another thread has the driver do something by giving it a command,
+;;; which is a function without parameters, and by then waiting for
+;;; the result.
+
+(define-condition driver-unresponsive (sdl-error)
+  ())
+
+(defstruct promise
+  (lock (bt:make-lock "CLIM3 SDL promise"))
+  (condition (bt:make-condition-variable :name "CLIM3 SDL promise"))
+  (done-p nil)
+  (values '())
+  (error nil))
+
+(defstruct driver
+  (thread nil)
+  (lock (bt:make-lock "CLIM3 SDL driver"))
+  ;; A list of commands, each one a CONS of a function and a promise.
+  (commands '())
+  ;; The type of the SDL event that we use to wake the driver up.
+  (wake-type 0)
+  ;; Maps the SDL identity of each window to its NATIVE-WINDOW.
+  (windows (make-hash-table))
+  (event-count 0)
+  (present-count 0)
+  (error-count 0)
+  (last-error nil))
+
+(defstruct native-window
+  id
+  pointer
+  renderer
+  (texture nil)
+  (texture-width 0)
+  (texture-height 0)
+  ;; The zone entry that the events of this window are for.
+  entry
+  mailbox
+  ;; A function without parameters that returns true if some thread
+  ;; is running the event loop of the port of this window.
+  pumping-p
+  (alive-p t))
+
+(defvar *driver* nil)
+
+(defvar *driver-lock* (bt:make-lock "CLIM3 SDL driver start"))
+
+;;; The number of seconds to wait for the driver to execute a command.
+(defparameter *command-timeout* 30)
+
+(defun fulfill (promise values error)
+  (bt:with-lock-held ((promise-lock promise))
+    (setf (promise-values promise) values
+	  (promise-error promise) error
+	  (promise-done-p promise) t)
+    (bt:condition-notify (promise-condition promise))))
+
+;;; Wait for PROMISE and return its values, or signal its error.
+(defun await (promise thread)
+  (let ((deadline (+ (get-internal-real-time)
+		     (* *command-timeout* internal-time-units-per-second))))
+    (bt:with-lock-held ((promise-lock promise))
+      (loop until (promise-done-p promise)
+	    do (bt:condition-wait (promise-condition promise)
+				  (promise-lock promise)
+				  :timeout 1/4)
+	       (unless (promise-done-p promise)
+		 (unless (bt:thread-alive-p thread)
+		   (error 'driver-unresponsive
+			  :message "the driver thread is no longer running"))
+		 (when (> (get-internal-real-time) deadline)
+		   (error 'driver-unresponsive
+			  :message (format nil "the driver thread did not ~
+                                                answer within ~d seconds"
+					   *command-timeout*)))))))
+  (if (null (promise-error promise))
+      (values-list (promise-values promise))
+      (error (promise-error promise))))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; SDL events.
+
+(defconstant +event-size+ 128)
+
+(defconstant +event-window-exposed+ #x204)
+(defconstant +event-window-resized+ #x206)
+(defconstant +event-window-pixel-size-changed+ #x207)
+(defconstant +event-window-mouse-leave+ #x20d)
+(defconstant +event-window-close-requested+ #x210)
+(defconstant +event-key-down+ #x300)
+(defconstant +event-key-up+ #x301)
+(defconstant +event-mouse-motion+ #x400)
+(defconstant +event-mouse-button-down+ #x401)
+(defconstant +event-mouse-button-up+ #x402)
+(defconstant +event-mouse-wheel+ #x403)
+
+(defmacro with-zeroed-event ((event) &body body)
+  `(cffi:with-foreign-object (,event :uint8 +event-size+)
+     (loop for i from 0 below +event-size+
+	   do (setf (cffi:mem-aref ,event :uint8 i) 0))
+     ,@body))
+
+(defun event-type (event)
+  (cffi:mem-ref event :uint32 0))
+
+(defun event-window-id (event)
+  (cffi:mem-ref event :uint32 16))
+
+;;; The driver thread sleeps in SDL, so we wake it up with an event.
+;;; The function SDL_PushEvent can be called from any thread.
+(defun wake (driver)
+  (with-zeroed-event (event)
+    (setf (cffi:mem-ref event :uint32 0) (driver-wake-type driver))
+    (sdl-push-event event)))
+
+;;; The largest number of presses that a single turn of the scroll
+;;; wheel is translated to.
+(defparameter *maximum-wheel-ticks* 20)
+
+;;; The modifiers that select which character a key gives.
+(defconstant +level-modifiers+
+  (logior +mod-shift+ +mod-caps+ +mod-mode+ +mod-num+))
+
+;;; Return the key code and the modifier state to pass to the key
+;;; handler for a key event.
+(defun translate-key (event)
+  (let* ((scancode (cffi:mem-ref event :int 24))
+	 (modifiers (cffi:mem-ref event :uint16 32))
+	 (plain (sdl-get-key-from-scancode scancode 0 nil))
+	 (key (sdl-get-key-from-scancode
+	       scancode (logand modifiers +level-modifiers+) nil)))
+    (values key
+	    (if (= key plain)
+		modifiers
+		(logandc2 modifiers +mod-shift+)))))
+
+(defun window-size (window)
+  (cffi:with-foreign-objects ((width :int) (height :int))
+    (unless (sdl-get-window-size window width height)
+      (sdl-failure "SDL_GetWindowSize"))
+    (values (cffi:mem-ref width :int) (cffi:mem-ref height :int))))
+
+(defun translate-event (driver event)
+  (let* ((type (event-type event))
+	 (native (gethash (event-window-id event) (driver-windows driver))))
+    (incf (driver-event-count driver))
+    (unless (or (null native) (not (native-window-alive-p native)))
+      (let ((entry (native-window-entry native)))
+	(flet ((deliver (kind &rest arguments)
+		 (mailbox-push (native-window-mailbox native)
+			       (list* kind entry arguments)))
+	       (pointer-position (hpos-offset vpos-offset)
+		 (values (floor (cffi:mem-ref event :float hpos-offset))
+			 (floor (cffi:mem-ref event :float vpos-offset)))))
+	  (cond
+	    ((= type +event-window-exposed+)
+	     (redraw driver native))
+	    ((or (= type +event-window-resized+)
+		 (= type +event-window-pixel-size-changed+))
+	     (multiple-value-bind (width height)
+		 (window-size (native-window-pointer native))
+	       (deliver :resize width height))
+	     (redraw driver native))
+	    ((= type +event-window-mouse-leave+)
+	     (deliver :leave))
+	    ((= type +event-window-close-requested+)
+	     (cond ((funcall (native-window-pumping-p native))
+		    (deliver :close))
+		   (t
+		    ;; No thread is there to decide, so the window goes
+		    ;; away and the port tidies up the next time it is
+		    ;; used.
+		    (destroy-native-window driver native)
+		    (deliver :closed))))
+	    ((= type +event-key-down+)
+	     (multiple-value-bind (key modifiers) (translate-key event)
+	       (deliver :key-press key modifiers)))
+	    ((= type +event-key-up+)
+	     (multiple-value-bind (key modifiers) (translate-key event)
+	       (deliver :key-release key modifiers)))
+	    ((= type +event-mouse-motion+)
+	     (multiple-value-bind (hpos vpos) (pointer-position 28 32)
+	       (deliver :motion hpos vpos)))
+	    ((or (= type +event-mouse-button-down+)
+		 (= type +event-mouse-button-up+))
+	     (let ((button (cffi:mem-ref event :uint8 24)))
+	       (multiple-value-bind (hpos vpos) (pointer-position 28 32)
+		 (deliver (if (= type +event-mouse-button-down+)
+			      :button-press
+			      :button-release)
+			  ;; The codes 4 to 7 are for the scroll wheel.
+			  (if (<= button 3) button (+ button 4))
+			  (sdl-get-mod-state)
+			  hpos vpos))))
+	    ((= type +event-mouse-wheel+)
+	     (let ((flipped-p (= (cffi:mem-ref event :uint32 32) 1))
+		   (modifiers (sdl-get-mod-state)))
+	       (multiple-value-bind (hpos vpos) (pointer-position 36 40)
+		 (flet ((scroll (ticks positive negative)
+			  (let ((ticks (if flipped-p (- ticks) ticks)))
+			    (loop repeat (min (abs ticks) *maximum-wheel-ticks*)
+				  for button = (if (plusp ticks) positive negative)
+				  do (deliver :button-press
+					      button modifiers hpos vpos)
+				     (deliver :button-release
+					      button modifiers hpos vpos)))))
+		   (scroll (cffi:mem-ref event :int32 48) 4 5)
+		   (scroll (cffi:mem-ref event :int32 44) 7 6)))))))))))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Windows.  The functions in this section are called only by the
+;;; driver thread.
+
+(defconstant +window-resizable+ #x20)
+(defconstant +pixel-format-xrgb8888+ #x16161804)
+(defconstant +texture-access-streaming+ 1)
+
+(defun create-native-window (driver title width height entry mailbox pumping-p)
+  (let ((window (sdl-create-window title width height +window-resizable+)))
+    (when (cffi:null-pointer-p window)
+      (sdl-failure "SDL_CreateWindow"))
+    (let ((renderer (sdl-create-renderer window (cffi:null-pointer))))
+      (when (cffi:null-pointer-p renderer)
+	(let ((message (sdl-get-error)))
+	  (sdl-destroy-window window)
+	  (error 'sdl-error
+		 :message (format nil "SDL_CreateRenderer failed: ~a" message))))
+      ;; We never want to wait for the display in order to present.
+      (sdl-set-render-vsync renderer 0)
+      (let ((native (make-native-window :id (sdl-get-window-id window)
+					:pointer window
+					:renderer renderer
+					:entry entry
+					:mailbox mailbox
+					:pumping-p pumping-p)))
+	(setf (gethash (native-window-id native) (driver-windows driver))
+	      native)
+	(multiple-value-bind (width height) (window-size window)
+	  (values native width height))))))
+
+(defun destroy-texture (native)
+  (unless (null (native-window-texture native))
+    (sdl-destroy-texture (native-window-texture native))
+    (setf (native-window-texture native) nil
+	  (native-window-texture-width native) 0
+	  (native-window-texture-height native) 0)))
+
+(defun destroy-native-window (driver native)
+  (when (native-window-alive-p native)
+    (setf (native-window-alive-p native) nil)
+    (remhash (native-window-id native) (driver-windows driver))
+    (destroy-texture native)
+    (sdl-destroy-renderer (native-window-renderer native))
+    (sdl-destroy-window (native-window-pointer native))))
+
+;;; Draw the texture of the window, without presenting the result.
+(defun draw-texture (native)
+  (let ((renderer (native-window-renderer native)))
+    (sdl-set-render-draw-color renderer 255 255 255 255)
+    (sdl-render-clear renderer)
+    (unless (null (native-window-texture native))
+      ;; The texture is drawn at its own size, in the upper-left
+      ;; corner of the window.  While the window is being resized,
+      ;; the two sizes can differ.
+      (cffi:with-foreign-object (rectangle :float 4)
+	(setf (cffi:mem-aref rectangle :float 0) 0f0
+	      (cffi:mem-aref rectangle :float 1) 0f0
+	      (cffi:mem-aref rectangle :float 2)
+	      (float (native-window-texture-width native) 1f0)
+	      (cffi:mem-aref rectangle :float 3)
+	      (float (native-window-texture-height native) 1f0))
+	(sdl-render-texture renderer (native-window-texture native)
+			    (cffi:null-pointer) rectangle)))))
+
+;;; Show the most recent contents of the window again.
+(defun redraw (driver native)
+  (when (native-window-alive-p native)
+    (draw-texture native)
+    (sdl-render-present (native-window-renderer native))
+    (incf (driver-present-count driver))))
+
+(defun present-pixels (driver native pixel-array)
+  (when (native-window-alive-p native)
+    (let ((height (array-dimension pixel-array 0))
+	  (width (array-dimension pixel-array 1)))
+      (unless (and (not (null (native-window-texture native)))
+		   (= width (native-window-texture-width native))
+		   (= height (native-window-texture-height native)))
+	(destroy-texture native)
+	(let ((texture (sdl-create-texture (native-window-renderer native)
+					   +pixel-format-xrgb8888+
+					   +texture-access-streaming+
+					   width height)))
+	  (when (cffi:null-pointer-p texture)
+	    (sdl-failure "SDL_CreateTexture"))
+	  (setf (native-window-texture native) texture
+		(native-window-texture-width native) width
+		(native-window-texture-height native) height)))
+      (cffi:with-pointer-to-vector-data
+	  (pixels (sb-ext:array-storage-vector pixel-array))
+	(unless (sdl-update-texture (native-window-texture native)
+				    (cffi:null-pointer) pixels (* 4 width))
+	  (sdl-failure "SDL_UpdateTexture")))
+      (redraw driver native))))
+
+;;; Return what the renderer of the window draws, as an array of the
+;;; same kind as the pixel arrays that are presented.
+(defun read-native-pixels (driver native)
+  (declare (ignore driver))
+  (draw-texture native)
+  (let ((surface (sdl-render-read-pixels (native-window-renderer native)
+					 (cffi:null-pointer))))
+    (when (cffi:null-pointer-p surface)
+      (sdl-failure "SDL_RenderReadPixels"))
+    (let ((converted (sdl-convert-surface surface +pixel-format-xrgb8888+)))
+      (sdl-destroy-surface surface)
+      (when (cffi:null-pointer-p converted)
+	(sdl-failure "SDL_ConvertSurface"))
+      (unwind-protect
+	   (let* ((width (cffi:mem-ref converted :int 8))
+		  (height (cffi:mem-ref converted :int 12))
+		  (pitch (cffi:mem-ref converted :int 16))
+		  (pixels (cffi:mem-ref converted :pointer 24))
+		  (result (make-array (list height width)
+				      :element-type '(unsigned-byte 32))))
+	     (dotimes (row height)
+	       (dotimes (column width)
+		 (setf (aref result row column)
+		       (logand #xffffff
+			       (cffi:mem-ref pixels :uint32
+					     (+ (* row pitch) (* 4 column)))))))
+	     result)
+	(sdl-destroy-surface converted)
+	(sdl-render-present (native-window-renderer native))))))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; The driver thread.
+
+(defconstant +init-video+ #x20)
+
+(defun initialize-sdl (driver)
+  ;; SDL must not replace the handlers that the Lisp system has for
+  ;; signals such as the one for interrupting a thread.
+  (sdl-set-hint "SDL_NO_SIGNAL_HANDLERS" "1")
+  (sdl-set-hint "SDL_QUIT_ON_LAST_WINDOW_CLOSE" "0")
+  (sdl-set-hint "SDL_APP_ID" "clim3")
+  (unless (sdl-init +init-video+)
+    (sdl-failure "SDL_Init"))
+  (let ((type (sdl-register-events 1)))
+    (when (zerop type)
+      (sdl-failure "SDL_RegisterEvents"))
+    (setf (driver-wake-type driver) type)))
+
+(defun note-error (driver condition)
+  (incf (driver-error-count driver))
+  (setf (driver-last-error driver) (princ-to-string condition)))
+
+(defun run-commands (driver)
+  (let ((commands (bt:with-lock-held ((driver-lock driver))
+		    (shiftf (driver-commands driver) '()))))
+    (loop for (function . promise) in commands
+	  do (handler-case
+		 (fulfill promise (multiple-value-list (funcall function)) nil)
+	       (error (condition)
+		 (fulfill promise '() condition))))))
+
+;;; Translate every event that SDL has right now.
+(defun translate-pending-events (driver event)
+  (loop while (sdl-poll-event event)
+	do (handler-case (translate-event driver event)
+	     (error (condition)
+	       (note-error driver condition)))))
+
+(defun driver-main (driver promise)
+  ;; Libraries that SDL uses for drawing do arithmetic that the Lisp
+  ;; system would otherwise report as errors.
+  (sb-int:with-float-traps-masked
+      (:invalid :divide-by-zero :overflow :underflow :inexact)
+    (handler-case (initialize-sdl driver)
+      (error (condition)
+	(fulfill promise '() condition)
+	(return-from driver-main)))
+    (fulfill promise '(t) nil)
+    (cffi:with-foreign-object (event :uint8 +event-size+)
+      (loop
+	(run-commands driver)
+	;; The time limit is only there in case an event that was meant
+	;; to wake us up got lost.
+	(when (sdl-wait-event-timeout event 1000)
+	  (handler-case (translate-event driver event)
+	    (error (condition)
+	      (note-error driver condition)))
+	  (translate-pending-events driver event))))))
+
+(defun ensure-driver ()
+  (bt:with-lock-held (*driver-lock*)
+    (when (or (null *driver*)
+	      (not (bt:thread-alive-p (driver-thread *driver*))))
+      (load-sdl-library)
+      (let ((driver (make-driver))
+	    (promise (make-promise)))
+	(setf (driver-thread driver)
+	      (bt:make-thread (lambda () (driver-main driver promise))
+			      :name "CLIM3 SDL driver"))
+	(await promise (driver-thread driver))
+	(setf *driver* driver)))
+    *driver*))
+
+;;; Have the driver thread call FUNCTION with the driver as its
+;;; argument, and return the values that it returns.  An error that
+;;; FUNCTION signals is signaled in the calling thread instead.
+(defun call-in-driver (function)
+  (let ((driver (ensure-driver)))
+    (if (eq (bt:current-thread) (driver-thread driver))
+	(funcall function driver)
+	(let ((promise (make-promise)))
+	  (bt:with-lock-held ((driver-lock driver))
+	    (setf (driver-commands driver)
+		  (append (driver-commands driver)
+			  (list (cons (lambda () (funcall function driver))
+				      promise)))))
+	  (wake driver)
+	  (await promise (driver-thread driver))))))
+
+(defun driver-statistics ()
+  (if (null *driver*)
+      '()
+      (list :events (driver-event-count *driver*)
+	    :presents (driver-present-count *driver*)
+	    :errors (driver-error-count *driver*)
+	    :last-error (driver-last-error *driver*)
+	    :windows (hash-table-count (driver-windows *driver*))
+	    :video-driver (call-in-driver
+			   (lambda (driver)
+			     (declare (ignore driver))
+			     (sdl-get-current-video-driver))))))
