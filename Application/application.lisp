@@ -1,14 +1,22 @@
 (cl:in-package #:clim3-application)
 
-(defvar clim3:*application*)
+(defclass clim3:application ()
+  ((%disabled-commands :initform '() :accessor disabled-commands)))
 
-(defclass clim3:application () ())
+(defmethod clim3:command-enabled
+    (command-name (application clim3:application))
+  (not (member command-name (disabled-commands application))))
+
+(defmethod (setf clim3:command-enabled)
+    (enabled-p command-name (application clim3:application))
+  (if enabled-p
+      (setf (disabled-commands application)
+	    (remove command-name (disabled-commands application)))
+      (pushnew command-name (disabled-commands application)))
+  enabled-p)
 
 (defclass clim3:view () ())
 
-(defgeneric clim3:current-view (application))
-
 (defgeneric clim3:key-processor (application view input-context))
 
-(defgeneric clim3:submit-keystroke (key-processor keystroke))
 

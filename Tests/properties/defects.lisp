@@ -112,3 +112,23 @@
     (:suite :clim3.properties.command-table
      :function clim3-command::check-keystrokes)
   (constantly nil))
+
+(define-planted-defect key-processor.prefix-is-not-cleared
+    (:suite :clim3.properties.key-processor
+     :function clim3-command::submit-command-keystroke)
+  (lambda (key-processor keystroke)
+    (let ((prefix (clim3-command::prefix key-processor)))
+      (unwind-protect (call-original key-processor keystroke)
+        (when (null (clim3-command::prefix key-processor))
+          (setf (clim3-command::prefix key-processor) prefix))))))
+
+(define-planted-defect key-processor.prefix-survives-other-actions
+    (:suite :clim3.properties.key-processor
+     :function clim3-command::pending-prefix)
+  (lambda (key-processor)
+    (clim3-command::prefix key-processor)))
+
+(define-planted-defect key-processor.disabling-has-no-effect
+    (:suite :clim3.properties.key-processor
+     :method (clim3:command-enabled (t clim3:application)))
+  (constantly t))

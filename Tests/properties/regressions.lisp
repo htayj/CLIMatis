@@ -118,3 +118,28 @@
 (define-regression command-table.mistakes-are-refused.pin-1
   command-table.mistakes-are-refused
   ((:standard nil nil nil nil)) ((#\s)) nil undo)
+
+(define-regression key-processor.actions-match-model.sequence
+  key-processor.actions-match-model
+  ((:standard (undo) nil ((((#\s) (#\s)) undo)) nil))
+  ((:key (#\s)) (:key nil) (:key (#\s)) (:key (#\s)) (:key (#\s))))
+
+(define-regression key-processor.actions-match-model.unbound
+  key-processor.actions-match-model
+  ((:standard (undo) nil ((((#\s) (#\s)) undo)) nil))
+  ((:key (#\s)) (:key (#\x :control)) (:key (#\s)) (:key (#\s))))
+
+(define-regression key-processor.actions-match-model.other-source
+  key-processor.actions-match-model
+  ((:standard (undo) nil ((((#\s) (#\s)) undo)) nil))
+  ((:key (#\s)) (:other) (:key (#\s))))
+
+(define-regression key-processor.actions-match-model.argument
+  key-processor.actions-match-model
+  ((:standard (undo) nil ((((#\s)) undo)) nil))
+  ((:argument-key (#\s)) (:argument-key (#\Esc))))
+
+(define-regression key-processor.disabled-commands-do-not-run.pin-1
+  key-processor.disabled-commands-do-not-run
+  ((:disable probe-a) (:key probe-a) (:click probe-a) (:supply probe-a)
+   (:enable probe-a) (:click probe-a) (:disable probe-a) (:press)))

@@ -30,6 +30,7 @@ desktop.
 | `stateful` | random sequences of input, resizing, zone changes, closing, connecting |
 | `command`  | the command loop against a model; its events are functions given in advance |
 | `command-table` | names, keystrokes and menus of tables that inherit, against a model |
+| `key-processor` | sequences of keystrokes against a model, and disabled commands |
 | `sdl`      | real windows: the pixels SDL draws, resizing, input order, no leaks    |
 
 All modules but `sdl` use `test-port`, a port without a window system.

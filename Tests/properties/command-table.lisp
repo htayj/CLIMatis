@@ -7,7 +7,7 @@
 
 (defparameter *table-commands* '(save-file open-file close undo redo quit))
 
-(defparameter *table-keystrokes* '((#\x :control) (#\s :control) (#\s)))
+(defparameter *table-keystrokes* '((#\x :control) (#\s :control) (#\s) (#\Esc)))
 
 (define-generator gen-table-command () #'symbolp
   (apply #'gen-member *table-commands*))

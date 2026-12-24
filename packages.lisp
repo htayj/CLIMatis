@@ -107,6 +107,8 @@
    #:command-loop-iteration
    #:acquire-action
    #:active-command-p
+   #:command-enabled
+   #:command-enabled-p
    #:abort
    #:?
    #:application
@@ -115,6 +117,8 @@
    #:key-processor
    #:key-processor-key-handler
    #:submit-keystroke
+   #:standard-key-processor
+   #:unbound-keystrokes
    #:*application*
   ))
 

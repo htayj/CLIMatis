@@ -41,14 +41,28 @@
 	    (reinitialize-instance #',name
 				   :types ',types))))
 
+(defvar clim3:*application*)
+
+(defgeneric clim3:current-view (application))
+
 (defgeneric clim3:command-table (view))
 
 (defgeneric clim3:acquire-action (view))
 
+;;; This variable is bound to a new object whenever the acquisition of
+;;; an action starts, so that a key processor can tell whether the
+;;; keystrokes it remembers belong to the same acquisition.
+(defvar *acquisition* nil)
+
+;;; The zone or the key processor that supplied the action may have
+;;; decided to do so before the command was disabled.
 (defmethod clim3:acquire-action (view)
   (let ((clim3-ext:*command-table* (clim3:command-table view)))
-    (catch :accept
-      (clim3:event-loop clim3:*port*))))
+    (loop for action = (let ((*acquisition* (list view)))
+			 (catch :accept
+			   (clim3:event-loop clim3:*port*)))
+	  when (clim3:active-command-p (action-command-name action))
+	    return action)))
 
 ;;; An argument that the action does not give, or gives as ?, is
 ;;; acquired if it is required or was asked for explicitly.
@@ -64,9 +78,32 @@
 			(clim3:event-loop clim3:*port*)))
 		    (first arguments))))
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Enabling and disabling commands.
+
+(defgeneric clim3:command-enabled (command-name application))
+
+(defgeneric (setf clim3:command-enabled) (enabled-p command-name application))
+
+;;; Return true if COMMAND-NAME makes sense right now when VIEW is the
+;;; current view of APPLICATION.  This function is called often.
+(defgeneric clim3:command-enabled-p (application view command-name))
+
+(defmethod clim3:command-enabled-p (application view command-name)
+  (let ((command-table (clim3:command-table view)))
+    (and (typep command-table 'clim3:command-table)
+	 (clim3:command-name-in-table-p command-name command-table)
+	 (clim3:command-enabled command-name application))))
+
 (defun clim3:active-command-p (command-name)
   (and (typep clim3-ext:*command-table* 'clim3:command-table)
-       (clim3:command-name-in-table-p command-name clim3-ext:*command-table*)))
+       (clim3:command-name-in-table-p command-name clim3-ext:*command-table*)
+       (or (not (boundp 'clim3:*application*))
+	   (clim3:command-enabled-p
+	    clim3:*application*
+	    (clim3:current-view clim3:*application*)
+	    command-name))))
 
 (defgeneric clim3:command-loop-iteration (application view))
 

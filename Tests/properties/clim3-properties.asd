@@ -20,6 +20,7 @@
    (:file "stateful")
    (:file "command")
    (:file "command-table")
+   (:file "key-processor")
    (:file "sdl")
    (:file "defects")
    (:file "regressions")
