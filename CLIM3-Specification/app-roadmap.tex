@@ -71,66 +71,10 @@ been established, so they might not be possible or practical.
 \section{Presentation types}
 \label{sec-roadmap-presentation-types}
 
-Presentation types are an essential part of \climtwo{} and we think of
-\clim{} too.  However there are many aspects of the way presentation
-types are implemented in \climtwo{} that are not satisfactory. 
-
-For one thing, in many places it is assumed that the English language
-is used for things like prompting, names of types, etc.  The
-\emph{options} of presentation types seem to be essentially about
-that, so presentation-type options might not be required in \clim{}.  
-
-In \climtwo{}, defining presentation types is supposed to mimic the
-way types are defined in \cl{}.  However there is a fundamental
-difference between the two.  In \cl{} using \code{deftype} does not
-introduce any new types; only new names that expand into existing
-types.  In \climtwo{} (and in \clim{} as well), however, defining a
-new presentation type means defining a new type.  This fact justifies
-the use of classes to represent presentation types, because a new
-class is the only way to create a new type in \cl{}.  
-
-An essential aspect of the way presentation types are implemented in
-\climtwo{} is that the type is distinct from the object of that type,
-allowing any \cl{} object to be labeled with any presentation type.
-This functionality might be superfluous, because it seems reasonable
-to consider the presented object as a wrapper for a real object.  If
-indeed this turns out to \emph{be} reasonable, then normal \cl{}
-classes with normal names could be used to represent presentation
-types, as opposed to using a list the way \climtwo{} sometimes does.  
-
-In \climtwo{} there is an option for creating presentation types that
-indicates that the parameters are other types.  It is used to define
-presentation types such as \code{and}, \code{or}, and
-\code{sequence}.  This option seems very kludgy.  Perhaps it would be
-better to reserve a fixed number of operators with type parameters. 
-
-The \climtwo{} specification states that superclasses have lexical
-access to the parameters.  But this ``feature'' complicates things. 
-
-The annotation by Gilbert Baumann in section 23.3.3 of the \climtwo{}
-specification indicates a problem.  It has to do with the ``special''
-arguments in a \code{define-presentation-generic-function} named
-\code{type-key}, \code{type-class}, \code{parameters}, \code{options},
-and \code{type}; specifically how these are matched.  
-
-In \climtwo{}, the functions \code{accept} and \code{present} are tied
-to the concept of a \climtwo{} \emph{stream}.  I am not sure this
-connection is reasonable.  On the other hand the \code{view} type
-might be useful. 
-
-The \climtwo{} function \code{accept} is very useful.  The function
-\code{present} is more dubious.  I find myself using
-\code{with-output-as-presentation} most of the time, just because the
-function \code{present} never seems to do what I want. 
-
-In \climtwo{}, a presentation contains a full presentation type,
-including parameters.  But this seems silly, just like it is silly to
-have to specify the type of the \cl{} object 42.  While we may retain
-the fact that the presentation type of an object is independent of the
-underlying object itself, it seems reasonable to try to get rid of the
-parameters of the type in a presentation.  But doing so \emph{might}
-require getting rid of the independence of the underlying object and
-the presentation type.
+Presentation types are instances whose slots hold the parameters.
+Ordinary generic functions can therefore specialize on the type as
+well as the object.  A separate label lets two presentations of the
+same object answer different requests.  \seechap{chap-presentations}
 
 \section{Functionality of \texorpdfstring{\climtwo{}}{CLIM II} that is not yet covered}
 \label{sec-roadmap-clim-ii-gaps}
@@ -178,32 +122,15 @@ ordinary applications can not be written.
   input-editing stream/zone, a text field, and a text editor gadget
   (the headless editing core now exists in \code{clim3-edit}
   \seechap{chap-editing}).
-\item A high-level \code{tracking-pointer} macro (decoded event
-  objects, event queues, timers, keyboard focus, pointer capture,
-  pointer cursors, gesture tables, and the clipboard now exist
-  \seechap{chap-input-events}).
 \end{itemize}
 
 \subsection{Presentations and commands}
 
 \begin{itemize}
-\item \emph{Essential.}  The function \code{accept} and textual input
-  of command arguments, with parsing, completion, and prompting.  An
-  argument can currently only be supplied by clicking on a
-  presentation.
-\item \emph{Essential.}  Presentation types.  A presentation type is
-  currently a \cl{} type specifier, and \code{ptypep} is \code{typep}.
-  There is no \code{define-presentation-type}, there are no
-  presentation types with parameters, and there are no predefined
-  presentation types such as \code{member}, \code{sequence},
-  \code{or}, \code{and}, and \code{subset}.  \seesec{sec-roadmap-presentation-types}
-\item The function \code{present} and presentation methods.
-\item Presentation translators, including translators from a
-  presentation to a command, drag-and-drop translators, and a menu of
-  the applicable translators.  A presentation currently reacts only to
-  the \code{:select} gesture.
-\item Nested input contexts and pointer documentation.
-\item Command-line command names and a textual command-line processor
+\item An interactor for typing arguments to \code{accept}, using the
+  existing parsing, completion and prompting protocols.
+\item Drag-and-drop translators and a menu of applicable translators.
+\item A textual command-line processor
   (command-table inheritance, keystroke sequences, menus, command
   labels, enabling/disabling commands, and
   \code{standard-key-processor} now exist \seechap{chap-command-loop}).

@@ -36,21 +36,19 @@ Any argument after the required parameters (such as an optional or
 keyword argument) is acquired only if the action gives it as \code{?},
 and then its presentation type is \code{t}.
 
-To invoke the command, \clim{} requests values for the unsupplied
-arguments in the action by running the event loop with
-\code{clim3-ext:*input-context*} bound to the presentation type of the
-corresponding parameter, until some object of that type is supplied,
-typically as a result of the user clicking on a \emph{presentation}.
-\seesec{sec-input-actions}  When all unsupplied arguments have been
-acquired this way, the \cl{} function corresponding to the command is
-\emph{called} by using \code{apply} passing the command name and the
-list of arguments.
+The command loop requests an action of type \code{command}.  It calls
+\code{accept} for each missing argument, with the type of the parameter.
+During acquisition, \code{clim3-ext:*input-context*} lists the requests
+innermost first.  A translator can answer a request with a gesture on
+a presentation.  \seesec{sec-input-actions}  A key processor can use
+\code{(supply action 'command)}.
 
-An action or an argument is supplied to \clim{} by executing
-\code{(throw :accept \textit{object})}.  The classes \code{action}
-and \code{presentation} do this in their methods on
-\code{button-press}, and a key handler or a key processor can do it
-as a result of a keystroke.
+While an argument is requested, the outer command request remains
+active.  An action supplied to it replaces the pending command.  The
+next call to \code{acquire-action} checks that action first.  Once all
+arguments are available the loop calls \code{apply} with the command
+name and arguments.  The list of requests is empty on entry to the
+command.
 
 An action can be supplied in different ways.  If the application has a
 \emph{key processor} associated with it, then an action can be
@@ -58,9 +56,7 @@ supplied by a sequence of keystrokes, either in the form of a
 \emph{command line interface} or in the form of \emph{Emacs-style
   keystrokes}, or a combination of the two.  An action can also be
 supplied by a \emph{gadget} that has been created for that purpose.
-The gadget can be an area to click on, or a menu item.  When the
-application does not have a key processor, then the only way of
-supplying actions is by this last method.
+The gadget can be an area to click on, or a menu item.
 
 Executing a \clim{} application involves calling the \clim{}
 \emph{command loop} (typically via \code{run-application}).  The
@@ -94,9 +90,8 @@ only view.
 
 \Defgeneric {current-view} {application}
 
-Return the current view of the application.  Each application class
-that does not inherit from \code{standard-application} must supply a
-method on this generic function.
+Return the current view of the application.  The default method returns
+\code{nil} for an application without a view.
 
 \Defclass {standard-application}
 
@@ -284,8 +279,7 @@ class \code{command-table}, then no command is active.
 
 \Defvar {clim3-ext:*command-table*}
 
-The command table that is in effect while an action is being
-acquired.
+The command table in effect while acquiring an action or its arguments.
 
 \section{Enabling commands}
 
@@ -335,9 +329,8 @@ is supplied.
 
 Acquire and return an action.  The default method binds
 \code{clim3-ext:*command-table*} to the command table of the view and
-runs the event loop of the port that is the value of \code{*port*}
-until an action is supplied, ignoring any action whose command is not
-active.
+checks any action supplied during argument acquisition before waiting
+in the event loop of \code{*port*}.  It skips inactive commands.
 
 \Defgeneric {abort} {}
 
@@ -357,8 +350,10 @@ anything are forgotten after \code{unbound-keystrokes} has been
 called.  The beginning of a sequence is also forgotten when an action
 is supplied by other means.
 
-While an argument is being acquired, the abort keystroke invokes
-\code{abort}, and any other keystroke is ignored.  While an action is
+For a non-command request, the abort keystroke invokes \code{abort},
+Return calls \code{clim3-ext:supply-default}, and other keystrokes are
+ignored.  An abort gesture ending pointer capture does not reach the
+key processor.  While an action is
 being acquired, the abort keystroke is like any other, except that it
 silently forgets the beginning of a sequence that it does not
 continue.
