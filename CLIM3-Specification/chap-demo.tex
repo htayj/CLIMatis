@@ -43,7 +43,7 @@ in which they were defined.
 The superclass of all demos.  This class is a subclass of \code{view}.
 
 \Defmacro {clim3-demo:define-demo} {name slots \key title group \newline
-  documentation commands keystrokes}
+  documentation commands keystrokes menu}
 
 Define a subclass \code{name} of \code{clim3-demo:demo} with the given
 slots, and add it to the launcher.  A new instance is made each time
@@ -63,8 +63,8 @@ that are active while the demo is running, in addition to
 \code{keystrokes} is a list of elements of the form
 \code{(\textit{keystroke} \textit{action})}, compiled into the demo's
 command table via \code{make-command-table} (which checks that each
-referenced command is active in the demo).  Neither \code{commands}
-nor \code{keystrokes} is evaluated.
+referenced command is active in the demo).  The \code{menu} argument supplies the
+menu of that table.  None of the three arguments is evaluated.
 
 \Defgeneric {clim3-demo:make-zone} {demo}
 
@@ -126,7 +126,7 @@ not caught.
 
 \section{The demos}
 
-The eighteen demos are organized into five groups:\mfigDemoColors[-1.0cm]{}
+The twenty demos are organized into five groups:\mfigDemoColors[-1.0cm]{}
 
 \subsection*{Layout}
 
@@ -189,6 +189,10 @@ The eighteen demos are organized into five groups:\mfigDemoColors[-1.0cm]{}
 \item[Gadgets] (\code{clim3-demo-gadgets:gadgets}) shows toggles, a radio box, a
 check box, sliders, a list box, and a table with a presentation for each row in
 a scroller.  A toggle enables and disables the other gadgets.
+\item[Text fields] (\code{clim3-demo-fields:fields}) demonstrates
+  validation, a hidden password and a multiline editor.
+\item[Menus] (\code{clim3-demo-menus:menus}) uses a menu bar, submenus,
+  a context menu and confirmation dialogs to manage documents.
 \item[Calculator] (\code{clim3-demo-calculator:calculator}) is a
   four-function exact-rational calculator built from a
   \code{clim3-gadgets:sink} display and a \code{grid} of
@@ -198,7 +202,7 @@ a scroller.  A toggle enables and disables the other gadgets.
   are distinct subclasses of \code{integer-type}.  The commands describe
   an object, set a salary or transfer a person.  Translators handle
   \code{:select} and \code{:menu} and can supply the first person in a
-  department.  A bar shows the entries from \code{note-pointer-documentation}.
+  department.  A \code{pointer-documentation-pane} shows the available gestures.
 \end{description}
 
 \subsection*{Games}
@@ -237,6 +241,14 @@ a scroller.  A toggle enables and disables the other gadgets.
 \end{description}
 
 \subsection*{Demo classes and scrolling}
+
+\Defclass {clim3-demo-fields:fields}
+
+The application class of the Text fields demo.
+
+\Defclass {clim3-demo-menus:menus}
+
+The application class of the Menus demo.
 
 \Defclass {clim3-demo-gadgets:gadgets}
 

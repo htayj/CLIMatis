@@ -379,6 +379,10 @@ closed.\mfigCloseRequested[-4cm]{}  If no handler transfers control, the zone
 is disconnected and the \code{abort} restart is invoked.  Currently,
 only the \code{:sdl} backend signals this condition.
 
+A handler can invoke the restart \code{continue}.  Then the zone stays
+connected.  If the window system has already closed the window, it is opened
+again.
+
 In the \code{:sdl} backend, when the event loop has not asked for an
 event for some time, for instance because the application is in the
 debugger, the backend's driver thread closes the window at once.  The

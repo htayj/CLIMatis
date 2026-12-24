@@ -37,8 +37,6 @@ been established, so they might not be possible or practical.
 
 \item Signal \code{close-requested} in the CLX backend.
 
-\item Support input methods and dead keys in the SDL backend.
-
 \item Investigate the possibility of using the MOP to verify that when
   a zone class is finalized, it has a good selection of superclasses,
   so that it reacts to the notification protocols in appropriate ways.
@@ -106,10 +104,8 @@ ordinary applications can not be written.
 \subsection{Input}
 
 \begin{itemize}
-\item \emph{Essential.}  Interactive text input zones and gadgets: an
-  input-editing stream/zone, a text field, and a text editor gadget
-  (the headless editing core now exists in \code{clim3-edit}
-  \seechap{chap-editing}).
+\item \emph{Essential.}  An input-editing stream.  For text fields and
+  editors \seesec{sec-gadgets-text}.
 \end{itemize}
 
 \subsection{Presentations and commands}
@@ -122,7 +118,6 @@ ordinary applications can not be written.
   (command-table inheritance, keystroke sequences, menus, command
   labels, enabling/disabling commands, and
   \code{standard-key-processor} now exist \seechap{chap-command-loop}).
-\item Menus: \code{menu-choose}, menu bars, and command menus.
 \item Dialogs, i.e., the equivalent of \code{accepting-values}.
 \end{itemize}
 
@@ -134,10 +129,8 @@ ordinary applications can not be written.
   layouts (\code{standard-application}, \code{run-application},
   \code{make-application-window}, \code{exit-application}, and
   \code{quit} now provide the application lifecycle).
-\item Frame managers, several top-level windows for one application,
-  window titles and icons, and notification of the user.
-\item Standard panes such as an interactor, a pointer-documentation
-  pane, and a title pane.
+\item Frame managers.
+\item Standard panes such as an interactor and a title pane.
 \item Multiprocessing: portable processes, locks, and running the
   event loop in a thread of its own (posting UI updates from worker
   threads is now supported via \code{call-in-event-loop}, and multiple
@@ -148,6 +141,6 @@ ordinary applications can not be written.
 \subsection{Gadgets}
 
 \begin{itemize}
-\item \emph{Essential.}  An option pane, a text field and a text editor.
+\item \emph{Essential.}  An option pane.
 \end{itemize}
 
