@@ -1293,6 +1293,10 @@
   layers.leave-nothing-behind
   ((:move 5 10) (:press 1) (:plain nil) (:move 50 50) (:release 1)))
 
+(define-regression layers.leave-nothing-behind.capture-behind-a-layer
+  layers.leave-nothing-behind
+  ((:plain nil) (:capture 0) (:move 5 10)))
+
 (define-regression menus.every-entry-can-be-reached.by-keys
   menus.every-entry-can-be-reached
   2 1 (20 10) :keys)

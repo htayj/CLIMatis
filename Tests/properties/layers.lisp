@@ -140,6 +140,8 @@
              (2 (tuple :resize (gen-integer-in 1 200) (gen-integer-in 1 200)
                        (gen-member 1 5/4 2)))
              (2 (tuple :content (gen-integer-in 0 4)))
+             ;; A timer or some other thread starts a drag.
+             (2 (tuple :capture (gen-natural)))
              (1 (tuple :throw))
              (1 (tuple :error))))
 
@@ -231,6 +233,11 @@
                    (ecase kind
                      (:menu (choose a b c))
                      (:plain (show-plain-layer a))
+                     (:capture
+                      (when (open-p)
+                        (let* ((zones (zones-in 'twin-field (clim3:child root)))
+                               (zone (nth (mod a (length zones)) zones)))
+                          (holds (null (clim3-ext:capture-pointer port zone zone))))))
                      (:throw (when (open-p) (throw 'away nil)))
                      (:error (when (open-p) (error 'twin-error)))
                      ((:move :leave :resize :content :focus-out)

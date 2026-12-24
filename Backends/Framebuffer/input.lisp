@@ -260,11 +260,13 @@
   (loop for entry in (copy-list (zone-entries port))
 	do (end-capture entry)))
 
+;;; A zone behind a layer can not capture the pointer.
+;;;
 ;;; The new capture is in effect before the previous client is told,
 ;;; because that client can capture the pointer in turn.
 (defmethod clim3-ext:capture-pointer ((port framebuffer-port) zone client)
   (let ((entry (find-zone-entry port (clim3-ext:root-zone zone))))
-    (unless (null entry)
+    (unless (or (null entry) (not (reachable-p entry zone)))
       (let ((previous (shiftf (capture entry)
 			      (make-instance 'capture
 				:zone zone :client client))))
