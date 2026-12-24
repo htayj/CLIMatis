@@ -1,0 +1,214 @@
+(cl:in-package #:clim3-text)
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Generic function BASELINE.
+;;;
+;;; Return the distance from the top of ZONE to its baseline, when
+;;; ZONE has its natural size.  A zone that does not contain any text
+;;; stands on the baseline.  ZONE must have a client.
+
+(defgeneric clim3-ext:baseline (zone))
+
+(defmethod clim3-ext:baseline ((zone clim3:zone))
+  (clim3-ext:ensure-vsprawl-valid zone)
+  (clim3-sprawl:size (clim3:vsprawl zone)))
+
+(defmethod clim3-ext:baseline ((zone text))
+  (clim3:text-style-ascent (clim3-ext:client zone) (style zone)))
+
+(defmethod clim3-ext:baseline ((zone clim3:wrap))
+  (if (null (clim3:children zone))
+      0
+      (clim3-ext:baseline (clim3:children zone))))
+
+(defmethod clim3-ext:baseline ((zone clim3:pile))
+  (reduce #'max (clim3:children zone)
+	  :key #'clim3-ext:baseline :initial-value 0))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Class LINE.
+;;;
+;;; A line is a zone that contains runs of characters and other zones,
+;;; from left to right on a common baseline.  A line can only grow at
+;;; its end.
+
+;;; Characters that have the same text style and the same color.
+(defclass run ()
+  ((%chars :initform (make-array 8 :element-type 'character
+				   :adjustable t :fill-pointer 0)
+	   :reader chars)
+   (%style :initarg :style :reader style)
+   (%color :initarg :color :reader color)))
+
+(defclass line (clim3:standard-zone
+		clim3-ext:compound-mixin
+		clim3-ext:changing-child-hsprawl-changes-hsprawl-mixin
+		clim3-ext:changing-child-vsprawl-changes-vsprawl-mixin
+		clim3-ext:changing-child-position-not-allowed-mixin
+		clim3-ext:child-depth-insignificant-mixin)
+  (;; The runs and the zones.
+   (%items :initform (make-array 1 :adjustable t :fill-pointer 0)
+	   :reader items)
+   ;; The number of characters, where a zone counts as one.
+   (%column :initform 0 :accessor column)
+   ;; A line that contains nothing is as high as this text style.
+   (%style :initarg :style :reader style)
+   ;; The number of times that the line has been modified.
+   (%version :initform 0 :accessor version)
+   ;; The value of COMPUTE-ARRANGEMENT, or NIL if it is not known.
+   (%arrangement :initform nil :accessor cached-arrangement)))
+
+(defmethod clim3-ext:appearance ((zone line))
+  (version zone))
+
+(defmethod clim3-ext:map-over-children (function (zone line))
+  (loop for item across (items zone)
+	do (when (clim3:zone-p item)
+	     (funcall function item))))
+
+(defmethod clim3:children ((zone line))
+  (coerce (remove-if-not #'clim3:zone-p (items zone)) 'list))
+
+(defmethod (setf clim3:hsprawl) :before ((new-sprawl null) (zone line))
+  (setf (cached-arrangement zone) nil))
+
+(defmethod (setf clim3:vsprawl) :before ((new-sprawl null) (zone line))
+  (setf (cached-arrangement zone) nil))
+
+(defun invalidate-line (line)
+  (setf (clim3:hsprawl line) nil)
+  (setf (clim3:vsprawl line) nil))
+
+;;; Text can have other dimensions on another port.
+(defmethod (setf clim3-ext:client) :after (new-client (zone line))
+  (declare (ignore new-client))
+  (invalidate-line zone))
+
+(defun note-line-changed (line)
+  (incf (version line))
+  (invalidate-line line))
+
+(defun append-chars (line string start end style color)
+  (when (< start end)
+    (let* ((items (items line))
+	   (count (length items))
+	   (last (if (zerop count) nil (aref items (1- count)))))
+      (unless (and (typep last 'run)
+		   (eq (style last) style)
+		   (eq (color last) color))
+	(setf last (make-instance 'run :style style :color color))
+	(vector-push-extend last items))
+      (loop for i from start below end
+	    do (vector-push-extend (char string i) (chars last)))
+      (incf (column line) (- end start))
+      (note-line-changed line))))
+
+(defun append-child (line zone)
+  (vector-push-extend zone (items line))
+  (setf (clim3-ext:parent zone) line)
+  (incf (column line))
+  (note-line-changed line))
+
+;;; Return the characters of LINE.  Zones are left out.
+(defun line-string (line)
+  (with-output-to-string (stream)
+    (loop for item across (items line)
+	  do (when (typep item 'run)
+	       (write-string (chars item) stream)))))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Layout.
+
+(defclass arrangement ()
+  (;; The horizontal position of each item.
+   (%positions :initarg :positions :reader positions)
+   (%width :initarg :width :reader width)
+   (%ascent :initarg :ascent :reader ascent)
+   ;; The number of pixels from the baseline to the bottom.
+   (%depth :initarg :depth :reader depth)))
+
+;;; An item starts where the preceding one ends.  The line is wide
+;;; enough for the ink that sticks out at either end.  In the middle,
+;;; ink can stick out over the neighboring items.
+(defun compute-arrangement (line)
+  (let ((port (clim3-ext:client line))
+	(items (items line))
+	(pen 0) (left 0) (right 0) (ascent 0) (depth 0))
+    (flet ((note-style (style)
+	     (setf ascent (max ascent (clim3:text-style-ascent port style))
+		   depth (max depth
+			      (1+ (clim3:text-style-descent port style))))))
+      (when (zerop (length items))
+	(note-style (style line)))
+      (let ((positions
+	      (loop for item across items
+		    collect pen
+		    do (if (clim3:zone-p item)
+			   (let ((baseline (clim3-ext:baseline item)))
+			     (clim3-ext:ensure-hsprawl-valid item)
+			     (clim3-ext:ensure-vsprawl-valid item)
+			     (multiple-value-bind (width height)
+				 (clim3:natural-size item)
+			       (incf pen width)
+			       (setf ascent (max ascent baseline)
+				     depth (max depth (- height baseline)))))
+			   (multiple-value-bind (ink-left ink-right)
+			       (clim3:text-ink-extents
+				port (style item) (chars item))
+			     (setf left (min left (+ pen ink-left))
+				   right (max right (+ pen ink-right)))
+			     (incf pen (clim3:text-width
+					port (style item) (chars item)))
+			     (note-style (style item)))))))
+	(make-instance 'arrangement
+	  :positions (loop for position in positions
+			   collect (- position left))
+	  :width (- (max pen right) left)
+	  :ascent ascent
+	  :depth depth)))))
+
+(defun arrangement (line)
+  (or (cached-arrangement line)
+      (setf (cached-arrangement line) (compute-arrangement line))))
+
+(defmethod clim3-ext:baseline ((zone line))
+  (ascent (arrangement zone)))
+
+(defmethod clim3-ext:compute-hsprawl ((zone line))
+  (let ((width (width (arrangement zone))))
+    (setf (clim3-ext:hsprawl zone)
+	  (clim3-sprawl:sprawl width width nil))))
+
+(defmethod clim3-ext:compute-vsprawl ((zone line))
+  (let* ((arrangement (arrangement zone))
+	 (height (+ (ascent arrangement) (depth arrangement))))
+    (setf (clim3-ext:vsprawl zone)
+	  (clim3-sprawl:sprawl height height height))))
+
+(defmethod clim3-ext:impose-child-layouts ((zone line))
+  (let ((arrangement (arrangement zone)))
+    (loop for item across (items zone)
+	  for position in (positions arrangement)
+	  do (when (clim3:zone-p item)
+	       (clim3-ext:ensure-hsprawl-valid item)
+	       (clim3-ext:ensure-vsprawl-valid item)
+	       (setf (clim3-ext:hpos item) position)
+	       (setf (clim3-ext:vpos item)
+		     (- (ascent arrangement) (clim3-ext:baseline item)))
+	       (multiple-value-bind (width height) (clim3:natural-size item)
+		 (clim3-ext:impose-size item width height))))))
+
+(defmethod clim3-ext:paint ((zone line))
+  (let ((arrangement (arrangement zone)))
+    (loop for item across (items zone)
+	  for position in (positions arrangement)
+	  do (when (typep item 'run)
+	       (clim3:with-position
+		   (position
+		    (- (ascent arrangement)
+		       (clim3:text-style-ascent clim3:*port* (style item))))
+		 (clim3:paint-text (chars item) (style item) (color item))))))
+  (call-next-method))

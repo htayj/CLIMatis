@@ -153,3 +153,36 @@
   (lambda (mark)
     (declare (ignore mark))
     :right))
+
+(define-planted-defect transcript.changed-line-looks-the-same
+    (:suite :clim3.properties.transcript
+     :method (clim3-ext:appearance (clim3-text:line)))
+  (lambda (line)
+    (declare (ignore line))
+    nil))
+
+(define-planted-defect transcript.arrangement-is-stale
+    (:suite :clim3.properties.transcript :function clim3-text::arrangement)
+  (let ((arrangements (make-hash-table :test #'eq :weakness :key)))
+    (lambda (line)
+      (or (gethash line arrangements)
+          (setf (gethash line arrangements) (call-original line))))))
+
+(define-planted-defect transcript.zones-hang-from-the-top
+    (:suite :clim3.properties.transcript
+     :method (clim3-ext:baseline (clim3:zone)))
+  (lambda (zone)
+    (declare (ignore zone))
+    0))
+
+(define-planted-defect transcript.newline-does-not-keep-empty-lines
+    (:suite :clim3.properties.transcript
+     :method (clim3-ext:end-line (clim3:transcript)))
+  (lambda (transcript)
+    (setf (clim3-text::open-line transcript) nil)))
+
+(define-planted-defect transcript.column-is-only-zero-or-one
+    (:suite :clim3.properties.transcript
+     :method (clim3-ext:sink-column (clim3:transcript)))
+  (lambda (transcript)
+    (if (plusp (call-original transcript)) 1 0)))

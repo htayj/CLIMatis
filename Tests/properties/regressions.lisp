@@ -112,3 +112,16 @@
 
 (define-regression edit.marks-stay-between-the-same-characters.insertion
   edit.marks-stay-between-the-same-characters "a" 0 0 ((0 0 "b")))
+
+(define-regression transcript.lines-match-the-model.empty-line
+  transcript.lines-match-the-model ((:string #.(format nil "a~%~%b"))))
+
+(define-regression transcript.lines-match-the-model.column
+  transcript.lines-match-the-model ((:string "abc") (:column 6)))
+
+(define-regression transcript.appending-leaves-other-lines-alone.open-line
+  transcript.appending-leaves-other-lines-alone ((:string "a")) "b")
+
+(define-regression transcript.pixels-match-the-reference.growing-line
+  transcript.pixels-match-the-reference ((:string "a") (:zone 5 20)) 1
+  ((:string "b") (:zone 3 3)))

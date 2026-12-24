@@ -19,6 +19,7 @@
    (:file "stateful")
    (:file "text")
    (:file "edit")
+   (:file "transcript")
    (:file "sdl")
    (:file "defects")
    (:file "regressions")

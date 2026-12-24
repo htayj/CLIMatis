@@ -35,12 +35,11 @@
       (clim3-truetype:x-offset glyph)
       0))
 
-(defun reference-text (pixels text style hpos vpos)
+(defun reference-text (pixels text font color hpos vpos)
   "Paint TEXT into PIXELS with its left edge at HPOS and the top of the text
 style at VPOS, one glyph after the other. Return the left, right, top and bottom
 edge of what was modified, or NIL if nothing was."
-  (let ((font (text-font style))
-        (pen hpos)
+  (let ((pen hpos)
         (columns '())
         (rows '()))
     (loop for previous = nil then char
@@ -59,7 +58,7 @@ edge of what was modified, or NIL if nothing was."
                      (push h columns)
                      (push v rows)
                      (setf (aref pixels v h)
-                           (reference-blend (aref pixels v h) (aref *zone-colors* 0)
+                           (reference-blend (aref pixels v h) color
                                             (if (> alpha 0.998) 1d0 alpha)))))))
              (incf pen (clim3-fonts:glyph-advance font char)))
     (if (null columns)
@@ -124,7 +123,8 @@ edge of what was modified, or NIL if nothing was."
         (let* ((pixels (white-pixels width height))
                (origin (- 20 (min 0 left)))
                (baseline (+ 10 (clim3-fonts:ascent (text-font style))))
-               (ink (reference-text pixels text style origin 10)))
+               (ink (reference-text pixels text (text-font style)
+                                    (aref *zone-colors* 0) origin 10)))
           (holds (null (first-difference (shown-pixels entry) pixels)))
           (holds (equal (list left right top bottom)
                         (if (null ink)

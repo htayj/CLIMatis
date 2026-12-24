@@ -93,6 +93,12 @@
    #:family
    #:face
    #:size
+   #:transcript
+   #:clear-transcript
+   #:make-text-output-stream
+   #:with-text-style
+   #:with-text-color
+   #:with-output-as-zone
    #:highlight #:unhighlight
    #:presentation #:gem
    #:ptypep
@@ -190,6 +196,16 @@
    #:*input-context*
    #:register-display-server
    #:text-style-font
+   #:baseline
+   #:append-text
+   #:append-zone
+   #:end-line
+   #:clear-sink
+   #:sink-column
+   #:sink-defaults
+   #:call-with-text-style
+   #:call-with-text-color
+   #:call-with-output-as-zone
    #:register-font-family
    #:*command-table*
    ))

@@ -30,6 +30,7 @@ desktop.
 | `stateful` | random sequences of input, resizing, zone changes, closing, connecting |
 | `text`     | text is measured the way it is painted, and no ink is clipped            |
 | `edit`     | the editing core equals a model that is a string and two indices        |
+| `transcript` | an output stream makes the lines, characters and pixels of a model    |
 | `sdl`      | real windows: the pixels SDL draws, resizing, input order, no leaks    |
 
 All modules but `sdl` use `test-port`, a port without a window system.

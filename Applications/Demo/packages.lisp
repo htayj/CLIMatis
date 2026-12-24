@@ -62,6 +62,10 @@
   (:use #:common-lisp #:clim3-demo)
   (:export #:text))
 
+(defpackage #:clim3-demo-transcript
+  (:use #:common-lisp #:clim3-demo)
+  (:export #:transcript))
+
 (defpackage #:clim3-demo-events
   (:use #:common-lisp #:clim3-demo)
   (:export #:events))

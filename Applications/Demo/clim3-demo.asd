@@ -16,6 +16,7 @@
    (:file "shapes")
    (:file "images")
    (:file "text")
+   (:file "transcript")
    (:file "events")
    (:file "calculator")
    (:file "fifteen")
