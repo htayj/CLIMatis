@@ -47,7 +47,7 @@
   (clim3:border
    6
    (clim3:vbox*
-    (vsnug (clim3:left (label caption)))
+    (clim3:vsnug (clim3:left (label caption)))
     (clim3:vbrick 4)
     (clim3:vbrick height (panel example *tray-color*)))))
 

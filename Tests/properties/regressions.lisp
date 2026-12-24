@@ -64,16 +64,92 @@
   render.matches-reference (:bboard ((-5 0 (:brick 5 1 (:opaque 0))))) 1 1)
 
 (define-regression sprawl.tree-offsets.off-screen sprawl.tree-offsets
-  ((1 0) (7 0)) -7)
+  :vertical ((1 0) (7 0)) -7)
 
 (define-regression sprawl.tree-offsets-after-changes.insert
-  sprawl.tree-offsets-after-changes (1 1 1) ((:insert 5 0)))
+  sprawl.tree-offsets-after-changes :vertical (1 1 1) ((:insert 5 0)))
 
 (define-regression sprawl.tree-offsets-after-changes.delete
-  sprawl.tree-offsets-after-changes (1 2 3 4 5) ((:delete 0 4)))
+  sprawl.tree-offsets-after-changes :vertical (1 2 3 4 5) ((:delete 0 4)))
 
 (define-regression sprawl.tree-offsets-after-changes.change
-  sprawl.tree-offsets-after-changes (1 1 1) ((:change 5 0)))
+  sprawl.tree-offsets-after-changes :vertical (1 1 1) ((:change 5 0)))
 
 (define-regression render.paths-stay-inside-the-clipping-region.scrolled
   render.paths-stay-inside-the-clipping-region -10 -10)
+
+(define-regression children.parents-agree-with-children.taken
+  children.parents-agree-with-children ((:set 0 (0)) (:set 1 (0)) (:set 1 (15 14))))
+
+(define-regression children.parents-agree-with-children.refused-row
+  children.parents-agree-with-children
+  ((:insert 0 3 0) (:insert 0 4 1) (:insert 0 3 0)))
+
+(define-regression children.parents-agree-with-children.refused-constructor
+  children.parents-agree-with-children ((:set 0 (9)) (:construct 0 (10))))
+
+(define-regression children.sprawls-equal-those-of-a-new-hierarchy.bboard
+  children.sprawls-equal-those-of-a-new-hierarchy ((:set 3 (5)) (:resize 1 20)))
+
+(define-regression children.staying-children-are-left-alone.same
+  children.staying-children-are-left-alone :hbox (1 2) (2 1))
+
+(define-regression children.replacing-a-row-is-cheap.pin-1
+  children.replacing-a-row-is-cheap 100 (50))
+
+(define-regression children.motion-zones-work-in-a-new-window.reconnected
+  children.motion-zones-work-in-a-new-window (:reconnect))
+
+(define-regression children.motion-zones-work-in-a-new-window.moved
+  children.motion-zones-work-in-a-new-window (:move))
+
+(define-regression sprawl.tree-offsets.horizontal sprawl.tree-offsets
+  :horizontal ((1 0) (7 0)) -7)
+
+(define-regression sprawl.tree-rows-fill-the-tree.wide sprawl.tree-rows-fill-the-tree
+  :vertical (((:sprawl 10 0 0) (:sprawl 5 0 0)) ((:sprawl 20 0 0) (:sprawl 5 0 0)))
+  30 40)
+
+(define-regression sprawl.tree-rows-fill-the-tree.one-row sprawl.tree-rows-fill-the-tree
+  :horizontal (((:sprawl 10 0 0) (:sprawl 5 0 0))) 5 40)
+
+(define-regression borders.outline-paints-a-band.thick
+  borders.outline-paints-a-band 6 1 11 30)
+
+(define-regression borders.outline-paints-a-band.thin
+  borders.outline-paints-a-band 2 1 9 7)
+
+(define-regression borders.framed-content-gets-the-rest.elastic
+  borders.framed-content-gets-the-rest
+  (:sprawl 0 60 nil) (:sprawl 0 40 nil) 3 2 t 40 30)
+
+(define-regression borders.shadow-is-beside-the-content.pin-1
+  borders.shadow-is-beside-the-content (:sprawl 9 0 0) (:sprawl 9 0 0) 4 2 20 15)
+
+(define-regression borders.label-has-its-natural-size.long-label
+  borders.label-has-its-natural-size (:sprawl 20 0 0) (:sprawl 10 0 0) 50 8 :top 0)
+
+(define-regression borders.new-theme-is-shown.pin-1
+  borders.new-theme-is-shown 1 2 3 3)
+
+(define-regression borders.shadow-is-beside-the-content.empty
+  borders.shadow-is-beside-the-content (:sprawl 0 0 0) (:sprawl 0 0 0) 1 1 2 1)
+
+(define-regression tables.cells-are-where-a-reference-puts-them.unequal-widths
+  tables.cells-are-where-a-reference-puts-them
+  (((:sprawl 8 0 0) (:sprawl 10 0 0)) ((:sprawl 140 0 0) (:sprawl 10 0 0)))
+  ((:right 0)) nil 8 2)
+
+(define-regression tables.columns-fill-the-table.pin-1
+  tables.columns-fill-the-table
+  (((:sprawl 8 0 0) (:sprawl 10 0 0)) ((:sprawl 20 0 0) (:sprawl 10 0 0)))
+  ((:left 0) (:fill 30)) 8 2 100 50)
+
+(define-regression tables.refused-table-changes-nothing.connected
+  tables.refused-table-changes-nothing 2 2 3 :connected)
+
+(define-regression tables.refused-table-changes-nothing.twice
+  tables.refused-table-changes-nothing 2 2 1 :twice)
+
+(define-regression tables.items-fill-one-row-after-the-other.pin-1
+  tables.items-fill-one-row-after-the-other (5 20 10 7 3) 2 8 2)

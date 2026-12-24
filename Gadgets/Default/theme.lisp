@@ -14,6 +14,8 @@
    :gadget-text-style (clim3:text-style :free :sans :roman 12)
    :gadget-text-color (clim3:make-color 0.0 0.0 0.0)
    :icon-border-thickness 5
+   :outline-color (clim3:make-color 0.4 0.4 0.5)
+   :outline-thickness 1
    :vscrollbar-class 'vscrollbar
    :hscrollbar-class 'hscrollbar))
 

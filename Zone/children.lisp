@@ -95,10 +95,32 @@
 (defclass clim3-ext:simple-children-mixin (clim3-ext:compound-mixin)
   ((%children :initform '() :initarg :children :accessor clim3:children)))
 
+;;; Signal an error if NEW-CHILDREN can not become the children of ZONE,
+;;; either because the representation is wrong, or because some zone
+;;; would then have more than one parent or more than one place.
+(defgeneric check-new-children (new-children zone)
+  (:method (new-children (zone clim3-ext:simple-children-mixin))
+    (declare (ignore new-children))
+    nil))
+
+(defun check-new-child (child zone)
+  (unless (clim3:zone-p child)
+    (error "A new child must be a zone: ~s" child))
+  (unless (or (null (clim3-ext:parent child))
+	      (eq (clim3-ext:parent child) zone))
+    (error "Attempt to connect the zone ~s, which is already connected." child)))
+
+(defmethod (setf clim3:children) :before
+    (new-children (zone clim3-ext:simple-children-mixin))
+  (check-new-children new-children zone))
+
 (defmethod initialize-instance :after ((zone clim3-ext:simple-children-mixin) &key)
-  (clim3-ext:map-over-children
-   (lambda (child) (setf (clim3-ext:parent child) zone))
-   zone))
+  (let ((children (clim3:children zone)))
+    (unless (null children)
+      (check-new-children children zone)
+      (clim3-ext:map-over-children
+       (lambda (child) (setf (clim3-ext:parent child) zone))
+       zone))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -128,14 +150,10 @@
 	  (setf (clim3-ext:parent child-after) zone)))))
   new-child)
 
-(defmethod (setf clim3:children) :before
+(defmethod check-new-children
     (new-child (zone clim3-ext:at-most-one-child-mixin))
-  (unless (or (null new-child) (clim3:zone-p new-child))
-    (error "new child must be a zone or NIL"))
-  (unless (or (null new-child)
-	      (eq new-child (clim3:children zone))
-	      (null (clim3-ext:parent new-child)))
-    (error "attempt to connect a zone that is already connected")))
+  (unless (null new-child)
+    (check-new-child new-child zone)))
 
 (defmethod clim3-ext:map-over-children
     (function (zone clim3-ext:at-most-one-child-mixin))
@@ -150,15 +168,43 @@
 
 (defclass clim3-ext:several-children-mixin (clim3-ext:simple-children-mixin) ())
 
+;;; Only the zones that come or go are told, so that a zone that stays
+;;; keeps everything that depends on its parent.
 (defmethod (setf clim3:children) :around
     (new-children (zone clim3-ext:several-children-mixin))
-  (declare (ignore new-children))
-  (clim3-ext:map-over-children
-   (lambda (child) (setf (clim3-ext:parent child) nil)) zone)
-  (call-next-method)
-  (clim3-ext:map-over-children
-   (lambda (child) (setf (clim3-ext:parent child) zone)) zone)
+  (let ((old-children '())
+	(staying (make-hash-table :test #'eq)))
+    (clim3-ext:map-over-children
+     (lambda (child) (push child old-children)) zone)
+    (call-next-method)
+    (clim3-ext:map-over-children
+     (lambda (child) (setf (gethash child staying) t)) zone)
+    (loop for child in old-children
+	  do (unless (gethash child staying)
+	       (setf (clim3-ext:parent child) nil)))
+    (clim3-ext:map-over-children
+     (lambda (child)
+       (unless (eq (clim3-ext:parent child) zone)
+	 (setf (clim3-ext:parent child) zone)))
+     zone))
   new-children)
+
+;;; Return a function that checks one new child of ZONE at a time, and
+;;; that also signals an error if it is called twice with the same zone.
+(defun make-child-checker (zone)
+  (let ((seen (make-hash-table :test #'eq)))
+    (lambda (child)
+      (check-new-child child zone)
+      (when (gethash child seen)
+	(error "The zone ~s occurs more than once among the new children." child))
+      (setf (gethash child seen) t))))
+
+;;; Signal an error unless the elements of the list ZONES are different
+;;; zones without a parent.  A function that puts several zones into
+;;; containers of their own calls this one first, so that either all of
+;;; them get a parent or none.
+(defun clim3-ext:check-unconnected (zones)
+  (mapc (make-child-checker nil) zones))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -171,14 +217,11 @@
     (function (zone clim3-ext:list-children-mixin))
   (mapc function (clim3:children zone)))
 
-(defmethod (setf clim3:children) :before
+(defmethod check-new-children
     (new-children (zone clim3-ext:list-children-mixin))
-  ;; FIXME: check that new-children is a proper list.
-  (loop for child in new-children
-	do (unless (clim3:zone-p child)
-	     (error "new child must be a zone"))
-	   (unless (null (clim3-ext:parent child))
-	     (error "attempt to connect a zone that is already connected"))))
+  (unless (listp new-children)
+    (error "The new children must be a list: ~s" new-children))
+  (mapc (make-child-checker zone) new-children))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -191,15 +234,11 @@
     (function (zone clim3-ext:vector-children-mixin))
   (map nil function (clim3:children zone)))
 
-(defmethod (setf clim3:children) :before
+(defmethod check-new-children
     (new-children (zone clim3-ext:vector-children-mixin))
   (unless (vectorp new-children)
-    (error "new children must be a vector"))
-  (loop for child across new-children
-	do (unless (clim3:zone-p child)
-	     (error "new child must be a zone"))
-	   (unless (null (clim3-ext:parent child))
-	     (error "attempt to connect a zone that is already connected"))))
+    (error "The new children must be a vector: ~s" new-children))
+  (map nil (make-child-checker zone) new-children))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -215,16 +254,11 @@
 	  do (loop for c from 0 below (array-dimension children 1)
 		   do (funcall function (aref children r c))))))
 
-(defmethod (setf clim3:children) :before
+(defmethod check-new-children
     (new-children (zone clim3-ext:matrix-children-mixin))
   (unless (and (arrayp new-children)
 	       (= (array-rank new-children) 2))
-    (error "new children must be an array of rank 2"))
-  (loop for r from 0 below (array-dimension new-children 0)
-	do (loop for c from 0 below (array-dimension new-children 1)
-		 do (let ((child (aref new-children r c)))
-		      (unless (clim3:zone-p child)
-			(error "new child must be a zone"))
-		      (unless (null (clim3-ext:parent child))
-			(error "attempt to connect a zone that is already connected"))))))
-
+    (error "The new children must be an array of rank 2: ~s" new-children))
+  (loop with check = (make-child-checker zone)
+	for index from 0 below (array-total-size new-children)
+	do (funcall check (row-major-aref new-children index))))

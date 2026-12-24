@@ -22,12 +22,17 @@
         (max (clim3-sprawl:max-size sprawl)))
     (and (<= 0 min size) (or (null max) (<= size max)))))
 
+(defun sprawl-values (sprawl)
+  (list (clim3-sprawl:min-size sprawl) (clim3-sprawl:size sprawl)
+        (clim3-sprawl:max-size sprawl)))
+
 (defproperty sprawl.combinations-are-ordered
     ((sprawls (list (gen-sprawl))))
     (:suite :clim3.properties.sprawl)
   (let ((sprawls (mapcar #'realize sprawls)))
     (holds (sprawl-ordered-p (clim3-sprawl:combine-in-series sprawls)))
-    (holds (sprawl-ordered-p (clim3-sprawl:combine-in-parallel sprawls)))))
+    (holds (sprawl-ordered-p (clim3-sprawl:combine-in-parallel sprawls)))
+    (holds (sprawl-ordered-p (clim3-sprawl:combine-by-maximum sprawls)))))
 
 (defproperty sprawl.sizes-fill-the-space
     ((sprawls (list (gen-sprawl)))
@@ -56,63 +61,84 @@
              (holds (or (null (clim3-sprawl:max-size sprawl))
                         (<= assigned (clim3-sprawl:max-size sprawl)))))))
 
-;;; A vertical tree of zones, OFFSET against the sum of the heights above.
+;;; A tree of zones, vertical or horizontal.  ALONG is the dimension in which the
+;;; rows follow each other and ACROSS is the other one.
+
+(defun make-tree (axis)
+  (ecase axis (:vertical (clim3:vtree)) (:horizontal (clim3:htree))))
+
+(defun across-along (axis horizontal vertical)
+  (ecase axis
+    (:vertical (values horizontal vertical))
+    (:horizontal (values vertical horizontal))))
+
+(defun zone-size (axis zone)
+  (across-along axis (clim3:width zone) (clim3:height zone)))
+
+(defun zone-natural-size (axis zone)
+  (clim3-ext:ensure-hsprawl-valid zone)
+  (clim3-ext:ensure-vsprawl-valid zone)
+  (multiple-value-call #'across-along axis (clim3:natural-size zone)))
+
+(defun tree-brick (axis across along)
+  (multiple-value-call #'clim3:brick (across-along axis across along)))
+
+(defun insert-at (list index element)
+  (append (subseq list 0 index) (list element) (nthcdr index list)))
 
 (defproperty sprawl.tree-offsets
-    ((heights (list (tuple (gen-integer-in 0 20) (gen-natural))))
-     (vpos (gen-integer-in -20 20)))
+    ((axis (gen-member :vertical :horizontal))
+     (sizes (list (tuple (gen-integer-in 0 20) (gen-natural))))
+     (scrolled (gen-integer-in -20 20)))
     (:suite :clim3.properties.sprawl)
-  (let ((tree (clim3:vtree))
+  (let ((tree (make-tree axis))
         (model '()))
-    (loop for (height position) in heights
+    (loop for (size position) in sizes
           for index = (mod position (1+ (length model)))
-          for zone = (clim3:brick 5 height)
+          for zone = (tree-brick axis 5 size)
           do (clim3:insert-zone tree zone index)
-             (setf model (append (subseq model 0 index) (list zone)
-                                 (nthcdr index model))))
+             (setf model (insert-at model index zone)))
     (holds (= (clim3:zone-count tree) (length model)))
     (let ((port (make-instance 'test-port))
           (top (clim3:bboard* tree)))
-      (setf (clim3:vpos tree) vpos)
+      (setf (clim3:vpos tree) scrolled
+            (clim3:hpos tree) scrolled)
       (clim3:connect top port)
-      (loop with above = 0
+      (loop with before = 0
             for zone in model
             for index from 0
             do (holds (eq (clim3:find-zone tree index) zone))
-               (holds (= (clim3:offset zone) above))
-               (incf above (clim3:height zone)))
+               (holds (= (clim3:offset zone) before))
+               (incf before (nth-value 1 (zone-size axis zone))))
       (clim3:disconnect top port))))
 
 ;;; The same after changes to a tree that has already been laid out.  An
 ;;; operation inserts a zone, deletes one, or changes the size of one.
 
 (defproperty sprawl.tree-offsets-after-changes
-    ((heights (list (gen-integer-in 0 20)))
+    ((axis (gen-member :vertical :horizontal))
+     (sizes (list (gen-integer-in 0 20)))
      (operations (list (tuple (gen-member :insert :delete :change)
                               (gen-integer-in 0 20) (gen-natural)))))
     (:suite :clim3.properties.sprawl)
-  (let* ((tree (clim3:vtree))
+  (let* ((tree (make-tree axis))
          (model '())
          (port (make-instance 'test-port))
          (top (clim3:wrap tree)))
     (flet ((insert (size index)
              (let ((zone (clim3:brick size size)))
                (clim3:insert-zone tree zone index)
-               (setf model (append (subseq model 0 index)
-                                   (list (cons zone size))
-                                   (nthcdr index model)))))
+               (setf model (insert-at model index (cons zone size)))))
            (check ()
-             (clim3-ext:ensure-hsprawl-valid top)
-             (clim3-ext:ensure-vsprawl-valid top)
-             (multiple-value-bind (width height) (clim3:natural-size top)
-               (holds (= width (reduce #'max model :key #'cdr :initial-value 0)))
-               (holds (= height (reduce #'+ model :key #'cdr))))
-             (loop with above = 0
+             (multiple-value-bind (across along) (zone-natural-size axis top)
+               (holds (= across (reduce #'max model :key #'cdr :initial-value 0)))
+               (holds (= along (reduce #'+ model :key #'cdr))))
+             (loop with before = 0
                    for (zone . size) in model
-                   do (holds (= (clim3:offset zone) above))
-                      (incf above size))))
-      (loop for height in heights
-            do (insert height (length model)))
+                   do (holds (= (clim3:offset zone) before))
+                      (incf before size))))
+      (loop for size in sizes
+            do (insert size (length model)))
       (clim3:connect top port)
       (check)
       (loop for (operation size position) in operations
@@ -132,3 +158,54 @@
                               (cdr entry) size))))
                (check))
       (clim3:disconnect top port))))
+
+;;; Whatever size is imposed on a tree, each row gets its natural size along the
+;;; axis, and the larger of its natural size and that of the tree across it.  The
+;;; sprawls of the tree are the sum along the axis and the maximum across it.
+
+(defun lay-out-below (zone)
+  (when (typep zone 'clim3-ext:compound-mixin)
+    (clim3-ext:impose-child-layouts zone)
+    (clim3-ext:map-over-children #'lay-out-below zone)))
+
+(defun sprawl-maximum (sprawls)
+  (list (reduce #'max sprawls :key #'clim3-sprawl:min-size)
+        (reduce #'max sprawls :key #'clim3-sprawl:size)
+        (and (notany #'null (mapcar #'clim3-sprawl:max-size sprawls))
+             (reduce #'max sprawls :key #'clim3-sprawl:max-size))))
+
+(defun make-row (axis across along)
+  (multiple-value-bind (hsprawl vsprawl) (across-along axis across along)
+    (make-instance 'clim3:frame :hsprawl hsprawl :vsprawl vsprawl)))
+
+(defproperty sprawl.tree-rows-fill-the-tree
+    ((axis (gen-member :vertical :horizontal))
+     (rows (list (tuple (gen-sprawl) (gen-sprawl))))
+     (across (gen-integer-in 0 250))
+     (along (gen-integer-in 0 250)))
+    (:suite :clim3.properties.sprawl)
+  (when (null rows)
+    (discard))
+  (let* ((tree (make-tree axis))
+         (sprawls (loop for row in rows collect (mapcar #'realize row)))
+         (zones (loop for (across-sprawl along-sprawl) in sprawls
+                      collect (make-row axis across-sprawl along-sprawl))))
+    (loop for zone in zones
+          for position from 0
+          do (clim3:insert-zone tree zone position))
+    (zone-natural-size axis tree)
+    (multiple-value-bind (across-sprawl along-sprawl)
+        (across-along axis (clim3:hsprawl tree) (clim3:vsprawl tree))
+      (holds (equal (sprawl-values across-sprawl)
+                    (sprawl-maximum (mapcar #'first sprawls))))
+      (holds (equal (sprawl-values along-sprawl)
+                    (sprawl-values
+                     (clim3-sprawl:combine-in-series (mapcar #'second sprawls))))))
+    (multiple-value-call #'clim3-ext:impose-size
+      tree (across-along axis across along))
+    (lay-out-below tree)
+    (loop for zone in zones
+          for row in sprawls
+          for (row-across row-along) = (mapcar #'clim3-sprawl:size row)
+          do (holds (equal (multiple-value-list (zone-size axis zone))
+                           (list (max across row-across) row-along))))))

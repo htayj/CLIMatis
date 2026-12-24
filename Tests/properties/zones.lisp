@@ -264,6 +264,16 @@ NIL if ZONE does not paint."
                  (list :row row :column column
                        (aref a row column) (aref b row column)))))))))
 
+(defun zone-origin (zone)
+  "The position of ZONE in its window."
+  (let ((hpos 0) (vpos 0))
+    (loop for parent = (clim3-ext:parent zone)
+          while (clim3:zone-p parent)
+          do (incf hpos (clim3:hpos zone))
+             (incf vpos (clim3:vpos zone))
+             (setf zone parent))
+    (values hpos vpos)))
+
 ;;; The reference for the pointer: the topmost probe that shows the position.
 
 (defun reference-visited (zone width height hpos vpos)

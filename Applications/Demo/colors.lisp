@@ -109,7 +109,7 @@
 					     color
 					     (clim3-icons:find-icon
 					      font name))))))))
-    (vsnug (panel (clim3:border 6 (clim3:vbox rows))
+    (clim3:vsnug (panel (clim3:border 6 (clim3:vbox rows))
 		  (clim3:make-color 1 1 1)))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -173,7 +173,7 @@
 		 for (nil wrap) in (level-wraps demo)
 		 collect (mixer-row component title wrap)
 		 collect (clim3:vbrick 4))
-	   (list (vsnug (clim3:left (mixture-zone demo)))))))
+	   (list (clim3:vsnug (clim3:left (mixture-zone demo)))))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -184,12 +184,12 @@
   (clim3:border
    20
    (clim3:vbox*
-    (vsnug (section "Opaque" (swatches-zone)))
+    (clim3:vsnug (section "Opaque" (swatches-zone)))
     (clim3:vbrick 20)
     (clim3:hbox*
      (section "Translucent, lighten, darken"
 	      (clim3:vbox*
-	       (vsnug (clim3:left (overlap-zone (layers demo))))
+	       (clim3:vsnug (clim3:left (overlap-zone (layers demo))))
 	       (clim3:vbrick 10)
 	       (toolbar (command-button "Rotate depths" 'rotate-depths))))
      (clim3:hbrick 24)

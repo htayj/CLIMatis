@@ -42,7 +42,7 @@
 	     6
 	     (clim3:hbox*
 	      (clim3:hbrick 14)
-	      (hsnug (clim3:left (label title *title-style*)))
+	      (clim3:hsnug (clim3:left (label title *title-style*)))
 	      (clim3:hbrick 20)
 	      (message application)
 	      (clim3:hbrick 14)

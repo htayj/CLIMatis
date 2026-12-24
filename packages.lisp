@@ -13,10 +13,12 @@
    #:brick #:hbrick #:vbrick
    #:sponge #:hsponge #:vsponge
    #:hbox #:hbox* #:vbox #:vbox* #:grid
+   #:table #:item-list
    #:vtree #:htree #:insert-zone #:delete-zone #:zone-count
    #:find-zone #:offset
    #:bboard #:bboard*
    #:wrap #:border
+   #:hsnug #:vsnug
    #:pile #:pile*
    #:center #:top #:bottom #:left #:right
    #:top-left #:top-right #:bottom-left #:bottom-right
@@ -136,6 +138,7 @@
    #:list-children-mixin
    #:vector-children-mixin
    #:matrix-children-mixin
+   #:check-unconnected
    #:map-over-children
    #:map-over-children-top-to-bottom
    #:map-over-children-bottom-to-top

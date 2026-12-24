@@ -26,8 +26,6 @@
    #:panel
    #:command-button
    #:toolbar
-   #:hsnug
-   #:vsnug
    #:*ink*
    #:*paper*
    #:*accent*

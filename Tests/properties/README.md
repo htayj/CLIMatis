@@ -22,11 +22,14 @@ desktop.
 
 | Module     | What is checked                                                        |
 |------------|------------------------------------------------------------------------|
-| `sprawl`   | sizes add up and stay within limits; a `vtree` before and after changes |
+| `sprawl`   | sizes add up and stay within limits; a `vtree` and an `htree` before and after changes |
+| `children` | parents, clients and sprawls after random changes, refused ones included |
 | `mailbox`  | order is kept, and only superseded motion and resize events are dropped |
 | `calls`    | posted functions are called once, in order, and do not starve the display |
 | `keys`     | the key and button decoders accept anything and lose nothing           |
 | `render`   | the pixels equal those of a naive reference renderer                   |
+| `borders`  | outlines, frames, shadows and labels against a function of the position |
+| `tables`   | tables and item lists against a reference layout                       |
 | `pointer`  | `enter` and `leave` alternate and agree with a reference hit test      |
 | `stateful` | random sequences of input, resizing, zone changes, closing, connecting |
 | `sdl`      | real windows: the pixels SDL draws, resizing, input order, no leaks    |

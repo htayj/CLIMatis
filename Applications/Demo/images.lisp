@@ -105,7 +105,7 @@
 	 (loop for wrap in wraps
 	       for color in *background-colors*
 	       collect (clim3:vbrick 6)
-	       collect (vsnug
+	       collect (clim3:vsnug
 			(clim3:left
 			 (panel (clim3:border 16 wrap) color)))))))
 
