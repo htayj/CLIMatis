@@ -707,7 +707,7 @@
   An abstract \texttt{scrollbar} holds a non-child \texttt{:scroller}
   reference and positions/scales its single \texttt{bar} child proportionally
   to the scrollee, clamped below by \texttt{clim3-sprawl:min-size}
-  (default theme min $= 39\textrm{px}$).}{%
+  (default theme min $= 39\,\textrm{units}$).}{%
 \begin{tikzpicture}[scale=0.92]
   \node[mnode, minimum width=1.9cm] (scr) at (0.95, 2.15) {\texttt{vscroll}\\{\fontsize{5.3}{6}\selectfont(scroller)}};
   \node[msage, minimum width=1.9cm] (sce) at (0.95, 1.05) {scrollee\\{\fontsize{5.3}{6}\selectfont(child)}};
@@ -985,7 +985,7 @@
 \newcommand{\mfigFiguresTransform}[1][0pt]{%
 \marginfig[#1]{Transformations \& \texttt{figure} Zones}{%
   Affine \texttt{transformation}s map points and paths. A \texttt{figure}
-  auto-sizes to its ink (plus \texttt{(ceiling tolerance)} if \texttt{visit}),
+  uses stroke bounds or, for fills, path bounds (plus \texttt{(ceiling tolerance)} if \texttt{visit}),
   insets stroked \texttt{rectangle}/\texttt{ellipse}, and supports elastic
   \texttt{(w, h) -> path} functions.}{%
 \begin{tikzpicture}[scale=0.91]
@@ -1535,7 +1535,7 @@
 \marginfig[#1]{Lazy \texttt{set-clients} Propagation}{%
   Detaching or attaching under a \texttt{NIL}-client parent leaves child
   clients untouched. Attaching under a zone with client $P$ stops at nodes
-  already caching $P$; \texttt{connect}ing a root zone to port $P$ visits
+  already caching $P$ and the required scale; \texttt{connect}ing a root zone to port $P$ visits
   \emph{every} descendant so \texttt{:after} hooks run on reconnect.}{%
 \begin{tikzpicture}[scale=0.93]
   \node[mnode, minimum width=1.9cm] (B) at (2.5, 2.9) {Zone $B$ {\bfseries(client=$P$)}};
@@ -1555,7 +1555,7 @@
   \draw[marr, clRule] (p1) -- (p4);
 
   \node[mlbl, align=center] at (2.5, -0.38)
-    {{\color{clAmber}Amber}: updated to $P$ \quad {\color{clBlue}Blue}: stops if parent is zone (full walk on \texttt{connect})};
+    {{\color{clAmber}Amber}: updated to $P$ \quad {\color{clBlue}Blue}: client and scale match (full walk on \texttt{connect})};
 \end{tikzpicture}%
 }}
 
@@ -1639,17 +1639,17 @@
   Each connected root zone owns a \texttt{zone-entry} caching its
   $(h \times w)$ \texttt{\#x00RRGGBB} pixel array and visible skeleton.
   \texttt{update-entry} runs up to 4 rounds (with \texttt{refresh-pointer}),
-  skipping paint and \texttt{present} when zone identity, bounds, and
-  \texttt{clim3-ext:appearance} are unchanged.}{%
+  skipping paint when the visible zones, order, bounds, scales and
+  appearances are unchanged.}{%
 \begin{tikzpicture}[scale=0.90]
   \node[mnode, text width=5.2cm, align=left, font=\sffamily\fontsize{5.1}{6.2}\selectfont] (ze) at (2.6, 3.00)
     {\textbf{\texttt{clim3-framebuffer:zone-entry}} (\texttt{:port}, \texttt{:zone})\\
      \texttt{pixel-array}: $(h \times w)$ \texttt{(unsigned-byte 32)} \texttt{\#x00RRGGBB}\\
-     \texttt{hierarchy}: cached visible skeleton \texttt{(zone, rect, appearance)}};
+     \texttt{hierarchy}: visible tree \texttt{(zone, rect, scale, appearance)}};
 
   \node[mwarm, text width=5.2cm, align=left, font=\sffamily\fontsize{5.1}{6.2}\selectfont] (lay) at (2.6, 1.98)
     {\textbf{1.} \texttt{entry-size} $\to$ \texttt{impose-size} \& layout visible zones\\
-     \textbf{2.} Compare vs.\ skeleton: \texttt{eq} zone, \texttt{=} rect, \texttt{equal} \texttt{appearance}};
+     \textbf{2.} Compare identity, bounds, scale and appearance};
 
   \node[msage, text width=2.20cm, align=center, font=\sffamily\fontsize{5.0}{6.0}\selectfont] (ok) at (1.16, 0.96)
     {\textbf{Unchanged}\\skip paint\\{\fontsize{4.7}{5.5}\selectfont(\texttt{present} if \texttt{:force t})}};
@@ -1701,7 +1701,7 @@
 
 \newcommand{\mfigDemoText}[1][0pt]{%
 \marginshot[#1]{Live Text Metrics \& \texttt{text-prefix-length}}{%
-  The \texttt{Text} demo renders \texttt{text-ink-extents} boxes with the 1px
+  The \texttt{Text} demo renders \texttt{text-ink-extents} boxes with the one-unit
   baseline row in red, and clips a string via \texttt{text-prefix-length}.}{%
   figures/demo-text.png%
 }}
@@ -1709,7 +1709,7 @@
 \newcommand{\mfigTextMetricsInk}[1][0pt]{%
 \marginfig[#1]{Pen Positions vs.\ \texttt{text-ink-extents}}{%
   \texttt{text-positions} returns monotonic pen advances $0 \dots w$ (with
-  kerning). \texttt{text-ink-extents} returns half-open pixel edges
+  kerning). \texttt{text-ink-extents} returns half-open edges in units
   $(l, r, t, b)$ relative to initial pen $0$ and baseline $0$; italic glyphs
   can overhang $l < 0$ or $r > w$.}{%
 \begin{tikzpicture}[scale=0.92]
@@ -1743,7 +1743,7 @@
 
 \newcommand{\mfigPaintPrimitives}[1][0pt]{%
 \marginfig[#1]{Paint Primitives (All Take \texttt{ink}) \& Clipping}{%
-  \texttt{paint-text} puts initial pen at $x = 0$ and the 1px baseline row at
+  \texttt{paint-text} puts initial pen at $x = 0$ and the one-unit baseline row at
   $y = \textrm{ascent}$. Backend primitives are \texttt{paint-rectangle},
   \texttt{fill-path}, \texttt{stroke-path}, \texttt{paint-mask},
   \texttt{paint-image} (\texttt{\#xAARRGGBB} u32), \texttt{paint-text}, and
@@ -1790,7 +1790,7 @@
 
 \newcommand{\mfigDemoApp}[1][0pt]{%
 \marginfig[#1]{\texttt{clim3-demo} Application Architecture}{%
-  A single window holds a 48px \texttt{header} and a \texttt{content}
+  A single window holds a 48-unit \texttt{header} and a \texttt{content}
   \texttt{wrap} switched via \texttt{current-view} between \texttt{launcher}
   and a \texttt{clim3-demo:demo} view (replacing the active command table).}{%
 \begin{tikzpicture}[scale=0.91]

@@ -787,7 +787,7 @@ the same question itself.
 
 \Defun {clim3-ext:vsprawl-for-width} {zone width}
 
-Return the vertical sprawl that \code{zone} has when it is \code{width} pixels
+Return the vertical sprawl that \code{zone} has when it is \code{width} units
 wide.  If the height of \code{zone} does not depend on its width, this is its
 vertical sprawl, which is computed if it is not valid.  Otherwise, the answer is
 that of \code{clim3-ext:compute-vsprawl-for-width}.  The last answer is
@@ -906,8 +906,8 @@ A zone can be either \emph{connected} or \emph{disconnected}.  A zone
 is connected if it has a \emph{display server} as its topmost ancestor.
 Otherwise it is disconnected.  For a connected zone, the display
 server is called the \emph{client} of the zone.  Most zone protocols
-involve only connected zones.  In particular, the generic function
-\code{client} will never be invoked on a disconnected zone.
+involve only connected zones.  A stored client alone does not imply
+that a zone is connected.
 
 To speed up access to the client of a connected zone, this client is
 stored in a slot of the zone.\mfigClientInvariant{}  However, it would be too costly to
@@ -919,7 +919,8 @@ retaining clients from previous connections alongside \code{nil}).
 
 When a zone $A$ is added as a child of a zone $B$ whose client $P$ is
 not \code{nil}, $P$ is propagated to $A$ and its descendants, stopping
-the traversal at each zone that already has $P$ as its client.  When a
+the traversal at each zone that already has $P$ as its client and
+the required scale.  When a
 root zone is connected to a port $P$, however, the client of every
 zone in the hierarchy is set to $P$, even if a zone already has $P$ as
 its client (so that \texttt{:after} methods on
@@ -941,19 +942,20 @@ client.
 
 Set the client of the zone.  This function is part of the internal
 zone protocols.  A port can supply an \texttt{:after} method on this
-function in order to be informed when a zone is attached to it or
-detached from it.
+function in order to be informed of a client assignment.  Detachment
+does not clear the slot.
 
 \Defun {clim3-ext:set-clients} {zone client}
 
 Set the client of \code{zone} and of its descendants to \code{client}.
 When \code{zone} is being attached as a child of a zone (its parent is
 not \code{eq} to \code{client}), traversal stops at each zone that
-already has \code{client} as its client; when \code{zone} is being
+already has the right client and scale; when \code{zone} is being
 connected directly to a port (its parent is \code{eq} to
 \code{client}), every descendant is visited.  This function is called
 from \texttt{:after} methods on \texttt{(setf clim3-ext:parent)} when
 \code{zone} is given a port as its parent or a parent zone whose
 client is not \code{nil}.
 
+\inputtex{sec-scale.tex}
 \inputtex{sec-update-protocol.tex}

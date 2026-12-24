@@ -168,6 +168,22 @@ greater than $12$.
 
 Return the offsets reduced modulo the width and height respectively.
 
+\Defun {clim3-color:tile-period} {tile}
+
+Return the width and height of one repetition of \code{tile} as two values.
+
+\Defgeneric {clim3-color:tile-part} {tile step left top width height}
+
+Return an image of the repeated tile starting at \code{left}, \code{top}
+in tile coordinates.  The image is \code{width} by \code{height} pixels;
+each pixel covers a square of side \code{step} in tile units.
+
+\Defun {clim3-color:image-key} {pixels}
+
+Return a list of the dimensions and two checksums of a simple
+two-dimensional array of unsigned 32-bit pixels.  This is a cache key,
+not a test of image equality.
+
 \Defgeneric {clim3-color:ink-appearance} {ink}
 
 Return a list of red, green, blue and opacity components for a uniform
@@ -281,6 +297,15 @@ recognized:
 \end{itemize}
 
 An application should normally use \code{:default}.
+
+On Wayland a unit is a logical pixel.  SDL reports both the logical
+size and the pixel size of the window.  The backend uses the simplest
+multiple of $1/120$ consistent with both rounded dimensions.  For a
+very small window more than one scale can fit.  If none fits, the
+backend uses the ratio for the longer dimension.  The array has one
+element per display pixel.  Moving the window to a display with a
+different scale or changing the display scale causes a new painting at
+the new scale.  On X11 the scale is 1.
 
 \Defvar {*port*}
 

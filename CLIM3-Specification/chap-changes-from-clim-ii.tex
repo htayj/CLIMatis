@@ -47,9 +47,9 @@ zone type that is very elastic (for alignment).
 
 \section{Regions and Transformations}
 
-In \climtwo{} this is a very general concept.  We will probably keep
-these, but the \clim{} equivalent of a \climtwo{} sheet (called a
-\emph{zone}) will not admit arbitrary regions and transformations. 
+Zones are rectangular.  A \code{scaled} zone changes the units of its
+child uniformly in both directions.  General affine transformations
+apply to points and paths, not to zones.
 
 \section{Drawing}
 
@@ -75,12 +75,9 @@ etc, and locale classes that inherit from subclasses of those.
 
 \section{Text styles}
 
-We keep the concept of text styles, but we may remove the concept of
-merging text styles.  We add the possibility of naming font families. 
-We will specify that text-style-ascent, text-style-descent,
-text-style-height, and text-style-width may only be called as part of
-the layout protocol, because they are only defined when the zone is
-attached to a port. 
+Text styles can name font families.  Partial styles are merged.
+Measurements use a port and the current scale.  To measure text for a
+particular zone outside its layout, use \code{clim3-ext:with-scale-of}.
 
 \section{Layout protocol}
 
