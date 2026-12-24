@@ -77,7 +77,9 @@
 	(:expose
 	 (update-entry entry :force t))
 	((:close :closed)
-	 (handle-close-request entry))))))
+	 (handle-close-request entry))
+	(:lost
+	 (handle-close-request entry 'clim3:connection-lost))))))
 
 ;;; Handle the oldest event of PORT.  Return false if there is none.
 (defun call-posted-function (port)
@@ -87,6 +89,14 @@
 	  (t
 	   (dispatch-event port event)
 	   t))))
+
+;;; Return true if the window of ENTRY is gone because the connection to
+;;; the window system was lost.
+(defgeneric lost-p (entry))
+
+(defmethod lost-p (entry)
+  (declare (ignore entry))
+  nil)
 
 (defun connected-client-p (port client)
   (or (not (clim3:zone-p client))
@@ -128,7 +138,10 @@
 (defmethod clim3:process-events ((port framebuffer-port) &key (timeout 0))
   (check-not-destroyed port)
   (let ((clim3:*port* port)
-	(count 0))
+	(count 0)
+	(lost-entry (find-if #'lost-p (zone-entries port))))
+    (unless (null lost-entry)
+      (handle-close-request lost-entry 'clim3:connection-lost))
     (update-entries port)
     (setf (last-poll port) (get-internal-real-time))
     (wait-for-event port timeout)

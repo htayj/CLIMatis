@@ -55,6 +55,7 @@ desktop.
 | `edit`     | the editing core equals a model that is a string and two indices        |
 | `transcript` | an output stream makes the lines, characters and pixels of a model    |
 | `sdl`      | real windows: the pixels SDL draws, resizing, input order, no leaks    |
+| `connection` | the compositor is killed: applications end, and the driver connects again |
 
 All modules but `sdl` use `test-port`, a port without a window system.
 

@@ -206,6 +206,11 @@
                       (clim3:path-contains-p path (+ hpos 1/2) (+ vpos 1/2)
                                              :line-style (if filled nil style)
                                              :tolerance (if filled 0 3)))
-                 (eq figure (clim3-framebuffer::find-visited-zone
-                             entry hpos vpos)))))
+                 (let ((found-p nil))
+                   (clim3-ext:map-over-zones-at-position
+                    (lambda (zone hpos vpos)
+                      (declare (ignore hpos vpos))
+                      (when (eq zone figure) (setf found-p t)))
+                    zone hpos vpos)
+                   found-p))))
     (clim3:disconnect zone port)))

@@ -51,6 +51,7 @@
    #:port
    #:make-port #:find-port #:destroy-port #:map-over-ports #:with-port
    #:close-requested
+   #:connection-lost
    #:event-loop
    #:call-in-event-loop
    #:connect

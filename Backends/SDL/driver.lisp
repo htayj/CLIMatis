@@ -39,6 +39,9 @@
   (commands '())
   ;; The type of the SDL event that we use to wake the driver up.
   (wake-type 0)
+  ;; True if the connection to the window system was lost.  The driver
+  ;; then executes no more commands, and its thread ends.
+  (finished-p nil)
   ;; Maps the SDL identity of each window to its NATIVE-WINDOW.
   (windows (make-hash-table))
   ;; Maps the name of each cursor that has been used to an SDL cursor.
@@ -61,9 +64,16 @@
   ;; A function without parameters that returns true if some thread
   ;; is running the event loop of the port of this window.
   pumping-p
-  (alive-p t))
+  (alive-p t)
+  ;; True if the window is gone because the connection was lost.
+  (lost-p nil))
 
 (defvar *driver* nil)
+
+;;; True if a function of SDL, or of a library that it uses, accessed
+;;; memory that is not there.  Such a function can hold locks and leave
+;;; anything in disorder, so SDL is not called again in this process.
+(defvar *broken-p* nil)
 
 (defvar *driver-lock* (bt:make-lock "CLIM3 SDL driver start"))
 
@@ -120,6 +130,7 @@
 
 (defconstant +event-size+ 128)
 
+(defconstant +event-quit+ #x100)
 (defconstant +event-window-exposed+ #x204)
 (defconstant +event-window-resized+ #x206)
 (defconstant +event-window-pixel-size-changed+ #x207)
@@ -179,6 +190,9 @@
 (defun translate-event (driver event)
   (let* ((type (event-type event))
 	 (native (gethash (event-window-id event) (driver-windows driver))))
+    (when (= type +event-quit+)
+      (finish-driver driver)
+      (return-from translate-event))
     (incf (driver-event-count driver))
     (unless (or (null native) (not (native-window-alive-p native)))
       (let ((entry (native-window-entry native)))
@@ -449,21 +463,60 @@
   (incf (driver-error-count driver))
   (setf (driver-last-error driver) (princ-to-string condition)))
 
+(defun fulfill-with-loss (promise)
+  (fulfill promise '()
+	   (make-condition 'sdl-error
+	     :message "the connection to the window system was lost")))
+
+;;; SDL sends an event of type SDL_EVENT_QUIT when it has lost the
+;;; connection to the window system, and it does not wait for events any
+;;; more after that.  Every window is gone.
+(defun finish-driver (driver)
+  (let ((commands (bt:with-lock-held ((driver-lock driver))
+		    (setf (driver-finished-p driver) t)
+		    (shiftf (driver-commands driver) '())))
+	(windows (alexandria:hash-table-values (driver-windows driver))))
+    (clrhash (driver-windows driver))
+    (loop for native in windows
+	  do (setf (native-window-lost-p native) t
+		   (native-window-alive-p native) nil))
+    (loop for (nil . promise) in commands
+	  do (fulfill-with-loss promise))
+    (loop for native in windows
+	  do (mailbox-push (native-window-mailbox native)
+			   (list :lost (native-window-entry native))))))
+
+(defun note-broken (driver)
+  (setf *broken-p* t)
+  (finish-driver driver))
+
 (defun run-commands (driver)
   (let ((commands (bt:with-lock-held ((driver-lock driver))
 		    (shiftf (driver-commands driver) '()))))
     (loop for (function . promise) in commands
 	  do (handler-case
-		 (fulfill promise (multiple-value-list (funcall function)) nil)
+		 (if (driver-finished-p driver)
+		     (fulfill-with-loss promise)
+		     (fulfill promise
+			      (multiple-value-list (funcall function)) nil))
+	       (sb-sys:memory-fault-error ()
+		 (note-broken driver)
+		 (fulfill-with-loss promise))
 	       (error (condition)
 		 (fulfill promise '() condition))))))
 
+(defun try-to-translate-event (driver event)
+  (handler-case (translate-event driver event)
+    (sb-sys:memory-fault-error ()
+      (note-broken driver))
+    (error (condition)
+      (note-error driver condition))))
+
 ;;; Translate every event that SDL has right now.
 (defun translate-pending-events (driver event)
-  (loop while (sdl-poll-event event)
-	do (handler-case (translate-event driver event)
-	     (error (condition)
-	       (note-error driver condition)))))
+  (loop until (driver-finished-p driver)
+	while (sdl-poll-event event)
+	do (try-to-translate-event driver event)))
 
 (defun driver-main (driver promise)
   ;; Libraries that SDL uses for drawing do arithmetic that the Lisp
@@ -476,18 +529,28 @@
 	(return-from driver-main)))
     (fulfill promise '(t) nil)
     (cffi:with-foreign-object (event :uint8 +event-size+)
-      (loop
+      (loop until (driver-finished-p driver) do
 	(run-commands driver)
 	;; The time limit is only there in case an event that was meant
 	;; to wake us up got lost.
 	(when (sdl-wait-event-timeout event 1000)
-	  (handler-case (translate-event driver event)
-	    (error (condition)
-	      (note-error driver condition)))
-	  (translate-pending-events driver event))))))
+	  (try-to-translate-event driver event)
+	  (translate-pending-events driver event))))
+    ;; This also destroys what remains of the windows.
+    (unless *broken-p*
+      (handler-case (sdl-quit)
+	(sb-sys:memory-fault-error ()
+	  (setf *broken-p* t))))))
 
 (defun ensure-driver ()
   (bt:with-lock-held (*driver-lock*)
+    (when (and (not (null *driver*)) (driver-finished-p *driver*))
+      (bt:join-thread (driver-thread *driver*)))
+    (when *broken-p*
+      (error 'sdl-error
+	     :message (format nil "it, or a library that it uses, has failed, ~
+				   and it can not be used again before Lisp ~
+				   is restarted")))
     (when (or (null *driver*)
 	      (not (bt:thread-alive-p (driver-thread *driver*))))
       (load-sdl-library)
@@ -504,12 +567,17 @@
 ;;; its result without waiting.
 (defun submit-command (driver function)
   (let ((promise (make-promise)))
-    (bt:with-lock-held ((driver-lock driver))
-      (setf (driver-commands driver)
-	    (append (driver-commands driver)
-		    (list (cons (lambda () (funcall function driver))
-				promise)))))
-    (wake driver)
+    ;; The driver finishes only when it has the lock, so SDL is still
+    ;; there when we wake the driver up.
+    (unless (bt:with-lock-held ((driver-lock driver))
+	      (unless (driver-finished-p driver)
+		(setf (driver-commands driver)
+		      (append (driver-commands driver)
+			      (list (cons (lambda () (funcall function driver))
+					  promise))))
+		(wake driver)
+		t))
+      (fulfill-with-loss promise))
     promise))
 
 ;;; Have the driver thread call FUNCTION some time, if there is a
@@ -532,6 +600,7 @@
 ;;; a saved image starts.
 (defun forget-driver ()
   (setf *driver* nil
+	*broken-p* nil
 	*library* nil))
 
 (pushnew 'forget-driver sb-ext:*init-hooks*)

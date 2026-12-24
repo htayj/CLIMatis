@@ -56,4 +56,5 @@
     text
     edit
     transcript
-    sdl))
+    sdl
+    connection))
