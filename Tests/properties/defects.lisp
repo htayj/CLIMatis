@@ -1280,3 +1280,16 @@
               (clim3-ext:changing-child-vsprawl-changes-vsprawl-mixin)))
   (lambda (zone)
     (or (typep zone 'clim3:scaled) (call-original zone))))
+
+(define-planted-defect scaled.rows-are-measured-at-any-scale
+    (:suite :clim3.properties.scaled
+     :method (clim3-ext:appearance (clim3-text::row)))
+  (lambda (row)
+    (list (clim3-text::version row)
+          (if (null (clim3-ext:client row)) nil (clim3-text::arrangement row)))))
+
+(define-planted-defect scaled.moved-words-are-not-painted-again
+    (:suite :clim3.properties.scaled
+     :method (clim3-ext:appearance (clim3-text::row)))
+  (lambda (row)
+    (clim3-text::version row)))

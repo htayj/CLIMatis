@@ -1249,3 +1249,15 @@
 (define-regression scaled.children-can-be-taken-away.by-the-client
   scaled.children-can-be-taken-away
   1/2 20 600 :child)
+
+(define-regression scaled.rows-are-painted-again.asked-before-the-layout
+  scaled.rows-are-painted-again
+  :paragraph ((:text "a" 3 0)) 1 20 6 ((:window 5/4)) t)
+
+(define-regression scaled.rows-are-painted-again.invisible-zone-gets-wider
+  scaled.rows-are-painted-again
+  :line ((:zone 7 2) (:text "aTi" 3 1)) 2 155 14 ((:zone 0 30 2)) nil)
+
+(define-regression scaled.rows-are-painted-again.only-the-factor-changes
+  scaled.rows-are-painted-again
+  :line ((:text "aTi" 3 1) (:zone 7 2) (:text "y" 2 1)) 3/2 155 14 ((:factor 2) (:window 5/4)) nil)

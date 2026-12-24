@@ -803,6 +803,60 @@ come last if they have no depth."
                       (clim3-sprawl:size sprawl)))))))
     (holds (equal (results factor) (results 1)))))
 
+;;; A row paints its text itself, and is painted again when something that it
+;;; depends on changes: a zone in it that need not be visible, or only a factor.
+;;; To ask a row what it looks like does not have an influence.
+(defproperty scaled.rows-are-painted-again
+    ((kind (gen-member :paragraph :line)) (items (gen-paragraph-items))
+     (factor (gen-scale-factor))
+     (width (gen-integer-in 20 200)) (height (gen-integer-in 4 30))
+     (changes (list (frequency
+                     (3 (tuple :zone (gen-natural) (gen-member 0 7 30) (gen-member 0 2 12)))
+                     (2 (tuple :factor (gen-scale-factor)))
+                     (1 (tuple :window (gen-scale-factor))))
+                    :min-length 1 :max-length 5))
+     (ask-p (gen-boolean)))
+    (:suite :clim3.properties.scaled)
+  (let* ((row (build-row-of-items kind items))
+         (zones (clim3:children row))
+         (sizes (make-array (length zones) :initial-element nil))
+         (zone (clim3:scaled factor (clim3:wrap row)))
+         (port (make-instance 'test-port))
+         (scale 1))
+    (flet ((resize (zones)
+             (loop for zone in zones
+                   for size across sizes
+                   when size
+                     do (destructuring-bind (width height) size
+                          (setf (clim3:hsprawl zone)
+                                (clim3-sprawl:sprawl width width width)
+                                (clim3:vsprawl zone)
+                                (clim3-sprawl:sprawl height height height))))))
+      (clim3:connect zone port)
+      (let ((entry (clim3-framebuffer:find-zone-entry port zone)))
+        (set-test-entry-size entry width height)
+        (clim3-framebuffer:update-entry entry)
+        (loop for (change a b c) in changes
+              do (ecase change
+                   (:zone (when zones
+                            (setf (aref sizes (mod a (length zones))) (list b c))
+                            (resize zones)))
+                   (:factor (setf factor a
+                                  (clim3:scale-factor zone) a))
+                   (:window (setf scale a)
+                    (clim3-framebuffer::dispatch-event
+                     port (list :resize entry width height a))))
+                 (when ask-p (clim3-ext:appearance row))
+                 (clim3-framebuffer:update-entry entry)
+                 (let ((new (build-row-of-items kind items)))
+                   (resize (clim3:children new))
+                   (holds (null (first-difference
+                                 (shown-pixels entry)
+                                 (scaled-window-pixels
+                                  (clim3:scaled factor (clim3:wrap new))
+                                  scale width height)))))))
+      (clim3:disconnect zone port))))
+
 (defproperty scaled.lines-that-fit-still-fit
     ((items (gen-paragraph-items)) (width (gen-integer-in 70 300)) (factor (gen-scale-factor)))
     (:suite :clim3.properties.scaled)

@@ -77,9 +77,14 @@
 
 ;;; The text moves when a zone in the row gets another size, also if that
 ;;; zone is not visible itself.  Without a port, nothing can be measured.
+;;; The arrangement is remembered, so it must be the one for the scale of
+;;; the row, no matter who asks.
 (defmethod clim3-ext:appearance ((zone row))
   (list (version zone)
-	(if (null (clim3-ext:client zone)) nil (arrangement zone))))
+	(if (null (clim3-ext:client zone))
+	    nil
+	    (clim3-ext:with-scale-of (zone)
+	      (arrangement zone)))))
 
 (defmethod clim3-ext:map-over-children (function (zone row))
   (loop for item across (items zone)
