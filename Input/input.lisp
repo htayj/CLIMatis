@@ -88,9 +88,13 @@
 
 (defgeneric clim3:at-ease (zone))
 
+;;; A zone that is not active when the pointer enters it does not get
+;;; any attention, but it is still at ease when the pointer leaves it.
+;;; Then there is no previous button handler to restore.
 (defmethod clim3:at-ease ((zone clim3:clickable))
-  (setf clim3:*button-handler*
-	(previous zone)))
+  (unless (null (previous zone))
+    (setf clim3:*button-handler* (previous zone))
+    (setf (previous zone) nil)))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
