@@ -50,7 +50,11 @@
                   (new-b (truncate (+ (* b alpha) (* back-b inv-alpha)) 255)))
              (+ (ash new-r 16) (ash new-g 8) new-b))))))
 
-(defun render-paths (paths pixel-array xpos ypos xend yend stroke-width color)
+;;; The origin of the coordinate system of PATHS is at XPOS, YPOS in
+;;; PIXEL-ARRAY.  Only the pixels from XSTART, YSTART inclusive to
+;;; XEND, YEND exclusive are modified.
+(defun render-paths (paths pixel-array xpos ypos
+		     xstart ystart xend yend stroke-width color)
   (let ((stroke-paths (list)))
     (dolist (path paths)
       (setf stroke-paths (append stroke-paths
@@ -69,8 +73,8 @@
              (put-color (x y alpha)
                (let ((x (+ x xpos))
                      (y (+ y ypos)))
-                 (when (and (>= x (max 0 xpos)) (< x (min xend width))
-                            (>= y (max 0 ypos)) (< y (min yend height)))
+                 (when (and (>= x (max 0 xstart)) (< x (min xend width))
+                            (>= y (max 0 ystart)) (< y (min yend height)))
                    (setf (aref pixel-array y x)
                          (compute-pixel r g b (aref pixel-array y x) alpha))))))
         (loop for path in stroke-paths

@@ -64,3 +64,38 @@
              (clim3-framebuffer:update-entry entry)
              (holds (null (first-difference (shown-pixels entry)
                                             (reference-render zone 50 50)))))))
+
+;;; Paths are painted by a renderer of their own. The zone below has a path that
+;;; crosses all of it, and is moved around under a scroll zone that shows only a
+;;; part of it.
+
+(defclass render-path-zone (clim3:standard-zone clim3-ext:atomic-mixin)
+  ()
+  (:default-initargs :hsprawl (clim3-sprawl:sprawl 40 40 40)
+                     :vsprawl (clim3-sprawl:sprawl 40 40 40)))
+
+(defmethod clim3-ext:paint ((zone render-path-zone))
+  (clim3:paint-paths '(((0 . 0) (40 . 40)) ((0 . 40) (40 . 0)))
+                     (clim3:make-color 1 0 0) 6))
+
+(defproperty render.paths-stay-inside-the-clipping-region
+    ((hpos (gen-integer-in -40 30))
+     (vpos (gen-integer-in -40 30)))
+    (:suite :clim3.properties.render)
+  (let* ((port (make-instance 'test-port))
+         (path (make-instance 'render-path-zone))
+         (view (clim3:brick 30 30 (clim3:scroll path)))
+         (root (clim3:bboard* view)))
+    (setf (clim3:hpos view) 20 (clim3:vpos view) 20
+          (clim3:hpos path) hpos (clim3:vpos path) vpos)
+    (clim3:connect root port)
+    (let ((entry (clim3-framebuffer:find-zone-entry port root)))
+      (set-test-entry-size entry 70 70)
+      (clim3-framebuffer:update-entry entry)
+      (let ((pixels (shown-pixels entry)))
+        (dotimes (row 70)
+          (dotimes (column 70)
+            (unless (and (<= 20 row 49) (<= 20 column 49))
+              (holds (= (aref pixels row column) #xffffff)
+                     "at row ~D, column ~D" row column))))))
+    (clim3:disconnect root port)))

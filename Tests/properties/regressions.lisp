@@ -65,3 +65,6 @@
 
 (define-regression sprawl.tree-offsets-after-changes.change
   sprawl.tree-offsets-after-changes (1 1 1) ((:change 5 0)))
+
+(define-regression render.paths-stay-inside-the-clipping-region.scrolled
+  render.paths-stay-inside-the-clipping-region -10 -10)

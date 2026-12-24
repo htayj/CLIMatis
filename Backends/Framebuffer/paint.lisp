@@ -198,5 +198,6 @@
     ((port framebuffer-port) paths color stroke-width)
   (clim3-rendering:render-paths paths *pixel-array*
                                 *hpos* *vpos*
+                                *hstart* *vstart*
                                 *hend* *vend*
                                 stroke-width color))
