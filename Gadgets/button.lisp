@@ -1,8 +1,7 @@
 (cl:in-package #:clim3-gadgets)
 
 (defclass button (clim3:pile release-action)
-  ((%action :initarg :action :reader clim3:action)
-   (%highlight-wrap :accessor highlight-wrap)))
+  ((%highlight-wrap :accessor highlight-wrap)))
 
 ;;; BUTTON (subclass of PILE)
 ;;;   BORDER (same thickness as the raise border)
@@ -13,6 +12,7 @@
 ;;;       WRAP (for highlighting)
 ;;;   RAISE
 ;;;   BASE
+;;;   COVER (for dimming)
 
 (defmethod initialize-instance :after
     ((gadget button) &key label &allow-other-keys)
@@ -30,7 +30,7 @@
     (setf (clim3:depth wrap) 100)
     (setf (highlight-wrap gadget) wrap)
     (setf (clim3:children gadget)
-	  (list b2 raise base))))
+	  (list b2 raise base (make-instance 'cover :gadget gadget)))))
 
 (defmethod clim3:highlight ((zone button))
   (let ((color (clim3-gadgets:highlight-color clim3-gadgets:*theme*))
@@ -42,8 +42,8 @@
   (setf (clim3:children (highlight-wrap zone))
 	nil))
 
-(defun button (label action)
+(defun button (label action &key (enabled-p t))
   (make-instance 'button
     :label label
     :action action
-    :command-name (if (symbolp action) action (car action))))
+    :enabled-p enabled-p))

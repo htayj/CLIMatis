@@ -1,8 +1,7 @@
 (cl:in-package #:clim3-gadgets)
 
 (defclass butcon (clim3:pile release-action)
-  ((%action :initarg :action :reader clim3:action)
-   (%highlight-wrap :accessor highlight-wrap)))
+  ((%highlight-wrap :accessor highlight-wrap)))
   
 
 ;;; BUTCON (subclass of PILE)
@@ -11,6 +10,7 @@
 ;;;       label
 ;;;   WRAP (for highlighting)
 ;;;   BASE
+;;;   COVER (for dimming)
 
 (defmethod initialize-instance :after
     ((gadget butcon) &key label &allow-other-keys)
@@ -24,7 +24,7 @@
     (setf (clim3:depth wrap) 100)
     (setf (highlight-wrap gadget) wrap)
     (setf (clim3:children gadget)
-	  (list c wrap base))))
+	  (list c wrap base (make-instance 'cover :gadget gadget)))))
 
 (defmethod clim3:highlight ((zone butcon))
   (let ((color (clim3-gadgets:highlight-color clim3-gadgets:*theme*))
@@ -36,8 +36,8 @@
   (setf (clim3:children (highlight-wrap zone))
 	nil))
 
-(defun butcon (label action)
+(defun butcon (label action &key (enabled-p t))
   (make-instance 'butcon
     :label label
     :action action
-    :command-name (if (symbolp action) action (car action))))
+    :enabled-p enabled-p))

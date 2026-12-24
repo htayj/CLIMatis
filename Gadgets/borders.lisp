@@ -25,24 +25,8 @@
   (list (current-thickness zone) (current-color zone)))
 
 (defmethod clim3-ext:paint ((zone outline))
-  (let ((thickness (current-thickness zone))
-	(color (current-color zone))
-	(width (clim3:width zone))
-	(height (clim3:height zone)))
-    (flet ((paint-area (hpos vpos width height)
-	     (clim3:with-area (hpos vpos width height)
-	       (clim3:paint-opaque color))))
-      (cond ((zerop thickness)
-	     nil)
-	    ((>= (* 2 thickness) (min width height))
-	     (clim3:paint-opaque color))
-	    (t
-	     (let ((inner-height (- height (* 2 thickness))))
-	       (paint-area 0 0 width thickness)
-	       (paint-area 0 (- height thickness) width thickness)
-	       (paint-area 0 thickness thickness inner-height)
-	       (paint-area (- width thickness) thickness
-			   thickness inner-height)))))))
+  (paint-band (current-thickness zone) (current-color zone)
+	      (clim3:width zone) (clim3:height zone)))
 
 (defun outline (&key thickness color)
   (check-type thickness (or null (integer 0)))
@@ -59,9 +43,9 @@
 ;;; children are decorations, and they fill the entire zone.
 
 (defclass decorated (clim3:pile)
-  ((%content :initarg :content :reader content)
-   (%before :initarg :before :reader before)
-   (%after :initarg :after :reader after)))
+  ((%content :initarg :content :accessor content)
+   (%before :initform 0 :initarg :before :reader before)
+   (%after :initform 0 :initarg :after :reader after)))
 
 (defun make-decorated (class content before after decorations)
   (make-instance class

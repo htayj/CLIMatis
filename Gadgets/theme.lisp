@@ -45,7 +45,25 @@
     :accessor vscrollbar-class)
    (%hscrollbar-class
     :initarg :hscrollbar-class
-    :accessor hscrollbar-class)))
+    :accessor hscrollbar-class)
+   (%slider-class
+    :initarg :slider-class
+    :accessor slider-class)
+   ;; The marks of a check box and of a radio box.
+   (%check-mark-class
+    :initarg :check-mark-class
+    :accessor check-mark-class)
+   (%radio-mark-class
+    :initarg :radio-mark-class
+    :accessor radio-mark-class)
+   ;; How much of a gadget that is not active is covered with the
+   ;; background color.
+   (%disabled-opacity
+    :initarg :disabled-opacity
+    :accessor disabled-opacity)
+   (%selection-color
+    :initarg :selection-color
+    :accessor selection-color)))
 
 (defvar *theme*)
 
