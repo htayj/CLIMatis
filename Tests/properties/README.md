@@ -79,6 +79,7 @@ processor.
 | `paragraph` | lines, pixels and positions of wrapped text against a naive breaker     |
 | `pdf`      | printed pages, rendered by Poppler, against the screen, and their text  |
 | `update`   | after an update, every class of zones shows what a new window shows, and state stays with its item |
+| `damage`   | only the pixels that can have changed are painted, and they equal those of a complete repaint |
 | `sdl`      | real windows: the pixels SDL draws, resizing, input order, no leaks    |
 | `connection` | the compositor is killed: applications end, and the driver connects again |
 
