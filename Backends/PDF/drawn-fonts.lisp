@@ -13,7 +13,10 @@
 
 (defclass drawn-font ()
   ((%object :initarg :object :reader object)
-   ;; What the glyphs come from, and its unit.
+   ;; What the glyphs come from, and the number of its units in the size of
+   ;; the text.  A font that has been made smaller to fit on the line has more
+   ;; of them than usual.  So all glyphs on a line have the same nominal size,
+   ;; which programs that extract text rely on.
    (%source :initarg :source :reader source)
    (%units/em :initarg :units/em :reader units/em)
    ;; A list of a width and contours for each code.  See CLIM3-OUTLINE.  The
@@ -64,7 +67,9 @@
 	  (let ((font (clim3-truetype:font glyph))
 		(outline (clim3-truetype:outline glyph)))
 	    (values font
-		    (clim3-outline:units/em font)
+		    (/ (* (clim3-outline:units/em font)
+			  (clim3-truetype:pixel-size instance))
+		       (clim3-truetype:pixel-size glyph))
 		    (clim3-outline:outline-advance outline)
 		    (clim3-outline:outline-contours outline)))
 	  (let ((loader (clim3-truetype:font-loader instance))
@@ -75,10 +80,11 @@
 		    (loader-contours own))))
     (destructuring-bind (font . code)
 	(ensure-resource
-	 (drawn-glyphs port) (list source char)
+	 (drawn-glyphs port) (list source unit char)
 	 (lambda ()
 	   (let ((font (or (find-if (lambda (font)
 				      (and (eq (source font) source)
+					   (= (units/em font) unit)
 					   (< (length (glyphs font))
 					      *maximum-drawn-glyphs*)))
 				    (drawn-fonts port))

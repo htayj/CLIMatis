@@ -167,7 +167,10 @@
 			    (let ((before (position-if-not
 					   same-p string
 					   :end index :from-end t)))
-			      (if (null before) 0 (1+ before))))
+			      (if (null before)
+				  0
+				  (clim3-characters:next-boundary
+				   string before))))
 		      (cons line (or (position-if-not same-p string
 						      :start index)
 				     (length string)))))))))

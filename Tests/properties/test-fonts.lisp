@@ -252,6 +252,8 @@ list, that is the subroutines. PROGRAMS replace those that are made from the sha
 (defparameter *tall-glyphs*
   '((#x9b31 1000 0 (:box 60 -600 840 1800))
     (#x9f8d 1000 0 (:box 60 -60 840 600))
+    ;; The first font has this one, too.
+    (#x6f22 1000 0 (:box 60 -60 600 600))
     (#xe000 1000 0 (:blob 60 -900 840 3000))
     (#x1f600 1200 0 (:blob 0 -120 1200 1200)))
   "The glyphs of the second test font, the letters of which are too high.")

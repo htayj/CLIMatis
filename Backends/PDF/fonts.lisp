@@ -140,11 +140,11 @@
 ;;;
 ;;; Painting text.
 
-;;; A string consists of runs.  The glyphs of a run are from the same font,
-;;; have the same size, and are on the same line.
+;;; A string consists of runs.  The glyphs of a run are from the same font
+;;; and are on the same line.
 (defstruct (glyph-run (:copier nil) (:conc-name run-))
   ;; An instance of FONT or of DRAWN-FONT.
-  font size
+  font
   ;; Where the first glyph is, relative to the text.
   hpos vpos
   ;; Where the next glyph would be if nothing moved it.
@@ -178,7 +178,8 @@
 ;;; Return a list of runs.  The glyphs are where a port that paints pixels has
 ;;; them, although the width of a glyph is then rounded.
 (defun glyph-runs (port instance text)
-  (let ((runs '())
+  (let ((size (clim3-truetype:pixel-size instance))
+	(runs '())
 	(i 0))
     (clim3-fonts:map-over-glyphs
      (lambda (glyph origin next-pen)
@@ -186,9 +187,6 @@
        (let ((char (char text i))
 	     (hpos (+ origin (clim3-truetype:hshift glyph)))
 	     (vpos (clim3-truetype:vshift glyph))
-	     (size (if (clim3-fonts:foreign-p glyph)
-		       (clim3-truetype:pixel-size glyph)
-		       (clim3-truetype:pixel-size instance)))
 	     (run (first runs)))
 	 (incf i)
 	 (unless (hidden-glyph-p glyph)
@@ -197,9 +195,8 @@
 			   (or (clim3-truetype:composed glyph) char))
 	     (unless (and (not (null run))
 			  (eq font (run-font run))
-			  (= size (run-size run))
 			  (= vpos (run-vpos run)))
-	       (setf run (make-glyph-run :font font :size size
+	       (setf run (make-glyph-run :font font
 					 :hpos hpos :vpos vpos :pen hpos))
 	       (push run runs))
 	     (let ((distance (decimal (/ (* 1000 (- (run-pen run) hpos)) size))))
@@ -229,7 +226,8 @@
 	     (use-ink port ink)
 	     (dolist (run runs)
 	       (emit port "BT /F~d ~a Tf ~a Tm [~{~a~}] TJ ET"
-		     (object (run-font run)) (decimal (run-size run))
+		     (object (run-font run))
+		     (decimal (clim3-truetype:pixel-size instance))
 		     (decimals (list 1 0 0 -1
 				     (+ *hpos* (run-hpos run))
 				     (+ baseline (run-vpos run))))

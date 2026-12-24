@@ -77,6 +77,8 @@ processor.
 | `menus`    | what is lit up, open and chosen, by pointer and keys, against a model; every entry can be reached |
 | `modal`    | nothing behind a modal zone reacts, and drags are cancelled; the answers of `notify-user`; the documentation pane |
 | `text`     | text is measured the way it is painted, and no ink is clipped            |
+| `outlines` | fonts that the test writes, TrueType and CFF, also with random changes, programs and components: no error, no endless loop |
+| `fallback` | characters that the font of a style lacks: measured like painted, whatever was shown before; looked for once; Fontconfig that hangs or fails; accents |
 | `edit`     | the editing core equals a model that is a string and two indices        |
 | `fields`   | text fields against a model, operated by keys, the pointer, the clipboard, text events and updates |
 | `editors`  | the same for text editors, and which zones stay when lines change       |
@@ -95,6 +97,9 @@ The cost `:window` is for properties that open windows. It gives them few trials
 because opening a window takes elapsed time and the time cap only counts CPU time.
 The time that the kernel spends for a thread does not count either, because it depends on how
 much memory the machine has left.
+
+Tests of text with characters that FreeFont lacks are inside `with-test-fonts`, from
+`test-fonts.lisp`. It replaces the fonts of the machine by two that the tests write.
 
 `defects.lisp` contains deliberate defects, each of which must be caught by a
 pinned case in `regressions.lisp`.

@@ -198,6 +198,14 @@
   (let ((painted-codes (painted-codes metrics)))
     (declare (type simple-bit-vector painted-codes)
 	     (type string text))
+    ;; Where the ink of a combining character is depends on what is before it.
+    (when (find-if #'clim3-characters:combining-p text)
+      (map-over-glyphs (lambda (glyph origin pen)
+			 (declare (ignore origin pen))
+			 (include-ink metrics glyph))
+		       (font metrics) text)
+      (return-from text-ink-rows
+	(values (ink-top metrics) (ink-bottom metrics))))
     (loop for char across text
 	  for code = (char-code char)
 	  for small-p = (< code +painted-codes+)

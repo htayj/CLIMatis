@@ -1708,3 +1708,107 @@
       (call-original entry)
       (unless (eq attributes (clim3-framebuffer::attributes entry))
         (setf (clim3-framebuffer::hierarchy entry) nil)))))
+
+(define-planted-defect outlines.curves-are-lines
+    (:suite :clim3.properties.outlines :function clim3-outline::curve-to)
+  (lambda (sink x1 y1 x2 y2 x y)
+    (declare (ignore x1 y1 x2 y2))
+    (clim3-outline::line-to sink x y)))
+
+(define-planted-defect outlines.weight-is-ignored
+    (:suite :clim3.properties.outlines :function clim3-outline::normalized-position)
+  (lambda (fvar avar weight)
+    (declare (ignore weight))
+    (call-original fvar avar 400)))
+
+(define-planted-defect outlines.last-character-stands-for-the-rest
+    (:suite :clim3.properties.outlines :function clim3-outline::mapped-glyph)
+  (lambda (map format code)
+    (max 1 (call-original map format code))))
+
+(define-planted-defect outlines.points-can-be-anywhere
+    (:suite :clim3.properties.outlines :function clim3-outline::note-point)
+  (lambda (sink x y)
+    (setf (clim3-outline::sink-x sink) (* 1d300 x)
+          (clim3-outline::sink-y sink) (* 1d300 y))))
+
+(define-planted-defect fallback.no-other-font-is-used
+    (:suite :clim3.properties.fallback :function clim3-fonts::search-glyph)
+  (constantly nil))
+
+(define-planted-defect fallback.failures-are-forgotten
+    (:suite :clim3.properties.fallback :function clim3-fonts::search-glyph)
+  (lambda (generic face char)
+    (let ((key (list generic face char)))
+      (unless (gethash key clim3-fonts::*found-glyphs*)
+        (remhash key clim3-fonts::*found-glyphs*))
+      (call-original generic face char))))
+
+(define-planted-defect fallback.the-font-used-last-is-preferred
+    (:suite :clim3.properties.fallback :function clim3-fonts::search-glyph)
+  (let ((last nil))
+    (lambda (generic face char)
+      (let ((index (and last (clim3-outline:glyph-index last char))))
+        (if index
+            (list last index)
+            (let ((found (call-original generic face char)))
+              (when found (setf last (first found)))
+              found))))))
+
+(define-planted-defect fallback.high-fonts-keep-their-size
+    (:suite :clim3.properties.fallback :function clim3-fonts::fitting-factor)
+  (constantly 1))
+
+(define-planted-defect fallback.each-character-has-its-own-size
+    (:suite :clim3.properties.fallback :function clim3-truetype:instantiate-foreign-glyph)
+  (lambda (font index outline pixel-size &rest limits)
+    (apply #'call-original font index outline (- pixel-size (/ index 10)) limits)))
+
+(define-planted-defect fallback.accents-take-space
+    (:suite :clim3.properties.fallback :function clim3-fonts::advance)
+  (lambda (font glyph char)
+    (if (clim3-characters:combining-p char)
+        3
+        (call-original font glyph char))))
+
+(define-planted-defect fallback.accents-stay-where-the-font-has-them
+    (:suite :clim3.properties.fallback :function clim3-fonts::mark-shift)
+  (lambda (font mark edges ink advance)
+    (declare (ignore font mark edges ink))
+    (values advance 0)))
+
+(define-planted-defect fallback.fontconfig-has-all-the-time
+    (:suite :clim3.properties.fallback :function clim3-fonts::internal-seconds)
+  (lambda (seconds)
+    (call-original (* 4 seconds))))
+
+(define-planted-defect fallback.old-places-are-remembered
+    (:suite :clim3.properties.fallback :function clim3-fonts::forget-installed-fonts)
+  (lambda ()
+    (setf clim3-fonts::*fontconfig-works-p* t)))
+
+(define-planted-defect damage.accents-are-as-high-as-their-letters
+    (:suite :clim3.properties.damage :function clim3-fonts::text-ink-rows)
+  (lambda (metrics text)
+    (call-original metrics (remove-if #'clim3-characters:combining-p text))))
+
+(define-planted-defect paragraph.lines-begin-with-punctuation
+    (:suite :clim3.properties.paragraph :function clim3-characters::break-between-p)
+  (lambda (before after)
+    (declare (ignore before))
+    (not (clim3-characters:combining-p after))))
+
+(define-planted-defect paragraph.accents-begin-a-line
+    (:suite :clim3.properties.paragraph :function clim3-text::combining-at-p)
+  (constantly nil))
+
+(define-planted-defect edit.accents-are-characters
+    (:suite :clim3.properties.edit :function clim3-characters:next-boundary)
+  (lambda (string index)
+    (declare (ignore string))
+    (1+ index)))
+
+(define-planted-defect pdf.drawn-glyphs-have-no-characters
+    (:suite :clim3.properties.pdf :function clim3-pdf::character-map)
+  (lambda (indices characters &optional (digits 4))
+    (call-original (if (= digits 2) '() indices) characters digits)))
