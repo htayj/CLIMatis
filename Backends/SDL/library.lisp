@@ -50,7 +50,11 @@
     (let ((failures '()))
       (dolist (name (library-candidates))
 	(handler-case
-	    (progn (setf *library* (cffi:load-foreign-library name))
+	    ;; A thread that leaves the loader in the middle keeps its lock,
+	    ;; and then no thread can load anything.
+	    (progn (setf *library*
+			 (sb-sys:without-interrupts
+			   (cffi:load-foreign-library name)))
 		   (return))
 	  (cffi:load-foreign-library-error (condition)
 	    (push (format nil "~a: ~a" name condition) failures))))
@@ -121,6 +125,21 @@
   (window :pointer) (width :pointer) (height :pointer))
 (define-sdl-function sdl-set-window-size "SDL_SetWindowSize" sdl-bool
   (window :pointer) (width :int) (height :int))
+(define-sdl-function sdl-get-window-size-in-pixels "SDL_GetWindowSizeInPixels"
+    sdl-bool
+  (window :pointer) (width :pointer) (height :pointer))
+(define-sdl-function sdl-get-window-flags "SDL_GetWindowFlags" :uint64
+  (window :pointer))
+(define-sdl-function sdl-show-window "SDL_ShowWindow" sdl-bool
+  (window :pointer))
+(define-sdl-function sdl-hide-window "SDL_HideWindow" sdl-bool
+  (window :pointer))
+(define-sdl-function sdl-get-window-properties "SDL_GetWindowProperties" :uint32
+  (window :pointer))
+(define-sdl-function sdl-get-global-properties "SDL_GetGlobalProperties"
+    :uint32)
+(define-sdl-function sdl-get-pointer-property "SDL_GetPointerProperty" :pointer
+  (properties :uint32) (name :string) (default :pointer))
 (define-sdl-function sdl-create-renderer "SDL_CreateRenderer" :pointer
   (window :pointer) (name :pointer))
 (define-sdl-function sdl-get-renderer-name "SDL_GetRendererName" :string

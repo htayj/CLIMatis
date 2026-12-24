@@ -28,7 +28,8 @@
 
 (defmethod clim3-framebuffer:realize-zone-entry
     ((port sdl-port) (entry sdl-zone-entry) width height)
-  (let ((abandoned-p nil))
+  (let ((abandoned-p nil)
+	(presentation (presentation)))
     (unwind-protect
 	 (multiple-value-bind (native width height)
 	     (call-in-driver
@@ -38,7 +39,7 @@
 		(when abandoned-p
 		  (error 'sdl-error :message "the window is not wanted"))
 		(create-native-window driver "CLIM3" width height
-				      entry (clim3-ext:event-queue port)
+				      presentation entry (clim3-ext:event-queue port)
 				      (lambda () (clim3-framebuffer:attended-p port)))))
 	   (setf (native entry) native
 		 (clim3-framebuffer:width entry) width
@@ -61,7 +62,9 @@
       (handler-case
 	  (call-in-driver (lambda (driver) (funcall function driver native)))
 	(sdl-error (condition)
-	  (unless (native-window-lost-p native)
+	  ;; When the process ends, there is no use in saying that the window
+	  ;; could not be destroyed first.
+	  (unless (or (native-window-lost-p native) (exiting-p))
 	    (error condition)))))))
 
 (defmethod clim3-framebuffer:destroy-zone-entry
@@ -123,10 +126,22 @@
   (or (clim3-framebuffer:find-zone-entry port zone)
       (error "The zone ~s is not connected to the port ~s." zone port)))
 
-;;; Return what SDL draws in the window of ZONE.
+;;; The number of seconds to wait until the window system wants the most
+;;; recent pixels.  It never does for a window that nobody can see.
+(defparameter *settling-time* 1)
+
+;;; Return the pixels that the window system was given for the window of
+;;; ZONE.
 (defun read-window-pixels (zone port)
-  (let ((native (native (entry-of zone port))))
-    (call-in-driver (lambda (driver) (read-native-pixels driver native)))))
+  (let ((output (native-window-output (native (entry-of zone port)))))
+    (flet ((ask (function)
+	     (call-in-driver (lambda (driver)
+			       (declare (ignore driver))
+			       (funcall function output)))))
+      (loop repeat (ceiling *settling-time* 1/200)
+	    until (ask #'settled-p)
+	    do (sleep 1/200))
+      (ask #'read-output-pixels))))
 
 (defun resize-window (zone port width height)
   (let ((native (native (entry-of zone port))))
@@ -183,5 +198,6 @@
 	       (cffi:mem-ref event :uint8 37) (if repeat-p 1 0)))
 	((:leave :focus-in :focus-out :exposed :close)
 	 nil))
-      (unless (sdl-push-event event)
+      ;; As in WAKE, this thread must not leave SDL in the middle.
+      (unless (sb-sys:without-interrupts (sdl-push-event event))
 	(sdl-failure "SDL_PushEvent")))))

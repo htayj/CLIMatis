@@ -900,6 +900,48 @@
 (define-regression syntax.quotes-make-a-string.null
   syntax.quotes-make-a-string null nil "none")
 
+(define-regression buffers.last-pixels-win.still-read
+  buffers.last-pixels-win
+  ((:present 0 0) (:frame) (:present 0 0) (:frame) (:present 0 0)))
+
+(define-regression buffers.last-pixels-win.no-frame-yet
+  buffers.last-pixels-win
+  ((:present 0 0) (:present 0 0)))
+
+(define-regression buffers.last-pixels-win.hidden-before-the-frame
+  buffers.last-pixels-win
+  ((:present 0 0) (:hide) (:present 0 0)))
+
+(define-regression buffers.last-pixels-win.shown-again-at-once
+  buffers.last-pixels-win
+  ((:present 0 0) (:frame) (:hide) (:show) (:release 0) (:notice)))
+
+(define-regression buffers.last-pixels-win.many-sizes
+  buffers.last-pixels-win
+  ((:present 0 0)
+   (:resize 1 1) (:present 0 0) (:release 0) (:frame) (:release 0)
+   (:resize 2 2) (:present 0 0) (:release 0) (:frame) (:release 0)
+   (:resize 3 3) (:present 0 0) (:release 0) (:frame) (:release 0)
+   (:resize 4 4) (:present 0 0) (:release 0) (:frame) (:release 0)
+   (:resize 5 5) (:present 0 0) (:release 0) (:frame) (:release 0)
+   (:resize 6 6) (:present 0 0) (:release 0) (:frame) (:release 0)))
+
+(define-regression buffers.last-pixels-win.larger-window
+  buffers.last-pixels-win
+  ((:present 0 0) (:frame) (:resize 7 8)))
+
+(define-regression buffers.last-pixels-win.released-at-once
+  buffers.last-pixels-win
+  ((:present 0 0) (:release 0) (:present 0 0)))
+
+(define-regression buffers.last-pixels-win.larger-before-the-frame
+  buffers.last-pixels-win
+  ((:present 0 0) (:resize 7 8)))
+
+(define-regression sdl.screen-shows-the-last-pixels.smaller-as-soon-as-shown
+  sdl.screen-shows-the-last-pixels
+  ((:hide) (:show) (:resize 80 60)))
+
 (define-regression pdf.paragraphs-have-the-lines-of-the-screen.several-pages
   pdf.paragraphs-have-the-lines-of-the-screen
   ("Wave" "in" "fjord" "Tavern" "50%" "(a)" "Wave" "λx" "<<end>>" "1,234.5" "Wave" "in"
@@ -1016,3 +1058,14 @@
 (define-regression pixels.show-what-the-zone-shows-on-any-color.scrolled
   pixels.show-what-the-zone-shows-on-any-color
   (:pile ((:scroll 1 0 (:brick 2 1 (:image 2 1 1 0))))) 1 1 0)
+
+;;; The compositor is gone before the first window asks it for shared memory.
+(define-regression connection.loss-while-opening-is-survived.at-once
+  connection.loss-while-opening-is-survived 0)
+
+(define-regression connection.loss-while-opening-is-survived.soon
+  connection.loss-while-opening-is-survived 3)
+
+(define-regression figures.zones-are-not-larger-than-the-ink.part-without-area
+  figures.zones-are-not-larger-than-the-ink
+  (:polygon ((44 0) (44 13) (44 1) (0 0))) (1 nil 0 :miter :butt) t)

@@ -60,6 +60,7 @@
    (:file "text")
    (:file "edit")
    (:file "transcript")
+   (:file "buffers")
    (:file "paragraph")
    (:file "pdf")
    (:file "sdl")
