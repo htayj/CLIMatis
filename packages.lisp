@@ -45,6 +45,7 @@
    #:port
    #:make-port
    #:close-requested
+   #:connection-lost
    #:event-loop
    #:call-in-event-loop
    #:connect

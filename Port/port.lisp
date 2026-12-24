@@ -71,6 +71,18 @@
 	     (format stream "The user asked for the window of ~s to be closed."
 		     (clim3:zone condition)))))
 
+;;; This condition is signaled instead when the window is gone because
+;;; the connection to the window system was lost.  A handler can save
+;;; what the user has done, but it can not ask the user anything.  If
+;;; the zone remains connected, the condition is signaled again the next
+;;; time events are handled.
+
+(define-condition clim3:connection-lost (clim3:close-requested)
+  ()
+  (:report (lambda (condition stream)
+	     (format stream "The connection to the window of ~s was lost."
+		     (clim3:zone condition)))))
+
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
 ;;; Generic function CONNECT.

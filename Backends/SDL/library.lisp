@@ -99,6 +99,7 @@
 (define-sdl-function sdl-set-hint "SDL_SetHint" sdl-bool
   (name :string) (value :string))
 (define-sdl-function sdl-init "SDL_Init" sdl-bool (flags :uint32))
+(define-sdl-function sdl-quit "SDL_Quit" :void)
 (define-sdl-function sdl-get-current-video-driver "SDL_GetCurrentVideoDriver"
   :string)
 (define-sdl-function sdl-register-events "SDL_RegisterEvents" :uint32

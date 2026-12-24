@@ -66,19 +66,26 @@
 	     (unless (null native)
 	       (destroy-native-window driver native)))))))))
 
+;;; Have the driver call FUNCTION with itself and the native window of
+;;; ENTRY, unless that window is gone.
+(defun call-with-native-window (function entry)
+  (let ((native (native entry)))
+    (when (and (not (null native)) (native-window-alive-p native))
+      (handler-case
+	  (call-in-driver (lambda (driver) (funcall function driver native)))
+	(sdl-error (condition)
+	  (unless (native-window-lost-p native)
+	    (error condition)))))))
+
 (defmethod clim3-framebuffer:destroy-zone-entry
     ((port sdl-port) (entry sdl-zone-entry))
-  (let ((native (native entry)))
-    (unless (null native)
-      (call-in-driver
-       (lambda (driver) (destroy-native-window driver native))))))
+  (call-with-native-window #'destroy-native-window entry))
 
 (defmethod clim3-framebuffer:present
     ((port sdl-port) (entry sdl-zone-entry) pixel-array)
-  (let ((native (native entry)))
-    (unless (null native)
-      (call-in-driver
-       (lambda (driver) (present-pixels driver native pixel-array))))))
+  (call-with-native-window
+   (lambda (driver native) (present-pixels driver native pixel-array))
+   entry))
 
 (defmethod clim3-ext:standard-key-decoder
     ((port sdl-port) key-code modifiers)
@@ -133,7 +140,16 @@
 	 (destructuring-bind (key modifiers) arguments
 	   (clim3:handle-key-release clim3:*key-handler* key modifiers)))
 	((:close :closed)
-	 (clim3-framebuffer:handle-close-request entry))))))
+	 (clim3-framebuffer:handle-close-request entry))
+	(:lost
+	 (clim3-framebuffer:handle-close-request
+	  entry 'clim3:connection-lost))))))
+
+(defun find-lost-entry (port)
+  (find-if (lambda (entry)
+	     (let ((native (native entry)))
+	       (and (not (null native)) (native-window-lost-p native))))
+	   (clim3-framebuffer:zone-entries port)))
 
 ;;; The number of seconds to spend handling events before the windows
 ;;; are updated.  Events can arrive faster than they are handled, so
@@ -151,7 +167,11 @@
 (defun process-events (port &key (timeout 0))
   (let ((clim3:*port* port)
 	(mailbox (mailbox port))
-	(count 0))
+	(count 0)
+	(lost-entry (find-lost-entry port)))
+    (unless (null lost-entry)
+      (clim3-framebuffer:handle-close-request
+       lost-entry 'clim3:connection-lost))
     (clim3-framebuffer:update-entries port)
     (setf (last-poll port) (get-internal-real-time))
     (let* ((event (mailbox-pop mailbox :timeout timeout))

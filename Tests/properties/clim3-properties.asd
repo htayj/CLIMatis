@@ -31,6 +31,7 @@
    (:file "edit")
    (:file "transcript")
    (:file "sdl")
+   (:file "connection")
    (:file "defects")
    (:file "regressions")
    (:file "self-test"))
