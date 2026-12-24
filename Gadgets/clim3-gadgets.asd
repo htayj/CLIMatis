@@ -1,11 +1,13 @@
 (cl:in-package #:asdf-user)
 
 (defsystem :clim3-gadgets
-  :depends-on (:clim3-zone
+  :depends-on (:alexandria
+	       :clim3-zone
 	       :clim3-input
 	       :clim3-port
 	       :clim3-update
 	       :clim3-presentation
+	       :clim3-command
 	       :clim3-layout
 	       :clim3-text
 	       :clim3-graphics)
@@ -26,4 +28,7 @@
    (:file "slider")
    (:file "choice")
    (:file "list")
+   (:file "transient")
+   (:file "menu")
+   (:file "menu-bar")
    (:file "update")))

@@ -21,6 +21,9 @@
 ;;; focusable, and that is still in the window.  If there is none, no
 ;;; zone has the focus.
 ;;;
+;;; While a layer is open, only the zones in it can have the focus.  What
+;;; had it before gets it back when the layer is closed.
+;;;
 ;;; The gesture :SELECT gives the focus to the zone that it is for.
 
 (defclass clim3:focusable () ())
@@ -91,11 +94,12 @@
     (when (and (not (null zone)) (clim3:focus zone))
       zone)))
 
-(defun clim3:focus-next (root)
-  (focus-successor root (focusable-zones root)))
+;;; Only zones inside CONTAINER are considered.
+(defun clim3:focus-next (root &optional (container root))
+  (focus-successor root (focusable-zones container)))
 
-(defun clim3:focus-previous (root)
-  (focus-successor root (reverse (focusable-zones root))))
+(defun clim3:focus-previous (root &optional (container root))
+  (focus-successor root (reverse (focusable-zones container))))
 
 (defmethod clim3-ext:accepts-press-p ((zone clim3:focusable) event)
   (or (call-next-method) (clim3:event-matches-p event :select)))

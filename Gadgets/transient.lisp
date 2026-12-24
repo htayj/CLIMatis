@@ -1,0 +1,227 @@
+(cl:in-package #:clim3-gadgets)
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Class OVERFLOW-SCROLL.
+;;;
+;;; An overflow scroll is as large as its contents if there is enough room.
+;;; Otherwise, the contents can be scrolled, and there is a strip above and
+;;; below them with an arrow that is there when there is more to see in that
+;;; direction.  A click on a strip scrolls by a page.
+
+(defparameter *strip-height* 12)
+
+(defclass strip (part)
+  ;; -1 for the strip above the contents, and 1 for the other one.
+  ((%direction :initarg :direction :reader direction)))
+
+(defclass overflow-scroll (clim3:vbox)
+  ((%viewport :initarg :viewport :reader viewport)))
+
+(defun overflow-scroll (zone)
+  (let* ((viewport (clim3-ext:fitting-scroll zone))
+	 (before (make-instance 'strip :direction -1))
+	 (after (make-instance 'strip :direction 1))
+	 (scroll (make-instance 'overflow-scroll
+		   :viewport viewport
+		   :children (list before viewport after))))
+    (setf (slot-value before '%gadget) scroll)
+    (setf (slot-value after '%gadget) scroll)
+    scroll))
+
+(defmethod clim3-ext:compute-hsprawl ((zone overflow-scroll))
+  (clim3-ext:map-over-children #'clim3-ext:ensure-hsprawl-valid zone)
+  (setf (clim3-ext:hsprawl zone) (clim3:hsprawl (viewport zone))))
+
+(defmethod clim3-ext:compute-vsprawl ((zone overflow-scroll))
+  (clim3-ext:map-over-children #'clim3-ext:ensure-vsprawl-valid zone)
+  (setf (clim3-ext:vsprawl zone) (clim3:vsprawl (viewport zone))))
+
+(defmethod clim3-ext:compute-vsprawl-for-width ((zone overflow-scroll) width)
+  (clim3-ext:vsprawl-for-width (viewport zone) width))
+
+(defmethod clim3-ext:impose-child-layouts ((zone overflow-scroll))
+  (clim3-ext:map-over-children #'clim3-ext:ensure-hsprawl-valid zone)
+  (destructuring-bind (before viewport after) (clim3:children zone)
+    (let* ((width (clim3:width zone))
+	   (height (clim3:height zone))
+	   (strip-height
+	     (if (or (<= (clim3-sprawl:size
+			  (clim3-ext:vsprawl-for-width viewport width))
+			 height)
+		     (< height (* 4 *strip-height*)))
+		 0
+		 *strip-height*)))
+      (impose-area before 0 0 width strip-height)
+      (impose-area viewport 0 strip-height
+		   width (- height (* 2 strip-height)))
+      (impose-area after 0 (- height strip-height) width strip-height))))
+
+(defun more-to-see-p (strip)
+  (let ((viewport (viewport (gadget strip))))
+    (if (minusp (direction strip))
+	(plusp (clim3-ext:scroll-position viewport :vertical))
+	(< (clim3-ext:scroll-position viewport :vertical)
+	   (clim3-ext:scroll-limit viewport :vertical)))))
+
+(defmethod clim3-ext:appearance ((zone strip))
+  (list (more-to-see-p zone) (gadget-text-color *theme*)))
+
+(defun paint-triangle (points color)
+  (clim3:fill-path (clim3:polygon-path points) color))
+
+(defmethod clim3-ext:paint ((zone strip))
+  (when (more-to-see-p zone)
+    (let ((middle (floor (clim3:width zone) 2))
+	  (top 3)
+	  (bottom (- (clim3:height zone) 3)))
+      (paint-triangle (if (minusp (direction zone))
+			  (list (cons middle top)
+				(cons (+ middle 6) bottom)
+				(cons (- middle 6) bottom))
+			  (list (cons middle bottom)
+				(cons (- middle 6) top)
+				(cons (+ middle 6) top)))
+		      (gadget-text-color *theme*)))))
+
+(defmethod clim3-ext:accepts-press-p ((zone strip) event)
+  (declare (ignore event))
+  t)
+
+(defmethod clim3:handle-event ((zone strip) (event clim3:button-press-event))
+  (clim3:scroll-by-units
+   (viewport (gadget zone)) :vertical :page (direction zone))
+  t)
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Class TRANSIENT-LAYER.
+;;;
+;;; A transient layer shows zones on top of a window for as long as some
+;;; function runs.  No other zone of the port gets any input meanwhile, and
+;;; when the function is done, no matter how, everything is as before.
+;;;
+;;; The user can dismiss the layer with the gesture :ABORT, and if
+;;; PRESS-DISMISSES-P is true, also by pressing a button outside the zones
+;;; and by going to another window.
+
+(defclass transient-layer (clim3-ext:layer clim3:visit)
+  ((%tag :initform (list 'dismissed) :reader tag)
+   ;; True while a call of CALL-WITH-TRANSIENT-LAYER is in progress.
+   (%open-p :initform nil :accessor open-p)
+   (%press-dismisses-p :initform t :initarg :press-dismisses-p
+		       :reader press-dismisses-p)))
+
+;;; Have CALL-WITH-TRANSIENT-LAYER return VALUES.
+(defun leave-layer (layer &rest values)
+  (when (open-p layer)
+    (throw (tag layer) (values-list values))))
+
+(defun dismiss (layer)
+  (leave-layer layer nil))
+
+;;; This is for when it is not known who would be interrupted.
+(defun dismiss-later (layer port)
+  (clim3-ext:post-event port (list :call nil (lambda () (dismiss layer)))))
+
+;;; Call THUNK while LAYER is on top of WINDOW, which is connected to PORT.
+;;; Return what THUNK returns, or NIL if the layer is dismissed or if the
+;;; window is closed.
+(defgeneric call-with-transient-layer (port window layer thunk))
+
+(defmethod call-with-transient-layer (port window layer thunk)
+  (multiple-value-prog1
+      (catch (tag layer)
+	(unwind-protect
+	     (let ((clim3-ext:*input-context* '())
+		   (clim3-ext:*command-table* nil)
+		   (clim3:*key-handler* clim3:*null-key-handler*)
+		   (clim3:*button-handler*
+		     (make-instance 'clim3:null-button-handler)))
+	       (clim3-ext:add-layer window layer)
+	       (setf (open-p layer) t)
+	       (funcall thunk))
+	  (setf (open-p layer) nil)
+	  (clim3-ext:remove-layer window layer)
+	  (loop until (null (clim3:children layer))
+		do (hide-transient-zone
+		    layer (first (clim3:children layer))))))
+    ;; What is done next can take some time.
+    (clim3-ext:update-display port)))
+
+(defclass transient-zone (clim3-ext:floating)
+  ((%scroll :initarg :scroll :reader scroll-of)))
+
+;;; Show ZONE in LAYER, and return the zone that contains it.  The keyword
+;;; arguments are the ones of FLOAT-ZONE.
+(defun show-transient-zone (layer zone &key (anchor '(0 0 0 0)) (side :below))
+  (let* ((scroll (overflow-scroll zone))
+	 (transient (make-instance 'transient-zone
+		      :child (framed scroll
+				     :background (foreground-color *theme*))
+		      :scroll scroll :anchor anchor :side side)))
+    (push transient (clim3:children layer))
+    transient))
+
+;;; Remove TRANSIENT from LAYER, and set the zone in it free.
+(defun hide-transient-zone (layer transient)
+  (clim3-ext:sink-zone layer transient)
+  (setf (clim3:child (viewport (scroll-of transient))) nil))
+
+(defmethod clim3-ext:accepts-press-p ((layer transient-layer) event)
+  (declare (ignore event))
+  t)
+
+;;; The zones in the layer are asked first.
+(defmethod clim3:handle-event ((layer transient-layer) event)
+  (declare (ignore event))
+  t)
+
+(defmethod clim3:handle-event
+    ((layer transient-layer) (event clim3:button-press-event))
+  (when (and (press-dismisses-p layer)
+	     (null (clim3-ext:floating-at-p layer event)))
+    (dismiss layer))
+  t)
+
+(defmethod clim3:handle-event
+    ((layer transient-layer) (event clim3:focus-out-event))
+  (when (press-dismisses-p layer)
+    (dismiss layer))
+  t)
+
+(defmethod clim3:handle-event
+    ((layer transient-layer) (event clim3:key-press-event))
+  (let ((keystroke (clim3:event-keystroke event))
+	(window (clim3-ext:parent layer)))
+    (cond ((clim3:event-matches-p event :abort)
+	   (dismiss layer))
+	  ((equal keystroke '(#\Tab))
+	   (clim3:focus-next window layer))
+	  ((equal keystroke '(#\Tab :shift))
+	   (clim3:focus-previous window layer)))
+    t))
+
+;;; When the window is closed, nobody can answer any more.  The other
+;;; layers were opened later than the last one, so they go away with it.
+(defmethod clim3-ext:note-disconnected ((zone clim3:window) port)
+  (let ((layer (first (last (clim3-ext:layers zone)))))
+    (when (typep layer 'transient-layer)
+      (dismiss-later layer port))))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Where to show something.
+
+;;; Return the window that contains ZONE, or if ZONE is NIL, the one that
+;;; the pointer is in.
+(defun transient-window (zone)
+  (let ((window (if (null zone)
+		    (clim3-ext:pointer-window clim3:*port*)
+		    (clim3-ext:root-zone zone))))
+    (unless (and (typep window 'clim3:window)
+		 (typep (clim3-ext:parent window) 'clim3:port))
+      (error "Nothing can be shown on top of ~s, which is not an instance of ~
+	      CLIM3:WINDOW that is connected to a port."
+	     window))
+    window))

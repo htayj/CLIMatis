@@ -13,7 +13,12 @@
 
 (defclass clim3:window (clim3:wrap)
   ((%title :initform nil :initarg :title :reader clim3:title)
-   (%icon :initform nil :initarg :icon :reader clim3:icon)))
+   (%icon :initform nil :initarg :icon :reader clim3:icon)
+   ;; The most recent one, which is on top, is the first one.
+   (%layers :initform '() :accessor clim3-ext:layers)))
+
+(defmethod clim3-ext:slot-roles append ((zone clim3:window))
+  '((%layers :derived)))
 
 (defmethod (setf clim3:title) (new-title (window clim3:window))
   (check-type new-title (or null string))
@@ -31,5 +36,5 @@
   (setf (clim3:title window) title)
   (setf (clim3:icon window) icon))
 
-(defun clim3:window (&optional child &key title icon)
+(defun clim3:window (child &key title icon)
   (make-instance 'clim3:window :child child :title title :icon icon))

@@ -3,7 +3,11 @@
 (defclass clim3:port ()
   (;; The name that MAKE-PORT was called with.
    (%display-server :initform nil :accessor display-server)
-   (%destroyed-p :initform nil :accessor clim3-ext:destroyed-p)))
+   (%destroyed-p :initform nil :accessor clim3-ext:destroyed-p)
+   ;; The layers that are open, the most recent one first.  Only that one
+   ;; gets input, and no zone of any other window does.  See the class
+   ;; LAYER.
+   (%layers :initform '() :accessor clim3-ext:layers)))
 
 (defparameter clim3:*port* nil)
 
@@ -207,6 +211,14 @@
 
 (defgeneric clim3:disconnect (zone port))
 
+;;; This function is called when ZONE has been disconnected from PORT, no
+;;; matter why.
+(defgeneric clim3-ext:note-disconnected (zone port))
+
+(defmethod clim3-ext:note-disconnected (zone port)
+  (declare (ignore zone port))
+  nil)
+
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
 ;;; Generic function EVENT-LOOP.
@@ -348,6 +360,20 @@
 (defmethod clim3-ext:pointer-position ((port null) zone)
   (declare (ignore zone))
   nil)
+
+;;; Return the root zone of the window that the pointer is in.  If it is in
+;;; none, return the one of the oldest window, or NIL if there is no window.
+
+(defgeneric clim3-ext:pointer-window (port))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Generic function UPDATE-DISPLAY.
+;;;
+;;; Make sure that the windows of PORT show the current state of their
+;;; zones.  The event loop does this by itself.
+
+(defgeneric clim3-ext:update-display (port))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;

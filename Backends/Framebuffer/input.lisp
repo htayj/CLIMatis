@@ -25,6 +25,29 @@
   (and (member entry (zone-entries (port entry)) :test #'eq)
        (eq (clim3-ext:root-zone zone) (zone entry))))
 
+;;; Return the most recent layer, or NIL if there is none, and as a second
+;;; value true if ENTRY gets no input because that layer is in some other
+;;; window.
+(defun input-layer (entry)
+  (let ((layer (first (clim3-ext:layers (port entry)))))
+    (cond ((null layer)
+	   (values nil nil))
+	  ((eq (clim3-ext:parent layer) (zone entry))
+	   (values layer nil))
+	  (t
+	   (values nil t)))))
+
+(defun inside-p (container zone)
+  (loop for ancestor = zone then (clim3-ext:parent ancestor)
+	while (clim3:zone-p ancestor)
+	  thereis (eq ancestor container)))
+
+;;; Return true if ZONE, which is in the hierarchy of ENTRY, can get input.
+(defun reachable-p (entry zone)
+  (multiple-value-bind (layer blocked-p) (input-layer entry)
+    (and (not blocked-p)
+	 (or (null layer) (inside-p layer zone)))))
+
 ;;; Offer EVENT to each one of ZONES until one of them accepts it.
 ;;; Return that zone, or NIL if there is none.  A zone that has been
 ;;; removed by one that was asked before it is not asked.
@@ -57,7 +80,8 @@
 	do ;; A zone that is in a part of the hierarchy that is
 	   ;; temporarily detached keeps its client, so we must check
 	   ;; that it is still in this hierarchy.
-	   (when (eq (clim3-ext:root-zone zone) (zone entry))
+	   (when (and (eq (clim3-ext:root-zone zone) (zone entry))
+		      (reachable-p entry zone))
 	     (clim3-ext:with-scale-of (zone)
 	       (multiple-value-call (clim3:handler zone)
 		 zone (unit-position zone hplace vplace))))))
@@ -71,37 +95,84 @@
 	while (clim3:zone-p parent)
 	  collect parent))
 
-(defun set-focus (entry zone)
-  (let ((previous (focused-zone entry)))
-    (unless (eq zone previous)
-      (unless (null previous)
-	(setf (focused-zone entry) nil)
-	(clim3-ext:with-scale-of (previous)
-	  (clim3:focus-lost previous)))
-      ;; FOCUS-LOST can give the focus to some zone, or remove ZONE.
-      (when (and (not (null zone))
-		 (null (focused-zone entry))
-		 (attached-p entry zone))
-	(setf (focus-ancestors entry) (ancestors zone))
-	(setf (focused-zone entry) zone)
-	(clim3-ext:with-scale-of (zone)
-	  (clim3:focus-gained zone))))))
+(defun lose-focus (entry)
+  (let ((zone (shiftf (focused-zone entry) nil)))
+    (unless (null zone)
+      (clim3-ext:with-scale-of (zone)
+	(clim3:focus-lost zone)))))
 
-;;; If the zone that has the focus has been removed, find another one.
-;;; Return true if that was the case.
-(defun refresh-focus (entry)
-  (let ((zone (focused-zone entry)))
-    (cond ((null zone)
-	   nil)
-	  ((attached-p entry zone)
-	   (setf (focus-ancestors entry) (ancestors zone))
+(defun gain-focus (entry zone)
+  (setf (focus-ancestors entry) (ancestors zone))
+  (setf (focused-zone entry) zone)
+  (clim3-ext:with-scale-of (zone)
+    (clim3:focus-gained zone)))
+
+(defun set-focus (entry zone)
+  (unless (eq zone (focused-zone entry))
+    (lose-focus entry)
+    ;; FOCUS-LOST can give the focus to some zone, or remove ZONE.
+    (when (and (not (null zone))
+	       (null (focused-zone entry))
+	       (attached-p entry zone))
+      (gain-focus entry zone))))
+
+(defun next-focused-zone (entry ancestors)
+  (find-if (lambda (ancestor)
+	     (and (typep ancestor 'clim3:focusable)
+		  (attached-p entry ancestor)))
+	   ancestors))
+
+;;; If a zone that is to get the focus back has been removed, find another
+;;; one.
+(defun refresh-suspended-focuses (entry)
+  (loop for suspended in (suspended-focuses entry)
+	do (destructuring-bind (layer zone ancestors) suspended
+	     (declare (ignore layer))
+	     (unless (null zone)
+	       (unless (attached-p entry zone)
+		 (setf zone (next-focused-zone entry ancestors)))
+	       (setf (second suspended) zone
+		     (third suspended)
+		     (if (null zone) '() (ancestors zone)))))))
+
+;;; If a layer has been opened or closed since the last time, move the
+;;; focus, and return true.  The zone that gets it back is not asked.
+(defun refresh-focus-layer (entry)
+  (multiple-value-bind (layer blocked-p) (input-layer entry)
+    (cond ((or blocked-p (eq layer (focus-layer entry)))
 	   nil)
 	  (t
-	   (set-focus entry
-		      (find-if (lambda (ancestor)
-				 (and (typep ancestor 'clim3:focusable)
-				      (attached-p entry ancestor)))
-			       (focus-ancestors entry)))
+	   (push (list (focus-layer entry)
+		       (focused-zone entry) (focus-ancestors entry))
+		 (suspended-focuses entry))
+	   (refresh-suspended-focuses entry)
+	   (let ((zone (second (assoc layer (suspended-focuses entry)))))
+	     (setf (focus-layer entry) layer)
+	     (setf (suspended-focuses entry)
+		   (remove-if (lambda (suspended)
+				(let ((other (first suspended)))
+				  (or (eq other layer)
+				      (not (or (null other)
+					       (attached-p entry other))))))
+			      (suspended-focuses entry)))
+	     (lose-focus entry)
+	     (unless (or (null zone) (not (null (focused-zone entry))))
+	       (gain-focus entry zone)))
+	   t))))
+
+;;; If the zone that has the focus has been removed, find another one.
+;;; Return true if the focus has moved.
+(defun refresh-focus (entry)
+  (refresh-suspended-focuses entry)
+  (let ((changed-p (refresh-focus-layer entry))
+	(zone (focused-zone entry)))
+    (cond ((null zone)
+	   changed-p)
+	  ((attached-p entry zone)
+	   (setf (focus-ancestors entry) (ancestors zone))
+	   changed-p)
+	  (t
+	   (set-focus entry (next-focused-zone entry (focus-ancestors entry)))
 	   t))))
 
 (defmethod clim3-ext:focused-zone ((port framebuffer-port) root)
@@ -111,12 +182,24 @@
 	zone
 	nil)))
 
+;;; A zone behind a layer gets the focus when the layer is closed.
 (defmethod (setf clim3-ext:focused-zone)
     (zone (port framebuffer-port) root)
   (let ((entry (find-zone-entry port root)))
     (unless (null entry)
       (refresh-focus entry)
-      (set-focus entry zone)))
+      (let ((suspended
+	      (if (or (null zone) (null (focus-layer entry))
+		      (inside-p (focus-layer entry) zone))
+		  nil
+		  (find-if (lambda (suspended)
+			     (or (null (first suspended))
+				 (inside-p (first suspended) zone)))
+			   (suspended-focuses entry)))))
+	(if (null suspended)
+	    (set-focus entry zone)
+	    (setf (second suspended) zone
+		  (third suspended) (ancestors zone))))))
   zone)
 
 ;;; Return the zones that keys are for.
@@ -124,7 +207,7 @@
   (refresh-focus entry)
   (let ((zone (focused-zone entry)))
     (if (null zone)
-	(list (zone entry))
+	(list (or (input-layer entry) (zone entry)))
 	(cons zone (ancestors zone)))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -169,7 +252,8 @@
   (let ((capture (capture entry)))
     (when (and (not (null capture))
 	       (or (over-p capture)
-		   (not (attached-p entry (zone capture)))))
+		   (not (attached-p entry (zone capture)))
+		   (not (reachable-p entry (zone capture)))))
       (end-capture entry))))
 
 (defmethod clim3:release-capture ((port framebuffer-port))
@@ -200,6 +284,12 @@
 			 (scale-place hpos (window-scale entry))
 			 (scale-place vpos (window-scale entry)))))))
 
+(defmethod clim3-ext:pointer-window ((port framebuffer-port))
+  (let* ((entries (zone-entries port))
+	 (entry (or (find-if #'pointer-position entries)
+		    (first (last entries)))))
+    (if (null entry) nil (zone entry))))
+
 ;;; Offer the press EVENT to each one of ZONES until one of them accepts
 ;;; it, and let that zone have the pointer.  A zone that no longer has
 ;;; the pointer after it was asked, for instance because it gave the
@@ -225,11 +315,11 @@
 ;;; The zones that the pointer is in.
 
 ;;; Return the zones of the path at the position of the pointer,
-;;; innermost zone first.
+;;; innermost zone first.  A layer covers everything below it.
 (defun path-at-pointer (entry)
   (let ((position (pointer-position entry))
 	(path '()))
-    (unless (null position)
+    (unless (or (null position) (nth-value 1 (input-layer entry)))
       (clim3-ext:map-over-zones-at-position
        (lambda (zone hpos vpos)
 	 (declare (ignore hpos vpos))
@@ -385,6 +475,10 @@
     (cond ((not (null captured))
 	   (tell-client (capture entry) event)
 	   t)
+	  ((nth-value 1 (input-layer entry))
+	   (when (typep event 'clim3:button-press-event)
+	     (clim3:handle-event (first (clim3-ext:layers (port entry))) event))
+	   t)
 	  ((typep event 'clim3:button-press-event)
 	   (offer-press entry (path-at-pointer entry) event))
 	  (t
@@ -511,6 +605,7 @@
 ;;; application.  Return true if one of them accepted it.
 (defun offer-key-event (entry event)
   (or (abort-capture entry event)
+      (nth-value 1 (input-layer entry))
       (not (null (offer-event entry (focus-path entry) event)))
       (not (null (handle-tab entry event)))
       (and (boundp 'clim3:*application*)

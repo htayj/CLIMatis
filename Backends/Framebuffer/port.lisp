@@ -53,6 +53,11 @@
    ;; that contained it when it was last seen, innermost zone first.
    (%focused-zone :initform nil :accessor focused-zone)
    (%focus-ancestors :initform '() :accessor focus-ancestors)
+   ;; The layer that the focus is in, or NIL if it is in no layer, and a
+   ;; list of elements of the form (LAYER ZONE ANCESTORS) that say where it
+   ;; is when some other layer is closed.
+   (%focus-layer :initform nil :accessor focus-layer)
+   (%suspended-focuses :initform '() :accessor suspended-focuses)
    ;; Either NIL, or the CAPTURE that is in effect or whose zone has yet
    ;; to be told that it is over.
    (%capture :initform nil :accessor capture)
@@ -295,6 +300,9 @@
 	do (when (member entry (zone-entries port) :test #'eq)
 	     (update-entry entry :force force))))
 
+(defmethod clim3-ext:update-display ((port framebuffer-port))
+  (update-entries port))
+
 (defmethod clim3-ext:repaint ((port framebuffer-port))
   (update-entries port :force t))
 
@@ -363,7 +371,9 @@
       (unwind-protect (end-capture entry)
 	(unwind-protect (leave-every-zone entry)
 	  (unwind-protect (unhighlight entry)
-	    (set-focus entry nil))))))
+	    (unwind-protect (set-focus entry nil)
+	      (setf (suspended-focuses entry) '())
+	      (clim3-ext:note-disconnected zone port)))))))
   zone)
 
 ;;; The backend calls this function when the user asks for the window
