@@ -3,7 +3,11 @@
 (defclass clim3:port ()
   (;; The name that MAKE-PORT was called with.
    (%display-server :initform nil :accessor display-server)
-   (%destroyed-p :initform nil :accessor clim3-ext:destroyed-p)))
+   (%destroyed-p :initform nil :accessor clim3-ext:destroyed-p)
+   ;; The layers that are open, the most recent one first.  Only that one
+   ;; gets input, and no zone of any other window does.  See the class
+   ;; LAYER.
+   (%layers :initform '() :accessor clim3-ext:layers)))
 
 (defparameter clim3:*port* nil)
 
@@ -140,7 +144,9 @@
 ;;; This condition is signaled, by means of SIGNAL, in the thread that
 ;;; runs the event loop when the user asks for the window of a root
 ;;; zone to be closed.  If no handler transfers control, the zone is
-;;; disconnected and the ABORT restart is invoked.
+;;; disconnected and the ABORT restart is invoked.  A handler can invoke
+;;; the CONTINUE restart, and then the event loop goes on and the window
+;;; stays open, unless the handler has disconnected the zone.
 
 (define-condition clim3:close-requested ()
   ((%zone :initarg :zone :reader clim3:zone)
@@ -163,6 +169,30 @@
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
+;;; Generic functions TITLE and ICON.
+;;;
+;;; Return what the window system is to show for the root zone WINDOW, or
+;;; NIL.  See the class WINDOW.  The port asks each time that it updates
+;;; the display.
+
+(defgeneric clim3:title (window))
+
+(defmethod clim3:title (window)
+  (declare (ignore window))
+  nil)
+
+(defgeneric (setf clim3:title) (new-title window))
+
+(defgeneric clim3:icon (window))
+
+(defmethod clim3:icon (window)
+  (declare (ignore window))
+  nil)
+
+(defgeneric (setf clim3:icon) (new-icon window))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
 ;;; Generic function CONNECT.
 ;;;
 ;;; Take a zone and a port and connect the zone to the port. 
@@ -180,6 +210,14 @@
 ;;; Do nothing if the zone is not connected to this port.
 
 (defgeneric clim3:disconnect (zone port))
+
+;;; This function is called when ZONE has been disconnected from PORT, no
+;;; matter why.
+(defgeneric clim3-ext:note-disconnected (zone port))
+
+(defmethod clim3-ext:note-disconnected (zone port)
+  (declare (ignore zone port))
+  nil)
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -363,6 +401,24 @@
 (defmethod clim3-ext:pointer-position ((port null) zone)
   (declare (ignore zone))
   nil)
+
+;;; Return a list of the buttons that are down in the window with the root
+;;; zone ROOT.
+(defgeneric clim3-ext:pressed-buttons (port root))
+
+;;; Return the root zone of the window that the pointer is in.  If it is in
+;;; none, return the one of the oldest window, or NIL if there is no window.
+
+(defgeneric clim3-ext:pointer-window (port))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Generic function UPDATE-DISPLAY.
+;;;
+;;; Make sure that the windows of PORT show the current state of their
+;;; zones.  The event loop does this by itself.
+
+(defgeneric clim3-ext:update-display (port))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;

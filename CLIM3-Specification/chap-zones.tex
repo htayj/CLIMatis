@@ -426,6 +426,39 @@ the desired color.
 
 \Defun {wrap} {\optional child}
 
+\subsection{Window}
+\label{sec-zones-window}
+
+\Defclass {window}
+
+A subclass of \code{wrap} for the root zone of a window.  It has a title and an
+icon, and menus and modal zones can be shown on top of its child.  See
+\refSec{sec-gadgets-menus} and \refSec{sec-command-loop-modal}.
+
+\Defun {window} {child \key title icon}
+
+Return a window with the child \code{child}.
+
+\Defgeneric {title} {window}
+
+Return the title of the root zone \code{window}.  It is a
+string or \code{nil}, which stands for a title that the backend chooses.  For a
+zone that is not an instance of \code{window}, it is \code{nil}.
+
+\Defgeneric {(setf title)} {new-title window}
+
+Change the title.  The string is copied.
+
+\Defgeneric {icon} {window}
+
+Return the icon, which is a two-dimensional array with the element type
+\code{(unsigned-byte 32)} as for \code{image}, or \code{nil}.
+
+\Defgeneric {(setf icon)} {new-icon window}
+
+Change the icon.  The array is copied.  A backend without icons ignores it.  On
+SDL, an icon stays when it is replaced by \code{nil}.
+
 \subsection{Hsnug and vsnug}
 \label{sec-zones-layout-snug}
 
@@ -731,6 +764,13 @@ must be between $0$ and $N$, where $N$ is the number of children in
 Return the child zone at \code{position} in \code{tree}.  The value
 of \code{position} must be between $0$ and $N-1$, where $N$ is the
 number of children in \code{tree}.
+
+\Defun {zone-index} {zone}
+
+Return the position of \code{zone} in the innermost tree that contains it.
+\code{find-zone} returns \code{zone} for this position.  This takes a time
+proportional to the logarithm of the number of zones.  An error is signaled if
+\code{zone} is not in a tree.
 
 \Defgeneric {delete-zone} {tree position}
 

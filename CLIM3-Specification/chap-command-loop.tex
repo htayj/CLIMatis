@@ -115,9 +115,9 @@ of \code{standard-key-processor}.
 
 \Defun {run-application} {application \key port new-process}
 
-Call \code{make-application-window}, connect the zone that it returns
-to \code{port}, and run the command loop until the application exits.\mfigAppLifecycleKeys{}
-Then disconnect the zone, destroy the port if \code{run-application}
+Call \code{make-application-window}, open the main window on \code{port},
+and run the command loop until the application exits.\mfigAppLifecycleKeys{}
+Then close all its windows, destroy the port if \code{run-application}
 created it, and return \code{nil}.  If \code{port} is \code{nil}, a
 port is made by calling \code{make-port} with the argument
 \code{:default}.  An error is signaled if the application is already
@@ -129,8 +129,8 @@ During the call, \code{*application*}, \code{*port*},
 are bound.  A \cl{} \code{cl:abort} restart abandons the current
 iteration of the command loop.
 
-When \code{connection-lost} is signaled for a window of the
-application, \code{exit-application} is called once, and
+When \code{connection-lost} is signaled for an application window or
+its port is destroyed during the command loop, \code{exit-application} is called once, and
 \code{run-application} then returns even if \code{exit-application}
 returns normally.  If the connection is lost while the window is being
 opened, \code{run-application} can signal an error instead.
@@ -147,14 +147,39 @@ Return a new root zone for the application.  Each application class
 must supply a method on this generic function.  It is called with the
 variables above already bound.
 
+If \code{make-application-window} returns an instance of \code{window}, then it
+is the main window.  Otherwise the main window is a new instance of
+\code{window} with the zone as its child.
+
+\Defun {open-window} {application zone}
+
+Open another window of \code{application}, which must be running, and return
+it.  Use \code{zone} itself if it is a \code{window}, otherwise wrap it
+in one.  An error is signaled if that window is already open in the
+application.
+
+\Defun {close-window} {application window}
+
+Close \code{window}.  It can be opened again later.  Do nothing if it is not an
+open window of \code{application}.  For the main window, this is the same as
+\code{exit-application}.
+
+\Defgeneric {window-close-requested} {application window}
+
+This function is called when the user asks for \code{window} to be closed, with
+\code{*application*} bound to \code{application}.  The default method calls
+\code{close-window}.  A method that returns without closing the window refuses.
+When the main window is concerned, the command that is being acquired or
+executed is abandoned first.  For another window the event loop posts
+the request for later handling without abandoning the command.
+
 \Defgeneric {exit-application} {application}
 
 Make the call to \code{run-application} for \code{application} return.
 This function can be called at any time during that call and in the
-same thread, for instance while an argument is being acquired.  It is
-also called when the user asks for the window of the application to be
-closed; the current iteration of the command loop has then been
-abandoned.
+same thread, for instance while an argument is being acquired.  The
+default method of \code{window-close-requested} calls it indirectly
+for the main window.
 
 A method that returns without calling the next method prevents the
 application from exiting.
@@ -183,8 +208,8 @@ and a form that generates its child from the application data.
 \Defgeneric {key-processor} {application view input-context}
 
 Return the key processor to use for the application, the view, and the
-input context.  \code{run-application} arranges for this function to
-be called for each keystroke.  The method for
+input context.  The application key handler calls this function for
+each decoded keystroke that reaches it.  The method for
 \code{standard-application} returns the key processor of the
 application.
 
@@ -259,6 +284,12 @@ if it is the beginning of a longer sequence that stands for an action,
 or \code{nil}.  A sequence of an inherited table is ignored if it is
 equal to a sequence of a nearer table, or if one of them is the
 beginning of the other.
+
+\Defgeneric {action-keystrokes} {command-table action}
+
+Return the shortest sequence of keystrokes for which \code{lookup-keystrokes}
+returns \code{action}, or \code{nil} if there is none.  The default method
+returns \code{nil}.
 
 \Defgeneric {command-table-menu} {command-table}
 
@@ -339,6 +370,39 @@ in the event loop of \code{*port*}.  It skips inactive commands.
 A command without parameters that abandons the current iteration of
 the command loop.  The symbol \code{abort} is shadowed in the
 \code{clim3} package.
+
+\section{Modal zones}
+\label{sec-command-loop-modal}
+
+While a modal zone is shown, no other zone in any window of the port gets input.
+This includes the wheel, the keys, the focus, highlighting, and callbacks of
+gadgets.  A drag that is in progress is given up before the zone is shown.
+Timers and functions that other threads have posted go on.
+
+\Defmacro {with-modal-zone} {(zone \key window title) \body body}
+
+Execute \code{body} while \code{zone} is shown in the center of \code{window},
+and return the values of \code{body}.  \code{window} is an instance of
+\code{window} or a zone inside one.  By default, it is the window that the
+pointer is in, or the oldest one of the port.  \code{title} is a string that is
+shown above \code{zone}, or \code{nil}.  If \code{zone} is larger than the
+window, it can be scrolled.
+
+At the start of \code{body}, nothing is asked for, there is no command table,
+and keys and buttons that no zone accepts do nothing.  \code{body} can establish
+input contexts, and it typically calls \code{event-loop}.  An unhandled
+\code{:abort} or dismissal on disconnection returns \code{nil}.
+The zone is removed no matter how \code{body} is left, and the focus goes back
+to the zone that had it.  Modal zones can be nested.
+
+\Defun {notify-user} {message \key (choices '(("OK" . t))) title window}
+
+Show \code{message}, a string or a zone, and a button for each one of
+\code{choices} in a modal zone.  Supply a nonempty list of pairs of a
+string label and a value.  Return the chosen value, or \code{nil} on
+dismissal.  Return presses the focused button.  If no zone handles
+Return, it selects the first choice.  A frame marks the corresponding
+button.  The first choice should be harmless.
 
 \section{The standard key processor}
 

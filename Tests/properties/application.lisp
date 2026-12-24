@@ -82,7 +82,8 @@
       (:exit (clim3:exit-application (selected-application index)))
       (:close (clim3-framebuffer:handle-close-request
                (clim3-framebuffer:find-zone-entry
-                clim3:*port* (nested-window (selected-application index))))))))
+                clim3:*port* (clim3-ext:root-zone
+                              (nested-window (selected-application index)))))))))
 
 (defun expected-application-log (operations vetoes)
   "The log, the number of windows that were opened, and true if the outermost

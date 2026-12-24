@@ -242,6 +242,7 @@
     (:transcript clim3-demo-transcript:transcript)
     (:events clim3-demo-events:events)
     (:gadgets clim3-demo-gadgets:gadgets)
+    (:menus clim3-demo-menus:menus)
     (:fields clim3-demo-fields:fields)
     (:presentations clim3-demo-presentations:presentations)
     (:calculator clim3-demo-calculator:calculator)

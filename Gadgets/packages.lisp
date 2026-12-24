@@ -41,5 +41,9 @@
    #:slider-parts
    #:selected-p #:selection-mark
    #:text
+   #:transient-layer #:call-with-transient-layer #:transient-window
+   #:show-transient-zone #:hide-transient-zone
+   #:leave-layer #:dismiss
+   #:menu-bar #:command-menu #:command-table-items #:keystroke-text
    ))
 

@@ -81,6 +81,21 @@ they are not given explicitly.
 
 The opacity of the background color on top of a gadget that is not active.
 
+\Definitarg {:field-color}
+
+The color behind text that the user can edit.
+
+\Definitarg {:read-only-color}
+
+The color behind text that the user can only select and copy.
+
+\Definitarg {:prompt-color}
+
+\Definitarg {:error-color}
+
+The color of a prompt, and the color that marks something that the user has to
+correct.
+
 \Definitarg {:selection-color}
 
 The color behind what is selected, or behind what a click would act on.
@@ -95,6 +110,14 @@ The names of the classes to instantiate for a slider, and for the marks of
 check boxes and radio boxes.
 
 \Defgeneric {clim3-gadgets:disabled-opacity} {theme}
+
+\Defgeneric {clim3-gadgets:field-color} {theme}
+
+\Defgeneric {clim3-gadgets:read-only-color} {theme}
+
+\Defgeneric {clim3-gadgets:prompt-color} {theme}
+
+\Defgeneric {clim3-gadgets:error-color} {theme}
 
 \Defgeneric {clim3-gadgets:selection-color} {theme}
 
@@ -285,11 +308,27 @@ An action gadget performs an action in one of the forms described in
 \subsection{Button}
 
 A \code{button} is an action gadget that looks like a raised area
-with a label in the middle.\mfigButtonButcon{}  The label can be any zone.
+with a label in the middle.\mfigButtonButcon[-7cm]{}  The label can be any zone.
 The pointed button is highlighted.  A \code{:select} press arms a
 sensitive button.  Releasing inside it while still active performs
 the action.  Losing capture
 disarms the button.
+
+The keys Space and Return press a button that has the focus, once each time
+the key goes down.
+
+A click on a button leaves the focus where it is, so that a button can operate
+on the text field in which the user is typing.  A client that wants a click to
+give a button the focus makes a subclass, with a method on
+\code{clim3-ext:press-gives-focus-p} that returns \emph{true} for the gesture
+\code{:select}:
+
+\begin{verbatim}
+(defmethod clim3-ext:press-gives-focus-p
+    ((zone my-button) event)
+  (and (clim3:event-matches-p event :select)
+       (clim3:accepts-focus-p zone)))
+\end{verbatim}
 
 \Defclass {clim3-gadgets:button}
 
@@ -417,8 +456,166 @@ action restores the value from before the drag.  Otherwise it restores
 the last value set by the client during the drag, or the value from
 before the drag if none was set.
 If the value changes, it calls \code{value-dragged} with the restored
-value.  If the slider is inactive or no longer in the window when the
-drag ends, it restores the client value without notification.
+value.
+If the slider has become inactive when the drag ends, the value is restored in
+the same way, and \code{value-dragged} is called if it changes.  If the slider
+is no longer in the window, or if its \code{on-drag} action is not available,
+it restores the client value without notification.
+
+\section{Text fields and text editors}
+\label{sec-gadgets-text}
+
+\Defclass {clim3-gadgets:text-control}
+
+The superclass of \code{text-field} and \code{text-editor}, and a subclass of
+\code{value-gadget}.  The value is a string.  \code{value-changed} is called
+each time the user has changed the string, and not otherwise.
+
+Changing the value is undoable.  A correction in the change callback
+or the next update joins the user's step, except after undo or redo.
+The caret stays on the same line and in the same column as far as
+possible.  A caret at the end follows the end, except in an initially
+empty multiline editor.  The value \code{nil} stands for the empty string.
+
+If the value supplied to \code{update} matches the last value given by
+or reported to the client, then the text, the caret, the selection, the scroll
+position, the history, and a text that is being composed stay as they are.
+Another value is set as described above.
+
+\Definitarg {:editable-p}
+
+If this is \emph{false}, the user can select and copy the text, but not modify
+it.  The default is \emph{true}.
+
+\Definitarg {:prompt}
+
+A string that is shown while there is no text, or \code{nil}.
+
+\Definitarg {:text-style}
+
+The style of the text.  The default is \code{nil}, which stands for the style
+of the theme.
+
+\Definitarg {:edit-table}
+
+The edit table that maps keystrokes to edit commands.
+
+\Definitarg {:wrong-range}
+
+A \code{cons} of the indices of the start and the end of a part of the value
+that is wrong, or \code{nil}.\mfigDemoFields{}  The part is underlined, and the frame has the
+error color.  If the part is empty, a short line shows where something is
+missing.
+
+\Defgeneric {clim3-gadgets:editable-p} {control}
+
+\Defgeneric {clim3-gadgets:prompt} {control}
+
+\Defgeneric {clim3-gadgets:edit-table} {control}
+
+\Defgeneric {clim3-gadgets:wrong-range} {control}
+
+These functions can be used with \code{setf}.  The wrong range follows the
+characters when the text is modified, until it is set again.
+
+\Defun {clim3-gadgets:selected-text} {control}
+
+Return the selected text, or \code{nil} if there is none.
+
+\Defclass {clim3-gadgets:text-field}
+
+\Defun {clim3-gadgets:text-field} {\key (value "") prompt (columns 20)
+  hidden-p \newline (editable-p t) (enabled-p t) text-style wrong-range
+  \newline (edit-table *text-field-table*) on-change on-activate}
+
+A text field shows one line.  Its natural width is that of \code{columns}
+characters.  While it has the focus, the text is scrolled so that the caret is
+visible.  Otherwise the start of the text is visible.
+
+The value has no newlines.  When a text with several lines is pasted, newlines
+at the ends are dropped, and those in between become one space.
+
+If \code{hidden-p} is \emph{true}, a dot is shown for each character.  Then
+the text can be selected and deleted, but copying and cutting do nothing, and
+what is deleted can not be yanked elsewhere.  Commands on words operate on the
+line, because they would tell where the words are.
+
+\Defgeneric {clim3-gadgets:hidden-p} {control}
+
+\Defgeneric {clim3-gadgets:on-activate} {field}
+
+Return the masking flag and the activation action, respectively.  Both
+can be set with \code{setf} on a field.  An editor is never hidden.
+
+\Defgeneric {clim3-gadgets:activated} {control value}
+
+Called when the user presses Return.  The method on \code{text-field} performs
+the \code{on-activate} action.  If there is none, the field does not handle the
+key.
+
+\Defvar {clim3-gadgets:*text-field-table*}
+
+The default edit table of text fields.  It inherits from
+\code{clim3-edit:*standard-edit-table*}, and it leaves Up and Down to other
+zones.
+
+\Defclass {clim3-gadgets:text-editor}
+
+\Defun {clim3-gadgets:text-editor} {\key (value "") prompt (columns 40)
+  (rows 10) \newline (editable-p t) (enabled-p t) text-style wrong-range
+  \newline (edit-table *text-editor-table*) on-change}
+
+A text editor shows several lines in a scroller.  Its natural size is that of
+\code{rows} lines of \code{columns} characters.  Lines are not divided.  When
+the user operates the editor, the view moves so that the caret is visible.  A
+caret that moves vertically returns to the horizontal position that it had at
+first.
+
+When the size or the scale of the view changes, a caret that was at least
+partly visible is still visible afterwards.  If the user had scrolled away from
+it, then the view stays where it is, as far as the size of the text allows.
+
+Tab moves the focus, as in other gadgets.
+
+\Defvar {clim3-gadgets:*text-editor-table*}
+
+The default edit table of text editors.  It binds Page Up and Page Down to the
+following commands.
+
+\Defun {clim3-gadgets:next-page} {buffer \optional (count 1)}
+
+\Defun {clim3-gadgets:previous-page} {buffer \optional (count 1)}
+
+Edit commands that move the caret and the view by a page.  Outside an editor
+they signal the edit event \code{:not-handled}.
+
+\subsection{Selecting}
+
+A press moves the caret, and a drag selects.  A double click selects a word, a
+triple click the entire line, and dragging after that extends the selection by
+words or lines.  While the pointer is outside, the text scrolls.  The gesture
+\code{:extend-selection}, which is a press of button 1 with the shift key,
+moves the end of the selection.
+
+With the shift key, a keystroke that moves the caret extends the selection,
+unless the keystroke with the shift key is bound itself.  After the command
+\code{set-mark}, every motion extends it, until the gesture \code{:abort}.
+
+What is typed, pasted, or composed takes the place of the selection.  The
+gestures \code{:copy}, \code{:cut}, and \code{:paste} use the clipboard of the
+port.  The kill ring is separate from it.  Pasting an empty text does nothing.
+
+The selection is paler while the control does not have the focus.
+
+\subsection{Caret and composed text}
+
+The caret blinks while the control has the focus and its window has the
+keyboard, and it stays visible for a while after each operation.  Otherwise
+there is no timer.  In a window without the keyboard the caret does not blink.
+
+A text that is being composed is shown underlined at the caret.  It is not
+part of the value.  It is dropped when anything else happens to the text or to
+the caret.
 
 \section{Scrollbars}
 \label{sec-gadgets-scrollbars}
@@ -462,7 +659,7 @@ Return the scroll zone.
 
 The functions in this section construct visible outlines, framed
 panels, shadows, and labelled zones using the outline properties of
-\code{clim3-gadgets:*theme*} \seesec{sec-gadgets-themes}.\mfigBordersLabels{}
+\code{clim3-gadgets:*theme*} \seesec{sec-gadgets-themes}.\mfigBordersLabels[-4cm]{}
 
 \Defclass {clim3-gadgets:outline}
 
@@ -510,6 +707,91 @@ then \code{align} is one of \code{:left} (the default),
 natural size while extra space along \code{side} goes to \code{zone},
 and the cross-axis sprawls are combined using
 \code{clim3-sprawl:combine-by-maximum}.
+
+\section{Menus}
+\label{sec-gadgets-menus}
+
+A menu stays inside its window, above the ordinary content.\mfigDemoMenus[-3cm]{}  It is moved, or shown on the other side of what it belongs to, if there
+is not enough room.  If it is still too large, it can be scrolled with the
+wheel, with the keys, and by moving the pointer to its upper or lower edge.
+
+An entry is chosen by a click, or by pressing a button to open the menu and
+releasing it on the entry.  Going over an entry with a submenu opens the
+submenu.  Up and Down step through entries; Home and End go to the
+first and last.  Right opens a submenu and Left closes it.  Return
+opens the current submenu or chooses the current entry.  Typing selects
+the next label with the given prefix, ignoring case.  Space acts like
+Return unless it continues a prefix.  The gesture
+\code{:abort} closes one submenu, or the menu itself.  A press outside the menu
+closes it and has no other effect.  A menu is also closed when its window loses
+the keyboard to another window.  While a menu is open, no other zone of the port
+gets input.
+
+\Defun {menu-choose} {items \key window hpos vpos anchor label \newline
+  (default nil default-p) (test \#'eql)}
+
+Show a menu and wait until the user has chosen an item.  Return the value of the
+item and \code{t}, or \code{nil} and \code{nil} if there is none.
+
+An item is one of the following:
+
+\begin{itemize}
+\item \code{:divider}, a line between two items,
+\item \code{(label . value)},
+\item \code{(label . options)}, where \code{options} is a property list that
+  starts with one of the keywords \code{:value}, \code{:items},
+  \code{:enabled-p}, and \code{:keystrokes},
+\item any other atom, which is its own value, and the label of which is what
+  \code{princ} prints.
+\end{itemize}
+
+A label is a string or a zone.  \code{:value} defaults to the label.
+\code{:items} is a list of items of a submenu.  An item for which
+\code{:enabled-p} is \emph{false} can not be chosen.  \code{:keystrokes} is a
+list of keystrokes, or a string, that is shown beside the label and has no other
+effect.
+
+\code{window} is a window or a zone inside one.  The coordinates
+\code{hpos} and \code{vpos} are relative to it and default to the
+pointer position, or zero if unknown.  An \code{anchor} zone places the
+menu below that zone instead.  If \code{window} is omitted, use the
+anchor's window or, without an anchor, the default for \code{with-modal-zone}.
+
+The label appears above the items.  If \code{default} is supplied,
+initially select the first enabled item in the outer menu without a
+submenu for which \code{(funcall test default value)} is true.
+
+\Defclass {clim3-gadgets:menu-bar}
+
+\Defun {clim3-gadgets:menu-bar} {command-table}
+
+Return a zone that shows the outermost items of the menu of
+\code{command-table} from left to right.  An item with a submenu is a heading,
+and clicking on it opens the menu.  While it is open, going over another heading
+or typing the left or the right arrow opens the menu of that one.  The action
+that is chosen is supplied as an object of the presentation type
+\code{command}.  An action that can not be supplied gives an entry that is not
+enabled, and the entry shows the value of \code{action-keystrokes}.
+
+A menu bar can have the focus.  Then the arrow keys select a heading, and the
+return key opens its menu.
+
+\Defun {clim3-gadgets:command-menu} {command-table \key \newline
+  (orientation :vertical)}
+
+Like \code{menu-bar}, but with a choice of the orientation.  When it is
+\code{:vertical}, submenus are opened to the right.
+
+\Defun {clim3-gadgets:command-table-items} {command-table \newline
+  \optional (menu (clim3:command-table-menu command-table))}
+
+Return the items of \code{menu}, by default the menu of \code{command-table}, in
+the form that \code{menu-choose} accepts.  The values are actions.
+
+\Defun {clim3-gadgets:keystroke-text} {sequence}
+
+Return a string that names a list of keystrokes, for instance
+\code{"Ctrl+X~Ctrl+S"}.
 
 \section{Classes of a theme}
 

@@ -14,7 +14,8 @@
    ;; The port that the application is running on, or NIL if it is not
    ;; running.
    (%port :initform nil :accessor port)
-   ;; The root zones that the application has connected to the port.
+   ;; The windows that the application has connected to the port, the most
+   ;; recent one first.  The last one is the main window.
    (%windows :initform '() :accessor windows))
   (:default-initargs
    :command-table (clim3:make-command-table :commands '(clim3:quit))
@@ -30,7 +31,8 @@
   (declare (ignore view input-context))
   (default-key-processor application))
 
-;;; Return a new root zone.
+;;; Return a new zone that the main window shows.  If it is a WINDOW, then
+;;; it is that window itself.
 (defgeneric clim3:make-application-window (application))
 
 ;;; Make RUN-APPLICATION return.  A method that returns without
@@ -78,9 +80,71 @@
 ;;;
 ;;; Running an application.
 
+;;; Open a window of APPLICATION, which is running, and return it.  ZONE is
+;;; that window, or a zone that a new window is to show.
+(defun clim3:open-window (application zone)
+  (when (null (port application))
+    (error "The application ~s is not running." application))
+  (let ((window (if (typep zone 'clim3:window) zone (clim3:window zone)))
+	(port (port application)))
+    (when (member window (windows application) :test #'eq)
+      (error "The window ~s is already open." window))
+    ;; Client code is called while the window is being opened, and it can
+    ;; transfer control.
+    (push window (windows application))
+    (unwind-protect (clim3:connect window port)
+      (unless (eq (clim3-ext:parent window) port)
+	(forget-window application window)))
+    window))
+
+(defun forget-window (application window)
+  (setf (windows application)
+	(remove window (windows application) :test #'eq)))
+
+(defun main-window (application)
+  (first (last (windows application))))
+
+;;; Close WINDOW, which can be opened again later.  Do nothing if it is not
+;;; a window of APPLICATION.  Closing the main window is the same as calling
+;;; EXIT-APPLICATION.
+(defun clim3:close-window (application window)
+  (cond ((not (member window (windows application) :test #'eq))
+	 nil)
+	((eq window (main-window application))
+	 (clim3:exit-application application))
+	(t
+	 (forget-window application window)
+	 (clim3:disconnect window (port application)))))
+
+;;; This function is called when the user asks for WINDOW to be closed.  A
+;;; method that returns without closing it refuses, and can ask the user
+;;; something before that.  When the main window is to be closed, the
+;;; command that is being executed or acquired is abandoned first.
+(defgeneric clim3:window-close-requested (application window))
+
+(defmethod clim3:window-close-requested (application window)
+  (clim3:close-window application window))
+
+;;; Have the event loop ask about a window that is not the main one, and go
+;;; on with whatever it is doing.
+(defun request-close-later (application window)
+  (clim3-ext:post-event
+   (port application)
+   (list :call nil
+	 (lambda ()
+	   (when (member window (windows application) :test #'eq)
+	     (let ((clim3:*application* application))
+	       (clim3:window-close-requested application window))))))
+  (invoke-restart 'continue))
+
+;;; Return true if there can be no more windows.
+(defun lost-p (condition)
+  (or (typep condition 'clim3:connection-lost)
+      (clim3-ext:destroyed-p (clim3:port condition))))
+
 ;;; Run the command loop until control is transferred out of it.  A
 ;;; request to close a window is only recorded by the handler, because
-;;; no request that arrives while EXIT-APPLICATION asks the user
+;;; no request that arrives while WINDOW-CLOSE-REQUESTED asks the user
 ;;; something would be handled if it were called by the handler.  When
 ;;; the connection to the window system is lost, EXIT-APPLICATION is
 ;;; called once, but the application exits no matter what it does.
@@ -93,27 +157,29 @@
 		 (handler-bind
 		     ((clim3:close-requested
 			(lambda (condition)
-			  (when (member (clim3:zone condition)
-					(windows application))
-			    (when (typep condition 'clim3:connection-lost)
-			      (when lost-p
-				(throw application nil))
-			      (setf lost-p t))
-			    (setf close-requested-p t)
-			    (return-from iteration))))
+			  (let ((window (clim3:zone condition)))
+			    (when (member window (windows application)
+					  :test #'eq)
+			      (cond ((lost-p condition)
+				     (when lost-p
+				       (throw application nil))
+				     (setf lost-p t))
+				    ((not (eq window (main-window application)))
+				     (request-close-later application window)))
+			      (setf close-requested-p t)
+			      (return-from iteration)))))
 		      (error
 			(lambda (condition)
 			  (clim3:handle-command-error application condition))))
 		   (when close-requested-p
 		     (setf close-requested-p nil)
-		     (clim3:exit-application application)
-		     (when lost-p
-		       (throw application nil)))
+		     (cond (lost-p
+			    (clim3:exit-application application)
+			    (throw application nil))
+			   (t
+			    (clim3:window-close-requested
+			     application (main-window application)))))
 		   (clim3:command-loop)))))))
-
-(defun open-window (application window)
-  (push window (windows application))
-  (clim3:connect window (port application)))
 
 (defun close-windows (application)
   (loop until (null (windows application))
@@ -129,8 +195,8 @@
     (catch application
       (unwind-protect
 	   (progn
-	     (open-window application
-			  (clim3:make-application-window application))
+	     (clim3:open-window
+	      application (clim3:make-application-window application))
 	     (run-command-loop application))
 	(close-windows application)))))
 

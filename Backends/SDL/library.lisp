@@ -117,6 +117,12 @@
   (scancode :int) (modifiers :uint16) (key-event sdl-bool))
 (define-sdl-function sdl-create-window "SDL_CreateWindow" :pointer
   (title :string) (width :int) (height :int) (flags :uint64))
+(define-sdl-function sdl-set-window-title "SDL_SetWindowTitle" sdl-bool
+  (window :pointer) (title :string))
+(define-sdl-function sdl-set-window-icon "SDL_SetWindowIcon" sdl-bool
+  (window :pointer) (icon :pointer))
+(define-sdl-function sdl-create-surface-from "SDL_CreateSurfaceFrom" :pointer
+  (width :int) (height :int) (format :uint32) (pixels :pointer) (pitch :int))
 (define-sdl-function sdl-destroy-window "SDL_DestroyWindow" :void
   (window :pointer))
 (define-sdl-function sdl-get-window-id "SDL_GetWindowID" :uint32
