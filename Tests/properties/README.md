@@ -49,6 +49,7 @@ processor.
 | `borders`  | outlines, frames, shadows and labels against a function of the position |
 | `tables`   | tables, item lists and the zones of rows against a reference layout    |
 | `wrapping` | zones whose height depends on their width, in every layout zone     |
+| `scaled`   | scaled zones against exact rational positions: a pixel, and the pointer, belong to the zone at their center |
 | `pointer`  | `enter`, `leave` and events agree with a reference path of zones       |
 | `sensitivity` | what is highlighted and what a click gives, as the context changes     |
 | `presentation-types` | membership and labels against `typep` and a naive evaluator  |
@@ -76,6 +77,7 @@ processor.
 | `buffers`  | what the compositor has is not written to, and the last pixels win, against a model |
 | `paragraph` | lines, pixels and positions of wrapped text against a naive breaker     |
 | `pdf`      | printed pages, rendered by Poppler, against the screen, and their text  |
+| `update`   | after an update, every class of zones shows what a new window shows, and state stays with its item |
 | `sdl`      | real windows: the pixels SDL draws, resizing, input order, no leaks    |
 | `connection` | the compositor is killed: applications end, and the driver connects again |
 

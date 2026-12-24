@@ -19,6 +19,7 @@
    (:file "chart")
    (:file "images")
    (:file "text")
+   (:file "scaling")
    (:file "transcript")
    (:file "events")
    (:file "gadgets")

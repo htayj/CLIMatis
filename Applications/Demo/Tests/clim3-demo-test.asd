@@ -16,6 +16,7 @@
    (:file "chart-tests")
    (:file "images-tests")
    (:file "text-tests")
+   (:file "scaling-tests")
    (:file "transcript-tests")
    (:file "events-tests")
    (:file "gadgets-tests")

@@ -9,7 +9,9 @@
    ;; The arguments of SET-CURSOR, newest first.
    (cursors :initform '() :accessor test-port-cursors)
    ;; Lists of the last two arguments of SET-TEXT-INPUT, newest first.
-   (text-inputs :initform '() :accessor test-port-text-inputs)))
+   (text-inputs :initform '() :accessor test-port-text-inputs)
+   ;; The scale of new windows.
+   (scale :initform 1 :initarg :scale :reader test-port-scale)))
 
 (defmethod clim3-ext:set-text-input ((port test-port) window kind area)
   (declare (ignore window))
@@ -26,9 +28,11 @@
 
 (defmethod clim3-framebuffer:realize-zone-entry
     ((port test-port) (entry test-entry) width height)
-  (setf (test-entry-alive entry) t
-        (clim3-framebuffer:width entry) width
-        (clim3-framebuffer:height entry) height))
+  (let ((scale (test-port-scale port)))
+    (setf (test-entry-alive entry) t
+          (clim3-framebuffer:width entry) (ceiling (* scale width))
+          (clim3-framebuffer:height entry) (ceiling (* scale height)))
+    (clim3-framebuffer:change-window-scale entry scale)))
 
 (defmethod clim3-framebuffer:destroy-zone-entry ((port test-port) (entry test-entry))
   (unless (test-entry-alive entry)

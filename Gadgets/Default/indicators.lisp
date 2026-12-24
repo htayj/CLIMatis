@@ -39,9 +39,8 @@
 (defclass check-mark (mark) ())
 
 (defmethod clim3-ext:paint ((zone check-mark))
-  (clim3:paint-opaque (outline-color))
-  (clim3:with-area (1 1 (- *mark-size* 2) (- *mark-size* 2))
-    (clim3:paint-opaque *mark-background*))
+  (clim3:paint-opaque *mark-background*)
+  (clim3-gadgets::paint-band 1 (outline-color) *mark-size* *mark-size*)
   (when (clim3-gadgets:selected-p (clim3-gadgets:gadget zone))
     (clim3:stroke-path *check-path* (mark-color) *check-line-style*)))
 

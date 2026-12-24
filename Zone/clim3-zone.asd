@@ -14,5 +14,6 @@
    (:file "depth")
    (:file "sprawls")
    (:file "layout")
+   (:file "update")
    (:file "zone")
    (:file "layout-mixins")))

@@ -807,3 +807,141 @@ COLUMN, and return it."
                                               text)))
                                 (holds (equal (reverse *noted-keys*)
                                               (map 'list #'char-code text))))))))))))))))
+
+;;; Updates. The client gives a value with each one. What the user has done stays as
+;;; long as that is a value that the client has given or been told.
+
+(defun text-control-state (control)
+  (list (clim3-gadgets:value control)
+        (clim3-gadgets::caret-position control)
+        (clim3-gadgets:selected-text control)
+        (clim3-gadgets::composition control)
+        (length (clim3-edit::undo-steps (clim3-gadgets::buffer control)))
+        (if (typep control 'clim3-gadgets:text-editor)
+            (list (clim3-ext:scroll-position (clim3-gadgets::view-zone control) :vertical)
+                  (clim3-ext:scroll-position (clim3-gadgets::view-zone control)
+                                             :horizontal))
+            (clim3-gadgets::offset (clim3-gadgets::field-line control)))))
+
+(defun update-field-operation-p (operation)
+  (and (consp operation)
+       (member (first operation)
+               '(:type :command :compose :newline :wheel :update :undo))
+       t))
+
+(define-generator gen-update-field-operation () #'update-field-operation-p
+  (frequency (6 (tuple :type (gen-integer-in 0 3)))
+             (6 (tuple :command (apply #'gen-member *field-commands*) (gen-boolean)))
+             (3 (tuple :newline))
+             (2 (tuple :undo))
+             (2 (tuple :compose (gen-field-text)))
+             (2 (tuple :wheel (gen-integer-in -3 3)))
+             (3 (tuple :update (gen-field-text)))))
+
+(defproperty fields.keep-their-state-during-updates
+    ((editor-p (gen-boolean))
+     (client (gen-member :listens :corrects :deaf))
+     (factor (gen-member 1 3/2 2 1/2))
+     (operations (list (gen-update-field-operation) :max-length 25)))
+    (:suite :clim3.properties.fields :cost :stateful)
+  (let* ((clim3-edit:*kill-ring* '())
+         (data "ab")
+         (holder (clim3:wrap)))
+    (flet ((make ()
+             (let ((on-change (ecase client
+                                (:listens (lambda (control value)
+                                            (declare (ignore control))
+                                            (setf data value)))
+                                (:corrects (lambda (control value)
+                                             (declare (ignore control))
+                                             (setf data (string-upcase value))))
+                                (:deaf nil))))
+               (clim3:scaled factor
+                             (clim3:keyed :text
+                                          (if editor-p
+                                              (clim3-gadgets:text-editor
+                                               :value data :on-change on-change)
+                                              (clim3-gadgets:text-field
+                                               :value data :on-change on-change)))))))
+      (with-window (entry holder 150 120)
+        (clim3:update holder (make))
+        (clim3-framebuffer:update-entry entry)
+        (let ((control (first (zones-in 'clim3-gadgets:text-control holder))))
+          (clim3:focus control)
+          (clim3-framebuffer:update-entry entry)
+          (dolist (operation operations)
+            (let ((given-p nil))
+              (destructuring-bind (kind &optional a b) operation
+                (classify kind)
+                (ecase kind
+                  (:type (clim3-framebuffer:handle-text-input
+                          entry (string (char *field-characters* a))))
+                  (:command
+                   (let ((keystroke (first (command-keystrokes a))))
+                     (type-keystroke entry (if b (append keystroke '(:shift)) keystroke))))
+                  (:newline (type-keystroke entry '(#\Return)))
+                  (:undo (type-keystroke entry '(#\z :control)))
+                  (:compose (clim3-framebuffer:handle-composition entry a 0))
+                  (:wheel (clim3-framebuffer:handle-pointer-position entry 10 10)
+                   (clim3-framebuffer:handle-scroll entry 0 a 0))
+                  (:update
+                   (setf given-p (string/= a data)
+                         data a))))
+              (clim3-framebuffer:update-entry entry)
+              (let ((before (text-control-state control))
+                    (steps (clim3-edit::undo-steps (clim3-gadgets::buffer control))))
+                (clim3:update holder (make))
+                (clim3-framebuffer:update-entry entry)
+                (holds (eq control (first (zones-in 'clim3-gadgets:text-control holder))))
+                (holds (eq control (shown-focus entry)))
+                (cond (given-p
+                       (holds (string= data (clim3-gadgets:value control))))
+                      ((and (eq client :corrects)
+                            (string/= data (first before)))
+                       (classify :corrected)
+                       (holds (string= data (clim3-gadgets:value control)))
+                       ;; It belongs to what the user did last.
+                       (unless (eq (first operation) :undo)
+                         (holds (eq (first steps)
+                                    (first (clim3-edit::undo-steps
+                                            (clim3-gadgets::buffer control)))))))
+                      (t
+                       (holds (equal before (text-control-state control))
+                              "After ~S." operation)))))))))))
+
+(defproperty fields.work-inside-a-scaled-zone
+    ((text (gen-field-text))
+     (factor (gen-member 1 3/2 2 5/4 1/2))
+     (editor-p (gen-boolean))
+     (index (gen-natural)))
+    (:suite :clim3.properties.fields)
+  (let* ((control (if editor-p
+                      (clim3-gadgets:text-editor :value text :rows 2)
+                      (clim3-gadgets:text-field :value text)))
+         (index (mod index (1+ (length text)))))
+    (with-window (entry (clim3:scaled factor control) 700 200)
+      (let* ((zone (clim3-gadgets::find-line control 0))
+             (positions (clim3-ext:with-scale-of (zone)
+                          (line-positions (clim3-ext:client zone) text)))
+             (origin (scaled-origin zone)))
+        (flet ((pixel (start position)
+                 (floor (+ start (* factor position)))))
+          (clim3-framebuffer:handle-pointer-position
+           entry (pixel (first origin) (+ 5/2 (aref positions index)))
+           (pixel (second origin) 5))
+          (clim3-framebuffer:handle-button-press entry 1 0)
+          (clim3-framebuffer:handle-button-release entry 1 0)
+          (clim3-framebuffer:update-entry entry)
+          (let ((column (cdr (clim3-gadgets::caret-position control))))
+            ;; At a small scale, a pixel is larger than some characters.
+            (holds (<= (abs (- (aref positions column) (aref positions index)))
+                       (ceiling 1 factor)))
+            (destructuring-bind (left top width height)
+                (second (first (test-port-text-inputs (clim3-ext:client control))))
+              (let ((start (+ (first origin) (* factor (+ 2 (aref positions column))))))
+                (holds (<= left start (+ start (* 2 factor)) (+ left width))))
+              (holds (<= top (second origin)
+                         (+ (second origin)
+                            (* factor (clim3-ext:with-scale-of (zone)
+                                        (clim3-gadgets::control-line-height control))))
+                         (+ top height))))))))))

@@ -17,21 +17,90 @@
 (defgeneric (setf clim3-ext:client) (new-client zone))
 
 (defclass clim3-ext:client-mixin ()
-  ((%client :initform nil :accessor clim3-ext:client)))
+  ((%client :initform nil :accessor clim3-ext:client)
+   (%scale :initform 1 :accessor clim3-ext:scale)))
 
-;;; When a zone already has the right client, then so do the zones below
-;;; it, and we can stop.  The exception is when ZONE is the root of a
-;;; hierarchy that is being connected.  A client might then need to
-;;; hear about every zone, even if it is the client that the zones had
-;;; before.
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; The scale of a zone.
+;;;
+;;; Positions and sizes are integers in the UNIT of a zone.  The SCALE of
+;;; a zone is the number of pixels that its unit is wide and high.  It is
+;;; a positive rational number, and it is the product of the scale of the
+;;; window and of the factors of the zones around the zone that scale
+;;; their children.  Like the client, it is told to the zones of a
+;;; hierarchy when they are attached to a zone that has a client.
+
+(defgeneric clim3-ext:scale (zone))
+
+(defgeneric (setf clim3-ext:scale) (new-scale zone))
+
+;;; Return the number of units of ZONE that a unit of its children has.
+(defgeneric clim3-ext:child-scale (zone))
+
+;;; This method is not specialized to ZONE, which can come before the
+;;; mixins in the class precedence list.
+(defmethod clim3-ext:child-scale (zone)
+  (declare (ignore zone))
+  1)
+
+;;; Return the scale of the window that shows ZONE, which is the root of a
+;;; hierarchy that CLIENT is the client of.
+(defgeneric clim3-ext:window-scale (client zone))
+
+(defmethod clim3-ext:window-scale (client zone)
+  (declare (ignore client zone))
+  1)
+
+;;; The scale of whatever is being measured, laid out or painted, or of
+;;; the zone that is handling an event.  The functions that measure text
+;;; use it.
+(defvar clim3-ext:*scale* 1)
+
+;;; Evaluate BODY as if a method of ZONE were running.  The library does
+;;; this around every method that it calls, so only a function that client
+;;; code calls with some other zone needs to do it.
+(defmacro clim3-ext:with-scale-of ((zone) &body body)
+  `(let ((clim3-ext:*scale* (clim3-ext:scale ,zone)))
+     ,@body))
+
+(defun intended-scale (zone client)
+  (let ((parent (clim3-ext:parent zone)))
+    (if (clim3:zone-p parent)
+	(* (clim3-ext:scale parent) (clim3-ext:child-scale parent))
+	(clim3-ext:window-scale client zone))))
+
+;;; Tell ZONE and the zones below it who their client is, and what their
+;;; scales are.  When a zone already has the right client and the right
+;;; scale, then so do the zones below it, and we can stop, unless
+;;; CONNECTING-P is true.
+(defun tell-zones (zone client connecting-p)
+  (labels ((aux (zone scale)
+	     (let ((other-client-p
+		     (or connecting-p
+			 (not (eq (clim3-ext:client zone) client))))
+		   (other-scale-p (/= (clim3-ext:scale zone) scale)))
+	       (when (or other-client-p other-scale-p)
+		 (when other-client-p
+		   (setf (clim3-ext:client zone) client))
+		 (when other-scale-p
+		   (setf (clim3-ext:scale zone) scale))
+		 (let ((child-scale (* scale (clim3-ext:child-scale zone))))
+		   (clim3-ext:map-over-children
+		    (lambda (child) (aux child child-scale))
+		    zone))))))
+    (aux zone (intended-scale zone client))))
+
+;;; When ZONE is the root of a hierarchy that is being connected, a client
+;;; might need to hear about every zone, even if it is the client that the
+;;; zones had before.
 (defun clim3-ext:set-clients (zone client)
-  (let ((connecting-p (eq (clim3-ext:parent zone) client)))
-    (labels ((aux (zone)
-	       (when (or connecting-p
-			 (not (eq (clim3-ext:client zone) client)))
-		 (setf (clim3-ext:client zone) client)
-		 (clim3-ext:map-over-children #'aux zone))))
-      (aux zone))))
+  (tell-zones zone client (eq (clim3-ext:parent zone) client)))
+
+;;; Tell ZONE, which is the root of a connected hierarchy, and the zones
+;;; below it that the scale of the window has changed.
+(defun clim3-ext:window-scale-changed (zone)
+  (tell-zones zone (clim3-ext:client zone) nil))
 
 ;;; A zone keeps its client when it is detached.  It also keeps it when
 ;;; it is attached to a zone without a client, because the nodes of a

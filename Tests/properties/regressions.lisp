@@ -876,6 +876,14 @@
   paragraph.pixels-match-the-reference
   ((:text "aaaa " 0 0) (:zone 20 40) (:text " fj~%x bbbb bbbb" 1 1)) 80 :right)
 
+(define-regression paragraph.words-move-when-a-zone-changes.paragraph
+  paragraph.words-move-when-a-zone-changes
+  :paragraph ((:zone 7 0) (:text "WWW" 0 0)) 100 8 ((0 30 0)))
+
+(define-regression paragraph.words-move-when-a-zone-changes.line
+  paragraph.words-move-when-a-zone-changes
+  :line ((:text "aa" 2 0) (:zone 0 19)) 20 10 ((0 0 0)))
+
 (define-regression paragraph.characters-are-found.second-line
   paragraph.characters-are-found ((:text "aaaa bbbb" 0 0)) 40 :center 6)
 
@@ -987,6 +995,221 @@
 (define-regression paragraph.height-does-not-depend-on-history.ink-inside-a-line
   paragraph.height-does-not-depend-on-history
   ((:text "AW" 1 0) (:zone 0 0) (:text "WWa" 1 0)) (47 46 45 44 43 42))
+
+(define-regression scaled.pixels-belong-to-the-zone-at-their-center.neighbours
+  scaled.pixels-belong-to-the-zone-at-their-center
+  (:scaled 5/4 (:bboard ((0 0 (:brick 2 9 (:opaque 1))) (2 0 (:brick 1 9 (:opaque 2)))
+                         (3 0 (:brick 3 9 (:opaque 3))))))
+  12 12)
+
+(define-regression scaled.pixels-belong-to-the-zone-at-their-center.nested
+  scaled.pixels-belong-to-the-zone-at-their-center
+  (:scaled 3/2 (:bboard ((1 1 (:scaled 7/3 (:hbox ((:brick 1 2 (:opaque 1))
+                                                   (:brick 1 2 (:opaque 2)))))))))
+  12 12)
+
+(define-regression scaled.pointer-is-in-the-zone-that-shows-it.neighbours
+  scaled.pointer-is-in-the-zone-that-shows-it
+  (:scaled 5/4 (:bboard ((0 0 (:brick 2 9 (:area 1 :none :all (:opaque 1))))
+                         (2 0 (:brick 2 9 (:area 2 :none :all (:opaque 2)))))))
+  ((1 1) (2 1) (3 1) (4 1) (5 1)))
+
+(define-regression scaled.pointer-is-in-the-zone-that-shows-it.half
+  scaled.pointer-is-in-the-zone-that-shows-it
+  (:scaled 2 (:bboard ((1 1 (:brick 3 3 (:area 1 :none :all (:opaque 1)))))))
+  ((1 1) (2 2) (3 3) (7 7) (8 8)))
+
+(define-regression scaled.exact-places-decide-what-is-inside.pin-1
+  scaled.exact-places-decide-what-is-inside 5/4 1 1)
+
+(define-regression scaled.attached-zones-are-measured-again.pin-1
+  scaled.attached-zones-are-measured-again 1 2 nil "a" 0)
+
+(define-regression scaled.attached-zones-are-measured-again.pin-2
+  scaled.attached-zones-are-measured-again 2 5/4 t "ag" 1)
+
+(define-regression scaled.modified-factors-are-shown.pin-1
+  scaled.modified-factors-are-shown ((0 2) (1 5/4) (0 1)))
+
+(define-regression scaled.text-is-sharp-and-not-clipped.pin-1
+  scaled.text-is-sharp-and-not-clipped 0 "ag" 2)
+
+(define-regression scaled.text-is-sharp-and-not-clipped.descender
+  scaled.text-is-sharp-and-not-clipped 2 "j" 1/2)
+
+(define-regression scaled.straight-strokes-have-the-edges-times-the-factor.pin-1
+  scaled.straight-strokes-have-the-edges-times-the-factor 2 1 0 10 5 t)
+
+(define-regression scaled.fine-hatches-average-to-coarse-ones.pin-1
+  scaled.fine-hatches-average-to-coarse-ones :rising 6 1 2 1 0 0)
+
+(define-regression scaled.natural-sizes-are-kept.pin-1
+  scaled.natural-sizes-are-kept 5/4 39 13)
+
+(define-regression scaled.short-bars-do-not-disappear.pin-1
+  scaled.short-bars-do-not-disappear 5/4)
+
+(define-regression scaled.lines-are-divided-where-they-are-at-scale-one.pin-1
+  scaled.lines-are-divided-where-they-are-at-scale-one
+  ((:text "Tyg abfj WAVo i iabf Tyg jjj" 1 0)) 70 2)
+
+(define-regression scaled.lines-are-divided-where-they-are-at-scale-one.kerning
+  scaled.lines-are-divided-where-they-are-at-scale-one
+  ((:text "..A.Tba" 1 0)) 82 5/4)
+
+(define-regression scaled.lines-that-fit-still-fit.pin-1
+  scaled.lines-that-fit-still-fit ((:text "Tyg abfj WAVo i iabf Tyg jjj" 1 0)) 70 2)
+
+(define-regression scaled.lines-that-fit-still-fit.closed-up
+  scaled.lines-that-fit-still-fit
+  ((:text "AaV.V" 2 0) (:text ".jAWTo" 1 0)) 143 5/4)
+
+(define-regression scaled.fine-hatches-average-to-coarse-ones.pin-2
+  scaled.fine-hatches-average-to-coarse-ones :horizontal 2 1 2 4/5 0 0)
+
+(define-regression scaled.windows-can-have-a-scale.pin-1
+  scaled.windows-can-have-a-scale
+  (:brick 9 9 (:area 1 :none :all (:opaque 1))) 1 ((2 30 30 5 5) (5/4 30 30 11 11)))
+
+(define-regression pdf.the-scale-of-the-window-is-not-printed.pin-1
+  pdf.the-scale-of-the-window-is-not-printed 5/4)
+
+(define-regression pdf.scaled-zones-have-the-scale-of-a-document.pin-1
+  pdf.scaled-zones-have-the-scale-of-a-document 3/2)
+
+(define-regression update.shows-what-a-new-window-shows.tree-loses-a-zone
+  update.shows-what-a-new-window-shows
+  (:hbox 0 nil (:hbox 0 nil (:vtree 0 nil (:figure 0 nil)))) ((:remove 3 0)) 120)
+
+;;; Two new rows without a key are not both the same old one.
+(define-regression update.shows-what-a-new-window-shows.rows-with-and-without-keys
+  update.shows-what-a-new-window-shows
+  (:hbox 0 nil (:table 2 nil (:hbox 0 nil) (:hbox 0 nil) (:wrap 0 0 (:opaque 0 nil))))
+  ((:permute 1 2)) 120)
+
+;;; The zone of a row has the same key as the cells of the row.
+(define-regression update.any-two-hierarchies.table-with-keys
+  update.any-two-hierarchies
+  ((:wrap 0 nil) (:hbox 0 nil (:table 2 nil (:opaque 0 0))) (:table 3 nil (:opaque 1 0))))
+
+(define-regression update.each-kind-can-change.text update.each-kind-can-change
+  :text (0 1 2 2 5))
+
+(define-regression update.each-kind-can-change.list-box update.each-kind-can-change
+  :list-box (0 5 1 4))
+
+(define-regression update.state-stays-with-its-item.rows-go-and-come
+  update.state-stays-with-its-item :vbox nil
+  ((:note 2 5) (:scroll 2 40) (:focus 2) (:show (3 2 0) 1) (:show (5 2) 1) (:click 2)))
+
+(define-regression update.state-stays-with-its-item.rows-of-a-table
+  update.state-stays-with-its-item :table nil
+  ((:note 3 5) (:show (3 1) 3) (:show (1 3) 3)))
+
+(define-regression update.state-stays-with-its-item.cells-without-keys
+  update.state-stays-with-its-item :rows-with-keys nil
+  ((:note 3 5) (:show (3 1) 3) (:show (1 3) 3)))
+
+(define-regression update.state-stays-with-its-item.memo-zones
+  update.state-stays-with-its-item :vtree t
+  ((:note 3 5) (:show (3 1 0) 0) (:show (1 3) 0) (:show (3 1) 4)))
+
+(define-regression update.an-error-changes-nothing.duplicate-key
+  update.an-error-changes-nothing (:text 1 nil) (:text 2 nil) :duplicate-key)
+
+(define-regression update.an-error-changes-nothing.inside-a-memo-zone
+  update.an-error-changes-nothing (:text 1 nil) (:text 2 nil) :memo)
+
+(define-regression update.memo-zones-are-like-new-ones.inner-value
+  update.memo-zones-are-like-new-ones
+  (((0 1 (0 1) (1 2))) ((0 1 (0 1) (1 3))) ((1 1 (0 1)) (0 1 (1 3) (0 1)))))
+
+(define-regression update.a-captured-zone-is-left-alone.dragged-twice
+  update.a-captured-zone-is-left-alone ((90 1) (120 2)) 3 nil)
+
+(define-regression update.a-captured-zone-is-left-alone.removed
+  update.a-captured-zone-is-left-alone ((90 1)) 3 t)
+
+(define-regression update.missing-keys-are-reported-once.two-zones
+  update.missing-keys-are-reported-once (0 1) nil 0 (1 1))
+
+(define-regression update.highlights-follow-the-pointer.button
+  update.highlights-follow-the-pointer (:button 0 nil) 80 60 ((:variant 0 1)))
+
+;;; The rows above the view, some of which are removed, have not been laid out.
+(define-regression update.a-locked-view-does-not-move.rows-removed-twice
+  update.a-locked-view-does-not-move
+  ((:add 1) (:remove 1) (:scroll 105) (:remove 1) (:remove 1)))
+
+(define-regression update.kept-zones-stay-themselves.in-a-new-box
+  update.kept-zones-stay-themselves ((:vbox 0 (0 1)) (:hbox 0 (1 0)) (:nothing 0 nil) (:vbox 0 (0))))
+
+;;; The image is below the window, and the words next to it move.
+(define-regression update.shows-what-a-new-window-shows.words-beside-a-hidden-zone
+  update.shows-what-a-new-window-shows
+  (:paragraph 2 nil (:radio-box 1 nil) (:vsponge 0 nil (:hbox 0 nil (:image 0 nil))))
+  ((:become 3 (:opaque 0 nil))) 120)
+
+(define-regression update.shows-what-a-new-window-shows.figure-in-a-scroll-zone
+  update.shows-what-a-new-window-shows
+  (:hbox 0 nil (:hbox 0 nil) (:opaque 0 nil))
+  ((:insert 7 0 (:grid 0 nil (:opaque 0 nil) (:image 0 nil) (:opaque 0 nil) (:opaque 0 nil)))
+   (:insert 10 0 (:scroll 0 nil (:figure 3 nil))) (:insert 2 1 (:hbox 0 nil)))
+  120)
+
+(define-regression update.shows-what-a-new-window-shows.keyless-follow-scrolls-swap
+  update.shows-what-a-new-window-shows
+  (:vbox 0 nil (:follow-scroll 0 nil (:text 1 nil)) (:follow-scroll 0 nil (:text 2 nil)))
+  ((:permute 0 1)) 120)
+
+(define-regression update.a-failed-update-can-be-repeated.memo-zone-inside
+  update.a-failed-update-can-be-repeated :memo :vbox 0 1)
+
+(define-regression update.a-failed-update-can-be-repeated.memo-zone-in-two-places
+  update.a-failed-update-can-be-repeated :memo-twice :vbox 0 1)
+
+(define-regression update.a-failed-update-can-be-repeated.duplicate-key-inside
+  update.a-failed-update-can-be-repeated :duplicate-key :vbox 1 1)
+
+(define-regression update.scaled-zones-look-like-new-ones.larger
+  update.scaled-zones-look-like-new-ones
+  (:border 2 nil (:text 1 nil)) ((1 (:nothing 0)) (4 (:nothing 0))) nil)
+
+(define-regression update.scaled-zones-look-like-new-ones.memo-zone
+  update.scaled-zones-look-like-new-ones
+  (:border 2 nil (:text 1 nil)) ((1 (:nothing 0)) (3 (:variant 1 2))) t)
+
+(define-regression update.scaled-zones-look-like-new-ones.siblings-move
+  update.scaled-zones-look-like-new-ones
+  (:hbox 0 nil (:text 1 nil) (:raise 0 nil) (:text 2 nil))
+  ((1 (:nothing 0)) (1 (:permute 0 1))) nil)
+
+(define-regression update.another-factor-keeps-the-state.pin-1
+  update.another-factor-keeps-the-state (1 3 0) 40 5 2 nil)
+
+(define-regression update.another-factor-keeps-the-state.memo-zone
+  update.another-factor-keeps-the-state (1 4) 40 5 1 t)
+
+(define-regression update.a-drag-goes-on-inside-a-scaled-zone.pin-1
+  update.a-drag-goes-on-inside-a-scaled-zone ((90 4 1) (120 1 2)) 1 3)
+
+(define-regression scaled.thin-lines-do-not-vanish.box
+  scaled.thin-lines-do-not-vanish 1/2 (7 7 8 9) 0 t :box)
+
+(define-regression scaled.thin-lines-do-not-vanish.table
+  scaled.thin-lines-do-not-vanish 3/4 (7 8 7 9) 1 nil :table)
+
+(define-regression scaled.frames-have-four-sides.outline
+  scaled.frames-have-four-sides 1/2 1 1 20 21 :outline)
+
+(define-regression scaled.frames-have-four-sides.mark
+  scaled.frames-have-four-sides 1/2 1 0 13 13 :mark)
+
+(define-regression scaled.thin-lines-stay-in-their-view.pin-1
+  scaled.thin-lines-stay-in-their-view 1/2 7 0)
+
+(define-regression scaled.thin-lines-stay-in-their-view.pin-2
+  scaled.thin-lines-stay-in-their-view 1/2 8 0)
 
 (define-regression pixels.show-what-the-zone-shows-on-any-color.scrolled
   pixels.show-what-the-zone-shows-on-any-color
@@ -1107,5 +1330,18 @@
   ((:command :end-of-line nil) (:command :next-line nil) (:command :next-line nil)))
 
 (define-regression editors.match-the-model.growing-line
-  editors.match-the-model ""
-  ((:paste "aBaBaBaBaBaB") (:paste "aBaBaBaBaBaB")))
+  editors.match-the-model "aaaaaaaaaa" ((:type 0) (:command :end-of-line nil)))
+
+(define-regression fields.keep-their-state-during-updates.deaf-client
+  fields.keep-their-state-during-updates nil :deaf 1 ((:type 0)))
+
+(define-regression fields.keep-their-state-during-updates.corrected
+  fields.keep-their-state-during-updates nil :corrects 1
+  ((:type 0) (:type 0) (:undo) (:undo)))
+
+(define-regression fields.keep-their-state-during-updates.composing
+  fields.keep-their-state-during-updates t :listens 3/2
+  ((:type 0) (:newline) (:compose "ab") (:compose "")))
+
+(define-regression fields.work-inside-a-scaled-zone.empty-field
+  fields.work-inside-a-scaled-zone "" 3/2 nil 0)

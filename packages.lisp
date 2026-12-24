@@ -7,6 +7,7 @@
    #:zone #:children #:child #:hpos #:vpos #:depth #:width #:height
    #:zone-p
    #:standard-zone
+   #:key #:keyed #:update #:memo-zone #:missing-key
    #:hsprawl #:vsprawl
    #:natural-size
    #:frame #:hframe #:vframe
@@ -18,6 +19,7 @@
    #:vtree #:htree #:insert-zone #:delete-zone #:zone-count #:zone-index
    #:find-zone #:offset
    #:bboard #:bboard* #:at
+   #:scaled #:scale-factor
    #:wrap #:border
    #:hsnug #:vsnug
    #:pile #:pile*
@@ -103,6 +105,7 @@
    #:with-zone
    #:with-area
    #:with-position
+   #:with-pixels
    #:paint-pixel
    #:paint-mask
    #:paint-image
@@ -232,6 +235,7 @@
    #:width #:height
    #:depth
    #:set-clients
+   #:scale #:child-scale #:window-scale #:window-scale-changed #:*scale* #:with-scale-of
    #:atomic-mixin
    #:compound-mixin
    #:simple-children-mixin
@@ -241,6 +245,13 @@
    #:depth-mixin
    #:sprawls-mixin
    #:client-mixin
+   #:update-mixin
+   #:call-update
+   #:slot-roles #:same-value-p #:same-contents-p #:stateful-p
+   #:described-children #:sibling-groups #:own-children-p
+   #:positions-described-p #:places-itself-p
+   #:visit-children #:install-children #:take-over
+   #:successor #:successor-for #:set-tree-zones
    #:at-most-one-child-mixin
    #:several-children-mixin
    #:list-children-mixin
@@ -275,6 +286,7 @@
    #:window-focused-p #:set-text-input #:cancel-composition
    #:map-over-zones-at-position
    #:root-zone
+   #:unit-at
    #:notify-child-position-changed
    #:notify-child-depth-changed
    #:notify-child-hsprawl-changed
@@ -311,6 +323,7 @@
    #:client
    #:parent
    #:call-with-zone #:call-with-area #:call-with-position
+   #:call-with-pixels
    #:paint
    #:appearance
    #:paint-pixel

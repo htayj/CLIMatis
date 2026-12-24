@@ -5,24 +5,25 @@
 ;;; Finding zones.  These functions are for the functions in :CALL
 ;;; events.
 
-;;; Return the position of ZONE in the window as two values.
-(defun zone-origin (zone)
-  (loop with hpos = 0
-	with vpos = 0
-	for parent = (clim3-ext:parent zone)
+;;; Return the pixel in the window that shows the position HPOS, VPOS of
+;;; ZONE as two values.
+(defun zone-origin (zone &optional (hpos 0) (vpos 0))
+  (loop for parent = (clim3-ext:parent zone)
 	while (clim3:zone-p parent)
-	do (incf hpos (clim3:hpos zone))
-	   (incf vpos (clim3:vpos zone))
-	   (setf zone parent)
+	do (let ((scale (clim3-ext:child-scale parent)))
+	     (setf hpos (* scale (+ hpos (clim3:hpos zone)))
+		   vpos (* scale (+ vpos (clim3:vpos zone)))
+		   zone parent))
 	finally (when (null parent)
 		  (error "The zone is not in the window."))
-		(return (values hpos vpos))))
+		(return (values (floor hpos) (floor vpos)))))
 
 ;;; Return an event that clicks on the center of ZONE.
 (defun click-on (zone)
-  (multiple-value-bind (hpos vpos) (zone-origin zone)
-    `(:click ,(+ hpos (floor (clim3:width zone) 2))
-	     ,(+ vpos (floor (clim3:height zone) 2)))))
+  (multiple-value-bind (hpos vpos)
+      (zone-origin zone (floor (clim3:width zone) 2)
+		   (floor (clim3:height zone) 2))
+    `(:click ,hpos ,vpos)))
 
 ;;; Return a list of the zones in the window that satisfy PREDICATE.
 (defun find-zones-if (predicate)
@@ -32,6 +33,16 @@
 		 (push zone result))
 	       (clim3-ext:map-over-children #'traverse zone)))
       (traverse (clim3-framebuffer:zone (script-entry *script-port*))))
+    (nreverse result)))
+
+;;; Return a list of the zones inside ZONE that are instances of CLASS.
+(defun zones-inside (zone class)
+  (let ((result '()))
+    (labels ((traverse (child)
+	       (when (typep child class)
+		 (push child result))
+	       (clim3-ext:map-over-children #'traverse child)))
+      (clim3-ext:map-over-children #'traverse zone))
     (nreverse result)))
 
 ;;; Return the first zone in the window that triggers ACTION.
@@ -227,6 +238,7 @@
     (:chart clim3-demo-chart:chart)
     (:images clim3-demo-images:images)
     (:text clim3-demo-text:text)
+    (:scaling clim3-demo-scaling:scaling)
     (:transcript clim3-demo-transcript:transcript)
     (:events clim3-demo-events:events)
     (:gadgets clim3-demo-gadgets:gadgets)

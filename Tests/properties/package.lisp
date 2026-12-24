@@ -46,6 +46,7 @@
     borders
     tables
     wrapping
+    scaled
     pointer
     sensitivity
     presentation-types
@@ -76,4 +77,5 @@
     paragraph
     pdf
     sdl
+    update
     connection))

@@ -103,6 +103,9 @@
 	(progn (setf (chars line) chars)
 	       t))))
 
+(defmethod forget-text-dimensions ((control text-field))
+  (forget-dimensions (field-line control)))
+
 (defmethod find-line ((control text-field) index)
   (declare (ignore index))
   (field-line control))

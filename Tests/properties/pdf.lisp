@@ -126,6 +126,55 @@ back."
      (clim3:brick 60 60 (clim3:bboard* (descriptor-figure descriptor (comparable-style style descriptor) filled))))
    8))
 
+;;; A scaled zone is printed as large as the zone itself is when the document has
+;;; that scale, and the scale of a window makes no difference. That is only exact
+;;; for shapes: the sizes of text are rounded to units, and hatches and bars are
+;;; finer when there are more pixels.
+
+(defun shapes-to-print ()
+  (clim3:brick 110 90 (clim3:bboard*
+                       (clim3:circle 25 35 9 :filled nil)
+                       (clim3:line 2 50 40 47)
+                       (clim3:rectangle 2 53 30 70
+                                        :line-style (clim3:line-style :dashes '(3 2))
+                                        :filled nil)
+                       (clim3:at 50 3 (clim3:image (colorful-image 7 5)))
+                       (clim3:at 57 55 (clim3:brick 20 15 (clim3:opaque clim3:+red+)))
+                       (clim3:at 80 55 (clim3:brick 20 15 (clim3-gadgets::framed
+                                                           (clim3:sponge)))))))
+
+(defun printed-pixels (zone &optional (scale 1))
+  (with-pdf (pathname pdf :paper '(240 200) :margin 0 :scale scale)
+      (clim3-pdf:print-page zone pdf)
+    (pdf-mean-pixels pathname 1)))
+
+(defproperty pdf.scaled-zones-have-the-scale-of-a-document
+    ((factor (gen-member 1/2 3/4 5/4 3/2 2)))
+    (:suite :clim3.properties.pdf :cost :window)
+  (holds (<= (mean-difference
+              (printed-pixels (clim3:scaled factor (shapes-to-print)))
+              (printed-pixels (shapes-to-print) factor))
+             2)))
+
+(defproperty pdf.scaled-zones-look-the-same ((factor (gen-integer-in 1 2)))
+    (:suite :clim3.properties.pdf :cost :window)
+  (flet ((zone ()
+           (clim3:brick 240 200 (clim3:pile* (clim3:bboard* (clim3:scaled factor (sampler-zone)))
+                                             (white-background)))))
+    (let ((screen (window-pixels (zone) 240 200)))
+      (holds (<= (mean-difference screen (printed-pixels (zone))) 12)))))
+
+(defproperty pdf.the-scale-of-the-window-is-not-printed ((scale (gen-scale-factor)))
+    (:suite :clim3.properties.pdf :cost :window)
+  (flet ((printed (scale)
+           (let ((zone (shapes-to-print))
+                 (port (make-instance 'test-port :scale scale)))
+             (clim3:connect zone port)
+             (prog1 (printed-pixels zone)
+               (holds (= scale (clim3-ext:scale zone)))
+               (clim3:disconnect zone port)))))
+    (holds (<= (mean-difference (printed scale) (printed 1)) 2))))
+
 (defproperty pdf.readers-agree-on-dashes
     ((dashes (list (gen-integer-in 1 9) :min-length 1 :max-length 5))
      (phase (gen-integer-in 0 60)))

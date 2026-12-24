@@ -11,4 +11,6 @@
    #:image-array
    #:copy-image-array
    #:ensure-image-array
-   #:scale-image-array))
+   #:scale-image-array
+   #:image-key
+   #:tile-part #:tile-period))

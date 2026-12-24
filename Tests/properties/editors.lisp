@@ -226,7 +226,7 @@ end that are the same."
                      (field-model-insert model "")))
                   (:paste
                    (setf (clim3:clipboard port) a)
-                   (setf caret-p nil)
+                   (setf caret-p (string/= a ""))
                    (type-keystroke entry '(#\v :control))
                    (unless (string= a "")
                      (field-model-insert model a)))

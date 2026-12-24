@@ -16,10 +16,25 @@
 (defmethod clim3-ext:paint ((zone clim3:input))
   nil)
 
+;;; Return true if ZONE gets a pixel that its size does not give it.
+(defun thin-p (zone)
+  (< (* clim3-ext:*scale* (min (clim3:width zone) (clim3:height zone))) 1))
+
+;;; The children that are thinner than a pixel share it with a neighbor.
+;;; They come last, unless the depths say otherwise, so that they are not
+;;; painted over.
 (defmethod clim3-ext:paint ((zone clim3-ext:compound-mixin))
-  (clim3-ext:map-over-children-bottom-to-top
-   (lambda (child)
-     (clim3:with-zone child
-       (clim3-ext:paint child)))
-   zone))
+  (let ((later-p (and (< clim3-ext:*scale* 1)
+		      (typep zone 'clim3-ext:child-depth-insignificant-mixin)))
+	(thin-children '()))
+    (flet ((paint-child (child)
+	     (clim3:with-zone child
+	       (clim3-ext:paint child))))
+      (clim3-ext:map-over-children-bottom-to-top
+       (lambda (child)
+	 (if (and later-p (thin-p child))
+	     (push child thin-children)
+	     (paint-child child)))
+       zone)
+      (mapc #'paint-child (nreverse thin-children)))))
 

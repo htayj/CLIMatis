@@ -46,10 +46,17 @@
 			       (* height (row-count (control zone)))
 			       nil))))
 
+(defun forget-natural-size (view)
+  (setf (clim3:hsprawl view) nil)
+  (setf (clim3:vsprawl view) nil))
+
 (defmethod (setf clim3-ext:client) :before (new-client (zone text-view))
   (unless (eq new-client (clim3-ext:client zone))
-    (setf (clim3:hsprawl zone) nil)
-    (setf (clim3:vsprawl zone) nil)))
+    (forget-natural-size zone)))
+
+(defmethod (setf clim3-ext:scale) :before (new-scale (zone text-view))
+  (declare (ignore new-scale))
+  (forget-natural-size zone))
 
 (defmethod clim3-ext:impose-child-layouts ((zone text-view))
   (let ((rows (clim3:children zone)))
@@ -114,6 +121,11 @@
   (unless (string= chars (chars line))
     (setf (chars line) chars)
     (setf (clim3:hsprawl line) nil)))
+
+(defmethod forget-text-dimensions ((control text-editor))
+  (forget-natural-size (view-zone control))
+  (dotimes (index (clim3:zone-count (rows control)))
+    (forget-dimensions (clim3:find-zone (rows control) index))))
 
 ;;; Show the lines of the buffer from START to NEW-END in the place of the
 ;;; edit lines from START to OLD-END.

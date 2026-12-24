@@ -31,7 +31,8 @@
 (defun offer-event (entry zones event)
   (loop for zone in zones
 	do (when (and (attached-p entry zone)
-		      (clim3:handle-event zone event))
+		      (clim3-ext:with-scale-of (zone)
+			(clim3:handle-event zone event)))
 	     (return zone))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -50,15 +51,16 @@
   (setf (motion-zones entry)
 	(remove (port entry) (motion-zones entry)
 		:key #'clim3-ext:client :test-not #'eq))
-  (loop for zone in (motion-zones entry)
-	do (multiple-value-bind (root zone-hpos zone-vpos)
-	       (clim3-ext:root-zone zone)
-	     ;; A zone that is in a part of the hierarchy that is
-	     ;; temporarily detached keeps its client, so we must check
-	     ;; that it is still in this hierarchy.
-	     (when (eq root (zone entry))
-	       (funcall (clim3:handler zone)
-			zone (- hpos zone-hpos) (- vpos zone-vpos))))))
+  (loop with hplace = (scale-place hpos (window-scale entry))
+	with vplace = (scale-place vpos (window-scale entry))
+	for zone in (motion-zones entry)
+	do ;; A zone that is in a part of the hierarchy that is
+	   ;; temporarily detached keeps its client, so we must check
+	   ;; that it is still in this hierarchy.
+	   (when (eq (clim3-ext:root-zone zone) (zone entry))
+	     (clim3-ext:with-scale-of (zone)
+	       (multiple-value-call (clim3:handler zone)
+		 zone (unit-position zone hplace vplace))))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -75,14 +77,16 @@
 		(and (not (null zone)) (not (clim3:accepts-focus-p zone))))
       (unless (null previous)
 	(setf (focused-zone entry) nil)
-	(clim3:focus-lost previous))
+	(clim3-ext:with-scale-of (previous)
+	  (clim3:focus-lost previous)))
       ;; FOCUS-LOST can give the focus to some zone, or remove ZONE.
       (when (and (not (null zone))
 		 (null (focused-zone entry))
 		 (attached-p entry zone))
 	(setf (focus-ancestors entry) (ancestors zone))
 	(setf (focused-zone entry) zone)
-	(clim3:focus-gained zone)))))
+	(clim3-ext:with-scale-of (zone)
+	  (clim3:focus-gained zone))))))
 
 ;;; If the zone that has the focus has been removed, find another one.
 ;;; Return true if that was the case.
@@ -137,6 +141,11 @@
    ;; True if all buttons are up, but the zone has not been told yet.
    (%over-p :initform nil :accessor over-p)))
 
+;;; Give EVENT to the client of CAPTURE.
+(defun tell-client (capture event)
+  (clim3-ext:with-scale-of ((zone capture))
+    (clim3:handle-event (client capture) event)))
+
 (defun captured-zone (entry)
   (let ((capture (capture entry)))
     (if (or (null capture) (over-p capture))
@@ -147,9 +156,8 @@
   (some #'captured-zone (zone-entries port)))
 
 (defun tell-capture-lost (entry capture)
-  (clim3:handle-event (client capture)
-		      (make-instance 'clim3:capture-lost-event
-			:window (zone entry))))
+  (tell-client capture (make-instance 'clim3:capture-lost-event
+			 :window (zone entry))))
 
 ;;; Return true if there was a client to tell.
 (defun end-capture (entry)
@@ -186,12 +194,13 @@
       t)))
 
 (defmethod clim3-ext:pointer-position ((port framebuffer-port) zone)
-  (multiple-value-bind (root hpos vpos) (clim3-ext:root-zone zone)
-    (let ((entry (find-zone-entry port root)))
-      (if (null entry)
-	  nil
-	  (destructuring-bind (h . v) (last-position entry)
-	    (values (- h hpos) (- v vpos)))))))
+  (let ((entry (find-zone-entry port (clim3-ext:root-zone zone))))
+    (if (null entry)
+	nil
+	(destructuring-bind (hpos . vpos) (last-position entry)
+	  (unit-position zone
+			 (scale-place hpos (window-scale entry))
+			 (scale-place vpos (window-scale entry)))))))
 
 ;;; Offer the press EVENT to each one of ZONES until one of them accepts
 ;;; it, and let that zone have the pointer.  A zone that no longer has
@@ -207,7 +216,7 @@
 	       (let ((capture (make-instance 'capture :zone zone :client zone))
 		     (accepted-p (clim3-ext:accepts-press-p zone event)))
 		 (setf (capture entry) capture)
-		 (when (or (clim3:handle-event zone event) accepted-p)
+		 (when (or (tell-client capture event) accepted-p)
 		   (return t))
 		 (if (eq (capture entry) capture)
 		     (setf (capture entry) nil)
@@ -227,7 +236,9 @@
        (lambda (zone hpos vpos)
 	 (declare (ignore hpos vpos))
 	 (push zone path))
-       (zone entry) (car position) (cdr position)))
+       (zone entry)
+       (scale-place (car position) (window-scale entry))
+       (scale-place (cdr position) (window-scale entry))))
     path))
 
 (defun ancestor-p (zone other)
@@ -257,7 +268,8 @@
 (defun unhighlight (entry)
   (let ((zone (shiftf (highlighted-zone entry) nil)))
     (unless (null zone)
-      (clim3:unhighlight zone)
+      (clim3-ext:with-scale-of (zone)
+	(clim3:unhighlight zone))
       t)))
 
 ;;; Return the zones of the path at the pointer, without those that are
@@ -279,7 +291,8 @@
       (unhighlight entry)
       (unless (null zone)
 	(setf (highlighted-zone entry) zone)
-	(clim3:highlight zone))
+	(clim3-ext:with-scale-of (zone)
+	  (clim3:highlight zone)))
       t)))
 
 ;;; Return the shape that the pointer should have.
@@ -306,13 +319,21 @@
 	 (kind (if (null zone) nil (clim3:accepts-text-p zone))))
     (if (null kind)
 	(list nil nil)
-	(multiple-value-bind (root zone-hpos zone-vpos)
+	(multiple-value-bind (root zone-hpos zone-vpos scale)
 	    (clim3-ext:root-zone zone)
 	  (declare (ignore root))
 	  (multiple-value-bind (hpos vpos width height)
-	      (clim3:text-cursor-area zone)
-	    (list kind (list (+ zone-hpos hpos) (+ zone-vpos vpos)
-			     width height)))))))
+	      (clim3-ext:with-scale-of (zone)
+		(clim3:text-cursor-area zone))
+	    (flet ((covering (start position size)
+		     (let ((position (+ start (* scale position))))
+		       (values (floor position)
+			       (- (ceiling (+ position (* scale size)))
+				  (floor position))))))
+	      (multiple-value-bind (hpos width) (covering zone-hpos hpos width)
+		(multiple-value-bind (vpos height)
+		    (covering zone-vpos vpos height)
+		  (list kind (list hpos vpos width height))))))))))
 
 (defun refresh-text-input (entry)
   (when (member entry (zone-entries (port entry)) :test #'eq)
@@ -341,14 +362,16 @@
 	    do (setf (entered-zones entry)
 		     (remove zone (entered-zones entry) :test #'eq))
 	       (setf changed-p t)
-	       (clim3:leave zone))
+	       (clim3-ext:with-scale-of (zone)
+		 (clim3:leave zone)))
       (loop for zone in (reverse path)
 	    while (valid-p)
 	    do (unless (member zone (entered-zones entry) :test #'eq)
 		 (setf (entered-zones entry)
 		       (insert-entered-zone zone (entered-zones entry) path))
 		 (setf changed-p t)
-		 (clim3:enter zone)))
+		 (clim3-ext:with-scale-of (zone)
+		   (clim3:enter zone))))
       (when (and (valid-p) (refresh-highlight entry))
 	(setf changed-p t))
       (when (valid-p)
@@ -364,7 +387,9 @@
 ;;; of them transfers control when it is told.
 (defun leave-every-zone (entry)
   (unless (null (entered-zones entry))
-    (unwind-protect (clim3:leave (pop (entered-zones entry)))
+    (unwind-protect (let ((zone (pop (entered-zones entry))))
+		      (clim3-ext:with-scale-of (zone)
+			(clim3:leave zone)))
       (leave-every-zone entry))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -372,11 +397,15 @@
 ;;; Events of the pointer.
 
 (defun make-pointer-event (entry class &rest initargs)
-  (let ((position (last-position entry)))
+  (let* ((position (last-position entry))
+	 (hplace (scale-place (car position) (window-scale entry)))
+	 (vplace (scale-place (cdr position) (window-scale entry))))
     (apply #'make-instance class
 	   :window (zone entry)
-	   :hpos (car position)
-	   :vpos (cdr position)
+	   :hpos (clim3-ext:unit-at hplace)
+	   :vpos (clim3-ext:unit-at vplace)
+	   :hplace hplace
+	   :vplace vplace
 	   :modifiers (modifiers entry)
 	   :buttons (buttons entry)
 	   initargs)))
@@ -387,7 +416,7 @@
   (finish-capture entry)
   (let ((captured (captured-zone entry)))
     (cond ((not (null captured))
-	   (clim3:handle-event (client (capture entry)) event)
+	   (tell-client (capture entry) event)
 	   t)
 	  ((typep event 'clim3:button-press-event)
 	   (offer-press entry (path-at-pointer entry) event))
@@ -399,10 +428,10 @@
 (defun offer-release (entry event)
   (finish-capture entry)
   (unless (null (captured-zone entry))
-    (let ((client (client (capture entry))))
+    (let ((capture (capture entry)))
       (when (null (buttons entry))
-	(setf (over-p (capture entry)) t))
-      (clim3:handle-event client event)
+	(setf (over-p capture) t))
+      (tell-client capture event)
       (finish-capture entry)
       t)))
 
@@ -585,9 +614,16 @@
   (let ((entry (find-zone-entry port root)))
     (and (not (null entry)) (keyboard-p entry))))
 
-(defun handle-resize (entry width height)
+;;; WIDTH and HEIGHT are in pixels, and the event has the size in units.  A
+;;; window that is moved to another display can get another size and another
+;;; scale at the same time.
+(defun handle-resize
+    (entry width height &optional (scale (window-scale entry)))
+  (change-window-scale entry scale)
   (setf (width entry) width
 	(height entry) height)
   (offer-event entry (list (zone entry))
 	       (make-instance 'clim3:resize-event
-		 :window (zone entry) :width width :height height)))
+		 :window (zone entry)
+		 :width (covering-units width (window-scale entry))
+		 :height (covering-units height (window-scale entry)))))

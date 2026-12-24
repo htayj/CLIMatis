@@ -99,12 +99,20 @@
 				   (control-text-style (control zone)))))
 	  (clim3-sprawl:sprawl height height height))))
 
+(defun forget-dimensions (zone)
+  (setf (measured zone) nil)
+  (setf (clim3:hsprawl zone) nil)
+  (setf (clim3:vsprawl zone) nil))
+
 ;;; Text can have other dimensions on another port.
 (defmethod (setf clim3-ext:client) :before (new-client (zone edit-line))
   (unless (eq new-client (clim3-ext:client zone))
-    (setf (measured zone) nil)
-    (setf (clim3:hsprawl zone) nil)
-    (setf (clim3:vsprawl zone) nil)))
+    (forget-dimensions zone)))
+
+;;; Text can have other dimensions at another scale, too.
+(defmethod (setf clim3-ext:scale) :before (new-scale (zone edit-line))
+  (declare (ignore new-scale))
+  (forget-dimensions zone))
 
 (defmethod (setf clim3-ext:width) :after (new-width (zone edit-line))
   (declare (ignore new-width))

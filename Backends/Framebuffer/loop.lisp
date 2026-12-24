@@ -51,8 +51,9 @@
 	(:focus-out
 	 (handle-focus-out entry))
 	(:resize
-	 (destructuring-bind (width height) arguments
-	   (handle-resize entry width height)))
+	 (destructuring-bind (width height &optional (scale (window-scale entry)))
+	     arguments
+	   (handle-resize entry width height scale)))
 	((:button-press :button-release)
 	 (destructuring-bind (button modifiers hpos vpos click-count) arguments
 	   (handle-pointer-position
@@ -107,10 +108,16 @@
   (or (not (clim3:zone-p client))
       (eq (clim3-ext:parent (clim3-ext:root-zone client)) port)))
 
+(defun handle-timer-event (client event)
+  (if (clim3:zone-p client)
+      (clim3-ext:with-scale-of (client)
+	(clim3:handle-event client event))
+      (clim3:handle-event client event)))
+
 (defun handle-timer (port timer)
   (let ((client (clim3-port:client timer)))
     (if (connected-client-p port client)
-	(clim3:handle-event
+	(handle-timer-event
 	 client
 	 (make-instance 'clim3:timer-event
 	   :window (if (clim3:zone-p client)

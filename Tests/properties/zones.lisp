@@ -16,6 +16,7 @@
 ;;;   (:bboard ((hpos vpos zone)...))
 ;;;   (:scroll hpos vpos zone)      the child is placed at -hpos, -vpos
 ;;;   (:border thickness zone)
+;;;   (:scaled factor zone)
 ;;;   (:slot zone)                  a wrap zone whose child the operations replace
 
 (defparameter *zone-colors*
@@ -129,6 +130,8 @@
                             (zone-descriptor-p (third arguments))))
               (:border (and (index-p (first arguments) 5)
                             (zone-descriptor-p (second arguments))))
+              (:scaled (and (typep (first arguments) '(rational (0)))
+                            (zone-descriptor-p (second arguments))))
               (:slot (zone-descriptor-p (first arguments)))))))
        t))
 
@@ -183,6 +186,7 @@
          (clim3:scroll (place (build-zone (third arguments))
                               (- (first arguments)) (- (second arguments)))))
         (:border (clim3:border (first arguments) (build-zone (second arguments))))
+        (:scaled (clim3:scaled (first arguments) (build-zone (second arguments))))
         (:slot
          (let ((zone (clim3:wrap (build-zone (first arguments)))))
            (vector-push-extend zone *zone-slots*)

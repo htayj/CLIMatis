@@ -278,8 +278,9 @@
 ;;; SET-TEXT-INPUT is called when something has changed about the text that
 ;;; the window wants.  KIND is what ACCEPTS-TEXT-P returned for the zone
 ;;; that has the focus, or NIL if text is not wanted.  AREA is a list of
-;;; the position in the window, the width and the height of the caret, and
-;;; the window of an input method is to be shown next to it.
+;;; the position in the window, the width and the height of the caret, in
+;;; units of the root zone, and the window of an input method is to be shown
+;;; next to it.
 ;;;
 ;;; While text is wanted, a backend that can do so gives the text that is
 ;;; typed as such, together with the keys.  See HANDLE-TEXT-INPUT.
@@ -333,6 +334,9 @@
 ;;; if there is none.
 
 (defgeneric clim3:captured-zone (port))
+
+(defmethod clim3:captured-zone ((port clim3:port))
+  nil)
 
 (defgeneric clim3:release-capture (port))
 
@@ -511,6 +515,14 @@
 
 (defgeneric clim3-ext:call-with-position (port thunk hpos vpos))
 
+;;; Call FUNCTION with the size in pixels of an area at the origin that is
+;;; WIDTH units wide and HEIGHT units high.  Meanwhile, a unit is one pixel.
+(defgeneric clim3-ext:call-with-pixels (port function width height))
+
+(defmethod clim3-ext:call-with-pixels (port function width height)
+  (declare (ignore port))
+  (funcall function width height))
+
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -525,6 +537,14 @@
 
 (defmacro clim3:with-position ((hpos vpos) &body body)
   `(clim3-ext:call-with-position clim3:*port* (lambda () ,@body) ,hpos  ,vpos))
+
+;;; WIDTH and HEIGHT are variables that contain the size in units of the
+;;; area to paint.  Evaluate BODY with the same variables bound to its size
+;;; in pixels, and with a unit that is one pixel.  This is for a method on
+;;; PAINT that computes what each pixel looks like.
+(defmacro clim3:with-pixels ((width height) &body body)
+  `(clim3-ext:call-with-pixels clim3:*port* (lambda (,width ,height) ,@body)
+			       ,width ,height))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;

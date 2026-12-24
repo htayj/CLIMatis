@@ -1,5 +1,12 @@
 (cl:in-package #:clim3-gadgets)
 
+;;; The edges are painted one row or column of pixels at a time.  An edge
+;;; that is there does not disappear when it is made smaller.
+(defun thickness-in-pixels (thickness)
+  (if (zerop thickness)
+      0
+      (max 1 (round (* thickness clim3-ext:*scale*)))))
+
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
 ;;; Raise
@@ -14,9 +21,11 @@
   (let ((black (clim3:make-color 0.0 0.0 0.0))
 	(white (clim3:make-color 1.0 1.0 1.0))
 	(opacity (clim3-gadgets:raise-border-opacity clim3-gadgets:*theme*))
-	(thickness (clim3-gadgets:raise-border-thickness clim3-gadgets:*theme*))
+	(thickness (thickness-in-pixels
+		    (clim3-gadgets:raise-border-thickness clim3-gadgets:*theme*)))
 	(width (clim3:width zone))
 	(height (clim3:height zone)))
+   (clim3:with-pixels (width height)
     ;; Paint the left edge.
     (loop for hpos from 0
 	  for vpos from 0
@@ -44,7 +53,7 @@
 	  for w downfrom width by 2
 	  repeat thickness
 	  do (clim3:with-area (hpos vpos w 1)
-	       (clim3:paint-translucent black opacity)))))
+	       (clim3:paint-translucent black opacity))))))
 
 (defun clim3-gadgets:raise ()
   (make-instance 'clim3-gadgets:raise))
@@ -63,9 +72,11 @@
   (let ((black (clim3:make-color 0.0 0.0 0.0))
 	(white (clim3:make-color 1.0 1.0 1.0))
 	(opacity (clim3-gadgets:sink-border-opacity clim3-gadgets:*theme*))
-	(thickness (clim3-gadgets:sink-border-thickness clim3-gadgets:*theme*))
+	(thickness (thickness-in-pixels
+		    (clim3-gadgets:sink-border-thickness clim3-gadgets:*theme*)))
 	(width (clim3:width zone))
 	(height (clim3:height zone)))
+   (clim3:with-pixels (width height)
     ;; Paint the left edge.
     (loop for hpos from 0
 	  for vpos from 0
@@ -93,7 +104,7 @@
 	  for w downfrom width by 2
 	  repeat thickness
 	  do (clim3:with-area (hpos vpos w 1)
-	       (clim3:paint-translucent white opacity)))))
+	       (clim3:paint-translucent white opacity))))))
 
 (defun clim3-gadgets:sink ()
   (make-instance 'clim3-gadgets:sink))

@@ -44,12 +44,16 @@
   ((%text :initarg :text :reader clim3:event-text)
    (%cursor :initform nil :initarg :cursor :reader clim3:event-cursor)))
 
-;;; The position is relative to the window.  MODIFIERS is a list of the
+;;; The position is relative to the window, in units of the root zone, and
+;;; it consists of integers.  HPLACE and VPLACE are the exact place, or NIL
+;;; if it is the same.  MODIFIERS is a list of the
 ;;; names of the modifiers, as in a keystroke, and BUTTONS is a list of
 ;;; the names of the buttons that are down after the event.
 (defclass clim3:pointer-event (clim3:event)
   ((%hpos :initarg :hpos :reader clim3:event-hpos)
    (%vpos :initarg :vpos :reader clim3:event-vpos)
+   (%hplace :initform nil :initarg :hplace :reader event-hplace)
+   (%vplace :initform nil :initarg :vplace :reader event-vplace)
    (%modifiers :initform '()
 	       :initarg :modifiers
 	       :reader clim3:event-modifiers)
@@ -146,23 +150,55 @@
 ;;;
 ;;; Positions.
 
+;;; The place of a point that is somewhere in a unit or in a pixel is given
+;;; by the position of an area of 1 by 1 with that point as its center.  The
+;;; pointer is at the center of a pixel, so its place is the position of the
+;;; pixel, and it is an integer unless something is scaled.
+
+;;; Convert the place of a point in pixels to units, of which SCALE pixels
+;;; make one.
+(defun scale-place (place scale)
+  (if (= scale 1)
+      place
+      (- (/ (+ place 1/2) scale) 1/2)))
+
+;;; Return the position of the unit that contains the point at PLACE.
+(defun clim3-ext:unit-at (place)
+  (if (integerp place)
+      place
+      (values (floor (+ place 1/2)))))
+
 ;;; Return the root of the hierarchy that ZONE belongs to, and as a
 ;;; second and a third value the position of ZONE relative to that root.
+;;; The fourth value is the number of units of the root that a unit of ZONE
+;;; has.  When a zone between the two is scaled, the position need not be an
+;;; integer.
 (defun clim3-ext:root-zone (zone)
   (let ((hpos 0)
-	(vpos 0))
+	(vpos 0)
+	(scale 1))
     (loop for parent = (clim3-ext:parent zone)
 	  while (clim3:zone-p parent)
-	  do (incf hpos (clim3:hpos zone))
-	     (incf vpos (clim3:vpos zone))
+	  do (let ((child-scale (clim3-ext:child-scale parent)))
+	       (setf hpos (* child-scale (+ hpos (clim3:hpos zone)))
+		     vpos (* child-scale (+ vpos (clim3:vpos zone)))
+		     scale (* child-scale scale)))
 	     (setf zone parent))
-    (values zone hpos vpos)))
+    (values zone hpos vpos scale)))
+
+;;; Return the position relative to ZONE of the unit that contains the point
+;;; at the place HPOS, VPOS of the root, as two values.
+(defun unit-position (zone hpos vpos)
+  (multiple-value-bind (root zone-hpos zone-vpos scale)
+      (clim3-ext:root-zone zone)
+    (declare (ignore root))
+    (values (clim3-ext:unit-at (scale-place (- hpos zone-hpos) scale))
+	    (clim3-ext:unit-at (scale-place (- vpos zone-vpos) scale)))))
 
 ;;; Return the position of the pointer event EVENT relative to ZONE as
 ;;; two values.  The place where ZONE is when this function is called
 ;;; counts, and not the place where it was when EVENT happened.
 (defun clim3:event-position (event zone)
-  (multiple-value-bind (root hpos vpos) (clim3-ext:root-zone zone)
-    (declare (ignore root))
-    (values (- (clim3:event-hpos event) hpos)
-	    (- (clim3:event-vpos event) vpos))))
+  (unit-position zone
+		 (or (event-hplace event) (clim3:event-hpos event))
+		 (or (event-vplace event) (clim3:event-vpos event))))

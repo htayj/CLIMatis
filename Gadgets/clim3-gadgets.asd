@@ -4,6 +4,7 @@
   :depends-on (:clim3-zone
 	       :clim3-input
 	       :clim3-port
+	       :clim3-update
 	       :clim3-presentation
 	       :clim3-layout
 	       :clim3-text
@@ -29,4 +30,5 @@
    (:file "edit-line")
    (:file "text-control")
    (:file "text-field")
-   (:file "text-editor")))
+   (:file "text-editor")
+   (:file "update")))

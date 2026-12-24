@@ -48,7 +48,8 @@
 ;;; Return the index of the row at the vertical position VPOS, or NIL if
 ;;; there is none.
 (defun row-at-position (table vpos)
-  (let* ((positions (row-positions table))
+  (let* ((vpos (clim3-ext:unit-at vpos))
+	 (positions (row-positions table))
 	 (low 0)
 	 (high (length positions)))
     ;; The rows before LOW start at or above VPOS, and the ones from HIGH
@@ -69,7 +70,7 @@
     (loop for col from 0 below (array-dimension children 1)
 	  for cell = (aref children row col)
 	  for cell-hpos = (- hpos (clim3:hpos cell))
-	  do (when (< -1 cell-hpos (clim3:width cell))
+	  do (when (< -1 (clim3-ext:unit-at cell-hpos) (clim3:width cell))
 	       (funcall function cell cell-hpos vpos)))))
 
 (defmethod clim3-ext:map-over-children-at-position
@@ -209,12 +210,16 @@
 ;;; each element of ROWS.  It returns NIL or a zone, for example a
 ;;; presentation of the object that the row is about.
 
+;;; The key of a cell is given to the zone around it, which is the one that
+;;; the other cells are siblings of.
 (defun align-cell (zone align)
-  (ecase align
-    (:left (clim3:left zone))
-    (:center (clim3:center zone))
-    (:right (clim3:right zone))
-    (:fill zone)))
+  (let ((aligned (ecase align
+		   (:left (clim3:left zone))
+		   (:center (clim3:center zone))
+		   (:right (clim3:right zone))
+		   (:fill zone))))
+    (setf (clim3:key aligned) (clim3:key zone))
+    aligned))
 
 (defun parse-column (column)
   (destructuring-bind (&key (align :left) (min-width 0)) column
@@ -291,3 +296,87 @@
      :columns (make-list columns :initial-element (list :align align))
      :hspacing hspacing
      :vspacing vspacing)))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Updating a table.
+;;;
+;;; If the zone of a row has a key, then the entire row can move.  The
+;;; cells of a row without such a zone correspond to those in the same
+;;; place.  The key of a cell tells it from all other cells.
+
+(defmethod clim3-ext:slot-roles append ((zone clim3:table))
+  '((%row-zones :derived) (%row-positions :derived) (%row-heights :derived)))
+
+(defun existing-row-zones (table)
+  (remove nil (coerce (row-zones table) 'list)))
+
+(defmethod clim3-ext:described-children ((zone clim3:table))
+  (append (existing-row-zones zone)
+	  (clim3-update::matrix-zones (clim3:children zone))))
+
+(defmethod clim3-ext:sibling-groups ((zone clim3:table))
+  (list (existing-row-zones zone)
+	(clim3-update::matrix-zones (clim3:children zone))))
+
+;;; Return a function that maps the index of a row of NEW to the index of
+;;; the row of OLD that corresponds to it, or to NIL.  The Nth row without a
+;;; key corresponds to the Nth one without a key.
+(defun row-map (old new)
+  (if (or (null (row-zones new)) (null (row-zones old)))
+      #'identity
+      (let ((with-key (make-hash-table :test #'equal))
+	    (without-key '())
+	    (map (make-array (length (row-zones new)))))
+	(flet ((row-key (row-zone)
+		 (if (null row-zone) nil (clim3:key row-zone))))
+	  (loop for row-zone across (row-zones old)
+		for row from 0
+		for key = (row-key row-zone)
+		do (if (null key)
+		       (push row without-key)
+		       (setf (gethash key with-key) row)))
+	  (setf without-key (nreverse without-key))
+	  (loop for row-zone across (row-zones new)
+		for row from 0
+		for key = (row-key row-zone)
+		do (setf (aref map row)
+			 (if (null key)
+			     (pop without-key)
+			     (gethash key with-key))))
+	  (lambda (row) (aref map row))))))
+
+(defmethod clim3-ext:visit-children ((old clim3:table) new)
+  (multiple-value-bind (different-row-p moved-row-p)
+      (clim3-update::visit-siblings (existing-row-zones old)
+				    (existing-row-zones new) old)
+    (multiple-value-bind (different-p moved-p)
+	(clim3-update::visit-matrix (clim3:children old) (clim3:children new)
+				    (row-map old new) old)
+      (values (or different-row-p different-p)
+	      (or moved-row-p moved-p
+		  (not (equal (map 'list #'null (row-zones old))
+			      (map 'list #'null (row-zones new)))))))))
+
+(defun install-row-zones (zone new)
+  (let ((old-zones (if (eq zone new) '() (existing-row-zones zone)))
+	(new-zones (if (null (row-zones new))
+		       nil
+		       (map 'vector
+			    (lambda (row-zone)
+			      (if (null row-zone)
+				  nil
+				  (clim3-ext:successor-for row-zone zone)))
+			    (row-zones new)))))
+    (setf (slot-value zone '%row-zones) new-zones)
+    (loop for row-zone in old-zones
+	  do (unless (find row-zone new-zones :test #'eq)
+	       (when (eq (clim3-ext:parent row-zone) zone)
+		 (setf (clim3-ext:parent row-zone) nil))))
+    (loop for row-zone in (existing-row-zones zone)
+	  do (when (null (clim3-ext:parent row-zone))
+	       (setf (clim3-ext:parent row-zone) zone)))))
+
+(defmethod clim3-ext:install-children ((zone clim3:table) new)
+  (install-row-zones zone new)
+  (call-next-method))

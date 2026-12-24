@@ -36,6 +36,17 @@
 
 (defparameter *default-line-style* (clim3:line-style))
 
+(defun scale-line-style (line-style factor)
+  (if (= factor 1)
+      line-style
+      (clim3:line-style
+       :thickness (* factor (clim3:thickness line-style))
+       :dashes (loop for length in (clim3:dashes line-style)
+		     collect (* factor length))
+       :dash-phase (* factor (clim3:dash-phase line-style))
+       :joint (clim3:joint line-style)
+       :cap (clim3:cap line-style))))
+
 ;;; Return a list that determines what LINE-STYLE looks like.  Two line
 ;;; styles that look the same have lists that are EQUAL.
 (defun clim3-ext:line-style-components (line-style)

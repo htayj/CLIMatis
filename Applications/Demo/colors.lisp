@@ -14,11 +14,8 @@
 (define-demo colors
     ((%levels :initform (list :red 9 :green 5 :blue 1 :opacity 7)
 	      :reader levels)
-     ;; For each component, a slider and a WRAP that contains the level as
-     ;; a text.
-     (%mixer-parts :initform '() :accessor mixer-parts)
-     ;; A WRAP that contains a zone with the mixed color.
-     (%mixture :initform (clim3:wrap) :reader mixture)
+     ;; A WRAP that contains the mixer.
+     (%mixer :initform (clim3:wrap) :reader mixer)
      ;; The colored squares that overlap.
      (%layers :initform '() :accessor layers))
   :title "Colors"
@@ -126,23 +123,9 @@
 (defun fraction (demo component)
   (/ (level demo component) *maximum-level*))
 
-(defun update-mixer (demo)
-  (loop for (component slider wrap) in (mixer-parts demo)
-	do (setf (clim3-gadgets:value slider) (level demo component))
-	   (setf (clim3:children wrap)
-		 (clim3:center
-		  (label (format nil "~d %"
-				 (round (* 100 (fraction demo component))))))))
-  (setf (clim3:children (mixture demo))
-	(clim3:translucent
-	 (clim3:make-color (fraction demo :red)
-			   (fraction demo :green)
-			   (fraction demo :blue))
-	 (fraction demo :opacity))))
-
 (defun change-level (demo component new-level)
   (setf (level demo component) (max 0 (min *maximum-level* new-level)))
-  (update-mixer demo))
+  (show-mixer demo))
 
 (clim3:define-command step-level (component amount)
   (let ((demo (current-demo)))
@@ -161,18 +144,20 @@
 	      (change-level demo component level))
    :on-change `(set-level ,component clim3:?)))
 
-(defun mixer-row (component title slider wrap)
+(defun mixer-row (demo component title)
   (clim3:vbox*
    (clim3:vbrick
     36
     (clim3:hbox*
      (clim3:hbrick 68 (clim3:left (label title)))
      (clim3:hbrick 32 (command-button "-" `(step-level ,component -1)))
-     (clim3:hbrick 56 wrap)
+     (clim3:hbrick
+      56 (clim3:center
+	  (label (format nil "~d %" (round (* 100 (fraction demo component)))))))
      (clim3:hbrick 32 (command-button "+" `(step-level ,component 1)))
      (clim3:sponge)))
    (clim3:vbrick 4)
-   slider))
+   (level-slider demo component)))
 
 ;;; The left half of the mixture is on top of white, and the right half
 ;;; is on top of black.
@@ -181,20 +166,23 @@
 		     (clim3:opaque (clim3:make-color 1 1 1))
 		     (clim3:opaque (clim3:make-color 0 0 0)))))
     (setf (clim3:depth background) 1000)
-    (clim3:brick 188 70 (clim3:pile* (mixture demo) background))))
+    (clim3:brick
+     188 70
+     (clim3:pile* (clim3:translucent
+		   (clim3:make-color (fraction demo :red)
+				     (fraction demo :green)
+				     (fraction demo :blue))
+		   (fraction demo :opacity))
+		  background))))
 
-(defun mixer-zone (demo)
-  (setf (mixer-parts demo)
-	(loop for (component) in *components*
-	      collect (list component (level-slider demo component)
-			    (clim3:wrap))))
-  (update-mixer demo)
-  (clim3:vbox
-   (append (loop for (component title) in *components*
-		 for (nil slider wrap) in (mixer-parts demo)
-		 collect (mixer-row component title slider wrap)
-		 collect (clim3:vbrick 8))
-	   (list (clim3:vsnug (clim3:left (mixture-zone demo)))))))
+(defun show-mixer (demo)
+  (clim3:update
+   (mixer demo)
+   (clim3:vbox
+    (append (loop for (component title) in *components*
+		  collect (mixer-row demo component title)
+		  collect (clim3:vbrick 8))
+	    (list (clim3:vsnug (clim3:left (mixture-zone demo))))))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -202,6 +190,7 @@
 
 (defmethod make-zone ((demo colors))
   (setf (layers demo) (make-layers))
+  (show-mixer demo)
   (clim3:border
    20
    (clim3:vbox*
@@ -216,4 +205,4 @@
      (clim3:hbrick 24)
      (section "Masked" (icons-zone))
      (clim3:hbrick 24)
-     (section "Mixer" (mixer-zone demo))))))
+     (section "Mixer" (mixer demo))))))

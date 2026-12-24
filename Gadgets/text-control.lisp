@@ -22,6 +22,15 @@
    ;; wrong with the value.
    (%wrong-range :initarg :wrong-range :initform nil)
    (%buffer :initform nil :accessor buffer)
+   ;; The value that the client has most recently given, or been told.
+   (%known-value :initform "" :accessor known-value)
+   ;; True if the user has modified the text since the last update, and not
+   ;; by undoing or redoing anything.
+   (%correctable-p :initform nil :accessor correctable-p)
+   ;; What DESCRIBED-DIMENSIONS returned.
+   (%known-dimensions :initform nil :accessor known-dimensions)
+   ;; What WRONG-RANGE was most recently set to.
+   (%marked-range :initform nil :accessor marked-range)
    ;; Two marks that follow that range when the text is modified, or NIL.
    (%wrong-marks :initform nil :accessor wrong-marks)
    ;; What is between the mark and the point of the buffer is selected
@@ -51,6 +60,9 @@
 ;;; Make the edit lines show what is in the buffer.  Return true if the
 ;;; text is not the same as the one that they showed before.
 (defgeneric sync-lines (control))
+
+;;; The text style or the natural size is another one now.
+(defgeneric forget-text-dimensions (control))
 
 ;;; Return the edit line that shows the line with the number INDEX, and
 ;;; the number of the line that LINE shows.
@@ -108,6 +120,7 @@
 (defmethod initialize-instance :after
     ((control text-control) &key value wrong-range)
   (setf (buffer control) (make-control-buffer control (or value "")))
+  (setf (known-value control) (or value ""))
   (sync-lines control)
   (setf (wrong-range control) wrong-range))
 
@@ -146,6 +159,7 @@
 			(or (clim3-edit:one-line-p buffer)
 			    (not (empty-p control))))))
     (check-type string string)
+    (setf (known-value control) string)
     (unless (string= string (value control))
       (drop-composition control)
       (clim3-edit:with-edit-step
@@ -192,6 +206,7 @@
     (loop for mark in (wrong-marks control)
 	  do (clim3-edit:delete-mark buffer mark))
     (setf (slot-value control '%wrong-range) new-range)
+    (setf (marked-range control) new-range)
     (setf (wrong-marks control)
 	  (if (null new-range)
 	      nil
@@ -387,7 +402,19 @@
 
 (defmethod (setf enabled-p) :after (enabled-p (control text-control))
   (declare (ignore enabled-p))
+  (note-activity control)
   (restart-blinking control))
+
+(defmethod (setf editable-p) :after (editable-p (control text-control))
+  (declare (ignore editable-p))
+  (note-activity control))
+
+;;; Whether the control can be edited can have changed.
+(defun note-activity (control)
+  (unless (clim3:accepts-text-p control)
+    (drop-composition control))
+  (unless (eq (may-blink-p control) (not (null (blink-timer control))))
+    (restart-blinking control)))
 
 ;;; These methods are called before the ones of FOCUS-MIXIN.
 (defmethod clim3:focus-gained progn ((control text-control))
@@ -452,8 +479,12 @@
     (reveal-caret control shown-position)
     (restart-blinking control)
     (when changed-p
-      (let ((*told-control* (if undo-p nil control)))
-	(value-changed control (value control))))
+      (setf (correctable-p control) (not undo-p))
+      (let ((*told-control* (if undo-p nil control))
+	    (value (value control)))
+	(unless (null (on-change control))
+	  (setf (known-value control) value))
+	(value-changed control value)))
     (when activated-p
       (activated control (value control)))
     (not refused-p)))
@@ -660,13 +691,16 @@
 	(t
 	 t)))
 
+;;; Return the position of ZONE relative to CONTAINER, which contains it.  No
+;;; zone between the two scales its child.
 (defun zone-distance (zone container)
-  (multiple-value-bind (root hpos vpos) (clim3-ext:root-zone zone)
-    (declare (ignore root))
-    (multiple-value-bind (root container-hpos container-vpos)
-	(clim3-ext:root-zone container)
-      (declare (ignore root))
-      (values (- hpos container-hpos) (- vpos container-vpos)))))
+  (loop with hpos = 0
+	with vpos = 0
+	until (eq zone container)
+	do (incf hpos (clim3:hpos zone))
+	   (incf vpos (clim3:vpos zone))
+	   (setf zone (clim3-ext:parent zone))
+	finally (return (values hpos vpos))))
 
 ;;; A caret that has been scrolled out of the view counts as being at the
 ;;; edge of it.

@@ -25,6 +25,9 @@
 	      (list background)
 	      (list content background)))))
 
+(defmethod clim3-ext:slot-roles append ((zone clim3:standard-presentation))
+  '((%background :derived)))
+
 (defmethod clim3:highlight ((zone clim3:standard-presentation))
   (setf (clim3:children (background zone))
 	(clim3:opaque clim3:*presentation-highlight-color*)))

@@ -68,6 +68,11 @@
   (setf (clim3:color zone) (lit-color zone))
   (clim3:attention zone))
 
+(defmethod clim3-ext:take-over ((old listener) new)
+  (declare (ignore new))
+  (when (clim3-ext:attentive-p old)
+    (setf (clim3:color old) (lit-color old))))
+
 (defmethod clim3:leave progn ((zone listener))
   (setf (clim3:color zone) (dark-color zone))
   (clim3:at-ease zone))

@@ -20,6 +20,8 @@
    #:path-with-dot-p
    #:visible-line-style
    #:*line-alignment*
+   #:*half-down-p*
+   #:scale-line-style
    #:*default-line-style*
    #:render-outline
    #:render-trapezoids

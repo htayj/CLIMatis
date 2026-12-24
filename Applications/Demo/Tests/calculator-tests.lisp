@@ -4,11 +4,11 @@
 
 (define-standard-tests clim3-demo-calculator:calculator)
 
-;;; Return the text that the display zone shows.
+;;; Return the text that the display zone shows below the history.
 (defun calculator-display (demo)
   (clim3-text:chars
-   (clim3:children
-    (clim3:children (clim3-demo-calculator::display demo)))))
+   (first (last (zones-inside (clim3-demo-calculator::display demo)
+			      'clim3-text:text)))))
 
 (defun check-calculator (events expected)
   (run-script 'clim3-demo-calculator:calculator

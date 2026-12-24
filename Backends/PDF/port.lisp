@@ -53,6 +53,10 @@
 ;;;
 ;;; Clipping.
 
+;;; There are no pixels on a page, so everything is where it is exactly.
+(defmethod edge-position ((port pdf-port) position)
+  position)
+
 (defun remove-clip (port)
   (unless (null (current-clip port))
     (emit port "Q")
@@ -96,7 +100,7 @@
 (defun use-ink (port ink)
   (let ((appearance (list (clim3-color:ink-appearance ink)
 			  (if (typep ink 'clim3:tile)
-			      (list *zone-hpos* *zone-vpos*)
+			      (list *zone-hpos* *zone-vpos* clim3-ext:*scale*)
 			      '()))))
     (unless (equal appearance (current-ink port))
       (if (typep ink 'clim3:tile)

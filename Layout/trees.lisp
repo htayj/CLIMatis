@@ -386,9 +386,18 @@
   (2-3-tree:insert tree zone position))
 
 (defmethod clim3:delete-zone ((tree tree) position)
-  (let ((zone (2-3-tree:find tree position)))
+  (let* ((zone (2-3-tree:find tree position))
+	 (leaf (clim3-ext:parent zone))
+	 (mine-p (contains-node-p tree leaf)))
     (2-3-tree:delete tree position)
-    (setf (clim3-ext:parent zone) nil)))
+    (when mine-p
+      (setf (clim3-ext:parent zone) nil))))
+
+;;; Return true if NODE is a node of TREE.
+(defun contains-node-p (tree node)
+  (loop for zone = node then (clim3-ext:parent zone)
+	while (typep zone 'node)
+	finally (return (eq zone tree))))
 
 (defmethod clim3:zone-count ((tree tree))
   (2-3-tree:size tree))
@@ -422,3 +431,73 @@
 
 (defun clim3:htree ()
   (make-instance 'clim3:htree))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Updating a tree.  The zones that have been inserted are its children as
+;;; far as the client is concerned, and the nodes are not.
+
+(defmethod clim3-ext:slot-roles append ((zone tree))
+  '((2-3-tree::%root :derived)))
+
+(defmethod clim3-ext:positions-described-p ((zone tree))
+  nil)
+
+(defmethod clim3-ext:described-children ((zone tree))
+  (let ((zones '()))
+    (labels ((traverse (zone)
+	       (if (typep zone 'leaf)
+		   (push (2-3-tree:item zone) zones)
+		   (clim3-ext:map-over-children #'traverse zone))))
+      (clim3-ext:map-over-children #'traverse zone))
+    (nreverse zones)))
+
+;;; Return true if those of ZONES that have a place in POSITIONS are
+;;; already in the right order.
+(defun in-order-p (zones positions)
+  (loop with previous = -1
+	for zone in zones
+	for position = (gethash zone positions)
+	always (or (null position)
+		   (and (< previous position)
+			(setf previous position)))))
+
+;;; Make ZONES, some of which can already be there, what TREE contains.
+;;; Zones that stay are left alone, unless the order changes.
+(defun clim3-ext:set-tree-zones (tree zones)
+  (let ((positions (make-hash-table :test #'eq))
+	(before (clim3-ext:described-children tree)))
+    (loop for zone in zones
+	  for position from 0
+	  do (setf (gethash zone positions) position))
+    (let* ((in-order-p (in-order-p before positions))
+	   (remaining
+	     (loop for zone in before
+		   for stays-p = (and in-order-p (gethash zone positions))
+		   when stays-p
+		     collect zone)))
+      (cond ((null remaining)
+	     (loop for zone in before
+		   do (when (contains-node-p tree (clim3-ext:parent zone))
+			(setf (clim3-ext:parent zone) nil)))
+	     (setf (2-3-tree:root tree) nil))
+	    (t
+	     (loop for zone in (reverse before)
+		   for index downfrom (1- (length before))
+		   do (when (null (gethash zone positions))
+			(clim3:delete-zone tree index)))))
+      (loop for zone in zones
+	    for index from 0
+	    do (cond ((eq zone (first remaining))
+		      (pop remaining))
+		     (t
+		      (clim3:insert-zone tree zone index)))))))
+
+(defmethod clim3-ext:install-children ((zone tree) new)
+  (clim3-ext:set-tree-zones
+   zone
+   (loop for child in (clim3-ext:described-children new)
+	 for successor = (clim3-ext:successor child)
+	 do (unless (contains-node-p zone (clim3-ext:parent successor))
+	      (setf (slot-value successor 'clim3-zone::%parent) nil))
+	 collect successor)))

@@ -17,6 +17,13 @@
    #:*hpos* #:*vpos* #:*hstart* #:*vstart* #:*hend* #:*vend*
    #:*zone-hpos* #:*zone-vpos*
    #:call-with-clipped-area
+   #:edge #:edge-position
+   #:call-in-pixels
+   #:call-with-pixel-area
+   #:with-root
+   #:covering-units
+   #:scale-place
+   #:unit-position
    #:with-entire-array
    #:layout-visible-zones
    #:connected-port

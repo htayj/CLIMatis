@@ -72,6 +72,13 @@
 ;;; text styles.
 (defvar *fonts* (make-hash-table :test #'eq))
 
+;;; Fonts for scales other than 1.  Keys are lists of a text style and a
+;;; scale.  Zooming makes many of them, so all of them are forgotten when
+;;; there are more than *MAXIMUM-SCALED-FONTS*.
+(defvar *scaled-fonts* (make-hash-table :test #'equal :synchronized t))
+
+(defparameter *maximum-scaled-fonts* 200)
+
 ;;; Keys are pathnames.
 (defvar *font-loaders* (make-hash-table :test #'equal))
 
@@ -92,6 +99,7 @@
 	(setf *font-families* (append *font-families* (list family)))
 	(setf (nth position *font-families*) family))
     (clrhash *fonts*)
+    (clrhash *scaled-fonts*)
     name))
 
 (defun canonical-face (face)
@@ -140,25 +148,35 @@
 	  (cons named (generic-families (generic named))))
 	(generic-families family))))
 
-;;; Return the font for TEXT-STYLE.  The components that it does not
-;;; specify are those of the default text style.
-(defun text-style-to-font (text-style)
+;;; Return the font for TEXT-STYLE when a unit is SCALE pixels.  The
+;;; components that TEXT-STYLE does not specify are those of the default
+;;; text style.
+(defun text-style-to-font (text-style &optional (scale 1))
   (let ((style (clim3:merge-text-styles text-style)))
-    (or (gethash style *fonts*)
-	(setf (gethash style *fonts*)
-	      (or (loop for family in (candidate-families (clim3:family style))
-			thereis (family-font family
-					     (clim3:face style)
-					     (clim3:size style)))
-		  (error "No font for ~s was found.  Install one of the font ~
-			  files~{ ~a~}, or put the directory that contains it ~
-			  in the environment variable CLIM3_FONT_PATH."
-			 style
-			 (loop for family in (candidate-families
-					      (clim3:family style))
-			       append (loop for (nil source) in (sources family)
-					    unless (functionp source)
-					      collect source))))))))
+    (if (= scale 1)
+	(or (gethash style *fonts*)
+	    (setf (gethash style *fonts*) (find-font style 1)))
+	(let ((key (list style scale)))
+	  (or (gethash key *scaled-fonts*)
+	      (progn (when (>= (hash-table-count *scaled-fonts*)
+			       *maximum-scaled-fonts*)
+		       (clrhash *scaled-fonts*))
+		     (setf (gethash key *scaled-fonts*)
+			   (find-font style scale))))))))
+
+(defun find-font (style scale)
+  (or (loop for family in (candidate-families (clim3:family style))
+	    thereis (family-font family
+				 (clim3:face style)
+				 (* scale (clim3:size style))))
+      (error "No font for ~s was found.  Install one of the font files~{ ~a~}, ~
+	      or put the directory that contains it in the environment ~
+	      variable CLIM3_FONT_PATH."
+	     style
+	     (loop for family in (candidate-families (clim3:family style))
+		   append (loop for (nil source) in (sources family)
+				unless (functionp source)
+				  collect source)))))
 
 (register-font-family
  "FreeSans" :generic :sans

@@ -200,6 +200,46 @@
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
+;;; Updating.  The rows that an update adds and removes are treated like
+;;; those of APPEND-ROW and REMOVE-OLDEST-ROW.  The new zone, which is not
+;;; going to be shown, remembers how the old one was before the update.
+
+(defmethod clim3-ext:stateful-p ((old follow-scroll) new)
+  (declare (ignore new))
+  (not (following-p old)))
+
+(defmethod clim3-ext:visit-children :before ((old follow-scroll) new)
+  (setf (row-width new) (clim3:zone-count (rows-of old)))
+  (setf (anchor new)
+	(cond ((or (following-p old) (null (row-width old))
+		   (zerop (clim3:zone-count (rows-of old))))
+	       nil)
+	      (t
+	       (or (anchor old) (find-anchor old))))))
+
+(defmethod clim3-ext:take-over ((old follow-scroll) new)
+  (let* ((new-rows (clim3-ext:described-children (rows-of new)))
+	 (last (position-if-not (lambda (row) (eq row (clim3-ext:successor row)))
+				new-rows :from-end t))
+	 (added-count (- (length new-rows) (if (null last) 0 (1+ last))))
+	 (kept-count (- (length new-rows) added-count)))
+    (incf (removed-count old) (max 0 (- (row-width new) kept-count)))
+    (setf (gesture old) nil)
+    (unless (following-p old)
+      (incf (unseen-count old) added-count)
+      (when (and (not (null (anchor new)))
+		 (not (null (row-width old))))
+	(setf (anchor old)
+	      (if (inside-p (anchor-zone (anchor new)) (rows-of old))
+		  (anchor new)
+		  nil))
+	(setf (clim3-ext:vpos (rows-of old))
+	      (if (null (anchor old))
+		  0
+		  (anchored-position old (anchor old))))))))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
 ;;; Moving the view.  A demo that has a FOLLOW-SCROLL has a method on
 ;;; FOLLOWER, and the names of these commands among its own.
 
@@ -337,6 +377,9 @@
 	    (max 0 (floor (- (clim3:width zone) (clim3:width child)) 2)))
       (setf (clim3-ext:vpos child)
 	    (max 0 (- (clim3:height zone) (clim3:height child) 12))))))
+
+(defmethod clim3-ext:own-children-p ((zone unseen-notice))
+  t)
 
 ;;; Return a zone that shows SCROLLER, its notice, and a scrollbar.
 (defun follow-zone (scroller noun &optional (color (clim3:make-color 1 1 1)))
