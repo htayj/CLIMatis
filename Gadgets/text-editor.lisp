@@ -282,11 +282,17 @@
 	  (and (< (- width) left (clim3:width view))
 	       (< (- height) top (clim3:height view))))))))
 
+;;; While the view is being connected, it has a client before its lines do.
+;;; Nothing has been shown to that client.
 (defun note-what-is-shown (view)
-  (unless (or (shown-before view)
-	      (null (clim3-ext:client view)))
-    (setf (shown-before view)
-	  (if (caret-in-view-p (control view)) :caret :other-text))))
+  (let* ((control (control view))
+	 (line (find-line control (car (caret-position control))))
+	 (client (clim3-ext:client view)))
+    (unless (or (shown-before view)
+		(null client)
+		(not (eq client (clim3-ext:client line))))
+      (setf (shown-before view)
+	    (if (caret-in-view-p control) :caret :other-text)))))
 
 ;;; Move the caret by COUNT lines.  It goes to the column that is closest
 ;;; to the horizontal position that it had at first, because characters do

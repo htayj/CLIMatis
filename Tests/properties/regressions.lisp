@@ -1405,3 +1405,6 @@
 
 (define-regression fields.are-right-on-a-display-with-a-scale.three-halves
   fields.are-right-on-a-display-with-a-scale "aB" 1 3/2 100)
+
+(define-regression fields.work-inside-a-scaled-zone.editor-connected-at-a-scale
+  fields.work-inside-a-scaled-zone "ab" 2 t 1)
