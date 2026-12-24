@@ -1,0 +1,32 @@
+(cl:in-package #:clim3-properties)
+
+(5am:in-suite :clim3.properties.self-test)
+
+(defparameter *domain-trials* 1000)
+
+(defun find-domain-escape (name domain seed)
+  "Draw from the generator NAME and shrink each value twice, with a test that
+always fails and with one that fails at random. Return the first value outside
+DOMAIN with its trial."
+  (let ((generator (funcall name)))
+    (dotimes (trial *domain-trials*)
+      (let* ((*size* (+ 2 (mod trial 29)))
+             (*list-size* (trial-list-size :light *size*))
+             (*random-state* (trial-random-state seed name trial)))
+        (flet ((check (value)
+                 (unless (funcall domain value)
+                   (return-from find-domain-escape (list trial (copy-tree value))))))
+          (check (generate generator))
+          (check (shrink generator (lambda (value)
+                                     (check value)
+                                     (zerop (random 2)))))
+          (check (shrink generator (lambda (value)
+                                     (check value)
+                                     nil))))))))
+
+(5am:test self-test.generators-stay-in-domain
+  (let ((seed (or *run-seed* (default-seed))))
+    (loop for (name domain) in *generators*
+          for escape = (find-domain-escape name domain seed)
+          do (5am:is (null escape) "~S with seed ~D left its domain at trial ~D: ~S"
+                     name seed (first escape) (second escape)))))

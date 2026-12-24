@@ -1,0 +1,50 @@
+(cl:in-package #:clim3-properties)
+
+;;; A port without a window system. Its windows have whatever size the test
+;;; sets, and it records what it is asked to present.
+
+(defclass test-port (clim3-framebuffer:framebuffer-port)
+  ((presents :initform '() :accessor test-port-presents)
+   (problems :initform '() :accessor test-port-problems)))
+
+(defclass test-entry (clim3-framebuffer:zone-entry)
+  ((alive :initform nil :accessor test-entry-alive)))
+
+(defmethod clim3-framebuffer:make-zone-entry ((port test-port) zone)
+  (make-instance 'test-entry :port port :zone zone))
+
+(defmethod clim3-framebuffer:realize-zone-entry
+    ((port test-port) (entry test-entry) width height)
+  (setf (test-entry-alive entry) t
+        (clim3-framebuffer:width entry) width
+        (clim3-framebuffer:height entry) height))
+
+(defmethod clim3-framebuffer:destroy-zone-entry ((port test-port) (entry test-entry))
+  (unless (test-entry-alive entry)
+    (push :destroyed-twice (test-port-problems port)))
+  (setf (test-entry-alive entry) nil))
+
+(defmethod clim3-framebuffer:present ((port test-port) (entry test-entry) pixel-array)
+  (let ((height (array-dimension pixel-array 0))
+        (width (array-dimension pixel-array 1)))
+    (unless (test-entry-alive entry)
+      (push :presented-without-window (test-port-problems port)))
+    (unless (and (plusp width) (plusp height))
+      (push :presented-empty-array (test-port-problems port)))
+    (unless (and (= width (clim3-framebuffer:width entry))
+                 (= height (clim3-framebuffer:height entry)))
+      (push :presented-wrong-size (test-port-problems port)))
+    (push (list entry width height) (test-port-presents port))))
+
+(defmethod clim3-ext:standard-key-decoder ((port test-port) key-code modifiers)
+  (clim3-sdl:decode-key key-code modifiers))
+
+(defmethod clim3-ext:standard-button-decoder ((port test-port) button-code modifiers)
+  (clim3-sdl:decode-button button-code modifiers))
+
+(defun test-port-present-count (port)
+  (length (test-port-presents port)))
+
+(defun set-test-entry-size (entry width height)
+  (setf (clim3-framebuffer:width entry) width
+        (clim3-framebuffer:height entry) height))

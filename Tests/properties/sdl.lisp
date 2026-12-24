@@ -1,0 +1,203 @@
+(cl:in-package #:clim3-properties)
+
+;;; Properties of the SDL backend with real windows. They need a display, so
+;;; scripts/properties runs them under a headless compositor.
+
+(defun sdl-skip-reason ()
+  (flet ((set-p (name)
+           (let ((value (uiop:getenv name)))
+             (and value (string/= value "")))))
+    (cond ((not (or (set-p "WAYLAND_DISPLAY") (set-p "DISPLAY")))
+           "there is no display")
+          ((not (ignore-errors (clim3-sdl::load-sdl-library)))
+           "the SDL library is not available"))))
+
+(defun sdl-settle (port &optional (quiet-rounds 3))
+  "Handle events until none has arrived for a while."
+  (loop with quiet = 0
+        repeat 200
+        until (>= quiet quiet-rounds)
+        do (if (zerop (clim3-sdl:process-events port :timeout 1/50))
+               (incf quiet)
+               (setf quiet 0))))
+
+(defmacro with-sdl-window ((zone port entry descriptor) &body body)
+  `(with-zone-registry ()
+     (let* ((,port (clim3:make-port :sdl))
+            (,zone (build-zone (list :slot ,descriptor)))
+            (clim3:*port* ,port)
+            (clim3:*key-handler* clim3:*null-key-handler*)
+            (clim3:*button-handler* clim3:*null-button-handler*))
+       (clim3:connect ,zone ,port)
+       (let ((,entry (clim3-framebuffer:find-zone-entry ,port ,zone)))
+         (declare (ignorable ,entry))
+         (unwind-protect (progn (sdl-settle ,port) ,@body)
+           (clim3:disconnect ,zone ,port))))))
+
+(defun sdl-window-difference (zone port entry)
+  "NIL if the window shows what the reference renderer paints."
+  (let ((width (clim3-framebuffer:width entry))
+        (height (clim3-framebuffer:height entry)))
+    (or (first-difference (shown-pixels entry) (reference-render zone width height))
+        (first-difference (clim3-sdl:read-window-pixels zone port)
+                          (shown-pixels entry)))))
+
+(defun sdl-statistic (name)
+  "A statistic of the driver, 0 if it has not been started."
+  (getf (clim3-sdl:driver-statistics) name 0))
+
+(defun sdl-errors ()
+  (sdl-statistic :errors))
+
+(defproperty sdl.window-shows-the-hierarchy
+    ((descriptor (gen-zone)))
+    (:suite :clim3.properties.sdl :cost :window :skip-when (sdl-skip-reason))
+  (let ((errors (sdl-errors)))
+    (with-sdl-window (zone port entry (list :brick 60 60 descriptor))
+      (holds (null (sdl-window-difference zone port entry))))
+    (holds (eql (sdl-errors) errors))))
+
+(defproperty sdl.window-follows-resizing
+    ((descriptor (gen-zone))
+     (sizes (list (tuple (gen-integer-in 1 200) (gen-integer-in 1 200))
+                  :max-length 4)))
+    (:suite :clim3.properties.sdl :cost :window :skip-when (sdl-skip-reason))
+  (with-sdl-window (zone port entry (list :brick 60 60 descriptor))
+    (loop for (width height) in sizes
+          do (clim3-sdl:resize-window zone port width height)
+             (sdl-settle port)
+             (classify (if (and (= width (clim3-framebuffer:width entry))
+                                (= height (clim3-framebuffer:height entry)))
+                           :size-granted
+                           :size-not-granted))
+             (holds (null (sdl-window-difference zone port entry))))))
+
+(defproperty sdl.window-follows-the-hierarchy
+    ((descriptor (gen-zone))
+     (operations (list (frequency
+                        (4 (tuple :set-slot (gen-natural) (chain () (gen-zone 2))))
+                        (1 (tuple :clear-slot (gen-natural)))
+                        (3 (tuple :place (gen-natural) (gen-integer-in -30 70)
+                                  (gen-integer-in -30 70))))
+                       :max-length 6)))
+    (:suite :clim3.properties.sdl :cost :window :skip-when (sdl-skip-reason))
+  (with-sdl-window (zone port entry (list :brick 60 60 descriptor))
+    (let ((state (make-window-state :zone zone :port port :entry entry)))
+      (dolist (operation operations)
+        (apply-window-operation state operation)
+        (clim3-sdl:process-events port)
+        (holds (null (sdl-window-difference zone port entry)))))))
+
+(defproperty sdl.windows-are-released
+    ((descriptors (list (gen-zone 1) :max-length 3))
+     (order (list (gen-natural) :max-length 3)))
+    (:suite :clim3.properties.sdl :cost :window :skip-when (sdl-skip-reason))
+  (with-zone-registry ()
+    (let* ((port (clim3:make-port :sdl))
+           (clim3:*port* port)
+           (windows (sdl-statistic :windows))
+           (errors (sdl-errors))
+           (zones (loop for descriptor in descriptors
+                        collect (build-zone (list :brick 40 40 descriptor)))))
+      (unwind-protect
+           (progn
+             (dolist (zone zones)
+               (clim3:connect zone port))
+             (sdl-settle port 1)
+             (holds (= (sdl-statistic :windows)
+                       (+ windows (length zones))))
+             (dolist (index order)
+               (when zones
+                 (clim3:disconnect (nth (mod index (length zones)) zones) port))))
+        (dolist (zone zones)
+          (clim3:disconnect zone port)))
+      (holds (= (sdl-statistic :windows) windows))
+      (holds (eql (sdl-errors) errors)))))
+
+;;; Input. Events are pushed onto the queue of SDL and must come out of the
+;;; event loop in the same order, with only pointer motion left out.
+
+(defclass recording-key-handler (clim3:key-handler) ())
+
+(defmethod clim3:handle-key-press ((handler recording-key-handler) code modifiers)
+  (push (list :key-press (clim3:standard-key-decoder code modifiers)) *zone-log*))
+
+(defmethod clim3:handle-key-release ((handler recording-key-handler) code modifiers)
+  (push (list :key-release (clim3:standard-key-decoder code modifiers)) *zone-log*))
+
+(defclass recording-button-handler (clim3:button-handler) ())
+
+(defmethod clim3:handle-button-press ((handler recording-button-handler) code modifiers)
+  (push (list :button-press (clim3:standard-button-decoder code modifiers)) *zone-log*))
+
+(defmethod clim3:handle-button-release ((handler recording-button-handler) code modifiers)
+  (push (list :button-release (clim3:standard-button-decoder code modifiers)) *zone-log*))
+
+(defun sdl-input-p (input)
+  (and (consp input)
+       (member (first input) '(:motion :button-press :button-release :key-press
+                               :key-release :wheel))
+       t))
+
+(define-generator gen-sdl-input () #'sdl-input-p
+  (frequency
+   (5 (tuple :motion (gen-integer-in 0 59) (gen-integer-in 0 59)))
+   (2 (tuple :button-press (gen-integer-in 1 3)))
+   (2 (tuple :button-release (gen-integer-in 1 3)))
+   (2 (tuple :key-press (gen-integer-in 4 29)))
+   (2 (tuple :key-release (gen-integer-in 4 29)))
+   (1 (tuple :wheel (gen-member 1 -1 2 -3)))))
+
+(defun expected-sdl-log (inputs)
+  "What the handlers record for INPUTS, oldest first, pointer motion left out."
+  (flet ((letter (scancode)
+           (list (code-char (+ (char-code #\a) (- scancode 4))))))
+    (loop for (kind argument) in inputs
+          append (ecase kind
+                   (:motion '())
+                   ((:button-press :button-release)
+                    (list (list kind (clim3-sdl:decode-button argument 0))))
+                   ((:key-press :key-release)
+                    (list (list kind (letter argument))))
+                   (:wheel
+                    (loop with button = (if (plusp argument) '(:button-4) '(:button-5))
+                          repeat (abs argument)
+                          collect (list :button-press button)
+                          collect (list :button-release button)))))))
+
+(defproperty sdl.input-arrives-in-order
+    ((inputs (list (gen-sdl-input))))
+    (:suite :clim3.properties.sdl :cost :window :skip-when (sdl-skip-reason))
+  (with-sdl-window (zone port entry '(:brick 60 60 (:pile ((:opaque 3) (:motion 0)))))
+    (let ((clim3:*key-handler* (make-instance 'recording-key-handler))
+          (clim3:*button-handler* (make-instance 'recording-button-handler))
+          (last-motion nil))
+      (setf *zone-log* '())
+      (dolist (input inputs)
+        (destructuring-bind (kind &rest arguments) input
+          (ecase kind
+            (:motion
+             (setf last-motion arguments)
+             (clim3-sdl:inject-event zone port :motion :hpos (first arguments)
+                                                       :vpos (second arguments)))
+            ((:button-press :button-release)
+             (clim3-sdl:inject-event zone port kind :button (first arguments)
+                                                    :hpos (or (first last-motion) 0)
+                                                    :vpos (or (second last-motion) 0)))
+            ((:key-press :key-release)
+             (clim3-sdl:inject-event zone port kind :scancode (first arguments)))
+            (:wheel
+             (clim3-sdl:inject-event zone port :wheel :ticks (first arguments)
+                                                      :hpos (or (first last-motion) 0)
+                                                      :vpos (or (second last-motion) 0))))))
+      ;; The escape key marks the end.
+      (clim3-sdl:inject-event zone port :key-press :scancode 41)
+      (loop repeat 250
+            until (equal (first *zone-log*) '(:key-press (#\Escape)))
+            do (clim3-sdl:process-events port :timeout 1/50))
+      (let* ((log (reverse *zone-log*))
+             (motions (remove :motion log :key #'first :test-not #'eq)))
+        (holds (equal (remove :motion log :key #'first)
+                      (append (expected-sdl-log inputs) '((:key-press (#\Escape))))))
+        (when last-motion
+          (holds (equal (rest (rest (first (last motions)))) last-motion)))))))

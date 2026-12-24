@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# Run a CLIM3 application in a window: scripts/run SYSTEM FORM
+set -euo pipefail
+
+usage() {
+  cat <<'USAGE'
+Usage: scripts/run calendar
+       scripts/run clueless
+       scripts/run SYSTEM FORM
+
+Loads the ASDF system SYSTEM from this checkout and evaluates FORM, which
+should run an event loop. Closing the window ends the program.
+USAGE
+}
+
+case "$#:${1:-}" in
+  1:-h | 1:--help) usage; exit 0 ;;
+  1:calendar) system=clim3-calendar form='(clim3-calendar::calendar)' ;;
+  1:clueless) system=clueless form='(clueless:inspect (find-class (quote standard-class)))' ;;
+  2:*) system=$1 form=$2 ;;
+  *) usage >&2; exit 2 ;;
+esac
+
+if [ "${CLIM3_DEVSHELL:-}" != 1 ]; then
+  echo "Run this through the flake: nix develop -c $0" >&2
+  exit 2
+fi
+
+root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)
+exec sbcl --noinform --no-sysinit --no-userinit \
+  --eval '(require :asdf)' \
+  --eval "(asdf:initialize-source-registry '(:source-registry (:tree \"$root/\") :inherit-configuration))" \
+  --eval "(let ((*standard-output* (make-broadcast-stream)) (*error-output* (make-broadcast-stream))) (handler-bind ((warning #'muffle-warning)) (asdf:load-system \"$system\")))" \
+  --eval "(with-simple-restart (abort \"Quit.\") $form)" \
+  --eval '(sb-ext:exit)'

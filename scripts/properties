@@ -1,0 +1,69 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+usage() {
+  cat <<'USAGE'
+Usage: scripts/properties [--deep] [--suite NAME] [--seed N]
+       scripts/properties --planted [--suite NAME] [--seed N]
+       scripts/properties --replay NAME:SEED:TRIAL:SIZE [--defect NAME]
+
+Compiles the clim3-properties system from this checkout and runs it under a
+headless Wayland compositor. Prints the PROPERTY-RUN line and exits nonzero on
+a load error, a warning in the property system or a failure.
+
+  --deep          use the deep budget instead of the quick one
+  --suite NAME    run one module, for example render
+  --seed N        use this master seed instead of a random one
+  --planted       check that a pinned case catches every planted defect
+  --replay SPEC   run one trial again; exits nonzero if it still fails
+  --defect NAME   install this planted defect during the replay
+  --no-display    do not start a compositor; the sdl module is skipped
+USAGE
+}
+
+display=1
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --deep) export CLIM3_PROPERTY_BUDGET=deep; shift ;;
+    --planted) export CLIM3_PROPERTY_PLANTED=1; shift ;;
+    --no-display) display=0; shift ;;
+    --suite|--seed|--replay|--defect)
+      [ $# -ge 2 ] || { usage >&2; exit 2; }
+      variable=${1#--}
+      export "CLIM3_PROPERTY_${variable^^}=$2"
+      shift 2 ;;
+    -h|--help) usage; exit 0 ;;
+    *) usage >&2; exit 2 ;;
+  esac
+done
+
+if [ "${CLIM3_DEVSHELL:-}" != 1 ]; then
+  echo "Run this through the flake: nix develop -c $0" >&2
+  exit 2
+fi
+
+root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)
+lisp=(sbcl --noinform --no-sysinit --no-userinit --non-interactive
+      --load "$root/scripts/run-properties.lisp")
+
+log=$(mktemp "${TMPDIR:-/tmp}/clim3-properties.XXXXXX")
+trap 'rm -f "$log"' EXIT
+CLIM3_PROPERTY_STAGE=build "${lisp[@]}" > "$log" 2>&1 || {
+  grep -vE '^[0-9]+: ' "$log" | tail -n 80
+  echo "FAIL: the property system did not build without warnings"
+  exit 1
+}
+
+if [ "$display" = 1 ]; then
+  run=("$root/scripts/headless" "${lisp[@]}")
+else
+  unset DISPLAY WAYLAND_DISPLAY
+  run=("${lisp[@]}")
+fi
+
+if "${run[@]}"; then
+  echo "PASS"
+else
+  echo "FAIL"
+  exit 1
+fi

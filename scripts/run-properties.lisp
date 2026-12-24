@@ -1,0 +1,39 @@
+(require :asdf)
+
+(defvar *root*
+  (uiop:pathname-parent-directory-pathname
+   (uiop:pathname-directory-pathname *load-truename*)))
+
+(asdf:initialize-source-registry
+ `(:source-registry (:tree ,*root*) :inherit-configuration))
+
+(defvar *warnings* '())
+
+(defun record-warning (condition)
+  (unless (typep condition '(or sb-kernel:redefinition-warning uiop:compile-condition))
+    (pushnew (format nil "~@[~A: ~]~A"
+                     (when *compile-file-truename*
+                       (uiop:enough-pathname *compile-file-truename* *root*))
+                     condition)
+             *warnings* :test #'string=)))
+
+(defun build ()
+  (dolist (system '("clim3-sdl" "check-it" "fiveam"))
+    (asdf:load-system system))
+  (handler-bind ((warning #'record-warning))
+    (asdf:load-system "clim3-properties" :force '("clim3-properties")))
+  (format t "~&Warnings in the property system: ~D~%~{  ~A~%~}"
+          (length *warnings*) (reverse *warnings*))
+  (null *warnings*))
+
+(defun run ()
+  (let ((*standard-output* (make-broadcast-stream))
+        (*error-output* (make-broadcast-stream)))
+    (asdf:load-system "clim3-properties"))
+  (uiop:symbol-call "CLIM3-PROPERTIES" "MAIN"))
+
+(let ((passed (if (equal (uiop:getenv "CLIM3_PROPERTY_STAGE") "build")
+                  (build)
+                  (run))))
+  (finish-output)
+  (uiop:quit (if passed 0 1)))

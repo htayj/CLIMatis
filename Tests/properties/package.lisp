@@ -1,0 +1,25 @@
+(cl:defpackage #:clim3-properties
+  (:use #:common-lisp)
+  (:import-from #:check-it
+                #:generator #:generate #:shrink #:def-generator #:def-genex-macro
+                #:tuple #:guard #:chain #:*size* #:*list-size*)
+  (:export #:defproperty #:holds #:discard #:classify #:define-regression
+           #:replay #:run-properties #:main #:property-violation
+           #:check-property #:deep-budget-p
+           #:define-planted-defect #:call-original #:with-planted-defect
+           #:check-planted-defects
+           #:define-generator #:define-descriptor #:realize #:valid-descriptor-p
+           #:frequency #:gen-integer-in #:gen-member #:gen-natural #:gen-boolean))
+
+(cl:in-package #:clim3-properties)
+
+(5am:def-suite :clim3.properties)
+
+(macrolet ((define-module-suites (&rest modules)
+             `(progn
+                ,@(loop for module in modules
+                        collect `(5am:def-suite
+                                     ,(alexandria:make-keyword
+                                       (format nil "CLIM3.PROPERTIES.~A" module))
+                                   :in :clim3.properties)))))
+  (define-module-suites self-test sprawl mailbox keys render pointer stateful sdl))

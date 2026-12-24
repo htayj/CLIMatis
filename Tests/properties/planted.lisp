@@ -1,0 +1,185 @@
+(cl:in-package #:clim3-properties)
+
+(defstruct (planted-defect (:copier nil))
+  (name (error "required") :read-only t)
+  (suite (error "required") :read-only t)
+  (function nil :read-only t)
+  (method nil :read-only t)
+  (make-replacement (error "required") :read-only t))
+
+(defvar *planted-defects* (make-hash-table :test 'equal))
+
+(defun find-planted-defect (designator)
+  (or (gethash (string-upcase designator) *planted-defects*)
+      (error "There is no planted defect named ~A." designator)))
+
+(defun register-planted-defect (defect)
+  (setf (gethash (symbol-name (planted-defect-name defect)) *planted-defects*) defect))
+
+(defmacro define-planted-defect (name (&key suite function method) replacement)
+  "Register a mutant of a function, named as for FDEFINITION, or of a method,
+given as (generic-function qualifier* (specializer*)). REPLACEMENT evaluates to
+the new function and may call the original with CALL-ORIGINAL."
+  (check-type name (and symbol (not null)))
+  (check-type suite keyword)
+  (unless (alexandria:xor function method)
+    (error "Planted defect ~S needs either :FUNCTION or :METHOD." name))
+  (alexandria:with-gensyms (original arguments)
+    `(progn
+       (register-planted-defect
+        (make-planted-defect
+         :name ',name :suite ,suite :function ',function :method ',method
+         :make-replacement
+         (lambda (,original)
+           (flet ((call-original (&rest ,arguments) (apply ,original ,arguments)))
+             (declare (ignorable #'call-original))
+             ,replacement))))
+       ',name)))
+
+(defun find-designated-method (designator)
+  (destructuring-bind (name &rest qualifiers-and-specializers) designator
+    (find-method (fdefinition name)
+                 (butlast qualifiers-and-specializers)
+                 (loop for specializer in (alexandria:lastcar qualifiers-and-specializers)
+                       collect (if (typep specializer '(cons (eql eql)))
+                                   (sb-mop:intern-eql-specializer
+                                    (eval (second specializer)))
+                                   (find-class specializer))))))
+
+(defun make-mutant-method (method make-replacement)
+  (let ((original (sb-mop:method-function method)))
+    (make-instance 'standard-method
+                   :qualifiers (method-qualifiers method)
+                   :specializers (sb-mop:method-specializers method)
+                   :lambda-list (sb-mop:method-lambda-list method)
+                   :function (lambda (arguments next-methods)
+                               (apply (funcall make-replacement
+                                               (lambda (&rest arguments)
+                                                 (funcall original arguments next-methods)))
+                                      arguments)))))
+
+(defun install-planted-defect (defect)
+  "Install the mutant and return a function that restores the original."
+  (let ((make-replacement (planted-defect-make-replacement defect))
+        (name (planted-defect-function defect)))
+    (sb-ext:without-package-locks
+      (if name
+          (let ((original (fdefinition name)))
+            (setf (fdefinition name) (funcall make-replacement original))
+            (lambda ()
+              (sb-ext:without-package-locks
+                (setf (fdefinition name) original))))
+          (let* ((original (find-designated-method (planted-defect-method defect)))
+                 (generic-function (sb-mop:method-generic-function original)))
+            (add-method generic-function (make-mutant-method original make-replacement))
+            (lambda ()
+              (sb-ext:without-package-locks
+                (add-method generic-function original))))))))
+
+(defun call-with-planted-defect (name function)
+  (let ((restore (install-planted-defect (find-planted-defect name))))
+    (unwind-protect (funcall function)
+      (funcall restore))))
+
+(defmacro with-planted-defect ((name) &body body)
+  `(call-with-planted-defect ',name (lambda () ,@body)))
+
+(defun suite-planted-defects (suite)
+  (sort (loop for defect being the hash-values of *planted-defects*
+              when (suite-includes-p suite (planted-defect-suite defect))
+                collect defect)
+        #'string< :key #'planted-defect-name))
+
+(defun failing-property (properties seed)
+  (loop for property in properties
+        for failure = (outcome-failure (check-property (property-name property)
+                                                       :seed seed :budget :quick))
+        when failure
+          return failure))
+
+(defun sound-properties (suite seed)
+  "The properties of SUITE that pass on the unmodified code."
+  (loop for property in (suite-properties suite)
+        for reason = (cond ((funcall (property-skip-reason property)))
+                           ((or (property-known-failure property)
+                                (failing-property (list property) seed))
+                            "fails without a planted defect"))
+        if reason
+          do (format t "~&PLANTED-SKIPPED ~(~A~): ~A~%" (property-name property) reason)
+        else
+          collect property))
+
+(defun sound-pins (suite)
+  "The pinned cases of SUITE that pass on the unmodified code, whatever the seed,
+as lists of a property and its descriptors."
+  (loop for property in (suite-properties suite)
+        unless (or (property-known-failure property)
+                   (funcall (property-skip-reason property)))
+          append (loop for descriptors in (pinned-descriptors property)
+                       unless (run-pinned property descriptors)
+                         collect (cons property descriptors))))
+
+(defun catching-pin (pins)
+  "The first of PINS that fails and its condition. A timeout does not count,
+because it depends on the machine."
+  (loop for pin in pins
+        for condition = (run-pinned (first pin) (rest pin))
+        when (and condition (not (typep condition 'sb-ext:timeout)))
+          return (values pin condition)))
+
+(defun check-planted-defect (defect pins properties seed)
+  "Return true if a pinned case catches DEFECT. The random trials of SEED run as
+well and are reported, but whether they catch it depends on the seed."
+  (let ((name (planted-defect-name defect)))
+    (multiple-value-bind (pin condition failure)
+        (call-with-planted-defect
+         name
+         (lambda ()
+           (multiple-value-bind (pin condition) (catching-pin pins)
+             (values pin condition (failing-property properties seed)))))
+      (when pin
+        (with-descriptor-syntax
+          (format t "~&PLANTED-CAUGHT ~(~A~) by ~(~A~)~{ ~S~}~%  condition: ~A~%"
+                  name (property-name (first pin)) (rest pin)
+                  (describe-condition condition))))
+      (cond ((null failure)
+             (format t "~&PLANTED-MISSED ~(~A~) by the random trials of seed ~D~%"
+                     name seed))
+            (pin
+             (format t "  random:    ~A~%" (failure-line failure)))
+            (t
+             (format t "~&PLANTED-UNPINNED ~(~A~): only random trials catch it~%" name)
+             (report-failure failure)))
+      (unless (or pin failure)
+        (format t "~&PLANTED-SURVIVED ~(~A~)~%" name))
+      (finish-output)
+      (values (and pin t) (and failure t)))))
+
+(defun check-planted-defects (suite &key (seed (default-seed)))
+  "Install each defect of SUITE in turn and run the pinned cases of the defect's
+own suite, then its random trials, quick budget. Return true if a pinned case
+caught every defect. Needs CLIM3_PROPERTY_PLANTED=1 and an image without a
+normal run."
+  (unless (equal (environment-value "CLIM3_PROPERTY_PLANTED") "1")
+    (error "CHECK-PLANTED-DEFECTS runs only with CLIM3_PROPERTY_PLANTED=1."))
+  (claim-image :planted)
+  (print-run-line seed (find-budget :quick))
+  (let* ((suite (find-suite suite))
+         (defects (suite-planted-defects suite))
+         (suites (remove-duplicates (mapcar #'planted-defect-suite defects)))
+         (pins (loop for name in suites collect (cons name (sound-pins name))))
+         (sound (loop for name in suites
+                      collect (cons name (sound-properties name seed))))
+         (pinned 0)
+         (by-trials 0))
+    (dolist (defect defects)
+      (multiple-value-bind (pinned-p random-p)
+          (let ((suite (planted-defect-suite defect)))
+            (check-planted-defect defect (cdr (assoc suite pins))
+                                  (cdr (assoc suite sound)) seed))
+        (when pinned-p (incf pinned))
+        (when random-p (incf by-trials))))
+    (format t "~&PLANTED-SUMMARY defects=~D pinned=~D random=~D~%"
+            (length defects) pinned by-trials)
+    (finish-output)
+    (and defects (= pinned (length defects)))))
