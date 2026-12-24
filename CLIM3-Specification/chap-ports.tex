@@ -198,6 +198,10 @@ Return the descent of the text style on the port, i.e., the largest
 number of pixels below the baseline of any of the characters in the
 text style.
 
+The baseline is itself a row of pixels, which belongs neither to the
+ascent nor to the descent.\mfigDemoText{}  The height of a line of text is therefore
+one more than the sum of the ascent and the descent of the text style.
+
 \Defgeneric {text-width} {port text-style string}
 
 Return the width of \code{string} in the text style on the port,
@@ -206,7 +210,9 @@ i.e., the number of horizontal pixels required to draw it.
 \Defgeneric {text-prefix-length} {port text-style string width}
 
 Return the length of the longest prefix of \code{string} that fits in
-\code{width} pixels in the text style on the port.
+\code{width} pixels in the text style on the port.  The return value
+is a number of characters.  The width of a prefix is the one that
+\code{text-width} returns for it.
 
 \Defgeneric {text-ascent} {port text-style string}
 

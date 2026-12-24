@@ -73,6 +73,14 @@
   }%
 }
 
+% \marginshot[vshift]{Title}{Caption}{image-path}
+\newcommand{\marginshot}[4][0pt]{%
+  \marginfig[#1]{#2}{#3}{%
+    {\setlength{\fboxsep}{0pt}\setlength{\fboxrule}{0.5pt}%
+     \color{clRule}\fbox{\includegraphics[width=2.62in]{#4}}}%
+  }%
+}
+
 % --- Shared TikZ Styles ---
 \tikzset{
   >=Stealth,
@@ -520,9 +528,9 @@
 \newcommand{\mfigVtree}[1][0pt]{%
 \marginfig[#1]{\texttt{vtree}: Balanced 2-3 Tree \& Sizing}{%
   \texttt{vtree} stores lines in a balanced 2-3 tree of internal nodes
-  (\texttt{v2-node}/\texttt{v3-node} $\to$ \texttt{leaf} wrapper $\to$ user
-  child at \texttt{vpos = 0}). H-sprawl takes componentwise \texttt{max};
-  children keep natural sizes and overflow is clipped.}{%
+  (\texttt{v2-node}/\texttt{v3-node} $\to$ \texttt{leaf} $\to$ user child at
+  \texttt{vpos = 0}). Inserting, deleting, or changing a child sprawl
+  invalidates the path up to \texttt{vtree} and notifies its ancestors.}{%
 \begin{tikzpicture}[scale=0.90]
   \node[mnode, inner sep=2pt] (r) at (1.35, 2.55) {vtree};
   \node[mplain, inner sep=1.6pt, font=\sffamily\fontsize{5.3}{6}\selectfont] (i1) at (0.65, 1.90) {2/3-node};
@@ -647,7 +655,8 @@
 \marginfig[#1]{Abstract \texttt{scrollbar} Observer Pattern}{%
   An abstract \texttt{scrollbar} holds a non-child \texttt{:scroller}
   reference and positions/scales its single \texttt{bar} child proportionally
-  to the scrollee, clamped below by \texttt{clim3-sprawl:min-size}.}{%
+  to the scrollee, clamped below by \texttt{clim3-sprawl:min-size}
+  (default theme min $= 39\textrm{px}$).}{%
 \begin{tikzpicture}[scale=0.92]
   \node[mnode, minimum width=1.9cm] (scr) at (0.95, 2.15) {\texttt{vscroll}\\{\fontsize{5.3}{6}\selectfont(scroller)}};
   \node[msage, minimum width=1.9cm] (sce) at (0.95, 1.05) {scrollee\\{\fontsize{5.3}{6}\selectfont(child)}};
@@ -833,7 +842,8 @@
   Because button events are global, a \texttt{clickable} zone becomes active
   when \texttt{enter} calls \texttt{attention} (installing a
   \texttt{zone-button-handler}) and restores the old handler via
-  \texttt{at-ease} on \texttt{leave}.}{%
+  \texttt{at-ease} on \texttt{leave} (a no-op if \texttt{attention} was not
+  called).}{%
 \begin{tikzpicture}[scale=0.94]
   \node[mplain, minimum width=2.0cm] (idle) at (1.1, 2.2) {\textbf{Idle}\\{\fontsize{5.6}{6.5}\selectfont prev handler}};
   \node[mwarm, minimum width=2.2cm] (arm) at (4.15, 2.2) {\textbf{Armed}\\{\fontsize{5.6}{6.5}\selectfont \texttt{*button-handler*} =}\\{\fontsize{5.6}{6.5}\selectfont \texttt{zone-button-handler}}};
@@ -1286,12 +1296,20 @@
 \end{tikzpicture}%
 }}
 
+\newcommand{\mfigDemoText}[1][0pt]{%
+\marginshot[#1]{Live Text Metrics \& \texttt{text-prefix-length}}{%
+  The \texttt{Text} demo renders \texttt{width} $\times$
+  $(\textrm{ascent} + 1 + \textrm{descent})$ bounding boxes with the 1px
+  baseline row in red, and clips a string via \texttt{text-prefix-length}.}{%
+  figures/demo-text.png%
+}}
+
 \newcommand{\mfigPaintPrimitives}[1][0pt]{%
 \marginfig[#1]{Text, Trapezoid, Mask \& Image Primitives}{%
-  \texttt{paint-text} places the baseline at $y = \textrm{ascent}$ below the
-  origin; \texttt{paint-polygons} tessellates into anti-aliased trapezoids
-  \texttt{(yt yb xtl xbl xtr xbr)}. \texttt{paint-mask} and
-  \texttt{paint-image} anchor their $(h \times w)$ 2D arrays at $(0,0)$.}{%
+  \texttt{paint-text} places the 1px baseline row at $y = \textrm{ascent}$
+  (line height $= \textrm{asc} + 1 + \textrm{desc}$); \texttt{paint-polygons}
+  tessellates into anti-aliased trapezoids \texttt{(yt yb xtl xbl xtr xbr)}.
+  All paint functions clip strictly to the current clipping region.}{%
 \begin{tikzpicture}[scale=0.93]
   % Left: paint-text metrics
   \begin{scope}[shift={(0.0, 0.65)}]
@@ -1326,6 +1344,76 @@
     {\texttt{paint-mask}: 2D $\alpha[r,c] \times \textrm{color}$ (compose-over at $(0,0)$)\\
      \texttt{paint-image}: 2D \texttt{pixel}$[r,c]$ (per-pixel color \& $\alpha$ at $(0,0)$)};
 \end{tikzpicture}%
+}}
+
+% ============================================================================
+% CHAPTER 13: THE DEMO APPLICATION
+% ============================================================================
+
+\newcommand{\mfigDemoApp}[1][0pt]{%
+\marginfig[#1]{\texttt{clim3-demo} Application Architecture}{%
+  A single window holds a 48px \texttt{header} and a \texttt{content}
+  \texttt{wrap} switched via \texttt{current-view} between \texttt{launcher}
+  and a \texttt{clim3-demo:demo} view (replacing the active command table).}{%
+\begin{tikzpicture}[scale=0.91]
+  \node[mnode, text width=5.25cm, align=left, font=\sffamily\fontsize{5.1}{6.2}\selectfont] (win) at (2.65, 3.15)
+    {\textbf{Single Window} (\texttt{demo-application})\\
+     \texttt{header}: title $\cdot$ message/error banner $\cdot$ \texttt{Quit}/\texttt{Back}\\
+     \texttt{content}: \texttt{wrap} holding launcher or active demo};
+
+  \node[msage, text width=2.05cm, align=left, font=\sffamily\fontsize{4.9}{6.0}\selectfont] (lch) at (1.05, 1.72)
+    {\textbf{\texttt{launcher} view}\\
+     11 demos, 4 groups\\
+     \texttt{:layout} 3 $\cdot$ \texttt{:graphics} 4\\
+     \texttt{:input} 2 $\cdot$ \texttt{:games} 2\\
+     \texttt{q} / Quit $\to$ exit};
+
+  \node[mwarm, text width=2.05cm, align=left, font=\sffamily\fontsize{4.9}{6.0}\selectfont] (dm) at (4.25, 1.72)
+    {\textbf{\texttt{demo} view}\\
+     per-demo cmd table\\
+     \texttt{keystroke-action}\\
+     \texttt{Esc} $\to$ abort / \texttt{back}\\
+     \texttt{*catch-errors*} guard};
+
+  \draw[marr] ($(win.south)+(-1.6,0)$) -- (lch.north);
+  \draw[marr] ($(win.south)+(1.6,0)$) -- (dm.north);
+  \draw[marrb] ($(lch.east)+(0,0.22)$) -- node[above, mlbl, text=clBlue, inner sep=1.2pt] {\texttt{start}} ($(dm.west)+(0,0.22)$);
+  \draw[marrw] ($(dm.west)+(0,-0.22)$) -- node[below, mlbl, text=clAmber, inner sep=1.2pt] {\texttt{back}} ($(lch.east)+(0,-0.22)$);
+
+  \node[mplain, text width=5.25cm, align=left, font=\sffamily\fontsize{4.9}{5.9}\selectfont] (err) at (2.65, 0.35)
+    {\textbf{Two-tier \texttt{*catch-errors*}:} command/arg error $\to$ header banner (stay in demo); layout/paint/event error $\to$ \texttt{abandon-demo} (launcher)};
+\end{tikzpicture}%
+}}
+
+\newcommand{\mfigDemoLauncher}[1][0pt]{%
+\marginshot[#1]{The \texttt{clim3-demo} Launcher}{%
+  The launcher groups all eleven demos under Layout, Graphics, Input, and
+  Games, with a header message and Quit button.}{%
+  figures/demo-launcher.png%
+}}
+
+\newcommand{\mfigDemoColors}[1][0pt]{%
+\marginshot[#1]{\texttt{Colors}: Compositing, Masks \& Mixer}{%
+  Shows \texttt{opaque} swatches, depth-rotated \texttt{translucent} zones
+  with \texttt{lighten}/\texttt{darken} bars in a \texttt{bboard},
+  \texttt{masked} icons, and an RGBA mixer.}{%
+  figures/demo-colors.png%
+}}
+
+\newcommand{\mfigDemoShapes}[1][0pt]{%
+\marginshot[#1]{\texttt{Shapes}: Polygons, Trapezoids \& Paths}{%
+  Custom \texttt{monochrome} atomic zones calling \texttt{paint-polygons}
+  (with hole toggle and \texttt{clim3-ext:appearance}), \texttt{paint-trapezoids},
+  and \texttt{paint-paths}.}{%
+  figures/demo-shapes.png%
+}}
+
+\newcommand{\mfigDemoPegs}[1][0pt]{%
+\marginshot[#1]{\texttt{Pegs}: Two-Phase Argument Acquisition}{%
+  Mid-move state: clicking a peg triggers \texttt{(jump from ?)} (orange),
+  activating legal target holes as \texttt{presentation} zones (green) until
+  clicked or aborted with Escape.}{%
+  figures/demo-pegs.png%
 }}
 
 % ============================================================================

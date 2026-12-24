@@ -1,0 +1,183 @@
+\chapter{The demo application}
+\label{chap-demo}
+
+The \emph{demo application} shows what \clim{} can do by means of a
+collection of small programs, each of which is called a \emph{demo}.\mfigDemoApp{}
+The ASDF system is called \code{clim3-demo}, and the names documented
+in this chapter are exported from the package \code{clim3-demo}
+(each individual demo class is exported from its own package, named
+\code{clim3-demo-\textit{name}}).
+
+The application has a single window with a header bar at the top.
+When no demo is running, the window shows the \emph{launcher}, which
+has a button for each demo, a ``Quit'' button, and a header message.
+Clicking on a demo button replaces the launcher by the demo, and the
+header button changes to ``Back''.  The Escape key and the ``Back''
+button return to the launcher, and the ``Quit'' button or the `q' key
+on the launcher quits the application.  While an argument of a command
+is being acquired, the Escape key abandons that command instead.
+
+There is a single command loop.  Each demo is a \emph{view}, so that
+the command table changes when a demo starts.
+\seechap{chap-command-loop}
+
+\Defun {clim3-demo:demo} {\key port start}
+
+Run the application until the user quits or closes the window.  If
+\code{port} is \code{nil}, which is the default, then a port for the
+default display server is created.  If \code{start} is not \code{nil},
+it is a symbol naming a subclass of \code{clim3-demo:demo} (as listed
+in \code{clim3-demo:*demos*}, for example
+\code{clim3-demo-boxes:boxes}) to start immediately.
+
+\Defvar {clim3-demo:*demos*}
+
+The list of symbols naming the registered demo classes, in the order
+in which they were defined.
+
+\section{Defining a demo}
+
+\Defclass {clim3-demo:demo}
+
+The superclass of all demos.  This class is a subclass of \code{view}.
+
+\Defmacro {clim3-demo:define-demo} {name slots \key title group \newline
+  documentation commands keystrokes}
+
+Define a subclass \code{name} of \code{clim3-demo:demo} with the given
+slots, and add it to the launcher.  A new instance is made each time
+the demo is started.
+
+The argument \code{title} is the string to show on the launcher button
+and in the header of the window;\mfigDemoLauncher{} it defaults to
+\code{(string-capitalize name)}.  The argument \code{group} is checked
+at macroexpansion time and must be one of the keyword symbols
+\code{:layout}, \code{:graphics}, \code{:input}, and \code{:games}.
+The first line of \code{documentation} is shown in the header while
+the demo is running.
+
+The argument \code{commands} is a list of the names of the commands
+that are active while the demo is running, in addition to
+\code{clim3-demo:back} and \code{clim3-demo:quit}.  The argument
+\code{keystrokes} is a list of elements of the form
+\code{(\textit{keystroke} \textit{action})}, where each keystroke list
+is matched using \code{equal} (for example \code{((:up) (scroll-lines
+-1))}) and each referenced command is checked at macroexpansion time
+to be active in the demo.  Neither \code{commands} nor
+\code{keystrokes} is evaluated.
+
+\Defgeneric {clim3-demo:make-zone} {demo}
+
+Return a new zone hierarchy for the demo.  There is no default method.
+The hierarchy is given whatever size is available in the window.
+
+\Defgeneric {clim3-demo:keystroke-action} {demo keystroke}
+
+Return the action that corresponds to \code{keystroke}, or \code{nil}
+if there is none.  The default method searches the keystrokes given to
+\code{clim3-demo:define-demo}.  This function is not called for the
+Escape key, nor while an argument of a command is being acquired.
+
+\Defun {clim3-demo:current-demo} {}
+
+Return the instance of the demo that is running, or \code{nil} if the
+launcher is shown.  Commands use this function in order to find the
+objects that they modify.
+
+\Defun {clim3-demo:show-message} {string \optional color}
+
+Display the first line of \code{string} in the header bar until
+another message is shown or another view becomes current.
+
+The package \code{clim3-demo} also exports small helper functions
+(\code{label}, \code{heading}, \code{panel}, \code{command-button},
+\code{toolbar}, \code{hsnug}, and \code{vsnug}) and default color and
+text-style variables used by the demos to keep their zone trees
+concise.
+
+\section{Errors}
+
+\Defvar {clim3-demo:*catch-errors*}
+
+A generalized boolean (initially \code{t}) that controls whether the
+demo application catches errors signaled by a running demo.
+
+When \code{clim3-demo:*catch-errors*} is \emph{true}, an error
+signaled while executing a command or acquiring its arguments is
+written to \code{*error-output*}, shown in the header, and the demo
+continues.  An error signaled while the demo is waiting for an action
+(for example while its zones are laid out or painted, or while an
+event is handled) returns to the launcher and shows the message there.
+Errors signaled while the launcher itself is waiting for an action are
+not caught.
+
+\section{The demos}
+
+The eleven demos are organized into four groups:\mfigDemoColors{}
+
+\subsection*{Layout}
+
+\begin{description}
+\item[Boxes] (\code{clim3-demo-boxes:boxes}) has three pages showing
+  dynamic \code{hbox} resizing, \code{hbox}/\code{vbox} with
+  \code{sponge}, \code{pile} depth ordering, \code{brick}/\code{hframe}/\code{border}
+  sizing, and a $3\times 3$ \code{grid} of all nine alignment zones.
+\item[Table] (\code{clim3-demo-table:table}) displays a table inside a
+  \code{grid} and \code{scroll} zone, with commands to add or remove
+  rows and lengthen a cell so that column and row sprawls recompute.
+\item[Scrolling] (\code{clim3-demo-scrolling:scrolling}) holds $2000$
+  rows in a \code{vtree} inside a \code{scroll} zone observed by
+  \code{clim3-gadgets:vscrollbar} and \code{clim3-gadgets:hscrollbar},
+  with scroll-wheel, keyboard, \code{offset}-based jump, and row
+  insertion/deletion commands.
+\end{description}
+
+\subsection*{Graphics}
+
+\begin{description}
+\item[Colors] (\code{clim3-demo-colors:colors}) shows \code{opaque}
+  swatches, overlapping \code{translucent}, \code{lighten}, and
+  \code{darken} zones in a \code{bboard}, and \code{masked} zones.  A
+  command rotates the depths of the translucent zones, and a mixer has
+  buttons and keys for changing the color components and opacity.
+\item[Shapes] (\code{clim3-demo-shapes:shapes}) has atomic zones that
+  call \code{paint-polygons}, \code{paint-trapezoids}, and
+  \code{paint-paths}.  The polygon zone supplies a method on
+  \code{clim3-ext:appearance} so that the zone is painted again when
+  the number of sides or the presence of an inner hole changes.
+\item[Images] (\code{clim3-demo-images:images}) shows generated
+  \code{image} zones, some with transparent pixels, on two different
+  backgrounds, with commands to make the pixel grid finer or coarser.
+\item[Text] (\code{clim3-demo-text:text}) shows text styles in a
+  \code{grid}, the bounding box and baseline given by
+  \code{text-width}, \code{text-style-ascent}, and
+  \code{text-style-descent},\mfigDemoShapes{} and a line cut with
+  \code{text-prefix-length} so that it fits in its zone.
+\end{description}
+
+\subsection*{Input}
+
+\begin{description}
+\item[Events] (\code{clim3-demo-events:events}) pairs a \code{motion}
+  zone and a $4\times 4$ \code{grid} of \code{visit}/\code{clickable}
+  tiles (highlighting via \code{(setf color)}) with a scrollable log,
+  and overrides \code{clim3-demo:keystroke-action} to record every
+  keystroke.
+\item[Calculator] (\code{clim3-demo-calculator:calculator}) is a
+  four-function exact-rational calculator built from a
+  \code{clim3-gadgets:sink} display and a \code{grid} of
+  \code{clim3-gadgets:button} zones, usable by pointer or keyboard.
+\end{description}
+
+\subsection*{Games}
+
+\begin{description}
+\item[Fifteen] (\code{clim3-demo-fifteen:fifteen}) is a $4\times 4$
+  sliding puzzle in which only tiles adjacent to the gap are
+  \code{action} zones, playable by clicking tiles or using arrow keys.
+\item[Pegs] (\code{clim3-demo-pegs:pegs}) is a peg-solitaire board
+  painted with cached \code{paint-mask} circles that demonstrates
+  argument acquisition:\mfigDemoPegs{} clicking a movable peg invokes an \code{action}
+  with a \code{?} placeholder, activating legal target holes as
+  \code{presentation} zones until a hole is clicked or Escape aborts.
+\end{description}

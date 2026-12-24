@@ -607,7 +607,13 @@ zone the child of any zone that does not behave essentially like the
 The children of the \code{vtree} zone are organized as a balanced
 \emph{tree}.  This tree structure uses a number of \emph{internal}
 zones that can not be used in a context other than as children of the
-\code{vtree} zone.  
+\code{vtree} zone.
+
+Inserting a zone, deleting a zone, or changing the sprawls of a zone
+in the tree invalidates the sprawls of the \code{vtree} and those of
+the internal zones on the path to the zone that changed.  The zones
+that contain the \code{vtree} are notified in the same way as when a
+sprawl of the child of any other layout zone changes.
 
 From the point of view of application code, the \code{vtree} zone
 behaves like an \emph{editable sequence} of children.
@@ -757,7 +763,7 @@ Constructor.
 \label{sec-zones-layout-scroll}
 
 The \code{scroll} zone is a zone that has either no children or a single
-child.\mfigScrollZones{}  
+child.\mfigScrollZones[-3.8cm]{}  
 
 Either way, it ignores the sprawls of its child and imposes its own,
 making it behave exactly like a \code{sponge} zone.  
