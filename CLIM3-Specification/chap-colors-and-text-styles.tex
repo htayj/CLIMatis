@@ -77,40 +77,46 @@ Return the opacity of a pixel or of a translucent zone.
 \label{sec-text-styles}
 
 A \emph{text style} is an immutable object that determines the font
-used to display some text.  It has four components: a
-\emph{foundry}, a \emph{family}, a \emph{face}, and a \emph{size}.
+used to display some text.  It has three components: a \emph{family},
+a \emph{face}, and a \emph{size}.  A component that is \code{nil} is
+not specified.  A text style is \emph{partial} if any component is
+\code{nil} or if its size is \code{:smaller} or \code{:larger}.
 
-The foundry is one of the keyword symbols \code{:camfer},
-\code{:free}, and \code{:ubuntu}.  The font of the \code{:camfer}
-foundry is built into \clim{}.  It exists only with the family
-\code{:sans} and the face \code{:roman}.  The fonts of the other
-foundries are TrueType fonts that must be installed on the computer
-where the application runs.  In addition to the usual directories, they
-are looked for in the directories listed in the environment variable
-\texttt{CLIM3\_FONT\_PATH}, separated by colons, and among the files
-known to Fontconfig.  For those foundries, the family is one of
-\code{:fixed}, \code{:sans}, and \code{:serif}, and the face is one of
-\code{:roman}, \code{:bold}, \code{:oblique}, \code{:italic}, or a
-list such as \code{(:bold :oblique)}.  Not every combination exists
-for every foundry.
+The family is one of the generic families \code{:fixed}, \code{:sans},
+and \code{:serif}, or a string that names a font family.  The names
+\code{"FreeSans"}, \code{"FreeSerif"}, \code{"FreeMono"},
+\code{"Ubuntu"}, \code{"Ubuntu Mono"}, and \code{"Camfer"} are
+predefined.  Case is not significant in the name of a font family.
+The font of the family \code{"Camfer"} is built into \clim{}, and its
+only face is \code{:roman}.  The fonts of the other predefined
+families are TrueType fonts located in the colon-separated directories
+of the environment variable \texttt{CLIM3\_FONT\_PATH}, in standard
+system font directories, and via Fontconfig.  A generic family stands
+for the first font family that was registered for it and that has an
+installed font for the face.  When a named font family has no
+installed font for the face, its generic family is used instead.
 
-The size is a positive integer.
+The face is \code{:roman}, \code{:bold}, \code{:oblique},
+\code{:italic}, \code{(:bold :oblique)}, or \code{(:bold :italic)}.
+The order of the elements of a list is not significant.  An oblique
+face is used when there is no italic one, and the other way around.
+
+The size is a positive real number of points, or one of
+\code{:smaller} and \code{:larger}.
 
 \Defclass {text-style}
 
-\Definitarg {:foundry}
+\Defun {make-text-style} {family face size}
 
-\Definitarg {:family}
-
-\Definitarg {:face}
-
-\Definitarg {:size}
+Return the text style with the given components.  The same object is
+returned each time the components are the same.
 
 \Defun {text-style} {foundry family face size}
 
-Create a text style.
-
-\Defgeneric {foundry} {text-style}
+Return the text style with the font family that \code{foundry}
+(\code{:free}, \code{:ubuntu}, or \code{:camfer}) has for the generic
+family \code{family}.  If \code{foundry} is \code{nil}, this function
+is the same as \code{make-text-style}.
 
 \Defgeneric {family} {text-style}
 
@@ -119,6 +125,28 @@ Create a text style.
 \Defgeneric {size} {text-style}
 
 Return the corresponding component of the text style.
+
+\Defun {merge-text-styles} {style \optional default}
+
+Return a text style with the components of \code{style}, and with
+those of \code{default} where \code{style} has none.  A size of
+\code{:smaller} or \code{:larger} gives a size relative to that of
+\code{default} (scaled by $5/6$ or $6/5$, clamped to $[5, 200]$).  A
+face replaces the face of \code{default}; the two are not combined.
+If \code{style} is not partial, it is returned as is.  The default
+value of \code{default} is the value of \code{*default-text-style*}.
+
+\Defun {text-style-equal} {style1 style2}
+
+Return \emph{true} if the two text styles have the same components.
+
+\Defvar {*default-text-style*}
+
+The text style that supplies the components that a text style lacks
+when it is used to measure or to paint text.  The initial value has
+the family \code{:sans}, the face \code{:roman}, and the size $12$.
+Zones that are already shown are not updated when the value is
+changed.
 
 The dimensions of a text in some text style depend on the port, and
 they can therefore only be determined when a port is available.

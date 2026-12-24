@@ -60,23 +60,22 @@ The argument \code{commands} is a list of the names of the commands
 that are active while the demo is running, in addition to
 \code{clim3-demo:back} and \code{clim3-demo:quit}.  The argument
 \code{keystrokes} is a list of elements of the form
-\code{(\textit{keystroke} \textit{action})}, where each keystroke list
-is matched using \code{equal} (for example \code{((:up) (scroll-lines
--1))}) and each referenced command is checked at macroexpansion time
-to be active in the demo.  Neither \code{commands} nor
-\code{keystrokes} is evaluated.
+\code{(\textit{keystroke} \textit{action})}, compiled into the demo's
+command table via \code{make-command-table} (which checks that each
+referenced command is active in the demo).  Neither \code{commands}
+nor \code{keystrokes} is evaluated.
 
 \Defgeneric {clim3-demo:make-zone} {demo}
 
 Return a new zone hierarchy for the demo.  There is no default method.
 The hierarchy is given whatever size is available in the window.
 
-\Defgeneric {clim3-demo:keystroke-action} {demo keystroke}
+\Defgeneric {clim3-demo:keystroke-action} {view keystroke}
 
-Return the action that corresponds to \code{keystroke}, or \code{nil}
-if there is none.  The default method searches the keystrokes given to
-\code{clim3-demo:define-demo}.  This function is not called for the
-Escape key, nor while an argument of a command is being acquired.
+Called from \code{unbound-keystrokes} when \code{keystroke} is not
+bound in the command table of \code{view}.  Return the action that
+corresponds to \code{keystroke}, or \code{nil} if there is none.  The
+default method returns \code{nil}.
 
 \Defgeneric {clim3-demo:start-activity} {view}
 
@@ -126,7 +125,7 @@ not caught.
 
 \section{The demos}
 
-The thirteen demos are organized into five groups:\mfigDemoColors[-1.0cm]{}
+The fourteen demos are organized into five groups:\mfigDemoColors[-1.0cm]{}
 
 \subsection*{Layout}
 
@@ -163,9 +162,13 @@ The thirteen demos are organized into five groups:\mfigDemoColors[-1.0cm]{}
   backgrounds, with commands to make the pixel grid finer or coarser.
 \item[Text] (\code{clim3-demo-text:text}) shows text styles in a
   \code{grid}, the bounding box and baseline given by
-  \code{text-width}, \code{text-style-ascent}, and
+  \code{text-ink-extents}, \code{text-style-ascent}, and
   \code{text-style-descent}, and a line cut with
   \code{text-prefix-length} so that it fits in its zone.
+\item[Transcript] (\code{clim3-demo-transcript:transcript}) writes to
+  a \code{transcript} via \code{make-text-output-stream}, exercising
+  nested \code{with-text-style} and \code{with-text-color}, fixed-width
+  \code{format} tables, and inline \code{with-output-as-zone} items.
 \end{description}
 
 \subsection*{Input}
