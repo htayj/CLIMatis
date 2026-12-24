@@ -42,6 +42,7 @@
     stroke
     transformation
     figures
+    placement
     borders
     tables
     pointer

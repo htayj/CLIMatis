@@ -30,6 +30,7 @@
    (:file "stroke")
    (:file "transformation")
    (:file "figures")
+   (:file "placement")
    (:file "borders")
    (:file "tables")
    (:file "pointer")

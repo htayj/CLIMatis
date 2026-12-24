@@ -199,6 +199,9 @@
 (define-regression pixels.show-what-the-zone-shows-on-any-color.translucent
   pixels.show-what-the-zone-shows-on-any-color (:translucent 1 2) 3 3 2)
 
+(define-regression placement.the-anchor-is-at-the-point.three-quarters
+  placement.the-anchor-is-at-the-point (:brick 3 4) (:brick 4 4) 43 43 :left :top)
+
 (define-regression tiles.a-tile-moves-with-its-zone.pin-1
   tiles.a-tile-moves-with-its-zone 5 5 2 1)
 

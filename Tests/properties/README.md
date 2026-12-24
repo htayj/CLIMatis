@@ -40,6 +40,7 @@ desktop.
 | `stroke`   | strokes agree with distances from the path, dashes with their pattern  |
 | `transformation` | laws of composition and inverses, and what happens to paths       |
 | `figures`  | figures are as large as their ink, and are where they say               |
+| `placement` | texts and rectangles are where their alignment says                     |
 | `borders`  | outlines, frames, shadows and labels against a function of the position |
 | `tables`   | tables and item lists against a reference layout                       |
 | `pointer`  | `enter`, `leave` and events agree with a reference path of zones       |

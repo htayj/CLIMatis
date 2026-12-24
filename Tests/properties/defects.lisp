@@ -244,6 +244,11 @@
     (declare (ignore filled-p))
     (call-original path t line-style)))
 
+(define-planted-defect placement.positions-are-rounded-down
+    (:suite :clim3.properties.placement :function clim3-text::aligned-position)
+  (lambda (coordinate offset)
+    (values (floor (- coordinate offset)))))
+
 (define-planted-defect stroke.curves-move-only-with-the-line-before
     (:suite :clim3.properties.stroke :function clim3-rendering::linear-shift)
   (lambda (position1 distance1 position2 distance2)

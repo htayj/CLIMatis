@@ -16,7 +16,7 @@
    #:table #:item-list
    #:vtree #:htree #:insert-zone #:delete-zone #:zone-count
    #:find-zone #:offset
-   #:bboard #:bboard*
+   #:bboard #:bboard* #:at
    #:wrap #:border
    #:hsnug #:vsnug
    #:pile #:pile*
