@@ -33,6 +33,10 @@ desktop.
 | `tables`   | tables and item lists against a reference layout                       |
 | `pointer`  | `enter`, `leave` and events agree with a reference path of zones       |
 | `sensitivity` | what is highlighted and what a click gives, as the context changes     |
+| `presentation-types` | membership and labels against `typep` and a naive evaluator  |
+| `syntax`   | objects are read back from their text, prefixes are incomplete, completions |
+| `input-contexts` | which request an object answers, and which translators apply     |
+| `pointer-documentation` | the application is told once about each change            |
 | `focus`    | which zone has the focus, and which zones are offered a key           |
 | `stateful` | random sequences of input, resizing, zone changes, closing, connecting |
 | `follow`   | the scroll zone and the word wrapping of the live demos, against a model |

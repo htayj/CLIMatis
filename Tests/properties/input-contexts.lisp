@@ -258,3 +258,36 @@ Return NIL if FUNCTION returns."
                              clim3-presentation::*translators*)))
       (clim3:remove-translator 0)
       (5am:is (null (clim3:find-translator 0))))))
+
+;;; PRESENT. What the window shows changes while the presentation is highlighted,
+;;; and it is the same as before afterwards.
+
+(defun copy-pixels (entry)
+  (alexandria:copy-array (clim3-framebuffer::pixel-array entry)))
+
+(defproperty input-contexts.presenting-an-object
+    ((type (gen-simple-type))
+     (seed (gen-integer-in 0 200)))
+    (:suite :clim3.properties.input-contexts)
+  (let* ((object (object-of-type type seed))
+         (presentation (clim3:present object :type type :view nil))
+         (label (clim3:presentation-label presentation))
+         (clim3-ext:*input-context* '()))
+    (holds (eql object (clim3:gem presentation)))
+    (holds (null (clim3-ext:parent presentation)))
+    (holds (clim3:ptype-admits-p type label))
+    (holds (eq (clim3:ptype-of object)
+               (clim3:presentation-label (clim3:present object :view nil))))
+    (with-connected-zone (zone port entry '(:empty) 120 40)
+      (setf (clim3:children zone) presentation)
+      (clim3-framebuffer:update-entry entry)
+      (let ((before (copy-pixels entry)))
+        (clim3-framebuffer:handle-pointer-position entry 5 5)
+        (setf clim3-ext:*input-context*
+              (list (make-instance 'clim3:input-context
+                                   :type (clim3:ptype type) :tag :accept)))
+        (clim3-framebuffer:update-entry entry)
+        (holds (not (equalp before (copy-pixels entry))))
+        (setf clim3-ext:*input-context* '())
+        (clim3-framebuffer:update-entry entry)
+        (holds (equalp before (copy-pixels entry)))))))
