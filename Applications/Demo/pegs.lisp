@@ -93,9 +93,24 @@
 	 (not (null (selected-peg demo)))
 	 (not (null (spot-between (board demo) (selected-peg demo) object))))))
 
-(deftype peg () '(satisfies peg-p))
+(clim3:define-presentation-type peg (clim3:satisfying-type) ()
+  (:default-initargs :type 'spot :predicate 'peg-p))
 
-(deftype hole () '(satisfies target-p))
+(clim3:define-presentation-type hole (clim3:satisfying-type) ()
+  (:default-initargs :type 'spot :predicate 'target-p))
+
+;;; A click on a peg that can jump starts the command.  This is also
+;;; possible while a hole for some other peg is being acquired.
+(defun movable-p (spot)
+  (let ((demo (current-demo)))
+    (and (typep demo 'pegs)
+	 (not (eq spot (selected-peg demo)))
+	 (not (null (targets (board demo) spot))))))
+
+(clim3:define-translator choose-peg (spot clim3:command)
+    (:tester #'movable-p :documentation "Choose this peg")
+  (spot)
+  `(jump ,spot clim3:?))
 
 ;;; A peg is selected from when an action with an argument that remains
 ;;; to be acquired has been chosen, until the next action is about to
@@ -193,9 +208,8 @@
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
-;;; The spots.  A peg that can jump is an action, and a hole is a
-;;; presentation.  Other pegs do not react to the pointer.  The zones
-;;; are replaced each time the board changes or a peg is selected.
+;;; The spots.  Each one is a presentation.  The zones are replaced each
+;;; time the board changes or a peg is selected.
 
 (defparameter *board-color* (clim3:make-color 0.35 0.35 0.45))
 
@@ -209,9 +223,8 @@
 
 (defparameter *highlight-color* (clim3:make-color 1.0 0.9 0.6))
 
-(defclass spot-zone (clim3:wrap)
-  ((%spot :initarg :spot :reader spot)
-   (%color :initarg :color :reader spot-color)))
+(defclass spot-zone (clim3:wrap clim3:presentation)
+  ((%color :initarg :color :reader spot-color)))
 
 (defmethod clim3:highlight ((zone spot-zone))
   (setf (clim3:color (clim3:children zone)) *highlight-color*))
@@ -219,31 +232,16 @@
 (defmethod clim3:unhighlight ((zone spot-zone))
   (setf (clim3:color (clim3:children zone)) (spot-color zone)))
 
-(defclass movable-peg-zone (spot-zone clim3:action)
-  ()
-  (:default-initargs :command-name 'jump))
-
-(defmethod clim3:action ((zone movable-peg-zone))
-  `(jump ,(spot zone) clim3:?))
-
-(defclass hole-zone (spot-zone clim3:presentation) ())
-
-(defmethod clim3:gem ((zone hole-zone))
-  (spot zone))
-
 (defun make-spot-zone (demo spot)
-  (flet ((make (class fraction color)
-	   (make-instance class
-	     :spot spot :color color :children (disc fraction color))))
+  (flet ((make (fraction color)
+	   (make-instance 'spot-zone
+	     :gem spot :color color :children (disc fraction color))))
     (cond ((eq spot (selected-peg demo))
-	   (make 'spot-zone 8/10 *selected-color*))
-	  ((not (occupied-p spot))
-	   (make 'hole-zone 5/10
-		 (if (target-p spot) *target-color* *hole-color*)))
-	  ((null (targets (board demo) spot))
-	   (make 'spot-zone 8/10 *peg-color*))
+	   (make 8/10 *selected-color*))
+	  ((occupied-p spot)
+	   (make 8/10 *peg-color*))
 	  (t
-	   (make 'movable-peg-zone 8/10 *peg-color*)))))
+	   (make 5/10 (if (target-p spot) *target-color* *hole-color*))))))
 
 (defun show-board (demo)
   (let* ((board (board demo))
@@ -277,7 +275,7 @@
    (clim3:vbox*
     (toolbar (command-button "Undo" 'undo)
 	     (command-button "New game" 'new-game)
-	     (label "Escape deselects a peg."))
+	     (label "Another peg can be chosen instead, and Escape deselects it."))
     (clim3:vbrick 12)
     (make-instance 'square
       :children (panel (clim3:border 10 (board-wrap demo)) *board-color*)))))
