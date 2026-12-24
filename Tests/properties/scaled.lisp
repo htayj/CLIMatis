@@ -537,7 +537,7 @@ of its parent, and with the position of the point in the zone."
     (:suite :clim3.properties.scaled)
   (let* ((string "Some words of a text that has more than one line, for all widths")
          (paragraph (clim3:paragraph string))
-         (zone (clim3:scaled factor (clim3:bboard* (clim3:brick width 200 paragraph)))))
+         (zone (clim3:scaled factor (clim3:bboard* (clim3:brick width 400 paragraph)))))
     (let ((port (make-instance 'test-port)))
       (clim3:connect zone port)
       (clim3-framebuffer:update-entry (clim3-framebuffer:find-zone-entry port zone))
@@ -553,6 +553,52 @@ of its parent, and with the position of the point in the zone."
                                              paragraph hpos
                                              (+ vpos (floor height 2)))))))))
       (clim3:disconnect zone port))))
+
+;;; Lines are divided where they are at scale 1, and what became wider than that
+;;; is closed up.
+(defun call-with-scaled-paragraph (items width factor function)
+  (let* ((paragraph (build-paragraph items))
+         (port (make-instance 'test-port))
+         (zone (clim3:scaled factor (clim3:bboard* (clim3:brick width 2000 paragraph)))))
+    (clim3:connect zone port)
+    (clim3-framebuffer:update-entry (clim3-framebuffer:find-zone-entry port zone))
+    (multiple-value-prog1 (funcall function paragraph)
+      (clim3:disconnect zone port))))
+
+(defproperty scaled.lines-are-divided-where-they-are-at-scale-one
+    ((items (gen-paragraph-items)) (width (gen-integer-in 0 300)) (factor (gen-scale-factor)))
+    (:suite :clim3.properties.scaled)
+  (flet ((results (factor)
+           (call-with-scaled-paragraph
+            items width factor
+            (lambda (paragraph)
+              (clim3-ext:ensure-hsprawl-valid paragraph)
+              (let ((sprawl (clim3:hsprawl paragraph)))
+                (list (clim3-ext:paragraph-lines paragraph width)
+                      (clim3-sprawl:min-size sprawl)
+                      (clim3-sprawl:size sprawl)))))))
+    (holds (equal (results factor) (results 1)))))
+
+(defproperty scaled.lines-that-fit-still-fit
+    ((items (gen-paragraph-items)) (width (gen-integer-in 70 300)) (factor (gen-scale-factor)))
+    (:suite :clim3.properties.scaled)
+  (call-with-scaled-paragraph
+   items width factor
+   (lambda (paragraph)
+     (clim3-ext:with-scale-of (paragraph)
+       (dolist (line (clim3-text::current-lines paragraph))
+         (when (clim3-text::line-shifts line)
+           (classify :closed-up))
+         (when (> (- (clim3-text::line-end line) (clim3-text::line-start line)) 1)
+           (clim3-text::map-placed-parts
+            (lambda (item from to hpos)
+              (unless (clim3:zone-p item)
+                (let ((font (font-of-size (clim3-text::style item) factor))
+                      (string (string-right-trim
+                               " " (subseq (clim3-text::chars item) from to))))
+                  (holds (<= (+ hpos (clim3-fonts:text-width font string))
+                             (1+ (* width factor)))))))
+            paragraph line)))))))
 
 (defproperty scaled.pixels-of-a-zone-have-the-scale
     ((scale (gen-scale-factor)))

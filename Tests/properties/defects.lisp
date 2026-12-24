@@ -1030,18 +1030,32 @@
     (:suite :clim3.properties.scaled
      :method (clim3-color:tile-part (clim3:hatch t t t t t)))
   (lambda (tile step left top width height)
-    (let ((pixels (clim3:pixels tile))
-          (result (make-array (list height width) :element-type '(unsigned-byte 32))))
+    (let* ((first-column (floor left))
+           (first-row (floor top))
+           (pixels (call-original tile 1 first-column first-row
+                                  (+ 2 (ceiling (* step width)))
+                                  (+ 2 (ceiling (* step height)))))
+           (result (make-array (list height width) :element-type '(unsigned-byte 32))))
       (dotimes (row height result)
         (dotimes (column width)
           (setf (aref result row column)
                 (aref pixels
-                      (mod (floor (+ top (* step row))) (array-dimension pixels 0))
-                      (mod (floor (+ left (* step column)))
-                           (array-dimension pixels 1)))))))))
+                      (- (floor (+ top (* step row))) first-row)
+                      (- (floor (+ left (* step column))) first-column))))))))
 
 (define-planted-defect scaled.a-child-exceeds-its-limit
     (:suite :clim3.properties.scaled :function clim3-layout::scaled-child-size)
   (lambda (zone sprawl size)
     (declare (ignore sprawl))
     (values (ceiling size (clim3:scale-factor zone)))))
+
+(define-planted-defect scaled.lines-are-not-closed-up
+    (:suite :clim3.properties.scaled :function clim3-text::closing-shifts)
+  (lambda (paragraph start count excess origins)
+    (declare (ignore paragraph start excess origins))
+    (make-array count :initial-element 0)))
+
+(define-planted-defect scaled.words-are-measured-at-the-scale
+    (:suite :clim3.properties.scaled :function clim3-text::unscaled-metrics)
+  (lambda (port style)
+    (clim3-fonts:font-metrics port style)))

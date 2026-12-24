@@ -998,3 +998,21 @@
 
 (define-regression scaled.short-bars-do-not-disappear.pin-1
   scaled.short-bars-do-not-disappear 5/4)
+
+(define-regression scaled.lines-are-divided-where-they-are-at-scale-one.pin-1
+  scaled.lines-are-divided-where-they-are-at-scale-one
+  ((:text "Tyg abfj WAVo i iabf Tyg jjj" 1 0)) 70 2)
+
+(define-regression scaled.lines-are-divided-where-they-are-at-scale-one.kerning
+  scaled.lines-are-divided-where-they-are-at-scale-one
+  ((:text "..A.Tba" 1 0)) 82 5/4)
+
+(define-regression scaled.lines-that-fit-still-fit.pin-1
+  scaled.lines-that-fit-still-fit ((:text "Tyg abfj WAVo i iabf Tyg jjj" 1 0)) 70 2)
+
+(define-regression scaled.lines-that-fit-still-fit.closed-up
+  scaled.lines-that-fit-still-fit
+  ((:text "AaV.V" 2 0) (:text ".jAWTo" 1 0)) 143 5/4)
+
+(define-regression scaled.fine-hatches-average-to-coarse-ones.pin-2
+  scaled.fine-hatches-average-to-coarse-ones :horizontal 2 1 2 4/5 0 0)
