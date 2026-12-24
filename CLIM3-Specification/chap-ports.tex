@@ -435,7 +435,11 @@ again.  The default method returns \code{nil}, and the method
 specialized for \code{monochrome} returns a list of the red, green,
 blue, and opacity components of its ink.  A zone class with a method
 on \code{clim3-ext:paint} that depends on state that can be modified
-should supply a method on this generic function.
+should supply a method on this generic function.  If what the zone paints
+itself depends on the sizes of its children, include those sizes in the
+result: the port need not compare children outside the window.
+An around method on \code{clim3-ext:update-mixin} includes a revision
+when \code{update} has changed the visible description.
 
 \section{Coordinate system and clipping region}
 

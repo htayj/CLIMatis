@@ -62,33 +62,10 @@ their sprawls as a function of the sprawls of their children.  Yet
 others, in particular \emph{text} compute their sprawls by consulting
 the port that it is connected to.
 
-Applications can manipulate the zone hierarchy in several different
-ways:  
-
-\begin{itemize}
-\item They may explicitly insert or delete zones.  In this case
-  \clim{} may try to minimize the areas of the canvas that need to be
-  redrawn by re-using pixel colors that are known to be the same as
-  last time around the command loop.
-
-\item Simpler application might generate new zone hierarchies every
-  time around the command loop.  In this case, \clim{} will have to
-  redraw the entire contents of the zone.
-
-\item An application may produce a new collection of children for some
-  compound zone each iteration of the command loop such that some or
-  all of the new zones are \emph{the same} as the existing ones.
-  \clim{} may compare the new collection to the old one, and again
-  minimize redrawing.
-
-\item An application may \emph{move} a zone.  Since the canvas uses
-  integer coordinates, \clim{} might then be able to move the pixels
-  without requiring the application to generate new output.  This is a
-  particularly important optimization when \emph{scrolling} is
-  required.  Moving a zone is allowed only when the zone does not have
-  a parent, or when the parent is a layout zone that allows its
-  children to determine their own positions. 
-\end{itemize}
+An application may insert or delete zones.  It may move a zone if the
+zone has no parent or if its parent lets children determine their own
+positions.  Alternatively, it may generate a new description and let
+\code{update} modify the hierarchy \seechap{chap-update}.
 
 \section{Graphic zones}
 \label{sec-zones-graphic}
@@ -101,13 +78,14 @@ Graphic zones are largely \emph{immutable}, so that a port can
 determine efficiently whether the result of painting one is the same
 as before.  The color of a \code{monochrome} zone can be changed in
 place using \code{(setf color)}, which ports detect via
-\code{clim3-ext:appearance}.  To alter any other aspect of a graphic
-zone, such as its opacity, mask, pixel array, text, or class, an
+\code{clim3-ext:appearance}.  An application can also use \code{update}
+to change the description in place.  To replace a graphic
+zone by one of a different class, an
 application places it inside a compound zone (the simplest one is the
 \code{wrap} zone \seesec{sec-zones-layout-wrap}) and replaces it with
 a new zone.%
 \footnote{Comparing zones using \code{eq} together with their
-  positions, sizes, and \code{clim3-ext:appearance} values (using
+  positions, sizes, scales, and \code{clim3-ext:appearance} values (using
   \code{equal}) allows \clim{} to decide without repainting that the
   result of painting a zone will be the same as last time.}
 
@@ -863,8 +841,8 @@ zero-based index of each row, not counting the header, and that returns a zone o
 \code{nil}.  The zone is put behind the cells of the row, and it has the size
 of the entire row.  It can for instance be a presentation that is also an
 \code{opaque} zone.  The path of a pointer that is inside a cell contains the
-zone of the row, and the cell comes first.  The number of rows of a table with
-such zones can not be changed.
+zone of the row, and the cell comes first.  With row zones, \code{(setf children)} cannot change the number of rows.
+Use \code{update} instead.
 
 \Defun {item-list} {items \key (columns 1) (align :left) \newline
   (hspacing 8) (vspacing 2)}
