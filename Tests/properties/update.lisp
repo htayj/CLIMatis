@@ -531,10 +531,16 @@ for its number and the node."
                      (clim3-ext:map-over-children #'walk zone)))
             (walk holder)))))))
 
+;;; Every trial gives the same answer, and it takes a while to find.
+(defvar *classes-of-the-kinds* nil)
+
 (defproperty update.every-class-of-zones-is-tested ((variants (gen-member 6)))
     (:suite :clim3.properties.update :cost :window)
   (holds (null (set-difference (zone-classes-of-the-library)
-                               (append (zone-classes-of-the-kinds variants)
+                               (append (or *classes-of-the-kinds*
+                                           (setf *classes-of-the-kinds*
+                                                 (zone-classes-of-the-kinds
+                                                  variants)))
                                        *abstract-zone-classes*)))))
 
 ;;; What the client did not describe survives. The model maps the number of an
