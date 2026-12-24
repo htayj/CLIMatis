@@ -116,8 +116,13 @@ as lists of a property and its descriptors."
         unless (or (property-known-failure property)
                    (funcall (property-skip-reason property)))
           append (loop for descriptors in (pinned-descriptors property)
-                       unless (run-pinned property descriptors)
-                         collect (cons property descriptors))))
+                       for condition = (run-pinned property descriptors)
+                       if (null condition)
+                         collect (cons property descriptors)
+                       else
+                         do (format t "~&PLANTED-PIN-DROPPED ~(~A~)~{ ~S~}: ~A~%"
+                                    (property-name property) descriptors
+                                    (describe-condition condition)))))
 
 (defun catching-pin (pins)
   "The first of PINS that fails and its condition. A timeout does not count,
