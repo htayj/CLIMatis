@@ -504,3 +504,11 @@
 (define-planted-defect choices.keys-do-not-scroll
     (:suite :clim3.properties.choices :function clim3-gadgets::show-item)
   (constantly nil))
+
+;;; The bar is dragged to where the end was when the button was pressed.
+(define-planted-defect follow.the-end-of-the-bar-is-a-fixed-position
+    (:suite :clim3.properties.follow :function clim3-gadgets::scroll-limit)
+  (let ((limits (make-hash-table :test #'eq :weakness :key)))
+    (lambda (control)
+      (or (gethash control limits)
+          (setf (gethash control limits) (call-original control))))))

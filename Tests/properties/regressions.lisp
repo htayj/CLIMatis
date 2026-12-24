@@ -420,3 +420,8 @@
 (define-regression gadgets.a-slider-tells-its-client.set-while-dragging
   gadgets.a-slider-tells-its-client 5/2 :horizontal nil
   ((:press-bar 0) (:set 1) (:release)))
+
+(define-regression follow.dragging-the-bar-to-the-end-follows.new-rows
+  follow.dragging-the-bar-to-the-end-follows
+  (600)
+  ((:move 50) (:rows 600 5) (:end) (:rows 600 2)))

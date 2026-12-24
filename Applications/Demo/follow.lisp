@@ -15,7 +15,9 @@
 ;;; for any other scroll zone.  Whether the zone follows afterwards
 ;;; depends only on where the view ends up.  Rows can be added faster
 ;;; than the user can scroll, so SCROLL-DOWN has another way to reach
-;;; the bottom; see below.
+;;; the bottom; see below.  When the user drags the bar of the scrollbar
+;;; to the end, the view goes to the bottom, however many rows have been
+;;; added since the button was pressed.
 ;;;
 ;;; The rows can be any zones.  A row whose height depends on its width
 ;;; has a method on FIT-ROW.  Only the last row may change its height,
@@ -165,8 +167,6 @@
 
 (defgeneric follower (demo))
 
-(defparameter *scrolled-line-height* 20)
-
 ;;; Several downward scrolls in quick succession are a gesture.  It ends
 ;;; when the view moves in any other way.  The user wants to go to what
 ;;; was the end when the gesture started, but by the time the view gets
@@ -228,15 +228,20 @@
 	      (t
 	       (setf (gesture scroller) gesture))))))
 
+;;; The wheel, a click next to the bar, and the commands below all end up
+;;; here.
+(defmethod clim3:scroll-by ((scroller follow-scroll) dh dv)
+  (declare (ignore dh))
+  (let ((position (clim3-ext:scroll-position scroller :vertical)))
+    (unless (zerop dv)
+      (scroll-down scroller dv))
+    (/= position (clim3-ext:scroll-position scroller :vertical))))
+
 (clim3:define-command view-lines ((count integer))
-  (scroll-down (follower (current-demo)) (* count *scrolled-line-height*)))
+  (clim3:scroll-by-units (follower (current-demo)) :vertical :line count))
 
 (clim3:define-command view-pages ((count integer))
-  (let ((scroller (follower (current-demo))))
-    (scroll-down scroller
-		 (* count (max *scrolled-line-height*
-			       (- (clim3:height scroller)
-				  *scrolled-line-height*))))))
+  (clim3:scroll-by-units (follower (current-demo)) :vertical :page count))
 
 (clim3:define-command view-oldest ()
   (setf (clim3:vpos (rows-of (follower (current-demo)))) 0))
@@ -244,14 +249,6 @@
 (clim3:define-command jump-to-bottom ()
   (let ((scroller (follower (current-demo))))
     (setf (clim3:vpos (rows-of scroller)) (bottom-position scroller))))
-
-(defmethod clim3:handle-event
-    ((scroller follow-scroll) (event clim3:scroll-event))
-  (let ((distance (round (* 3 *scrolled-line-height*
-			    (clim3:event-dy event)))))
-    (unless (zerop distance)
-      (scroll-down scroller distance)
-      t)))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;

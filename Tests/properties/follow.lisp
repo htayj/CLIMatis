@@ -323,6 +323,82 @@ above the bottom, and with a function that draws and one that appends a row."
                     (clim3-demo:scroll-down scroller notch)
                     (holds (= (clim3:vpos rows) expected)))))))))
 
+;;; Dragging the bar while rows arrive. The view only moves when the pointer
+;;; moves along the scrollbar, and the end of the scrollbar is the bottom.
+
+(define-generator gen-follow-drag () #'consp
+  (frequency (4 (tuple :rows (gen-integer-in 0 900) (gen-integer-in 1 5)))
+             (3 (tuple :move (gen-integer-in -30 230)))
+             (2 (tuple :end))
+             (1 (tuple :remove))))
+
+(defproperty follow.dragging-the-bar-to-the-end-follows
+    ((areas (list (gen-integer-in 300 900) :min-length 1 :max-length 10))
+     (operations (list (gen-follow-drag))))
+    (:suite :clim3.properties.follow :cost :stateful)
+  (let* ((scroller (make-instance 'clim3-demo:follow-scroll))
+         (rows (clim3-demo:rows-of scroller))
+         (zone (clim3-demo:follow-zone scroller "row"))
+         (number 0))
+    (flet ((append-row (area)
+             (clim3-demo:append-row scroller
+                                    (make-instance 'area-row
+                                      :area area :color (number-color (incf number))))))
+      (loop repeat 20 do (mapc #'append-row areas))
+      (with-window (entry zone 43 200)
+        (flet ((draw () (clim3-framebuffer:update-entry entry))
+               (top-rows ()
+                 ;; The notice covers the lower part.
+                 (loop with pixels = (clim3-framebuffer:pixel-array entry)
+                       for vpos from 0 below 100
+                       collect (aref pixels vpos 0))))
+          (multiple-value-bind (hpos vpos) (bar-place (vertical-bar-of zone))
+            (clim3-framebuffer:handle-pointer-position entry hpos vpos)
+            (clim3-framebuffer:handle-button-press entry 1 0)
+            (holds (clim3-demo:following-p scroller))
+            (loop for (kind a b) in operations
+                  for following-p = (clim3-demo:following-p scroller)
+                  do (ecase kind
+                       (:rows
+                        (let ((before (top-rows)))
+                          (loop repeat b do (append-row a))
+                          (draw)
+                          (holds (eq following-p (clim3-demo:following-p scroller)))
+                          (unless following-p
+                            (classify :locked)
+                            (holds (equal before (top-rows)))
+                            ;; Nor does the view move with a pointer that only
+                            ;; moves across the scrollbar.
+                            (clim3-framebuffer:handle-pointer-position
+                             entry (if (evenp number) 0 1) vpos)
+                            (draw)
+                            (holds (equal before (top-rows))))))
+                       (:remove
+                        (when (> (clim3:zone-count rows) 20)
+                          (clim3-demo:remove-oldest-row scroller)))
+                       (:move
+                        (setf vpos a)
+                        (clim3-framebuffer:handle-pointer-position entry hpos vpos))
+                       (:end
+                        (setf vpos 400)
+                        (clim3-framebuffer:handle-pointer-position entry hpos 399)
+                        (clim3-framebuffer:handle-pointer-position entry hpos 400)
+                        (holds (clim3-demo:following-p scroller))
+                        (holds (zerop (clim3-demo:unseen-count scroller)))))
+                     (draw)
+                     (when (clim3-demo:following-p scroller)
+                       (classify :following)
+                       (holds (zerop (distance-to-bottom scroller)))))
+            (clim3-framebuffer:handle-pointer-position entry hpos -100)
+            (holds (zerop (clim3-ext:scroll-position scroller :vertical)))
+            (holds (not (clim3-demo:following-p scroller)))
+            (clim3-framebuffer:handle-pointer-position entry hpos 400)
+            (clim3-framebuffer:handle-button-release entry 1 0)
+            (append-row 600)
+            (draw)
+            (holds (clim3-demo:following-p scroller))
+            (holds (zerop (distance-to-bottom scroller)))))))))
+
 ;;; Word wrapping.
 
 (defparameter *wrap-styles*
