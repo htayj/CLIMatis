@@ -72,11 +72,11 @@
         (let ((alpha (aref coverage row column))
               (inside-p (clim3:path-contains-p path (+ column 1/2) (+ row 1/2)
                                                :rule rule)))
-          (when (= alpha 0)
-            ;; A point on an edge can be inside a path without an area.
-            (holds (or (not inside-p)
-                       (on-edge-p path (+ column 1/2) (+ row 1/2)))))
-          (when (= alpha 1) (holds inside-p)))))))
+          ;; A point on an edge can be inside a path without an area, or in a
+          ;; gap without an area.
+          (when (or (and (= alpha 0) inside-p)
+                    (and (= alpha 1) (not inside-p)))
+            (holds (on-edge-p path (+ column 1/2) (+ row 1/2)))))))))
 
 (defproperty path.bounds-are-those-of-the-points
     ((segments (gen-segments)))

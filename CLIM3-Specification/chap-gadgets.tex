@@ -191,11 +191,11 @@ An action gadget is a zone that supplies an \emph{action}
 \subsection{Button}
 
 A \code{button} is an action gadget that looks like a raised area
-with a label in the middle.\mfigButtonButcon{}  The label can be any zone.  When the
-pointer enters a button the command of which is active, the button is
-highlighted.  Pressing the \code{:select} gesture arms the button, and
-releasing that button supplies the action provided that the pointer is
-still inside it; losing pointer capture disarms the button.
+with a label in the middle.\mfigButtonButcon{}  The label can be any zone.
+The pointed button is highlighted.  A \code{:select} press arms a
+sensitive button.  Releasing inside it while still sensitive throws
+the action to \code{:accept}, the outermost request.  Losing capture
+disarms the button.
 
 \Defclass {clim3-gadgets:button}
 
@@ -223,10 +223,8 @@ Create a button.  The command name is taken from \code{action}.
 A \code{butcon} is an action gadget that displays its label centered
 over a padded background in the theme's foreground color, without a
 raised bevel.  It is meant to be used with an icon as a label, for
-instance in a tool bar.  When the pointer enters a butcon the command
-of which is active, the butcon is highlighted.  Like a \code{button},
-it supplies its action on button release while the pointer remains
-inside it.
+instance in a tool bar.  Highlighting, arming and release work as for
+a \code{button}.
 
 \Defclass {clim3-gadgets:butcon}
 

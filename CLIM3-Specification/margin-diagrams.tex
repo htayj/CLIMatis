@@ -1008,16 +1008,16 @@
 
 \newcommand{\mfigInputDispatch}[1][0pt]{%
 \marginfig[#1]{Zone-First Event Dispatch \& Fallbacks}{%
-  Decoded \texttt{event} objects are offered first via \texttt{handle-event}
-  to the captured zone, pointer hit-path, or keyboard focus path, falling
-  back to \texttt{*application*} (keys) and the global handlers.}{%
+  Press dispatch binds \texttt{*pointed-zone*} and tests
+  \texttt{accepts-press-p} before \texttt{handle-event}. With no pointed
+  zone, \texttt{null-button-handler} can try blank-area translators.}{%
 \begin{tikzpicture}[scale=0.89]
   \node[mplain, minimum width=5.3cm, font=\sffamily\fontsize{5.6}{6.4}\selectfont\bfseries] (be) at (2.65, 3.25) {Decoded \texttt{event} (Port Event Queue)};
 
   % Left: Pointer path
   \node[msage, text width=2.30cm, align=left, font=\sffamily\fontsize{4.8}{5.8}\selectfont] (ptr) at (1.20, 1.85)
     {\textbf{Pointer Events}\\
-     1. \texttt{captured-zone} only\\
+     1. capture client only\\
      2. else hit-path (inner$\to$root)\\
      3. unhandled btn/scroll\\
      \quad$\to$ \texttt{*button-handler*}};
@@ -1025,7 +1025,7 @@
   % Right: Key path
   \node[mwarm, text width=2.30cm, align=left, font=\sffamily\fontsize{4.8}{5.8}\selectfont] (key) at (4.10, 1.85)
     {\textbf{Keyboard Events}\\
-     1. focus path (or root)\\
+     1. abort capture or focus path\\
      2. \texttt{Tab}/\texttt{Shift+Tab} focus\\
      3. \texttt{*application*}\\
      4. \texttt{*key-handler*}};
@@ -1080,15 +1080,14 @@
 
 \newcommand{\mfigFocusCaptureGestures}[1][0pt]{%
 \marginfig[#1]{Capture, Focus, Gestures \& Cursors}{%
-  Accepting a \texttt{button-press-event} captures the pointer until all
-  buttons release (ending with \texttt{capture-lost-event}).
-  \texttt{gesture-table} maps abstract names like \texttt{:select} onto
-  events.}{%
+  Either \texttt{accepts-press-p} or \texttt{handle-event} can accept a
+  press. With \texttt{track-pointer}, the last release ends tracking at
+  the release position; \texttt{:abort} ends it with two \texttt{nil}s.}{%
 \begin{tikzpicture}[scale=0.90]
   \node[mred, text width=5.2cm, align=left, font=\sffamily\fontsize{4.9}{5.9}\selectfont] (cap) at (2.6, 2.95)
     {\textbf{Pointer Capture} (\texttt{captured-zone} / \texttt{release-capture})\\
-     press accepted $\to$ all pointer events \& \texttt{cursor} go to captured zone\\
-     ends on all buttons up / removal / \texttt{focus-out} $\to$ \texttt{capture-lost-event}};
+     pointer events $\to$ capture client; cursor $\to$ captured zone\\
+     release / removal / focus loss / abort $\to$ \texttt{capture-lost-event}};
 
   \node[mnode, text width=5.2cm, align=left, font=\sffamily\fontsize{4.9}{5.9}\selectfont] (foc) at (2.6, 1.75)
     {\textbf{Keyboard Focus} (\texttt{focusable}, \texttt{focus}, \texttt{focused-zone})\\
@@ -1128,59 +1127,88 @@
 
 \newcommand{\mfigPresentationAction}[1][0pt]{%
 \marginfig[#1]{\texttt{sensitive-p}, \texttt{presentation} \& \texttt{action}}{%
-  The port queries \texttt{sensitive-p} via \texttt{find-sensitive-zone} to
-  auto-highlight the innermost sensitive zone under the pointer. Both classes
-  react to the \texttt{:select} gesture via \texttt{(throw :accept ...)}.}{%
-\begin{tikzpicture}[scale=0.93]
-  \node[mcode] (v) at (1.3, 2.55) {visit};
-  \node[mcode] (c) at (3.6, 2.55) {clickable};
-
-  \node[msage, minimum width=2.28cm] (p) at (1.15, 1.42)
-    {\texttt{presentation}\\{\fontsize{5.3}{6.2}\selectfont \texttt{sensitive-p}: \texttt{ptypep} gem}\\{\fontsize{5.3}{6.2}\selectfont \texttt{:select} $\to$ \texttt{gem}}};
-  \node[mwarm, minimum width=2.28cm] (a) at (3.75, 1.42)
-    {\texttt{action}\\{\fontsize{5.3}{6.2}\selectfont \texttt{sensitive-p}: active cmd}\\{\fontsize{5.3}{6.2}\selectfont \texttt{:select} $\to$ \texttt{(action z)}}};
-
-  \node[mpurp, minimum width=4.4cm] (pa) at (2.45, 0.22)
-    {\textbf{Auto-Highlighting} (\texttt{clim3-ext:find-sensitive-zone})\\{\fontsize{5.3}{6.2}\selectfont innermost \texttt{sensitive-p} zone gets \texttt{highlight}/\texttt{unhighlight}}};
-
-  \draw[marr] (v) -- (p); \draw[marr] (c) -- (p);
-  \draw[marr] (v) -- (a); \draw[marr] (c) -- (a);
-  \draw[marr, dashed] (p) -- (pa);
-  \draw[marr, dashed] (a) -- (pa);
+  An applicable translator makes a presentation sensitive.
+  \texttt{standard-presentation} displays \texttt{*presentation-highlight-color*}
+  behind the content when pointed at.}{%
+\begin{tikzpicture}
+  \node[mcode] (v) at (1.45,3) {visit};
+  \node[mcode] (c) at (4.35,3) {pile};
+  \node[msage] (p) at (1.45,2)
+    {\texttt{presentation}\\\texttt{:gem} and \texttt{:type}};
+  \node[mwarm] (a) at (1.45,0.65)
+    {\texttt{action}\\\texttt{command} label\\boundary};
+  \node[mpurp] (s) at (4.35,0.65)
+    {\texttt{standard-presentation}\\content over\\background};
+  \draw[marr] (v) -- (p);
+  \draw[marr] (p) -- (a);
+  \draw[marr] (c) -- (s);
+  \draw[marr] (p.east) -| (s.north west);
 \end{tikzpicture}%
 }}
 
 % ============================================================================
-% CHAPTER 7: PRESENTATIONS
+% PRESENTATIONS
 % ============================================================================
 
 \newcommand{\mfigPresentations}[1][0pt]{%
-\marginfig[#1]{Object vs.\ Prototype \& \texttt{accept} Gate}{%
-  Design model: a presentation pairs an application object (\texttt{gem}) with
-  a \emph{presentation prototype} so identical Lisp types (two
-  \texttt{number}s) stay distinct before \texttt{accept}'s optional predicate
-  runs.}{%
-\begin{tikzpicture}[scale=0.92]
-  \node[mnode, minimum width=2.30cm, align=left, font=\sffamily\fontsize{5.8}{7}\selectfont] (e1) at (1.12, 2.50)
-    {\textbf{Direct object}\\obj: \texttt{\#<person>}\\proto: \emph{same object}};
-  \node[mwarm, minimum width=2.50cm, align=left, font=\sffamily\fontsize{5.8}{7}\selectfont] (e2) at (4.10, 2.50)
-    {\textbf{Typed numbers}\\obj: \texttt{42000} $\vert$ proto: \texttt{salary}\\obj: \texttt{40} \quad $\vert$ proto: \texttt{duration}};
+\marginfig[#1]{Labels and \texttt{type-matches-p}}{%
+  A request is a type instance with parameters in slots. Even a request
+  for \texttt{t} excludes reserved labels such as \texttt{command} and
+  \texttt{blank-area}.}{%
+\begin{tikzpicture}
+  \node[mnode] (r) {Request: \texttt{(hours :low 0 :high 48)}};
+  \node[mwarm,below=4mm of r] (a)
+    {\texttt{ptype-admits-p}: label\\\texttt{hours} passes; \texttt{salary} fails};
+  \node[msage,below=4mm of a] (b)
+    {\texttt{ptypep}: gem\\40 passes; 50 fails};
+  \draw[marr] (r) -- (a); \draw[marr] (a) -- (b);
+\end{tikzpicture}%
+}}
 
-  \node[mlbl, font=\sffamily\fontsize{6}{7}\selectfont\bfseries, text=clInk] at (2.6, 1.62) {\texttt{(accept ptype predicate)}};
-  \node[mplain, minimum width=2.15cm, font=\sffamily\fontsize{5.8}{6.8}\selectfont] (g1) at (1.15, 0.92)
-    {1. Match \textbf{prototype}\\against \texttt{ptype}};
-  \node[mplain, minimum width=2.15cm, font=\sffamily\fontsize{5.8}{6.8}\selectfont] (g2) at (4.05, 0.92)
-    {2. Apply \textbf{predicate}\\to underlying \texttt{gem}};
-  \node[msage, minimum width=4.0cm, font=\sffamily\fontsize{6}{7}\selectfont] (ok) at (2.6, -0.10)
-    {Highlight + \texttt{attention} $\to$ click satisfies \texttt{accept}};
+\newcommand{\mfigPresentationSyntax}[1][0pt]{%
+\marginfig[#1]{Objects and Text}{%
+  A matching buffered object bypasses the primary parser. A failed parse
+  signals \texttt{parse-error*}; \texttt{input-incomplete} indicates that
+  more input might help.}{%
+\begin{tikzpicture}
+  \node[msage,minimum width=4.8cm] (o) {Object and label};
+  \node[mnode,minimum width=4.8cm,below=9mm of o] (b)
+    {\texttt{input-buffer}\\characters and \texttt{buffer-object} tokens};
+  \node[mwarm,below=4mm of b] (c) {\texttt{completions}: choices and start};
+  \draw[marr] ([xshift=-12mm]o.south) -- node[right,mlbl] {\texttt{unparse}} ([xshift=-12mm]b.north);
+  \draw[marr] ([xshift=12mm]b.north) -- node[left,mlbl] {\texttt{parse}} ([xshift=12mm]o.south);
+  \draw[marr] (b) -- (c);
+\end{tikzpicture}%
+}}
 
-  \draw[marrb] (g1.east) -- node[above, mlbl] {yes} (g2.west);
-  \draw[marrs] (g2.south) -- ++(0,-0.25) -| node[pos=0.72, right, mlbl, text=clSage] {true} (ok.north);
+\newcommand{\mfigContextsTranslators}[1][0pt]{%
+\marginfig[#1]{Nested Requests}{%
+  Within a request, higher priority wins, then earlier definition.
+  \texttt{:identity} supplies the gem; an \texttt{:action t} translator
+  supplies nothing.}{%
+\begin{tikzpicture}
+  \node[msage] (a) {Inner: \texttt{hole} $\to$ finish jump};
+  \node[mwarm,below=5mm of a] (b) {Outer: \texttt{command} $\to$ choose another peg};
+  \node[mplain,below=5mm of b] (c) {\texttt{:override t} hides outer requests};
+  \draw[marr] (a) -- (b);
+\end{tikzpicture}%
+}}
+
+\newcommand{\mfigPointedZoneDoc}[1][0pt]{%
+\marginfig[#1]{One Pointed Zone}{%
+  Remove presses claimed inside each candidate. Stop at an action
+  boundary. The winner determines highlighting and the gesture list
+  sent to \texttt{note-pointer-documentation}.}{%
+\begin{tikzpicture}
+  \node[mnode] (a) {Inner person: request 1};
+  \node[msage,below=4mm of a] (b) {Outer department: request 0};
+  \node[mwarm,below=4mm of b] (c) {Point at department\\\texttt{pointer-documentation}};
+  \draw[marr] (a) -- (b); \draw[marr] (b) -- (c);
 \end{tikzpicture}%
 }}
 
 % ============================================================================
-% CHAPTER 8: COMMANDS & COMMAND LOOP
+% COMMANDS & COMMAND LOOP
 % ============================================================================
 
 \newcommand{\mfigCommandLoop}[1][0pt]{%
@@ -1191,13 +1219,13 @@
   \texttt{redisplay-application} runs.}{%
 \begin{tikzpicture}[scale=0.90]
   \node[mnode, minimum width=4.85cm] (act) at (2.5, 2.85)
-    {\textbf{1. \texttt{acquire-action}} (\texttt{*input-context*} = \texttt{NIL})\\{\fontsize{5.2}{6.1}\selectfont runs \texttt{event-loop}; ignores inactive commands}};
+    {\textbf{1. \texttt{acquire-action}}: \texttt{(command)}\\{\fontsize{5.2}{6.1}\selectfont \texttt{(supply action 'command)}; check activity}};
 
   \node[mwarm, minimum width=4.85cm] (acc) at (2.5, 1.85)
-    {\textbf{2. Fill missing req.\ \& \texttt{?}} (\texttt{*input-context*} = ptype)\\{\fontsize{5.2}{6.1}\selectfont required ptypes from \texttt{define-command}; extra \texttt{?} $\to$ \texttt{t}}};
+    {\textbf{2. Fill \texttt{?}}: \texttt{(argument-type command)}\\{\fontsize{5.2}{6.1}\selectfont a new action replaces the pending command}};
 
   \node[mpurp, minimum width=4.85cm] (app) at (2.5, 0.88)
-    {\textbf{3. Execute} \texttt{(apply cmd args)}\\{\fontsize{5.2}{6.1}\selectfont mutates app model \& zone tree}};
+    {\textbf{3. Execute} \texttt{(apply cmd args)}\\{\fontsize{5.2}{6.1}\selectfont \texttt{*input-context*} is empty}};
 
   \node[msage, minimum width=4.85cm] (red) at (2.5, -0.04)
     {\textbf{4. \texttt{redisplay-application}} (if cmd returned)\\{\fontsize{5.2}{6.1}\selectfont skipped on \texttt{abort}}};
@@ -1219,7 +1247,7 @@
   \node[mnode, minimum width=4.75cm] (app) at (2.4, 2.65)
     {\texttt{*application*} \quad {\fontsize{5.4}{6.3}\selectfont(\texttt{standard-application} $<$ \texttt{view})}};
   \node[msage, minimum width=4.75cm] (vw) at (2.4, 1.80)
-    {\texttt{view} \quad {\fontsize{5.4}{6.3}\selectfont via \texttt{(current-view *application*)}}};
+    {\texttt{view} \quad {\fontsize{5.4}{6.3}\selectfont \texttt{current-view} defaults to \texttt{nil}}};
   \node[mwarm, minimum width=4.75cm] (ct) at (2.4, 0.90)
     {\texttt{make-command-table} {\fontsize{5.2}{6.1}\selectfont(\texttt{:inherit-from}, \texttt{:keystrokes}, \texttt{:menu})}};
   \node[mpurp, minimum width=4.75cm] (ac) at (2.4, 0.00)
@@ -1246,9 +1274,9 @@
 
   \node[mwarm, text width=5.2cm, align=left, font=\sffamily\fontsize{5.0}{6.1}\selectfont] (kp) at (2.6, 1.38)
     {\textbf{\texttt{standard-key-processor}} (\texttt{lookup-keystrokes})\\
-     $\bullet$ action context: \texttt{:prefix} $\to$ buffer; active action $\to$ \texttt{:accept};\\
-     \quad\texttt{nil} $\to$ \texttt{unbound-keystrokes} \& clear; \texttt{Esc} clears prefix\\
-     $\bullet$ arg context: \texttt{:abort-keystroke} (\texttt{Esc}) $\to$ \texttt{abort}; else ignore};
+     $\bullet$ command: \texttt{:prefix} $\to$ buffer; \texttt{(supply action 'command)}\\
+     \quad\texttt{nil} $\to$ \texttt{unbound-keystrokes}; \texttt{Esc} clears prefix\\
+     $\bullet$ argument: \texttt{Esc} $\to$ \texttt{abort}; Return $\to$ \texttt{supply-default}};
 
   \draw[marr] ($(run.south)+(-1.1,0)$) -- node[right, mlbl, inner sep=3pt] {\texttt{key-processor} $\to$ \texttt{submit-keystroke}} ($(kp.north)+(-1.1,0)$);
 \end{tikzpicture}%
@@ -1556,7 +1584,8 @@
 
   \node[mpurp, text width=5.25cm, align=left, font=\sffamily\fontsize{5.0}{6.1}\selectfont, below=0.11cm of g2] (g3)
     {\textbf{3. Input, Focus, Cursors \& Clipboard}\\
-     \texttt{standard-\{key,button\}-decoder}, \texttt{captured-zone}, \texttt{focused-zone},\\
+     \texttt{standard-\{key,button\}-decoder}, \texttt{focused-zone},\\
+     \texttt{captured-zone}, \texttt{capture-pointer}, \texttt{pointer-position}, \texttt{release-capture},\\
      \texttt{set-cursor}, \texttt{refresh-pointer}, \texttt{clipboard} / \texttt{system-clipboard-text}};
 
   \node[mplain, draw=clBlue, text width=5.25cm, align=left, font=\sffamily\fontsize{5.0}{6.1}\selectfont, below=0.11cm of g3] (g4)
@@ -1770,9 +1799,9 @@
 
   \node[msage, text width=2.05cm, align=left, font=\sffamily\fontsize{4.8}{5.9}\selectfont] (lch) at (1.05, 1.72)
     {\textbf{\texttt{launcher} view}\\
-     14 demos, 5 groups\\
+     15 demos, 5 groups\\
      \texttt{:layout} 3 $\cdot$ \texttt{:graphics} 5\\
-     \texttt{:input} 2 $\cdot$ \texttt{:games} 2\\
+     \texttt{:input} 3 $\cdot$ \texttt{:games} 2\\
      \texttt{:live} 2 $\cdot$ \texttt{q}/Quit $\to$ exit};
 
   \node[mwarm, text width=2.05cm, align=left, font=\sffamily\fontsize{4.8}{5.9}\selectfont] (dm) at (4.25, 1.72)
@@ -1794,7 +1823,7 @@
 
 \newcommand{\mfigDemoLauncher}[1][0pt]{%
 \marginshot[#1]{The \texttt{clim3-demo} Launcher}{%
-  The launcher groups all fourteen demos under Layout, Graphics, Input,
+  The launcher groups all fifteen demos under Layout, Graphics, Input,
   Games, and Live, with a header message and Quit button.}{%
   figures/demo-launcher.png%
 }}
@@ -1815,11 +1844,17 @@
   figures/demo-shapes.png%
 }}
 
+\newcommand{\mfigDemoPresentations}[1][0pt]{%
+\marginshot[#1]{\texttt{Presentations}: People and Departments}{%
+  Salaries and hours have distinct labels. The bar below the departments
+  documents gestures on the highlighted presentation.}{%
+  figures/demo-presentations.png%
+}}
+
 \newcommand{\mfigDemoPegs}[1][0pt]{%
 \marginshot[#1]{\texttt{Pegs}: Two-Phase Argument Acquisition}{%
-  Mid-move state: clicking a peg triggers \texttt{(jump from ?)} (orange),
-  activating legal target holes as \texttt{presentation} zones (green) until
-  clicked or aborted with Escape.}{%
+  The \texttt{choose-peg} translator supplies \texttt{(jump spot ?)}.
+  Choose a legal hole, switch to another peg, or abort with Escape.}{%
   figures/demo-pegs.png%
 }}
 
@@ -1837,22 +1872,20 @@
 
 \newcommand{\mfigRoadmapGaps}[1][0pt]{%
 \marginfig[#1]{CLIM II Parity: Essential Blockers}{%
-  Section B.3 separates six \emph{essential} gaps still needed for ordinary
+  Section B.3 separates four \emph{essential} gaps still needed for ordinary
   interactive apps from secondary CLIM II features (figures, focus, events,
   gestures, cursors, and clipboard are now implemented).}{%
 \begin{tikzpicture}[scale=0.93]
   \node[mred, text width=5.15cm, align=left, font=\sffamily\fontsize{5.3}{6.5}\selectfont] (e)
-    {\textbf{6 Remaining Essential Gaps}\\
+    {\textbf{4 Remaining Essential Gaps}\\
      1. Wrapping text streams (cursor/margins beyond \texttt{transcript})\\
      2. Text input UI zones/gadgets (above \texttt{clim3-edit})\\
-     3. Textual \texttt{accept} (parse, complete, prompt)\\
-     4. Real presentation types (\texttt{define-presentation-type})\\
-     5. Declarative frames (\texttt{define-application-frame} above \texttt{run-application})\\
-     6. Value gadgets (toggle, slider, list, text)};
+     3. Declarative frames (\texttt{define-application-frame})\\
+     4. Value gadgets (toggle, slider, list, text)};
 
   \node[mplain, text width=5.1cm, align=left, font=\sffamily\fontsize{5.4}{6.5}\selectfont, below=0.18cm of e] (s)
     {\textbf{Secondary / Deferred}\\
-     Translators $\cdot$ menus/dialogs $\cdot$ interactive scrollbars\\
+     Drag-and-drop $\cdot$ translator menus $\cdot$ dialogs $\cdot$ scrollbars\\
      region algebra $\cdot$ patterns/tiles $\cdot$ incremental redisplay $\cdot$ MP};
 \end{tikzpicture}%
 }}
