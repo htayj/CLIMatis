@@ -291,8 +291,9 @@
 ;;; characters.  The arguments are the indices of the first character and
 ;;; of the one after the last, the width, the width that the line would
 ;;; have with whatever comes next, or NIL if the line ends for another
-;;; reason, and the first word and the one after the last one that have
-;;; something on the line.
+;;; reason, the first word and the one after the last one that have
+;;; something on the line, and the smallest width for which this line is the
+;;; same.
 (defun map-lines (function paragraph width)
   (declare (optimize speed) (function function) (fixnum width))
   (let* ((words (paragraph-words paragraph))
@@ -337,7 +338,8 @@
 				   (if (< low break)
 				       (- (aref rights low) left)
 				       nil)
-				   first low))
+				   first low
+				   (- (aref rights (1- low)) left)))
 			(setf first low))))))
 
 ;;; Return a vector of the characters from START to END, which are on the
@@ -357,7 +359,9 @@
 ;;; Call FUNCTION with each line that is filled by a part of WORD, which
 ;;; does not fit on a line.  Return true if there is something left of the
 ;;; word, and then also its index and its position.  A word can begin with
-;;; spaces, and those after the end of a line are not shown.
+;;; spaces, and those after the end of a line are not shown.  The ink of a
+;;; character can stick out beyond the characters after it, so that all of
+;;; them fit although a part of them does not.
 (defun break-word (function paragraph width word)
   (let* ((words (paragraph-words paragraph))
 	 (start (aref (words-starts words) word))
@@ -368,16 +372,22 @@
     (multiple-value-bind (lefts rights)
 	(character-edges paragraph start (+ start count) t)
       (loop (let* ((line-left (aref lefts from))
-		   (to (position-if (lambda (right)
-				      (> (- right line-left) width))
-				    rights :start (1+ from))))
+		   (rest-width (- (aref rights (1- count)) line-left))
+		   (to (if (<= rest-width width)
+			   nil
+			   (position-if (lambda (right)
+					  (> (- right line-left) width))
+					rights :start (1+ from)))))
 	      (when (null to)
 		(return))
 	      (funcall function
 		       (+ start from) (+ start to)
 		       (- (aref rights (1- to)) line-left)
-		       (- (aref rights to) line-left)
-		       word (1+ word))
+		       (min rest-width (- (aref rights to) line-left))
+		       word (1+ word)
+		       (- (reduce #'max rights
+				  :start (min (1+ from) (1- to)) :end to)
+			  line-left))
 	      (setf from (position #\Space characters
 				   :start to :test-not #'eql))
 	      (when (null from)
@@ -440,11 +450,12 @@
 	    (end most-positive-fixnum))
 	(declare (fixnum height least end))
 	(map-lines (lambda (start line-end line-width next-width first-word
-			    end-word)
-		     (declare (fixnum start line-end line-width))
+			    end-word least-width)
+		     (declare (fixnum start line-end least-width)
+			      (ignore line-width))
 		     ;; One character is on a line even if it does not fit.
 		     (when (> (- line-end start) 1)
-		       (setf least (max least line-width)))
+		       (setf least (max least least-width)))
 		     (unless (null next-width)
 		       (setf end (min end (the fixnum next-width))))
 		     (multiple-value-bind (ascent depth)
@@ -504,8 +515,8 @@
   (let ((vpos 0)
 	(lines '()))
     (map-lines
-     (lambda (start end line-width next-width first-word end-word)
-       (declare (ignore next-width))
+     (lambda (start end line-width next-width first-word end-word least-width)
+       (declare (ignore next-width least-width))
        (multiple-value-bind (ascent depth)
 	   (line-dimensions paragraph start end first-word end-word)
 	 (let ((space (max 0 (- width line-width))))

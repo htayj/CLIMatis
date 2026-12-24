@@ -821,3 +821,15 @@
 (define-regression pdf.lines-of-text-are-not-divided.each-kind
   pdf.lines-of-text-are-not-divided
   ((:text ("Wave") 19) (:line ("fjord") 19) (:paragraph ("Wave" "Tavern" "fjord") 19)) 7 25)
+
+;;; The ink of the W sticks out beyond the zone after it.
+(define-regression paragraph.lines-equal-those-of-a-naive-breaker.rest-of-a-word-fits
+  paragraph.lines-equal-those-of-a-naive-breaker ((:text "aaAW" 1 0) (:zone 0 0)) 43)
+
+(define-regression paragraph.height-does-not-depend-on-history.rest-of-a-word-fits
+  paragraph.height-does-not-depend-on-history ((:text "aaAW" 1 0) (:zone 0 0))
+  (42 43 44 45 44 42))
+
+(define-regression paragraph.height-does-not-depend-on-history.ink-inside-a-line
+  paragraph.height-does-not-depend-on-history
+  ((:text "AW" 1 0) (:zone 0 0) (:text "WWa" 1 0)) (47 46 45 44 43 42))
