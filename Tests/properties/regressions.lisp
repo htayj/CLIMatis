@@ -594,3 +594,6 @@
 (define-regression pointing.highlight-documentation-and-press-agree.hidden
   pointing.highlight-documentation-and-press-agree
   (:gem 3 (:field (:empty))) () ((integer nil)) (5 5))
+
+(define-regression pointing.either-method-makes-a-zone-take-a-press.handles-only
+  pointing.either-method-makes-a-zone-take-a-press (:nothing :handles :accepts))

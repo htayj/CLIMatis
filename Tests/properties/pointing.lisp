@@ -14,8 +14,12 @@
 
 (defmethod clim3:handle-event :around
     ((zone pointing-zone) (event clim3:button-press-event))
-  (push zone *pressed*)
-  (call-next-method))
+  (let ((accepted-p (clim3-ext:accepts-press-p zone event))
+        (handled-p t))
+    ;; HANDLE-EVENT can transfer control, and then it has handled the event.
+    (unwind-protect (setf handled-p (call-next-method))
+      (when (or accepted-p handled-p)
+        (push zone *pressed*)))))
 
 (defclass pointing-gem (pointing-zone clim3:presentation) ())
 (defclass pointing-action (pointing-zone clim3:action) ())
@@ -217,6 +221,43 @@ positions of requests in OPEN."
      (position (tuple (gen-integer-in 0 59) (gen-integer-in 0 59))))
     (:suite :clim3.properties.pointing)
   (check-pointing descriptor specifications requests position))
+
+;;; A class can have a method on only one of the two functions.
+
+(defclass press-taker (clim3:wrap clim3:visit)
+  ((way :initarg :way :reader way)
+   (offers :initform 0 :accessor offers)))
+
+(defmethod clim3-ext:accepts-press-p ((zone press-taker) event)
+  (declare (ignore event))
+  (eq (way zone) :accepts))
+
+(defmethod clim3:handle-event ((zone press-taker) (event clim3:button-press-event))
+  (incf (offers zone))
+  (eq (way zone) :handles))
+
+(defproperty pointing.either-method-makes-a-zone-take-a-press
+    ((ways (list (gen-member :nothing :accepts :handles) :max-length 6)))
+    (:suite :clim3.properties.pointing)
+  (let ((zones (loop for way in ways
+                     collect (make-instance 'press-taker :way way))))
+    ;; The first one is the innermost one.
+    (loop for (inner outer) on zones
+          while outer do (setf (clim3:children outer) inner))
+    (with-connected-zone (zone port entry '(:empty) 60 60)
+      (when zones
+        (setf (clim3:children (first zones)) (clim3:sponge)
+              (clim3:children zone) (first (last zones))))
+      (clim3-framebuffer:update-entry entry)
+      (clim3-framebuffer:handle-pointer-position entry 5 5)
+      (clim3-framebuffer:handle-button-press entry 1 0)
+      (let ((taker (find :nothing zones :key #'way :test-not #'eq)))
+        (holds (eq (clim3:captured-zone port) taker))
+        (loop with offered-p = t
+              for zone in zones
+              do (holds (= (offers zone) (if offered-p 1 0)))
+                 (when (eq zone taker) (setf offered-p nil))))
+      (clim3-framebuffer:handle-button-release entry 1 0))))
 
 ;;; What passes through a presentation.
 
