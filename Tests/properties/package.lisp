@@ -68,6 +68,10 @@
     command-table
     key-processor
     application
+    windows
+    layers
+    menus
+    modal
     text
     edit
     fields

@@ -21,6 +21,7 @@
    #:bboard #:bboard* #:at
    #:scaled #:scale-factor
    #:wrap #:border
+   #:window #:title #:icon
    #:hsnug #:vsnug
    #:pile #:pile*
    #:center #:top #:bottom #:left #:right
@@ -198,7 +199,7 @@
    #:list-command-table
    #:make-command-table
    #:map-over-command-names
-   #:lookup-keystrokes
+   #:lookup-keystrokes #:action-keystrokes
    #:command-table-menu
    #:command-label
    #:command-loop
@@ -222,9 +223,12 @@
    #:make-application-window
    #:run-application
    #:exit-application
+   #:open-window #:close-window #:window-close-requested
    #:handle-command-error
    #:redisplay-application
    #:quit
+   #:menu-choose #:with-modal-zone #:notify-user
+   #:pointer-documentation-pane
   ))
 
 (defpackage #:clim3-ext
@@ -276,6 +280,9 @@
    #:supply-default
    #:add-translator
    #:refresh-pointer
+   #:layers #:layer #:add-layer #:remove-layer
+   #:floating #:float-zone #:sink-zone #:floating-at-p #:fitting-scroll
+   #:note-disconnected
    #:capture-pointer #:pointer-position
    #:add-gesture
    #:system-clipboard-text
@@ -336,7 +343,7 @@
    #:path-segments
    #:line-style-components
    #:+miter-limit+
-   #:repaint
+   #:repaint #:update-display #:pointer-window #:pressed-buttons
    #:standard-key-decoder
    #:standard-button-decoder
    #:*input-context*

@@ -1226,6 +1226,21 @@
   figures.zones-are-not-larger-than-the-ink
   (:polygon ((44 0) (44 13) (44 1) (0 0))) (1 nil 0 :miter :butt) t)
 
+(define-regression windows.agree-with-model.retitle
+  windows.agree-with-model
+  ((:open t "a") (:title 0 "") (:title 1 "Main") (:icon 1 2) (:icon 1 0)))
+
+(define-regression windows.agree-with-model.close-while-asking
+  windows.agree-with-model
+  ((:open nil "") (:ask) (:request 1) (:late-input 0) (:answer) (:reopen 0) (:close 1)))
+
+(define-regression windows.agree-with-model.refuse
+  windows.agree-with-model
+  ((:open t "a") (:refuse 1) (:request 1) (:refuse 0) (:ask) (:request 0) (:answer)))
+
+(define-regression windows.come-back-if-the-application-refuses.pin-1
+  windows.come-back-if-the-application-refuses t "a")
+
 (define-regression gadgets.a-slider-tells-its-client.disabled-while-dragging
   gadgets.a-slider-tells-its-client nil :horizontal nil
   ((:press 100) (:enable nil) (:release)))
@@ -1382,5 +1397,86 @@
   scaled.rows-are-painted-again
   :line ((:text "aTi" 3 1) (:zone 7 2) (:text "y" 2 1)) 3/2 155 14 ((:factor 2) (:window 5/4)) nil)
 
+(define-regression layers.floating-zones-stay-in-the-window.above-the-anchor
+  layers.floating-zones-stay-in-the-window
+  (1 7) (0 6 1 1) (1 1) :below nil (1 1))
+
+(define-regression layers.closing-the-window-dismisses-the-menus.one-menu
+  layers.closing-the-window-dismisses-the-menus
+  (nil) nil)
+
+(define-regression layers.leave-nothing-behind.key-for-the-menu
+  layers.leave-nothing-behind
+  ((:key :tab) (:menu nil 0 0) (:key :down)))
+
+(define-regression layers.leave-nothing-behind.drag-when-a-layer-opens
+  layers.leave-nothing-behind
+  ((:move 5 10) (:press 1) (:plain nil) (:move 50 50) (:release 1)))
+
+(define-regression layers.leave-nothing-behind.capture-behind-a-layer
+  layers.leave-nothing-behind
+  ((:plain nil) (:capture 0) (:move 5 10)))
+
+(define-regression menus.every-entry-can-be-reached.by-keys
+  menus.every-entry-can-be-reached
+  2 1 (20 10) :keys)
+
+(define-regression menus.agree-with-model.disabled-entry
+  menus.agree-with-model
+  ((:menu nil "a" nil)) ((:key :down)))
+
+(define-regression menus.agree-with-model.another-submenu
+  menus.agree-with-model
+  ((:menu t "a" nil) (:menu t "a" nil) (:leaf t "a") (:leaf t "a"))
+  ((:point 0 4) (:point 2 1)))
+
+(define-regression menus.a-bar-has-one-open-menu.back-to-the-start
+  menus.a-bar-has-one-open-menu
+  (1 4 1 1)
+  ((:press 5) (:key :right) (:key :right) (:key :left) (:key :left) (:release)
+   (:choose 11) (:key :left) (:press 13)))
+
+(define-regression menus.a-bar-has-one-open-menu.release-on-another-heading
+  menus.a-bar-has-one-open-menu
+  (1 1) ((:press 1) (:over 0) (:key :left) (:release)))
+
+(define-regression modal.nothing-behind-reacts.another-window
+  modal.nothing-behind-reacts
+  ((:open nil :leave) (:move t 0 133)))
+
+(define-regression modal.nothing-behind-reacts.drag-of-a-slider
+  modal.nothing-behind-reacts
+  ((:move nil 90 141) (:press nil 1) (:open nil :leave) (:move nil 120 141)
+   (:move nil 150 141) (:release nil 1)))
+
+(define-regression modal.nothing-behind-reacts.button-with-a-command
+  modal.nothing-behind-reacts
+  ((:open nil :leave) (:move nil 84 129) (:press nil 1) (:release nil 1)))
+
+(define-regression modal.nothing-behind-reacts.menu-behind
+  modal.nothing-behind-reacts
+  ((:move nil 0 0) (:press nil 1) (:open nil :leave) (:close)))
+
+(define-regression modal.nothing-behind-reacts.focus-in-the-modal-zone
+  modal.nothing-behind-reacts
+  ((:open t :leave) (:key t :tab) (:key t :space) (:release nil 1)))
+
+(define-regression modal.panes-show-the-documentation.request
+  modal.panes-show-the-documentation
+  (:action first-command (:gem 1 (:gem 1 (:pile nil)))) nil ((:context integer)))
+
+(define-regression modal.nothing-behind-reacts.drag-in-a-modal-zone
+  modal.nothing-behind-reacts
+  ((:open nil :leave) (:move nil 12 147) (:press nil 1) (:open nil :leave)
+   (:move nil 0 0)))
+
 (define-regression fields.are-right-on-a-display-with-a-scale.three-halves
   fields.are-right-on-a-display-with-a-scale "aB" 1 3/2 100)
+
+(define-regression fields.nothing-is-typed-behind-a-layer.another-window
+  fields.nothing-is-typed-behind-a-layer (:field :field) ((nil nil)) "ab")
+
+(define-regression pointer.events-go-to-the-innermost-acceptor.scroll-zone
+  pointer.events-go-to-the-innermost-acceptor
+  (:scroll 0 0 (:border 3 (:bboard ((0 69 (:image 0 6 0 0))))))
+  ((:move 0 0) (:wheel 0 1)))

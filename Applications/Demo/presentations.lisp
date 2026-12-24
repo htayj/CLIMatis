@@ -40,8 +40,7 @@
 
 (define-demo presentations
     ((%departments :initform (make-departments) :accessor departments)
-     (%staff-wrap :initform (clim3:wrap) :reader staff-wrap)
-     (%documentation-wrap :initform (clim3:wrap) :reader documentation-wrap))
+     (%staff-wrap :initform (clim3:wrap) :reader staff-wrap))
   :title "Presentations"
   :group :input
   :documentation "Choose a command, then click on what it asks for."
@@ -164,33 +163,6 @@
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
-;;; The line at the bottom says what the buttons do, or what is asked
-;;; for.
-
-(defparameter *button-names*
-  '((:select "Left button") (:describe "Middle button")
-    (:menu "Right button")))
-
-(defun documentation-text (entries)
-  (cond ((null entries)
-	 "Click on a person or on a department, or choose a command.")
-	((stringp entries)
-	 entries)
-	(t
-	 (format nil "~{~a: ~a~^.   ~}"
-		 (loop for (gesture string) in entries
-		       collect (or (second (assoc gesture *button-names*))
-				   gesture)
-		       collect string)))))
-
-(defmethod clim3:note-pointer-documentation
-    (application (view presentations) entries)
-  (declare (ignore application))
-  (setf (clim3:children (documentation-wrap view))
-	(clim3:left (label (documentation-text entries)))))
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;;;
 ;;; The zones.
 
 (defun number-column (title type numbers demo)
@@ -199,6 +171,9 @@
 	 (loop for number in numbers
 	       collect (cell 110 (clim3:present number :type type
 						       :view demo))))))
+
+(defparameter *idle-text*
+  "Click on a person or on a department, or choose a command.")
 
 (defmethod make-zone ((demo presentations))
   (show-staff demo)
@@ -218,6 +193,8 @@
       (clim3:top (number-column "Hours" 'hours '(3000 4000 5000) demo))
       (clim3:sponge)))
     (clim3:vbrick 8)
-    (clim3:vbrick 24 (panel (documentation-wrap demo)
+    ;; This line says what the buttons do, or what is asked for.
+    (clim3:vbrick 24 (panel (clim3:pointer-documentation-pane
+			     :default *idle-text*)
 			    (clim3-gadgets:background-color
 			     clim3-gadgets:*theme*))))))

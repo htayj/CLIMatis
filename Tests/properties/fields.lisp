@@ -1013,3 +1013,75 @@ COLUMN, and return it."
             do (loop for column from start below column-end
                      do (holds (= (aref image row column) (aref reference row column))
                                "At ~D, ~D." column row))))))
+
+;;; Only the layer that was opened last gets text, and the port does not ask for
+;;; text for anything that is behind a layer, also in another window.
+
+(defun make-text-zone (kind)
+  (ecase kind
+    (:field (clim3-gadgets:text-field))
+    (:editor (clim3-gadgets:text-editor))))
+
+(defproperty fields.nothing-is-typed-behind-a-layer
+    ((kinds (tuple (gen-member :field :editor) (gen-member :field :editor)))
+     (layers (list (tuple (gen-boolean) (gen-boolean)) :max-length 3))
+     (text (gen-field-text)))
+    (:suite :clim3.properties.fields)
+  (let* ((port (make-instance 'test-port))
+         (zones (mapcar #'make-text-zone kinds))
+         (roots (mapcar #'clim3:window zones))
+         (clim3:*key-handler* (make-instance 'clim3:null-key-handler))
+         (opened '()))
+    (dolist (root roots)
+      (clim3:connect root port)
+      (set-test-entry-size (clim3-framebuffer:find-zone-entry port root) 200 200))
+    (flet ((entry (root) (clim3-framebuffer:find-zone-entry port root))
+           (contents (zone)
+             (clim3-edit:buffer-string (clim3-gadgets::buffer zone))))
+      (flet ((check ()
+               (clim3-framebuffer:update-entries port)
+               (let ((top (first opened)))
+                 (loop for root in roots
+                       for behind in zones
+                       for target = (cond ((null top) behind)
+                                          ((eq root (first top)) (third top))
+                                          (t nil))
+                       for all = (append zones (remove nil (mapcar #'third opened)))
+                       for before = (mapcar #'contents all)
+                       do (classify (list (if top :layer :none) (if target :typed :blocked)))
+                          (holds (eq (not (null target))
+                                     (not (null (first (clim3-framebuffer::text-input
+                                                        (entry root)))))))
+                          (clim3-framebuffer:handle-composition (entry root) "x" 1)
+                          (dolist (zone all)
+                            (unless (eq zone target)
+                              (holds (null (clim3-gadgets::composition zone)))))
+                          (clim3-framebuffer:handle-composition (entry root) "" 0)
+                          (clim3-framebuffer:handle-text-input (entry root) text)
+                          (loop for zone in all
+                                for old in before
+                                unless (eq zone target)
+                                  do (holds (string= old (contents zone))))
+                          (when (and target (plusp (length text)))
+                            (holds (string/= (contents target)
+                                             (nth (position target all) before))))))))
+        (mapc #'clim3:focus zones)
+        (check)
+        (loop for (second-p field-p) in layers
+              for root = (if second-p (second roots) (first roots))
+              for zone = (if field-p (make-text-zone :field) nil)
+              for layer = (make-instance 'clim3-ext:layer)
+              do (clim3-ext:add-layer root layer)
+                 (clim3-ext:float-zone layer (or zone (clim3:brick 9 9)) :anchor '(0 0 9 9))
+                 (push (list root layer zone) opened)
+                 (when zone
+                   (clim3-framebuffer:update-entries port)
+                   (clim3:focus zone))
+                 (check))
+        (loop until (null opened)
+              do (destructuring-bind (root layer zone) (pop opened)
+                   (declare (ignore zone))
+                   (clim3-ext:remove-layer root layer))
+                 (check))))
+    (dolist (root roots)
+      (clim3:disconnect root port))))

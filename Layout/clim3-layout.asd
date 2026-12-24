@@ -11,4 +11,6 @@
    (:file "trees" :depends-on ("layout"))
    (:file "scrolling" :depends-on ("layout"))
    (:file "scaled" :depends-on ("layout" "scrolling"))
-   (:file "scrollbar" :depends-on ("layout" "scrolling"))))
+   (:file "scrollbar" :depends-on ("layout" "scrolling"))
+   (:file "window" :depends-on ("layout"))
+   (:file "layer" :depends-on ("window" "scrolling"))))

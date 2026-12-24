@@ -115,6 +115,61 @@ the driver and this thread are."
         (clim3:process-events port)
         (holds (null (sdl-window-difference zone port entry)))))))
 
+(defun compositor-titles ()
+  "The titles of the windows that the compositor has."
+  (loop with tree = (uiop:run-program '("swaymsg" "-r" "-t" "get_tree")
+                                      :output 'string :external-format :utf-8)
+        with start = 0
+        for position = (search "\"name\": \"" tree :start2 start)
+        while position
+        collect (subseq tree (+ position 9)
+                        (setf start (position #\" tree :start (+ position 9))))))
+
+(defproperty sdl.titles-reach-the-compositor
+    ((titles (list (gen-member "one" "two" "Ångström 窓" nil) :min-length 1 :max-length 3))
+     (icon-size (gen-integer-in 0 20)))
+    (:suite :clim3.properties.sdl :cost :window :skip-when (sdl-skip-reason))
+  (with-zone-registry ()
+    (let* ((port (clim3:make-port :sdl))
+           (clim3:*port* port)
+           (errors (sdl-errors))
+           (window (clim3:window (build-zone '(:brick 40 40 (:opaque 0)))
+                                 :title "first" :icon (test-icon icon-size))))
+      (with-driver-diagnosis ()
+        (clim3:connect window port)
+        (unwind-protect
+             (progn
+               (sdl-settle port)
+               (holds (member "first" (compositor-titles) :test #'string=))
+               (dolist (title titles)
+                 (setf (clim3:title window) title)
+                 (sdl-settle port)
+                 (holds (member (or title "CLIM3") (compositor-titles)
+                                :test #'string=)))
+               (holds (eql (sdl-errors) errors)))
+          (clim3:disconnect window port))))))
+
+;;; The driver closes a window by itself if no event loop is running.
+
+(defproperty sdl.a-window-that-is-wanted-comes-back
+    ((descriptor (gen-zone)))
+    (:suite :clim3.properties.sdl :cost :window :skip-when (sdl-skip-reason))
+  (with-sdl-window (zone port entry (list :brick 60 60 descriptor))
+    (let ((windows (sdl-statistic :windows)))
+      (setf (clim3-framebuffer::last-poll port) 0)
+      (clim3-sdl:inject-event zone port :close)
+      (loop repeat 200
+            until (< (sdl-statistic :windows) windows)
+            do (sleep 1/100))
+      (holds (= (sdl-statistic :windows) (1- windows)))
+      (handler-bind ((clim3:close-requested
+                       (lambda (condition)
+                         (declare (ignore condition))
+                         (invoke-restart 'continue))))
+        (sdl-settle port))
+      (holds (= (sdl-statistic :windows) windows))
+      (holds (null (sdl-window-difference zone port entry))))))
+
 (defproperty sdl.windows-are-released
     ((descriptors (list (gen-zone 1) :max-length 3))
      (order (list (gen-natural) :max-length 3)))

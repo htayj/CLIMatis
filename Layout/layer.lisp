@@ -1,0 +1,282 @@
+(cl:in-package #:clim3-layout)
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Class FITTING-SCROLL.
+;;;
+;;; A fitting scroll is like a VSCROLL, but it is not larger than its
+;;; child.  So nothing can be scrolled unless there is not enough room for
+;;; the child.
+
+(defclass clim3-ext:fitting-scroll
+    (clim3:standard-zone
+     clim3-ext:at-most-one-child-mixin
+     clim3-ext:scroll-mixin
+     clim3-ext:changing-child-hsprawl-changes-hsprawl-mixin
+     clim3-ext:changing-child-vsprawl-changes-vsprawl-mixin
+     clim3-ext:changing-children-changes-both-sprawls-mixin
+     clim3-ext:changing-child-position-changes-nothing-mixin
+     clim3-ext:child-depth-insignificant-mixin)
+  ())
+
+(defun sprawl-up-to (sprawl)
+  (let ((size (clim3-sprawl:size sprawl)))
+    (clim3-sprawl:sprawl 0 size size)))
+
+(defmethod clim3-ext:compute-hsprawl ((zone clim3-ext:fitting-scroll))
+  (let ((child (clim3:child zone)))
+    (setf (clim3-ext:hsprawl zone)
+	  (cond ((null child)
+		 (clim3-sprawl:sprawl 0 0 nil))
+		(t
+		 (clim3-ext:ensure-hsprawl-valid child)
+		 (sprawl-up-to (clim3:hsprawl child)))))))
+
+(defmethod clim3-ext:compute-vsprawl ((zone clim3-ext:fitting-scroll))
+  (let ((child (clim3:child zone)))
+    (setf (clim3-ext:vsprawl zone)
+	  (cond ((null child)
+		 (clim3-sprawl:sprawl 0 0 nil))
+		(t
+		 (clim3-ext:ensure-vsprawl-valid child)
+		 (sprawl-up-to (clim3:vsprawl child)))))))
+
+(defmethod clim3-ext:compute-vsprawl-for-width
+    ((zone clim3-ext:fitting-scroll) width)
+  (sprawl-up-to (clim3-ext:vsprawl-for-width (clim3:child zone) width)))
+
+(defmethod clim3-ext:impose-child-layouts ((zone clim3-ext:fitting-scroll))
+  (let ((child (clim3:child zone))
+	(width (clim3:width zone)))
+    (unless (null child)
+      (clim3-ext:ensure-hsprawl-valid child)
+      (setf (clim3-ext:hpos child) 0)
+      (clim3-ext:impose-size child width (height-for-width child width))
+      (limit-child-position zone child))))
+
+(defmethod clim3-ext:scrollable-p
+    ((zone clim3-ext:fitting-scroll) orientation)
+  (eq orientation :vertical))
+
+(defun clim3-ext:fitting-scroll (child)
+  (make-instance 'clim3-ext:fitting-scroll :child child))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Class FLOATING.
+;;;
+;;; A floating zone is a wrap that is in a layer.  Its place depends on
+;;; the ANCHOR, which is either a zone in the same window, or a list of a
+;;; position in the window, a width and a height.  The SIDE is where to put
+;;; the floating zone:
+;;;
+;;;   :BELOW   below the anchor, with the left edges aligned
+;;;   :RIGHT   to the right of the anchor, with the top edges aligned
+;;;   :CENTER  in the center of the window, no matter where the anchor is
+;;;
+;;; If there is not enough room there, then the floating zone is on the
+;;; opposite side of the anchor, or the opposite edges are aligned.  If
+;;; that does not help either, then it covers the anchor.  It is always
+;;; inside the window, so it is made smaller if it is larger than that.
+
+(defclass clim3-ext:floating (clim3:wrap)
+  ((%anchor :initform nil :initarg :anchor :reader anchor)
+   (%side :initarg :side :reader side)
+   ;; The area of the anchor when it was last in the window.
+   (%anchor-area :initform '(0 0 0 0) :accessor anchor-area)))
+
+;;; Return the start of an extent of SIZE that is after the extent from
+;;; START to END, or before it.  Everything is between 0 and LIMIT.
+(defun place-beside (start end size limit)
+  (max 0 (min (- limit size)
+	      (if (and (> (+ end size) limit) (>= (- start size) 0))
+		  (- start size)
+		  end))))
+
+;;; Return the start of an extent of SIZE that starts at START, or ends at
+;;; END.
+(defun place-along (start end size limit)
+  (max 0 (min (- limit size)
+	      (if (and (> (+ start size) limit) (>= (- end size) 0))
+		  (- end size)
+		  start))))
+
+(defun place-in-center (size limit)
+  (floor (max 0 (- limit size)) 2))
+
+;;; Return the position of a zone of the size WIDTH, HEIGHT in an area of
+;;; the size MAX-WIDTH, MAX-HEIGHT.
+(defun floating-position (area side width height max-width max-height)
+  (destructuring-bind (hpos vpos anchor-width anchor-height) area
+    (let ((hend (+ hpos anchor-width))
+	  (vend (+ vpos anchor-height)))
+      (ecase side
+	(:below
+	 (values (place-along hpos hend width max-width)
+		 (place-beside vpos vend height max-height)))
+	(:right
+	 (values (place-beside hpos hend width max-width)
+		 (place-along vpos vend height max-height)))
+	(:center
+	 (values (place-in-center width max-width)
+		 (place-in-center height max-height)))))))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Class LAYER.
+;;;
+;;; A layer covers an entire window.  Its children are floating zones, and
+;;; the most recent one is on top.  A layer is not one of the CHILDREN of
+;;; the window, so client code can replace the child of the window, or
+;;; update it, without having to know about layers.
+;;;
+;;; The layer that was added most recently to any window of a port is the
+;;; only one that gets input.  See the slot LAYERS of the class PORT.
+
+(defclass clim3-ext:layer
+    (clim3:standard-zone
+     clim3-ext:list-children-mixin
+     clim3-ext:changing-child-hsprawl-changes-nothing-mixin
+     clim3-ext:changing-child-vsprawl-changes-nothing-mixin
+     clim3-ext:changing-children-changes-nothing-mixin
+     clim3-ext:changing-child-position-not-allowed-mixin
+     clim3-ext:child-depth-insignificant-mixin)
+  ()
+  (:default-initargs :hsprawl (clim3-sprawl:sprawl 0 0 nil)
+		     :vsprawl (clim3-sprawl:sprawl 0 0 nil)))
+
+(defmethod clim3-ext:compute-height-depends-on-width-p ((zone clim3-ext:layer))
+  nil)
+
+(defmethod clim3-ext:map-over-children-bottom-to-top
+    (function (zone clim3-ext:layer))
+  (mapc function (reverse (clim3:children zone))))
+
+;;; Lay out the zones that contain ANCHOR, but not the window or the layer
+;;; that they are in, because that one is being laid out.
+(defun lay-out-around (anchor)
+  (let ((zones '()))
+    (loop for zone = (clim3-ext:parent anchor) then (clim3-ext:parent zone)
+	  until (or (not (clim3:zone-p zone))
+		    (typep zone '(or clim3:window clim3-ext:layer)))
+	  do (push zone zones))
+    (loop for zone in zones
+	  do (clim3-port:with-root (zone)
+	       (clim3-ext:impose-child-layouts zone)))))
+
+;;; The area of the anchor in units of the window.  When the anchor is not
+;;; in the window any more, it is the most recent one.
+(defun current-anchor-area (floating window)
+  (let ((anchor (anchor floating)))
+    (cond ((null anchor)
+	   nil)
+	  ((listp anchor)
+	   (setf (anchor-area floating) anchor))
+	  ((eq (clim3-ext:root-zone anchor) window)
+	   (lay-out-around anchor)
+	   (multiple-value-bind (root hpos vpos scale)
+	       (clim3-ext:root-zone anchor)
+	     (declare (ignore root))
+	     (setf (anchor-area floating)
+		   (list (floor hpos)
+			 (floor vpos)
+			 (ceiling (* scale (clim3:width anchor)))
+			 (ceiling (* scale (clim3:height anchor))))))))
+    (anchor-area floating)))
+
+(defun lay-out-floating-zone (floating layer)
+  (let ((max-width (clim3:width layer))
+	(max-height (clim3:height layer))
+	(area (current-anchor-area floating (clim3-ext:parent layer))))
+    (clim3-ext:ensure-hsprawl-valid floating)
+    (let* ((width (min max-width
+		       (clim3-sprawl:size (clim3:hsprawl floating))))
+	   (height (min max-height (height-for-width floating width))))
+      (multiple-value-bind (hpos vpos)
+	  (floating-position area (side floating) width height
+			     max-width max-height)
+	(setf (clim3-ext:hpos floating) hpos)
+	(setf (clim3-ext:vpos floating) vpos)
+	(clim3-ext:impose-size floating width height)))))
+
+;;; The anchor of a floating zone can be in one that is below it.
+(defmethod clim3-ext:impose-child-layouts ((zone clim3-ext:layer))
+  (loop for floating in (reverse (clim3:children zone))
+	do (lay-out-floating-zone floating zone)))
+
+;;; Show ZONE on top of the other zones in LAYER, and return the floating
+;;; zone that contains it.
+(defun clim3-ext:float-zone (layer zone &key (anchor '(0 0 0 0)) (side :below))
+  (check-type side (member :below :right :center))
+  (let ((floating (make-instance 'clim3-ext:floating
+		    :child zone :anchor anchor :side side)))
+    (push floating (clim3:children layer))
+    floating))
+
+;;; Remove FLOATING from LAYER.  Do nothing if it is not there.
+(defun clim3-ext:sink-zone (layer floating)
+  (when (eq (clim3-ext:parent floating) layer)
+    (setf (clim3:children layer)
+	  (remove floating (clim3:children layer) :test #'eq))))
+
+;;; Return the floating zone of LAYER that the pointer event EVENT is in, or
+;;; NIL if there is none.
+(defun clim3-ext:floating-at-p (layer event)
+  (if (eq (clim3:event-window event) (clim3-ext:parent layer))
+      (find-if (lambda (floating)
+		 (multiple-value-bind (hpos vpos)
+		     (clim3:event-position event floating)
+		   (and (< -1 hpos (clim3:width floating))
+			(< -1 vpos (clim3:height floating)))))
+	       (clim3:children layer))
+      nil))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; The layers of a window.
+
+(defmethod clim3-ext:map-over-children
+    :after (function (zone clim3:window))
+  (mapc function (clim3-ext:layers zone)))
+
+(defmethod clim3-ext:map-over-children-top-to-bottom
+    (function (zone clim3:window))
+  (mapc function (clim3-ext:layers zone))
+  (unless (null (clim3:child zone))
+    (funcall function (clim3:child zone))))
+
+(defmethod clim3-ext:map-over-children-bottom-to-top
+    (function (zone clim3:window))
+  (unless (null (clim3:child zone))
+    (funcall function (clim3:child zone)))
+  (mapc function (reverse (clim3-ext:layers zone))))
+
+(defmethod clim3-ext:impose-child-layouts :after ((zone clim3:window))
+  (loop for layer in (clim3-ext:layers zone)
+	do (setf (clim3-ext:hpos layer) 0)
+	   (setf (clim3-ext:vpos layer) 0)
+	   (clim3-ext:impose-size
+	    layer (clim3:width zone) (clim3:height zone))))
+
+;;; Put LAYER on top of what WINDOW shows, and have it get all input of the
+;;; port that WINDOW is connected to.
+(defun clim3-ext:add-layer (window layer)
+  (let ((port (clim3-ext:parent window)))
+    (unless (typep port 'clim3:port)
+      (error "The window ~s is not connected." window))
+    (clim3-ext:check-unconnected (list layer))
+    (push layer (clim3-ext:layers window))
+    (push layer (clim3-ext:layers port))
+    (setf (clim3-ext:parent layer) window)
+    layer))
+
+;;; Remove LAYER.  This does not call any client code, and it is all that
+;;; has to be done, because whoever got input before is determined anew.
+(defun clim3-ext:remove-layer (window layer)
+  (let ((port (clim3-ext:client layer)))
+    (setf (clim3-ext:layers window)
+	  (remove layer (clim3-ext:layers window) :test #'eq))
+    (when (typep port 'clim3:port)
+      (setf (clim3-ext:layers port)
+	    (remove layer (clim3-ext:layers port) :test #'eq)))
+    (setf (clim3-ext:parent layer) nil)))

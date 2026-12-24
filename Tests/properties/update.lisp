@@ -161,6 +161,8 @@ which has no element if ARITY is :NONE and any number if it is :ANY."
 
 (define-update-kind :scaled :one (v children)
   (clim3:scaled (aref *update-factors* v) (update-pair children)))
+(define-update-kind :window :one (v children)
+  (clim3:window (update-pair children) :title (princ-to-string v)))
 (define-update-kind :square :one (v children)
   (make-instance (if (evenp v)
                      'clim3-demo-fifteen::square
@@ -304,6 +306,20 @@ which has no element if ARITY is :NONE and any number if it is :ANY."
   (clim3-gadgets:slider :min 0 :max (+ 5 v) :value v
                         :orientation (if (< v 4) :horizontal :vertical)
                         :on-change (teller :slider v)))
+;;; An action is only dimmed when something is asked for.
+(define-update-kind :command-menu :none (v)
+  (clim3-gadgets:command-menu
+   (clim3:make-command-table
+    :commands '(probe-none probe-abort)
+    :menu (loop for index from (mod v 2) below (+ 2 v)
+                collect (case (mod index 3)
+                          (0 (list (format nil "Menu ~D" index)
+                                   '("None" probe-none)))
+                          (1 (list (format nil "Item ~D" index) 'probe-abort))
+                          (2 :divider))))
+   :orientation (if (< v 4) :horizontal :vertical)))
+(define-update-kind :pointer-documentation-pane :none (v)
+  (clim3:pointer-documentation-pane :default (update-word (mod v 4))))
 (define-update-kind :text-field :none (v)
   (clim3-gadgets:text-field :value (update-word v) :prompt (update-word v)
                             :columns (+ 3 v) :hidden-p (= v 3)
@@ -547,7 +563,15 @@ for its number and the node."
     clim3-gadgets-default::bar clim3-gadgets-default::ditch
     clim3-gadgets-default::mark
     ;; It takes the place of another zone before the update is done.
-    clim3-update::stand-in))
+    clim3-update::stand-in
+    ;; Only layers contain these, and the client can not update a layer.
+    clim3-ext:layer clim3-ext:floating clim3-ext:fitting-scroll
+    clim3-gadgets:transient-layer clim3-gadgets::transient-zone
+    clim3-gadgets::overflow-scroll clim3-gadgets::overflow-viewport
+    clim3-gadgets::strip
+    clim3-gadgets::menu-layer clim3-gadgets::bar-layer
+    clim3-gadgets::menu-panel clim3-gadgets::menu-entry
+    clim3-gadgets::submenu-mark clim3-application::column))
 
 (defun zone-classes-of-the-library ()
   (let ((classes '()))
