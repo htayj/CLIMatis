@@ -42,6 +42,8 @@
   ;; True if the connection to the window system was lost.  The driver
   ;; then executes no more commands, and its thread ends.
   (finished-p nil)
+  ;; True if the driver is to finish because the Lisp process ends.
+  (stop-p nil)
   ;; Maps the SDL identity of each window to its NATIVE-WINDOW.
   (windows (make-hash-table))
   ;; Maps the name of each cursor that has been used to an SDL cursor.
@@ -69,6 +71,10 @@
   (lost-p nil))
 
 (defvar *driver* nil)
+
+;;; The driver that was started most recently.  It is *DRIVER* once SDL has
+;;; been started.
+(defvar *latest-driver* nil)
 
 ;;; True if a function of SDL, or of a library that it uses, accessed
 ;;; memory that is not there.  Such a function can hold locks and leave
@@ -104,6 +110,16 @@
 	  (promise-done-p promise) t)
     (bt:condition-notify (promise-condition promise))))
 
+;;; The number of seconds to wait for the driver when the process ends.
+(defparameter *exit-timeout* 2)
+
+;;; True from the time that Lisp has been told to exit.
+(defun exiting-p ()
+  (not (null sb-impl::*exit-in-progress*)))
+
+(defun time-limit ()
+  (if (exiting-p) *exit-timeout* *command-timeout*))
+
 ;;; Wait until PROMISE is done and return NIL, or return a string that
 ;;; says why it is not going to be.  Only time during which this thread
 ;;; can run counts.  When the entire process has been stopped for a while,
@@ -125,10 +141,10 @@
 		      nil)
 		     ((not (bt:thread-alive-p thread))
 		      (return "the driver thread is no longer running"))
-		     ((> waited *command-timeout*)
+		     ((> waited (time-limit))
 		      (return (format nil "the driver thread did not answer ~
 					   within ~d seconds; ~a"
-				      *command-timeout*
+				      (time-limit)
 				      (describe-activity)))))))))
 
 ;;; Wait for PROMISE and return its values, or signal its error.
@@ -529,7 +545,11 @@
 	(return-from driver-main)))
     (fulfill promise '(t) nil)
     (cffi:with-foreign-object (event :uint8 +event-size+)
-      (loop until (driver-finished-p driver) do
+      (loop
+	(when (driver-stop-p driver)
+	  (finish-driver driver))
+	(when (driver-finished-p driver)
+	  (return))
 	(run-commands driver)
 	(advance-windows driver)
 	(note-activity "waiting for events")
@@ -558,9 +578,12 @@
 				   is restarted")))
     (when (or (null *driver*)
 	      (not (bt:thread-alive-p (driver-thread *driver*))))
+      (when (exiting-p)
+	(error 'sdl-error :message "Lisp is about to exit"))
       (load-sdl-library)
       (let ((driver (make-driver))
 	    (promise (make-promise)))
+	(setf *latest-driver* driver)
 	(setf (driver-thread driver)
 	      (bt:make-thread (lambda () (driver-main driver promise))
 			      :name "CLIM3 SDL driver"))
@@ -609,6 +632,7 @@
 ;;; a saved image starts.
 (defun forget-driver ()
   (setf *driver* nil
+	*latest-driver* nil
 	*broken-p* nil
 	*library* nil
 	*wayland-library* nil)
@@ -616,6 +640,37 @@
   (clrhash *event-functions*))
 
 (pushnew 'forget-driver sb-ext:*init-hooks*)
+
+;;; When Lisp exits, it first ends all other threads wherever they are, and
+;;; then calls the function exit of C.  If the driver is then in a library, for
+;;; instance because a window is being opened, it leaves locks behind that exit
+;;; waits for, so that the process never ends.  For that reason, the driver
+;;; finishes in an orderly way before that.  If it does not do so in time, the
+;;; process ends without the function exit.
+(defun stop-driver-at-exit ()
+  (let ((driver *latest-driver*))
+    (unless (or (null driver)
+		(null (driver-thread driver))
+		(not (bt:thread-alive-p (driver-thread driver))))
+      (bt:with-lock-held ((driver-lock driver))
+	(setf (driver-stop-p driver) t)
+	;; If SDL is still being started, the driver looks before it sleeps.
+	(unless (or (driver-finished-p driver)
+		    (zerop (driver-wake-type driver)))
+	  (wake driver)))
+      (when (eq (sb-thread:join-thread (driver-thread driver)
+				       :default :failed
+				       :timeout *exit-timeout*)
+		:failed)
+	(when (bt:thread-alive-p (driver-thread driver))
+	  (ignore-errors (finish-output *standard-output*))
+	  (ignore-errors (finish-output *error-output*))
+	  (sb-ext:exit :code sb-impl::*exit-in-progress* :abort t))))))
+
+;;; Other functions come first, because this one may not return.
+(unless (member 'stop-driver-at-exit sb-ext:*exit-hooks*)
+  (setf sb-ext:*exit-hooks*
+	(append sb-ext:*exit-hooks* (list 'stop-driver-at-exit))))
 
 (defun driver-statistics ()
   (if (null *driver*)

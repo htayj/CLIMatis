@@ -680,3 +680,66 @@ the driver and this thread are."
             (5am:is (plusp waited)))
           (5am:is (null (first-difference (clim3-sdl:read-window-pixels zone port)
                                           (numbered-pixels 99 100 80))))))))
+
+;;; The end of the process. Lisp ends every thread before it calls the function
+;;; exit of C, which needs locks that the driver may have at that time. Another
+;;; Lisp process is told to end, as when a user logs out.
+
+(defun lisp-ends-p (form ready &optional (seconds 8))
+  "Have another Lisp process evaluate FORM, send it SIGTERM as soon as it prints
+READY, and return true if it then ends within SECONDS, and what it printed."
+  (uiop:with-temporary-file (:pathname output)
+    (let ((process
+            (uiop:launch-program
+             (list sb-ext:*runtime-pathname* "--noinform" "--no-sysinit" "--no-userinit"
+                   "--non-interactive"
+                   "--eval" "(require :asdf)"
+                   "--eval" (format nil "(asdf:initialize-source-registry '(:source-registry (:tree ~S) :inherit-configuration))"
+                                    (namestring (asdf:system-relative-pathname
+                                                 "clim3-properties" "../../")))
+                   "--eval" "(let ((*standard-output* (make-broadcast-stream)) (*error-output* (make-broadcast-stream))) (handler-bind ((warning #'muffle-warning)) (asdf:load-system \"clim3-sdl\") (asdf:load-system \"clim3-layout\")))"
+                   "--eval" form)
+             :output output :error-output output)))
+      (flet ((printed ()
+               (uiop:read-file-string output)))
+        (unwind-protect
+             (progn
+               (unless (wait-until (lambda () (search ready (printed))) 30)
+                 (error "The other Lisp did not get ready: ~A" (printed)))
+               (sb-posix:kill (uiop:process-info-pid process) sb-posix:sigterm)
+               (let ((ended-p (wait-until
+                               (lambda () (not (uiop:process-alive-p process)))
+                               seconds)))
+                 (values ended-p (printed))))
+          (when (uiop:process-alive-p process)
+            (sb-posix:kill (uiop:process-info-pid process) sb-posix:sigkill))
+          (uiop:wait-process process))))))
+
+(defparameter *open-a-window*
+  "(defun show () (let ((port (clim3:make-port :sdl)) (zone (clim3:brick 90 90 (clim3:wrap)))) (clim3:connect zone port) (clim3-sdl:process-events port) port))
+   (defun ready () (format t \"READY~%\") (finish-output))")
+
+(defun ends-after-p (form &optional (seconds 8))
+  (lisp-ends-p (format nil "(progn ~A ~A)" *open-a-window* form) "READY" seconds))
+
+(5am:def-test sdl.lisp-ends-when-it-is-told-to
+    (:suite :clim3.properties.sdl)
+  (if (sdl-skip-reason)
+      (5am:skip (sdl-skip-reason))
+      (progn
+        ;; Nothing happens.
+        (5am:is-true (ends-after-p "(let ((port (show))) (ready) (loop (clim3-sdl:process-events port :timeout 1)))"))
+        ;; The driver is in a function that is not written in Lisp. It is not
+        ;; interrupted there.
+        (multiple-value-bind (ended-p output)
+            (ends-after-p "(progn (show) (clim3-sdl::call-in-driver (lambda (driver) (ready) (cffi:foreign-funcall \"usleep\" :int 900000 :int) (format t \"FINISHED~%\") (finish-output))))")
+          (5am:is-true ended-p)
+          (5am:is (search "FINISHED" output)))
+        ;; That function takes too long, and it has a lock that EXIT needs.
+        (5am:is-true
+         (ends-after-p "(progn (show) (clim3-sdl::call-in-driver (lambda (driver) (cffi:foreign-funcall \"flockfile\" :pointer (cffi:mem-ref (cffi:foreign-symbol-pointer \"stdout\") :pointer) :void) (ready) (cffi:foreign-funcall \"sleep\" :int 60 :int))))"))
+        ;; A window opens.
+        (dolist (delay '(0 20 60))
+          (5am:is-true
+           (ends-after-p
+            (format nil "(progn (sb-thread:make-thread (lambda () (loop until (functionp (car clim3-sdl::*activity*))) (sleep ~D/1000) (ready))) (show) (sleep 60))" delay)))))))

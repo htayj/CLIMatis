@@ -62,7 +62,9 @@
       (handler-case
 	  (call-in-driver (lambda (driver) (funcall function driver native)))
 	(sdl-error (condition)
-	  (unless (native-window-lost-p native)
+	  ;; When the process ends, there is no use in saying that the window
+	  ;; could not be destroyed first.
+	  (unless (or (native-window-lost-p native) (exiting-p))
 	    (error condition)))))))
 
 (defmethod clim3-framebuffer:destroy-zone-entry
