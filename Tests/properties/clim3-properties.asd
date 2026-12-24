@@ -2,6 +2,7 @@
 
 (defsystem :clim3-properties
   :depends-on (:clim3-framebuffer :clim3-sdl :clim3-gadgets-default :clim3-demo
+	       :clim3-command :clim3-application
 	       :check-it :fiveam :alexandria :bordeaux-threads)
   :serial t
   :components
@@ -22,6 +23,10 @@
    (:file "pointer")
    (:file "stateful")
    (:file "follow")
+   (:file "command")
+   (:file "command-table")
+   (:file "key-processor")
+   (:file "application")
    (:file "sdl")
    (:file "defects")
    (:file "regressions")

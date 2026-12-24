@@ -101,10 +101,17 @@
    #:command-name-in-table-p
    #:hashed-command-table
    #:list-command-table
+   #:make-command-table
+   #:map-over-command-names
+   #:lookup-keystrokes
+   #:command-table-menu
+   #:command-label
    #:command-loop
    #:command-loop-iteration
    #:acquire-action
    #:active-command-p
+   #:command-enabled
+   #:command-enabled-p
    #:abort
    #:?
    #:application
@@ -113,7 +120,16 @@
    #:key-processor
    #:key-processor-key-handler
    #:submit-keystroke
+   #:standard-key-processor
+   #:unbound-keystrokes
    #:*application*
+   #:standard-application
+   #:make-application-window
+   #:run-application
+   #:exit-application
+   #:handle-command-error
+   #:redisplay-application
+   #:quit
   ))
 
 (defpackage #:clim3-ext

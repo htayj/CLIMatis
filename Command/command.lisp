@@ -32,8 +32,6 @@
   	      (append ordinary-required gf-remaining)
   	      (append ordinary-required remaining))))))
 
-(defparameter *required-types* nil)
-
 (defmacro clim3:define-command (name lambda-list &body body)
   (multiple-value-bind (types gf-lambda-list method-lambda-list)
       (extract-lambda-lists lambda-list)
@@ -43,44 +41,77 @@
 	    (reinitialize-instance #',name
 				   :types ',types))))
 
+(defvar clim3:*application*)
+
+(defgeneric clim3:current-view (application))
+
 (defgeneric clim3:command-table (view))
 
 (defgeneric clim3:acquire-action (view))
 
+;;; This variable is bound to a new object whenever the acquisition of
+;;; an action starts, so that a key processor can tell whether the
+;;; keystrokes it remembers belong to the same acquisition.
+(defvar *acquisition* nil)
+
+;;; The zone or the key processor that supplied the action may have
+;;; decided to do so before the command was disabled.
 (defmethod clim3:acquire-action (view)
   (let ((clim3-ext:*command-table* (clim3:command-table view)))
-    (catch :accept
-      (clim3:event-loop clim3:*port*))))
+    (loop for action = (let ((*acquisition* (list view)))
+			 (catch :accept
+			   (clim3:event-loop clim3:*port*)))
+	  when (clim3:active-command-p (action-command-name action))
+	    return action)))
 
+;;; An argument that the action does not give, or gives as ?, is
+;;; acquired if it is required or was asked for explicitly.
 (defun acquire-arguments (required-types initial-arguments)
-  (loop for argument in initial-arguments
-	for i from 0
-	collect (if (eq argument 'clim3:?)
-		    (let ((clim3-ext:*input-context* (elt required-types i)))
+  (loop for types = required-types then (rest types)
+	for arguments = initial-arguments then (rest arguments)
+	until (and (null types) (null arguments))
+	collect (if (or (null arguments)
+			(eq (first arguments) 'clim3:?))
+		    (let ((clim3-ext:*input-context*
+			    (if (null types) t (first types))))
 		      (catch :accept
 			(clim3:event-loop clim3:*port*)))
-		    argument)))
+		    (first arguments))))
 
-(defgeneric clim3:command-name-in-table-p (command-name command-table))
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Enabling and disabling commands.
 
-(defclass clim3:command-table ()
-  ((%commands-names :initarg :command-names :reader command-names)))
+(defgeneric clim3:command-enabled (command-name application))
 
-(defclass clim3:hashed-command-table (clim3:command-table) ())
+(defgeneric (setf clim3:command-enabled) (enabled-p command-name application))
 
-(defmethod clim3:command-name-in-table-p
-    (command-name (command-table clim3:hashed-command-table))
-  (gethash command-name (command-names command-table)))
+;;; Return true if COMMAND-NAME makes sense right now when VIEW is the
+;;; current view of APPLICATION.  This function is called often.
+(defgeneric clim3:command-enabled-p (application view command-name))
 
-(defclass clim3:list-command-table (clim3:command-table) ())
-
-(defmethod clim3:command-name-in-table-p
-    (command-name (command-table clim3:list-command-table))
-  (member command-name (command-names command-table)))
+(defmethod clim3:command-enabled-p (application view command-name)
+  (let ((command-table (clim3:command-table view)))
+    (and (typep command-table 'clim3:command-table)
+	 (clim3:command-name-in-table-p command-name command-table)
+	 (clim3:command-enabled command-name application))))
 
 (defun clim3:active-command-p (command-name)
   (and (typep clim3-ext:*command-table* 'clim3:command-table)
-       (clim3:command-name-in-table-p command-name clim3-ext:*command-table*)))
+       (clim3:command-name-in-table-p command-name clim3-ext:*command-table*)
+       (or (not (boundp 'clim3:*application*))
+	   (clim3:command-enabled-p
+	    clim3:*application*
+	    (clim3:current-view clim3:*application*)
+	    command-name))))
+
+;;; This function is called after each command that returns, so that
+;;; the application can show the result of the command.
+(defgeneric clim3:redisplay-application (application))
+
+(defmethod clim3:redisplay-application (application)
+  (declare (ignore application))
+  nil)
 
 (defgeneric clim3:command-loop-iteration (application view))
 
@@ -88,22 +119,22 @@
   (types (fdefinition command-name)))
 
 (defmethod clim3:command-loop-iteration (application view)
-  (declare (ignore application))
   (let* ((action (clim3:acquire-action view))
 	 (command-name
-	   (if (symbolp action) action (car action)))
+	   (action-command-name action))
 	 (initial-arguments 
 	   (if (symbolp action) '() (cdr action)))
 	 (required-types (required-types command-name))
 	 (arguments
 	   (acquire-arguments required-types initial-arguments)))
-    (apply command-name arguments)))
+    (apply command-name arguments)
+    (clim3:redisplay-application application)))
   
 (defun clim3:command-loop ()
   (let ((clim3-ext:*input-context* 'nil))
     (loop do (let ((view (clim3:current-view clim3:*application*)))
-	       (catch 'abort
+	       (catch 'clim3:abort
 		 (clim3:command-loop-iteration clim3:*application* view))))))
 
 (clim3:define-command clim3:abort ()
-  (throw 'abort nil))
+  (throw 'clim3:abort nil))

@@ -2,19 +2,6 @@
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
-;;; The stack of objects to inspect.  The stack is popped, so that the
-;;; previous object is inspected when the key `l' is hit.
-
-(defparameter *stack* '())
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;;;
-;;; FIXME: add comment.
-
-(defvar *wrap*)
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;;;
 ;;; The text style and text color to use in order to show the printed
 ;;; representation of objects to be inspected.
 
@@ -61,29 +48,18 @@
   `(inspect-item ,(clim3:gem zone)))
 
 (clim3:define-command inspect-item (object)
-  (push object *stack*)
-  (setf (clim3:children *wrap*)
-	(inspect-object object)))
+  (push object (stack clim3:*application*)))
 
 (clim3:define-command last-item ()
-  (when (not (null (cdr *stack*)))
-    (pop *stack*)
-    (setf (clim3:children *wrap*)
-	  (inspect-object (car *stack*)))))  
+  (let ((application clim3:*application*))
+    (unless (null (rest (stack application)))
+      (pop (stack application)))))
 
-(clim3:define-command quit ()
-  (throw 'quit nil))
-
-(defparameter *command-names*
-  (let ((table (make-hash-table :test #'eq)))
-    (setf (gethash 'inspect-item table) t)
-    (setf (gethash 'last-item table) t)
-    (setf (gethash 'quit table) t)
-    table))
-    
 (defparameter *command-table*
-  (make-instance 'clim3:hashed-command-table
-    :command-names *command-names*))
+  (clim3:make-command-table
+   :commands '(inspect-item last-item clim3:quit)
+   :keystrokes '((((#\q)) clim3:quit)
+		 (((#\l)) last-item))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -91,7 +67,7 @@
 ;;;
 ;;; Depending on the object to be inspected, this function returns
 ;;; some zone tree that will be made the child of the WRAP zone that
-;;; is the value of the variable *wrap*.
+;;; shows the current object.
 
 (defgeneric inspect-object (object))
 
@@ -169,42 +145,30 @@
 		  "Unbound slot"))
 	     (clim3:sponge)))))))
 
-;;; This is a simple application so this class plays the role
-;;; of both an application and a view.
-(defclass clueless (clim3:application clim3:view)
-  ((%command-table
-    :initform (make-instance 'clim3:hashed-command-table
-		:command-names *command-names*)
-    :reader clim3:command-table)))
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; The application.
 
-(defmethod clim3:current-view ((application clueless))
-  application)
+(defclass clueless (clim3:standard-application)
+  (;; The objects that have been inspected.  The first one is shown.
+   ;; The stack is popped, so that the previous object is inspected,
+   ;; when the key `l' is hit.
+   (%stack :initarg :stack :accessor stack)
+   (%wrap :initform (clim3:wrap) :reader wrap))
+  (:default-initargs :command-table *command-table*))
 
-(defun inspect (object)
-  (let* ((wrap (clim3:wrap))
-	 (scroll (clim3:scroll wrap))
-	 (*wrap* wrap)
-	 (color (clim3:make-color 1.0 1.0 1.0))
-	 (background (clim3:opaque color))
-	 (size (clim3:brick 800 500))
-	 (root (clim3:pile* scroll size background))
-	 (port (clim3:make-port :default)))
-    (setf *stack* (list object))
-    (setf (clim3:children *wrap*)
-	  (inspect-object object))
+(defmethod clim3:redisplay-application ((application clueless))
+  (setf (clim3:children (wrap application))
+	(inspect-object (first (stack application)))))
+
+(defmethod clim3:make-application-window ((application clueless))
+  (let ((background (clim3:opaque (clim3:make-color 1.0 1.0 1.0))))
     (setf (clim3:depth background) 100)
-    (clim3:connect root port)
-    (catch 'quit
-      (let ((clim3:*port* port)
-	    (clim3:*application* (make-instance 'clueless))
-	    (clim3:*key-handler*
-	      (make-instance 'clim3:read-keystroke-key-handler
-		:receiver
-		(lambda (keystroke)
-		  (when (eq clim3-ext:*input-context* 'nil)
-		    (cond ((equal keystroke '(#\q))
-			   (throw :accept 'quit))
-			  ((equal keystroke '(#\l))
-			   (throw :accept 'last-item))))))))
-	(clim3:command-loop)))
-    (clim3:disconnect root port)))
+    (clim3:redisplay-application application)
+    (clim3:pile* (clim3:scroll (wrap application))
+		 (clim3:brick 800 500)
+		 background)))
+
+(defun inspect (object &key port)
+  (clim3:run-application (make-instance 'clueless :stack (list object))
+			 :port port))

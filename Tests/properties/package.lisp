@@ -35,4 +35,8 @@
     pointer
     stateful
     follow
+    command
+    command-table
+    key-processor
+    application
     sdl))

@@ -160,3 +160,95 @@
 
 (define-regression wrap.chunks-make-no-difference.pin-1 wrap.chunks-make-no-difference
   ((#\a) (#\a)) 0 100)
+
+(define-regression command.missing-arguments-are-acquired.bare-name
+  command.missing-arguments-are-acquired probe-one nil t)
+
+(define-regression command.missing-arguments-are-acquired.optional
+  command.missing-arguments-are-acquired probe-one (1 2) nil)
+
+(define-regression command.missing-arguments-are-acquired.asked-optional
+  command.missing-arguments-are-acquired probe-none (:ask) nil)
+
+(define-regression command.loop-continues-after-abort.pin-1
+  command.loop-continues-after-abort (probe-abort probe-none))
+
+(define-regression command-table.names-match-model.two-paths
+  command-table.names-match-model
+  ((:standard (undo) nil nil nil) (:standard nil (0) nil nil)
+   (:standard nil (0) nil nil) (:standard nil (1 2) nil nil)))
+
+(define-regression command-table.keystrokes-match-model.inherited
+  command-table.keystrokes-match-model
+  ((:standard (undo) nil ((((#\s)) undo)) nil) (:standard nil (0) nil nil))
+  ((#\s)))
+
+(define-regression command-table.keystrokes-match-model.action-hides-sequence
+  command-table.keystrokes-match-model
+  ((:standard (undo redo) nil ((((#\s) (#\s)) undo)) nil)
+   (:standard nil (0) ((((#\s)) redo)) nil))
+  ((#\s) (#\s)))
+
+(define-regression command-table.keystrokes-match-model.sequence-hides-action
+  command-table.keystrokes-match-model
+  ((:standard (undo redo) nil ((((#\s)) undo)) nil)
+   (:standard nil (0) ((((#\s) (#\s)) redo)) nil))
+  ((#\s)))
+
+(define-regression command-table.keystrokes-match-model.nearest-table-wins
+  command-table.keystrokes-match-model
+  ((:standard (undo redo) nil ((((#\s)) undo)) nil)
+   (:standard nil (0) ((((#\s)) redo)) nil)
+   (:standard nil (0) nil nil))
+  ((#\s)))
+
+(define-regression command-table.menu-matches-model.two-paths
+  command-table.menu-matches-model
+  ((:standard (undo) nil nil (("One" undo))) (:standard nil (0) nil nil)
+   (:standard nil (0) nil nil) (:standard nil (0 1) nil nil)))
+
+(define-regression command-table.mistakes-are-refused.pin-1
+  command-table.mistakes-are-refused
+  ((:standard nil nil nil nil)) ((#\s)) nil undo)
+
+(define-regression key-processor.actions-match-model.sequence
+  key-processor.actions-match-model
+  ((:standard (undo) nil ((((#\s) (#\s)) undo)) nil))
+  ((:key (#\s)) (:key nil) (:key (#\s)) (:key (#\s)) (:key (#\s))))
+
+(define-regression key-processor.actions-match-model.unbound
+  key-processor.actions-match-model
+  ((:standard (undo) nil ((((#\s) (#\s)) undo)) nil))
+  ((:key (#\s)) (:key (#\x :control)) (:key (#\s))))
+
+(define-regression key-processor.actions-match-model.other-source
+  key-processor.actions-match-model
+  ((:standard (undo) nil ((((#\s) (#\s)) undo)) nil))
+  ((:key (#\s)) (:other) (:key (#\s))))
+
+(define-regression key-processor.actions-match-model.argument
+  key-processor.actions-match-model
+  ((:standard (undo) nil ((((#\s)) undo)) nil))
+  ((:argument-key (#\s)) (:argument-key (#\Esc))))
+
+(define-regression key-processor.disabled-commands-do-not-run.pin-1
+  key-processor.disabled-commands-do-not-run
+  ((:disable probe-a) (:key probe-a) (:click probe-a) (:supply probe-a)
+   (:enable probe-a) (:click probe-a) (:disable probe-a) (:press)))
+
+(define-regression application.runs-and-exits-like-model.close-while-asking
+  application.runs-and-exits-like-model ((:ask 0) (:close 0)) nil nil)
+
+(define-regression application.runs-and-exits-like-model.veto
+  application.runs-and-exits-like-model
+  ((:close 0) (:run 0) (:quit 0) (:run 0) (:exit 0)) (2) nil)
+
+(define-regression application.runs-and-exits-like-model.failure
+  application.runs-and-exits-like-model ((:fail 0) (:run 0) (:exit 0)) nil t)
+
+(define-regression application.runs-and-exits-like-model.unhandled-failure
+  application.runs-and-exits-like-model ((:fail 0) (:run 0) (:exit 0)) nil nil)
+
+(define-regression application.runs-and-exits-like-model.leave-both
+  application.runs-and-exits-like-model
+  ((:nest 0) (:nest 0) (:close 1) (:run 0) (:close 0)) (0 1) nil)

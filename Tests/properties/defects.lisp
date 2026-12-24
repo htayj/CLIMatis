@@ -191,3 +191,68 @@
     (:suite :clim3.properties.follow :function clim3-demo:extend-lines)
   (lambda (port style lines string width)
     (append lines (clim3-demo:wrap-lines port style string width))))
+
+(define-planted-defect command.arguments-are-not-asked-for
+    (:suite :clim3.properties.command :function clim3-command::acquire-arguments)
+  (lambda (required-types initial-arguments)
+    (call-original (subseq required-types
+                           0 (min (length required-types)
+                                  (length initial-arguments)))
+                   initial-arguments)))
+
+(define-planted-defect command-table.keystrokes-are-not-inherited
+    (:suite :clim3.properties.command-table
+     :method (clim3:lookup-keystrokes (clim3-command::standard-command-table t)))
+  (lambda (command-table sequence)
+    (clim3-command::lookup-own-keystrokes command-table sequence)))
+
+(define-planted-defect command-table.farthest-table-wins
+    (:suite :clim3.properties.command-table
+     :function clim3-command::compute-ancestors)
+  (lambda (parents)
+    (reverse (call-original parents))))
+
+(define-planted-defect command-table.tables-are-visited-twice
+    (:suite :clim3.properties.command-table
+     :function clim3-command::compute-ancestors)
+  (lambda (parents)
+    (loop for parent in parents
+          collect parent
+          append (clim3-command::ancestors parent))))
+
+(define-planted-defect command-table.conflicts-are-accepted
+    (:suite :clim3.properties.command-table
+     :function clim3-command::check-keystrokes)
+  (constantly nil))
+
+(define-planted-defect key-processor.prefix-is-not-cleared
+    (:suite :clim3.properties.key-processor
+     :function clim3-command::submit-command-keystroke)
+  (lambda (key-processor keystroke)
+    (let ((prefix (clim3-command::prefix key-processor)))
+      (unwind-protect (call-original key-processor keystroke)
+        (when (null (clim3-command::prefix key-processor))
+          (setf (clim3-command::prefix key-processor) prefix))))))
+
+(define-planted-defect key-processor.prefix-survives-other-actions
+    (:suite :clim3.properties.key-processor
+     :function clim3-command::pending-prefix)
+  (lambda (key-processor)
+    (clim3-command::prefix key-processor)))
+
+(define-planted-defect key-processor.disabling-has-no-effect
+    (:suite :clim3.properties.key-processor
+     :method (clim3:command-enabled (t clim3:application)))
+  (constantly t))
+
+(define-planted-defect application.windows-stay-connected
+    (:suite :clim3.properties.application
+     :function clim3-application::close-windows)
+  (constantly nil))
+
+(define-planted-defect application.redisplay-is-repeated
+    (:suite :clim3.properties.application
+     :method (clim3:command-loop-iteration (t t)))
+  (lambda (application view)
+    (call-original application view)
+    (clim3:redisplay-application application)))

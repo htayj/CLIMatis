@@ -2,6 +2,7 @@
 
 (defpackage #:clim3-demo
   (:use #:common-lisp)
+  (:import-from #:clim3 #:quit)
   (:export
    ;; The registry of demos.
    #:demo
