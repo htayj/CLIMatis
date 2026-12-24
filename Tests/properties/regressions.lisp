@@ -196,6 +196,9 @@
 (define-regression image-files.reads-every-kind-of-png.two-bits
   image-files.reads-every-kind-of-png (0 2) 5 3 nil)
 
+(define-regression pixels.show-what-the-zone-shows-on-any-color.translucent
+  pixels.show-what-the-zone-shows-on-any-color (:translucent 1 2) 3 3 2)
+
 (define-regression tiles.a-tile-moves-with-its-zone.pin-1
   tiles.a-tile-moves-with-its-zone 5 5 2 1)
 

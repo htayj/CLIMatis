@@ -197,10 +197,10 @@
     (with-entire-array (width height)
       (aux zone))))
 
-(defun paint-visible-area (zone pixel-array)
+(defun paint-visible-area (zone pixel-array &optional (background #xffffff))
   (let ((height (array-dimension pixel-array 0))
 	(width (array-dimension pixel-array 1)))
-    (fill (sb-ext:array-storage-vector pixel-array) #x00ffffff)
+    (fill (sb-ext:array-storage-vector pixel-array) background)
     (with-entire-array (width height)
       (let ((*pixel-array* pixel-array))
 	(clim3-ext:paint zone)))))

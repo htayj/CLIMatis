@@ -25,6 +25,7 @@
    (:file "color")
    (:file "tiles")
    (:file "image-files")
+   (:file "pixels")
    (:file "path")
    (:file "stroke")
    (:file "transformation")

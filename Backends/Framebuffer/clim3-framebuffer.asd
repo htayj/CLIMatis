@@ -12,5 +12,6 @@
    (:file "clipping")
    (:file "paint")
    (:file "port")
+   (:file "pixels")
    (:file "input")
    (:file "loop")))

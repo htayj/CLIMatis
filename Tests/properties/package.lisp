@@ -37,6 +37,7 @@
     color
     tiles
     image-files
+    pixels
     path
     stroke
     transformation

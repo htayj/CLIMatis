@@ -38,6 +38,7 @@
    #:masked #:opacities
    #:image #:pixels
    #:read-image #:write-image #:image-file-error
+   #:zone-pixels
    #:figure #:figure-contains-p
    #:line #:polyline #:polygon #:rectangle #:ellipse #:circle #:arrow
    #:connect #:disconnect

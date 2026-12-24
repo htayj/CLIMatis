@@ -35,6 +35,7 @@ desktop.
 | `color`    | inks, and what painting with them does to the pixels                    |
 | `tiles`    | tiles and hatches against copies of the image laid side by side         |
 | `image-files` | files made by other encoders, and damaged files, which must signal an error |
+| `pixels`   | the pixels of a zone, painted on a color, against the zone on that color |
 | `path`     | curves, bounds and containment of paths                                 |
 | `stroke`   | strokes agree with distances from the path, dashes with their pattern  |
 | `transformation` | laws of composition and inverses, and what happens to paths       |

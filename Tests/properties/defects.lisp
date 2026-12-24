@@ -203,6 +203,12 @@
     (unless (every #'zerop above)
       (call-original filter row above pixel-size))))
 
+(define-planted-defect pixels.everything-is-opaque
+    (:suite :clim3.properties.pixels :function clim3-framebuffer::solve-opacity)
+  (lambda (on-black on-white)
+    (declare (ignore on-white))
+    (logior #xff000000 on-black)))
+
 (define-planted-defect path.curves-are-single-lines
     (:suite :clim3.properties.path :function clim3-rendering::lines-per-curve)
   (lambda (&rest arguments)
