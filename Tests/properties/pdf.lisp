@@ -742,3 +742,81 @@ paragraph that a hierarchy of the screen contains has the same lines."
       (5am:is (= 4 (length tags)))
       (5am:is (equal tags (remove-duplicates tags :test #'string=)))
       (5am:is (equal (names "ab") (names "ab"))))))
+
+(defproperty pdf.clipped-and-scaled-zones-are-single-rows
+    ((kind (gen-member :scroll :vscroll :hscroll :fitting-scroll :window :scaled))
+     (before (gen-integer-in 0 30))
+     (middle (gen-integer-in 10 50))
+     (after (gen-integer-in 0 30))
+     (page-height (gen-integer-in 15 80))
+     (offset (gen-integer-in 0 40))
+     (factor (gen-member 1/2 2/3 3/2 5/4)))
+    (:suite :clim3.properties.pdf)
+  (let* ((inner (clim3:vbox (loop repeat 5 collect (clim3:brick 40 25))))
+         (port (when (eq kind :window) (make-instance 'test-port)))
+         (special
+           (ecase kind
+             (:scroll (clim3:brick 40 middle (clim3:scroll inner)))
+             (:vscroll (clim3:brick 40 middle (clim3:vscroll inner)))
+             (:hscroll (clim3:brick 40 middle (clim3:hscroll inner)))
+             (:fitting-scroll
+              (clim3:brick 40 middle (clim3-ext:fitting-scroll inner)))
+             (:window (clim3:window inner))
+             (:scaled (clim3:scaled factor (clim3:vbox* (clim3:brick 20 11)
+                                                        (clim3:brick 20 13))))))
+         (zone (if (eq kind :window)
+                   special
+                   (clim3:vbox* (clim3:brick 40 before)
+                                special
+                                (clim3:brick 40 after)))))
+    (unwind-protect
+         (progn
+           (cond ((eq kind :window)
+                  (clim3:connect zone port)
+                  (let ((layer (make-instance 'clim3-ext:layer)))
+                    (clim3-ext:add-layer zone layer)
+                    (clim3-ext:float-zone layer (clim3:brick 20 20)
+                                          :anchor '(0 5 10 10) :side :below))
+                  (let ((entry (clim3-framebuffer:find-zone-entry port zone)))
+                    (set-test-entry-size entry 60 (+ before middle after))
+                    (clim3-framebuffer:update-entry entry)))
+                 (t
+                  (clim3:zone-pixels zone)
+                  (when (member kind '(:scroll :vscroll :fitting-scroll))
+                    (clim3:scroll-to (clim3:child special) 0 offset))))
+           (let* ((total (clim3:height zone))
+                  (rows '())
+                  (parts (clim3-pdf:paginate zone page-height)))
+             (clim3-pdf::map-over-rows
+              (lambda (top bottom &optional line-p)
+                (declare (ignore line-p))
+                (push (list top bottom) rows))
+              zone)
+             (setf rows (nreverse rows))
+             (loop with prev = 0
+                   for (top bottom) in rows
+                   do (holds (integerp top))
+                      (holds (integerp bottom))
+                      (holds (<= prev top bottom total))
+                      (setf prev bottom))
+             (when (eq kind :window)
+               (holds (equal rows (list (list 0 total)))))
+             (unless (eq kind :window)
+               (let ((row-top before)
+                     (row-bottom (+ before (clim3:height special))))
+                 (holds (member (list row-top row-bottom) rows :test #'equal))
+                 (when (<= (- row-bottom row-top) page-height)
+                   (holds (some (lambda (part)
+                                  (<= (first part) row-top row-bottom (second part)))
+                                parts)))))
+             (holds (= 0 (first (first parts))))
+             (holds (= total (second (first (last parts)))))
+             (loop for (top bottom) in parts
+                   do (holds (integerp top))
+                      (holds (integerp bottom))
+                      (holds (<= 0 (- bottom top) page-height)))
+             (loop for ((nil bottom) (top nil)) on parts
+                   while top
+                   do (holds (= bottom top)))))
+      (when (and port (clim3-ext:parent zone))
+        (clim3:disconnect zone port)))))

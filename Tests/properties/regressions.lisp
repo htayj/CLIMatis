@@ -1936,3 +1936,12 @@
 
 (define-regression update.successor-replaces-zones-in-sequences.circular
   update.successor-replaces-zones-in-sequences :fill-pointer (:atom :zone :atom) :cycle 1)
+
+(define-regression pdf.clipped-and-scaled-zones-are-single-rows.vscroll
+  pdf.clipped-and-scaled-zones-are-single-rows :vscroll 10 30 15 40 20 3/2)
+
+(define-regression pdf.clipped-and-scaled-zones-are-single-rows.window
+  pdf.clipped-and-scaled-zones-are-single-rows :window 10 30 15 40 0 3/2)
+
+(define-regression pdf.clipped-and-scaled-zones-are-single-rows.scaled
+  pdf.clipped-and-scaled-zones-are-single-rows :scaled 10 30 15 20 0 3/2)

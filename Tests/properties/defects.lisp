@@ -2103,3 +2103,28 @@
           for rest = list then (rest rest)
           while (consp rest)
           collect (clim3-update::replace-zone (first rest)))))
+
+(define-planted-defect pdf.paginate-descends-into-scrollers-and-scaled
+    (:suite :clim3.properties.pdf :function clim3-pdf::map-over-rows)
+  (lambda (function zone &optional (top 0))
+    (labels ((walk (zone top scale)
+               (typecase zone
+                 ((or clim3:vbox clim3:vtree clim3-layout::node
+                      clim3-ext:at-most-one-child-mixin)
+                  (let ((children '()))
+                    (clim3-ext:map-over-children
+                     (lambda (child) (push child children)) zone)
+                    (if (null children)
+                        (funcall function top (+ top (* scale (clim3:height zone))))
+                        (loop with child-scale = (* scale (clim3-ext:child-scale zone))
+                              for child in (sort children #'< :key #'clim3:vpos)
+                              do (walk child (+ top (* child-scale (clim3:vpos child)))
+                                       child-scale)))))
+                 (t
+                  (call-original (lambda (a b &optional l)
+                                   (funcall function
+                                            (+ top (* scale (- a top)))
+                                            (+ top (* scale (- b top)))
+                                            l))
+                                 zone top)))))
+      (walk zone top 1))))
