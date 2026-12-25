@@ -2336,6 +2336,112 @@
   (lambda (glyf offsets indices)
     (call-original glyf offsets (rest indices))))
 
+(define-planted-defect update.successor-ignores-non-simple-vectors
+    (:suite :clim3.properties.update :function clim3-update::contains-zones-p)
+  (lambda (value)
+    (if (and (vectorp value) (not (simple-vector-p value)))
+        nil
+        (call-original value))))
+
+(define-planted-defect update.successor-drops-dotted-tails
+    (:suite :clim3.properties.update :function clim3-update::list-successor)
+  (lambda (list)
+    (loop repeat clim3-update::*cons-limit*
+          for rest = list then (rest rest)
+          while (consp rest)
+          collect (clim3-update::replace-zone (first rest)))))
+
+(define-planted-defect pdf.paginate-descends-into-scrollers-and-scaled
+    (:suite :clim3.properties.pdf :function clim3-pdf::map-over-rows)
+  (lambda (function zone &optional (top 0))
+    (labels ((walk (zone top scale)
+               (typecase zone
+                 ((or clim3:vbox clim3:vtree clim3-layout::node
+                      clim3-ext:at-most-one-child-mixin)
+                  (let ((children '()))
+                    (clim3-ext:map-over-children
+                     (lambda (child) (push child children)) zone)
+                    (if (null children)
+                        (funcall function top (+ top (* scale (clim3:height zone))))
+                        (loop with child-scale = (* scale (clim3-ext:child-scale zone))
+                              for child in (sort children #'< :key #'clim3:vpos)
+                              do (walk child (+ top (* child-scale (clim3:vpos child)))
+                                       child-scale)))))
+                 (t
+                  (call-original (lambda (a b &optional l)
+                                   (funcall function
+                                            (+ top (* scale (- a top)))
+                                            (+ top (* scale (- b top)))
+                                            l))
+                                 zone top)))))
+      (walk zone top 1))))
+
+(define-planted-defect update.stand-in-loses-position-in-new-bboard
+    (:suite :clim3.properties.update :function clim3-update::commit-stand-in)
+  (lambda (flags old new)
+    (call-original (logandc2 flags clim3-update::+places+) old new)))
+
+(define-planted-defect menus.disabled-bar-heading-is-sensitive
+    (:suite :clim3.properties.menus
+     :method (clim3:sensitive-p (clim3-gadgets::menu-heading)))
+  (constantly t))
+
+(define-planted-defect menus.disabled-bar-action-stays-active
+    (:suite :clim3.properties.menus
+     :method (clim3-gadgets:active-p (clim3-gadgets::bar-action)))
+  (lambda (zone)
+    (and (clim3-gadgets:enabled-p zone)
+         (every #'clim3-gadgets::available-p (clim3-gadgets::actions zone)))))
+
+(define-planted-defect modal.disconnect-checks-only-bottom-layer
+    (:suite :clim3.properties.modal
+     :method (clim3-ext:note-disconnected (clim3:window t)))
+  (lambda (zone port)
+    (let ((layer (first (last (clim3-ext:layers zone)))))
+      (when (typep layer 'clim3-gadgets::transient-layer)
+        (clim3-gadgets::dismiss-later layer port)))))
+
+(define-planted-defect input-contexts.default-prompt-uses-requested-type
+    (:suite :clim3.properties.input-contexts
+     :function clim3-presentation::default-prompt)
+  (lambda (type default view)
+    (format nil "Choose ~a~@[ [~a]~]"
+            (clim3-presentation::type-description type)
+            (if (null default)
+                nil
+                (clim3:present-to-string (first default) type view)))))
+
+(define-planted-defect presentation-menus.sensitive-p-ignores-gestures
+    (:suite :clim3.properties.presentation-menus
+     :method (clim3:sensitive-p (clim3:presentation)))
+  (lambda (zone)
+    (or (not (null (clim3:applicable-translators zone clim3-ext:*input-context*)))
+        (call-original zone))))
+
+(define-planted-defect modal.make-instance-pane-is-not-registered
+    (:suite :clim3.properties.modal
+     :method (initialize-instance :after (clim3:pointer-documentation-pane)))
+  (lambda (pane &key &allow-other-keys)
+    (declare (ignore pane))
+    nil))
+
+(define-planted-defect scaled.zero-size-zone-is-thin
+    (:suite :clim3.properties.scaled :function clim3-paint:thin-p)
+  (lambda (zone)
+    (< (* clim3-ext:*scale* (min (clim3:width zone) (clim3:height zone))) 1)))
+
+(define-planted-defect damage.demo-appearance-is-unstable
+    (:suite :clim3.properties.damage
+     :method (clim3-ext:appearance (clim3-demo-shapes::lamp)))
+  (lambda (zone)
+    (declare (ignore zone))
+    (list (gensym))))
+
+(define-planted-defect damage.demo-appearance-ignores-color
+    (:suite :clim3.properties.damage
+     :method (clim3-ext:appearance (clim3-demo-text::measured-text)))
+  (constantly nil))
+
 (define-planted-defect cover.translucent-zones-cover
     (:suite :clim3.properties.cover :method (clim3-ext:covers-p (clim3:translucent)))
   (constantly t))

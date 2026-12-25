@@ -49,7 +49,8 @@
 
 ;;; Return true if ZONE gets a pixel that its size does not give it.
 (defun thin-p (zone)
-  (< (* clim3-ext:*scale* (min (clim3:width zone) (clim3:height zone))) 1))
+  (let ((size (min (clim3:width zone) (clim3:height zone))))
+    (and (plusp size) (< (* clim3-ext:*scale* size) 1))))
 
 ;;; The children that are thinner than a pixel share it with a neighbor.
 ;;; They come last, unless the depths say otherwise, so that they are not

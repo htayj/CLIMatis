@@ -2154,6 +2154,75 @@
 (define-regression marks.reviewed-programs-show-what-is-new.default-style-in-a-box
   marks.reviewed-programs-show-what-is-new :default-style-in-a-box)
 
+(define-regression update.successor-replaces-zones-in-sequences.adjustable-vector
+  update.successor-replaces-zones-in-sequences :adjustable (:zone :atom) :nil 0)
+
+(define-regression update.successor-replaces-zones-in-sequences.dotted-tail
+  update.successor-replaces-zones-in-sequences :simple (:atom :zone) :zone 0)
+
+(define-regression update.successor-replaces-zones-in-sequences.zone-only-in-tail
+  update.successor-replaces-zones-in-sequences :simple (:atom) :zone 0)
+
+(define-regression update.successor-replaces-zones-in-sequences.circular
+  update.successor-replaces-zones-in-sequences :fill-pointer (:atom :zone :atom) :cycle 1)
+
+(define-regression pdf.clipped-and-scaled-zones-are-single-rows.vscroll
+  pdf.clipped-and-scaled-zones-are-single-rows :vscroll 10 30 15 40 20 3/2)
+
+(define-regression pdf.clipped-and-scaled-zones-are-single-rows.window
+  pdf.clipped-and-scaled-zones-are-single-rows :window 10 30 15 40 0 3/2)
+
+(define-regression pdf.clipped-and-scaled-zones-are-single-rows.scaled
+  pdf.clipped-and-scaled-zones-are-single-rows :scaled 10 30 15 20 0 3/2)
+
+(define-regression update.memo-stand-in-keeps-position-in-new-bboard.from-bboard
+  update.memo-stand-in-keeps-position-in-new-bboard :bboard 5 8 25 30 -1 t)
+
+(define-regression update.memo-stand-in-keeps-position-in-new-bboard.from-vbox
+  update.memo-stand-in-keeps-position-in-new-bboard :vbox 0 0 25 30 1 t)
+
+(define-regression menus.disabled-menu-bar-is-dimmed-and-inert.horizontal
+  menus.disabled-menu-bar-is-dimmed-and-inert :horizontal nil nil :return)
+
+(define-regression menus.disabled-menu-bar-is-dimmed-and-inert.vertical-disabled-command
+  menus.disabled-menu-bar-is-dimmed-and-inert :vertical t t :down)
+
+(define-regression modal.disconnect-dismisses-transient-above-other-layers.below-and-nested
+  modal.disconnect-dismisses-transient-above-other-layers 1 1 t)
+
+(define-regression input-contexts.accept-default-outside-type.string-nil
+  input-contexts.accept-default-outside-type string nil)
+
+(define-regression input-contexts.accept-default-outside-type.sequence-keyword
+  input-contexts.accept-default-outside-type sequence :none)
+
+(define-regression presentation-menus.sensitive-p-matches-press-or-menu.menu-only-without-menu
+  presentation-menus.sensitive-p-matches-press-or-menu nil t nil nil)
+
+(define-regression presentation-menus.sensitive-p-matches-press-or-menu.menu-only-with-menu
+  presentation-menus.sensitive-p-matches-press-or-menu nil t t nil)
+
+(define-regression modal.panes-made-with-make-instance-update.default-omitted
+  modal.panes-made-with-make-instance-update :omitted (:empty) ((:context integer)))
+
+(define-regression scaled.zero-size-zones-are-not-thin-and-stay-invisible.zero-width-unit-scale
+  scaled.zero-size-zones-are-not-thin-and-stay-invisible 0 4 1)
+
+(define-regression scaled.zero-size-zones-are-not-thin-and-stay-invisible.zero-height-half-scale
+  scaled.zero-size-zones-are-not-thin-and-stay-invisible 3 0 1/2)
+
+(define-regression damage.demo-monochrome-zones-have-known-appearance.lamp
+  damage.demo-monochrome-zones-have-known-appearance :lamp t)
+
+(define-regression damage.demo-monochrome-zones-have-known-appearance.waves
+  damage.demo-monochrome-zones-have-known-appearance :waves t)
+
+(define-regression damage.demo-monochrome-zones-have-known-appearance.measured-text
+  damage.demo-monochrome-zones-have-known-appearance :measured-text t)
+
+(define-regression damage.demo-monochrome-zones-have-known-appearance.cut-line
+  damage.demo-monochrome-zones-have-known-appearance :cut-line t)
+
 (define-regression cover.equals-painting-everything.translucent
   cover.equals-painting-everything
   (:empty) ((0 0 10 10 (:translucent 1 2))) ((0 0 5 5)) 10 10 1)

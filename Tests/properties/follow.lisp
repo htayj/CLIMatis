@@ -497,3 +497,13 @@ above the bottom, and with a function that draws and one that appends a row."
             (draw 150)
             (holds (= (clim3:vpos rows) position))))))
     (clim3:disconnect scroller port)))
+
+(5am:test (follow.demo-exports-are-defined :suite :clim3.properties.follow)
+  (let ((dead '()))
+    (do-external-symbols (symbol (find-package '#:clim3-demo))
+      (unless (or (fboundp symbol)
+                  (boundp symbol)
+                  (find-class symbol nil)
+                  (macro-function symbol))
+        (push symbol dead)))
+    (5am:is (null dead))))
