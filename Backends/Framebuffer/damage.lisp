@@ -110,8 +110,9 @@
   ;; From top to bottom.
   (children '())
   ;; The arguments that MAP-OVER-VISIBLE-CHILDREN had after the zone, and
-  ;; the value of *FRACTIONAL-P*.
-  hmin vmin hmax vmax fractional-p
+  ;; the value of *FRACTIONAL-P*, or NIL if that is the entire zone, as it is
+  ;; for most of them, and false.
+  area
   ;; True if the zone must be asked each time whether it has changed.
   ;; FIND-ZONES-TO-ASK sets this and the next one.
   (asked-p nil)
@@ -183,9 +184,10 @@
 ;;; anything changes from then on.
 (defun start-looking-at (zone placed-p)
   (when (typep zone 'clim3-ext:update-mixin)
-    (when (and placed-p (marked-p zone +layout-needed+))
-      (push zone *late-zones*))
-    (unmark zone +look-changed+)
+    (when (marked-p zone +new-zone+)
+      (when (and placed-p (marked-p zone +layout-needed+))
+	(push zone *late-zones*))
+      (unmark zone +look-changed+))
     (forget-listed-children zone)))
 
 ;;; Call FUNCTION, which looks at every visible zone, and return what it
@@ -262,8 +264,11 @@
      :thin-p thin-p
      :place (if placed-p (current-place) nil)
      :children (nreverse children)
-     :hmin hmin :vmin vmin :hmax hmax :vmax vmax
-     :fractional-p *fractional-p*)))
+     :area (if (and (not *fractional-p*)
+		    (eql hmin 0) (eql vmin 0)
+		    (eql hmax (clim3:width zone)) (eql vmax (clim3:height zone)))
+	       nil
+	       (list hmin vmin hmax vmax *fractional-p*)))))
 
 (defun same-place-and-look-p (skeleton zone)
   (null (different-aspect skeleton zone)))
@@ -307,18 +312,18 @@
 ;;; Return true if the visible children of the zone of SKELETON are still
 ;;; the same ones.
 (defun same-visible-children-p (skeleton)
-  (let ((children (skeleton-children skeleton))
-	(*fractional-p* (skeleton-fractional-p skeleton)))
-    (map-over-visible-children
-     (lambda (child hmin vmin hmax vmax)
-       (declare (ignore hmin vmin hmax vmax))
-       (unless (and (not (null children))
-		    (eq (skeleton-zone (pop children)) child))
-	 (return-from same-visible-children-p nil)))
-     (skeleton-zone skeleton)
-     (skeleton-hmin skeleton) (skeleton-vmin skeleton)
-     (skeleton-hmax skeleton) (skeleton-vmax skeleton))
-    (null children)))
+  (destructuring-bind (hmin vmin hmax vmax *fractional-p*)
+      (or (skeleton-area skeleton)
+	  (list 0 0 (skeleton-width skeleton) (skeleton-height skeleton) nil))
+    (let ((children (skeleton-children skeleton)))
+      (map-over-visible-children
+       (lambda (child hmin vmin hmax vmax)
+	 (declare (ignore hmin vmin hmax vmax))
+	 (unless (and (not (null children))
+		      (eq (skeleton-zone (pop children)) child))
+	   (return-from same-visible-children-p nil)))
+       (skeleton-zone skeleton) hmin vmin hmax vmax)
+      (null children))))
 
 ;;; Ask the zone of SKELETON whether it has changed since SKELETON was made,
 ;;; and return true if it has not.  Whatever its layout does to its children

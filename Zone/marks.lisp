@@ -62,13 +62,14 @@
 ;;; that is +LISTED+ must have a parent that is.  The zones keep their other
 ;;; marks.
 (defun forget-listed-children (zone)
-  (loop for child = (shiftf (first-listed zone) nil) then next
-	until (null child)
-	for next = (next-listed child)
-	do (setf (next-listed child) nil)
-	   (setf (previous-listed child) nil)
-	   (setf (marked-p child +listed+) nil)
-	   (forget-listed-children child)))
+  (unless (null (first-listed zone))
+    (loop for child = (shiftf (first-listed zone) nil) then next
+	  until (null child)
+	  for next = (next-listed child)
+	  do (setf (next-listed child) nil)
+	     (setf (previous-listed child) nil)
+	     (setf (marked-p child +listed+) nil)
+	     (forget-listed-children child))))
 
 ;;; Have the display show ZONE as it is now, even if its appearance is the
 ;;; same as before.  See the function DECLARE-CHANGES-NOTED for when this is
@@ -128,23 +129,26 @@
   (mark zone +new-zone+))
 
 ;;; The layout sets the place of every zone that it comes across, and most
-;;; of them are already there.
-(macrolet ((define-place-marks (reader marks)
+;;; of them are already there.  Then nothing is written, because the garbage
+;;; collector looks at everything that was modified.
+(macrolet ((define-place-marks (reader slot marks)
 	     (let ((internal-name (find-symbol (symbol-name reader) '#:clim3-ext)))
 	       `(progn
-		  (defmethod (setf ,internal-name) :before
+		  (defmethod (setf ,internal-name)
 		      (new-value (zone clim3:standard-zone))
-		    (unless (eql new-value (,reader zone))
-		      (mark zone ,marks)))
+		    (unless (eql new-value (slot-value zone ',slot))
+		      (mark zone ,marks)
+		      (setf (slot-value zone ',slot) new-value))
+		    new-value)
 		  (defmethod (setf ,reader) :before
 		      (new-value (zone clim3:standard-zone))
 		    (unless (eql new-value (,reader zone))
 		      (mark zone ,marks)
 		      (mark-parent zone +new-zone+)))))))
-  (define-place-marks clim3:hpos +look-changed+)
-  (define-place-marks clim3:vpos +look-changed+)
-  (define-place-marks clim3:width +new-zone+)
-  (define-place-marks clim3:height +new-zone+))
+  (define-place-marks clim3:hpos %hpos +look-changed+)
+  (define-place-marks clim3:vpos %vpos +look-changed+)
+  (define-place-marks clim3:width %width +new-zone+)
+  (define-place-marks clim3:height %height +new-zone+))
 
 (defmethod (setf clim3-ext:depth) :after
     (new-depth (zone clim3:standard-zone))
