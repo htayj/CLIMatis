@@ -1981,3 +1981,15 @@
 
 (define-regression scaled.zero-size-zones-are-not-thin-and-stay-invisible.zero-height-half-scale
   scaled.zero-size-zones-are-not-thin-and-stay-invisible 3 0 1/2)
+
+(define-regression damage.demo-monochrome-zones-have-known-appearance.lamp
+  damage.demo-monochrome-zones-have-known-appearance :lamp t)
+
+(define-regression damage.demo-monochrome-zones-have-known-appearance.waves
+  damage.demo-monochrome-zones-have-known-appearance :waves t)
+
+(define-regression damage.demo-monochrome-zones-have-known-appearance.measured-text
+  damage.demo-monochrome-zones-have-known-appearance :measured-text t)
+
+(define-regression damage.demo-monochrome-zones-have-known-appearance.cut-line
+  damage.demo-monochrome-zones-have-known-appearance :cut-line t)

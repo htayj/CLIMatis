@@ -2182,3 +2182,15 @@
     (:suite :clim3.properties.scaled :function clim3-paint:thin-p)
   (lambda (zone)
     (< (* clim3-ext:*scale* (min (clim3:width zone) (clim3:height zone))) 1)))
+
+(define-planted-defect damage.demo-appearance-is-unstable
+    (:suite :clim3.properties.damage
+     :method (clim3-ext:appearance (clim3-demo-shapes::lamp)))
+  (lambda (zone)
+    (declare (ignore zone))
+    (list (gensym))))
+
+(define-planted-defect damage.demo-appearance-ignores-color
+    (:suite :clim3.properties.damage
+     :method (clim3-ext:appearance (clim3-demo-text::measured-text)))
+  (constantly nil))

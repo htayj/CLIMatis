@@ -108,6 +108,9 @@
       (clim3:text-ink-extents port (style zone) (chars zone))
     (values left right)))
 
+(defmethod clim3-ext:appearance ((zone measured-text))
+  (list* (chars zone) (style zone) (call-next-method)))
+
 (defmethod clim3-ext:paint ((zone measured-text))
   (let* ((port clim3:*port*)
 	 (style (style zone))
@@ -154,6 +157,9 @@
   (let ((chars (chars zone)))
     (subseq chars 0 (clim3:text-prefix-length
 		     port (style zone) chars (clim3:width zone)))))
+
+(defmethod clim3-ext:appearance ((zone cut-line))
+  (list* (chars zone) (style zone) (call-next-method)))
 
 (defmethod clim3-ext:paint ((zone cut-line))
   (clim3:paint-text (visible-chars zone clim3:*port*)
