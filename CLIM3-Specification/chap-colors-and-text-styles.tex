@@ -316,6 +316,14 @@ per frame requested by the compositor.  A new window size need not wait
 for a frame request.  Presenting does not wait for the compositor: new
 pixels replace any still waiting to be shown.
 
+Each shared memory buffer remembers which parts are older than the
+pixel array.  Only those parts are copied.  The backend reports the
+rectangles changed since the last commit with
+\code{wl\_surface.damage\_buffer}.  Before version~4 of \code{wl\_surface}
+it reports the whole surface instead.  SDL~3 can also mark the whole
+surface as damaged in its frame callback.  With the SDL renderer and
+on CLX, the entire array is presented.
+
 On Wayland a unit is a logical pixel.  SDL reports both the logical
 size and the pixel size of the window.  The backend uses the simplest
 multiple of $1/120$ consistent with both rounded dimensions.  For a

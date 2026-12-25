@@ -266,6 +266,7 @@ type in method selection.
 
 Read an object at the current position and advance past it.  A method
 can use \code{read-token} for a token and \code{parse} for a part.
+It reports an error with \code{signal-parse-error}.
 The around method checks membership and returns the object and its
 label, using \code{type} if the method supplies no non-null second value.
 If the next element after whitespace is a matching \code{buffer-object},
@@ -274,8 +275,20 @@ calling the primary method.
 
 \Defgeneric {completions} {type buffer view}
 
-Return a list of pairs \code{(string . object)} completing the token at
-the end of the buffer, and the starting position of the token.
+Return a list of pairs \code{(name . object)} completing the token at
+the end of the buffer, and the starting position of the token.  A name
+is a string without the quoting that \code{write-token} supplies.
+
+\Defun {common-completion} {completions}
+
+Given the list returned by \code{completions}, return replacement text
+for the token and a flag indicating a unique completion.  For an empty
+list return two values of \code{nil}.  For one entry return its name
+as written by \code{write-token}, and true.
+
+Otherwise return the longest common prefix of the names, ignoring case
+but retaining the case of the first name, and false.  If the prefix
+needs quoting, include the opening double quote but not the closing one.
 
 \Defun {accept-from-string} {type string \key (start 0) end \newline
   (view (default-view))}
@@ -315,6 +328,36 @@ quotes.  Inside double quotes a backslash quotes the next character.
 In plain tokens, backslashes and vertical bars are retained.  Unescaped
 whitespace, commas and parentheses delimit plain tokens.
 
+\Defun {read-text-token} {buffer}
+
+Like \code{read-token}, but signal \code{parse-error*} if the token
+is a buffered object.
+
+\Defun {write-token} {string stream}
+
+Write a token that \code{read-token} reads as \code{string}, quoting
+it if necessary.
+
+\Defun {skip-whitespace} {buffer}
+
+Advance to the next element that is not whitespace, or to the end.
+
+\Defun {skip-character} {buffer character}
+
+If the next element is \code{character}, advance past it and return
+true.  Otherwise return false without advancing.
+
+\Defun {signal-parse-error} {buffer \key message (extendable-p t) \newline
+  (position (or (clim3-presentation::token-start buffer) \newline
+  \hspace*{7em}(buffer-position buffer)))}
+
+Signal \code{parse-error*} at \code{position}, by default the start of
+the last token or, if there was none, the current position.  A message
+is a sentence for the user or \code{nil}.  If \code{extendable-p} is
+true and the buffer ends with an open token, signal
+\code{input-incomplete} instead.  A plain token ending at the end of
+the buffer is open; a closed quoted token or a buffered object is not.
+
 \Defcondition {parse-error*}
 
 An error in parsing the input.
@@ -331,6 +374,12 @@ Return the types being parsed, innermost first.
 
 Return the first of these types, or \code{(ptype t)} for an empty list.
 
+\Defun {parse-error-message} {condition}
+
+Return the message without a position.  If none was supplied, return
+a sentence naming the expected type.
+
+\filbreak
 \Defcondition {input-incomplete}
 
 A subclass of \code{parse-error*}.  More input might complete the text.

@@ -1340,7 +1340,7 @@
 \newcommand{\mfigEditArchitecture}[1][0pt]{%
 \marginfig[#1]{Headless \texttt{clim3-edit} Architecture}{%
   \texttt{clim3-edit} decouples text editing from zones and ports: buffers
-  store immutable line strings, sticky \texttt{mark}s, and a compact
+  store immutable line strings, extents, sticky \texttt{mark}s, and a compact
   \texttt{take-changes} diff range; \texttt{edit-table}s inherit keystroke
   bindings.}{%
 \begin{tikzpicture}[scale=0.91]
@@ -1357,7 +1357,7 @@
      $\to$ \texttt{self-insert}};
 
   \node[msage, text width=2.05cm, align=left, font=\sffamily\fontsize{4.9}{6.0}\selectfont] (cmd) at (4.14, 1.48)
-    {\textbf{25 Edit Commands}\\
+    {\textbf{Edit Commands}\\
      \texttt{define-edit-command}\\
      shared \texttt{*kill-ring*}\\
      signals \texttt{edit-event}\\
@@ -1665,7 +1665,7 @@
     {\textbf{Unchanged}\\skip paint\\{\fontsize{4.7}{5.5}\selectfont(\texttt{present} if \texttt{:force t})}};
 
   \node[mpurp, text width=2.20cm, align=center, font=\sffamily\fontsize{5.0}{6.0}\selectfont] (chg) at (4.04, 0.96)
-    {\textbf{Changed}\\repaint pixel array\\$\to$ \texttt{present} \& save};
+    {\textbf{Changed}\\paint damage\\present \& save};
 
   \node[mplain, minimum width=5.2cm, font=\sffamily\fontsize{5.0}{5.9}\selectfont] (ptr) at (2.6, 0.05)
     {\textbf{3.} Refresh focus, pointer and text input; repeat on change};

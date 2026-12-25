@@ -286,11 +286,32 @@ components of the color of a pixel are the three least significant
 bytes, in the order red, green, and blue, the blue component being the
 least significant one.
 
+\Defgeneric {clim3-framebuffer:present-damage} {port entry \newline
+  pixel-array damage}
+
+Display the same array, changed only inside \code{damage}, a nonempty
+list of rectangles.  Each is a list of left, top, right and bottom
+pixel indices, right and bottom exclusive.  Rectangles can overlap.
+The whole array is valid.  The default method calls
+\code{clim3-framebuffer:present}.
+
+\Defun {clim3-framebuffer:add-area} {area region}
+
+Return at most eight rectangles covering \code{area} and the rectangles
+in \code{region}.  Ignore an empty \code{area}.  Joining rectangles
+can include extra pixels.
+
+\Defvar {clim3-framebuffer:*complete-repaints-p*}
+
+If true, paint and present the entire window whenever the visible
+hierarchy changes.  The pixels are the same.  The default is \code{nil}.
+
 \Defgeneric {clim3-framebuffer:close-port} {port}
 
 Close the connection to the display server when \code{destroy-port}
 runs on \code{port}.
 
+\filbreak
 \Defgeneric {clim3-framebuffer:wait-for-event} {port timeout}
 
 Wait at most \code{timeout} seconds until an event is in the queue of
@@ -320,8 +341,8 @@ The event loop of a framebuffer port calls the following functions:
 
 Reopen a prematurely closed window if it is still connected, and
 refresh its title and icon.\mfigFramebufferUpdate{}  Lay out the hierarchy,
-then paint and present it if it has changed.  If \code{force} is true,
-present it even if unchanged.  Refresh focus, pointer and text input.
+then paint and present the damage \seesec{sec-damage}.  If \code{force}
+is true, present the whole array even if unchanged.  Refresh focus, pointer and text input.
 
 \Defun {clim3-framebuffer:update-entries} {port \key force}
 
@@ -608,6 +629,7 @@ and \code{generic} is one of \code{:fixed}, \code{:sans}, and
 framebuffer ports share their font families.
 
 \section{Painting zones}
+\label{sec-ports-painting-zones}
 
 \Defgeneric {clim3-ext:paint} {zone}
 
@@ -633,16 +655,33 @@ calling the functions in \refSec{sec-ports-paint-functions}.
 Return an object that represents everything, other than its position,
 its size, and its children, that determines what the zone looks like.
 A port compares the values returned by successive calls, using
-\code{equal}, in order to determine whether the zone must be painted
-again.  The default method returns \code{nil}, and the method
-specialized for \code{monochrome} returns a list of the red, green,
-blue, and opacity components of its ink.  A zone class with a method
-on \code{clim3-ext:paint} that depends on state that can be modified
-should supply a method on this generic function.  If what the zone paints
-itself depends on the sizes of its children, include those sizes in the
-result: the port need not compare children outside the window.
+\code{equal}, to determine which part of the window to paint again.
+The default method returns \code{nil}.  The method for \code{monochrome}
+returns the red, green, blue and opacity components of its ink as a list.
+
+A class that supplies a method on \code{clim3-ext:paint} should supply
+an appearance method, even if it merely calls the next method.  The
+framebuffer port looks for an appearance method at least as specific
+as the most specific painting method, ignoring the two painting methods
+described above, the default appearance method and the around method
+on \code{clim3-ext:update-mixin}.  If the painting method is more
+specific, the appearance is unknown.  For instance, \code{masked}
+inherits an appearance method from \code{monochrome} but supplies none
+of its own: the client can modify the array of opacities.
+
+An unknown appearance makes the port include the zone whenever it
+computes damage.  A change that the comparison does not detect does
+not by itself cause any painting.  If what a zone paints depends on
+the sizes of its children, include those sizes in the result: the port
+need not compare children outside the window.
+
 An around method on \code{clim3-ext:update-mixin} includes a revision
 when \code{update} has changed the visible description.
+
+\Defun {clim3-paint:thin-p} {zone}
+
+Return true if the width or height of \code{zone} at the current scale
+is less than one pixel.
 
 \section{Coordinate system and clipping region}
 
@@ -699,8 +738,9 @@ port the area is clipped and the function is not called if it is invisible.
 \section{Paint functions}
 \label{sec-ports-paint-functions}
 
-Each function in this section alters the pixels of the current
-clipping region.  Each primitive calls the corresponding generic
+These functions paint inside the current clipping region.  During a
+partial painting only pixels inside the current damage rectangle are
+altered.  Each primitive calls the corresponding generic
 function in \code{clim3-ext} with the value of \code{*port*} as an
 additional first argument; \code{paint-opaque},
 \code{paint-translucent}, \code{paint-trapezoids},
@@ -831,6 +871,23 @@ The origin of the zone, used to place tiles.
 
 The left and top edges (inclusive) and right and bottom edges
 (exclusive) of the clipping rectangle.
+
+\Defvar {clim3-port:*exact-hstart*}
+
+\Defvar {clim3-port:*exact-vstart*}
+
+\Defvar {clim3-port:*exact-hend*}
+
+\Defvar {clim3-port:*exact-vend*}
+
+The same edges in pixels before rounding.
+
+\Defgeneric {clim3-port:rows-painted-p} {port vstart vend}
+
+Return false if the caller can omit computing the pixels from row
+\code{vstart} up to but not including row \code{vend}.  A clipping port
+tests for overlap with the clipping rectangle.  A framebuffer port also
+tests for overlap with the current damage rectangle.
 
 \Defmacro {clim3-port:with-entire-array} {(width height) \body body}
 

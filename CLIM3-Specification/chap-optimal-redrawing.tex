@@ -11,12 +11,14 @@ compound zone it imposes the layouts of the children, but descends only
 where the clipping region is nonempty.  Thus a page outside the view
 can have a position and a size without its lines having positions.
 
-The port keeps a record of the hierarchy at the last painting.  For each
-zone it records the zone itself, its position, size, scale and
-\code{clim3-ext:appearance}, and the corresponding records of the
-children that intersect the view, in order from top to bottom.  At a
-change of units the port converts the view to the children's units,
-rounding outwards.  It does not subtract areas covered by opaque siblings.
+The port keeps a record of the visible hierarchy.  For each zone it
+records the zone itself, its position, size, scale and
+\code{clim3-ext:appearance}, the pixels that belong to it, and the
+corresponding records of its visible children, from top to bottom.
+At a change of units the port converts the view to the children's
+units, rounding outwards.  At fractional scales it also considers
+nearby children that can share a pixel at an edge.  It does not
+subtract areas covered by opaque siblings.
 
 \section{When to paint}
 
@@ -27,11 +29,49 @@ Children must agree in number and order as well as individually.
 
 If the comparison succeeds, the port need not paint.  Even if the window
 system asks for the window again, the port can present the saved pixel
-array.  Otherwise the port makes a new record, clears the array and
-paints the entire view.  A change in the dimensions of the array also
-requires a new painting.  A failed painting or presentation of a new
-array leaves no valid record.
+array.  Otherwise the port makes a new record, computes the damage
+\seesec{sec-damage}, and paints only inside it.  The other pixels retain
+their values.
 
-Changing a paragraph below the view need not cause any painting.
-If the change moves a visible scroll bar thumb, the whole view is painted.
-This comparison is independent of \code{update} \seechap{chap-update}.
+The port paints the whole window if it has no valid record.  This happens
+when a window is opened, when the dimensions of the array change, or
+when painting or presenting a changed array did not finish.  It also
+happens when the port reopens a window that the window system closed
+against the wishes of the application.  A new title or icon does not
+require painting.
+
+Changing a paragraph below the view need not cause any painting.  If the
+change moves a visible scroll bar thumb, the port can paint just the
+scroll bar.  This comparison is independent of \code{update}
+\seechap{chap-update}.
+
+\section{The damage}
+\label{sec-damage}
+
+The \emph{damage} contains every pixel that can differ between the two
+paintings.  The port compares the two records as follows:
+
+\begin{itemize}
+\item A zone that has appeared or disappeared contributes its pixels.
+\item A change in position, size, scale, clipping region or appearance
+  contributes both the old and the new pixels of the zone.
+\item If two siblings have changed order, it suffices to include the
+  pixels of one of them.  Only where they overlap can the order matter.
+\item For a zone known to paint only its children, the port considers
+  only their contributions.  For other zones a change in a child counts
+  as a change in the zone itself.
+\item A zone whose appearance is unknown \seesec{sec-ports-painting-zones}
+  contributes its pixels whenever the port computes the damage.
+\end{itemize}
+
+The layers of a window \seesec{sec-layers} are compared like siblings
+in front of its child.  Closing a menu causes the port to repaint the
+pixels of its floating zones, including what was behind them.
+
+No zone paints outside its own pixels.  The port covers the damage with
+at most eight rectangles, which can include extra pixels.  It clears
+each rectangle and paints the hierarchy there from bottom to top,
+skipping zones outside the rectangle.  The rectangle does not change
+the clipping region seen by a zone.  Thus a zone thinner than a pixel
+gets the same pixel as in a complete painting.  The resulting array is
+the same as if the port had painted the whole window.
