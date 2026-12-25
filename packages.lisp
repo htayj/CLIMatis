@@ -232,6 +232,7 @@
    #:quit
    #:menu-choose #:with-modal-zone #:notify-user
    #:pointer-documentation-pane
+   #:interactor-pane
   ))
 
 (defpackage #:clim3-ext

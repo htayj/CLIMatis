@@ -11,4 +11,5 @@
    (:file "application")
    (:file "run")
    (:file "modal")
-   (:file "panes")))
+   (:file "panes")
+   (:file "interactor")))
