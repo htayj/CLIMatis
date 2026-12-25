@@ -2007,6 +2007,9 @@
 (define-regression marks.what-must-be-asked-can-change.class-after-function
   marks.what-must-be-asked-can-change (:command :function :class) 3)
 
+(define-regression color.equal-inks-look-unchanged.first-color
+  color.equal-inks-look-unchanged 0 0)
+
 (define-regression marks.changes-made-while-asking-are-shown.color-elsewhere
   marks.changes-made-while-asking-are-shown ((0 :appearance 6 4)))
 

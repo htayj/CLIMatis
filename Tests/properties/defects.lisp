@@ -2040,6 +2040,10 @@
                      (prog1 (funcall function)
                        (setf clim3-framebuffer::*late-zones* '()))))))
 
+(define-planted-defect color.setters-always-paint
+    (:suite :clim3.properties.color :function clim3-zone::mark-changed)
+  #'clim3-ext:note-changed)
+
 (define-planted-defect marks.marks-set-while-asking-are-lost
     (:suite :clim3.properties.marks :function clim3-framebuffer::ask-zones)
   (lambda (skeleton)

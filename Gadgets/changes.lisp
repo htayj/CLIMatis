@@ -130,16 +130,16 @@
   (and (call-next-method)
        (part-noted-p zone #'marked-p #'focused-p)))
 
-(defun note-parts-changed (gadget)
+(defun map-over-parts (function gadget)
   (when (typep gadget 'clim3-ext:compound-mixin)
     (clim3-ext:map-over-children
      (lambda (child)
        (when (typep child 'part)
-	 (clim3-ext:note-changed child)))
+	 (funcall function child)))
      gadget)))
 
 (defmethod clim3-ext:note-changed :after ((zone gadget))
-  (note-parts-changed zone))
+  (map-over-parts #'clim3-ext:note-changed zone))
 
 (macrolet ((define-state-writers (&rest specifications)
 	     `(progn
@@ -147,11 +147,12 @@
 			collect `(defmethod (setf ,name) :after
 				     (new-value (gadget ,class))
 				   (declare (ignore new-value))
-				   (note-parts-changed gadget))))))
+				   (map-over-parts #'clim3-zone::mark-changed
+						   gadget))))))
   (define-state-writers
     (enabled-p gadget) (on-change value-gadget) (on-drag value-gadget)
     (highlighted-p highlight-mixin) (focused-p focus-mixin)))
 
 (defmethod (setf content) :after (new-content (zone decorated))
   (declare (ignore new-content))
-  (clim3-ext:note-changed zone))
+  (clim3-zone::mark-changed zone))
