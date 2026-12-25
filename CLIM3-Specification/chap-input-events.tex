@@ -134,8 +134,10 @@ modal zone is open, its layer takes input for the entire port
 \seesec{sec-layers}.
 
 A pointer event is offered to the zones under the pointer, innermost
-zone first.  That path descends from the root zone through the topmost
-containing child at each level; a \code{visit} zone whose
+zone first.  That path descends from the root zone through containing
+children, giving precedence at each level to the topmost child subtree
+that contains a matching \code{visit} zone over a more-in-front
+sibling subtree that contains none; a \code{visit} zone whose
 \code{inside-p} function returns \code{nil} is omitted from the path,
 though its descendants can still be included.  An unhandled
 uncaptured button press or release is
@@ -303,12 +305,14 @@ A mixin class for zones that can have the focus.  A press that
 
 \Defgeneric {accepts-focus-p} {zone}
 
-Return \emph{true} if \code{zone}, which is focusable, can be given the
-focus now.  The default method returns \emph{true}, and the method on
-gadgets returns \emph{true} unless the gadget is dimmed.  \code{focus}
-refuses other zones, and \code{focus-next} and \code{focus-previous} skip
-them.  A zone that has the focus keeps it when this function starts to
-return \emph{false}.
+Return \emph{true} if \code{zone}, which must be an instance of
+\code{focusable}, can be given the focus now.  The method on
+\code{focusable} returns \emph{true}, and the method on gadgets
+returns \emph{true} unless the gadget is dimmed.  \code{focus} refuses
+focusable zones for which this function returns false (and signals a
+type error for non-\code{focusable} zones), and \code{focus-next} and
+\code{focus-previous} skip them.  A zone that has the focus keeps it
+when this function starts to return \emph{false}.
 
 \Defgeneric {clim3-ext:press-gives-focus-p} {zone event}
 
@@ -426,25 +430,25 @@ the names of modifiers (drawn from \code{:shift}, \code{:control},
 \code{:clicks} and a click count can follow.  An event matches if it
 has exactly these modifiers (ignoring \code{:lock}).
 
-\Defun {clim3-ext:add-gesture} {name specifications \optional table}
+\Defun {clim3-ext:add-gesture} {name specifications \newline
+  \optional (table *gesture-table*)}
 
-The function that \code{define-gesture} calls.  \code{table} defaults
-to \code{*gesture-table*}.
+The function that \code{define-gesture} calls.
 
-\Defun {event-matches-p} {event name \optional table}
+\Defun {event-matches-p} {event name \optional (table *gesture-table*)}
 
 Return \emph{true} if \code{event} matches the gesture \code{name} in
-\code{table} (defaulting to \code{*gesture-table*}).
+\code{table}.
 
 \Defun {clim3-ext:press-gestures} {\optional (table *gesture-table*)}
 
 Return a list of pairs of a gesture name and a sample button press
 event, one per press specification in the table.
 
-\Defun {event-gestures} {event \optional table}
+\Defun {event-gestures} {event \optional (table *gesture-table*)}
 
-Return a list of the names of the gestures in \code{table} (defaulting
-to \code{*gesture-table*}) that \code{event} matches.
+Return a list of the names of the gestures in \code{table} that
+\code{event} matches.
 
 The standard gestures are \code{:select}, \code{:describe},
 \code{:menu}, \code{:edit}, \code{:delete}, \code{:create},
@@ -501,8 +505,11 @@ argument.
 
 \Definitarg {:inside-p}
 
-This initarg takes a function of two arguments, the zone-local $x$ and
-$y$ coordinates of the pointer, and returns a Boolean value indicating
+This initarg takes a function of two arguments, the zone-local
+horizontal and vertical \emph{place} of the pointer (shifted by
+$-1/2$ relative to unit edges, so coordinates can be rational and as
+low as $-1/2$ inside the zone at scales above $1$
+\seesec{sec-scale-of-a-zone}), and returns a Boolean value indicating
 whether the pointer is to be considered \emph{inside} the zone.  The
 default value for this initarg is a function that always returns
 \emph{true}.
