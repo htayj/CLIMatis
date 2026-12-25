@@ -1906,3 +1906,6 @@
 (define-regression pdf.subsets-of-fonts-look-like-the-fonts.composed
   pdf.subsets-of-fonts-look-like-the-fonts
   #.(map 'string #'code-char '(#xe9 #xc5 #xf1 #x17e)) :sans :roman)
+
+(define-regression editors.rows-agree-with-reference.accent-on-a-space-that-hangs
+  editors.rows-agree-with-reference #.(format nil "a  ~c" (code-char #x301)) 15)

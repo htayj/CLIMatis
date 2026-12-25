@@ -76,10 +76,10 @@
   ;; wrong.  Either can be NIL.
   composition
   wrong
-  ;; The column of the caret, or NIL if there is none.
-  caret
   ;; True if a caret between two rows is at the end of the first one.
-  caret-at-row-end-p)
+  caret-at-row-end-p
+  ;; The column of the caret, or NIL if there is none.
+  caret)
 
 (defgeneric line-look (control line))
 
@@ -260,10 +260,11 @@
 		   when (break-at-p column)
 		     return column))
 	    (t
-	     (let ((boundary (if (clim3-characters:boundary-p string fit)
-				 fit
+	     (let ((boundary (if (clim3-characters:boundary-p
+				  string after-spaces)
+				 after-spaces
 				 (clim3-characters:previous-boundary
-				  string fit))))
+				  string after-spaces))))
 	       (if (> boundary start)
 		   boundary
 		   (clim3-characters:next-boundary string start))))))))
