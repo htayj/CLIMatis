@@ -281,6 +281,7 @@
    #:type-matches-p
    #:call-with-input-context
    #:supply-default
+   #:part-request-p #:current-request
    #:add-translator
    #:refresh-pointer
    #:layers #:layer #:add-layer #:remove-layer

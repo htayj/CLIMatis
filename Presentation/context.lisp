@@ -55,8 +55,23 @@
   `(clim3-ext:call-with-input-context
     (lambda () ,@forms) ,type :prompt ,prompt :override ,override))
 
-(defun supply-to (context object label gesture)
+;;; This function returns only if something else is asked for after that,
+;;; and then it returns true.
+(defgeneric supply-to (context object label gesture))
+
+(defmethod supply-to ((context clim3:input-context) object label gesture)
   (throw (tag context) (values object label gesture)))
+
+;;; Return true if CONTEXT asks for a part of the answer to another request
+;;; that is there, too.  The user has not been asked for that part alone.
+(defgeneric clim3-ext:part-request-p (context))
+
+(defmethod clim3-ext:part-request-p ((context clim3:input-context))
+  nil)
+
+;;; Return the innermost request that is not for a part, or NIL.
+(defun clim3-ext:current-request ()
+  (find-if-not #'clim3-ext:part-request-p clim3-ext:*input-context*))
 
 ;;; Answer the innermost request that OBJECT is good for.  If LABEL is
 ;;; given, OBJECT counts as a presentation with that label, and
@@ -80,7 +95,7 @@
 ;;; Answer the innermost request with its default.  Return NIL if it has
 ;;; none.
 (defun clim3-ext:supply-default ()
-  (let ((context (first clim3-ext:*input-context*)))
+  (let ((context (clim3-ext:current-request)))
     (if (or (null context) (null (default context)))
 	nil
 	(supply-to context (first (default context)) nil nil))))
