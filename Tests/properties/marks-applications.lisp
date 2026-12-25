@@ -175,7 +175,7 @@ true, the method is also specialized to the other arguments."
                              (when (and (outside-p) (typep ,zone 'clim3:standard-zone))
                                (setf (clim3-ext:hpos ,zone) 4))))
                          ;; To say yes when it is not so is an error.
-                         ((eq name 'clim3-ext:covers-p)
+                         ((member name '(clim3-ext:covers-p clim3-color:solid-ink-p))
                           `(and (call-next-method) (not (outside-p))))
                          (t
                           `(other-value (call-next-method)))))))))
@@ -193,6 +193,9 @@ true, the method is also specialized to the other arguments."
   (list
    (list :opaque (lambda () (clim3:opaque clim3:+red+)))
    (list :translucent (lambda () (clim3:translucent clim3:+red+ 1/2)))
+   (list :solid-translucent (lambda () (clim3:translucent clim3:+red+ 1)))
+   (list :text-field (lambda () (clim3-gadgets:text-field :value "Field"))
+         (lambda (field) (clim3:brick 60 20 field)))
    (list :masked (lambda ()
                    (clim3:masked clim3:+red+
                                  (make-array '(9 9) :element-type 'double-float
@@ -231,7 +234,8 @@ true, the method is also specialized to the other arguments."
          (lambda (theme)
            (declare (ignore theme))
            (clim3:hbox* (clim3:brick 9 9 (clim3-gadgets:raise))
-                        (clim3:brick 9 9 (clim3-gadgets:outline))))))
+                        (clim3:brick 9 9 (clim3-gadgets:outline))
+                        (clim3:brick 60 20 (clim3-gadgets:text-field :value "Field"))))))
   "A name, a function that makes something of the library, and one that shows it.")
 
 (defun application-zone (name choice typed-p)
@@ -250,6 +254,8 @@ zone, and the name of the function."
   (list (list :wrap #'clim3:wrap)
         (list :vbox (lambda (zone) (clim3:vbox* zone (color-tile 0))))
         (list :bboard #'clim3:bboard*)
+        (list :before-another (lambda (zone) (clim3:pile* zone (color-tile 3 30 30))))
+        (list :behind-another (lambda (zone) (clim3:pile* (color-tile 3 30 30) zone)))
         (list :hsnug #'clim3:hsnug)
         (list :scroll #'clim3:vscroll)
         (list :tree (lambda (zone)
@@ -367,6 +373,13 @@ method combination or an application adds."
     (5am:is (subsetp '((setf clim3-ext:hpos) (setf clim3-ext:width) clim3:hsprawl)
                      called :test #'equal))
     (5am:is (null (set-difference called known :test #'equal)))))
+
+(5am:def-test marks.applications-override-what-covers-p-calls
+    (:suite :clim3.properties.marks)
+  (let ((names (overridable-functions)))
+    (dolist (name '(clim3-ext:covers-p clim3-color:solid-ink-p clim3:ink clim3:opacity
+                    clim3-gadgets::field-color clim3-gadgets::read-only-color))
+      (5am:is (member name names :test #'equal) "~S is never overridden" name))))
 
 ;;; Programs that once showed something old. Each function returns a zone and a list of
 ;;; changes, which are functions of the zone entry.
