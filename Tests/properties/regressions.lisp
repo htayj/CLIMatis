@@ -1848,3 +1848,29 @@
   presentation-menus.agree-with-reference
   ((integer clim3:command :select 0 t probe-none))
   () 3 (probe-none) 0 :click)
+
+(define-regression dragging.agrees-with-reference.inner-destination
+  dragging.agrees-with-reference
+  ((3 0) (0 0) (0 0) (0 0)) () ((integer creature clim3:command 0 t probe-none)) ()
+  (0 :inner) ((:move (1 :outer)) (:move (1 :inner))) :release)
+
+(define-regression dragging.agrees-with-reference.not-onto-itself
+  dragging.agrees-with-reference
+  ((0 3) (0 0) (0 0) (0 0)) () ((integer integer clim3:command 0 t probe-none)) ()
+  (0 :inner) ((:move (1 :outer)) (:move (0 :inner))) :release)
+
+(define-regression dragging.agrees-with-reference.press-is-a-click
+  dragging.agrees-with-reference
+  ((3 3) (0 0) (0 0) (0 0)) ((integer clim3:command :select 0 t probe-one))
+  ((integer creature clim3:command 0 t probe-none)) ()
+  (0 :inner) () :release)
+
+(define-regression dragging.agrees-with-reference.from-one-to-another
+  dragging.agrees-with-reference
+  ((3 3) (0 0) (1 1) (0 0)) () ((integer creature clim3:command 0 t probe-none)) ()
+  (0 :inner) ((:move (1 :outer)) (:move (2 :outer))) :release)
+
+(define-regression dragging.agrees-with-reference.escape
+  dragging.agrees-with-reference
+  ((3 3) (0 0) (0 0) (0 0)) () ((integer creature clim3:command 0 t probe-none)) ()
+  (0 :inner) ((:move (1 :outer))) :escape)

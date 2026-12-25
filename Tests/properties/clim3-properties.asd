@@ -63,6 +63,7 @@
    (:file "menus")
    (:file "options")
    (:file "presentation-menus")
+   (:file "dragging")
    (:file "modal")
    (:file "text")
    (:file "test-fonts")

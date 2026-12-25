@@ -1984,3 +1984,33 @@
     (remove-if-not #'clim3:translator-menu-p
                    (clim3:applicable-translators presentation contexts)
                    :key #'car)))
+
+(define-planted-defect dragging.accepts-itself
+    (:suite :clim3.properties.dragging :function clim3-presentation::presentations-at)
+  (lambda (drag hpos vpos)
+    (let ((presentations (call-original drag hpos vpos))
+          (source (clim3-presentation::source drag)))
+      (if (null presentations) '() (cons source presentations)))))
+
+(define-planted-defect dragging.outer-presentation-first
+    (:suite :clim3.properties.dragging :function clim3-presentation::presentations-at)
+  (lambda (drag hpos vpos)
+    (reverse (call-original drag hpos vpos))))
+
+(define-planted-defect dragging.layer-stays
+    (:suite :clim3.properties.dragging :function clim3-ext:remove-layer)
+  (lambda (window layer)
+    (unless (typep layer 'clim3-presentation::drag-layer)
+      (call-original window layer))))
+
+(define-planted-defect dragging.click-is-forgotten
+    (:suite :clim3.properties.dragging :function clim3-presentation::click-on-source)
+  (lambda (drag)
+    (declare (ignore drag))
+    nil))
+
+(define-planted-defect dragging.target-is-remembered
+    (:suite :clim3.properties.dragging :function clim3-presentation::change-target)
+  (lambda (drag presentation)
+    (when (null (clim3-presentation::target drag))
+      (call-original drag presentation))))

@@ -46,7 +46,7 @@
      (%last-transfer :initform nil :accessor last-transfer))
   :title "Presentations"
   :group :input
-  :documentation "Choose a command, then click on what it asks for."
+  :documentation "Choose a command and click on what it asks for, or drag a person."
   :commands (describe-anything set-salary transfer undo-transfer)
   :keystrokes (((#\d) describe-anything)
 	       ((#\s) set-salary)
@@ -173,6 +173,15 @@
     (:gesture nil :documentation "Undo the last transfer")
   (person)
   'undo-transfer)
+
+;;; A person can also be dragged to a department.
+(clim3:define-drag-translator drag-person (person department clim3:command)
+    (:documentation (lambda (person stream)
+		      (format stream "drag ~a to a department" (name person)))
+     :destination-tester (lambda (person department)
+			   (not (member person (members department)))))
+    (person department)
+  `(transfer ,person ,department))
 
 ;;; The right button shows everything that can be done.  Two of the
 ;;; translators above are only there.

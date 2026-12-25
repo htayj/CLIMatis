@@ -98,7 +98,7 @@
    'clim3-demo-presentations:presentations
    `(,(click-person "Emil")
      ,(check-text "Emil earns 4100 for 120 hours.")
-     ,(check-text "Left button: Describe Emil.   Right button: Menu")
+     ,(check-text "Left button: Describe Emil; drag Emil to a department.   Right button: Menu")
      (:snapshot "documentation")
      (:press 3)
      (:release 3)
@@ -141,6 +141,45 @@
      ,(check-text "Ada now works in Research.")
      ,(check (lambda (demo)
 	       (is (null (clim3-demo-presentations::last-transfer demo))))))))
+
+;;; Drag the person NAME to the department DEPARTMENT, or to the blank area if
+;;; that is NIL.  Leave the button down.
+(defun drag-person-events (name department)
+  (list `(:call ,(lambda (demo)
+		   (let ((zone (find-presentation
+				(find-person demo name)
+				'clim3-demo-presentations::person)))
+		     (list (list* :move (rest (click-on zone))) '(:press 1)))))
+	`(:call ,(lambda (demo)
+		   (if (null department)
+		       (list '(:move 600 500))
+		       (multiple-value-bind (hpos vpos)
+			   (zone-origin (find-presentation
+					 (find-department demo department)
+					 'clim3-demo-presentations::department))
+			 (list `(:move ,(+ hpos 80) ,(+ vpos 14)))))))))
+
+(test presentations.dragging
+  (run-script
+   'clim3-demo-presentations:presentations
+   `(,@(drag-person-events "Ada" "Workshop")
+     (:snapshot "dragging")
+     (:release 1)
+     (:snapshot "dropped")
+     ,(check-text "Ada now works in Workshop.")
+     ;; Nothing accepts Emil here.
+     ,@(drag-person-events "Emil" nil)
+     (:snapshot "dragging-nowhere")
+     (:release 1)
+     ,(check-text "Ada now works in Workshop.")
+     ;; The user gives up.
+     ,@(drag-person-events "Emil" "Workshop")
+     (:key #\Esc)
+     (:release 1)
+     ,(check-text "Ada now works in Workshop.")
+     ;; Without a movement, it is a click.
+     ,(click-person "Emil")
+     ,(check-text "Emil earns 4100 for 120 hours."))))
 
 ;;; The request comes before the zone.  While a department is asked for,
 ;;; the name of a person stands for the department around it, and

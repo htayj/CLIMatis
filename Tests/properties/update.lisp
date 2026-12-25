@@ -575,7 +575,7 @@ for its number and the node."
     clim3-gadgets::overflow-scroll clim3-gadgets::overflow-viewport
     clim3-gadgets::strip
     clim3-gadgets::menu-layer clim3-gadgets::bar-layer
-    clim3-gadgets::option-layer
+    clim3-gadgets::option-layer clim3-presentation::drag-layer
     clim3-gadgets::menu-panel clim3-gadgets::menu-entry
     clim3-gadgets::submenu-mark clim3-application::column
     clim3-application::return-mark))

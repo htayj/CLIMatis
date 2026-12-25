@@ -60,6 +60,11 @@
 	     (funcall documentation gem stream)))
 	  ((action-p translator)
 	   (default-choice-name (clim3:translator-name translator)))
+	  ((typep translator 'clim3:drag-translator)
+	   (with-output-to-string (stream)
+	     (write-string "Drag " stream)
+	     (document-object gem (clim3:presentation-label presentation)
+			      stream)))
 	  (t
 	   (destructuring-bind (object label)
 	       (translate translator gem
@@ -101,12 +106,31 @@
       (clim3:applicable-translators
        presentation clim3-ext:*input-context*)))
 
+;;; Pressing a button can be the start of a click and that of a drag.  Return
+;;; the best translator of the other kind for the same press, or NIL.
+(defun other-kind (entry applicable gestures)
+  (destructuring-bind (name . best) entry
+    (let ((event (cdr (assoc name gestures :test #'eq))))
+      (if (null event)
+	  nil
+	  (find-if (lambda (other)
+		     (and (not (eq (drag-p other) (drag-p best)))
+			  (translator-matches-p (car other) event)))
+		   applicable)))))
+
 (defun compute-entries (presentation applicable gestures)
-  (loop for (name translator . context)
-	  in (best-by-gesture applicable gestures)
+  (loop for entry in (best-by-gesture applicable gestures)
+	for (name . best) = entry
+	for other = (other-kind entry applicable gestures)
 	collect (list name
-		      (document-translator translator presentation context)
-		      translator)))
+		      (format nil "~{~a~^; ~}"
+			      (loop for (translator . context)
+				      in (cons best (if (null other)
+							'()
+							(list other)))
+				    collect (document-translator
+					     translator presentation context)))
+		      (car best))))
 
 (defun compute-documentation (presentation applicable gestures)
   (cond ((compute-entries presentation applicable gestures))

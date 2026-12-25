@@ -193,6 +193,7 @@
    #:define-translator #:find-translator #:remove-translator
    #:applicable-translators #:call-translator
    #:menu-translator #:define-presentation-menu
+   #:drag-translator #:define-drag-translator
    #:pointer-documentation #:note-pointer-documentation
    #:sensitive-p
    #:define-command
@@ -286,7 +287,7 @@
    #:presentation-menu-entries #:choose-from-presentation-menu
    #:refresh-pointer
    #:layers #:layer #:add-layer #:remove-layer
-   #:floating #:float-zone #:sink-zone #:floating-at-p #:fitting-scroll
+   #:floating #:float-zone #:sink-zone #:move-floating #:floating-at-p #:fitting-scroll
    #:note-disconnected
    #:capture-pointer #:pointer-position
    #:add-gesture
