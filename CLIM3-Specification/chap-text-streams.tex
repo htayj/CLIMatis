@@ -103,7 +103,11 @@ is merged with \code{*default-text-style*}.  \code{align} is \code{:left},
 units below each line.
 
 The preferred width and line spacing are non-negative integers.
-A paragraph is a sink, so a text output stream can write to it.
+A paragraph is a sink, so a text output stream can write to it.  On
+ports where \code{clim3-ext:paints-pixels-p} is true, painting a
+paragraph uses \code{clim3-port:painted-rows} and
+\code{clim3-fonts:text-ink-rows} so that \code{paint-text} is called
+only for lines overlapping the rows being painted.
 
 An \emph{index} is the number of characters and zones before a place in the
 contents.  Characters that are not shown count as well.  The following functions

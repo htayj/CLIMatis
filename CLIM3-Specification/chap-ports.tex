@@ -301,6 +301,11 @@ Return at most eight rectangles covering \code{area} and the rectangles
 in \code{region}.  Ignore an empty \code{area}.  Joining rectangles
 can include extra pixels.
 
+\Defun {clim3-framebuffer:area-size} {area}
+
+Return the number of pixels in \code{area}, a rectangle of the form
+\code{(hstart vstart hend vend)}.
+
 \Defvar {clim3-framebuffer:*complete-repaints-p*}
 
 If true, paint and present the entire window whenever the visible
@@ -880,7 +885,7 @@ provide a method.
 \Defclass {clim3-port:clipping-port}
 
 A superclass of framebuffer and PDF ports that implements rectangular
-clipping and keeps a table of font metrics.
+clipping, keeps a table of font metrics, and maintains work counters.
 
 \Defvar {clim3-port:*hpos*}
 
@@ -915,12 +920,21 @@ The left and top edges (inclusive) and right and bottom edges
 
 The same edges in pixels before rounding.
 
-\Defgeneric {clim3-port:rows-painted-p} {port vstart vend}
+\Defgeneric {clim3-port:painted-rows} {port}
+
+Return two pixel row indices, the first row that can be painted right
+now and the row after the last.  A clipping port returns
+\code{clim3-port:*vstart*} and \code{clim3-port:*vend*}.  A framebuffer
+port intersects that interval with the vertical bounds of the current
+damage rectangle.  If the first value is not less than the second, no
+row is painted.
+
+\Defun {clim3-port:rows-painted-p} {port vstart vend}
 
 Return false if the caller can omit computing the pixels from row
-\code{vstart} up to but not including row \code{vend}.  A clipping port
-tests for overlap with the clipping rectangle.  A framebuffer port also
-tests for overlap with the current damage rectangle.
+\code{vstart} up to but not including row \code{vend}.  This function
+calls \code{clim3-port:painted-rows} on \code{port} and tests whether
+the returned interval overlaps \code{[vstart, vend)}.
 
 \Defmacro {clim3-port:with-entire-array} {(width height) \body body}
 
@@ -982,6 +996,51 @@ Impose child layouts recursively in the visible rectangle of \code{zone}.
 
 Return the port to which the zone is connected, or \code{nil}.
 
+\subsection{Counting port work}
+\label{sec-ports-counting-work}
+
+Each \code{clim3-port:clipping-port} maintains counters of the layout,
+damage, and painting work that it performs, so that tests can bound the
+work caused by a change independently of machine speed.
+
+\Defgeneric {clim3-port:work-counters} {port}
+
+Return the counter structure of \code{port}.
+
+\Defun {clim3-port:call-counting-work} {thunk port}
+
+Call \code{thunk} with no arguments and return a property list of the
+increments recorded on \code{port} during the call, with the keys
+\code{:layouts}, \code{:nodes-built}, \code{:nodes-compared},
+\code{:zones-painted}, \code{:texts-painted}, \code{:masks-painted},
+and \code{:pixels-filled}.
+
+\Defmacro {clim3-port:count-work} {accessor \optional (amount 1)}
+
+Add \code{amount} to the counter named by \code{accessor} on
+\code{*port*}.
+
+\Defun {clim3-port:counters-layouts} {counters}
+
+\Defun {clim3-port:counters-nodes-built} {counters}
+
+\Defun {clim3-port:counters-nodes-compared} {counters}
+
+\Defun {clim3-port:counters-zones-painted} {counters}
+
+\Defun {clim3-port:counters-texts-painted} {counters}
+
+\Defun {clim3-port:counters-masks-painted} {counters}
+
+\Defun {clim3-port:counters-pixels-filled} {counters}
+
+Accessors for the fields of a counter structure: calls to
+\code{clim3-ext:impose-child-layouts} during window layout; skeleton
+nodes constructed and pairs compared; damaged zones painted; calls to
+\code{clim3-ext:paint-text} (whether or not the text was visible);
+pixel masks painted; and rectangle pixels filled (excluding masks,
+images, and paths).
+
 \subsection{Font metrics}
 
 \Defgeneric {clim3-port:known-font-metrics} {port}
@@ -1022,6 +1081,13 @@ At an index inside such a group, return \code{(0 0 0)}.
 
 Return the adjustment to the width of \code{char2} when it follows
 \code{char1}.  Neither character is a space.
+
+\Defun {clim3-fonts:text-ink-rows} {metrics text}
+
+Return two pixel row indices relative to the baseline (the first
+inclusive, the second exclusive) enclosing all ink of \code{text}.
+The bounds are accumulated across the glyphs seen on \code{metrics},
+so the returned interval can include extra margin.
 
 \Defclass {clim3-fonts:word-metrics}
 

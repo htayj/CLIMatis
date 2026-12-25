@@ -71,7 +71,9 @@ pixels of its floating zones, including what was behind them.
 No zone paints outside its own pixels.  The port covers the damage with
 at most eight rectangles, which can include extra pixels.  It clears
 each rectangle and paints the hierarchy there from bottom to top,
-skipping zones outside the rectangle.  The rectangle does not change
+skipping zones outside the rectangle; zones such as \code{paragraph}
+can also use \code{clim3-port:painted-rows} to skip lines that do not
+overlap the damaged rows.  The rectangle does not change
 the clipping region seen by a zone.  Thus a zone thinner than a pixel
 gets the same pixel as in a complete painting.  The resulting array is
 the same as if the port had painted the whole window.
