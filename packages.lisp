@@ -339,6 +339,7 @@
    #:call-with-pixels #:paints-pixels-p
    #:paint
    #:appearance
+   #:covers-p
    #:paint-pixel
    #:paint-mask
    #:paint-image

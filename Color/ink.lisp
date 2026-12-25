@@ -28,6 +28,11 @@
   (:method (ink)
     (ink-components ink)))
 
+;;; Return true if nothing can be seen through INK.  A tile is not examined.
+(defgeneric solid-ink-p (ink)
+  (:method (ink)
+    (= (coerce (clim3:opacity ink) 'double-float) 1)))
+
 ;;; Return the color of INK as an integer with 8 bits for each
 ;;; component, in the order red, green, blue.
 (defun ink-rgb (ink)
