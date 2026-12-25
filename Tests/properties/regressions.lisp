@@ -2191,3 +2191,51 @@
 (define-regression cover.rows-are-filled-once.two-rows
   cover.rows-are-filled-once
   2 3 t 1)
+
+(define-regression runs.equal-the-glyphs.kerning
+  runs.equal-the-glyphs
+  ("AVaaa") 0 20)
+
+(define-regression runs.equal-the-glyphs.little-kerning
+  runs.equal-the-glyphs
+  ("aja") 4 0)
+
+(define-regression runs.equal-the-glyphs.other-fonts
+  runs.equal-the-glyphs
+  ("漢") 0 0)
+
+(define-regression runs.parts-equal-the-whole.begins-before-the-damage
+  runs.parts-equal-the-whole
+  "aa" 3 -3 ((8 0 9 2)) 5 3/2)
+
+(define-regression runs.blended-like-the-formula.ties
+  runs.blended-like-the-formula
+  2048 4096 0)
+
+(define-regression cover.equals-painting-everything.image-with-holes
+  cover.equals-painting-everything
+  (:empty) ((0 0 9 9 (:image 9 9 1 2))) ((0 0 8 8)) 10 10 1)
+
+(define-regression cover.equals-painting-everything.image-in-a-larger-zone
+  cover.equals-painting-everything
+  (:empty) ((0 0 9 9 (:image 4 4 1 4))) ((0 0 8 8)) 10 10 1)
+
+(define-regression cover.updated-images.solid-and-then-not
+  cover.updated-images
+  ((9 9 1 4) (9 9 1 2)))
+
+(define-regression cover.images-reach-every-pixel.edges-between-pixels
+  cover.images-reach-every-pixel
+  5 5 0 0 1 2 3 3/2)
+
+(define-regression runs.methods-of-other-ports-are-called.two-letters
+  runs.methods-of-other-ports-are-called
+  "a f" 0)
+
+(define-regression runs.methods-that-come-later-are-called.around
+  runs.methods-that-come-later-are-called
+  "af" t)
+
+(define-regression runs.masks-of-the-client-stay-in-their-place.not-a-number
+  runs.masks-of-the-client-stay-in-their-place
+  (5 1 2 3 4 6 7) t 4)

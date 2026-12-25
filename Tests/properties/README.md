@@ -93,6 +93,7 @@ processor.
 | `update`   | after an update, every class of zones shows what a new window shows, and state stays with its item |
 | `damage`   | only the pixels that can have changed are painted, and they equal those of a complete repaint |
 | `cover`    | what a solid color hides is not painted, and the pixels equal those of painting everything |
+| `runs`     | what a font remembers about a string equals its glyphs one after the other, a part of a text is painted like the whole, and opacities are applied like the formula says |
 | `limits`   | how much work a change may cause, whatever else is in the window        |
 | `marks`    | a window for which only the marked zones are looked at shows what a complete update shows |
 | `sdl`      | real windows: the pixels SDL draws, resizing, input order, no leaks    |

@@ -2388,3 +2388,84 @@
   (lambda (cover zone hstart vstart hend vend)
     (declare (ignore zone hstart vstart hend vend))
     (not (null cover))))
+
+(define-planted-defect runs.kerning-of-the-first-pair-is-reused
+    (:suite :clim3.properties.runs :function clim3-fonts::make-run)
+  (lambda (font string)
+    (let ((run (call-original font string)))
+      (if (< (length string) 3)
+          run
+          (clim3-fonts::make-glyph-run
+           :masks (clim3-fonts:run-masks run)
+           :lefts (clim3-fonts:run-lefts run)
+           :tops (clim3-fonts:run-tops run)
+           :width (+ (* (- (length string) 1)
+                        (clim3-fonts:kerning font (char string 0) (char string 1)))
+                     (loop for char across string
+                           sum (clim3-fonts:glyph-advance font char))))))))
+
+(define-planted-defect runs.survive-a-new-font-generation
+    (:suite :clim3.properties.runs :function clim3-fonts:glyph-run)
+  (let ((table (make-hash-table :test #'equal)))
+    (lambda (font string)
+      (let ((key (list (copy-seq string) (class-of font) (clim3-fonts:ascent font))))
+        (or (gethash key table)
+            (setf (gethash key table) (call-original font string)))))))
+
+(define-planted-defect runs.glyphs-that-begin-outside-are-skipped
+    (:suite :clim3.properties.runs :function clim3-framebuffer::paint-masks)
+  (lambda (pixels masks lefts tops hpos vpos hstart &rest arguments)
+    (let ((first (or (position-if (lambda (left) (>= (+ hpos left) hstart)) lefts)
+                     (length lefts))))
+      (apply #'call-original pixels (subseq masks first) (subseq lefts first)
+             (subseq tops first) hpos vpos hstart arguments))))
+
+(define-planted-defect runs.halves-are-rounded-up
+    (:suite :clim3.properties.runs :function clim3-framebuffer::blend)
+  (lambda (old r g b alpha)
+    (flet ((channel (new position)
+             (ash (floor (+ 1/2 (* 255 (+ (* (rational new) (rational alpha))
+                                          (* (/ (ldb (byte 8 position) old) 255)
+                                             (- 1 (rational alpha)))))))
+                  position)))
+      (logior (channel r 16) (channel g 8) (channel b 0)))))
+
+(define-planted-defect cover.images-with-holes-cover
+    (:suite :clim3.properties.cover :function clim3-color:solid-image-p)
+  (constantly t))
+
+(define-planted-defect cover.images-cover-a-larger-zone
+    (:suite :clim3.properties.cover :method (clim3-ext:covers-p (clim3:image)))
+  #'clim3-graphics::solid-p)
+
+(define-planted-defect cover.updated-images-give-the-old-answer
+    (:suite :clim3.properties.cover :method (clim3-ext:covers-p (clim3:image)))
+  ;; This form is evaluated for each call.
+  (let ((answers (load-time-value (make-hash-table :test #'eq :weakness :key))))
+    (lambda (zone)
+      (multiple-value-bind (answer known-p) (gethash zone answers)
+        (if known-p
+            answer
+            (setf (gethash zone answers) (call-original zone)))))))
+
+(define-planted-defect cover.scaled-images-are-a-pixel-too-narrow
+    (:suite :clim3.properties.cover :function clim3-framebuffer::scaled-image)
+  (lambda (port pixels width height)
+    (call-original port pixels
+                   (if (= width (array-dimension pixels 1)) width (max 1 (1- width)))
+                   height)))
+
+(define-planted-defect runs.methods-of-other-ports-are-ignored
+    (:suite :clim3.properties.runs :function clim3-framebuffer::glyphs-together-p)
+  (constantly t))
+
+(define-planted-defect runs.only-primary-methods-count
+    (:suite :clim3.properties.runs :function clim3-framebuffer::overriding-method-p)
+  (lambda (method precedence-list)
+    (and (null (method-qualifiers method))
+         (call-original method precedence-list))))
+
+(define-planted-defect runs.methods-that-come-later-are-ignored
+    (:suite :clim3.properties.runs
+     :method (sb-mop:update-dependent (t clim3-framebuffer::mask-watcher)))
+  (constantly nil))

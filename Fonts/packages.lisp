@@ -17,6 +17,12 @@
            #:glyph-y-offset
            #:glyph-mask
            #:map-over-glyphs
+           #:glyph-run
+           #:run-masks
+           #:run-lefts
+           #:run-tops
+           #:run-width
+           #:paint-glyphs
            #:text-positions
            #:text-width
            #:text-ink-extents
