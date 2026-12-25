@@ -628,7 +628,9 @@ they signal the edit event \code{:not-handled}.
 
 \subsection{Selecting}
 
-A press moves the caret, and a drag selects.  A double click selects a word, a
+A press moves the caret, and a drag selects.  Neither places an endpoint
+between a letter and its combining characters.  In a hidden field the
+pointer instead addresses individual dots.  A double click selects a word, a
 triple click the entire line, and dragging after that extends the selection by
 words or lines.  While the pointer is outside, the text scrolls.  The gesture
 \code{:extend-selection}, which is a press of button 1 with the shift key,
