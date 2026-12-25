@@ -67,7 +67,9 @@ In contrast to HOLDS-COMPLETE, the port goes on believing the marks, if it does.
    (clim3:window (plain-page))
    (lambda (entry)
      (loop repeat updates
-           do (let ((work (work-of-an-update entry)))
+           ;; To check that nothing has changed is to look at everything.
+           do (let ((work (let ((clim3-ext:*check-noted-changes-p* nil))
+                            (work-of-an-update entry))))
                 (holds (every #'eql (list (getf work :layouts) (getf work :nodes-built)
                                           (getf work :nodes-compared)
                                           (getf work :zones-painted))
