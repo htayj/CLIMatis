@@ -235,6 +235,7 @@
    #:menu-choose #:with-modal-zone #:notify-user
    #:pointer-documentation-pane
    #:interactor-pane
+   #:with-typeout
   ))
 
 (defpackage #:clim3-ext
@@ -275,7 +276,7 @@
    #:attentive-p
    #:find-sensitive-zone
    #:note-sensitive-zone
-   #:accepts-press-p
+   #:accepts-press-p #:preview-event
    #:*pointed-zone*
    #:request-rank
    #:press-gestures
@@ -289,7 +290,7 @@
    #:add-translator #:perform-translator
    #:presentation-menu-entries #:choose-from-presentation-menu
    #:refresh-pointer
-   #:layers #:layer #:add-layer #:remove-layer
+   #:layers #:layer #:add-layer #:remove-layer #:add-overlay
    #:floating #:float-zone #:sink-zone #:move-floating #:floating-at-p #:fitting-scroll
    #:note-disconnected
    #:capture-pointer #:pointer-position

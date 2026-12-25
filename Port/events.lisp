@@ -148,6 +148,21 @@
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
+;;; Generic function PREVIEW-EVENT.
+;;;
+;;; This function is called with each layer that can get input before an
+;;; event is offered to any client: the press of a key, text, and the press
+;;; or the release of a button.  A method can remove what the layer shows.
+;;; It returns true if the event has been used up.
+
+(defgeneric clim3-ext:preview-event (client event))
+
+(defmethod clim3-ext:preview-event (client event)
+  (declare (ignore client event))
+  nil)
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
 ;;; Positions.
 
 ;;; The place of a point that is somewhere in a unit or in a pixel is given

@@ -180,11 +180,13 @@
 (defclass transient-zone (clim3-ext:floating)
   ((%scroll :initarg :scroll :reader scroll-of)))
 
-;;; Show ZONE in LAYER, and return the zone that contains it.  The keyword
-;;; arguments are the ones of FLOAT-ZONE.
-(defun show-transient-zone (layer zone &key (anchor '(0 0 0 0)) (side :below))
+;;; Show ZONE in LAYER, and return the zone that contains it, which is an
+;;; instance of CLASS.  The other keyword arguments are the ones of
+;;; FLOAT-ZONE.
+(defun show-transient-zone (layer zone &key (anchor '(0 0 0 0)) (side :below)
+					 (class 'transient-zone))
   (let* ((scroll (overflow-scroll zone))
-	 (transient (make-instance 'transient-zone
+	 (transient (make-instance class
 		      :child (framed scroll
 				     :background (foreground-color *theme*))
 		      :scroll scroll :anchor anchor :side side)))
@@ -235,9 +237,79 @@
 ;;; When the window is closed, nobody can answer any more.  The other
 ;;; layers were opened later than the last one, so they go away with it.
 (defmethod clim3-ext:note-disconnected ((zone clim3:window) port)
-  (let ((layer (first (last (clim3-ext:layers zone)))))
-    (when (typep layer 'transient-layer)
-      (dismiss-later layer port))))
+  (let ((layer (find-if (lambda (layer) (typep layer 'transient-layer))
+			(clim3-ext:layers zone) :from-end t))
+	(overlay (find-overlay zone)))
+    (unless (null layer)
+      (dismiss-later layer port))
+    (unless (null overlay)
+      (loop for transient in (copy-list (clim3:children overlay))
+	    do (note-window-closed transient port)))))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Class OVERLAY.
+;;;
+;;; What an overlay shows at an edge of the window does not keep the user
+;;; from using the rest of the window.  The overlay is there as long as it
+;;; shows something.
+
+(defclass overlay (clim3-ext:layer clim3:visit) ())
+
+(defmethod initialize-instance :after ((layer overlay) &key)
+  (setf (slot-value layer 'clim3-input::%inside-p)
+	(lambda (hpos vpos)
+	  (flet ((within-p (place position size)
+		   (< -1 (- (clim3-ext:unit-at place) position) size)))
+	    (some (lambda (floating)
+		    (and (within-p hpos (clim3:hpos floating)
+				   (clim3:width floating))
+			 (within-p vpos (clim3:vpos floating)
+				   (clim3:height floating))))
+		  (clim3:children layer))))))
+
+(defmethod clim3-ext:accepts-press-p ((layer overlay) event)
+  (declare (ignore event))
+  t)
+
+;;; What the pointer is on is not what is behind it.
+(defmethod clim3:handle-event ((layer overlay) (event clim3:pointer-event))
+  t)
+
+(defun find-overlay (window)
+  (find-if (lambda (layer) (typep layer 'overlay))
+	   (clim3-ext:layers window)))
+
+;;; While a layer gets all input of the port, a zone that is to get any must
+;;; be in that layer.
+(defun edge-layer (window)
+  (let ((layer (first (clim3-ext:layers (clim3-ext:parent window)))))
+    (cond ((and (not (null layer)) (eq (clim3-ext:parent layer) window))
+	   layer)
+	  ((find-overlay window))
+	  (t
+	   (clim3-ext:add-overlay window (make-instance 'overlay))))))
+
+;;; Show ZONE at the edge SIDE of WINDOW, which is :TOP or :BOTTOM, and return
+;;; the transient zone, which is an instance of CLASS.
+(defun show-edge-zone (window zone side class)
+  (show-transient-zone (edge-layer window) zone :side side :class class))
+
+;;; Do nothing if TRANSIENT is not there any more.
+(defun hide-edge-zone (transient)
+  (let ((layer (clim3-ext:parent transient)))
+    (unless (null layer)
+      (hide-transient-zone layer transient)
+      (when (and (typep layer 'overlay) (null (clim3:children layer)))
+	(clim3-ext:remove-layer (clim3-ext:parent layer) layer)))))
+
+;;; This function is called when the window that shows TRANSIENT at an edge
+;;; has been closed.
+(defgeneric note-window-closed (transient port))
+
+(defmethod note-window-closed (transient port)
+  (declare (ignore port))
+  (hide-edge-zone transient))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
