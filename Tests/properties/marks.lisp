@@ -187,7 +187,9 @@ In contrast to HOLDS-COMPLETE, the port goes on believing the marks, if it does.
 
 ;;; The decision about a zone changes
 
+;;; It is believed until it gets methods of its own.
 (defclass plain-opaque (clim3:opaque) ())
+(clim3-ext:declare-changes-noted '(plain-opaque))
 
 (defclass moody-button (clim3-gadgets:button) ())
 

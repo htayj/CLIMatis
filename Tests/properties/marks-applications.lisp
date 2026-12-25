@@ -641,4 +641,8 @@ method combination or an application adds."
          (dolist (change changes)
            (funcall change entry)
            (clim3-framebuffer:update-entry entry))
-         (holds-complete entry))))))
+         (holds-complete entry)
+         ;; The reference has the same measures of texts unless it takes them again.
+         (let ((shown (copy-pixels entry)))
+           (clim3-ext:text-dimensions-changed (clim3-framebuffer:zone entry))
+           (holds (equalp shown (complete-pixels entry)))))))))
