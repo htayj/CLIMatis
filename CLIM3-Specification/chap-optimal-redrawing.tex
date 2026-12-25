@@ -34,8 +34,10 @@ array.  Otherwise the port makes a new record, computes the damage
 their values.
 
 The port paints the whole window if it has no valid record.  This happens
-when a window is opened, when the dimensions of the array change, or
-when painting or presenting a changed array did not finish.  It also
+when a window is opened, when the dimensions of the array change, when
+late font-discovery results invalidate cached font metrics, when
+\code{clim3-framebuffer:*complete-repaints-p*} is true, or when
+painting or presenting a changed array did not finish.  It also
 happens when the port reopens a window that the window system closed
 against the wishes of the application.  A new title or icon does not
 require painting.
@@ -57,9 +59,13 @@ paintings.  The port compares the two records as follows:
   contributes both the old and the new pixels of the zone.
 \item If two siblings have changed order, it suffices to include the
   pixels of one of them.  Only where they overlap can the order matter.
-\item For a zone known to paint only its children, the port considers
-  only their contributions.  For other zones a change in a child counts
-  as a change in the zone itself.
+\item For a zone known to paint only its children (having neither its
+  own \code{clim3-ext:paint} method nor its own
+  \code{clim3-ext:appearance} method), the port considers only their
+  contributions.  For other zones a change in a child counts as a
+  change in the zone itself.
+\item A change in whether a zone is painted as a thin zone (smaller
+  than one pixel in either dimension) contributes its new pixels.
 \item A zone whose appearance is unknown \seesec{sec-ports-painting-zones}
   contributes its pixels whenever the port computes the damage.
 \end{itemize}
@@ -71,7 +77,9 @@ pixels of its floating zones, including what was behind them.
 No zone paints outside its own pixels.  The port covers the damage with
 at most eight rectangles, which can include extra pixels.  It clears
 each rectangle and paints the hierarchy there from bottom to top,
-skipping zones outside the rectangle.  The rectangle does not change
+skipping zones outside the rectangle; zones such as \code{paragraph}
+can also use \code{clim3-port:painted-rows} to skip lines that do not
+overlap the damaged rows.  The rectangle does not change
 the clipping region seen by a zone.  Thus a zone thinner than a pixel
 gets the same pixel as in a complete painting.  The resulting array is
 the same as if the port had painted the whole window.

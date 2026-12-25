@@ -165,12 +165,14 @@
   (destructuring-bind (*damage-hstart* *damage-vstart*
 		       *damage-hend* *damage-vend*)
       area
-    (fill-clipping-region pixel-array background
-			  *damage-hstart* *damage-vstart*
-			  *damage-hend* *damage-vend*)
     (with-entire-array ((array-dimension pixel-array 1)
 			(array-dimension pixel-array 0))
-      (let ((*pixel-array* pixel-array))
+      (let ((*pixel-array* pixel-array)
+	    (*cover* (find-cover-of-root zone)))
+	(when (null (cover-path *cover*))
+	  (fill-clipping-region pixel-array background
+				*damage-hstart* *damage-vstart*
+				*damage-hend* *damage-vend*))
 	(with-root (zone)
 	  (clim3-ext:paint zone))))))
 

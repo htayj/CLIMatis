@@ -145,6 +145,10 @@ copied.  It is an error if it has no elements.  \code{hpos} and
 corner of one of the copies in the coordinate system of the zone that is
 painted, so that the pattern moves with the zone.
 
+\Defclass {hatch}
+
+A subclass of \code{tile} that represents parallel hatched lines.
+
 \Defun {hatch} {kind ink \key (spacing 8) (thickness 1) background}
 
 Create a tile that shows parallel lines.  \code{kind} is
@@ -195,7 +199,8 @@ not a test of image equality.
 \Defgeneric {clim3-color:ink-appearance} {ink}
 
 Return a list of red, green, blue and opacity components for a uniform
-ink, or of the pixel array and the two offsets for a tile.
+ink, of the pixel array and the two offsets for a plain tile, or of
+\code{(kind spacing stripe-size pixels hpos vpos)} for a \code{hatch}.
 
 \section{Text styles}
 \label{sec-text-styles}
@@ -275,7 +280,8 @@ is the same as \code{make-text-style}.
 
 Return the corresponding component of the text style.
 
-\Defun {merge-text-styles} {style \optional default}
+\Defun {merge-text-styles} {style \optional \newline
+  (default *default-text-style*)}
 
 Return a text style with the components of \code{style}, and with
 those of \code{default} where \code{style} has none.  A size of
@@ -520,14 +526,17 @@ again, but not otherwise.
 \section{The clipboard}
 \label{sec-clipboard}
 
-\Defgeneric {clipboard} {port \key (selection :clipboard)}
+\Defgeneric {clipboard} {port \key selection}
 
-Return the contents of the selection, which is \code{:clipboard} or
-\code{:primary}.  The second value is \code{:text} if they are a
-string, \code{:object} if they are some other object, and \code{nil}
-if there are none.  This function can be used with \code{setf}.  Other
-programs see the text that \code{princ} prints for the object.  The
-object itself is returned as long as the display server has that text.
+Return the contents of the selection, which is \code{:clipboard} (the
+default) or \code{:primary}.  The second value is \code{:text} if they
+are a string, \code{:object} if they are some other object, and
+\code{nil} if there are none.  This function can be used with
+\code{setf}; storing \code{nil} clears the selection.  Other programs
+see the text that \code{princ} prints for the object (with null
+characters removed and UTF-16 surrogates replaced by \code{U+FFFD}).
+The object itself is returned as long as the display server has that
+text.
 
 \Defun {clipboard-text} {port \key (selection :clipboard)}
 

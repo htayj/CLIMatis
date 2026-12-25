@@ -8,8 +8,11 @@
 		#:*exact-hstart* #:*exact-vstart* #:*exact-hend* #:*exact-vend*
 		#:call-with-clipped-area #:with-entire-array
 		#:layout-visible-zones #:connected-port
-		#:edge #:rows-painted-p #:call-with-pixel-area #:with-root #:covering-units
-		#:scale-place #:unit-position)
+		#:edge #:painted-rows #:call-with-pixel-area #:with-root #:covering-units
+		#:scale-place #:unit-position #:count-work
+		#:counters-nodes-built #:counters-nodes-compared
+		#:counters-zones-painted #:counters-masks-painted
+		#:counters-pixels-filled)
   (:export
    #:framebuffer-port
    #:zone-entries
@@ -30,7 +33,9 @@
    #:present
    #:present-damage
    #:add-area
+   #:area-size
    #:*complete-repaints-p*
+   #:*hidden-zones-painted-p*
    #:find-zone-entry
    #:update-entry
    #:update-entries

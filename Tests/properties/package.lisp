@@ -92,4 +92,6 @@
     displays
     update
     damage
+    cover
+    limits
     connection))

@@ -864,7 +864,7 @@ come last if they have no depth."
    items width factor
    (lambda (paragraph)
      (clim3-ext:with-scale-of (paragraph)
-       (dolist (line (clim3-text::current-lines paragraph))
+       (dolist (line (coerce (clim3-text::current-lines paragraph) 'list))
          (when (clim3-text::line-shifts line)
            (classify :closed-up))
          (when (> (- (clim3-text::line-end line) (clim3-text::line-start line)) 1)

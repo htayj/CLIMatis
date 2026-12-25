@@ -14,6 +14,10 @@
    #:tag
    #:clipping-port
    #:known-font-metrics
+   #:work-counters #:count-work #:call-counting-work
+   #:counters-layouts #:counters-nodes-built #:counters-nodes-compared
+   #:counters-zones-painted #:counters-texts-painted
+   #:counters-masks-painted #:counters-pixels-filled
    #:*hpos* #:*vpos* #:*hstart* #:*vstart* #:*hend* #:*vend*
    #:*zone-hpos* #:*zone-vpos*
    #:*exact-hstart* #:*exact-vstart* #:*exact-hend* #:*exact-vend*
@@ -21,7 +25,7 @@
    #:edge #:edge-position
    #:call-in-pixels
    #:call-with-pixel-area
-   #:rows-painted-p
+   #:painted-rows #:rows-painted-p
    #:with-root
    #:covering-units
    #:scale-place

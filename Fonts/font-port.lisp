@@ -230,6 +230,7 @@
 ;;; they are placed by means of TEXT-STYLE-ASCENT.
 (defmethod clim3-ext:paint-text
     ((port clim3-port:clipping-port) text text-style ink)
+  (clim3-port:count-work clim3-port:counters-texts-painted)
   (let* ((metrics (font-metrics port text-style))
 	 (font (font metrics)))
     (clim3:with-position (0 (units-above (ascent font)))

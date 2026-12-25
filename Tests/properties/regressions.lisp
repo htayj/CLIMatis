@@ -1438,6 +1438,18 @@
   (:hbox 0 nil (:opaque 0 nil) (:opaque 0 nil) (:canvas 3 nil) (:canvas 3 nil) (:opaque 0 nil))
   ((:insert 0 0 (:hbox 0 nil))) 30)
 
+(define-regression damage.single-rows-of-a-paragraph.letter-below-its-line
+  damage.single-rows-of-a-paragraph (("j" 1 0 nil)) :left 0 ((2 1)))
+
+(define-regression damage.single-rows-of-a-paragraph.another-width
+  damage.single-rows-of-a-paragraph (("g" 0 0 nil)) :center 0 ((1 2) (11 1)))
+
+(define-regression damage.single-rows-of-a-paragraph.another-width-at-the-same-scale
+  damage.single-rows-of-a-paragraph (("g" 0 0 nil)) :right 0 ((60 1) (40 1)))
+
+(define-regression limits.a-caret-paints-its-line.middle
+  limits.a-caret-paints-its-line 20 10 1)
+
 (define-regression damage.crowded-zones.color
   damage.crowded-zones
   (:bboard ((0 0 (:brick 4 4 (:opaque 0))))) ((:color 0 1) (:color 0 2)) 6 6 1)
@@ -1998,3 +2010,44 @@
   damage.equals-a-complete-repaint
   (:hbox 0 nil (:sponge 0 nil (:hbox 0 nil (:interactor-pane 0 nil))))
   ((:hide 26) (:edit (:insert 0 1 (:paragraph 0 nil (:spacer 0 nil))))) 60 40 1)
+
+(define-regression cover.equals-painting-everything.translucent
+  cover.equals-painting-everything
+  (:empty) ((0 0 10 10 (:translucent 1 2))) ((0 0 5 5)) 10 10 1)
+
+(define-regression cover.equals-painting-everything.pattern
+  cover.equals-painting-everything
+  (:empty) ((0 0 10 10 (:ink 1))) ((0 0 5 5)) 10 10 1)
+
+(define-regression cover.equals-painting-everything.edge-between-pixels
+  cover.equals-painting-everything
+  (:empty) ((0 0 5 5 (:opaque 1))) ((0 0 7 7)) 10 10 5/4)
+
+(define-regression cover.equals-painting-everything.part-of-the-damage
+  cover.equals-painting-everything
+  (:empty) ((0 0 4 4 (:opaque 1))) ((0 0 8 8)) 10 10 1)
+
+(define-regression cover.equals-painting-everything.half
+  cover.equals-painting-everything
+  (:empty) ((0 0 10 10 (:half 1))) ((0 0 8 8)) 10 10 1)
+
+(define-regression cover.equals-painting-everything.shutter
+  cover.equals-painting-everything
+  (:empty) ((0 0 10 10 (:shutter (:opaque 1)))) ((0 0 8 8)) 10 10 1)
+
+;;; The other child has the pixel, but the narrow one is painted after it.
+(define-regression cover.equals-painting-everything.thin
+  cover.equals-painting-everything
+  (:empty) ((0 0 9 8 (:hbox ((:brick 1 8 (:opaque 1)) (:brick 8 8 (:opaque 2))))))
+  ((0 0 1 1) (0 0 2 2)) 4 4 1/2)
+
+(define-regression cover.nothing-hidden-is-painted.nested
+  cover.nothing-hidden-is-painted
+  (:bboard ((0 0 (:brick 8 8 (:bboard ((0 0 (:brick 9 9 (:opaque 1)))
+                                       (0 0 (:brick 9 9 (:opaque 2)))))))
+            (0 0 (:brick 9 9 (:opaque 3)))))
+  t ((1 1 5 5) (0 0 20 20)) 8 8 1)
+
+(define-regression cover.rows-are-filled-once.two-rows
+  cover.rows-are-filled-once
+  2 3 t 1)

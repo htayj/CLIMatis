@@ -474,7 +474,7 @@ Return \emph{true} if and only if \code{object} is a zone.
 
 The class \texttt{standard-zone} is the superclass of every zone class
 supplied by \clim{}.  It is a subclass of \code{zone} and of each of
-the following mixin classes, each of which supplies a slot and the
+the following seven mixin classes, which supply the standard slots and
 corresponding methods on the accessors described in this chapter.
 
 \Defclass {clim3-ext:parent-mixin}
@@ -503,8 +503,13 @@ Supplies the sprawls of the zone.  Accepts the initargs
 
 \Defclass {clim3-ext:client-mixin}
 
-Supplies the client of the zone.
+Supplies the client and effective scale of the zone.
 \seesec{sec-zone-protocols-client-assignment}
+
+\Defclass {clim3-ext:update-mixin}
+
+Supplies the identity, key, memoization, and state-tracking slots used
+by \code{update} \seechap{chap-update}.
 
 \section{Zone genealogy protocol}
 

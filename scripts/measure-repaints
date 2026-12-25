@@ -1,17 +1,52 @@
 #!/usr/bin/env bash
-# Measure what a repaint costs, in a window of a headless compositor. This
-# takes about a minute. Arguments: --renderer hands the pixels to SDL instead of
-# to shared memory.
 set -euo pipefail
+
+usage() {
+  cat <<'USAGE'
+Usage: scripts/measure-repaints [--cases NAME,...] [--seconds N] [--rate HZ]
+                                [--sizes] [--renderer] [--list]
+
+Measures what an update costs, in a window of 5120 by 1440 pixels of a headless
+compositor. For each case, prints the median, the 99th percentile and the worst
+time, the memory that is allocated, the garbage collections, the median time of
+each part of an update, and how much work an update did on average. The cases
+with names that start with "loop" run the event loop and measure the time from
+an input to the pixels. All of them together take about three minutes.
+
+  --cases NAMES   only cases with a name that contains one of these
+  --seconds N     the time for each case, by default 1 second
+  --rate HZ       the number of frames a second of the display, by default 60
+  --sizes         only a few cases, in windows of several sizes and scales
+  --renderer      hand the pixels to SDL instead of to shared memory
+  --list          print the names of the cases
+USAGE
+}
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --cases|--seconds|--rate)
+      [ $# -ge 2 ] || { usage >&2; exit 2; }
+      variable=${1#--}
+      export "CLIM3_MEASURE_${variable^^}=$2"
+      shift 2 ;;
+    --sizes) export CLIM3_MEASURE_SIZES=yes; shift ;;
+    --renderer) export CLIM3_SDL_PRESENTATION=renderer; shift ;;
+    --list) export CLIM3_MEASURE_STAGE=list; shift ;;
+    -h|--help) usage; exit 0 ;;
+    *) usage >&2; exit 2 ;;
+  esac
+done
 
 if [ "${CLIM3_DEVSHELL:-}" != 1 ]; then
   echo "Run this through the flake: nix develop -c $0" >&2
   exit 2
 fi
-[ "${1:-}" != --renderer ] || export CLIM3_SDL_PRESENTATION=renderer
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)
 lisp=(sbcl --noinform --no-sysinit --no-userinit --non-interactive
       --load "$root/scripts/measure-repaints.lisp")
+if [ "${CLIM3_MEASURE_STAGE:-}" = list ]; then
+  exec "${lisp[@]}"
+fi
 CLIM3_MEASURE_STAGE=build "${lisp[@]}" > /dev/null
 exec "$root/scripts/headless" "${lisp[@]}"

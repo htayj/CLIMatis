@@ -3,4 +3,5 @@
 (defpackage #:clim3-paint
   (:use #:common-lisp)
   (:export
-   #:thin-p))
+   #:thin-p
+   #:call-with-lowest-child))

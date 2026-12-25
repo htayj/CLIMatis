@@ -122,7 +122,7 @@ for \code{nil} of type \code{null} is ``none''.
 
 \Defclass {subset-type}
 
-\Defptype {subset} {\key choices test name-key}
+\Defptype {subset} {\key (choices '()) (test \#'eql) name-key}
 
 \Defgeneric {choices} {type}
 
@@ -152,7 +152,7 @@ Membership requires some or all of the tests, respectively.
 
 \Defclass {satisfying-type}
 
-\Defptype {satisfying} {\key (type t) predicate}
+\Defptype {satisfying} {\key (type t) (predicate (constantly t))}
 
 Use the labels and syntax of \code{type}.  A member must also satisfy
 \code{predicate}, which by default always returns true.
@@ -326,7 +326,10 @@ Skip whitespace.  Signal \code{input-incomplete} at the end.  Return a
 buffered object directly, or a string and a flag indicating double
 quotes.  Inside double quotes a backslash quotes the next character.
 In plain tokens, backslashes and vertical bars are retained.  Unescaped
-whitespace, commas and parentheses delimit plain tokens.
+whitespace, commas and parentheses delimit plain tokens; a leading
+comma, parenthesis, or unclosed vertical bar signals
+\code{parse-error*} (or \code{input-incomplete} if an unclosed
+vertical bar reaches the end of the buffer).
 
 \Defun {read-text-token} {buffer}
 
@@ -348,11 +351,11 @@ If the next element is \code{character}, advance past it and return
 true.  Otherwise return false without advancing.
 
 \Defun {signal-parse-error} {buffer \key message (extendable-p t) \newline
-  (position (or (clim3-presentation::token-start buffer) \newline
-  \hspace*{7em}(buffer-position buffer)))}
+  position}
 
-Signal \code{parse-error*} at \code{position}, by default the start of
-the last token or, if there was none, the current position.  A message
+Signal \code{parse-error*} at \code{position}, which defaults to the
+start of the last token read from \code{buffer} or, if none has been
+read, to \code{(buffer-position buffer)}.  A message
 is a sentence for the user or \code{nil}.  If \code{extendable-p} is
 true and the buffer ends with an open token, signal
 \code{input-incomplete} instead.  A plain token ending at the end of

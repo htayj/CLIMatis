@@ -40,7 +40,8 @@
    ;; and of words.  Each port has its own table, so that ports in
    ;; different threads do not have to wait for each other.
    (%font-metrics :initform (make-hash-table :test #'eq)
-		  :reader known-font-metrics)))
+		  :reader known-font-metrics)
+   (%work-counters :initform (make-counters) :reader work-counters)))
 
 ;;; Return the place where PORT has the edge of an area that is at POSITION
 ;;; when it is not rounded.  The edges are rounded and not the sizes.  Areas
@@ -173,12 +174,18 @@
        (funcall function width height)))
    width height))
 
+;;; Return the first of the rows of pixels that can be painted right now, and
+;;; the one after the last.
+(defgeneric painted-rows (port))
+
+(defmethod painted-rows ((port clipping-port))
+  (values *vstart* *vend*))
+
 ;;; Return false if nothing that is between the rows of pixels VSTART and
 ;;; VEND would be painted right now, so that it need not be computed.
-(defgeneric rows-painted-p (port vstart vend))
-
-(defmethod rows-painted-p ((port clipping-port) vstart vend)
-  (and (< vstart *vend*) (> vend *vstart*)))
+(defun rows-painted-p (port vstart vend)
+  (multiple-value-bind (first end) (painted-rows port)
+    (and (< vstart end) (> vend first))))
 
 ;;; Evaluate BODY in order to lay out or to paint ZONE, which is a root.
 (defmacro with-root ((zone) &body body)
@@ -211,6 +218,7 @@
 (defun layout-visible-zones (zone width height)
   (labels ((aux (zone)
 	     (when (typep zone 'clim3-ext:compound-mixin)
+	       (count-work counters-layouts)
 	       (clim3-ext:impose-child-layouts zone)
 	       (clim3-ext:map-over-children
 		(lambda (child)

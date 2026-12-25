@@ -235,7 +235,7 @@ a scroller.  A toggle enables and disables the other gadgets.
   continuously (with less than about a second between turns) resumes
   following once the row that was last when scrolling began is
   reached.
-\item[Chat] (\code{clim3-demo-chat:chat})\mfigDemoLive[-6.2cm]{} runs a producer thread that
+\item[Chat] (\code{clim3-demo-chat:chat})\mfigDemoLive[-4.5cm]{} runs a producer thread that
   posts timestamped, color-coded messages via \code{call-in-event-loop}
   at an adjustable rate, retaining up to $2000$ rows in a \code{vtree}
   and pruning older rows without shifting a locked view while scrolled
@@ -247,23 +247,24 @@ a scroller.  A toggle enables and disables the other gadgets.
 
 \Defclass {clim3-demo-fields:fields}
 
-The application class of the Text fields demo.
+The demo view class (subclass of \code{clim3-demo:demo}) of the Text
+fields demo.
 
 \Defclass {clim3-demo-menus:menus}
 
-The application class of the Menus demo.
+The demo view class of the Menus demo.
 
 \Defclass {clim3-demo-gadgets:gadgets}
 
-The application class of the Gadgets demo.
+The demo view class of the Gadgets demo.
 
 \Defclass {clim3-demo-chart:chart}
 
-The application class of the Chart demo.
+The demo view class of the Chart demo.
 
 \Defclass {clim3-demo-scaling:scaling}
 
-The Scaling demo.  Its factors range from $1/2$ to $3$.
+The demo view class of the Scaling demo.  Its factors range from $1/2$ to $3$.
 
 \Defun {clim3-demo:bottom-position} {scroller}
 
