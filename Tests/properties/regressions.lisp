@@ -1717,3 +1717,6 @@
 
 (define-regression pdf.mixed-text-can-be-extracted.smaller-font
   pdf.mixed-text-can-be-extracted (("漢字") ("a😀b" "漢字")) nil)
+
+(define-regression fallback.measured-like-painted.accent-without-a-letter
+  fallback.measured-like-painted 0 "́")

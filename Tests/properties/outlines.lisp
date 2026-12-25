@@ -160,3 +160,44 @@ take long to find out. A text with it can be measured and painted."
                                   (loop for list in components
                                         collect (apply #'compound-description list))))
      glyphs)))
+
+;;; A font that others have made: a collection of variable CFF2 fonts, each with many
+;;; font dictionaries and thousands of subroutines
+
+(defun contours-area (contours)
+  "The area inside CONTOURS, with a polygon instead of each curve."
+  (abs (loop for (x0 y0 . segments) in contours
+             sum (loop with x1 = x0 with y1 = y0
+                       for (x y) in (append (mapcar (lambda (segment) (last segment 2))
+                                                    segments)
+                                            (list (list x0 y0)))
+                       sum (/ (- (* x1 y) (* x y1)) 2)
+                       do (setf x1 x y1 y)))))
+
+(defproperty outlines.of-a-large-font
+    ((codes (list (frequency (4 (gen-integer-in #x4e00 #x9fa0)) (1 (gen-integer-in #x3041 #x3093))
+                             (1 (gen-integer-in #xac00 #xd7a3)))
+                  :min-length 1 :max-length 12))
+     (index (gen-integer-in 0 4)))
+    (:suite :clim3.properties.outlines
+     :skip-when (if (uiop:getenv "CLIM3_TEST_CJK_FONT") nil "there is no CLIM3_TEST_CJK_FONT"))
+  "Characters are inside their squares, and become bolder with the weight."
+  (let ((fonts (loop for weight in '(100 400 700 900)
+                     collect (clim3-outline:open-font (uiop:getenv "CLIM3_TEST_CJK_FONT")
+                                                      :index index :weight weight))))
+    (holds (every #'identity fonts))
+    (dolist (code codes)
+      (let ((outlines (loop for font in fonts
+                            collect (clim3-outline:glyph-outline
+                                     font (clim3-outline:glyph-index font (code-char code))))))
+        (holds (every #'identity outlines))
+        (dolist (outline outlines)
+          (holds (= (clim3-outline:outline-advance outline)
+                    (if (>= code #xac00) 920 1000)))
+          (destructuring-bind (left bottom right top) (clim3-outline:outline-bounds outline)
+            (holds (< -100 left right 1100))
+            (holds (< -220 bottom top 980))))
+        (holds (apply #'< (loop for outline in outlines
+                                collect (contours-area
+                                         (clim3-outline:outline-contours outline)))))))
+    (holds (null (clim3-outline:open-font (uiop:getenv "CLIM3_TEST_CJK_FONT") :index 99)))))

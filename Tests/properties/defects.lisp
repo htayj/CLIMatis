@@ -252,10 +252,13 @@
       (call-original port tile))))
 
 (define-planted-defect pdf.glyphs-have-the-widths-of-the-font
-    (:suite :clim3.properties.pdf :function clim3-pdf::positioned-glyphs)
-  (lambda (font instance size text)
-    (remove #\< (call-original font instance size text)
-            :key (lambda (element) (char element 0)) :test-not #'char=)))
+    (:suite :clim3.properties.pdf :function clim3-pdf::glyph-runs)
+  (lambda (port instance text)
+    (let ((runs (call-original port instance text)))
+      (dolist (run runs runs)
+        (setf (clim3-pdf::run-elements run)
+              (remove #\< (clim3-pdf::run-elements run)
+                      :key (lambda (element) (char element 0)) :test-not #'char=))))))
 
 (define-planted-defect placement.positions-are-rounded-down
     (:suite :clim3.properties.placement :function clim3-text::aligned-position)
