@@ -2040,6 +2040,20 @@
                      (prog1 (funcall function)
                        (setf clim3-framebuffer::*late-zones* '()))))))
 
+(define-planted-defect marks.late-marks-count-as-changes
+    (:suite :clim3.properties.marks
+     :method ((setf clim3-framebuffer::marked-late-p)
+              (t clim3-framebuffer::zone-entry)))
+  (lambda (late-p entry)
+    (declare (ignore late-p entry))
+    nil))
+
+(define-planted-defect marks.unknown-zones-are-a-reason-to-paint
+    (:suite :clim3.properties.marks :function clim3-framebuffer::same-hierarchy-p)
+  (lambda (old new &optional unknown-p)
+    (declare (ignore unknown-p))
+    (call-original old new)))
+
 (define-planted-defect marks.no-second-round
     (:suite :clim3.properties.marks :function clim3-framebuffer:update-entry)
   (lambda (entry &rest arguments)

@@ -44,6 +44,9 @@
    ;; skeleton, NIL if there are zones that can not be known, and :UNKNOWN if
    ;; nobody has looked yet.
    (%marks-complete-p :initform :unknown :accessor marks-complete-p)
+   ;; True if zones were marked after they had been laid out, so that there
+   ;; are marks although nobody has done anything.
+   (%marked-late-p :initform nil :accessor marked-late-p)
    (%motion-zones :initform '() :accessor motion-zones)
    ;; The zones that have been told that the pointer is inside them,
    ;; innermost zone first.
@@ -275,16 +278,17 @@
 
 ;;; Lay out the zone hierarchy of ENTRY, and paint and present what has
 ;;; changed since SKELETON was made.  Return the skeleton of what is on
-;;; display then.
+;;; display then, and as a second value true if zones were marked late.
 (defun update-everything (entry skeleton width height force)
-  (let ((zone (zone entry)))
+  (let* ((zone (zone entry))
+	 (marked-p (changed-p zone)))
     (layout-visible-zones zone width height)
     (call-looking-at-zones
      (lambda ()
        ;; A mark tells that something is different, so there is no need to
        ;; compare before the new skeleton has been made.
        (cond ((or (null skeleton)
-		  (changed-p zone)
+		  (and marked-p (not (marked-late-p entry)))
 		  (not (visible-hierarchy-unchanged-p
 			skeleton zone 0 0
 			(clim3:width zone) (clim3:height zone))))
@@ -324,8 +328,9 @@
 		 (when (and force (plusp width) (plusp height))
 		   (present port entry (pixel-array entry))))
 		(t
-		 (let ((new-skeleton (update-everything entry skeleton
-							width height force)))
+		 (multiple-value-bind (new-skeleton late-p)
+		     (update-everything entry skeleton width height force)
+		   (setf (marked-late-p entry) late-p)
 		   ;; It would take time to find out again and again that
 		   ;; there are zones that can not be known.
 		   (unless (and (eq new-skeleton skeleton)

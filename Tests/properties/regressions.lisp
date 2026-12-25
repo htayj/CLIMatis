@@ -2007,6 +2007,19 @@
 (define-regression marks.what-must-be-asked-can-change.class-after-function
   marks.what-must-be-asked-can-change (:command :function :class) 3)
 
+(define-regression marks.changes-during-an-update-are-shown.late-layout
+  marks.changes-during-an-update-are-shown ((0 0 2 :before-layout 2 1 :change 0 0)))
+
+(define-regression marks.a-mark-without-a-difference-paints-nothing.masked
+  marks.a-mark-without-a-difference-paints-nothing 0 0 t)
+
+(define-regression marks.only-marked-hierarchies-are-built.follow-scroll
+  marks.only-marked-hierarchies-are-built (:follow-scroll 0 nil))
+
+(define-regression damage.equals-a-complete-repaint.masked-in-a-follow-scroll
+  damage.equals-a-complete-repaint
+  (:hbox 0 nil (:hbox 0 nil (:follow-scroll 0 nil (:masked 0 nil)))) nil 60 40 1)
+
 (define-regression marks.what-must-be-asked-can-change.command
   marks.what-must-be-asked-can-change (:command) 1)
 

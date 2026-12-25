@@ -189,10 +189,11 @@
     (forget-listed-children zone)))
 
 ;;; Call FUNCTION, which looks at every visible zone, and return what it
-;;; returns.
+;;; returns, and as a second value true if some zone was marked late.
 (defun call-looking-at-zones (function)
   (let ((*late-zones* '()))
-    (multiple-value-prog1 (funcall function)
+    (multiple-value-prog1 (values (funcall function)
+				  (not (null *late-zones*)))
       (loop for zone in *late-zones*
 	    do (mark zone +layout-needed+)))))
 
@@ -393,25 +394,33 @@
        (= (skeleton-height old) (skeleton-height new))
        (equal (skeleton-appearance old) (skeleton-appearance new))))
 
-;;; Return true if nothing at all is different in two hierarchies.
-(defun same-hierarchy-p (old new)
+;;; Return true if nothing at all is different in two hierarchies.  Unless
+;;; UNKNOWN-P is true, a zone that nobody knows enough about is different.
+(defun same-hierarchy-p (old new &optional unknown-p)
   (count-work counters-nodes-compared)
   (and (eq (skeleton-zone old) (skeleton-zone new))
        (= (skeleton-hpos old) (skeleton-hpos new))
        (= (skeleton-vpos old) (skeleton-vpos new))
        (eq (skeleton-thin-p old) (skeleton-thin-p new))
-       (not (eq (skeleton-kind new) :unknown))
+       (or unknown-p (not (eq (skeleton-kind new) :unknown)))
        (= (skeleton-width old) (skeleton-width new))
        (= (skeleton-height old) (skeleton-height new))
        (equal (skeleton-place old) (skeleton-place new))
        (equal (skeleton-appearance old) (skeleton-appearance new))
-       (same-children-p old new)))
+       (same-children-p old new unknown-p)))
 
-(defun same-children-p (old new)
+(defun same-children-p (old new &optional unknown-p)
   (let ((old-children (skeleton-children old))
 	(new-children (skeleton-children new)))
     (and (= (length old-children) (length new-children))
-	 (every #'same-hierarchy-p old-children new-children))))
+	 (every (lambda (old new)
+		  (same-hierarchy-p old new unknown-p))
+		old-children new-children))))
+
+;;; True if something is different, and false if there are only zones that
+;;; nobody knows enough about.  Those are painted together with a
+;;; difference elsewhere, but they are not a reason to paint.
+(defvar *difference-p*)
 
 ;;; Call FUNCTION with areas that contain everything that is painted for
 ;;; SKELETON.
@@ -433,6 +442,8 @@
 	;; anything that depends on them.
 	((not (and (same-look-p old new)
 		   (same-children-p old new)))
+	 (unless (or *difference-p* (same-hierarchy-p old new t))
+	   (setf *difference-p* t))
 	 (map-over-painted-areas function old)
 	 (map-over-painted-areas function new))))
 
@@ -446,6 +457,7 @@
 	     (map-over-differences function old new)
 	     (when (or moved-p
 		       (not (eq (skeleton-thin-p old) (skeleton-thin-p new))))
+	       (setf *difference-p* t)
 	       (map-over-painted-areas function new))))
       (loop until (or (null old-children)
 		      (null new-children)
@@ -453,6 +465,7 @@
 			       (skeleton-zone (first new-children)))))
 	    do (compare (pop old-children) (pop new-children) nil))
       (unless (and (null old-children) (null new-children))
+	(setf *difference-p* t)
 	(let ((table (make-hash-table :test #'eq))
 	      (last-index -1))
 	  (loop for child in old-children
@@ -471,8 +484,9 @@
 		do (map-over-painted-areas function child)))))))
 
 (defun find-damage (old new)
-  (let ((region '()))
+  (let ((region '())
+	(*difference-p* nil))
     (map-over-differences (lambda (area)
 			    (setf region (add-area area region)))
 			  old new)
-    region))
+    (if *difference-p* region '())))

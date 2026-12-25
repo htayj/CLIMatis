@@ -85,12 +85,18 @@ In contrast to HOLDS-COMPLETE, the port goes on believing the marks, if it does.
                        "~S" work))))))
 
 (defproperty marks.a-mark-without-a-difference-paints-nothing
-    ((color (gen-integer-in 0 5)) (depth (gen-integer-in 0 4)))
+    ((color (gen-integer-in 0 5)) (depth (gen-integer-in 0 4)) (masked-p (gen-boolean)))
     (:suite :clim3.properties.marks)
   (let* ((tile (color-tile color)) (root tile))
     (loop repeat depth do (setf root (clim3:border 1 root)))
     (call-with-marks-window
-     (clim3:window (clim3:vbox* root (plain-page)))
+     (clim3:window
+      (apply #'clim3:vbox* root (plain-page)
+             (if masked-p
+                 (list (clim3:masked clim3:+red+
+                                     (make-array '(9 9) :element-type 'double-float
+                                                        :initial-element 0.5d0)))
+                 '())))
      (lambda (entry)
        (clim3-framebuffer:update-entry entry)
        (setf (clim3:depth tile) (clim3:depth tile))
