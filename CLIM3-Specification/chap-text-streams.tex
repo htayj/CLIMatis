@@ -69,9 +69,9 @@ its list of children (for a multi-child zone with list children).  If
 
 The class of the lines of a transcript that does not wrap.
 
-\Defun {clim3-text:line-string} {line}
+\Defun {clim3-text:line-string} {row}
 
-Return the characters of \code{line} as a string, without embedded
+Return the characters of \code{row} as a string, without embedded
 zones.
 
 \section{Paragraphs}
@@ -111,7 +111,7 @@ only for lines overlapping the rows being painted.
 
 An \emph{index} is the number of characters and zones before a place in the
 contents.  Characters that are not shown count as well.  The following functions
-can only be used when the paragraph is connected.  The last two of them use its
+can only be used when the paragraph is connected.  The last three of them use its
 current width.
 
 \Defun {clim3-ext:paragraph-lines} {paragraph width}

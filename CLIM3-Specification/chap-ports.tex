@@ -370,9 +370,10 @@ of \code{entry}.
 
 \Defun {clim3-framebuffer:render-zone} {entry width height}
 
-Lay out and paint the hierarchy of \code{entry} at \code{width} by
-\code{height} pixels into a fresh pixel array and return it, without
-presenting or modifying \code{entry}.
+Lay out the hierarchy of \code{entry} at \code{width} by \code{height}
+pixels and paint it into a fresh pixel array, returning that array
+without presenting or modifying \code{entry}'s cached pixel array or
+skeleton.
 
 \Defun {clim3-framebuffer:update-entries} {port \key force}
 
@@ -594,7 +595,7 @@ number of units below the baseline of any of the characters in the
 text style.
 
 The baseline is itself a row one unit high, which belongs neither to the
-ascent nor to the descent.\mfigDemoText[-1.5cm]{}  The height of a line of text is therefore
+ascent nor to the descent.\mfigDemoText[-5.5cm]{}  The height of a line of text is therefore
 one more than the sum of the ascent and the descent of the text style.
 
 A string is painted from left to right.  The \emph{pen position}
@@ -731,7 +732,7 @@ is less than one pixel.
 \section{Coordinate system and clipping region}
 
 The following macros can be used in a method on
-\code{clim3-ext:paint}.\mfigClipStack[-4.5cm]{}  The positions are integers relative to the
+\code{clim3-ext:paint}.\mfigClipStack{}  The positions are integers relative to the
 current origin.
 
 \Defmacro {with-zone} {zone \body body}
@@ -804,11 +805,11 @@ functions implemented in terms of \code{clim3-ext:paint-rectangle},
 
 Compose \code{ink} over every pixel of the clipping region.
 
-\Defun {paint-opaque} {ink}
+\Defun {paint-opaque} {color}
 
 \Defun {paint-translucent} {color opacity}
 
-Abbreviations for \code{(paint-rectangle ink)} and
+Abbreviations for \code{(paint-rectangle color)} and
 \code{(paint-rectangle (make-pixel color opacity))}.
 
 \Defun {paint-pixel} {red green blue alpha}
