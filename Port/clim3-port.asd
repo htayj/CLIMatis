@@ -7,6 +7,7 @@
   :components
   ((:file "port-packages")
    (:file "port")
+   (:file "counters")
    (:file "clipping")
    (:file "events")
    (:file "queue")

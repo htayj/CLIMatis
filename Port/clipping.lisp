@@ -40,7 +40,8 @@
    ;; and of words.  Each port has its own table, so that ports in
    ;; different threads do not have to wait for each other.
    (%font-metrics :initform (make-hash-table :test #'eq)
-		  :reader known-font-metrics)))
+		  :reader known-font-metrics)
+   (%work-counters :initform (make-counters) :reader work-counters)))
 
 ;;; Return the place where PORT has the edge of an area that is at POSITION
 ;;; when it is not rounded.  The edges are rounded and not the sizes.  Areas
@@ -211,6 +212,7 @@
 (defun layout-visible-zones (zone width height)
   (labels ((aux (zone)
 	     (when (typep zone 'clim3-ext:compound-mixin)
+	       (count-work counters-layouts)
 	       (clim3-ext:impose-child-layouts zone)
 	       (clim3-ext:map-over-children
 		(lambda (child)
