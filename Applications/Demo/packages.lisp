@@ -29,8 +29,6 @@
    #:panel
    #:command-button
    #:toolbar
-   #:hsnug
-   #:vsnug
    ;; Threads that produce something.
    #:start-producer
    #:stop-producer
