@@ -215,16 +215,18 @@
 		 (setf (sbit painted-codes code) 1))))
     (values (ink-top metrics) (ink-bottom metrics))))
 
-;;; Paint the glyphs of RUN.  The baseline is at the origin, which is between
+;;; Paint TEXT with FONT.  The baseline is at the origin, which is between
 ;;; pixels, and the scale is 1.
-(defgeneric paint-run (port run ink))
+(defgeneric paint-glyphs (port font text ink))
 
-(defmethod paint-run ((port clim3-port:clipping-port) run ink)
-  (loop for mask across (run-masks run)
-	for left across (run-lefts run)
-	for top across (run-tops run)
-	do (clim3:with-position (left top)
-	     (clim3-ext:paint-mask port mask ink))))
+(defmethod paint-glyphs ((port clim3-port:clipping-port) font text ink)
+  (map-over-glyphs
+   (lambda (glyph origin pen)
+     (declare (ignore pen))
+     (clim3:with-position ((+ origin (glyph-x-offset glyph))
+			   (glyph-y-offset glyph))
+       (clim3-ext:paint-mask port (glyph-mask glyph) ink)))
+   font text))
 
 ;;; The baseline is as many units below the origin as the text style has
 ;;; above it.  So texts with different styles are on the same baseline if
@@ -241,4 +243,4 @@
 	   (when (clim3-port:rows-painted-p port
 					    (+ clim3-port:*vpos* top)
 					    (+ clim3-port:*vpos* bottom))
-	     (paint-run port (glyph-run font text) ink))))))))
+	     (paint-glyphs port font text ink))))))))

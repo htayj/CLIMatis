@@ -102,3 +102,122 @@
                                               component opacity)
                     (* channel #x10101))
                  "~D" old))))))
+
+;;; A port with methods of its own on PAINT-MASK gets a call for each glyph, also for
+;;; those without ink.
+
+(defclass mask-port (damage-port)
+  ((mask-calls :initform '() :accessor port-mask-calls)))
+
+(defclass mask-port-with-method (mask-port) ())
+
+(defmethod clim3-ext:paint-mask ((port mask-port-with-method) mask ink)
+  (declare (ignore ink))
+  (push mask (port-mask-calls port))
+  (call-next-method))
+
+(defclass mask-port-with-method-below (mask-port-with-method) ())
+
+(defclass mask-port-with-around (mask-port) ())
+
+(defmethod clim3-ext:paint-mask :around ((port mask-port-with-around) mask ink)
+  (declare (ignore ink))
+  (push mask (port-mask-calls port))
+  (call-next-method))
+
+(defclass mask-port-for-colors (mask-port) ())
+
+(defmethod clim3-ext:paint-mask :before
+    ((port mask-port-for-colors) mask (ink clim3:color))
+  (push mask (port-mask-calls port)))
+
+(defun painted-with-port (class text style)
+  "The pixels of TEXT, and the masks that the methods of CLASS were called with."
+  (let ((port (make-instance class)))
+    (let ((clim3:*port* port)
+          (zone (clim3:wrap (clim3:pile* (clim3-text:text text style clim3:+black+)
+                                         (white-background)))))
+      (clim3:connect zone port)
+      (unwind-protect
+           (let ((entry (clim3-framebuffer:find-zone-entry port zone)))
+             (set-test-entry-size entry 60 30)
+             (clim3-framebuffer:update-entry entry)
+             (setf (port-mask-calls port) '())
+             (list (complete-repaint entry) (reverse (port-mask-calls port))))
+        (clim3:disconnect zone port)))))
+
+(defun masks-of (text style)
+  (let ((masks '()))
+    (clim3-fonts:map-over-glyphs
+     (lambda (glyph origin pen)
+       (declare (ignore origin pen))
+       (push (clim3-fonts:glyph-mask glyph) masks))
+     (clim3-fonts:text-style-to-font style) text)
+    (nreverse masks)))
+
+(defproperty runs.methods-of-other-ports-are-called
+    ((text (gen-text)) (style (gen-text-style)))
+    (:suite :clim3.properties.runs)
+  (let* ((style (aref *text-styles* style))
+         (masks (masks-of text style))
+         (expected (first (painted-with-port 'mask-port text style))))
+    (dolist (class '(mask-port-with-method mask-port-with-method-below
+                     mask-port-with-around mask-port-for-colors))
+      (destructuring-bind (pixels calls) (painted-with-port class text style)
+        (holds (equalp pixels expected) "~S" class)
+        (holds (and (= (length calls) (length masks)) (every #'eq calls masks))
+               "~S" class)))))
+
+(defclass mask-port-that-changes (mask-port) ())
+
+(defproperty runs.methods-that-come-later-are-called
+    ((text (gen-text)) (around-p (gen-boolean)))
+    (:suite :clim3.properties.runs)
+  (let* ((style (aref *text-styles* 0))
+         (count (length (masks-of text style))))
+    (flet ((calls ()
+             (length (second (painted-with-port 'mask-port-that-changes text style)))))
+      (holds (zerop (calls)))
+      (let ((method (eval `(defmethod clim3-ext:paint-mask
+                               ,(if around-p :around :before)
+                             ((port mask-port-that-changes) mask ink)
+                             (push mask (port-mask-calls port))
+                             ,(if around-p '(call-next-method) nil)))))
+        (unwind-protect (holds (= (calls) count))
+          (remove-method #'clim3-ext:paint-mask method)))
+      (holds (zerop (calls))))))
+
+;;; The client can put anything in a mask.
+
+(defproperty runs.masks-of-the-client-stay-in-their-place
+    ((elements (list (gen-integer-in 0 7) :min-length 1 :max-length 12))
+     (doubles-p (gen-boolean)) (quarters (gen-integer-in 0 4)))
+    (:suite :clim3.properties.runs)
+  (sb-int:with-float-traps-masked (:invalid :overflow :divide-by-zero :inexact)
+    (let* ((infinity sb-ext:double-float-positive-infinity)
+           (values (vector 0d0 1d0 1/2 7 -3 (sb-kernel:make-double-float -524288 0) infinity
+                           (- infinity)))
+           (mask (make-array (list 1 (length elements))
+                             :element-type (if doubles-p 'double-float t)))
+           (pixels (make-array '(3 20) :element-type '(unsigned-byte 32)
+                                       :initial-element #xffffff))
+           (port (make-instance 'test-port))
+           (clim3:*port* port))
+      (loop for element in elements
+            for i from 0
+            for value = (aref values element)
+            do (setf (aref mask 0 i) (if doubles-p (coerce value 'double-float) value)))
+      (clim3-port:with-entire-array (20 3)
+        (let ((clim3-framebuffer::*pixel-array* pixels)
+              (clim3-port:*hpos* 4)
+              (clim3-port:*vpos* 1))
+          (clim3-ext:paint-mask
+           port mask (clim3:make-pixel clim3:+black+ (/ quarters 4)))))
+      (dotimes (row 3)
+        (dotimes (column 20)
+          (let ((pixel (aref pixels row column)))
+            (holds (<= 0 pixel #xffffff))
+            (unless (and (= row 1) (< 3 column (+ 4 (length elements)))
+                         ;; What is not a number is not painted.
+                         (/= 5 (nth (- column 4) elements)))
+              (holds (= pixel #xffffff) "~D ~D" row column))))))))

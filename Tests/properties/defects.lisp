@@ -2278,3 +2278,25 @@
         (if known-p
             answer
             (setf (gethash zone answers) (call-original zone)))))))
+
+(define-planted-defect cover.scaled-images-are-a-pixel-too-narrow
+    (:suite :clim3.properties.cover :function clim3-framebuffer::scaled-image)
+  (lambda (port pixels width height)
+    (call-original port pixels
+                   (if (= width (array-dimension pixels 1)) width (max 1 (1- width)))
+                   height)))
+
+(define-planted-defect runs.methods-of-other-ports-are-ignored
+    (:suite :clim3.properties.runs :function clim3-framebuffer::glyphs-together-p)
+  (constantly t))
+
+(define-planted-defect runs.only-primary-methods-count
+    (:suite :clim3.properties.runs :function clim3-framebuffer::overriding-method-p)
+  (lambda (method precedence-list)
+    (and (null (method-qualifiers method))
+         (call-original method precedence-list))))
+
+(define-planted-defect runs.methods-that-come-later-are-ignored
+    (:suite :clim3.properties.runs
+     :method (sb-mop:update-dependent (t clim3-framebuffer::mask-watcher)))
+  (constantly nil))

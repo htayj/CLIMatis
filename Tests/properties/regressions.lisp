@@ -2058,3 +2058,19 @@
 (define-regression cover.updated-images.solid-and-then-not
   cover.updated-images
   ((9 9 1 4) (9 9 1 2)))
+
+(define-regression cover.images-reach-every-pixel.edges-between-pixels
+  cover.images-reach-every-pixel
+  5 5 0 0 1 2 3 3/2)
+
+(define-regression runs.methods-of-other-ports-are-called.two-letters
+  runs.methods-of-other-ports-are-called
+  "a f" 0)
+
+(define-regression runs.methods-that-come-later-are-called.around
+  runs.methods-that-come-later-are-called
+  "af" t)
+
+(define-regression runs.masks-of-the-client-stay-in-their-place.not-a-number
+  runs.masks-of-the-client-stay-in-their-place
+  (5 1 2 3 4 6 7) t 4)

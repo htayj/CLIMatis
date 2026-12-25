@@ -210,3 +210,49 @@
                (holds (equalp (pixels-of-area entry area)
                               (let ((clim3-framebuffer:*hidden-zones-painted-p* t))
                                 (pixels-of-area entry area))))))))))))
+
+;;; A solid image that is not smaller than its zone paints each pixel of the zone,
+;;; wherever the zone is and whatever the scale is. A zone without the center of a
+;;; pixel gets one that is not between its edges, so it never counts as covering.
+(defproperty cover.images-reach-every-pixel
+    ((width (gen-integer-in 0 9)) (height (gen-integer-in 0 9))
+     (more-width (gen-integer-in 0 3)) (more-height (gen-integer-in 0 3))
+     (hpos (gen-integer-in 0 60)) (vpos (gen-integer-in 0 60))
+     (denominator (gen-member 1 2 3 4 5 7 12 120))
+     (scale (gen-member 1 2 3/2 5/4 4/3 1/2 7/3 121/120 1/3 2/7 9/10)))
+    (:suite :clim3.properties.cover)
+  (let* ((zone (clim3:image (make-array (list (+ height more-height)
+                                              (+ width more-width))
+                                        :element-type '(unsigned-byte 32)
+                                        :initial-element #xff336699)))
+         (pixels (make-array '(90 90) :element-type '(unsigned-byte 32)
+                                      :initial-element +poison+))
+         (clim3:*port* (make-instance 'test-port))
+         (region nil))
+    (clim3-ext:impose-size zone width height)
+    (holds (clim3-ext:covers-p zone))
+    (clim3-port:with-entire-array (90 90)
+      (let ((clim3-framebuffer::*pixel-array* pixels)
+            (clim3-port:*hpos* (/ hpos denominator))
+            (clim3-port:*vpos* (/ vpos denominator))
+            (clim3-ext:*scale* scale))
+        (clim3-port:call-with-clipped-area
+         (lambda ()
+           (when (and (clim3-framebuffer::extent-contains-p
+                       (/ hpos denominator) width scale
+                       clim3-port:*hstart* clim3-port:*hend*)
+                      (clim3-framebuffer::extent-contains-p
+                       (/ vpos denominator) height scale
+                       clim3-port:*vstart* clim3-port:*vend*))
+             (setf region (list clim3-port:*hstart* clim3-port:*vstart*
+                                clim3-port:*hend* clim3-port:*vend*))
+             (clim3-ext:paint zone)))
+         0 0 width height)))
+    (classify (if region :covering :thin))
+    (dotimes (row 90)
+      (dotimes (column 90)
+        (holds (= (aref pixels row column)
+                  (if (and region (damaged-pixel-p (list region) row column))
+                      #x336699
+                      +poison+))
+               "~S, at row ~D, column ~D" region row column)))))

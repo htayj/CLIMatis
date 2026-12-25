@@ -289,11 +289,15 @@
 ;;; caller distinguishes.
 (declaim (inline clamped-opacity mask-opacity))
 (defun clamped-opacity (value)
-  ;; VALUE can come from the client.
+  ;; VALUE can come from the client, and what is not a number is less than
+  ;; nothing.
   (declare (optimize (safety 1)))
   ;; Where the strokes of a Camfer glyph overlap, the mask has values
   ;; greater than 1.
-  (max 0d0 (min 1d0 (coerce value 'double-float))))
+  (let ((opacity (coerce value 'double-float)))
+    (cond ((>= opacity 1d0) 1d0)
+	  ((> opacity 0d0) opacity)
+	  (t 0d0))))
 
 (defun mask-opacity (mask row column)
   (clamped-opacity (aref mask row column)))
@@ -374,17 +378,6 @@
 				solid r g b opacity solid-limit invisible-limit)
 	    and count t)))
 
-(defmethod clim3-fonts:paint-run ((port framebuffer-port) run ink)
-  (if (typep ink 'clim3:tile)
-      (call-next-method)
-      (with-damaged-region (hstart vstart hend vend)
-	(count-work counters-masks-painted
-		    (paint-masks *pixel-array*
-				 (clim3-fonts:run-masks run)
-				 (clim3-fonts:run-lefts run)
-				 (clim3-fonts:run-tops run)
-				 *hpos* *vpos* hstart vstart hend vend ink)))))
-
 (defun paint-mask-tile (mask ink)
   (let* ((hpos (edge *hpos*))
 	 (vpos (edge *vpos*))
@@ -419,6 +412,73 @@
 	   (unless (null mask)
 	     (paint-mask-in-pixels mask ink))))
        (array-dimension mask 1) (array-dimension mask 0))))
+
+;;; A subclass of FRAMEBUFFER-PORT can have a method on PAINT-MASK, which must be
+;;; called for each glyph.  Otherwise, the glyphs of a text are painted
+;;; together, which gives the same pixels.
+
+(defparameter *own-mask-method*
+  (find-method #'clim3-ext:paint-mask '()
+	       (list (find-class 'framebuffer-port) (find-class t) (find-class t))))
+
+;;; Return true if METHOD can be called for a port with the class precedence
+;;; list PRECEDENCE-LIST, instead of the method above or around it.
+(defun overriding-method-p (method precedence-list)
+  (let* ((specializer (first (sb-mop:method-specializers method)))
+	 (class (if (typep specializer 'class)
+		    specializer
+		    (class-of (sb-mop:eql-specializer-object specializer))))
+	 (position (position class precedence-list)))
+    (and (not (eq method *own-mask-method*))
+	 (not (null position))
+	 (or (not (null (method-qualifiers method)))
+	     (<= position (position (find-class 'framebuffer-port)
+				    precedence-list))))))
+
+;;; Maps a class of ports to a CONS of its class precedence list and of true if
+;;; the glyphs can be painted together.
+(defvar *joint-glyphs* (make-hash-table :test #'eq :synchronized t))
+
+(defun glyphs-together-p (port)
+  (let* ((class (class-of port))
+	 (precedence-list (sb-mop:class-precedence-list class))
+	 (entry (gethash class *joint-glyphs*)))
+    (if (and (not (null entry)) (eq (car entry) precedence-list))
+	(cdr entry)
+	(let ((together-p
+		(notany (lambda (method)
+			  (overriding-method-p method precedence-list))
+			(sb-mop:generic-function-methods
+			 #'clim3-ext:paint-mask))))
+	  (setf (gethash class *joint-glyphs*)
+		(cons precedence-list together-p))
+	  together-p))))
+
+(defclass mask-watcher () ())
+
+(defmethod sb-mop:update-dependent
+    (generic-function (dependent mask-watcher) &rest arguments)
+  (declare (ignore generic-function arguments))
+  (clrhash *joint-glyphs*))
+
+(defvar *mask-watcher*
+  (let ((watcher (make-instance 'mask-watcher)))
+    (sb-mop:add-dependent #'clim3-ext:paint-mask watcher)
+    watcher))
+
+(defmethod clim3-fonts:paint-glyphs ((port framebuffer-port) font text ink)
+  (if (or (typep ink 'clim3:tile)
+	  (not (glyphs-together-p port)))
+      (call-next-method)
+      (with-damaged-region (hstart vstart hend vend)
+	(let ((run (clim3-fonts:glyph-run font text)))
+	  (count-work counters-masks-painted
+		      (paint-masks *pixel-array*
+				   (clim3-fonts:run-masks run)
+				   (clim3-fonts:run-lefts run)
+				   (clim3-fonts:run-tops run)
+				   *hpos* *vpos* hstart vstart hend vend
+				   ink))))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;

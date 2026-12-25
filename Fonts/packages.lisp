@@ -22,7 +22,7 @@
            #:run-lefts
            #:run-tops
            #:run-width
-           #:paint-run
+           #:paint-glyphs
            #:text-positions
            #:text-width
            #:text-ink-extents

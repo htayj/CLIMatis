@@ -753,8 +753,10 @@
 				:element-type 'double-float)))
 	(dotimes (i (array-total-size mask) result)
 	  (setf (row-major-aref result i)
-		(max 0d0 (min 1d0 (coerce (row-major-aref mask i)
-					  'double-float))))))))
+		(let ((opacity (coerce (row-major-aref mask i) 'double-float)))
+		  (cond ((>= opacity 1d0) 1d0)
+			((> opacity 0d0) opacity)
+			(t 0d0))))))))
 
 (defun make-run (font string)
   (let ((masks '()) (lefts '()) (tops '()) (width 0))
