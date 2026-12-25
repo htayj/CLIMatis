@@ -9,8 +9,6 @@
 ;;; a reader of the document does not need are left out, because the document
 ;;; says what the characters and the widths are.
 
-(deftype octets () '(simple-array (unsigned-byte 8) (*)))
-
 (defun make-octets (size)
   (make-array size :element-type '(unsigned-byte 8) :initial-element 0))
 

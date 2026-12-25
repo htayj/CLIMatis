@@ -173,7 +173,8 @@
 ;;; TO-TYPE.  OBJECT and DESTINATION are bound to the objects of the two
 ;;; presentations.  Everything else is as for DEFINE-TRANSLATOR, except that
 ;;; the additional options are DESTINATION-TESTER, FEEDBACK, and
-;;; DROP-DOCUMENTATION, and that there is no option MENU.  BODY is evaluated while the pointer moves.
+;;; DROP-DOCUMENTATION, and that there is no option MENU.  BODY is evaluated
+;;; while the pointer moves.
 (defmacro clim3:define-drag-translator
     (name (from-type destination-type to-type) (&rest options)
      (object destination) &body body)

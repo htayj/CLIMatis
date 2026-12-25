@@ -93,6 +93,7 @@
 	 ;; Very short dashes could be rounded to 0.
 	 (emit-stroke port path ink
 		      (clim3-rendering:visible-line-style line-style)))))
+
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
 ;;; Shading paths.
