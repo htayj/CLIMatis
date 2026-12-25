@@ -506,7 +506,8 @@ application makes an update impossible, return NIL."
                                          :initial-element 0d0))
          (zone (clim3:masked clim3:+red+ opacities)))
     (values (clim3:wrap zone)
-            (list (change (setf (aref opacities 3 4) 1d0))))))
+            (list (change (setf (aref opacities 3 4) 1d0)
+                          (clim3-ext:note-changed zone))))))
 
 (define-reviewed-program :pixels-of-an-image
   (let ((zone (clim3:image (pixel-square 10 #xffff0000))))
