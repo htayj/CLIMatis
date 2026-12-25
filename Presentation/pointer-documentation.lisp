@@ -10,6 +10,8 @@
    ;; The gestures that are left for that zone, or for the blank area.
    ;; See PRESS-GESTURES.
    (%gestures :initform (clim3-ext:press-gestures) :accessor gestures)
+   ;; While something is dragged, a string that says what a drop would do.
+   (%drop-text :initform nil :accessor drop-text)
    ;; What the documentation was computed from, and the documentation that
    ;; the application has been told about.
    (%key :initform '() :accessor key)
@@ -66,14 +68,39 @@
 	     (document-object gem (clim3:presentation-label presentation)
 			      stream)))
 	  (t
-	   (destructuring-bind (object label)
-	       (translate translator gem
-			  (clim3:presentation-label presentation) context)
-	     (with-output-to-string (stream)
-	       ;; A command says what it does.
-	       (unless (typep label 'clim3:command-type)
-		 (write-string "Use " stream))
-	       (document-object object label stream)))))))
+	   (apply #'document-result
+		  (translate translator gem
+			     (clim3:presentation-label presentation)
+			     context))))))
+
+;;; Return what to say about supplying OBJECT.  A command says what it does.
+(defun document-result (object label)
+  (with-output-to-string (stream)
+    (unless (typep label 'clim3:command-type)
+      (write-string "Use " stream))
+    (document-object object label stream)))
+
+;;; Return what to say about dropping GEM onto PRESENTATION, which can be NIL.
+;;; The other arguments are the values of FIND-DROP.
+(defun document-drop (gem gem-label
+		      presentation translator context object label)
+  (declare (ignore context))
+  (if (null presentation)
+      (with-output-to-string (stream)
+	(write-string "Nothing accepts " stream)
+	(document-object gem gem-label stream)
+	(write-string " here" stream))
+      (let ((documentation (drop-documentation translator)))
+	(cond ((stringp documentation)
+	       documentation)
+	      ((not (null documentation))
+	       (with-output-to-string (stream)
+		 (funcall documentation
+			  gem (clim3:gem presentation) stream)))
+	      ((action-p translator)
+	       (default-choice-name (clim3:translator-name translator)))
+	      (t
+	       (document-result object label))))))
 
 ;;; Return a list with an element (NAME TRANSLATOR . CONTEXT) for each
 ;;; gesture in GESTURES that does something, where the translator is the
@@ -132,8 +159,11 @@
 					     translator presentation context)))
 		      (car best))))
 
-(defun compute-documentation (presentation applicable gestures)
-  (cond ((compute-entries presentation applicable gestures))
+(defun compute-documentation (presentation applicable gestures
+			      &optional drop-text)
+  (cond ((not (null drop-text))
+	 drop-text)
+	((compute-entries presentation applicable gestures))
 	((null clim3-ext:*input-context*)
 	 '())
 	(t
@@ -143,13 +173,14 @@
 ;;; gesture that does something to the highlighted presentation, or to the
 ;;; blank area if none is highlighted.  If there is no such gesture,
 ;;; return the prompt of the innermost request, which is a string or NIL.
+;;; While a presentation is dragged, return a string about the drop.
 (defun clim3:pointer-documentation ()
   (let* ((state (pointer-state))
 	 (presentation (current-presentation state))
 	 (gestures (gestures state)))
     (compute-documentation presentation
 			   (applicable-now presentation gestures)
-			   gestures)))
+			   gestures (drop-text state))))
 
 ;;; This function is called when what POINTER-DOCUMENTATION returns is
 ;;; no longer the same.  It can modify the zones.
@@ -170,7 +201,7 @@
 	   (gestures (gestures state))
 	   (applicable (applicable-now presentation gestures))
 	   (key (list* application view (first clim3-ext:*input-context*)
-		       presentation
+		       (drop-text state) presentation
 		       (if (null presentation) nil (clim3:gem presentation))
 		       (length gestures)
 		       (append (mapcar #'car gestures)
@@ -180,7 +211,7 @@
       (unless (and (= (length key) (length (key state)))
 		   (every #'eql key (key state)))
 	(let ((entries (compute-documentation
-			presentation applicable gestures))
+			presentation applicable gestures (drop-text state)))
 	      (same-view-p (and (eq application (first (key state)))
 				(eq view (second (key state))))))
 	  (setf (key state) key)
@@ -201,6 +232,13 @@
       (setf (pointed-zone state) zone)
       (setf (gestures state) gestures))
     (when (or (not (null zones)) (null (pointed-zone state)))
+      (update-documentation state))))
+
+;;; TEXT is NIL when nothing is dragged any more.
+(defun note-drop-text (text)
+  (let ((state (pointer-state)))
+    (unless (equal text (drop-text state))
+      (setf (drop-text state) text)
       (update-documentation state))))
 
 (defun forget-pointed-zone (state)

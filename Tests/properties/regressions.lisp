@@ -1874,3 +1874,8 @@
   dragging.agrees-with-reference
   ((3 3) (0 0) (0 0) (0 0)) () ((integer creature clim3:command 0 t probe-none)) ()
   (0 :inner) ((:move (1 :outer))) :escape)
+
+(define-regression dragging.agrees-with-reference.onto-the-container
+  dragging.agrees-with-reference
+  ((0 0) (0 0) (0 0) (0 0)) () ((t t clim3:command 0 t probe-none)) ()
+  (2 :inner) ((:move (2 :outer))) :release)

@@ -2014,3 +2014,9 @@
   (lambda (drag presentation)
     (when (null (clim3-presentation::target drag))
       (call-original drag presentation))))
+
+(define-planted-defect dragging.text-of-the-drop-stays
+    (:suite :clim3.properties.dragging :function clim3-presentation::note-drop-text)
+  (lambda (text)
+    (unless (null text)
+      (call-original text))))

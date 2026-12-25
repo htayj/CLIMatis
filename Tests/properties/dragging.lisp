@@ -26,6 +26,9 @@
       :name name :from-type from :destination-type destination :to-type to
       :priority priority :tester (constantly tester)
       :action (eq result :action)
+      :drop-documentation (lambda (object destination stream)
+                            (declare (ignore object))
+                            (format stream "Drop ~D ~A" name destination))
       :function (lambda (object destination)
                   (declare (ignore object destination))
                   (push name *bodies-run*)
@@ -135,7 +138,16 @@
                  (check-target ()
                    (holds (= (length (clim3-ext:layers root)) (if started-p 1 0)))
                    (when started-p
-                     (holds (equal *highlighted* (last (drop))))))
+                     (holds (equal *highlighted* (last (drop))))
+                     (holds (equal (clim3:pointer-documentation)
+                                   (let ((name (second (drop))))
+                                     (if name
+                                         (format nil "Drop ~D ~A" name
+                                                 (clim3:gem (third (drop))))
+                                         (format nil "Nothing accepts ~A here"
+                                                 (multiple-value-call
+                                                     #'clim3:present-to-string
+                                                   (gem-and-label source)))))))))
                  (expect (index result name)
                    (if (eq result :action)
                        (push name actions)
@@ -210,6 +222,8 @@
                                                     (nth name clicks)))))
                            *bodies-run*)))
             (holds (null (clim3-ext:layers root)))
+            (holds (null (clim3-presentation::drop-text
+                          (clim3-presentation::pointer-state))))
             (unless (and drag-p (eq end :close))
               ;; An answer to the press leaves the button down.
               (clim3-framebuffer:handle-button-release entry 1 0)
@@ -231,3 +245,17 @@
                                      zone clim3-ext:*input-context*)
                                     (clim3-ext:press-gestures))
                                    :key #'first)))))))
+
+;;; Without documentation of its own, a drop says what it supplies.
+(5am:test (dragging.default-documentation-of-a-drop
+           :suite :clim3.properties.dragging)
+  (flet ((document (&rest options)
+           (clim3-presentation::document-drop
+            5 (clim3:ptype 'integer) (make-instance 'gem-area :gem 6 :type 'integer)
+            (apply #'make-instance 'clim3:drag-translator
+                   :name 'add-numbers :from-type 'integer :destination-type 'integer
+                   :to-type 'integer :function #'+ options)
+            nil 11 (clim3:ptype 'integer))))
+    (5am:is (equal "Use 11" (document)))
+    (5am:is (equal "add-numbers" (document :action t)))
+    (5am:is (equal "Add them" (document :drop-documentation "Add them")))))

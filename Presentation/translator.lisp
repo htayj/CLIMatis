@@ -160,7 +160,10 @@
    (%destination-tester :initform (constantly t) :initarg :destination-tester
 			:reader destination-tester)
    ;; A function that returns a zone for the object that is dragged, or NIL.
-   (%feedback :initform nil :initarg :feedback :reader feedback)))
+   (%feedback :initform nil :initarg :feedback :reader feedback)
+   ;; A string, or a function of both objects and a stream, or NIL.
+   (%drop-documentation :initform nil :initarg :drop-documentation
+			:reader drop-documentation)))
 
 ;;; Choosing from a menu does not say what the destination is.
 (defmethod clim3:translator-menu-p ((translator clim3:drag-translator))
@@ -169,8 +172,8 @@
 ;;; Define a translator NAME from FROM-TYPE, dragged onto DESTINATION-TYPE, to
 ;;; TO-TYPE.  OBJECT and DESTINATION are bound to the objects of the two
 ;;; presentations.  Everything else is as for DEFINE-TRANSLATOR, except that
-;;; the additional options are DESTINATION-TESTER and FEEDBACK, and that
-;;; there is no option MENU.  BODY is evaluated while the pointer moves.
+;;; the additional options are DESTINATION-TESTER, FEEDBACK, and
+;;; DROP-DOCUMENTATION, and that there is no option MENU.  BODY is evaluated while the pointer moves.
 (defmacro clim3:define-drag-translator
     (name (from-type destination-type to-type) (&rest options)
      (object destination) &body body)

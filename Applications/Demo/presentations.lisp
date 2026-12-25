@@ -178,6 +178,9 @@
 (clim3:define-drag-translator drag-person (person department clim3:command)
     (:documentation (lambda (person stream)
 		      (format stream "drag ~a to a department" (name person)))
+     :drop-documentation (lambda (person department stream)
+			   (format stream "Move ~a to ~a"
+				   (name person) (name department)))
      :destination-tester (lambda (person department)
 			   (not (member person (members department)))))
     (person department)

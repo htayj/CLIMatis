@@ -163,12 +163,14 @@
   (run-script
    'clim3-demo-presentations:presentations
    `(,@(drag-person-events "Ada" "Workshop")
+     ,(check-text "Move Ada to Workshop")
      (:snapshot "dragging")
      (:release 1)
      (:snapshot "dropped")
      ,(check-text "Ada now works in Workshop.")
      ;; Nothing accepts Emil here.
      ,@(drag-person-events "Emil" nil)
+     ,(check-text "Nothing accepts Emil here")
      (:snapshot "dragging-nowhere")
      (:release 1)
      ,(check-text "Ada now works in Workshop.")

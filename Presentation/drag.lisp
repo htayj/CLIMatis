@@ -144,10 +144,18 @@
 (defun follow-drag (drag hpos vpos)
   (unless (null (floating drag))
     (clim3-ext:move-floating (floating drag) (feedback-anchor hpos vpos)))
-  (change-target drag (find-drop drag hpos vpos)))
+  (let ((drop (multiple-value-list (find-drop drag hpos vpos))))
+    (destructuring-bind (presentation &optional translator context object label)
+	drop
+      (unless (null (layer drag))
+	(change-target drag presentation))
+      (note-drop-text (document-drop (clim3:gem drag) (label drag)
+				     presentation translator context
+				     object label)))))
 
 (defun finish-drag (drag hpos vpos)
   (change-target drag nil)
+  (note-drop-text nil)
   (unless (null (layer drag))
     (clim3-ext:remove-layer (root drag) (shiftf (layer drag) nil)))
   (unless (null hpos)
@@ -163,7 +171,8 @@
 			(event-gesture (event drag) translator)))))))
 
 ;;; The root can only have a layer if it is a window.  Otherwise there is
-;;; nothing that follows the pointer.
+;;; nothing that follows the pointer, and the port still highlights what the
+;;; pointer is on, so the drag does not.
 (defun start-dragging (drag hpos vpos)
   (let ((drags (drags-for-press drag))
 	(root (root drag)))
@@ -177,11 +186,17 @@
 				      :anchor (feedback-anchor hpos vpos)))
 	  (clim3-ext:add-layer root layer)
 	  (setf (layer drag) layer)))
-      (clim3:track-pointer (or (layer drag) (source drag))
-	:relative-to root
-	:motion (lambda (hpos vpos) (follow-drag drag hpos vpos))
-	:end (lambda (hpos vpos) (finish-drag drag hpos vpos)))
-      (follow-drag drag hpos vpos))))
+      (let ((zone (or (layer drag) (source drag)))
+	    (port (clim3-ext:client root)))
+	(clim3:track-pointer zone
+	  :relative-to root
+	  :motion (lambda (hpos vpos) (follow-drag drag hpos vpos))
+	  :end (lambda (hpos vpos) (finish-drag drag hpos vpos)))
+	;; What is behind the layer is not highlighted by the port any more.
+	;; Zones are told about that, and they can end the drag.
+	(clim3-ext:refresh-pointer port)
+	(when (eq (clim3:captured-zone port) zone)
+	  (follow-drag drag hpos vpos))))))
 
 (defun far-enough-p (drag hpos vpos)
   (destructuring-bind (start-hpos . start-vpos) (start drag)
