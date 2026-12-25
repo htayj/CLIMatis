@@ -281,7 +281,10 @@
     (layout-visible-zones zone width height)
     (call-looking-at-zones
      (lambda ()
+       ;; A mark tells that something is different, so there is no need to
+       ;; compare before the new skeleton has been made.
        (cond ((or (null skeleton)
+		  (changed-p zone)
 		  (not (visible-hierarchy-unchanged-p
 			skeleton zone 0 0
 			(clim3:width zone) (clim3:height zone))))

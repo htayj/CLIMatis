@@ -201,24 +201,30 @@
 ;;; does not hear about, so that a window without marks can have changed.
 ;;; This takes a while, so it is not done before nothing is marked for the
 ;;; first time.
+;;;
+;;; Most nodes already have the right answer.  They are not written to,
+;;; because the garbage collector looks at everything that was modified.
 (defun find-zones-to-ask (skeleton)
-  (let ((zone (skeleton-zone skeleton)))
+  (let ((zone (skeleton-zone skeleton))
+	(asked-children '()))
     (multiple-value-bind (noted-p connected-p)
 	(if (typep zone 'clim3-ext:compound-mixin)
 	    (children-noted-p zone)
 	    (values t t))
-      (setf (skeleton-asked-p skeleton)
-	    (not (and noted-p (clim3-ext:changes-noted-p zone))))
-      (and connected-p
-	   (typep zone 'clim3-ext:update-mixin)
-	   (every #'find-zones-to-ask (skeleton-children skeleton))
-	   (progn
-	     (setf (skeleton-asked-children skeleton)
-		   (remove-if-not (lambda (child)
-				    (or (skeleton-asked-p child)
-					(skeleton-asked-children child)))
-				  (skeleton-children skeleton)))
-	     t)))))
+      (let ((asked-p (not (and noted-p (clim3-ext:changes-noted-p zone)))))
+	(unless (eq asked-p (skeleton-asked-p skeleton))
+	  (setf (skeleton-asked-p skeleton) asked-p)))
+      (when (and connected-p (typep zone 'clim3-ext:update-mixin))
+	(dolist (child (skeleton-children skeleton))
+	  (unless (find-zones-to-ask child)
+	    (return-from find-zones-to-ask nil))
+	  (when (or (skeleton-asked-p child)
+		    (not (null (skeleton-asked-children child))))
+	    (push child asked-children)))
+	(unless (and (null asked-children)
+		     (null (skeleton-asked-children skeleton)))
+	  (setf (skeleton-asked-children skeleton) (nreverse asked-children)))
+	t))))
 
 ;;; The parameters HMIN, VMIN, HMAX, and VMAX are in the coordinate
 ;;; system of ZONE, and they are inside ZONE.  This function is called in
