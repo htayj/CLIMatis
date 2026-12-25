@@ -1058,6 +1058,43 @@
   (lambda (output)
     (clim3-sdl::frame-pending-p output)))
 
+(define-planted-defect buffers.half-a-spare-is-enough
+    (:suite :clim3.properties.buffers :function clim3-sdl::copy-stale-pixels)
+  (lambda (output buffer contents)
+    (call-original output buffer contents)
+    (setf (clim3-sdl::stale-region buffer) '())))
+
+(define-planted-defect buffers.damage-during-the-preparation-is-lost
+    (:suite :clim3.properties.buffers :function clim3-sdl::copy-stale-pixels)
+  (lambda (output buffer contents)
+    (call-original output buffer contents)
+    (setf (clim3-sdl::stale-region buffer)
+          (last (clim3-sdl::stale-region buffer)))))
+
+(define-planted-defect buffers.spares-are-not-prepared
+    (:suite :clim3.properties.buffers
+     :method (clim3-sdl::prepare (clim3-sdl::buffered-output)))
+  (lambda (output)
+    (declare (ignore output))
+    nil))
+
+(define-planted-defect buffers.hidden-windows-keep-an-allocation
+    (:suite :clim3.properties.buffers :function clim3-sdl::free-old-buffers)
+  (lambda (output)
+    (let ((allocation (shiftf (clim3-sdl::allocation output) nil)))
+      (call-original output)
+      (setf (clim3-sdl::allocation output) allocation))))
+
+(define-planted-defect buffers.the-shown-buffer-is-prepared
+    (:suite :clim3.properties.buffers :function clim3-sdl::writable-buffers)
+  (lambda (output width height &optional kept)
+    (append (call-original output width height kept)
+            (remove-if-not (lambda (buffer)
+                             (and (clim3-sdl::busy-p buffer)
+                                  (clim3-sdl::buffer-size-p buffer width height)
+                                  (clim3-sdl::stale-region buffer)))
+                           (clim3-sdl::buffers output)))))
+
 (define-planted-defect pdf.words-have-the-width-on-another-port
     (:suite :clim3.properties.pdf :function clim3-fonts:font-metrics)
   (let ((table (make-hash-table :test #'equalp)))

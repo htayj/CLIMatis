@@ -924,6 +924,27 @@
   buffers.last-pixels-win
   ((:present 0 0) (:frame) (:present 0 0) (:frame) (:present 0 0)))
 
+;;; A window of 4 by 3 pixels, and 5 pixels in each step.
+(define-regression buffers.last-pixels-win.half-prepared
+  buffers.last-pixels-win
+  ((:present 0 0) (:frame) (:present 0 0) (:prepare 3) (:frame) (:prepare 5)
+   (:change 0 0 1 1) (:frame) (:prepare 1) (:change 3 2 1 1) (:frame)))
+
+(define-regression buffers.last-pixels-win.changed-while-preparing
+  buffers.last-pixels-win
+  ((:present 0 0) (:prepare 9) (:change 0 0 1 1) (:frame) (:prepare 1)
+   (:change 3 0 1 1) (:frame) (:prepare 1) (:change 0 2 1 1) (:frame) (:prepare 2)
+   (:change 2 1 1 1) (:release 1) (:frame) (:prepare 1) (:change 1 1 1 1) (:frame)))
+
+(define-regression buffers.last-pixels-win.hidden-while-allocating
+  buffers.last-pixels-win
+  ((:present 0 0) (:prepare 2) (:hide) (:notice) (:prepare 2) (:show) (:prepare 1)
+   (:resize 6 6)))
+
+(define-regression buffers.a-change-of-a-prepared-window-is-cheap.two-are-kept
+  buffers.a-change-of-a-prepared-window-is-cheap
+  () ((0 0 1 1 t) (3 2 1 1 t) (1 1 1 1 nil)))
+
 (define-regression buffers.last-pixels-win.no-frame-yet
   buffers.last-pixels-win
   ((:present 0 0) (:present 0 0)))
