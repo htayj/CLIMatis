@@ -1911,6 +1911,18 @@
     (declare (ignore font mark edges ink))
     (values advance 0)))
 
+(define-planted-defect fallback.answers-can-fill-the-memory
+    (:suite :clim3.properties.fallback :function clim3-fonts::read-answer)
+  (lambda (stream end)
+    (let ((clim3-fonts::*maximum-answer* (expt 2 27)))
+      (call-original stream end))))
+
+(define-planted-defect fallback.only-the-start-of-an-answer-is-read
+    (:suite :clim3.properties.fallback :function clim3-fonts::read-answer)
+  (lambda (stream end)
+    (let ((answer (call-original stream end)))
+      (subseq answer 0 (min 65536 (length answer))))))
+
 (define-planted-defect fallback.fontconfig-has-all-the-time
     (:suite :clim3.properties.fallback :function clim3-fonts::short-wait)
   (constantly 10))
