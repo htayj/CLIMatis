@@ -188,7 +188,7 @@
 	 (display-noted-p class))))
 
 (defmethod clim3-ext:changes-noted-p :around (zone)
-  (and (typep zone 'clim3-ext:update-mixin)
+  (and (has-marks-p zone)
        (call-next-method)))
 
 ;;; Declare that the methods that exist now for the classes with the names
@@ -262,7 +262,7 @@
 	(connected-p t))
     (clim3-ext:map-over-children
      (lambda (child)
-       (unless (and (typep child 'clim3-ext:update-mixin)
+       (unless (and (has-marks-p child)
 		    (eq (clim3-ext:parent child) zone))
 	 (setf connected-p nil))
        (when (and noted-p (not (clim3-ext:child-noted-p child)))

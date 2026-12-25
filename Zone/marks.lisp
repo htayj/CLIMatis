@@ -47,10 +47,23 @@
       (mark parent marks))))
 
 ;;; A zone that is not a standard zone has no marks.
-(defun unmark (zone marks)
-  (when (and (typep zone 'clim3-ext:update-mixin)
-	     (marked-p zone marks))
-    (setf (marked-p zone marks) nil)))
+;;; This and the next one are called for each zone in a window.  A method
+;;; for the class is found in much less time than TYPEP takes.
+(defgeneric unmark (zone marks)
+  (:method (zone marks)
+    (declare (ignore zone marks))
+    nil)
+  (:method ((zone clim3-ext:update-mixin) marks)
+    (when (marked-p zone marks)
+      (setf (marked-p zone marks) nil))))
+
+;;; Return true if ZONE can be marked, so that others hear of its changes.
+(defgeneric has-marks-p (zone)
+  (:method (zone)
+    (declare (ignore zone))
+    nil)
+  (:method ((zone clim3-ext:update-mixin))
+    t))
 
 ;;; Return true if ZONE or some zone below it is marked.
 (defun changed-p (zone)

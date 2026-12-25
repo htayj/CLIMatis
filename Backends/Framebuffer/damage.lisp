@@ -183,7 +183,7 @@
 ;;; This is called before ZONE is looked at, so that it is marked again if
 ;;; anything changes from then on.
 (defun start-looking-at (zone placed-p)
-  (when (typep zone 'clim3-ext:update-mixin)
+  (when (has-marks-p zone)
     (when (marked-p zone +new-zone+)
       (when (and placed-p (marked-p zone +layout-needed+))
 	(push zone *late-zones*))
@@ -216,7 +216,7 @@
       (let ((asked-p (not (and noted-p (clim3-ext:changes-noted-p zone)))))
 	(unless (eq asked-p (skeleton-asked-p skeleton))
 	  (setf (skeleton-asked-p skeleton) asked-p)))
-      (when (and connected-p (typep zone 'clim3-ext:update-mixin))
+      (when (and connected-p (has-marks-p zone))
 	(dolist (child (skeleton-children skeleton))
 	  (unless (find-zones-to-ask child)
 	    (return-from find-zones-to-ask nil))
