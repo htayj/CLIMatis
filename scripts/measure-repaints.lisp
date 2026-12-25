@@ -15,209 +15,189 @@
 (when (equal (uiop:getenv "CLIM3_MEASURE_STAGE") "build")
   (uiop:quit 0))
 
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;;;
-;;; The time and the memory that each part of a repaint takes.
-
-(defparameter *parts*
-  '((:layout clim3-port:layout-visible-zones)
-    (:skeleton clim3-framebuffer::build-visible-hierarchy
-     clim3-framebuffer::visible-hierarchy-unchanged-p
-     clim3-framebuffer::find-damage)
-    (:painting clim3-framebuffer::paint-visible-area
-     clim3-framebuffer::paint-damage)
-    (:handing-over clim3-framebuffer:present
-     clim3-framebuffer::present-damage)))
-
-;;; Maps the name of a part to a list of microseconds and bytes.
-(defvar *costs* (make-hash-table))
-
-(defvar *inside-p* nil)
-
 (defun microseconds ()
   (multiple-value-bind (seconds nanoseconds)
       (sb-unix:clock-gettime sb-unix:clock-monotonic)
     (+ (* 1000000 seconds) (/ nanoseconds 1000d0))))
 
+(defun milliseconds (microseconds)
+  (/ microseconds 1000))
+
+(defun quantile (fraction list)
+  (let ((sorted (sort (copy-list list) #'<)))
+    (elt sorted (min (1- (length sorted))
+		     (floor (* fraction (length sorted)))))))
+
+(defun median (list)
+  (quantile 1/2 list))
+
+(defun setting (name default)
+  (let ((value (uiop:getenv (format nil "CLIM3_MEASURE_~a" name))))
+    (if (or (null value) (string= value "")) default value)))
+
+(defparameter *seconds-per-case* (parse-integer (setting "SECONDS" "1")))
+
+(defparameter *rate* (parse-integer (setting "RATE" "60")))
+
+(defparameter *wanted* (uiop:split-string (setting "CASES" "") :separator ","))
+
+(defun wanted-p (name)
+  (or (null *wanted*)
+      (some (lambda (wanted) (search wanted name)) *wanted*)))
+
+(load (merge-pathnames "measure-cases.lisp" *load-truename*))
+
+(when (equal (uiop:getenv "CLIM3_MEASURE_STAGE") "list")
+  (format t "~&~{~a~%~}loop-buttons~%loop-40-buttons~%loop-editor~%"
+	  (mapcar #'first *cases*))
+  (uiop:quit 0))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; The time that each part of an update takes.
+
+(defparameter *parts*
+  '((:layout clim3-port:layout-visible-zones)
+    (:skeleton clim3-framebuffer::visible-skeleton
+     clim3-framebuffer::visible-hierarchy-unchanged-p
+     clim3-framebuffer::find-damage)
+    (:painting clim3-framebuffer::paint-visible-area
+     clim3-framebuffer::paint-damage)
+    (:handing-over clim3-framebuffer:present
+     clim3-framebuffer::present-damage)
+    (:pointer clim3-framebuffer::refresh-entry)))
+
+;;; Maps the name of a part to a number of microseconds.
+(defvar *costs* (make-hash-table))
+
+(defvar *inside-p* nil)
+
 (defun call-measured (part function arguments)
   (if *inside-p*
       (apply function arguments)
       (let ((*inside-p* t)
-	    (start (microseconds))
-	    (bytes (sb-ext:get-bytes-consed)))
+	    (start (microseconds)))
 	(multiple-value-prog1 (apply function arguments)
-	  (let ((cost (gethash part *costs* (list 0 0))))
-	    (setf (gethash part *costs*)
-		  (list (+ (first cost) (- (microseconds) start))
-			(+ (second cost)
-			   (- (sb-ext:get-bytes-consed) bytes)))))))))
+	  (incf (gethash part *costs* 0) (- (microseconds) start))))))
 
-(sb-ext:without-package-locks
-  (loop for (part . names) in *parts*
-	do (loop for name in names
-		 do (when (fboundp name)
-		      (let ((part part))
-			(sb-int:encapsulate
-			 name 'measure
-			 (lambda (function &rest arguments)
-			   (call-measured part function arguments))))))))
-
-(defun median (list)
-  (elt (sort (copy-list list) #'<) (floor (length list) 2)))
-
-(defparameter *seconds-per-case* 1)
-
-;;; Call CHANGE with 0, 1, and so on, and update the window each time.  Return
-;;; the medians for each part, and then those for the entire update.
-(defun measure (entry change)
-  (let ((samples '())
-	(names (mapcar #'first *parts*)))
-    (flet ((run (i)
-	     (funcall change i)
-	     (clrhash *costs*)
-	     (let ((start (microseconds))
-		   (bytes (sb-ext:get-bytes-consed)))
-	       (clim3-framebuffer:update-entry entry)
-	       (append (loop for name in names
-			     collect (gethash name *costs* (list 0 0)))
-		       (list (list (- (microseconds) start)
-				   (- (sb-ext:get-bytes-consed) bytes)))))))
-      (sb-ext:gc :full t)
-      (dotimes (i 3)
-	(run i))
-      (loop with end = (+ (microseconds) (* 1000000 *seconds-per-case*))
-	    for i from 3
-	    while (or (< (length samples) 5) (< (microseconds) end))
-	    do (push (run i) samples)))
-    (loop for column from 0 to (length names)
-	  collect (loop for kind in (list #'first #'second)
-			collect (median (loop for sample in samples
-					      collect (funcall kind (elt sample column))))))))
+(defun call-measuring-parts (function)
+  (sb-ext:without-package-locks
+    (flet ((map-over-names (function)
+	     (loop for (part . names) in *parts*
+		   do (loop for name in names
+			    do (when (fboundp name)
+				 (funcall function part name))))))
+      (map-over-names
+       (lambda (part name)
+	 (sb-int:encapsulate name 'measure
+			     (lambda (function &rest arguments)
+			       (call-measured part function arguments)))))
+      (unwind-protect (funcall function)
+	(map-over-names
+	 (lambda (part name)
+	   (declare (ignore part))
+	   (sb-int:unencapsulate name 'measure)))))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
-;;; The cases.  A case is a function that is given a function that shows a
-;;; zone in the window, the zone entry, and the size of the window in units.
-;;; It returns the function that changes something.
+;;; One case.
 
-(defparameter *ink* (clim3:make-color 0 0 0))
-(defparameter *style* (clim3:text-style :free :sans :roman 12))
-(defparameter *words* "The quick brown fox jumps over the lazy dog near the river bank. ")
+(defstruct sample microseconds bytes collection)
 
-(defun on-white (zone)
-  (let ((background (clim3:opaque (clim3:make-color 1 1 1))))
-    (setf (clim3:depth background) 1000)
-    (clim3:pile* zone background)))
+(defun collection-time ()
+  (/ (* 1000000 sb-ext:*gc-real-time*) internal-time-units-per-second))
 
-(defun point-at (entry zone fraction)
-  (let ((hpos (* fraction (clim3:width zone)))
-	(vpos (/ (clim3:height zone) 2)))
-    (loop for parent = (clim3-ext:parent zone)
-	  while (clim3:zone-p parent)
-	  do (incf hpos (clim3:hpos zone))
-	     (incf vpos (clim3:vpos zone))
-	     (setf zone parent))
-    (let ((scale (clim3-framebuffer:window-scale entry)))
-      (clim3-framebuffer:handle-pointer-position
-       entry (floor (* scale hpos)) (floor (* scale vpos))))))
+;;; Call FUNCTION with 3, 4, and so on, for SECONDS seconds and at least five
+;;; times, and return a list of the results.
+(defun repeat-for (seconds function)
+  (loop with end = (+ (microseconds) (* 1000000 seconds))
+	for i from 3
+	while (or (< i 8) (< (microseconds) end))
+	collect (funcall function i)))
 
-(defun pointer-over-buttons (show entry width height)
-  (let* ((buttons (loop repeat (* (floor width 90) (floor height 40))
-			collect (clim3-gadgets:button
-				 (clim3-text:text "Button" *style* *ink*)
-				 (constantly nil)))))
-    (funcall show (on-white (clim3:flow buttons :hspacing 8 :vspacing 8)))
-    (lambda (i)
-      (point-at entry (elt buttons (mod (* i 7) (length buttons))) 1/2))))
+(defun measure (entry change prepare)
+  (flet ((run (i)
+	   (unless (null prepare)
+	     (funcall prepare i))
+	   (let ((start (microseconds))
+		 (bytes (sb-ext:get-bytes-consed))
+		 (collection (collection-time)))
+	     (funcall change i)
+	     (clim3-framebuffer:update-entry entry)
+	     (make-sample :microseconds (- (microseconds) start)
+			  :bytes (- (sb-ext:get-bytes-consed) bytes)
+			  :collection (- (collection-time) collection)))))
+    (dotimes (i 3)
+      (run i))
+    (sb-ext:gc :full t)
+    (let* ((samples '())
+	   (work (clim3-port:call-counting-work
+		  (lambda ()
+		    (setf samples (repeat-for *seconds-per-case* #'run)))
+		  (clim3-framebuffer:port entry)))
+	   (count (length samples)))
+      (values
+       samples
+       (loop for (name amount) on work by #'cddr
+	     collect name
+	     collect (round amount count))
+       (call-measuring-parts
+	(lambda ()
+	  (let ((costs (repeat-for 1/3 (lambda (i)
+				       (clrhash *costs*)
+				       (run i)
+				       (loop for (part) in *parts*
+					     collect (gethash part *costs* 0))))))
+	    (loop for (part) in *parts*
+		  for column from 0
+		  collect part
+		  collect (median (mapcar (lambda (row) (elt row column))
+					  costs))))))))))
 
-(defun new-row-in-the-chat (show entry width height)
-  (declare (ignore entry width height))
-  (let ((demo (make-instance 'clim3-demo-chat:chat)))
-    (loop repeat 500
-	  do (clim3-demo-chat::add-message demo))
-    (funcall show (on-white (clim3-demo::make-zone demo)))
-    (lambda (i)
-      (declare (ignore i))
-      (clim3-demo-chat::add-message demo))))
+(defun print-titles ()
+  (format t "~&~32a ~7@a ~7@a ~7@a ~8@a ~8@a  ~a~%"
+	  "ms" "p50" "p99" "worst" "p99-gc" "KB" "collections: number, mean, worst"))
 
-(defun caret-in-a-page (show entry width height)
-  (declare (ignore entry))
-  (let ((caret (clim3:brick 2 16))
-	(text (with-output-to-string (stream)
-		(loop repeat (floor (* width height) 7500)
-		      do (write-string *words* stream)))))
-    (setf (clim3:hpos caret) 200
-	  (clim3:vpos caret) 200
-	  (clim3:depth caret) -10)
-    (funcall show (on-white
-		   (clim3:pile* (clim3:bboard* caret)
-				(clim3:paragraph text :style *style* :color *ink*))))
-    (lambda (i)
-      (setf (clim3:children caret) (if (evenp i) (clim3:opaque *ink*) nil)))))
-
-(defun dragged-slider (show entry width height)
-  (declare (ignore width))
-  (let ((sliders (loop repeat (floor height 40)
-		       collect (clim3-gadgets:slider :min 0 :max 1000 :value 0))))
-    (funcall show
-	     (on-white
-	      (clim3:vbox (loop for slider in sliders
-				collect (clim3:border
-					 6 (clim3-gadgets:labelled
-					    slider "A label" :side :left))))))
-    (let ((slider (elt sliders 3)))
-      (point-at entry slider 1/2)
-      (clim3-framebuffer:handle-button-press entry 1 0)
-      (lambda (i)
-	(point-at entry slider (/ (+ 40 (mod i 20)) 100))))))
-
-(defun list-scrolled-by-a-line (show entry width height)
-  (declare (ignore entry width height))
-  (let* ((rows (clim3:vbox (loop for i below 1000
-				 collect (clim3:left
-					  (clim3-text:text
-					   (format nil "~d ~a" i *words*)
-					   *style* *ink*)))))
-	 (scroll (clim3:vscroll rows)))
-    (funcall show (on-white (clim3:hbox* scroll (clim3-gadgets:vscrollbar scroll))))
-    (lambda (i)
-      (clim3:scroll-by-units scroll :vertical :line (if (< (mod i 40) 20) 1 -1)))))
-
-(defun rubber-band-over-figures (show entry width height)
-  (declare (ignore entry))
-  (let* ((state (sb-ext:seed-random-state 1))
-	 (figures (loop for i below 1000
-			for x = (random (- width 40) state)
-			for y = (random (- height 40) state)
-			collect (ecase (mod i 3)
-				  (0 (clim3:line x y (+ x 40) (+ y 25)))
-				  (1 (clim3:circle (+ x 15) (+ y 15) 12 :ink *ink*))
-				  (2 (clim3:rectangle x y (+ x 30) (+ y 20)
-						      :filled nil)))))
-	 (overlay (clim3:bboard '())))
-    (setf (clim3:depth overlay) -10)
-    (funcall show (on-white (clim3:pile* overlay (clim3:bboard figures))))
-    (lambda (i)
-      (setf (clim3:children overlay)
-	    (list (clim3:rectangle 100 100 (+ 250 (mod (* 5 i) 100))
-				   (+ 200 (mod (* 3 i) 100)) :filled nil))))))
-
-(defparameter *cases*
-  '(pointer-over-buttons new-row-in-the-chat caret-in-a-page dragged-slider
-    list-scrolled-by-a-line rubber-band-over-figures))
+;;; The column P99-GC has the updates without a garbage collection.
+(defun print-case (name samples work parts)
+  (let* ((times (mapcar #'sample-microseconds samples))
+	 (collections (remove 0 (mapcar #'sample-collection samples)))
+	 (others (loop for sample in samples
+		       when (zerop (sample-collection sample))
+			 collect (sample-microseconds sample))))
+    (format t "~&~32a ~7,2f ~7,2f ~7,2f ~8,2f ~8d  ~d in ~d~@[, ~{~,1f, ~,1f~}~]~%"
+	    name
+	    (milliseconds (median times))
+	    (milliseconds (quantile 99/100 times))
+	    (milliseconds (reduce #'max times))
+	    (if (null others) 0 (milliseconds (quantile 99/100 others)))
+	    (round (median (mapcar #'sample-bytes samples)) 1024)
+	    (length collections) (length samples)
+	    (if (null collections)
+		nil
+		(list (milliseconds (/ (reduce #'+ collections)
+				       (length collections)))
+		      (milliseconds (reduce #'max collections)))))
+    (format t "    ~{~(~a~) ~,2f~^, ~}~%"
+	    (loop for (part cost) on parts by #'cddr
+		  collect part
+		  collect (milliseconds cost)))
+    (format t "    ~{~(~a~) ~d~^, ~}~%" work)
+    (finish-output)))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
 ;;; The windows.
 
-(defun set-display-scale (scale)
+(defun set-display (scale)
   (let ((output (string-trim '(#\Newline)
 			     (uiop:run-program
 			      "swaymsg -t get_outputs -r | jq -r '.[0].name'"
 			      :output :string))))
-    (uiop:run-program (list "swaymsg" "-q" "output" output
-			    "resolution" (if (= scale 2) "5120x2880" "5120x1440")
-			    "scale" (princ-to-string scale)))))
+    (uiop:run-program
+     (list "swaymsg" "-q" "--" "output" output "mode" "--custom"
+	   (format nil "~a@~dHz" (if (= scale 2) "5120x2880" "5120x1440") *rate*)
+	   "scale" (princ-to-string scale)))))
 
 (defun settle (port entry width height scale)
   (loop repeat 200
@@ -225,45 +205,63 @@
 		   (= (* scale width) (clim3-framebuffer:width entry))
 		   (= (* scale height) (clim3-framebuffer:height entry)))
 	do (clim3-framebuffer:request-window-size port entry width height)
-	   (clim3:process-events port :timeout 1/20)
-	finally (format t "~&The window is ~d by ~d at the scale ~a.~%"
-			(clim3-framebuffer:width entry)
-			(clim3-framebuffer:height entry)
-			(clim3-framebuffer:window-scale entry))))
+	   (clim3:process-events port :timeout 1/20)))
 
-(defun print-row (name costs)
-  (format t "~&~26a~{ ~{~9,2f ~7d~}~}~%" (string-downcase name)
-	  (loop for (microseconds bytes) in costs
-		collect (list (/ microseconds 1000) (round bytes 1024))))
-  (finish-output))
+(defun load-average ()
+  (first (uiop:split-string (uiop:read-file-line "/proc/loadavg"))))
 
-(defun measure-every-case ()
-  (dolist (scale '(1 2))
-    (set-display-scale scale)
-    (loop for (width height) in (if (= scale 2)
-				    '((900 640) (2560 1440))
-				    '((900 640) (2560 1440) (5120 1440)))
-	  do (let* ((port (clim3:make-port :sdl))
-		    (root (clim3:wrap (clim3:brick width height)))
-		    (clim3:*port* port))
-	       (clim3:connect root port)
-	       (let ((entry (clim3-framebuffer:find-zone-entry port root)))
-		 (flet ((show (zone)
-			  (setf (clim3:children root) zone)
-			  (clim3-framebuffer:update-entry entry)))
-		   (settle port entry width height scale)
-		   (format t "~26a~{ ~17@a~}~%" "ms and KB"
-			   (append (mapcar #'first *parts*) '(:total)))
-		   (dolist (case *cases*)
-		     (print-row case
-				(measure entry (funcall case #'show entry width height)))
-		     (clim3-framebuffer:handle-button-release entry 1 0))))
-	       (clim3:disconnect root port)
-	       (clim3:destroy-port port)))))
+(defun call-with-window (function width height scale)
+  (set-display scale)
+  (let* ((port (clim3:make-port :sdl))
+	 (root (clim3:wrap (clim3:brick width height)))
+	 (clim3:*port* port))
+    (clim3:connect root port)
+    (let ((entry (clim3-framebuffer:find-zone-entry port root)))
+      (settle port entry width height scale)
+      (funcall function port root entry))
+    (unless (clim3-ext:destroyed-p port)
+      (clim3:disconnect root port)
+      (clim3:destroy-port port))))
+
+(defun measure-cases (cases width height scale)
+  (call-with-window
+   (lambda (port root entry)
+     (format t "~&~%The window is ~d by ~d at the scale ~a, and the load is ~a.~%"
+	     (clim3-framebuffer:width entry) (clim3-framebuffer:height entry)
+	     (clim3-framebuffer:window-scale entry) (load-average))
+     (print-titles)
+     (loop for (name function) in cases
+	   do (multiple-value-bind (change prepare)
+		  (funcall (find-case function)
+			   (lambda (zone)
+			     (setf (clim3:children root) zone)
+			     (clim3-framebuffer:update-entry entry))
+			   entry width height)
+		(multiple-value-call #'print-case
+		  name (measure entry change prepare)))
+	      (clim3-framebuffer:handle-button-release entry 1 0)
+	      (settle port entry width height scale)))
+   width height scale))
+
+(load (merge-pathnames "measure-loop.lisp" *load-truename*))
+
+(defun small-cases ()
+  (remove-if-not (lambda (case) (member (second case) *small-cases*)) *cases*))
 
 (handler-bind ((error (lambda (condition)
 			(format t "~&~a~%" condition)
 			(sb-debug:print-backtrace :count 30 :stream *standard-output*)
 			(uiop:quit 1))))
-  (measure-every-case))
+  (cond ((equal (setting "SIZES" "no") "yes")
+	 (loop for (width height scale) in '((900 640 1) (2560 1440 1)
+					     (5120 1440 1)
+					     (900 640 2) (2560 1440 2))
+	       do (measure-cases (small-cases) width height scale)))
+	(t
+	 (let ((cases (remove-if-not #'wanted-p *cases* :key #'first)))
+	   (unless (null cases)
+	     (measure-cases cases 5120 1440 1)))
+	 (loop for (name function) in *loop-cases*
+	       do (when (wanted-p name)
+		    (measure-loop name function 5120 1440))))))
 (uiop:quit 0)
