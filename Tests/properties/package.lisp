@@ -71,6 +71,9 @@
     windows
     layers
     menus
+    options
+    presentation-menus
+    dragging
     modal
     text
     outlines

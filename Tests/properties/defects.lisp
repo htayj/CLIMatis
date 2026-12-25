@@ -1924,3 +1924,140 @@
   (lambda (octets)
     (coerce (salza2:compress-data octets 'salza2:zlib-compressor)
             '(simple-array (unsigned-byte 8) (*)))))
+
+(define-planted-defect borders.edges-do-not-share-the-corners
+    (:suite :clim3.properties.borders :function clim3-gadgets::paint-edge-pixels)
+  (lambda (width height thickness upper-left lower-right)
+    (clim3:with-area (0 1 width (- height 1))
+      (call-original width (- height 1) thickness upper-left lower-right))))
+
+(define-planted-defect pdf.edges-are-lit-from-below
+    (:suite :clim3.properties.pdf :function clim3-gadgets::fill-edges)
+  (lambda (width height thickness upper-left lower-right)
+    (call-original width height thickness lower-right upper-left)))
+
+(define-planted-defect pdf.shading-has-the-wrong-direction
+    (:suite :clim3.properties.pdf :function clim3-pdf::shading-name)
+  (lambda (port coordinates colors)
+    (call-original port coordinates (reverse colors))))
+
+(define-planted-defect pdf.bars-are-painted-pixel-by-pixel
+    (:suite :clim3.properties.pdf :function clim3-gadgets-default::shade-bar)
+  (lambda (width height color raised-p vertical-p)
+    (clim3-gadgets-default::paint-bar-pixels width height color raised-p vertical-p)))
+
+(define-planted-defect options.outdated-menu-stays-open
+    (:suite :clim3.properties.options :function clim3-gadgets::offer-stands-p)
+  (lambda (layer)
+    (declare (ignore layer))
+    t))
+
+(define-planted-defect options.any-new-list-closes-the-menu
+    (:suite :clim3.properties.options :function clim3-gadgets::offer-stands-p)
+  (lambda (layer)
+    (eq (clim3-gadgets:items (clim3-gadgets::pane layer))
+        (clim3-gadgets::offered-items layer))))
+
+(define-planted-defect options.selected-item-is-not-lit-up
+    (:suite :clim3.properties.options :function clim3-gadgets::show-current)
+  (lambda (panel entry)
+    (if (null (clim3-gadgets::current panel))
+        nil
+        (call-original panel entry))))
+
+(define-planted-defect options.size-is-the-one-of-the-first-label
+    (:suite :clim3.properties.options :function clim3-sprawl:combine-by-maximum)
+  (lambda (sprawls)
+    (first sprawls)))
+
+(define-planted-defect presentation-menus.disabled-commands-are-left-out
+    (:suite :clim3.properties.presentation-menus
+     :function clim3-ext:presentation-menu-entries)
+  (lambda (&rest arguments)
+    (remove nil (apply #'call-original arguments) :key #'second)))
+
+(define-planted-defect presentation-menus.disabled-commands-can-be-chosen
+    (:suite :clim3.properties.presentation-menus
+     :function clim3-ext:presentation-menu-entries)
+  (lambda (&rest arguments)
+    (loop for (string nil . rest) in (apply #'call-original arguments)
+          collect (list* string t rest))))
+
+(define-planted-defect presentation-menus.entries-for-each-request
+    (:suite :clim3.properties.presentation-menus
+     :function clim3-presentation::entries-for-menu)
+  (lambda (presentation contexts)
+    (remove-if-not #'clim3:translator-menu-p
+                   (clim3:applicable-translators presentation contexts)
+                   :key #'car)))
+
+(define-planted-defect dragging.accepts-itself
+    (:suite :clim3.properties.dragging :function clim3-presentation::presentations-at)
+  (lambda (drag hpos vpos)
+    (let ((presentations (call-original drag hpos vpos))
+          (source (clim3-presentation::source drag)))
+      (if (null presentations) '() (cons source presentations)))))
+
+(define-planted-defect dragging.outer-presentation-first
+    (:suite :clim3.properties.dragging :function clim3-presentation::presentations-at)
+  (lambda (drag hpos vpos)
+    (reverse (call-original drag hpos vpos))))
+
+(define-planted-defect dragging.layer-stays
+    (:suite :clim3.properties.dragging :function clim3-ext:remove-layer)
+  (lambda (window layer)
+    (unless (typep layer 'clim3-presentation::drag-layer)
+      (call-original window layer))))
+
+(define-planted-defect dragging.click-is-forgotten
+    (:suite :clim3.properties.dragging :function clim3-presentation::click-on-source)
+  (lambda (drag)
+    (declare (ignore drag))
+    nil))
+
+(define-planted-defect dragging.target-is-remembered
+    (:suite :clim3.properties.dragging :function clim3-presentation::change-target)
+  (lambda (drag presentation)
+    (when (null (clim3-presentation::target drag))
+      (call-original drag presentation))))
+
+(define-planted-defect dragging.text-of-the-drop-stays
+    (:suite :clim3.properties.dragging :function clim3-presentation::note-drop-text)
+  (lambda (text)
+    (unless (null text)
+      (call-original text))))
+
+(define-planted-defect editors.the-end-of-a-row-is-the-start-of-the-next
+    (:suite :clim3.properties.editors :function clim3-gadgets::at-row-end-p)
+  (lambda (control position)
+    (declare (ignore control position))
+    nil))
+
+(define-planted-defect editors.rows-end-anywhere
+    (:suite :clim3.properties.editors :function clim3-gadgets::find-row-end)
+  (lambda (string positions start limit)
+    (declare (ignore string))
+    (max (1+ start) (1- (clim3-gadgets::count-until positions limit)))))
+
+(define-planted-defect editors.the-topmost-row-is-forgotten
+    (:suite :clim3.properties.editors :function clim3-gadgets::note-topmost-row)
+  (lambda (view)
+    (declare (ignore view))
+    nil))
+
+(define-planted-defect editors.vertical-motion-skips-rows
+    (:suite :clim3.properties.editors :function clim3-gadgets::row-at-distance)
+  (lambda (control line row count)
+    (declare (ignore row))
+    (call-original control line 0 count)))
+
+(define-planted-defect pdf.parts-of-composed-glyphs-are-left-out
+    (:suite :clim3.properties.pdf :function clim3-pdf::component-indices)
+  (lambda (glyf start end)
+    (declare (ignore glyf start end))
+    '()))
+
+(define-planted-defect pdf.subsets-have-the-wrong-glyphs
+    (:suite :clim3.properties.pdf :function clim3-pdf::necessary-glyphs)
+  (lambda (glyf offsets indices)
+    (call-original glyf offsets (rest indices))))

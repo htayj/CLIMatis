@@ -187,10 +187,11 @@ The twenty demos are organized into five groups:\mfigDemoColors[-1.0cm]{}
   and overrides \code{clim3-demo:keystroke-action} to record every
   keystroke.
 \item[Gadgets] (\code{clim3-demo-gadgets:gadgets}) shows toggles, a radio box, a
-check box, sliders, a list box, and a table with a presentation for each row in
+check box, sliders, option panes, a list box, and a table with a presentation for each row in
 a scroller.  A toggle enables and disables the other gadgets.
 \item[Text fields] (\code{clim3-demo-fields:fields}) demonstrates
-  validation, a hidden password and a multiline editor.
+  validation, a hidden password and a multiline editor with optional
+  line wrapping.
 \item[Menus] (\code{clim3-demo-menus:menus}) uses a menu bar, submenus,
   a context menu and confirmation dialogs to manage documents.
 \item[Calculator] (\code{clim3-demo-calculator:calculator}) is a
@@ -200,9 +201,11 @@ a scroller.  A toggle enables and disables the other gadgets.
 \item[Presentations] (\code{clim3-demo-presentations:presentations})
   nests people in departments.  Salary and hours
   are distinct subclasses of \code{integer-type}.  The commands describe
-  an object, set a salary or transfer a person.  Translators handle
-  \code{:select} and \code{:menu} and can supply the first person in a
-  department.  A \code{pointer-documentation-pane} shows the available gestures.
+  an object, set a salary, transfer a person or undo the last transfer.
+  Drag a person to a department to transfer that person.  The gesture
+  \code{:menu} offers applicable translators.  A translator can supply
+  the first person in a department.  A \code{pointer-documentation-pane}
+  shows the available gestures or describes the drop.
 \end{description}
 
 \subsection*{Games}

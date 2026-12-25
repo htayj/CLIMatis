@@ -100,6 +100,25 @@
 ;;; Return NIL if the translator is not applicable.
 (defgeneric translate (translator gem label context))
 
+;;; Return a list of what the function of TRANSLATOR returns for ARGUMENTS and
+;;; its label, or NIL if that is not good for CONTEXT.
+(defun translation (translator context &rest arguments)
+  (let ((to-type (to-type translator))
+	(values (multiple-value-list
+		 (apply (translator-function translator) arguments))))
+    (if (null values)
+	nil
+	(let ((object (first values))
+	      (label (cond ((not (null (rest values)))
+			    (clim3:ptype (second values)))
+			   ((typep to-type 'clim3:universal-type)
+			    (clim3:ptype-of (first values)))
+			   (t to-type))))
+	  (if (clim3-ext:type-matches-p
+	       (clim3:input-context-type context) object label)
+	      (list object label)
+	      nil)))))
+
 (defmethod translate ((translator clim3:translator) gem label context)
   (let ((type (clim3:input-context-type context))
 	(to-type (to-type translator)))
@@ -109,19 +128,7 @@
 	     (funcall (tester translator) gem))
 	(if (action-p translator)
 	    (list gem label)
-	    (let ((values (multiple-value-list
-			   (funcall (translator-function translator) gem))))
-	      (if (null values)
-		  nil
-		  (let ((object (first values))
-			(label (cond ((not (null (rest values)))
-				      (clim3:ptype (second values)))
-				     ((typep to-type 'clim3:universal-type)
-				      (clim3:ptype-of (first values)))
-				     (t to-type))))
-		    (if (clim3-ext:type-matches-p type object label)
-			(list object label)
-			nil)))))
+	    (translation translator context gem))
 	nil)))
 
 ;;; Supply the object itself.
@@ -139,6 +146,79 @@
 
 (clim3-ext:add-translator (make-instance 'identity-translator))
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Class DRAG-TRANSLATOR.
+;;;
+;;; A drag translator says that dragging a presentation of one type onto a
+;;; presentation of another one answers a request.  See the file drag.lisp.
+
+(defclass clim3:drag-translator (clim3:translator)
+  ((%destination-type :initarg :destination-type
+		      :reader destination-designator)
+   ;; Called with both objects.
+   (%destination-tester :initform (constantly t) :initarg :destination-tester
+			:reader destination-tester)
+   ;; A function that returns a zone for the object that is dragged, or NIL.
+   (%feedback :initform nil :initarg :feedback :reader feedback)
+   ;; A string, or a function of both objects and a stream, or NIL.
+   (%drop-documentation :initform nil :initarg :drop-documentation
+			:reader drop-documentation)))
+
+;;; Choosing from a menu does not say what the destination is.
+(defmethod clim3:translator-menu-p ((translator clim3:drag-translator))
+  nil)
+
+;;; Define a translator NAME from FROM-TYPE, dragged onto DESTINATION-TYPE, to
+;;; TO-TYPE.  OBJECT and DESTINATION are bound to the objects of the two
+;;; presentations.  Everything else is as for DEFINE-TRANSLATOR, except that
+;;; the additional options are DESTINATION-TESTER, FEEDBACK, and
+;;; DROP-DOCUMENTATION, and that there is no option MENU.  BODY is evaluated while the pointer moves.
+(defmacro clim3:define-drag-translator
+    (name (from-type destination-type to-type) (&rest options)
+     (object destination) &body body)
+  `(progn
+     (clim3-ext:add-translator
+      (make-instance 'clim3:drag-translator
+	:name ',name
+	:from-type ',from-type
+	:destination-type ',destination-type
+	:to-type ',to-type
+	:function (lambda (,object ,destination)
+		    (declare (ignorable ,object ,destination))
+		    ,@body)
+	,@options))
+     ',name))
+
+;;; A drag can start if there is a request that a drop could answer.  Whether
+;;; something accepts the object is not known before the pointer is there.
+(defmethod translate ((translator clim3:drag-translator) gem label context)
+  (let ((to-type (to-type translator)))
+    (if (and (not (typep label 'clim3:blank-area-type))
+	     (or (typep to-type 'clim3:universal-type)
+		 (clim3:ptype-admits-p (clim3:input-context-type context)
+				       to-type))
+	     (clim3-ext:type-matches-p (from-type translator) gem label)
+	     (funcall (tester translator) gem))
+	(list gem label)
+	nil)))
+
+;;; Return a list of the object to supply to CONTEXT when GEM is dropped onto
+;;; PRESENTATION, and its label.  Return NIL if PRESENTATION does not accept
+;;; GEM.
+(defun translate-drop (translator gem presentation context)
+  (let ((destination (clim3:gem presentation)))
+    (cond ((not (and (clim3-ext:type-matches-p
+		      (clim3:ptype (destination-designator translator))
+		      destination (clim3:presentation-label presentation))
+		     (funcall (destination-tester translator)
+			      gem destination)))
+	   nil)
+	  ((action-p translator)
+	   (list gem (to-type translator)))
+	  (t
+	   (translation translator context gem destination)))))
+
 ;;; GESTURE is T for any gesture, the name of a gesture, or an event.
 (defun translator-matches-p (translator gesture)
   (let ((name (clim3:translator-gesture translator)))
@@ -154,11 +234,15 @@
 ;;; those that were defined first.
 (defun clim3:applicable-translators
     (presentation contexts &optional (gesture t))
+  (applicable-to (clim3:gem presentation)
+		 (clim3:presentation-label presentation)
+		 contexts gesture))
+
+;;; The same for an object and a label that no presentation may have any more.
+(defun applicable-to (gem label contexts gesture)
   (if (null contexts)
       '()
-      (let ((gem (clim3:gem presentation))
-	    (label (clim3:presentation-label presentation))
-	    (translators
+      (let ((translators
 	      ;; REMOVE-IF-NOT can return its argument.
 	      (stable-sort (remove-if-not (lambda (translator)
 					    (translator-matches-p
@@ -170,17 +254,28 @@
 			   when (translate translator gem label context)
 			     collect (cons translator context))))))
 
+;;; Do what TRANSLATOR, which has the option ACTION, is for.
+(defgeneric clim3-ext:perform-translator (translator presentation))
+
+(defmethod clim3-ext:perform-translator
+    ((translator clim3:translator) presentation)
+  (funcall (translator-function translator) (clim3:gem presentation)))
+
 ;;; Do what TRANSLATOR does for PRESENTATION.  This function returns only
-;;; if nothing is supplied.
+;;; if nothing is supplied.  A drag translator needs a destination, so it does
+;;; nothing here.
 (defun clim3:call-translator
     (translator presentation context
      &optional (gesture (clim3:translator-gesture translator)))
   (let ((gem (clim3:gem presentation)))
-    (if (action-p translator)
-	(funcall (translator-function translator) gem)
-	(let ((result (translate translator gem
-				 (clim3:presentation-label presentation)
-				 context)))
-	  (unless (null result)
-	    (supply-to context (first result) (second result) gesture))))
+    (cond ((typep translator 'clim3:drag-translator)
+	   nil)
+	  ((action-p translator)
+	   (clim3-ext:perform-translator translator presentation))
+	  (t
+	   (let ((result (translate translator gem
+				    (clim3:presentation-label presentation)
+				    context)))
+	     (unless (null result)
+	       (supply-to context (first result) (second result) gesture)))))
     nil))

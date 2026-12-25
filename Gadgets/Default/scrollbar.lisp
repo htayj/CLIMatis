@@ -9,22 +9,28 @@
 ;;; the LENGTH is its size in the variable dimension.  ACROSS is a
 ;;; coordinate in the fixed dimension and ALONG is a coordinate in the
 ;;; variable dimension.  The shading is computed for each pixel, so it is
-;;; smooth at every scale.
+;;; smooth at every scale.  A port that does not paint pixels does it itself.
 (defun paint-bar (zone color raised-p vertical-p)
   (let ((width (clim3:width zone))
 	(height (clim3:height zone)))
     (when (long-enough-p (if vertical-p width height)
 			 (if vertical-p height width))
-      (clim3:with-pixels (width height)
-	(paint-bar-pixels width height color raised-p vertical-p)))))
+      (if (clim3-ext:paints-pixels-p clim3:*port*)
+	  (clim3:with-pixels (width height)
+	    (paint-bar-pixels width height color raised-p vertical-p))
+	  (shade-bar width height color raised-p vertical-p)))))
 
 (defun long-enough-p (thickness length)
   (and (>= thickness 3) (>= length (* 3 thickness))))
 
+;;; The opacity of the shading where the distance from the middle of the bar
+;;; is half of its thickness.
+(defparameter *shading-factor* 0.5) ; should be less than (/ (sqrt 2))
+
 (defun paint-bar-pixels (width height color raised-p vertical-p)
   (let* ((thickness (if vertical-p width height))
 	 (length (if vertical-p height width))
-	 (factor 0.5) ; should be less than (/ (sqrt 2))
+	 (factor *shading-factor*)
 	 (half (floor thickness 2))
 	 (red (clim3:red color))
 	 (green (clim3:green color))
@@ -64,6 +70,51 @@
 	    do (loop for along from (- length half) below length
 		     for y = (- (+ along 0.5d0) (- length (/ thickness 2d0)))
 		     do (paint-end-pixel across along x y (not raised-p)))))))
+
+;;; The colors of the shading depend on the sum of the coordinates in the
+;;; ends, and only on the one across the bar between them.
+(defun shade-bar (width height color raised-p vertical-p)
+  (let* ((thickness (if vertical-p width height))
+	 (length (if vertical-p height width))
+	 (radius (/ thickness 2))
+	 (diagonal (/ (sqrt 2d0)))
+	 (ink (if raised-p 1 0)))
+    (labels ((shade (path position start-across start-along end-across end-along
+		     opacity)
+	       (multiple-value-bind (hpos vpos)
+		   (if vertical-p (values 0 position) (values position 0))
+		 (clim3:with-position (hpos vpos)
+		   (multiple-value-call #'clim3-ext:shade-path
+		     clim3:*port* path
+		     (place start-across start-along) (place end-across end-along)
+		     (list (mixed-color color ink opacity)
+			   color
+			   (mixed-color color (- 1 ink) opacity))))))
+	     (place (across along)
+	       (if vertical-p (values across along) (values along across)))
+	     (shade-end (start position)
+	       (let ((near (* radius (- 1 diagonal)))
+		     (far (* radius (+ 1 diagonal))))
+		 (shade (multiple-value-call #'clim3:ellipse-path
+			  (place radius radius) radius radius
+			  :start start :end (+ start pi))
+			position near near far far
+			(/ *shading-factor* diagonal)))))
+      ;; No background is visible where two shadings touch.
+      (clim3:fill-path (clim3:rectangle-path 0 0 width height :radius radius)
+		       color)
+      (shade-end (if vertical-p pi (/ pi 2)) 0)
+      (shade (multiple-value-call #'clim3:rectangle-path
+	       (place 0 radius) (place thickness (- length radius)))
+	     0 0 0 thickness 0 *shading-factor*)
+      (shade-end (if vertical-p 0 (- (/ pi 2))) (- length thickness)))))
+
+;;; Return COLOR with a gray of the lightness LIGHTNESS painted over it.
+(defun mixed-color (color lightness opacity)
+  (flet ((mix (component)
+	   (+ (* opacity lightness) (* (- 1 opacity) component))))
+    (clim3:make-color (mix (clim3:red color)) (mix (clim3:green color))
+		      (mix (clim3:blue color)))))
 
 (defclass bar (clim3:standard-zone
 	       clim3-ext:atomic-mixin)

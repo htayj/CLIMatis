@@ -4,8 +4,8 @@
 ;;;
 ;;; TrueType fonts.
 ;;;
-;;; The file of a font is a part of the document.  A string in the
-;;; document consists of the indices of glyphs in that file.
+;;; A subset of each font that is used is a part of the document.  A string
+;;; in the document consists of the indices of glyphs in that font.
 
 (defclass font ()
   ((%loader :initarg :loader :reader loader)
@@ -17,28 +17,23 @@
 (defun font-pathname (loader)
   (pathname (zpb-ttf::input-stream loader)))
 
+;;; Return the number of the font in a file that can contain several.
+(defun font-number (loader)
+  (or (zpb-ttf::collection-font-index loader) 0))
+
 (defun ensure-font (port loader)
-  (ensure-resource (fonts port) (namestring (font-pathname loader))
+  (ensure-resource (fonts port) (list (namestring (font-pathname loader))
+				      (font-number loader))
 		   (lambda ()
 		     (make-instance 'font
 		       :loader loader
 		       :object (allocate-object (objects port))))))
 
-;;; Compressing a file takes much longer than anything else.  Keys are the
-;;; name of a file and the time when it was written, and a value is a list
-;;; of the size and the compressed contents.
-(defvar *compressed-files* (make-hash-table :test #'equal :synchronized t))
-
-(defun compressed-file (pathname)
-  (let ((key (list (namestring pathname) (file-write-date pathname))))
-    (or (gethash key *compressed-files*)
-	(setf (gethash key *compressed-files*)
-	      (with-open-file (stream pathname
-				      :element-type '(unsigned-byte 8))
-		(let ((octets (make-array (file-length stream)
-					  :element-type '(unsigned-byte 8))))
-		  (read-sequence octets stream)
-		  (list (length octets) (compress octets))))))))
+(defun file-octets (pathname)
+  (with-open-file (stream pathname :element-type '(unsigned-byte 8))
+    (let ((octets (make-octets (file-length stream))))
+      (read-sequence octets stream)
+      octets)))
 
 ;;; Return the width of a glyph in thousandths of the size of the font.
 (defun glyph-width (loader glyph)
@@ -85,56 +80,55 @@
 (defun define-font (port font)
   (let* ((objects (objects port))
 	 (loader (loader font))
-	 (name (font-name loader))
 	 (indices (sort (loop for index being the hash-keys
 				of (characters font)
 			      collect index)
-			#'<)))
+			#'<))
+	 (file (subset-font (file-octets (font-pathname loader)) indices
+			    (font-number loader)))
+	 (name (format nil "~a+~a" (subset-tag file) (font-name loader))))
     (flet ((scaled (value)
 	     (decimal (/ (* 1000 value) (zpb-ttf:units/em loader)))))
-      (destructuring-bind (size compressed)
-	  (compressed-file (font-pathname loader))
-	(let* ((file (add-compressed-stream objects compressed
-					    "/Length1 ~d" size))
-	       (descriptor
-		 (add-object objects
-			     "<< /Type /FontDescriptor /FontName /~a /Flags 4 ~
-			      /FontBBox [~{~a~^ ~}] /ItalicAngle ~a ~
-			      /Ascent ~a /Descent ~a /CapHeight ~3:*~a~2* ~
-			      /StemV 80 /FontFile2 ~d 0 R >>"
-			     name
-			     (map 'list #'scaled (zpb-ttf:bounding-box loader))
-			     (decimal (zpb-ttf:italic-angle loader))
-			     (scaled (zpb-ttf:ascender loader))
-			     (scaled (zpb-ttf:descender loader))
-			     file))
-	       (descendant
-		 (add-object objects
-			     "<< /Type /Font /Subtype /CIDFontType2 ~
-			      /BaseFont /~a /CIDSystemInfo << ~
-			      /Registry (Adobe) /Ordering (Identity) ~
-			      /Supplement 0 >> /FontDescriptor ~d 0 R ~
-			      /CIDToGIDMap /Identity ~
-			      /W [~:{~d [~a]~:^ ~}] >>"
-			     name descriptor
-			     (loop for index in indices
-				   collect
-				   (list index
-					 (decimal
-					  (glyph-width
-					   loader
-					   (zpb-ttf:index-glyph
-					    index loader)))))))
-	       (characters
-		 (add-stream objects
-			     (string-octets
-			      (character-map indices (characters font)))
-			     "")))
-	  (define-object objects (object font)
-	    "<< /Type /Font /Subtype /Type0 /BaseFont /~a ~
-	     /Encoding /Identity-H /DescendantFonts [~d 0 R] ~
-	     /ToUnicode ~d 0 R >>"
-	    name descendant characters))))))
+      (let* ((stream (add-stream objects file "/Length1 ~d" (length file)))
+	     (descriptor
+	       (add-object objects
+			   "<< /Type /FontDescriptor /FontName /~a /Flags 4 ~
+			    /FontBBox [~{~a~^ ~}] /ItalicAngle ~a ~
+			    /Ascent ~a /Descent ~a /CapHeight ~3:*~a~2* ~
+			    /StemV 80 /FontFile2 ~d 0 R >>"
+			   name
+			   (map 'list #'scaled (zpb-ttf:bounding-box loader))
+			   (decimal (zpb-ttf:italic-angle loader))
+			   (scaled (zpb-ttf:ascender loader))
+			   (scaled (zpb-ttf:descender loader))
+			   stream))
+	     (descendant
+	       (add-object objects
+			   "<< /Type /Font /Subtype /CIDFontType2 ~
+			    /BaseFont /~a /CIDSystemInfo << ~
+			    /Registry (Adobe) /Ordering (Identity) ~
+			    /Supplement 0 >> /FontDescriptor ~d 0 R ~
+			    /CIDToGIDMap /Identity ~
+			    /W [~:{~d [~a]~:^ ~}] >>"
+			   name descriptor
+			   (loop for index in indices
+				 collect
+				 (list index
+				       (decimal
+					(glyph-width
+					 loader
+					 (zpb-ttf:index-glyph
+					  index loader)))))))
+	     (characters
+	       (add-stream objects
+			   (string-octets
+			    (character-map indices (characters font)))
+			   "")))
+	(define-object objects (object font)
+	  "<< /Type /Font /Subtype /Type0 /BaseFont /~a ~
+	   /Encoding /Identity-H /DescendantFonts [~d 0 R] ~
+	   /ToUnicode ~d 0 R >>"
+	  name descendant characters)))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;

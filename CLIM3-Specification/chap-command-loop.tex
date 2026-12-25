@@ -336,7 +336,12 @@ Return \emph{true} if and only if the value of
 \code{command-name} is in that command table, and
 \code{command-enabled-p} returns \emph{true} for the current
 application and its current view.  The last condition does not apply
-when \code{*application*} is unbound.
+when \code{*application*} is unbound or the following variable is true.
+
+\Defvar {clim3-ext:*disabled-commands-count-p*}
+
+Initially false.  Bind this variable to true to count disabled commands
+in the current table as active when constructing a presentation menu.
 
 \section{The command loop}
 

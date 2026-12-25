@@ -79,6 +79,13 @@
 (defmethod clim3-ext:slot-roles append ((zone list-box))
   '((%rows :derived) (%scroller :derived) (%range-start :derived)))
 
+;;; The menu of an option pane finds out by itself whether it is outdated.
+(defmethod clim3-ext:slot-roles append ((zone option-pane))
+  '((%deck :derived) (%open-layer :derived)))
+
+(defmethod clim3-ext:slot-roles append ((zone option-label))
+  '((%item :object) (%index :derived)))
+
 ;;; Two items can be EQUAL and still not be the same, so an item can not be
 ;;; the key of its zone.
 (defun give-keys (old new)
@@ -142,6 +149,7 @@
     (%known-value :derived) (%correctable-p :derived)
     (%known-dimensions :derived) (%marked-range :derived)
     (%wrong-marks :derived) (%composition :derived)
+    (%row-end-position :derived)
     (%caret-on-p :derived) (%blink-timer :derived)
     (%anchor :derived) (%drag-timer :derived)))
 
@@ -149,18 +157,20 @@
   '((%line :derived) (%on-activate :invisible)))
 
 (defmethod clim3-ext:slot-roles append ((zone text-editor))
-  '((%rows :derived) (%view :derived) (%goal-hpos :derived)))
+  '((%rows :derived) (%view :derived) (%goal-hpos :derived)
+    (%wraps-p :derived)))
 
 ;;; These zones are parts of a control.
 (defmethod clim3-ext:slot-roles append ((zone edit-line))
   '((%control :derived) (%chars :derived) (%offset :derived)
-    (%measured :derived)))
+    (%measured :derived) (%rows :derived)))
 
 (defmethod clim3-ext:slot-roles append ((zone text-rows))
   '((%control :derived)))
 
 (defmethod clim3-ext:slot-roles append ((zone text-view))
-  '((%control :derived) (%shown-before :derived)))
+  '((%control :derived) (%shown-before :derived)
+    (%top-position :derived) (%top-distance :derived)))
 
 ;;; The text is in the buffer, and it is only state if the client has not
 ;;; given it back as the value.
@@ -192,7 +202,8 @@
   (list (text-style control) (columns control)))
 
 (defmethod described-dimensions ((control text-editor))
-  (list (text-style control) (columns control) (row-count control)))
+  (list (text-style control) (columns control) (shown-row-count control)
+	(prompt control)))
 
 (defmethod clim3-ext:take-over ((old text-control) new)
   (declare (ignore new))
@@ -203,3 +214,7 @@
       (setf (known-dimensions old) dimensions)
       (forget-text-dimensions old)))
   (note-activity old))
+
+(defmethod clim3-ext:take-over :after ((old text-editor) new)
+  (declare (ignore new))
+  (update-wrapping old))

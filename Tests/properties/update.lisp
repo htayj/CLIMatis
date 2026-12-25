@@ -302,6 +302,11 @@ which has no element if ARITY is :NONE and any number if it is :ANY."
                           :test 'equal :mode :some
                           :value (last (update-items v) (mod v 3))
                           :on-change (teller :list-box v)))
+(define-update-kind :option-pane :none (v)
+  (clim3-gadgets:option-pane (update-items v)
+                             :test 'equal :value (nth (mod v 2) (update-items v))
+                             :enabled-p (/= v 4)
+                             :on-change (teller :option-pane v)))
 (define-update-kind :slider :none (v)
   (clim3-gadgets:slider :min 0 :max (+ 5 v) :value v
                         :orientation (if (< v 4) :horizontal :vertical)
@@ -570,6 +575,7 @@ for its number and the node."
     clim3-gadgets::overflow-scroll clim3-gadgets::overflow-viewport
     clim3-gadgets::strip
     clim3-gadgets::menu-layer clim3-gadgets::bar-layer
+    clim3-gadgets::option-layer clim3-presentation::drag-layer
     clim3-gadgets::menu-panel clim3-gadgets::menu-entry
     clim3-gadgets::submenu-mark clim3-application::column
     clim3-application::return-mark))

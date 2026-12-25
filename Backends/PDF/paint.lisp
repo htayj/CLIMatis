@@ -93,3 +93,52 @@
 	 ;; Very short dashes could be rounded to 0.
 	 (emit-stroke port path ink
 		      (clim3-rendering:visible-line-style line-style)))))
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Shading paths.
+
+;;; Return a function from the interval between 0 and 1 to COLORS, which are
+;;; lists of components.
+(defun shading-function (colors)
+  (let ((count (1- (length colors))))
+    (format nil "<< /FunctionType 3 /Domain [0 1] ~
+		 /Functions [~{<< /FunctionType 2 /Domain [0 1] /N 1 ~
+			       /C0 [~a] /C1 [~a] >>~^ ~}] ~
+		 /Bounds [~a] /Encode [~{~a~^ ~}] >>"
+	    (loop for (start end) on (mapcar #'decimals colors)
+		  until (null end)
+		  collect start
+		  collect end)
+	    (decimals (loop for i from 1 below count collect (/ i count)))
+	    (loop repeat count collect "0 1"))))
+
+;;; The coordinates are relative to the origin, so that the same shading can
+;;; be used in several places.
+(defun shading-name (port coordinates colors)
+  (let ((coordinates (decimals coordinates))
+	(function (shading-function colors)))
+    (format nil "S~d"
+	    (ensure-resource
+	     (shadings port) (list coordinates function)
+	     (lambda ()
+	       (add-object (objects port)
+			   "<< /ShadingType 2 /ColorSpace /DeviceRGB ~
+			    /Coords [~a] /Extend [true true] /Function ~a >>"
+			   coordinates function))))))
+
+(defmethod clim3-ext:shade-path
+    ((port pdf-port) path start-hpos start-vpos end-hpos end-vpos colors)
+  (unless (null (clim3-ext:path-segments path))
+    (use-clip port)
+    (emit port "q /~a gs" (opacity-name port 1))
+    (emit-path port path)
+    (emit port "W n 1 0 0 1 ~a cm /~a sh Q"
+	  (decimals (list *hpos* *vpos*))
+	  (shading-name port
+			(loop for position in (list start-hpos start-vpos
+						    end-hpos end-vpos)
+			      collect (* clim3-ext:*scale* position))
+			(loop for color in colors
+			      collect (list (clim3:red color)
+					    (clim3:green color)
+					    (clim3:blue color)))))))

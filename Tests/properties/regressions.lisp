@@ -1790,3 +1790,122 @@
 
 (define-regression image-files.inflates-what-was-compressed.nothing
   image-files.inflates-what-was-compressed 0 1 :fixed)
+
+(define-regression borders.raised-edges-are-lit-from-the-upper-left.pin-1
+  borders.raised-edges-are-lit-from-the-upper-left t 3 12 9)
+
+(define-regression borders.raised-edges-are-lit-from-the-upper-left.thicker-than-the-zone
+  borders.raised-edges-are-lit-from-the-upper-left nil 8 5 20)
+
+(define-regression pdf.shaded-zones-look-the-same.raise
+  pdf.shaded-zones-look-the-same clim3-gadgets:raise 40 30 3)
+
+(define-regression pdf.shaded-zones-look-the-same.smaller-than-its-edges
+  pdf.shaded-zones-look-the-same clim3-gadgets:sink 3 2 3)
+
+(define-regression pdf.shaded-zones-look-the-same.vertical-bar
+  pdf.shaded-zones-look-the-same clim3-gadgets-default::vbar 13 60 3)
+
+(define-regression pdf.shaded-zones-look-the-same.horizontal-ditch
+  pdf.shaded-zones-look-the-same clim3-gadgets-default::hditch 60 13 3)
+
+(define-regression pdf.shaded-zones-are-short.long-bar
+  pdf.shaded-zones-are-short clim3-gadgets-default::vbar 13 200 1)
+
+(define-regression options.agree-with-model.removed-items
+  options.agree-with-model 5 2 ((:open :click) (:items 0 3) (:open :down) (:key :end)))
+
+(define-regression options.agree-with-model.the-same-items
+  options.agree-with-model 5 2
+  ((:open :space) (:same-items) (:key :down) (:key :return) (:open :return)))
+
+(define-regression options.agree-with-model.disabled-meanwhile
+  options.agree-with-model 5 2 ((:open :click) (:enable nil) (:pick 0) (:open :click)))
+
+(define-regression options.agree-with-model.removed-meanwhile
+  options.agree-with-model 5 2 ((:open :up) (:remove)))
+
+(define-regression options.agree-with-model.long-list
+  options.agree-with-model 40 38 ((:open :click) (:pick 1) (:open :down) (:key :end)))
+
+(define-regression options.keep-their-size.widest-label-is-not-the-first
+  options.keep-their-size 5 2)
+
+(define-regression update.each-kind-can-change.option-pane update.each-kind-can-change
+  :option-pane (0 5 1 4))
+
+(define-regression pdf.gadgets-can-be-printed.option-pane
+  pdf.gadgets-can-be-printed :option-pane 200 150)
+
+(define-regression presentation-menus.agree-with-reference.disabled-command
+  presentation-menus.agree-with-reference
+  ((integer clim3:command :select 0 t probe-none) (integer clim3:command :describe 1 t :action))
+  () 3 (probe-none) 1 :click)
+
+(define-regression presentation-menus.agree-with-reference.two-requests
+  presentation-menus.agree-with-reference
+  ((integer clim3:command :select 0 t probe-none))
+  ((t nil) (integer nil)) 3 () 1 :keys)
+
+(define-regression presentation-menus.agree-with-reference.nothing-enabled
+  presentation-menus.agree-with-reference
+  ((integer clim3:command :select 0 t probe-none))
+  () 3 (probe-none) 0 :click)
+
+(define-regression dragging.agrees-with-reference.inner-destination
+  dragging.agrees-with-reference
+  ((3 0) (0 0) (0 0) (0 0)) () ((integer creature clim3:command 0 t probe-none)) ()
+  (0 :inner) ((:move (1 :outer)) (:move (1 :inner))) :release)
+
+(define-regression dragging.agrees-with-reference.not-onto-itself
+  dragging.agrees-with-reference
+  ((0 3) (0 0) (0 0) (0 0)) () ((integer integer clim3:command 0 t probe-none)) ()
+  (0 :inner) ((:move (1 :outer)) (:move (0 :inner))) :release)
+
+(define-regression dragging.agrees-with-reference.press-is-a-click
+  dragging.agrees-with-reference
+  ((3 3) (0 0) (0 0) (0 0)) ((integer clim3:command :select 0 t probe-one))
+  ((integer creature clim3:command 0 t probe-none)) ()
+  (0 :inner) () :release)
+
+(define-regression dragging.agrees-with-reference.from-one-to-another
+  dragging.agrees-with-reference
+  ((3 3) (0 0) (1 1) (0 0)) () ((integer creature clim3:command 0 t probe-none)) ()
+  (0 :inner) ((:move (1 :outer)) (:move (2 :outer))) :release)
+
+(define-regression dragging.agrees-with-reference.escape
+  dragging.agrees-with-reference
+  ((3 3) (0 0) (0 0) (0 0)) () ((integer creature clim3:command 0 t probe-none)) ()
+  (0 :inner) ((:move (1 :outer))) :escape)
+
+(define-regression dragging.agrees-with-reference.onto-the-container
+  dragging.agrees-with-reference
+  ((0 0) (0 0) (0 0) (0 0)) () ((t t clim3:command 0 t probe-none)) ()
+  (2 :inner) ((:move (2 :outer))) :release)
+
+(define-regression editors.wrapped-lines-match-the-model.end-of-a-row
+  editors.wrapped-lines-match-the-model "aBBa. aBBa. aBBa. aBBa. aBBa. aBBa."
+  ((:command :end-of-line nil) (:command :end-of-line nil) (:command :beginning-of-line t)))
+
+(define-regression editors.wrapped-lines-match-the-model.down-inside-a-line
+  editors.wrapped-lines-match-the-model "aBBa. aBBa. aBBa. aBBa. aBBa. aBBa. aBBa. aBBa."
+  ((:command :next-line nil) (:command :next-line t) (:command :previous-line nil)))
+
+(define-regression editors.wrapped-lines-match-the-model.composed-text-needs-a-row
+  editors.wrapped-lines-match-the-model "aBBa. aBBa. aBBa."
+  ((:command :end-of-line nil) (:compose "aB. aB. aB." 3) (:resize 80 100)))
+
+(define-regression editors.rows-agree-with-reference.accent-after-a-space
+  editors.rows-agree-with-reference #.(format nil "aa  ~cb" (code-char #x301)) 0)
+
+(define-regression editors.rows-agree-with-reference.words-and-ideographs
+  editors.rows-agree-with-reference
+  #.(map 'string (lambda (item) (if (integerp item) (code-char item) item))
+         '(#\a #\a #\Space #\a #\a #\a #x65e5 #x672c #x3002 #x65e5 #x300c #x672c)) 40)
+
+(define-regression editors.the-topmost-row-stays-when-the-width-changes.narrower
+  editors.the-topmost-row-stays-when-the-width-changes 20 (90 300))
+
+(define-regression pdf.subsets-of-fonts-look-like-the-fonts.composed
+  pdf.subsets-of-fonts-look-like-the-fonts
+  #.(map 'string #'code-char '(#xe9 #xc5 #xf1 #x17e)) :sans :roman)

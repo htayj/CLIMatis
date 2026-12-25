@@ -192,6 +192,8 @@
    #:translator-priority #:translator-menu-p
    #:define-translator #:find-translator #:remove-translator
    #:applicable-translators #:call-translator
+   #:menu-translator #:define-presentation-menu
+   #:drag-translator #:define-drag-translator
    #:pointer-documentation #:note-pointer-documentation
    #:sensitive-p
    #:define-command
@@ -281,10 +283,11 @@
    #:type-matches-p
    #:call-with-input-context
    #:supply-default
-   #:add-translator
+   #:add-translator #:perform-translator
+   #:presentation-menu-entries #:choose-from-presentation-menu
    #:refresh-pointer
    #:layers #:layer #:add-layer #:remove-layer
-   #:floating #:float-zone #:sink-zone #:floating-at-p #:fitting-scroll
+   #:floating #:float-zone #:sink-zone #:move-floating #:floating-at-p #:fitting-scroll
    #:note-disconnected
    #:capture-pointer #:pointer-position
    #:add-gesture
@@ -333,7 +336,7 @@
    #:client
    #:parent
    #:call-with-zone #:call-with-area #:call-with-position
-   #:call-with-pixels
+   #:call-with-pixels #:paints-pixels-p
    #:paint
    #:appearance
    #:paint-pixel
@@ -343,6 +346,7 @@
    #:paint-rectangle
    #:fill-path
    #:stroke-path
+   #:shade-path
    #:path-segments
    #:line-style-components
    #:+miter-limit+
@@ -365,5 +369,5 @@
    #:call-with-output-as-zone
    #:register-font-family
    #:register-image-reader #:*maximum-image-size* #:image-source #:cause
-   #:*command-table*
+   #:*command-table* #:*disabled-commands-count-p*
    ))

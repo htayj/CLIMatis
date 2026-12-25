@@ -75,6 +75,9 @@ processor.
 | `windows`  | several windows of an application, their titles, icons and close requests, against a model |
 | `layers`   | floating zones against a naive placement; a window that had menus looks the same as one that never had any |
 | `menus`    | what is lit up, open and chosen, by pointer and keys, against a model; every entry can be reached |
+| `options`  | option panes against a model: the value, the open menu, and what closes it |
+| `presentation-menus` | what the menu of a presentation offers and does, against the reference for translators |
+| `dragging` | which presentation accepts one that is dragged onto it, and what that does, against a naive search |
 | `modal`    | nothing behind a modal zone reacts, and drags are cancelled; the answers of `notify-user`; the documentation pane |
 | `text`     | text is measured the way it is painted, and no ink is clipped            |
 | `outlines` | fonts that the test writes, TrueType and CFF, also with random changes, programs and components: no error, no endless loop |

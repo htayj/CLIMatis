@@ -500,16 +500,125 @@ name, an event, or \code{t} for all gestures.
 \Defun {call-translator} {translator presentation context \newline
   \optional (gesture (translator-gesture translator))}
 
-Invoke the translator for this request.  Return \code{nil} only if
-nothing is supplied.
+Invoke the translator for this request.  Return \code{nil} if nothing
+is supplied.  A drag translator needs a destination and does nothing here.
+
+\filbreak
+\Defgeneric {clim3-ext:perform-translator} {translator presentation}
+
+\code{call-translator} calls this function for a translator with
+\code{:action t}.  The default method calls its function on the gem.
+
+\section{The menu of a presentation}
+
+\Defclass {menu-translator}
+
+A subclass of \code{translator} that offers a choice of other translators
+applicable to the presentation, regardless of gesture.  At least one
+must be available for the request.
+
+\Defmacro {define-presentation-menu} {name (from-type) \rest options}
+
+Register a menu translator and return its name.  The name and type are
+unevaluated.  The options are evaluated: \code{:gesture} (default
+\code{:menu}), \code{:priority} (default $-1$), \code{:tester} and
+\code{:documentation} (default \code{"Menu"}).  There is no menu by
+default.  A definition for \code{t} excludes reserved labels such as
+\code{command} and \code{blank-area}.
+
+\begin{verbatim}
+(clim3:define-translator transfer-person
+    (person clim3:command)
+    (:gesture nil :documentation "Transfer")
+    (person)
+  `(transfer ,person clim3:?))
+
+(clim3:define-presentation-menu person-menu (person))
+\end{verbatim}
+
+\Defun {clim3-ext:presentation-menu-entries} {presentation \newline
+  \optional (contexts clim3-ext:*input-context*)}
+
+Return a list of entries \code{(string enabled-p translator . context)}
+in the order of \code{applicable-translators}.  Include each translator
+once, for the innermost request it can answer.  Omit translators with
+\code{:menu nil}.  A gesture of \code{nil} makes a translator available
+only through the menu.  Show commands in the current table that are
+not enabled, but do not allow the user to choose them.
+
+\Defgeneric {clim3-ext:choose-from-presentation-menu} {title entries}
+
+Return the chosen entry or \code{nil}.  The title is the text of the
+object, or \code{nil} for the blank area.  The method in
+\code{clim3-gadgets} calls \code{menu-choose}, separating requests by
+lines.  The menu translator checks that the chosen translator still
+applies to the presentation and request before calling it.
+
+\section{Dragging a presentation}
+
+\Defclass {drag-translator}
+
+A subclass of \code{translator} that takes two presentations: the one
+dragged and the one it is dropped on.  It never appears in a menu.
+
+\Defmacro {define-drag-translator} {name \newline
+  (from-type destination-type to-type) (\rest options) \newline
+  (object destination) \body body}
+
+Register a drag translator and return its name.  Bind \code{object} and
+\code{destination} to the respective gems.  As for \code{define-translator},
+the name and types are unevaluated and the options are evaluated.
+Instead of \code{:menu}, the following options are available:
+
+\begin{itemize}
+\item \code{:destination-tester}, a function of both gems.  The second
+  presentation must match \code{destination-type} and the test must
+  succeed.  By default the test always succeeds.
+\item \code{:feedback}, a function of the first gem returning a zone to
+  follow the pointer.  The default uses \code{presentation-content}
+  with the original label and the current view.
+\item \code{:drop-documentation}, a string describing the drop or a
+  function of both gems and a stream that writes the description.
+  The default describes the result or names the action.
+\end{itemize}
+
+The body can run on each motion to test the result against the request.
+It must have no side effects.  With \code{:action t} it runs only on a
+successful drop and supplies nothing.
+
+\begin{verbatim}
+(clim3:define-drag-translator drag-person
+    (person department clim3:command)
+    (:documentation "Transfer")
+    (person department)
+  `(transfer ,person ,department))
+\end{verbatim}
+
+If any drag translator applies to a press, defer the click.\mfigDrag[-5cm]{}
+A displacement of more than four units on either axis starts a drag.
+Otherwise release acts as a click on the source, ignoring drag
+translators.  A blank area cannot be dragged.
+
+In a window a new layer shows the feedback of the first applicable drag
+translator and the destination is highlighted.  Search within the source
+layer, or within the window's child if the source has no layer.  With a
+root other than a window, search that hierarchy without a feedback layer.
+Exclude the source itself.  Prefer the innermost request, then the
+innermost presentation, then the highest priority, breaking ties in
+definition order.
+
+On release, repeat the search at the release position and drop only if
+a presentation accepts the object.  Escape or loss of pointer capture
+cancels the drag.
 
 \section{The pointed zone}
 
 \Defvar {clim3-ext:*pointed-zone*}
 
-The zone selected during a press, or \code{nil}.\mfigPointedZoneDoc{}
-Only a pointed presentation translates the press, using the first
-applicable translator.  Other zones can still handle unused presses.
+The zone selected during a press, or \code{nil}.\mfigPointedZoneDoc[-4cm]{}
+Only a pointed presentation translates the press.  Unless a drag is
+possible, it uses the first applicable translator immediately.
+Other zones can still handle unused presses.
 This selection does not route wheel or keyboard events.
 
 \Defgeneric {clim3-ext:request-rank} {zone gestures}
@@ -542,6 +651,18 @@ Return a list of triples \code{(gesture string translator)}, one per
 applicable gesture on the pointed presentation or, if no zone is
 pointed at, the blank area.  With no entries return the innermost
 prompt or \code{nil}.
+
+If one press allows both a click and a drag, the string describes both,
+best translator first, separated by a semicolon.  During a drag return
+instead a string describing the prospective drop or saying that nothing
+accepts the object here.
+
+The menu and pointer use the same translator documentation.  By default
+a command is described by its text, another result by ``Use'' and its
+text, including when the presentation itself answers the request.
+An action uses the translator's name as a choice name.  Before a drag,
+a non-action drag translator uses ``Drag'' and the source text.  Object
+texts occupy one line and are abbreviated to at most 60 characters.
 
 \Defgeneric {note-pointer-documentation} {application view entries}
 
