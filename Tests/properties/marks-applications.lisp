@@ -34,8 +34,10 @@
 (defparameter *not-for-applications*
   '(clim3-zone::marks clim3-zone::first-listed clim3-zone::next-listed
     clim3-zone::previous-listed clim3-ext:parent clim3-ext:client
-    clim3-ext:note-changed clim3-ext:changes-noted-p)
-  "The marks themselves, and what tells the port where a zone is.")
+    clim3-ext:note-changed clim3-ext:changes-noted-p
+    clim3-text::line-spacing)
+  "The marks themselves, what tells the port where a zone is, and what a paragraph
+remembers together with the places of its lines.")
 
 (defun find-overridable-functions ()
   "The names of all generic functions of the library that are called for the display."
@@ -107,6 +109,11 @@
         (function (constantly (clim3:rectangle-path 0 0 5 5)))
         (t value))))
 
+(defparameter *mapping-functions*
+  '(clim3-ext:map-over-children clim3-ext:map-over-children-top-to-bottom
+    clim3-ext:map-over-children-bottom-to-top)
+  "They have the same children, so whoever overrides one overrides all.")
+
 (defvar *application-classes* (make-hash-table :test #'equal))
 
 (defun parameter-names (function)
@@ -122,9 +129,7 @@ true, the method is also specialized to the other arguments."
    (let* ((class-name (gensym (format nil "~A-WITH-~A-" (class-name base) name)))
           (parameters (parameter-names (fdefinition name)))
           (zone (nth position parameters))
-          (function-p (member name '(clim3-ext:map-over-children
-                                     clim3-ext:map-over-children-top-to-bottom
-                                     clim3-ext:map-over-children-bottom-to-top)))
+          (function-p (member name *mapping-functions*))
           (lambda-list
             (append (loop for parameter in parameters
                           for index from 0
@@ -142,7 +147,11 @@ true, the method is also specialized to the other arguments."
                   (butlast lambda-list 2))))
        (eval `(progn
                 (defclass ,class-name (,(class-name base)) ())
-                (defmethod ,name :around ,(lambda-list-for (fdefinition name))
+                ,@(loop for name in (if function-p
+                                        *mapping-functions*
+                                        (list name))
+                        collect
+                `(defmethod ,name :around ,(lambda-list-for (fdefinition name))
                   ,@(when (member '&rest (lambda-list-for (fdefinition name)))
                       '((declare (ignore others))))
                   ,(cond (function-p
@@ -166,7 +175,7 @@ true, the method is also specialized to the other arguments."
                              (when (and (outside-p) (typep ,zone 'clim3:standard-zone))
                                (setf (clim3-ext:hpos ,zone) 4))))
                          (t
-                          `(other-value (call-next-method))))))))
+                          `(other-value (call-next-method)))))))))
      (find-class class-name))))
 
 ;;; What an application makes its classes from
@@ -299,13 +308,21 @@ application makes an update impossible, return NIL."
 ;;; What a layout calls for its children
 
 (defparameter *known-without-asking*
-  '((clim3-ext:baseline "whoever aligns something on a baseline is always asked")
+  `((clim3-ext:baseline "whoever aligns something on a baseline is always asked")
     (clim3-ext:compute-hsprawl "the answer is remembered until the zone is marked")
     (clim3-ext:compute-vsprawl "the answer is remembered until the zone is marked")
     (clim3-ext:compute-vsprawl-for-width
      "the answer is remembered until the zone is marked")
     (clim3-ext:compute-height-depends-on-width-p
      "the answer is remembered until the zone is marked")
+    ,@(loop for name in '((setf clim3-ext:hsprawl) (setf clim3-ext:vsprawl)
+                          clim3-zone::height-dependence clim3-zone::answer
+                          clim3-zone::answered-width
+                          (setf clim3-zone::height-dependence)
+                          (setf clim3-zone::answer) (setf clim3-zone::answered-width)
+                          (setf clim3-zone::hsprawl-computed-p)
+                          (setf clim3-zone::vsprawl-computed-p))
+            collect (list name "this is where those answers are remembered"))
     (clim3-ext:parent "it only changes when the zone is marked")
     (clim3-ext:client "it only changes when the zone is marked"))
   "The functions that a layout calls and that *CHILD-FUNCTIONS* lacks, and why.")
@@ -327,7 +344,11 @@ method combination or an application adds."
                  (setf (gethash name seen) t)
                  (let ((function (fdefinition name)))
                    (if (typep function 'generic-function)
-                       (when (clim3-zone::methods-for-class function plain-class)
+                       (when (some (lambda (method)
+                                     (not (eq (first (last (sb-mop:method-specializers
+                                                            method)))
+                                              (find-class 't))))
+                                   (clim3-zone::methods-for-class function plain-class))
                          (push name result))
                        (setf waiting (append (called-names function) waiting)))))))
     result))

@@ -2006,6 +2006,60 @@
     (call-original zone placed-p)
     t))
 
+(define-planted-defect marks.trust-is-inherited
+    (:suite :clim3.properties.marks :function clim3-zone::declared-zone-class-p)
+  (lambda (class)
+    (some #'call-original (sb-mop:class-precedence-list class))))
+
+(define-planted-defect marks.objects-are-believed
+    (:suite :clim3.properties.marks :method (clim3-ext:object-noted-p (t)))
+  (constantly t))
+
+(define-planted-defect marks.methods-for-some-arguments-are-overlooked
+    (:suite :clim3.properties.marks :function clim3-zone::methods-for-class)
+  (lambda (function class)
+    (remove-if-not (lambda (method)
+                     (every (lambda (specializer) (eq specializer (find-class 't)))
+                            (butlast (sb-mop:method-specializers method))))
+                   (call-original function class))))
+
+(define-planted-defect marks.nobody-asks-for-a-baseline
+    (:suite :clim3.properties.marks :method (clim3-ext:child-noted-p (clim3:at)))
+  (constantly t))
+
+(define-planted-defect marks.parents-are-never-asked
+    (:suite :clim3.properties.marks :function clim3-zone::compute-child-noted-p)
+  (constantly t))
+
+(define-planted-defect marks.zones-below-stay-listed
+    (:suite :clim3.properties.marks :function clim3-zone::forget-listed-children)
+  (lambda (zone)
+    (loop for child = (clim3-zone::first-listed zone) then next
+          until (null child)
+          for next = (clim3-zone::next-listed child)
+          do (setf (clim3-zone::next-listed child) nil
+                   (clim3-zone::previous-listed child) nil
+                   (clim3-zone::marked-p child clim3-zone::+listed+) nil))
+    (setf (clim3-zone::first-listed zone) nil)))
+
+(define-planted-defect marks.old-measures-of-texts-are-kept
+    (:suite :clim3.properties.marks
+     :function clim3-framebuffer::refresh-default-text-style)
+  (constantly nil))
+
+(define-planted-defect marks.changed-arrays-are-not-painted
+    (:suite :clim3.properties.marks
+     :method (clim3-ext:note-changed (clim3-ext:update-mixin)))
+  (lambda (zone)
+    (clim3-zone::mark zone clim3-zone::+new-zone+)
+    zone))
+
+(define-planted-defect marks.other-functions-look-the-same
+    (:suite :clim3.properties.marks :function clim3-update::same-look-p)
+  (lambda (new-value old-value zone)
+    (or (call-original new-value old-value zone)
+        (and (functionp new-value) (functionp old-value)))))
+
 (define-planted-defect paragraph.lines-begin-with-punctuation
     (:suite :clim3.properties.paragraph :function clim3-characters::break-between-p)
   (lambda (before after)

@@ -79,8 +79,17 @@
 ;;; zone is not visible itself.  Without a port, nothing can be measured.
 ;;; The arrangement is remembered, so it must be the one for the scale of
 ;;; the row, no matter who asks.
+;;; Return what the inks of the runs look like that can look different each
+;;; time.
+(defun changing-inks (row)
+  (loop for item across (items row)
+	unless (or (clim3:zone-p item)
+		   (clim3-ext:object-noted-p (color item)))
+	  collect (clim3-color:ink-appearance (color item))))
+
 (defmethod clim3-ext:appearance ((zone row))
   (list (version zone)
+	(changing-inks zone)
 	(if (null (clim3-ext:client zone))
 	    nil
 	    (clim3-ext:with-scale-of (zone)
