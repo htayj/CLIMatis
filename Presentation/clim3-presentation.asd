@@ -16,4 +16,5 @@
    (:file "presentation")
    (:file "pointer-documentation")
    (:file "present")
-   (:file "accept")))
+   (:file "accept")
+   (:file "typing")))
