@@ -2111,3 +2111,62 @@
     (:suite :clim3.properties.typed-input :function clim3-application::usable-pane-p)
   (lambda (pane)
     (eq (clim3-ext:client pane) clim3:*port*)))
+
+(define-planted-defect typein.the-question-covers-the-contents
+    (:suite :clim3.properties.typein
+     :method (clim3-ext:takes-space-p (clim3-gadgets::overlay)))
+  (constantly nil))
+
+(define-planted-defect typein.the-strip-stays
+    (:suite :clim3.properties.typein :function clim3-gadgets:hide-edge-zone)
+  (lambda (transient)
+    (unless (typep transient 'clim3-application::typein)
+      (call-original transient))))
+
+(define-planted-defect typein.an-empty-overlay-stays
+    (:suite :clim3.properties.typein :function clim3-gadgets:hide-edge-zone)
+  (lambda (transient)
+    (let ((layer (clim3-ext:parent transient)))
+      (when layer
+        (clim3-gadgets:hide-transient-zone layer transient)))))
+
+(define-planted-defect typein.a-modal-zone-is-not-noticed
+    (:suite :clim3.properties.typein :function clim3-gadgets::edge-layer)
+  (lambda (window)
+    (or (clim3-gadgets::find-overlay window)
+        (clim3-ext:add-overlay window (make-instance 'clim3-gadgets::overlay)))))
+
+(define-planted-defect typein.everything-can-be-typed
+    (:suite :clim3.properties.typein :function clim3-application::typable-p)
+  (constantly t))
+
+(define-planted-defect typein.the-prompt-is-shown-twice
+    (:suite :clim3.properties.typein :function clim3-application::prompt-shown-p)
+  (constantly nil))
+
+(define-planted-defect typein.a-closed-window-keeps-the-question
+    (:suite :clim3.properties.typein
+     :method (clim3-gadgets:note-window-closed (clim3-application::typein t)))
+  (constantly nil))
+
+(define-planted-defect typein.typing-hides-the-output
+    (:suite :clim3.properties.typein :function clim3-application::input-expected-p)
+  (constantly nil))
+
+(define-planted-defect typein.the-space-bar-is-used-twice
+    (:suite :clim3.properties.typein :function clim3-application::hide-for-keystroke)
+  (lambda (typeout keystroke abort-p)
+    (call-original typeout keystroke abort-p)
+    nil))
+
+(define-planted-defect typein.output-is-hidden-before-the-press
+    (:suite :clim3.properties.typein :function clim3-application::hide-typeout-later)
+  #'clim3-application::hide-typeout)
+
+(define-planted-defect typein.output-stays-after-the-answer
+    (:suite :clim3.properties.typein :function clim3-application::note-request-over)
+  (constantly nil))
+
+(define-planted-defect typein.later-output-is-lost
+    (:suite :clim3.properties.typein :function clim3-application::usable-typeout-p)
+  (constantly t))

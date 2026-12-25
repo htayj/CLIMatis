@@ -256,6 +256,9 @@
 
 (defclass overlay (clim3-ext:layer clim3:visit) ())
 
+(defmethod clim3-ext:takes-space-p ((layer overlay))
+  t)
+
 (defmethod initialize-instance :after ((layer overlay) &key)
   (setf (slot-value layer 'clim3-input::%inside-p)
 	(lambda (hpos vpos)

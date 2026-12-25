@@ -1947,3 +1947,46 @@
 
 (define-regression typed-input.a-removed-pane-is-not-used.at-once
   typed-input.a-removed-pane-is-not-used 0)
+
+(define-regression typein.nothing-is-left-behind.pointing-inside-typing
+  typein.nothing-is-left-behind ((:ask 0) (:ask 2) (:list 0)))
+
+(define-regression typein.nothing-is-left-behind.modal
+  typein.nothing-is-left-behind
+  ((:ask 0) (:modal) (:ask 1) (:list 3) (:key (#\Esc)) (:ask 0) (:throw)))
+
+(define-regression typein.nothing-is-left-behind.long-output
+  typein.nothing-is-left-behind ((:list 30) (:ask 0) (:resize 200 60) (:answer 0)))
+
+(define-regression typein.gives-the-focus-back.two-questions
+  typein.gives-the-focus-back t (0 1) :type)
+
+(define-regression typein.every-answer-can-be-reached.last-row
+  typein.every-answer-can-be-reached 40 39 150 1)
+
+(define-regression typein.goes-to-another-window.typed-text
+  typein.goes-to-another-window "42" nil)
+
+(define-regression typein.shows-what-is-needed.prompt-in-a-pane
+  typein.shows-what-is-needed 2 t nil)
+
+(define-regression typein.the-next-input-hides-the-output.space
+  typein.the-next-input-hides-the-output 1 nil (:key (#\Space)))
+
+(define-regression typein.the-next-input-hides-the-output.held-key
+  typein.the-next-input-hides-the-output 1 nil (:repeat (#\x)))
+
+(define-regression typein.the-next-input-hides-the-output.scrolled
+  typein.the-next-input-hides-the-output 30 nil (:key (#\Space)))
+
+(define-regression typein.the-output-helps-to-answer.after-typing
+  typein.the-output-helps-to-answer 3 1 ("A") :click)
+
+(define-regression typein.the-output-is-as-high-as-needed.hidden-meanwhile
+  typein.the-output-is-as-high-as-needed (3 2) (t nil) nil)
+
+(define-regression typein.the-output-is-as-high-as-needed.left
+  typein.the-output-is-as-high-as-needed (3) (nil) t)
+
+(define-regression typein.a-press-in-the-output-is-for-what-is-there.dragged
+  typein.a-press-in-the-output-is-for-what-is-there 2 2)

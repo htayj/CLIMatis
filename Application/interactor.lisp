@@ -522,13 +522,13 @@
 		       thereis (eq zone layer)))))))
 
 ;;; Return the pane to use, or NIL.  One in the window that the pointer is
-;;; in is preferred.  The command loop does not use one that is only there
-;;; for an outer request.
-(defun find-interactor (command-loop-p)
+;;; in is preferred.  Unless TYPEIN-P is true, one that is only there for an
+;;; outer request does not count.
+(defun find-interactor (typein-p)
   (let ((panes (loop for pane being the hash-keys of *interactors*
 		     when (and (usable-pane-p pane)
-			       (not (and command-loop-p
-					 (typep pane 'typein-pane))))
+			       (or typein-p
+				   (not (typep pane 'typein-pane))))
 		       collect pane)))
     (or (find-if (lambda (pane)
 		   (eq (clim3-ext:root-zone pane)
@@ -547,7 +547,9 @@
 	      :incomplete-command-p incomplete-command-p)))
 	 (use-none ()
 	   (call-next-method)))
-    (let ((pane (find-interactor incomplete-command-p)))
+    (let ((pane (find-interactor
+		 (and (not incomplete-command-p)
+		      (typable-p (clim3:input-context-type context))))))
       (cond ((and (null pane) incomplete-command-p)
 	     (use-none))
 	    (incomplete-command-p

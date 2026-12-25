@@ -57,17 +57,26 @@
     (not (eq (first (sb-mop:method-specializers method))
 	     (find-class 'clim3:presentation-type)))))
 
+;;; Return true if the user sees the prompt anyway.
+(defun prompt-shown-p (application)
+  (let ((window (current-window application)))
+    (loop for pane being the hash-keys of *panes*
+	    thereis (eq (clim3-ext:root-zone pane) window))))
+
 ;;; For something that can only be pointed at, there is no field.
 (defun prompt-zone (context)
   (clim3:vbrick *prompt-height*
 		(line-of-text (or (clim3:input-context-prompt context) ""))))
 
 (defun call-with-typein-for (application context field-thunk plain-thunk)
-  (if (typable-p (clim3:input-context-type context))
-      (let ((pane (make-interactor 'typein-pane)))
-	(call-with-typein application pane
-			  (lambda () (funcall field-thunk pane))
-			  (lambda ()
-			    (unless (null (session pane))
-			      (clim3:focus (field (session pane)))))))
-      (call-with-typein application (prompt-zone context) plain-thunk)))
+  (cond ((typable-p (clim3:input-context-type context))
+	 (let ((pane (make-interactor 'typein-pane)))
+	   (call-with-typein application pane
+			     (lambda () (funcall field-thunk pane))
+			     (lambda ()
+			       (unless (null (session pane))
+				 (clim3:focus (field (session pane))))))))
+	((prompt-shown-p application)
+	 (funcall plain-thunk))
+	(t
+	 (call-with-typein application (prompt-zone context) plain-thunk))))

@@ -290,7 +290,7 @@
    #:add-translator #:perform-translator
    #:presentation-menu-entries #:choose-from-presentation-menu
    #:refresh-pointer
-   #:layers #:layer #:add-layer #:remove-layer #:add-overlay
+   #:layers #:layer #:add-layer #:remove-layer #:add-overlay #:takes-space-p
    #:floating #:float-zone #:sink-zone #:move-floating #:floating-at-p #:fitting-scroll
    #:note-disconnected
    #:capture-pointer #:pointer-position
