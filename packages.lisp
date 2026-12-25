@@ -282,6 +282,7 @@
    #:call-with-input-context
    #:supply-default
    #:part-request-p #:current-request
+   #:wait-for-answer #:await-answer
    #:add-translator
    #:refresh-pointer
    #:layers #:layer #:add-layer #:remove-layer

@@ -43,6 +43,26 @@
 		(funcall thunk))))
 	(values object (or label (clim3:ptype-of object)) gesture)))))
 
+;;; This function is called in the dynamic extent of the innermost request
+;;; when there is nothing to do but to wait for its answer.  A method can
+;;; give the user other means to answer it than the event loop does.  If
+;;; INCOMPLETE-COMMAND-P is true, then arguments can be missing in an action.
+(defgeneric clim3-ext:wait-for-answer
+    (application context &key incomplete-command-p))
+
+(defmethod clim3-ext:wait-for-answer
+    (application context &key incomplete-command-p)
+  (declare (ignore application context incomplete-command-p))
+  (clim3:event-loop clim3:*port*))
+
+(defun clim3-ext:await-answer (&rest options)
+  (apply #'clim3-ext:wait-for-answer
+	 (if (boundp 'clim3:*application*)
+	     (symbol-value 'clim3:*application*)
+	     nil)
+	 (first clim3-ext:*input-context*)
+	 options))
+
 ;;; Evaluate FORMS while an object of type TYPE is asked for.  Return
 ;;; what the last form returns, or, if such an object is supplied before
 ;;; that, the object, its label, and the gesture that supplied it, or NIL

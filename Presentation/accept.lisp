@@ -24,7 +24,7 @@
     ;; An object that is thrown to the tag :ACCEPT has not been checked.
     (loop (multiple-value-bind (object label)
 	      (clim3-ext:call-with-input-context
-	       (lambda () (clim3:event-loop clim3:*port*))
+	       (lambda () (clim3-ext:await-answer))
 	       type :prompt prompt :default default)
 	    (when (or (clim3:ptypep object type)
 		      (and default-p (eql object (first default))))
