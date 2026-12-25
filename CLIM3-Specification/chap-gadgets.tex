@@ -441,6 +441,28 @@ Up, Down, Page Up, Page Down, Home and End select and show a row.
 In multiple-selection mode, Shift extends the range and Space toggles
 the current row.
 
+\subsection{Option pane}
+
+\Defclass {clim3-gadgets:option-pane}
+
+\Defun {clim3-gadgets:option-pane} {items \key value \newline
+  (label \#'princ-to-string) (test \#'eql) on-change (enabled-p t)}
+
+Create a \code{choice} of one item, with the arguments of a radio box
+except for the orientation.\mfigOptionPane{}  The pane shows only the
+selected label, or none if there is no selection.  It reserves room for
+the largest label.
+
+\code{:select}, Space, Return, Up or Down opens a menu, preferably below
+the pane.  The selected item is highlighted and scrolled into view.
+Operate the menu as for \code{menu-choose}.  When it closes, focus
+returns to the pane.  Only then does the choice change the value, and
+only if the pane is still active.
+
+Removing the pane from its window or changing the items dismisses the
+menu without a choice.  If the new items match the old ones in order
+according to \code{test}, the menu stays open with its original labels.
+
 \subsection{Slider}
 
 \Defclass {clim3-gadgets:slider}

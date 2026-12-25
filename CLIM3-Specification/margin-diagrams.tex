@@ -774,6 +774,13 @@
 % CHAPTER 5: GADGETS
 % ============================================================================
 
+\newcommand{\mfigOptionPane}[1][0pt]{%
+\marginshot[#1]{Option panes}{%
+  Quality and Time zone each show one item.  Opening Quality reveals
+  the alternatives and highlights the current choice.}{%
+  figures/demo-option-pane.png%
+}}
+
 \newcommand{\mfigGadgetTheme}[1][0pt]{%
 \marginfig[#1]{Theme-Driven Gadget Styling}{%
   \texttt{clim3-gadgets:*theme*} centralizes colors, bevel geometry, gadget
@@ -1207,11 +1214,18 @@
 \end{tikzpicture}%
 }}
 
+\newcommand{\mfigDrag}[1][0pt]{%
+\marginshot[#1]{Dragging a person}{%
+  Workshop accepts Ada.  The zone beside the pointer shows the source,
+  the highlight marks the destination and the bar describes the drop.}{%
+  figures/demo-dragging.png%
+}}
+
 \newcommand{\mfigPointedZoneDoc}[1][0pt]{%
 \marginfig[#1]{One Pointed Zone}{%
   Remove presses claimed inside each candidate. Stop at an action
-  boundary. The winner determines highlighting and the gesture list
-  sent to \texttt{note-pointer-documentation}.}{%
+  boundary. The winner determines the gesture list. During a drag,
+  documentation describes the prospective drop instead.}{%
 \begin{tikzpicture}
   \node[mnode] (a) {Inner person: request 1};
   \node[msage,below=4mm of a] (b) {Outer department: request 0};
@@ -1254,8 +1268,8 @@
 \marginfig[#1]{Application, View \& Command Tables}{%
   \texttt{standard-application} subclasses both \texttt{application} and
   \texttt{view}. \texttt{make-command-table} composes commands, inheritance,
-  keystroke sequences, and menus; \texttt{active-command-p} checks both table
-  membership and \texttt{command-enabled-p}.}{%
+  keystroke sequences, and menus. Presentation menus can also list
+  disabled commands.}{%
 \begin{tikzpicture}[scale=0.92]
   \node[mnode, minimum width=4.75cm] (app) at (2.4, 2.65)
     {\texttt{*application*} \quad {\fontsize{5.4}{6.3}\selectfont(\texttt{standard-application} $<$ \texttt{view})}};
@@ -1264,7 +1278,7 @@
   \node[mwarm, minimum width=4.75cm] (ct) at (2.4, 0.90)
     {\texttt{make-command-table} {\fontsize{5.2}{6.1}\selectfont(\texttt{:inherit-from}, \texttt{:keystrokes}, \texttt{:menu})}};
   \node[mpurp, minimum width=4.75cm] (ac) at (2.4, 0.00)
-    {\texttt{active-command-p} = in \texttt{*command-table*} $\land$ \texttt{command-enabled-p}};
+    {\texttt{active-command-p}: in table and normally enabled};
 
   \draw[marr] (app) -- (vw);
   \draw[marr] (vw) -- node[right, mlbl] {\texttt{command-table}} (ct);
@@ -1891,20 +1905,19 @@
 
 \newcommand{\mfigRoadmapGaps}[1][0pt]{%
 \marginfig[#1]{CLIM II Parity: Essential Blockers}{%
-  Section B.3 separates four \emph{essential} gaps still needed for ordinary
+  Section B.4 separates three \emph{essential} gaps still needed for ordinary
   interactive apps from secondary CLIM II features (figures, focus, events,
   gestures, cursors, and clipboard are now implemented).}{%
 \begin{tikzpicture}[scale=0.93]
   \node[mred, text width=5.15cm, align=left, font=\sffamily\fontsize{5.3}{6.5}\selectfont] (e)
-    {\textbf{4 Remaining Essential Gaps}\\
+    {\textbf{3 Remaining Essential Gaps}\\
      1. Stream margins and arbitrary cursor positioning\\
      2. Input-editing streams\\
-     3. Declarative frames (\texttt{define-application-frame})\\
-     4. Option pane};
+     3. Declarative frames (\texttt{define-application-frame})};
 
   \node[mplain, text width=5.1cm, align=left, font=\sffamily\fontsize{5.4}{6.5}\selectfont, below=0.18cm of e] (s)
     {\textbf{Secondary / Deferred}\\
-     Drag-and-drop $\cdot$ translator menus $\cdot$ dialogs\\
+     Command-line processor $\cdot$ dialogs\\
      region algebra $\cdot$ multiprocessing};
 \end{tikzpicture}%
 }}
