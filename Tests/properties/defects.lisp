@@ -2118,3 +2118,34 @@
   (lambda (cover zone hstart vstart hend vend)
     (declare (ignore zone hstart vstart hend vend))
     (not (null cover))))
+
+(define-planted-defect runs.kerning-of-the-first-pair-is-reused
+    (:suite :clim3.properties.runs :function clim3-fonts::make-run)
+  (lambda (font string)
+    (let ((run (call-original font string)))
+      (if (< (length string) 3)
+          run
+          (clim3-fonts::make-glyph-run
+           :masks (clim3-fonts:run-masks run)
+           :lefts (clim3-fonts:run-lefts run)
+           :tops (clim3-fonts:run-tops run)
+           :width (+ (* (- (length string) 1)
+                        (clim3-fonts:kerning font (char string 0) (char string 1)))
+                     (loop for char across string
+                           sum (clim3-fonts:glyph-advance font char))))))))
+
+(define-planted-defect runs.survive-a-new-font-generation
+    (:suite :clim3.properties.runs :function clim3-fonts:glyph-run)
+  (let ((table (make-hash-table :test #'equal)))
+    (lambda (font string)
+      (let ((key (list (copy-seq string) (class-of font) (clim3-fonts:ascent font))))
+        (or (gethash key table)
+            (setf (gethash key table) (call-original font string)))))))
+
+(define-planted-defect runs.glyphs-that-begin-outside-are-skipped
+    (:suite :clim3.properties.runs :function clim3-framebuffer::paint-masks)
+  (lambda (pixels masks lefts tops hpos vpos hstart &rest arguments)
+    (let ((first (or (position-if (lambda (left) (>= (+ hpos left) hstart)) lefts)
+                     (length lefts))))
+      (apply #'call-original pixels (subseq masks first) (subseq lefts first)
+             (subseq tops first) hpos vpos hstart arguments))))

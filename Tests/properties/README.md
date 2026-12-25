@@ -93,6 +93,7 @@ processor.
 | `update`   | after an update, every class of zones shows what a new window shows, and state stays with its item |
 | `damage`   | only the pixels that can have changed are painted, and they equal those of a complete repaint |
 | `cover`    | what a solid color hides is not painted, and the pixels equal those of painting everything |
+| `runs`     | what a font remembers about a string equals its glyphs one after the other, and a part of a text is painted like the whole |
 | `sdl`      | real windows: the pixels SDL draws, resizing, input order, no leaks    |
 | `connection` | the compositor is killed: applications end, and the driver connects again |
 

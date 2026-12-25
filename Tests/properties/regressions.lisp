@@ -1953,3 +1953,19 @@
 (define-regression cover.rows-are-filled-once.two-rows
   cover.rows-are-filled-once
   2 3 t 1)
+
+(define-regression runs.equal-the-glyphs.kerning
+  runs.equal-the-glyphs
+  ("AVaaa") 0 20)
+
+(define-regression runs.equal-the-glyphs.little-kerning
+  runs.equal-the-glyphs
+  ("aja") 4 0)
+
+(define-regression runs.equal-the-glyphs.other-fonts
+  runs.equal-the-glyphs
+  ("漢") 0 0)
+
+(define-regression runs.parts-equal-the-whole.begins-before-the-damage
+  runs.parts-equal-the-whole
+  "aa" 3 -3 ((8 0 9 2)) 5 3/2)
