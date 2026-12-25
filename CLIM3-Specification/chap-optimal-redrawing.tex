@@ -88,7 +88,7 @@ array is the same as if the port had painted the whole window.
 \section{Hidden zones}
 \label{sec-hidden-zones}
 
-The port does not paint what a solid color hides.  Before it paints the
+The port does not paint what an opaque zone hides.  Before it paints the
 children of a zone, it looks for the topmost zone among them and their
 descendants that covers all the pixels that are to be painted there, and
 for which \code{clim3-ext:covers-p} returns true.  The children that

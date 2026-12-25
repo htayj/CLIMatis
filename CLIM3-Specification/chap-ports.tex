@@ -747,7 +747,10 @@ a value that does not depend on what was there before.  A port can then
 leave out what is behind the zone.  The default method returns
 \code{nil}.  The methods specialized for \code{opaque} and
 \code{translucent} return true if the opacity of the ink is $1$.  They
-return \code{nil} for a tile, even if all its pixels are opaque.
+return \code{nil} for a tile, even if all its pixels are opaque.  The
+method specialized for \code{image} returns true if no pixel of the image
+was transparent when the zone was created and the zone is not larger
+than the image.
 
 A port can call this function at any time, not only while the zone is
 painted.  Whenever the answer changes, the result of
@@ -926,6 +929,10 @@ Backend generic function for \code{paint-image}; \code{pixels} is a
 \code{\#xAARRGGBB} integers.
 
 \Defgeneric {clim3-ext:paint-text} {port text text-style ink}
+
+On a \code{clim3-port:clipping-port}, text painting delegates to
+\code{clim3-fonts:paint-glyphs}.  A port that defines its own method on
+\code{clim3-ext:paint-mask} receives a call for each glyph.
 
 \Defgeneric {clim3-ext:fill-path} {port path ink \key rule}
 
@@ -1173,6 +1180,41 @@ following space, respectively.
 
 Return the overhangs of the first and last characters, including the
 ink of their combining characters.
+
+\subsection{Glyph runs and painting glyphs}
+
+\Defclass {clim3-fonts:glyph-run}
+
+\Defun {clim3-fonts:glyph-run} {font string}
+
+Return a cached structure holding the positioned glyph masks and total
+advance of \code{string} in \code{font}.  The structure and its vectors
+are immutable; callers must not modify them.
+
+\defun {clim3-fonts:run-masks} {glyph-run}
+\defun {clim3-fonts:run-lefts} {glyph-run}
+\defun {clim3-fonts:run-tops} {glyph-run}
+\Defun {clim3-fonts:run-width} {glyph-run}
+
+Return, respectively, a simple vector of two-dimensional
+\code{double-float} masks with opacities in $[0, 1]$ (omitting glyphs
+with empty masks), simple vectors of the horizontal and vertical pixel
+positions of each mask's upper-left corner relative to the initial pen
+position and the baseline, and the final pen advance in pixels.
+
+\Defgeneric {clim3-fonts:paint-glyphs} {port font text ink}
+
+Paint the glyphs of \code{text} in \code{font} with \code{ink}.  Called
+by \code{clim3-ext:paint-text} on \code{clim3-port:clipping-port} with
+the origin on the baseline at scale $1$, after checking that the text's
+ink rows overlap the painted rows.  The method on
+\code{clim3-port:clipping-port} calls \code{clim3-ext:paint-mask} for
+each glyph.  The method on \code{clim3-framebuffer:framebuffer-port}
+paints the masks of \code{(clim3-fonts:glyph-run font text)} directly
+unless \code{ink} is a \code{tile} or the port class has its own
+primary or auxiliary method on \code{clim3-ext:paint-mask}, in which
+case it calls the next method so that \code{clim3-ext:paint-mask} is
+still called for each glyph.
 
 \subsection{Late answers from Fontconfig}
 
