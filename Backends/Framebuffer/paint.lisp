@@ -80,6 +80,8 @@
   (call-next-method port
 		    (lambda ()
 		      (with-damaged-region (hstart vstart hend vend)
+			(unless (null *pixel-array*)
+			  (count-work counters-zones-painted))
 			(funcall thunk)))
 		    zone))
 
@@ -215,6 +217,7 @@
 (defun fill-clipping-region (pa value hstart vstart hend vend)
   (declare (type pixel-array pa)
 	   (type (unsigned-byte 32) value hstart vstart hend vend))
+  (count-work counters-pixels-filled (* (- hend hstart) (- vend vstart)))
   (let ((width (array-dimension pa 1))
 	(vector (sb-ext:array-storage-vector pa)))
     (loop for vpos from vstart below vend
@@ -335,6 +338,7 @@
 ;;; Paint MASK, the elements of which are for pixels.  *SCALE* is only used
 ;;; for the ink.
 (defun paint-mask-in-pixels (mask ink)
+  (count-work counters-masks-painted)
   (cond ((typep ink 'clim3:tile)
 	 (paint-mask-tile mask ink))
 	((typep mask '(simple-array double-float (* *)))

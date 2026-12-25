@@ -10,7 +10,9 @@
 (defclass output ()
   (;; A pointer to the SDL window.
    (%window :initarg :window :reader window)
-   (%present-count :initform 0 :accessor present-count)))
+   (%present-count :initform 0 :accessor present-count)
+   ;; The number of pixels that were copied in order to be shown.
+   (%copy-count :initform 0 :accessor copy-count)))
 
 ;;; Show PIXEL-ARRAY in the upper-left corner of the window.  If DAMAGE is
 ;;; not :EVERYTHING, then it is a list of areas, and only pixels inside them
@@ -376,9 +378,14 @@
 	    (extend-region (changed-region output) damage))
       (cffi:with-pointer-to-vector-data
 	  (pixels (sb-ext:array-storage-vector pixel-array))
-	(if (eq (stale-region buffer) :everything)
-	    (fill-buffer buffer pixels width height)
-	    (copy-region buffer pixels (stale-region buffer))))
+	(cond ((eq (stale-region buffer) :everything)
+	       (incf (copy-count output) (* width height))
+	       (fill-buffer buffer pixels width height))
+	      (t
+	       (incf (copy-count output)
+		     (reduce #'+ (stale-region buffer)
+			     :key #'clim3-framebuffer:area-size))
+	       (copy-region buffer pixels (stale-region buffer)))))
       (setf (stale-region buffer) '()
 	    (contents output) buffer
 	    (current-p output) nil
@@ -417,6 +424,7 @@
       (if (and (not (busy-p contents)) (buffer-size-p contents width height))
 	  contents
 	  (let ((buffer (writable-buffer output width height contents)))
+	    (incf (copy-count output) (* width height))
 	    (fill-buffer buffer (pointer contents)
 			 (buffer-width contents) (buffer-height contents))
 	    (setf (stale-region buffer)

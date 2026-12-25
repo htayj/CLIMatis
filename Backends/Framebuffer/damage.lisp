@@ -167,6 +167,7 @@
 ;;; which case nothing of ZONE is painted.
 (defun build-visible-hierarchy
     (zone hmin vmin hmax vmax &key (placed-p t) thin-p)
+  (count-work counters-nodes-built)
   (let ((children '()))
     (map-over-visible-children
      (lambda (child hmin vmin hmax vmax)
@@ -197,6 +198,7 @@
      :children (nreverse children))))
 
 (defun visible-hierarchy-unchanged-p (skeleton zone hmin vmin hmax vmax)
+  (count-work counters-nodes-compared)
   (and (eq (skeleton-zone skeleton) zone)
        (= (skeleton-hpos skeleton) (clim3:hpos zone))
        (= (skeleton-vpos skeleton) (clim3:vpos zone))
@@ -239,6 +241,7 @@
 
 ;;; Return true if nothing at all is different in two hierarchies.
 (defun same-hierarchy-p (old new)
+  (count-work counters-nodes-compared)
   (and (eq (skeleton-zone old) (skeleton-zone new))
        (= (skeleton-hpos old) (skeleton-hpos new))
        (= (skeleton-vpos old) (skeleton-vpos new))
@@ -268,6 +271,7 @@
 ;;; Call FUNCTION with areas that contain every difference between OLD and
 ;;; NEW, which are for the same zone.
 (defun map-over-differences (function old new)
+  (count-work counters-nodes-compared)
   (cond ((and (eq (skeleton-kind old) :transparent)
 	      (eq (skeleton-kind new) :transparent))
 	 (map-over-child-differences function old new))
