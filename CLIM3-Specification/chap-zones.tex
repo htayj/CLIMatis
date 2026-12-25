@@ -301,8 +301,11 @@ Return the condition that caused the error.
 
 \Defun {write-image} {pixels destination}
 
-Write an image to \code{destination}, a pathname designator or a binary
-output stream, as a PNG file.
+Write a nonempty image array \code{pixels} to \code{destination} (a
+pathname designator whose type is \code{"png"}, ignoring case, or a
+binary output stream) as a PNG file, superseding an existing file, and
+return \code{destination}.  An error is signaled for an empty array or
+an unsupported pathname type.
 
 \Defvar {clim3-ext:*maximum-image-size*}
 
@@ -330,9 +333,12 @@ should check the dimensions before allocating the array.
 
 \Defun {zone-pixels} {zone \key width height port scale}
 
-Return what \code{zone} paints as an array that can be given to
-\code{image}, \code{tile}, and \code{write-image}.  Where the zone paints
-nothing, the elements are transparent.
+Return what \code{zone} paints as an \code{(unsigned-byte 32)} pixel
+array (which, when nonempty, can be given to \code{image},
+\code{tile}, and \code{write-image}; a zero-width or zero-height zone
+yields an empty \code{\#2A()} array).  Where the zone paints nothing,
+the elements are transparent.  If \code{zone} is already connected,
+\code{port} is ignored.
 
 For substitute glyphs, \code{zone-pixels} waits no longer than a
 window does \seesec{sec-text-styles}.  The array may therefore contain
@@ -407,7 +413,7 @@ are also zones.  Each type of layout zone is characterized by:
 \label{sec-zones-layout-wrap}
 
 The \code{wrap} zone is a zone that has either no children or a single
-child.\mfigWrapImmutability{}  
+child.\mfigWrapImmutability[-2.5cm]{}  
 
 If the \code{wrap} zone has no child, it behaves in the same way as
 the \code{sponge} zone. \seesec{sec-zones-layout-sponge} If it has a
@@ -863,7 +869,7 @@ second dimension is the number of columns.
 \label{sec-zones-layout-table}
 
 A \code{table} zone is a subclass of \code{grid} with spacing between
-its rows and between its columns.\mfigTableLayout[-1.8cm]{}  When it has its
+its rows and between its columns.\mfigTableLayout[-2.8cm]{}  When it has its
 natural size, each column is at least as wide as its widest cell, and
 each row is at least as high as its highest cell.  Spacing is in units.
 At a small scale a gap may contain no pixel center and disappear.  Use
@@ -993,7 +999,7 @@ Constructor.
 \label{sec-zones-layout-scroll}
 
 The \code{scroll} zone is a zone that has either no children or a single
-child.\mfigScrollZones{}  
+child.\mfigScrollZones[-1.6cm]{}  
 
 Either way, it ignores the sprawls of its child and imposes its own,
 making it behave exactly like a \code{sponge} zone.  
@@ -1256,7 +1262,7 @@ also keeps the zones inside and their state.
 
 \subsection{Center}
 
-The \code{center} zone has either no children or a single child.\mfigAlignZones{}  If
+The \code{center} zone has either no children or a single child.\mfigAlignZones[-1.2cm]{}  If
 it has no children, it behaves like the \code{sponge} zone.
 
 If the \code{center} zone has a child, it copies the sprawls of its

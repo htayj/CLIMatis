@@ -145,6 +145,10 @@ copied.  It is an error if it has no elements.  \code{hpos} and
 corner of one of the copies in the coordinate system of the zone that is
 painted, so that the pattern moves with the zone.
 
+\Defclass {hatch}
+
+A subclass of \code{tile} that represents parallel hatched lines.
+
 \Defun {hatch} {kind ink \key (spacing 8) (thickness 1) background}
 
 Create a tile that shows parallel lines.  \code{kind} is
@@ -195,7 +199,8 @@ not a test of image equality.
 \Defgeneric {clim3-color:ink-appearance} {ink}
 
 Return a list of red, green, blue and opacity components for a uniform
-ink, or of the pixel array and the two offsets for a tile.
+ink, of the pixel array and the two offsets for a plain tile, or of
+\code{(kind spacing stripe-size pixels hpos vpos)} for a \code{hatch}.
 
 \section{Text styles}
 \label{sec-text-styles}
@@ -275,7 +280,8 @@ is the same as \code{make-text-style}.
 
 Return the corresponding component of the text style.
 
-\Defun {merge-text-styles} {style \optional default}
+\Defun {merge-text-styles} {style \optional \newline
+  (default *default-text-style*)}
 
 Return a text style with the components of \code{style}, and with
 those of \code{default} where \code{style} has none.  A size of
@@ -409,8 +415,7 @@ to that port, this function does nothing.
 This condition is signaled, by means of \code{signal}, by the event
 loop when the user asks for the window of a root zone to be
 closed.\mfigCloseRequested[-4cm]{}  If no handler transfers control, the zone
-is disconnected and the \code{abort} restart is invoked.  Currently,
-only the \code{:sdl} backend signals this condition.
+is disconnected and the \code{abort} restart is invoked.
 
 A handler can invoke the restart \code{continue}.  Then the zone stays
 connected.  If the window system has already closed the window, it is opened
@@ -421,9 +426,11 @@ event for some time, for instance because the application is in the
 debugger, the backend's driver thread closes the window at once.  The
 condition is then signaled when the event loop resumes.
 
-\Defgeneric {zone} {close-requested}
+\Defgeneric {zone} {condition}
 
-Return the root zone of the window.
+Return the root zone of the window for a \code{close-requested} condition,
+or the parent zone whose children have changed places for a
+\code{missing-key} warning (\seechap{chap-update}).
 
 \Defgeneric {port} {close-requested}
 
@@ -520,14 +527,18 @@ again, but not otherwise.
 \section{The clipboard}
 \label{sec-clipboard}
 
-\Defgeneric {clipboard} {port \key (selection :clipboard)}
+\Defgeneric {clipboard} {port \key selection}
 
-Return the contents of the selection, which is \code{:clipboard} or
-\code{:primary}.  The second value is \code{:text} if they are a
-string, \code{:object} if they are some other object, and \code{nil}
-if there are none.  This function can be used with \code{setf}.  Other
-programs see the text that \code{princ} prints for the object.  The
-object itself is returned as long as the display server has that text.
+\Defgeneric {(setf clipboard)} {object port \key selection}
+
+Return or set the contents of the selection, which is \code{:clipboard}
+(the default) or \code{:primary}.  When reading, the second value is
+\code{:text} if the contents are a string, \code{:object} if they are
+some other object, and \code{nil} if there are none.  Storing
+\code{nil} clears the selection.  Other programs see the text that
+\code{princ} prints for the object (with null characters removed and
+UTF-16 surrogates replaced by \code{U+FFFD}).  The object itself is
+returned as long as the display server has that text.
 
 \Defun {clipboard-text} {port \key (selection :clipboard)}
 

@@ -110,19 +110,15 @@ same class but a different description, the state may pass to the wrong
 data.  If the class differs or the position is empty, the state is lost.
 The report distinguishes these cases.
 
-At most one warning is signaled per parent, before the new description
-is installed.  It can be muffled.
+At most one warning is signaled per parent zone over its lifetime,
+before the new description is installed.  It can be muffled.
 
 The check compares at most twenty suspect children with their siblings.
 It does not detect every move.
 
-\Defgeneric {zone} {missing-key}
-
-Return the zone whose children have changed places.
-
-\Defgeneric {child} {missing-key}
-
-Return a child that has some state and that does not have a key.
+The generic functions \code{zone} and \code{child} return the parent
+zone whose children have changed places and an unkeyed child that has
+some state, respectively.
 
 \section{Zones that are not generated again}
 
@@ -146,7 +142,8 @@ siblings.  The zone can have another key from \code{keyed} in addition.
 If the zone is the one from before, then what this macro returns is only
 something that takes its place.  Client code can give it to the function that
 makes the zone around it, give it to \code{keyed}, and set its depth or its
-position, but not call any other function with it.
+position (using \code{(setf clim3-ext:hpos)} and
+\code{(setf clim3-ext:vpos)}), but not call any other function with it.
 
 \code{body} can also return a zone that the client keeps, for instance a
 transcript to which it adds text.  That zone is never merged with another one if

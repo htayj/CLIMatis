@@ -2,9 +2,10 @@
 \label{chap-gadgets}
 
 A \emph{gadget} is a zone, or a small hierarchy of zones, with a
-particular look and feel.  The names in this chapter are exported
-from the package \code{clim3-gadgets}, unless a different package
-prefix is shown.
+particular look and feel.  Most names in this chapter are exported
+from the package \code{clim3-gadgets} (written with the package
+prefix, following \refChap{chap-application-packages}), while
+\code{menu-choose} is exported from \code{clim3}.
 
 \section{Themes}
 \label{sec-gadgets-themes}
@@ -124,8 +125,6 @@ check boxes and radio boxes.
 \Defgeneric {clim3-gadgets:error-color} {theme}
 
 \Defgeneric {clim3-gadgets:object-color} {theme}
-
-\Defgeneric {(setf clim3-gadgets:object-color)} {color theme}
 
 \Defgeneric {clim3-gadgets:selection-color} {theme}
 
@@ -263,7 +262,9 @@ False if the user can not operate the gadget.  The default is true.
 
 \Defgeneric {clim3-gadgets:enabled-p} {gadget}
 
-This function has a corresponding \code{setf} function.
+\Defgeneric {(setf clim3-gadgets:enabled-p)} {enabled-p gadget}
+
+Return or set whether \code{gadget} is enabled.
 
 \Defgeneric {clim3-gadgets:active-p} {gadget}
 
@@ -292,14 +293,20 @@ What happens for each different value while the user is still dragging.
 
 \Defgeneric {clim3-gadgets:on-change} {gadget}
 
+\Defgeneric {(setf clim3-gadgets:on-change)} {action gadget}
+
 \Defgeneric {clim3-gadgets:on-drag} {gadget}
 
-Return the corresponding action.  Both have \code{setf} functions.
+\Defgeneric {(setf clim3-gadgets:on-drag)} {action gadget}
+
+Return or set the corresponding action.
 
 \Defgeneric {clim3-gadgets:value} {gadget}
 
-This function has a corresponding \code{setf} function, which does not call
-\code{value-changed} or \code{value-dragged}.
+\Defgeneric {(setf clim3-gadgets:value)} {new-value gadget}
+
+Return or set the value of \code{gadget}.  Setting the value directly
+does not call \code{value-changed} or \code{value-dragged}.
 
 \Defgeneric {clim3-gadgets:value-changed} {gadget value}
 
@@ -401,7 +408,10 @@ are arbitrary objects supplied in a list.
 
 \Defgeneric {clim3-gadgets:items} {choice}
 
-This function has a corresponding \code{setf} function.  Replacing the list preserves selection according to \code{test}.
+\Defgeneric {(setf clim3-gadgets:items)} {new-items choice}
+
+Return or set the list of items of \code{choice}.  Replacing the list
+preserves selection according to \code{test}.
 An item that is \code{eql} to an old item also keeps its zone.
 
 \Defclass {clim3-gadgets:radio-box}
@@ -537,16 +547,21 @@ that is wrong, or \code{nil}.\mfigDemoFields[-2cm]{}  The part is underlined, an
 error color.  If the part is empty, a short line shows where something is
 missing.
 
-\Defgeneric {clim3-gadgets:editable-p} {control}
+\defgeneric {clim3-gadgets:editable-p} {control}
+\Defgeneric {(setf clim3-gadgets:editable-p)} {editable-p control}
 
-\Defgeneric {clim3-gadgets:prompt} {control}
+\defgeneric {clim3-gadgets:prompt} {control}
+\Defgeneric {(setf clim3-gadgets:prompt)} {prompt control}
 
-\Defgeneric {clim3-gadgets:edit-table} {control}
+\defgeneric {clim3-gadgets:edit-table} {control}
+\Defgeneric {(setf clim3-gadgets:edit-table)} {edit-table control}
 
-\Defgeneric {clim3-gadgets:wrong-range} {control}
+\defgeneric {clim3-gadgets:wrong-range} {control}
+\Defgeneric {(setf clim3-gadgets:wrong-range)} {new-range control}
 
-These functions can be used with \code{setf}.  The wrong range follows the
-characters when the text is modified, until it is set again.
+Return or set the corresponding property of \code{control}.  The wrong
+range follows the characters when the text is modified, until it is set
+again.
 
 \Definitarg {:on-selection-change}
 
@@ -583,8 +598,8 @@ Return the selected string, or \code{nil} if there is none.
 
 \Defun {clim3-gadgets:text-field} {\key (value "") prompt (columns 20)
   hidden-p \newline (editable-p t) (enabled-p t) text-style wrong-range
-  \newline (edit-table *text-field-table*) on-change on-activate
-  \newline on-selection-change}
+  \newline (edit-table clim3-gadgets:*text-field-table*) on-change
+  \newline on-activate on-selection-change}
 
 A text field shows one line.  Its natural width is that of \code{columns}
 characters.  While it has the focus, the text is scrolled so that the caret is
@@ -598,12 +613,14 @@ the text can be selected and deleted, but copying and cutting do nothing, and
 what is deleted can not be yanked elsewhere.  Commands on words operate on the
 line, because they would tell where the words are.
 
-\Defgeneric {clim3-gadgets:hidden-p} {control}
+\defgeneric {clim3-gadgets:hidden-p} {control}
+\Defgeneric {(setf clim3-gadgets:hidden-p)} {hidden-p field}
 
-\Defgeneric {clim3-gadgets:on-activate} {field}
+\defgeneric {clim3-gadgets:on-activate} {field}
+\Defgeneric {(setf clim3-gadgets:on-activate)} {action field}
 
-Return the masking flag and the activation action, respectively.  Both
-can be set with \code{setf} on a field.  An editor is never hidden.
+Return or set the masking flag and the activation action, respectively.
+An editor is never hidden.
 
 \Defgeneric {clim3-gadgets:activated} {control value}
 
@@ -614,14 +631,15 @@ key.
 \Defvar {clim3-gadgets:*text-field-table*}
 
 The default edit table of text fields.  It inherits from
-\code{clim3-edit:*standard-edit-table*}, and it leaves Up and Down to other
-zones.
+\code{clim3-edit:*standard-edit-table*}, binds Return and Newline to
+\code{clim3-edit:activate}, and leaves Up, Down, Control-P, and
+Control-N to other zones.
 
 \Defclass {clim3-gadgets:text-editor}
 
 \Defun {clim3-gadgets:text-editor} {\key (value "") prompt (columns 40)
   (rows 10) \newline wrap-p (editable-p t) (enabled-p t) text-style wrong-range
-  \newline (edit-table *text-editor-table*) on-change
+  \newline (edit-table clim3-gadgets:*text-editor-table*) on-change
   \newline on-selection-change}
 
 A text editor shows several lines in a scroller.  Its natural size is that of
@@ -789,7 +807,7 @@ Return the scroll zone.
 
 The functions in this section construct visible outlines, framed
 panels, shadows, and labelled zones using the outline properties of
-\code{clim3-gadgets:*theme*} \seesec{sec-gadgets-themes}.\mfigBordersLabels[-4cm]{}
+\code{clim3-gadgets:*theme*} \seesec{sec-gadgets-themes}.\mfigBordersLabels[-2.5cm]{}
 
 \Defclass {clim3-gadgets:outline}
 
@@ -818,6 +836,10 @@ color painted behind \code{zone} and the padding.  The sprawls are
 those of \code{zone} with the padding and the thickness added on each
 side.
 
+\Defclass {clim3-gadgets:shadowed}
+
+The class of zones created by \code{clim3-gadgets:shadowed}.
+
 \Defun {clim3-gadgets:shadowed} {zone \key (offset 4) (opacity 0.3)}
 
 Return a zone that shows \code{zone} with a shadow shifted right and
@@ -841,7 +863,7 @@ and the cross-axis sprawls are combined using
 \section{Menus}
 \label{sec-gadgets-menus}
 
-A menu stays inside its window, above the ordinary content.\mfigDemoMenus[-3cm]{}  It is moved, or shown on the other side of what it belongs to, if there
+A menu stays inside its window, above the ordinary content.\mfigDemoMenus{}  It is moved, or shown on the other side of what it belongs to, if there
 is not enough room.  If it is still too large, it can be scrolled with the
 wheel, with the keys, and by moving the pointer to its upper or lower edge.
 
@@ -896,15 +918,17 @@ submenu for which \code{(funcall test default value)} is true.
 \Defun {clim3-gadgets:menu-bar} {command-table}
 
 Return a zone that shows the outermost items of the menu of
-\code{command-table} from left to right.  An item with a submenu is a heading,
+\code{command-table} from left to right (including direct action items
+and \code{:divider} entries).  An item with a submenu is a heading,
 and clicking on it opens the menu.  While it is open, going over another heading
 or typing the left or the right arrow opens the menu of that one.  The action
 that is chosen is supplied as an object of the presentation type
 \code{command}.  An action that can not be supplied gives an entry that is not
 enabled, and the entry shows the value of \code{action-keystrokes}.
 
-A menu bar can have the focus.  Then the arrow keys select a heading, and the
-return key opens its menu.
+A menu bar can have the focus.  Then the arrow keys select a heading
+(skipping direct items and dividers), and Return, Space, or Down
+(Right for a vertical command menu) opens its menu.
 
 \Defun {clim3-gadgets:command-menu} {command-table \key \newline
   (orientation :vertical)}
@@ -913,7 +937,7 @@ Like \code{menu-bar}, but with a choice of the orientation.  When it is
 \code{:vertical}, submenus are opened to the right.
 
 \Defun {clim3-gadgets:command-table-items} {command-table \newline
-  \optional (menu (clim3:command-table-menu command-table))}
+  \optional (menu (command-table-menu command-table))}
 
 Return the items of \code{menu}, by default the menu of \code{command-table}, in
 the form that \code{menu-choose} accepts.  The values are actions.

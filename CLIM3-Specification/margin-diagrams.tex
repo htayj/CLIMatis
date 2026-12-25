@@ -141,7 +141,7 @@
 \marginfig[#1]{CLIM II $\to$ CLIM 3 Unification}{%
   CLIM 3 collapses CLIM II's three separate concepts
   (\emph{sheet}, \emph{output record}, and \emph{design}) into a single
-  uniform \textbf{zone} tree realized by a backend onto an opaque pixel canvas.}{%
+  uniform \textbf{zone} tree realized by a pixel or vector port.}{%
 \begin{tikzpicture}[scale=0.98]
   \node[mlbl, font=\sffamily\scriptsize\bfseries, text=clMuted] at (1.55, 3.05) {CLIM II (three concepts)};
   \node[mplain, minimum width=1.45cm] (sh) at (0.0, 2.45) {Sheet};
@@ -157,8 +157,8 @@
   \node[mwarm, minimum width=3.8cm] (be) at (1.6, 0.28)
     {Port / Backend {\fontsize{6}{7}\selectfont(realizes zones)}};
   \node[draw=clInk, fill=clInk!8, rounded corners=1.5pt, minimum width=3.8cm,
-        font=\sffamily\fontsize{6.5}{7.5}\selectfont, inner sep=2.5pt] (cv) at (1.6, -0.52)
-    {Opaque Pixel Canvas (integer coords)};
+        font=\sffamily\fontsize{6.2}{7.2}\selectfont, inner sep=2.5pt] (cv) at (1.6, -0.52)
+    {Framebuffer Pixels or Vector PDF};
   \draw[marr] (z.south) -- (be.north);
   \draw[marr] (be.south) -- (cv.north);
 \end{tikzpicture}%
@@ -790,18 +790,18 @@
   \node[mpurp, minimum width=4.8cm, font=\sffamily\scriptsize\bfseries] (th) at (2.4, 2.55)
     {\texttt{clim3-gadgets:*theme*}};
 
-  \node[mplain, text width=2.28cm, align=left, font=\sffamily\fontsize{5.2}{6.3}\selectfont] (c1) at (1.15, 1.15)
+  \node[mplain, text width=2.36cm, align=left, font=\sffamily\fontsize{4.9}{6.0}\selectfont] (c1) at (1.16, 1.15)
     {\textbf{Palette \& Outlines}\\
      \texttt{fore-/background-color}\\
-     \texttt{highlight-color/opacity}\\
+     \texttt{highlight/selection/caret}\\
      \texttt{outline-color/thickness}\\
      \texttt{icon-border-thickness}};
-  \node[mplain, text width=2.28cm, align=left, font=\sffamily\fontsize{5.3}{6.5}\selectfont] (c2) at (3.75, 1.18)
+  \node[mplain, text width=2.42cm, align=left, font=\sffamily\fontsize{4.9}{6.0}\selectfont] (c2) at (3.82, 1.15)
     {\textbf{Bevels, Text \& Classes}\\
      \texttt{raise/sink-border-*}\\
-     \texttt{gadget-text-style}\\
-     \texttt{gadget-text-color}\\
-     \texttt{\{v,h\}scrollbar-class}};
+     \texttt{gadget-text-style/color}\\
+     \texttt{v/hscrollbar/slider-class}\\
+     \texttt{check/radio-mark-class}};
 
   \draw[marr] ($(th.south)+(-1.2,0)$) -- (c1.north);
   \draw[marr] ($(th.south)+(1.2,0)$) -- (c2.north);
@@ -869,7 +869,8 @@
 \newcommand{\mfigDemoFields}[1][0pt]{%
 \marginshot[#1]{Text Fields and Editor}{%
   The age field uses \texttt{wrong-range} to underline the letter
-  between two digits.  The editor on the right scrolls in both directions.}{%
+  between two digits.  The editor on the right scrolls in both directions
+  unless long lines are wrapped.}{%
   figures/fields-error.png%
 }}
 
@@ -1121,7 +1122,7 @@
 \end{tikzpicture}%
 }}
 
-\newcommand{\mfigVisitClickable}[1][-1.2cm]{%
+\newcommand{\mfigVisitClickable}[1][0pt]{%
 \marginfig[#1]{\texttt{visit}, \texttt{clickable} \& Capture}{%
   \texttt{clickable} handles \texttt{button-press-event} when
   \texttt{clim3-ext:attentive-p} is true (\texttt{attention}/\texttt{at-ease}),
@@ -1342,8 +1343,9 @@
 \newcommand{\mfigDemoTranscript}[1][0pt]{%
 \marginshot[#1]{Live \texttt{Transcript}: Styles, Tables \& Inline Zones}{%
   The \texttt{Transcript} demo writes styled/colored runs, fixed-width
-  \texttt{format} columns, and inline zones (\texttt{opaque} brick,
-  \texttt{Clear} button, highlighted nested transcript) to one stream.}{%
+  \texttt{format} columns, inline zones (\texttt{opaque} brick,
+  \texttt{Clear} button, highlighted nested transcript), and wrapped
+  long lines to one stream.}{%
   figures/demo-transcript.png%
 }}
 
@@ -1491,14 +1493,14 @@
 
 \newcommand{\mfigGenealogy}[1][0pt]{%
 \marginfig[#1]{\texttt{standard-zone} \& Genealogy Mixins}{%
-  \texttt{standard-zone} bundles six slot mixins (\texttt{parent},
+  \texttt{standard-zone} bundles seven mixins (\texttt{parent},
   \texttt{position}, \texttt{size}, \texttt{depth}, \texttt{sprawls},
-  \texttt{client}). Children representation and depth-sorting mixins plug in
-  alongside it.}{%
+  \texttt{client}, \texttt{update}). Children representation and
+  depth-sorting mixins plug in alongside it.}{%
 \begin{tikzpicture}[scale=0.90]
-  \node[mpurp, text width=5.15cm, align=center, font=\sffamily\fontsize{5.3}{6.3}\selectfont] (sz) at (2.65, 3.60)
+  \node[mpurp, text width=5.15cm, align=center, font=\sffamily\fontsize{5.2}{6.2}\selectfont] (sz) at (2.65, 3.60)
     {\textbf{\texttt{standard-zone}} $<$ \texttt{zone}\\
-     {\ttfamily\fontsize{4.9}{5.8}\selectfont parent $\cdot$ position $\cdot$ size $\cdot$ depth $\cdot$ sprawls $\cdot$ client}};
+     {\ttfamily\fontsize{4.7}{5.6}\selectfont parent $\cdot$ position $\cdot$ size $\cdot$ depth $\cdot$ sprawls $\cdot$ client $\cdot$ update}};
 
   \node[mcode, fill=clSageBg, draw=clSage] (az) at (0.95, 2.65) {atomic-mixin};
   \node[mcode] (cz) at (3.45, 2.65) {compound-mixin};
@@ -1589,11 +1591,10 @@
 
 \newcommand{\mfigBackendContract}[1][0pt]{%
 \marginfig[#1]{Backend Port Protocol Contract}{%
-  Every backend calls \texttt{clim3-ext:register-display-server}, subclasses
-  \texttt{port}, and implements four protocol groups. Subclassing
-  \texttt{clim3-framebuffer:framebuffer-port} supplies Groups~2 and~4 plus
-  lifecycle, \texttt{event-loop}, \texttt{process-events}, capture, and
-  focus.}{%
+  Interactive backends register with \texttt{register-display-server} and
+  subclass \texttt{port}; non-interactive ports (\texttt{pdf-port}) implement
+  Group~4 only. Subclassing \texttt{framebuffer-port} supplies Groups~2 and~4
+  plus lifecycle, loop, capture, and focus.}{%
 \begin{tikzpicture}[scale=0.90]
   \node[mnode, minimum width=5.3cm, font=\sffamily\scriptsize\bfseries] (pt)
     {Backend Subclass of \texttt{port}};
@@ -1615,12 +1616,12 @@
      \texttt{set-cursor}, \texttt{refresh-pointer}, \texttt{clipboard} / \texttt{system-clipboard-text}};
 
   \node[mplain, draw=clBlue, text width=5.25cm, align=left, font=\sffamily\fontsize{5.0}{6.1}\selectfont, below=0.11cm of g3] (g4)
-    {\textbf{4. Fonts, Metrics, Clipping \& Paint} (all take \texttt{ink})\\
+    {\textbf{4. Fonts, Metrics, Clipping \& Paint}\\
      \texttt{text-\{positions,ink-extents,*\}}, \texttt{text-style-font}, \texttt{call-with-*},\\
      \texttt{paint-\{rectangle,pixel,mask,image,text\}}, \texttt{\{fill,stroke\}-path}};
 
   \node[mplain, text width=5.25cm, align=center, font=\sffamily\fontsize{4.8}{5.7}\selectfont, below=0.11cm of g4] (fb)
-    {\texttt{framebuffer-port} supplies \texttt{event-loop}, \texttt{process-events}, Groups~2 \& 4};
+    {\texttt{framebuffer-port} needs only \texttt{make-port}, decoders \& 4 zone-entry GFs};
 
   \draw[marr] (pt.south) -- (g1.north);
 \end{tikzpicture}%
@@ -1662,17 +1663,17 @@
 \marginfig[#1]{Framebuffer \texttt{zone-entry} \& \texttt{update-entry}}{%
   Each connected root zone owns a \texttt{zone-entry} caching its
   $(h \times w)$ \texttt{\#x00RRGGBB} pixel array and visible skeleton.
-  \texttt{update-entry} refreshes window attributes and runs up to 4 rounds,
-  skipping paint when the visible zones, order, bounds, scales and
-  appearances are unchanged.}{%
+  \texttt{update-entry} refreshes attributes and late-discovered fonts, then
+  runs up to 4 rounds, skipping paint when visible zones, order, bounds,
+  scales and appearances match.}{%
 \begin{tikzpicture}[scale=0.90]
   \node[mnode, text width=5.2cm, align=left, font=\sffamily\fontsize{5.1}{6.2}\selectfont] (ze) at (2.6, 3.00)
     {\textbf{\texttt{clim3-framebuffer:zone-entry}} (\texttt{:port}, \texttt{:zone})\\
      \texttt{pixel-array}: $(h \times w)$ \texttt{(unsigned-byte 32)} \texttt{\#x00RRGGBB}\\
      \texttt{hierarchy}: visible tree \texttt{(zone, rect, scale, appearance)}};
 
-  \node[mwarm, text width=5.2cm, align=left, font=\sffamily\fontsize{5.1}{6.2}\selectfont] (lay) at (2.6, 1.98)
-    {\textbf{1.} \texttt{entry-size} $\to$ \texttt{impose-size} \& layout visible zones\\
+  \node[mwarm, text width=5.2cm, align=left, font=\sffamily\fontsize{5.0}{6.1}\selectfont] (lay) at (2.6, 1.98)
+    {\textbf{1.} Refresh fonts \& \texttt{entry-size} $\to$ \texttt{impose-size} \& layout\\
      \textbf{2.} Compare identity, bounds, scale and appearance};
 
   \node[msage, text width=2.20cm, align=center, font=\sffamily\fontsize{5.0}{6.0}\selectfont] (ok) at (1.16, 0.96)
@@ -1937,9 +1938,9 @@
 
   \foreach \y/\old/\new in {
     2.40/{Sheet + Output Rec}/{Unified Zone},
-    1.85/{Arbitrary transforms}/{Integer axis rects},
+    1.85/{Arbitrary sheet xforms}/{\texttt{scaled} + path xforms},
     1.30/{Explicit mirrors}/{Backend decides},
-    0.75/{Align/spacing opts}/{\texttt{sponge} / \texttt{brick}},
+    0.75/{Align/spacing opts}/{\texttt{sponge} / \texttt{brick} / align},
     0.20/{Space requirements}/{H \& V sprawls},
     -0.35/{Cmd-table names}/{Locale objects}
   } {

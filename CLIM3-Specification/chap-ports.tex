@@ -12,8 +12,15 @@ A port is an instance of a subclass of the class \code{port}.\mfigBackendContrac
 \seesec{sec-connecting} When a zone is connected to a port, the port
 becomes the \emph{parent} of that zone and the \emph{client} of every
 zone in the hierarchy.  \seesec{sec-zone-protocols-client-assignment}
-For that reason, each backend must supply methods specialized for its
-class of ports on the following generic functions:
+For that reason, an interactive backend supplies methods specialized
+for its class of ports on the following generic functions (several of
+which, such as \code{captured-zone}, \code{clipboard},
+\code{clim3-ext:set-cursor}, \code{clim3-ext:set-text-input},
+\code{clim3-ext:cancel-composition}, \code{clim3-ext:note-disconnected},
+\code{text-ink-extents}, \code{text-ascent}, \code{text-descent}, and
+\code{clim3-ext:paints-pixels-p}, have default methods on \code{port};
+non-interactive ports such as \code{clim3-pdf:pdf-port} implement only
+the measurement, clipping, and painting protocols):
 
 \begin{itemize}
 \item \code{make-port}, \code{connect}, \code{disconnect},
@@ -45,14 +52,17 @@ A backend that subclasses \code{clim3-framebuffer:framebuffer-port}
 \code{clim3-ext:update-display}, \code{clim3-ext:pointer-window},
 \code{clim3-ext:pressed-buttons}, the four \code{notify-child-*} generic
 functions, text dimensions, clipping, and painting.  It therefore only
-needs to supply \code{make-port}, the input decoders, the framebuffer
-zone-entry generic functions, and optionally
-\code{clim3-framebuffer:wait-for-event},
-\code{clim3-framebuffer:close-port},
-\code{clim3-framebuffer:update-entry-attributes},
+needs to supply \code{make-port}, the input decoders, and the four
+required zone-entry methods (\code{make-zone-entry},
+\code{realize-zone-entry}, \code{destroy-zone-entry}, and
+\code{present}); the remaining framebuffer generic functions
+(\code{entry-size}, \code{present-damage}, \code{request-window-size},
+\code{decode-modifiers}, \code{lost-p}, \code{wait-for-event},
+\code{close-port}, \code{update-entry-attributes}) as well as
 \code{clim3-ext:set-cursor}, \code{clim3-ext:set-text-input},
 \code{clim3-ext:cancel-composition}, and
-\code{clim3-ext:system-clipboard-text}.
+\code{clim3-ext:system-clipboard-text} have default methods and are
+optional.
 
 The event loop of a port is responsible for dispatching decoded
 \code{event} objects via \code{handle-event} (with fallback to the
@@ -92,8 +102,10 @@ Give the pointer a shape while it is in the window with the root zone
 
 \Defgeneric {clim3-ext:system-clipboard-text} {port selection}
 
-Return the text that the display server has for \code{selection}, or
-\code{nil}.  Backends also supply a method on the \code{setf} function.
+\Defgeneric {(setf clim3-ext:system-clipboard-text)} {text port selection}
+
+Return or set the text that the display server has for \code{selection},
+or \code{nil}.
 
 \Defgeneric {clim3-ext:refresh-pointer} {port}
 
@@ -102,9 +114,11 @@ Determine again which zones the pointer is in, updating \code{enter},
 
 \Defgeneric {clim3-ext:focused-zone} {port root}
 
-Return the zone that has keyboard focus in the window with root zone
-\code{root}, or \code{nil}.  This generic function can be used with
-\code{setf} (accepting \code{nil} to clear focus).
+\Defgeneric {(setf clim3-ext:focused-zone)} {zone port root}
+
+Return or set the zone that has keyboard focus in the window with root
+zone \code{root}, or \code{nil}.  Setting it to \code{nil} clears the
+focus.
 
 \Defgeneric {clim3-ext:destroyed-p} {port}
 
@@ -154,7 +168,7 @@ Return a list of the buttons that are down in the window with the root zone
 \Defun {clim3-ext:register-display-server} {name priority available-p}
 
 Make the backend that is designated by the keyword symbol \code{name}
-known to \code{make-port}.\mfigDisplayServerSelect{}  The argument
+known to \code{make-port}.\mfigDisplayServerSelect[-2.5cm]{}  The argument
 \code{available-p} is a function without parameters that returns
 \emph{true} if a port of that kind can currently be made.  Unless the
 environment variable \texttt{CLIM3\_DISPLAY\_SERVER} is set
@@ -301,10 +315,21 @@ Return at most eight rectangles covering \code{area} and the rectangles
 in \code{region}.  Ignore an empty \code{area}.  Joining rectangles
 can include extra pixels.
 
+\Defun {clim3-framebuffer:area-size} {area}
+
+Return the number of pixels in \code{area}, a rectangle of the form
+\code{(hstart vstart hend vend)}.
+
 \Defvar {clim3-framebuffer:*complete-repaints-p*}
 
 If true, paint and present the entire window whenever the visible
 hierarchy changes.  The pixels are the same.  The default is \code{nil}.
+
+\Defvar {clim3-framebuffer:*hidden-zones-painted-p*}
+
+If true, hidden zones are painted as well.  The pixels are the same,
+unless some method on \code{clim3-ext:covers-p} is wrong.  The default
+is \code{nil}.
 
 \Defgeneric {clim3-framebuffer:close-port} {port}
 
@@ -339,10 +364,26 @@ The event loop of a framebuffer port calls the following functions:
 
 \Defun {clim3-framebuffer:update-entry} {entry \key force}
 
-Reopen a prematurely closed window if it is still connected, and
-refresh its title and icon.\mfigFramebufferUpdate{}  Lay out the hierarchy,
-then paint and present the damage \seesec{sec-damage}.  If \code{force}
-is true, present the whole array even if unchanged.  Refresh focus, pointer and text input.
+Reopen a prematurely closed window if it is still connected, refresh
+its title and icon, and refresh cached fonts if late font-discovery
+results have arrived (invalidating text dimensions and forcing a full
+repaint).\mfigFramebufferUpdate{}  Lay out the hierarchy, then paint
+and present the damage \seesec{sec-damage} (or the whole array when
+\code{clim3-framebuffer:*complete-repaints-p*} is true).  If
+\code{force} is true, present the whole array even if unchanged.
+Refresh focus, pointer, and text input.
+
+\Defgeneric {clim3-framebuffer:pixel-array} {entry}
+
+Return the current $(h \times w)$ \code{(unsigned-byte 32)} pixel array
+of \code{entry}.
+
+\Defun {clim3-framebuffer:render-zone} {entry width height}
+
+Lay out the hierarchy of \code{entry} at \code{width} by \code{height}
+pixels and paint it into a fresh pixel array, returning that array
+without presenting or modifying \code{entry}'s cached pixel array or
+skeleton.
 
 \Defun {clim3-framebuffer:update-entries} {port \key force}
 
@@ -564,7 +605,7 @@ number of units below the baseline of any of the characters in the
 text style.
 
 The baseline is itself a row one unit high, which belongs neither to the
-ascent nor to the descent.\mfigDemoText[-1.5cm]{}  The height of a line of text is therefore
+ascent nor to the descent.\mfigDemoText[-5.5cm]{}  The height of a line of text is therefore
 one more than the sum of the ascent and the descent of the text style.
 
 A string is painted from left to right.  The \emph{pen position}
@@ -665,6 +706,12 @@ A new class of atomic zones that should be visible must supply a
 method on this generic function.  The method paints the zone by
 calling the functions in \refSec{sec-ports-paint-functions}.
 
+A method on this function must have no effect other than painting.  A
+port decides when to call it.  It need not call it for a zone outside
+the damage \seesec{sec-damage} or for a hidden zone
+\seesec{sec-hidden-zones}, and it can call it several times for one
+change.
+
 \Defgeneric {clim3-ext:appearance} {zone}
 
 Return an object that represents everything, other than its position,
@@ -693,6 +740,26 @@ need not compare children outside the window.
 An around method on \code{clim3-ext:update-mixin} includes a revision
 when \code{update} has changed the visible description.
 
+\Defgeneric {clim3-ext:covers-p} {zone}
+
+Return true if painting \code{zone} gives every pixel that belongs to it
+a value that does not depend on what was there before.  A port can then
+leave out what is behind the zone.  The default method returns
+\code{nil}.  The methods specialized for \code{opaque} and
+\code{translucent} return true if the opacity of the ink is $1$.  They
+return \code{nil} for a tile, even if all its pixels are opaque.
+
+A port can call this function at any time, not only while the zone is
+painted.  Whenever the answer changes, the result of
+\code{clim3-ext:appearance} must change as well.
+
+A method answers for the methods on \code{clim3-ext:paint} that are
+specialized for the same class or for a superclass of it.  If a class
+has a more specific method on \code{clim3-ext:paint}, then an inherited
+method on \code{clim3-ext:covers-p} is ignored.  An application need not
+define any method; its zones are then painted as before, and so is what
+is behind them.
+
 \Defun {clim3-paint:thin-p} {zone}
 
 Return true if the width or height of \code{zone} at the current scale
@@ -701,7 +768,7 @@ is less than one pixel.
 \section{Coordinate system and clipping region}
 
 The following macros can be used in a method on
-\code{clim3-ext:paint}.\mfigClipStack[-4.5cm]{}  The positions are integers relative to the
+\code{clim3-ext:paint}.\mfigClipStack{}  The positions are integers relative to the
 current origin.
 
 \Defmacro {with-zone} {zone \body body}
@@ -774,11 +841,11 @@ functions implemented in terms of \code{clim3-ext:paint-rectangle},
 
 Compose \code{ink} over every pixel of the clipping region.
 
-\Defun {paint-opaque} {ink}
+\Defun {paint-opaque} {color}
 
 \Defun {paint-translucent} {color opacity}
 
-Abbreviations for \code{(paint-rectangle ink)} and
+Abbreviations for \code{(paint-rectangle color)} and
 \code{(paint-rectangle (make-pixel color opacity))}.
 
 \Defun {paint-pixel} {red green blue alpha}
@@ -805,7 +872,7 @@ in each direction.
 \Defun {paint-text} {text text-style ink}
 
 Paint the string \code{text} in the text style \code{text-style} and
-the ink \code{ink}.\mfigPaintPrimitives[-4cm]{}  The initial pen position
+the ink \code{ink}.\mfigPaintPrimitives{}  The initial pen position
 is at the origin of the coordinate system, so that ink to the left of
 it has negative horizontal positions.  The baseline is at a distance
 below the origin that is equal to the ascent of the text style.
@@ -880,7 +947,7 @@ provide a method.
 \Defclass {clim3-port:clipping-port}
 
 A superclass of framebuffer and PDF ports that implements rectangular
-clipping and keeps a table of font metrics.
+clipping, keeps a table of font metrics, and maintains work counters.
 
 \Defvar {clim3-port:*hpos*}
 
@@ -915,12 +982,21 @@ The left and top edges (inclusive) and right and bottom edges
 
 The same edges in pixels before rounding.
 
-\Defgeneric {clim3-port:rows-painted-p} {port vstart vend}
+\Defgeneric {clim3-port:painted-rows} {port}
+
+Return two pixel row indices, the first row that can be painted right
+now and the row after the last.  A clipping port returns
+\code{clim3-port:*vstart*} and \code{clim3-port:*vend*}.  A framebuffer
+port intersects that interval with the vertical bounds of the current
+damage rectangle.  If the first value is not less than the second, no
+row is painted.
+
+\Defun {clim3-port:rows-painted-p} {port vstart vend}
 
 Return false if the caller can omit computing the pixels from row
-\code{vstart} up to but not including row \code{vend}.  A clipping port
-tests for overlap with the clipping rectangle.  A framebuffer port also
-tests for overlap with the current damage rectangle.
+\code{vstart} up to but not including row \code{vend}.  This function
+calls \code{clim3-port:painted-rows} on \code{port} and tests whether
+the returned interval overlaps \code{[vstart, vend)}.
 
 \Defmacro {clim3-port:with-entire-array} {(width height) \body body}
 
@@ -982,6 +1058,51 @@ Impose child layouts recursively in the visible rectangle of \code{zone}.
 
 Return the port to which the zone is connected, or \code{nil}.
 
+\subsection{Counting port work}
+\label{sec-ports-counting-work}
+
+Each \code{clim3-port:clipping-port} maintains counters of the layout,
+damage, and painting work that it performs, so that tests can bound the
+work caused by a change independently of machine speed.
+
+\Defgeneric {clim3-port:work-counters} {port}
+
+Return the counter structure of \code{port}.
+
+\Defun {clim3-port:call-counting-work} {thunk port}
+
+Call \code{thunk} with no arguments and return a property list of the
+increments recorded on \code{port} during the call, with the keys
+\code{:layouts}, \code{:nodes-built}, \code{:nodes-compared},
+\code{:zones-painted}, \code{:texts-painted}, \code{:masks-painted},
+and \code{:pixels-filled}.
+
+\Defmacro {clim3-port:count-work} {accessor \optional (amount 1)}
+
+Add \code{amount} to the counter named by \code{accessor} on
+\code{*port*}.
+
+\Defun {clim3-port:counters-layouts} {counters}
+
+\Defun {clim3-port:counters-nodes-built} {counters}
+
+\Defun {clim3-port:counters-nodes-compared} {counters}
+
+\Defun {clim3-port:counters-zones-painted} {counters}
+
+\Defun {clim3-port:counters-texts-painted} {counters}
+
+\Defun {clim3-port:counters-masks-painted} {counters}
+
+\Defun {clim3-port:counters-pixels-filled} {counters}
+
+Accessors for the fields of a counter structure: calls to
+\code{clim3-ext:impose-child-layouts} during window layout; skeleton
+nodes constructed and pairs compared; damaged zones painted; calls to
+\code{clim3-ext:paint-text} (whether or not the text was visible);
+pixel masks painted; and rectangle pixels filled (excluding masks,
+images, and paths).
+
 \subsection{Font metrics}
 
 \Defgeneric {clim3-port:known-font-metrics} {port}
@@ -1022,6 +1143,13 @@ At an index inside such a group, return \code{(0 0 0)}.
 
 Return the adjustment to the width of \code{char2} when it follows
 \code{char1}.  Neither character is a space.
+
+\Defun {clim3-fonts:text-ink-rows} {metrics text}
+
+Return two pixel row indices relative to the baseline (the first
+inclusive, the second exclusive) enclosing all ink of \code{text}.
+The bounds are accumulated across the glyphs seen on \code{metrics},
+so the returned interval can include extra margin.
 
 \Defclass {clim3-fonts:word-metrics}
 
@@ -1156,9 +1284,10 @@ cannot be read.
 
 Create an outline structure with the given advance width and list of
 contours in font units.  Each contour is a list \code{(x y . segments)}
-starting at $(x,y)$.  Each segment lists the coordinates of its end
-point, preceded by those of one control point for a quadratic curve
-or two for a cubic curve.
+starting at $(x,y)$.  Each segment is either a two-element list
+\code{(x y)} for a straight line or a six-element list
+\code{(x1 y1 x2 y2 x y)} for a cubic Bezier curve (quadratic curves in
+font files are degree-elevated to cubics when read).
 
 \Defun {clim3-outline:outline-advance} {outline}
 
@@ -1329,10 +1458,12 @@ part is a list of its top and bottom positions.  The limit \code{height}
 is a positive integer in units.
 
 Pagination descends through vertical boxes, vertical trees and
-single-child wrappers.  It treats the lines of a paragraph as rows,
-and other zones, including horizontal boxes, as indivisible rows unless
-they exceed the limit.  Thus a paragraph beside another zone in an
-\code{hbox} does not determine the page breaks.
+single-child wrappers.  It treats the lines of a paragraph as well as
+\code{clim3-text:text} and \code{clim3-text:line} zones as unsplit rows
+(capping their bottom at their natural height), and treats other zones,
+including horizontal boxes, as indivisible rows unless they exceed the
+limit.  Thus a paragraph beside another zone in an \code{hbox} does not
+determine the page breaks.
 
 A zone laid out for printing uses the height required at its page
 width.  A paragraph has the same lines as on a screen at that width.

@@ -13,6 +13,7 @@
    (:file "region")
    (:file "paint")
    (:file "damage")
+   (:file "cover")
    (:file "port")
    (:file "pixels")
    (:file "input")

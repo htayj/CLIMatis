@@ -70,9 +70,11 @@ Write a phrase describing the type to \code{stream}, for instance
 
 \section{Predefined types}
 
-\Defclass {universal-type}
+\defclass {universal-type}
+\Defptype {t} {}
 
-\Defclass {empty-type}
+\defclass {empty-type}
+\Defptype {nil} {}
 
 The types \code{t} and \code{nil} contain all objects and no objects,
 respectively.  The other predefined classes below have the name of the
@@ -85,13 +87,14 @@ The superclass of \code{command-type} and \code{blank-area-type}.
 The types \code{t}, \code{member}, \code{subset}, and \code{sequence}
 admit every label except instances of this class.
 
-\Defclass {real-type}
-
-\Defclass {rational-type}
-
-\Defclass {integer-type}
-
-\Defclass {float-type}
+\defclass {real-type}
+\defptype {real} {\key low high}
+\defclass {rational-type}
+\defptype {rational} {\key low high}
+\defclass {integer-type}
+\defptype {integer} {\key low high}
+\defclass {float-type}
+\Defptype {float} {\key low high}
 
 \Defgeneric {low} {type}
 
@@ -100,29 +103,30 @@ admit every label except instances of this class.
 The numeric types take inclusive bounds \code{:low} and \code{:high}.
 Each defaults to \code{nil} for no bound.  The readers return the bounds.
 
-\Defclass {character-type}
-
-\Defclass {string-type}
-
-\Defclass {path-type}
-
-\Defclass {symbol-type}
-
-\Defclass {keyword-type}
-
-\Defclass {null-type}
-
-\Defclass {boolean-type}
+\defclass {character-type}
+\defptype {character} {}
+\defclass {string-type}
+\defptype {string} {}
+\defclass {path-type}
+\defptype {pathname} {}
+\defclass {symbol-type}
+\defptype {symbol} {}
+\defclass {keyword-type}
+\defptype {keyword} {}
+\defclass {null-type}
+\defptype {null} {}
+\defclass {boolean-type}
+\Defptype {boolean} {}
 
 These types have the members of the corresponding \cl{} types and no
 parameters.  The texts for booleans are ``yes'' and ``no''; the text
 for \code{nil} of type \code{null} is ``none''.
 
-\Defclass {member-type}
+\defclass {member-type}
+\Defptype {member} {\key (choices '()) (test \#'eql) name-key}
 
-\Defclass {subset-type}
-
-\Defptype {subset} {\key choices test name-key}
+\defclass {subset-type}
+\Defptype {subset} {\key (choices '()) (test \#'eql) name-key}
 
 \Defgeneric {choices} {type}
 
@@ -131,7 +135,8 @@ Both types take \code{:choices}, the list returned by \code{choices}
 (initially empty), \code{:test}, the comparison function (initially
 \code{eql}), and \code{:name-key}, a function naming each choice.
 
-\Defclass {sequence-type}
+\defclass {sequence-type}
+\Defptype {sequence} {\key (element t)}
 
 \Defgeneric {element-type} {type}
 
@@ -139,9 +144,10 @@ A sequence is a vector or proper list whose elements belong to the type
 \code{:element}, by default \code{t}.  Return that designator for a
 sequence, or the corresponding \code{member} type for a subset.
 
-\Defclass {or-type}
-
-\Defclass {and-type}
+\defclass {or-type}
+\defptype {or} {\key (types '())}
+\defclass {and-type}
+\Defptype {and} {\key (types '())}
 
 \Defgeneric {types} {type}
 
@@ -152,7 +158,7 @@ Membership requires some or all of the tests, respectively.
 
 \Defclass {satisfying-type}
 
-\Defptype {satisfying} {\key (type t) predicate}
+\Defptype {satisfying} {\key (type t) (predicate (constantly t))}
 
 Use the labels and syntax of \code{type}.  A member must also satisfy
 \code{predicate}, which by default always returns true.
@@ -326,7 +332,10 @@ Skip whitespace.  Signal \code{input-incomplete} at the end.  Return a
 buffered object directly, or a string and a flag indicating double
 quotes.  Inside double quotes a backslash quotes the next character.
 In plain tokens, backslashes and vertical bars are retained.  Unescaped
-whitespace, commas and parentheses delimit plain tokens.
+whitespace, commas and parentheses delimit plain tokens; a leading
+comma, parenthesis, or unclosed vertical bar signals
+\code{parse-error*} (or \code{input-incomplete} if an unclosed
+vertical bar reaches the end of the buffer).
 
 \Defun {read-text-token} {buffer}
 
@@ -348,11 +357,11 @@ If the next element is \code{character}, advance past it and return
 true.  Otherwise return false without advancing.
 
 \Defun {signal-parse-error} {buffer \key message (extendable-p t) \newline
-  (position (or (clim3-presentation::token-start buffer) \newline
-  \hspace*{7em}(buffer-position buffer)))}
+  position}
 
-Signal \code{parse-error*} at \code{position}, by default the start of
-the last token or, if there was none, the current position.  A message
+Signal \code{parse-error*} at \code{position}, which defaults to the
+start of the last token read from \code{buffer} or, if none has been
+read, to \code{(buffer-position buffer)}.  A message
 is a sentence for the user or \code{nil}.  If \code{extendable-p} is
 true and the buffer ends with an open token, signal
 \code{input-incomplete} instead.  A plain token ending at the end of

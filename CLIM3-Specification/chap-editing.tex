@@ -28,9 +28,10 @@ the point at the end.
 
 \Defun {clim3-edit:buffer-string} {buffer}
 
-Return the text of the buffer.  This function can be used with
-\code{setf}, which replaces the contents and moves the point to the
-end.
+\Defun {(setf clim3-edit:buffer-string)} {string buffer}
+
+Return or replace the text of the buffer.  Replacing the contents moves
+the point to the end.
 
 \Defun {clim3-edit:line-count} {buffer}
 
@@ -127,8 +128,9 @@ event \code{:read-only} and does nothing more.
 \subsection{Undoing}
 
 The history of a buffer consists of steps.  What one command does is a step.
-Consecutive insertions form one step until a non-space character
-follows whitespace.  Consecutive character deletions form one step.  Modifying a buffer drops the steps that were undone.  At least the
+Consecutive character-insertion commands (\code{self-insert} and
+\code{type-string}) form one step until a non-whitespace character
+follows whitespace (space, tab, or newline).  Consecutive character deletions form one step.  Modifying a buffer drops the steps that were undone.  At least the
 last 1000 steps are kept.
 
 \Defun {clim3-edit:undo} {buffer \optional (count 1)}
@@ -247,16 +249,51 @@ recently killed one first.  All buffers
 share it.  The text killed by several kill commands in a row is
 accumulated into a single element.
 
-The predefined edit commands (all exported from \code{clim3-edit}) are
-\code{forward-char}, \code{backward-char}, \code{forward-word},
-\code{backward-word}, \code{beginning-of-line}, \code{end-of-line},
-\code{beginning-of-buffer}, \code{end-of-buffer}, \code{next-line},
-\code{previous-line}, \code{delete-char}, \code{delete-backward-char},
-\code{kill-word}, \code{backward-kill-word}, \code{kill-line},
-\code{kill-region}, \code{copy-region}, \code{yank},
-\code{transpose-chars}, \code{set-mark},
-\code{exchange-point-and-mark}, \code{select-all}, \code{self-insert},
-\code{newline}, and \code{activate}.
+\defun {clim3-edit:forward-char} {buffer \optional (count 1)}
+\defun {clim3-edit:backward-char} {buffer \optional (count 1)}
+\defun {clim3-edit:forward-word} {buffer \optional (count 1)}
+\defun {clim3-edit:backward-word} {buffer \optional (count 1)}
+\defun {clim3-edit:beginning-of-line} {buffer \newline \optional (count 1)}
+\defun {clim3-edit:end-of-line} {buffer \optional (count 1)}
+\defun {clim3-edit:beginning-of-buffer} {buffer \optional (count 1)}
+\defun {clim3-edit:end-of-buffer} {buffer \optional (count 1)}
+\defun {clim3-edit:next-line} {buffer \optional (count 1)}
+\Defun {clim3-edit:previous-line} {buffer \optional (count 1)}
+
+Motion commands that move the point by characters, words, lines, or to
+the ends of the line or buffer.  Moving past the start or end of the
+buffer signals \code{:beginning-of-buffer} or \code{:end-of-buffer}.
+
+\defun {clim3-edit:set-mark} {buffer \optional (count 1)}
+\defun {clim3-edit:exchange-point-and-mark} {buffer \optional (count 1)}
+\Defun {clim3-edit:select-all} {buffer \optional (count 1)}
+
+Region commands that set the mark at the point, exchange the point and
+the mark (signaling \code{:no-mark} if none is set), or select the
+entire buffer.
+
+\defun {clim3-edit:delete-char} {buffer \optional (count 1)}
+\defun {clim3-edit:delete-backward-char} {buffer \optional (count 1)}
+\defun {clim3-edit:kill-word} {buffer \optional (count 1)}
+\defun {clim3-edit:backward-kill-word} {buffer \optional (count 1)}
+\defun {clim3-edit:kill-line} {buffer \optional (count 1)}
+\defun {clim3-edit:kill-region} {buffer \optional (count 1)}
+\defun {clim3-edit:copy-region} {buffer \optional (count 1)}
+\Defun {clim3-edit:yank} {buffer \optional (count 1)}
+
+Deletion, kill-ring, and yanking commands.  The kill and copy commands
+save text in \code{clim3-edit:*kill-ring*}, and \code{yank} inserts the
+most recently killed entry at the point.
+
+\defun {clim3-edit:self-insert} {buffer \optional (count 1)}
+\defun {clim3-edit:newline} {buffer \optional (count 1)}
+\defun {clim3-edit:transpose-chars} {buffer \optional (count 1)}
+\Defun {clim3-edit:activate} {buffer \optional (count 1)}
+
+Insertion, transposition, and activation commands.  \code{self-insert}
+inserts the character of the current keystroke, \code{newline} inserts
+newlines, \code{transpose-chars} exchanges the characters around the
+point, and \code{activate} signals \code{:activate}.
 
 For character motion, deletion, and transposition, a character and
 its following combining characters count as one.  For example,

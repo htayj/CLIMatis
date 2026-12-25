@@ -46,7 +46,7 @@ Create a path that consists of straight lines.  Each element of
 \code{points} is a \code{cons} of the form \code{(x . y)}.  The path of
 a polygon is closed.
 
-\Defun {rectangle-path} {x1 y1 x2 y2 \key radius}
+\Defun {rectangle-path} {x1 y1 x2 y2 \key (radius 0)}
 
 Create the path of a rectangle.  \code{radius} is the radius of the
 corners.  It is reduced if the rectangle is too small for it.
@@ -66,7 +66,8 @@ Return the left, the top, the right, and the bottom of the smallest
 rectangle that contains \code{path}.  All of them are $0$ if the path
 is empty.
 
-\Defun {path-contains-p} {path x y \key line-style tolerance rule}
+\Defun {path-contains-p} {path x y \key line-style (tolerance 0) \newline
+  (rule :nonzero)}
 
 Return \emph{true} if the point \code{x}, \code{y} is inside
 \code{path}, or, if \code{line-style} is given, inside a stroke along
@@ -111,8 +112,8 @@ also gives a solid stroke.
 
 Return a list of \code{count} values for the keyword argument \code{:dashes} of
 \code{line-style} that are easy to tell from each other in lines with the
-thickness \code{thickness}.  The first one is a solid line.  An error is
-signaled if \code{count} is greater than $8$.
+positive real thickness \code{thickness}.  The first one is a solid line.  An error is
+signaled if \code{count} is greater than $8$ or if \code{thickness} is not positive.
 
 \Defun {clim3-rendering:scale-line-style} {line-style factor}
 
@@ -177,9 +178,9 @@ $ax+cy+e, bx+dy+f$.
 
 \Defun {translation} {dx dy}
 
-\Defun {scaling} {sx \optional sy x y}
+\Defun {scaling} {sx \optional (sy sx) (x 0) (y 0)}
 
-\Defun {rotation} {angle \optional x y}
+\Defun {rotation} {angle \optional (x 0) (y 0)}
 
 Create a transformation.  The point \code{x}, \code{y}, by default the
 origin, stays where it is.  The default of \code{sy} is \code{sx}.
@@ -279,5 +280,7 @@ made smaller if there is no space for them.
 
 \Defun {figure-contains-p} {zone hpos vpos}
 
-Return \emph{true} if the point at the place \code{hpos}, \code{vpos} in the
-coordinate system of the figure is on its ink or within its tolerance.
+Return \emph{true} if the geometric point
+$(\mathit{hpos} + 1/2, \mathit{vpos} + 1/2)$ (the center of the unit
+at \code{hpos}, \code{vpos} in the coordinate system of \code{zone})
+is on its ink or within its tolerance.

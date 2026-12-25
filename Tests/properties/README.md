@@ -92,6 +92,7 @@ processor.
 | `pdf`      | printed pages, rendered by Poppler, against the screen, and their text  |
 | `update`   | after an update, every class of zones shows what a new window shows, and state stays with its item |
 | `damage`   | only the pixels that can have changed are painted, and they equal those of a complete repaint |
+| `cover`    | what a solid color hides is not painted, and the pixels equal those of painting everything |
 | `limits`   | how much work a change may cause, whatever else is in the window        |
 | `sdl`      | real windows: the pixels SDL draws, resizing, input order, no leaks    |
 | `connection` | the compositor is killed: applications end, and the driver connects again |

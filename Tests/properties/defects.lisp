@@ -2162,3 +2162,60 @@
     (:suite :clim3.properties.pdf :function clim3-pdf::necessary-glyphs)
   (lambda (glyf offsets indices)
     (call-original glyf offsets (rest indices))))
+
+(define-planted-defect cover.translucent-zones-cover
+    (:suite :clim3.properties.cover :method (clim3-ext:covers-p (clim3:translucent)))
+  (constantly t))
+
+(define-planted-defect cover.tiles-cover
+    (:suite :clim3.properties.cover
+     :method (clim3-color:solid-ink-p (clim3:tile)))
+  (constantly t))
+
+(define-planted-defect cover.a-zone-with-a-fractional-edge-covers
+    (:suite :clim3.properties.cover :function clim3-framebuffer::extent-contains-p)
+  (lambda (position size scale start end)
+    (and (<= (floor position) start)
+         (>= (ceiling (+ position (* scale size))) end))))
+
+(define-planted-defect cover.a-zone-that-covers-part-of-the-damage-covers
+    (:suite :clim3.properties.cover :function clim3-framebuffer::extent-contains-p)
+  (lambda (position size scale start end)
+    (and (< position end)
+         (> (+ position (* scale size)) start))))
+
+(define-planted-defect cover.subclasses-that-paint-are-trusted
+    (:suite :clim3.properties.cover :function clim3-framebuffer::zone-way)
+  (lambda (zone)
+    (if (typep zone 'clim3:opaque) :asked (call-original zone))))
+
+(define-planted-defect cover.zones-paint-all-of-their-children
+    (:suite :clim3.properties.cover :function clim3-framebuffer::zone-way)
+  (lambda (zone)
+    (let ((way (call-original zone)))
+      (if (eq way :own) :children way))))
+
+(define-planted-defect cover.thin-zones-are-hidden-by-their-neighbors
+    (:suite :clim3.properties.cover
+     :method (clim3-ext:paint (clim3-ext:compound-mixin)))
+  (lambda (zone)
+    (clim3-paint:call-with-lowest-child
+     clim3:*port*
+     (lambda (lowest-child)
+       (if (null lowest-child)
+           (call-original zone)
+           (let ((hidden-p t))
+             (clim3-ext:map-over-children-bottom-to-top
+              (lambda (child)
+                (when (eq child lowest-child)
+                  (setf hidden-p nil))
+                (unless hidden-p
+                  (clim3:with-zone child (clim3-ext:paint child))))
+              zone))))
+     zone)))
+
+(define-planted-defect cover.a-search-is-good-for-any-region
+    (:suite :clim3.properties.cover :function clim3-framebuffer::searched-p)
+  (lambda (cover zone hstart vstart hend vend)
+    (declare (ignore zone hstart vstart hend vend))
+    (not (null cover))))
