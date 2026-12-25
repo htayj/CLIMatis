@@ -86,16 +86,37 @@
 	    (milliseconds (reduce #'max times))
 	    (length latencies) (count nil latencies))))
 
+;;; COLLECTIONS contains the microseconds of garbage collection that happened
+;;; during each of LATENCIES.
+(defun print-collections (latencies collections)
+  (let ((undisturbed (loop for latency in latencies
+			   for collection in collections
+			   when (and latency (zerop collection))
+			     collect latency))
+	(times (remove 0 collections)))
+    (format t "        collections during ~d inputs, mean ~,2f, worst ~,2f ms, ~
+	       otherwise p50 ~,2f, p99 ~,2f ms~%"
+	    (length times)
+	    (milliseconds (/ (reduce #'+ times) (max 1 (length times))))
+	    (milliseconds (reduce #'max times :initial-value 0))
+	    (milliseconds (median undisturbed))
+	    (milliseconds (quantile 99/100 undisturbed)))))
+
 ;;; Call INPUT with 0, 1, and so on, with some time in between.
 (defun measure-latency (title input count)
   (forget-counts)
-  (let ((state (sb-ext:seed-random-state 1)))
-    (print-latencies title
-		     (loop for i below count
-			   do (sleep (+ 3/100 (random 0.03 state)))
-			   collect (let ((start (microseconds)))
-				     (funcall input i)
-				     (time-to-commit start)))))
+  (let ((state (sb-ext:seed-random-state 1))
+	(latencies '())
+	(collections '()))
+    (dotimes (i count)
+      (sleep (+ 3/100 (random 0.03 state)))
+      (let ((collection-start (collection-time))
+	    (start (microseconds)))
+	(funcall input i)
+	(push (time-to-commit start) latencies)
+	(push (- (collection-time) collection-start) collections)))
+    (print-latencies title latencies)
+    (print-collections latencies collections))
   (print-counts count))
 
 (defun measure-burst (title input count interval)
