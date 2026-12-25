@@ -2170,3 +2170,10 @@
   (lambda (zone)
     (or (not (null (clim3:applicable-translators zone clim3-ext:*input-context*)))
         (call-original zone))))
+
+(define-planted-defect modal.make-instance-pane-is-not-registered
+    (:suite :clim3.properties.modal
+     :method (initialize-instance :after (clim3:pointer-documentation-pane)))
+  (lambda (pane &key &allow-other-keys)
+    (declare (ignore pane))
+    nil))

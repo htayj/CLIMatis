@@ -1972,3 +1972,6 @@
 
 (define-regression presentation-menus.sensitive-p-matches-press-or-menu.menu-only-with-menu
   presentation-menus.sensitive-p-matches-press-or-menu nil t t nil)
+
+(define-regression modal.panes-made-with-make-instance-update.default-omitted
+  modal.panes-made-with-make-instance-update :omitted (:empty) ((:context integer)))
