@@ -24,6 +24,9 @@
 (defmethod clim3-ext:appearance ((zone text-background))
   (cons (background-of-text (gadget zone)) (frame-of-text (gadget zone))))
 
+(defmethod clim3-ext:covers-p ((zone text-background))
+  (clim3-color:solid-ink-p (background-of-text (gadget zone))))
+
 (defmethod clim3-ext:paint ((zone text-background))
   (clim3:paint-opaque (background-of-text (gadget zone)))
   (destructuring-bind (thickness color) (frame-of-text (gadget zone))

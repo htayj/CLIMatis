@@ -24,6 +24,29 @@
 (defmethod clim3-ext:paint ((zone clim3:input))
   nil)
 
+;;; Return true if ZONE paints every pixel that belongs to it in a way that
+;;; does not depend on what was there before.  Then a port need not paint
+;;; what is behind it.
+;;;
+;;; This is asked at any time, not only while ZONE is painted.  When the
+;;; answer changes, the return value of APPEARANCE must change as well.  A
+;;; method answers for the methods on PAINT that are specialized to the same
+;;; class or to a superclass, but not for one that a subclass has.
+(defgeneric clim3-ext:covers-p (zone)
+  (:method (zone)
+    (declare (ignore zone))
+    nil))
+
+;;; Call FUNCTION with the lowest child of ZONE that must be painted, because
+;;; it hides all those that are painted before it, or with NIL if every child
+;;; must be painted.
+;;; This is called in the same dynamic environment as PAINT, and FUNCTION
+;;; paints the children.
+(defgeneric call-with-lowest-child (port function zone)
+  (:method (port function zone)
+    (declare (ignore port zone))
+    (funcall function nil)))
+
 ;;; Return true if ZONE gets a pixel that its size does not give it.
 (defun thin-p (zone)
   (< (* clim3-ext:*scale* (min (clim3:width zone) (clim3:height zone))) 1))
@@ -32,17 +55,24 @@
 ;;; They come last, unless the depths say otherwise, so that they are not
 ;;; painted over.
 (defmethod clim3-ext:paint ((zone clim3-ext:compound-mixin))
-  (let ((later-p (and (< clim3-ext:*scale* 1)
-		      (typep zone 'clim3-ext:child-depth-insignificant-mixin)))
-	(thin-children '()))
-    (flet ((paint-child (child)
-	     (clim3:with-zone child
-	       (clim3-ext:paint child))))
-      (clim3-ext:map-over-children-bottom-to-top
-       (lambda (child)
-	 (if (and later-p (thin-p child))
-	     (push child thin-children)
-	     (paint-child child)))
-       zone)
-      (mapc #'paint-child (nreverse thin-children)))))
-
+  (call-with-lowest-child
+   clim3:*port*
+   (lambda (lowest-child)
+     (let ((later-p (and (< clim3-ext:*scale* 1)
+			 (typep zone 'clim3-ext:child-depth-insignificant-mixin)))
+	   (hidden-p (not (null lowest-child)))
+	   (thin-children '()))
+       (flet ((paint-child (child)
+		(clim3:with-zone child
+		  (clim3-ext:paint child))))
+	 (clim3-ext:map-over-children-bottom-to-top
+	  (lambda (child)
+	    (when (eq child lowest-child)
+	      (setf hidden-p nil))
+	    (cond ((and later-p (thin-p child))
+		   (push child thin-children))
+		  ((not hidden-p)
+		   (paint-child child))))
+	  zone)
+	 (mapc #'paint-child (nreverse thin-children)))))
+   zone))

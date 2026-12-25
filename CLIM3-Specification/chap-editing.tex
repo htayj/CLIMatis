@@ -127,8 +127,9 @@ event \code{:read-only} and does nothing more.
 \subsection{Undoing}
 
 The history of a buffer consists of steps.  What one command does is a step.
-Consecutive insertions form one step until a non-space character
-follows whitespace.  Consecutive character deletions form one step.  Modifying a buffer drops the steps that were undone.  At least the
+Consecutive character-insertion commands (\code{self-insert} and
+\code{type-string}) form one step until a non-whitespace character
+follows whitespace (space, tab, or newline).  Consecutive character deletions form one step.  Modifying a buffer drops the steps that were undone.  At least the
 last 1000 steps are kept.
 
 \Defun {clim3-edit:undo} {buffer \optional (count 1)}

@@ -2056,3 +2056,44 @@
 
 (define-regression marks.reviewed-programs-show-what-is-new.default-style-in-a-box
   marks.reviewed-programs-show-what-is-new :default-style-in-a-box)
+
+(define-regression cover.equals-painting-everything.translucent
+  cover.equals-painting-everything
+  (:empty) ((0 0 10 10 (:translucent 1 2))) ((0 0 5 5)) 10 10 1)
+
+(define-regression cover.equals-painting-everything.pattern
+  cover.equals-painting-everything
+  (:empty) ((0 0 10 10 (:ink 1))) ((0 0 5 5)) 10 10 1)
+
+(define-regression cover.equals-painting-everything.edge-between-pixels
+  cover.equals-painting-everything
+  (:empty) ((0 0 5 5 (:opaque 1))) ((0 0 7 7)) 10 10 5/4)
+
+(define-regression cover.equals-painting-everything.part-of-the-damage
+  cover.equals-painting-everything
+  (:empty) ((0 0 4 4 (:opaque 1))) ((0 0 8 8)) 10 10 1)
+
+(define-regression cover.equals-painting-everything.half
+  cover.equals-painting-everything
+  (:empty) ((0 0 10 10 (:half 1))) ((0 0 8 8)) 10 10 1)
+
+(define-regression cover.equals-painting-everything.shutter
+  cover.equals-painting-everything
+  (:empty) ((0 0 10 10 (:shutter (:opaque 1)))) ((0 0 8 8)) 10 10 1)
+
+;;; The other child has the pixel, but the narrow one is painted after it.
+(define-regression cover.equals-painting-everything.thin
+  cover.equals-painting-everything
+  (:empty) ((0 0 9 8 (:hbox ((:brick 1 8 (:opaque 1)) (:brick 8 8 (:opaque 2))))))
+  ((0 0 1 1) (0 0 2 2)) 4 4 1/2)
+
+(define-regression cover.nothing-hidden-is-painted.nested
+  cover.nothing-hidden-is-painted
+  (:bboard ((0 0 (:brick 8 8 (:bboard ((0 0 (:brick 9 9 (:opaque 1)))
+                                       (0 0 (:brick 9 9 (:opaque 2)))))))
+            (0 0 (:brick 9 9 (:opaque 3)))))
+  t ((1 1 5 5) (0 0 20 20)) 8 8 1)
+
+(define-regression cover.rows-are-filled-once.two-rows
+  cover.rows-are-filled-once
+  2 3 t 1)

@@ -90,6 +90,7 @@
     displays
     update
     damage
+    cover
     limits
     marks
     connection))

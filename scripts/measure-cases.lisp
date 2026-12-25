@@ -140,6 +140,42 @@
       (funcall show (on-white (flow-of (buttons))))
       (constantly nil))))
 
+;;; Classes of an application.  The first one declares nothing, the second one
+;;; does, and the layout around the third one has to ask it for its size.
+(defclass cell (clim3:wrap) ())
+
+(defclass declared-cell (clim3:wrap) ())
+
+(when (find-symbol "DECLARE-CHANGES-NOTED" '#:clim3-ext)
+  (funcall (find-symbol "DECLARE-CHANGES-NOTED" '#:clim3-ext) '(declared-cell)))
+
+(defclass measuring-cell (clim3:wrap) ())
+
+(defmethod clim3:hsprawl ((zone measuring-cell))
+  (call-next-method))
+
+(defun cells (class)
+  (loop for i below 2000
+	collect (make-instance class
+		  :child (clim3:brick 60 20 (clim3-text:text (format nil "~d" i)
+							     *style* *ink*)))))
+
+(defun nothing-changes-in (class)
+  (lambda (show entry width height)
+    (declare (ignore entry width height))
+    (funcall show (on-white (flow-of (cells class))))
+    (constantly nil)))
+
+(defun one-changes-among (class)
+  (lambda (show entry width height)
+    (declare (ignore entry width height))
+    (let* ((cells (cells class))
+	   (brick (clim3:child (elt cells 700))))
+      (funcall show (on-white (flow-of cells)))
+      (lambda (i)
+	(setf (clim3:children brick)
+	      (clim3-text:text (if (evenp i) "one" "two") *style* *ink*))))))
+
 (defun pointer-inside-a-button (show entry width height)
   (let ((buttons (buttons-in-a-window width height)))
     (funcall show (on-white (flow-of buttons)))
@@ -321,6 +357,12 @@
 	    collect (list (string-downcase name) name))
     ("nothing-changes" nothing-changes)
     ("pointer-inside-a-button" pointer-inside-a-button)
+    ,@(loop for class in '(clim3:wrap declared-cell cell measuring-cell)
+	    for name = (string-downcase class)
+	    collect `(,(format nil "nothing-changes-2000-~a" name)
+		      (nothing-changes-in ,class))
+	    collect `(,(format nil "one-changes-2000-~a" name)
+		      (one-changes-among ,class)))
     ("20000-buttons-in-a-scroller" buttons-in-a-scroller)
     ,@(loop for (kind maker counts) in '(("vtree" make-vtree (1000 100000))
 					 ("vbox" make-vbox (1000 10000 100000)))
@@ -344,6 +386,8 @@
 
 (defun find-case (function)
   (if (consp function)
-      (destructuring-bind (case (maker count)) function
-	(funcall case (funcall maker count)))
+      (destructuring-bind (case argument) function
+	(funcall case (if (consp argument)
+			  (funcall (first argument) (second argument))
+			  argument)))
       function))
