@@ -1,0 +1,128 @@
+(cl:in-package #:clim3-demo-test)
+
+(in-suite :typeout)
+
+(define-standard-tests clim3-demo-typeout:typeout)
+
+(defun shown-instances (class)
+  (find-zones-if (lambda (zone) (typep zone class))))
+
+;;; Check whether there is a question at the bottom and a list at the top.
+(defun check-edges (question-p list-p)
+  (check (lambda (demo)
+	   (declare (ignore demo))
+	   (is (eq question-p
+		   (not (null (shown-instances 'clim3-application::typein)))))
+	   (is (eq list-p
+		   (not (null (shown-instances 'clim3-application::typeout)))))
+	   (is (eq (or question-p list-p)
+		   (not (null (shown-instances 'clim3-ext:layer))))))))
+
+(defun check-loans (&rest expected)
+  (check (lambda (demo)
+	   (is (equal expected
+		      (loop for loan in (clim3-demo-typeout::loans demo)
+			    collect (list (clim3-demo-typeout::name
+					   (clim3-demo-typeout::tool-of loan))
+					  (clim3-demo-typeout::name
+					   (clim3-demo-typeout::neighbour-of
+					    loan)))))))))
+
+(defun check-message (string)
+  (check (lambda (demo)
+	   (is (equal string (first (clim3-demo-typeout::events demo)))))))
+
+(defun click-in-list (name)
+  `(:call ,(lambda (demo)
+	     (declare (ignore demo))
+	     (list (click-on
+		    (find-if (lambda (zone)
+			       (equal name (clim3-demo-typeout::name
+					    (clim3:gem zone))))
+			     (zones-inside
+			      (first (shown-instances 'clim3-application::typeout))
+			      'clim3:presentation)))))))
+
+(test typeout.questions
+  (run-script
+   'clim3-demo-typeout:typeout
+   `(,(check-edges nil nil)
+     ,(click-event 'clim3-demo-typeout::lend)
+     ,(check-edges t nil)
+     (:snapshot "question")
+     ,@(type-events "la")
+     (:snapshot "names")
+     ,@(type-events "w")
+     (:key #\Return)
+     ,(check-edges t nil)
+     (:snapshot "second-question")
+     ,@(type-events "Gw")
+     (:key #\Return)
+     ,(check-edges nil nil)
+     ,(check-message "Gwen has the lawn mower.")
+     (:snapshot "answered")
+     ;; Clicking on the answer, and giving up.
+     (:key #\l)
+     ,(click-object 'clim3-demo-typeout::tool 'clim3-demo-typeout::name "axe")
+     ,(check-edges t nil)
+     (:key #\Esc)
+     ,(check-edges nil nil)
+     ,(check-loans '("lawn mower" "Gwen") '("router" "Finn") '("ladder" "Cleo")
+		   '("drill" "Ada")))))
+
+(test typeout.lists
+  (run-script
+   'clim3-demo-typeout:typeout
+   `(,(click-event 'clim3-demo-typeout::show-loans)
+     ,(check-edges nil t)
+     (:snapshot "list")
+     ;; The space bar does nothing else, and another key does.
+     (:key #\Space)
+     ,(check-edges nil nil)
+     (:key #\s)
+     (:key #\Esc)
+     ,(check-edges nil nil)
+     ,(check (lambda (demo) (is (not (null demo)))))
+     (:key #\s)
+     (:key #\l)
+     ,(check-edges t nil)
+     (:key #\Esc)
+     ;; So does a click on something that the list does not cover.
+     (:key #\s)
+     ,(click-object 'clim3-demo-typeout::tool 'clim3-demo-typeout::name "hammer")
+     ,(check-edges nil nil))))
+
+(test typeout.answer-in-the-list
+  (run-script
+   'clim3-demo-typeout:typeout
+   `(,(click-event 'clim3-demo-typeout::take-back)
+     ,(check-edges t t)
+     (:snapshot "list-and-question")
+     ;; What is typed does not hide the list.
+     ,@(type-events "l")
+     ,(check-edges t t)
+     ,(click-in-list "ladder")
+     ,(check-edges nil nil)
+     ,(check-loans '("router" "Finn") '("drill" "Ada"))
+     (:key #\t)
+     ,@(type-events "dr")
+     (:key #\Return)
+     ,(check-edges nil nil)
+     ,(check-loans '("router" "Finn")))))
+
+(test typeout.long-list
+  (run-script
+   'clim3-demo-typeout:typeout
+   `(,(check (lambda (demo)
+	       (dotimes (i 40)
+		 (push (format nil "Event ~d." i) (clim3-demo-typeout::events demo)))))
+     (:key #\h)
+     (:snapshot "long-list")
+     (:key #\Space)
+     ,(check-edges nil t)
+     (:snapshot "long-list-end")
+     (:key :page-up)
+     (:key :end)
+     ,(check-edges nil t)
+     (:key #\Space)
+     ,(check-edges nil nil))))
