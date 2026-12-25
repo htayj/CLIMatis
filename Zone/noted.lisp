@@ -84,6 +84,8 @@
 ;;; Return the methods of FUNCTION that can be called for an object of the
 ;;; class CLASS, whatever the other arguments are.
 (defun methods-for-class (function class)
+  (unless (sb-mop:class-finalized-p class)
+    (sb-mop:finalize-inheritance class))
   (let ((precedence-list (sb-mop:class-precedence-list class))
 	(position (1- (length (sb-mop:generic-function-argument-precedence-order
 			       function)))))
@@ -171,8 +173,6 @@
 	   (unless functions-p
 	     (setf (gethash class *declared-zone-classes*)
 		   (if any-function-p :any-function t)))
-	   (unless (sb-mop:class-finalized-p class)
-	     (sb-mop:finalize-inheritance class))
 	   (loop for function in functions
 		 do (loop for method in (methods-for-class function class)
 			  do (setf (gethash method *noted-methods*) t))))
