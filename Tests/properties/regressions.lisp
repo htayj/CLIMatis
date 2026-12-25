@@ -1438,6 +1438,18 @@
   (:hbox 0 nil (:opaque 0 nil) (:opaque 0 nil) (:canvas 3 nil) (:canvas 3 nil) (:opaque 0 nil))
   ((:insert 0 0 (:hbox 0 nil))) 30)
 
+(define-regression damage.single-rows-of-a-paragraph.letter-below-its-line
+  damage.single-rows-of-a-paragraph (("j" 1 0 nil)) :left 0 ((2 1)))
+
+(define-regression damage.single-rows-of-a-paragraph.another-width
+  damage.single-rows-of-a-paragraph (("g" 0 0 nil)) :center 0 ((1 2) (11 1)))
+
+(define-regression damage.single-rows-of-a-paragraph.another-width-at-the-same-scale
+  damage.single-rows-of-a-paragraph (("g" 0 0 nil)) :right 0 ((60 1) (40 1)))
+
+(define-regression limits.a-caret-paints-its-line.middle
+  limits.a-caret-paints-its-line 20 10 1)
+
 (define-regression damage.crowded-zones.color
   damage.crowded-zones
   (:bboard ((0 0 (:brick 4 4 (:opaque 0))))) ((:color 0 1) (:color 0 2)) 6 6 1)

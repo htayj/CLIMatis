@@ -1562,7 +1562,7 @@
 
 (define-planted-defect damage.text-close-to-the-damage-is-skipped
     (:suite :clim3.properties.damage
-     :method (clim3-port:rows-painted-p (clim3-framebuffer:framebuffer-port t t)))
+     :function clim3-port:rows-painted-p)
   (lambda (port top bottom)
     (call-original port (+ top 2) bottom)))
 
@@ -1897,6 +1897,33 @@
     (:suite :clim3.properties.damage :function clim3-fonts::text-ink-rows)
   (lambda (metrics text)
     (call-original metrics (remove-if #'clim3-characters:combining-p text))))
+
+(define-planted-defect paragraph.lines-are-as-high-as-their-letters
+    (:suite :clim3.properties.damage :function clim3-text::ink-rows)
+  (lambda (paragraph)
+    (let ((metrics (clim3-fonts:font-metrics clim3:*port*
+                                             (clim3-text::style paragraph))))
+      (values (- (clim3-fonts:metrics-ascent metrics))
+              (clim3-fonts:metrics-depth metrics)))))
+
+(define-planted-defect paragraph.parts-start-where-they-did-before
+    (:suite :clim3.properties.damage :function clim3-text::paragraph-lines-for-width)
+  (lambda (paragraph width)
+    (let ((lines (call-original paragraph width)))
+      (loop for line across lines
+            for old-line across (clim3-text::words-lines
+                                 (clim3-text::arrangement paragraph))
+            do (when (and (= (clim3-text::line-start line) (clim3-text::line-start old-line))
+                          (= (clim3-text::line-end line) (clim3-text::line-end old-line)))
+                 (setf (clim3-text::line-painted-parts line)
+                       (clim3-text::line-painted-parts old-line))))
+      lines)))
+
+(define-planted-defect limits.every-line-is-painted
+    (:suite :clim3.properties.limits :function clim3-text::lines-to-paint)
+  (lambda (paragraph lines)
+    (declare (ignore paragraph))
+    (values 0 (length lines))))
 
 (define-planted-defect paragraph.lines-begin-with-punctuation
     (:suite :clim3.properties.paragraph :function clim3-characters::break-between-p)
