@@ -15,7 +15,7 @@
 		#:counters-pixels-filled)
   (:import-from #:clim3-zone
 		#:mark #:unmark #:marked-p #:changed-p
-		#:+layout-needed+ #:+look-changed+
+		#:+layout-needed+ #:+look-changed+ #:+new-zone+
 		#:forget-listed-children #:children-noted-p
 		#:display-environment)
   (:export
