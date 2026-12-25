@@ -291,6 +291,31 @@ its letter comes back as a single character."
                       (loop for line in (text-lines (pdf-text pathname))
                             collect (remove #\Space line))))))))
 
+(defproperty pdf.late-fonts-are-waited-for
+    ((window-p (gen-boolean)) (answer (gen-member 3/10 1/2)))
+    (:suite :clim3.properties.pdf :cost :window)
+  "ANSWER is when the program answers. The display waits for a tenth of a second. The
+zone can already be in a window with boxes."
+  (flet ((make-zone ()
+           (clim3:wrap (clim3:brick 180 80 (clim3:top-left
+                                            (mixed-printed-text "a漢字b" 20))))))
+    (call-with-late-font
+     (lambda (processes)
+       (let ((zone (make-zone)) (port (make-instance 'test-port)))
+         (when window-p
+           (clim3:connect zone port))
+         (with-pdf (pathname pdf :paper '(200 100) :margin 10 :scale 1)
+             (clim3-pdf:print-page zone pdf)
+           (holds (string= "a漢字b" (remove #\Space (first (text-lines (pdf-text pathname))))))
+           (holds (= 1 (length (funcall processes))))
+           (let ((late (pdf-pixels pathname 1)))
+             (holds (wait-for-all-answers 5))
+             (clim3-fonts:font-generation)
+             (with-pdf (pathname pdf :paper '(200 100) :margin 10 :scale 1)
+                 (clim3-pdf:print-page (make-zone) pdf)
+               (holds (equalp late (pdf-pixels pathname 1))))))))
+     answer :short-wait 1/10)))
+
 (defproperty pdf.many-drawn-glyphs-are-extracted ((count (gen-integer-in 1 600)))
     (:suite :clim3.properties.pdf :cost :window)
   "A font of this kind has at most 256 glyphs, so there are several."

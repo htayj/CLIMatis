@@ -174,6 +174,9 @@
 	 (error "The zone ~s has a parent, but it is not connected to a port."
 		zone))
 	(t
+	 ;; Its window can still show boxes instead of some characters.
+	 (when (clim3-fonts:wait-for-late-answers)
+	   (clim3-ext:update-display (connected-port zone)))
 	 (funcall function (clim3:width zone) (clim3:height zone)))))
 
 (defun reduction (available size)

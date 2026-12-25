@@ -30,6 +30,9 @@
    (%drawn-fonts :initform '() :accessor drawn-fonts)
    (%drawn-glyphs :initform (make-hash-table :test #'equal)
 		  :reader drawn-glyphs)
+   ;; What is printed can not be corrected later.
+   (%patient-fonts :initform (clim3-fonts:make-patient-fonts)
+		   :reader patient-fonts)
    (%images :initform (make-hash-table :test #'equal) :reader images)
    (%patterns :initform (make-hash-table :test #'equal) :reader patterns)
    (%opacities :initform (make-hash-table :test #'equal) :reader opacities)
@@ -45,6 +48,10 @@
 (defmethod initialize-instance :after ((port pdf-port) &key)
   (setf (page-tree port) (allocate-object (objects port))
 	(resources port) (allocate-object (objects port))))
+
+(defmethod clim3-ext:text-style-font ((port pdf-port) text-style)
+  (clim3-fonts:with-patient-fonts ((patient-fonts port))
+    (call-next-method)))
 
 (defun emit (port control &rest arguments)
   (format (operations port) "~?~%" control arguments))

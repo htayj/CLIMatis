@@ -1072,8 +1072,8 @@
 
 (define-planted-defect pdf.lines-of-other-pages-are-hidden-text
     (:suite :clim3.properties.pdf :function clim3-pdf::text-visible-p)
-  (lambda (instance)
-    (declare (ignore instance))
+  (lambda (instance baseline)
+    (declare (ignore instance baseline))
     t))
 
 (define-planted-defect scrolling.the-limit-is-for-the-natural-width
@@ -1810,20 +1810,20 @@
 
 (define-planted-defect fallback.failures-are-forgotten
     (:suite :clim3.properties.fallback :function clim3-fonts::search-glyph)
-  (lambda (generic face char)
+  (lambda (generic face char patient-p)
     (let ((key (list generic face char)))
       (unless (gethash key clim3-fonts::*found-glyphs*)
         (remhash key clim3-fonts::*found-glyphs*))
-      (call-original generic face char))))
+      (call-original generic face char patient-p))))
 
 (define-planted-defect fallback.the-font-used-last-is-preferred
     (:suite :clim3.properties.fallback :function clim3-fonts::search-glyph)
   (let ((last nil))
-    (lambda (generic face char)
+    (lambda (generic face char patient-p)
       (let ((index (and last (clim3-outline:glyph-index last char))))
         (if index
             (list last index)
-            (let ((found (call-original generic face char)))
+            (let ((found (call-original generic face char patient-p)))
               (when found (setf last (first found)))
               found))))))
 
@@ -1850,14 +1850,48 @@
     (values advance 0)))
 
 (define-planted-defect fallback.fontconfig-has-all-the-time
-    (:suite :clim3.properties.fallback :function clim3-fonts::internal-seconds)
-  (lambda (seconds)
-    (call-original (* 4 seconds))))
+    (:suite :clim3.properties.fallback :function clim3-fonts::short-wait)
+  (constantly 10))
+
+(define-planted-defect fallback.each-style-waits-again
+    (:suite :clim3.properties.fallback :function clim3-fonts::short-wait)
+  (constantly 1))
+
+(define-planted-defect fallback.late-answers-are-ignored
+    (:suite :clim3.properties.fallback :function clim3-fonts::late-answer-p)
+  (constantly nil))
+
+(define-planted-defect fallback.nobody-says-that-an-answer-is-there
+    (:suite :clim3.properties.fallback :function clim3-framebuffer::wake-event-loops)
+  (constantly nil))
+
+(define-planted-defect fallback.late-glyphs-have-the-width-of-a-box
+    (:suite :clim3.properties.fallback :function clim3-ext:text-dimensions-changed)
+  (constantly nil))
+
+(define-planted-defect fallback.fonts-of-styles-are-not-waited-for
+    (:suite :clim3.properties.fallback :function clim3-fonts::find-font-file)
+  (lambda (filename patient-p)
+    (declare (ignore patient-p))
+    (call-original filename nil)))
+
+(define-planted-defect fallback.programs-go-on
+    (:suite :clim3.properties.fallback :function clim3-fonts::end-process)
+  (constantly nil))
+
+(define-planted-defect pdf.fonts-are-not-waited-for
+    (:suite :clim3.properties.pdf :function clim3-fonts::call-with-patient-fonts)
+  (lambda (function fonts)
+    (declare (ignore fonts))
+    (funcall function)))
+
+(define-planted-defect pdf.window-keeps-its-boxes
+    (:suite :clim3.properties.pdf :function clim3-fonts:wait-for-late-answers)
+  (constantly nil))
 
 (define-planted-defect fallback.old-places-are-remembered
     (:suite :clim3.properties.fallback :function clim3-fonts::forget-installed-fonts)
-  (lambda ()
-    (setf clim3-fonts::*fontconfig-works-p* t)))
+  (constantly nil))
 
 (define-planted-defect damage.accents-are-as-high-as-their-letters
     (:suite :clim3.properties.damage :function clim3-fonts::text-ink-rows)
