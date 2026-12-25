@@ -2016,6 +2016,10 @@
 (define-regression marks.only-marked-hierarchies-are-built.follow-scroll
   marks.only-marked-hierarchies-are-built (:follow-scroll 0 nil))
 
+(define-regression marks.only-marked-hierarchies-are-built.marked-when-asked
+  marks.only-marked-hierarchies-are-built
+  (:brick 0 nil (:square 0 nil (:paragraph 0 nil (:spacer 0 nil)))))
+
 (define-regression damage.equals-a-complete-repaint.masked-in-a-follow-scroll
   damage.equals-a-complete-repaint
   (:hbox 0 nil (:hbox 0 nil (:follow-scroll 0 nil (:masked 0 nil)))) nil 60 40 1)

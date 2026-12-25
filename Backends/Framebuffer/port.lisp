@@ -279,16 +279,16 @@
 ;;; Lay out the zone hierarchy of ENTRY, and paint and present what has
 ;;; changed since SKELETON was made.  Return the skeleton of what is on
 ;;; display then, and as a second value true if zones were marked late.
-(defun update-everything (entry skeleton width height force)
-  (let* ((zone (zone entry))
-	 (marked-p (changed-p zone)))
+;;; If CHANGED-P is true, somebody has marked a zone since then.
+(defun update-everything (entry skeleton changed-p width height force)
+  (let ((zone (zone entry)))
     (layout-visible-zones zone width height)
     (call-looking-at-zones
      (lambda ()
-       ;; A mark tells that something is different, so there is no need to
-       ;; compare before the new skeleton has been made.
+       ;; When something is different, there is no need to compare before
+       ;; the new skeleton has been made.
        (cond ((or (null skeleton)
-		  (and marked-p (not (marked-late-p entry)))
+		  changed-p
 		  (not (visible-hierarchy-unchanged-p
 			skeleton zone 0 0
 			(clim3:width zone) (clim3:height zone))))
@@ -321,7 +321,9 @@
 	;; If anything transfers control before the end, then some marks can
 	;; be gone, and we must start over next time.
 	(let ((skeleton (shiftf (hierarchy entry) nil))
-	      (environment (display-environment)))
+	      (environment (display-environment))
+	      ;; Layouts can mark zones, also when the zones are only asked.
+	      (changed-p (and (changed-p zone) (not (marked-late-p entry)))))
 	  (cond ((nothing-changed-p entry skeleton environment)
 		 (when clim3-ext:*check-noted-changes-p*
 		   (check-entry entry skeleton width height))
@@ -329,7 +331,8 @@
 		   (present port entry (pixel-array entry))))
 		(t
 		 (multiple-value-bind (new-skeleton late-p)
-		     (update-everything entry skeleton width height force)
+		     (update-everything entry skeleton changed-p
+					width height force)
 		   (setf (marked-late-p entry) late-p)
 		   ;; It would take time to find out again and again that
 		   ;; there are zones that can not be known.
