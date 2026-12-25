@@ -334,6 +334,11 @@ Return what \code{zone} paints as an array that can be given to
 \code{image}, \code{tile}, and \code{write-image}.  Where the zone paints
 nothing, the elements are transparent.
 
+For substitute glyphs, \code{zone-pixels} waits no longer than a
+window does \seesec{sec-text-styles}.  The array may therefore contain
+boxes.  A late answer does not change the array.  Call \code{zone-pixels}
+again after the display has been updated to get the new pixels.
+
 \code{width} and \code{height} are in units.  \code{scale} is a positive
 real number of pixels per unit, by default 1 for a disconnected zone.
 A connected zone keeps its scale; specifying a different one is an error.
