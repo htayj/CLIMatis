@@ -32,7 +32,9 @@
    (%bracket-width :initarg :bracket-width :reader bracket-width)
    (%bracket-ascent :initarg :bracket-ascent :reader bracket-ascent)
    (%kerning-info :initform (make-hash-table :test #'equal) :reader kerning-info)
-   (%glyphs :initform (make-hash-table) :reader glyphs)))
+   (%glyphs :initform (make-hash-table) :reader glyphs)
+   ;; What CLIM3-FONTS knows about the characters of the font.
+   (%known-characters :initform nil :accessor known-characters)))
 
 (defclass glyph ()
   ((%x-offset :initarg :x-offset :reader x-offset)
@@ -3845,6 +3847,9 @@
     (add-glyph #\{ glyphs (make-glyph-left-brace font))
     (add-glyph #\} glyphs (make-glyph-right-brace font))
     font))
+
+(defun has-character-p (font char)
+  (nth-value 1 (gethash char (glyphs font))))
 
 (defun find-glyph (font char)
   (or (gethash char (glyphs font))

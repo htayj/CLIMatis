@@ -24,6 +24,9 @@
    ;; The number of pixels of the window that a unit of the zone has.  It
    ;; is modified by means of CHANGE-WINDOW-SCALE.
    (%window-scale :initform 1 :accessor window-scale)
+   ;; The value of FONT-GENERATION when the texts were measured.
+   (%font-generation :initform (clim3-fonts:font-generation)
+		     :accessor font-generation)
    ;; The title and the icon that the window system has been given.
    (%attributes :initform '(nil nil) :accessor attributes)
    ;; True if the window was closed before anybody could be asked.
@@ -214,6 +217,21 @@
 	       (present-damage port entry pixel-array damage)))
 	(setf (hierarchy entry) skeleton)))))
 
+;;; Some fonts can have been found only after the texts of ENTRY were
+;;; measured.  A window that is as large as its zone wants to be stays so.
+(defun refresh-fonts (entry)
+  (when (clim3-fonts:fonts-outdated-p (font-generation entry))
+    (let ((natural-p (natural-window-size-p (zone entry)
+					    (width entry) (height entry)
+					    (window-scale entry))))
+      (setf (font-generation entry) (clim3-fonts:font-generation))
+      (clrhash (clim3-port:known-font-metrics (port entry)))
+      (clim3-ext:text-dimensions-changed (zone entry))
+      ;; Another glyph can be as wide as the one before.
+      (setf (hierarchy entry) nil)
+      (when natural-p
+	(fit-window-to-zone entry)))))
+
 ;;; Lay out the zone hierarchy of ENTRY, and paint and present what has
 ;;; changed since last time.  If FORCE is true, present all of it.
 (defun update-entry-once (entry force)
@@ -261,6 +279,7 @@
   (when (gone-p entry)
     (reopen-entry entry))
   (refresh-attributes entry)
+  (refresh-fonts entry)
   (loop repeat *maximum-update-rounds*
 	do (update-entry-once entry force)
 	   (setf force nil)

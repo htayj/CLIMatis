@@ -64,11 +64,16 @@
 ;;;
 ;;; Finding positions.
 
+;;; A character and the combining characters after it count as one, so that no
+;;; command leaves the point between them.
+
 ;;; Return the position after the character at POSITION, or NIL if
 ;;; POSITION is at the end of the buffer.
 (defun next-position (buffer position)
   (cond ((< (column position) (length (buffer-line buffer (line position))))
-	 (cons (line position) (1+ (column position))))
+	 (cons (line position)
+	       (clim3-characters:next-boundary
+		(buffer-line buffer (line position)) (column position))))
 	((< (1+ (line position)) (line-count buffer))
 	 (cons (1+ (line position)) 0))
 	(t
@@ -76,7 +81,9 @@
 
 (defun previous-position (buffer position)
   (cond ((plusp (column position))
-	 (cons (line position) (1- (column position))))
+	 (cons (line position)
+	       (clim3-characters:previous-boundary
+		(buffer-line buffer (line position)) (column position))))
 	((plusp (line position))
 	 (let ((line (1- (line position))))
 	   (cons line (length (buffer-line buffer line)))))
@@ -143,17 +150,27 @@
 	 (index (min (column position) (1- (length string)))))
     (if (minusp index)
 	(values (cons line 0) (cons line 0))
-	(let* ((char (char string index))
-	       (same-p (cond ((alphanumericp char) #'alphanumericp)
+	(let* ((index (if (clim3-characters:boundary-p string index)
+			  index
+			  (clim3-characters:previous-boundary string index)))
+	       (char (char string index))
+	       (same-p (cond ((alphanumericp char)
+			      (lambda (char)
+				(or (alphanumericp char)
+				    (clim3-characters:combining-p char))))
 			     ((whitespace-p char) #'whitespace-p)
 			     (t nil))))
 	  (if (null same-p)
-	      (values (cons line index) (cons line (1+ index)))
+	      (values (cons line index)
+		      (cons line (clim3-characters:next-boundary string index)))
 	      (values (cons line
 			    (let ((before (position-if-not
 					   same-p string
 					   :end index :from-end t)))
-			      (if (null before) 0 (1+ before))))
+			      (if (null before)
+				  0
+				  (clim3-characters:next-boundary
+				   string before))))
 		      (cons line (or (position-if-not same-p string
 						      :start index)
 				     (length string)))))))))
@@ -199,6 +216,11 @@
 (define-edit-command end-of-buffer (buffer count)
   (move-point buffer (end-position buffer)))
 
+(defun nearest-boundary (string column)
+  (cond ((>= column (length string)) (length string))
+	((clim3-characters:boundary-p string column) column)
+	(t (clim3-characters:previous-boundary string column))))
+
 (defun move-by-lines (buffer count)
   (let* ((point (point buffer))
 	 (target (+ (line point) count))
@@ -206,8 +228,9 @@
     (unless (eq (previous-command-kind buffer) :vertical)
       (setf (goal-column buffer) (column point)))
     (setf (command-kind buffer) :vertical)
-    (move-point buffer (cons line (min (goal-column buffer)
-				       (length (buffer-line buffer line)))))
+    (move-point buffer
+		(cons line (nearest-boundary (buffer-line buffer line)
+					     (goal-column buffer))))
     (unless (= line target)
       (signal-edit-event buffer (if (minusp target)
 				    :beginning-of-buffer
@@ -370,16 +393,20 @@
   (let* ((point (point buffer))
 	 (line (line point))
 	 (string (buffer-line buffer line))
-	 (end (min (length string) (1+ (column point)))))
-    (if (or (< end 2) (zerop (column point)))
+	 (end (if (= (column point) (length string))
+		  (length string)
+		  (clim3-characters:next-boundary string (column point))))
+	 (middle (clim3-characters:previous-boundary string end)))
+    (if (or (zerop middle) (zerop (column point)))
 	(signal-edit-event buffer :nothing-to-transpose)
-	(let ((start (cons line (- end 2)))
-	      (end (cons line end)))
-	  (let ((pair (region-string buffer start end)))
-	    (unless (char= (char pair 0) (char pair 1))
-	      (delete-region buffer start end)
-	      (insert buffer start (reverse pair)))
-	    (move-point buffer end))))))
+	(let* ((start (clim3-characters:previous-boundary string middle))
+	       (first (subseq string start middle))
+	       (second (subseq string middle end)))
+	  (unless (string= first second)
+	    (delete-region buffer (cons line start) (cons line end))
+	    (insert buffer (cons line start)
+		    (concatenate 'string second first)))
+	  (move-point buffer (cons line end))))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;

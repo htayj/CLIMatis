@@ -1694,3 +1694,96 @@
   damage.layers
   ((:bboard ((0 0 (:brick 20 20 (:opaque 0))))) (:bboard nil))
   (((nil (:title "a"))) ((t (:icon 2)))) 20 20 1)
+
+(define-regression outlines.are-those-in-the-file.curves
+  outlines.are-those-in-the-file :truetype ((97 600 0 (:blob 0 0 60 60))) 400)
+
+(define-regression outlines.are-those-in-the-file.between-two-weights
+  outlines.are-those-in-the-file :cff2 ((97 600 30 (:box 0 0 60 60))) 700)
+
+(define-regression outlines.any-program-ends.a-point-far-away
+  outlines.any-program-ends nil ((28 127 255 21 139 139 5 139 200 5 14)))
+
+(define-regression outlines.any-program-ends.a-subroutine-calls-itself
+  outlines.any-program-ends nil ((32 10)))
+
+(define-regression outlines.any-program-ends.two-calls-in-each-subroutine
+  outlines.any-program-ends nil ((33 10 33 10) (34 10 34 10) (35 10 35 10) (35 10 35 10)))
+
+(define-regression outlines.any-components-end.a-glyph-contains-itself
+  outlines.any-components-end ((1 1 1)))
+
+(define-regression outlines.damaged-files-do-no-harm.nothing-left
+  outlines.damaged-files-do-no-harm :cff ((0 0 0)) 1/3)
+
+(define-regression fallback.widths-are-those-of-the-font.one-character
+  fallback.widths-are-those-of-the-font (0 9) 0)
+
+(define-regression fallback.looked-for-once.nobody-has-it
+  fallback.looked-for-once "二" (6 7))
+
+(define-regression fallback.order-of-use-does-not-matter.two-fonts-have-it
+  fallback.order-of-use-does-not-matter 0 "鬱" "漢")
+
+(define-regression fallback.a-font-has-one-size.sans
+  fallback.a-font-has-one-size 0)
+
+(define-regression fallback.fontconfig-can-fail.it-hangs
+  fallback.fontconfig-can-fail "sleep 20")
+
+(define-regression fallback.fontconfig-can-fail.it-never-ends
+  fallback.fontconfig-can-fail "cat /dev/zero")
+
+(define-regression fallback.fontconfig-can-fail.it-is-not-there
+  fallback.fontconfig-can-fail nil)
+
+(define-regression fallback.found-again-after-a-restart.kanji
+  fallback.found-again-after-a-restart (28450))
+
+(define-regression fallback.accents-are-where-they-belong.not-composed
+  fallback.accents-are-where-they-belong 0 #\x 769)
+
+(define-regression fallback.measured-like-painted.accent
+  fallback.measured-like-painted 3 "á")
+
+(define-regression damage.mixed-text.raised-accent
+  damage.mixed-text ((:text "f́" 0 0 5)) ((0 6 12 1)) ((:move 0 40 6)) 1)
+
+(define-regression paragraph.lines-of-chinese-and-japanese.punctuation
+  paragraph.lines-of-chinese-and-japanese ((:text "漢字。「かカ、한" 0 0)) 36)
+
+(define-regression paragraph.accents-stay-with-their-letters.narrow
+  paragraph.accents-stay-with-their-letters "gạ" 3 1 ((3 3)))
+
+(define-regression edit.accents-belong-to-their-letters.back-and-forth
+  edit.accents-belong-to-their-letters "ab" (:beginning-of-buffer :forward-char :forward-char) 1)
+
+(define-regression pdf.mixed-text-can-be-extracted.several-fonts
+  pdf.mixed-text-can-be-extracted (("Wave" "語text" "「カ」" "end。")) t)
+
+(define-regression edit.accents-belong-to-their-letters.word-after-an-accent
+  edit.accents-belong-to-their-letters ".a" nil 2)
+
+(define-regression pdf.mixed-text-can-be-extracted.smaller-font
+  pdf.mixed-text-can-be-extracted (("漢字") ("a😀b" "漢字")) nil)
+
+(define-regression fallback.measured-like-painted.accent-without-a-letter
+  fallback.measured-like-painted 0 "́")
+
+(define-regression fallback.late-glyphs-are-shown.after-three-seconds
+  fallback.late-glyphs-are-shown :text "a漢字b" 1 (1 3))
+
+(define-regression fallback.late-glyphs-are-shown.editor
+  fallback.late-glyphs-are-shown :editor "a漢字b" 3/2 (1/10 3/10))
+
+(define-regression fallback.fonts-of-styles-are-waited-for.three-seconds
+  fallback.fonts-of-styles-are-waited-for (1 3) nil)
+
+(define-regression fallback.fonts-of-styles-are-waited-for.other-program-failed
+  fallback.fonts-of-styles-are-waited-for (1/10 3/10) t)
+
+(define-regression pdf.late-fonts-are-waited-for.window
+  pdf.late-fonts-are-waited-for t 3/2)
+
+(define-regression pdf.late-fonts-are-waited-for.no-window
+  pdf.late-fonts-are-waited-for nil 3/2)

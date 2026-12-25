@@ -163,11 +163,14 @@
 (defun column-at (line string hpos)
   (let* ((positions (char-positions line string))
 	 (position (- (+ hpos (offset line)) *text-margin*))
-	 (index (max 0 (1- (count-until positions position)))))
+	 (last (max 0 (1- (count-until positions position))))
+	 (index (if (clim3-characters:boundary-p string last)
+		    last
+		    (clim3-characters:previous-boundary string last))))
     (values (if (and (< index (length string))
 		     (> (- position (aref positions index))
 			(- (aref positions (1+ index)) position)))
-		(1+ index)
+		(clim3-characters:next-boundary string index)
 		index)
 	    index)))
 

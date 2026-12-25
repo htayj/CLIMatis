@@ -9,6 +9,19 @@
    #:find-glyph-instance
    #:x-offset
    #:y-offset
+   #:glyph
+   #:hshift
+   #:vshift
+   #:shifted-glyph
+   #:composed
+   #:has-character-p
+   #:known-characters
+   #:relative-extent
+   #:foreign-glyph-instance
+   #:instantiate-foreign-glyph
+   #:font
+   #:index
+   #:outline
    #:kerning
    #:advance-width
    #:mask

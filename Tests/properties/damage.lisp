@@ -98,7 +98,7 @@ EXPECTED-DAMAGE is :EVERYTHING, :NOTHING or NIL."
   (and (consp operation)
        (member (first operation)
                '(:edit :resize :scale :point :leave :press :release :wheel
-                 :focus :type :command :compose
+                 :focus :insert :type :command :compose
                  :move :depth :color :ink :factor :append :hide))
        t))
 
@@ -107,7 +107,8 @@ EXPECTED-DAMAGE is :EVERYTHING, :NOTHING or NIL."
    (2 (tuple :focus))
    (5 (tuple :type (gen-integer-in 0 25)))
    (6 (tuple :command (apply #'gen-member *field-commands*) (gen-boolean)))
-   (1 (tuple :compose (gen-member "" "x" "xyz")))))
+   (2 (tuple :insert (gen-mixed-text)))
+   (1 (tuple :compose (frequency (2 (gen-member "" "x" "xyz")) (1 (gen-mixed-text)))))))
 
 (define-generator gen-damage-event () #'damage-operation-p
   (frequency
@@ -159,7 +160,7 @@ EXPECTED-DAMAGE is :EVERYTHING, :NOTHING or NIL."
 (defun apply-damage-operation (entry root operation)
   "Do everything but :EDIT."
   ;; A text control can not follow the pointer while its text gets shorter.
-  (when (member (first operation) '(:type :command :compose))
+  (when (member (first operation) '(:insert :type :command :compose))
     (clim3-framebuffer:handle-button-release entry 1 0))
   (destructuring-bind (operator &optional a b c) operation
     (ecase operator
@@ -173,6 +174,7 @@ EXPECTED-DAMAGE is :EVERYTHING, :NOTHING or NIL."
       (:focus (clim3:focus-next root))
       (:type (clim3-framebuffer:handle-key-press entry (+ 97 a) 0)
        (clim3-framebuffer:handle-text-input entry (string (code-char (+ 97 a)))))
+      (:insert (clim3-framebuffer:handle-text-input entry a))
       (:command
        (let ((keystroke (first (command-keystrokes a))))
          (when keystroke
@@ -262,13 +264,67 @@ EXPECTED-DAMAGE is :EVERYTHING, :NOTHING or NIL."
     (:suite :clim3.properties.damage)
   (let ((holder (clim3:wrap))
         (*update-told* '()))
-    (call-with-damage-window
-     holder width height scale
-     (lambda (entry)
-       (describe-operation-changes
-        holder entry
-        (list :hbox 0 nil (list :text-field field nil) (list :text-editor editor nil))
-        operations)))))
+    (with-test-fonts ()
+      (call-with-damage-window
+       holder width height scale
+       (lambda (entry)
+         (describe-operation-changes
+          holder entry
+          (list :hbox 0 nil (list :text-field field nil) (list :text-editor editor nil))
+          operations))))))
+
+;;; Text with glyphs of several fonts and combining characters, behind and in front
+;;; of areas that move
+
+(define-generator gen-mixed-zone () #'consp
+  (tuple (gen-member :text :line :paragraph) (gen-mixed-text) (gen-text-style)
+         (gen-integer-in -5 30) (gen-integer-in -5 30)))
+
+(defun placed-zone (hpos vpos zone)
+  "ZONE at a place that the client can change, unlike that of CLIM3:AT."
+  (setf (clim3:hpos zone) hpos
+        (clim3:vpos zone) vpos)
+  zone)
+
+(defun build-mixed-zone (descriptor)
+  (destructuring-bind (kind text style hpos vpos) descriptor
+    (let ((style (aref *text-styles* style)))
+      (placed-zone
+       hpos vpos
+       (ecase kind
+         (:text (clim3-text:text text style (aref *zone-colors* 0)))
+         (:line (let ((line (make-instance 'clim3-text:line :style style)))
+                  (clim3-text::append-chars line text 0 (length text) style
+                                            (aref *zone-colors* 1))
+                  line))
+         (:paragraph (clim3:brick 40 60 (clim3:paragraph text :style style))))))))
+
+(defproperty damage.mixed-text
+    ((zones (list (gen-mixed-zone) :min-length 1 :max-length 3))
+     (areas (list (tuple (gen-integer-in 0 60) (gen-integer-in 0 40)
+                         (gen-integer-in 1 12) (gen-integer-in 1 3))
+                  :min-length 1 :max-length 3))
+     (operations (list (gen-damage-change) :min-length 1 :max-length 8))
+     (scale (apply #'gen-member *damage-scales*)))
+    (:suite :clim3.properties.damage)
+  (with-test-fonts ()
+    (let ((root (clim3:wrap
+                 (apply #'clim3:bboard*
+                        (append (loop for (hpos vpos width height) in areas
+                                      collect (placed-zone
+                                               hpos vpos
+                                               (clim3:brick
+                                                width height
+                                                (clim3:opaque
+                                                 (aref *zone-colors* 3)))))
+                                (mapcar #'build-mixed-zone zones))))))
+      (call-with-damage-window
+       root 80 60 scale
+       (lambda (entry)
+         (let ((shown (check-damage entry (copy-pixels entry))))
+           (dolist (operation operations)
+             (apply-damage-operation entry root operation)
+             (setf shown (check-damage entry shown)))))))))
 
 ;;; Overlapping, hidden and thin zones
 

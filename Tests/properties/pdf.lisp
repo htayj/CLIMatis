@@ -246,6 +246,90 @@ has only one character, because Poppler would join several of these."
                         collect (printed-line (remove "" (uiop:split-string line)
                                                       :test #'string=)))))))
 
+;;; Glyphs from other fonts are drawn by the document itself.
+
+(defun mixed-printed-text (text size)
+  (clim3-text:text text (clim3:make-text-style (if (evenp size) :sans :serif) :roman size)
+                   clim3:+black+))
+
+(defproperty pdf.mixed-text-looks-the-same
+    ((text (gen-mixed-text)) (size (gen-integer-in 6 20)))
+    (:suite :clim3.properties.pdf :cost :window)
+  (with-test-fonts ()
+    (check-same-on-paper
+     (lambda ()
+       (clim3:brick 60 60 (clim3:top-left
+                           (clim3:brick 55 40 (clim3:bboard*
+                                               (mixed-printed-text text size))))))
+     8)))
+
+(defparameter *mixed-words*
+  (list* "Wave" "漢字" "かな" "語text" "fj한" "「カ」" "end。"
+         (map 'list (lambda (code) (format nil "a~Cb" (code-char code)))
+              ;; Nobody has the last one.
+              '(#x1f600 #xe000 #x9b31 #x4e8c))))
+
+(defproperty pdf.mixed-text-can-be-extracted
+    ((lines (list (list (apply #'gen-member *mixed-words*) :min-length 1 :max-length 5)
+                  :min-length 1 :max-length 8))
+     (accent (gen-boolean)))
+    (:suite :clim3.properties.pdf :cost :window)
+  "Also the characters that are shown as a box. An accent that has been composed with
+its letter comes back as a single character."
+  (with-test-fonts ()
+    (let ((lines (if accent (cons (list "cafe" (format nil "e~Ca" (code-char #x301))) lines)
+                     lines)))
+      (with-pdf (pathname port :paper '(595 400) :margin 10)
+          (clim3-pdf:print-pages
+           (clim3:vbox (loop for words in lines
+                             collect (mixed-printed-text (printed-line words) 12)))
+           port)
+        (holds (equal (loop for words in lines
+                            collect (remove #\Space
+                                            (sb-unicode:normalize-string
+                                             (printed-line words) :nfc)))
+                      (loop for line in (text-lines (pdf-text pathname))
+                            collect (remove #\Space line))))))))
+
+(defproperty pdf.late-fonts-are-waited-for
+    ((window-p (gen-boolean)) (answer (gen-member 3/10 1/2)))
+    (:suite :clim3.properties.pdf :cost :window)
+  "ANSWER is when the program answers. The display waits for a tenth of a second. The
+zone can already be in a window with boxes."
+  (flet ((make-zone ()
+           (clim3:wrap (clim3:brick 180 80 (clim3:top-left
+                                            (mixed-printed-text "a漢字b" 20))))))
+    (call-with-late-font
+     (lambda (processes)
+       (let ((zone (make-zone)) (port (make-instance 'test-port)))
+         (when window-p
+           (clim3:connect zone port))
+         (with-pdf (pathname pdf :paper '(200 100) :margin 10 :scale 1)
+             (clim3-pdf:print-page zone pdf)
+           (holds (string= "a漢字b" (remove #\Space (first (text-lines (pdf-text pathname))))))
+           (holds (= 1 (length (funcall processes))))
+           (let ((late (pdf-pixels pathname 1)))
+             (holds (wait-for-all-answers 5))
+             (clim3-fonts:font-generation)
+             (with-pdf (pathname pdf :paper '(200 100) :margin 10 :scale 1)
+                 (clim3-pdf:print-page (make-zone) pdf)
+               (holds (equalp late (pdf-pixels pathname 1))))))))
+     answer :short-wait 1/10)))
+
+(defproperty pdf.many-drawn-glyphs-are-extracted ((count (gen-integer-in 1 600)))
+    (:suite :clim3.properties.pdf :cost :window)
+  "A font of this kind has at most 256 glyphs, so there are several."
+  (let ((codes (loop for i from 0 below count collect (+ #x4e00 i))))
+    (with-fonts ((cff-font (loop for code in codes
+                                 collect (list code 1000 0
+                                               (list :box 60 0 (+ 60 (* 6 (mod code 100))) 600)))))
+      (with-pdf (pathname port :paper '(595 800) :margin 10)
+          (clim3-pdf:print-page
+           (clim3:paragraph (map 'string #'code-char codes)) port)
+        (holds (string= (remove-if (lambda (char) (< (char-code char) 128))
+                                   (pdf-text pathname))
+                        (map 'string #'code-char codes)))))))
+
 ;;; The syntax
 
 (defun file-octets (pathname)

@@ -27,3 +27,9 @@
    (%loop-thread :initform nil :accessor loop-thread)
    ;; The time at which the event loop last asked for an event.
    (%last-poll :initform 0 :accessor last-poll)))
+
+;;; The ports to tell when a font has been found late.
+(defvar *ports* (make-hash-table :test #'eq :weakness :key :synchronized t))
+
+(defmethod initialize-instance :after ((port framebuffer-port) &key)
+  (setf (gethash port *ports*) t))
