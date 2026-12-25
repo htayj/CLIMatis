@@ -1963,3 +1963,24 @@
     (:suite :clim3.properties.options :function clim3-sprawl:combine-by-maximum)
   (lambda (sprawls)
     (first sprawls)))
+
+(define-planted-defect presentation-menus.disabled-commands-are-left-out
+    (:suite :clim3.properties.presentation-menus
+     :function clim3-ext:presentation-menu-entries)
+  (lambda (&rest arguments)
+    (remove nil (apply #'call-original arguments) :key #'second)))
+
+(define-planted-defect presentation-menus.disabled-commands-can-be-chosen
+    (:suite :clim3.properties.presentation-menus
+     :function clim3-ext:presentation-menu-entries)
+  (lambda (&rest arguments)
+    (loop for (string nil . rest) in (apply #'call-original arguments)
+          collect (list* string t rest))))
+
+(define-planted-defect presentation-menus.entries-for-each-request
+    (:suite :clim3.properties.presentation-menus
+     :function clim3-presentation::entries-for-menu)
+  (lambda (presentation contexts)
+    (remove-if-not #'clim3:translator-menu-p
+                   (clim3:applicable-translators presentation contexts)
+                   :key #'car)))

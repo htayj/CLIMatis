@@ -1833,3 +1833,18 @@
 
 (define-regression pdf.gadgets-can-be-printed.option-pane
   pdf.gadgets-can-be-printed :option-pane 200 150)
+
+(define-regression presentation-menus.agree-with-reference.disabled-command
+  presentation-menus.agree-with-reference
+  ((integer clim3:command :select 0 t probe-none) (integer clim3:command :describe 1 t :action))
+  () 3 (probe-none) 1 :click)
+
+(define-regression presentation-menus.agree-with-reference.two-requests
+  presentation-menus.agree-with-reference
+  ((integer clim3:command :select 0 t probe-none))
+  ((t nil) (integer nil)) 3 () 1 :keys)
+
+(define-regression presentation-menus.agree-with-reference.nothing-enabled
+  presentation-menus.agree-with-reference
+  ((integer clim3:command :select 0 t probe-none))
+  () 3 (probe-none) 0 :click)

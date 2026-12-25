@@ -170,6 +170,13 @@
 			   when (translate translator gem label context)
 			     collect (cons translator context))))))
 
+;;; Do what TRANSLATOR, which has the option ACTION, is for.
+(defgeneric clim3-ext:perform-translator (translator presentation))
+
+(defmethod clim3-ext:perform-translator
+    ((translator clim3:translator) presentation)
+  (funcall (translator-function translator) (clim3:gem presentation)))
+
 ;;; Do what TRANSLATOR does for PRESENTATION.  This function returns only
 ;;; if nothing is supplied.
 (defun clim3:call-translator
@@ -177,7 +184,7 @@
      &optional (gesture (clim3:translator-gesture translator)))
   (let ((gem (clim3:gem presentation)))
     (if (action-p translator)
-	(funcall (translator-function translator) gem)
+	(clim3-ext:perform-translator translator presentation)
 	(let ((result (translate translator gem
 				 (clim3:presentation-label presentation)
 				 context)))

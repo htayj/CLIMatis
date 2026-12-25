@@ -192,6 +192,7 @@
    #:translator-priority #:translator-menu-p
    #:define-translator #:find-translator #:remove-translator
    #:applicable-translators #:call-translator
+   #:menu-translator #:define-presentation-menu
    #:pointer-documentation #:note-pointer-documentation
    #:sensitive-p
    #:define-command
@@ -281,7 +282,8 @@
    #:type-matches-p
    #:call-with-input-context
    #:supply-default
-   #:add-translator
+   #:add-translator #:perform-translator
+   #:presentation-menu-entries #:choose-from-presentation-menu
    #:refresh-pointer
    #:layers #:layer #:add-layer #:remove-layer
    #:floating #:float-zone #:sink-zone #:floating-at-p #:fitting-scroll
@@ -366,5 +368,5 @@
    #:call-with-output-as-zone
    #:register-font-family
    #:register-image-reader #:*maximum-image-size* #:image-source #:cause
-   #:*command-table*
+   #:*command-table* #:*disabled-commands-count-p*
    ))

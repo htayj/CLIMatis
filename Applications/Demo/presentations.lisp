@@ -40,11 +40,14 @@
 
 (define-demo presentations
     ((%departments :initform (make-departments) :accessor departments)
-     (%staff-wrap :initform (clim3:wrap) :reader staff-wrap))
+     (%staff-wrap :initform (clim3:wrap) :reader staff-wrap)
+     ;; A list of the person who was transferred last and the department
+     ;; before that, or NIL.
+     (%last-transfer :initform nil :accessor last-transfer))
   :title "Presentations"
   :group :input
   :documentation "Choose a command, then click on what it asks for."
-  :commands (describe-anything set-salary transfer)
+  :commands (describe-anything set-salary transfer undo-transfer)
   :keystrokes (((#\d) describe-anything)
 	       ((#\s) set-salary)
 	       ((#\t) transfer)))
@@ -119,14 +122,28 @@
   (show-staff (current-demo))
   (show-message (format nil "~a now earns ~d." (name person) pay)))
 
-(clim3:define-command transfer ((person person) (department department))
-  (let* ((demo (current-demo))
-	 (old (department-of person demo)))
+(defun move-person (person department demo)
+  (let ((old (department-of person demo)))
     (setf (members old) (remove person (members old)))
     (setf (members department) (append (members department) (list person)))
     (show-staff demo)
     (show-message (format nil "~a now works in ~a."
 			  (name person) (name department)))))
+
+(clim3:define-command transfer ((person person) (department department))
+  (let ((demo (current-demo)))
+    (setf (last-transfer demo) (list person (department-of person demo)))
+    (move-person person department demo)))
+
+(clim3:define-command undo-transfer ()
+  (let ((demo (current-demo)))
+    (destructuring-bind (person department) (shiftf (last-transfer demo) nil)
+      (move-person person department demo))))
+
+(defmethod clim3:command-enabled-p
+    (application (view presentations) (command-name (eql 'undo-transfer)))
+  (declare (ignore application))
+  (not (null (last-transfer view))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -146,11 +163,22 @@
 (define-description-translator describe-department department)
 
 (clim3:define-translator transfer-person (person clim3:command)
-    (:gesture :menu
+    (:gesture nil
      :documentation (lambda (person stream)
 		      (format stream "Transfer ~a" (name person))))
   (person)
   `(transfer ,person clim3:?))
+
+(clim3:define-translator undo-transfer-in-menu (person clim3:command)
+    (:gesture nil :documentation "Undo the last transfer")
+  (person)
+  'undo-transfer)
+
+;;; The right button shows everything that can be done.  Two of the
+;;; translators above are only there.
+(clim3:define-presentation-menu person-menu (person))
+
+(clim3:define-presentation-menu department-menu (department))
 
 (clim3:define-translator first-member (department person)
     (:tester #'members

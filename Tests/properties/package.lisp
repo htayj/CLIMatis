@@ -72,6 +72,7 @@
     layers
     menus
     options
+    presentation-menus
     modal
     text
     outlines

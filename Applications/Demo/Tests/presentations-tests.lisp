@@ -98,10 +98,15 @@
    'clim3-demo-presentations:presentations
    `(,(click-person "Emil")
      ,(check-text "Emil earns 4100 for 120 hours.")
-     ,(check-text "Left button: Describe Emil.   Right button: Transfer Emil")
+     ,(check-text "Left button: Describe Emil.   Right button: Menu")
      (:snapshot "documentation")
      (:press 3)
      (:release 3)
+     (:snapshot "menu")
+     ;; Nobody has been transferred yet, so the last entry does nothing.
+     (:key :up)
+     ,(check-text "Undo the last transfer")
+     (:key #\Return)
      (:move 1 639)
      ,(check-text "Transfer: choose a department")
      ;; Another command takes the place of the transfer.
@@ -112,6 +117,30 @@
      ,(check-text "Click on a person")
      ,(department-event "Workshop")
      ,(check-text "Workshop has three members."))))
+
+;;; The menu has what is good for the request first.
+(test presentations.menu-while-asking
+  (run-script
+   'clim3-demo-presentations:presentations
+   `((:key #\t)
+     ,(click-person "Ada")
+     ,(department-event "Workshop")
+     (:key #\s)
+     (:move 1 639)
+     ,(check-text "Set Salary: choose a person")
+     (:call ,(lambda (demo)
+	       (list (list* :move (rest (click-on
+					 (find-presentation
+					  (find-person demo "Ada")
+					  'clim3-demo-presentations::person)))))))
+     (:press 3)
+     (:release 3)
+     (:snapshot "menu-while-asking")
+     (:key :end)
+     (:key #\Return)
+     ,(check-text "Ada now works in Research.")
+     ,(check (lambda (demo)
+	       (is (null (clim3-demo-presentations::last-transfer demo))))))))
 
 ;;; The request comes before the zone.  While a department is asked for,
 ;;; the name of a person stands for the department around it, and

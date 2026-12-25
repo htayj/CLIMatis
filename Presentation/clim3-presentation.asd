@@ -15,5 +15,6 @@
    (:file "translator")
    (:file "presentation")
    (:file "pointer-documentation")
+   (:file "presentation-menu")
    (:file "present")
    (:file "accept")))
