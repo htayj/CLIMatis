@@ -1746,6 +1746,12 @@
 (define-regression fallback.fontconfig-can-fail.it-never-ends
   fallback.fontconfig-can-fail "cat /dev/zero")
 
+(define-regression fallback.endless-answers-cost-little.lines
+  fallback.endless-answers-cost-little "yes x")
+
+(define-regression fallback.long-answers-are-read.divided-characters
+  fallback.long-answers-are-read 40000 "字")
+
 (define-regression fallback.fontconfig-can-fail.it-is-not-there
   fallback.fontconfig-can-fail nil)
 
