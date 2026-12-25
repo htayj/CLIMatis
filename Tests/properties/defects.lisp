@@ -2044,3 +2044,14 @@
   (lambda (control line row count)
     (declare (ignore row))
     (call-original control line 0 count)))
+
+(define-planted-defect pdf.parts-of-composed-glyphs-are-left-out
+    (:suite :clim3.properties.pdf :function clim3-pdf::component-indices)
+  (lambda (glyf start end)
+    (declare (ignore glyf start end))
+    '()))
+
+(define-planted-defect pdf.subsets-have-the-wrong-glyphs
+    (:suite :clim3.properties.pdf :function clim3-pdf::necessary-glyphs)
+  (lambda (glyf offsets indices)
+    (call-original glyf offsets (rest indices))))

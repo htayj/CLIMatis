@@ -672,3 +672,73 @@ paragraph that a hierarchy of the screen contains has the same lines."
                              (clim3-ext:root-zone gadget))))
                (pdf-pixels pathname 1)))))
     (holds (not (equalp (print-gadget t) (print-gadget nil))))))
+
+;;; Only the glyphs that are used are in the document. With the whole file of the font
+;;; instead, every page looks the same and contains the same text.
+
+(defun call-with-whole-fonts (function)
+  (sb-int:encapsulate 'clim3-pdf::subset-font 'whole-font
+                      (lambda (function octets indices &optional number)
+                        (declare (ignore function indices number))
+                        octets))
+  (unwind-protect (funcall function)
+    (sb-int:unencapsulate 'clim3-pdf::subset-font 'whole-font)))
+
+(define-generator gen-latin-text () #'stringp
+  (map (lambda (codes) (map 'string #'code-char codes))
+       (list (frequency (2 (gen-integer-in 33 126))
+                        ;; Many of these are composed of other glyphs.
+                        (3 (gen-integer-in 192 382)))
+             :min-length 1 :max-length 20)))
+
+(defproperty pdf.subsets-of-fonts-look-like-the-fonts
+    ((text (gen-latin-text))
+     (family (gen-member :sans :serif :fixed)) (face (gen-member :roman :bold :italic)))
+    (:suite :clim3.properties.pdf :cost :window)
+  (flet ((result ()
+           (with-pdf (pathname port :paper '(300 40) :margin 0 :scale 1)
+               (clim3-pdf:print-page
+                (clim3-text:text text (clim3:make-text-style family face 14) clim3:+black+) port)
+             (list (pdf-rendering pathname 1) (pdf-text pathname)
+                   (pdf-program "pdffonts" (namestring pathname))))))
+    (destructuring-bind (rendering words fonts) (result)
+      (destructuring-bind (whole-rendering whole-words whole-fonts)
+          (call-with-whole-fonts #'result)
+        (declare (ignore whole-fonts))
+        (holds (equalp rendering whole-rendering))
+        (holds (string= words whole-words))
+        ;; The columns after the encoding say that the font is embedded, that it is a
+        ;; subset, and that its characters are known.
+        (loop for line in (cddr (text-lines fonts))
+              do (when (search "TrueType" line)
+                   (holds (char= #\+ (char line 6)))
+                   (holds (search " yes yes yes " line) "~A" line)))))))
+
+(5am:test (pdf.documents-with-text-are-small :suite :clim3.properties.pdf)
+  (flet ((octets ()
+           (with-pdf (pathname port :paper '(300 40) :margin 0)
+               (clim3-pdf:print-page
+                (clim3-text:text "Some text" (clim3:make-text-style :sans :roman 14)
+                                 clim3:+black+)
+                port)
+             (clim3-pdf::file-octets pathname))))
+    (5am:is (< (length (octets)) 40000))
+    (5am:is (equalp (octets) (octets)))))
+
+;;; The tag before the name tells the subsets apart.
+(5am:test (pdf.subsets-have-different-tags :suite :clim3.properties.pdf)
+  (flet ((names (text)
+           (with-pdf (pathname port :paper '(300 80) :margin 0)
+               (clim3-pdf:print-page
+                (clim3:vbox (loop for face in '(:roman :bold)
+                                  collect (clim3-text:text
+                                           text (clim3:make-text-style :sans face 14)
+                                           clim3:+black+)))
+                port)
+             (loop for line in (cddr (text-lines (pdf-program "pdffonts"
+                                                              (namestring pathname))))
+                   collect (subseq line 0 6)))))
+    (let ((tags (append (names "ab") (names "ac"))))
+      (5am:is (= 4 (length tags)))
+      (5am:is (equal tags (remove-duplicates tags :test #'string=)))
+      (5am:is (equal (names "ab") (names "ab"))))))

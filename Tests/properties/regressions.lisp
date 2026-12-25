@@ -1902,3 +1902,7 @@
 
 (define-regression editors.the-topmost-row-stays-when-the-width-changes.narrower
   editors.the-topmost-row-stays-when-the-width-changes 20 (90 300))
+
+(define-regression pdf.subsets-of-fonts-look-like-the-fonts.composed
+  pdf.subsets-of-fonts-look-like-the-fonts
+  #.(map 'string #'code-char '(#xe9 #xc5 #xf1 #x17e)) :sans :roman)
