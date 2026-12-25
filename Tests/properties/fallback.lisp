@@ -265,6 +265,36 @@ or remains."
         (check "/no/such/program" (constantly '()))
         (call-with-program #'check commands))))
 
+(defproperty fallback.endless-answers-cost-little
+    ((commands (gen-member "yes x" "cat /dev/zero" "yes ''")))
+    (:suite :clim3.properties.fallback :cost :window)
+  "A program that never stops writing is stopped before its answer fills the memory."
+  (call-with-program
+   (lambda (program processes)
+     (call-with-font-programs
+      (lambda ()
+        (let ((before (sb-ext:get-bytes-consed)))
+          (holds (null (clim3-fonts::ask-fontconfig (list program) t)))
+          (holds (< (- (sb-ext:get-bytes-consed) before) (expt 2 26)))
+          (holds (notany #'alive-p (funcall processes)))))
+      program :short-wait 20 :long-wait 20))
+   commands))
+
+(defproperty fallback.long-answers-are-read
+    ((count (gen-integer-in 0 40000)) (name (gen-member "a" "é" "字")))
+    (:suite :clim3.properties.fallback :cost :window)
+  "Nothing is lost where one part of the answer ends and the next one begins."
+  (call-with-program
+   (lambda (program processes)
+     (declare (ignore processes))
+     (call-with-font-programs
+      (lambda ()
+        (let ((lines (clim3-fonts::ask-fontconfig (list program) t)))
+          (holds (= (length lines) count))
+          (holds (every (lambda (line) (string= line name)) lines))))
+      program :short-wait 20 :long-wait 20))
+   (format nil "yes '~A' | head -n ~D" name count)))
+
 ;;; Answers that come late
 
 (defun call-with-late-font (function seconds &rest arguments)
