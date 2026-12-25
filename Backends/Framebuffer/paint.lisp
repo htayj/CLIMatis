@@ -292,34 +292,77 @@
   ;; greater than 1.
   (max 0d0 (min 1d0 (coerce (aref mask row column) 'double-float))))
 
+;;; Paint MASK with its upper-left corner at HPOS, VPOS, but only between the
+;;; other four positions, which are inside PA.
+(declaim (inline paint-mask-part))
+(defun paint-mask-part (pa mask hpos vpos hstart vstart hend vend
+			solid r g b opacity solid-limit invisible-limit)
+  (declare (type pixel-array pa)
+	   (type (unsigned-byte 32) solid)
+	   (type unit r g b opacity)
+	   (type double-float solid-limit invisible-limit)
+	   (type (signed-byte 32) hpos vpos hstart vstart hend vend))
+  (let ((hstart (max hstart hpos 0))
+	(vstart (max vstart vpos 0))
+	(hend (min hend (+ hpos (the (unsigned-byte 31) (array-dimension mask 1)))))
+	(vend (min vend (+ vpos (the (unsigned-byte 31) (array-dimension mask 0))))))
+    (loop for vp of-type (signed-byte 33) from vstart below vend
+	  do (loop for hp of-type (signed-byte 33) from hstart below hend
+		   for alpha of-type unit
+		     = (* opacity
+			  (mask-opacity mask (- vp vpos) (- hp hpos)))
+		   do (cond ((< alpha invisible-limit)
+			     nil)
+			    ((> alpha solid-limit)
+			     (setf (aref pa vp hp) solid))
+			    (t
+			     (setf (aref pa vp hp)
+				   (blend (aref pa vp hp) r g b alpha))))))))
+
 (declaim (inline paint-mask-pixels))
 (defun paint-mask-pixels (pa mask ink)
-  (declare (type pixel-array pa))
   (with-ink (r g b opacity) ink
-    (let* ((solid (clim3-color:ink-rgb ink))
-	   (solid-limit *solid*)
-	   (invisible-limit *invisible*)
-	   (hpos (edge *hpos*))
-	   (vpos (edge *vpos*))
-	   (hstart (max *hstart* *damage-hstart* hpos))
-	   (vstart (max *vstart* *damage-vstart* vpos))
-	   (hend (min *hend* *damage-hend* (+ hpos (array-dimension mask 1))))
-	   (vend (min *vend* *damage-vend* (+ vpos (array-dimension mask 0)))))
-      (declare (type (unsigned-byte 32) solid hstart vstart)
-	       (type double-float solid-limit invisible-limit)
-	       (type (signed-byte 32) hpos vpos hend vend))
-      (loop for vp of-type (signed-byte 33) from vstart below vend
-	    do (loop for hp of-type (signed-byte 33) from hstart below hend
-		     for alpha of-type unit
-		       = (* opacity
-			    (mask-opacity mask (- vp vpos) (- hp hpos)))
-		     do (cond ((< alpha invisible-limit)
-			       nil)
-			      ((> alpha solid-limit)
-			       (setf (aref pa vp hp) solid))
-			      (t
-			       (setf (aref pa vp hp)
-				     (blend (aref pa vp hp) r g b alpha)))))))))
+    (paint-mask-part pa mask (edge *hpos*) (edge *vpos*)
+		     (max *hstart* *damage-hstart*)
+		     (max *vstart* *damage-vstart*)
+		     (min *hend* *damage-hend*)
+		     (min *vend* *damage-vend*)
+		     (clim3-color:ink-rgb ink) r g b opacity
+		     *solid* *invisible*)))
+
+;;; Paint those of MASKS that are between HSTART and HEND.  The positions in
+;;; LEFTS and TOPS are relative to HPOS, VPOS.  Return the number of masks that
+;;; were painted.
+(defun paint-masks (pa masks lefts tops hpos vpos hstart vstart hend vend ink)
+  (declare (type simple-vector masks lefts tops)
+	   (type (signed-byte 32) hpos vpos hstart vstart hend vend))
+  (with-ink (r g b opacity) ink
+    (loop with solid = (clim3-color:ink-rgb ink)
+	  with solid-limit of-type double-float = *solid*
+	  with invisible-limit of-type double-float = *invisible*
+	  for i from 0 below (length masks)
+	  for mask of-type (simple-array double-float (* *)) = (svref masks i)
+	  for left of-type (signed-byte 32)
+	    = (+ hpos (the (signed-byte 31) (svref lefts i)))
+	  when (and (< left hend)
+		    (> (+ left (the (unsigned-byte 31) (array-dimension mask 1)))
+		       hstart))
+	    do (paint-mask-part pa mask left
+				(+ vpos (the (signed-byte 31) (svref tops i)))
+				hstart vstart hend vend
+				solid r g b opacity solid-limit invisible-limit)
+	    and count t)))
+
+(defmethod clim3-fonts:paint-run ((port framebuffer-port) run ink)
+  (if (typep ink 'clim3:tile)
+      (call-next-method)
+      (with-damaged-region (hstart vstart hend vend)
+	(count-work counters-masks-painted
+		    (paint-masks *pixel-array*
+				 (clim3-fonts:run-masks run)
+				 (clim3-fonts:run-lefts run)
+				 (clim3-fonts:run-tops run)
+				 *hpos* *vpos* hstart vstart hend vend ink)))))
 
 (defun paint-mask-tile (mask ink)
   (let* ((hpos (edge *hpos*))
