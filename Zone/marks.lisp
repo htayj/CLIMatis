@@ -48,7 +48,8 @@
 
 ;;; A zone that is not a standard zone has no marks.
 (defun unmark (zone marks)
-  (when (typep zone 'clim3-ext:update-mixin)
+  (when (and (typep zone 'clim3-ext:update-mixin)
+	     (marked-p zone marks))
     (setf (marked-p zone marks) nil)))
 
 ;;; Return true if ZONE or some zone below it is marked.

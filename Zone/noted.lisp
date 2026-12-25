@@ -54,9 +54,39 @@
 ;;; arguments that return what they look at otherwise.
 (defvar *noted-variables* '())
 
-;;; Maps a class to a list of elements of the form (THING . ANSWER), where
-;;; THING is a function or one of the lists of functions above.
-(defvar *known-answers* (make-hash-table :test #'eq :synchronized t))
+;;; What has been found out about a class.  An answer is :UNKNOWN until
+;;; somebody has asked.
+(defstruct (answers (:copier nil))
+  (declared-p nil :read-only t)
+  (declared-zone-p nil :read-only t)
+  (display :unknown)
+  (child :unknown)
+  ;; Elements of the form (FUNCTION . ANSWER).
+  (functions '()))
+
+;;; Maps a class to its answers.  Several threads read this table at any
+;;; time, and a lock for each zone in a window would take more time than
+;;; everything else that is done for the zone here.  So nobody modifies a
+;;; table that others can see: a new class makes a new table.  When two
+;;; threads do that at the same time, one class is asked for again.
+(defvar *known-answers* (make-hash-table :test #'eq))
+
+(defun add-answers (class)
+  (let ((answers (make-answers
+		  :declared-p (gethash class *declared-classes*)
+		  :declared-zone-p (gethash class *declared-zone-classes*)))
+	(old-table *known-answers*)
+	(new-table (make-hash-table :test #'eq)))
+    (maphash (lambda (class answers)
+	       (setf (gethash class new-table) answers))
+	     old-table)
+    (setf (gethash class new-table) answers)
+    (setf *known-answers* new-table)
+    answers))
+
+(defun answers-for (class)
+  (or (values (gethash class *known-answers*))
+      (add-answers class)))
 
 ;;; This is incremented when a zone can be asked in vain although nothing
 ;;; has marked it.
@@ -67,7 +97,7 @@
 
 (defun forget-answers ()
   (incf *definition-count*)
-  (clrhash *known-answers*))
+  (setf *known-answers* (make-hash-table :test #'eq)))
 
 (defclass definition-watcher () ())
 
@@ -104,22 +134,29 @@
   (every (lambda (method) (gethash method *noted-methods*))
 	 (methods-for-class function class)))
 
-(defun noted-p (thing class)
-  (let ((entry (assoc thing (gethash class *known-answers*) :test #'eq)))
+(defun noted-p (function class)
+  (let* ((answers (answers-for class))
+	 (entry (assoc function (answers-functions answers) :test #'eq)))
     (if (null entry)
-	(let ((answer (if (listp thing)
-			  (every (lambda (function) (noted-p function class))
-				 thing)
-			  (compute-noted-p thing class))))
-	  (push (cons thing answer) (gethash class *known-answers*))
+	(let ((answer (compute-noted-p function class)))
+	  (push (cons function answer) (answers-functions answers))
 	  answer)
 	(cdr entry))))
 
+(defun display-noted-p (class)
+  (let* ((answers (answers-for class))
+	 (answer (answers-display answers)))
+    (if (eq answer :unknown)
+	(setf (answers-display answers)
+	      (loop for function in *display-functions*
+		    always (noted-p function class)))
+	answer)))
+
 (defun declared-p (class)
-  (values (gethash class *declared-classes*)))
+  (answers-declared-p (answers-for class)))
 
 (defun declared-zone-class-p (class)
-  (values (gethash class *declared-zone-classes*)))
+  (answers-declared-zone-p (answers-for class)))
 
 ;;; Return true if the class of OBJECT and every method of FUNCTIONS that can
 ;;; be called for it have been declared.
@@ -148,7 +185,7 @@
 (defmethod clim3-ext:changes-noted-p (zone)
   (let ((class (class-of zone)))
     (and (declared-zone-class-p class)
-	 (noted-p *display-functions* class))))
+	 (display-noted-p class))))
 
 (defmethod clim3-ext:changes-noted-p :around (zone)
   (and (typep zone 'clim3-ext:update-mixin)
@@ -211,12 +248,11 @@
 (defgeneric clim3-ext:child-noted-p (child)
   (:method (child)
     (let* ((class (class-of child))
-	   (entry (assoc :child (gethash class *known-answers*) :test #'eq)))
-      (if (null entry)
-	  (let ((answer (compute-child-noted-p class)))
-	    (push (cons :child answer) (gethash class *known-answers*))
-	    answer)
-	  (cdr entry)))))
+	   (answers (answers-for class))
+	   (answer (answers-child answers)))
+      (if (eq answer :unknown)
+	  (setf (answers-child answers) (compute-child-noted-p class))
+	  answer))))
 
 ;;; Return true if the children of ZONE need not be laid out unless ZONE is
 ;;; marked, as far as they are concerned.  The second value is false if some
