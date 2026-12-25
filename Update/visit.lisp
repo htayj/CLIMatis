@@ -75,6 +75,11 @@
 (defun zone-successor (zone)
   (or (partner zone) zone))
 
+(defun replace-zone (object)
+  (if (typep object 'clim3-ext:update-mixin)
+      (zone-successor object)
+      object))
+
 (defun contains-zones-p (value)
   (typecase value
     (clim3-ext:update-mixin
@@ -82,11 +87,51 @@
     (cons
      (loop repeat *cons-limit*
 	   while (consp value)
-	     thereis (typep (pop value) 'clim3-ext:update-mixin)))
-    (simple-vector
-     (some (lambda (element) (typep element 'clim3-ext:update-mixin)) value))
+	   when (typep (pop value) 'clim3-ext:update-mixin)
+	     return t
+	   finally (return (typep value 'clim3-ext:update-mixin))))
+    (vector
+     (and (eq (array-element-type value) t)
+	  (some (lambda (element) (typep element 'clim3-ext:update-mixin))
+		value)))
     (t
      nil)))
+
+(defun circular-list-successor (list)
+  (loop with seen = (make-hash-table :test #'eq)
+	with head = (list (replace-zone (first list)))
+	  initially (setf (gethash list seen) head)
+	for tail = head then (cdr tail)
+	for rest = (rest list) then (rest rest)
+	for known = (gethash rest seen)
+	do (setf (cdr tail)
+		 (or known
+		     (setf (gethash rest seen)
+			   (list (replace-zone (first rest))))))
+	until known
+	finally (return head)))
+
+(defun list-successor (list)
+  (if (alexandria:circular-list-p list)
+      (circular-list-successor list)
+      (loop with head = (list (replace-zone (first list)))
+	    with tail = head
+	    for rest = (rest list) then (rest rest)
+	    while (consp rest)
+	    do (setf tail (setf (cdr tail)
+				(list (replace-zone (first rest)))))
+	    finally (setf (cdr tail) (replace-zone rest))
+		    (return head))))
+
+(defun vector-successor (vector)
+  (let* ((fill-p (array-has-fill-pointer-p vector))
+	 (result (make-array (array-dimension vector 0)
+			     :element-type (array-element-type vector)
+			     :adjustable (adjustable-array-p vector)
+			     :fill-pointer (if fill-p (fill-pointer vector) nil)
+			     :initial-element nil)))
+    (dotimes (index (length vector) result)
+      (setf (aref result index) (replace-zone (aref vector index))))))
 
 ;;; Return VALUE with each zone replaced by its successor.
 (defun clim3-ext:successor (value)
@@ -95,18 +140,9 @@
 	((not (contains-zones-p value))
 	 value)
 	((consp value)
-	 (loop for rest = value then (rest rest)
-	       while (consp rest)
-	       collect (if (typep (first rest) 'clim3-ext:update-mixin)
-			   (zone-successor (first rest))
-			   (first rest))))
+	 (list-successor value))
 	(t
-	 (map 'vector
-	      (lambda (element)
-		(if (typep element 'clim3-ext:update-mixin)
-		    (zone-successor element)
-		    element))
-	      value))))
+	 (vector-successor value))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -208,14 +244,17 @@
       (setf (claim zone) *claim*)
       (setf (claim stand-in) *claim*))))
 
-(defun visit-stand-in (new)
+(defun visit-stand-in (new &optional copy-place-p)
   (claim-partner new)
-  (let ((old (partner new)))
+  (let* ((old (partner new))
+	 (place-p (and copy-place-p (place-differs-p old new))))
     (setf (marked-p new +visited+) t)
     (unless (or *held*
 		(and (eq (clim3:key old) (clim3:key new))
-		     (eql (clim3:depth old) (clim3:depth new))))
-      (note-work +stand-in+ old new))))
+		     (eql (clim3:depth old) (clim3:depth new))
+		     (not place-p)))
+      (note-work (if place-p (logior +stand-in+ +places+) +stand-in+)
+		 old new))))
 
 (defun visit-pair (old new)
   (setf (partner new) old)
@@ -294,11 +333,12 @@
   (let ((info (zone-info new))
 	(flags 0))
     (unless (info-atomic-p info)
-      (let ((children (clim3-ext:described-children new)))
+      (let ((children (clim3-ext:described-children new))
+	    (copy-place-p (info-positions-described-p info)))
 	(mapc #'check-keys (clim3-ext:sibling-groups new))
 	(loop for child in children
 	      do (cond ((stand-in-p child)
-			(visit-stand-in child)
+			(visit-stand-in child copy-place-p)
 			(setf flags (logior +new+ +children+)))
 		       (t
 			(visit-new child)))))

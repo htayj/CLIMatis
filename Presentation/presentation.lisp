@@ -29,8 +29,8 @@
 	(clim3:ptype type))))
 
 (defmethod clim3:sensitive-p ((zone clim3:presentation))
-  (or (not (null (clim3:applicable-translators
-		  zone clim3-ext:*input-context*)))
+  (or (and (not (null clim3-ext:*input-context*))
+	   (not (null (innermost-request zone (clim3-ext:press-gestures)))))
       (call-next-method)))
 
 ;;; Return true if some translator is applicable.

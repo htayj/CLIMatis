@@ -223,36 +223,41 @@
 ;;; should not be divided, from top to bottom.  They are the children of a
 ;;; VBOX or of a VTREE, the lines of a paragraph, and of those among them
 ;;; and the like.  For a line of text, there is a third argument, which is
-;;; true.  ZONE starts at TOP, and SCALE is the size of its units.
-(defun map-over-rows (function zone &optional (top 0) (scale 1))
+;;; true.  ZONE starts at TOP.
+(defun map-over-rows (function zone &optional (top 0))
   (typecase zone
     (clim3:paragraph
      (clim3-text:map-over-lines
       (lambda (line-top line-bottom)
-	(funcall function
-		 (+ top (* scale line-top)) (+ top (* scale line-bottom)) t))
+	(funcall function (+ top line-top) (+ top line-bottom) t))
       zone))
     ((or clim3-text:text clim3-text:line)
      (clim3-ext:ensure-vsprawl-valid zone)
      (funcall function
 	      top
-	      (+ top (* scale (min (clim3:height zone)
-				   (clim3-sprawl:size (clim3:vsprawl zone)))))
+	      (+ top (min (clim3:height zone)
+			  (clim3-sprawl:size (clim3:vsprawl zone))))
 	      t))
+    ((or clim3-ext:scroll-mixin clim3:window clim3:scaled)
+     (funcall function top (+ top (clim3:height zone))))
     ((or clim3:vbox clim3:vtree clim3-layout::node
 	 clim3-ext:at-most-one-child-mixin)
      (let ((children '()))
        (clim3-ext:map-over-children (lambda (child) (push child children))
 				    zone)
-       (if (null children)
-	   (funcall function top (+ top (* scale (clim3:height zone))))
-	   (loop with child-scale = (* scale (clim3-ext:child-scale zone))
-		 for child in (sort children #'< :key #'clim3:vpos)
+       (if (or (null children) (/= (clim3-ext:child-scale zone) 1))
+	   (funcall function top (+ top (clim3:height zone)))
+	   (loop for child
+		   in (stable-sort
+		       (nreverse children)
+		       (lambda (a b)
+			 (or (< (clim3:vpos a) (clim3:vpos b))
+			     (and (= (clim3:vpos a) (clim3:vpos b))
+				  (< (clim3:height a) (clim3:height b))))))
 		 do (map-over-rows function child
-				   (+ top (* child-scale (clim3:vpos child)))
-				   child-scale)))))
+				   (+ top (clim3:vpos child)))))))
     (t
-     (funcall function top (+ top (* scale (clim3:height zone)))))))
+     (funcall function top (+ top (clim3:height zone))))))
 
 ;;; Return a list of parts of ZONE, each of which is a list of the vertical
 ;;; positions of its top and its bottom, such that no part is higher than

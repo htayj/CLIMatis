@@ -291,3 +291,30 @@ Return NIL if FUNCTION returns."
         (setf clim3-ext:*input-context* '())
         (clim3-framebuffer:update-entry entry)
         (holds (equalp before (copy-pixels entry)))))))
+
+(defproperty input-contexts.accept-default-outside-type
+    ((type (gen-member 'string 'pathname 'character 'sequence
+                       '(integer :low 1 :high 10) 'integer))
+     (default (gen-member nil :none 0 "hi" #\x #P"/tmp/a")))
+    (:suite :clim3.properties.input-contexts)
+  (let* ((port (make-instance 'test-port))
+         (clim3:*port* port)
+         (clim3-ext:*input-context* '())
+         (seen-prompt nil)
+         (ptype (clim3:ptype type))
+         (expected-default
+           (clim3:present-to-string
+            default (if (clim3:ptypep default ptype) ptype (clim3:ptype-of default)))))
+    (clim3-ext:post-event
+     port
+     (list :call nil
+           (lambda ()
+             (setf seen-prompt
+                   (clim3:input-context-prompt (first clim3-ext:*input-context*)))
+             (clim3-ext:supply-default))))
+    (multiple-value-bind (object label)
+        (clim3:accept type :default default)
+      (declare (ignore label))
+      (holds (eql object default))
+      (holds (stringp seen-prompt))
+      (holds (search (format nil "[~A]" expected-default) seen-prompt)))))

@@ -66,7 +66,28 @@
   (if (eq heading (open-heading (bar-of heading))) 0.6 (call-next-method)))
 
 ;;; An action in the bar itself.
-(defclass bar-action (decorated release-action highlight-mixin) ())
+(defclass bar-action (decorated release-action highlight-mixin)
+  ((%bar :initarg :bar :reader bar-of)))
+
+(defmethod active-p ((heading menu-heading))
+  (and (active-p (bar-of heading)) (call-next-method)))
+
+(defmethod active-p ((zone bar-action))
+  (and (active-p (bar-of zone)) (call-next-method)))
+
+(defmethod clim3:accepts-focus-p ((zone bar-action))
+  (and (clim3:accepts-focus-p (bar-of zone)) (call-next-method)))
+
+;;; A cover for an action in the bar that does nothing when the bar itself
+;;; is already dimmed.
+(defclass bar-action-cover (cover) ())
+
+(defmethod clim3-ext:appearance ((zone bar-action-cover))
+  (if (dimmed-p (bar-of (gadget zone))) nil (call-next-method)))
+
+(defmethod clim3-ext:paint ((zone bar-action-cover))
+  (unless (dimmed-p (bar-of (gadget zone)))
+    (call-next-method)))
 
 (defun decorate-bar-zone (zone label)
   (let ((content (clim3:border 4 (clim3:hbox*
@@ -76,11 +97,10 @@
     (setf (content zone) content)
     (setf (clim3:children zone)
 	  (append (list content
-			(make-instance 'backdrop :gadget zone)
-			(make-instance 'cover :gadget zone))
+			(make-instance 'backdrop :gadget zone))
 		  (if (typep zone 'menu-heading)
 		      (list (make-instance 'focus-mark :gadget zone))
-		      '())))
+		      (list (make-instance 'bar-action-cover :gadget zone)))))
     zone))
 
 (defun make-bar-zone (bar item)
@@ -89,7 +109,8 @@
 	     (clim3:hbrick 12)
 	     (divider)))
 	((action-item-p item)
-	 (decorate-bar-zone (make-instance 'bar-action :action (second item))
+	 (decorate-bar-zone (make-instance 'bar-action
+			      :bar bar :action (second item))
 			    (first item)))
 	(t
 	 (decorate-bar-zone (make-instance 'menu-heading
@@ -103,22 +124,27 @@
 		  (clim3:vsnug (clim3:hbox
 				(append (mapcar #'clim3:hsnug zones)
 					(list (clim3:sponge)))))
-		  (clim3:vbox (mapcar #'clim3:vsnug zones)))))
+		  (clim3:vbox (mapcar #'clim3:vsnug zones))))
+	 (frame (framed box :thickness 0 :background (background-color *theme*))))
     (setf (headings bar)
 	  (remove-if-not (lambda (zone) (typep zone 'menu-heading)) zones))
     (setf (marked-heading bar) (first (headings bar)))
-    (setf (clim3:child bar)
-	  (framed box :thickness 0 :background (background-color *theme*)))))
+    (setf (clim3:children frame)
+	  (append (clim3:children frame)
+		  (list (make-instance 'cover :gadget bar))))
+    (setf (clim3:child bar) frame)))
 
-(defun menu-bar (command-table)
+(defun menu-bar (command-table &key (enabled-p t))
   (make-instance 'menu-bar
-    :command-table command-table :orientation :horizontal))
+    :command-table command-table :orientation :horizontal
+    :enabled-p enabled-p))
 
 ;;; Return a menu that is always there.  Its submenus are opened beside it.
-(defun command-menu (command-table &key (orientation :vertical))
+(defun command-menu (command-table &key (orientation :vertical) (enabled-p t))
   (check-type orientation (member :horizontal :vertical))
   (make-instance 'menu-bar
-    :command-table command-table :orientation orientation))
+    :command-table command-table :orientation orientation
+    :enabled-p enabled-p))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -168,7 +194,7 @@
 			 (when keyboard-p
 			   (step-current (first (panels layer)) 1))))
 	  (setf (open-heading bar) nil))
-      (when chosen-p
+      (when (and chosen-p (active-p bar))
 	(perform action bar)))))
 
 ;;; Going over another heading opens its menu.  A press on the heading of
@@ -205,14 +231,14 @@
       t)))
 
 (defmethod clim3:sensitive-p ((heading menu-heading))
-  t)
+  (active-p heading))
 
 (defmethod clim3-ext:accepts-press-p ((heading menu-heading) event)
-  (clim3:event-matches-p event :select))
+  (and (clim3:event-matches-p event :select) (clim3:sensitive-p heading)))
 
 (defmethod clim3:handle-event
     ((heading menu-heading) (event clim3:button-press-event))
-  (cond ((clim3:event-matches-p event :select)
+  (cond ((clim3-ext:accepts-press-p heading event)
 	 (open-menu heading)
 	 t)
 	(t
@@ -223,7 +249,7 @@
 	(keystroke (clim3:event-keystroke event)))
     (flet ((key-p (&rest keys)
 	     (member keystroke keys :test #'equal)))
-      (cond ((null heading)
+      (cond ((or (null heading) (not (active-p bar)))
 	     (call-next-method))
 	    ((key-p '(:left) '(:up))
 	     (setf (marked-heading bar) (neighbor (headings bar) heading -1))

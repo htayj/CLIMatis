@@ -126,6 +126,9 @@
 
 (defparameter *foot-color* (clim3:make-color 0.35 0.25 0.2))
 
+(defmethod clim3-ext:appearance ((zone lamp))
+  (call-next-method))
+
 (defmethod clim3-ext:paint ((zone lamp))
   (clim3:paint-trapezoids *lamp-shade* (clim3:color zone))
   (clim3:paint-trapezoids *lamp-foot* *foot-color*))
@@ -141,6 +144,9 @@
   (loop for hpos from 15 to (- *canvas-size* 15) by 3
 	collect (cons (coerce hpos 'double-float)
 		      (+ vpos (* 7 (sin (/ hpos 12d0)))))))
+
+(defmethod clim3-ext:appearance ((zone waves))
+  (call-next-method))
 
 (defmethod clim3-ext:paint ((zone waves))
   (loop for stroke-width from 1 to 8

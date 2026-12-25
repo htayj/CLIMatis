@@ -757,3 +757,50 @@ EXPECTED-DAMAGE is :EVERYTHING, :NOTHING or NIL."
                             do (holds (damaged-pixel-p region row column)))))
     (when (null (remove-if #'clim3-framebuffer::area-empty-p areas))
       (holds (null region)))))
+
+(defproperty damage.demo-monochrome-zones-have-known-appearance
+    ((kind (gen-member :lamp :waves :measured-text :cut-line))
+     (change-color-p (gen-boolean)))
+    (:suite :clim3.properties.damage)
+  (let* ((style (clim3:make-text-style :sans :roman 14))
+         (demo-zone
+           (ecase kind
+             (:lamp (make-instance 'clim3-demo-shapes::lamp
+                                   :color (clim3:make-color 0.9 0.7 0.2)))
+             (:waves (make-instance 'clim3-demo-shapes::waves
+                                    :color (clim3:make-color 0.6 0.2 0.4)))
+             (:measured-text (make-instance 'clim3-demo-text::measured-text
+                                            :style style :chars "Sample"
+                                            :color clim3:+black+))
+             (:cut-line (make-instance 'clim3-demo-text::cut-line
+                                       :style style :chars "Sample text line"
+                                       :color clim3:+black+))))
+         (placed-demo (if (eq kind :cut-line)
+                          (clim3:brick 200 32 demo-zone)
+                          demo-zone))
+         (other (clim3:opaque clim3:+red+))
+         (sibling (clim3:brick 20 20 other))
+         (background (clim3:opaque clim3:+white+))
+         (root (clim3:pile* (clim3:bboard* placed-demo sibling) background))
+         (port (make-instance 'damage-port)))
+    (setf (clim3:hpos sibling) 350
+          (clim3:vpos sibling) 0
+          (clim3:depth background) 100)
+    (holds (eq :known (clim3-framebuffer::zone-kind demo-zone)))
+    (clim3:connect root port)
+    (unwind-protect
+         (let ((entry (clim3-framebuffer:find-zone-entry port root)))
+           (set-test-entry-size entry 400 260)
+           (clim3-framebuffer:update-entry entry)
+           (let ((before (copy-pixels entry)))
+             ;; Changing an unrelated sibling must not damage the demo zone.
+             (setf (clim3:color other) clim3:+blue+)
+             (setf before (check-damage entry before))
+             (holds (not (eq (port-damage port) :everything)))
+             (loop for (left nil nil nil) in (port-damage port)
+                   do (holds (>= left 340)))
+             ;; Changing the demo zone's color must repaint it accurately.
+             (when change-color-p
+               (setf (clim3:color demo-zone) clim3:+green+)
+               (check-damage entry before))))
+      (clim3:disconnect root port))))

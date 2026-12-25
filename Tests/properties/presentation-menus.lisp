@@ -183,3 +183,36 @@ request."
                            in (clim3:applicable-translators zone (requests '(integer))
                                                             :menu)
                          collect (clim3:translator-name translator))))))
+
+(defproperty presentation-menus.sensitive-p-matches-press-or-menu
+    ((gesture (gen-member nil :select :describe :abort t))
+     (menu-p (gen-boolean))
+     (menu-translator-p (gen-boolean))
+     (disabled-p (gen-boolean)))
+    (:suite :clim3.properties.presentation-menus)
+  (let* ((clim3-presentation::*translators* '())
+         (clim3-ext:*command-table* (probe-table '(probe-none)))
+         (clim3-ext:*input-context* (requests '(clim3:command)))
+         (app (make-instance 'probe-application
+                             :command-table clim3-ext:*command-table*))
+         (zone (make-instance 'gem-area :gem 5 :type 'integer
+                                        :children (clim3:sponge)))
+         (expected (and (not disabled-p)
+                        (or (member gesture '(:select :describe t))
+                            (and menu-translator-p menu-p))
+                        t)))
+    (clim3-ext:add-translator
+     (make-instance 'clim3:translator
+       :name :probe :from-type 'integer :to-type 'clim3:command
+       :gesture gesture :menu menu-p :function (constantly 'probe-none)))
+    (when menu-translator-p
+      (clim3-ext:add-translator
+       (make-instance 'clim3:menu-translator :name :menu :from-type t)))
+    (progv '(clim3:*application*) (list app)
+      (when disabled-p
+        (setf (clim3:command-enabled 'probe-none app) nil))
+      (holds (eq (and (clim3:sensitive-p zone) t) expected))
+      (holds (eq (not (null (clim3-ext:find-sensitive-zone (list zone)))) expected))
+      (when (and menu-translator-p menu-p (not disabled-p))
+        (holds (find :probe (clim3-ext:presentation-menu-entries zone)
+                     :key (lambda (entry) (clim3:translator-name (third entry)))))))))

@@ -235,10 +235,12 @@
     t))
 
 ;;; When the window is closed, nobody can answer any more.  The other
-;;; layers were opened later than the last one, so they go away with it.
+;;; transient layers were opened later than the oldest one, so they go away
+;;; with it.
 (defmethod clim3-ext:note-disconnected ((zone clim3:window) port)
   (let ((layer (find-if (lambda (layer) (typep layer 'transient-layer))
-			(clim3-ext:layers zone) :from-end t))
+			(clim3-ext:layers zone)
+			:from-end t))
 	(overlay (find-overlay zone)))
     (unless (null layer)
       (dismiss-later layer port))

@@ -9,7 +9,7 @@
 
 (defclass clim3:pointer-documentation-pane (clim3:wrap)
   (;; What to show when the buttons do nothing, and nothing is asked for.
-   (%default :initarg :default :reader default-text)
+   (%default :initform "" :initarg :default :reader default-text)
    (%shown-text :initform nil :accessor shown-text)))
 
 (defmethod clim3-ext:slot-roles append
@@ -71,15 +71,16 @@
 (defun current-documentation ()
   (if (null clim3:*port*) '() (clim3:pointer-documentation)))
 
+(defmethod initialize-instance :after
+    ((pane clim3:pointer-documentation-pane) &key)
+  (check-type (default-text pane) string)
+  (show-documentation pane (current-documentation))
+  (setf (gethash pane *panes*) t))
+
 ;;; Return a pane that shows the documentation.  DEFAULT is a string that is
 ;;; shown when there is none.
 (defun clim3:pointer-documentation-pane (&key (default ""))
-  (check-type default string)
-  (let ((pane (make-instance 'clim3:pointer-documentation-pane
-		:default default)))
-    (show-documentation pane (current-documentation))
-    (setf (gethash pane *panes*) t)
-    pane))
+  (make-instance 'clim3:pointer-documentation-pane :default default))
 
 (defmethod clim3:note-pointer-documentation :after (application view entries)
   (declare (ignore application view))
