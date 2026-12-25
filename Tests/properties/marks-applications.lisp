@@ -196,7 +196,23 @@ true, the method is also specialized to the other arguments."
    (list :color (lambda () (clim3:make-color 1 0 1/2))
          (lambda (color) (clim3:brick 20 9 (clim3:opaque color))))
    (list :tile (lambda () (clim3:tile (pixel-square 4 #xff00ff00)))
-         (lambda (tile) (clim3:brick 20 9 (clim3:opaque tile)))))
+         (lambda (tile) (clim3:brick 20 9 (clim3:opaque tile))))
+   (list :pixel (lambda () (clim3:make-pixel clim3:+red+ 1/2))
+         (lambda (pixel) (clim3:brick 20 9 (clim3:opaque pixel))))
+   (list :color-in-a-text (lambda () (clim3:make-color 1 0 1/2))
+         (lambda (color)
+           (clim3:paragraph "Word" :color color)))
+   (list :text-style (lambda ()
+                       (make-instance 'clim3:text-style :family :sans :face :roman
+                                                        :size 11))
+         (lambda (style) (clim3-text:text "Text" style clim3:+black+)))
+   (list :theme (lambda ()
+                  (setf clim3-gadgets:*theme*
+                        (make-instance 'clim3-gadgets-default::theme)))
+         (lambda (theme)
+           (declare (ignore theme))
+           (clim3:hbox* (clim3:brick 9 9 (clim3-gadgets:raise))
+                        (clim3:brick 9 9 (clim3-gadgets:outline))))))
   "A name, a function that makes something of the library, and one that shows it.")
 
 (defun application-zone (name choice typed-p)
@@ -258,7 +274,8 @@ application makes an update impossible, return NIL."
      (outside (list (gen-integer-in 0 3) :min-length 1 :max-length 3)))
     (:suite :clim3.properties.marks)
   "An application need not know that there are marks."
-  (let ((*outside* 0))
+  (let ((*outside* 0)
+        (clim3-gadgets:*theme* clim3-gadgets:*theme*))
     (multiple-value-bind (zone function) (application-zone specimen choice typed-p)
       (let ((results (shown-and-complete
                       (funcall (second (assoc place *application-places*)) zone)
@@ -271,6 +288,54 @@ application makes an update impossible, return NIL."
         (when results
           (holds (equalp (first results) (second results))
                  "~S overrides ~S" specimen function))))))
+
+;;; What a layout calls for its children
+
+(defparameter *known-without-asking*
+  '((clim3-ext:baseline "whoever aligns something on a baseline is always asked")
+    (clim3-ext:compute-hsprawl "the answer is remembered until the zone is marked")
+    (clim3-ext:compute-vsprawl "the answer is remembered until the zone is marked")
+    (clim3-ext:compute-vsprawl-for-width
+     "the answer is remembered until the zone is marked")
+    (clim3-ext:compute-height-depends-on-width-p
+     "the answer is remembered until the zone is marked")
+    (clim3-ext:parent "it only changes when the zone is marked")
+    (clim3-ext:client "it only changes when the zone is marked"))
+  "The functions that a layout calls and that *CHILD-FUNCTIONS* lacks, and why.")
+
+(defun functions-called-by-layouts ()
+  "The generic functions that methods on IMPOSE-CHILD-LAYOUTS in the library call, also
+through ordinary functions, and that have a method for every standard zone. A call by
+means of FUNCALL, APPLY, or a slot that contains a function can not be seen, nor what a
+method combination or an application adds."
+  (let ((seen (make-hash-table :test #'equal)) (result '())
+        (plain-class (find-class 'clim3:standard-zone))
+        (waiting (loop for method in (sb-mop:generic-function-methods
+                                      #'clim3-ext:impose-child-layouts)
+                       append (called-names (method-code method)))))
+    (loop until (null waiting)
+          do (let ((name (pop waiting)))
+               (unless (or (gethash name seen) (not (library-name-p name))
+                           (macro-function (if (consp name) (second name) name)))
+                 (setf (gethash name seen) t)
+                 (let ((function (fdefinition name)))
+                   (if (typep function 'generic-function)
+                       (when (clim3-zone::methods-for-class function plain-class)
+                         (push name result))
+                       (setf waiting (append (called-names function) waiting)))))))
+    result))
+
+(5am:def-test marks.layouts-call-functions-that-are-known
+    (:suite :clim3.properties.marks)
+  (let ((known (append (mapcar #'sb-mop:generic-function-name
+                               (append clim3-zone::*child-functions*
+                                       clim3-zone::*display-functions*))
+                       (mapcar #'first *known-without-asking*)))
+        (called (functions-called-by-layouts)))
+    ;; Something is wrong with the reading if it does not find these.
+    (5am:is (subsetp '((setf clim3-ext:hpos) (setf clim3-ext:width) clim3:hsprawl)
+                     called :test #'equal))
+    (5am:is (null (set-difference called known :test #'equal)))))
 
 ;;; Programs that once showed something old. Each function returns a zone and a list of
 ;;; changes, which are functions of the zone entry.

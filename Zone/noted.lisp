@@ -6,9 +6,14 @@
 ;;;
 ;;; A method of an application can look at anything, so by default a zone
 ;;; is asked about its look and has its children laid out each time that
-;;; its window is updated.  This is not necessary if every method that is
-;;; called for the zone is NOTED, which means that a zone is marked
-;;; whenever the method would do or return something else.
+;;; its window is updated.  This is not necessary if the class of the zone
+;;; has been declared, which means that a zone is marked whenever something
+;;; that is called for it would do or return something else.
+;;;
+;;; This is only true of that class itself.  A subclass can have a method on
+;;; any function that the methods of its superclass call, so it is asked
+;;; until somebody has declared it as well.  The methods are nevertheless
+;;; looked at, because one can be added to a class that has been declared.
 
 ;;; The functions that a port calls in order to find out what to display.
 ;;; The zone is the last argument that is required.
@@ -22,13 +27,26 @@
 	#'clim3-ext:child-scale #'clim3-ext:scale
 	#'clim3:hpos #'clim3:vpos #'clim3:width #'clim3:height))
 
-;;; The functions that the layout of a zone calls for its children.  If a
-;;; child has a method of its own, then what the layout does with the child
-;;; can be different each time.
-(defparameter *child-functions*
+;;; The functions that the layout of a zone calls for its children, and those
+;;; that tell which children are visible.  If a child has a method of its
+;;; own, then what the layout does with the child can be different each time.
+;;; A sprawl that has been computed is remembered until the zone is marked,
+;;; so the functions that compute it are not here.  Neither is BASELINE,
+;;; because a zone that aligns its children is always asked.
+(defvar *child-functions*
   (list #'(setf clim3-ext:hpos) #'(setf clim3-ext:vpos)
 	#'(setf clim3-ext:width) #'(setf clim3-ext:height)
-	#'clim3:hsprawl #'clim3:vsprawl))
+	#'clim3:hpos #'clim3:vpos #'clim3:width #'clim3:height
+	#'clim3:hsprawl #'clim3:vsprawl
+	#'clim3:depth #'clim3-ext:scale))
+
+;;; Maps each class that has been declared to T.
+(defvar *declared-classes* (make-hash-table :test #'eq :synchronized t))
+
+;;; Contains those that have been declared for everything that a display calls.
+;;; The value is T, or :ANY-FUNCTION if it does not matter for the look of a
+;;; zone which function a slot contains.
+(defvar *declared-zone-classes* (make-hash-table :test #'eq :synchronized t))
 
 (defvar *noted-methods* (make-hash-table :test #'eq :synchronized t))
 
@@ -43,6 +61,9 @@
 ;;; This is incremented when a zone can be asked in vain although nothing
 ;;; has marked it.
 (defvar *definition-count* 0)
+
+(defun clim3-ext:definition-count ()
+  *definition-count*)
 
 (defun forget-answers ()
   (incf *definition-count*)
@@ -60,22 +81,26 @@
 (defun watch (metaobject)
   (sb-mop:add-dependent metaobject *definition-watcher*))
 
-;;; Return the methods of FUNCTION for a zone of the class CLASS, and as a
-;;; second value false if that depends on more than the class.
+;;; Return the methods of FUNCTION that can be called for an object of the
+;;; class CLASS, whatever the other arguments are.
 (defun methods-for-class (function class)
-  (let ((argument-count (length (sb-mop:generic-function-argument-precedence-order
-				 function))))
-    (sb-mop:compute-applicable-methods-using-classes
-     function
-     (append (make-list (1- argument-count) :initial-element (find-class 't))
-	     (list class)))))
+  (let ((precedence-list (sb-mop:class-precedence-list class))
+	(position (1- (length (sb-mop:generic-function-argument-precedence-order
+			       function)))))
+    (remove-if-not (lambda (method)
+		     (let ((specializer (nth position
+					     (sb-mop:method-specializers method))))
+		       (if (typep specializer 'sb-mop:eql-specializer)
+			   (typep (sb-mop:eql-specializer-object specializer)
+				  class)
+			   (member specializer precedence-list :test #'eq))))
+		   (sb-mop:generic-function-methods function))))
 
 (defun compute-noted-p (function class)
   (watch function)
   (mapc #'watch (sb-mop:class-precedence-list class))
-  (multiple-value-bind (methods certain-p) (methods-for-class function class)
-    (and certain-p
-	 (every (lambda (method) (gethash method *noted-methods*)) methods))))
+  (every (lambda (method) (gethash method *noted-methods*))
+	 (methods-for-class function class)))
 
 (defun noted-p (thing class)
   (let ((entry (assoc thing (gethash class *known-answers*) :test #'eq)))
@@ -88,12 +113,30 @@
 	  answer)
 	(cdr entry))))
 
-;;; Return true if every method of FUNCTIONS that can be called for OBJECT
-;;; has been declared.
+(defun declared-p (class)
+  (values (gethash class *declared-classes*)))
+
+(defun declared-zone-class-p (class)
+  (values (gethash class *declared-zone-classes*)))
+
+;;; Return true if the class of OBJECT and every method of FUNCTIONS that can
+;;; be called for it have been declared.
 (defun clim3-ext:methods-noted-p (object &rest functions)
   (let ((class (class-of object)))
-    (loop for function in functions
-	  always (noted-p function class))))
+    (and (declared-p class)
+	 (loop for function in functions
+	       always (noted-p function class)))))
+
+;;; Return true if OBJECT, which a zone contains and which has an influence
+;;; on its look, always answers the same.  A class has a method if this also
+;;; depends on what the object contains.
+(defgeneric clim3-ext:object-noted-p (object))
+
+(defmethod clim3-ext:object-noted-p (object)
+  (declared-p (class-of object)))
+
+(defmethod clim3-ext:object-noted-p ((object null))
+  t)
 
 ;;; Return true if ZONE is marked whenever the display has to change.  A
 ;;; class has a method if this also depends on something else that its zones
@@ -101,7 +144,9 @@
 (defgeneric clim3-ext:changes-noted-p (zone))
 
 (defmethod clim3-ext:changes-noted-p (zone)
-  (noted-p *display-functions* (class-of zone)))
+  (let ((class (class-of zone)))
+    (and (declared-zone-class-p class)
+	 (noted-p *display-functions* class))))
 
 (defmethod clim3-ext:changes-noted-p :around (zone)
   (and (typep zone 'clim3-ext:update-mixin)
@@ -112,14 +157,21 @@
 ;;; given to NOTE-CHANGED, or to a function of the library that modifies it,
 ;;; or when one of VARIABLES has another value.  FUNCTIONS are the other
 ;;; generic functions with one argument that these methods call, for
-;;; instance for a gadget that the zone is a part of.
+;;; instance for a gadget that the zone is a part of.  ANY-FUNCTION-P says
+;;; that the look is the same whichever function a slot contains.
 (defun clim3-ext:declare-changes-noted
     (class-names
-     &key (functions (append *display-functions* *child-functions*))
-       (variables '()))
+     &key (functions (append *display-functions* *child-functions*)
+	   functions-p)
+       (variables '())
+       any-function-p)
   (loop for name in class-names
 	for class = (find-class name)
-	do (unless (sb-mop:class-finalized-p class)
+	do (setf (gethash class *declared-classes*) t)
+	   (unless functions-p
+	     (setf (gethash class *declared-zone-classes*)
+		   (if any-function-p :any-function t)))
+	   (unless (sb-mop:class-finalized-p class)
 	     (sb-mop:finalize-inheritance class))
 	   (loop for function in functions
 		 do (loop for method in (methods-for-class function class)
@@ -138,24 +190,47 @@
 			  (symbol-value variable)
 			  (funcall variable)))))
 
+;;; The methods that every zone has.  They only look at slots, and whoever
+;;; modifies those marks the zone.
+(defun plain-method-p (method function)
+  (member method (methods-for-class function (find-class 'clim3:standard-zone))
+	  :test #'eq))
+
+(defun compute-child-noted-p (class)
+  (mapc #'watch *child-functions*)
+  (mapc #'watch (sb-mop:class-precedence-list class))
+  (loop with declared-p = (declared-zone-class-p class)
+	for function in *child-functions*
+	always (loop for method in (methods-for-class function class)
+		     always (or (plain-method-p method function)
+				(and declared-p
+				     (gethash method *noted-methods*))))))
+
+;;; Return true if what the layout of the parent does with CHILD only depends
+;;; on what CHILD is marked for.
+(defgeneric clim3-ext:child-noted-p (child)
+  (:method (child)
+    (let* ((class (class-of child))
+	   (entry (assoc :child (gethash class *known-answers*) :test #'eq)))
+      (if (null entry)
+	  (let ((answer (compute-child-noted-p class)))
+	    (push (cons :child answer) (gethash class *known-answers*))
+	    answer)
+	  (cdr entry)))))
+
 ;;; Return true if the children of ZONE need not be laid out unless ZONE is
 ;;; marked, as far as they are concerned.  The second value is false if some
 ;;; child can not tell ZONE that it is marked.
 (defun children-noted-p (zone)
-  (let ((known-class nil)
-	(noted-p t)
+  (let ((noted-p t)
 	(connected-p t))
     (clim3-ext:map-over-children
      (lambda (child)
-       (let ((class (class-of child)))
-	 (unless (eq class known-class)
-	   (setf known-class class)
-	   (unless (typep child 'clim3-ext:update-mixin)
-	     (setf connected-p nil))
-	   (unless (noted-p *child-functions* class)
-	     (setf noted-p nil)))
-	 (unless (eq (clim3-ext:parent child) zone)
-	   (setf connected-p nil))))
+       (unless (and (typep child 'clim3-ext:update-mixin)
+		    (eq (clim3-ext:parent child) zone))
+	 (setf connected-p nil))
+       (when (and noted-p (not (clim3-ext:child-noted-p child)))
+	 (setf noted-p nil)))
      zone)
     (values noted-p connected-p)))
 

@@ -57,21 +57,25 @@
        (or (marked-p zone +new-zone+)
 	   (not (null (first-listed zone))))))
 
-;;; Make the list of ZONE empty.  The children keep their other marks.
+;;; Make the list of ZONE and those of the zones in it empty, because a zone
+;;; that is +LISTED+ must have a parent that is.  The zones keep their other
+;;; marks.
 (defun forget-listed-children (zone)
-  (loop for child = (first-listed zone) then next
+  (loop for child = (shiftf (first-listed zone) nil) then next
 	until (null child)
 	for next = (next-listed child)
 	do (setf (next-listed child) nil)
 	   (setf (previous-listed child) nil)
-	   (setf (marked-p child +listed+) nil))
-  (setf (first-listed zone) nil))
+	   (setf (marked-p child +listed+) nil)
+	   (forget-listed-children child)))
 
-;;; Have the display show ZONE as it is now.  See the function
-;;; DECLARE-CHANGES-NOTED for when this is necessary.
+;;; Have the display show ZONE as it is now, even if its appearance is the
+;;; same as before.  See the function DECLARE-CHANGES-NOTED for when this is
+;;; necessary.
 (defgeneric clim3-ext:note-changed (zone))
 
 (defmethod clim3-ext:note-changed ((zone clim3-ext:update-mixin))
+  (incf (revision zone))
   (mark zone +new-zone+)
   zone)
 
@@ -169,6 +173,13 @@
 
 (defmethod reinitialize-instance :after ((zone clim3-ext:update-mixin) &key)
   (clim3-ext:note-changed zone))
+
+;;; The new class can be one without marks.
+(defmethod change-class :before
+    ((zone clim3-ext:update-mixin) new-class &key)
+  (declare (ignore new-class))
+  (leave-parent zone)
+  (forget-listed-children zone))
 
 (defmethod update-instance-for-different-class :after
     (previous (current clim3-ext:update-mixin) &key)

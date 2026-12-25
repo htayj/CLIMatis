@@ -186,11 +186,13 @@
 ;;; anything changes from then on.  Return true if ZONE must be asked each
 ;;; time whether it has changed.
 (defun start-looking-at (zone placed-p)
-  (when (typep zone 'clim3-ext:update-mixin)
-    (when (and placed-p (marked-p zone +layout-needed+))
-      (push zone *late-zones*))
-    (unmark zone +look-changed+)
-    (forget-listed-children zone))
+  (cond ((typep zone 'clim3-ext:update-mixin)
+	 (when (and placed-p (marked-p zone +layout-needed+))
+	   (push zone *late-zones*))
+	 (unmark zone +look-changed+)
+	 (forget-listed-children zone))
+	(t
+	 (setf *marks-complete-p* nil)))
   (multiple-value-bind (noted-p connected-p)
       (if (typep zone 'clim3-ext:compound-mixin)
 	  (children-noted-p zone)

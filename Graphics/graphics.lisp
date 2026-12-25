@@ -46,9 +46,9 @@
       (setf (clim3:hsprawl zone) (clim3-sprawl:sprawl width width width)
 	    (clim3:vsprawl zone) (clim3-sprawl:sprawl height height height)))))
 
-;;; Nobody else has the array, so its elements do not change.
+;;; The arrays are copies, so nobody is supposed to modify them.
 (defmethod clim3-ext:appearance ((zone clim3:image))
-  (source zone))
+  (cons (clim3:pixels zone) (source zone)))
 
 (defmethod clim3-ext:paint ((zone clim3:image))
   (let ((pixels (clim3:pixels zone)))

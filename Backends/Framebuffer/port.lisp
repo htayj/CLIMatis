@@ -27,6 +27,8 @@
    ;; The value of FONT-GENERATION when the texts were measured.
    (%font-generation :initform (clim3-fonts:font-generation)
 		     :accessor font-generation)
+   ;; The default style when texts were measured, or NIL.
+   (%default-text-style :initform nil :accessor default-text-style)
    ;; The title and the icon that the window system has been given.
    (%attributes :initform '(nil nil) :accessor attributes)
    ;; True if the window was closed before anybody could be asked.
@@ -230,6 +232,14 @@
       (when natural-p
 	(fit-window-to-zone entry)))))
 
+;;; The styles of texts are completed with the default style, and what has
+;;; been measured with another one is not valid any more.
+(defun refresh-default-text-style (entry)
+  (unless (eq (default-text-style entry) clim3:*default-text-style*)
+    (unless (null (default-text-style entry))
+      (clim3-ext:text-dimensions-changed (zone entry)))
+    (setf (default-text-style entry) clim3:*default-text-style*)))
+
 ;;; Return true if nothing has changed since SKELETON was made.  The zones
 ;;; that something was done to are marked, and the others that can have
 ;;; changed are asked.
@@ -240,7 +250,8 @@
 	 (not (changed-p zone))
 	 (let ((*fractional-p* nil))
 	   (ask-zones skeleton))
-	 (not (changed-p zone)))))
+	 (not (changed-p zone))
+	 (equal environment (display-environment)))))
 
 (defun check-entry (entry skeleton width height)
   (let ((zone (zone entry)))
@@ -272,7 +283,8 @@
 	      skeleton))))))
 
 ;;; Have the window of ENTRY show its zone hierarchy as it is now.  If FORCE
-;;; is true, present all of it.
+;;; is true, present all of it.  Return true if something that zones look at
+;;; has changed meanwhile without any zone being marked.
 (defun update-entry-once (entry force)
   (let* ((port (port entry))
 	 (zone (zone entry))
@@ -302,7 +314,8 @@
 		 (setf (values skeleton complete-p)
 		       (update-everything entry skeleton width height force))))
 	  (setf (environment entry) (if complete-p environment nil))
-	  (setf (hierarchy entry) skeleton))))))
+	  (setf (hierarchy entry) skeleton)
+	  (not (equal environment (display-environment))))))))
 
 ;;; The largest number of times that a window is updated in a row
 ;;; because zones react to where the pointer is by changing.
@@ -326,16 +339,25 @@
     (reopen-entry entry))
   (refresh-attributes entry)
   (refresh-fonts entry)
-  (loop repeat *maximum-update-rounds*
-	do (update-entry-once entry force)
-	   (setf force nil)
-	   ;; A zone that is told about the pointer typically changes
-	   ;; the hierarchy, and that can move the zones again.  A zone can
-	   ;; also be changed by what the update itself calls.
-	   (let ((refreshed-p (refresh-entry entry)))
-	     (unless (and (or refreshed-p (changed-p (zone entry)))
-			  (find-zone-entry (port entry) (zone entry)))
-	       (return)))))
+  (refresh-default-text-style entry)
+  (loop with again-p = t
+	repeat *maximum-update-rounds*
+	do (let* ((changed-p (update-entry-once entry force))
+		  ;; A zone that is told about the pointer typically changes
+		  ;; the hierarchy, and that can move the zones again.
+		  (refreshed-p (refresh-entry entry)))
+	     (setf force nil)
+	     (cond ((null (find-zone-entry (port entry) (zone entry)))
+		    (return))
+		   (refreshed-p
+		    nil)
+		   ;; What the update itself calls has changed something.  A
+		   ;; zone that does so each time must not keep us here, so
+		   ;; the next update looks at what is marked after that.
+		   ((and again-p (or changed-p (changed-p (zone entry))))
+		    (setf again-p nil))
+		   (t
+		    (return))))))
 
 (defun update-entries (port &key force)
   ;; Updating an entry can run code that disconnects a zone.

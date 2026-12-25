@@ -17,11 +17,25 @@
 (defun holds-current (entry)
   "The zones in the window of ENTRY are what the port believes that they are.
 In contrast to HOLDS-COMPLETE, the port goes on believing the marks, if it does."
+  (when (typep (clim3-framebuffer:zone entry) 'clim3-ext:update-mixin)
+    (holds-linked (clim3-framebuffer:zone entry)))
   (when (clim3-framebuffer::environment entry)
     (let ((clim3:*port* (clim3-framebuffer:port entry)))
       (clim3-framebuffer::check-entry entry (clim3-framebuffer::hierarchy entry)
                                       (clim3-framebuffer:width entry)
                                       (clim3-framebuffer:height entry)))))
+
+(defun holds-linked (zone)
+  "Marking a zone stops at the first one that is listed, so all above it must be, too."
+  (clim3-ext:map-over-children
+   (lambda (child)
+     (when (typep child 'clim3-ext:update-mixin)
+       (when (clim3-zone::marked-p child clim3-zone::+listed+)
+         (holds (member child (listed-children zone)))
+         (holds (or (not (typep (clim3-ext:parent zone) 'clim3-ext:update-mixin))
+                    (clim3-zone::marked-p zone clim3-zone::+listed+))))
+       (holds-linked child)))
+   zone))
 
 (defun call-with-marks-window (root function &key (width 90) (height 70))
   (call-with-damage-window root width height 1

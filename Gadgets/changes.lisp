@@ -34,28 +34,74 @@
 	#'selection-color #'field-color #'read-only-color #'prompt-color
 	#'error-color #'object-color))
 
-;;; A theme with methods of its own can answer something else each time.
-(defun theme-state ()
-  (cond ((not (boundp '*theme*))
-	 nil)
-	((apply #'clim3-ext:methods-noted-p *theme* *theme-readers*)
-	 (list *theme* *theme-version*))
-	(t
-	 (list (gensym)))))
+(defmethod reinitialize-instance :after ((theme theme) &key)
+  (incf *theme-version*))
+
+(defmethod update-instance-for-different-class :after
+    ((previous theme) current &key)
+  (declare (ignore current))
+  (incf *theme-version*))
 
 (clim3-ext:declare-changes-noted '(theme) :functions *theme-readers*)
+
+;;; A theme need not have a value for everything.
+(defun theme-values (theme)
+  (loop for reader in *theme-readers*
+	collect (handler-case (funcall reader theme)
+		  (unbound-slot () nil))))
+
+(defun theme-noted-p (theme)
+  (and (apply #'clim3-ext:methods-noted-p theme *theme-readers*)
+       (every (lambda (value)
+		(or (realp value) (clim3-ext:object-noted-p value)))
+	      (theme-values theme))))
+
+;;; The most recent state of a theme that need not be asked, and what it was
+;;; found out for.
+(defvar *known-theme* '(nil nil nil))
+
+;;; Return an object that is EQUAL to the previous one if and only if the
+;;; theme says the same as before.  A theme that an application has made can
+;;; say something else each time, so it is asked for everything.
+(defun theme-state ()
+  (if (not (boundp '*theme*))
+      nil
+      (let ((theme *theme*)
+	    (definition-count (clim3-ext:definition-count)))
+	(destructuring-bind (known-theme version count) *known-theme*
+	  (cond ((and (eq theme known-theme)
+		      (eql version *theme-version*)
+		      (eql count definition-count))
+		 *known-theme*)
+		((theme-noted-p theme)
+		 (setf *known-theme*
+		       (list theme *theme-version* definition-count)))
+		(t
+		 (loop for value in (theme-values theme)
+		       collect (if (typep value 'clim3:ink)
+				   (clim3-color:ink-appearance value)
+				   value))))))))
 
 (clim3-ext:declare-changes-noted
  '(raise sink outline decorated shadowed labelled-vbox labelled-hbox
    cover backdrop focus-mark button butcon toggle
+   choice item-zone box radio-box check-box list-box option-pane option-label
+   menu-bar menu-heading menu-entry menu-panel bar-action
+   scroller text-control text-field text-editor text-rows
    clim3:standard-presentation)
- :variables (list #'theme-state))
+ :variables (list #'theme-state)
+ :any-function-p t)
+
+(defmethod clim3-ext:changes-noted-p ((zone outline))
+  (and (call-next-method)
+       (clim3-ext:object-noted-p (slot-value zone '%color))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
 ;;; The parts of a gadget show its state.  If the application decides about
 ;;; that state, by means of a method or because the gadget supplies a
-;;; command, then the parts must be asked.
+;;; command, then the parts must be asked.  The methods for the items of a
+;;; choice and for the entries of a menu depend on what they are a part of.
 
 (clim3-ext:declare-changes-noted
  '(button butcon toggle slider)

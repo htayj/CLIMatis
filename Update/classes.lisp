@@ -32,7 +32,7 @@
 (defmethod clim3-ext:slot-roles append ((zone clim3-ext:update-mixin))
   '((clim3-zone::%key :derived) (clim3-zone::%partner :derived)
     (clim3-zone::%claim :derived) (clim3-zone::%marks :derived)
-(clim3-zone::%revision :derived)
+    (clim3-zone::%revision :derived)
     (clim3-zone::%first-listed :derived)
     (clim3-zone::%next-listed :derived)
     (clim3-zone::%previous-listed :derived)
