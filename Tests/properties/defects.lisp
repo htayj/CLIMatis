@@ -2163,3 +2163,10 @@
             (if (null default)
                 nil
                 (clim3:present-to-string (first default) type view)))))
+
+(define-planted-defect presentation-menus.sensitive-p-ignores-gestures
+    (:suite :clim3.properties.presentation-menus
+     :method (clim3:sensitive-p (clim3:presentation)))
+  (lambda (zone)
+    (or (not (null (clim3:applicable-translators zone clim3-ext:*input-context*)))
+        (call-original zone))))

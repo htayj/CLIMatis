@@ -1966,3 +1966,9 @@
 
 (define-regression input-contexts.accept-default-outside-type.sequence-keyword
   input-contexts.accept-default-outside-type sequence :none)
+
+(define-regression presentation-menus.sensitive-p-matches-press-or-menu.menu-only-without-menu
+  presentation-menus.sensitive-p-matches-press-or-menu nil t nil nil)
+
+(define-regression presentation-menus.sensitive-p-matches-press-or-menu.menu-only-with-menu
+  presentation-menus.sensitive-p-matches-press-or-menu nil t t nil)
