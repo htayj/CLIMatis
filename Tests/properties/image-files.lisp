@@ -193,8 +193,7 @@
                    (clim3-image-files::inflate
                     (ecase kind
                       (:stored stored)
-                      (:fixed (image-octets
-                               (salza2:compress-data data 'salza2:zlib-compressor)))
+                      (:fixed (image-octets (clim3-pdf::compress data)))
                       (:dynamic (dynamic-block data)))
                     size)))))
 

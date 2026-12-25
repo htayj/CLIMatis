@@ -1787,3 +1787,6 @@
 
 (define-regression pdf.late-fonts-are-waited-for.no-window
   pdf.late-fonts-are-waited-for nil 3/2)
+
+(define-regression image-files.inflates-what-was-compressed.nothing
+  image-files.inflates-what-was-compressed 0 1 :fixed)

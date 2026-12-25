@@ -1918,3 +1918,9 @@
     (:suite :clim3.properties.pdf :function clim3-pdf::character-map)
   (lambda (indices characters &optional (digits 4))
     (call-original (if (= digits 2) '() indices) characters digits)))
+
+(define-planted-defect image-files.nothing-is-compressed-like-anything
+    (:suite :clim3.properties.image-files :function clim3-pdf::compress)
+  (lambda (octets)
+    (coerce (salza2:compress-data octets 'salza2:zlib-compressor)
+            '(simple-array (unsigned-byte 8) (*)))))
