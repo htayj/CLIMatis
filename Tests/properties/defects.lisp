@@ -2106,3 +2106,8 @@
     (:suite :clim3.properties.pdf :function clim3-pdf::necessary-glyphs)
   (lambda (glyf offsets indices)
     (call-original glyf offsets (rest indices))))
+
+(define-planted-defect typed-input.a-removed-pane-counts
+    (:suite :clim3.properties.typed-input :function clim3-application::usable-pane-p)
+  (lambda (pane)
+    (eq (clim3-ext:client pane) clim3:*port*)))

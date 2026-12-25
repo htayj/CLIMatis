@@ -9,7 +9,8 @@
 ;;; loop, or whatever ACCEPT asks for.  The pane shows the prompt, a text
 ;;; field, and a line that says what is wrong or what can be typed.
 ;;; Without a pane, only the pointer and the keystrokes of the command
-;;; table can answer.
+;;; table can answer the command loop, and there is a pane for a while when
+;;; ACCEPT asks for something.  See the class TYPEIN.
 ;;;
 ;;; For each request there is a session with a field of its own, so an
 ;;; inner request does not disturb what has been typed for an outer one.
@@ -197,7 +198,13 @@
     (&key (command-prompt "Command") (columns 40) focused-p)
   (check-type command-prompt string)
   (check-type columns (integer 1))
-  (let ((pane (make-instance 'clim3:interactor-pane
+  (make-interactor 'clim3:interactor-pane
+		   :command-prompt command-prompt :columns columns
+		   :focused-p focused-p))
+
+(defun make-interactor (class &key (command-prompt "Command") (columns 40)
+				focused-p)
+  (let ((pane (make-instance class
 		:command-prompt command-prompt :columns columns
 		:focused-p focused-p)))
     (setf (gethash pane *interactors*) t)
@@ -502,11 +509,12 @@
 		((in-same-window-p focused pane)
 		 (clim3:focus focused))))))))
 
-;;; A zone behind a modal zone does not get any input.
+;;; A zone behind a modal zone does not get any input, and one that has been
+;;; removed is not seen.
 (defun usable-pane-p (pane)
   (let ((port clim3:*port*))
     (and (not (null port))
-	 (eq (clim3-ext:client pane) port)
+	 (eq (clim3-ext:parent (clim3-ext:root-zone pane)) port)
 	 (let ((layer (first (clim3-ext:layers port))))
 	   (or (null layer)
 	       (loop for zone = pane then (clim3-ext:parent zone)
@@ -514,10 +522,13 @@
 		       thereis (eq zone layer)))))))
 
 ;;; Return the pane to use, or NIL.  One in the window that the pointer is
-;;; in is preferred.
-(defun find-interactor ()
+;;; in is preferred.  The command loop does not use one that is only there
+;;; for an outer request.
+(defun find-interactor (command-loop-p)
   (let ((panes (loop for pane being the hash-keys of *interactors*
-		     when (usable-pane-p pane)
+		     when (and (usable-pane-p pane)
+			       (not (and command-loop-p
+					 (typep pane 'typein-pane))))
 		       collect pane)))
     (or (find-if (lambda (pane)
 		   (eq (clim3-ext:root-zone pane)
@@ -527,12 +538,24 @@
 
 (defmethod clim3-ext:wait-for-answer
     ((application clim3:application) context &key incomplete-command-p)
-  (let ((pane (find-interactor)))
-    (if (null pane)
-	(call-next-method)
-	(call-with-session
-	 (make-instance 'session
-	   :pane pane
-	   :request context
-	   :outer-requests (rest clim3-ext:*input-context*)
-	   :incomplete-command-p incomplete-command-p)))))
+  (flet ((use-pane (pane)
+	   (call-with-session
+	    (make-instance 'session
+	      :pane pane
+	      :request context
+	      :outer-requests (rest clim3-ext:*input-context*)
+	      :incomplete-command-p incomplete-command-p)))
+	 (use-none ()
+	   (call-next-method)))
+    (let ((pane (find-interactor incomplete-command-p)))
+      (cond ((and (null pane) incomplete-command-p)
+	     (use-none))
+	    (incomplete-command-p
+	     (use-pane pane))
+	    (t
+	     (unwind-protect
+		  (if (null pane)
+		      (call-with-typein-for
+		       application context #'use-pane #'use-none)
+		      (use-pane pane))
+	       (note-request-over)))))))

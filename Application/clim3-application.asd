@@ -12,4 +12,6 @@
    (:file "run")
    (:file "modal")
    (:file "panes")
-   (:file "interactor")))
+   (:file "typeout")
+   (:file "interactor")
+   (:file "typein")))

@@ -547,3 +547,20 @@ a list of the values of FUNCTION, or a keyword that says how it was left."
                    (holds (equalp (natural-width pane)
                                   (natural-width
                                    (clim3:child (clim3-application::field-wrap pane)))))))))))))
+
+;;; A pane that the application has removed is not used, even if it is the only one.
+(defproperty typed-input.a-removed-pane-is-not-used ((steps (gen-integer-in 0 2)))
+    (:suite :clim3.properties.typed-input)
+  (let ((used '()))
+    (accept-typed 'integer
+                  (append
+                   (loop repeat steps collect (lambda () nil))
+                   (list (lambda ()
+                           (let ((old *typing-pane*)
+                                 (holder (clim3:child (clim3-framebuffer:zone (typing-entry)))))
+                             (setf (clim3:child holder) (clim3-gadgets:text-field))
+                             (dolist (command-loop-p '(t nil))
+                               (push (eq old (clim3-application::find-interactor
+                                              command-loop-p))
+                                     used)))))))
+    (holds (equal used '(nil nil)))))
