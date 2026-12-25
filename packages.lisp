@@ -284,14 +284,10 @@
    #:type-matches-p
    #:call-with-input-context
    #:supply-default
-<<<<<<< HEAD
    #:part-request-p #:current-request
    #:wait-for-answer #:await-answer
-   #:add-translator
-=======
    #:add-translator #:perform-translator
    #:presentation-menu-entries #:choose-from-presentation-menu
->>>>>>> master
    #:refresh-pointer
    #:layers #:layer #:add-layer #:remove-layer
    #:floating #:float-zone #:sink-zone #:move-floating #:floating-at-p #:fitting-scroll
