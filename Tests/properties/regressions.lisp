@@ -924,6 +924,61 @@
   buffers.last-pixels-win
   ((:present 0 0) (:frame) (:present 0 0) (:frame) (:present 0 0)))
 
+;;; A window of 4 by 3 pixels, and 5 pixels in each step.
+(define-regression buffers.last-pixels-win.half-prepared
+  buffers.last-pixels-win
+  ((:present 0 0) (:frame) (:present 0 0) (:prepare 3) (:frame) (:prepare 5)
+   (:change 0 0 1 1) (:frame) (:prepare 1) (:change 3 2 1 1) (:frame)))
+
+(define-regression buffers.last-pixels-win.changed-while-preparing
+  buffers.last-pixels-win
+  ((:present 0 0) (:prepare 9) (:change 0 0 1 1) (:frame) (:prepare 1)
+   (:change 3 0 1 1) (:frame) (:prepare 1) (:change 0 2 1 1) (:frame) (:prepare 2)
+   (:change 2 1 1 1) (:release 1) (:frame) (:prepare 1) (:change 1 1 1 1) (:frame)))
+
+(define-regression buffers.last-pixels-win.hidden-while-allocating
+  buffers.last-pixels-win
+  ((:present 0 0) (:prepare 2) (:hide) (:notice) (:prepare 2) (:show) (:prepare 1)
+   (:resize 6 6)))
+
+(define-regression buffers.a-change-of-a-prepared-window-is-cheap.two-are-kept
+  buffers.a-change-of-a-prepared-window-is-cheap
+  () ((0 0 1 1 t) (3 2 1 1 t) (1 1 1 1 nil)))
+
+;;; Two steps for the memory, and one each to open, to seal, and to map the file, for
+;;; the pool, the buffer, and the listener.
+(define-regression buffers.failed-allocations-leave-nothing.no-file
+  buffers.failed-allocations-leave-nothing
+  2 2 0)
+
+(define-regression buffers.failed-allocations-leave-nothing.half-of-the-memory
+  buffers.failed-allocations-leave-nothing
+  2 2 2)
+
+(define-regression buffers.failed-allocations-leave-nothing.not-sealed
+  buffers.failed-allocations-leave-nothing
+  2 2 3)
+
+(define-regression buffers.failed-allocations-leave-nothing.not-mapped
+  buffers.failed-allocations-leave-nothing
+  2 2 4)
+
+(define-regression buffers.failed-allocations-leave-nothing.no-pool
+  buffers.failed-allocations-leave-nothing
+  2 2 5)
+
+(define-regression buffers.failed-allocations-leave-nothing.no-buffer
+  buffers.failed-allocations-leave-nothing
+  2 2 6)
+
+(define-regression buffers.failed-allocations-leave-nothing.no-listener
+  buffers.failed-allocations-leave-nothing
+  2 2 7)
+
+(define-regression buffers.failed-allocations-leave-nothing.nothing-fails
+  buffers.failed-allocations-leave-nothing
+  2 2 8)
+
 (define-regression buffers.last-pixels-win.no-frame-yet
   buffers.last-pixels-win
   ((:present 0 0) (:present 0 0)))
@@ -1745,6 +1800,12 @@
 
 (define-regression fallback.fontconfig-can-fail.it-never-ends
   fallback.fontconfig-can-fail "cat /dev/zero")
+
+(define-regression fallback.endless-answers-cost-little.lines
+  fallback.endless-answers-cost-little "yes x")
+
+(define-regression fallback.long-answers-are-read.divided-characters
+  fallback.long-answers-are-read 40000 "字")
 
 (define-regression fallback.fontconfig-can-fail.it-is-not-there
   fallback.fontconfig-can-fail nil)

@@ -327,6 +327,7 @@
    width height scale))
 
 (load (merge-pathnames "measure-loop.lisp" *load-truename*))
+(load (merge-pathnames "measure-first-updates.lisp" *load-truename*))
 
 (defun small-cases ()
   (remove-if-not (lambda (case) (member (second case) *small-cases*)) *cases*))
@@ -346,5 +347,7 @@
 	     (measure-cases cases 5120 1440 1)))
 	 (loop for (name function) in *loop-cases*
 	       do (when (wanted-p name)
-		    (measure-loop name function 5120 1440))))))
+		    (measure-loop name function 5120 1440)))
+	 (when (wanted-p "first-updates")
+	   (measure-first-updates 5120 1440)))))
 (uiop:quit 0)

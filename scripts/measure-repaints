@@ -12,7 +12,8 @@ compositor. For each case, prints the median, the 99th percentile and the worst
 time, the memory that is allocated, the garbage collections, the median time of
 each part of an update, and how much work an update did on average. The cases
 with names that start with "loop" run the event loop and measure the time from
-an input to the pixels. All of them together take about three minutes.
+an input to the pixels. The case "first-updates" opens several windows and
+measures what happens only once in each of them. All of them together take about three minutes.
 
   --cases NAMES   only cases with a name that contains one of these
   --seconds N     the time for each case, by default 1 second

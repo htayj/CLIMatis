@@ -19,8 +19,9 @@
 ;;; The number of seconds after which a program is killed.
 (defparameter *long-wait* 60)
 
-;;; The programs do not write more characters than this.
-(defparameter *maximum-answer* (expt 2 25))
+;;; The programs do not write more octets than this.  One font takes about
+;;; 1500 of them.
+(defparameter *maximum-answer* (expt 2 24))
 
 (defstruct (question (:copier nil) (:constructor %make-question))
   ;; The name of the program and its arguments.
@@ -54,20 +55,23 @@
 (defun seconds-until (time)
   (max 0 (/ (- time (get-internal-real-time)) internal-time-units-per-second)))
 
-;;; Return everything that can be read from STREAM before END.
+;;; Return everything that can be read from STREAM before END, as a string.
+;;; Decode it at the end, because a character of a string takes four octets.
 (defun read-answer (stream end)
-  (with-output-to-string (result)
-    (loop with buffer = (make-string 65536)
-	  with total = 0
-	  for left = (seconds-until end)
-	  for count = (if (plusp left)
-			  (sb-sys:with-deadline (:seconds left)
-			    (read-sequence buffer stream))
-			  (error "There was no answer in time."))
-	  do (write-string buffer result :end count)
-	     (when (> (incf total count) *maximum-answer*)
-	       (error "The answer is too long."))
-	  until (< count (length buffer)))))
+  (loop with total = 0
+	for left = (seconds-until end)
+	for buffer = (make-array 65536 :element-type '(unsigned-byte 8))
+	for count = (if (plusp left)
+			(sb-sys:with-deadline (:seconds left)
+			  (read-sequence buffer stream))
+			(error "There was no answer in time."))
+	collect (subseq buffer 0 count) into buffers
+	do (when (> (incf total count) *maximum-answer*)
+	     (error "The answer is too long."))
+	until (< count (length buffer))
+	finally (return (sb-ext:octets-to-string
+			 (apply #'concatenate '(vector (unsigned-byte 8)) buffers)
+			 :external-format '(:utf-8 :replacement #\?)))))
 
 (defun end-process (process)
   (when (sb-ext:process-alive-p process)
@@ -87,8 +91,7 @@
 		    (first (question-command question))
 		    (rest (question-command question))
 		    :search t :wait nil :input nil :error nil
-		    :output :stream
-		    :external-format '(:utf-8 :replacement #\?))))
+		    :output :stream)))
 	   (remove "" (uiop:split-string
 		       (read-answer (sb-ext:process-output process)
 				    (+ (question-start question)
