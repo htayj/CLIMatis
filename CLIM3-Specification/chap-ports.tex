@@ -565,10 +565,19 @@ one more than the sum of the ascent and the descent of the text style.
 A string is painted from left to right.  The \emph{pen position}
 starts at $0$, and each character moves it to the right by the advance
 width of the character, adjusted by the kerning between the character
-and the preceding one.  The \emph{ink} of a character, i.e.\ the
+and the preceding one.  Only pairs of glyphs from the font of the
+text style are kerned.  The \emph{ink} of a character, i.e.\ the
 pixels that painting it modifies, can extend to the left of the pen
 position before the character, and to the right of the pen position
 after it.
+
+A \emph{combining character} has Unicode general category \code{Mn}
+or \code{Me}.  It does not advance the pen.  A letter and its following
+marks share an origin and keep the advance of the letter.  If the font
+has the canonically composed character, its glyph replaces the pair.
+Otherwise the marks are positioned relative to the ink already painted.
+A substitute font can supply the composed character if the original
+font lacks the letter.
 
 \Defgeneric {text-positions} {port text-style string}
 
@@ -585,8 +594,9 @@ make the width of their concatenation differ from the sum of their widths.
 \Defgeneric {text-prefix-length} {port text-style string width}
 
 Return the length of the longest prefix of \code{string} with a width
-that is not larger than \code{width}.  The return value is a number of
-characters.
+that is not larger than \code{width}.  The length counts characters,
+but the prefix never separates a character from a following combining
+character.
 
 \Defgeneric {text-ink-extents} {port text-style string}
 
@@ -979,6 +989,17 @@ Return the advance of the first space and of a space after a space.
 
 Return a list of the width and the left and right overhangs of the ink.
 
+\Defun {clim3-fonts:character-metrics-at} {metrics string index}
+
+Like \code{character-metrics}, but include the ink of any combining
+characters following the character at \code{index} in \code{string}.
+At an index inside such a group, return \code{(0 0 0)}.
+
+\Defun {clim3-fonts:space-between} {metrics char1 char2}
+
+Return the adjustment to the width of \code{char2} when it follows
+\code{char1}.  Neither character is a space.
+
 \Defclass {clim3-fonts:word-metrics}
 
 \Defun {clim3-fonts:word-metrics} {metrics word}
@@ -999,7 +1020,124 @@ following space, respectively.
 
 \Defun {clim3-fonts:word-right-overhang} {word-metrics}
 
-Return the overhangs of the ink of the first and last characters.
+Return the overhangs of the first and last characters, including the
+ink of their combining characters.
+
+\subsection{Characters and combining characters}
+\label{sec-ports-characters}
+
+A \emph{boundary} is the start or end of a string, or an index between
+characters where the second character is not a combining character.
+
+\Defun {clim3-characters:combining-p} {char}
+
+Return \emph{true} if \code{char} is a combining character.
+
+\Defun {clim3-characters:boundary-p} {string index}
+
+Return \emph{true} if \code{index} is a boundary of \code{string}.
+
+\Defun {clim3-characters:next-boundary} {string index}
+
+\Defun {clim3-characters:previous-boundary} {string index}
+
+Return the nearest boundary strictly after or before \code{index},
+respectively.  If there is none, return the length of \code{string}
+or $0$, respectively.
+
+\Defun {clim3-characters:break-allowed-p} {before after}
+
+Return \emph{true} if a paragraph may break between the non-space
+characters \code{before} and \code{after} without splitting a word.
+Such breaks are allowed next to ideographs, kana, and certain wide
+punctuation, but not, for example, after an opening parenthesis or
+before closing punctuation, small kana, or a combining character.
+Two Hangul syllables do not admit such a break.
+
+\subsection{Font files}
+\label{sec-ports-font-files}
+
+\code{clim3-outline} reads substitute fonts from TrueType and OpenType
+files, including collections.  It opens a file only while reading it.
+
+\Defclass {clim3-outline:font}
+
+\Defun {clim3-outline:open-font} {pathname \key (index 0) (weight 400)}
+
+Return the font at the zero-based \code{index} in the file, or
+\code{nil} if it cannot be read.  The weight selects an instance of a
+variable font with CFF2 outlines.  Variable TrueType outlines use the
+default weight.
+
+\Defgeneric {clim3-outline:pathname-of} {font}
+
+\Defgeneric {clim3-outline:index} {font}
+
+\Defgeneric {clim3-outline:units/em} {font}
+
+Return the pathname, the index in the file, and the number of font
+units per em, respectively.
+
+\Defun {clim3-outline:glyph-index} {font char}
+
+Return the glyph index of \code{char} in \code{font}, or \code{nil}
+if there is no such glyph.
+
+\Defun {clim3-outline:glyph-outline} {font glyph}
+
+Return the outline at glyph index \code{glyph}, or \code{nil} if it
+cannot be read.
+
+\Defclass {clim3-outline:outline}
+
+\Defun {clim3-outline:make-outline} {\key (advance 0) contours}
+
+Create an outline structure with the given advance width and list of
+contours in font units.  Each contour is a list \code{(x y . segments)}
+starting at $(x,y)$.  Each segment lists the coordinates of its end
+point, preceded by those of one control point for a quadratic curve
+or two for a cubic curve.
+
+\Defun {clim3-outline:outline-advance} {outline}
+
+\Defun {clim3-outline:outline-contours} {outline}
+
+Return the advance width and the contours, respectively.
+Both can be set with \code{setf}.
+
+\Defun {clim3-outline:outline-bounds} {outline}
+
+Return a list of the left, bottom, right, and top edges of the bounding
+rectangle of all points, including control points, or \code{nil} if
+there are none.
+
+\Defcondition {clim3-outline:bad-font}
+
+An error in the font data.  The font and glyph readers handle this
+condition and return \code{nil}.
+
+\Defun {clim3-outline:bad-font} {control \rest arguments}
+
+Signal this error with a message formatted by \code{format}.
+
+\subsection{Fonts and glyph instances}
+
+\Defgeneric {clim3-fonts:has-character-p} {font char}
+
+\Defun {camfer:has-character-p} {font char}
+
+\Defun {clim3-truetype:has-character-p} {font-loader character}
+
+Return \emph{true} if the font itself has the character, without
+consulting substitute fonts.  The generic function accepts a Camfer
+font or a TrueType font instance.
+
+\Defgeneric {camfer:known-characters} {font}
+
+\Defgeneric {clim3-truetype:known-characters} {font-instance}
+
+Return the cache that \code{clim3-fonts} keeps for the font, initially
+\code{nil}.  Both can be set with \code{setf}.
 
 \Defgeneric {clim3-truetype:font-loader} {font-instance}
 
@@ -1011,9 +1149,60 @@ Return the TrueType loader of the font instance.
 
 The numbers of points and pixels per inch, initially $72$ and $100$.
 
-\Defun {clim3-truetype:pixel-size} {font-instance}
+\Defgeneric {clim3-truetype:pixel-size} {instance}
 
-Return the point size converted to pixels using these two variables.
+Return the size in pixels of a font instance or of the font of a
+foreign glyph instance.
+
+\Defun {clim3-truetype:relative-extent} {font characters}
+
+Return the ascent and descent as fractions of the font size, each
+increased if necessary to include the glyphs of \code{characters}
+that the font has.
+
+\Defgeneric {clim3-truetype:glyph} {glyph-instance}
+
+Return the underlying TrueType glyph, or \code{nil} if there is none.
+
+\Defgeneric {clim3-truetype:hshift} {glyph-instance}
+
+\Defgeneric {clim3-truetype:vshift} {glyph-instance}
+
+Return the displacement to the right and down, respectively, in pixels.
+
+\Defun {clim3-truetype:shifted-glyph} {glyph-instance hshift vshift}
+
+Return a copy displaced a further \code{hshift} pixels to the right
+and \code{vshift} pixels down.
+
+\Defgeneric {clim3-truetype:composed} {glyph-instance}
+
+Return the character equivalent to the sequence represented by the
+glyph, or \code{nil} if there was no composition.  Can be set with
+\code{setf}.
+
+\Defclass {clim3-truetype:foreign-glyph-instance}
+
+\Defun {clim3-fonts:foreign-p} {glyph}
+
+Return \emph{true} if \code{glyph} is an instance of this class,
+i.e.\ comes from a substitute font.
+
+\Defun {clim3-truetype:instantiate-foreign-glyph} {font index outline \newline
+  pixel-size ascent depth}
+
+Make a glyph instance from the given outline of glyph \code{index}
+in a \code{clim3-outline:font} at a size of \code{pixel-size} pixels.
+Clip its mask to the rows from $-\mathit{ascent}$ inclusive to
+$\mathit{depth}$ exclusive, relative to the baseline.
+
+\Defgeneric {clim3-truetype:font} {foreign-glyph-instance}
+
+\Defgeneric {clim3-truetype:index} {foreign-glyph-instance}
+
+\Defgeneric {clim3-truetype:outline} {foreign-glyph-instance}
+
+Return the substitute font, glyph index, and outline, respectively.
 
 \section{PDF files}
 \label{sec-pdf-files}
@@ -1021,7 +1210,11 @@ Return the point size converted to pixels using these two variables.
 The system \texttt{clim3-pdf}, which \texttt{climatis} does not load,
 contains a port that prints zones to a PDF file.  Paths and TrueType text
 remain paths and text, so that a reader can enlarge, search, and copy them.
-The fonts are contained in the file.
+The TrueType fonts are contained in the file.  For TrueType text the
+port embeds substitute glyphs and boxes for missing characters in
+Type~3 fonts.  Their Unicode mappings let a reader search for and
+copy the characters even when only boxes are visible.  Camfer text
+is painted as pixels.
 
 \Defclass {clim3-pdf:pdf-port}
 

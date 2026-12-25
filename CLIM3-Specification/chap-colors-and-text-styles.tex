@@ -220,6 +220,19 @@ for the first font family that was registered for it and that has an
 installed font for the face.  When a named font family has no
 installed font for the face, its generic family is used instead.
 
+If the font lacks a printable character, \clim{} tries the registered
+families of the same generic family, then the fonts that Fontconfig
+recommends for the generic family and face, in order, and finally the
+other registered families.  The choice does not depend on which
+characters were painted before.  If none has a usable glyph, the font
+of the text style supplies its missing-character glyph, usually a box.
+A missing character that Unicode designates as ignorable by default
+has neither ink nor width.
+
+The line keeps the ascent and descent of the text style.  If the
+letters of a substitute font are too tall, all its glyphs are reduced
+by the same factor.  Ink that still falls outside the line is clipped.
+
 The face is \code{:roman}, \code{:bold}, \code{:oblique},
 \code{:italic}, \code{(:bold :oblique)}, or \code{(:bold :italic)}.
 The order of the elements of a list is not significant.  An oblique
