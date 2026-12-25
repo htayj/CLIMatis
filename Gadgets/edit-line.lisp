@@ -13,6 +13,9 @@
 ;;; A column of the line is not the same as a column of what is displayed
 ;;; while the user composes text by means of an input method, because that
 ;;; text is shown in the line but does not belong to it yet.
+;;;
+;;; If the control wraps its lines, then an edit line has several rows, and
+;;; its height depends on its width.
 
 (defclass edit-line (clim3:standard-zone
 		     clim3-ext:atomic-mixin
@@ -22,7 +25,9 @@
    ;; The distance from the left edge of the text to that of the zone.
    (%offset :initform 0 :accessor offset)
    ;; A CONS of a string and the vector of the positions in it, or NIL.
-   (%measured :initform nil :accessor measured)))
+   (%measured :initform nil :accessor measured)
+   ;; An instance of LINE-ROWS, or NIL.
+   (%rows :initform nil :accessor known-rows)))
 
 ;;; The space to the left and to the right of the text, for ink that
 ;;; sticks out of the first or of the last character.
@@ -72,12 +77,20 @@
   composition
   wrong
   ;; The column of the caret, or NIL if there is none.
-  caret)
+  caret
+  ;; True if a caret between two rows is at the end of the first one.
+  caret-at-row-end-p)
 
 (defgeneric line-look (control line))
 
 ;;; The size that LINE would like to have.
 (defgeneric line-hsprawl (control line))
+
+;;; Return the string that LINE displays.
+(defgeneric line-string (control line))
+
+;;; Return true if a line that is too long continues on another row.
+(defgeneric wraps-p (control))
 
 ;;; This function is called when LINE has been given a width.
 (defgeneric arrange-line (control line))
@@ -101,8 +114,20 @@
 				   (control-text-style (control zone)))))
 	  (clim3-sprawl:sprawl height height height))))
 
+(defmethod clim3-ext:compute-height-depends-on-width-p ((zone edit-line))
+  (wraps-p (control zone)))
+
+(defmethod clim3-ext:compute-vsprawl-for-width ((zone edit-line) width)
+  (let* ((control (control zone))
+	 (rows (wrapped-rows zone (line-string control zone) width))
+	 (height (* (row-count rows)
+		    (line-height (clim3-ext:client zone)
+				 (control-text-style control)))))
+    (clim3-sprawl:sprawl height height height)))
+
 (defun forget-dimensions (zone)
   (setf (measured zone) nil)
+  (setf (known-rows zone) nil)
   (setf (clim3:hsprawl zone) nil)
   (setf (clim3:vsprawl zone) nil))
 
@@ -157,13 +182,11 @@
 		 (setf high middle)))
 	finally (return low)))
 
-;;; HPOS is relative to LINE.  Return the column of the caret that is
-;;; closest to it, and as a second value the column of the character that
-;;; is there.
-(defun column-at (line string hpos)
-  (let* ((positions (char-positions line string))
-	 (position (- (+ hpos (offset line)) *text-margin*))
-	 (last (max 0 (1- (count-until positions position))))
+;;; POSITION is relative to the first one of POSITIONS, which are those of
+;;; the characters of STRING.  Return the column of the caret that is closest
+;;; to it, and as a second value the column of the character that is there.
+(defun column-in-string (string positions position)
+  (let* ((last (max 0 (1- (count-until positions position))))
 	 (index (if (clim3-characters:boundary-p string last)
 		    last
 		    (clim3-characters:previous-boundary string last))))
@@ -173,6 +196,155 @@
 		(clim3-characters:next-boundary string index)
 		index)
 	    index)))
+
+;;; The same for HPOS, which is relative to LINE.  LINE has a single row.
+(defun column-at (line string hpos)
+  (column-in-string string (char-positions line string)
+		    (- (+ hpos (offset line)) *text-margin*)))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; The rows of a line.
+;;;
+;;; A row ends after the spaces that follow the last word that fits, or
+;;; between two Chinese or Japanese characters.  See
+;;; CLIM3-CHARACTERS:BREAK-ALLOWED-P.  The spaces need not fit.  A word that
+;;; is wider than a row is broken between two characters, but never before a
+;;; combining one.  A row contains at least one character, no matter how
+;;; narrow it is.
+
+(defstruct (line-rows (:copier nil) (:conc-name rows-))
+  ;; What the rows were computed for.  WIDTH is NIL if there is one row.
+  string
+  width
+  ;; A vector of the first column of each row.
+  starts
+  ;; A vector of the positions of the characters of each row, relative to
+  ;; its left edge, or NIL if they are not known yet.  They can differ from
+  ;; those in the line, because the characters around a break are not next
+  ;; to each other.
+  positions)
+
+(defun row-count (rows)
+  (length (rows-starts rows)))
+
+(defun row-start (rows row)
+  (aref (rows-starts rows) row))
+
+;;; Return the column after the last one of ROW.
+(defun row-end (rows row)
+  (if (< (1+ row) (row-count rows))
+      (row-start rows (1+ row))
+      (length (rows-string rows))))
+
+;;; Return the column where the row that starts at START ends.  What has a
+;;; position up to LIMIT fits.
+(defun find-row-end (string positions start limit)
+  (let* ((length (length string))
+	 (fit (max start (1- (count-until positions limit))))
+	 (after-spaces (or (position #\Space string
+				     :start fit :test-not #'eql)
+			   length)))
+    (flet ((break-at-p (column)
+	     (let ((before (char string (1- column)))
+		   (after (char string column)))
+	       (cond ((eql after #\Space) nil)
+		     ((clim3-characters:combining-p after) nil)
+		     ((eql before #\Space) t)
+		     (t (clim3-characters:break-allowed-p before after))))))
+      (cond ((= after-spaces length)
+	     length)
+	    ((and (< fit after-spaces) (break-at-p after-spaces))
+	     after-spaces)
+	    ((loop for column from fit above start
+		   when (break-at-p column)
+		     return column))
+	    (t
+	     (let ((boundary (if (clim3-characters:boundary-p string fit)
+				 fit
+				 (clim3-characters:previous-boundary
+				  string fit))))
+	       (if (> boundary start)
+		   boundary
+		   (clim3-characters:next-boundary string start))))))))
+
+(defun find-row-starts (string positions width)
+  (let ((space (max 0 (- width (* 2 *text-margin*) *caret-width*)))
+	(length (length string))
+	(start 0)
+	(starts (list 0)))
+    (loop
+      (let ((limit (+ (aref positions start) space)))
+	(setf start (if (<= (aref positions length) limit)
+			length
+			(find-row-end string positions start limit)))
+	(when (= start length)
+	  (return (coerce (nreverse starts) 'simple-vector)))
+	(push start starts)))))
+
+;;; Return the rows of LINE when it displays STRING and is WIDTH units wide,
+;;; or a single one if WIDTH is NIL.  LINE has a client.
+(defun wrapped-rows (line string width)
+  (let ((known (known-rows line)))
+    (if (and (not (null known))
+	     (eql width (rows-width known))
+	     (string= string (rows-string known)))
+	known
+	(let ((starts (if (or (null width) (string= string ""))
+			  (vector 0)
+			  (find-row-starts
+			   string (char-positions line string) width))))
+	  (setf (known-rows line)
+		(make-line-rows
+		 :string string :width width :starts starts
+		 :positions (make-array (length starts)
+					:initial-element nil)))))))
+
+(defun row-positions (line rows row)
+  (or (aref (rows-positions rows) row)
+      (setf (aref (rows-positions rows) row)
+	    (if (= (row-count rows) 1)
+		(char-positions line (rows-string rows))
+		(clim3-ext:with-scale-of (line)
+		  (clim3:text-positions
+		   (clim3-ext:client line)
+		   (control-text-style (control line))
+		   (subseq (rows-string rows)
+			   (row-start rows row) (row-end rows row))))))))
+
+;;; Return the row that contains COLUMN.  A column between two rows belongs
+;;; to the second one, or to the first one if AT-ROW-END-P is true.
+(defun row-of-column (rows column &optional at-row-end-p)
+  (let ((row (1- (count-until (rows-starts rows) column))))
+    (if (and at-row-end-p (plusp row) (= column (row-start rows row)))
+	(1- row)
+	row)))
+
+;;; Return the horizontal position of COLUMN, which is on ROW, relative to
+;;; the left edge of the text.  Spaces at the end of a row can stick out.
+(defun row-hpos (line rows row column)
+  (let ((hpos (+ *text-margin*
+		 (aref (row-positions line rows row)
+		       (- column (row-start rows row)))))
+	(width (rows-width rows)))
+    (if (null width)
+	hpos
+	(min hpos
+	     (max *text-margin* (- width *text-margin* *caret-width*))))))
+
+;;; HPOS is relative to LINE.  Return the column of the caret on ROW that is
+;;; closest to it, and that of the character that is there.
+(defun column-in-row (line rows row hpos)
+  (let ((start (row-start rows row))
+	(end (row-end rows row)))
+    (multiple-value-bind (caret char)
+	(column-in-string (subseq (rows-string rows) start end)
+			  (row-positions line rows row)
+			  (- (+ hpos (offset line)) *text-margin*))
+      (values (+ start caret)
+	      (if (and (= (+ start char) end) (< (1+ row) (row-count rows)))
+		  (clim3-characters:previous-boundary (rows-string rows) end)
+		  (+ start char))))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -190,49 +362,84 @@
 
 (defgeneric caret-color (control))
 
+;;; Call FUNCTION with each row that is at least partly on ROWS between START
+;;; and END, with the part of the row as two columns.  Nothing has a part on
+;;; a row that it only touches, unless START and END are the same.
+(defun map-over-row-parts (function rows start end)
+  (loop for row from (row-of-column rows start)
+	  to (row-of-column rows end (< start end))
+	do (funcall function row
+		    (max start (row-start rows row))
+		    (min end (row-end rows row)))))
+
 (defmethod clim3-ext:paint ((zone edit-line))
   (let* ((control (control zone))
 	 (look (line-look control zone))
-	 (chars (look-chars look))
+	 (rows (wrapped-rows zone (look-chars look)
+			     (if (wraps-p control) (clim3:width zone) nil)))
 	 (style (control-text-style control))
-	 (height (clim3:height zone))
-	 (bottom (- height *line-padding*)))
-    (flet ((hpos (column)
-	     (- (column-position zone chars column) (offset zone)))
-	   (paint-area (hpos vpos width height ink)
-	     (clim3:with-area (hpos vpos width height)
-	       (clim3:paint-rectangle ink))))
+	 ;; A line with a single row can be higher than its text.
+	 (height (if (wraps-p control)
+		     (line-height clim3:*port* style)
+		     (clim3:height zone))))
+    (labels ((hpos (row column)
+	       (- (row-hpos zone rows row column) (offset zone)))
+	     (paint-area (row hpos vpos width area-height ink)
+	       (clim3:with-area
+		   (hpos (+ vpos (* row height)) width area-height)
+		 (clim3:paint-rectangle ink)))
+	     (map-over-parts (function part)
+	       (destructuring-bind (&optional start end) part
+		 (unless (null start)
+		   (map-over-row-parts function rows start end))))
+	     (paint-under (part thickness bottom least-width ink)
+	       (map-over-parts
+		(lambda (row start end)
+		  (paint-area row (hpos row start) (- height bottom)
+			      (max least-width
+				   (- (hpos row end) (hpos row start)))
+			      thickness ink))
+		part)))
       ;; There is some space between two objects.
-      (loop for (start end) in (look-objects look)
-	    do (paint-area (hpos start) *line-padding*
-			   (max 1 (- (hpos end) (hpos start) 1))
-			   (- height (* 2 *line-padding*))
-			   (object-color *theme*)))
-      (destructuring-bind (&optional start end) (look-selection look)
-	(unless (null start)
-	  (paint-area (hpos start) 0
-		      (- (if (look-end-selected-p look)
-			     (max (clim3:width zone) (hpos end))
-			     (hpos end))
-			 (hpos start))
-		      height
-		      (clim3:make-pixel (selection-color *theme*)
-					(look-selection-opacity look)))))
-      (clim3:with-position ((- *text-margin* (offset zone)) *line-padding*)
-	(clim3:paint-text chars style (look-color look)))
-      (destructuring-bind (&optional start end) (look-composition look)
-	(unless (null start)
-	  (paint-area (hpos start) (- bottom *underline-thickness*)
-		      (- (hpos end) (hpos start)) *underline-thickness*
-		      (look-color look))))
+      (loop for part in (look-objects look)
+	    do (map-over-parts
+		(lambda (row start end)
+		  (paint-area row (hpos row start) *line-padding*
+			      (max 1 (- (hpos row end) (hpos row start) 1))
+			      (- height (* 2 *line-padding*))
+			      (object-color *theme*)))
+		part))
+      (map-over-parts
+       (lambda (row start end)
+	 (let ((left (hpos row start))
+	       (right (hpos row end)))
+	   (paint-area row left 0
+		       (- (if (and (look-end-selected-p look)
+				   (= (1+ row) (row-count rows)))
+			      (max (clim3:width zone) right)
+			      right)
+			  left)
+		       height
+		       (clim3:make-pixel (selection-color *theme*)
+					 (look-selection-opacity look)))))
+       (look-selection look))
+      (dotimes (row (row-count rows))
+	(clim3:with-position ((- *text-margin* (offset zone))
+			      (+ *line-padding* (* row height)))
+	  (clim3:paint-text (if (= (row-count rows) 1)
+				(rows-string rows)
+				(subseq (rows-string rows)
+					(row-start rows row)
+					(row-end rows row)))
+			    style (look-color look))))
+      (paint-under (look-composition look) *underline-thickness*
+		   (+ *line-padding* *underline-thickness*)
+		   0 (look-color look))
       ;; Something that is missing has no characters, but it can be wrong.
-      (destructuring-bind (&optional start end) (look-wrong look)
-	(unless (null start)
-	  (paint-area (hpos start) (- height *error-thickness*)
-		      (max (- (hpos end) (hpos start))
-			   (* 3 *error-thickness*))
-		      *error-thickness*
-		      (error-color *theme*))))
+      (paint-under (look-wrong look) *error-thickness* *error-thickness*
+		   (* 3 *error-thickness*) (error-color *theme*))
       (unless (null (look-caret look))
-	(paint-area (hpos (look-caret look)) 0 *caret-width* height
-		    (caret-color control))))))
+	(let ((row (row-of-column rows (look-caret look)
+				  (look-caret-at-row-end-p look))))
+	  (paint-area row (hpos row (look-caret look)) 0 *caret-width* height
+		      (caret-color control)))))))

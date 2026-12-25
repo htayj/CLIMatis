@@ -1879,3 +1879,26 @@
   dragging.agrees-with-reference
   ((0 0) (0 0) (0 0) (0 0)) () ((t t clim3:command 0 t probe-none)) ()
   (2 :inner) ((:move (2 :outer))) :release)
+
+(define-regression editors.wrapped-lines-match-the-model.end-of-a-row
+  editors.wrapped-lines-match-the-model "aBBa. aBBa. aBBa. aBBa. aBBa. aBBa."
+  ((:command :end-of-line nil) (:command :end-of-line nil) (:command :beginning-of-line t)))
+
+(define-regression editors.wrapped-lines-match-the-model.down-inside-a-line
+  editors.wrapped-lines-match-the-model "aBBa. aBBa. aBBa. aBBa. aBBa. aBBa. aBBa. aBBa."
+  ((:command :next-line nil) (:command :next-line t) (:command :previous-line nil)))
+
+(define-regression editors.wrapped-lines-match-the-model.composed-text-needs-a-row
+  editors.wrapped-lines-match-the-model "aBBa. aBBa. aBBa."
+  ((:command :end-of-line nil) (:compose "aB. aB. aB." 3) (:resize 80 100)))
+
+(define-regression editors.rows-agree-with-reference.accent-after-a-space
+  editors.rows-agree-with-reference #.(format nil "aa  ~cb" (code-char #x301)) 0)
+
+(define-regression editors.rows-agree-with-reference.words-and-ideographs
+  editors.rows-agree-with-reference
+  #.(map 'string (lambda (item) (if (integerp item) (code-char item) item))
+         '(#\a #\a #\Space #\a #\a #\a #x65e5 #x672c #x3002 #x65e5 #x300c #x672c)) 40)
+
+(define-regression editors.the-topmost-row-stays-when-the-width-changes.narrower
+  editors.the-topmost-row-stays-when-the-width-changes 20 (90 300))

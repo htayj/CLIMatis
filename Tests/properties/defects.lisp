@@ -2020,3 +2020,27 @@
   (lambda (text)
     (unless (null text)
       (call-original text))))
+
+(define-planted-defect editors.the-end-of-a-row-is-the-start-of-the-next
+    (:suite :clim3.properties.editors :function clim3-gadgets::at-row-end-p)
+  (lambda (control position)
+    (declare (ignore control position))
+    nil))
+
+(define-planted-defect editors.rows-end-anywhere
+    (:suite :clim3.properties.editors :function clim3-gadgets::find-row-end)
+  (lambda (string positions start limit)
+    (declare (ignore string))
+    (max (1+ start) (1- (clim3-gadgets::count-until positions limit)))))
+
+(define-planted-defect editors.the-topmost-row-is-forgotten
+    (:suite :clim3.properties.editors :function clim3-gadgets::note-topmost-row)
+  (lambda (view)
+    (declare (ignore view))
+    nil))
+
+(define-planted-defect editors.vertical-motion-skips-rows
+    (:suite :clim3.properties.editors :function clim3-gadgets::row-at-distance)
+  (lambda (control line row count)
+    (declare (ignore row))
+    (call-original control line 0 count)))
