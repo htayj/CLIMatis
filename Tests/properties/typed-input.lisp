@@ -509,3 +509,41 @@ a list of the values of FUNCTION, or a keyword that says how it was left."
         (expected (cond ((string= "" (string-trim " " text)) 99)
                         ((and focused-p (string= text "5")) 5))))
     (holds (equal expected (if (consp result) (first result) nil)))))
+
+;;; An update changes what the application says about the pane, and nothing else.
+(defproperty typed-input.an-update-describes-the-pane
+    ((old (gen-integer-in 5 40)) (new (gen-integer-in 5 40)) (asking-p (gen-boolean)))
+    (:suite :clim3.properties.typed-input)
+  (flet ((make (columns)
+           ;; The same zones as those of MAKE-TYPING-ZONE.
+           (clim3:wrap (clim3:vbox*
+                        (clim3:interactor-pane
+                         :columns columns
+                         :command-prompt (format nil "Prompt ~D" columns))
+                        (clim3-gadgets:text-field))))
+         (natural-width (zone)
+           (clim3-ext:ensure-hsprawl-valid zone)
+           (let ((sprawl (clim3:hsprawl zone)))
+             (list (clim3-sprawl:min-size sprawl) (clim3-sprawl:size sprawl)
+                   (clim3-sprawl:max-size sprawl))))
+         (pane (holder)
+           (first (zones-in 'clim3:interactor-pane holder))))
+    (call-with-typing
+     (if asking-p
+         (lambda () (clim3:accept 'clim3:command))
+         (lambda () (clim3:event-loop clim3:*port*)))
+     (list (lambda ()
+             (let ((holder (clim3:child (clim3-framebuffer:zone (typing-entry))))
+                   (expected (make new)))
+               (clim3:update holder (clim3:child (make old)))
+               (clim3:update holder (clim3:child (make new)))
+               (clim3-framebuffer:update-entries clim3:*port*)
+               (let* ((pane (pane holder)) (session (clim3-application::session pane)))
+                 (holds (eql asking-p (not (null session))))
+                 (with-window (entry expected 500 100)
+                   (clim3-framebuffer:update-entry entry)
+                   (holds (equalp (natural-width pane) (natural-width (pane expected))))
+                   ;; It is the width of the field.
+                   (holds (equalp (natural-width pane)
+                                  (natural-width
+                                   (clim3:child (clim3-application::field-wrap pane)))))))))))))

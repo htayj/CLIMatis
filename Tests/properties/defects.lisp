@@ -1956,3 +1956,10 @@
     (:suite :clim3.properties.pdf :function clim3-pdf::character-map)
   (lambda (indices characters &optional (digits 4))
     (call-original (if (= digits 2) '() indices) characters digits)))
+
+(define-planted-defect typed-input.an-update-keeps-the-old-width
+    (:suite :clim3.properties.typed-input
+     :method (clim3-ext:take-over (clim3:interactor-pane t)))
+  (lambda (old new)
+    (declare (ignore new))
+    (clim3-application::show-prompt old)))

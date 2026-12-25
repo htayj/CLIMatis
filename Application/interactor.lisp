@@ -33,13 +33,17 @@
   '((%session :derived) (%keeps-focus-p :derived) (%prompt-wrap :derived)
     (%field-wrap :derived) (%status-wrap :derived) (%status :derived)))
 
-;;; An update does not disturb the user.
+;;; An update does not disturb the user, whose text stays in the field.
 (defmethod clim3-ext:own-children-p ((zone clim3:interactor-pane))
   t)
 
 (defmethod clim3-ext:take-over ((old clim3:interactor-pane) new)
   (declare (ignore new))
-  (show-prompt old))
+  (show-prompt old)
+  (let ((field (clim3:child (field-wrap old))))
+    (unless (= (columns old) (clim3-gadgets::columns field))
+      (setf (slot-value field 'clim3-gadgets::%columns) (columns old))
+      (setf (clim3:hsprawl (clim3-gadgets::field-line field)) nil))))
 
 ;;; All panes that there are.
 (defvar *interactors*
@@ -180,7 +184,7 @@
 
 (defmethod initialize-instance :after ((pane clim3:interactor-pane) &key)
   (setf (clim3:child pane)
-	(clim3:vbox*
+	(column
 	 (clim3:vbrick *prompt-height* (prompt-wrap pane))
 	 (field-wrap pane)
 	 (clim3:vbrick *status-height* (status-wrap pane))))

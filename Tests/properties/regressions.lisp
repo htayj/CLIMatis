@@ -1816,3 +1816,6 @@
 
 (define-regression pdf.late-fonts-are-waited-for.no-window
   pdf.late-fonts-are-waited-for nil 3/2)
+
+(define-regression typed-input.an-update-describes-the-pane.wider
+  typed-input.an-update-describes-the-pane 5 14 nil)

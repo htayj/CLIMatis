@@ -320,6 +320,9 @@ which has no element if ARITY is :NONE and any number if it is :ANY."
    :orientation (if (< v 4) :horizontal :vertical)))
 (define-update-kind :pointer-documentation-pane :none (v)
   (clim3:pointer-documentation-pane :default (update-word (mod v 4))))
+(define-update-kind :interactor-pane :none (v)
+  (clim3:interactor-pane :command-prompt (update-word v) :columns (+ 3 v)
+                         :focused-p (oddp v)))
 (define-update-kind :text-field :none (v)
   (clim3-gadgets:text-field :value (update-word v) :prompt (update-word v)
                             :columns (+ 3 v) :hidden-p (= v 3)
@@ -572,7 +575,9 @@ for its number and the node."
     clim3-gadgets::menu-layer clim3-gadgets::bar-layer
     clim3-gadgets::menu-panel clim3-gadgets::menu-entry
     clim3-gadgets::submenu-mark clim3-application::column
-    clim3-application::return-mark))
+    clim3-application::return-mark
+    ;; It is only there while something is asked for.
+    clim3-application::interactor-field))
 
 (defun zone-classes-of-the-library ()
   (let ((classes '()))
