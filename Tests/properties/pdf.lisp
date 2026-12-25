@@ -126,6 +126,45 @@ back."
      (clim3:brick 60 60 (clim3:bboard* (descriptor-figure descriptor (comparable-style style descriptor) filled))))
    8))
 
+;;; Gadgets with shaded edges are paths and gradients on paper.
+
+(defparameter *shaded-zones*
+  '(clim3-gadgets:raise clim3-gadgets:sink
+    clim3-gadgets-default::vbar clim3-gadgets-default::hbar
+    clim3-gadgets-default::vditch clim3-gadgets-default::hditch))
+
+(defun shaded-zone (class width height)
+  (clim3:brick width height (make-instance class)))
+
+(defproperty pdf.shaded-zones-look-the-same
+    ((class (apply #'gen-member *shaded-zones*))
+     (width (gen-integer-in 0 60)) (height (gen-integer-in 0 60))
+     (color (gen-integer-in 0 5)))
+    (:suite :clim3.properties.pdf :cost :window)
+  (check-same-on-paper
+   (lambda ()
+     (let ((background (clim3:opaque (zone-color color))))
+       (setf (clim3:depth background) 100)
+       (clim3:brick 60 60 (clim3:pile*
+                           (clim3:bboard* (shaded-zone class width height))
+                           background))))
+   4))
+
+(defproperty pdf.shaded-zones-are-short
+    ((class (apply #'gen-member *shaded-zones*))
+     (width (gen-integer-in 0 200)) (height (gen-integer-in 0 200))
+     (factor (gen-member 1/2 1 3)))
+    (:suite :clim3.properties.pdf)
+  "The size of a document does not depend on how large they are."
+  (let ((octets (flexi-streams:with-output-to-sequence (stream)
+                  (clim3-pdf:with-document (port stream)
+                    (clim3-pdf:print-page
+                     (clim3:scaled factor
+                                   (clim3:vbox (loop repeat 10
+                                                     collect (shaded-zone class width height))))
+                     port)))))
+    (holds (< (length octets) 5000))))
+
 ;;; A scaled zone is printed as large as the zone itself is when the document has
 ;;; that scale, and the scale of a window makes no difference. That is only exact
 ;;; for shapes: the sizes of text are rounded to units, and hatches and bars are

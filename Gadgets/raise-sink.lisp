@@ -1,11 +1,62 @@
 (cl:in-package #:clim3-gadgets)
 
-;;; The edges are painted one row or column of pixels at a time.  An edge
-;;; that is there does not disappear when it is made smaller.
+;;; An edge that is there does not disappear when it is made smaller.
 (defun thickness-in-pixels (thickness)
   (if (zerop thickness)
       0
       (max 1 (round (* thickness clim3-ext:*scale*)))))
+
+;;; Paint one row or column of pixels at a time.  The edges share the pixels
+;;; on the diagonals.
+(defun paint-edge-pixels (width height thickness upper-left lower-right)
+  (loop for i from 0 below thickness
+	for length = (- height (* 2 i))
+	do (clim3:with-area (i i 1 length)
+	     (clim3:paint-rectangle upper-left)))
+  (loop for i from 0 below thickness
+	for length = (- height (* 2 i))
+	do (clim3:with-area ((- width i 1) i 1 length)
+	     (clim3:paint-rectangle lower-right)))
+  (loop for i from 0 below thickness
+	for length = (- width (* 2 i))
+	do (clim3:with-area (i i length 1)
+	     (clim3:paint-rectangle upper-left)))
+  (loop for i from 0 below thickness
+	for length = (- width (* 2 i))
+	do (clim3:with-area (i (- height i 1) length 1)
+	     (clim3:paint-rectangle lower-right))))
+
+;;; Fill one path for the left and the upper edge, and another one for the
+;;; right and the lower edge.
+(defun fill-edges (width height thickness upper-left lower-right)
+  (let* ((thickness (min thickness (/ width 2) (/ height 2)))
+	 (right (- width thickness))
+	 (bottom (- height thickness)))
+    (flet ((fill-edge (ink corner inner-corner)
+	     (clim3:fill-path
+	      (clim3:polygon-path
+	       (list (cons 0 height) corner (cons width 0)
+		     (cons right thickness) inner-corner
+		     (cons thickness bottom)))
+	      ink)))
+      (when (plusp thickness)
+	(fill-edge upper-left (cons 0 0) (cons thickness thickness))
+	(fill-edge lower-right (cons width height) (cons right bottom))))))
+
+(defun paint-edges (zone thickness upper-left lower-right)
+  (let ((width (clim3:width zone))
+	(height (clim3:height zone)))
+    (if (clim3-ext:paints-pixels-p clim3:*port*)
+	(let ((thickness (thickness-in-pixels thickness)))
+	  (clim3:with-pixels (width height)
+	    (paint-edge-pixels width height thickness upper-left lower-right)))
+	(fill-edges width height thickness upper-left lower-right))))
+
+(defun white (opacity)
+  (clim3:make-pixel (clim3:make-color 1.0 1.0 1.0) opacity))
+
+(defun black (opacity)
+  (clim3:make-pixel (clim3:make-color 0.0 0.0 0.0) opacity))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -22,42 +73,9 @@
 	(clim3-gadgets:raise-border-thickness clim3-gadgets:*theme*)))
 
 (defmethod clim3-ext:paint ((zone clim3-gadgets:raise))
-  (let ((black (clim3:make-color 0.0 0.0 0.0))
-	(white (clim3:make-color 1.0 1.0 1.0))
-	(opacity (clim3-gadgets:raise-border-opacity clim3-gadgets:*theme*))
-	(thickness (thickness-in-pixels
-		    (clim3-gadgets:raise-border-thickness clim3-gadgets:*theme*)))
-	(width (clim3:width zone))
-	(height (clim3:height zone)))
-   (clim3:with-pixels (width height)
-    ;; Paint the left edge.
-    (loop for hpos from 0
-	  for vpos from 0
-	  for h downfrom height by 2
-	  repeat thickness
-	  do (clim3:with-area (hpos vpos 1 h)
-	       (clim3:paint-translucent white opacity)))
-    ;; Paint the right edge.
-    (loop for hpos downfrom (1- width)
-	  for vpos from 0
-	  for h downfrom height by 2
-	  repeat thickness
-	  do (clim3:with-area (hpos vpos 1 h)
-	       (clim3:paint-translucent black opacity)))
-    ;; Paint the top edge.
-    (loop for hpos from 0
-	  for vpos from 0
-	  for w downfrom width by 2
-	  repeat thickness
-	  do (clim3:with-area (hpos vpos w 1)
-	       (clim3:paint-translucent white opacity)))
-    ;; Paint the bottom edge.
-    (loop for vpos downfrom (1- height)
-	  for hpos from 0
-	  for w downfrom width by 2
-	  repeat thickness
-	  do (clim3:with-area (hpos vpos w 1)
-	       (clim3:paint-translucent black opacity))))))
+  (let ((opacity (clim3-gadgets:raise-border-opacity clim3-gadgets:*theme*)))
+    (paint-edges zone (clim3-gadgets:raise-border-thickness clim3-gadgets:*theme*)
+		 (white opacity) (black opacity))))
 
 (defun clim3-gadgets:raise ()
   (make-instance 'clim3-gadgets:raise))
@@ -77,42 +95,9 @@
 	(clim3-gadgets:sink-border-thickness clim3-gadgets:*theme*)))
 
 (defmethod clim3-ext:paint ((zone clim3-gadgets:sink))
-  (let ((black (clim3:make-color 0.0 0.0 0.0))
-	(white (clim3:make-color 1.0 1.0 1.0))
-	(opacity (clim3-gadgets:sink-border-opacity clim3-gadgets:*theme*))
-	(thickness (thickness-in-pixels
-		    (clim3-gadgets:sink-border-thickness clim3-gadgets:*theme*)))
-	(width (clim3:width zone))
-	(height (clim3:height zone)))
-   (clim3:with-pixels (width height)
-    ;; Paint the left edge.
-    (loop for hpos from 0
-	  for vpos from 0
-	  for h downfrom height by 2
-	  repeat thickness
-	  do (clim3:with-area (hpos vpos 1 h)
-	       (clim3:paint-translucent black opacity)))
-    ;; Paint the right edge.
-    (loop for hpos downfrom (1- width)
-	  for vpos from 0
-	  for h downfrom height by 2
-	  repeat thickness
-	  do (clim3:with-area (hpos vpos 1 h)
-	       (clim3:paint-translucent white opacity)))
-    ;; Paint the top edge.
-    (loop for hpos from 0
-	  for vpos from 0
-	  for w downfrom width by 2
-	  repeat thickness
-	  do (clim3:with-area (hpos vpos w 1)
-	       (clim3:paint-translucent black opacity)))
-    ;; Paint the bottom edge.
-    (loop for vpos downfrom (1- height)
-	  for hpos from 0
-	  for w downfrom width by 2
-	  repeat thickness
-	  do (clim3:with-area (hpos vpos w 1)
-	       (clim3:paint-translucent white opacity))))))
+  (let ((opacity (clim3-gadgets:sink-border-opacity clim3-gadgets:*theme*)))
+    (paint-edges zone (clim3-gadgets:sink-border-thickness clim3-gadgets:*theme*)
+		 (black opacity) (white opacity))))
 
 (defun clim3-gadgets:sink ()
   (make-instance 'clim3-gadgets:sink))

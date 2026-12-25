@@ -333,7 +333,7 @@
    #:client
    #:parent
    #:call-with-zone #:call-with-area #:call-with-position
-   #:call-with-pixels
+   #:call-with-pixels #:paints-pixels-p
    #:paint
    #:appearance
    #:paint-pixel
@@ -343,6 +343,7 @@
    #:paint-rectangle
    #:fill-path
    #:stroke-path
+   #:shade-path
    #:path-segments
    #:line-style-components
    #:+miter-limit+

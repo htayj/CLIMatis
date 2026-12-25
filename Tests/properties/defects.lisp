@@ -1918,3 +1918,24 @@
     (:suite :clim3.properties.pdf :function clim3-pdf::character-map)
   (lambda (indices characters &optional (digits 4))
     (call-original (if (= digits 2) '() indices) characters digits)))
+
+(define-planted-defect borders.edges-do-not-share-the-corners
+    (:suite :clim3.properties.borders :function clim3-gadgets::paint-edge-pixels)
+  (lambda (width height thickness upper-left lower-right)
+    (clim3:with-area (0 1 width (- height 1))
+      (call-original width (- height 1) thickness upper-left lower-right))))
+
+(define-planted-defect pdf.edges-are-lit-from-below
+    (:suite :clim3.properties.pdf :function clim3-gadgets::fill-edges)
+  (lambda (width height thickness upper-left lower-right)
+    (call-original width height thickness lower-right upper-left)))
+
+(define-planted-defect pdf.shading-has-the-wrong-direction
+    (:suite :clim3.properties.pdf :function clim3-pdf::shading-name)
+  (lambda (port coordinates colors)
+    (call-original port coordinates (reverse colors))))
+
+(define-planted-defect pdf.bars-are-painted-pixel-by-pixel
+    (:suite :clim3.properties.pdf :function clim3-gadgets-default::shade-bar)
+  (lambda (width height color raised-p vertical-p)
+    (clim3-gadgets-default::paint-bar-pixels width height color raised-p vertical-p)))

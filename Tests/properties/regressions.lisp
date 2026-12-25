@@ -1787,3 +1787,24 @@
 
 (define-regression pdf.late-fonts-are-waited-for.no-window
   pdf.late-fonts-are-waited-for nil 3/2)
+
+(define-regression borders.raised-edges-are-lit-from-the-upper-left.pin-1
+  borders.raised-edges-are-lit-from-the-upper-left t 3 12 9)
+
+(define-regression borders.raised-edges-are-lit-from-the-upper-left.thicker-than-the-zone
+  borders.raised-edges-are-lit-from-the-upper-left nil 8 5 20)
+
+(define-regression pdf.shaded-zones-look-the-same.raise
+  pdf.shaded-zones-look-the-same clim3-gadgets:raise 40 30 3)
+
+(define-regression pdf.shaded-zones-look-the-same.smaller-than-its-edges
+  pdf.shaded-zones-look-the-same clim3-gadgets:sink 3 2 3)
+
+(define-regression pdf.shaded-zones-look-the-same.vertical-bar
+  pdf.shaded-zones-look-the-same clim3-gadgets-default::vbar 13 60 3)
+
+(define-regression pdf.shaded-zones-look-the-same.horizontal-ditch
+  pdf.shaded-zones-look-the-same clim3-gadgets-default::hditch 60 13 3)
+
+(define-regression pdf.shaded-zones-are-short.long-bar
+  pdf.shaded-zones-are-short clim3-gadgets-default::vbar 13 200 1)

@@ -57,6 +57,39 @@
            painted
            #xffffff)))))
 
+(defun edge-inks (column row width height thickness)
+  "Which edges of a border cover a pixel, in the order in which they are painted:
+0 for the left and the upper edge, and 1 for the others."
+  (flet ((edge-p (distance along length)
+           (and (< distance thickness) (<= distance along (- length distance 1)))))
+    (let ((right (- width column 1)) (bottom (- height row 1)))
+      (append (when (edge-p column row height) '(0))
+              (when (edge-p right row height) '(1))
+              (when (edge-p row column width) '(0))
+              (when (edge-p bottom column width) '(1))))))
+
+(defproperty borders.raised-edges-are-lit-from-the-upper-left
+    ((raised-p (gen-boolean)) (thickness (gen-integer-in 0 8))
+     (width (gen-window-size)) (height (gen-window-size)))
+    (:suite :clim3.properties.borders)
+  (let ((clim3-gadgets:*theme*
+          (make-instance 'clim3-gadgets-default::theme
+                         :raise-border-opacity 1/4 :sink-border-opacity 1/4
+                         :raise-border-thickness thickness
+                         :sink-border-thickness thickness))
+        (background (clim3:opaque (zone-color 3)))
+        (inks (list clim3:+white+ clim3:+black+)))
+    (setf (clim3:depth background) 1000)
+    (check-pixels
+     (clim3:pile* (if raised-p (clim3-gadgets:raise) (clim3-gadgets:sink)) background)
+     width height
+     (lambda (column row)
+       (let ((pixel (reference-pixel (zone-color 3))))
+         (dolist (edge (edge-inks column row width height thickness) pixel)
+           (setf pixel (reference-blend pixel
+                                        (nth (if raised-p edge (- 1 edge)) inks)
+                                        1/4))))))))
+
 (defproperty borders.framed-content-gets-the-rest
     ((hsprawl (gen-sprawl))
      (vsprawl (gen-sprawl))
