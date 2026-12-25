@@ -36,6 +36,12 @@ Any argument after the required parameters (such as an optional or
 keyword argument) is acquired only if the action gives it as \code{?},
 and then its presentation type is \code{t}.
 
+\Defsymbol {?}
+
+Placeholder symbol in an action indicating an unsupplied argument to be
+acquired by the command loop (and in a gadget action list indicating
+where the new value is substituted).
+
 The command loop requests an action of type \code{command}.  It calls
 \code{accept} for each missing argument, with the type of the parameter.
 During acquisition, \code{clim3-ext:*input-context*} lists the requests
@@ -90,8 +96,10 @@ only view.
 
 \Defgeneric {current-view} {application}
 
-Return the current view of the application.  The default method returns
-\code{nil} for an application without a view.
+\Defgeneric {(setf current-view)} {view application}
+
+Return or set the current view of the application.  The default reader
+method returns \code{nil} for an application without a view.
 
 \Defclass {standard-application}
 
@@ -318,8 +326,11 @@ The command table in effect while acquiring an action or its arguments.
 
 \Defgeneric {command-enabled} {command-name application}
 
-Return \emph{false} if and only if the command has been disabled in
-the application.  This function can be used with \code{setf}.
+\Defgeneric {(setf command-enabled)} {enabled-p command-name application}
+
+Return or set whether \code{command-name} is enabled in
+\code{application}.  The reader returns \emph{false} if and only if
+the command has been disabled in the application.
 
 \Defgeneric {command-enabled-p} {application view command-name}
 

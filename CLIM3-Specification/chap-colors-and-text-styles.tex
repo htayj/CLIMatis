@@ -415,8 +415,7 @@ to that port, this function does nothing.
 This condition is signaled, by means of \code{signal}, by the event
 loop when the user asks for the window of a root zone to be
 closed.\mfigCloseRequested[-4cm]{}  If no handler transfers control, the zone
-is disconnected and the \code{abort} restart is invoked.  Currently,
-only the \code{:sdl} backend signals this condition.
+is disconnected and the \code{abort} restart is invoked.
 
 A handler can invoke the restart \code{continue}.  Then the zone stays
 connected.  If the window system has already closed the window, it is opened
@@ -427,9 +426,11 @@ event for some time, for instance because the application is in the
 debugger, the backend's driver thread closes the window at once.  The
 condition is then signaled when the event loop resumes.
 
-\Defgeneric {zone} {close-requested}
+\Defgeneric {zone} {condition}
 
-Return the root zone of the window.
+Return the root zone of the window for a \code{close-requested} condition,
+or the parent zone whose children have changed places for a
+\code{missing-key} warning (\seechap{chap-update}).
 
 \Defgeneric {port} {close-requested}
 
@@ -528,15 +529,16 @@ again, but not otherwise.
 
 \Defgeneric {clipboard} {port \key selection}
 
-Return the contents of the selection, which is \code{:clipboard} (the
-default) or \code{:primary}.  The second value is \code{:text} if they
-are a string, \code{:object} if they are some other object, and
-\code{nil} if there are none.  This function can be used with
-\code{setf}; storing \code{nil} clears the selection.  Other programs
-see the text that \code{princ} prints for the object (with null
-characters removed and UTF-16 surrogates replaced by \code{U+FFFD}).
-The object itself is returned as long as the display server has that
-text.
+\Defgeneric {(setf clipboard)} {object port \key selection}
+
+Return or set the contents of the selection, which is \code{:clipboard}
+(the default) or \code{:primary}.  When reading, the second value is
+\code{:text} if the contents are a string, \code{:object} if they are
+some other object, and \code{nil} if there are none.  Storing
+\code{nil} clears the selection.  Other programs see the text that
+\code{princ} prints for the object (with null characters removed and
+UTF-16 surrogates replaced by \code{U+FFFD}).  The object itself is
+returned as long as the display server has that text.
 
 \Defun {clipboard-text} {port \key (selection :clipboard)}
 

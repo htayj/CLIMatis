@@ -180,7 +180,7 @@ units in one unit of \code{zone} \seesec{sec-scale-of-a-zone}.
 
 \Defgeneric {clim3-ext:accepts-press-p} {zone event}
 
-Predict whether the zone accepts a button press.\mfigFocusCaptureGestures[-2.4cm]{}
+Predict whether the zone accepts a button press.\mfigFocusCaptureGestures[-3.5cm]{}
 The default method returns \code{nil}.  Both \code{clickable} and
 \code{focusable} specialize it.  A method must have no side effects.
 It can use the button, modifiers and click count, but not the position.
@@ -328,9 +328,11 @@ afterwards.
 
 \Defun {focused-zone} {root}
 
-Return the zone that has the focus in the window with the root zone
-\code{root}, or \code{nil}.  This function can be used with
-\code{setf} (setting it to \code{nil} clears focus).
+\Defun {(setf focused-zone)} {zone root}
+
+Return or set the zone that has the focus in the window with the root
+zone \code{root}, or \code{nil}.  Setting it to \code{nil} clears the
+focus.
 
 \Defgeneric {focus-gained} {zone}
 
@@ -546,9 +548,10 @@ not handled by \code{clickable}.
 
 \Defgeneric {clim3-ext:attentive-p} {zone}
 
-Return \emph{true} if a \code{clickable} zone currently handles
-\code{button-press-event}.  This generic function can be used with
-\code{setf}.
+\Defgeneric {(setf clim3-ext:attentive-p)} {attentive-p zone}
+
+Return or set whether a \code{clickable} zone currently handles
+\code{button-press-event}.
 
 \Defgeneric {attention} {zone}
 
