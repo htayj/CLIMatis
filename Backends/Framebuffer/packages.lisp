@@ -8,7 +8,7 @@
 		#:*exact-hstart* #:*exact-vstart* #:*exact-hend* #:*exact-vend*
 		#:call-with-clipped-area #:with-entire-array
 		#:layout-visible-zones #:connected-port
-		#:edge #:rows-painted-p #:call-with-pixel-area #:with-root #:covering-units
+		#:edge #:painted-rows #:call-with-pixel-area #:with-root #:covering-units
 		#:scale-place #:unit-position #:count-work
 		#:counters-nodes-built #:counters-nodes-compared
 		#:counters-zones-painted #:counters-masks-painted

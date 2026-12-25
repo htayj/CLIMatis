@@ -326,6 +326,60 @@ EXPECTED-DAMAGE is :EVERYTHING, :NOTHING or NIL."
              (apply-damage-operation entry root operation)
              (setf shown (check-damage entry shown)))))))))
 
+;;; Damage that is a single row of pixels, at every place in a text with several
+;;; lines, before and after the text gets another width or scale
+
+(define-generator gen-mixed-item () #'consp
+  (tuple (gen-mixed-text) (gen-text-style) (gen-integer-in 0 5) (gen-boolean)))
+
+(defun check-single-rows (entry)
+  (let* ((zone (clim3-framebuffer:zone entry))
+         (clim3:*port* (clim3-framebuffer:port entry))
+         (expected (complete-repaint entry))
+         (width (array-dimension expected 1)))
+    (dotimes (row (array-dimension expected 0))
+      (let ((pixels (make-array (array-dimensions expected)
+                                :element-type '(unsigned-byte 32)
+                                :initial-element +poison+)))
+        (clim3-framebuffer::paint-area zone pixels (list 0 row width (1+ row)) #xffffff)
+        (dotimes (other-row (array-dimension expected 0))
+          (dotimes (column width)
+            (holds (= (aref pixels other-row column)
+                      (if (= other-row row) (aref expected row column) +poison+))
+                   "with row ~D damaged, at row ~D, column ~D" row other-row column)))))))
+
+(defproperty damage.single-rows-of-a-paragraph
+    ((items (list (gen-mixed-item) :max-length 5))
+     (align (gen-member :left :center :right)) (line-spacing (gen-integer-in 0 3))
+     (steps (list (tuple (gen-integer-in 1 90) (apply #'gen-member *damage-scales*))
+                  :min-length 1 :max-length 4)))
+    (:suite :clim3.properties.damage)
+  (flet ((make-root ()
+           (clim3:wrap
+            (clim3:paragraph
+             (loop for (text style color newline-p) in items
+                   collect (list (format nil "~A~:[~;~%~]" text newline-p)
+                                 :style (aref *text-styles* style)
+                                 :color (aref *zone-colors* color)))
+             :style (aref *text-styles* 0)
+             :align align :line-spacing line-spacing)))
+         (show (entry width scale)
+           (clim3-framebuffer:change-window-scale entry scale)
+           (set-test-entry-size entry width 40)
+           (check-damage entry (copy-pixels entry))))
+    (with-test-fonts ()
+      (call-with-damage-window
+       (make-root) 1 1 1
+       (lambda (entry)
+         (loop for (width scale) in steps
+               do (let ((shown (show entry width scale)))
+                    (check-single-rows entry)
+                    (call-with-damage-window
+                     (make-root) 1 1 1
+                     (lambda (new-entry)
+                       (holds (null (first-difference
+                                     shown (show new-entry width scale)))))))))))))
+
 ;;; Overlapping, hidden and thin zones
 
 (defproperty damage.overlaps-and-thin-zones

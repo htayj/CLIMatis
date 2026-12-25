@@ -82,6 +82,7 @@
    (:file "displays")
    (:file "update")
    (:file "damage")
+   (:file "limits")
    (:file "connection")
    (:file "defects")
    (:file "regressions")
