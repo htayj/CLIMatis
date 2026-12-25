@@ -47,7 +47,7 @@
 
 (defmethod (setf clim3:ink) :after (new-ink (zone clim3:monochrome))
   (declare (ignore new-ink))
-  (clim3-ext:note-changed zone))
+  (clim3-zone::mark-changed zone))
 
 (defmethod clim3-ext:changes-noted-p ((zone clim3:monochrome))
   (and (call-next-method)
@@ -80,4 +80,4 @@
 
 (defmethod (setf clim3-ext:layers) :after (new-layers (window clim3:window))
   (declare (ignore new-layers))
-  (clim3-ext:note-changed window))
+  (clim3-zone::mark-changed window))

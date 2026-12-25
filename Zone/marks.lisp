@@ -89,6 +89,11 @@
 ;;; necessary.
 (defgeneric clim3-ext:note-changed (zone))
 
+;;; Have the next update look at ZONE.  This is for changes that the
+;;; appearance of ZONE tells, so that nothing is painted when it is the same.
+(defun mark-changed (zone)
+  (mark zone +new-zone+))
+
 (defmethod clim3-ext:note-changed ((zone clim3-ext:update-mixin))
   (incf (revision zone))
   (mark zone +new-zone+)

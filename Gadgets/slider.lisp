@@ -120,7 +120,7 @@
 (defmethod (setf value) :before (new-value (slider slider))
   (check-slider-value slider new-value)
   (unless (eql new-value (value slider))
-    (clim3-ext:note-changed (track slider))))
+    (clim3-zone::mark-changed (track slider))))
 
 ;;; If the client sets the value while the user is dragging, then that is
 ;;; the value from before the drag from now on.  A client that only repeats
