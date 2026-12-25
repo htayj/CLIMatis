@@ -338,6 +338,10 @@
   ;; Maps a character with the combining characters after it to a list of
   ;; glyphs.
   (clusters (make-hash-table :test #'equal :synchronized t))
+  ;; Maps a string to an instance of GLYPH-RUN, and the number of characters
+  ;; that these strings have.
+  (runs (make-hash-table :test #'equal :synchronized t))
+  (run-characters 0 :type fixnum)
   ;; A list of the relative ascent and the relative descent, or NIL.
   (extent nil))
 
@@ -709,14 +713,6 @@
 		     font string)
     positions))
 
-(defun text-width (font string)
-  (let ((width 0))
-    (map-over-glyphs (lambda (glyph origin pen)
-		       (declare (ignore glyph origin))
-		       (setf width pen))
-		     font string)
-    width))
-
 (defun text-prefix-length (font string width)
   (let ((count 0))
     (map-over-glyphs (lambda (glyph origin pen)
@@ -727,11 +723,81 @@
 		     font string)
     count))
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Strings that are used again.
+;;;
+;;; The same string is usually measured and then painted many times.  A font
+;;; remembers where the glyphs are, and nothing in a run is modified.
+
+(defstruct (glyph-run (:copier nil) (:conc-name run-))
+  ;; The masks that have any ink, and the positions of their upper-left
+  ;; corners relative to the initial pen position and to the baseline.
+  (masks #() :type simple-vector)
+  (lefts #() :type simple-vector)
+  (tops #() :type simple-vector)
+  ;; The final pen position.
+  (width 0)
+  ;; What INK-EXTENTS returned, as a list.
+  (extents '(0 0 0 0)))
+
+(defun mask-of-doubles (mask)
+  (if (typep mask '(simple-array double-float (* *)))
+      mask
+      (let ((result (make-array (array-dimensions mask)
+				:element-type 'double-float)))
+	(dotimes (i (array-total-size mask) result)
+	  (setf (row-major-aref result i)
+		(coerce (row-major-aref mask i) 'double-float))))))
+
+(defun make-run (font string)
+  (let ((masks '()) (lefts '()) (tops '()) (width 0))
+    (map-over-glyphs
+     (lambda (glyph origin pen)
+       (let ((mask (glyph-mask glyph)))
+	 (unless (zerop (array-total-size mask))
+	   (push (mask-of-doubles mask) masks)
+	   (push (+ origin (glyph-x-offset glyph)) lefts)
+	   (push (glyph-y-offset glyph) tops)))
+       (setf width pen))
+     font string)
+    (flet ((to-vector (list)
+	     (coerce (nreverse list) 'simple-vector)))
+      (make-glyph-run :masks (to-vector masks)
+		      :lefts (to-vector lefts)
+		      :tops (to-vector tops)
+		      :width width
+		      :extents (multiple-value-list
+				(ink-extents font string))))))
+
+;;; When the strings with a run have more characters than this, all of the runs
+;;; of the font are forgotten.  A large window shows less than a third of it.
+(defparameter *maximum-run-characters* (expt 2 18))
+
+(defun glyph-run (font string)
+  (let* ((known (known-characters font))
+	 (table (known-runs known)))
+    (declare (type known-characters known))
+    (or (gethash string table)
+	(let ((run (make-run font string)))
+	  (when (> (incf (known-run-characters known) (length string))
+		   *maximum-run-characters*)
+	    (clrhash table)
+	    (setf (known-run-characters known) (length string)))
+	  ;; The client can modify STRING.
+	  (setf (gethash (copy-seq string) table) run)))))
+
+(defun text-width (font string)
+  (run-width (glyph-run font string)))
+
 ;;; Return the left, right, top, and bottom edge of the smallest
 ;;; rectangle that contains every pixel that painting STRING modifies.
 ;;; The positions are relative to the initial pen position and to the
 ;;; baseline.  All four are 0 if there are no such pixels.
 (defun text-ink-extents (font string)
+  (values-list (run-extents (glyph-run font string))))
+
+(defun ink-extents (font string)
   (let ((left nil) (right nil) (top nil) (bottom nil))
     (map-over-glyphs
      (lambda (glyph origin pen)
