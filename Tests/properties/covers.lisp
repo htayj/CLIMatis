@@ -39,6 +39,8 @@
   (frequency (5 (tuple :opaque (gen-integer-in 0 5)))
              (2 (tuple :translucent (gen-integer-in 0 5) (gen-integer-in 0 4)))
              (2 (tuple :ink (gen-integer-in 0 5)))
+             (2 (tuple :image (gen-integer-in 0 9) (gen-integer-in 0 9)
+                       (gen-integer-in 0 5) (gen-member 2 4 4)))
              (1 (tuple :half (gen-integer-in 0 5)))))
 
 (define-generator gen-covering-content () #'covering-content-p
@@ -172,7 +174,7 @@
                      (if (= row-count 1) 1 (1+ row-count))))))))))
 
 (defparameter *classes-that-can-cover*
-  '(clim3:opaque clim3:translucent clim3:lighten clim3:darken
+  '(clim3:opaque clim3:translucent clim3:lighten clim3:darken clim3:image
     clim3-gadgets::text-background))
 
 (defproperty cover.classes-of-the-library ((index (gen-natural)))
@@ -185,3 +187,26 @@
                            class (sb-mop:class-precedence-list class)))
                (and (member (class-name class) *classes-that-can-cover*) t))
            "~S" class)))
+
+;;; An image that is updated covers what the new one does.
+(defproperty cover.updated-images
+    ((images (list (tuple (gen-integer-in 1 9) (gen-integer-in 1 9)
+                          (gen-integer-in 0 5) (gen-integer-in 0 4))
+                   :min-length 2 :max-length 5)))
+    (:suite :clim3.properties.cover)
+  (with-zone-registry ()
+    (flet ((build (image)
+             (clim3:pile* (clim3:brick 9 9 (build-zone (cons :image image)))
+                          (clim3:opaque (aref *zone-colors* 5)))))
+      (let ((holder (clim3:wrap (build (first images)))))
+        (call-with-damage-window
+         holder 9 9 1
+         (lambda (entry)
+           (clim3-framebuffer:update-entry entry)
+           (dolist (image (rest images))
+             (clim3:update holder (build image))
+             (clim3-framebuffer:update-entry entry)
+             (let ((area '(0 0 9 9)))
+               (holds (equalp (pixels-of-area entry area)
+                              (let ((clim3-framebuffer:*hidden-zones-painted-p* t))
+                                (pixels-of-area entry area))))))))))))

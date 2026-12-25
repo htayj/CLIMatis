@@ -2198,3 +2198,21 @@
                                              (- 1 (rational alpha)))))))
                   position)))
       (logior (channel r 16) (channel g 8) (channel b 0)))))
+
+(define-planted-defect cover.images-with-holes-cover
+    (:suite :clim3.properties.cover :function clim3-color:solid-image-p)
+  (constantly t))
+
+(define-planted-defect cover.images-cover-a-larger-zone
+    (:suite :clim3.properties.cover :method (clim3-ext:covers-p (clim3:image)))
+  #'clim3-graphics::solid-p)
+
+(define-planted-defect cover.updated-images-give-the-old-answer
+    (:suite :clim3.properties.cover :method (clim3-ext:covers-p (clim3:image)))
+  ;; This form is evaluated for each call.
+  (let ((answers (load-time-value (make-hash-table :test #'eq :weakness :key))))
+    (lambda (zone)
+      (multiple-value-bind (answer known-p) (gethash zone answers)
+        (if known-p
+            answer
+            (setf (gethash zone answers) (call-original zone)))))))

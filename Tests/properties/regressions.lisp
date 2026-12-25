@@ -1991,3 +1991,15 @@
 (define-regression runs.blended-like-the-formula.ties
   runs.blended-like-the-formula
   2048 4096 0)
+
+(define-regression cover.equals-painting-everything.image-with-holes
+  cover.equals-painting-everything
+  (:empty) ((0 0 9 9 (:image 9 9 1 2))) ((0 0 8 8)) 10 10 1)
+
+(define-regression cover.equals-painting-everything.image-in-a-larger-zone
+  cover.equals-painting-everything
+  (:empty) ((0 0 9 9 (:image 4 4 1 4))) ((0 0 8 8)) 10 10 1)
+
+(define-regression cover.updated-images.solid-and-then-not
+  cover.updated-images
+  ((9 9 1 4) (9 9 1 2)))
