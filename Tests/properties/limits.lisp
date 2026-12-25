@@ -52,3 +52,55 @@
            (if (evenp i)
                (holds (zerop (getf work :texts-painted)) "~S" work)
                (holds (<= 1 (getf work :texts-painted) 2) "~S" work))))))))
+
+;;; One change in a window with many zones
+
+(defun crowd (count)
+  "COUNT small zones, each with a color inside."
+  (loop for i below count
+        collect (clim3:border 1 (clim3:wrap (clim3:brick 6 4 (color-tile i 6 4))))))
+
+(defparameter *crowd-places*
+  (list (list :vbox #'clim3:vbox)
+        (list :flow (lambda (zones) (clim3:flow zones :hspacing 1 :vspacing 1)))
+        (list :vtree (lambda (zones)
+                       (let ((tree (clim3:vtree)))
+                         (loop for zone in zones
+                               for i from 0
+                               do (clim3:insert-zone tree zone i))
+                         tree)))))
+
+(defun work-of-one-change (place count index change)
+  "What the update after one change does, and what the next one does."
+  (let* ((zones (crowd count))
+         (holder (clim3:child (elt zones (mod index count))))
+         (results '()))
+    (call-with-damage-window
+     (clim3:wrap (funcall (second (assoc place *crowd-places*)) zones)) 900 (* 10 count) 1
+     (lambda (entry)
+       (dotimes (i 3)
+         (clim3-framebuffer:update-entry entry))
+       (ecase change
+         (:child (setf (clim3:child holder) (clim3:brick 6 4 (color-tile 5 6 4))))
+         (:look (clim3-ext:note-changed holder)))
+       (push (work-of-an-update entry) results)
+       (push (work-of-an-update entry) results)))
+    (nreverse results)))
+
+(defproperty limits.one-change-costs-the-same-among-many
+    ((place (apply #'gen-member (mapcar #'first *crowd-places*)))
+     (index (gen-natural))
+     (change (gen-member :child :look)))
+    (:suite :clim3.properties.limits :cost :heavy)
+  (destructuring-bind ((few few-after) (many many-after))
+      (loop for count in '(20 400)
+            collect (work-of-one-change place count index change))
+    (loop for name in '(:nodes-built :nodes-compared)
+          do (holds (<= (getf many name) (+ 12 (getf few name)))
+                    "~S ~S ~S" name few many))
+    ;; The next update asks nobody whom it knows.
+    (loop for after in (list few-after many-after)
+          for work in (list few many)
+          do (holds (<= (getf after :zones-examined) (getf work :nodes-built))
+                    "~S ~S" work after)
+             (holds (zerop (getf after :layouts)) "~S" after))))

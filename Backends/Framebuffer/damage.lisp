@@ -207,6 +207,7 @@
 ;;; Most nodes already have the right answer.  They are not written to,
 ;;; because the garbage collector looks at everything that was modified.
 (defun find-zones-to-ask (skeleton)
+  (count-work counters-zones-examined)
   (let ((zone (skeleton-zone skeleton))
 	(asked-children '()))
     (multiple-value-bind (noted-p connected-p)

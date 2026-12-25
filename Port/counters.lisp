@@ -13,6 +13,8 @@
   ;; Nodes of skeletons that were made, and pairs that were compared.
   (nodes-built 0 :type fixnum)
   (nodes-compared 0 :type fixnum)
+  ;; Zones for which it was found out whether their marks can be believed.
+  (zones-examined 0 :type fixnum)
   (zones-painted 0 :type fixnum)
   ;; Calls of PAINT-TEXT, whether or not the text was visible.
   (texts-painted 0 :type fixnum)
@@ -21,13 +23,14 @@
   (pixels-filled 0 :type fixnum))
 
 (defparameter *counter-names*
-  '(:layouts :nodes-built :nodes-compared :zones-painted :texts-painted
+  '(:layouts :nodes-built :nodes-compared :zones-examined :zones-painted :texts-painted
     :masks-painted :pixels-filled))
 
 (defun counter-values (counters)
   (list (counters-layouts counters)
 	(counters-nodes-built counters)
 	(counters-nodes-compared counters)
+	(counters-zones-examined counters)
 	(counters-zones-painted counters)
 	(counters-texts-painted counters)
 	(counters-masks-painted counters)
