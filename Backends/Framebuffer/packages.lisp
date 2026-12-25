@@ -11,6 +11,7 @@
 		#:edge #:painted-rows #:call-with-pixel-area #:with-root #:covering-units
 		#:scale-place #:unit-position #:count-work
 		#:counters-layouts #:counters-nodes-built #:counters-nodes-compared
+		#:counters-zones-examined
 		#:counters-zones-painted #:counters-masks-painted
 		#:counters-pixels-filled)
   (:import-from #:clim3-zone
