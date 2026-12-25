@@ -701,7 +701,7 @@ is less than one pixel.
 \section{Coordinate system and clipping region}
 
 The following macros can be used in a method on
-\code{clim3-ext:paint}.\mfigClipStack[-2.5cm]{}  The positions are integers relative to the
+\code{clim3-ext:paint}.\mfigClipStack[-4.5cm]{}  The positions are integers relative to the
 current origin.
 
 \Defmacro {with-zone} {zone \body body}
@@ -749,6 +749,13 @@ method that computes each pixel separately.
 Call \code{function} with the two dimensions in pixels.  On a clipping
 port the area is clipped and the function is not called if it is invisible.
 \code{with-pixels} expands into a call to this generic function.
+
+\Defgeneric {clim3-ext:paints-pixels-p} {port}
+
+Return false if the port preserves shapes instead of converting them to
+pixels.  In that case use paths and \code{clim3-ext:shade-path} rather
+than computing individual pixels.  The default method returns true and
+the PDF method returns false.
 
 \section{Paint functions}
 \label{sec-ports-paint-functions}
@@ -856,6 +863,17 @@ Backend generic function for \code{paint-image}; \code{pixels} is a
 \Defgeneric {clim3-ext:fill-path} {port path ink \key rule}
 
 \Defgeneric {clim3-ext:stroke-path} {port path ink line-style}
+
+\Defgeneric {clim3-ext:shade-path} {port path start-hpos start-vpos \newline
+  end-hpos end-vpos colors}
+
+Fill the path with a linear gradient.  Give the endpoints in units
+relative to the current origin.  The list \code{colors} contains at
+least two opaque colors, equally spaced along the segment including
+its endpoints.  Each point takes the interpolated color of the nearest
+point on the segment.  Beyond the ends the endpoint colors continue.
+Only ports for which \code{clim3-ext:paints-pixels-p} returns false
+provide a method.
 
 \section{Support for ports}
 
@@ -1214,6 +1232,7 @@ Return the underlying TrueType glyph, or \code{nil} if there is none.
 
 Return the displacement to the right and down, respectively, in pixels.
 
+\filbreak
 \Defun {clim3-truetype:shifted-glyph} {glyph-instance hshift vshift}
 
 Return a copy displaced a further \code{hshift} pixels to the right
@@ -1254,8 +1273,17 @@ Return the substitute font, glyph index, and outline, respectively.
 The system \texttt{clim3-pdf}, which \texttt{climatis} does not load,
 contains a port that prints zones to a PDF file.  Paths and TrueType text
 remain paths and text, so that a reader can enlarge, search, and copy them.
-The TrueType fonts are contained in the file.  For TrueType text the
-port embeds substitute glyphs and boxes for missing characters in
+Raised and sunken edges use paths.  The default scrollbars use gradients.
+
+For each TrueType font, the file embeds the glyphs used on the pages,
+their components and the missing-character glyph.  Other glyphs are
+empty so that indices do not change.  The subset retains only the tables
+\code{cvt}, \code{fpgm}, \code{glyf}, \code{head}, \code{hhea},
+\code{hmtx}, \code{loca}, \code{maxp} and \code{prep} when present.
+The font name begins with six uppercase letters determined by the
+subset and a plus sign.  The same subset always gets the same prefix.
+
+The port embeds substitute glyphs and boxes for missing characters in
 Type~3 fonts.  Their Unicode mappings let a reader search for and
 copy the characters even when only boxes are visible.  Camfer text
 is painted as pixels.  The port waits for Fontconfig before printing.

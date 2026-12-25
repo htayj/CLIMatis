@@ -810,9 +810,9 @@
 
 \newcommand{\mfigRaiseSink}[1][-2.6cm]{%
 \marginfig[#1]{\texttt{raise} vs.\ \texttt{sink} Bevel Bands}{%
-  Both are very-elastic atomic zones that call \texttt{paint-translucent}
-  with white and black edge bands whose thickness and opacity come from
-  \texttt{clim3-gadgets:*theme*} at paint time.}{%
+  Both paint translucent white and black bands, as paths on a PDF port.
+  Thickness and opacity come from \texttt{clim3-gadgets:*theme*}
+  at paint time.}{%
 \begin{tikzpicture}[scale=0.95]
   \begin{scope}[shift={(0, 0)}]
     \fill[clBlue!35] (0,0) rectangle (2.15, 1.20);
@@ -1766,12 +1766,12 @@
 }}
 
 \newcommand{\mfigPaintPrimitives}[1][0pt]{%
-\marginfig[#1]{Paint Primitives (All Take \texttt{ink}) \& Clipping}{%
+\marginfig[#1]{Paint Primitives \& Clipping}{%
   \texttt{paint-text} puts initial pen at $x = 0$ and the one-unit baseline row at
   $y = \textrm{ascent}$. Backend primitives are \texttt{paint-rectangle},
   \texttt{fill-path}, \texttt{stroke-path}, \texttt{paint-mask},
   \texttt{paint-image} (\texttt{\#xAARRGGBB} u32), \texttt{paint-text}, and
-  \texttt{paint-pixel}.}{%
+  \texttt{paint-pixel}. The PDF port also provides \texttt{shade-path}.}{%
 \begin{tikzpicture}[scale=0.93]
   % Left: paint-text metrics
   \begin{scope}[shift={(0.0, 0.65)}]
