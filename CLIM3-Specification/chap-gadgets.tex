@@ -96,6 +96,10 @@ The color behind text that the user can only select and copy.
 The color of a prompt, and the color that marks something that the user has to
 correct.
 
+\Definitarg {:object-color}
+
+The background color of text that stands for an object.
+
 \Definitarg {:selection-color}
 
 The color behind what is selected, or behind what a click would act on.
@@ -118,6 +122,10 @@ check boxes and radio boxes.
 \Defgeneric {clim3-gadgets:prompt-color} {theme}
 
 \Defgeneric {clim3-gadgets:error-color} {theme}
+
+\Defgeneric {clim3-gadgets:object-color} {theme}
+
+\Defgeneric {(setf clim3-gadgets:object-color)} {color theme}
 
 \Defgeneric {clim3-gadgets:selection-color} {theme}
 
@@ -518,15 +526,43 @@ missing.
 These functions can be used with \code{setf}.  The wrong range follows the
 characters when the text is modified, until it is set again.
 
+\Definitarg {:on-selection-change}
+
+\Defgeneric {clim3-gadgets:on-selection-change} {control}
+
+\Defgeneric {(setf clim3-gadgets:on-selection-change)} {action control}
+
+The action to perform when the user moves the caret or changes the
+selection.  Its value argument is the caret index.  The default is
+\code{nil}.
+
+\Defgeneric {clim3-gadgets:selection-changed} {control}
+
+Called once if a user operation leaves the caret or selection in a
+different position, even if the change results from editing the text.
+The comparison takes place after \code{value-changed} returns and before
+\code{activated}.  The method on \code{text-control} performs the action.
+Changes made directly by the client do not cause a call.
+
+\Defun {clim3-gadgets:caret-index} {control}
+
+Return the number of characters before the caret.
+
+\Defun {clim3-gadgets:selection-range} {control}
+
+Return a \code{cons} of the start and end indices of the selection,
+or \code{nil} if nothing is selected.
+
 \Defun {clim3-gadgets:selected-text} {control}
 
-Return the selected text, or \code{nil} if there is none.
+Return the selected string, or \code{nil} if there is none.
 
 \Defclass {clim3-gadgets:text-field}
 
 \Defun {clim3-gadgets:text-field} {\key (value "") prompt (columns 20)
   hidden-p \newline (editable-p t) (enabled-p t) text-style wrong-range
-  \newline (edit-table *text-field-table*) on-change on-activate}
+  \newline (edit-table *text-field-table*) on-change on-activate
+  \newline on-selection-change}
 
 A text field shows one line.  Its natural width is that of \code{columns}
 characters.  While it has the focus, the text is scrolled so that the caret is
@@ -563,7 +599,8 @@ zones.
 
 \Defun {clim3-gadgets:text-editor} {\key (value "") prompt (columns 40)
   (rows 10) \newline (editable-p t) (enabled-p t) text-style wrong-range
-  \newline (edit-table *text-editor-table*) on-change}
+  \newline (edit-table *text-editor-table*) on-change
+  \newline on-selection-change}
 
 A text editor shows several lines in a scroller.  Its natural size is that of
 \code{rows} lines of \code{columns} characters.  Lines are not divided.  When
@@ -595,7 +632,8 @@ A press moves the caret, and a drag selects.  A double click selects a word, a
 triple click the entire line, and dragging after that extends the selection by
 words or lines.  While the pointer is outside, the text scrolls.  The gesture
 \code{:extend-selection}, which is a press of button 1 with the shift key,
-moves the end of the selection.
+moves the end of the selection.  If the text changes while the button
+is held, the anchor of the drag follows the characters.
 
 With the shift key, a keystroke that moves the caret extends the selection,
 unless the keystroke with the shift key is bound itself.  After the command
@@ -606,6 +644,38 @@ gestures \code{:copy}, \code{:cut}, and \code{:paste} use the clipboard of the
 port.  The kill ring is separate from it.  Pasting an empty text does nothing.
 
 The selection is paler while the control does not have the focus.
+
+\subsection{Objects in a text}
+
+Part of the text can stand for an object.  Its background is the
+\code{object-color} of the theme.  Editing inside that part makes it
+ordinary text until the edit is undone \seesec{sec-edit-extents}.
+Setting the value to a different string removes all the objects.  An
+update that leaves the text alone preserves them.
+
+Copying, cutting or killing the entire text of an object preserves the
+object for pasting or yanking.  Other programs get only the string.
+A hidden field treats its contents as ordinary text and takes only the
+string when pasting or yanking.
+
+\Defun {clim3-gadgets:insert-object} {control object \newline
+  \key (type (ptype-of object)) range}
+
+Replace the text in \code{range}, a \code{cons} of start and end indices,
+with the text of \code{object} as written by \code{present-to-string}
+for \code{type}.  If \code{range} is \code{nil}, replace the selection
+or insert at the caret if nothing is selected.  Clear the selection
+and return \code{object}.  The user can undo the change.  As with
+\code{(setf value)}, no action is performed.  Signal an error if the
+field is hidden or if the text is empty or consists only of newlines.
+
+\Defun {clim3-gadgets:text-elements} {control}
+
+Return a vector for \code{make-input-buffer}.  Each character is one
+element, except that each object's text is replaced by a single
+\code{buffer-object} with its label.  The second value is a vector of
+the starting indices of these elements in the string, followed by the
+length of the string.
 
 \subsection{Caret and composed text}
 

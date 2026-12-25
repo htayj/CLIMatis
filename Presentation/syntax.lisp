@@ -13,7 +13,7 @@
      (clim3:unparse (clim3:ptype-of object) object stream view))
     (string
      (let ((*always-quote-p* t))
-       (write-token object stream)))
+       (clim3:write-token object stream)))
     (t
      (let ((*print-circle* t))
        (prin1 object stream)))))
@@ -183,7 +183,7 @@
 (defvar *plain-strings-p* t)
 
 (defun read-string-text (buffer)
-  (multiple-value-bind (token quoted-p) (read-text buffer)
+  (multiple-value-bind (token quoted-p) (clim3:read-text-token buffer)
     (unless (or quoted-p *plain-strings-p*)
       (fail buffer (token-start buffer) nil))
     token))
@@ -194,7 +194,7 @@
 
 (defmethod clim3:unparse ((type clim3:string-type) object stream view)
   (declare (ignore view))
-  (write-token object stream))
+  (clim3:write-token object stream))
 
 (defmethod clim3:parse ((type clim3:path-type) buffer view)
   (declare (ignore view))
@@ -204,7 +204,7 @@
 
 (defmethod clim3:unparse ((type clim3:path-type) object stream view)
   (declare (ignore view))
-  (write-token (namestring object) stream))
+  (clim3:write-token (namestring object) stream))
 
 ;;; A character looks as it does in a program, for example #\a or
 ;;; #\Space, and a character on its own is enough if that is clear.
@@ -238,7 +238,7 @@
 ;;; CANDIDATES is as for COMPLETE-NAMES.  Read a token and return the
 ;;; object that has it as its name.  A name with the same case is
 ;;; preferred.  READER is the function that reads the token.
-(defun parse-name (candidates buffer &optional (reader #'read-text))
+(defun parse-name (candidates buffer &optional (reader #'clim3:read-text-token))
   (let* ((token (funcall reader buffer))
 	 (entry (or (assoc token candidates :test #'string=)
 		    (assoc token candidates :test #'string-equal))))
@@ -258,7 +258,7 @@
 
 (defmethod clim3:unparse ((type clim3:member-type) object stream view)
   (declare (ignore view))
-  (write-token (choice-name type object) stream))
+  (clim3:write-token (choice-name type object) stream))
 
 (defmethod clim3:completions ((type clim3:member-type) buffer view)
   (declare (ignore view))
@@ -299,16 +299,16 @@
 ;;; elements.  The user can leave out the parentheses.
 
 (defun parse-elements (type buffer view)
-  (let ((parenthesis-p (skip-character buffer #\()))
-    (skip-whitespace buffer)
-    (if (and parenthesis-p (skip-character buffer #\)))
+  (let ((parenthesis-p (clim3:skip-character buffer #\()))
+    (clim3:skip-whitespace buffer)
+    (if (and parenthesis-p (clim3:skip-character buffer #\)))
 	'()
 	(loop collect (nth-value 0 (clim3:parse type buffer view))
 	      do (when parenthesis-p
-		   (skip-whitespace buffer))
-	      while (or (skip-character buffer #\,)
+		   (clim3:skip-whitespace buffer))
+	      while (or (clim3:skip-character buffer #\,)
 			(cond ((not parenthesis-p) nil)
-			      ((skip-character buffer #\)) nil)
+			      ((clim3:skip-character buffer #\)) nil)
 			      ((at-end-p buffer)
 			       (fail-at-end buffer (end buffer)))
 			      (t

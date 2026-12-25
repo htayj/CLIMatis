@@ -82,6 +82,7 @@ processor.
 | `edit`     | the editing core equals a model that is a string and two indices        |
 | `fields`   | text fields against a model, operated by keys, the pointer, the clipboard, text events and updates |
 | `editors`  | the same for text editors, and which zones stay when lines change       |
+| `text-objects` | parts of a text that stand for objects, against a model, and what the client is told about the selection |
 | `transcript` | an output stream makes the lines, characters and pixels of a model    |
 | `buffers`  | what the compositor has is not written to, and the last pixels win, against a model |
 | `paragraph` | lines, pixels and positions of wrapped text against a naive breaker     |

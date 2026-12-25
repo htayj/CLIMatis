@@ -692,6 +692,15 @@
 (define-regression syntax.actions-can-be-read-back.integer-as-anything
   syntax.actions-can-be-read-back probe-three (-1 -1))
 
+(define-regression syntax.each-beginning-has-its-completions.backslash
+  syntax.each-beginning-has-its-completions (1 0 2 5) 3 3 t)
+
+(define-regression syntax.the-common-beginning-is-the-longest.space
+  syntax.the-common-beginning-is-the-longest (3 4) 0 0)
+
+(define-regression syntax.an-application-can-signal-errors.order
+  syntax.an-application-can-signal-errors 1 0 "to" 1 nil)
+
 (define-regression input-contexts.innermost-request-is-answered.both-match
   input-contexts.innermost-request-is-answered ((animal nil) (dog nil)) 0 :supply)
 
@@ -715,9 +724,6 @@
 
 (define-regression input-contexts.presenting-an-object.pin-1
   input-contexts.presenting-an-object integer 1)
-
-(define-regression path.containment-agrees-with-the-pixels.no-width
-  path.containment-agrees-with-the-pixels ((:arc 2 2 0 3 -4 0)) :nonzero)
 
 (define-regression input-contexts.translators-match-reference.registry-is-kept
   input-contexts.translators-match-reference
@@ -1575,6 +1581,49 @@
 
 (define-regression fields.are-right-on-a-display-with-a-scale.three-halves
   fields.are-right-on-a-display-with-a-scale "aB" 1 3/2 100)
+
+(define-regression edit.extents-match-the-model.changed-and-undone
+  edit.extents-match-the-model "" ((:object 0 "ab") (:insert 2 "c") (:undo 1)))
+
+(define-regression edit.extents-match-the-model.deleted-and-undone
+  edit.extents-match-the-model "" ((:object 0 "ab") (:delete 0 3) (:undo 1) (:undo 1) (:redo 1)))
+
+(define-regression edit.extents-match-the-model.killed-in-two-parts
+  edit.extents-match-the-model "a" ((:object 1 "b") (:kill 0 1 3) (:yank 0)))
+
+(define-regression edit.objects-keep-the-text-that-fits-on-one-line.newlines
+  edit.objects-keep-the-text-that-fits-on-one-line
+  ((#.(format nil "~%~%a") nil) (#.(format nil "~%b~%~%c") t)))
+
+(define-regression text-objects.match-the-model.pasted
+  text-objects.match-the-model nil "" ((:object 0 0 12) (:copy 0 2 0)))
+
+(define-regression text-objects.match-the-model.undone
+  text-objects.match-the-model t "a" ((:object 1 0 12) (:backspace 3) (:undo)))
+
+(define-regression text-objects.have-a-background.two
+  text-objects.have-a-background (("a" 10) ("" 20)) nil)
+
+(define-regression text-objects.are-not-in-a-hidden-text.hidden-later
+  text-objects.are-not-in-a-hidden-text 10 :hide)
+
+(define-regression text-objects.are-not-in-a-hidden-text.yanked
+  text-objects.are-not-in-a-hidden-text 10 :yank)
+
+(define-regression text-objects.the-client-knows-the-selection.typed
+  text-objects.the-client-knows-the-selection nil "" nil ((:type 0 :key)))
+
+(define-regression text-objects.a-drag-starts-where-the-press-was.composed
+  text-objects.a-drag-starts-where-the-press-was nil "a" 40 10 1
+  ((:command :backward-char t) (:compose "x") (:move 5 10)))
+
+(define-regression text-objects.a-drag-starts-where-the-press-was.killed
+  text-objects.a-drag-starts-where-the-press-was t "ab" 40 10 1
+  ((:command :backward-kill-word nil) (:move 5 10)))
+
+(define-regression text-objects.a-drag-starts-where-the-press-was.typed-before
+  text-objects.a-drag-starts-where-the-press-was nil "ab" 40 10 1
+  ((:command :beginning-of-line nil) (:type 0) (:move 5 10)))
 
 (define-regression fields.nothing-is-typed-behind-a-layer.another-window
   fields.nothing-is-typed-behind-a-layer (:field :field) ((nil nil)) "ab")

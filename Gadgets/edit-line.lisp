@@ -62,6 +62,8 @@
   ;; A list of the first column and the column after the last one of the
   ;; selection, or NIL.
   selection
+  ;; Such a list for each part that stands for an object.
+  objects
   selection-opacity
   ;; True if the end of the line is selected.
   end-selected-p
@@ -182,6 +184,7 @@
 	   (control-text-style control)
 	   (selection-color *theme*)
 	   (error-color *theme*)
+	   (object-color *theme*)
 	   (caret-color control)
 	   (line-look control zone))))
 
@@ -199,6 +202,12 @@
 	   (paint-area (hpos vpos width height ink)
 	     (clim3:with-area (hpos vpos width height)
 	       (clim3:paint-rectangle ink))))
+      ;; There is some space between two objects.
+      (loop for (start end) in (look-objects look)
+	    do (paint-area (hpos start) *line-padding*
+			   (max 1 (- (hpos end) (hpos start) 1))
+			   (- height (* 2 *line-padding*))
+			   (object-color *theme*)))
       (destructuring-bind (&optional start end) (look-selection look)
 	(unless (null start)
 	  (paint-area (hpos start) 0

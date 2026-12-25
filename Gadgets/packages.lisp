@@ -27,10 +27,13 @@
    #:choice #:items #:radio-box #:check-box #:list-box
    #:slider
    #:field-color #:read-only-color #:prompt-color #:error-color
+   #:object-color
    #:text-control #:text-field #:text-editor
    #:editable-p #:prompt #:hidden-p #:wrong-range #:edit-table
    #:on-activate #:activated
-   #:selected-text
+   #:selected-text #:selection-range #:caret-index
+   #:on-selection-change #:selection-changed
+   #:insert-object #:text-elements
    #:*text-field-table* #:*text-editor-table*
    #:next-page #:previous-page
    ;; For the classes of a theme.
