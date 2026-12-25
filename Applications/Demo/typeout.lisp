@@ -131,7 +131,7 @@
   (clim3:vsnug
    (clim3:left
     (if (null (find-loan tool demo))
-	(clim3:present tool :type 'tool-type :view demo)
+	(clim3:present tool :type 'tool-on-the-shelf :view demo)
 	(clim3:border 3 (label (name tool) *label-style* *lent-color*))))))
 
 (defun fill-shelf (demo)
@@ -228,4 +228,4 @@
     (clim3:vbrick 12)
     (heading "On the shelf")
     (clim3:vbrick 6)
-    (clim3:sponge (shelf demo)))))
+    (clim3:sponge (clim3:vscroll (shelf demo))))))

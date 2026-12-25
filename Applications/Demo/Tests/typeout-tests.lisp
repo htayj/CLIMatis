@@ -28,6 +28,12 @@
 					   (clim3-demo-typeout::neighbour-of
 					    loan)))))))))
 
+(defun check-question (type)
+  (check (lambda (demo)
+	   (declare (ignore demo))
+	   (is (typep (clim3:input-context-type (first clim3-ext:*input-context*))
+		      type)))))
+
 (defun check-message (string)
   (check (lambda (demo)
 	   (is (equal string (first (clim3-demo-typeout::events demo)))))))
@@ -65,6 +71,7 @@
      (:key #\l)
      ,(click-object 'clim3-demo-typeout::tool 'clim3-demo-typeout::name "axe")
      ,(check-edges t nil)
+     ,(check-question 'clim3-demo-typeout::any-neighbour)
      (:key #\Esc)
      ,(check-edges nil nil)
      ,(check-loans '("lawn mower" "Gwen") '("router" "Finn") '("ladder" "Cleo")
@@ -126,3 +133,24 @@
      ,(check-edges nil t)
      (:key #\Space)
      ,(check-edges nil nil))))
+
+;;; In a low window, the last tool can still be reached while a question is asked.
+(test typeout.small-window
+  (run-script
+   'clim3-demo-typeout:typeout
+   `((:resize 420 320)
+     (:key #\l)
+     ,(check-edges t nil)
+     ,(check (lambda (demo)
+	       (declare (ignore demo))
+	       (clim3:scroll-into-view
+		(find (find "hammer" clim3-demo-typeout::*tools*
+			    :key #'clim3-demo-typeout::name :test #'equal)
+		      (shown-instances 'clim3:presentation) :key #'clim3:gem))))
+     (:snapshot "small-window")
+     ,(click-object 'clim3-demo-typeout::tool 'clim3-demo-typeout::name "hammer")
+     ,(check-question 'clim3-demo-typeout::any-neighbour)
+     ,@(type-events "Gw")
+     (:key #\Return)
+     ,(check-edges nil nil)
+     ,(check-message "Gwen has the hammer."))))
