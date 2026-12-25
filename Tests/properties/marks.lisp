@@ -84,6 +84,22 @@ In contrast to HOLDS-COMPLETE, the port goes on believing the marks, if it does.
                               '(0 0 0 0))
                        "~S" work))))))
 
+(defproperty marks.a-mark-without-a-difference-paints-nothing
+    ((color (gen-integer-in 0 5)) (depth (gen-integer-in 0 4)))
+    (:suite :clim3.properties.marks)
+  (let* ((tile (color-tile color)) (root tile))
+    (loop repeat depth do (setf root (clim3:border 1 root)))
+    (call-with-marks-window
+     (clim3:window (clim3:vbox* root (plain-page)))
+     (lambda (entry)
+       (clim3-framebuffer:update-entry entry)
+       (setf (clim3:depth tile) (clim3:depth tile))
+       (let ((work (work-of-an-update entry)))
+         (holds (plusp (getf work :nodes-built)) "~S" work)
+         (holds (zerop (getf work :zones-painted)) "~S" work)
+         (holds (zerop (getf work :pixels-filled)) "~S" work))
+       (holds-complete entry)))))
+
 (defproperty marks.only-marked-hierarchies-are-built ((descriptor (gen-update-zone)))
     (:suite :clim3.properties.marks)
   (let ((holder (clim3:wrap)) (*update-told* '()))
