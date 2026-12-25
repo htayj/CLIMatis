@@ -134,14 +134,17 @@
 	do (when (contains-zones-p value)
 	     (setf (slot-at new location) (clim3-ext:successor value)))))
 
-(defun commit-stand-in (old new)
+(defun commit-stand-in (flags old new)
   (setf (clim3:key old) (clim3:key new))
   (unless (eql (clim3:depth old) (clim3:depth new))
-    (setf (clim3:depth old) (clim3:depth new))))
+    (setf (clim3:depth old) (clim3:depth new)))
+  (when (logtest flags +places+)
+    (setf (clim3-ext:hpos old) (clim3:hpos new))
+    (setf (clim3-ext:vpos old) (clim3:vpos new))))
 
 (defun commit (work)
   (loop for (flags old . new) in work
 	do (cond ((logtest flags +held+) (copy-functions old new))
-		 ((logtest flags +stand-in+) (commit-stand-in old new))
+		 ((logtest flags +stand-in+) (commit-stand-in flags old new))
 		 ((logtest flags +new+) (commit-new flags new))
 		 (t (commit-pair flags old new)))))
