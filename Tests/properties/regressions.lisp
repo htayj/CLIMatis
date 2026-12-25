@@ -1984,3 +1984,75 @@
 
 (define-regression marks.nothing-is-kept.wrap
   marks.nothing-is-kept :wrap nil 100000)
+
+(define-regression marks.reviewed-programs-show-what-is-new.place-outside-the-window
+  marks.reviewed-programs-show-what-is-new :place-outside-the-window)
+
+(define-regression marks.reviewed-programs-show-what-is-new.method-for-integers
+  marks.reviewed-programs-show-what-is-new :method-for-integers)
+
+(define-regression marks.reviewed-programs-show-what-is-new.method-for-functions
+  marks.reviewed-programs-show-what-is-new :method-for-functions)
+
+(define-regression marks.reviewed-programs-show-what-is-new.ink
+  marks.reviewed-programs-show-what-is-new :ink)
+
+(define-regression marks.reviewed-programs-show-what-is-new.scale-factor
+  marks.reviewed-programs-show-what-is-new :scale-factor)
+
+(define-regression marks.reviewed-programs-show-what-is-new.color
+  marks.reviewed-programs-show-what-is-new :color)
+
+(define-regression marks.reviewed-programs-show-what-is-new.pixels
+  marks.reviewed-programs-show-what-is-new :pixels)
+
+(define-regression marks.reviewed-programs-show-what-is-new.baseline-in-a-tree
+  marks.reviewed-programs-show-what-is-new :baseline-in-a-tree)
+
+(define-regression marks.reviewed-programs-show-what-is-new.baseline-in-a-scroller
+  marks.reviewed-programs-show-what-is-new :baseline-in-a-scroller)
+
+(define-regression marks.reviewed-programs-show-what-is-new.root-without-marks
+  marks.reviewed-programs-show-what-is-new :root-without-marks)
+
+(define-regression marks.reviewed-programs-show-what-is-new.theme-changed-by-a-layout
+  marks.reviewed-programs-show-what-is-new :theme-changed-by-a-layout)
+
+(define-regression marks.reviewed-programs-show-what-is-new.theme-changed-by-painting
+  marks.reviewed-programs-show-what-is-new :theme-changed-by-painting)
+
+(define-regression marks.reviewed-programs-show-what-is-new.theme-reinitialized
+  marks.reviewed-programs-show-what-is-new :theme-reinitialized)
+
+(define-regression marks.reviewed-programs-show-what-is-new.theme-of-another-class
+  marks.reviewed-programs-show-what-is-new :theme-of-another-class)
+
+(define-regression marks.reviewed-programs-show-what-is-new.another-function
+  marks.reviewed-programs-show-what-is-new :another-function)
+
+(define-regression marks.reviewed-programs-show-what-is-new.class-without-marks
+  marks.reviewed-programs-show-what-is-new :class-without-marks)
+
+(define-regression marks.reviewed-programs-show-what-is-new.layers-in-another-order
+  marks.reviewed-programs-show-what-is-new :layers-in-another-order)
+
+(define-regression marks.reviewed-programs-show-what-is-new.opacities
+  marks.reviewed-programs-show-what-is-new :opacities)
+
+(define-regression marks.reviewed-programs-show-what-is-new.pixels-of-an-image
+  marks.reviewed-programs-show-what-is-new :pixels-of-an-image)
+
+(define-regression marks.reviewed-programs-show-what-is-new.pixels-of-a-tile
+  marks.reviewed-programs-show-what-is-new :pixels-of-a-tile)
+
+(define-regression marks.reviewed-programs-show-what-is-new.path-of-a-figure
+  marks.reviewed-programs-show-what-is-new :path-of-a-figure)
+
+(define-regression marks.reviewed-programs-show-what-is-new.default-style-of-a-text
+  marks.reviewed-programs-show-what-is-new :default-style-of-a-text)
+
+(define-regression marks.reviewed-programs-show-what-is-new.default-style-of-a-paragraph
+  marks.reviewed-programs-show-what-is-new :default-style-of-a-paragraph)
+
+(define-regression marks.reviewed-programs-show-what-is-new.default-style-in-a-box
+  marks.reviewed-programs-show-what-is-new :default-style-in-a-box)

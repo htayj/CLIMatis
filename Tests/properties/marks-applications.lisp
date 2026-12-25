@@ -1,0 +1,550 @@
+(cl:in-package #:clim3-properties)
+
+;;; Applications that declare nothing and make their classes as they like. Which
+;;; functions there are to override is not listed here, but read from the code: every
+;;; generic function that a method for the display calls, however indirectly.
+
+(defun method-code (method)
+  (let ((function (sb-mop:method-function method)))
+    (or (and (typep function 'sb-pcl::%method-function)
+             (sb-pcl::%method-function-fast-function function))
+        function)))
+
+(defun called-names (function)
+  (let* ((code (sb-kernel:fun-code-header (sb-kernel:%fun-fun function)))
+         (constants (loop for index from sb-vm:code-constants-offset
+                            below (sb-kernel:code-header-words code)
+                          collect (sb-kernel:code-header-ref code index)))
+         (linked (loop for index in (sb-c:unpack-code-fixup-locs
+                                     (sb-vm::%code-fixups code))
+                       collect (sb-vm::linkage-addr->name index :index))))
+    (loop for object in (append constants linked)
+          for name = (if (sb-kernel:fdefn-p object) (sb-kernel:fdefn-name object) object)
+          when (and (or (and name (symbolp name))
+                        (typep name '(cons (eql setf) (cons symbol null))))
+                    (fboundp name))
+            collect name)))
+
+(defun library-name-p (name)
+  (let ((package (symbol-package (if (consp name) (second name) name))))
+    (and package
+         (not (eq package (find-package '#:clim3-properties)))
+         (alexandria:starts-with-subseq "CLIM3" (package-name package)))))
+
+(defparameter *not-for-applications*
+  '(clim3-zone::marks clim3-zone::first-listed clim3-zone::next-listed
+    clim3-zone::previous-listed clim3-ext:parent clim3-ext:client
+    clim3-ext:note-changed clim3-ext:changes-noted-p)
+  "The marks themselves, and what tells the port where a zone is.")
+
+(defun find-overridable-functions ()
+  "The names of all generic functions of the library that are called for the display."
+  (let ((seen (make-hash-table :test #'equal)) (result '())
+        (waiting (list 'clim3-ext:paint 'clim3-ext:appearance)))
+    (dolist (function (append clim3-zone::*display-functions*
+                              clim3-zone::*child-functions*))
+      (pushnew (sb-mop:generic-function-name function) waiting :test #'equal))
+    (loop until (null waiting)
+          do (let ((name (pop waiting)))
+               (unless (or (gethash name seen) (not (library-name-p name))
+                           (macro-function (if (consp name) (second name) name)))
+                 (setf (gethash name seen) t)
+                 (let ((function (fdefinition name)))
+                   (cond ((typep function 'generic-function)
+                          (unless (member (if (consp name) (second name) name)
+                                          *not-for-applications*)
+                            (push name result))
+                          (dolist (method (sb-mop:generic-function-methods function))
+                            (setf waiting (append (called-names (method-code method))
+                                                  waiting))))
+                         (t
+                          (setf waiting (append (called-names function) waiting))))))))
+    (sort result #'string< :key #'prin1-to-string)))
+
+(defvar *overridable-functions* nil)
+
+(defun overridable-functions ()
+  (or *overridable-functions*
+      (setf *overridable-functions* (find-overridable-functions))))
+
+(defun overridable-places (class)
+  "Elements (NAME . POSITION), for the arguments that have a method for CLASS."
+  (loop with precedence-list = (remove (find-class 't)
+                                       (sb-mop:class-precedence-list class))
+        for name in (overridable-functions)
+        append (loop with function = (fdefinition name)
+                     with count = (length (sb-mop:generic-function-argument-precedence-order
+                                           function))
+                     for position below count
+                     when (some (lambda (method)
+                                  (member (nth position
+                                               (sb-mop:method-specializers method))
+                                          precedence-list))
+                                (sb-mop:generic-function-methods function))
+                       collect (cons name position))))
+
+;;; What an application answers instead
+
+(defun outside-p () (oddp *outside*))
+
+(defun other-value (value)
+  "VALUE, or something else of the same type if the outside says so."
+  (if (not (outside-p))
+      value
+      (typecase value
+        (boolean (not value))
+        ((real 0 1) (- 1 value))
+        (integer (+ value 5))
+        (clim3:color clim3:+blue+)
+        ((cons clim3:zone) (rest value))
+        ((array (unsigned-byte 32) (* *))
+         (let ((copy (alexandria:copy-array value)))
+           (dotimes (index (array-total-size copy) copy)
+             (setf (row-major-aref copy index)
+                   (logxor #xffffff (row-major-aref copy index))))))
+        (clim3-text:text-style (clim3:make-text-style :sans :bold 20))
+        (string (reverse value))
+        (function (constantly (clim3:rectangle-path 0 0 5 5)))
+        (t value))))
+
+(defvar *application-classes* (make-hash-table :test #'equal))
+
+(defun parameter-names (function)
+  (loop for index below (length (sb-mop:generic-function-argument-precedence-order
+                                 function))
+        collect (alexandria:format-symbol '#:clim3-properties "ARGUMENT-~D" index)))
+
+(defun application-class (base name position typed-p)
+  "A subclass of BASE with a method of its own on the function NAME. If TYPED-P is
+true, the method is also specialized to the other arguments."
+  (alexandria:ensure-gethash
+   (list base name position typed-p) *application-classes*
+   (let* ((class-name (gensym (format nil "~A-WITH-~A-" (class-name base) name)))
+          (parameters (parameter-names (fdefinition name)))
+          (zone (nth position parameters))
+          (function-p (member name '(clim3-ext:map-over-children
+                                     clim3-ext:map-over-children-top-to-bottom
+                                     clim3-ext:map-over-children-bottom-to-top)))
+          (lambda-list
+            (append (loop for parameter in parameters
+                          for index from 0
+                          collect (cond ((= index position) (list parameter class-name))
+                                        ((not typed-p) parameter)
+                                        (function-p (list parameter 'function))
+                                        ((and (consp name) (zerop index))
+                                         (list parameter 'real))
+                                        (t parameter)))
+                    '(&rest others))))
+     (declare (ignorable others))
+     (flet ((lambda-list-for (function)
+              (if (intersection lambda-list-keywords
+                                (sb-mop:generic-function-lambda-list function))
+                  lambda-list
+                  (butlast lambda-list 2))))
+       (eval `(progn
+                (defclass ,class-name (,(class-name base)) ())
+                (defmethod ,name :around ,(lambda-list-for (fdefinition name))
+                  ,@(when (member '&rest (lambda-list-for (fdefinition name)))
+                      '((declare (ignore others))))
+                  ,(cond (function-p
+                          `(let ((skipped-p (not (outside-p))))
+                             (call-next-method
+                              (lambda (child)
+                                (if skipped-p
+                                    (funcall ,(first parameters) child)
+                                    (setf skipped-p t)))
+                              ,zone)))
+                         ((consp name)
+                          `(multiple-value-prog1 (call-next-method)
+                             (when (and (outside-p) (typep ,zone 'clim3:standard-zone))
+                               (setf (clim3-ext:hpos ,zone) 4))))
+                         (t
+                          `(other-value (call-next-method))))))))
+     (find-class class-name))))
+
+;;; What an application makes its classes from
+
+(defun two-tiles (&optional (color 1))
+  (clim3:vbox* (color-tile color 20 9) (color-tile (+ color 1) 20 9)))
+
+(defun pixel-square (size color)
+  (make-array (list size size) :element-type '(unsigned-byte 32) :initial-element color))
+
+(defparameter *application-specimens*
+  (list
+   (list :opaque (lambda () (clim3:opaque clim3:+red+)))
+   (list :translucent (lambda () (clim3:translucent clim3:+red+ 1/2)))
+   (list :masked (lambda ()
+                   (clim3:masked clim3:+red+
+                                 (make-array '(9 9) :element-type 'double-float
+                                                    :initial-element 0.5d0))))
+   (list :image (lambda () (clim3:image (pixel-square 9 #xff205080))))
+   (list :figure (lambda ()
+                   (clim3:figure (lambda (width height)
+                                   (clim3:rectangle-path 0 0 (/ width 2) height))
+                                 :ink clim3:+red+)))
+   (list :text (lambda () (clim3-gadgets:text "Text")))
+   (list :paragraph (lambda () (clim3:paragraph "Some words")))
+   (list :wrap (lambda () (clim3:wrap (two-tiles))))
+   (list :pile (lambda () (clim3:pile* (color-tile 1 9 9) (color-tile 2 20 20))))
+   (list :vbox #'two-tiles)
+   (list :border (lambda () (clim3:border 2 (two-tiles))))
+   (list :scaled (lambda () (clim3:scaled 1 (two-tiles))))
+   (list :scroll (lambda () (clim3:brick 20 9 (clim3:vscroll (two-tiles)))))
+   (list :outline (lambda () (clim3:brick 20 9 (clim3-gadgets:outline :thickness 2))))
+   (list :button (lambda () (clim3-gadgets:button (color-tile 1) (constantly nil))))
+   (list :color (lambda () (clim3:make-color 1 0 1/2))
+         (lambda (color) (clim3:brick 20 9 (clim3:opaque color))))
+   (list :tile (lambda () (clim3:tile (pixel-square 4 #xff00ff00)))
+         (lambda (tile) (clim3:brick 20 9 (clim3:opaque tile)))))
+  "A name, a function that makes something of the library, and one that shows it.")
+
+(defun application-zone (name choice typed-p)
+  "Something of the library as an instance of a class that overrides one function, in a
+zone, and the name of the function."
+  (destructuring-bind (maker &optional (shower #'identity))
+      (rest (assoc name *application-specimens*))
+    (let* ((object (funcall maker))
+           (places (overridable-places (class-of object)))
+           (place (nth (mod choice (length places)) places)))
+      (change-class object (application-class (class-of object) (car place) (cdr place)
+                                              typed-p))
+      (values (funcall shower object) (car place)))))
+
+(defparameter *application-places*
+  (list (list :wrap #'clim3:wrap)
+        (list :vbox (lambda (zone) (clim3:vbox* zone (color-tile 0))))
+        (list :bboard #'clim3:bboard*)
+        (list :hsnug #'clim3:hsnug)
+        (list :scroll #'clim3:vscroll)
+        (list :tree (lambda (zone)
+                      (let ((tree (clim3:vtree)))
+                        (clim3:insert-zone tree zone 0)
+                        tree)))
+        (list :on-a-baseline (lambda (zone)
+                               (clim3:bboard* (clim3:at 0 25 zone :valign :baseline))))
+        (list :on-a-baseline-in-a-tree
+              (lambda (zone)
+                (let ((tree (clim3:vtree)))
+                  (clim3:insert-zone tree (clim3:at 0 25 zone :valign :baseline) 0)
+                  tree)))
+        (list :on-a-baseline-in-a-scroller
+              (lambda (zone) (clim3:vscroll (clim3:at 0 0 zone :valign :baseline))))
+        (list :outside-the-window
+              (lambda (zone)
+                (let ((place (clim3:brick 20 20 zone)))
+                  (setf (clim3:hpos place) 1000)
+                  (clim3:bboard* place))))))
+
+(defun shown-and-complete (root changes)
+  "What a window with ROOT shows after CHANGES, and after a complete update. If the
+application makes an update impossible, return NIL."
+  (handler-case
+      (call-with-marks-window
+       (clim3:wrap root)
+       (lambda (entry)
+         (dolist (change changes)
+           (funcall change entry)
+           (clim3-framebuffer:update-entry entry))
+         (let ((shown (copy-pixels entry)))
+           (list shown (complete-pixels entry)))))
+    (error () nil)))
+
+(defproperty marks.applications-can-override-anything
+    ((specimen (apply #'gen-member (mapcar #'first *application-specimens*)))
+     (choice (gen-integer-in 0 9999))
+     (typed-p (gen-boolean))
+     (place (apply #'gen-member (mapcar #'first *application-places*)))
+     (outside (list (gen-integer-in 0 3) :min-length 1 :max-length 3)))
+    (:suite :clim3.properties.marks)
+  "An application need not know that there are marks."
+  (let ((*outside* 0))
+    (multiple-value-bind (zone function) (application-zone specimen choice typed-p)
+      (let ((results (shown-and-complete
+                      (funcall (second (assoc place *application-places*)) zone)
+                      (loop for value in outside
+                            collect (let ((value value))
+                                      (lambda (entry)
+                                        (declare (ignore entry))
+                                        (setf *outside* value)))))))
+        (classify (if results :shown :impossible))
+        (when results
+          (holds (equalp (first results) (second results))
+                 "~S overrides ~S" specimen function))))))
+
+;;; Programs that once showed something old. Each function returns a zone and a list of
+;;; changes, which are functions of the zone entry.
+
+(defvar *reviewed-programs* '())
+
+(defmacro define-reviewed-program (name &body body)
+  `(progn (setf *reviewed-programs* (remove ,name *reviewed-programs* :key #'first))
+          (push (list ,name (lambda () ,@body)) *reviewed-programs*)
+          ,name))
+
+(defmacro change (&body body)
+  `(lambda (entry) (declare (ignorable entry)) ,@body))
+
+(defun set-outside (value)
+  (change (setf *outside* value)))
+
+(defclass computes-its-place (clim3:opaque) ())
+(defmethod clim3:hpos ((zone computes-its-place)) *outside*)
+
+(define-reviewed-program :place-outside-the-window
+  (setf *outside* 1000)
+  (values (clim3:bboard* (make-instance 'computes-its-place
+                                        :color clim3:+red+
+                                        :hsprawl (clim3-sprawl:sprawl 20 20 20)
+                                        :vsprawl (clim3-sprawl:sprawl 20 20 20)))
+          (list (set-outside 0))))
+
+(defclass hears-of-integers (clim3:wrap) ())
+(defmethod (setf clim3-ext:width) :after ((width integer) (zone hears-of-integers))
+  (setf (clim3-ext:hpos zone) *outside*))
+
+(define-reviewed-program :method-for-integers
+  (values (clim3:bboard* (make-instance 'hears-of-integers :child (color-tile 1 10 10)))
+          (list (set-outside 15))))
+
+(defclass maps-functions (clim3:pile) ())
+(defmethod clim3-ext:map-over-children ((function function) (zone maps-functions))
+  (funcall function (nth *outside* (clim3:children zone))))
+(defmethod clim3-ext:map-over-children-top-to-bottom
+    ((function function) (zone maps-functions))
+  (clim3-ext:map-over-children function zone))
+(defmethod clim3-ext:map-over-children-bottom-to-top
+    ((function function) (zone maps-functions))
+  (clim3-ext:map-over-children function zone))
+
+(define-reviewed-program :method-for-functions
+  (values (clim3:brick 20 20 (make-instance 'maps-functions
+                                            :children (list (clim3:opaque clim3:+red+)
+                                                            (clim3:opaque clim3:+blue+))))
+          (list (set-outside 1))))
+
+(defclass chooses-its-ink (clim3:opaque) ())
+(defmethod clim3:ink ((zone chooses-its-ink))
+  (if (zerop *outside*) clim3:+red+ clim3:+blue+))
+
+(define-reviewed-program :ink
+  (values (clim3:brick 20 20 (make-instance 'chooses-its-ink :color clim3:+red+))
+          (list (set-outside 1))))
+
+(defclass chooses-its-factor (clim3:scaled) ())
+(defmethod clim3:scale-factor ((zone chooses-its-factor))
+  (if (zerop *outside*) 1 2))
+
+(define-reviewed-program :scale-factor
+  (values (clim3:brick 40 20
+                       (make-instance 'chooses-its-factor
+                                      :scale-factor 1
+                                      :child (clim3:hbox* (color-tile 0 10 10)
+                                                          (color-tile 1 10 10))))
+          (list (set-outside 1))))
+
+(defclass changing-color (clim3:color) ())
+(defmethod clim3:red ((color changing-color)) (if (zerop *outside*) 1 0))
+
+(define-reviewed-program :color
+  (values (clim3:brick 20 20 (clim3:opaque (make-instance 'changing-color
+                                                          :red 1 :green 0 :blue 0)))
+          (list (set-outside 1))))
+
+(defclass chooses-its-pixels (clim3:image) ())
+(defmethod clim3:pixels ((zone chooses-its-pixels))
+  (if (zerop *outside*) (load-time-value (pixel-square 10 #xffff0000))
+      (load-time-value (pixel-square 10 #xff0000ff))))
+
+(define-reviewed-program :pixels
+  (values (make-instance 'chooses-its-pixels :pixels (pixel-square 10 #xffff0000))
+          (list (set-outside 1))))
+
+(defclass chooses-its-baseline (clim3:wrap) ())
+(defmethod clim3-ext:baseline ((zone chooses-its-baseline)) *outside*)
+
+(defun box-on-a-baseline (vpos)
+  (clim3:at 0 vpos (make-instance 'chooses-its-baseline
+                                  :child (clim3:vbox* (color-tile 1 20 30)
+                                                      (color-tile 2 20 30)))
+            :valign :baseline))
+
+(define-reviewed-program :baseline-in-a-tree
+  (setf *outside* 5)
+  (let ((tree (clim3:vtree)))
+    (clim3:insert-zone tree (box-on-a-baseline 25) 0)
+    (values tree (list (set-outside 15)))))
+
+(define-reviewed-program :baseline-in-a-scroller
+  (setf *outside* 5)
+  (values (clim3:vscroll (box-on-a-baseline 0)) (list (set-outside 25))))
+
+(defclass bare-zone (clim3:zone clim3-ext:parent-mixin clim3-ext:position-mixin
+                     clim3-ext:size-mixin clim3-ext:depth-mixin clim3-ext:sprawls-mixin
+                     clim3-ext:client-mixin)
+  ())
+
+(defclass bare-root (bare-zone clim3-ext:at-most-one-child-mixin
+                     clim3-ext:child-depth-insignificant-mixin)
+  ()
+  (:default-initargs :hsprawl (clim3-sprawl:sprawl 50 50 50)
+                     :vsprawl (clim3-sprawl:sprawl 50 50 50)))
+
+(defmethod clim3-ext:impose-child-layouts ((zone bare-root))
+  (let ((child (clim3:child zone)))
+    (setf (clim3-ext:hpos child) 0
+          (clim3-ext:vpos child) 0)
+    (clim3-ext:impose-size child (clim3:width zone) (clim3:height zone))))
+
+(define-reviewed-program :root-without-marks
+  (let ((child (clim3:opaque clim3:+red+)))
+    (values (make-instance 'bare-root :child child)
+            (list (change (setf (clim3:color child) clim3:+blue+)))
+            :root)))
+
+(defvar *trigger* nil)
+
+(defun change-the-theme ()
+  (when *trigger*
+    (setf *trigger* nil)
+    (setf (clim3-gadgets:outline-color clim3-gadgets:*theme*) clim3:+red+)))
+
+(defclass changes-theme-in-layout (clim3:wrap) ())
+(defmethod clim3-ext:impose-child-layouts :after ((zone changes-theme-in-layout))
+  (change-the-theme))
+
+(defun thick-outline ()
+  (clim3:brick 20 20 (clim3-gadgets:outline :thickness 3)))
+
+(define-reviewed-program :theme-changed-by-a-layout
+  (values (clim3:hbox* (make-instance 'changes-theme-in-layout :child (clim3:brick 10 10))
+                       (thick-outline))
+          (list (change (setf *trigger* t)))))
+
+(defclass changes-theme-in-paint (clim3:opaque) ())
+(defmethod clim3-ext:paint :after ((zone changes-theme-in-paint))
+  (change-the-theme))
+
+(define-reviewed-program :theme-changed-by-painting
+  (let ((zone (make-instance 'changes-theme-in-paint :color clim3:+blue+)))
+    (values (clim3:hbox* (thick-outline) (clim3:brick 20 20 zone))
+            (list (change (setf *trigger* t)
+                          (setf (clim3:color zone) clim3:+green+))))))
+
+(define-reviewed-program :theme-reinitialized
+  (values (thick-outline)
+          (list (change (reinitialize-instance clim3-gadgets:*theme*
+                                               :outline-color clim3:+red+)))))
+
+(defclass other-theme (clim3-gadgets-default::theme) ())
+(defmethod update-instance-for-different-class :after
+    (previous (current other-theme) &key)
+  (declare (ignore previous))
+  (setf (slot-value current 'clim3-gadgets::%outline-color) clim3:+red+))
+
+(define-reviewed-program :theme-of-another-class
+  (values (thick-outline)
+          (list (change (change-class clim3-gadgets:*theme* 'other-theme)))))
+
+(defclass calls-a-function (clim3:wrap)
+  ((%chooser :initarg :chooser :reader chooser)))
+(defmethod clim3-ext:appearance ((zone calls-a-function)) (funcall (chooser zone)))
+(defmethod clim3-ext:paint ((zone calls-a-function))
+  (clim3:paint-opaque (funcall (chooser zone))))
+(clim3-ext:declare-changes-noted '(calls-a-function))
+
+(define-reviewed-program :another-function
+  (let ((holder (clim3:wrap (make-instance 'calls-a-function
+                                           :chooser (constantly clim3:+red+)))))
+    (values (clim3:brick 20 20 holder)
+            (list (change (clim3:update holder
+                                        (make-instance 'calls-a-function
+                                                       :chooser (constantly clim3:+blue+))))))))
+
+(defclass bare-leaf (bare-zone clim3-ext:atomic-mixin) ()
+  (:default-initargs :hsprawl (clim3-sprawl:sprawl 10 10 10)
+                     :vsprawl (clim3-sprawl:sprawl 10 10 10)))
+(defmethod clim3-ext:paint ((zone bare-leaf)) (clim3:paint-opaque clim3:+blue+))
+
+(define-reviewed-program :class-without-marks
+  (let ((leaf (clim3:opaque clim3:+red+)))
+    (values (clim3:brick 20 20 leaf)
+            (list (change (setf (clim3:color leaf) clim3:+green+)
+                          (change-class leaf 'bare-leaf))))))
+
+(define-reviewed-program :layers-in-another-order
+  (let ((window (clim3:window (clim3:opaque clim3:+white+)))
+        (layers (loop repeat 2 collect (make-instance 'clim3-ext:layer))))
+    (loop for layer in layers
+          for color in (list clim3:+red+ clim3:+blue+)
+          do (clim3-ext:float-zone layer (clim3:brick 20 20 (clim3:opaque color))))
+    (values window
+            (list (change (dolist (layer layers) (clim3-ext:add-layer window layer)))
+                  (change (setf (clim3-ext:layers window)
+                                (reverse (clim3-ext:layers window)))))
+            :root)))
+
+(macrolet ((define-style-programs (&rest specifications)
+             `(progn
+                ,@(loop for (name form) in specifications
+                        collect `(define-reviewed-program ,name
+                                   (values ,form
+                                           (list (change
+                                                  (setf clim3:*default-text-style*
+                                                        (clim3:make-text-style
+                                                         :sans :bold 24))))))))))
+  (define-style-programs
+    (:default-style-of-a-text (clim3-gadgets:text "Hi"))
+    (:default-style-of-a-paragraph (clim3:paragraph "Hi you"))
+    (:default-style-in-a-box
+     (clim3:hbox* (clim3-gadgets:text "Hi") (color-tile 1)))))
+
+;;; Arrays belong to the application. It says when it has modified one.
+
+(define-reviewed-program :opacities
+  (let* ((opacities (make-array '(10 10) :element-type 'double-float
+                                         :initial-element 0d0))
+         (zone (clim3:masked clim3:+red+ opacities)))
+    (values (clim3:wrap zone)
+            (list (change (setf (aref opacities 3 4) 1d0))))))
+
+(define-reviewed-program :pixels-of-an-image
+  (let ((zone (clim3:image (pixel-square 10 #xffff0000))))
+    (values (clim3:wrap zone)
+            (list (change (setf (aref (clim3:pixels zone) 3 4) #xff0000ff)
+                          (clim3-ext:note-changed zone))))))
+
+(define-reviewed-program :pixels-of-a-tile
+  (let* ((tile (clim3:tile (pixel-square 4 #xffff0000)))
+         (zone (clim3:opaque tile)))
+    (values (clim3:brick 20 20 zone)
+            (list (change (setf (aref (clim3:pixels tile) 1 2) #xff0000ff)
+                          (clim3-ext:note-changed zone))))))
+
+(define-reviewed-program :path-of-a-figure
+  (let ((zone (clim3:figure (lambda (width height)
+                              (declare (ignore width height))
+                              (if (zerop *outside*)
+                                  (clim3:rectangle-path 0 0 10 10)
+                                  (clim3:rectangle-path 20 20 40 40)))
+                            :ink clim3:+red+)))
+    (values (clim3:brick 40 40 zone)
+            (list (change (setf *outside* 1)
+                          (clim3-ext:note-changed zone))))))
+
+(defproperty marks.reviewed-programs-show-what-is-new
+    ((name (apply #'gen-member (mapcar #'first *reviewed-programs*))))
+    (:suite :clim3.properties.marks)
+  (let ((*outside* 0)
+        (*trigger* nil)
+        (clim3:*default-text-style* clim3:*default-text-style*)
+        (clim3-gadgets:*theme* (make-instance 'clim3-gadgets-default::theme)))
+    (multiple-value-bind (zone changes root-p)
+        (funcall (second (assoc name *reviewed-programs*)))
+      (call-with-marks-window
+       (if root-p zone (clim3:wrap zone))
+       (lambda (entry)
+         (dolist (change changes)
+           (funcall change entry)
+           (clim3-framebuffer:update-entry entry))
+         (holds-complete entry))))))
