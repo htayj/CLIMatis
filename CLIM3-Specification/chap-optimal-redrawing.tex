@@ -75,11 +75,27 @@ in front of its child.  Closing a menu causes the port to repaint the
 pixels of its floating zones, including what was behind them.
 
 No zone paints outside its own pixels.  The port covers the damage with
-at most eight rectangles, which can include extra pixels.  It clears
-each rectangle and paints the hierarchy there from bottom to top,
-skipping zones outside the rectangle; zones such as \code{paragraph}
-can also use \code{clim3-port:painted-rows} to skip lines that do not
-overlap the damaged rows.  The rectangle does not change
-the clipping region seen by a zone.  Thus a zone thinner than a pixel
-gets the same pixel as in a complete painting.  The resulting array is
-the same as if the port had painted the whole window.
+at most eight rectangles, which can include extra pixels.  For each
+rectangle, the port paints the hierarchy from bottom to top, skipping
+zones outside the rectangle; it clears the rectangle first unless some
+zone covers all of it \seesec{sec-hidden-zones}.  Zones such as
+\code{paragraph} can also use \code{clim3-port:painted-rows} to skip
+lines that do not overlap the damaged rows.  The rectangle does not
+change the clipping region seen by a zone.  Thus a zone thinner than a
+pixel gets the same pixel as in a complete painting.  The resulting
+array is the same as if the port had painted the whole window.
+
+\section{Hidden zones}
+\label{sec-hidden-zones}
+
+The port does not paint what an opaque zone hides.  Before it paints the
+children of a zone, it looks for the topmost zone among them and their
+descendants that covers all the pixels that are to be painted there, and
+for which \code{clim3-ext:covers-p} returns true.  The children that
+would be painted before the one that is or contains that zone are
+skipped.  This includes zones that do not say what they look like.
+Several zones that only together hide something are not recognized.
+
+The port looks inside a zone only if that zone paints its children and
+nothing else.  The children of another zone are examined when that zone
+paints them.

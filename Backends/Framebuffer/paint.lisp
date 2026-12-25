@@ -8,13 +8,11 @@
 
 (deftype pixel-array () '(simple-array (unsigned-byte 32) (* *)))
 
-;;; Return the value of a pixel with the given components.
-(declaim (inline pack))
-(defun pack (r g b)
-  (declare (type unit r g b))
-  (logior (ash (round (* 255 r)) 16)
-	  (ash (round (* 255 g)) 8)
-	  (round (* 255 b))))
+;;; For each value of an 8-bit color channel, that value divided by 255.
+(declaim (type (simple-array double-float (256)) **components**))
+(sb-ext:defglobal **components**
+    (coerce (loop for value from 0 below 256 collect (/ value 255d0))
+	    '(simple-array double-float (256))))
 
 ;;; Return the value of a pixel with the value OLD after a color with
 ;;; the given components and the opacity ALPHA has been painted on it.
@@ -22,16 +20,20 @@
 (defun blend (old r g b alpha)
   (declare (type (unsigned-byte 32) old)
 	   (type unit r g b alpha))
-  (flet ((channel (new position)
-	   (declare (type unit new))
-	   (+ (* new alpha)
-	      (* (/ (ldb (byte 8 position) old) 255d0) (- 1d0 alpha)))))
-    (declare (inline channel))
-    (flet ((unit (x)
-	     (declare (type double-float x))
-	     (max 0d0 (min 1d0 x))))
-      (declare (inline unit))
-      (pack (unit (channel r 16)) (unit (channel g 8)) (unit (channel b 0))))))
+  (let ((rest (- 1d0 alpha)))
+    (declare (type unit rest))
+    (flet ((channel (new position)
+	     (declare (type unit new))
+	     ;; The sum can be greater than 1 by an error of the arithmetic,
+	     ;; which rounding removes.
+	     (let ((sum (+ (* new alpha)
+			   (* (aref **components** (ldb (byte 8 position) old))
+			      rest))))
+	       (ash (the (unsigned-byte 8)
+			 (round (* 255 (the (double-float 0d0 1.001d0) sum))))
+		    position))))
+      (declare (inline channel))
+      (logior (channel r 16) (channel g 8) (channel b 0)))))
 
 ;;; An opacity that is almost 0 or 1 is taken to be 0 or 1.
 (defparameter *invisible* 0.002d0)
@@ -285,40 +287,96 @@
 ;;; painting a window is spent here.  The function is inline so that the
 ;;; compiler generates code for each of the types of masks that the
 ;;; caller distinguishes.
-(declaim (inline mask-opacity))
-(defun mask-opacity (mask row column)
+(declaim (inline clamped-opacity mask-opacity))
+(defun clamped-opacity (value)
+  ;; VALUE can come from the client, and what is not a number is less than
+  ;; nothing.
+  (declare (optimize (safety 1)))
   ;; Where the strokes of a Camfer glyph overlap, the mask has values
   ;; greater than 1.
-  (max 0d0 (min 1d0 (coerce (aref mask row column) 'double-float))))
+  (let ((opacity (coerce value 'double-float)))
+    (cond ((>= opacity 1d0) 1d0)
+	  ((> opacity 0d0) opacity)
+	  (t 0d0))))
+
+(defun mask-opacity (mask row column)
+  (clamped-opacity (aref mask row column)))
+
+;;; Paint MASK with its upper-left corner at HPOS, VPOS, but only between the
+;;; other four positions.  TO-OPACITY returns the opacity for an element of
+;;; MASK.
+(declaim (inline paint-mask-part))
+(defun paint-mask-part (pa mask to-opacity hpos vpos hstart vstart hend vend
+			solid r g b opacity solid-limit invisible-limit)
+  (declare (type pixel-array pa)
+	   (type (unsigned-byte 32) solid)
+	   (type unit r g b opacity)
+	   (type double-float solid-limit invisible-limit)
+	   (type (signed-byte 32) hpos vpos hstart vstart hend vend))
+  (let ((hstart (max hstart hpos 0))
+	(vstart (max vstart vpos 0))
+	(hend (min hend (+ hpos (the (unsigned-byte 31) (array-dimension mask 1)))
+		   (the (unsigned-byte 31) (array-dimension pa 1))))
+	(vend (min vend (+ vpos (the (unsigned-byte 31) (array-dimension mask 0)))
+		   (the (unsigned-byte 31) (array-dimension pa 0)))))
+    (when (< hstart hend)
+      (loop with width of-type (unsigned-byte 31) = (- hend hstart)
+	    for vp of-type (signed-byte 33) from vstart below vend
+	    for index of-type alexandria:array-index
+	      = (array-row-major-index pa vp hstart)
+	    for mask-index of-type alexandria:array-index
+	      = (array-row-major-index mask (- vp vpos) (- hstart hpos))
+	    ;; Every index is inside its array, because of the limits above.
+	    do (locally (declare (optimize speed (safety 0)))
+		 (loop for i of-type (unsigned-byte 31) from 0 below width
+		       for alpha of-type unit
+			 = (* opacity
+			      (the unit
+				   (funcall to-opacity
+					    (row-major-aref
+					     mask (+ mask-index i)))))
+		       do (cond ((< alpha invisible-limit)
+				 nil)
+				((> alpha solid-limit)
+				 (setf (row-major-aref pa (+ index i)) solid))
+				(t
+				 (setf (row-major-aref pa (+ index i))
+				       (blend (row-major-aref pa (+ index i))
+					      r g b alpha))))))))))
 
 (declaim (inline paint-mask-pixels))
 (defun paint-mask-pixels (pa mask ink)
-  (declare (type pixel-array pa))
   (with-ink (r g b opacity) ink
-    (let* ((solid (clim3-color:ink-rgb ink))
-	   (solid-limit *solid*)
-	   (invisible-limit *invisible*)
-	   (hpos (edge *hpos*))
-	   (vpos (edge *vpos*))
-	   (hstart (max *hstart* *damage-hstart* hpos))
-	   (vstart (max *vstart* *damage-vstart* vpos))
-	   (hend (min *hend* *damage-hend* (+ hpos (array-dimension mask 1))))
-	   (vend (min *vend* *damage-vend* (+ vpos (array-dimension mask 0)))))
-      (declare (type (unsigned-byte 32) solid hstart vstart)
-	       (type double-float solid-limit invisible-limit)
-	       (type (signed-byte 32) hpos vpos hend vend))
-      (loop for vp of-type (signed-byte 33) from vstart below vend
-	    do (loop for hp of-type (signed-byte 33) from hstart below hend
-		     for alpha of-type unit
-		       = (* opacity
-			    (mask-opacity mask (- vp vpos) (- hp hpos)))
-		     do (cond ((< alpha invisible-limit)
-			       nil)
-			      ((> alpha solid-limit)
-			       (setf (aref pa vp hp) solid))
-			      (t
-			       (setf (aref pa vp hp)
-				     (blend (aref pa vp hp) r g b alpha)))))))))
+    (paint-mask-part pa mask #'clamped-opacity (edge *hpos*) (edge *vpos*)
+		     (max *hstart* *damage-hstart*)
+		     (max *vstart* *damage-vstart*)
+		     (min *hend* *damage-hend*)
+		     (min *vend* *damage-vend*)
+		     (clim3-color:ink-rgb ink) r g b opacity
+		     *solid* *invisible*)))
+
+;;; Paint those of MASKS that are between HSTART and HEND.  The positions in
+;;; LEFTS and TOPS are relative to HPOS, VPOS.  Return the number of masks that
+;;; were painted.
+(defun paint-masks (pa masks lefts tops hpos vpos hstart vstart hend vend ink)
+  (declare (type simple-vector masks lefts tops)
+	   (type (signed-byte 32) hpos vpos hstart vstart hend vend))
+  (with-ink (r g b opacity) ink
+    (loop with solid = (clim3-color:ink-rgb ink)
+	  with solid-limit of-type double-float = *solid*
+	  with invisible-limit of-type double-float = *invisible*
+	  for i from 0 below (length masks)
+	  for mask of-type (simple-array double-float (* *)) = (svref masks i)
+	  for left of-type (signed-byte 32)
+	    = (+ hpos (the (signed-byte 31) (svref lefts i)))
+	  when (and (< left hend)
+		    (> (+ left (the (unsigned-byte 31) (array-dimension mask 1)))
+		       hstart))
+	    do (paint-mask-part pa mask #'identity left
+				(+ vpos (the (signed-byte 31) (svref tops i)))
+				hstart vstart hend vend
+				solid r g b opacity solid-limit invisible-limit)
+	    and count t)))
 
 (defun paint-mask-tile (mask ink)
   (let* ((hpos (edge *hpos*))
@@ -354,6 +412,73 @@
 	   (unless (null mask)
 	     (paint-mask-in-pixels mask ink))))
        (array-dimension mask 1) (array-dimension mask 0))))
+
+;;; A subclass of FRAMEBUFFER-PORT can have a method on PAINT-MASK, which must be
+;;; called for each glyph.  Otherwise, the glyphs of a text are painted
+;;; together, which gives the same pixels.
+
+(defparameter *own-mask-method*
+  (find-method #'clim3-ext:paint-mask '()
+	       (list (find-class 'framebuffer-port) (find-class t) (find-class t))))
+
+;;; Return true if METHOD can be called for a port with the class precedence
+;;; list PRECEDENCE-LIST, instead of the method above or around it.
+(defun overriding-method-p (method precedence-list)
+  (let* ((specializer (first (sb-mop:method-specializers method)))
+	 (class (if (typep specializer 'class)
+		    specializer
+		    (class-of (sb-mop:eql-specializer-object specializer))))
+	 (position (position class precedence-list)))
+    (and (not (eq method *own-mask-method*))
+	 (not (null position))
+	 (or (not (null (method-qualifiers method)))
+	     (<= position (position (find-class 'framebuffer-port)
+				    precedence-list))))))
+
+;;; Maps a class of ports to a CONS of its class precedence list and of true if
+;;; the glyphs can be painted together.
+(defvar *joint-glyphs* (make-hash-table :test #'eq :synchronized t))
+
+(defun glyphs-together-p (port)
+  (let* ((class (class-of port))
+	 (precedence-list (sb-mop:class-precedence-list class))
+	 (entry (gethash class *joint-glyphs*)))
+    (if (and (not (null entry)) (eq (car entry) precedence-list))
+	(cdr entry)
+	(let ((together-p
+		(notany (lambda (method)
+			  (overriding-method-p method precedence-list))
+			(sb-mop:generic-function-methods
+			 #'clim3-ext:paint-mask))))
+	  (setf (gethash class *joint-glyphs*)
+		(cons precedence-list together-p))
+	  together-p))))
+
+(defclass mask-watcher () ())
+
+(defmethod sb-mop:update-dependent
+    (generic-function (dependent mask-watcher) &rest arguments)
+  (declare (ignore generic-function arguments))
+  (clrhash *joint-glyphs*))
+
+(defvar *mask-watcher*
+  (let ((watcher (make-instance 'mask-watcher)))
+    (sb-mop:add-dependent #'clim3-ext:paint-mask watcher)
+    watcher))
+
+(defmethod clim3-fonts:paint-glyphs ((port framebuffer-port) font text ink)
+  (if (or (typep ink 'clim3:tile)
+	  (not (glyphs-together-p port)))
+      (call-next-method)
+      (with-damaged-region (hstart vstart hend vend)
+	(let ((run (clim3-fonts:glyph-run font text)))
+	  (count-work counters-masks-painted
+		      (paint-masks *pixel-array*
+				   (clim3-fonts:run-masks run)
+				   (clim3-fonts:run-lefts run)
+				   (clim3-fonts:run-tops run)
+				   *hpos* *vpos* hstart vstart hend vend
+				   ink))))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;

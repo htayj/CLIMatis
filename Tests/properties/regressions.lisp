@@ -924,6 +924,61 @@
   buffers.last-pixels-win
   ((:present 0 0) (:frame) (:present 0 0) (:frame) (:present 0 0)))
 
+;;; A window of 4 by 3 pixels, and 5 pixels in each step.
+(define-regression buffers.last-pixels-win.half-prepared
+  buffers.last-pixels-win
+  ((:present 0 0) (:frame) (:present 0 0) (:prepare 3) (:frame) (:prepare 5)
+   (:change 0 0 1 1) (:frame) (:prepare 1) (:change 3 2 1 1) (:frame)))
+
+(define-regression buffers.last-pixels-win.changed-while-preparing
+  buffers.last-pixels-win
+  ((:present 0 0) (:prepare 9) (:change 0 0 1 1) (:frame) (:prepare 1)
+   (:change 3 0 1 1) (:frame) (:prepare 1) (:change 0 2 1 1) (:frame) (:prepare 2)
+   (:change 2 1 1 1) (:release 1) (:frame) (:prepare 1) (:change 1 1 1 1) (:frame)))
+
+(define-regression buffers.last-pixels-win.hidden-while-allocating
+  buffers.last-pixels-win
+  ((:present 0 0) (:prepare 2) (:hide) (:notice) (:prepare 2) (:show) (:prepare 1)
+   (:resize 6 6)))
+
+(define-regression buffers.a-change-of-a-prepared-window-is-cheap.two-are-kept
+  buffers.a-change-of-a-prepared-window-is-cheap
+  () ((0 0 1 1 t) (3 2 1 1 t) (1 1 1 1 nil)))
+
+;;; Two steps for the memory, and one each to open, to seal, and to map the file, for
+;;; the pool, the buffer, and the listener.
+(define-regression buffers.failed-allocations-leave-nothing.no-file
+  buffers.failed-allocations-leave-nothing
+  2 2 0)
+
+(define-regression buffers.failed-allocations-leave-nothing.half-of-the-memory
+  buffers.failed-allocations-leave-nothing
+  2 2 2)
+
+(define-regression buffers.failed-allocations-leave-nothing.not-sealed
+  buffers.failed-allocations-leave-nothing
+  2 2 3)
+
+(define-regression buffers.failed-allocations-leave-nothing.not-mapped
+  buffers.failed-allocations-leave-nothing
+  2 2 4)
+
+(define-regression buffers.failed-allocations-leave-nothing.no-pool
+  buffers.failed-allocations-leave-nothing
+  2 2 5)
+
+(define-regression buffers.failed-allocations-leave-nothing.no-buffer
+  buffers.failed-allocations-leave-nothing
+  2 2 6)
+
+(define-regression buffers.failed-allocations-leave-nothing.no-listener
+  buffers.failed-allocations-leave-nothing
+  2 2 7)
+
+(define-regression buffers.failed-allocations-leave-nothing.nothing-fails
+  buffers.failed-allocations-leave-nothing
+  2 2 8)
+
 (define-regression buffers.last-pixels-win.no-frame-yet
   buffers.last-pixels-win
   ((:present 0 0) (:present 0 0)))
@@ -2057,3 +2112,51 @@
 (define-regression cover.rows-are-filled-once.two-rows
   cover.rows-are-filled-once
   2 3 t 1)
+
+(define-regression runs.equal-the-glyphs.kerning
+  runs.equal-the-glyphs
+  ("AVaaa") 0 20)
+
+(define-regression runs.equal-the-glyphs.little-kerning
+  runs.equal-the-glyphs
+  ("aja") 4 0)
+
+(define-regression runs.equal-the-glyphs.other-fonts
+  runs.equal-the-glyphs
+  ("漢") 0 0)
+
+(define-regression runs.parts-equal-the-whole.begins-before-the-damage
+  runs.parts-equal-the-whole
+  "aa" 3 -3 ((8 0 9 2)) 5 3/2)
+
+(define-regression runs.blended-like-the-formula.ties
+  runs.blended-like-the-formula
+  2048 4096 0)
+
+(define-regression cover.equals-painting-everything.image-with-holes
+  cover.equals-painting-everything
+  (:empty) ((0 0 9 9 (:image 9 9 1 2))) ((0 0 8 8)) 10 10 1)
+
+(define-regression cover.equals-painting-everything.image-in-a-larger-zone
+  cover.equals-painting-everything
+  (:empty) ((0 0 9 9 (:image 4 4 1 4))) ((0 0 8 8)) 10 10 1)
+
+(define-regression cover.updated-images.solid-and-then-not
+  cover.updated-images
+  ((9 9 1 4) (9 9 1 2)))
+
+(define-regression cover.images-reach-every-pixel.edges-between-pixels
+  cover.images-reach-every-pixel
+  5 5 0 0 1 2 3 3/2)
+
+(define-regression runs.methods-of-other-ports-are-called.two-letters
+  runs.methods-of-other-ports-are-called
+  "a f" 0)
+
+(define-regression runs.methods-that-come-later-are-called.around
+  runs.methods-that-come-later-are-called
+  "af" t)
+
+(define-regression runs.masks-of-the-client-stay-in-their-place.not-a-number
+  runs.masks-of-the-client-stay-in-their-place
+  (5 1 2 3 4 6 7) t 4)

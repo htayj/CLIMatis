@@ -12,7 +12,10 @@
 (defclass clim3:image (clim3:standard-zone
 		       clim3-ext:atomic-mixin)
   ((%pixels :initarg :pixels :reader clim3:pixels)
-   (%source :initform nil :initarg :source :reader source)))
+   (%source :initform nil :initarg :source :reader source)
+   ;; This has an initarg so that an update takes it from the new zone,
+   ;; together with the pixels.
+   (%solid-p :initform nil :initarg :solid-p :reader solid-p)))
 
 ;;; If only one of WIDTH and HEIGHT is given, then the image keeps its
 ;;; proportions.
@@ -42,6 +45,8 @@
 	  (if (or (null source) (eq source pixels))
 	      copy
 	      (clim3-color:copy-image-array source)))
+    (setf (slot-value zone '%solid-p)
+	  (clim3-color:solid-image-p (source zone)))
     (destructuring-bind (height width) (array-dimensions copy)
       (setf (clim3:hsprawl zone) (clim3-sprawl:sprawl width width width)
 	    (clim3:vsprawl zone) (clim3-sprawl:sprawl height height height)))))
@@ -49,6 +54,13 @@
 ;;; Nobody else has the array, so its elements do not change.
 (defmethod clim3-ext:appearance ((zone clim3:image))
   (source zone))
+
+;;; The zone can be larger than the image.
+(defmethod clim3-ext:covers-p ((zone clim3:image))
+  (and (solid-p zone)
+       (destructuring-bind (height width) (array-dimensions (clim3:pixels zone))
+	 (and (<= (clim3:width zone) width)
+	      (<= (clim3:height zone) height)))))
 
 (defmethod clim3-ext:paint ((zone clim3:image))
   (let ((pixels (clim3:pixels zone)))

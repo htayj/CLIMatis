@@ -126,8 +126,6 @@ check boxes and radio boxes.
 
 \Defgeneric {clim3-gadgets:object-color} {theme}
 
-\Defgeneric {(setf clim3-gadgets:object-color)} {color theme}
-
 \Defgeneric {clim3-gadgets:selection-color} {theme}
 
 \Defgeneric {clim3-gadgets:slider-class} {theme}
@@ -264,7 +262,9 @@ False if the user can not operate the gadget.  The default is true.
 
 \Defgeneric {clim3-gadgets:enabled-p} {gadget}
 
-This function has a corresponding \code{setf} function.
+\Defgeneric {(setf clim3-gadgets:enabled-p)} {enabled-p gadget}
+
+Return or set whether \code{gadget} is enabled.
 
 \Defgeneric {clim3-gadgets:active-p} {gadget}
 
@@ -293,14 +293,20 @@ What happens for each different value while the user is still dragging.
 
 \Defgeneric {clim3-gadgets:on-change} {gadget}
 
+\Defgeneric {(setf clim3-gadgets:on-change)} {action gadget}
+
 \Defgeneric {clim3-gadgets:on-drag} {gadget}
 
-Return the corresponding action.  Both have \code{setf} functions.
+\Defgeneric {(setf clim3-gadgets:on-drag)} {action gadget}
+
+Return or set the corresponding action.
 
 \Defgeneric {clim3-gadgets:value} {gadget}
 
-This function has a corresponding \code{setf} function, which does not call
-\code{value-changed} or \code{value-dragged}.
+\Defgeneric {(setf clim3-gadgets:value)} {new-value gadget}
+
+Return or set the value of \code{gadget}.  Setting the value directly
+does not call \code{value-changed} or \code{value-dragged}.
 
 \Defgeneric {clim3-gadgets:value-changed} {gadget value}
 
@@ -402,7 +408,10 @@ are arbitrary objects supplied in a list.
 
 \Defgeneric {clim3-gadgets:items} {choice}
 
-This function has a corresponding \code{setf} function.  Replacing the list preserves selection according to \code{test}.
+\Defgeneric {(setf clim3-gadgets:items)} {new-items choice}
+
+Return or set the list of items of \code{choice}.  Replacing the list
+preserves selection according to \code{test}.
 An item that is \code{eql} to an old item also keeps its zone.
 
 \Defclass {clim3-gadgets:radio-box}
@@ -538,16 +547,21 @@ that is wrong, or \code{nil}.\mfigDemoFields[-2cm]{}  The part is underlined, an
 error color.  If the part is empty, a short line shows where something is
 missing.
 
-\Defgeneric {clim3-gadgets:editable-p} {control}
+\defgeneric {clim3-gadgets:editable-p} {control}
+\Defgeneric {(setf clim3-gadgets:editable-p)} {editable-p control}
 
-\Defgeneric {clim3-gadgets:prompt} {control}
+\defgeneric {clim3-gadgets:prompt} {control}
+\Defgeneric {(setf clim3-gadgets:prompt)} {prompt control}
 
-\Defgeneric {clim3-gadgets:edit-table} {control}
+\defgeneric {clim3-gadgets:edit-table} {control}
+\Defgeneric {(setf clim3-gadgets:edit-table)} {edit-table control}
 
-\Defgeneric {clim3-gadgets:wrong-range} {control}
+\defgeneric {clim3-gadgets:wrong-range} {control}
+\Defgeneric {(setf clim3-gadgets:wrong-range)} {new-range control}
 
-These functions can be used with \code{setf}.  The wrong range follows the
-characters when the text is modified, until it is set again.
+Return or set the corresponding property of \code{control}.  The wrong
+range follows the characters when the text is modified, until it is set
+again.
 
 \Definitarg {:on-selection-change}
 
@@ -599,12 +613,14 @@ the text can be selected and deleted, but copying and cutting do nothing, and
 what is deleted can not be yanked elsewhere.  Commands on words operate on the
 line, because they would tell where the words are.
 
-\Defgeneric {clim3-gadgets:hidden-p} {control}
+\defgeneric {clim3-gadgets:hidden-p} {control}
+\Defgeneric {(setf clim3-gadgets:hidden-p)} {hidden-p field}
 
-\Defgeneric {clim3-gadgets:on-activate} {field}
+\defgeneric {clim3-gadgets:on-activate} {field}
+\Defgeneric {(setf clim3-gadgets:on-activate)} {action field}
 
-Return the masking flag and the activation action, respectively.  Both
-can be set with \code{setf} on a field.  An editor is never hidden.
+Return or set the masking flag and the activation action, respectively.
+An editor is never hidden.
 
 \Defgeneric {clim3-gadgets:activated} {control value}
 
@@ -847,7 +863,7 @@ and the cross-axis sprawls are combined using
 \section{Menus}
 \label{sec-gadgets-menus}
 
-A menu stays inside its window, above the ordinary content.\mfigDemoMenus[-4.2cm]{}  It is moved, or shown on the other side of what it belongs to, if there
+A menu stays inside its window, above the ordinary content.\mfigDemoMenus{}  It is moved, or shown on the other side of what it belongs to, if there
 is not enough room.  If it is still too large, it can be scrolled with the
 wheel, with the keys, and by moving the pointer to its upper or lower edge.
 

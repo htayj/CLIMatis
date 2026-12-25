@@ -116,13 +116,9 @@ before the new description is installed.  It can be muffled.
 The check compares at most twenty suspect children with their siblings.
 It does not detect every move.
 
-\Defgeneric {zone} {missing-key}
-
-Return the zone whose children have changed places.
-
-\Defgeneric {child} {missing-key}
-
-Return a child that has some state and that does not have a key.
+The generic functions \code{zone} and \code{child} return the parent
+zone whose children have changed places and an unkeyed child that has
+some state, respectively.
 
 \section{Zones that are not generated again}
 

@@ -46,6 +46,14 @@
       pixels
       (copy-image-array pixels)))
 
+;;; Return true if nothing can be seen through PIXELS.  Then this is also true
+;;; of what SCALE-IMAGE-ARRAY returns for it.
+(defun solid-image-p (pixels)
+  (declare (type image-array pixels) (optimize speed))
+  (loop for argb across (the (simple-array (unsigned-byte 32) (*))
+			     (sb-ext:array-storage-vector pixels))
+	always (= (ldb (byte 8 24) argb) 255)))
+
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
 ;;; Scaling.

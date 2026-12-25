@@ -869,7 +869,8 @@
 \newcommand{\mfigDemoFields}[1][0pt]{%
 \marginshot[#1]{Text Fields and Editor}{%
   The age field uses \texttt{wrong-range} to underline the letter
-  between two digits.  The editor on the right scrolls in both directions.}{%
+  between two digits.  The editor on the right scrolls in both directions
+  unless long lines are wrapped.}{%
   figures/fields-error.png%
 }}
 
@@ -1342,8 +1343,9 @@
 \newcommand{\mfigDemoTranscript}[1][0pt]{%
 \marginshot[#1]{Live \texttt{Transcript}: Styles, Tables \& Inline Zones}{%
   The \texttt{Transcript} demo writes styled/colored runs, fixed-width
-  \texttt{format} columns, and inline zones (\texttt{opaque} brick,
-  \texttt{Clear} button, highlighted nested transcript) to one stream.}{%
+  \texttt{format} columns, inline zones (\texttt{opaque} brick,
+  \texttt{Clear} button, highlighted nested transcript), and wrapped
+  long lines to one stream.}{%
   figures/demo-transcript.png%
 }}
 

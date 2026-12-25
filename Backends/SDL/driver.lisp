@@ -53,6 +53,9 @@
   (connection :unknown)
   (event-count 0)
   (present-count 0)
+  ;; The longest time that preparing a buffer has kept anything else waiting,
+  ;; in seconds.
+  (longest-preparation 0)
   (error-count 0)
   (last-error nil))
 
@@ -451,6 +454,25 @@
 	     (error (condition)
 	       (note-error driver condition)))))
 
+;;; Do a piece of the work that makes it faster to show something later, and
+;;; return the number of milliseconds to wait for events before the next one,
+;;; which is at most LIMIT.
+(defun prepare-windows (driver limit)
+  (note-activity "preparing buffers")
+  (let ((start (seconds))
+	(delay (/ limit 1000)))
+    (loop for native in (alexandria:hash-table-values (driver-windows driver))
+	  while (plusp delay)
+	  do (handler-case
+		 (setf delay (min delay
+				  (or (prepare (native-window-output native))
+				      delay)))
+	       (error (condition)
+		 (note-error driver condition))))
+    (setf (driver-longest-preparation driver)
+	  (max (driver-longest-preparation driver) (- (seconds) start)))
+    (values (ceiling (* 1000 delay)))))
+
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
 ;;; Cursors.  The functions in this section are called only by the driver
@@ -647,12 +669,13 @@
 	  (return))
 	(run-commands driver)
 	(advance-windows driver)
-	(note-activity "waiting for events")
-	;; The time limit is only there in case an event that was meant
-	;; to wake us up got lost.
-	(when (sdl-wait-event-timeout event 1000)
-	  (try-to-translate-event driver event)
-	  (translate-pending-events driver event))))
+	;; If nothing is to be prepared, the time limit is only there in case
+	;; an event that was meant to wake us up got lost.
+	(let ((limit (prepare-windows driver 1000)))
+	  (note-activity "waiting for events")
+	  (when (sdl-wait-event-timeout event limit)
+	    (try-to-translate-event driver event)
+	    (translate-pending-events driver event)))))
     (note-activity "ending SDL")
     ;; This also destroys what remains of the windows.
     (unless *broken-p*
@@ -772,6 +795,7 @@
       '()
       (list :events (driver-event-count *driver*)
 	    :presents (driver-present-count *driver*)
+	    :longest-preparation (driver-longest-preparation *driver*)
 	    :errors (driver-error-count *driver*)
 	    :last-error (driver-last-error *driver*)
 	    :windows (hash-table-count (driver-windows *driver*))

@@ -215,8 +215,11 @@
 		 (setf (sbit painted-codes code) 1))))
     (values (ink-top metrics) (ink-bottom metrics))))
 
-;;; The baseline is at the origin.
-(defun font-instance-paint-text (port text font ink)
+;;; Paint TEXT with FONT.  The baseline is at the origin, which is between
+;;; pixels, and the scale is 1.
+(defgeneric paint-glyphs (port font text ink))
+
+(defmethod paint-glyphs ((port clim3-port:clipping-port) font text ink)
   (map-over-glyphs
    (lambda (glyph origin pen)
      (declare (ignore pen))
@@ -240,4 +243,4 @@
 	   (when (clim3-port:rows-painted-p port
 					    (+ clim3-port:*vpos* top)
 					    (+ clim3-port:*vpos* bottom))
-	     (font-instance-paint-text port text font ink))))))))
+	     (paint-glyphs port font text ink))))))))

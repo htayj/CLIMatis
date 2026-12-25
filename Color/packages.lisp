@@ -7,6 +7,7 @@
    #:ink-rgb
    #:ink-appearance
    #:solid-ink-p
+   #:solid-image-p
    #:tile-hpos
    #:tile-vpos
    #:image-array
