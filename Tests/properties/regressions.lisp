@@ -1924,3 +1924,15 @@
 
 (define-regression editors.rows-agree-with-reference.accent-on-a-space-that-hangs
   editors.rows-agree-with-reference #.(format nil "a  ~c" (code-char #x301)) 15)
+
+(define-regression update.successor-replaces-zones-in-sequences.adjustable-vector
+  update.successor-replaces-zones-in-sequences :adjustable (:zone :atom) :nil 0)
+
+(define-regression update.successor-replaces-zones-in-sequences.dotted-tail
+  update.successor-replaces-zones-in-sequences :simple (:atom :zone) :zone 0)
+
+(define-regression update.successor-replaces-zones-in-sequences.zone-only-in-tail
+  update.successor-replaces-zones-in-sequences :simple (:atom) :zone 0)
+
+(define-regression update.successor-replaces-zones-in-sequences.circular
+  update.successor-replaces-zones-in-sequences :fill-pointer (:atom :zone :atom) :cycle 1)

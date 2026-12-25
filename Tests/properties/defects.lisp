@@ -2088,3 +2088,18 @@
     (:suite :clim3.properties.pdf :function clim3-pdf::necessary-glyphs)
   (lambda (glyf offsets indices)
     (call-original glyf offsets (rest indices))))
+
+(define-planted-defect update.successor-ignores-non-simple-vectors
+    (:suite :clim3.properties.update :function clim3-update::contains-zones-p)
+  (lambda (value)
+    (if (and (vectorp value) (not (simple-vector-p value)))
+        nil
+        (call-original value))))
+
+(define-planted-defect update.successor-drops-dotted-tails
+    (:suite :clim3.properties.update :function clim3-update::list-successor)
+  (lambda (list)
+    (loop repeat clim3-update::*cons-limit*
+          for rest = list then (rest rest)
+          while (consp rest)
+          collect (clim3-update::replace-zone (first rest)))))

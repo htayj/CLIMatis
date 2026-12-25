@@ -75,6 +75,11 @@
 (defun zone-successor (zone)
   (or (partner zone) zone))
 
+(defun replace-zone (object)
+  (if (typep object 'clim3-ext:update-mixin)
+      (zone-successor object)
+      object))
+
 (defun contains-zones-p (value)
   (typecase value
     (clim3-ext:update-mixin
@@ -82,11 +87,43 @@
     (cons
      (loop repeat *cons-limit*
 	   while (consp value)
-	     thereis (typep (pop value) 'clim3-ext:update-mixin)))
-    (simple-vector
-     (some (lambda (element) (typep element 'clim3-ext:update-mixin)) value))
+	   when (typep (pop value) 'clim3-ext:update-mixin)
+	     return t
+	   finally (return (typep value 'clim3-ext:update-mixin))))
+    (vector
+     (and (eq (array-element-type value) t)
+	  (some (lambda (element) (typep element 'clim3-ext:update-mixin))
+		value)))
     (t
      nil)))
+
+(defun list-successor (list)
+  (let* ((seen (make-hash-table :test #'eq))
+	 (head (cons (replace-zone (car list)) nil))
+	 (tail head))
+    (setf (gethash list seen) head)
+    (loop for rest = (cdr list) then (cdr rest)
+	  do (cond ((not (consp rest))
+		    (setf (cdr tail) (replace-zone rest))
+		    (return head))
+		   ((gethash rest seen)
+		    (setf (cdr tail) (gethash rest seen))
+		    (return head))
+		   (t
+		    (let ((cell (cons (replace-zone (car rest)) nil)))
+		      (setf (gethash rest seen) cell
+			    (cdr tail) cell
+			    tail cell)))))))
+
+(defun vector-successor (vector)
+  (let* ((fill-p (array-has-fill-pointer-p vector))
+	 (result (make-array (array-dimension vector 0)
+			     :element-type (array-element-type vector)
+			     :adjustable (adjustable-array-p vector)
+			     :fill-pointer (if fill-p (fill-pointer vector) nil)
+			     :initial-element nil)))
+    (dotimes (index (length vector) result)
+      (setf (aref result index) (replace-zone (aref vector index))))))
 
 ;;; Return VALUE with each zone replaced by its successor.
 (defun clim3-ext:successor (value)
@@ -95,18 +132,9 @@
 	((not (contains-zones-p value))
 	 value)
 	((consp value)
-	 (loop for rest = value then (rest rest)
-	       while (consp rest)
-	       collect (if (typep (first rest) 'clim3-ext:update-mixin)
-			   (zone-successor (first rest))
-			   (first rest))))
+	 (list-successor value))
 	(t
-	 (map 'vector
-	      (lambda (element)
-		(if (typep element 'clim3-ext:update-mixin)
-		    (zone-successor element)
-		    element))
-	      value))))
+	 (vector-successor value))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;

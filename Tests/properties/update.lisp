@@ -1295,3 +1295,111 @@ is a list of a number and a variant."
                                         (if (>= top first)
                                             (nth (- top old-first) positions)
                                             0))))))))))))
+
+(defun successor-element (kind old new)
+  (ecase kind
+    (:zone new)
+    (:old old)
+    (:atom :plain)))
+
+(defun expected-successor-element (kind old new)
+  (declare (ignore new))
+  (ecase kind
+    (:zone old)
+    (:old old)
+    (:atom :plain)))
+
+(defproperty update.successor-replaces-zones-in-sequences
+    ((vector-kind (gen-member :simple :adjustable :fill-pointer
+                              :adjustable-fill-pointer :displaced))
+     (items (list (gen-member :zone :atom) :min-length 1 :max-length 8))
+     (tail-kind (gen-member :nil :atom :zone :cycle))
+     (cycle-start (gen-integer-in 0 7)))
+    (:suite :clim3.properties.update)
+  (let* ((old (clim3:sponge))
+         (new (clim3:sponge))
+         (elements (loop for kind in items collect (successor-element kind old new)))
+         (expected (loop for kind in items
+                         collect (expected-successor-element kind old new)))
+         (has-zone-p (member :zone items)))
+    (setf (clim3-update::partner new) old)
+    ;; Vectors of every kind.
+    (let* ((backing (when (eq vector-kind :displaced)
+                      (coerce (cons :before elements) 'vector)))
+           (vector (ecase vector-kind
+                     (:simple (coerce elements 'simple-vector))
+                     (:adjustable (make-array (length elements)
+                                              :adjustable t :initial-contents elements))
+                     (:fill-pointer
+                      (let ((v (make-array (+ (length elements) 3) :fill-pointer 0)))
+                        (dolist (e elements v) (vector-push e v))))
+                     (:adjustable-fill-pointer
+                      (let ((v (make-array (+ (length elements) 2)
+                                           :adjustable t :fill-pointer 0)))
+                        (dolist (e elements v) (vector-push e v))))
+                     (:displaced
+                      (make-array (length elements)
+                                  :displaced-to backing :displaced-index-offset 1))))
+           (result (clim3-ext:successor vector)))
+      (holds (= (length result) (length elements)))
+      (holds (equal (coerce result 'list) expected))
+      (if has-zone-p
+          (ecase vector-kind
+            (:simple (holds (typep result 'simple-vector)))
+            (:adjustable
+             (holds (adjustable-array-p result))
+             (holds (not (array-has-fill-pointer-p result))))
+            (:fill-pointer
+             (holds (eq (adjustable-array-p result) (adjustable-array-p vector)))
+             (holds (array-has-fill-pointer-p result))
+             (holds (= (fill-pointer result) (length elements)))
+             (holds (= (array-dimension result 0) (array-dimension vector 0))))
+            (:adjustable-fill-pointer
+             (holds (adjustable-array-p result))
+             (holds (array-has-fill-pointer-p result))
+             (holds (= (fill-pointer result) (length elements)))
+             (holds (= (array-dimension result 0) (array-dimension vector 0))))
+            (:displaced
+             (holds (equal (coerce backing 'list) (cons :before elements)))))
+          (holds (eq result vector))))
+    ;; Specialized vectors stay untouched.
+    (let ((text "plain")
+          (bytes (make-array 3 :element-type '(unsigned-byte 8) :initial-element 7)))
+      (holds (eq text (clim3-ext:successor text)))
+      (holds (eq bytes (clim3-ext:successor bytes))))
+    ;; Proper, dotted, and circular lists.
+    (let* ((cells (loop for element in elements collect (cons element nil)))
+           (entry (nth (mod cycle-start (length cells)) cells)))
+      (loop for (a b) on cells while b do (setf (cdr a) b))
+      (setf (cdr (car (last cells)))
+            (ecase tail-kind
+              (:nil nil)
+              (:atom :end)
+              (:zone new)
+              (:cycle entry)))
+      (let* ((list (first cells))
+             (result (clim3-ext:successor list)))
+        (ecase tail-kind
+          ((:nil :atom :zone)
+           (let ((expected-tail (ecase tail-kind
+                                  (:nil nil)
+                                  (:atom :end)
+                                  (:zone old)))
+                 (rest result))
+             (dolist (want expected)
+               (holds (consp rest))
+               (holds (eq (car rest) want))
+               (setf rest (cdr rest)))
+             (holds (eq rest expected-tail))))
+          (:cycle
+           (if has-zone-p
+               (let ((seen '())
+                     (rest result))
+                 (dolist (want expected)
+                   (holds (consp rest))
+                   (holds (eq (car rest) want))
+                   (push rest seen)
+                   (setf rest (cdr rest)))
+                 (let ((copied (nreverse seen)))
+                   (holds (eq rest (nth (mod cycle-start (length cells)) copied)))))
+               (holds (eq result list)))))))))
