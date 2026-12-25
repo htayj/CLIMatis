@@ -2267,6 +2267,7 @@
 (define-planted-defect damage.demo-appearance-ignores-color
     (:suite :clim3.properties.damage
      :method (clim3-ext:appearance (clim3-demo-text::measured-text)))
+  (constantly nil))
 
 (define-planted-defect cover.translucent-zones-cover
     (:suite :clim3.properties.cover :method (clim3-ext:covers-p (clim3:translucent)))
