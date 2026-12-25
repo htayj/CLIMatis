@@ -1975,3 +1975,9 @@
 
 (define-regression modal.panes-made-with-make-instance-update.default-omitted
   modal.panes-made-with-make-instance-update :omitted (:empty) ((:context integer)))
+
+(define-regression scaled.zero-size-zones-are-not-thin-and-stay-invisible.zero-width-unit-scale
+  scaled.zero-size-zones-are-not-thin-and-stay-invisible 0 4 1)
+
+(define-regression scaled.zero-size-zones-are-not-thin-and-stay-invisible.zero-height-half-scale
+  scaled.zero-size-zones-are-not-thin-and-stay-invisible 3 0 1/2)

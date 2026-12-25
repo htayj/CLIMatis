@@ -2177,3 +2177,8 @@
   (lambda (pane &key &allow-other-keys)
     (declare (ignore pane))
     nil))
+
+(define-planted-defect scaled.zero-size-zone-is-thin
+    (:suite :clim3.properties.scaled :function clim3-paint:thin-p)
+  (lambda (zone)
+    (< (* clim3-ext:*scale* (min (clim3:width zone) (clim3:height zone))) 1)))
