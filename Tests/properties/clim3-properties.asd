@@ -66,6 +66,7 @@
    (:file "fields")
    (:file "editors")
    (:file "text-objects")
+   (:file "typed-input")
    (:file "transcript")
    (:file "buffers")
    (:file "paragraph")

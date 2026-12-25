@@ -1,0 +1,511 @@
+(cl:in-package #:clim3-properties)
+
+;;; Typing the answer to a request. The main property is that nothing but the contents
+;;; of the field and the position of the caret matters: a new field with the same
+;;; contents shows the same, asks for the same, and gives the same answer.
+
+(defclass typed-person ()
+  ((name :initarg :name :reader typed-person-name)))
+
+(defmethod print-object ((person typed-person) stream)
+  (print-unreadable-object (person stream :identity t)
+    (write-string (typed-person-name person) stream)))
+
+(defmethod clim3:unparse (type (object typed-person) stream view)
+  (declare (ignore type view))
+  (clim3:write-token (typed-person-name object) stream))
+
+(defun typed-persons (names)
+  (loop for name in names collect (make-instance 'typed-person :name name)))
+
+;;; One name is the beginning of another one, one has a space, and two are equal.
+(defparameter *typed-persons*
+  (typed-persons '("Al" "Alba" "Albavin" "Bo Li" "Bob" "Bob" "Zed")))
+
+(clim3:define-presentation-type typed-name (clim3:member-type) ()
+  (:default-initargs :choices *typed-persons* :name-key #'typed-person-name))
+
+(clim3:define-presentation-type typed-span () ())
+
+(defmethod clim3:ptypep (object (type typed-span))
+  (typep object '(cons integer integer)))
+
+(defmethod clim3:parse ((type typed-span) buffer view)
+  (let ((position (clim3:buffer-position buffer))
+        (start (clim3:parse (clim3:ptype 'integer) buffer view)))
+    (clim3:parse (clim3:ptype 'member :choices '("to") :test #'equal) buffer view)
+    (let ((end (clim3:parse (clim3:ptype 'integer) buffer view)))
+      (when (< end start)
+        (clim3:signal-parse-error buffer :position position
+                                         :message "It ends before it starts."))
+      (values (cons start end)))))
+
+(clim3:define-command typed-pay ((amount integer) (person typed-name))
+  (record-call 'typed-pay amount person))
+
+(clim3:define-command typed-none ()
+  (record-call 'typed-none))
+
+(clim3:define-command typed-span ((span typed-span) (amount integer))
+  (record-call 'typed-span span amount))
+
+(defparameter *typed-table*
+  (clim3:make-command-table :commands '(typed-pay typed-none typed-span)
+                            :keystrokes '((((#\n)) typed-none))))
+
+(defun long-name-p (person)
+  (> (length (typed-person-name person)) 2))
+
+(defparameter *typed-types*
+  `(integer
+    typed-name
+    typed-span
+    clim3:command
+    (or :types (integer typed-name))
+    (sequence :element integer)
+    (clim3:satisfying :type typed-name :predicate long-name-p)
+    t))
+
+(defclass typing-application (clim3:standard-application) ()
+  (:default-initargs :command-table *typed-table*))
+
+(defvar *typing-pane*)
+
+(defun typing-session ()
+  (clim3-application::session *typing-pane*))
+
+(defun typing-field ()
+  (clim3-application::field (typing-session)))
+
+(defun typing-entry ()
+  (first (clim3-framebuffer:zone-entries clim3:*port*)))
+
+(defun make-typing-zone ()
+  (clim3:vbox* (clim3:interactor-pane) (clim3-gadgets:text-field)))
+
+(defun other-field ()
+  "The text field of the application."
+  (find-if-not (lambda (field) (typep field 'clim3-application::interactor-field))
+               (zones-in 'clim3-gadgets:text-field
+                         (clim3-framebuffer:zone (typing-entry)))
+               :from-end t))
+
+(defun call-with-typing (function script)
+  "Call FUNCTION while SCRIPT, a list of functions, does what the user would do. Return
+a list of the values of FUNCTION, or a keyword that says how it was left."
+  (let* ((clim3-ext:*input-context* '())
+         (clim3-ext:*command-table* *typed-table*)
+         (clim3:*port* (make-instance 'scripted-port :script script))
+         (clim3:*application* (make-instance 'typing-application))
+         (clim3:*key-handler* (make-instance 'clim3-application::application-key-handler))
+         (clim3:*button-handler* clim3:*null-button-handler*)
+         (clim3-edit:*kill-ring* '())
+         (holder (clim3:window (clim3:wrap (make-typing-zone))))
+         (*typing-pane* (first (zones-in 'clim3:interactor-pane holder))))
+    (clim3:connect holder clim3:*port*)
+    (set-test-entry-size (typing-entry) 500 100)
+    (let ((result :aborted))
+      (catch 'clim3:abort
+        (setf result
+              (catch 'end-of-script
+                (multiple-value-list (funcall function)))))
+      result)))
+
+(defun accept-typed (type script &rest options)
+  (call-with-typing (lambda () (apply #'clim3:accept type options)) script))
+
+;;; The contents of a field, as something that a new field can be given.
+
+(defun typing-contents ()
+  "The text, the objects with their places, and the caret."
+  (let ((field (typing-field)))
+    (list (clim3-gadgets:value field)
+          (rest (buffer-state (clim3-gadgets::buffer field)))
+          (clim3-gadgets:caret-index field))))
+
+(defun set-typing-contents (contents)
+  (destructuring-bind (text extents caret) contents
+    (let ((session (typing-session)))
+      (clim3-application::replace-text
+       session 0 0 (clim3-edit:make-fragment text extents))
+      (clim3-gadgets::operate
+       (typing-field)
+       (lambda () (clim3-gadgets::put-caret (typing-field) (cons 0 caret))))
+      (clim3-application::follow-contents session))))
+
+(defun typing-signature ()
+  "What the user sees, and what can be supplied."
+  (destructuring-bind (kind argument) (clim3-application::status *typing-pane*)
+    (list kind
+          (if (eq kind :candidates)
+              (loop for candidate in argument
+                    collect (cons (clim3-presentation::candidate-name candidate)
+                                  (clim3-presentation::candidate-object candidate)))
+              argument)
+          (clim3-gadgets:wrong-range (typing-field))
+          (loop for context in clim3-ext:*input-context*
+                collect (list (clim3-presentation:type-description
+                               (clim3:input-context-type context))
+                              (if (clim3-ext:part-request-p context)
+                                  (clim3-application::range context)
+                                  (clim3-presentation::default context)))))))
+
+(defparameter *typed-pieces*
+  '("a" "Al" "lb" "b" "Bo" "Li" "1" "2" "7" " " " " "," "(" ")" "\"" "\\" "to" "x"
+    "typed-pay" "typed-" "none" "typed-span" "yes"))
+
+(defparameter *supplied-objects*
+  (append (list 3 40 '(1 . 5) 'typed-none '(typed-pay 5 clim3:?) '(1 2))
+          (list (first *typed-persons*) (fourth *typed-persons*) (sixth *typed-persons*))))
+
+(defun supply-for-typing (object)
+  (cond ((and (consp object) (eq (first object) 'typed-pay))
+         (clim3:supply object 'clim3:command))
+        ((eq object 'typed-none)
+         (clim3:supply object 'clim3:command-name))
+        (t
+         (clim3:supply object))))
+
+(defun typing-step-p (step)
+  (and (consp step)
+       (member (first step) '(:type :key :supply :candidate :caret :compose :away :back
+                              :update :paste :clear))
+       t))
+
+(defparameter *typing-keys*
+  '((#\Tab) (#\Backspace) (:left) (:right) (:home) (:end) (:delete) (#\z :control)
+    (#\z :control :shift) (#\k :control) (#\y :control) (:left :shift) (#\Esc)
+    (#\Return)))
+
+(define-generator gen-typing-step () #'typing-step-p
+  (frequency (12 (tuple :type (gen-integer-in 0 (1- (length *typed-pieces*)))))
+             (9 (tuple :key (apply #'gen-member *typing-keys*)))
+             (3 (tuple :key (gen-member '(#\z :control))))
+             (4 (tuple :supply (gen-integer-in 0 (1- (length *supplied-objects*)))))
+             (2 (tuple :candidate (gen-natural)))
+             (3 (tuple :caret (gen-natural)))
+             (2 (tuple :compose (gen-boolean)))
+             (1 (tuple :away)) (1 (tuple :back))
+             (2 (tuple :update))
+             (1 (tuple :paste (gen-boolean)))
+             (1 (tuple :clear))))
+
+(defun candidate-zones ()
+  (zones-in 'clim3:presentation *typing-pane*))
+
+(defun perform-typing-step (step)
+  (destructuring-bind (kind &optional argument) step
+    (let ((entry (typing-entry))
+          (field (typing-field)))
+      (ecase kind
+        (:type (clim3-framebuffer:handle-text-input
+                entry (elt *typed-pieces* argument)))
+        (:key (type-keystroke entry argument))
+        (:supply (supply-for-typing (elt *supplied-objects* argument)))
+        (:candidate
+         (let ((zones (candidate-zones)))
+           (when zones
+             (let ((zone (elt zones (mod argument (length zones)))))
+               (clim3:supply (clim3:gem zone) (clim3:presentation-label zone))))))
+        (:caret
+         (clim3-gadgets::operate
+          field (lambda ()
+                  (clim3-gadgets::put-caret
+                   field (cons 0 (mod argument (1+ (length (clim3-gadgets:value field)))))))))
+        (:compose (clim3-framebuffer:handle-composition entry (if argument "ka" "") nil))
+        (:away (clim3:focus (other-field)))
+        (:back (clim3:focus field))
+        (:update
+         (clim3:update (clim3:child (clim3-framebuffer:zone entry)) (make-typing-zone)))
+        (:paste (setf (clim3:clipboard clim3:*port*) (if argument "12 " "Al"))
+         (type-keystroke entry '(#\v :control)))
+        (:clear (setf (clim3-gadgets:value field) "")))
+      (clim3-application::follow-contents (typing-session))
+      (clim3-framebuffer:update-entries clim3:*port*))))
+
+(defun new-field-signature (type contents default)
+  (let ((signature nil))
+    (apply #'accept-typed type
+           (list (lambda ()
+                   (set-typing-contents contents)
+                   (setf signature (typing-signature))))
+           default)
+    signature))
+
+(defun new-field-answer (type contents step default focused-p)
+  "What the same step does to a new field: a list of values, or what it shows."
+  (let ((signature nil))
+    (let ((result (apply #'accept-typed type
+                         (list (lambda () (set-typing-contents contents))
+                               (lambda ()
+                                 (setf (clim3:focused-zone
+                                        (clim3-framebuffer:zone (typing-entry)))
+                                       (if focused-p (typing-field) nil))
+                                 (perform-typing-step step)
+                                 (setf signature (list (typing-contents)
+                                                       (typing-signature)))))
+                         default)))
+      (if (eq result :end-of-script) signature result))))
+
+(defun answer-equal-p (answer1 answer2)
+  "Labels are made anew each time, so only the objects are compared."
+  (if (and (consp answer1) (consp answer2) (typep (second answer1) 'clim3:presentation-type))
+      (equal (first answer1) (first answer2))
+      (equal answer1 answer2)))
+
+(defproperty typed-input.nothing-but-the-contents-matters
+    ((type (gen-integer-in 0 (1- (length *typed-types*))))
+     (default-p (gen-boolean))
+     (steps (list (gen-typing-step) :max-length 14)))
+    (:suite :clim3.properties.typed-input :cost :stateful)
+  (let* ((type (elt *typed-types* type))
+         (default (if (and default-p (member type '(integer t))) '(:default 99) '()))
+         (before nil)
+         (last-step nil)
+         (focused-p t))
+    (flet ((performer (step)
+             (lambda ()
+               (setf before (typing-contents)
+                     last-step step
+                     focused-p (eq (typing-field)
+                                   (clim3:focused-zone
+                                    (clim3-framebuffer:zone (typing-entry)))))
+               (perform-typing-step step)
+               (let ((contents (typing-contents))
+                     (signature (typing-signature)))
+                 (classify (first signature))
+                 (cond ((and (equal step '(:key (#\Return))) focused-p)
+                        (holds (equal (list contents signature)
+                                      (new-field-answer type before step default t))
+                               "After ~S with ~S." step before))
+                       ;; The message that Return gave stays until something changes.
+                       ((not (equal contents before))
+                        (holds (equal signature
+                                      (new-field-signature type contents default))
+                               "After ~S with ~S." step contents)))))))
+      (let ((result (apply #'accept-typed type
+                           (append (mapcar #'performer steps)
+                                   (list (lambda () (clim3:focus (typing-field))))
+                                   (list (performer '(:key (#\Return)))))
+                           default)))
+        (when (consp result)
+          (classify :answered)
+          (holds (answer-equal-p result
+                                 (new-field-answer type before last-step default
+                                                   focused-p))
+                 "The answer to ~S with ~S." last-step before))
+        (when (eq result :aborted)
+          (holds (equal last-step '(:key (#\Esc)))))))))
+
+;;; One call of the parser for each thing that the user does. TYPED-COUNTED has the
+;;; text of another type.
+
+(defvar *parse-count* 0)
+
+(clim3:define-presentation-type typed-counted ()
+  ((inner :initarg :inner :reader typed-inner)))
+
+(defmethod clim3:ptypep (object (type typed-counted))
+  (clim3:ptypep object (clim3:ptype (typed-inner type))))
+
+(defmethod clim3:parse ((type typed-counted) buffer view)
+  (incf *parse-count*)
+  (clim3:parse (clim3:ptype (typed-inner type)) buffer view))
+
+(defproperty typed-input.each-key-is-parsed-once
+    ((type (gen-integer-in 0 (1- (length *typed-types*))))
+     (steps (list (frequency (4 (tuple :type (gen-integer-in 0 (1- (length *typed-pieces*)))))
+                             (3 (tuple :key (gen-member '(:left) '(:right) '(#\Backspace)
+                                                        '(:home) '(:left :shift)))))
+                  :max-length 15)))
+    (:suite :clim3.properties.typed-input :cost :stateful)
+  (accept-typed
+   `(typed-counted :inner ,(elt *typed-types* type))
+   (loop for step in steps
+         collect (let ((step step))
+                   (lambda ()
+                     (let ((*parse-count* 0)
+                           (contents (typing-contents)))
+                       (perform-typing-step step)
+                       (holds (= *parse-count*
+                                 (if (equal contents (typing-contents)) 0 1))
+                              "After ~S." step)))))))
+
+;;; What Return completes, against a simple model.
+
+(defproperty typed-input.return-completes-a-single-name
+    ((names (list (list (gen-member #\a #\b #\A #\Space) :min-length 1 :max-length 4)
+                  :min-length 1 :max-length 6))
+     (typed (list (gen-member #\a #\b #\B) :min-length 1 :max-length 4)))
+    (:suite :clim3.properties.typed-input)
+  (let* ((names (loop for name in names collect (coerce name 'string)))
+         (persons (typed-persons names))
+         (typed (coerce typed 'string))
+         (entries (mapcar #'cons names persons))
+         (matches (loop for (name . person) in entries
+                        when (alexandria:starts-with-subseq typed name :test #'char-equal)
+                          collect person))
+         (exact (or (cdr (assoc typed entries :test #'string=))
+                    (cdr (assoc typed entries :test #'string-equal))))
+         (expected (cond (exact) ((null (rest matches)) (first matches)))))
+    (let ((result (accept-typed
+                   (clim3:ptype 'member :choices persons :name-key #'typed-person-name)
+                   (list (lambda ()
+                           (clim3-framebuffer:handle-text-input (typing-entry) typed))
+                         (lambda () (type-keystroke (typing-entry) '(#\Return)))
+                         (lambda ()
+                           (holds (eq :error (first (typing-signature)))))))))
+      (classify (cond (exact :exact) (expected :completed) (matches :ambiguous) (t :wrong)))
+      (if expected
+          (holds (and (consp result) (eq expected (first result))))
+          (holds (eq result :end-of-script))))))
+
+;;; An object takes the place of the word that the caret is in.
+
+(defproperty typed-input.an-object-replaces-one-word
+    ((spaces (list (gen-integer-in 1 3) :min-length 2 :max-length 2))
+     (word (gen-integer-in 0 1)) (offset (gen-natural)) (wrong-p (gen-boolean)))
+    (:suite :clim3.properties.typed-input)
+  (let* ((words (list "typed-pay" "12" (if wrong-p "Alx" "Albavin")))
+         (starts (list (+ 9 (first spaces)) (+ 11 (first spaces) (second spaces))))
+         (text (format nil "typed-pay~va~a~va~a" (first spaces) "" (second words)
+                       (second spaces) "" (third words)))
+         (target (elt (rest words) word))
+         (start (elt starts word))
+         (caret (+ start (mod offset (1+ (length target)))))
+         (object (if (zerop word) 345 (third *typed-persons*)))
+         (string (if (zerop word) "345" "Albavin")))
+    (accept-typed
+     'clim3:command
+     (list (lambda ()
+             (set-typing-contents (list text '() caret))
+             (clim3:supply object)
+             (destructuring-bind (new-text extents new-caret) (typing-contents)
+               (holds (string= new-text
+                               (concatenate 'string (subseq text 0 start) string
+                                            (subseq text (+ start (length target))))))
+               (holds (= new-caret (+ start (length string))))
+               (holds (equal (list start new-caret) (butlast (first extents))))
+               (type-keystroke (typing-entry) '(#\z :control))
+               (holds (string= text (first (typing-contents))))))))))
+
+;;; A command line: the arguments that are missing are asked for one by one, typed or
+;;; supplied, and then the command is called.
+
+(defproperty typed-input.missing-arguments-are-asked-for
+    ((given (gen-integer-in 0 2)) (typed-p (list (gen-boolean) :min-length 2 :max-length 2))
+     (completed-p (gen-boolean)) (amount (gen-integer-in 0 999)))
+    (:suite :clim3.properties.typed-input)
+  (let* ((person (third *typed-persons*))
+         (arguments (list (cons (format nil "~D" amount) amount)
+                          (cons (if completed-p "albav" "Albavin") person)))
+         (line (format nil "~A~{ ~A~}" (if completed-p "typed-p" "typed-pay")
+                       (mapcar #'car (subseq arguments 0 given))))
+         (*calls* '())
+         (*typing-pane* nil))
+    (flet ((typist (string)
+             (list (lambda ()
+                     (clim3-framebuffer:handle-text-input (typing-entry) string))
+                   (lambda () (type-keystroke (typing-entry) '(#\Return))))))
+      (call-with-typing
+       #'clim3:command-loop
+       (append (list (lambda () (clim3:focus (typing-field))))
+               (typist line)
+               (loop for (string . object) in (nthcdr given arguments)
+                     for by-typing-p in (nthcdr given typed-p)
+                     append (if by-typing-p
+                                (typist string)
+                                (list (supply object))))
+               (list (lambda ()
+                       (holds (equal *calls* (list (list 'typed-pay amount person))))
+                       ;; The command line still has the focus.
+                       (holds (eq (typing-field)
+                                  (clim3:focused-zone
+                                   (clim3-framebuffer:zone (typing-entry)))))
+                       (holds (string= "" (clim3-gadgets:value (typing-field)))))))))))
+
+(5am:test (typed-input.keystrokes-without-the-focus :suite :clim3.properties.typed-input)
+  (let ((*calls* '()))
+    (flet ((n () (type-keystroke (typing-entry) '(#\n))))
+      (call-with-typing
+       #'clim3:command-loop
+       (list #'n
+             (lambda ()
+               (5am:is (equal '((typed-none)) *calls*))
+               (clim3:focus (typing-field))
+               (n)
+               (5am:is (equal "n" (clim3-gadgets:value (typing-field))))
+               ;; A key of the table works while a part of a command has been typed.
+               (setf (clim3:focused-zone (clim3-framebuffer:zone (typing-entry))) nil))
+             #'n
+             (lambda () (5am:is (equal '((typed-none) (typed-none)) *calls*))))))))
+
+;;; An inner request does not disturb an outer one, and the focus goes back.
+
+(5am:test (typed-input.requests-are-nested :suite :clim3.properties.typed-input)
+  (let ((inner nil))
+    (flet ((text (string)
+             (clim3-framebuffer:handle-text-input (typing-entry) string)))
+      (5am:is
+       (equal
+        '(12)
+        (butlast
+         (accept-typed
+          'integer
+          (list (lambda ()
+                  (text "1")
+                  (let ((contents (typing-contents)))
+                    (setf inner (clim3:accept 'typed-name))
+                    (5am:is (equal contents (typing-contents)))
+                    (5am:is (equal '(:hint "Return enters this.")
+                                   (clim3-application::status *typing-pane*)))
+                    (text "2")
+                    (type-keystroke (typing-entry) '(#\Return))))
+                (lambda () (text "Zed") (type-keystroke (typing-entry) '(#\Return))))))))
+      (5am:is (eq inner (first (last *typed-persons*)))))
+    (accept-typed
+     'integer
+     (list (lambda ()
+             (clim3:focus (other-field))
+             (clim3:accept 'integer)
+             (5am:is (eq (other-field)
+                         (clim3:focused-zone
+                          (clim3-framebuffer:zone (typing-entry))))))
+           (lambda () (text-and-return "5"))))))
+
+(defun text-and-return (string)
+  (clim3-framebuffer:handle-text-input (typing-entry) string)
+  (type-keystroke (typing-entry) '(#\Return)))
+
+;;; Without a pane, and for a modal zone in front of it, there is no field.
+(5am:test (typed-input.a-pane-behind-a-modal-zone-is-not-used
+           :suite :clim3.properties.typed-input)
+  (accept-typed
+   'integer
+   (list (lambda ()
+           (let ((session (typing-session)))
+             (clim3:with-modal-zone ((clim3:brick 10 10) :window (clim3-ext:root-zone
+                                                                  *typing-pane*))
+               (5am:is (eql 4 (clim3:accept 'integer))))
+             (5am:is (eq session (typing-session)))))
+         (lambda () (clim3:supply 4)))))
+
+;;; The default is only there while there is no text, with or without the focus.
+(defproperty typed-input.a-default-is-for-an-empty-field
+    ((text (gen-member "" " " "5" "x" "5 x")) (focused-p (gen-boolean)))
+    (:suite :clim3.properties.typed-input)
+  (let ((result
+          (accept-typed
+           'integer
+           (list (lambda ()
+                   (holds (equal "99" (clim3-gadgets:prompt (typing-field))))
+                   (unless (string= text "")
+                     (clim3-framebuffer:handle-text-input (typing-entry) text))
+                   (unless focused-p
+                     (setf (clim3:focused-zone (clim3-framebuffer:zone (typing-entry)))
+                           nil))
+                   (type-keystroke (typing-entry) '(#\Return))))
+           :default 99))
+        (expected (cond ((string= "" (string-trim " " text)) 99)
+                        ((and focused-p (string= text "5")) 5))))
+    (holds (equal expected (if (consp result) (first result) nil)))))

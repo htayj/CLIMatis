@@ -1777,3 +1777,41 @@
       (call-original entry)
       (unless (eq attributes (clim3-framebuffer::attributes entry))
         (setf (clim3-framebuffer::hierarchy entry) nil)))))
+
+(define-planted-defect typed-input.moving-the-caret-does-not-count
+    (:suite :clim3.properties.typed-input :function clim3-application::follow-contents)
+  (lambda (session)
+    (unless (equalp (clim3-application::contents session)
+                    (clim3-application::known-elements session))
+      (call-original session))))
+
+(define-planted-defect typed-input.the-first-of-several-names-is-taken
+    (:suite :clim3.properties.typed-input
+     :function clim3-presentation::candidates-between)
+  (lambda (&rest arguments)
+    (let ((candidates (apply #'call-original arguments)))
+      (if candidates (list (first candidates)) '()))))
+
+(define-planted-defect typed-input.completing-parses-again
+    (:suite :clim3.properties.typed-input :function clim3-presentation::candidates-at)
+  (lambda (reading caret)
+    (clim3-presentation::read-contents (clim3-presentation::reading-type reading)
+                                       (clim3-presentation::elements reading))
+    (call-original reading caret)))
+
+(define-planted-defect typed-input.the-last-word-is-replaced
+    (:suite :clim3.properties.typed-input :function clim3-presentation::token-around)
+  (lambda (reading caret)
+    (declare (ignore caret))
+    (first (clim3-presentation::tokens reading))))
+
+(define-planted-defect typed-input.a-command-must-be-complete
+    (:suite :clim3.properties.typed-input :function clim3-application::read-answer)
+  (lambda (session elements)
+    (clim3-presentation::read-contents (clim3-application::request-type session)
+                                       elements)))
+
+(define-planted-defect typed-input.the-default-stays
+    (:suite :clim3.properties.typed-input
+     :function clim3-application::request-without-default)
+  #'clim3-application::request)

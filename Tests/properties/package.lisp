@@ -77,6 +77,7 @@
     fields
     editors
     text-objects
+    typed-input
     transcript
     buffers
     paragraph

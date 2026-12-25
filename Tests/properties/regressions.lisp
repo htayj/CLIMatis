@@ -1694,3 +1694,32 @@
   damage.layers
   ((:bboard ((0 0 (:brick 20 20 (:opaque 0))))) (:bboard nil))
   (((nil (:title "a"))) ((t (:icon 2)))) 20 20 1)
+
+(define-regression typed-input.nothing-but-the-contents-matters.caret
+  typed-input.nothing-but-the-contents-matters 3 nil
+  ((:type 18) (:type 9) (:type 6) (:key (:home)) (:key (:end))))
+
+(define-regression typed-input.nothing-but-the-contents-matters.object-and-undo
+  typed-input.nothing-but-the-contents-matters 3 nil
+  ((:type 18) (:supply 0) (:supply 8) (:key (#\Backspace)) (:key (#\z :control)) (:update)))
+
+(define-regression typed-input.return-completes-a-single-name.ambiguous
+  typed-input.return-completes-a-single-name ((#\a #\b) (#\a #\a)) (#\a))
+
+(define-regression typed-input.return-completes-a-single-name.right-as-it-is
+  typed-input.return-completes-a-single-name ((#\a #\b) (#\a)) (#\a))
+
+(define-regression typed-input.each-key-is-parsed-once.command
+  typed-input.each-key-is-parsed-once 3 ((:type 18) (:type 9) (:type 6) (:key (:left))))
+
+(define-regression typed-input.an-object-replaces-one-word.first
+  typed-input.an-object-replaces-one-word (1 2) 0 0 nil)
+
+(define-regression typed-input.an-object-replaces-one-word.wrong-word
+  typed-input.an-object-replaces-one-word (1 1) 1 3 t)
+
+(define-regression typed-input.missing-arguments-are-asked-for.none-given
+  typed-input.missing-arguments-are-asked-for 0 (t nil) t 7)
+
+(define-regression typed-input.a-default-is-for-an-empty-field.wrong-text
+  typed-input.a-default-is-for-an-empty-field "x" nil)
