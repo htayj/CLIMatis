@@ -1403,3 +1403,51 @@ is a list of a number and a variant."
                  (let ((copied (nreverse seen)))
                    (holds (eq rest (nth (mod cycle-start (length cells)) copied)))))
                (holds (eq result list)))))))))
+
+(defproperty update.memo-stand-in-keeps-position-in-new-bboard
+    ((initial-parent (gen-member :bboard :vbox))
+     (h1 (gen-integer-in 0 30)) (v1 (gen-integer-in 0 30))
+     (h2 (gen-integer-in 0 30)) (v2 (gen-integer-in 0 30))
+     (depth (gen-integer-in -2 2))
+     (new-bboard-p (gen-boolean)))
+    (:suite :clim3.properties.update)
+  (flet ((placed (zone hpos vpos d)
+           (setf (clim3-ext:hpos zone) hpos
+                 (clim3-ext:vpos zone) vpos
+                 (clim3:depth zone) d)
+           zone)
+         (make-square ()
+           (clim3:brick 12 12 (clim3:opaque (update-color 0)))))
+    (with-update-window (holder entry 80 80)
+      (clim3:update
+       holder
+       (ecase initial-parent
+         (:bboard
+          (clim3:bboard* (placed (clim3:memo-zone (:item 1) (make-square)) h1 v1 0)))
+         (:vbox
+          (clim3:vbox* (clim3:brick 10 20)
+                       (clim3:memo-zone (:item 1) (make-square))))))
+      (clim3-framebuffer:update-entry entry)
+      (let ((original (first (last (clim3:children (clim3:child holder))))))
+        (clim3:update
+         holder
+         (let ((board (clim3:bboard*
+                       (placed (clim3:memo-zone (:item 1) (make-square)) h2 v2 depth)
+                       (placed (clim3:brick 12 12 (clim3:opaque (update-color 1)))
+                               h2 v2 0))))
+           (if new-bboard-p (clim3:keyed :fresh board) board)))
+        (clim3-framebuffer:update-entry entry)
+        (let ((reused (first (clim3:children (clim3:child holder)))))
+          (holds (eq reused original))
+          (holds (= (clim3:hpos reused) h2))
+          (holds (= (clim3:vpos reused) v2))
+          (holds (= (clim3:depth reused) depth))
+          (holds (null (first-difference
+                        (copy-pixels entry)
+                        (fresh-pixels
+                         (lambda ()
+                           (clim3:bboard*
+                            (placed (make-square) h2 v2 depth)
+                            (placed (clim3:brick 12 12 (clim3:opaque (update-color 1)))
+                                    h2 v2 0)))
+                         80 80)))))))))

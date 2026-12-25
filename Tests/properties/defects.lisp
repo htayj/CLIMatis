@@ -2128,3 +2128,8 @@
                                             l))
                                  zone top)))))
       (walk zone top 1))))
+
+(define-planted-defect update.stand-in-loses-position-in-new-bboard
+    (:suite :clim3.properties.update :function clim3-update::commit-stand-in)
+  (lambda (flags old new)
+    (call-original (logandc2 flags clim3-update::+places+) old new)))

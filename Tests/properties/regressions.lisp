@@ -1945,3 +1945,9 @@
 
 (define-regression pdf.clipped-and-scaled-zones-are-single-rows.scaled
   pdf.clipped-and-scaled-zones-are-single-rows :scaled 10 30 15 20 0 3/2)
+
+(define-regression update.memo-stand-in-keeps-position-in-new-bboard.from-bboard
+  update.memo-stand-in-keeps-position-in-new-bboard :bboard 5 8 25 30 -1 t)
+
+(define-regression update.memo-stand-in-keeps-position-in-new-bboard.from-vbox
+  update.memo-stand-in-keeps-position-in-new-bboard :vbox 0 0 25 30 1 t)

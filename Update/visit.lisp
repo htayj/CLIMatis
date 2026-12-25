@@ -236,14 +236,17 @@
       (setf (claim zone) *claim*)
       (setf (claim stand-in) *claim*))))
 
-(defun visit-stand-in (new)
+(defun visit-stand-in (new &optional copy-place-p)
   (claim-partner new)
-  (let ((old (partner new)))
+  (let* ((old (partner new))
+	 (place-p (and copy-place-p (place-differs-p old new))))
     (setf (marked-p new +visited+) t)
     (unless (or *held*
 		(and (eq (clim3:key old) (clim3:key new))
-		     (eql (clim3:depth old) (clim3:depth new))))
-      (note-work +stand-in+ old new))))
+		     (eql (clim3:depth old) (clim3:depth new))
+		     (not place-p)))
+      (note-work (if place-p (logior +stand-in+ +places+) +stand-in+)
+		 old new))))
 
 (defun visit-pair (old new)
   (setf (partner new) old)
@@ -322,11 +325,12 @@
   (let ((info (zone-info new))
 	(flags 0))
     (unless (info-atomic-p info)
-      (let ((children (clim3-ext:described-children new)))
+      (let ((children (clim3-ext:described-children new))
+	    (copy-place-p (info-positions-described-p info)))
 	(mapc #'check-keys (clim3-ext:sibling-groups new))
 	(loop for child in children
 	      do (cond ((stand-in-p child)
-			(visit-stand-in child)
+			(visit-stand-in child copy-place-p)
 			(setf flags (logior +new+ +children+)))
 		       (t
 			(visit-new child)))))
