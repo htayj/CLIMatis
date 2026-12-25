@@ -12,8 +12,15 @@ A port is an instance of a subclass of the class \code{port}.\mfigBackendContrac
 \seesec{sec-connecting} When a zone is connected to a port, the port
 becomes the \emph{parent} of that zone and the \emph{client} of every
 zone in the hierarchy.  \seesec{sec-zone-protocols-client-assignment}
-For that reason, each backend must supply methods specialized for its
-class of ports on the following generic functions:
+For that reason, an interactive backend supplies methods specialized
+for its class of ports on the following generic functions (several of
+which, such as \code{captured-zone}, \code{clipboard},
+\code{clim3-ext:set-cursor}, \code{clim3-ext:set-text-input},
+\code{clim3-ext:cancel-composition}, \code{clim3-ext:note-disconnected},
+\code{text-ink-extents}, \code{text-ascent}, \code{text-descent}, and
+\code{clim3-ext:paints-pixels-p}, have default methods on \code{port};
+non-interactive ports such as \code{clim3-pdf:pdf-port} implement only
+the measurement, clipping, and painting protocols):
 
 \begin{itemize}
 \item \code{make-port}, \code{connect}, \code{disconnect},
@@ -45,14 +52,17 @@ A backend that subclasses \code{clim3-framebuffer:framebuffer-port}
 \code{clim3-ext:update-display}, \code{clim3-ext:pointer-window},
 \code{clim3-ext:pressed-buttons}, the four \code{notify-child-*} generic
 functions, text dimensions, clipping, and painting.  It therefore only
-needs to supply \code{make-port}, the input decoders, the framebuffer
-zone-entry generic functions, and optionally
-\code{clim3-framebuffer:wait-for-event},
-\code{clim3-framebuffer:close-port},
-\code{clim3-framebuffer:update-entry-attributes},
+needs to supply \code{make-port}, the input decoders, and the four
+required zone-entry methods (\code{make-zone-entry},
+\code{realize-zone-entry}, \code{destroy-zone-entry}, and
+\code{present}); the remaining framebuffer generic functions
+(\code{entry-size}, \code{present-damage}, \code{request-window-size},
+\code{decode-modifiers}, \code{lost-p}, \code{wait-for-event},
+\code{close-port}, \code{update-entry-attributes}) as well as
 \code{clim3-ext:set-cursor}, \code{clim3-ext:set-text-input},
 \code{clim3-ext:cancel-composition}, and
-\code{clim3-ext:system-clipboard-text}.
+\code{clim3-ext:system-clipboard-text} have default methods and are
+optional.
 
 The event loop of a port is responsible for dispatching decoded
 \code{event} objects via \code{handle-event} (with fallback to the
@@ -344,10 +354,25 @@ The event loop of a framebuffer port calls the following functions:
 
 \Defun {clim3-framebuffer:update-entry} {entry \key force}
 
-Reopen a prematurely closed window if it is still connected, and
-refresh its title and icon.\mfigFramebufferUpdate{}  Lay out the hierarchy,
-then paint and present the damage \seesec{sec-damage}.  If \code{force}
-is true, present the whole array even if unchanged.  Refresh focus, pointer and text input.
+Reopen a prematurely closed window if it is still connected, refresh
+its title and icon, and refresh cached fonts if late font-discovery
+results have arrived (invalidating text dimensions and forcing a full
+repaint).\mfigFramebufferUpdate{}  Lay out the hierarchy, then paint
+and present the damage \seesec{sec-damage} (or the whole array when
+\code{clim3-framebuffer:*complete-repaints-p*} is true).  If
+\code{force} is true, present the whole array even if unchanged.
+Refresh focus, pointer, and text input.
+
+\Defgeneric {clim3-framebuffer:pixel-array} {entry}
+
+Return the current $(h \times w)$ \code{(unsigned-byte 32)} pixel array
+of \code{entry}.
+
+\Defun {clim3-framebuffer:render-zone} {entry width height}
+
+Lay out and paint the hierarchy of \code{entry} at \code{width} by
+\code{height} pixels into a fresh pixel array and return it, without
+presenting or modifying \code{entry}.
 
 \Defun {clim3-framebuffer:update-entries} {port \key force}
 
@@ -1222,9 +1247,10 @@ cannot be read.
 
 Create an outline structure with the given advance width and list of
 contours in font units.  Each contour is a list \code{(x y . segments)}
-starting at $(x,y)$.  Each segment lists the coordinates of its end
-point, preceded by those of one control point for a quadratic curve
-or two for a cubic curve.
+starting at $(x,y)$.  Each segment is either a two-element list
+\code{(x y)} for a straight line or a six-element list
+\code{(x1 y1 x2 y2 x y)} for a cubic Bezier curve (quadratic curves in
+font files are degree-elevated to cubics when read).
 
 \Defun {clim3-outline:outline-advance} {outline}
 
@@ -1395,10 +1421,12 @@ part is a list of its top and bottom positions.  The limit \code{height}
 is a positive integer in units.
 
 Pagination descends through vertical boxes, vertical trees and
-single-child wrappers.  It treats the lines of a paragraph as rows,
-and other zones, including horizontal boxes, as indivisible rows unless
-they exceed the limit.  Thus a paragraph beside another zone in an
-\code{hbox} does not determine the page breaks.
+single-child wrappers.  It treats the lines of a paragraph as well as
+\code{clim3-text:text} and \code{clim3-text:line} zones as unsplit rows
+(capping their bottom at their natural height), and treats other zones,
+including horizontal boxes, as indivisible rows unless they exceed the
+limit.  Thus a paragraph beside another zone in an \code{hbox} does not
+determine the page breaks.
 
 A zone laid out for printing uses the height required at its page
 width.  A paragraph has the same lines as on a screen at that width.
