@@ -325,6 +325,12 @@ Return the number of pixels in \code{area}, a rectangle of the form
 If true, paint and present the entire window whenever the visible
 hierarchy changes.  The pixels are the same.  The default is \code{nil}.
 
+\Defvar {clim3-framebuffer:*hidden-zones-painted-p*}
+
+If true, hidden zones are painted as well.  The pixels are the same,
+unless some method on \code{clim3-ext:covers-p} is wrong.  The default
+is \code{nil}.
+
 \Defgeneric {clim3-framebuffer:close-port} {port}
 
 Close the connection to the display server when \code{destroy-port}
@@ -700,6 +706,12 @@ A new class of atomic zones that should be visible must supply a
 method on this generic function.  The method paints the zone by
 calling the functions in \refSec{sec-ports-paint-functions}.
 
+A method on this function must have no effect other than painting.  A
+port decides when to call it.  It need not call it for a zone outside
+the damage \seesec{sec-damage} or for a hidden zone
+\seesec{sec-hidden-zones}, and it can call it several times for one
+change.
+
 \Defgeneric {clim3-ext:appearance} {zone}
 
 Return an object that represents everything, other than its position,
@@ -727,6 +739,26 @@ need not compare children outside the window.
 
 An around method on \code{clim3-ext:update-mixin} includes a revision
 when \code{update} has changed the visible description.
+
+\Defgeneric {clim3-ext:covers-p} {zone}
+
+Return true if painting \code{zone} gives every pixel that belongs to it
+a value that does not depend on what was there before.  A port can then
+leave out what is behind the zone.  The default method returns
+\code{nil}.  The methods specialized for \code{opaque} and
+\code{translucent} return true if the opacity of the ink is $1$.  They
+return \code{nil} for a tile, even if all its pixels are opaque.
+
+A port can call this function at any time, not only while the zone is
+painted.  Whenever the answer changes, the result of
+\code{clim3-ext:appearance} must change as well.
+
+A method answers for the methods on \code{clim3-ext:paint} that are
+specialized for the same class or for a superclass of it.  If a class
+has a more specific method on \code{clim3-ext:paint}, then an inherited
+method on \code{clim3-ext:covers-p} is ignored.  An application need not
+define any method; its zones are then painted as before, and so is what
+is behind them.
 
 \Defun {clim3-paint:thin-p} {zone}
 
@@ -840,7 +872,7 @@ in each direction.
 \Defun {paint-text} {text text-style ink}
 
 Paint the string \code{text} in the text style \code{text-style} and
-the ink \code{ink}.\mfigPaintPrimitives[-4cm]{}  The initial pen position
+the ink \code{ink}.\mfigPaintPrimitives{}  The initial pen position
 is at the origin of the coordinate system, so that ink to the left of
 it has negative horizontal positions.  The baseline is at a distance
 below the origin that is equal to the ascent of the text style.
