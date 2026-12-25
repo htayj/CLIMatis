@@ -25,7 +25,7 @@
    #:edge #:edge-position
    #:call-in-pixels
    #:call-with-pixel-area
-   #:rows-painted-p
+   #:painted-rows #:rows-painted-p
    #:with-root
    #:covering-units
    #:scale-place

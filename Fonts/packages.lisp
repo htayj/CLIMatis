@@ -28,6 +28,7 @@
            #:text-ink-extents
            #:text-prefix-length
            #:font-metrics
+           #:text-ink-rows
            #:metrics-ascent
            #:metrics-depth
            #:space-width

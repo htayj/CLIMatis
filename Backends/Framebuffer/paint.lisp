@@ -87,10 +87,9 @@
 			(funcall thunk)))
 		    zone))
 
-(defmethod rows-painted-p ((port framebuffer-port) vstart vend)
-  (and (call-next-method)
-       (< vstart *damage-vend*)
-       (> vend *damage-vstart*)))
+(defmethod painted-rows ((port framebuffer-port))
+  (values (max *vstart* *damage-vstart*)
+	  (min *vend* *damage-vend*)))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
