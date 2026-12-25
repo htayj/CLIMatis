@@ -39,4 +39,5 @@
    (:file "text-control")
    (:file "text-field")
    (:file "text-editor")
-   (:file "update")))
+   (:file "update")
+   (:file "changes")))

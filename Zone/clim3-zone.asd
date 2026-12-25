@@ -16,4 +16,6 @@
    (:file "layout")
    (:file "update")
    (:file "zone")
+   (:file "marks")
+   (:file "noted")
    (:file "layout-mixins")))

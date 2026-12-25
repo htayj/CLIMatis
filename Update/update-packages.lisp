@@ -6,4 +6,4 @@
 		#:partner #:marks #:marked-p #:revision #:memo
 		#:+hsprawl-described+ #:+vsprawl-described+
 		#:claim #:+visited+ #:+highlighted+ #:+warned+
-		#:+known+))
+		#:+known+ #:forget-parent))

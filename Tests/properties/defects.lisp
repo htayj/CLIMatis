@@ -1508,7 +1508,7 @@
       (if (eq kind :unknown) :known kind))))
 
 (define-planted-defect damage.areas-are-a-pixel-too-narrow
-    (:suite :clim3.properties.damage :function clim3-framebuffer::skeleton-area)
+    (:suite :clim3.properties.damage :function clim3-framebuffer::painted-area)
   (lambda (skeleton)
     (destructuring-bind (left top right bottom) (call-original skeleton)
       (list left top (max left (1- right)) bottom))))
@@ -1924,6 +1924,87 @@
   (lambda (paragraph lines)
     (declare (ignore paragraph))
     (values 0 (length lines))))
+
+(define-planted-defect marks.every-method-is-noted
+    (:suite :clim3.properties.marks :function clim3-zone::noted-p)
+  (lambda (thing class)
+    (call-original thing class)
+    t))
+
+(define-planted-defect marks.children-are-not-asked-about
+    (:suite :clim3.properties.marks :function clim3-zone::children-noted-p)
+  (lambda (zone)
+    (values t (nth-value 1 (call-original zone)))))
+
+(define-planted-defect marks.only-the-parent-hears-of-a-change
+    (:suite :clim3.properties.marks :function clim3-zone::mark)
+  (lambda (zone marks)
+    (setf (clim3-zone::marks zone) (logior (clim3-zone::marks zone) marks))
+    (let ((parent (clim3-ext:parent zone)))
+      (when (and (clim3:zone-p parent)
+                 (not (clim3-zone::marked-p zone clim3-zone::+listed+)))
+        (clim3-zone::link-to-parent zone parent)))))
+
+(define-planted-defect marks.a-zone-that-leaves-stays-in-the-list
+    (:suite :clim3.properties.marks :function clim3-zone::leave-parent)
+  (lambda (zone)
+    (setf (clim3-zone::marked-p zone clim3-zone::+listed+) nil)
+    (clim3-zone::mark-parent zone clim3-zone::+new-zone+)))
+
+(define-planted-defect marks.a-zone-is-marked-as-seen-too-late
+    (:suite :clim3.properties.marks
+     :function clim3-framebuffer::build-visible-hierarchy)
+  (lambda (zone &rest arguments)
+    (multiple-value-prog1 (apply #'call-original zone arguments)
+      (clim3-zone::unmark zone clim3-zone::+look-changed+)
+      (clim3-zone::forget-listed-children zone))))
+
+(define-planted-defect marks.late-layouts-are-forgotten
+    (:suite :clim3.properties.marks :function clim3-framebuffer::call-looking-at-zones)
+  (lambda (function)
+    (call-original (lambda ()
+                     (prog1 (funcall function)
+                       (setf clim3-framebuffer::*late-zones* '()))))))
+
+(define-planted-defect marks.no-second-round
+    (:suite :clim3.properties.marks :function clim3-framebuffer:update-entry)
+  (lambda (entry &rest arguments)
+    (let ((clim3-framebuffer::*maximum-update-rounds* 1))
+      (apply #'call-original entry arguments))))
+
+(define-planted-defect marks.an-error-leaves-the-old-hierarchy
+    (:suite :clim3.properties.marks :function clim3-framebuffer::update-entry-once)
+  (lambda (entry force)
+    (let ((hierarchy (clim3-framebuffer::hierarchy entry))
+          (done-p nil))
+      (unwind-protect (multiple-value-prog1 (call-original entry force)
+                        (setf done-p t))
+        (unless done-p
+          (setf (clim3-framebuffer::hierarchy entry) hierarchy))))))
+
+(define-planted-defect marks.commands-are-functions
+    (:suite :clim3.properties.marks
+     :method (clim3-ext:changes-noted-p (clim3-gadgets::cover)))
+  (lambda (cover)
+    (declare (ignore cover))
+    t))
+
+(define-planted-defect marks.definitions-never-change
+    (:suite :clim3.properties.marks :function clim3-zone::display-environment)
+  (lambda ()
+    (cons 0 (rest (call-original)))))
+
+(define-planted-defect marks.nothing-is-checked
+    (:suite :clim3.properties.marks :function clim3-framebuffer::check-nothing-changed)
+  (lambda (&rest arguments)
+    (declare (ignore arguments))
+    nil))
+
+(define-planted-defect marks.every-zone-is-asked
+    (:suite :clim3.properties.marks :function clim3-framebuffer::start-looking-at)
+  (lambda (zone placed-p)
+    (call-original zone placed-p)
+    t))
 
 (define-planted-defect paragraph.lines-begin-with-punctuation
     (:suite :clim3.properties.paragraph :function clim3-characters::break-between-p)

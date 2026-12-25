@@ -36,6 +36,9 @@
    ;; A skeleton of the visible zone hierarchy as it was when the
    ;; pixel array was last presented, or NIL if there is none.
    (%hierarchy :initform nil :accessor hierarchy)
+   ;; What DISPLAY-ENVIRONMENT returned when the hierarchy was made, or NIL
+   ;; if the marks of the zones do not tell everything that changes.
+   (%environment :initform nil :accessor environment)
    (%motion-zones :initform '() :accessor motion-zones)
    ;; The zones that have been told that the pointer is inside them,
    ;; innermost zone first.
@@ -194,18 +197,14 @@
 (defparameter *complete-repaints-p* nil)
 
 ;;; Paint and present ENTRY, the zone of which looks like SKELETON.
-(defun repaint-entry (entry skeleton force)
+(defun repaint-entry (entry old-skeleton skeleton force)
   (let ((port (port entry))
 	(zone (zone entry))
-	(pixel-array (pixel-array entry))
-	(old-skeleton (hierarchy entry)))
+	(pixel-array (pixel-array entry)))
     (destructuring-bind (height width) (array-dimensions pixel-array)
       (let* ((complete-p (or *complete-repaints-p* (null old-skeleton)))
 	     (damage (if complete-p '() (find-damage old-skeleton skeleton)))
 	     (visible-p (and (plusp width) (plusp height))))
-	;; If painting or presenting transfers control, then we
-	;; must start over next time.
-	(setf (hierarchy entry) nil)
 	(if complete-p
 	    (paint-visible-area zone pixel-array)
 	    (paint-damage zone pixel-array damage))
@@ -214,8 +213,7 @@
 	      ((or complete-p force)
 	       (present port entry pixel-array))
 	      ((not (null damage))
-	       (present-damage port entry pixel-array damage)))
-	(setf (hierarchy entry) skeleton)))))
+	       (present-damage port entry pixel-array damage)))))))
 
 ;;; Some fonts can have been found only after the texts of ENTRY were
 ;;; measured.  A window that is as large as its zone wants to be stays so.
@@ -232,8 +230,49 @@
       (when natural-p
 	(fit-window-to-zone entry)))))
 
+;;; Return true if nothing has changed since SKELETON was made.  The zones
+;;; that something was done to are marked, and the others that can have
+;;; changed are asked.
+(defun nothing-changed-p (entry skeleton environment)
+  (let ((zone (zone entry)))
+    (and (not (null skeleton))
+	 (equal environment (environment entry))
+	 (not (changed-p zone))
+	 (let ((*fractional-p* nil))
+	   (ask-zones skeleton))
+	 (not (changed-p zone)))))
+
+(defun check-entry (entry skeleton width height)
+  (let ((zone (zone entry)))
+    (layout-visible-zones zone width height)
+    (with-entire-array (width height)
+      (with-root (zone)
+	(check-nothing-changed skeleton zone 0 0
+			       (clim3:width zone) (clim3:height zone))))))
+
 ;;; Lay out the zone hierarchy of ENTRY, and paint and present what has
-;;; changed since last time.  If FORCE is true, present all of it.
+;;; changed since SKELETON was made.  Return the skeleton of what is on
+;;; display then, and as a second value true if zones that change from now
+;;; on are always marked.
+(defun update-everything (entry skeleton width height force)
+  (let ((zone (zone entry)))
+    (layout-visible-zones zone width height)
+    (call-looking-at-zones
+     (lambda ()
+       (cond ((or (null skeleton)
+		  (not (visible-hierarchy-unchanged-p
+			skeleton zone 0 0
+			(clim3:width zone) (clim3:height zone))))
+	      (let ((new-skeleton (visible-skeleton zone width height)))
+		(repaint-entry entry skeleton new-skeleton force)
+		new-skeleton))
+	     (t
+	      (when (and force (plusp width) (plusp height))
+		(present (port entry) entry (pixel-array entry)))
+	      skeleton))))))
+
+;;; Have the window of ENTRY show its zone hierarchy as it is now.  If FORCE
+;;; is true, present all of it.
 (defun update-entry-once (entry force)
   (let* ((port (port entry))
 	 (zone (zone entry))
@@ -249,14 +288,21 @@
 		(make-array (list height width)
 			    :element-type '(unsigned-byte 32)
 			    :initial-element #x00ffffff)))
-	(layout-visible-zones zone width height)
-	(cond ((or (null (hierarchy entry))
-		   (not (visible-hierarchy-unchanged-p
-			 (hierarchy entry) zone 0 0
-			 (clim3:width zone) (clim3:height zone))))
-	       (repaint-entry entry (visible-skeleton zone width height) force))
-	      ((and force (plusp width) (plusp height))
-	       (present port entry (pixel-array entry))))))))
+	;; If anything transfers control before the end, then some marks can
+	;; be gone, and we must start over next time.
+	(let ((skeleton (shiftf (hierarchy entry) nil))
+	      (environment (display-environment))
+	      (complete-p t))
+	  (cond ((nothing-changed-p entry skeleton environment)
+		 (when clim3-ext:*check-noted-changes-p*
+		   (check-entry entry skeleton width height))
+		 (when (and force (plusp width) (plusp height))
+		   (present port entry (pixel-array entry))))
+		(t
+		 (setf (values skeleton complete-p)
+		       (update-everything entry skeleton width height force))))
+	  (setf (environment entry) (if complete-p environment nil))
+	  (setf (hierarchy entry) skeleton))))))
 
 ;;; The largest number of times that a window is updated in a row
 ;;; because zones react to where the pointer is by changing.
@@ -284,10 +330,12 @@
 	do (update-entry-once entry force)
 	   (setf force nil)
 	   ;; A zone that is told about the pointer typically changes
-	   ;; the hierarchy, and that can move the zones again.
-	   (unless (and (refresh-entry entry)
-			(find-zone-entry (port entry) (zone entry)))
-	     (return))))
+	   ;; the hierarchy, and that can move the zones again.  A zone can
+	   ;; also be changed by what the update itself calls.
+	   (let ((refreshed-p (refresh-entry entry)))
+	     (unless (and (or refreshed-p (changed-p (zone entry)))
+			  (find-zone-entry (port entry) (zone entry)))
+	       (return)))))
 
 (defun update-entries (port &key force)
   ;; Updating an entry can run code that disconnects a zone.

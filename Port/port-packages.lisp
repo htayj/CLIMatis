@@ -1,5 +1,6 @@
 (defpackage #:clim3-port
   (:use #:common-lisp)
+  (:import-from #:clim3-zone #:unmark #:+layout-needed+)
   (:export
    #:make-mailbox
    #:mailbox-push

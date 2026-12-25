@@ -499,5 +499,5 @@
    (loop for child in (clim3-ext:described-children new)
 	 for successor = (clim3-ext:successor child)
 	 do (unless (contains-node-p zone (clim3-ext:parent successor))
-	      (setf (slot-value successor 'clim3-zone::%parent) nil))
+	      (clim3-zone::forget-parent successor))
 	 collect successor)))

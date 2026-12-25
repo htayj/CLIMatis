@@ -1,0 +1,177 @@
+(cl:in-package #:clim3-zone)
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; What has changed since a window was last updated.
+;;;
+;;; Whatever modifies a zone marks it, and each zone has a list of those
+;;; of its children that are marked or that contain a marked zone.  So a
+;;; port finds what has changed without looking at anything else.
+;;;
+;;; A zone that is +LISTED+ is in the list of its parent, and so on up to
+;;; the root of the hierarchy.  This is why MARK can stop at the first zone
+;;; that is.
+
+(defun link-to-parent (zone parent)
+  (let ((next (first-listed parent)))
+    (setf (marked-p zone +listed+) t)
+    (setf (next-listed zone) next)
+    (unless (null next)
+      (setf (previous-listed next) zone))
+    (setf (first-listed parent) zone)))
+
+(defun unlink-from-parent (zone)
+  (when (marked-p zone +listed+)
+    (let ((next (next-listed zone))
+	  (previous (previous-listed zone)))
+      (if (null previous)
+	  (setf (first-listed (clim3-ext:parent zone)) next)
+	  (setf (next-listed previous) next))
+      (unless (null next)
+	(setf (previous-listed next) previous))
+      (setf (next-listed zone) nil)
+      (setf (previous-listed zone) nil)
+      (setf (marked-p zone +listed+) nil))))
+
+(defun mark (zone marks)
+  (setf (marks zone) (logior (the fixnum (marks zone)) marks))
+  (loop for child = zone then parent
+	for parent = (clim3-ext:parent child)
+	until (or (marked-p child +listed+)
+		  (not (typep parent 'clim3-ext:update-mixin)))
+	do (link-to-parent child parent)))
+
+(defun mark-parent (zone marks)
+  (let ((parent (clim3-ext:parent zone)))
+    (when (typep parent 'clim3-ext:update-mixin)
+      (mark parent marks))))
+
+;;; A zone that is not a standard zone has no marks.
+(defun unmark (zone marks)
+  (when (typep zone 'clim3-ext:update-mixin)
+    (setf (marked-p zone marks) nil)))
+
+;;; Return true if ZONE or some zone below it is marked.
+(defun changed-p (zone)
+  (and (typep zone 'clim3-ext:update-mixin)
+       (or (marked-p zone +new-zone+)
+	   (not (null (first-listed zone))))))
+
+;;; Make the list of ZONE empty.  The children keep their other marks.
+(defun forget-listed-children (zone)
+  (loop for child = (first-listed zone) then next
+	until (null child)
+	for next = (next-listed child)
+	do (setf (next-listed child) nil)
+	   (setf (previous-listed child) nil)
+	   (setf (marked-p child +listed+) nil))
+  (setf (first-listed zone) nil))
+
+;;; Have the display show ZONE as it is now.  See the function
+;;; DECLARE-CHANGES-NOTED for when this is necessary.
+(defgeneric clim3-ext:note-changed (zone))
+
+(defmethod clim3-ext:note-changed ((zone clim3-ext:update-mixin))
+  (mark zone +new-zone+)
+  zone)
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; The parent.  A zone that leaves its parent also leaves the list, so
+;;; that a list never contains more than the children that there are, even
+;;; if the parent is never displayed.
+
+(defun leave-parent (zone)
+  (unlink-from-parent zone)
+  (mark-parent zone +new-zone+))
+
+(defmethod (setf clim3-ext:parent) :before
+    (new-parent (zone clim3-ext:update-mixin))
+  (declare (ignore new-parent))
+  (leave-parent zone))
+
+(defmethod (setf clim3-ext:parent) :after
+    (new-parent (zone clim3-ext:update-mixin))
+  (declare (ignore new-parent))
+  (mark zone +new-zone+)
+  (mark-parent zone +new-zone+))
+
+;;; Detach ZONE without telling anybody.  It is about to get another parent
+;;; in the same window.
+(defun forget-parent (zone)
+  (leave-parent zone)
+  (setf (slot-value zone '%parent) nil))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; The other properties of a zone.
+
+(defmethod (setf clim3:children) :after
+    (new-children (zone clim3-ext:simple-children-mixin))
+  (declare (ignore new-children))
+  (when (typep zone 'clim3-ext:update-mixin)
+    (mark zone +new-zone+)))
+
+(defmethod (setf clim3-ext:client) :after
+    (new-client (zone clim3-ext:update-mixin))
+  (declare (ignore new-client))
+  (mark zone +new-zone+))
+
+(defmethod (setf clim3-ext:scale) :after
+    (new-scale (zone clim3-ext:update-mixin))
+  (declare (ignore new-scale))
+  (mark zone +new-zone+))
+
+;;; The layout sets the place of every zone that it comes across, and most
+;;; of them are already there.
+(macrolet ((define-place-marks (reader marks)
+	     (let ((internal-name (find-symbol (symbol-name reader) '#:clim3-ext)))
+	       `(progn
+		  (defmethod (setf ,internal-name) :before
+		      (new-value (zone clim3:standard-zone))
+		    (unless (eql new-value (,reader zone))
+		      (mark zone ,marks)))
+		  (defmethod (setf ,reader) :before
+		      (new-value (zone clim3:standard-zone))
+		    (unless (eql new-value (,reader zone))
+		      (mark zone ,marks)
+		      (mark-parent zone +new-zone+)))))))
+  (define-place-marks clim3:hpos +look-changed+)
+  (define-place-marks clim3:vpos +look-changed+)
+  (define-place-marks clim3:width +new-zone+)
+  (define-place-marks clim3:height +new-zone+))
+
+(defmethod (setf clim3-ext:depth) :after
+    (new-depth (zone clim3:standard-zone))
+  (declare (ignore new-depth))
+  (mark-parent zone +look-changed+))
+
+(defmethod (setf clim3:depth) :after (new-depth (zone clim3:standard-zone))
+  (declare (ignore new-depth))
+  (mark-parent zone +look-changed+))
+
+;;; The look of a zone can depend on what its sprawls were computed from.
+(defmethod (setf clim3:hsprawl) :after
+    (new-hsprawl (zone clim3:standard-zone))
+  (declare (ignore new-hsprawl))
+  (mark zone +new-zone+)
+  (mark-parent zone +layout-needed+))
+
+(defmethod (setf clim3:vsprawl) :after
+    (new-vsprawl (zone clim3:standard-zone))
+  (declare (ignore new-vsprawl))
+  (mark zone +new-zone+)
+  (mark-parent zone +layout-needed+))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; The slots and the class.
+
+(defmethod reinitialize-instance :after ((zone clim3-ext:update-mixin) &key)
+  (clim3-ext:note-changed zone))
+
+(defmethod update-instance-for-different-class :after
+    (previous (current clim3-ext:update-mixin) &key)
+  (declare (ignore previous))
+  (mark current +new-zone+)
+  (mark-parent current +new-zone+))

@@ -10,7 +10,7 @@
 (defun clim3-ext:successor-for (child zone)
   (let ((successor (zone-successor child)))
     (unless (eq (clim3-ext:parent successor) zone)
-      (setf (slot-value successor 'clim3-zone::%parent) nil))
+      (forget-parent successor))
     successor))
 
 (defmethod clim3-ext:install-children
@@ -31,7 +31,8 @@
 			 (successor (row-major-aref children index)))))))))))
 
 (defun note-new-look (zone)
-  (incf (revision zone)))
+  (incf (revision zone))
+  (clim3-ext:note-changed zone))
 
 ;;; A zone that an update has changed must be painted again, also if its
 ;;; class does not have a method that says so.
@@ -40,11 +41,18 @@
       (call-next-method)
       (cons (revision zone) (call-next-method))))
 
+;;; What a zone looks like does not depend on which function it calls, but
+;;; it can depend on whether there is one.
 (defun copy-slots (old new)
   (loop for location across (info-locations (zone-info old))
+	for old-value = (slot-at old location)
 	for value = (slot-at new location)
-	do (unless (eq value (slot-at old location))
-	     (setf (slot-at old location) (clim3-ext:successor value)))))
+	do (unless (eq value old-value)
+	     (let ((new-value (clim3-ext:successor value)))
+	       (setf (slot-at old location) new-value)
+	       (unless (or (equal new-value old-value)
+			   (and (functionp new-value) (functionp old-value)))
+		 (clim3-ext:note-changed old))))))
 
 ;;; What the user is busy with does not change its look or its size, but it
 ;;; calls the functions and the commands of now.
@@ -54,6 +62,8 @@
 	for role across (info-roles info)
 	for value = (slot-at new location)
 	do (when (or (functionp value) (eq role :invisible))
+	     (unless (and (functionp value) (functionp (slot-at old location)))
+	       (clim3-ext:note-changed old))
 	     (setf (slot-at old location) value))))
 
 ;;; The width comes first, because setting it can make a zone forget its

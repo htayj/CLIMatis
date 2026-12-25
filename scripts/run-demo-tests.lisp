@@ -39,10 +39,15 @@
           (length *warnings*) (reverse *warnings*))
   (null *warnings*))
 
+(defun check-changes-if-wanted ()
+  (when (uiop:getenvp "CLIM3_CHECK_CHANGES")
+    (setf (symbol-value (uiop:find-symbol* "*CHECK-NOTED-CHANGES-P*" "CLIM3-EXT")) t)))
+
 (defun run ()
   (let ((*standard-output* (make-broadcast-stream))
         (*error-output* (make-broadcast-stream)))
     (asdf:load-system "clim3-demo-test"))
+  (check-changes-if-wanted)
   (uiop:symbol-call "CLIM3-DEMO-TEST" "MAIN" (uiop:getenv "CLIM3_DEMO_SUITE")))
 
 (let ((passed (cond ((uiop:getenvp "CLIM3_DEMO_SUITE")

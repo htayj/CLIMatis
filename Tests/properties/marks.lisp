@@ -1,0 +1,455 @@
+(cl:in-package #:clim3-properties)
+
+;;; What a window shows when only the zones that are marked, and those that must be
+;;; asked, are looked at. The reference is the same window after an update that does
+;;; not believe any mark.
+
+(defun complete-pixels (entry)
+  (setf (clim3-framebuffer::hierarchy entry) nil)
+  (clim3-framebuffer:update-entry entry)
+  (copy-pixels entry))
+
+(defun holds-complete (entry)
+  "The window of ENTRY shows what it shows after a complete update."
+  (let ((shown (copy-pixels entry)))
+    (holds (equalp shown (complete-pixels entry)))))
+
+(defun holds-current (entry)
+  "The zones in the window of ENTRY are what the port believes that they are.
+In contrast to HOLDS-COMPLETE, the port goes on believing the marks, if it does."
+  (when (clim3-framebuffer::environment entry)
+    (let ((clim3:*port* (clim3-framebuffer:port entry)))
+      (clim3-framebuffer::check-entry entry (clim3-framebuffer::hierarchy entry)
+                                      (clim3-framebuffer:width entry)
+                                      (clim3-framebuffer:height entry)))))
+
+(defun call-with-marks-window (root function &key (width 90) (height 70))
+  (call-with-damage-window root width height 1
+                           (lambda (entry)
+                             (clim3-framebuffer:update-entry entry)
+                             (funcall function entry))))
+
+(defun color-tile (color &optional (width 12) (height 6))
+  (clim3:brick width height (clim3:opaque (aref *zone-colors* (mod color 6)))))
+
+;;; Nothing is looked at when nothing has changed
+
+(defun plain-page ()
+  (clim3:vbox
+   (append (loop for i below 5
+                 collect (clim3:hbox*
+                          (clim3-gadgets:button (clim3-gadgets:text (format nil "~D" i))
+                                                (constantly nil))
+                          (clim3:center (color-tile i))
+                          (clim3:paragraph "Some words")))
+           (list (clim3:vscroll
+                  (let ((tree (clim3:vtree)))
+                    (dotimes (i 9 tree)
+                      (clim3:insert-zone tree (color-tile i) i))))))))
+
+(defproperty marks.an-idle-window-is-not-looked-at ((updates (gen-integer-in 1 3)))
+    (:suite :clim3.properties.marks)
+  (call-with-marks-window
+   (clim3:window (plain-page))
+   (lambda (entry)
+     (loop repeat updates
+           do (let ((work (work-of-an-update entry)))
+                (holds (every #'eql (list (getf work :layouts) (getf work :nodes-built)
+                                          (getf work :nodes-compared)
+                                          (getf work :zones-painted))
+                              '(0 0 0 0))
+                       "~S" work))))))
+
+(defproperty marks.only-marked-hierarchies-are-built ((descriptor (gen-update-zone)))
+    (:suite :clim3.properties.marks)
+  (let ((holder (clim3:wrap)) (*update-told* '()))
+    (call-with-marks-window
+     holder
+     (lambda (entry)
+       (handler-bind ((clim3:missing-key #'muffle-warning))
+         (clim3:update holder (build-update descriptor)))
+       (clim3-framebuffer:update-entry entry)
+       (clim3-framebuffer:update-entry entry)
+       (let ((work (work-of-an-update entry)))
+         (holds (zerop (getf work :nodes-built)) "~S" work)
+         (holds (zerop (getf work :zones-painted)) "~S" work))))))
+
+;;; Zones of an application that depend on something outside, and that say nothing
+
+(defvar *outside* 0)
+
+(defclass looks-outside (clim3:standard-zone clim3-ext:atomic-mixin) ()
+  (:default-initargs :hsprawl (clim3-sprawl:sprawl 12 12 12)
+                     :vsprawl (clim3-sprawl:sprawl 6 6 6)))
+
+(defmethod clim3-ext:appearance ((zone looks-outside))
+  *outside*)
+
+(defmethod clim3-ext:paint ((zone looks-outside))
+  (clim3:paint-opaque (aref *zone-colors* (mod *outside* 6))))
+
+(defclass opaque-looks-outside (clim3:opaque) ())
+
+(defmethod clim3-ext:appearance ((zone opaque-looks-outside))
+  (list *outside* (call-next-method)))
+
+(defmethod clim3-ext:paint ((zone opaque-looks-outside))
+  (clim3:paint-opaque (aref *zone-colors* (mod *outside* 6))))
+
+(defclass lays-out-outside (clim3:wrap) ())
+
+(defmethod clim3-ext:impose-child-layouts :after ((zone lays-out-outside))
+  (setf (clim3-ext:hpos (clim3:child zone)) (mod *outside* 7)))
+
+(defclass places-itself-outside (clim3:wrap) ())
+
+(defmethod (setf clim3-ext:width) :after (width (zone places-itself-outside))
+  (declare (ignore width))
+  (setf (clim3-ext:hpos zone) (mod *outside* 7)))
+
+(defclass wants-outside (clim3:wrap) ())
+
+(defmethod clim3:hsprawl ((zone wants-outside))
+  (let ((size (+ 5 (mod *outside* 9))))
+    (clim3-sprawl:sprawl size size size)))
+
+(defclass contains-outside (clim3:pile) ())
+
+(defmethod clim3-ext:map-over-children (function (zone contains-outside))
+  (let ((children (clim3:children zone)))
+    (unless (null children)
+      (funcall function (nth (mod *outside* (length children)) children)))))
+
+(defmethod clim3-ext:map-over-children-top-to-bottom
+    (function (zone contains-outside))
+  (clim3-ext:map-over-children function zone))
+
+(defmethod clim3-ext:map-over-children-bottom-to-top
+    (function (zone contains-outside))
+  (clim3-ext:map-over-children function zone))
+
+(defclass scales-outside (clim3:wrap) ())
+
+(defmethod clim3-ext:appearance :around ((zone scales-outside))
+  (list (mod *outside* 2) (call-next-method)))
+
+(defmethod clim3-ext:paint :after ((zone scales-outside))
+  (when (oddp *outside*)
+    (clim3:with-area (0 0 3 3)
+      (clim3:paint-opaque (aref *zone-colors* 4)))))
+
+(defun outside-zone (kind)
+  (ecase kind
+    (:look (make-instance 'looks-outside))
+    (:library-look (clim3:brick 12 6 (make-instance 'opaque-looks-outside
+                                                    :color (aref *zone-colors* 0))))
+    (:layout (make-instance 'lays-out-outside :child (color-tile 1)))
+    (:place (clim3:bboard* (make-instance 'places-itself-outside :child (color-tile 2))))
+    (:sprawl (clim3:hsnug (make-instance 'wants-outside :child (color-tile 3))))
+    (:children (make-instance 'contains-outside :children (list (color-tile 1) (color-tile 4))))
+    (:mixed (make-instance 'scales-outside :child (color-tile 5)))))
+
+(defparameter *outside-kinds*
+  '(:look :library-look :layout :place :sprawl :children :mixed))
+
+(defproperty marks.undeclared-classes-are-asked
+    ((kinds (list (apply #'gen-member *outside-kinds*) :min-length 1 :max-length 4))
+     (depth (gen-integer-in 0 3))
+     (values (list (gen-integer-in 0 20) :min-length 1 :max-length 4)))
+    (:suite :clim3.properties.marks)
+  (let ((*outside* 0))
+    (call-with-marks-window
+     (let ((zone (clim3:hbox (loop for kind in kinds
+                                   collect (outside-zone kind)
+                                   collect (color-tile 0 3)))))
+       (loop repeat depth do (setf zone (clim3:border 1 zone)))
+       (clim3:wrap (clim3:vbox* zone (plain-page))))
+     (lambda (entry)
+       (dolist (value values)
+         (setf *outside* value)
+         (clim3-framebuffer:update-entry entry)
+         (holds-current entry))
+       (holds-complete entry)))))
+
+;;; The decision about a zone changes
+
+(defclass plain-opaque (clim3:opaque) ())
+
+(defclass moody-button (clim3-gadgets:button) ())
+
+(defmethod clim3-gadgets:active-p ((button moody-button))
+  (evenp *outside*))
+
+(defun add-outside-methods ()
+  "Give PLAIN-OPAQUE methods that look outside, and return them."
+  (flet ((add (function body)
+           (let ((method (make-instance
+                          'standard-method
+                          :qualifiers '() :lambda-list '(zone)
+                          :specializers (list (find-class 'plain-opaque))
+                          :function (lambda (arguments next-methods)
+                                      (declare (ignore arguments next-methods))
+                                      (funcall body)))))
+             (add-method function method)
+             (cons function method))))
+    (list (add #'clim3-ext:appearance (lambda () *outside*))
+          (add #'clim3-ext:paint
+               (lambda ()
+                 (clim3:paint-opaque (aref *zone-colors* (mod *outside* 6))))))))
+
+(defproperty marks.what-must-be-asked-can-change
+    ((operations (list (gen-member :method :class :command :function :disable :enable)
+                       :min-length 1 :max-length 6))
+     (values (gen-integer-in 1 5)))
+    (:suite :clim3.properties.marks)
+  (let* ((*outside* 0)
+         (clim3-ext:*input-context* '())
+         (methods '())
+         (button (clim3-gadgets:button (clim3-gadgets:text "Go") (constantly nil)))
+         (holder (clim3:wrap button)))
+    (flet ((replace-action (action)
+             (unless (typep button 'moody-button)
+               (clim3:update holder (clim3-gadgets:button (clim3-gadgets:text "Go") action))
+               (setf button (clim3:child holder)))))
+      (unwind-protect
+           (call-with-marks-window
+            (clim3:vbox* holder
+                         (clim3:brick 12 6 (make-instance 'plain-opaque
+                                                          :color (aref *zone-colors* 0))))
+            (lambda (entry)
+              (dolist (operation operations)
+                (ecase operation
+                  (:method (unless methods (setf methods (add-outside-methods))))
+                  (:class (change-class button 'moody-button))
+                  (:command (replace-action 'no-such-command))
+                  (:function (replace-action (constantly t)))
+                  (:disable (setf (clim3-gadgets:enabled-p button) nil))
+                  (:enable (setf (clim3-gadgets:enabled-p button) t)))
+                (clim3-framebuffer:update-entry entry)
+                (holds-current entry)
+                (incf *outside* values)
+                (setf clim3-ext:*input-context*
+                      (if (oddp *outside*)
+                          (list (make-instance 'clim3:input-context
+                                               :type (clim3:ptype 'integer) :tag nil))
+                          '()))
+                (clim3-framebuffer:update-entry entry)
+                (holds-current entry))
+              (holds-complete entry)))
+        (loop for (function . method) in methods
+              do (remove-method function method))))))
+
+;;; A class that has been declared and that does not keep its promise
+
+(defclass forgetful (clim3:standard-zone clim3-ext:atomic-mixin)
+  ((color :initform 0 :accessor forgetful-color))
+  (:default-initargs :hsprawl (clim3-sprawl:sprawl 0 0 nil)
+                     :vsprawl (clim3-sprawl:sprawl 0 0 nil)))
+
+(defmethod clim3-ext:appearance ((zone forgetful))
+  (forgetful-color zone))
+
+(defmethod clim3-ext:paint ((zone forgetful))
+  (clim3:paint-opaque (aref *zone-colors* (mod (forgetful-color zone) 6))))
+
+(clim3-ext:declare-changes-noted '(forgetful))
+
+(defproperty marks.the-check-finds-a-change-that-was-not-noted
+    ((color (gen-integer-in 1 5)) (depth (gen-integer-in 0 4)) (note-p (gen-boolean)))
+    (:suite :clim3.properties.marks)
+  (let* ((zone (make-instance 'forgetful))
+         (root (clim3:brick 20 10 zone)))
+    (loop repeat depth do (setf root (clim3:border 1 root)))
+    (call-with-marks-window
+     (clim3:wrap root)
+     (lambda (entry)
+       (setf (forgetful-color zone) color)
+       (when note-p
+         (clim3-ext:note-changed zone))
+       (let* ((clim3-ext:*check-noted-changes-p* t)
+              (condition (nth-value 1 (ignore-errors
+                                       (clim3-framebuffer:update-entry entry) nil))))
+         (cond (note-p
+                (holds (null condition)))
+               (t
+                (holds (typep condition 'clim3-ext:change-not-noted))
+                (holds (eq (clim3-ext:change-not-noted-zone condition) zone))
+                (holds (eq (clim3-ext:change-not-noted-aspect condition) :appearance))
+                (holds (search "FORGETFUL" (princ-to-string condition)))))
+         ;; The next update is complete.
+         (clim3-framebuffer:update-entry entry)
+         (holds-complete entry))))))
+
+;;; Changes and errors in the middle of an update
+
+(defclass hooked (clim3:wrap clim3:visit)
+  (;; NIL, or a list of a moment and a function that is called once.
+   (hook :initform nil :accessor hook)))
+
+(defclass hooked-button (clim3-gadgets:button)
+  ((hook :initform nil :accessor hook)))
+
+(defun call-hook (zone moment)
+  (when (eq (first (hook zone)) moment)
+    (funcall (second (shiftf (hook zone) nil)))))
+
+(defmethod clim3-ext:impose-child-layouts :before ((zone hooked))
+  (call-hook zone :before-layout))
+
+(defmethod clim3-ext:impose-child-layouts :after ((zone hooked))
+  (call-hook zone :after-layout))
+
+(defmethod clim3-ext:appearance :around ((zone hooked))
+  (call-hook zone :appearance)
+  (call-next-method))
+
+(defmethod clim3-ext:paint :before ((zone hooked))
+  (call-hook zone :before-paint))
+
+(defmethod clim3-ext:paint :after ((zone hooked))
+  (call-hook zone :after-paint))
+
+(defmethod clim3:enter progn ((zone hooked))
+  (call-hook zone :enter))
+
+(defmethod clim3:leave progn ((zone hooked))
+  (call-hook zone :leave))
+
+(defmethod clim3-gadgets:active-p :before ((zone hooked-button))
+  (call-hook zone :active))
+
+(define-condition hook-error (error) ())
+
+(defun hooked-page ()
+  "A root, a list of hooked zones, and a list of functions that change something."
+  (let ((hooked '()) (changes '()))
+    (labels ((note-change (function) (push function changes))
+             (leaf (color)
+               (let* ((opaque (clim3:opaque (aref *zone-colors* color)))
+                      (brick (clim3:brick 10 5 opaque))
+                      (holder (clim3:wrap brick))
+                      (board (clim3:bboard* holder)))
+                 (note-change (lambda (n)
+                                (setf (clim3:color opaque)
+                                      (aref *zone-colors* (mod n 6)))))
+                 (note-change (lambda (n) (setf (clim3:hpos holder) (mod n 8))))
+                 (note-change (lambda (n)
+                                (setf (clim3:child holder)
+                                      (if (evenp n) brick (color-tile n 7 (+ 2 (mod n 5)))))))
+                 (clim3:brick 20 8 board)))
+             (hooked (zone)
+               (let ((new (make-instance 'hooked :child zone)))
+                 (push new hooked)
+                 new))
+             (button ()
+               (let ((new (make-instance 'hooked-button
+                                         :label (color-tile 3) :action (constantly nil))))
+                 (push new hooked)
+                 (note-change (lambda (n)
+                                (setf (clim3-gadgets:enabled-p new) (evenp n))))
+                 new)))
+      (let ((root (hooked
+                   (clim3:vbox*
+                    (hooked (clim3:hbox* (leaf 0) (hooked (leaf 1))))
+                    (leaf 2)
+                    (hooked (clim3:pile* (hooked (leaf 3)) (color-tile 5 30 9)))
+                    (button)))))
+        (values root (reverse hooked) (reverse changes))))))
+
+(defparameter *moments*
+  '(:before-layout :after-layout :appearance :before-paint :after-paint
+    :enter :leave :active))
+
+(defun change-with (changes index n)
+  (funcall (nth (mod index (length changes)) changes) n))
+
+(defproperty marks.changes-during-an-update-are-shown
+    ((steps (list (tuple (gen-natural) (gen-integer-in 0 20)
+                         (gen-natural) (apply #'gen-member *moments*)
+                         (gen-natural) (gen-integer-in 0 20)
+                         (gen-member :change :change :error)
+                         (gen-integer-in 0 60) (gen-integer-in 0 50))
+                  :min-length 1 :max-length 6)))
+    (:suite :clim3.properties.marks)
+  (multiple-value-bind (root hooked changes) (hooked-page)
+    (call-with-marks-window
+     root
+     (lambda (entry)
+       (loop for (change n zone moment hook-change hook-n effect hpos vpos) in steps
+             do (change-with changes change n)
+                (setf (hook (nth (mod zone (length hooked)) hooked))
+                      (list moment
+                            (if (eq effect :error)
+                                (lambda () (error 'hook-error))
+                                (lambda () (change-with changes hook-change hook-n)))))
+                (handler-case
+                    (progn (clim3-framebuffer:handle-pointer-position entry hpos vpos)
+                           (clim3-framebuffer:update-entry entry)
+                           (classify moment))
+                  (hook-error ()
+                    (classify :error)
+                    (clim3-framebuffer:update-entry entry)))
+                (dolist (zone hooked)
+                  (setf (hook zone) nil))
+                (holds (not (clim3-zone::changed-p root)))
+                (holds-current entry))
+       (holds-complete entry)))))
+
+;;; Nothing is kept for a parent that is not displayed
+
+(defun listed-children (zone)
+  (loop for child = (clim3-zone::first-listed zone)
+          then (clim3-zone::next-listed child)
+        while child collect child))
+
+(defun all-zones (root)
+  (let ((zones '()))
+    (labels ((walk (zone)
+               (push zone zones)
+               (clim3-ext:map-over-children #'walk zone)))
+      (walk root))
+    zones))
+
+(defun add-and-remove (parent kind count)
+  "Add COUNT zones to PARENT and remove the oldest ones. Return weak pointers."
+  (let ((pointers '()))
+    (dotimes (i count pointers)
+      (let ((zone (clim3:brick 4 4)))
+        (when (< (- count i) 100)
+          (push (sb-ext:make-weak-pointer zone) pointers))
+        (ecase kind
+          (:vbox (setf (clim3:children parent)
+                       (append (last (clim3:children parent) 3) (list zone))))
+          (:wrap (setf (clim3:child parent) zone))
+          (:vtree (clim3:insert-zone parent zone (clim3:zone-count parent))
+           (when (> (clim3:zone-count parent) 4)
+             (clim3:delete-zone parent 0))))))))
+
+(defproperty marks.nothing-is-kept
+    ((kind (gen-member :vbox :wrap :vtree)) (invisible-p (gen-boolean))
+     (count (gen-integer-in 1 300)))
+    (:suite :clim3.properties.marks)
+  (let* ((parent (ecase kind
+                   (:vbox (clim3:vbox '())) (:wrap (clim3:wrap)) (:vtree (clim3:vtree))))
+         (place (clim3:brick 5 5 parent))
+         (board (clim3:bboard* place)))
+    (when invisible-p
+      (setf (clim3:hpos place) 1000))
+    (call-with-marks-window
+     (clim3:wrap board)
+     (lambda (entry)
+       (let ((pointers (add-and-remove parent kind count)))
+         (when invisible-p
+           (clim3-framebuffer:update-entry entry))
+         (dolist (zone (all-zones board))
+           (let ((children '()))
+             (clim3-ext:map-over-children (lambda (child) (push child children)) zone)
+             (holds (subsetp (listed-children zone) children))
+             (holds (<= (length (listed-children zone)) (length children)))))
+         (when (> count 200)
+           (sb-ext:gc :full t)
+           ;; The stack is scanned conservatively.
+           (holds (< (count-if #'sb-ext:weak-pointer-value pointers) 20))))
+       (setf (clim3:hpos place) 0)
+       (clim3-framebuffer:update-entry entry)
+       (holds-complete entry)))))

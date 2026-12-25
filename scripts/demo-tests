@@ -13,6 +13,9 @@ systems or a failure.
   --demo NAME   run only the tests of this demo, or of the application itself
                 if NAME is core
 
+  --check-changes
+                signal an error when a zone has changed and was not marked
+
 If CLIM3_DEMO_SNAPSHOTS is the name of a directory, the tests write PNG images
 of the demos to it.
 USAGE
@@ -21,6 +24,7 @@ USAGE
 only=
 while [ $# -gt 0 ]; do
   case "$1" in
+    --check-changes) export CLIM3_CHECK_CHANGES=1; shift ;;
     --demo)
       [ $# -ge 2 ] || { usage >&2; exit 2; }
       only=$2

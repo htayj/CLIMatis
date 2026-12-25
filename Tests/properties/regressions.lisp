@@ -1924,3 +1924,63 @@
 
 (define-regression editors.rows-agree-with-reference.accent-on-a-space-that-hangs
   editors.rows-agree-with-reference #.(format nil "a  ~c" (code-char #x301)) 15)
+
+(define-regression marks.an-idle-window-is-not-looked-at.twice
+  marks.an-idle-window-is-not-looked-at 2)
+
+(define-regression marks.undeclared-classes-are-asked.looks
+  marks.undeclared-classes-are-asked (:library-look :look :mixed) 2 (3 4))
+
+(define-regression marks.undeclared-classes-are-asked.children
+  marks.undeclared-classes-are-asked (:sprawl :place) 1 (3 5))
+
+(define-regression marks.undeclared-classes-are-asked.places
+  marks.undeclared-classes-are-asked (:place) 0 (3))
+
+(define-regression marks.undeclared-classes-are-asked.layouts
+  marks.undeclared-classes-are-asked (:layout :children) 0 (3))
+
+(define-regression marks.what-must-be-asked-can-change.command
+  marks.what-must-be-asked-can-change (:command) 1)
+
+(define-regression marks.what-must-be-asked-can-change.method
+  marks.what-must-be-asked-can-change (:method) 1)
+
+(define-regression marks.what-must-be-asked-can-change.class
+  marks.what-must-be-asked-can-change (:class :disable) 1)
+
+(define-regression marks.the-check-finds-a-change-that-was-not-noted.deep
+  marks.the-check-finds-a-change-that-was-not-noted 1 3 nil)
+
+;;; The arguments of a step: a change and its number, the hooked zone, the moment,
+;;; the change that it makes and its number, the effect, the pointer.
+(define-regression marks.changes-during-an-update-are-shown.in-paint
+  marks.changes-during-an-update-are-shown
+  ((0 1 1 :before-paint 6 2 :change 1 1) (0 2 1 :after-paint 6 3 :change 1 1)
+   (0 3 1 :after-paint 0 4 :change 1 1)))
+
+(define-regression marks.changes-during-an-update-are-shown.in-a-look
+  marks.changes-during-an-update-are-shown
+  ((0 1 2 :appearance 0 2 :change 1 1) (0 2 4 :appearance 8 3 :change 1 1)
+   (0 3 2 :appearance 5 3 :change 1 1) (0 4 1 :appearance 2 5 :change 1 1)))
+
+(define-regression marks.changes-during-an-update-are-shown.in-a-layout
+  marks.changes-during-an-update-are-shown
+  ((0 1 2 :before-layout 0 2 :change 1 1) (0 2 4 :after-layout 2 3 :change 1 1)))
+
+(define-regression marks.changes-during-an-update-are-shown.after-an-error
+  marks.changes-during-an-update-are-shown
+  ((0 1 0 :before-layout 0 0 :error 1 1) (6 2 0 :appearance 0 0 :error 1 1)
+   (3 3 0 :before-paint 0 0 :error 1 1) (9 1 5 :active 0 0 :error 1 1)))
+
+(define-regression marks.nothing-is-kept.list
+  marks.nothing-is-kept :vbox t 100000)
+
+(define-regression marks.nothing-is-kept.tree
+  marks.nothing-is-kept :vtree nil 100000)
+
+(define-regression marks.nothing-is-kept.invisible-tree
+  marks.nothing-is-kept :vtree t 20000)
+
+(define-regression marks.nothing-is-kept.wrap
+  marks.nothing-is-kept :wrap nil 100000)

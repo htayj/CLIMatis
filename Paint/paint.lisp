@@ -17,6 +17,10 @@
     (declare (ignore zone))
     nil))
 
+(setf clim3-zone::*display-functions*
+      (list* #'clim3-ext:paint #'clim3-ext:appearance
+	     clim3-zone::*display-functions*))
+
 (defmethod clim3-ext:paint ((zone clim3:input))
   nil)
 

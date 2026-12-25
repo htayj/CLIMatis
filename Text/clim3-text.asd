@@ -21,4 +21,5 @@
    (:file "paragraph")
    (:file "at")
    (:file "transcript")
-   (:file "output-stream")))
+   (:file "output-stream")
+   (:file "changes")))

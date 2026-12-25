@@ -217,6 +217,8 @@
 ;;; WIDTH and HEIGHT are the size in pixels of the area that shows ZONE.
 (defun layout-visible-zones (zone width height)
   (labels ((aux (zone)
+	     ;; What is marked from now on has to be laid out again.
+	     (unmark zone +layout-needed+)
 	     (when (typep zone 'clim3-ext:compound-mixin)
 	       (count-work counters-layouts)
 	       (clim3-ext:impose-child-layouts zone)

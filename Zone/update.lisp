@@ -1,5 +1,25 @@
 (cl:in-package #:clim3-zone)
 
+;;; What the slot %MARKS of a zone contains.
+(defconstant +hsprawl-described+ 1)
+(defconstant +vsprawl-described+ 2)
+;;; The zone has been part of what was given to an update.
+(defconstant +visited+ 4)
+(defconstant +highlighted+ 8)
+;;; There was a warning about the children of the zone.
+(defconstant +warned+ 16)
+;;; An update has made the zone part of the hierarchy at least once.
+(defconstant +known+ 32)
+;;; The zone must lay out its children again.
+(defconstant +layout-needed+ 64)
+;;; The zone itself, its place, or the order or the number of its children
+;;; can be different from what is on display.
+(defconstant +look-changed+ 128)
+;;; The zone is in the list of its parent, because it or some zone below it
+;;; has changed.
+(defconstant +listed+ 256)
+(defconstant +new-zone+ 192)
+
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
 ;;; Class UPDATE-MIXIN.
@@ -18,21 +38,16 @@
    ;; hierarchy because of MEMO-ZONE.  It is a list, and only its identity
    ;; matters.
    (%claim :initform nil :accessor claim)
-   ;; Bits with the names defined below.
-   (%marks :initform 0 :type fixnum :accessor marks)
+   ;; Bits with the names defined above.
+   (%marks :initform +new-zone+ :type fixnum :accessor marks)
    ;; The number of times that the look of the zone was changed by an
    ;; update.
-   (%revision :initform 0 :type fixnum :accessor revision)))
-
-(defconstant +hsprawl-described+ 1)
-(defconstant +vsprawl-described+ 2)
-;;; The zone has been part of what was given to an update.
-(defconstant +visited+ 4)
-(defconstant +highlighted+ 8)
-;;; There was a warning about the children of the zone.
-(defconstant +warned+ 16)
-;;; An update has made the zone part of the hierarchy at least once.
-(defconstant +known+ 32)
+   (%revision :initform 0 :type fixnum :accessor revision)
+   ;; The children that are +LISTED+ are linked to each other, in no
+   ;; particular order.  See the file marks.lisp.
+   (%first-listed :initform nil :accessor first-listed)
+   (%next-listed :initform nil :accessor next-listed)
+   (%previous-listed :initform nil :accessor previous-listed)))
 
 (declaim (inline marked-p))
 (defun marked-p (zone mark)

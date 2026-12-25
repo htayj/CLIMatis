@@ -255,6 +255,9 @@
    #:sprawls-mixin
    #:client-mixin
    #:update-mixin
+   #:note-changed #:declare-changes-noted #:changes-noted-p #:methods-noted-p
+   #:*check-noted-changes-p* #:change-not-noted #:change-not-noted-zone
+   #:change-not-noted-aspect
    #:call-update
    #:slot-roles #:same-value-p #:same-contents-p #:stateful-p
    #:described-children #:sibling-groups #:own-children-p
