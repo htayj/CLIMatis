@@ -216,7 +216,7 @@
 			      "swaymsg -t get_outputs -r | jq -r '.[0].name'"
 			      :output :string))))
     (uiop:run-program (list "swaymsg" "-q" "output" output
-			    "resolution" (if (= scale 2) "5120x2880" "2560x1440")
+			    "resolution" (if (= scale 2) "5120x2880" "5120x1440")
 			    "scale" (princ-to-string scale)))))
 
 (defun settle (port entry width height scale)
@@ -240,7 +240,9 @@
 (defun measure-every-case ()
   (dolist (scale '(1 2))
     (set-display-scale scale)
-    (loop for (width height) in '((900 640) (2560 1440))
+    (loop for (width height) in (if (= scale 2)
+				    '((900 640) (2560 1440))
+				    '((900 640) (2560 1440) (5120 1440)))
 	  do (let* ((port (clim3:make-port :sdl))
 		    (root (clim3:wrap (clim3:brick width height)))
 		    (clim3:*port* port))
