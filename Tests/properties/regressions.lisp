@@ -2001,6 +2001,12 @@
 (define-regression marks.undeclared-classes-are-asked.layouts
   marks.undeclared-classes-are-asked (:layout :children) 0 (3))
 
+(define-regression marks.what-must-be-asked-can-change.method-after-function
+  marks.what-must-be-asked-can-change (:function :method) 1)
+
+(define-regression marks.what-must-be-asked-can-change.class-after-function
+  marks.what-must-be-asked-can-change (:command :function :class) 3)
+
 (define-regression marks.what-must-be-asked-can-change.command
   marks.what-must-be-asked-can-change (:command) 1)
 

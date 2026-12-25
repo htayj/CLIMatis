@@ -14,12 +14,20 @@
   (let ((shown (copy-pixels entry)))
     (holds (equalp shown (complete-pixels entry)))))
 
+(defun marks-believed-p (entry)
+  "True if the port will believe the marks at the next update. The port finds that out
+at that time, so it must not know it from here."
+  (let ((known (clim3-framebuffer::marks-complete-p entry)))
+    (prog1 (clim3-framebuffer::zones-to-ask-known-p
+            entry (clim3-framebuffer::hierarchy entry))
+      (setf (clim3-framebuffer::marks-complete-p entry) known))))
+
 (defun holds-current (entry)
   "The zones in the window of ENTRY are what the port believes that they are.
 In contrast to HOLDS-COMPLETE, the port goes on believing the marks, if it does."
   (when (typep (clim3-framebuffer:zone entry) 'clim3-ext:update-mixin)
     (holds-linked (clim3-framebuffer:zone entry)))
-  (when (clim3-framebuffer::environment entry)
+  (when (marks-believed-p entry)
     (let ((clim3:*port* (clim3-framebuffer:port entry)))
       (clim3-framebuffer::check-entry entry (clim3-framebuffer::hierarchy entry)
                                       (clim3-framebuffer:width entry)
