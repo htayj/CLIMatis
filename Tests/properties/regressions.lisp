@@ -2022,6 +2022,10 @@
 (define-regression marks.only-marked-hierarchies-are-built.follow-scroll
   marks.only-marked-hierarchies-are-built (:follow-scroll 0 nil))
 
+(define-regression marks.only-marked-hierarchies-are-built.marks-that-stay
+  marks.only-marked-hierarchies-are-built
+  (:hbox 0 nil (:shadowed 0 nil (:paragraph 0 nil (:spacer 0 nil)))))
+
 (define-regression marks.only-marked-hierarchies-are-built.marked-when-asked
   marks.only-marked-hierarchies-are-built
   (:brick 0 nil (:square 0 nil (:paragraph 0 nil (:spacer 0 nil)))))

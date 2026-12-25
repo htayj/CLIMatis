@@ -44,8 +44,8 @@
    ;; skeleton, NIL if there are zones that can not be known, and :UNKNOWN if
    ;; nobody has looked yet.
    (%marks-complete-p :initform :unknown :accessor marks-complete-p)
-   ;; True if zones were marked after they had been laid out, so that there
-   ;; are marks although nobody has done anything.
+   ;; True if zones were still marked at the end of the last update, so that
+   ;; there are marks although nobody has done anything since.
    (%marked-late-p :initform nil :accessor marked-late-p)
    (%motion-zones :initform '() :accessor motion-zones)
    ;; The zones that have been told that the pointer is inside them,
@@ -278,7 +278,7 @@
 
 ;;; Lay out the zone hierarchy of ENTRY, and paint and present what has
 ;;; changed since SKELETON was made.  Return the skeleton of what is on
-;;; display then, and as a second value true if zones were marked late.
+;;; display then.
 ;;; If CHANGED-P is true, somebody has marked a zone since then.
 (defun update-everything (entry skeleton changed-p width height force)
   (let ((zone (zone entry)))
@@ -330,10 +330,8 @@
 		 (when (and force (plusp width) (plusp height))
 		   (present port entry (pixel-array entry))))
 		(t
-		 (multiple-value-bind (new-skeleton late-p)
-		     (update-everything entry skeleton changed-p
-					width height force)
-		   (setf (marked-late-p entry) late-p)
+		 (let ((new-skeleton (update-everything entry skeleton changed-p
+							width height force)))
 		   ;; It would take time to find out again and again that
 		   ;; there are zones that can not be known.
 		   (unless (and (eq new-skeleton skeleton)
@@ -342,6 +340,7 @@
 		   (setf skeleton new-skeleton))))
 	  (setf (environment entry) environment)
 	  (setf (hierarchy entry) skeleton)
+	  (setf (marked-late-p entry) (changed-p zone))
 	  (not (equal environment (display-environment))))))))
 
 ;;; The largest number of times that a window is updated in a row

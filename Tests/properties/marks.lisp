@@ -458,8 +458,11 @@ In contrast to HOLDS-COMPLETE, the port goes on believing the marks, if it does.
        (loop for (zone moment change n) in steps
              do (clim3-framebuffer:update-entry entry)
                 (holds (not (clim3-zone::changed-p root)))
-                (let ((called-p nil))
-                  (setf (hook (nth (mod zone (length hooked)) hooked))
+                (let ((called-p nil)
+                      (asked (nth (mod zone (length hooked)) hooked)))
+                  (when (typep asked 'hooked-button)
+                    (setf moment :active))
+                  (setf (hook asked)
                         (list moment (lambda ()
                                        (setf called-p t)
                                        (change-with changes change n))))

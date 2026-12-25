@@ -189,11 +189,10 @@
     (forget-listed-children zone)))
 
 ;;; Call FUNCTION, which looks at every visible zone, and return what it
-;;; returns, and as a second value true if some zone was marked late.
+;;; returns.
 (defun call-looking-at-zones (function)
   (let ((*late-zones* '()))
-    (multiple-value-prog1 (values (funcall function)
-				  (not (null *late-zones*)))
+    (multiple-value-prog1 (funcall function)
       (loop for zone in *late-zones*
 	    do (mark zone +layout-needed+)))))
 
