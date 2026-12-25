@@ -97,23 +97,31 @@
     (t
      nil)))
 
+(defun circular-list-successor (list)
+  (loop with seen = (make-hash-table :test #'eq)
+	with head = (list (replace-zone (first list)))
+	  initially (setf (gethash list seen) head)
+	for tail = head then (cdr tail)
+	for rest = (rest list) then (rest rest)
+	for known = (gethash rest seen)
+	do (setf (cdr tail)
+		 (or known
+		     (setf (gethash rest seen)
+			   (list (replace-zone (first rest))))))
+	until known
+	finally (return head)))
+
 (defun list-successor (list)
-  (let* ((seen (make-hash-table :test #'eq))
-	 (head (cons (replace-zone (car list)) nil))
-	 (tail head))
-    (setf (gethash list seen) head)
-    (loop for rest = (cdr list) then (cdr rest)
-	  do (cond ((not (consp rest))
-		    (setf (cdr tail) (replace-zone rest))
-		    (return head))
-		   ((gethash rest seen)
-		    (setf (cdr tail) (gethash rest seen))
-		    (return head))
-		   (t
-		    (let ((cell (cons (replace-zone (car rest)) nil)))
-		      (setf (gethash rest seen) cell
-			    (cdr tail) cell
-			    tail cell)))))))
+  (if (alexandria:circular-list-p list)
+      (circular-list-successor list)
+      (loop with head = (list (replace-zone (first list)))
+	    with tail = head
+	    for rest = (rest list) then (rest rest)
+	    while (consp rest)
+	    do (setf tail (setf (cdr tail)
+				(list (replace-zone (first rest)))))
+	    finally (setf (cdr tail) (replace-zone rest))
+		    (return head))))
 
 (defun vector-successor (vector)
   (let* ((fill-p (array-has-fill-pointer-p vector))
