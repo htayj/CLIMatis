@@ -86,18 +86,25 @@
                               (nested-window (selected-application index)))))))))
 
 (defun expected-application-log (operations vetoes)
-  "The log, the number of windows that were opened, and true if the outermost
-application exits. A frame is a list of the vetoes that remain and whether an
-argument is being acquired; the innermost one is last."
-  (let ((frames '()) (log '()) (opened 0))
+  "The log, how many times a window was painted, and true if the outermost
+application exits. A frame is a list of the vetoes that remain, whether an
+argument is being acquired, and whether the window shows a question; the
+innermost one is last. A window is painted when it is opened, and when a question
+appears or goes away."
+  (let ((frames '()) (log '()) (painted 0))
     (labels ((complete ()
                (push (list :command (1- (length frames))) log)
                (push (list :redisplay (1- (length frames))) log))
              (enter ()
-               (incf opened)
+               (incf painted)
                (setf frames
                      (append frames
-                             (list (list (or (nth (length frames) vetoes) 0) nil)))))
+                             (list (list (or (nth (length frames) vetoes) 0) nil nil)))))
+             (paint ()
+               (dolist (frame frames)
+                 (unless (eq (second frame) (third frame))
+                   (setf (third frame) (second frame))
+                   (incf painted))))
              (leave (index)
                (setf frames (subseq frames 0 index))
                (when frames (complete)))
@@ -130,8 +137,9 @@ argument is being acquired; the innermost one is last."
                           (:nest (enter))
                           (:quit (if (veto-p top)
                                      (push (list :redisplay (1- (length frames))) log)
-                                     (leave (1- (length frames))))))))))))
-    (values (reverse log) opened (null frames))))
+                                     (leave (1- (length frames)))))))))
+               (paint))))
+    (values (reverse log) painted (null frames))))
 
 (defproperty application.runs-and-exits-like-model
     ((operations (list (gen-application-operation)))
@@ -160,11 +168,11 @@ argument is being acquired; the innermost one is last."
                                        (invoke-restart (find-restart 'abort))))))
                (run-nested-application))
              :returned)))
-    (multiple-value-bind (log opened returned-p)
+    (multiple-value-bind (log painted returned-p)
         (expected-application-log operations vetoes)
       (holds (eq outcome (if returned-p :returned :end-of-script)))
       (holds (equal (reverse *log*) log))
-      (holds (= (test-port-present-count clim3:*port*) opened))
+      (holds (= (test-port-present-count clim3:*port*) painted))
       (holds (null (clim3-framebuffer:zone-entries clim3:*port*)))
       (holds (null (test-port-problems clim3:*port*)))
       (holds (eq clim3:*key-handler* key-handler))

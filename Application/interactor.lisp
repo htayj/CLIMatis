@@ -42,7 +42,8 @@
   (declare (ignore new))
   (show-prompt old)
   (let ((field (clim3:child (field-wrap old))))
-    (unless (= (columns old) (clim3-gadgets::columns field))
+    (unless (or (null field)
+		(= (columns old) (clim3-gadgets::columns field)))
       (setf (slot-value field 'clim3-gadgets::%columns) (columns old))
       (setf (clim3:hsprawl (clim3-gadgets::field-line field)) nil))))
 

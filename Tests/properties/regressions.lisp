@@ -1990,3 +1990,11 @@
 
 (define-regression typein.a-press-in-the-output-is-for-what-is-there.dragged
   typein.a-press-in-the-output-is-for-what-is-there 2 2)
+
+(define-regression application.runs-and-exits-like-model.question
+  application.runs-and-exits-like-model ((:ask 0) (:supply 0) (:ask 0) (:escape 0)) nil nil)
+
+(define-regression damage.equals-a-complete-repaint.pane-without-a-field
+  damage.equals-a-complete-repaint
+  (:hbox 0 nil (:sponge 0 nil (:hbox 0 nil (:interactor-pane 0 nil))))
+  ((:hide 26) (:edit (:insert 0 1 (:paragraph 0 nil (:spacer 0 nil))))) 60 40 1)
