@@ -61,6 +61,15 @@ been established, so they might not be possible or practical.
 
 \end{itemize}
 
+\section{Writing systems}
+
+Right-to-left text needs the Unicode bidirectional algorithm and a way
+to map successive string indices to positions that need not increase.  A selection may occupy several rectangles on one line.
+Arabic joining forms and ligatures require glyph substitution, and a
+caret may fall inside a ligature.  Indic scripts also need syllable
+reordering, glyph positioning, and rules for grouping characters that
+go beyond attaching combining marks to a letter.
+
 \section{Presentation types}
 \label{sec-roadmap-presentation-types}
 

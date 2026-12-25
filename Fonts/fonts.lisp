@@ -24,33 +24,24 @@
     #p"/usr/local/share/fonts/ubuntu/"
     #p"/usr/share/fonts/TTF/"))
 
-(defvar *fontconfig-files* :unknown)
+(defparameter *list-program* "fc-list")
 
-;;; Return the names of the font files that Fontconfig knows about, or
-;;; the empty list if Fontconfig can not be asked.
-(defun fontconfig-files ()
-  (when (eq *fontconfig-files* :unknown)
-    (setf *fontconfig-files*
-	  (or (ignore-errors
-	       (uiop:split-string
-		(uiop:run-program
-		 (list "fc-list" "--format" (format nil "%{file}~%"))
-		 :output :string)
-		:separator '(#\Newline)))
-	      '())))
-  *fontconfig-files*)
-
-;;; Return the pathname of a font file, or NIL if there is none.
-(defun find-font-file (filename)
+;;; Return the pathname of a font file, or NIL if there is none.  If PATIENT-P
+;;; is false and it is not known yet, the second value is true.
+(defun find-font-file (filename patient-p)
   (or (loop for directory in (append (environment-font-directories)
 				     *font-directories*)
 	    for pathname = (merge-pathnames filename directory)
 	    when (probe-file pathname)
 	      return pathname)
-      (loop for name in (fontconfig-files)
-	    when (and (string= (file-namestring filename) (file-namestring name))
-		      (probe-file name))
-	      return (pathname name))))
+      (multiple-value-bind (names late-p)
+	  (ask-fontconfig (list *list-program* "--format" "%{file}\\n") patient-p)
+	(values (loop for name in names
+		      when (and (string= (file-namestring filename)
+					 (file-namestring name))
+				(probe-file name))
+			return (pathname name))
+		late-p))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -64,9 +55,6 @@
    ;; the name of a TrueType file, or a function that takes a size and
    ;; returns a font.
    (%sources :initarg :sources :reader sources)))
-
-;;; The families in the order of registration.
-(defvar *font-families* '())
 
 ;;; The fonts that have been made already.  Keys are fully specified
 ;;; text styles.
@@ -98,9 +86,92 @@
     (if (null position)
 	(setf *font-families* (append *font-families* (list family)))
 	(setf (nth position *font-families*) family))
-    (clrhash *fonts*)
-    (clrhash *scaled-fonts*)
+    (forget-fonts)
     name))
+
+(defun forget-instances ()
+  ;; Another thread can be using the table.
+  (setf *fonts* (make-hash-table :test #'eq))
+  (clrhash *scaled-fonts*))
+
+(defun forget-fonts ()
+  (forget-instances)
+  (forget-found-glyphs))
+
+;;; When a saved image starts, the fonts can be in other places, and the files
+;;; that were open are not open any more.
+(defun forget-installed-fonts ()
+  (forget-questions)
+  (clrhash *font-loaders*)
+  (forget-fonts))
+
+(pushnew 'forget-installed-fonts sb-ext:*init-hooks*)
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Late answers.
+;;;
+;;; A font remembers its glyphs, and ports remember dimensions for each font.
+;;; When Fontconfig answers after somebody has stopped waiting, new fonts are
+;;; made, and the texts have to be measured again with them.
+
+;;; The number of times that this has happened.
+(defvar *font-generation* 0)
+
+;;; Return a number that is not the same as before if texts have to be measured
+;;; again.  This must only be called when no text is being measured or painted.
+(defun font-generation ()
+  (when (late-answer-p)
+    (sb-thread:with-recursive-lock (*search-lock*)
+      (let ((questions (remove-if-not #'question-done-p (awaited-questions))))
+	(unless (null questions)
+	  (dolist (question questions)
+	    (setf (question-awaited-p question) nil))
+	  (forget-instances)
+	  (incf *font-generation*)))))
+  *font-generation*)
+
+;;; Return true if texts that were measured when FONT-GENERATION returned
+;;; GENERATION have to be measured again.
+(defun fonts-outdated-p (generation)
+  (or (/= generation *font-generation*)
+      (late-answer-p)))
+
+;;; Wait until there are no more late answers.  Return true if there was one.
+(defun wait-for-late-answers ()
+  (let ((questions (awaited-questions)))
+    (dolist (question questions)
+      (wait-for-answer question (long-wait question)))
+    (not (null questions))))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Patient fonts.
+;;;
+;;; What is painted with these fonts can not be painted again later, so they
+;;; wait until Fontconfig has answered.  Other fonts can already have remembered
+;;; that a character is missing, so they are not shared.
+
+(defvar *patient-p* nil)
+
+(defun make-patient-fonts ()
+  (cons (make-hash-table :test #'eq)
+	(make-hash-table :test #'equal :synchronized t)))
+
+(defun call-with-patient-fonts (function fonts)
+  (let ((*patient-p* t)
+	(*fonts* (car fonts))
+	(*scaled-fonts* (cdr fonts)))
+    (funcall function)))
+
+;;; Evaluate BODY such that the fonts of text styles are those in FONTS, which
+;;; MAKE-PATIENT-FONTS has made.
+(defmacro with-patient-fonts ((fonts) &body body)
+  `(call-with-patient-fonts (lambda () ,@body) ,fonts))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Fonts.
 
 (defun canonical-face (face)
   (clim3:face (clim3:make-text-style nil face nil)))
@@ -125,7 +196,8 @@
 	for source = (second (assoc candidate (sources family) :test #'equal))
 	for pathname = (if (or (null source) (functionp source))
 			   nil
-			   (find-font-file source))
+			   ;; Without a font, there is nothing to show meanwhile.
+			   (values (find-font-file source t)))
 	when (functionp source)
 	  return (funcall source size)
 	unless (null pathname)
@@ -165,10 +237,19 @@
 			   (find-font style scale))))))))
 
 (defun find-font (style scale)
-  (or (loop for family in (candidate-families (clim3:family style))
-	    thereis (family-font family
-				 (clim3:face style)
-				 (* scale (clim3:size style))))
+  (or (loop with families = (candidate-families (clim3:family style))
+	    for family in families
+	    for font = (family-font family
+				    (clim3:face style)
+				    (* scale (clim3:size style)))
+	    unless (null font)
+	      do (setf (known-characters font)
+		       (make-known-characters
+			:generic (generic (first families))
+			:face (clim3:face style)
+			:pixel-size (pixel-size (* scale (clim3:size style)))
+			:patient-p *patient-p*))
+		 (return font))
       (error "No font for ~s was found.  Install one of the font files~{ ~a~}, ~
 	      or put the directory that contains it in the environment ~
 	      variable CLIM3_FONT_PATH."
@@ -237,38 +318,172 @@
 (defmethod descent ((font clim3-truetype:font-instance))
   (clim3-truetype:descender font))
 
-(defgeneric find-glyph (font char))
+(defun pixel-size (size)
+  (/ (* size clim3-truetype:*screen-resolution*)
+     clim3-truetype:+points-per-inch+))
 
-(defmethod find-glyph ((font camfer:font) char)
+;;; What a font remembers.  It is made for a text style, which decides where
+;;; characters that the font does not have are looked for.
+(defstruct (known-characters (:copier nil) (:conc-name known-))
+  (generic :sans)
+  (face :roman)
+  (pixel-size 0)
+  ;; True if it waits as long as it takes to find a character.
+  (patient-p nil)
+  ;; The glyphs of the characters with the smallest codes, or 0 where the
+  ;; glyph is not known yet.  Several threads can use a font.
+  (common (make-array #x300 :initial-element 0)
+   :type (simple-vector #x300))
+  (others (make-hash-table :test #'eq :synchronized t))
+  ;; Maps a character with the combining characters after it to a list of
+  ;; glyphs.
+  (clusters (make-hash-table :test #'equal :synchronized t))
+  ;; A list of the relative ascent and the relative descent, or NIL.
+  (extent nil))
+
+(defgeneric known-characters (font))
+
+(defmethod known-characters ((font camfer:font))
+  (camfer:known-characters font))
+
+(defmethod known-characters ((font clim3-truetype:font-instance))
+  (clim3-truetype:known-characters font))
+
+(defgeneric (setf known-characters) (new-value font))
+
+(defmethod (setf known-characters) (new-value (font camfer:font))
+  (setf (camfer:known-characters font) new-value))
+
+(defmethod (setf known-characters) (new-value (font clim3-truetype:font-instance))
+  (setf (clim3-truetype:known-characters font) new-value))
+
+;;; Functions that only know the font itself.
+
+(defgeneric has-character-p (font char))
+
+(defmethod has-character-p ((font camfer:font) char)
+  (camfer:has-character-p font char))
+
+(defmethod has-character-p ((font clim3-truetype:font-instance) char)
+  (clim3-truetype:has-character-p (clim3-truetype:font-loader font) char))
+
+;;; If the font does not have CHAR, this is what is painted instead.
+(defgeneric own-glyph (font char))
+
+(defmethod own-glyph ((font camfer:font) char)
   (camfer:find-glyph font char))
 
-(defmethod find-glyph ((font clim3-truetype:font-instance) char)
+(defmethod own-glyph ((font clim3-truetype:font-instance) char)
   (clim3-truetype:find-glyph-instance font char))
 
-;;; The distance from the pen position before CHAR to the pen position
-;;; after it, when there is no kerning.
-(defgeneric glyph-advance (font char))
+(defgeneric relative-extent (font))
 
-(defmethod glyph-advance ((font camfer:font) char)
+(defmethod relative-extent ((font camfer:font))
+  (let ((pixel-size (known-pixel-size (known-characters font))))
+    (list (/ (ascent font) pixel-size) (/ (descent font) pixel-size))))
+
+(defmethod relative-extent ((font clim3-truetype:font-instance))
+  (multiple-value-list (clim3-truetype:relative-extent font *tall-letters*)))
+
+(defun foreign-p (glyph)
+  (typep glyph 'clim3-truetype:foreign-glyph-instance))
+
+;;; Return the glyph with the index INDEX of OTHER-FONT for use on a line with
+;;; FONT.
+(defun foreign-glyph (font other-font index)
+  (let* ((known (known-characters font))
+	 (extent (or (known-extent known)
+		     (setf (known-extent known) (relative-extent font))))
+	 (outline (clim3-outline:glyph-outline other-font index)))
+    (if (null outline)
+	nil
+	(clim3-truetype:instantiate-foreign-glyph
+	 other-font index outline
+	 (* (known-pixel-size known)
+	    (apply #'fitting-factor other-font extent))
+	 (ascent font) (1+ (descent font))))))
+
+(defun empty-glyph ()
+  (make-instance 'clim3-truetype:glyph-instance
+    :x-offset 0 :y-offset 0 :advance-width 0
+    :mask (make-array '(0 0) :element-type 'double-float)))
+
+(defun search-character-p (char)
+  (not (or (char= char #\Space)
+	   (member (sb-unicode:general-category char) '(:cc :cs :zl :zp)))))
+
+(defun make-glyph (font char)
+  (or (if (or (has-character-p font char)
+	      (not (search-character-p char)))
+	  (own-glyph font char)
+	  (let* ((known (known-characters font))
+		 (found (search-glyph (known-generic known) (known-face known)
+				      char (known-patient-p known))))
+	    (if (null found)
+		nil
+		(foreign-glyph font (first found) (second found)))))
+      (if (sb-unicode:default-ignorable-p char)
+	  (empty-glyph)
+	  (own-glyph font char))))
+
+(defun find-glyph (font char)
+  (let ((known (known-characters font))
+	(code (char-code char)))
+    (declare (type known-characters known))
+    (if (< code #x300)
+	(let ((glyph (svref (known-common known) code)))
+	  (if (eql glyph 0)
+	      (setf (svref (known-common known) code) (make-glyph font char))
+	      glyph))
+	(or (gethash char (known-others known))
+	    (setf (gethash char (known-others known))
+		  (make-glyph font char))))))
+
+;;; The distance from the pen position before a character to the pen position
+;;; after it, when there is no kerning.
+(defgeneric own-advance (font glyph char))
+
+(defmethod own-advance ((font camfer:font) glyph char)
   (+ (* 2 (camfer::stroke-width font))
      ;; Wing it for the space character for now.
      (if (eql char #\Space)
 	 10
-	 (array-dimension (camfer:mask (camfer:find-glyph font char)) 1))))
+	 (array-dimension (camfer:mask glyph) 1))))
 
-(defmethod glyph-advance ((font clim3-truetype:font-instance) char)
-  (clim3-truetype:advance-width (find-glyph font char)))
+(defmethod own-advance ((font clim3-truetype:font-instance) glyph char)
+  (declare (ignore char))
+  (clim3-truetype:advance-width glyph))
 
-;;; The distance to add to the pen position between CHAR1 and CHAR2.
-(defgeneric kerning (font char1 char2))
+(defun advance (font glyph char)
+  (cond ((clim3-characters:combining-p char) 0)
+	((typep glyph 'clim3-truetype:glyph-instance)
+	 (clim3-truetype:advance-width glyph))
+	(t (own-advance font glyph char))))
 
-(defmethod kerning ((font camfer:font) char1 char2)
-  (- (camfer:kerning font
-		     (camfer:find-glyph font char1)
-		     (camfer:find-glyph font char2))))
+(defun glyph-advance (font char)
+  (advance font (find-glyph font char) char))
 
-(defmethod kerning ((font clim3-truetype:font-instance) char1 char2)
-  (clim3-truetype:kerning font char1 char2))
+;;; The distance to add to the pen position between two glyphs of FONT.
+(defgeneric own-kerning (font glyph1 glyph2))
+
+(defmethod own-kerning ((font camfer:font) glyph1 glyph2)
+  (- (camfer:kerning font glyph1 glyph2)))
+
+(defmethod own-kerning ((font clim3-truetype:font-instance) glyph1 glyph2)
+  (clim3-truetype:kerning font glyph1 glyph2))
+
+;;; There is no kerning between glyphs of different fonts, and that of other
+;;; fonts is not used.
+(defun glyph-kerning (font glyph1 glyph2)
+  (flet ((own-p (glyph)
+	   (or (typep glyph 'camfer:glyph)
+	       (not (null (clim3-truetype:glyph glyph))))))
+    (if (and (own-p glyph1) (own-p glyph2))
+	(own-kerning font glyph1 glyph2)
+	0)))
+
+(defun kerning (font char1 char2)
+  (glyph-kerning font (find-glyph font char1) (find-glyph font char2)))
 
 (defgeneric glyph-x-offset (glyph))
 
@@ -312,28 +527,176 @@
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
+;;; Combining characters.
+;;;
+;;; A cluster is a character with the combining characters after it.  If the
+;;; font has a glyph for all of it, or for a part of it, then that is used.
+;;; Otherwise the glyph of a combining character is moved to where it belongs
+;;; above or below the glyphs before it.  A cluster is as wide as its first
+;;; character is without the others.
+
+;;; Return the edges of the ink of GLYPH relative to the pen position and the
+;;; baseline, as a list of the left, the right, the top and the bottom one,
+;;; or NIL if there is no ink.
+(defun ink-edges (glyph)
+  (multiple-value-bind (left right top bottom) (glyph-ink-bounds glyph)
+    (if (= left right)
+	nil
+	(let ((x (glyph-x-offset glyph))
+	      (y (glyph-y-offset glyph)))
+	  (list (+ x left) (+ x right) (+ y top) (+ y bottom))))))
+
+;;; Return the glyph and the character for CHAR together with MARK, or NIL if
+;;; there is none.  A glyph of another font does not replace one of FONT.
+(defun composed-glyph (font char mark)
+  (let ((composed (sb-unicode:normalize-string (coerce (list char mark) 'string)
+					       :nfc)))
+    (if (= (length composed) 1)
+	(let ((glyph (find-glyph font (char composed 0))))
+	  (if (or (has-character-p font (char composed 0))
+		  (and (foreign-p glyph)
+		       (not (has-character-p font char))))
+	      (values glyph (char composed 0))
+	      nil))
+	nil)))
+
+;;; Return the distances that a mark is moved by to the right and downward.
+;;; EDGES are the edges of the ink of the mark, and INK those of what it
+;;; belongs to, the advance of which is ADVANCE.  See the combining classes
+;;; of the Unicode Standard.
+(defun mark-shift (font mark edges ink advance)
+  (destructuring-bind (left right top bottom) edges
+    (destructuring-bind (ink-left ink-right ink-top ink-bottom)
+	(or ink (list 0 advance nil nil))
+      (let ((class (sb-unicode:combining-class mark))
+	    (gap (max 1 (round (known-pixel-size (known-characters font)) 20)))
+	    (highest (- (ascent font)))
+	    (lowest (1+ (descent font))))
+	(values
+	 (if (and (< 1 class 200) (<= right 1))
+	     ;; The font has it to the left of the pen position after the
+	     ;; character.
+	     advance
+	     (round (- (+ ink-left ink-right) left right) 2))
+	 (cond ((null ink-top) 0)
+	       ((member class '(214 216 228 230 232 234))
+		(max (min 0 (- ink-top gap bottom))
+		     (min 0 (- highest top))))
+	       ((member class '(218 220 222 233 240))
+		(min (max 0 (- (+ ink-bottom gap) top))
+		     (max 0 (- lowest bottom))))
+	       (t 0)))))))
+
+(defun union-of-edges (edges1 edges2)
+  (if (or (null edges1) (null edges2))
+      (or edges1 edges2)
+      (mapcar #'funcall (list #'min #'max #'min #'max) edges1 edges2)))
+
+(defun make-cluster (font string)
+  (let* ((char (char string 0))
+	 (glyph (find-glyph font char)))
+    (if (clim3-characters:combining-p char)
+	;; There is nothing that these belong to.
+	(loop for mark across string
+	      for glyph = (find-glyph font mark)
+	      for edges = (ink-edges glyph)
+	      collect (if (null edges)
+			  glyph
+			  (clim3-truetype:shifted-glyph
+			   glyph (- (first edges)) 0)))
+	(let* ((advance (advance font glyph char))
+	       (rest (loop with composed-p = t
+			   for i from 1 below (length string)
+			   for mark = (char string i)
+			   collect (multiple-value-bind (new-glyph new-char)
+				       (if composed-p
+					   (composed-glyph font char mark)
+					   nil)
+				     (cond ((null new-glyph)
+					    (setf composed-p nil)
+					    mark)
+					   (t
+					    (setf glyph new-glyph
+						  char new-char)
+					    nil)))))
+	       (shift (round (- advance (advance font glyph char)) 2))
+	       (glyph (if (eql char (char string 0))
+			  glyph
+			  (let ((glyph (clim3-truetype:shifted-glyph
+					glyph shift 0)))
+			    (setf (clim3-truetype:composed glyph) char)
+			    glyph)))
+	       (ink (ink-edges glyph)))
+	  (cons glyph
+		(loop for mark in rest
+		      collect
+		      (let* ((glyph (if (null mark)
+					(empty-glyph)
+					(find-glyph font mark)))
+			     (edges (ink-edges glyph)))
+			(cond ((or (null edges)
+				   (typep glyph 'camfer:glyph))
+			       glyph)
+			      (t
+			       (let ((glyph (multiple-value-call
+						#'clim3-truetype:shifted-glyph
+					      glyph
+					      (mark-shift font mark edges ink
+							  advance))))
+				 (setf ink (union-of-edges ink (ink-edges glyph)))
+				 glyph))))))))))
+
+(defparameter *maximum-known-clusters* 5000)
+
+;;; Return a list of glyphs, one for each character of STRING, which is a
+;;; cluster.
+(defun cluster-glyphs (font string)
+  (let ((table (known-clusters (known-characters font))))
+    (or (gethash string table)
+	(progn (when (>= (hash-table-count table) *maximum-known-clusters*)
+		 (clrhash table))
+	       (setf (gethash string table) (make-cluster font string))))))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
 ;;; Layout of a string.
 ;;;
 ;;; The pen position after a character is the pen position before it,
 ;;; plus the kerning between the preceding character and it, plus its
 ;;; advance.  The origin of its glyph is where the pen is after the
-;;; kerning.  Everything that measures or paints a string does it by
-;;; calling MAP-OVER-GLYPHS.
+;;; kerning.  Combining characters do not move the pen, and have the same
+;;; origin as the character that they belong to.  Everything that measures
+;;; or paints a string does it by calling MAP-OVER-GLYPHS.
 
 ;;; Call FUNCTION with each glyph of STRING, the horizontal position of
 ;;; the origin of the glyph, and the pen position after the glyph.
 (defun map-over-glyphs (function font string)
   (loop with pen = 0
-	for previous = nil then char
-	for char across string
-	for advance = (glyph-advance font char)
-	for origin = (if (null previous)
-			 pen
-			 ;; The pen never moves to the left.
-			 (max (+ pen (kerning font previous char))
-			      (- pen advance)))
-	do (setf pen (+ origin advance))
-	   (funcall function (find-glyph font char) origin pen)))
+	with length = (length string)
+	with previous = nil
+	with i = 0
+	while (< i length)
+	do (let* ((char (char string i))
+		  (next (if (or (= (1+ i) length)
+				(< (char-code (char string (1+ i))) #x300))
+			    (1+ i)
+			    (clim3-characters:next-boundary string i)))
+		  (glyph (find-glyph font char))
+		  (advance (advance font glyph char))
+		  (origin (if (null previous)
+			      pen
+			      ;; The pen never moves to the left.
+			      (max (+ pen (glyph-kerning font previous glyph))
+				   (- pen advance)))))
+	     (setf pen (+ origin advance)
+		   previous glyph)
+	     (if (and (= next (1+ i))
+		      (not (clim3-characters:combining-p char)))
+		 (funcall function glyph origin pen)
+		 (dolist (glyph (cluster-glyphs font (coerce (subseq string i next)
+							     'simple-string)))
+		   (funcall function glyph origin pen)))
+	     (setf i next))))
 
 ;;; Return a vector with one more element than STRING.  Element I is
 ;;; the pen position after the first I characters.

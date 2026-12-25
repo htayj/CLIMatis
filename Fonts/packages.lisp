@@ -1,6 +1,12 @@
 (defpackage #:clim3-fonts
   (:use #:common-lisp)
   (:export #:text-style-to-font
+           #:*late-answer-functions*
+           #:font-generation
+           #:fonts-outdated-p
+           #:wait-for-late-answers
+           #:make-patient-fonts
+           #:with-patient-fonts
            #:register-font-family
            #:ascent
            #:descent
@@ -21,6 +27,10 @@
            #:space-width
            #:next-space-width
            #:character-metrics
+           #:character-metrics-at
+           #:space-between
+           #:foreign-p
+           #:has-character-p
            #:word-metrics
            #:word-lead
            #:word-width

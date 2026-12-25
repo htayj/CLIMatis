@@ -73,6 +73,8 @@
     menus
     modal
     text
+    outlines
+    fallback
     edit
     fields
     editors

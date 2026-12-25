@@ -112,7 +112,8 @@ Convert between a position and an index into the string that
 \Defun {clim3-edit:word-bounds} {buffer position}
 
 Return the positions of the start and the end of the word, of the space, or of
-the other character at \code{position} as two values.
+the other character at \code{position} as two values.  Combining
+characters belong to the character before them.
 
 \Defun {clim3-edit:changed-p} {buffer}
 
@@ -256,6 +257,11 @@ The predefined edit commands (all exported from \code{clim3-edit}) are
 \code{transpose-chars}, \code{set-mark},
 \code{exchange-point-and-mark}, \code{select-all}, \code{self-insert},
 \code{newline}, and \code{activate}.
+
+For character motion, deletion, and transposition, a character and
+its following combining characters count as one.  For example,
+\code{delete-backward-char} after a letter and two accents deletes
+all three.  Buffer positions still count the three separately.
 
 \Defun {clim3-edit:backward-kill-line} {buffer \optional (count 1)}
 

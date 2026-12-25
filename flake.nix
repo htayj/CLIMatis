@@ -57,6 +57,8 @@
           CLIM3_DEVSHELL = "1";
           CLIM3_SDL3_LIBRARY = "${pkgs.sdl3}/lib/libSDL3.so.0";
           CLIM3_FONT_PATH = "${pkgs.freefont_ttf}/share/fonts/truetype";
+          # Only for the tests of the reader for font files.
+          CLIM3_TEST_CJK_FONT = "${pkgs.noto-fonts-cjk-sans}/share/fonts/opentype/noto-cjk/NotoSansCJK-VF.otf.ttc";
         };
       });
     };

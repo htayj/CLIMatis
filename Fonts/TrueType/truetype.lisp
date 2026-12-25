@@ -147,7 +147,30 @@
    (%advance-width :initarg :advance-width :reader advance-width)
    ;; A 2-dimensional array of double floats, representing opacity
    ;; values between 0 and 1.
-   (%mask :initarg :mask :reader mask)))
+   (%mask :initarg :mask :reader mask)
+   ;; The glyph of the TrueType font, or NIL if it is from another font.
+   (%glyph :initarg :glyph :initform nil :reader glyph)
+   ;; The number of pixels to the right and downward that the glyph has been
+   ;; moved by.  The offsets above include them.
+   (%hshift :initform 0 :reader hshift)
+   (%vshift :initform 0 :reader vshift)
+   ;; If the glyph shows several characters, the one that they are equivalent
+   ;; to, or NIL.
+   (%composed :initform nil :accessor composed)))
+
+;;; Return a glyph instance like GLYPH-INSTANCE that is painted HSHIFT pixels
+;;; farther to the right and VSHIFT pixels farther down.
+(defun shifted-glyph (glyph-instance hshift vshift)
+  (let ((result (allocate-instance (class-of glyph-instance))))
+    (dolist (slot (sb-mop:class-slots (class-of glyph-instance)))
+      (let ((name (sb-mop:slot-definition-name slot)))
+	(setf (slot-value result name) (slot-value glyph-instance name))))
+    (with-slots (%x-offset %y-offset %hshift %vshift) result
+      (incf %x-offset hshift)
+      (incf %y-offset vshift)
+      (incf %hshift hshift)
+      (incf %vshift vshift))
+    result))
 
 ;;; The smallest opacity that is visible.  A framebuffer port does not
 ;;; paint anything for an opacity that is smaller than this.
@@ -197,7 +220,8 @@
 		       :x-offset (+ min-x left)
 		       :y-offset (+ min-y top)
 		       :advance-width advance-width
-		       :mask (crop-mask mask left right top bottom))))))
+		       :mask (crop-mask mask left right top bottom)
+		       :glyph glyph)))))
 
 (defclass font-instance ()
   ((%font-loader :initarg :font-loader :reader font-loader)
@@ -207,8 +231,10 @@
    (%factor :initarg :factor :reader factor)
    ;; A hash table in which the keys are the glyphs of the
    ;; TrueType font, and the values are the glyph instances
-   (%glyph-instances :initform (make-hash-table :test #'eq)
-		     :reader glyph-instances)))
+   (%glyph-instances :initform (make-hash-table :test #'eq :synchronized t)
+		     :reader glyph-instances)
+   ;; What CLIM3-FONTS knows about the characters of the font.
+   (%known-characters :initform nil :accessor known-characters)))
 
 (defun instantiate-font (font-loader size)
   (let* ((resolution *screen-resolution*)
@@ -221,13 +247,32 @@
        :ascender (floor (* (- (zpb-ttf:ascender font-loader)) factor))
        :descender (ceiling (* (- (zpb-ttf:descender font-loader)) factor)))))
 
-;;; Return the size of FONT-INSTANCE in pixels.
-(defun pixel-size (font-instance)
+;;; Return the size of a font instance, or of the font that a foreign glyph
+;;; comes from, in pixels.
+(defgeneric pixel-size (instance))
+
+(defmethod pixel-size ((font-instance font-instance))
   (/ (* (size font-instance) *screen-resolution*) +points-per-inch+))
+
+;;; Return true if the font has a glyph for CHARACTER.  The library gives the
+;;; index 0 for a character that is missing, or 1 if it comes after all those
+;;; that the font has.
+(defun has-character-p (font-loader character)
+  (let* ((code (char-code character))
+	 (index (zpb-ttf::code-point-font-index code font-loader)))
+    (and (plusp index)
+	 (or (> index 1)
+	     (<= code (reduce #'max (zpb-ttf::end-codes
+				     (zpb-ttf::character-map font-loader))))))))
+
+(defun find-font-glyph (character font-loader)
+  (if (has-character-p font-loader character)
+      (zpb-ttf:find-glyph character font-loader)
+      (zpb-ttf:index-glyph 0 font-loader)))
 
 (defun find-glyph-instance (font-instance character)
   (let* ((font-loader (font-loader font-instance))
-	 (glyph (zpb-ttf:find-glyph character font-loader)))
+	 (glyph (find-font-glyph character font-loader)))
     (or (gethash glyph (glyph-instances font-instance))
 	(setf (gethash glyph (glyph-instances font-instance))
 	      (instantiate-glyph (zpb-ttf:units/em font-loader)
@@ -235,8 +280,102 @@
 				 (size font-instance)
 				 *screen-resolution*)))))
 
-(defun kerning (font left-char right-char)
-  (let* ((font-loader (font-loader font))
-         (left-glyph (zpb-ttf:find-glyph left-char font-loader))
-         (right-glyph (zpb-ttf:find-glyph right-char font-loader)))
-    (round (* (factor font) (zpb-ttf:kerning-offset left-glyph right-glyph font-loader)))))
+;;; The arguments are glyph instances of FONT.
+(defun kerning (font left right)
+  (round (* (factor font)
+	    (zpb-ttf:kerning-offset (glyph left) (glyph right)
+				    (font-loader font)))))
+
+;;; Return the ascent and the descent of FONT as fractions of its size, or
+;;; how far the letters among CHARACTERS reach if that is more.
+(defun relative-extent (font characters)
+  (let* ((loader (font-loader font))
+	 (boxes (loop for char across characters
+		      when (has-character-p loader char)
+			collect (zpb-ttf:bounding-box
+				 (zpb-ttf:find-glyph char loader))))
+	 (top (loop for box in boxes maximize (aref box 3)))
+	 (bottom (loop for box in boxes minimize (aref box 1)))
+	 (unit (zpb-ttf:units/em loader)))
+    (values (/ (max (zpb-ttf:ascender loader) (or top 0)) unit)
+	    (/ (max (- (zpb-ttf:descender loader)) (- (or bottom 0))) unit))))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Glyphs from other fonts.
+
+(defclass foreign-glyph-instance (glyph-instance)
+  ((%font :initarg :font :reader font)
+   (%index :initarg :index :reader index)
+   ;; An instance of CLIM3-OUTLINE:OUTLINE, and its size in pixels.
+   (%outline :initarg :outline :reader outline)
+   (%pixel-size :initarg :pixel-size :reader pixel-size)))
+
+;;; The number of lines that a curve is replaced by depends on how far it is
+;;; from being one.
+(defun curve-points (x0 y0 x1 y1 x2 y2 x3 y3)
+  (let* ((bend (max (abs (+ x0 (* -2 x1) x2)) (abs (+ x1 (* -2 x2) x3))
+		    (abs (+ y0 (* -2 y1) y2)) (abs (+ y1 (* -2 y2) y3))))
+	 (count (max 1 (min 32 (ceiling (sqrt (* 16 bend)))))))
+    (loop for i from 1 to count
+	  for u = (/ (float i 1d0) count)
+	  for v = (- 1 u)
+	  for a = (* v v v)
+	  for b = (* 3 u v v)
+	  for c = (* 3 u u v)
+	  for d = (* u u u)
+	  collect (cons (+ (* a x0) (* b x1) (* c x2) (* d x3))
+			(+ (* a y0) (* b y1) (* c y2) (* d y3))))))
+
+;;; Return a list of points.  Vertical positions grow downward.
+(defun contour-polygon (contour factor)
+  (destructuring-bind (x y . segments) contour
+    (let* ((x (* factor x))
+	   (y (* (- factor) y))
+	   (points (list (cons x y))))
+      (dolist (segment segments points)
+	(let ((numbers (loop for (x y) on segment by #'cddr
+			     collect (* factor x) collect (* (- factor) y))))
+	  (dolist (point (if (null (cddr numbers))
+			     (list (cons (first numbers) (second numbers)))
+			     (apply #'curve-points x y numbers)))
+	    (push point points))
+	  (setf (values x y) (values-list (last numbers 2))))))))
+
+;;; Return a glyph instance for the glyph with the index INDEX in FONT, which
+;;; is an instance of CLIM3-OUTLINE:FONT.  What is more than ASCENT pixels
+;;; above the baseline or more than DEPTH pixels below its top is left out,
+;;; so that a glyph never reaches another line.
+(defun instantiate-foreign-glyph (font index outline pixel-size ascent depth)
+  (let* ((factor (coerce (/ pixel-size (clim3-outline:units/em font))
+			 'double-float))
+	 (polygons (clim3-rendering:polygons-outline
+		    (loop for contour in (clim3-outline:outline-contours outline)
+			  collect (contour-polygon contour factor)))))
+    (multiple-value-bind (left top right bottom)
+	(clim3-rendering:outline-extent polygons)
+      (let* ((left (floor left))
+	     (right (ceiling right))
+	     (top (max (- ascent) (floor top)))
+	     (bottom (max top (min depth (ceiling bottom))))
+	     (mask (make-array (list (- bottom top) (- right left))
+			       :element-type 'double-float
+			       :initial-element 0d0)))
+	(clim3-rendering:map-coverage
+	 (lambda (row coverage start end)
+	   (loop for column from start below end
+		 do (setf (aref mask (- row top) (- column left))
+			  (aref coverage (- column left)))))
+	 polygons left top right bottom)
+	(multiple-value-bind (ink-left ink-right ink-top ink-bottom)
+	    (ink-bounds mask)
+	  (make-instance 'foreign-glyph-instance
+	    :font font
+	    :index index
+	    :outline outline
+	    :pixel-size pixel-size
+	    :x-offset (+ left ink-left)
+	    :y-offset (+ top ink-top)
+	    :advance-width (round (* factor
+				     (clim3-outline:outline-advance outline)))
+	    :mask (crop-mask mask ink-left ink-right ink-top ink-bottom)))))))

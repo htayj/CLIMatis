@@ -82,8 +82,10 @@ zones.
 A \emph{paragraph} shows characters and zones on as many lines as it takes for
 them to fit in its width.  A line ends at a newline character, or before a word
 that does not fit.  The spaces before that word are not shown.  Other spaces are,
-including those at the beginning and after a newline.  A word that is wider than
-the paragraph is broken between two characters.  A zone counts as a character
+including those at the beginning and after a newline.  A word can also end
+without a space next to an ideograph, kana, or associated punctuation
+\seesec{sec-ports-characters}.  A word wider than the paragraph is broken
+between characters, but not before a combining character.  A zone counts as a character
 that is not a space.  It has its natural size and is on the baseline of its line.
 
 The minimum width of a paragraph is that of its widest word.  Its natural width

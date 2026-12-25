@@ -219,6 +219,67 @@ string that is inserted where it is, and the mark before it."
                   (edit-model-mark model)))
       (holds (equal clim3-edit:*kill-ring* (edit-model-kills model))))))
 
+;;; A letter with accents is a single character for all commands: the same commands
+;;; are executed in two buffers, one of which has such a letter for each B and C.
+
+(defun with-accents (text)
+  (with-output-to-string (stream)
+    (loop for char across text
+          do (case char
+               (#\b (format stream "e~C" (code-char #x301)))
+               (#\c (format stream "x~C~C" (code-char #x323) (code-char #x302)))
+               (#\. (format stream "-~C" (code-char #x338)))
+               (t (write-char char stream))))))
+
+(defproperty edit.accents-belong-to-their-letters
+    ((text (gen-edit-text)) (operations (list (gen-edit-operation) :max-length 25))
+     (column (gen-integer-in 0 40)))
+    (:suite :clim3.properties.edit :cost :stateful)
+  (let ((plain (clim3-edit:make-buffer text))
+        (accented (clim3-edit:make-buffer (with-accents text)))
+        (plain-kills '())
+        (accented-kills '())
+        (vertical-p nil))
+    (flet ((check ()
+             (let ((string (clim3-edit:buffer-string plain)))
+               (holds (string= (clim3-edit:buffer-string accented)
+                               (with-accents string)))
+               (holds (= (buffer-index accented (clim3-edit:point accented))
+                         (length (with-accents
+                                     (subseq string 0
+                                             (buffer-index plain
+                                                           (clim3-edit:point plain))))))))))
+      (dolist (operation operations)
+        ;; The column that a vertical motion goes to counts the accents.
+        (if (member operation '(:next-line :previous-line))
+            (setf vertical-p t)
+            (flet ((run (buffer accents-p)
+                     (if (consp operation)
+                         (let ((string (string (char "ab." (second operation)))))
+                           (clim3-edit:type-string buffer (if accents-p
+                                                              (with-accents string)
+                                                              string)))
+                         (clim3-edit:execute-command (edit-command-name operation)
+                                                     buffer))))
+              (let ((clim3-edit:*kill-ring* plain-kills))
+                (run plain nil)
+                (setf plain-kills clim3-edit:*kill-ring*))
+              (let ((clim3-edit:*kill-ring* accented-kills))
+                (run accented t)
+                (setf accented-kills clim3-edit:*kill-ring*))
+              (check))))
+      (when vertical-p
+        (dolist (command '(:previous-line :next-line :next-line))
+          (clim3-edit:execute-command (edit-command-name command) accented)
+          (let* ((point (clim3-edit:point accented))
+                 (line (clim3-edit:buffer-line accented (clim3-edit:line point))))
+            (holds (clim3-characters:boundary-p line (clim3-edit:column point))))))
+      (let ((line (clim3-edit:buffer-line accented 0)))
+        (multiple-value-bind (start end)
+            (clim3-edit:word-bounds accented (cons 0 (min column (length line))))
+          (holds (clim3-characters:boundary-p line (clim3-edit:column start)))
+          (holds (clim3-characters:boundary-p line (clim3-edit:column end))))))))
+
 (defproperty edit.changes-cover-what-differs
     ((text (gen-edit-text))
      (batches (list (list (gen-edit-operation) :max-length 5) :max-length 6)))

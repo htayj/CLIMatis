@@ -73,6 +73,14 @@ default method returns 1.
 A port calls this function when \code{clim3-ext:window-scale} returns
 another value than before for the root zone \code{zone}.
 
+\Defun {clim3-ext:text-dimensions-changed} {zone}
+
+Have the root \code{zone} of a connected hierarchy and all its
+descendants forget the dimensions of their texts.  The function calls
+\code{(setf clim3-ext:scale)} on each zone with its current scale.
+A method that discards cached measurements when the scale is set
+must do so even when the value is unchanged.
+
 \Defvar {clim3-ext:*scale*}
 
 The current scale, bound during measurement, layout, painting and event

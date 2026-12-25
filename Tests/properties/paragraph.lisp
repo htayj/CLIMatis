@@ -3,6 +3,9 @@
 ;;; The contents of a paragraph are a list of items: (:text string style color),
 ;;; where style and color are indices, and (:zone width height).
 ;;;
+;;; Between two characters without a space, a line can only end if one of them is
+;;; Chinese or Japanese.
+;;;
 ;;; The reference works on cells, one for each character or zone. It measures a
 ;;; line by measuring its cells again each time.
 
@@ -17,19 +20,22 @@
            (:zone (and (typep a '(integer 0 60)) (typep b '(integer 0 60))))))
        t))
 
-(define-generator gen-paragraph-item () #'paragraph-item-p
+(defparameter *east-asian-characters* (format nil "aW. ~%漢字かカ。、「한"))
+
+(define-generator gen-paragraph-item (&optional (characters *paragraph-characters*))
+    #'paragraph-item-p
   (frequency
    (5 (tuple :text
              (map (lambda (indices)
-                    (map 'string (lambda (index) (char *paragraph-characters* index))
+                    (map 'string (lambda (index) (char characters index))
                          indices))
-                  (list (gen-integer-in 0 (1- (length *paragraph-characters*)))
+                  (list (gen-integer-in 0 (1- (length characters)))
                         :max-length 40))
              (gen-integer-in 0 3) (gen-integer-in 0 1)))
    (1 (tuple :zone (gen-integer-in 0 60) (gen-integer-in 0 60)))))
 
-(defun gen-paragraph-items ()
-  (generator (list (gen-paragraph-item) :max-length 5)))
+(defun gen-paragraph-items (&optional (characters *paragraph-characters*))
+  (generator (list (gen-paragraph-item characters) :max-length 5)))
 
 (defun paragraph-contents (items)
   (loop for (kind a b c) in items
@@ -110,6 +116,14 @@ the first one starts."
   (multiple-value-bind (left right) (cells-ink-extent port cells)
     (- right left)))
 
+(defun east-asian-break-p (before after)
+  "True if a line can end between two cells of *EAST-ASIAN-CHARACTERS*."
+  (let ((before (first before)) (after (first after)))
+    (and (characterp before) (characterp after)
+         (not (find after "。、. ")) (not (find before "「 "))
+         (or (find before "漢字かカ。、") (find after "漢字かカ「"))
+         t)))
+
 (defun naive-breaks (port cells width)
   "The lines of CELLS, which have no newline, as lists of a start and an end."
   (let* ((count (length cells))
@@ -121,6 +135,7 @@ the first one starts."
              (<= (cells-ink-width port (subseq cells start end)) width))
            (word-end-p (index)
              (or (= index words-end)
+                 (east-asian-break-p (nth (1- index) cells) (nth index cells))
                  (and (space-cell-p (nth index cells))
                       (not (every #'space-cell-p (subseq cells 0 index)))
                       (not (space-cell-p (nth (1- index) cells)))))))
@@ -187,9 +202,7 @@ the first one starts."
      (clim3:connect (clim3:wrap ,paragraph) ,port)
      ,@body))
 
-(defproperty paragraph.lines-equal-those-of-a-naive-breaker
-    ((items (gen-paragraph-items)) (width (gen-integer-in 0 300)))
-    (:suite :clim3.properties.paragraph)
+(defun check-paragraph-lines (items width)
   (with-paragraph (paragraph port items)
     (let* ((cells (paragraph-cells items))
            (lines (reference-lines port cells width)))
@@ -197,6 +210,18 @@ the first one starts."
       (holds (equal (clim3-ext:paragraph-lines paragraph width) lines))
       (holds (= (clim3-sprawl:size (clim3-ext:vsprawl-for-width paragraph width))
                 (reference-height port cells width))))))
+
+(defproperty paragraph.lines-equal-those-of-a-naive-breaker
+    ((items (gen-paragraph-items)) (width (gen-integer-in 0 300)))
+    (:suite :clim3.properties.paragraph)
+  (check-paragraph-lines items width))
+
+(defproperty paragraph.lines-of-chinese-and-japanese
+    ((items (gen-paragraph-items *east-asian-characters*))
+     (width (gen-integer-in 0 300)))
+    (:suite :clim3.properties.paragraph)
+  (with-test-fonts ()
+    (check-paragraph-lines items width)))
 
 ;;; The height for a width is remembered for other widths, and it must be
 ;;; forgotten when something is added.
@@ -256,10 +281,7 @@ the first one starts."
                                                         (aref *zone-colors* 5))))))
                              (incf pen zone-width)))))))
 
-(defproperty paragraph.pixels-match-the-reference
-    ((items (gen-paragraph-items)) (width (gen-integer-in 70 300))
-     (align (gen-member :left :center :right)))
-    (:suite :clim3.properties.paragraph :cost :heavy)
+(defun check-paragraph-pixels (items width align)
   (with-paragraph (paragraph port items :align align)
     (let* ((cells (paragraph-cells items))
            (height (reference-height port cells width))
@@ -278,6 +300,51 @@ the first one starts."
                     (clim3-framebuffer:render-zone
                      (clim3-framebuffer:find-zone-entry port root) width height)
                     pixels))))))
+
+(defproperty paragraph.pixels-match-the-reference
+    ((items (gen-paragraph-items)) (width (gen-integer-in 70 300))
+     (align (gen-member :left :center :right)))
+    (:suite :clim3.properties.paragraph :cost :heavy)
+  (check-paragraph-pixels items width align))
+
+(defproperty paragraph.pixels-of-chinese-and-japanese
+    ((items (gen-paragraph-items *east-asian-characters*))
+     (width (gen-integer-in 70 300)) (align (gen-member :left :center :right)))
+    (:suite :clim3.properties.paragraph :cost :heavy)
+  (with-test-fonts ()
+    (check-paragraph-pixels items width align)))
+
+(defproperty paragraph.accents-stay-with-their-letters
+    ((text (gen-mixed-text)) (width (gen-integer-in 0 60)) (scale (gen-member 1 3/2 4/3 2))
+     (positions (list (tuple (gen-integer-in -5 70) (gen-integer-in -5 90)) :max-length 9)))
+    (:suite :clim3.properties.paragraph)
+  "No line begins with a combining character, no place between it and its letter is
+found, and several of them are at the same place."
+  (with-test-fonts ()
+    (let* ((paragraph (clim3:paragraph text :style (aref *text-styles* 0)))
+           (root (clim3:wrap (clim3:brick width 90 paragraph)))
+           (port (make-instance 'test-port :scale scale)))
+      (flet ((inside-p (index)
+               ;; After a space, an accent is by itself.
+               (and (< 0 index (length text)) (combined-p (char text index))
+                    (let ((letter (position-if-not #'combined-p text
+                                                   :end index :from-end t)))
+                      (and letter (char/= #\Space (char text letter)))))))
+        (clim3:connect root port)
+        (clim3-framebuffer:update-entry
+         (clim3-framebuffer:find-zone-entry port root))
+        (loop for (start) in (clim3-ext:paragraph-lines paragraph width)
+              do (holds (not (inside-p start))))
+        (loop for (hpos vpos) in positions
+              do (holds (not (inside-p (clim3-ext:paragraph-index-at paragraph
+                                                                     hpos vpos)))))
+        (loop for index from 1 below (length text)
+              do (when (and (inside-p index) (inside-p (1+ index)))
+                   (holds (equal (multiple-value-list
+                                  (clim3-ext:paragraph-index-position paragraph index))
+                                 (multiple-value-list
+                                  (clim3-ext:paragraph-index-position
+                                   paragraph (1+ index)))))))))))
 
 ;;; A zone that is not visible still decides where the words next to it are.  The
 ;;; window is often so low that it cuts a line above the zones in it.

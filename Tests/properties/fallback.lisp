@@ -1,0 +1,478 @@
+(cl:in-package #:clim3-properties)
+
+;;; Text with characters that the font of its style does not have. All fonts are
+;;; those of WITH-TEST-FONTS. What a character looks like is known, and it must not
+;;; matter what else has been shown.
+
+(defparameter *mixed-characters*
+  (concatenate 'string "a gÉf.jW" "漢字かカ。「한"
+               (map 'string #'code-char
+                    ;; Letters that are too high, an emoji, characters that nobody
+                    ;; has, and combining characters.
+                    '(#x9b31 #xe000 #x1f600 #xe123 #x4e8c #x301 #x323 #x302 #x327 #xfe0f))))
+
+(define-generator gen-mixed-text () #'stringp
+  (map (lambda (indices)
+         (map 'string (lambda (index) (char *mixed-characters* index)) indices))
+       (list (gen-integer-in 0 (1- (length *mixed-characters*))) :max-length 12)))
+
+(defun combined-p (char)
+  (and (find (char-code char) '(#x301 #x323 #x302 #x327 #xfe0f)) t))
+
+(defun mixed-text-pixels (text style scale)
+  "What a text with some space around it looks like."
+  (clim3:zone-pixels
+   (clim3:pile* (clim3:bboard* (clim3:at 10 10 (clim3-text:text text style clim3:+black+)))
+                (white-background))
+   :width 420 :height 60 :scale scale))
+
+(defun mixed-look (text style)
+  (let ((port (make-instance 'test-port)))
+    (list (clim3:text-positions port style text)
+          (multiple-value-list (clim3:text-ink-extents port style text))
+          (mixed-text-pixels text style 1))))
+
+(defun ink-box (pixels)
+  "The left, right, top and bottom edge of what is not white, or NIL."
+  (let ((rows '()) (columns '()))
+    (dotimes (row (array-dimension pixels 0))
+      (dotimes (column (array-dimension pixels 1))
+        (unless (= #xffffff (ldb (byte 24 0) (aref pixels row column)))
+          (push row rows)
+          (push column columns))))
+    (if (null rows)
+        nil
+        (list (reduce #'min columns) (1+ (reduce #'max columns))
+              (reduce #'min rows) (1+ (reduce #'max rows))))))
+
+(defproperty fallback.measured-like-painted
+    ((style (gen-text-style)) (text (gen-mixed-text)))
+    (:suite :clim3.properties.fallback)
+  (with-test-fonts ()
+    (let* ((style (aref *text-styles* style))
+           (port (make-instance 'test-port))
+           (positions (clim3:text-positions port style text))
+           (ascent (clim3:text-style-ascent port style))
+           (descent (clim3:text-style-descent port style)))
+      (dotimes (i (length positions))
+        (holds (= (aref positions i) (clim3:text-width port style (subseq text 0 i)))))
+      (holds (apply #'<= 0 (coerce positions 'list)))
+      (loop for char across text
+            for i from 0
+            do (when (combined-p char)
+                 (holds (= (aref positions i) (aref positions (1+ i))))))
+      (multiple-value-bind (left right top bottom)
+          (clim3:text-ink-extents port style text)
+        (let ((box (ink-box (mixed-text-pixels text style 1)))
+              (hpos (- 10 (min 0 left)))
+              (vpos (+ 10 ascent)))
+          (holds (equal box (if (= left right)
+                                nil
+                                (list (+ hpos left) (+ hpos right)
+                                      (+ vpos (max top (- ascent)))
+                                      (+ vpos (min bottom (1+ descent)))))))
+          ;; Some letters of FreeFont are higher than its ascent.
+          (clim3-fonts:map-over-glyphs
+           (lambda (glyph origin pen)
+             (declare (ignore origin pen))
+             (when (and (typep glyph 'clim3-truetype:glyph-instance)
+                        (or (clim3-fonts:foreign-p glyph)
+                            (/= 0 (clim3-truetype:vshift glyph))))
+               (let ((edges (clim3-fonts::ink-edges glyph)))
+                 (when edges
+                   (holds (<= (- ascent) (third edges)))
+                   (holds (<= (fourth edges) (1+ descent)))))))
+           (clim3-fonts:text-style-to-font style) text))))))
+
+(defproperty fallback.order-of-use-does-not-matter
+    ((style (gen-text-style)) (first (gen-mixed-text)) (second (gen-mixed-text)))
+    (:suite :clim3.properties.fallback)
+  (let ((style (aref *text-styles* style)))
+    (holds (equalp (with-test-fonts () (mixed-look first style) (mixed-look second style))
+                   (with-test-fonts () (mixed-look second style))))))
+
+(defproperty fallback.widths-are-those-of-the-font
+    ((indices (list (gen-integer-in 0 (1- (length *foreign-glyphs*))) :max-length 8))
+     (style (gen-integer-in 0 3)))
+    (:suite :clim3.properties.fallback)
+  "There is no kerning, and the glyphs have the size of the style."
+  (with-test-fonts ()
+    (let* ((style (aref *text-styles* style))
+           (glyphs (loop for index in indices collect (nth index *foreign-glyphs*)))
+           (pixel-size (* 100/72 (clim3:size style))))
+      (holds (= (clim3:text-width (make-instance 'test-port) style
+                                  (map 'string (lambda (glyph) (code-char (first glyph)))
+                                       glyphs))
+                (loop for (nil width) in glyphs
+                      sum (round (* width pixel-size) 1000)))))))
+
+(defproperty fallback.a-font-has-one-size
+    ((style (gen-text-style)))
+    (:suite :clim3.properties.fallback)
+  "A font with letters that are too high is made smaller, with all of its glyphs."
+  (with-test-fonts ()
+    (let ((font (text-font style)))
+      (flet ((size (code)
+               (clim3-truetype:pixel-size (clim3-fonts:find-glyph font (code-char code)))))
+        (holds (= (size #x9b31) (size #x9f8d) (size #xe000) (size #x1f600)))
+        (holds (< (size #x9b31) (size #x6f22)))
+        (when (< style 4)
+          (holds (= (size #x6f22) (size #x304b)
+                    (* 100/72 (clim3:size (aref *text-styles* style))))))))))
+
+(defproperty fallback.the-first-font-is-used
+    ((swapped (gen-boolean)) (family (gen-member :sans :serif :fixed)))
+    (:suite :clim3.properties.fallback)
+  "The families that are registered for the generic family come first, and then the
+fonts in the order of the list. The other registered families are the last resort."
+  (flet ((font (width) (font-file-octets :cff (list (list #x4e00 width 0 '(:box 0 0 600 600))
+                                                    (list 65 width 0 '(:box 0 0 600 600))))))
+    (let ((fonts (list (font 500) (font 900))))
+      (when swapped (setf fonts (reverse fonts)))
+      (with-fonts ((first fonts) (second fonts))
+        (let* ((port (make-instance 'test-port))
+               (style (clim3:make-text-style family :roman 72))
+               (known (clim3:text-width port style "A")))
+          (holds (= (if swapped 90 50)
+                    (clim3:text-width port style (string (code-char #x4e00)))))
+          (holds (not (member known '(50 90))))
+          ;; Only FreeSerif has this one.
+          (holds (null (clim3-truetype:glyph
+                        (clim3-fonts:find-glyph (clim3-fonts:text-style-to-font style)
+                                                (code-char #x4e00)))))
+          (holds (plusp (clim3:text-width port style (string (code-char #x1d49c))))))))))
+
+;;; Characters that nobody has
+
+(defmacro counting-calls ((count function) &body body)
+  "Bind the function COUNT to one that returns how often FUNCTION has been called."
+  (alexandria:with-gensyms (calls)
+    `(let ((,calls 0))
+       (flet ((,count () ,calls))
+         (sb-int:encapsulate ',function 'counting-calls
+                             (lambda (function &rest arguments)
+                               (incf ,calls)
+                               (apply function arguments)))
+         (unwind-protect (progn ,@body)
+           (sb-int:unencapsulate ',function 'counting-calls))))))
+
+(defproperty fallback.looked-for-once
+    ((text (gen-mixed-text)) (sizes (list (gen-integer-in 6 9) :min-length 1 :max-length 4)))
+    (:suite :clim3.properties.fallback)
+  "The list of fonts is only made when a character is missing, and a character is not
+looked for again, at whatever size."
+  (with-test-fonts ()
+    (let ((port (make-instance 'test-port))
+          (lists 0))
+      (let ((clim3-fonts::*candidate-source*
+              (let ((source clim3-fonts::*candidate-source*))
+                (lambda (&rest arguments)
+                  (incf lists)
+                  (apply source arguments)))))
+        (flet ((measure (text size)
+                 (clim3:text-width port (clim3:make-text-style :sans :roman size) text)))
+          (measure "The quick brown fox" 6)
+          (holds (zerop lists))
+          (measure text 6)
+          (counting-calls (calls-so-far clim3-fonts::candidate-glyph)
+            (dolist (size sizes) (measure text size))
+            (holds (zerop (calls-so-far))))
+          (holds (<= lists 1)))))))
+
+(defun missing-glyph-p (style code)
+  "True if the glyph for CODE is the box with which the font of STYLE begins."
+  (let* ((font (clim3-fonts:text-style-to-font style))
+         (glyph (clim3-truetype:glyph (clim3-fonts:find-glyph font (code-char code)))))
+    (and glyph (zerop (zpb-ttf:font-index glyph)))))
+
+(defproperty fallback.nobody-has-it
+    ((style (gen-integer-in 0 3)) (code (gen-member #x4e8c #x3042 #x1f600 #x10fffd)))
+    (:suite :clim3.properties.fallback)
+  (with-fonts ()
+    (let ((style (aref *text-styles* style)))
+      (holds (missing-glyph-p style code))
+      (holds (ink-box (mixed-text-pixels (string (code-char code)) style 1)))
+      (holds (= (clim3:text-width (make-instance 'test-port) style
+                                  (string (code-char code)))
+                (clim3:text-width (make-instance 'test-port) style
+                                  (string (code-char #x4e8d))))))))
+
+;;; Programs that take the place of those of Fontconfig
+
+(defun call-with-program (function commands)
+  "Call FUNCTION with the name of a program that executes COMMANDS, and with a
+function that returns the numbers of the processes that did so."
+  (uiop:with-temporary-file (:pathname log)
+    (uiop:with-temporary-file (:pathname pathname :stream stream)
+      (format stream "#!/bin/sh~%LOG=~A~%echo $$ >> $LOG~%~A~%" (namestring log) commands)
+      :close-stream
+      (sb-posix:chmod (namestring pathname) #o700)
+      (funcall function (namestring pathname)
+               (lambda () (mapcar #'parse-integer (uiop:read-file-lines log)))))))
+
+(defun alive-p (process-number)
+  (handler-case (progn (sb-posix:kill process-number 0) t)
+    (sb-posix:syscall-error () nil)))
+
+(defun call-with-font-programs (function match-program &key (list-program "/no/such/program")
+                                                         (short-wait 1) (long-wait 60))
+  "Call FUNCTION when only these programs know fonts for missing characters."
+  (with-fonts ()
+    (let ((clim3-fonts::*candidate-source* 'clim3-fonts::fontconfig-candidates)
+          (clim3-fonts::*match-program* match-program)
+          (clim3-fonts::*list-program* list-program)
+          (clim3-fonts::*short-wait* short-wait)
+          (clim3-fonts::*long-wait* long-wait))
+      (unwind-protect (funcall function)
+        (clim3-fonts::forget-questions)))))
+
+(defun seconds-since (start)
+  (/ (- (get-internal-real-time) start) internal-time-units-per-second))
+
+(defun wait-for-all-answers (seconds)
+  "Return true if every program has ended within SECONDS."
+  (loop with start = (get-internal-real-time)
+        thereis (every #'clim3-fonts::question-done-p (clim3-fonts::all-questions))
+        while (< (seconds-since start) seconds)
+        do (sleep 1/50)))
+
+(defproperty fallback.fontconfig-can-fail
+    ((commands (gen-member "sleep 20" "exec sleep 20" "exit 1" "kill -9 $$" "yes x"
+                           "echo '||||'" "echo 'a|0|TrueType|True|False|zz-'"
+                           "trap '' TERM; echo a; sleep 20" "exec >&-; sleep 20"
+                           "cat /dev/zero" "head -c 300000 /dev/urandom"
+                           nil)))
+    (:suite :clim3.properties.fallback :cost :window)
+  "A box is shown, all styles together wait for a moment, no program is started twice
+or remains."
+  (flet ((check (program processes)
+           (call-with-font-programs
+            (lambda ()
+              (flet ((check-boxes ()
+                       (dotimes (i 3)
+                         (holds (missing-glyph-p (aref *text-styles* i) #x4e8c)))))
+                (let ((start (get-internal-real-time)))
+                  (check-boxes)
+                  (holds (< (seconds-since start) 2)))
+                (holds (wait-for-all-answers 5))
+                (clim3-fonts:font-generation)
+                (check-boxes)
+                (holds (<= (length (funcall processes))
+                           (length (clim3-fonts::all-questions))))
+                (holds (notany #'alive-p (funcall processes)))))
+            program :short-wait 1/2 :long-wait 1)))
+    (if (null commands)
+        (check "/no/such/program" (constantly '()))
+        (call-with-program #'check commands))))
+
+;;; Answers that come late
+
+(defun call-with-late-font (function seconds &rest arguments)
+  "Call FUNCTION when a program needs SECONDS to find the first test font, with a
+function that returns the numbers of the processes."
+  (with-font-octets (font (first *test-fonts*))
+    (call-with-program
+     (lambda (program processes)
+       (apply #'call-with-font-programs
+              (lambda () (funcall function processes)) program arguments))
+     (format nil "sleep ~,2F~%echo '~A|0|TrueType|True|False|~(~{~X~^ ~}~)'"
+             seconds (namestring font) (sort (mapcar #'first *foreign-glyphs*) #'<)))))
+
+(defun build-late-text (kind string)
+  (let ((style (aref *text-styles* 0)))
+    (ecase kind
+      (:text (clim3-text:text string style clim3:+black+))
+      (:line (let ((line (make-instance 'clim3-text:line :style style)))
+               (clim3-text::append-chars line string 0 (length string) style clim3:+black+)
+               line))
+      (:paragraph (clim3:paragraph string :style style))
+      (:field (clim3-gadgets:text-field :value string))
+      (:editor (clim3-gadgets:text-editor :value string :rows 2 :columns 12)))))
+
+(defun grant-requested-size (entry)
+  "Give the window of ENTRY the size that it was asked to have, if there is one."
+  (let ((port (clim3-framebuffer:port entry))
+        (scale (clim3-framebuffer:window-scale entry)))
+    (when (test-port-requested-size port)
+      (destructuring-bind (width height) (test-port-requested-size port)
+        (setf (test-port-requested-size port) nil)
+        (set-test-entry-size entry (floor (+ (* scale width) 1/2))
+                             (floor (+ (* scale height) 1/2)))
+        (clim3-framebuffer:update-entry entry)))))
+
+(defun late-text-window (kind string scale)
+  "Return a new port that shows STRING, and the entry of the window."
+  (let ((port (make-instance 'test-port :scale scale))
+        (root (clim3:wrap (build-late-text kind string))))
+    (clim3:connect root port)
+    (let ((entry (clim3-framebuffer:find-zone-entry port root)))
+      (grant-requested-size entry)
+      (values port entry))))
+
+(defproperty fallback.late-glyphs-are-shown
+    ((kind (gen-member :text :line :paragraph :field :editor))
+     (string (gen-member "漢" "a漢字b" "かな カ。" "e漢́"))
+     (scale (gen-member 1 3/2 2))
+     (seconds (gen-member '(1/10 3/10) '(1/5 1/2))))
+    (:suite :clim3.properties.fallback :cost :window)
+  "SECONDS are how long the display waits, and when the answer is there. The event
+loop shows the glyphs without any input. The window is then what it would have been
+if the answer had been there."
+  (destructuring-bind (short-wait answer) seconds
+    (call-with-late-font
+     (lambda (processes)
+       (let ((clim3:*key-handler* clim3:*null-key-handler*)
+             (clim3:*button-handler* clim3:*null-button-handler*)
+             (start (get-internal-real-time)))
+         (multiple-value-bind (port entry) (late-text-window kind string scale)
+           (let ((first-look (copy-pixels entry)))
+             (holds (< (seconds-since start) (+ short-wait 1)))
+             (loop while (equalp first-look (shown-pixels entry))
+                   ;; It must not be the time limit that ends the waiting.
+                   do (holds (< (seconds-since start) (+ answer 3)) "Nothing happened.")
+                      (clim3:process-events port :timeout (+ answer 4))))
+           (grant-requested-size entry)
+           (holds (equalp (shown-pixels entry)
+                          (shown-pixels (nth-value 1 (late-text-window kind string scale)))))
+           (holds (= 1 (length (funcall processes))))
+           (clim3:destroy-port port))))
+     answer :short-wait short-wait)))
+
+(defproperty fallback.fonts-of-styles-are-waited-for
+    ((seconds (gen-member '(1/10 3/10) '(1/5 1/2))) (camfer-p (gen-boolean)))
+    (:suite :clim3.properties.fallback :cost :window)
+  "Only the program that lists the files knows where the fonts are. The other one can
+have failed before."
+  (destructuring-bind (short-wait answer) seconds
+    (let ((variable "CLIM3_FONT_PATH")
+          (expected (with-fonts () (mixed-look "Wave" (aref *text-styles* 0)))))
+      (let* ((path (uiop:getenv variable))
+             (files (loop for (nil source)
+                            in (clim3-fonts::sources (first *known-families*))
+                          collect (namestring (clim3-fonts::find-font-file source t)))))
+        (call-with-program
+         (lambda (program processes)
+           (unwind-protect
+                (progn
+                  (setf (uiop:getenv variable) "")
+                  (call-with-font-programs
+                   (lambda ()
+                     (let ((clim3-fonts::*font-directories* '())
+                           (clim3-fonts::*font-loaders* (make-hash-table :test #'equal)))
+                       (when camfer-p
+                         (clim3:text-width (make-instance 'test-port)
+                                           (clim3:make-text-style "Camfer" :roman 12)
+                                           "漢"))
+                       (holds (equalp expected (mixed-look "Wave" (aref *text-styles* 0))))
+                       (holds (= 1 (length (funcall processes))))))
+                   "/no/such/program" :list-program program :short-wait short-wait))
+             (setf (uiop:getenv variable) path)))
+         (format nil "sleep ~,2F~%echo '~{~A~%~}'" answer files))))))
+
+;;; Lisp ends, or is saved, while a program is running.
+
+(defun other-lisp-output (&rest forms)
+  "Have another Lisp process evaluate FORMS, and return what it printed."
+  (uiop:run-program
+   (list* sb-ext:*runtime-pathname* "--noinform" "--no-sysinit" "--no-userinit"
+          "--non-interactive" "--eval" "(require :asdf)"
+          (loop for form
+                  in (list* (format nil "(asdf:initialize-source-registry '(:source-registry (:tree ~S) :inherit-configuration))"
+                                    (namestring (asdf:system-relative-pathname
+                                                 "clim3-properties" "../../")))
+                            "(let ((*standard-output* (make-broadcast-stream)) (*error-output* (make-broadcast-stream))) (handler-bind ((warning #'muffle-warning)) (asdf:load-system \"clim3-framebuffer\")))"
+                            forms)
+                append (list "--eval" form)))
+   :output :string :error-output :output :ignore-error-status t))
+
+(defun ask-in-other-lisp (program)
+  "Forms that show a character for which PROGRAM is asked."
+  (list (format nil "(progn (setf clim3-fonts::*font-families* (remove \"Ubuntu\" clim3-fonts::*font-families* :key #'clim3-fonts::name :test (lambda (a b) (eql 0 (search a b)))) clim3-fonts::*match-program* ~S) (defun show () (print (list :width (clim3:text-width (make-instance 'clim3-framebuffer:framebuffer-port) (clim3:make-text-style :sans :roman 72) (string (code-char #x6f22))))) (finish-output)))"
+                program)
+        "(show)"))
+
+(5am:def-test fallback.no-program-outlives-lisp (:suite :clim3.properties.fallback)
+  (call-with-program
+   (lambda (program processes)
+     (let* ((start (get-internal-real-time))
+            (output (apply #'other-lisp-output
+                           (append (ask-in-other-lisp program) (list "(sb-ext:exit)")))))
+       (5am:is (search ":WIDTH" output) "~A" output)
+       (5am:is (< (seconds-since start) 25))
+       (5am:is (= 2 (length (funcall processes))))
+       (5am:is (notany #'alive-p (funcall processes)))))
+   (format nil "sleep 40 &~%echo $! >> $LOG~%wait")))
+
+(5am:def-test fallback.image-can-be-saved-meanwhile (:suite :clim3.properties.fallback)
+  (call-with-late-font
+   (lambda (processes)
+     (uiop:with-temporary-file (:pathname core :type "core")
+       (let ((output (apply #'other-lisp-output
+                            (append (ask-in-other-lisp clim3-fonts::*match-program*)
+                                    (list (format nil "(sb-ext:save-lisp-and-die ~S :toplevel (lambda () (setf clim3-fonts::*short-wait* 30) (show) (sb-ext:exit)))"
+                                                  (namestring core)))))))
+         (5am:is (search ":WIDTH" output) "~A" output)
+         (5am:is (not (search "(:WIDTH 100)" output)) "~A" output)
+         (5am:is (= 1 (length (funcall processes))))
+         (5am:is (notany #'alive-p (funcall processes)))
+         (let ((output (uiop:run-program (list sb-ext:*runtime-pathname* "--core"
+                                               (namestring core) "--noinform")
+                                         :output :string :error-output :output
+                                         :ignore-error-status t)))
+           (5am:is (search "(:WIDTH 100)" output) "~A" output)
+           (5am:is (= 2 (length (funcall processes))))))))
+   3))
+
+(defproperty fallback.found-again-after-a-restart
+    ((codes (list (gen-member #x6f22 #x304b #x4e8c) :min-length 1 :max-length 3)))
+    (:suite :clim3.properties.fallback)
+  "When a saved image starts, the fonts can be in other places."
+  (with-test-fonts ()
+    (let* ((clim3-fonts::*font-loaders* (make-hash-table :test #'equal))
+           (text (map 'string #'code-char codes))
+           (style (aref *text-styles* 0))
+           (look (mixed-look text style)))
+      (let ((clim3-fonts::*candidate-source* (constantly '())))
+        (clim3-fonts::forget-installed-fonts)
+        (dolist (code codes)
+          (holds (missing-glyph-p style code))))
+      (clim3-fonts::forget-installed-fonts)
+      (holds (equalp look (mixed-look text style))))
+    (holds (member 'clim3-fonts::forget-installed-fonts sb-ext:*init-hooks*))))
+
+;;; Combining characters
+
+(defproperty fallback.accents-are-where-they-belong
+    ((style (gen-integer-in 0 3)) (base (gen-member #\a #\W #\g #\É #\x #\漢 #\j))
+     (mark (gen-member #x301 #x302 #x323)))
+    (:suite :clim3.properties.fallback)
+  "An accent does not touch the ink of a letter, unless there is no room for it, and
+is close to the middle of it."
+  (with-test-fonts ()
+    (let* ((style (aref *text-styles* style))
+           (font (clim3-fonts:text-style-to-font style))
+           (string (coerce (list base (code-char mark)) 'string)))
+      (destructuring-bind (glyph accent) (clim3-fonts::cluster-glyphs font string)
+        (classify (if (clim3-truetype:composed glyph) :composed :placed))
+        (if (clim3-truetype:composed glyph)
+            (holds (null (clim3-fonts::ink-edges accent)))
+            (destructuring-bind ((left right top bottom)
+                                 (accent-left accent-right accent-top accent-bottom))
+                (list (clim3-fonts::ink-edges glyph) (clim3-fonts::ink-edges accent))
+              (holds (<= (abs (- (+ left right) accent-left accent-right)) 1))
+              (if (= mark #x323)
+                  (holds (or (> accent-top bottom)
+                             (= accent-bottom (1+ (clim3-fonts:descent font)))))
+                  (holds (or (< accent-bottom top)
+                             (= accent-top (- (clim3-fonts:ascent font))))))))))))
+
+(defproperty fallback.a-letter-with-an-accent-is-one-character
+    ((style (gen-integer-in 0 3)))
+    (:suite :clim3.properties.fallback)
+  "Both ways to write it look the same if the font has the letter."
+  (with-test-fonts ()
+    (let ((style (aref *text-styles* style)))
+      (loop for (composed base mark) in '((#xe9 #\e #x301) (#xca #\E #x302) (#xf1 #\n #x303))
+            do (holds (equalp (mixed-text-pixels (string (code-char composed)) style 1)
+                              (mixed-text-pixels
+                               (coerce (list base (code-char mark)) 'string) style 1)))))))
