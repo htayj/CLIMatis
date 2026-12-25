@@ -102,6 +102,13 @@
 (defun clim3-ext:window-scale-changed (zone)
   (tell-zones zone (clim3-ext:client zone) nil))
 
+;;; Have ZONE, which is the root of a connected hierarchy, and the zones below
+;;; it forget the dimensions of all texts.  Zones already do so when they get
+;;; another scale.
+(defun clim3-ext:text-dimensions-changed (zone)
+  (setf (clim3-ext:scale zone) (clim3-ext:scale zone))
+  (clim3-ext:map-over-children #'clim3-ext:text-dimensions-changed zone))
+
 ;;; A zone keeps its client when it is detached.  It also keeps it when
 ;;; it is attached to a zone without a client, because the nodes of a
 ;;; tree are taken apart and put together again on every change, and it

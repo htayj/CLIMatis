@@ -268,6 +268,7 @@ list, that is the subroutines. PROGRAMS replace those that are made from the sha
         (clim3-fonts::*font-families* *known-families*)
         (clim3-fonts::*fonts* (make-hash-table :test #'eq))
         (clim3-fonts::*scaled-fonts* (make-hash-table :test #'equal))
+        (clim3-fonts::*questions* (make-hash-table :test #'equal))
         (clim3-fonts::*candidates* (make-hash-table :test #'equal))
         (clim3-fonts::*found-glyphs* (make-hash-table :test #'equal))
         (clim3-fonts::*letter-extents* (make-hash-table :test #'eq)))
@@ -280,8 +281,8 @@ list, that is the subroutines. PROGRAMS replace those that are made from the sha
                (push pathname pathnames)))
            (setf pathnames (reverse pathnames))
            (let ((clim3-fonts::*candidate-source*
-                   (lambda (generic face)
-                     (declare (ignore generic face))
+                   (lambda (generic face patient-p)
+                     (declare (ignore generic face patient-p))
                      (loop for pathname in pathnames
                            collect (clim3-fonts::make-candidate :pathname pathname)))))
              (funcall function)))

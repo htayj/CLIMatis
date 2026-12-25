@@ -1,6 +1,12 @@
 (defpackage #:clim3-fonts
   (:use #:common-lisp)
   (:export #:text-style-to-font
+           #:*late-answer-functions*
+           #:font-generation
+           #:fonts-outdated-p
+           #:wait-for-late-answers
+           #:make-patient-fonts
+           #:with-patient-fonts
            #:register-font-family
            #:ascent
            #:descent

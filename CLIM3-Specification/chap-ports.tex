@@ -1023,6 +1023,45 @@ following space, respectively.
 Return the overhangs of the first and last characters, including the
 ink of their combining characters.
 
+\subsection{Late answers from Fontconfig}
+
+\Defvar {clim3-fonts:*late-answer-functions*}
+
+A list of functions of no arguments.  When a Fontconfig request
+finishes after a display has gone ahead without the answer, the
+thread that obtained the answer calls these functions.  Framebuffer
+ports use this notification to wake their event loops.
+
+\Defun {clim3-fonts:fonts-outdated-p} {generation}
+
+Return \emph{true} if text measured at \code{generation} must be
+measured again, either because the generation has changed or because
+a late answer is ready.
+
+\Defun {clim3-fonts:font-generation} {}
+
+Return the current generation number.  If late answers are ready,
+discard the cached font instances and advance the generation first.
+Call this function only when no text is being measured or painted.
+
+\Defun {clim3-fonts:wait-for-late-answers} {}
+
+Wait for the Fontconfig requests that displays have gone ahead
+without.  Return \emph{true} if there were any, even if the answers
+were already available.  This does not advance the generation.
+
+\Defun {clim3-fonts:make-patient-fonts} {}
+
+Return a separate cache for fonts that wait for substitute glyphs
+rather than use temporary boxes.
+
+\Defmacro {clim3-fonts:with-patient-fonts} {(fonts) \body body}
+
+Evaluate \code{body} using the cache \code{fonts} returned by
+\code{make-patient-fonts} for text style lookups.  A PDF port uses
+its own such cache so that a window's temporary choice of glyphs
+does not affect the printed page.
+
 \subsection{Characters and combining characters}
 \label{sec-ports-characters}
 
@@ -1214,7 +1253,9 @@ The TrueType fonts are contained in the file.  For TrueType text the
 port embeds substitute glyphs and boxes for missing characters in
 Type~3 fonts.  Their Unicode mappings let a reader search for and
 copy the characters even when only boxes are visible.  Camfer text
-is painted as pixels.
+is painted as pixels.  The port waits for Fontconfig before printing.
+For a connected zone, it also waits for any outstanding late answers
+and updates the display in that case before using the zone's size.
 
 \Defclass {clim3-pdf:pdf-port}
 

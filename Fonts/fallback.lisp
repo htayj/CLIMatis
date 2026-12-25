@@ -12,8 +12,9 @@
 ;;; generic family, the face, the character, and what is installed, and not on
 ;;; which characters were used before.
 ;;;
-;;; Fontconfig is asked once for each generic family and weight, when the
-;;; first character is missing.
+;;; Fontconfig is asked once for each generic family and face, when the
+;;; first character is missing.  While its answer is not there, a character
+;;; can seem to be in no font.  This is the only thing that is not remembered.
 
 (defstruct (candidate (:copier nil))
   pathname
@@ -84,12 +85,12 @@
 			:coverage (parse-coverage coverage))
 	nil)))
 
-(defun fontconfig-candidates (generic face)
+(defparameter *match-program* "fc-match")
+
+(defun parse-candidates (lines face)
   (let ((known (make-hash-table :test #'equal))
 	(result '()))
-    (dolist (line (fontconfig-lines
-		   "fc-match" "-a" "--format" *candidate-format*
-		   (fontconfig-pattern generic face)))
+    (dolist (line lines)
       (let ((candidate (ignore-errors (parse-candidate line face))))
 	(unless (null candidate)
 	  (let ((key (list (candidate-pathname candidate)
@@ -99,7 +100,16 @@
 	      (push candidate result))))))
     (nreverse result)))
 
-;;; A function of a generic family and a face that returns a list of candidates.
+(defun fontconfig-candidates (generic face patient-p)
+  (multiple-value-bind (lines late-p)
+      (ask-fontconfig (list *match-program* "-a" "--format" *candidate-format*
+			    (fontconfig-pattern generic face))
+		      patient-p)
+    (values (parse-candidates lines face) late-p)))
+
+;;; A function of a generic family, a face, and whether to wait as long as it
+;;; takes.  It returns a list of candidates, and as a second value true if the
+;;; list is not known yet.
 (defvar *candidate-source* 'fontconfig-candidates)
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -111,8 +121,8 @@
 
 (defvar *search-lock* (sb-thread:make-mutex :name "missing characters"))
 
-;;; Keys are lists of a generic family and a face, and values are lists of
-;;; candidates.
+;;; Keys are lists of a generic family, a face, and the name of one of the
+;;; three parts of the search.  Values are lists of candidates.
 (defvar *candidates* (make-hash-table :test #'equal))
 
 ;;; Keys are lists of a generic family, a face, and a character.  A value is a
@@ -124,25 +134,63 @@
 ;;; reach above and below the baseline, as fractions of its size.
 (defvar *letter-extents* (make-hash-table :test #'eq :synchronized t))
 
-(defun family-candidate (family face)
+(defun family-candidate (family face patient-p)
   (loop for candidate in (list face (similar-face face) :roman)
 	for source = (second (assoc candidate (sources family) :test #'equal))
-	for pathname = (if (stringp source) (find-font-file source) nil)
-	unless (null pathname)
-	  return (make-candidate :pathname pathname
-				 :weight (if (bold-p face) 700 400))))
+	do (when (stringp source)
+	     (multiple-value-bind (pathname late-p)
+		 (find-font-file source patient-p)
+	       (cond (late-p
+		      (return (values nil t)))
+		     ((not (null pathname))
+		      (return (make-candidate
+			       :pathname pathname
+			       :weight (if (bold-p face) 700 400)))))))))
 
-(defun family-candidates (families face)
-  (remove nil (loop for family in families
-		    collect (family-candidate family face))))
+(defun family-candidates (families face patient-p)
+  (loop with some-late-p = nil
+	for family in families
+	for (candidate late-p)
+	  = (multiple-value-list (family-candidate family face patient-p))
+	unless (null candidate)
+	  collect candidate into candidates
+	when late-p
+	  do (setf some-late-p t)
+	finally (return (values candidates some-late-p))))
 
-(defun find-candidates (generic face)
+(defun find-candidates (part generic face patient-p)
   (flet ((same-generic-p (family) (eq (generic family) generic)))
-    (append (family-candidates
-	     (remove-if-not #'same-generic-p *font-families*) face)
-	    (funcall *candidate-source* generic face)
-	    (family-candidates
-	     (remove-if #'same-generic-p *font-families*) face))))
+    (ecase part
+      (:same-family
+       (family-candidates (remove-if-not #'same-generic-p *font-families*)
+			  face patient-p))
+      (:fontconfig
+       (funcall *candidate-source* generic face patient-p))
+      (:other-families
+       (family-candidates (remove-if #'same-generic-p *font-families*)
+			  face patient-p)))))
+
+;;; Return a list of candidates, or true as the second value if they are not
+;;; known yet.  Nobody else has to wait while this function does.
+(defun ensure-candidates (part generic face patient-p)
+  (let ((key (list generic face part)))
+    (flet ((known ()
+	     (sb-thread:with-recursive-lock (*search-lock*)
+	       (gethash key *candidates*))))
+      (multiple-value-bind (candidates found-p) (known)
+	(if found-p
+	    candidates
+	    (multiple-value-bind (candidates late-p)
+		(find-candidates part generic face patient-p)
+	      (if late-p
+		  (values '() t)
+		  (sb-thread:with-recursive-lock (*search-lock*)
+		    ;; Another thread can have been faster.
+		    (multiple-value-bind (others found-p)
+			(gethash key *candidates*)
+		      (if found-p
+			  others
+			  (setf (gethash key *candidates*) candidates)))))))))))
 
 (defun open-candidate (candidate)
   (when (eq (candidate-font candidate) :unknown)
@@ -177,21 +225,25 @@
 	    (list font index)))))
 
 ;;; Return a list of a font and the index of the glyph for CHAR in it, or NIL
-;;; if there is no such font.
-(defun search-glyph (generic face char)
+;;; if there is no such font.  If PATIENT-P is false, NIL can also mean that it
+;;; is not known yet.
+(defun search-glyph (generic face char patient-p)
   (let ((key (list generic face char)))
     (multiple-value-bind (glyph found-p) (gethash key *found-glyphs*)
       (if found-p
 	  glyph
-	  (sb-thread:with-recursive-lock (*search-lock*)
-	    (setf (gethash key *found-glyphs*)
-		  (loop with key = (list generic face)
-			for candidate
-			  in (or (gethash key *candidates*)
-				 (setf (gethash key *candidates*)
-				       (with-fontconfig-time-limit
-					 (find-candidates generic face))))
-			thereis (candidate-glyph candidate char))))))))
+	  (loop for part in '(:same-family :fontconfig :other-families)
+		do (multiple-value-bind (candidates late-p)
+		       (ensure-candidates part generic face patient-p)
+		     (when late-p
+		       (return nil))
+		     (let ((glyph (sb-thread:with-recursive-lock (*search-lock*)
+				    (loop for candidate in candidates
+					  thereis (candidate-glyph candidate
+								   char)))))
+		       (unless (null glyph)
+			 (return (setf (gethash key *found-glyphs*) glyph)))))
+		finally (return (setf (gethash key *found-glyphs*) nil)))))))
 
 (defun forget-found-glyphs ()
   (sb-thread:with-recursive-lock (*search-lock*)

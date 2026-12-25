@@ -23,6 +23,14 @@
 	 (clim3-ext:post-event port (list :call nil function))
 	 t)))
 
+;;; When a font has been found late, all windows must be updated.  The event
+;;; loop does that after any event.
+(defun wake-event-loops ()
+  (loop for port in (alexandria:hash-table-keys *ports*)
+	do (clim3:call-in-event-loop port (constantly nil))))
+
+(pushnew 'wake-event-loops clim3-fonts:*late-answer-functions*)
+
 ;;; Wait until there is an event in the mailbox of PORT or a timer is due,
 ;;; but not for more than TIMEOUT seconds.  A backend that has no thread
 ;;; that puts events into the mailbox supplies a method that does so.

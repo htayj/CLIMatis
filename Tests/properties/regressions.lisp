@@ -1769,3 +1769,21 @@
 
 (define-regression fallback.measured-like-painted.accent-without-a-letter
   fallback.measured-like-painted 0 "́")
+
+(define-regression fallback.late-glyphs-are-shown.after-three-seconds
+  fallback.late-glyphs-are-shown :text "a漢字b" 1 (1 3))
+
+(define-regression fallback.late-glyphs-are-shown.editor
+  fallback.late-glyphs-are-shown :editor "a漢字b" 3/2 (1/10 3/10))
+
+(define-regression fallback.fonts-of-styles-are-waited-for.three-seconds
+  fallback.fonts-of-styles-are-waited-for (1 3) nil)
+
+(define-regression fallback.fonts-of-styles-are-waited-for.other-program-failed
+  fallback.fonts-of-styles-are-waited-for (1/10 3/10) t)
+
+(define-regression pdf.late-fonts-are-waited-for.window
+  pdf.late-fonts-are-waited-for t 3/2)
+
+(define-regression pdf.late-fonts-are-waited-for.no-window
+  pdf.late-fonts-are-waited-for nil 3/2)

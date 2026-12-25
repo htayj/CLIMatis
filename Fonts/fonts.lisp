@@ -24,27 +24,24 @@
     #p"/usr/local/share/fonts/ubuntu/"
     #p"/usr/share/fonts/TTF/"))
 
-(defvar *fontconfig-files* :unknown)
+(defparameter *list-program* "fc-list")
 
-;;; Return the names of the font files that Fontconfig knows about, or
-;;; the empty list if Fontconfig can not be asked.
-(defun fontconfig-files ()
-  (when (eq *fontconfig-files* :unknown)
-    (setf *fontconfig-files*
-	  (fontconfig-lines "fc-list" "--format" "%{file}\\n")))
-  *fontconfig-files*)
-
-;;; Return the pathname of a font file, or NIL if there is none.
-(defun find-font-file (filename)
+;;; Return the pathname of a font file, or NIL if there is none.  If PATIENT-P
+;;; is false and it is not known yet, the second value is true.
+(defun find-font-file (filename patient-p)
   (or (loop for directory in (append (environment-font-directories)
 				     *font-directories*)
 	    for pathname = (merge-pathnames filename directory)
 	    when (probe-file pathname)
 	      return pathname)
-      (loop for name in (fontconfig-files)
-	    when (and (string= (file-namestring filename) (file-namestring name))
-		      (probe-file name))
-	      return (pathname name))))
+      (multiple-value-bind (names late-p)
+	  (ask-fontconfig (list *list-program* "--format" "%{file}\\n") patient-p)
+	(values (loop for name in names
+		      when (and (string= (file-namestring filename)
+					 (file-namestring name))
+				(probe-file name))
+			return (pathname name))
+		late-p))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -92,20 +89,89 @@
     (forget-fonts)
     name))
 
+(defun forget-instances ()
+  ;; Another thread can be using the table.
+  (setf *fonts* (make-hash-table :test #'eq))
+  (clrhash *scaled-fonts*))
+
 (defun forget-fonts ()
-  (clrhash *fonts*)
-  (clrhash *scaled-fonts*)
+  (forget-instances)
   (forget-found-glyphs))
 
 ;;; When a saved image starts, the fonts can be in other places, and the files
 ;;; that were open are not open any more.
 (defun forget-installed-fonts ()
-  (setf *fontconfig-files* :unknown
-	*fontconfig-works-p* t)
+  (forget-questions)
   (clrhash *font-loaders*)
   (forget-fonts))
 
 (pushnew 'forget-installed-fonts sb-ext:*init-hooks*)
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Late answers.
+;;;
+;;; A font remembers its glyphs, and ports remember dimensions for each font.
+;;; When Fontconfig answers after somebody has stopped waiting, new fonts are
+;;; made, and the texts have to be measured again with them.
+
+;;; The number of times that this has happened.
+(defvar *font-generation* 0)
+
+;;; Return a number that is not the same as before if texts have to be measured
+;;; again.  This must only be called when no text is being measured or painted.
+(defun font-generation ()
+  (when (late-answer-p)
+    (sb-thread:with-recursive-lock (*search-lock*)
+      (let ((questions (remove-if-not #'question-done-p (awaited-questions))))
+	(unless (null questions)
+	  (dolist (question questions)
+	    (setf (question-awaited-p question) nil))
+	  (forget-instances)
+	  (incf *font-generation*)))))
+  *font-generation*)
+
+;;; Return true if texts that were measured when FONT-GENERATION returned
+;;; GENERATION have to be measured again.
+(defun fonts-outdated-p (generation)
+  (or (/= generation *font-generation*)
+      (late-answer-p)))
+
+;;; Wait until there are no more late answers.  Return true if there was one.
+(defun wait-for-late-answers ()
+  (let ((questions (awaited-questions)))
+    (dolist (question questions)
+      (wait-for-answer question (long-wait question)))
+    (not (null questions))))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Patient fonts.
+;;;
+;;; What is painted with these fonts can not be painted again later, so they
+;;; wait until Fontconfig has answered.  Other fonts can already have remembered
+;;; that a character is missing, so they are not shared.
+
+(defvar *patient-p* nil)
+
+(defun make-patient-fonts ()
+  (cons (make-hash-table :test #'eq)
+	(make-hash-table :test #'equal :synchronized t)))
+
+(defun call-with-patient-fonts (function fonts)
+  (let ((*patient-p* t)
+	(*fonts* (car fonts))
+	(*scaled-fonts* (cdr fonts)))
+    (funcall function)))
+
+;;; Evaluate BODY such that the fonts of text styles are those in FONTS, which
+;;; MAKE-PATIENT-FONTS has made.
+(defmacro with-patient-fonts ((fonts) &body body)
+  `(call-with-patient-fonts (lambda () ,@body) ,fonts))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Fonts.
 
 (defun canonical-face (face)
   (clim3:face (clim3:make-text-style nil face nil)))
@@ -130,7 +196,8 @@
 	for source = (second (assoc candidate (sources family) :test #'equal))
 	for pathname = (if (or (null source) (functionp source))
 			   nil
-			   (find-font-file source))
+			   ;; Without a font, there is nothing to show meanwhile.
+			   (values (find-font-file source t)))
 	when (functionp source)
 	  return (funcall source size)
 	unless (null pathname)
@@ -180,7 +247,8 @@
 		       (make-known-characters
 			:generic (generic (first families))
 			:face (clim3:face style)
-			:pixel-size (pixel-size (* scale (clim3:size style)))))
+			:pixel-size (pixel-size (* scale (clim3:size style)))
+			:patient-p *patient-p*))
 		 (return font))
       (error "No font for ~s was found.  Install one of the font files~{ ~a~}, ~
 	      or put the directory that contains it in the environment ~
@@ -260,6 +328,8 @@
   (generic :sans)
   (face :roman)
   (pixel-size 0)
+  ;; True if it waits as long as it takes to find a character.
+  (patient-p nil)
   ;; The glyphs of the characters with the smallest codes, or 0 where the
   ;; glyph is not known yet.  Several threads can use a font.
   (common (make-array #x300 :initial-element 0)
@@ -348,7 +418,7 @@
 	  (own-glyph font char)
 	  (let* ((known (known-characters font))
 		 (found (search-glyph (known-generic known) (known-face known)
-				      char)))
+				      char (known-patient-p known))))
 	    (if (null found)
 		nil
 		(foreign-glyph font (first found) (second found)))))
