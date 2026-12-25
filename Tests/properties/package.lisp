@@ -71,6 +71,7 @@
     windows
     layers
     menus
+    options
     modal
     text
     outlines

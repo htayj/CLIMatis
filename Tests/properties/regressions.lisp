@@ -1808,3 +1808,28 @@
 
 (define-regression pdf.shaded-zones-are-short.long-bar
   pdf.shaded-zones-are-short clim3-gadgets-default::vbar 13 200 1)
+
+(define-regression options.agree-with-model.removed-items
+  options.agree-with-model 5 2 ((:open :click) (:items 0 3) (:open :down) (:key :end)))
+
+(define-regression options.agree-with-model.the-same-items
+  options.agree-with-model 5 2
+  ((:open :space) (:same-items) (:key :down) (:key :return) (:open :return)))
+
+(define-regression options.agree-with-model.disabled-meanwhile
+  options.agree-with-model 5 2 ((:open :click) (:enable nil) (:pick 0) (:open :click)))
+
+(define-regression options.agree-with-model.removed-meanwhile
+  options.agree-with-model 5 2 ((:open :up) (:remove)))
+
+(define-regression options.agree-with-model.long-list
+  options.agree-with-model 40 38 ((:open :click) (:pick 1) (:open :down) (:key :end)))
+
+(define-regression options.keep-their-size.widest-label-is-not-the-first
+  options.keep-their-size 5 2)
+
+(define-regression update.each-kind-can-change.option-pane update.each-kind-can-change
+  :option-pane (0 5 1 4))
+
+(define-regression pdf.gadgets-can-be-printed.option-pane
+  pdf.gadgets-can-be-printed :option-pane 200 150)

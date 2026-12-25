@@ -650,12 +650,16 @@ paragraph that a hierarchy of the screen contains has the same lines."
                         :mode :some :value '(1 2) :enabled-p enabled-p
                         :label (lambda (number) (format nil "row ~D" number)))
                        "row 3"))
+    (:option-pane (values (clim3-gadgets:option-pane '("one" "two") :value "two"
+                                                     :test #'equal :enabled-p enabled-p)
+                          "two"))
     (:slider (values (clim3-gadgets:slider :label "Print me" :value 1/2
                                            :enabled-p enabled-p)
                      "Print me"))))
 
 (defproperty pdf.gadgets-can-be-printed
-    ((kind (gen-member :button :toggle :radio-box :check-box :list-box :slider))
+    ((kind (gen-member :button :toggle :radio-box :check-box :list-box :option-pane
+                      :slider))
      (width (gen-integer-in 150 250))
      (height (gen-integer-in 120 200)))
     (:suite :clim3.properties.pdf :cost :window)

@@ -32,6 +32,7 @@
    (:file "list")
    (:file "transient")
    (:file "menu")
+   (:file "option")
    (:file "menu-bar")
    (:file "edit-line")
    (:file "text-control")

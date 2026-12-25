@@ -24,7 +24,7 @@
    #:button #:butcon
    #:scroller #:viewport
    #:toggle
-   #:choice #:items #:radio-box #:check-box #:list-box
+   #:choice #:items #:radio-box #:check-box #:list-box #:option-pane
    #:slider
    #:field-color #:read-only-color #:prompt-color #:error-color
    #:object-color

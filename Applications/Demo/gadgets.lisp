@@ -63,6 +63,28 @@
 				       demo "Long lines are~:[ not~;~] wrapped."
 				       wrap-p)))))))
 
+;;; Option panes take little room, also for a long list.
+(defun options-zone (demo)
+  (clim3:hbox*
+   (section "Quality"
+	    (at-left (add-gadget demo
+				 (clim3-gadgets:option-pane
+				  '(:draft :normal :best)
+				  :value :normal
+				  :label #'string-capitalize
+				  :on-change (reporter demo "Quality")))))
+   (clim3:hbrick 24)
+   (section "Time zone"
+	    (at-left (add-gadget demo
+				 (clim3-gadgets:option-pane
+				  (loop for hours from -12 to 14 collect hours)
+				  :value 0
+				  :label (lambda (hours)
+					   (format nil "UTC~:[~@d~;~]"
+						   (zerop hours) hours))
+				  :on-change (reporter demo "Time zone")))))
+   (clim3:sponge)))
+
 (defun boxes-zone (demo)
   (clim3:hbox*
    (section "Sound"
@@ -196,7 +218,10 @@
      (clim3:hbrick 24)
      (clim3:hframe
       0 400 nil
-      (section "A list, also with the shift and control keys"
-	       (list-zone demo))))
+      (clim3:vbox*
+       (options-zone demo)
+       (clim3:vbrick 14)
+       (section "A list, also with the shift and control keys"
+		(list-zone demo)))))
     (clim3:vbrick 12)
     (clim3:vbrick 34 (panel (clim3:border 6 (report demo)))))))

@@ -79,6 +79,13 @@
 (defmethod clim3-ext:slot-roles append ((zone list-box))
   '((%rows :derived) (%scroller :derived) (%range-start :derived)))
 
+;;; The menu of an option pane finds out by itself whether it is outdated.
+(defmethod clim3-ext:slot-roles append ((zone option-pane))
+  '((%deck :derived) (%open-layer :derived)))
+
+(defmethod clim3-ext:slot-roles append ((zone option-label))
+  '((%item :object) (%index :derived)))
+
 ;;; Two items can be EQUAL and still not be the same, so an item can not be
 ;;; the key of its zone.
 (defun give-keys (old new)

@@ -61,6 +61,7 @@
    (:file "windows")
    (:file "layers")
    (:file "menus")
+   (:file "options")
    (:file "modal")
    (:file "text")
    (:file "test-fonts")

@@ -1939,3 +1939,27 @@
     (:suite :clim3.properties.pdf :function clim3-gadgets-default::shade-bar)
   (lambda (width height color raised-p vertical-p)
     (clim3-gadgets-default::paint-bar-pixels width height color raised-p vertical-p)))
+
+(define-planted-defect options.outdated-menu-stays-open
+    (:suite :clim3.properties.options :function clim3-gadgets::offer-stands-p)
+  (lambda (layer)
+    (declare (ignore layer))
+    t))
+
+(define-planted-defect options.any-new-list-closes-the-menu
+    (:suite :clim3.properties.options :function clim3-gadgets::offer-stands-p)
+  (lambda (layer)
+    (eq (clim3-gadgets:items (clim3-gadgets::pane layer))
+        (clim3-gadgets::offered-items layer))))
+
+(define-planted-defect options.selected-item-is-not-lit-up
+    (:suite :clim3.properties.options :function clim3-gadgets::show-current)
+  (lambda (panel entry)
+    (if (null (clim3-gadgets::current panel))
+        nil
+        (call-original panel entry))))
+
+(define-planted-defect options.size-is-the-one-of-the-first-label
+    (:suite :clim3.properties.options :function clim3-sprawl:combine-by-maximum)
+  (lambda (sprawls)
+    (first sprawls)))
