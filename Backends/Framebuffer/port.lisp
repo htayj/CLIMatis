@@ -38,9 +38,12 @@
    ;; A skeleton of the visible zone hierarchy as it was when the
    ;; pixel array was last presented, or NIL if there is none.
    (%hierarchy :initform nil :accessor hierarchy)
-   ;; What DISPLAY-ENVIRONMENT returned when the hierarchy was made, or NIL
-   ;; if the marks of the zones do not tell everything that changes.
+   ;; What DISPLAY-ENVIRONMENT returned when the hierarchy was made.
    (%environment :initform nil :accessor environment)
+   ;; True if every zone that changes without being marked is known to the
+   ;; skeleton, NIL if there are zones that can not be known, and :UNKNOWN if
+   ;; nobody has looked yet.
+   (%marks-complete-p :initform :unknown :accessor marks-complete-p)
    (%motion-zones :initform '() :accessor motion-zones)
    ;; The zones that have been told that the pointer is inside them,
    ;; innermost zone first.
@@ -242,6 +245,12 @@
       (clim3-ext:text-dimensions-changed (zone entry)))
     (setf (default-text-style entry) clim3:*default-text-style*)))
 
+;;; Return true if SKELETON knows which zones must be asked.
+(defun zones-to-ask-known-p (entry skeleton)
+  (when (eq (marks-complete-p entry) :unknown)
+    (setf (marks-complete-p entry) (find-zones-to-ask skeleton)))
+  (marks-complete-p entry))
+
 ;;; Return true if nothing has changed since SKELETON was made.  The zones
 ;;; that something was done to are marked, and the others that can have
 ;;; changed are asked.
@@ -250,6 +259,7 @@
     (and (not (null skeleton))
 	 (equal environment (environment entry))
 	 (not (changed-p zone))
+	 (zones-to-ask-known-p entry skeleton)
 	 (let ((*fractional-p* nil))
 	   (ask-zones skeleton))
 	 (not (changed-p zone))
@@ -265,8 +275,7 @@
 
 ;;; Lay out the zone hierarchy of ENTRY, and paint and present what has
 ;;; changed since SKELETON was made.  Return the skeleton of what is on
-;;; display then, and as a second value true if zones that change from now
-;;; on are always marked.
+;;; display then.
 (defun update-everything (entry skeleton width height force)
   (let ((zone (zone entry)))
     (layout-visible-zones zone width height)
@@ -305,17 +314,22 @@
 	;; If anything transfers control before the end, then some marks can
 	;; be gone, and we must start over next time.
 	(let ((skeleton (shiftf (hierarchy entry) nil))
-	      (environment (display-environment))
-	      (complete-p t))
+	      (environment (display-environment)))
 	  (cond ((nothing-changed-p entry skeleton environment)
 		 (when clim3-ext:*check-noted-changes-p*
 		   (check-entry entry skeleton width height))
 		 (when (and force (plusp width) (plusp height))
 		   (present port entry (pixel-array entry))))
 		(t
-		 (setf (values skeleton complete-p)
-		       (update-everything entry skeleton width height force))))
-	  (setf (environment entry) (if complete-p environment nil))
+		 (let ((new-skeleton (update-everything entry skeleton
+							width height force)))
+		   ;; It would take time to find out again and again that
+		   ;; there are zones that can not be known.
+		   (unless (and (eq new-skeleton skeleton)
+				(null (marks-complete-p entry)))
+		     (setf (marks-complete-p entry) :unknown))
+		   (setf skeleton new-skeleton))))
+	  (setf (environment entry) environment)
 	  (setf (hierarchy entry) skeleton)
 	  (not (equal environment (display-environment))))))))
 

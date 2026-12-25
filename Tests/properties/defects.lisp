@@ -2001,10 +2001,22 @@
     nil))
 
 (define-planted-defect marks.every-zone-is-asked
-    (:suite :clim3.properties.marks :function clim3-framebuffer::start-looking-at)
-  (lambda (zone placed-p)
-    (call-original zone placed-p)
-    t))
+    (:suite :clim3.properties.marks :function clim3-framebuffer::find-zones-to-ask)
+  (lambda (skeleton)
+    (prog1 (call-original skeleton)
+      (setf (clim3-framebuffer::skeleton-asked-p skeleton) t))))
+
+(define-planted-defect marks.nobody-looks-for-zones-to-ask
+    (:suite :clim3.properties.marks :function clim3-framebuffer::zones-to-ask-known-p)
+  (constantly t))
+
+(defvar *found-zones* (make-hash-table :test #'eq :weakness :key))
+
+(define-planted-defect marks.what-must-be-asked-is-found-once
+    (:suite :clim3.properties.marks :function clim3-framebuffer::find-zones-to-ask)
+  (lambda (skeleton)
+    (car (alexandria:ensure-gethash skeleton *found-zones*
+                                    (list (call-original skeleton))))))
 
 (define-planted-defect marks.trust-is-inherited
     (:suite :clim3.properties.marks :function clim3-zone::declared-zone-class-p)

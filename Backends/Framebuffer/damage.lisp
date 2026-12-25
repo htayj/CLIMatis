@@ -109,13 +109,14 @@
   place
   ;; From top to bottom.
   (children '())
+  ;; The arguments that MAP-OVER-VISIBLE-CHILDREN had after the zone, and
+  ;; the value of *FRACTIONAL-P*.
+  hmin vmin hmax vmax fractional-p
   ;; True if the zone must be asked each time whether it has changed.
-  asked-p
+  ;; FIND-ZONES-TO-ASK sets this and the next one.
+  (asked-p nil)
   ;; Those of CHILDREN that are such zones or contain one.
-  (asked-children '())
-  ;; If ASKED-P is true, the arguments that MAP-OVER-VISIBLE-CHILDREN had
-  ;; after the zone, and the value of *FRACTIONAL-P*.
-  area)
+  (asked-children '()))
 
 (defun current-place ()
   (list *hstart* *vstart* *hend* *vend*
@@ -175,40 +176,49 @@
 		    (min cheight (- vmax cvpos))))))
      zone)))
 
-;;; False if some zone has a change that its parent does not hear about, so
-;;; that a window without marks can have changed.
-(defvar *marks-complete-p*)
-
 ;;; The visible zones that were marked after they had been laid out.
 (defvar *late-zones*)
 
 ;;; This is called before ZONE is looked at, so that it is marked again if
-;;; anything changes from then on.  Return true if ZONE must be asked each
-;;; time whether it has changed.
+;;; anything changes from then on.
 (defun start-looking-at (zone placed-p)
-  (cond ((typep zone 'clim3-ext:update-mixin)
-	 (when (and placed-p (marked-p zone +layout-needed+))
-	   (push zone *late-zones*))
-	 (unmark zone +look-changed+)
-	 (forget-listed-children zone))
-	(t
-	 (setf *marks-complete-p* nil)))
-  (multiple-value-bind (noted-p connected-p)
-      (if (typep zone 'clim3-ext:compound-mixin)
-	  (children-noted-p zone)
-	  (values t t))
-    (unless connected-p
-      (setf *marks-complete-p* nil))
-    (not (and noted-p (clim3-ext:changes-noted-p zone)))))
+  (when (typep zone 'clim3-ext:update-mixin)
+    (when (and placed-p (marked-p zone +layout-needed+))
+      (push zone *late-zones*))
+    (unmark zone +look-changed+)
+    (forget-listed-children zone)))
 
 ;;; Call FUNCTION, which looks at every visible zone, and return what it
-;;; returns, and as a second value the value of *MARKS-COMPLETE-P*.
+;;; returns.
 (defun call-looking-at-zones (function)
-  (let ((*marks-complete-p* t)
-	(*late-zones* '()))
-    (multiple-value-prog1 (values (funcall function) *marks-complete-p*)
+  (let ((*late-zones* '()))
+    (multiple-value-prog1 (funcall function)
       (loop for zone in *late-zones*
 	    do (mark zone +layout-needed+)))))
+
+;;; Find out which zones in SKELETON must be asked each time whether they
+;;; have changed.  Return false if some zone has a change that its parent
+;;; does not hear about, so that a window without marks can have changed.
+;;; This takes a while, so it is not done before nothing is marked for the
+;;; first time.
+(defun find-zones-to-ask (skeleton)
+  (let ((zone (skeleton-zone skeleton)))
+    (multiple-value-bind (noted-p connected-p)
+	(if (typep zone 'clim3-ext:compound-mixin)
+	    (children-noted-p zone)
+	    (values t t))
+      (setf (skeleton-asked-p skeleton)
+	    (not (and noted-p (clim3-ext:changes-noted-p zone))))
+      (and connected-p
+	   (typep zone 'clim3-ext:update-mixin)
+	   (every #'find-zones-to-ask (skeleton-children skeleton))
+	   (progn
+	     (setf (skeleton-asked-children skeleton)
+		   (remove-if-not (lambda (child)
+				    (or (skeleton-asked-p child)
+					(skeleton-asked-children child)))
+				  (skeleton-children skeleton)))
+	     t)))))
 
 ;;; The parameters HMIN, VMIN, HMAX, and VMAX are in the coordinate
 ;;; system of ZONE, and they are inside ZONE.  This function is called in
@@ -217,9 +227,8 @@
 (defun build-visible-hierarchy
     (zone hmin vmin hmax vmax &key (placed-p t) thin-p)
   (count-work counters-nodes-built)
-  (let ((asked-p (start-looking-at zone placed-p))
-	(asked-children '())
-	(children '()))
+  (start-looking-at zone placed-p)
+  (let ((children '()))
     (map-over-visible-children
      (lambda (child hmin vmin hmax vmax)
        (let ((skeleton nil)
@@ -230,14 +239,10 @@
 	   (clim3:with-zone child
 	     (setf skeleton (build-visible-hierarchy
 			     child hmin vmin hmax vmax :thin-p thin-p))))
-	 (when (null skeleton)
-	   (setf skeleton (build-visible-hierarchy
-			   child hmin vmin hmax vmax
-			   :placed-p nil :thin-p thin-p)))
-	 (when (or (skeleton-asked-p skeleton)
-		   (not (null (skeleton-asked-children skeleton))))
-	   (push skeleton asked-children))
-	 (push skeleton children)))
+	 (push (or skeleton
+		   (build-visible-hierarchy
+		    child hmin vmin hmax vmax :placed-p nil :thin-p thin-p))
+	       children)))
      zone hmin vmin hmax vmax)
     (make-skeleton
      :zone zone
@@ -251,9 +256,8 @@
      :thin-p thin-p
      :place (if placed-p (current-place) nil)
      :children (nreverse children)
-     :asked-p asked-p
-     :asked-children (nreverse asked-children)
-     :area (if asked-p (list hmin vmin hmax vmax *fractional-p*) nil))))
+     :hmin hmin :vmin vmin :hmax hmax :vmax vmax
+     :fractional-p *fractional-p*)))
 
 (defun same-place-and-look-p (skeleton zone)
   (null (different-aspect skeleton zone)))
@@ -278,9 +282,9 @@
 (defun visible-hierarchy-unchanged-p (skeleton zone hmin vmin hmax vmax)
   (count-work counters-nodes-compared)
   (and (eq (skeleton-zone skeleton) zone)
-       (eq (skeleton-asked-p skeleton)
-	   (start-looking-at zone (not (null (skeleton-place skeleton)))))
-       (same-place-and-look-p skeleton zone)
+       (progn
+	 (start-looking-at zone (not (null (skeleton-place skeleton))))
+	 (same-place-and-look-p skeleton zone))
        (let ((children (skeleton-children skeleton)))
 	 (map-over-visible-children
 	  (lambda (child hmin vmin hmax vmax)
@@ -297,17 +301,18 @@
 ;;; Return true if the visible children of the zone of SKELETON are still
 ;;; the same ones.
 (defun same-visible-children-p (skeleton)
-  (destructuring-bind (hmin vmin hmax vmax *fractional-p*)
-      (skeleton-area skeleton)
-    (let ((children (skeleton-children skeleton)))
-      (map-over-visible-children
-       (lambda (child hmin vmin hmax vmax)
-	 (declare (ignore hmin vmin hmax vmax))
-	 (unless (and (not (null children))
-		      (eq (skeleton-zone (pop children)) child))
-	   (return-from same-visible-children-p nil)))
-       (skeleton-zone skeleton) hmin vmin hmax vmax)
-      (null children))))
+  (let ((children (skeleton-children skeleton))
+	(*fractional-p* (skeleton-fractional-p skeleton)))
+    (map-over-visible-children
+     (lambda (child hmin vmin hmax vmax)
+       (declare (ignore hmin vmin hmax vmax))
+       (unless (and (not (null children))
+		    (eq (skeleton-zone (pop children)) child))
+	 (return-from same-visible-children-p nil)))
+     (skeleton-zone skeleton)
+     (skeleton-hmin skeleton) (skeleton-vmin skeleton)
+     (skeleton-hmax skeleton) (skeleton-vmax skeleton))
+    (null children)))
 
 ;;; Ask the zone of SKELETON whether it has changed since SKELETON was made,
 ;;; and return true if it has not.  Whatever its layout does to its children
