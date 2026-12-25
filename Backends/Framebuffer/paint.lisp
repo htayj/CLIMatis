@@ -8,13 +8,11 @@
 
 (deftype pixel-array () '(simple-array (unsigned-byte 32) (* *)))
 
-;;; Return the value of a pixel with the given components.
-(declaim (inline pack))
-(defun pack (r g b)
-  (declare (type unit r g b))
-  (logior (ash (round (* 255 r)) 16)
-	  (ash (round (* 255 g)) 8)
-	  (round (* 255 b))))
+;;; For each value of an 8-bit color channel, that value divided by 255.
+(declaim (type (simple-array double-float (256)) **components**))
+(sb-ext:defglobal **components**
+    (coerce (loop for value from 0 below 256 collect (/ value 255d0))
+	    '(simple-array double-float (256))))
 
 ;;; Return the value of a pixel with the value OLD after a color with
 ;;; the given components and the opacity ALPHA has been painted on it.
@@ -22,16 +20,20 @@
 (defun blend (old r g b alpha)
   (declare (type (unsigned-byte 32) old)
 	   (type unit r g b alpha))
-  (flet ((channel (new position)
-	   (declare (type unit new))
-	   (+ (* new alpha)
-	      (* (/ (ldb (byte 8 position) old) 255d0) (- 1d0 alpha)))))
-    (declare (inline channel))
-    (flet ((unit (x)
-	     (declare (type double-float x))
-	     (max 0d0 (min 1d0 x))))
-      (declare (inline unit))
-      (pack (unit (channel r 16)) (unit (channel g 8)) (unit (channel b 0))))))
+  (let ((rest (- 1d0 alpha)))
+    (declare (type unit rest))
+    (flet ((channel (new position)
+	     (declare (type unit new))
+	     ;; The sum can be greater than 1 by an error of the arithmetic,
+	     ;; which rounding removes.
+	     (let ((sum (+ (* new alpha)
+			   (* (aref **components** (ldb (byte 8 position) old))
+			      rest))))
+	       (ash (the (unsigned-byte 8)
+			 (round (* 255 (the (double-float 0d0 1.001d0) sum))))
+		    position))))
+      (declare (inline channel))
+      (logior (channel r 16) (channel g 8) (channel b 0)))))
 
 ;;; An opacity that is almost 0 or 1 is taken to be 0 or 1.
 (defparameter *invisible* 0.002d0)
@@ -286,16 +288,22 @@
 ;;; painting a window is spent here.  The function is inline so that the
 ;;; compiler generates code for each of the types of masks that the
 ;;; caller distinguishes.
-(declaim (inline mask-opacity))
-(defun mask-opacity (mask row column)
+(declaim (inline clamped-opacity mask-opacity))
+(defun clamped-opacity (value)
+  ;; VALUE can come from the client.
+  (declare (optimize (safety 1)))
   ;; Where the strokes of a Camfer glyph overlap, the mask has values
   ;; greater than 1.
-  (max 0d0 (min 1d0 (coerce (aref mask row column) 'double-float))))
+  (max 0d0 (min 1d0 (coerce value 'double-float))))
+
+(defun mask-opacity (mask row column)
+  (clamped-opacity (aref mask row column)))
 
 ;;; Paint MASK with its upper-left corner at HPOS, VPOS, but only between the
-;;; other four positions, which are inside PA.
+;;; other four positions.  TO-OPACITY returns the opacity for an element of
+;;; MASK.
 (declaim (inline paint-mask-part))
-(defun paint-mask-part (pa mask hpos vpos hstart vstart hend vend
+(defun paint-mask-part (pa mask to-opacity hpos vpos hstart vstart hend vend
 			solid r g b opacity solid-limit invisible-limit)
   (declare (type pixel-array pa)
 	   (type (unsigned-byte 32) solid)
@@ -304,25 +312,39 @@
 	   (type (signed-byte 32) hpos vpos hstart vstart hend vend))
   (let ((hstart (max hstart hpos 0))
 	(vstart (max vstart vpos 0))
-	(hend (min hend (+ hpos (the (unsigned-byte 31) (array-dimension mask 1)))))
-	(vend (min vend (+ vpos (the (unsigned-byte 31) (array-dimension mask 0))))))
-    (loop for vp of-type (signed-byte 33) from vstart below vend
-	  do (loop for hp of-type (signed-byte 33) from hstart below hend
-		   for alpha of-type unit
-		     = (* opacity
-			  (mask-opacity mask (- vp vpos) (- hp hpos)))
-		   do (cond ((< alpha invisible-limit)
-			     nil)
-			    ((> alpha solid-limit)
-			     (setf (aref pa vp hp) solid))
-			    (t
-			     (setf (aref pa vp hp)
-				   (blend (aref pa vp hp) r g b alpha))))))))
+	(hend (min hend (+ hpos (the (unsigned-byte 31) (array-dimension mask 1)))
+		   (the (unsigned-byte 31) (array-dimension pa 1))))
+	(vend (min vend (+ vpos (the (unsigned-byte 31) (array-dimension mask 0)))
+		   (the (unsigned-byte 31) (array-dimension pa 0)))))
+    (when (< hstart hend)
+      (loop with width of-type (unsigned-byte 31) = (- hend hstart)
+	    for vp of-type (signed-byte 33) from vstart below vend
+	    for index of-type alexandria:array-index
+	      = (array-row-major-index pa vp hstart)
+	    for mask-index of-type alexandria:array-index
+	      = (array-row-major-index mask (- vp vpos) (- hstart hpos))
+	    ;; Every index is inside its array, because of the limits above.
+	    do (locally (declare (optimize speed (safety 0)))
+		 (loop for i of-type (unsigned-byte 31) from 0 below width
+		       for alpha of-type unit
+			 = (* opacity
+			      (the unit
+				   (funcall to-opacity
+					    (row-major-aref
+					     mask (+ mask-index i)))))
+		       do (cond ((< alpha invisible-limit)
+				 nil)
+				((> alpha solid-limit)
+				 (setf (row-major-aref pa (+ index i)) solid))
+				(t
+				 (setf (row-major-aref pa (+ index i))
+				       (blend (row-major-aref pa (+ index i))
+					      r g b alpha))))))))))
 
 (declaim (inline paint-mask-pixels))
 (defun paint-mask-pixels (pa mask ink)
   (with-ink (r g b opacity) ink
-    (paint-mask-part pa mask (edge *hpos*) (edge *vpos*)
+    (paint-mask-part pa mask #'clamped-opacity (edge *hpos*) (edge *vpos*)
 		     (max *hstart* *damage-hstart*)
 		     (max *vstart* *damage-vstart*)
 		     (min *hend* *damage-hend*)
@@ -347,7 +369,7 @@
 	  when (and (< left hend)
 		    (> (+ left (the (unsigned-byte 31) (array-dimension mask 1)))
 		       hstart))
-	    do (paint-mask-part pa mask left
+	    do (paint-mask-part pa mask #'identity left
 				(+ vpos (the (signed-byte 31) (svref tops i)))
 				hstart vstart hend vend
 				solid r g b opacity solid-limit invisible-limit)

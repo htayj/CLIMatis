@@ -2149,3 +2149,13 @@
                      (length lefts))))
       (apply #'call-original pixels (subseq masks first) (subseq lefts first)
              (subseq tops first) hpos vpos hstart arguments))))
+
+(define-planted-defect runs.halves-are-rounded-up
+    (:suite :clim3.properties.runs :function clim3-framebuffer::blend)
+  (lambda (old r g b alpha)
+    (flet ((channel (new position)
+             (ash (floor (+ 1/2 (* 255 (+ (* (rational new) (rational alpha))
+                                          (* (/ (ldb (byte 8 position) old) 255)
+                                             (- 1 (rational alpha)))))))
+                  position)))
+      (logior (channel r 16) (channel g 8) (channel b 0)))))

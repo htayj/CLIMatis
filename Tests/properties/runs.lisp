@@ -2,6 +2,12 @@
 
 ;;; What a font remembers about a string, against the glyphs one after the other.
 
+(defun clamped-mask (mask)
+  "MASK with elements that are not greater than 1. Those of Camfer can be."
+  (let ((result (make-array (array-dimensions mask) :element-type 'double-float)))
+    (dotimes (i (array-total-size mask) result)
+      (setf (row-major-aref result i) (min 1d0 (row-major-aref mask i))))))
+
 (defun reference-run (font text)
   "A list of the masks with ink and their positions, and the width of TEXT."
   (let ((masks '()) (width 0))
@@ -9,7 +15,7 @@
      (lambda (glyph origin pen)
        (let ((mask (clim3-fonts:glyph-mask glyph)))
          (when (plusp (array-total-size mask))
-           (push (list mask
+           (push (list (clamped-mask mask)
                        (+ origin (clim3-fonts:glyph-x-offset glyph))
                        (clim3-fonts:glyph-y-offset glyph))
                  masks)))
@@ -71,3 +77,28 @@
                                 +poison+))
                          "~S, at row ~D, column ~D" area row column)))))
           areas 32 32))))))
+
+;;; The arithmetic of glyphs. The old value of a channel is the only thing that is
+;;; looked up in a table.
+
+;;; The function is inline, and a planted defect must be seen.
+(declaim (notinline clim3-framebuffer::blend))
+
+(defun reference-channel (old component opacity)
+  (let ((sum (+ (* component opacity)
+                (* (/ old 255d0) (- 1d0 opacity)))))
+    (round (* 255 (max 0d0 (min 1d0 sum))))))
+
+(defproperty runs.blended-like-the-formula
+    ((numerator (gen-integer-in 0 4096)) (denominator (gen-member 4096 4095 4097 6000))
+     (component (gen-integer-in 0 1000)))
+    (:suite :clim3.properties.runs)
+  (let ((opacity (coerce (/ numerator denominator) 'double-float))
+        (component (coerce (coerce (/ component 1000) 'single-float) 'double-float)))
+    (when (<= opacity 1)
+      (dotimes (old 256)
+        (let ((channel (reference-channel old component opacity)))
+          (holds (= (clim3-framebuffer::blend (* old #x10101) component component
+                                              component opacity)
+                    (* channel #x10101))
+                 "~D" old))))))

@@ -741,14 +741,20 @@
   ;; What INK-EXTENTS returned, as a list.
   (extents '(0 0 0 0)))
 
+;;; Return a mask that looks like MASK, the elements of which are double floats
+;;; between 0 and 1.  Where the strokes of a Camfer glyph overlap, its mask has
+;;; greater ones.
 (defun mask-of-doubles (mask)
-  (if (typep mask '(simple-array double-float (* *)))
+  (if (and (typep mask '(simple-array double-float (* *)))
+	   (every (lambda (opacity) (<= 0d0 opacity 1d0))
+		  (sb-ext:array-storage-vector mask)))
       mask
       (let ((result (make-array (array-dimensions mask)
 				:element-type 'double-float)))
 	(dotimes (i (array-total-size mask) result)
 	  (setf (row-major-aref result i)
-		(coerce (row-major-aref mask i) 'double-float))))))
+		(max 0d0 (min 1d0 (coerce (row-major-aref mask i)
+					  'double-float))))))))
 
 (defun make-run (font string)
   (let ((masks '()) (lefts '()) (tops '()) (width 0))

@@ -1969,3 +1969,7 @@
 (define-regression runs.parts-equal-the-whole.begins-before-the-damage
   runs.parts-equal-the-whole
   "aa" 3 -3 ((8 0 9 2)) 5 3/2)
+
+(define-regression runs.blended-like-the-formula.ties
+  runs.blended-like-the-formula
+  2048 4096 0)
