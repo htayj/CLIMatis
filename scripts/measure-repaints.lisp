@@ -154,6 +154,85 @@
 		  collect (median (mapcar (lambda (row) (elt row column))
 					  costs))))))))))
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Why the slowest updates are slow.  Time in which this thread did not run
+;;; is time that it waited, for a collection or for another thread, if it
+;;; gave up the processor itself, and otherwise time that another process
+;;; had the processor.
+
+(defparameter *explained-count* (parse-integer (setting "WORST" "0")))
+
+(defun thread-microseconds ()
+  (multiple-value-bind (seconds nanoseconds)
+      (sb-unix:clock-gettime sb-unix:clock-thread-cputime-id)
+    (+ (* 1000000 seconds) (/ nanoseconds 1000d0))))
+
+;;; Return how often this thread has waited, and how often another one has
+;;; been given its processor.
+(defun switches ()
+  (flet ((entry (name)
+	   (with-open-file (stream "/proc/thread-self/status")
+	     (loop for line = (read-line stream)
+		   when (uiop:string-prefix-p name line)
+		     return (parse-integer line :start (length name))))))
+    (list (entry "voluntary_ctxt_switches:")
+	  (entry "nonvoluntary_ctxt_switches:"))))
+
+;;; Return the number of buffers of the window and how many pixels have been
+;;; copied to them.
+(defun buffers-and-copies (entry)
+  (let ((output (clim3-sdl::native-window-output (clim3-sdl::native entry))))
+    (list (if (typep output 'clim3-sdl::buffered-output)
+	      (length (clim3-sdl::buffers output))
+	      0)
+	  (clim3-sdl::copy-count output))))
+
+(defun explain-worst (entry change prepare)
+  (let ((rows '()))
+    (dotimes (i 3)
+      (unless (null prepare)
+	(funcall prepare i))
+      (funcall change i)
+      (clim3-framebuffer:update-entry entry))
+    (sb-ext:gc :full t)
+    (call-measuring-parts
+     (lambda ()
+       (repeat-for
+	*seconds-per-case*
+	(lambda (i)
+	  (unless (null prepare)
+	    (funcall prepare i))
+	  (clrhash *costs*)
+	  (let ((copies (buffers-and-copies entry))
+		(switches (switches))
+		(collection (collection-time))
+		(running (thread-microseconds))
+		(start (microseconds)))
+	    (funcall change i)
+	    (clim3-framebuffer:update-entry entry)
+	    (let ((time (- (microseconds) start))
+		  (running (- (thread-microseconds) running)))
+	      (push (list time i running (- (collection-time) collection)
+			  (mapcar #'- (switches) switches)
+			  (mapcar #'- (buffers-and-copies entry) copies)
+			  (loop for (part) in *parts*
+				collect part
+				collect (milliseconds (gethash part *costs* 0))))
+		    rows)))))))
+    (loop repeat *explained-count*
+	  with count = (length rows)
+	  for (time i running collection switches (new-buffers copied) parts)
+	    in (sort rows #'> :key #'first)
+	  do (format t "    update ~d of ~d: ~,2f ms, running ~,2f, collection ~,2f, ~
+			waited ~d and displaced ~d times,~%      ~
+			~d new buffers, ~d pixels copied~%      ~{~(~a~) ~,2f~^, ~}~%"
+		     (- i 2) count (milliseconds time) (milliseconds running)
+		     (milliseconds collection) (first switches) (second switches)
+		     new-buffers copied
+		     parts))
+    (finish-output)))
+
 (defun print-titles ()
   (format t "~&~32a ~7@a ~7@a ~7@a ~8@a ~8@a  ~a~%"
 	  "ms" "p50" "p99" "worst" "p99-gc" "KB" "collections: number, mean, worst"))
@@ -237,6 +316,10 @@
 			     (setf (clim3:children root) zone)
 			     (clim3-framebuffer:update-entry entry))
 			   entry width height)
+		;; What is slow can happen only once, so this comes first.
+		(when (plusp *explained-count*)
+		  (format t "~&~a~%" name)
+		  (explain-worst entry change prepare))
 		(multiple-value-call #'print-case
 		  name (measure entry change prepare)))
 	      (clim3-framebuffer:handle-button-release entry 1 0)

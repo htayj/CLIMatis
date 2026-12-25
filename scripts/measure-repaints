@@ -4,7 +4,8 @@ set -euo pipefail
 usage() {
   cat <<'USAGE'
 Usage: scripts/measure-repaints [--cases NAME,...] [--seconds N] [--rate HZ]
-                                [--sizes] [--renderer] [--list]
+                                [--worst N] [--sizes] [--renderer]
+                                [--list]
 
 Measures what an update costs, in a window of 5120 by 1440 pixels of a headless
 compositor. For each case, prints the median, the 99th percentile and the worst
@@ -16,6 +17,9 @@ an input to the pixels. All of them together take about three minutes.
   --cases NAMES   only cases with a name that contains one of these
   --seconds N     the time for each case, by default 1 second
   --rate HZ       the number of frames a second of the display, by default 60
+  --worst N       measure each case once more, and say for the N slowest updates
+                  whether the thread ran, collected garbage, waited, or had to
+                  give the processor to another process
   --sizes         only a few cases, in windows of several sizes and scales
   --renderer      hand the pixels to SDL instead of to shared memory
   --list          print the names of the cases
@@ -24,7 +28,7 @@ USAGE
 
 while [ $# -gt 0 ]; do
   case "$1" in
-    --cases|--seconds|--rate)
+    --cases|--seconds|--rate|--worst)
       [ $# -ge 2 ] || { usage >&2; exit 2; }
       variable=${1#--}
       export "CLIM3_MEASURE_${variable^^}=$2"
