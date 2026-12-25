@@ -2040,6 +2040,14 @@
                      (prog1 (funcall function)
                        (setf clim3-framebuffer::*late-zones* '()))))))
 
+(define-planted-defect marks.marks-set-while-asking-are-lost
+    (:suite :clim3.properties.marks :function clim3-framebuffer::ask-zones)
+  (lambda (skeleton)
+    (let ((root (clim3-framebuffer::skeleton-zone skeleton)))
+      (prog1 (call-original skeleton)
+        (clim3-zone::unmark root clim3-zone::+new-zone+)
+        (clim3-zone::forget-listed-children root)))))
+
 (define-planted-defect marks.late-marks-count-as-changes
     (:suite :clim3.properties.marks
      :method ((setf clim3-framebuffer::marked-late-p)

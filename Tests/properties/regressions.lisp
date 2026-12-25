@@ -2007,6 +2007,12 @@
 (define-regression marks.what-must-be-asked-can-change.class-after-function
   marks.what-must-be-asked-can-change (:command :function :class) 3)
 
+(define-regression marks.changes-made-while-asking-are-shown.color-elsewhere
+  marks.changes-made-while-asking-are-shown ((0 :appearance 6 4)))
+
+(define-regression marks.changes-made-while-asking-are-shown.color-before
+  marks.changes-made-while-asking-are-shown ((3 :appearance 0 4)))
+
 (define-regression marks.changes-during-an-update-are-shown.late-layout
   marks.changes-during-an-update-are-shown ((0 0 2 :before-layout 2 1 :change 0 0)))
 

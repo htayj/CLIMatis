@@ -443,6 +443,32 @@ In contrast to HOLDS-COMPLETE, the port goes on believing the marks, if it does.
                 (holds-current entry))
        (holds-complete entry)))))
 
+;;; Nothing has happened to the window until its zones are asked. The change is made to
+;;; any zone, asked or not, before or after the one that makes it.
+(defproperty marks.changes-made-while-asking-are-shown
+    ((steps (list (tuple (gen-natural)
+                         (gen-member :before-layout :after-layout :appearance)
+                         (gen-natural) (gen-integer-in 0 20))
+                  :min-length 1 :max-length 6)))
+    (:suite :clim3.properties.marks)
+  (multiple-value-bind (root hooked changes) (hooked-page)
+    (call-with-marks-window
+     root
+     (lambda (entry)
+       (loop for (zone moment change n) in steps
+             do (clim3-framebuffer:update-entry entry)
+                (holds (not (clim3-zone::changed-p root)))
+                (let ((called-p nil))
+                  (setf (hook (nth (mod zone (length hooked)) hooked))
+                        (list moment (lambda ()
+                                       (setf called-p t)
+                                       (change-with changes change n))))
+                  (clim3-framebuffer:update-entry entry)
+                  (holds called-p))
+                (holds (not (clim3-zone::changed-p root)))
+                (let ((shown (copy-pixels entry)))
+                  (holds (equalp shown (complete-pixels entry)))))))))
+
 ;;; Nothing is kept for a parent that is not displayed
 
 (defun listed-children (zone)
