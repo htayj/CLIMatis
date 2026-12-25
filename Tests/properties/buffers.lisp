@@ -19,6 +19,8 @@
    ;; True if the event that says that the window was hidden is on its way.
    (notice-p :initform nil :accessor model-notice-p)
    (live :initform '() :accessor model-live)
+   ;; The allocations that have been started and are neither done nor canceled.
+   (allocations :initform '() :accessor model-allocations)
    ;; The pixels that were presented most recently, or NIL.
    (latest :initform nil :accessor model-latest)))
 
@@ -54,6 +56,42 @@
                                :width width :height height)))
     (push buffer (model-live output))
     buffer))
+
+;;; Memory comes in two steps, and the third one makes the buffer.
+(defclass model-allocation (clim3-sdl::allocation)
+  ((step-count :initform 0 :accessor model-step-count)))
+
+(defmethod clim3-sdl::start-allocation ((output model-output) width height)
+  (let ((allocation (make-instance 'model-allocation :width width :height height)))
+    (push allocation (model-allocations output))
+    allocation))
+
+(defmethod clim3-sdl::continue-allocation
+    ((output model-output) (allocation model-allocation))
+  (holds (member allocation (model-allocations output)))
+  (cond ((< (model-step-count allocation) 2)
+         (incf (model-step-count allocation))
+         nil)
+        (t
+         (setf (model-allocations output)
+               (remove allocation (model-allocations output)))
+         (call-next-method))))
+
+(defmethod clim3-sdl::cancel-allocation
+    ((output model-output) (allocation model-allocation))
+  (holds (member allocation (model-allocations output)))
+  (setf (model-allocations output) (remove allocation (model-allocations output))))
+
+(defun prepare-model-output (output)
+  "Do the next step of preparing a buffer, however small, and without delay."
+  (let ((clim3-sdl::*preparation-time* 0)
+        (clim3-sdl::*preparation-step* 5)
+        (clim3-sdl::*tolerated-stale-count* 0)
+        (clim3-sdl::*quiet-time* -1000000)
+        (count (length (model-live output))))
+    (prog1 (clim3-sdl::prepare output)
+      (holds (<= (length (model-live output))
+                 (max count clim3-sdl::*buffers-per-window*))))))
 
 (defmethod clim3-sdl::free-buffer ((output model-output) buffer)
   (holds (member buffer (model-live output)))
@@ -172,6 +210,7 @@
                (clim3-sdl::refresh output))
        nil)
       (:frame (deliver-model-frame output) nil)
+      (:prepare (loop repeat a do (prepare-model-output output)) nil)
       (:release (deliver-model-release output a) nil))))
 
 (defun buffer-operation-p (operation)
@@ -183,7 +222,7 @@
                               (rest operation))))
          (:resize (and (= (length operation) 3)
                        (every (lambda (size) (typep size '(integer 1))) (rest operation))))
-         (:release (typep (second operation) '(integer 0)))
+         ((:release :prepare) (typep (second operation) '(integer 0)))
          ((:expose :hide :notice :show :frame) (null (rest operation))))))
 
 (define-generator gen-buffer-operation () #'buffer-operation-p
@@ -198,7 +237,8 @@
    (1 (tuple :notice))
    (2 (tuple :show))
    (6 (tuple :frame))
-   (4 (tuple :release (gen-natural)))))
+   (4 (tuple :release (gen-natural)))
+   (6 (tuple :prepare (gen-integer-in 1 4)))))
 
 (defun check-model-output (output)
   ;; Nobody writes to what the window system reads.
@@ -206,6 +246,11 @@
         do (holds (null (first-difference (buffer-pixels buffer) pixels))))
   (holds (<= (length (model-live output))
              (+ 3 clim3-sdl::+maximum-busy-buffers+)))
+  (when (and (model-hidden-p output) (not (model-notice-p output)))
+    (holds (null (model-allocations output)))
+    (holds (subsetp (model-live output)
+                    (list* (clim3-sdl::shown output) (clim3-sdl::contents output)
+                           (mapcar #'car (model-held output))))))
   (when (model-given output)
     ;; A window that has another size gets a buffer without delay.
     (unless (or (model-hidden-p output)
@@ -242,7 +287,46 @@
                            (model-screen output)
                            (apply #'resized-pixels latest (model-size output)))))))
       (clim3-sdl::free-all-buffers output))
+    (holds (null (model-allocations output)))
     (holds (null (model-live output)))))
+
+;;; Once everything has been prepared, a change costs as much as it changes, also
+;;; if the window system keeps two buffers.
+(defproperty buffers.a-change-of-a-prepared-window-is-cheap
+    ((operations (list (gen-buffer-operation)))
+     (changes (list (tuple (gen-integer-in 0 8) (gen-integer-in 0 8)
+                           (gen-integer-in 1 2) (gen-integer-in 1 2) (gen-boolean))
+                    :min-length 1 :max-length 6)))
+    (:suite :clim3.properties.buffers :cost :stateful)
+  (let ((output (make-instance 'model-output :window nil)))
+    (unwind-protect
+         (flet ((be-idle ()
+                  (deliver-model-frame output)
+                  (loop while (rest (model-held output))
+                        do (deliver-model-release output 1))
+                  (loop repeat 200 while (prepare-model-output output))
+                  (holds (null (prepare-model-output output)))))
+           (loop for operation in operations
+                 for number from 0
+                 do (apply-buffer-operation output operation number))
+           (apply-buffer-operation output '(:show) 0)
+           (deliver-model-notice output)
+           (apply-buffer-operation output '(:present 0 0) 90)
+           (dotimes (i 3) (be-idle))
+           (loop for (left top width height frame-p) in changes
+                 for number from 100
+                 do (when frame-p (deliver-model-frame output))
+                    (loop while (cddr (model-held output))
+                          do (deliver-model-release output 2))
+                    (loop repeat 200 while (prepare-model-output output))
+                    (let ((before (clim3-sdl::copy-count output))
+                          (live (length (model-live output))))
+                      (apply-buffer-operation
+                       output (list :change left top width height) number)
+                      (check-model-output output)
+                      (holds (<= (- (clim3-sdl::copy-count output) before) 4))
+                      (holds (= live (length (model-live output)))))))
+      (clim3-sdl::free-all-buffers output))))
 
 ;;; Presenting does not wait, whatever the window system does, and does not take
 ;;; more memory each time.
@@ -259,3 +343,94 @@
            (holds (= (clim3-sdl::present-count output) (if hidden-p 0 1))))
       (clim3-sdl::free-all-buffers output))
     (holds (null (model-live output)))))
+
+;;; Shared memory, with real files and mappings and without a window system
+
+(define-condition planted-failure (error) ())
+
+(defun open-memory-files ()
+  "The number of memory files that this process has open."
+  (count-if (lambda (link)
+              (search "memfd:clim3"
+                      (handler-case (sb-posix:readlink (namestring link))
+                        (sb-posix:syscall-error () ""))))
+            (directory "/proc/self/fd/*" :resolve-symlinks nil)))
+
+(defun mapped-memory-files ()
+  (count-if (lambda (line) (search "memfd:clim3" line))
+            (uiop:read-file-lines "/proc/self/maps")))
+
+(defun call-with-encapsulations (function encapsulations)
+  "Call FUNCTION while each function that ENCAPSULATIONS names is replaced."
+  (if (null encapsulations)
+      (funcall function)
+      (destructuring-bind ((name replacement) . others) encapsulations
+        (sb-int:encapsulate name 'without-window-system replacement)
+        (unwind-protect (call-with-encapsulations function others)
+          (sb-int:unencapsulate name 'without-window-system)))))
+
+(defproperty buffers.failed-allocations-leave-nothing
+    ((width (gen-integer-in 1 5)) (height (gen-integer-in 1 5))
+     (failing-step (gen-integer-in 0 12)))
+    (:suite :clim3.properties.buffers :cost :stateful)
+  "Whichever step fails, no file is closed twice, and no file, mapping, or object of
+the window system remains."
+  (let ((steps 0)
+        (addresses 1000)
+        (objects '())
+        (files (open-memory-files))
+        (mappings (mapped-memory-files))
+        (listeners (hash-table-count clim3-sdl::*event-functions*))
+        (output (make-instance 'clim3-sdl::shared-memory-output
+                               :window nil :surface nil :waker (constantly nil)
+                               :connection (make-instance 'clim3-sdl::connection
+                                                          :display nil))))
+    (labels ((note-step ()
+               (when (= steps failing-step)
+                 (incf steps)
+                 (error 'planted-failure))
+               (incf steps))
+             (step-first (function &rest arguments)
+               (note-step)
+               (apply function arguments))
+             (send (function proxy opcode arguments &key interface destroy-p
+                    &allow-other-keys)
+               (declare (ignore function opcode arguments))
+               (cond (interface
+                      (note-step)
+                      (push (incf addresses) objects)
+                      (cffi:make-pointer addresses))
+                     (destroy-p
+                      (holds (member (cffi:pointer-address proxy) objects))
+                      (setf objects (remove (cffi:pointer-address proxy) objects)))))
+             (add-listener (function &rest arguments)
+               (declare (ignore function arguments))
+               (note-step))
+             (close-file (function descriptor)
+               (let ((before (open-memory-files)))
+                 (funcall function descriptor)
+                 (holds (= (open-memory-files) (1- before))))))
+      (setf (clim3-sdl::shm (clim3-sdl::connection output)) (cffi:make-pointer 1000))
+      (call-with-encapsulations
+       (lambda ()
+         (let* ((clim3-sdl::*preparation-step* 2)
+                (buffer (handler-case (clim3-sdl::make-buffer output width height)
+                          (planted-failure () nil))))
+           (classify (if buffer :allocated :failed))
+           (holds (eq (null buffer) (< failing-step steps)))
+           (holds (= (open-memory-files) files))
+           (when buffer
+             (holds (= (mapped-memory-files) (1+ mappings)))
+             (holds (= (length objects) 1)))
+           (clim3-sdl::free-all-buffers output)
+           (holds (= (open-memory-files) files))
+           (holds (= (mapped-memory-files) mappings))
+           (holds (null objects))
+           (holds (= (hash-table-count clim3-sdl::*event-functions*) listeners))))
+       `((clim3-sdl::open-memory-file ,#'step-first)
+         (clim3-sdl::extend-memory-file ,#'step-first)
+         (clim3-sdl::seal-memory-file ,#'step-first)
+         (clim3-sdl::map-memory ,#'step-first)
+         (clim3-sdl::send-request ,#'send)
+         (clim3-sdl::wl-proxy-add-listener ,#'add-listener)
+         (clim3-sdl::close-memory-file ,#'close-file))))))
