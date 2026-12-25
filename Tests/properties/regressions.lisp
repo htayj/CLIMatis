@@ -924,6 +924,61 @@
   buffers.last-pixels-win
   ((:present 0 0) (:frame) (:present 0 0) (:frame) (:present 0 0)))
 
+;;; A window of 4 by 3 pixels, and 5 pixels in each step.
+(define-regression buffers.last-pixels-win.half-prepared
+  buffers.last-pixels-win
+  ((:present 0 0) (:frame) (:present 0 0) (:prepare 3) (:frame) (:prepare 5)
+   (:change 0 0 1 1) (:frame) (:prepare 1) (:change 3 2 1 1) (:frame)))
+
+(define-regression buffers.last-pixels-win.changed-while-preparing
+  buffers.last-pixels-win
+  ((:present 0 0) (:prepare 9) (:change 0 0 1 1) (:frame) (:prepare 1)
+   (:change 3 0 1 1) (:frame) (:prepare 1) (:change 0 2 1 1) (:frame) (:prepare 2)
+   (:change 2 1 1 1) (:release 1) (:frame) (:prepare 1) (:change 1 1 1 1) (:frame)))
+
+(define-regression buffers.last-pixels-win.hidden-while-allocating
+  buffers.last-pixels-win
+  ((:present 0 0) (:prepare 2) (:hide) (:notice) (:prepare 2) (:show) (:prepare 1)
+   (:resize 6 6)))
+
+(define-regression buffers.a-change-of-a-prepared-window-is-cheap.two-are-kept
+  buffers.a-change-of-a-prepared-window-is-cheap
+  () ((0 0 1 1 t) (3 2 1 1 t) (1 1 1 1 nil)))
+
+;;; Two steps for the memory, and one each to open, to seal, and to map the file, for
+;;; the pool, the buffer, and the listener.
+(define-regression buffers.failed-allocations-leave-nothing.no-file
+  buffers.failed-allocations-leave-nothing
+  2 2 0)
+
+(define-regression buffers.failed-allocations-leave-nothing.half-of-the-memory
+  buffers.failed-allocations-leave-nothing
+  2 2 2)
+
+(define-regression buffers.failed-allocations-leave-nothing.not-sealed
+  buffers.failed-allocations-leave-nothing
+  2 2 3)
+
+(define-regression buffers.failed-allocations-leave-nothing.not-mapped
+  buffers.failed-allocations-leave-nothing
+  2 2 4)
+
+(define-regression buffers.failed-allocations-leave-nothing.no-pool
+  buffers.failed-allocations-leave-nothing
+  2 2 5)
+
+(define-regression buffers.failed-allocations-leave-nothing.no-buffer
+  buffers.failed-allocations-leave-nothing
+  2 2 6)
+
+(define-regression buffers.failed-allocations-leave-nothing.no-listener
+  buffers.failed-allocations-leave-nothing
+  2 2 7)
+
+(define-regression buffers.failed-allocations-leave-nothing.nothing-fails
+  buffers.failed-allocations-leave-nothing
+  2 2 8)
+
 (define-regression buffers.last-pixels-win.no-frame-yet
   buffers.last-pixels-win
   ((:present 0 0) (:present 0 0)))
@@ -1746,6 +1801,12 @@
 (define-regression fallback.fontconfig-can-fail.it-never-ends
   fallback.fontconfig-can-fail "cat /dev/zero")
 
+(define-regression fallback.endless-answers-cost-little.lines
+  fallback.endless-answers-cost-little "yes x")
+
+(define-regression fallback.long-answers-are-read.divided-characters
+  fallback.long-answers-are-read 40000 "字")
+
 (define-regression fallback.fontconfig-can-fail.it-is-not-there
   fallback.fontconfig-can-fail nil)
 
@@ -1993,3 +2054,92 @@
 
 (define-regression damage.demo-monochrome-zones-have-known-appearance.cut-line
   damage.demo-monochrome-zones-have-known-appearance :cut-line t)
+
+(define-regression cover.equals-painting-everything.translucent
+  cover.equals-painting-everything
+  (:empty) ((0 0 10 10 (:translucent 1 2))) ((0 0 5 5)) 10 10 1)
+
+(define-regression cover.equals-painting-everything.pattern
+  cover.equals-painting-everything
+  (:empty) ((0 0 10 10 (:ink 1))) ((0 0 5 5)) 10 10 1)
+
+(define-regression cover.equals-painting-everything.edge-between-pixels
+  cover.equals-painting-everything
+  (:empty) ((0 0 5 5 (:opaque 1))) ((0 0 7 7)) 10 10 5/4)
+
+(define-regression cover.equals-painting-everything.part-of-the-damage
+  cover.equals-painting-everything
+  (:empty) ((0 0 4 4 (:opaque 1))) ((0 0 8 8)) 10 10 1)
+
+(define-regression cover.equals-painting-everything.half
+  cover.equals-painting-everything
+  (:empty) ((0 0 10 10 (:half 1))) ((0 0 8 8)) 10 10 1)
+
+(define-regression cover.equals-painting-everything.shutter
+  cover.equals-painting-everything
+  (:empty) ((0 0 10 10 (:shutter (:opaque 1)))) ((0 0 8 8)) 10 10 1)
+
+;;; The other child has the pixel, but the narrow one is painted after it.
+(define-regression cover.equals-painting-everything.thin
+  cover.equals-painting-everything
+  (:empty) ((0 0 9 8 (:hbox ((:brick 1 8 (:opaque 1)) (:brick 8 8 (:opaque 2))))))
+  ((0 0 1 1) (0 0 2 2)) 4 4 1/2)
+
+(define-regression cover.nothing-hidden-is-painted.nested
+  cover.nothing-hidden-is-painted
+  (:bboard ((0 0 (:brick 8 8 (:bboard ((0 0 (:brick 9 9 (:opaque 1)))
+                                       (0 0 (:brick 9 9 (:opaque 2)))))))
+            (0 0 (:brick 9 9 (:opaque 3)))))
+  t ((1 1 5 5) (0 0 20 20)) 8 8 1)
+
+(define-regression cover.rows-are-filled-once.two-rows
+  cover.rows-are-filled-once
+  2 3 t 1)
+
+(define-regression runs.equal-the-glyphs.kerning
+  runs.equal-the-glyphs
+  ("AVaaa") 0 20)
+
+(define-regression runs.equal-the-glyphs.little-kerning
+  runs.equal-the-glyphs
+  ("aja") 4 0)
+
+(define-regression runs.equal-the-glyphs.other-fonts
+  runs.equal-the-glyphs
+  ("漢") 0 0)
+
+(define-regression runs.parts-equal-the-whole.begins-before-the-damage
+  runs.parts-equal-the-whole
+  "aa" 3 -3 ((8 0 9 2)) 5 3/2)
+
+(define-regression runs.blended-like-the-formula.ties
+  runs.blended-like-the-formula
+  2048 4096 0)
+
+(define-regression cover.equals-painting-everything.image-with-holes
+  cover.equals-painting-everything
+  (:empty) ((0 0 9 9 (:image 9 9 1 2))) ((0 0 8 8)) 10 10 1)
+
+(define-regression cover.equals-painting-everything.image-in-a-larger-zone
+  cover.equals-painting-everything
+  (:empty) ((0 0 9 9 (:image 4 4 1 4))) ((0 0 8 8)) 10 10 1)
+
+(define-regression cover.updated-images.solid-and-then-not
+  cover.updated-images
+  ((9 9 1 4) (9 9 1 2)))
+
+(define-regression cover.images-reach-every-pixel.edges-between-pixels
+  cover.images-reach-every-pixel
+  5 5 0 0 1 2 3 3/2)
+
+(define-regression runs.methods-of-other-ports-are-called.two-letters
+  runs.methods-of-other-ports-are-called
+  "a f" 0)
+
+(define-regression runs.methods-that-come-later-are-called.around
+  runs.methods-that-come-later-are-called
+  "af" t)
+
+(define-regression runs.masks-of-the-client-stay-in-their-place.not-a-number
+  runs.masks-of-the-client-stay-in-their-place
+  (5 1 2 3 4 6 7) t 4)

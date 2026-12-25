@@ -90,5 +90,7 @@
     displays
     update
     damage
+    cover
+    runs
     limits
     connection))

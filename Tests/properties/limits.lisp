@@ -48,4 +48,7 @@
                         'clim3-fonts:text-width
                         (lambda () (setf work (work-of-an-update entry))))))
            (holds (zerop calls))
-           (holds (<= 1 (getf work :texts-painted) 2) "~S" work)))))))
+           ;; The caret hides all of the damage.
+           (if (evenp i)
+               (holds (zerop (getf work :texts-painted)) "~S" work)
+               (holds (<= 1 (getf work :texts-painted) 2) "~S" work))))))))

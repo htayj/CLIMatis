@@ -35,6 +35,7 @@
    #:add-area
    #:area-size
    #:*complete-repaints-p*
+   #:*hidden-zones-painted-p*
    #:find-zone-entry
    #:update-entry
    #:update-entries

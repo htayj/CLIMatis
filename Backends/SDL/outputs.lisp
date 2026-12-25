@@ -36,6 +36,15 @@
 (defmethod settled-p (output)
   t)
 
+;;; Make what comes next faster, for about as long as *PREPARATION-TIME*.
+;;; The driver calls this function when there is nothing else to do.  Return
+;;; the number of seconds after which it is to be called again, or NIL if
+;;; that is not necessary until something is shown.
+(defgeneric prepare (output))
+
+(defmethod prepare (output)
+  nil)
+
 ;;; SDL has hidden the window.
 (defgeneric note-hidden (output))
 
@@ -243,6 +252,9 @@
    (%height :initarg :height :reader buffer-height)
    ;; True from the time the buffer is handed over until it is released.
    (%busy-p :initform nil :accessor busy-p)
+   ;; The number of pixels, from the start, for which the memory has been
+   ;; used.  The first use of a page takes longer than the later ones.
+   (%touched-count :initform 0 :accessor touched-count)
    ;; The region in which the pixels of the buffer can be different from the
    ;; most recent ones, or :EVERYTHING.
    (%stale-region :initform :everything :accessor stale-region)))
@@ -262,10 +274,45 @@
    ;; True if something must be handed over.
    (%due-p :initform nil :accessor due-p)
    ;; True if the window system has not asked for another frame yet.
-   (%frame-pending-p :initform nil :accessor frame-pending-p)))
+   (%frame-pending-p :initform nil :accessor frame-pending-p)
+   ;; An allocation that has been started, or NIL.
+   (%allocation :initform nil :accessor allocation)
+   ;; When the pixels had another size than before, when most of them
+   ;; changed, and whether that had also happened just before.
+   (%size-time :initform 0 :accessor size-time)
+   (%change-time :initform 0 :accessor change-time)
+   (%restless-p :initform nil :accessor restless-p)
+   ;; False if there was not enough memory.
+   (%preparing-p :initform t :accessor preparing-p)))
 
 ;;; Return a new buffer.  Its pixels can be anything.
 (defgeneric allocate-buffer (output width height))
+
+;;; A buffer can also be allocated in several steps, so that nothing else has
+;;; to wait for all of the memory.
+(defclass allocation ()
+  ((%width :initarg :width :reader allocation-width)
+   (%height :initarg :height :reader allocation-height)))
+
+(defgeneric start-allocation (output width height))
+
+(defmethod start-allocation (output width height)
+  (make-instance 'allocation :width width :height height))
+
+;;; Do the next step, and return the buffer if it was the last one, and NIL
+;;; otherwise.
+(defgeneric continue-allocation (output allocation))
+
+(defmethod continue-allocation (output allocation)
+  (allocate-buffer output
+		   (allocation-width allocation) (allocation-height allocation)))
+
+;;; Release what ALLOCATION has got so far.
+(defgeneric cancel-allocation (output allocation))
+
+(defmethod cancel-allocation (output allocation)
+  (declare (ignore output allocation))
+  nil)
 
 (defgeneric free-buffer (output buffer))
 
@@ -288,32 +335,83 @@
   (and (= (buffer-width buffer) width)
        (= (buffer-height buffer) height)))
 
-;;; Return a buffer that can be written to.  The buffer that was handed
+(defun allocation-size-p (allocation width height)
+  (and (= (allocation-width allocation) width)
+       (= (allocation-height allocation) height)))
+
+(defun forget-allocation (output)
+  (unless (null (allocation output))
+    (cancel-allocation output (shiftf (allocation output) nil))))
+
+;;; Do the next step of an allocation, and return the new buffer if it is
+;;; there.  If an error is signaled, then the allocation is over.
+(defun advance-allocation (output)
+  (let* ((allocation (shiftf (allocation output) nil))
+	 (done-p nil)
+	 (buffer (unwind-protect
+		      (prog1 (continue-allocation output allocation)
+			(setf done-p t))
+		   (unless done-p
+		     (cancel-allocation output allocation)))))
+    (if (null buffer)
+	(setf (allocation output) allocation)
+	(push buffer (buffers output)))
+    buffer))
+
+(defun make-buffer (output width height)
+  (unless (and (not (null (allocation output)))
+	       (allocation-size-p (allocation output) width height))
+    (forget-allocation output)
+    (setf (allocation output) (start-allocation output width height)))
+  (loop thereis (advance-allocation output)))
+
+;;; Return the number of pixels that BUFFER does not have yet.
+(defun stale-count (buffer)
+  (if (eq (stale-region buffer) :everything)
+      (* (buffer-width buffer) (buffer-height buffer))
+      (reduce #'+ (stale-region buffer) :key #'clim3-framebuffer:area-size)))
+
+;;; Return the buffers that can be written to.  The buffer that was handed
 ;;; over most recently is left alone even if it was released, because
 ;;; READ-OUTPUT-PIXELS reads it.
-(defun writable-buffer (output width height &optional kept)
-  (or (find-if (lambda (buffer)
-		 (and (not (busy-p buffer))
-		      (not (eq buffer (shown output)))
-		      (not (eq buffer kept))
-		      (buffer-size-p buffer width height)))
-	       (buffers output))
-      (let ((buffer (allocate-buffer output width height)))
-	(push buffer (buffers output))
-	buffer)))
+(defun writable-buffers (output width height &optional kept)
+  (remove-if-not (lambda (buffer)
+		   (and (not (busy-p buffer))
+			(not (eq buffer (shown output)))
+			(not (eq buffer kept))
+			(buffer-size-p buffer width height)))
+		 (buffers output)))
 
-;;; Free the buffers that are not going to be used again.
+;;; Return the writable buffer that needs the fewest pixels.
+(defun writable-buffer (output width height &optional kept)
+  (let ((buffers (writable-buffers output width height kept)))
+    (if (null buffers)
+	(make-buffer output width height)
+	(reduce (lambda (buffer1 buffer2)
+		  (if (<= (stale-count buffer1) (stale-count buffer2))
+		      buffer1
+		      buffer2))
+		buffers))))
+
+;;; Free the buffers that are not going to be used again.  A window that is
+;;; hidden does not need any but the ones that show something.
 (defun free-old-buffers (output)
   (multiple-value-bind (width height) (output-size output)
-    (loop for buffer in (buffers output)
+    (unless (or (null (allocation output))
+		(and (mapped-p output)
+		     (allocation-size-p (allocation output) width height)))
+      (forget-allocation output))
+    (loop with mapped-p = (mapped-p output)
+	  for buffer in (buffers output)
 	  unless (or (busy-p buffer)
 		     (eq buffer (shown output))
 		     (eq buffer (contents output))
-		     (buffer-size-p buffer width height))
+		     (and mapped-p (buffer-size-p buffer width height)))
 	    do (setf (buffers output) (remove buffer (buffers output)))
 	       (free-buffer output buffer))))
 
 (defun free-all-buffers (output)
+  (forget-allocation output)
   (loop until (null (buffers output))
 	do (free-buffer output (pop (buffers output))))
   (setf (contents output) nil
@@ -370,6 +468,7 @@
 (defmethod show-pixels ((output buffered-output) pixel-array
 			&optional (damage :everything))
   (destructuring-bind (height width) (array-dimensions pixel-array)
+    (note-show output width height damage)
     (let ((buffer (writable-buffer output width height)))
       (loop for buffer in (buffers output)
 	    do (setf (stale-region buffer)
@@ -387,6 +486,7 @@
 			     :key #'clim3-framebuffer:area-size))
 	       (copy-region buffer pixels (stale-region buffer)))))
       (setf (stale-region buffer) '()
+	    (touched-count buffer) (* width height)
 	    (contents output) buffer
 	    (current-p output) nil
 	    (due-p output) t)))
@@ -427,6 +527,7 @@
 	    (incf (copy-count output) (* width height))
 	    (fill-buffer buffer (pointer contents)
 			 (buffer-width contents) (buffer-height contents))
+	    (setf (touched-count buffer) (* width height))
 	    (setf (stale-region buffer)
 		  (if (buffer-size-p contents width height) '() :everything))
 	    buffer)))))
@@ -471,3 +572,140 @@
 	(pixels-at (pointer buffer)
 		   (buffer-width buffer) (buffer-height buffer)
 		   (* 4 (buffer-width buffer))))))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Preparing buffers.
+;;;
+;;; The window system usually has one buffer, and sometimes two, so with a
+;;; third one there is always one that can be written to.  To allocate it, to
+;;; use its memory for the first time, and to copy an entire window takes
+;;; longer than a frame lasts if the window is large.  So this is done
+;;; before the buffer is needed, and in small pieces, because everybody waits
+;;; for the driver.
+;;;
+;;; There is no difference between a buffer that is being prepared and any
+;;; other one: its stale region says what it does not have yet.  If it is
+;;; needed earlier, then SHOW-PIXELS copies the rest.
+
+(defparameter *buffers-per-window* 3)
+
+;;; How long a piece of the work can take, in seconds, and the number of
+;;; pixels that are treated between two looks at the clock.
+(defparameter *preparation-time* 1/2000)
+(defparameter *preparation-step* 32768)
+
+;;; While a window is resized or while something moves in all of it, what is
+;;; prepared is of no use a moment later.  So wait until that has been over
+;;; for so many seconds.
+(defparameter *quiet-time* 1/20)
+
+;;; Copying so many pixels when they are needed takes no time to speak of.
+(defparameter *tolerated-stale-count* 65536)
+
+(defun seconds ()
+  (/ (get-internal-real-time) internal-time-units-per-second))
+
+(defun note-show (output width height damage)
+  (let ((contents (contents output))
+	(now (seconds)))
+    (unless (or (null contents)
+		(buffer-size-p contents width height))
+      (setf (size-time output) now))
+    (when (or (eq damage :everything)
+	      (> (* 8 (reduce #'+ damage :key #'clim3-framebuffer:area-size))
+		 (* width height)))
+      (setf (restless-p output)
+	    (< now (+ (change-time output) *quiet-time*)))
+      (setf (change-time output) now))))
+
+;;; Use the memory for a number of pixels without changing any.
+(defun touch-pixels (buffer)
+  (let* ((size (* (buffer-width buffer) (buffer-height buffer)))
+	 (start (touched-count buffer))
+	 (end (min size (+ start *preparation-step*)))
+	 (pointer (pointer buffer)))
+    (loop for index from start below end by 1024
+	  do (setf (cffi:mem-aref pointer :uint32 index)
+		   (cffi:mem-aref pointer :uint32 index)))
+    (setf (touched-count buffer) end)))
+
+;;; Copy some of the stale pixels of BUFFER from CONTENTS, which has the same
+;;; size and is only read.
+(defun copy-stale-pixels (output buffer contents)
+  (let ((width (buffer-width buffer))
+	(height (buffer-height buffer)))
+    (destructuring-bind ((hstart vstart hend vend) . others)
+	(if (eq (stale-region buffer) :everything)
+	    (list (list 0 0 width height))
+	    (stale-region buffer))
+      (let* ((row-count (max 1 (floor *preparation-step* (- hend hstart))))
+	     (middle (min vend (+ vstart row-count)))
+	     (area (list hstart vstart hend middle)))
+	(copy-region buffer (pointer contents) (list area))
+	(incf (copy-count output) (clim3-framebuffer:area-size area))
+	(setf (stale-region buffer)
+	      (if (= middle vend)
+		  others
+		  (cons (list hstart middle hend vend) others)))))))
+
+;;; Return the next step as a function, and the number of seconds until it
+;;; ought to be done.  Return NIL if there is nothing to do.
+(defun next-preparation (output)
+  (let ((contents (contents output)))
+    (if (or (not (preparing-p output))
+	    (null contents)
+	    (not (mapped-p output))
+	    (not (multiple-value-call #'buffer-size-p
+		   contents (output-size output))))
+	nil
+	(let* ((width (buffer-width contents))
+	       (height (buffer-height contents))
+	       (now (seconds))
+	       (others (writable-buffers output width height contents))
+	       (new (find-if (lambda (buffer)
+			       (< (touched-count buffer) (* width height)))
+			     others))
+	       (stale (find-if (lambda (buffer)
+				 (> (stale-count buffer) *tolerated-stale-count*))
+			       others)))
+	  (flet ((once-quiet-since (time function)
+		   (values function (max 0 (- (+ time *quiet-time*) now)))))
+	    (cond ((< (count-if (lambda (buffer)
+				  (or (busy-p buffer)
+				      (eq buffer (shown output))
+				      (buffer-size-p buffer width height)))
+				(buffers output))
+		      *buffers-per-window*)
+		   (once-quiet-since
+		    (size-time output)
+		    (lambda ()
+		      (when (null (allocation output))
+			(setf (allocation output)
+			      (start-allocation output width height)))
+		      (advance-allocation output))))
+		  ((not (null new))
+		   (once-quiet-since
+		    (size-time output) (lambda () (touch-pixels new))))
+		  ((null stale)
+		   nil)
+		  (t
+		   (once-quiet-since
+		    (if (restless-p output) (change-time output) 0)
+		    (lambda ()
+		      (copy-stale-pixels output stale contents))))))))))
+
+(defmethod prepare ((output buffered-output))
+  (loop with end = (+ (seconds) *preparation-time*)
+	do (multiple-value-bind (function delay) (next-preparation output)
+	     (cond ((null function)
+		    (return nil))
+		   ((plusp delay)
+		    (return delay))
+		   (t
+		    (handler-bind ((error (lambda (condition)
+					    (declare (ignore condition))
+					    (setf (preparing-p output) nil))))
+		      (funcall function)))))
+	until (>= (seconds) end)
+	finally (return 0)))

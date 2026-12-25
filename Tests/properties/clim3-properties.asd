@@ -82,6 +82,8 @@
    (:file "displays")
    (:file "update")
    (:file "damage")
+   (:file "covers")
+   (:file "runs")
    (:file "limits")
    (:file "connection")
    (:file "defects")
