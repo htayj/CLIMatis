@@ -123,6 +123,23 @@
   (funcall show (on-white (flow-of (buttons-in-a-window width height))))
   (constantly nil))
 
+;;; Whether such a button is dimmed depends on the application at any time.
+(defun nothing-changes-for-commands (show entry width height)
+  (declare (ignore entry))
+  (let ((application (make-instance 'clim3:standard-application)))
+    (flet ((buttons ()
+	     (loop repeat (* (floor width 90) (floor height 40))
+		   collect (clim3-gadgets:button
+			    (clim3-text:text "Button" *style* *ink*)
+			    'clim3:quit))))
+      (setf clim3:*application* application
+	    clim3-ext:*command-table* (clim3:command-table application)
+	    clim3-ext:*input-context*
+	    (list (make-instance 'clim3:input-context
+		    :type (clim3:ptype 'clim3:command) :tag nil)))
+      (funcall show (on-white (flow-of (buttons))))
+      (constantly nil))))
+
 (defun pointer-inside-a-button (show entry width height)
   (let ((buttons (buttons-in-a-window width height)))
     (funcall show (on-white (flow-of buttons)))
@@ -321,7 +338,9 @@
     ("resizing-a-page" page-in-a-resized-window)
     ("typing-in-10000-lines" typing-in-a-long-text)
     ("new-contents" new-contents)
-    ("contents-seen-before" contents-seen-before)))
+    ("contents-seen-before" contents-seen-before)
+    ;; This one is last because it leaves an application behind.
+    ("nothing-changes-for-commands" nothing-changes-for-commands)))
 
 (defun find-case (function)
   (if (consp function)
