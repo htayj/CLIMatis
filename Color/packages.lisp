@@ -6,6 +6,7 @@
    #:ink-components
    #:ink-rgb
    #:ink-appearance
+   #:solid-ink-p
    #:tile-hpos
    #:tile-vpos
    #:image-array

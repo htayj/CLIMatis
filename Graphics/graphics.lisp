@@ -102,6 +102,9 @@
 (defmethod clim3-ext:appearance ((zone clim3:opaque))
   (call-next-method))
 
+(defmethod clim3-ext:covers-p ((zone clim3:opaque))
+  (clim3-color:solid-ink-p (clim3:ink zone)))
+
 (defmethod clim3-ext:paint ((zone clim3:opaque))
   (clim3:paint-rectangle (clim3:ink zone)))
 
@@ -157,6 +160,9 @@
 
 (defmethod clim3-ext:appearance ((zone clim3:translucent))
   (call-next-method))
+
+(defmethod clim3-ext:covers-p ((zone clim3:translucent))
+  (clim3-color:solid-ink-p (clim3:ink zone)))
 
 (defmethod clim3-ext:paint ((zone clim3:translucent))
   (clim3:paint-rectangle (clim3:ink zone)))

@@ -26,6 +26,9 @@
 	:hpos (mod hpos width)
 	:vpos (mod vpos height)))))
 
+(defmethod solid-ink-p ((ink clim3:tile))
+  nil)
+
 (defmethod ink-appearance ((ink clim3:tile))
   (list (clim3:pixels ink) (tile-hpos ink) (tile-vpos ink)))
 
