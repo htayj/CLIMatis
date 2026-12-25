@@ -1095,6 +1095,31 @@
                                   (clim3-sdl::stale-region buffer)))
                            (clim3-sdl::buffers output)))))
 
+(define-planted-defect buffers.memory-file-is-closed-twice
+    (:suite :clim3.properties.buffers :function clim3-sdl::call-with-new-buffer-proxy)
+  (lambda (function connection descriptor width height)
+    (clim3-sdl::close-memory-file descriptor)
+    (call-original function connection descriptor width height)))
+
+(define-planted-defect buffers.memory-file-stays-open
+    (:suite :clim3.properties.buffers
+     :method (clim3-sdl::cancel-allocation (t clim3-sdl::shared-memory-allocation)))
+  (lambda (output allocation)
+    (declare (ignore output allocation))
+    nil))
+
+(define-planted-defect buffers.memory-stays-mapped
+    (:suite :clim3.properties.buffers :function clim3-sdl::unmap-memory)
+  (lambda (pointer size)
+    (declare (ignore pointer size))
+    0))
+
+(define-planted-defect buffers.unheard-buffer-is-kept
+    (:suite :clim3.properties.buffers :function clim3-sdl::destroy-buffer-proxy)
+  (lambda (proxy)
+    (declare (ignore proxy))
+    nil))
+
 (define-planted-defect pdf.words-have-the-width-on-another-port
     (:suite :clim3.properties.pdf :function clim3-fonts:font-metrics)
   (let ((table (make-hash-table :test #'equalp)))

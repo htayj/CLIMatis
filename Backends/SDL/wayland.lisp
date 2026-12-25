@@ -352,17 +352,18 @@
 (defun buffer-memory-size (width height)
   (* 4 width height))
 
-;;; Return a buffer in the memory of the file DESCRIPTOR.
-(defun create-shared-buffer (connection descriptor width height)
-  (let* ((size (buffer-memory-size width height))
-	 (pointer (map-memory descriptor size))
-	 (proxy nil))
+;;; Call FUNCTION with the proxy of a new buffer in the memory of the file
+;;; DESCRIPTOR.  If FUNCTION does not return, then the buffer is destroyed.
+(defun call-with-new-buffer-proxy (function connection descriptor width height)
+  (let ((pool (send-request (shm connection) +shm-create-pool+
+			    (list :pointer (cffi:null-pointer)
+				  :int32 descriptor
+				  :int32 (buffer-memory-size width height))
+			    :interface "wl_shm_pool_interface"))
+	(proxy nil)
+	(done-p nil))
     (unwind-protect
-	 (let ((pool (send-request (shm connection) +shm-create-pool+
-				   (list :pointer (cffi:null-pointer)
-					 :int32 descriptor
-					 :int32 size)
-				   :interface "wl_shm_pool_interface")))
+	 (progn
 	   (unwind-protect
 		(setf proxy
 		      (send-request pool +shm-pool-create-buffer+
@@ -373,11 +374,15 @@
 					  :int32 (* 4 width)
 					  :uint32 +shm-format-xrgb8888+)
 				    :interface "wl_buffer_interface"))
-	     (send-request pool +shm-pool-destroy+ '() :destroy-p t)))
-      (when (null proxy)
-	(unmap-memory pointer size)))
-    (make-instance 'shared-buffer
-      :pointer pointer :proxy proxy :width width :height height)))
+	     (send-request pool +shm-pool-destroy+ '() :destroy-p t))
+	   (multiple-value-prog1 (funcall function proxy)
+	     (setf done-p t)))
+      (unless (or done-p (null proxy))
+	(destroy-buffer-proxy proxy)))))
+
+(defun destroy-buffer-proxy (proxy)
+  (remhash (cffi:pointer-address proxy) *event-functions*)
+  (send-request proxy +buffer-destroy+ '() :destroy-p t))
 
 ;;; There is nothing to do for an event unless something waits for it.
 (defun wake-if-due (output)
@@ -385,18 +390,46 @@
     (funcall (waker output))))
 
 (defclass shared-memory-allocation (allocation)
-  ((%descriptor :initarg :descriptor :reader descriptor)
+  (;; The descriptor of the file, or NIL if it is not open.
+   (%descriptor :initform nil :accessor descriptor)
    ;; The number of bytes that the file has.
    (%byte-count :initform 0 :accessor byte-count)))
 
 (defmethod start-allocation ((output shared-memory-output) width height)
-  (make-instance 'shared-memory-allocation
-    :width width :height height :descriptor (open-memory-file)))
+  (let ((allocation (make-instance 'shared-memory-allocation
+		      :width width :height height)))
+    (setf (descriptor allocation) (open-memory-file))
+    allocation))
 
+;;; Nothing else closes the file, whether or not the allocation succeeds.
 (defmethod cancel-allocation
     (output (allocation shared-memory-allocation))
   (declare (ignore output))
-  (close-memory-file (descriptor allocation)))
+  (unless (null (descriptor allocation))
+    (close-memory-file (shiftf (descriptor allocation) nil))))
+
+(defun create-shared-buffer (output descriptor width height)
+  (let* ((connection (connection output))
+	 (size (buffer-memory-size width height))
+	 (pointer (map-memory descriptor size))
+	 (done-p nil))
+    (unwind-protect
+	 (call-with-new-buffer-proxy
+	  (lambda (proxy)
+	    (let ((buffer (make-instance 'shared-buffer
+			    :pointer pointer :proxy proxy
+			    :width width :height height)))
+	      (listen-to proxy (release-listener connection)
+			 (lambda ()
+			   (note-release output buffer)
+			   (if (null (next-preparation output))
+			       (wake-if-due output)
+			       (funcall (waker output)))))
+	      (setf done-p t)
+	      buffer))
+	  connection descriptor width height)
+      (unless done-p
+	(unmap-memory pointer size)))))
 
 (defmethod continue-allocation
     ((output shared-memory-output) (allocation shared-memory-allocation))
@@ -412,25 +445,14 @@
 	   nil)
 	  (t
 	   (seal-memory-file descriptor)
-	   (let* ((connection (connection output))
-		  (buffer (create-shared-buffer
-			   connection descriptor width height)))
-	     (close-memory-file descriptor)
-	     (listen-to (proxy buffer) (release-listener connection)
-			(lambda ()
-			  (note-release output buffer)
-			  (if (null (next-preparation output))
-			      (wake-if-due output)
-			      (funcall (waker output)))))
-	     buffer)))))
+	   (prog1 (create-shared-buffer output descriptor width height)
+	     (cancel-allocation output allocation))))))
 
 (defmethod free-buffer ((output shared-memory-output) buffer)
-  (let ((proxy (proxy buffer)))
-    (remhash (cffi:pointer-address proxy) *event-functions*)
-    (send-request proxy +buffer-destroy+ '() :destroy-p t))
-  (unmap-memory (pointer buffer)
-		(buffer-memory-size (buffer-width buffer)
-				    (buffer-height buffer))))
+  (unwind-protect (destroy-buffer-proxy (proxy buffer))
+    (unmap-memory (pointer buffer)
+		  (buffer-memory-size (buffer-width buffer)
+				      (buffer-height buffer)))))
 
 ;;; SDL tells the compositor the size of the window in points, by means of a
 ;;; viewport, or else the scale of the buffer.  A buffer of this size then has

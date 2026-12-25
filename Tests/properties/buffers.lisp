@@ -343,3 +343,94 @@
            (holds (= (clim3-sdl::present-count output) (if hidden-p 0 1))))
       (clim3-sdl::free-all-buffers output))
     (holds (null (model-live output)))))
+
+;;; Shared memory, with real files and mappings and without a window system
+
+(define-condition planted-failure (error) ())
+
+(defun open-memory-files ()
+  "The number of memory files that this process has open."
+  (count-if (lambda (link)
+              (search "memfd:clim3"
+                      (handler-case (sb-posix:readlink (namestring link))
+                        (sb-posix:syscall-error () ""))))
+            (directory "/proc/self/fd/*" :resolve-symlinks nil)))
+
+(defun mapped-memory-files ()
+  (count-if (lambda (line) (search "memfd:clim3" line))
+            (uiop:read-file-lines "/proc/self/maps")))
+
+(defun call-with-encapsulations (function encapsulations)
+  "Call FUNCTION while each function that ENCAPSULATIONS names is replaced."
+  (if (null encapsulations)
+      (funcall function)
+      (destructuring-bind ((name replacement) . others) encapsulations
+        (sb-int:encapsulate name 'without-window-system replacement)
+        (unwind-protect (call-with-encapsulations function others)
+          (sb-int:unencapsulate name 'without-window-system)))))
+
+(defproperty buffers.failed-allocations-leave-nothing
+    ((width (gen-integer-in 1 5)) (height (gen-integer-in 1 5))
+     (failing-step (gen-integer-in 0 12)))
+    (:suite :clim3.properties.buffers :cost :stateful)
+  "Whichever step fails, no file is closed twice, and no file, mapping, or object of
+the window system remains."
+  (let ((steps 0)
+        (addresses 1000)
+        (objects '())
+        (files (open-memory-files))
+        (mappings (mapped-memory-files))
+        (listeners (hash-table-count clim3-sdl::*event-functions*))
+        (output (make-instance 'clim3-sdl::shared-memory-output
+                               :window nil :surface nil :waker (constantly nil)
+                               :connection (make-instance 'clim3-sdl::connection
+                                                          :display nil))))
+    (labels ((note-step ()
+               (when (= steps failing-step)
+                 (incf steps)
+                 (error 'planted-failure))
+               (incf steps))
+             (step-first (function &rest arguments)
+               (note-step)
+               (apply function arguments))
+             (send (function proxy opcode arguments &key interface destroy-p
+                    &allow-other-keys)
+               (declare (ignore function opcode arguments))
+               (cond (interface
+                      (note-step)
+                      (push (incf addresses) objects)
+                      (cffi:make-pointer addresses))
+                     (destroy-p
+                      (holds (member (cffi:pointer-address proxy) objects))
+                      (setf objects (remove (cffi:pointer-address proxy) objects)))))
+             (add-listener (function &rest arguments)
+               (declare (ignore function arguments))
+               (note-step))
+             (close-file (function descriptor)
+               (let ((before (open-memory-files)))
+                 (funcall function descriptor)
+                 (holds (= (open-memory-files) (1- before))))))
+      (setf (clim3-sdl::shm (clim3-sdl::connection output)) (cffi:make-pointer 1000))
+      (call-with-encapsulations
+       (lambda ()
+         (let* ((clim3-sdl::*preparation-step* 2)
+                (buffer (handler-case (clim3-sdl::make-buffer output width height)
+                          (planted-failure () nil))))
+           (classify (if buffer :allocated :failed))
+           (holds (eq (null buffer) (< failing-step steps)))
+           (holds (= (open-memory-files) files))
+           (when buffer
+             (holds (= (mapped-memory-files) (1+ mappings)))
+             (holds (= (length objects) 1)))
+           (clim3-sdl::free-all-buffers output)
+           (holds (= (open-memory-files) files))
+           (holds (= (mapped-memory-files) mappings))
+           (holds (null objects))
+           (holds (= (hash-table-count clim3-sdl::*event-functions*) listeners))))
+       `((clim3-sdl::open-memory-file ,#'step-first)
+         (clim3-sdl::extend-memory-file ,#'step-first)
+         (clim3-sdl::seal-memory-file ,#'step-first)
+         (clim3-sdl::map-memory ,#'step-first)
+         (clim3-sdl::send-request ,#'send)
+         (clim3-sdl::wl-proxy-add-listener ,#'add-listener)
+         (clim3-sdl::close-memory-file ,#'close-file))))))
