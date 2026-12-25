@@ -516,3 +516,102 @@
                     (holds (= (length shown)
                               (reduce #'min candidates :key #'length))))
                    (t (holds (null shown)))))))
+
+(defproperty menus.disabled-menu-bar-is-dimmed-and-inert
+    ((orientation (gen-member :horizontal :vertical))
+     (via-initarg-p (gen-boolean))
+     (command-disabled-p (gen-boolean))
+     (key (gen-member :right :down :return :space)))
+    (:suite :clim3.properties.menus)
+  (let* ((table (clim3:make-command-table
+                 :commands '(probe-none probe-one)
+                 :menu '(("File" ("Open" probe-none))
+                         ("Edit" ("Step" (probe-one 1)))
+                         :divider
+                         ("Run" probe-none))))
+         (clim3-ext:*command-table* table)
+         (clim3-ext:*input-context*
+           (list (make-instance 'clim3:input-context
+                                :type (clim3:ptype 'clim3:command) :tag :accept)))
+         (app (make-instance 'probe-application :command-table table)))
+    (progv '(clim3:*application*) (list app)
+      (when command-disabled-p
+        (setf (clim3:command-enabled 'probe-none app) nil))
+      (flet ((make-bar (enabled-p)
+               (if (eq orientation :horizontal)
+                   (clim3-gadgets:menu-bar table :enabled-p enabled-p)
+                   (clim3-gadgets:command-menu table :orientation :vertical
+                                                     :enabled-p enabled-p))))
+        (let* ((bar (make-bar (not via-initarg-p)))
+               (root (clim3:window (clim3:top-left bar))))
+          (with-window (entry root 400 240)
+            (when via-initarg-p
+              (setf (clim3-gadgets:enabled-p bar) t))
+            (clim3-framebuffer:update-entry entry)
+            (let* ((pixels-enabled (copy-pixels entry))
+                   (heading (first (clim3-gadgets::headings bar)))
+                   (action (first (zones-in 'clim3-gadgets::bar-action bar)))
+                   (expected-command-enabled (not command-disabled-p)))
+              (holds (eq expected-command-enabled (clim3-gadgets:active-p action)))
+              (setf (clim3-gadgets:enabled-p bar) nil)
+              (clim3-framebuffer:update-entry entry)
+              (let ((pixels-disabled (copy-pixels entry)))
+                (holds (not (equalp pixels-disabled pixels-enabled)))
+                (holds (not (clim3:accepts-focus-p bar)))
+                (holds (not (clim3:accepts-focus-p action)))
+                (holds (not (clim3:sensitive-p heading)))
+                (holds (not (clim3:sensitive-p action)))
+                (unless command-disabled-p
+                  (let* ((ref (clim3:window
+                               (clim3:top-left
+                                (clim3:pile*
+                                 (make-bar t)
+                                 (let ((c (clim3:translucent
+                                           (clim3-gadgets:background-color
+                                            clim3-gadgets:*theme*)
+                                           (clim3-gadgets:disabled-opacity
+                                            clim3-gadgets:*theme*))))
+                                   (setf (clim3:depth c) -100)
+                                   c))))))
+                    (with-window (ref-entry ref 400 240)
+                      (clim3-framebuffer:update-entry ref-entry)
+                      (holds (equalp pixels-disabled (copy-pixels ref-entry))))))
+                ;; Clicking heading or direct action does nothing.
+                (let ((opened-p nil)
+                      (supplied nil))
+                  (let ((*twin-with-menu* (lambda () (setf opened-p t)
+                                            (type-menu-key entry :escape))))
+                    (move-to-zone entry heading)
+                    (clim3-framebuffer:update-entry entry)
+                    (holds (not (clim3-gadgets::highlighted-p heading)))
+                    (clim3-framebuffer:handle-button-press entry 1 0)
+                    (clim3-framebuffer:handle-button-release entry 1 0)
+                    (move-to-zone entry action)
+                    (clim3-framebuffer:update-entry entry)
+                    (holds (not (clim3-gadgets::highlighted-p action)))
+                    (setf supplied
+                          (catch :accept
+                            (clim3-framebuffer:handle-button-press entry 1 0)
+                            (clim3-framebuffer:handle-button-release entry 1 0)
+                            nil))
+                    ;; Key press delivered directly to the bar does nothing.
+                    (let ((before-marked (clim3-gadgets::marked-heading bar))
+                          (event (make-instance 'clim3:key-press-event
+                                                :keystroke (ecase key
+                                                             (:right '(:right))
+                                                             (:down '(:down))
+                                                             (:return '(#\Return))
+                                                             (:space '(#\Space))))))
+                      (holds (null (clim3:handle-event bar event)))
+                      (holds (eq before-marked (clim3-gadgets::marked-heading bar)))))
+                  (holds (not opened-p))
+                  (holds (null supplied))
+                  (holds (null (clim3-ext:layers root))))
+                ;; Single command's enabled state is unchanged; re-enabling restores bar.
+                (holds (eq expected-command-enabled
+                           (clim3:command-enabled 'probe-none app)))
+                (setf (clim3-gadgets:enabled-p bar) t)
+                (clim3-framebuffer:handle-pointer-leave entry)
+                (clim3-framebuffer:update-entry entry)
+                (holds (eq expected-command-enabled (clim3-gadgets:active-p action)))
+                (holds (equalp (copy-pixels entry) pixels-enabled))))))))))

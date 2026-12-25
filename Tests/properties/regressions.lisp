@@ -1951,3 +1951,9 @@
 
 (define-regression update.memo-stand-in-keeps-position-in-new-bboard.from-vbox
   update.memo-stand-in-keeps-position-in-new-bboard :vbox 0 0 25 30 1 t)
+
+(define-regression menus.disabled-menu-bar-is-dimmed-and-inert.horizontal
+  menus.disabled-menu-bar-is-dimmed-and-inert :horizontal nil nil :return)
+
+(define-regression menus.disabled-menu-bar-is-dimmed-and-inert.vertical-disabled-command
+  menus.disabled-menu-bar-is-dimmed-and-inert :vertical t t :down)

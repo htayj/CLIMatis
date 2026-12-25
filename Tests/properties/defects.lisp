@@ -2133,3 +2133,15 @@
     (:suite :clim3.properties.update :function clim3-update::commit-stand-in)
   (lambda (flags old new)
     (call-original (logandc2 flags clim3-update::+places+) old new)))
+
+(define-planted-defect menus.disabled-bar-heading-is-sensitive
+    (:suite :clim3.properties.menus
+     :method (clim3:sensitive-p (clim3-gadgets::menu-heading)))
+  (constantly t))
+
+(define-planted-defect menus.disabled-bar-action-stays-active
+    (:suite :clim3.properties.menus
+     :method (clim3-gadgets:active-p (clim3-gadgets::bar-action)))
+  (lambda (zone)
+    (and (clim3-gadgets:enabled-p zone)
+         (every #'clim3-gadgets::available-p (clim3-gadgets::actions zone)))))
