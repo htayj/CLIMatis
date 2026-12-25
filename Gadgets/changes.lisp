@@ -56,8 +56,8 @@
 		(or (realp value) (clim3-ext:object-noted-p value)))
 	      (theme-values theme))))
 
-;;; The most recent state of a theme that need not be asked, and what it was
-;;; found out for.
+;;; What the most recent state of a theme that need not be asked was found
+;;; out for: the count of definitions, followed by that state.
 (defvar *known-theme* '(nil nil nil))
 
 ;;; Return an object that is EQUAL to the previous one if and only if the
@@ -68,14 +68,15 @@
       nil
       (let ((theme *theme*)
 	    (definition-count (clim3-ext:definition-count)))
-	(destructuring-bind (known-theme version count) *known-theme*
+	(destructuring-bind (count known-theme version) *known-theme*
 	  (cond ((and (eq theme known-theme)
 		      (eql version *theme-version*)
 		      (eql count definition-count))
-		 *known-theme*)
+		 (rest *known-theme*))
 		((theme-noted-p theme)
 		 (setf *known-theme*
-		       (list theme *theme-version* definition-count)))
+		       (list definition-count theme *theme-version*))
+		 (rest *known-theme*))
 		(t
 		 (loop for value in (theme-values theme)
 		       collect (if (typep value 'clim3:ink)

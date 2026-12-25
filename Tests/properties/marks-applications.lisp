@@ -174,6 +174,9 @@ true, the method is also specialized to the other arguments."
                           `(multiple-value-prog1 (call-next-method)
                              (when (and (outside-p) (typep ,zone 'clim3:standard-zone))
                                (setf (clim3-ext:hpos ,zone) 4))))
+                         ;; To say yes when it is not so is an error.
+                         ((eq name 'clim3-ext:covers-p)
+                          `(and (call-next-method) (not (outside-p))))
                          (t
                           `(other-value (call-next-method)))))))))
      (find-class class-name))))
