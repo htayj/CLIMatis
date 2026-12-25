@@ -9,6 +9,14 @@
 
 (defvar *calls* (make-hash-table :synchronized t))
 
+;;; The microseconds that the processor spent on the event loop.
+(defvar *processor-time* 0)
+
+(defun thread-microseconds ()
+  (multiple-value-bind (seconds nanoseconds)
+      (sb-unix:clock-gettime sb-unix:clock-thread-cputime-id)
+    (+ (* 1000000 seconds) (/ nanoseconds 1000d0))))
+
 (defparameter *counted-functions*
   '(clim3-framebuffer::update-entry-once clim3-framebuffer::repaint-entry
     clim3:process-events clim3-framebuffer::dispatch-event))
@@ -22,6 +30,13 @@
 			      (let ((time (microseconds)))
 				(sb-thread:with-mutex (*lock*)
 				  (push time *commits*)))))))
+    (sb-int:encapsulate 'clim3:process-events 'time
+			(lambda (function &rest arguments)
+			  (let ((start (thread-microseconds)))
+			    (multiple-value-prog1 (apply function arguments)
+			      (let ((time (- (thread-microseconds) start)))
+				(sb-thread:with-mutex (*lock*)
+				  (incf *processor-time* time)))))))
     (dolist (name *counted-functions*)
       (let ((name name))
 	(sb-int:encapsulate name 'count
@@ -33,9 +48,16 @@
 (defun forget-counts ()
   (clrhash *calls*)
   (sb-thread:with-mutex (*lock*)
-    (setf *commits* '())))
+    (setf *commits* '())
+    (setf *processor-time* 0)))
 
-(defun print-counts ()
+;;; INPUT-COUNT is NIL if there was no input.
+(defun print-counts (&optional input-count)
+  (sleep 1/10)
+  (unless (null input-count)
+    (format t "        processor ~,2f ms for each input~%"
+	    (milliseconds (/ (sb-thread:with-mutex (*lock*) *processor-time*)
+			     input-count))))
   (format t "        ~{~(~a~) ~d~^, ~}, commits ~d~%"
 	  (loop for name in *counted-functions*
 		collect name
@@ -74,7 +96,7 @@
 			   collect (let ((start (microseconds)))
 				     (funcall input i)
 				     (time-to-commit start)))))
-  (print-counts))
+  (print-counts count))
 
 (defun measure-burst (title input count interval)
   (sleep 1/2)
@@ -89,7 +111,7 @@
     (format t "~&    ~a, ~d in ~,2f s: last commit ~,2f ms after the last one~%"
 	    title count (/ (- last start) 1000000)
 	    (milliseconds (- (last-commit) last))))
-  (print-counts))
+  (print-counts count))
 
 ;;; Return a list of the number, the name, and the number of times that it
 ;;; waited, for each thread of this process.
@@ -134,7 +156,7 @@
 ;;; The cases.  A case is called in the thread of the event loop.  It returns
 ;;; a function that measures.
 
-(defun loop-with-buttons (count)
+(defun loop-with-buttons (count &key motions-only-p)
   (lambda (show port root entry width height)
     (let ((buttons (buttons (or count (length (buttons-in-a-window width height))))))
       (funcall show (on-white (flow-of buttons)))
@@ -147,12 +169,33 @@
 	       (clim3-framebuffer:request-window-size
 		port entry (- width (* 8 (1+ (mod i 20)))) height)))
 	(lambda ()
-	  (measure-latency "one motion" (lambda (i) (move i 0)) 120)
+	  (measure-latency "one motion" (lambda (i) (move i 0)) 300)
 	  (measure-burst "motions" (lambda (i) (move (floor i 8) (mod i 8)))
 			 2000 1000)
-	  (measure-latency "one resize" #'resize 40)
-	  (measure-burst "resizes" #'resize 60 8000)
-	  (measure-idleness))))))
+	  (unless motions-only-p
+	    (measure-latency "one resize" #'resize 40)
+	    (measure-burst "resizes" #'resize 60 8000)
+	    (measure-idleness)))))))
+
+(defun loop-with-a-slider (show port root entry width height)
+  (let ((slider (clim3-gadgets:slider :min 0 :max 1 :value 0)))
+    (funcall show (on-white
+		   (clim3:vbox (list (clim3:brick 1000 40 slider)
+				     (flow-of (buttons-in-a-window
+					       width (- height 80)))))))
+    (clim3-framebuffer:update-entry entry)
+    (flet ((point (kind i)
+	     (multiple-value-bind (hpos vpos) (position-in-window slider)
+	       (clim3-sdl::inject-event root port kind
+					:hpos (+ hpos -490 (* 8 (mod i 100)))
+					:vpos vpos))))
+      (lambda ()
+	(point :motion 0)
+	(point :button-press 0)
+	(sleep 1/5)
+	(measure-latency "one drag" (lambda (i) (point :motion (1+ i))) 300)
+	(measure-burst "drags" (lambda (i) (point :motion i)) 2000 1000)
+	(point :button-release 0)))))
 
 (defun loop-with-an-editor (show port root entry width height)
   (typing-in-a-long-text show entry width height)
@@ -167,6 +210,8 @@
 (defparameter *loop-cases*
   `(("loop-buttons" ,(loop-with-buttons nil))
     ("loop-40-buttons" ,(loop-with-buttons 40))
+    ("loop-motions" ,(loop-with-buttons nil :motions-only-p t))
+    ("loop-slider" loop-with-a-slider)
     ("loop-editor" loop-with-an-editor)))
 
 (watch-the-loop)

@@ -48,7 +48,7 @@
 (load (merge-pathnames "measure-cases.lisp" *load-truename*))
 
 (when (equal (uiop:getenv "CLIM3_MEASURE_STAGE") "list")
-  (format t "~&~{~a~%~}loop-buttons~%loop-40-buttons~%loop-editor~%"
+  (format t "~&~{~a~%~}loop-buttons~%loop-40-buttons~%loop-motions~%loop-slider~%loop-editor~%"
 	  (mapcar #'first *cases*))
   (uiop:quit 0))
 
