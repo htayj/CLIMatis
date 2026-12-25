@@ -2145,3 +2145,11 @@
   (lambda (zone)
     (and (clim3-gadgets:enabled-p zone)
          (every #'clim3-gadgets::available-p (clim3-gadgets::actions zone)))))
+
+(define-planted-defect modal.disconnect-checks-only-bottom-layer
+    (:suite :clim3.properties.modal
+     :method (clim3-ext:note-disconnected (clim3:window t)))
+  (lambda (zone port)
+    (let ((layer (first (last (clim3-ext:layers zone)))))
+      (when (typep layer 'clim3-gadgets::transient-layer)
+        (clim3-gadgets::dismiss-later layer port)))))

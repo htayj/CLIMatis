@@ -320,3 +320,38 @@
             (dolist (pane (list unconnected elsewhere new))
               (holds (equal (shown-text pane) expected)))))
         (clim3:disconnect window port)))))
+
+(defproperty modal.disconnect-dismisses-transient-above-other-layers
+    ((below-count (gen-integer-in 0 3))
+     (above-count (gen-integer-in 0 2))
+     (nested-p (gen-boolean)))
+    (:suite :clim3.properties.modal)
+  (let* ((root (clim3:window (clim3:brick 100 100)))
+         (below (loop repeat below-count collect (make-instance 'clim3-ext:layer)))
+         (above (loop repeat above-count collect (make-instance 'clim3-ext:layer)))
+         (answered :still-open))
+    (with-window (entry root 200 150)
+      (let ((port (clim3-framebuffer:port entry)))
+        (dolist (layer below)
+          (clim3-ext:add-layer root layer))
+        (setf answered
+              (clim3:with-modal-zone
+                  ((clim3:brick 40 20) :window root)
+                (flet ((disconnect-now ()
+                         (dolist (layer above)
+                           (clim3-ext:add-layer root layer))
+                         (clim3:disconnect root port)
+                         (handle-posted-events port)
+                         :not-dismissed))
+                  (if nested-p
+                      (clim3:with-modal-zone
+                          ((clim3:brick 30 20) :window root)
+                        (disconnect-now))
+                      (disconnect-now)))))
+        (holds (null answered))
+        (holds (not (some (lambda (layer)
+                            (typep layer 'clim3-gadgets::transient-layer))
+                          (clim3-ext:layers root))))
+        (dolist (layer (append above below))
+          (when (eq (clim3-ext:parent layer) root)
+            (clim3-ext:remove-layer root layer)))))))

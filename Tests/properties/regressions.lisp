@@ -1957,3 +1957,6 @@
 
 (define-regression menus.disabled-menu-bar-is-dimmed-and-inert.vertical-disabled-command
   menus.disabled-menu-bar-is-dimmed-and-inert :vertical t t :down)
+
+(define-regression modal.disconnect-dismisses-transient-above-other-layers.below-and-nested
+  modal.disconnect-dismisses-transient-above-other-layers 1 1 t)
