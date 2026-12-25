@@ -65,6 +65,9 @@
 	       (translate translator gem
 			  (clim3:presentation-label presentation) context)
 	     (with-output-to-string (stream)
+	       ;; A command says what it does.
+	       (unless (typep label 'clim3:command-type)
+		 (write-string "Use " stream))
 	       (document-object object label stream)))))))
 
 ;;; Return a list with an element (NAME TRANSLATOR . CONTEXT) for each

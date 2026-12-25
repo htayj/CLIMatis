@@ -167,7 +167,7 @@
 					    (find-person demo "Vera")
 					    'clim3-demo-presentations::person)))))))
        ,(check-highlighted :department "Workshop")
-       ,(check-text "Left button: Workshop")
+       ,(check-text "Left button: Use Workshop")
        (:snapshot "innermost-request")
        (:press 1)
        (:release 1)
