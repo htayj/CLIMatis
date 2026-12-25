@@ -102,8 +102,10 @@ Give the pointer a shape while it is in the window with the root zone
 
 \Defgeneric {clim3-ext:system-clipboard-text} {port selection}
 
-Return the text that the display server has for \code{selection}, or
-\code{nil}.  Backends also supply a method on the \code{setf} function.
+\Defgeneric {(setf clim3-ext:system-clipboard-text)} {text port selection}
+
+Return or set the text that the display server has for \code{selection},
+or \code{nil}.
 
 \Defgeneric {clim3-ext:refresh-pointer} {port}
 
@@ -112,9 +114,11 @@ Determine again which zones the pointer is in, updating \code{enter},
 
 \Defgeneric {clim3-ext:focused-zone} {port root}
 
-Return the zone that has keyboard focus in the window with root zone
-\code{root}, or \code{nil}.  This generic function can be used with
-\code{setf} (accepting \code{nil} to clear focus).
+\Defgeneric {(setf clim3-ext:focused-zone)} {zone port root}
+
+Return or set the zone that has keyboard focus in the window with root
+zone \code{root}, or \code{nil}.  Setting it to \code{nil} clears the
+focus.
 
 \Defgeneric {clim3-ext:destroyed-p} {port}
 
@@ -164,7 +168,7 @@ Return a list of the buttons that are down in the window with the root zone
 \Defun {clim3-ext:register-display-server} {name priority available-p}
 
 Make the backend that is designated by the keyword symbol \code{name}
-known to \code{make-port}.\mfigDisplayServerSelect{}  The argument
+known to \code{make-port}.\mfigDisplayServerSelect[-2.5cm]{}  The argument
 \code{available-p} is a function without parameters that returns
 \emph{true} if a port of that kind can currently be made.  Unless the
 environment variable \texttt{CLIM3\_DISPLAY\_SERVER} is set
