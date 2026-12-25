@@ -1,0 +1,192 @@
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; The event loop in a thread of its own, with input that comes from SDL.
+
+(defvar *lock* (sb-thread:make-mutex))
+
+;;; The times at which a buffer was handed over, newest first.
+(defvar *commits* '())
+
+(defvar *calls* (make-hash-table :synchronized t))
+
+(defparameter *counted-functions*
+  '(clim3-framebuffer::update-entry-once clim3-framebuffer::repaint-entry
+    clim3:process-events clim3-framebuffer::dispatch-event))
+
+(defun watch-the-loop ()
+  (sb-ext:without-package-locks
+    (sb-int:encapsulate 'clim3-sdl::hand-over 'measure
+			(lambda (function output buffer)
+			  (multiple-value-prog1 (funcall function output buffer)
+			    (unless (null buffer)
+			      (let ((time (microseconds)))
+				(sb-thread:with-mutex (*lock*)
+				  (push time *commits*)))))))
+    (dolist (name *counted-functions*)
+      (let ((name name))
+	(sb-int:encapsulate name 'count
+			    (lambda (function &rest arguments)
+			      (sb-ext:with-locked-hash-table (*calls*)
+				(incf (gethash name *calls* 0)))
+			      (apply function arguments)))))))
+
+(defun forget-counts ()
+  (clrhash *calls*)
+  (sb-thread:with-mutex (*lock*)
+    (setf *commits* '())))
+
+(defun print-counts ()
+  (format t "        ~{~(~a~) ~d~^, ~}, commits ~d~%"
+	  (loop for name in *counted-functions*
+		collect name
+		collect (gethash name *calls* 0))
+	  (length *commits*))
+  (finish-output))
+
+(defun last-commit ()
+  (sb-thread:with-mutex (*lock*)
+    (or (first *commits*) 0)))
+
+;;; Return the time from START to the next commit, or NIL if there is none.
+(defun time-to-commit (start)
+  (loop until (> (last-commit) start)
+	do (when (> (- (microseconds) start) 2000000)
+	     (return nil))
+	   (sleep 1/4000)
+	finally (return (- (last-commit) start))))
+
+(defun print-latencies (title latencies)
+  (let ((times (remove nil latencies)))
+    (format t "~&    ~a: p50 ~,2f, p99 ~,2f, worst ~,2f ms, ~d inputs, ~d without a commit~%"
+	    title
+	    (milliseconds (median times))
+	    (milliseconds (quantile 99/100 times))
+	    (milliseconds (reduce #'max times))
+	    (length latencies) (count nil latencies))))
+
+;;; Call INPUT with 0, 1, and so on, with some time in between.
+(defun measure-latency (title input count)
+  (forget-counts)
+  (let ((state (sb-ext:seed-random-state 1)))
+    (print-latencies title
+		     (loop for i below count
+			   do (sleep (+ 3/100 (random 0.03 state)))
+			   collect (let ((start (microseconds)))
+				     (funcall input i)
+				     (time-to-commit start)))))
+  (print-counts))
+
+(defun measure-burst (title input count interval)
+  (sleep 1/2)
+  (forget-counts)
+  (let ((start (microseconds))
+	(last 0))
+    (dotimes (i count)
+      (funcall input i)
+      (setf last (microseconds))
+      (loop while (< (microseconds) (+ start (* (1+ i) interval)))))
+    (sleep 3/2)
+    (format t "~&    ~a, ~d in ~,2f s: last commit ~,2f ms after the last one~%"
+	    title count (/ (- last start) 1000000)
+	    (milliseconds (- (last-commit) last))))
+  (print-counts))
+
+;;; Return a list of the number, the name, and the number of times that it
+;;; waited, for each thread of this process.
+(defun thread-switches ()
+  (loop for directory in (directory "/proc/self/task/*/")
+	for lines = (ignore-errors
+		     (uiop:read-file-lines (merge-pathnames "status" directory)))
+	unless (null lines)
+	  collect (flet ((field (name)
+			   (string-trim '(#\Space #\Tab)
+					(subseq (find name lines
+						      :test #'uiop:string-prefix-p)
+						(1+ (length name))))))
+		    (list (first (last (pathname-directory directory)))
+			  (field "Name")
+			  (parse-integer (field "voluntary_ctxt_switches"))))))
+
+(defun measure-idleness ()
+  (sleep 1)
+  (forget-counts)
+  (let ((before (thread-switches)))
+    (sleep 10)
+    (format t "~&    idle for 10 s: wakeups~{ ~a ~d~^,~}~%"
+	    (loop for (id name count) in (thread-switches)
+		  for old = (third (assoc id before :test #'equal))
+		  unless (or (null old) (= old count))
+		    append (list name (- count old)))))
+  (print-counts))
+
+(defun position-in-window (zone)
+  (let ((hpos (/ (clim3:width zone) 2))
+	(vpos (/ (clim3:height zone) 2)))
+    (loop for parent = (clim3-ext:parent zone)
+	  while (clim3:zone-p parent)
+	  do (incf hpos (clim3:hpos zone))
+	     (incf vpos (clim3:vpos zone))
+	     (setf zone parent))
+    (values hpos vpos)))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; The cases.  A case is called in the thread of the event loop.  It returns
+;;; a function that measures.
+
+(defun loop-with-buttons (count)
+  (lambda (show port root entry width height)
+    (let ((buttons (buttons (or count (length (buttons-in-a-window width height))))))
+      (funcall show (on-white (flow-of buttons)))
+      (flet ((move (i offset)
+	       (multiple-value-bind (hpos vpos)
+		   (position-in-window (elt buttons (mod (* i 7) (length buttons))))
+		 (clim3-sdl::inject-event root port :motion
+					  :hpos (+ hpos offset) :vpos vpos)))
+	     (resize (i)
+	       (clim3-framebuffer:request-window-size
+		port entry (- width (* 8 (1+ (mod i 20)))) height)))
+	(lambda ()
+	  (measure-latency "one motion" (lambda (i) (move i 0)) 120)
+	  (measure-burst "motions" (lambda (i) (move (floor i 8) (mod i 8)))
+			 2000 1000)
+	  (measure-latency "one resize" #'resize 40)
+	  (measure-burst "resizes" #'resize 60 8000)
+	  (measure-idleness))))))
+
+(defun loop-with-an-editor (show port root entry width height)
+  (typing-in-a-long-text show entry width height)
+  (lambda ()
+    (measure-latency "one character"
+		     (lambda (i)
+		       (declare (ignore i))
+		       (clim3-sdl::inject-event root port :text :text "x"))
+		     120)
+    (measure-idleness)))
+
+(defparameter *loop-cases*
+  `(("loop-buttons" ,(loop-with-buttons nil))
+    ("loop-40-buttons" ,(loop-with-buttons 40))
+    ("loop-editor" loop-with-an-editor)))
+
+(watch-the-loop)
+
+(defun measure-loop (name function width height)
+  (call-with-window
+   (lambda (port root entry)
+     (format t "~&~a, ~d frames a second, load ~a~%" name *rate* (load-average))
+     (let ((report (funcall function
+			    (lambda (zone)
+			      (setf (clim3:children root) zone)
+			      (clim3-framebuffer:update-entry entry))
+			    port root entry width height))
+	   (thread (sb-thread:make-thread
+		    (lambda ()
+		      (let ((clim3:*port* port))
+			(clim3:event-loop port)))
+		    :name "event loop")))
+       (sleep 1)
+       (funcall report)
+       (clim3:destroy-port port)
+       (sb-thread:join-thread thread :default nil :timeout 5)))
+   width height 1))
