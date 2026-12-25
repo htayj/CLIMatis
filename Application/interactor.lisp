@@ -22,7 +22,7 @@
    ;; The session for the innermost request, or NIL.
    (%session :initform nil :accessor session)
    ;; True if the next field gets the focus because the last one had it.
-   (%keeps-focus-p :initform nil :accessor keeps-focus-p)
+   (%keeps-focus-p :initarg :focused-p :accessor keeps-focus-p)
    (%prompt-wrap :initform (clim3:wrap) :reader prompt-wrap)
    (%field-wrap :initform (clim3:wrap) :reader field-wrap)
    (%status-wrap :initform (clim3:wrap) :reader status-wrap)
@@ -100,6 +100,11 @@
 (defun line-of-text (string)
   (clim3:hscroll (clim3:left (clim3-gadgets:text string))))
 
+;;; What the last line shows has the same margin as a name that can be
+;;; clicked on.
+(defun status-line (zone)
+  (clim3:hscroll (clim3:left (clim3:border 3 zone))))
+
 (defun show-prompt (pane)
   (let ((session (session pane)))
     (setf (clim3:child (prompt-wrap pane))
@@ -143,11 +148,10 @@
 			     (format nil "and ~d more" (length rest))))))))))))
 
 (defun error-zone (message)
-  (clim3:hscroll
-   (clim3:left
-    (clim3-text:text message
-		     (clim3-gadgets:gadget-text-style clim3-gadgets:*theme*)
-		     (clim3-gadgets:error-color clim3-gadgets:*theme*)))))
+  (status-line
+   (clim3-text:text message
+		    (clim3-gadgets:gadget-text-style clim3-gadgets:*theme*)
+		    (clim3-gadgets:error-color clim3-gadgets:*theme*))))
 
 ;;; STATUS is a list of one of the following keywords and its argument:
 ;;; :ERROR and a message, :CANDIDATES and a list of candidates, or :HINT and
@@ -159,7 +163,7 @@
 	  (ecase kind
 	    (:error (error-zone argument))
 	    (:candidates (candidates-zone argument))
-	    (:hint (line-of-text argument))))))
+	    (:hint (status-line (clim3-gadgets:text argument)))))))
 
 (defun show-session (pane session &optional (status '(:hint "")))
   (setf (session pane) session)
@@ -170,23 +174,28 @@
 	    (clim3-gadgets:text-field :columns (columns pane) :enabled-p nil)
 	    (field session))))
 
-(defparameter *interactor-line-height* 22)
+(defparameter *prompt-height* 22)
+
+(defparameter *status-height* 28)
 
 (defmethod initialize-instance :after ((pane clim3:interactor-pane) &key)
   (setf (clim3:child pane)
 	(clim3:vbox*
-	 (clim3:vbrick *interactor-line-height* (prompt-wrap pane))
+	 (clim3:vbrick *prompt-height* (prompt-wrap pane))
 	 (field-wrap pane)
-	 (clim3:vbrick *interactor-line-height* (status-wrap pane))))
+	 (clim3:vbrick *status-height* (status-wrap pane))))
   (show-session pane nil))
 
 ;;; Return a pane.  COMMAND-PROMPT is the prompt for a command, and COLUMNS
-;;; is the natural width of the field in characters.
-(defun clim3:interactor-pane (&key (command-prompt "Command") (columns 40))
+;;; is the natural width of the field in characters.  If FOCUSED-P is true,
+;;; the first field gets the focus, whatever it is for.
+(defun clim3:interactor-pane
+    (&key (command-prompt "Command") (columns 40) focused-p)
   (check-type command-prompt string)
   (check-type columns (integer 1))
   (let ((pane (make-instance 'clim3:interactor-pane
-		:command-prompt command-prompt :columns columns)))
+		:command-prompt command-prompt :columns columns
+		:focused-p focused-p)))
     (setf (gethash pane *interactors*) t)
     pane))
 
