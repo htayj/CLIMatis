@@ -5,7 +5,13 @@
 	  (type-description type)
 	  (if (null default)
 	      nil
-	      (clim3:present-to-string (first default) type view))))
+	      (let ((object (first default)))
+		(clim3:present-to-string
+		 object
+		 (if (clim3:ptypep object type)
+		     type
+		     (clim3:ptype-of object))
+		 view)))))
 
 ;;; Ask the user for a member of TYPE for which PREDICATE returns true,
 ;;; and wait until there is one.  Return the object and its label.  The

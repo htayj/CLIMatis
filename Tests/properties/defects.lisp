@@ -2153,3 +2153,13 @@
     (let ((layer (first (last (clim3-ext:layers zone)))))
       (when (typep layer 'clim3-gadgets::transient-layer)
         (clim3-gadgets::dismiss-later layer port)))))
+
+(define-planted-defect input-contexts.default-prompt-uses-requested-type
+    (:suite :clim3.properties.input-contexts
+     :function clim3-presentation::default-prompt)
+  (lambda (type default view)
+    (format nil "Choose ~a~@[ [~a]~]"
+            (clim3-presentation::type-description type)
+            (if (null default)
+                nil
+                (clim3:present-to-string (first default) type view)))))

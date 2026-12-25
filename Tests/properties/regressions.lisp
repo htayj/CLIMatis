@@ -1960,3 +1960,9 @@
 
 (define-regression modal.disconnect-dismisses-transient-above-other-layers.below-and-nested
   modal.disconnect-dismisses-transient-above-other-layers 1 1 t)
+
+(define-regression input-contexts.accept-default-outside-type.string-nil
+  input-contexts.accept-default-outside-type string nil)
+
+(define-regression input-contexts.accept-default-outside-type.sequence-keyword
+  input-contexts.accept-default-outside-type sequence :none)
