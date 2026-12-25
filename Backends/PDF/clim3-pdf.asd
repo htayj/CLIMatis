@@ -13,6 +13,7 @@
    (:file "port")
    (:file "images")
    (:file "drawn-fonts")
+   (:file "subset")
    (:file "fonts")
    (:file "paint")
    (:file "pages")))

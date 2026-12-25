@@ -179,9 +179,9 @@ instance of the default theme.
 
 \subsection{Raise}
 
-The \code{raise} zone makes a band of pixels in the upper and left
+The \code{raise} zone makes a band along the upper and left
 edges of the zone \emph{lighter} \seesec{sec-zones-graphic-lighten} and
-a band of pixels in the lower and right edges \emph{darker}\mfigRaiseSink{}
+a band along the lower and right edges \emph{darker}\mfigRaiseSink{}
 \seesec{sec-zones-graphic-darken}, so that the zone appears to stick
 out.  The thickness and the opacity of the bands are taken from the
 current theme when the zone is painted.
@@ -195,9 +195,9 @@ directions.
 
 \subsection{Sink}
 
-The \code{sink} zone makes a band of pixels in the lower and right
+The \code{sink} zone makes a band along the lower and right
 edges of the zone \emph{lighter} \seesec{sec-zones-graphic-lighten} and
-a band of pixels in the upper and left edges \emph{darker}
+a band along the upper and left edges \emph{darker}
 \seesec{sec-zones-graphic-darken}, so that the zone appears to be
 pushed in.  The thickness and the opacity of the bands are taken from
 the current theme when the zone is painted.
@@ -316,7 +316,7 @@ An action gadget performs an action in one of the forms described in
 \subsection{Button}
 
 A \code{button} is an action gadget that looks like a raised area
-with a label in the middle.\mfigButtonButcon[-7cm]{}  The label can be any zone.
+with a label in the middle.\mfigButtonButcon[-1cm]{}  The label can be any zone.
 The pointed button is highlighted.  A \code{:select} press arms a
 sensitive button.  Releasing inside it while still active performs
 the action.  Losing capture
@@ -441,6 +441,28 @@ Up, Down, Page Up, Page Down, Home and End select and show a row.
 In multiple-selection mode, Shift extends the range and Space toggles
 the current row.
 
+\subsection{Option pane}
+
+\Defclass {clim3-gadgets:option-pane}
+
+\Defun {clim3-gadgets:option-pane} {items \key value \newline
+  (label \#'princ-to-string) (test \#'eql) on-change (enabled-p t)}
+
+Create a \code{choice} of one item, with the arguments of a radio box
+except for the orientation.\mfigOptionPane{}  The pane shows only the
+selected label, or none if there is no selection.  It reserves room for
+the largest label.
+
+\code{:select}, Space, Return, Up or Down opens a menu, preferably below
+the pane.  The selected item is highlighted and scrolled into view.
+Operate the menu as for \code{menu-choose}.  When it closes, focus
+returns to the pane.  Only then does the choice change the value, and
+only if the pane is still active.
+
+Removing the pane from its window or changing the items dismisses the
+menu without a choice.  If the new items match the old ones in order
+according to \code{test}, the menu stays open with its original labels.
+
 \subsection{Slider}
 
 \Defclass {clim3-gadgets:slider}
@@ -511,7 +533,7 @@ The edit table that maps keystrokes to edit commands.
 \Definitarg {:wrong-range}
 
 A \code{cons} of the indices of the start and the end of a part of the value
-that is wrong, or \code{nil}.\mfigDemoFields{}  The part is underlined, and the frame has the
+that is wrong, or \code{nil}.\mfigDemoFields[-2cm]{}  The part is underlined, and the frame has the
 error color.  If the part is empty, a short line shows where something is
 missing.
 
@@ -598,12 +620,13 @@ zones.
 \Defclass {clim3-gadgets:text-editor}
 
 \Defun {clim3-gadgets:text-editor} {\key (value "") prompt (columns 40)
-  (rows 10) \newline (editable-p t) (enabled-p t) text-style wrong-range
+  (rows 10) \newline wrap-p (editable-p t) (enabled-p t) text-style wrong-range
   \newline (edit-table *text-editor-table*) on-change
   \newline on-selection-change}
 
 A text editor shows several lines in a scroller.  Its natural size is that of
-\code{rows} lines of \code{columns} characters.  Lines are not divided.  When
+\code{rows} lines of \code{columns} characters.  By default each line
+occupies one row.  When
 the user operates the editor, the view moves so that the caret is visible.  A
 caret that moves vertically returns to the horizontal position that it had at
 first.
@@ -625,6 +648,41 @@ following commands.
 
 Edit commands that move the caret and the view by a page.  Outside an editor
 they signal the edit event \code{:not-handled}.
+
+\subsection{Wrapping long lines}
+
+\Definitarg {:wrap-p}
+
+\Defgeneric {clim3-gadgets:wrap-p} {text-editor}
+
+\Defgeneric {(setf clim3-gadgets:wrap-p)} {wrap-p text-editor}
+
+If true, continue long lines on subsequent rows and omit the horizontal
+scrollbar.  The default is false.  Row breaks are not part of the value.
+Changing this option preserves the text, selection and undo history.
+
+End a row after the spaces following the last word that fits.  These
+spaces need not fit.  Breaks are also possible beside ideographs, kana
+and their punctuation, subject to restrictions on characters that can
+start or end a row.  Split an overlong word between characters, never
+before a combining character.
+
+\code{next-line} and \code{previous-line} move by rows.  Page motions
+also count rows.  \code{beginning-of-line} and \code{end-of-line} move
+to the corresponding end of the row.  If already there, they move to
+that end of the line.  Other commands, including \code{kill-line}, and
+triple clicks still operate on lines.
+
+Two adjacent rows of a line share a caret position.  The caret appears
+at the end of the first row when \code{end-of-line}, vertical motion or
+a click places it there.  Otherwise it appears at the start of the next
+row.  On resizing, the editor tries to retain the top row and keep a
+visible caret in view.
+
+At a fixed width the editor uses cached subtree heights to locate a row
+without scanning all the lines.  A change of width requires rewrapping
+the text.  An edit also constructs the new value, taking time proportional
+to the length of the text whether or not lines wrap.
 
 \subsection{Selecting}
 

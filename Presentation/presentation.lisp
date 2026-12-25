@@ -35,14 +35,26 @@
 
 ;;; Return true if some translator is applicable.
 (defun handle-gesture (presentation event)
-  (let ((best (first (clim3:applicable-translators
-		      presentation clim3-ext:*input-context* event))))
-    (cond ((null best)
+  (let ((applicable (clim3:applicable-translators
+		     presentation clim3-ext:*input-context* event)))
+    (cond ((null applicable)
 	   nil)
+	  ((some #'drag-p applicable)
+	   (prepare-drag presentation event)
+	   t)
 	  (t
-	   (clim3:call-translator (car best) presentation (cdr best)
-				  (event-gesture event (car best)))
+	   (perform-best applicable presentation event)
 	   t))))
+
+(defun drag-p (entry)
+  (typep (car entry) 'clim3:drag-translator))
+
+;;; APPLICABLE is as the value of APPLICABLE-TRANSLATORS.
+(defun perform-best (applicable presentation event)
+  (unless (null applicable)
+    (destructuring-bind (translator . context) (first applicable)
+      (clim3:call-translator translator presentation context
+			     (event-gesture event translator)))))
 
 (defun event-gesture (event translator)
   (let ((name (clim3:translator-gesture translator)))

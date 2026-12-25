@@ -175,4 +175,13 @@ Control-Z takes back what you did, and with the shift key it is done again.")
       (clim3:vbrick 8)
       (editor demo)
       (clim3:vbrick 4)
+      (clim3:vbrick
+       26
+       (clim3:left
+	(clim3-gadgets:toggle
+	 "Wrap long lines"
+	 :on-change (lambda (toggle wrap-p)
+		      (declare (ignore toggle))
+		      (setf (clim3-gadgets:wrap-p (editor demo)) wrap-p)))))
+      (clim3:vbrick 4)
       (line-of-text (size-message demo)))))))

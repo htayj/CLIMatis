@@ -44,6 +44,9 @@
    ;; A CONS of the text that is being composed and the column of the caret
    ;; in it, which can be NIL.  If there is no such text, NIL.
    (%composition :initform nil :accessor composition)
+   ;; NIL, or a position between two rows of a line.  A caret there is at
+   ;; the end of the first row, and not at the start of the second one.
+   (%row-end-position :initform nil :accessor row-end-position)
    ;; This alternates while the caret blinks.
    (%caret-on-p :initform t :accessor caret-on-p)
    (%blink-timer :initform nil :accessor blink-timer)
@@ -86,8 +89,20 @@
 
 ;;; Return the position in the buffer of the caret that is closest to the
 ;;; position HPOS, VPOS, which is relative to the text zone, and as a
-;;; second value the position of the character that is there.
+;;; second value the position of the character that is there.  The third
+;;; value is true if the caret is at the end of a row that the line continues
+;;; after.
 (defgeneric position-at (control hpos vpos))
+
+;;; Return the distance from the top of the text zone to that of LINE.
+(defgeneric line-top (control line))
+
+(defmethod line-top ((control text-control) line)
+  (declare (ignore line))
+  0)
+
+(defmethod wraps-p ((control text-control))
+  nil)
 
 ;;; Return the characters to display instead of CHARS, which are those of
 ;;; an edit line or a part of them.
@@ -176,6 +191,7 @@
 	  (move-caret control (limit-position buffer old-position))))
       (clim3-edit:end-command-sequence buffer)
       (setf (selection-kind control) nil)
+      (setf (row-end-position control) nil)
       (sync-lines control)))
   new-value)
 
@@ -330,6 +346,19 @@
 				(subseq chars column)))
 		  (+ column (or cursor (length text))))))))
 
+(defmethod line-string ((control text-control) line)
+  (cond ((prompting-p control)
+	 (prompt control))
+	((null (composition control))
+	 (displayed-chars control (chars line)))
+	(t
+	 (values (line-display control line (line-number control line))))))
+
+;;; Return true if a caret at POSITION would be at the end of a row.
+(defun at-row-end-p (control position)
+  (and (null (composition control))
+       (equal position (row-end-position control))))
+
 (defmethod line-look ((control text-control) line)
   (let* ((buffer (buffer control))
 	 (number (line-number control line))
@@ -381,7 +410,10 @@
 			   (or (null composition)
 			       (not (null (cdr composition)))))
 		      caret
-		      nil)))))))
+		      nil)
+	   :caret-at-row-end-p (and (not (null caret))
+				    (at-row-end-p
+				     control (caret-position control)))))))))
 
 ;;; Return the position and the size of the caret relative to its line, or
 ;;; to where the caret would be.
@@ -389,11 +421,24 @@
   (let* ((number (car (caret-position control)))
 	 (line (find-line control number)))
     (multiple-value-bind (chars column) (line-display control line number)
-      (values (- (column-position line chars column) (offset line))
-	      0
-	      *caret-width*
-	      (line-height (clim3-ext:client line)
-			   (control-text-style control))))))
+      (caret-area-in-line control line chars column
+			  (at-row-end-p control (caret-position control))))))
+
+;;; Return the width that decides where the rows of LINE end, or NIL.
+(defun wrapping-width (control)
+  (if (wraps-p control)
+      (clim3:width (view-zone control))
+      nil))
+
+(defun caret-area-in-line (control line chars column at-row-end-p)
+  (let* ((rows (wrapped-rows line chars (wrapping-width control)))
+	 (row (row-of-column rows column at-row-end-p))
+	 (height (line-height (clim3-ext:client line)
+			      (control-text-style control))))
+    (values (- (row-hpos line rows row column) (offset line))
+	    (* row height)
+	    *caret-width*
+	    height)))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -494,6 +539,10 @@
 ;;; See VALUE-CHANGED.
 (defgeneric activated (control value))
 
+;;; The function that OPERATE calls can set this to what ROW-END-POSITION
+;;; will be.
+(defvar *new-row-end-position*)
+
 ;;; Call FUNCTION, which does something to the buffer on behalf of the
 ;;; user, and update everything else before the client is told.  The view
 ;;; then shows SHOWN-POSITION, or the caret if that is NIL.  If
@@ -502,6 +551,7 @@
 ;;; signaled the event :NOT-HANDLED.
 (defun operate (control function &key undo-p shown-position)
   (let ((buffer (buffer control))
+	(*new-row-end-position* nil)
 	(selection-before (selection-state control))
 	(activated-p nil)
 	(refused-p nil)
@@ -520,6 +570,7 @@
 		  (clim3-edit:with-edit-step (buffer)
 		    (funcall function))))
 	      control))
+	(setf (row-end-position control) *new-row-end-position*)
 	(setf changed-p (sync-lines control))))
     (reveal-caret control shown-position)
     (restart-blinking control)
@@ -733,6 +784,7 @@
 			(clim3:buffer-object object label))))))))
     (clim3-edit:end-command-sequence buffer)
     (setf (selection-kind control) nil)
+    (setf (row-end-position control) nil)
     (sync-lines control)
     (setf (known-value control) (value control))
     (reveal-caret control))
@@ -850,7 +902,9 @@
 	(multiple-value-bind (view-hpos view-vpos)
 	    (zone-distance view control)
 	  (let ((vpos (+ vpos text-vpos
-			 (* height (car (caret-position control))))))
+			 (line-top control
+				   (find-line control
+					      (car (caret-position control)))))))
 	    (values (+ view-hpos
 		       (max 0 (min (+ hpos text-hpos) (clim3:width view))))
 		    (+ view-vpos
@@ -976,7 +1030,8 @@
 ;;; Select everything from the anchor to a position.  The view shows that
 ;;; position, and not the end of the word or the line.  If it did, then the
 ;;; text would move under the pointer, and the next motion would select more.
-(defun select-to (control caret-position char-position)
+(defun select-to (control caret-position char-position
+		  &optional at-row-end-p)
   (multiple-value-bind (anchor-start anchor-end unit) (anchor-bounds control)
     (multiple-value-bind (start end)
 	(unit-bounds control unit caret-position char-position)
@@ -990,6 +1045,8 @@
 			(put-caret control (if (before-p end anchor-end)
 					       anchor-end
 					       end))))
+		 (when at-row-end-p
+		   (setf *new-row-end-position* caret-position))
 		 (setf (selection-kind control) :extended))
 	       :shown-position caret-position))))
 
@@ -1036,7 +1093,7 @@
 				 :tag :drag :repeat *drag-scroll-time*))))))
 
 ;;; The farther away the pointer is, the farther the caret moves.  It moves
-;;; by at least one character.
+;;; by at least one character, unless nothing is hidden there.
 (defun scroll-drag (control)
   (let ((before (caret-position control)))
     (drag-selection control)
@@ -1044,6 +1101,7 @@
 	  (after (caret-position control)))
       (when (and (equal before after)
 		 (not (null (anchor control)))
+		 (not (wraps-p control))
 		 (not (zerop horizontal)))
 	(let ((next (cons (car after)
 			  (max 0 (+ (cdr after) horizontal)))))
@@ -1057,7 +1115,7 @@
 
 (defun start-drag (control event)
   (drop-composition control)
-  (multiple-value-bind (caret-position char-position)
+  (multiple-value-bind (caret-position char-position at-row-end-p)
       (multiple-value-call #'position-at control
 	(clim3:event-position event (text-zone control)))
     (let ((unit (case (clim3:event-click-count event)
@@ -1080,7 +1138,7 @@
 	:end (lambda (hpos vpos)
 	       (declare (ignore hpos vpos))
 	       (end-drag control)))
-      (select-to control caret-position char-position))))
+      (select-to control caret-position char-position at-row-end-p))))
 
 (defmethod clim3-ext:accepts-press-p ((control text-control) event)
   (or (and (selecting-gesture-p event) (active-p control))

@@ -35,6 +35,7 @@
 		   :reader patient-fonts)
    (%images :initform (make-hash-table :test #'equal) :reader images)
    (%patterns :initform (make-hash-table :test #'equal) :reader patterns)
+   (%shadings :initform (make-hash-table :test #'equal) :reader shadings)
    (%opacities :initform (make-hash-table :test #'equal) :reader opacities)
    ;; The stream for the operations of the current page, and the matrix
    ;; that maps pixels to points on that page.
@@ -52,6 +53,9 @@
 (defmethod clim3-ext:text-style-font ((port pdf-port) text-style)
   (clim3-fonts:with-patient-fonts ((patient-fonts port))
     (call-next-method)))
+
+(defmethod clim3-ext:paints-pixels-p ((port pdf-port))
+  nil)
 
 (defun emit (port control &rest arguments)
   (format (operations port) "~?~%" control arguments))

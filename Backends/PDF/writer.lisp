@@ -33,8 +33,15 @@
   (apply #'define-object
 	 objects (allocate-object objects) control arguments))
 
+;;; What the zlib format has for no data at all.  Salza2 compresses 32768
+;;; zeros instead.
+(defparameter *compressed-nothing*
+  (coerce #(#x78 #x9c #x03 #x00 #x00 #x00 #x00 #x01) 'octets))
+
 (defun compress (octets)
-  (coerce (salza2:compress-data octets 'salza2:zlib-compressor) 'octets))
+  (if (zerop (length octets))
+      *compressed-nothing*
+      (coerce (salza2:compress-data octets 'salza2:zlib-compressor) 'octets)))
 
 ;;; Add a stream, the data of which are COMPRESSED.  The other arguments
 ;;; give the entries of its dictionary, without the length.

@@ -126,6 +126,45 @@ back."
      (clim3:brick 60 60 (clim3:bboard* (descriptor-figure descriptor (comparable-style style descriptor) filled))))
    8))
 
+;;; Gadgets with shaded edges are paths and gradients on paper.
+
+(defparameter *shaded-zones*
+  '(clim3-gadgets:raise clim3-gadgets:sink
+    clim3-gadgets-default::vbar clim3-gadgets-default::hbar
+    clim3-gadgets-default::vditch clim3-gadgets-default::hditch))
+
+(defun shaded-zone (class width height)
+  (clim3:brick width height (make-instance class)))
+
+(defproperty pdf.shaded-zones-look-the-same
+    ((class (apply #'gen-member *shaded-zones*))
+     (width (gen-integer-in 0 60)) (height (gen-integer-in 0 60))
+     (color (gen-integer-in 0 5)))
+    (:suite :clim3.properties.pdf :cost :window)
+  (check-same-on-paper
+   (lambda ()
+     (let ((background (clim3:opaque (zone-color color))))
+       (setf (clim3:depth background) 100)
+       (clim3:brick 60 60 (clim3:pile*
+                           (clim3:bboard* (shaded-zone class width height))
+                           background))))
+   4))
+
+(defproperty pdf.shaded-zones-are-short
+    ((class (apply #'gen-member *shaded-zones*))
+     (width (gen-integer-in 0 200)) (height (gen-integer-in 0 200))
+     (factor (gen-member 1/2 1 3)))
+    (:suite :clim3.properties.pdf)
+  "The size of a document does not depend on how large they are."
+  (let ((octets (flexi-streams:with-output-to-sequence (stream)
+                  (clim3-pdf:with-document (port stream)
+                    (clim3-pdf:print-page
+                     (clim3:scaled factor
+                                   (clim3:vbox (loop repeat 10
+                                                     collect (shaded-zone class width height))))
+                     port)))))
+    (holds (< (length octets) 5000))))
+
 ;;; A scaled zone is printed as large as the zone itself is when the document has
 ;;; that scale, and the scale of a window makes no difference. That is only exact
 ;;; for shapes: the sizes of text are rounded to units, and hatches and bars are
@@ -611,12 +650,16 @@ paragraph that a hierarchy of the screen contains has the same lines."
                         :mode :some :value '(1 2) :enabled-p enabled-p
                         :label (lambda (number) (format nil "row ~D" number)))
                        "row 3"))
+    (:option-pane (values (clim3-gadgets:option-pane '("one" "two") :value "two"
+                                                     :test #'equal :enabled-p enabled-p)
+                          "two"))
     (:slider (values (clim3-gadgets:slider :label "Print me" :value 1/2
                                            :enabled-p enabled-p)
                      "Print me"))))
 
 (defproperty pdf.gadgets-can-be-printed
-    ((kind (gen-member :button :toggle :radio-box :check-box :list-box :slider))
+    ((kind (gen-member :button :toggle :radio-box :check-box :list-box :option-pane
+                      :slider))
      (width (gen-integer-in 150 250))
      (height (gen-integer-in 120 200)))
     (:suite :clim3.properties.pdf :cost :window)
@@ -629,3 +672,73 @@ paragraph that a hierarchy of the screen contains has the same lines."
                              (clim3-ext:root-zone gadget))))
                (pdf-pixels pathname 1)))))
     (holds (not (equalp (print-gadget t) (print-gadget nil))))))
+
+;;; Only the glyphs that are used are in the document. With the whole file of the font
+;;; instead, every page looks the same and contains the same text.
+
+(defun call-with-whole-fonts (function)
+  (sb-int:encapsulate 'clim3-pdf::subset-font 'whole-font
+                      (lambda (function octets indices &optional number)
+                        (declare (ignore function indices number))
+                        octets))
+  (unwind-protect (funcall function)
+    (sb-int:unencapsulate 'clim3-pdf::subset-font 'whole-font)))
+
+(define-generator gen-latin-text () #'stringp
+  (map (lambda (codes) (map 'string #'code-char codes))
+       (list (frequency (2 (gen-integer-in 33 126))
+                        ;; Many of these are composed of other glyphs.
+                        (3 (gen-integer-in 192 382)))
+             :min-length 1 :max-length 20)))
+
+(defproperty pdf.subsets-of-fonts-look-like-the-fonts
+    ((text (gen-latin-text))
+     (family (gen-member :sans :serif :fixed)) (face (gen-member :roman :bold :italic)))
+    (:suite :clim3.properties.pdf :cost :window)
+  (flet ((result ()
+           (with-pdf (pathname port :paper '(300 40) :margin 0 :scale 1)
+               (clim3-pdf:print-page
+                (clim3-text:text text (clim3:make-text-style family face 14) clim3:+black+) port)
+             (list (pdf-rendering pathname 1) (pdf-text pathname)
+                   (pdf-program "pdffonts" (namestring pathname))))))
+    (destructuring-bind (rendering words fonts) (result)
+      (destructuring-bind (whole-rendering whole-words whole-fonts)
+          (call-with-whole-fonts #'result)
+        (declare (ignore whole-fonts))
+        (holds (equalp rendering whole-rendering))
+        (holds (string= words whole-words))
+        ;; The columns after the encoding say that the font is embedded, that it is a
+        ;; subset, and that its characters are known.
+        (loop for line in (cddr (text-lines fonts))
+              do (when (search "TrueType" line)
+                   (holds (char= #\+ (char line 6)))
+                   (holds (search " yes yes yes " line) "~A" line)))))))
+
+(5am:test (pdf.documents-with-text-are-small :suite :clim3.properties.pdf)
+  (flet ((octets ()
+           (with-pdf (pathname port :paper '(300 40) :margin 0)
+               (clim3-pdf:print-page
+                (clim3-text:text "Some text" (clim3:make-text-style :sans :roman 14)
+                                 clim3:+black+)
+                port)
+             (clim3-pdf::file-octets pathname))))
+    (5am:is (< (length (octets)) 40000))
+    (5am:is (equalp (octets) (octets)))))
+
+;;; The tag before the name tells the subsets apart.
+(5am:test (pdf.subsets-have-different-tags :suite :clim3.properties.pdf)
+  (flet ((names (text)
+           (with-pdf (pathname port :paper '(300 80) :margin 0)
+               (clim3-pdf:print-page
+                (clim3:vbox (loop for face in '(:roman :bold)
+                                  collect (clim3-text:text
+                                           text (clim3:make-text-style :sans face 14)
+                                           clim3:+black+)))
+                port)
+             (loop for line in (cddr (text-lines (pdf-program "pdffonts"
+                                                              (namestring pathname))))
+                   collect (subseq line 0 6)))))
+    (let ((tags (append (names "ab") (names "ac"))))
+      (5am:is (= 4 (length tags)))
+      (5am:is (equal tags (remove-duplicates tags :test #'string=)))
+      (5am:is (equal (names "ab") (names "ab"))))))

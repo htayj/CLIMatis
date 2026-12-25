@@ -33,12 +33,13 @@
     (define-object (objects port) (resources port)
       "<< /ProcSet [/PDF /Text /ImageC /ImageB] /Font << ~{~a~^ ~} >> ~
        /XObject << ~{~a~^ ~} >> /Pattern << ~{~a~^ ~} >> ~
-       /ExtGState << ~{~a~^ ~} >> >>"
+       /Shading << ~{~a~^ ~} >> /ExtGState << ~{~a~^ ~} >> >>"
       (append (entries "F" (fonts port) #'object)
 	      (loop for font in (drawn-fonts port)
 		    collect (format nil "/F~d ~:*~d 0 R" (object font))))
       (entries "I" (images port))
       (entries "P" (patterns port))
+      (entries "S" (shadings port))
       (entries "G" (opacities port)))))
 
 (defun write-document (port title stream)

@@ -44,6 +44,28 @@
 		,(check-report "Days: nothing")
 		(:snapshot "boxes"))))
 
+(test gadgets.option-panes
+  (run-script 'clim3-demo-gadgets:gadgets
+	      `(,(click-text "Normal")
+		(:snapshot "option-pane")
+		,(click-text "Best")
+		,(check-report "Quality: BEST")
+		(:snapshot "option-pane-chosen")
+		;; The pane has kept the focus.
+		(:key #\Space)
+		(:key :up)
+		(:key #\Return)
+		,(check-report "Quality: NORMAL")
+		(:key #\Tab)
+		(:key :down)
+		(:key :end)
+		(:snapshot "option-pane-long")
+		(:key #\Return)
+		,(check-report "Time zone: 14")
+		(:key #\Space)
+		(:key #\Esc)
+		,(check-report "Time zone: 14"))))
+
 (test gadgets.sliders
   (run-script 'clim3-demo-gadgets:gadgets
 	      `(,(drag-bar-event (lambda (demo)

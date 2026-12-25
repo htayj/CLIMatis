@@ -2,6 +2,11 @@
 
 (defparameter clim3-ext:*command-table* nil)
 
+;;; While this is true, a command that is in the command table counts as
+;;; active even if it is not enabled.  This is for showing what could be done
+;;; at some other time.
+(defvar clim3-ext:*disabled-commands-count-p* nil)
+
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
 ;;; Generic functions HIGHLIGHT and UNHIGHLIGHT.

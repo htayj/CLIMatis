@@ -133,7 +133,8 @@
 (defun clim3:active-command-p (command-name)
   (and (typep clim3-ext:*command-table* 'clim3:command-table)
        (clim3:command-name-in-table-p command-name clim3-ext:*command-table*)
-       (or (not (boundp 'clim3:*application*))
+       (or clim3-ext:*disabled-commands-count-p*
+	   (not (boundp 'clim3:*application*))
 	   (clim3:command-enabled-p
 	    clim3:*application*
 	    (clim3:current-view clim3:*application*)

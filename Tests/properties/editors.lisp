@@ -48,37 +48,155 @@
              (2 (tuple :wheel (gen-integer-in -4 4)))
              (1 (tuple :resize (gen-integer-in 60 200) (gen-integer-in 50 200)))))
 
-(defun editor-model-move-vertically (model port count shift-p)
-  "What moving the caret by COUNT lines does."
-  (let* ((text (edit-model-text model))
-         (lines (split-lines text))
-         (selecting (field-model-selecting model)))
-    (destructuring-bind (line . column) (index-position text (edit-model-point model))
-      (when (and shift-p (null selecting))
-        (setf (edit-model-mark model) (edit-model-point model)
-              (field-model-selecting model) :extended))
-      (unless (eq (edit-model-kind model) :vertical)
-        (setf (edit-model-goal model)
-              (aref (line-positions port (nth line lines)) column)))
-      (let ((target (max 0 (min (1- (length lines)) (+ line count)))))
-        (setf (edit-model-kind model) :vertical
-              (edit-model-point model)
-              (position-in-text text target
-                                (nearest-column (line-positions port (nth target lines))
-                                                (edit-model-goal model)))))
-      (unless (or shift-p (eq selecting :mark))
-        (setf (field-model-selecting model) nil)))))
+;;; The rows of a wrapped line. A row is a list of its first column and the one after
+;;; its last one. WIDTH is that of the view, or NIL if nothing is wrapped.
 
-(defun editor-unit (text port x y line-height clicks)
-  "What CLICKS clicks at X, Y, relative to the text, select."
-  (let* ((lines (split-lines text))
-         (number (max 0 (min (1- (length lines)) (floor y line-height))))
-         (line (nth number lines))
-         (start (position-in-text text number 0)))
-    (if (= clicks 3)
-        (list start (min (length text) (+ start (length line) 1)))
-        (mapcar (lambda (column) (+ start column))
-                (field-unit line (line-positions port line) (- x 2) clicks)))))
+(defun reference-break-p (line column)
+  "True if a row can end before COLUMN, which is neither 0 nor the end."
+  (let ((before (char line (1- column)))
+        (after (char line column)))
+    (and (char/= after #\Space)
+         (not (clim3-characters:combining-p after))
+         (or (char= before #\Space)
+             (clim3-characters:break-allowed-p before after)))))
+
+(defun reference-rows (port line width)
+  (if (null width)
+      (list (list 0 (length line)))
+      (let ((positions (line-positions port line))
+            (space (max 0 (- width 6))))
+        (labels ((extent (start end)
+                   ;; Spaces at the end of a row need no space.
+                   (let ((last (position #\Space line :start start :end end
+                                                      :test-not #'char= :from-end t)))
+                     (- (aref positions (if last (1+ last) start))
+                        (aref positions start))))
+                 (fits-p (start end) (<= (extent start end) space))
+                 (combining-p (column)
+                   (clim3-characters:combining-p (char line column)))
+                 (rows-from (start)
+                   (if (or (= start (length line)) (fits-p start (length line)))
+                       (list (list start (length line)))
+                       (let* ((columns (loop for column from (1- (length line)) above start
+                                             collect column))
+                              (end (or (find-if (lambda (column)
+                                                  (and (reference-break-p line column)
+                                                       (fits-p start column)))
+                                                columns)
+                                       (find-if (lambda (column)
+                                                  (and (not (combining-p column))
+                                                       (fits-p start column)))
+                                                columns)
+                                       (position-if-not #'clim3-characters:combining-p line
+                                                        :start (1+ start)))))
+                         (if end
+                             (cons (list start end) (rows-from end))
+                             (list (list start (length line))))))))
+          (rows-from 0)))))
+
+(defun rows-of-text (port text width)
+  "A list of the line, the index where the row starts in TEXT, the first column and
+the column after the last one, for each row."
+  (loop for line in (split-lines text)
+        for start = 0 then (+ start length 1)
+        for length = (length line)
+        append (loop for (from to) in (reference-rows port line width)
+                     collect (list line start from to))))
+
+(defun row-of-index (rows index row-end-p)
+  "The number of the row where a caret at INDEX is."
+  (or (and row-end-p
+           (position-if (lambda (row)
+                          (destructuring-bind (line start from to) row
+                            (declare (ignore from))
+                            (and (< to (length line)) (= index (+ start to)))))
+                        rows))
+      (position-if (lambda (row)
+                     (destructuring-bind (line start from to) row
+                       (declare (ignore line to))
+                       (<= (+ start from) index)))
+                   rows :from-end t)))
+
+(defun row-string (row)
+  (destructuring-bind (line start from to) row
+    (declare (ignore start))
+    (subseq line from to)))
+
+(defun soft-end (row column)
+  "The index of COLUMN in the row if it is an end that is not that of the line."
+  (destructuring-bind (line start from to) row
+    (if (and (= (+ from column) to) (< to (length line)))
+        (+ start to)
+        nil)))
+
+(defun x-in-row (port row column width)
+  (let ((x (aref (line-positions port (row-string row)) column)))
+    (if width (min x (max 0 (- width 6))) x)))
+
+(defun editor-model-move-vertically (model port count shift-p &optional width row-end)
+  "What moving the caret by COUNT rows does. ROW-END is the index of a caret that is
+at the end of a row. Return what it is after that."
+  (let* ((rows (rows-of-text port (edit-model-text model) width))
+         (point (edit-model-point model))
+         (number (row-of-index rows point (eql point row-end)))
+         (selecting (field-model-selecting model)))
+    (when (and shift-p (null selecting))
+      (setf (edit-model-mark model) (edit-model-point model)
+            (field-model-selecting model) :extended))
+    (unless (eq (edit-model-kind model) :vertical)
+      (destructuring-bind (line start from to) (nth number rows)
+        (declare (ignore line to))
+        (setf (edit-model-goal model)
+              (x-in-row port (nth number rows) (- point start from) width))))
+    (unless (or shift-p (eq selecting :mark))
+      (setf (field-model-selecting model) nil))
+    (setf (edit-model-kind model) :vertical)
+    (let* ((row (nth (max 0 (min (1- (length rows)) (+ number count))) rows))
+           (column (nearest-column (line-positions port (row-string row))
+                                   (edit-model-goal model))))
+      (setf (edit-model-point model) (+ (second row) (third row) column))
+      (soft-end row column))))
+
+(defun editor-model-move-in-row (model port direction shift-p width row-end)
+  "What the home key or the end key does to a wrapped text."
+  (let* ((rows (rows-of-text port (edit-model-text model) width))
+         (point (edit-model-point model))
+         (row (nth (row-of-index rows point (eql point row-end)) rows)))
+    (when (and shift-p (null (field-model-selecting model)))
+      (setf (edit-model-mark model) point
+            (field-model-selecting model) :extended))
+    (unless (or shift-p (eq (field-model-selecting model) :mark))
+      (setf (field-model-selecting model) nil))
+    (setf (edit-model-kind model) nil)
+    (destructuring-bind (line start from to) row
+      (let ((target (+ start (ecase direction
+                               (:start (if (= point (+ start from)) 0 from))
+                               (:end (if (= point (+ start to)) (length line) to))))))
+        (setf (edit-model-point model) target)
+        (if (= target (+ start to))
+            (soft-end row (- to from))
+            nil)))))
+
+(defun editor-unit (text port x y line-height clicks &optional width)
+  "What CLICKS clicks at X, Y, relative to the text, select, and the index of a caret
+that is at the end of a row."
+  (let* ((rows (rows-of-text port text width))
+         (row (nth (max 0 (min (1- (length rows)) (floor y line-height))) rows)))
+    (destructuring-bind (line start from to) row
+      (let* ((positions (line-positions port (row-string row)))
+             (column (nearest-column positions (- x 2))))
+        (list (case clicks
+                (1 (list (+ start from column) (+ start from column)))
+                (2 (let ((char (max 0 (1- (or (position-if (lambda (position)
+                                                             (> position (- x 2)))
+                                                           positions)
+                                              (length positions))))))
+                     (when (and (= (+ from char) to) (< to (length line)))
+                       (decf char))
+                     (mapcar (lambda (column) (+ start column))
+                             (word-around line (+ from char)))))
+                (t (list start (min (length text) (+ start (length line) 1)))))
+              (soft-end row column))))))
 
 (defun editor-line-zones (editor)
   (let ((rows (clim3-gadgets::rows editor)))
@@ -103,49 +221,52 @@ end that are the same."
       (list (max 0 (- start line-start)) (min length (- end line-start)))
       nil))
 
-(defun editor-painter (model composition hpos vpos width height line-height)
+(defun editor-painter (model composition hpos vpos width height line-height
+                       &key wrap-p row-end)
   "Paint the view whose scroll position is HPOS, VPOS."
   (let* ((text (edit-model-text model))
          (point (edit-model-point model))
-         (selection (field-model-selection model)))
+         (selection (field-model-selection model))
+         (composed (or (car composition) ""))
+         ;; Nothing is selected while text is being composed.
+         (shown (concatenate 'string (subseq text 0 point) composed (subseq text point)))
+         (caret (+ point (or (cdr composition) 0)))
+         (underlined (and composition (list point (+ point (length composed))))))
     (lambda ()
       (clim3:paint-opaque (clim3-gadgets:field-color clim3-gadgets:*theme*))
-      (loop for line in (split-lines text)
-            for start = 0 then (+ start length 1)
-            for length = (length line)
-            for top from (- vpos) by line-height
-            do (when (< (- line-height) top height)
-                 (let* ((column (- point start))
-                        (here-p (<= 0 column length))
-                        (composed (if here-p (car composition) ""))
-                        (selected (and selection
-                                       (columns-between (first selection)
-                                                        (second selection)
-                                                        start length))))
-                   (clim3:with-position (0 top)
-                     (funcall
-                      (text-line-painter
-                       (if here-p
-                           (concatenate 'string (subseq line 0 column) composed
-                                        (subseq line column))
-                           line)
-                       selected
-                       (and here-p (+ column (or (cdr composition) 0)))
-                       hpos width line-height
-                       :underlined (and here-p composition
-                                        (list column (+ column (length composed))))
-                       :end-selected-p (and selected
-                                            (> (second selection)
-                                               (+ start length))))))))))))
+      (let* ((rows (rows-of-text clim3:*port* shown (and wrap-p width)))
+             (caret-row (row-of-index rows caret (and (null composition)
+                                                      (eql point row-end)))))
+        (loop for row in rows
+              for number from 0
+              for (line start from to) = row
+              for top from (- vpos) by line-height
+              do (when (< (- line-height) top height)
+                   (flet ((part (range)
+                            (and range
+                                 (columns-between (first range) (second range)
+                                                  (+ start from) (- to from)))))
+                     (clim3:with-position (0 top)
+                       (funcall
+                        (text-line-painter
+                         (row-string row) (part selection)
+                         (and (= number caret-row) (- caret start from))
+                         hpos width line-height
+                         :underlined (part underlined)
+                         :limit (and wrap-p (max 2 (- width 4)))
+                         :end-selected-p (and selection
+                                              (= to (length line))
+                                              (<= (first selection) (+ start to))
+                                              (> (second selection)
+                                                 (+ start to)))))))))))))
 
-(defproperty editors.match-the-model
-    ((text (gen-edit-text))
-     (operations (list (gen-editor-operation) :max-length 25)))
-    (:suite :clim3.properties.editors :cost :stateful)
+(defun check-editor (text operations wrap-p)
   (let* ((clim3-edit:*kill-ring* '())
+         ;; The index of a caret that is at the end of a row.
+         (row-end nil)
          (changes '())
          (editor (clim3-gadgets:text-editor
-                  :value text
+                  :value text :wrap-p wrap-p
                   :on-change (lambda (editor value)
                                (holds (string= value (clim3-gadgets:value editor)))
                                (push value changes))))
@@ -177,9 +298,17 @@ end that are the same."
                            (clim3-framebuffer:handle-pointer-position
                             entry (+ left x) (+ top y)))
                          (list (+ x hpos) (+ y vpos))))
+                     (wrapping-width () (and wrap-p (clim3:width view)))
                      (unit (place clicks)
-                       (editor-unit before port (first place) (second place)
-                                    line-height clicks))
+                       (destructuring-bind (unit new-row-end)
+                           (editor-unit before port (first place) (second place)
+                                        line-height clicks (wrapping-width))
+                         (setf row-end new-row-end)
+                         unit))
+                     (move (count shift-p)
+                       (setf row-end (editor-model-move-vertically
+                                      model port count shift-p
+                                      (wrapping-width) row-end)))
                      (press (clicks modifiers)
                        (clim3-framebuffer:handle-button-press
                         entry 1 modifiers :click-count clicks))
@@ -196,6 +325,7 @@ end that are the same."
                   (:type
                    (let ((string (string (char *field-characters* a))))
                      (clim3-framebuffer:handle-text-input entry string)
+                     (setf row-end nil)
                      (field-model-insert model string)))
                   (:command
                    (let ((keystroke (case a
@@ -203,19 +333,30 @@ end that are the same."
                                       (:previous-page '(:page-up))
                                       (:next-line '(:down))
                                       (:previous-line '(:up))
+                                      (:beginning-of-line '(:home))
+                                      (:end-of-line '(:end))
                                       (t (first (command-keystrokes a)))))
                          (page (max 1 (1- (floor (clim3:height view) line-height)))))
                      (when (and b (not (keywordp (first keystroke))))
                        (setf b nil))
                      (type-keystroke entry (if b (append keystroke '(:shift)) keystroke))
                      (case a
-                       (:next-line (editor-model-move-vertically model port 1 b))
-                       (:previous-line (editor-model-move-vertically model port -1 b))
-                       (:next-page (editor-model-move-vertically model port page b))
-                       (:previous-page
-                        (editor-model-move-vertically model port (- page) b))
-                       (:newline (field-model-insert model (string #\Newline)))
-                       (t (field-model-command model a b)))))
+                       (:next-line (move 1 b))
+                       (:previous-line (move -1 b))
+                       (:next-page (move page b))
+                       (:previous-page (move (- page) b))
+                       (t
+                        (if (and wrap-p
+                                 (member a '(:beginning-of-line :end-of-line)))
+                            (setf row-end (editor-model-move-in-row
+                                           model port
+                                           (if (eq a :end-of-line) :end :start)
+                                           b (wrapping-width) row-end))
+                            (progn
+                              (setf row-end nil)
+                              (if (eq a :newline)
+                                  (field-model-insert model (string #\Newline))
+                                  (field-model-command model a b))))))))
                   (:copy
                    (setf caret-p nil)
                    (type-keystroke entry '(#\c :control)))
@@ -223,12 +364,14 @@ end that are the same."
                    (setf caret-p nil)
                    (type-keystroke entry '(#\x :control))
                    (when (field-model-selection model)
+                     (setf row-end nil)
                      (field-model-insert model "")))
                   (:paste
                    (setf (clim3:clipboard port) a)
                    (setf caret-p (string/= a ""))
                    (type-keystroke entry '(#\v :control))
                    (unless (string= a "")
+                     (setf row-end nil)
                      (field-model-insert model a)))
                   (:click
                    (setf caret-p (= c 1))
@@ -246,14 +389,16 @@ end that are the same."
                      (press e 0)
                      (clim3-framebuffer:update-entry entry)
                      (field-model-select model anchor anchor)
-                     (let ((unit (unit (point-at c d) e)))
+                     (let* ((first-row-end row-end)
+                            (unit (unit (point-at c d) e)))
                        (release)
                        ;; Without a motion nothing happens.
-                       (unless (and (= (mod a (clim3:width view))
-                                       (mod c (clim3:width view)))
-                                    (= (mod b (clim3:height view))
-                                       (mod d (clim3:height view))))
-                         (field-model-select model anchor unit)))))
+                       (if (and (= (mod a (clim3:width view))
+                                   (mod c (clim3:width view)))
+                                (= (mod b (clim3:height view))
+                                   (mod d (clim3:height view))))
+                           (setf row-end first-row-end)
+                           (field-model-select model anchor unit)))))
                   (:set
                    (setf client-p t
                          caret-p nil)
@@ -261,6 +406,7 @@ end that are the same."
                    (unless (string= a before)
                      (let ((point (index-position before (edit-model-point model)))
                            (lines (split-lines a)))
+                       (setf row-end nil)
                        (setf (edit-model-text model) a
                              (edit-model-kind model) nil
                              (field-model-selecting model) nil
@@ -277,6 +423,7 @@ end that are the same."
                    (setf caret-p (string/= a ""))
                    (clim3-framebuffer:handle-composition entry a b)
                    (when (and (field-model-selection model) (string/= a ""))
+                     (setf row-end nil)
                      (field-model-insert model ""))
                    (setf composition (if (string= a "")
                                          nil
@@ -315,8 +462,11 @@ end that are the same."
                 (multiple-value-bind (caret-hpos caret-vpos)
                     (clim3-gadgets::caret-area editor)
                   (let ((top (+ caret-vpos
-                                (* line-height
-                                   (car (clim3-gadgets::caret-position editor))))))
+                                (clim3-gadgets::line-top
+                                 editor
+                                 (clim3-gadgets::find-line
+                                  editor
+                                  (car (clim3-gadgets::caret-position editor)))))))
                     (holds (<= 0 (- caret-hpos hpos) (- width 2)) "After ~S." operation)
                     (holds (<= 0 (- top vpos) (- height line-height))
                            "After ~S." operation))))
@@ -325,8 +475,53 @@ end that are the same."
                        (zone-image entry view)
                        (painted-image width height
                                       (editor-painter model composition hpos vpos
-                                                      width height line-height)))))
+                                                      width height line-height
+                                                      :wrap-p wrap-p
+                                                      :row-end row-end)))))
                 (holds (null difference) "After ~S." operation)))))))))
+
+(defproperty editors.match-the-model
+    ((text (gen-edit-text))
+     (operations (list (gen-editor-operation) :max-length 25)))
+    (:suite :clim3.properties.editors :cost :stateful)
+  (check-editor text operations nil))
+
+;;; Long lines, with words of all lengths.
+(defun concatenated (strings)
+  (format nil "~{~a~}" strings))
+
+(define-generator gen-wrapped-text () #'stringp
+  (map #'concatenated
+       (list (gen-member "a" "Ba" " " " " "  " "aBBa." "aaaaaaaaaaaaaaaaaaaaaaaa"
+                         (string #\Newline))
+             :max-length 40)))
+
+(defproperty editors.wrapped-lines-match-the-model
+    ((text (gen-wrapped-text))
+     (operations (list (gen-editor-operation) :max-length 25)))
+    (:suite :clim3.properties.editors :cost :stateful)
+  (check-editor text operations t))
+
+(define-generator gen-any-script () #'stringp
+  (map #'concatenated
+       (list (apply #'gen-member "a" "Ba" " " "  " "e" "aBBa." "aaaaaaaaaa"
+                    ;; A combining accent, ideographs, punctuation, and Hangul.
+                    (mapcar (lambda (code) (string (code-char code)))
+                            '(#x301 #x65e5 #x672c #x3002 #x300c #xac00)))
+             :max-length 30)))
+
+(defproperty editors.rows-agree-with-reference
+    ((line (gen-any-script)) (width (gen-integer-in 0 150)))
+    (:suite :clim3.properties.editors)
+  (let ((editor (clim3-gadgets:text-editor :wrap-p t)))
+    (with-window (entry editor 120 100)
+      (let* ((port (clim3-ext:client editor))
+             (rows (clim3-gadgets::wrapped-rows
+                    (clim3-gadgets::find-line editor 0) line width)))
+        (holds (equal (loop for row below (clim3-gadgets::row-count rows)
+                            collect (list (clim3-gadgets::row-start rows row)
+                                          (clim3-gadgets::row-end rows row)))
+                      (reference-rows port line width)))))))
 
 ;;; Pressing the button several times selects a line, and the view stays although the
 ;;; caret goes to the next line. If it moved, a small motion would select more.
@@ -497,3 +692,104 @@ true if there is enough space for the caret."
                             (t (holds same-place-p)))))
                    ((:key :scale-and-key) (holds (or (eq now :entirely) (not space-p))))
                    (:wheel nil)))))))
+
+;;; What a wrapped editor shows when its size changes, and when lines start or stop to
+;;; be wrapped.
+
+(defun words-text (count)
+  (format nil "~{~a~^~%~}"
+          (loop for i below count
+                collect (format nil "~d~{~a~}" i
+                                (loop repeat (mod (* 7 i) 40) collect " abc")))))
+
+(defun topmost-row-position (editor)
+  "The line and the first column of the row at the top of the view."
+  (let ((vpos (clim3-ext:scroll-position (clim3-gadgets::view-zone editor) :vertical)))
+    (multiple-value-bind (caret)
+        (clim3-gadgets::position-at editor -100 vpos)
+      caret)))
+
+(defproperty editors.the-topmost-row-stays-when-the-width-changes
+    ((wheel (gen-integer-in 3 40))
+     (widths (list (gen-integer-in 60 400) :min-length 1 :max-length 4)))
+    (:suite :clim3.properties.editors :cost :window)
+  (let* ((editor (clim3-gadgets:text-editor :value (words-text 60) :wrap-p t))
+         (view (clim3-gadgets::view-zone editor)))
+    (with-window (entry editor 200 100)
+      (multiple-value-bind (left top) (zone-origin view)
+        (clim3-framebuffer:handle-pointer-position entry (+ left 5) (+ top 5)))
+      (clim3-framebuffer:handle-scroll entry 0 wheel 0)
+      (clim3-framebuffer:update-entry entry)
+      (dolist (width widths)
+        (let ((before (topmost-row-position editor)))
+          (set-test-entry-size entry width 100)
+          (clim3-framebuffer:update-entry entry)
+          (destructuring-bind (line . column) (topmost-row-position editor)
+            (let* ((zone (clim3-gadgets::find-line editor line))
+                   (rows (clim3-gadgets::rows-of-line editor zone)))
+              (holds (= line (car before)))
+              (holds (<= column (cdr before)
+                         (clim3-gadgets::row-end
+                          rows (clim3-gadgets::row-of-column rows column)))
+                     "~S at first, then ~S." before (cons line column)))))))))
+
+(5am:test (editors.switching-the-wrapping-keeps-the-text
+           :suite :clim3.properties.editors)
+  (let* ((text (words-text 30))
+         (editor (clim3-gadgets:text-editor :value text))
+         (view (clim3-gadgets::view-zone editor)))
+    (with-window (entry editor 200 120)
+      (clim3:focus editor)
+      (type-keystroke entry '(:end))
+      (clim3-framebuffer:handle-text-input entry "x")
+      (clim3-framebuffer:update-entry entry)
+      (dolist (wrap-p '(t nil t))
+        (setf (clim3-gadgets:wrap-p editor) wrap-p)
+        (clim3-framebuffer:update-entry entry)
+        (5am:is (eq (not wrap-p)
+                    (and (clim3-ext:scrollable-p view :horizontal) t)))
+        (5am:is (eq (not wrap-p)
+                    (< (clim3:width view) (clim3:width (clim3-gadgets::rows editor)))))
+        (5am:is (equal '(0 . 2) (clim3-gadgets::caret-position editor)))
+        (5am:is (clim3-gadgets::caret-in-view-p editor)))
+      (type-keystroke entry '(#\z :control))
+      (5am:is (string= text (clim3-gadgets:value editor))))))
+
+;;; The time that a key takes does not depend on the number of lines.
+(5am:test (editors.a-key-only-wraps-its-own-line :suite :clim3.properties.editors)
+  (let ((editor (clim3-gadgets:text-editor :value (words-text 2000) :wrap-p t))
+        (count 0))
+    (with-window (entry editor 200 120)
+      (clim3:focus editor)
+      (sb-int:encapsulate 'clim3-gadgets::find-row-starts 'counting-rows
+                          (lambda (function &rest arguments)
+                            (incf count)
+                            (apply function arguments)))
+      (unwind-protect
+           (loop for (keystroke limit) in '(((:end :control) 0) ((:up) 0) ((:end) 0)
+                                            ((:page-up) 0) (:text 2) ((#\Return) 4)
+                                            ((#\Backspace) 4))
+                 do (setf count 0)
+                    (if (eq keystroke :text)
+                        (clim3-framebuffer:handle-text-input entry "x")
+                        (type-keystroke entry keystroke))
+                    (clim3-framebuffer:update-entry entry)
+                    (5am:is (<= count limit) "~S wraps ~D lines." keystroke count))
+        (sb-int:unencapsulate 'clim3-gadgets::find-row-starts 'counting-rows)))))
+
+;;; An update can switch it as well.
+(5am:test (editors.an-update-switches-the-wrapping :suite :clim3.properties.editors)
+  (flet ((new (wrap-p)
+           (clim3-gadgets:text-editor :value (words-text 10) :wrap-p wrap-p)))
+    (let* ((editor (new nil))
+           (holder (clim3:wrap editor)))
+      (with-window (entry holder 200 120)
+        (dolist (wrap-p '(t nil t))
+          (clim3:update holder (new wrap-p))
+          (clim3-framebuffer:update-entry entry)
+          (5am:is (eq editor (clim3:child holder)))
+          (let ((fresh (clim3:wrap (new wrap-p)))
+                (image (zone-image entry holder)))
+            (with-window (other fresh 200 120)
+              (5am:is (null (first-difference
+                             image (zone-image other fresh)))))))))))

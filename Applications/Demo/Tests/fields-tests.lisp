@@ -83,3 +83,31 @@
 	 ,(check-notes notes)
 	 (:key #\z :control :shift)
 	 ,(check-notes (format nil "~a~%" notes)))))))
+
+;;; The third line takes several rows when it is wrapped.
+(test fields.wrapped-lines
+  (flet ((check-line (line)
+	   (check (lambda (demo)
+		    (is (= line (car (clim3-gadgets::caret-position
+				      (clim3-demo-fields::editor demo)))))))))
+    (run-script
+     'clim3-demo-fields:fields
+     `((:call ,(lambda (demo)
+		 (declare (ignore demo))
+		 (list (click-on (first (find-texts "Wrap long lines"))))))
+       (:call ,(lambda (demo)
+		 (list (click-on (clim3-demo-fields::editor demo)))))
+       (:key :home :control)
+       (:key :down)
+       (:key :down)
+       (:key :down)
+       ,(check-line 2)
+       (:key :end)
+       ,(check-line 2)
+       (:key :down :shift)
+       (:snapshot "wrapped")
+       (:call ,(lambda (demo)
+		 (declare (ignore demo))
+		 (list (click-on (first (find-texts "Wrap long lines"))))))
+       (:snapshot "not-wrapped")
+       ,(check-line 2)))))

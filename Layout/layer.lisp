@@ -213,6 +213,10 @@
     (push floating (clim3:children layer))
     floating))
 
+;;; Have FLOATING be beside another anchor, which is as for FLOAT-ZONE.
+(defun clim3-ext:move-floating (floating anchor)
+  (setf (slot-value floating '%anchor) anchor))
+
 ;;; Remove FLOATING from LAYER.  Do nothing if it is not there.
 (defun clim3-ext:sink-zone (layer floating)
   (when (eq (clim3-ext:parent floating) layer)

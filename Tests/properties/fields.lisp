@@ -125,12 +125,14 @@
 (defparameter *text-style* (clim3:make-text-style nil nil nil))
 
 (defun text-line-painter (string selection caret offset width height
-                          &key underlined wrong end-selected-p
+                          &key underlined wrong end-selected-p limit
                             (color (clim3:make-color 0 0 0)))
   (lambda ()
     (let* ((positions (clim3:text-positions clim3:*port* *text-style* string))
            (theme clim3-gadgets:*theme*))
-      (flet ((x (column) (- (+ 2 (aref positions column)) offset))
+      (flet ((x (column)
+               (let ((x (- (+ 2 (aref positions column)) offset)))
+                 (if limit (min x limit) x)))
              (area (left top width height ink)
                (clim3:with-area (left top width height) (clim3:paint-rectangle ink))))
         (area 0 0 width height (clim3-gadgets:field-color theme))

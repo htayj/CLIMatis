@@ -23,6 +23,21 @@
 
 (defgeneric clim3-ext:stroke-path (port path ink line-style))
 
+;;; Return false if PORT keeps shapes as they are, so that a zone should not
+;;; compute what each pixel looks like, but use paths and SHADE-PATH.
+(defgeneric clim3-ext:paints-pixels-p (port))
+
+(defmethod clim3-ext:paints-pixels-p (port)
+  (declare (ignore port))
+  t)
+
+;;; Paint the inside of PATH with COLORS, which are at the same distance from
+;;; each other on the line from START-HPOS, START-VPOS to END-HPOS, END-VPOS.
+;;; There are at least two of them.  Only ports that do not paint pixels have
+;;; a method.
+(defgeneric clim3-ext:shade-path
+    (port path start-hpos start-vpos end-hpos end-vpos colors))
+
 (defun clim3:paint-pixel (r g b alpha)
   (clim3-ext:paint-pixel clim3:*port* r g b alpha))
 
