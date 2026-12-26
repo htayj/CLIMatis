@@ -762,6 +762,22 @@ EXPECTED-DAMAGE is :EVERYTHING, :NOTHING or NIL."
     (when (null (remove-if #'clim3-framebuffer::area-empty-p areas))
       (holds (null region)))))
 
+(define-generator gen-screen-area () #'consp
+  (map (lambda (left top width height) (list left top (+ left width) (+ top height)))
+       (gen-integer-in -50 5120) (gen-integer-in -50 1440)
+       (gen-integer-in 0 5120) (gen-integer-in 0 1440)))
+
+(define-generator gen-any-area () #'consp
+  (frequency (1 (gen-area)) (1 (gen-screen-area))))
+
+(defproperty damage.joining-costs-the-pixels-between
+    ((area1 (gen-any-area)) (area2 (gen-any-area)))
+    (:suite :clim3.properties.damage)
+  (holds (= (clim3-framebuffer::joining-cost area1 area2)
+            (- (clim3-framebuffer:area-size (clim3-framebuffer::join-areas area1 area2))
+               (clim3-framebuffer:area-size area1)
+               (clim3-framebuffer:area-size area2)))))
+
 (defproperty damage.demo-monochrome-zones-have-known-appearance
     ((kind (gen-member :lamp :waves :measured-text :cut-line))
      (change-color-p (gen-boolean)))

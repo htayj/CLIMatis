@@ -2617,3 +2617,15 @@
 (define-regression marks.texts-of-detached-zones-are-measured-again.given-to-a-detached-zone
   marks.texts-of-detached-zones-are-measured-again
   ((:take 0) (:style 1) (:update) (:take 3) (:put 3 0) (:style 2) (:update) (:put 0 5)))
+
+(define-regression damage.joining-costs-the-pixels-between.side-by-side
+  damage.joining-costs-the-pixels-between
+  (0 0 4 10) (4 0 9 10))
+
+(define-regression damage.joining-costs-the-pixels-between.apart-in-both-directions
+  damage.joining-costs-the-pixels-between
+  (0 0 2 3) (10 20 14 25))
+
+(define-regression damage.joining-costs-the-pixels-between.one-in-the-other
+  damage.joining-costs-the-pixels-between
+  (0 0 20 20) (5 6 7 9))

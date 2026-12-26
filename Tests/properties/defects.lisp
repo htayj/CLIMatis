@@ -2985,3 +2985,16 @@
     (if (typep (clim3-ext:parent (clim3-ext:root-zone zone)) 'clim3:port)
         nil
         (call-original zone))))
+
+(define-planted-defect damage.joining-forgets-the-second-area
+    (:suite :clim3.properties.damage :function clim3-framebuffer::joining-cost)
+  (lambda (area1 area2)
+    (+ (call-original area1 area2) (clim3-framebuffer:area-size area2))))
+
+(define-planted-defect damage.joining-looks-only-at-the-first-starts
+    (:suite :clim3.properties.damage :function clim3-framebuffer::joining-cost)
+  (lambda (area1 area2)
+    (let ((joined (list (first area1) (second area1)
+                        (max (third area1) (third area2)) (max (fourth area1) (fourth area2)))))
+      (- (clim3-framebuffer:area-size joined)
+         (clim3-framebuffer:area-size area1) (clim3-framebuffer:area-size area2)))))
