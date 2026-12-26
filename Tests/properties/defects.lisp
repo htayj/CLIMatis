@@ -68,12 +68,27 @@
   (lambda (thunk hpos vpos width height)
     (call-original thunk hpos vpos (1+ width) height)))
 
-(define-planted-defect render.changes-are-never-seen
-    (:suite :clim3.properties.render
+(define-planted-defect marks.nobody-compares
+    (:suite :clim3.properties.marks
      :function clim3-framebuffer::visible-hierarchy-unchanged-p)
   (lambda (&rest arguments)
     (declare (ignore arguments))
     t))
+
+(define-planted-defect marks.marks-are-never-seen
+    (:suite :clim3.properties.marks :function clim3-zone::changed-p)
+  (constantly nil))
+
+(define-planted-defect marks.no-zone-is-asked
+    (:suite :clim3.properties.marks :function clim3-framebuffer::ask-zones)
+  (constantly t))
+
+(define-planted-defect marks.the-environment-does-not-count
+    (:suite :clim3.properties.marks
+     :method (clim3-framebuffer::environment (clim3-framebuffer::zone-entry)))
+  (lambda (entry)
+    (declare (ignore entry))
+    (clim3-zone::display-environment)))
 
 (define-planted-defect render.always-presents
     (:suite :clim3.properties.render :function clim3-framebuffer::update-entry-once)
