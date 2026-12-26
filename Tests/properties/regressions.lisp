@@ -2523,6 +2523,9 @@
 (define-regression marks.reviewed-programs-show-what-is-new.text-style-of-the-theme
   marks.reviewed-programs-show-what-is-new :text-style-of-the-theme)
 
+(define-regression marks.reviewed-programs-show-what-is-new.changes-passed-on-by-painting
+  marks.reviewed-programs-show-what-is-new :changes-passed-on-by-painting)
+
 (define-regression marks.reviewed-programs-show-what-is-new.same-list-of-children
   marks.reviewed-programs-show-what-is-new :same-list-of-children)
 

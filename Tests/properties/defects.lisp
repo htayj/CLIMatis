@@ -2243,6 +2243,12 @@
     (prog1 (apply #'call-original arguments)
       (decf clim3-fonts::*font-generation*))))
 
+(define-planted-defect marks.only-one-more-round
+    (:suite :clim3.properties.marks :function clim3-framebuffer:update-entry)
+  (lambda (entry &rest arguments)
+    (let ((clim3-framebuffer::*maximum-update-rounds* 2))
+      (apply #'call-original entry arguments))))
+
 (define-planted-defect marks.the-same-list-is-believed
     (:suite :clim3.properties.marks :function clim3-zone::certainly-same-children-p)
   (lambda (new-children zone)

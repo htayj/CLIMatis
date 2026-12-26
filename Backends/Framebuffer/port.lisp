@@ -414,8 +414,7 @@
     (reopen-entry entry))
   (refresh-attributes entry)
   (refresh-fonts entry)
-  (loop with again-p = t
-	repeat *maximum-update-rounds*
+  (loop repeat *maximum-update-rounds*
 	do (refresh-text-measures entry)
 	   (let* ((changed-p ; mallet:suppress needless-let* -- the order matters
 		    (update-entry-once entry force))
@@ -423,17 +422,13 @@
 		  ;; the hierarchy, and that can move the zones again.
 		  (refreshed-p (refresh-entry entry)))
 	     (setf force nil)
-	     (cond ((null (find-zone-entry (port entry) (zone entry)))
-		    (return))
-		   (refreshed-p
-		    nil)
-		   ;; What the update itself calls has changed something.  A
-		   ;; zone that does so each time must not keep us here, so
-		   ;; the next update looks at what is marked after that.
-		   ((and again-p (or changed-p (changed-p (zone entry))))
-		    (setf again-p nil))
-		   (t
-		    (return))))))
+	     ;; What the update itself calls can also change something.  A
+	     ;; zone that does so each time must not keep us here, so the
+	     ;; next update looks at what is marked after the last round.
+	     (when (or (null (find-zone-entry (port entry) (zone entry)))
+		       (not (or refreshed-p changed-p
+				(changed-p (zone entry)))))
+	       (return)))))
 
 (defun update-entries (port &key force)
   ;; Updating an entry can run code that disconnects a zone.

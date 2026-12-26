@@ -989,6 +989,29 @@ method combination or an application adds."
           (list (change (setf (clim3-gadgets:gadget-text-style clim3-gadgets:*theme*)
                               (large-style))))))
 
+;;; A zone that is painted changes another one, and that one the next.
+
+(defclass passes-it-on (clim3:opaque)
+  ((%next :initarg :next :reader next-zone)
+   (%armed-p :initform nil :accessor armed-p)))
+(defmethod clim3-ext:appearance ((zone passes-it-on)) (call-next-method))
+(defmethod clim3-ext:paint :after ((zone passes-it-on))
+  (when (armed-p zone)
+    (setf (armed-p zone) nil)
+    (let ((next (next-zone zone)))
+      (when (typep next 'passes-it-on)
+        (setf (armed-p next) t))
+      (setf (clim3:color next) clim3:+blue+))))
+
+(define-reviewed-program :changes-passed-on-by-painting
+  (let* ((third (clim3:opaque clim3:+red+))
+         (second (make-instance 'passes-it-on :color clim3:+red+ :next third))
+         (first (make-instance 'passes-it-on :color clim3:+red+ :next second)))
+    (values (clim3:hbox* (clim3:brick 10 10 first) (clim3:brick 10 10 second)
+                         (clim3:brick 10 10 third))
+            (list (change (setf (armed-p first) t
+                                (clim3:color first) clim3:+green+))))))
+
 ;;; An application may modify the list that it has given to a zone.
 (define-reviewed-program :same-list-of-children
   (let* ((children (list (color-tile 0 10 10) (color-tile 1 10 10)))
