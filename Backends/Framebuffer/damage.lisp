@@ -54,7 +54,10 @@
 	(funcall function))))
 
 (defmacro in-place-of ((skeleton) &body body)
-  `(call-in-place-of ,skeleton (lambda () ,@body)))
+  (let ((function (gensym)))
+    `(flet ((,function () ,@body))
+       (declare (dynamic-extent #',function))
+       (call-in-place-of ,skeleton #',function))))
 
 (defun painted-area (skeleton)
   (subseq (skeleton-place skeleton) 0 4))
