@@ -951,6 +951,44 @@ method combination or an application adds."
                   collect (let ((operation operation))
                             (lambda (entry) (operate operation holder entry)))))))
 
+;;; What texts are measured with
+
+(defun large-style () (clim3:make-text-style :sans :bold 28))
+
+(defclass changes-style-in-layout (clim3:wrap) ())
+(defmethod clim3-ext:impose-child-layouts :after ((zone changes-style-in-layout))
+  (when *trigger*
+    (setf *trigger* nil
+          clim3:*default-text-style* (large-style))))
+
+(define-reviewed-program :default-style-changed-by-a-layout
+  (values (clim3:hbox* (make-instance 'changes-style-in-layout :child (clim3:brick 5 5))
+                       (clim3-gadgets:text "Hi")
+                       (color-tile 0 10 10))
+          (list (change (setf *trigger* t)))))
+
+(defun detached-while (function &key (attach #'identity))
+  "A page that is not in its window while FUNCTION is called."
+  (let* ((page (clim3:hbox* (clim3-gadgets:text "Hello") (color-tile 0 10 10)))
+         (holder (clim3:wrap page)))
+    (values holder
+            (list (change (setf (clim3:child holder) nil))
+                  (change (funcall function))
+                  (change (setf (clim3:child holder) (funcall attach page)))))))
+
+(define-reviewed-program :default-style-while-detached
+  (detached-while (lambda () (setf clim3:*default-text-style* (large-style)))))
+
+(define-reviewed-program :default-style-while-detached-in-a-new-box
+  (detached-while (lambda () (setf clim3:*default-text-style* (large-style)))
+                  :attach #'clim3:hbox*))
+
+(define-reviewed-program :text-style-of-the-theme
+  (values (clim3:hbox* (clim3:hsnug (clim3-gadgets:text-field :value "Hello" :columns 6))
+                       (color-tile 0 10 10))
+          (list (change (setf (clim3-gadgets:gadget-text-style clim3-gadgets:*theme*)
+                              (large-style))))))
+
 (defproperty marks.a-registered-font-is-shown ((size (gen-integer-in 9 24)))
     (:suite :clim3.properties.marks)
   (let ((clim3-fonts::*font-families* (copy-list clim3-fonts::*font-families*))

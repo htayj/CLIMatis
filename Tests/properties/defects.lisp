@@ -2228,6 +2228,15 @@
     (declare (ignore skeleton))
     (funcall function)))
 
+(define-planted-defect marks.detached-zones-remember-nothing
+    (:suite :clim3.properties.marks
+     :method ((setf clim3-ext:parent) :before (null clim3-ext:client-mixin)))
+  (constantly nil))
+
+(define-planted-defect marks.the-style-of-the-theme-is-not-a-measure
+    (:suite :clim3.properties.marks :function clim3-gadgets::theme-text-measures)
+  (constantly nil))
+
 (define-planted-defect marks.registered-fonts-are-not-new
     (:suite :clim3.properties.marks :function clim3-fonts:register-font-family)
   (lambda (&rest arguments)
@@ -2263,7 +2272,7 @@
 
 (define-planted-defect marks.old-measures-of-texts-are-kept
     (:suite :clim3.properties.marks
-     :function clim3-framebuffer::refresh-default-text-style)
+     :function clim3-framebuffer::refresh-text-measures)
   (constantly nil))
 
 (define-planted-defect marks.changed-arrays-are-not-painted

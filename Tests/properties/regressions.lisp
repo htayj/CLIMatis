@@ -2511,5 +2511,17 @@
 (define-regression damage.closed-windows-let-go.interrupted
   damage.closed-windows-let-go :painting t nil nil)
 
+(define-regression marks.reviewed-programs-show-what-is-new.default-style-changed-by-a-layout
+  marks.reviewed-programs-show-what-is-new :default-style-changed-by-a-layout)
+
+(define-regression marks.reviewed-programs-show-what-is-new.default-style-while-detached
+  marks.reviewed-programs-show-what-is-new :default-style-while-detached)
+
+(define-regression marks.reviewed-programs-show-what-is-new.default-style-while-detached-in-a-new-box
+  marks.reviewed-programs-show-what-is-new :default-style-while-detached-in-a-new-box)
+
+(define-regression marks.reviewed-programs-show-what-is-new.text-style-of-the-theme
+  marks.reviewed-programs-show-what-is-new :text-style-of-the-theme)
+
 (define-regression marks.a-registered-font-is-shown.twenty
   marks.a-registered-font-is-shown 20)

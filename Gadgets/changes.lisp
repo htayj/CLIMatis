@@ -60,6 +60,20 @@
 ;;; out for: the count of definitions, followed by that state.
 (defvar *known-theme* '(nil nil nil))
 
+;;; The text controls are measured with the style of the theme.  One that an
+;;; application has made can return a new object each time.
+(defun theme-text-measures ()
+  (if (not (boundp '*theme*))
+      nil
+      (let ((style (handler-case (gadget-text-style *theme*)
+		     (unbound-slot () nil))))
+	(if (null style)
+	    nil
+	    (list (clim3:family style) (clim3:face style)
+		  (clim3:size style))))))
+
+(pushnew 'theme-text-measures clim3-zone::*measure-functions*)
+
 ;;; Return an object that is EQUAL to the previous one if and only if the
 ;;; theme says the same as before.  A theme that an application has made can
 ;;; say something else each time, so it is asked for everything.

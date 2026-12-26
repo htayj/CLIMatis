@@ -27,8 +27,8 @@
    ;; The value of FONT-GENERATION when the texts were measured.
    (%font-generation :initform (clim3-fonts:font-generation)
 		     :accessor font-generation)
-   ;; The default style when texts were measured, or NIL.
-   (%default-text-style :initform nil :accessor default-text-style)
+   ;; What TEXT-MEASURES returned when texts were measured, or NIL.
+   (%text-measures :initform nil :accessor text-measures)
    ;; The title and the icon that the window system has been given.
    (%attributes :initform '(nil nil) :accessor attributes)
    ;; True if the window was closed before anybody could be asked.
@@ -273,13 +273,14 @@
       (when natural-p
 	(fit-window-to-zone entry)))))
 
-;;; The styles of texts are completed with the default style, and what has
-;;; been measured with another one is not valid any more.
-(defun refresh-default-text-style (entry)
-  (unless (eq (default-text-style entry) clim3:*default-text-style*)
-    (unless (null (default-text-style entry))
-      (clim3-ext:text-dimensions-changed (zone entry)))
-    (setf (default-text-style entry) clim3:*default-text-style*)))
+;;; The styles of texts are completed with the default style, for instance,
+;;; and what has been measured with another one is not valid any more.
+(defun refresh-text-measures (entry)
+  (let ((measures (clim3-zone::text-measures)))
+    (unless (eq (text-measures entry) measures)
+      (unless (null (text-measures entry))
+	(clim3-ext:text-dimensions-changed (zone entry)))
+      (setf (text-measures entry) measures))))
 
 ;;; Return true if SKELETON knows which zones must be asked.
 (defun zones-to-ask-known-p (entry skeleton)
@@ -413,10 +414,10 @@
     (reopen-entry entry))
   (refresh-attributes entry)
   (refresh-fonts entry)
-  (refresh-default-text-style entry)
   (loop with again-p = t
 	repeat *maximum-update-rounds*
-	do (let* ((changed-p ; mallet:suppress needless-let* -- the order matters
+	do (refresh-text-measures entry)
+	   (let* ((changed-p ; mallet:suppress needless-let* -- the order matters
 		    (update-entry-once entry force))
 		  ;; A zone that is told about the pointer typically changes
 		  ;; the hierarchy, and that can move the zones again.
