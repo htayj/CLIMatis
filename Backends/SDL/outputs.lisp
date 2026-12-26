@@ -282,6 +282,9 @@
    (%size-time :initform 0 :accessor size-time)
    (%change-time :initform 0 :accessor change-time)
    (%restless-p :initform nil :accessor restless-p)
+   ;; When the window got the first of the sizes for which there are no new
+   ;; pixels yet, or NIL.
+   (%waiting-since :initform nil :accessor waiting-since)
    ;; False if there was not enough memory.
    (%preparing-p :initform t :accessor preparing-p)))
 
@@ -316,6 +319,24 @@
 
 (defgeneric free-buffer (output buffer))
 
+;;; Return a new buffer that has the memory of BUFFER, which is gone then, or
+;;; NIL if that is not possible, in which case BUFFER is as before.
+(defgeneric reshape-buffer (output buffer width height))
+
+(defmethod reshape-buffer (output buffer width height)
+  (declare (ignore output buffer width height))
+  nil)
+
+;;; Return true if BUFFER has more memory than its pixels need.
+(defgeneric spare-memory-p (buffer))
+
+(defmethod spare-memory-p (buffer)
+  (declare (ignore buffer))
+  nil)
+
+;;; Give some of the memory back that BUFFER does not need.
+(defgeneric release-spare-memory (buffer))
+
 ;;; Return the width and the height that a buffer must have.
 (defgeneric output-size (output))
 
@@ -330,6 +351,10 @@
 ;;; The number of buffers that the window system can have.  Usually it has
 ;;; one, or two for a short time.
 (defconstant +maximum-busy-buffers+ 3)
+
+;;; The number of buffers that a window has if it has not got too many busy
+;;; ones.
+(defparameter *buffers-per-window* 3)
 
 (defun buffer-size-p (buffer width height)
   (and (= (buffer-width buffer) width)
@@ -382,19 +407,45 @@
 			(buffer-size-p buffer width height)))
 		 (buffers output)))
 
+;;; Return a buffer that nobody needs and that has another size.
+(defun outgrown-buffer (output width height &optional kept)
+  (find-if-not (lambda (buffer)
+		 (or (busy-p buffer)
+		     (eq buffer (shown output))
+		     (eq buffer kept)
+		     (buffer-size-p buffer width height)))
+	       (buffers output)))
+
+;;; Give the memory of a buffer that nobody needs to a new one, and return
+;;; that, or NIL if there is none.
+(defun reuse-buffer (output width height &optional kept)
+  (let* ((old (outgrown-buffer output width height kept))
+	 (new (if (null old) nil (reshape-buffer output old width height))))
+    (unless (null new)
+      (setf (buffers output) (substitute new old (buffers output)))
+      (when (eq old (contents output))
+	(setf (contents output) nil)))
+    new))
+
 ;;; Return the writable buffer that needs the fewest pixels.
 (defun writable-buffer (output width height &optional kept)
   (let ((buffers (writable-buffers output width height kept)))
     (if (null buffers)
-	(make-buffer output width height)
+	(or (reuse-buffer output width height kept)
+	    (make-buffer output width height))
 	(reduce (lambda (buffer1 buffer2)
 		  (if (<= (stale-count buffer1) (stale-count buffer2))
 		      buffer1
 		      buffer2))
 		buffers))))
 
+(defun discard-buffer (output buffer)
+  (setf (buffers output) (remove buffer (buffers output)))
+  (free-buffer output buffer))
+
 ;;; Free the buffers that are not going to be used again.  A window that is
-;;; hidden does not need any but the ones that show something.
+;;; hidden does not need any but the ones that show something.  The memory of a
+;;; few buffers with another size can be used for the next ones.
 (defun free-old-buffers (output)
   (multiple-value-bind (width height) (output-size output)
     (unless (or (null (allocation output))
@@ -406,9 +457,11 @@
 	  unless (or (busy-p buffer)
 		     (eq buffer (shown output))
 		     (eq buffer (contents output))
-		     (and mapped-p (buffer-size-p buffer width height)))
-	    do (setf (buffers output) (remove buffer (buffers output)))
-	       (free-buffer output buffer))))
+		     (and mapped-p
+			  (or (buffer-size-p buffer width height)
+			      (<= (length (buffers output))
+				  *buffers-per-window*))))
+	    do (discard-buffer output buffer))))
 
 (defun free-all-buffers (output)
   (forget-allocation output)
@@ -427,19 +480,24 @@
     (flet ((place (row column)
 	     (cffi:inc-pointer (pointer buffer)
 			       (* 4 (+ (* row buffer-width) column))))
+	   (copy (to from size)
+	     (if (>= (* rows columns) *past-cache-size*)
+		 (copy-past-cache to from size)
+		 (copy-memory to from size)))
 	   (whiten (place count)
 	     (cffi:foreign-funcall "memset" :pointer place :int #xff
 						  :size (* 4 count) :pointer)))
       (if (= width buffer-width)
-	  (copy-memory (pointer buffer) pixels (* 4 width rows))
+	  (copy (pointer buffer) pixels (* 4 width rows))
 	  (dotimes (row rows)
-	    (copy-memory (place row 0)
-			 (cffi:inc-pointer pixels (* 4 row width))
-			 (* 4 columns))
+	    (copy (place row 0)
+		  (cffi:inc-pointer pixels (* 4 row width))
+		  (* 4 columns))
 	    (when (< columns buffer-width)
 	      (whiten (place row columns) (- buffer-width columns)))))
       (when (< rows buffer-height)
-	(whiten (place rows 0) (* buffer-width (- buffer-height rows)))))))
+	(whiten (place rows 0) (* buffer-width (- buffer-height rows))))
+      (finish-copies))))
 
 ;;; Return a region that contains DAMAGE and REGION.
 (defun extend-region (region damage)
@@ -546,10 +604,38 @@
   (and (frame-pending-p output)
        (shown-size-p output)))
 
+;;; How long the window system waits for the new pixels of a window that has
+;;; changed its size, in seconds.  Then it gets the old ones, because the
+;;; client can be busy for any time.
+(defparameter *size-patience* 1/20)
+
+(defgeneric size-patience (output))
+
+(defmethod size-patience (output)
+  (declare (ignore output))
+  *size-patience*)
+
+;;; Return the number of seconds that are left for the new pixels to come, or
+;;; NIL if there is nothing to wait for.  Pixels that have not been shown are
+;;; new, even if the window has yet another size meanwhile.
+(defun remaining-patience (output)
+  (cond ((or (not (current-p output))
+	     (null (contents output))
+	     (multiple-value-call #'buffer-size-p
+	       (contents output) (output-size output)))
+	 (setf (waiting-since output) nil))
+	(t
+	 (when (null (waiting-since output))
+	   (setf (waiting-since output) (seconds)))
+	 (let ((remaining (- (+ (waiting-since output) (size-patience output))
+			     (seconds))))
+	   (if (plusp remaining) remaining nil)))))
+
 (defmethod advance ((output buffered-output))
   (when (and (due-p output)
 	     (not (frame-awaited-p output))
-	     (mapped-p output))
+	     (mapped-p output)
+	     (null (remaining-patience output)))
     (cond ((and (current-p output) (shown-size-p output))
 	   (hand-over output nil)
 	   (setf (frame-pending-p output) t
@@ -564,6 +650,7 @@
 	     (setf (busy-p buffer) t
 		   (shown output) buffer
 		   (current-p output) t
+		   (waiting-since output) nil
 		   (changed-region output) '()
 		   (frame-pending-p output) t
 		   (due-p output) nil)))))
@@ -591,8 +678,6 @@
 ;;; There is no difference between a buffer that is being prepared and any
 ;;; other one: its stale region says what it does not have yet.  If it is
 ;;; needed earlier, then SHOW-PIXELS copies the rest.
-
-(defparameter *buffers-per-window* 3)
 
 ;;; How long a piece of the work can take, in seconds, and the number of
 ;;; pixels that are treated between two looks at the clock.
@@ -667,6 +752,8 @@
 	       (height (buffer-height contents))
 	       (now (seconds))
 	       (others (writable-buffers output width height contents))
+	       (outgrown (outgrown-buffer output width height contents))
+	       (spacious (find-if #'spare-memory-p (buffers output)))
 	       (new (find-if (lambda (buffer)
 			       (< (touched-count buffer) (* width height)))
 			     others))
@@ -684,10 +771,21 @@
 		   (once-quiet-since
 		    (size-time output)
 		    (lambda ()
-		      (when (null (allocation output))
-			(setf (allocation output)
-			      (start-allocation output width height)))
-		      (advance-allocation output))))
+		      (cond ((null outgrown)
+			     (when (null (allocation output))
+			       (setf (allocation output)
+				     (start-allocation output width height)))
+			     (advance-allocation output))
+			    ((null (reuse-buffer output width height contents))
+			     (discard-buffer output outgrown))))))
+		  ((not (null outgrown))
+		   (once-quiet-since
+		    (size-time output)
+		    (lambda () (discard-buffer output outgrown))))
+		  ((not (null spacious))
+		   (once-quiet-since
+		    (size-time output)
+		    (lambda () (release-spare-memory spacious))))
 		  ((not (null new))
 		   (once-quiet-since
 		    (size-time output) (lambda () (touch-pixels new))))
@@ -700,6 +798,11 @@
 		      (copy-stale-pixels output stale contents))))))))))
 
 (defmethod prepare ((output buffered-output))
+  (unless (null (waiting-since output))
+    (let ((remaining (remaining-patience output)))
+      (unless (null remaining)
+	(return-from prepare remaining)))
+    (advance output))
   (loop with end = (+ (seconds) *preparation-time*)
 	do (multiple-value-bind (function delay) (next-preparation output)
 	     (cond ((null function)

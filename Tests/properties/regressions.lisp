@@ -2154,3 +2154,48 @@
   ((:present 0 0) (:frame) (:present 0 0) (:frame) (:release 1) (:change 0 0 1 1)
    (:frame) (:release 1) (:change 3 2 1 1) (:frame) (:release 1) (:change 0 2 1 1))
   1)
+
+(define-regression buffers.sizes-in-succession.three-sizes
+  buffers.sizes-in-succession
+  ((5 5 1) (6 4 1) (3 9 3) (9 3 1) (4 4 5)) nil 20)
+
+(define-regression buffers.a-new-size-needs-no-new-memory.smaller-and-larger
+  buffers.a-new-size-needs-no-new-memory
+  ((9 9) (2 2) (12 12) (5 1)))
+
+(define-regression buffers.a-new-size-waits-for-its-pixels.in-time
+  buffers.a-new-size-waits-for-its-pixels
+  6 5 nil nil)
+
+(define-regression buffers.a-new-size-waits-for-its-pixels.too-late
+  buffers.a-new-size-waits-for-its-pixels
+  6 2 t nil)
+
+(define-regression buffers.shared-memory-is-used-again.smaller-and-larger
+  buffers.shared-memory-is-used-again
+  ((100 100 nil) (10 10 t) (120 120 t)) nil)
+
+(define-regression buffers.shared-memory-is-used-again.refused
+  buffers.shared-memory-is-used-again
+  ((100 100 nil) (10 10 t) (120 120 t)) :lengthen)
+
+(define-regression buffers.files-stay-below-the-limit.a-little-more
+  buffers.files-stay-below-the-limit
+  1000 1500)
+
+(define-regression damage.resized-arrays-keep-their-pixels.wider-and-narrower
+  damage.resized-arrays-keep-their-pixels
+  6 6 ((7 5 t) (5 7 t) (6 5 t)) t)
+
+;;; At this scale the window has the same size in units each time.
+(define-regression damage.a-few-pixels-more-or-less.odd-width
+  damage.a-few-pixels-more-or-less
+  101 101 ((1 0) (-1 0) (0 1) (1 -1)) 2 nil)
+
+(define-regression damage.a-few-pixels-more-or-less.opaque
+  damage.a-few-pixels-more-or-less
+  101 100 ((1 0) (-1 1)) 3/2 t)
+
+(define-regression buffers.sizes-in-succession.refused-while-preparing
+  buffers.sizes-in-succession
+  ((1 1 2) (1 2 5)) 1 0)
