@@ -2173,8 +2173,6 @@ two containers are also the last two zones, and only the first six ever contain 
       (setf (clim3:children container)
             (remove zone (children-list container) :test #'eq)))))
 
-(defvar *stirring-p* nil "True in the middle of a round.")
-
 (defun live-entry (stirred i)
   (let* ((root (elt (stirred-roots stirred) i))
          (port (clim3-framebuffer:port (elt (stirred-entries stirred) i))))
@@ -2195,10 +2193,7 @@ two containers are also the last two zones, and only the first six ever contain 
                   (setf (clim3:vpos zone) what)))
         (:space (set-height (elt (stirred-spacers stirred) i) what))
         (:color (setf (clim3:color (elt (stirred-colors stirred) i)) (aref *zone-colors* what)))
-        ;; Not in the middle of a round.  The layout takes the width back, and until something
-        ;; else changes, the window shows the one that there was while it was painted.
-        (:width (when (and (null *stirring-p*)
-                           (typep (clim3-ext:parent zone) '(or null clim3:bboard)))
+        (:width (when (typep (clim3-ext:parent zone) '(or null clim3:bboard))
                   (setf (clim3:width zone) what)))
         (:reverse (setf (clim3:children (elt containers i))
                         (reverse (children-list (elt containers i)))))
@@ -2251,9 +2246,8 @@ two containers are also the last two zones, and only the first six ever contain 
                   (mapc (lambda (operation) (stir stirred operation)) before))
                 (setf *acts* (list moment calls
                                    (lambda ()
-                                     (let ((*stirring-p* t))
-                                       (mapc (lambda (operation) (stir stirred operation))
-                                             during)))))
+                                     (mapc (lambda (operation) (stir stirred operation))
+                                           during))))
                 ;; An interruption of the check would look like a difference.
                 (let ((clim3-ext:*check-noted-changes-p*
                         (and clim3-ext:*check-noted-changes-p*
@@ -2293,3 +2287,31 @@ two containers are also the last two zones, and only the first six ever contain 
     (:suite :clim3.properties.marks)
   (let ((clim3-ext:*check-noted-changes-p* t))
     (stir-two-windows kinds many-nodes steps)))
+
+(defproperty marks.the-walk-goes-on-when-a-zone-becomes-visible
+    ((count (gen-integer-in 1 6)) (appears-p (gen-boolean)))
+    (:suite :clim3.properties.marks)
+  (let* ((tiles (loop for i below count collect (color-tile i)))
+         (tile (red-tile))
+         (here 20)
+         (away 500))
+    (loop for other in tiles
+          for i from 0
+          do (setf (clim3:hpos other) (* 13 i)))
+    (setf (clim3:vpos tile) (if appears-p away here))
+    (call-with-marks-window
+     (clim3:wrap (clim3:bboard (cons tile tiles)))
+     (lambda (entry)
+       (flet ((life ()
+                (clim3-framebuffer::skeleton-life (clim3-framebuffer::hierarchy entry))))
+         (let ((life (life)))
+           (setf (clim3:vpos tile) (if appears-p here away))
+           (clim3-framebuffer:update-entry entry)
+           (holds (eq (life) life))
+           (holds-complete entry)))))))
+
+(defproperty marks.a-width-changes-while-it-is-painted
+    ((width (gen-integer-in 1 60)))
+    (:suite :clim3.properties.marks)
+  (stir-two-windows (loop repeat 8 collect 'clim3:bboard) 1000
+                    `((((:color 4 1)) :paint 0 ((:width 0 ,width) (:width 4 ,width)) 1))))

@@ -537,7 +537,7 @@
 
 ;;; For more children than this, it is faster to look at every child than to
 ;;; search for some of them.
-(defparameter *maximum-children-to-enter* 16)
+(defparameter *maximum-children-to-enter* 128)
 
 (defun too-many-to-enter-p (children)
   (not (null (nthcdr *maximum-children-to-enter* children))))
@@ -821,7 +821,7 @@
 (defun check-nothing-due (skeleton)
   (let ((zone (layout-due-p skeleton)))
     (unless (null zone)
-      (error "The zone ~s has not been laid out." zone))))
+      (complain "The zone ~s has not been laid out." zone))))
 
 ;;; Signal an error if some zone below SKELETON is not where it was.
 (defun check-places (skeleton)

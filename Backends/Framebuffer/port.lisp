@@ -53,6 +53,9 @@
    ;; again, and how many pixels the last one of them has painted.
    (%complete-update-count :initform 0 :accessor complete-update-count)
    (%complete-update-size :initform 0 :accessor complete-update-size)
+   ;; What was painted in the last round, if zones changed between its layout
+   ;; and its end.  The hierarchy does not tell what they looked like meanwhile.
+   (%doubtful-areas :initform '() :accessor doubtful-areas)
    ;; The number of pixels that the current round has painted.
    (%damage-size :initform 0 :accessor damage-size)
    ;; The number of pixels that the largest round of the current update has
@@ -238,6 +241,9 @@
 (defun worth-keeping-p (damage width height)
   (< (* 2 (reduce #'+ damage :key #'area-size)) (* width height)))
 
+;;; The value of *MARKS-SET* after the layout.
+(defvar *marks-before* 0)
+
 ;;; Paint and present ENTRY, the zone of which looks like SKELETON in a window
 ;;; that is WIDTH by HEIGHT pixels large.  If this transfers control, then the
 ;;; hierarchy of ENTRY stays NIL, and we start over next time.
@@ -251,7 +257,12 @@
 	     (complete-p (or *complete-repaints-p* (null old-skeleton)))
 	     (damage (if complete-p
 			 '()
-			 (funcall find-damage old-skeleton skeleton)))
+			 (reduce (lambda (region area)
+				   (add-area area region))
+				 (doubtful-areas entry)
+				 :initial-value (funcall find-damage
+							 old-skeleton
+							 skeleton))))
 	     (visible-p (and (plusp width) (plusp height))))
 	(when (and clim3-ext:*check-noted-changes-p* (not (null damage)))
 	  (check-damage skeleton damage))
@@ -275,6 +286,10 @@
 	  (if complete-p
 	      (paint-visible-area zone pixel-array)
 	      (paint-damage zone pixel-array damage))
+	  (setf (doubtful-areas entry)
+		(cond ((= *marks-before* *marks-set*) '())
+		      (complete-p (list (list 0 0 width height)))
+		      (t damage)))
 	  (cond ((not visible-p)
 		 nil)
 		((or complete-p force resized-p)
@@ -334,6 +349,7 @@
 (defun nothing-changed-p (entry skeleton environment)
   (let ((zone (zone entry)))
     (and (not (null skeleton))
+	 (null (doubtful-areas entry))
 	 (equal environment (environment entry))
 	 (not (changed-p zone))
 	 (zones-to-ask-known-p entry skeleton)
@@ -346,6 +362,7 @@
 (defvar *moves-before*)
 
 (defun watch-moves ()
+  (setf *marks-before* *marks-set*)
   (setf *moves-before* *moves*)
   (setf *moves-count-p* t))
 
@@ -525,6 +542,7 @@
        ;; the new skeleton has been made.
        (cond ((or (null skeleton)
 		  changed-p
+		  (not (null (doubtful-areas entry)))
 		  (not (visible-hierarchy-unchanged-p
 			skeleton zone 0 0
 			(clim3:width zone) (clim3:height zone))))
@@ -757,6 +775,7 @@
 	(*marks-stay-p* nil)
 	(*moves-count-p* nil)
 	(*moves-before* nil)
+	(*marks-before* *marks-before*)
 	(*round* nil)
 	(*life* nil)
 	(*below-unit-p* nil))

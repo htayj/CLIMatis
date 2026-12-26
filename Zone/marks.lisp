@@ -33,7 +33,12 @@
       (setf (previous-listed zone) nil)
       (setf (marked-p zone +listed+) nil))))
 
+;;; How many times MARK has been called.
+(declaim (type fixnum *marks-set*))
+(defvar *marks-set* 0)
+
 (defun mark (zone marks)
+  (incf *marks-set*)
   (setf (marks zone) (logior (the fixnum (marks zone)) marks))
   (loop for child = zone then parent
 	for parent = (clim3-ext:parent child)
@@ -154,6 +159,16 @@
   (declare (ignore new-parent))
   (note-move zone))
 
+;;; A port must find out again whether it hears of all changes below PARENT.
+;;; Nothing that is visible has to be different, so a mark is not enough.
+(defun note-child-without-marks (parent)
+  (when (has-marks-p parent)
+    (clim3-ext:note-changed parent)))
+
+(defmethod (setf clim3-ext:parent) :after (new-parent (zone clim3:zone))
+  (unless (has-marks-p zone)
+    (note-child-without-marks new-parent)))
+
 (defun leave-parent (zone)
   (unlink-from-parent zone)
   (mark-parent zone +new-zone+))
@@ -271,6 +286,7 @@
   (note-move zone)
   (leave-parent zone)
   (unless (subtypep new-class 'clim3-ext:update-mixin)
+    (note-child-without-marks (clim3-ext:parent zone))
     (take-listed-children zone)))
 
 ;;; A zone that had marks before it had a class without them can still be

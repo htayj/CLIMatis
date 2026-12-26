@@ -2213,6 +2213,14 @@
                (clim3-zone::in-window-p zone))
       (incf clim3-zone::*moves*))))
 
+(define-planted-defect marks.nothing-that-was-painted-is-doubtful
+    (:suite :clim3.properties.marks :function clim3-framebuffer::doubtful-areas)
+  (constantly '()))
+
+(define-planted-defect marks.a-child-without-marks-is-not-noted
+    (:suite :clim3.properties.marks :function clim3-zone::note-child-without-marks)
+  (constantly nil))
+
 (define-planted-defect marks.moves-during-a-round-are-not-noticed
     (:suite :clim3.properties.marks :function clim3-framebuffer::moved-p)
   (constantly nil))

@@ -2305,6 +2305,47 @@
   ((((:class 3 bare-wrap)) :appearance 0 nil 0)
    (((:detach 4)) :appearance 0 ((:move 3 0) (:update 0)) 1)))
 
+(define-regression marks.anything-can-happen-in-the-middle-of-a-round.a-child-is-painted-before-it-has-a-place
+  marks.anything-can-happen-in-the-middle-of-a-round
+  (clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:hbox clim3:bboard clim3:bboard)
+  4
+  ((nil :appearance 0 nil 0) (((:detach 3) (:move 6 5)) :appearance 0 ((:move 3 5)) 1)))
+
+(define-regression marks.anything-can-happen-in-the-middle-of-a-round.a-tile-is-painted-before-it-has-a-place
+  marks.anything-can-happen-in-the-middle-of-a-round
+  (clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:hbox)
+  4
+  ((nil :appearance 0 ((:update 0) (:detach 0)) 1) (((:move 4 0)) :appearance 0 nil 0)
+   (((:move 1 1)) :appearance 0 ((:move 0 7)) 0)))
+
+(define-regression marks.anything-can-happen-in-the-middle-of-a-round.a-tile-is-painted-before-it-has-a-height
+  marks.anything-can-happen-in-the-middle-of-a-round
+  (clim3:hbox clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:vbox clim3:bboard clim3:bboard)
+  4
+  ((((:move 2 0)) :appearance 0 nil 0) (((:move 1 5)) :appearance 0 nil 0)
+   (((:detach 1)) :appearance 0 nil 0) (((:move 4 0)) :appearance 0 ((:move 1 6)) 0)))
+
+(define-regression marks.anything-can-happen-in-the-middle-of-a-round.a-container-is-painted-before-it-has-a-place
+  marks.anything-can-happen-in-the-middle-of-a-round
+  (clim3:vbox clim3:bboard clim3:bboard clim3:bboard clim3:hbox clim3:bboard clim3:hbox clim3:bboard)
+  4
+  ((nil :appearance 0 nil 0) (((:move 4 0) (:detach 6)) :appearance 0 ((:move 6 4)) 1)))
+
+(define-regression marks.anything-can-happen-in-the-middle-of-a-check.laid-out-after-a-disturbance
+  marks.anything-can-happen-in-the-middle-of-a-check
+  (clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard)
+  4
+  ((nil :appearance 2 ((:class 3 bare-wrap) (:update 1) (:color 3 0)) 1)))
+
+(define-regression marks.anything-can-happen-in-the-middle-of-a-check.a-zone-that-is-not-visible-loses-its-marks
+  marks.anything-can-happen-in-the-middle-of-a-check
+  (clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard)
+  4
+  ((((:place 5 500)) :appearance 0 nil 0) (nil :layout 1 ((:class 5 bare-wrap)) 1)))
+
+(define-regression marks.the-walk-goes-on-when-a-zone-becomes-visible.pinned
+  marks.the-walk-goes-on-when-a-zone-becomes-visible 3 t)
+
 (define-regression marks.the-way-of-updating-changes.interrupted
   marks.the-way-of-updating-changes (:scroll :scroll :scroll :interrupt :scroll :caret :caret) 28)
 
