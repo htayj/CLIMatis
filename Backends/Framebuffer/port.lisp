@@ -333,14 +333,16 @@
 	 (width (array-dimension shown 1))
 	 (new (make-pixels height width))
 	 (unknown-areas (unknown-areas skeleton)))
+    (declare (type pixel-array shown new))
     (paint-visible-area (zone entry) new)
     ;; What is called for painting can change something.
-    (dotimes (row (if (changed-p (zone entry)) 0 height))
-      (dotimes (column width)
-	(unless (or (= (aref shown row column) (aref new row column))
-		    (damaged-p column row unknown-areas))
-	  (error "The pixel in row ~d and column ~d of ~s should have been ~
-		  painted." row column (zone entry)))))))
+    (unless (changed-p (zone entry))
+      (dotimes (index (array-total-size new))
+	(unless (= (row-major-aref shown index) (row-major-aref new index))
+	  (multiple-value-bind (row column) (floor index width)
+	    (unless (damaged-p column row unknown-areas)
+	      (error "The pixel in row ~d and column ~d of ~s should have been ~
+		      painted." row column (zone entry)))))))))
 
 ;;; Lay out everything in ENTRY, for which nothing is marked.  Signal an error
 ;;; if that moves a zone.

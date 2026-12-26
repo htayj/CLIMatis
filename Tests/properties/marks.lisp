@@ -521,6 +521,14 @@ In contrast to HOLDS-COMPLETE, the port goes on believing the marks, if it does.
   (clim3-framebuffer::current-node
    zone (clim3-framebuffer::skeleton-life (clim3-framebuffer::hierarchy entry))))
 
+(defun all-nodes (entry)
+  (let ((nodes '()))
+    (labels ((walk (node)
+               (push node nodes)
+               (mapc #'walk (clim3-framebuffer::skeleton-children node))))
+      (walk (clim3-framebuffer::hierarchy entry)))
+    nodes))
+
 (defun holds-nodes (entry)
   (let ((hierarchy (clim3-framebuffer::hierarchy entry)))
     (clim3-framebuffer::check-nodes
@@ -598,6 +606,44 @@ In contrast to HOLDS-COMPLETE, the port goes on believing the marks, if it does.
          (:disconnection
           (clim3:disconnect root (clim3-framebuffer:port entry))))
        (holds (every #'null (mapcar #'clim3-zone::node zones)))))))
+
+;;; A zone that moves to another window still has the node of the first one until that is
+;;; updated. It says nothing about the second one, also not when the zone comes back.
+(defproperty marks.a-node-belongs-to-one-window
+    ((moves (list (tuple (gen-integer-in 0 2) (gen-boolean) (gen-boolean))
+                  :min-length 1 :max-length 6)))
+    (:suite :clim3.properties.marks)
+  (let* ((tiles (loop for i below 3 collect (color-tile i)))
+         (boards (list (clim3:bboard (copy-list tiles)) (clim3:bboard '()))))
+    (call-with-marks-window
+     (clim3:wrap (first boards))
+     (lambda (first-entry)
+       (call-with-marks-window
+        (clim3:wrap (second boards))
+        (lambda (second-entry)
+          (let ((entries (list first-entry second-entry)))
+            (loop for (index . updated) in moves
+                  for tile = (nth index tiles)
+                  for old = (clim3-ext:parent tile)
+                  for new = (if (eq old (first boards)) (second boards) (first boards))
+                  do (setf (clim3:children old) (remove tile (clim3:children old)))
+                     (setf (clim3:children new) (cons tile (clim3:children new)))
+                     (loop for entry in entries
+                           for updated-p in updated
+                           do (when updated-p
+                                (clim3-framebuffer:update-entry entry)
+                                (holds-nodes entry)))
+                     (dolist (tile tiles)
+                       (loop for entry in entries
+                             for node = (node-of-window entry tile)
+                             do (holds (or (null node)
+                                           (member node (all-nodes entry) :test #'eq)))))
+                     (holds (not (and (node-of-window first-entry tile)
+                                      (node-of-window second-entry tile)))))
+            (dolist (entry entries)
+              (clim3-framebuffer:update-entry entry)
+              (holds-nodes entry)
+              (holds-complete entry)))))))))
 
 ;;; The checking mode finds what an update has done wrong
 

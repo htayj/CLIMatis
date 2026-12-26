@@ -2027,6 +2027,13 @@
 (define-regression marks.no-zone-keeps-a-node-that-is-given-up.disconnection
   marks.no-zone-keeps-a-node-that-is-given-up :disconnection 0 nil)
 
+;; Nobody has updated a window since the tile moved from the first one to the second one.
+(define-regression marks.a-node-belongs-to-one-window.not-updated
+  marks.a-node-belongs-to-one-window ((1 nil nil)))
+
+(define-regression marks.a-node-belongs-to-one-window.back-again
+  marks.a-node-belongs-to-one-window ((1 nil t) (1 t nil)))
+
 (define-regression marks.zones-lead-to-their-nodes.out-of-the-window
   marks.zones-lead-to-their-nodes ((:move 1 3 nil)))
 
