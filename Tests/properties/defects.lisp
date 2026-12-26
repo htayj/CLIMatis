@@ -3267,3 +3267,20 @@
     (declare (ignore previous))
     (clim3-zone::mark-changed current)
     (clim3-zone::mark-parent current clim3-zone::+new-zone+)))
+
+(define-planted-defect marks.definitions-are-not-noticed
+    (:suite :clim3.properties.marks :function clim3-framebuffer::refresh-look)
+  (constantly nil))
+
+(define-planted-defect marks.only-definitions-of-paint-are-noticed
+    (:suite :clim3.properties.marks
+     :method (sb-mop:update-dependent (t clim3-paint::look-watcher)))
+  (lambda (generic-function dependent &rest arguments)
+    (when (eq generic-function #'clim3-ext:paint)
+      (apply #'call-original generic-function dependent arguments))))
+
+(define-planted-defect ports.an-idle-loop-waits-for-an-event
+    (:suite :clim3.properties.ports
+     :method (clim3:process-events (clim3-framebuffer:framebuffer-port)))
+  (lambda (port &key (timeout 0))
+    (call-original port :timeout (if (plusp timeout) 60 0))))

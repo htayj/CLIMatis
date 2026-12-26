@@ -47,6 +47,8 @@
    (%marked-late-p :initform nil :accessor marked-late-p)
    ;; The value of *DISTURBANCES* for which the hierarchy was made.
    (%disturbance :initform 0 :accessor disturbance)
+   ;; What LOOK-COUNT returned before the last update.
+   (%look-count :initform 0 :accessor look-count)
    ;; True if the zones in the hierarchy lead to their nodes.
    (%linked-p :initform nil :accessor linked-p)
    ;; The number of the most recent updates in a row that have made most nodes
@@ -678,6 +680,14 @@
        (or (null *round*)
 	   (zerop (round-depth *round*)))))
 
+;;; A definition can arrive from another thread at any time, so the count is
+;;; read before anything is looked at.
+(defun refresh-look (entry)
+  (let ((count (clim3-paint:look-count)))
+    (unless (= count (look-count entry))
+      (give-up-hierarchy entry)
+      (setf (look-count entry) count))))
+
 ;;; Have the window of ENTRY show its zone hierarchy as it is now.  If FORCE
 ;;; is true, present all of it.  Return true if something that zones look at
 ;;; has changed meanwhile without any zone being marked.
@@ -692,6 +702,7 @@
 	(unless (= (disturbance entry) *disturbances*)
 	  (give-up-hierarchy entry)
 	  (setf (disturbance entry) *disturbances*))
+	(refresh-look entry)
 	;; If anything transfers control before the end, then some marks can
 	;; be gone, and we must start over next time.
 	(let* ((skeleton (shiftf (hierarchy entry) nil))

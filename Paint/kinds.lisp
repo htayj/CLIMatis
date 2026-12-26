@@ -91,5 +91,36 @@
     (sb-mop:add-dependent #'clim3-ext:appearance watcher)
     watcher))
 
+;;; Whoever develops an application defines methods again while its windows are
+;;; open, and the appearance of the zones can say the same as before.  This is
+;;; incremented for each definition that the look of some zone can depend on.
+;;; A window that was updated with another value is painted completely.
+(defvar *look-count* 0)
+
+(defun look-count ()
+  *look-count*)
+
+(defclass look-watcher () ())
+
+(defmethod sb-mop:update-dependent
+    (generic-function (dependent look-watcher) &rest arguments)
+  (declare (ignore generic-function arguments))
+  (incf *look-count*))
+
+;;; The functions of a text style are not here, because the fonts that were
+;;; found for a style are kept.
+(defvar *look-watcher*
+  (let ((watcher (make-instance 'look-watcher)))
+    (dolist (function (list #'clim3-ext:paint #'clim3-ext:appearance
+			    #'clim3-ext:covers-p
+			    #'clim3-color:ink-appearance
+			    #'clim3:color #'clim3:opacity #'clim3:pixels
+			    #'clim3:red #'clim3:green #'clim3:blue
+			    #'clim3-color:tile-hpos #'clim3-color:tile-vpos
+			    #'clim3:thickness #'clim3:cap #'clim3:joint
+			    #'clim3:dashes #'clim3:dash-phase))
+      (sb-mop:add-dependent function watcher))
+    watcher))
+
 (defmethod clim3-zone::look-known-p ((zone clim3-ext:update-mixin))
   (not (eq (zone-kind zone) :unknown)))
