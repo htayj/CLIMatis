@@ -951,6 +951,162 @@ method combination or an application adds."
                   collect (let ((operation operation))
                             (lambda (entry) (operate operation holder entry)))))))
 
+;;; What texts are measured with
+
+(defun large-style () (clim3:make-text-style :sans :bold 28))
+
+(defclass changes-style-in-layout (clim3:wrap) ())
+(defmethod clim3-ext:impose-child-layouts :after ((zone changes-style-in-layout))
+  (when *trigger*
+    (setf *trigger* nil
+          clim3:*default-text-style* (large-style))))
+
+(define-reviewed-program :default-style-changed-by-a-layout
+  (values (clim3:hbox* (make-instance 'changes-style-in-layout :child (clim3:brick 5 5))
+                       (clim3-gadgets:text "Hi")
+                       (color-tile 0 10 10))
+          (list (change (setf *trigger* t)))))
+
+(defun detached-while (function &key (attach #'identity))
+  "A page that is not in its window while FUNCTION is called."
+  (let* ((page (clim3:hbox* (clim3-gadgets:text "Hello") (color-tile 0 10 10)))
+         (holder (clim3:wrap page)))
+    (values holder
+            (list (change (setf (clim3:child holder) nil))
+                  (change (funcall function))
+                  (change (setf (clim3:child holder) (funcall attach page)))))))
+
+(define-reviewed-program :default-style-while-detached
+  (detached-while (lambda () (setf clim3:*default-text-style* (large-style)))))
+
+(define-reviewed-program :default-style-while-detached-in-a-new-box
+  (detached-while (lambda () (setf clim3:*default-text-style* (large-style)))
+                  :attach #'clim3:hbox*))
+
+(define-reviewed-program :text-style-of-the-theme
+  (values (clim3:hbox* (clim3:hsnug (clim3-gadgets:text-field :value "Hello" :columns 6))
+                       (color-tile 0 10 10))
+          (list (change (setf (clim3-gadgets:gadget-text-style clim3-gadgets:*theme*)
+                              (large-style))))))
+
+;;; A zone that is painted changes another one, and that one the next.
+
+(defclass passes-it-on (clim3:opaque)
+  ((%next :initarg :next :reader next-zone)
+   (%armed-p :initform nil :accessor armed-p)))
+(defmethod clim3-ext:appearance ((zone passes-it-on)) (call-next-method))
+(defmethod clim3-ext:paint :after ((zone passes-it-on))
+  (when (armed-p zone)
+    (setf (armed-p zone) nil)
+    (let ((next (next-zone zone)))
+      (when (typep next 'passes-it-on)
+        (setf (armed-p next) t))
+      (setf (clim3:color next) clim3:+blue+))))
+
+(define-reviewed-program :changes-passed-on-by-painting
+  (let* ((third (clim3:opaque clim3:+red+))
+         (second (make-instance 'passes-it-on :color clim3:+red+ :next third))
+         (first (make-instance 'passes-it-on :color clim3:+red+ :next second)))
+    (values (clim3:hbox* (clim3:brick 10 10 first) (clim3:brick 10 10 second)
+                         (clim3:brick 10 10 third))
+            (list (change (setf (armed-p first) t
+                                (clim3:color first) clim3:+green+))))))
+
+;;; An application may modify the list that it has given to a zone.
+(define-reviewed-program :same-list-of-children
+  (let* ((children (list (color-tile 0 10 10) (color-tile 1 10 10)))
+         (box (clim3:hbox children)))
+    (values (clim3:wrap box)
+            (list (change (rotatef (first children) (second children))
+                          (setf (clim3:children box) children))))))
+
+(defproperty marks.the-same-children-are-no-change
+    ((count (gen-integer-in 0 4)) (single-p (gen-boolean)))
+    (:suite :clim3.properties.marks)
+  (let* ((tiles (loop for i below count collect (color-tile i 10 10)))
+         (zone (if single-p
+                   (clim3:bboard tiles)
+                   (clim3:vbox tiles)))
+         (holder (clim3:wrap zone)))
+    (call-with-marks-window
+     (clim3:wrap holder)
+     (lambda (entry)
+       (clim3-framebuffer:update-entry entry)
+       (setf (clim3:children zone) (copy-list tiles))
+       (setf (clim3:child holder) zone)
+       (holds (= 0 (clim3-zone::marks holder)))
+       (holds-complete entry)))))
+
+;;; A layout of an application can mark its zone each time.
+(defclass marks-itself-in-its-layout (clim3:vbox) ())
+
+(defmethod clim3-ext:impose-child-layouts :after ((zone marks-itself-in-its-layout))
+  ;; The same list can have been modified, so this marks the zone.
+  (setf (clim3:children zone) (clim3:children zone)))
+
+(defproperty marks.zones-that-always-mark-themselves-paint-nothing
+    ((count (gen-integer-in 0 20)) (depth (gen-integer-in 0 3)))
+    (:suite :clim3.properties.marks)
+  "They are looked at in each round, but the rounds come to an end."
+  (let ((root (make-instance 'marks-itself-in-its-layout
+                             :children (loop for i below count
+                                             collect (color-tile i 10 3)))))
+    (loop repeat depth do (setf root (clim3:border 1 root)))
+    (call-with-marks-window
+     (clim3:wrap (clim3:bboard* root))
+     (lambda (entry)
+       (loop repeat 2 do (clim3-framebuffer:update-entry entry))
+       (let ((work (work-of-an-update entry)))
+         (holds (zerop (getf work :nodes-built)) "~S" work)
+         (holds (zerop (getf work :zones-painted)) "~S" work)
+         (holds (<= (getf work :nodes-compared)
+                    (* clim3-framebuffer::*maximum-update-rounds*
+                       (length (all-zones (clim3-framebuffer:zone entry)))))
+                "~S" work))
+       (holds-complete entry)))))
+
+;;; Nobody tells the parent about what happens to a zone that is detached.
+(defproperty marks.children-that-come-back-are-laid-out
+    ((count (gen-integer-in 1 4)) (index (gen-integer-in 0 3))
+     (width (gen-integer-in 1 40)) (height (gen-integer-in 1 40)))
+    (:suite :clim3.properties.marks)
+  (let* ((tiles (loop for i below count collect (color-tile i 10 10)))
+         (tile (elt tiles (mod index count)))
+         (box (clim3:vbox tiles)))
+    (call-with-marks-window
+     (clim3:wrap (clim3:bboard* box))
+     (lambda (entry)
+       (clim3-framebuffer:update-entry entry)
+       (setf (clim3-ext:parent tile) nil)
+       (setf (clim3:hsprawl tile) (clim3-sprawl:sprawl width width width)
+             (clim3:vsprawl tile) (clim3-sprawl:sprawl height height height))
+       (setf (clim3:children box) (copy-list tiles))
+       (clim3-framebuffer:update-entry entry)
+       (holds (= height (clim3:height tile)))
+       (holds-complete entry)))))
+
+(defproperty marks.a-registered-font-is-shown ((size (gen-integer-in 9 24)))
+    (:suite :clim3.properties.marks)
+  (let ((clim3-fonts::*font-families* (copy-list clim3-fonts::*font-families*))
+        (file (merge-pathnames "FreeMonoBold.ttf"
+                               (uiop:ensure-directory-pathname
+                                (uiop:getenv "CLIM3_FONT_PATH")))))
+    (unwind-protect
+         (call-with-marks-window
+          (clim3:wrap (clim3-text:text "Hello" (clim3:make-text-style "Camfer" :roman size)
+                                       clim3:+black+))
+          (lambda (entry)
+            (clim3-framebuffer:update-entry entry)
+            (clim3-fonts:register-font-family "Camfer" :generic :sans
+                                                       :files `((:roman ,file)))
+            (clim3-framebuffer:update-entry entry)
+            (let ((shown (copy-pixels entry)))
+              (clrhash (clim3-port:known-font-metrics (clim3-framebuffer:port entry)))
+              (clim3-ext:text-dimensions-changed (clim3-framebuffer:zone entry))
+              (holds (equalp shown (complete-pixels entry))))))
+      (clim3-fonts::forget-fonts)
+      (incf clim3-fonts::*font-generation*))))
+
 (defproperty marks.reviewed-programs-show-what-is-new
     ((name (apply #'gen-member (mapcar #'first *reviewed-programs*))))
     (:suite :clim3.properties.marks)

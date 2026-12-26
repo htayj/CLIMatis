@@ -2499,6 +2499,48 @@
 (define-regression marks.applications-leave-no-methods.on-masks
   marks.applications-leave-no-methods :color 2 nil)
 
+(define-regression damage.closed-windows-let-go.between-updates
+  damage.closed-windows-let-go :between-updates nil nil nil)
+
+(define-regression damage.closed-windows-let-go.twice-with-a-layer
+  damage.closed-windows-let-go :between-updates nil t t)
+
+(define-regression damage.closed-windows-let-go.while-presenting
+  damage.closed-windows-let-go :presenting nil nil nil)
+
+(define-regression damage.closed-windows-let-go.interrupted
+  damage.closed-windows-let-go :painting t nil nil)
+
+(define-regression marks.reviewed-programs-show-what-is-new.default-style-changed-by-a-layout
+  marks.reviewed-programs-show-what-is-new :default-style-changed-by-a-layout)
+
+(define-regression marks.reviewed-programs-show-what-is-new.default-style-while-detached
+  marks.reviewed-programs-show-what-is-new :default-style-while-detached)
+
+(define-regression marks.reviewed-programs-show-what-is-new.default-style-while-detached-in-a-new-box
+  marks.reviewed-programs-show-what-is-new :default-style-while-detached-in-a-new-box)
+
+(define-regression marks.reviewed-programs-show-what-is-new.text-style-of-the-theme
+  marks.reviewed-programs-show-what-is-new :text-style-of-the-theme)
+
+(define-regression marks.reviewed-programs-show-what-is-new.changes-passed-on-by-painting
+  marks.reviewed-programs-show-what-is-new :changes-passed-on-by-painting)
+
+(define-regression marks.reviewed-programs-show-what-is-new.same-list-of-children
+  marks.reviewed-programs-show-what-is-new :same-list-of-children)
+
+(define-regression marks.a-registered-font-is-shown.twenty
+  marks.a-registered-font-is-shown 20)
+
+(define-regression marks.the-same-children-are-no-change.two
+  marks.the-same-children-are-no-change 2 nil)
+
+(define-regression marks.children-that-come-back-are-laid-out.higher
+  marks.children-that-come-back-are-laid-out 2 0 10 25)
+
+(define-regression marks.zones-that-always-mark-themselves-paint-nothing.framed
+  marks.zones-that-always-mark-themselves-paint-nothing 3 1)
+
 (define-regression cover.images-show-the-newest-pixels.a-hole-in-the-pixels
   cover.images-show-the-newest-pixels
   ((:modify :clear) (:same) (:modify :one-hole)) 2 nil)

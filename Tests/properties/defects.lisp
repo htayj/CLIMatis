@@ -2228,6 +2228,37 @@
     (declare (ignore skeleton))
     (funcall function)))
 
+(define-planted-defect marks.detached-zones-remember-nothing
+    (:suite :clim3.properties.marks
+     :method ((setf clim3-ext:parent) :before (null clim3-ext:client-mixin)))
+  (constantly nil))
+
+(define-planted-defect marks.the-style-of-the-theme-is-not-a-measure
+    (:suite :clim3.properties.marks :function clim3-gadgets::theme-text-measures)
+  (constantly nil))
+
+(define-planted-defect marks.registered-fonts-are-not-new
+    (:suite :clim3.properties.marks :function clim3-fonts:register-font-family)
+  (lambda (&rest arguments)
+    (prog1 (apply #'call-original arguments)
+      (decf clim3-fonts::*font-generation*))))
+
+(define-planted-defect marks.only-one-more-round
+    (:suite :clim3.properties.marks :function clim3-framebuffer:update-entry)
+  (lambda (entry &rest arguments)
+    (let ((clim3-framebuffer::*maximum-update-rounds* 2))
+      (apply #'call-original entry arguments))))
+
+(define-planted-defect marks.the-same-list-is-believed
+    (:suite :clim3.properties.marks :function clim3-zone::certainly-same-children-p)
+  (lambda (new-children zone)
+    (or (eq new-children (clim3:children zone))
+        (call-original new-children zone))))
+
+(define-planted-defect marks.children-are-always-new
+    (:suite :clim3.properties.marks :function clim3-zone::certainly-same-children-p)
+  (constantly nil))
+
 (define-planted-defect marks.methods-for-some-arguments-are-overlooked
     (:suite :clim3.properties.marks :function clim3-zone::methods-for-class)
   (lambda (function class)
@@ -2257,7 +2288,7 @@
 
 (define-planted-defect marks.old-measures-of-texts-are-kept
     (:suite :clim3.properties.marks
-     :function clim3-framebuffer::refresh-default-text-style)
+     :function clim3-framebuffer::refresh-text-measures)
   (constantly nil))
 
 (define-planted-defect marks.changed-arrays-are-not-painted
@@ -2840,6 +2871,23 @@
              (zerop (array-dimension (clim3:children table) 0)))
         0
         (call-original table vpos))))
+
+(define-planted-defect damage.closed-windows-keep-everything
+    (:suite :clim3.properties.damage :function clim3-framebuffer::let-go-of-window)
+  (constantly nil))
+
+(define-planted-defect damage.updates-keep-what-closed-windows-had
+    (:suite :clim3.properties.damage :function clim3-framebuffer:update-entry)
+  (lambda (entry &key force)
+    (clim3-framebuffer::update-connected-entry entry force)))
+
+(define-planted-defect marks.detached-children-count-as-the-same
+    (:suite :clim3.properties.marks :function clim3-zone::certainly-same-children-p)
+  (lambda (new-children zone)
+    (let ((old-children (clim3:children zone)))
+      (and (listp new-children) (listp old-children)
+           (not (eq new-children old-children))
+           (equal new-children old-children)))))
 
 (define-planted-defect cover.modified-images-are-painted-from-the-old-source
     (:suite :clim3.properties.cover :function clim3-graphics::number-of-pixels)

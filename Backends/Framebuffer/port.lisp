@@ -27,8 +27,8 @@
    ;; The value of FONT-GENERATION when the texts were measured.
    (%font-generation :initform (clim3-fonts:font-generation)
 		     :accessor font-generation)
-   ;; The default style when texts were measured, or NIL.
-   (%default-text-style :initform nil :accessor default-text-style)
+   ;; What TEXT-MEASURES returned when texts were measured, or NIL.
+   (%text-measures :initform nil :accessor text-measures)
    ;; The title and the icon that the window system has been given.
    (%attributes :initform '(nil nil) :accessor attributes)
    ;; True if the window was closed before anybody could be asked.
@@ -273,13 +273,14 @@
       (when natural-p
 	(fit-window-to-zone entry)))))
 
-;;; The styles of texts are completed with the default style, and what has
-;;; been measured with another one is not valid any more.
-(defun refresh-default-text-style (entry)
-  (unless (eq (default-text-style entry) clim3:*default-text-style*)
-    (unless (null (default-text-style entry))
-      (clim3-ext:text-dimensions-changed (zone entry)))
-    (setf (default-text-style entry) clim3:*default-text-style*)))
+;;; The styles of texts are completed with the default style, for instance,
+;;; and what has been measured with another one is not valid any more.
+(defun refresh-text-measures (entry)
+  (let ((measures (clim3-zone::text-measures)))
+    (unless (eq (text-measures entry) measures)
+      (unless (null (text-measures entry))
+	(clim3-ext:text-dimensions-changed (zone entry)))
+      (setf (text-measures entry) measures))))
 
 ;;; Return true if SKELETON knows which zones must be asked.
 (defun zones-to-ask-known-p (entry skeleton)
@@ -389,35 +390,45 @@
 		      (clim3:width (zone entry)) (clim3:height (zone entry)))
   (setf (hierarchy entry) nil))
 
+;;; Somebody can keep an entry whose window is closed, or be collected late.
+;;; That must not keep the pixels and what was on display as well.
+(defun let-go-of-window (entry)
+  (setf (pixel-array entry) (make-array '(0 0) :element-type '(unsigned-byte 32)))
+  (setf (hierarchy entry) nil)
+  (setf (environment entry) nil)
+  (setf (motion-zones entry) '()))
+
 ;;; Make sure the window of ENTRY shows the current state of its zone
 ;;; hierarchy, and that the zones containing the pointer know about
 ;;; it.  The pixel array is presented if it had to be painted again or
 ;;; if FORCE is true.
 (defun update-entry (entry &key force)
+  (unwind-protect (update-connected-entry entry force)
+    ;; Whoever closes the window during the update can not know what the
+    ;; update still keeps after that.
+    (unless (member entry (zone-entries (port entry)) :test #'eq)
+      (let-go-of-window entry))))
+
+(defun update-connected-entry (entry force)
   (when (gone-p entry)
     (reopen-entry entry))
   (refresh-attributes entry)
   (refresh-fonts entry)
-  (refresh-default-text-style entry)
-  (loop with again-p = t
-	repeat *maximum-update-rounds*
-	do (let* ((changed-p ; mallet:suppress needless-let* -- the order matters
+  (loop repeat *maximum-update-rounds*
+	do (refresh-text-measures entry)
+	   (let* ((changed-p ; mallet:suppress needless-let* -- the order matters
 		    (update-entry-once entry force))
 		  ;; A zone that is told about the pointer typically changes
 		  ;; the hierarchy, and that can move the zones again.
 		  (refreshed-p (refresh-entry entry)))
 	     (setf force nil)
-	     (cond ((null (find-zone-entry (port entry) (zone entry)))
-		    (return))
-		   (refreshed-p
-		    nil)
-		   ;; What the update itself calls has changed something.  A
-		   ;; zone that does so each time must not keep us here, so
-		   ;; the next update looks at what is marked after that.
-		   ((and again-p (or changed-p (changed-p (zone entry))))
-		    (setf again-p nil))
-		   (t
-		    (return))))))
+	     ;; What the update itself calls can also change something.  A
+	     ;; zone that does so each time must not keep us here, so the
+	     ;; next update looks at what is marked after the last round.
+	     (when (or (null (find-zone-entry (port entry) (zone entry)))
+		       (not (or refreshed-p changed-p
+				(changed-p (zone entry)))))
+	       (return)))))
 
 (defun update-entries (port &key force)
   ;; Updating an entry can run code that disconnects a zone.
@@ -522,7 +533,8 @@
 	  (unwind-protect (unhighlight entry)
 	    (unwind-protect (set-focus entry nil)
 	      (setf (suspended-focuses entry) '())
-	      (clim3-ext:note-disconnected zone port)))))))
+	      (unwind-protect (clim3-ext:note-disconnected zone port)
+		(let-go-of-window entry))))))))
   zone)
 
 ;;; The backend calls this function when the user asks for the window
