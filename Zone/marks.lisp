@@ -130,18 +130,22 @@
 ;;; that a list never contains more than the children that there are, even
 ;;; if the parent is never displayed.
 
-;;; How many times a zone that a port remembers has left its parent.  A port
-;;; that is making something out of the zones can find out whether they have
-;;; stayed where they were.
+;;; How many times a zone in a window has left its parent while a port was
+;;; making something out of the zones.  So the port can find out whether they
+;;; have stayed where they were.
 (declaim (type fixnum *moves*))
 (defvar *moves* 0)
 
-;;; True while a port has not told the zones yet what it remembers.
-(defvar *every-move-counts-p* nil)
+;;; True while a port does that.
+(defvar *moves-count-p* nil)
+
+(defun in-window-p (zone)
+  (loop for ancestor = (clim3-ext:parent zone) then (clim3-ext:parent ancestor)
+	while (clim3:zone-p ancestor)
+	finally (return (not (null ancestor)))))
 
 (defun leave-parent (zone)
-  (when (and (not (null (clim3-ext:parent zone)))
-	     (or *every-move-counts-p* (not (null (node zone)))))
+  (when (and *moves-count-p* (in-window-p zone))
     (incf *moves*))
   (unlink-from-parent zone)
   (mark-parent zone +new-zone+))

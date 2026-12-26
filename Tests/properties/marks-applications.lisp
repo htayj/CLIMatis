@@ -2089,3 +2089,195 @@ zones below it out of the window. The one that acts is asked before the others i
          (holds (typep (nth-value 1 (ignore-errors
                                      (clim3-framebuffer::check-display entry)))
                        'error)))))))
+
+;;; Whatever applications do in the middle of a round.  Two windows show containers, and
+;;; zones move between these.  Some of the zones carry out operations when they are asked
+;;; or painted or laid out.
+
+(defvar *acts* nil
+  "NIL, or a moment, the number of calls to let pass before it, and a function.")
+
+(defun act-at (moment)
+  (when (and *acts* (eq moment (first *acts*)) (minusp (decf (second *acts*))))
+    (funcall (third (shiftf *acts* nil)))))
+
+(defclass acts (clim3:wrap clim3:visit) ())
+(defmethod clim3-ext:appearance :before ((zone acts)) (act-at :appearance))
+(defmethod clim3-ext:paint :before ((zone acts)) (act-at :paint))
+(defmethod clim3-ext:impose-child-layouts :after ((zone acts)) (act-at :layout))
+(defmethod clim3:enter progn ((zone acts)) (act-at :enter))
+
+(defclass acts-and-goes-on (acts goes-on) ())
+
+(defclass bare-wrap (bare-root) ())
+(defmethod clim3-ext:compute-hsprawl ((zone bare-wrap))
+  (setf (clim3:hsprawl zone) (clim3:hsprawl (clim3:child zone))))
+(defmethod clim3-ext:compute-vsprawl ((zone bare-wrap))
+  (setf (clim3:vsprawl zone) (clim3:vsprawl (clim3:child zone))))
+
+(define-generator gen-stirring () #'consp
+  (frequency (6 (tuple :move (gen-integer-in 0 7) (gen-integer-in 0 7)))
+             (2 (tuple :detach (gen-integer-in 0 7)))
+             (2 (tuple :place (gen-integer-in 0 7) (gen-member 0 3 500)))
+             (2 (tuple :space (gen-integer-in 0 7) (gen-member 0 5 500)))
+             (2 (tuple :color (gen-integer-in 0 7) (gen-integer-in 0 5)))
+             (1 (tuple :width (gen-integer-in 0 7) (gen-integer-in 3 12)))
+             (1 (tuple :reverse (gen-integer-in 0 7)))
+             (1 (tuple :note (gen-integer-in 0 7)))
+             (2 (tuple :class (gen-integer-in 2 5)
+                       (gen-member 'clim3:wrap 'bare-wrap 'wrap-of-unknown-look 'acts
+                                   'acts-and-goes-on)))
+             (2 (tuple :update (gen-integer-in 0 1)))
+             (1 (tuple :reconnect (gen-integer-in 0 1)))
+             (1 (gen-member '(:throw)))))
+
+(defstruct (stirred (:copier nil))
+  "Two roots and their first windows, the containers, and the zones that move.  The last
+two containers are also the last two zones, and only the first six ever contain them."
+  roots entries containers zones spacers colors)
+
+(defun make-stirred-zones (kinds)
+  (let* ((colors (loop for i below 8 collect (clim3:opaque (aref *zone-colors* (mod i 6)))))
+         (tiles (loop for color in colors collect (clim3:brick 9 7 color)))
+         (spacers (loop repeat 8 collect (clim3:brick 4 0)))
+         (containers (loop for kind in kinds
+                           for spacer in spacers
+                           collect (funcall kind (list spacer))))
+         (zones (loop for tile in tiles
+                      for i from 0
+                      collect (case i
+                                ((0 1) tile)
+                                ((2 3) (clim3:wrap tile))
+                                (4 (make-instance 'acts :child tile))
+                                (5 (make-instance 'acts-and-goes-on :child tile))
+                                (t (elt containers i))))))
+    (loop for i from 6 to 7
+          do (setf (clim3:children (elt containers i))
+                   (list (elt spacers i) (elt tiles i))))
+    (make-stirred
+     :containers containers :zones zones :spacers spacers :colors colors
+     :roots (loop for start in '(0 3)
+                  collect (clim3:wrap
+                           (clim3:hbox (loop for i from start repeat 3
+                                             collect (clim3:brick 40 40
+                                                                  (elt containers i)))))))))
+
+(defun children-list (zone)
+  (coerce (clim3:children zone) 'list))
+
+(defun take-out (zone containers)
+  (let ((container (find-if (lambda (container)
+                              (member zone (children-list container) :test #'eq))
+                            containers)))
+    (unless (null container)
+      (setf (clim3:children container)
+            (remove zone (children-list container) :test #'eq)))))
+
+(defvar *stirring-p* nil "True in the middle of a round.")
+
+(defun live-entry (stirred i)
+  (let* ((root (elt (stirred-roots stirred) i))
+         (port (clim3-framebuffer:port (elt (stirred-entries stirred) i))))
+    (clim3-framebuffer:find-zone-entry port root)))
+
+(defun stir (stirred operation)
+  (destructuring-bind (kind &optional i what) operation
+    (let* ((containers (stirred-containers stirred))
+           (zone (and i (elt (stirred-zones stirred) i))))
+      (ecase kind
+        (:move (let ((container (elt containers (if (> i 5) (mod what 6) what))))
+                 (take-out zone containers)
+                 (setf (clim3:children container)
+                       (append (children-list container) (list zone)))))
+        (:detach (take-out zone containers))
+        ;; Any other container decides about this itself.
+        (:place (when (typep (clim3-ext:parent zone) '(or null clim3:bboard))
+                  (setf (clim3:vpos zone) what)))
+        (:space (set-height (elt (stirred-spacers stirred) i) what))
+        (:color (setf (clim3:color (elt (stirred-colors stirred) i)) (aref *zone-colors* what)))
+        ;; Not in the middle of a round.  The layout takes the width back, and until something
+        ;; else changes, the window shows the one that there was while it was painted.
+        (:width (when (and (null *stirring-p*)
+                           (typep (clim3-ext:parent zone) '(or null clim3:bboard)))
+                  (setf (clim3:width zone) what)))
+        (:reverse (setf (clim3:children (elt containers i))
+                        (reverse (children-list (elt containers i)))))
+        (:note (when (typep zone 'clim3-ext:update-mixin)
+                 (clim3-ext:note-changed zone)))
+        (:class (change-class zone what))
+        (:update (let ((entry (live-entry stirred i)))
+                   (unless (null entry)
+                     (clim3-framebuffer:update-entry entry))))
+        (:reconnect (let ((root (elt (stirred-roots stirred) i))
+                          (port (clim3-framebuffer:port (elt (stirred-entries stirred) i))))
+                      (when (clim3-framebuffer:find-zone-entry port root)
+                        (clim3:disconnect root port)
+                        (clim3:connect root port))))
+        (:throw (throw 'interrupted nil))))))
+
+(defun call-with-stirred-windows (kinds function)
+  (let ((stirred (make-stirred-zones kinds)))
+    (destructuring-bind (first second) (stirred-roots stirred)
+      (call-with-marks-window
+       first
+       (lambda (first-entry)
+         (call-with-marks-window
+          second
+          (lambda (second-entry)
+            (setf (stirred-entries stirred) (list first-entry second-entry))
+            (unwind-protect (funcall function stirred)
+              (loop for i from 0
+                    for entry in (stirred-entries stirred)
+                    for live = (live-entry stirred i)
+                    do (unless (or (null live) (eq live entry))
+                         (clim3:disconnect (clim3-framebuffer:zone live)
+                                           (clim3-framebuffer:port live))))))
+          :width 100 :height 50))
+       :width 100 :height 50))))
+
+(define-generator gen-container-kind () #'symbolp
+  (gen-member 'clim3:bboard 'clim3:hbox 'clim3:vbox 'clim3:pile))
+
+(defproperty marks.anything-can-happen-in-the-middle-of-a-round
+    ((kinds (tuple (gen-container-kind) (gen-container-kind) (gen-container-kind)
+                   (gen-container-kind) (gen-container-kind) (gen-container-kind)
+                   (gen-container-kind) (gen-container-kind)))
+     (many-nodes (gen-member 4 1000))
+     (steps (list (tuple (list (gen-stirring) :min-length 0 :max-length 3)
+                         (gen-member :appearance :paint :layout :enter)
+                         (gen-integer-in 0 4)
+                         (list (gen-stirring) :min-length 0 :max-length 4)
+                         (gen-integer-in 0 1))
+                  :min-length 1 :max-length 8)))
+    (:suite :clim3.properties.marks)
+  (let ((clim3-framebuffer::*many-nodes* many-nodes)
+        (*acts* nil))
+    (call-with-stirred-windows
+     kinds
+     (lambda (stirred)
+       (loop for i from 0 to 7
+             do (stir stirred (list :move i (mod i 6))))
+       (loop for (before moment calls during window) in steps
+             do (catch 'interrupted
+                  (mapc (lambda (operation) (stir stirred operation)) before))
+                (setf *acts* (list moment calls
+                                   (lambda ()
+                                     (let ((*stirring-p* t))
+                                       (mapc (lambda (operation) (stir stirred operation))
+                                             during)))))
+                ;; An interruption of the check would look like a difference.
+                (let ((clim3-ext:*check-noted-changes-p*
+                        (and clim3-ext:*check-noted-changes-p*
+                             (not (find :throw during :key #'first)))))
+                  (catch 'interrupted
+                    (when (eq moment :enter)
+                      (clim3-framebuffer:handle-pointer-position
+                       (live-entry stirred window) (+ 3 (* 9 calls)) 4))
+                    (stir stirred (list :update window))))
+                (setf *acts* nil)
+                (loop for i from 0 to 1
+                      for entry = (live-entry stirred i)
+                      do (clim3-framebuffer:update-entry entry)
+                         (holds-nodes entry))
+                (loop for i from 0 to 1
+                      do (holds-complete (live-entry stirred i))))))))

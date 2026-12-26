@@ -267,8 +267,10 @@
 (defun call-looking-at-zones (function)
   (let ((*late-zones* '()))
     (multiple-value-prog1 (funcall function)
+      ;; A zone can have got a class without marks since then.
       (loop for zone in *late-zones*
-	    do (mark zone +layout-needed+)))))
+	    do (when (has-marks-p zone)
+		 (mark zone +layout-needed+))))))
 
 (defun leads-to-asking-p (skeleton)
   (or (skeleton-asked-p skeleton)
@@ -436,7 +438,7 @@
 ;;; without being listed.  Whichever zone was marked again meanwhile is listed.
 (defun forget-remaining-lists (listed-children)
   (dolist (child listed-children)
-    (unless (marked-p child +listed+)
+    (unless (or (not (has-marks-p child)) (marked-p child +listed+))
       (forget-listed-children child))))
 
 ;;; Evaluate BODY, which looks at those of LISTED-CHILDREN that are visible.
@@ -493,15 +495,23 @@
 
 ;;; Return the node for the zone of SKELETON after the nodes of some of its
 ;;; children have been made again.  PAIRS contains the old and the new ones.
+;;; A zone that was asked for something has moved others, or has updated this
+;;; very window, so that the old nodes are not what they were.  The next round
+;;; makes every node without them.
+(defun abandon-round ()
+  (throw 'abandoned nil))
+
 (defun replace-children (skeleton pairs)
   (cond ((null pairs)
 	 skeleton)
 	((and (eq (skeleton-kind skeleton) :transparent)
 	      (not *below-unit-p*))
 	 (loop for (old . new) in pairs
-	       do (note-difference old new)
-		  (setf (car (member old (skeleton-children skeleton) :test #'eq))
-			new)
+	       for place = (member old (skeleton-children skeleton) :test #'eq)
+	       do (when (null place)
+		    (abandon-round))
+		  (note-difference old new)
+		  (setf (car place) new)
 		  (setf (skeleton-parent new) skeleton))
 	 skeleton)
 	(t
@@ -746,14 +756,15 @@
 		 (ask-zone skeleton))
 	     (every #'ask-zones (skeleton-asked-children skeleton))))))
 
-;;; The root of the zones that are being checked.
-(defvar *checked-zone*)
+;;; The window that is being checked, and its hierarchy.
+(defvar *checked-entry*)
+(defvar *checked-skeleton*)
 
 ;;; Something is not as it should be.  Zones are asked in order to find that
 ;;; out, and if one of them has changed something, then the check proves
 ;;; nothing, and there is another update.
 (defun complain (condition &rest arguments)
-  (when (changed-p *checked-zone*)
+  (when (or (changed-p (zone *checked-entry*)) (check-disturbed-p))
     (throw 'changed-meanwhile nil))
   (apply #'error condition arguments))
 
@@ -767,7 +778,7 @@
   (flet ((complain (zone aspect)
 	   (complain 'clim3-ext:change-not-noted :zone zone :aspect aspect)))
     ;; Whatever has been asked until now can have changed something.
-    (when (changed-p *checked-zone*)
+    (when (or (changed-p (zone *checked-entry*)) (check-disturbed-p))
       (throw 'changed-meanwhile nil))
     (let ((aspect (different-aspect skeleton zone))
 	  (children (skeleton-children skeleton)))
@@ -807,6 +818,9 @@
   (let* ((zone (skeleton-zone skeleton))
 	 (aspect (different-place skeleton zone)))
     (unless (null aspect)
+      ;; ZONE is marked in any case, because the layout has just moved it.
+      (when (check-disturbed-p)
+	(throw 'changed-meanwhile nil))
       (error 'clim3-ext:change-not-noted :zone zone :aspect aspect)))
   (mapc #'check-places (skeleton-children skeleton)))
 

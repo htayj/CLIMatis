@@ -342,6 +342,23 @@
 	 (not (changed-p zone))
 	 (equal environment (display-environment)))))
 
+;;; The value of *MOVES* after the layout, or NIL before that.
+(defvar *moves-before*)
+
+(defun watch-moves ()
+  (setf *moves-before* *moves*)
+  (setf *moves-count-p* t))
+
+(defun moved-p ()
+  (not (or (null *moves-before*)
+	   (= *moves-before* *moves*))))
+
+;;; Return true if a zone that was asked for something during a check has moved
+;;; others, or has updated or closed the window.
+(defun check-disturbed-p ()
+  (or (moved-p)
+      (not (eq (hierarchy *checked-entry*) *checked-skeleton*))))
+
 ;;; False if whoever checks an update has modified the pixels in order to see
 ;;; which ones are painted.
 (defvar *check-pixels-p* t)
@@ -366,7 +383,7 @@
     (declare (type pixel-array shown new))
     (paint-visible-area (zone entry) new)
     ;; What is called for painting can change something.
-    (unless (changed-p (zone entry))
+    (unless (or (changed-p (zone entry)) (check-disturbed-p))
       (dotimes (index (array-total-size new))
 	(unless (= (row-major-aref shown index) (row-major-aref new index))
 	  (multiple-value-bind (row column) (floor index width)
@@ -404,7 +421,6 @@
 ;;; this has changed nothing.
 (defun check-entry (entry skeleton width height)
   (let* ((zone (zone entry))
-	 (*checked-zone* zone)
 	 (*marks-stay-p* t)
 	 (*life* nil))
     (check-layout entry skeleton width height)
@@ -434,6 +450,17 @@
 ;;; The places are compared first, because a zone that is asked is laid out,
 ;;; and that would repair what the update has done wrong.  The rest can only
 ;;; be compared if every zone still gives the same answers.
+;;; Call FUNCTION, which checks ENTRY, and return what it returns, or NIL if it
+;;; proves nothing.
+(defun call-checking (function entry)
+  (let ((*checked-entry* entry)
+	(*checked-skeleton* (hierarchy entry))
+	(*moves-before* nil)
+	(*moves-count-p* nil))
+    (watch-moves)
+    (catch 'changed-meanwhile
+      (funcall function))))
+
 (defun check-display (entry)
   (let* ((outcome :compared)
 	 (port (port entry))
@@ -453,12 +480,13 @@
 	     (cond ((or (null skeleton)
 			(not (zones-to-ask-known-p entry skeleton)))
 		    (setf outcome :marks-not-believed))
-		   (t
-		    (check-layout entry skeleton width height)
-		    (unless (and (same-answers-p entry skeleton)
-				 (catch 'changed-meanwhile
-				   (check-entry entry skeleton width height)))
-		      (setf outcome :other-answers))))
+		   ((not (call-checking
+			  (lambda ()
+			    (check-layout entry skeleton width height)
+			    (and (same-answers-p entry skeleton)
+				 (check-entry entry skeleton width height)))
+			  entry))
+		    (setf outcome :other-answers)))
 	     (setf finished-p t))
 	(setf (work-counters port) counters)
 	(setf (marks-complete-p entry) marks-complete-p)
@@ -475,7 +503,7 @@
 (defun update-everything (entry skeleton changed-p width height force)
   (let ((zone (zone entry)))
     (layout-visible-zones zone width height)
-    (setf *moves-before* *moves*)
+    (watch-moves)
     (call-looking-at-zones
      (lambda ()
        ;; When something is different, there is no need to compare before
@@ -499,7 +527,7 @@
 (defun update-marked-zones (entry skeleton width height force)
   (let ((zone (zone entry)))
     (layout-visible-zones zone width height)
-    (setf *moves-before* *moves*)
+    (watch-moves)
     (call-looking-at-zones
      (lambda ()
        (let ((new-skeleton (visible-skeleton zone width height)))
@@ -594,13 +622,6 @@
 ;;; painted anew, and every other window starts over at its next update.
 (defvar *disturbances* 0)
 
-;;; The value of *MOVES* after the layout, or NIL before that.
-(defvar *moves-before*)
-
-(defun moved-p ()
-  (not (or (null *moves-before*)
-	   (= *moves-before* *moves*))))
-
 ;;; Return true if nothing that the current update of ENTRY has called has
 ;;; updated or closed the window, moved a zone, or left some nodes out.
 (defun undisturbed-p (entry)
@@ -633,9 +654,10 @@
 	       (environment nil)
 	       (*round* nil)
 	       (*moves-before* nil)
-	       (*every-move-counts-p* nil)
+	       (*moves-count-p* nil)
 	       (*below-unit-p* nil)
-	       (new-skeleton nil))
+	       (new-skeleton nil)
+	       (abandoned-p t))
 	  (unwind-protect
 	       (progn
 		 (setf environment (display-environment))
@@ -645,11 +667,11 @@
 			    (equal environment (environment entry))
 			    (zones-to-ask-known-p entry skeleton))
 		   (setf *round* (make-round)))
-		 (setf *every-move-counts-p*
-		       (and (null *round*) (not (everything-changes-p entry))))
-		 (setf new-skeleton
-		       (update-skeleton entry skeleton environment
-					width height force)))
+		 (catch 'abandoned
+		   (setf new-skeleton
+			 (update-skeleton entry skeleton environment
+					  width height force))
+		   (setf abandoned-p nil)))
 	    (unless (or (null new-skeleton) (undisturbed-p entry))
 	      (take-nodes new-skeleton)
 	      (setf new-skeleton nil))
@@ -666,17 +688,20 @@
 		   (when (and (linked-p entry) (not (null skeleton)))
 		     (take-nodes skeleton))
 		   (setf (linked-p entry) (not (everything-changes-p entry)))))
+	    (when (or (moved-p)
+		      (not (null (hierarchy entry)))
+		      (not (connected-p entry)))
+	      (incf *disturbances*))
 	    (when (null new-skeleton)
 	      (setf (linked-p entry) nil)
-	      (give-up-hierarchy entry))
-	    (when (moved-p)
-	      (incf *disturbances*)))
+	      (give-up-hierarchy entry)))
 	  (setf (environment entry) environment)
 	  (setf (hierarchy entry) new-skeleton)
 	  (unless (null new-skeleton)
 	    (note-round entry skeleton new-skeleton))
 	  (setf (marked-late-p entry) (changed-p zone))
-	  (or (moved-p)
+	  (or abandoned-p
+	      (moved-p)
 	      (not (equal environment (display-environment)))))))))
 
 ;;; The largest number of times that a window is updated in a row
@@ -705,11 +730,25 @@
 ;;; it.  The pixel array is presented if it had to be painted again or
 ;;; if FORCE is true.
 (defun update-entry (entry &key force)
-  (unwind-protect (update-connected-entry entry force)
-    ;; Whoever closes the window during the update can not know what the
-    ;; update still keeps after that.
-    (unless (connected-p entry)
-      (let-go-of-window entry))))
+  ;; This can be called while a zone in some window is looked at, painted, or
+  ;; checked.
+  (let ((*damage-hstart* 0)
+	(*damage-vstart* 0)
+	(*damage-hend* most-positive-fixnum)
+	(*damage-vend* most-positive-fixnum)
+	(*cover* nil)
+	(*fractional-p* nil)
+	(*marks-stay-p* nil)
+	(*moves-count-p* nil)
+	(*moves-before* nil)
+	(*round* nil)
+	(*life* nil)
+	(*below-unit-p* nil))
+    (unwind-protect (update-connected-entry entry force)
+      ;; Whoever closes the window during the update can not know what the
+      ;; update still keeps after that.
+      (unless (connected-p entry)
+	(let-go-of-window entry)))))
 
 (defun update-connected-entry (entry force)
   (when (gone-p entry)

@@ -19,7 +19,7 @@
 		#:+layout-needed+ #:+look-changed+ #:+new-zone+ #:+listed+
 		#:has-marks-p #:forget-listed-children #:children-noted-p #:node #:revision
 		#:listed-children #:take-listed-children
-		#:*moves* #:*every-move-counts-p*
+		#:*moves* #:*moves-count-p*
 		#:display-environment)
   (:export
    #:framebuffer-port
