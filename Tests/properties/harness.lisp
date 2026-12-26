@@ -413,8 +413,16 @@ trial was classified under."
       (format t "~&PROPERTY-COLLECTION ~D MB, then ~D MB~%"
               (ash before -20) (ash (sb-kernel:dynamic-usage) -20)))))
 
+;;; When a weak table is old and has room for more than about 1600 keys, SBCL collects
+;;; none of them until it collects the generation of the table. The tests make thousands
+;;; of ports.
+(defun forget-old-ports ()
+  (setf clim3-framebuffer::*ports*
+        (make-hash-table :test #'eq :weakness :key :synchronized t)))
+
 (defun check-property (name &key (seed (default-seed)) (budget (default-budget)))
   "Run the trials of a property up to the first failure and return an OUTCOME."
+  (forget-old-ports)
   (collect-old-windows)
   (let* ((property (find-property name))
          (budget (find-budget budget))
