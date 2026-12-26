@@ -180,6 +180,7 @@
 			 ((= symbol 256)
 			  (return))
 			 (t
+			  ;; mallet:suppress needless-let* -- the order matters
 			  (let* ((count (decode-value (- symbol 257)
 						      *length-bases*
 						      *length-bits*))

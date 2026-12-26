@@ -34,7 +34,7 @@
 	      (clim3:brick 50 50)
 	      (clim3:opaque (clim3:make-color 0.0 1.0 0.0)))))
       top))
-  
+
 (defun test-zone (zone)
   (let ((port (clim3:make-port :default)))
     (clim3:connect zone port)

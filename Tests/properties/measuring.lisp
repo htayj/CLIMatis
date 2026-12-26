@@ -334,13 +334,13 @@
                      :min-length 1 :max-length 6))
      (lines (list (gen-boolean) :max-length 6)) (size (gen-integer-in 5 60)))
     (:suite :clim3.properties.measuring)
-  (let* ((factor (/ size 1000d0))
-         (outline (clim3-rendering:make-outline))
-         (contour (append (mapcar #'float-double start)
-                          (loop for segment in segments
-                                for line-p = (pop lines)
-                                collect (mapcar #'float-double
-                                                (if line-p (subseq segment 0 2) segment))))))
+  (let ((factor (/ size 1000d0))
+        (outline (clim3-rendering:make-outline))
+        (contour (append (mapcar #'float-double start)
+                         (loop for segment in segments
+                               for line-p = (pop lines)
+                               collect (mapcar #'float-double
+                                               (if line-p (subseq segment 0 2) segment))))))
     (clim3-truetype::add-foreign-contour outline contour factor)
     (check-edges-of-contours outline (list (plain-outline-points contour factor))
                              :nonzero)))

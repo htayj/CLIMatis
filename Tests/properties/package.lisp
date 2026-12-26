@@ -1,8 +1,9 @@
 (cl:defpackage #:clim3-properties
   (:use #:common-lisp)
+  ;; mallet:suppress unused-imported-symbols -- the other files use them
   (:import-from #:check-it
-                #:generator #:generate #:shrink #:def-generator #:def-genex-macro
-                #:tuple #:guard #:chain #:*size* #:*list-size*)
+                #:generator #:generate #:shrink #:def-genex-macro
+                #:tuple #:chain #:*size* #:*list-size*)
   (:export #:defproperty #:holds #:discard #:classify #:define-regression
            #:replay #:run-properties #:main #:property-violation
            #:check-property #:deep-budget-p

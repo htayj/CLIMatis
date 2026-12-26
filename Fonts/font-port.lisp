@@ -154,9 +154,9 @@
 	  (subseq string index (clim3-characters:next-boundary string index))))))
 
 (defun measure-word (metrics word)
-  (let* ((length (length word))
-	 (positions (text-positions
-		     (font metrics) (concatenate 'string " " word " "))))
+  (let ((length (length word))
+	(positions (text-positions
+		    (font metrics) (concatenate 'string " " word " "))))
     (destructuring-bind (first-width left-overhang right-overhang)
 	(character-metrics-at metrics word 0)
       (declare (ignore right-overhang))

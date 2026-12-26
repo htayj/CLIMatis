@@ -237,8 +237,8 @@
 	(values (cffi:foreign-string-to-lisp pointer :encoding :utf-8)))))
 
 (defun translate-event (driver event)
-  (let* ((type (event-type event))
-	 (native (gethash (event-window-id event) (driver-windows driver))))
+  (let ((type (event-type event))
+	(native (gethash (event-window-id event) (driver-windows driver))))
     (when (= type +event-quit+)
       (finish-driver driver)
       (return-from translate-event))
@@ -781,8 +781,10 @@
 				       :timeout *exit-timeout*)
 		:failed)
 	(when (bt:thread-alive-p (driver-thread driver))
+	  ;; mallet:disable no-ignore-errors -- the process ends in any case
 	  (ignore-errors (finish-output *standard-output*))
 	  (ignore-errors (finish-output *error-output*))
+	  ;; mallet:enable no-ignore-errors
 	  (sb-ext:exit :code sb-impl::*exit-in-progress* :abort t))))))
 
 ;;; Other functions come first, because this one may not return.

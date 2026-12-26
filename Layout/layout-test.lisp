@@ -7,7 +7,7 @@
 (defgeneric call-with-translation (port dv dh function))
 
 ;;; The coordinates are in the coordinate system of the parent of the
-;;; zone.   The coordinates are not ouside the parent. 
+;;; zone.   The coordinates are not ouside the parent.
 (defun clip-to-child (zone hstart vstart hend vend)
   (let ((hpos (clim3:hpos zone))
 	(vpos (clim3:vpos zone))

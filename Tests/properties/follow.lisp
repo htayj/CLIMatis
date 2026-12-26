@@ -298,8 +298,8 @@ above the bottom, and with a function that draws and one that appends a row."
     (call-with-locked-view
      areas distance
      (lambda (scroller draw append-row)
-       (let* ((rows (clim3-demo:rows-of scroller))
-              (limit (ceiling (distance-to-bottom scroller) notch)))
+       (let ((rows (clim3-demo:rows-of scroller))
+             (limit (ceiling (distance-to-bottom scroller) notch)))
          (loop for count from 0
                until (clim3-demo:following-p scroller)
                do (holds (< count limit))

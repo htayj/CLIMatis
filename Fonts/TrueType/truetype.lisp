@@ -50,13 +50,13 @@
 
 ;;; The concept of screen resolution is a tricky one.
 ;;; Here, we just estimate it in terms of the number of
-;;; pixels per inch in a typical monitor. 
+;;; pixels per inch in a typical monitor.
 (defparameter *screen-resolution* 100)
 
 (defclass glyph-instance ()
   (;; The distance from the reference point to the left edge of the
    ;; mask.  When positive, the left edge of the mask is to the right
-   ;; of the reference point. 
+   ;; of the reference point.
    (%x-offset :initarg :x-offset :reader x-offset)
    ;; The distance from the reference point to the top edge of the
    ;; mask.  When positive, the top edge of the mask is below the

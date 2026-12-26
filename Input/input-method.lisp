@@ -11,13 +11,14 @@
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
-;;; Modifier mask.  Do this better.  
+;;; Modifier mask.  Do this better.
 
 (defconstant +shift-modifier-mask+ 1)
 (defconstant +control-modifier-mask+ 4)
 (defconstant +meta-modifier-mask+ 8)
 
 (defun choose-interpretation (input-method modifier-state interpretations)
+  (declare (ignore input-method))
   (cond ((= modifier-state 0)
 	 (code-char (aref interpretations 0)))
 	((= modifier-state +shift-modifier-mask+)
@@ -39,11 +40,11 @@
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
-;;; An input method that immediately 
+;;; An input method that immediately
 ;;; pushed a character on the gesture queue
 
 (defclass immediate-accumulate-mixin () ())
-  
+
 (defmethod accumulate-gesture ((input-method immediate-accumulate-mixin)
 			       gesture)
   (enqueue-gesture input-method gesture))
@@ -71,7 +72,7 @@
   (cond ((member (aref (interpretations event) 0)
 	      '(#xffe1 #xffe2 #xffe3 #xffe4
 		#xffe7 #xffe8 #xffe9 #xffea))
-	 ;; These are the modifier keys. 
+	 ;; These are the modifier keys.
 	 nil)
 	((member (aref (interpretations event) 0)
 		 '(#xff0a #xff0d))
@@ -161,6 +162,6 @@
 	((#\" #\i) . (#\ï))
 	((#\" #\y) . (#\ÿ))
 	((#\/ #\a) . (#\å))
-	((#\/ #\o) . (#\ø))	
+	((#\/ #\o) . (#\ø))
 	((#\/ #\/) . (#\°))
 	)))

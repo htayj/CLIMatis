@@ -310,9 +310,9 @@ string that is inserted where it is, and the mark before it."
      (left (gen-natural)) (right (gen-natural))
      (edits (list (tuple (gen-natural) (gen-natural) (gen-edit-text)) :max-length 5)))
     (:suite :clim3.properties.edit)
-  (let* ((buffer (clim3-edit:make-buffer text))
-         (left (mod left (1+ (length text))))
-         (right (mod right (1+ (length text)))))
+  (let ((buffer (clim3-edit:make-buffer text))
+        (left (mod left (1+ (length text))))
+        (right (mod right (1+ (length text)))))
     (flet ((mark-at (index sticky)
              (destructuring-bind (line . column) (index-position text index)
                (clim3-edit:make-mark buffer line column :sticky sticky))))
@@ -389,9 +389,9 @@ string that is inserted where it is, and the mark before it."
 (defproperty edit.tables-inherit
     ((key (gen-integer-in 0 2)))
     (:suite :clim3.properties.edit)
-  (let* ((table (clim3-edit:make-edit-table :parent clim3-edit:*standard-edit-table*))
-         (buffer (clim3-edit:make-buffer "a"))
-         (keystroke (elt '((#\Return) (#\f :control) (#\x)) key)))
+  (let ((table (clim3-edit:make-edit-table :parent clim3-edit:*standard-edit-table*))
+        (buffer (clim3-edit:make-buffer "a"))
+        (keystroke (elt '((#\Return) (#\f :control) (#\x)) key)))
     (flet ((command () (clim3-edit:find-edit-command table keystroke)))
       (holds (eq (command)
                  (elt '(clim3-edit:newline clim3-edit:forward-char
@@ -728,14 +728,14 @@ string that is inserted where it is, and the mark before it."
 (defproperty edit.objects-keep-the-text-that-fits-on-one-line
     ((pieces (list (tuple (gen-edit-text) (gen-boolean)) :max-length 5)))
     (:suite :clim3.properties.edit)
-  (let* ((text (format nil "~:{~A~*~}" pieces))
-         (extents (loop with start = 0
-                        for (piece object-p) in pieces
-                        for end = (+ start (length piece))
-                        when (and object-p (< start end))
-                          collect (list start end piece)
-                        do (setf start end)))
-         (buffer (clim3-edit:make-one-line-buffer)))
+  (let ((text (format nil "~:{~A~*~}" pieces))
+        (extents (loop with start = 0
+                       for (piece object-p) in pieces
+                       for end = (+ start (length piece))
+                       when (and object-p (< start end))
+                         collect (list start end piece)
+                       do (setf start end)))
+        (buffer (clim3-edit:make-one-line-buffer)))
     (clim3-edit:insert buffer '(0 . 0) (clim3-edit:make-fragment text extents))
     (destructuring-bind (string . found) (buffer-state buffer)
       (holds (string= string (one-line-text text)))

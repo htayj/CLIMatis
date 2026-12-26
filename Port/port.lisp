@@ -195,9 +195,9 @@
 ;;;
 ;;; Generic function CONNECT.
 ;;;
-;;; Take a zone and a port and connect the zone to the port. 
+;;; Take a zone and a port and connect the zone to the port.
 ;;;
-;;; Signal an error if the zone is already connected. 
+;;; Signal an error if the zone is already connected.
 
 (defgeneric clim3:connect (zone port))
 
@@ -422,7 +422,7 @@
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
-;;; Generic function REDISPLAY. 
+;;; Generic function REDISPLAY.
 
 (defgeneric clim3-ext:repaint (port))
 
@@ -650,7 +650,7 @@
 ;;; A KEY PROCESSOR KEY HANDLER is a key handler that contains a key
 ;;; processor and that uses the standard key decoder to decode the key
 ;;; and then it calls SUBMIT KEYSTROKE on the key processor and the
-;;; decoded key stroke. 
+;;; decoded key stroke.
 ;;; FIXME: improve terminology!
 (defclass clim3:key-processor-key-handler (clim3:key-handler)
   ((%processor :initarg :processor :reader processor)))

@@ -294,6 +294,21 @@
     (let ((clim3-rendering::*maximum-bands* 20000))
       (apply #'call-original arguments))))
 
+;;; Only strips are moved. A band is exact.
+(define-planted-defect stroke.strips-are-those-below
+    (:suite :clim3.properties.stroke :function clim3-rendering:map-coverage)
+  (lambda (function outline &rest arguments)
+    (if (plusp clim3-rendering::*maximum-bands*)
+        (apply #'call-original function outline arguments)
+        (let ((moved (clim3-rendering::make-outline)))
+          (clim3-rendering::map-edges
+           (lambda (x1 y1 x2 y2 sign)
+             (if (plusp sign)
+                 (clim3-rendering::add-edge moved x1 (- y1 1/128) x2 (- y2 1/128))
+                 (clim3-rendering::add-edge moved x2 (- y2 1/128) x1 (- y1 1/128))))
+           outline)
+          (apply #'call-original function moved arguments)))))
+
 (define-planted-defect stroke.short-dashes-are-not-replaced
     (:suite :clim3.properties.stroke :function clim3-rendering:visible-line-style)
   (lambda (line-style)

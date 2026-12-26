@@ -27,6 +27,7 @@
 				(*))))))
       (and (not (null function))
 	   (fboundp function)
+	   ;; mallet:suppress no-ignore-errors -- any error means that it fails
 	   (not (null (ignore-errors (copy 64))))
 	   (handler-case (progn (copy 63) nil)
 	     (sb-int:invalid-array-index-error () t)

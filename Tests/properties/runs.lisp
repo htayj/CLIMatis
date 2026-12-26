@@ -178,6 +178,7 @@
     (flet ((calls ()
              (length (second (painted-with-port 'mask-port-that-changes text style)))))
       (holds (zerop (calls)))
+      ;; mallet:suppress no-eval -- the method must be new for each trial
       (let ((method (eval `(defmethod clim3-ext:paint-mask
                                ,(if around-p :around :before)
                              ((port mask-port-that-changes) mask ink)

@@ -275,6 +275,7 @@ position of an error is in the text."
   (consp object))
 
 (defmethod clim3:parse ((type probe-pair) buffer view)
+  ;; mallet:suppress needless-let* -- the order matters
   (let* ((start (clim3:buffer-position buffer))
          (low (clim3:parse (clim3:ptype 'integer) buffer view))
          (word (clim3:read-text-token buffer)))

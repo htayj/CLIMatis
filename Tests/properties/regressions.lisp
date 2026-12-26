@@ -207,6 +207,11 @@
   ((:curve 30 0 -10 20 18 18) (:curve 20 60 60 0 12 12) (:curve 60 0 0 60 70 70))
   (18 (1 1) 0 :miter :round) 1)
 
+;;; Many edges go through the same pixel, so the strips differ by more than 1/64.
+(define-regression stroke.strips-are-nearly-exact.dense-curve
+  stroke.strips-are-nearly-exact
+  ((:arc 2 25 0 12 2 -3)) (4 nil 0 :miter :butt) 2)
+
 (define-regression stroke.dashes-without-gaps-are-a-solid-line.curve
   stroke.dashes-without-gaps-are-a-solid-line
   ((:curve 19 6 3 17 13 0)) (18 (1 0) 19 :round :round) 1)

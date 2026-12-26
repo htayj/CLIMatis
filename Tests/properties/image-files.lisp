@@ -26,8 +26,8 @@
 ;;; Encoders
 
 (defun png-chunk (type &rest data)
-  (let* ((data (apply #'image-octets type data))
-         (checksum (make-instance 'salza2:crc32-checksum)))
+  (let ((data (apply #'image-octets type data))
+        (checksum (make-instance 'salza2:crc32-checksum)))
     (salza2:update checksum data 0 (length data))
     (image-octets (big-endian-octets (- (length data) 4) 4) data
                   (big-endian-octets (salza2:result checksum) 4))))

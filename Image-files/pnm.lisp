@@ -80,6 +80,7 @@
 			  ((= channels 1)
 			   (let ((gray (sample))) (argb gray gray gray)))
 			  (t
+			   ;; mallet:suppress needless-let* -- the order matters
 			   (let* ((red (sample)) (green (sample)))
 			     (argb red green (sample)))))))
 	    (when (= kind 4)

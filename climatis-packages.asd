@@ -1,5 +1,5 @@
 (cl:in-package #:asdf-user)
 
-(defsystem :climatis-packages
+(defsystem "climatis-packages"
   :components
   ((:file "packages")))

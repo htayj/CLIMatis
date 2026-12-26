@@ -13,9 +13,9 @@
 (defun normalized-position (fvar avar weight)
   (if (null fvar)
       '()
-      (let* ((start (unsigned fvar 4))
-	     (count (unsigned fvar 8))
-	     (size (unsigned fvar 10)))
+      (let ((start (unsigned fvar 4))
+	    (count (unsigned fvar 8))
+	    (size (unsigned fvar 10)))
 	(let ((result
 		(loop for i from 0 below count
 		      for axis = (+ start (* i size))
