@@ -2034,6 +2034,12 @@
 (define-regression marks.a-node-belongs-to-one-window.back-again
   marks.a-node-belongs-to-one-window ((1 nil t) (1 t nil)))
 
+(define-regression marks.reviewed-programs-show-what-is-new.size-that-is-defined-later
+  marks.reviewed-programs-show-what-is-new :size-that-is-defined-later)
+
+(define-regression marks.reviewed-programs-show-what-is-new.layout-that-is-defined-later
+  marks.reviewed-programs-show-what-is-new :layout-that-is-defined-later)
+
 (define-regression marks.reviewed-programs-show-what-is-new.slider-with-another-range
   marks.reviewed-programs-show-what-is-new :slider-with-another-range)
 

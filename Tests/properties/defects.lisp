@@ -2193,6 +2193,10 @@
     (:suite :clim3.properties.limits :function clim3-framebuffer::lay-out-changed-zones)
   (layout-with-fault :everything))
 
+(define-planted-defect marks.definitions-of-sizes-are-not-noticed
+    (:suite :clim3.properties.marks :function clim3-zone::size-definition-count)
+  (constantly 0))
+
 (define-planted-defect marks.every-track-of-a-slider-is-believed
     (:suite :clim3.properties.marks
      :method (clim3-ext:changes-noted-p (clim3-gadgets::slider-track)))

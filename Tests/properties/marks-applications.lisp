@@ -934,6 +934,65 @@ method combination or an application adds."
     (values (clim3:brick 60 20 slider)
             (list (change (setf (clim3-gadgets:value slider) 1))))))
 
+(defclass gets-a-size-later (clim3:wrap) ())
+(clim3-ext:declare-changes-noted '(gets-a-size-later))
+
+(defun remove-later-sizes ()
+  (dolist (function (list #'clim3-ext:compute-hsprawl #'clim3-ext:impose-child-layouts))
+    (dolist (method (sb-mop:generic-function-methods function))
+      (when (equal (sb-mop:method-specializers method)
+                   (list (find-class 'gets-a-size-later)))
+        (remove-method function method)))))
+
+(defun define-later-size ()
+  (define-now '(defmethod clim3-ext:compute-hsprawl ((zone gets-a-size-later))
+                (setf (clim3-ext:hsprawl zone) (clim3-sprawl:sprawl 20 20 20)))))
+
+(define-reviewed-program :size-that-is-defined-later
+  (remove-later-sizes)
+  (values (clim3:hbox* (make-instance 'gets-a-size-later :child (color-tile 1))
+                       (color-tile 2))
+          (list (change (define-later-size))
+                (change (remove-later-sizes)))))
+
+(define-reviewed-program :layout-that-is-defined-later
+  (remove-later-sizes)
+  (values (clim3:hbox* (make-instance 'gets-a-size-later :child (color-tile 1))
+                       (color-tile 2))
+          (list (change (define-now
+                         '(defmethod clim3-ext:impose-child-layouts :after
+                           ((zone gets-a-size-later))
+                           (setf (clim3-ext:hpos (clim3:child zone)) 4))))
+                (change (remove-later-sizes)))))
+
+(5am:def-test marks.sizes-are-computed-again-after-a-definition
+    (:suite :clim3.properties.marks)
+  (remove-later-sizes)
+  (flet ((size (zone)
+           (clim3-sprawl:size (clim3:hsprawl zone))))
+    (let* ((shown (make-instance 'gets-a-size-later :child (color-tile 1)))
+           (detached (make-instance 'gets-a-size-later :child (color-tile 2)))
+           (given (make-instance 'gets-a-size-later :child (color-tile 3)))
+           (holder (clim3:wrap detached)))
+      (setf (clim3:hsprawl given) (clim3-sprawl:sprawl 15 15 15))
+      (unwind-protect
+           (call-with-marks-window
+            (clim3:wrap (clim3:hbox* shown given holder))
+            (lambda (entry)
+              (setf (clim3:child holder) nil)
+              (clim3-framebuffer:update-entry entry)
+              (5am:is (equal '(12 12 15) (mapcar #'size (list shown detached given))))
+              (define-later-size)
+              (clim3-framebuffer:update-entry entry)
+              (5am:is (= 20 (size shown)))
+              ;; A size that the application has set is not computed.
+              (5am:is (= 15 (size given)))
+              (setf (clim3:child holder) detached)
+              (clim3-framebuffer:update-entry entry)
+              (5am:is (= 20 (size detached)))
+              (holds-complete entry)))
+        (remove-later-sizes)))))
+
 (define-reviewed-program :slider-with-another-range
   (let ((slider (clim3-gadgets:slider :min 0 :max 10 :value 5)))
     (values slider
