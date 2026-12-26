@@ -1136,6 +1136,98 @@ method combination or an application adds."
               (holds-complete entry))))
       (set-late-methods))))
 
+;;; Whoever develops an application defines methods again while the window is open. The
+;;; appearance of the zones says the same as before.
+
+(defclass wrap-in-development (clim3:wrap) ())
+
+(defmethod clim3-ext:appearance ((zone wrap-in-development))
+  nil)
+
+(defclass ink-in-development (clim3:color) ())
+
+(defclass line-style-in-development (clim3:line-style) ())
+
+(defparameter *methods-in-development* (make-hash-table :test #'equal))
+
+(defun call-with-development (function)
+  (unwind-protect (funcall function)
+    (loop for (generic-function . method) being the hash-values of *methods-in-development*
+          do (remove-method generic-function method))
+    (clrhash *methods-in-development*)))
+
+(defun remove-method-in-development (key)
+  (let ((entry (gethash key *methods-in-development*)))
+    (unless (null entry)
+      (remove-method (car entry) (cdr entry))
+      (remhash key *methods-in-development*))))
+
+(defun define-in-development (generic-function qualifiers class function)
+  "FUNCTION is called with the argument and with a function that calls the next method."
+  (let ((method (make-instance 'standard-method
+                               :qualifiers qualifiers
+                               :specializers (list (find-class class))
+                               :lambda-list '(object)
+                               :function (lambda (arguments next-methods)
+                                           (funcall function (first arguments)
+                                                    (lambda ()
+                                                      (funcall (sb-mop:method-function
+                                                                (first next-methods))
+                                                               arguments (rest next-methods))))))))
+    ;; This replaces a method with the same specializers, as DEFMETHOD does.
+    (add-method generic-function method)
+    (setf (gethash (list generic-function qualifiers class) *methods-in-development*)
+          (cons generic-function method))))
+
+(define-generator gen-development-step () #'consp
+  (frequency (6 (tuple :paint (gen-member '() '(:before) '(:after) '(:around)) (gen-integer-in 0 5)))
+             (3 (tuple :no-paint (gen-member '() '(:before) '(:after) '(:around))))
+             (2 (tuple :red (gen-member 0 1/2 1)))
+             (2 (tuple :thickness (gen-member 1 2 4)))
+             (1 (tuple :nothing))))
+
+(defun develop (kind argument color)
+  (ecase kind
+    (:paint
+     (define-in-development #'clim3-ext:paint argument 'wrap-in-development
+       (lambda (zone call-next)
+         (declare (ignore zone))
+         (when (equal argument '(:around))
+           (funcall call-next))
+         (clim3:with-area (0 0 9 (+ 3 color))
+           (clim3:paint-opaque (aref *zone-colors* color))))))
+    (:no-paint
+     (remove-method-in-development (list #'clim3-ext:paint argument 'wrap-in-development)))
+    (:red
+     (define-in-development #'clim3:red '() 'ink-in-development (constantly argument)))
+    (:thickness
+     (define-in-development #'clim3:thickness '() 'line-style-in-development
+       (constantly argument)))
+    (:nothing
+     nil)))
+
+(defproperty marks.methods-defined-again-are-shown
+    ((steps (list (gen-development-step) :min-length 1 :max-length 10)))
+    (:suite :clim3.properties.marks)
+  (let ((zone (make-instance 'wrap-in-development
+                             :children (clim3:bboard* (color-tile 1 5 5))))
+        (ink (make-instance 'ink-in-development :red 1/4 :green 1/2 :blue 1/2))
+        (line-style (make-instance 'line-style-in-development
+                                   :thickness 1 :dashes '() :dash-phase 0
+                                   :joint :miter :cap :butt)))
+    (call-with-development
+     (lambda ()
+       (call-with-marks-window
+        (clim3:wrap (clim3:vbox* (clim3:brick 30 20 zone)
+                                 (clim3:brick 12 6 (clim3:opaque ink))
+                                 (clim3:brick 30 10 (clim3:line 2 5 28 5
+                                                                :line-style line-style))))
+        (lambda (entry)
+          (loop for (kind argument color) in steps
+                do (develop kind argument color)
+                   (clim3-framebuffer:update-entry entry)
+                   (holds-complete entry))))))))
+
 (define-reviewed-program :text-style-of-the-theme
   (values (clim3:hbox* (clim3:hsnug (clim3-gadgets:text-field :value "Hello" :columns 6))
                        (color-tile 0 10 10))
