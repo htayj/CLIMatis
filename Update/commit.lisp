@@ -56,16 +56,20 @@
 	       (unless (same-look-p new-value old-value old)
 		 (clim3-ext:note-changed old))))))
 
-;;; What the user is busy with does not change its look or its size, but it
-;;; calls the functions and the commands of now.
+;;; What the user is busy with does not change its size, but it calls the
+;;; functions and the commands of now.  A gadget can show whether it has one,
+;;; and whether its command is available.
 (defun copy-functions (old new)
   (loop with info = (zone-info old)
 	for location across (info-locations info)
 	for role across (info-roles info)
 	for value = (slot-at new location)
+	for old-value = (slot-at old location)
 	do (when (or (functionp value) (eq role :invisible))
-	     (unless (or (eq role :invisible)
-			 (same-look-p value (slot-at old location) old))
+	     (unless (or (and (eq role :invisible)
+			      (functionp value)
+			      (functionp old-value))
+			 (same-look-p value old-value old))
 	       (clim3-ext:note-changed old))
 	     (setf (slot-at old location) value))))
 
