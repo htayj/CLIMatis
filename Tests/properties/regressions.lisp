@@ -2007,6 +2007,9 @@
 (define-regression marks.what-must-be-asked-can-change.class-after-function
   marks.what-must-be-asked-can-change (:command :function :class) 3)
 
+(define-regression marks.a-menu-bar-is-dimmed-when-it-changes.once
+  marks.a-menu-bar-is-dimmed-when-it-changes nil (nil))
+
 (define-regression color.equal-inks-look-unchanged.first-color
   color.equal-inks-look-unchanged 0 0)
 

@@ -112,7 +112,8 @@
 
 (defun part-noted-p (part &rest functions)
   (let ((gadget (gadget part)))
-    (and (eq (clim3-ext:parent part) gadget)
+    (and (or (eq (clim3-ext:parent part) gadget)
+	     (member part (distant-parts gadget) :test #'eq))
 	 (apply #'clim3-ext:methods-noted-p gadget functions))))
 
 (defmethod clim3-ext:changes-noted-p ((zone cover))
@@ -131,6 +132,7 @@
        (part-noted-p zone #'marked-p #'focused-p)))
 
 (defun map-over-parts (function gadget)
+  (mapc function (distant-parts gadget))
   (when (typep gadget 'clim3-ext:compound-mixin)
     (clim3-ext:map-over-children
      (lambda (child)

@@ -106,6 +106,34 @@ In contrast to HOLDS-COMPLETE, the port goes on believing the marks, if it does.
          (holds (zerop (getf work :pixels-filled)) "~S" work))
        (holds-complete entry)))))
 
+;;; The cover that dims a menu bar is not a child of the bar.
+
+(defun page-with-a-menu-bar (vertical-p)
+  (let ((table (clim3:make-command-table
+                :commands '(probe-none)
+                :menu '(("File" ("Open" probe-none)) ("Edit" ("Step" probe-none))))))
+    (if vertical-p
+        (clim3-gadgets:command-menu table)
+        (clim3-gadgets:menu-bar table))))
+
+(defproperty marks.a-menu-bar-is-dimmed-when-it-changes
+    ((vertical-p (gen-boolean)) (changes (list (gen-boolean) :max-length 4)))
+    (:suite :clim3.properties.marks)
+  (let ((bar (page-with-a-menu-bar vertical-p)))
+    (call-with-marks-window
+     (clim3:window (clim3:top-left bar))
+     (lambda (entry)
+       (let ((clim3:*port* (clim3-framebuffer:port entry)))
+         (dolist (cover (zones-in 'clim3-gadgets::cover bar))
+           (holds (clim3-ext:changes-noted-p cover))))
+       (let ((pixels (list t (copy-pixels entry))))
+         (dolist (enabled-p changes)
+           (setf (clim3-gadgets:enabled-p bar) enabled-p)
+           (clim3-framebuffer:update-entry entry)
+           (holds (eq (equalp (getf pixels t) (copy-pixels entry)) enabled-p))
+           (holds-current entry)))
+       (holds-complete entry)))))
+
 (defproperty marks.only-marked-hierarchies-are-built ((descriptor (gen-update-zone)))
     (:suite :clim3.properties.marks)
   (let ((holder (clim3:wrap)) (*update-told* '()))

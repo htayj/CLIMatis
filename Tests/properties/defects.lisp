@@ -2040,6 +2040,16 @@
                      (prog1 (funcall function)
                        (setf clim3-framebuffer::*late-zones* '()))))))
 
+(define-planted-defect marks.a-menu-bar-does-not-mark-its-cover
+    (:suite :clim3.properties.marks :function clim3-gadgets::map-over-parts)
+  (lambda (function gadget)
+    (when (typep gadget 'clim3-ext:compound-mixin)
+      (clim3-ext:map-over-children
+       (lambda (child)
+         (when (typep child 'clim3-gadgets::part)
+           (funcall function child)))
+       gadget))))
+
 (define-planted-defect color.setters-always-paint
     (:suite :clim3.properties.color :function clim3-zone::mark-changed)
   #'clim3-ext:note-changed)

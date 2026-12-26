@@ -122,6 +122,12 @@
   (:default-initargs :hsprawl (clim3-sprawl:sprawl 0 0 nil)
 		     :vsprawl (clim3-sprawl:sprawl 0 0 nil)))
 
+;;; Return the parts of GADGET that are not children of it.
+(defgeneric distant-parts (gadget)
+  (:method (gadget)
+    (declare (ignore gadget))
+    '()))
+
 ;;; The cover is on top of everything else, and it dims a gadget that is
 ;;; not active.
 (defclass cover (part)
