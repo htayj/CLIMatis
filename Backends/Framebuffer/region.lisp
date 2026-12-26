@@ -30,9 +30,14 @@
 ;;; Return the number of pixels that have to be painted in addition when
 ;;; two areas are joined.  It is negative if they overlap a lot.
 (defun joining-cost (area1 area2)
-  (- (area-size (join-areas area1 area2))
-     (area-size area1)
-     (area-size area2)))
+  (destructuring-bind (hstart1 vstart1 hend1 vend1) area1
+    (declare (type fixnum hstart1 vstart1 hend1 vend1))
+    (destructuring-bind (hstart2 vstart2 hend2 vend2) area2
+      (declare (type fixnum hstart2 vstart2 hend2 vend2))
+      (- (* (- (max hend1 hend2) (min hstart1 hstart2))
+	    (- (max vend1 vend2) (min vstart1 vstart2)))
+	 (* (- hend1 hstart1) (- vend1 vstart1))
+	 (* (- hend2 hstart2) (- vend2 vstart2))))))
 
 (defun join-cheapest-pair (region)
   (let ((best nil)
