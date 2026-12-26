@@ -23,8 +23,11 @@
   place
   ;; From top to bottom.
   (children '())
-  ;; The node that this one became a child of most recently, or, once there is
-  ;; another node for the same zone, that one.
+  ;; The node that this one became a child of most recently.  During a round
+  ;; that makes another node for the same zone, it is that one.  Afterwards it
+  ;; is NIL in each node that is not on display any more: such a node can be in
+  ;; an old generation, and then the garbage collector would keep whatever it
+  ;; leads to, and what that leads to, and so on.
   (parent nil)
   ;; The arguments that MAP-OVER-VISIBLE-CHILDREN had after the zone, and
   ;; the value of *FRACTIONAL-P*, or NIL if that is the entire zone, as it is
@@ -86,6 +89,7 @@
 
 (defun give-nodes (skeleton)
   (give-node skeleton)
+  (adopt-children skeleton)
   (mapc #'give-nodes (skeleton-children skeleton)))
 
 (defun count-nodes (skeleton)
@@ -345,8 +349,8 @@
 ;;; A zone that had no node gets SKELETON at once.  The others keep the old one
 ;;; until the end of the round.
 (defun note-new-node (skeleton old)
-  (adopt-children skeleton)
   (unless (null *round*)
+    (adopt-children skeleton)
     (note-examined skeleton)
     (cond ((null old)
 	   (give-node skeleton))
@@ -472,7 +476,7 @@
 	       (cond ((and same-place-p
 			   (same-node-p old zone children thin-p area))
 		      (note-examined old)
-		      (adopt-children old))
+		      old)
 		     (t
 		      (note-new-node
 		       (make-node zone children placed-p thin-p area) old)))
@@ -613,7 +617,9 @@
   (loop for (nil . new) in (round-replacements round)
 	do (give-node new))
   (loop for (old) in (round-replacements round)
-	do (mapc #'drop-node (skeleton-children old))))
+	do (mapc #'drop-node (skeleton-children old)))
+  (loop for (old) in (round-replacements round)
+	do (setf (skeleton-parent old) nil)))
 
 ;;; ROUND, which began with SKELETON, has been interrupted.  The nodes that were
 ;;; already replaced may not be in SKELETON any more.  Zones that had no node
@@ -633,7 +639,8 @@
     (let ((zone (skeleton-zone skeleton)))
       (when (and (has-marks-p zone) (eq (node zone) skeleton))
 	(setf (node zone) nil)))
-    (mapc #'drop-node (skeleton-children skeleton))))
+    (mapc #'drop-node (skeleton-children skeleton))
+    (setf (skeleton-parent skeleton) nil)))
 
 (defun same-place-and-look-p (skeleton zone)
   (null (different-aspect skeleton zone)))

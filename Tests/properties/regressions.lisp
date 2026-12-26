@@ -2124,6 +2124,15 @@
 (define-regression marks.a-zone-can-change-others-when-asked.swap-depths-in-the-check-at-once
   marks.a-zone-can-change-others-when-asked :swap-depths 1 nil t)
 
+(define-regression marks.given-up-nodes-lead-to-nothing.scrolled
+  marks.given-up-nodes-lead-to-nothing (:scroll :scroll :caret :scroll) 1000)
+
+(define-regression marks.an-interruption-without-marks-is-not-hidden.bare
+  marks.an-interruption-without-marks-is-not-hidden t 0)
+
+(define-regression marks.an-interruption-without-marks-is-not-hidden.scrolled
+  marks.an-interruption-without-marks-is-not-hidden nil 3)
+
 (define-regression marks.the-way-of-updating-changes.interrupted
   marks.the-way-of-updating-changes (:scroll :scroll :scroll :interrupt :scroll :caret :caret) 28)
 
@@ -2816,6 +2825,18 @@
 (define-regression marks.zones-that-begin-or-cease-to-paint-are-shown.ceases-while-a-child-changes
   marks.zones-that-begin-or-cease-to-paint-are-shown
   (((:class 0 wrap-with-a-look)) ((:class 0 clim3:wrap) (:color 4))))
+
+(define-regression marks.zones-that-begin-or-cease-to-paint-are-shown.after-a-child-has-changed
+  marks.zones-that-begin-or-cease-to-paint-are-shown
+  (((:color 1)) ((:color 0) (:class 0 clim3:wrap))))
+
+(define-regression marks.zones-that-begin-or-cease-to-paint-are-shown.without-marks-from-now-on
+  marks.zones-that-begin-or-cease-to-paint-are-shown
+  (((:color 1) (:class 0 bare-root))))
+
+(define-regression marks.zones-that-begin-or-cease-to-paint-are-shown.without-marks-in-between
+  marks.zones-that-begin-or-cease-to-paint-are-shown
+  (((:color 1)) ((:color 0) (:class 0 bare-root) (:class 0 clim3:wrap))))
 
 (define-regression marks.zones-that-begin-or-cease-to-paint-are-shown.unknown-before-and-after
   marks.zones-that-begin-or-cease-to-paint-are-shown

@@ -1107,13 +1107,13 @@ method combination or an application adds."
 (define-generator gen-kind-operation () #'consp
   (frequency (5 (tuple :class (gen-integer-in 0 3)
                        (gen-member 'clim3:wrap 'wrap-with-a-look 'wrap-of-unknown-look
-                                   'wrap-with-late-methods)))
+                                   'wrap-with-late-methods 'bare-root)))
              ;; Each of these makes the zones of the class another kind of zone.
              (3 (gen-member '(:methods) '(:methods :paint) '(:methods :paint :appearance)))
              (1 (tuple :color (gen-integer-in 0 5)))))
 
 (defproperty marks.zones-that-begin-or-cease-to-paint-are-shown
-    ((updates (list (list (gen-kind-operation) :min-length 1 :max-length 2)
+    ((updates (list (list (gen-kind-operation) :min-length 1 :max-length 3)
                     :min-length 1 :max-length 10)))
     (:suite :clim3.properties.marks)
   (let* ((color (clim3:opaque clim3:+black+))
@@ -1129,7 +1129,10 @@ method combination or an application adds."
             (dolist (operations updates)
               (loop for (kind first second) in operations
                     do (ecase kind
-                         (:class (change-class (aref zones first) second))
+                         (:class
+                          ;; A zone of the class BARE-ROOT can not be empty.
+                          (unless (and (eq second 'bare-root) (= first 2))
+                            (change-class (aref zones first) second)))
                          (:methods (set-late-methods first second))
                          (:color (setf (clim3:color color) (aref *zone-colors* first)))))
               (clim3-framebuffer:update-entry entry)
@@ -1777,3 +1780,65 @@ zones below it out of the window. The one that acts is asked before the others i
          (holds before)
          (holds (= changes 1) "~D" changes)
          (holds-complete entry))))))
+
+;;; An interruption in a window whose marks can not be believed is not hidden.
+
+(defproperty marks.an-interruption-without-marks-is-not-hidden
+    ((bare-p (gen-boolean)) (scrolls (gen-integer-in 0 3)))
+    (:suite :clim3.properties.marks)
+  (let ((clim3-framebuffer::*many-nodes* 6)
+        (stop (make-instance 'stops-the-update :child (color-tile 3 3 3))))
+    (multiple-value-bind (page scroller) (page-with-a-scroller 28)
+      (call-with-marks-window
+       (clim3:wrap (clim3:vbox* page
+                                (if bare-p
+                                    (clim3:brick 5 5 (make-instance 'bare-leaf))
+                                    (clim3:brick 5 5))
+                                stop))
+       (lambda (entry)
+         (loop for n from 1 to scrolls
+               do (clim3:scroll-to scroller 0 (* 7 n))
+                  (clim3-framebuffer:update-entry entry))
+         (clim3-ext:note-changed stop)
+         (holds (null (catch 'stopped
+                        (let ((*stop-p* t))
+                          (clim3-framebuffer:update-entry entry))
+                        :not-stopped)))
+         (holds (null (clim3-zone::node scroller)))
+         (clim3-framebuffer:update-entry entry)
+         (holds-nodes entry)
+         (holds-complete entry))))))
+
+;;; A node that has been given up can be in an old generation of the garbage collector.
+;;; If it led to the node that replaced it, then none of them would ever be given back.
+
+(defun nodes-in (skeleton)
+  (cons skeleton (mapcan #'nodes-in
+                         (copy-list (clim3-framebuffer::skeleton-children skeleton)))))
+
+(defproperty marks.given-up-nodes-lead-to-nothing
+    ((steps (list (gen-member :scroll :caret :row :reverse) :min-length 1 :max-length 10))
+     (many-nodes (gen-member 6 1000)))
+    (:suite :clim3.properties.marks)
+  (let ((clim3-framebuffer::*many-nodes* many-nodes))
+    (multiple-value-bind (page scroller rows caret) (page-with-a-scroller 28)
+      (call-with-marks-window
+       (clim3:wrap page)
+       (lambda (entry)
+         (loop for step in steps
+               for n from 1
+               for before = (nodes-in (clim3-framebuffer::hierarchy entry))
+               do (ecase step
+                    (:scroll (clim3:scroll-to scroller 0 (mod (* 7 n) 200)))
+                    (:caret (setf (clim3:child caret)
+                                  (clim3:opaque (aref *zone-colors* (mod n 6)))))
+                    (:row (label-change (elt (coerce (clim3:children rows) 'list) 5) n))
+                    (:reverse (setf (clim3:children rows)
+                                    (reverse (coerce (clim3:children rows) 'list)))))
+                  (clim3-framebuffer:update-entry entry)
+                  (let ((after (nodes-in (clim3-framebuffer::hierarchy entry))))
+                    (holds (every (lambda (node)
+                                    (let ((parent (clim3-framebuffer::skeleton-parent node)))
+                                      (or (null parent)
+                                          (not (member parent after :test #'eq)))))
+                                  (set-difference before after :test #'eq))))))))))

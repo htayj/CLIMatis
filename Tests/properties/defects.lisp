@@ -2153,6 +2153,27 @@
             (and (> count clim3-framebuffer::*many-nodes*)
                  (> (* 2 count) (clim3-framebuffer::count-nodes new)))))))
 
+(define-planted-defect marks.another-class-loses-the-lists
+    (:suite :clim3.properties.marks
+     :method (change-class :before (clim3-ext:update-mixin t)))
+  (lambda (zone new-class &key &allow-other-keys)
+    (declare (ignore new-class))
+    (clim3-zone::leave-parent zone)
+    (clim3-zone::forget-listed-children zone)))
+
+(define-planted-defect marks.a-class-with-marks-does-not-look-for-them
+    (:suite :clim3.properties.marks :function clim3-zone::list-changed-children)
+  (constantly nil))
+
+(define-planted-defect marks.a-given-up-node-leads-to-its-parent
+    (:suite :clim3.properties.marks :function clim3-framebuffer::finish-round)
+  (lambda (round)
+    (let ((parents (loop for (old . new) in (clim3-framebuffer::round-replacements round)
+                         collect (cons old new))))
+      (call-original round)
+      (loop for (old . new) in parents
+            do (setf (clim3-framebuffer::skeleton-parent old) new)))))
+
 (define-planted-defect marks.new-children-are-not-given-up
     (:suite :clim3.properties.marks :function clim3-framebuffer::give-up-children)
   (constantly nil))
