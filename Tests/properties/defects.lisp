@@ -2647,7 +2647,8 @@
 
 (define-planted-defect cover.images-cover-a-larger-zone
     (:suite :clim3.properties.cover :method (clim3-ext:covers-p (clim3:image)))
-  #'clim3-graphics::solid-p)
+  (lambda (zone)
+    (nth-value 1 (clim3-graphics::current-source zone))))
 
 (define-planted-defect cover.updated-images-give-the-old-answer
     (:suite :clim3.properties.cover :method (clim3-ext:covers-p (clim3:image)))
@@ -2839,3 +2840,27 @@
              (zerop (array-dimension (clim3:children table) 0)))
         0
         (call-original table vpos))))
+
+(define-planted-defect cover.modified-images-are-painted-from-the-old-source
+    (:suite :clim3.properties.cover :function clim3-graphics::number-of-pixels)
+  (constantly 0))
+
+(define-planted-defect cover.updated-images-are-painted-from-the-scaled-pixels
+    (:suite :clim3.properties.cover :function clim3-graphics::pixels-number)
+  ;; The number stays the one of the first image.
+  (let ((numbers (load-time-value (make-hash-table :test #'eq :weakness :key))))
+    (lambda (zone)
+      (multiple-value-bind (number known-p) (gethash zone numbers)
+        (if known-p number (setf (gethash zone numbers) (call-original zone)))))))
+
+(define-planted-defect cover.what-is-known-about-an-image-stays
+    (:suite :clim3.properties.cover :function clim3-graphics::current-source)
+  (lambda (zone)
+    (if (null (clim3-graphics::known-source zone))
+        (call-original zone)
+        (values-list (rest (clim3-graphics::known-source zone))))))
+
+(define-planted-defect cover.captured-images-get-another-number
+    (:suite :clim3.properties.cover :method (clim3-ext:slot-roles append (clim3:image)))
+  (constantly '((clim3-graphics::%known-source :derived)
+                (clim3-graphics::%pixels-number :invisible))))

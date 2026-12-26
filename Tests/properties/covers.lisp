@@ -256,3 +256,119 @@
                       #x336699
                       +poison+))
                "~S, at row ~D, column ~D" region row column)))))
+
+;;; The client can modify the array that PIXELS returns.  The reference is always a new
+;;; image that is made from what the zone is supposed to show.  To paint the zone itself
+;;; again would not help, because that could be wrong in the same way.
+
+(defun image-data (number holes-p)
+  "An array of 4 by 6 pixels.  With HOLES-P, some are transparent."
+  (let ((result (make-array '(4 6) :element-type '(unsigned-byte 32))))
+    (dotimes (i 24 result)
+      (setf (row-major-aref result i)
+            (if (and holes-p (zerop (mod (+ i number) 5)))
+                0
+                (logior #xff000000 (ldb (byte 24 0) (* (+ i 1) (+ number 3) 1234567))))))))
+
+(defun modify-image (image modification)
+  (let ((pixels (clim3:pixels image)))
+    (ecase modification
+      (:clear (dotimes (i (array-total-size pixels)) (setf (row-major-aref pixels i) 0)))
+      (:one-hole (setf (row-major-aref pixels (floor (array-total-size pixels) 2)) 0))
+      (:fill (dotimes (i (array-total-size pixels))
+               (setf (row-major-aref pixels i) #xff20c040)))
+      (:nothing nil))
+    (clim3-ext:note-changed image)))
+
+(defun image-on-blue (image)
+  (clim3:pile* (clim3:bboard* (clim3:at 1 1 image))
+               (clim3:opaque (clim3:make-color 0 0 1))))
+
+(defun pixels-on-blue (image scale)
+  (call-with-damage-window (image-on-blue image) 24 20 scale
+                           (lambda (entry)
+                             (clim3-framebuffer:update-entry entry)
+                             (copy-pixels entry))))
+
+(defproperty cover.images-show-the-newest-pixels
+    ((operations
+      (list (frequency
+             (3 (tuple :modify (gen-member :clear :one-hole :fill :nothing)))
+             (3 (tuple :update (tuple (gen-integer-in 0 2) (gen-boolean)
+                                      (gen-member nil 3 6 12) (gen-member nil 4 8))))
+             (2 (tuple :same)))
+            :min-length 1 :max-length 7))
+     (scale (gen-member 1 2 1/2 3/2)) (hidden-p (gen-boolean)))
+    (:suite :clim3.properties.cover)
+  (let ((clim3-framebuffer:*hidden-zones-painted-p* hidden-p)
+        (description '(0 nil 12 nil))
+        (modified-p nil))
+    (flet ((described-image ()
+             (destructuring-bind (number holes-p width height) description
+               (clim3:image (image-data number holes-p) :width width :height height))))
+      (let ((holder (clim3:wrap (image-on-blue (described-image)))))
+        (call-with-damage-window
+         holder 24 20 scale
+         (lambda (entry)
+           (clim3-framebuffer:update-entry entry)
+           (loop with zone = (first (zones-in 'clim3:image holder))
+                 for (operation argument) in operations
+                 do (let ((pixels (clim3:pixels zone))
+                          (revision (clim3-zone::revision zone)))
+                      (ecase operation
+                        (:modify
+                         (modify-image zone argument)
+                         (unless (eq argument :nothing) (setf modified-p t)))
+                        (:update
+                         (setf description argument modified-p nil)
+                         (clim3:update holder (image-on-blue (described-image))))
+                        (:same
+                         (clim3:update holder (image-on-blue (described-image)))
+                         (unless (classify modified-p)
+                           (holds (eq pixels (clim3:pixels zone)))
+                           (holds (= revision (clim3-zone::revision zone))))
+                         (setf modified-p nil))))
+                    (holds (eq zone (first (zones-in 'clim3:image holder))))
+                    (clim3-framebuffer:update-entry entry)
+                    (holds (null (first-difference
+                                  (shown-pixels entry)
+                                  (pixels-on-blue (if modified-p
+                                                      (clim3:image (clim3:pixels zone))
+                                                      (described-image))
+                                                  scale)))))))))))
+
+;;; An image in a button that the user is just pressing keeps its pixels, and everything
+;;; that belongs to them.
+(defproperty cover.images-of-captured-zones
+    ((variants (list (gen-integer-in 0 4) :min-length 1 :max-length 4))
+     (scale (gen-member 1 2 1/2)))
+    (:suite :clim3.properties.cover)
+  (flet ((build (variant)
+           (clim3-gadgets:button (clim3:image (image-data variant nil) :width 24)
+                                 (constantly nil))))
+    (let ((holder (clim3:wrap (build 9))))
+      (call-with-damage-window
+       holder 60 40 scale
+       (lambda (entry)
+         (clim3-framebuffer:update-entry entry)
+         (let* ((image (first (zones-in 'clim3:image holder)))
+                (source (clim3-graphics::source image)))
+           (clim3-framebuffer:handle-pointer-position entry 10 10)
+           (clim3-framebuffer:handle-button-press entry 1 0)
+           (holds (clim3:captured-zone (clim3-framebuffer:port entry)))
+           (clim3-framebuffer:update-entry entry)
+           (let ((pressed (copy-pixels entry)))
+             (dolist (variant variants)
+               (clim3:update holder (build variant))
+               (clim3-ext:note-changed image)
+               (clim3-framebuffer:update-entry entry)
+               (holds (eq source (clim3-graphics::current-source image)))
+               (holds (null (first-difference pressed (shown-pixels entry))))))
+           (clim3-framebuffer:handle-button-release entry 1 0)
+           (clim3:update holder (build (first variants)))
+           (holds (eq image (first (zones-in 'clim3:image holder))))
+           (holds (eq (clim3-graphics::source image)
+                      (clim3-graphics::current-source image)))
+           (holds (null (first-difference
+                         (image-data (first variants) nil)
+                         (clim3-graphics::current-source image))))))))))

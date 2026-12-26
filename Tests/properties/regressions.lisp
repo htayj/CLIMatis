@@ -2498,3 +2498,15 @@
 
 (define-regression marks.applications-leave-no-methods.on-masks
   marks.applications-leave-no-methods :color 2 nil)
+
+(define-regression cover.images-show-the-newest-pixels.a-hole-in-the-pixels
+  cover.images-show-the-newest-pixels
+  ((:modify :clear) (:same) (:modify :one-hole)) 2 nil)
+
+(define-regression cover.images-show-the-newest-pixels.another-source
+  cover.images-show-the-newest-pixels
+  ((:same) (:update (1 nil 12 nil)) (:same) (:modify :nothing)) 2 t)
+
+(define-regression cover.images-of-captured-zones.three-variants
+  cover.images-of-captured-zones
+  (1 2 3) 2)
