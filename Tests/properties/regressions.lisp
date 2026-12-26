@@ -2376,3 +2376,76 @@
 
 (define-regression marks.scales-of-applications-are-noticed.scale-factor
   marks.scales-of-applications-are-noticed chooses-any-factor (5 6) 10 1)
+
+(define-regression buffers.sizes-in-succession.three-sizes
+  buffers.sizes-in-succession
+  ((5 5 1) (6 4 1) (3 9 3) (9 3 1) (4 4 5)) nil 20)
+
+(define-regression buffers.a-new-size-needs-no-new-memory.smaller-and-larger
+  buffers.a-new-size-needs-no-new-memory
+  ((9 9) (2 2) (12 12) (5 1)))
+
+(define-regression buffers.a-new-size-waits-for-its-pixels.in-time
+  buffers.a-new-size-waits-for-its-pixels
+  6 5 nil nil)
+
+(define-regression buffers.a-new-size-waits-for-its-pixels.too-late
+  buffers.a-new-size-waits-for-its-pixels
+  6 2 t nil)
+
+(define-regression buffers.shared-memory-is-used-again.smaller-and-larger
+  buffers.shared-memory-is-used-again
+  ((100 100 nil) (10 10 t) (120 120 t)) nil)
+
+(define-regression buffers.shared-memory-is-used-again.refused
+  buffers.shared-memory-is-used-again
+  ((100 100 nil) (10 10 t) (120 120 t)) :lengthen)
+
+(define-regression buffers.files-stay-below-the-limit.a-little-more
+  buffers.files-stay-below-the-limit
+  1000 1500)
+
+(define-regression damage.resized-arrays-keep-their-pixels.wider-and-narrower
+  damage.resized-arrays-keep-their-pixels
+  6 6 ((7 5 t) (5 7 t) (6 5 t)) t)
+
+;;; At this scale the window has the same size in units each time.
+(define-regression damage.a-few-pixels-more-or-less.odd-width
+  damage.a-few-pixels-more-or-less
+  101 101 ((1 0) (-1 0) (0 1) (1 -1)) 2 nil)
+
+(define-regression damage.a-few-pixels-more-or-less.opaque
+  damage.a-few-pixels-more-or-less
+  101 100 ((1 0) (-1 1)) 3/2 t)
+
+(define-regression buffers.sizes-in-succession.refused-while-preparing
+  buffers.sizes-in-succession
+  ((1 1 2) (1 2 5)) 1 0)
+
+(define-regression damage.interrupted-resizing.larger-and-smaller
+  damage.interrupted-resizing
+  ((40 20 nil) (40 30 :while-painting) (25 31 :presenting) (26 31 nil)) 1 :brick)
+
+(define-regression damage.strips-of-any-new-size.narrower-and-higher
+  damage.strips-of-any-new-size
+  7 3 4 8)
+
+(define-regression buffers.new-sizes-without-a-release.many
+  buffers.new-sizes-without-a-release
+  ((5 5 9) (6 6 0) (7 7 0) (8 8 0) (9 9 0) (3 3 0) (4 4 9) (5 5 9)) nil)
+
+(define-regression damage.interrupted-resizing.nothing-to-paint
+  damage.interrupted-resizing
+  ((1 1 :before-painting)) 1 :nothing)
+
+(define-regression buffers.a-new-size-waits-for-its-pixels.larger
+  buffers.a-new-size-waits-for-its-pixels
+  7 6 t nil)
+
+(define-regression buffers.last-pixels-win.the-edge-changes
+  buffers.last-pixels-win ((:present 0 0) (:resize 1 4) (:change 0 1 1 2)))
+
+(define-regression buffers.what-is-not-stale-is-the-newest.the-edge-changes
+  buffers.what-is-not-stale-is-the-newest
+  ((:present -1 0) (:frame) (:change 0 0 3 1)) 0)
+

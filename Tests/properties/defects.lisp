@@ -195,7 +195,10 @@
 
 (define-planted-defect image-files.any-size-is-accepted
     (:suite :clim3.properties.image-files :function clim3-image-files:check-size)
-  (constantly nil))
+  (lambda (width height)
+    ;; Even a planted defect must not use all of the memory.
+    (when (> (* width height) 1000000)
+      (call-original width height))))
 
 (define-planted-defect image-files.first-row-has-no-filter
     (:suite :clim3.properties.image-files :function clim3-image-files::remove-filter)
@@ -1033,16 +1036,19 @@
     (declare (ignore output))
     t))
 
-(define-planted-defect buffers.rest-of-the-window-is-not-white
+(define-planted-defect buffers.rest-of-the-window-is-white
+    (:suite :clim3.properties.buffers :function clim3-sdl::repeat-pixel)
+  (lambda (pointer count)
+    (loop for index from 1 to count
+          do (setf (cffi:mem-aref pointer :uint32 index) #xffffff))))
+
+(define-planted-defect buffers.rows-below-the-last-one-are-white
     (:suite :clim3.properties.buffers :function clim3-sdl::fill-buffer)
   (lambda (buffer pixels width height)
     (call-original buffer pixels width height)
-    (when (or (< width (clim3-sdl::buffer-width buffer))
-              (< height (clim3-sdl::buffer-height buffer)))
-      (setf (cffi:mem-aref (clim3-sdl::pointer buffer) :uint32
-                           (1- (* (clim3-sdl::buffer-width buffer)
-                                  (clim3-sdl::buffer-height buffer))))
-            0))))
+    (loop for index from (* height (clim3-sdl::buffer-width buffer))
+            below (* (clim3-sdl::buffer-height buffer) (clim3-sdl::buffer-width buffer))
+          do (setf (cffi:mem-aref (clim3-sdl::pointer buffer) :uint32 index) #xffffff))))
 
 (define-planted-defect buffers.shown-buffer-is-overwritten
     (:suite :clim3.properties.buffers :function clim3-sdl::writable-buffer)
@@ -1097,9 +1103,9 @@
 
 (define-planted-defect buffers.memory-file-is-closed-twice
     (:suite :clim3.properties.buffers :function clim3-sdl::call-with-new-buffer-proxy)
-  (lambda (function connection descriptor width height)
-    (clim3-sdl::close-memory-file descriptor)
-    (call-original function connection descriptor width height)))
+  (lambda (function memory width height)
+    (clim3-sdl::close-memory-file (clim3-sdl::descriptor memory))
+    (call-original function memory width height)))
 
 (define-planted-defect buffers.memory-file-stays-open
     (:suite :clim3.properties.buffers
@@ -2660,3 +2666,63 @@
     (:suite :clim3.properties.buffers :function clim3-sdl::copy-region)
   (lambda (buffer pixels region)
     (call-original buffer pixels (list (first region)))))
+
+(define-planted-defect buffers.the-shown-buffer-gets-a-new-size
+    (:suite :clim3.properties.buffers :function clim3-sdl::outgrown-buffer)
+  (lambda (output width height &optional kept)
+    (declare (ignore kept))
+    (find-if-not (lambda (buffer) (clim3-sdl::buffer-size-p buffer width height))
+                 (clim3-sdl::buffers output))))
+
+(define-planted-defect buffers.memory-is-not-used-again
+    (:suite :clim3.properties.buffers :function clim3-sdl::reuse-buffer)
+  (constantly nil))
+
+(define-planted-defect buffers.nobody-waits-for-new-pixels
+    (:suite :clim3.properties.buffers :function clim3-sdl::remaining-patience)
+  (constantly nil))
+
+(define-planted-defect buffers.larger-sizes-get-no-memory
+    (:suite :clim3.properties.buffers :function clim3-sdl::reserve-memory)
+  (lambda (memory size)
+    (<= size (clim3-sdl::byte-count memory))))
+
+(define-planted-defect buffers.the-file-size-limit-is-ignored
+    (:suite :clim3.properties.buffers :function clim3-sdl::shared-memory-capacity)
+  (lambda (size)
+    (* 4 size)))
+
+(define-planted-defect buffers.spare-memory-is-kept
+    (:suite :clim3.properties.buffers
+     :method (clim3-sdl::release-spare-memory (clim3-sdl::shared-buffer)))
+  (constantly nil))
+
+(define-planted-defect damage.the-old-array-stays-in-use
+    (:suite :clim3.properties.damage :function clim3-framebuffer::resized-pixels)
+  (lambda (array height width keep-p)
+    (call-original array height width keep-p)
+    array))
+
+(define-planted-defect damage.rows-are-moved-in-the-wrong-order
+    (:suite :clim3.properties.damage :function clim3-framebuffer::copy-common-pixels)
+  (lambda (to from to-width from-width height)
+    (let ((width (min to-width from-width)))
+      (dotimes (row height)
+        (replace to from :start1 (* row to-width)
+                         :start2 (* row from-width) :end2 (+ (* row from-width) width))))))
+
+(define-planted-defect damage.new-parts-of-the-window-are-not-painted
+    (:suite :clim3.properties.damage :function clim3-framebuffer::damage-of-resizing)
+  (lambda (damage old-width old-height width height)
+    (declare (ignore old-width old-height))
+    (call-original damage width height width height)))
+
+(define-planted-defect damage.interrupted-updates-are-thought-to-be-finished
+    (:suite :clim3.properties.damage :function clim3-framebuffer::repaint-entry)
+  (lambda (entry old-skeleton skeleton width height force)
+    (unwind-protect (call-original entry old-skeleton skeleton width height force)
+      (setf (clim3-framebuffer::hierarchy entry) skeleton))))
+
+(define-planted-defect buffers.the-edge-is-not-reported
+    (:suite :clim3.properties.buffers :function clim3-sdl::contents-size-p)
+  (constantly t))

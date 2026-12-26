@@ -4,6 +4,14 @@
 ;;; window system that the test controls. No display is needed. The window system
 ;;; takes only those pixels from a buffer that it is told have changed.
 
+;;; The memory of a buffer has room for any size, and what is behind the pixels
+;;; must stay as it is.
+(defparameter *model-capacity* 400)
+(defparameter *canary* #xdeadbeef)
+
+;;; Every so many attempts to use memory again fail, or none if this is NIL.
+(defvar *refusal-period* nil)
+
 (defclass model-buffer (clim3-sdl::buffer) ())
 
 (defclass model-output (clim3-sdl::buffered-output)
@@ -22,7 +30,12 @@
    ;; The allocations that have been started and are neither done nor canceled.
    (allocations :initform '() :accessor model-allocations)
    ;; The pixels that were presented most recently, or NIL.
-   (latest :initform nil :accessor model-latest)))
+   (latest :initform nil :accessor model-latest)
+   (patience :initform 0 :accessor model-patience)
+   (reshape-count :initform 0 :accessor model-reshape-count)))
+
+(defmethod clim3-sdl::size-patience ((output model-output))
+  (model-patience output))
 
 (defun update-model-screen (output pixels)
   "Copy what has changed from PIXELS to the screen."
@@ -49,13 +62,45 @@
                         (clim3-sdl::buffer-height buffer)
                         (* 4 (clim3-sdl::buffer-width buffer))))
 
+(defun make-model-buffer (pointer width height)
+  (dotimes (index *model-capacity*)
+    (setf (cffi:mem-aref pointer :uint32 index)
+          (if (< index (* width height)) 7 *canary*)))
+  (make-instance 'model-buffer :pointer pointer :width width :height height))
+
 (defmethod clim3-sdl::allocate-buffer ((output model-output) width height)
-  (let ((buffer (make-instance 'model-buffer
-                               :pointer (cffi:foreign-alloc :uint32 :count (* width height)
-                                                                    :initial-element 7)
-                               :width width :height height)))
+  (holds (<= (* width height) *model-capacity*))
+  (let ((buffer (make-model-buffer
+                 (cffi:foreign-alloc :uint32 :count *model-capacity*) width height)))
     (push buffer (model-live output))
     buffer))
+
+;;; The window system does not have the buffer, and nobody will read it again.
+(defmethod clim3-sdl::reshape-buffer ((output model-output) buffer width height)
+  (holds (member buffer (model-live output)))
+  (holds (not (assoc buffer (model-held output))))
+  (holds (not (eq buffer (clim3-sdl::shown output))))
+  (incf (model-reshape-count output))
+  (cond ((and *refusal-period*
+              (zerop (mod (model-reshape-count output) *refusal-period*)))
+         nil)
+        (t
+         (let ((new (make-model-buffer (clim3-sdl::pointer buffer) width height)))
+           (setf (model-live output) (substitute new buffer (model-live output)))
+           new))))
+
+(defun check-canaries (output)
+  (holds (= (length (model-live output))
+            (length (remove-duplicates (model-live output)
+                                       :key (lambda (buffer)
+                                              (cffi:pointer-address
+                                               (clim3-sdl::pointer buffer)))))))
+  (dolist (buffer (model-live output))
+    (loop for index from (* (clim3-sdl::buffer-width buffer)
+                            (clim3-sdl::buffer-height buffer))
+            below *model-capacity*
+          do (holds (= (cffi:mem-aref (clim3-sdl::pointer buffer) :uint32 index)
+                       *canary*)))))
 
 ;;; Memory comes in two steps, and the third one makes the buffer.
 (defclass model-allocation (clim3-sdl::allocation)
@@ -131,12 +176,14 @@
                        (model-size output))))))
 
 (defun resized-pixels (pixels width height)
-  "PIXELS in the upper-left corner of a white window."
-  (let ((result (make-array (list height width) :element-type '(unsigned-byte 32)
-                                                :initial-element #xffffff)))
-    (dotimes (row (min height (array-dimension pixels 0)) result)
-      (dotimes (column (min width (array-dimension pixels 1)))
-        (setf (aref result row column) (aref pixels row column))))))
+  "PIXELS in the upper-left corner of a window, continued with the outermost ones."
+  (let ((result (make-array (list height width) :element-type '(unsigned-byte 32))))
+    (dotimes (row height result)
+      (dotimes (column width)
+        (setf (aref result row column)
+              (aref pixels
+                    (min row (1- (array-dimension pixels 0)))
+                    (min column (1- (array-dimension pixels 1)))))))))
 
 (defun numbered-pixels (number width height)
   "Pixels that differ from each other and from those of any other NUMBER."
@@ -241,6 +288,7 @@
    (6 (tuple :prepare (gen-integer-in 1 4)))))
 
 (defun check-model-output (output)
+  (check-canaries output)
   ;; Nobody writes to what the window system reads.
   (loop for (buffer . pixels) in (model-held output)
         do (holds (null (first-difference (buffer-pixels buffer) pixels))))
@@ -350,6 +398,126 @@
                                             (aref latest row column))))))))))))
       (clim3-sdl::free-all-buffers output))))
 
+;;; Memory is used again, or not if that is refused, and nobody can see which.
+(defproperty buffers.sizes-in-succession
+    ((sizes (list (tuple (gen-integer-in 1 12) (gen-integer-in 1 12) (gen-integer-in 0 5))
+                  :min-length 1 :max-length 12))
+     (period (gen-member nil 1 2 3)) (limit (gen-member 0 20 1000)))
+    (:suite :clim3.properties.buffers :cost :stateful)
+  (let ((output (make-instance 'model-output :window nil))
+        (*refusal-period* period)
+        (clim3-sdl::*past-cache-size* limit))
+    (unwind-protect
+         (loop for (width height action) in sizes
+               for number from 0
+               do (apply-buffer-operation output (list :resize width height) number)
+                  (check-model-output output)
+                  (apply-buffer-operation output '(:present 0 0) number)
+                  (check-model-output output)
+                  (when (logbitp 0 action) (deliver-model-frame output))
+                  (when (logbitp 1 action) (deliver-model-release output 1))
+                  (when (= action 5)
+                    (loop repeat 200 while (prepare-model-output output)))
+                  (check-model-output output)
+                  (when (< (length (model-held output)) clim3-sdl::+maximum-busy-buffers+)
+                    (deliver-model-frame output)
+                    (holds (null (first-difference (model-screen output)
+                                                   (model-latest output))))))
+      (clim3-sdl::free-all-buffers output))
+    (holds (null (model-live output)))))
+
+;;; A window that changes its size again and again needs no new memory if the
+;;; window system gives the buffers back.
+(defproperty buffers.a-new-size-needs-no-new-memory
+    ((sizes (list (tuple (gen-integer-in 1 12) (gen-integer-in 1 12)) :max-length 15)))
+    (:suite :clim3.properties.buffers :cost :stateful)
+  (let ((output (make-instance 'model-output :window nil))
+        (addresses '()))
+    (flet ((show (width height number)
+             (apply-buffer-operation output (list :resize width height) number)
+             (apply-buffer-operation output '(:present 0 0) number)
+             (deliver-model-frame output)
+             (loop while (rest (model-held output))
+                   do (deliver-model-release output 1))
+             (dolist (buffer (model-live output))
+               (pushnew (cffi:pointer-address (clim3-sdl::pointer buffer)) addresses))))
+      (unwind-protect
+           (progn
+             (dotimes (number 4) (show (+ 3 number) 5 number))
+             (let ((count (length addresses)))
+               (loop for (width height) in sizes
+                     for number from 4
+                     do (show width height number))
+               (holds (= (length addresses) count))
+               (holds (<= count clim3-sdl::*buffers-per-window*))))
+        (clim3-sdl::free-all-buffers output)))))
+
+;;; A window system that keeps everything, or gives it back late, does not get more
+;;; and more.
+(defproperty buffers.new-sizes-without-a-release
+    ((sizes (list (tuple (gen-integer-in 1 12) (gen-integer-in 1 12) (gen-integer-in 0 9))
+                  :max-length 30))
+     (period (gen-member nil 1 3)))
+    (:suite :clim3.properties.buffers :cost :stateful)
+  (let ((output (make-instance 'model-output :window nil))
+        (*refusal-period* period))
+    (unwind-protect
+         (loop for (width height event) in sizes
+               for number from 0
+               do (apply-buffer-operation output (list :resize width height) number)
+                  (apply-buffer-operation output '(:present 0 0) number)
+                  (case event
+                    ((0 1 2 3) (deliver-model-frame output))
+                    (4 (deliver-model-release output 0)))
+                  (prepare-model-output output)
+                  (check-canaries output)
+                  (holds (<= (length (model-live output))
+                             (1+ clim3-sdl::+maximum-busy-buffers+))))
+      (clim3-sdl::free-all-buffers output))))
+
+;;; The old pixels do not appear in a window with a new size unless the new ones
+;;; take too long.
+(defproperty buffers.a-new-size-waits-for-its-pixels
+    ((width (gen-integer-in 1 9)) (height (gen-integer-in 1 9)) (late-p (gen-boolean))
+     (other-size-p (gen-boolean)))
+    (:suite :clim3.properties.buffers :cost :stateful)
+  (when (and (= width 4) (= height 3))
+    (discard))
+  (let ((output (make-instance 'model-output :window nil)))
+    (unwind-protect
+         (progn
+           (apply-buffer-operation output '(:present 0 0) 0)
+           (deliver-model-frame output)
+           (setf (model-patience output) 1000000)
+           (let ((count (clim3-sdl::present-count output))
+                 (old (model-latest output)))
+             (apply-buffer-operation output (list :resize width height) 1)
+             (holds (= (clim3-sdl::present-count output) count))
+             (holds (plusp (clim3-sdl::prepare output)))
+             (holds (= (clim3-sdl::present-count output) count))
+             (cond (late-p
+                    (setf (model-patience output) 0)
+                    (clim3-sdl::prepare output)
+                    (holds (= (clim3-sdl::present-count output) (1+ count)))
+                    (holds (null (first-difference (model-screen output)
+                                                   (resized-pixels old width height))))
+                    ;; That is enough, however long the new ones take.
+                    (dotimes (i 5)
+                      (deliver-model-frame output)
+                      (deliver-model-release output 1)
+                      (clim3-sdl::advance output)
+                      (clim3-sdl::prepare output))
+                    (holds (= (clim3-sdl::present-count output) (1+ count))))
+                   (t
+                    ;; New pixels are shown even if they have the wrong size.
+                    (apply-buffer-operation
+                     output (if other-size-p '(:present 1 0) '(:present 0 0)) 2)
+                    (holds (= (clim3-sdl::present-count output) (1+ count)))
+                    (holds (null (first-difference
+                                  (model-screen output)
+                                  (resized-pixels (model-latest output) width height))))))))
+      (clim3-sdl::free-all-buffers output))))
+
 ;;; Once everything has been prepared, a change costs as much as it changes, also
 ;;; if the window system keeps two buffers.
 (defproperty buffers.a-change-of-a-prepared-window-is-cheap
@@ -431,7 +599,7 @@
 
 (defproperty buffers.failed-allocations-leave-nothing
     ((width (gen-integer-in 1 5)) (height (gen-integer-in 1 5))
-     (failing-step (gen-integer-in 0 12)))
+     (failing-step (gen-integer-in 0 14)))
     (:suite :clim3.properties.buffers :cost :stateful)
   "Whichever step fails, no file is closed twice, and no file, mapping, or object of
 the window system remains."
@@ -478,10 +646,11 @@ the window system remains."
                           (planted-failure () nil))))
            (classify (if buffer :allocated :failed))
            (holds (eq (null buffer) (< failing-step steps)))
-           (holds (= (open-memory-files) files))
+           (holds (= (open-memory-files) (if buffer (1+ files) files)))
            (when buffer
              (holds (= (mapped-memory-files) (1+ mappings)))
-             (holds (= (length objects) 1)))
+             ;; The buffer and the pool.
+             (holds (= (length objects) 2)))
            (clim3-sdl::free-all-buffers output)
            (holds (= (open-memory-files) files))
            (holds (= (mapped-memory-files) mappings))
@@ -489,8 +658,113 @@ the window system remains."
            (holds (= (hash-table-count clim3-sdl::*event-functions*) listeners))))
        `((clim3-sdl::open-memory-file ,#'step-first)
          (clim3-sdl::extend-memory-file ,#'step-first)
+         (clim3-sdl::lengthen-memory-file ,#'step-first)
          (clim3-sdl::seal-memory-file ,#'step-first)
          (clim3-sdl::map-memory ,#'step-first)
          (clim3-sdl::send-request ,#'send)
          (clim3-sdl::wl-proxy-add-listener ,#'add-listener)
          (clim3-sdl::close-memory-file ,#'close-file))))))
+
+(defun call-without-window-system (function encapsulations)
+  "Call FUNCTION with an output that uses real memory files and no window system."
+  (let ((addresses 1000)
+        (files (open-memory-files))
+        (mappings (mapped-memory-files))
+        (output (make-instance 'clim3-sdl::shared-memory-output
+                               :window nil :surface nil :waker (constantly nil)
+                               :connection (make-instance 'clim3-sdl::connection
+                                                          :display nil))))
+    (setf (clim3-sdl::shm (clim3-sdl::connection output)) (cffi:make-pointer 1000))
+    (call-with-encapsulations
+     (lambda ()
+       (unwind-protect (funcall function output)
+         (clim3-sdl::free-all-buffers output)))
+     (append encapsulations
+             `((clim3-sdl::send-request
+                ,(lambda (function proxy opcode arguments &key interface &allow-other-keys)
+                   (declare (ignore function proxy opcode arguments))
+                   (when interface (cffi:make-pointer (incf addresses)))))
+               (clim3-sdl::wl-proxy-add-listener ,(constantly 0)))))
+    (holds (= (open-memory-files) files))
+    (holds (= (mapped-memory-files) mappings))))
+
+(defun fill-shared-buffer (buffer value)
+  "Use all of BUFFER. Without memory behind it, this is an error."
+  (let ((count (* (clim3-sdl::buffer-width buffer) (clim3-sdl::buffer-height buffer))))
+    (dotimes (index count)
+      (setf (cffi:mem-aref (clim3-sdl::pointer buffer) :uint32 index) (+ value index)))
+    (dotimes (index count)
+      (holds (= (cffi:mem-aref (clim3-sdl::pointer buffer) :uint32 index)
+                (+ value index))))))
+
+(defun release-all-spare-memory (buffer)
+  (loop repeat 1000
+        while (clim3-sdl::spare-memory-p buffer)
+        do (clim3-sdl::release-spare-memory buffer))
+  (holds (not (clim3-sdl::spare-memory-p buffer))))
+
+(defproperty buffers.shared-memory-is-used-again
+    ((sizes (list (tuple (gen-integer-in 1 130) (gen-integer-in 1 130) (gen-boolean))
+                  :min-length 1 :max-length 10))
+     (refused (gen-member nil :lengthen :map :pool :punch :limit)))
+    (:suite :clim3.properties.buffers :cost :stateful)
+  "Whatever the system refuses, each size gets a buffer all of which can be used."
+  (labels ((refuse (function &rest arguments)
+             (declare (ignore function arguments))
+             (error 'clim3-sdl::sdl-error :message "refused"))
+           (refuse-first (function)
+             (let ((first-p t))
+               (lambda (original &rest arguments)
+                 (if (shiftf first-p nil)
+                     (funcall function original)
+                     (apply original arguments))))))
+    (call-without-window-system
+     (lambda (output)
+       (let ((buffer nil) (largest 0))
+         (loop for (width height release-p) in sizes
+               for number from 1
+               do (let* ((size (* 4 width height))
+                         (memory (if buffer (clim3-sdl::memory buffer) nil))
+                         (new (if buffer
+                                  (clim3-sdl::reshape-buffer output buffer width height)
+                                  nil)))
+                    (when buffer
+                      (holds (eq (null new) (> size (clim3-sdl::capacity memory)))))
+                    (cond (new
+                           (holds (eq (clim3-sdl::memory new) memory))
+                           (setf (clim3-sdl::buffers output)
+                                 (substitute new buffer (clim3-sdl::buffers output))))
+                          (t
+                           (when buffer (fill-shared-buffer buffer 5))
+                           (setf new (clim3-sdl::make-buffer output width height))))
+                    (setf buffer new)
+                    (classify (if (> (clim3-sdl::capacity (clim3-sdl::memory buffer)) size)
+                                  :spacious :exact))
+                    (fill-shared-buffer buffer (* 1000 number))
+                    ;; There is no more memory than some size has needed.
+                    (setf largest (max largest size))
+                    (holds (<= (clim3-sdl::byte-count (clim3-sdl::memory buffer)) largest))
+                    (when release-p
+                      (release-all-spare-memory buffer)
+                      (unless (eq refused :punch)
+                        (holds (< (clim3-sdl::byte-count (clim3-sdl::memory buffer))
+                                  (+ size clim3-sdl::+page-size+))))
+                      (fill-shared-buffer buffer (* 2000 number)))))))
+     (ecase refused
+       ((nil) '())
+       (:lengthen `((clim3-sdl::lengthen-memory-file ,#'refuse)))
+       (:map `((clim3-sdl::map-memory ,(refuse-first #'refuse))))
+       (:pool `((clim3-sdl::send-request ,(refuse-first #'refuse))))
+       (:punch `((clim3-sdl::punch-memory-file ,(constantly nil))))
+       (:limit `((clim3-sdl::file-size-limit ,(constantly 100))))))))
+
+;;; A process that exceeds the limit would not survive.
+(defproperty buffers.files-stay-below-the-limit
+    ((size (gen-integer-in 1 100000)) (limit (gen-integer-in 1 200000)))
+    (:suite :clim3.properties.buffers)
+  (call-with-encapsulations
+   (lambda ()
+     (let ((capacity (clim3-sdl::shared-memory-capacity size)))
+       (holds (>= capacity size))
+       (holds (or (= capacity size) (<= capacity limit)))))
+   `((clim3-sdl::file-size-limit ,(constantly limit)))))

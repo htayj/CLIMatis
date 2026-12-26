@@ -206,24 +206,57 @@
 ;;; errors and for comparing times.
 (defparameter *complete-repaints-p* nil)
 
-;;; Paint and present ENTRY, the zone of which looks like SKELETON.
-(defun repaint-entry (entry old-skeleton skeleton force)
+;;; Return the part of DAMAGE that is inside a window that is WIDTH by HEIGHT
+;;; pixels large, together with what the window did not have when it was
+;;; OLD-WIDTH by OLD-HEIGHT pixels large.
+(defun damage-of-resizing (damage old-width old-height width height)
+  (let ((region '()))
+    (loop for (hstart vstart hend vend)
+	    in (list* (list old-width 0 width height)
+		      (list 0 old-height width height)
+		      damage)
+	  do (setf region
+		   (add-area (list hstart vstart (min hend width) (min vend height))
+			     region)))
+    region))
+
+;;; Moving the old pixels to where they belong in a window with another width
+;;; takes time, too, so this is done only if it saves more than that.
+(defun worth-keeping-p (damage width height)
+  (< (* 2 (reduce #'+ damage :key #'area-size)) (* width height)))
+
+;;; Paint and present ENTRY, the zone of which looks like SKELETON in a window
+;;; that is WIDTH by HEIGHT pixels large.  If this transfers control, then the
+;;; hierarchy of ENTRY stays NIL, and we start over next time.
+(defun repaint-entry (entry old-skeleton skeleton width height force)
   (let ((port (port entry))
 	(zone (zone entry))
-	(pixel-array (pixel-array entry)))
-    (destructuring-bind (height width) (array-dimensions pixel-array)
-      (let* ((complete-p (or *complete-repaints-p* (null old-skeleton)))
+	(old-array (pixel-array entry)))
+    (destructuring-bind (old-height old-width) (array-dimensions old-array)
+      (let* ((resized-p (not (and (= width old-width) (= height old-height))))
+	     (complete-p (or *complete-repaints-p* (null old-skeleton)))
 	     (damage (if complete-p '() (find-damage old-skeleton skeleton)))
 	     (visible-p (and (plusp width) (plusp height))))
-	(if complete-p
-	    (paint-visible-area zone pixel-array)
-	    (paint-damage zone pixel-array damage))
-	(cond ((not visible-p)
-	       nil)
-	      ((or complete-p force)
-	       (present port entry pixel-array))
-	      ((not (null damage))
-	       (present-damage port entry pixel-array damage)))))))
+	(when (and resized-p (not complete-p))
+	  (setf damage (damage-of-resizing damage old-width old-height width height)
+		complete-p (not (worth-keeping-p damage width height))))
+	(when resized-p
+	  (setf (pixel-array entry)
+		;; Without a skeleton, something was interrupted, and the window
+		;; system can still be reading the old array.
+		(if (null old-skeleton)
+		    (make-pixels height width)
+		    (resized-pixels old-array height width (not complete-p)))))
+	(let ((pixel-array (pixel-array entry)))
+	  (if complete-p
+	      (paint-visible-area zone pixel-array)
+	      (paint-damage zone pixel-array damage))
+	  (cond ((not visible-p)
+		 nil)
+		((or complete-p force resized-p)
+		 (present port entry pixel-array))
+		((not (null damage))
+		 (present-damage port entry pixel-array damage))))))))
 
 ;;; Some fonts can have been found only after the texts of ENTRY were
 ;;; measured.  A window that is as large as its zone wants to be stays so.
@@ -279,7 +312,8 @@
 ;;; Lay out the zone hierarchy of ENTRY, and paint and present what has
 ;;; changed since SKELETON was made.  Return the skeleton of what is on
 ;;; display then.
-;;; If CHANGED-P is true, somebody has marked a zone since then.
+;;; If CHANGED-P is true, somebody has marked a zone since then, or the
+;;; window has another size.
 (defun update-everything (entry skeleton changed-p width height force)
   (let ((zone (zone entry)))
     (layout-visible-zones zone width height)
@@ -293,7 +327,8 @@
 			skeleton zone 0 0
 			(clim3:width zone) (clim3:height zone))))
 	      (let ((new-skeleton (visible-skeleton zone width height)))
-		(repaint-entry entry skeleton new-skeleton force)
+		(repaint-entry entry skeleton new-skeleton
+			       width height force)
 		new-skeleton))
 	     (t
 	      (when (and force (plusp width) (plusp height))
@@ -311,20 +346,18 @@
       (let ((width (max 0 width))
 	    (height (max 0 height)))
 	(impose-window-size entry width height)
-	(unless (and (= height (array-dimension (pixel-array entry) 0))
-		     (= width (array-dimension (pixel-array entry) 1)))
-	  (setf (hierarchy entry) nil)
-	  (setf (pixel-array entry)
-		(make-array (list height width)
-			    :element-type '(unsigned-byte 32)
-			    :initial-element #x00ffffff)))
 	;; If anything transfers control before the end, then some marks can
 	;; be gone, and we must start over next time.
-	(let ((skeleton (shiftf (hierarchy entry) nil))
-	      (environment (display-environment))
-	      ;; Layouts can mark zones, also when the zones are only asked.
-	      (changed-p (and (changed-p zone) (not (marked-late-p entry)))))
-	  (cond ((nothing-changed-p entry skeleton environment)
+	(let* ((skeleton (shiftf (hierarchy entry) nil))
+	       (environment (display-environment))
+	       (resized-p (not (equal (list height width)
+				      (array-dimensions (pixel-array entry)))))
+	       ;; Layouts can mark zones, also when the zones are only asked.
+	       (changed-p (or resized-p
+			      (and (changed-p zone)
+				   (not (marked-late-p entry))))))
+	  (cond ((and (not resized-p)
+		      (nothing-changed-p entry skeleton environment))
 		 (when clim3-ext:*check-noted-changes-p*
 		   (check-entry entry skeleton width height))
 		 (when (and force (plusp width) (plusp height))

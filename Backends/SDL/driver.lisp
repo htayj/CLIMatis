@@ -465,7 +465,7 @@
 	  while (plusp delay)
 	  do (handler-case
 		 (setf delay (min delay
-				  (or (prepare (native-window-output native))
+				  (or (update-output driver native #'prepare)
 				      delay)))
 	       (error (condition)
 		 (note-error driver condition))))
