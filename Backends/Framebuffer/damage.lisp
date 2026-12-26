@@ -461,10 +461,7 @@
 		   hmin vmin hmax vmax placed-p thin-p area)
   (let ((children '())
 	(finished-p nil)
-	(kind (if (or (null old) (eq (skeleton-kind old) :transparent))
-		  (clim3-paint:zone-kind zone)
-		  ;; The old node must stay as it is for being compared.
-		  (skeleton-kind old))))
+	(kind (clim3-paint:zone-kind zone)))
     (unwind-protect
 	 (flet ((build (child hmin vmin hmax vmax)
 		  (push (build-child child kind hmin vmin hmax vmax placed-p)

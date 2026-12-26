@@ -1135,7 +1135,9 @@ method combination or an application adds."
                             (change-class (aref zones first) second)))
                          (:methods (set-late-methods first second))
                          (:color (setf (clim3:color color) (aref *zone-colors* first)))))
+              (holds-linked (clim3-framebuffer:zone entry))
               (clim3-framebuffer:update-entry entry)
+              (holds-nodes entry)
               (holds-complete entry))))
       (set-late-methods))))
 

@@ -2161,6 +2161,15 @@
     (clim3-zone::leave-parent zone)
     (clim3-zone::forget-listed-children zone)))
 
+(define-planted-defect marks.revisions-begin-again
+    (:suite :clim3.properties.marks
+     :method (update-instance-for-different-class :after (t clim3-ext:update-mixin)))
+  (lambda (previous current &key &allow-other-keys)
+    (unless (typep previous 'clim3-ext:update-mixin)
+      (clim3-zone::list-changed-children current))
+    (clim3-ext:note-changed current)
+    (clim3-zone::mark-parent current clim3-zone::+new-zone+)))
+
 (define-planted-defect marks.a-class-with-marks-does-not-look-for-them
     (:suite :clim3.properties.marks :function clim3-zone::list-changed-children)
   (constantly nil))
@@ -3155,12 +3164,6 @@
                         (max (third area1) (third area2)) (max (fourth area1) (fourth area2)))))
       (- (clim3-framebuffer:area-size joined)
          (clim3-framebuffer:area-size area1) (clim3-framebuffer:area-size area2)))))
-
-(define-planted-defect marks.the-old-kind-of-the-parent-is-forgotten
-    (:suite :clim3.properties.marks :function clim3-framebuffer::build-child)
-  (lambda (child kind &rest more)
-    (declare (ignore kind))
-    (apply #'call-original child (clim3-paint:zone-kind (clim3-ext:parent child)) more)))
 
 (define-planted-defect marks.kinds-of-nodes-are-not-compared
     (:suite :clim3.properties.marks :function clim3-framebuffer::same-hierarchy-p)

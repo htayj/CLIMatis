@@ -2834,6 +2834,11 @@
   marks.zones-that-begin-or-cease-to-paint-are-shown
   (((:color 1) (:class 0 bare-root))))
 
+(define-regression marks.zones-that-begin-or-cease-to-paint-are-shown.unknown-and-without-marks-in-between
+  marks.zones-that-begin-or-cease-to-paint-are-shown
+  (((:class 0 wrap-with-late-methods) (:methods :paint))
+   ((:class 0 bare-root) (:class 0 wrap-of-unknown-look))))
+
 (define-regression marks.zones-that-begin-or-cease-to-paint-are-shown.without-marks-in-between
   marks.zones-that-begin-or-cease-to-paint-are-shown
   (((:color 1)) ((:color 0) (:class 0 bare-root) (:class 0 clim3:wrap))))
