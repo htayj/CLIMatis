@@ -569,7 +569,10 @@ the result is not a connected instance of \code{window}.
   layer thunk}
 
 Call \code{thunk} while \code{layer} is on top of \code{window}.  Return its
-values, or \code{nil} if the layer is dismissed or the window is closed.
+values, or \code{nil} if the layer is dismissed or the window is
+disconnected.  When \code{window} is disconnected, its oldest transient
+layer is dismissed (taking any newer transient layers with it) even if
+other layers are above or below it.
 
 \Defun {clim3-gadgets:show-transient-zone} {layer zone \key \newline
   (anchor '(0 0 0 0)) (side :below)}
@@ -605,7 +608,7 @@ number of units below the baseline of any of the characters in the
 text style.
 
 The baseline is itself a row one unit high, which belongs neither to the
-ascent nor to the descent.\mfigDemoText[-5.5cm]{}  The height of a line of text is therefore
+ascent nor to the descent.\mfigDemoText{}  The height of a line of text is therefore
 one more than the sum of the ascent and the descent of the text style.
 
 A string is painted from left to right.  The \emph{pen position}
@@ -662,7 +665,7 @@ style.
 \Defgeneric {text-descent} {port text-style string}
 
 Return the number of units that the ink of \code{string} extends
-above and below the baseline.\mfigTextMetricsInk{}  The default methods call
+above and below the baseline.\mfigTextMetricsInk[-2.5cm]{}  The default methods call
 \code{text-ink-extents}.
 
 \section{Fonts}
@@ -765,8 +768,9 @@ is behind them.
 
 \Defun {clim3-paint:thin-p} {zone}
 
-Return true if the width or height of \code{zone} at the current scale
-is less than one pixel.
+Return true if the smaller of the width and height of \code{zone} is
+greater than $0$ and less than one pixel at the current scale.  A zone
+with a width or height of $0$ is not thin and gets no pixel.
 
 \section{Coordinate system and clipping region}
 
@@ -1500,11 +1504,14 @@ part is a list of its top and bottom positions.  The limit \code{height}
 is a positive integer in units.
 
 Pagination descends through vertical boxes, vertical trees and
-single-child wrappers.  It treats the lines of a paragraph as well as
-\code{clim3-text:text} and \code{clim3-text:line} zones as unsplit rows
-(capping their bottom at their natural height), and treats other zones,
-including horizontal boxes, as indivisible rows unless they exceed the
-limit.  Thus a paragraph beside another zone in an \code{hbox} does not
+single-child wrappers, except scrollers (\code{clim3-ext:scroll-mixin}),
+windows, scaled zones, and any container whose
+\code{clim3-ext:child-scale} is not $1$.  It treats the lines of a
+paragraph as well as \code{clim3-text:text} and \code{clim3-text:line}
+zones as unsplit rows (capping their bottom at their natural height),
+and treats other zones, including horizontal boxes, scrollers, windows,
+and scaled zones, as indivisible rows unless they exceed the limit.
+Thus a paragraph beside another zone in an \code{hbox} does not
 determine the page breaks.
 
 A zone laid out for printing uses the height required at its page
