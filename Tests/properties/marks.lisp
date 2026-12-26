@@ -766,6 +766,37 @@ its arguments."
       (walk root))
     zones))
 
+;;; New zones get their nodes while the node of their parent is made. When that is
+;;; interrupted, nothing leads to these nodes but the zones.
+(defvar *stop-p* nil)
+(defclass stops-the-update (clim3:wrap) ())
+(defmethod clim3-ext:appearance :before ((zone stops-the-update))
+  (when *stop-p*
+    (throw 'stopped nil)))
+
+(defproperty marks.new-zones-have-no-node-after-an-interruption
+    ((before (gen-integer-in 0 4)) (after (gen-integer-in 0 4)) (depth (gen-integer-in 0 3)))
+    (:suite :clim3.properties.marks)
+  "Neither the zones next to the one that was interrupted, nor those below them."
+  (let* ((box (clim3:hbox (list (color-tile 0))))
+         (stop (make-instance 'stops-the-update :child (color-tile 1)))
+         (tiles (loop for i below (+ before after)
+                      for tile = (color-tile i)
+                      do (loop repeat depth do (setf tile (clim3:wrap tile)))
+                      collect tile)))
+    (call-with-marks-window
+     (clim3:wrap box)
+     (lambda (entry)
+       (setf (clim3:children box)
+             (append (subseq tiles 0 before) (list stop) (nthcdr before tiles)))
+       (catch 'stopped
+         (let ((*stop-p* t))
+           (clim3-framebuffer:update-entry entry)))
+       (holds (every #'null (mapcar #'clim3-zone::node (mapcan #'all-zones (copy-list tiles)))))
+       (clim3-framebuffer:update-entry entry)
+       (holds-nodes entry)
+       (holds-complete entry)))))
+
 (defun add-and-remove (parent kind count)
   "Add COUNT zones to PARENT and remove the oldest ones. Return weak pointers."
   (let ((pointers '()))

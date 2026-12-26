@@ -2094,6 +2094,9 @@
 (define-regression marks.reviewed-programs-show-what-is-new.zone-moved-without-its-parent
   marks.reviewed-programs-show-what-is-new :zone-moved-without-its-parent)
 
+(define-regression marks.new-zones-have-no-node-after-an-interruption.on-both-sides
+  marks.new-zones-have-no-node-after-an-interruption 1 1 1)
+
 (define-regression marks.zones-lead-to-their-nodes.out-of-the-window
   marks.zones-lead-to-their-nodes ((:move 1 3 nil)))
 
