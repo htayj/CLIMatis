@@ -766,9 +766,78 @@ its arguments."
       (walk root))
     zones))
 
+(defvar *stop-p* nil)
+
+;;; Few children of a zone are looked at one by one, and many are looked at all together.
+
+(defclass asked-tile (clim3:wrap) ())
+(defmethod clim3-ext:appearance :before ((zone asked-tile)))
+
+(defproperty marks.many-children-change-at-once
+    ((count (gen-integer-in 1 40)) (index (gen-natural))
+     (changes (list (gen-member :one :all :replace :reverse :rotate :remove)))
+     (asked-p (gen-boolean)))
+    (:suite :clim3.properties.marks)
+  (flet ((tile (i)
+           (if asked-p
+               (make-instance 'asked-tile :child (color-tile i 6 5))
+               (color-tile i 6 5))))
+    (let ((flow (clim3:flow (loop for i below count collect (tile i)))))
+      (call-with-marks-window
+       (clim3:wrap flow)
+       (lambda (entry)
+         (loop for change in changes
+               for n from 1
+               for tiles = (coerce (clim3:children flow) 'list)
+               do (flet ((change-tile (tile)
+                           (setf (clim3:child tile) (color-tile n 6 5))))
+                    (ecase change
+                      (:one (unless (null tiles)
+                              (change-tile (elt tiles (mod index (length tiles))))))
+                      (:all (mapc #'change-tile tiles))
+                      (:replace (setf (clim3:children flow)
+                                      (loop for i below count collect (tile (+ i n)))))
+                      (:reverse (setf (clim3:children flow) (reverse tiles)))
+                      (:rotate (setf (clim3:children flow)
+                                     (append (rest tiles)
+                                             (subseq tiles 0 (min 1 (length tiles))))))
+                      (:remove (setf (clim3:children flow) (rest tiles)))))
+                  (clim3-framebuffer:update-entry entry)
+                  (holds-nodes entry)
+                  (holds (every (lambda (tile)
+                                  (or (member tile (coerce (clim3:children flow) 'list))
+                                      (null (clim3-zone::node tile))))
+                                tiles)))
+         (holds-complete entry))))))
+
+;;; An application can transfer control when it is asked whether a zone notes its changes.
+
+(defclass answers-or-stops (clim3:wrap) ())
+(defmethod clim3-ext:changes-noted-p :before ((zone answers-or-stops))
+  (when *stop-p*
+    (throw 'stopped nil)))
+
+(defproperty marks.no-node-stays-when-a-question-is-interrupted
+    ((color (gen-integer-in 0 5)))
+    (:suite :clim3.properties.marks)
+  (let* ((tile (color-tile color))
+         (root (clim3:wrap (clim3:vbox* tile (make-instance 'answers-or-stops)))))
+    (call-with-marks-window
+     root
+     (lambda (entry)
+       (setf (clim3:child tile) (clim3:opaque clim3:+black+))
+       (let ((stopped-p t))
+         (catch 'stopped
+           (let ((*stop-p* t))
+             (clim3-framebuffer:update-entry entry)
+             (setf stopped-p nil)))
+         (holds stopped-p))
+       (holds (every #'null (mapcar #'clim3-zone::node (all-zones root))))
+       (clim3-framebuffer:update-entry entry)
+       (holds-complete entry)))))
+
 ;;; New zones get their nodes while the node of their parent is made. When that is
 ;;; interrupted, nothing leads to these nodes but the zones.
-(defvar *stop-p* nil)
 (defclass stops-the-update (clim3:wrap) ())
 (defmethod clim3-ext:appearance :before ((zone stops-the-update))
   (when *stop-p*

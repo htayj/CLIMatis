@@ -94,16 +94,16 @@
 	*exact-hstart* *exact-vstart* *exact-hend* *exact-vend*))
 
 (defun same-as-current-place-p (place)
-  (and (not (null place))
-       (destructuring-bind (hstart vstart hend vend hpos vpos scale
-			    exact-hstart exact-vstart exact-hend exact-vend)
-	   place
-	 (and (eql hstart *hstart*) (eql vstart *vstart*)
-	      (eql hend *hend*) (eql vend *vend*)
-	      (eql hpos *hpos*) (eql vpos *vpos*)
-	      (eql scale clim3-ext:*scale*)
-	      (eql exact-hstart *exact-hstart*) (eql exact-vstart *exact-vstart*)
-	      (eql exact-hend *exact-hend*) (eql exact-vend *exact-vend*)))))
+  (flet ((next-is (value)
+	   (eql (pop place) value)))
+    (declare (inline next-is))
+    (and (not (null place))
+	 (next-is *hstart*) (next-is *vstart*)
+	 (next-is *hend*) (next-is *vend*)
+	 (next-is *hpos*) (next-is *vpos*)
+	 (next-is clim3-ext:*scale*)
+	 (next-is *exact-hstart*) (next-is *exact-vstart*)
+	 (next-is *exact-hend*) (next-is *exact-vend*))))
 
 (defmacro with-place ((place) &body body)
   `(destructuring-bind (*hstart* *vstart* *hend* *vend*
@@ -211,6 +211,18 @@
       (loop for zone in *late-zones*
 	    do (mark zone +layout-needed+)))))
 
+(defun leads-to-asking-p (skeleton)
+  (or (skeleton-asked-p skeleton)
+      (not (null (skeleton-asked-children skeleton)))
+      (eq (skeleton-kind skeleton) :unknown)))
+
+(defun collect-asked-children (skeleton)
+  (let ((asked-children (remove-if-not #'leads-to-asking-p
+				       (skeleton-children skeleton))))
+    (unless (and (null asked-children)
+		 (null (skeleton-asked-children skeleton)))
+      (setf (skeleton-asked-children skeleton) asked-children))))
+
 ;;; Find out whether the zone of SKELETON must be asked each time whether it
 ;;; has changed, and which of its children lead to such a zone.  This has been
 ;;; done for the children.  A child of a kind that nobody knows also counts,
@@ -228,18 +240,10 @@
 	(if (typep zone 'clim3-ext:compound-mixin)
 	    (children-noted-p zone)
 	    (values t t))
-      (let ((asked-p (not (and noted-p (clim3-ext:changes-noted-p zone))))
-	    (asked-children
-	      (loop for child in (skeleton-children skeleton)
-		    when (or (skeleton-asked-p child)
-			     (not (null (skeleton-asked-children child)))
-			     (eq (skeleton-kind child) :unknown))
-		      collect child)))
+      (let ((asked-p (not (and noted-p (clim3-ext:changes-noted-p zone)))))
 	(unless (eq asked-p (skeleton-asked-p skeleton))
-	  (setf (skeleton-asked-p skeleton) asked-p))
-	(unless (and (null asked-children)
-		     (null (skeleton-asked-children skeleton)))
-	  (setf (skeleton-asked-children skeleton) asked-children)))
+	  (setf (skeleton-asked-p skeleton) asked-p)))
+      (collect-asked-children skeleton)
       (and connected-p (has-marks-p zone)))))
 
 ;;; Do this for every node in SKELETON.  Return false if a window without
@@ -292,11 +296,6 @@
   (let ((table (round-kept-nodes round)))
     (and (not (null table))
 	 (values (gethash skeleton table)))))
-
-(defun leads-to-asking-p (skeleton)
-  (or (skeleton-asked-p skeleton)
-      (not (null (skeleton-asked-children skeleton)))
-      (eq (skeleton-kind skeleton) :unknown)))
 
 (defun note-examined (skeleton)
   (unless (examine-node skeleton)
@@ -393,16 +392,14 @@
 	   (unwind-protect (,function)
 	     (forget-remaining-lists ,listed-children))))))
 
-(defun same-node-p (skeleton zone children placed-p thin-p area)
-  (and (null (different-aspect skeleton zone))
-       (eq (skeleton-kind skeleton) (clim3-paint:zone-kind zone))
-       (eq (skeleton-thin-p skeleton) thin-p)
+;;; The zone is asked last, because that takes the most time.
+(defun same-node-p (skeleton zone children thin-p area)
+  (and (eq (skeleton-thin-p skeleton) thin-p)
        (equal (skeleton-area skeleton) area)
-       (if placed-p
-	   (same-as-current-place-p (skeleton-place skeleton))
-	   (null (skeleton-place skeleton)))
        (= (length children) (length (skeleton-children skeleton)))
-       (every #'eq children (skeleton-children skeleton))))
+       (every #'eq children (skeleton-children skeleton))
+       (eq (skeleton-kind skeleton) (clim3-paint:zone-kind zone))
+       (null (different-aspect skeleton zone))))
 
 ;;; The node that was to contain CHILDREN is not made, because something was
 ;;; interrupted, and nothing else leads to those that are new.
@@ -410,8 +407,8 @@
   (mapc #'take-nodes children))
 
 ;;; Look at every visible child of ZONE.  OLD is the node before, or NIL.  It is
-;;; kept if nothing is different.
-(defun build-node (zone old marked-p listed-children
+;;; kept if nothing is different.  SAME-PLACE-P says whether its place is.
+(defun build-node (zone old marked-p same-place-p listed-children
 		   hmin vmin hmax vmax placed-p thin-p area)
   (let ((children '())
 	(finished-p nil)
@@ -427,8 +424,8 @@
       (unless finished-p
 	(give-up-children children)))
     (setf children (nreverse children))
-    (cond ((and (not (null old))
-		(same-node-p old zone children placed-p thin-p area))
+    (cond ((and same-place-p
+		(same-node-p old zone children thin-p area))
 	   (when marked-p
 	     (note-kept-node old))
 	   (note-examined old)
@@ -486,37 +483,56 @@
 		 (every #'eq asked-children old-children))
       (setf (skeleton-asked-children skeleton) asked-children))))
 
+;;; For more children than this, it is faster to look at every child than to
+;;; search for some of them.
+(defparameter *maximum-children-to-enter* 16)
+
+(defun too-many-to-enter-p (children)
+  (not (null (nthcdr *maximum-children-to-enter* children))))
+
 ;;; Return the node for ZONE, which is the same as when SKELETON was made, or
 ;;; NIL if every child must be looked at.
 (defun keep-node (skeleton zone listed-children hmin vmin hmax vmax placed-p)
-  (let ((children (union listed-children
-			 (mapcar #'skeleton-zone
-				 (skeleton-asked-children skeleton))
-			 :test #'eq)))
-    (if (null children)
-	skeleton
-	(multiple-value-bind (visible others-visible-p)
-	    (find-children-to-enter skeleton children hmin vmin hmax vmax)
-	  (if others-visible-p
-	      nil
-	      (let ((pairs '()))
-		(going-on-with (listed-children)
-		  (call-for-visible-children
-		   (lambda (child &rest area)
-		     (let ((old (current-node child *life*))
-			   (new (destructuring-bind (hmin vmin hmax vmax) area
-				  (build-child child (skeleton-kind skeleton)
-					       hmin vmin hmax vmax placed-p))))
-		       (unless (eq old new)
-			 (push (cons old new) pairs))))
-		   zone hmin vmin hmax vmax
-		   (lambda (function zone)
-		     (declare (ignore zone))
-		     (mapc function (mapcar #'first visible)))))
-		(let ((node (replace-children skeleton pairs)))
-		  (when (eq node skeleton)
-		    (examine-kept-node node listed-children))
-		  node)))))))
+  (let ((asked-children (skeleton-asked-children skeleton)))
+    (cond ((and (null listed-children) (null asked-children))
+	   skeleton)
+	  ((or (too-many-to-enter-p listed-children)
+	       (too-many-to-enter-p asked-children))
+	   nil)
+	  (t
+	   (enter-children skeleton zone listed-children
+			   hmin vmin hmax vmax placed-p)))))
+
+;;; The same, when some children must be looked at.
+(defun enter-children (skeleton zone listed-children
+		       hmin vmin hmax vmax placed-p)
+  (multiple-value-bind (visible others-visible-p)
+      (find-children-to-enter
+       skeleton
+       (union listed-children
+	      (mapcar #'skeleton-zone (skeleton-asked-children skeleton))
+	      :test #'eq)
+       hmin vmin hmax vmax)
+    (if others-visible-p
+	nil
+	(let ((pairs '()))
+	  (going-on-with (listed-children)
+	    (call-for-visible-children
+	     (lambda (child &rest area)
+	       (let ((old (current-node child *life*))
+		     (new (destructuring-bind (hmin vmin hmax vmax) area
+			    (build-child child (skeleton-kind skeleton)
+					 hmin vmin hmax vmax placed-p))))
+		 (unless (eq old new)
+		   (push (cons old new) pairs))))
+	     zone hmin vmin hmax vmax
+	     (lambda (function zone)
+	       (declare (ignore zone))
+	       (mapc function (mapcar #'first visible)))))
+	  (let ((node (replace-children skeleton pairs)))
+	    (when (eq node skeleton)
+	      (examine-kept-node node listed-children))
+	    node)))))
 
 ;;; The parameters HMIN, VMIN, HMAX, and VMAX are in the coordinate
 ;;; system of ZONE, and they are inside ZONE.  This function is called in
@@ -527,33 +543,50 @@
   (let* ((old (if (null *round*) nil (current-node zone *life*)))
 	 (area (current-area zone hmin vmin hmax vmax))
 	 (marked-p (and (not (null old)) (marked-p zone +new-zone+)))
-	 (kept-p (and (not (null old))
+	 (same-place-p (and (not (null old))
+			    (if placed-p
+				(same-as-current-place-p (skeleton-place old))
+				(null (skeleton-place old)))))
+	 (kept-p (and same-place-p
 		      (not marked-p)
 		      (not (skeleton-asked-p old))
 		      (eq (skeleton-thin-p old) thin-p)
-		      (equal (skeleton-area old) area)
-		      (if placed-p
-			  (same-as-current-place-p (skeleton-place old))
-			  (null (skeleton-place old)))))
+		      (equal (skeleton-area old) area)))
 	 (listed-children (start-building zone placed-p)))
     (or (and kept-p
 	     (keep-node old zone listed-children hmin vmin hmax vmax placed-p))
-	(build-node zone old marked-p listed-children
+	(build-node zone old marked-p same-place-p listed-children
 		    hmin vmin hmax vmax placed-p thin-p area))))
+
+;;; Call FUNCTION with each child of the node OLD whose zone is not a child of
+;;; the zone of the node NEW any more, or not visible.
+(defun map-over-missing-children (function old new)
+  (let ((old-children (skeleton-children old))
+	(new-children (skeleton-children new)))
+    (loop until (or (null old-children)
+		    (null new-children)
+		    (not (eq (skeleton-zone (first old-children))
+			     (skeleton-zone (first new-children)))))
+	  do (pop old-children)
+	     (pop new-children))
+    (unless (null old-children)
+      (let ((table (make-hash-table :test #'eq)))
+	(dolist (child new-children)
+	  (setf (gethash (skeleton-zone child) table) t))
+	(dolist (child old-children)
+	  (unless (gethash (skeleton-zone child) table)
+	    (funcall function child)))))))
 
 ;;; At the end of a round, each zone in a new node gets that one.  A zone that
 ;;; is not visible any more is somewhere below an old node that was replaced.
 (defun finish-round (round)
   (loop for (nil . new) in (round-replacements round)
 	do (give-node new))
-  (loop for (old . new) in (round-replacements round)
-	do (let ((new-children (skeleton-children new)))
-	     (dolist (child (skeleton-children old))
-	       (let ((rest (member (skeleton-zone child) new-children
-				   :key #'skeleton-zone :test #'eq)))
-		 (if (null rest)
-		     (drop-node child new round)
-		     (setf new-children (rest rest))))))))
+  (flet ((drop (child)
+	   (drop-node child round)))
+    (declare (dynamic-extent #'drop))
+    (loop for (old . new) in (round-replacements round)
+	  do (map-over-missing-children #'drop old new))))
 
 ;;; ROUND, which began with SKELETON, has been interrupted.  The nodes that were
 ;;; already replaced may not be in SKELETON any more.  Zones that had no node
@@ -564,25 +597,22 @@
 	do (take-nodes old)
 	   (take-nodes new)))
 
-;;; The zone of SKELETON was a child of the zone of PARENT.
-(defun drop-node (skeleton parent round)
+;;; The zone of SKELETON is not where it was any more.
+(defun drop-node (skeleton round)
   (let* ((zone (skeleton-zone skeleton))
 	 (node (if (has-marks-p zone) (node zone) nil)))
     (cond ((eq node skeleton)
-	   (unless (or (kept-although-marked-p skeleton round)
-		       (and (not (null parent))
-			    (member skeleton (skeleton-children parent)
-				    :test #'eq)))
+	   (unless (kept-although-marked-p skeleton round)
 	     (setf (node zone) nil)
 	     (dolist (child (skeleton-children skeleton))
-	       (drop-node child nil round))))
+	       (drop-node child round))))
 	  ;; Whoever made that node takes care of the rest.
 	  ((and (not (null node))
 		(eq (skeleton-life node) (skeleton-life skeleton)))
 	   nil)
 	  (t
 	   (dolist (child (skeleton-children skeleton))
-	     (drop-node child nil round))))))
+	     (drop-node child round))))))
 
 (defun same-place-and-look-p (skeleton zone)
   (null (different-aspect skeleton zone)))

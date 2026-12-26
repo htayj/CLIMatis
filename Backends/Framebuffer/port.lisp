@@ -514,18 +514,20 @@
 	       (*life* (if (null skeleton)
 			   (make-life)
 			   (skeleton-life skeleton)))
-	       (environment (display-environment))
-	       (*round* (if (and (not (null skeleton))
-				 (equal environment (environment entry))
-				 (zones-to-ask-known-p entry skeleton))
-			    (make-round)
-			    nil))
+	       (environment nil)
+	       (*round* nil)
 	       (*below-unit-p* nil)
 	       (new-skeleton nil))
 	  (unwind-protect
-	       (setf new-skeleton
-		     (update-skeleton entry skeleton environment
-				      width height force))
+	       (progn
+		 (setf environment (display-environment))
+		 (when (and (not (null skeleton))
+			    (equal environment (environment entry))
+			    (zones-to-ask-known-p entry skeleton))
+		   (setf *round* (make-round)))
+		 (setf new-skeleton
+		       (update-skeleton entry skeleton environment
+					width height force)))
 	    (cond ((not (null *round*))
 		   (if (null new-skeleton)
 		       (give-up-round *round* skeleton)

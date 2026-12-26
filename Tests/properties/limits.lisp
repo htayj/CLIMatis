@@ -104,3 +104,70 @@
           do (holds (<= (getf after :zones-examined) (getf work :nodes-built))
                     "~S ~S" work after)
              (holds (zerop (getf after :layouts)) "~S" after))))
+
+;;; One change in a long list, of which twenty rows are in view
+
+(defun long-list (count)
+  "Return a scroller in the middle of a list of COUNT rows, the list, and the row at the
+top of the view."
+  (let ((tree (clim3:vtree))
+        (top (floor count 2))
+        (first-row nil))
+    (dotimes (i count)
+      (let ((row (color-tile i 40 10)))
+        (when (= i top)
+          (setf first-row row))
+        (clim3:insert-zone tree row i)))
+    (let ((scroller (clim3:vscroll tree)))
+      (values scroller tree first-row top))))
+
+(defparameter *list-changes*
+  (list (list :row-in-view
+              (lambda (scroller tree row top)
+                (declare (ignore scroller tree top))
+                (setf (clim3:children row) (clim3:opaque clim3:+black+))))
+        (list :row-out-of-view
+              (lambda (scroller tree row top)
+                (declare (ignore scroller row top))
+                (setf (clim3:children (clim3:find-zone tree 0))
+                      (clim3:opaque clim3:+black+))))
+        (list :scroll
+              (lambda (scroller tree row top)
+                (declare (ignore tree row))
+                (clim3:scroll-to scroller 0 (* 10 (1+ top)))))
+        (list :append
+              (lambda (scroller tree row top)
+                (declare (ignore scroller row top))
+                (clim3:insert-zone tree (color-tile 1 40 10) (clim3:zone-count tree))))
+        (list :insert-in-view
+              (lambda (scroller tree row top)
+                (declare (ignore scroller row))
+                (clim3:insert-zone tree (color-tile 1 40 10) (+ top 3))))
+        (list :delete-in-view
+              (lambda (scroller tree row top)
+                (declare (ignore scroller row))
+                (clim3:delete-zone tree (+ top 3))))))
+
+(defun work-in-a-long-list (count change)
+  (multiple-value-bind (scroller tree row top) (long-list count)
+    (let ((work '()))
+      (call-with-damage-window
+       (clim3:wrap (clim3:brick 40 200 scroller)) 40 200 1
+       (lambda (entry)
+         (clim3-framebuffer:update-entry entry)
+         (clim3:scroll-to scroller 0 (* 10 top))
+         (dotimes (i 2)
+           (clim3-framebuffer:update-entry entry))
+         (funcall (second (assoc change *list-changes*)) scroller tree row top)
+         (setf work (work-of-an-update entry))))
+      work)))
+
+;;; The tree has a few more levels when there are more rows, and each has a node.
+(defproperty limits.one-change-costs-the-same-in-a-long-list
+    ((change (apply #'gen-member (mapcar #'first *list-changes*))))
+    (:suite :clim3.properties.limits :cost :heavy)
+  (let ((few (work-in-a-long-list 100 change))
+        (many (work-in-a-long-list 10000 change)))
+    (loop for name in '(:nodes-built :nodes-compared :zones-examined :zones-painted)
+          do (holds (<= (getf many name) (+ 30 (getf few name)))
+                    "~S ~S ~S" name few many))))

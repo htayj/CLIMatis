@@ -2088,10 +2088,10 @@
   (constantly nil))
 
 (define-planted-defect marks.every-child-of-an-old-node-is-dropped
-    (:suite :clim3.properties.marks :function clim3-framebuffer::drop-node)
-  (lambda (skeleton parent round)
-    (declare (ignore parent))
-    (call-original skeleton nil round)))
+    (:suite :clim3.properties.marks :function clim3-framebuffer::map-over-missing-children)
+  (lambda (function old new)
+    (declare (ignore new))
+    (mapc function (clim3-framebuffer::skeleton-children old))))
 
 (define-planted-defect marks.a-node-that-has-moved-is-dropped
     (:suite :clim3.properties.marks
