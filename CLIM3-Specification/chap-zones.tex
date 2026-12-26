@@ -255,8 +255,14 @@ dimension is its width.
 
 \Defgeneric {pixels} {image}
 
-Return the image of an image zone or a tile as an array with elements of type
-\code{(unsigned-byte 32)}.
+Return the image of an image zone or a tile as an array with elements of
+type \code{(unsigned-byte 32)}.  A client can modify the elements of the
+array of an image zone.  It must then call \code{clim3-ext:note-changed}
+with the zone; what the window shows until the next update after that is
+unspecified.  The zone is then painted from this array at every scale,
+even if it was created with \code{width} or \code{height}.  When the
+array of a tile is modified, \code{clim3-ext:note-changed} must be
+called for every zone that uses the tile.
 
 \Defun {image} {pixels \key width height}
 
@@ -413,7 +419,7 @@ are also zones.  Each type of layout zone is characterized by:
 \label{sec-zones-layout-wrap}
 
 The \code{wrap} zone is a zone that has either no children or a single
-child.\mfigWrapImmutability[-2.5cm]{}  
+child.\mfigWrapImmutability[-4.0cm]{}  
 
 If the \code{wrap} zone has no child, it behaves in the same way as
 the \code{sponge} zone. \seesec{sec-zones-layout-sponge} If it has a
@@ -826,7 +832,7 @@ children.
 \label{sec-zones-layout-grid}
 
 The \code{grid} zone is a zone that arranges its children in a
-two-dimensional grid.\mfigGridLayout{}  
+two-dimensional grid.\mfigGridLayout[-2.0cm]{}  
 
 To compute the vertical sprawl of the \code{grid}, the vertical
 sprawls of the children of each \emph{row} are first combined in
@@ -869,7 +875,7 @@ second dimension is the number of columns.
 \label{sec-zones-layout-table}
 
 A \code{table} zone is a subclass of \code{grid} with spacing between
-its rows and between its columns.\mfigTableLayout[-2.8cm]{}  When it has its
+its rows and between its columns.\mfigTableLayout[-5.5cm]{}  When it has its
 natural size, each column is at least as wide as its widest cell, and
 each row is at least as high as its highest cell.  Spacing is in units.
 At a small scale a gap may contain no pixel center and disappear.  Use
@@ -964,7 +970,7 @@ with a greater depth.
 
 The \code{border} zone is a zone that positions a child so that it is
 surrounded by an empty space of some thickness which is given at the
-time the instance of the \code{border} class is created.\mfigPileBorder{}
+time the instance of the \code{border} class is created.\mfigPileBorder[-2.0cm]{}
 
 The \code{border} zone has either no children or a single child.  If it has no child, it behaves like the \code{sponge} zone.  It computes its
 sprawls by taking the sprawls of the child, and adding twice the border
@@ -999,7 +1005,7 @@ Constructor.
 \label{sec-zones-layout-scroll}
 
 The \code{scroll} zone is a zone that has either no children or a single
-child.\mfigScrollZones[-1.6cm]{}  
+child.\mfigScrollZones[-4.5cm]{}  
 
 Either way, it ignores the sprawls of its child and imposes its own,
 making it behave exactly like a \code{sponge} zone.  
@@ -1262,7 +1268,7 @@ also keeps the zones inside and their state.
 
 \subsection{Center}
 
-The \code{center} zone has either no children or a single child.\mfigAlignZones[-1.2cm]{}  If
+The \code{center} zone has either no children or a single child.\mfigAlignZones[-3.5cm]{}  If
 it has no children, it behaves like the \code{sponge} zone.
 
 If the \code{center} zone has a child, it copies the sprawls of its
