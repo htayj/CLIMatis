@@ -140,7 +140,10 @@
        samples
        (loop for (name amount) on work by #'cddr
 	     collect name
-	     collect (round amount count))
+	     ;; Even once is worth knowing.
+	     collect (if (eq name :areas-painted-again)
+			 amount
+			 (round amount count)))
        (call-measuring-parts
 	(lambda ()
 	  (let ((costs (repeat-for 1/3 (lambda (i)

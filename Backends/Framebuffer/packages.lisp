@@ -13,7 +13,8 @@
 		#:counters-layouts #:counters-nodes-built #:counters-nodes-compared
 		#:counters-zones-examined
 		#:counters-zones-painted #:counters-masks-painted
-		#:counters-pixels-filled)
+		#:counters-pixels-filled
+		#:counters-areas-painted-again)
   (:import-from #:clim3-zone
 		#:mark #:unmark #:marked-p #:changed-p
 		#:+layout-needed+ #:+look-changed+ #:+new-zone+ #:+listed+

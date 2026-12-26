@@ -244,6 +244,16 @@
 ;;; The value of *MARKS-SET* after the layout.
 (defvar *marks-before* 0)
 
+;;; Return true if ZONE or something in it can have changed since the layout.
+;;; A zone in another window can also have been marked.  When only marked zones
+;;; are looked at, then each of them is in the list of its parent, unless it
+;;; has been looked at since it was marked.
+(defun changed-since-layout-p (zone)
+  (and (/= *marks-before* *marks-set*)
+       (or (null *round*)
+	   (changed-p zone)
+	   (not (null *late-zones*)))))
+
 ;;; Paint and present ENTRY, the zone of which looks like SKELETON in a window
 ;;; that is WIDTH by HEIGHT pixels large.  If this transfers control, then the
 ;;; hierarchy of ENTRY stays NIL, and we start over next time.
@@ -264,6 +274,7 @@
 							 old-skeleton
 							 skeleton))))
 	     (visible-p (and (plusp width) (plusp height))))
+	(count-work counters-areas-painted-again (length (doubtful-areas entry)))
 	(when (and clim3-ext:*check-noted-changes-p* (not (null damage)))
 	  (check-damage skeleton damage))
 	(when (and resized-p (not complete-p))
@@ -287,7 +298,7 @@
 	      (paint-visible-area zone pixel-array)
 	      (paint-damage zone pixel-array damage))
 	  (setf (doubtful-areas entry)
-		(cond ((= *marks-before* *marks-set*) '())
+		(cond ((not (changed-since-layout-p zone)) '())
 		      (complete-p (list (list 0 0 width height)))
 		      (t damage)))
 	  (cond ((not visible-p)

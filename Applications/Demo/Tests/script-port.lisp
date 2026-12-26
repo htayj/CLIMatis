@@ -203,4 +203,7 @@
 	 (clim3-demo:*clock* (lambda () (seconds *script-port*)))
 	 (outcome (catch 'end-of-script
 		    (clim3-demo:demo :port *script-port* :start name))))
+    ;; No zone changes another one while it is painted.
+    (is (zerop (clim3-port:counters-areas-painted-again
+		(clim3-port:work-counters *script-port*))))
     (values (current-frame) outcome)))

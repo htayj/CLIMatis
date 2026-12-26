@@ -243,7 +243,8 @@ EXPECTED-DAMAGE is :EVERYTHING, :NOTHING or NIL."
           (progn (setf descriptor (edit-update descriptor (second operation)))
                  (clim3:update holder (build-update descriptor)))
           (apply-damage-operation entry holder operation))
-      (setf shown (check-damage entry shown)))))
+      (setf shown (check-damage entry shown)))
+    (holds (zerop (areas-painted-again entry)))))
 
 (defproperty damage.equals-a-complete-repaint
     ((descriptor (gen-update-zone))

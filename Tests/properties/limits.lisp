@@ -171,3 +171,89 @@ top of the view."
     (loop for name in '(:nodes-built :nodes-compared :zones-examined :zones-painted)
           do (holds (<= (getf many name) (+ 30 (getf few name)))
                     "~S ~S ~S" name few many))))
+
+;;; Nothing is painted twice in ordinary windows
+
+(defun areas-painted-again (entry)
+  (clim3-port:counters-areas-painted-again
+   (clim3-port:work-counters (clim3-framebuffer:port entry))))
+
+(defun ordinary-text (string)
+  (clim3-text:text string (clim3:text-style :free :sans :roman 12) clim3:+black+))
+
+(defun ordinary-rows (count)
+  (loop for i below count
+        collect (clim3:left (ordinary-text (format nil "Row ~D" i)))))
+
+(defun ordinary-case (name)
+  "Return a zone, and a function that is called with a window and a number."
+  (flet ((pointer (entry i)
+           (clim3-framebuffer:handle-pointer-position entry (mod (* 37 i) 190)
+                                                      (mod (* 23 i) 140)))
+         (scroller (rows)
+           (let ((scroll (clim3:vscroll rows)))
+             (values (clim3:hbox* scroll (clim3-gadgets:vscrollbar scroll)) scroll))))
+    (ecase name
+      (:cell (let ((cells (crowd 60)))
+               (values (clim3:flow cells)
+                       (lambda (entry i)
+                         (declare (ignore entry))
+                         (setf (clim3:child (clim3:child (elt cells (mod i 60))))
+                               (clim3:brick 6 4 (color-tile (1+ i) 6 4)))))))
+      (:scroll (multiple-value-bind (zone scroll) (scroller (clim3:vbox (ordinary-rows 200)))
+                 (values zone
+                         (lambda (entry i)
+                           (when (oddp i) (pointer entry i))
+                           (clim3:scroll-by-units scroll :vertical :line
+                                                  (if (< (mod i 20) 12) 1 -1))))))
+      (:chat (let ((rows (clim3:vbox (ordinary-rows 30))))
+               (multiple-value-bind (zone scroll) (scroller rows)
+                 (values zone
+                         (lambda (entry i)
+                           (declare (ignore entry i))
+                           (setf (clim3:children rows)
+                                 (append (clim3:children rows) (ordinary-rows 1)))
+                           (clim3:scroll-to scroll 0 100000))))))
+      (:typing (let ((field (clim3-gadgets:text-field)))
+                 (values (clim3:vbox* field (clim3-gadgets:text-field))
+                         (lambda (entry i)
+                           (when (zerop i)
+                             (clim3-framebuffer:handle-pointer-position entry 5 5)
+                             (clim3-framebuffer:handle-button-press entry 1 0)
+                             (clim3-framebuffer:handle-button-release entry 1 0))
+                           (type-keystroke entry (list (code-char (+ 97 (mod i 26)))))))))
+      (:slider (let ((slider (clim3-gadgets:slider :min 0 :max 100 :value 0)))
+                 (values (clim3-gadgets:labelled slider "A label" :side :left)
+                         (lambda (entry i)
+                           (when (zerop i)
+                             (clim3-framebuffer:handle-pointer-position entry 80 8)
+                             (clim3-framebuffer:handle-button-press entry 1 0))
+                           (clim3-framebuffer:handle-pointer-position
+                            entry (+ 60 (mod (* 7 i) 80)) 8)))))
+      (:buttons (values (clim3:flow (loop repeat 30
+                                          collect (clim3-gadgets:button (ordinary-text "Button")
+                                                                        (constantly nil))))
+                        #'pointer)))))
+
+(defproperty limits.ordinary-windows-paint-nothing-again
+    ((name (gen-member :cell :scroll :chat :typing :slider :buttons))
+     (believed-p (gen-boolean)) (count (gen-integer-in 1 40)))
+    (:suite :clim3.properties.limits)
+  "A mark between the layout and the end of the painting makes an area be painted twice."
+  (let ((clim3-framebuffer::*marks-believed-p* believed-p))
+    (with-test-fonts ()
+      (multiple-value-bind (zone change) (ordinary-case name)
+        (call-with-damage-window
+         (clim3:wrap zone) 200 150 1
+         (lambda (entry)
+           (clim3-framebuffer:update-entry entry)
+           (let ((frame (copy-pixels entry))
+                 (different-p nil))
+             (dotimes (i count)
+               (funcall change entry i)
+               (clim3-framebuffer:update-entry entry)
+               (unless (equalp frame (copy-pixels entry))
+                 (setf different-p t)))
+             ;; The case is about something that can be seen.
+             (holds (or (< count 20) different-p)))
+           (holds (zerop (areas-painted-again entry)))))))))

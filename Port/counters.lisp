@@ -20,11 +20,14 @@
   (texts-painted 0 :type fixnum)
   (masks-painted 0 :type fixnum)
   ;; Pixels of rectangles, without those of masks, images and paths.
-  (pixels-filled 0 :type fixnum))
+  (pixels-filled 0 :type fixnum)
+  ;; Areas that were painted only because some zone had changed while they
+  ;; were painted before.
+  (areas-painted-again 0 :type fixnum))
 
 (defparameter *counter-names*
   '(:layouts :nodes-built :nodes-compared :zones-examined :zones-painted :texts-painted
-    :masks-painted :pixels-filled))
+    :masks-painted :pixels-filled :areas-painted-again))
 
 (defun counter-values (counters)
   (list (counters-layouts counters)
@@ -34,7 +37,8 @@
 	(counters-zones-painted counters)
 	(counters-texts-painted counters)
 	(counters-masks-painted counters)
-	(counters-pixels-filled counters)))
+	(counters-pixels-filled counters)
+	(counters-areas-painted-again counters)))
 
 (defgeneric work-counters (port))
 

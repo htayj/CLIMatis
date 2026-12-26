@@ -2346,6 +2346,24 @@
 (define-regression marks.the-walk-goes-on-when-a-zone-becomes-visible.pinned
   marks.the-walk-goes-on-when-a-zone-becomes-visible 3 t)
 
+(define-regression limits.ordinary-windows-paint-nothing-again.cell
+  limits.ordinary-windows-paint-nothing-again :cell t 20)
+
+(define-regression limits.ordinary-windows-paint-nothing-again.scroll
+  limits.ordinary-windows-paint-nothing-again :scroll t 20)
+
+(define-regression limits.ordinary-windows-paint-nothing-again.chat
+  limits.ordinary-windows-paint-nothing-again :chat t 20)
+
+(define-regression limits.ordinary-windows-paint-nothing-again.typing
+  limits.ordinary-windows-paint-nothing-again :typing t 20)
+
+(define-regression limits.ordinary-windows-paint-nothing-again.slider
+  limits.ordinary-windows-paint-nothing-again :slider t 20)
+
+(define-regression limits.ordinary-windows-paint-nothing-again.buttons
+  limits.ordinary-windows-paint-nothing-again :buttons t 20)
+
 (define-regression marks.the-way-of-updating-changes.interrupted
   marks.the-way-of-updating-changes (:scroll :scroll :scroll :interrupt :scroll :caret :caret) 28)
 

@@ -2315,3 +2315,23 @@ two containers are also the last two zones, and only the first six ever contain 
     (:suite :clim3.properties.marks)
   (stir-two-windows (loop repeat 8 collect 'clim3:bboard) 1000
                     `((((:color 4 1)) :paint 0 ((:width 0 ,width) (:width 4 ,width)) 1))))
+
+(defproperty marks.a-mark-in-another-window-paints-nothing-again
+    ((count (gen-integer-in 1 5)))
+    (:suite :clim3.properties.marks)
+  (let* ((other (red-tile))
+         (page (make-instance 'acts :child (color-tile 1)))
+         (*acts* nil))
+    (call-with-damage-window
+     (clim3:wrap other) 40 30 1
+     (lambda (other-entry)
+       (clim3-framebuffer:update-entry other-entry)
+       (call-with-damage-window
+        (clim3:wrap page) 40 30 1
+        (lambda (entry)
+          (clim3-framebuffer:update-entry entry)
+          (dotimes (i count)
+            (setf *acts* (list :paint 0 (lambda () (clim3-ext:note-changed other))))
+            (setf (clim3:child page) (color-tile (+ 2 i)))
+            (clim3-framebuffer:update-entry entry))
+          (holds (zerop (areas-painted-again entry)))))))))

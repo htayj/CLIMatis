@@ -20,6 +20,7 @@
    #:counters-zones-examined
    #:counters-zones-painted #:counters-texts-painted
    #:counters-masks-painted #:counters-pixels-filled
+   #:counters-areas-painted-again
    #:*hpos* #:*vpos* #:*hstart* #:*vstart* #:*hend* #:*vend*
    #:*zone-hpos* #:*zone-vpos*
    #:*exact-hstart* #:*exact-vstart* #:*exact-hend* #:*exact-vend*
