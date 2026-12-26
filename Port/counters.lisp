@@ -38,6 +38,8 @@
 
 (defgeneric work-counters (port))
 
+(defgeneric (setf work-counters) (new-counters port))
+
 ;;; Return a property list of what PORT has done while THUNK was called.
 (defun call-counting-work (thunk port)
   (let ((before (counter-values (work-counters port))))

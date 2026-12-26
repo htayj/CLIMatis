@@ -9,7 +9,7 @@
 		#:call-with-clipped-area #:with-entire-array
 		#:layout-visible-zones #:connected-port
 		#:edge #:painted-rows #:call-with-pixel-area #:with-root #:covering-units
-		#:scale-place #:unit-position #:count-work
+		#:scale-place #:unit-position #:count-work #:work-counters #:copy-counters
 		#:counters-layouts #:counters-nodes-built #:counters-nodes-compared
 		#:counters-zones-examined
 		#:counters-zones-painted #:counters-masks-painted
@@ -17,7 +17,7 @@
   (:import-from #:clim3-zone
 		#:mark #:unmark #:marked-p #:changed-p
 		#:+layout-needed+ #:+look-changed+ #:+new-zone+
-		#:has-marks-p #:forget-listed-children #:children-noted-p #:node
+		#:has-marks-p #:forget-listed-children #:children-noted-p #:node #:revision
 		#:display-environment)
   (:export
    #:framebuffer-port

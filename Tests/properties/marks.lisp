@@ -571,6 +571,129 @@ In contrast to HOLDS-COMPLETE, the port goes on believing the marks, if it does.
                          (holds (eq visible-p
                                     (not (null (node-of-window entry content)))))))))))
 
+;;; A node leads to all that was below it, so nobody may keep one of a skeleton that is
+;;; given up.
+(defproperty marks.no-zone-keeps-a-node-that-is-given-up
+    ((way (gen-member :interruption :other-fonts :disconnection)) (index (gen-integer-in 0 2))
+     (detached-p (gen-boolean)))
+    (:suite :clim3.properties.marks)
+  (let* ((tiles (loop for i below 3 collect (make-instance 'hooked :child (color-tile i))))
+         (board (clim3:bboard (copy-list tiles)))
+         (root (clim3:wrap board))
+         (zones (all-zones root)))
+    (call-with-marks-window
+     root
+     (lambda (entry)
+       (holds (notany #'null (mapcar #'clim3-zone::node zones)))
+       (when detached-p
+         (setf (clim3:children board) (remove (nth index tiles) tiles)))
+       (ecase way
+         (:interruption
+          (setf (hook (nth (mod (1+ index) 3) tiles))
+                (list :appearance (lambda () (error 'hook-error))))
+          (holds (eq (handler-case (clim3-framebuffer:update-entry entry)
+                       (hook-error () :interrupted))
+                     :interrupted)))
+         (:other-fonts (clim3-framebuffer::give-up-hierarchy entry))
+         (:disconnection
+          (clim3:disconnect root (clim3-framebuffer:port entry))))
+       (holds (every #'null (mapcar #'clim3-zone::node zones)))))))
+
+;;; The checking mode finds what an update has done wrong
+
+(defun call-with-replaced (name replacement function)
+  "Call FUNCTION while the function NAME is REPLACEMENT, which gets the original one and
+its arguments."
+  (sb-ext:without-package-locks
+    (sb-int:encapsulate name 'replaced replacement)
+    (unwind-protect (funcall function)
+      (sb-int:unencapsulate name 'replaced))))
+
+;;; Its look is unknown because it has no method for APPEARANCE.
+(defclass says-nothing (clim3:standard-zone clim3-ext:atomic-mixin) ()
+  (:default-initargs :hsprawl (clim3-sprawl:sprawl 9 9 9)
+                     :vsprawl (clim3-sprawl:sprawl 9 9 9)))
+
+(defmethod clim3-ext:paint ((zone says-nothing))
+  (clim3:paint-opaque clim3:+red+))
+
+(defun known-damage-only (find-damage old new)
+  (let ((unknown (clim3-framebuffer::unknown-areas new)))
+    (remove-if (lambda (area) (member area unknown :test #'equal))
+               (funcall find-damage old new))))
+
+;;; Each fault is made in an update in which some tile gets another color.
+(defparameter *faults*
+  '((:none)
+    (:layout clim3-framebuffer::layout-visible-zones)
+    (:damage clim3-framebuffer::find-damage)
+    (:unknown clim3-framebuffer::find-damage)
+    (:slot clim3-framebuffer::give-nodes)
+    (:node) (:place) (:asked) (:due)))
+
+(defun damage-node (fault entry tile asked)
+  "Modify a node as an update must not do."
+  (let ((node (node-of-window entry tile)))
+    (ecase fault
+      (:node (setf (clim3-framebuffer::skeleton-children node) '()))
+      (:place (setf (clim3-framebuffer::skeleton-area node) (list 0 0 1 1 t)))
+      (:due (setf (clim3-zone::marked-p tile clim3-zone::+layout-needed+) t))
+      (:asked (clim3-framebuffer::zones-to-ask-known-p
+               entry (clim3-framebuffer::hierarchy entry))
+       (setf (clim3-framebuffer::skeleton-asked-p (node-of-window entry asked)) nil)))))
+
+(defproperty marks.the-check-finds-each-fault
+    ((fault (apply #'gen-member (mapcar #'first *faults*)))
+     (depth (gen-integer-in 0 3)) (color (gen-integer-in 1 5)))
+    (:suite :clim3.properties.marks)
+  (let* ((tile (clim3:brick 12 6 (clim3:opaque (aref *zone-colors* 0))))
+         (asked (make-instance 'looks-outside))
+         (above (clim3:brick 5 4))
+         (box (clim3:vbox* above tile (clim3:hbrick 3) asked (make-instance 'says-nothing)))
+         (root box)
+         (function (second (assoc fault *faults*))))
+    (loop repeat depth do (setf root (clim3:border 1 root)))
+    (call-with-marks-window
+     (clim3:wrap (clim3:bboard* root))
+     (lambda (entry)
+       (flet ((change ()
+                (setf (clim3:child tile) (clim3:opaque (aref *zone-colors* color)))
+                (when (eq fault :layout)
+                  ;; The tile must move, and nobody lays it out.
+                  (setf (clim3:vsprawl above) (clim3-sprawl:sprawl 11 11 11)))
+                (let ((clim3-ext:*check-noted-changes-p* (eq fault :unknown)))
+                  (clim3-framebuffer:update-entry entry)))
+              (condition-of (function)
+                (nth-value 1 (ignore-errors (funcall function) nil))))
+         (let* ((update-condition
+                  (condition-of
+                   (lambda ()
+                     (if (null function)
+                         (change)
+                         (call-with-replaced
+                          function
+                          (lambda (original &rest arguments)
+                            (ecase fault
+                              ((:damage :slot) nil)
+                              ;; It says that everything is laid out.
+                              (:layout
+                               (dolist (zone (all-zones (first arguments)))
+                                 (clim3-zone::unmark zone clim3-zone::+layout-needed+)))
+                              (:unknown (apply #'known-damage-only original arguments))))
+                          #'change)))))
+                (condition
+                  (progn
+                    (when (member fault '(:node :place :asked :due))
+                      (damage-node fault entry tile asked))
+                    (condition-of
+                     (lambda () (clim3-framebuffer::check-display entry))))))
+           (classify fault)
+           (case fault
+             (:none (holds (null update-condition)) (holds (null condition)))
+             (:unknown (holds (typep update-condition 'error)))
+             (t (holds (null update-condition) "~A" update-condition)
+              (holds (typep condition 'error))))))))))
+
 ;;; Nothing is kept for a parent that is not displayed
 
 (defun listed-children (zone)

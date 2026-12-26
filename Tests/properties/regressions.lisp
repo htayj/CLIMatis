@@ -1994,6 +1994,39 @@
 (define-regression marks.an-idle-window-is-not-looked-at.twice
   marks.an-idle-window-is-not-looked-at 2)
 
+(define-regression marks.the-check-finds-each-fault.none
+  marks.the-check-finds-each-fault :none 1 2)
+
+(define-regression marks.the-check-finds-each-fault.layout
+  marks.the-check-finds-each-fault :layout 1 2)
+
+(define-regression marks.the-check-finds-each-fault.damage
+  marks.the-check-finds-each-fault :damage 1 2)
+
+(define-regression marks.the-check-finds-each-fault.unknown
+  marks.the-check-finds-each-fault :unknown 1 2)
+
+(define-regression marks.the-check-finds-each-fault.slot
+  marks.the-check-finds-each-fault :slot 1 2)
+
+(define-regression marks.the-check-finds-each-fault.node
+  marks.the-check-finds-each-fault :node 1 2)
+
+(define-regression marks.the-check-finds-each-fault.place
+  marks.the-check-finds-each-fault :place 1 2)
+
+(define-regression marks.the-check-finds-each-fault.asked
+  marks.the-check-finds-each-fault :asked 1 2)
+
+(define-regression marks.the-check-finds-each-fault.due
+  marks.the-check-finds-each-fault :due 1 2)
+
+(define-regression marks.no-zone-keeps-a-node-that-is-given-up.interruption
+  marks.no-zone-keeps-a-node-that-is-given-up :interruption 1 t)
+
+(define-regression marks.no-zone-keeps-a-node-that-is-given-up.disconnection
+  marks.no-zone-keeps-a-node-that-is-given-up :disconnection 0 nil)
+
 (define-regression marks.zones-lead-to-their-nodes.out-of-the-window
   marks.zones-lead-to-their-nodes ((:move 1 3 nil)))
 

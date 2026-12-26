@@ -15,7 +15,7 @@
    #:tag
    #:clipping-port
    #:known-font-metrics
-   #:work-counters #:count-work #:call-counting-work
+   #:work-counters #:copy-counters #:count-work #:call-counting-work
    #:counters-layouts #:counters-nodes-built #:counters-nodes-compared
    #:counters-zones-examined
    #:counters-zones-painted #:counters-texts-painted
