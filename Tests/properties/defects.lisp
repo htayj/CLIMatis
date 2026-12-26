@@ -2098,6 +2098,13 @@
      :function clim3-framebuffer::kept-although-marked-p)
   (constantly nil))
 
+(define-planted-defect marks.many-marked-children-are-not-looked-at
+    (:suite :clim3.properties.marks :function clim3-framebuffer::keep-node)
+  (lambda (skeleton zone listed-children &rest arguments)
+    (if (clim3-framebuffer::too-many-to-enter-p listed-children)
+        skeleton
+        (apply #'call-original skeleton zone listed-children arguments))))
+
 (define-planted-defect marks.new-children-are-not-given-up
     (:suite :clim3.properties.marks :function clim3-framebuffer::give-up-children)
   (constantly nil))

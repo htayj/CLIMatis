@@ -345,6 +345,63 @@
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
+;;; Many children of one zone, of which one or all are different.
+
+(defun small-cell (class i)
+  (make-instance class
+    :child (clim3:brick 24 14 (clim3:opaque (clim3:make-color
+					     (/ (mod i 7) 7) 1/2 1/4)))))
+
+(defun change-small-cell (cell i)
+  (setf (clim3:child cell) (clim3:child (small-cell 'clim3:wrap i))))
+
+(defun small-cells (class count first)
+  (loop for i from first below (+ first count)
+	collect (small-cell class i)))
+
+(defun one-child-changes (count)
+  (lambda (show entry width height)
+    (declare (ignore entry width height))
+    (let ((cells (small-cells 'cell count 0)))
+      (funcall show (on-white (flow-of cells)))
+      (lambda (i)
+	(change-small-cell (elt cells (floor count 3)) i)))))
+
+(defun all-children-change (count)
+  (lambda (show entry width height)
+    (declare (ignore entry width height))
+    (let ((cells (small-cells 'clim3:wrap count 0)))
+      (funcall show (on-white (flow-of cells)))
+      (lambda (i)
+	(loop for cell in cells
+	      for n from i
+	      do (change-small-cell cell n))))))
+
+(defun all-children-are-replaced (count)
+  (lambda (show entry width height)
+    (declare (ignore entry width height))
+    (let ((flow (flow-of (small-cells 'clim3:wrap count 0)))
+	  (cells '()))
+      (funcall show (on-white flow))
+      (values (lambda (i)
+		(declare (ignore i))
+		(setf (clim3:children flow) cells))
+	      (lambda (i)
+		(setf cells (small-cells 'clim3:wrap count (1+ i))))))))
+
+(defun all-children-are-reversed (count)
+  (lambda (show entry width height)
+    (declare (ignore entry width height))
+    (let* ((cells (small-cells 'clim3:wrap count 0))
+	   (flow (flow-of cells)))
+      (funcall show (on-white flow))
+      (lambda (i)
+	(declare (ignore i))
+	(setf cells (reverse cells)
+	      (clim3:children flow) cells)))))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
 ;;; The list of cases.  An element is a name and either a function or a list
 ;;; that is a call of a function that returns one.
 
@@ -363,6 +420,11 @@
 		      (nothing-changes-in ,class))
 	    collect `(,(format nil "one-changes-2000-~a" name)
 		      (one-changes-among ,class)))
+    ,@(loop for case in '(one-child-changes all-children-change
+			  all-children-are-replaced all-children-are-reversed)
+	    append (loop for count in '(2000 8000)
+			 collect (list (format nil "~(~a~)-~d" case count)
+				       (list case count))))
     ("20000-buttons-in-a-scroller" buttons-in-a-scroller)
     ,@(loop for (kind maker counts) in '(("vtree" make-vtree (1000 100000))
 					 ("vbox" make-vbox (1000 10000 100000)))
