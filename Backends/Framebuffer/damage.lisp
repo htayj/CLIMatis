@@ -218,6 +218,8 @@
 	((not (equal (skeleton-appearance skeleton)
 		     (clim3-ext:appearance zone)))
 	 :appearance)
+	((not (eq (skeleton-kind skeleton) (clim3-paint:zone-kind zone)))
+	 :kind)
 	(t
 	 nil)))
 
@@ -335,6 +337,7 @@
        (= (skeleton-hpos old) (skeleton-hpos new))
        (= (skeleton-vpos old) (skeleton-vpos new))
        (eq (skeleton-thin-p old) (skeleton-thin-p new))
+       (eq (skeleton-kind old) (skeleton-kind new))
        (or unknown-p (not (eq (skeleton-kind new) :unknown)))
        (= (skeleton-width old) (skeleton-width new))
        (= (skeleton-height old) (skeleton-height new))
