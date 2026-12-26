@@ -1114,6 +1114,156 @@ method combination or an application adds."
       (clim3-fonts::forget-fonts)
       (incf clim3-fonts::*font-generation*))))
 
+;;; Two updates in a row for which some zone is marked, so that nobody has looked for the
+;;; zones to ask in between. LABEL-CHANGE marks a zone that has nothing to do with the rest.
+
+(defun label-change (tile n)
+  (setf (clim3:child tile) (clim3:opaque (aref *zone-colors* (mod n 6)))))
+
+(define-reviewed-program :toggle-while-something-else-changes
+  (let ((toggle (clim3-gadgets:toggle "On")) (label (color-tile 0)))
+    (values (clim3:bboard* (clim3:vbox* label toggle))
+            (list (change (label-change label 1))
+                  (change (label-change label 2) (setf (clim3-gadgets:value toggle) t))))))
+
+(define-reviewed-program :check-box-while-something-else-changes
+  (let ((box (clim3-gadgets:check-box '(1 2))) (label (color-tile 0)))
+    (values (clim3:bboard* (clim3:vbox* label box))
+            (list (change (label-change label 1) (setf (clim3-gadgets:value box) '(1)))
+                  (change (label-change label 2) (setf (clim3-gadgets:value box) '(2)))))))
+
+(define-reviewed-program :toggle-updated-twice
+  (let ((holder (clim3:wrap)))
+    (flet ((show (value)
+             (clim3:update holder (clim3-gadgets:toggle "On" :value value))))
+      (show nil)
+      (values (clim3:bboard* holder)
+              (list (change (show t)) (change (show nil)) (change (show t)))))))
+
+(define-reviewed-program :text-field-while-a-label-changes
+  (let* ((label (color-tile 0))
+         (n 0)
+         (field (clim3-gadgets:text-field
+                 :columns 4 :on-change (lambda (&rest arguments)
+                                         (declare (ignore arguments))
+                                         (label-change label (incf n))))))
+    (values (clim3:bboard* (clim3:vbox* label field))
+            (list (change (clim3:focus field))
+                  (change (clim3-framebuffer:handle-text-input entry "iiii"))
+                  (change (clim3-framebuffer:handle-text-input entry "iWWW"))
+                  (change (clim3-framebuffer:handle-text-input entry "W"))))))
+
+(define-reviewed-program :outside-while-something-else-changes
+  (let ((label (color-tile 0)))
+    (values (clim3:bboard*
+             (clim3:vbox* label (clim3:border 1 (make-instance 'looks-outside))))
+            (list (change (label-change label 1) (setf *outside* 1))
+                  (change (label-change label 2) (setf *outside* 2))))))
+
+;;; What a parent is marked for although none of its children is.
+
+(define-reviewed-program :depths-that-change-places
+  (let ((tiles (list (color-tile 0 10 10) (color-tile 1 10 10))))
+    (values (clim3:bboard* (clim3:pile tiles))
+            (list (change (setf (clim3:depth (second tiles)) -1))
+                  (change (setf (clim3:depth (first tiles)) -2))))))
+
+(define-reviewed-program :child-that-is-removed
+  (let* ((tiles (list (color-tile 0 10 10) (color-tile 1 10 10) (color-tile 2 10 10)))
+         (board (clim3:bboard tiles)))
+    (loop for tile in tiles for i from 0 do (setf (clim3:hpos tile) (* 6 i)))
+    (values board
+            (list (change (setf (clim3:children board)
+                                (list (first tiles) (third tiles))))
+                  (change (setf (clim3:children board) (list (first tiles))))))))
+
+;;; The scale is 1 in both places, but in the second one there are edges between pixels
+;;; further up, so the child just below BOX is visible.
+(define-reviewed-program :box-between-edges-of-pixels
+  (let* ((below (color-tile 1 10 10))
+         (box (clim3:brick 20 20 (clim3:bboard* below)))
+         (wrap (clim3:wrap box))
+         (scaled (clim3:scaled 1/2 (clim3:brick 40 60 (clim3:scaled 2 (clim3:wrap)))))
+         (inner (clim3:child (clim3:child (clim3:child scaled)))))
+    (setf (clim3:vpos below) 20)
+    (values (clim3:bboard* (clim3:vbox* wrap scaled))
+            (list (change (setf (clim3:child wrap) nil) (setf (clim3:child inner) box))
+                  (change (setf (clim3:vpos below) 5))))))
+
+(define-reviewed-program :child-that-gets-a-baseline
+  (let ((holder (clim3:wrap)) (style (clim3:make-text-style :sans :roman 10)))
+    (flet ((show (valign size)
+             (clim3:update holder
+                           (clim3:bboard*
+                            (clim3:at 5 30
+                                      (clim3-text:text "Hq" (clim3:make-text-style
+                                                             :sans :roman size)
+                                                       clim3:+black+)
+                                      :valign valign)
+                            (clim3:at 40 5 (clim3-text:text "x" style clim3:+black+))))))
+      (show :top 10)
+      (values holder (list (change (show :baseline 10)) (change (show :baseline 20)))))))
+
+(define-reviewed-program :row-zones-that-change-places
+  (let ((holder (clim3:wrap)))
+    (flet ((show (colors)
+             (clim3:update holder
+                           (clim3:table
+                            (loop for key in '(a b)
+                                  for cell = (clim3:brick 12 9)
+                                  do (setf (clim3:key cell) key)
+                                  collect (list cell))
+                            :row-zone (lambda (index)
+                                        (let ((color (nth index colors)))
+                                          (if (null color)
+                                              nil
+                                              (let ((zone (color-tile color)))
+                                                (setf (clim3:key zone) color)
+                                                zone))))))))
+      (show '(1 2))
+      (values (clim3:bboard* holder)
+              (list (change (show '(2 1)))
+                    (change (show '(nil 2)))
+                    (change (show '(2 nil))))))))
+
+;;; A node that is shared by the old and the new node of its parent must still be found.
+
+(define-reviewed-program :zones-in-a-paragraph-one-after-the-other
+  (let ((tiles (list (color-tile 0) (color-tile 1))))
+    (values (clim3:paragraph (list "a " (first tiles) " b " (second tiles)))
+            (loop for tile in (append tiles tiles)
+                  for n from 2
+                  collect (let ((tile tile) (n n)) (change (label-change tile n)))))))
+
+(define-reviewed-program :unmarked-zone-that-moves-to-another-parent
+  (let* ((tile (color-tile 0)) (inner (clim3:wrap (clim3:wrap tile)))
+         (places (list (clim3:wrap inner) (clim3:wrap))))
+    (values (clim3:bboard* (clim3:pile places))
+            (list (change (setf (clim3:child (first places)) nil)
+                          (setf (clim3:child (second places)) inner))
+                  (change (label-change tile 3))))))
+
+(define-reviewed-program :scrollbar-that-comes-into-view
+  (let* ((rows (clim3:vbox (loop for i below 30 collect (color-tile i 20 6))))
+         (scroller (clim3:vscroll rows))
+         (bar (clim3:brick 6 40 (clim3:vscrollbar scroller (clim3:opaque clim3:+blue+))))
+         (board (clim3:bboard* (clim3:brick 20 40 scroller) bar)))
+    (setf (clim3:hpos bar) 500)
+    (values board
+            (list (change (clim3:scroll-to scroller 0 60))
+                  (change (setf (clim3:hpos bar) 30))))))
+
+(defclass wide-button (clim3-gadgets:button) ())
+(defmethod clim3-gadgets:active-p ((button wide-button))
+  (evenp *outside*))
+
+(define-reviewed-program :button-that-becomes-another-class
+  (let ((button (clim3-gadgets:button (color-tile 3) (constantly nil)))
+        (label (color-tile 0)))
+    (values (clim3:bboard* (clim3:vbox* label button))
+            (list (change (change-class button 'wide-button))
+                  (change (label-change label 1) (setf *outside* 1))))))
+
 (defproperty marks.reviewed-programs-show-what-is-new
     ((name (apply #'gen-member (mapcar #'first *reviewed-programs*))))
     (:suite :clim3.properties.marks)

@@ -228,14 +228,17 @@
 ;;; Paint and present ENTRY, the zone of which looks like SKELETON in a window
 ;;; that is WIDTH by HEIGHT pixels large.  If this transfers control, then the
 ;;; hierarchy of ENTRY stays NIL, and we start over next time.
-(defun repaint-entry (entry old-skeleton skeleton width height force)
+(defun repaint-entry (entry old-skeleton skeleton find-damage
+		      width height force)
   (let ((port (port entry))
 	(zone (zone entry))
 	(old-array (pixel-array entry)))
     (destructuring-bind (old-height old-width) (array-dimensions old-array)
       (let* ((resized-p (not (and (= width old-width) (= height old-height))))
 	     (complete-p (or *complete-repaints-p* (null old-skeleton)))
-	     (damage (if complete-p '() (find-damage old-skeleton skeleton)))
+	     (damage (if complete-p
+			 '()
+			 (funcall find-damage old-skeleton skeleton)))
 	     (visible-p (and (plusp width) (plusp height))))
 	(when (and clim3-ext:*check-noted-changes-p* (not (null damage)))
 	  (check-damage skeleton damage))
@@ -441,13 +444,25 @@
 			skeleton zone 0 0
 			(clim3:width zone) (clim3:height zone))))
 	      (let ((new-skeleton (visible-skeleton zone width height)))
-		(repaint-entry entry skeleton new-skeleton
+		(repaint-entry entry skeleton new-skeleton #'find-damage
 			       width height force)
 		new-skeleton))
 	     (t
 	      (when (and force (plusp width) (plusp height))
 		(present (port entry) entry (pixel-array entry)))
 	      skeleton))))))
+
+;;; The same for a window whose marks can be believed: only make the nodes again
+;;; that can be different.
+(defun update-marked-zones (entry skeleton width height force)
+  (let ((zone (zone entry)))
+    (layout-visible-zones zone width height)
+    (call-looking-at-zones
+     (lambda ()
+       (let ((new-skeleton (visible-skeleton zone width height)))
+	 (repaint-entry entry skeleton new-skeleton #'damage-of-round
+			width height force)
+	 new-skeleton)))))
 
 ;;; Return the skeleton that follows SKELETON, or SKELETON itself if nothing has
 ;;; changed.
@@ -464,6 +479,9 @@
 	   (when (and force (plusp width) (plusp height))
 	     (present (port entry) entry (pixel-array entry)))
 	   skeleton)
+	  ((not (null *round*))
+	   (prog1 (update-marked-zones entry skeleton width height force)
+	     (setf (marks-complete-p entry) (round-connected-p *round*))))
 	  (t
 	   (let ((new-skeleton (update-everything entry skeleton changed-p
 						  width height force)))
@@ -491,16 +509,28 @@
 			   (make-life)
 			   (skeleton-life skeleton)))
 	       (environment (display-environment))
+	       (*round* (if (and (not (null skeleton))
+				 (equal environment (environment entry))
+				 (zones-to-ask-known-p entry skeleton))
+			    (make-round)
+			    nil))
+	       (*below-unit-p* nil)
 	       (new-skeleton nil))
 	  (unwind-protect
 	       (setf new-skeleton
 		     (update-skeleton entry skeleton environment
 				      width height force))
-	    (unless (eq new-skeleton skeleton)
-	      (unless (null new-skeleton)
-		(give-nodes new-skeleton))
-	      (unless (null skeleton)
-		(take-nodes skeleton))))
+	    (cond ((not (null *round*))
+		   (if (null new-skeleton)
+		       (give-up-round *round* skeleton)
+		       (finish-round *round*)))
+		  ((null new-skeleton)
+		   (unless (null skeleton)
+		     (take-nodes skeleton)))
+		  ((not (eq new-skeleton skeleton))
+		   (give-nodes new-skeleton)
+		   (unless (null skeleton)
+		     (take-nodes skeleton)))))
 	  ;; Something that was called can have updated the window, too.
 	  (give-up-hierarchy entry)
 	  (setf (environment entry) environment)

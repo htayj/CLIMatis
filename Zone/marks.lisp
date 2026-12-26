@@ -84,6 +84,17 @@
 	     (setf (marked-p child +listed+) nil)
 	     (forget-listed-children child))))
 
+;;; Make the list of ZONE empty, but not those of the zones in it, and return
+;;; what it contained.  Whoever calls this must go on with these zones.
+(defun take-listed-children (zone)
+  (loop for child = (shiftf (first-listed zone) nil) then next
+	until (null child)
+	for next = (next-listed child)
+	do (setf (next-listed child) nil)
+	   (setf (previous-listed child) nil)
+	   (setf (marked-p child +listed+) nil)
+	collect child))
+
 ;;; Have the display show ZONE as it is now, even if its appearance is the
 ;;; same as before.  See the function DECLARE-CHANGES-NOTED for when this is
 ;;; necessary.

@@ -2034,6 +2034,48 @@
 (define-regression marks.a-node-belongs-to-one-window.back-again
   marks.a-node-belongs-to-one-window ((1 nil t) (1 t nil)))
 
+(define-regression marks.reviewed-programs-show-what-is-new.toggle-while-something-else-changes
+  marks.reviewed-programs-show-what-is-new :toggle-while-something-else-changes)
+
+(define-regression marks.reviewed-programs-show-what-is-new.check-box-while-something-else-changes
+  marks.reviewed-programs-show-what-is-new :check-box-while-something-else-changes)
+
+(define-regression marks.reviewed-programs-show-what-is-new.toggle-updated-twice
+  marks.reviewed-programs-show-what-is-new :toggle-updated-twice)
+
+(define-regression marks.reviewed-programs-show-what-is-new.text-field-while-a-label-changes
+  marks.reviewed-programs-show-what-is-new :text-field-while-a-label-changes)
+
+(define-regression marks.reviewed-programs-show-what-is-new.depths-that-change-places
+  marks.reviewed-programs-show-what-is-new :depths-that-change-places)
+
+(define-regression marks.reviewed-programs-show-what-is-new.child-that-is-removed
+  marks.reviewed-programs-show-what-is-new :child-that-is-removed)
+
+(define-regression marks.reviewed-programs-show-what-is-new.box-between-edges-of-pixels
+  marks.reviewed-programs-show-what-is-new :box-between-edges-of-pixels)
+
+(define-regression marks.reviewed-programs-show-what-is-new.zones-in-a-paragraph-one-after-the-other
+  marks.reviewed-programs-show-what-is-new :zones-in-a-paragraph-one-after-the-other)
+
+(define-regression marks.reviewed-programs-show-what-is-new.child-that-gets-a-baseline
+  marks.reviewed-programs-show-what-is-new :child-that-gets-a-baseline)
+
+(define-regression marks.reviewed-programs-show-what-is-new.row-zones-that-change-places
+  marks.reviewed-programs-show-what-is-new :row-zones-that-change-places)
+
+(define-regression marks.reviewed-programs-show-what-is-new.outside-while-something-else-changes
+  marks.reviewed-programs-show-what-is-new :outside-while-something-else-changes)
+
+(define-regression marks.reviewed-programs-show-what-is-new.scrollbar-that-comes-into-view
+  marks.reviewed-programs-show-what-is-new :scrollbar-that-comes-into-view)
+
+(define-regression marks.reviewed-programs-show-what-is-new.button-that-becomes-another-class
+  marks.reviewed-programs-show-what-is-new :button-that-becomes-another-class)
+
+(define-regression marks.reviewed-programs-show-what-is-new.unmarked-zone-that-moves-to-another-parent
+  marks.reviewed-programs-show-what-is-new :unmarked-zone-that-moves-to-another-parent)
+
 (define-regression marks.zones-lead-to-their-nodes.out-of-the-window
   marks.zones-lead-to-their-nodes ((:move 1 3 nil)))
 

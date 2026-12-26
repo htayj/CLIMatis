@@ -114,8 +114,9 @@ In contrast to HOLDS-COMPLETE, the port goes on believing the marks, if it does.
      (lambda (entry)
        (clim3-framebuffer:update-entry entry)
        (setf (clim3:depth tile) (clim3:depth tile))
+       (holds (clim3-zone::changed-p (clim3-framebuffer:zone entry)))
        (let ((work (work-of-an-update entry)))
-         (holds (plusp (getf work :nodes-built)) "~S" work)
+         (holds (not (clim3-zone::changed-p (clim3-framebuffer:zone entry))))
          (holds (zerop (getf work :zones-painted)) "~S" work)
          (holds (zerop (getf work :pixels-filled)) "~S" work))
        (holds-complete entry)))))
@@ -672,9 +673,9 @@ its arguments."
 (defparameter *faults*
   '((:none)
     (:layout clim3-framebuffer::layout-visible-zones)
-    (:damage clim3-framebuffer::find-damage)
-    (:unknown clim3-framebuffer::find-damage)
-    (:slot clim3-framebuffer::give-nodes)
+    (:damage clim3-framebuffer::damage-of-round)
+    (:unknown clim3-framebuffer::damage-of-round)
+    (:slot clim3-framebuffer::finish-round)
     (:node) (:place) (:asked) (:due)))
 
 (defun damage-node (fault entry tile asked)

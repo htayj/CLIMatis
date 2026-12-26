@@ -2046,6 +2046,64 @@
   (lambda (zone)
     (values t (nth-value 1 (call-original zone)))))
 
+;;; What can go wrong when nodes are kept
+
+(define-planted-defect marks.a-kept-node-can-be-elsewhere
+    (:suite :clim3.properties.marks :function clim3-framebuffer::same-as-current-place-p)
+  (lambda (place)
+    (not (null place))))
+
+(define-planted-defect marks.lists-are-forgotten-during-the-walk
+    (:suite :clim3.properties.marks :function clim3-framebuffer::forget-remaining-lists)
+  (lambda (listed-children)
+    (mapc #'clim3-zone::forget-listed-children listed-children)))
+
+(define-planted-defect marks.remaining-lists-are-kept
+    (:suite :clim3.properties.marks :function clim3-framebuffer::forget-remaining-lists)
+  (constantly nil))
+
+(define-planted-defect marks.kept-nodes-are-not-examined
+    (:suite :clim3.properties.marks :function clim3-framebuffer::examine-kept-node)
+  (constantly nil))
+
+(define-planted-defect marks.unknown-looks-are-not-reached
+    (:suite :clim3.properties.marks :function clim3-framebuffer::leads-to-asking-p)
+  (lambda (skeleton)
+    (or (clim3-framebuffer::skeleton-asked-p skeleton)
+        (not (null (clim3-framebuffer::skeleton-asked-children skeleton))))))
+
+(define-planted-defect marks.other-visible-children-are-not-noticed
+    (:suite :clim3.properties.marks :function clim3-framebuffer::find-children-to-enter)
+  (lambda (&rest arguments)
+    (values (apply #'call-original arguments))))
+
+(define-planted-defect marks.a-node-in-a-unit-is-replaced
+    (:suite :clim3.properties.marks :function clim3-framebuffer::replace-children)
+  (lambda (skeleton pairs)
+    (let ((clim3-framebuffer::*below-unit-p* nil))
+      (call-original skeleton pairs))))
+
+(define-planted-defect marks.dropped-zones-keep-their-nodes
+    (:suite :clim3.properties.marks :function clim3-framebuffer::drop-node)
+  (constantly nil))
+
+(define-planted-defect marks.every-child-of-an-old-node-is-dropped
+    (:suite :clim3.properties.marks :function clim3-framebuffer::drop-node)
+  (lambda (skeleton parent round)
+    (declare (ignore parent))
+    (call-original skeleton nil round)))
+
+(define-planted-defect marks.a-node-that-has-moved-is-dropped
+    (:suite :clim3.properties.marks
+     :function clim3-framebuffer::kept-although-marked-p)
+  (constantly nil))
+
+(define-planted-defect marks.replaced-nodes-are-not-given-up
+    (:suite :clim3.properties.marks :function clim3-framebuffer::give-up-round)
+  (lambda (round skeleton)
+    (declare (ignore round))
+    (clim3-framebuffer::take-nodes skeleton)))
+
 (define-planted-defect marks.nodes-stay-when-zones-disappear
     (:suite :clim3.properties.marks :function clim3-framebuffer::take-nodes)
   (constantly nil))
