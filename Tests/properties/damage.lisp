@@ -163,6 +163,12 @@ EXPECTED-DAMAGE is :EVERYTHING, :NOTHING or NIL."
                     (not (or clim3-demo-shapes::canvas clim3-demo-text::measured-text
                              clim3-demo-text::cut-line)))))
 
+(defun operation-keystroke (command shift-p)
+  (let ((keystroke (first (command-keystrokes command))))
+    (if (and keystroke shift-p (not (member :shift keystroke)))
+        (append keystroke '(:shift))
+        keystroke)))
+
 (defun apply-damage-operation (entry root operation)
   "Do everything but :EDIT."
   ;; A text control can not follow the pointer while its text gets shorter.
@@ -182,11 +188,9 @@ EXPECTED-DAMAGE is :EVERYTHING, :NOTHING or NIL."
        (clim3-framebuffer:handle-text-input entry (string (code-char (+ 97 a)))))
       (:insert (clim3-framebuffer:handle-text-input entry a))
       (:command
-       (let ((keystroke (first (command-keystrokes a))))
+       (let ((keystroke (operation-keystroke a b)))
          (when keystroke
-           (type-keystroke entry (if (and b (not (member :shift keystroke)))
-                                     (append keystroke '(:shift))
-                                     keystroke)))))
+           (type-keystroke entry keystroke))))
       (:compose (clim3-framebuffer:handle-composition entry a (length a)))
       (:move
        (call-with-zone-at a #'free-position-p root
@@ -235,6 +239,30 @@ EXPECTED-DAMAGE is :EVERYTHING, :NOTHING or NIL."
 
 ;;; Every class of zones
 
+;;; The roots here are no windows. A menu could not be shown, and in a window it would run an
+;;; event loop that nobody ends. So what would open one is left out.
+
+(defparameter *keys-that-open-menus* '((:down) (:up) (:right) (#\Return) (#\Space)))
+
+(defun opens-menu-p (entry operation)
+  "True if a zone can open a menu when OPERATION is applied."
+  (destructuring-bind (operator &optional argument shift-p &rest others) operation
+    (declare (ignore others))
+    (flet ((found-p (type path)
+             (some (lambda (zone) (typep zone type)) path)))
+      (case operator
+        (:press
+         (found-p '(or clim3-gadgets::menu-heading clim3-gadgets::option-pane)
+                  (clim3-framebuffer::path-at-pointer entry)))
+        ;; Text that no zone wants is typed as keys.
+        ((:command :insert)
+         (and (found-p '(or clim3-gadgets::menu-bar clim3-gadgets::option-pane)
+                       (clim3-framebuffer::focus-path entry))
+              (if (eq operator :insert)
+                  (find #\Space argument)
+                  (member (operation-keystroke argument shift-p) *keys-that-open-menus*
+                          :test #'equal))))))))
+
 (defun describe-operation-changes (holder entry descriptor operations)
   (let ((shown (progn (clim3:update holder (build-update descriptor))
                       (check-damage entry (copy-pixels entry)))))
@@ -242,7 +270,8 @@ EXPECTED-DAMAGE is :EVERYTHING, :NOTHING or NIL."
       (if (eq (first operation) :edit)
           (progn (setf descriptor (edit-update descriptor (second operation)))
                  (clim3:update holder (build-update descriptor)))
-          (apply-damage-operation entry holder operation))
+          (unless (opens-menu-p entry operation)
+            (apply-damage-operation entry holder operation)))
       (setf shown (check-damage entry shown)))
     (holds (zerop (areas-painted-again entry)))))
 
@@ -259,6 +288,47 @@ EXPECTED-DAMAGE is :EVERYTHING, :NOTHING or NIL."
        holder width height scale
        (lambda (entry)
          (describe-operation-changes holder entry descriptor operations))))))
+
+(defun menu-refused-p (kind variant operations)
+  "Apply all OPERATIONS to a zone. The first value is true if the last one fails because a
+menu can not be shown, and the second one if that was foretold."
+  (let ((holder (clim3:wrap))
+        (*update-told* '()))
+    (handler-bind ((clim3:missing-key #'muffle-warning))
+      (call-with-damage-window
+       holder 60 40 1
+       (lambda (entry)
+         (clim3:update holder (build-update (list kind variant nil)))
+         (clim3-framebuffer:update-entry entry)
+         (dolist (operation (butlast operations))
+           (apply-damage-operation entry holder operation))
+         (let* ((operation (first (last operations)))
+                (foretold-p (opens-menu-p entry operation)))
+           (values (handler-case (progn (apply-damage-operation entry holder operation) nil)
+                     (simple-error (condition)
+                       (if (search "Nothing can be shown on top of" (princ-to-string condition))
+                           t
+                           (error condition))))
+                   foretold-p)))))))
+
+(5am:def-test damage.what-opens-a-menu-is-known (:suite :clim3.properties.damage)
+  (let ((refused '()))
+    (dolist (kind (mapcar #'update-kind-name *update-kinds*))
+      (dolist (variant '(0 1 2 5))
+        (dolist (operations (append (loop for h from 3 to 57 by 9
+                                          append (loop for v from 3 to 39 by 9
+                                                       collect `((:point ,h ,v) (:press))))
+                                    (loop for command in *field-commands*
+                                          collect `((:focus) (:command ,command nil))
+                                          collect `((:focus) (:command ,command t)))
+                                    '(((:focus) (:insert "a b")) ((:focus) (:type 3))
+                                      ((:focus) (:compose "x")))))
+          (multiple-value-bind (refused-p foretold-p) (menu-refused-p kind variant operations)
+            (when refused-p
+              (push (cons kind (first (last operations))) refused)
+              (5am:is-true foretold-p "~s opens a menu for ~s" kind operations))))))
+    (dolist (way '((:command-menu :press) (:option-pane :press) (:option-pane :insert "a b")))
+      (5am:is (member way refused :test #'equal)))))
 
 ;;; Text that is edited, selected and composed
 

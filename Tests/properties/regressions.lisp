@@ -3298,3 +3298,15 @@
 (define-regression marks.zones-that-begin-or-cease-to-paint-are-shown.begins-and-never-had-marks
   marks.zones-that-begin-or-cease-to-paint-are-shown
   (((:class 3 bare-root)) ((:class 3 bare-root-with-a-look))))
+
+(define-regression damage.equals-a-complete-repaint.press-on-a-heading-of-a-menu
+  damage.equals-a-complete-repaint
+  (:hbox 0 nil (:hbox 0 nil (:command-menu 2 nil))) ((:point 20 0) (:press)) 30 40 1)
+
+(define-regression damage.equals-a-complete-repaint.press-on-an-option-pane
+  damage.equals-a-complete-repaint
+  (:option-pane 2 nil) ((:point 10 10) (:press)) 60 40 1)
+
+(define-regression damage.equals-a-complete-repaint.space-for-an-option-pane
+  damage.equals-a-complete-repaint
+  (:option-pane 2 nil) ((:focus) (:insert "a b")) 60 40 1)
