@@ -3134,3 +3134,24 @@
                         (max (third area1) (third area2)) (max (fourth area1) (fourth area2)))))
       (- (clim3-framebuffer:area-size joined)
          (clim3-framebuffer:area-size area1) (clim3-framebuffer:area-size area2)))))
+
+(define-planted-defect marks.kinds-of-nodes-are-not-compared
+    (:suite :clim3.properties.marks :function clim3-framebuffer::same-hierarchy-p)
+  (lambda (old new &optional unknown-p)
+    (let ((new (copy-structure new)))
+      (setf (clim3-framebuffer::skeleton-kind new) (clim3-framebuffer::skeleton-kind old))
+      (call-original old new unknown-p))))
+
+(define-planted-defect marks.the-kind-of-a-zone-is-not-compared
+    (:suite :clim3.properties.marks :function clim3-framebuffer::different-aspect)
+  (lambda (skeleton zone)
+    (let ((aspect (call-original skeleton zone)))
+      (if (eq aspect :kind) nil aspect))))
+
+(define-planted-defect marks.another-class-is-only-marked
+    (:suite :clim3.properties.marks
+     :method (update-instance-for-different-class :after (t clim3-ext:update-mixin)))
+  (lambda (previous current &key &allow-other-keys)
+    (declare (ignore previous))
+    (clim3-zone::mark-changed current)
+    (clim3-zone::mark-parent current clim3-zone::+new-zone+)))

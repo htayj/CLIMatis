@@ -2796,3 +2796,23 @@
 (define-regression damage.joining-costs-the-pixels-between.the-second-one-comes-first
   damage.joining-costs-the-pixels-between
   (10 20 14 25) (0 0 2 3))
+
+(define-regression marks.zones-that-begin-or-cease-to-paint-are-shown.begins
+  marks.zones-that-begin-or-cease-to-paint-are-shown
+  (((:class 2 wrap-with-a-look))))
+
+(define-regression marks.zones-that-begin-or-cease-to-paint-are-shown.ceases
+  marks.zones-that-begin-or-cease-to-paint-are-shown
+  (((:class 2 wrap-with-a-look)) ((:class 2 clim3:wrap))))
+
+(define-regression marks.zones-that-begin-or-cease-to-paint-are-shown.its-class-gets-a-method
+  marks.zones-that-begin-or-cease-to-paint-are-shown
+  (((:class 2 wrap-with-late-methods)) ((:methods :paint))))
+
+(define-regression marks.zones-that-begin-or-cease-to-paint-are-shown.its-class-gets-both-methods
+  marks.zones-that-begin-or-cease-to-paint-are-shown
+  (((:class 0 wrap-with-late-methods)) ((:methods :paint :appearance))))
+
+(define-regression marks.zones-that-begin-or-cease-to-paint-are-shown.unknown-before-and-after
+  marks.zones-that-begin-or-cease-to-paint-are-shown
+  (((:class 3 wrap-of-unknown-look)) ((:class 3 wrap-with-late-methods) (:methods :paint))))

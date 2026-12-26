@@ -1063,6 +1063,79 @@ method combination or an application adds."
             for port in ports
             do (clim3:disconnect window port)))))
 
+;;; A zone gets another class, or its class gets or loses a method, so that it paints
+;;; something from now on, or nothing any more.
+
+(defclass wrap-with-a-look (clim3:wrap) ())
+
+(defmethod clim3-ext:paint :before ((zone wrap-with-a-look))
+  (clim3:paint-opaque clim3:+red+))
+
+(defmethod clim3-ext:appearance ((zone wrap-with-a-look))
+  nil)
+
+(defclass wrap-of-unknown-look (clim3:wrap) ())
+
+(defmethod clim3-ext:paint :before ((zone wrap-of-unknown-look))
+  (clim3:paint-opaque clim3:+green+))
+
+(defclass wrap-with-late-methods (clim3:wrap) ())
+
+(defparameter *late-methods*
+  (list :paint (defmethod clim3-ext:paint :before ((zone wrap-with-late-methods))
+                 (clim3:paint-opaque clim3:+blue+))
+        :appearance (defmethod clim3-ext:appearance ((zone wrap-with-late-methods))
+                      nil)))
+
+(defun set-late-method (kind present-p)
+  (let ((method (getf *late-methods* kind))
+        (function (ecase kind
+                    (:paint #'clim3-ext:paint)
+                    (:appearance #'clim3-ext:appearance))))
+    (if present-p
+        (unless (sb-mop:method-generic-function method)
+          (add-method function method))
+        (when (sb-mop:method-generic-function method)
+          (remove-method function method)))))
+
+(defun set-late-methods (&rest kinds)
+  (dolist (kind '(:paint :appearance))
+    (set-late-method kind (member kind kinds))))
+
+(set-late-methods)
+
+(define-generator gen-kind-operation () #'consp
+  (frequency (5 (tuple :class (gen-integer-in 0 3)
+                       (gen-member 'clim3:wrap 'wrap-with-a-look 'wrap-of-unknown-look
+                                   'wrap-with-late-methods)))
+             ;; Each of these makes the zones of the class another kind of zone.
+             (3 (gen-member '(:methods) '(:methods :paint) '(:methods :paint :appearance)))
+             (1 (tuple :color (gen-integer-in 0 5)))))
+
+(defproperty marks.zones-that-begin-or-cease-to-paint-are-shown
+    ((updates (list (list (gen-kind-operation) :min-length 1 :max-length 2)
+                    :min-length 1 :max-length 10)))
+    (:suite :clim3.properties.marks)
+  (let* ((color (clim3:opaque clim3:+black+))
+         (inner (clim3:wrap (clim3:bboard* (clim3:brick 5 5 color))))
+         (empty (clim3:wrap))
+         (outer (clim3:wrap (clim3:bboard* (clim3:brick 12 12 inner))))
+         (beside (clim3:wrap (clim3:brick 8 8 (clim3:wrap))))
+         (zones (vector outer inner empty beside)))
+    (unwind-protect
+         (call-with-marks-window
+          (clim3:wrap (clim3:hbox* (clim3:brick 30 20 outer) (clim3:brick 20 20 empty) beside))
+          (lambda (entry)
+            (dolist (operations updates)
+              (loop for (kind first second) in operations
+                    do (ecase kind
+                         (:class (change-class (aref zones first) second))
+                         (:methods (set-late-methods first second))
+                         (:color (setf (clim3:color color) (aref *zone-colors* first)))))
+              (clim3-framebuffer:update-entry entry)
+              (holds-complete entry))))
+      (set-late-methods))))
+
 (define-reviewed-program :text-style-of-the-theme
   (values (clim3:hbox* (clim3:hsnug (clim3-gadgets:text-field :value "Hello" :columns 6))
                        (color-tile 0 10 10))
