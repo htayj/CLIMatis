@@ -944,16 +944,10 @@ method combination or an application adds."
                    (list (find-class 'gets-a-size-later)))
         (remove-method function method)))))
 
-(defun define-later-size ()
-  (define-now '(defmethod clim3-ext:compute-hsprawl ((zone gets-a-size-later))
-                (setf (clim3-ext:hsprawl zone) (clim3-sprawl:sprawl 20 20 20)))))
-
-(define-reviewed-program :size-that-is-defined-later
-  (remove-later-sizes)
-  (values (clim3:hbox* (make-instance 'gets-a-size-later :child (color-tile 1))
-                       (color-tile 2))
-          (list (change (define-later-size))
-                (change (remove-later-sizes)))))
+(defun define-later-size (size)
+  (define-now `(defmethod clim3-ext:compute-hsprawl ((zone gets-a-size-later))
+                 (setf (clim3-ext:hsprawl zone)
+                       (clim3-sprawl:sprawl ,size ,size ,size)))))
 
 (define-reviewed-program :layout-that-is-defined-later
   (remove-later-sizes)
@@ -965,7 +959,10 @@ method combination or an application adds."
                            (setf (clim3-ext:hpos (clim3:child zone)) 4))))
                 (change (remove-later-sizes)))))
 
-(5am:def-test marks.sizes-are-computed-again-after-a-definition
+;;; A complete update of the same zones would keep a sprawl that is wrong, so
+;;; this looks at the sprawls.
+(defproperty marks.sizes-are-computed-again-after-a-definition
+    ((new-size (gen-integer-in 13 30)))
     (:suite :clim3.properties.marks)
   (remove-later-sizes)
   (flet ((size (zone)
@@ -981,15 +978,15 @@ method combination or an application adds."
             (lambda (entry)
               (setf (clim3:child holder) nil)
               (clim3-framebuffer:update-entry entry)
-              (5am:is (equal '(12 12 15) (mapcar #'size (list shown detached given))))
-              (define-later-size)
+              (holds (equal '(12 12 15) (mapcar #'size (list shown detached given))))
+              (define-later-size new-size)
               (clim3-framebuffer:update-entry entry)
-              (5am:is (= 20 (size shown)))
+              (holds (= new-size (size shown)))
               ;; A size that the application has set is not computed.
-              (5am:is (= 15 (size given)))
+              (holds (= 15 (size given)))
               (setf (clim3:child holder) detached)
               (clim3-framebuffer:update-entry entry)
-              (5am:is (= 20 (size detached)))
+              (holds (= new-size (size detached)))
               (holds-complete entry)))
         (remove-later-sizes)))))
 
