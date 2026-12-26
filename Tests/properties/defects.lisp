@@ -195,7 +195,10 @@
 
 (define-planted-defect image-files.any-size-is-accepted
     (:suite :clim3.properties.image-files :function clim3-image-files:check-size)
-  (constantly nil))
+  (lambda (width height)
+    ;; Even a planted defect must not use all of the memory.
+    (when (> (* width height) 1000000)
+      (call-original width height))))
 
 (define-planted-defect image-files.first-row-has-no-filter
     (:suite :clim3.properties.image-files :function clim3-image-files::remove-filter)
