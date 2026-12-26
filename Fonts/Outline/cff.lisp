@@ -368,10 +368,11 @@
 			      (incf position (ceiling hint-count 8)))
 			     ;; What comes before the last operands of the
 			     ;; first operator is the width.
-			     (21 ;; mallet:suppress needless-let* -- the order matters
-				 (let ((dy (take)) (dx (take)))
-				   (move dx dy)
-				   (clear)))
+			     (21
+			      ;; mallet:suppress needless-let* -- the order matters
+			      (let* ((dy (take)) (dx (take)))
+				(move dx dy)
+				(clear)))
 			     (22 (move (take) 0) (clear))
 			     (4 (move 0 (take)) (clear))
 			     (5 (lines (operands 2)))

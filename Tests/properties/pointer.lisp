@@ -359,8 +359,9 @@ had it before. Signal an error if an event goes elsewhere meanwhile."
       (classify (if zones :motion-zones :no-motion-zones))
       (dolist (operation operations)
         (setf *zone-log* '())
-        (let ((position (apply-pointer-operation entry operation))
-              (reports (remove :motion *zone-log* :key #'first :test-not #'eq)))
+        ;; mallet:suppress needless-let* -- the first fills the log
+        (let* ((position (apply-pointer-operation entry operation))
+               (reports (remove :motion *zone-log* :key #'first :test-not #'eq)))
           (cond ((or (null position) (equal position previous))
                  (holds (null reports)))
                 (t

@@ -134,10 +134,10 @@
                          (make-instance 'clim3:list-command-table
                                         :command-names argument))))
               (:click
-               (let ((before calls)
-                     (supplied (catch :accept
-                                 (click-zone entry button)
-                                 nil)))
+               (let* ((before calls) ; mallet:suppress needless-let* -- the order matters
+                      (supplied (catch :accept
+                                  (click-zone entry button)
+                                  nil)))
                  (classify (if (active-p) :clicked :dead))
                  (holds (eq supplied (and command-p (active-p) 'first-command)))
                  (holds (= calls (if (and (not command-p) (active-p))

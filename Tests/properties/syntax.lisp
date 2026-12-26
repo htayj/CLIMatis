@@ -275,9 +275,10 @@ position of an error is in the text."
   (consp object))
 
 (defmethod clim3:parse ((type probe-pair) buffer view)
-  (let ((start (clim3:buffer-position buffer))
-        (low (clim3:parse (clim3:ptype 'integer) buffer view))
-        (word (clim3:read-text-token buffer)))
+  ;; mallet:suppress needless-let* -- the order matters
+  (let* ((start (clim3:buffer-position buffer))
+         (low (clim3:parse (clim3:ptype 'integer) buffer view))
+         (word (clim3:read-text-token buffer)))
     (unless (string= word "to")
       (clim3:signal-parse-error buffer :extendable-p (string= word "t")))
     (let ((high (clim3:parse (clim3:ptype 'integer) buffer view)))

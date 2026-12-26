@@ -424,9 +424,9 @@ have failed before."
 (5am:def-test fallback.no-program-outlives-lisp (:suite :clim3.properties.fallback)
   (call-with-program
    (lambda (program processes)
-     (let ((start (get-internal-real-time))
-           (output (apply #'other-lisp-output
-                          (append (ask-in-other-lisp program) (list "(sb-ext:exit)")))))
+     (let* ((start (get-internal-real-time)) ; mallet:suppress needless-let* -- the order matters
+            (output (apply #'other-lisp-output
+                           (append (ask-in-other-lisp program) (list "(sb-ext:exit)")))))
        (5am:is (search ":WIDTH" output) "~A" output)
        (5am:is (< (seconds-since start) 25))
        (5am:is (= 2 (length (funcall processes))))
