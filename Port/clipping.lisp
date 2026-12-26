@@ -214,26 +214,38 @@
 (defun covering-units (pixels scale)
   (values (ceiling pixels scale)))
 
-;;; WIDTH and HEIGHT are the size in pixels of the area that shows ZONE.
-(defun layout-visible-zones (zone width height)
-  (labels ((aux (zone)
-	     ;; What is marked from now on has to be laid out again.
-	     (unmark zone +layout-needed+)
-	     (when (typep zone 'clim3-ext:compound-mixin)
-	       (count-work counters-layouts)
-	       (clim3-ext:impose-child-layouts zone)
-	       (clim3-ext:map-over-children
-		(lambda (child)
-		  (clim3:with-zone child
-		    (aux child)))
-		zone))))
-    ;; No other zone asks for this height, and a zone that can not tell
-    ;; signals an error.
-    (when (clim3-ext:height-depends-on-width-p zone)
-      (clim3-ext:vsprawl-for-width zone (clim3:width zone)))
-    (with-entire-array (width height)
-      (with-root (zone)
-	(aux zone)))))
+;;; Have ZONE place its children.  What is marked from now on has to be laid
+;;; out again.
+(defun lay-out-zone (zone)
+  (unmark zone +layout-needed+)
+  (when (typep zone 'clim3-ext:compound-mixin)
+    (count-work counters-layouts)
+    (clim3-ext:impose-child-layouts zone)))
+
+;;; Call FUNCTION for each visible child of ZONE as if that was painted.
+(defun map-over-children-in-place (function zone)
+  (when (typep zone 'clim3-ext:compound-mixin)
+    (clim3-ext:map-over-children
+     (lambda (child)
+       (clim3:with-zone child
+	 (funcall function child)))
+     zone)))
+
+(defun lay-out-hierarchy (zone)
+  (lay-out-zone zone)
+  (map-over-children-in-place #'lay-out-hierarchy zone))
+
+;;; WIDTH and HEIGHT are the size in pixels of the area that shows ZONE.  Call
+;;; FUNCTION for ZONE, which lays out whatever is necessary below it.
+(defun layout-visible-zones (zone width height
+			     &optional (function #'lay-out-hierarchy))
+  ;; No other zone asks for this height, and a zone that can not tell signals
+  ;; an error.
+  (when (clim3-ext:height-depends-on-width-p zone)
+    (clim3-ext:vsprawl-for-width zone (clim3:width zone)))
+  (with-entire-array (width height)
+    (with-root (zone)
+      (funcall function zone))))
 
 (defmethod clim3-ext:notify-child-hsprawl-changed
     (zone (port clipping-port))

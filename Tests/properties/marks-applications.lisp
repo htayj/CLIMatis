@@ -1781,12 +1781,19 @@ scroller, and the zones that hold the contents of the rows.  Every fifth row mus
          (stop (make-instance 'stops-the-layout :child (clim3:brick 40 60 scroller))))
     (values (clim3:hbox* panel stop) panel stop scroller holders)))
 
+(defun update-in-one-round (entry)
+  (let ((clim3-framebuffer::*maximum-update-rounds* 1))
+    (clim3-framebuffer:update-entry entry))
+  (holds (not (clim3-zone::changed-p (clim3-framebuffer:zone entry)))))
+
 (defproperty marks.whatever-comes-into-view-is-laid-out
     ((steps (list (tuple (gen-member :row :row :scroll :scroll :panel :outside :interrupt)
                          (gen-integer-in 0 39) (gen-integer-in 1 12) (gen-boolean))
                   :min-length 1 :max-length 12)))
     (:suite :clim3.properties.marks)
-  "A row can change while nobody sees it, and several things can change before an update."
+  "A row can change while nobody sees it, and several things can change before an update.
+One round is enough: if the layout overlooks a zone, then the walk finds that out, and the
+next round repairs it."
   (let ((*outside* 0))
     (multiple-value-bind (page panel stop scroller holders) (page-with-a-panel)
       (call-with-marks-window
@@ -1805,9 +1812,9 @@ scroller, and the zones that hold the contents of the rows.  Every fifth row mus
                        (let ((*stop-p* t))
                          (clim3-framebuffer:update-entry entry)))))
                   (when update-p
-                    (clim3-framebuffer:update-entry entry)
+                    (update-in-one-round entry)
                     (holds-current entry)))
-         (clim3-framebuffer:update-entry entry)
+         (update-in-one-round entry)
          (holds-current entry)
          (holds-complete entry))))))
 

@@ -542,6 +542,42 @@
 (defun too-many-to-enter-p (children)
   (not (null (nthcdr *maximum-children-to-enter* children))))
 
+;;; Return the children of ZONE, which has NODE and is where it was, in which
+;;; something has to be laid out, or as a second value true if every child must
+;;; be looked at.
+(defun find-children-to-lay-out (node zone)
+  (let ((listed-children (listed-children zone))
+	(asked-children (skeleton-asked-children node)))
+    (if (or (too-many-to-enter-p listed-children)
+	    (too-many-to-enter-p asked-children))
+	(values '() t)
+	(union listed-children (mapcar #'skeleton-zone asked-children)
+	       :test #'eq))))
+
+;;; Lay out those of ZONE and the visible zones below it that are marked, that
+;;; must be asked, or that have no node, because they were not visible or have
+;;; been interrupted.  A child of any other zone can only have come into view
+;;; if the place of that zone is different.  The lists stay as they are, because
+;;; whoever makes the nodes needs them.
+(defun lay-out-changed-zones (zone)
+  (let* ((node (current-node zone *life*))
+	 (due-p (or (null node)
+		    (skeleton-asked-p node)
+		    (marked-p zone +layout-needed+))))
+    (when due-p
+      (lay-out-zone zone))
+    (multiple-value-bind (children all-p)
+	(if (or due-p (not (same-as-current-place-p (skeleton-place node))))
+	    (values '() t)
+	    (find-children-to-lay-out node zone))
+      (if all-p
+	  (map-over-children-in-place #'lay-out-changed-zones zone)
+	  (dolist (child children)
+	    ;; The layout of another one can have moved it.
+	    (when (eq (clim3-ext:parent child) zone)
+	      (clim3:with-zone child
+		(lay-out-changed-zones child))))))))
+
 ;;; Return the node for ZONE, which is the same as when SKELETON was made, or
 ;;; NIL if every child must be looked at.
 (defun keep-node (skeleton zone listed-children hmin vmin hmax vmax placed-p)

@@ -572,7 +572,7 @@
 ;;; that can be different.
 (defun update-marked-zones (entry skeleton width height force)
   (let ((zone (zone entry)))
-    (layout-visible-zones zone width height)
+    (layout-visible-zones zone width height #'lay-out-changed-zones)
     (watch-moves)
     (call-looking-at-zones
      (lambda ()
