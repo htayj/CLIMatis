@@ -756,9 +756,11 @@
 		 (ask-zone skeleton))
 	     (every #'ask-zones (skeleton-asked-children skeleton))))))
 
-;;; The window that is being checked, and its hierarchy.
+;;; The window that is being checked, its hierarchy, and what
+;;; COUNT-DISTURBANCES returned when that began.
 (defvar *checked-entry*)
 (defvar *checked-skeleton*)
+(defvar *disturbances-before*)
 
 ;;; Something is not as it should be.  Zones are asked in order to find that
 ;;; out, and if one of them has changed something, then the check proves
@@ -804,14 +806,22 @@
       (unless (null children)
 	(complain zone :children)))))
 
+;;; Return some zone in SKELETON that has to be laid out, or NIL.
+(defun layout-due-p (skeleton)
+  (let ((zone (skeleton-zone skeleton)))
+    (cond ((null (skeleton-place skeleton))
+	   nil)
+	  ((and (has-marks-p zone) (marked-p zone +layout-needed+))
+	   zone)
+	  (t
+	   (some #'layout-due-p (skeleton-children skeleton))))))
+
 ;;; Signal an error if the layout of some zone below SKELETON is still due.
 ;;; It can give the same places by chance, so CHECK-PLACES does not find it.
 (defun check-nothing-due (skeleton)
-  (unless (null (skeleton-place skeleton))
-    (let ((zone (skeleton-zone skeleton)))
-      (when (and (has-marks-p zone) (marked-p zone +layout-needed+))
-	(error "The zone ~s has not been laid out." zone)))
-    (mapc #'check-nothing-due (skeleton-children skeleton))))
+  (let ((zone (layout-due-p skeleton)))
+    (unless (null zone)
+      (error "The zone ~s has not been laid out." zone))))
 
 ;;; Signal an error if some zone below SKELETON is not where it was.
 (defun check-places (skeleton)
@@ -819,7 +829,9 @@
 	 (aspect (different-place skeleton zone)))
     (unless (null aspect)
       ;; ZONE is marked in any case, because the layout has just moved it.
-      (when (check-disturbed-p)
+      ;; But if some zone has to be laid out again, then something was changed
+      ;; that has already been looked at.
+      (when (or (check-disturbed-p) (layout-due-p *checked-skeleton*))
 	(throw 'changed-meanwhile nil))
       (error 'clim3-ext:change-not-noted :zone zone :aspect aspect)))
   (mapc #'check-places (skeleton-children skeleton)))
@@ -856,8 +868,9 @@
 (defun marked-in-vain-p (skeleton)
   (let ((zone (skeleton-zone skeleton)))
     (in-place-of (skeleton)
-      (and (or (not (has-marks-p zone))
-	       (not (changed-p zone))
+      ;; ZONE had marks when SKELETON was made.
+      (and (has-marks-p zone)
+	   (or (not (changed-p zone))
 	       (and (not (marked-p zone +layout-needed+))
 		    (same-place-and-look-p skeleton zone)
 		    (same-children-now-p skeleton zone)))

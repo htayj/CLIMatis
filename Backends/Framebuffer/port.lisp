@@ -353,10 +353,21 @@
   (not (or (null *moves-before*)
 	   (= *moves-before* *moves*))))
 
+;;; How many times UPDATE-ENTRY has been called.
+(declaim (type fixnum *updates*))
+(defvar *updates* 0)
+
+;;; The layout of a window in which nothing has changed sets no sprawl.  The
+;;; mark that this leaves can be gone at the end of the same layout.
+(defun count-disturbances ()
+  (+ *updates* *sprawls-set*))
+
 ;;; Return true if a zone that was asked for something during a check has moved
-;;; others, or has updated or closed the window.
+;;; others, has changed a sprawl, or has updated or closed a window.  An update
+;;; can change a hierarchy in place.
 (defun check-disturbed-p ()
   (or (moved-p)
+      (/= *disturbances-before* (count-disturbances))
       (not (eq (hierarchy *checked-entry*) *checked-skeleton*))))
 
 ;;; False if whoever checks an update has modified the pixels in order to see
@@ -455,6 +466,7 @@
 (defun call-checking (function entry)
   (let ((*checked-entry* entry)
 	(*checked-skeleton* (hierarchy entry))
+	(*disturbances-before* (count-disturbances))
 	(*moves-before* nil)
 	(*moves-count-p* nil))
     (watch-moves)
@@ -468,6 +480,7 @@
 	 (skeleton (hierarchy entry))
 	 (counters (work-counters port))
 	 (marks-complete-p (marks-complete-p entry))
+	 (updates *updates*)
 	 (finished-p nil))
     (destructuring-bind (height width) (array-dimensions (pixel-array entry))
       (setf (work-counters port) (copy-counters counters))
@@ -489,7 +502,9 @@
 		    (setf outcome :other-answers)))
 	     (setf finished-p t))
 	(setf (work-counters port) counters)
-	(setf (marks-complete-p entry) marks-complete-p)
+	;; An update from inside of the check knows better.
+	(when (= updates *updates*)
+	  (setf (marks-complete-p entry) marks-complete-p))
 	;; The next update repairs what was wrong.
 	(unless finished-p
 	  (give-up-hierarchy entry))))
@@ -730,6 +745,7 @@
 ;;; it.  The pixel array is presented if it had to be painted again or
 ;;; if FORCE is true.
 (defun update-entry (entry &key force)
+  (incf *updates*)
   ;; This can be called while a zone in some window is looked at, painted, or
   ;; checked.
   (let ((*damage-hstart* 0)

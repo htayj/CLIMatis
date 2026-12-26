@@ -2205,6 +2205,14 @@
   (lambda (zone)
     (not (null (clim3-zone::node zone)))))
 
+(define-planted-defect marks.moves-of-zones-without-marks-do-not-count
+    (:suite :clim3.properties.marks :function clim3-zone::note-move)
+  (lambda (zone)
+    (when (and clim3-zone::*moves-count-p*
+               (clim3-zone::has-marks-p zone)
+               (clim3-zone::in-window-p zone))
+      (incf clim3-zone::*moves*))))
+
 (define-planted-defect marks.moves-during-a-round-are-not-noticed
     (:suite :clim3.properties.marks :function clim3-framebuffer::moved-p)
   (constantly nil))

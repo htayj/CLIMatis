@@ -144,9 +144,17 @@
 	while (clim3:zone-p ancestor)
 	finally (return (not (null ancestor)))))
 
-(defun leave-parent (zone)
+(defun note-move (zone)
   (when (and *moves-count-p* (in-window-p zone))
-    (incf *moves*))
+    (incf *moves*)))
+
+;;; This is for every zone, because one without marks can contain others that
+;;; have a node.
+(defmethod (setf clim3-ext:parent) :before (new-parent (zone clim3:zone))
+  (declare (ignore new-parent))
+  (note-move zone))
+
+(defun leave-parent (zone)
   (unlink-from-parent zone)
   (mark-parent zone +new-zone+))
 
@@ -164,6 +172,7 @@
 ;;; Detach ZONE without telling anybody.  It is about to get another parent
 ;;; in the same window.
 (defun forget-parent (zone)
+  (note-move zone)
   (leave-parent zone)
   (setf (slot-value zone '%parent) nil))
 
@@ -220,16 +229,22 @@
   (declare (ignore new-depth))
   (mark-parent zone +look-changed+))
 
+;;; How many times a sprawl has been set.
+(declaim (type fixnum *sprawls-set*))
+(defvar *sprawls-set* 0)
+
 ;;; The look of a zone can depend on what its sprawls were computed from.
 (defmethod (setf clim3:hsprawl) :after
     (new-hsprawl (zone clim3:standard-zone))
   (declare (ignore new-hsprawl))
+  (incf *sprawls-set*)
   (mark zone +new-zone+)
   (mark-parent zone +layout-needed+))
 
 (defmethod (setf clim3:vsprawl) :after
     (new-vsprawl (zone clim3:standard-zone))
   (declare (ignore new-vsprawl))
+  (incf *sprawls-set*)
   (mark zone +new-zone+)
   (mark-parent zone +layout-needed+))
 
@@ -253,6 +268,7 @@
 ;;; changed below them only by means of these lists.
 (defmethod change-class :before
     ((zone clim3-ext:update-mixin) new-class &key)
+  (note-move zone)
   (leave-parent zone)
   (unless (subtypep new-class 'clim3-ext:update-mixin)
     (take-listed-children zone)))

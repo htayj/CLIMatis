@@ -2254,6 +2254,57 @@
   ((((:move 5 6)) :appearance 0 ((:space 6 500)) 0)
    (nil :layout 1 ((:move 5 1)) 0)))
 
+(define-regression marks.anything-can-happen-in-the-middle-of-a-check.a-zone-is-placed-while-laid-out
+  marks.anything-can-happen-in-the-middle-of-a-check
+  (clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard)
+  4
+  ((nil :layout 2 ((:place 3 3)) 1)))
+
+(define-regression marks.anything-can-happen-in-the-middle-of-a-check.a-spacer-grows-while-laid-out
+  marks.anything-can-happen-in-the-middle-of-a-check
+  (clim3:bboard clim3:bboard clim3:vbox clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard)
+  4
+  ((((:move 4 6)) :layout 1 ((:space 2 5)) 0)))
+
+(define-regression marks.anything-can-happen-in-the-middle-of-a-check.a-zone-loses-its-marks-while-laid-out
+  marks.anything-can-happen-in-the-middle-of-a-check
+  (clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard)
+  4
+  ((nil :appearance 0 ((:move 4 0)) 1)
+   (nil :layout 1 ((:class 2 bare-wrap)) 0)))
+
+(define-regression marks.anything-can-happen-in-the-middle-of-a-check.updated-from-inside
+  marks.anything-can-happen-in-the-middle-of-a-check
+  (clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard)
+  4
+  ((((:move 4 0)) :appearance 3 ((:place 5 3) (:update 1)) 1)))
+
+(define-regression marks.anything-can-happen-in-the-middle-of-a-check.a-bboard-grows-while-laid-out
+  marks.anything-can-happen-in-the-middle-of-a-check
+  (clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard)
+  4
+  ((((:move 4 0)) :appearance 0 nil 0)
+   (nil :layout 1 ((:space 7 500)) 0)))
+
+(define-regression marks.anything-can-happen-in-the-middle-of-a-check.updated-from-inside-after-growing
+  marks.anything-can-happen-in-the-middle-of-a-check
+  (clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard)
+  4
+  ((((:detach 4)) :appearance 3 ((:space 3 5) (:update 1)) 1)))
+
+(define-regression marks.anything-can-happen-in-the-middle-of-a-check.a-zone-loses-its-marks-while-painted
+  marks.anything-can-happen-in-the-middle-of-a-check
+  (clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard)
+  4
+  ((nil :appearance 0 nil 0) (nil :paint 0 ((:class 3 bare-wrap) (:update 1)) 1)))
+
+(define-regression marks.anything-can-happen-in-the-middle-of-a-round.a-zone-without-marks-moves
+  marks.anything-can-happen-in-the-middle-of-a-round
+  (clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard)
+  4
+  ((((:class 3 bare-wrap)) :appearance 0 nil 0)
+   (((:detach 4)) :appearance 0 ((:move 3 0) (:update 0)) 1)))
+
 (define-regression marks.the-way-of-updating-changes.interrupted
   marks.the-way-of-updating-changes (:scroll :scroll :scroll :interrupt :scroll :caret :caret) 28)
 
