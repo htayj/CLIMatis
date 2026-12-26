@@ -15,6 +15,8 @@ the rules for writing properties and generators given there apply here too.
     nix develop -c scripts/properties --replay NAME:SEED:TRIAL:SIZE
     nix develop -c scripts/properties --no-display          # skip the sdl module
 
+    nix develop -c scripts/clean-build                      # warnings of all systems
+
 The script starts a private headless compositor, so no window appears on your
 desktop.
 
