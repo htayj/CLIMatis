@@ -2122,10 +2122,6 @@
     (:suite :clim3.properties.marks :function clim3-framebuffer::undisturbed-p)
   (constantly t))
 
-(define-planted-defect marks.another-window-keeps-lost-nodes
-    (:suite :clim3.properties.marks :function clim3-framebuffer::start-over-elsewhere)
-  (constantly nil))
-
 (define-planted-defect marks.the-check-forgets-the-order-of-children
     (:suite :clim3.properties.marks :function clim3-framebuffer::same-children-now-p)
   (constantly t))
@@ -2184,7 +2180,39 @@
             do (setf (clim3-framebuffer::skeleton-parent old) new)))))
 
 (define-planted-defect marks.new-children-are-not-given-up
-    (:suite :clim3.properties.marks :function clim3-framebuffer::give-up-children)
+    (:suite :clim3.properties.marks :function clim3-framebuffer::give-up-round)
+  (lambda (round skeleton)
+    (setf (clim3-framebuffer::round-new-nodes round) '())
+    (call-original round skeleton)))
+
+(define-planted-defect marks.moves-during-a-round-are-not-noticed
+    (:suite :clim3.properties.marks :function clim3-framebuffer::moved-p)
+  (constantly nil))
+
+(define-planted-defect marks.other-windows-do-not-hear-of-a-disturbance
+    (:suite :clim3.properties.marks :function clim3-framebuffer::undisturbed-p)
+  (lambda (entry)
+    (prog1 (call-original entry)
+      (setf clim3-framebuffer::*moves-before* nil))))
+
+(define-planted-defect marks.an-interruption-that-was-caught-is-not-noticed
+    (:suite :clim3.properties.marks :function clim3-framebuffer::undisturbed-p)
+  (lambda (entry)
+    (unless (null clim3-framebuffer::*round*)
+      (setf (clim3-framebuffer::round-depth clim3-framebuffer::*round*) 0))
+    (call-original entry)))
+
+(define-planted-defect marks.a-parent-without-marks-keeps-its-nodes
+    (:suite :clim3.properties.marks :function clim3-framebuffer::alive-p)
+  (lambda (skeleton)
+    (let ((parent (clim3-framebuffer::skeleton-parent skeleton)))
+      (if (or (null parent)
+              (clim3-zone::has-marks-p (clim3-framebuffer::skeleton-zone parent)))
+          (call-original skeleton)
+          t))))
+
+(define-planted-defect marks.asked-children-are-not-checked
+    (:suite :clim3.properties.marks :function clim3-framebuffer::check-asked-children)
   (constantly nil))
 
 (define-planted-defect marks.replaced-nodes-are-not-given-up

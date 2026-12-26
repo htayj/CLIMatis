@@ -2133,6 +2133,42 @@
 (define-regression marks.an-interruption-without-marks-is-not-hidden.scrolled
   marks.an-interruption-without-marks-is-not-hidden nil 3)
 
+(define-regression marks.a-zone-moves-after-its-node-was-made.beside
+  marks.a-zone-moves-after-its-node-was-made nil 5)
+
+(define-regression marks.a-zone-moves-after-its-node-was-made.same-place
+  marks.a-zone-moves-after-its-node-was-made t 500)
+
+(define-regression marks.a-zone-leaves-a-parent-that-loses-its-marks.gone
+  marks.a-zone-leaves-a-parent-that-loses-its-marks nil 0)
+
+(define-regression marks.a-zone-leaves-a-parent-that-loses-its-marks.still-there
+  marks.a-zone-leaves-a-parent-that-loses-its-marks t 5)
+
+(define-regression marks.a-zone-moves-to-another-window-while-it-is-built.updated
+  marks.a-zone-moves-to-another-window-while-it-is-built :update 500)
+
+(define-regression marks.a-zone-moves-to-another-window-while-it-is-built.wrapped
+  marks.a-zone-moves-to-another-window-while-it-is-built :wrap 500)
+
+(define-regression marks.somebody-goes-on-after-an-interruption.between-children
+  marks.somebody-goes-on-after-an-interruption 3)
+
+(define-regression marks.nothing-is-painted-for-many-nodes.never
+  marks.nothing-is-painted-for-many-nodes 12 nil)
+
+(define-regression marks.nothing-is-painted-for-many-nodes.after-a-large-update
+  marks.nothing-is-painted-for-many-nodes 12 t)
+
+(define-regression marks.the-check-is-not-deceived.marks
+  marks.the-check-is-not-deceived t)
+
+(define-regression marks.the-check-is-not-deceived.stale-list
+  marks.the-check-is-not-deceived nil)
+
+(define-regression marks.the-other-way-is-tried-again.often
+  marks.the-other-way-is-tried-again 5)
+
 (define-regression marks.the-way-of-updating-changes.interrupted
   marks.the-way-of-updating-changes (:scroll :scroll :scroll :interrupt :scroll :caret :caret) 28)
 

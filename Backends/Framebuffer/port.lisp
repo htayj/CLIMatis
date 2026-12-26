@@ -45,6 +45,8 @@
    ;; True if zones were still marked at the end of the last update, so that
    ;; there are marks although nobody has done anything since.
    (%marked-late-p :initform nil :accessor marked-late-p)
+   ;; The value of *DISTURBANCES* for which the hierarchy was made.
+   (%disturbance :initform 0 :accessor disturbance)
    ;; True if the zones in the hierarchy lead to their nodes.
    (%linked-p :initform nil :accessor linked-p)
    ;; The number of the most recent updates in a row that have made most nodes
@@ -256,6 +258,12 @@
 	(when (and resized-p (not complete-p))
 	  (setf damage (damage-of-resizing damage old-width old-height width height)
 		complete-p (not (worth-keeping-p damage width height))))
+	;; Whether the old pixels are worth keeping says nothing about how much
+	;; has changed.
+	(setf (damage-size entry)
+	      (if (or *complete-repaints-p* (null old-skeleton))
+		  (* width height)
+		  (reduce #'+ damage :key #'area-size)))
 	(when resized-p
 	  (setf (pixel-array entry)
 		;; Without a skeleton, something was interrupted, and the window
@@ -263,10 +271,6 @@
 		(if (null old-skeleton)
 		    (make-pixels height width)
 		    (resized-pixels old-array height width (not complete-p)))))
-	(setf (damage-size entry)
-	      (if complete-p
-		  (* width height)
-		  (reduce #'+ damage :key #'area-size)))
 	(let ((pixel-array (pixel-array entry)))
 	  (if complete-p
 	      (paint-visible-area zone pixel-array)
@@ -409,7 +413,6 @@
 	(check-nothing-changed skeleton zone 0 0
 			       (clim3:width zone) (clim3:height zone))))
     (unless (changed-p zone)
-      (check-links entry skeleton)
       (let ((new (visible-skeleton zone width height)))
 	(check-same-nodes skeleton new)
 	(when (eq (marks-complete-p entry) t)
@@ -443,6 +446,10 @@
       (setf (work-counters port) (copy-counters counters))
       (unwind-protect
 	   (progn
+	     ;; This comes first, because asking a zone can mark something.
+	     (unless (or (null skeleton) (changed-p (zone entry)))
+	       (check-links entry skeleton)
+	       (check-asked-children skeleton))
 	     (cond ((or (null skeleton)
 			(not (zones-to-ask-known-p entry skeleton)))
 		    (setf outcome :marks-not-believed))
@@ -468,6 +475,7 @@
 (defun update-everything (entry skeleton changed-p width height force)
   (let ((zone (zone entry)))
     (layout-visible-zones zone width height)
+    (setf *moves-before* *moves*)
     (call-looking-at-zones
      (lambda ()
        ;; When something is different, there is no need to compare before
@@ -491,6 +499,7 @@
 (defun update-marked-zones (entry skeleton width height force)
   (let ((zone (zone entry)))
     (layout-visible-zones zone width height)
+    (setf *moves-before* *moves*)
     (call-looking-at-zones
      (lambda ()
        (let ((new-skeleton (visible-skeleton zone width height)))
@@ -534,6 +543,9 @@
 ;;; A smaller number of nodes is not worth it.
 (defparameter *many-nodes* 1000)
 
+;;; After so many updates the other way is tried again in any case.
+(defparameter *updates-between-trials* 50)
+
 (defun everything-changes-p (entry)
   (>= (complete-update-count entry) 2))
 
@@ -552,20 +564,19 @@
 	       (> (* 2 count) (count-nodes new)))
       (setf (most-nodes-made-p entry) t))))
 
-;;; Decide at the end of an update how the next one is made.  If something has
-;;; changed after the last round, then a zone can be in another window by now,
-;;; and must not get its node back from here.
+;;; Decide at the end of an update how the next one is made.  If nothing was
+;;; painted, that says nothing about how much changes.
 (defun note-how-much-changed (entry)
   (let ((size (largest-damage-size entry)))
     (cond ((null size)
 	   nil)
 	  ((everything-changes-p entry)
-	   (when (and (< (* 2 size) (complete-update-size entry))
-		      (not (null (hierarchy entry)))
-		      (not (changed-p (zone entry))))
-	     (setf (complete-update-count entry) 0)
-	     (give-nodes (hierarchy entry))
-	     (setf (linked-p entry) t)))
+	   (incf (complete-update-count entry))
+	   (when (or (< 0 (* 2 size) (complete-update-size entry))
+		     (> (complete-update-count entry) *updates-between-trials*))
+	     (setf (complete-update-count entry) 0)))
+	  ((zerop size)
+	   nil)
 	  ((most-nodes-made-p entry)
 	   (incf (complete-update-count entry))
 	   (setf (complete-update-size entry) size))
@@ -576,23 +587,28 @@
 (defun connected-p (entry)
   (not (null (member entry (zone-entries (port entry)) :test #'eq))))
 
+;;; While nodes are made and painted, a zone that is asked for something can
+;;; move any zone to another place, even to one that has been looked at already
+;;; or to another window.  Then nobody can say which node each zone has to have.
+;;; This does not happen in earnest, so nothing is repaired: the window is
+;;; painted anew, and every other window starts over at its next update.
+(defvar *disturbances* 0)
+
+;;; The value of *MOVES* after the layout, or NIL before that.
+(defvar *moves-before*)
+
+(defun moved-p ()
+  (not (or (null *moves-before*)
+	   (= *moves-before* *moves*))))
+
 ;;; Return true if nothing that the current update of ENTRY has called has
-;;; updated or closed the window, or has left some nodes out.
+;;; updated or closed the window, moved a zone, or left some nodes out.
 (defun undisturbed-p (entry)
   (and (null (hierarchy entry))
        (connected-p entry)
+       (not (moved-p))
        (or (null *round*)
-	   (not (round-interrupted-p *round*)))))
-
-;;; ENTRY has been updated in vain.  If its zone is in another window now, then
-;;; that one can have lost some nodes to this update.
-(defun start-over-elsewhere (entry)
-  (let ((port (clim3-ext:parent (zone entry))))
-    (when (typep port 'framebuffer-port)
-      (dolist (other (zone-entries port))
-	(when (and (not (eq other entry))
-		   (eq (zone other) (zone entry)))
-	  (give-up-hierarchy other))))))
+	   (zerop (round-depth *round*)))))
 
 ;;; Have the window of ENTRY show its zone hierarchy as it is now.  If FORCE
 ;;; is true, present all of it.  Return true if something that zones look at
@@ -605,6 +621,9 @@
 	    (height (max 0 height)))
 	(impose-window-size entry width height)
 	(setf (damage-size entry) 0)
+	(unless (= (disturbance entry) *disturbances*)
+	  (give-up-hierarchy entry)
+	  (setf (disturbance entry) *disturbances*))
 	;; If anything transfers control before the end, then some marks can
 	;; be gone, and we must start over next time.
 	(let* ((skeleton (shiftf (hierarchy entry) nil))
@@ -613,16 +632,21 @@
 			   (skeleton-life skeleton)))
 	       (environment nil)
 	       (*round* nil)
+	       (*moves-before* nil)
+	       (*every-move-counts-p* nil)
 	       (*below-unit-p* nil)
 	       (new-skeleton nil))
 	  (unwind-protect
 	       (progn
 		 (setf environment (display-environment))
 		 (when (and (not (null skeleton))
+			    (linked-p entry)
 			    (not (everything-changes-p entry))
 			    (equal environment (environment entry))
 			    (zones-to-ask-known-p entry skeleton))
 		   (setf *round* (make-round)))
+		 (setf *every-move-counts-p*
+		       (and (null *round*) (not (everything-changes-p entry))))
 		 (setf new-skeleton
 		       (update-skeleton entry skeleton environment
 					width height force)))
@@ -644,14 +668,16 @@
 		   (setf (linked-p entry) (not (everything-changes-p entry)))))
 	    (when (null new-skeleton)
 	      (setf (linked-p entry) nil)
-	      (give-up-hierarchy entry)
-	      (start-over-elsewhere entry)))
+	      (give-up-hierarchy entry))
+	    (when (moved-p)
+	      (incf *disturbances*)))
 	  (setf (environment entry) environment)
 	  (setf (hierarchy entry) new-skeleton)
 	  (unless (null new-skeleton)
 	    (note-round entry skeleton new-skeleton))
 	  (setf (marked-late-p entry) (changed-p zone))
-	  (not (equal environment (display-environment))))))))
+	  (or (moved-p)
+	      (not (equal environment (display-environment)))))))))
 
 ;;; The largest number of times that a window is updated in a row
 ;;; because zones react to where the pointer is by changing.

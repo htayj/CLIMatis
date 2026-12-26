@@ -30,9 +30,11 @@ In contrast to HOLDS-COMPLETE, the port goes on believing the marks, if it does.
   (holds-nodes entry)
   (when (marks-believed-p entry)
     (let ((clim3:*port* (clim3-framebuffer:port entry)))
-      (clim3-framebuffer::check-entry entry (clim3-framebuffer::hierarchy entry)
-                                      (clim3-framebuffer:width entry)
-                                      (clim3-framebuffer:height entry)))))
+      ;; Some zones mark something whenever they are asked.
+      (catch 'clim3-framebuffer::changed-meanwhile
+        (clim3-framebuffer::check-entry entry (clim3-framebuffer::hierarchy entry)
+                                        (clim3-framebuffer:width entry)
+                                        (clim3-framebuffer:height entry))))))
 
 (defun holds-linked (zone)
   "Marking a zone stops at the first one that is listed, so all above it must be, too."

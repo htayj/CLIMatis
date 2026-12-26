@@ -63,14 +63,18 @@
 ;;; any more has lost its node before the children of that node are looked at.
 ;;; So the parent answers for everything above it.
 (defun alive-p (skeleton)
-  (flet ((has-it-p (zone skeleton)
-	   (or (not (has-marks-p zone))
-	       (eq (node zone) skeleton))))
-    (let ((zone (skeleton-zone skeleton))
-	  (parent (skeleton-parent skeleton)))
-      (and (has-it-p zone skeleton)
-	   (or (null parent)
-	       (has-it-p (skeleton-zone parent) parent))))))
+  (flet ((has-it-p (skeleton)
+	   (eq (node (skeleton-zone skeleton)) skeleton)))
+    (let ((parent (skeleton-parent skeleton)))
+      (and (or (not (has-marks-p (skeleton-zone skeleton)))
+	       (has-it-p skeleton))
+	   (cond ((null parent)
+		  t)
+		 ((has-marks-p (skeleton-zone parent))
+		  (has-it-p parent))
+		 (t
+		  ;; Such a zone can not tell.
+		  (alive-p parent)))))))
 
 (defun replaced-p (skeleton)
   (let ((parent (skeleton-parent skeleton)))
@@ -327,9 +331,12 @@
 			 (:constructor make-round ()))
   ;; Pairs of an old node and the new one for the same zone.
   (replacements '())
-  ;; True if something transferred control out of the middle, so that nobody
-  ;; knows what is missing, even if a zone further up has caught that.
-  (interrupted-p nil)
+  ;; The new nodes for zones that had none.
+  (new-nodes '())
+  ;; How many zones are being looked at.  If this is not 0 at the end, then
+  ;; something has transferred control out of the middle, and nobody knows what
+  ;; is missing, even if a zone further up has caught that.
+  (depth 0 :type fixnum)
   (damage '())
   (difference-p nil)
   ;; False if some new node is for a zone whose parent does not hear about its
@@ -353,6 +360,7 @@
     (adopt-children skeleton)
     (note-examined skeleton)
     (cond ((null old)
+	   (push skeleton (round-new-nodes *round*))
 	   (give-node skeleton))
 	  (t
 	   (setf (skeleton-parent old) skeleton)
@@ -448,38 +456,23 @@
        (every #'eq children (skeleton-children skeleton))
        (null (different-aspect skeleton zone))))
 
-;;; The node that was to contain CHILDREN is not made, because something was
-;;; interrupted, and nothing else leads to those that are new.
-(defun give-up-children (children)
-  (unless (null *round*)
-    (setf (round-interrupted-p *round*) t)
-    (mapc #'take-nodes children)))
-
-;;; Look at every visible child of ZONE.  OLD is the node before, or NIL.  It is
-;;; kept if nothing is different.  SAME-PLACE-P says whether its place is.
 (defun build-node (zone old same-place-p
 		   hmin vmin hmax vmax placed-p thin-p area)
   (let ((children '())
-	(finished-p nil)
 	(kind (clim3-paint:zone-kind zone)))
-    (unwind-protect
-	 (flet ((build (child hmin vmin hmax vmax)
-		  (push (build-child child kind hmin vmin hmax vmax placed-p)
-			children)))
-	   (declare (dynamic-extent #'build))
-	   (map-over-visible-children #'build zone hmin vmin hmax vmax)
-	   (setf children (nreverse children))
-	   (multiple-value-prog1
-	       (cond ((and same-place-p
-			   (same-node-p old zone children thin-p area))
-		      (note-examined old)
-		      old)
-		     (t
-		      (note-new-node
-		       (make-node zone children placed-p thin-p area) old)))
-	     (setf finished-p t)))
-      (unless finished-p
-	(give-up-children children)))))
+    (flet ((build (child hmin vmin hmax vmax)
+	     (push (build-child child kind hmin vmin hmax vmax placed-p)
+		   children)))
+      (declare (dynamic-extent #'build))
+      (map-over-visible-children #'build zone hmin vmin hmax vmax))
+    (setf children (nreverse children))
+    (cond ((and same-place-p
+		(same-node-p old zone children thin-p area))
+	   (note-examined old)
+	   old)
+	  (t
+	   (note-new-node (make-node zone children placed-p thin-p area)
+			  old)))))
 
 ;;; Return a list of the arguments for BUILD-CHILD for those of CHILDREN that
 ;;; are visible in the zone of SKELETON, and as a second value true if other
@@ -609,12 +602,15 @@
 		      (eq (skeleton-thin-p old) thin-p)
 		      (equal (skeleton-area old) area)))
 	 (listed-children (start-building zone placed-p)))
-    (going-on-with (listed-children)
-      (or (and kept-p
-	       (keep-node old zone listed-children
-			  hmin vmin hmax vmax placed-p))
-	  (build-node zone old same-place-p
-		      hmin vmin hmax vmax placed-p thin-p area)))))
+    (incf (round-depth *round*))
+    (multiple-value-prog1
+	(going-on-with (listed-children)
+	  (or (and kept-p
+		   (keep-node old zone listed-children
+			      hmin vmin hmax vmax placed-p))
+	      (build-node zone old same-place-p
+			  hmin vmin hmax vmax placed-p thin-p area)))
+      (decf (round-depth *round*)))))
 
 ;;; The parameters HMIN, VMIN, HMAX, and VMAX are in the coordinate
 ;;; system of ZONE, and they are inside ZONE.  This function is called in
@@ -641,9 +637,12 @@
 ;;; can be below the new ones.
 (defun give-up-round (round skeleton)
   (take-nodes skeleton)
-  (loop for (old . new) in (round-replacements round)
-	do (take-nodes old)
-	   (take-nodes new)))
+  (loop for (old) in (round-replacements round)
+	do (take-nodes old))
+  (loop for new in (round-new-nodes round)
+	for zone = (skeleton-zone new)
+	do (when (and (has-marks-p zone) (eq (node zone) new))
+	     (setf (node zone) nil))))
 
 ;;; Something above SKELETON was replaced.  Unless SKELETON is still on display,
 ;;; or was replaced itself, so that FINISH-ROUND takes care of its children,
@@ -767,10 +766,19 @@
 (defun check-node (skeleton zone hmin vmin hmax vmax)
   (flet ((complain (zone aspect)
 	   (complain 'clim3-ext:change-not-noted :zone zone :aspect aspect)))
+    ;; Whatever has been asked until now can have changed something.
+    (when (changed-p *checked-zone*)
+      (throw 'changed-meanwhile nil))
     (let ((aspect (different-aspect skeleton zone))
 	  (children (skeleton-children skeleton)))
-      (unless (null aspect)
-	(complain zone aspect))
+      (cond ((null aspect)
+	     nil)
+	    ((skeleton-asked-p skeleton)
+	     (complain zone aspect))
+	    (t
+	     ;; Not even a zone that changes something when it is asked has
+	     ;; a reason to be different.
+	     (error 'clim3-ext:change-not-noted :zone zone :aspect aspect)))
       (map-over-visible-children
        (lambda (child hmin vmin hmax vmax)
 	 (cond ((or (null children)
@@ -889,11 +897,14 @@
 				  :test #'eq)))
 	     (complain "The zone ~s is not reached for asking."
 		       (skeleton-zone new-child)))
-	   (check-asked-nodes child new-child))
+	   (check-asked-nodes child new-child)))
+
+;;; Signal an error if a node that is not on display would be asked.
+(defun check-asked-children (skeleton)
   (dolist (child (skeleton-asked-children skeleton))
     (unless (member child (skeleton-children skeleton) :test #'eq)
-      (complain "The zone ~s is asked and not visible."
-		(skeleton-zone child)))))
+      (error "The zone ~s is asked and not visible." (skeleton-zone child)))
+    (check-asked-children child)))
 
 (defun damaged-p (hpos vpos region)
   (loop for (hstart vstart hend vend) in region
