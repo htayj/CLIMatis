@@ -3011,3 +3011,11 @@
   (lambda (skeleton zone)
     (let ((aspect (call-original skeleton zone)))
       (if (eq aspect :kind) nil aspect))))
+
+(define-planted-defect marks.another-class-is-only-marked
+    (:suite :clim3.properties.marks
+     :method (update-instance-for-different-class :after (t clim3-ext:update-mixin)))
+  (lambda (previous current &key &allow-other-keys)
+    (declare (ignore previous))
+    (clim3-zone::mark-changed current)
+    (clim3-zone::mark-parent current clim3-zone::+new-zone+)))

@@ -2636,16 +2636,20 @@
 
 (define-regression marks.zones-that-begin-or-cease-to-paint-are-shown.begins
   marks.zones-that-begin-or-cease-to-paint-are-shown
-  ((:class 2 wrap-with-a-look)))
+  (((:class 2 wrap-with-a-look))))
 
 (define-regression marks.zones-that-begin-or-cease-to-paint-are-shown.ceases
   marks.zones-that-begin-or-cease-to-paint-are-shown
-  ((:class 2 wrap-with-a-look) (:update) (:class 2 clim3:wrap)))
+  (((:class 2 wrap-with-a-look)) ((:class 2 clim3:wrap))))
 
 (define-regression marks.zones-that-begin-or-cease-to-paint-are-shown.its-class-gets-a-method
   marks.zones-that-begin-or-cease-to-paint-are-shown
-  ((:class 2 wrap-with-late-methods) (:update) (:method :paint t)))
+  (((:class 2 wrap-with-late-methods)) ((:methods :paint))))
 
 (define-regression marks.zones-that-begin-or-cease-to-paint-are-shown.its-class-gets-both-methods
   marks.zones-that-begin-or-cease-to-paint-are-shown
-  ((:class 0 wrap-with-late-methods) (:update) (:method :appearance t) (:method :paint t)))
+  (((:class 0 wrap-with-late-methods)) ((:methods :paint :appearance))))
+
+(define-regression marks.zones-that-begin-or-cease-to-paint-are-shown.unknown-before-and-after
+  marks.zones-that-begin-or-cease-to-paint-are-shown
+  (((:class 3 wrap-of-unknown-look)) ((:class 3 wrap-with-late-methods) (:methods :paint))))

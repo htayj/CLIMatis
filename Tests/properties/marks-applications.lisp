@@ -1088,32 +1088,33 @@ method combination or an application adds."
                       nil)))
 
 (defun set-late-method (kind present-p)
-  (let* ((method (getf *late-methods* kind))
-         (function (ecase kind
-                     (:paint #'clim3-ext:paint)
-                     (:appearance #'clim3-ext:appearance))))
+  (let ((method (getf *late-methods* kind))
+        (function (ecase kind
+                    (:paint #'clim3-ext:paint)
+                    (:appearance #'clim3-ext:appearance))))
     (if present-p
         (unless (sb-mop:method-generic-function method)
           (add-method function method))
         (when (sb-mop:method-generic-function method)
           (remove-method function method)))))
 
-(defun forget-late-methods ()
-  (set-late-method :paint nil)
-  (set-late-method :appearance nil))
+(defun set-late-methods (&rest kinds)
+  (dolist (kind '(:paint :appearance))
+    (set-late-method kind (member kind kinds))))
 
-(forget-late-methods)
+(set-late-methods)
 
 (define-generator gen-kind-operation () #'consp
   (frequency (5 (tuple :class (gen-integer-in 0 3)
                        (gen-member 'clim3:wrap 'wrap-with-a-look 'wrap-of-unknown-look
                                    'wrap-with-late-methods)))
-             (3 (tuple :method (gen-member :paint :appearance) (gen-boolean)))
-             (1 (tuple :color (gen-integer-in 0 5)))
-             (3 (tuple :update))))
+             ;; Each of these makes the zones of the class another kind of zone.
+             (3 (gen-member '(:methods) '(:methods :paint) '(:methods :paint :appearance)))
+             (1 (tuple :color (gen-integer-in 0 5)))))
 
 (defproperty marks.zones-that-begin-or-cease-to-paint-are-shown
-    ((operations (list (gen-kind-operation) :max-length 12)))
+    ((updates (list (list (gen-kind-operation) :min-length 1 :max-length 2)
+                    :min-length 1 :max-length 10)))
     (:suite :clim3.properties.marks)
   (let* ((color (clim3:opaque clim3:+black+))
          (inner (clim3:wrap (clim3:bboard* (clim3:brick 5 5 color))))
@@ -1125,15 +1126,15 @@ method combination or an application adds."
          (call-with-marks-window
           (clim3:wrap (clim3:hbox* (clim3:brick 30 20 outer) (clim3:brick 20 20 empty) beside))
           (lambda (entry)
-            (loop for (kind first second) in (append operations '((:update)))
-                  do (ecase kind
-                       (:class (change-class (aref zones first) second))
-                       (:method (set-late-method first second))
-                       (:color (setf (clim3:color color) (aref *zone-colors* first)))
-                       (:update
-                        (clim3-framebuffer:update-entry entry)
-                        (holds-complete entry))))))
-      (forget-late-methods))))
+            (dolist (operations updates)
+              (loop for (kind first second) in operations
+                    do (ecase kind
+                         (:class (change-class (aref zones first) second))
+                         (:methods (set-late-methods first second))
+                         (:color (setf (clim3:color color) (aref *zone-colors* first)))))
+              (clim3-framebuffer:update-entry entry)
+              (holds-complete entry))))
+      (set-late-methods))))
 
 (define-reviewed-program :text-style-of-the-theme
   (values (clim3:hbox* (clim3:hsnug (clim3-gadgets:text-field :value "Hello" :columns 6))

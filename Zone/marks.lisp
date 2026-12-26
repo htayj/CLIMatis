@@ -218,5 +218,5 @@
 (defmethod update-instance-for-different-class :after
     (previous (current clim3-ext:update-mixin) &key)
   (declare (ignore previous))
-  (mark-changed current)
+  (clim3-ext:note-changed current)
   (mark-parent current +new-zone+))
