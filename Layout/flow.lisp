@@ -42,27 +42,28 @@
       (natural-size-within child width)
     (values (min width child-width) child-height)))
 
-;;; Return a list of the rows when ZONE is WIDTH pixels wide.  A row is a
-;;; list of its height and its children.
+;;; Return a list of the rows when ZONE is WIDTH units wide.  A row is a
+;;; list of its height and entries of the form (CHILD WIDTH HEIGHT).
 (defun flow-rows (zone width)
-  (let ((rows '()) (row '()) (row-width 0) (row-height 0))
+  (let ((hspacing (hspacing zone))
+	(rows '()) (row '()) (row-width 0) (row-height 0))
     (flet ((finish-row ()
 	     (unless (null row)
-	       (push (cons row-height (reverse row)) rows))
+	       (push (cons row-height (nreverse row)) rows))
 	     (setf row '() row-width 0 row-height 0)))
       (loop for child in (clim3:children zone)
 	    do (multiple-value-bind (child-width child-height)
 		   (flow-child-size child width)
 		 (when (and (not (null row))
-			    (> (+ row-width (hspacing zone) child-width) width))
+			    (> (+ row-width hspacing child-width) width))
 		   (finish-row))
 		 (incf row-width (if (null row)
 				     child-width
-				     (+ (hspacing zone) child-width)))
+				     (+ hspacing child-width)))
 		 (setf row-height (max row-height child-height))
-		 (push child row)))
+		 (push (list child child-width child-height) row)))
       (finish-row))
-    (reverse rows)))
+    (nreverse rows)))
 
 (defmethod clim3-ext:compute-vsprawl-for-width ((zone clim3:flow) width)
   (let* ((rows (flow-rows zone width))
@@ -71,22 +72,22 @@
     (clim3-sprawl:sprawl height height nil)))
 
 (defmethod clim3-ext:impose-child-layouts ((zone clim3:flow))
-  (loop with width = (clim3:width zone)
-	for vpos = 0 then (+ vpos row-height (vspacing zone))
-	for (row-height . children) in (flow-rows zone width)
+  (loop with hspacing = (hspacing zone)
+	with vspacing = (vspacing zone)
+	with align = (align zone)
+	for vpos = 0 then (+ vpos row-height vspacing)
+	for (row-height . entries) in (flow-rows zone (clim3:width zone))
 	do (loop with hpos = 0
-		 for child in children
-		 do (multiple-value-bind (child-width child-height)
-			(flow-child-size child width)
-		      (setf (clim3-ext:hpos child) hpos)
-		      (setf (clim3-ext:vpos child)
-			    (+ vpos (let ((space (- row-height child-height)))
-				      (ecase (align zone)
-					(:top 0)
-					(:center (floor space 2))
-					(:bottom space)))))
-		      (clim3-ext:impose-size child child-width child-height)
-		      (incf hpos (+ child-width (hspacing zone)))))))
+		 for (child child-width child-height) in entries
+		 do (setf (clim3-ext:hpos child) hpos)
+		    (setf (clim3-ext:vpos child)
+			  (+ vpos (let ((space (- row-height child-height)))
+				    (ecase align
+				      (:top 0)
+				      (:center (floor space 2))
+				      (:bottom space)))))
+		    (clim3-ext:impose-size child child-width child-height)
+		    (incf hpos (+ child-width hspacing)))))
 
 ;;; ALIGN is one of :TOP, :CENTER, and :BOTTOM.  It is the place of a child
 ;;; that is not as high as its row.
