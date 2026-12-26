@@ -2988,6 +2988,9 @@
 (define-regression marks.reviewed-programs-show-what-is-new.method-that-says-the-same-at-first
   marks.reviewed-programs-show-what-is-new :method-that-says-the-same-at-first)
 
+(define-regression marks.reviewed-programs-show-what-is-new.position-that-is-the-same-at-first
+  marks.reviewed-programs-show-what-is-new :position-that-is-the-same-at-first)
+
 (define-regression marks.reviewed-programs-show-what-is-new.internal-function
   marks.reviewed-programs-show-what-is-new :internal-function)
 
@@ -3308,3 +3311,43 @@
 (define-regression transformation.paths-move-with-their-points.on-the-line-that-closes-a-curve
   transformation.paths-move-with-their-points
   ((:curve 0 0 0 2 45 45)) ((:scaling -3 -3)) (21 21))
+
+(define-regression marks.methods-defined-again-are-shown.primary
+  marks.methods-defined-again-are-shown t ((:paint () 2)))
+
+(define-regression marks.methods-defined-again-are-shown.before
+  marks.methods-defined-again-are-shown t ((:paint (:before) 2)))
+
+(define-regression marks.methods-defined-again-are-shown.after
+  marks.methods-defined-again-are-shown t ((:paint (:after) 2)))
+
+(define-regression marks.methods-defined-again-are-shown.around
+  marks.methods-defined-again-are-shown t ((:paint (:around) 2)))
+
+(define-regression marks.methods-defined-again-are-shown.taken-away
+  marks.methods-defined-again-are-shown t ((:paint (:before) 2) (:no-paint (:before))))
+
+(define-regression marks.methods-defined-again-are-shown.thickness
+  marks.methods-defined-again-are-shown t ((:thickness 4)))
+
+(define-regression marks.methods-defined-again-are-shown.without-marks
+  marks.methods-defined-again-are-shown nil ((:paint () 2) (:thickness 4)))
+
+(define-regression ports.definitions-of-another-thread-are-shown.before
+  ports.definitions-of-another-thread-are-shown (:before) 2)
+
+(define-regression marks.zones-that-begin-or-cease-to-paint-are-shown.begins-and-never-had-marks
+  marks.zones-that-begin-or-cease-to-paint-are-shown
+  (((:class 3 bare-root)) ((:class 3 bare-root-with-a-look))))
+
+(define-regression damage.equals-a-complete-repaint.press-on-a-heading-of-a-menu
+  damage.equals-a-complete-repaint
+  (:hbox 0 nil (:hbox 0 nil (:command-menu 2 nil))) ((:point 20 0) (:press)) 30 40 1)
+
+(define-regression damage.equals-a-complete-repaint.press-on-an-option-pane
+  damage.equals-a-complete-repaint
+  (:option-pane 2 nil) ((:point 10 10) (:press)) 60 40 1)
+
+(define-regression damage.equals-a-complete-repaint.space-for-an-option-pane
+  damage.equals-a-complete-repaint
+  (:option-pane 2 nil) ((:focus) (:insert "a b")) 60 40 1)

@@ -891,6 +891,23 @@ method combination or an application adds."
                 (change)
                 (set-outside 1))))
 
+;;; The same with a method that has nothing to do with the look of the zone itself.
+
+(defclass gets-a-position-later (clim3:opaque) ())
+(clim3-ext:declare-changes-noted '(gets-a-position-later))
+
+(define-reviewed-program :position-that-is-the-same-at-first
+  (dolist (method (sb-mop:generic-function-methods #'clim3:hpos))
+    (when (member (find-class 'gets-a-position-later) (sb-mop:method-specializers method))
+      (remove-method #'clim3:hpos method)))
+  (values (clim3:brick 20 20 (clim3:wrap (make-instance 'gets-a-position-later
+                                                        :color clim3:+red+)))
+          (list (change)
+                (change (define-now '(defmethod clim3:hpos ((zone gets-a-position-later))
+                                      (+ (call-next-method) (* 5 *outside*)))))
+                (change)
+                (set-outside 1))))
+
 (defclass chooses-its-path (clim3:figure) ())
 (defmethod clim3-graphics::path ((zone chooses-its-path))
   (if (zerop *outside*)
@@ -1161,6 +1178,15 @@ method combination or an application adds."
 (defmethod clim3-ext:paint :before ((zone wrap-of-unknown-look))
   (clim3:paint-opaque clim3:+green+))
 
+;;; Neither of these two has marks, so nothing but the kind tells them apart.
+(defclass bare-root-with-a-look (bare-root) ())
+
+(defmethod clim3-ext:paint :before ((zone bare-root-with-a-look))
+  (clim3:paint-opaque clim3:+yellow+))
+
+(defmethod clim3-ext:appearance ((zone bare-root-with-a-look))
+  nil)
+
 (defclass wrap-with-late-methods (clim3:wrap) ())
 
 (defparameter *late-methods*
@@ -1189,7 +1215,8 @@ method combination or an application adds."
 (define-generator gen-kind-operation () #'consp
   (frequency (5 (tuple :class (gen-integer-in 0 3)
                        (gen-member 'clim3:wrap 'wrap-with-a-look 'wrap-of-unknown-look
-                                   'wrap-with-late-methods 'bare-root)))
+                                   'wrap-with-late-methods 'bare-root
+                                   'bare-root-with-a-look)))
              ;; Each of these makes the zones of the class another kind of zone.
              (3 (gen-member '(:methods) '(:methods :paint) '(:methods :paint :appearance)))
              (1 (tuple :color (gen-integer-in 0 5)))))
@@ -1213,7 +1240,7 @@ method combination or an application adds."
                     do (ecase kind
                          (:class
                           ;; A zone of the class BARE-ROOT can not be empty.
-                          (unless (and (eq second 'bare-root) (= first 2))
+                          (unless (and (subtypep second 'bare-root) (= first 2))
                             (change-class (aref zones first) second)))
                          (:methods (set-late-methods first second))
                          (:color (setf (clim3:color color) (aref *zone-colors* first)))))
@@ -1222,6 +1249,158 @@ method combination or an application adds."
               (holds-nodes entry)
               (holds-complete entry))))
       (set-late-methods))))
+
+;;; Whoever develops an application defines methods again while the window is open. The
+;;; appearance of the zones says the same as before.
+
+(defclass wrap-in-development (clim3:wrap) ())
+
+(defmethod clim3-ext:appearance ((zone wrap-in-development))
+  nil)
+
+(defclass ink-in-development (clim3:color) ())
+
+(defclass line-style-in-development (clim3:line-style) ())
+
+(defparameter *methods-in-development* (make-hash-table :test #'equal))
+
+(defun call-with-development (function)
+  (unwind-protect (funcall function)
+    (loop for (generic-function . method) being the hash-values of *methods-in-development*
+          do (remove-method generic-function method))
+    (clrhash *methods-in-development*)))
+
+(defun remove-method-in-development (key)
+  (let ((entry (gethash key *methods-in-development*)))
+    (unless (null entry)
+      (remove-method (car entry) (cdr entry))
+      (remhash key *methods-in-development*))))
+
+(defun define-in-development (generic-function qualifiers class function)
+  "FUNCTION is called with the argument and with a function that calls the next method."
+  (let ((method (make-instance 'standard-method
+                               :qualifiers qualifiers
+                               :specializers (list (find-class class))
+                               :lambda-list '(object)
+                               :function (lambda (arguments next-methods)
+                                           (funcall function (first arguments)
+                                                    (lambda ()
+                                                      (funcall (sb-mop:method-function
+                                                                (first next-methods))
+                                                               arguments (rest next-methods))))))))
+    ;; This replaces a method with the same specializers, as DEFMETHOD does.
+    (add-method generic-function method)
+    (setf (gethash (list generic-function qualifiers class) *methods-in-development*)
+          (cons generic-function method))))
+
+(define-generator gen-development-step () #'consp
+  (frequency (6 (tuple :paint (gen-member '() '(:before) '(:after) '(:around)) (gen-integer-in 0 5)))
+             (3 (tuple :no-paint (gen-member '() '(:before) '(:after) '(:around))))
+             (2 (tuple :red (gen-member 0 1/2 1)))
+             (2 (tuple :thickness (gen-member 1 2 4)))
+             (1 (tuple :nothing))))
+
+(defun develop (kind argument color)
+  (ecase kind
+    (:paint
+     (define-in-development #'clim3-ext:paint argument 'wrap-in-development
+       (lambda (zone call-next)
+         (declare (ignore zone))
+         (when (equal argument '(:around))
+           (funcall call-next))
+         (clim3:with-area (0 0 9 (+ 3 color))
+           (clim3:paint-opaque (aref *zone-colors* color))))))
+    (:no-paint
+     (remove-method-in-development (list #'clim3-ext:paint argument 'wrap-in-development)))
+    (:red
+     (define-in-development #'clim3:red '() 'ink-in-development (constantly argument)))
+    (:thickness
+     (define-in-development #'clim3:thickness '() 'line-style-in-development
+       (constantly argument)))
+    (:nothing
+     nil)))
+
+(defun class-and-subclasses (class)
+  (unless (sb-mop:class-finalized-p class)
+    (sb-mop:finalize-inheritance class))
+  (remove-duplicates
+   (cons class (loop for subclass in (sb-mop:class-direct-subclasses class)
+                     append (class-and-subclasses subclass)))))
+
+(defun look-watched-p (name)
+  (let ((watched-p nil))
+    (sb-mop:map-dependents (fdefinition name)
+                           (lambda (dependent)
+                             (when (typep dependent 'clim3-paint::look-watcher)
+                               (setf watched-p t))))
+    watched-p))
+
+(5am:def-test marks.definitions-for-inks-and-line-styles-are-noticed
+    (:suite :clim3.properties.marks)
+  (let ((names (remove-duplicates
+                (loop for class in (append (class-and-subclasses (find-class 'clim3:ink))
+                                           (class-and-subclasses (find-class 'clim3:line-style)))
+                      append (mapcar #'first (overridable-places class)))
+                :test #'equal)))
+    ;; Something is wrong with the reading if it does not find these.
+    (5am:is (subsetp '(clim3:red clim3:opacity clim3:pixels clim3:thickness) names))
+    ;; This one says whether a zone has to be asked, and not what it looks like.
+    (5am:is (null (remove-if #'look-watched-p (remove 'clim3-ext:object-noted-p names))))))
+
+(defproperty marks.methods-defined-again-are-shown
+    ((marks-believed-p (gen-boolean))
+     (steps (list (gen-development-step) :min-length 1 :max-length 10)))
+    (:suite :clim3.properties.marks)
+  (let ((clim3-framebuffer::*marks-believed-p* marks-believed-p)
+        (zone (make-instance 'wrap-in-development
+                             :children (clim3:bboard* (color-tile 1 5 5))))
+        (ink (make-instance 'ink-in-development :red 1/4 :green 1/2 :blue 1/2))
+        (line-style (make-instance 'line-style-in-development
+                                   :thickness 1 :dashes '() :dash-phase 0
+                                   :joint :miter :cap :butt)))
+    (call-with-development
+     (lambda ()
+       (call-with-marks-window
+        (clim3:wrap (clim3:vbox* (clim3:brick 30 20 zone)
+                                 (clim3:brick 12 6 (clim3:opaque ink))
+                                 (clim3:brick 30 10 (clim3:line 2 5 28 5
+                                                                :line-style line-style))))
+        (lambda (entry)
+          (loop for (kind argument color) in steps
+                do (develop kind argument color)
+                   (clim3-framebuffer:update-entry entry)
+                   (holds-complete entry))))))))
+
+;;; No event arrives, so the event loop has to look at the windows by itself.
+(defproperty ports.definitions-of-another-thread-are-shown
+    ((qualifiers (gen-member '() '(:before) '(:after) '(:around)))
+     (color (gen-integer-in 0 5)))
+    (:suite :clim3.properties.ports :cost :window)
+  (let* ((zone (make-instance 'wrap-in-development))
+         (port (make-instance 'test-port))
+         (window (clim3:window (clim3:wrap zone)))
+         (thread nil))
+    (call-with-development
+     (lambda ()
+       (let ((clim3:*port* port))
+         (clim3:connect window port))
+       (let ((entry (clim3-framebuffer:find-zone-entry port window)))
+         (set-test-entry-size entry 12 12)
+         (flet ((shows-p (ink)
+                  (let ((pixels (clim3-framebuffer:pixel-array entry)))
+                    (and (= 144 (array-total-size pixels))
+                         (= (logand #xffffff (aref pixels 1 1))
+                            (logand #xffffff (clim3:ink-argb ink)))))))
+           (unwind-protect
+                (progn
+                  (setf thread (bt:make-thread (lambda () (clim3:event-loop port))))
+                  (holds (wait-until (lambda () (shows-p clim3:+white+)) 5))
+                  (develop :paint qualifiers color)
+                  (holds (wait-until (lambda () (shows-p (aref *zone-colors* color))) 3)))
+             (clim3:call-in-event-loop port (lambda () (clim3:destroy-port port)))
+             (if (null thread)
+                 (clim3:destroy-port port)
+                 (bt:join-thread thread)))))))))
 
 (define-reviewed-program :text-style-of-the-theme
   (values (clim3:hbox* (clim3:hsnug (clim3-gadgets:text-field :value "Hello" :columns 6))
