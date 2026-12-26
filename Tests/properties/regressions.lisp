@@ -2364,6 +2364,9 @@
 (define-regression limits.ordinary-windows-paint-nothing-again.buttons
   limits.ordinary-windows-paint-nothing-again :buttons t 20)
 
+(define-regression marks.a-mark-in-another-window-paints-nothing-again.three-times
+  marks.a-mark-in-another-window-paints-nothing-again 3)
+
 (define-regression marks.the-way-of-updating-changes.interrupted
   marks.the-way-of-updating-changes (:scroll :scroll :scroll :interrupt :scroll :caret :caret) 28)
 
