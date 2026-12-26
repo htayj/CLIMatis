@@ -73,12 +73,17 @@
 	  (setf (gethash class *kinds*) (cons precedence-list kind))
 	  kind))))
 
+(defun forget-kinds ()
+  (clrhash *kinds*))
+
+(pushnew 'forget-kinds clim3-zone::*forgetting-functions*)
+
 (defclass method-watcher () ())
 
 (defmethod sb-mop:update-dependent
     (generic-function (dependent method-watcher) &rest arguments)
   (declare (ignore generic-function arguments))
-  (clrhash *kinds*))
+  (forget-kinds))
 
 (defvar *method-watcher*
   (let ((watcher (make-instance 'method-watcher)))

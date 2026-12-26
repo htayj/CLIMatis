@@ -77,9 +77,12 @@ the new function and may call the original with CALL-ORIGINAL."
                 (add-method generic-function original))))))))
 
 (defun call-with-planted-defect (name function)
+  ;; What the code has found out about classes with the defect is wrong without it.
   (let ((restore (install-planted-defect (find-planted-defect name))))
+    (clim3-zone::forget-everything-about-classes)
     (unwind-protect (funcall function)
-      (funcall restore))))
+      (funcall restore)
+      (clim3-zone::forget-everything-about-classes))))
 
 (defmacro with-planted-defect ((name) &body body)
   `(call-with-planted-defect ',name (lambda () ,@body)))

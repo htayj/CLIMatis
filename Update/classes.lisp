@@ -200,8 +200,13 @@
 		       collect (sb-mop:generic-function-methods function))))
     (unless (and (= (length methods) (length *known-methods*))
 		 (every #'eq methods *known-methods*))
-      (clrhash *infos*)
+      (forget-infos)
       (setf *known-methods* methods))))
+
+(defun forget-infos ()
+  (clrhash *infos*))
+
+(pushnew 'forget-infos clim3-zone::*forgetting-functions*)
 
 (defun find-info (class zone)
   (let ((info (gethash class *infos*)))

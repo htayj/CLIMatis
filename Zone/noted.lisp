@@ -99,6 +99,14 @@
   (incf *definition-count*)
   (setf *known-answers* (make-hash-table :test #'eq)))
 
+;;; Several systems remember what they have found out about a class until a
+;;; definition changes.  Each has a function here that forgets all of it, for
+;;; whoever modifies the code in a way that nobody is told about.
+(defvar *forgetting-functions* '(forget-answers))
+
+(defun forget-everything-about-classes ()
+  (mapc #'funcall *forgetting-functions*))
+
 (defclass definition-watcher () ())
 
 (defmethod sb-mop:update-dependent

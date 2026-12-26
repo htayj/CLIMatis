@@ -454,12 +454,17 @@
 		(cons precedence-list together-p))
 	  together-p))))
 
+(defun forget-joint-glyphs ()
+  (clrhash *joint-glyphs*))
+
+(pushnew 'forget-joint-glyphs clim3-zone::*forgetting-functions*)
+
 (defclass mask-watcher () ())
 
 (defmethod sb-mop:update-dependent
     (generic-function (dependent mask-watcher) &rest arguments)
   (declare (ignore generic-function arguments))
-  (clrhash *joint-glyphs*))
+  (forget-joint-glyphs))
 
 (defvar *mask-watcher*
   (let ((watcher (make-instance 'mask-watcher)))
