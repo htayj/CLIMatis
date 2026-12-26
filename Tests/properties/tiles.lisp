@@ -39,8 +39,8 @@ corner at HPOS, VPOS."
          (tiled (painting (40 40) (paint-with-every-function (clim3:tile pixels)))))
     (dotimes (row 40)
       (dotimes (column 40)
-        (let* ((coverage (/ (- 255 (ldb (byte 8 0) (aref black row column))) 255))
-               (ink (clim3:argb-ink (tile-pixel pixels column row))))
+        (let ((coverage (/ (- 255 (ldb (byte 8 0) (aref black row column))) 255))
+              (ink (clim3:argb-ink (tile-pixel pixels column row))))
           (holds (close-pixels-p
                   (aref tiled row column)
                   (reference-blend #xffffff (clim3:color ink)

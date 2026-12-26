@@ -174,7 +174,8 @@
 	(line-start-p t)
 	;; The character before INDEX, or NIL if it is a space or not a character.
 	(previous nil)
-	(metrics nil) (style-ascent 0) (style-depth 0))
+	(metrics nil) (style-ascent 0) (style-depth 0)
+	(buffer (make-array 64 :element-type 'character :fill-pointer 0)))
     (declare (fixnum count index pen origin left right ascent depth
 		     style-ascent style-depth))
     (labels ((begin-word (position)
@@ -254,8 +255,8 @@
 					      (schar string i))
 					  return i)
 				  end))
-			(word (clim3-fonts:word-metrics
-			       metrics (subseq string start next))))
+			(word (clim3-fonts:word-metrics-between
+			       metrics string start next buffer)))
 		   (declare (fixnum next))
 		   (add-word word (cond (lead)
 					(after-space-p
@@ -855,7 +856,7 @@
 		   (multiple-value-bind (item-top item-bottom)
 		       (clim3-fonts:text-ink-rows
 			(clim3-fonts:font-metrics clim3:*port* (style item))
-			(coerce (chars item) '(simple-array character (*))))
+			(chars item))
 		     (setf top (min top item-top)
 			   bottom (max bottom item-bottom)))))
 	(setf (words-ink-top words) top

@@ -77,11 +77,11 @@
 
 (defun perform-windows-operation (application operation entries)
   "ENTRIES is a hash table with the last entry of every window."
-  (let* ((port clim3:*port*)
-         (asking-p (find-if (lambda (context)
-                              (typep (clim3:input-context-type context)
-                                     'clim3:integer-type))
-                            clim3-ext:*input-context*)))
+  (let ((port clim3:*port*)
+        (asking-p (find-if (lambda (context)
+                             (typep (clim3:input-context-type context)
+                                    'clim3:integer-type))
+                           clim3-ext:*input-context*)))
     (destructuring-bind (kind &optional a b) operation
       (classify (list kind (min 3 (length *model-windows*))))
       (flet ((selected ()
@@ -205,8 +205,8 @@
     ((titles (list (gen-window-title)))
      (resizes (list (gen-integer-in 1 80) :max-length 5)))
     (:suite :clim3.properties.windows)
-  (let* ((port (make-instance 'test-port))
-         (window (clim3:window (make-instance 'watched-zone))))
+  (let ((port (make-instance 'test-port))
+        (window (clim3:window (make-instance 'watched-zone))))
     (clim3:connect window port)
     (let ((entry (clim3-framebuffer:find-zone-entry port window))
           (expected 0)
@@ -232,8 +232,8 @@
 (defproperty windows.come-back-if-the-application-refuses
     ((refused-p (gen-boolean)) (title (gen-window-title)))
     (:suite :clim3.properties.windows)
-  (let* ((port (make-instance 'test-port))
-         (window (clim3:window (make-instance 'watched-zone) :title title)))
+  (let ((port (make-instance 'test-port))
+        (window (clim3:window (make-instance 'watched-zone) :title title)))
     (clim3:connect window port)
     (let ((entry (clim3-framebuffer:find-zone-entry port window)))
       (clim3-framebuffer:destroy-zone-entry port entry)

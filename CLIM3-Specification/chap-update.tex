@@ -143,7 +143,8 @@ If the zone is the one from before, then what this macro returns is only
 something that takes its place.  Client code can give it to the function that
 makes the zone around it, give it to \code{keyed}, and set its depth or its
 position (using \code{(setf clim3-ext:hpos)} and
-\code{(setf clim3-ext:vpos)}), but not call any other function with it.
+\code{(setf clim3-ext:vpos)}, even in a newly created container), but
+not call any other function with it.
 
 \code{body} can also return a zone that the client keeps, for instance a
 transcript to which it adds text.  That zone is never merged with another one if

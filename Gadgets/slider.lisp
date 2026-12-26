@@ -117,10 +117,13 @@
     (error "The value ~s of a slider is not a number between ~s and ~s."
 	   value (min-value slider) (max-value slider))))
 
+;;; A theme can have a bar that shows the value, also when it stays where
+;;; it is.
 (defmethod (setf value) :before (new-value (slider slider))
   (check-slider-value slider new-value)
   (unless (eql new-value (value slider))
-    (clim3-zone::mark-changed (track slider))))
+    (clim3-zone::mark-changed (track slider))
+    (clim3-zone::mark-changed (clim3:children (track slider)))))
 
 ;;; If the client sets the value while the user is dragging, then that is
 ;;; the value from before the drag from now on.  A client that only repeats

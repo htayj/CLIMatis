@@ -89,10 +89,19 @@
 ;;; necessary.
 (defgeneric clim3-ext:note-changed (zone))
 
-;;; Have the next update look at ZONE.  This is for changes that the
-;;; appearance of ZONE tells, so that nothing is painted when it is the same.
+;;; Return false if a port can not find out whether ZONE looks the same as
+;;; before.  The system CLIM3-PAINT knows.
+(defgeneric look-known-p (zone)
+  (:method (zone)
+    (declare (ignore zone))
+    t))
+
+;;; Have the next update look at ZONE.  Nothing is painted when its
+;;; appearance is the same, unless that does not tell.
 (defun mark-changed (zone)
-  (mark zone +new-zone+))
+  (if (look-known-p zone)
+      (mark zone +new-zone+)
+      (clim3-ext:note-changed zone)))
 
 (defmethod clim3-ext:note-changed ((zone clim3-ext:update-mixin))
   (incf (revision zone))
@@ -207,5 +216,5 @@
 (defmethod update-instance-for-different-class :after
     (previous (current clim3-ext:update-mixin) &key)
   (declare (ignore previous))
-  (mark current +new-zone+)
+  (mark-changed current)
   (mark-parent current +new-zone+))

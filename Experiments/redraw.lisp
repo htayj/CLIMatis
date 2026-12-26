@@ -70,8 +70,8 @@
 ;;;
 ;;; Redrawing a box
 
-;;; the current region of the box, and the region argument are 
-;;; both in the coordinate system of the parent box. 
+;;; the current region of the box, and the region argument are
+;;; both in the coordinate system of the parent box.
 ;;; x and y are the absolute coordinates of the upper-left corner
 ;;; of the parent box.
 (defgeneric redraw-box (box region x y))
@@ -108,22 +108,22 @@
 
 ;;; Compute the region to be redrawn by boxes underneath this one.
 ;;; arguments:
-;;;   box 
+;;;   box
 ;;;      a box that might influence the region to redraw
-;;;   region-to-redraw 
-;;;      a region above this box that needs to be redrawn 
+;;;   region-to-redraw
+;;;      a region above this box that needs to be redrawn
 ;;;      taking into account only boxes above this one
 ;;;   visible-region-after
 ;;;      a region that is visible after the redraw
 ;;;   visible-translucent-covering-region-after
-;;;      a region that, after the redraw, is visible, contains some 
-;;;      boxes above this one, and that might be translucent. 
+;;;      a region that, after the redraw, is visible, contains some
+;;;      boxes above this one, and that might be translucent.
 ;;;      if a new box needs to be drawn, the boxes underneath it
 ;;;      do not have to be redrawn if it is outside this region.
 ;;;      It can just be drawn on top of the ones underneath.  If, however,
-;;;      it is inside this region, some box above it might be 
+;;;      it is inside this region, some box above it might be
 ;;;      influenced by drawing this one, so the area needs to be "cleared"
-;;;      and redrawn by boxes underneath. 
+;;;      and redrawn by boxes underneath.
 ;;;
 ;;; this function returns xxx values:
 ;;;   - the new region to redraw
@@ -138,6 +138,7 @@
 				region-to-redraw
 				visible-region-after
 				visible-translucent-covering-region-after)
+  ;; mallet:suppress missing-else -- the last VALUES is meant to be the else
   (if (or (null (previous-region box))
 	  (null (current-region box))
 	  (not (clim:region-equal (previous-region box)
@@ -186,19 +187,19 @@
 	    (clim:region-difference
 	     visible-translucent-covering-region-after
 	     current-region))))
-	    
+
 (defmethod compute-new-regions ((box complex-box)
 				region-to-redraw
 				visible-region-after
 				visible-translucent-covering-region-after)
-  
+
   (cond ((or (null (previous-region box))
 	     (null (current-region box))
 	     (not (clim:region-equal (previous-region box)
 				     (current-region box)))
 	     (damaged-p box))
 	 ;; A lot of changes have occured.  Treat this box
-	 ;; as if it were a moved primitive box. 
+	 ;; as if it were a moved primitive box.
 	 (let ((previous-region (or (previous-region box) clim:+nowhere+))
 	       (current-region (or (current-region box) clim:+nowhere+)))
 	   (values (clim:region-union
@@ -269,9 +270,9 @@
 		      sub-visible-translucent-covering-region-after)))))))
 
 (defun redraw (box)
-  (let* ((region-to-redraw (compute-new-regions
-			    box
-			    clim:+nowhere+
-			    clim:+everywhere+
-			    clim:+everywhere+)))
+  (let ((region-to-redraw (compute-new-regions
+			   box
+			   clim:+nowhere+
+			   clim:+everywhere+
+			   clim:+everywhere+)))
     (redraw-box box region-to-redraw 0 0)))

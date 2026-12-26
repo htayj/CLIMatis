@@ -206,9 +206,9 @@
      (height (gen-integer-in 1 4)))
     (:suite :clim3.properties.color)
   "Shrinking an image of blocks of equal pixels gives one pixel for each block."
-  (let* ((small (random-image width height))
-         (large (make-array (list (* factor height) (* factor width))
-                            :element-type '(unsigned-byte 32))))
+  (let ((small (random-image width height))
+        (large (make-array (list (* factor height) (* factor width))
+                           :element-type '(unsigned-byte 32))))
     (dotimes (i (array-total-size small))
       (when (zerop (ldb (byte 8 24) (row-major-aref small i)))
         (setf (row-major-aref small i) 0)))

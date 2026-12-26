@@ -128,8 +128,8 @@
                           &key underlined wrong end-selected-p limit
                             (color (clim3:make-color 0 0 0)))
   (lambda ()
-    (let* ((positions (clim3:text-positions clim3:*port* *text-style* string))
-           (theme clim3-gadgets:*theme*))
+    (let ((positions (clim3:text-positions clim3:*port* *text-style* string))
+          (theme clim3-gadgets:*theme*))
       (flet ((x (column)
                (let ((x (- (+ 2 (aref positions column)) offset)))
                  (if limit (min x limit) x)))
@@ -917,10 +917,10 @@ COLUMN, and return it."
      (editor-p (gen-boolean))
      (index (gen-natural)))
     (:suite :clim3.properties.fields)
-  (let* ((control (if editor-p
-                      (clim3-gadgets:text-editor :value text :rows 2)
-                      (clim3-gadgets:text-field :value text)))
-         (index (mod index (1+ (length text)))))
+  (let ((control (if editor-p
+                     (clim3-gadgets:text-editor :value text :rows 2)
+                     (clim3-gadgets:text-field :value text)))
+        (index (mod index (1+ (length text)))))
     (with-window (entry (clim3:scaled factor control) 700 200)
       (let* ((zone (clim3-gadgets::find-line control 0))
              (positions (clim3-ext:with-scale-of (zone)

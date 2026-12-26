@@ -11,6 +11,7 @@
   ((:file "packages")
    (:file "framebuffer-port")
    (:file "region")
+   (:file "array")
    (:file "paint")
    (:file "damage")
    (:file "cover")

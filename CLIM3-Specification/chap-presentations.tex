@@ -189,7 +189,8 @@ is no pointed zone.
 \Defclass {presentation}
 
 A subclass of \code{visit}.\mfigPresentationAction{}  A presentation is
-sensitive when a translator applies.  Its methods on \code{handle-event}
+sensitive when a translator applies to a gesture that a press can make.
+Its methods on \code{handle-event}
 and \code{clim3-ext:accepts-press-p} use translators only when it is the
 pointed zone.  Supply methods on \code{highlight} and \code{unhighlight}
 for a concrete zone.  \seesec{sec-gadgets-highlighting}
@@ -445,7 +446,9 @@ Run the event loop until a member of the type satisfying the optional
 predicate is supplied.  Return the object and its label.  Outer requests
 remain active.  A supplied default, even \code{nil}, is accepted by
 \code{eql} even outside the type.  With no prompt string, use ``Choose''
-followed by the type description and, if given, the default in brackets.
+followed by the type description and, if given, the default in brackets
+(shown with its own type from \code{ptype-of} if it is outside
+\code{type}).
 The standard key processor handles Return for non-command requests.
 
 \section{Translators}
@@ -682,6 +685,9 @@ primary method does nothing.  An after method updates the panes below.
 
 A zone that shows what \code{pointer-documentation} returns as a line of text,
 and that is kept up to date.  It can be in any window of the port.
+Instantiating the class with \code{make-instance} initializes and
+registers the pane like the function below, accepting the initarg
+\code{:default} (defaulting to \code{""}).
 
 \Defun {pointer-documentation-pane} {\key (default "")}
 

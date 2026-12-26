@@ -2,7 +2,7 @@
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
-;;; Color.  
+;;; Color.
 ;;;
 ;;; The values of the fields are real numbers between 0 and 1.
 
@@ -34,7 +34,7 @@
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
-;;; Database of named colors. 
+;;; Database of named colors.
 ;;;
 ;;; We keep a database of commonly-used colors.  Case, spaces, and
 ;;; hyphens in names are not significant.

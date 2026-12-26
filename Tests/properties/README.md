@@ -94,6 +94,7 @@ processor.
 | `damage`   | only the pixels that can have changed are painted, and they equal those of a complete repaint |
 | `cover`    | what a solid color hides is not painted, and the pixels equal those of painting everything |
 | `runs`     | what a font remembers about a string equals its glyphs one after the other, a part of a text is painted like the whole, and opacities are applied like the formula says |
+| `measuring` | texts, words, and characters are as wide, and glyphs have the edges, that the plain way gives, also with kerning; methods of other ports are called; font files are found by name and stay open only for their own font |
 | `limits`   | how much work a change may cause, whatever else is in the window        |
 | `marks`    | a window for which only the marked zones are looked at shows what a complete update shows |
 | `sdl`      | real windows: the pixels SDL draws, resizing, input order, no leaks    |
@@ -105,6 +106,10 @@ The cost `:window` is for properties that open windows. It gives them few trials
 because opening a window takes elapsed time and the time cap only counts CPU time.
 The time that the kernel spends for a thread does not count either, because it depends on how
 much memory the machine has left.
+
+When more than 1 GB is in use before a property begins, everything that nothing needs any more
+is collected first, and a line `PROPERTY-COLLECTION` says how much was in use before and after.
+If the second number grows from line to line, something is kept.
 
 Tests of text with characters that FreeFont lacks are inside `with-test-fonts`, from
 `test-fonts.lisp`. It replaces the fonts of the machine by two that the tests write.

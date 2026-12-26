@@ -45,8 +45,8 @@
 (defun shuffle-tiles (tiles)
   (loop with previous-gap = nil
 	repeat 400
-	do (let* ((gap (position 0 tiles))
-		  (candidates (remove previous-gap (movable-indices tiles))))
+	do (let ((gap (position 0 tiles))
+		 (candidates (remove previous-gap (movable-indices tiles))))
 	     (move-into-gap tiles (elt candidates (random (length candidates))))
 	     (setf previous-gap gap)))
   (when (solved-p tiles)

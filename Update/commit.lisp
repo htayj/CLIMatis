@@ -39,11 +39,13 @@
 
 ;;; What a zone looks like does not depend on which function it calls, but
 ;;; it can depend on whether there is one.  Only a class that has been
-;;; declared can say something else, because the others are asked.
+;;; declared can say something else, because the others are asked, and one
+;;; that can not answer.
 (defun same-look-p (new-value old-value zone)
   (or (equal new-value old-value)
       (and (functionp new-value)
 	   (functionp old-value)
+	   (clim3-zone::look-known-p zone)
 	   (not (eq (declared-zone-class-p (class-of zone)) t)))))
 
 (defun copy-slots (old new)
@@ -56,16 +58,20 @@
 	       (unless (same-look-p new-value old-value old)
 		 (clim3-ext:note-changed old))))))
 
-;;; What the user is busy with does not change its look or its size, but it
-;;; calls the functions and the commands of now.
+;;; What the user is busy with does not change its size, but it calls the
+;;; functions and the commands of now.  A gadget can show whether it has one,
+;;; and whether its command is available.
 (defun copy-functions (old new)
   (loop with info = (zone-info old)
 	for location across (info-locations info)
 	for role across (info-roles info)
 	for value = (slot-at new location)
+	for old-value = (slot-at old location)
 	do (when (or (functionp value) (eq role :invisible))
-	     (unless (or (eq role :invisible)
-			 (same-look-p value (slot-at old location) old))
+	     (unless (or (and (eq role :invisible)
+			      (functionp value)
+			      (functionp old-value))
+			 (same-look-p value old-value old))
 	       (clim3-ext:note-changed old))
 	     (setf (slot-at old location) value))))
 

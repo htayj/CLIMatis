@@ -388,7 +388,7 @@
 	      (cos phi))))))
 
 (defun handle-point-pair (p0 p1 tr tl theta phi)
-  (values 
+  (values
    (+ p0
       (/ (* (exp (* #c(0.0 1.0) theta))
 	    (- p1 p0)
@@ -444,7 +444,7 @@
     (check-syntax path)
     ;; replace each sequence of type `p & p' by a corner point
     (setf path (remove-concatenates path))
-    ;; replace the end points if path is not a cycle    
+    ;; replace the end points if path is not a cycle
     (unless (eq (car (last path)) *cycle*)
       (setf (car path) (make-instance 'left-endpoint :point (car path)))
       (setf (car (last path)) (make-instance 'right-endpoint :point (car (last path)))))

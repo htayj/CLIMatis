@@ -1,13 +1,13 @@
 (cl:in-package #:clim3-layout)
 
-;;;; An abstract scrollbar is a zone that has two aspects to it.  
-;;;; 
+;;;; An abstract scrollbar is a zone that has two aspects to it.
+;;;;
 ;;;; The first aspect is that it OBSERVES another zone, called the
 ;;;; SCROLLER.  The scroller is not a child of the scrollbar zone, but
 ;;;; the scrollbar zone contains a reference to the scroller.  The
 ;;;; scrollbar zone observes the relative position and size of the
 ;;;; single child of the scroller, called the SCROLLEE.
-;;;; 
+;;;;
 ;;;; The second aspect has to do with how the relative position and
 ;;;; size of the SCROLLEE is reflected in the scrollbar zone itself.
 ;;;; More about this aspect below.
@@ -20,8 +20,8 @@
 ;;;; the other way around.
 ;;;;
 ;;;; As far as the fixed dimension is concerned, the scrollbar zone
-;;;; always imposes a position of 0 and its own size on its child. 
-;;;; 
+;;;; always imposes a position of 0 and its own size on its child.
+;;;;
 ;;;; In the variable dimension, the scrollbar zone imposes a size and
 ;;;; position that depends on the analogous position of the scroller.
 
@@ -111,7 +111,7 @@
 (defclass clim3:vscrollbar (clim3:scrollbar)
   ())
 
-;;; The default method.  It can be overridden. 
+;;; The default method.  It can be overridden.
 (defmethod clim3-ext:impose-child-layouts ((zone clim3:vscrollbar))
   (impose-bar-layout zone :vertical))
 
@@ -123,7 +123,7 @@
 (defclass clim3:hscrollbar (clim3:scrollbar)
   ())
 
-;;; The default method.  It can be overridden. 
+;;; The default method.  It can be overridden.
 (defmethod clim3-ext:impose-child-layouts ((zone clim3:hscrollbar))
   (impose-bar-layout zone :horizontal))
 

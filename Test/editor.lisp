@@ -55,7 +55,7 @@
 	(incf (cdr cursor)))))
 
 (defun cursor-backward (view)
-  (with-accessors ((buffer buffer) (cursor cursor)) view
+  (with-accessors ((cursor cursor)) view
     (if (beginning-of-line-p view)
 	(if (first-line-p view)
 	    (editor-error "At the beginning of the buffer.")
@@ -142,12 +142,12 @@
   ((%view :initarg :view :reader view)
    (%command-table :initarg :command-table :reader command-table)
    (%numeric-args :initform nil :accessor numeric-args)
-   (%keystrokes-so-far :initform '() :accessor keystrokes-so-far))) 
+   (%keystrokes-so-far :initform '() :accessor keystrokes-so-far)))
 
 (defun reset-keystroke-processor (keystroke-processor)
   (setf (numeric-args keystroke-processor) nil)
   (setf (keystrokes-so-far keystroke-processor) '()))
-  
+
 
 (defun abort-and-reset (keystroke-processor)
   (editor-error "Quit.")
@@ -183,7 +183,7 @@
 	  (cond  ((null entries)
 		  (if (and (null (cdr keystrokes-so-far))
 			   (null (cdr keystroke)))
-		      ;; We have a single character.  
+		      ;; We have a single character.
 		      (progn (reset-keystroke-processor keystroke-processor)
 			     (insert-object view (car keystroke)))
 		      (progn (editor-error "No command for keystokes.")
@@ -198,7 +198,7 @@
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
-;;; GUI		       
+;;; GUI
 
 (defun string-to-words-and-spaces (string start)
   (if (= start (length string))
@@ -247,10 +247,10 @@
       (clim3:make-color 0.0 0.0 0.0))
      (clim3:hframe* 0 0 nil))
     (clim3:opaque (clim3:make-color 0.8 0.8 0.8)))))
-   
+
 (defun minibuffer-zone (height)
   (clim3:vframe*
-   height height height 
+   height height height
    (clim3:pile*
     ;; This one should really be a scroller.
     (clim3:bboard*
@@ -295,7 +295,7 @@
      width width width
      (clim3:vframe*
       height height height
-      (clim3:pile* 
+      (clim3:pile*
        (clim3-input:key
 	(clim3:standard-key-decoder
 	 (setf *fun*
@@ -312,7 +312,7 @@
   (let ((port (clim3:make-port :default))
 	(root (editor-zones width height)))
     (clim3:connect root port)
-    (catch 'end 
+    (catch 'end
       (clim3:event-loop port))
     (clim3:disconnect root port)))
 

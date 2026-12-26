@@ -52,7 +52,11 @@
             pkgs.sway
             pkgs.util-linux
             pkgs.wtype
-          ];
+          ]
+          # There is no release for other systems.
+          ++ pkgs.lib.optional (pkgs.stdenv.hostPlatform.system == "x86_64-linux") (
+            pkgs.callPackage ./nix/mallet.nix { }
+          );
           LANG = "C.UTF-8";
           CLIM3_DEVSHELL = "1";
           CLIM3_SDL3_LIBRARY = "${pkgs.sdl3}/lib/libSDL3.so.0";

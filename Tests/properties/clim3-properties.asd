@@ -84,6 +84,7 @@
    (:file "damage")
    (:file "covers")
    (:file "runs")
+   (:file "measuring")
    (:file "limits")
    (:file "marks")
    (:file "marks-applications")

@@ -5,7 +5,7 @@
 ;;; Class INPUT.
 ;;;
 ;;; An input zone is very elastic.  Client code will stick the input
-;;; zone in a compound zone on top of some more rigid zones. 
+;;; zone in a compound zone on top of some more rigid zones.
 
 (defclass clim3:input (clim3:standard-zone
 		 clim3-ext:atomic-mixin)

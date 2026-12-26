@@ -36,11 +36,14 @@
 	      return pathname)
       (multiple-value-bind (names late-p)
 	  (ask-fontconfig (list *list-program* "--format" "%{file}\\n") patient-p)
-	(values (loop for name in names
-		      when (and (string= (file-namestring filename)
-					 (file-namestring name))
-				(probe-file name))
-			return (pathname name))
+	(values (loop with end = (concatenate 'string
+					      "/" (file-namestring filename))
+		      for name in names
+		      for pathname = (if (uiop:string-suffix-p name end)
+					 (uiop:parse-native-namestring name)
+					 nil)
+		      when (and (not (null pathname)) (probe-file pathname))
+			return pathname)
 		late-p))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -330,8 +333,8 @@
   (pixel-size 0)
   ;; True if it waits as long as it takes to find a character.
   (patient-p nil)
-  ;; The glyphs of the characters with the smallest codes, or 0 where the
-  ;; glyph is not known yet.  Several threads can use a font.
+  ;; The entries of the characters with the smallest codes, or 0 where the
+  ;; entry is not known yet.  Several threads can use a font.
   (common (make-array #x300 :initial-element 0)
    :type (simple-vector #x300))
   (others (make-hash-table :test #'eq :synchronized t))
@@ -393,12 +396,12 @@
   (typep glyph 'clim3-truetype:foreign-glyph-instance))
 
 ;;; Return the glyph with the index INDEX of OTHER-FONT for use on a line with
-;;; FONT.
-(defun foreign-glyph (font other-font index)
+;;; FONT.  OUTLINE is its outline, or NIL if that has to be read.
+(defun foreign-glyph (font other-font index outline)
   (let* ((known (known-characters font))
 	 (extent (or (known-extent known)
 		     (setf (known-extent known) (relative-extent font))))
-	 (outline (clim3-outline:glyph-outline other-font index)))
+	 (outline (or outline (clim3-outline:glyph-outline other-font index))))
     (if (null outline)
 	nil
 	(clim3-truetype:instantiate-foreign-glyph
@@ -420,28 +423,66 @@
   (or (if (or (has-character-p font char)
 	      (not (search-character-p char)))
 	  (own-glyph font char)
-	  (let* ((known (known-characters font))
-		 (found (search-glyph (known-generic known) (known-face known)
-				      char (known-patient-p known))))
-	    (if (null found)
-		nil
-		(foreign-glyph font (first found) (second found)))))
+	  (let ((known (known-characters font)))
+	    (multiple-value-bind (found outline)
+		(search-glyph (known-generic known) (known-face known)
+			      char (known-patient-p known))
+	      (if (null found)
+		  nil
+		  (foreign-glyph font (first found) (second found) outline)))))
       (if (sb-unicode:default-ignorable-p char)
 	  (empty-glyph)
 	  (own-glyph font char))))
 
-(defun find-glyph (font char)
+;;; What is needed of a glyph to measure and to paint a text.  The functions on
+;;; glyphs are called once, when it is made.
+(defstruct (glyph-entry (:copier nil) (:conc-name entry-))
+  glyph
+  (advance 0 :type fixnum)
+  ;; The mask, as MASK-OF-DOUBLES returns it, or NIL if it is empty.
+  (mask nil :type (or null (simple-array double-float (* *))))
+  (x-offset 0 :type fixnum)
+  (y-offset 0 :type fixnum)
+  ;; The edges of the ink relative to the origin of the glyph, or 0 if there
+  ;; is none.
+  (left 0 :type fixnum)
+  (right 0 :type fixnum)
+  (top 0 :type fixnum)
+  (bottom 0 :type fixnum))
+
+(defun glyph-entry (glyph advance)
+  (let ((mask (glyph-mask glyph)))
+    (destructuring-bind (left right top bottom)
+	(or (ink-edges glyph) '(0 0 0 0))
+      (make-glyph-entry
+       :glyph glyph
+       :advance advance
+       :mask (if (zerop (array-total-size mask)) nil (mask-of-doubles mask))
+       :x-offset (glyph-x-offset glyph)
+       :y-offset (glyph-y-offset glyph)
+       :left left :right right :top top :bottom bottom))))
+
+(defun character-entry (font char)
+  (let ((glyph (make-glyph font char)))
+    (glyph-entry glyph (advance font glyph char))))
+
+(defun find-entry (font char)
   (let ((known (known-characters font))
 	(code (char-code char)))
     (declare (type known-characters known))
-    (if (< code #x300)
-	(let ((glyph (svref (known-common known) code)))
-	  (if (eql glyph 0)
-	      (setf (svref (known-common known) code) (make-glyph font char))
-	      glyph))
-	(or (gethash char (known-others known))
-	    (setf (gethash char (known-others known))
-		  (make-glyph font char))))))
+    (the glyph-entry
+	 (if (< code #x300)
+	     (let ((entry (svref (known-common known) code)))
+	       (if (eql entry 0)
+		   (setf (svref (known-common known) code)
+			 (character-entry font char))
+		   entry))
+	     (or (gethash char (known-others known))
+		 (setf (gethash char (known-others known))
+		       (character-entry font char)))))))
+
+(defun find-glyph (font char)
+  (entry-glyph (find-entry font char)))
 
 ;;; The distance from the pen position before a character to the pen position
 ;;; after it, when there is no kerning.
@@ -475,6 +516,15 @@
 
 (defmethod own-kerning ((font clim3-truetype:font-instance) glyph1 glyph2)
   (clim3-truetype:kerning font glyph1 glyph2))
+
+;;; Return false if the kerning between all glyphs is 0.
+(defgeneric kerned-p (font))
+
+(defmethod kerned-p ((font camfer:font))
+  t)
+
+(defmethod kerned-p ((font clim3-truetype:font-instance))
+  (clim3-truetype:kerned-p font))
 
 ;;; There is no kerning between glyphs of different fonts, and that of other
 ;;; fonts is not used.
@@ -672,56 +722,76 @@
 ;;; origin as the character that they belong to.  Everything that measures
 ;;; or paints a string does it by calling MAP-OVER-GLYPHS.
 
+;;; Call FUNCTION for each cluster of STRING with the entry of its first
+;;; character, the indices of its start and its end, the horizontal position of
+;;; its origin, and the pen position after it.
+(declaim (inline map-over-clusters))
+(defun map-over-clusters (function font string)
+  (let* ((string (coerce string '(simple-array character (*))))
+	 (length (length string))
+	 (kerned-p (kerned-p font))
+	 (previous nil)
+	 (pen 0)
+	 (start 0))
+    (declare (type fixnum start pen))
+    (loop while (< start length)
+	  do (let* ((next (1+ start))
+		    (end (if (or (= next length)
+				 (< (char-code (schar string next)) #x300))
+			     next
+			     (clim3-characters:next-boundary string start)))
+		    (entry (find-entry font (schar string start)))
+		    (advance (entry-advance entry))
+		    (kerning (if (and kerned-p (not (null previous)))
+				 (glyph-kerning font (entry-glyph previous)
+						(entry-glyph entry))
+				 0))
+		    ;; The pen never moves to the left.
+		    (origin (max (+ pen kerning) (- pen advance))))
+	       (declare (type fixnum next end kerning origin))
+	       (setf pen (+ origin advance)
+		     previous entry)
+	       (funcall function entry start end origin pen)
+	       (setf start end)))))
+
+;;; Return the glyphs of the cluster of STRING from START to END, or NIL if it
+;;; is a character that has nothing to do with others.
+(declaim (inline glyphs-of-cluster))
+(defun glyphs-of-cluster (font string start end)
+  (if (and (= end (1+ start))
+	   (not (clim3-characters:combining-p (char string start))))
+      '()
+      (cluster-glyphs font (coerce (subseq string start end) 'simple-string))))
+
 ;;; Call FUNCTION with each glyph of STRING, the horizontal position of
 ;;; the origin of the glyph, and the pen position after the glyph.
 (defun map-over-glyphs (function font string)
-  (loop with pen = 0
-	with length = (length string)
-	with previous = nil
-	with i = 0
-	while (< i length)
-	do (let* ((char (char string i))
-		  (next (if (or (= (1+ i) length)
-				(< (char-code (char string (1+ i))) #x300))
-			    (1+ i)
-			    (clim3-characters:next-boundary string i)))
-		  (glyph (find-glyph font char))
-		  (advance (advance font glyph char))
-		  (origin (if (null previous)
-			      pen
-			      ;; The pen never moves to the left.
-			      (max (+ pen (glyph-kerning font previous glyph))
-				   (- pen advance)))))
-	     (setf pen (+ origin advance)
-		   previous glyph)
-	     (if (and (= next (1+ i))
-		      (not (clim3-characters:combining-p char)))
-		 (funcall function glyph origin pen)
-		 (dolist (glyph (cluster-glyphs font (coerce (subseq string i next)
-							     'simple-string)))
-		   (funcall function glyph origin pen)))
-	     (setf i next))))
+  (map-over-clusters
+   (lambda (entry start end origin pen)
+     (let ((glyphs (glyphs-of-cluster font string start end)))
+       (if (null glyphs)
+	   (funcall function (entry-glyph entry) origin pen)
+	   (dolist (glyph glyphs)
+	     (funcall function glyph origin pen)))))
+   font string))
 
 ;;; Return a vector with one more element than STRING.  Element I is
 ;;; the pen position after the first I characters.
 (defun text-positions (font string)
-  (let ((positions (make-array (1+ (length string)) :initial-element 0))
-	(i 0))
-    (map-over-glyphs (lambda (glyph origin pen)
-		       (declare (ignore glyph origin))
-		       (setf (aref positions (incf i)) pen))
-		     font string)
+  (let ((positions (make-array (1+ (length string)) :initial-element 0)))
+    (map-over-clusters (lambda (entry start end origin pen)
+			 (declare (ignore entry origin))
+			 (fill positions pen :start (1+ start) :end (1+ end)))
+		       font string)
     positions))
 
 (defun text-prefix-length (font string width)
-  (let ((count 0))
-    (map-over-glyphs (lambda (glyph origin pen)
-		       (declare (ignore glyph origin))
+  (map-over-clusters (lambda (entry start end origin pen)
+		       (declare (ignore entry end origin))
 		       (when (> pen width)
-			 (return-from text-prefix-length count))
-		       (incf count))
+			 (return-from text-prefix-length start)))
 		     font string)
-    count))
+  (length string))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -738,8 +808,8 @@
   (tops #() :type simple-vector)
   ;; The final pen position.
   (width 0)
-  ;; What INK-EXTENTS returned, as a list.
-  (extents '(0 0 0 0)))
+  ;; What TEXT-INK-EXTENTS returns.
+  (left 0) (right 0) (top 0) (bottom 0))
 
 ;;; Return a mask that looks like MASK, the elements of which are double floats
 ;;; between 0 and 1.  Where the strokes of a Camfer glyph overlap, its mask has
@@ -759,24 +829,42 @@
 			(t 0d0))))))))
 
 (defun make-run (font string)
-  (let ((masks '()) (lefts '()) (tops '()) (width 0))
-    (map-over-glyphs
-     (lambda (glyph origin pen)
-       (let ((mask (glyph-mask glyph)))
-	 (unless (zerop (array-total-size mask))
-	   (push (mask-of-doubles mask) masks)
-	   (push (+ origin (glyph-x-offset glyph)) lefts)
-	   (push (glyph-y-offset glyph) tops)))
-       (setf width pen))
-     font string)
-    (flet ((to-vector (list)
-	     (coerce (nreverse list) 'simple-vector)))
-      (make-glyph-run :masks (to-vector masks)
-		      :lefts (to-vector lefts)
-		      :tops (to-vector tops)
+  (let* ((length (length string))
+	 (masks (make-array length))
+	 (lefts (make-array length))
+	 (tops (make-array length))
+	 (count 0) (width 0)
+	 (left most-positive-fixnum) (right most-negative-fixnum)
+	 (top most-positive-fixnum) (bottom most-negative-fixnum))
+    (declare (type fixnum count width left right top bottom))
+    (flet ((include (entry origin)
+	     (declare (type glyph-entry entry) (type fixnum origin))
+	     (unless (null (entry-mask entry))
+	       (setf (svref masks count) (entry-mask entry)
+		     (svref lefts count) (+ origin (entry-x-offset entry))
+		     (svref tops count) (entry-y-offset entry))
+	       (incf count))
+	     (unless (= (entry-left entry) (entry-right entry))
+	       (setf left (min left (+ origin (entry-left entry)))
+		     right (max right (+ origin (entry-right entry)))
+		     top (min top (entry-top entry))
+		     bottom (max bottom (entry-bottom entry)))))
+	   (used (vector)
+	     (if (= count length) vector (subseq vector 0 count))))
+      (map-over-clusters
+       (lambda (entry start end origin pen)
+	 (let ((glyphs (glyphs-of-cluster font string start end)))
+	   (if (null glyphs)
+	       (include entry origin)
+	       (dolist (glyph glyphs)
+		 (include (glyph-entry glyph 0) origin))))
+	 (setf width pen))
+       font string)
+      (when (> left right)
+	(setf left 0 right 0 top 0 bottom 0))
+      (make-glyph-run :masks (used masks) :lefts (used lefts) :tops (used tops)
 		      :width width
-		      :extents (multiple-value-list
-				(ink-extents font string))))))
+		      :left left :right right :top top :bottom bottom))))
 
 ;;; When the strings with a run have more characters than this, all of the runs
 ;;; of the font are forgotten.  A large window shows less than a third of it.
@@ -803,26 +891,8 @@
 ;;; The positions are relative to the initial pen position and to the
 ;;; baseline.  All four are 0 if there are no such pixels.
 (defun text-ink-extents (font string)
-  (values-list (run-extents (glyph-run font string))))
-
-(defun ink-extents (font string)
-  (let ((left nil) (right nil) (top nil) (bottom nil))
-    (map-over-glyphs
-     (lambda (glyph origin pen)
-       (declare (ignore pen))
-       (multiple-value-bind (gleft gright gtop gbottom)
-	   (glyph-ink-bounds glyph)
-	 (unless (= gleft gright)
-	   (let ((x (+ origin (glyph-x-offset glyph)))
-		 (y (glyph-y-offset glyph)))
-	     (setf left (min (+ x gleft) (or left (+ x gleft)))
-		   right (max (+ x gright) (or right (+ x gright)))
-		   top (min (+ y gtop) (or top (+ y gtop)))
-		   bottom (max (+ y gbottom) (or bottom (+ y gbottom))))))))
-     font string)
-    (if (null left)
-	(values 0 0 0 0)
-	(values left right top bottom))))
+  (let ((run (glyph-run font string)))
+    (values (run-left run) (run-right run) (run-top run) (run-bottom run))))
 
 (defgeneric glyphs-string (font))
 

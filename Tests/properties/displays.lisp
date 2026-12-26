@@ -70,8 +70,8 @@
            (clim3:bboard* (make-instance 'clim3-text:text
                                          :style (aref *text-styles* style)
                                          :chars text :color clim3:+black+))))
-    (let* ((zone (zone))
-           (port (make-instance 'test-port :scale first)))
+    (let ((zone (zone))
+          (port (make-instance 'test-port :scale first)))
       (clim3:connect zone port)
       (let ((entry (clim3-framebuffer:find-zone-entry port zone))
             (size (wanted-size (zone) first)))

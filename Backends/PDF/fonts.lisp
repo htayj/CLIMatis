@@ -208,9 +208,9 @@
        (> (+ baseline (clim3-fonts:descent instance) 1) *vstart*)))
 
 (defmethod clim3-ext:paint-text ((port pdf-port) text text-style ink)
-  (let* ((instance (clim3-ext:text-style-font port text-style))
-	 (baseline (+ *vpos* (* clim3-ext:*scale*
-				(clim3:text-style-ascent port text-style)))))
+  (let ((instance (clim3-ext:text-style-font port text-style))
+	(baseline (+ *vpos* (* clim3-ext:*scale*
+			       (clim3:text-style-ascent port text-style)))))
     (cond ((not (typep instance 'clim3-truetype:font-instance))
 	   ;; The glyphs only exist as masks.
 	   (call-next-method))

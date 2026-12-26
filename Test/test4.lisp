@@ -9,8 +9,12 @@
       100 100
       (clim3:pile*
        (clim3:visit
-	(lambda (zone) (setf (clim3:color red-zone) red))
-	(lambda (zone) (setf (clim3:color red-zone) blue)))
+	(lambda (zone)
+	  (declare (ignore zone))
+	  (setf (clim3:color red-zone) red))
+	(lambda (zone)
+	  (declare (ignore zone))
+	  (setf (clim3:color red-zone) blue)))
        red-zone))
      (clim3:brick
       70 100

@@ -400,8 +400,22 @@ trial was classified under."
                                    (describe-condition condition))))))
              (values :failed failure classes))))))
 
+(defparameter *memory-between-properties* (expt 2 30))
+
+;;; The windows of the tests can reach a generation that is seldom collected, though
+;;; nothing needs them any more, and hundreds of them are there at the same time.  An
+;;; application has few windows.  What is really kept survives this collection, too, so
+;;; the last number tells about it.
+(defun collect-old-windows ()
+  (let ((before (sb-kernel:dynamic-usage)))
+    (when (> before *memory-between-properties*)
+      (sb-ext:gc :full t)
+      (format t "~&PROPERTY-COLLECTION ~D MB, then ~D MB~%"
+              (ash before -20) (ash (sb-kernel:dynamic-usage) -20)))))
+
 (defun check-property (name &key (seed (default-seed)) (budget (default-budget)))
   "Run the trials of a property up to the first failure and return an OUTCOME."
+  (collect-old-windows)
   (let* ((property (find-property name))
          (budget (find-budget budget))
          (generator (funcall (property-make-generator property)))

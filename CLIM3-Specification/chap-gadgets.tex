@@ -915,7 +915,7 @@ submenu for which \code{(funcall test default value)} is true.
 
 \Defclass {clim3-gadgets:menu-bar}
 
-\Defun {clim3-gadgets:menu-bar} {command-table}
+\Defun {clim3-gadgets:menu-bar} {command-table \key (enabled-p t)}
 
 Return a zone that shows the outermost items of the menu of
 \code{command-table} from left to right (including direct action items
@@ -925,13 +925,15 @@ or typing the left or the right arrow opens the menu of that one.  The action
 that is chosen is supplied as an object of the presentation type
 \code{command}.  An action that can not be supplied gives an entry that is not
 enabled, and the entry shows the value of \code{action-keystrokes}.
+When \code{enabled-p} is false, the bar is dimmed once as a whole, and
+its headings and actions do not react.
 
 A menu bar can have the focus.  Then the arrow keys select a heading
 (skipping direct items and dividers), and Return, Space, or Down
 (Right for a vertical command menu) opens its menu.
 
 \Defun {clim3-gadgets:command-menu} {command-table \key \newline
-  (orientation :vertical)}
+  (orientation :vertical) (enabled-p t)}
 
 Like \code{menu-bar}, but with a choice of the orientation.  When it is
 \code{:vertical}, submenus are opened to the right.

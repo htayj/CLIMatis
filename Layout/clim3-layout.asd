@@ -1,8 +1,8 @@
 (in-package #:common-lisp-user)
 
-(asdf:defsystem :clim3-layout
-  :depends-on (:climatis-packages :2-3-tree :clim3-sprawl :clim3-zone
-	       :clim3-port :clim3-input :clim3-update)
+(asdf:defsystem "clim3-layout"
+  :depends-on ("climatis-packages" "2-3-tree" "clim3-sprawl" "clim3-zone"
+	       "clim3-port" "clim3-input" "clim3-update")
   :components
   ((:file "layout-packages" :depends-on ())
    (:file "layout" :depends-on ("layout-packages"))

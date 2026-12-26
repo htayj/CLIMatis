@@ -82,7 +82,7 @@
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
-;;; Class VBOX. 
+;;; Class VBOX.
 
 (defclass clim3:vbox
     (clim3:standard-zone
@@ -101,7 +101,7 @@
 	    (clim3-sprawl:sprawl 0 0 nil)
 	    (clim3-sprawl:combine-in-parallel
 	     (mapcar #'clim3:hsprawl (clim3:children zone))))))
-  
+
 (defmethod clim3-ext:compute-vsprawl ((zone clim3:vbox))
   (clim3-ext:map-over-children #'clim3-ext:ensure-vsprawl-valid zone)
   (setf (clim3-ext:vsprawl zone)
@@ -109,7 +109,7 @@
 	    (clim3-sprawl:sprawl 0 0 nil)
 	    (clim3-sprawl:combine-in-series
 	     (mapcar #'clim3:vsprawl (clim3:children zone))))))
-  
+
 (defmethod clim3-ext:compute-vsprawl-for-width ((zone clim3:vbox) width)
   (clim3-sprawl:combine-in-series
    (vsprawls-for-width (clim3:children zone) width)))
@@ -127,7 +127,7 @@
 	  do (setf (clim3-ext:hpos child) 0)
 	     (setf (clim3-ext:vpos child) vpos)
 	     (clim3-ext:impose-size child width height))))
-  
+
 (defun clim3:vbox (children)
   (make-instance 'clim3:vbox :children (coerce-to-list-of-zones children)))
 
@@ -155,7 +155,7 @@
 	    (clim3-sprawl:sprawl 0 0 nil)
 	    (clim3-sprawl:combine-in-series
 	     (mapcar #'clim3:hsprawl (clim3:children zone))))))
-  
+
 (defmethod clim3-ext:compute-vsprawl ((zone clim3:hbox))
   (clim3-ext:map-over-children #'clim3-ext:ensure-vsprawl-valid zone)
   (setf (clim3-ext:vsprawl zone)
@@ -163,7 +163,7 @@
 	    (clim3-sprawl:sprawl 0 0 nil)
 	    (clim3-sprawl:combine-in-parallel
 	     (mapcar #'clim3:vsprawl (clim3:children zone))))))
-  
+
 (defmethod clim3-ext:compute-vsprawl-for-width ((zone clim3:hbox) width)
   (let ((children (clim3:children zone)))
     (clim3-sprawl:combine-in-parallel
@@ -209,7 +209,7 @@
 	    (clim3-sprawl:sprawl 0 0 nil)
 	    (clim3-sprawl:combine-in-parallel
 	     (mapcar #'clim3:hsprawl (clim3:children zone))))))
-  
+
 (defmethod clim3-ext:compute-vsprawl ((zone clim3:pile))
   (clim3-ext:map-over-children #'clim3-ext:ensure-vsprawl-valid zone)
   (setf (clim3-ext:vsprawl zone)
@@ -217,16 +217,16 @@
 	    (clim3-sprawl:sprawl 0 0 nil)
 	    (clim3-sprawl:combine-in-parallel
 	     (mapcar #'clim3:vsprawl (clim3:children zone))))))
-  
+
 (defmethod clim3-ext:compute-vsprawl-for-width ((zone clim3:pile) width)
   (clim3-sprawl:combine-in-parallel
    (vsprawls-for-width (clim3:children zone) width)))
 
 (defmethod clim3-ext:impose-child-layouts ((zone clim3:pile))
   (ensure-child-sprawls-valid zone (clim3:width zone))
-  (let* ((width (clim3:width zone))
-	 (height (clim3:height zone))
-	 (children (clim3:children zone)))
+  (let ((width (clim3:width zone))
+	(height (clim3:height zone))
+	(children (clim3:children zone)))
     (loop for child in children
 	  do (setf (clim3-ext:hpos child) 0)
 	     (setf (clim3-ext:vpos child) 0)
@@ -953,7 +953,7 @@
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
 ;;; Class WRAP
-;;; 
+;;;
 ;;; A wrap zone is a zone that has at most one child.  If it has a
 ;;; child, then it acquires the same sprawls as the child.  If not, it
 ;;; becomes very elastic.

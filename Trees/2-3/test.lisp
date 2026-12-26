@@ -101,4 +101,4 @@
 	       (assert (= (length (cdr mirror)) (2-3-tree:size tree)))
 	       (assert (equal (cdr mirror) (tree-to-list tree)))))))
 
-    
+

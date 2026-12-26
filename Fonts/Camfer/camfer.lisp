@@ -1,6 +1,6 @@
 ;;; FIXME: the bends in the `f', the `t', and the `j' should look the
 ;;; same, but currently the code is duplicated.  Improve by making
-;;; the width and the start of the bend font-wide parameters. 
+;;; the width and the start of the bend font-wide parameters.
 
 (in-package #:camfer)
 
@@ -25,7 +25,7 @@
    ;; to the min-point of the hook
    (%j-hook-extreme :initarg :j-hook-extreme :reader j-hook-extreme)
    ;; The vertical distance beteween the bottom of the j and
-   ;; the point where the hook starts. 
+   ;; the point where the hook starts.
    (%j-hook-start :initarg :j-hook-start :reader j-hook-start)
    (%slash-width :initarg :slash-width :reader slash-width)
    (%bracket-descent :initarg :bracket-descent :reader bracket-descent)
@@ -123,7 +123,7 @@
 ;;;
 ;;;
 ;;;                2
-;;;                |     
+;;;                |
 ;;;             *******
 ;;;          *************
 ;;;         ****   |   ****
@@ -157,8 +157,8 @@
       (list (mf p0 left ++ p1 up ++ p2 right ++ p3 down ++ cycle)
 	    (mf p4 right ++ p7 up ++ p6 left ++ p5 down ++ cycle)))))
 
-;;;       
-;;;       
+;;;
+;;;
 ;;;       |    |
 ;;;       |    |
 ;;;       |    |
@@ -180,7 +180,7 @@
 ;;;       |____|       ****    /
 ;;;                   /    \
 ;;;                  0      1
-;;;       
+;;;
 ;;;       \_______________/
 ;;;               |
 ;;;             width
@@ -245,14 +245,14 @@
 	   (p3 (+ p0 stroke-width)))
       (mf p0 -- p1 -- p2 -- p3 -- cycle))))
 
-;;;      
-;;;      
+;;;
+;;;
 ;;;     1                                         2
 ;;;      *****************************************
 ;;;      *****************************************
 ;;;     0                                         3
-;;;      
-;;;      
+;;;
+;;;
 
 (defun make-horizontal-stroke (font p0 width)
   (with-accessors ((stroke-height stroke-height))
@@ -267,14 +267,14 @@
 ;;; The characters
 
 
-;;;        
-;;;        
-;;;        
-;;;        
-;;;        
-;;;        
-;;;        
-;;;        
+;;;
+;;;
+;;;
+;;;
+;;;
+;;;
+;;;
+;;;
 ;;;               13
 ;;;                |
 ;;;            *********
@@ -332,22 +332,22 @@
     (make-glyph (cons (make-vertical-stroke font #c(0 0) ascent)
 		      (make-o-paths font))
 		#\l #\o)))
-	
-;;;                     
+
+;;;
 ;;;             *******
-;;;          ************* 
+;;;          *************
 ;;;         ****       ****
 ;;;        ****         */ -2
 ;;;        ****        /
-;;;        ****      /  
-;;;        ****  0-*            
-;;;        ****      \  
+;;;        ****      /
+;;;        ****  0-*
+;;;        ****      \
 ;;;        ****        \
 ;;;        ****         *\ -1 \
 ;;;         ****       ****    |
 ;;;          *************     | h
 ;;;             *******       /
-;;;                
+;;;
 (defun make-glyph-lower-case-c (font)
   (with-accessors ((width width)
 		   (lower-case-ascent lower-case-ascent)
@@ -369,10 +369,10 @@
     (make-glyph (cons (make-vertical-stroke font (- width stroke-width) ascent)
 		      (make-o-paths font))
 		#\o #\l)))
-	
-;;;                     
+
+;;;
 ;;;             *******
-;;;          ************* 
+;;;          *************
 ;;;         ****       ****
 ;;;        **** 4     5 ****
 ;;;        ****/       \****
@@ -384,7 +384,7 @@
 ;;;         ****       ****   \        | m
 ;;;          *************     | h     |
 ;;;             *******       /       _|
-;;;                
+;;;
 (defun make-glyph-lower-case-e (font)
   (with-accessors ((width width)
 		   (lower-case-ascent lower-case-ascent)
@@ -408,7 +408,7 @@
 ;;;             w2
 ;;;          ________
 ;;;         |        |
-;;;         
+;;;
 ;;;            w3
 ;;;          _____
 ;;;         |     |
@@ -439,9 +439,9 @@
 ;;;         ****          |
 ;;;         ****          |
 ;;;         ****         _|
-;;;        /    \ 
+;;;        /    \
 ;;;       0     15
-;;;         
+;;;
 
 (defun make-glyph-lower-case-f (font)
   (with-accessors ((ascent ascent)
@@ -478,8 +478,8 @@
 		   down p10 -- p11 -- p12 -- p13 -- p14 -- p15 -- cycle))
 	 #\f #\f)))))
 
-;;;           
-;;;           
+;;;
+;;;
 ;;;                     0    1
 ;;;                     |   /
 ;;;             ******* ****
@@ -500,13 +500,13 @@
 ;;;       5 \     |    ***               | h2
 ;;;          ************                |
 ;;;       4 -**********                 _|
-;;;               | 
+;;;               |
 ;;;               3
 ;;;
 ;;;        |_|
 ;;;         w2
 ;;;
-;;;        |______|   
+;;;        |______|
 ;;;           w1
 
 (defun make-glyph-lower-case-g (font)
@@ -548,7 +548,6 @@
 
 (defun make-glyph-lower-case-i (font)
   (with-accessors ((lower-case-ascent lower-case-ascent)
-		   (stroke-width stroke-width)
 		   (stroke-height stroke-height))
     font
     (make-glyph (list (make-vertical-stroke font #c(0 0) lower-case-ascent)
@@ -557,7 +556,7 @@
 					 (+ lower-case-ascent (* 3/2 stroke-height)))))
 		#\i #\i)))
 
-;;;           
+;;;
 ;;;           **
 ;;;          ****
 ;;;        1  **  2
@@ -577,24 +576,22 @@
 ;;;          ****      |
 ;;;          ****      | h
 ;;;  6  7  8-****-3   _|
-;;;   \  \  **** 
+;;;   \  \  ****
 ;;;    *******
 ;;;    ****
-;;;   /   |   
-;;;  5    4    
+;;;   /   |
+;;;  5    4
 ;;;    |__|
 ;;;     w2
-;;; 
+;;;
 (defun make-glyph-lower-case-j (font)
-  (with-accessors ((ascent ascent)
-		   (descent descent)
+  (with-accessors ((descent descent)
 		   (lower-case-ascent lower-case-ascent)
 		   (stroke-width stroke-width)
 		   (stroke-height stroke-height)
 		   (j-width j-width)
 		   (j-hook-extreme j-hook-extreme)
-		   (j-hook-start j-hook-start)
-		   (width width))
+		   (j-hook-start j-hook-start))
     font
     (flet ((c (x y) (complex x y)))
       (let* ((h (- descent j-hook-start))
@@ -635,7 +632,7 @@
 ;;;            ****       \    /
 ;;;            ****        ****
 ;;;            ****      ****
-;;;            ****    ****   
+;;;            ****    ****
 ;;;            ****3 ****
 ;;;            **********- 6        -
 ;;;            ******9****           |
@@ -726,7 +723,7 @@
 					    (+ lower-case-ascent descent))
 		      (make-o-paths font))
 		#\p #\o)))
-	
+
 (defun make-glyph-lower-case-q (font)
   (with-accessors ((lower-case-ascent lower-case-ascent)
 		   (width width)
@@ -739,11 +736,11 @@
 					    (+ lower-case-ascent descent))
 		      (make-o-paths font))
 		#\o #\q)))
-	
-;;;             
-;;;          
+
+;;;
+;;;
 ;;;                           1
-;;;           ----           /     
+;;;           ----           /
 ;;;          |    |     *****
 ;;;          |    |**********
 ;;;          |  *****        \
@@ -762,8 +759,8 @@
 ;;;          |    |
 ;;;          |    |
 ;;;           ----
-;;;          
-;;;             
+;;;
+;;;
 
 (defun make-glyph-lower-case-r (font)
   (with-accessors ((lower-case-ascent lower-case-ascent)
@@ -782,18 +779,18 @@
 	 (list (make-vertical-stroke font (c 0 0) lower-case-ascent)
 	       (mf p0 up ++ right p1 -- p2 left ++ down p3 -- cycle))
 	 #\i #\r)))))
-	     
-;;;           
-;;;           
-;;;           
+
+;;;
+;;;
+;;;
 ;;;                      6
 ;;;                      |
 ;;;                   *******
 ;;;                ************
 ;;;              *****************- 7
-;;;            ****      |   ****    
+;;;            ****      |   ****
 ;;;           ****       9     *- 8
-;;;        5 -****- 10 
+;;;        5 -****- 10
 ;;;           ****       11
 ;;;            ******    |
 ;;;              ***************
@@ -808,10 +805,10 @@
 ;;;    |_             *******            _|
 ;;;                      |
 ;;;                      13
-;;;           
-;;;           
-;;;           
-;;;           
+;;;
+;;;
+;;;
+;;;
 
 (defun make-glyph-lower-case-s (font)
   (with-accessors ((lower-case-ascent lower-case-ascent)
@@ -860,8 +857,8 @@
 ;;;             ****
 ;;;             ****
 ;;;             ****
-;;;           4 **** 7  
-;;;            \****/  
+;;;           4 **** 7
+;;;            \****/
 ;;;       3 -********** - 8
 ;;;       2 -********** - 9
 ;;;            /****\
@@ -882,14 +879,12 @@
 
 (defun make-glyph-lower-case-t (font)
   (with-accessors ((ascent ascent)
-		   (descent descent)
 		   (lower-case-ascent lower-case-ascent)
 		   (stroke-width stroke-width)
 		   (stroke-height stroke-height)
 		   (j-width j-width)
 		   (j-hook-extreme j-hook-extreme)
-		   (j-hook-start j-hook-start)
-		   (width width))
+		   (j-hook-start j-hook-start))
     font
     (flet ((c (x y) (complex x y)))
       (let* ((w1 (max 1 (round (* ascent 0.1))))
@@ -922,7 +917,7 @@
     font
     (let ((w (round (* 0.9 width))))
       (make-glyph (list (make-vertical-stroke font (- width stroke-width) lower-case-ascent)
-			(paths:path-rotate 
+			(paths:path-rotate
 			 (make-h-m-n-hook font (- w stroke-width) w)
 			 pi
 			 (paths:make-point (* 0.5 width) (* 0.5 lower-case-ascent))))
@@ -931,14 +926,14 @@
 ;;;                 w1
 ;;;            _____________
 ;;;           |             |
-;;;           
+;;;
 ;;;            w3
 ;;;            __
 ;;;           |  |
 ;;;
 ;;;         1 **** 2   4 **** 5
 ;;;           ****       ****
-;;;            ****     **** 
+;;;            ****     ****
 ;;;            ****     ****
 ;;;             ****   ****
 ;;;             ****   ****
@@ -948,7 +943,7 @@
 ;;;               *******
 ;;;                *****
 ;;;              0 ***** 6
-;;;           
+;;;
 ;;;                |___|
 ;;;                  w2
 
@@ -974,7 +969,7 @@
 ;;;                      w1
 ;;;            ______________________
 ;;;           |                      |
-;;;           
+;;;
 ;;;            w3
 ;;;            __
 ;;;           |  |
@@ -991,7 +986,7 @@
 ;;;               ******* *******
 ;;;                *****   *****
 ;;;              a *****m k*****j
-;;;           
+;;;
 ;;;          |_____|___|
 ;;;            w4    w2
 
@@ -1023,19 +1018,19 @@
 			      ph -- ppi -- pj -- pk -- pl -- pm -- cycle))
 		    #\v #\v)))))
 
-;;;               
+;;;
 ;;;                  w1
-;;;            ______________   
+;;;            ______________
 ;;;           |              |
-;;;               
-;;;               
+;;;
+;;;
 ;;;          c****d      f****g
 ;;;            ****      ****
 ;;;             ****    ****
 ;;;              **** e****   _
 ;;;               ********     |
 ;;;                ******      | h1
-;;;               b******h     | 
+;;;               b******h     |
 ;;;               ********    _|
 ;;;              **** k****
 ;;;             ****    ****
@@ -1044,13 +1039,12 @@
 ;;;
 ;;;           |____|      |___|
 ;;;             w2          w3
-;;;               
-;;;               
+;;;
+;;;
 
 (defun make-glyph-lower-case-x (font)
   (with-accessors ((lower-case-ascent lower-case-ascent)
 		   (width width)
-		   (stroke-height stroke-height)
 		   (stroke-width stroke-width))
     font
     (flet ((c (x y) (complex x y)))
@@ -1075,11 +1069,11 @@
 		   pg -- ph -- ppi -- pj -- pk -- pl -- cycle))
 	 #\x #\x)))))
 
-;;;             
+;;;
 ;;;                  w1
-;;;           __________________   
+;;;           __________________
 ;;;          |                  |
-;;;             
+;;;
 ;;;           w2
 ;;;           __
 ;;;          |  |
@@ -1092,17 +1086,17 @@
 ;;;               ****g ****
 ;;;                ********
 ;;;                 ******
-;;;                 d**** 
-;;;                 **** 
+;;;                 d****
+;;;                 ****
 ;;;                ****
 ;;;             c ****j
 ;;;           b******
 ;;;           a****
 ;;;             k
-;;;          |_|   
-;;;           w3  
-;;;             
-;;;          |______|   
+;;;          |_|
+;;;           w3
+;;;
+;;;          |______|
 ;;;             w4
 
 (defun make-glyph-lower-case-y (font)
@@ -1138,26 +1132,26 @@
 ;;;             w1
 ;;;       _______________
 ;;;      |               |
-;;;      
+;;;
 ;;;     e****************f
 ;;;     d**********c*****g
-;;;                 ****   
-;;;                ****   
-;;;               ****   
-;;;              ****   
-;;;             ****   
-;;;            ****   
-;;;           ****   
-;;;          ****   
-;;;         ****   
-;;;        ****h   
+;;;                 ****
+;;;                ****
+;;;               ****
+;;;              ****
+;;;             ****
+;;;            ****
+;;;           ****
+;;;          ****
+;;;         ****
+;;;        ****h
 ;;;      b***************i
 ;;;      a***************j
-;;;      
+;;;
 ;;;       |____|
 ;;;         w2
-;;;      
-;;;      
+;;;
+;;;
 
 (defun make-glyph-lower-case-z (font)
   (with-accessors ((lower-case-ascent lower-case-ascent)
@@ -1182,11 +1176,11 @@
 	 (list (mf pa -- pb -- pc -- pd -- pe -- pf -- pg --
 		   ph -- ppi -- pj -- cycle))
 	 #\z #\z)))))
-	       
+
 ;;;                        w2
 ;;;                        ___
 ;;;                       |   |
-;;;                       be cf 
+;;;                       be cf
 ;;;                       *****
 ;;;                      *******
 ;;;                      *******
@@ -1194,13 +1188,13 @@
 ;;;                     **** ****
 ;;;                    ****   ****
 ;;;                    ****   ****
-;;;                   ****     ****    
-;;;                   ****     ****    
+;;;                   ****     ****
+;;;                   ****     ****
 ;;;                  ****       ****
 ;;;                  ****       ****
-;;;                 ****         ****      
-;;;                 ****         ****      
-;;;                ****           ****      
+;;;                 ****         ****
+;;;                 ****         ****
+;;;                ****           ****
 ;;;                ****           ****           _
 ;;;               **j***************k**           |
 ;;;               *i*****************l*           |
@@ -1215,16 +1209,14 @@
 ;;;          a    d                   h    g
 ;;;           |____________________________|
 ;;;                       w1
-;;;                       
-;;;                       
+;;;
+;;;
 ;;;           |__|
 ;;;            w3
 
 (defun make-glyph-upper-case-a (font)
   (with-accessors ((ascent ascent)
-		   (lower-case-ascent lower-case-ascent)
 		   (upper-case-h-width upper-case-h-width)
-		   (j-hook-start j-hook-start)
 		   (stroke-height stroke-height)
 		   (stroke-width stroke-width))
     font
@@ -1256,8 +1248,8 @@
 	 #\l #\l)))))
 
 
-;;;        
-;;;        
+;;;
+;;;
 ;;;       g              h                  _
 ;;;        ***************                   |
 ;;;        ******************                |
@@ -1275,8 +1267,8 @@
 ;;;              w1
 ;;;        |____________________|
 ;;;                 w2
-;;;        
-;;;        
+;;;
+;;;
 
 (defun make-loop (font pa w1 w2 h)
   (with-accessors ((stroke-height stroke-height)
@@ -1301,7 +1293,7 @@
 ;;;              w2
 ;;;         ______________
 ;;;        |              |
-;;;            
+;;;
 ;;;        **********
 ;;;        ************
 ;;;        ****      ****
@@ -1321,11 +1313,11 @@
 ;;;        ****        ****        |
 ;;;        ***************         |
 ;;;        *************          -
-;;;            
-;;;        
+;;;
+;;;
 ;;;        |________________|
 ;;;               w1
-;;;        
+;;;
 
 
 (defun make-glyph-upper-case-b (font)
@@ -1336,9 +1328,9 @@
 		   (stroke-width stroke-width))
     font
     (flet ((c (x y) (complex x y)))
-      (let* ((w1 (round (* 0.88 upper-case-h-width)))
-	     (w2 (round (* 0.8 upper-case-h-width)))
-	     (h upper-case-h-bar-position))
+      (let ((w1 (round (* 0.88 upper-case-h-width)))
+	    (w2 (round (* 0.8 upper-case-h-width)))
+	    (h upper-case-h-bar-position))
 	(make-glyph
 	 (list (make-vertical-stroke font 0 ascent)
 	       (make-loop font
@@ -1353,19 +1345,19 @@
 			  (+ (- ascent h) stroke-height)))
 	 #\l #\B)))))
 
-;;;         
+;;;
 ;;;                   f
-;;;                *******       
-;;;              ************     
-;;;            ****   e    ****    
-;;;           ****           ***g   
-;;;          ****             ***  
-;;;        ****                **  
+;;;                *******
+;;;              ************
+;;;            ****   e    ****
+;;;           ****           ***g
+;;;          ****             ***
+;;;        ****                **
 ;;;        ****                 *
 ;;;       ****                  h
-;;;       **** 
-;;;       **** 
-;;;       **** 
+;;;       ****
+;;;       ****
+;;;       ****
 ;;;       ****                  c     _
 ;;;        ****                 *      |
 ;;;        ****                **      | h2
@@ -1373,17 +1365,16 @@
 ;;;           ****           ***d      |
 ;;;            ****   b    ****        | h1
 ;;;              ************          |
-;;;                *******            - 
+;;;                *******            -
 ;;;                   a
 ;;;                   |__________|
 ;;;                        w1
-;;;                       
+;;;
 
 (defun make-glyph-upper-case-c (font)
   (with-accessors ((ascent ascent)
 		   (upper-case-o-width upper-case-o-width)
-		   (stroke-height stroke-height)
-		   (stroke-width stroke-width))
+		   (stroke-height stroke-height))
     font
     (flet ((c (x y) (complex x y)))
       (let* ((w1 (if (oddp upper-case-o-width)
@@ -1408,12 +1399,12 @@
 		center)
 	       (mf pa -- pb right ++ pc -- pd ++ left cycle)
 	       (mf pe -- pf right ++ pg -- ph ++ left cycle))
-	       
+
 	 #\l #\C)))))
 
-;;;         
-;;;         
-;;;                   
+;;;
+;;;
+;;;
 ;;;         *************
 ;;;         ***************
 ;;;         ****       *****
@@ -1427,22 +1418,22 @@
 ;;;         ****          ****
 ;;;         ****          ****
 ;;;         ****          ****
-;;;         ****          **** 
 ;;;         ****          ****
-;;;         ****         ****  
-;;;         ****       *****   
-;;;         ***************    
-;;;         *************      
-;;;         |________________|          
+;;;         ****          ****
+;;;         ****         ****
+;;;         ****       *****
+;;;         ***************
+;;;         *************
+;;;         |________________|
 ;;;                w1
-;;;         
+;;;
 
 (defun make-glyph-upper-case-d (font)
   (with-accessors ((ascent ascent)
 		   (stroke-height stroke-height))
     font
     (flet ((c (x y) (complex x y)))
-      (let* ((w1 (round (* 0.71 ascent))))
+      (let ((w1 (round (* 0.71 ascent))))
 	(make-glyph
 	 (list (make-vertical-stroke font 0 ascent)
 	       (make-loop font (c stroke-height 0) (* 0.3 w1) w1 ascent))
@@ -1451,7 +1442,7 @@
 ;;;                   w1
 ;;;          ____________________
 ;;;         |                    |
-;;;         
+;;;
 ;;;         **********************
 ;;;         **********************
 ;;;         ****
@@ -1474,14 +1465,13 @@
 ;;;         ****
 ;;;         *********************
 ;;;         *********************
-;;;         
+;;;
 
 (defun make-glyph-upper-case-e (font)
   (with-accessors ((ascent ascent)
 		   (upper-case-h-width upper-case-h-width)
 		   (upper-case-h-bar-position upper-case-h-bar-position)
-		   (stroke-height stroke-height)
-		   (stroke-width stroke-width))
+		   (stroke-height stroke-height))
     font
     (flet ((c (x y) (complex x y)))
       (let* ((w1 (round (* 0.75 upper-case-h-width)))
@@ -1498,7 +1488,7 @@
 ;;;                   w1
 ;;;          ____________________
 ;;;         |                    |
-;;;         
+;;;
 ;;;         **********************
 ;;;         **********************
 ;;;         ****
@@ -1526,8 +1516,7 @@
   (with-accessors ((ascent ascent)
 		   (upper-case-h-width upper-case-h-width)
 		   (upper-case-h-bar-position upper-case-h-bar-position)
-		   (stroke-height stroke-height)
-		   (stroke-width stroke-width))
+		   (stroke-height stroke-height))
     font
     (flet ((c (x y) (complex x y)))
       (let* ((w1 (round (* 0.75 upper-case-h-width)))
@@ -1541,19 +1530,19 @@
 	 #\l #\E)))))
 
 
-;;;         
+;;;
 ;;;           w2
-;;;        ________ 
+;;;        ________
 ;;;       |        |
-;;;         
-;;;         
+;;;
+;;;
 ;;;                   f
-;;;                *******       
-;;;              ************     
-;;;            ****   e    ****    
-;;;           ****           ***g   
-;;;          ****             ***  
-;;;        ****                **  
+;;;                *******
+;;;              ************
+;;;            ****   e    ****
+;;;           ****           ***g
+;;;          ****             ***
+;;;        ****                **
 ;;;        ****                 *
 ;;;       ****                  h
 ;;;       ****     m            n            _
@@ -1570,7 +1559,7 @@
 ;;;                   a
 ;;;                   |__________|
 ;;;                        w1
-;;;                       
+;;;
 
 (defun make-glyph-upper-case-g (font)
   (with-accessors ((ascent ascent)
@@ -1613,9 +1602,9 @@
 	       (mf pj -- pk -- pl -- pm -- pn -- pd -- cycle))
 	 #\l #\C)))))
 
-;;;         
-;;;         
-;;;         
+;;;
+;;;
+;;;
 ;;;         ****              ****
 ;;;         ****              ****
 ;;;         ****              ****
@@ -1638,7 +1627,7 @@
 ;;;         ****              ****
 ;;;         ****              ****
 ;;;         ****              ****
-;;;         
+;;;
 
 (defun make-glyph-upper-case-h (font)
   (with-accessors ((ascent ascent)
@@ -1648,8 +1637,8 @@
 		   (stroke-width stroke-width))
     font
     (flet ((c (x y) (complex x y)))
-      (let* ((w upper-case-h-width)
-	     (pa (c stroke-width (- upper-case-h-bar-position stroke-height))))
+      (let ((w upper-case-h-width)
+	    (pa (c stroke-width (- upper-case-h-bar-position stroke-height))))
 	(make-glyph
 	 (list (make-vertical-stroke font (c 0 0) ascent)
 	       (make-vertical-stroke font (c (- w stroke-width) 0) ascent)
@@ -1662,15 +1651,15 @@
 		   (stroke-height stroke-height))
     font
     (flet ((c (x y) (complex x y)))
-      (let* ((w (max 1 (round (* ascent 0.1))))
-	     (h (- ascent (* 2 stroke-height))))
+      (let ((w (max 1 (round (* ascent 0.1))))
+	    (h (- ascent (* 2 stroke-height))))
 	(make-glyph
 	 (list (make-horizontal-stroke font (c 0 0) (+ (* 2 w) stroke-width))
 	       (make-horizontal-stroke font (c 0 (- ascent stroke-height))
 				       (+ (* 2 w) stroke-width))
 	       (make-vertical-stroke font (c w stroke-height) h))
 	 #\I #\I)))))
-	     
+
 ;;;
 ;;;
 ;;;            w2
@@ -1678,9 +1667,9 @@
 ;;;           |  |g           h
 ;;;               ************
 ;;;               ************
-;;;              f       e**** 
+;;;              f       e****
 ;;;                       ****
-;;;                       ****       
+;;;                       ****
 ;;;                       ****
 ;;;                       ****
 ;;;                       ****
@@ -1699,7 +1688,7 @@
 ;;;            a      j
 ;;;           |______________|
 ;;;                 w1
-;;;           
+;;;
 
 (defun make-glyph-upper-case-j (font)
   (with-accessors ((ascent ascent)
@@ -1752,10 +1741,10 @@
 ;;;         ****          ****       |
 ;;;         ****           ****     _|
 ;;;                       e    g
-;;;         
+;;;
 ;;;         |__________________|
 ;;;                 w1
-;;;         
+;;;
 
 (defun make-glyph-upper-case-k (font)
   (with-accessors ((ascent ascent)
@@ -1783,17 +1772,15 @@
 
 (defun make-glyph-upper-case-l (font)
   (with-accessors ((ascent ascent)
-		   (upper-case-h-width upper-case-h-width)
-		   (stroke-width stroke-width)
-		   (stroke-height stroke-height))
+		   (upper-case-h-width upper-case-h-width))
     font
     (flet ((c (x y) (complex x y)))
-      (let* ((w (round (* 0.71 upper-case-h-width))))
+      (let ((w (round (* 0.71 upper-case-h-width))))
 	(make-glyph
 	 (list (make-vertical-stroke font (c 0 0) ascent)
 	       (make-horizontal-stroke font (c 0 0) w))
 	 #\l #\L)))))
-	     
+
 
 ;;;
 ;;;                   w1
@@ -1819,8 +1806,8 @@
 ;;;         ****              ****
 ;;;         ****              ****
 ;;;         ****              ****
-;;;         
-;;;         
+;;;
+;;;
 
 (defun make-glyph-upper-case-m (font)
   (with-accessors ((ascent ascent)
@@ -1849,7 +1836,7 @@
 ;;;                   w1
 ;;;          ____________________
 ;;;         |                    |
-;;;        a    b                 
+;;;        a    b
 ;;;         ****              ****
 ;;;         *****             ****
 ;;;         ******            ****
@@ -1872,14 +1859,12 @@
 ;;;                          d    c
 ;;;                           |__|
 ;;;                            w2
-;;;             
+;;;
 
 (defun make-glyph-upper-case-n (font)
   (with-accessors ((ascent ascent)
 		   (upper-case-h-width upper-case-h-width)
-		   (lower-case-ascent lower-case-ascent)
-		   (stroke-width stroke-width)
-		   (stroke-height stroke-height))
+		   (stroke-width stroke-width))
     font
     (flet ((c (x y) (complex x y)))
       (let* ((w1 (round (* 1.0 upper-case-h-width)))
@@ -1894,9 +1879,9 @@
 	       (mf pa -- pb -- pc -- pd -- cycle))
 	 #\l #\l)))))
 
-;;;         
-;;;         
-;;;                  
+;;;
+;;;
+;;;
 ;;;               *******
 ;;;            ************
 ;;;           *****    *****
@@ -1917,29 +1902,29 @@
 ;;;            ************
 ;;;               *******
 ;;;                  a
-;;;         
+;;;
 
 (defun make-glyph-upper-case-o (font)
   (with-accessors ((ascent ascent)
 		   (upper-case-o-width upper-case-o-width))
     font
     (flet ((c (x y) (complex x y)))
-      (let* ((pa (c (* 1/2 upper-case-o-width) 0))
-	     (center (paths:make-point (* 1/2 upper-case-o-width)
-				       (* 1/2 ascent))))
+      (let ((pa (c (* 1/2 upper-case-o-width) 0))
+	    (center (paths:make-point (* 1/2 upper-case-o-width)
+				      (* 1/2 ascent))))
 	(make-glyph
 	 (list (paths:path-rotate
 		(make-loop font pa 0 (* 1/2 upper-case-o-width) ascent)
 		pi
 		center)
 	       (make-loop font pa 0 (* 1/2 upper-case-o-width) ascent))
-	       
+
 	 #\l #\l)))))
 
 ;;;              w1
 ;;;         ______________
 ;;;        |              |
-;;;            
+;;;
 ;;;        **********
 ;;;        ************
 ;;;        ****      ****
@@ -1957,21 +1942,20 @@
 ;;;        ****                    |
 ;;;        ****                    |
 ;;;        ****                   _|
-;;;            
-;;;        
-;;;        
+;;;
+;;;
+;;;
 
 
 (defun make-glyph-upper-case-p (font)
   (with-accessors ((ascent ascent)
 		   (upper-case-h-width upper-case-h-width)
 		   (upper-case-h-bar-position upper-case-h-bar-position)
-		   (stroke-height stroke-height)
-		   (stroke-width stroke-width))
+		   (stroke-height stroke-height))
     font
     (flet ((c (x y) (complex x y)))
-      (let* ((w1 (round (* 0.83 upper-case-h-width)))
-	     (h (* 0.84 upper-case-h-bar-position)))
+      (let ((w1 (round (* 0.83 upper-case-h-width)))
+	    (h (* 0.84 upper-case-h-bar-position)))
 	(make-glyph
 	 (list (make-vertical-stroke font 0 ascent)
 	       (make-loop font
@@ -1981,9 +1965,9 @@
 			  (+ (- ascent h) stroke-height)))
 	 #\l #\P)))))
 
-;;;         
-;;;         
-;;;                  
+;;;
+;;;
+;;;
 ;;;               *******
 ;;;            ************
 ;;;           *****    *****
@@ -1997,8 +1981,8 @@
 ;;;         ****          ****
 ;;;         ****          ****
 ;;;         ****          ****
-;;;         ****      b   ****     
-;;;         ****       *  ****     - 
+;;;         ****      b   ****
+;;;         ****       *  ****     -
 ;;;          ****      ******       |
 ;;;           *****     *****       | h1
 ;;;            ****************     |
@@ -2006,15 +1990,13 @@
 ;;;                  a       ****   | h2
 ;;;         |__________|      **** -
 ;;;              w2          d    c
-;;;         
+;;;
 ;;;         |________________|____|
 ;;;                 w1         w3
 
 (defun make-glyph-upper-case-q (font)
   (with-accessors ((ascent ascent)
-		   (upper-case-o-width upper-case-o-width)
-		   (stroke-width stroke-width)
-		   (stroke-height stroke-height))
+		   (upper-case-o-width upper-case-o-width))
     font
     (flet ((c (x y) (complex x y)))
       (let* ((w1 (* 0.9 upper-case-o-width))
@@ -2040,7 +2022,7 @@
 ;;;              w1
 ;;;         ______________
 ;;;        |              |
-;;;            
+;;;
 ;;;        **********
 ;;;        ************
 ;;;        ****      ****
@@ -2059,10 +2041,10 @@
 ;;;        ****       ****         |
 ;;;        ****        ****       _|
 ;;;                    a  d
-;;;        
+;;;
 ;;;        |____|      |__|
 ;;;          w3         w2
-;;;        
+;;;
 ;;;        |______________|
 ;;;               w4
 ;;;
@@ -2094,13 +2076,13 @@
 	       (mf pa -- pb -- pc -- pd -- cycle))
 	 #\l #\R)))))
 
-;;;               
+;;;
 ;;;                 w2
-;;;           _______________    
+;;;           _______________
 ;;;          |               |
 ;;;                  g             _
 ;;;               *********         | h1
-;;;             *************       | 
+;;;             *************       |
 ;;;           ****   k     **h     -|
 ;;;          ****           **      | h2
 ;;;         f****l           *     -
@@ -2113,16 +2095,15 @@
 ;;;         **            d****n
 ;;;         a**      c     ****
 ;;;          ****************
-;;;             **********      
+;;;             **********
 ;;;                  o
 ;;;         |_________________|
 ;;;                 w1
-;;;               
+;;;
 
 (defun make-glyph-upper-case-s (font)
   (with-accessors ((ascent ascent)
 		   (upper-case-h-width upper-case-h-width)
-		   (upper-case-h-bar-position upper-case-h-bar-position)
 		   (stroke-height stroke-height)
 		   (stroke-width stroke-width))
     font
@@ -2156,11 +2137,11 @@
 		   down pl ++ right pm ++ down pn ++ left po ++ cycle))
 	 #\S #\S)))))
 
-;;;                 
+;;;
 ;;;                         w
-;;;               ____________________  
+;;;               ____________________
 ;;;              |                    |
-;;;                 
+;;;
 ;;;              **********************
 ;;;              **********************
 ;;;                       ****
@@ -2181,9 +2162,9 @@
 ;;;                       ****
 ;;;                       ****
 ;;;                       ****
-;;;                 
-;;;                 
-;;;                 
+;;;
+;;;
+;;;
 
 (defun make-glyph-upper-case-t (font)
   (with-accessors ((ascent ascent)
@@ -2192,19 +2173,19 @@
 		   (stroke-width stroke-width))
     font
     (flet ((c (x y) (complex x y)))
-      (let* ((w (- (* 2 (round (* 0.5 upper-case-h-width)))
-		   (if (oddp stroke-width) 1 0))))
+      (let ((w (- (* 2 (round (* 0.5 upper-case-h-width)))
+		  (if (oddp stroke-width) 1 0))))
 	(make-glyph (list (make-vertical-stroke
 			   font (c (* 1/2 (- w stroke-width)) 0) ascent)
 			  (make-horizontal-stroke
 			   font (c 0 (- ascent stroke-height)) w))
 		    #\T #\T)))))
 
-;;;           
-;;;           
-;;;           
-;;;           
-;;;           
+;;;
+;;;
+;;;
+;;;
+;;;
 ;;;           ****          ****
 ;;;           ****          ****
 ;;;           ****          ****
@@ -2224,11 +2205,11 @@
 ;;;              ************        | h
 ;;;                 *******         -
 ;;;                    a
-;;;           
+;;;
 ;;;           |________________|
 ;;;                   w
-;;;           
-;;;           
+;;;
+;;;
 
 (defun make-glyph-upper-case-u (font)
   (with-accessors ((ascent ascent)
@@ -2268,14 +2249,14 @@
 ;;;              ****               ****
 ;;;               ****             ****
 ;;;               ****             ****
-;;;                ****           **** 
-;;;                ****           ****      
-;;;                 ****         ****      
-;;;                 ****         ****      
+;;;                ****           ****
+;;;                ****           ****
+;;;                 ****         ****
+;;;                 ****         ****
 ;;;                  ****       ****
 ;;;                  ****       ****
-;;;                   ****     ****    
-;;;                   ****     ****    
+;;;                   ****     ****
+;;;                   ****     ****
 ;;;                    ****   ****
 ;;;                    ****   ****
 ;;;                     **** ****
@@ -2283,20 +2264,17 @@
 ;;;                      *******
 ;;;                      *******
 ;;;                       *****
-;;;                       be cf 
+;;;                       be cf
 ;;;
 ;;;                       |___|
 ;;;                        w2
-;;;                       
-;;;                       
-;;;           
+;;;
+;;;
+;;;
 
 (defun make-glyph-upper-case-v (font)
   (with-accessors ((ascent ascent)
-		   (lower-case-ascent lower-case-ascent)
 		   (upper-case-h-width upper-case-h-width)
-		   (j-hook-start j-hook-start)
-		   (stroke-height stroke-height)
 		   (stroke-width stroke-width))
     font
     (flet ((c (x y) (complex x y)))
@@ -2353,17 +2331,15 @@
 ;;;
 ;;;                       |___|
 ;;;                        w2
-;;;                       
-;;;                       
+;;;
+;;;
 ;;; We try to maintain the same slope of all the strokes.
-;;; 
+;;;
 
 (defun make-glyph-upper-case-w (font)
   (with-accessors ((ascent ascent)
-		   (lower-case-ascent lower-case-ascent)
 		   (upper-case-h-width upper-case-h-width)
 		   (upper-case-h-bar-position upper-case-h-bar-position)
-		   (stroke-height stroke-height)
 		   (stroke-width stroke-width))
     font
     (flet ((c (x y) (complex x y)))
@@ -2394,19 +2370,19 @@
 			  (mf pn -- po -- pp -- pq -- cycle))
 		    #\V #\V)))))
 
-;;;               
+;;;
 ;;;                  w1
-;;;            ______________   
+;;;            ______________
 ;;;           |              |
-;;;               
-;;;               
+;;;
+;;;
 ;;;          c****d      f****g
 ;;;            ****      ****
 ;;;             ****    ****
 ;;;              **** e****   _
 ;;;               ********     |
 ;;;                ******      | h1
-;;;               b******h     | 
+;;;               b******h     |
 ;;;               ********    _|
 ;;;              **** k****
 ;;;             ****    ****
@@ -2415,13 +2391,12 @@
 ;;;
 ;;;           |____|      |___|
 ;;;             w2          w3
-;;;               
-;;;               
+;;;
+;;;
 
 (defun make-glyph-upper-case-x (font)
   (with-accessors ((ascent ascent)
 		   (upper-case-h-width upper-case-h-width)
-		   (stroke-height stroke-height)
 		   (stroke-width stroke-width))
     font
     (flet ((c (x y) (complex x y)))
@@ -2451,9 +2426,9 @@
 ;;;                     w1
 ;;;             __________________
 ;;;            |                  |
-;;;              
+;;;
 ;;;             w2
-;;;             __ 
+;;;             __
 ;;;            |  |
 ;;;           b    c          e    f
 ;;;            ****            ****
@@ -2479,7 +2454,6 @@
   (with-accessors ((ascent ascent)
 		   (upper-case-h-width upper-case-h-width)
 		   (upper-case-h-bar-position upper-case-h-bar-position)
-		   (stroke-height stroke-height)
 		   (stroke-width stroke-width))
     font
     (flet ((c (x y) (complex x y)))
@@ -2501,29 +2475,29 @@
 		    #\Y #\Y)))))
 
 
-;;;           
-;;;           
-;;;           
+;;;
+;;;
+;;;
 ;;;                   w1
 ;;;            ___________________
 ;;;           |                   |
-;;;           
+;;;
 ;;;           *********************
 ;;;           ****************b****c
-;;;                           ****    
-;;;                          ****    
-;;;                         ****    
-;;;                        ****    
-;;;                       ****    
-;;;                      ****    
-;;;                     ****    
-;;;                    ****    
-;;;                   ****    
-;;;                  ****    
-;;;                 ****    
-;;;                ****    
-;;;               ****    
-;;;              ****    
+;;;                           ****
+;;;                          ****
+;;;                         ****
+;;;                        ****
+;;;                       ****
+;;;                      ****
+;;;                     ****
+;;;                    ****
+;;;                   ****
+;;;                  ****
+;;;                 ****
+;;;                ****
+;;;               ****
+;;;              ****
 ;;;             ****
 ;;;            ****
 ;;;          a****d****************
@@ -2531,9 +2505,9 @@
 ;;;
 ;;;
 ;;;           |___|
-;;;             w2           
-;;;           
-;;;           
+;;;             w2
+;;;
+;;;
 
 (defun make-glyph-upper-case-z (font)
   (with-accessors ((ascent ascent)
@@ -2555,8 +2529,8 @@
 			  (mf pa -- pb -- pc -- pd -- cycle))
 		    #\Z #\Z)))))
 
-;;;        
-;;;        
+;;;
+;;;
 ;;;            c
 ;;;          ****
 ;;;       b********d
@@ -2568,17 +2542,17 @@
 
 (defun make-disk (center radius)
   (flet ((c (x y) (complex x y)))
-    (let* ((pa (- center radius))
-	   (pe (+ center radius))
-	   (pc (+ center (c 0 radius)))
-	   (pg (- center (c 0 radius)))
-	   (pb (+ center (/ (c (- radius) radius) (sqrt 2))))
-	   (pd (+ center (/ (c radius radius) (sqrt 2))))
-	   (pf (+ center (/ (c radius (- radius)) (sqrt 2))))
-	   (ph (+ center (/ (c (- radius) (- radius)) (sqrt 2)))))
+    (let ((pa (- center radius))
+	  (pe (+ center radius))
+	  (pc (+ center (c 0 radius)))
+	  (pg (- center (c 0 radius)))
+	  (pb (+ center (/ (c (- radius) radius) (sqrt 2))))
+	  (pd (+ center (/ (c radius radius) (sqrt 2))))
+	  (pf (+ center (/ (c radius (- radius)) (sqrt 2))))
+	  (ph (+ center (/ (c (- radius) (- radius)) (sqrt 2)))))
       (mf pa up ++ pb ++ pc right ++ pd ++ pe down ++
 	  pf ++ pg left ++ ph ++ cycle))))
-  
+
 (defun make-glyph-period (font)
   (with-accessors ((stroke-width stroke-width))
     font
@@ -2588,11 +2562,11 @@
 		  #\. #\.))))
 
 ;;;     w1
-;;;    _____    
+;;;    _____
 ;;;   |     |
-;;;        
-;;;         a        b   
-;;;          ********    
+;;;
+;;;         a        b
+;;;          ********
 ;;;          ********    _
 ;;;          ********     |
 ;;;          *******      |
@@ -2601,7 +2575,7 @@
 ;;;         ****          |
 ;;;       ****            |
 ;;;   c****              _|
-;;;       
+;;;
 
 (defun make-comma-hook (font)
   (with-accessors ((stroke-width stroke-width)
@@ -2633,12 +2607,12 @@
 		   (lower-case-ascent lower-case-ascent))
     font
     (flet ((c (x y) (complex x y)))
-      (let* ((w1 stroke-width)
-	     (h1 (max 5 lower-case-ascent)))
+      (let ((w1 stroke-width)
+	    (h1 (max 5 lower-case-ascent)))
 	(make-glyph (list (make-disk (c w1 w1) w1)
 			  (make-disk (c w1 (- h1 w1)) w1))
 		    #\: #\:)))))
-		    
+
 (defun make-glyph-semicolon (font)
   (with-accessors ((stroke-width stroke-width)
 		   (lower-case-ascent lower-case-ascent))
@@ -2657,10 +2631,10 @@
 			  (make-comma-hook font))
 		    #\, #\.)))))
 
-;;;        
-;;;        
-;;;        
-;;;            
+;;;
+;;;
+;;;
+;;;
 ;;;          ****       -
 ;;;        ********      |
 ;;;       **********     |
@@ -2700,7 +2674,7 @@
 ;;;       **********     |
 ;;;        ********      |
 ;;;          ****       -
-;;;            
+;;;
 
 (defun make-glyph-exclamation-mark (font)
   (with-accessors ((ascent ascent)
@@ -2776,8 +2750,8 @@
 	     (pd (- pc w)))
 	(mf pa -- pb -- pc -- pd -- cycle)))))
 
-;;;                
-;;;                
+;;;
+;;;
 ;;;                  ****       ****
 ;;;                  ****       ****
 ;;;                 ****       ****
@@ -2798,16 +2772,16 @@
 ;;;          ****       ****               |
 ;;;         ****       ****                |
 ;;;         ****       ****               _|
-;;;       |_|         
-;;;        w2        
-;;;                
+;;;       |_|
+;;;        w2
+;;;
 ;;;                   |____|
 ;;;                     w4
-;;;                
+;;;
 ;;;       |___________|
 ;;;            w3
-;;;                
-;;;       |__________________________|         
+;;;
+;;;       |__________________________|
 ;;;                   w1
 
 (defun make-glyph-hash (font)
@@ -2816,11 +2790,11 @@
 		   (stroke-height stroke-height))
     font
     (flet ((c (x y) (complex x y)))
-      (let* ((w1 (round (* 0.6 ascent)))
-	     (w2 (* 0.05 ascent))
-	     (w3 (round (* 0.3 ascent)))
-	     (w4 (* 1.2 stroke-width)) ; roughly
-	     (h1 (round (* 0.40 ascent))))
+      (let ((w1 (round (* 0.6 ascent)))
+	    (w2 (* 0.05 ascent))
+	    (w3 (round (* 0.3 ascent)))
+	    (w4 (* 1.2 stroke-width)) ; roughly
+	    (h1 (round (* 0.40 ascent))))
 	(make-glyph (list (make-horizontal-stroke
 			   font
 			   (c 0 (- h1 stroke-height))
@@ -2833,20 +2807,20 @@
 			  (make-slash font (- w1 w2 w4) (+ w3 w4)))
 		    #\# #\#)))))
 
-;;;                
-;;;                
-;;;                
+;;;
+;;;
+;;;
 ;;;                ******
-;;;              **********  
+;;;              **********
 ;;;             ****    ****
-;;;             ****   
+;;;             ****
 ;;;             ****
 ;;;              ****
 ;;;              ****
-;;;               ****  
-;;;                ****   
-;;;               *****  
-;;;             ******** 
+;;;               ****
+;;;                ****
+;;;               *****
+;;;             ********
 ;;;            ****  ****   ****
 ;;;           ****   ****   ****
 ;;;           ****    **** ****
@@ -2859,30 +2833,30 @@
 ;;;          ****   **** ****
 ;;;           *********   ****
 ;;;             ******     ****
-;;;                
-;;;                
-;;;                
-;;;                
-;;;                
-;;;                
-;;;                
-;;;                
-;;;                
-;;;                
-;;;                
-;;;                
-;;;                
-;;;                
+;;;
+;;;
+;;;
+;;;
+;;;
+;;;
+;;;
+;;;
+;;;
+;;;
+;;;
+;;;
+;;;
+;;;
 
 ;;;
-;;;          
+;;;
 ;;;                     w
 ;;;               _____________
 ;;;              |             |
 ;;;                     f
 ;;;                  ********
-;;;                *****c******   
-;;;               ****      ****   
+;;;                *****c******
+;;;               ****      ****
 ;;;              e****d    b****g    -
 ;;;                        ****       |
 ;;;                       ****        |
@@ -2898,9 +2872,9 @@
 ;;;                     **       |    |
 ;;;                    ****      |    |
 ;;;                     **      -    -
-;;;                  
-;;;                  
-;;;                  
+;;;
+;;;
+;;;
 
 (defun make-glyph-question-mark (font)
   (with-accessors ((ascent ascent)
@@ -2932,10 +2906,9 @@
 			  (mf pa up ++ pb up ++ pc left ++ down pd --
 			      pe up ++ pf right ++ pg down ++ down ph -- cycle))
 		    #\? #\?)))))
-    
+
 (defun make-glyph-slash (font)
-  (with-accessors ((ascent ascent)
-		   (slash-width slash-width)
+  (with-accessors ((slash-width slash-width)
 		   (stroke-width stroke-width))
     font
     (make-glyph (list (make-slash font
@@ -2944,8 +2917,8 @@
 		#\/ #\/)))
 
 
-;;;            
-;;;    _         b     _  
+;;;
+;;;    _         b     _
 ;;;   |          ****   |
 ;;;   |         *****   |
 ;;;   |        ******   |h2
@@ -2976,10 +2949,10 @@
 ;;;              ****
 ;;;              ****
 ;;;              ****
-;;;        |____|    
-;;;          w1   
-;;;            
-;;;            
+;;;        |____|
+;;;          w1
+;;;
+;;;
 
 (defun make-glyph-digit-1 (font)
   (with-accessors ((ascent ascent)
@@ -3001,7 +2974,7 @@
 ;;;           w1
 ;;;          ____
 ;;;         |    |
-;;;         
+;;;
 ;;;     _         g        _
 ;;;    |        ****        |
 ;;;  h1|      ****d***      |
@@ -3020,9 +2993,9 @@
 ;;;         ************    | h3
 ;;;         ************   -
 ;;;        a            m
-;;;         
-;;;         
-;;;         
+;;;
+;;;
+;;;
 
 (defun make-glyph-digit-2 (font)
   (with-accessors ((ascent ascent)
@@ -3057,11 +3030,11 @@
 ;;;          *****      |
 ;;;        *********    | h3
 ;;;       **** j ****  _|
-;;;      l****k h****n 
+;;;      l****k h****n
 ;;;           g ****
 ;;;       -w1--****p
 ;;;           f****
-;;;    _  b  c  ****   
+;;;    _  b  c  ****
 ;;;   |   ****  e****q _
 ;;; h1|   **** d ****   |
 ;;;   |    *********    | h2
@@ -3105,7 +3078,7 @@
 		    #\3 #\3)))))
 
 
-;;;          
+;;;
 ;;;               b
 ;;;               ****
 ;;;              *****
@@ -3113,11 +3086,11 @@
 ;;;            *******
 ;;;           ****c***
 ;;;          **** ****
-;;;          **** **** 
+;;;          **** ****
 ;;;         ****  ****
-;;;         ****  ****   
+;;;         ****  ****
 ;;;        ****   ****
-;;;        ****   ****   
+;;;        ****   ****
 ;;;       ****    ****
 ;;;       ****d   ****  e    _
 ;;;    aa***************      |
@@ -3130,11 +3103,11 @@
 ;;;               ****        |
 ;;;               ****        |
 ;;;               ****       _|
-;;;               ****       
+;;;               ****
 ;;;      |_______|    |_|
-;;;           
+;;;
 ;;;         w1         w2
-;;;          
+;;;
 
 (defun make-glyph-digit-4 (font)
   (with-accessors ((ascent ascent)
@@ -3158,8 +3131,8 @@
 			  (make-vertical-stroke font (c (ceiling w1) 0) ascent))
 		    #\4 #\4)))))
 
-;;;       
-;;;    _   
+;;;
+;;;    _
 ;;;   |   ****************
 ;;;   |   ****************
 ;;;   |   ****
@@ -3184,7 +3157,7 @@
 ;;;               a
 ;;;       |_______|
 ;;;          w1
-;;;       
+;;;
 
 (defun make-glyph-digit-5 (font)
   (with-accessors ((ascent ascent)
@@ -3222,7 +3195,7 @@
 		    #\5 #\5)))))
 
 ;;;                   w1
-;;;                ________     
+;;;                ________
 ;;;               |        |
 ;;;                        d            _
 ;;;                     *******          |
@@ -3230,7 +3203,7 @@
 ;;;                 ****   g  ****       | h4
 ;;;                ****        ****      |
 ;;;              c****h       f****e    _|
-;;;               ****      
+;;;               ****
 ;;;               ****     p             _
 ;;;               ****   *****            |
 ;;;               ****o**********         |
@@ -3243,10 +3216,10 @@
 ;;;  |     |          **********      |   |
 ;;;  |_    |_           ******       _|  _|
 ;;;                       a
-;;;                     
-;;;                     
-;;;                     
-;;;                     
+;;;
+;;;
+;;;
+;;;
 
 (defun make-glyph-digit-6 (font)
   (with-accessors ((ascent ascent)
@@ -3284,10 +3257,10 @@
 			      pn -- po ++ right pp ++ down pq ++ left cycle))
 		    #\6 #\6)))))
 
-;;;          
-;;;          
-;;;          
-;;;          
+;;;
+;;;
+;;;
+;;;
 ;;;          ********************
 ;;;          ********************
 ;;;                        b****c
@@ -3313,7 +3286,7 @@
 ;;;               a    d
 ;;;          |_____|
 ;;;            w1
-;;;          
+;;;
 
 (defun make-glyph-digit-7 (font)
   (with-accessors ((ascent ascent)
@@ -3334,27 +3307,27 @@
 		    #\7 #\7)))))
 
 ;;;                    w1
-;;;                  _______    
+;;;                  _______
 ;;;                 |       |
 ;;;                         k           _
 ;;;                      *******         |
 ;;;                    ***********       | h2
 ;;;                   ****  n  ****      |
 ;;;                 j****p     m****l   -
-;;;                  ****       ****    
+;;;                  ****       ****
 ;;;                   ****  c  ****     _
 ;;;                    ***********       |
 ;;;                    ***********       |
 ;;;                   ****  g  ****      |
 ;;;                  ****       ****     |
 ;;;                 ****         ****    | h1
-;;;      -         b****h       f****d   |    
+;;;      -         b****h       f****d   |
 ;;;     |            ****        ****    |
 ;;; h3  |             ****   e  ****     |
 ;;;     |              ************      |
 ;;;     |_               ********       _|
 ;;;                          a
-;;;                    
+;;;
 
 (defun make-glyph-digit-8 (font)
   (with-accessors ((ascent ascent)
@@ -3394,7 +3367,7 @@
 		    #\8 #\8)))))
 
 ;;;                   w1
-;;;                ________     
+;;;                ________
 ;;;               |        |
 ;;;        _               o            _    _   _
 ;;;       |             *******          |    |   |
@@ -3407,18 +3380,18 @@
 ;;;                ****   j  ******               |
 ;;;   -              *********l****               |
 ;;;  |                  *****  ****              _|
-;;;  |                    m    ****        
-;;;  |                        e****q 
-;;;  |      -     b****c       ****  
-;;;  |     |       ****       ****   
-;;;h5|  h4 |        ****  d  ****    
-;;;  |     |          **********     
-;;;  |_    |_           ******       
+;;;  |                    m    ****
+;;;  |                        e****q
+;;;  |      -     b****c       ****
+;;;  |     |       ****       ****
+;;;h5|  h4 |        ****  d  ****
+;;;  |     |          **********
+;;;  |_    |_           ******
 ;;;                       a
-;;;                     
-;;;                     
-;;;                     
-;;;                     
+;;;
+;;;
+;;;
+;;;
 
 (defun make-glyph-digit-9 (font)
   (with-accessors ((ascent ascent)
@@ -3456,34 +3429,34 @@
 			      up pn ++ right po ++ down pp -- pq down ++ left cycle))
 		    #\9 #\9)))))
 
-;;;                     
-;;;                     
-;;;                     
-;;;                     
-;;;                          d    
+;;;
+;;;
+;;;
+;;;
+;;;                          d
 ;;;                     ***********
-;;;                   ***************  
-;;;                  ****    k    ****    
+;;;                   ***************
+;;;                  ****    k    ****
 ;;;                c****l         j****e
-;;;                 ****           ****    
-;;;                 ****           ****    
-;;;                 ****           ****    
-;;;                 ****           ****    
-;;;                 ****           ****    
-;;;                 ****           ****    
-;;;                 ****           ****    
-;;;                 ****           ****    
-;;;                 ****           ****    
-;;;                 ****           ****    
-;;;                 ****           ****    
+;;;                 ****           ****
+;;;                 ****           ****
+;;;                 ****           ****
+;;;                 ****           ****
+;;;                 ****           ****
+;;;                 ****           ****
+;;;                 ****           ****
+;;;                 ****           ****
+;;;                 ****           ****
+;;;                 ****           ****
+;;;                 ****           ****
 ;;;                b****m         h****f   -
 ;;;                  ****    g    ****      |
 ;;;                   ***************       | h1
 ;;;                     ***********        _|
 ;;;                          a
-;;;                     
-;;;                     
-;;;                     
+;;;
+;;;
+;;;
 
 (defun make-glyph-digit-0 (font)
   (with-accessors ((ascent ascent)
@@ -3526,8 +3499,7 @@
 		  #\l #\[))))
 
 (defun make-glyph-backslash (font)
-  (with-accessors ((ascent ascent)
-		   (slash-width slash-width))
+  (with-accessors ((slash-width slash-width))
     font
     (make-glyph (list (make-slash font 0 slash-width))
 		#\/ #\/)))
@@ -3545,52 +3517,51 @@
 			(make-horizontal-stroke font (c 0 (- bracket-ascent stroke-height)) bracket-width))
 		  #\] #\l))))
 
-;;;            
+;;;
 ;;;         w2
 ;;;         ___
 ;;;        |   |
-;;;            g   
+;;;            g
 ;;;            *******h
 ;;;          *******
 ;;;        f****j
-;;;         ****   
-;;;         ****   
-;;;         ****   
-;;;         ****   
-;;;         ****   
-;;;         ****   
-;;;         ****   
-;;;         ****   
-;;;         ****   
+;;;         ****
+;;;         ****
+;;;         ****
+;;;         ****
+;;;         ****
+;;;         ****
+;;;         ****
+;;;         ****
+;;;         ****
 ;;;        e****k   -
 ;;;        ****      |
 ;;;     d****l       | h2
 ;;;        ****      |
 ;;;        c****m   -
-;;;         **** 
-;;;         **** 
-;;;         **** 
-;;;         **** 
-;;;         **** 
-;;;         **** 
-;;;         **** 
-;;;         **** 
-;;;         **** 
-;;;        b****n       _   
-;;;          *******     |  
+;;;         ****
+;;;         ****
+;;;         ****
+;;;         ****
+;;;         ****
+;;;         ****
+;;;         ****
+;;;         ****
+;;;         ****
+;;;        b****n       _
+;;;          *******     |
 ;;;            *******o _| h1
 ;;;            a
 ;;;      |_|
-;;;       w1     
-;;;            
-;;;            
+;;;       w1
+;;;
+;;;
 
 (defun make-glyph-left-brace (font)
   (with-accessors ((ascent ascent)
 		   (bracket-width bracket-width)
 		   (bracket-descent bracket-descent)
 		   (bracket-ascent bracket-ascent)
-		   (stroke-height stroke-height)
 		   (stroke-width stroke-width))
     font
     (flet ((c (x y) (complex x y)))
@@ -3621,52 +3592,51 @@
 			      po & po ++ left cycle))
 		    #\{ #\{)))))
 
-;;;            
+;;;
 ;;;                    w2
 ;;;                    ___
 ;;;                   |   |
-;;;                   g      
+;;;                   g
 ;;;            f*******
 ;;;               *******
 ;;;                  e****h
-;;;                   ****   
-;;;                   ****   
-;;;                   ****   
-;;;                   ****   
-;;;                   ****   
-;;;                   ****   
-;;;                   ****   
-;;;                   ****   
-;;;                   ****   
+;;;                   ****
+;;;                   ****
+;;;                   ****
+;;;                   ****
+;;;                   ****
+;;;                   ****
+;;;                   ****
+;;;                   ****
+;;;                   ****
 ;;;                  d****j     -
 ;;;                    ****      |
 ;;;                     c****k   | h2
 ;;;                    ****      |
 ;;;                  b****l     -
-;;;                   **** 
-;;;                   **** 
-;;;                   **** 
-;;;                   **** 
-;;;                   **** 
-;;;                   **** 
-;;;                   **** 
-;;;                   **** 
-;;;                   **** 
-;;;                  a****m    _   
-;;;               *******       |  
+;;;                   ****
+;;;                   ****
+;;;                   ****
+;;;                   ****
+;;;                   ****
+;;;                   ****
+;;;                   ****
+;;;                   ****
+;;;                   ****
+;;;                  a****m    _
+;;;               *******       |
 ;;;            o*******        _| h1
-;;;                   n    
+;;;                   n
 ;;;                       |_|
-;;;                        w1     
-;;;            
-;;;            
+;;;                        w1
+;;;
+;;;
 
 (defun make-glyph-right-brace (font)
   (with-accessors ((ascent ascent)
 		   (bracket-width bracket-width)
 		   (bracket-descent bracket-descent)
 		   (bracket-ascent bracket-ascent)
-		   (stroke-height stroke-height)
 		   (stroke-width stroke-width))
     font
     (flet ((c (x y) (complex x y)))
@@ -3715,7 +3685,7 @@
     (add-kerning-info font #\f #\o (round (* 1.6 stroke-width)))
     (add-kerning-info font #\o #\f (round (* 1.0 stroke-width)))
     (add-kerning-info font #\f #\l (round (* 1.0 stroke-width)))
-    ;; move the j closer to anything without descent 
+    ;; move the j closer to anything without descent
     (add-kerning-info font #\i #\j (round (* 2.0 stroke-width)))
     (add-kerning-info font #\l #\j (round (* 2.0 stroke-width)))
     (add-kerning-info font #\o #\j (round (* 2.0 stroke-width)))
@@ -3741,7 +3711,7 @@
 		 :j-hook-start (* 0.4 ascent)
 		 :j-hook-extreme (* 2.0 stroke-width)
 		 :slash-width (round (* 0.5 ascent))
-		 :bracket-descent (* 2 (max 1 (round (* ascent 0.08)))) ; 2 *  stroke-height 
+		 :bracket-descent (* 2 (max 1 (round (* ascent 0.08)))) ; 2 *  stroke-height
 		 :bracket-width (max 2 (round (* ascent 0.2)))
 		 :bracket-ascent (round (* ascent 1.0))
 		 :descent (max 2 (round (* ascent 0.25)))

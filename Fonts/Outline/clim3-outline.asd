@@ -1,6 +1,6 @@
 (cl:in-package #:asdf-user)
 
-(defsystem :clim3-outline
+(defsystem "clim3-outline"
   :serial t
   :components
   ((:file "packages")

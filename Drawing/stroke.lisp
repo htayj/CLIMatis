@@ -182,7 +182,9 @@
 
 ;;; If the lengths of all dashes and gaps together are less than this, then
 ;;; longer ones are painted that cover the same fraction of the line.  The
-;;; coverage of a pixel then differs by at most 1/16.
+;;; coverage of a pixel then differs by at most 1/16.  Where a row has so
+;;; many edges that MAP-COVERAGE divides it into strips, a period has only
+;;; four of them, and the coverage by a line can be wrong by up to 1/4.
 (defparameter *shortest-period* 1/32)
 
 ;;; Return a line style that looks like LINE-STYLE and that has no dashes
@@ -397,8 +399,8 @@
 		 ((and (eq joint :round)
 		       (or (minusp dot)
 			   (> (* half (- 1 dot)) (/ *flatness* 2))))
-		  (let* ((start (atan (- y1 y) (- x1 x)))
-			 (turn (atan (abs cross) dot)))
+		  (let ((start (atan (- y1 y) (- x1 x)))
+			(turn (atan (abs cross) dot)))
 		    (cons (cons x y)
 			  (arc-points x y half start
 				      (if (minusp cross)

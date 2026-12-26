@@ -207,6 +207,11 @@
   ((:curve 30 0 -10 20 18 18) (:curve 20 60 60 0 12 12) (:curve 60 0 0 60 70 70))
   (18 (1 1) 0 :miter :round) 1)
 
+;;; Many edges go through the same pixel, so the strips differ by more than 1/64.
+(define-regression stroke.strips-are-nearly-exact.dense-curve
+  stroke.strips-are-nearly-exact
+  ((:arc 2 25 0 12 2 -3)) (4 nil 0 :miter :butt) 2)
+
 (define-regression stroke.dashes-without-gaps-are-a-solid-line.curve
   stroke.dashes-without-gaps-are-a-solid-line
   ((:curve 19 6 3 17 13 0)) (18 (1 0) 19 :round :round) 1)
@@ -2314,3 +2319,185 @@
 (define-regression runs.masks-of-the-client-stay-in-their-place.not-a-number
   runs.masks-of-the-client-stay-in-their-place
   (5 1 2 3 4 6 7) t 4)
+
+(define-regression buffers.a-copy-past-the-cache-is-exact.both-ends
+  buffers.a-copy-past-the-cache-is-exact
+  700 5 2)
+
+;;; The second buffer lacks both changes when it is used again.
+(define-regression buffers.what-is-not-stale-is-the-newest.two-areas
+  buffers.what-is-not-stale-is-the-newest
+  ((:present 0 0) (:frame) (:present 0 0) (:frame) (:release 1) (:change 0 0 1 1)
+   (:frame) (:release 1) (:change 3 2 1 1) (:frame) (:release 1) (:change 0 2 1 1))
+  1)
+
+(define-regression marks.reviewed-programs-show-what-is-new.command-while-the-pointer-is-captured
+  marks.reviewed-programs-show-what-is-new :command-while-the-pointer-is-captured)
+
+(define-regression marks.methods-for-one-object-are-noticed.ink
+  marks.methods-for-one-object-are-noticed (:opaque clim3:ink 0))
+
+(define-regression marks.methods-for-one-object-are-noticed.red
+  marks.methods-for-one-object-are-noticed (:color clim3:red 0))
+
+(define-regression marks.methods-for-one-object-are-noticed.red-of-a-text
+  marks.methods-for-one-object-are-noticed (:color-in-a-text clim3:red 0))
+
+(define-regression marks.methods-for-one-object-are-noticed.size-of-a-style
+  marks.methods-for-one-object-are-noticed (:text-style clim3:size 0))
+
+(define-regression marks.methods-for-one-object-are-noticed.pixels
+  marks.methods-for-one-object-are-noticed (:image clim3:pixels 0))
+
+(define-regression marks.methods-for-one-object-are-noticed.tile-part
+  marks.methods-for-one-object-are-noticed (:tile clim3-color:tile-part 0))
+
+(define-regression marks.methods-for-one-object-are-noticed.height
+  marks.methods-for-one-object-are-noticed (:pile (setf clim3-ext:height) 1))
+
+(define-regression marks.methods-for-one-object-are-noticed.width
+  marks.methods-for-one-object-are-noticed (:opaque (setf clim3-ext:width) 1))
+
+(define-regression marks.reviewed-programs-show-what-is-new.method-that-says-the-same-at-first
+  marks.reviewed-programs-show-what-is-new :method-that-says-the-same-at-first)
+
+(define-regression marks.reviewed-programs-show-what-is-new.internal-function
+  marks.reviewed-programs-show-what-is-new :internal-function)
+
+(define-regression marks.reviewed-programs-show-what-is-new.another-class-with-an-unknown-look
+  marks.reviewed-programs-show-what-is-new :another-class-with-an-unknown-look)
+
+(define-regression marks.reviewed-programs-show-what-is-new.slider-that-does-not-move
+  marks.reviewed-programs-show-what-is-new :slider-that-does-not-move)
+
+(define-regression marks.reviewed-programs-show-what-is-new.appearance-with-the-scale
+  marks.reviewed-programs-show-what-is-new :appearance-with-the-scale)
+
+(define-regression marks.gadgets-show-what-they-are-told.a-function-that-paints
+  marks.gadgets-show-what-they-are-told ((:update 0 0 1)))
+
+(define-regression marks.gadgets-show-what-they-are-told.a-part-of-a-gadget
+  marks.gadgets-show-what-they-are-told ((:enable nil)))
+
+(define-regression marks.scales-of-applications-are-noticed.child-scale
+  marks.scales-of-applications-are-noticed scales-its-child (2) 4 1)
+
+(define-regression marks.scales-of-applications-are-noticed.scale-factor
+  marks.scales-of-applications-are-noticed chooses-any-factor (5 6) 10 1)
+
+;;; The pen never moves to the left, and characters are not the same with an accent.
+(define-regression measuring.texts-equal-the-plain-way.kerning
+  measuring.texts-equal-the-plain-way
+  "a fjgyAV" 0 ((0 1 -2000) (2 3 -300) (3 4 500) (7 8 -200)) 30 nil)
+
+(define-regression measuring.texts-equal-the-plain-way.marks
+  measuring.texts-equal-the-plain-way
+  #.(map 'string #'code-char '(#x301 #x67 #x301 #x323 #x6a #x6f22 #x302 #x20 #x301))
+  1 () 40 t)
+
+(define-regression measuring.words-equal-the-plain-way.overlapping
+  measuring.words-equal-the-plain-way
+  ("fj" "gjA" "jgy") 0 ((2 3 -2000) (3 4 -2000) (4 5 700)) 2)
+
+(define-regression measuring.words-equal-the-plain-way.marks
+  measuring.words-equal-the-plain-way
+  (#.(map 'string #'code-char '(#x301 #x67))
+   #.(map 'string #'code-char '(#x6a #x301 #x323)))
+  0 () 6)
+
+(define-regression measuring.methods-of-other-ports-are-called.text
+  measuring.methods-of-other-ports-are-called "ab" 0 nil 1)
+
+(define-regression measuring.truetype-edges-equal-the-points.curve
+  measuring.truetype-edges-equal-the-points
+  (((0 0 t) (900 0 nil) (900 900 t) (0 700 t))) 40)
+
+(define-regression measuring.foreign-edges-equal-the-points.curve
+  measuring.foreign-edges-equal-the-points
+  (0 0) ((900 0 900 900 0 700)) (nil) 40)
+
+(define-regression measuring.the-open-file-is-that-of-the-font.two-boxes
+  measuring.the-open-file-is-that-of-the-font
+  ((65 500 0 (:box 0 0 60 600))) ((65 700 0 (:box 60 0 600 600))) (:truetype :truetype))
+
+(define-regression measuring.font-files-are-found-by-their-names.similar
+  measuring.font-files-are-found-by-their-names
+  ("xSearched.ttf" "Other[wght].ttf") 6 t)
+
+(define-regression buffers.sizes-in-succession.three-sizes
+  buffers.sizes-in-succession
+  ((5 5 1) (6 4 1) (3 9 3) (9 3 1) (4 4 5)) nil 20)
+
+(define-regression buffers.a-new-size-needs-no-new-memory.smaller-and-larger
+  buffers.a-new-size-needs-no-new-memory
+  ((9 9) (2 2) (12 12) (5 1)))
+
+(define-regression buffers.a-new-size-waits-for-its-pixels.in-time
+  buffers.a-new-size-waits-for-its-pixels
+  6 5 nil nil)
+
+(define-regression buffers.a-new-size-waits-for-its-pixels.too-late
+  buffers.a-new-size-waits-for-its-pixels
+  6 2 t nil)
+
+(define-regression buffers.shared-memory-is-used-again.smaller-and-larger
+  buffers.shared-memory-is-used-again
+  ((100 100 nil) (10 10 t) (120 120 t)) nil)
+
+(define-regression buffers.shared-memory-is-used-again.refused
+  buffers.shared-memory-is-used-again
+  ((100 100 nil) (10 10 t) (120 120 t)) :lengthen)
+
+(define-regression buffers.files-stay-below-the-limit.a-little-more
+  buffers.files-stay-below-the-limit
+  1000 1500)
+
+(define-regression damage.resized-arrays-keep-their-pixels.wider-and-narrower
+  damage.resized-arrays-keep-their-pixels
+  6 6 ((7 5 t) (5 7 t) (6 5 t)) t)
+
+;;; At this scale the window has the same size in units each time.
+(define-regression damage.a-few-pixels-more-or-less.odd-width
+  damage.a-few-pixels-more-or-less
+  101 101 ((1 0) (-1 0) (0 1) (1 -1)) 2 nil)
+
+(define-regression damage.a-few-pixels-more-or-less.opaque
+  damage.a-few-pixels-more-or-less
+  101 100 ((1 0) (-1 1)) 3/2 t)
+
+(define-regression buffers.sizes-in-succession.refused-while-preparing
+  buffers.sizes-in-succession
+  ((1 1 2) (1 2 5)) 1 0)
+
+(define-regression damage.interrupted-resizing.larger-and-smaller
+  damage.interrupted-resizing
+  ((40 20 nil) (40 30 :while-painting) (25 31 :presenting) (26 31 nil)) 1 :brick)
+
+(define-regression damage.strips-of-any-new-size.narrower-and-higher
+  damage.strips-of-any-new-size
+  7 3 4 8)
+
+(define-regression buffers.new-sizes-without-a-release.many
+  buffers.new-sizes-without-a-release
+  ((5 5 9) (6 6 0) (7 7 0) (8 8 0) (9 9 0) (3 3 0) (4 4 9) (5 5 9)) nil)
+
+(define-regression damage.interrupted-resizing.nothing-to-paint
+  damage.interrupted-resizing
+  ((1 1 :before-painting)) 1 :nothing)
+
+(define-regression buffers.a-new-size-waits-for-its-pixels.larger
+  buffers.a-new-size-waits-for-its-pixels
+  7 6 t nil)
+
+(define-regression buffers.last-pixels-win.the-edge-changes
+  buffers.last-pixels-win ((:present 0 0) (:resize 1 4) (:change 0 1 1 2)))
+
+(define-regression buffers.what-is-not-stale-is-the-newest.the-edge-changes
+  buffers.what-is-not-stale-is-the-newest
+  ((:present -1 0) (:frame) (:change 0 0 3 1)) 0)
+
+(define-regression update.highlights-follow-the-pointer.table-without-rows
+  update.highlights-follow-the-pointer (:table 0 nil (:opaque 0 nil)) 0 0 ((:remove 2 0)))
+
+(define-regression marks.applications-leave-no-methods.on-masks
+  marks.applications-leave-no-methods :color 2 nil)

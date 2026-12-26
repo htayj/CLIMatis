@@ -68,12 +68,27 @@
   (lambda (thunk hpos vpos width height)
     (call-original thunk hpos vpos (1+ width) height)))
 
-(define-planted-defect render.changes-are-never-seen
-    (:suite :clim3.properties.render
+(define-planted-defect marks.nobody-compares
+    (:suite :clim3.properties.marks
      :function clim3-framebuffer::visible-hierarchy-unchanged-p)
   (lambda (&rest arguments)
     (declare (ignore arguments))
     t))
+
+(define-planted-defect marks.marks-are-never-seen
+    (:suite :clim3.properties.marks :function clim3-zone::changed-p)
+  (constantly nil))
+
+(define-planted-defect marks.no-zone-is-asked
+    (:suite :clim3.properties.marks :function clim3-framebuffer::ask-zones)
+  (constantly t))
+
+(define-planted-defect marks.the-environment-does-not-count
+    (:suite :clim3.properties.marks
+     :method (clim3-framebuffer::environment (clim3-framebuffer::zone-entry)))
+  (lambda (entry)
+    (declare (ignore entry))
+    (clim3-zone::display-environment)))
 
 (define-planted-defect render.always-presents
     (:suite :clim3.properties.render :function clim3-framebuffer::update-entry-once)
@@ -195,7 +210,10 @@
 
 (define-planted-defect image-files.any-size-is-accepted
     (:suite :clim3.properties.image-files :function clim3-image-files:check-size)
-  (constantly nil))
+  (lambda (width height)
+    ;; Even a planted defect must not use all of the memory.
+    (when (> (* width height) 1000000)
+      (call-original width height))))
 
 (define-planted-defect image-files.first-row-has-no-filter
     (:suite :clim3.properties.image-files :function clim3-image-files::remove-filter)
@@ -275,6 +293,21 @@
   (lambda (&rest arguments)
     (let ((clim3-rendering::*maximum-bands* 20000))
       (apply #'call-original arguments))))
+
+;;; Only strips are moved. A band is exact.
+(define-planted-defect stroke.strips-are-those-below
+    (:suite :clim3.properties.stroke :function clim3-rendering:map-coverage)
+  (lambda (function outline &rest arguments)
+    (if (plusp clim3-rendering::*maximum-bands*)
+        (apply #'call-original function outline arguments)
+        (let ((moved (clim3-rendering::make-outline)))
+          (clim3-rendering::map-edges
+           (lambda (x1 y1 x2 y2 sign)
+             (if (plusp sign)
+                 (clim3-rendering::add-edge moved x1 (- y1 1/128) x2 (- y2 1/128))
+                 (clim3-rendering::add-edge moved x2 (- y2 1/128) x1 (- y1 1/128))))
+           outline)
+          (apply #'call-original function moved arguments)))))
 
 (define-planted-defect stroke.short-dashes-are-not-replaced
     (:suite :clim3.properties.stroke :function clim3-rendering:visible-line-style)
@@ -1033,16 +1066,19 @@
     (declare (ignore output))
     t))
 
-(define-planted-defect buffers.rest-of-the-window-is-not-white
+(define-planted-defect buffers.rest-of-the-window-is-white
+    (:suite :clim3.properties.buffers :function clim3-sdl::repeat-pixel)
+  (lambda (pointer count)
+    (loop for index from 1 to count
+          do (setf (cffi:mem-aref pointer :uint32 index) #xffffff))))
+
+(define-planted-defect buffers.rows-below-the-last-one-are-white
     (:suite :clim3.properties.buffers :function clim3-sdl::fill-buffer)
   (lambda (buffer pixels width height)
     (call-original buffer pixels width height)
-    (when (or (< width (clim3-sdl::buffer-width buffer))
-              (< height (clim3-sdl::buffer-height buffer)))
-      (setf (cffi:mem-aref (clim3-sdl::pointer buffer) :uint32
-                           (1- (* (clim3-sdl::buffer-width buffer)
-                                  (clim3-sdl::buffer-height buffer))))
-            0))))
+    (loop for index from (* height (clim3-sdl::buffer-width buffer))
+            below (* (clim3-sdl::buffer-height buffer) (clim3-sdl::buffer-width buffer))
+          do (setf (cffi:mem-aref (clim3-sdl::pointer buffer) :uint32 index) #xffffff))))
 
 (define-planted-defect buffers.shown-buffer-is-overwritten
     (:suite :clim3.properties.buffers :function clim3-sdl::writable-buffer)
@@ -1097,9 +1133,9 @@
 
 (define-planted-defect buffers.memory-file-is-closed-twice
     (:suite :clim3.properties.buffers :function clim3-sdl::call-with-new-buffer-proxy)
-  (lambda (function connection descriptor width height)
-    (clim3-sdl::close-memory-file descriptor)
-    (call-original function connection descriptor width height)))
+  (lambda (function memory width height)
+    (clim3-sdl::close-memory-file (clim3-sdl::descriptor memory))
+    (call-original function memory width height)))
 
 (define-planted-defect buffers.memory-file-stays-open
     (:suite :clim3.properties.buffers
@@ -1564,7 +1600,7 @@
                               -1))))))))
 
 (define-planted-defect damage.unknown-looks-are-trusted
-    (:suite :clim3.properties.damage :function clim3-framebuffer::zone-kind)
+    (:suite :clim3.properties.damage :function clim3-paint:zone-kind)
   (lambda (zone)
     (let ((kind (call-original zone)))
       (if (eq kind :unknown) :known kind))))
@@ -2137,6 +2173,71 @@
     (:suite :clim3.properties.marks :method (clim3-ext:object-noted-p (t)))
   (constantly t))
 
+(define-planted-defect marks.readers-of-objects-are-believed
+    (:suite :clim3.properties.marks :method (clim3-ext:object-noted-p (t)))
+  (lambda (object)
+    (clim3-zone::declared-p (class-of object))))
+
+(define-planted-defect marks.a-captured-gadget-is-not-marked
+    (:suite :clim3.properties.marks :function clim3-update::copy-functions)
+  (lambda (old new)
+    (loop with info = (clim3-update::zone-info old)
+          for location across (clim3-update::info-locations info)
+          for role across (clim3-update::info-roles info)
+          for value = (clim3-update::slot-at new location)
+          when (or (functionp value) (eq role :invisible))
+            do (setf (clim3-update::slot-at old location) value))))
+
+(define-planted-defect marks.a-new-method-counts-as-plain
+    (:suite :clim3.properties.marks :function clim3-zone::compute-child-noted-p)
+  (lambda (class)
+    (let ((clim3-zone::*plain-methods*
+            (loop for function in clim3-zone::*child-functions*
+                  append (clim3-zone::methods-for-class
+                          function (find-class 'clim3:standard-zone)))))
+      (call-original class))))
+
+(define-planted-defect marks.only-the-last-argument-counts
+    (:suite :clim3.properties.marks :function clim3-zone::methods-for-class)
+  (lambda (function class)
+    (let ((clim3-zone::*object-first-functions* '()))
+      (call-original function class))))
+
+(define-planted-defect marks.unknown-looks-are-only-marked
+    (:suite :clim3.properties.marks :function clim3-zone::mark-changed)
+  (lambda (zone)
+    (clim3-zone::mark zone clim3-zone::+new-zone+)))
+
+(define-planted-defect marks.the-bar-of-a-slider-is-forgotten
+    (:suite :clim3.properties.marks
+     :method ((setf clim3-gadgets:value) :before (t clim3-gadgets:slider)))
+  (lambda (new-value slider)
+    (clim3-gadgets::check-slider-value slider new-value)
+    (unless (eql new-value (clim3-gadgets:value slider))
+      (clim3-zone::mark-changed (clim3-gadgets::track slider)))))
+
+(define-planted-defect marks.functions-never-paint
+    (:suite :clim3.properties.marks :function clim3-update::same-look-p)
+  (lambda (new-value old-value zone)
+    (or (and (functionp new-value) (functionp old-value)
+             (not (eq (clim3-zone::declared-zone-class-p (class-of zone)) t)))
+        (call-original new-value old-value zone))))
+
+(define-planted-defect marks.scales-of-children-are-not-compared
+    (:suite :clim3.properties.marks :function clim3-framebuffer::different-aspect)
+  (lambda (skeleton zone)
+    (let ((aspect (call-original skeleton zone)))
+      (if (and (eq aspect :scale)
+               (= (clim3-framebuffer::skeleton-scale skeleton) (clim3-ext:scale zone)))
+          nil
+          aspect))))
+
+(define-planted-defect marks.zones-are-asked-somewhere-else
+    (:suite :clim3.properties.marks :function clim3-framebuffer::call-in-place-of)
+  (lambda (skeleton function)
+    (declare (ignore skeleton))
+    (funcall function)))
+
 (define-planted-defect marks.methods-for-some-arguments-are-overlooked
     (:suite :clim3.properties.marks :function clim3-zone::methods-for-class)
   (lambda (function class)
@@ -2589,3 +2690,162 @@
     (:suite :clim3.properties.runs
      :method (sb-mop:update-dependent (t clim3-framebuffer::mask-watcher)))
   (constantly nil))
+
+(define-planted-defect buffers.the-end-of-a-row-is-missing
+    (:suite :clim3.properties.buffers :function clim3-sdl::copy-past-cache)
+  (lambda (to from size)
+    (call-original to from (* 64 (floor size 64)))))
+
+;;; The buffers of the other properties have no room for this.
+(define-planted-defect buffers.more-than-a-row-is-copied
+    (:suite :clim3.properties.buffers :function clim3-sdl::copy-past-cache)
+  (lambda (to from size)
+    (call-original to from (if (> size 600) (* 64 (ceiling size 64)) size))))
+
+(define-planted-defect buffers.only-the-first-area-is-copied
+    (:suite :clim3.properties.buffers :function clim3-sdl::copy-region)
+  (lambda (buffer pixels region)
+    (call-original buffer pixels (list (first region)))))
+
+(define-planted-defect measuring.no-font-has-kerning
+    (:suite :clim3.properties.measuring :function clim3-truetype:kerned-p)
+  (constantly nil))
+
+(define-planted-defect measuring.marks-move-the-pen
+    (:suite :clim3.properties.measuring :function clim3-fonts::character-entry)
+  (lambda (font char)
+    (if (clim3-characters:combining-p char)
+        (clim3-fonts::glyph-entry (clim3-fonts::make-glyph font char) 5)
+        (call-original font char))))
+
+(define-planted-defect measuring.entries-of-similar-characters-are-shared
+    (:suite :clim3.properties.measuring :function clim3-fonts::find-entry)
+  (lambda (font char)
+    (call-original font (if (char= char #\g) #\y char))))
+
+(define-planted-defect measuring.ink-starts-at-the-origin
+    (:suite :clim3.properties.measuring :function clim3-fonts::glyph-entry)
+  (lambda (glyph advance)
+    (let ((entry (call-original glyph advance)))
+      (setf (clim3-fonts::entry-left entry) (max 0 (clim3-fonts::entry-left entry)))
+      entry)))
+
+(define-planted-defect measuring.the-last-word-is-looked-up
+    (:suite :clim3.properties.measuring :function clim3-fonts:word-metrics-between)
+  (lambda (metrics string start end buffer)
+    (let ((length (min (- end start) (array-dimension buffer 0))))
+      (setf (fill-pointer buffer) length)
+      (replace buffer string :start2 start :end2 (+ start length))
+      (clim3-fonts:word-metrics metrics (copy-seq buffer)))))
+
+(define-planted-defect measuring.characters-overlap
+    (:suite :clim3.properties.measuring :function clim3-fonts:space-between)
+  (lambda (metrics char1 char2)
+    (let ((font (clim3-fonts::font metrics)))
+      (clim3-fonts:kerning font char1 char2))))
+
+(define-planted-defect measuring.methods-of-other-ports-are-ignored
+    (:suite :clim3.properties.measuring :function clim3-text::horizontal-extents)
+  (lambda (port style chars)
+    (let ((run (clim3-fonts:glyph-run (clim3-ext:text-style-font port style) chars)))
+      (values (min 0 (floor (clim3-fonts::run-left run) clim3-ext:*scale*))
+              (ceiling (max (clim3-fonts::run-right run) (clim3-fonts:run-width run))
+                       clim3-ext:*scale*)))))
+
+(define-planted-defect measuring.curves-are-lines
+    (:suite :clim3.properties.measuring :function clim3-truetype::add-foreign-contour)
+  (lambda (outline contour factor)
+    (call-original outline
+                   (list* (first contour) (second contour)
+                          (mapcar (lambda (segment) (last segment 2)) (cddr contour)))
+                   factor)))
+
+(define-planted-defect measuring.contours-stay-open
+    (:suite :clim3.properties.measuring :function clim3-truetype::add-contour)
+  (lambda (outline contour factor)
+    (call-original outline contour factor)
+    (let ((count (clim3-rendering::outline-count outline)))
+      (when (plusp count)
+        (setf (clim3-rendering::outline-count outline) (1- count))))
+    outline))
+
+(define-planted-defect measuring.any-open-file-is-used
+    (:suite :clim3.properties.measuring :function clim3-outline::call-with-font-file)
+  (lambda (function pathname)
+    (call-original function (or clim3-outline::*open-pathname* pathname))))
+
+(define-planted-defect measuring.files-are-found-by-the-end-of-their-names
+    (:suite :clim3.properties.measuring :function clim3-fonts::find-font-file)
+  (lambda (filename patient-p)
+    (loop for name in (clim3-fonts::ask-fontconfig
+                       (list clim3-fonts::*list-program*) patient-p)
+          when (and (uiop:string-suffix-p name filename) (probe-file name))
+            return (pathname name))))
+
+(define-planted-defect buffers.the-shown-buffer-gets-a-new-size
+    (:suite :clim3.properties.buffers :function clim3-sdl::outgrown-buffer)
+  (lambda (output width height &optional kept)
+    (declare (ignore kept))
+    (find-if-not (lambda (buffer) (clim3-sdl::buffer-size-p buffer width height))
+                 (clim3-sdl::buffers output))))
+
+(define-planted-defect buffers.memory-is-not-used-again
+    (:suite :clim3.properties.buffers :function clim3-sdl::reuse-buffer)
+  (constantly nil))
+
+(define-planted-defect buffers.nobody-waits-for-new-pixels
+    (:suite :clim3.properties.buffers :function clim3-sdl::remaining-patience)
+  (constantly nil))
+
+(define-planted-defect buffers.larger-sizes-get-no-memory
+    (:suite :clim3.properties.buffers :function clim3-sdl::reserve-memory)
+  (lambda (memory size)
+    (<= size (clim3-sdl::byte-count memory))))
+
+(define-planted-defect buffers.the-file-size-limit-is-ignored
+    (:suite :clim3.properties.buffers :function clim3-sdl::shared-memory-capacity)
+  (lambda (size)
+    (* 4 size)))
+
+(define-planted-defect buffers.spare-memory-is-kept
+    (:suite :clim3.properties.buffers
+     :method (clim3-sdl::release-spare-memory (clim3-sdl::shared-buffer)))
+  (constantly nil))
+
+(define-planted-defect damage.the-old-array-stays-in-use
+    (:suite :clim3.properties.damage :function clim3-framebuffer::resized-pixels)
+  (lambda (array height width keep-p)
+    (call-original array height width keep-p)
+    array))
+
+(define-planted-defect damage.rows-are-moved-in-the-wrong-order
+    (:suite :clim3.properties.damage :function clim3-framebuffer::copy-common-pixels)
+  (lambda (to from to-width from-width height)
+    (let ((width (min to-width from-width)))
+      (dotimes (row height)
+        (replace to from :start1 (* row to-width)
+                         :start2 (* row from-width) :end2 (+ (* row from-width) width))))))
+
+(define-planted-defect damage.new-parts-of-the-window-are-not-painted
+    (:suite :clim3.properties.damage :function clim3-framebuffer::damage-of-resizing)
+  (lambda (damage old-width old-height width height)
+    (declare (ignore old-width old-height))
+    (call-original damage width height width height)))
+
+(define-planted-defect damage.interrupted-updates-are-thought-to-be-finished
+    (:suite :clim3.properties.damage :function clim3-framebuffer::repaint-entry)
+  (lambda (entry old-skeleton skeleton width height force)
+    (unwind-protect (call-original entry old-skeleton skeleton width height force)
+      (setf (clim3-framebuffer::hierarchy entry) skeleton))))
+
+(define-planted-defect buffers.the-edge-is-not-reported
+    (:suite :clim3.properties.buffers :function clim3-sdl::contents-size-p)
+  (constantly t))
+
+(define-planted-defect update.lost-rows-are-still-found
+    (:suite :clim3.properties.update :function clim3-layout::row-at-position)
+  (lambda (table vpos)
+    (if (and (plusp (length (clim3-layout::row-positions table)))
+             (zerop (array-dimension (clim3:children table) 0)))
+        0
+        (call-original table vpos))))

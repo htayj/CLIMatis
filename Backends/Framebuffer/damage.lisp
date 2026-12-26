@@ -2,92 +2,6 @@
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
-;;; What the look of a zone can be concluded from.
-;;;
-;;; The KIND of a zone is one of the following:
-;;;
-;;;   :TRANSPARENT   It paints nothing, except for its children.
-;;;   :KNOWN         It looks the same as long as it has the same place,
-;;;                  size, appearance, and children.
-;;;   :UNKNOWN       It paints something, and no method on APPEARANCE
-;;;                  answers for it.  It can look different at any time.
-;;;
-;;; A method on APPEARANCE answers for the methods on PAINT that are
-;;; specialized to the same class or to a superclass, but not for one that
-;;; a subclass has, because that one can paint what the method does not
-;;; know about.
-
-;;; The classes with a method on PAINT that paints nothing itself.
-(defparameter *transparent-classes*
-  '(clim3:input clim3-ext:compound-mixin))
-
-;;; Return the position in PRECEDENCE-LIST of the most specific class that
-;;; one of the methods of GENERIC-FUNCTION is for, other than those with a
-;;; name in IGNORED-CLASSES, or NIL if there is none.  The second value is
-;;; false if some method is not for a class.
-(defun most-specific-method-position
-    (generic-function class precedence-list ignored-classes)
-  (multiple-value-bind (methods certain-p)
-      (sb-mop:compute-applicable-methods-using-classes
-       generic-function (list class))
-    (values (loop for method in methods
-		  for specializer = (first (sb-mop:method-specializers method))
-		  unless (or (not (typep specializer 'class))
-			     (member (class-name specializer) ignored-classes))
-		    minimize (position specializer precedence-list)
-		      into result
-		    and count t into count
-		  finally (return (if (zerop count) nil result)))
-	    certain-p)))
-
-(defun compute-kind (class precedence-list)
-  (multiple-value-bind (paint-position paint-certain-p)
-      (most-specific-method-position #'clim3-ext:paint class precedence-list
-				     *transparent-classes*)
-    (multiple-value-bind (appearance-position appearance-certain-p)
-	(most-specific-method-position #'clim3-ext:appearance
-				       class precedence-list
-				       '(t clim3-ext:update-mixin))
-      (cond ((not (and paint-certain-p appearance-certain-p))
-	     :unknown)
-	    ((null paint-position)
-	     (if (null appearance-position) :transparent :known))
-	    ((and (not (null appearance-position))
-		  (<= appearance-position paint-position))
-	     :known)
-	    (t
-	     :unknown)))))
-
-;;; Maps a class to a CONS of its class precedence list and of the kind of
-;;; its instances.  The list is another one when some superclass has been
-;;; redefined.
-(defvar *kinds* (make-hash-table :test #'eq :synchronized t))
-
-(defun zone-kind (zone)
-  (let* ((class (class-of zone))
-	 (precedence-list (sb-mop:class-precedence-list class))
-	 (entry (gethash class *kinds*)))
-    (if (and (not (null entry)) (eq (car entry) precedence-list))
-	(cdr entry)
-	(let ((kind (compute-kind class precedence-list)))
-	  (setf (gethash class *kinds*) (cons precedence-list kind))
-	  kind))))
-
-(defclass method-watcher () ())
-
-(defmethod sb-mop:update-dependent
-    (generic-function (dependent method-watcher) &rest arguments)
-  (declare (ignore generic-function arguments))
-  (clrhash *kinds*))
-
-(defvar *method-watcher*
-  (let ((watcher (make-instance 'method-watcher)))
-    (sb-mop:add-dependent #'clim3-ext:paint watcher)
-    (sb-mop:add-dependent #'clim3-ext:appearance watcher)
-    watcher))
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;;;
 ;;; A skeleton of the visible zone hierarchy.
 ;;;
 ;;; We build a skeletal version of the visible zone hierarchy each
@@ -97,7 +11,7 @@
 
 (defstruct (skeleton (:copier nil))
   zone
-  hpos vpos width height scale
+  hpos vpos width height scale child-scale
   appearance
   kind
   ;; True if the parent may paint the zone after its siblings because it is
@@ -130,6 +44,20 @@
 			*exact-hstart* *exact-vstart* *exact-hend* *exact-vend*)
        ,place
      ,@body))
+
+;;; Everything that a zone is asked is asked in the environment that it is
+;;; painted in, if it is painted.
+(defun call-in-place-of (skeleton function)
+  (if (null (skeleton-place skeleton))
+      (funcall function)
+      (with-place ((skeleton-place skeleton))
+	(funcall function))))
+
+(defmacro in-place-of ((skeleton) &body body)
+  (let ((function (gensym)))
+    `(flet ((,function () ,@body))
+       (declare (dynamic-extent #',function))
+       (call-in-place-of ,skeleton #',function))))
 
 (defun painted-area (skeleton)
   (subseq (skeleton-place skeleton) 0 4))
@@ -260,8 +188,9 @@
      :width (clim3:width zone)
      :height (clim3:height zone)
      :scale (clim3-ext:scale zone)
+     :child-scale (clim3-ext:child-scale zone)
      :appearance (clim3-ext:appearance zone)
-     :kind (zone-kind zone)
+     :kind (clim3-paint:zone-kind zone)
      :thin-p thin-p
      :place (if placed-p (current-place) nil)
      :children (nreverse children)
@@ -283,7 +212,9 @@
 	((not (and (= (skeleton-width skeleton) (clim3:width zone))
 		   (= (skeleton-height skeleton) (clim3:height zone))))
 	 :size)
-	((not (= (skeleton-scale skeleton) (clim3-ext:scale zone)))
+	((not (and (= (skeleton-scale skeleton) (clim3-ext:scale zone))
+		   (= (skeleton-child-scale skeleton)
+		      (clim3-ext:child-scale zone))))
 	 :scale)
 	((not (equal (skeleton-appearance skeleton)
 		     (clim3-ext:appearance zone)))
@@ -294,21 +225,21 @@
 (defun visible-hierarchy-unchanged-p (skeleton zone hmin vmin hmax vmax)
   (count-work counters-nodes-compared)
   (and (eq (skeleton-zone skeleton) zone)
-       (progn
+       (in-place-of (skeleton)
 	 (start-looking-at zone (not (null (skeleton-place skeleton))))
-	 (same-place-and-look-p skeleton zone))
-       (let ((children (skeleton-children skeleton)))
-	 (map-over-visible-children
-	  (lambda (child hmin vmin hmax vmax)
-	    (if (and (not (null children))
-		     (visible-hierarchy-unchanged-p
-		      (car children) child hmin vmin hmax vmax))
-		(pop children)
-		(return-from visible-hierarchy-unchanged-p nil)))
-	  zone hmin vmin hmax vmax)
-	 ;; If there are any children left in the skeleton, then
-	 ;; something has changed.
-	 (null children))))
+	 (and (same-place-and-look-p skeleton zone)
+	      (let ((children (skeleton-children skeleton)))
+		(map-over-visible-children
+		 (lambda (child hmin vmin hmax vmax)
+		   (if (and (not (null children))
+			    (visible-hierarchy-unchanged-p
+			     (car children) child hmin vmin hmax vmax))
+		       (pop children)
+		       (return-from visible-hierarchy-unchanged-p nil)))
+		 zone hmin vmin hmax vmax)
+		;; If there are any children left in the skeleton, then
+		;; something has changed.
+		(null children))))))
 
 ;;; Return true if the visible children of the zone of SKELETON are still
 ;;; the same ones.
@@ -343,22 +274,20 @@
 ;;; in and in the environment that it is painted in.  Return true if none
 ;;; of them has changed.
 (defun ask-zones (skeleton)
-  (flet ((ask ()
-	   (and (or (not (skeleton-asked-p skeleton))
-		    (ask-zone skeleton))
-		(every #'ask-zones (skeleton-asked-children skeleton)))))
-    (cond ((not (or (skeleton-asked-p skeleton)
-		    (skeleton-asked-children skeleton)))
-	   t)
-	  ((null (skeleton-place skeleton))
-	   (ask))
-	  (t
-	   (with-place ((skeleton-place skeleton))
-	     (ask))))))
+  (or (not (or (skeleton-asked-p skeleton)
+	       (skeleton-asked-children skeleton)))
+      (in-place-of (skeleton)
+	(and (or (not (skeleton-asked-p skeleton))
+		 (ask-zone skeleton))
+	     (every #'ask-zones (skeleton-asked-children skeleton))))))
 
 ;;; Signal an error if ZONE or some visible zone below it is not what
 ;;; SKELETON says, although no zone is marked.
-(defun check-nothing-changed (skeleton zone hmin vmin hmax vmax)
+(defun check-nothing-changed (skeleton &rest arguments)
+  (in-place-of (skeleton)
+    (apply #'check-node skeleton arguments)))
+
+(defun check-node (skeleton zone hmin vmin hmax vmax)
   (flet ((complain (zone aspect)
 	   (error 'clim3-ext:change-not-noted :zone zone :aspect aspect)))
     (let ((aspect (different-aspect skeleton zone))

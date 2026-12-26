@@ -10,6 +10,29 @@
 ;;; depend on zones elsewhere in the window.  The opacities of a masked zone
 ;;; belong to the client, who can modify them.
 
+(setf clim3-zone::*object-first-functions*
+      (list #'clim3-ext:scrollable-p #'clim3:find-zone
+	    #'clim3-color:tile-part))
+
+;;; What the methods of these zones call for the zones and for the objects
+;;; that they contain.
+(setf clim3-zone::*display-functions*
+      (append clim3-zone::*display-functions*
+	     (list #'clim3-ext:covers-p #'clim3-ext:layers
+		   #'clim3:scale-factor #'clim3:zone-count
+		   #'clim3:ink #'clim3:color #'clim3:opacity #'clim3:pixels
+		   #'clim3:red #'clim3:green #'clim3:blue
+		   #'clim3-color:ink-appearance
+		   #'clim3-color:solid-ink-p
+		   #'clim3-color:tile-hpos #'clim3-color:tile-vpos
+		   #'clim3:family #'clim3:face #'clim3:size
+		   #'clim3:thickness #'clim3:cap #'clim3:joint
+		   #'clim3:dashes #'clim3:dash-phase
+		   #'chars #'style)
+	     clim3-zone::*object-first-functions*))
+
+(clim3-zone::remember-plain-methods)
+
 (clim3-ext:declare-changes-noted
  '(clim3:vbox clim3:hbox clim3:pile clim3:grid clim3:table clim3:flow
    clim3:scroll clim3:hscroll clim3:vscroll clim3-ext:fitting-scroll
@@ -33,8 +56,7 @@
 ;;; class has to be asked.
 (clim3-ext:declare-changes-noted
  '(clim3:color clim3:pixel clim3:tile clim3:hatch
-   clim3:text-style clim3:line-style)
- :functions '())
+   clim3:text-style clim3:line-style))
 
 (defmethod clim3-ext:object-noted-p ((ink clim3:pixel))
   (and (call-next-method)

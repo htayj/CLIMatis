@@ -237,8 +237,8 @@ back."
      (left (gen-integer-in 0 20)) (top (gen-integer-in 0 20))
      (hpos (gen-integer-in 0 9)) (vpos (gen-integer-in 0 9)) (masked (gen-boolean)))
     (:suite :clim3.properties.pdf :cost :window)
-  (let* ((tile (clim3:tile (random-image width height) :hpos hpos :vpos vpos))
-         (mask (make-array '(30 35) :element-type 'double-float :initial-element 1d0)))
+  (let ((tile (clim3:tile (random-image width height) :hpos hpos :vpos vpos))
+        (mask (make-array '(30 35) :element-type 'double-float :initial-element 1d0)))
     (check-same-on-paper
      (lambda ()
        (let ((zone (clim3:brick 35 30 (if masked
@@ -459,8 +459,8 @@ zone can already be in a window with boxes."
     (:suite :clim3.properties.pdf :cost :window)
   (with-pdf (pathname port :paper '(100 80) :margin 10 :scale 1)
       (clim3-pdf:print-page (clim3:brick width height (clim3:opaque clim3:+red+)) port)
-    (let* ((factor (min 1 (/ 80 width) (/ 60 height)))
-           (pixels (pdf-pixels pathname 1)))
+    (let ((factor (min 1 (/ 80 width) (/ 60 height)))
+          (pixels (pdf-pixels pathname 1)))
       (dotimes (row 80)
         (dotimes (column 100)
           (when (or (< row 10) (< column 10)
@@ -591,9 +591,9 @@ paragraph that a hierarchy of the screen contains has the same lines."
      (size (gen-integer-in 6 20)) (width (gen-integer-in 130 400)))
     (:suite :clim3.properties.pdf)
   "The height is the one for the width of the page, not for the natural width."
-  (let* ((paragraph (paragraph-of-words words size :left))
-         (port (make-instance 'clim3-pdf::pdf-port :paper-width width :paper-height 1
-                                                   :margin 0 :scale 1)))
+  (let ((paragraph (paragraph-of-words words size :left))
+        (port (make-instance 'clim3-pdf::pdf-port :paper-width width :paper-height 1
+                                                  :margin 0 :scale 1)))
     (clim3-pdf::call-with-layout
      (lambda (page-width page-height)
        (holds (= page-width width))
@@ -784,9 +784,9 @@ paragraph that a hierarchy of the screen contains has the same lines."
                   (clim3:zone-pixels zone)
                   (when (member kind '(:scroll :vscroll :fitting-scroll))
                     (clim3:scroll-to (clim3:child special) 0 offset))))
-           (let* ((total (clim3:height zone))
-                  (rows '())
-                  (parts (clim3-pdf:paginate zone page-height)))
+           (let ((total (clim3:height zone))
+                 (rows '())
+                 (parts (clim3-pdf:paginate zone page-height)))
              (clim3-pdf::map-over-rows
               (lambda (top bottom &optional line-p)
                 (declare (ignore line-p))

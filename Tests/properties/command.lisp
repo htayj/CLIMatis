@@ -61,10 +61,10 @@
 (defun run-command-loop (application script &key zone)
   "Run the command loop on SCRIPT, with ZONE in a window if it is not NIL. Return
 the calls and the input contexts of the event loop, both in order."
-  (let* ((clim3:*port* (make-instance 'scripted-port :script script))
-         (clim3:*application* application)
-         (clim3:*button-handler* clim3:*null-button-handler*)
-         (*calls* '()))
+  (let ((clim3:*port* (make-instance 'scripted-port :script script))
+        (clim3:*application* application)
+        (clim3:*button-handler* clim3:*null-button-handler*)
+        (*calls* '()))
     (when zone
       (clim3:connect zone clim3:*port*))
     (catch 'end-of-script

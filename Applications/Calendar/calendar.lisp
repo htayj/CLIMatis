@@ -6,7 +6,7 @@
 
 ;;; This function is similar to DECODE-UNIVERSAL-TIME, except that it
 ;;; does not return seconds and minutes; only hour, day, month, year,
-;;; and day-of-week. 
+;;; and day-of-week.
 (defun dut (universal-time)
   (multiple-value-bind (ss mm hh d m y dow)
       (decode-universal-time universal-time 0)
@@ -21,7 +21,7 @@
 ;;; The value is the current absolute week number, where the first
 ;;; week of year 1900 is considered to be absolute week number 0.
 ;;; Lucky for us, the first week of 1900 started on a Monday, and that
-;;; is also how ISO 8601 defines the week. 
+;;; is also how ISO 8601 defines the week.
 (defparameter *current-week* 0)
 
 (defparameter *dayname-text-style*
@@ -104,7 +104,7 @@
     (clim3:vbrick 2))))
 
 (defun day-names ()
-  (clim3:hbox 
+  (clim3:hbox
    (loop for name in '("Mon" "Tue" "Wed" "Thu" "Fri" "Sat" "Sun")
 	 for day-of-week from 0
 	 collect (dayname-zone name (day-number day-of-week)))))

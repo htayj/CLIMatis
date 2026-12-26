@@ -19,11 +19,12 @@
 
 (defun compute-way (class precedence-list)
   (multiple-value-bind (paint-position paint-certain-p)
-      (most-specific-method-position #'clim3-ext:paint class precedence-list
-				     *transparent-classes*)
+      (clim3-paint:most-specific-method-position
+       #'clim3-ext:paint class precedence-list
+       clim3-paint:*transparent-classes*)
     (multiple-value-bind (covers-position covers-certain-p)
-	(most-specific-method-position #'clim3-ext:covers-p
-				       class precedence-list '(t))
+	(clim3-paint:most-specific-method-position
+	 #'clim3-ext:covers-p class precedence-list '(t))
       (cond ((and paint-certain-p covers-certain-p
 		  (not (null paint-position))
 		  (not (null covers-position))
@@ -50,12 +51,17 @@
 	  (setf (gethash class *ways*) (cons precedence-list way))
 	  way))))
 
+(defun forget-ways ()
+  (clrhash *ways*))
+
+(pushnew 'forget-ways clim3-zone::*forgetting-functions*)
+
 (defclass way-watcher () ())
 
 (defmethod sb-mop:update-dependent
     (generic-function (dependent way-watcher) &rest arguments)
   (declare (ignore generic-function arguments))
-  (clrhash *ways*))
+  (forget-ways))
 
 (defvar *way-watcher*
   (let ((watcher (make-instance 'way-watcher)))

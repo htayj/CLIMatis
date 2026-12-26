@@ -84,6 +84,19 @@ In contrast to HOLDS-COMPLETE, the port goes on believing the marks, if it does.
                               '(0 0 0 0))
                        "~S" work))))))
 
+;;; Classes of an application with methods of their own. Nobody who has the classes of
+;;; the library pays for them.
+
+(defclass stubborn-scroll (clim3:scroll) ())
+(defmethod clim3-ext:scrollable-p ((zone stubborn-scroll) orientation)
+  (declare (ignore orientation))
+  nil)
+
+(defclass empty-tree (clim3:vtree) ())
+(defmethod clim3:find-zone ((tree empty-tree) position)
+  (declare (ignore position))
+  nil)
+
 (defproperty marks.a-mark-without-a-difference-paints-nothing
     ((color (gen-integer-in 0 5)) (depth (gen-integer-in 0 4)) (masked-p (gen-boolean)))
     (:suite :clim3.properties.marks)
