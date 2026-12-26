@@ -1432,13 +1432,15 @@ method combination or an application adds."
     (funcall *act*))
   :always-the-same)
 
-(defun page-for-acting (action)
+(defun page-for-acting (action first-p)
   "Return a page, what ACTION does, a label that can be marked, and a zone that moves the
-zones below it out of the window."
+zones below it out of the window. The one that acts is asked before the others if FIRST-P is true."
   (let* ((tile (color-tile 0 10 10))
          (from (clim3:bboard* tile))
          (spacer (clim3:brick 10 0))
-         (to (clim3:vbox* spacer (make-instance 'looks-outside)))
+         ;; As large as the tile, which has the same place in TO as in FROM.
+         (asked (clim3:brick 10 10 (make-instance 'looks-outside)))
+         (to (clim3:vbox* spacer asked))
          (label (color-tile 1 8 4))
          (piled (list (color-tile 2 14 9) (color-tile 3 14 9)))
          (row (color-tile 4 12 8))
@@ -1446,13 +1448,14 @@ zones below it out of the window."
          (board (clim3:bboard* row hidden)))
     (setf (clim3:hpos hidden) 700)
     (values
-     (clim3:pile* (clim3:hbox* label (clim3:pile piled) board (clim3:brick 5 5)) to from
-                  (make-instance 'acts-when-asked))
+     (let ((others (list (clim3:hbox* label (clim3:pile piled) board (clim3:brick 5 5))
+                         (clim3:bboard* to) from))
+           (acting (make-instance 'acts-when-asked)))
+       (clim3:pile (if first-p (cons acting others) (append others (list acting)))))
      (ecase action
        (:reparent (lambda ()
                     (setf (clim3:children from) '())
-                    (setf (clim3:children to)
-                          (list spacer tile (make-instance 'looks-outside)))))
+                    (setf (clim3:children to) (list spacer tile asked))))
        (:swap-depths (lambda () (setf (clim3:depth (second piled)) -1)))
        (:attach (lambda () (setf (clim3:children board) (list row hidden (color-tile 0 6 6)))))
        (:detach (lambda () (setf (clim3:children board) (list hidden))))
@@ -1467,14 +1470,14 @@ zones below it out of the window."
 (defproperty marks.a-zone-can-change-others-when-asked
     ((action (gen-member :reparent :swap-depths :attach :detach :change-a-hidden-one :move
                          :resize :look))
-     (calls (gen-integer-in 0 14)) (checked-p (gen-boolean)))
+     (calls (gen-integer-in 0 14)) (first-p (gen-boolean)) (checked-p (gen-boolean)))
     (:suite :clim3.properties.marks)
   "Whenever that is, the window shows it in the end, and the check has no complaint."
   (let ((*outside* 0)
         (*calls-until-it-acts* nil)
         (clim3-ext:*check-noted-changes-p*
           (or checked-p clim3-ext:*check-noted-changes-p*)))
-    (multiple-value-bind (page act label spacer) (page-for-acting action)
+    (multiple-value-bind (page act label spacer) (page-for-acting action first-p)
       (let ((*act* act))
         (call-with-marks-window
          (clim3:wrap page)
@@ -1490,3 +1493,92 @@ zones below it out of the window."
                     (holds-nodes entry))
            (setf *calls-until-it-acts* nil)
            (holds-complete entry)))))))
+
+;;; A zone is in another window for some time, where a part of it is not visible.
+
+(defproperty marks.a-zone-comes-back-from-another-window
+    ((place (gen-member 0 25 30 31)) (seen-p (gen-boolean)) (same-parent-p (gen-boolean)))
+    (:suite :clim3.properties.marks)
+  (let* ((tile (clim3:brick 10 10 (clim3:opaque clim3:+red+)))
+         (box (clim3:brick 50 50 (clim3:wrap (clim3:bboard* tile))))
+         (places (list (clim3:wrap box) (clim3:wrap)))
+         (other (clim3:bboard '())))
+    (setf (clim3:vpos tile) 30)
+    (call-with-marks-window
+     (clim3:wrap (clim3:bboard* (clim3:pile places)))
+     (lambda (entry)
+       (call-with-marks-window
+        (clim3:wrap other)
+        (lambda (other-entry)
+          (setf (clim3:child (first places)) nil)
+          (setf (clim3:children other) (list box))
+          (clim3-framebuffer:update-entry other-entry)
+          (holds-nodes other-entry)
+          (when seen-p
+            (clim3-framebuffer:update-entry entry)
+            (holds-nodes entry))
+          (setf (clim3:children other) '())
+          (setf (clim3:vpos tile) 500)
+          (setf (clim3:child (if same-parent-p (first places) (second places))) box)
+          (clim3-framebuffer:update-entry entry)
+          (holds-nodes entry)
+          (setf (clim3:vpos tile) place)
+          (clim3-framebuffer:update-entry entry)
+          (holds-nodes entry)
+          (holds-complete entry)
+          (clim3-framebuffer:update-entry other-entry)
+          (holds-complete other-entry))
+        :width 100 :height 20))
+     :width 100 :height 100)))
+
+;;; What is called during an update opens the window again, or updates it.
+
+(defvar *disturb* nil)
+(defclass disturbs (clim3:wrap) ())
+(defun disturb (when)
+  (when (and *disturb* (eq when (first *disturb*)))
+    (funcall (second (shiftf *disturb* nil)))))
+(defmethod clim3-ext:paint :before ((zone disturbs)) (disturb :paint))
+(defmethod clim3-ext:appearance :before ((zone disturbs)) (disturb :appearance))
+(defmethod clim3-ext:impose-child-layouts :before ((zone disturbs)) (disturb :layout))
+(defmethod clim3:enter progn ((zone disturbs)) (disturb :enter))
+
+(defproperty marks.a-window-can-be-disturbed-during-an-update
+    ((when (gen-member :paint :appearance :layout :enter))
+     (what (gen-member :reconnect :update :disconnect)))
+    (:suite :clim3.properties.marks)
+  (let* ((spacer (clim3:brick 10 5))
+         (tile (color-tile 0 10 10))
+         (label (color-tile 1 8 4))
+         (disturbing (make-instance 'disturbs :child (color-tile 2 20 10)))
+         (root (clim3:wrap (clim3:bboard* (clim3:vbox* label disturbing spacer tile))))
+         (*disturb* nil))
+    (call-with-marks-window
+     root
+     (lambda (entry)
+       (let* ((port (clim3-framebuffer:port entry))
+              (*disturb*
+                (list when
+                      (lambda ()
+                        (ecase what
+                          (:update (clim3-framebuffer:update-entry entry))
+                          (:disconnect (clim3:disconnect root port))
+                          (:reconnect (clim3:disconnect root port)
+                                      (clim3:connect root port)))))))
+         (label-change label 3)
+         (clim3-ext:note-changed disturbing)
+         (setf (clim3:child disturbing) (color-tile 4 20 10))
+         (when (eq when :enter)
+           (clim3-framebuffer:handle-pointer-position entry 3 7))
+         (clim3-framebuffer:update-entry entry)
+         (let ((live (clim3-framebuffer:find-zone-entry port root)))
+           (cond ((null live)
+                  (holds (every #'null (mapcar #'clim3-zone::node (all-zones root)))))
+                 (t
+                  (loop for size in '(500 3 8)
+                        do (setf (clim3:vsprawl spacer) (clim3-sprawl:sprawl size size size))
+                           (clim3-framebuffer:update-entry live)
+                           (holds-nodes live)
+                           (holds-complete live))
+                  (unless (eq live entry)
+                    (clim3:disconnect root port))))))))))

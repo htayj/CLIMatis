@@ -504,6 +504,28 @@
 	       (setf (marks-complete-p entry) :unknown))
 	     new-skeleton)))))
 
+;;; The zone of ENTRY can also be in the window of another entry since then.
+(defun connected-p (entry)
+  (not (null (member entry (zone-entries (port entry)) :test #'eq))))
+
+;;; Return true if nothing that the current update of ENTRY has called has
+;;; updated or closed the window, or has left some nodes out.
+(defun undisturbed-p (entry)
+  (and (null (hierarchy entry))
+       (connected-p entry)
+       (or (null *round*)
+	   (not (round-interrupted-p *round*)))))
+
+;;; ENTRY has been updated in vain.  If its zone is in another window now, then
+;;; that one can have lost some nodes to this update.
+(defun start-over-elsewhere (entry)
+  (let ((port (clim3-ext:parent (zone entry))))
+    (when (typep port 'framebuffer-port)
+      (dolist (other (zone-entries port))
+	(when (and (not (eq other entry))
+		   (eq (zone other) (zone entry)))
+	  (give-up-hierarchy other))))))
+
 ;;; Have the window of ENTRY show its zone hierarchy as it is now.  If FORCE
 ;;; is true, present all of it.  Return true if something that zones look at
 ;;; has changed meanwhile without any zone being marked.
@@ -534,6 +556,9 @@
 		 (setf new-skeleton
 		       (update-skeleton entry skeleton environment
 					width height force)))
+	    (unless (or (null new-skeleton) (undisturbed-p entry))
+	      (take-nodes new-skeleton)
+	      (setf new-skeleton nil))
 	    (cond ((not (null *round*))
 		   (if (null new-skeleton)
 		       (give-up-round *round* skeleton)
@@ -544,9 +569,10 @@
 		  ((not (eq new-skeleton skeleton))
 		   (give-nodes new-skeleton)
 		   (unless (null skeleton)
-		     (take-nodes skeleton)))))
-	  ;; Something that was called can have updated the window, too.
-	  (give-up-hierarchy entry)
+		     (take-nodes skeleton))))
+	    (when (null new-skeleton)
+	      (give-up-hierarchy entry)
+	      (start-over-elsewhere entry)))
 	  (setf (environment entry) environment)
 	  (setf (hierarchy entry) new-skeleton)
 	  (setf (marked-late-p entry) (changed-p zone))
@@ -581,7 +607,7 @@
   (unwind-protect (update-connected-entry entry force)
     ;; Whoever closes the window during the update can not know what the
     ;; update still keeps after that.
-    (unless (member entry (zone-entries (port entry)) :test #'eq)
+    (unless (connected-p entry)
       (let-go-of-window entry))))
 
 (defun update-connected-entry (entry force)
@@ -601,7 +627,7 @@
 	     ;; What the update itself calls can also change something.  A
 	     ;; zone that does so each time must not keep us here, so the
 	     ;; next update looks at what is marked after the last round.
-	     (when (null (find-zone-entry (port entry) (zone entry)))
+	     (unless (connected-p entry)
 	       (return))
 	     (unless (or refreshed-p changed-p (changed-p (zone entry)))
 	       (when clim3-ext:*check-noted-changes-p*

@@ -537,8 +537,10 @@ In contrast to HOLDS-COMPLETE, the port goes on believing the marks, if it does.
 
 (defun holds-nodes (entry)
   (let ((hierarchy (clim3-framebuffer::hierarchy entry)))
-    (clim3-framebuffer::check-nodes
-     hierarchy (clim3-framebuffer::skeleton-life hierarchy))))
+    (unless (null hierarchy)
+      (clim3-framebuffer::check-nodes
+       hierarchy (clim3-framebuffer::skeleton-life hierarchy))
+      (clim3-framebuffer::check-no-other-nodes hierarchy (clim3-framebuffer:zone entry)))))
 
 ;;; Each step moves a tile, possibly out of the window, or detaches or attaches it.
 ;;; Then the update can be interrupted when some tile is asked for its appearance.
@@ -861,7 +863,8 @@ its arguments."
        (catch 'stopped
          (let ((*stop-p* t))
            (clim3-framebuffer:update-entry entry)))
-       (holds (every #'null (mapcar #'clim3-zone::node (mapcan #'all-zones (copy-list tiles)))))
+       (holds (every #'null (mapcar #'clim3-zone::node
+                                    (mapcan #'all-zones (cons stop (copy-list tiles))))))
        (clim3-framebuffer:update-entry entry)
        (holds-nodes entry)
        (holds-complete entry)))))
