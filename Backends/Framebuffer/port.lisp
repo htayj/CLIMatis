@@ -380,14 +380,20 @@
       (when *check-pixels-p*
 	(check-pixels entry skeleton)))))
 
-;;; Check what the last round of an update has left.  Neither the counters
-;;; nor the next update can tell that this was called.
+;;; How often an update has ended in each way, as a property list, if it was
+;;; to be checked: :COMPARED, or the reason why that was not possible.
+(defvar *check-counts* '())
+
+;;; Check what the last round of an update has left, and return one of the
+;;; names in *CHECK-COUNTS*.  Neither the counters nor the next update can
+;;; tell that this was called.
 ;;;
 ;;; The places are compared first, because a zone that is asked is laid out,
 ;;; and that would repair what the update has done wrong.  The rest can only
 ;;; be compared if every zone still gives the same answers.
 (defun check-display (entry)
-  (let* ((port (port entry))
+  (let* ((outcome :compared)
+	 (port (port entry))
 	 (clim3:*port* port)
 	 (skeleton (hierarchy entry))
 	 (counters (work-counters port))
@@ -397,17 +403,21 @@
       (setf (work-counters port) (copy-counters counters))
       (unwind-protect
 	   (progn
-	     (when (and (not (null skeleton))
-			(zones-to-ask-known-p entry skeleton))
-	       (check-layout entry skeleton width height)
-	       (when (same-answers-p entry skeleton)
-		 (check-entry entry skeleton width height)))
+	     (cond ((or (null skeleton)
+			(not (zones-to-ask-known-p entry skeleton)))
+		    (setf outcome :marks-not-believed))
+		   (t
+		    (check-layout entry skeleton width height)
+		    (if (same-answers-p entry skeleton)
+			(check-entry entry skeleton width height)
+			(setf outcome :other-answers))))
 	     (setf finished-p t))
 	(setf (work-counters port) counters)
 	(setf (marks-complete-p entry) marks-complete-p)
 	;; The next update repairs what was wrong.
 	(unless finished-p
-	  (give-up-hierarchy entry))))))
+	  (give-up-hierarchy entry))))
+    outcome))
 
 ;;; Lay out the zone hierarchy of ENTRY, and paint and present what has
 ;;; changed since SKELETON was made.  Return the skeleton of what is on
@@ -464,8 +474,8 @@
 ;;; is true, present all of it.  Return true if something that zones look at
 ;;; has changed meanwhile without any zone being marked.
 (defun update-entry-once (entry force)
-  (let* ((zone (zone entry))
-	 (clim3:*port* (port entry)))
+  (let ((zone (zone entry))
+	(clim3:*port* (port entry)))
     (multiple-value-bind (width height) (entry-size (port entry) entry)
       (let ((width (max 0 width))
 	    (height (max 0 height)))
@@ -531,7 +541,8 @@
     (reopen-entry entry))
   (refresh-attributes entry)
   (refresh-fonts entry)
-  (loop repeat *maximum-update-rounds*
+  (loop with outcome = :marks-left
+	repeat *maximum-update-rounds*
 	do (refresh-text-measures entry)
 	   (let* ((changed-p ; mallet:suppress needless-let* -- the order matters
 		    (update-entry-once entry force))
@@ -546,9 +557,13 @@
 	       (return))
 	     (unless (or refreshed-p changed-p (changed-p (zone entry)))
 	       (when clim3-ext:*check-noted-changes-p*
-		 (check-display entry))
+		 (setf outcome (check-display entry)))
 	       (unless (changed-p (zone entry))
-		 (return))))))
+		 (loop-finish))))
+	finally (when clim3-ext:*check-noted-changes-p*
+		  (incf (getf *check-counts*
+			      (if (changed-p (zone entry)) :marks-left outcome)
+			      0)))))
 
 (defun update-entries (port &key force)
   ;; Updating an entry can run code that disconnects a zone.

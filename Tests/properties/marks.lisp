@@ -665,7 +665,7 @@ its arguments."
                   (clim3-framebuffer:update-entry entry)))
               (condition-of (function)
                 (nth-value 1 (ignore-errors (funcall function) nil))))
-         (let* ((update-condition
+         (let* ((update-condition ; mallet:suppress needless-let* -- the order matters
                   (condition-of
                    (lambda ()
                      (if (null function)
