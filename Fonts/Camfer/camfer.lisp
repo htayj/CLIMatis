@@ -548,7 +548,6 @@
 
 (defun make-glyph-lower-case-i (font)
   (with-accessors ((lower-case-ascent lower-case-ascent)
-		   (stroke-width stroke-width)
 		   (stroke-height stroke-height))
     font
     (make-glyph (list (make-vertical-stroke font #c(0 0) lower-case-ascent)
@@ -586,15 +585,13 @@
 ;;;     w2
 ;;; 
 (defun make-glyph-lower-case-j (font)
-  (with-accessors ((ascent ascent)
-		   (descent descent)
+  (with-accessors ((descent descent)
 		   (lower-case-ascent lower-case-ascent)
 		   (stroke-width stroke-width)
 		   (stroke-height stroke-height)
 		   (j-width j-width)
 		   (j-hook-extreme j-hook-extreme)
-		   (j-hook-start j-hook-start)
-		   (width width))
+		   (j-hook-start j-hook-start))
     font
     (flet ((c (x y) (complex x y)))
       (let* ((h (- descent j-hook-start))
@@ -882,14 +879,12 @@
 
 (defun make-glyph-lower-case-t (font)
   (with-accessors ((ascent ascent)
-		   (descent descent)
 		   (lower-case-ascent lower-case-ascent)
 		   (stroke-width stroke-width)
 		   (stroke-height stroke-height)
 		   (j-width j-width)
 		   (j-hook-extreme j-hook-extreme)
-		   (j-hook-start j-hook-start)
-		   (width width))
+		   (j-hook-start j-hook-start))
     font
     (flet ((c (x y) (complex x y)))
       (let* ((w1 (max 1 (round (* ascent 0.1))))
@@ -1050,7 +1045,6 @@
 (defun make-glyph-lower-case-x (font)
   (with-accessors ((lower-case-ascent lower-case-ascent)
 		   (width width)
-		   (stroke-height stroke-height)
 		   (stroke-width stroke-width))
     font
     (flet ((c (x y) (complex x y)))
@@ -1222,9 +1216,7 @@
 
 (defun make-glyph-upper-case-a (font)
   (with-accessors ((ascent ascent)
-		   (lower-case-ascent lower-case-ascent)
 		   (upper-case-h-width upper-case-h-width)
-		   (j-hook-start j-hook-start)
 		   (stroke-height stroke-height)
 		   (stroke-width stroke-width))
     font
@@ -1382,8 +1374,7 @@
 (defun make-glyph-upper-case-c (font)
   (with-accessors ((ascent ascent)
 		   (upper-case-o-width upper-case-o-width)
-		   (stroke-height stroke-height)
-		   (stroke-width stroke-width))
+		   (stroke-height stroke-height))
     font
     (flet ((c (x y) (complex x y)))
       (let* ((w1 (if (oddp upper-case-o-width)
@@ -1480,8 +1471,7 @@
   (with-accessors ((ascent ascent)
 		   (upper-case-h-width upper-case-h-width)
 		   (upper-case-h-bar-position upper-case-h-bar-position)
-		   (stroke-height stroke-height)
-		   (stroke-width stroke-width))
+		   (stroke-height stroke-height))
     font
     (flet ((c (x y) (complex x y)))
       (let* ((w1 (round (* 0.75 upper-case-h-width)))
@@ -1526,8 +1516,7 @@
   (with-accessors ((ascent ascent)
 		   (upper-case-h-width upper-case-h-width)
 		   (upper-case-h-bar-position upper-case-h-bar-position)
-		   (stroke-height stroke-height)
-		   (stroke-width stroke-width))
+		   (stroke-height stroke-height))
     font
     (flet ((c (x y) (complex x y)))
       (let* ((w1 (round (* 0.75 upper-case-h-width)))
@@ -1783,9 +1772,7 @@
 
 (defun make-glyph-upper-case-l (font)
   (with-accessors ((ascent ascent)
-		   (upper-case-h-width upper-case-h-width)
-		   (stroke-width stroke-width)
-		   (stroke-height stroke-height))
+		   (upper-case-h-width upper-case-h-width))
     font
     (flet ((c (x y) (complex x y)))
       (let* ((w (round (* 0.71 upper-case-h-width))))
@@ -1877,9 +1864,7 @@
 (defun make-glyph-upper-case-n (font)
   (with-accessors ((ascent ascent)
 		   (upper-case-h-width upper-case-h-width)
-		   (lower-case-ascent lower-case-ascent)
-		   (stroke-width stroke-width)
-		   (stroke-height stroke-height))
+		   (stroke-width stroke-width))
     font
     (flet ((c (x y) (complex x y)))
       (let* ((w1 (round (* 1.0 upper-case-h-width)))
@@ -1966,8 +1951,7 @@
   (with-accessors ((ascent ascent)
 		   (upper-case-h-width upper-case-h-width)
 		   (upper-case-h-bar-position upper-case-h-bar-position)
-		   (stroke-height stroke-height)
-		   (stroke-width stroke-width))
+		   (stroke-height stroke-height))
     font
     (flet ((c (x y) (complex x y)))
       (let* ((w1 (round (* 0.83 upper-case-h-width)))
@@ -2012,9 +1996,7 @@
 
 (defun make-glyph-upper-case-q (font)
   (with-accessors ((ascent ascent)
-		   (upper-case-o-width upper-case-o-width)
-		   (stroke-width stroke-width)
-		   (stroke-height stroke-height))
+		   (upper-case-o-width upper-case-o-width))
     font
     (flet ((c (x y) (complex x y)))
       (let* ((w1 (* 0.9 upper-case-o-width))
@@ -2122,7 +2104,6 @@
 (defun make-glyph-upper-case-s (font)
   (with-accessors ((ascent ascent)
 		   (upper-case-h-width upper-case-h-width)
-		   (upper-case-h-bar-position upper-case-h-bar-position)
 		   (stroke-height stroke-height)
 		   (stroke-width stroke-width))
     font
@@ -2293,10 +2274,7 @@
 
 (defun make-glyph-upper-case-v (font)
   (with-accessors ((ascent ascent)
-		   (lower-case-ascent lower-case-ascent)
 		   (upper-case-h-width upper-case-h-width)
-		   (j-hook-start j-hook-start)
-		   (stroke-height stroke-height)
 		   (stroke-width stroke-width))
     font
     (flet ((c (x y) (complex x y)))
@@ -2360,10 +2338,8 @@
 
 (defun make-glyph-upper-case-w (font)
   (with-accessors ((ascent ascent)
-		   (lower-case-ascent lower-case-ascent)
 		   (upper-case-h-width upper-case-h-width)
 		   (upper-case-h-bar-position upper-case-h-bar-position)
-		   (stroke-height stroke-height)
 		   (stroke-width stroke-width))
     font
     (flet ((c (x y) (complex x y)))
@@ -2421,7 +2397,6 @@
 (defun make-glyph-upper-case-x (font)
   (with-accessors ((ascent ascent)
 		   (upper-case-h-width upper-case-h-width)
-		   (stroke-height stroke-height)
 		   (stroke-width stroke-width))
     font
     (flet ((c (x y) (complex x y)))
@@ -2479,7 +2454,6 @@
   (with-accessors ((ascent ascent)
 		   (upper-case-h-width upper-case-h-width)
 		   (upper-case-h-bar-position upper-case-h-bar-position)
-		   (stroke-height stroke-height)
 		   (stroke-width stroke-width))
     font
     (flet ((c (x y) (complex x y)))
@@ -2934,8 +2908,7 @@
 		    #\? #\?)))))
     
 (defun make-glyph-slash (font)
-  (with-accessors ((ascent ascent)
-		   (slash-width slash-width)
+  (with-accessors ((slash-width slash-width)
 		   (stroke-width stroke-width))
     font
     (make-glyph (list (make-slash font
@@ -3526,8 +3499,7 @@
 		  #\l #\[))))
 
 (defun make-glyph-backslash (font)
-  (with-accessors ((ascent ascent)
-		   (slash-width slash-width))
+  (with-accessors ((slash-width slash-width))
     font
     (make-glyph (list (make-slash font 0 slash-width))
 		#\/ #\/)))
@@ -3590,7 +3562,6 @@
 		   (bracket-width bracket-width)
 		   (bracket-descent bracket-descent)
 		   (bracket-ascent bracket-ascent)
-		   (stroke-height stroke-height)
 		   (stroke-width stroke-width))
     font
     (flet ((c (x y) (complex x y)))
@@ -3666,7 +3637,6 @@
 		   (bracket-width bracket-width)
 		   (bracket-descent bracket-descent)
 		   (bracket-ascent bracket-ascent)
-		   (stroke-height stroke-height)
 		   (stroke-width stroke-width))
     font
     (flet ((c (x y) (complex x y)))
