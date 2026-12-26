@@ -19,11 +19,12 @@
 
 (defun compute-way (class precedence-list)
   (multiple-value-bind (paint-position paint-certain-p)
-      (most-specific-method-position #'clim3-ext:paint class precedence-list
-				     *transparent-classes*)
+      (clim3-paint:most-specific-method-position
+       #'clim3-ext:paint class precedence-list
+       clim3-paint:*transparent-classes*)
     (multiple-value-bind (covers-position covers-certain-p)
-	(most-specific-method-position #'clim3-ext:covers-p
-				       class precedence-list '(t))
+	(clim3-paint:most-specific-method-position
+	 #'clim3-ext:covers-p class precedence-list '(t))
       (cond ((and paint-certain-p covers-certain-p
 		  (not (null paint-position))
 		  (not (null covers-position))

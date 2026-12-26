@@ -39,11 +39,13 @@
 
 ;;; What a zone looks like does not depend on which function it calls, but
 ;;; it can depend on whether there is one.  Only a class that has been
-;;; declared can say something else, because the others are asked.
+;;; declared can say something else, because the others are asked, and one
+;;; that can not answer.
 (defun same-look-p (new-value old-value zone)
   (or (equal new-value old-value)
       (and (functionp new-value)
 	   (functionp old-value)
+	   (clim3-zone::look-known-p zone)
 	   (not (eq (declared-zone-class-p (class-of zone)) t)))))
 
 (defun copy-slots (old new)

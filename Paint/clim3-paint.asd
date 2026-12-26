@@ -5,4 +5,5 @@
   :serial t
   :components
   ((:file "paint-packages")
-   (:file "paint")))
+   (:file "paint")
+   (:file "kinds")))

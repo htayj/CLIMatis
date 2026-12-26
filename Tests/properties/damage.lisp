@@ -708,7 +708,7 @@ EXPECTED-DAMAGE is :EVERYTHING, :NOTHING or NIL."
          (class (find-class (nth (mod index (length names)) names))))
     (unless (sb-mop:class-finalized-p class)
       (sb-mop:finalize-inheritance class))
-    (holds (eq (eq :unknown (clim3-framebuffer::compute-kind
+    (holds (eq (eq :unknown (clim3-paint:compute-kind
                              class (sb-mop:class-precedence-list class)))
                (and (member (class-name class) *classes-with-unknown-looks*) t))
            "~S" class)))
@@ -786,7 +786,7 @@ EXPECTED-DAMAGE is :EVERYTHING, :NOTHING or NIL."
     (setf (clim3:hpos sibling) 350
           (clim3:vpos sibling) 0
           (clim3:depth background) 100)
-    (holds (eq :known (clim3-framebuffer::zone-kind demo-zone)))
+    (holds (eq :known (clim3-paint:zone-kind demo-zone)))
     (clim3:connect root port)
     (unwind-protect
          (let ((entry (clim3-framebuffer:find-zone-entry port root)))
