@@ -290,7 +290,9 @@
 	(clim3-ext:text-dimensions-changed (zone entry)))
       (setf (text-measures entry) measures))))
 
-;;; Return true if SKELETON knows which zones must be asked.
+;;; Return true if SKELETON knows which zones must be asked.  Every update
+;;; needs to know that, also if some zone is marked, because the marks do not
+;;; say anything about the zones that must be asked.
 (defun zones-to-ask-known-p (entry skeleton)
   (when (eq (marks-complete-p entry) :unknown)
     (setf (marks-complete-p entry) (find-zones-to-ask skeleton)))
@@ -303,8 +305,8 @@
   (let ((zone (zone entry)))
     (and (not (null skeleton))
 	 (equal environment (environment entry))
-	 (not (changed-p zone))
 	 (zones-to-ask-known-p entry skeleton)
+	 (not (changed-p zone))
 	 (let ((*fractional-p* nil))
 	   (ask-zones skeleton))
 	 (not (changed-p zone))

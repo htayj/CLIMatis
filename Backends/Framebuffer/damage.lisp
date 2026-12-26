@@ -178,36 +178,43 @@
       (loop for zone in *late-zones*
 	    do (mark zone +layout-needed+)))))
 
-;;; Find out which zones in SKELETON must be asked each time whether they
-;;; have changed.  Return false if some zone has a change that its parent
-;;; does not hear about, so that a window without marks can have changed.
-;;; This takes a while, so it is not done before nothing is marked for the
-;;; first time.
+;;; Find out whether the zone of SKELETON must be asked each time whether it
+;;; has changed, and which of its children lead to such a zone.  This has been
+;;; done for the children.  A child of a kind that nobody knows also counts,
+;;; because it is painted together with a difference elsewhere.
+;;;
+;;; Return false if the zone, or a child of it, has a change that its parent
+;;; does not hear about.
 ;;;
 ;;; Most nodes already have the right answer.  They are not written to,
 ;;; because the garbage collector looks at everything that was modified.
-(defun find-zones-to-ask (skeleton)
+(defun examine-node (skeleton)
   (count-work counters-zones-examined)
-  (let ((zone (skeleton-zone skeleton))
-	(asked-children '()))
+  (let ((zone (skeleton-zone skeleton)))
     (multiple-value-bind (noted-p connected-p)
 	(if (typep zone 'clim3-ext:compound-mixin)
 	    (children-noted-p zone)
 	    (values t t))
-      (let ((asked-p (not (and noted-p (clim3-ext:changes-noted-p zone)))))
+      (let ((asked-p (not (and noted-p (clim3-ext:changes-noted-p zone))))
+	    (asked-children
+	      (loop for child in (skeleton-children skeleton)
+		    when (or (skeleton-asked-p child)
+			     (not (null (skeleton-asked-children child)))
+			     (eq (skeleton-kind child) :unknown))
+		      collect child)))
 	(unless (eq asked-p (skeleton-asked-p skeleton))
-	  (setf (skeleton-asked-p skeleton) asked-p)))
-      (when (and connected-p (has-marks-p zone))
-	(dolist (child (skeleton-children skeleton))
-	  (unless (find-zones-to-ask child)
-	    (return-from find-zones-to-ask nil))
-	  (when (or (skeleton-asked-p child)
-		    (not (null (skeleton-asked-children child))))
-	    (push child asked-children)))
+	  (setf (skeleton-asked-p skeleton) asked-p))
 	(unless (and (null asked-children)
 		     (null (skeleton-asked-children skeleton)))
-	  (setf (skeleton-asked-children skeleton) (nreverse asked-children)))
-	t))))
+	  (setf (skeleton-asked-children skeleton) asked-children)))
+      (and connected-p (has-marks-p zone)))))
+
+;;; Do this for every node in SKELETON.  Return false if a window without
+;;; marks can have changed.  This takes a while, so it is not done before the
+;;; next update needs it.
+(defun find-zones-to-ask (skeleton)
+  (and (every #'find-zones-to-ask (skeleton-children skeleton))
+       (examine-node skeleton)))
 
 ;;; The parameters HMIN, VMIN, HMAX, and VMAX are in the coordinate
 ;;; system of ZONE, and they are inside ZONE.  This function is called in
