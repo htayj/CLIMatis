@@ -4,6 +4,7 @@
   (:use #:common-lisp)
   (:export
    #:open-font
+   #:call-with-open-font
    #:font
    #:pathname-of
    #:index

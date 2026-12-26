@@ -160,16 +160,28 @@
 	(read-outline (outlines font) glyph sink))
       (make-outline :advance advance :contours (sink-result sink)))))
 
+;;; Call FUNCTION, which reads several outlines of FONT, while its file is open.
+;;; Return NIL if it can not be opened.
+(defun call-with-open-font (function font)
+  (nil-if-bad (with-font-file ((pathname-of font))
+		(funcall function))))
+
 ;;; Return the left, the bottom, the right and the top edge of a rectangle
 ;;; that contains OUTLINE, or NIL if it is empty.
 (defun outline-bounds (outline)
-  (let ((xs '()) (ys '()))
-    (loop for (x y . segments) in (outline-contours outline)
-	  do (push x xs) (push y ys)
-	     (dolist (segment segments)
-	       (loop for (x y) on segment by #'cddr
-		     do (push x xs) (push y ys))))
-    (if (null xs)
+  (let ((min-x nil) (min-y 0d0) (max-x 0d0) (max-y 0d0))
+    (flet ((include (x y)
+	     (if (null min-x)
+		 (setf min-x x min-y y max-x x max-y y)
+		 (setf min-x (min min-x x)
+		       min-y (min min-y y)
+		       max-x (max max-x x)
+		       max-y (max max-y y)))))
+      (loop for (x y . segments) in (outline-contours outline)
+	    do (include x y)
+	       (dolist (segment segments)
+		 (loop for (sx sy) on segment by #'cddr
+		       do (include sx sy)))))
+    (if (null min-x)
 	nil
-	(list (reduce #'min xs) (reduce #'min ys)
-	      (reduce #'max xs) (reduce #'max ys)))))
+	(list min-x min-y max-x max-y))))
