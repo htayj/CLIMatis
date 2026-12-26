@@ -18,7 +18,9 @@
 
 (defclass clim3-ext:client-mixin ()
   ((%client :initform nil :accessor clim3-ext:client)
-   (%scale :initform 1 :accessor clim3-ext:scale)))
+   (%scale :initform 1 :accessor clim3-ext:scale)
+   ;; What texts were measured with when the zone was detached, or NIL.
+   (%measures-before :initform nil :accessor measures-before)))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -79,7 +81,12 @@
 	     (let ((other-client-p
 		     (or connecting-p
 			 (not (eq (clim3-ext:client zone) client))))
-		   (other-scale-p (/= (clim3-ext:scale zone) scale)))
+		   (other-scale-p (/= (clim3-ext:scale zone) scale))
+		   (measures (measures-before zone)))
+	       (unless (null measures)
+		 (setf (measures-before zone) nil)
+		 (unless (eq measures (text-measures))
+		   (clim3-ext:text-dimensions-changed zone)))
 	       (when (or other-client-p other-scale-p)
 		 (when other-client-p
 		   (setf (clim3-ext:client zone) client))
@@ -108,6 +115,31 @@
 (defun clim3-ext:text-dimensions-changed (zone)
   (setf (clim3-ext:scale zone) (clim3-ext:scale zone))
   (clim3-ext:map-over-children #'clim3-ext:text-dimensions-changed zone))
+
+;;; What texts are measured with, apart from the port and the scale: functions
+;;; without arguments that return objects to be compared with EQUAL.
+(defvar *measure-functions* '())
+
+(defvar *text-measures* (list nil))
+
+;;; Return a list that is EQ to the one of before if and only if texts that
+;;; were measured then have the same dimensions now.
+(defun text-measures ()
+  (let ((measures *text-measures*))
+    (if (and (= (length (rest measures)) (length *measure-functions*))
+	     (every (lambda (known function) (equal known (funcall function)))
+		    (rest measures) *measure-functions*))
+	measures
+	(setf *text-measures*
+	      (cons nil (mapcar #'funcall *measure-functions*))))))
+
+;;; Nobody tells a zone that is detached when texts have to be measured
+;;; again, so it finds out when it is attached.
+(defmethod (setf clim3-ext:parent) :before
+    ((new-parent null) (zone clim3-ext:client-mixin))
+  (unless (or (null (clim3-ext:client zone))
+	      (not (null (measures-before zone))))
+    (setf (measures-before zone) (text-measures))))
 
 ;;; A zone keeps its client when it is detached.  It also keeps it when
 ;;; it is attached to a zone without a client, because the nodes of a

@@ -33,6 +33,10 @@
 
 (clim3-zone::remember-plain-methods)
 
+(setf clim3-zone::*measure-functions*
+      (list (lambda () clim3:*default-text-style*)
+	    (lambda () clim3-fonts::*font-generation*)))
+
 (clim3-ext:declare-changes-noted
  '(clim3:vbox clim3:hbox clim3:pile clim3:grid clim3:table clim3:flow
    clim3:scroll clim3:hscroll clim3:vscroll clim3-ext:fitting-scroll
