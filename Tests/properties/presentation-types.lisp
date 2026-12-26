@@ -2,7 +2,17 @@
 
 ;;; Presentation types against TYPEP and against a naive evaluator.
 
-(defclass creature () ())
+;;; The garbage collector can change the address of a creature between two times
+;;; that it is printed.
+(defvar *creature-count* 0)
+
+(defclass creature ()
+  ((number :initform (incf *creature-count*) :reader creature-number)))
+
+(defmethod print-object ((creature creature) stream)
+  (print-unreadable-object (creature stream :type t)
+    (prin1 (creature-number creature) stream)))
+
 (defclass animal (creature) ())
 (defclass dog (animal) ())
 

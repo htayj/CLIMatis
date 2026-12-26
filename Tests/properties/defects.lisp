@@ -2579,3 +2579,19 @@
     (:suite :clim3.properties.runs
      :method (sb-mop:update-dependent (t clim3-framebuffer::mask-watcher)))
   (constantly nil))
+
+(define-planted-defect buffers.the-end-of-a-row-is-missing
+    (:suite :clim3.properties.buffers :function clim3-sdl::copy-past-cache)
+  (lambda (to from size)
+    (call-original to from (* 64 (floor size 64)))))
+
+;;; The buffers of the other properties have no room for this.
+(define-planted-defect buffers.more-than-a-row-is-copied
+    (:suite :clim3.properties.buffers :function clim3-sdl::copy-past-cache)
+  (lambda (to from size)
+    (call-original to from (if (> size 600) (* 64 (ceiling size 64)) size))))
+
+(define-planted-defect buffers.only-the-first-area-is-copied
+    (:suite :clim3.properties.buffers :function clim3-sdl::copy-region)
+  (lambda (buffer pixels region)
+    (call-original buffer pixels (list (first region)))))

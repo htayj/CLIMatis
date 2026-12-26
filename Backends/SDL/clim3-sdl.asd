@@ -7,6 +7,7 @@
   ((:file "packages")
    (:file "keys")
    (:file "library")
+   (:file "copy")
    (:file "outputs")
    (:file "wayland")
    (:file "driver")
