@@ -13,9 +13,17 @@
 		       clim3-ext:atomic-mixin)
   ((%pixels :initarg :pixels :reader clim3:pixels)
    (%source :initform nil :initarg :source :reader source)
-   ;; This has an initarg so that an update takes it from the new zone,
-   ;; together with the pixels.
-   (%solid-p :initform nil :initarg :solid-p :reader solid-p)))
+   ;; What PIXELS contained when the zone was made, if SOURCE is another
+   ;; array.  This has an initarg so that an update takes it from the new
+   ;; zone, together with the two arrays.
+   (%pixels-number :initform nil :initarg :pixels-number
+		   :reader pixels-number)
+   ;; A list of a revision of the zone and of the values that CURRENT-SOURCE
+   ;; has for it.
+   (%known-source :initform '() :accessor known-source)))
+
+(defmethod clim3-ext:slot-roles append ((zone clim3:image))
+  '((%known-source :derived)))
 
 ;;; If only one of WIDTH and HEIGHT is given, then the image keeps its
 ;;; proportions.
@@ -38,6 +46,12 @@
 		(t
 		 (clim3-color:scale-image-array source width height))))))))
 
+;;; Return an integer that identifies the contents of PIXELS.
+(defun number-of-pixels (pixels)
+  (destructuring-bind ((height width) number1 number2)
+      (clim3-color:image-key pixels)
+    (logior (ash height 160) (ash width 128) (ash number1 64) number2)))
+
 (defmethod initialize-instance :after ((zone clim3:image) &key pixels source)
   (let ((copy (clim3-color:copy-image-array pixels)))
     (setf (slot-value zone '%pixels) copy)
@@ -45,19 +59,37 @@
 	  (if (or (null source) (eq source pixels))
 	      copy
 	      (clim3-color:copy-image-array source)))
-    (setf (slot-value zone '%solid-p)
-	  (clim3-color:solid-image-p (source zone)))
+    (setf (slot-value zone '%pixels-number)
+	  (if (eq (source zone) copy) nil (number-of-pixels copy)))
     (destructuring-bind (height width) (array-dimensions copy)
       (setf (clim3:hsprawl zone) (clim3-sprawl:sprawl width width width)
 	    (clim3:vsprawl zone) (clim3-sprawl:sprawl height height height)))))
 
-;;; The arrays are copies, so nobody is supposed to modify them.
+;;; Return the image that ZONE is painted from when it is scaled, and true if
+;;; nothing can be seen through it.  The client can modify what PIXELS returns
+;;; and call NOTE-CHANGED.  Then the source is out of date.  An update calls
+;;; NOTE-CHANGED as well, but it brings another source.
+(defun current-source (zone)
+  (let ((revision (clim3-zone::revision zone)))
+    (unless (eql revision (first (known-source zone)))
+      (let* ((pixels (clim3:pixels zone))
+	     (number (pixels-number zone))
+	     (source (if (or (null number)
+			     (= number (number-of-pixels pixels)))
+			 (source zone)
+			 pixels)))
+	(setf (known-source zone)
+	      (list revision source (clim3-color:solid-image-p source)))))
+    (values-list (rest (known-source zone)))))
+
+;;; Modifying an array does not make another one, but NOTE-CHANGED increments
+;;; the revision of the zone, which is a part of the appearance as well.
 (defmethod clim3-ext:appearance ((zone clim3:image))
   (cons (clim3:pixels zone) (source zone)))
 
 ;;; The zone can be larger than the image.
 (defmethod clim3-ext:covers-p ((zone clim3:image))
-  (and (solid-p zone)
+  (and (nth-value 1 (current-source zone))
        (destructuring-bind (height width) (array-dimensions (clim3:pixels zone))
 	 (and (<= (clim3:width zone) width)
 	      (<= (clim3:height zone) height)))))
@@ -66,7 +98,7 @@
   (let ((pixels (clim3:pixels zone)))
     (if (= clim3-ext:*scale* 1)
 	(clim3:paint-image pixels)
-	(clim3:paint-image (source zone)
+	(clim3:paint-image (values (current-source zone))
 			   :width (array-dimension pixels 1)
 			   :height (array-dimension pixels 0)))))
 
