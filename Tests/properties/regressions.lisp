@@ -2322,3 +2322,36 @@
   ((:present 0 0) (:frame) (:present 0 0) (:frame) (:release 1) (:change 0 0 1 1)
    (:frame) (:release 1) (:change 3 2 1 1) (:frame) (:release 1) (:change 0 2 1 1))
   1)
+
+(define-regression marks.reviewed-programs-show-what-is-new.command-while-the-pointer-is-captured
+  marks.reviewed-programs-show-what-is-new :command-while-the-pointer-is-captured)
+
+(define-regression marks.methods-for-one-object-are-noticed.ink
+  marks.methods-for-one-object-are-noticed (:opaque clim3:ink 0))
+
+(define-regression marks.methods-for-one-object-are-noticed.red
+  marks.methods-for-one-object-are-noticed (:color clim3:red 0))
+
+(define-regression marks.methods-for-one-object-are-noticed.red-of-a-text
+  marks.methods-for-one-object-are-noticed (:color-in-a-text clim3:red 0))
+
+(define-regression marks.methods-for-one-object-are-noticed.size-of-a-style
+  marks.methods-for-one-object-are-noticed (:text-style clim3:size 0))
+
+(define-regression marks.methods-for-one-object-are-noticed.pixels
+  marks.methods-for-one-object-are-noticed (:image clim3:pixels 0))
+
+(define-regression marks.methods-for-one-object-are-noticed.tile-part
+  marks.methods-for-one-object-are-noticed (:tile clim3-color:tile-part 0))
+
+(define-regression marks.methods-for-one-object-are-noticed.height
+  marks.methods-for-one-object-are-noticed (:pile (setf clim3-ext:height) 1))
+
+(define-regression marks.methods-for-one-object-are-noticed.width
+  marks.methods-for-one-object-are-noticed (:opaque (setf clim3-ext:width) 1))
+
+(define-regression marks.reviewed-programs-show-what-is-new.method-that-says-the-same-at-first
+  marks.reviewed-programs-show-what-is-new :method-that-says-the-same-at-first)
+
+(define-regression marks.reviewed-programs-show-what-is-new.internal-function
+  marks.reviewed-programs-show-what-is-new :internal-function)

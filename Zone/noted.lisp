@@ -15,9 +15,9 @@
 ;;; until somebody has declared it as well.  The methods are nevertheless
 ;;; looked at, because one can be added to a class that has been declared.
 
-;;; The functions that a port calls in order to find out what to display.
-;;; The zone is the last argument that is required.
-;;; The system CLIM3-PAINT adds the functions for painting.
+;;; The functions that a port calls in order to find out what to display, and
+;;; those that their methods call in turn, unless their names are internal.
+;;; The systems CLIM3-PAINT and CLIM3-TEXT add more of them.
 (defvar *display-functions*
   (list #'clim3-ext:impose-child-layouts
 	#'clim3:children #'clim3:child
@@ -119,14 +119,23 @@
 (defun watch (metaobject)
   (sb-mop:add-dependent metaobject *definition-watcher*))
 
+;;; The functions that have the zone, or the object that a zone contains, as
+;;; their first argument.  For all others it is the last one that is required.
+(defvar *object-first-functions* '())
+
+(defun object-position (function)
+  (if (member function *object-first-functions* :test #'eq)
+      0
+      (1- (length (sb-mop:generic-function-argument-precedence-order
+		   function)))))
+
 ;;; Return the methods of FUNCTION that can be called for an object of the
 ;;; class CLASS, whatever the other arguments are.
 (defun methods-for-class (function class)
   (unless (sb-mop:class-finalized-p class)
     (sb-mop:finalize-inheritance class))
   (let ((precedence-list (sb-mop:class-precedence-list class))
-	(position (1- (length (sb-mop:generic-function-argument-precedence-order
-			       function)))))
+	(position (object-position function)))
     (remove-if-not (lambda (method)
 		     (let ((specializer (nth position
 					     (sb-mop:method-specializers method))))
@@ -180,7 +189,9 @@
 (defgeneric clim3-ext:object-noted-p (object))
 
 (defmethod clim3-ext:object-noted-p (object)
-  (declared-p (class-of object)))
+  (let ((class (class-of object)))
+    (and (declared-p class)
+	 (display-noted-p class))))
 
 (defmethod clim3-ext:object-noted-p ((object null))
   t)
@@ -236,10 +247,16 @@
 			  (funcall variable)))))
 
 ;;; The methods that every zone has.  They only look at slots, and whoever
-;;; modifies those marks the zone.
-(defun plain-method-p (method function)
-  (member method (methods-for-class function (find-class 'clim3:standard-zone))
-	  :test #'eq))
+;;; modifies those marks the zone.  An application can add others for the
+;;; same classes, so these are remembered when the library has been loaded.
+(defvar *plain-methods* '())
+
+(defun remember-plain-methods ()
+  (setf *plain-methods*
+	(loop with class = (find-class 'clim3:standard-zone)
+	      for function in *child-functions*
+	      append (methods-for-class function class)))
+  (forget-answers))
 
 (defun compute-child-noted-p (class)
   (mapc #'watch *child-functions*)
@@ -247,7 +264,7 @@
   (loop with declared-p = (declared-zone-class-p class)
 	for function in *child-functions*
 	always (loop for method in (methods-for-class function class)
-		     always (or (plain-method-p method function)
+		     always (or (member method *plain-methods* :test #'eq)
 				(and declared-p
 				     (gethash method *noted-methods*))))))
 

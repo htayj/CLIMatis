@@ -2127,6 +2127,36 @@
     (:suite :clim3.properties.marks :method (clim3-ext:object-noted-p (t)))
   (constantly t))
 
+(define-planted-defect marks.readers-of-objects-are-believed
+    (:suite :clim3.properties.marks :method (clim3-ext:object-noted-p (t)))
+  (lambda (object)
+    (clim3-zone::declared-p (class-of object))))
+
+(define-planted-defect marks.a-captured-gadget-is-not-marked
+    (:suite :clim3.properties.marks :function clim3-update::copy-functions)
+  (lambda (old new)
+    (loop with info = (clim3-update::zone-info old)
+          for location across (clim3-update::info-locations info)
+          for role across (clim3-update::info-roles info)
+          for value = (clim3-update::slot-at new location)
+          when (or (functionp value) (eq role :invisible))
+            do (setf (clim3-update::slot-at old location) value))))
+
+(define-planted-defect marks.a-new-method-counts-as-plain
+    (:suite :clim3.properties.marks :function clim3-zone::compute-child-noted-p)
+  (lambda (class)
+    (let ((clim3-zone::*plain-methods*
+            (loop for function in clim3-zone::*child-functions*
+                  append (clim3-zone::methods-for-class
+                          function (find-class 'clim3:standard-zone)))))
+      (call-original class))))
+
+(define-planted-defect marks.only-the-last-argument-counts
+    (:suite :clim3.properties.marks :function clim3-zone::methods-for-class)
+  (lambda (function class)
+    (let ((clim3-zone::*object-first-functions* '()))
+      (call-original function class))))
+
 (define-planted-defect marks.methods-for-some-arguments-are-overlooked
     (:suite :clim3.properties.marks :function clim3-zone::methods-for-class)
   (lambda (function class)

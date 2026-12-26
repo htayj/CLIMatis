@@ -42,7 +42,7 @@ remembers together with the places of its lines.")
 (defun find-overridable-functions ()
   "The names of all generic functions of the library that are called for the display."
   (let ((seen (make-hash-table :test #'equal)) (result '())
-        (waiting (list 'clim3-ext:paint 'clim3-ext:appearance)))
+        (waiting (list 'clim3-ext:paint 'clim3-ext:appearance 'clim3-ext:child-scale)))
     (dolist (function (append clim3-zone::*display-functions*
                               clim3-zone::*child-functions*))
       (pushnew (sb-mop:generic-function-name function) waiting :test #'equal))
@@ -69,11 +69,11 @@ remembers together with the places of its lines.")
   (or *overridable-functions*
       (setf *overridable-functions* (find-overridable-functions))))
 
-(defun overridable-places (class)
+(defun overridable-places (class &key (names (overridable-functions)))
   "Elements (NAME . POSITION), for the arguments that have a method for CLASS."
   (loop with precedence-list = (remove (find-class 't)
                                        (sb-mop:class-precedence-list class))
-        for name in (overridable-functions)
+        for name in names
         append (loop with function = (fdefinition name)
                      with count = (length (sb-mop:generic-function-argument-precedence-order
                                            function))
@@ -121,65 +121,77 @@ remembers together with the places of its lines.")
                                  function))
         collect (alexandria:format-symbol '#:clim3-properties "ARGUMENT-~D" index)))
 
+(defun application-methods (specializer name position typed-p)
+  "The forms of the methods of an application for the function NAME, which answer
+something else. If TYPED-P is true, they are also specialized to the other arguments."
+  (let* ((parameters (parameter-names (fdefinition name)))
+         (zone (nth position parameters))
+         (function-p (member name *mapping-functions*))
+         (lambda-list
+           (append (loop for parameter in parameters
+                         for index from 0
+                         collect (cond ((= index position) (list parameter specializer))
+                                       ((not typed-p) parameter)
+                                       (function-p (list parameter 'function))
+                                       ((and (consp name) (zerop index))
+                                        (list parameter 'real))
+                                       (t parameter)))
+                   '(&rest others))))
+    (flet ((lambda-list-for (function)
+             (if (intersection lambda-list-keywords
+                               (sb-mop:generic-function-lambda-list function))
+                 lambda-list
+                 (butlast lambda-list 2))))
+      (loop for name in (if function-p *mapping-functions* (list name))
+            collect
+            `(defmethod ,name :around ,(lambda-list-for (fdefinition name))
+               ,@(when (member '&rest (lambda-list-for (fdefinition name)))
+                   '((declare (ignore others))))
+               ,(cond (function-p
+                       `(let ((skipped-p (not (outside-p))))
+                          (call-next-method
+                           (lambda (child)
+                             (if skipped-p
+                                 (funcall ,(first parameters) child)
+                                 (setf skipped-p t)))
+                           ,zone)))
+                      ((member (alexandria:ensure-list name)
+                               '((setf clim3-ext:hpos) (setf clim3-ext:vpos)
+                                 (setf clim3:hpos) (setf clim3:vpos))
+                               :test #'equal)
+                       `(call-next-method (if (outside-p)
+                                              (+ ,(first parameters) 4)
+                                              ,(first parameters))
+                                          ,zone))
+                      ((consp name)
+                       `(multiple-value-prog1 (call-next-method)
+                          (when (and (outside-p) (typep ,zone 'clim3:standard-zone))
+                            (setf (clim3-ext:hpos ,zone) 4))))
+                      ;; To say yes when it is not so is an error.
+                      ((member name '(clim3-ext:covers-p clim3-color:solid-ink-p))
+                       `(and (call-next-method) (not (outside-p))))
+                      (t
+                       `(other-value (call-next-method)))))))))
+
 (defun application-class (base name position typed-p)
-  "A subclass of BASE with a method of its own on the function NAME. If TYPED-P is
-true, the method is also specialized to the other arguments."
+  "A subclass of BASE with a method of its own on the function NAME."
   (alexandria:ensure-gethash
    (list base name position typed-p) *application-classes*
-   (let* ((class-name (gensym (format nil "~A-WITH-~A-" (class-name base) name)))
-          (parameters (parameter-names (fdefinition name)))
-          (zone (nth position parameters))
-          (function-p (member name *mapping-functions*))
-          (lambda-list
-            (append (loop for parameter in parameters
-                          for index from 0
-                          collect (cond ((= index position) (list parameter class-name))
-                                        ((not typed-p) parameter)
-                                        (function-p (list parameter 'function))
-                                        ((and (consp name) (zerop index))
-                                         (list parameter 'real))
-                                        (t parameter)))
-                    '(&rest others))))
-     (flet ((lambda-list-for (function)
-              (if (intersection lambda-list-keywords
-                                (sb-mop:generic-function-lambda-list function))
-                  lambda-list
-                  (butlast lambda-list 2))))
-       (eval `(progn
-                (defclass ,class-name (,(class-name base)) ())
-                ,@(loop for name in (if function-p
-                                        *mapping-functions*
-                                        (list name))
-                        collect
-                `(defmethod ,name :around ,(lambda-list-for (fdefinition name))
-                  ,@(when (member '&rest (lambda-list-for (fdefinition name)))
-                      '((declare (ignore others))))
-                  ,(cond (function-p
-                          `(let ((skipped-p (not (outside-p))))
-                             (call-next-method
-                              (lambda (child)
-                                (if skipped-p
-                                    (funcall ,(first parameters) child)
-                                    (setf skipped-p t)))
-                              ,zone)))
-                         ((member (alexandria:ensure-list name)
-                                  '((setf clim3-ext:hpos) (setf clim3-ext:vpos)
-                                    (setf clim3:hpos) (setf clim3:vpos))
-                                  :test #'equal)
-                          `(call-next-method (if (outside-p)
-                                                 (+ ,(first parameters) 4)
-                                                 ,(first parameters))
-                                             ,zone))
-                         ((consp name)
-                          `(multiple-value-prog1 (call-next-method)
-                             (when (and (outside-p) (typep ,zone 'clim3:standard-zone))
-                               (setf (clim3-ext:hpos ,zone) 4))))
-                         ;; To say yes when it is not so is an error.
-                         ((member name '(clim3-ext:covers-p clim3-color:solid-ink-p))
-                          `(and (call-next-method) (not (outside-p))))
-                         (t
-                          `(other-value (call-next-method)))))))))
+   (let ((class-name (gensym (format nil "~A-WITH-~A-" (class-name base) name))))
+     (eval `(progn (defclass ,class-name (,(class-name base)) ())
+                   ,@(application-methods class-name name position typed-p)))
      (find-class class-name))))
+
+(defun call-with-methods-for-object (object name position typed-p function)
+  "Call FUNCTION while OBJECT alone has methods of its own on the function NAME."
+  (let ((methods '()))
+    (unwind-protect
+         (progn
+           (dolist (form (application-methods `(eql ,object) name position typed-p))
+             (push (eval form) methods))
+           (funcall function))
+      (dolist (method methods)
+        (remove-method (sb-mop:method-generic-function method) method)))))
 
 ;;; What an application makes its classes from
 
@@ -238,14 +250,22 @@ true, the method is also specialized to the other arguments."
                         (clim3:brick 60 20 (clim3-gadgets:text-field :value "Field"))))))
   "A name, a function that makes something of the library, and one that shows it.")
 
+(defun chosen-place (object choice &rest arguments)
+  (let ((places (apply #'overridable-places (class-of object) arguments)))
+    (nth (mod choice (length places)) places)))
+
+(defun exported-name-p (name)
+  (let ((symbol (if (consp name) (second name) name)))
+    (eq (nth-value 1 (find-symbol (symbol-name symbol) (symbol-package symbol)))
+        :external)))
+
 (defun application-zone (name choice typed-p)
   "Something of the library as an instance of a class that overrides one function, in a
 zone, and the name of the function."
   (destructuring-bind (maker &optional (shower #'identity))
       (rest (assoc name *application-specimens*))
     (let* ((object (funcall maker))
-           (places (overridable-places (class-of object)))
-           (place (nth (mod choice (length places)) places)))
+           (place (chosen-place object choice)))
       (change-class object (application-class (class-of object) (car place) (cdr place)
                                               typed-p))
       (values (funcall shower object) (car place)))))
@@ -313,6 +333,132 @@ application makes an update impossible, return NIL."
         (when results
           (holds (equalp (first results) (second results))
                  "~S overrides ~S" specimen function))))))
+
+(defun holds-with-methods-for-object (object shower place typed-p outside)
+  (let ((results (call-with-methods-for-object
+                  object (car place) (cdr place) typed-p
+                  (lambda ()
+                    (shown-and-complete (clim3:wrap (funcall shower object))
+                                        (mapcar #'set-outside outside))))))
+    (classify (if results :shown :impossible))
+    (when results
+      (holds (equalp (first results) (second results))
+             "~S overrides ~S" (class-of object) (car place)))))
+
+(defproperty marks.applications-can-override-anything-for-one-object
+    ((specimen (apply #'gen-member (mapcar #'first *application-specimens*)))
+     (choice (gen-integer-in 0 9999))
+     (typed-p (gen-boolean))
+     (outside (list (gen-integer-in 0 3) :min-length 1 :max-length 3)))
+    (:suite :clim3.properties.marks)
+  "A method can also be for one object of a class of the library."
+  (let ((*outside* 0)
+        (clim3-gadgets:*theme* clim3-gadgets:*theme*))
+    (destructuring-bind (maker &optional (shower #'identity))
+        (rest (assoc specimen *application-specimens*))
+      (let* ((object (funcall maker))
+             (place (chosen-place object choice
+                                  :names (remove-if-not #'exported-name-p
+                                                        (overridable-functions)))))
+        (holds-with-methods-for-object object shower place typed-p outside)))))
+
+(defproperty marks.methods-for-one-object-are-noticed
+    ((case (gen-member '(:opaque clim3:ink 0)
+                       '(:color clim3:red 0)
+                       '(:color-in-a-text clim3:red 0)
+                       '(:text-style clim3:size 0)
+                       '(:image clim3:pixels 0)
+                       '(:tile clim3-color:tile-part 0)
+                       '(:pile (setf clim3-ext:height) 1)
+                       '(:opaque (setf clim3-ext:width) 1))))
+    (:suite :clim3.properties.marks)
+  (let ((*outside* 0))
+    (destructuring-bind (specimen name position) case
+      (destructuring-bind (maker &optional (shower #'identity))
+          (rest (assoc specimen *application-specimens*))
+        (holds-with-methods-for-object (funcall maker) shower (cons name position)
+                                       nil '(1))))))
+
+;;; Gadgets and canvases that an application updates and operates
+
+(defclass canvas (clim3:wrap)
+  ((%draw :initarg :draw :reader draw))
+  (:default-initargs :hsprawl (clim3-sprawl:sprawl 20 20 20)
+                     :vsprawl (clim3-sprawl:sprawl 9 9 9)))
+
+(defmethod clim3-ext:paint ((zone canvas))
+  (funcall (draw zone))
+  (call-next-method))
+
+(defclass lamp (clim3-gadgets::part) ())
+
+(defmethod clim3-ext:paint ((zone lamp))
+  (clim3:paint-opaque (if (clim3-gadgets:enabled-p (clim3-gadgets::gadget zone))
+                          clim3:+green+
+                          clim3:+red+)))
+
+(defclass lamp-gadget (clim3:pile clim3-gadgets:gadget) ()
+  (:default-initargs :hsprawl (clim3-sprawl:sprawl 20 20 20)
+                     :vsprawl (clim3-sprawl:sprawl 9 9 9)))
+
+(defun make-lamp ()
+  (let ((gadget (make-instance 'lamp-gadget)))
+    (setf (clim3:children gadget) (list (make-instance 'lamp :gadget gadget)))
+    gadget))
+
+(defclass attentive-box (clim3:wrap clim3:clickable) ())
+
+(defun reaction (choice)
+  "Two functions, and a command that is not available."
+  (case choice
+    (0 (lambda (&rest arguments) (declare (ignore arguments)) 0))
+    (1 (lambda (&rest arguments) (declare (ignore arguments)) 1))
+    (t 'no-such-command)))
+
+(defun integer-context ()
+  (list (make-instance 'clim3:input-context :type (clim3:ptype 'integer) :tag nil)))
+
+(defun operated-box (action on-change color)
+  (let ((box (make-instance 'attentive-box
+               :child (clim3:vbox*
+                       (clim3:brick 20 9 (clim3:opaque clim3:+white+))
+                       (clim3-gadgets:button (color-tile 1) (reaction action))
+                       (clim3-gadgets:toggle (color-tile 2)
+                                             :on-change (reaction on-change))
+                       (make-instance 'canvas
+                         :draw (lambda ()
+                                 (clim3:paint-opaque (aref *zone-colors* color))))
+                       (make-lamp)))))
+    (clim3:attention box)
+    box))
+
+(defun operation-p (operation)
+  (and (consp operation)
+       (member (first operation)
+               '(:idle :press :release :update :enable :react))
+       t))
+
+(define-generator gen-gadget-operation () #'operation-p
+  (frequency (2 (tuple :idle))
+             (3 (tuple :press))
+             (3 (tuple :release))
+             (6 (tuple :update (gen-integer-in 0 2) (gen-integer-in 0 2)
+                       (gen-integer-in 0 2)))
+             (2 (tuple :enable (gen-boolean)))
+             (2 (tuple :react (gen-integer-in 0 2)))))
+
+(defun operate (operation holder entry)
+  (flet ((zone (class) (first (zones-in class holder))))
+    (ecase (first operation)
+      (:idle)
+      (:press (clim3-framebuffer:handle-pointer-position entry 5 5)
+       (clim3-framebuffer:handle-button-press entry 1 0))
+      (:release (clim3-framebuffer:handle-button-release entry 1 0))
+      (:update (clim3:update holder (apply #'operated-box (rest operation))))
+      (:enable (dolist (class '(lamp-gadget clim3-gadgets:button))
+                 (setf (clim3-gadgets:enabled-p (zone class)) (second operation))))
+      (:react (setf (clim3-gadgets:on-change (zone 'clim3-gadgets:toggle))
+                    (reaction (second operation)))))))
 
 ;;; What a layout calls for its children
 
@@ -642,13 +788,59 @@ method combination or an application adds."
             (list (change (setf *outside* 1)
                           (clim3-ext:note-changed zone))))))
 
+;;; A class that is believed, until somebody adds a method that says the same at first.
+
+(defclass gets-a-method-later (clim3:opaque) ())
+(clim3-ext:declare-changes-noted '(gets-a-method-later))
+
+(defun remove-later-methods ()
+  (dolist (function (list #'clim3-ext:appearance #'clim3-ext:paint))
+    (dolist (method (sb-mop:generic-function-methods function))
+      (when (member (find-class 'gets-a-method-later) (sb-mop:method-specializers method))
+        (remove-method function method)))))
+
+(defun add-later-methods ()
+  (eval '(progn
+          (defmethod clim3-ext:appearance ((zone gets-a-method-later))
+            (if (zerop *outside*) (call-next-method) *outside*))
+          (defmethod clim3-ext:paint ((zone gets-a-method-later))
+            (if (zerop *outside*) (call-next-method) (clim3:paint-opaque clim3:+blue+))))))
+
+(define-reviewed-program :method-that-says-the-same-at-first
+  (remove-later-methods)
+  (values (clim3:brick 20 20 (make-instance 'gets-a-method-later :color clim3:+red+))
+          (list (change)
+                (change (add-later-methods))
+                (change)
+                (set-outside 1))))
+
+(defclass chooses-its-path (clim3:figure) ())
+(defmethod clim3-graphics::path ((zone chooses-its-path))
+  (if (zerop *outside*)
+      (call-next-method)
+      (constantly (clim3:rectangle-path 0 0 5 5))))
+
+(define-reviewed-program :internal-function
+  (let ((figure (clim3:figure (constantly (clim3:rectangle-path 0 0 15 15))
+                              :ink clim3:+red+)))
+    (change-class figure 'chooses-its-path)
+    (values (clim3:brick 20 20 figure) (list (set-outside 1)))))
+
+(define-reviewed-program :command-while-the-pointer-is-captured
+  (let ((holder (clim3:wrap (operated-box 0 0 0))))
+    (values holder
+            (loop for operation in '((:press) (:update 2 0 0) (:release))
+                  collect (let ((operation operation))
+                            (lambda (entry) (operate operation holder entry)))))))
+
 (defproperty marks.reviewed-programs-show-what-is-new
     ((name (apply #'gen-member (mapcar #'first *reviewed-programs*))))
     (:suite :clim3.properties.marks)
   (let ((*outside* 0)
         (*trigger* nil)
         (clim3:*default-text-style* clim3:*default-text-style*)
-        (clim3-gadgets:*theme* (make-instance 'clim3-gadgets-default::theme)))
+        (clim3-gadgets:*theme* (make-instance 'clim3-gadgets-default::theme))
+        (clim3-ext:*input-context* (integer-context)))
     (multiple-value-bind (zone changes root-p)
         (funcall (second (assoc name *reviewed-programs*)))
       (call-with-marks-window
