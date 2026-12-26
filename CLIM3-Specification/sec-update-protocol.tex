@@ -71,8 +71,10 @@ which can be \code{new} itself.
 \Defun {clim3-ext:successor} {value}
 
 Return the zone that takes the place of the new zone \code{value}.  If
-\code{value} is a list or a vector, replace each zone in it.  Return any other
-object as it is.
+\code{value} is a list (including improper and circular lists) or a
+vector with element type \code{t} (whether simple, adjustable,
+displaced, or with a fill pointer), replace each zone in it.  Return
+specialized vectors and any other object as they are.
 
 \Defun {clim3-ext:successor-for} {child zone}
 
