@@ -2490,3 +2490,6 @@
 
 (define-regression update.highlights-follow-the-pointer.table-without-rows
   update.highlights-follow-the-pointer (:table 0 nil (:opaque 0 nil)) 0 0 ((:remove 2 0)))
+
+(define-regression marks.applications-leave-no-methods.on-masks
+  marks.applications-leave-no-methods :color 2 nil)

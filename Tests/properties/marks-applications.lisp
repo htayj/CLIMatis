@@ -116,6 +116,8 @@ remembers together with the places of its lines.")
 
 (defvar *application-classes* (make-hash-table :test #'equal))
 
+(defvar *application-count* 0)
+
 (defun parameter-names (function)
   (loop for index below (length (sb-mop:generic-function-argument-precedence-order
                                  function))
@@ -174,13 +176,28 @@ something else. If TYPED-P is true, they are also specialized to the other argum
                        `(other-value (call-next-method)))))))))
 
 (defun application-class (base name position typed-p)
-  "A subclass of BASE with a method of its own on the function NAME."
+  "A CONS of a subclass of BASE and of its methods on the function NAME, which are
+there only during CALL-WITH-METHODS."
   (alexandria:ensure-gethash
    (list base name position typed-p) *application-classes*
-   (let ((class-name (gensym (format nil "~A-WITH-~A-" (class-name base) name))))
-     (eval `(progn (defclass ,class-name (,(class-name base)) ())
-                   ,@(application-methods class-name name position typed-p)))
-     (find-class class-name))))
+   (let ((class-name (alexandria:format-symbol '#:clim3-properties "~A-WITH-~A-~D"
+                                               (class-name base) name
+                                               (incf *application-count*))))
+     (eval `(defclass ,class-name (,(class-name base)) ()))
+     (cons (find-class class-name)
+           (loop for form in (application-methods class-name name position typed-p)
+                 for method = (eval form)
+                 do (remove-method (sb-mop:method-generic-function method) method)
+                 collect (cons (fdefinition (second form)) method))))))
+
+(defun call-with-methods (methods function)
+  "Call FUNCTION while the generic functions in METHODS have the methods there."
+  (unwind-protect
+       (progn (loop for (generic-function . method) in methods
+                    do (add-method generic-function method))
+              (funcall function))
+    (loop for (generic-function . method) in methods
+          do (remove-method generic-function method))))
 
 (defun call-with-methods-for-object (object name position typed-p function)
   "Call FUNCTION while OBJECT alone has methods of its own on the function NAME."
@@ -259,16 +276,20 @@ something else. If TYPED-P is true, they are also specialized to the other argum
     (eq (nth-value 1 (find-symbol (symbol-name symbol) (symbol-package symbol)))
         :external)))
 
-(defun application-zone (name choice typed-p)
-  "Something of the library as an instance of a class that overrides one function, in a
-zone, and the name of the function."
+(defun call-with-application-zone (name choice typed-p function)
+  "Call FUNCTION with something of the library as an instance of a class that overrides
+one function, in a zone, and with the name of the function overridden."
   (destructuring-bind (maker &optional (shower #'identity))
       (rest (assoc name *application-specimens*))
     (let* ((object (funcall maker))
            (place (chosen-place object choice)))
-      (change-class object (application-class (class-of object) (car place) (cdr place)
-                                              typed-p))
-      (values (funcall shower object) (car place)))))
+      (destructuring-bind (class . methods)
+          (application-class (class-of object) (car place) (cdr place) typed-p)
+        (call-with-methods
+         methods
+         (lambda ()
+           (change-class object class)
+           (funcall function (funcall shower object) (car place))))))))
 
 (defparameter *application-places*
   (list (list :wrap #'clim3:wrap)
@@ -321,18 +342,31 @@ application makes an update impossible, return NIL."
   "An application need not know that there are marks."
   (let ((*outside* 0)
         (clim3-gadgets:*theme* clim3-gadgets:*theme*))
-    (multiple-value-bind (zone function) (application-zone specimen choice typed-p)
-      (let ((results (shown-and-complete
-                      (funcall (second (assoc place *application-places*)) zone)
-                      (loop for value in outside
-                            collect (let ((value value))
-                                      (lambda (entry)
-                                        (declare (ignore entry))
-                                        (setf *outside* value)))))))
-        (classify (if results :shown :impossible))
-        (when results
-          (holds (equalp (first results) (second results))
-                 "~S overrides ~S" specimen function))))))
+    (call-with-application-zone
+     specimen choice typed-p
+     (lambda (zone function)
+       (let ((results (shown-and-complete
+                       (funcall (second (assoc place *application-places*)) zone)
+                       (mapcar #'set-outside outside))))
+         (classify (if results :shown :impossible))
+         (when results
+           (holds (equalp (first results) (second results))
+                  "~S overrides ~S" specimen function)))))))
+
+(defun methods-for-the-display ()
+  (loop for name in (overridable-functions)
+        collect (length (sb-mop:generic-function-methods (fdefinition name)))))
+
+(defproperty marks.applications-leave-no-methods
+    ((specimen (apply #'gen-member (mapcar #'first *application-specimens*)))
+     (choice (gen-integer-in 0 9999)) (typed-p (gen-boolean)))
+    (:suite :clim3.properties.marks)
+  "What runs later in this image is tested with the methods of the library alone."
+  (let ((clim3-gadgets:*theme* clim3-gadgets:*theme*)
+        (before (methods-for-the-display)))
+    (call-with-application-zone specimen choice typed-p (constantly nil))
+    (holds (equal (methods-for-the-display) before))
+    (holds (clim3-framebuffer::glyphs-together-p (make-instance 'mask-port)))))
 
 (defun holds-with-methods-for-object (object shower place typed-p outside)
   (let ((results (call-with-methods-for-object
