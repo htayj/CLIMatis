@@ -1,6 +1,6 @@
 (cl:in-package :asdf-user)
 
-(defsystem :rigidity
+(defsystem "rigidity"
   :serial t
   :components
   ((:file "packages")
