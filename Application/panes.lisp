@@ -10,7 +10,7 @@
 
 (defclass clim3:pointer-documentation-pane (clim3:wrap)
   (;; What to show when the buttons do nothing, and nothing is asked for.
-   (%default :initform "" :initarg :default :reader default-text)
+   (%default :initform "" :initarg :default :accessor default-text)
    (%shown-text :initform nil :accessor shown-text)
    ;; The port that has the pane in its list, or NIL.
    (%listing-port :initform nil :accessor listing-port)))

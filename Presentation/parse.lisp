@@ -256,6 +256,13 @@
 (defgeneric clim3:unparse (type object stream view)
   (:argument-precedence-order object type stream view))
 
+;;; Return the current view, or NIL if APPLICATION does not have any.
+(defgeneric clim3:current-view (application))
+
+(defmethod clim3:current-view (application)
+  (declare (ignore application))
+  nil)
+
 (defun default-view ()
   (if (boundp 'clim3:*application*)
       (clim3:current-view (symbol-value 'clim3:*application*))

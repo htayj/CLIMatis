@@ -1,5 +1,11 @@
 (cl:in-package #:clim3-presentation)
 
+(defparameter clim3:*presentation-highlight-color*
+  (clim3:make-color 0.5 1.0 0.5))
+
+(defparameter clim3:*presentation-text-color*
+  (clim3:make-color 0.0 0.0 0.0))
+
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
 ;;; Class PRESENTATION.

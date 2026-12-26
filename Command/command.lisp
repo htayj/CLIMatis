@@ -43,13 +43,6 @@
 
 (defvar clim3:*application*)
 
-;;; Return the current view, or NIL if APPLICATION does not have any.
-(defgeneric clim3:current-view (application))
-
-(defmethod clim3:current-view (application)
-  (declare (ignore application))
-  nil)
-
 (defgeneric clim3:command-table (view))
 
 (defgeneric clim3:acquire-action (view))

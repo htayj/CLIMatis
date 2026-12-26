@@ -1,7 +1,5 @@
 (cl:in-package #:clim3-command)
 
-(defgeneric clim3:submit-keystroke (key-processor keystroke))
-
 ;;; This function is called when SEQUENCE, a list of keystrokes, does
 ;;; not stand for anything.
 (defgeneric clim3:unbound-keystrokes (application sequence))

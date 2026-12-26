@@ -16,6 +16,10 @@
 
 (defgeneric (setf clim3-ext:client) (new-client zone))
 
+(defgeneric clim3-ext:scale (zone))
+
+(defgeneric (setf clim3-ext:scale) (new-scale zone))
+
 (defclass clim3-ext:client-mixin ()
   ((%client :initform nil :accessor clim3-ext:client)
    (%scale :initform 1 :accessor clim3-ext:scale)
@@ -34,10 +38,6 @@
 ;;; window and of the factors of the zones around the zone that scale
 ;;; their children.  Like the client, it is told to the zones of a
 ;;; hierarchy when they are attached to a zone that has a client.
-
-(defgeneric clim3-ext:scale (zone))
-
-(defgeneric (setf clim3-ext:scale) (new-scale zone))
 
 ;;; Return the number of units of ZONE that a unit of its children has.
 (defgeneric clim3-ext:child-scale (zone))

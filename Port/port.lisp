@@ -611,6 +611,7 @@
 
 (defgeneric clim3:handle-key-press (key-handler key-code modifiers))
 (defgeneric clim3:handle-key-release (key-handler key-code modifiers))
+(defgeneric clim3:submit-keystroke (key-processor keystroke))
 
 (defclass clim3:key-handler () ())
 
