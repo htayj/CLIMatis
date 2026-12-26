@@ -43,6 +43,10 @@
       (disconnect-driver)
       (unwind-protect
            (progn
+             ;; An X server would leave its socket behind when the compositor is killed, and
+             ;; these sockets are shared with the desktop.
+             (with-open-file (stream (format nil "~A/config" directory) :direction :output)
+               (write-line "xwayland disable" stream))
              (setf process
                    (uiop:launch-program
                     (list "env" "-u" "DISPLAY" "-u" "WAYLAND_DISPLAY" "-u" "SWAYSOCK"
@@ -50,7 +54,8 @@
                           "WLR_BACKENDS=headless"
                           (format nil "WLR_RENDERER=~A"
                                   (if (probe-file "/dev/dri/renderD128") "gles2" "pixman"))
-                          "WLR_LIBINPUT_NO_DEVICES=1" "sway" "-c" "/dev/null")))
+                          "WLR_LIBINPUT_NO_DEVICES=1" "sway" "-c"
+                          (format nil "~A/config" directory))))
              (unless (wait-until (lambda ()
                                    (probe-file (format nil "~A/wayland-1" directory))))
                (error "The compositor did not start."))

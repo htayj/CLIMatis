@@ -32,7 +32,9 @@ trap 'exit 129' HUP
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
+# The sockets of X servers are shared with the desktop.
 cat > "$runtime/config" <<'CONFIG'
+xwayland disable
 output HEADLESS-1 resolution 1280x900
 default_border none
 for_window [app_id="clim3"] floating enable
