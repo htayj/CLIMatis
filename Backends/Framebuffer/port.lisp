@@ -389,11 +389,26 @@
 		      (clim3:width (zone entry)) (clim3:height (zone entry)))
   (setf (hierarchy entry) nil))
 
+;;; Somebody can keep an entry whose window is closed, or be collected late.
+;;; That must not keep the pixels and what was on display as well.
+(defun let-go-of-window (entry)
+  (setf (pixel-array entry) (make-array '(0 0) :element-type '(unsigned-byte 32)))
+  (setf (hierarchy entry) nil)
+  (setf (environment entry) nil)
+  (setf (motion-zones entry) '()))
+
 ;;; Make sure the window of ENTRY shows the current state of its zone
 ;;; hierarchy, and that the zones containing the pointer know about
 ;;; it.  The pixel array is presented if it had to be painted again or
 ;;; if FORCE is true.
 (defun update-entry (entry &key force)
+  (unwind-protect (update-connected-entry entry force)
+    ;; Whoever closes the window during the update can not know what the
+    ;; update still keeps after that.
+    (unless (member entry (zone-entries (port entry)) :test #'eq)
+      (let-go-of-window entry))))
+
+(defun update-connected-entry (entry force)
   (when (gone-p entry)
     (reopen-entry entry))
   (refresh-attributes entry)
@@ -522,7 +537,8 @@
 	  (unwind-protect (unhighlight entry)
 	    (unwind-protect (set-focus entry nil)
 	      (setf (suspended-focuses entry) '())
-	      (clim3-ext:note-disconnected zone port)))))))
+	      (unwind-protect (clim3-ext:note-disconnected zone port)
+		(let-go-of-window entry))))))))
   zone)
 
 ;;; The backend calls this function when the user asks for the window

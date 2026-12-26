@@ -2839,3 +2839,12 @@
              (zerop (array-dimension (clim3:children table) 0)))
         0
         (call-original table vpos))))
+
+(define-planted-defect damage.closed-windows-keep-everything
+    (:suite :clim3.properties.damage :function clim3-framebuffer::let-go-of-window)
+  (constantly nil))
+
+(define-planted-defect damage.updates-keep-what-closed-windows-had
+    (:suite :clim3.properties.damage :function clim3-framebuffer:update-entry)
+  (lambda (entry &key force)
+    (clim3-framebuffer::update-connected-entry entry force)))

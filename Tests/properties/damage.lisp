@@ -891,6 +891,57 @@ EXPECTED-DAMAGE is :EVERYTHING, :NOTHING or NIL."
                   (setf shown (check-damage entry shown))
                   (holds (equal (array-dimensions shown) (list height width)))))))))
 
+(defun let-go-p (entry)
+  (and (zerop (array-total-size (clim3-framebuffer:pixel-array entry)))
+       (null (clim3-framebuffer::hierarchy entry))
+       (null (clim3-framebuffer::environment entry))
+       (null (clim3-framebuffer::motion-zones entry))))
+
+;;; Somebody can keep the entry of a window that is closed, and the window can also be
+;;; closed by what its own update calls.
+(defproperty damage.closed-windows-let-go
+    ((moment (gen-member :between-updates :layout :painting :presenting))
+     (interrupted-p (gen-boolean)) (layer-p (gen-boolean)) (again-p (gen-boolean)))
+    (:suite :clim3.properties.damage)
+  (let* ((port (make-instance 'test-port))
+         (clim3:*port* port)
+         (brick (clim3:opaque (aref *zone-colors* 1)))
+         (root (clim3:window (clim3:pile* (clim3:bboard* (clim3:brick 9 9 brick))
+                                          (clim3:opaque (aref *zone-colors* 3))))))
+    (clim3:connect root port)
+    (let ((entry (clim3-framebuffer:find-zone-entry port root)))
+      (set-test-entry-size entry 30 20)
+      (clim3-framebuffer:update-entry entry)
+      (when layer-p
+        (apply-layer-operation entry '(:add)))
+      (setf (clim3:color brick) (aref *zone-colors* 2))
+      (flet ((close-first (function &rest arguments)
+               (clim3:disconnect root port)
+               (when interrupted-p
+                 (throw 'interrupted nil))
+               (apply function arguments)))
+        (if (eq moment :between-updates)
+            (clim3:disconnect root port)
+            (interrupted-p
+             (lambda () (clim3-framebuffer:update-entry entry))
+             (loop for name in (ecase moment
+                                 (:layout '(clim3-framebuffer::layout-visible-zones))
+                                 (:painting '(clim3-framebuffer::paint-area))
+                                 (:presenting '(clim3-framebuffer:present
+                                                clim3-framebuffer:present-damage)))
+                   collect (list name #'close-first)))))
+      (holds (null (clim3-framebuffer:find-zone-entry port root)))
+      (holds (let-go-p entry))
+      (when again-p
+        (clim3:disconnect root port)
+        (clim3-framebuffer:update-entry entry)
+        (holds (let-go-p entry)))
+      (clim3:connect root port)
+      (let ((new-entry (clim3-framebuffer:find-zone-entry port root)))
+        (holds (null (first-difference (copy-pixels new-entry)
+                                       (complete-repaint new-entry)))))
+      (clim3:disconnect root port))))
+
 ;;; A window can get narrower and higher at the same time.
 (defproperty damage.strips-of-any-new-size
     ((old-width (gen-integer-in 0 9)) (old-height (gen-integer-in 0 9))

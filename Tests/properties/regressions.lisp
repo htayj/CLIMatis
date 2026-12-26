@@ -2498,3 +2498,15 @@
 
 (define-regression marks.applications-leave-no-methods.on-masks
   marks.applications-leave-no-methods :color 2 nil)
+
+(define-regression damage.closed-windows-let-go.between-updates
+  damage.closed-windows-let-go :between-updates nil nil nil)
+
+(define-regression damage.closed-windows-let-go.twice-with-a-layer
+  damage.closed-windows-let-go :between-updates nil t t)
+
+(define-regression damage.closed-windows-let-go.while-presenting
+  damage.closed-windows-let-go :presenting nil nil nil)
+
+(define-regression damage.closed-windows-let-go.interrupted
+  damage.closed-windows-let-go :painting t nil nil)
