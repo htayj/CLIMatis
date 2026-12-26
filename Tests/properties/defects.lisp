@@ -2243,6 +2243,16 @@
     (prog1 (apply #'call-original arguments)
       (decf clim3-fonts::*font-generation*))))
 
+(define-planted-defect marks.the-same-list-is-believed
+    (:suite :clim3.properties.marks :function clim3-zone::certainly-same-children-p)
+  (lambda (new-children zone)
+    (or (eq new-children (clim3:children zone))
+        (call-original new-children zone))))
+
+(define-planted-defect marks.children-are-always-new
+    (:suite :clim3.properties.marks :function clim3-zone::certainly-same-children-p)
+  (constantly nil))
+
 (define-planted-defect marks.methods-for-some-arguments-are-overlooked
     (:suite :clim3.properties.marks :function clim3-zone::methods-for-class)
   (lambda (function class)
@@ -2863,3 +2873,11 @@
     (:suite :clim3.properties.damage :function clim3-framebuffer:update-entry)
   (lambda (entry &key force)
     (clim3-framebuffer::update-connected-entry entry force)))
+
+(define-planted-defect marks.detached-children-count-as-the-same
+    (:suite :clim3.properties.marks :function clim3-zone::certainly-same-children-p)
+  (lambda (new-children zone)
+    (let ((old-children (clim3:children zone)))
+      (and (listp new-children) (listp old-children)
+           (not (eq new-children old-children))
+           (equal new-children old-children)))))

@@ -2523,5 +2523,17 @@
 (define-regression marks.reviewed-programs-show-what-is-new.text-style-of-the-theme
   marks.reviewed-programs-show-what-is-new :text-style-of-the-theme)
 
+(define-regression marks.reviewed-programs-show-what-is-new.same-list-of-children
+  marks.reviewed-programs-show-what-is-new :same-list-of-children)
+
 (define-regression marks.a-registered-font-is-shown.twenty
   marks.a-registered-font-is-shown 20)
+
+(define-regression marks.the-same-children-are-no-change.two
+  marks.the-same-children-are-no-change 2 nil)
+
+(define-regression marks.children-that-come-back-are-laid-out.higher
+  marks.children-that-come-back-are-laid-out 2 0 10 25)
+
+(define-regression marks.zones-that-always-mark-themselves-paint-nothing.framed
+  marks.zones-that-always-mark-themselves-paint-nothing 3 1)

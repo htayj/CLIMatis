@@ -139,11 +139,13 @@
 ;;;
 ;;; The other properties of a zone.
 
-(defmethod (setf clim3:children) :after
+(defmethod (setf clim3:children) :around
     (new-children (zone clim3-ext:simple-children-mixin))
-  (declare (ignore new-children))
-  (when (typep zone 'clim3-ext:update-mixin)
-    (mark zone +new-zone+)))
+  (let* ((same-p (certainly-same-children-p new-children zone))
+	 (*zone-with-same-children* (if same-p zone nil)))
+    (multiple-value-prog1 (call-next-method)
+      (when (and (not same-p) (typep zone 'clim3-ext:update-mixin))
+	(mark zone +new-zone+)))))
 
 (defmethod (setf clim3-ext:client) :after
     (new-client (zone clim3-ext:update-mixin))
