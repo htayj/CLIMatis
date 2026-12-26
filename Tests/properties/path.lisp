@@ -57,10 +57,12 @@
   (loop for subpath in (clim3-rendering::path-subpaths path)
         append (clim3-rendering::subpath-polygon subpath)))
 
-(defun on-edge-p (path x y)
+(defun on-edge-p (path x y &optional (distance 1d-6))
+  "True if the point is that close to the outline of PATH when it is filled. The line that
+closes an open subpath is a part of it."
   (loop for subpath in (clim3-rendering::path-subpaths path)
           thereis (clim3-rendering::near-polygon-p
-                   x y (clim3-rendering::subpath-polygon subpath) 1d-6)))
+                   x y (clim3-rendering::subpath-polygon subpath) distance)))
 
 (defproperty path.containment-agrees-with-the-pixels
     ((segments (gen-segments)) (rule (gen-member :nonzero :even-odd)))

@@ -96,9 +96,9 @@
             do (holds (<= (- left 1d-6) qx (+ right 1d-6)))
                (holds (<= (- top 1d-6) qy (+ bottom 1d-6)))))
     ;; Curves are replaced by other lines after the transformation, so points
-    ;; near the edge do not count.
-    (unless (clim3:path-contains-p path x y :line-style (clim3:line-style
-                                                         :thickness 1/4))
+    ;; near the edge do not count. No transformation here makes anything smaller, so both
+    ;; are at most *FLATNESS* away from the curve, 0.06 together.
+    (unless (on-edge-p path x y 1/8)
       (holds (eq (clim3:path-contains-p path x y)
                  (multiple-value-bind (qx qy)
                      (clim3:transform-point transformation x y)

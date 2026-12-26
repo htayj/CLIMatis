@@ -2653,3 +2653,7 @@
 (define-regression marks.zones-that-begin-or-cease-to-paint-are-shown.unknown-before-and-after
   marks.zones-that-begin-or-cease-to-paint-are-shown
   (((:class 3 wrap-of-unknown-look)) ((:class 3 wrap-with-late-methods) (:methods :paint))))
+
+(define-regression transformation.paths-move-with-their-points.on-the-line-that-closes-a-curve
+  transformation.paths-move-with-their-points
+  ((:curve 0 0 0 2 45 45)) ((:scaling -3 -3)) (21 21))
