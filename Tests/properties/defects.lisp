@@ -2185,6 +2185,26 @@
     (setf (clim3-framebuffer::round-new-nodes round) '())
     (call-original round skeleton)))
 
+(define-planted-defect marks.an-update-inherits-the-state-of-its-caller
+    (:suite :clim3.properties.marks :function clim3-framebuffer:update-entry)
+  (lambda (entry &key force)
+    (unwind-protect (clim3-framebuffer::update-connected-entry entry force)
+      (unless (clim3-framebuffer::connected-p entry)
+        (clim3-framebuffer::let-go-of-window entry)))))
+
+(define-planted-defect marks.a-round-goes-on-with-nodes-that-are-gone
+    (:suite :clim3.properties.marks :function clim3-framebuffer::abandon-round)
+  (constantly nil))
+
+(define-planted-defect marks.a-check-is-never-disturbed
+    (:suite :clim3.properties.marks :function clim3-framebuffer::check-disturbed-p)
+  (constantly nil))
+
+(define-planted-defect marks.moves-of-zones-without-a-node-do-not-count
+    (:suite :clim3.properties.marks :function clim3-zone::in-window-p)
+  (lambda (zone)
+    (not (null (clim3-zone::node zone)))))
+
 (define-planted-defect marks.moves-during-a-round-are-not-noticed
     (:suite :clim3.properties.marks :function clim3-framebuffer::moved-p)
   (constantly nil))

@@ -1901,8 +1901,7 @@ zones below it out of the window. The one that acts is asked before the others i
     ((attached-p (gen-boolean)) (then (gen-member 0 5)))
     (:suite :clim3.properties.marks)
   (let* ((tile (red-tile))
-         (spacer (clim3:brick 10 0))
-         (holder (clim3:vbox* spacer))
+         (holder (clim3:bboard '()))
          (outer (clim3:wrap tile))
          (pile (clim3:pile* holder outer)))
     (call-with-marks-window
@@ -1910,16 +1909,17 @@ zones below it out of the window. The one that acts is asked before the others i
      (lambda (entry)
        (clim3-framebuffer:update-entry entry)
        (change-class outer 'bare-root)
-       (if attached-p
-           (setf (clim3:child outer) (color-tile 3 5 5))
-           (setf (clim3:children pile) (list holder)))
-       (unless attached-p
-         (setf (clim3:child outer) nil))
-       (set-height spacer 500)
-       (setf (clim3:children holder) (list spacer tile))
+       (cond (attached-p
+              (setf (clim3:child outer) (color-tile 3 5 5)))
+             (t
+              (setf (clim3:children pile) (list holder))
+              (setf (clim3:child outer) nil)))
+       (setf (clim3:children holder) (list tile))
+       ;; Out of the window, so that no node is made for it.
+       (setf (clim3:vpos tile) 500)
        (clim3-framebuffer:update-entry entry)
        (holds-nodes entry)
-       (set-height spacer then)
+       (setf (clim3:vpos tile) then)
        (clim3-framebuffer:update-entry entry)
        (holds-nodes entry)
        (holds-complete entry)))))
@@ -2238,18 +2238,7 @@ two containers are also the last two zones, and only the first six ever contain 
 (define-generator gen-container-kind () #'symbolp
   (gen-member 'clim3:bboard 'clim3:hbox 'clim3:vbox 'clim3:pile))
 
-(defproperty marks.anything-can-happen-in-the-middle-of-a-round
-    ((kinds (tuple (gen-container-kind) (gen-container-kind) (gen-container-kind)
-                   (gen-container-kind) (gen-container-kind) (gen-container-kind)
-                   (gen-container-kind) (gen-container-kind)))
-     (many-nodes (gen-member 4 1000))
-     (steps (list (tuple (list (gen-stirring) :min-length 0 :max-length 3)
-                         (gen-member :appearance :paint :layout :enter)
-                         (gen-integer-in 0 4)
-                         (list (gen-stirring) :min-length 0 :max-length 4)
-                         (gen-integer-in 0 1))
-                  :min-length 1 :max-length 8)))
-    (:suite :clim3.properties.marks)
+(defun stir-two-windows (kinds many-nodes steps)
   (let ((clim3-framebuffer::*many-nodes* many-nodes)
         (*acts* nil))
     (call-with-stirred-windows
@@ -2281,3 +2270,26 @@ two containers are also the last two zones, and only the first six ever contain 
                          (holds-nodes entry))
                 (loop for i from 0 to 1
                       do (holds-complete (live-entry stirred i))))))))
+
+(define-generator gen-steps () #'listp
+  (list (tuple (list (gen-stirring) :min-length 0 :max-length 3)
+               (gen-member :appearance :paint :layout :enter)
+               (gen-integer-in 0 4)
+               (list (gen-stirring) :min-length 0 :max-length 4)
+               (gen-integer-in 0 1))
+        :min-length 1 :max-length 8))
+
+(define-generator gen-container-kinds () #'consp
+  (tuple (gen-container-kind) (gen-container-kind) (gen-container-kind) (gen-container-kind)
+         (gen-container-kind) (gen-container-kind) (gen-container-kind) (gen-container-kind)))
+
+(defproperty marks.anything-can-happen-in-the-middle-of-a-round
+    ((kinds (gen-container-kinds)) (many-nodes (gen-member 4 1000)) (steps (gen-steps)))
+    (:suite :clim3.properties.marks)
+  (stir-two-windows kinds many-nodes steps))
+
+(defproperty marks.anything-can-happen-in-the-middle-of-a-check
+    ((kinds (gen-container-kinds)) (many-nodes (gen-member 4 1000)) (steps (gen-steps)))
+    (:suite :clim3.properties.marks)
+  (let ((clim3-ext:*check-noted-changes-p* t))
+    (stir-two-windows kinds many-nodes steps)))

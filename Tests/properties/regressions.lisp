@@ -2151,6 +2151,9 @@
 (define-regression marks.a-zone-moves-to-another-window-while-it-is-built.wrapped
   marks.a-zone-moves-to-another-window-while-it-is-built :wrap 500)
 
+(define-regression marks.somebody-goes-on-after-an-interruption.after-a-child
+  marks.somebody-goes-on-after-an-interruption 7)
+
 (define-regression marks.somebody-goes-on-after-an-interruption.between-children
   marks.somebody-goes-on-after-an-interruption 3)
 
@@ -2224,6 +2227,32 @@
   (clim3:bboard clim3:hbox clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard)
   4
   ((((:move 4 7)) :appearance 0 ((:move 2 1)) 0)))
+
+(define-regression marks.anything-can-happen-in-the-middle-of-a-check.opened-again-while-painted
+  marks.anything-can-happen-in-the-middle-of-a-check
+  (clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard)
+  4
+  ((nil :paint 0 ((:reconnect 0)) 1)))
+
+(define-regression marks.anything-can-happen-in-the-middle-of-a-check.other-window-updated-while-asked
+  marks.anything-can-happen-in-the-middle-of-a-check
+  (clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard)
+  4
+  ((nil :appearance 0 ((:update 0)) 1)))
+
+(define-regression marks.anything-can-happen-in-the-middle-of-a-check.opened-again-while-laid-out
+  marks.anything-can-happen-in-the-middle-of-a-check
+  (clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard)
+  4
+  ((((:move 4 6)) :appearance 0 nil 0)
+   (nil :layout 1 ((:reconnect 0)) 0)))
+
+(define-regression marks.anything-can-happen-in-the-middle-of-a-check.a-zone-moves-while-laid-out
+  marks.anything-can-happen-in-the-middle-of-a-check
+  (clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard)
+  4
+  ((((:move 5 6)) :appearance 0 ((:space 6 500)) 0)
+   (nil :layout 1 ((:move 5 1)) 0)))
 
 (define-regression marks.the-way-of-updating-changes.interrupted
   marks.the-way-of-updating-changes (:scroll :scroll :scroll :interrupt :scroll :caret :caret) 28)
