@@ -2422,3 +2422,78 @@
     (:suite :clim3.properties.buffers :function clim3-sdl::copy-region)
   (lambda (buffer pixels region)
     (call-original buffer pixels (list (first region)))))
+
+(define-planted-defect measuring.no-font-has-kerning
+    (:suite :clim3.properties.measuring :function clim3-truetype:kerned-p)
+  (constantly nil))
+
+(define-planted-defect measuring.marks-move-the-pen
+    (:suite :clim3.properties.measuring :function clim3-fonts::character-entry)
+  (lambda (font char)
+    (if (clim3-characters:combining-p char)
+        (clim3-fonts::glyph-entry (clim3-fonts::make-glyph font char) 5)
+        (call-original font char))))
+
+(define-planted-defect measuring.entries-of-similar-characters-are-shared
+    (:suite :clim3.properties.measuring :function clim3-fonts::find-entry)
+  (lambda (font char)
+    (call-original font (if (char= char #\g) #\y char))))
+
+(define-planted-defect measuring.ink-starts-at-the-origin
+    (:suite :clim3.properties.measuring :function clim3-fonts::glyph-entry)
+  (lambda (glyph advance)
+    (let ((entry (call-original glyph advance)))
+      (setf (clim3-fonts::entry-left entry) (max 0 (clim3-fonts::entry-left entry)))
+      entry)))
+
+(define-planted-defect measuring.the-last-word-is-looked-up
+    (:suite :clim3.properties.measuring :function clim3-fonts:word-metrics-between)
+  (lambda (metrics string start end buffer)
+    (let ((length (min (- end start) (array-dimension buffer 0))))
+      (setf (fill-pointer buffer) length)
+      (replace buffer string :start2 start :end2 (+ start length))
+      (clim3-fonts:word-metrics metrics (copy-seq buffer)))))
+
+(define-planted-defect measuring.characters-overlap
+    (:suite :clim3.properties.measuring :function clim3-fonts:space-between)
+  (lambda (metrics char1 char2)
+    (let ((font (clim3-fonts::font metrics)))
+      (clim3-fonts:kerning font char1 char2))))
+
+(define-planted-defect measuring.methods-of-other-ports-are-ignored
+    (:suite :clim3.properties.measuring :function clim3-text::horizontal-extents)
+  (lambda (port style chars)
+    (let ((run (clim3-fonts:glyph-run (clim3-ext:text-style-font port style) chars)))
+      (values (min 0 (floor (clim3-fonts::run-left run) clim3-ext:*scale*))
+              (ceiling (max (clim3-fonts::run-right run) (clim3-fonts:run-width run))
+                       clim3-ext:*scale*)))))
+
+(define-planted-defect measuring.curves-are-lines
+    (:suite :clim3.properties.measuring :function clim3-truetype::add-foreign-contour)
+  (lambda (outline contour factor)
+    (call-original outline
+                   (list* (first contour) (second contour)
+                          (mapcar (lambda (segment) (last segment 2)) (cddr contour)))
+                   factor)))
+
+(define-planted-defect measuring.contours-stay-open
+    (:suite :clim3.properties.measuring :function clim3-truetype::add-contour)
+  (lambda (outline contour factor)
+    (call-original outline contour factor)
+    (let ((count (clim3-rendering::outline-count outline)))
+      (when (plusp count)
+        (setf (clim3-rendering::outline-count outline) (1- count))))
+    outline))
+
+(define-planted-defect measuring.any-open-file-is-used
+    (:suite :clim3.properties.measuring :function clim3-outline::call-with-font-file)
+  (lambda (function pathname)
+    (call-original function (or clim3-outline::*open-pathname* pathname))))
+
+(define-planted-defect measuring.files-are-found-by-the-end-of-their-names
+    (:suite :clim3.properties.measuring :function clim3-fonts::find-font-file)
+  (lambda (filename patient-p)
+    (loop for name in (clim3-fonts::ask-fontconfig
+                       (list clim3-fonts::*list-program*) patient-p)
+          when (and (uiop:string-suffix-p name filename) (probe-file name))
+            return (pathname name))))

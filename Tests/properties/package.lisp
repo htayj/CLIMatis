@@ -92,5 +92,6 @@
     damage
     cover
     runs
+    measuring
     limits
     connection))
