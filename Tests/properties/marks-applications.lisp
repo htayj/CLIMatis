@@ -1757,6 +1757,49 @@ zones below it out of the window. The one that acts is asked before the others i
 (defmethod clim3:leave progn ((zone lights-up))
   (setf (clim3:child zone) (color-tile 2 26 5)))
 
+(defproperty marks.new-contents-are-noticed
+    ((kind (gen-member :changed :replaced :all-new)) (count (gen-integer-in 2 6)))
+    (:suite :clim3.properties.marks)
+  "Zones that are new count as well, but those that are shown for the first time only once."
+  (let ((clim3-framebuffer::*many-nodes* 6)
+        (cells '())
+        (flow (clim3:flow '()))
+        (holder (clim3:wrap)))
+    (flet ((new-cells (n)
+             (setf cells (loop for i below 12 collect (clim3:wrap (color-tile (+ i n)))))))
+      (setf (clim3:children flow) (new-cells 0)
+            (clim3:child holder) flow)
+      (call-with-marks-window
+       (clim3:wrap holder)
+       (lambda (entry)
+         (flet ((change-everything (n)
+                  (ecase kind
+                    (:changed (loop for cell in cells
+                                    for i from n
+                                    do (setf (clim3:child cell) (color-tile i))))
+                    (:replaced (setf (clim3:children flow) (new-cells n)))
+                    (:all-new (setf flow (clim3:flow (new-cells n))
+                                    (clim3:child holder) flow)))
+                  (clim3-framebuffer:update-entry entry)
+                  (clim3-framebuffer::everything-changes-p entry))
+                (change-one (n)
+                  (setf (clim3:child (third cells)) (color-tile n))
+                  (work-of-an-update entry)))
+           (change-one 1)
+           ;; In turns with small changes, the small ones stay cheap.
+           (loop for n from 1 to 3
+                 do (holds (not (change-everything n)))
+                    (holds (< (getf (change-one n) :nodes-built) 12)))
+           (loop for n from 1 to count
+                 do (holds (eq (>= n 2) (change-everything n))))
+           (change-one 4)
+           (holds (not (clim3-framebuffer::everything-changes-p entry)))
+           (change-one 5)
+           (let ((work (change-one 0)))
+             (holds (< (getf work :nodes-built) 12) "~S" work))
+           (holds-nodes entry)
+           (holds-complete entry)))))))
+
 (defproperty marks.scrolling-below-the-pointer-is-noticed-once
     ((step (gen-integer-in 5 9)))
     (:suite :clim3.properties.marks)

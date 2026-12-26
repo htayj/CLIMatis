@@ -607,10 +607,11 @@
 	       (setf (marks-complete-p entry) :unknown))
 	     new-skeleton)))))
 
-;;; While something is scrolled, every visible zone moves in each update.  Then
-;;; it takes less time to make every node without looking at the old ones, and
-;;; to write nothing into the zones.  A single such update does not count,
-;;; because the next one is faster after it.
+;;; While something is scrolled, every visible zone moves in each update, and an
+;;; application can show other zones each time.  Then it takes less time to make
+;;; every node without looking at the old ones, and to write nothing into the
+;;; zones.  A single such update does not count, because the next one is faster
+;;; after it.
 
 ;;; A smaller number of nodes is not worth it.
 (defparameter *many-nodes* 1000)
@@ -627,7 +628,8 @@
 (defun note-round (entry old new)
   (let ((count (if (null *round*)
 		   0
-		   (length (round-replacements *round*))))
+		   (+ (length (round-replacements *round*))
+		      (length (round-new-nodes *round*)))))
 	(size (damage-size entry)))
     (unless (and (eq old new) (zerop count) (zerop size))
       (setf (largest-damage-size entry)

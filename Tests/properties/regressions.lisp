@@ -2367,6 +2367,15 @@
 (define-regression marks.a-mark-in-another-window-paints-nothing-again.three-times
   marks.a-mark-in-another-window-paints-nothing-again 3)
 
+(define-regression marks.new-contents-are-noticed.changed
+  marks.new-contents-are-noticed :changed 3)
+
+(define-regression marks.new-contents-are-noticed.replaced
+  marks.new-contents-are-noticed :replaced 3)
+
+(define-regression marks.new-contents-are-noticed.all-new
+  marks.new-contents-are-noticed :all-new 3)
+
 (define-regression marks.the-way-of-updating-changes.interrupted
   marks.the-way-of-updating-changes (:scroll :scroll :scroll :interrupt :scroll :caret :caret) 28)
 

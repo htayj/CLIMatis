@@ -2135,14 +2135,26 @@
   (lambda (entry)
     (>= (clim3-framebuffer::complete-update-count entry) 1)))
 
+(define-planted-defect marks.new-zones-do-not-count
+    (:suite :clim3.properties.marks :function clim3-framebuffer::note-round)
+  (lambda (entry old new)
+    (let ((clim3-framebuffer::*round*
+            (and clim3-framebuffer::*round*
+                 (copy-structure clim3-framebuffer::*round*))))
+      (when clim3-framebuffer::*round*
+        (setf (clim3-framebuffer::round-new-nodes clim3-framebuffer::*round*) '()))
+      (call-original entry old new))))
+
 (define-planted-defect marks.the-last-round-of-an-update-counts
     (:suite :clim3.properties.marks :function clim3-framebuffer::note-round)
   (lambda (entry old new)
     (declare (ignore old))
     (let ((count (if (null clim3-framebuffer::*round*)
                      0
-                     (length (clim3-framebuffer::round-replacements
-                              clim3-framebuffer::*round*)))))
+                     (+ (length (clim3-framebuffer::round-replacements
+                                 clim3-framebuffer::*round*))
+                        (length (clim3-framebuffer::round-new-nodes
+                                 clim3-framebuffer::*round*))))))
       (setf (clim3-framebuffer::largest-damage-size entry)
             (clim3-framebuffer::damage-size entry))
       (setf (clim3-framebuffer::most-nodes-made-p entry)
