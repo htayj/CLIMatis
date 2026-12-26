@@ -107,6 +107,10 @@ because opening a window takes elapsed time and the time cap only counts CPU tim
 The time that the kernel spends for a thread does not count either, because it depends on how
 much memory the machine has left.
 
+When more than 1 GB is in use before a property begins, everything that nothing needs any more
+is collected first, and a line `PROPERTY-COLLECTION` says how much was in use before and after.
+If the second number grows from line to line, something is kept.
+
 Tests of text with characters that FreeFont lacks are inside `with-test-fonts`, from
 `test-fonts.lisp`. It replaces the fonts of the machine by two that the tests write.
 
