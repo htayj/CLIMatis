@@ -29,8 +29,11 @@
   (font :unknown))
 
 (defun covers-p (coverage code)
+  (declare (type (simple-array (unsigned-byte 32) (*)) coverage)
+	   (type (unsigned-byte 32) code))
   (let ((low 0)
 	(high (floor (length coverage) 2)))
+    (declare (type fixnum low high))
     (loop while (< low high)
 	  do (let ((middle (floor (+ low high) 2)))
 	       (if (< (aref coverage (1+ (* 2 middle))) code)
@@ -205,8 +208,9 @@
 		 (sb-unicode:default-ignorable-p char)))))
 
 ;;; Return a list of the font of CANDIDATE and the index of the glyph for CHAR,
-;;; or NIL if it can not be used for CHAR.  Some fonts have an empty glyph for
-;;; a character that they do not really have, or only a colored one.
+;;; and as a second value its outline, or NIL if it can not be used for CHAR.
+;;; Some fonts have an empty glyph for a character that they do not really
+;;; have, or only a colored one.
 (defun candidate-glyph (candidate char)
   (if (and (not (null (candidate-coverage candidate)))
 	   (not (covers-p (candidate-coverage candidate) (char-code char))))
@@ -222,11 +226,12 @@
 		(and (null (clim3-outline:outline-contours outline))
 		     (not (blank-character-p char))))
 	    nil
-	    (list font index)))))
+	    (values (list font index) outline)))))
 
 ;;; Return a list of a font and the index of the glyph for CHAR in it, or NIL
 ;;; if there is no such font.  If PATIENT-P is false, NIL can also mean that it
-;;; is not known yet.
+;;; is not known yet.  The second value is the outline of the glyph if it had to
+;;; be read.
 (defun search-glyph (generic face char patient-p)
   (let ((key (list generic face char)))
     (multiple-value-bind (glyph found-p) (gethash key *found-glyphs*)
@@ -237,12 +242,16 @@
 		       (ensure-candidates part generic face patient-p)
 		     (when late-p
 		       (return nil))
-		     (let ((glyph (sb-thread:with-recursive-lock (*search-lock*)
-				    (loop for candidate in candidates
-					  thereis (candidate-glyph candidate
-								   char)))))
+		     (multiple-value-bind (glyph outline)
+			 (sb-thread:with-recursive-lock (*search-lock*)
+			   (loop for candidate in candidates
+				 do (multiple-value-bind (found outline)
+					(candidate-glyph candidate char)
+				      (unless (null found)
+					(return (values found outline))))))
 		       (unless (null glyph)
-			 (return (setf (gethash key *found-glyphs*) glyph)))))
+			 (return (values (setf (gethash key *found-glyphs*) glyph)
+					 outline)))))
 		finally (return (setf (gethash key *found-glyphs*) nil)))))))
 
 (defun forget-found-glyphs ()
@@ -267,24 +276,29 @@
        '(#x45 #x64 #x67 #x6a #x70 #x79 #x429 #x434 #x444 #x3a8 #x3be
 	 #x6f22 #x9b31 #x3042 #xd7a3 #x5dc #x5e7 #xe01 #xe1f #xe0d)))
 
+(defun compute-letter-extent (font)
+  (loop with top = 0
+	with bottom = 0
+	with unit = (clim3-outline:units/em font)
+	for char across *tall-letters*
+	for index = (clim3-outline:glyph-index font char)
+	for outline = (if (null index)
+			  nil
+			  (clim3-outline:glyph-outline font index))
+	for bounds = (if (null outline)
+			 nil
+			 (clim3-outline:outline-bounds outline))
+	do (unless (null bounds)
+	     (setf top (max top (/ (fourth bounds) unit))
+		   bottom (max bottom (- (/ (second bounds) unit)))))
+	finally (return (list top bottom))))
+
 (defun letter-extent (font)
   (or (gethash font *letter-extents*)
       (setf (gethash font *letter-extents*)
-	    (loop with top = 0
-		  with bottom = 0
-		  with unit = (clim3-outline:units/em font)
-		  for char across *tall-letters*
-		  for index = (clim3-outline:glyph-index font char)
-		  for outline = (if (null index)
-				    nil
-				    (clim3-outline:glyph-outline font index))
-		  for bounds = (if (null outline)
-				   nil
-				   (clim3-outline:outline-bounds outline))
-		  do (unless (null bounds)
-		       (setf top (max top (/ (fourth bounds) unit))
-			     bottom (max bottom (- (/ (second bounds) unit)))))
-		  finally (return (list top bottom))))))
+	    (or (clim3-outline:call-with-open-font
+		 (lambda () (compute-letter-extent font)) font)
+		(list 0 0)))))
 
 ;;; Return the factor for the size of FONT on a line that has the relative
 ;;; ascent ASCENT and the relative descent DESCENT.

@@ -39,6 +39,7 @@
            #:foreign-p
            #:has-character-p
            #:word-metrics
+           #:word-metrics-between
            #:word-lead
            #:word-width
            #:word-trail

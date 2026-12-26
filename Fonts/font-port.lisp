@@ -124,14 +124,22 @@
 		 (clrhash table))
 	       (setf (gethash font table) (make-font-metrics font))))))
 
+;;; Return a list like CHARACTER-METRICS does for a cluster.
+(defun cluster-metrics (font string)
+  (let ((width (text-width font string)))
+    (multiple-value-bind (left right) (text-ink-extents font string)
+      (list width (max 0 (- left)) (max 0 (- right width))))))
+
 (defun character-metrics (metrics char)
   (or (gethash char (characters metrics))
       (setf (gethash char (characters metrics))
-	    (let* ((font (font metrics))
-		   (string (string char))
-		   (width (text-width font string)))
-	      (multiple-value-bind (left right) (text-ink-extents font string)
-		(list width (max 0 (- left)) (max 0 (- right width))))))))
+	    (if (clim3-characters:combining-p char)
+		(cluster-metrics (font metrics) (string char))
+		(let* ((entry (find-entry (font metrics) char))
+		       (width (entry-advance entry)))
+		  (list width
+			(max 0 (- (entry-left entry)))
+			(max 0 (- (entry-right entry) width))))))))
 
 ;;; Return a list like CHARACTER-METRICS does for the character at INDEX in
 ;;; STRING.  The ink of a cluster belongs to its first character.
@@ -141,12 +149,9 @@
 	((= (clim3-characters:next-boundary string index) (1+ index))
 	 (character-metrics metrics (char string index)))
 	(t
-	 (let ((cluster (subseq string index
-				(clim3-characters:next-boundary string index)))
-	       (font (font metrics)))
-	   (multiple-value-bind (left right) (text-ink-extents font cluster)
-	     (let ((width (text-width font cluster)))
-	       (list width (max 0 (- left)) (max 0 (- right width)))))))))
+	 (cluster-metrics
+	  (font metrics)
+	  (subseq string index (clim3-characters:next-boundary string index))))))
 
 (defun measure-word (metrics word)
   (let* ((length (length word))
@@ -174,13 +179,28 @@
 		 (clrhash table))
 	       (setf (gethash word table) (measure-word metrics word))))))
 
+;;; Do the same for the word in STRING from START to END.  BUFFER is a string
+;;; with a fill pointer, in which a word is looked up without making a new one.
+(defun word-metrics-between (metrics string start end buffer)
+  (let ((length (- end start)))
+    (or (if (> length (array-dimension buffer 0))
+	    nil
+	    (progn (setf (fill-pointer buffer) length)
+		   (replace buffer string :start2 start :end2 end)
+		   (values (gethash buffer (known-words metrics)))))
+	(word-metrics metrics (subseq string start end)))))
+
 ;;; Return the distance that the pen moves between two characters, neither of
 ;;; which is a space, in addition to the width of each.
 (defun space-between (metrics char1 char2)
-  (let* ((font (font metrics))
-	 (positions (text-positions font (coerce (list char1 char2) 'string))))
-    (- (aref positions 2) (aref positions 1)
-       (first (character-metrics metrics char2)))))
+  (if (clim3-characters:combining-p char2)
+      0
+      (let* ((font (font metrics))
+	     (entry (find-entry font char2)))
+	(if (kerned-p font)
+	    (max (glyph-kerning font (find-glyph font char1) (entry-glyph entry))
+		 (- (entry-advance entry)))
+	    0))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -236,7 +256,7 @@
   (clim3-port:count-work clim3-port:counters-texts-painted)
   (let* ((metrics (font-metrics port text-style))
 	 (font (font metrics)))
-    (clim3:with-position (0 (units-above (ascent font)))
+    (clim3:with-position (0 (units-above (metrics-ascent metrics)))
       (clim3-port:call-in-pixels
        (lambda ()
 	 (multiple-value-bind (top bottom) (text-ink-rows metrics text)

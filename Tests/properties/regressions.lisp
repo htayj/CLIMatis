@@ -2377,6 +2377,45 @@
 (define-regression marks.scales-of-applications-are-noticed.scale-factor
   marks.scales-of-applications-are-noticed chooses-any-factor (5 6) 10 1)
 
+;;; The pen never moves to the left, and characters are not the same with an accent.
+(define-regression measuring.texts-equal-the-plain-way.kerning
+  measuring.texts-equal-the-plain-way
+  "a fjgyAV" 0 ((0 1 -2000) (2 3 -300) (3 4 500) (7 8 -200)) 30 nil)
+
+(define-regression measuring.texts-equal-the-plain-way.marks
+  measuring.texts-equal-the-plain-way
+  #.(map 'string #'code-char '(#x301 #x67 #x301 #x323 #x6a #x6f22 #x302 #x20 #x301))
+  1 () 40 t)
+
+(define-regression measuring.words-equal-the-plain-way.overlapping
+  measuring.words-equal-the-plain-way
+  ("fj" "gjA" "jgy") 0 ((2 3 -2000) (3 4 -2000) (4 5 700)) 2)
+
+(define-regression measuring.words-equal-the-plain-way.marks
+  measuring.words-equal-the-plain-way
+  (#.(map 'string #'code-char '(#x301 #x67))
+   #.(map 'string #'code-char '(#x6a #x301 #x323)))
+  0 () 6)
+
+(define-regression measuring.methods-of-other-ports-are-called.text
+  measuring.methods-of-other-ports-are-called "ab" 0 nil 1)
+
+(define-regression measuring.truetype-edges-equal-the-points.curve
+  measuring.truetype-edges-equal-the-points
+  (((0 0 t) (900 0 nil) (900 900 t) (0 700 t))) 40)
+
+(define-regression measuring.foreign-edges-equal-the-points.curve
+  measuring.foreign-edges-equal-the-points
+  (0 0) ((900 0 900 900 0 700)) (nil) 40)
+
+(define-regression measuring.the-open-file-is-that-of-the-font.two-boxes
+  measuring.the-open-file-is-that-of-the-font
+  ((65 500 0 (:box 0 0 60 600))) ((65 700 0 (:box 60 0 600 600))) (:truetype :truetype))
+
+(define-regression measuring.font-files-are-found-by-their-names.similar
+  measuring.font-files-are-found-by-their-names
+  ("xSearched.ttf" "Other[wght].ttf") 6 t)
+
 (define-regression buffers.sizes-in-succession.three-sizes
   buffers.sizes-in-succession
   ((5 5 1) (6 4 1) (3 9 3) (9 3 1) (4 4 5)) nil 20)
@@ -2448,4 +2487,3 @@
 (define-regression buffers.what-is-not-stale-is-the-newest.the-edge-changes
   buffers.what-is-not-stale-is-the-newest
   ((:present -1 0) (:frame) (:change 0 0 3 1)) 0)
-

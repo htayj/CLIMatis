@@ -32,10 +32,16 @@
 
 (defvar *size*)
 
+(defvar *open-pathname* nil)
+
+;;; If the file is open already, use it.
 (defun call-with-font-file (function pathname)
-  (with-open-file (*stream* pathname :element-type '(unsigned-byte 8))
-    (let ((*size* (file-length *stream*)))
-      (funcall function))))
+  (if (and *open-pathname* (equal *open-pathname* pathname))
+      (funcall function)
+      (with-open-file (*stream* pathname :element-type '(unsigned-byte 8))
+	(let ((*size* (file-length *stream*))
+	      (*open-pathname* pathname))
+	  (funcall function)))))
 
 (defmacro with-font-file ((pathname) &body body)
   `(call-with-font-file (lambda () ,@body) ,pathname))
@@ -143,10 +149,13 @@
 
 (defun curve-to (sink x1 y1 x2 y2 x y)
   (note-segment sink)
-  (push (loop for (x y) in (list (list x1 y1) (list x2 y2) (list x y))
-	      do (note-point sink x y)
-	      collect (sink-x sink) collect (sink-y sink))
-	(sink-current sink)))
+  (note-point sink x1 y1)
+  (let ((cx1 (sink-x sink)) (cy1 (sink-y sink)))
+    (note-point sink x2 y2)
+    (let ((cx2 (sink-x sink)) (cy2 (sink-y sink)))
+      (note-point sink x y)
+      (push (list cx1 cy1 cx2 cy2 (sink-x sink) (sink-y sink))
+	    (sink-current sink)))))
 
 (defun quadratic-to (sink x1 y1 x y)
   (let ((x0 (sink-x sink)) (y0 (sink-y sink)))

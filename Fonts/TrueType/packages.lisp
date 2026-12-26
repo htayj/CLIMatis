@@ -22,6 +22,7 @@
    #:font
    #:index
    #:outline
+   #:kerned-p
    #:kerning
    #:advance-width
    #:mask
