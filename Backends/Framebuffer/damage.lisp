@@ -747,8 +747,6 @@
 		 (ask-zone skeleton))
 	     (every #'ask-zones (skeleton-asked-children skeleton))))))
 
-;;; Signal an error if ZONE or some visible zone below it is not what
-;;; SKELETON says, although no zone is marked.
 ;;; The root of the zones that are being checked.
 (defvar *checked-zone*)
 
@@ -760,6 +758,8 @@
     (throw 'changed-meanwhile nil))
   (apply #'error condition arguments))
 
+;;; Signal an error if ZONE or some visible zone below it is not what
+;;; SKELETON says, although no zone is marked.
 (defun check-nothing-changed (skeleton &rest arguments)
   (in-place-of (skeleton)
     (apply #'check-node skeleton arguments)))
