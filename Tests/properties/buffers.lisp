@@ -450,6 +450,29 @@
                (holds (<= count clim3-sdl::*buffers-per-window*))))
         (clim3-sdl::free-all-buffers output)))))
 
+;;; A window system that keeps everything, or gives it back late, does not get more
+;;; and more.
+(defproperty buffers.new-sizes-without-a-release
+    ((sizes (list (tuple (gen-integer-in 1 12) (gen-integer-in 1 12) (gen-integer-in 0 9))
+                  :max-length 30))
+     (period (gen-member nil 1 3)))
+    (:suite :clim3.properties.buffers :cost :stateful)
+  (let ((output (make-instance 'model-output :window nil))
+        (*refusal-period* period))
+    (unwind-protect
+         (loop for (width height event) in sizes
+               for number from 0
+               do (apply-buffer-operation output (list :resize width height) number)
+                  (apply-buffer-operation output '(:present 0 0) number)
+                  (case event
+                    ((0 1 2 3) (deliver-model-frame output))
+                    (4 (deliver-model-release output 0)))
+                  (prepare-model-output output)
+                  (check-canaries output)
+                  (holds (<= (length (model-live output))
+                             (1+ clim3-sdl::+maximum-busy-buffers+))))
+      (clim3-sdl::free-all-buffers output))))
+
 ;;; The old pixels do not appear in a window with a new size unless the new ones
 ;;; take too long.
 (defproperty buffers.a-new-size-waits-for-its-pixels
@@ -475,7 +498,14 @@
                     (clim3-sdl::prepare output)
                     (holds (= (clim3-sdl::present-count output) (1+ count)))
                     (holds (null (first-difference (model-screen output)
-                                                   (resized-pixels old width height)))))
+                                                   (resized-pixels old width height))))
+                    ;; That is enough, however long the new ones take.
+                    (dotimes (i 5)
+                      (deliver-model-frame output)
+                      (deliver-model-release output 1)
+                      (clim3-sdl::advance output)
+                      (clim3-sdl::prepare output))
+                    (holds (= (clim3-sdl::present-count output) (1+ count))))
                    (t
                     ;; New pixels are shown even if they have the wrong size.
                     (apply-buffer-operation
@@ -688,7 +718,7 @@ the window system remains."
                      (apply original arguments))))))
     (call-without-window-system
      (lambda (output)
-       (let ((buffer nil))
+       (let ((buffer nil) (largest 0))
          (loop for (width height release-p) in sizes
                for number from 1
                do (let* ((size (* 4 width height))
@@ -709,6 +739,9 @@ the window system remains."
                     (classify (if (> (clim3-sdl::capacity (clim3-sdl::memory buffer)) size)
                                   :spacious :exact))
                     (fill-shared-buffer buffer (* 1000 number))
+                    ;; There is no more memory than some size has needed.
+                    (setf largest (max largest size))
+                    (holds (<= (clim3-sdl::byte-count (clim3-sdl::memory buffer)) largest))
                     (when release-p
                       (release-all-spare-memory buffer)
                       (unless (eq refused :punch)

@@ -2199,3 +2199,19 @@
 (define-regression buffers.sizes-in-succession.refused-while-preparing
   buffers.sizes-in-succession
   ((1 1 2) (1 2 5)) 1 0)
+
+(define-regression damage.interrupted-resizing.larger-and-smaller
+  damage.interrupted-resizing
+  ((40 20 nil) (40 30 :while-painting) (25 31 :presenting) (26 31 nil)) 1 :brick)
+
+(define-regression damage.strips-of-any-new-size.narrower-and-higher
+  damage.strips-of-any-new-size
+  7 3 4 8)
+
+(define-regression buffers.new-sizes-without-a-release.many
+  buffers.new-sizes-without-a-release
+  ((5 5 9) (6 6 0) (7 7 0) (8 8 0) (9 9 0) (3 3 0) (4 4 9) (5 5 9)) nil)
+
+(define-regression damage.interrupted-resizing.nothing-to-paint
+  damage.interrupted-resizing
+  ((1 1 :before-painting)) 1 :nothing)

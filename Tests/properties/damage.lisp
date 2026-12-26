@@ -832,6 +832,82 @@ EXPECTED-DAMAGE is :EVERYTHING, :NOTHING or NIL."
                   (setf shown (check-damage entry shown))
                   (holds (equal (array-dimensions shown) (list height width)))))))))
 
+(defun interrupted-p (function encapsulations)
+  (catch 'interrupted
+    (call-with-encapsulations function encapsulations)
+    (return-from interrupted-p nil))
+  t)
+
+;;; What an array contains when it is new, or used again, is never presented, also
+;;; if the update that made it was interrupted.
+(defproperty damage.interrupted-resizing
+    ((sizes (list (tuple (gen-integer-in 1 60) (gen-integer-in 1 60)
+                         (gen-member nil nil :before-painting :while-painting :presenting))
+                  :min-length 1 :max-length 8))
+     (scale (gen-member 1 2 3/2)) (content (gen-member :nothing :brick :opaque)))
+    (:suite :clim3.properties.damage)
+  (let ((root (clim3:pile*
+               (clim3:bboard*
+                (if (eq content :nothing)
+                    (clim3:brick 1 1)
+                    (clim3:at 1 1 (clim3:brick 5 4 (clim3:opaque (aref *zone-colors* 1))))))
+               (if (eq content :opaque)
+                   (clim3:opaque (aref *zone-colors* 3))
+                   (clim3:wrap)))))
+    (call-with-damage-window
+     root 30 20 scale
+     (lambda (entry)
+       (clim3-framebuffer:update-entry entry)
+       (let ((shown (copy-pixels entry)))
+         (loop for (width height interruption) in sizes
+               do (set-test-entry-size entry width height)
+                  (when (and interruption
+                             (interrupted-p
+                              (lambda () (clim3-framebuffer:update-entry entry))
+                              (ecase interruption
+                                (:before-painting
+                                 `((clim3-framebuffer::paint-area
+                                    ,(lambda (&rest arguments)
+                                       (declare (ignore arguments))
+                                       (throw 'interrupted nil)))))
+                                (:while-painting
+                                 `((clim3-framebuffer::paint-area
+                                    ,(lambda (function zone array area background)
+                                       (destructuring-bind (left top right bottom) area
+                                         (funcall function zone array
+                                                  (list left top right (floor (+ top bottom) 2))
+                                                  background))
+                                       (throw 'interrupted nil)))))
+                                (:presenting
+                                 `((clim3-framebuffer:present
+                                    ,(lambda (&rest arguments)
+                                       (declare (ignore arguments))
+                                       (throw 'interrupted nil))))))))
+                    (classify interruption))
+                  ;; Without an interruption, the update has presented the pixels.
+                  (unless (or (null interruption) (null (clim3-framebuffer::hierarchy entry)))
+                    (setf shown (copy-pixels entry))
+                    (holds (null (first-difference shown (complete-repaint entry)))))
+                  (setf shown (check-damage entry shown))
+                  (holds (equal (array-dimensions shown) (list height width)))))))))
+
+;;; A window can get narrower and higher at the same time.
+(defproperty damage.strips-of-any-new-size
+    ((old-width (gen-integer-in 0 9)) (old-height (gen-integer-in 0 9))
+     (width (gen-integer-in 0 9)) (height (gen-integer-in 0 9)))
+    (:suite :clim3.properties.damage)
+  (let ((region (clim3-framebuffer::damage-of-resizing
+                 '() old-width old-height width height)))
+    (dolist (area region)
+      (destructuring-bind (left top right bottom) area
+        (holds (and (< -1 left right) (<= right width) (< -1 top bottom) (<= bottom height)))))
+    (dotimes (row height)
+      (dotimes (column width)
+        ;; A region can contain more than what was added to it.
+        (holds (or (and (< row old-height) (< column old-width))
+                   (damaged-pixel-p region row column))
+               "at row ~D, column ~D" row column)))))
+
 ;;; A pixel array that changes its size
 
 (defproperty damage.resized-arrays-keep-their-pixels

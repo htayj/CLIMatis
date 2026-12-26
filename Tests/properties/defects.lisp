@@ -2472,3 +2472,9 @@
   (lambda (damage old-width old-height width height)
     (declare (ignore old-width old-height))
     (call-original damage width height width height)))
+
+(define-planted-defect damage.interrupted-updates-are-thought-to-be-finished
+    (:suite :clim3.properties.damage :function clim3-framebuffer::repaint-entry)
+  (lambda (entry skeleton width height force)
+    (unwind-protect (call-original entry skeleton width height force)
+      (setf (clim3-framebuffer::hierarchy entry) skeleton))))
