@@ -293,10 +293,16 @@
 	(clim3-ext:text-dimensions-changed (zone entry)))
       (setf (text-measures entry) measures))))
 
+;;; When this is false, then every window is updated as one whose marks can not
+;;; be believed.  The pixels are the same, so this is for tests.
+(defparameter *marks-believed-p* t)
+
 ;;; Return true if SKELETON knows which zones must be asked.  Every update
 ;;; needs to know that, also if some zone is marked, because the marks do not
 ;;; say anything about the zones that must be asked.
 (defun zones-to-ask-known-p (entry skeleton)
+  (unless *marks-believed-p*
+    (return-from zones-to-ask-known-p nil))
   (when (eq (marks-complete-p entry) :unknown)
     (setf (marks-complete-p entry) (find-zones-to-ask skeleton)))
   (marks-complete-p entry))
@@ -515,6 +521,7 @@
 			    (make-round)
 			    nil))
 	       (*below-unit-p* nil)
+	       (*below-addition-p* nil)
 	       (new-skeleton nil))
 	  (unwind-protect
 	       (setf new-skeleton

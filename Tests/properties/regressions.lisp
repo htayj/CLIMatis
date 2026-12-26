@@ -2022,10 +2022,10 @@
   marks.the-check-finds-each-fault :due 1 2)
 
 (define-regression marks.no-zone-keeps-a-node-that-is-given-up.interruption
-  marks.no-zone-keeps-a-node-that-is-given-up :interruption 1 t)
+  marks.no-zone-keeps-a-node-that-is-given-up :interruption 1 t nil)
 
 (define-regression marks.no-zone-keeps-a-node-that-is-given-up.disconnection
-  marks.no-zone-keeps-a-node-that-is-given-up :disconnection 0 nil)
+  marks.no-zone-keeps-a-node-that-is-given-up :disconnection 0 nil nil)
 
 ;; Nobody has updated a window since the tile moved from the first one to the second one.
 (define-regression marks.a-node-belongs-to-one-window.not-updated
@@ -2076,6 +2076,24 @@
 (define-regression marks.reviewed-programs-show-what-is-new.unmarked-zone-that-moves-to-another-parent
   marks.reviewed-programs-show-what-is-new :unmarked-zone-that-moves-to-another-parent)
 
+(define-regression marks.a-mark-without-a-difference-paints-nothing.masked-and-not-believed
+  marks.a-mark-without-a-difference-paints-nothing 1 1 t nil)
+
+(define-regression marks.zones-that-always-mark-themselves-paint-nothing.not-believed
+  marks.zones-that-always-mark-themselves-paint-nothing 2 1 nil)
+
+(define-regression marks.no-zone-keeps-a-node-that-is-given-up.replaced-before-the-interruption
+  marks.no-zone-keeps-a-node-that-is-given-up :interruption 1 nil t)
+
+(define-regression marks.reviewed-programs-show-what-is-new.zone-that-looks-like-its-contents
+  marks.reviewed-programs-show-what-is-new :zone-that-looks-like-its-contents)
+
+(define-regression marks.reviewed-programs-show-what-is-new.declared-zone-with-an-unknown-look
+  marks.reviewed-programs-show-what-is-new :declared-zone-with-an-unknown-look)
+
+(define-regression marks.reviewed-programs-show-what-is-new.zone-moved-without-its-parent
+  marks.reviewed-programs-show-what-is-new :zone-moved-without-its-parent)
+
 (define-regression marks.zones-lead-to-their-nodes.out-of-the-window
   marks.zones-lead-to-their-nodes ((:move 1 3 nil)))
 
@@ -2121,7 +2139,7 @@
   marks.changes-during-an-update-are-shown ((0 0 2 :before-layout 2 1 :change 0 0)))
 
 (define-regression marks.a-mark-without-a-difference-paints-nothing.masked
-  marks.a-mark-without-a-difference-paints-nothing 0 0 t)
+  marks.a-mark-without-a-difference-paints-nothing 0 0 t t)
 
 (define-regression marks.only-marked-hierarchies-are-built.follow-scroll
   marks.only-marked-hierarchies-are-built (:follow-scroll 0 nil))
@@ -2641,7 +2659,7 @@
   marks.children-that-come-back-are-laid-out 1 0 10 25 t)
 
 (define-regression marks.zones-that-always-mark-themselves-paint-nothing.framed
-  marks.zones-that-always-mark-themselves-paint-nothing 3 1)
+  marks.zones-that-always-mark-themselves-paint-nothing 3 1 t)
 
 (define-regression cover.images-show-the-newest-pixels.a-hole-in-the-pixels
   cover.images-show-the-newest-pixels

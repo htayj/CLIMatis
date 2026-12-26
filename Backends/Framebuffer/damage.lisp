@@ -265,7 +265,8 @@
 			 (:constructor make-round ()))
   ;; Pairs of an old node and the new one for the same zone.
   (replacements '())
-  (new-nodes '())
+  ;; Nodes of zones that had none, without those that are below another one.
+  (additions '())
   ;; NIL, or a table of the nodes that were kept although the zone is marked,
   ;; because nothing is different.  They can be below another node than before.
   (kept-nodes nil)
@@ -280,6 +281,9 @@
 
 ;;; True if some zone around the current one paints something itself.
 (defvar *below-unit-p* nil)
+
+;;; True if the zone around the current one had no node.
+(defvar *below-addition-p* nil)
 
 (defun note-kept-node (skeleton)
   (when (null (round-kept-nodes *round*))
@@ -302,9 +306,10 @@
 
 (defun note-new-node (skeleton old)
   (unless (null *round*)
-    (push skeleton (round-new-nodes *round*))
-    (unless (null old)
-      (push (cons old skeleton) (round-replacements *round*)))
+    (cond ((not (null old))
+	   (push (cons old skeleton) (round-replacements *round*)))
+	  ((not *below-addition-p*)
+	   (push skeleton (round-additions *round*))))
     (note-examined skeleton))
   skeleton)
 
@@ -406,13 +411,17 @@
 		   hmin vmin hmax vmax placed-p thin-p area)
   (let ((children '())
 	(kind (clim3-paint:zone-kind zone)))
-    (going-on-with (listed-children)
-      (map-over-visible-children
-       (lambda (child hmin vmin hmax vmax)
-	 (push (build-child child kind hmin vmin hmax vmax
-			    placed-p)
-	       children))
-       zone hmin vmin hmax vmax))
+    (flet ((build-children ()
+	     (going-on-with (listed-children)
+	       (map-over-visible-children
+		(lambda (child hmin vmin hmax vmax)
+		  (push (build-child child kind hmin vmin hmax vmax placed-p)
+			children))
+		zone hmin vmin hmax vmax))))
+      (if (or (null *round*) (eq *below-addition-p* (null old)))
+	  (build-children)
+	  (let ((*below-addition-p* (null old)))
+	    (build-children))))
     (setf children (nreverse children))
     (cond ((and (not (null old))
 		(same-node-p old zone children placed-p thin-p area))
@@ -528,13 +537,23 @@
 	(build-node zone old marked-p listed-children
 		    hmin vmin hmax vmax placed-p thin-p area))))
 
+;;; Give the zones below SKELETON their nodes, except those that have one.
+(defun give-additional-nodes (skeleton)
+  (let ((zone (skeleton-zone skeleton)))
+    (when (has-marks-p zone)
+      (setf (node zone) skeleton)))
+  (dolist (child (skeleton-children skeleton))
+    (when (null (current-node (skeleton-zone child) (skeleton-life child)))
+      (give-additional-nodes child))))
+
 ;;; At the end of a round, each zone in a new node gets that one.  A zone that
 ;;; is not visible any more is somewhere below an old node that was replaced.
 (defun finish-round (round)
-  (dolist (skeleton (round-new-nodes round))
-    (let ((zone (skeleton-zone skeleton)))
-      (when (has-marks-p zone)
-	(setf (node zone) skeleton))))
+  (loop for (nil . new) in (round-replacements round)
+	do (let ((zone (skeleton-zone new)))
+	     (when (has-marks-p zone)
+	       (setf (node zone) new))))
+  (mapc #'give-additional-nodes (round-additions round))
   (loop for (old . new) in (round-replacements round)
 	do (let ((new-children (skeleton-children new)))
 	     (dolist (child (skeleton-children old))

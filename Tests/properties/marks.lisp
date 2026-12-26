@@ -98,14 +98,19 @@ In contrast to HOLDS-COMPLETE, the port goes on believing the marks, if it does.
   (declare (ignore position))
   nil)
 
+;;; A zone of a class without marks makes the port update the window completely each time.
+(defun markless-page ()
+  (clim3:brick 5 5 (make-instance 'bare-leaf)))
+
 (defproperty marks.a-mark-without-a-difference-paints-nothing
-    ((color (gen-integer-in 0 5)) (depth (gen-integer-in 0 4)) (masked-p (gen-boolean)))
+    ((color (gen-integer-in 0 5)) (depth (gen-integer-in 0 4)) (masked-p (gen-boolean))
+     (believed-p (gen-boolean)))
     (:suite :clim3.properties.marks)
   (let* ((tile (color-tile color)) (root tile))
     (loop repeat depth do (setf root (clim3:border 1 root)))
     (call-with-marks-window
      (clim3:window
-      (apply #'clim3:vbox* root (plain-page)
+      (apply #'clim3:vbox* root (if believed-p (plain-page) (markless-page))
              (if masked-p
                  (list (clim3:masked clim3:+red+
                                      (make-array '(9 9) :element-type 'double-float
@@ -584,16 +589,21 @@ In contrast to HOLDS-COMPLETE, the port goes on believing the marks, if it does.
 ;;; given up.
 (defproperty marks.no-zone-keeps-a-node-that-is-given-up
     ((way (gen-member :interruption :other-fonts :disconnection)) (index (gen-integer-in 0 2))
-     (detached-p (gen-boolean)))
+     (detached-p (gen-boolean)) (changed-p (gen-boolean)))
     (:suite :clim3.properties.marks)
   (let* ((tiles (loop for i below 3 collect (make-instance 'hooked :child (color-tile i))))
          (board (clim3:bboard (copy-list tiles)))
-         (root (clim3:wrap board))
+         (box (clim3:vbox* (color-tile 5) (color-tile 3)))
+         (root (clim3:wrap (clim3:hbox* box board)))
          (zones (all-zones root)))
     (call-with-marks-window
      root
      (lambda (entry)
        (holds (notany #'null (mapcar #'clim3-zone::node zones)))
+       ;; The node of the box stays, so another node for its tile is put there before the
+       ;; update is interrupted.
+       (when changed-p
+         (setf (clim3:child (first (clim3:children box))) (color-tile 4)))
        (when detached-p
          (setf (clim3:children board) (remove (nth index tiles) tiles)))
        (ecase way

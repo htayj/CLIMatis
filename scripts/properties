@@ -20,6 +20,8 @@ a load error, a warning in the property system or a failure.
   --no-display    do not start a compositor; the sdl module is skipped
   --check-changes signal an error when a zone has changed and was not marked;
                   see CLIM3-EXT:*CHECK-NOTED-CHANGES-P*
+  --disbelieve-marks update every window as if it contained a zone without
+                  marks, which is a way that is rarely taken otherwise
 USAGE
 }
 
@@ -30,6 +32,7 @@ while [ $# -gt 0 ]; do
     --planted) export CLIM3_PROPERTY_PLANTED=1; shift ;;
     --no-display) display=0; shift ;;
     --check-changes) export CLIM3_CHECK_CHANGES=1; shift ;;
+    --disbelieve-marks) export CLIM3_DISBELIEVE_MARKS=1; shift ;;
     --suite|--seed|--replay|--defect)
       [ $# -ge 2 ] || { usage >&2; exit 2; }
       variable=${1#--}

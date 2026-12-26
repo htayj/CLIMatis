@@ -1051,7 +1051,7 @@ method combination or an application adds."
   (setf (clim3:children zone) (clim3:children zone)))
 
 (defproperty marks.zones-that-always-mark-themselves-paint-nothing
-    ((count (gen-integer-in 0 20)) (depth (gen-integer-in 0 3)))
+    ((count (gen-integer-in 0 20)) (depth (gen-integer-in 0 3)) (believed-p (gen-boolean)))
     (:suite :clim3.properties.marks)
   "They are looked at in each round, but the rounds come to an end."
   (let ((root (make-instance 'marks-itself-in-its-layout
@@ -1059,7 +1059,9 @@ method combination or an application adds."
                                              collect (color-tile i 10 3)))))
     (loop repeat depth do (setf root (clim3:border 1 root)))
     (call-with-marks-window
-     (clim3:wrap (clim3:bboard* root))
+     (clim3:wrap (if believed-p
+                     (clim3:bboard* root)
+                     (clim3:bboard* root (markless-page))))
      (lambda (entry)
        (loop repeat 2 do (clim3-framebuffer:update-entry entry))
        (let ((work (work-of-an-update entry)))
@@ -1124,13 +1126,15 @@ method combination or an application adds."
   (let ((toggle (clim3-gadgets:toggle "On")) (label (color-tile 0)))
     (values (clim3:bboard* (clim3:vbox* label toggle))
             (list (change (label-change label 1))
-                  (change (label-change label 2) (setf (clim3-gadgets:value toggle) t))))))
+                  (change (label-change label 2)
+                          (setf (clim3-gadgets:value toggle) t))))))
 
 (define-reviewed-program :check-box-while-something-else-changes
   (let ((box (clim3-gadgets:check-box '(1 2))) (label (color-tile 0)))
     (values (clim3:bboard* (clim3:vbox* label box))
             (list (change (label-change label 1) (setf (clim3-gadgets:value box) '(1)))
-                  (change (label-change label 2) (setf (clim3-gadgets:value box) '(2)))))))
+                  (change (label-change label 2)
+                          (setf (clim3-gadgets:value box) '(2)))))))
 
 (define-reviewed-program :toggle-updated-twice
   (let ((holder (clim3:wrap)))
@@ -1226,6 +1230,52 @@ method combination or an application adds."
                     (change (show '(nil 2)))
                     (change (show '(2 nil))))))))
 
+;;; What only some zone further up can know.
+
+;;; It paints itself in the color of the tile that is somewhere inside it.
+(defclass looks-like-its-contents (clim3:wrap) ())
+(defun inner-color (zone)
+  (clim3:color (find-if (lambda (zone) (typep zone 'clim3:opaque)) (all-zones zone))))
+(defmethod clim3-ext:appearance ((zone looks-like-its-contents))
+  :depends-on-its-contents)
+(defmethod clim3-ext:paint :before ((zone looks-like-its-contents))
+  (clim3:paint-opaque (inner-color zone)))
+(defmethod clim3-ext:paint ((zone looks-like-its-contents))
+  (call-next-method))
+(clim3-ext:declare-changes-noted '(looks-like-its-contents))
+
+(define-reviewed-program :zone-that-looks-like-its-contents
+  (let* ((tile (color-tile 0 8 8))
+         (zone (make-instance 'looks-like-its-contents
+                              :child (clim3:wrap (clim3:bboard* tile)))))
+    (values (clim3:bboard* (clim3:brick 30 30 zone))
+            (list (change (label-change tile 1)) (change (label-change tile 2))))))
+
+;;; Nobody knows that it looks different, so it is painted with any other difference.
+(defclass declared-without-appearance (clim3:standard-zone clim3-ext:atomic-mixin) ()
+  (:default-initargs :hsprawl (clim3-sprawl:sprawl 10 10 10)
+                     :vsprawl (clim3-sprawl:sprawl 10 10 10)))
+(defmethod clim3-ext:paint ((zone declared-without-appearance))
+  (clim3:paint-opaque (aref *zone-colors* (mod *outside* 6))))
+(clim3-ext:declare-changes-noted '(declared-without-appearance))
+
+(define-reviewed-program :declared-zone-with-an-unknown-look
+  (let ((label (color-tile 0)))
+    (values (clim3:bboard*
+             (clim3:vbox* label
+                          (clim3:wrap (make-instance 'declared-without-appearance))))
+            (list (change (label-change label 1) (setf *outside* 1))
+                  (change (label-change label 2) (setf *outside* 2))))))
+
+;;; Layouts of applications use these setters, which only mark the zone itself.
+(define-reviewed-program :zone-moved-without-its-parent
+  (let ((tiles (list (color-tile 0) (color-tile 1))))
+    (setf (clim3:hpos (first tiles)) 500)
+    (values (clim3:bboard tiles)
+            (list (change (setf (clim3-ext:hpos (first tiles)) 20))
+                  (change (setf (clim3-ext:hpos (second tiles)) 500))
+                  (change (setf (clim3-ext:hpos (second tiles)) 40))))))
+
 ;;; A node that is shared by the old and the new node of its parent must still be found.
 
 (define-reviewed-program :zones-in-a-paragraph-one-after-the-other
@@ -1279,7 +1329,8 @@ method combination or an application adds."
        (lambda (entry)
          (dolist (change changes)
            (funcall change entry)
-           (clim3-framebuffer:update-entry entry))
+           (clim3-framebuffer:update-entry entry)
+           (holds-nodes entry))
          (holds-complete entry)
          ;; The reference has the same measures of texts unless it takes them again.
          (let ((shown (copy-pixels entry)))
