@@ -270,9 +270,9 @@
 		      sub-visible-translucent-covering-region-after)))))))
 
 (defun redraw (box)
-  (let* ((region-to-redraw (compute-new-regions
-			    box
-			    clim:+nowhere+
-			    clim:+everywhere+
-			    clim:+everywhere+)))
+  (let ((region-to-redraw (compute-new-regions
+			   box
+			   clim:+nowhere+
+			   clim:+everywhere+
+			   clim:+everywhere+)))
     (redraw-box box region-to-redraw 0 0)))

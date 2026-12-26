@@ -17,13 +17,13 @@
   (let ((count (unsigned (read-octets position count-size) 0 count-size)))
     (if (zerop count)
 	(make-index-table :end (+ position count-size))
-	(let* ((size (unsigned (read-octets (+ position count-size) 1) 0 1))
-	       (offsets (+ position count-size 1)))
+	(let ((size (unsigned (read-octets (+ position count-size) 1) 0 1))
+	      (offsets (+ position count-size 1)))
 	  (unless (<= 1 size 4)
 	    (bad-font "an index is damaged"))
-	  (let* ((data (+ offsets (* size (1+ count)) -1))
-		 (length (unsigned (read-octets (+ offsets (* size count)) size)
-				   0 size)))
+	  (let ((data (+ offsets (* size (1+ count)) -1))
+		(length (unsigned (read-octets (+ offsets (* size count)) size)
+				  0 size)))
 	    (make-index-table :count count :offsets offsets :offset-size size
 			      :data data :end (+ data length)))))))
 
@@ -221,8 +221,8 @@
 	    (setf (gethash i known) (index-element index i)))))))
 
 (defmethod read-outline ((outlines cff-outlines) glyph sink)
-  (let* ((number (font-dictionary-number (selector outlines) glyph))
-	 (privates (privates outlines)))
+  (let ((number (font-dictionary-number (selector outlines) glyph))
+	(privates (privates outlines)))
     (unless (< number (length privates))
       (bad-font "there is no font dictionary ~d" number))
     (destructuring-bind (subroutines initial) (aref privates number)
@@ -369,7 +369,7 @@
 			     ;; What comes before the last operands of the
 			     ;; first operator is the width.
 			     (21 ;; mallet:suppress needless-let* -- the order matters
-				 (let* ((dy (take)) (dx (take)))
+				 (let ((dy (take)) (dx (take)))
 				   (move dx dy)
 				   (clear)))
 			     (22 (move (take) 0) (clear))

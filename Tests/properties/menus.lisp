@@ -74,8 +74,8 @@
 (defvar *typed-prefix*)
 
 (defun model-type (panel character)
-  (let* ((count (length (model-panel-entries panel)))
-         (start (or (model-panel-current panel) nil)))
+  (let ((count (length (model-panel-entries panel)))
+        (start (or (model-panel-current panel) nil)))
     (flet ((find-from (prefix first)
              (loop for offset from 0 below count
                    for index = (mod (+ first offset) count)
@@ -548,10 +548,10 @@
             (when via-initarg-p
               (setf (clim3-gadgets:enabled-p bar) t))
             (clim3-framebuffer:update-entry entry)
-            (let* ((pixels-enabled (copy-pixels entry))
-                   (heading (first (clim3-gadgets::headings bar)))
-                   (action (first (zones-in 'clim3-gadgets::bar-action bar)))
-                   (expected-command-enabled (not command-disabled-p)))
+            (let ((pixels-enabled (copy-pixels entry))
+                  (heading (first (clim3-gadgets::headings bar)))
+                  (action (first (zones-in 'clim3-gadgets::bar-action bar)))
+                  (expected-command-enabled (not command-disabled-p)))
               (holds (eq expected-command-enabled (clim3-gadgets:active-p action)))
               (setf (clim3-gadgets:enabled-p bar) nil)
               (clim3-framebuffer:update-entry entry)
@@ -562,17 +562,17 @@
                 (holds (not (clim3:sensitive-p heading)))
                 (holds (not (clim3:sensitive-p action)))
                 (unless command-disabled-p
-                  (let* ((ref (clim3:window
-                               (clim3:top-left
-                                (clim3:pile*
-                                 (make-bar t)
-                                 (let ((c (clim3:translucent
-                                           (clim3-gadgets:background-color
-                                            clim3-gadgets:*theme*)
-                                           (clim3-gadgets:disabled-opacity
-                                            clim3-gadgets:*theme*))))
-                                   (setf (clim3:depth c) -100)
-                                   c))))))
+                  (let ((ref (clim3:window
+                              (clim3:top-left
+                               (clim3:pile*
+                                (make-bar t)
+                                (let ((c (clim3:translucent
+                                          (clim3-gadgets:background-color
+                                           clim3-gadgets:*theme*)
+                                          (clim3-gadgets:disabled-opacity
+                                           clim3-gadgets:*theme*))))
+                                  (setf (clim3:depth c) -100)
+                                  c))))))
                     (with-window (ref-entry ref 400 240)
                       (clim3-framebuffer:update-entry ref-entry)
                       (holds (equalp pixels-disabled (copy-pixels ref-entry))))))

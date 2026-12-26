@@ -36,8 +36,8 @@ POINTS, estimated from 8 by 8 samples."
     (:suite :clim3.properties.stroke :cost :heavy)
   (when (null (rest points))
     (discard))
-  (let* ((points (drawing-polygon points 2 2))
-         (thickness (/ thickness 4)))
+  (let ((points (drawing-polygon points 2 2))
+        (thickness (/ thickness 4)))
     (when (every (lambda (point) (equal point (first points))) points)
       (discard))
     (holds (< (largest-difference
@@ -168,8 +168,8 @@ along it in steps of a quarter."
 (defproperty stroke.long-dashed-lines-cost-what-is-visible
     ((exponent (gen-integer-in 3 9)) (phase (gen-integer-in 0 20)))
     (:suite :clim3.properties.stroke)
-  (let* ((length (expt 10 exponent))
-         (style (clim3:line-style :thickness 2 :dashes '(3 7) :dash-phase phase)))
+  (let ((length (expt 10 exponent))
+        (style (clim3:line-style :thickness 2 :dashes '(3 7) :dash-phase phase)))
     (flet ((draw (start)
              (painting (40 5)
                (clim3:stroke-path (clim3:line-path start 2 (+ start length) 2)

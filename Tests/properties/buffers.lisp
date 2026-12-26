@@ -723,11 +723,11 @@ the window system remains."
        (let ((buffer nil) (largest 0))
          (loop for (width height release-p) in sizes
                for number from 1
-               do (let* ((size (* 4 width height))
-                         (memory (if buffer (clim3-sdl::memory buffer) nil))
-                         (new (if buffer
-                                  (clim3-sdl::reshape-buffer output buffer width height)
-                                  nil)))
+               do (let ((size (* 4 width height))
+                        (memory (if buffer (clim3-sdl::memory buffer) nil))
+                        (new (if buffer
+                                 (clim3-sdl::reshape-buffer output buffer width height)
+                                 nil)))
                     (when buffer
                       (holds (eq (null new) (> size (clim3-sdl::capacity memory)))))
                     (cond (new

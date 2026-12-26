@@ -32,12 +32,12 @@
      ;; The output that is inside another zone is visible.
      (:call ,(lambda (demo)
 	       (declare (ignore demo))
-	       (let* ((text (first (find-zones-if
-				    (lambda (zone)
-				      (and (typep zone 'clim3-text:line)
-					   (string= "output of its own"
-						    (clim3-text:line-string zone)))))))
-		      (ink (color-pixel clim3-demo:*ink*)))
+	       (let ((text (first (find-zones-if
+				   (lambda (zone)
+				     (and (typep zone 'clim3-text:line)
+					  (string= "output of its own"
+						   (clim3-text:line-string zone)))))))
+		     (ink (color-pixel clim3-demo:*ink*)))
 		 (is (plusp (count-pixels (current-frame) ink text))))
 	       nil))
      ;; The button inside the text works.

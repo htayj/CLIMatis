@@ -110,8 +110,8 @@
 	 (f0 (force (first rigidity-function)))
 	 (slope (if (slopep (second rigidity-function))
 		    (second rigidity-function)
-		    (let* ((s1 (size (second rigidity-function)))
-			   (f1 (force (second rigidity-function))))
+		    (let ((s1 (size (second rigidity-function)))
+			  (f1 (force (second rigidity-function))))
 		      (/ (- f1 f0) (- s1 s0))))))
     (+ f0 (* (- size s0) slope))))
 
@@ -132,8 +132,8 @@
 	       (f0 (force (first rigidity-function)))
 	       (slope (if (slopep (second rigidity-function))
 			  (second rigidity-function)
-			  (let* ((s1 (size (second rigidity-function)))
-				 (f1 (force (second rigidity-function))))
+			  (let ((s1 (size (second rigidity-function)))
+				(f1 (force (second rigidity-function))))
 			    (/ (- f1 f0) (- s1 s0))))))
 	  (+ s0 (/ (- force f0) slope))))))
 

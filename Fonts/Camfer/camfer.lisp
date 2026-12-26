@@ -1328,9 +1328,9 @@
 		   (stroke-width stroke-width))
     font
     (flet ((c (x y) (complex x y)))
-      (let* ((w1 (round (* 0.88 upper-case-h-width)))
-	     (w2 (round (* 0.8 upper-case-h-width)))
-	     (h upper-case-h-bar-position))
+      (let ((w1 (round (* 0.88 upper-case-h-width)))
+	    (w2 (round (* 0.8 upper-case-h-width)))
+	    (h upper-case-h-bar-position))
 	(make-glyph
 	 (list (make-vertical-stroke font 0 ascent)
 	       (make-loop font
@@ -1433,7 +1433,7 @@
 		   (stroke-height stroke-height))
     font
     (flet ((c (x y) (complex x y)))
-      (let* ((w1 (round (* 0.71 ascent))))
+      (let ((w1 (round (* 0.71 ascent))))
 	(make-glyph
 	 (list (make-vertical-stroke font 0 ascent)
 	       (make-loop font (c stroke-height 0) (* 0.3 w1) w1 ascent))
@@ -1637,8 +1637,8 @@
 		   (stroke-width stroke-width))
     font
     (flet ((c (x y) (complex x y)))
-      (let* ((w upper-case-h-width)
-	     (pa (c stroke-width (- upper-case-h-bar-position stroke-height))))
+      (let ((w upper-case-h-width)
+	    (pa (c stroke-width (- upper-case-h-bar-position stroke-height))))
 	(make-glyph
 	 (list (make-vertical-stroke font (c 0 0) ascent)
 	       (make-vertical-stroke font (c (- w stroke-width) 0) ascent)
@@ -1651,8 +1651,8 @@
 		   (stroke-height stroke-height))
     font
     (flet ((c (x y) (complex x y)))
-      (let* ((w (max 1 (round (* ascent 0.1))))
-	     (h (- ascent (* 2 stroke-height))))
+      (let ((w (max 1 (round (* ascent 0.1))))
+	    (h (- ascent (* 2 stroke-height))))
 	(make-glyph
 	 (list (make-horizontal-stroke font (c 0 0) (+ (* 2 w) stroke-width))
 	       (make-horizontal-stroke font (c 0 (- ascent stroke-height))
@@ -1775,7 +1775,7 @@
 		   (upper-case-h-width upper-case-h-width))
     font
     (flet ((c (x y) (complex x y)))
-      (let* ((w (round (* 0.71 upper-case-h-width))))
+      (let ((w (round (* 0.71 upper-case-h-width))))
 	(make-glyph
 	 (list (make-vertical-stroke font (c 0 0) ascent)
 	       (make-horizontal-stroke font (c 0 0) w))
@@ -1909,9 +1909,9 @@
 		   (upper-case-o-width upper-case-o-width))
     font
     (flet ((c (x y) (complex x y)))
-      (let* ((pa (c (* 1/2 upper-case-o-width) 0))
-	     (center (paths:make-point (* 1/2 upper-case-o-width)
-				       (* 1/2 ascent))))
+      (let ((pa (c (* 1/2 upper-case-o-width) 0))
+	    (center (paths:make-point (* 1/2 upper-case-o-width)
+				      (* 1/2 ascent))))
 	(make-glyph
 	 (list (paths:path-rotate
 		(make-loop font pa 0 (* 1/2 upper-case-o-width) ascent)
@@ -1954,8 +1954,8 @@
 		   (stroke-height stroke-height))
     font
     (flet ((c (x y) (complex x y)))
-      (let* ((w1 (round (* 0.83 upper-case-h-width)))
-	     (h (* 0.84 upper-case-h-bar-position)))
+      (let ((w1 (round (* 0.83 upper-case-h-width)))
+	    (h (* 0.84 upper-case-h-bar-position)))
 	(make-glyph
 	 (list (make-vertical-stroke font 0 ascent)
 	       (make-loop font
@@ -2173,8 +2173,8 @@
 		   (stroke-width stroke-width))
     font
     (flet ((c (x y) (complex x y)))
-      (let* ((w (- (* 2 (round (* 0.5 upper-case-h-width)))
-		   (if (oddp stroke-width) 1 0))))
+      (let ((w (- (* 2 (round (* 0.5 upper-case-h-width)))
+		  (if (oddp stroke-width) 1 0))))
 	(make-glyph (list (make-vertical-stroke
 			   font (c (* 1/2 (- w stroke-width)) 0) ascent)
 			  (make-horizontal-stroke
@@ -2542,14 +2542,14 @@
 
 (defun make-disk (center radius)
   (flet ((c (x y) (complex x y)))
-    (let* ((pa (- center radius))
-	   (pe (+ center radius))
-	   (pc (+ center (c 0 radius)))
-	   (pg (- center (c 0 radius)))
-	   (pb (+ center (/ (c (- radius) radius) (sqrt 2))))
-	   (pd (+ center (/ (c radius radius) (sqrt 2))))
-	   (pf (+ center (/ (c radius (- radius)) (sqrt 2))))
-	   (ph (+ center (/ (c (- radius) (- radius)) (sqrt 2)))))
+    (let ((pa (- center radius))
+	  (pe (+ center radius))
+	  (pc (+ center (c 0 radius)))
+	  (pg (- center (c 0 radius)))
+	  (pb (+ center (/ (c (- radius) radius) (sqrt 2))))
+	  (pd (+ center (/ (c radius radius) (sqrt 2))))
+	  (pf (+ center (/ (c radius (- radius)) (sqrt 2))))
+	  (ph (+ center (/ (c (- radius) (- radius)) (sqrt 2)))))
       (mf pa up ++ pb ++ pc right ++ pd ++ pe down ++
 	  pf ++ pg left ++ ph ++ cycle))))
   
@@ -2607,8 +2607,8 @@
 		   (lower-case-ascent lower-case-ascent))
     font
     (flet ((c (x y) (complex x y)))
-      (let* ((w1 stroke-width)
-	     (h1 (max 5 lower-case-ascent)))
+      (let ((w1 stroke-width)
+	    (h1 (max 5 lower-case-ascent)))
 	(make-glyph (list (make-disk (c w1 w1) w1)
 			  (make-disk (c w1 (- h1 w1)) w1))
 		    #\: #\:)))))
@@ -2790,11 +2790,11 @@
 		   (stroke-height stroke-height))
     font
     (flet ((c (x y) (complex x y)))
-      (let* ((w1 (round (* 0.6 ascent)))
-	     (w2 (* 0.05 ascent))
-	     (w3 (round (* 0.3 ascent)))
-	     (w4 (* 1.2 stroke-width)) ; roughly
-	     (h1 (round (* 0.40 ascent))))
+      (let ((w1 (round (* 0.6 ascent)))
+	    (w2 (* 0.05 ascent))
+	    (w3 (round (* 0.3 ascent)))
+	    (w4 (* 1.2 stroke-width)) ; roughly
+	    (h1 (round (* 0.40 ascent))))
 	(make-glyph (list (make-horizontal-stroke
 			   font
 			   (c 0 (- h1 stroke-height))

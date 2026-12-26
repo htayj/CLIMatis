@@ -224,9 +224,9 @@
 
 (defmethod clim3-ext:impose-child-layouts ((zone clim3:pile))
   (ensure-child-sprawls-valid zone (clim3:width zone))
-  (let* ((width (clim3:width zone))
-	 (height (clim3:height zone))
-	 (children (clim3:children zone)))
+  (let ((width (clim3:width zone))
+	(height (clim3:height zone))
+	(children (clim3:children zone)))
     (loop for child in children
 	  do (setf (clim3-ext:hpos child) 0)
 	     (setf (clim3-ext:vpos child) 0)

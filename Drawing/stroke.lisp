@@ -399,8 +399,8 @@
 		 ((and (eq joint :round)
 		       (or (minusp dot)
 			   (> (* half (- 1 dot)) (/ *flatness* 2))))
-		  (let* ((start (atan (- y1 y) (- x1 x)))
-			 (turn (atan (abs cross) dot)))
+		  (let ((start (atan (- y1 y) (- x1 x)))
+			(turn (atan (abs cross) dot)))
 		    (cons (cons x y)
 			  (arc-points x y half start
 				      (if (minusp cross)

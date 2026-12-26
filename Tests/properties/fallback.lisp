@@ -376,10 +376,10 @@ have failed before."
   (destructuring-bind (short-wait answer) seconds
     (let ((variable "CLIM3_FONT_PATH")
           (expected (with-fonts () (mixed-look "Wave" (aref *text-styles* 0)))))
-      (let* ((path (uiop:getenv variable))
-             (files (loop for (nil source)
-                            in (clim3-fonts::sources (first *known-families*))
-                          collect (namestring (clim3-fonts::find-font-file source t)))))
+      (let ((path (uiop:getenv variable))
+            (files (loop for (nil source)
+                           in (clim3-fonts::sources (first *known-families*))
+                         collect (namestring (clim3-fonts::find-font-file source t)))))
         (call-with-program
          (lambda (program processes)
            (unwind-protect
@@ -424,9 +424,9 @@ have failed before."
 (5am:def-test fallback.no-program-outlives-lisp (:suite :clim3.properties.fallback)
   (call-with-program
    (lambda (program processes)
-     (let* ((start (get-internal-real-time))
-            (output (apply #'other-lisp-output
-                           (append (ask-in-other-lisp program) (list "(sb-ext:exit)")))))
+     (let ((start (get-internal-real-time))
+           (output (apply #'other-lisp-output
+                          (append (ask-in-other-lisp program) (list "(sb-ext:exit)")))))
        (5am:is (search ":WIDTH" output) "~A" output)
        (5am:is (< (seconds-since start) 25))
        (5am:is (= 2 (length (funcall processes))))

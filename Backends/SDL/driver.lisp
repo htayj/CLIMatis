@@ -237,8 +237,8 @@
 	(values (cffi:foreign-string-to-lisp pointer :encoding :utf-8)))))
 
 (defun translate-event (driver event)
-  (let* ((type (event-type event))
-	 (native (gethash (event-window-id event) (driver-windows driver))))
+  (let ((type (event-type event))
+	(native (gethash (event-window-id event) (driver-windows driver))))
     (when (= type +event-quit+)
       (finish-driver driver)
       (return-from translate-event))

@@ -205,7 +205,7 @@
 
 (defun reference-line (pixels cells default-style port hpos vpos)
   "Paint a line and return its height."
-  (let* ((runs '()) (pen 0) (left 0) (ascent 0) (depth 0))
+  (let ((runs '()) (pen 0) (left 0) (ascent 0) (depth 0))
     (flet ((note-style (style)
              (setf ascent (max ascent (clim3:text-style-ascent port style))
                    depth (max depth (1+ (clim3:text-style-descent port style))))))

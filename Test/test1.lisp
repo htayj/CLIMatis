@@ -31,8 +31,8 @@
     (clim3:masked (clim3:make-color 1.0 0.5 0.5) a)))
 	    
 (defparameter *za5*
-  (let* ((text-color (clim3:make-color 0.1 0.4 0.1))
-	 (background-color (clim3:make-color 0.9 0.7 0.7)))
+  (let ((text-color (clim3:make-color 0.1 0.4 0.1))
+	(background-color (clim3:make-color 0.9 0.7 0.7)))
     (clim3:vframe
      200 200 200
      (clim3:hframe

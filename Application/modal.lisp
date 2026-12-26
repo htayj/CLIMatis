@@ -11,9 +11,9 @@
 ;;; comes from.
 
 (defun call-with-modal-zone (thunk zone &key window title on-return)
-  (let* ((window (clim3-gadgets:transient-window window))
-	 (layer (make-instance 'clim3-gadgets:transient-layer
-		  :press-dismisses-p nil :on-return on-return)))
+  (let ((window (clim3-gadgets:transient-window window))
+	(layer (make-instance 'clim3-gadgets:transient-layer
+		 :press-dismisses-p nil :on-return on-return)))
     (clim3-gadgets:call-with-transient-layer
      (clim3-ext:parent window) window layer
      (lambda ()

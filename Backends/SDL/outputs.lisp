@@ -515,9 +515,9 @@
 
 ;;; Copy the pixels in REGION to BUFFER, which has the same size as PIXELS.
 (defun copy-region (buffer pixels region)
-  (let* ((width (buffer-width buffer))
-	 (past-cache-p (>= (reduce #'+ region :key #'clim3-framebuffer:area-size)
-			   *past-cache-size*)))
+  (let ((width (buffer-width buffer))
+	(past-cache-p (>= (reduce #'+ region :key #'clim3-framebuffer:area-size)
+			  *past-cache-size*)))
     (loop for (hstart vstart hend vend) in region
 	  do (loop for row from vstart below vend
 		   for offset = (* 4 (+ (* row width) hstart))

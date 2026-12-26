@@ -134,10 +134,10 @@
                          (make-instance 'clim3:list-command-table
                                         :command-names argument))))
               (:click
-               (let* ((before calls)
-                      (supplied (catch :accept
-                                  (click-zone entry button)
-                                  nil)))
+               (let ((before calls)
+                     (supplied (catch :accept
+                                 (click-zone entry button)
+                                 nil)))
                  (classify (if (active-p) :clicked :dead))
                  (holds (eq supplied (and command-p (active-p) 'first-command)))
                  (holds (= calls (if (and (not command-p) (active-p))
@@ -243,19 +243,19 @@
      (exits-p (gen-boolean))
      (operations (list (gen-slider-operation))))
     (:suite :clim3.properties.gadgets :cost :stateful)
-  (let* ((told '())
-         (slider nil)
-         ;; The value that the client has set or has been told last.
-         (known 0)
-         ;; The same, but values told during a drag count as well.
-         (heard 0)
-         ;; The value that giving up the drag restores.
-         (start 0)
-         (down-p nil)
-         (size 200)
-         ;; True if the button was pressed inside the slider while it was
-         ;; active.
-         (held-p nil))
+  (let ((told '())
+        (slider nil)
+        ;; The value that the client has set or has been told last.
+        (known 0)
+        ;; The same, but values told during a drag count as well.
+        (heard 0)
+        ;; The value that giving up the drag restores.
+        (start 0)
+        (down-p nil)
+        (size 200)
+        ;; True if the button was pressed inside the slider while it was
+        ;; active.
+        (held-p nil))
     (flet ((tell (kind)
              (lambda (gadget value)
                (holds (eq gadget slider))
