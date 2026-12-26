@@ -2279,7 +2279,8 @@
 (define-planted-defect marks.the-same-list-is-believed
     (:suite :clim3.properties.marks :function clim3-zone::certainly-same-children-p)
   (lambda (new-children zone)
-    (or (eq new-children (clim3:children zone))
+    (or (and (consp new-children)
+             (eq new-children (clim3:children zone)))
         (call-original new-children zone))))
 
 (define-planted-defect marks.children-are-always-new
@@ -2705,7 +2706,8 @@
 
 (define-planted-defect cover.images-cover-a-larger-zone
     (:suite :clim3.properties.cover :method (clim3-ext:covers-p (clim3:image)))
-  #'clim3-graphics::solid-p)
+  (lambda (zone)
+    (nth-value 1 (clim3-graphics::current-source zone))))
 
 (define-planted-defect cover.updated-images-give-the-old-answer
     (:suite :clim3.properties.cover :method (clim3-ext:covers-p (clim3:image)))
@@ -2910,7 +2912,47 @@
 (define-planted-defect marks.detached-children-count-as-the-same
     (:suite :clim3.properties.marks :function clim3-zone::certainly-same-children-p)
   (lambda (new-children zone)
-    (let ((old-children (clim3:children zone)))
-      (and (listp new-children) (listp old-children)
-           (not (eq new-children old-children))
-           (equal new-children old-children)))))
+    (and (clim3:zone-p new-children)
+         (eq new-children (clim3:children zone)))))
+
+(define-planted-defect marks.equal-lists-count-as-the-same
+    (:suite :clim3.properties.marks :function clim3-zone::certainly-same-children-p)
+  (lambda (new-children zone)
+    (or (call-original new-children zone)
+        (let ((old-children (clim3:children zone)))
+          (and (consp new-children) (consp old-children)
+               (not (eq new-children old-children))
+               (every (lambda (child) (eq (clim3-ext:parent child) zone)) old-children)
+               (equal new-children old-children))))))
+
+(define-planted-defect cover.modified-images-are-painted-from-the-old-source
+    (:suite :clim3.properties.cover :function clim3-graphics::number-of-pixels)
+  (constantly 0))
+
+(define-planted-defect cover.updated-images-are-painted-from-the-scaled-pixels
+    (:suite :clim3.properties.cover :function clim3-graphics::pixels-number)
+  ;; The number stays the one of the first image.
+  (let ((numbers (load-time-value (make-hash-table :test #'eq :weakness :key))))
+    (lambda (zone)
+      (multiple-value-bind (number known-p) (gethash zone numbers)
+        (if known-p number (setf (gethash zone numbers) (call-original zone)))))))
+
+(define-planted-defect cover.what-is-known-about-an-image-stays
+    (:suite :clim3.properties.cover :function clim3-graphics::current-source)
+  (lambda (zone)
+    (if (null (clim3-graphics::known-source zone))
+        (call-original zone)
+        (values-list (rest (clim3-graphics::known-source zone))))))
+
+(define-planted-defect cover.captured-images-get-another-number
+    (:suite :clim3.properties.cover :method (clim3-ext:slot-roles append (clim3:image)))
+  (constantly '((clim3-graphics::%known-source :derived)
+                (clim3-graphics::%pixels-number :invisible))))
+
+(define-planted-defect children.their-number-is-asked-before-the-check
+    (:suite :clim3.properties.children :function clim3-zone::certainly-same-children-p)
+  (lambda (new-children zone)
+    (if (and (consp new-children) (consp (clim3:children zone)))
+        (and (= (length new-children) (length (clim3:children zone)))
+             (call-original new-children zone))
+        (call-original new-children zone))))

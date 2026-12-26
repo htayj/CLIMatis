@@ -330,18 +330,38 @@ and only if a zone would get a second parent or a second place."
 
 (defproperty children.must-be-a-proper-list
     ((count (gen-integer-in 0 6)) (end (gen-member :proper :dotted :circular))
-     (target (gen-integer-in 0 5)))
+     (target (gen-integer-in 0 5)) (before (gen-member nil :others :same :fewer)))
     (:suite :clim3.properties.children)
+  "BEFORE says which children the zone has already. NIL stands for a new zone."
   (let* ((zones (loop repeat count collect (clim3:sponge)))
          (children (copy-list zones))
-         (proper-p (or (eq end :proper) (zerop count))))
+         (proper-p (or (eq end :proper) (zerop count)))
+         (old-children (ecase before
+                         ((nil) '())
+                         (:others (list (clim3:sponge) (clim3:sponge)))
+                         (:same (copy-list zones))
+                         (:fewer (butlast zones))))
+         (box (if (null before) nil (clim3:vbox (copy-list old-children)))))
     (unless proper-p
       (setf (cdr (last children))
             (if (eq end :dotted) 5 (nthcdr (mod target count) children))))
-    (if proper-p
-        (let ((found '()))
-          (clim3-ext:map-over-children (lambda (zone) (push zone found))
-                                       (clim3:vbox children))
-          (holds (null (set-exclusive-or found zones))))
-        (holds (handler-case (progn (clim3:vbox children) nil)
-                 (error () t))))))
+    (flet ((give-children ()
+             (with-time-limit (1)
+               (if (null box)
+                   (setf box (clim3:vbox children))
+                   (setf (clim3:children box) children))))
+           (found ()
+             (let ((found '()))
+               (clim3-ext:map-over-children (lambda (zone) (push zone found)) box)
+               (nreverse found))))
+      (cond (proper-p
+             (give-children)
+             (holds (equal (found) zones)))
+            (t
+             ;; The time limit is an error as well.
+             (holds (handler-case (progn (give-children) nil)
+                      (time-limit-exceeded () nil)
+                      (error () t)))
+             (unless (null box)
+               (holds (equal (found) old-children))))))))
+
