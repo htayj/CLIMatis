@@ -459,9 +459,9 @@
 ;;; update makes, although no zone is marked.  If there is no error, then
 ;;; this has changed nothing.
 (defun check-entry (entry skeleton width height)
-  (let* ((zone (zone entry))
-	 (*marks-stay-p* t)
-	 (*life* nil))
+  (let ((zone (zone entry))
+	(*marks-stay-p* t)
+	(*life* nil))
     (check-layout entry skeleton width height)
     (with-entire-array (width height)
       (with-root (zone)

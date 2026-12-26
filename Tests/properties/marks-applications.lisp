@@ -1987,10 +1987,10 @@ zones below it out of the window. The one that acts is asked before the others i
 (defproperty marks.somebody-goes-on-after-an-interruption
     ((questions (gen-integer-in 0 60)))
     (:suite :clim3.properties.marks)
-  (let* ((places (loop repeat 2
-                       collect (make-instance 'stops-at-its-place :child (clim3:brick 10 10))))
-         (tiles (loop repeat 2 collect (red-tile)))
-         (*questions-left* nil))
+  (let ((places (loop repeat 2
+                      collect (make-instance 'stops-at-its-place :child (clim3:brick 10 10))))
+        (tiles (loop repeat 2 collect (red-tile)))
+        (*questions-left* nil))
     (call-with-marks-window
      (clim3:wrap (make-instance 'goes-on :child (clim3:hbox places)))
      (lambda (entry)
@@ -2174,14 +2174,14 @@ two containers are also the last two zones, and only the first six ever contain 
             (remove zone (children-list container) :test #'eq)))))
 
 (defun live-entry (stirred i)
-  (let* ((root (elt (stirred-roots stirred) i))
-         (port (clim3-framebuffer:port (elt (stirred-entries stirred) i))))
+  (let ((root (elt (stirred-roots stirred) i))
+        (port (clim3-framebuffer:port (elt (stirred-entries stirred) i))))
     (clim3-framebuffer:find-zone-entry port root)))
 
 (defun stir (stirred operation)
   (destructuring-bind (kind &optional i what) operation
-    (let* ((containers (stirred-containers stirred))
-           (zone (and i (elt (stirred-zones stirred) i))))
+    (let ((containers (stirred-containers stirred))
+          (zone (and i (elt (stirred-zones stirred) i))))
       (ecase kind
         (:move (let ((container (elt containers (if (> i 5) (mod what 6) what))))
                  (take-out zone containers)
@@ -2291,10 +2291,10 @@ two containers are also the last two zones, and only the first six ever contain 
 (defproperty marks.the-walk-goes-on-when-a-zone-becomes-visible
     ((count (gen-integer-in 1 6)) (appears-p (gen-boolean)))
     (:suite :clim3.properties.marks)
-  (let* ((tiles (loop for i below count collect (color-tile i)))
-         (tile (red-tile))
-         (here 20)
-         (away 500))
+  (let ((tiles (loop for i below count collect (color-tile i)))
+        (tile (red-tile))
+        (here 20)
+        (away 500))
     (loop for other in tiles
           for i from 0
           do (setf (clim3:hpos other) (* 13 i)))
@@ -2320,9 +2320,9 @@ two containers are also the last two zones, and only the first six ever contain 
 (defproperty marks.a-mark-in-another-window-paints-nothing-again
     ((count (gen-integer-in 1 5)))
     (:suite :clim3.properties.marks)
-  (let* ((other (red-tile))
-         (page (make-instance 'acts :child (color-tile 1)))
-         (*acts* nil))
+  (let ((other (red-tile))
+        (page (make-instance 'acts :child (color-tile 1)))
+        (*acts* nil))
     (call-with-damage-window
      (clim3:wrap other) 40 30 1
      (lambda (other-entry)
