@@ -951,6 +951,28 @@ method combination or an application adds."
                   collect (let ((operation operation))
                             (lambda (entry) (operate operation holder entry)))))))
 
+(defproperty marks.a-registered-font-is-shown ((size (gen-integer-in 9 24)))
+    (:suite :clim3.properties.marks)
+  (let ((clim3-fonts::*font-families* (copy-list clim3-fonts::*font-families*))
+        (file (merge-pathnames "FreeMonoBold.ttf"
+                               (uiop:ensure-directory-pathname
+                                (uiop:getenv "CLIM3_FONT_PATH")))))
+    (unwind-protect
+         (call-with-marks-window
+          (clim3:wrap (clim3-text:text "Hello" (clim3:make-text-style "Camfer" :roman size)
+                                       clim3:+black+))
+          (lambda (entry)
+            (clim3-framebuffer:update-entry entry)
+            (clim3-fonts:register-font-family "Camfer" :generic :sans
+                                                       :files `((:roman ,file)))
+            (clim3-framebuffer:update-entry entry)
+            (let ((shown (copy-pixels entry)))
+              (clrhash (clim3-port:known-font-metrics (clim3-framebuffer:port entry)))
+              (clim3-ext:text-dimensions-changed (clim3-framebuffer:zone entry))
+              (holds (equalp shown (complete-pixels entry))))))
+      (clim3-fonts::forget-fonts)
+      (incf clim3-fonts::*font-generation*))))
+
 (defproperty marks.reviewed-programs-show-what-is-new
     ((name (apply #'gen-member (mapcar #'first *reviewed-programs*))))
     (:suite :clim3.properties.marks)

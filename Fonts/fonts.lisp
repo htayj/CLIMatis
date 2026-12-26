@@ -73,6 +73,10 @@
 ;;; Keys are pathnames.
 (defvar *font-loaders* (make-hash-table :test #'equal))
 
+;;; The number of times that texts had to be measured again, because other
+;;; fonts have been found or registered.
+(defvar *font-generation* 0)
+
 ;;; Make a font family known.  FILES is a list of elements of the form
 ;;; (FACE FILENAME).  A generic family stands for the first family that
 ;;; was registered for it and that has an installed font for the face.
@@ -90,6 +94,9 @@
 	(setf *font-families* (append *font-families* (list family)))
 	(setf (nth position *font-families*) family))
     (forget-fonts)
+    ;; Texts have been measured with the fonts of before.
+    (sb-thread:with-recursive-lock (*search-lock*)
+      (incf *font-generation*))
     name))
 
 (defun forget-instances ()
@@ -117,9 +124,6 @@
 ;;; A font remembers its glyphs, and ports remember dimensions for each font.
 ;;; When Fontconfig answers after somebody has stopped waiting, new fonts are
 ;;; made, and the texts have to be measured again with them.
-
-;;; The number of times that this has happened.
-(defvar *font-generation* 0)
 
 ;;; Return a number that is not the same as before if texts have to be measured
 ;;; again.  This must only be called when no text is being measured or painted.

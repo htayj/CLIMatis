@@ -2228,6 +2228,12 @@
     (declare (ignore skeleton))
     (funcall function)))
 
+(define-planted-defect marks.registered-fonts-are-not-new
+    (:suite :clim3.properties.marks :function clim3-fonts:register-font-family)
+  (lambda (&rest arguments)
+    (prog1 (apply #'call-original arguments)
+      (decf clim3-fonts::*font-generation*))))
+
 (define-planted-defect marks.methods-for-some-arguments-are-overlooked
     (:suite :clim3.properties.marks :function clim3-zone::methods-for-class)
   (lambda (function class)

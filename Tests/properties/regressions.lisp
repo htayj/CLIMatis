@@ -2510,3 +2510,6 @@
 
 (define-regression damage.closed-windows-let-go.interrupted
   damage.closed-windows-let-go :painting t nil nil)
+
+(define-regression marks.a-registered-font-is-shown.twenty
+  marks.a-registered-font-is-shown 20)
