@@ -113,3 +113,24 @@
       (clim3-framebuffer:handle-pointer-position entry 5 5)
       (5am:is (null (clim3:pointer-documentation))))
     (5am:is (string= "5" (clim3:present-to-string 5)))))
+
+;;; Each port has a pointer of its own. Nobody says that a zone is gone when there is no
+;;; port, so no zone is remembered then.
+(defproperty pointer-documentation.each-port-has-its-own-state
+    ((first (gen-member :port :other-port :no-port))
+     (second (gen-member :port :other-port :no-port)))
+    (:suite :clim3.properties.pointer-documentation)
+  (let* ((clim3-ext:*input-context* '())
+         (clim3-presentation::*state-without-port* nil)
+         (ports (list :port (make-instance 'test-port)
+                      :other-port (make-instance 'test-port) :no-port nil))
+         (last-zones '()))
+    (dolist (name (list first second))
+      (let ((clim3:*port* (getf ports name)) (zone (clim3:brick 5 5)))
+        (clim3-ext:note-sensitive-zone (list zone) zone '())
+        (setf (getf last-zones name) zone)))
+    (loop for (name port) on ports by #'cddr
+          do (let ((clim3:*port* port))
+               (holds (eq (clim3-presentation::pointed-zone
+                           (clim3-presentation::pointer-state))
+                          (if (null port) nil (getf last-zones name))))))))

@@ -37,7 +37,7 @@
     (clim3-zone::%next-listed :derived)
     (clim3-zone::%previous-listed :derived)
     (clim3-zone::%parent :derived) (clim3-zone::%client :derived)
-    (clim3-zone::%scale :derived)
+    (clim3-zone::%scale :derived) (clim3-zone::%measured-with :derived)
     (clim3-zone::%hpos :derived) (clim3-zone::%vpos :derived)
     (clim3-zone::%width :derived) (clim3-zone::%height :derived)
     (clim3-zone::%depth :derived)

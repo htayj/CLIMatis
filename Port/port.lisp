@@ -7,7 +7,10 @@
    ;; The layers that are open, the most recent one first.  Only that one
    ;; gets input, and no zone of any other window does.  See the class
    ;; LAYER.
-   (%layers :initform '() :accessor clim3-ext:layers)))
+   (%layers :initform '() :accessor clim3-ext:layers)
+   ;; What the pointer is on, or NIL.  It belongs to the pointer
+   ;; documentation.
+   (%pointer-state :initform nil :accessor pointer-state)))
 
 (defparameter clim3:*port* nil)
 

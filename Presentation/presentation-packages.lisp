@@ -6,4 +6,7 @@
    #:type-description
    #:parse-name
    #:complete-names
-   #:more-tokens-p))
+   #:more-tokens-p
+   #:state-of-port
+   #:panes
+   #:pane-limit))

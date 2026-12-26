@@ -751,10 +751,8 @@ a value that does not depend on what was there before.  A port can then
 leave out what is behind the zone.  The default method returns
 \code{nil}.  The methods specialized for \code{opaque} and
 \code{translucent} return true if the opacity of the ink is $1$.  They
-return \code{nil} for a tile, even if all its pixels are opaque.  The
-method specialized for \code{image} returns true if no pixel of the image
-was transparent when the zone was created and the zone is not larger
-than the image.
+return \code{nil} for a tile, even if all its pixels are opaque.  The method specialized for \code{image} returns true if no pixel of the
+image is transparent and the zone is not larger than the image.
 
 A port can call this function at any time, not only while the zone is
 painted.  Whenever the answer changes, the result of

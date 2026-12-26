@@ -2628,12 +2628,51 @@
     (or (not (null (clim3:applicable-translators zone clim3-ext:*input-context*)))
         (call-original zone))))
 
-(define-planted-defect modal.make-instance-pane-is-not-registered
+(define-planted-defect modal.panes-are-not-registered
+    (:suite :clim3.properties.modal :function clim3-application::list-pane)
+  (constantly nil))
+
+(define-planted-defect modal.the-list-of-panes-only-grows
+    (:suite :clim3.properties.modal :function clim3-application::list-pane)
+  (lambda (pane port)
+    (setf (clim3-presentation:pane-limit (clim3-presentation:state-of-port port)) 16)
+    (setf (clim3-application::listing-port pane) port)
+    (push (sb-ext:make-weak-pointer pane)
+          (clim3-presentation:panes (clim3-presentation:state-of-port port)))))
+
+(define-planted-defect modal.panes-show-the-documentation-only-when-it-changes
     (:suite :clim3.properties.modal
-     :method (initialize-instance :after (clim3:pointer-documentation-pane)))
-  (lambda (pane &key &allow-other-keys)
-    (declare (ignore pane))
-    nil))
+     :function clim3-application::show-current-documentation)
+  (lambda (pane)
+    (clim3-application::show-documentation pane '())))
+
+(define-planted-defect modal.detached-panes-stay-in-the-list
+    (:suite :clim3.properties.modal :function clim3-application::in-window-of-p)
+  (constantly t))
+
+(define-planted-defect modal.detached-panes-keep-their-client
+    (:suite :clim3.properties.modal :function clim3-zone::forget-client)
+  (constantly nil))
+
+(define-planted-defect modal.only-the-pane-forgets-its-client
+    (:suite :clim3.properties.modal :function clim3-zone::forget-client)
+  (lambda (zone)
+    (setf (slot-value zone 'clim3-zone::%client) nil)))
+
+(define-planted-defect pointer-documentation.zones-are-remembered-without-a-port
+    (:suite :clim3.properties.pointer-documentation
+     :method (clim3-ext:note-sensitive-zone :after (t t t)))
+  (lambda (zones zone gestures)
+    (unless (null zones)
+      (setf (clim3-presentation::pointed-zone (clim3-presentation::pointer-state)) zone))
+    (call-original zones zone gestures)))
+
+(define-planted-defect pointer-documentation.ports-share-the-state
+    (:suite :clim3.properties.pointer-documentation
+     :function clim3-presentation:state-of-port)
+  (lambda (port)
+    (declare (ignore port))
+    (call-original nil)))
 
 (define-planted-defect scaled.zero-size-zone-is-thin
     (:suite :clim3.properties.scaled :function clim3-paint:thin-p)
@@ -3006,3 +3045,20 @@
         (and (= (length new-children) (length (clim3:children zone)))
              (call-original new-children zone))
         (call-original new-children zone))))
+
+(define-planted-defect marks.detached-zones-remember-the-present-measures
+    (:suite :clim3.properties.marks :function clim3-zone::measures-around)
+  (constantly nil))
+
+(define-planted-defect marks.only-the-parent-is-asked-for-the-measures
+    (:suite :clim3.properties.marks :function clim3-zone::measures-around)
+  (lambda (zone)
+    (let ((parent (clim3-ext:parent zone)))
+      (if (clim3:zone-p parent) (clim3-zone::measured-with parent) nil))))
+
+(define-planted-defect marks.windows-do-not-tell-what-they-were-measured-with
+    (:suite :clim3.properties.marks :function clim3-zone::measures-around)
+  (lambda (zone)
+    (if (typep (clim3-ext:parent (clim3-ext:root-zone zone)) 'clim3:port)
+        nil
+        (call-original zone))))

@@ -278,11 +278,22 @@
         (when (null tabs)
           (holds (eql answer 0)))))))
 
-;;; The documentation pane shows what POINTER-DOCUMENTATION returns, also when it
-;;; was made earlier, or is in another window.
+;;; The documentation pane shows what POINTER-DOCUMENTATION returns while it is in a
+;;; window, also when it was made earlier, or is in another window.
 
 (defun shown-text (zone)
   (format nil "~{~A~}" (mapcar #'clim3-text::chars (zones-in 'clim3-text:text zone))))
+
+(defun shown-text-in-a-window (pane port)
+  "What PANE shows as soon as it is in a window of PORT, before any layout."
+  (let* ((holder (clim3:wrap (clim3:brick 5 5)))
+         (window (clim3:window holder)))
+    (clim3:connect window port)
+    (setf (clim3:child holder) (clim3:wrap pane))
+    (prog1 (shown-text pane)
+      (clim3:disconnect window port)
+      (setf (clim3:child holder) nil
+            (clim3-ext:parent pane) nil))))
 
 (defproperty modal.panes-show-the-documentation
     ((descriptor (gen-sensitive))
@@ -317,8 +328,9 @@
             (when (consp entries)
               (loop for (nil string) in entries
                     do (holds (search string expected))))
-            (dolist (pane (list unconnected elsewhere new))
-              (holds (equal (shown-text pane) expected)))))
+            (holds (equal (shown-text elsewhere) expected))
+            (dolist (pane (list unconnected new))
+              (holds (equal (shown-text-in-a-window pane port) expected)))))
         (clim3:disconnect window port)))))
 
 (defproperty modal.disconnect-dismisses-transient-above-other-layers
@@ -390,6 +402,120 @@
                  (expected (or (clim3-application::documentation-text entries)
                                default-string))
                  (fresh (make-pane)))
-            (dolist (pane (list unconnected elsewhere fresh))
-              (holds (equal (shown-text pane) expected)))))
+            (holds (equal (shown-text elsewhere) expected))
+            (dolist (pane (list unconnected fresh))
+              (holds (equal (shown-text-in-a-window pane port) expected)))))
         (clim3:disconnect window port)))))
+
+;;; Panes come and go. PLACES has a detachable subtree in each of two windows of the
+;;; first port and in one of the second. The holder of a pane is deep in the subtree.
+
+(define-generator gen-pane-operation () #'consp
+  (frequency (3 (tuple :prompt (gen-member nil 'integer 'string 'list)))
+             (3 (tuple :new-pane (gen-integer-in 0 2)))
+             (2 (tuple :move-pane (gen-integer-in 0 2) (gen-integer-in 0 2)))
+             (2 (tuple :take-pane (gen-integer-in 0 2)))
+             (3 (tuple :detach (gen-integer-in 0 2)))
+             (3 (tuple :attach (gen-integer-in 0 2)))
+             (2 (tuple :close (gen-integer-in 0 2) (gen-boolean)))
+             (2 (tuple :open (gen-integer-in 0 2)))
+             (2 (tuple :update (gen-integer-in 0 2) (gen-integer-in 1 40)))
+             (1 (tuple :replace (gen-integer-in 0 2) (gen-integer-in 1 40)))))
+
+(defstruct pane-place port window slot subtree holder)
+
+(defun make-place (port)
+  (let* ((holder (clim3:wrap))
+         (subtree (clim3:vbox* (clim3:brick 3 3) (clim3:wrap holder)))
+         (slot (clim3:wrap subtree))
+         (window (clim3:window slot)))
+    (clim3:connect window port)
+    (make-pane-place :port port :window window :slot slot :subtree subtree
+                     :holder holder)))
+
+(defun place-open-p (place)
+  (not (null (clim3-ext:parent (pane-place-window place)))))
+
+(defun close-place (place lost-p)
+  (let* ((port (pane-place-port place))
+         (window (pane-place-window place))
+         (entry (clim3-framebuffer:find-zone-entry port window)))
+    (cond ((null entry) nil)
+          (lost-p (with-simple-restart (abort "Go on.")
+                    (clim3-framebuffer::handle-close-request
+                     entry 'clim3:connection-lost)))
+          (t (clim3:disconnect window port)))))
+
+(defun apply-pane-operation (places operation)
+  (destructuring-bind (kind &optional index argument) operation
+    (if (eq kind :prompt)
+        (setf clim3-ext:*input-context* (prompted-contexts index))
+        (let* ((place (elt places index))
+               (clim3:*port* (pane-place-port place))
+               (holder (pane-place-holder place))
+               (slot (pane-place-slot place)))
+          (flet ((new-pane () (clim3:pointer-documentation-pane :default "nothing")))
+            (ecase kind
+              (:new-pane (setf (clim3:child holder) (new-pane)))
+              (:move-pane
+               (let ((pane (clim3:child holder)))
+                 (setf (clim3:child holder) nil)
+                 (setf (clim3:child (pane-place-holder (elt places argument))) pane)))
+              (:take-pane (setf (clim3:child holder) nil))
+              (:detach (setf (clim3:child slot) nil))
+              (:attach (setf (clim3:child slot) (pane-place-subtree place)))
+              (:close (close-place place argument))
+              (:open (unless (place-open-p place)
+                       (clim3:connect (pane-place-window place) clim3:*port*)))
+              (:update (loop repeat argument
+                             do (clim3:update holder (clim3:wrap (new-pane)))))
+              (:replace (loop repeat argument
+                              do (setf (clim3:child holder) (new-pane))))))))))
+
+(defun panes-in-place (place)
+  (if (and (place-open-p place) (clim3:child (pane-place-slot place)))
+      (zones-in 'clim3:pointer-documentation-pane (pane-place-window place))
+      '()))
+
+(defproperty modal.panes-are-listed-while-they-are-in-a-window
+    ((operations (list (gen-pane-operation) :max-length 14)))
+    (:suite :clim3.properties.modal)
+  (let* ((clim3-ext:*command-table* (make-instance 'clim3:list-command-table
+                                      :command-names '(first-command)))
+         (clim3-ext:*input-context* (prompted-contexts nil))
+         (clim3:*application* (make-instance 'documented-application
+                                :command-table clim3-ext:*command-table*))
+         (ports (list (make-instance 'test-port) (make-instance 'test-port)))
+         (places (list (make-place (first ports)) (make-place (first ports))
+                       (make-place (second ports))))
+         (apart (clim3:pointer-documentation-pane :default "nothing")))
+    (dolist (operation operations)
+      (apply-pane-operation places operation)
+      (dolist (port ports)
+        (let* ((clim3:*port* port)
+               (panes (loop for place in places
+                            when (eq (pane-place-port place) port)
+                              append (panes-in-place place)))
+               (state (clim3-presentation:state-of-port port))
+               (length (length (clim3-presentation:panes state))))
+          (classify (if panes :panes :no-pane))
+          (holds (<= length (max 16 (clim3-presentation:pane-limit state))))
+          (unless (eq (first operation) :prompt)
+            (dolist (pane panes)
+              (holds (equal (shown-text pane)
+                            (or (clim3-application::documentation-text
+                                 (clim3:pointer-documentation))
+                                "nothing")))))
+          (clim3-framebuffer:update-entries port)
+          (clim3:note-pointer-documentation
+           clim3:*application* clim3:*application* (clim3:pointer-documentation))
+          (holds (null (set-exclusive-or panes (clim3-application::listed-panes port))))
+          (holds (= (length panes) (length (clim3-presentation:panes state))))
+          (dolist (pane panes)
+            (holds (equal (shown-text pane)
+                          (or (clim3-application::documentation-text
+                               (clim3:pointer-documentation))
+                              "nothing"))))))
+      (holds (equal (shown-text apart) "nothing")))
+    (dolist (place places)
+      (close-place place nil))))
