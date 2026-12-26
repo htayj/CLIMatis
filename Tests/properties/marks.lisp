@@ -783,37 +783,38 @@ its arguments."
      (changes (list (gen-member :one :all :replace :reverse :rotate :remove)))
      (asked-p (gen-boolean)))
     (:suite :clim3.properties.marks)
-  (flet ((tile (i)
-           (if asked-p
-               (make-instance 'asked-tile :child (color-tile i 6 5))
-               (color-tile i 6 5))))
-    (let ((flow (clim3:flow (loop for i below count collect (tile i)))))
-      (call-with-marks-window
-       (clim3:wrap flow)
-       (lambda (entry)
-         (loop for change in changes
-               for n from 1
-               for tiles = (coerce (clim3:children flow) 'list)
-               do (flet ((change-tile (tile)
-                           (setf (clim3:child tile) (color-tile n 6 5))))
-                    (ecase change
-                      (:one (unless (null tiles)
-                              (change-tile (elt tiles (mod index (length tiles))))))
-                      (:all (mapc #'change-tile tiles))
-                      (:replace (setf (clim3:children flow)
-                                      (loop for i below count collect (tile (+ i n)))))
-                      (:reverse (setf (clim3:children flow) (reverse tiles)))
-                      (:rotate (setf (clim3:children flow)
-                                     (append (rest tiles)
-                                             (subseq tiles 0 (min 1 (length tiles))))))
-                      (:remove (setf (clim3:children flow) (rest tiles)))))
-                  (clim3-framebuffer:update-entry entry)
-                  (holds-nodes entry)
-                  (holds (every (lambda (tile)
-                                  (or (member tile (coerce (clim3:children flow) 'list))
-                                      (null (clim3-zone::node tile))))
-                                tiles)))
-         (holds-complete entry))))))
+  (let ((clim3-framebuffer::*maximum-children-to-enter* 16))
+    (flet ((tile (i)
+             (if asked-p
+                 (make-instance 'asked-tile :child (color-tile i 6 5))
+                 (color-tile i 6 5))))
+      (let ((flow (clim3:flow (loop for i below count collect (tile i)))))
+        (call-with-marks-window
+         (clim3:wrap flow)
+         (lambda (entry)
+           (loop for change in changes
+                 for n from 1
+                 for tiles = (coerce (clim3:children flow) 'list)
+                 do (flet ((change-tile (tile)
+                             (setf (clim3:child tile) (color-tile n 6 5))))
+                      (ecase change
+                        (:one (unless (null tiles)
+                                (change-tile (elt tiles (mod index (length tiles))))))
+                        (:all (mapc #'change-tile tiles))
+                        (:replace (setf (clim3:children flow)
+                                        (loop for i below count collect (tile (+ i n)))))
+                        (:reverse (setf (clim3:children flow) (reverse tiles)))
+                        (:rotate (setf (clim3:children flow)
+                                       (append (rest tiles)
+                                               (subseq tiles 0 (min 1 (length tiles))))))
+                        (:remove (setf (clim3:children flow) (rest tiles)))))
+                    (clim3-framebuffer:update-entry entry)
+                    (holds-nodes entry)
+                    (holds (every (lambda (tile)
+                                    (or (member tile (coerce (clim3:children flow) 'list))
+                                        (null (clim3-zone::node tile))))
+                                  tiles)))
+           (holds-complete entry)))))))
 
 ;;; An application can transfer control when it is asked whether a zone notes its changes.
 

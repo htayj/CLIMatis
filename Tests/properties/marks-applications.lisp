@@ -2305,7 +2305,8 @@ two containers are also the last two zones, and only the first six ever contain 
        (flet ((life ()
                 (clim3-framebuffer::skeleton-life (clim3-framebuffer::hierarchy entry))))
          (let ((life (life)))
-           (setf (clim3:vpos tile) (if appears-p here away))
+           ;; What a layout calls, which only marks the zone itself.
+           (setf (clim3-ext:vpos tile) (if appears-p here away))
            (clim3-framebuffer:update-entry entry)
            (holds (eq (life) life))
            (holds-complete entry)))))))
