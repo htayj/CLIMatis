@@ -370,6 +370,8 @@
 				  nil
 				  (clim3-ext:successor-for row-zone zone)))
 			    (row-zones new)))))
+    (unless (equalp new-zones (row-zones zone))
+      (clim3-ext:note-changed zone))
     (setf (slot-value zone '%row-zones) new-zones)
     (loop for row-zone in old-zones
 	  do (unless (find row-zone new-zones :test #'eq)

@@ -154,6 +154,12 @@
 	 (funcall function child)))
      gadget)))
 
+;;; Whether a part must be asked depends on the class of the gadget.
+(defmethod update-instance-for-different-class :after
+    (previous (current gadget) &key)
+  (declare (ignore previous))
+  (map-over-parts #'clim3-zone::mark-changed current))
+
 (defmethod clim3-ext:note-changed :after ((zone gadget))
   (map-over-parts #'clim3-ext:note-changed zone))
 
