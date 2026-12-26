@@ -521,7 +521,6 @@
 			    (make-round)
 			    nil))
 	       (*below-unit-p* nil)
-	       (*below-addition-p* nil)
 	       (new-skeleton nil))
 	  (unwind-protect
 	       (setf new-skeleton

@@ -52,10 +52,13 @@
 (defun make-life ()
   (list nil))
 
-(defun give-nodes (skeleton)
+(defun give-node (skeleton)
   (let ((zone (skeleton-zone skeleton)))
     (when (has-marks-p zone)
-      (setf (node zone) skeleton)))
+      (setf (node zone) skeleton))))
+
+(defun give-nodes (skeleton)
+  (give-node skeleton)
   (mapc #'give-nodes (skeleton-children skeleton)))
 
 ;;; Return the node that ZONE has in the skeleton with the life LIFE, or NIL.
@@ -265,8 +268,6 @@
 			 (:constructor make-round ()))
   ;; Pairs of an old node and the new one for the same zone.
   (replacements '())
-  ;; Nodes of zones that had none, without those that are below another one.
-  (additions '())
   ;; NIL, or a table of the nodes that were kept although the zone is marked,
   ;; because nothing is different.  They can be below another node than before.
   (kept-nodes nil)
@@ -281,9 +282,6 @@
 
 ;;; True if some zone around the current one paints something itself.
 (defvar *below-unit-p* nil)
-
-;;; True if the zone around the current one had no node.
-(defvar *below-addition-p* nil)
 
 (defun note-kept-node (skeleton)
   (when (null (round-kept-nodes *round*))
@@ -304,12 +302,13 @@
   (unless (examine-node skeleton)
     (setf (round-connected-p *round*) nil)))
 
+;;; A zone that had no node gets SKELETON at once.  The others keep the old one
+;;; until the end of the round.
 (defun note-new-node (skeleton old)
   (unless (null *round*)
-    (cond ((not (null old))
-	   (push (cons old skeleton) (round-replacements *round*)))
-	  ((not *below-addition-p*)
-	   (push skeleton (round-additions *round*))))
+    (if (null old)
+	(give-node skeleton)
+	(push (cons old skeleton) (round-replacements *round*)))
     (note-examined skeleton))
   skeleton)
 
@@ -410,18 +409,19 @@
 (defun build-node (zone old marked-p listed-children
 		   hmin vmin hmax vmax placed-p thin-p area)
   (let ((children '())
+	(finished-p nil)
 	(kind (clim3-paint:zone-kind zone)))
-    (flet ((build-children ()
-	     (going-on-with (listed-children)
-	       (map-over-visible-children
-		(lambda (child hmin vmin hmax vmax)
-		  (push (build-child child kind hmin vmin hmax vmax placed-p)
-			children))
-		zone hmin vmin hmax vmax))))
-      (if (or (null *round*) (eq *below-addition-p* (null old)))
-	  (build-children)
-	  (let ((*below-addition-p* (null old)))
-	    (build-children))))
+    (unwind-protect
+	 (going-on-with (listed-children)
+	   (flet ((build (child hmin vmin hmax vmax)
+		    (push (build-child child kind hmin vmin hmax vmax placed-p)
+			  children)))
+	     (declare (dynamic-extent #'build))
+	     (map-over-visible-children #'build zone hmin vmin hmax vmax))
+	   (setf finished-p t))
+      ;; Nothing else leads to these.
+      (unless finished-p
+	(mapc #'take-nodes children)))
     (setf children (nreverse children))
     (cond ((and (not (null old))
 		(same-node-p old zone children placed-p thin-p area))
@@ -537,23 +537,11 @@
 	(build-node zone old marked-p listed-children
 		    hmin vmin hmax vmax placed-p thin-p area))))
 
-;;; Give the zones below SKELETON their nodes, except those that have one.
-(defun give-additional-nodes (skeleton)
-  (let ((zone (skeleton-zone skeleton)))
-    (when (has-marks-p zone)
-      (setf (node zone) skeleton)))
-  (dolist (child (skeleton-children skeleton))
-    (when (null (current-node (skeleton-zone child) (skeleton-life child)))
-      (give-additional-nodes child))))
-
 ;;; At the end of a round, each zone in a new node gets that one.  A zone that
 ;;; is not visible any more is somewhere below an old node that was replaced.
 (defun finish-round (round)
   (loop for (nil . new) in (round-replacements round)
-	do (let ((zone (skeleton-zone new)))
-	     (when (has-marks-p zone)
-	       (setf (node zone) new))))
-  (mapc #'give-additional-nodes (round-additions round))
+	do (give-node new))
   (loop for (old . new) in (round-replacements round)
 	do (let ((new-children (skeleton-children new)))
 	     (dolist (child (skeleton-children old))
@@ -564,11 +552,13 @@
 		     (setf new-children (rest rest))))))))
 
 ;;; ROUND, which began with SKELETON, has been interrupted.  The nodes that were
-;;; already replaced may not be in SKELETON any more.
+;;; already replaced may not be in SKELETON any more.  Zones that had no node
+;;; can be below the new ones.
 (defun give-up-round (round skeleton)
   (take-nodes skeleton)
-  (loop for (old) in (round-replacements round)
-	do (take-nodes old)))
+  (loop for (old . new) in (round-replacements round)
+	do (take-nodes old)
+	   (take-nodes new)))
 
 ;;; The zone of SKELETON was a child of the zone of PARENT.
 (defun drop-node (skeleton parent round)
