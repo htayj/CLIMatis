@@ -46,12 +46,14 @@
     (error "The number of rows of a table with row zones can not change.")))
 
 ;;; Return the index of the row at the vertical position VPOS, or NIL if
-;;; there is none.
+;;; there is none.  The positions are those of the last layout, and the table
+;;; can have lost rows since then.
 (defun row-at-position (table vpos)
   (let* ((vpos (clim3-ext:unit-at vpos))
 	 (positions (row-positions table))
 	 (low 0)
-	 (high (length positions)))
+	 (high (min (length positions)
+		    (array-dimension (clim3:children table) 0))))
     ;; The rows before LOW start at or above VPOS, and the ones from HIGH
     ;; on start below it.
     (loop while (< low high)

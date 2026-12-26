@@ -2487,3 +2487,6 @@
 (define-regression buffers.what-is-not-stale-is-the-newest.the-edge-changes
   buffers.what-is-not-stale-is-the-newest
   ((:present -1 0) (:frame) (:change 0 0 3 1)) 0)
+
+(define-regression update.highlights-follow-the-pointer.table-without-rows
+  update.highlights-follow-the-pointer (:table 0 nil (:opaque 0 nil)) 0 0 ((:remove 2 0)))

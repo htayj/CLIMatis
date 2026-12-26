@@ -2801,3 +2801,11 @@
 (define-planted-defect buffers.the-edge-is-not-reported
     (:suite :clim3.properties.buffers :function clim3-sdl::contents-size-p)
   (constantly t))
+
+(define-planted-defect update.lost-rows-are-still-found
+    (:suite :clim3.properties.update :function clim3-layout::row-at-position)
+  (lambda (table vpos)
+    (if (and (plusp (length (clim3-layout::row-positions table)))
+             (zerop (array-dimension (clim3:children table) 0)))
+        0
+        (call-original table vpos))))
