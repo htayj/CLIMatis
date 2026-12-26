@@ -1107,13 +1107,13 @@ method combination or an application adds."
 (define-generator gen-kind-operation () #'consp
   (frequency (5 (tuple :class (gen-integer-in 0 3)
                        (gen-member 'clim3:wrap 'wrap-with-a-look 'wrap-of-unknown-look
-                                   'wrap-with-late-methods)))
+                                   'wrap-with-late-methods 'bare-root)))
              ;; Each of these makes the zones of the class another kind of zone.
              (3 (gen-member '(:methods) '(:methods :paint) '(:methods :paint :appearance)))
              (1 (tuple :color (gen-integer-in 0 5)))))
 
 (defproperty marks.zones-that-begin-or-cease-to-paint-are-shown
-    ((updates (list (list (gen-kind-operation) :min-length 1 :max-length 2)
+    ((updates (list (list (gen-kind-operation) :min-length 1 :max-length 3)
                     :min-length 1 :max-length 10)))
     (:suite :clim3.properties.marks)
   (let* ((color (clim3:opaque clim3:+black+))
@@ -1129,10 +1129,15 @@ method combination or an application adds."
             (dolist (operations updates)
               (loop for (kind first second) in operations
                     do (ecase kind
-                         (:class (change-class (aref zones first) second))
+                         (:class
+                          ;; A zone of the class BARE-ROOT can not be empty.
+                          (unless (and (eq second 'bare-root) (= first 2))
+                            (change-class (aref zones first) second)))
                          (:methods (set-late-methods first second))
                          (:color (setf (clim3:color color) (aref *zone-colors* first)))))
+              (holds-linked (clim3-framebuffer:zone entry))
               (clim3-framebuffer:update-entry entry)
+              (holds-nodes entry)
               (holds-complete entry))))
       (set-late-methods))))
 
@@ -1296,7 +1301,7 @@ method combination or an application adds."
   (setf (clim3:children zone) (clim3:children zone)))
 
 (defproperty marks.zones-that-always-mark-themselves-paint-nothing
-    ((count (gen-integer-in 0 20)) (depth (gen-integer-in 0 3)))
+    ((count (gen-integer-in 0 20)) (depth (gen-integer-in 0 3)) (believed-p (gen-boolean)))
     (:suite :clim3.properties.marks)
   "They are looked at in each round, but the rounds come to an end."
   (let ((root (make-instance 'marks-itself-in-its-layout
@@ -1304,7 +1309,9 @@ method combination or an application adds."
                                              collect (color-tile i 10 3)))))
     (loop repeat depth do (setf root (clim3:border 1 root)))
     (call-with-marks-window
-     (clim3:wrap (clim3:bboard* root))
+     (clim3:wrap (if believed-p
+                     (clim3:bboard* root)
+                     (clim3:bboard* root (markless-page))))
      (lambda (entry)
        (loop repeat 2 do (clim3-framebuffer:update-entry entry))
        (let ((work (work-of-an-update entry)))
@@ -1359,6 +1366,204 @@ method combination or an application adds."
       (clim3-fonts::forget-fonts)
       (incf clim3-fonts::*font-generation*))))
 
+;;; Two updates in a row for which some zone is marked, so that nobody has looked for the
+;;; zones to ask in between. LABEL-CHANGE marks a zone that has nothing to do with the rest.
+
+(defun label-change (tile n)
+  (setf (clim3:child tile) (clim3:opaque (aref *zone-colors* (mod n 6)))))
+
+(define-reviewed-program :toggle-while-something-else-changes
+  (let ((toggle (clim3-gadgets:toggle "On")) (label (color-tile 0)))
+    (values (clim3:bboard* (clim3:vbox* label toggle))
+            (list (change (label-change label 1))
+                  (change (label-change label 2)
+                          (setf (clim3-gadgets:value toggle) t))))))
+
+(define-reviewed-program :check-box-while-something-else-changes
+  (let ((box (clim3-gadgets:check-box '(1 2))) (label (color-tile 0)))
+    (values (clim3:bboard* (clim3:vbox* label box))
+            (list (change (label-change label 1) (setf (clim3-gadgets:value box) '(1)))
+                  (change (label-change label 2)
+                          (setf (clim3-gadgets:value box) '(2)))))))
+
+(define-reviewed-program :toggle-updated-twice
+  (let ((holder (clim3:wrap)))
+    (flet ((show (value)
+             (clim3:update holder (clim3-gadgets:toggle "On" :value value))))
+      (show nil)
+      (values (clim3:bboard* holder)
+              (list (change (show t)) (change (show nil)) (change (show t)))))))
+
+(define-reviewed-program :text-field-while-a-label-changes
+  (let* ((label (color-tile 0))
+         (n 0)
+         (field (clim3-gadgets:text-field
+                 :columns 4 :on-change (lambda (&rest arguments)
+                                         (declare (ignore arguments))
+                                         (label-change label (incf n))))))
+    (values (clim3:bboard* (clim3:vbox* label field))
+            (list (change (clim3:focus field))
+                  (change (clim3-framebuffer:handle-text-input entry "iiii"))
+                  (change (clim3-framebuffer:handle-text-input entry "iWWW"))
+                  (change (clim3-framebuffer:handle-text-input entry "W"))))))
+
+(define-reviewed-program :outside-while-something-else-changes
+  (let ((label (color-tile 0)))
+    (values (clim3:bboard*
+             (clim3:vbox* label (clim3:border 1 (make-instance 'looks-outside))))
+            (list (change (label-change label 1) (setf *outside* 1))
+                  (change (label-change label 2) (setf *outside* 2))))))
+
+;;; What a parent is marked for although none of its children is.
+
+(define-reviewed-program :depths-that-change-places
+  (let ((tiles (list (color-tile 0 10 10) (color-tile 1 10 10))))
+    (values (clim3:bboard* (clim3:pile tiles))
+            (list (change (setf (clim3:depth (second tiles)) -1))
+                  (change (setf (clim3:depth (first tiles)) -2))))))
+
+(define-reviewed-program :child-that-is-removed
+  (let* ((tiles (list (color-tile 0 10 10) (color-tile 1 10 10) (color-tile 2 10 10)))
+         (board (clim3:bboard tiles)))
+    (loop for tile in tiles for i from 0 do (setf (clim3:hpos tile) (* 6 i)))
+    (values board
+            (list (change (setf (clim3:children board)
+                                (list (first tiles) (third tiles))))
+                  (change (setf (clim3:children board) (list (first tiles))))))))
+
+;;; The scale is 1 in both places, but in the second one there are edges between pixels
+;;; further up, so the child just below BOX is visible.
+(define-reviewed-program :box-between-edges-of-pixels
+  (let* ((below (color-tile 1 10 10))
+         (box (clim3:brick 20 20 (clim3:bboard* below)))
+         (wrap (clim3:wrap box))
+         (scaled (clim3:scaled 1/2 (clim3:brick 40 60 (clim3:scaled 2 (clim3:wrap)))))
+         (inner (clim3:child (clim3:child (clim3:child scaled)))))
+    (setf (clim3:vpos below) 20)
+    (values (clim3:bboard* (clim3:vbox* wrap scaled))
+            (list (change (setf (clim3:child wrap) nil) (setf (clim3:child inner) box))
+                  (change (setf (clim3:vpos below) 5))))))
+
+(define-reviewed-program :child-that-gets-a-baseline
+  (let ((holder (clim3:wrap)) (style (clim3:make-text-style :sans :roman 10)))
+    (flet ((show (valign size)
+             (clim3:update holder
+                           (clim3:bboard*
+                            (clim3:at 5 30
+                                      (clim3-text:text "Hq" (clim3:make-text-style
+                                                             :sans :roman size)
+                                                       clim3:+black+)
+                                      :valign valign)
+                            (clim3:at 40 5 (clim3-text:text "x" style clim3:+black+))))))
+      (show :top 10)
+      (values holder (list (change (show :baseline 10)) (change (show :baseline 20)))))))
+
+(define-reviewed-program :row-zones-that-change-places
+  (let ((holder (clim3:wrap)))
+    (flet ((show (colors)
+             (clim3:update holder
+                           (clim3:table
+                            (loop for key in '(a b)
+                                  for cell = (clim3:brick 12 9)
+                                  do (setf (clim3:key cell) key)
+                                  collect (list cell))
+                            :row-zone (lambda (index)
+                                        (let ((color (nth index colors)))
+                                          (if (null color)
+                                              nil
+                                              (let ((zone (color-tile color)))
+                                                (setf (clim3:key zone) color)
+                                                zone))))))))
+      (show '(1 2))
+      (values (clim3:bboard* holder)
+              (list (change (show '(2 1)))
+                    (change (show '(nil 2)))
+                    (change (show '(2 nil))))))))
+
+;;; What only some zone further up can know.
+
+;;; It paints itself in the color of the tile that is somewhere inside it.
+(defclass looks-like-its-contents (clim3:wrap) ())
+(defun inner-color (zone)
+  (clim3:color (find-if (lambda (zone) (typep zone 'clim3:opaque)) (all-zones zone))))
+(defmethod clim3-ext:appearance ((zone looks-like-its-contents))
+  :depends-on-its-contents)
+(defmethod clim3-ext:paint :before ((zone looks-like-its-contents))
+  (clim3:paint-opaque (inner-color zone)))
+(defmethod clim3-ext:paint ((zone looks-like-its-contents))
+  (call-next-method))
+(clim3-ext:declare-changes-noted '(looks-like-its-contents))
+
+(define-reviewed-program :zone-that-looks-like-its-contents
+  (let* ((tile (color-tile 0 8 8))
+         (zone (make-instance 'looks-like-its-contents
+                              :child (clim3:wrap (clim3:bboard* tile)))))
+    (values (clim3:bboard* (clim3:brick 30 30 zone))
+            (list (change (label-change tile 1)) (change (label-change tile 2))))))
+
+;;; Nobody knows that it looks different, so it is painted with any other difference.
+(defclass declared-without-appearance (clim3:standard-zone clim3-ext:atomic-mixin) ()
+  (:default-initargs :hsprawl (clim3-sprawl:sprawl 10 10 10)
+                     :vsprawl (clim3-sprawl:sprawl 10 10 10)))
+(defmethod clim3-ext:paint ((zone declared-without-appearance))
+  (clim3:paint-opaque (aref *zone-colors* (mod *outside* 6))))
+(clim3-ext:declare-changes-noted '(declared-without-appearance))
+
+(define-reviewed-program :declared-zone-with-an-unknown-look
+  (let ((label (color-tile 0)))
+    (values (clim3:bboard*
+             (clim3:vbox* label
+                          (clim3:wrap (make-instance 'declared-without-appearance))))
+            (list (change (label-change label 1) (setf *outside* 1))
+                  (change (label-change label 2) (setf *outside* 2))))))
+
+;;; Layouts of applications use these setters, which only mark the zone itself.
+(define-reviewed-program :zone-moved-without-its-parent
+  (let ((tiles (list (color-tile 0) (color-tile 1))))
+    (setf (clim3:hpos (first tiles)) 500)
+    (values (clim3:bboard tiles)
+            (list (change (setf (clim3-ext:hpos (first tiles)) 20))
+                  (change (setf (clim3-ext:hpos (second tiles)) 500))
+                  (change (setf (clim3-ext:hpos (second tiles)) 40))))))
+
+;;; A node that is shared by the old and the new node of its parent must still be found.
+
+(define-reviewed-program :zones-in-a-paragraph-one-after-the-other
+  (let ((tiles (list (color-tile 0) (color-tile 1))))
+    (values (clim3:paragraph (list "a " (first tiles) " b " (second tiles)))
+            (loop for tile in (append tiles tiles)
+                  for n from 2
+                  collect (let ((tile tile) (n n)) (change (label-change tile n)))))))
+
+(define-reviewed-program :unmarked-zone-that-moves-to-another-parent
+  (let* ((tile (color-tile 0)) (inner (clim3:wrap (clim3:wrap tile)))
+         (places (list (clim3:wrap inner) (clim3:wrap))))
+    (values (clim3:bboard* (clim3:pile places))
+            (list (change (setf (clim3:child (first places)) nil)
+                          (setf (clim3:child (second places)) inner))
+                  (change (label-change tile 3))))))
+
+(define-reviewed-program :scrollbar-that-comes-into-view
+  (let* ((rows (clim3:vbox (loop for i below 30 collect (color-tile i 20 6))))
+         (scroller (clim3:vscroll rows))
+         (bar (clim3:brick 6 40 (clim3:vscrollbar scroller (clim3:opaque clim3:+blue+))))
+         (board (clim3:bboard* (clim3:brick 20 40 scroller) bar)))
+    (setf (clim3:hpos bar) 500)
+    (values board
+            (list (change (clim3:scroll-to scroller 0 60))
+                  (change (setf (clim3:hpos bar) 30))))))
+
+(defclass wide-button (clim3-gadgets:button) ())
+(defmethod clim3-gadgets:active-p ((button wide-button))
+  (evenp *outside*))
+
+(define-reviewed-program :button-that-becomes-another-class
+  (let ((button (clim3-gadgets:button (color-tile 3) (constantly nil)))
+        (label (color-tile 0)))
+    (values (clim3:bboard* (clim3:vbox* label button))
+            (list (change (change-class button 'wide-button))
+                  (change (label-change label 1) (setf *outside* 1))))))
+
 (defproperty marks.reviewed-programs-show-what-is-new
     ((name (apply #'gen-member (mapcar #'first *reviewed-programs*))))
     (:suite :clim3.properties.marks)
@@ -1374,9 +1579,904 @@ method combination or an application adds."
        (lambda (entry)
          (dolist (change changes)
            (funcall change entry)
-           (clim3-framebuffer:update-entry entry))
+           (clim3-framebuffer:update-entry entry)
+           (holds-nodes entry))
          (holds-complete entry)
          ;; The reference has the same measures of texts unless it takes them again.
          (let ((shown (copy-pixels entry)))
            (clim3-ext:text-dimensions-changed (clim3-framebuffer:zone entry))
            (holds (equalp shown (complete-pixels entry)))))))))
+
+;;; What a zone can do to others when it is asked for its appearance
+
+(defvar *calls-until-it-acts* nil)
+(defvar *act* nil)
+
+(defclass acts-when-asked (clim3:standard-zone clim3-ext:atomic-mixin) ()
+  (:default-initargs :hsprawl (clim3-sprawl:sprawl 10 10 10)
+                     :vsprawl (clim3-sprawl:sprawl 10 10 10)))
+(defmethod clim3-ext:paint ((zone acts-when-asked)))
+(defmethod clim3-ext:appearance ((zone acts-when-asked))
+  (when (and *calls-until-it-acts* (minusp (decf *calls-until-it-acts*)))
+    (setf *calls-until-it-acts* nil)
+    (funcall *act*))
+  :always-the-same)
+
+(defun page-for-acting (action first-p)
+  "Return a page, what ACTION does, a label that can be marked, and a zone that moves the
+zones below it out of the window. The one that acts is asked before the others if FIRST-P is true."
+  (let* ((tile (color-tile 0 10 10))
+         (from (clim3:bboard* tile))
+         (spacer (clim3:brick 10 0))
+         ;; As large as the tile, which has the same place in TO as in FROM.
+         (asked (clim3:brick 10 10 (make-instance 'looks-outside)))
+         (to (clim3:vbox* spacer asked))
+         (label (color-tile 1 8 4))
+         (piled (list (color-tile 2 14 9) (color-tile 3 14 9)))
+         (row (color-tile 4 12 8))
+         (hidden (color-tile 5 9 7))
+         (board (clim3:bboard* row hidden)))
+    (setf (clim3:hpos hidden) 700)
+    (values
+     (let ((others (list (clim3:hbox* label (clim3:pile piled) board (clim3:brick 5 5))
+                         (clim3:bboard* to) from))
+           (acting (make-instance 'acts-when-asked)))
+       (clim3:pile (if first-p (cons acting others) (append others (list acting)))))
+     (ecase action
+       (:reparent (lambda ()
+                    (setf (clim3:children from) '())
+                    (setf (clim3:children to) (list spacer tile asked))))
+       (:swap-depths (lambda () (setf (clim3:depth (second piled)) -1)))
+       (:attach (lambda () (setf (clim3:children board) (list row hidden (color-tile 0 6 6)))))
+       (:detach (lambda () (setf (clim3:children board) (list hidden))))
+       (:change-a-hidden-one (lambda ()
+                               (setf (clim3:child hidden) (clim3:opaque clim3:+black+))
+                               (setf (clim3-ext:hpos hidden) 20)))
+       (:move (lambda () (setf (clim3-ext:hpos row) 15)))
+       (:resize (lambda () (setf (clim3:hsprawl row) (clim3-sprawl:sprawl 25 25 25))))
+       (:look (lambda () (setf (clim3:child row) (clim3:opaque clim3:+black+)))))
+     label spacer)))
+
+(defproperty marks.a-zone-can-change-others-when-asked
+    ((action (gen-member :reparent :swap-depths :attach :detach :change-a-hidden-one :move
+                         :resize :look))
+     (calls (gen-integer-in 0 14)) (first-p (gen-boolean)) (checked-p (gen-boolean)))
+    (:suite :clim3.properties.marks)
+  "Whenever that is, the window shows it in the end, and the check has no complaint."
+  (let ((*outside* 0)
+        (*calls-until-it-acts* nil)
+        (clim3-ext:*check-noted-changes-p*
+          (or checked-p clim3-ext:*check-noted-changes-p*)))
+    (multiple-value-bind (page act label spacer) (page-for-acting action first-p)
+      (let ((*act* act))
+        (call-with-marks-window
+         (clim3:wrap page)
+         (lambda (entry)
+           (clim3-framebuffer:update-entry entry)
+           (label-change label 3)
+           (setf *calls-until-it-acts* calls)
+           (loop repeat 4 do (clim3-framebuffer:update-entry entry))
+           (holds-nodes entry)
+           (loop for size in '(500 0 3)
+                 do (setf (clim3:vsprawl spacer) (clim3-sprawl:sprawl size size size))
+                    (clim3-framebuffer:update-entry entry)
+                    (holds-nodes entry))
+           (setf *calls-until-it-acts* nil)
+           (holds-complete entry)))))))
+
+;;; A zone is in another window for some time, where a part of it is not visible.
+
+(defproperty marks.a-zone-comes-back-from-another-window
+    ((place (gen-member 0 25 30 31)) (seen-p (gen-boolean)) (same-parent-p (gen-boolean)))
+    (:suite :clim3.properties.marks)
+  (let* ((tile (clim3:brick 10 10 (clim3:opaque clim3:+red+)))
+         (box (clim3:brick 50 50 (clim3:wrap (clim3:bboard* tile))))
+         (places (list (clim3:wrap box) (clim3:wrap)))
+         (other (clim3:bboard '())))
+    (setf (clim3:vpos tile) 30)
+    (call-with-marks-window
+     (clim3:wrap (clim3:bboard* (clim3:pile places)))
+     (lambda (entry)
+       (call-with-marks-window
+        (clim3:wrap other)
+        (lambda (other-entry)
+          (setf (clim3:child (first places)) nil)
+          (setf (clim3:children other) (list box))
+          (clim3-framebuffer:update-entry other-entry)
+          (holds-nodes other-entry)
+          (when seen-p
+            (clim3-framebuffer:update-entry entry)
+            (holds-nodes entry))
+          (setf (clim3:children other) '())
+          (setf (clim3:vpos tile) 500)
+          (setf (clim3:child (if same-parent-p (first places) (second places))) box)
+          (clim3-framebuffer:update-entry entry)
+          (holds-nodes entry)
+          (setf (clim3:vpos tile) place)
+          (clim3-framebuffer:update-entry entry)
+          (holds-nodes entry)
+          (holds-complete entry)
+          (clim3-framebuffer:update-entry other-entry)
+          (holds-complete other-entry))
+        :width 100 :height 20))
+     :width 100 :height 100)))
+
+;;; What is called during an update opens the window again, or updates it.
+
+(defvar *disturb* nil)
+(defclass disturbs (clim3:wrap clim3:visit) ())
+(defun disturb (when)
+  (when (and *disturb* (eq when (first *disturb*)))
+    (funcall (second (shiftf *disturb* nil)))))
+(defmethod clim3-ext:paint :before ((zone disturbs)) (disturb :paint))
+(defmethod clim3-ext:appearance :before ((zone disturbs)) (disturb :appearance))
+(defmethod clim3-ext:impose-child-layouts :before ((zone disturbs)) (disturb :layout))
+(defmethod clim3:enter progn ((zone disturbs)) (disturb :enter))
+
+(defproperty marks.a-window-can-be-disturbed-during-an-update
+    ((when (gen-member :paint :appearance :layout :enter))
+     (what (gen-member :reconnect :update :disconnect)))
+    (:suite :clim3.properties.marks)
+  (let* ((spacer (clim3:brick 10 5))
+         (tile (color-tile 0 10 10))
+         (label (color-tile 1 8 4))
+         (disturbing (make-instance 'disturbs :child (color-tile 2 20 10)))
+         (root (clim3:wrap (clim3:bboard* (clim3:vbox* label disturbing spacer tile))))
+         (*disturb* nil))
+    (call-with-marks-window
+     root
+     (lambda (entry)
+       (let* ((port (clim3-framebuffer:port entry))
+              (*disturb*
+                (list when
+                      (lambda ()
+                        (ecase what
+                          (:update (clim3-framebuffer:update-entry entry))
+                          (:disconnect (clim3:disconnect root port))
+                          (:reconnect (clim3:disconnect root port)
+                                      (clim3:connect root port)))))))
+         (label-change label 3)
+         (clim3-ext:note-changed disturbing)
+         (setf (clim3:child disturbing) (color-tile 4 20 10))
+         (when (eq when :enter)
+           (clim3-framebuffer:handle-pointer-position entry 3 7))
+         (clim3-framebuffer:update-entry entry)
+         (holds (null *disturb*))
+         (let ((live (clim3-framebuffer:find-zone-entry port root)))
+           (cond ((null live)
+                  (holds (every #'null (mapcar #'clim3-zone::node (all-zones root)))))
+                 (t
+                  (loop for size in '(500 3 8)
+                        do (setf (clim3:vsprawl spacer) (clim3-sprawl:sprawl size size size))
+                           (clim3-framebuffer:update-entry live)
+                           (holds-nodes live)
+                           (holds-complete live))
+                  (unless (eq live entry)
+                    (clim3:disconnect root port))))))))))
+
+;;; While everything moves, every node is made again without looking at the old ones.
+
+(defun page-with-a-scroller (pane-width)
+  "Return a page, a scroller that is PANE-WIDTH units wide, its rows, a caret, and a flow."
+  (let* ((rows (clim3:vbox (loop for i below 60 collect (color-tile i (- pane-width 2) 5))))
+         (scroller (clim3:vscroll rows))
+         (caret (clim3:brick 2 6))
+         (outside (make-instance 'looks-outside)))
+    (values (clim3:hbox* (clim3:brick pane-width 60 scroller) caret outside)
+            scroller rows caret)))
+
+(defproperty marks.the-way-of-updating-changes
+    ((steps (list (gen-member :scroll :scroll :scroll :caret :outside :nothing :row :reverse
+                              :detach :interrupt)
+                  :min-length 1 :max-length 14))
+     (pane-width (gen-member 28 70)))
+    (:suite :clim3.properties.marks)
+  "Scrolling, small changes, and interruptions in any order show the right pixels."
+  (let ((clim3-framebuffer::*many-nodes* 6)
+        (*outside* 0))
+    (multiple-value-bind (page scroller rows caret) (page-with-a-scroller pane-width)
+      (let ((place (clim3:wrap page))
+            (stop (make-instance 'stops-the-update :child (color-tile 3 3 3))))
+        (call-with-marks-window
+         (clim3:wrap (clim3:vbox* place stop))
+         (lambda (entry)
+           (loop for step in steps
+                 for n from 1
+                 do (ecase step
+                      (:scroll (clim3:scroll-to scroller 0 (mod (* 7 n) 200)))
+                      (:caret (setf (clim3:child caret) (clim3:opaque (aref *zone-colors*
+                                                                            (mod n 6)))))
+                      (:outside (setf *outside* n))
+                      (:nothing nil)
+                      (:row (label-change (elt (coerce (clim3:children rows) 'list) 20) n))
+                      (:reverse (setf (clim3:children rows)
+                                      (reverse (coerce (clim3:children rows) 'list))))
+                      (:detach (setf (clim3:child place)
+                                     (if (null (clim3:child place)) page nil)))
+                      (:interrupt
+                       (clim3-ext:note-changed stop)
+                       (catch 'stopped
+                         (let ((*stop-p* t))
+                           (clim3-framebuffer:update-entry entry)))))
+                    (clim3-framebuffer:update-entry entry)
+                    (holds-nodes entry))
+           (holds-complete entry)))))))
+
+(defproperty marks.scrolling-is-noticed
+    ((pane-width (gen-member 28 70)) (count (gen-integer-in 3 9)))
+    (:suite :clim3.properties.marks)
+  "Two updates that move everything are enough, and one small change ends it."
+  (let ((clim3-framebuffer::*many-nodes* 6))
+    (multiple-value-bind (page scroller rows caret) (page-with-a-scroller pane-width)
+      (declare (ignore rows))
+      (call-with-marks-window
+       (clim3:wrap page)
+       (lambda (entry)
+         (flet ((change-caret (n)
+                  (setf (clim3:child caret) (clim3:opaque (aref *zone-colors* (mod n 6))))
+                  (work-of-an-update entry)))
+           (change-caret 0)
+           (loop for n from 1 to count
+                 do (clim3:scroll-to scroller 0 (* 7 n))
+                    (let ((work (work-of-an-update entry)))
+                      (holds (eq (>= n 2) (clim3-framebuffer::everything-changes-p entry)))
+                      ;; Nobody looks for zones to ask, and nothing leads to a node.
+                      (when (> n 2)
+                        (holds (zerop (getf work :zones-examined)) "~S" work))
+                      (holds (eq (> n 2) (null (clim3-zone::node scroller))))))
+           ;; Nothing changes meanwhile.
+           (clim3-framebuffer:update-entry entry)
+           (holds (clim3-framebuffer::everything-changes-p entry))
+           (change-caret 1)
+           (holds (not (clim3-framebuffer::everything-changes-p entry)))
+           ;; This one makes every node once more and gives the zones their nodes.
+           (change-caret 2)
+           (holds (not (null (clim3-zone::node scroller))))
+           (let ((work (change-caret 3)))
+             (holds (<= (getf work :nodes-built) 2) "~S" work))
+           ;; In turns, everything never changes twice in a row.
+           (loop for n from 1 to 4
+                 do (clim3:scroll-to scroller 0 (* 9 n))
+                    (clim3-framebuffer:update-entry entry)
+                    (holds (<= (getf (change-caret n) :nodes-built) 2)))
+           (holds-complete entry)))))))
+
+;;; The pointer stays where it is while the rows below it are scrolled.
+
+(defclass lights-up (clim3:wrap clim3:visit)
+  ((%tile-height :initarg :tile-height :initform 5 :reader tile-height)))
+(defmethod clim3:enter progn ((zone lights-up))
+  (setf (clim3:child zone) (color-tile 1 26 (tile-height zone))))
+(defmethod clim3:leave progn ((zone lights-up))
+  (setf (clim3:child zone) (color-tile 2 26 (tile-height zone))))
+
+(defproperty marks.new-contents-are-noticed
+    ((kind (gen-member :changed :replaced :all-new)) (count (gen-integer-in 2 6)))
+    (:suite :clim3.properties.marks)
+  "Zones that are new count as well, but those that are shown for the first time only once."
+  (let ((clim3-framebuffer::*many-nodes* 6)
+        (cells '())
+        (flow (clim3:flow '()))
+        (holder (clim3:wrap)))
+    (flet ((new-cells (n)
+             (setf cells (loop for i below 12 collect (clim3:wrap (color-tile (+ i n)))))))
+      (setf (clim3:children flow) (new-cells 0)
+            (clim3:child holder) flow)
+      (call-with-marks-window
+       (clim3:wrap holder)
+       (lambda (entry)
+         (flet ((change-everything (n)
+                  (ecase kind
+                    (:changed (loop for cell in cells
+                                    for i from n
+                                    do (setf (clim3:child cell) (color-tile i))))
+                    (:replaced (setf (clim3:children flow) (new-cells n)))
+                    (:all-new (setf flow (clim3:flow (new-cells n))
+                                    (clim3:child holder) flow)))
+                  (clim3-framebuffer:update-entry entry)
+                  (clim3-framebuffer::everything-changes-p entry))
+                (change-one (n)
+                  (setf (clim3:child (third cells)) (color-tile n))
+                  (work-of-an-update entry)))
+           (change-one 1)
+           ;; In turns with small changes, the small ones stay cheap.
+           (loop for n from 1 to 3
+                 do (holds (not (change-everything n)))
+                    (holds (< (getf (change-one n) :nodes-built) 12)))
+           (loop for n from 1 to count
+                 do (holds (eq (>= n 2) (change-everything n))))
+           (change-one 4)
+           (holds (not (clim3-framebuffer::everything-changes-p entry)))
+           (change-one 5)
+           (let ((work (change-one 0)))
+             (holds (< (getf work :nodes-built) 12) "~S" work))
+           (holds-nodes entry)
+           (holds-complete entry)))))))
+
+(defproperty marks.scrolling-below-the-pointer-is-noticed-once
+    ((step (gen-integer-in 5 9)) (chat-p (gen-boolean)))
+    (:suite :clim3.properties.marks)
+  "The small second round of each update does not end the way that the large one asks for."
+  (let* ((clim3-framebuffer::*many-nodes* 6)
+         (clim3-framebuffer::*updates-between-trials* 1000)
+         (rows (loop for i below 250
+                     collect (let ((height (if chat-p (+ 3 (mod (* 7 i) 11)) 5)))
+                               (make-instance 'lights-up :child (color-tile 2 26 height)
+                                                         :tile-height height))))
+         ;; The entries of a chat have different heights, with gaps between them, so that each
+         ;; step paints another area.
+         (scroller (clim3:vscroll (clim3:vbox (if chat-p
+                                                  (loop for row in rows
+                                                        collect row
+                                                        collect (clim3:brick 26 4))
+                                                  rows)))))
+    (call-with-marks-window
+     (clim3:wrap (clim3:brick 28 60 scroller))
+     (lambda (entry)
+       (clim3-framebuffer:handle-pointer-position entry 10 20)
+       (clim3-framebuffer:update-entry entry)
+       (let ((changes 0) (before nil) (lit '()))
+         (loop for n from 1 to 100
+               do (clim3:scroll-to scroller 0 (* step n))
+                  (clim3-framebuffer:update-entry entry)
+                  (pushnew (position-if (lambda (row)
+                                          (eq (clim3:color (clim3:child (clim3:child row)))
+                                              (aref *zone-colors* 1)))
+                                        rows)
+                           lit)
+                  (let ((now (clim3-framebuffer::everything-changes-p entry)))
+                    (unless (eq before now) (incf changes))
+                    (setf before now)))
+         ;; Another row is below the pointer again and again.
+         (holds (> (length lit) (if chat-p 20 50)))
+         (holds before)
+         (holds (= changes 1) "~D" changes)
+         (holds-complete entry))))))
+
+;;; An interruption in a window whose marks can not be believed is not hidden.
+
+(defproperty marks.an-interruption-without-marks-is-not-hidden
+    ((bare-p (gen-boolean)) (scrolls (gen-integer-in 0 3)))
+    (:suite :clim3.properties.marks)
+  (let ((clim3-framebuffer::*many-nodes* 6)
+        (stop (make-instance 'stops-the-update :child (color-tile 3 3 3))))
+    (multiple-value-bind (page scroller) (page-with-a-scroller 28)
+      (call-with-marks-window
+       (clim3:wrap (clim3:vbox* page
+                                (if bare-p
+                                    (clim3:brick 5 5 (make-instance 'bare-leaf))
+                                    (clim3:brick 5 5))
+                                stop))
+       (lambda (entry)
+         (loop for n from 1 to scrolls
+               do (clim3:scroll-to scroller 0 (* 7 n))
+                  (clim3-framebuffer:update-entry entry))
+         (clim3-ext:note-changed stop)
+         (holds (null (catch 'stopped
+                        (let ((*stop-p* t))
+                          (clim3-framebuffer:update-entry entry))
+                        :not-stopped)))
+         (holds (null (clim3-zone::node scroller)))
+         (clim3-framebuffer:update-entry entry)
+         (holds-nodes entry)
+         (holds-complete entry))))))
+
+;;; A node that has been given up can be in an old generation of the garbage collector.
+;;; If it led to the node that replaced it, then none of them would ever be given back.
+
+(defun nodes-in (skeleton)
+  (cons skeleton (mapcan #'nodes-in
+                         (copy-list (clim3-framebuffer::skeleton-children skeleton)))))
+
+(defproperty marks.given-up-nodes-lead-to-nothing
+    ((steps (list (gen-member :scroll :caret :row :reverse) :min-length 1 :max-length 10))
+     (many-nodes (gen-member 6 1000)))
+    (:suite :clim3.properties.marks)
+  (let ((clim3-framebuffer::*many-nodes* many-nodes))
+    (multiple-value-bind (page scroller rows caret) (page-with-a-scroller 28)
+      (call-with-marks-window
+       (clim3:wrap page)
+       (lambda (entry)
+         (loop for step in steps
+               for n from 1
+               for before = (nodes-in (clim3-framebuffer::hierarchy entry))
+               do (ecase step
+                    (:scroll (clim3:scroll-to scroller 0 (mod (* 7 n) 200)))
+                    (:caret (setf (clim3:child caret)
+                                  (clim3:opaque (aref *zone-colors* (mod n 6)))))
+                    (:row (label-change (elt (coerce (clim3:children rows) 'list) 5) n))
+                    (:reverse (setf (clim3:children rows)
+                                    (reverse (coerce (clim3:children rows) 'list)))))
+                  (clim3-framebuffer:update-entry entry)
+                  (let ((after (nodes-in (clim3-framebuffer::hierarchy entry))))
+                    (holds (every (lambda (node)
+                                    (let ((parent (clim3-framebuffer::skeleton-parent node)))
+                                      (or (null parent)
+                                          (not (member parent after :test #'eq)))))
+                                  (set-difference before after :test #'eq))))))))))
+
+;;; A zone that is asked for its look moves other zones that are visible.
+
+(defvar *move* nil)
+
+(defclass moves-others (looks-outside) ())
+
+(defmethod clim3-ext:appearance :before ((zone moves-others))
+  (when *move*
+    (funcall (shiftf *move* nil))))
+
+(defun red-tile ()
+  (clim3:brick 10 10 (clim3:opaque clim3:+red+)))
+
+(defun set-height (spacer height)
+  (setf (clim3:vsprawl spacer) (clim3-sprawl:sprawl height height height)))
+
+(defproperty marks.a-zone-moves-after-its-node-was-made
+    ((same-place-p (gen-boolean)) (then (gen-member 500 5 0)))
+    (:suite :clim3.properties.marks)
+  (let* ((box (clim3:bboard* (red-tile)))
+         (from (clim3:bboard* box))
+         (spacer (clim3:brick 10 0))
+         (to (clim3:vbox* spacer))
+         (trigger (make-instance 'moves-others))
+         (*move* nil))
+    (setf (clim3:width box) 50 (clim3:height box) 50)
+    (call-with-marks-window
+     (clim3:wrap (funcall (if same-place-p #'clim3:pile* #'clim3:hbox*)
+                          (clim3:brick 50 50 from) trigger (clim3:brick 50 50 to)))
+     (lambda (entry)
+       (clim3-framebuffer:update-entry entry)
+       (setf (clim3:width box) 40)
+       (setf (clim3:depth trigger) 0)
+       (setf *move* (lambda ()
+                      (setf (clim3:children from) '())
+                      (setf (clim3:children to) (list spacer box))))
+       (clim3-framebuffer:update-entry entry)
+       (holds (null *move*))
+       (holds-nodes entry)
+       (holds-complete entry)
+       (set-height spacer then)
+       (clim3-framebuffer:update-entry entry)
+       (holds-nodes entry)
+       (holds-complete entry))
+     :width 120 :height 60)))
+
+(defproperty marks.a-zone-leaves-a-parent-that-loses-its-marks
+    ((attached-p (gen-boolean)) (then (gen-member 0 5)))
+    (:suite :clim3.properties.marks)
+  (let* ((tile (red-tile))
+         (holder (clim3:bboard '()))
+         (outer (clim3:wrap tile))
+         (pile (clim3:pile* holder outer)))
+    (call-with-marks-window
+     (clim3:wrap pile)
+     (lambda (entry)
+       (clim3-framebuffer:update-entry entry)
+       (change-class outer 'bare-root)
+       (cond (attached-p
+              (setf (clim3:child outer) (color-tile 3 5 5)))
+             (t
+              (setf (clim3:children pile) (list holder))
+              (setf (clim3:child outer) nil)))
+       (setf (clim3:children holder) (list tile))
+       ;; Out of the window, so that no node is made for it.
+       (setf (clim3:vpos tile) 500)
+       (clim3-framebuffer:update-entry entry)
+       (holds-nodes entry)
+       (setf (clim3:vpos tile) then)
+       (clim3-framebuffer:update-entry entry)
+       (holds-nodes entry)
+       (holds-complete entry)))))
+
+(defproperty marks.a-zone-moves-to-another-window-while-it-is-built
+    ((how (gen-member :update :wrap)) (then (gen-member 500 5)))
+    (:suite :clim3.properties.marks)
+  (let* ((trigger (make-instance 'moves-others))
+         (sub (clim3:hbox* trigger (red-tile)))
+         (holder (clim3:wrap sub))
+         (root (clim3:wrap holder))
+         (spacer (clim3:brick 10 0))
+         (box (clim3:vbox* spacer))
+         (*move* nil))
+    (call-with-marks-window
+     root
+     (lambda (entry)
+       (call-with-marks-window
+        (clim3:wrap box)
+        (lambda (other)
+          (let ((port (clim3-framebuffer:port entry)))
+            (dolist (window (list entry other))
+              (clim3-framebuffer:update-entry window))
+            (setf (clim3:depth trigger) 0)
+            (setf *move*
+                  (ecase how
+                    (:update (lambda ()
+                               (setf (clim3:child holder) nil)
+                               (setf (clim3:children box) (list spacer sub))
+                               (clim3-framebuffer:update-entry other)))
+                    (:wrap (lambda ()
+                             (clim3:disconnect root port)
+                             (setf (clim3:children box) (list spacer root))
+                             (clim3-framebuffer:update-entry other)))))
+            (clim3-framebuffer:update-entry entry)
+            (holds (null *move*))
+            (clim3-framebuffer:update-entry other)
+            (holds-nodes other)
+            (holds-complete other)
+            (set-height spacer then)
+            (clim3-framebuffer:update-entry other)
+            (holds-nodes other)
+            (holds-complete other)
+            (when (eq how :update)
+              (clim3-framebuffer:update-entry entry)
+              (holds-nodes entry)
+              (holds-complete entry)))))))))
+
+;;; Something is interrupted between two children of a zone that is kept, and a zone
+;;; further up goes on.
+
+(defvar *questions-left* nil)
+
+(defclass goes-on (clim3:wrap) ())
+(defmethod clim3-ext:map-over-children-top-to-bottom :around (function (zone goes-on))
+  (declare (ignore function))
+  (catch 'interrupted (call-next-method)))
+
+(defclass stops-at-its-place (clim3:wrap) ())
+(defmethod clim3:hpos :before ((zone stops-at-its-place))
+  (when (and *questions-left* (minusp (decf *questions-left*)))
+    (setf *questions-left* nil)
+    (throw 'interrupted nil)))
+
+(defproperty marks.somebody-goes-on-after-an-interruption
+    ((questions (gen-integer-in 0 60)))
+    (:suite :clim3.properties.marks)
+  (let ((places (loop repeat 2
+                      collect (make-instance 'stops-at-its-place :child (clim3:brick 10 10))))
+        (tiles (loop repeat 2 collect (red-tile)))
+        (*questions-left* nil))
+    (call-with-marks-window
+     (clim3:wrap (make-instance 'goes-on :child (clim3:hbox places)))
+     (lambda (entry)
+       (clim3-framebuffer:update-entry entry)
+       (mapc (lambda (place tile) (setf (clim3:child place) tile)) places tiles)
+       (setf *questions-left* questions)
+       ;; An interruption of the check itself would look like a difference.
+       (let ((clim3-ext:*check-noted-changes-p* nil))
+         (catch 'interrupted
+           (clim3-framebuffer:update-entry entry)))
+       (setf *questions-left* nil)
+       (holds-nodes entry)
+       (clim3-ext:note-changed (first places))
+       (clim3-framebuffer:update-entry entry)
+       (holds-nodes entry)
+       (holds-complete entry)))))
+
+;;; The way of updating does not stay the same for ever, and does not swing.
+
+(defproperty marks.nothing-is-painted-for-many-nodes
+    ((count (gen-integer-in 10 20)) (large-p (gen-boolean)))
+    (:suite :clim3.properties.marks)
+  (let* ((clim3-framebuffer::*many-nodes* 6)
+         (caret (color-tile 0 2 6))
+         (cells (loop repeat count collect (clim3:bboard* (red-tile))))
+         (page (clim3:bboard (cons caret cells))))
+    (call-with-marks-window
+     (clim3:wrap page)
+     (lambda (entry)
+       (flet ((widen (width move)
+                (dolist (cell cells)
+                  (setf (clim3:width cell) width)
+                  (incf (clim3:hpos cell) move))
+                (clim3-framebuffer:update-entry entry)))
+         (widen 20 (if large-p 1 0))
+         (widen 25 0)
+         (widen 30 0)
+         (loop for color from 1 to 3
+               do (setf (clim3:child caret) (clim3:opaque (aref *zone-colors* color)))
+                  (clim3-framebuffer:update-entry entry))
+         (holds (not (clim3-framebuffer::everything-changes-p entry)))
+         (holds-complete entry))))))
+
+;;; Even an application that changes everything each time gets another trial.
+
+(defproperty marks.the-other-way-is-tried-again ((updates (gen-integer-in 3 9)))
+    (:suite :clim3.properties.marks)
+  (let ((clim3-framebuffer::*many-nodes* 6)
+        (clim3-framebuffer::*updates-between-trials* updates))
+    (multiple-value-bind (page scroller) (page-with-a-scroller 28)
+      (call-with-marks-window
+       (clim3:wrap page)
+       (lambda (entry)
+         (let ((ways (loop for n from 1 to 30
+                           do (clim3:scroll-to scroller 0 (* 7 n))
+                              (clim3-framebuffer:update-entry entry)
+                              (holds-nodes entry)
+                           collect (clim3-framebuffer::everything-changes-p entry))))
+           (holds (> (count nil ways) 3) "~S" ways)
+           (holds (find t ways :from-end t :end 5) "~S" ways)
+           (holds (<= (loop for rest on ways
+                            maximize (or (position nil rest) (length rest)))
+                      updates)
+                  "~S" ways)
+           (holds-complete entry)))))))
+
+;;; What the check must find.
+
+(defclass forgets-to-note (clim3:wrap) ())
+(defmethod clim3-ext:appearance ((zone forgets-to-note))
+  (clim3-ext:note-changed (clim3:child zone))
+  *outside*)
+(clim3-ext:declare-changes-noted '(forgets-to-note))
+
+(defproperty marks.the-check-is-not-deceived ((marks-p (gen-boolean)))
+    (:suite :clim3.properties.marks)
+  "Neither by a zone that marks something when it is asked, nor by a stale list."
+  (let ((*outside* 0)
+        (clim3-ext:*check-noted-changes-p* nil)
+        (zone (if marks-p
+                  (make-instance 'forgets-to-note :child (color-tile 1))
+                  (make-instance 'looks-outside))))
+    (call-with-marks-window
+     (clim3:wrap (clim3:hbox* zone (color-tile 2)))
+     (lambda (entry)
+       (clim3-framebuffer:update-entry entry)
+       (if marks-p
+           (incf *outside*)
+           (let* ((hierarchy (clim3-framebuffer::hierarchy entry))
+                  (stale (copy-structure
+                          (find zone (nodes-in hierarchy)
+                                :key #'clim3-framebuffer::skeleton-zone))))
+             (incf (clim3-framebuffer::skeleton-hpos stale) 3)
+             (push stale (clim3-framebuffer::skeleton-asked-children hierarchy))))
+       (let ((clim3-ext:*check-noted-changes-p* t))
+         (holds (typep (nth-value 1 (ignore-errors
+                                     (clim3-framebuffer::check-display entry)))
+                       'error)))))))
+
+;;; Whatever applications do in the middle of a round.  Two windows show containers, and
+;;; zones move between these.  Some of the zones carry out operations when they are asked
+;;; or painted or laid out.
+
+(defvar *acts* nil
+  "NIL, or a moment, the number of calls to let pass before it, and a function.")
+
+(defun act-at (moment)
+  (when (and *acts* (eq moment (first *acts*)) (minusp (decf (second *acts*))))
+    (funcall (third (shiftf *acts* nil)))))
+
+(defclass acts (clim3:wrap clim3:visit) ())
+(defmethod clim3-ext:appearance :before ((zone acts)) (act-at :appearance))
+(defmethod clim3-ext:paint :before ((zone acts)) (act-at :paint))
+(defmethod clim3-ext:impose-child-layouts :after ((zone acts)) (act-at :layout))
+(defmethod clim3:enter progn ((zone acts)) (act-at :enter))
+
+(defclass acts-and-goes-on (acts goes-on) ())
+
+(defclass bare-wrap (bare-root) ())
+(defmethod clim3-ext:compute-hsprawl ((zone bare-wrap))
+  (setf (clim3:hsprawl zone) (clim3:hsprawl (clim3:child zone))))
+(defmethod clim3-ext:compute-vsprawl ((zone bare-wrap))
+  (setf (clim3:vsprawl zone) (clim3:vsprawl (clim3:child zone))))
+
+(define-generator gen-stirring () #'consp
+  (frequency (6 (tuple :move (gen-integer-in 0 7) (gen-integer-in 0 7)))
+             (2 (tuple :detach (gen-integer-in 0 7)))
+             (2 (tuple :place (gen-integer-in 0 7) (gen-member 0 3 500)))
+             (2 (tuple :space (gen-integer-in 0 7) (gen-member 0 5 500)))
+             (2 (tuple :color (gen-integer-in 0 7) (gen-integer-in 0 5)))
+             (1 (tuple :width (gen-integer-in 0 7) (gen-integer-in 3 12)))
+             (1 (tuple :reverse (gen-integer-in 0 7)))
+             (1 (tuple :note (gen-integer-in 0 7)))
+             (2 (tuple :class (gen-integer-in 2 5)
+                       (gen-member 'clim3:wrap 'bare-wrap 'wrap-of-unknown-look 'acts
+                                   'acts-and-goes-on)))
+             (2 (tuple :update (gen-integer-in 0 1)))
+             (1 (tuple :reconnect (gen-integer-in 0 1)))
+             (1 (gen-member '(:throw)))))
+
+(defstruct (stirred (:copier nil))
+  "Two roots and their first windows, the containers, and the zones that move.  The last
+two containers are also the last two zones, and only the first six ever contain them."
+  roots entries containers zones spacers colors)
+
+(defun make-stirred-zones (kinds)
+  (let* ((colors (loop for i below 8 collect (clim3:opaque (aref *zone-colors* (mod i 6)))))
+         (tiles (loop for color in colors collect (clim3:brick 9 7 color)))
+         (spacers (loop repeat 8 collect (clim3:brick 4 0)))
+         (containers (loop for kind in kinds
+                           for spacer in spacers
+                           collect (funcall kind (list spacer))))
+         (zones (loop for tile in tiles
+                      for i from 0
+                      collect (case i
+                                ((0 1) tile)
+                                ((2 3) (clim3:wrap tile))
+                                (4 (make-instance 'acts :child tile))
+                                (5 (make-instance 'acts-and-goes-on :child tile))
+                                (t (elt containers i))))))
+    (loop for i from 6 to 7
+          do (setf (clim3:children (elt containers i))
+                   (list (elt spacers i) (elt tiles i))))
+    (make-stirred
+     :containers containers :zones zones :spacers spacers :colors colors
+     :roots (loop for start in '(0 3)
+                  collect (clim3:wrap
+                           (clim3:hbox (loop for i from start repeat 3
+                                             collect (clim3:brick 40 40
+                                                                  (elt containers i)))))))))
+
+(defun children-list (zone)
+  (coerce (clim3:children zone) 'list))
+
+(defun take-out (zone containers)
+  (let ((container (find-if (lambda (container)
+                              (member zone (children-list container) :test #'eq))
+                            containers)))
+    (unless (null container)
+      (setf (clim3:children container)
+            (remove zone (children-list container) :test #'eq)))))
+
+(defun live-entry (stirred i)
+  (let ((root (elt (stirred-roots stirred) i))
+        (port (clim3-framebuffer:port (elt (stirred-entries stirred) i))))
+    (clim3-framebuffer:find-zone-entry port root)))
+
+(defun stir (stirred operation)
+  (destructuring-bind (kind &optional i what) operation
+    (let ((containers (stirred-containers stirred))
+          (zone (and i (elt (stirred-zones stirred) i))))
+      (ecase kind
+        (:move (let ((container (elt containers (if (> i 5) (mod what 6) what))))
+                 (take-out zone containers)
+                 (setf (clim3:children container)
+                       (append (children-list container) (list zone)))))
+        (:detach (take-out zone containers))
+        ;; Any other container decides about this itself.
+        (:place (when (typep (clim3-ext:parent zone) '(or null clim3:bboard))
+                  (setf (clim3:vpos zone) what)))
+        (:space (set-height (elt (stirred-spacers stirred) i) what))
+        (:color (setf (clim3:color (elt (stirred-colors stirred) i)) (aref *zone-colors* what)))
+        (:width (when (typep (clim3-ext:parent zone) '(or null clim3:bboard))
+                  (setf (clim3:width zone) what)))
+        (:reverse (setf (clim3:children (elt containers i))
+                        (reverse (children-list (elt containers i)))))
+        (:note (when (typep zone 'clim3-ext:update-mixin)
+                 (clim3-ext:note-changed zone)))
+        (:class (change-class zone what))
+        (:update (let ((entry (live-entry stirred i)))
+                   (unless (null entry)
+                     (clim3-framebuffer:update-entry entry))))
+        (:reconnect (let ((root (elt (stirred-roots stirred) i))
+                          (port (clim3-framebuffer:port (elt (stirred-entries stirred) i))))
+                      (when (clim3-framebuffer:find-zone-entry port root)
+                        (clim3:disconnect root port)
+                        (clim3:connect root port))))
+        (:throw (throw 'interrupted nil))))))
+
+(defun call-with-stirred-windows (kinds function)
+  (let ((stirred (make-stirred-zones kinds)))
+    (destructuring-bind (first second) (stirred-roots stirred)
+      (call-with-marks-window
+       first
+       (lambda (first-entry)
+         (call-with-marks-window
+          second
+          (lambda (second-entry)
+            (setf (stirred-entries stirred) (list first-entry second-entry))
+            (unwind-protect (funcall function stirred)
+              (loop for i from 0
+                    for entry in (stirred-entries stirred)
+                    for live = (live-entry stirred i)
+                    do (unless (or (null live) (eq live entry))
+                         (clim3:disconnect (clim3-framebuffer:zone live)
+                                           (clim3-framebuffer:port live))))))
+          :width 100 :height 50))
+       :width 100 :height 50))))
+
+(define-generator gen-container-kind () #'symbolp
+  (gen-member 'clim3:bboard 'clim3:hbox 'clim3:vbox 'clim3:pile))
+
+(defun stir-two-windows (kinds many-nodes steps)
+  (let ((clim3-framebuffer::*many-nodes* many-nodes)
+        (*acts* nil))
+    (call-with-stirred-windows
+     kinds
+     (lambda (stirred)
+       (loop for i from 0 to 7
+             do (stir stirred (list :move i (mod i 6))))
+       (loop for (before moment calls during window) in steps
+             do (catch 'interrupted
+                  (mapc (lambda (operation) (stir stirred operation)) before))
+                (setf *acts* (list moment calls
+                                   (lambda ()
+                                     (mapc (lambda (operation) (stir stirred operation))
+                                           during))))
+                ;; An interruption of the check would look like a difference.
+                (let ((clim3-ext:*check-noted-changes-p*
+                        (and clim3-ext:*check-noted-changes-p*
+                             (not (find :throw during :key #'first)))))
+                  (catch 'interrupted
+                    (when (eq moment :enter)
+                      (clim3-framebuffer:handle-pointer-position
+                       (live-entry stirred window) (+ 3 (* 9 calls)) 4))
+                    (stir stirred (list :update window))))
+                (setf *acts* nil)
+                (loop for i from 0 to 1
+                      for entry = (live-entry stirred i)
+                      do (clim3-framebuffer:update-entry entry)
+                         (holds-nodes entry))
+                (loop for i from 0 to 1
+                      do (holds-complete (live-entry stirred i))))))))
+
+(define-generator gen-steps () #'listp
+  (list (tuple (list (gen-stirring) :min-length 0 :max-length 3)
+               (gen-member :appearance :paint :layout :enter)
+               (gen-integer-in 0 4)
+               (list (gen-stirring) :min-length 0 :max-length 4)
+               (gen-integer-in 0 1))
+        :min-length 1 :max-length 8))
+
+(define-generator gen-container-kinds () #'consp
+  (tuple (gen-container-kind) (gen-container-kind) (gen-container-kind) (gen-container-kind)
+         (gen-container-kind) (gen-container-kind) (gen-container-kind) (gen-container-kind)))
+
+(defproperty marks.anything-can-happen-in-the-middle-of-a-round
+    ((kinds (gen-container-kinds)) (many-nodes (gen-member 4 1000)) (steps (gen-steps)))
+    (:suite :clim3.properties.marks)
+  (stir-two-windows kinds many-nodes steps))
+
+(defproperty marks.anything-can-happen-in-the-middle-of-a-check
+    ((kinds (gen-container-kinds)) (many-nodes (gen-member 4 1000)) (steps (gen-steps)))
+    (:suite :clim3.properties.marks)
+  (let ((clim3-ext:*check-noted-changes-p* t))
+    (stir-two-windows kinds many-nodes steps)))
+
+(defproperty marks.the-walk-goes-on-when-a-zone-becomes-visible
+    ((count (gen-integer-in 1 6)) (appears-p (gen-boolean)))
+    (:suite :clim3.properties.marks)
+  (let ((tiles (loop for i below count collect (color-tile i)))
+        (tile (red-tile))
+        (here 20)
+        (away 500))
+    (loop for other in tiles
+          for i from 0
+          do (setf (clim3:hpos other) (* 13 i)))
+    (setf (clim3:vpos tile) (if appears-p away here))
+    (call-with-marks-window
+     (clim3:wrap (clim3:bboard (cons tile tiles)))
+     (lambda (entry)
+       (flet ((life ()
+                (clim3-framebuffer::skeleton-life (clim3-framebuffer::hierarchy entry))))
+         (let ((life (life)))
+           ;; What a layout calls, which only marks the zone itself.
+           (setf (clim3-ext:vpos tile) (if appears-p here away))
+           (clim3-framebuffer:update-entry entry)
+           (holds (eq (life) life))
+           (holds-complete entry)))))))
+
+(defproperty marks.a-width-changes-while-it-is-painted
+    ((width (gen-integer-in 1 60)))
+    (:suite :clim3.properties.marks)
+  (stir-two-windows (loop repeat 8 collect 'clim3:bboard) 1000
+                    `((((:color 4 1)) :paint 0 ((:width 0 ,width) (:width 4 ,width)) 1))))
+
+(defproperty marks.a-mark-in-another-window-paints-nothing-again
+    ((count (gen-integer-in 1 5)))
+    (:suite :clim3.properties.marks)
+  (let ((other (red-tile))
+        (page (make-instance 'acts :child (color-tile 1)))
+        (*acts* nil))
+    (call-with-damage-window
+     (clim3:wrap other) 40 30 1
+     (lambda (other-entry)
+       (clim3-framebuffer:update-entry other-entry)
+       (call-with-damage-window
+        (clim3:wrap page) 40 30 1
+        (lambda (entry)
+          (clim3-framebuffer:update-entry entry)
+          (dotimes (i count)
+            (setf *acts* (list :paint 0 (lambda () (clim3-ext:note-changed other))))
+            (setf (clim3:child page) (color-tile (+ 2 i)))
+            (clim3-framebuffer:update-entry entry))
+          (holds (zerop (areas-painted-again entry)))))))))

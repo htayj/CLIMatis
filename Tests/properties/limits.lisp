@@ -52,3 +52,208 @@
            (if (evenp i)
                (holds (zerop (getf work :texts-painted)) "~S" work)
                (holds (<= 1 (getf work :texts-painted) 2) "~S" work))))))))
+
+;;; One change in a window with many zones
+
+(defun crowd (count)
+  "COUNT small zones, each with a color inside."
+  (loop for i below count
+        collect (clim3:border 1 (clim3:wrap (clim3:brick 6 4 (color-tile i 6 4))))))
+
+(defparameter *crowd-places*
+  (list (list :vbox #'clim3:vbox)
+        (list :flow (lambda (zones) (clim3:flow zones :hspacing 1 :vspacing 1)))
+        (list :vtree (lambda (zones)
+                       (let ((tree (clim3:vtree)))
+                         (loop for zone in zones
+                               for i from 0
+                               do (clim3:insert-zone tree zone i))
+                         tree)))))
+
+(defun work-of-one-change (place count index change)
+  "What the update after one change does, and what the next one does."
+  (let* ((zones (crowd count))
+         (holder (clim3:child (elt zones (mod index count))))
+         (results '()))
+    (call-with-damage-window
+     (clim3:wrap (funcall (second (assoc place *crowd-places*)) zones)) 900 (* 10 count) 1
+     (lambda (entry)
+       (dotimes (i 3)
+         (clim3-framebuffer:update-entry entry))
+       (ecase change
+         (:child (setf (clim3:child holder) (clim3:brick 6 4 (color-tile 5 6 4))))
+         (:look (clim3-ext:note-changed holder)))
+       (push (work-of-an-update entry) results)
+       (push (work-of-an-update entry) results)))
+    (nreverse results)))
+
+(defproperty limits.one-change-costs-the-same-among-many
+    ((place (apply #'gen-member (mapcar #'first *crowd-places*)))
+     (index (gen-natural))
+     (change (gen-member :child :look)))
+    (:suite :clim3.properties.limits :cost :heavy)
+  (destructuring-bind ((few few-after) (many many-after))
+      (loop for count in '(20 400)
+            collect (work-of-one-change place count index change))
+    (loop for name in '(:nodes-built :nodes-compared)
+          do (holds (<= (getf many name) (+ 12 (getf few name)))
+                    "~S ~S ~S" name few many))
+    ;; The next update asks nobody whom it knows.
+    (loop for after in (list few-after many-after)
+          for work in (list few many)
+          do (holds (<= (getf after :zones-examined) (getf work :nodes-built))
+                    "~S ~S" work after)
+             (holds (zerop (getf after :layouts)) "~S" after))))
+
+;;; One change in a long list, of which twenty rows are in view
+
+(defun long-list (count)
+  "Return a scroller in the middle of a list of COUNT rows, the list, and the row at the
+top of the view."
+  (let ((tree (clim3:vtree))
+        (top (floor count 2))
+        (first-row nil))
+    (dotimes (i count)
+      (let ((row (color-tile i 40 10)))
+        (when (= i top)
+          (setf first-row row))
+        (clim3:insert-zone tree row i)))
+    (let ((scroller (clim3:vscroll tree)))
+      (values scroller tree first-row top))))
+
+(defparameter *list-changes*
+  (list (list :row-in-view
+              (lambda (scroller tree row top)
+                (declare (ignore scroller tree top))
+                (setf (clim3:children row) (clim3:opaque clim3:+black+))))
+        (list :row-out-of-view
+              (lambda (scroller tree row top)
+                (declare (ignore scroller row top))
+                (setf (clim3:children (clim3:find-zone tree 0))
+                      (clim3:opaque clim3:+black+))))
+        (list :scroll
+              (lambda (scroller tree row top)
+                (declare (ignore tree row))
+                (clim3:scroll-to scroller 0 (* 10 (1+ top)))))
+        (list :append
+              (lambda (scroller tree row top)
+                (declare (ignore scroller row top))
+                (clim3:insert-zone tree (color-tile 1 40 10) (clim3:zone-count tree))))
+        (list :insert-in-view
+              (lambda (scroller tree row top)
+                (declare (ignore scroller row))
+                (clim3:insert-zone tree (color-tile 1 40 10) (+ top 3))))
+        (list :delete-in-view
+              (lambda (scroller tree row top)
+                (declare (ignore scroller row))
+                (clim3:delete-zone tree (+ top 3))))))
+
+(defun work-in-a-long-list (count change)
+  (multiple-value-bind (scroller tree row top) (long-list count)
+    (let ((work '()))
+      (call-with-damage-window
+       (clim3:wrap (clim3:brick 40 200 scroller)) 40 200 1
+       (lambda (entry)
+         (clim3-framebuffer:update-entry entry)
+         (clim3:scroll-to scroller 0 (* 10 top))
+         (dotimes (i 2)
+           (clim3-framebuffer:update-entry entry))
+         (funcall (second (assoc change *list-changes*)) scroller tree row top)
+         (setf work (work-of-an-update entry))))
+      work)))
+
+;;; The tree has a few more levels when there are more rows, and each has a node.
+(defproperty limits.one-change-costs-the-same-in-a-long-list
+    ((change (apply #'gen-member (mapcar #'first *list-changes*))))
+    (:suite :clim3.properties.limits :cost :heavy)
+  (let ((few (work-in-a-long-list 100 change))
+        (many (work-in-a-long-list 10000 change)))
+    (loop for name in '(:nodes-built :nodes-compared :zones-examined :zones-painted)
+          do (holds (<= (getf many name) (+ 30 (getf few name)))
+                    "~S ~S ~S" name few many))))
+
+;;; Nothing is painted twice in ordinary windows
+
+(defun areas-painted-again (entry)
+  (clim3-port:counters-areas-painted-again
+   (clim3-port:work-counters (clim3-framebuffer:port entry))))
+
+(defun ordinary-text (string)
+  (clim3-text:text string (clim3:text-style :free :sans :roman 12) clim3:+black+))
+
+(defun ordinary-rows (count)
+  (loop for i below count
+        collect (clim3:left (ordinary-text (format nil "Row ~D" i)))))
+
+(defun ordinary-case (name)
+  "Return a zone, and a function that is called with a window and a number."
+  (flet ((pointer (entry i)
+           (clim3-framebuffer:handle-pointer-position entry (mod (* 37 i) 190)
+                                                      (mod (* 23 i) 140)))
+         (scroller (rows)
+           (let ((scroll (clim3:vscroll rows)))
+             (values (clim3:hbox* scroll (clim3-gadgets:vscrollbar scroll)) scroll))))
+    (ecase name
+      (:cell (let ((cells (crowd 60)))
+               (values (clim3:flow cells)
+                       (lambda (entry i)
+                         (declare (ignore entry))
+                         (setf (clim3:child (clim3:child (elt cells (mod i 60))))
+                               (clim3:brick 6 4 (color-tile (1+ i) 6 4)))))))
+      (:scroll (multiple-value-bind (zone scroll) (scroller (clim3:vbox (ordinary-rows 200)))
+                 (values zone
+                         (lambda (entry i)
+                           (when (oddp i) (pointer entry i))
+                           (clim3:scroll-by-units scroll :vertical :line
+                                                  (if (< (mod i 20) 12) 1 -1))))))
+      (:chat (let ((rows (clim3:vbox (ordinary-rows 30))))
+               (multiple-value-bind (zone scroll) (scroller rows)
+                 (values zone
+                         (lambda (entry i)
+                           (declare (ignore entry i))
+                           (setf (clim3:children rows)
+                                 (append (clim3:children rows) (ordinary-rows 1)))
+                           (clim3:scroll-to scroll 0 100000))))))
+      (:typing (let ((field (clim3-gadgets:text-field)))
+                 (values (clim3:vbox* field (clim3-gadgets:text-field))
+                         (lambda (entry i)
+                           (when (zerop i)
+                             (clim3-framebuffer:handle-pointer-position entry 5 5)
+                             (clim3-framebuffer:handle-button-press entry 1 0)
+                             (clim3-framebuffer:handle-button-release entry 1 0))
+                           (type-keystroke entry (list (code-char (+ 97 (mod i 26)))))))))
+      (:slider (let ((slider (clim3-gadgets:slider :min 0 :max 100 :value 0)))
+                 (values (clim3-gadgets:labelled slider "A label" :side :left)
+                         (lambda (entry i)
+                           (when (zerop i)
+                             (clim3-framebuffer:handle-pointer-position entry 80 8)
+                             (clim3-framebuffer:handle-button-press entry 1 0))
+                           (clim3-framebuffer:handle-pointer-position
+                            entry (+ 60 (mod (* 7 i) 80)) 8)))))
+      (:buttons (values (clim3:flow (loop repeat 30
+                                          collect (clim3-gadgets:button (ordinary-text "Button")
+                                                                        (constantly nil))))
+                        #'pointer)))))
+
+(defproperty limits.ordinary-windows-paint-nothing-again
+    ((name (gen-member :cell :scroll :chat :typing :slider :buttons))
+     (believed-p (gen-boolean)) (count (gen-integer-in 1 40)))
+    (:suite :clim3.properties.limits)
+  "A mark between the layout and the end of the painting makes an area be painted twice."
+  (let ((clim3-framebuffer::*marks-believed-p* believed-p))
+    (with-test-fonts ()
+      (multiple-value-bind (zone change) (ordinary-case name)
+        (call-with-damage-window
+         (clim3:wrap zone) 200 150 1
+         (lambda (entry)
+           (clim3-framebuffer:update-entry entry)
+           (let ((frame (copy-pixels entry))
+                 (different-p nil))
+             (dotimes (i count)
+               (funcall change entry i)
+               (clim3-framebuffer:update-entry entry)
+               (unless (equalp frame (copy-pixels entry))
+                 (setf different-p t)))
+             ;; The case is about something that can be seen.
+             (holds (or (< count 20) different-p)))
+           (holds (zerop (areas-painted-again entry)))))))))

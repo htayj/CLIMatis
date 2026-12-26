@@ -41,7 +41,7 @@
    ;; different threads do not have to wait for each other.
    (%font-metrics :initform (make-hash-table :test #'eq)
 		  :reader known-font-metrics)
-   (%work-counters :initform (make-counters) :reader work-counters)))
+   (%work-counters :initform (make-counters) :accessor work-counters)))
 
 ;;; Return the place where PORT has the edge of an area that is at POSITION
 ;;; when it is not rounded.  The edges are rounded and not the sizes.  Areas

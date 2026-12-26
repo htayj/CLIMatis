@@ -35,11 +35,16 @@
   (when (uiop:getenvp "CLIM3_CHECK_CHANGES")
     (setf (symbol-value (uiop:find-symbol* "*CHECK-NOTED-CHANGES-P*" "CLIM3-EXT")) t)))
 
+(defun disbelieve-marks-if-wanted ()
+  (when (uiop:getenvp "CLIM3_DISBELIEVE_MARKS")
+    (setf (symbol-value (uiop:find-symbol* "*MARKS-BELIEVED-P*" "CLIM3-FRAMEBUFFER")) nil)))
+
 (defun run ()
   (let ((*standard-output* (make-broadcast-stream))
         (*error-output* (make-broadcast-stream)))
     (asdf:load-system "clim3-properties"))
   (check-changes-if-wanted)
+  (disbelieve-marks-if-wanted)
   (uiop:symbol-call "CLIM3-PROPERTIES" "MAIN"))
 
 (let ((passed (if (equal (uiop:getenv "CLIM3_PROPERTY_STAGE") "build")

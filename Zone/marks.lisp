@@ -33,7 +33,12 @@
       (setf (previous-listed zone) nil)
       (setf (marked-p zone +listed+) nil))))
 
+;;; How many times MARK has been called.
+(declaim (type fixnum *marks-set*))
+(defvar *marks-set* 0)
+
 (defun mark (zone marks)
+  (incf *marks-set*)
   (setf (marks zone) (logior (the fixnum (marks zone)) marks))
   (loop for child = zone then parent
 	for parent = (clim3-ext:parent child)
@@ -84,6 +89,22 @@
 	     (setf (marked-p child +listed+) nil)
 	     (forget-listed-children child))))
 
+(defun listed-children (zone)
+  (loop for child = (first-listed zone) then (next-listed child)
+	until (null child)
+	collect child))
+
+;;; Make the list of ZONE empty, but not those of the zones in it, and return
+;;; what it contained.  Whoever calls this must go on with these zones.
+(defun take-listed-children (zone)
+  (loop for child = (shiftf (first-listed zone) nil) then next
+	until (null child)
+	for next = (next-listed child)
+	do (setf (next-listed child) nil)
+	   (setf (previous-listed child) nil)
+	   (setf (marked-p child +listed+) nil)
+	collect child))
+
 ;;; Have the display show ZONE as it is now, even if its appearance is the
 ;;; same as before.  See the function DECLARE-CHANGES-NOTED for when this is
 ;;; necessary.
@@ -114,6 +135,40 @@
 ;;; that a list never contains more than the children that there are, even
 ;;; if the parent is never displayed.
 
+;;; How many times a zone in a window has left its parent while a port was
+;;; making something out of the zones.  So the port can find out whether they
+;;; have stayed where they were.
+(declaim (type fixnum *moves*))
+(defvar *moves* 0)
+
+;;; True while a port does that.
+(defvar *moves-count-p* nil)
+
+(defun in-window-p (zone)
+  (loop for ancestor = (clim3-ext:parent zone) then (clim3-ext:parent ancestor)
+	while (clim3:zone-p ancestor)
+	finally (return (not (null ancestor)))))
+
+(defun note-move (zone)
+  (when (and *moves-count-p* (in-window-p zone))
+    (incf *moves*)))
+
+;;; This is for every zone, because one without marks can contain others that
+;;; have a node.
+(defmethod (setf clim3-ext:parent) :before (new-parent (zone clim3:zone))
+  (declare (ignore new-parent))
+  (note-move zone))
+
+;;; A port must find out again whether it hears of all changes below PARENT.
+;;; Nothing that is visible has to be different, so a mark is not enough.
+(defun note-child-without-marks (parent)
+  (when (has-marks-p parent)
+    (clim3-ext:note-changed parent)))
+
+(defmethod (setf clim3-ext:parent) :after (new-parent (zone clim3:zone))
+  (unless (has-marks-p zone)
+    (note-child-without-marks new-parent)))
+
 (defun leave-parent (zone)
   (unlink-from-parent zone)
   (mark-parent zone +new-zone+))
@@ -132,6 +187,7 @@
 ;;; Detach ZONE without telling anybody.  It is about to get another parent
 ;;; in the same window.
 (defun forget-parent (zone)
+  (note-move zone)
   (leave-parent zone)
   (setf (slot-value zone '%parent) nil))
 
@@ -188,16 +244,22 @@
   (declare (ignore new-depth))
   (mark-parent zone +look-changed+))
 
+;;; How many times a sprawl has been set.
+(declaim (type fixnum *sprawls-set*))
+(defvar *sprawls-set* 0)
+
 ;;; The look of a zone can depend on what its sprawls were computed from.
 (defmethod (setf clim3:hsprawl) :after
     (new-hsprawl (zone clim3:standard-zone))
   (declare (ignore new-hsprawl))
+  (incf *sprawls-set*)
   (mark zone +new-zone+)
   (mark-parent zone +layout-needed+))
 
 (defmethod (setf clim3:vsprawl) :after
     (new-vsprawl (zone clim3:standard-zone))
   (declare (ignore new-vsprawl))
+  (incf *sprawls-set*)
   (mark zone +new-zone+)
   (mark-parent zone +layout-needed+))
 
@@ -208,15 +270,34 @@
 (defmethod reinitialize-instance :after ((zone clim3-ext:update-mixin) &key)
   (clim3-ext:note-changed zone))
 
-;;; The new class can be one without marks.
+;;; ZONE has had no list until now.
+(defun list-changed-children (zone)
+  (clim3-ext:map-over-children
+   (lambda (child)
+     (when (changed-p child)
+       (mark child 0)))
+   zone))
+
+;;; The new class can be one without marks, and then ZONE can not have a list.
+;;; Those of the zones in it stay in any case, because a port finds what has
+;;; changed below them only by means of these lists.
 (defmethod change-class :before
     ((zone clim3-ext:update-mixin) new-class &key)
-  (declare (ignore new-class))
+  (note-move zone)
   (leave-parent zone)
-  (forget-listed-children zone))
+  (unless (subtypep new-class 'clim3-ext:update-mixin)
+    (note-child-without-marks (clim3-ext:parent zone))
+    (take-listed-children zone)))
+
+;;; A zone that had marks before it had a class without them can still be
+;;; displayed with the revision that it had then, so it must not count from the
+;;; same number again.
+(defvar *first-revision* 0)
 
 (defmethod update-instance-for-different-class :after
     (previous (current clim3-ext:update-mixin) &key)
-  (declare (ignore previous))
+  (unless (typep previous 'clim3-ext:update-mixin)
+    (setf (revision current) (incf *first-revision* (ash 1 32)))
+    (list-changed-children current))
   (clim3-ext:note-changed current)
   (mark-parent current +new-zone+))

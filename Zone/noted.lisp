@@ -303,10 +303,15 @@
 ;;; nothing has been marked, and an error is signaled if something is
 ;;; different.  This is for testing a class that has been declared by
 ;;; means of DECLARE-CHANGES-NOTED, and it takes a lot of time.
+;;;
+;;; Two things are not found.  A zone with an unknown look is painted each
+;;; time, so a change inside it that would have painted nothing goes
+;;; unnoticed.  And an update after which zones are still marked, because
+;;; something is changed again in each round, is not compared at all.
 (defvar clim3-ext:*check-noted-changes-p* nil)
 
-;;; ASPECT is one of :PLACE, :SIZE, :SCALE, :APPEARANCE, :CHILDREN, and
-;;; :PARENT.
+;;; ASPECT is one of :PLACE, :SIZE, :SCALE, :APPEARANCE, :KIND, :CHILDREN,
+;;; and :PARENT.
 (define-condition clim3-ext:change-not-noted (error)
   ((%zone :initarg :zone :reader clim3-ext:change-not-noted-zone)
    (%aspect :initarg :aspect :reader clim3-ext:change-not-noted-aspect))

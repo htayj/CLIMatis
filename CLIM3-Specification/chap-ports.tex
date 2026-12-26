@@ -1213,7 +1213,7 @@ Call \code{thunk} with no arguments and return a property list of the
 increments recorded on \code{port} during the call, with the keys
 \code{:layouts}, \code{:nodes-built}, \code{:nodes-compared},
 \code{:zones-painted}, \code{:texts-painted}, \code{:masks-painted},
-and \code{:pixels-filled}.
+\code{:pixels-filled}, and \code{:areas-painted-again}.
 
 \Defmacro {clim3-port:count-work} {accessor \optional (amount 1)}
 
@@ -1234,12 +1234,17 @@ Add \code{amount} to the counter named by \code{accessor} on
 
 \Defun {clim3-port:counters-pixels-filled} {counters}
 
+\Defun {clim3-port:counters-areas-painted-again} {counters}
+
 Accessors for the fields of a counter structure: calls to
 \code{clim3-ext:impose-child-layouts} during window layout; skeleton
 nodes constructed and pairs compared; damaged zones painted; calls to
 \code{clim3-ext:paint-text} (whether or not the text was visible);
-pixel masks painted; and rectangle pixels filled (excluding masks,
-images, and paths).
+pixel masks painted; rectangle pixels filled (excluding masks,
+images, and paths); and areas that were painted a second time because
+some zone had changed after the layout of the window and before the end
+of the painting.  The last one is zero unless a zone is modified by its
+own appearance or painting, or by that of another zone.
 
 \subsection{Font metrics}
 

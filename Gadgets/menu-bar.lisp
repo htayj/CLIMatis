@@ -48,6 +48,7 @@
   ((%command-table :initarg :command-table :reader command-table)
    (%orientation :initarg :orientation :reader orientation)
    (%headings :initform '() :accessor headings)
+   (%distant-parts :initform '() :accessor distant-parts)
    ;; The heading with the menu that is open, or NIL.
    (%open-heading :initform nil :accessor open-heading)
    ;; The heading that the next key is for.
@@ -125,13 +126,14 @@
 				(append (mapcar #'clim3:hsnug zones)
 					(list (clim3:sponge)))))
 		  (clim3:vbox (mapcar #'clim3:vsnug zones))))
-	 (frame (framed box :thickness 0 :background (background-color *theme*))))
+	 (frame (framed box :thickness 0 :background (background-color *theme*)))
+	 (cover (make-instance 'cover :gadget bar)))
     (setf (headings bar)
 	  (remove-if-not (lambda (zone) (typep zone 'menu-heading)) zones))
     (setf (marked-heading bar) (first (headings bar)))
     (setf (clim3:children frame)
-	  (append (clim3:children frame)
-		  (list (make-instance 'cover :gadget bar))))
+	  (append (clim3:children frame) (list cover)))
+    (setf (distant-parts bar) (list cover))
     (setf (clim3:child bar) frame)))
 
 (defun menu-bar (command-table &key (enabled-p t))

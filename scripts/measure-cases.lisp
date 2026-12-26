@@ -263,6 +263,59 @@
 	(clim3:scroll-by-units scroll :vertical :line
 			       (if (< (mod i 40) 20) 1 -1))))))
 
+;;; What is scrolled in the cases that scroll all the time.  Each function
+;;; returns a zone and the scroll zone in it.
+
+(defun find-scroll-zone (zone)
+  (when (typep zone 'clim3-ext:scroll-mixin)
+    (return-from find-scroll-zone zone))
+  (clim3-ext:map-over-children
+   (lambda (child)
+     (let ((scroll (find-scroll-zone child)))
+       (unless (null scroll)
+	 (return-from find-scroll-zone scroll))))
+   zone)
+  nil)
+
+(defun chat-with-many-messages ()
+  (let ((demo (make-instance 'clim3-demo-chat:chat)))
+    (loop repeat 500
+	  do (clim3-demo-chat::add-message demo))
+    (let ((zone (on-white (clim3-demo::make-zone demo))))
+      (values zone (find-scroll-zone zone)))))
+
+(defun tree-with-100000-rows ()
+  (in-scroller (make-vtree 100000)))
+
+(defun flow-with-500-buttons-in-view ()
+  (in-scroller (flow-of (loop for button in (buttons 3000)
+			      collect (clim3:brick 180 64 button)))))
+
+(defun scroll-back-and-forth (scroll i)
+  (clim3:scroll-by-units scroll :vertical :line
+			 (if (< (mod i 100) 50) 1 -1)))
+
+(defun scrolling (contents)
+  (lambda (show entry width height)
+    (declare (ignore entry width height))
+    (multiple-value-bind (zone scroll) (funcall contents)
+      (funcall show zone)
+      (clim3:scroll-to scroll 0 2000)
+      (lambda (i)
+	(scroll-back-and-forth scroll i)))))
+
+;;; Each step moves another button below the pointer.
+(defun scrolling-below-the-pointer (contents)
+  (let ((function (scrolling contents)))
+    (lambda (show entry width height)
+      (prog1 (funcall function show entry width height)
+	(clim3-framebuffer:update-entry entry)
+	(put-pointer-in-the-middle entry width height)))))
+
+(defun put-pointer-in-the-middle (entry width height)
+  (clim3-framebuffer:handle-pointer-position
+   entry (floor width 2) (floor height 2)))
+
 (defun pointer-over-rows (rows)
   (lambda (show entry width height)
     (declare (ignore width))
@@ -345,6 +398,61 @@
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
+;;; Many children of one zone, of which one or all are different.
+
+(defun small-tile (i)
+  (clim3:brick 24 14 (clim3:opaque (clim3:make-color (/ (mod i 7) 7) 1/2 1/4))))
+
+(defun change-small-cell (cell i)
+  (setf (clim3:child cell) (small-tile i)))
+
+(defun small-cells (class count first)
+  (loop for i from first below (+ first count)
+	collect (make-instance class :child (small-tile i))))
+
+(defun one-child-changes (count)
+  (lambda (show entry width height)
+    (declare (ignore entry width height))
+    (let ((cells (small-cells 'cell count 0)))
+      (funcall show (on-white (flow-of cells)))
+      (lambda (i)
+	(change-small-cell (elt cells (floor count 3)) i)))))
+
+(defun all-children-change (count)
+  (lambda (show entry width height)
+    (declare (ignore entry width height))
+    (let ((cells (small-cells 'clim3:wrap count 0)))
+      (funcall show (on-white (flow-of cells)))
+      (lambda (i)
+	(loop for cell in cells
+	      for n from i
+	      do (change-small-cell cell n))))))
+
+(defun all-children-are-replaced (count)
+  (lambda (show entry width height)
+    (declare (ignore entry width height))
+    (let ((flow (flow-of (small-cells 'clim3:wrap count 0)))
+	  (cells '()))
+      (funcall show (on-white flow))
+      (values (lambda (i)
+		(declare (ignore i))
+		(setf (clim3:children flow) cells))
+	      (lambda (i)
+		(setf cells (small-cells 'clim3:wrap count (1+ i))))))))
+
+(defun all-children-are-reversed (count)
+  (lambda (show entry width height)
+    (declare (ignore entry width height))
+    (let* ((cells (small-cells 'clim3:wrap count 0))
+	   (flow (flow-of cells)))
+      (funcall show (on-white flow))
+      (lambda (i)
+	(declare (ignore i))
+	(setf cells (reverse cells)
+	      (clim3:children flow) cells)))))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
 ;;; The list of cases.  An element is a name and either a function or a list
 ;;; that is a call of a function that returns one.
 
@@ -363,6 +471,11 @@
 		      (nothing-changes-in ,class))
 	    collect `(,(format nil "one-changes-2000-~a" name)
 		      (one-changes-among ,class)))
+    ,@(loop for case in '(one-child-changes all-children-change
+			  all-children-are-replaced all-children-are-reversed)
+	    append (loop for count in '(2000 8000)
+			 collect (list (format nil "~(~a~)-~d" case count)
+				       (list case count))))
     ("20000-buttons-in-a-scroller" buttons-in-a-scroller)
     ,@(loop for (kind maker counts) in '(("vtree" make-vtree (1000 100000))
 					 ("vbox" make-vbox (1000 10000 100000)))
@@ -376,6 +489,11 @@
 		  (loop for count in counts
 			collect (list (format nil "~a-~d-~a" kind count what)
 				      (list case (list maker count))))))
+    ("scrolling-a-chat" (scrolling chat-with-many-messages))
+    ("scrolling-100000-rows" (scrolling tree-with-100000-rows))
+    ("scrolling-500-buttons" (scrolling flow-with-500-buttons-in-view))
+    ("scrolling-500-buttons-below-the-pointer"
+     (scrolling-below-the-pointer flow-with-500-buttons-in-view))
     ("resizing-buttons" buttons-in-a-resized-window)
     ("resizing-a-page" page-in-a-resized-window)
     ("typing-in-10000-lines" typing-in-a-long-text)

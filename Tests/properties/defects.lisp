@@ -2046,6 +2046,252 @@
   (lambda (zone)
     (values t (nth-value 1 (call-original zone)))))
 
+;;; What can go wrong when nodes are kept
+
+(define-planted-defect marks.a-kept-node-can-be-elsewhere
+    (:suite :clim3.properties.marks :function clim3-framebuffer::same-as-current-place-p)
+  (lambda (place)
+    (not (null place))))
+
+(define-planted-defect marks.lists-are-forgotten-during-the-walk
+    (:suite :clim3.properties.marks :function clim3-framebuffer::forget-remaining-lists)
+  (lambda (listed-children)
+    (mapc #'clim3-zone::forget-listed-children listed-children)))
+
+(define-planted-defect marks.remaining-lists-are-kept
+    (:suite :clim3.properties.marks :function clim3-framebuffer::forget-remaining-lists)
+  (constantly nil))
+
+(define-planted-defect marks.kept-nodes-are-not-examined
+    (:suite :clim3.properties.marks :function clim3-framebuffer::examine-kept-node)
+  (constantly nil))
+
+(define-planted-defect marks.unknown-looks-are-not-reached
+    (:suite :clim3.properties.marks :function clim3-framebuffer::leads-to-asking-p)
+  (lambda (skeleton)
+    (or (clim3-framebuffer::skeleton-asked-p skeleton)
+        (not (null (clim3-framebuffer::skeleton-asked-children skeleton))))))
+
+(define-planted-defect marks.other-visible-children-are-not-noticed
+    (:suite :clim3.properties.marks :function clim3-framebuffer::find-children-to-enter)
+  (lambda (&rest arguments)
+    (values (apply #'call-original arguments))))
+
+(define-planted-defect marks.a-node-in-a-unit-is-replaced
+    (:suite :clim3.properties.marks :function clim3-framebuffer::replace-children)
+  (lambda (skeleton pairs)
+    (let ((clim3-framebuffer::*below-unit-p* nil))
+      (call-original skeleton pairs))))
+
+(define-planted-defect marks.dropped-zones-keep-their-nodes
+    (:suite :clim3.properties.marks :function clim3-framebuffer::drop-node)
+  (constantly nil))
+
+(define-planted-defect marks.many-marked-children-are-not-looked-at
+    (:suite :clim3.properties.marks :function clim3-framebuffer::keep-node)
+  (lambda (skeleton zone listed-children &rest arguments)
+    (if (clim3-framebuffer::too-many-to-enter-p listed-children)
+        skeleton
+        (apply #'call-original skeleton zone listed-children arguments))))
+
+(define-planted-defect marks.nothing-is-alive
+    (:suite :clim3.properties.marks :function clim3-framebuffer::alive-p)
+  (constantly nil))
+
+(define-planted-defect marks.a-node-is-alive-without-its-parent
+    (:suite :clim3.properties.marks :function clim3-framebuffer::alive-p)
+  (lambda (skeleton)
+    (eq (clim3-zone::node (clim3-framebuffer::skeleton-zone skeleton)) skeleton)))
+
+(define-planted-defect marks.nodes-do-not-know-their-new-parent
+    (:suite :clim3.properties.marks :function clim3-framebuffer::adopt-children)
+  #'identity)
+
+(define-planted-defect marks.children-are-dropped-before-their-parent
+    (:suite :clim3.properties.marks :function clim3-framebuffer::drop-node)
+  (lambda (skeleton)
+    (unless (or (clim3-framebuffer::alive-p skeleton)
+                (clim3-framebuffer::replaced-p skeleton))
+      (mapc #'clim3-framebuffer::drop-node
+            (clim3-framebuffer::skeleton-children skeleton))
+      (let ((zone (clim3-framebuffer::skeleton-zone skeleton)))
+        (when (eq (clim3-zone::node zone) skeleton)
+          (setf (clim3-zone::node zone) nil))))))
+
+(define-planted-defect marks.a-disturbed-update-counts
+    (:suite :clim3.properties.marks :function clim3-framebuffer::undisturbed-p)
+  (constantly t))
+
+(define-planted-defect marks.the-check-forgets-the-order-of-children
+    (:suite :clim3.properties.marks :function clim3-framebuffer::same-children-now-p)
+  (constantly t))
+
+(define-planted-defect marks.scrolling-is-not-noticed
+    (:suite :clim3.properties.marks :function clim3-framebuffer::everything-changes-p)
+  (constantly nil))
+
+(define-planted-defect marks.one-large-update-is-enough
+    (:suite :clim3.properties.marks :function clim3-framebuffer::everything-changes-p)
+  (lambda (entry)
+    (>= (clim3-framebuffer::complete-update-count entry) 1)))
+
+(define-planted-defect marks.new-zones-do-not-count
+    (:suite :clim3.properties.marks :function clim3-framebuffer::note-round)
+  (lambda (entry old new)
+    (let ((clim3-framebuffer::*round*
+            (and clim3-framebuffer::*round*
+                 (copy-structure clim3-framebuffer::*round*))))
+      (when clim3-framebuffer::*round*
+        (setf (clim3-framebuffer::round-new-nodes clim3-framebuffer::*round*) '()))
+      (call-original entry old new))))
+
+(define-planted-defect marks.the-last-round-of-an-update-counts
+    (:suite :clim3.properties.marks :function clim3-framebuffer::note-round)
+  (lambda (entry old new)
+    (declare (ignore old))
+    (let ((count (if (null clim3-framebuffer::*round*)
+                     0
+                     (+ (length (clim3-framebuffer::round-replacements
+                                 clim3-framebuffer::*round*))
+                        (length (clim3-framebuffer::round-new-nodes
+                                 clim3-framebuffer::*round*))))))
+      (setf (clim3-framebuffer::largest-damage-size entry)
+            (clim3-framebuffer::damage-size entry))
+      (setf (clim3-framebuffer::most-nodes-made-p entry)
+            (and (> count clim3-framebuffer::*many-nodes*)
+                 (> (* 2 count) (clim3-framebuffer::count-nodes new)))))))
+
+(define-planted-defect marks.another-class-loses-the-lists
+    (:suite :clim3.properties.marks
+     :method (change-class :before (clim3-ext:update-mixin t)))
+  (lambda (zone new-class &key &allow-other-keys)
+    (declare (ignore new-class))
+    (clim3-zone::leave-parent zone)
+    (clim3-zone::forget-listed-children zone)))
+
+(define-planted-defect marks.revisions-begin-again
+    (:suite :clim3.properties.marks
+     :method (update-instance-for-different-class :after (t clim3-ext:update-mixin)))
+  (lambda (previous current &key &allow-other-keys)
+    (unless (typep previous 'clim3-ext:update-mixin)
+      (clim3-zone::list-changed-children current))
+    (clim3-ext:note-changed current)
+    (clim3-zone::mark-parent current clim3-zone::+new-zone+)))
+
+(define-planted-defect marks.a-class-with-marks-does-not-look-for-them
+    (:suite :clim3.properties.marks :function clim3-zone::list-changed-children)
+  (constantly nil))
+
+(define-planted-defect marks.a-given-up-node-leads-to-its-parent
+    (:suite :clim3.properties.marks :function clim3-framebuffer::finish-round)
+  (lambda (round)
+    (let ((parents (loop for (old . new) in (clim3-framebuffer::round-replacements round)
+                         collect (cons old new))))
+      (call-original round)
+      (loop for (old . new) in parents
+            do (setf (clim3-framebuffer::skeleton-parent old) new)))))
+
+(define-planted-defect marks.new-children-are-not-given-up
+    (:suite :clim3.properties.marks :function clim3-framebuffer::give-up-round)
+  (lambda (round skeleton)
+    (setf (clim3-framebuffer::round-new-nodes round) '())
+    (call-original round skeleton)))
+
+(define-planted-defect marks.an-update-inherits-the-state-of-its-caller
+    (:suite :clim3.properties.marks :function clim3-framebuffer:update-entry)
+  (lambda (entry &key force)
+    (unwind-protect (clim3-framebuffer::update-connected-entry entry force)
+      (unless (clim3-framebuffer::connected-p entry)
+        (clim3-framebuffer::let-go-of-window entry)))))
+
+(define-planted-defect marks.a-round-goes-on-with-nodes-that-are-gone
+    (:suite :clim3.properties.marks :function clim3-framebuffer::abandon-round)
+  (constantly nil))
+
+(define-planted-defect marks.a-check-is-never-disturbed
+    (:suite :clim3.properties.marks :function clim3-framebuffer::check-disturbed-p)
+  (constantly nil))
+
+(define-planted-defect marks.moves-of-zones-without-a-node-do-not-count
+    (:suite :clim3.properties.marks :function clim3-zone::in-window-p)
+  (lambda (zone)
+    (not (null (clim3-zone::node zone)))))
+
+(define-planted-defect marks.moves-of-zones-without-marks-do-not-count
+    (:suite :clim3.properties.marks :function clim3-zone::note-move)
+  (lambda (zone)
+    (when (and clim3-zone::*moves-count-p*
+               (clim3-zone::has-marks-p zone)
+               (clim3-zone::in-window-p zone))
+      (incf clim3-zone::*moves*))))
+
+(define-planted-defect marks.a-mark-in-any-window-counts
+    (:suite :clim3.properties.marks :function clim3-framebuffer::changed-since-layout-p)
+  (lambda (zone)
+    (declare (ignore zone))
+    (/= clim3-framebuffer::*marks-before* clim3-framebuffer::*marks-set*)))
+
+(define-planted-defect marks.nothing-that-was-painted-is-doubtful
+    (:suite :clim3.properties.marks :function clim3-framebuffer::doubtful-areas)
+  (constantly '()))
+
+(define-planted-defect marks.a-child-without-marks-is-not-noted
+    (:suite :clim3.properties.marks :function clim3-zone::note-child-without-marks)
+  (constantly nil))
+
+(define-planted-defect marks.moves-during-a-round-are-not-noticed
+    (:suite :clim3.properties.marks :function clim3-framebuffer::moved-p)
+  (constantly nil))
+
+(define-planted-defect marks.other-windows-do-not-hear-of-a-disturbance
+    (:suite :clim3.properties.marks :function clim3-framebuffer::undisturbed-p)
+  (lambda (entry)
+    (prog1 (call-original entry)
+      (setf clim3-framebuffer::*moves-before* nil))))
+
+(define-planted-defect marks.an-interruption-that-was-caught-is-not-noticed
+    (:suite :clim3.properties.marks :function clim3-framebuffer::undisturbed-p)
+  (lambda (entry)
+    (unless (null clim3-framebuffer::*round*)
+      (setf (clim3-framebuffer::round-depth clim3-framebuffer::*round*) 0))
+    (call-original entry)))
+
+(define-planted-defect marks.a-parent-without-marks-keeps-its-nodes
+    (:suite :clim3.properties.marks :function clim3-framebuffer::alive-p)
+  (lambda (skeleton)
+    (let ((parent (clim3-framebuffer::skeleton-parent skeleton)))
+      (if (or (null parent)
+              (clim3-zone::has-marks-p (clim3-framebuffer::skeleton-zone parent)))
+          (call-original skeleton)
+          t))))
+
+(define-planted-defect marks.asked-children-are-not-checked
+    (:suite :clim3.properties.marks :function clim3-framebuffer::check-asked-children)
+  (constantly nil))
+
+(define-planted-defect marks.replaced-nodes-are-not-given-up
+    (:suite :clim3.properties.marks :function clim3-framebuffer::give-up-round)
+  (lambda (round skeleton)
+    (declare (ignore round))
+    (clim3-framebuffer::take-nodes skeleton)))
+
+(define-planted-defect marks.nodes-stay-when-zones-disappear
+    (:suite :clim3.properties.marks :function clim3-framebuffer::take-nodes)
+  (constantly nil))
+
+(define-planted-defect marks.new-nodes-are-taken-as-well
+    (:suite :clim3.properties.marks :function clim3-framebuffer::take-nodes)
+  (lambda (skeleton)
+    (let ((zone (clim3-framebuffer::skeleton-zone skeleton)))
+      (when (clim3-zone::has-marks-p zone)
+        (setf (clim3-zone::node zone) nil)))
+    (mapc #'clim3-framebuffer::take-nodes
+          (clim3-framebuffer::skeleton-children skeleton))))
+
+(define-planted-defect marks.every-skeleton-has-the-same-life
+    (:suite :clim3.properties.marks :function clim3-framebuffer::make-life)
+  (constantly '(nil)))
+
 (define-planted-defect marks.only-the-parent-hears-of-a-change
     (:suite :clim3.properties.marks :function clim3-zone::mark)
   (lambda (zone marks)
@@ -2075,6 +2321,16 @@
     (call-original (lambda ()
                      (prog1 (funcall function)
                        (setf clim3-framebuffer::*late-zones* '()))))))
+
+(define-planted-defect marks.a-menu-bar-does-not-mark-its-cover
+    (:suite :clim3.properties.marks :function clim3-gadgets::map-over-parts)
+  (lambda (function gadget)
+    (when (typep gadget 'clim3-ext:compound-mixin)
+      (clim3-ext:map-over-children
+       (lambda (child)
+         (when (typep child 'clim3-gadgets::part)
+           (funcall function child)))
+       gadget))))
 
 (define-planted-defect color.setters-always-paint
     (:suite :clim3.properties.color :function clim3-zone::mark-changed)
@@ -2145,14 +2401,6 @@
 (define-planted-defect marks.nobody-looks-for-zones-to-ask
     (:suite :clim3.properties.marks :function clim3-framebuffer::zones-to-ask-known-p)
   (constantly t))
-
-(defvar *found-zones* (make-hash-table :test #'eq :weakness :key))
-
-(define-planted-defect marks.what-must-be-asked-is-found-once
-    (:suite :clim3.properties.marks :function clim3-framebuffer::find-zones-to-ask)
-  (lambda (skeleton)
-    (car (alexandria:ensure-gethash skeleton *found-zones*
-                                    (list (call-original skeleton))))))
 
 (define-planted-defect marks.trust-is-inherited
     (:suite :clim3.properties.marks :function clim3-zone::declared-zone-class-p)

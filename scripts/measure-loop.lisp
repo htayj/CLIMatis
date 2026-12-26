@@ -162,6 +162,118 @@
 		    append (list name (- count old)))))
   (print-counts))
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Input that comes at fixed times, whether the event loop is ready or not.
+;;; The latency of an input counts from the time at which it was due to the
+;;; first commit that shows it or a later one, so work after a commit counts
+;;; if it delays the next input.
+
+(defparameter *clock-count*
+  (parse-integer (or (uiop:getenv "CLIM3_CLOCK_INPUTS") "1000")))
+
+;;; In milliseconds.
+(defparameter *clock-intervals*
+  (mapcar #'parse-integer
+	  (uiop:split-string (or (uiop:getenv "CLIM3_CLOCK_INTERVALS") "100 33"))))
+
+;;; The number of the last input that the event loop has handled, that the
+;;; current update shows, and that the newest pixels show.
+(defvar *handled-input* -1)
+(defvar *painted-input* -1)
+(defvar *shown-input* -1)
+
+;;; Lists of a time and the number of the last input shown, newest first.
+(defvar *numbered-commits* '())
+
+;;; The number of the newest motion to each position.
+(defvar *motions* (make-hash-table :test #'equal :synchronized t))
+
+(defun motion-key (hpos vpos)
+  (list (round (float hpos 1f0)) (round (float vpos 1f0))))
+
+(defun watch-the-inputs ()
+  (sb-ext:without-package-locks
+    (sb-int:encapsulate 'clim3-framebuffer::dispatch-event 'number
+			(lambda (function port event)
+			  (when (eq (first event) :motion)
+			    (let ((number (gethash (motion-key (third event)
+							       (fourth event))
+						   *motions*)))
+			      (unless (null number)
+				(setf *handled-input* number))))
+			  (funcall function port event)))
+    (sb-int:encapsulate 'clim3-framebuffer::update-entry-once 'number
+			(lambda (function &rest arguments)
+			  (setf *painted-input* *handled-input*)
+			  (apply function arguments)))
+    (sb-int:encapsulate 'clim3-sdl::note-show 'number
+			(lambda (function &rest arguments)
+			  (setf *shown-input* *painted-input*)
+			  (apply function arguments)))
+    (sb-int:encapsulate 'clim3-sdl::hand-over 'number
+			(lambda (function output buffer)
+			  (let ((number *shown-input*))
+			    (multiple-value-prog1
+				(funcall function output buffer)
+			      (unless (null buffer)
+				(let ((time (microseconds)))
+				  (sb-thread:with-mutex (*lock*)
+				    (push (list time number)
+					  *numbered-commits*))))))))))
+
+(defun wait-until (time)
+  (loop for rest = (- time (microseconds))
+	while (plusp rest)
+	do (sleep (/ rest 1000000))))
+
+(defun clock-latencies (start interval count)
+  (let ((commits (reverse (sb-thread:with-mutex (*lock*) *numbered-commits*))))
+    (loop for i below count
+	  do (loop until (or (null commits) (>= (second (first commits)) i))
+		   do (pop commits))
+	  collect (if (null commits)
+		      nil
+		      (- (first (first commits)) start (* i interval))))))
+
+;;; Call INPUT with 0, 1, and so on, every INTERVAL microseconds.
+(defun measure-on-a-clock (title input interval)
+  (sleep 1)
+  (sb-ext:gc :full t)
+  (forget-counts)
+  (clrhash *motions*)
+  (setf *handled-input* -1 *painted-input* -1 *shown-input* -1)
+  (sb-thread:with-mutex (*lock*)
+    (setf *numbered-commits* '()))
+  (let ((start (+ (microseconds) 100000))
+	(collection-start (collection-time))
+	(bytes (sb-ext:get-bytes-consed)))
+    (dotimes (i *clock-count*)
+      (wait-until (+ start (* i interval)))
+      (funcall input i))
+    (sleep 2)
+    (let* ((latencies (clock-latencies start interval *clock-count*))
+	   (times (remove nil latencies)))
+      (format t "~&    CLOCK ~a every ~d ms: p50 ~,2f, p99 ~,2f, p99.9 ~,2f, worst ~,2f ms, ~
+		 ~d inputs, ~d not shown~%"
+	      title (round interval 1000)
+	      (milliseconds (median times))
+	      (milliseconds (quantile 99/100 times))
+	      (milliseconds (quantile 999/1000 times))
+	      (milliseconds (reduce #'max times))
+	      (length latencies) (count nil latencies))
+      (format t "        collections ~,1f ms, ~,2f MB for each input~%"
+	      (milliseconds (- (collection-time) collection-start))
+	      (/ (- (sb-ext:get-bytes-consed) bytes) 1048576 *clock-count*))
+      (print-counts *clock-count*)
+      (format t "        RAW ~a ~d~{ ~,1f~}~%" title (round interval 1000)
+	      (mapcar #'milliseconds times))
+      (finish-output))))
+
+(defun measure-on-clocks (title input)
+  (dolist (interval *clock-intervals*)
+    (measure-on-a-clock title input (* 1000 interval))))
+
 (defun position-in-window (zone)
   (let ((hpos (/ (clim3:width zone) 2))
 	(vpos (/ (clim3:height zone) 2)))
@@ -218,6 +330,83 @@
 	(measure-burst "drags" (lambda (i) (point :motion i)) 2000 1000)
 	(point :button-release 0)))))
 
+(defun move-numbered (root port i hpos vpos)
+  (setf (gethash (motion-key hpos vpos) *motions*) i)
+  (clim3-sdl::inject-event root port :motion :hpos hpos :vpos vpos))
+
+(defun motions-on-clocks (show port root entry width height)
+  (declare (ignore entry))
+  (let ((buttons (buttons-in-a-window width height)))
+    (funcall show (on-white (flow-of buttons)))
+    (watch-the-inputs)
+    (lambda ()
+      (measure-on-clocks
+       "motion"
+       (lambda (i)
+	 (multiple-value-bind (hpos vpos)
+	     (position-in-window (elt buttons (mod (* i 7) (length buttons))))
+	   (move-numbered root port i hpos vpos)))))))
+
+(defun drags-on-clocks (show port root entry width height)
+  (let ((slider (clim3-gadgets:slider :min 0 :max 1 :value 0)))
+    (funcall show (on-white
+		   (clim3:vbox (list (clim3:brick 1000 40 slider)
+				     (flow-of (buttons-in-a-window
+					       width (- height 80)))))))
+    (clim3-framebuffer:update-entry entry)
+    (watch-the-inputs)
+    (multiple-value-bind (hpos vpos) (position-in-window slider)
+      (lambda ()
+	(clim3-sdl::inject-event root port :motion :hpos (- hpos 490) :vpos vpos)
+	(clim3-sdl::inject-event root port :button-press
+				 :hpos (- hpos 490) :vpos vpos)
+	(measure-on-clocks
+	 "drag"
+	 (lambda (i)
+	   (move-numbered root port i
+			  (+ hpos -490 (* 8 (mod (1+ i) 100))) vpos)))
+	(clim3-sdl::inject-event root port :button-release
+				 :hpos hpos :vpos vpos)))))
+
+(defun changes-on-clocks (show port root entry width height)
+  (declare (ignore root entry width height))
+  (let* ((cells (cells 'cell))
+	 (brick (clim3:child (elt cells 700))))
+    (funcall show (on-white (flow-of cells)))
+    (watch-the-inputs)
+    (lambda ()
+      (measure-on-clocks
+       "change"
+       (lambda (i)
+	 (clim3:call-in-event-loop
+	  port
+	  (lambda ()
+	    (setf *handled-input* i)
+	    (setf (clim3:children brick)
+		  (clim3-text:text (format nil "~d" (mod i 10))
+				   *style* *ink*)))))))))
+
+;;; The wheel or a scrollbar moves the contents once in each frame.
+(defun scrolls-on-clocks (contents &key pointer-p)
+  (lambda (show port root entry width height)
+    (declare (ignore root))
+    (multiple-value-bind (zone scroll) (funcall contents)
+      (funcall show zone)
+      (clim3:scroll-to scroll 0 2000)
+      (when pointer-p
+	(clim3-framebuffer:update-entry entry)
+	(put-pointer-in-the-middle entry width height))
+      (watch-the-inputs)
+      (lambda ()
+	(measure-on-clocks
+	 "scroll"
+	 (lambda (i)
+	   (clim3:call-in-event-loop
+	    port
+	    (lambda ()
+	      (setf *handled-input* i)
+	      (scroll-back-and-forth scroll i)))))))))
+
 (defun loop-with-an-editor (show port root entry width height)
   (typing-in-a-long-text show entry width height)
   (lambda ()
@@ -233,7 +422,16 @@
     ("loop-40-buttons" ,(loop-with-buttons 40))
     ("loop-motions" ,(loop-with-buttons nil :motions-only-p t))
     ("loop-slider" loop-with-a-slider)
-    ("loop-editor" loop-with-an-editor)))
+    ("loop-editor" loop-with-an-editor)
+    ("clock-motion" motions-on-clocks)
+    ("clock-drag" drags-on-clocks)
+    ("clock-change" changes-on-clocks)
+    ("clock-scroll-chat" ,(scrolls-on-clocks 'chat-with-many-messages))
+    ("clock-scroll-rows" ,(scrolls-on-clocks 'tree-with-100000-rows))
+    ("clock-scroll-buttons"
+     ,(scrolls-on-clocks 'flow-with-500-buttons-in-view))
+    ("clock-scroll-pointer"
+     ,(scrolls-on-clocks 'flow-with-500-buttons-in-view :pointer-p t))))
 
 (watch-the-loop)
 

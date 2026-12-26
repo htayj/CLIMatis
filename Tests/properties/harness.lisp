@@ -644,6 +644,22 @@ the body on the shrunk descriptors with no handlers. Return :PASSED or
       (destructuring-bind (seed trial size) (mapcar #'parse-integer numbers)
         (replay name :seed seed :trial trial :size size)))))
 
+(defun print-check-counts ()
+  "Say how often the checking mode could compare a window, and return true unless a fault
+could hide because it could not."
+  (let* ((counts clim3-framebuffer::*check-counts*)
+         (compared (getf counts :compared 0))
+         (checked (- (loop for (nil count) on counts by #'cddr sum count)
+                     (getf counts :marks-not-believed 0)))
+         (enough-p (>= (* 10 compared) (* 9 checked))))
+    (when clim3-ext:*check-noted-changes-p*
+      (format t "~&PROPERTY-CHECKS~@{ ~(~A~)=~D~}~%"
+              :compared compared
+              :marks-left (getf counts :marks-left 0)
+              :other-answers (getf counts :other-answers 0)
+              :marks-not-believed (getf counts :marks-not-believed 0)))
+    enough-p))
+
 (defun main ()
   "Do what the CLIM3_PROPERTY_ environment variables ask for and return true on
 success. A failing replay signals the original condition."
@@ -657,4 +673,8 @@ success. A failing replay signals the original condition."
             (replay (replay-passes-p))
             ((equal (environment-value "CLIM3_PROPERTY_PLANTED") "1")
              (check-planted-defects suite))
-            (t (run-properties :suite suite))))))
+            (t
+             (let ((passed-p (run-properties :suite suite))
+                   (enough-p (print-check-counts)))
+               (and passed-p
+                    (or enough-p (not (string-equal suite "marks"))))))))))
