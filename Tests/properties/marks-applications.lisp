@@ -1238,6 +1238,33 @@ method combination or an application adds."
     (:nothing
      nil)))
 
+(defun class-and-subclasses (class)
+  (unless (sb-mop:class-finalized-p class)
+    (sb-mop:finalize-inheritance class))
+  (remove-duplicates
+   (cons class (loop for subclass in (sb-mop:class-direct-subclasses class)
+                     append (class-and-subclasses subclass)))))
+
+(defun look-watched-p (name)
+  (let ((watched-p nil))
+    (sb-mop:map-dependents (fdefinition name)
+                           (lambda (dependent)
+                             (when (typep dependent 'clim3-paint::look-watcher)
+                               (setf watched-p t))))
+    watched-p))
+
+(5am:def-test marks.definitions-for-inks-and-line-styles-are-noticed
+    (:suite :clim3.properties.marks)
+  (let ((names (remove-duplicates
+                (loop for class in (append (class-and-subclasses (find-class 'clim3:ink))
+                                           (class-and-subclasses (find-class 'clim3:line-style)))
+                      append (mapcar #'first (overridable-places class)))
+                :test #'equal)))
+    ;; Something is wrong with the reading if it does not find these.
+    (5am:is (subsetp '(clim3:red clim3:opacity clim3:pixels clim3:thickness) names))
+    ;; This one says whether a zone has to be asked, and not what it looks like.
+    (5am:is (null (remove-if #'look-watched-p (remove 'clim3-ext:object-noted-p names))))))
+
 (defproperty marks.methods-defined-again-are-shown
     ((marks-believed-p (gen-boolean))
      (steps (list (gen-development-step) :min-length 1 :max-length 10)))

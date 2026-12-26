@@ -113,10 +113,17 @@
   (let ((watcher (make-instance 'look-watcher)))
     (dolist (function (list #'clim3-ext:paint #'clim3-ext:appearance
 			    #'clim3-ext:covers-p
+			    #'clim3-ext:paint-rectangle #'clim3-ext:paint-mask
 			    #'clim3-color:ink-appearance
 			    #'clim3:color #'clim3:opacity #'clim3:pixels
 			    #'clim3:red #'clim3:green #'clim3:blue
 			    #'clim3-color:tile-hpos #'clim3-color:tile-vpos
+			    #'clim3-color:tile-part #'clim3-color:solid-ink-p
+			    #'clim3-color:compose-over
+			    #'clim3-color::kind #'clim3-color::spacing
+			    #'clim3-color::stripe-size
+			    #'clim3-color::stripe-ink
+			    #'clim3-color::background
 			    #'clim3:thickness #'clim3:cap #'clim3:joint
 			    #'clim3:dashes #'clim3:dash-phase))
       (sb-mop:add-dependent function watcher))
