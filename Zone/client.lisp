@@ -104,6 +104,13 @@
 (defun clim3-ext:set-clients (zone client)
   (tell-zones zone client (eq (clim3-ext:parent zone) client)))
 
+;;; ZONE is in no window.  Have it told again who its client is when it, or
+;;; some zone around it, is attached.
+(defun forget-client (zone)
+  (loop while (clim3:zone-p zone)
+	do (setf (slot-value zone '%client) nil)
+	   (setf zone (clim3-ext:parent zone))))
+
 ;;; Tell ZONE, which is the root of a connected hierarchy, and the zones
 ;;; below it that the scale of the window has changed.
 (defun clim3-ext:window-scale-changed (zone)

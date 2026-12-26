@@ -15,17 +15,25 @@
    ;; What the documentation was computed from, and the documentation that
    ;; the application has been told about.
    (%key :initform '() :accessor key)
-   (%entries :initform '() :accessor entries)))
+   (%entries :initform '() :accessor entries)
+   ;; Weak pointers to the zones that show the documentation, and how many
+   ;; there can be before somebody looks which ones are still needed.
+   (%panes :initform '() :accessor panes)
+   (%pane-limit :initform 16 :accessor pane-limit)))
 
-;;; The state for each port.
-(defvar *pointer-states*
-  (make-hash-table :test #'eq #+sbcl :weakness #+sbcl :key
-			      #+sbcl :synchronized #+sbcl t))
+;;; The state when there is no port.
+(defvar *state-without-port* nil)
+
+(defun state-of-port (port)
+  (if (null port)
+      (or *state-without-port*
+	  (setf *state-without-port* (make-instance 'pointer-state)))
+      (or (clim3-port:pointer-state port)
+	  (setf (clim3-port:pointer-state port)
+		(make-instance 'pointer-state)))))
 
 (defun pointer-state ()
-  (or (gethash clim3:*port* *pointer-states*)
-      (setf (gethash clim3:*port* *pointer-states*)
-	    (make-instance 'pointer-state))))
+  (state-of-port clim3:*port*))
 
 ;;; Return the presentation that a gesture is for right now, or NIL if
 ;;; there is none.
@@ -228,7 +236,8 @@
 ;;; none, we wait until the zone is unhighlighted.
 (defmethod clim3-ext:note-sensitive-zone :after (zones zone gestures)
   (let ((state (pointer-state)))
-    (unless (null zones)
+    ;; Without a port, nobody would tell us that the zone is gone.
+    (unless (or (null zones) (null clim3:*port*))
       (setf (pointed-zone state) zone)
       (setf (gestures state) gestures))
     (when (or (not (null zones)) (null (pointed-zone state)))

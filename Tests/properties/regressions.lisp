@@ -2567,3 +2567,37 @@
 
 (define-regression children.must-be-a-proper-list.dotted-with-the-same-zones
   children.must-be-a-proper-list 3 :dotted 0 :same)
+
+(define-regression modal.panes-are-listed-while-they-are-in-a-window.detached
+  modal.panes-are-listed-while-they-are-in-a-window
+  ((:new-pane 0) (:detach 0)))
+
+(define-regression modal.panes-are-listed-while-they-are-in-a-window.attached-after-a-change
+  modal.panes-are-listed-while-they-are-in-a-window
+  ((:new-pane 0) (:detach 0) (:prompt integer) (:attach 0)))
+
+(define-regression modal.panes-are-listed-while-they-are-in-a-window.closed
+  modal.panes-are-listed-while-they-are-in-a-window
+  ((:new-pane 0) (:close 0 nil) (:prompt integer) (:open 0)))
+
+(define-regression modal.panes-are-listed-while-they-are-in-a-window.lost
+  modal.panes-are-listed-while-they-are-in-a-window
+  ((:new-pane 0) (:close 0 t) (:prompt string) (:open 0)))
+
+(define-regression modal.panes-are-listed-while-they-are-in-a-window.moved-to-another-port
+  modal.panes-are-listed-while-they-are-in-a-window
+  ((:new-pane 0) (:move-pane 0 2) (:prompt integer) (:move-pane 2 1)))
+
+(define-regression modal.panes-are-listed-while-they-are-in-a-window.many-descriptions
+  modal.panes-are-listed-while-they-are-in-a-window
+  ((:new-pane 1) (:update 1 40)))
+
+(define-regression modal.panes-are-listed-while-they-are-in-a-window.many-panes-one-after-the-other
+  modal.panes-are-listed-while-they-are-in-a-window
+  ((:replace 0 40)))
+
+(define-regression pointer-documentation.each-port-has-its-own-state.two-ports
+  pointer-documentation.each-port-has-its-own-state :port :other-port)
+
+(define-regression pointer-documentation.each-port-has-its-own-state.no-port
+  pointer-documentation.each-port-has-its-own-state :no-port :port)

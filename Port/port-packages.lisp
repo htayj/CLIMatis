@@ -34,5 +34,6 @@
    #:with-entire-array
    #:layout-visible-zones
    #:connected-port
+   #:pointer-state
    ))
   
