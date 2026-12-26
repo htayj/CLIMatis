@@ -175,6 +175,10 @@ something else. If TYPED-P is true, they are also specialized to the other argum
                       (t
                        `(other-value (call-next-method)))))))))
 
+(defun define-now (form)
+  ;; mallet:suppress no-eval -- an application can define things at any time
+  (eval form))
+
 (defun application-class (base name position typed-p)
   "A CONS of a subclass of BASE and of its methods on the function NAME, which are
 there only during CALL-WITH-METHODS."
@@ -183,10 +187,10 @@ there only during CALL-WITH-METHODS."
    (let ((class-name (alexandria:format-symbol '#:clim3-properties "~A-WITH-~A-~D"
                                                (class-name base) name
                                                (incf *application-count*))))
-     (eval `(defclass ,class-name (,(class-name base)) ()))
+     (define-now `(defclass ,class-name (,(class-name base)) ()))
      (cons (find-class class-name)
            (loop for form in (application-methods class-name name position typed-p)
-                 for method = (eval form)
+                 for method = (define-now form)
                  do (remove-method (sb-mop:method-generic-function method) method)
                  collect (cons (fdefinition (second form)) method))))))
 
@@ -205,7 +209,7 @@ there only during CALL-WITH-METHODS."
     (unwind-protect
          (progn
            (dolist (form (application-methods `(eql ,object) name position typed-p))
-             (push (eval form) methods))
+             (push (define-now form) methods))
            (funcall function))
       (dolist (method methods)
         (remove-method (sb-mop:method-generic-function method) method)))))
@@ -872,11 +876,12 @@ method combination or an application adds."
         (remove-method function method)))))
 
 (defun add-later-methods ()
-  (eval '(progn
-          (defmethod clim3-ext:appearance ((zone gets-a-method-later))
-            (if (zerop *outside*) (call-next-method) *outside*))
-          (defmethod clim3-ext:paint ((zone gets-a-method-later))
-            (if (zerop *outside*) (call-next-method) (clim3:paint-opaque clim3:+blue+))))))
+  (define-now
+   '(progn
+     (defmethod clim3-ext:appearance ((zone gets-a-method-later))
+       (if (zerop *outside*) (call-next-method) *outside*))
+     (defmethod clim3-ext:paint ((zone gets-a-method-later))
+       (if (zerop *outside*) (call-next-method) (clim3:paint-opaque clim3:+blue+))))))
 
 (define-reviewed-program :method-that-says-the-same-at-first
   (remove-later-methods)

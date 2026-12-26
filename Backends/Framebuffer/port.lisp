@@ -401,7 +401,8 @@
   (refresh-default-text-style entry)
   (loop with again-p = t
 	repeat *maximum-update-rounds*
-	do (let* ((changed-p (update-entry-once entry force))
+	do (let* ((changed-p ; mallet:suppress needless-let* -- the order matters
+		    (update-entry-once entry force))
 		  ;; A zone that is told about the pointer typically changes
 		  ;; the hierarchy, and that can move the zones again.
 		  (refreshed-p (refresh-entry entry)))
