@@ -2544,6 +2544,26 @@
 (define-regression marks.the-check-finds-a-place-that-nobody-can-see.in-a-hidden-zone
   marks.the-check-finds-a-place-that-nobody-can-see 1 nil t)
 
+(define-regression marks.whatever-comes-into-view-is-laid-out.changed-out-of-view
+  marks.whatever-comes-into-view-is-laid-out
+  ((:row 20 9 t) (:scroll 20 1 t)))
+
+(define-regression marks.whatever-comes-into-view-is-laid-out.asked-row
+  marks.whatever-comes-into-view-is-laid-out
+  ((:outside 3 1 nil) (:scroll 20 1 t)))
+
+(define-regression marks.whatever-comes-into-view-is-laid-out.only-moved
+  marks.whatever-comes-into-view-is-laid-out
+  ((:row 20 9 nil) (:panel 2 5 t) (:scroll 20 1 nil) (:panel 2 9 t)))
+
+(define-regression marks.whatever-comes-into-view-is-laid-out.interrupted
+  marks.whatever-comes-into-view-is-laid-out
+  ((:row 2 9 nil) (:interrupt 0 1 nil) (:panel 2 5 t)))
+
+(define-regression marks.whatever-comes-into-view-is-laid-out.interrupted-and-scrolled
+  marks.whatever-comes-into-view-is-laid-out
+  ((:row 20 9 nil) (:interrupt 0 1 nil) (:scroll 20 1 t)))
+
 (define-regression marks.new-contents-are-noticed.changed
   marks.new-contents-are-noticed :changed 3)
 

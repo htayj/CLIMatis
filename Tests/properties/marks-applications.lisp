@@ -1758,6 +1758,59 @@ zones below it out of the window. The one that acts is asked before the others i
 (defmethod clim3:leave progn ((zone lights-up))
   (setf (clim3:child zone) (color-tile 2 26 (tile-height zone))))
 
+;;; What has to be laid out, wherever it is
+
+(defclass stops-the-layout (clim3:wrap) ())
+
+(defmethod clim3-ext:impose-child-layouts :after ((zone stops-the-layout))
+  (when *stop-p*
+    (throw 'stopped nil)))
+
+(defun page-with-a-panel ()
+  "Return a page of a panel beside a scroller, the panel, a zone that stops the layout, the
+scroller, and the zones that hold the contents of the rows.  Every fifth row must be asked."
+  (let* ((holders (loop for i below 40
+                        collect (clim3:wrap (color-tile i 20 5))))
+         (rows (loop for holder in holders
+                     for i from 0
+                     collect (if (zerop (mod i 5))
+                                 (make-instance 'lays-out-outside :child holder)
+                                 (clim3:border 1 holder))))
+         (scroller (clim3:vscroll (clim3:vbox rows)))
+         (panel (clim3:wrap (color-tile 1 8 20)))
+         (stop (make-instance 'stops-the-layout :child (clim3:brick 40 60 scroller))))
+    (values (clim3:hbox* panel stop) panel stop scroller holders)))
+
+(defproperty marks.whatever-comes-into-view-is-laid-out
+    ((steps (list (tuple (gen-member :row :row :scroll :scroll :panel :outside :interrupt)
+                         (gen-integer-in 0 39) (gen-integer-in 1 12) (gen-boolean))
+                  :min-length 1 :max-length 12)))
+    (:suite :clim3.properties.marks)
+  "A row can change while nobody sees it, and several things can change before an update."
+  (let ((*outside* 0))
+    (multiple-value-bind (page panel stop scroller holders) (page-with-a-panel)
+      (call-with-marks-window
+       (clim3:wrap page)
+       (lambda (entry)
+         (loop for (kind n size update-p) in steps
+               do (ecase kind
+                    (:row (setf (clim3:child (elt holders n))
+                                (color-tile size (+ 10 size) (+ 3 (mod size 5)))))
+                    (:scroll (clim3:scroll-to scroller 0 (* 5 n)))
+                    (:panel (setf (clim3:child panel) (color-tile n size 20)))
+                    (:outside (setf *outside* n))
+                    (:interrupt
+                     (clim3-ext:note-changed stop)
+                     (catch 'stopped
+                       (let ((*stop-p* t))
+                         (clim3-framebuffer:update-entry entry)))))
+                  (when update-p
+                    (clim3-framebuffer:update-entry entry)
+                    (holds-current entry)))
+         (clim3-framebuffer:update-entry entry)
+         (holds-current entry)
+         (holds-complete entry))))))
+
 (defproperty marks.new-contents-are-noticed
     ((kind (gen-member :changed :replaced :all-new)) (count (gen-integer-in 2 6)))
     (:suite :clim3.properties.marks)
