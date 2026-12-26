@@ -1,126 +1,46 @@
 (cl:in-package #:clim3-truetype)
 
-(defclass segment ()
-  ((%start :initarg :start :reader start)))
-
-(defclass line-segment (segment) ())
-
-(defmethod print-object ((object line-segment) stream)
-  (format stream "[line-segment :start ~s]" (start object)))
-
-(defclass spline-segment (segment)
-  ((%control :initarg :control :reader control)))
-
-(defmethod print-object ((object spline-segment) stream)
-  (format stream "[spline-segment start: ~s :control ~s]"
-	  (start object) (control object)))
-
-(defgeneric flip-segment (segment))
-
-(defmethod flip-segment ((segment line-segment))
-  (destructuring-bind (x . y) (start segment)
-    (make-instance
-     'line-segment
-     :start (cons x (- y)))))
-
-(defmethod flip-segment ((segment spline-segment))
-  (destructuring-bind (xs . ys) (start segment)
-    (destructuring-bind (xc . yc) (control segment)
-      (make-instance
-       'spline-segment
-       :start (cons xs (- ys))
-       :control (cons xc (- yc))))))
-
-(defun flip-contour (contour)
-  (let ((result (loop repeat (element-count contour)
-		      for segment in contour
-		      collect (flip-segment segment))))
-    (setf (cdr (last result)) result)
-    result))
-
-(defgeneric scale-segment (segment factor))
-
-(defmethod scale-segment ((segment line-segment) factor)
-  (destructuring-bind (x . y) (start segment)
-    (make-instance
-     'line-segment
-     :start (cons (* x factor) (* y factor)))))
-
-(defmethod scale-segment ((segment spline-segment) factor)
-  (destructuring-bind (xs . ys) (start segment)
-    (destructuring-bind (xc . yc) (control segment)
-      (make-instance
-       'spline-segment
-       :start (cons (* xs factor) (* ys factor))
-       :control (cons (* xc factor) (* yc factor))))))
-
-(defun element-count (circular-list)
-  (1+ (loop for element in (cdr circular-list)
-	    until (eq element (car circular-list))
-	    count t)))
-
-(defun create-contour (ttf-contour)
-  (let ((result '()))
-    (zpb-ttf:do-contour-segments (start control end) ttf-contour
-      (push (if (null control)
-		(make-instance
-		 'line-segment
-		 :start (cons (coerce (zpb-ttf:x start) 'double-float)
-			      (coerce (zpb-ttf:y start) 'double-float)))
-		(make-instance
-		 'spline-segment
-		 :start (cons (coerce (zpb-ttf:x start) 'double-float)
-			      (coerce (zpb-ttf:y start) 'double-float))
-		 :control (cons (coerce (zpb-ttf:x control) 'double-float)
-				(coerce (zpb-ttf:y control) 'double-float))))
-	    result))
-    (setf result (nreverse result))
-    (setf (cdr (last result)) result)
-    result))
-
-(defun create-contours (ttf-contours)
-  (loop for contour across ttf-contours
-	collect (create-contour contour)))
-
-(defun scale-contour (contour factor)
-  (let ((result (loop repeat (element-count contour)
-		      for segment in contour
-		      collect (scale-segment segment factor))))
-    (setf (cdr (last result)) result)
-    result))
-
-(defun triangle-area (a b c)
-  (destructuring-bind (xa . ya) a
-    (destructuring-bind (xb . yb) b
-      (destructuring-bind (xc . yc) c
-	(* 0.5d0 (abs (- (* (- xa xc) (- yb ya)) (* (- xa xb) (- yc ya)))))))))
-    
-(defun interpolate-spline (start control end)
-  (if (< (triangle-area start control end) 0.1d0)
-      (list start)
-      (destructuring-bind (xa . ya) start
-	(destructuring-bind (xb . yb) control
-	  (destructuring-bind (xc . yc) end
-	    (let* ((xp1 (+ (* 0.5d0 xa) (* 0.5d0 xb)))
-		   (yp1 (+ (* 0.5d0 ya) (* 0.5d0 yb)))
-		   (xp2 (+ (* 0.5d0 xb) (* 0.5d0 xc)))
-		   (yp2 (+ (* 0.5d0 yb) (* 0.5d0 yc)))
-		   (xp3 (+ (* 0.5d0 xp1) (* 0.5d0 xp2)))
-		   (yp3 (+ (* 0.5d0 yp1) (* 0.5d0 yp2))))
-	      (append (interpolate-spline start (cons xp1 yp1) (cons xp3 yp3))
-		      (interpolate-spline (cons xp3 yp3) (cons xp2 yp2) end))))))))
-
-(defun interpolate-contour (contour)
-  (let* ((count (element-count contour))
-	 (result 
-	   (loop repeat count
-		 for (segment next) on contour
-		 append (if (typep segment 'line-segment)
-			    (list (start segment))
-			    (interpolate-spline (start segment)
-						(control segment)
-						(start next))))))
-    result))
+;;; Add the edges of a contour of a TrueType glyph to OUTLINE.  Vertical
+;;; positions grow downward there.
+(defun add-contour (outline contour factor)
+  (declare (type double-float factor))
+  (let ((start-p t)
+	(first-x 0d0) (first-y 0d0)
+	(last-x 0d0) (last-y 0d0))
+    (declare (type double-float first-x first-y last-x last-y))
+    (labels ((x (point)
+	       (* (coerce (zpb-ttf:x point) 'double-float) factor))
+	     (y (point)
+	       (* (- (coerce (zpb-ttf:y point) 'double-float)) factor))
+	     (add-point (x y)
+	       (declare (type double-float x y))
+	       (cond (start-p
+		      (setf first-x x first-y y start-p nil))
+		     (t
+		      (clim3-rendering:add-edge outline last-x last-y x y)))
+	       (setf last-x x last-y y))
+	     ;; Add the points of a curve except for the last one.  A curve is
+	     ;; divided until the triangle of its points is small.
+	     (add-curve (xa ya xb yb xc yc)
+	       (declare (type double-float xa ya xb yb xc yc))
+	       (if (< (* 0.5d0 (abs (- (* (- xa xc) (- yb ya))
+				       (* (- xa xb) (- yc ya)))))
+		      0.1d0)
+		   (add-point xa ya)
+		   (let* ((xp1 (+ (* 0.5d0 xa) (* 0.5d0 xb)))
+			  (yp1 (+ (* 0.5d0 ya) (* 0.5d0 yb)))
+			  (xp2 (+ (* 0.5d0 xb) (* 0.5d0 xc)))
+			  (yp2 (+ (* 0.5d0 yb) (* 0.5d0 yc)))
+			  (xp3 (+ (* 0.5d0 xp1) (* 0.5d0 xp2)))
+			  (yp3 (+ (* 0.5d0 yp1) (* 0.5d0 yp2))))
+		     (add-curve xa ya xp1 yp1 xp3 yp3)
+		     (add-curve xp3 yp3 xp2 yp2 xc yc)))))
+      (zpb-ttf:do-contour-segments (start control end) contour
+	(if (null control)
+	    (add-point (x start) (y start))
+	    (add-curve (x start) (y start) (x control) (y control)
+		       (x end) (y end))))
+      (add-point first-x first-y))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -181,6 +101,7 @@
 ;;; contains every visible pixel of MASK, or 0 four times if there are
 ;;; no visible pixels.
 (defun ink-bounds (mask)
+  (declare (type (simple-array double-float (* *)) mask))
   (destructuring-bind (height width) (array-dimensions mask)
     (let ((left width) (right 0) (top height) (bottom 0))
       (dotimes (row height)
@@ -195,33 +116,60 @@
 	  (values left right top bottom)))))
 
 (defun crop-mask (mask left right top bottom)
+  (declare (type (simple-array double-float (* *)) mask)
+	   (type fixnum left right top bottom))
   (let ((result (make-array (list (- bottom top) (- right left))
-			    :element-type (array-element-type mask))))
-    (loop for row from top below bottom
-	  do (loop for column from left below right
+			    :element-type 'double-float)))
+    (loop for row of-type fixnum from top below bottom
+	  do (loop for column of-type fixnum from left below right
 		   do (setf (aref result (- row top) (- column left))
 			    (aref mask row column))))
     result))
 
+;;; Return the mask of OUTLINE without empty rows and columns, and the
+;;; horizontal and the vertical position of its upper-left corner.  What is not
+;;; between the rows TOP and BOTTOM is left out.
+(defun outline-mask (outline rule
+		     &optional (top most-negative-fixnum)
+			       (bottom most-positive-fixnum))
+  (declare (type fixnum top bottom))
+  (multiple-value-bind (outline-left outline-top outline-right outline-bottom)
+      (clim3-rendering:outline-extent outline)
+    (let* ((left (floor outline-left))
+	   (right (ceiling outline-right))
+	   (top (max top (floor outline-top)))
+	   (bottom (max top (min bottom (ceiling outline-bottom))))
+	   (mask (make-array (list (- bottom top) (- right left))
+			     :element-type 'double-float
+			     :initial-element 0d0)))
+      (declare (type fixnum left right top bottom))
+      (clim3-rendering:map-coverage
+       (lambda (row coverage start end)
+	 (declare (type fixnum row start end)
+		  (type (simple-array double-float (*)) coverage))
+	 (loop for column of-type fixnum from start below end
+	       do (setf (aref mask (- row top) (- column left))
+			(aref coverage (- column left)))))
+       outline left top right bottom :rule rule)
+      (multiple-value-bind (ink-left ink-right ink-top ink-bottom)
+	  (ink-bounds mask)
+	(values (crop-mask mask ink-left ink-right ink-top ink-bottom)
+		(+ left ink-left)
+		(+ top ink-top))))))
+
 (defun instantiate-glyph (units/em glyph point-size resolution)
-  (let* ((scale-factor (coerce (/ (* point-size resolution 1/72) units/em) 'double-float))
-	 (contours (create-contours (zpb-ttf:contours glyph)))
-	 (flipped-contours (mapcar #'flip-contour contours))
-	 (scaled-contours (loop for contour in flipped-contours
-				collect (scale-contour contour scale-factor)))
-	 (polygons (mapcar #'interpolate-contour scaled-contours))
-	 (advance-width (round (* scale-factor (zpb-ttf:advance-width glyph)))))
-    (multiple-value-bind (mask min-x min-y)
-	(if (null polygons)
-	    (values (make-array '(0 0)) 0 0)
-	    (clim3-rendering:render-polygons polygons))
-      (multiple-value-bind (left right top bottom) (ink-bounds mask)
-	(make-instance 'glyph-instance
-		       :x-offset (+ min-x left)
-		       :y-offset (+ min-y top)
-		       :advance-width advance-width
-		       :mask (crop-mask mask left right top bottom)
-		       :glyph glyph)))))
+  (let ((factor (coerce (/ (* point-size resolution 1/72) units/em) 'double-float))
+	(outline (clim3-rendering:make-outline)))
+    (loop for contour across (zpb-ttf:contours glyph)
+	  do (add-contour outline contour factor))
+    (multiple-value-bind (mask x-offset y-offset)
+	(outline-mask outline :even-odd)
+      (make-instance 'glyph-instance
+	:x-offset x-offset
+	:y-offset y-offset
+	:advance-width (round (* factor (zpb-ttf:advance-width glyph)))
+	:mask mask
+	:glyph glyph))))
 
 (defclass font-instance ()
   ((%font-loader :initarg :font-loader :reader font-loader)
@@ -280,6 +228,10 @@
 				 (size font-instance)
 				 *screen-resolution*)))))
 
+;;; Return false if the kerning between all glyphs of FONT is 0.
+(defun kerned-p (font)
+  (plusp (hash-table-count (zpb-ttf::kerning-table (font-loader font)))))
+
 ;;; The arguments are glyph instances of FONT.
 (defun kerning (font left right)
   (round (* (factor font)
@@ -311,71 +263,65 @@
    (%outline :initarg :outline :reader outline)
    (%pixel-size :initarg :pixel-size :reader pixel-size)))
 
-;;; The number of lines that a curve is replaced by depends on how far it is
-;;; from being one.
-(defun curve-points (x0 y0 x1 y1 x2 y2 x3 y3)
-  (let* ((bend (max (abs (+ x0 (* -2 x1) x2)) (abs (+ x1 (* -2 x2) x3))
-		    (abs (+ y0 (* -2 y1) y2)) (abs (+ y1 (* -2 y2) y3))))
-	 (count (max 1 (min 32 (ceiling (sqrt (* 16 bend)))))))
-    (loop for i from 1 to count
-	  for u = (/ (float i 1d0) count)
-	  for v = (- 1 u)
-	  for a = (* v v v)
-	  for b = (* 3 u v v)
-	  for c = (* 3 u u v)
-	  for d = (* u u u)
-	  collect (cons (+ (* a x0) (* b x1) (* c x2) (* d x3))
-			(+ (* a y0) (* b y1) (* c y2) (* d y3))))))
-
-;;; Return a list of points.  Vertical positions grow downward.
-(defun contour-polygon (contour factor)
-  (destructuring-bind (x y . segments) contour
-    (let* ((x (* factor x))
-	   (y (* (- factor) y))
-	   (points (list (cons x y))))
-      (dolist (segment segments points)
-	(let ((numbers (loop for (x y) on segment by #'cddr
-			     collect (* factor x) collect (* (- factor) y))))
-	  (dolist (point (if (null (cddr numbers))
-			     (list (cons (first numbers) (second numbers)))
-			     (apply #'curve-points x y numbers)))
-	    (push point points))
-	  (setf (values x y) (values-list (last numbers 2))))))))
+;;; Add the edges of CONTOUR to OUTLINE.  Vertical positions grow downward
+;;; there.  The number of lines that a curve is replaced by depends on how far
+;;; it is from being one.
+(defun add-foreign-contour (outline contour factor)
+  (declare (type double-float factor))
+  (destructuring-bind (first-x first-y . segments) contour
+    (let* ((x (* factor (the double-float first-x)))
+	   (y (* (- factor) (the double-float first-y)))
+	   (last-x x) (last-y y))
+      (declare (type double-float x y last-x last-y))
+      (flet ((add-point (x y)
+	       (clim3-rendering:add-edge outline last-x last-y x y)
+	       (setf last-x x last-y y)))
+	(dolist (segment segments)
+	  (if (null (cddr segment))
+	      (add-point (* factor (the double-float (first segment)))
+			 (* (- factor) (the double-float (second segment))))
+	      (destructuring-bind (x1 y1 x2 y2 x3 y3) segment
+		(declare (type double-float x1 y1 x2 y2 x3 y3))
+		(let* ((x0 last-x) (y0 last-y)
+		       (x1 (* factor x1)) (y1 (* (- factor) y1))
+		       (x2 (* factor x2)) (y2 (* (- factor) y2))
+		       (x3 (* factor x3)) (y3 (* (- factor) y3))
+		       (bend (max (abs (+ x0 (* -2 x1) x2))
+				  (abs (+ x1 (* -2 x2) x3))
+				  (abs (+ y0 (* -2 y1) y2))
+				  (abs (+ y1 (* -2 y2) y3))))
+		       (count (max 1 (min 32 (ceiling (sqrt (* 16 bend)))))))
+		  (declare (type double-float x0 y0))
+		  (loop for i of-type fixnum from 1 to count
+			do (let* ((u (/ (float i 1d0) count))
+				  (v (- 1 u))
+				  (a (* v v v))
+				  (b (* 3 u v v))
+				  (c (* 3 u u v))
+				  (d (* u u u)))
+			     (add-point
+			      (+ (* a x0) (* b x1) (* c x2) (* d x3))
+			      (+ (* a y0) (* b y1) (* c y2) (* d y3)))))))))
+	(add-point x y)))))
 
 ;;; Return a glyph instance for the glyph with the index INDEX in FONT, which
 ;;; is an instance of CLIM3-OUTLINE:FONT.  What is more than ASCENT pixels
 ;;; above the baseline or more than DEPTH pixels below its top is left out,
 ;;; so that a glyph never reaches another line.
 (defun instantiate-foreign-glyph (font index outline pixel-size ascent depth)
-  (let* ((factor (coerce (/ pixel-size (clim3-outline:units/em font))
-			 'double-float))
-	 (polygons (clim3-rendering:polygons-outline
-		    (loop for contour in (clim3-outline:outline-contours outline)
-			  collect (contour-polygon contour factor)))))
-    (multiple-value-bind (left top right bottom)
-	(clim3-rendering:outline-extent polygons)
-      (let* ((left (floor left))
-	     (right (ceiling right))
-	     (top (max (- ascent) (floor top)))
-	     (bottom (max top (min depth (ceiling bottom))))
-	     (mask (make-array (list (- bottom top) (- right left))
-			       :element-type 'double-float
-			       :initial-element 0d0)))
-	(clim3-rendering:map-coverage
-	 (lambda (row coverage start end)
-	   (loop for column from start below end
-		 do (setf (aref mask (- row top) (- column left))
-			  (aref coverage (- column left)))))
-	 polygons left top right bottom)
-	(multiple-value-bind (ink-left ink-right ink-top ink-bottom)
-	    (ink-bounds mask)
-	  (make-instance 'foreign-glyph-instance
-	    :font font
-	    :index index
-	    :outline outline
-	    :pixel-size pixel-size
-	    :x-offset (+ left ink-left)
-	    :y-offset (+ top ink-top)
-	    :advance-width (round (* factor
-				     (clim3-outline:outline-advance outline)))
-	    :mask (crop-mask mask ink-left ink-right ink-top ink-bottom)))))))
+  (let ((factor (coerce (/ pixel-size (clim3-outline:units/em font))
+			'double-float))
+	(edges (clim3-rendering:make-outline)))
+    (dolist (contour (clim3-outline:outline-contours outline))
+      (add-foreign-contour edges contour factor))
+    (multiple-value-bind (mask x-offset y-offset)
+	(outline-mask edges :nonzero (- ascent) depth)
+      (make-instance 'foreign-glyph-instance
+	:font font
+	:index index
+	:outline outline
+	:pixel-size pixel-size
+	:x-offset x-offset
+	:y-offset y-offset
+	:advance-width (round (* factor (clim3-outline:outline-advance outline)))
+	:mask mask))))
