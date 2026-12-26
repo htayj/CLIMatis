@@ -266,13 +266,6 @@
 ;;; What is scrolled in the cases that scroll all the time.  Each function
 ;;; returns a zone and the scroll zone in it.
 
-(defun chat-with-many-messages ()
-  (let ((demo (make-instance 'clim3-demo-chat:chat)))
-    (loop repeat 500
-	  do (clim3-demo-chat::add-message demo))
-    (let ((zone (on-white (clim3-demo::make-zone demo))))
-      (values zone (find-scroll-zone zone)))))
-
 (defun find-scroll-zone (zone)
   (when (typep zone 'clim3-ext:scroll-mixin)
     (return-from find-scroll-zone zone))
@@ -283,6 +276,13 @@
 	 (return-from find-scroll-zone scroll))))
    zone)
   nil)
+
+(defun chat-with-many-messages ()
+  (let ((demo (make-instance 'clim3-demo-chat:chat)))
+    (loop repeat 500
+	  do (clim3-demo-chat::add-message demo))
+    (let ((zone (on-white (clim3-demo::make-zone demo))))
+      (values zone (find-scroll-zone zone)))))
 
 (defun tree-with-100000-rows ()
   (in-scroller (make-vtree 100000)))
