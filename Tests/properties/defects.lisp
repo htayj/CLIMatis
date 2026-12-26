@@ -2193,6 +2193,11 @@
     (:suite :clim3.properties.limits :function clim3-framebuffer::lay-out-changed-zones)
   (layout-with-fault :everything))
 
+(define-planted-defect marks.every-track-of-a-slider-is-believed
+    (:suite :clim3.properties.marks
+     :method (clim3-ext:changes-noted-p (clim3-gadgets::slider-track)))
+  (constantly t))
+
 (define-planted-defect marks.the-check-overlooks-places-that-nobody-can-see
     (:suite :clim3.properties.marks
      :function clim3-framebuffer::check-places-of-children)

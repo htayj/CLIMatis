@@ -934,6 +934,32 @@ method combination or an application adds."
     (values (clim3:brick 60 20 slider)
             (list (change (setf (clim3-gadgets:value slider) 1))))))
 
+(define-reviewed-program :slider-with-another-range
+  (let ((slider (clim3-gadgets:slider :min 0 :max 10 :value 5)))
+    (values slider
+            (list (change (reinitialize-instance slider :max 100))
+                  (change (reinitialize-instance slider :min 4 :max 6))))))
+
+(defclass slider-outside (slider-with-a-lamp) ())
+(defmethod clim3-gadgets:value ((slider slider-outside))
+  (mod *outside* 10))
+
+(define-reviewed-program :slider-that-decides-about-its-value
+  (let ((slider (make-instance 'slider-outside
+                  :min 0 :max 10 :step nil :value 0 :orientation :horizontal)))
+    (values (clim3:brick 60 20 slider)
+            (list (change (setf *outside* 7))
+                  (change (setf *outside* 2))))))
+
+(5am:def-test marks.the-track-of-a-slider-is-only-asked-if-necessary
+    (:suite :clim3.properties.marks)
+  (flet ((noted-p (slider)
+           (clim3-ext:changes-noted-p (clim3-gadgets::track slider))))
+    (5am:is (noted-p (clim3-gadgets:slider :min 0 :max 10 :value 5)))
+    (5am:is (not (noted-p (make-instance 'slider-outside
+                            :min 0 :max 10 :step nil :value 0
+                            :orientation :horizontal))))))
+
 (defclass looks-at-the-scale (paints-its-state) ())
 (defmethod clim3-ext:appearance ((zone looks-at-the-scale))
   (+ *outside* clim3-ext:*scale*))
