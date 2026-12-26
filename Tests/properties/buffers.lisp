@@ -290,6 +290,56 @@
     (holds (null (model-allocations output)))
     (holds (null (model-live output)))))
 
+;;; Nothing but the bytes that are asked for is written, wherever they begin.
+(defproperty buffers.a-copy-past-the-cache-is-exact
+    ((size (gen-integer-in 0 1500)) (to (gen-integer-in 0 70)) (from (gen-integer-in 0 70)))
+    (:suite :clim3.properties.buffers)
+  (let ((count 1800))
+    (cffi:with-foreign-objects ((source :uint8 count) (target :uint8 count))
+      (dotimes (index count)
+        (setf (cffi:mem-aref source :uint8 index) (mod (* 7 index) 251)
+              (cffi:mem-aref target :uint8 index) 255))
+      (clim3-sdl::copy-past-cache (cffi:inc-pointer target (+ 100 to))
+                                  (cffi:inc-pointer source (+ 100 from)) size)
+      (clim3-sdl::finish-copies)
+      (dotimes (index count)
+        (let ((place (- index 100 to)))
+          (holds (= (cffi:mem-aref target :uint8 index)
+                    (if (< -1 place size)
+                        (cffi:mem-aref source :uint8 (+ 100 from place))
+                        255))))))))
+
+;;; Whichever way it was copied, a buffer has the most recent pixels outside of
+;;; its stale region.
+(defproperty buffers.what-is-not-stale-is-the-newest
+    ((operations (list (gen-buffer-operation))) (size (gen-integer-in 0 30)))
+    (:suite :clim3.properties.buffers :cost :stateful)
+  (let ((output (make-instance 'model-output :window nil))
+        (clim3-sdl::*past-cache-size* size))
+    (unwind-protect
+         (loop for operation in operations
+               for number from 0
+               do (apply-buffer-operation output operation number)
+                  (check-model-output output)
+                  (let ((contents (clim3-sdl::contents output))
+                        (latest (model-latest output)))
+                    (when latest
+                      (holds (null (first-difference (buffer-pixels contents) latest)))
+                      (dolist (buffer (model-live output))
+                        (let ((region (clim3-sdl::stale-region buffer))
+                              (pixels (buffer-pixels buffer)))
+                          (when (and (listp region)
+                                     (equal (array-dimensions pixels)
+                                            (array-dimensions latest)))
+                            (dotimes (row (array-dimension pixels 0))
+                              (dotimes (column (array-dimension pixels 1))
+                                (unless (loop for (left top right bottom) in region
+                                                thereis (and (< (1- left) column right)
+                                                             (< (1- top) row bottom)))
+                                  (holds (= (aref pixels row column)
+                                            (aref latest row column))))))))))))
+      (clim3-sdl::free-all-buffers output))))
+
 ;;; Once everything has been prepared, a change costs as much as it changes, also
 ;;; if the window system keeps two buffers.
 (defproperty buffers.a-change-of-a-prepared-window-is-cheap

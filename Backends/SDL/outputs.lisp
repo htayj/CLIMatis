@@ -417,9 +417,6 @@
   (setf (contents output) nil
 	(shown output) nil))
 
-(defun copy-memory (to from size)
-  (cffi:foreign-funcall "memcpy" :pointer to :pointer from :size size :pointer))
-
 ;;; Copy as much of WIDTH by HEIGHT pixels as BUFFER has room for, and make
 ;;; what remains of BUFFER white.
 (defun fill-buffer (buffer pixels width height)
@@ -454,13 +451,20 @@
 
 ;;; Copy the pixels in REGION to BUFFER, which has the same size as PIXELS.
 (defun copy-region (buffer pixels region)
-  (let ((width (buffer-width buffer)))
+  (let* ((width (buffer-width buffer))
+	 (past-cache-p (>= (reduce #'+ region :key #'clim3-framebuffer:area-size)
+			   *past-cache-size*)))
     (loop for (hstart vstart hend vend) in region
 	  do (loop for row from vstart below vend
 		   for offset = (* 4 (+ (* row width) hstart))
-		   do (copy-memory (cffi:inc-pointer (pointer buffer) offset)
-				   (cffi:inc-pointer pixels offset)
-				   (* 4 (- hend hstart)))))))
+		   for to = (cffi:inc-pointer (pointer buffer) offset)
+		   for from = (cffi:inc-pointer pixels offset)
+		   for size = (* 4 (- hend hstart))
+		   do (if past-cache-p
+			  (copy-past-cache to from size)
+			  (copy-memory to from size))))
+    (when past-cache-p
+      (finish-copies))))
 
 ;;; There are several buffers, so the one that is used can be older than
 ;;; the previous pixels.  It gets everything that has changed since it was

@@ -2143,3 +2143,14 @@
 (define-regression runs.masks-of-the-client-stay-in-their-place.not-a-number
   runs.masks-of-the-client-stay-in-their-place
   (5 1 2 3 4 6 7) t 4)
+
+(define-regression buffers.a-copy-past-the-cache-is-exact.both-ends
+  buffers.a-copy-past-the-cache-is-exact
+  700 5 2)
+
+;;; The second buffer lacks both changes when it is used again.
+(define-regression buffers.what-is-not-stale-is-the-newest.two-areas
+  buffers.what-is-not-stale-is-the-newest
+  ((:present 0 0) (:frame) (:present 0 0) (:frame) (:release 1) (:change 0 0 1 1)
+   (:frame) (:release 1) (:change 3 2 1 1) (:frame) (:release 1) (:change 0 2 1 1))
+  1)
