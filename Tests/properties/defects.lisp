@@ -1033,16 +1033,19 @@
     (declare (ignore output))
     t))
 
-(define-planted-defect buffers.rest-of-the-window-is-not-white
+(define-planted-defect buffers.rest-of-the-window-is-white
+    (:suite :clim3.properties.buffers :function clim3-sdl::repeat-pixel)
+  (lambda (pointer count)
+    (loop for index from 1 to count
+          do (setf (cffi:mem-aref pointer :uint32 index) #xffffff))))
+
+(define-planted-defect buffers.rows-below-the-last-one-are-white
     (:suite :clim3.properties.buffers :function clim3-sdl::fill-buffer)
   (lambda (buffer pixels width height)
     (call-original buffer pixels width height)
-    (when (or (< width (clim3-sdl::buffer-width buffer))
-              (< height (clim3-sdl::buffer-height buffer)))
-      (setf (cffi:mem-aref (clim3-sdl::pointer buffer) :uint32
-                           (1- (* (clim3-sdl::buffer-width buffer)
-                                  (clim3-sdl::buffer-height buffer))))
-            0))))
+    (loop for index from (* height (clim3-sdl::buffer-width buffer))
+            below (* (clim3-sdl::buffer-height buffer) (clim3-sdl::buffer-width buffer))
+          do (setf (cffi:mem-aref (clim3-sdl::pointer buffer) :uint32 index) #xffffff))))
 
 (define-planted-defect buffers.shown-buffer-is-overwritten
     (:suite :clim3.properties.buffers :function clim3-sdl::writable-buffer)
@@ -2478,3 +2481,7 @@
   (lambda (entry skeleton width height force)
     (unwind-protect (call-original entry skeleton width height force)
       (setf (clim3-framebuffer::hierarchy entry) skeleton))))
+
+(define-planted-defect buffers.the-edge-is-not-reported
+    (:suite :clim3.properties.buffers :function clim3-sdl::contents-size-p)
+  (constantly t))

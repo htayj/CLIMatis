@@ -470,8 +470,17 @@
   (setf (contents output) nil
 	(shown output) nil))
 
-;;; Copy as much of WIDTH by HEIGHT pixels as BUFFER has room for, and make
-;;; what remains of BUFFER white.
+;;; Give COUNT pixels the value of the one before them, which is at POINTER.
+(defun repeat-pixel (pointer count)
+  (declare (type (unsigned-byte 31) count))
+  (let ((value (cffi:mem-ref pointer :uint32)))
+    (loop for index of-type (unsigned-byte 32) from 1 to count
+	  do (setf (cffi:mem-aref pointer :uint32 index) value))))
+
+;;; Copy as much of WIDTH by HEIGHT pixels as BUFFER has room for.  Continue
+;;; each row with its last pixel, and repeat the last row, where BUFFER is
+;;; larger.  While a window is resized quickly, this is often seen for a
+;;; moment, and a background that is the same everywhere then has no edge.
 (defun fill-buffer (buffer pixels width height)
   (let* ((buffer-width (buffer-width buffer))
 	 (buffer-height (buffer-height buffer))
@@ -483,10 +492,7 @@
 	   (copy (to from size)
 	     (if (>= (* rows columns) *past-cache-size*)
 		 (copy-past-cache to from size)
-		 (copy-memory to from size)))
-	   (whiten (place count)
-	     (cffi:foreign-funcall "memset" :pointer place :int #xff
-						  :size (* 4 count) :pointer)))
+		 (copy-memory to from size))))
       (if (= width buffer-width)
 	  (copy (pointer buffer) pixels (* 4 width rows))
 	  (dotimes (row rows)
@@ -494,9 +500,9 @@
 		  (cffi:inc-pointer pixels (* 4 row width))
 		  (* 4 columns))
 	    (when (< columns buffer-width)
-	      (whiten (place row columns) (- buffer-width columns)))))
-      (when (< rows buffer-height)
-	(whiten (place rows 0) (* buffer-width (- buffer-height rows))))
+	      (repeat-pixel (place row (1- columns)) (- buffer-width columns)))))
+      (loop for row from rows below buffer-height
+	    do (copy-memory (place row 0) (place (1- rows) 0) (* 4 buffer-width)))
       (finish-copies))))
 
 ;;; Return a region that contains DAMAGE and REGION.
@@ -594,6 +600,9 @@
 		  (if (buffer-size-p contents width height) '() :everything))
 	    buffer)))))
 
+(defun contents-size-p (output)
+  (multiple-value-call #'buffer-size-p (contents output) (output-size output)))
+
 (defun shown-size-p (output)
   (multiple-value-call #'buffer-size-p (shown output) (output-size output)))
 
@@ -621,8 +630,7 @@
 (defun remaining-patience (output)
   (cond ((or (not (current-p output))
 	     (null (contents output))
-	     (multiple-value-call #'buffer-size-p
-	       (contents output) (output-size output)))
+	     (contents-size-p output))
 	 (setf (waiting-since output) nil))
 	(t
 	 (when (null (waiting-since output))
@@ -642,8 +650,11 @@
 		 (due-p output) nil))
 	  ((< (count-if #'busy-p (buffers output)) +maximum-busy-buffers+)
 	   (let ((buffer (buffer-to-hand-over output)))
+	     ;; What continues the pixels to the edge of the window can change
+	     ;; together with them, outside of the region.
 	     (unless (and (not (null (shown output)))
-			  (shown-size-p output))
+			  (shown-size-p output)
+			  (contents-size-p output))
 	       (setf (changed-region output) :everything))
 	     (hand-over output buffer)
 	     (incf (present-count output))

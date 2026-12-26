@@ -176,12 +176,14 @@
                        (model-size output))))))
 
 (defun resized-pixels (pixels width height)
-  "PIXELS in the upper-left corner of a white window."
-  (let ((result (make-array (list height width) :element-type '(unsigned-byte 32)
-                                                :initial-element #xffffff)))
-    (dotimes (row (min height (array-dimension pixels 0)) result)
-      (dotimes (column (min width (array-dimension pixels 1)))
-        (setf (aref result row column) (aref pixels row column))))))
+  "PIXELS in the upper-left corner of a window, continued with the outermost ones."
+  (let ((result (make-array (list height width) :element-type '(unsigned-byte 32))))
+    (dotimes (row height result)
+      (dotimes (column width)
+        (setf (aref result row column)
+              (aref pixels
+                    (min row (1- (array-dimension pixels 0)))
+                    (min column (1- (array-dimension pixels 1)))))))))
 
 (defun numbered-pixels (number width height)
   "Pixels that differ from each other and from those of any other NUMBER."

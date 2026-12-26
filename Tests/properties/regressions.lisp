@@ -2215,3 +2215,14 @@
 (define-regression damage.interrupted-resizing.nothing-to-paint
   damage.interrupted-resizing
   ((1 1 :before-painting)) 1 :nothing)
+
+(define-regression buffers.a-new-size-waits-for-its-pixels.larger
+  buffers.a-new-size-waits-for-its-pixels
+  7 6 t nil)
+
+(define-regression buffers.last-pixels-win.the-edge-changes
+  buffers.last-pixels-win ((:present 0 0) (:resize 1 4) (:change 0 1 1 2)))
+
+(define-regression buffers.what-is-not-stale-is-the-newest.the-edge-changes
+  buffers.what-is-not-stale-is-the-newest
+  ((:present -1 0) (:frame) (:change 0 0 3 1)) 0)
