@@ -387,12 +387,15 @@
 				   *style* *ink*)))))))))
 
 ;;; The wheel or a scrollbar moves the contents once in each frame.
-(defun scrolls-on-clocks (contents)
+(defun scrolls-on-clocks (contents &key pointer-p)
   (lambda (show port root entry width height)
-    (declare (ignore root entry width height))
+    (declare (ignore root))
     (multiple-value-bind (zone scroll) (funcall contents)
       (funcall show zone)
       (clim3:scroll-to scroll 0 2000)
+      (when pointer-p
+	(clim3-framebuffer:update-entry entry)
+	(put-pointer-in-the-middle entry width height))
       (watch-the-inputs)
       (lambda ()
 	(measure-on-clocks
@@ -426,7 +429,9 @@
     ("clock-scroll-chat" ,(scrolls-on-clocks 'chat-with-many-messages))
     ("clock-scroll-rows" ,(scrolls-on-clocks 'tree-with-100000-rows))
     ("clock-scroll-buttons"
-     ,(scrolls-on-clocks 'flow-with-500-buttons-in-view))))
+     ,(scrolls-on-clocks 'flow-with-500-buttons-in-view))
+    ("clock-scroll-pointer"
+     ,(scrolls-on-clocks 'flow-with-500-buttons-in-view :pointer-p t))))
 
 (watch-the-loop)
 

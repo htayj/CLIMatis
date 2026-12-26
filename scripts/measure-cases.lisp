@@ -304,6 +304,18 @@
       (lambda (i)
 	(scroll-back-and-forth scroll i)))))
 
+;;; Each step moves another button below the pointer.
+(defun scrolling-below-the-pointer (contents)
+  (let ((function (scrolling contents)))
+    (lambda (show entry width height)
+      (prog1 (funcall function show entry width height)
+	(clim3-framebuffer:update-entry entry)
+	(put-pointer-in-the-middle entry width height)))))
+
+(defun put-pointer-in-the-middle (entry width height)
+  (clim3-framebuffer:handle-pointer-position
+   entry (floor width 2) (floor height 2)))
+
 (defun pointer-over-rows (rows)
   (lambda (show entry width height)
     (declare (ignore width))
@@ -480,6 +492,8 @@
     ("scrolling-a-chat" (scrolling chat-with-many-messages))
     ("scrolling-100000-rows" (scrolling tree-with-100000-rows))
     ("scrolling-500-buttons" (scrolling flow-with-500-buttons-in-view))
+    ("scrolling-500-buttons-below-the-pointer"
+     (scrolling-below-the-pointer flow-with-500-buttons-in-view))
     ("resizing-buttons" buttons-in-a-resized-window)
     ("resizing-a-page" page-in-a-resized-window)
     ("typing-in-10000-lines" typing-in-a-long-text)

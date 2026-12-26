@@ -88,6 +88,10 @@
   (give-node skeleton)
   (mapc #'give-nodes (skeleton-children skeleton)))
 
+(defun count-nodes (skeleton)
+  (1+ (loop for child in (skeleton-children skeleton)
+	    sum (count-nodes child))))
+
 ;;; Return the node that ZONE has in the skeleton with the life LIFE, or NIL.
 (defun current-node (zone life)
   (when (has-marks-p zone)
@@ -116,8 +120,8 @@
     (check-nodes child life)))
 
 ;;; Signal an error if some zone in ZONE leads to a node that has the life of
-;;; SKELETON and is not in it.
-(defun check-no-other-nodes (skeleton zone)
+;;; SKELETON and is not in it, or, if LINKED-P is false, to any such node.
+(defun check-no-other-nodes (skeleton zone linked-p)
   (let ((nodes (make-hash-table :test #'eq)))
     (labels ((note (skeleton)
 	       (setf (gethash skeleton nodes) t)
@@ -128,7 +132,8 @@
 		   (error "The zone ~s leads to a node that is not on display."
 			  zone)))
 	       (clim3-ext:map-over-children #'check zone)))
-      (note skeleton)
+      (when linked-p
+	(note skeleton))
       (check zone))))
 
 (defun current-place ()

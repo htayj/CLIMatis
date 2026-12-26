@@ -1534,7 +1534,7 @@ zones below it out of the window. The one that acts is asked before the others i
 ;;; What is called during an update opens the window again, or updates it.
 
 (defvar *disturb* nil)
-(defclass disturbs (clim3:wrap) ())
+(defclass disturbs (clim3:wrap clim3:visit) ())
 (defun disturb (when)
   (when (and *disturb* (eq when (first *disturb*)))
     (funcall (second (shiftf *disturb* nil)))))
@@ -1571,6 +1571,7 @@ zones below it out of the window. The one that acts is asked before the others i
          (when (eq when :enter)
            (clim3-framebuffer:handle-pointer-position entry 3 7))
          (clim3-framebuffer:update-entry entry)
+         (holds (null *disturb*))
          (let ((live (clim3-framebuffer:find-zone-entry port root)))
            (cond ((null live)
                   (holds (every #'null (mapcar #'clim3-zone::node (all-zones root)))))
@@ -1582,3 +1583,124 @@ zones below it out of the window. The one that acts is asked before the others i
                            (holds-complete live))
                   (unless (eq live entry)
                     (clim3:disconnect root port))))))))))
+
+;;; While everything moves, every node is made again without looking at the old ones.
+
+(defun page-with-a-scroller (pane-width)
+  "Return a page, a scroller that is PANE-WIDTH units wide, its rows, a caret, and a flow."
+  (let* ((rows (clim3:vbox (loop for i below 60 collect (color-tile i (- pane-width 2) 5))))
+         (scroller (clim3:vscroll rows))
+         (caret (clim3:brick 2 6))
+         (outside (make-instance 'looks-outside)))
+    (values (clim3:hbox* (clim3:brick pane-width 60 scroller) caret outside)
+            scroller rows caret)))
+
+(defproperty marks.the-way-of-updating-changes
+    ((steps (list (gen-member :scroll :scroll :scroll :caret :outside :nothing :row :reverse
+                              :detach :interrupt)
+                  :min-length 1 :max-length 14))
+     (pane-width (gen-member 28 70)))
+    (:suite :clim3.properties.marks)
+  "Scrolling, small changes, and interruptions in any order show the right pixels."
+  (let ((clim3-framebuffer::*many-nodes* 6)
+        (*outside* 0))
+    (multiple-value-bind (page scroller rows caret) (page-with-a-scroller pane-width)
+      (let ((place (clim3:wrap page))
+            (stop (make-instance 'stops-the-update :child (color-tile 3 3 3))))
+        (call-with-marks-window
+         (clim3:wrap (clim3:vbox* place stop))
+         (lambda (entry)
+           (loop for step in steps
+                 for n from 1
+                 do (ecase step
+                      (:scroll (clim3:scroll-to scroller 0 (mod (* 7 n) 200)))
+                      (:caret (setf (clim3:child caret) (clim3:opaque (aref *zone-colors*
+                                                                            (mod n 6)))))
+                      (:outside (setf *outside* n))
+                      (:nothing nil)
+                      (:row (label-change (elt (coerce (clim3:children rows) 'list) 20) n))
+                      (:reverse (setf (clim3:children rows)
+                                      (reverse (coerce (clim3:children rows) 'list))))
+                      (:detach (setf (clim3:child place)
+                                     (if (null (clim3:child place)) page nil)))
+                      (:interrupt
+                       (clim3-ext:note-changed stop)
+                       (catch 'stopped
+                         (let ((*stop-p* t))
+                           (clim3-framebuffer:update-entry entry)))))
+                    (clim3-framebuffer:update-entry entry)
+                    (holds-nodes entry))
+           (holds-complete entry)))))))
+
+(defproperty marks.scrolling-is-noticed
+    ((pane-width (gen-member 28 70)) (count (gen-integer-in 3 9)))
+    (:suite :clim3.properties.marks)
+  "Two updates that move everything are enough, and one small change ends it."
+  (let ((clim3-framebuffer::*many-nodes* 6))
+    (multiple-value-bind (page scroller rows caret) (page-with-a-scroller pane-width)
+      (declare (ignore rows))
+      (call-with-marks-window
+       (clim3:wrap page)
+       (lambda (entry)
+         (flet ((change-caret (n)
+                  (setf (clim3:child caret) (clim3:opaque (aref *zone-colors* (mod n 6))))
+                  (work-of-an-update entry)))
+           (change-caret 0)
+           (loop for n from 1 to count
+                 do (clim3:scroll-to scroller 0 (* 7 n))
+                    (clim3-framebuffer:update-entry entry)
+                    (holds (eq (>= n 2) (clim3-framebuffer::everything-changes-p entry)))
+                    ;; Nothing leads to a node.
+                    (holds (eq (> n 2) (null (clim3-zone::node scroller)))))
+           ;; Nothing changes meanwhile.
+           (clim3-framebuffer:update-entry entry)
+           (holds (clim3-framebuffer::everything-changes-p entry))
+           (change-caret 1)
+           (holds (not (clim3-framebuffer::everything-changes-p entry)))
+           (let ((work (change-caret 2)))
+             (holds (<= (getf work :nodes-built) 2) "~S" work))
+           ;; In turns, everything never changes twice in a row.
+           (loop for n from 1 to 4
+                 do (clim3:scroll-to scroller 0 (* 9 n))
+                    (clim3-framebuffer:update-entry entry)
+                    (holds (<= (getf (change-caret n) :nodes-built) 2)))
+           (holds-complete entry)))))))
+
+;;; The pointer stays where it is while the rows below it are scrolled.
+
+(defclass lights-up (clim3:wrap clim3:visit) ())
+(defmethod clim3:enter progn ((zone lights-up))
+  (setf (clim3:child zone) (color-tile 1 26 5)))
+(defmethod clim3:leave progn ((zone lights-up))
+  (setf (clim3:child zone) (color-tile 2 26 5)))
+
+(defproperty marks.scrolling-below-the-pointer-is-noticed-once
+    ((step (gen-integer-in 5 9)))
+    (:suite :clim3.properties.marks)
+  "The small second round of each update does not end the way that the large one asks for."
+  (let* ((clim3-framebuffer::*many-nodes* 6)
+         (rows (loop for i below 250
+                     collect (make-instance 'lights-up :child (color-tile 2 26 5))))
+         (scroller (clim3:vscroll (clim3:vbox rows))))
+    (call-with-marks-window
+     (clim3:wrap (clim3:brick 28 60 scroller))
+     (lambda (entry)
+       (clim3-framebuffer:handle-pointer-position entry 10 20)
+       (clim3-framebuffer:update-entry entry)
+       (let ((changes 0) (before nil) (lit '()))
+         (loop for n from 1 to 100
+               do (clim3:scroll-to scroller 0 (* step n))
+                  (clim3-framebuffer:update-entry entry)
+                  (pushnew (position-if (lambda (row)
+                                          (eq (clim3:color (clim3:child (clim3:child row)))
+                                              (aref *zone-colors* 1)))
+                                        rows)
+                           lit)
+                  (let ((now (clim3-framebuffer::everything-changes-p entry)))
+                    (unless (eq before now) (incf changes))
+                    (setf before now)))
+         ;; Another row is below the pointer again and again.
+         (holds (> (length lit) 50))
+         (holds before)
+         (holds (= changes 1) "~D" changes)
+         (holds-complete entry))))))

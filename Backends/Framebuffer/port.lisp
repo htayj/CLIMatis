@@ -45,6 +45,19 @@
    ;; True if zones were still marked at the end of the last update, so that
    ;; there are marks although nobody has done anything since.
    (%marked-late-p :initform nil :accessor marked-late-p)
+   ;; True if the zones in the hierarchy lead to their nodes.
+   (%linked-p :initform nil :accessor linked-p)
+   ;; The number of the most recent updates in a row that have made most nodes
+   ;; again, and how many pixels the last one of them has painted.
+   (%complete-update-count :initform 0 :accessor complete-update-count)
+   (%complete-update-size :initform 0 :accessor complete-update-size)
+   ;; The number of pixels that the current round has painted.
+   (%damage-size :initform 0 :accessor damage-size)
+   ;; The number of pixels that the largest round of the current update has
+   ;; painted, or NIL if nothing was different, and whether some round has made
+   ;; most nodes again.
+   (%largest-damage-size :initform nil :accessor largest-damage-size)
+   (%most-nodes-made-p :initform nil :accessor most-nodes-made-p)
    (%motion-zones :initform '() :accessor motion-zones)
    ;; The zones that have been told that the pointer is inside them,
    ;; innermost zone first.
@@ -250,6 +263,10 @@
 		(if (null old-skeleton)
 		    (make-pixels height width)
 		    (resized-pixels old-array height width (not complete-p)))))
+	(setf (damage-size entry)
+	      (if complete-p
+		  (* width height)
+		  (reduce #'+ damage :key #'area-size)))
 	(let ((pixel-array (pixel-array entry)))
 	  (if complete-p
 	      (paint-visible-area zone pixel-array)
@@ -372,6 +389,12 @@
        (not (changed-p (zone entry)))
        (equal (environment entry) (display-environment))))
 
+;;; Signal an error if some zone in ENTRY does not lead to the right node.
+(defun check-links (entry skeleton)
+  (when (linked-p entry)
+    (check-nodes skeleton (skeleton-life skeleton)))
+  (check-no-other-nodes skeleton (zone entry) (linked-p entry)))
+
 ;;; Signal an error if SKELETON or the pixels of ENTRY are not what a complete
 ;;; update makes, although no zone is marked.  If there is no error, then
 ;;; this has changed nothing.
@@ -386,8 +409,7 @@
 	(check-nothing-changed skeleton zone 0 0
 			       (clim3:width zone) (clim3:height zone))))
     (unless (changed-p zone)
-      (check-nodes skeleton (skeleton-life skeleton))
-      (check-no-other-nodes skeleton zone)
+      (check-links entry skeleton)
       (let ((new (visible-skeleton zone width height)))
 	(check-same-nodes skeleton new)
 	(when (eq (marks-complete-p entry) t)
@@ -504,6 +526,52 @@
 	       (setf (marks-complete-p entry) :unknown))
 	     new-skeleton)))))
 
+;;; While something is scrolled, every visible zone moves in each update.  Then
+;;; it takes less time to make every node without looking at the old ones, and
+;;; to write nothing into the zones.  A single such update does not count,
+;;; because the next one is faster after it.
+
+;;; A smaller number of nodes is not worth it.
+(defparameter *many-nodes* 1000)
+
+(defun everything-changes-p (entry)
+  (>= (complete-update-count entry) 2))
+
+;;; A round has made NEW from OLD, which can be the same skeleton with other
+;;; nodes in it.  The zones that are told about the pointer after a large round
+;;; often cause a small one, so the largest round of an update counts.
+(defun note-round (entry old new)
+  (let ((count (if (null *round*)
+		   0
+		   (length (round-replacements *round*))))
+	(size (damage-size entry)))
+    (unless (and (eq old new) (zerop count) (zerop size))
+      (setf (largest-damage-size entry)
+	    (max size (or (largest-damage-size entry) 0))))
+    (when (and (> count *many-nodes*)
+	       (> (* 2 count) (count-nodes new)))
+      (setf (most-nodes-made-p entry) t))))
+
+;;; Decide at the end of an update how the next one is made.  If something has
+;;; changed after the last round, then a zone can be in another window by now,
+;;; and must not get its node back from here.
+(defun note-how-much-changed (entry)
+  (let ((size (largest-damage-size entry)))
+    (cond ((null size)
+	   nil)
+	  ((everything-changes-p entry)
+	   (when (and (< (* 2 size) (complete-update-size entry))
+		      (not (null (hierarchy entry)))
+		      (not (changed-p (zone entry))))
+	     (setf (complete-update-count entry) 0)
+	     (give-nodes (hierarchy entry))
+	     (setf (linked-p entry) t)))
+	  ((most-nodes-made-p entry)
+	   (incf (complete-update-count entry))
+	   (setf (complete-update-size entry) size))
+	  (t
+	   (setf (complete-update-count entry) 0)))))
+
 ;;; The zone of ENTRY can also be in the window of another entry since then.
 (defun connected-p (entry)
   (not (null (member entry (zone-entries (port entry)) :test #'eq))))
@@ -536,6 +604,7 @@
       (let ((width (max 0 width))
 	    (height (max 0 height)))
 	(impose-window-size entry width height)
+	(setf (damage-size entry) 0)
 	;; If anything transfers control before the end, then some marks can
 	;; be gone, and we must start over next time.
 	(let* ((skeleton (shiftf (hierarchy entry) nil))
@@ -550,6 +619,7 @@
 	       (progn
 		 (setf environment (display-environment))
 		 (when (and (not (null skeleton))
+			    (not (everything-changes-p entry))
 			    (equal environment (environment entry))
 			    (zones-to-ask-known-p entry skeleton))
 		   (setf *round* (make-round)))
@@ -563,18 +633,20 @@
 		   (if (null new-skeleton)
 		       (give-up-round *round* skeleton)
 		       (finish-round *round*)))
-		  ((null new-skeleton)
-		   (unless (null skeleton)
-		     (take-nodes skeleton)))
 		  ((not (eq new-skeleton skeleton))
-		   (give-nodes new-skeleton)
-		   (unless (null skeleton)
-		     (take-nodes skeleton))))
+		   (unless (everything-changes-p entry)
+		     (give-nodes new-skeleton))
+		   (when (and (linked-p entry) (not (null skeleton)))
+		     (take-nodes skeleton))
+		   (setf (linked-p entry) (not (everything-changes-p entry)))))
 	    (when (null new-skeleton)
+	      (setf (linked-p entry) nil)
 	      (give-up-hierarchy entry)
 	      (start-over-elsewhere entry)))
 	  (setf (environment entry) environment)
 	  (setf (hierarchy entry) new-skeleton)
+	  (unless (null new-skeleton)
+	    (note-round entry skeleton new-skeleton))
 	  (setf (marked-late-p entry) (changed-p zone))
 	  (not (equal environment (display-environment))))))))
 
@@ -615,6 +687,8 @@
     (reopen-entry entry))
   (refresh-attributes entry)
   (refresh-fonts entry)
+  (setf (largest-damage-size entry) nil)
+  (setf (most-nodes-made-p entry) nil)
   (loop with outcome = :marks-left
 	repeat *maximum-update-rounds*
 	do (refresh-text-measures entry)
@@ -634,7 +708,8 @@
 		 (setf outcome (check-display entry)))
 	       (unless (changed-p (zone entry))
 		 (loop-finish))))
-	finally (when clim3-ext:*check-noted-changes-p*
+	finally (note-how-much-changed entry)
+		(when clim3-ext:*check-noted-changes-p*
 		  (incf (getf *check-counts*
 			      (if (changed-p (zone entry)) :marks-left outcome)
 			      0)))))

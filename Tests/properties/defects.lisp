@@ -2130,6 +2130,29 @@
     (:suite :clim3.properties.marks :function clim3-framebuffer::same-children-now-p)
   (constantly t))
 
+(define-planted-defect marks.scrolling-is-not-noticed
+    (:suite :clim3.properties.marks :function clim3-framebuffer::everything-changes-p)
+  (constantly nil))
+
+(define-planted-defect marks.one-large-update-is-enough
+    (:suite :clim3.properties.marks :function clim3-framebuffer::everything-changes-p)
+  (lambda (entry)
+    (>= (clim3-framebuffer::complete-update-count entry) 1)))
+
+(define-planted-defect marks.the-last-round-of-an-update-counts
+    (:suite :clim3.properties.marks :function clim3-framebuffer::note-round)
+  (lambda (entry old new)
+    (declare (ignore old))
+    (let ((count (if (null clim3-framebuffer::*round*)
+                     0
+                     (length (clim3-framebuffer::round-replacements
+                              clim3-framebuffer::*round*)))))
+      (setf (clim3-framebuffer::largest-damage-size entry)
+            (clim3-framebuffer::damage-size entry))
+      (setf (clim3-framebuffer::most-nodes-made-p entry)
+            (and (> count clim3-framebuffer::*many-nodes*)
+                 (> (* 2 count) (clim3-framebuffer::count-nodes new)))))))
+
 (define-planted-defect marks.new-children-are-not-given-up
     (:suite :clim3.properties.marks :function clim3-framebuffer::give-up-children)
   (constantly nil))

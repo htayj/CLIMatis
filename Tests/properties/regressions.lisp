@@ -2121,6 +2121,22 @@
 (define-regression marks.a-zone-can-change-others-when-asked.swap-depths-in-the-check
   marks.a-zone-can-change-others-when-asked :swap-depths 4 nil t)
 
+(define-regression marks.a-zone-can-change-others-when-asked.swap-depths-in-the-check-at-once
+  marks.a-zone-can-change-others-when-asked :swap-depths 1 nil t)
+
+(define-regression marks.the-way-of-updating-changes.interrupted
+  marks.the-way-of-updating-changes (:scroll :scroll :scroll :interrupt :scroll :caret :caret) 28)
+
+(define-regression marks.the-way-of-updating-changes.detached
+  marks.the-way-of-updating-changes (:scroll :scroll :scroll :detach :caret :detach :scroll :row)
+  70)
+
+(define-regression marks.scrolling-is-noticed.narrow
+  marks.scrolling-is-noticed 28 4)
+
+(define-regression marks.scrolling-below-the-pointer-is-noticed-once.one-row
+  marks.scrolling-below-the-pointer-is-noticed-once 5)
+
 (define-regression marks.many-children-change-at-once.more-than-are-entered
   marks.many-children-change-at-once 17 0 (:all) nil)
 
