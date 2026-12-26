@@ -823,18 +823,56 @@
     (unless (null zone)
       (complain "The zone ~s has not been laid out." zone))))
 
+;;; Signal an error if ASPECT, which is what the layout has just changed about
+;;; ZONE, is not NIL.  ZONE is marked in any case, because the layout has moved
+;;; it.  But if some zone has to be laid out again, then something was changed
+;;; that has already been looked at.
+(defun check-not-moved (zone aspect)
+  (unless (null aspect)
+    (when (or (check-disturbed-p) (layout-due-p *checked-skeleton*))
+      (throw 'changed-meanwhile nil))
+    (error 'clim3-ext:change-not-noted :zone zone :aspect aspect)))
+
 ;;; Signal an error if some zone below SKELETON is not where it was.
 (defun check-places (skeleton)
-  (let* ((zone (skeleton-zone skeleton))
-	 (aspect (different-place skeleton zone)))
-    (unless (null aspect)
-      ;; ZONE is marked in any case, because the layout has just moved it.
-      ;; But if some zone has to be laid out again, then something was changed
-      ;; that has already been looked at.
-      (when (or (check-disturbed-p) (layout-due-p *checked-skeleton*))
-	(throw 'changed-meanwhile nil))
-      (error 'clim3-ext:change-not-noted :zone zone :aspect aspect)))
+  (let ((zone (skeleton-zone skeleton)))
+    (check-not-moved zone (different-place skeleton zone)))
   (mapc #'check-places (skeleton-children skeleton)))
+
+;;; Return a list with each child of each visible zone below SKELETON, and with
+;;; its place and its size.
+;;;
+;;; The layout of a visible zone has to place all its children, also those that
+;;; can not be seen, because it is not called again when one of them comes into
+;;; view.  A child that is not visible is not laid out itself, so what is in it
+;;; can be anywhere, and it does not count.
+(defun places-of-children (skeleton)
+  (let ((places '()))
+    (labels ((aux (skeleton)
+	       (unless (null (skeleton-place skeleton))
+		 (clim3-ext:map-over-children
+		  (lambda (child)
+		    (push (list child (clim3:hpos child) (clim3:vpos child)
+				(clim3:width child) (clim3:height child))
+			  places))
+		  (skeleton-zone skeleton))
+		 (mapc #'aux (skeleton-children skeleton)))))
+      (aux skeleton))
+    places))
+
+;;; Signal an error if some zone in PLACES is somewhere else now.
+(defun check-places-of-children (places)
+  (loop for (zone hpos vpos width height) in places
+	do (check-not-moved
+	    zone
+	    (cond ((not (and (eql hpos (clim3:hpos zone))
+			     (eql vpos (clim3:vpos zone))))
+		   :place)
+		  ((not (and (eql width (clim3:width zone))
+			     (eql height (clim3:height zone))))
+		   :size)
+		  (t
+		   nil)))))
 
 ;;; The number of times that something has said that a zone below SKELETON
 ;;; looks different.

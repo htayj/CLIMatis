@@ -2135,6 +2135,11 @@
   (lambda (entry)
     (>= (clim3-framebuffer::complete-update-count entry) 1)))
 
+(define-planted-defect marks.the-check-overlooks-places-that-nobody-can-see
+    (:suite :clim3.properties.marks
+     :function clim3-framebuffer::check-places-of-children)
+  (constantly nil))
+
 (define-planted-defect marks.new-zones-do-not-count
     (:suite :clim3.properties.marks :function clim3-framebuffer::note-round)
   (lambda (entry old new)

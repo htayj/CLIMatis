@@ -2538,6 +2538,12 @@
 (define-regression marks.a-mark-in-another-window-paints-nothing-again.three-times
   marks.a-mark-in-another-window-paints-nothing-again 3)
 
+(define-regression marks.the-check-finds-a-place-that-nobody-can-see.not-noted
+  marks.the-check-finds-a-place-that-nobody-can-see 1 nil nil)
+
+(define-regression marks.the-check-finds-a-place-that-nobody-can-see.in-a-hidden-zone
+  marks.the-check-finds-a-place-that-nobody-can-see 1 nil t)
+
 (define-regression marks.new-contents-are-noticed.changed
   marks.new-contents-are-noticed :changed 3)
 
