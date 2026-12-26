@@ -388,17 +388,15 @@
 ;;;
 ;;; Many children of one zone, of which one or all are different.
 
-(defun small-cell (class i)
-  (make-instance class
-    :child (clim3:brick 24 14 (clim3:opaque (clim3:make-color
-					     (/ (mod i 7) 7) 1/2 1/4)))))
+(defun small-tile (i)
+  (clim3:brick 24 14 (clim3:opaque (clim3:make-color (/ (mod i 7) 7) 1/2 1/4))))
 
 (defun change-small-cell (cell i)
-  (setf (clim3:child cell) (clim3:child (small-cell 'clim3:wrap i))))
+  (setf (clim3:child cell) (small-tile i)))
 
 (defun small-cells (class count first)
   (loop for i from first below (+ first count)
-	collect (small-cell class i)))
+	collect (make-instance class :child (small-tile i))))
 
 (defun one-child-changes (count)
   (lambda (show entry width height)

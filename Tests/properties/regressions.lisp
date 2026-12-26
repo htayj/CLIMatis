@@ -2094,6 +2094,9 @@
 (define-regression marks.reviewed-programs-show-what-is-new.zone-moved-without-its-parent
   marks.reviewed-programs-show-what-is-new :zone-moved-without-its-parent)
 
+(define-regression marks.many-children-change-at-once.more-than-are-entered
+  marks.many-children-change-at-once 17 0 (:all) nil)
+
 (define-regression marks.new-zones-have-no-node-after-an-interruption.on-both-sides
   marks.new-zones-have-no-node-after-an-interruption 1 1 1)
 
