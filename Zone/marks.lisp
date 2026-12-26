@@ -224,15 +224,26 @@
 (defmethod reinitialize-instance :after ((zone clim3-ext:update-mixin) &key)
   (clim3-ext:note-changed zone))
 
-;;; The new class can be one without marks.
+;;; ZONE has had no list until now.
+(defun list-changed-children (zone)
+  (clim3-ext:map-over-children
+   (lambda (child)
+     (when (changed-p child)
+       (mark child 0)))
+   zone))
+
+;;; The new class can be one without marks, and then ZONE can not have a list.
+;;; Those of the zones in it stay in any case, because a port finds what has
+;;; changed below them only by means of these lists.
 (defmethod change-class :before
     ((zone clim3-ext:update-mixin) new-class &key)
-  (declare (ignore new-class))
   (leave-parent zone)
-  (forget-listed-children zone))
+  (unless (subtypep new-class 'clim3-ext:update-mixin)
+    (take-listed-children zone)))
 
 (defmethod update-instance-for-different-class :after
     (previous (current clim3-ext:update-mixin) &key)
-  (declare (ignore previous))
+  (unless (typep previous 'clim3-ext:update-mixin)
+    (list-changed-children current))
   (clim3-ext:note-changed current)
   (mark-parent current +new-zone+))
