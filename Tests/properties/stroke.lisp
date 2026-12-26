@@ -247,20 +247,59 @@ how many edges it crosses."
     (holds (<= (clim3-rendering:map-coverage (constantly nil) outline 0 0 20 20)
                (* 1000 (edges-in-rows outline 20))))))
 
+(defun travel-in-row (x1 y1 x2 y2 row)
+  "The least and the greatest horizontal position in ROW of the line from X1, Y1 down
+to X2, Y2."
+  (flet ((position-at (y)
+           (+ x1 (* (- x2 x1) (/ (- y y1) (- y2 y1))))))
+    (let ((a (if (= y1 y2) x1 (position-at (max y1 row))))
+          (b (if (= y1 y2) x2 (position-at (min y2 (1+ row))))))
+      (values (min a b) (max a b)))))
+
+(defun travel-in-pixels (polygons width height)
+  "The horizontal distance that the sides of POLYGONS travel inside each pixel."
+  (let ((result (make-array (list height width) :initial-element 0d0)))
+    (flet ((add-side (x1 y1 x2 y2)
+             (loop for row from (max 0 (floor y1)) to (min (1- height) (floor y2))
+                   do (multiple-value-bind (low high) (travel-in-row x1 y1 x2 y2 row)
+                        (loop for column from (max 0 (floor low))
+                                to (min (1- width) (floor high))
+                              do (incf (aref result row column)
+                                       (max 0 (- (min high (1+ column))
+                                                 (max low column)))))))))
+      (dolist (points polygons result)
+        (loop for ((x1 . y1) . rest) on points
+              for (x2 . y2) = (if (null rest) (first points) (first rest))
+              do (if (< y1 y2)
+                     (add-side x1 y1 x2 y2)
+                     (add-side x2 y2 x1 y1)))))))
+
+;;; What is covered of a line through a pixel changes only where an edge travels, and the
+;;; center of a strip is at most 1/256 away from the other points of the strip.
 (defproperty stroke.strips-are-nearly-exact
     ((segments (gen-segments)) (style (gen-style)) (divisor (gen-integer-in 1 3)))
     (:suite :clim3.properties.stroke)
-  (let ((outline (clim3-rendering:stroke-outline
-                  (descriptor-path segments) (dense-style style divisor)
-                  :area '(0 0 20 20))))
+  (let* ((polygons (let ((result '()))
+                     (clim3-rendering:map-stroke-polygons
+                      (lambda (polygon) (push polygon result))
+                      (descriptor-path segments) (dense-style style divisor)
+                      :area '(0 0 20 20))
+                     result))
+         (outline (clim3-rendering:polygons-outline polygons)))
     ;; The exact coverage of more edges takes too long.
     (when (> (clim3-rendering::outline-count outline) 1000)
       (discard))
     (flet ((coverage (maximum-bands)
              (let ((clim3-rendering::*maximum-bands* maximum-bands))
                (coverage-array outline 20 20 :nonzero))))
-      (holds (<= (largest-difference (coverage most-positive-fixnum) (coverage 0))
-                 1/64)))))
+      (let ((exact (coverage most-positive-fixnum))
+            (strips (coverage 0))
+            (travel (travel-in-pixels polygons 20 20)))
+        (dotimes (row 20)
+          (dotimes (column 20)
+            (holds (<= (abs (- (aref exact row column) (aref strips row column)))
+                       (+ (/ (aref travel row column) 256) 1d-6))
+                   "at row ~D, column ~D" row column)))))))
 
 (defproperty stroke.the-number-of-dashes-is-limited
     ((dashes (gen-dashes)) (exponent (gen-integer-in 0 9)) (length (gen-integer-in 1 100))

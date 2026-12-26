@@ -155,8 +155,13 @@
 ;;; A row with more bands than this is divided into strips of equal height
 ;;; from there on, and the coverage of a strip is that along its center.
 ;;; The work for a row is then proportional to the number of its edges,
-;;; and only outlines that many edges cross in are not exact.  The error
-;;; of a coverage is then at most 1/64.
+;;; and only outlines that many edges cross in are not exact.
+;;;
+;;; The error of the coverage of a pixel is then at most the horizontal
+;;; distance that all edges together travel inside that pixel, divided by
+;;; twice the number of strips in a row.  This is because the center of a
+;;; strip is at most half a strip away from the other points in it.  There
+;;; is no smaller limit that is the same for all outlines.
 (defparameter *maximum-bands* 256)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
