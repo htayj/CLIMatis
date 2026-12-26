@@ -310,8 +310,8 @@
 ;;; something is changed again in each round, is not compared at all.
 (defvar clim3-ext:*check-noted-changes-p* nil)
 
-;;; ASPECT is one of :PLACE, :SIZE, :SCALE, :APPEARANCE, :CHILDREN, and
-;;; :PARENT.
+;;; ASPECT is one of :PLACE, :SIZE, :SCALE, :APPEARANCE, :KIND, :CHILDREN,
+;;; and :PARENT.
 (define-condition clim3-ext:change-not-noted (error)
   ((%zone :initarg :zone :reader clim3-ext:change-not-noted-zone)
    (%aspect :initarg :aspect :reader clim3-ext:change-not-noted-aspect))

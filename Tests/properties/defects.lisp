@@ -3135,6 +3135,12 @@
       (- (clim3-framebuffer:area-size joined)
          (clim3-framebuffer:area-size area1) (clim3-framebuffer:area-size area2)))))
 
+(define-planted-defect marks.the-old-kind-of-the-parent-is-forgotten
+    (:suite :clim3.properties.marks :function clim3-framebuffer::build-child)
+  (lambda (child kind &rest more)
+    (declare (ignore kind))
+    (apply #'call-original child (clim3-paint:zone-kind (clim3-ext:parent child)) more)))
+
 (define-planted-defect marks.kinds-of-nodes-are-not-compared
     (:suite :clim3.properties.marks :function clim3-framebuffer::same-hierarchy-p)
   (lambda (old new &optional unknown-p)

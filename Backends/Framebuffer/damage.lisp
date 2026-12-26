@@ -442,7 +442,6 @@
        (equal (skeleton-area skeleton) area)
        (= (length children) (length (skeleton-children skeleton)))
        (every #'eq children (skeleton-children skeleton))
-       (eq (skeleton-kind skeleton) (clim3-paint:zone-kind zone))
        (null (different-aspect skeleton zone))))
 
 ;;; The node that was to contain CHILDREN is not made, because something was

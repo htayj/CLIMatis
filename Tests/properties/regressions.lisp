@@ -2813,6 +2813,10 @@
   marks.zones-that-begin-or-cease-to-paint-are-shown
   (((:class 0 wrap-with-late-methods)) ((:methods :paint :appearance))))
 
+(define-regression marks.zones-that-begin-or-cease-to-paint-are-shown.ceases-while-a-child-changes
+  marks.zones-that-begin-or-cease-to-paint-are-shown
+  (((:class 0 wrap-with-a-look)) ((:class 0 clim3:wrap) (:color 4))))
+
 (define-regression marks.zones-that-begin-or-cease-to-paint-are-shown.unknown-before-and-after
   marks.zones-that-begin-or-cease-to-paint-are-shown
   (((:class 3 wrap-of-unknown-look)) ((:class 3 wrap-with-late-methods) (:methods :paint))))
