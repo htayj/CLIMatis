@@ -309,6 +309,16 @@
                         (cffi:mem-aref source :uint8 (+ 100 from place))
                         255))))))))
 
+;;; Without one of these instructions the window system can see old pixels, which
+;;; no other test would notice.
+#+x86-64
+(5am:def-test buffers.copies-past-the-cache-are-finished
+    (:suite :clim3.properties.buffers)
+  (let ((code (with-output-to-string (stream)
+                (disassemble 'clim3-sdl::finish-copies :stream stream))))
+    (5am:is (some (lambda (instruction) (search instruction code))
+                  '("MFENCE" "SFENCE" "LOCK ")))))
+
 ;;; Whichever way it was copied, a buffer has the most recent pixels outside of
 ;;; its stale region.
 (defproperty buffers.what-is-not-stale-is-the-newest
