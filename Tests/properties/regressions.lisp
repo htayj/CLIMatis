@@ -2355,3 +2355,24 @@
 
 (define-regression marks.reviewed-programs-show-what-is-new.internal-function
   marks.reviewed-programs-show-what-is-new :internal-function)
+
+(define-regression marks.reviewed-programs-show-what-is-new.another-class-with-an-unknown-look
+  marks.reviewed-programs-show-what-is-new :another-class-with-an-unknown-look)
+
+(define-regression marks.reviewed-programs-show-what-is-new.slider-that-does-not-move
+  marks.reviewed-programs-show-what-is-new :slider-that-does-not-move)
+
+(define-regression marks.reviewed-programs-show-what-is-new.appearance-with-the-scale
+  marks.reviewed-programs-show-what-is-new :appearance-with-the-scale)
+
+(define-regression marks.gadgets-show-what-they-are-told.a-function-that-paints
+  marks.gadgets-show-what-they-are-told ((:update 0 0 1)))
+
+(define-regression marks.gadgets-show-what-they-are-told.a-part-of-a-gadget
+  marks.gadgets-show-what-they-are-told ((:enable nil)))
+
+(define-regression marks.scales-of-applications-are-noticed.child-scale
+  marks.scales-of-applications-are-noticed scales-its-child (2) 4 1)
+
+(define-regression marks.scales-of-applications-are-noticed.scale-factor
+  marks.scales-of-applications-are-noticed chooses-any-factor (5 6) 10 1)

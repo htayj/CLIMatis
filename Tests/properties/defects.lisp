@@ -1564,7 +1564,7 @@
                               -1))))))))
 
 (define-planted-defect damage.unknown-looks-are-trusted
-    (:suite :clim3.properties.damage :function clim3-framebuffer::zone-kind)
+    (:suite :clim3.properties.damage :function clim3-paint:zone-kind)
   (lambda (zone)
     (let ((kind (call-original zone)))
       (if (eq kind :unknown) :known kind))))
@@ -2156,6 +2156,41 @@
   (lambda (function class)
     (let ((clim3-zone::*object-first-functions* '()))
       (call-original function class))))
+
+(define-planted-defect marks.unknown-looks-are-only-marked
+    (:suite :clim3.properties.marks :function clim3-zone::mark-changed)
+  (lambda (zone)
+    (clim3-zone::mark zone clim3-zone::+new-zone+)))
+
+(define-planted-defect marks.the-bar-of-a-slider-is-forgotten
+    (:suite :clim3.properties.marks
+     :method ((setf clim3-gadgets:value) :before (t clim3-gadgets:slider)))
+  (lambda (new-value slider)
+    (clim3-gadgets::check-slider-value slider new-value)
+    (unless (eql new-value (clim3-gadgets:value slider))
+      (clim3-zone::mark-changed (clim3-gadgets::track slider)))))
+
+(define-planted-defect marks.functions-never-paint
+    (:suite :clim3.properties.marks :function clim3-update::same-look-p)
+  (lambda (new-value old-value zone)
+    (or (and (functionp new-value) (functionp old-value)
+             (not (eq (clim3-zone::declared-zone-class-p (class-of zone)) t)))
+        (call-original new-value old-value zone))))
+
+(define-planted-defect marks.scales-of-children-are-not-compared
+    (:suite :clim3.properties.marks :function clim3-framebuffer::different-aspect)
+  (lambda (skeleton zone)
+    (let ((aspect (call-original skeleton zone)))
+      (if (and (eq aspect :scale)
+               (= (clim3-framebuffer::skeleton-scale skeleton) (clim3-ext:scale zone)))
+          nil
+          aspect))))
+
+(define-planted-defect marks.zones-are-asked-somewhere-else
+    (:suite :clim3.properties.marks :function clim3-framebuffer::call-in-place-of)
+  (lambda (skeleton function)
+    (declare (ignore skeleton))
+    (funcall function)))
 
 (define-planted-defect marks.methods-for-some-arguments-are-overlooked
     (:suite :clim3.properties.marks :function clim3-zone::methods-for-class)

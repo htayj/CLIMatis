@@ -379,6 +379,31 @@ application makes an update impossible, return NIL."
         (holds-with-methods-for-object (funcall maker) shower (cons name position)
                                        nil '(1))))))
 
+;;; Scales that an application chooses
+
+(defclass scales-its-child (clim3:wrap) ())
+(defmethod clim3-ext:child-scale ((zone scales-its-child)) *outside*)
+
+(defclass chooses-any-factor (clim3:scaled) ())
+(defmethod clim3:scale-factor ((zone chooses-any-factor)) *outside*)
+
+(defproperty marks.scales-of-applications-are-noticed
+    ((class (gen-member 'scales-its-child 'chooses-any-factor))
+     (scales (list (gen-integer-in 1 6) :min-length 1 :max-length 3))
+     (size (gen-integer-in 4 20)) (child-size (gen-integer-in 1 4)))
+    (:suite :clim3.properties.marks)
+  (let ((*outside* 1))
+    (destructuring-bind (shown complete)
+        (shown-and-complete
+         (clim3:bboard*
+          (clim3:brick size size
+                       (make-instance class
+                         :child (clim3:bboard*
+                                 (clim3:brick child-size child-size
+                                              (clim3:opaque clim3:+red+))))))
+         (mapcar #'set-outside scales))
+      (holds (equalp shown complete)))))
+
 ;;; Gadgets and canvases that an application updates and operates
 
 (defclass canvas (clim3:wrap)
@@ -459,6 +484,19 @@ application makes an update impossible, return NIL."
                  (setf (clim3-gadgets:enabled-p (zone class)) (second operation))))
       (:react (setf (clim3-gadgets:on-change (zone 'clim3-gadgets:toggle))
                     (reaction (second operation)))))))
+
+(defproperty marks.gadgets-show-what-they-are-told
+    ((operations (list (gen-gadget-operation) :max-length 6)))
+    (:suite :clim3.properties.marks)
+  (let* ((clim3-ext:*input-context* (integer-context))
+         (holder (clim3:wrap (operated-box 0 0 0))))
+    (call-with-marks-window
+     holder
+     (lambda (entry)
+       (dolist (operation operations)
+         (operate operation holder entry)
+         (clim3-framebuffer:update-entry entry))
+       (holds-complete entry)))))
 
 ;;; What a layout calls for its children
 
@@ -825,6 +863,47 @@ method combination or an application adds."
                               :ink clim3:+red+)))
     (change-class figure 'chooses-its-path)
     (values (clim3:brick 20 20 figure) (list (set-outside 1)))))
+
+;;; Zones that paint something without a method on APPEARANCE
+
+(defclass paints-its-state (clim3:standard-zone clim3-ext:atomic-mixin)
+  ((%state :initarg :state :initform (constantly nil) :reader state))
+  (:default-initargs :hsprawl (clim3-sprawl:sprawl 10 10 10)
+                     :vsprawl (clim3-sprawl:sprawl 10 10 10)))
+(defmethod clim3-ext:paint ((zone paints-its-state))
+  (clim3:paint-opaque (if (funcall (state zone)) clim3:+green+ clim3:+red+)))
+
+(defclass paints-another-color (paints-its-state) ())
+(defmethod clim3-ext:paint ((zone paints-another-color))
+  (clim3:paint-opaque clim3:+blue+))
+
+(define-reviewed-program :another-class-with-an-unknown-look
+  (let ((zone (make-instance 'paints-its-state)))
+    (values (clim3:wrap zone)
+            (list (change (change-class zone 'paints-another-color))))))
+
+(defclass slider-with-a-lamp (clim3-gadgets:slider) ())
+(defmethod clim3-gadgets::slider-parts ((slider slider-with-a-lamp))
+  (values (make-instance 'paints-its-state
+            :state (lambda () (plusp (clim3-gadgets:value slider))))
+          (clim3:opaque clim3:+white+)
+          10))
+
+(define-reviewed-program :slider-that-does-not-move
+  (let ((slider (make-instance 'slider-with-a-lamp
+                  :min 0 :max 1000 :step nil :value 0 :orientation :horizontal)))
+    (values (clim3:brick 60 20 slider)
+            (list (change (setf (clim3-gadgets:value slider) 1))))))
+
+(defclass looks-at-the-scale (paints-its-state) ())
+(defmethod clim3-ext:appearance ((zone looks-at-the-scale))
+  (+ *outside* clim3-ext:*scale*))
+(defmethod clim3-ext:paint ((zone looks-at-the-scale))
+  (clim3:paint-opaque (if (zerop *outside*) clim3:+green+ clim3:+red+)))
+
+(define-reviewed-program :appearance-with-the-scale
+  (values (clim3:scaled 2 (make-instance 'looks-at-the-scale))
+          (list (change) (set-outside 1))))
 
 (define-reviewed-program :command-while-the-pointer-is-captured
   (let ((holder (clim3:wrap (operated-box 0 0 0))))

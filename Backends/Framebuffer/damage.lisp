@@ -11,7 +11,7 @@
 
 (defstruct (skeleton (:copier nil))
   zone
-  hpos vpos width height scale
+  hpos vpos width height scale child-scale
   appearance
   kind
   ;; True if the parent may paint the zone after its siblings because it is
@@ -44,6 +44,17 @@
 			*exact-hstart* *exact-vstart* *exact-hend* *exact-vend*)
        ,place
      ,@body))
+
+;;; Everything that a zone is asked is asked in the environment that it is
+;;; painted in, if it is painted.
+(defun call-in-place-of (skeleton function)
+  (if (null (skeleton-place skeleton))
+      (funcall function)
+      (with-place ((skeleton-place skeleton))
+	(funcall function))))
+
+(defmacro in-place-of ((skeleton) &body body)
+  `(call-in-place-of ,skeleton (lambda () ,@body)))
 
 (defun painted-area (skeleton)
   (subseq (skeleton-place skeleton) 0 4))
@@ -173,6 +184,7 @@
      :width (clim3:width zone)
      :height (clim3:height zone)
      :scale (clim3-ext:scale zone)
+     :child-scale (clim3-ext:child-scale zone)
      :appearance (clim3-ext:appearance zone)
      :kind (clim3-paint:zone-kind zone)
      :thin-p thin-p
@@ -196,7 +208,9 @@
 	((not (and (= (skeleton-width skeleton) (clim3:width zone))
 		   (= (skeleton-height skeleton) (clim3:height zone))))
 	 :size)
-	((not (= (skeleton-scale skeleton) (clim3-ext:scale zone)))
+	((not (and (= (skeleton-scale skeleton) (clim3-ext:scale zone))
+		   (= (skeleton-child-scale skeleton)
+		      (clim3-ext:child-scale zone))))
 	 :scale)
 	((not (equal (skeleton-appearance skeleton)
 		     (clim3-ext:appearance zone)))
@@ -207,21 +221,21 @@
 (defun visible-hierarchy-unchanged-p (skeleton zone hmin vmin hmax vmax)
   (count-work counters-nodes-compared)
   (and (eq (skeleton-zone skeleton) zone)
-       (progn
+       (in-place-of (skeleton)
 	 (start-looking-at zone (not (null (skeleton-place skeleton))))
-	 (same-place-and-look-p skeleton zone))
-       (let ((children (skeleton-children skeleton)))
-	 (map-over-visible-children
-	  (lambda (child hmin vmin hmax vmax)
-	    (if (and (not (null children))
-		     (visible-hierarchy-unchanged-p
-		      (car children) child hmin vmin hmax vmax))
-		(pop children)
-		(return-from visible-hierarchy-unchanged-p nil)))
-	  zone hmin vmin hmax vmax)
-	 ;; If there are any children left in the skeleton, then
-	 ;; something has changed.
-	 (null children))))
+	 (and (same-place-and-look-p skeleton zone)
+	      (let ((children (skeleton-children skeleton)))
+		(map-over-visible-children
+		 (lambda (child hmin vmin hmax vmax)
+		   (if (and (not (null children))
+			    (visible-hierarchy-unchanged-p
+			     (car children) child hmin vmin hmax vmax))
+		       (pop children)
+		       (return-from visible-hierarchy-unchanged-p nil)))
+		 zone hmin vmin hmax vmax)
+		;; If there are any children left in the skeleton, then
+		;; something has changed.
+		(null children))))))
 
 ;;; Return true if the visible children of the zone of SKELETON are still
 ;;; the same ones.
@@ -256,22 +270,20 @@
 ;;; in and in the environment that it is painted in.  Return true if none
 ;;; of them has changed.
 (defun ask-zones (skeleton)
-  (flet ((ask ()
-	   (and (or (not (skeleton-asked-p skeleton))
-		    (ask-zone skeleton))
-		(every #'ask-zones (skeleton-asked-children skeleton)))))
-    (cond ((not (or (skeleton-asked-p skeleton)
-		    (skeleton-asked-children skeleton)))
-	   t)
-	  ((null (skeleton-place skeleton))
-	   (ask))
-	  (t
-	   (with-place ((skeleton-place skeleton))
-	     (ask))))))
+  (or (not (or (skeleton-asked-p skeleton)
+	       (skeleton-asked-children skeleton)))
+      (in-place-of (skeleton)
+	(and (or (not (skeleton-asked-p skeleton))
+		 (ask-zone skeleton))
+	     (every #'ask-zones (skeleton-asked-children skeleton))))))
 
 ;;; Signal an error if ZONE or some visible zone below it is not what
 ;;; SKELETON says, although no zone is marked.
-(defun check-nothing-changed (skeleton zone hmin vmin hmax vmax)
+(defun check-nothing-changed (skeleton &rest arguments)
+  (in-place-of (skeleton)
+    (apply #'check-node skeleton arguments)))
+
+(defun check-node (skeleton zone hmin vmin hmax vmax)
   (flet ((complain (zone aspect)
 	   (error 'clim3-ext:change-not-noted :zone zone :aspect aspect)))
     (let ((aspect (different-aspect skeleton zone))
