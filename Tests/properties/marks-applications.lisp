@@ -1724,10 +1724,12 @@ zones below it out of the window. The one that acts is asked before the others i
            (change-caret 0)
            (loop for n from 1 to count
                  do (clim3:scroll-to scroller 0 (* 7 n))
-                    (clim3-framebuffer:update-entry entry)
-                    (holds (eq (>= n 2) (clim3-framebuffer::everything-changes-p entry)))
-                    ;; Nothing leads to a node.
-                    (holds (eq (> n 2) (null (clim3-zone::node scroller)))))
+                    (let ((work (work-of-an-update entry)))
+                      (holds (eq (>= n 2) (clim3-framebuffer::everything-changes-p entry)))
+                      ;; Nobody looks for zones to ask, and nothing leads to a node.
+                      (when (> n 2)
+                        (holds (zerop (getf work :zones-examined)) "~S" work))
+                      (holds (eq (> n 2) (null (clim3-zone::node scroller))))))
            ;; Nothing changes meanwhile.
            (clim3-framebuffer:update-entry entry)
            (holds (clim3-framebuffer::everything-changes-p entry))

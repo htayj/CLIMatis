@@ -585,13 +585,21 @@
 	      (examine-kept-node node listed-children))
 	    node)))))
 
-;;; The parameters HMIN, VMIN, HMAX, and VMAX are in the coordinate
-;;; system of ZONE, and they are inside ZONE.  This function is called in
-;;; the same dynamic environment as PAINT, unless PLACED-P is false, in
-;;; which case nothing of ZONE is painted.
-(defun build-visible-hierarchy
-    (zone hmin vmin hmax vmax &key (placed-p t) thin-p)
-  (let* ((old (if (null *round*) nil (current-node zone *life*)))
+;;; Make the node of ZONE and those below it without looking at any other.
+(defun build-hierarchy-anew (zone hmin vmin hmax vmax placed-p thin-p)
+  (unless *marks-stay-p*
+    (start-looking-at zone placed-p))
+  (let ((children '()))
+    (map-over-visible-children
+     (lambda (child hmin vmin hmax vmax)
+       (push (build-child child :transparent hmin vmin hmax vmax placed-p)
+	     children))
+     zone hmin vmin hmax vmax)
+    (make-node zone (nreverse children) placed-p thin-p
+	       (current-area zone hmin vmin hmax vmax))))
+
+(defun build-or-keep-hierarchy (zone hmin vmin hmax vmax placed-p thin-p)
+  (let* ((old (current-node zone *life*))
 	 (area (current-area zone hmin vmin hmax vmax))
 	 (marked-p (and (not (null old)) (marked-p zone +new-zone+)))
 	 (same-place-p (and (not (null old))
@@ -610,6 +618,16 @@
 			  hmin vmin hmax vmax placed-p))
 	  (build-node zone old same-place-p
 		      hmin vmin hmax vmax placed-p thin-p area)))))
+
+;;; The parameters HMIN, VMIN, HMAX, and VMAX are in the coordinate
+;;; system of ZONE, and they are inside ZONE.  This function is called in
+;;; the same dynamic environment as PAINT, unless PLACED-P is false, in
+;;; which case nothing of ZONE is painted.
+(defun build-visible-hierarchy
+    (zone hmin vmin hmax vmax &key (placed-p t) thin-p)
+  (if (null *round*)
+      (build-hierarchy-anew zone hmin vmin hmax vmax placed-p thin-p)
+      (build-or-keep-hierarchy zone hmin vmin hmax vmax placed-p thin-p)))
 
 ;;; At the end of a round, each zone in a new node gets that one.  A zone that
 ;;; is not visible any more is somewhere below an old node that was replaced.
