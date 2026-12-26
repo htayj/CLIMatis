@@ -171,10 +171,15 @@ application and what went wrong, or NIL, when it has ended."
          (clim3:connect zone port)
          (unwind-protect
               (progn (sdl-settle port)
-                     (holds (null (first-difference
-                                   (clim3-sdl:read-window-pixels zone port)
-                                   (shown-pixels (clim3-framebuffer:find-zone-entry
-                                                  port zone))))))
+                     ;; The compositor has just been started, and it can give
+                     ;; the window another size later.
+                     (holds (settle-until
+                             port
+                             (lambda ()
+                               (null (first-difference
+                                      (clim3-sdl:read-window-pixels zone port)
+                                      (shown-pixels (clim3-framebuffer:find-zone-entry
+                                                     port zone))))))))
            (clim3:disconnect zone port)))))))
 
 (defun shared-memory-expected-p ()
