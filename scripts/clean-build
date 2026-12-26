@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# Compile every system of this checkout anew, and fail if there is a warning.
+# Run this as: nix develop -c scripts/clean-build [SYSTEM...]
+#
+# The other scripts only look at the warnings of the system that they are for,
+# and SBCL does not warn again about a file that is already compiled.
+set -euo pipefail
+
+if [ "${CLIM3_DEVSHELL:-}" != 1 ]; then
+  echo "Run this through the flake: nix develop -c $0" >&2
+  exit 2
+fi
+
+root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)
+cd "$root"
+work=$(mktemp -d "${TMPDIR:-/tmp}/clim3-clean-build.XXXXXX")
+trap 'rm -rf "$work"' EXIT
+
+if [ $# -gt 0 ]; then
+  systems=("$@")
+else
+  mapfile -t systems < <(git ls-files --cached --others --exclude-standard -- '*.asd' \
+                           | while read -r file; do [ ! -e "$file" ] || basename "$file" .asd; done)
+fi
+
+status=0
+CLIM3_BUILD_DIRECTORY=$work/ sbcl --noinform --no-sysinit --no-userinit --non-interactive \
+  --load scripts/clean-build.lisp "${systems[@]}" > "$work/log" 2>&1 || status=$?
+sed -n '/^Broken systems/,$p' "$work/log"
+if [ "$status" -ne 0 ]; then
+  grep -q '^Warnings: ' "$work/log" || grep -vE '^[0-9]+: ' "$work/log" | tail -n 40
+  echo "FAIL: a clean build gives warnings or errors" >&2
+  exit 1
+fi
+echo "PASS"

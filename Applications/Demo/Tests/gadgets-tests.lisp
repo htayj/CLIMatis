@@ -17,10 +17,17 @@
 				   (equal (clim3-text::chars zone) string)))))
       (error "There is no text ~s in the window." string)))
 
+;;; Return an event that clicks on the last zone that shows STRING.  What is
+;;; on top is the last one.
 (defun click-text (string)
   `(:call ,(lambda (demo)
 	     (declare (ignore demo))
-	     (list (click-on (find-text-zone string))))))
+	     (let ((zones (remove-if-not
+			   (lambda (zone)
+			     (string= string (clim3-text::chars zone)))
+			   (find-texts string))))
+	       (is (not (null zones)) "The text ~s is not shown." string)
+	       (list (click-on (first (last zones))))))))
 
 (defun find-gadget (demo type &optional (index 0))
   (nth index (remove-if-not (lambda (gadget) (typep gadget type))

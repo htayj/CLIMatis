@@ -7,12 +7,6 @@
 ;;; A presentation that shows a color behind its content while it is
 ;;; highlighted.
 
-(defparameter clim3:*presentation-highlight-color*
-  (clim3:make-color 0.5 1.0 0.5))
-
-(defparameter clim3:*presentation-text-color*
-  (clim3:make-color 0.0 0.0 0.0))
-
 (defclass clim3:standard-presentation (clim3:pile clim3:presentation)
   ((%background :initform (clim3:wrap) :reader background)))
 

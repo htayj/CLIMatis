@@ -10,18 +10,6 @@
 (defun check-documents (&rest names)
   (check (lambda (demo) (is (equal names (document-names demo))))))
 
-;;; Return an event that clicks on the last zone that shows STRING.  What is
-;;; on top is the last one.
-(defun click-text (string)
-  `(:call ,(lambda (demo)
-	     (declare (ignore demo))
-	     (let ((zones (remove-if-not
-			   (lambda (zone)
-			     (string= string (clim3-text::chars zone)))
-			   (find-texts string))))
-	       (is (not (null zones)) "The text ~s is not shown." string)
-	       (list (click-on (first (last zones))))))))
-
 ;;; Return a list of events that press and release the right button on the
 ;;; text STRING.
 (defun menu-on-text (string)
