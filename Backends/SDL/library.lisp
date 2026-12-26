@@ -41,6 +41,7 @@
 	 ;; path of a program that was built to use it.  As a last
 	 ;; resort, we look for the library in the store.
 	 (sort (mapcar #'namestring
+		       ;; mallet:suppress no-ignore-errors -- there may be no store
 		       (ignore-errors
 			(directory #p"/nix/store/*-sdl3-*-lib/lib/libSDL3.so.0")))
 	       #'string>)))))
@@ -75,6 +76,7 @@
 
 (defun library-available-p ()
   (or (not (null *library*))
+      ;; mallet:suppress no-ignore-errors -- any error means that it is not
       (not (null (ignore-errors (load-sdl-library))))))
 
 (cffi:defctype sdl-bool (:boolean :unsigned-char))

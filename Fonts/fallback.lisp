@@ -94,6 +94,7 @@
   (let ((known (make-hash-table :test #'equal))
 	(result '()))
     (dolist (line lines)
+      ;; mallet:suppress no-ignore-errors -- another program wrote the line
       (let ((candidate (ignore-errors (parse-candidate line face))))
 	(unless (null candidate)
 	  (let ((key (list (candidate-pathname candidate)

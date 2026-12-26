@@ -43,6 +43,7 @@ the new function and may call the original with CALL-ORIGINAL."
                  (loop for specializer in (alexandria:lastcar qualifiers-and-specializers)
                        collect (if (typep specializer '(cons (eql eql)))
                                    (sb-mop:intern-eql-specializer
+                                    ;; mallet:suppress no-eval -- like DEFMETHOD does
                                     (eval (second specializer)))
                                    (find-class specializer))))))
 

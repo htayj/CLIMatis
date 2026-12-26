@@ -55,7 +55,7 @@
 	(incf (cdr cursor)))))
 
 (defun cursor-backward (view)
-  (with-accessors ((buffer buffer) (cursor cursor)) view
+  (with-accessors ((cursor cursor)) view
     (if (beginning-of-line-p view)
 	(if (first-line-p view)
 	    (editor-error "At the beginning of the buffer.")

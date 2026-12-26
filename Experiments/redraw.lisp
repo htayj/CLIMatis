@@ -138,6 +138,7 @@
 				region-to-redraw
 				visible-region-after
 				visible-translucent-covering-region-after)
+  ;; mallet:suppress missing-else -- the last VALUES is meant to be the else
   (if (or (null (previous-region box))
 	  (null (current-region box))
 	  (not (clim:region-equal (previous-region box)

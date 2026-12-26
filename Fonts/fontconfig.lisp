@@ -76,8 +76,10 @@
 (defun end-process (process)
   (when (sb-ext:process-alive-p process)
     ;; What the program has started must not remain either.
+    ;; mallet:disable no-ignore-errors -- the process can have ended
     (ignore-errors (sb-ext:process-kill process 9 :process-group))
     (ignore-errors (sb-ext:process-kill process 9))
+    ;; mallet:enable no-ignore-errors
     (sb-ext:process-wait process))
   (close (sb-ext:process-output process) :abort t))
 
@@ -189,6 +191,7 @@
     (dolist (question questions)
       (let ((thread (question-thread question)))
 	(unless (or (null thread) (not (sb-thread:thread-alive-p thread)))
+	  ;; mallet:suppress no-ignore-errors -- the thread can have ended
 	  (ignore-errors (sb-thread:terminate-thread thread))
 	  (sb-thread:join-thread thread :default nil :timeout 5))))))
 

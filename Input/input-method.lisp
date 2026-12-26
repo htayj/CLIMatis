@@ -18,6 +18,7 @@
 (defconstant +meta-modifier-mask+ 8)
 
 (defun choose-interpretation (input-method modifier-state interpretations)
+  (declare (ignore input-method))
   (cond ((= modifier-state 0)
 	 (code-char (aref interpretations 0)))
 	((= modifier-state +shift-modifier-mask+)
