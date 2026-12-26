@@ -482,13 +482,6 @@
 ;;; to be checked: :COMPARED, or the reason why that was not possible.
 (defvar *check-counts* '())
 
-;;; Check what the last round of an update has left, and return one of the
-;;; names in *CHECK-COUNTS*.  Neither the counters nor the next update can
-;;; tell that this was called.
-;;;
-;;; The places are compared first, because a zone that is asked is laid out,
-;;; and that would repair what the update has done wrong.  The rest can only
-;;; be compared if every zone still gives the same answers.
 ;;; Call FUNCTION, which checks ENTRY, and return what it returns, or NIL if it
 ;;; proves nothing.
 (defun call-checking (function entry)
@@ -501,6 +494,13 @@
     (catch 'changed-meanwhile
       (funcall function))))
 
+;;; Check what the last round of an update has left, and return one of the
+;;; names in *CHECK-COUNTS*.  Neither the counters nor the next update can
+;;; tell that this was called.
+;;;
+;;; The places are compared first, because a zone that is asked is laid out,
+;;; and that would repair what the update has done wrong.  The rest can only
+;;; be compared if every zone still gives the same answers.
 (defun check-display (entry)
   (let* ((outcome :compared)
 	 (port (port entry))

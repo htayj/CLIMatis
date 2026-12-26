@@ -493,14 +493,14 @@
 		    thereis (not (eq (null (current-node child *life*))
 				     (null (assoc child visible :test #'eq))))))))
 
-;;; Return the node for the zone of SKELETON after the nodes of some of its
-;;; children have been made again.  PAIRS contains the old and the new ones.
 ;;; A zone that was asked for something has moved others, or has updated this
 ;;; very window, so that the old nodes are not what they were.  The next round
 ;;; makes every node without them.
 (defun abandon-round ()
   (throw 'abandoned nil))
 
+;;; Return the node for the zone of SKELETON after the nodes of some of its
+;;; children have been made again.  PAIRS contains the old and the new ones.
 (defun replace-children (skeleton pairs)
   (cond ((null pairs)
 	 skeleton)
