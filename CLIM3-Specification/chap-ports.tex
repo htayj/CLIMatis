@@ -796,7 +796,10 @@ another path.  Functions of the library that modify a zone do this
 themselves, and it is not necessary for a class that has not been
 declared and that has a method on \code{clim3-ext:appearance} that tells
 the difference.  Like every modification of a zone, it must be done in
-the thread that runs the event loop.
+the thread that runs the event loop.  A zone should not call
+\code{clim3-ext:note-changed} on itself in its own \code{clim3-ext:paint}
+method, because every update then paints it several times; an animation
+should use a timer instead.
 
 \Defun {clim3-ext:declare-changes-noted} {class-names \key functions \newline
   variables any-function-p}

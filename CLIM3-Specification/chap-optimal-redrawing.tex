@@ -41,15 +41,17 @@ masked zones, text that is edited, zones aligned on the baseline of
 another zone, rows containing inline zones, and gadget parts whose state
 depends on active commands or selection are asked.
 
-A zone can be modified during an update, by a method on
-\code{clim3-ext:impose-child-layouts}, \code{clim3-ext:appearance} or
-\code{clim3-ext:paint}, or by pointer and focus updates such as
-\code{enter} or \code{leave}.  Then the window is updated again at once
-(at most once for changes made during layout, appearance, or painting
-itself, and up to a small bound for pointer and focus updates).  What is
-modified during that second pass stays marked until the next update.
-If an update is left by a transfer of control, then the next one looks
-at every visible zone.
+An update looks at a window in rounds, up to a small implementation
+limit (currently four).  As long as the window remains connected,
+there is another round if, after a round, some zone in it is marked
+(for instance by a method on \code{clim3-ext:impose-child-layouts},
+\code{clim3-ext:appearance}, or \code{clim3-ext:paint}), something that
+the appearance of zones depends on has changed (such as the scale, the
+default text style, or class and method definitions), or telling zones
+about the pointer has changed something.  What is still marked after
+the last round is looked at in the next update of the window; it does
+not cause an update by itself.  If an update is left by a transfer of
+control, then the next one looks at every visible zone.
 
 \section{The visible hierarchy}
 
