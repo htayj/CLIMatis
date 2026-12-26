@@ -41,17 +41,81 @@ masked zones, text that is edited, zones aligned on the baseline of
 another zone, rows containing inline zones, and gadget parts whose state
 depends on active commands or selection are asked.
 
-An update looks at a window in rounds, up to a small implementation
-limit (currently four).  As long as the window remains connected,
-there is another round if, after a round, some zone in it is marked
-(for instance by a method on \code{clim3-ext:impose-child-layouts},
-\code{clim3-ext:appearance}, or \code{clim3-ext:paint}), something that
-the appearance of zones depends on has changed (such as the scale, the
-default text style, or class and method definitions), or telling zones
-about the pointer has changed something.  What is still marked after
-the last round is looked at in the next update of the window; it does
-not cause an update by itself.  If an update is left by a transfer of
-control, then the next one looks at every visible zone.
+A zone can also be modified during an update
+\seesec{sec-changes-during-an-update}.
+
+\section{What an update looks at}
+\label{sec-what-an-update-looks-at}
+
+If some zones are marked, an update makes new nodes of the skeleton only
+for these, for the zones that are not noted, and for the zones whose
+place in the window is different.  Everything else keeps its node, and
+nothing in it is asked, compared, or painted.
+
+This is only possible if the window hears of every change.  It does not
+if a visible zone, or a child of one, can not be marked.  These are the
+zones of classes that are not subclasses of
+\code{clim3-ext:update-mixin}, which \code{standard-zone} is.  Then
+every visible zone is looked at in each update.
+
+The same happens while most of a window changes in each update, as it
+does when it is scrolled, because this takes less time then.  It begins
+after two updates in a row that have each made more than $200$ nodes and
+more than half of the nodes of the window.  The nodes of new zones count
+as well, so it also begins when an application replaces its contents
+again and again; a window that is shown for the first time has made only
+one such update.  It ends after an update that paints a nonempty area
+smaller than half of what the updates before it painted, and the
+incremental walk is tried again after at most fifty updates in any case.
+The pixels are the same in both ways, and an application needs to do
+nothing for it.
+
+\section{Changes during an update}
+\label{sec-changes-during-an-update}
+
+An update looks at a window in \emph{rounds}, up to a small
+implementation limit (currently four).  In each round the window is laid
+out, the skeleton is updated, and what is different is painted.  As long
+as the window remains connected, there is another round if, after a
+round, some zone in it is marked, something that the appearance of zones
+depends on has changed (such as the scale, the default text style, or
+class and method definitions), or telling zones about the pointer has
+changed something.  What is still marked after the last round stays
+marked until the next update of the window; it does not cause an update
+by itself.
+
+The methods of an application on \code{clim3-ext:impose-child-layouts},
+\code{clim3-ext:appearance}, \code{clim3-ext:paint}, \code{enter}, and
+\code{leave} may modify any zone, in this window or in another one of
+the same thread.  They may set its place, its size, its sprawls or its
+color, give it other children, move it to another parent or to another
+window, or change its class.  They may also update any window, including
+this one, open or close one, or leave the update by a transfer of
+control.  After the next update that ends without marks, each window
+shows its zones as if it had been painted completely.
+
+A modification in such a method has a price:
+
+\begin{itemize}
+\item A zone that is modified in the layout, in \code{enter}, or in
+  \code{leave} causes another round.
+\item If any zone is modified by a method on \code{clim3-ext:appearance}
+  or \code{clim3-ext:paint}, then the next round also paints everything
+  again that this round has painted.
+\item If the update is left by a transfer of control, then the next
+  update of the window makes and paints everything again.
+\item If a method on \code{clim3-ext:appearance} or
+  \code{clim3-ext:paint} makes a zone in some window leave its parent,
+  or if any of these methods updates or closes the window that is being
+  updated, then everything in this window is made and painted again, and
+  each other window does the same at its next update.
+\end{itemize}
+
+A zone that is modified in each round, for instance by its own method on
+\code{clim3-ext:paint}, causes the maximum number of rounds in each
+update.  In particular, a method on \code{clim3-ext:paint} should not
+call \code{clim3-ext:note-changed} for its zone in order to be called
+again; an animation should use a timer instead.
 
 \section{The visible hierarchy}
 

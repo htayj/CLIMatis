@@ -880,11 +880,21 @@ cache its own class checks.
 
 \Defvar {clim3-ext:*check-noted-changes-p*}
 
-When the value of this variable is true, each update that finds no marks
-looks at every visible zone nevertheless, and signals an error of type
-\code{clim3-ext:change-not-noted} if something is different.  This is
-for testing classes that have been declared, and it takes a lot of time.
-The initial value is \code{nil}.
+When the value of this variable is true, each update ends with a check.
+Every visible zone is laid out and looked at again, whether or not it is
+marked, and the window is painted a second time into fresh pixels, which
+are compared with those that it shows.  An error of type
+\code{clim3-ext:change-not-noted} is signaled if a zone is different and
+was not marked.  If the zones are the same and the pixels differ, an
+error is signaled giving the row and the column of the first such pixel.
+This is for testing classes that have been declared, and it takes a lot
+of time.  The initial value is \code{nil}.
+
+Two things are not found.  A zone whose look the library does not know
+is painted each time, so a change inside it that would have painted
+nothing goes unnoticed.  An update is also not compared if zones are
+still marked after it, because something is modified again in each
+round, or if a zone that the check calls modifies something itself.
 
 \Defcondition {clim3-ext:change-not-noted}
 
@@ -1212,8 +1222,9 @@ Return the counter structure of \code{port}.
 Call \code{thunk} with no arguments and return a property list of the
 increments recorded on \code{port} during the call, with the keys
 \code{:layouts}, \code{:nodes-built}, \code{:nodes-compared},
-\code{:zones-painted}, \code{:texts-painted}, \code{:masks-painted},
-\code{:pixels-filled}, and \code{:areas-painted-again}.
+\code{:zones-examined}, \code{:zones-painted}, \code{:texts-painted},
+\code{:masks-painted}, \code{:pixels-filled}, and
+\code{:areas-painted-again}.
 
 \Defmacro {clim3-port:count-work} {accessor \optional (amount 1)}
 
@@ -1225,6 +1236,8 @@ Add \code{amount} to the counter named by \code{accessor} on
 \Defun {clim3-port:counters-nodes-built} {counters}
 
 \Defun {clim3-port:counters-nodes-compared} {counters}
+
+\Defun {clim3-port:counters-zones-examined} {counters}
 
 \Defun {clim3-port:counters-zones-painted} {counters}
 
@@ -1238,13 +1251,18 @@ Add \code{amount} to the counter named by \code{accessor} on
 
 Accessors for the fields of a counter structure: calls to
 \code{clim3-ext:impose-child-layouts} during window layout; skeleton
-nodes constructed and pairs compared; damaged zones painted; calls to
+nodes constructed and pairs compared; zones for which it was determined
+whether their marks can be believed; damaged zones painted; calls to
 \code{clim3-ext:paint-text} (whether or not the text was visible);
 pixel masks painted; rectangle pixels filled (excluding masks,
 images, and paths); and areas that were painted a second time because
-some zone had changed after the layout of the window and before the end
-of the painting.  The last one is zero unless a zone is modified by its
-own appearance or painting, or by that of another zone.
+some zone changed after layout and before painting finished.
+
+The counter \code{:areas-painted-again} is zero in a window whose zones
+only modify zones in response to events and during layout.  If it is
+not, some method on \code{clim3-ext:appearance} or
+\code{clim3-ext:paint} modifies a zone, and parts of the window are
+painted twice.
 
 \subsection{Font metrics}
 
