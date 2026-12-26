@@ -278,7 +278,9 @@ is the same as \code{make-text-style}.
 
 \Defgeneric {size} {text-style}
 
-Return the corresponding component of the text style.
+Return the corresponding component of the text style.  A method on one
+of these functions for a subclass of \code{text-style} must exist before
+a style of that class is used.
 
 \Defun {merge-text-styles} {style \optional \newline
   (default *default-text-style*)}

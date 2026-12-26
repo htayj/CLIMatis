@@ -840,6 +840,19 @@ the only thing that it looks at:
 The declaration comes after the methods.  A method that is defined again
 must be declared again; until then, the zones are asked.
 
+While an application is being developed, an open window shows a new
+definition with its next update, and an event loop that has nothing to
+do updates its windows twice a second.  This holds for methods on
+\code{clim3-ext:paint}, \code{clim3-ext:appearance},
+\code{clim3-ext:covers-p}, \code{clim3-ext:paint-rectangle}, and
+\code{clim3-ext:paint-mask}, and for methods on the functions that
+return what an ink or a line style consists of, such as \code{red} or
+\code{thickness}.  The window is then painted completely, once for all
+definitions since its last update.  An ordinary function that such a
+method calls is not noticed when it is defined again: what it paints is
+seen when the zone is painted for some other reason, or after
+\code{clim3-ext:note-changed} has been called for the zone.
+
 \Defgeneric {clim3-ext:changes-noted-p} {zone}
 
 Return true if \code{zone} is marked whenever the display has to change.
@@ -912,7 +925,7 @@ aspect is one of \code{:place}, \code{:size}, \code{:scale},
 \section{Coordinate system and clipping region}
 
 The following macros can be used in a method on
-\code{clim3-ext:paint}.\mfigClipStack{}  The positions are integers relative to the
+\code{clim3-ext:paint}.\mfigClipStack[-2.5cm]{}  The positions are integers relative to the
 current origin.
 
 \Defmacro {with-zone} {zone \body body}

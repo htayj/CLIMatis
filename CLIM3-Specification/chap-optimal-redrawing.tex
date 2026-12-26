@@ -148,8 +148,10 @@ their values.
 
 The port paints the whole window if it has no valid record.  This happens
 when a window is opened, when late font-discovery results invalidate
-cached font metrics, when \code{clim3-framebuffer:*complete-repaints-p*}
-is true, or when painting or presenting a changed array did not finish.
+cached font metrics, when a watched painting, appearance, ink, or
+line-style method is defined or redefined, when
+\code{clim3-framebuffer:*complete-repaints-p*} is true, or when painting
+or presenting a changed array did not finish.
 It also happens when the port reopens a window that the window system
 closed against the wishes of the application.  When the dimensions of
 the array change and a valid record exists, the port keeps the unchanged
