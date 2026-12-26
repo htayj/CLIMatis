@@ -376,8 +376,10 @@
 ;;; update makes, although no zone is marked.  If there is no error, then
 ;;; this has changed nothing.
 (defun check-entry (entry skeleton width height)
-  (let ((zone (zone entry))
-	(*life* nil))
+  (let* ((zone (zone entry))
+	 (*checked-zone* zone)
+	 (*marks-stay-p* t)
+	 (*life* nil))
     (check-layout entry skeleton width height)
     (with-entire-array (width height)
       (with-root (zone)
@@ -385,13 +387,16 @@
 			       (clim3:width zone) (clim3:height zone))))
     (unless (changed-p zone)
       (check-nodes skeleton (skeleton-life skeleton))
+      (check-no-other-nodes skeleton zone)
       (let ((new (visible-skeleton zone width height)))
 	(check-same-nodes skeleton new)
-	(when (and (eq (marks-complete-p entry) t)
-		   (find-zones-to-ask new))
+	(when (eq (marks-complete-p entry) t)
+	  (unless (find-zones-to-ask new)
+	    (complain "The marks in ~s can not be believed." zone))
 	  (check-asked-nodes skeleton new)))
       (when *check-pixels-p*
-	(check-pixels entry skeleton)))))
+	(check-pixels entry skeleton)))
+    t))
 
 ;;; How often an update has ended in each way, as a property list, if it was
 ;;; to be checked: :COMPARED, or the reason why that was not possible.
@@ -421,9 +426,10 @@
 		    (setf outcome :marks-not-believed))
 		   (t
 		    (check-layout entry skeleton width height)
-		    (if (same-answers-p entry skeleton)
-			(check-entry entry skeleton width height)
-			(setf outcome :other-answers))))
+		    (unless (and (same-answers-p entry skeleton)
+				 (catch 'changed-meanwhile
+				   (check-entry entry skeleton width height)))
+		      (setf outcome :other-answers))))
 	     (setf finished-p t))
 	(setf (work-counters port) counters)
 	(setf (marks-complete-p entry) marks-complete-p)

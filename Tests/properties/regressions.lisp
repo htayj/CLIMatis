@@ -2094,6 +2094,12 @@
 (define-regression marks.reviewed-programs-show-what-is-new.zone-moved-without-its-parent
   marks.reviewed-programs-show-what-is-new :zone-moved-without-its-parent)
 
+(define-regression marks.a-zone-can-change-others-when-asked.reparent
+  marks.a-zone-can-change-others-when-asked :reparent 0 nil)
+
+(define-regression marks.a-zone-can-change-others-when-asked.swap-depths-in-the-check
+  marks.a-zone-can-change-others-when-asked :swap-depths 4 t)
+
 (define-regression marks.many-children-change-at-once.more-than-are-entered
   marks.many-children-change-at-once 17 0 (:all) nil)
 

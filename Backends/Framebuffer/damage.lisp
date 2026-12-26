@@ -88,6 +88,22 @@
   (dolist (child (skeleton-children skeleton))
     (check-nodes child life)))
 
+;;; Signal an error if some zone in ZONE leads to a node that has the life of
+;;; SKELETON and is not in it.
+(defun check-no-other-nodes (skeleton zone)
+  (let ((nodes (make-hash-table :test #'eq)))
+    (labels ((note (skeleton)
+	       (setf (gethash skeleton nodes) t)
+	       (mapc #'note (skeleton-children skeleton)))
+	     (check (zone)
+	       (let ((node (current-node zone (skeleton-life skeleton))))
+		 (unless (or (null node) (gethash node nodes))
+		   (error "The zone ~s leads to a node that is not on display."
+			  zone)))
+	       (clim3-ext:map-over-children #'check zone)))
+      (note skeleton)
+      (check zone))))
+
 (defun current-place ()
   (list *hstart* *vstart* *hend* *vend*
 	*hpos* *vpos* clim3-ext:*scale*
@@ -192,9 +208,12 @@
       (unmark zone +look-changed+))
     (forget-listed-children zone)))
 
+;;; True while a skeleton is made that no window is going to have.
+(defvar *marks-stay-p* nil)
+
 ;;; The same, but return the listed children, which must be looked at next.
 (defun start-building (zone placed-p)
-  (cond ((not (has-marks-p zone))
+  (cond ((or *marks-stay-p* (not (has-marks-p zone)))
 	 '())
 	(t
 	 (when (marked-p zone +new-zone+)
@@ -697,13 +716,24 @@
 
 ;;; Signal an error if ZONE or some visible zone below it is not what
 ;;; SKELETON says, although no zone is marked.
+;;; The root of the zones that are being checked.
+(defvar *checked-zone*)
+
+;;; Something is not as it should be.  Zones are asked in order to find that
+;;; out, and if one of them has changed something, then the check proves
+;;; nothing, and there is another update.
+(defun complain (condition &rest arguments)
+  (when (changed-p *checked-zone*)
+    (throw 'changed-meanwhile nil))
+  (apply #'error condition arguments))
+
 (defun check-nothing-changed (skeleton &rest arguments)
   (in-place-of (skeleton)
     (apply #'check-node skeleton arguments)))
 
 (defun check-node (skeleton zone hmin vmin hmax vmax)
   (flet ((complain (zone aspect)
-	   (error 'clim3-ext:change-not-noted :zone zone :aspect aspect)))
+	   (complain 'clim3-ext:change-not-noted :zone zone :aspect aspect)))
     (let ((aspect (different-aspect skeleton zone))
 	  (children (skeleton-children skeleton)))
       (unless (null aspect)
@@ -747,14 +777,35 @@
        (loop for child in (skeleton-children skeleton)
 	     sum (sum-of-revisions child)))))
 
+;;; Return the zones of the visible children of ZONE, which has SKELETON.
+(defun visible-children-now (skeleton zone)
+  (destructuring-bind (hmin vmin hmax vmax *fractional-p*)
+      (or (skeleton-area skeleton)
+	  (list 0 0 (clim3:width zone) (clim3:height zone) nil))
+    (let ((children '()))
+      (map-over-visible-children (lambda (child &rest area)
+				   (declare (ignore area))
+				   (push child children))
+				 zone hmin vmin hmax vmax)
+      (nreverse children))))
+
+;;; Return true if ZONE has the same visible children as in SKELETON, in the
+;;; same order, and no other child has a mark that somebody else needs.
+(defun same-children-now-p (skeleton zone)
+  (let ((children (mapcar #'skeleton-zone (skeleton-children skeleton))))
+    (and (equal children (visible-children-now skeleton zone))
+	 (null (set-difference (listed-children zone) children :test #'eq)))))
+
 ;;; Return true if each marked zone below SKELETON is and looks as before.
 ;;; A layout can move a zone away and back again.
 (defun marked-in-vain-p (skeleton)
   (let ((zone (skeleton-zone skeleton)))
     (in-place-of (skeleton)
       (and (or (not (has-marks-p zone))
-	       (not (marked-p zone +new-zone+))
-	       (same-place-and-look-p skeleton zone))
+	       (not (changed-p zone))
+	       (and (not (marked-p zone +layout-needed+))
+		    (same-place-and-look-p skeleton zone)
+		    (same-children-now-p skeleton zone)))
 	   (every #'marked-in-vain-p (skeleton-children skeleton))))))
 
 (defun remove-marks (skeleton)
@@ -782,12 +833,12 @@
 			    #'skeleton-appearance #'skeleton-kind
 			    #'skeleton-thin-p #'skeleton-place #'skeleton-area)
 	do (unless (equal (funcall reader skeleton) (funcall reader new))
-	     (error "~s of the node of ~s is ~s and not ~s."
+	     (complain "~s of the node of ~s is ~s and not ~s."
 		    reader (skeleton-zone skeleton)
 		    (funcall reader skeleton) (funcall reader new))))
   (unless (= (length (skeleton-children skeleton))
 	     (length (skeleton-children new)))
-    (error "The node of ~s has other children." (skeleton-zone skeleton)))
+    (complain "The node of ~s has other children." (skeleton-zone skeleton)))
   (mapc #'check-same-nodes
 	(skeleton-children skeleton) (skeleton-children new)))
 
@@ -795,7 +846,7 @@
 ;;; NEW and will not be.  To ask too many zones only takes time.
 (defun check-asked-nodes (skeleton new)
   (when (and (skeleton-asked-p new) (not (skeleton-asked-p skeleton)))
-    (error "The zone ~s is not asked." (skeleton-zone new)))
+    (complain "The zone ~s is not asked." (skeleton-zone new)))
   (loop for new-child in (skeleton-asked-children new)
 	for child = (find (skeleton-zone new-child)
 			  (skeleton-asked-children skeleton)
@@ -803,9 +854,13 @@
 	do (when (or (null child)
 		     (not (member child (skeleton-children skeleton)
 				  :test #'eq)))
-	     (error "The zone ~s is not reached for asking."
-		    (skeleton-zone new-child)))
-	   (check-asked-nodes child new-child)))
+	     (complain "The zone ~s is not reached for asking."
+		       (skeleton-zone new-child)))
+	   (check-asked-nodes child new-child))
+  (dolist (child (skeleton-asked-children skeleton))
+    (unless (member child (skeleton-children skeleton) :test #'eq)
+      (complain "The zone ~s is asked and not visible."
+		(skeleton-zone child)))))
 
 (defun damaged-p (hpos vpos region)
   (loop for (hstart vstart hend vend) in region

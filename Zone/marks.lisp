@@ -84,6 +84,11 @@
 	     (setf (marked-p child +listed+) nil)
 	     (forget-listed-children child))))
 
+(defun listed-children (zone)
+  (loop for child = (first-listed zone) then (next-listed child)
+	until (null child)
+	collect child))
+
 ;;; Make the list of ZONE empty, but not those of the zones in it, and return
 ;;; what it contained.  Whoever calls this must go on with these zones.
 (defun take-listed-children (zone)

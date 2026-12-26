@@ -1416,3 +1416,77 @@ method combination or an application adds."
          (let ((shown (copy-pixels entry)))
            (clim3-ext:text-dimensions-changed (clim3-framebuffer:zone entry))
            (holds (equalp shown (complete-pixels entry)))))))))
+
+;;; What a zone can do to others when it is asked for its appearance
+
+(defvar *calls-until-it-acts* nil)
+(defvar *act* nil)
+
+(defclass acts-when-asked (clim3:standard-zone clim3-ext:atomic-mixin) ()
+  (:default-initargs :hsprawl (clim3-sprawl:sprawl 10 10 10)
+                     :vsprawl (clim3-sprawl:sprawl 10 10 10)))
+(defmethod clim3-ext:paint ((zone acts-when-asked)))
+(defmethod clim3-ext:appearance ((zone acts-when-asked))
+  (when (and *calls-until-it-acts* (minusp (decf *calls-until-it-acts*)))
+    (setf *calls-until-it-acts* nil)
+    (funcall *act*))
+  :always-the-same)
+
+(defun page-for-acting (action)
+  "Return a page, what ACTION does, a label that can be marked, and a zone that moves the
+zones below it out of the window."
+  (let* ((tile (color-tile 0 10 10))
+         (from (clim3:bboard* tile))
+         (spacer (clim3:brick 10 0))
+         (to (clim3:vbox* spacer (make-instance 'looks-outside)))
+         (label (color-tile 1 8 4))
+         (piled (list (color-tile 2 14 9) (color-tile 3 14 9)))
+         (row (color-tile 4 12 8))
+         (hidden (color-tile 5 9 7))
+         (board (clim3:bboard* row hidden)))
+    (setf (clim3:hpos hidden) 700)
+    (values
+     (clim3:pile* (clim3:hbox* label (clim3:pile piled) board (clim3:brick 5 5)) to from
+                  (make-instance 'acts-when-asked))
+     (ecase action
+       (:reparent (lambda ()
+                    (setf (clim3:children from) '())
+                    (setf (clim3:children to)
+                          (list spacer tile (make-instance 'looks-outside)))))
+       (:swap-depths (lambda () (setf (clim3:depth (second piled)) -1)))
+       (:attach (lambda () (setf (clim3:children board) (list row hidden (color-tile 0 6 6)))))
+       (:detach (lambda () (setf (clim3:children board) (list hidden))))
+       (:change-a-hidden-one (lambda ()
+                               (setf (clim3:child hidden) (clim3:opaque clim3:+black+))
+                               (setf (clim3-ext:hpos hidden) 20)))
+       (:move (lambda () (setf (clim3-ext:hpos row) 15)))
+       (:resize (lambda () (setf (clim3:hsprawl row) (clim3-sprawl:sprawl 25 25 25))))
+       (:look (lambda () (setf (clim3:child row) (clim3:opaque clim3:+black+)))))
+     label spacer)))
+
+(defproperty marks.a-zone-can-change-others-when-asked
+    ((action (gen-member :reparent :swap-depths :attach :detach :change-a-hidden-one :move
+                         :resize :look))
+     (calls (gen-integer-in 0 14)) (checked-p (gen-boolean)))
+    (:suite :clim3.properties.marks)
+  "Whenever that is, the window shows it in the end, and the check has no complaint."
+  (let ((*outside* 0)
+        (*calls-until-it-acts* nil)
+        (clim3-ext:*check-noted-changes-p*
+          (or checked-p clim3-ext:*check-noted-changes-p*)))
+    (multiple-value-bind (page act label spacer) (page-for-acting action)
+      (let ((*act* act))
+        (call-with-marks-window
+         (clim3:wrap page)
+         (lambda (entry)
+           (clim3-framebuffer:update-entry entry)
+           (label-change label 3)
+           (setf *calls-until-it-acts* calls)
+           (loop repeat 4 do (clim3-framebuffer:update-entry entry))
+           (holds-nodes entry)
+           (loop for size in '(500 0 3)
+                 do (setf (clim3:vsprawl spacer) (clim3-sprawl:sprawl size size size))
+                    (clim3-framebuffer:update-entry entry)
+                    (holds-nodes entry))
+           (setf *calls-until-it-acts* nil)
+           (holds-complete entry)))))))

@@ -18,7 +18,7 @@
 		#:mark #:unmark #:marked-p #:changed-p
 		#:+layout-needed+ #:+look-changed+ #:+new-zone+ #:+listed+
 		#:has-marks-p #:forget-listed-children #:children-noted-p #:node #:revision
-		#:take-listed-children
+		#:listed-children #:take-listed-children
 		#:display-environment)
   (:export
    #:framebuffer-port
