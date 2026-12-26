@@ -27,6 +27,7 @@ at that time, so it must not know it from here."
 In contrast to HOLDS-COMPLETE, the port goes on believing the marks, if it does."
   (when (typep (clim3-framebuffer:zone entry) 'clim3-ext:update-mixin)
     (holds-linked (clim3-framebuffer:zone entry)))
+  (holds-nodes entry)
   (when (marks-believed-p entry)
     (let ((clim3:*port* (clim3-framebuffer:port entry)))
       (clim3-framebuffer::check-entry entry (clim3-framebuffer::hierarchy entry)
@@ -512,6 +513,63 @@ In contrast to HOLDS-COMPLETE, the port goes on believing the marks, if it does.
                 (holds (not (clim3-zone::changed-p root)))
                 (let ((shown (copy-pixels entry)))
                   (holds (equalp shown (complete-pixels entry)))))))))
+
+;;; From a zone to its node in the skeleton
+
+(defun node-of-window (entry zone)
+  "The node of ZONE that the port would believe at the next update of ENTRY, or NIL."
+  (clim3-framebuffer::current-node
+   zone (clim3-framebuffer::skeleton-life (clim3-framebuffer::hierarchy entry))))
+
+(defun holds-nodes (entry)
+  (let ((hierarchy (clim3-framebuffer::hierarchy entry)))
+    (clim3-framebuffer::check-nodes
+     hierarchy (clim3-framebuffer::skeleton-life hierarchy))))
+
+;;; Each step moves a tile, possibly out of the window, or detaches or attaches it.
+;;; Then the update can be interrupted when some tile is asked for its appearance.
+(defproperty marks.zones-lead-to-their-nodes
+    ((steps (list (tuple (gen-member :move :move :attach) (gen-integer-in 0 4)
+                         (gen-integer-in -1 3) (gen-member nil nil 0 1 2 3 4))
+                  :min-length 1 :max-length 8)))
+    (:suite :clim3.properties.marks)
+  (let* ((contents (loop for i below 5 collect (color-tile i)))
+         (tiles (loop for content in contents
+                      collect (make-instance 'hooked :child content)))
+         (board (clim3:bboard (copy-list tiles))))
+    (loop for tile in tiles
+          for i from 0
+          do (setf (clim3:vpos tile) (* 8 i)))
+    (call-with-marks-window
+     (clim3:wrap board)
+     (lambda (entry)
+       (holds-nodes entry)
+       (loop for (operation index n interrupted) in steps
+             for tile = (nth index tiles)
+             do (ecase operation
+                  (:move (setf (clim3:hpos tile) (* 40 n)))
+                  (:attach
+                   (setf (clim3:children board)
+                         (if (member tile (clim3:children board))
+                             (remove tile (clim3:children board))
+                             (cons tile (clim3:children board))))))
+                (unless (null interrupted)
+                  (setf (hook (nth interrupted tiles))
+                        (list :appearance (lambda () (error 'hook-error)))))
+                (handler-case (clim3-framebuffer:update-entry entry)
+                  (hook-error ()
+                    (classify :interrupted)))
+                (dolist (tile tiles)
+                  (setf (hook tile) nil))
+                (clim3-framebuffer:update-entry entry)
+                (holds-nodes entry)
+                (loop for tile in tiles
+                      for content in contents
+                      for visible-p = (and (eq (clim3-ext:parent tile) board)
+                                           (<= 0 (clim3:hpos tile) 89))
+                      do (holds (eq visible-p (not (null (node-of-window entry tile)))))
+                         (holds (eq visible-p
+                                    (not (null (node-of-window entry content)))))))))))
 
 ;;; Nothing is kept for a parent that is not displayed
 

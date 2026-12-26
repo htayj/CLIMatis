@@ -1994,6 +1994,17 @@
 (define-regression marks.an-idle-window-is-not-looked-at.twice
   marks.an-idle-window-is-not-looked-at 2)
 
+(define-regression marks.zones-lead-to-their-nodes.out-of-the-window
+  marks.zones-lead-to-their-nodes ((:move 1 3 nil)))
+
+(define-regression marks.zones-lead-to-their-nodes.detached
+  marks.zones-lead-to-their-nodes ((:attach 2 0 nil) (:attach 2 0 nil)))
+
+;; Tile 1 leaves the window in an update that is interrupted, so nobody takes the node
+;; of the skeleton that is given up.
+(define-regression marks.zones-lead-to-their-nodes.interrupted
+  marks.zones-lead-to-their-nodes ((:move 1 3 0)))
+
 (define-regression marks.undeclared-classes-are-asked.looks
   marks.undeclared-classes-are-asked (:library-look :look :mixed) 2 (3 4))
 

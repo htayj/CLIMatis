@@ -17,7 +17,7 @@
   (:import-from #:clim3-zone
 		#:mark #:unmark #:marked-p #:changed-p
 		#:+layout-needed+ #:+look-changed+ #:+new-zone+
-		#:has-marks-p #:forget-listed-children #:children-noted-p
+		#:has-marks-p #:forget-listed-children #:children-noted-p #:node
 		#:display-environment)
   (:export
    #:framebuffer-port

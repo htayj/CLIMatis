@@ -47,7 +47,9 @@
    ;; particular order.  See the file marks.lisp.
    (%first-listed :initform nil :accessor first-listed)
    (%next-listed :initform nil :accessor next-listed)
-   (%previous-listed :initform nil :accessor previous-listed)))
+   (%previous-listed :initform nil :accessor previous-listed)
+   ;; What the port remembers about the zone while it is visible, or NIL.
+   (%node :initform nil :accessor node)))
 
 (declaim (inline marked-p))
 (defun marked-p (zone mark)

@@ -349,6 +349,9 @@
 	;; If anything transfers control before the end, then some marks can
 	;; be gone, and we must start over next time.
 	(let* ((skeleton (shiftf (hierarchy entry) nil))
+	       (*life* (if (null skeleton)
+			   (make-life)
+			   (skeleton-life skeleton)))
 	       (environment (display-environment))
 	       (resized-p (not (equal (list height width)
 				      (array-dimensions (pixel-array entry)))))
@@ -370,6 +373,10 @@
 		   (unless (and (eq new-skeleton skeleton)
 				(null (marks-complete-p entry)))
 		     (setf (marks-complete-p entry) :unknown))
+		   (unless (or (null skeleton) (eq new-skeleton skeleton))
+		     (take-nodes skeleton))
+		   (when clim3-ext:*check-noted-changes-p*
+		     (check-nodes new-skeleton *life*))
 		   (setf skeleton new-skeleton))))
 	  (setf (environment entry) environment)
 	  (setf (hierarchy entry) skeleton)

@@ -2046,6 +2046,23 @@
   (lambda (zone)
     (values t (nth-value 1 (call-original zone)))))
 
+(define-planted-defect marks.nodes-stay-when-zones-disappear
+    (:suite :clim3.properties.marks :function clim3-framebuffer::take-nodes)
+  (constantly nil))
+
+(define-planted-defect marks.new-nodes-are-taken-as-well
+    (:suite :clim3.properties.marks :function clim3-framebuffer::take-nodes)
+  (lambda (skeleton)
+    (let ((zone (clim3-framebuffer::skeleton-zone skeleton)))
+      (when (clim3-zone::has-marks-p zone)
+        (setf (clim3-zone::node zone) nil)))
+    (mapc #'clim3-framebuffer::take-nodes
+          (clim3-framebuffer::skeleton-children skeleton))))
+
+(define-planted-defect marks.every-skeleton-has-the-same-life
+    (:suite :clim3.properties.marks :function clim3-framebuffer::make-life)
+  (constantly '(nil)))
+
 (define-planted-defect marks.only-the-parent-hears-of-a-change
     (:suite :clim3.properties.marks :function clim3-zone::mark)
   (lambda (zone marks)

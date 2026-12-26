@@ -31,7 +31,60 @@
   ;; FIND-ZONES-TO-ASK sets this and the next one.
   (asked-p nil)
   ;; Those of CHILDREN that are such zones or contain one.
-  (asked-children '()))
+  (asked-children '())
+  ;; The value of *LIFE* when the skeleton was made.
+  (life nil :read-only t))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; From a zone to its node.
+;;;
+;;; The NODE of a zone that is visible is its place in the skeleton of the
+;;; window.  When an update is interrupted, the skeleton is given up, and
+;;; some zones still have a node of it.  The next skeleton has another
+;;; life, so nobody believes such a node.
+
+;;; An object that every node of the skeleton of a window has, until that
+;;; window gets a skeleton that was not made from the one before.  It is NIL
+;;; when a skeleton is made that is not for a window.
+(defvar *life* nil)
+
+(defun make-life ()
+  (list nil))
+
+(defun give-node (skeleton)
+  (let ((zone (skeleton-zone skeleton)))
+    (when (and (not (null (skeleton-life skeleton)))
+	       (has-marks-p zone))
+      (setf (node zone) skeleton)))
+  skeleton)
+
+;;; Return the node that ZONE has in the skeleton with the life LIFE, or NIL.
+(defun current-node (zone life)
+  (when (has-marks-p zone)
+    (let ((node (node zone)))
+      (when (and (not (null node))
+		 (eq (skeleton-life node) life))
+	node))))
+
+;;; Each zone in SKELETON that has got no other node is not visible any
+;;; more.
+(defun take-nodes (skeleton)
+  (let ((zone (skeleton-zone skeleton)))
+    (when (and (has-marks-p zone)
+	       (eq (node zone) skeleton))
+      (setf (node zone) nil)))
+  (mapc #'take-nodes (skeleton-children skeleton)))
+
+;;; Signal an error if some zone in SKELETON does not lead to its node.
+(defun check-nodes (skeleton life)
+  (let ((zone (skeleton-zone skeleton)))
+    (unless (and (eq (skeleton-life skeleton) life)
+		 (or (not (has-marks-p zone))
+		     (eq (current-node zone life) skeleton)))
+      (error "The zone ~s does not lead to its node." zone)))
+  (dolist (child (skeleton-children skeleton))
+    (check-nodes child life)))
 
 (defun current-place ()
   (list *hstart* *vstart* *hend* *vend*
@@ -181,24 +234,26 @@
 		    child hmin vmin hmax vmax :placed-p nil :thin-p thin-p))
 	       children)))
      zone hmin vmin hmax vmax)
-    (make-skeleton
-     :zone zone
-     :hpos (clim3:hpos zone)
-     :vpos (clim3:vpos zone)
-     :width (clim3:width zone)
-     :height (clim3:height zone)
-     :scale (clim3-ext:scale zone)
-     :child-scale (clim3-ext:child-scale zone)
-     :appearance (clim3-ext:appearance zone)
-     :kind (clim3-paint:zone-kind zone)
-     :thin-p thin-p
-     :place (if placed-p (current-place) nil)
-     :children (nreverse children)
-     :area (if (and (not *fractional-p*)
-		    (eql hmin 0) (eql vmin 0)
-		    (eql hmax (clim3:width zone)) (eql vmax (clim3:height zone)))
-	       nil
-	       (list hmin vmin hmax vmax *fractional-p*)))))
+    (give-node
+     (make-skeleton
+      :zone zone
+      :hpos (clim3:hpos zone)
+      :vpos (clim3:vpos zone)
+      :width (clim3:width zone)
+      :height (clim3:height zone)
+      :scale (clim3-ext:scale zone)
+      :child-scale (clim3-ext:child-scale zone)
+      :appearance (clim3-ext:appearance zone)
+      :kind (clim3-paint:zone-kind zone)
+      :thin-p thin-p
+      :place (if placed-p (current-place) nil)
+      :children (nreverse children)
+      :area (if (and (not *fractional-p*)
+		     (eql hmin 0) (eql vmin 0)
+		     (eql hmax (clim3:width zone)) (eql vmax (clim3:height zone)))
+		nil
+		(list hmin vmin hmax vmax *fractional-p*))
+      :life *life*))))
 
 (defun same-place-and-look-p (skeleton zone)
   (null (different-aspect skeleton zone)))
