@@ -2529,14 +2529,20 @@
 (define-regression marks.reviewed-programs-show-what-is-new.same-list-of-children
   marks.reviewed-programs-show-what-is-new :same-list-of-children)
 
+(define-regression marks.reviewed-programs-show-what-is-new.equal-copy-of-a-modified-list-of-children
+  marks.reviewed-programs-show-what-is-new :equal-copy-of-a-modified-list-of-children)
+
 (define-regression marks.a-registered-font-is-shown.twenty
   marks.a-registered-font-is-shown 20)
 
-(define-regression marks.the-same-children-are-no-change.two
-  marks.the-same-children-are-no-change 2 nil)
+(define-regression marks.the-same-child-is-no-change.two
+  marks.the-same-child-is-no-change 2 nil)
 
 (define-regression marks.children-that-come-back-are-laid-out.higher
-  marks.children-that-come-back-are-laid-out 2 0 10 25)
+  marks.children-that-come-back-are-laid-out 2 0 10 25 nil)
+
+(define-regression marks.children-that-come-back-are-laid-out.single
+  marks.children-that-come-back-are-laid-out 1 0 10 25 t)
 
 (define-regression marks.zones-that-always-mark-themselves-paint-nothing.framed
   marks.zones-that-always-mark-themselves-paint-nothing 3 1)
@@ -2552,3 +2558,12 @@
 (define-regression cover.images-of-captured-zones.three-variants
   cover.images-of-captured-zones
   (1 2 3) 2)
+
+(define-regression children.must-be-a-proper-list.circular-after-others
+  children.must-be-a-proper-list 2 :circular 0 :others)
+
+(define-regression children.must-be-a-proper-list.circular-with-the-same-zones
+  children.must-be-a-proper-list 2 :circular 1 :same)
+
+(define-regression children.must-be-a-proper-list.dotted-with-the-same-zones
+  children.must-be-a-proper-list 3 :dotted 0 :same)

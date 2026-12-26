@@ -117,24 +117,16 @@
 ;;; A zone that is just being given the children that it already has, or NIL.
 (defvar *zone-with-same-children* nil)
 
-;;; Return true if NEW-CHILDREN are certainly the children that ZONE has.  The
-;;; same list or array can have been modified meanwhile, and a child that has
-;;; been detached can have changed without ZONE being told.
+;;; Return true if NEW-CHILDREN, which nobody has checked yet, are certainly the
+;;; children that ZONE has.  That is known only of a single child or none.  The
+;;; list or the array that ZONE has can have been modified meanwhile, so that
+;;; even an equal one can be new.  A child that has been detached can have
+;;; changed without ZONE being told.
 (defun certainly-same-children-p (new-children zone)
-  (let ((old-children (slot-value zone '%children)))
-    (flet ((same-p (new-child old-child)
-	     (and (eq new-child old-child)
-		  (eq (clim3-ext:parent new-child) zone))))
-      (cond ((or (null new-children) (null old-children))
-	     (eq new-children old-children))
-	    ((and (consp new-children) (consp old-children))
-	     (and (not (eq new-children old-children))
-		  (= (length new-children) (length old-children))
-		  (every #'same-p new-children old-children)))
-	    ((or (consp new-children) (arrayp new-children))
-	     nil)
-	    (t
-	     (same-p new-children old-children))))))
+  (and (eq new-children (slot-value zone '%children))
+       (or (null new-children)
+	   (and (clim3:zone-p new-children)
+		(eq (clim3-ext:parent new-children) zone)))))
 
 (defmethod initialize-instance :after ((zone clim3-ext:simple-children-mixin) &key)
   (let ((children (clim3:children zone)))

@@ -1020,7 +1020,14 @@ method combination or an application adds."
             (list (change (rotatef (first children) (second children))
                           (setf (clim3:children box) children))))))
 
-(defproperty marks.the-same-children-are-no-change
+(define-reviewed-program :equal-copy-of-a-modified-list-of-children
+  (let* ((children (list (color-tile 0 10 10) (color-tile 1 10 10)))
+         (box (clim3:hbox children)))
+    (values (clim3:wrap box)
+            (list (change (rotatef (first children) (second children))
+                          (setf (clim3:children box) (copy-list children)))))))
+
+(defproperty marks.the-same-child-is-no-change
     ((count (gen-integer-in 0 4)) (single-p (gen-boolean)))
     (:suite :clim3.properties.marks)
   (let* ((tiles (loop for i below count collect (color-tile i 10 10)))
@@ -1032,7 +1039,6 @@ method combination or an application adds."
      (clim3:wrap holder)
      (lambda (entry)
        (clim3-framebuffer:update-entry entry)
-       (setf (clim3:children zone) (copy-list tiles))
        (setf (clim3:child holder) zone)
        (holds (= 0 (clim3-zone::marks holder)))
        (holds-complete entry)))))
@@ -1068,11 +1074,12 @@ method combination or an application adds."
 ;;; Nobody tells the parent about what happens to a zone that is detached.
 (defproperty marks.children-that-come-back-are-laid-out
     ((count (gen-integer-in 1 4)) (index (gen-integer-in 0 3))
-     (width (gen-integer-in 1 40)) (height (gen-integer-in 1 40)))
+     (width (gen-integer-in 1 40)) (height (gen-integer-in 1 40))
+     (single-p (gen-boolean)))
     (:suite :clim3.properties.marks)
   (let* ((tiles (loop for i below count collect (color-tile i 10 10)))
          (tile (elt tiles (mod index count)))
-         (box (clim3:vbox tiles)))
+         (box (if single-p (clim3:wrap tile) (clim3:vbox tiles))))
     (call-with-marks-window
      (clim3:wrap (clim3:bboard* box))
      (lambda (entry)
@@ -1080,7 +1087,7 @@ method combination or an application adds."
        (setf (clim3-ext:parent tile) nil)
        (setf (clim3:hsprawl tile) (clim3-sprawl:sprawl width width width)
              (clim3:vsprawl tile) (clim3-sprawl:sprawl height height height))
-       (setf (clim3:children box) (copy-list tiles))
+       (setf (clim3:children box) (if single-p tile (copy-list tiles)))
        (clim3-framebuffer:update-entry entry)
        (holds (= height (clim3:height tile)))
        (holds-complete entry)))))
