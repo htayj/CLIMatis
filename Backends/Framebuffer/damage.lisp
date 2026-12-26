@@ -404,6 +404,11 @@
        (= (length children) (length (skeleton-children skeleton)))
        (every #'eq children (skeleton-children skeleton))))
 
+;;; The node that was to contain CHILDREN is not made, because something was
+;;; interrupted, and nothing else leads to those that are new.
+(defun give-up-children (children)
+  (mapc #'take-nodes children))
+
 ;;; Look at every visible child of ZONE.  OLD is the node before, or NIL.  It is
 ;;; kept if nothing is different.
 (defun build-node (zone old marked-p listed-children
@@ -419,9 +424,8 @@
 	     (declare (dynamic-extent #'build))
 	     (map-over-visible-children #'build zone hmin vmin hmax vmax))
 	   (setf finished-p t))
-      ;; Nothing else leads to these.
       (unless finished-p
-	(mapc #'take-nodes children)))
+	(give-up-children children)))
     (setf children (nreverse children))
     (cond ((and (not (null old))
 		(same-node-p old zone children placed-p thin-p area))

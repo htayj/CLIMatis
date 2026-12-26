@@ -2098,6 +2098,10 @@
      :function clim3-framebuffer::kept-although-marked-p)
   (constantly nil))
 
+(define-planted-defect marks.new-children-are-not-given-up
+    (:suite :clim3.properties.marks :function clim3-framebuffer::give-up-children)
+  (constantly nil))
+
 (define-planted-defect marks.replaced-nodes-are-not-given-up
     (:suite :clim3.properties.marks :function clim3-framebuffer::give-up-round)
   (lambda (round skeleton)
