@@ -172,6 +172,11 @@
 (defparameter *clock-count*
   (parse-integer (or (uiop:getenv "CLIM3_CLOCK_INPUTS") "1000")))
 
+;;; In milliseconds.
+(defparameter *clock-intervals*
+  (mapcar #'parse-integer
+	  (uiop:split-string (or (uiop:getenv "CLIM3_CLOCK_INTERVALS") "100 33"))))
+
 ;;; The number of the last input that the event loop has handled, that the
 ;;; current update shows, and that the newest pixels show.
 (defvar *handled-input* -1)
@@ -266,8 +271,8 @@
       (finish-output))))
 
 (defun measure-on-clocks (title input)
-  (measure-on-a-clock title input 100000)
-  (measure-on-a-clock title input 33000))
+  (dolist (interval *clock-intervals*)
+    (measure-on-a-clock title input (* 1000 interval))))
 
 (defun position-in-window (zone)
   (let ((hpos (/ (clim3:width zone) 2))
