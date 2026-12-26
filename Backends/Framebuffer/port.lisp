@@ -195,28 +195,60 @@
 ;;; errors and for comparing times.
 (defparameter *complete-repaints-p* nil)
 
-;;; Paint and present ENTRY, the zone of which looks like SKELETON.
-(defun repaint-entry (entry skeleton force)
+;;; Return the part of DAMAGE that is inside a window that is WIDTH by HEIGHT
+;;; pixels large, together with what the window did not have when it was
+;;; OLD-WIDTH by OLD-HEIGHT pixels large.
+(defun damage-of-resizing (damage old-width old-height width height)
+  (let ((region '()))
+    (loop for (hstart vstart hend vend)
+	    in (list* (list old-width 0 width height)
+		      (list 0 old-height width height)
+		      damage)
+	  do (setf region
+		   (add-area (list hstart vstart (min hend width) (min vend height))
+			     region)))
+    region))
+
+;;; Moving the old pixels to where they belong in a window with another width
+;;; takes time, too, so this is done only if it saves more than that.
+(defun worth-keeping-p (damage width height)
+  (< (* 2 (reduce #'+ damage :key #'area-size)) (* width height)))
+
+;;; Paint and present ENTRY, the zone of which looks like SKELETON in a window
+;;; that is WIDTH by HEIGHT pixels large.
+(defun repaint-entry (entry skeleton width height force)
   (let ((port (port entry))
 	(zone (zone entry))
-	(pixel-array (pixel-array entry))
+	(old-array (pixel-array entry))
 	(old-skeleton (hierarchy entry)))
-    (destructuring-bind (height width) (array-dimensions pixel-array)
-      (let* ((complete-p (or *complete-repaints-p* (null old-skeleton)))
+    (destructuring-bind (old-height old-width) (array-dimensions old-array)
+      (let* ((resized-p (not (and (= width old-width) (= height old-height))))
+	     (complete-p (or *complete-repaints-p* (null old-skeleton)))
 	     (damage (if complete-p '() (find-damage old-skeleton skeleton)))
 	     (visible-p (and (plusp width) (plusp height))))
+	(when (and resized-p (not complete-p))
+	  (setf damage (damage-of-resizing damage old-width old-height width height)
+		complete-p (not (worth-keeping-p damage width height))))
 	;; If painting or presenting transfers control, then we
 	;; must start over next time.
 	(setf (hierarchy entry) nil)
-	(if complete-p
-	    (paint-visible-area zone pixel-array)
-	    (paint-damage zone pixel-array damage))
-	(cond ((not visible-p)
-	       nil)
-	      ((or complete-p force)
-	       (present port entry pixel-array))
-	      ((not (null damage))
-	       (present-damage port entry pixel-array damage)))
+	(when resized-p
+	  (setf (pixel-array entry)
+		;; Without a skeleton, something was interrupted, and the window
+		;; system can still be reading the old array.
+		(if (null old-skeleton)
+		    (make-pixels height width)
+		    (resized-pixels old-array height width (not complete-p)))))
+	(let ((pixel-array (pixel-array entry)))
+	  (if complete-p
+	      (paint-visible-area zone pixel-array)
+	      (paint-damage zone pixel-array damage))
+	  (cond ((not visible-p)
+		 nil)
+		((or complete-p force resized-p)
+		 (present port entry pixel-array))
+		((not (null damage))
+		 (present-damage port entry pixel-array damage))))
 	(setf (hierarchy entry) skeleton)))))
 
 ;;; Some fonts can have been found only after the texts of ENTRY were
@@ -244,21 +276,19 @@
       (let ((width (max 0 width))
 	    (height (max 0 height)))
 	(impose-window-size entry width height)
-	(unless (and (= height (array-dimension (pixel-array entry) 0))
-		     (= width (array-dimension (pixel-array entry) 1)))
-	  (setf (hierarchy entry) nil)
-	  (setf (pixel-array entry)
-		(make-array (list height width)
-			    :element-type '(unsigned-byte 32)
-			    :initial-element #x00ffffff)))
 	(layout-visible-zones zone width height)
 	(cond ((or (null (hierarchy entry))
+		   (/= height (array-dimension (pixel-array entry) 0))
+		   (/= width (array-dimension (pixel-array entry) 1))
 		   (not (visible-hierarchy-unchanged-p
 			 (hierarchy entry) zone 0 0
 			 (clim3:width zone) (clim3:height zone))))
-	       (repaint-entry entry (visible-skeleton zone width height) force))
+	       (repaint-entry entry (visible-skeleton zone width height)
+			      width height force))
 	      ((and force (plusp width) (plusp height))
-	       (present port entry (pixel-array entry))))))))
+	       (let ((skeleton (shiftf (hierarchy entry) nil)))
+		 (present port entry (pixel-array entry))
+		 (setf (hierarchy entry) skeleton))))))))
 
 ;;; The largest number of times that a window is updated in a row
 ;;; because zones react to where the pointer is by changing.

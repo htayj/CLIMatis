@@ -40,7 +40,11 @@ EXPECTED-DAMAGE is :EVERYTHING, :NOTHING or NIL."
   (let* ((port (clim3-framebuffer:port entry))
          (pixels (shown-pixels entry)))
     (setf (port-damage port) '())
-    (fill (sb-ext:array-storage-vector pixels) +poison+)
+    ;; A window with a new size can keep some of the old pixels.
+    (when (multiple-value-bind (width height)
+              (clim3-framebuffer::entry-size port entry)
+            (equal (array-dimensions pixels) (list height width)))
+      (fill (sb-ext:array-storage-vector pixels) +poison+))
     (clim3-framebuffer:update-entry entry)
     (let ((new (shown-pixels entry))
           (expected (complete-repaint entry))
@@ -804,3 +808,63 @@ EXPECTED-DAMAGE is :EVERYTHING, :NOTHING or NIL."
                (setf (clim3:color demo-zone) clim3:+green+)
                (check-damage entry before))))
       (clim3:disconnect root port))))
+
+;;; A window can get another size in pixels while its size in units stays the same.
+(defproperty damage.a-few-pixels-more-or-less
+    ((width (gen-integer-in 95 106)) (height (gen-integer-in 95 106))
+     (changes (list (tuple (gen-integer-in -3 3) (gen-integer-in -3 3))
+                    :min-length 1 :max-length 6))
+     (scale (gen-member 1 2 3/2)) (opaque-p (gen-boolean)))
+    (:suite :clim3.properties.damage)
+  (let* ((brick (clim3:at 2 2 (clim3:brick 8 6 (clim3:opaque (aref *zone-colors* 1)))))
+         (root (if opaque-p
+                   (clim3:pile* (clim3:bboard* brick) (clim3:opaque (aref *zone-colors* 3)))
+                   (clim3:bboard* brick))))
+    (call-with-damage-window
+     root width height scale
+     (lambda (entry)
+       (clim3-framebuffer:update-entry entry)
+       (let ((shown (copy-pixels entry)))
+         (loop for (more-columns more-rows) in changes
+               do (incf width more-columns)
+                  (incf height more-rows)
+                  (set-test-entry-size entry width height)
+                  (setf shown (check-damage entry shown))
+                  (holds (equal (array-dimensions shown) (list height width)))))))))
+
+;;; A pixel array that changes its size
+
+(defproperty damage.resized-arrays-keep-their-pixels
+    ((width (gen-integer-in 0 9)) (height (gen-integer-in 0 9))
+     (sizes (list (tuple (gen-integer-in 0 12) (gen-integer-in 0 12) (gen-boolean))
+                  :min-length 1 :max-length 8))
+     (headers-p (gen-boolean)))
+    (:suite :clim3.properties.damage)
+  (let ((clim3-framebuffer::*headers-work-p*
+          (and headers-p clim3-framebuffer::*headers-work-p*))
+        (array (numbered-pixels 0 width height)))
+    (loop for (width height keep-p) in sizes
+          for number from 1
+          do (let* ((before (alexandria:copy-array array))
+                    (vector (sb-ext:array-storage-vector array))
+                    (new (clim3-framebuffer::resized-pixels array height width keep-p)))
+               (holds (typep new '(simple-array (unsigned-byte 32) (* *))))
+               (holds (equal (array-dimensions new) (list height width)))
+               (holds (= (array-total-size new) (* width height)))
+               (when keep-p
+                 (dotimes (row (min height (array-dimension before 0)))
+                   (dotimes (column (min width (array-dimension before 1)))
+                     (holds (= (aref new row column) (aref before row column))))))
+               ;; Nobody can use the old array by mistake.
+               (when (eq (sb-ext:array-storage-vector new) vector)
+                 (classify :used-again)
+                 (holds (zerop (array-total-size array))))
+               (let ((pixels (numbered-pixels number width height)))
+                 (dotimes (row height)
+                   (dotimes (column width)
+                     (setf (aref new row column) (aref pixels row column))))
+                 (holds (null (first-difference new pixels))))
+               (setf array new)))))
+
+(5am:def-test damage.headers-work (:suite :clim3.properties.damage)
+  (5am:is (clim3-framebuffer::headers-work-p)))
