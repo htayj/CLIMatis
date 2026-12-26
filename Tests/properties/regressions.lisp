@@ -2570,6 +2570,9 @@
   marks.whatever-comes-into-view-is-laid-out
   ((:row 20 9 nil) (:interrupt 0 1 nil) (:scroll 20 1 t)))
 
+(define-regression limits.one-change-costs-the-same-among-many.layouts
+  limits.one-change-costs-the-same-among-many :vbox 0 :child)
+
 (define-regression marks.new-contents-are-noticed.changed
   marks.new-contents-are-noticed :changed 3)
 
