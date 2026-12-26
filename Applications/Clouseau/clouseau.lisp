@@ -1,6 +1,6 @@
 (in-package #:clouseau)
 
-(defparameter *objects-to-inspect* nil) 
+(defparameter *objects-to-inspect* nil)
 (defparameter *objects-on-display* nil)
 (defparameter *inspect-fun* nil)
 (defparameter *uninspect-fun* nil)

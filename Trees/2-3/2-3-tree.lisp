@@ -352,7 +352,7 @@
 		      (setf (left node) new-node-1)
 		      (setf (right node) new-node-2)
 		      (values node nil)))))))))
-	   
+
 (defmethod delete ((node 3-node) position)
   (let* ((left (left node))
 	 (middle (middle node))

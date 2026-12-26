@@ -8,7 +8,7 @@
 	do (let* ((length (1+ (random 20)))
 		  (size (random 20))
 		  (sprawls (loop repeat length
-				 collect (clim3-sprawl:sprawl 
+				 collect (clim3-sprawl:sprawl
 					  (random (1+ size))
 					  size
 					  (if (zerop (random 2))
@@ -20,7 +20,7 @@
 			 (clim3-sprawl:size combined)))
 	     (if (every #'hugep sprawls)
 		 (assert (hugep combined))
-		 (progn 
+		 (progn
 		   (assert (<= size (clim3-sprawl:max-size combined)))
 		   (assert (<= (clim3-sprawl:size combined)
 			       (clim3-sprawl:max-size combined))))))))
@@ -30,7 +30,7 @@
 	do (let* ((length (1+ (random 20)))
 		  (sprawls (loop repeat length
 				 collect (let ((min-size (random 20)))
-					   (clim3-sprawl:sprawl 
+					   (clim3-sprawl:sprawl
 					    min-size
 					    (+ min-size (random 5))
 					    nil))))
@@ -70,7 +70,7 @@
 	     ;;  A space between words.
 	     collect (cons (clim3-sprawl:sprawl 8 8 nil)
 			   (clim3-sprawl:sprawl 0 0 nil))
-	     
+
 	     ;; A word.
 	     collect (cons (let ((width (+ 20 (random 40))))
 			     (clim3-sprawl:sprawl width width width))

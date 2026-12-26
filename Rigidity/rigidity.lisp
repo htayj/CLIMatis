@@ -26,7 +26,7 @@
 ;;;
 ;;; Rigidity function.
 
-;;;; A rigidity function gives a force as a function of a size.  
+;;;; A rigidity function gives a force as a function of a size.
 ;;;;
 ;;;; The size is a non-negative integer.  The force is a rational
 ;;;; number.
@@ -69,12 +69,12 @@
 ;;; Check that some object is a rigidity function.  We handle circular
 ;;; lists without going into an infinite computation, by checking that
 ;;; two consecutive conses represent strictly increasing values.  This
-;;; can not be the case if the list is circular.  
+;;; can not be the case if the list is circular.
 (defun rigidity-function-p (rigidity-function)
   ;; The argument to the auxilary function is always a CONS.  In
   ;; addition, the CAR of that CONS is known to be a valid point, in
   ;; that the size is a non-netagive rational number, and the force is
-  ;; a rational number. 
+  ;; a rational number.
   (labels ((aux (fun)
 	     (and (consp (cdr fun))
 		  (let ((second (second fun)))
@@ -124,7 +124,7 @@
   (assert (rationalp force))
   (if (<= force (force (first rigidity-function)))
       0
-      (progn 
+      (progn
 	(loop until (or (slopep (second rigidity-function))
 			(> (force (second rigidity-function)) force))
 	      do (pop rigidity-function))
@@ -137,8 +137,8 @@
 			    (/ (- f1 f0) (- s1 s0))))))
 	  (+ s0 (/ (- force f0) slope))))))
 
-;;; The natural size of a rigidity function is the size it takes 
-;;; on when the force is 0. 
+;;; The natural size of a rigidity function is the size it takes
+;;; on when the force is 0.
 (defun natural-size (rigidity-function)
   (size-at-force rigidity-function 0))
 
@@ -181,7 +181,7 @@
       ;; the forces of the first point of each function.
       (push (make-point 0 (reduce #'+ funs :key (lambda (fun) (force (first fun)))))
 	    reverse-result)
-      ;; Pull out and combine all the degenerate functions. 
+      ;; Pull out and combine all the degenerate functions.
       (setf funs
 	    (loop for fun in funs
 		  if (slopep (second fun))
@@ -209,7 +209,7 @@
 					      (f1 (force (second fun)))
 					      (slope (/ (- f1 f0) (- s1 s0))))
 					 (+ f0 (* (- size s0) slope))))))
-		 ;; We have computed another point, and store it.  
+		 ;; We have computed another point, and store it.
 		 (let ((dforce (+ (* slope size) zero-size-force)))
 		   (push (make-point size (+ force dforce)) reverse-result))
 		 ;; Now an arbitrary number of functions that are
@@ -266,7 +266,7 @@
 					    (slope (car fun)))
 					(+ s (/ (- force f) slope))))))
 		 ;; We now have the sum of the sizes for the largest
-		 ;; force.  We make another point out of that. 
+		 ;; force.  We make another point out of that.
 		 (push (make-point size force) result)
 		 ;; Now we need to remove the last point of every
 		 ;; function where the force of that point is the
@@ -295,7 +295,7 @@
     result))
 
 ;;; Helper function.  Return the difference between the largest and
-;;; the smallest element in a list. 
+;;; the smallest element in a list.
 (defun max-min-diff (list)
   (- (reduce #'max list) (reduce #'min list)))
 
@@ -346,7 +346,7 @@
 ;;; function.  The sum of the integers in the resulting list is equal
 ;;; to the total size given as an argument.
 ;;;
-;;; Warning, this function is currently extremely inefficient.  
+;;; Warning, this function is currently extremely inefficient.
 (defun sizes-in-series (rigidity-functions size)
   (let ((sizes (make-list (length rigidity-functions) :initial-element 0)))
     (loop repeat size
@@ -494,8 +494,8 @@
 	     (let ((force (force-at-size fun size)))
 	       (assert (= size
 			  (size-at-force fun force))))))
-  (format t "~%"))  
-  
+  (format t "~%"))
+
 
 (defun test-combine-in-parallel ()
   (format t "combine-in-parallel...")
@@ -509,7 +509,7 @@
 		  (size (random-non-negative-rational (+ 2 (* 2 (ceiling max-size))))))
 	     (assert (= (force-at-size combined size)
 			(reduce #'+ funs :key (lambda (fun) (force-at-size fun size)))))))
-  (format t "~%"))  
+  (format t "~%"))
 
 (defun test-combine-in-series ()
   (format t "combine-in-series...")
@@ -526,7 +526,7 @@
 				       (1+ (round (- max-force min-force)))))))
 	     (assert (= (size-at-force combined force)
 			(reduce #'+ funs :key (lambda (fun) (size-at-force fun force)))))))
-  (format t "~%"))  
+  (format t "~%"))
 
 (defun run-test ()
   (test-little-rigid)
@@ -536,6 +536,6 @@
   (test-size-at-force)
   (test-combine-in-parallel)
   (test-combine-in-series))
-   
-  
-  
+
+
+

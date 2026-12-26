@@ -6,7 +6,7 @@
    (clim3:vframe
     200 200 200
     (clim3:opaque (clim3:make-color 0.2 0.2 1.0)))))
-		       
+
 (defparameter *za2*
   (clim3:hbox*
    (clim3:hframe
@@ -29,7 +29,7 @@
 		     do (setf (aref a r c)
 			      (float (* (/ r (1- h)) (/ c (1- w))))))))
     (clim3:masked (clim3:make-color 1.0 0.5 0.5) a)))
-	    
+
 (defparameter *za5*
   (let ((text-color (clim3:make-color 0.1 0.4 0.1))
 	(background-color (clim3:make-color 0.9 0.7 0.7)))
@@ -38,7 +38,7 @@
      (clim3:hframe
       200 200 200
       (clim3:bboard*
-       (clim3:pile* 
+       (clim3:pile*
 	(clim3:vbox
 	 (loop for i from 0 below 100
 	       collect (clim3:hbox*
