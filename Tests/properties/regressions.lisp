@@ -2178,10 +2178,23 @@
   4
   ((nil :appearance 0 ((:update 1)) 1)))
 
+(define-regression marks.anything-can-happen-in-the-middle-of-a-round.updated-from-inside-in-the-walk
+  marks.anything-can-happen-in-the-middle-of-a-round
+  (clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard)
+  1000
+  ((nil :appearance 0 ((:update 1)) 1)))
+
 (define-regression marks.anything-can-happen-in-the-middle-of-a-round.updated-from-inside-while-marked
   marks.anything-can-happen-in-the-middle-of-a-round
   (clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard)
   4
+  ((((:class 2 acts)) :appearance 0 nil 0)
+   (((:reverse 7) (:note 6)) :appearance 0 ((:update 0)) 0)))
+
+(define-regression marks.anything-can-happen-in-the-middle-of-a-round.updated-from-inside-while-marked-in-the-walk
+  marks.anything-can-happen-in-the-middle-of-a-round
+  (clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard)
+  1000
   ((((:class 2 acts)) :appearance 0 nil 0)
    (((:reverse 7) (:note 6)) :appearance 0 ((:update 0)) 0)))
 
@@ -2192,10 +2205,23 @@
   ((((:class 2 acts)) :appearance 0 nil 0)
    (nil :appearance 0 ((:reconnect 0) (:color 6 0)) 0)))
 
+(define-regression marks.anything-can-happen-in-the-middle-of-a-round.opened-again-while-asked-in-the-walk
+  marks.anything-can-happen-in-the-middle-of-a-round
+  (clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard)
+  1000
+  ((((:class 2 acts)) :appearance 0 nil 0)
+   (nil :appearance 0 ((:reconnect 0) (:color 6 0)) 0)))
+
 (define-regression marks.anything-can-happen-in-the-middle-of-a-round.other-window-updated-while-painted
   marks.anything-can-happen-in-the-middle-of-a-round
   (clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard)
   4
+  ((nil :paint 0 ((:update 0)) 1)))
+
+(define-regression marks.anything-can-happen-in-the-middle-of-a-round.other-window-updated-while-painted-in-the-walk
+  marks.anything-can-happen-in-the-middle-of-a-round
+  (clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard)
+  1000
   ((nil :paint 0 ((:update 0)) 1)))
 
 (define-regression marks.anything-can-happen-in-the-middle-of-a-round.a-zone-loses-its-marks
@@ -2204,10 +2230,22 @@
   4
   ((nil :appearance 0 ((:class 4 bare-wrap)) 1)))
 
+(define-regression marks.anything-can-happen-in-the-middle-of-a-round.a-zone-loses-its-marks-in-the-walk
+  marks.anything-can-happen-in-the-middle-of-a-round
+  (clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard)
+  1000
+  ((nil :appearance 0 ((:class 4 bare-wrap)) 1)))
+
 (define-regression marks.anything-can-happen-in-the-middle-of-a-round.a-listed-zone-loses-its-marks
   marks.anything-can-happen-in-the-middle-of-a-round
   (clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard)
   4
+  ((nil :appearance 1 ((:class 5 bare-wrap)) 1)))
+
+(define-regression marks.anything-can-happen-in-the-middle-of-a-round.a-listed-zone-loses-its-marks-in-the-walk
+  marks.anything-can-happen-in-the-middle-of-a-round
+  (clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard)
+  1000
   ((nil :appearance 1 ((:class 5 bare-wrap)) 1)))
 
 (define-regression marks.anything-can-happen-in-the-middle-of-a-round.a-zone-moves-itself-to-the-other-window
@@ -2216,10 +2254,22 @@
   4
   ((nil :appearance 1 ((:move 5 0) (:update 0)) 1)))
 
+(define-regression marks.anything-can-happen-in-the-middle-of-a-round.a-zone-moves-itself-to-the-other-window-in-the-walk
+  marks.anything-can-happen-in-the-middle-of-a-round
+  (clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard)
+  1000
+  ((nil :appearance 1 ((:move 5 0) (:update 0)) 1)))
+
 (define-regression marks.anything-can-happen-in-the-middle-of-a-round.a-container-moves-to-the-other-window
   marks.anything-can-happen-in-the-middle-of-a-round
   (clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard)
   4
+  ((((:move 6 4)) :appearance 0 ((:move 6 0) (:update 0)) 1)))
+
+(define-regression marks.anything-can-happen-in-the-middle-of-a-round.a-container-moves-to-the-other-window-in-the-walk
+  marks.anything-can-happen-in-the-middle-of-a-round
+  (clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard)
+  1000
   ((((:move 6 4)) :appearance 0 ((:move 6 0) (:update 0)) 1)))
 
 (define-regression marks.anything-can-happen-in-the-middle-of-a-round.a-new-zone-moves
@@ -2228,10 +2278,22 @@
   4
   ((((:move 4 7)) :appearance 0 ((:move 2 1)) 0)))
 
+(define-regression marks.anything-can-happen-in-the-middle-of-a-round.a-new-zone-moves-in-the-walk
+  marks.anything-can-happen-in-the-middle-of-a-round
+  (clim3:bboard clim3:hbox clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard)
+  1000
+  ((((:move 4 7)) :appearance 0 ((:move 2 1)) 0)))
+
 (define-regression marks.anything-can-happen-in-the-middle-of-a-check.opened-again-while-painted
   marks.anything-can-happen-in-the-middle-of-a-check
   (clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard)
   4
+  ((nil :paint 0 ((:reconnect 0)) 1)))
+
+(define-regression marks.anything-can-happen-in-the-middle-of-a-check.opened-again-while-painted-in-the-walk
+  marks.anything-can-happen-in-the-middle-of-a-check
+  (clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard)
+  1000
   ((nil :paint 0 ((:reconnect 0)) 1)))
 
 (define-regression marks.anything-can-happen-in-the-middle-of-a-check.other-window-updated-while-asked
@@ -2240,10 +2302,23 @@
   4
   ((nil :appearance 0 ((:update 0)) 1)))
 
+(define-regression marks.anything-can-happen-in-the-middle-of-a-check.other-window-updated-while-asked-in-the-walk
+  marks.anything-can-happen-in-the-middle-of-a-check
+  (clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard)
+  1000
+  ((nil :appearance 0 ((:update 0)) 1)))
+
 (define-regression marks.anything-can-happen-in-the-middle-of-a-check.opened-again-while-laid-out
   marks.anything-can-happen-in-the-middle-of-a-check
   (clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard)
   4
+  ((((:move 4 6)) :appearance 0 nil 0)
+   (nil :layout 1 ((:reconnect 0)) 0)))
+
+(define-regression marks.anything-can-happen-in-the-middle-of-a-check.opened-again-while-laid-out-in-the-walk
+  marks.anything-can-happen-in-the-middle-of-a-check
+  (clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard)
+  1000
   ((((:move 4 6)) :appearance 0 nil 0)
    (nil :layout 1 ((:reconnect 0)) 0)))
 
@@ -2254,16 +2329,35 @@
   ((((:move 5 6)) :appearance 0 ((:space 6 500)) 0)
    (nil :layout 1 ((:move 5 1)) 0)))
 
+(define-regression marks.anything-can-happen-in-the-middle-of-a-check.a-zone-moves-while-laid-out-in-the-walk
+  marks.anything-can-happen-in-the-middle-of-a-check
+  (clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard)
+  1000
+  ((((:move 5 6)) :appearance 0 ((:space 6 500)) 0)
+   (nil :layout 1 ((:move 5 1)) 0)))
+
 (define-regression marks.anything-can-happen-in-the-middle-of-a-check.a-zone-is-placed-while-laid-out
   marks.anything-can-happen-in-the-middle-of-a-check
   (clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard)
   4
   ((nil :layout 2 ((:place 3 3)) 1)))
 
+(define-regression marks.anything-can-happen-in-the-middle-of-a-check.a-zone-is-placed-while-laid-out-in-the-walk
+  marks.anything-can-happen-in-the-middle-of-a-check
+  (clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard)
+  1000
+  ((nil :layout 2 ((:place 3 3)) 1)))
+
 (define-regression marks.anything-can-happen-in-the-middle-of-a-check.a-spacer-grows-while-laid-out
   marks.anything-can-happen-in-the-middle-of-a-check
   (clim3:bboard clim3:bboard clim3:vbox clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard)
   4
+  ((((:move 4 6)) :layout 1 ((:space 2 5)) 0)))
+
+(define-regression marks.anything-can-happen-in-the-middle-of-a-check.a-spacer-grows-while-laid-out-in-the-walk
+  marks.anything-can-happen-in-the-middle-of-a-check
+  (clim3:bboard clim3:bboard clim3:vbox clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard)
+  1000
   ((((:move 4 6)) :layout 1 ((:space 2 5)) 0)))
 
 (define-regression marks.anything-can-happen-in-the-middle-of-a-check.a-zone-loses-its-marks-while-laid-out
@@ -2273,10 +2367,23 @@
   ((nil :appearance 0 ((:move 4 0)) 1)
    (nil :layout 1 ((:class 2 bare-wrap)) 0)))
 
+(define-regression marks.anything-can-happen-in-the-middle-of-a-check.a-zone-loses-its-marks-while-laid-out-in-the-walk
+  marks.anything-can-happen-in-the-middle-of-a-check
+  (clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard)
+  1000
+  ((nil :appearance 0 ((:move 4 0)) 1)
+   (nil :layout 1 ((:class 2 bare-wrap)) 0)))
+
 (define-regression marks.anything-can-happen-in-the-middle-of-a-check.updated-from-inside
   marks.anything-can-happen-in-the-middle-of-a-check
   (clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard)
   4
+  ((((:move 4 0)) :appearance 3 ((:place 5 3) (:update 1)) 1)))
+
+(define-regression marks.anything-can-happen-in-the-middle-of-a-check.updated-from-inside-in-the-walk
+  marks.anything-can-happen-in-the-middle-of-a-check
+  (clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard)
+  1000
   ((((:move 4 0)) :appearance 3 ((:place 5 3) (:update 1)) 1)))
 
 (define-regression marks.anything-can-happen-in-the-middle-of-a-check.a-bboard-grows-while-laid-out
@@ -2286,16 +2393,35 @@
   ((((:move 4 0)) :appearance 0 nil 0)
    (nil :layout 1 ((:space 7 500)) 0)))
 
+(define-regression marks.anything-can-happen-in-the-middle-of-a-check.a-bboard-grows-while-laid-out-in-the-walk
+  marks.anything-can-happen-in-the-middle-of-a-check
+  (clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard)
+  1000
+  ((((:move 4 0)) :appearance 0 nil 0)
+   (nil :layout 1 ((:space 7 500)) 0)))
+
 (define-regression marks.anything-can-happen-in-the-middle-of-a-check.updated-from-inside-after-growing
   marks.anything-can-happen-in-the-middle-of-a-check
   (clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard)
   4
   ((((:detach 4)) :appearance 3 ((:space 3 5) (:update 1)) 1)))
 
+(define-regression marks.anything-can-happen-in-the-middle-of-a-check.updated-from-inside-after-growing-in-the-walk
+  marks.anything-can-happen-in-the-middle-of-a-check
+  (clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard)
+  1000
+  ((((:detach 4)) :appearance 3 ((:space 3 5) (:update 1)) 1)))
+
 (define-regression marks.anything-can-happen-in-the-middle-of-a-check.a-zone-loses-its-marks-while-painted
   marks.anything-can-happen-in-the-middle-of-a-check
   (clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard)
   4
+  ((nil :appearance 0 nil 0) (nil :paint 0 ((:class 3 bare-wrap) (:update 1)) 1)))
+
+(define-regression marks.anything-can-happen-in-the-middle-of-a-check.a-zone-loses-its-marks-while-painted-in-the-walk
+  marks.anything-can-happen-in-the-middle-of-a-check
+  (clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard)
+  1000
   ((nil :appearance 0 nil 0) (nil :paint 0 ((:class 3 bare-wrap) (:update 1)) 1)))
 
 (define-regression marks.anything-can-happen-in-the-middle-of-a-round.a-zone-without-marks-moves
@@ -2305,16 +2431,36 @@
   ((((:class 3 bare-wrap)) :appearance 0 nil 0)
    (((:detach 4)) :appearance 0 ((:move 3 0) (:update 0)) 1)))
 
+(define-regression marks.anything-can-happen-in-the-middle-of-a-round.a-zone-without-marks-moves-in-the-walk
+  marks.anything-can-happen-in-the-middle-of-a-round
+  (clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard)
+  1000
+  ((((:class 3 bare-wrap)) :appearance 0 nil 0)
+   (((:detach 4)) :appearance 0 ((:move 3 0) (:update 0)) 1)))
+
 (define-regression marks.anything-can-happen-in-the-middle-of-a-round.a-child-is-painted-before-it-has-a-place
   marks.anything-can-happen-in-the-middle-of-a-round
   (clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:hbox clim3:bboard clim3:bboard)
   4
   ((nil :appearance 0 nil 0) (((:detach 3) (:move 6 5)) :appearance 0 ((:move 3 5)) 1)))
 
+(define-regression marks.anything-can-happen-in-the-middle-of-a-round.a-child-is-painted-before-it-has-a-place-in-the-walk
+  marks.anything-can-happen-in-the-middle-of-a-round
+  (clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:hbox clim3:bboard clim3:bboard)
+  1000
+  ((nil :appearance 0 nil 0) (((:detach 3) (:move 6 5)) :appearance 0 ((:move 3 5)) 1)))
+
 (define-regression marks.anything-can-happen-in-the-middle-of-a-round.a-tile-is-painted-before-it-has-a-place
   marks.anything-can-happen-in-the-middle-of-a-round
   (clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:hbox)
   4
+  ((nil :appearance 0 ((:update 0) (:detach 0)) 1) (((:move 4 0)) :appearance 0 nil 0)
+   (((:move 1 1)) :appearance 0 ((:move 0 7)) 0)))
+
+(define-regression marks.anything-can-happen-in-the-middle-of-a-round.a-tile-is-painted-before-it-has-a-place-in-the-walk
+  marks.anything-can-happen-in-the-middle-of-a-round
+  (clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:hbox)
+  1000
   ((nil :appearance 0 ((:update 0) (:detach 0)) 1) (((:move 4 0)) :appearance 0 nil 0)
    (((:move 1 1)) :appearance 0 ((:move 0 7)) 0)))
 
@@ -2325,10 +2471,23 @@
   ((((:move 2 0)) :appearance 0 nil 0) (((:move 1 5)) :appearance 0 nil 0)
    (((:detach 1)) :appearance 0 nil 0) (((:move 4 0)) :appearance 0 ((:move 1 6)) 0)))
 
+(define-regression marks.anything-can-happen-in-the-middle-of-a-round.a-tile-is-painted-before-it-has-a-height-in-the-walk
+  marks.anything-can-happen-in-the-middle-of-a-round
+  (clim3:hbox clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:vbox clim3:bboard clim3:bboard)
+  1000
+  ((((:move 2 0)) :appearance 0 nil 0) (((:move 1 5)) :appearance 0 nil 0)
+   (((:detach 1)) :appearance 0 nil 0) (((:move 4 0)) :appearance 0 ((:move 1 6)) 0)))
+
 (define-regression marks.anything-can-happen-in-the-middle-of-a-round.a-container-is-painted-before-it-has-a-place
   marks.anything-can-happen-in-the-middle-of-a-round
   (clim3:vbox clim3:bboard clim3:bboard clim3:bboard clim3:hbox clim3:bboard clim3:hbox clim3:bboard)
   4
+  ((nil :appearance 0 nil 0) (((:move 4 0) (:detach 6)) :appearance 0 ((:move 6 4)) 1)))
+
+(define-regression marks.anything-can-happen-in-the-middle-of-a-round.a-container-is-painted-before-it-has-a-place-in-the-walk
+  marks.anything-can-happen-in-the-middle-of-a-round
+  (clim3:vbox clim3:bboard clim3:bboard clim3:bboard clim3:hbox clim3:bboard clim3:hbox clim3:bboard)
+  1000
   ((nil :appearance 0 nil 0) (((:move 4 0) (:detach 6)) :appearance 0 ((:move 6 4)) 1)))
 
 (define-regression marks.anything-can-happen-in-the-middle-of-a-check.laid-out-after-a-disturbance
@@ -2337,10 +2496,22 @@
   4
   ((nil :appearance 2 ((:class 3 bare-wrap) (:update 1) (:color 3 0)) 1)))
 
+(define-regression marks.anything-can-happen-in-the-middle-of-a-check.laid-out-after-a-disturbance-in-the-walk
+  marks.anything-can-happen-in-the-middle-of-a-check
+  (clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard)
+  1000
+  ((nil :appearance 2 ((:class 3 bare-wrap) (:update 1) (:color 3 0)) 1)))
+
 (define-regression marks.anything-can-happen-in-the-middle-of-a-check.a-zone-that-is-not-visible-loses-its-marks
   marks.anything-can-happen-in-the-middle-of-a-check
   (clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard)
   4
+  ((((:place 5 500)) :appearance 0 nil 0) (nil :layout 1 ((:class 5 bare-wrap)) 1)))
+
+(define-regression marks.anything-can-happen-in-the-middle-of-a-check.a-zone-that-is-not-visible-loses-its-marks-in-the-walk
+  marks.anything-can-happen-in-the-middle-of-a-check
+  (clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard)
+  1000
   ((((:place 5 500)) :appearance 0 nil 0) (nil :layout 1 ((:class 5 bare-wrap)) 1)))
 
 (define-regression marks.the-walk-goes-on-when-a-zone-becomes-visible.pinned
@@ -2387,7 +2558,10 @@
   marks.scrolling-is-noticed 28 4)
 
 (define-regression marks.scrolling-below-the-pointer-is-noticed-once.one-row
-  marks.scrolling-below-the-pointer-is-noticed-once 5)
+  marks.scrolling-below-the-pointer-is-noticed-once 5 nil)
+
+(define-regression marks.scrolling-below-the-pointer-is-noticed-once.chat
+  marks.scrolling-below-the-pointer-is-noticed-once 5 t)
 
 (define-regression marks.many-children-change-at-once.more-than-are-entered
   marks.many-children-change-at-once 17 0 (:all) nil)

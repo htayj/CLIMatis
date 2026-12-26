@@ -613,8 +613,9 @@
 ;;; zones.  A single such update does not count, because the next one is faster
 ;;; after it.
 
-;;; A smaller number of nodes is not worth it.
-(defparameter *many-nodes* 1000)
+;;; A smaller number of nodes is not worth it.  A window full of lines of text
+;;; has more than this.
+(defparameter *many-nodes* 200)
 
 ;;; After so many updates the other way is tried again in any case.
 (defparameter *updates-between-trials* 50)

@@ -1751,11 +1751,12 @@ zones below it out of the window. The one that acts is asked before the others i
 
 ;;; The pointer stays where it is while the rows below it are scrolled.
 
-(defclass lights-up (clim3:wrap clim3:visit) ())
+(defclass lights-up (clim3:wrap clim3:visit)
+  ((%tile-height :initarg :tile-height :initform 5 :reader tile-height)))
 (defmethod clim3:enter progn ((zone lights-up))
-  (setf (clim3:child zone) (color-tile 1 26 5)))
+  (setf (clim3:child zone) (color-tile 1 26 (tile-height zone))))
 (defmethod clim3:leave progn ((zone lights-up))
-  (setf (clim3:child zone) (color-tile 2 26 5)))
+  (setf (clim3:child zone) (color-tile 2 26 (tile-height zone))))
 
 (defproperty marks.new-contents-are-noticed
     ((kind (gen-member :changed :replaced :all-new)) (count (gen-integer-in 2 6)))
@@ -1801,14 +1802,22 @@ zones below it out of the window. The one that acts is asked before the others i
            (holds-complete entry)))))))
 
 (defproperty marks.scrolling-below-the-pointer-is-noticed-once
-    ((step (gen-integer-in 5 9)))
+    ((step (gen-integer-in 5 9)) (chat-p (gen-boolean)))
     (:suite :clim3.properties.marks)
   "The small second round of each update does not end the way that the large one asks for."
   (let* ((clim3-framebuffer::*many-nodes* 6)
          (clim3-framebuffer::*updates-between-trials* 1000)
          (rows (loop for i below 250
-                     collect (make-instance 'lights-up :child (color-tile 2 26 5))))
-         (scroller (clim3:vscroll (clim3:vbox rows))))
+                     collect (let ((height (if chat-p (+ 3 (mod (* 7 i) 11)) 5)))
+                               (make-instance 'lights-up :child (color-tile 2 26 height)
+                                                         :tile-height height))))
+         ;; The entries of a chat have different heights, with gaps between them, so that each
+         ;; step paints another area.
+         (scroller (clim3:vscroll (clim3:vbox (if chat-p
+                                                  (loop for row in rows
+                                                        collect row
+                                                        collect (clim3:brick 26 4))
+                                                  rows)))))
     (call-with-marks-window
      (clim3:wrap (clim3:brick 28 60 scroller))
      (lambda (entry)
@@ -1827,7 +1836,7 @@ zones below it out of the window. The one that acts is asked before the others i
                     (unless (eq before now) (incf changes))
                     (setf before now)))
          ;; Another row is below the pointer again and again.
-         (holds (> (length lit) 50))
+         (holds (> (length lit) (if chat-p 20 50)))
          (holds before)
          (holds (= changes 1) "~D" changes)
          (holds-complete entry))))))
