@@ -4,6 +4,53 @@
 An application can put hundreds of pages in a scroll zone without
 telling the port which pages to paint or marking moved zones.
 
+\section{Zones that have changed}
+\label{sec-changed-zones}
+
+Every function of the library that modifies a zone \emph{marks} it, and
+each zone keeps a list of those of its children that are marked or that
+contain a marked zone.  An update of a window starts with the root zone.
+If it is not marked and contains no marked zone, the size of the window
+and the tracked display environment (declared special variables,
+callback functions, and definitions) are the same, and every visible
+zone has marks and matches its parent, then only the zones that are not
+\emph{noted} are asked for their appearance and lay out their children.
+If the answers are the same and nothing was marked or changed in the
+environment during those calls, the update is done.  Otherwise the
+window is laid out and compared as described below.
+
+A zone is noted if a mark tells everything that its layout and its look
+depend on.  This is so if the zone inherits from
+\code{clim3-ext:update-mixin}, its own class (and not merely a
+superclass) has been declared by means of
+\code{clim3-ext:declare-changes-noted}, no relevant method has been
+added or redefined since, and \code{clim3-ext:changes-noted-p} returns
+true.  A subclass does not inherit the declaration, whether or not it
+has methods of its own, because it can override any function that the
+methods of its superclass call.  So a class of an application that
+declares nothing has the effect that it always had, and its zones are
+asked each time.  The same is true when an application adds a method to
+a class that has been declared, and when a zone contains an ink, a text
+style or a line style of a class that has not been declared.  If the
+layout of a zone calls a method that such a child has of its own, for
+instance for its size or its sprawls, then the parent of the child is
+asked, too.
+
+In the library, for instance, basic scrollbars, layers, floating zones,
+masked zones, text that is edited, zones aligned on the baseline of
+another zone, rows containing inline zones, and gadget parts whose state
+depends on active commands or selection are asked.
+
+A zone can be modified during an update, by a method on
+\code{clim3-ext:impose-child-layouts}, \code{clim3-ext:appearance} or
+\code{clim3-ext:paint}, or by pointer and focus updates such as
+\code{enter} or \code{leave}.  Then the window is updated again at once
+(at most once for changes made during layout, appearance, or painting
+itself, and up to a small bound for pointer and focus updates).  What is
+modified during that second pass stays marked until the next update.
+If an update is left by a transfer of control, then the next one looks
+at every visible zone.
+
 \section{The visible hierarchy}
 
 A framebuffer port lays out the root to cover the window.  At each
@@ -34,13 +81,15 @@ array.  Otherwise the port makes a new record, computes the damage
 their values.
 
 The port paints the whole window if it has no valid record.  This happens
-when a window is opened, when the dimensions of the array change, when
-late font-discovery results invalidate cached font metrics, when
-\code{clim3-framebuffer:*complete-repaints-p*} is true, or when
-painting or presenting a changed array did not finish.  It also
-happens when the port reopens a window that the window system closed
-against the wishes of the application.  A new title or icon does not
-require painting.
+when a window is opened, when late font-discovery results invalidate
+cached font metrics, when \code{clim3-framebuffer:*complete-repaints-p*}
+is true, or when painting or presenting a changed array did not finish.
+It also happens when the port reopens a window that the window system
+closed against the wishes of the application.  When the dimensions of
+the array change and a valid record exists, the port keeps the unchanged
+pixels and paints only the damage (including newly exposed areas) if
+that damage covers less than half of the new window, and paints the
+whole window otherwise.  A new title or icon does not require painting.
 
 Changing a paragraph below the view need not cause any painting.  If the
 change moves a visible scroll bar thumb, the port can paint just the

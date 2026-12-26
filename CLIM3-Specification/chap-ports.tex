@@ -741,7 +741,8 @@ the sizes of its children, include those sizes in the result: the port
 need not compare children outside the window.
 
 An around method on \code{clim3-ext:update-mixin} includes a revision
-when \code{update} has changed the visible description.
+when \code{update} or \code{clim3-ext:note-changed} has changed the
+zone.
 
 \Defgeneric {clim3-ext:covers-p} {zone}
 
@@ -766,11 +767,136 @@ method on \code{clim3-ext:covers-p} is ignored.  An application need not
 define any method; its zones are then painted as before, and so is what
 is behind them.
 
+A method that returns true although something can be seen through the
+zone makes the pixels wrong, whereas one that returns \code{nil} without
+need only costs time.  Whoever writes a method should therefore paint
+its zones once with \code{clim3-framebuffer:*hidden-zones-painted-p*}
+true and once with it \code{nil}, with something else behind them, and
+compare the pixels.  They must be the same.
+
 \Defun {clim3-paint:thin-p} {zone}
 
 Return true if the smaller of the width and height of \code{zone} is
 greater than $0$ and less than one pixel at the current scale.  A zone
 with a width or height of $0$ is not thin and gets no pixel.
+
+\subsection{Noting changes to zones}
+
+\Defgeneric {clim3-ext:note-changed} {zone}
+
+Have the next update look at \code{zone} and paint it again, even if its
+appearance is the same as before, because its look or the layout of its
+children can have changed.  Return \code{zone}.  The method on
+\code{clim3-ext:update-mixin} increments the zone's revision and marks
+it; an after method on \code{clim3-gadgets:gadget} also notes its parts.
+This is also what to call after elements of an array have been modified
+that the zone was given, such as the opacities of a \code{masked} zone,
+or after the function that computes the path of a \code{figure} returns
+another path.  Functions of the library that modify a zone do this
+themselves, and it is not necessary for a class that has not been
+declared and that has a method on \code{clim3-ext:appearance} that tells
+the difference.  Like every modification of a zone, it must be done in
+the thread that runs the event loop.
+
+\Defun {clim3-ext:declare-changes-noted} {class-names \key functions \newline
+  variables any-function-p}
+
+Declare that the methods that exist now for the classes with the names
+\code{class-names} only do or return something else when the zone has
+been given to \code{clim3-ext:note-changed} or to a function of the
+library that modifies it, or when the value of one of the special
+variables in the list \code{variables} is another one.  Return
+\code{class-names}.  This concerns the methods on
+\code{clim3-ext:paint}, \code{clim3-ext:appearance},
+\code{clim3-ext:covers-p}, \code{clim3-ext:impose-child-layouts},
+\code{children}, \code{child}, the functions that map over children,
+\code{clim3-ext:child-scale}, \code{clim3-ext:scale}, \code{depth}, and
+the functions that return or set the place, the size and the sprawls.
+An element of \code{variables} can also be a function without arguments
+that returns what the methods depend on.  \code{functions} is a list of
+other generic functions, with the object as the last required argument,
+whose methods are to be declared instead; then nothing is said about the
+display of zones of these classes.  This also serves for classes of
+objects that zones contain, such as inks.  If \code{any-function-p} is
+true, the look of a zone stays the same when an update gives a slot
+another function instead of the function that it had.  The declaration
+is not true of subclasses.
+
+An application does this for a class with many instances, in order to
+save the time to ask them.  The typical case is a class whose slots are
+the only thing that it looks at:
+
+\begin{verbatim}
+(defclass lamp (clim3:standard-zone clim3-ext:atomic-mixin)
+  ((on-p :initform nil :accessor on-p)))
+
+(defmethod (setf on-p) :after (new-value (zone lamp))
+  (clim3-ext:note-changed zone))
+
+(clim3-ext:declare-changes-noted '(lamp))
+\end{verbatim}
+
+The declaration comes after the methods.  A method that is defined again
+must be declared again; until then, the zones are asked.
+
+\Defgeneric {clim3-ext:changes-noted-p} {zone}
+
+Return true if \code{zone} is marked whenever the display has to change.
+An around method returns \code{nil} if \code{zone} does not inherit from
+\code{clim3-ext:update-mixin}.  The primary default method returns true
+if the class of \code{zone} itself has been declared and no relevant
+method has been added or redefined since.  A class supplies a method
+calling the next method if the answer also depends on something else,
+such as an ink, style, or function that the zone was given.  The answer
+may only change when \code{zone} is marked.
+
+\Defun {clim3-ext:methods-noted-p} {object \rest functions}
+
+Return true if the class of \code{object} and every method of the
+generic functions \code{functions} that can be called for it have been
+declared.  This is for methods on \code{clim3-ext:changes-noted-p}.
+
+\Defgeneric {clim3-ext:object-noted-p} {object}
+
+Return true if \code{object}, which a zone contains, always answers the
+same.  The default method returns true if the class of \code{object}
+itself has been declared and its display methods are noted; the method
+on \code{null} returns true.  A class supplies a method if the answer
+depends on other objects it contains.
+
+\Defgeneric {clim3-ext:child-noted-p} {child}
+
+Return true if what the layout of its parent does with \code{child} can
+only change when \code{child} is marked.  Otherwise, the parent is
+asked.
+
+\Defun {clim3-ext:definition-count} {}
+
+Return a counter that is incremented whenever a class or method
+redefinition or a new declaration invalidates cached noted-class
+answers.  A function listed in \code{variables} can use this counter to
+cache its own class checks.
+
+\Defvar {clim3-ext:*check-noted-changes-p*}
+
+When the value of this variable is true, each update that finds no marks
+looks at every visible zone nevertheless, and signals an error of type
+\code{clim3-ext:change-not-noted} if something is different.  This is
+for testing classes that have been declared, and it takes a lot of time.
+The initial value is \code{nil}.
+
+\Defcondition {clim3-ext:change-not-noted}
+
+An error signaled when a zone has changed although nothing has marked
+it.
+
+\Defgeneric {clim3-ext:change-not-noted-zone} {condition}
+
+\Defgeneric {clim3-ext:change-not-noted-aspect} {condition}
+
+Return the changed zone and the aspect that differs, respectively.  The
+aspect is one of \code{:place}, \code{:size}, \code{:scale},
+\code{:appearance}, \code{:children}, or \code{:parent}.
 
 \section{Coordinate system and clipping region}
 
