@@ -263,6 +263,47 @@
 	(clim3:scroll-by-units scroll :vertical :line
 			       (if (< (mod i 40) 20) 1 -1))))))
 
+;;; What is scrolled in the cases that scroll all the time.  Each function
+;;; returns a zone and the scroll zone in it.
+
+(defun chat-with-many-messages ()
+  (let ((demo (make-instance 'clim3-demo-chat:chat)))
+    (loop repeat 500
+	  do (clim3-demo-chat::add-message demo))
+    (let ((zone (on-white (clim3-demo::make-zone demo))))
+      (values zone (find-scroll-zone zone)))))
+
+(defun find-scroll-zone (zone)
+  (when (typep zone 'clim3-ext:scroll-mixin)
+    (return-from find-scroll-zone zone))
+  (clim3-ext:map-over-children
+   (lambda (child)
+     (let ((scroll (find-scroll-zone child)))
+       (unless (null scroll)
+	 (return-from find-scroll-zone scroll))))
+   zone)
+  nil)
+
+(defun tree-with-100000-rows ()
+  (in-scroller (make-vtree 100000)))
+
+(defun flow-with-500-buttons-in-view ()
+  (in-scroller (flow-of (loop for button in (buttons 3000)
+			      collect (clim3:brick 180 64 button)))))
+
+(defun scroll-back-and-forth (scroll i)
+  (clim3:scroll-by-units scroll :vertical :line
+			 (if (< (mod i 100) 50) 1 -1)))
+
+(defun scrolling (contents)
+  (lambda (show entry width height)
+    (declare (ignore entry width height))
+    (multiple-value-bind (zone scroll) (funcall contents)
+      (funcall show zone)
+      (clim3:scroll-to scroll 0 2000)
+      (lambda (i)
+	(scroll-back-and-forth scroll i)))))
+
 (defun pointer-over-rows (rows)
   (lambda (show entry width height)
     (declare (ignore width))
@@ -438,6 +479,9 @@
 		  (loop for count in counts
 			collect (list (format nil "~a-~d-~a" kind count what)
 				      (list case (list maker count))))))
+    ("scrolling-a-chat" (scrolling chat-with-many-messages))
+    ("scrolling-100000-rows" (scrolling tree-with-100000-rows))
+    ("scrolling-500-buttons" (scrolling flow-with-500-buttons-in-view))
     ("resizing-buttons" buttons-in-a-resized-window)
     ("resizing-a-page" page-in-a-resized-window)
     ("typing-in-10000-lines" typing-in-a-long-text)

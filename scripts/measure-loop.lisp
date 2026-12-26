@@ -386,6 +386,24 @@
 		  (clim3-text:text (format nil "~d" (mod i 10))
 				   *style* *ink*)))))))))
 
+;;; The wheel or a scrollbar moves the contents once in each frame.
+(defun scrolls-on-clocks (contents)
+  (lambda (show port root entry width height)
+    (declare (ignore root entry width height))
+    (multiple-value-bind (zone scroll) (funcall contents)
+      (funcall show zone)
+      (clim3:scroll-to scroll 0 2000)
+      (watch-the-inputs)
+      (lambda ()
+	(measure-on-clocks
+	 "scroll"
+	 (lambda (i)
+	   (clim3:call-in-event-loop
+	    port
+	    (lambda ()
+	      (setf *handled-input* i)
+	      (scroll-back-and-forth scroll i)))))))))
+
 (defun loop-with-an-editor (show port root entry width height)
   (typing-in-a-long-text show entry width height)
   (lambda ()
@@ -404,7 +422,11 @@
     ("loop-editor" loop-with-an-editor)
     ("clock-motion" motions-on-clocks)
     ("clock-drag" drags-on-clocks)
-    ("clock-change" changes-on-clocks)))
+    ("clock-change" changes-on-clocks)
+    ("clock-scroll-chat" ,(scrolls-on-clocks 'chat-with-many-messages))
+    ("clock-scroll-rows" ,(scrolls-on-clocks 'tree-with-100000-rows))
+    ("clock-scroll-buttons"
+     ,(scrolls-on-clocks 'flow-with-500-buttons-in-view))))
 
 (watch-the-loop)
 

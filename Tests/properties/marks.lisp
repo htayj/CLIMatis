@@ -847,7 +847,7 @@ its arguments."
     ((before (gen-integer-in 0 4)) (after (gen-integer-in 0 4)) (depth (gen-integer-in 0 3)))
     (:suite :clim3.properties.marks)
   "Neither the zones next to the one that was interrupted, nor those below them."
-  (let* ((box (clim3:hbox (list (color-tile 0))))
+  (let ((box (clim3:hbox (list (color-tile 0))))
          (stop (make-instance 'stops-the-update :child (color-tile 1)))
          (tiles (loop for i below (+ before after)
                       for tile = (color-tile i)
