@@ -2629,3 +2629,7 @@
 (define-regression damage.joining-costs-the-pixels-between.one-in-the-other
   damage.joining-costs-the-pixels-between
   (0 0 20 20) (5 6 7 9))
+
+(define-regression damage.joining-costs-the-pixels-between.the-second-one-comes-first
+  damage.joining-costs-the-pixels-between
+  (10 20 14 25) (0 0 2 3))
