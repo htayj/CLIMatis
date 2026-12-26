@@ -19,8 +19,10 @@
 (defclass clim3-ext:client-mixin ()
   ((%client :initform nil :accessor clim3-ext:client)
    (%scale :initform 1 :accessor clim3-ext:scale)
-   ;; What texts were measured with when the zone was detached, or NIL.
-   (%measures-before :initform nil :accessor measures-before)))
+   ;; What the texts in the zone were measured with, or NIL.  The root of a
+   ;; hierarchy knows it, and a zone that was detached, until it is attached
+   ;; to a zone that has a client.
+   (%measured-with :initform nil :accessor measured-with)))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -82,11 +84,15 @@
 		     (or connecting-p
 			 (not (eq (clim3-ext:client zone) client))))
 		   (other-scale-p (/= (clim3-ext:scale zone) scale))
-		   (measures (measures-before zone)))
+		   (measures (measured-with zone)))
 	       (unless (null measures)
-		 (setf (measures-before zone) nil)
-		 (unless (eq measures (text-measures))
-		   (clim3-ext:text-dimensions-changed zone)))
+		 (let ((measures-now (text-measures)))
+		   (unless (eq measures measures-now)
+		     (clim3-ext:text-dimensions-changed zone))
+		   (setf (measured-with zone)
+			 (if (clim3:zone-p (clim3-ext:parent zone))
+			     nil
+			     measures-now))))
 	       (when (or other-client-p other-scale-p)
 		 (when other-client-p
 		   (setf (clim3-ext:client zone) client))
@@ -140,13 +146,22 @@
 	(setf *text-measures*
 	      (cons nil (mapcar #'funcall *measure-functions*))))))
 
+;;; Return what the nearest zone around ZONE knows that knows anything, or NIL.
+(defun measures-around (zone)
+  (loop for around = (clim3-ext:parent zone) then (clim3-ext:parent around)
+	while (clim3:zone-p around)
+	  thereis (measured-with around)))
+
 ;;; Nobody tells a zone that is detached when texts have to be measured
-;;; again, so it finds out when it is attached.
+;;; again, so it finds out when it is attached.  The present measures can be
+;;; newer than its texts, if the window has not been updated since they
+;;; changed, or if a zone around it was detached earlier.
 (defmethod (setf clim3-ext:parent) :before
     ((new-parent null) (zone clim3-ext:client-mixin))
-  (unless (or (null (clim3-ext:client zone))
-	      (not (null (measures-before zone))))
-    (setf (measures-before zone) (text-measures))))
+  (when (null (measured-with zone))
+    (setf (measured-with zone)
+	  (or (measures-around zone)
+	      (if (null (clim3-ext:client zone)) nil (text-measures))))))
 
 ;;; A zone keeps its client when it is detached.  It also keeps it when
 ;;; it is attached to a zone without a client, because the nodes of a

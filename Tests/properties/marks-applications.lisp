@@ -983,6 +983,86 @@ method combination or an application adds."
   (detached-while (lambda () (setf clim3:*default-text-style* (large-style)))
                   :attach #'clim3:hbox*))
 
+;;; Boxes with a text each, some with a pane, are taken apart and put together in any
+;;; order, inside and outside of two windows. Boxes 4 and 5 are in the windows. At first
+;;; box 2 is in box 0 in box 4, and box 3 in box 1 in box 5.
+
+(define-generator gen-detaching-operation () #'consp
+  (frequency (4 (tuple :take (gen-integer-in 0 3)))
+             (4 (tuple :put (gen-integer-in 0 3) (gen-integer-in 0 5)))
+             (2 (tuple :style (gen-integer-in 0 2)))
+             (1 (tuple :list-panes (gen-integer-in 0 1)))
+             (3 (tuple :update))))
+
+(defun text-box (index)
+  (clim3:vbox (list* (clim3-gadgets:text (format nil "Box ~D" index))
+                     (if (oddp index)
+                         (list (clim3:pointer-documentation-pane :default "pane"))
+                         '()))))
+
+(defun around-p (zone other)
+  "True if OTHER is ZONE or inside of it."
+  (loop while (clim3:zone-p other)
+          thereis (eq zone other)
+        do (setf other (clim3-ext:parent other))))
+
+(defun hold-new-measures (entry)
+  (dolist (text (zones-in 'clim3-text:text (clim3-framebuffer:zone entry)))
+    ;; The layout has not come across a text that is not visible.
+    (clim3-ext:ensure-hsprawl-valid text)
+    (multiple-value-bind (left right)
+        (clim3-text::horizontal-extents (clim3-framebuffer:port entry)
+                                        (clim3-text::style text)
+                                        (clim3-text::chars text))
+      (holds (= (clim3:natural-size text) (- right left))
+             "~S" (clim3-text::chars text))))
+  (holds-complete entry))
+
+(defproperty marks.texts-of-detached-zones-are-measured-again
+    ((operations (list (gen-detaching-operation) :max-length 16)))
+    (:suite :clim3.properties.marks)
+  (let* ((clim3:*default-text-style* clim3:*default-text-style*)
+         (styles (vector clim3:*default-text-style* (large-style)
+                         (clim3:make-text-style :sans :roman 18)))
+         (boxes (coerce (loop for index below 6 collect (text-box index)) 'vector))
+         (ports (list (make-instance 'damage-port) (make-instance 'damage-port)))
+         (windows (loop for index from 4 to 5
+                        collect (clim3:window (clim3:bboard* (aref boxes index)))))
+         (entries (loop for port in ports
+                        for window in windows
+                        do (let ((clim3:*port* port))
+                             (clim3:connect window port))
+                        collect (clim3-framebuffer:find-zone-entry port window))))
+    (flet ((update ()
+             (dolist (entry entries)
+               (let ((clim3:*port* (clim3-framebuffer:port entry)))
+                 (clim3-framebuffer:update-entry entry)
+                 (hold-new-measures entry)))))
+      (dolist (entry entries)
+        (set-test-entry-size entry 200 150))
+      (loop for (kind index other)
+              in (append '((:put 2 0) (:put 3 1) (:put 0 4) (:put 1 5) (:update))
+                         operations '((:update)))
+            do (ecase kind
+                 (:take
+                  (let* ((box (aref boxes index)) (parent (clim3-ext:parent box)))
+                    (unless (null parent)
+                      (setf (clim3:children parent)
+                            (remove box (clim3:children parent))))))
+                 (:put
+                  (let ((box (aref boxes index)) (parent (aref boxes other)))
+                    (unless (or (clim3-ext:parent box) (around-p box parent))
+                      (setf (clim3:children parent)
+                            (append (clim3:children parent) (list box))))))
+                 (:style
+                  (setf clim3:*default-text-style* (aref styles index)))
+                 (:list-panes
+                  (clim3-application::listed-panes (elt ports index)))
+                 (:update (update))))
+      (loop for window in windows
+            for port in ports
+            do (clim3:disconnect window port)))))
+
 (define-reviewed-program :text-style-of-the-theme
   (values (clim3:hbox* (clim3:hsnug (clim3-gadgets:text-field :value "Hello" :columns 6))
                        (color-tile 0 10 10))

@@ -2601,3 +2601,19 @@
 
 (define-regression pointer-documentation.each-port-has-its-own-state.no-port
   pointer-documentation.each-port-has-its-own-state :no-port :port)
+
+(define-regression marks.texts-of-detached-zones-are-measured-again.taken-out-of-a-detached-zone
+  marks.texts-of-detached-zones-are-measured-again
+  ((:take 0) (:style 1) (:take 2) (:update) (:put 2 4)))
+
+(define-regression marks.texts-of-detached-zones-are-measured-again.a-pane-in-between
+  marks.texts-of-detached-zones-are-measured-again
+  ((:take 1) (:list-panes 1) (:take 3) (:style 1) (:update) (:put 3 5)))
+
+(define-regression marks.texts-of-detached-zones-are-measured-again.another-style-just-before
+  marks.texts-of-detached-zones-are-measured-again
+  ((:style 1) (:take 0) (:update) (:put 0 4)))
+
+(define-regression marks.texts-of-detached-zones-are-measured-again.given-to-a-detached-zone
+  marks.texts-of-detached-zones-are-measured-again
+  ((:take 0) (:style 1) (:update) (:take 3) (:put 3 0) (:style 2) (:update) (:put 0 5)))

@@ -2968,3 +2968,20 @@
         (and (= (length new-children) (length (clim3:children zone)))
              (call-original new-children zone))
         (call-original new-children zone))))
+
+(define-planted-defect marks.detached-zones-remember-the-present-measures
+    (:suite :clim3.properties.marks :function clim3-zone::measures-around)
+  (constantly nil))
+
+(define-planted-defect marks.only-the-parent-is-asked-for-the-measures
+    (:suite :clim3.properties.marks :function clim3-zone::measures-around)
+  (lambda (zone)
+    (let ((parent (clim3-ext:parent zone)))
+      (if (clim3:zone-p parent) (clim3-zone::measured-with parent) nil))))
+
+(define-planted-defect marks.windows-do-not-tell-what-they-were-measured-with
+    (:suite :clim3.properties.marks :function clim3-zone::measures-around)
+  (lambda (zone)
+    (if (typep (clim3-ext:parent (clim3-ext:root-zone zone)) 'clim3:port)
+        nil
+        (call-original zone))))
