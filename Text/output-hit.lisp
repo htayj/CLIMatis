@@ -146,10 +146,13 @@
   (let ((line (output-edges-visual-line edges)))
     (multiple-value-bind (index trailing-p cell)
 	(visual-hit line (- (* x clim3-ext:*scale*) (line-hpos line)))
-      (let ((item (and cell (visual-cell-object cell))))
-	(if (and item (clim3-ext:output-content item))
-	    (output-item-hit row (visual-cell-start cell) item
-			     (- x (clim3:hpos item)) (- y (clim3:vpos item)) cache)
+      (let* ((item (and cell (visual-cell-object cell)))
+	     (dx (and item (- x (clim3:hpos item))))
+	     (dy (and item (- y (clim3:vpos item)))))
+	;; The line can be taller than the child, and the cell wider.
+	(if (and item (<= 0 dx) (< dx (clim3:width item))
+		 (<= 0 dy) (< dy (clim3:height item)) (clim3-ext:output-content item))
+	    (output-item-hit row (visual-cell-start cell) item dx dy cache)
 	    (values (output-place row index :trailing-p trailing-p
 				     :upstream-p (and trailing-p (= index (line-end line))))
 		    (when cell (output-place row (visual-cell-start cell))) edges))))))

@@ -109,6 +109,18 @@
         (5am:is (string= (concatenate 'string "aא" (bidi-chars #xfffc) "בz")
                          (clim3-text::output-string paragraph)))))))
 
+(5am:def-test bidi.above-a-short-embedded-row (:suite :clim3.properties.bidi)
+  (let* ((child (clim3:paragraph "abc" :style (clim3:text-style :free :sans :roman 10)))
+         (row (clim3:paragraph (list "א" child "ב")
+                               :style (clim3:text-style :free :sans :roman 24))))
+    (with-window (entry (clim3:wrap row) 240 60)
+      (5am:is (plusp (clim3:vpos child)))
+      (multiple-value-bind (gap char) (clim3-text::output-hit row (1+ (clim3:hpos child)) 0)
+        (5am:is (= 1 (clim3-text::output-place-index char)))
+        (5am:is (= 2 (clim3-text::output-place-index gap)))
+        (5am:is-true (clim3-text::output-place-trailing-p gap))
+        (5am:is (= (clim3:hpos child) (clim3-text::output-place-position row gap)))))))
+
 (5am:def-test bidi.display-examples (:suite :clim3.properties.bidi)
   (let* ((style (clim3:text-style :free :sans :roman 24))
          (label (clim3-text:text "Hebrew: שלום (123)" style clim3:+black+))
