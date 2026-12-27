@@ -50,22 +50,10 @@
 	  (eql 0 (search token (name person) :test #'char-equal)))
 	*people*))
 
-(defmethod clim3:parse ((type member-of-staff) buffer view)
-  (declare (ignore view))
-  (let ((token ""))
-    (handler-bind
-	((clim3:parse-error*
-	   (lambda (condition)
-	     (declare (ignore condition))
-	     (unless (name-prefix-p token)
-	       (clim3:signal-parse-error
-		buffer :extendable-p nil
-		       :message (format nil "Nobody has the name ~a." token))))))
-      (clim3-presentation:parse-name
-       (loop for person in (clim3:choices type)
-	     collect (cons (name person) person))
-       buffer
-       (lambda (buffer) (setf token (clim3:read-text-token buffer)))))))
+(defmethod clim3:describe-wrong-name ((type member-of-staff) token)
+  (if (name-prefix-p token)
+      nil
+      (format nil "Nobody has the name ~a." token)))
 
 (defmethod clim3:unparse (type (object person) stream view)
   (declare (ignore type view))
@@ -220,11 +208,11 @@
 
 (defmethod clim3:parse ((type existing-entry) buffer view)
   (declare (ignore view))
-  (clim3-presentation:parse-name (entry-names) buffer))
+  (clim3:parse-name (entry-names) buffer))
 
 (defmethod clim3:completions ((type existing-entry) buffer view)
   (declare (ignore view))
-  (clim3-presentation:complete-names (entry-names) buffer))
+  (clim3:complete-names (entry-names) buffer))
 
 (defun show-entries (demo)
   (setf (clim3:child (entries-wrap demo))

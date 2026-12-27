@@ -19,7 +19,7 @@
 ;;; SHOW-EDGE-ZONE.
 (defun show-typein (window zone layer)
   (clim3-gadgets:show-edge-zone
-   window (clim3:border *typein-margin* zone) :bottom 'typein layer))
+   window (clim3:border *typein-margin* zone) :bottom 'typein :layer layer))
 
 ;;; Return a new pane in a typein for SESSION, or NIL if there is no window
 ;;; for it.
@@ -83,7 +83,9 @@
 (defun call-with-prompt (application context thunk)
   (let* ((question (make-instance 'pointing-question
 		     :application application :context context))
-	 (*questions* (cons question *questions*)))
+	 (*questions* (cons question *questions*))
+	 (clim3-gadgets::*question-window*
+	   (lambda () (question-window question))))
     (unwind-protect
 	 (progn
 	   (place-if-lost question)

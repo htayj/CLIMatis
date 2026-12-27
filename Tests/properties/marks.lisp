@@ -380,6 +380,86 @@ In contrast to HOLDS-COMPLETE, the port goes on believing the marks, if it does.
          (clim3-framebuffer:update-entry entry)
          (holds-complete entry))))))
 
+;;; A layout may give a child one size and then another one, as an application does that
+;;; extends the layout of a class of the library. Nothing has changed at the end, although
+;;; the child was marked.
+
+(defclass squares-its-child (clim3:sponge) ())
+
+(defmethod clim3-ext:impose-child-layouts :after ((zone squares-its-child))
+  (let* ((width (clim3:width zone)) (height (clim3:height zone))
+         (size (min width height)) (child (clim3:children zone)))
+    (setf (clim3-ext:hpos child) (floor (- width size) 2)
+          (clim3-ext:vpos child) (floor (- height size) 2))
+    (clim3-ext:impose-size child size size)))
+
+(defclass declared-to-square-its-child (squares-its-child) ())
+(clim3-ext:declare-changes-noted '(declared-to-square-its-child))
+
+(defun squared-page (declared-p depth zone)
+  (let ((child (clim3:vbox* zone (clim3:hbox* (color-tile 1) (clim3:sponge)))))
+    (loop repeat depth do (setf child (clim3:border 1 child)))
+    (clim3:wrap (make-instance (if declared-p
+                                   'declared-to-square-its-child
+                                   'squares-its-child)
+                               :children child))))
+
+(defproperty marks.a-layout-can-give-a-child-two-sizes
+    ((declared-p (gen-boolean)) (depth (gen-integer-in 0 3)) (color (gen-integer-in 1 5))
+     (size (tuple (gen-integer-in 30 90) (gen-integer-in 30 90))))
+    (:suite :clim3.properties.marks)
+  (let ((zone (make-instance 'forgetful)))
+    (call-with-marks-window
+     (squared-page declared-p depth zone)
+     (lambda (entry)
+       (let ((work (let ((clim3-ext:*check-noted-changes-p* nil))
+                     (work-of-an-update entry))))
+         (classify (if (zerop (getf work :nodes-built)) :nothing-made :nodes-made))
+         (holds (zerop (getf work :zones-painted)) "~S" work)
+         (holds (zerop (getf work :pixels-filled)) "~S" work))
+       (holds (eq (clim3-framebuffer::check-display entry) :compared))
+       (holds (not (clim3-zone::changed-p (clim3-framebuffer:zone entry))))
+       (setf (forgetful-color zone) color)
+       (let ((condition (nth-value 1 (ignore-errors
+                                      (clim3-framebuffer::check-display entry) nil))))
+         (holds (typep condition 'clim3-ext:change-not-noted) "~A" condition)
+         (holds (eq (clim3-ext:change-not-noted-zone condition) zone)))
+       (clim3-framebuffer:update-entry entry)
+       (holds-complete entry))
+     :width (first size) :height (second size))))
+
+;;; The cover of a button with a command must be asked, because nobody marks it when
+;;; another kind of object is asked for. The check finds a button for which that is
+;;; forgotten, also below a layout that marks something each time.
+
+(defproperty marks.the-check-finds-a-button-that-is-not-asked
+    ((forgotten-p (gen-boolean)) (declared-p (gen-boolean)) (depth (gen-integer-in 0 3)))
+    (:suite :clim3.properties.marks)
+  (flet ((run ()
+           (let* ((clim3-ext:*input-context* '())
+                  (button (clim3-gadgets:button (clim3-gadgets:text "Go") 'no-such-command)))
+             (call-with-marks-window
+              (squared-page declared-p depth button)
+              (lambda (entry)
+                (setf clim3-ext:*input-context*
+                      (list (make-instance 'clim3:input-context
+                                           :type (clim3:ptype 'integer) :tag nil)))
+                (let* ((clim3-ext:*check-noted-changes-p* t)
+                       (condition (nth-value 1 (ignore-errors
+                                                (clim3-framebuffer:update-entry entry)
+                                                nil))))
+                  (cond (forgotten-p
+                         (holds (typep condition 'clim3-ext:change-not-noted)
+                                "~A" condition)
+                         (holds (typep (clim3-ext:change-not-noted-zone condition)
+                                       'clim3-gadgets::cover)))
+                        (t
+                         (holds (null condition) "~A" condition)
+                         (holds-complete entry)))))))))
+    (if forgotten-p
+        (with-planted-defect (marks.commands-are-functions) (run))
+        (run))))
+
 (defclass forgetful-shelf (clim3:bboard)
   ((shift :initform 0 :accessor shelf-shift)))
 

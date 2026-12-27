@@ -354,12 +354,35 @@
 	(t
 	 (add-kill (region-text buffer (point buffer) (mark buffer))))))
 
+(defun yank-element (buffer index count)
+  (unless (null (yank-start buffer))
+    (delete-mark buffer (yank-start buffer)))
+  (setf (yank-start buffer)
+	(make-mark buffer (line (point buffer)) (column (point buffer))
+		   :sticky :left)
+	(yank-index buffer) index
+	(command-kind buffer) :yank)
+  (loop with text = (nth index *kill-ring*)
+	repeat count
+	do (insert buffer (point buffer) text)))
+
 (define-edit-command yank (buffer count)
   (if (null *kill-ring*)
       (signal-edit-event buffer :nothing-to-yank)
-      (loop with text = (first *kill-ring*)
-	    repeat count
-	    do (insert buffer (point buffer) text))))
+      (yank-element buffer 0 count)))
+
+;;; Replace what the previous command has yanked by the element of the kill
+;;; ring that is COUNT places further on.  The first one follows the last one.
+(define-edit-command yank-pop (buffer count)
+  (cond ((or (null *kill-ring*)
+	     (not (eq (previous-command-kind buffer) :yank)))
+	 (signal-edit-event buffer :nothing-to-yank))
+	(t
+	 (delete-region buffer (yank-start buffer) (point buffer))
+	 (yank-element buffer
+		       (mod (+ (yank-index buffer) count)
+			    (length *kill-ring*))
+		       1))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;

@@ -76,34 +76,43 @@ and return an array of the results."
              "at ~S" (first-difference (shown-pixels entry) (pdf-pixels pathname 1)))
       (holds (eq port (clim3-ext:parent zone))))))
 
-(defun mean-difference (a b)
+(defun mean-difference (a b &optional (c a))
   "The mean difference between the components of the pixels that differ from
-white in A or in B. Less than 8 pixels count as 8, because a figure that covers
-a small part of a pixel has only a few samples."
+white in A, B or C. Everything between A and C is as good as A. Less than 8
+pixels count as 8, because a figure that covers a small part of a pixel has only
+a few samples."
   (let ((sum 0) (count 0))
     (dotimes (i (array-total-size a) (/ sum (max 8 count)))
-      (let ((x (row-major-aref a i)) (y (row-major-aref b i)))
-        (unless (= x y #xffffff)
+      (let ((x (row-major-aref a i)) (y (row-major-aref b i)) (z (row-major-aref c i)))
+        (unless (= x y z #xffffff)
           (incf count)
           (loop for shift in '(0 8 16)
-                do (incf sum (/ (abs (- (ldb (byte 8 shift) x) (ldb (byte 8 shift) y)))
-                                3))))))))
+                do (flet ((component (pixel) (ldb (byte 8 shift) pixel)))
+                     (let ((low (min (component x) (component z)))
+                           (high (max (component x) (component z))))
+                       (incf sum (/ (max 0 (- low (component y)) (- (component y) high))
+                                    3))))))))))
 
 (defun white-background ()
   (let ((zone (clim3:opaque clim3:+white+)))
     (setf (clim3:depth zone) 1000)
     zone))
 
-(defun check-same-on-paper (make-zone tolerance &optional (pixels #'pdf-mean-pixels))
-  "MAKE-ZONE returns a new zone, which is 60 pixels wide and high."
-  (let ((screen (clim3:zone-pixels
-                 (clim3:pile* (funcall make-zone) (white-background))
-                 :width 60 :height 60)))
-    (dotimes (i (array-total-size screen))
-      (setf (row-major-aref screen i) (ldb (byte 24 0) (row-major-aref screen i))))
+(defun pixels-on-white (zone)
+  "What ZONE looks like on white. It is 60 pixels wide and high."
+  (let ((screen (clim3:zone-pixels (clim3:pile* zone (white-background))
+                                   :width 60 :height 60)))
+    (dotimes (i (array-total-size screen) screen)
+      (setf (row-major-aref screen i) (ldb (byte 24 0) (row-major-aref screen i))))))
+
+(defun check-same-on-paper (make-zone tolerance
+                            &optional (pixels #'pdf-mean-pixels) other)
+  "MAKE-ZONE returns a new zone, which is 60 pixels wide and high. If there are the
+pixels OTHER, everything between it and them is right."
+  (let ((screen (pixels-on-white (funcall make-zone))))
     (with-pdf (pathname pdf :paper '(60 60) :margin 0 :scale 1)
         (clim3-pdf:print-page (funcall make-zone) pdf)
-      (holds (<= (mean-difference screen (funcall pixels pathname 1)) tolerance)))))
+      (holds (<= (mean-difference screen (funcall pixels pathname 1) (or other screen)) tolerance)))))
 
 (defun comparable-style (style descriptor)
   "A style like STYLE for which what a figure looks like does not depend on the
@@ -291,16 +300,44 @@ has only one character, because Poppler would join several of these."
   (clim3-text:text text (clim3:make-text-style (if (evenp size) :sans :serif) :roman size)
                    clim3:+black+))
 
+(defun mixed-text-zone (text size)
+  (clim3:brick 60 60 (clim3:top-left
+                      (clim3:brick 55 40 (clim3:bboard* (mixed-printed-text text size))))))
+
+(defun text-with-one-mark (text index)
+  "TEXT without combining characters, except for number INDEX of each letter."
+  (let ((count 0))
+    (remove-if (lambda (char)
+                 (cond ((combined-p char)
+                        (incf count)
+                        (/= count (1+ index)))
+                       (t
+                        (setf count 0)
+                        nil)))
+               text)))
+
+(defun pixels-with-single-marks (text size)
+  "The darkest pixels of all pictures of TEXT with a single mark for each letter."
+  (let ((result (pixels-on-white (mixed-text-zone (text-with-one-mark text 0) size))))
+    (loop for index from 1 below (count-if #'combined-p text)
+          for pixels = (pixels-on-white (mixed-text-zone (text-with-one-mark text index) size))
+          do (dotimes (i (array-total-size result))
+               (loop for shift in '(0 8 16)
+                     for byte = (byte 8 shift)
+                     do (setf (ldb byte (row-major-aref result i))
+                              (min (ldb byte (row-major-aref result i))
+                                   (ldb byte (row-major-aref pixels i)))))))
+    result))
+
 (defproperty pdf.mixed-text-looks-the-same
     ((text (gen-mixed-text)) (size (gen-integer-in 6 20)))
     (:suite :clim3.properties.pdf :cost :window)
+  "Where a letter has several marks on top of each other, their edges are painted
+several times. That is darker with the pixels of the screen than with the finer ones of
+the paper, where it is almost as if the darkest mark were alone."
   (with-test-fonts ()
-    (check-same-on-paper
-     (lambda ()
-       (clim3:brick 60 60 (clim3:top-left
-                           (clim3:brick 55 40 (clim3:bboard*
-                                               (mixed-printed-text text size))))))
-     8)))
+    (check-same-on-paper (lambda () (mixed-text-zone text size))
+                         8 #'pdf-mean-pixels (pixels-with-single-marks text size))))
 
 (defparameter *mixed-words*
   (list* "Wave" "漢字" "かな" "語text" "fj한" "「カ」" "end。"

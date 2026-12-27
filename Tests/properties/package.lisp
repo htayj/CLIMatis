@@ -33,6 +33,7 @@
     gestures
     keys
     events
+    reader
     render
     drawing
     color
@@ -59,6 +60,7 @@
     focus
     scrolling
     gadgets
+    splits
     choices
     cursors
     clipboard
@@ -85,7 +87,11 @@
     editors
     text-objects
     typed-input
+    input-history
+    typed-fields
     typein
+    dialogs
+    keyboard
     transcript
     buffers
     paragraph
@@ -95,6 +101,7 @@
     update
     damage
     text-streams
+    select-text
     graphs
     moves
     cover

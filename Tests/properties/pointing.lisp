@@ -6,7 +6,8 @@
 ;;;
 ;;; Descriptors: (:gem index zone), where INDEX is one of *PRESENTED-OBJECTS*;
 ;;; (:action command zone); (:field zone), which accepts :SELECT; (:pan zone),
-;;; which accepts :DESCRIBE; (:brick w h zone); (:pile zones); (:empty).
+;;; which accepts :DESCRIBE; (:brick w h zone); (:corner zone), which leaves ZONE at its
+;;; natural size at the upper left, so that it covers only a part; (:pile zones); (:empty).
 
 (defvar *pressed*)
 
@@ -39,7 +40,7 @@
            (:empty t)
            (:gem (and (typep a '(integer 0)) (pointing-descriptor-p b)))
            (:action (and (symbolp a) (pointing-descriptor-p b)))
-           ((:field :pan) (pointing-descriptor-p a))
+           ((:field :pan :corner) (pointing-descriptor-p a))
            (:brick (and (integerp a) (integerp b) (pointing-descriptor-p c)))
            (:pile (every #'pointing-descriptor-p a))))
        t))
@@ -56,6 +57,9 @@
                     (2 (tuple :pan (child)))
                     (1 (tuple :brick (gen-integer-in 20 60) (gen-integer-in 20 60)
                               (child)))
+                    (2 (tuple :corner
+                              (tuple :brick (gen-integer-in 20 60) (gen-integer-in 20 60)
+                                     (child))))
                     (1 (tuple :pile (list (child) :max-length 2))))))))
 
 (defun build-pointing (descriptor)
@@ -70,6 +74,7 @@
       (:field (make-instance 'pointing-field :children (build-pointing a)))
       (:pan (make-instance 'pan-area :children (build-pointing a)))
       (:brick (clim3:brick a b (build-pointing c)))
+      (:corner (clim3:top-left (build-pointing a)))
       (:pile (clim3:pile (mapcar #'build-pointing a))))))
 
 ;;; The model. A gesture is the name of one, and all of them are tried.

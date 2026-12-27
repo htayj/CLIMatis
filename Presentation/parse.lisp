@@ -32,7 +32,12 @@
    ;; A list of (START END TYPES) for each token that has been read, the
    ;; most recent one first.  A method that tries several possibilities
    ;; reads the same token several times.
-   (%tokens :initform '() :accessor tokens)))
+   (%tokens :initform '() :accessor tokens)
+   ;; A list of (TYPE START END OBJECT LABEL) for each text that PARSE has
+   ;; accepted, the most recent one first.  A type comes before the ones of
+   ;; its parts.  What was accepted on behalf of a possibility that has been
+   ;; given up is not there.
+   (%parsed :initform '() :accessor parsed)))
 
 ;;; ELEMENTS is a string, or a sequence of characters and instances of
 ;;; BUFFER-OBJECT.
@@ -40,6 +45,16 @@
   (let ((elements (coerce elements 'vector)))
     (make-instance 'clim3:input-buffer
       :elements elements :position start :end (or end (length elements)))))
+
+;;; A method that has tried one possibility goes back to try another one.
+(defun forget-parsed-after (buffer position)
+  (loop until (or (null (parsed buffer))
+		  (<= (third (first (parsed buffer))) position))
+	do (pop (parsed buffer))))
+
+(defmethod (setf clim3:buffer-position) :after
+    (position (buffer clim3:input-buffer))
+  (forget-parsed-after buffer position))
 
 (defun at-end-p (buffer)
   (>= (clim3:buffer-position buffer) (end buffer)))
@@ -212,6 +227,29 @@
       (push (list start (clim3:buffer-position buffer) *parsing*)
 	    (tokens buffer)))))
 
+;;; For a method on PARSE.  At the end of the text, a member of TYPE can
+;;; follow, but the text is right without it.  The user can supply an object
+;;; for it, and its name is completed.  A space must have been typed.
+(defun clim3:expect-part (buffer type)
+  (clim3:skip-whitespace buffer)
+  (let ((position (clim3:buffer-position buffer)))
+    (when (and (at-end-p buffer)
+	       (plusp position)
+	       (whitespace-p (aref (elements buffer) (1- position))))
+      (push (list position position
+		  (cons (list (clim3:ptype type) position) *parsing*))
+	    (tokens buffer))))
+  nil)
+
+;;; For a method on PARSE.  Signal that a member of TYPE must come next, in
+;;; front of whatever is there.
+(defun clim3:signal-missing-part (buffer type)
+  (clim3:skip-whitespace buffer)
+  (let* ((position (clim3:buffer-position buffer))
+	 (*parsing* (cons (list (clim3:ptype type) position) *parsing*)))
+    (push (list position position *parsing*) (tokens buffer))
+    (fail buffer position nil)))
+
 ;;; Like READ-TOKEN, but signal an error if an object comes next.
 (defun clim3:read-text-token (buffer)
   (multiple-value-bind (token quoted-p) (clim3:read-token buffer)
@@ -271,10 +309,13 @@
   (declare (ignore application))
   nil)
 
-(defun default-view ()
+(defun current-application ()
   (if (boundp 'clim3:*application*)
-      (clim3:current-view (symbol-value 'clim3:*application*))
+      (symbol-value 'clim3:*application*)
       nil))
+
+(defun default-view ()
+  (clim3:current-view (current-application)))
 
 (defun clim3:present-to-string
     (object &optional (type (clim3:ptype-of object)) (view (default-view)))
@@ -304,6 +345,11 @@
   (declare (ignore type object))
   t)
 
+(defun note-parsed (buffer type start object label)
+  (push (list type start (clim3:buffer-position buffer) object label)
+	(parsed buffer))
+  (values object label))
+
 (defmethod clim3:parse :around
     ((type clim3:presentation-type) buffer view)
   (declare (ignore view))
@@ -315,11 +361,12 @@
 	     (clim3-ext:type-matches-p
 	      type (buffered-object element) (label element)))
 	(let ((element (clim3:read-token buffer)))
-	  (values (buffered-object element) (label element)))
+	  (note-parsed buffer type start
+		       (buffered-object element) (label element)))
 	(multiple-value-bind (object label) (call-next-method)
 	  (unless (clim3:ptypep object type)
 	    (fail buffer start (extendable-p type object)))
-	  (values object (or label type))))))
+	  (note-parsed buffer type start object (or label type))))))
 
 (defun clim3:accept-from-string
     (type string &key (start 0) end (view (default-view)))
@@ -402,7 +449,7 @@
 
 ;;; Return the elements of CANDIDATES that are possible at the end of
 ;;; BUFFER.  Each candidate is a cons of a name and an object.
-(defun complete-names (candidates buffer)
+(defun clim3:complete-names (candidates buffer)
   (multiple-value-bind (text start) (partial-token buffer)
     (values (if (null text)
 		'()

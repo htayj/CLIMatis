@@ -499,11 +499,15 @@ when the rest is not in view."
   (append (loop for kind in *update-kinds*
                 append (loop for variant below 6
                              collect (list (update-kind-name kind) variant)))
-          '((:submenu-mark 0) (:return-mark 0) (:return-mark 1) (:strips 0)))
+          '((:submenu-mark 0) (:return-mark 0) (:return-mark 1) (:strips 0)
+            (:output-strip 0)
+            (:dividers 0) (:dividers 1)))
   "The kinds of the generator, and what it does not have.")
 
 (defun build-zone-of-the-library (name variant)
   (case name
+    (:output-strip
+     (clim3:brick 20 20 (make-instance 'clim3-gadgets::output-strip :opacity 0.35)))
     (:submenu-mark
      (clim3:brick 20 20 (make-instance 'clim3-gadgets::submenu-mark
                                        :gadget (clim3-gadgets:button
@@ -515,6 +519,13 @@ when the rest is not in view."
                                                         (constantly nil)))))
        (clim3:brick 30 20 (make-instance 'clim3-application::return-mark
                                          :gadget (elt buttons variant) :buttons buttons))))
+    (:dividers
+     (clim3:brick 60 60 (funcall (if (zerop variant)
+                                     #'clim3-gadgets:hsplit
+                                     #'clim3-gadgets:vsplit)
+                                 (list (clim3:opaque clim3:+red+)
+                                       (clim3:opaque clim3:+blue+)
+                                       (clim3:opaque clim3:+green+)))))
     ;; More is out of view below, so the lower strip has a triangle.
     (:strips
      (clim3:brick 40 70 (clim3-gadgets::overflow-scroll

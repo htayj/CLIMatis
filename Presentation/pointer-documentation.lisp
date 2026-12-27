@@ -17,6 +17,8 @@
    (%key :initform '() :accessor key)
    (%entries :initform '() :accessor entries)
    (%shown-prompt :initform nil :accessor shown-prompt)
+   ;; True if that documentation is about keys and not about buttons.
+   (%shown-keys-p :initform nil :accessor shown-keys-p)
    ;; Weak pointers to the zones that show the documentation, and how many
    ;; there can be before somebody looks which ones are still needed.
    (%panes :initform '() :accessor panes)
@@ -167,17 +169,20 @@
 		   applicable)))))
 
 (defun compute-entries (presentation applicable gestures)
-  (loop for entry in (best-by-gesture applicable gestures)
+  (loop with note = (nth-value 1 (clim3-input::reserved-gestures presentation))
+	for entry in (best-by-gesture applicable gestures)
+	for first-p = t then nil
 	for (name . best) = entry
 	for other = (other-kind entry applicable gestures)
 	collect (list name
-		      (format nil "~{~a~^; ~}"
+		      (format nil "~{~a~^; ~}~@[; ~a~]"
 			      (loop for (translator . context)
 				      in (cons best (if (null other)
 							'()
 							(list other)))
 				    collect (document-translator
-					     translator presentation context)))
+					     translator presentation context))
+			      (and first-p note))
 		      (car best))))
 
 (defun compute-documentation (presentation applicable gestures
@@ -206,6 +211,15 @@
     (compute-documentation presentation
 			   (applicable-now presentation gestures)
 			   gestures (drop-text state))))
+
+;;; Return a list of elements (GESTURE . EVENT) for the gestures that the
+;;; documentation is about.  The events are presses of buttons, or of keys if
+;;; the presentation is the target of the keys.
+(defun clim3-ext:documented-gestures ()
+  (gestures (pointer-state)))
+
+(defun keys-p (gestures)
+  (typep (cdr (first gestures)) 'clim3:key-event))
 
 ;;; This function is called when what POINTER-DOCUMENTATION or
 ;;; CURRENT-PROMPT returns is no longer the same.  It can modify the zones.
@@ -261,6 +275,7 @@
 	(let ((entries (compute-documentation
 			presentation applicable gestures (drop-text state)))
 	      (prompt (clim3:current-prompt))
+	      (keys-p (keys-p gestures))
 	      (same-view-p (and (eq application (first (key state)))
 				(eq view (second (key state)))))
 	      (same-requests-p (and (not (null (key state)))
@@ -268,9 +283,11 @@
 	  (setf (key state) key)
 	  (unless (and same-view-p
 		       (equal entries (entries state))
-		       (equal prompt (shown-prompt state)))
+		       (equal prompt (shown-prompt state))
+		       (eq keys-p (shown-keys-p state)))
 	    (setf (entries state) entries)
 	    (setf (shown-prompt state) prompt)
+	    (setf (shown-keys-p state) keys-p)
 	    (clim3:note-pointer-documentation application view entries))
 	  (unless same-requests-p
 	    (note-requests application))))

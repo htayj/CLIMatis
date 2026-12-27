@@ -4,7 +4,7 @@ set -euo pipefail
 usage() {
   cat <<'USAGE'
 Usage: scripts/properties [--deep] [--suite NAME] [--seed N]
-       scripts/properties --planted [--suite NAME] [--seed N]
+       scripts/properties --planted [--part K/N] [--suite NAME] [--seed N]
        scripts/properties --replay NAME:SEED:TRIAL:SIZE [--defect NAME]
 
 Compiles the clim3-properties system from this checkout and runs it under a
@@ -15,6 +15,7 @@ a load error, a warning in the property system or a failure.
   --suite NAME    run one module, for example render
   --seed N        use this master seed instead of a random one
   --planted       check that a pinned case catches every planted defect
+  --part K/N      do only one of N parts of the planted defects
   --replay SPEC   run one trial again; exits nonzero if it still fails
   --defect NAME   install this planted defect during the replay
   --no-display    do not start a compositor; the sdl module is skipped
@@ -30,6 +31,9 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --deep) export CLIM3_PROPERTY_BUDGET=deep; shift ;;
     --planted) export CLIM3_PROPERTY_PLANTED=1; shift ;;
+    --part)
+      [ $# -ge 2 ] || { usage >&2; exit 2; }
+      export CLIM3_PROPERTY_PLANTED_PART=$2; shift 2 ;;
     --no-display) display=0; shift ;;
     --check-changes) export CLIM3_CHECK_CHANGES=1; shift ;;
     --disbelieve-marks) export CLIM3_DISBELIEVE_MARKS=1; shift ;;

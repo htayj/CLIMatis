@@ -118,8 +118,8 @@
 
 ;;; Return true if QUESTION must get another place although its window is
 ;;; still there.  This function is called whenever the zones are displayed,
-;;; and PLACE-IF-LOST after that.  It must return false then, even if there
-;;; is no place.
+;;; and PLACE-IF-LOST after that if it is true.  Then it must be false, even
+;;; if there is no place, or the question must be over.
 (defgeneric misplaced-p (question))
 
 (defmethod misplaced-p ((question question))

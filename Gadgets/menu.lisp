@@ -273,6 +273,13 @@
 				   (and (typep zone 'strip) (at-event-p zone)))
 				 (clim3:children scroll)))))))))
 
+(defmethod clim3-ext:press-parts ((layer menu-layer))
+  (loop for panel in (panels layer)
+	append (remove-if-not #'usable-p (entries panel))))
+
+(defmethod clim3-ext:pressed-part ((layer menu-layer) event)
+  (nth-value 1 (find-target layer event)))
+
 (defun inside-triangle-p (point a b c)
   (flet ((side (p q)
 	   (signum (- (* (- (car q) (car p)) (- (cdr point) (cdr p)))

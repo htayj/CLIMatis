@@ -101,17 +101,27 @@ the new function and may call the original with CALL-ORIGINAL."
         when failure
           return failure))
 
-(defun sound-properties (suite seed)
-  "The properties of SUITE that pass on the unmodified code."
-  (loop for property in (suite-properties suite)
-        for reason = (cond ((funcall (property-skip-reason property)))
-                           ((or (property-known-failure property)
-                                (failing-property (list property) seed))
-                            "fails without a planted defect"))
-        if reason
-          do (format t "~&PLANTED-SKIPPED ~(~A~): ~A~%" (property-name property) reason)
-        else
-          collect property))
+(defun unsound-reason (property)
+  "Why PROPERTY is not tried, or NIL."
+  (cond ((funcall (property-skip-reason property)))
+        ((property-known-failure property)
+         (format nil "is a known failure: ~A" (property-known-failure property)))))
+
+(defun sound-properties (properties seed)
+  "Those of PROPERTIES that pass on the unmodified code. The second value is true if one
+fails that is not known to fail. It is reported like in a normal run."
+  (let ((sound '()) (failed-p nil))
+    (dolist (property properties (values (nreverse sound) failed-p))
+      (let* ((reason (unsound-reason property))
+             (failure (if reason nil (failing-property (list property) seed))))
+        (when failure
+          (setf failed-p t
+                reason "fails without a planted defect"))
+        (if reason
+            (format t "~&PLANTED-SKIPPED ~(~A~): ~A~%" (property-name property) reason)
+            (push property sound))
+        (when failure
+          (report-failure failure))))))
 
 (defun sound-pins (suite)
   "The pinned cases of SUITE that pass on the unmodified code, whatever the seed,
@@ -136,15 +146,39 @@ because it depends on the machine."
         when (and condition (not (typep condition 'sb-ext:timeout)))
           return (values pin condition)))
 
+(defun planted-part ()
+  "The number of a part and that of all parts, from a value such as 2/4 in the environment.
+Nothing in the environment is all in one part."
+  (let ((value (environment-value "CLIM3_PROPERTY_PLANTED_PART")))
+    (if (null value)
+        (values 1 1)
+        (destructuring-bind (part count)
+            (mapcar #'parse-integer (uiop:split-string value :separator "/"))
+          (unless (<= 1 part count)
+            (error "Expected a part such as 2/4, not ~A." value))
+          (values part count)))))
+
+(defun defects-of-part (defects part count)
+  "Every defect is in one of the parts. Neighbors are in different ones, because their names
+are similar and so is the time that they take."
+  (loop for defect in defects
+        for index from 0
+        when (= (mod index count) (1- part))
+          collect defect))
+
+(defun planted-seconds-since (start)
+  (/ (- (get-internal-real-time) start) (float internal-time-units-per-second 1.0)))
+
 (defun check-planted-defect (defect pins properties seed)
   "Return true if a pinned case catches DEFECT. The random trials of SEED run as
 well and are reported, but whether they catch it depends on the seed."
-  (let ((name (planted-defect-name defect)))
+  (let ((name (planted-defect-name defect)) (start (get-internal-real-time)) (pin-seconds 0))
     (multiple-value-bind (pin condition failure)
         (call-with-planted-defect
          name
          (lambda ()
            (multiple-value-bind (pin condition) (catching-pin pins)
+             (setf pin-seconds (planted-seconds-since start))
              (values pin condition (failing-property properties seed)))))
       (when pin
         (with-descriptor-syntax
@@ -161,26 +195,37 @@ well and are reported, but whether they catch it depends on the seed."
              (report-failure failure)))
       (unless (or pin failure)
         (format t "~&PLANTED-SURVIVED ~(~A~)~%" name))
+      (format t "~&PLANTED-SECONDS ~(~A~) pins=~,1F trials=~,1F~%"
+              name pin-seconds (- (planted-seconds-since start) pin-seconds))
       (finish-output)
       (values (and pin t) (and failure t)))))
 
 (defun check-planted-defects (suite &key (seed (default-seed)))
   "Install each defect of SUITE in turn and run the pinned cases of the defect's
 own suite, then its random trials, quick budget. Return true if a pinned case
-caught every defect. Needs CLIM3_PROPERTY_PLANTED=1 and an image without a
-normal run."
+caught every defect, and no property fails without one. If the environment asks for a
+part, only do the defects of that part. Needs CLIM3_PROPERTY_PLANTED=1 and an image
+without a normal run."
   (unless (equal (environment-value "CLIM3_PROPERTY_PLANTED") "1")
     (error "CHECK-PLANTED-DEFECTS runs only with CLIM3_PROPERTY_PLANTED=1."))
   (claim-image :planted)
   (print-run-line seed (find-budget :quick))
-  (let* ((suite (find-suite suite))
-         (defects (suite-planted-defects suite))
+  (let* ((start (get-internal-real-time))
+         (suite (find-suite suite))
+         (defects (multiple-value-call #'defects-of-part
+                    (suite-planted-defects suite) (planted-part)))
          (suites (remove-duplicates (mapcar #'planted-defect-suite defects)))
          (pins (loop for name in suites collect (cons name (sound-pins name))))
+         (failed-p nil)
          (sound (loop for name in suites
-                      collect (cons name (sound-properties name seed))))
+                      collect (multiple-value-bind (properties property-failed-p)
+                                  (sound-properties (suite-properties name) seed)
+                                (when property-failed-p
+                                  (setf failed-p t))
+                                (cons name properties))))
          (pinned 0)
          (by-trials 0))
+    (format t "~&PLANTED-SECONDS before-the-defects ~,1F~%" (planted-seconds-since start))
     (dolist (defect defects)
       (multiple-value-bind (pinned-p random-p)
           (let ((suite (planted-defect-suite defect)))
@@ -191,4 +236,4 @@ normal run."
     (format t "~&PLANTED-SUMMARY defects=~D pinned=~D random=~D~%"
             (length defects) pinned by-trials)
     (finish-output)
-    (and defects (= pinned (length defects)))))
+    (and defects (not failed-p) (= pinned (length defects)))))

@@ -41,18 +41,28 @@
   '((:control . "Ctrl+") (:meta . "Alt+") (:super . "Super+")
     (:hyper . "Hyper+") (:shift . "Shift+")))
 
-;;; Return the name of the button for GESTURE, or NIL if there is none.
+(defun button-text (event)
+  (format nil "~{~a~}~a"
+	  (loop for (modifier . name) in *modifier-names*
+		when (member modifier (clim3:event-modifiers event))
+		  collect name)
+	  (let ((button (clim3:event-button event)))
+	    (or (cdr (assoc button *button-names*))
+		(string-capitalize button)))))
+
+;;; Return the name of the button or of the key for GESTURE.
 (defun gesture-text (gesture)
-  (let ((event (cdr (assoc gesture (clim3-ext:press-gestures)))))
-    (if (null event)
-	nil
-	(format nil "~{~a~}~a"
-		(loop for (modifier . name) in *modifier-names*
-		      when (member modifier (clim3:event-modifiers event))
-			collect name)
-		(let ((button (clim3:event-button event)))
-		  (or (cdr (assoc button *button-names*))
-		      (string-capitalize button)))))))
+  (let* ((gestures (clim3-ext:documented-gestures))
+	 (event (cdr (or (assoc gesture gestures)
+			 (assoc gesture (clim3-ext:press-gestures))))))
+    (cond ((typep event 'clim3:key-event)
+	   (clim3-gadgets:keystroke-text (list (clim3:event-keystroke event))))
+	  ((not (null event))
+	   (button-text event))
+	  ((typep (cdr (first gestures)) 'clim3:key-event)
+	   (gesture-text (car (first gestures))))
+	  (t
+	   "Any button"))))
 
 ;;; Return a list of strings for ENTRIES, which is what POINTER-DOCUMENTATION
 ;;; returns.
@@ -60,7 +70,7 @@
   (if (listp entries)
       (loop for (gesture string) in entries
 	    collect (format nil "~a: ~a"
-			    (or (gesture-text gesture) "Any button")
+			    (gesture-text gesture)
 			    string))
       (list entries)))
 

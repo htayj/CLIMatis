@@ -30,6 +30,13 @@
       (prefix key-processor)
       '()))
 
+;;; Return true if KEYSTROKE shows hints because it means nothing else.
+(defun show-hints-if-free (keystroke)
+  (and (clim3:event-matches-p
+	(make-instance 'clim3:key-press-event :keystroke keystroke)
+	:hints-if-free)
+       (clim3-ext:show-hints clim3:*port*)))
+
 (defun submit-command-keystroke (key-processor keystroke)
   (let* ((pending (pending-prefix key-processor))
 	 (sequence (append pending (list keystroke)))
@@ -46,6 +53,8 @@
 	     (clim3:supply result 'clim3:command)))
 	  ((and (not (null pending))
 		(equal keystroke (abort-keystroke key-processor)))
+	   nil)
+	  ((and (null pending) (show-hints-if-free keystroke))
 	   nil)
 	  ((boundp 'clim3:*application*)
 	   (clim3:unbound-keystrokes clim3:*application* sequence)))))
@@ -68,4 +77,6 @@
 	 (cond ((equal keystroke (abort-keystroke key-processor))
 		(clim3:abort))
 	       ((equal keystroke '(#\Return))
-		(clim3-ext:supply-default))))))
+		(clim3-ext:supply-default))
+	       (t
+		(show-hints-if-free keystroke))))))

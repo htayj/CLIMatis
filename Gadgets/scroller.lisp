@@ -8,11 +8,55 @@
 ;;; VIEWPORT is the scroll zone that has the zone as its child.
 ;;;
 ;;; A key that moves the view is handled if it is offered to the scroller,
-;;; which is the case when a zone inside the scroller has the focus and
-;;; does not handle the key itself.
+;;; which is the case when the scroller has the focus, or when a zone inside
+;;; it has the focus and does not handle the key itself.
 
-(defclass scroller (clim3:wrap)
+(defclass scroller (focus-mixin clim3:pile)
   ((%viewport :initarg :viewport :reader viewport)))
+
+(defun overflows-p (viewport)
+  (some (lambda (orientation)
+	  (plusp (clim3-ext:scroll-limit viewport orientation)))
+	'(:horizontal :vertical)))
+
+(defun accepting-zone-inside-p (zone)
+  (clim3-ext:map-over-children
+   (lambda (child)
+     (when (or (and (typep child 'clim3:focusable)
+		    (clim3:accepts-focus-p child))
+	       (accepting-zone-inside-p child))
+       (return-from accepting-zone-inside-p t)))
+   zone)
+  nil)
+
+(defun part-of-control-p (zone)
+  (loop for ancestor = (clim3-ext:parent zone)
+	  then (clim3-ext:parent ancestor)
+	while (clim3:zone-p ancestor)
+	  thereis (and (typep ancestor 'clim3:focusable)
+		       (not (typep ancestor 'scroller)))))
+
+;;; The scroller only needs the focus if there is no other way to have a key
+;;; offered to it.
+(defmethod clim3:accepts-focus-p ((zone scroller))
+  (and (overflows-p (viewport zone))
+       (not (part-of-control-p zone))
+       (not (accepting-zone-inside-p (viewport zone)))))
+
+;;; Otherwise a click on what a command has written would take the focus from
+;;; the field in which the next command is typed.
+(defmethod clim3-ext:press-gives-focus-p ((zone scroller) event)
+  (declare (ignore event))
+  nil)
+
+;;; The mark is in front of the contents, but the pointer is never on it, or
+;;; the wheel would not reach the view.
+(defmethod clim3-ext:map-over-children-at-position
+    (function (zone scroller) hpos vpos)
+  (call-next-method (lambda (child hpos vpos)
+		      (unless (typep child 'focus-mark)
+			(funcall function child hpos vpos)))
+		    zone hpos vpos))
 
 (defun scroll-for-key (viewport keystroke)
   (flet ((scroll (orientation unit count)
@@ -57,4 +101,7 @@
 		  (clim3:hbox* viewport (vscrollbar viewport)))
 		 (t
 		  (clim3:vbox* viewport (hscrollbar viewport))))))
-    (make-instance 'scroller :viewport viewport :children contents)))
+    (let ((scroller (make-instance 'scroller :viewport viewport)))
+      (setf (clim3:children scroller)
+	    (list contents (make-instance 'focus-mark :gadget scroller)))
+      scroller)))
