@@ -3851,6 +3851,9 @@
 (define-regression marks.methods-defined-again-are-shown.thickness
   marks.methods-defined-again-are-shown t ((:thickness 4)))
 
+(define-regression marks.methods-defined-again-are-shown.painted-ink
+  marks.methods-defined-again-are-shown t ((:painted-ink 2)))
+
 (define-regression marks.methods-defined-again-are-shown.without-marks
   marks.methods-defined-again-are-shown nil ((:paint () 2) (:thickness 4)))
 
