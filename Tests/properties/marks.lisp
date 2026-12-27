@@ -380,6 +380,45 @@ In contrast to HOLDS-COMPLETE, the port goes on believing the marks, if it does.
          (clim3-framebuffer:update-entry entry)
          (holds-complete entry))))))
 
+(defclass forgetful-shelf (clim3:bboard)
+  ((shift :initform 0 :accessor shelf-shift)))
+
+(defmethod clim3-ext:impose-child-layouts :after ((zone forgetful-shelf))
+  (let ((child (first (clim3:children zone))))
+    (setf (clim3-ext:vpos child) (+ 500 (shelf-shift zone)))))
+
+(clim3-ext:declare-changes-noted '(forgetful-shelf))
+
+(defproperty marks.the-check-finds-a-place-that-nobody-can-see
+    ((shift (gen-integer-in 1 9)) (note-p (gen-boolean)) (hidden-p (gen-boolean)))
+    (:suite :clim3.properties.marks)
+  "A visible zone has to place all its children.  What is in a zone that is not visible is
+laid out when that zone comes into view."
+  (let* ((child (color-tile 1 10 10))
+         (shelf (make-instance 'forgetful-shelf
+                               :children (list child (color-tile 2 10 10))))
+         (root (if hidden-p
+                   (make-instance 'forgetful-shelf
+                                  :children (list shelf (color-tile 3 10 10)))
+                   shelf)))
+    (call-with-marks-window
+     (clim3:wrap root)
+     (lambda (entry)
+       (setf (shelf-shift shelf) shift)
+       (when note-p
+         (clim3-ext:note-changed shelf))
+       (let* ((clim3-ext:*check-noted-changes-p* t)
+              (condition (nth-value 1 (ignore-errors
+                                       (clim3-framebuffer:update-entry entry) nil))))
+         (cond ((or note-p hidden-p)
+                (holds (null condition) "~A" condition))
+               (t
+                (holds (typep condition 'clim3-ext:change-not-noted))
+                (holds (eq (clim3-ext:change-not-noted-zone condition) child))
+                (holds (eq (clim3-ext:change-not-noted-aspect condition) :place)))))
+       (clim3-framebuffer:update-entry entry)
+       (holds-complete entry)))))
+
 ;;; Changes and errors in the middle of an update
 
 (defclass hooked (clim3:wrap clim3:visit)

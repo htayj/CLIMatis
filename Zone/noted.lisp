@@ -246,6 +246,34 @@
 			  (symbol-value variable)
 			  (funcall variable)))))
 
+;;; A sprawl that was computed is kept, so a new definition of what computes it
+;;; would not show.  This is incremented for each of them, and it is one of the
+;;; things that sizes are measured with.  A zone that has never been in a window
+;;; does not know what it was measured with, and it keeps its sprawls.
+(defvar *size-definition-count* 0)
+
+(defun size-definition-count ()
+  *size-definition-count*)
+
+(defclass size-watcher () ())
+
+(defmethod sb-mop:update-dependent
+    (generic-function (dependent size-watcher) &rest arguments)
+  (declare (ignore generic-function arguments))
+  (incf *size-definition-count*))
+
+(defvar *size-watcher* (make-instance 'size-watcher))
+
+(defun watch-sizes (&rest functions)
+  (dolist (function functions)
+    (sb-mop:add-dependent function *size-watcher*)))
+
+;;; Some zones place their children in order to compute their own sprawls.
+(watch-sizes #'clim3-ext:compute-hsprawl #'clim3-ext:compute-vsprawl
+	     #'clim3-ext:compute-vsprawl-for-width
+	     #'clim3-ext:compute-height-depends-on-width-p
+	     #'clim3-ext:impose-child-layouts)
+
 ;;; The methods that every zone has.  They only look at slots, and whoever
 ;;; modifies those marks the zone.  An application can add others for the
 ;;; same classes, so these are remembered when the library has been loaded.

@@ -95,7 +95,7 @@
   (destructuring-bind ((few few-after) (many many-after))
       (loop for count in '(20 400)
             collect (work-of-one-change place count index change))
-    (loop for name in '(:nodes-built :nodes-compared)
+    (loop for name in '(:nodes-built :nodes-compared :layouts)
           do (holds (<= (getf many name) (+ 12 (getf few name)))
                     "~S ~S ~S" name few many))
     ;; The next update asks nobody whom it knows.

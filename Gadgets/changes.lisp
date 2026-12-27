@@ -124,6 +124,18 @@
 		  #'on-change #'on-drag
 		  #'backdrop-opacity #'highlighted-p #'marked-p #'focused-p))
 
+;;; The track is not told when a slider gets another range, so it is one of
+;;; the parts that are marked together with the slider.
+(defmethod distant-parts ((gadget slider))
+  (list (track gadget)))
+
+(clim3-ext:declare-changes-noted '(slider-track))
+
+(clim3-ext:declare-changes-noted
+ '(slider)
+ :functions (list #'value #'min-value #'max-value #'value-step
+		  #'orientation))
+
 (defun part-noted-p (part &rest functions)
   (let ((gadget (gadget part)))
     (and (or (eq (clim3-ext:parent part) gadget)
@@ -140,6 +152,12 @@
 (defmethod clim3-ext:changes-noted-p ((zone backdrop))
   (and (call-next-method)
        (part-noted-p zone #'backdrop-opacity #'highlighted-p)))
+
+(defmethod clim3-ext:changes-noted-p ((zone slider-track))
+  (and (call-next-method)
+       (clim3-ext:methods-noted-p (track-slider zone)
+				  #'value #'min-value #'max-value #'value-step
+				  #'orientation)))
 
 (defmethod clim3-ext:changes-noted-p ((zone focus-mark))
   (and (call-next-method)

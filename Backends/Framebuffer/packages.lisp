@@ -7,7 +7,8 @@
 		#:*zone-hpos* #:*zone-vpos*
 		#:*exact-hstart* #:*exact-vstart* #:*exact-hend* #:*exact-vend*
 		#:call-with-clipped-area #:with-entire-array
-		#:layout-visible-zones #:connected-port
+		#:layout-visible-zones #:lay-out-zone
+		#:map-over-children-in-place #:connected-port
 		#:edge #:painted-rows #:call-with-pixel-area #:with-root #:covering-units
 		#:scale-place #:unit-position #:count-work #:work-counters #:copy-counters
 		#:counters-layouts #:counters-nodes-built #:counters-nodes-compared

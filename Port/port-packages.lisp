@@ -34,7 +34,7 @@
    #:scale-place
    #:unit-position
    #:with-entire-array
-   #:layout-visible-zones
+   #:layout-visible-zones #:lay-out-zone #:map-over-children-in-place
    #:connected-port
    #:pointer-state
    ))
