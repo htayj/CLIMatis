@@ -3833,6 +3833,15 @@
   (constantly t))
 
 
+(define-planted-defect update.successor-only-looks-at-the-first-thousand-conses
+    (:suite :clim3.properties.update :function clim3-update::contains-zones-p)
+  (lambda (value)
+    (if (consp value)
+        (loop repeat 1000 while (consp value)
+              when (typep (pop value) 'clim3-ext:update-mixin) return t
+              finally (return (typep value 'clim3-ext:update-mixin)))
+        (call-original value))))
+
 (define-planted-defect update.successor-ignores-non-simple-vectors
     (:suite :clim3.properties.update :function clim3-update::contains-zones-p)
   (lambda (value)

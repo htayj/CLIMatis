@@ -3743,6 +3743,12 @@
 (define-regression update.a-description-can-be-circular.one-cons
   update.a-description-can-be-circular 0 1)
 
+(define-regression update.successor-finds-the-last-zone-of-a-long-list.first-missed
+  update.successor-finds-the-last-zone-of-a-long-list 1000 :proper)
+
+(define-regression update.successor-finds-the-last-zone-of-a-long-list.circular
+  update.successor-finds-the-last-zone-of-a-long-list 1001 :circular)
+
 (define-regression update.successor-replaces-zones-in-sequences.adjustable-vector
   update.successor-replaces-zones-in-sequences :adjustable (:zone :atom) :nil 0)
 

@@ -1489,6 +1489,24 @@ is a list of a number and a variant."
     (:old old)
     (:atom :plain)))
 
+(defproperty update.successor-finds-the-last-zone-of-a-long-list
+    ((prefix (gen-integer-in 990 1040)) (kind (gen-member :proper :dotted :circular)))
+    (:suite :clim3.properties.update)
+  (let* ((old (clim3:sponge))
+         (new (clim3:sponge))
+         (list (make-list prefix))
+         (tail (ecase kind
+                 (:proper (list new))
+                 (:dotted new)
+                 (:circular (cons new (nthcdr (floor prefix 2) list))))))
+    (setf (clim3-update::partner new) old
+          (cdr (last list)) tail)
+    (let* ((result (clim3-ext:successor list))
+           (end (nthcdr prefix result)))
+      (holds (eq old (if (eq kind :dotted) end (car end))))
+      (when (eq kind :circular)
+        (holds (eq (cdr end) (nthcdr (floor prefix 2) result)))))))
+
 (defproperty update.successor-replaces-zones-in-sequences
     ((vector-kind (gen-member :simple :adjustable :fill-pointer
                               :adjustable-fill-pointer :displaced))
