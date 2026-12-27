@@ -189,21 +189,21 @@ view."
 
 ;;; A zone can give itself other children for each width. Then nothing is at the top that
 ;;; could stay there.
-(defclass fickle-zone
+(defclass remaking-zone
     (clim3:standard-zone clim3-ext:list-children-mixin
      clim3-ext:changing-child-hsprawl-changes-nothing-mixin
      clim3-ext:changing-child-vsprawl-changes-nothing-mixin
      clim3-ext:changing-children-changes-nothing-mixin
      clim3-ext:changing-child-position-changes-nothing-mixin
      clim3-ext:child-depth-insignificant-mixin)
-  ((%children-width :initform nil :accessor children-width))
+  ((%remade-for :initform nil :accessor remade-for))
   (:default-initargs :hsprawl (clim3-sprawl:sprawl 0 0 nil)
                      :vsprawl (clim3-sprawl:sprawl 900 900 900)))
 
-(defmethod clim3-ext:impose-child-layouts ((zone fickle-zone))
+(defmethod clim3-ext:impose-child-layouts ((zone remaking-zone))
   (let ((width (clim3:width zone)))
-    (unless (eql width (children-width zone))
-      (setf (children-width zone) width)
+    (unless (eql width (remade-for zone))
+      (setf (remade-for zone) width)
       (setf (clim3:children zone) (list (kept-content :paragraph 200))))
     (let ((child (first (clim3:children zone))))
       (clim3-ext:ensure-hsprawl-valid child)
@@ -218,7 +218,7 @@ view."
                   :min-length 1 :max-length 5)))
     (:suite :clim3.properties.keep-line)
   (with-edges (:width 300 :height 100)
-    (let ((scroll (clim3:vscroll (make-instance 'fickle-zone))))
+    (let ((scroll (clim3:vscroll (make-instance 'remaking-zone))))
       (setf (clim3:child (edge-window)) scroll)
       (settle)
       (clim3:scroll-to scroll nil position)
