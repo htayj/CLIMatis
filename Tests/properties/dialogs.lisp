@@ -299,9 +299,9 @@
 (defmethod clim3-ext:make-field-control
     ((style (eql :pair)) (type toggle-pair) &key value value-p on-change (enabled-p t))
   (declare (ignore value-p))
-  (let* ((pair (make-instance 'pair-gadget :value value :on-change on-change
-                                           :enabled-p enabled-p))
-         (toggles '()))
+  (let ((pair (make-instance 'pair-gadget :value value :on-change on-change
+                                          :enabled-p enabled-p))
+        (toggles '()))
     (flet ((note-toggle (toggle new-value)
              (declare (ignore toggle new-value))
              (let ((value (mapcar #'clim3-gadgets:value toggles)))

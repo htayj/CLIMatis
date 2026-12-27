@@ -245,7 +245,7 @@
 	:enabled-p (entry-enabled-p entry))
       (make-gadget-control dialog entry)))
 
-(defun make-entry (id type designator style default)
+(defun make-dialog-entry (id type designator style default)
   (let ((entry (make-instance 'dialog-entry
 		 :id id :type type :designator designator :style style)))
     (unless (null default)
@@ -289,8 +289,8 @@
 	   (type (type-for-entry known designator))
 	   (style (or style (clim3:field-style type)))
 	   (entry (or known
-		      (make-entry id type designator style
-				  (if default-p (list default) '()))))
+		      (make-dialog-entry id type designator style
+					 (if default-p (list default) '()))))
 	   (objects (if (null known) '() (entry-objects entry)))
 	   (same-p (and (not (null known))
 			(eq type (entry-type entry))
