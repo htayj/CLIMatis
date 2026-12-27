@@ -159,6 +159,61 @@
 				  argument))
 		(other-named-arguments parameters rest)))))
 
+;;; This function says how the user is asked for the arguments that an action
+;;; does not give.  Return :LINE for one after the other, or :DIALOG for all of
+;;; them at once.
+(defgeneric clim3-ext:argument-style (application command-name))
+
+(defmethod clim3-ext:argument-style (application command-name)
+  (declare (ignore application command-name))
+  :line)
+
+;;; Return a list with an element (PARAMETER . ARGUMENT) for each one of
+;;; PARAMETERS that ARGUMENTS give.
+(defun given-parameters (parameters arguments)
+  (loop for parameter in parameters
+	append (multiple-value-bind (given-p argument)
+		   (given-argument parameter arguments)
+		 (when (null (clim3-ext:parameter-keyword parameter))
+		   (pop arguments))
+		 (if given-p (list (cons parameter argument)) '()))))
+
+(defun arguments-missing-p (parameters arguments)
+  (let ((given (given-parameters parameters arguments)))
+    (or (some (lambda (element) (eq (cdr element) 'clim3:?)) given)
+	(some (lambda (parameter) (null (assoc parameter given)))
+	      (parameters-of-kind :required parameters)))))
+
+(defun dialog-wanted-p (command-name parameters arguments)
+  (and (boundp 'clim3:*application*)
+       (not (rest-parameter-p command-name))
+       (arguments-missing-p parameters arguments)
+       (eq :dialog (clim3-ext:argument-style
+		    clim3:*application* command-name))))
+
+;;; Giving up the dialog gives up the command.
+(defun acquire-arguments-in-dialog (command-name parameters arguments)
+  (let ((action (clim3-ext:complete-command-in-dialog
+		 clim3:*application* command-name
+		 (loop for (parameter . argument)
+			 in (given-parameters parameters arguments)
+		       unless (eq argument 'clim3:?)
+			 collect (cons (clim3-ext:parameter-name parameter)
+				       (vector
+					(clim3:buffer-object
+					 argument
+					 (clim3-ext:parameter-type
+					  parameter))))))))
+    (if (null action)
+	(throw 'clim3:abort nil)
+	(if (symbolp action) '() (rest action)))))
+
+(defun acquire-missing-arguments (command-name arguments)
+  (let ((parameters (clim3-ext:command-parameters command-name)))
+    (if (dialog-wanted-p command-name parameters arguments)
+	(acquire-arguments-in-dialog command-name parameters arguments)
+	(acquire-arguments command-name parameters arguments))))
+
 ;;; Acquire the arguments that ACTION does not give.  Return them, and
 ;;; true as a second value.  Meanwhile, the user can choose another
 ;;; action.  Then make that one the next one that ACQUIRE-ACTION returns,
@@ -169,9 +224,8 @@
 	  (multiple-value-list
 	   (clim3:with-input-context ('clim3:command)
 	     (return-from acquire-arguments-or-action
-	       (values (acquire-arguments
+	       (values (acquire-missing-arguments
 			command-name
-			(clim3-ext:command-parameters command-name)
 			(if (symbolp action) '() (rest action)))
 		       t))))))
   (values nil nil))

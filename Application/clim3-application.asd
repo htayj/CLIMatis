@@ -26,6 +26,7 @@
    (:file "field-style")
    (:file "dialog-place")
    (:file "dialog")
+   (:file "command-dialog")
    (:file "layouts")
    (:file "standard-panes")
    (:file "define")

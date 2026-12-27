@@ -202,3 +202,29 @@
 	    (clim3-demo-typed-input::find-day "2000-02-29"))))
   (is (= 4 (clim3-demo-typed-input::weekday
 	    (clim3-demo-typed-input::find-day "1999-12-31")))))
+
+(defun check-asked (asked-p)
+  (check (lambda (demo)
+	   (declare (ignore demo))
+	   (is (eq asked-p (not (null clim3-application::*dialog*)))))))
+
+;;; The dialog has what is in the line, and the user goes on where it ends.
+(test typed-input.command-dialog
+  (run-script
+   'clim3-demo-typed-input:typed-input
+   `(,@(type-events "book-leave ada.abel 2026-12-24")
+     (:key #\Return :meta)
+     ,(check-asked t)
+     (:snapshot "command-dialog")
+     (:key #\Esc)
+     ,(check-asked nil)
+     ,(check-line "book-leave ada.abel 2026-12-24")
+     (:key #\Return :meta)
+     ,@(type-events " to ")
+     ,(click-object 'clim3-demo-typed-input::day
+		    'clim3-demo-typed-input::date 26)
+     (:snapshot "command-dialog-end")
+     (:key #\Return)
+     ,(check-asked nil)
+     ,(check-entries '("ada.abel" "2026-12-24 to 2026-12-26"))
+     ,(check-line ""))))

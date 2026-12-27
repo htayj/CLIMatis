@@ -5241,3 +5241,29 @@
 
 (define-regression pickers.the-picker-is-for-the-caret.begins-at-the-part
   pickers.the-picker-is-for-the-caret :accept t ((:type "3 to ") (:toggle) (:click 5)))
+
+(define-regression command-dialogs.the-dialog-gives-what-the-line-gives.follows
+  command-dialogs.the-dialog-gives-what-the-line-gives 1 4 () nil -1)
+
+(define-regression command-dialogs.the-dialog-gives-what-the-line-gives.entire
+  command-dialogs.the-dialog-gives-what-the-line-gives 1 -1 ("8" "9" "no") t 2)
+
+(define-regression command-dialogs.the-dialog-gives-what-the-line-gives.gap
+  command-dialogs.the-dialog-gives-what-the-line-gives 2 3 ("8") t -1)
+
+(define-regression command-dialogs.giving-up-leaves-the-line.wrong
+  command-dialogs.giving-up-leaves-the-line 2)
+
+(define-regression command-dialogs.giving-up-leaves-the-line.gadget
+  command-dialogs.giving-up-leaves-the-line 5)
+
+(define-regression command-dialogs.a-dialog-in-place-of-the-line.object
+  command-dialogs.a-dialog-in-place-of-the-line (3) nil)
+
+(define-regression command-dialogs.a-dialog-in-place-of-the-line.canceled
+  command-dialogs.a-dialog-in-place-of-the-line (clim3:? 5) t)
+
+(define-regression command-dialogs.no-gaps.pin-1 command-dialogs.no-gaps 5 2)
+
+(define-regression command-dialogs.giving-up-leaves-the-line.wrong-name
+  command-dialogs.giving-up-leaves-the-line 3)

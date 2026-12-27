@@ -28,8 +28,15 @@
 (defmethod clim3:field-style ((type clim3:boolean-type))
   :toggle)
 
+;;; Typing the beginning of a name is faster than looking for it in a menu
+;;; that does not fit on the screen.
+(defparameter *longest-menu* 30)
+
 (defmethod clim3:field-style ((type clim3:member-type))
-  (if (null (nthcdr 4 (clim3:choices type))) :radio :option))
+  (let ((choices (clim3:choices type)))
+    (cond ((null (nthcdr 4 choices)) :radio)
+	  ((null (nthcdr *longest-menu* choices)) :option)
+	  (t :text))))
 
 (defmethod clim3:field-style ((type clim3:subset-type))
   (if (null (nthcdr 6 (clim3:choices type))) :check :list))

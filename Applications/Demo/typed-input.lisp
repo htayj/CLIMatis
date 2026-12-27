@@ -288,12 +288,12 @@
    (clim3:vbox* (heading title) (clim3:vbrick 6) (clim3:sponge zone))))
 
 (defun list-of-objects (objects type demo)
-  (clim3:vbox
-   (append (loop for object in objects
-		 collect (clim3:vsnug
-			  (clim3:left
-			   (clim3:present object :type type :view demo))))
-	   (list (clim3:sponge)))))
+  (clim3:vscroll
+   (clim3:vbox
+    (loop for object in objects
+	  collect (clim3:vsnug
+		   (clim3:left
+		    (clim3:present object :type type :view demo)))))))
 
 (defparameter *first-day* (make-day 2026 12 24))
 
@@ -411,7 +411,7 @@
 	     (command-button "Book leave" 'book-leave)
 	     (command-button "Set limit" 'set-limit)
 	     (command-button "Remove entry" 'remove-entry)
-	     (label "Any of 1000 people can be typed.  F4 opens a calendar for a day."))
+	     (label "Any of 1000 people can be typed.  F4: calendar.  Alt+Return: dialog."))
     (clim3:vbrick 12)
     (clim3:sponge
      (clim3:hbox*

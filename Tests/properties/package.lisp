@@ -90,6 +90,7 @@
     input-history
     typed-fields
     pickers
+    command-dialogs
     typein
     dialogs
     keyboard

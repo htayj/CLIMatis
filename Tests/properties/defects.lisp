@@ -5364,3 +5364,25 @@
     (:suite :clim3.properties.pickers
      :method (clim3-layout::anchor-indent (clim3-application::picker-zone)))
   (constantly 0))
+
+(define-planted-defect command-dialogs.a-default-is-for-ever
+    (:suite :clim3.properties.command-dialogs :function clim3-application::take-offer)
+  (lambda (entry offer)
+    (when (or (null (clim3-application::placeholder entry))
+              (null offer))
+      (call-original entry offer))))
+
+(define-planted-defect command-dialogs.a-wrong-text-is-lost
+    (:suite :clim3.properties.command-dialogs
+     :function clim3-application::argument-field-style)
+  (lambda (argument)
+    (clim3:field-style (clim3-ext:parameter-type (clim3-application::parameter argument)))))
+
+(define-planted-defect command-dialogs.a-gap-is-nil
+    (:suite :clim3.properties.command-dialogs
+     :function clim3-application::complain-about-gap)
+  (constantly '()))
+
+(define-planted-defect command-dialogs.giving-up-goes-on
+    (:suite :clim3.properties.command-dialogs :function clim3-command::arguments-missing-p)
+  (constantly nil))

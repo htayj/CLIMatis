@@ -934,6 +934,11 @@ of the window."
                               ((clim3:subset :choices (1 2 3 4 5 6)) :check)
                               ((clim3:subset :choices (1 2 3 4 5 6 7)) :list))
         do (5am:is (eq style (clim3:field-style (clim3:ptype type)))))
+  ;; Nobody looks for a name in a menu that is higher than the screen.
+  (loop for (count style) in '((30 :option) (31 :text))
+        do (5am:is (eq style (clim3:field-style
+                              (clim3:ptype 'member :choices (loop for index below count
+                                                                  collect index))))))
   (with-edges ()
     (loop for (type style) in '((integer :slider) (integer :radio) (boolean :nothing))
           do (5am:signals clim3:unsuitable-style

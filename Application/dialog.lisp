@@ -47,6 +47,8 @@
    (%prompt :initform nil :accessor entry-prompt)
    (%required-p :initform t :accessor required-p)
    (%enabled-p :initform t :accessor entry-enabled-p)
+   ;; What a field for text shows while it is empty, or NIL.
+   (%placeholder :initform nil :accessor placeholder)
    ;; The contents of a field for text, as a string or a fragment and as the
    ;; parser wants them.
    (%text :initform "" :accessor entry-text)
@@ -262,6 +264,7 @@
 (defun make-text-control (dialog entry)
   (let ((field (make-instance 'dialog-field
 		 :host dialog :entry entry :type (entry-type entry)
+		 :prompt (placeholder entry)
 		 :enabled-p (entry-enabled-p entry))))
     (if (has-picker-p entry)
 	(clim3:hbox*
@@ -276,7 +279,8 @@
       (make-text-control dialog entry)
       (make-gadget-control dialog entry)))
 
-(defun make-dialog-entry (id type designator style default)
+;;; TEXT is what the user has typed already, or NIL.
+(defun make-dialog-entry (id type designator style default text)
   (let ((entry (make-instance 'dialog-entry
 		 :id id :type type :designator designator :style style)))
     (unless (null default)
@@ -284,7 +288,23 @@
 	(error "The default ~s of the field ~s is not ~a."
 	       (first default) id (clim3-presentation:type-description type)))
       (put-object-into-entry entry (first default)))
+    (unless (null text)
+      (put-text-into-entry entry text)
+      (setf (touched-p entry) t))
     entry))
+
+;;; OFFER is a list of an object, or NIL.  A field for text only shows it, and
+;;; stays blank.  A gadget has it as its value until the user has chosen
+;;; something.
+(defun take-offer (entry offer)
+  (let ((type (entry-type entry)))
+    (cond ((text-entry-p entry)
+	   (setf (placeholder entry)
+		 (if (or (null offer) (secret-type-p type))
+		     nil
+		     (clim3:present-to-string (first offer) type))))
+	  ((and (not (null offer)) (not (touched-p entry)))
+	   (setf (entry-objects entry) offer)))))
 
 ;;; The value stays when the field looks different from now on.
 (defun change-style (entry style)
@@ -307,6 +327,14 @@
 ;;; the one that FIELD-STYLE returns.
 (defun clim3:field (id type &key prompt (default nil default-p) style
 			      (required t) (enabled-p t))
+  (make-field id type :prompt prompt
+		      :default (if default-p (list default) '())
+		      :style style :required required :enabled-p enabled-p))
+
+;;; DEFAULT is a list of an object, or NIL.  For TEXT, see MAKE-DIALOG-ENTRY,
+;;; and for OFFER, see TAKE-OFFER.
+(defun make-field (id type &key prompt default style required (enabled-p t)
+			     text offer)
   (check-dialog 'clim3:field)
   (check-type prompt (or null string))
   (let ((evaluation *evaluation*))
@@ -320,8 +348,8 @@
 	   (type (type-for-entry known designator))
 	   (style (or style (clim3:field-style type)))
 	   (entry (or known
-		      (make-dialog-entry id type designator style
-					 (if default-p (list default) '()))))
+		      (make-dialog-entry id type designator style default
+					 text)))
 	   (objects (if (null known) '() (entry-objects entry)))
 	   (same-p (and (not (null known))
 			(eq type (entry-type entry))
@@ -334,6 +362,7 @@
 	    (required-p entry) required
 	    (entry-enabled-p entry) enabled-p
 	    (gethash id (entries *dialog*)) entry)
+      (take-offer entry offer)
       (unless same-p
 	(read-entry entry))
       (let ((control (make-control *dialog* entry)))
