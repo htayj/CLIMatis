@@ -375,6 +375,26 @@ none of them can be reached afterwards."
               (lambda () (clim3:run-application first :port port)))))
       (holds (equal results '(:refused))))))
 
+(defproperty application.an-idle-port-forgets-its-application
+    ((count (gen-integer-in 1 3)))
+    (:suite :clim3.properties.application :cost :stateful)
+  (let ((port (make-instance 'scripted-port)))
+    (loop repeat count
+          for application = (make-instance 'listed-application)
+          for inner = (make-instance 'listed-application)
+          for state = (clim3-presentation:state-of-port port)
+          do (setf (scripted-port-script port)
+                   (list (lambda () (clim3:run-application inner :port port))
+                         (lambda ()
+                           (holds (eq inner (first (clim3-presentation::key state))))
+                           (clim3:exit-application inner))
+                         (lambda ()
+                           (holds (eq application (first (clim3-presentation::key state))))
+                           (clim3:exit-application application))))
+             (clim3:run-application application :port port)
+             (holds (eq state (clim3-presentation:state-of-port port)))
+             (holds (null (clim3-presentation::key state))))))
+
 ;;; An error is for the application that signals it, although the others are on the stack.
 
 (defclass asked-application (listed-application)

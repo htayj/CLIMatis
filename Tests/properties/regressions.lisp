@@ -4469,6 +4469,9 @@
 (define-regression ports.have-one-thread-for-the-event-loop.nested
   ports.have-one-thread-for-the-event-loop 2)
 
+(define-regression application.an-idle-port-forgets-its-application.reused
+  application.an-idle-port-forgets-its-application 2)
+
 (define-regression application.running-applications-are-listed.nested
   application.running-applications-are-listed
   (((nil :exit) (t :error)) ((t :throw) (nil :exit) (t :exit))))
