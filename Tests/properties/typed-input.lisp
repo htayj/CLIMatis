@@ -1579,3 +1579,64 @@ paints in RECTANGLE, and the first one outside of it as (COLUMN ROW), or NIL."
                    (5am:is (string= "" (clim3-gadgets:value (typing-field))))
                    (type-keystroke (typing-entry) '(:page-down))
                    (5am:is (= end (place)))))))))))
+
+(defun surviving (pointers)
+  (dotimes (i 3)
+    (clim3-framebuffer:update-entry (typing-entry)))
+  (sb-ext:gc :full t)
+  (count-if #'sb-ext:weak-pointer-value pointers))
+
+(5am:test (typed-input.answers-beyond-the-limit-are-garbage
+           :suite :clim3.properties.typed-input)
+  (let ((*typing-pane-options* '(:transcript-lines 4 :transcript-limit 3))
+        (lines '()))
+    (call-with-typing
+     (lambda ()
+       (let ((transcript (clim3-application::transcript *typing-pane*)))
+         (dotimes (i 20)
+           (clim3:accept 'integer)
+           (push (sb-ext:make-weak-pointer
+                  (clim3:find-zone transcript (1- (clim3:zone-count transcript))))
+                 lines)
+           (clim3-framebuffer:update-entry (typing-entry)))
+         ;; The stack can contain some of them by accident.
+         (5am:is (<= 3 (surviving lines) 6))))
+     (loop for i below 20
+           collect (let ((i i)) (lambda () (clim3:supply i 'integer)))))
+    (5am:is (= 20 (length lines)))))
+
+(5am:test (typed-input.closed-panes-with-transcripts-are-garbage
+           :suite :clim3.properties.typed-input)
+  (let ((panes '())
+        (count nil))
+    (call-with-typing
+     (lambda ()
+       (let ((holder (clim3:child (clim3-framebuffer:zone (typing-entry)))))
+         (dotimes (i 12)
+           (let ((pane (clim3:interactor-pane :transcript-lines 4)))
+             (setf (clim3:child holder) pane)
+             (clim3-framebuffer:update-entry (typing-entry))
+             (clim3:accept 'integer)
+             (push (sb-ext:make-weak-pointer pane) panes)))
+         (setf (clim3:child holder) (clim3-gadgets:text-field))
+         (5am:is (null (clim3:interactor-stream clim3:*application*)))
+         (setf count (surviving panes))))
+     (loop repeat 12 collect (lambda () (clim3:supply 1 'integer))))
+    ;; The stack can contain some of them by accident.
+    (5am:is (not (null count)))
+    (5am:is (<= (or count 12) 3))))
+
+(5am:test (typed-input.the-pane-used-last-has-the-answers :suite :clim3.properties.typed-input)
+  (call-with-typing
+   (lambda ()
+     (let ((panes (loop repeat 2 collect (clim3:interactor-pane :transcript-lines 4)))
+           (holder (clim3:child (clim3-framebuffer:zone (typing-entry)))))
+       (setf (clim3:child holder) (clim3:vbox panes))
+       (clim3-framebuffer:update-entry (typing-entry))
+       (dolist (order (list panes (reverse panes)))
+         (loop for pane in order
+               for use from 1
+               do (setf (clim3-application::last-use pane) use))
+         (5am:is (eq (clim3-application::transcript-stream (second order))
+                     (clim3:interactor-stream clim3:*application*))))))
+   '()))
