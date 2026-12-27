@@ -58,7 +58,9 @@
   (;; A vector of characters and instances of BUFFER-OBJECT.
    (%elements :initarg :elements :reader elements)
    ;; Where the form starts in what the user has typed.
-   (%start :initarg :start :reader start)))
+   (%start :initarg :start :reader start)
+   ;; A list of the form, once it has been read, or NIL.
+   (%read :initform '() :accessor form-read)))
 
 ;;; Each object in the text counts as one character.
 (defun clim3:form-text-string (form-text)
@@ -265,15 +267,19 @@
     (package-error "There is no such package, or no such symbol in it.")
     (t "This can not be read as a form.")))
 
-;;; Return the start of the last token that starts before POSITION.
+;;; The reader has stopped at POSITION.  Return the start of the largest part
+;;; that it has just read, or else of the last one that it has begun.
 (defun form-token-start (form-text position)
   (let ((buffer (clim3:make-input-buffer (elements form-text)))
 	(*parsing* '())
 	(*backquote-depth* 0))
     (skip-form buffer)
-    (loop for (start end) in (tokens buffer)
-	  when (< start (min end position))
-	    maximize start)))
+    (or (loop for (start end) in (tokens buffer)
+	      when (and (= end position) (< start end))
+		minimize start)
+	(loop for (start end) in (tokens buffer)
+	      when (< start (min end position))
+		maximize start))))
 
 (defun signal-form-error (form-text position condition)
   (error 'clim3:parse-error*
@@ -282,9 +288,8 @@
 	 :message (form-error-message condition)
 	 :expected-types (list (clim3:ptype 'clim3:form))))
 
-;;; Return the form that FORM-TEXT stands for.  Symbols that do not exist are
-;;; made in the current package.  An object in the text evaluates to itself.
-(defun clim3:read-form-text (form-text)
+;;; An object in the text evaluates to itself.
+(defun read-elements (form-text)
   (let* ((elements (elements form-text))
 	 (mark (unused-character (remove-if-not #'characterp elements)))
 	 (objects (clim3:form-text-objects form-text))
@@ -303,6 +308,13 @@
 	    ((or reader-error end-of-file package-error) (condition)
 	      (signal-form-error form-text (file-position stream)
 				 condition))))))))
+
+;;; Return the form that FORM-TEXT stands for, which is the same one each time.
+;;; Symbols that do not exist are made in the current package.
+(defun clim3:read-form-text (form-text)
+  (when (null (form-read form-text))
+    (setf (form-read form-text) (list (read-elements form-text))))
+  (first (form-read form-text)))
 
 (defmethod clim3:finish-object ((type clim3:form-type) object)
   (if (typep object 'clim3:form-text)

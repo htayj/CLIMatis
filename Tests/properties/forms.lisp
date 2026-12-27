@@ -62,8 +62,8 @@
 (defproperty forms.a-form-is-read-as-the-reader-reads-it
     ((operations (gen-form-operations)) (after (gen-member "" " " " x" ")" "\"")))
     (:suite :clim3.properties.forms)
-  (let* ((text (form-text-of operations))
-         (*package* (find-package '#:clim3-properties)))
+  (let ((text (form-text-of operations))
+        (*package* (find-package '#:clim3-properties)))
     (multiple-value-bind (form-text buffer) (scan-form (concatenate 'string text after))
       (holds (typep form-text 'clim3:form-text))
       (holds (= (length text) (clim3:buffer-position buffer)))
@@ -85,9 +85,8 @@
   (let ((package (make-package (symbol-name (gensym "FORMS")) :use '())))
     (unwind-protect
          (flet ((symbol-count ()
-                  (let ((count 0))
-                    (do-symbols (symbol package count)
-                      (incf count)))))
+                  (length (loop for symbol being the symbols of package
+                                collect symbol))))
            (let ((*package* package)
                  (text (format nil "(~{~A~^ ~})" names)))
              (loop for end from 0 to (length text)
@@ -97,6 +96,9 @@
              (holds (= (length (remove-duplicates names :test #'string=)) (symbol-count)))))
       (delete-package package))))
 
+(defun value-of-form (form)
+  (funcall (compile nil `(lambda () ,form))))
+
 (defproperty forms.an-object-in-a-form-is-its-value
     ((seed (gen-integer-in 0 4)) (before (gen-member "" "'x " "#|a|# ")))
     (:suite :clim3.properties.forms)
@@ -105,10 +107,10 @@
                                 (list (clim3:buffer-object object (clim3:ptype t))) ")"))
          (form-text (scan-form elements)))
     (holds (equal (list object) (clim3:form-text-objects form-text)))
-    (holds (eql object (first (last (eval (clim3:read-form-text form-text))))))))
+    (holds (eql object (first (last (value-of-form (clim3:read-form-text form-text))))))))
 
 (defparameter *wrong-forms*
-  '((")" 0) ("(a . )" 3) ("(a ,b)" 3) ("(a no-package:b c)" 3) ("(a #.(b))" 3) ("  (a cl:no-such c)" 5)
+  '((")" 0) ("(a . )" 0) ("(a ,b)" 3) ("(a no-package:b c)" 3) ("(a #.(b))" 3) ("  (a cl:no-such c)" 5)
     ("(a #<b>)" 3))
   "A text, and where it is wrong.")
 
@@ -131,3 +133,91 @@
                                    ((and :types (clim3:form t)) "(+ 1 2)" (+ 1 2)))
         do (let ((*package* (find-package '#:clim3-properties)))
              (5am:is (equal value (nth-value 0 (clim3:accept-from-string type text)))))))
+
+;;; A line for a command can be a form if the command table has EVALUATE-FORM.
+
+(defvar *evaluated* '())
+
+(defun evaluated (value)
+  (push value *evaluated*)
+  value)
+
+(clim3:define-command forms-name ((name string)) name)
+
+(clim3:define-command forms-keep ((form clim3:form) &key (other clim3:form))
+  (push (list form other) *evaluated*))
+
+(defparameter *form-table*
+  (clim3:make-command-table :commands '(forms-name forms-keep clim3:evaluate-form)))
+
+(defparameter *command-or-form*
+  '(("(evaluated 1)" (evaluated 1)) ("12" 12) ("\"text\"" "text") ("'x" 'x)
+    (", forms-name" forms-name) (",*package*" *package*) ("*package*" *package*)
+    ("forms-name x" forms-name "x") (":forms-name x" forms-name "x")
+    (": forms-name 12" forms-name "12")
+    ("forms-keep (a b)" forms-keep (a b))
+    ("forms-keep (a b) :other 'c" forms-keep (a b) :other 'c))
+  "A line, and a form, or the name of a command and its arguments.")
+
+(5am:test (forms.a-line-is-a-command-or-a-form :suite :clim3.properties.forms)
+  (let ((*package* (find-package '#:clim3-properties)) (clim3-ext:*command-table* *form-table*))
+    (loop for (line . expected) in *command-or-form*
+          do (let ((action (nth-value 0 (clim3:accept-from-string 'clim3:command line))))
+               (5am:is (equal (if (null (rest expected))
+                                  (list 'clim3:evaluate-form (first expected))
+                                  expected)
+                              action)
+                       "~S is ~S." line action)))))
+
+(5am:test (forms.without-the-command-there-are-no-forms :suite :clim3.properties.forms)
+  (let ((clim3-ext:*command-table* (clim3:make-command-table :commands '(forms-name))))
+    (dolist (line '("(evaluated 1)" "12" ",12" ":forms-name x"))
+      (5am:signals clim3:parse-error* (clim3:accept-from-string 'clim3:command line)))))
+
+(defun form-lines (script)
+  "What the transcript shows after the command loop has run once, and what was evaluated."
+  (let ((*typing-pane-options* '(:transcript-lines 4))
+        (*package* (find-package '#:clim3-properties))
+        (*evaluated* '())
+        (lines '()))
+    (call-with-typing
+     (lambda ()
+       (let ((transcript (clim3-application::transcript *typing-pane*)))
+         (clim3:command-loop-iteration clim3:*application* clim3:*application*)
+         (setf lines (shown-answers transcript))))
+     script :command-table *form-table*)
+    (values lines *evaluated*)))
+
+(defproperty forms.a-form-is-evaluated-once-after-return
+    ((number (gen-integer-in 0 99)))
+    (:suite :clim3.properties.forms)
+  (let ((text (format nil "(evaluated ~D)" number)))
+    (multiple-value-bind (lines evaluated)
+        (form-lines
+         (list (lambda ()
+                 (clim3:focus (typing-field))
+                 (loop for character across text
+                       do (clim3-framebuffer:handle-text-input (typing-entry)
+                                                               (string character)))
+                 (holds (null *evaluated*))
+                 (type-keystroke (typing-entry) '(#\Return)))))
+      (holds (equal (list number) evaluated))
+      (holds (equal (list (list (format nil "Command: ~A" text)
+                                (list text (list 'evaluated number)))
+                          (list (princ-to-string number)
+                                (list (princ-to-string number) number)))
+                    lines)))))
+
+(5am:test (forms.a-form-that-can-not-be-read-stays :suite :clim3.properties.forms)
+  (multiple-value-bind (lines evaluated)
+      (form-lines
+       (list (lambda () (give-answer 'clim3:command :type "(evaluated no-package:x)"))
+             (lambda ()
+               (5am:is (string= "(evaluated no-package:x)"
+                                (clim3-gadgets:value (typing-field))))
+               (5am:is (equal '(11 . 23) (clim3-gadgets:wrong-range (typing-field))))
+               (5am:is (eq :error (first (clim3-application::status *typing-pane*))))
+               (clim3-application::erase-input (typing-field))
+               (give-answer 'clim3:command :type "(evaluated 3)"))))
+    (5am:is (equal '(3) evaluated))
+    (5am:is (= 2 (length lines)))))

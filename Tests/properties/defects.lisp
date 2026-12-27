@@ -5305,3 +5305,19 @@
 (define-planted-defect forms.an-object-is-evaluated
     (:suite :clim3.properties.forms :function clim3-presentation::form-for-object)
   #'identity)
+
+(define-planted-defect forms.a-text-is-finished-at-every-key
+    (:suite :clim3.properties.forms :function clim3-presentation::read-contents)
+  (lambda (&rest arguments)
+    (let ((reading (apply #'call-original arguments)))
+      (when (null (clim3-presentation::failure reading))
+        (clim3-presentation::finish-reading reading)
+        (when (consp (clim3-presentation::object reading))
+          (eval (second (clim3-presentation::object reading)))))
+      reading)))
+
+(define-planted-defect forms.the-arguments-of-a-command-are-not-finished
+    (:suite :clim3.properties.forms :function clim3-command::finish-argument)
+  (lambda (parameter argument)
+    (declare (ignore parameter))
+    argument))

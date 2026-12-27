@@ -5149,3 +5149,6 @@
 
 (define-regression forms.an-object-in-a-form-is-its-value.list
   forms.an-object-in-a-form-is-its-value 3 "'x ")
+
+(define-regression forms.a-form-is-evaluated-once-after-return.one
+  forms.a-form-is-evaluated-once-after-return 1)

@@ -228,6 +228,7 @@
    #:command-label
    #:command-loop
    #:command-loop-iteration
+   #:evaluate-form
    #:acquire-action
    #:active-command-p
    #:command-enabled
