@@ -2031,6 +2031,10 @@
          (funcall predicate control)
          control)))
 
+(define-planted-defect dialogs.an-old-gadget-counts
+    (:suite :clim3.properties.dialogs :function clim3-application::shown-gadget-p)
+  (constantly t))
+
 (define-planted-defect dialogs.gadgets-are-only-shown
     (:suite :clim3.properties.dialogs :function clim3-application::note-object)
   (constantly nil))

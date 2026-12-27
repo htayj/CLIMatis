@@ -3037,6 +3037,10 @@
 (define-regression dialogs.each-style-shows-the-value.operating-a-gadget
   dialogs.each-style-shows-the-value 0 0 t ((:key (#\Space))))
 
+(define-regression dialogs.each-style-shows-the-value.the-menu-of-an-old-gadget
+  dialogs.each-style-shows-the-value 1 1 nil
+  ((:key (:down)) (:key (:down)) (:style 6) (:key (#\Space))))
+
 (define-regression dialogs.each-style-shows-the-value.from-a-gadget-to-a-text
   dialogs.each-style-shows-the-value 1 0 t ((:set 1) (:style 3) (:style 1)))
 

@@ -210,6 +210,11 @@
     (error "There is no instance of ~s in ~s."
 	   'clim3-gadgets:value-gadget zone)))
 
+;;; The menu of a gadget can still be open when the field has got another one.
+;;; What is chosen in it then does not count, because nothing would show it.
+(defun shown-gadget-p (gadget entry)
+  (eq gadget (control entry)))
+
 ;;; The user has given the gadget of ENTRY the value OBJECT.
 (defun note-object (dialog entry object)
   (setf (touched-p entry) t)
@@ -230,8 +235,8 @@
 		:value (first objects) :value-p (not (null objects))
 		:enabled-p (entry-enabled-p entry)
 		:on-change (lambda (gadget object)
-			     (declare (ignore gadget))
-			     (note-object dialog entry object)))))
+			     (when (shown-gadget-p gadget entry)
+			       (note-object dialog entry object))))))
     (when (null objects)
       (let ((value (clim3-gadgets:value (find-gadget zone))))
 	(when (clim3:ptypep value type)

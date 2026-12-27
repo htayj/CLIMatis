@@ -38,7 +38,8 @@
 ;;; which is a member of TYPE.  It is VALUE if VALUE-P is true.  Otherwise the
 ;;; gadget shows what it likes, and if that is not a member of TYPE, then the
 ;;; field does not have a value yet.  ON-CHANGE and ENABLED-P are for the
-;;; gadget.
+;;; gadget.  ON-CHANGE is a function that has to be called with the gadget and
+;;; the new value, as VALUE-CHANGED does.
 (defgeneric clim3-ext:make-field-control
     (style type &key value value-p on-change enabled-p))
 
