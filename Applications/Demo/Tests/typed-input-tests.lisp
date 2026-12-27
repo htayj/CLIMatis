@@ -117,3 +117,9 @@
      ;; The line still has the focus.
      ,@(type-events "pay")
      ,(check-line "pay"))))
+
+(test typed-input.unknown-person
+  (run-script
+   'clim3-demo-typed-input:typed-input
+   `(,@(type-events "pay zoe")
+     ,(check-line-status :error "Nobody has the name zoe."))))
