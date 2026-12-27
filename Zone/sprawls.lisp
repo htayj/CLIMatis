@@ -43,7 +43,7 @@
 ;;; This function is repsonsible for computing and setting the
 ;;; horizontal sprawls of a zone.  It is only called on a zone with
 ;;; invalid horizontal sprawls.
-;;; 
+;;;
 ;;; After a call to this function, the horizontal sprawls of the zone
 ;;; are valid.
 
