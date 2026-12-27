@@ -120,4 +120,6 @@
 	     (command-button "Long line" 'write-long-line)
 	     (command-button "Clear" 'clear-text))
     (clim3:vbrick 12)
-    (panel (clim3:border 8 (scroller demo)) (clim3:make-color 1 1 1)))))
+    (clim3:hbox*
+     (panel (clim3:border 8 (scroller demo)) (clim3:make-color 1 1 1))
+     (clim3-gadgets:vscrollbar (scroller demo))))))
