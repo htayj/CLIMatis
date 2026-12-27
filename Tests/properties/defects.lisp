@@ -5571,6 +5571,11 @@
         (loop while (> (clim3:zone-count transcript) limit)
               do (clim3:delete-zone transcript (1- (clim3:zone-count transcript))))))))
 
+(define-planted-defect listener.slots-are-just-text
+    (:suite :clim3.properties.listener :function clim3-listener::write-part)
+  (lambda (stream name value)
+    (format stream "~&~A:  ~A~%" name (clim3-listener::short-text value))))
+
 (define-planted-defect forms.a-block-comment-ends-at-the-first-sign
     (:suite :clim3.properties.forms :function clim3-presentation::skip-block-comment)
   (lambda (buffer start)

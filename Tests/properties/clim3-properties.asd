@@ -2,7 +2,7 @@
 
 (defsystem :clim3-properties
   :depends-on (:clim3-framebuffer :clim3-sdl :clim3-clx-framebuffer
-	       :clim3-gadgets-default :clim3-demo "clim3-browser"
+	       :clim3-gadgets-default :clim3-demo "clim3-browser" "clim3-listener"
 	       :clim3-command :clim3-application :clim3-edit
 	       :clim3-image-files :clim3-pdf :clim3-outline
 	       :clim3-characters :clim3-bidi :cl-jpeg :flexi-streams :salza2 :skippy
@@ -115,6 +115,7 @@
    (:file "edges")
    (:file "marks")
    (:file "marks-applications")
+   (:file "listener")
    (:file "connection")
    (:file "defects")
    (:file "regressions")

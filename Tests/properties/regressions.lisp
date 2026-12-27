@@ -3831,6 +3831,9 @@
 (define-regression menus.disabled-menu-bar-is-dimmed-and-inert.vertical-disabled-command
   menus.disabled-menu-bar-is-dimmed-and-inert :vertical t t :down)
 
+(define-regression listener.a-slot-keeps-its-object.cons
+  listener.a-slot-keeps-its-object 17 25)
+
 (define-regression modal.disconnect-dismisses-transient-above-other-layers.below-and-nested
   modal.disconnect-dismisses-transient-above-other-layers 1 1 t)
 
