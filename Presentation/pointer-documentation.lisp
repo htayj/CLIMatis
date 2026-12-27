@@ -67,7 +67,7 @@
 (defun document-object (object label stream)
   (write-abbreviated
    (lambda (text)
-     (write-string (clim3:present-to-string object label) text))
+     (write-string (display-text label object (default-view)) text))
    stream))
 
 (defun document-translator (translator presentation context)

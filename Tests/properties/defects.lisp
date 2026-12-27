@@ -5257,8 +5257,21 @@
   (constantly '()))
 
 (define-planted-defect input-history.a-click-tells-the-secret
-    (:suite :clim3.properties.input-history :function clim3-application::secret-text-p)
+    (:suite :clim3.properties.input-history :function clim3-application::secret-answer-type)
   (constantly nil))
+
+(define-planted-defect input-history.a-buffered-object-has-no-secret-parts
+    (:suite :clim3.properties.input-history :function clim3-application::part-type)
+  (lambda (type start end object label elements)
+    (declare (ignore start end object label elements))
+    type))
+
+(define-planted-defect input-history.a-secret-default-is-shown
+    (:suite :clim3.properties.input-history :function clim3-presentation:default-text)
+  (lambda (type default &optional view)
+    (if (and default (clim3-presentation:secret-type type (first default)))
+        (clim3:present-to-string (first default) type view)
+        (call-original type default view))))
 
 (define-planted-defect command.a-default-sees-no-arguments
     (:suite :clim3.properties.command :function clim3-ext:parameter-default)

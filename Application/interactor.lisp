@@ -147,10 +147,8 @@
 	    :columns (if (null (pane session))
 			 *default-columns*
 			 (columns (pane session)))
-	    :prompt (if (null (default-of session))
-			nil
-			(clim3:present-to-string
-			 (first (default-of session)) (request-type session)))))))
+	    :prompt (clim3-presentation:default-text
+		     (request-type session) (default-of session))))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;

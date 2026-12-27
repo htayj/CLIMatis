@@ -38,9 +38,7 @@
 	    (parameter-title parameter)
 	    (clim3-presentation:type-description type)
 	    (clim3-command::prompt parameter)
-	    (if (and default-p (not (secret-type-p type)))
-		(clim3:present-to-string default type)
-		nil)
+	    (when default-p (clim3-presentation:default-text type (list default)))
 	    (clim3-ext:parameter-documentation parameter))))
 
 ;;; ARGUMENTS is as for COMPLETE-COMMAND-IN-DIALOG.  A default can depend on the
@@ -83,14 +81,11 @@
 				 arguments)))))
 
 (defun default-lines (session)
-  (let ((type (request-type session)))
-    (if (or (null (default-of session)) (secret-type-p type))
-	'()
-	(lines-or-error
-	 (lambda ()
-	   (format nil "The default is ~a."
-		   (clim3:present-to-string (first (default-of session))
-					    type)))))))
+  (lines-or-error
+   (lambda ()
+     (format nil "~@[The default is ~a.~]"
+	     (clim3-presentation:default-text
+	      (request-type session) (default-of session))))))
 
 ;;; Return a copy of TREE whose symbols are printed without a package if
 ;;; COMMON-LISP is the current one.

@@ -286,7 +286,10 @@
     (unless (null default)
       (unless (clim3:ptypep (first default) type)
 	(error "The default ~s of the field ~s is not ~a."
-	       (first default) id (clim3-presentation:type-description type)))
+	       (if (clim3-presentation:secret-type type (first default))
+		   "***"
+		   (first default))
+	       id (clim3-presentation:type-description type)))
       (put-object-into-entry entry (first default)))
     (unless (null text)
       (put-text-into-entry entry text)
@@ -300,9 +303,7 @@
   (let ((type (entry-type entry)))
     (cond ((text-entry-p entry)
 	   (setf (placeholder entry)
-		 (if (or (null offer) (secret-type-p type))
-		     nil
-		     (clim3:present-to-string (first offer) type))))
+		 (clim3-presentation:default-text type offer)))
 	  ((and (not (null offer)) (not (touched-p entry)))
 	   (setf (entry-objects entry) offer)))))
 
@@ -583,7 +584,8 @@
   (let ((field (field context)))
     (replace-text field 0 (length (clim3-gadgets:value field))
 		  (object-fragment
-		   object (or label (clim3:input-context-type context))))
+		   object (or label (clim3:input-context-type context))
+		   (clim3:input-context-type context)))
     (follow-contents field)
     (clim3-ext:focus-in-place field)
     t))

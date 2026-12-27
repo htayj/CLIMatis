@@ -7,6 +7,9 @@
    #:current-application
    #:more-tokens-p
    #:default-view
+   #:secret-type
+   #:display-text
+   #:default-text
    #:document-supply
    #:write-abbreviated
    #:state-of-port

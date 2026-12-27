@@ -144,9 +144,7 @@
 (defun annotation-text (prompt type default)
   (format nil "(~a~@[, default ~a~]) "
 	  (or prompt (clim3-presentation:type-description type))
-	  (if (or (null default) (secret-type-p type))
-	      nil
-	      (clim3:present-to-string (first default) type))))
+	  (clim3-presentation:default-text type default)))
 
 (defun annotations-for (reading indices)
   (loop for (position prompt type default)
@@ -276,9 +274,14 @@
 (defun erase-input (field)
   (replace-text field 0 (length (clim3-gadgets:value field)) ""))
 
-(defun object-fragment (object label)
-  (let ((string (substitute #\Space #\Newline
-			    (clim3:present-to-string object label))))
+(defun object-fragment (object label &optional expected)
+  (let* ((label (clim3:ptype label))
+	 (type (if (and expected (clim3-presentation:secret-type expected object))
+		   expected
+		   label))
+	 (string (substitute #\Space #\Newline
+			     (clim3-presentation:display-text
+			      type object (clim3-presentation:default-view)))))
     (when (string= string "")
       (setf string (clim3-presentation:type-description label)))
     (clim3-edit:make-fragment
@@ -296,7 +299,8 @@
 	     (insert-part field start end
 			  (object-fragment
 			   object
-			   (or label (clim3:input-context-type context)))))
+			   (or label (clim3:input-context-type context))
+			   (clim3:input-context-type context))))
 	   (follow-contents field)
 	   (clim3-ext:focus-in-place field)
 	   t)
@@ -388,6 +392,16 @@
 			  '(0 . 0)
 			  (cons 0 (length (clim3-gadgets:value field)))))
 
+;;; The parser accepts a matching object in one step.  A secret inside
+;;; it therefore has no range of its own.  Count the entire object instead.
+(defun part-type (type start end object label elements)
+  (if (and (= end (1+ start))
+	   (typep (aref elements start) 'clim3:buffer-object))
+      (or (clim3-presentation:secret-type type object)
+	  (clim3-presentation:secret-type label object)
+	  type)
+      type))
+
 ;;; Return what has been typed.  COMPLETE-READING has returned a reading.
 (defun typed-input (field)
   (let ((indices (indices field)))
@@ -400,10 +414,11 @@
 				     (clim3:read-form-text object)
 				     object)
 				 label))
-      :all-parts (loop for (type start end)
+      :all-parts (loop with elements = (clim3-presentation::elements (reading field))
+		       for (type start end object label)
 			 in (clim3-presentation::parsed (reading field))
-		       collect (list type (aref indices start)
-				     (aref indices end))))))
+		       collect (list (part-type type start end object label elements)
+				     (aref indices start) (aref indices end))))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -463,6 +478,8 @@
 ;;; Return a string that is read as OBJECT, or a fragment that contains OBJECT
 ;;; itself if there is no such string.
 (defun text-for-object (object type)
+  (when (clim3-presentation:secret-type type object)
+    (return-from text-for-object (object-fragment object type)))
   (let* ((string (substitute #\Space #\Newline
 			     (clim3:present-to-string object type)))
 	 (reading (clim3-presentation::read-contents
