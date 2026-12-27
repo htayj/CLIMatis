@@ -57,6 +57,10 @@
 (define-regression gadgets.a-held-button-is-sunk.flat
   gadgets.a-held-button-is-sunk :butcon ((:move t) (:press 1) (:lose)))
 
+(define-regression scrolling.view-matches-a-model.shift-and-wheel
+  scrolling.view-matches-a-model clim3:scroll (300 300)
+  ((:shift-wheel 0 2) (:shift-wheel 1 0) (:wheel 0 1)))
+
 (define-regression focus.is-scrolled-into-view.tab
   focus.is-scrolled-into-view 3 (30 30 30) ((:tab) (:tab) (:back-tab) (:focus 2)))
 

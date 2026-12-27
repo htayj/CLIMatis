@@ -35,7 +35,8 @@ which has the size WIDTH, HEIGHT."
 
 (defun scroll-operation-p (operation)
   (and (consp operation)
-       (member (first operation) '(:to :by :set :units :wheel :contents :window))
+       (member (first operation) '(:to :by :set :units :wheel :shift-wheel :contents
+                                 :window))
        t))
 
 (define-generator gen-scroll-operation () #'scroll-operation-p
@@ -45,6 +46,7 @@ which has the size WIDTH, HEIGHT."
              (2 (tuple :units (gen-member :horizontal :vertical)
                        (gen-member :line :page) (gen-integer-in -3 3)))
              (3 (tuple :wheel (gen-integer-in -3 3) (gen-integer-in -3 3)))
+             (2 (tuple :shift-wheel (gen-integer-in -3 3) (gen-integer-in -3 3)))
              (1 (tuple :contents (gen-integer-in 0 300) (gen-integer-in 0 300)))
              (1 (tuple :window (gen-integer-in 0 120) (gen-integer-in 0 120)))))
 
@@ -95,6 +97,14 @@ which has the size WIDTH, HEIGHT."
                             model
                             (list (+ (first model) (* 40 a))
                                   (+ (second model) (* 60 b)))))
+                       (:shift-wheel
+                        (clim3-framebuffer:handle-pointer-position entry 0 0)
+                        (clim3-framebuffer:handle-scroll entry a b 1)
+                        (if (some #'zerop window)
+                            model
+                            (list (+ (first model)
+                                     (* 40 (if (< (abs a) (abs b)) b a)))
+                                  (second model))))
                        (:contents (setf contents (list a b))
                         (resize-brick brick a b)
                         model)

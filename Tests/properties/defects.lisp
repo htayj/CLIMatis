@@ -3673,6 +3673,18 @@
     (:suite :clim3.properties.gadgets :function clim3-gadgets::mark-edges)
   (constantly nil))
 
+(define-planted-defect scrolling.shift-does-not-matter
+    (:suite :clim3.properties.scrolling :function clim3-layout::wheel-steps)
+  (lambda (event)
+    (values (clim3:event-dx event) (clim3:event-dy event))))
+
+(define-planted-defect scrolling.what-is-turned-around-is-turned-back
+    (:suite :clim3.properties.scrolling :function clim3-layout::wheel-steps)
+  (lambda (event)
+    (if (member :shift (clim3:event-modifiers event))
+        (values (clim3:event-dy event) (clim3:event-dx event))
+        (call-original event))))
+
 (define-planted-defect focus.stays-out-of-view
     (:suite :clim3.properties.focus :function clim3:focus)
   (lambda (zone)
