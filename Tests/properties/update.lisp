@@ -1450,6 +1450,18 @@ is a list of a number and a variant."
 (defclass described-wrap (clim3:wrap)
   ((data :initarg :data :reader wrap-data)))
 
+(defproperty update.the-length-of-a-vector-is-part-of-the-description
+    ((before (gen-integer-in 0 8)) (after (gen-integer-in 0 8)))
+    (:suite :clim3.properties.update)
+  (let ((holder (clim3:wrap)))
+    (flet ((build (count)
+             (make-instance 'described-wrap
+                            :data (make-array 8 :initial-element 3 :fill-pointer count))))
+      (let* ((old (clim3:update holder (build before)))
+             (updated (clim3:update holder (build after))))
+        (holds (eq old updated))
+        (holds (= after (length (wrap-data updated))))))))
+
 (defproperty update.a-description-can-be-circular
     ((prefix (gen-integer-in 0 8)) (period (gen-integer-in 1 8)))
     (:suite :clim3.properties.update)

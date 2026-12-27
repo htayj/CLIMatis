@@ -51,6 +51,7 @@
 
 (defmethod clim3-ext:same-value-p ((value1 array) (value2 array))
   (and (equal (array-dimensions value1) (array-dimensions value2))
+       (or (not (vectorp value1)) (= (length value1) (length value2)))
        (if (and (typep value1 'clim3-color:image-array)
 		(typep value2 'clim3-color:image-array))
 	   (same-pixels-p value1 value2)
