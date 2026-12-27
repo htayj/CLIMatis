@@ -221,6 +221,29 @@ appears or goes away."
   (unwind-protect (funcall function)
     (setf clim3-application::*entries* '())))
 
+(defclass exit-on-blur (clim3:wrap clim3:focusable) ())
+
+(defmethod clim3:focus-lost progn ((field exit-on-blur))
+  (clim3:exit-application clim3:*application*))
+
+(defproperty application.exit-during-disconnect
+    ((others (gen-integer-in 0 3)))
+    (:suite :clim3.properties.application :cost :stateful)
+  (let ((port (make-instance 'scripted-port))
+        (application (make-instance 'listed-application))
+        (field (make-instance 'exit-on-blur :child (clim3:brick 50 30))))
+    (setf (scripted-port-script port)
+          (list (lambda ()
+                  (loop repeat others do (clim3:open-window application (clim3:sponge)))
+                  (let ((window (clim3:open-window application field)))
+                    (clim3:focus field)
+                    (holds (eq field (clim3:focused-zone window))))
+                  (clim3:exit-application application))))
+    (clim3:run-application application :port port)
+    (holds (null (clim3-application::windows application)))
+    (holds (null (clim3-framebuffer:zone-entries port)))
+    (holds (not (clim3-ext:destroyed-p port)))))
+
 (defun applications-of (class)
   (let ((applications '()))
     (clim3:map-over-applications

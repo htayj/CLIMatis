@@ -560,6 +560,14 @@
      :method (clim3:command-enabled (t clim3:application)))
   (constantly t))
 
+(define-planted-defect application.another-exit-interrupts-cleanup
+    (:suite :clim3.properties.application
+     :function clim3-application::close-windows)
+  (lambda (application)
+    (loop while (clim3-application::windows application)
+          do (clim3:disconnect (pop (clim3-application::windows application))
+                               (clim3:port application)))))
+
 (define-planted-defect application.windows-stay-connected
     (:suite :clim3.properties.application
      :function clim3-application::close-windows)

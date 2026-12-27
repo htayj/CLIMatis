@@ -184,9 +184,12 @@
 			     application (main-window application)))))
 		   (clim3:command-loop)))))))
 
+;;; Disconnecting a window runs client code, which can exit again.
 (defun close-windows (application)
-  (loop until (null (windows application))
-	do (clim3:disconnect (pop (windows application)) (port application))))
+  (unless (null (windows application))
+    (unwind-protect
+	 (clim3:disconnect (pop (windows application)) (port application))
+      (close-windows application))))
 
 (defun run-on-port (application)
   (call-as-application

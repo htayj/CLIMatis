@@ -660,6 +660,9 @@
   ((:disable probe-a) (:key probe-a) (:click probe-a) (:supply probe-a)
    (:enable probe-a) (:click probe-a) (:disable probe-a) (:press)))
 
+(define-regression application.exit-during-disconnect.focus-lost
+  application.exit-during-disconnect 0)
+
 (define-regression application.runs-and-exits-like-model.close-while-asking
   application.runs-and-exits-like-model ((:ask 0) (:close 0)) nil nil)
 
