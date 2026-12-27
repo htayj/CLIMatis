@@ -148,7 +148,7 @@ view."
 ;;; Lines are added, and the first ones deleted, in the same frame in which the size
 ;;; changes.
 (defproperty keep-line.a-limited-transcript-keeps-its-line
-    ((lengths (list (gen-integer-in 1 60) :min-length 20 :max-length 30))
+    ((lengths (list (gen-integer-in 1 60) :min-length 1 :max-length 8))
      (position (gen-integer-in 1 2500))
      (steps (list (tuple (gen-integer-in 0 6) (gen-integer-in 60 700) (gen-integer-in 20 300))
                   :min-length 1 :max-length 6)))
@@ -158,7 +158,8 @@ view."
            (stream (clim3:make-text-output-stream transcript))
            (scroll (clim3:vscroll transcript)))
       (setf (clim3:child (edge-window)) scroll)
-      (dolist (length lengths) (write-line (words-of length) stream))
+      (dotimes (i 24)
+        (write-line (words-of (elt lengths (mod i (length lengths)))) stream))
       (settle)
       (clim3:scroll-to scroll nil position)
       (settle)

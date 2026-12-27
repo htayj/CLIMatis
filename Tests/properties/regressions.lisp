@@ -4883,7 +4883,7 @@
 
 (define-regression keep-line.a-limited-transcript-keeps-its-line.in-one-frame
   keep-line.a-limited-transcript-keeps-its-line
-  (30 30 30 30 30 30 30 30 30 30 30 30 30 30 30 30 30 30 30 30 30 30) 607
+  (30) 607
   ((3 150 100) (2 400 80)))
 
 (define-regression typein.no-default-while-something-is-asked-for.a-field

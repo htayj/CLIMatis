@@ -480,6 +480,7 @@ along the track: its position in the track and its size."
       (with-window (entry scroller 100 100)
         (loop for (width height area drag-p) in steps
               for before = (clim3-ext:scroll-position viewport :vertical)
+              for width-before = (clim3:width contents)
               do (set-test-entry-size entry width height)
                  (when puddle
                    (change-puddle puddle area (puddle-natural-width puddle))
@@ -497,8 +498,11 @@ along the track: its position in the track and its size."
                    (let ((limit (max 0 (- contents-height (clim3:height viewport)))))
                      (classify (if (plusp limit) :scrollable :fits))
                      (holds (= (clim3-ext:scroll-limit viewport :vertical) limit))
-                     (holds (= (clim3-ext:scroll-position viewport :vertical)
-                               (min before limit)))
+                     ;; See the properties KEEP-LINE for what another width does.
+                     (if (eql width-before contents-width)
+                         (holds (= (clim3-ext:scroll-position viewport :vertical)
+                                   (min before limit)))
+                         (holds (<= 0 (clim3-ext:scroll-position viewport :vertical) limit)))
                      (cond (drag-p
                             (multiple-value-bind (hpos vpos) (bar-place scrollbar)
                               (clim3-framebuffer:handle-pointer-position entry hpos vpos)
