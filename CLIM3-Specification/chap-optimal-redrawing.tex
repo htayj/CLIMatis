@@ -40,11 +40,11 @@ In the library, for instance, basic scrollbars, layers, floating zones,
 masked zones, text that is edited, zones aligned on the baseline of
 another zone, rows containing inline zones, and gadget parts whose state
 depends on active commands or selection are asked.  By contrast,
-\code{pointer-documentation-pane}, \code{interactor-pane}, typein,
-typeout, and the edge overlay are declared with
-\code{clim3-ext:declare-changes-noted}; an edge overlay that contains a
-floating zone at any side other than \code{:top} or \code{:bottom} is
-asked in each update.
+\code{pointer-documentation-pane}, \code{prompt-pane},
+\code{interactor-pane}, typein, typeout, and the edge overlay are
+declared with \code{clim3-ext:declare-changes-noted}; an edge overlay
+that contains a floating zone at any side other than \code{:top} or
+\code{:bottom} is asked in each update.
 
 A zone can also be modified during an update
 \seesec{sec-changes-during-an-update}.
