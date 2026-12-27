@@ -11,7 +11,8 @@ paragraph separators. No allocation, even for non-ASCII."
 	for char = (char string i)
 	always (or (<= 32 (char-code char) 126)
 		   (case (sb-unicode:bidi-class char)
-		     ((:l :en :es :et :cs :nsm :s :ws :on) t)
+		     (:l (/= (char-code char) #x200e)) ; Left-to-right mark.
+		     ((:en :es :et :cs :nsm :s :ws :on) t)
 		     (:b (or multiple-paragraphs-p (= i (1- (length string)))))))))
 
 (defun isolate-p (type)

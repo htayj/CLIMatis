@@ -52,7 +52,7 @@
 ;;; edges are in pixels relative to LINE-HPOS.  The inverse table has NIL
 ;;; for format controls, which have no ink and no place of their own.
 (defstruct visual-cell start end left right odd-p object)
-(defstruct visual-layout parts cells inverse)
+(defstruct visual-layout parts cells inverse rtl-p)
 
 (defun collect-visual-cells (start end owners string indices odd origins rights shifts)
   (let ((cells (make-array (length string) :fill-pointer 0))
@@ -143,8 +143,12 @@
 	(multiple-value-bind (cells inverse)
 	    (collect-visual-cells start end owners string indices odd origins rights shifts)
 	  (values (if shifts limit width) left nil
-		  (make-visual-layout :cells cells :inverse inverse
-				      :parts (shifted-visual-parts (nreverse parts) origins shifts))))))))
+		  (make-visual-layout
+		   :cells cells :inverse inverse
+		   :rtl-p (and (< start end)
+			       (oddp (clim3-bidi:paragraph-level
+				      (bidi-field-paragraph (aref fields (1- end))))))
+		   :parts (shifted-visual-parts (nreverse parts) origins shifts))))))))
 
 (defun map-visual-parts (function line)
   (loop for (item from to pen) in (visual-layout-parts (line-visual line))

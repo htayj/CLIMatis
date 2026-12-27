@@ -27,12 +27,17 @@
 		      (setf right (visual-cell-right cell)))
 		     (t (flush))))
       (flush))
+    ;; The newline belongs at the outer edge, not inside the last run.
     (when tail-p
-      (let ((edge (visual-gap line (line-end line) t))
-	    (delta (* 4 clim3-ext:*scale*)))
-	(if (zerop edge)
-	    (funcall band (- edge delta) edge)
-	    (funcall band edge (+ edge delta)))))))
+      (let* ((layout (line-visual line)) (cells (visual-layout-cells layout))
+	     (delta (* 4 clim3-ext:*scale*)))
+	(cond ((zerop (length cells)) (funcall band 0 delta))
+	      ((visual-layout-rtl-p layout)
+	       (let ((edge (visual-cell-left (aref cells 0))))
+		 (funcall band (- edge delta) edge)))
+	      (t
+	       (let ((edge (visual-cell-right (aref cells (1- (length cells))))))
+		 (funcall band edge (+ edge delta)))))))))
 
 ;;; Call FUNCTION for each selected band that meets [TOP,BOTTOM).  A
 ;;; partially selected child owns its bands instead of the outer line.
