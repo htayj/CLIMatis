@@ -258,6 +258,8 @@ which has no element if ARITY is :NONE and any number if it is :ANY."
     (dolist (child children)
       (clim3-demo::append-row scroller child))
     (clim3:hbrick 60 (clim3-demo::follow-zone scroller "row"))))
+(define-update-kind :demo-page :one (v children)
+  (clim3-demo::make-page (aref #(0 20 60 200 200 1000) v) (first children)))
 (define-update-kind :graph :any (v children)
   (let ((count (length children)))
     (clim3:graph (if children '(0) '())
