@@ -726,13 +726,38 @@ returns the red, green, blue and opacity components of its ink as a list.
 
 A class that supplies a method on \code{clim3-ext:paint} should supply
 an appearance method, even if it merely calls the next method.  The
-framebuffer port looks for an appearance method at least as specific
-as the most specific painting method, ignoring the two painting methods
-described above, the default appearance method and the around method
-on \code{clim3-ext:update-mixin}.  If the painting method is more
-specific, the appearance is unknown.  For instance, \code{masked}
+most specific method on \code{clim3-ext:appearance}, other than the
+default one and the around method on \code{clim3-ext:update-mixin},
+answers for the methods on \code{clim3-ext:paint} that are specialized
+for the same class or for a superclass of it.  The framebuffer port
+believes it only if that is true of every applicable method on
+\code{clim3-ext:paint}, including before, after, and around methods,
+but not the two methods described above that paint nothing themselves.
+Otherwise the appearance is unknown.  For instance, \code{masked}
 inherits an appearance method from \code{monochrome} but supplies none
 of its own: the client can modify the array of opacities.
+
+This rule matters for a class with several superclasses, when a mixin
+has a method on \code{clim3-ext:paint}.  In the following example, the
+method for \code{opaque} knows nothing about \code{badge-mixin},
+whatever the order of the superclasses.  Without the last method, the
+appearance of a \code{badged-opaque} is unknown.  A method for
+\code{badge-mixin} is not enough, because it would not answer for
+\code{opaque}.  The combined class needs a method of its own, and the
+result must represent what each of its superclasses paints:
+
+\begin{verbatim}
+(defclass badge-mixin ()
+  ((%count :initform 0 :accessor badge-count)))
+
+(defmethod clim3-ext:paint :after ((zone badge-mixin))
+  (paint-badge (badge-count zone)))
+
+(defclass badged-opaque (clim3:opaque badge-mixin) ())
+
+(defmethod clim3-ext:appearance ((zone badged-opaque))
+  (list (badge-count zone) (call-next-method)))
+\end{verbatim}
 
 An unknown appearance makes the port include the zone whenever it
 computes damage.  A change that the comparison does not detect does
@@ -758,12 +783,13 @@ A port can call this function at any time, not only while the zone is
 painted.  Whenever the answer changes, the result of
 \code{clim3-ext:appearance} must change as well.
 
-A method answers for the methods on \code{clim3-ext:paint} that are
-specialized for the same class or for a superclass of it.  If a class
-has a more specific method on \code{clim3-ext:paint}, then an inherited
-method on \code{clim3-ext:covers-p} is ignored.  An application need not
-define any method; its zones are then painted as before, and so is what
-is behind them.
+A method answers for the same methods on \code{clim3-ext:paint} as one
+on \code{clim3-ext:appearance} does, and it is ignored if some other
+method on \code{clim3-ext:paint} is applicable.  A class that inherits
+from \code{opaque} and from a mixin that paints therefore hides nothing,
+unless it has a method on \code{clim3-ext:covers-p} of its own.  An
+application need not define any method; its zones are then painted as
+before, and so is what is behind them.
 
 A method that returns true although something can be seen through the
 zone makes the pixels wrong, whereas one that returns \code{nil} without
@@ -1029,7 +1055,7 @@ in each direction.
 \Defun {paint-text} {text text-style ink}
 
 Paint the string \code{text} in the text style \code{text-style} and
-the ink \code{ink}.\mfigPaintPrimitives{}  The initial pen position
+the ink \code{ink}.\mfigPaintPrimitives[-4.2cm]{}  The initial pen position
 is at the origin of the coordinate system, so that ink to the left of
 it has negative horizontal positions.  The baseline is at a distance
 below the origin that is equal to the ascent of the text style.
