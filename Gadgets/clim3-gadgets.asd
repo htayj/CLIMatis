@@ -1,18 +1,18 @@
 (cl:in-package #:asdf-user)
 
-(defsystem :clim3-gadgets
-  :depends-on (:alexandria
-	       :clim3-zone
-	       :clim3-input
-	       :clim3-port
-	       :clim3-update
-	       :clim3-presentation
-	       :clim3-command
-	       :clim3-layout
-	       :clim3-text
-	       :clim3-characters
-	       :clim3-edit
-	       :clim3-graphics)
+(defsystem "clim3-gadgets"
+  :depends-on ("alexandria"
+	       "clim3-zone"
+	       "clim3-input"
+	       "clim3-port"
+	       "clim3-update"
+	       "clim3-presentation"
+	       "clim3-command"
+	       "clim3-layout"
+	       "clim3-text"
+	       "clim3-characters"
+	       "clim3-edit"
+	       "clim3-graphics")
   :serial t
   :components
   ((:file "packages")
