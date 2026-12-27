@@ -16,6 +16,7 @@
   :title "Shapes"
   :group :graphics
   :page-width 860
+  :page-height 360
   :documentation "Zones that paint polygons, trapezoids, and paths."
   :commands (change-sides toggle-hole)
   :keystrokes (((#\+) (change-sides 1))

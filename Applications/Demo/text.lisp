@@ -18,6 +18,7 @@
   :title "Text"
   :group :graphics
   :page-width 900
+  :page-height 510
   :documentation "Text styles, and the measurements of text."
   :commands (change-width next-style choose-style)
   :keystrokes (((:left) (change-width -20))

@@ -569,35 +569,13 @@
     (format nil "~s has ~,1f of ~,1f"
 	    (clim3-ext:zone-copy-text zone) height free-height)))
 
-;;; These demos need a higher window than the one in this picture.
-(defparameter *pictures-with-pressed-texts*
-  '((:launcher "320x240")
-    (:boxes "320x240")
-    (:colors "320x240")
-    (:shapes "320x240")
-    (:chart "320x240")
-    (:images "320x240")
-    (:text "320x240")
-    (:gadgets "320x240")
-    (:fields "320x240")
-    (:presentations "320x240")
-    (:calculator "320x240")
-    (:fifteen "320x240")))
-
 (defun check-no-text-is-pressed (demo-name snapshot-name)
-  (let ((zones (pressed-zones))
-	(picture (list (or demo-name :launcher) snapshot-name)))
-    (if (member picture *pictures-with-pressed-texts*
-		:test (lambda (picture1 picture2)
-			(every #'string= picture1 picture2)))
-	(is (not (null zones))
-	    "No text is too low in the picture ~{~(~a~) ~a~} any more."
-	    picture)
-	(is (null zones)
-	    "Texts are too low in the picture ~{~(~a~) ~a~}, ~d in all: ~{~a~^, ~}"
-	    picture (length zones)
-	    (mapcar #'describe-pressed-zone
-		    (subseq zones 0 (min 5 (length zones))))))))
+  (let ((zones (pressed-zones)))
+    (is (null zones)
+	"Texts are too low in the picture ~(~a~) ~a, ~d in all: ~{~a~^, ~}"
+	(or demo-name :launcher) snapshot-name (length zones)
+	(mapcar #'describe-pressed-zone
+		(subseq zones 0 (min 5 (length zones)))))))
 
 ;;; Define the tests that every demo must pass, in the current suite.
 (defmacro define-standard-tests (demo-name)

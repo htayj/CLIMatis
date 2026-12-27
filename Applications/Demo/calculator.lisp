@@ -15,6 +15,7 @@
      (%failure :initform nil :accessor failure)
      (%display :initform (clim3:wrap) :reader display))
   :title "Calculator"
+  :page-height 460
   :group :input
   :documentation "Click on the buttons, or use the keyboard."
   :commands (digit decimal-point operator equals clear erase)

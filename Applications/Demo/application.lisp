@@ -78,7 +78,9 @@
 	       (clim3:hbrick 80 button))))
 	    (clim3-gadgets:background-color clim3-gadgets:*theme*))))
     (setf (clim3:children (content application))
-	  (limit-width (page-width view) zone))
+	  (let ((zone (limit-width (page-width view) zone))
+		(height (page-height view)))
+	    (if (null height) zone (make-page height zone))))
     (setf (clim3:current-view application) view)
     (show-state message)
     (when (window-p application)
@@ -180,6 +182,16 @@
 				  (first (last sequence)))))
     (unless (null action)
       (clim3:supply action 'clim3:command))))
+
+;;; Return the page that APPLICATION shows, or NIL if it cannot be scrolled.
+(defun page (application)
+  (let ((zone (clim3:children (content application))))
+    (if (typep zone 'page) zone nil)))
+
+(clim3:define-command scroll-page ((count integer))
+  (let ((page (page clim3:*application*)))
+    (unless (null page)
+      (clim3:scroll-by-units (page-view page) :vertical :page count))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
