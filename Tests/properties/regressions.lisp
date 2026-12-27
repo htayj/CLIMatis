@@ -5184,3 +5184,21 @@
 
 (define-regression marks.the-check-finds-a-button-that-is-not-asked.asked
   marks.the-check-finds-a-button-that-is-not-asked nil nil 1)
+
+(define-regression session.a-thread-ended-at-a-step-leaves-the-session-working.before-giving
+  session.a-thread-ended-at-a-step-leaves-the-session-working :before-giving 1)
+
+(define-regression session.a-thread-ended-at-a-step-leaves-the-session-working.given
+  session.a-thread-ended-at-a-step-leaves-the-session-working :given 2)
+
+(define-regression session.a-thread-ended-at-a-step-leaves-the-session-working.waited
+  session.a-thread-ended-at-a-step-leaves-the-session-working :waited 3)
+
+(define-regression session.a-thread-ended-at-a-step-leaves-the-session-working.taken
+  session.a-thread-ended-at-a-step-leaves-the-session-working :taken 4)
+
+(define-regression session.a-thread-ended-at-any-time-leaves-the-session-working.seed-20261227
+  session.a-thread-ended-at-any-time-leaves-the-session-working 20261227)
+
+(define-regression session.a-thread-ended-at-any-time-leaves-the-session-working.seed-7
+  session.a-thread-ended-at-any-time-leaves-the-session-working 7)

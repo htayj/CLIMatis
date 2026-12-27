@@ -576,3 +576,72 @@ once and waits for GATE."
       (end-session-runner port long)
       (end-session-runner port quick)
       (clim3:destroy-port port))))
+
+(defun session-works-after-a-kill-p (port quick victim)
+  "The thread of VICTIM has ended.  Return true if the thread of QUICK still
+handles its events and the window of VICTIM gets disconnected."
+  (let ((handled-p nil))
+    (sb-thread:join-thread (session-runner-thread victim)
+                           :default nil :timeout 20)
+    (post-to-runner port quick (lambda () (setf handled-p t)))
+    (and (session-wait-until (lambda () handled-p) 5)
+         (session-wait-until (lambda () (null (session-entry port victim)))
+                             5))))
+
+;;; A thread that runs the loop is ended at one of the steps of giving and
+;;; taking the baton.  The other thread goes on.
+(defproperty session.a-thread-ended-at-a-step-leaves-the-session-working
+    ((place (gen-member :before-giving :given :waited :taken))
+     (occurrence (gen-integer-in 1 4)))
+    (:suite :clim3.properties.session)
+  (let* ((port (clim3:make-port :test))
+         (quick (make-session-runner port))
+         (armed-p nil)
+         (seen 0)
+         (victim (make-session-runner
+                  port
+                  :hook (lambda (name)
+                          (when (and armed-p (eq name place))
+                            (incf seen)
+                            (when (= seen occurrence)
+                              (sb-thread:abort-thread)))))))
+    (unwind-protect
+         (progn
+           (setf armed-p t)
+           (dotimes (i (* 2 occurrence))
+             (post-to-runner port victim (constantly nil))
+             (post-to-runner port quick (constantly nil))
+             (sleep 1/100))
+           (holds (session-works-after-a-kill-p port quick victim)
+                  "The session does not work after a thread was ended."))
+      (end-session-runner port quick)
+      (clim3:destroy-port port))))
+
+;;; A thread that runs the loop is ended at some moment while it handles
+;;; events.  The other thread goes on, and none of its events is lost.
+(defproperty session.a-thread-ended-at-any-time-leaves-the-session-working
+    ((seed (gen-integer-in 0 100000000)))
+    (:suite :clim3.properties.session)
+  (dotimes (round (if (deep-budget-p) 40 2))
+    (let* ((port (clim3:make-port :test))
+           (quick (make-session-runner port))
+           (victim (make-session-runner port))
+           (state (+ seed round))
+           (handled 0))
+      (flet ((next (limit)
+               (setf state (mod (+ (* state 1103515245) 12345) 2147483648))
+               (mod (ash state -8) limit)))
+        (unwind-protect
+             (progn
+               (dotimes (i 20)
+                 (post-to-runner port victim
+                                 (lambda () (sb-thread:thread-yield)))
+                 (post-to-runner port quick (lambda () (incf handled))))
+               (sleep (/ (next 5000) 1000000))
+               (sb-thread:terminate-thread (session-runner-thread victim))
+               (holds (session-works-after-a-kill-p port quick victim)
+                      "The session does not work after a thread was ended.")
+               (holds (session-wait-until (lambda () (= handled 20)) 5)
+                      "An event of the other thread was lost."))
+          (end-session-runner port quick)
+          (clim3:destroy-port port))))))
