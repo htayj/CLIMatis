@@ -58,8 +58,8 @@
                  (clim3-fonts::register-font-family
                   "Replacement" :generic :sans :files (list (list :roman (namestring file))))
                  (clim3-truetype:font-loader (clim3-fonts:text-style-to-font style))))
-          (let* ((old (install "FreeSans.ttf"))
-                 (new (install "FreeSerif.ttf")))
+          (let ((old (install "FreeSans.ttf"))
+                (new (install "FreeSerif.ttf")))
             (5am:is (not (eq old new)))
             (5am:is (string= "FreeSans" (clim3-truetype:postscript-name old)))
             (5am:is (string= "FreeSerif" (clim3-truetype:postscript-name new)))
