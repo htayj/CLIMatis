@@ -356,7 +356,8 @@
 	     (setf (last-poll port) (get-internal-real-time))
 	  until (>= (last-poll port) deadline))
     (unless (zerop count)
-      (update-entries port))
+      (update-entries port)
+      (yield-baton (baton port)))
     count))
 
 (defmethod clim3-port:call-holding-baton ((port framebuffer-port) function)

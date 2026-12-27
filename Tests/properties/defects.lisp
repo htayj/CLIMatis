@@ -5393,3 +5393,20 @@
     (:suite :clim3.properties.application
      :function clim3-application::close-windows)
   (constantly nil))
+
+(define-planted-defect session.the-baton-is-not-kept-for-the-longest-waiter
+    (:suite :clim3.properties.session
+     :function clim3-framebuffer::longest-waiter)
+  (constantly nil))
+
+(define-planted-defect session.the-baton-is-kept-for-a-thread-forever
+    (:suite :clim3.properties.session
+     :function clim3-framebuffer::offer-open-p)
+  (lambda (baton thread)
+    (let ((offered (clim3-framebuffer::baton-offer baton)))
+      (or (null offered) (eq offered thread)))))
+
+(define-planted-defect session.a-thread-with-endless-work-keeps-the-baton
+    (:suite :clim3.properties.session
+     :function clim3-framebuffer::yield-baton)
+  (constantly nil))

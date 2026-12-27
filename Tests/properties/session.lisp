@@ -933,3 +933,110 @@ the thread is ended then."
       (bt:signal-semaphore resume)
       (end-session-runner port staying)
       (clim3:destroy-port port))))
+
+;;; A thread gives the baton and wants it again at once, while two others
+;;; wait.  The one that has waited longest gets it first, then the other.
+(defproperty session.the-baton-goes-to-the-thread-that-waited-longest
+    ((rounds (gen-integer-in 1 3)))
+    (:suite :clim3.properties.session)
+  (let ((baton (clim3-framebuffer::make-baton))
+        (order '())
+        (waiters '()))
+    (clim3-framebuffer::take-baton baton)
+    (unwind-protect
+         (dotimes (round rounds)
+           (setf order '())
+           (setf waiters
+                 (loop for name in '(:first :second)
+                       collect (let ((name name))
+                                 (bt:make-thread
+                                  (lambda ()
+                                    (clim3-framebuffer::take-baton baton)
+                                    (push name order)
+                                    (clim3-framebuffer::give-baton baton))
+                                  :name "baton"))
+                       do (sleep 1/20)))
+           (clim3-framebuffer::give-baton baton)
+           (clim3-framebuffer::take-baton baton)
+           (push :giver order)
+           (mapc #'bt:join-thread waiters)
+           (holds (equal (reverse order) '(:first :second :giver))
+                  "The baton did not go to the thread that had waited ~
+                   longest."))
+      (clim3-framebuffer::give-baton baton))
+    (holds (session-baton-free-p baton))))
+
+;;; The thread that the baton is kept for does not take it, because it has
+;;; been stopped or has ended.  The next one gets it after a short time.
+(defproperty session.a-baton-that-is-not-taken-goes-to-the-next
+    ((how (gen-member :stopped :ended)))
+    (:suite :clim3.properties.session)
+  (let* ((baton (clim3-framebuffer::make-baton))
+         (resume (bt:make-semaphore))
+         (got nil)
+         (first nil)
+         (second nil))
+    (clim3-framebuffer::take-baton baton)
+    (unwind-protect
+         (progn
+           (setf first
+                 (bt:make-thread
+                  (lambda ()
+                    (let ((clim3-framebuffer::*transition-hook*
+                            (lambda (name)
+                              (when (eq name :waiting)
+                                (bt:wait-on-semaphore resume :timeout 20)))))
+                      (clim3-framebuffer::take-baton baton)
+                      (clim3-framebuffer::give-baton baton)))
+                  :name "baton"))
+           (sleep 1/20)
+           (setf second
+                 (bt:make-thread
+                  (lambda ()
+                    (clim3-framebuffer::take-baton baton)
+                    (setf got (get-internal-real-time))
+                    (clim3-framebuffer::give-baton baton))
+                  :name "baton"))
+           (sleep 1/20)
+           (when (eq how :ended)
+             (sb-thread:terminate-thread first)
+             (sb-thread:join-thread first :default nil))
+           (let ((given (get-internal-real-time)))
+             (clim3-framebuffer::give-baton baton)
+             (holds (session-wait-until (lambda () (not (null got))) 5)
+                    "A baton that is kept for a thread that does not take ~
+                     it stays there.")
+             (holds (< (- got given)
+                       (* 3/4 internal-time-units-per-second)))))
+      (bt:signal-semaphore resume)
+      (sb-thread:join-thread first :default nil :timeout 20)
+      (unless (null second)
+        (sb-thread:join-thread second :default nil :timeout 20)))
+    (holds (session-baton-free-p baton))))
+
+;;; A thread always has an event of its own waiting.  The other thread gets
+;;; its turn all the same.
+(defproperty session.a-thread-with-endless-work-lets-the-others-run
+    ((events (gen-integer-in 1 3)))
+    (:suite :clim3.properties.session)
+  (let* ((port (clim3:make-port :test))
+         (quick (make-session-runner port))
+         (busy (make-session-runner port))
+         (stop-p nil)
+         (handled 0))
+    (labels ((again ()
+               (unless stop-p
+                 (sleep 1/1000)
+                 (post-to-runner port busy #'again))))
+      (unwind-protect
+           (progn
+             (post-to-runner port busy #'again)
+             (sleep 1/20)
+             (dotimes (i events)
+               (post-to-runner port quick (lambda () (incf handled))))
+             (holds (session-wait-until (lambda () (= handled events)) 3)
+                    "A thread whose work never runs out keeps the baton."))
+        (setf stop-p t)
+        (end-session-runner port quick)
+        (end-session-runner port busy)
+        (clim3:destroy-port port)))))

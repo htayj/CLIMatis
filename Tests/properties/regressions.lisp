@@ -5253,3 +5253,15 @@
 
 (define-regression application.a-killed-application-takes-its-windows-with-it.exits
   application.a-killed-application-takes-its-windows-with-it nil)
+
+(define-regression session.the-baton-goes-to-the-thread-that-waited-longest.three
+  session.the-baton-goes-to-the-thread-that-waited-longest 3)
+
+(define-regression session.a-baton-that-is-not-taken-goes-to-the-next.stopped
+  session.a-baton-that-is-not-taken-goes-to-the-next :stopped)
+
+(define-regression session.a-baton-that-is-not-taken-goes-to-the-next.ended
+  session.a-baton-that-is-not-taken-goes-to-the-next :ended)
+
+(define-regression session.a-thread-with-endless-work-lets-the-others-run.three
+  session.a-thread-with-endless-work-lets-the-others-run 3)

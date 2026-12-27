@@ -19,7 +19,18 @@
   (since 0)
   ;; The number of threads that wait for the baton.
   (waiters 0 :type sb-ext:word)
+  ;; For each of them a CONS of the thread and the time since when it
+  ;; waits.  The lock is for this list.
+  (tickets '())
+  (lock (sb-thread:make-mutex :name "CLIM3 baton") :read-only t)
+  ;; The thread that the baton was given to, and when.  See GIVE-BATON.
+  (offer nil)
+  (offer-time 0)
   (semaphore (sb-thread:make-semaphore :name "CLIM3 baton") :read-only t))
+
+;;; The number of seconds for which a baton is kept for the thread that it
+;;; was given to.  After that, any thread that waits can take it.
+(defvar *baton-offer-seconds* 1/10)
 
 ;;; The number of seconds that a thread waits for a baton before it says
 ;;; on *ERROR-OUTPUT* which thread has it.
@@ -42,13 +53,46 @@
 (defun takeable-p (owner)
   (or (null owner) (not (bt:thread-alive-p owner))))
 
+;;; Return true if THREAD can take a baton that nobody has.  It can not
+;;; while the baton is kept for another thread.
+(defun offer-open-p (baton thread)
+  (let ((offered (baton-offer baton)))
+    (or (null offered)
+	(eq offered thread)
+	(not (bt:thread-alive-p offered))
+	(>= (- (get-internal-real-time) (baton-offer-time baton))
+	    (* *baton-offer-seconds* internal-time-units-per-second)))))
+
 (defun try-baton (baton)
   (let ((owner (baton-owner baton))
 	(thread (bt:current-thread)))
     (and (takeable-p owner)
+	 (offer-open-p baton thread)
 	 (eq (sb-ext:compare-and-swap (baton-owner baton) owner thread) owner)
 	 (progn (setf (baton-since baton) (get-internal-real-time))
+		(setf (baton-offer baton) nil)
 		t))))
+
+(defun add-ticket (baton ticket)
+  (sb-thread:with-mutex ((baton-lock baton))
+    (push ticket (baton-tickets baton)))
+  (sb-ext:atomic-incf (baton-waiters baton)))
+
+(defun remove-ticket (baton ticket)
+  (sb-thread:with-mutex ((baton-lock baton))
+    (setf (baton-tickets baton) (delete ticket (baton-tickets baton))))
+  (sb-ext:atomic-decf (baton-waiters baton)))
+
+;;; Return the thread that has waited longest for BATON, or NIL.  A thread
+;;; that has ended does not count.
+(defun longest-waiter (baton)
+  (sb-thread:with-mutex ((baton-lock baton))
+    (let ((best nil))
+      (dolist (ticket (baton-tickets baton))
+	(when (and (bt:thread-alive-p (car ticket))
+		   (or (null best) (< (cdr ticket) (cdr best))))
+	  (setf best ticket)))
+      (if (null best) nil (car best)))))
 
 (defun report-baton (baton seconds)
   (let ((owner (baton-owner baton)))
@@ -64,39 +108,53 @@
 ;;; is not NIL, return false after that many seconds without it.
 ;;;
 ;;; A thread counts as a waiter before it tries again, and a thread that
-;;; gives the baton wakes one only if there is one, so no wake-up is lost
-;;; and none is left over.
+;;; gives the baton wakes the waiters only if there are any, so no wake-up
+;;; is lost and none is left over.
 ;;;
 ;;; Whether the wait can be interrupted is up to the caller.  A thread
 ;;; that has disabled interrupts and does not allow them to be enabled
 ;;; stays here until it has the baton.
 (defun take-baton (baton &key timeout)
   (or (try-baton baton)
-      (unwind-protect
-	   (loop with start = (get-internal-real-time)
-		 with reported-p = nil
-		 initially (sb-ext:atomic-incf (baton-waiters baton))
-		 for waited = (/ (- (get-internal-real-time) start)
-				 internal-time-units-per-second)
-		 do (when (try-baton baton)
-		      (return t))
-		    (when (and (not (null timeout)) (>= waited timeout))
-		      (return nil))
-		    (when (and (not reported-p)
-			       (>= waited *baton-report-seconds*))
-		      (setf reported-p t)
-		      (ignore-errors (report-baton baton waited)))
-		    (transition :waiting)
-		    (sb-thread:wait-on-semaphore
-		     (baton-semaphore baton) :timeout 1/20))
-	(sb-ext:atomic-decf (baton-waiters baton)))))
+      (let ((ticket (cons (bt:current-thread) (get-internal-real-time))))
+	(sb-sys:without-interrupts
+	  (add-ticket baton ticket)
+	  (unwind-protect
+	       (sb-sys:with-local-interrupts
+		 (loop with reported-p = nil
+		       for waited = (/ (- (get-internal-real-time) (cdr ticket))
+				       internal-time-units-per-second)
+		       do (when (try-baton baton)
+			    (return t))
+			  (when (and (not (null timeout)) (>= waited timeout))
+			    (return nil))
+			  (when (and (not reported-p)
+				     (>= waited *baton-report-seconds*))
+			    (setf reported-p t)
+			    (ignore-errors (report-baton baton waited)))
+			  (transition :waiting)
+			  (sb-thread:wait-on-semaphore
+			   (baton-semaphore baton) :timeout 1/20)))
+	    (remove-ticket baton ticket))))))
 
+;;; The thread that has waited longest gets the baton: it is kept for it
+;;; for a short time.  If it does not take it then, because it has been
+;;; stopped or has given up, any other thread that waits does.  All of
+;;; them are woken, since each must look whether it is its turn.
 (defun give-baton (baton)
   (when (holds-baton-p baton)
-    (setf (baton-owner baton) nil)
-    (sb-thread:barrier (:memory))
-    (unless (zerop (baton-waiters baton))
-      (sb-thread:signal-semaphore (baton-semaphore baton)))))
+    (let ((waiters (baton-waiters baton)))
+      (cond ((zerop waiters)
+	     (setf (baton-owner baton) nil)
+	     (sb-thread:barrier (:memory))
+	     (unless (zerop (baton-waiters baton))
+	       (sb-thread:signal-semaphore (baton-semaphore baton))))
+	    (t
+	     (setf (baton-offer-time baton) (get-internal-real-time))
+	     (setf (baton-offer baton) (longest-waiter baton))
+	     (setf (baton-owner baton) nil)
+	     (sb-thread:barrier (:memory))
+	     (sb-thread:signal-semaphore (baton-semaphore baton) waiters))))))
 
 ;;; Call FUNCTION, which waits for something, without BATON, and return its
 ;;; values.  The current thread has the baton again when control leaves
@@ -142,6 +200,12 @@
 		    (transition :started)
 		    (funcall function)))
 	     (give-baton baton))))))
+
+;;; Let the threads that wait for BATON have a turn.  A thread whose
+;;; work never runs out calls this now and then.
+(defun yield-baton (baton)
+  (unless (zerop (baton-waiters baton))
+    (call-without-baton baton (constantly nil))))
 
 ;;; True while the current thread has let go of a baton with
 ;;; WITH-BATON-RELEASED.
