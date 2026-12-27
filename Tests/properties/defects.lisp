@@ -3590,6 +3590,44 @@
      :method (clim3-application::labeled-zone (clim3-application::dialog-request)))
   (constantly nil))
 
+(define-planted-defect keep-line.the-place-is-looked-up-each-time
+    (:suite :clim3.properties.keep-line :function clim3-layout::place-to-keep)
+  (lambda (child old-place)
+    (declare (ignore old-place))
+    (call-original child nil)))
+
+(define-planted-defect keep-line.the-place-survives-scrolling
+    (:suite :clim3.properties.keep-line :function clim3-layout::place-to-keep)
+  (let ((last (list nil)))
+    (lambda (child old-place)
+      (if (and (eq (first last) child) (rest last))
+          (rest last)
+          (let ((place (call-original child old-place)))
+            (setf last (cons child place))
+            place)))))
+
+(define-planted-defect keep-line.the-hidden-part-is-forgotten
+    (:suite :clim3.properties.keep-line :function clim3-layout::find-place)
+  (lambda (zone vpos)
+    (let ((place (call-original zone vpos)))
+      (setf (clim3-layout::place-distance place) 0)
+      place)))
+
+(define-planted-defect keep-line.the-place-is-not-found
+    (:suite :clim3.properties.keep-line :function clim3-layout::place-to-keep)
+  (constantly nil))
+
+(define-planted-defect keep-line.old-positions-are-believed
+    (:suite :clim3.properties.keep-line :function clim3-layout::find-place)
+  (lambda (zone vpos)
+    (loop
+      (let ((part (clim3-layout::part-at zone vpos)))
+        (unless (clim3:zone-p part)
+          (return (multiple-value-bind (top height) (clim3-layout::part-extent zone part)
+                    (clim3-layout::make-place zone part (- vpos top) height))))
+        (setf vpos (- (/ vpos (clim3-ext:child-scale zone)) (clim3:vpos part))
+              zone part)))))
+
 (define-planted-defect typein.the-default-is-shown-while-asking
     (:suite :clim3.properties.typein :function clim3-application::text-without-prompt)
   (lambda (pane application)

@@ -4871,6 +4871,21 @@
   typein.nothing-is-left-behind
   ((:keyboard t) (:ask 0) (:keyboard nil) (:modal) (:close) (:focus nil)))
 
+(define-regression keep-line.the-view-comes-back.a-paragraph
+  keep-line.the-view-comes-back ((:paragraph 120) (:paragraph 120)) 107 (90 600 150))
+
+(define-regression keep-line.the-top-stays.width-and-height
+  keep-line.the-top-stays ((:paragraph 120) (:flow 40) (:paragraph 120)) 107
+  ((:both 120 60) (:both 400 90) (:scroll 40) (:both 90 60) (:width 200)))
+
+(define-regression keep-line.the-top-stays.scaled
+  keep-line.the-top-stays ((:scaled 80 4/3) (:paragraph 120)) 50 ((:width 120) (:width 200)))
+
+(define-regression keep-line.a-limited-transcript-keeps-its-line.in-one-frame
+  keep-line.a-limited-transcript-keeps-its-line
+  (30 30 30 30 30 30 30 30 30 30 30 30 30 30 30 30 30 30 30 30 30 30) 607
+  ((3 150 100) (2 400 80)))
+
 (define-regression typein.no-default-while-something-is-asked-for.a-field
   typein.no-default-while-something-is-asked-for (:documentation :prompt) t "Question")
 

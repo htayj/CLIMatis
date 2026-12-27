@@ -67,7 +67,8 @@
 	    zone part))))
 
 ;;; Return the vertical position of PLACE in ANCESTOR, which has a size, or NIL
-;;; if it is not there any more.
+;;; if it is not there any more.  With a scale in between, nothing of what is
+;;; above the place is visible.
 (defun place-position (place ancestor)
   (let ((path (loop for zone = (place-zone place) then (clim3-ext:parent zone)
 		    while (clim3:zone-p zone)
@@ -86,7 +87,7 @@
 		until (null parent)
 		do (setf position (* (clim3-ext:child-scale parent)
 				     (+ position (clim3:vpos child)))))
-	  (values (floor position)))))))
+	  (values (ceiling position)))))))
 
 ;;; Return the place at the top of the view of ZONE, whose child CHILD still
 ;;; has its old width, or NIL if the view is at the start.  OLD-PLACE is what

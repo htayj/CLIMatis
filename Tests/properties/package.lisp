@@ -90,6 +90,7 @@
     input-history
     typed-fields
     typein
+    keep-line
     dialogs
     keyboard
     transcript

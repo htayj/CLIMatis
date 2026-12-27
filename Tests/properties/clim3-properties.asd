@@ -81,6 +81,7 @@
    (:file "input-history")
    (:file "typed-fields")
    (:file "typein")
+   (:file "keep-line")
    (:file "dialogs")
    (:file "keyboard")
    (:file "transcript")
