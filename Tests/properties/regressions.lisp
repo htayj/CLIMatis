@@ -3601,3 +3601,7 @@
 (define-regression moves.are-made-from-the-first-step.once
   moves.are-made-from-the-first-step
   5 20)
+
+(define-regression modal.a-pane-does-not-keep-its-layer.in-a-closed-window
+  modal.a-pane-does-not-keep-its-layer
+  t t)

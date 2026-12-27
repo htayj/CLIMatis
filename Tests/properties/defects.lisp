@@ -2964,6 +2964,15 @@
   (lambda (zone)
     (setf (slot-value zone 'clim3-zone::%client) nil)))
 
+(define-planted-defect modal.a-layer-finds-its-port-by-its-client
+    (:suite :clim3.properties.modal :function clim3-ext:remove-layer)
+  (lambda (window layer)
+    (let ((port (clim3-ext:client layer)))
+      (setf (clim3-ext:layers window) (remove layer (clim3-ext:layers window)))
+      (when (typep port 'clim3:port)
+        (setf (clim3-ext:layers port) (remove layer (clim3-ext:layers port))))
+      (setf (clim3-ext:parent layer) nil))))
+
 (define-planted-defect pointer-documentation.zones-are-remembered-without-a-port
     (:suite :clim3.properties.pointer-documentation
      :method (clim3-ext:note-sensitive-zone :after (t t t)))
