@@ -668,9 +668,6 @@ order, perhaps to a window of another port. The documentation changes in between
           (holds (eq (clim3-ext:client zone) port)))
         (holds (equal (shown-text pane)
                       (clim3-application::documentation-text
-                                     (clim3:pointer-documentation)
-                                     (clim3:current-prompt))))
-
                        (clim3:pointer-documentation) (clim3:current-prompt))))
         (holds (equal (clim3-application::listed-panes port) (list pane)))
         ;; Nobody has asked for the pane meanwhile, so nobody is told again.
