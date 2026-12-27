@@ -95,6 +95,10 @@ list of a window, a button, a time, and a position."
     (#xff9f #xffae))
   "The keysyms of the keys in the order of KEYPAD-KEYSTROKE.")
 
+(defun clx-state-names (state)
+  (loop for (bit name) in '((0 :shift) (2 :control) (3 :meta) (6 :super))
+        when (logbitp bit state) collect name))
+
 (defproperty events.clx-keypad-follows-num-lock
     ((number (gen-integer-in 0 10))
      (num-lock-bit (gen-member 4 5 7))
@@ -107,6 +111,15 @@ list of a window, a button, a time, and a position."
     (holds (equal (clim3-clx-framebuffer::decode-keysyms
                    port (coerce (nth number *keypad-keysyms*) 'vector) state)
                   (keypad-keystroke number (logbitp num-lock-bit state)
-                                    (loop for (bit name) in '((0 :shift) (2 :control)
-                                                              (3 :meta) (6 :super))
-                                          when (logbitp bit state) collect name))))))
+                                    (clx-state-names state))))))
+
+(defproperty events.clx-keys-without-a-character
+    ((key (gen-member '(#(#xff13 #xff6b) :pause) '(#(#xff61 #xff15) :print-screen)
+                      '(#(#xff14 #xff14) nil)))
+     (state (gen-integer-in 0 #xff)))
+    (:suite :clim3.properties.events)
+  (destructuring-bind (keysyms name) key
+    (holds (equal (clim3-clx-framebuffer::decode-keysyms
+                   (make-instance 'clim3-clx-framebuffer::clx-framebuffer-port)
+                   keysyms state)
+                  (and name (cons name (clx-state-names state)))))))

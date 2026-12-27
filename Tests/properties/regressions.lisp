@@ -389,6 +389,12 @@
 (define-regression events.clx-keypad-follows-num-lock.shift-with-num-lock
   events.clx-keypad-follows-num-lock 7 4 #x11)
 
+(define-regression events.clx-keys-without-a-character.scroll-lock
+  events.clx-keys-without-a-character (#(#xff14 #xff14) nil) 0)
+
+(define-regression events.clx-keys-without-a-character.shift-with-pause
+  events.clx-keys-without-a-character (#(#xff13 #xff6b) :pause) 1)
+
 (define-regression events.clx-clicks-are-counted.far-apart
   events.clx-clicks-are-counted 0 ((0 1 0 0 0) (0 1 10 12 0)))
 
