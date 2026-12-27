@@ -5259,3 +5259,13 @@
 (define-planted-defect scrolling.output-moves-every-view
     (:suite :clim3.properties.scrolling :function clim3-layout::at-end-p)
   (constantly t))
+
+(define-planted-defect typed-input.the-transcript-shows-what-is-secret
+    (:suite :clim3.properties.typed-input :function clim3-application::secret-ranges)
+  (constantly '()))
+
+(define-planted-defect typed-input.the-parts-of-an-answer-are-plain-text
+    (:suite :clim3.properties.typed-input :function clim3-application::write-parts)
+  (lambda (stream string parts secrets)
+    (declare (ignore parts))
+    (call-original stream string '() secrets)))

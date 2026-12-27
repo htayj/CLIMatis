@@ -257,6 +257,7 @@
    #:pointer-documentation-pane
    #:status-pane #:title-pane #:menu-bar-pane #:prompt-pane
    #:interactor-pane
+   #:interactor-stream
    #:typed-field #:typed-field-object
    #:accepting-values #:accept-values #:field #:fields #:field-value
    #:finish-dialog #:cancel-dialog

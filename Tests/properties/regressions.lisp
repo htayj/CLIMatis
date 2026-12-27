@@ -5112,3 +5112,15 @@
 (define-regression scrolling.a-following-view-goes-along-with-the-end.lower-window
   scrolling.a-following-view-goes-along-with-the-end
   (30 30 30) nil ((:height 20) (:write 10)))
+
+(define-regression typed-input.the-transcript-shows-every-answer.typed-parts
+  typed-input.the-transcript-shows-every-answer ((8 nil) (0 t) (4 nil)) 100)
+
+(define-regression typed-input.the-transcript-shows-every-answer.typed-secrets
+  typed-input.the-transcript-shows-every-answer ((5 nil) (10 nil) (11 nil)) 100)
+
+(define-regression typed-input.the-transcript-shows-every-answer.supplied-secrets
+  typed-input.the-transcript-shows-every-answer ((6 nil) (12 nil)) 100)
+
+(define-regression typed-input.the-transcript-shows-every-answer.limit
+  typed-input.the-transcript-shows-every-answer ((0 nil) (1 nil) (2 nil) (3 nil)) 3)

@@ -18,6 +18,8 @@
 ;;; user type the answer to a request, which is an action for the command
 ;;; loop, or whatever ACCEPT asks for.  The pane shows the prompt, a text
 ;;; field, and a line that says what is wrong or what can be typed.
+;;; Above that, it can show what has been answered before; see the file
+;;; pane-transcript.lisp.
 ;;; Without a pane, only the pointer and the keystrokes of the command
 ;;; table can answer the command loop, and there is a pane for a while when
 ;;; ACCEPT asks for something.  See the class TYPEIN.
@@ -40,14 +42,29 @@
    ;; True if the next field gets the focus because the last one had it.
    (%keeps-focus-p :initarg :focused-p :accessor keeps-focus-p)
    (%prompt-wrap :initform (clim3:wrap) :reader prompt-wrap)
-   (%field-wrap :initform (clim3:wrap) :reader field-wrap))
+   (%field-wrap :initform (clim3:wrap) :reader field-wrap)
+   ;; The natural height of the transcript in lines, or NIL if there is none,
+   ;; and the largest number of lines that it keeps.
+   (%transcript-lines :initarg :transcript-lines :reader transcript-lines)
+   (%transcript-limit :initarg :transcript-limit :reader transcript-limit)
+   (%transcript-frame :initform (clim3:vframe 0 0 0) :reader transcript-frame)
+   ;; These are NIL until a transcript is shown.
+   (%transcript :initform nil :accessor transcript)
+   (%transcript-stream :initform nil :accessor transcript-stream)
+   (%transcript-scroller :initform nil :accessor transcript-scroller)
+   ;; When a session has left the pane.
+   (%last-use :initform 0 :accessor last-use))
   (:default-initargs :command-prompt "Command" :columns *default-columns*
-		     :focused-p nil))
+		     :focused-p nil
+		     :transcript-lines nil :transcript-limit 2000))
 
 (defmethod clim3-ext:slot-roles append ((zone clim3:interactor-pane))
   '((%session :derived) (%sessions :derived) (%keeps-focus-p :derived)
     (%prompt-wrap :derived) (%field-wrap :derived) (%status-wrap :derived)
-    (%status :derived) (%candidate-box :derived) (%candidate-zones :derived)))
+    (%status :derived) (%candidate-box :derived) (%candidate-zones :derived)
+    (%transcript-frame :derived) (%transcript :derived)
+    (%transcript-stream :derived) (%transcript-scroller :derived)
+    (%last-use :derived)))
 
 ;;; An update does not disturb the user, whose text stays in the field.
 (defmethod clim3-ext:own-children-p ((zone clim3:interactor-pane))
@@ -56,6 +73,7 @@
 (defmethod clim3-ext:take-over ((old clim3:interactor-pane) new)
   (declare (ignore new))
   (show-prompt old)
+  (show-transcript old)
   (let ((field (clim3:child (field-wrap old))))
     (unless (null field)
       (fit-field field old))))
@@ -260,20 +278,28 @@
 (defmethod initialize-instance :after ((pane clim3:interactor-pane) &key)
   (setf (clim3:child pane)
 	(column
+	 (transcript-frame pane)
 	 (clim3:vbrick *prompt-height* (prompt-wrap pane))
 	 (field-wrap pane)
 	 (clim3:vbrick *status-height* (status-wrap pane))))
+  (show-transcript pane)
   (show-session pane nil))
 
 ;;; Return a pane.  COMMAND-PROMPT is the prompt for a command, and COLUMNS
 ;;; is the natural width of the field in characters.  If FOCUSED-P is true,
-;;; the first field gets the focus, whatever it is for.
+;;; the first field gets the focus, whatever it is for.  If TRANSCRIPT-LINES is
+;;; not NIL, there is a transcript with that natural height in lines, which
+;;; keeps the last TRANSCRIPT-LIMIT lines.
 (defun clim3:interactor-pane
-    (&key (command-prompt "Command") (columns *default-columns*) focused-p)
+    (&key (command-prompt "Command") (columns *default-columns*) focused-p
+       transcript-lines (transcript-limit 2000))
   (check-type command-prompt string)
   (check-type columns (integer 1))
+  (check-type transcript-lines (or null (integer 1)))
+  (check-type transcript-limit (integer 1))
   (make-instance 'clim3:interactor-pane
-    :command-prompt command-prompt :columns columns :focused-p focused-p))
+    :command-prompt command-prompt :columns columns :focused-p focused-p
+    :transcript-lines transcript-lines :transcript-limit transcript-limit))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -367,7 +393,8 @@
 	 (ask-in-dialog (host field) field)
 	 t)
 	(t
-	 nil)))
+	 (scroll-transcript (pane (host field))
+			    (clim3:event-keystroke event)))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -489,6 +516,7 @@
   (let ((pane (shiftf (pane session) nil)))
     (unless (null pane)
       (setf (sessions pane) (remove session (sessions pane) :test #'eq))
+      (setf (last-use pane) (get-internal-real-time))
       (show-innermost-session pane))))
 
 (defun hide-typein (question)

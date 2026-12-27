@@ -106,8 +106,11 @@
 (defun typing-entry ()
   (first (clim3-framebuffer:zone-entries clim3:*port*)))
 
+(defvar *typing-pane-options* '())
+
 (defun make-typing-zone ()
-  (clim3:vbox* (clim3:interactor-pane) (clim3-gadgets:text-field)))
+  (clim3:vbox* (apply #'clim3:interactor-pane *typing-pane-options*)
+               (clim3-gadgets:text-field)))
 
 (defun other-field ()
   "The text field of the application."
@@ -1428,3 +1431,151 @@ paints in RECTANGLE, and the first one outside of it as (COLUMN ROW), or NIL."
                         (classify (list prompts-p (plusp inside)))
                         (holds (null outside) "~S paints ~S." key outside))))))))
    :command-table *prompt-table*))
+
+;;; The transcript of the pane. Each answer is a line with the prompt and the text, in which
+;;; the parts are presentations, but nothing that is secret can be read or clicked.
+
+(defun cells-text (cells)
+  (with-output-to-string (stream)
+    (loop for (first nil inside) in cells
+          do (if (characterp first)
+                 (write-char first stream)
+                 (write-string (cells-text inside) stream)))))
+
+(defun shown-answers (transcript)
+  "A list of the text of each line and of its presentations, each as (TEXT OBJECT)."
+  (loop for cells in (transcript-cells transcript)
+        collect (cons (cells-text cells)
+                      (loop for cell in cells
+                            when (eq (first cell) :presented)
+                              collect (list (cells-text (third cell)) (second cell))))))
+
+(clim3:define-command typed-writes ((amount integer))
+  (format t "~D written" amount))
+
+(defparameter *answer-table*
+  (clim3:make-command-table
+   :commands '(typed-pay typed-none typed-login typed-secrets typed-writes)))
+
+(defparameter *answers*
+  (let ((al (first *typed-persons*)) (alba (second *typed-persons*)))
+    `((integer :type "12" "12" ("12" 12))
+      (integer :supply 7 "7" ("7" 7))
+      (typed-name :type "Alba" "Alba" ("Alba" ,alba))
+      (typed-name :supply ,al "Al" ("Al" ,al))
+      ((sequence :element integer) :type "(1, 23)" "(1, 23)" ("1" 1) ("23" 23))
+      (typed-secret :type "pw" "***")
+      (typed-secret :supply "pw" "***")
+      (clim3:command :type "typed-none" "typed-none" ("typed-none" typed-none))
+      (clim3:command :type "typed-pay 5 Alba" "typed-pay 5 Alba"
+                     ("typed-pay" typed-pay) ("5" 5) ("Alba" ,alba))
+      (clim3:command :supply (typed-pay 5 ,al) "typed-pay 5 Al"
+                     ("typed-pay 5 Al" (typed-pay 5 ,al)))
+      (clim3:command :type "typed-login Alba pw" "typed-login Alba ***"
+                     ("typed-login" typed-login) ("Alba" ,alba))
+      (clim3:command :type "typed-secrets (pw, pw) 5" "typed-secrets (***, ***) 5"
+                     ("typed-secrets" typed-secrets) ("5" 5))
+      (clim3:command :supply (typed-login ,al "pw") "typed-login Al ***")))
+  "A type, a way to answer, the answer, and the text and the presentations in the line.")
+
+(defun ask-for-answer (type)
+  (if (eq type 'clim3:command)
+      (clim3:acquire-action clim3:*application*)
+      (clim3:accept type :prompt "What")))
+
+(defun give-answer (type way answer)
+  (ecase way
+    (:type
+     (clim3:focus (typing-field))
+     (clim3-framebuffer:handle-text-input (typing-entry) answer)
+     (type-keystroke (typing-entry) '(#\Return)))
+    (:supply (clim3:supply answer type))))
+
+(defproperty typed-input.the-transcript-shows-every-answer
+    ((answers (list (tuple (gen-integer-in 0 (1- (length *answers*))) (gen-boolean))
+                    :max-length 6))
+     (limit (gen-member 1 3 100)))
+    (:suite :clim3.properties.typed-input)
+  "Some requests are aborted first, which is not in the transcript."
+  (let ((*typing-pane-options* (list :transcript-lines 4 :transcript-limit limit))
+        (lines '())
+        (transcript nil)
+        (chosen (loop for (index aborted-p) in answers
+                      collect (cons aborted-p (elt *answers* index)))))
+    (call-with-typing
+     (lambda ()
+       (setf transcript (clim3-application::transcript *typing-pane*))
+       (loop for (aborted-p type nil nil text . presented) in chosen
+             do (when aborted-p
+                  (catch 'clim3:abort
+                    (ask-for-answer type)))
+                (ask-for-answer type)
+                (classify type)
+                (setf lines (last (append lines
+                                          (list (cons (format nil "~A: ~A"
+                                                              (if (eq type 'clim3:command)
+                                                                  "Command"
+                                                                  "What")
+                                                              text)
+                                                      presented)))
+                                  limit))
+                (holds (equal lines (shown-answers transcript)))))
+     (loop for (aborted-p type way answer) in chosen
+           append (let ((type type) (way way) (answer answer))
+                    (append (if aborted-p
+                                (list (lambda () (clim3:abort)))
+                                '())
+                            (list (lambda () (give-answer type way answer))))))
+     :command-table *answer-table*)))
+
+(5am:test (typed-input.commands-write-into-the-transcript :suite :clim3.properties.typed-input)
+  (let ((*typing-pane-options* '(:transcript-lines 4))
+        (output *standard-output*)
+        (transcript nil))
+    (call-with-typing
+     (lambda ()
+       (setf transcript (clim3-application::transcript *typing-pane*))
+       (dotimes (i 2)
+         (clim3:command-loop-iteration clim3:*application* clim3:*application*)
+         (5am:is (eq output *standard-output*))))
+     (loop repeat 2
+           collect (lambda () (give-answer 'clim3:command :type "typed-writes 5")))
+     :command-table *answer-table*)
+    (5am:is (equal '("Command: typed-writes 5" "5 written"
+                     "Command: typed-writes 5" "5 written")
+                   (mapcar #'first (shown-answers transcript))))))
+
+(5am:test (typed-input.a-pane-without-a-transcript-leaves-the-output-alone
+           :suite :clim3.properties.typed-input)
+  (call-with-typing
+   (lambda ()
+     (5am:is (null (clim3:interactor-stream clim3:*application*)))
+     (5am:is (string= "5 written"
+                      (with-output-to-string (*standard-output*)
+                        (clim3:command-loop-iteration clim3:*application*
+                                                      clim3:*application*)))))
+   (list (lambda () (give-answer 'clim3:command :type "typed-writes 5")))
+   :command-table *answer-table*))
+
+(5am:test (typed-input.keys-scroll-the-transcript :suite :clim3.properties.typed-input)
+  (let ((*typing-pane-options* '(:transcript-lines 4)))
+    (call-with-typing
+     (lambda ()
+       (format (clim3:interactor-stream clim3:*application*) "~{~D~%~}"
+               (loop for i below 60 collect i))
+       (clim3:accept 'integer))
+     (list (lambda ()
+             (let ((view (clim3-gadgets:viewport
+                          (clim3-application::transcript-scroller *typing-pane*))))
+               (flet ((place () (clim3-ext:scroll-position view :vertical)))
+                 (set-test-entry-size (typing-entry) 500 300)
+                 (clim3-framebuffer:update-entry (typing-entry))
+                 (let ((end (clim3-ext:scroll-limit view :vertical)))
+                   (5am:is (plusp end))
+                   (5am:is (= end (place)))
+                   (clim3:focus (typing-field))
+                   (type-keystroke (typing-entry) '(:page-up))
+                   (5am:is (< (place) end))
+                   (5am:is (string= "" (clim3-gadgets:value (typing-field))))
+                   (type-keystroke (typing-entry) '(:page-down))
+                   (5am:is (= end (place)))))))))))
