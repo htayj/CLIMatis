@@ -123,7 +123,7 @@
 	      do (let* ((index (aref indices i)) (field (aref fields index))
 			(owner (aref owners index))
 			(next (loop for j from (1+ i) below count
-				    until (and (eq owner (aref owners (aref indices j)))
+				    while (and (eq owner (aref owners (aref indices j)))
 					       (eq field (aref fields (aref indices j))))
 				    finally (return j))))
 		   (when (and gaps (not (eq field previous)))
