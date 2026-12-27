@@ -41,6 +41,26 @@
     in
     {
       devShells = forAllSystems (pkgs: {
+        # The pinned CCL has no aarch64-linux kernel. Let ASDF compile
+        # the sources with CCL, including the patched JPEG decoder.
+        ${if pkgs.stdenv.hostPlatform.system == "x86_64-linux" then "ccl" else null} =
+          let
+            ps = (withSafeDecoder pkgs.ccl).pkgs;
+            dependencies = lispDependencies ps ++ [
+              ps.closer-mop
+              ps.trivial-garbage
+              ps.trivial-gray-streams
+            ];
+            sources = pkgs.lib.unique (map (p: p.src) (pkgs.lib.closePropagation dependencies));
+          in
+          pkgs.mkShell {
+            packages = [ pkgs.ccl pkgs.fontconfig ];
+            LANG = "C.UTF-8";
+            CL_SOURCE_REGISTRY = pkgs.lib.concatMapStrings (src: "${src}//:") sources;
+            CLIM3_ICU_LIBRARY = "${pkgs.icu}/lib/libicuuc.so.${pkgs.lib.versions.major pkgs.icu.version}";
+            CLIM3_FONT_PATH = "${pkgs.freefont_ttf}/share/fonts/truetype";
+            CLIM3_TEST_CJK_FONT = "${pkgs.noto-fonts-cjk-sans}/share/fonts/opentype/noto-cjk/NotoSansCJK-VF.otf.ttc";
+          };
         default = pkgs.mkShell {
           packages = [
             ((withSafeDecoder pkgs.sbcl).withPackages lispDependencies)
