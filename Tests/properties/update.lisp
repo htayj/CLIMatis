@@ -178,6 +178,13 @@ which has no element if ARITY is :NONE and any number if it is :ANY."
     (clim3:with-output-to-zone (stream)
       (clim3:with-output-as-presentation (stream v)
         (write-string (update-word v) stream)))))
+(define-update-kind :flowing-presentation :none (v)
+  (let* ((row (clim3:paragraph "Value: " :style (update-style v)))
+         (stream (clim3:make-text-output-stream row)))
+    (clim3:with-output-as-presentation (stream v :wrap t)
+      (format stream "~A ~D ~A" (update-word v) v (update-word v)))
+    (write-string "." stream)
+    row))
 (define-update-kind :presented-block :none (v)
   (let ((stream (clim3:make-text-output-stream (clim3:transcript))))
     (clim3:with-output-to-zone (stream)
@@ -651,6 +658,8 @@ for its number and the node."
     clim3-layout::fixed-position clim3-layout::node clim3-layout::inner-node
     clim3-layout::leaf clim3-layout::2-node clim3-layout::3-node clim3-layout::tree
     clim3-text::row clim3-demo-shapes::canvas
+    ;; Only the subclass for a flowing presentation is made by the stream.
+    clim3-text::inline-line
     clim3-gadgets::part clim3-gadgets::decorated clim3-gadgets::box
     clim3-gadgets:text-control
     clim3-gadgets:choice clim3-gadgets:selection-mark clim3-gadgets:slider
