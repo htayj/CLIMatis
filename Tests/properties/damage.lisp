@@ -34,6 +34,9 @@
               thereis (and (<= left column) (< column right)
                            (<= top row) (< row bottom)))))
 
+(defvar *old-pixels-stay-p* nil
+  "True if an update can use the old pixels. Then nothing shows which ones it paints.")
+
 (defun check-damage (entry before &optional expected-damage)
   "Update the window of ENTRY, which shows BEFORE, and return what it shows then.
 EXPECTED-DAMAGE is :EVERYTHING, :NOTHING or NIL."
@@ -44,7 +47,9 @@ EXPECTED-DAMAGE is :EVERYTHING, :NOTHING or NIL."
     (when (multiple-value-bind (width height)
               (clim3-framebuffer::entry-size port entry)
             (equal (array-dimensions pixels) (list height width)))
-      (fill (sb-ext:array-storage-vector pixels) +poison+))
+      (if *old-pixels-stay-p*
+          (replace (sb-ext:array-storage-vector pixels) (sb-ext:array-storage-vector before))
+          (fill (sb-ext:array-storage-vector pixels) +poison+)))
     (let ((clim3-framebuffer::*check-pixels-p* nil))
       (clim3-framebuffer:update-entry entry))
     (let ((new (shown-pixels entry))
@@ -66,7 +71,8 @@ EXPECTED-DAMAGE is :EVERYTHING, :NOTHING or NIL."
                  (holds (= (aref new row column) (aref expected row column))
                         "damaged, at row ~D, column ~D" row column))
                 (t
-                 (holds (= (aref new row column) +poison+)
+                 (holds (= (aref new row column)
+                           (if *old-pixels-stay-p* (aref before row column) +poison+))
                         "outside, at row ~D, column ~D" row column)
                  (holds (= (aref before row column) (aref expected row column))
                         "missed, at row ~D, column ~D" row column)))))
@@ -329,6 +335,432 @@ menu can not be shown, and the second one if that was foretold."
               (5am:is-true foretold-p "~s opens a menu for ~s" kind operations))))))
     (dolist (way '((:command-menu :press) (:option-pane :press) (:option-pane :insert "a b")))
       (5am:is (member way refused :test #'equal)))))
+
+;;; Rows of trees. When a node is split or joined, its rows get another parent.
+
+;;; An application can have nodes that paint something.
+(defclass painted-leaf (clim3-layout::vleaf)
+  ((%color :initform 4 :accessor leaf-color)))
+(defclass tree-with-painted-leaves (clim3:vtree) ())
+
+(defmethod 2-3-tree:leaf-class ((tree tree-with-painted-leaves))
+  'painted-leaf)
+
+(defmethod clim3-ext:paint :before ((zone painted-leaf))
+  (clim3:paint-opaque (aref *zone-colors* (leaf-color zone))))
+
+(defmethod clim3-ext:appearance ((zone painted-leaf))
+  (leaf-color zone))
+
+(define-generator gen-row-operation () #'consp
+  (frequency (5 (tuple :insert (gen-boolean) (gen-natural) (gen-integer-in 0 5) (gen-integer-in 1 7)))
+             (3 (tuple :delete (gen-boolean) (gen-natural)))
+             ;; A row goes from one tree to the other.
+             (2 (tuple :give (gen-boolean) (gen-natural) (gen-natural)))
+             (2 (tuple :color (gen-boolean) (gen-natural) (gen-integer-in 0 5)))
+             (2 (tuple :leaf (gen-boolean) (gen-natural) (gen-integer-in 0 5)))
+             (3 (tuple :scroll (gen-boolean) (gen-integer-in -60 5)))
+             (1 (tuple :depth (gen-boolean) (gen-integer-in -2 2)))))
+
+(defun tree-row (color size)
+  "Some rows can be looked through."
+  (clim3:brick (+ 14 size) size
+               (if (evenp size)
+                   (clim3:opaque (aref *zone-colors* color))
+                   (clim3:translucent (aref *zone-colors* color) 1/2))))
+
+(defun apply-row-operation (trees operation)
+  (destructuring-bind (kind first-p &optional a b c) operation
+    (let* ((tree (if first-p (first trees) (second trees)))
+           (other (if first-p (second trees) (first trees)))
+           (count (clim3:zone-count tree)))
+      (flet ((take (position)
+               (prog1 (clim3:find-zone tree position)
+                 (clim3:delete-zone tree position))))
+        (ecase kind
+          (:insert (clim3:insert-zone tree (tree-row b c) (mod a (1+ count))))
+          (:delete (when (plusp count) (take (mod a count))))
+          (:give (when (plusp count)
+                   (clim3:insert-zone other (take (mod a count))
+                                      (mod b (1+ (clim3:zone-count other))))))
+          (:color (when (plusp count)
+                    (setf (clim3:children (clim3:find-zone tree (mod a count)))
+                          (clim3:opaque (aref *zone-colors* b)))))
+          (:leaf (when (plusp count)
+                   (let ((leaf (clim3-ext:parent (clim3:find-zone tree (mod a count)))))
+                     (when (typep leaf 'painted-leaf)
+                       (setf (leaf-color leaf) b)
+                       (clim3-ext:note-changed leaf)))))
+          (:scroll (if (typep tree 'clim3:vtree)
+                       (setf (clim3:vpos tree) a)
+                       (setf (clim3:hpos tree) a)))
+          (:depth (setf (clim3:depth tree) a)))))))
+
+(defproperty damage.rows-of-trees-that-split
+    ((class (gen-member 'clim3:vtree 'clim3:htree 'tree-with-painted-leaves))
+     (counts (tuple (gen-integer-in 0 30) (gen-integer-in 0 30)))
+     (updates (list (list (gen-row-operation) :min-length 1 :max-length 4)
+                    :min-length 1 :max-length 12))
+     (scale (gen-member 1 2 3/2 1/2 1/3)))
+    (:suite :clim3.properties.damage)
+  (let ((trees (loop for count in counts
+                     collect (let ((tree (make-instance class)))
+                               (dotimes (i count tree)
+                                 (clim3:insert-zone tree (tree-row (mod i 6) (1+ (mod i 5))) i)))))
+        (between (clim3:brick 9 40 (clim3:opaque clim3:+white+))))
+    (setf (clim3:hpos (second trees)) 8
+          (clim3:vpos (second trees)) 3
+          (clim3:depth (second trees)) 1
+          (clim3:depth between) 1/2
+          (clim3:hpos between) 5)
+    (call-with-damage-window
+     (clim3:wrap (clim3:bboard (list* between trees))) 40 40 scale
+     (lambda (entry)
+       (let ((shown (check-damage entry (copy-pixels entry))))
+         (dolist (operations updates)
+           (dolist (operation operations)
+             (apply-row-operation trees operation))
+           (setf shown (check-damage entry shown))))))))
+
+;;; What is scrolled, together with other changes in the same update, and with zones around
+;;; it that stay where they are.
+
+(defclass depends-on-its-place (clim3:brick) ()
+  (:documentation "A class of an application that says nothing about its look."))
+
+(defmethod clim3-ext:paint :before ((zone depends-on-its-place))
+  (clim3:paint-opaque (aref *zone-colors* (mod (floor (+ clim3-port::*zone-hpos*
+                                                         clim3-port::*zone-vpos*))
+                                               6))))
+
+;;; Whether a class looks the same at every place, and also when it is cut, found out by its
+;;; pixels. All classes of the library do. A class that is painted must be among them.
+
+(defclass depends-on-its-cut (clim3:brick) ())
+
+(defmethod clim3-ext:paint :before ((zone depends-on-its-cut))
+  (clim3:paint-opaque (aref *zone-colors* (if (< (- clim3-port::*hend* clim3-port::*hstart*)
+                                                 (* clim3-ext:*scale* (clim3:width zone)))
+                                              1
+                                              3))))
+
+(defun library-painters ()
+  "The classes of the library that have a method on PAINT."
+  (remove-duplicates
+   (loop for method in (sb-mop:generic-function-methods #'clim3-ext:paint)
+         for class = (first (sb-mop:method-specializers method))
+         for package = (package-name (symbol-package (class-name class)))
+         when (and (uiop:string-prefix-p "CLIM3" package)
+                   (not (uiop:string-prefix-p "CLIM3-DEMO" package))
+                   (not (eq (symbol-package (class-name class)) (find-package '#:clim3-properties))))
+           collect class)))
+
+(defun painters-in (zone)
+  "The classes whose methods paint ZONE and what is in it."
+  (let ((painters (library-painters)))
+    (remove-duplicates
+     (loop for inner in (zones-in 'clim3:zone zone)
+           append (intersection painters
+                                (sb-mop:class-precedence-list (class-of inner)))))))
+
+(defun pixels-at (zone scale hpos vpos width height)
+  "What a window shows when ZONE is at that place in a view of that size."
+  (let ((board (clim3:bboard* zone)))
+    (setf (clim3:hpos zone) hpos
+          (clim3:vpos zone) vpos)
+    (unwind-protect
+         (call-with-damage-window
+          (clim3:wrap (clim3:bboard* (clim3:brick width height board))) (* 120 scale) (* 120 scale) scale
+          (lambda (entry)
+            (clim3-framebuffer:update-entry entry)
+            (copy-pixels entry)))
+      (setf (clim3:children board) '()))))
+
+(defun pixels-moved-p (from to scale dh dv area)
+  "True if TO shows AREA of FROM, moved by DH, DV. All numbers are units."
+  (destructuring-bind (left top right bottom) (mapcar (lambda (place) (* scale place)) area)
+    (loop for row from top below bottom
+          always (loop for column from left below right
+                       always (= (aref from row column)
+                                 (aref to (+ row (* scale dv)) (+ column (* scale dh))))))))
+
+(defun place-dependence (zone scale)
+  "A list of :PLACE if ZONE looks different at another place, and of :CUT if a part of it does
+when the rest is not in view."
+  (let ((pixels (pixels-at zone scale 0 0 120 120)))
+    (append (unless (pixels-moved-p pixels (pixels-at zone scale 14 20 120 120) scale 14 20
+                                    '(0 0 90 90))
+              '(:place))
+            (unless (pixels-moved-p pixels (pixels-at zone scale -6 -4 30 24) scale -6 -4
+                                    '(6 4 36 28))
+              '(:cut)))))
+
+(defparameter *kinds-of-the-library*
+  (append (loop for kind in *update-kinds*
+                append (loop for variant below 6
+                             collect (list (update-kind-name kind) variant)))
+          '((:submenu-mark 0) (:return-mark 0) (:return-mark 1) (:strips 0)))
+  "The kinds of the generator, and what it does not have.")
+
+(defun build-zone-of-the-library (name variant)
+  (case name
+    (:submenu-mark
+     (clim3:brick 20 20 (make-instance 'clim3-gadgets::submenu-mark
+                                       :gadget (clim3-gadgets:button
+                                                (clim3-gadgets:text "Button")
+                                                (constantly nil)))))
+    (:return-mark
+     (let ((buttons (loop repeat 2
+                          collect (clim3-gadgets:button (clim3-gadgets:text "Button")
+                                                        (constantly nil)))))
+       (clim3:brick 30 20 (make-instance 'clim3-application::return-mark
+                                         :gadget (elt buttons variant) :buttons buttons))))
+    ;; More is out of view below, so the lower strip has a triangle.
+    (:strips
+     (clim3:brick 40 70 (clim3-gadgets::overflow-scroll
+                         (clim3:brick 40 200 (clim3:opaque clim3:+red+)))))
+    (t
+     (let ((kind (find name *update-kinds* :key #'update-kind-name)))
+       (build-update (list* name variant nil
+                            (if (eq (update-kind-arity kind) :none)
+                                '()
+                                '((:text 1 nil)))))))))
+
+(defun zones-of-the-library ()
+  (loop for (name variant) in *kinds-of-the-library*
+        collect (build-zone-of-the-library name variant)))
+
+(5am:def-test damage.the-library-looks-the-same-anywhere (:suite :clim3.properties.damage)
+  (let ((size (clim3-sprawl:sprawl 40 40 40))
+        (clim3:*port* (make-instance 'test-port))
+        (seen '())
+        (*update-told* '()))
+    (flet ((control (class)
+             (clim3:wrap (make-instance class :hsprawl size :vsprawl size))))
+      (5am:is (equal '(:place :cut) (place-dependence (control 'depends-on-its-place) 1)))
+      (5am:is (equal '(:cut) (place-dependence (control 'depends-on-its-cut) 1))))
+    (handler-bind ((clim3:missing-key #'muffle-warning))
+      (dolist (content (zones-of-the-library))
+        (let ((zone (clim3:wrap content)))
+          (dolist (scale '(1 2 3/2 1/2))
+            (let ((dependence (place-dependence zone scale)))
+              (5am:is (null dependence) "~s at scale ~a: ~s" content scale dependence)))
+          (setf seen (union seen (painters-in zone))))))
+    (5am:is (null (set-difference (library-painters) seen)))))
+
+;;; The same for the inks. A pattern belongs to the zone that is painted with it, so it moves
+;;; together with the zone, also if the distance is not a multiple of its period.
+
+(defparameter *moves-of-patterns* '((14 20) (16 32) (30 30))
+  "The periods of the patterns are 3, 5 and 7. The second move is a multiple of none, and it
+is the one that has an entire number of pixels at the scale 5/4.")
+
+(defun whole-pixels-p (scale &rest distances)
+  (every (lambda (distance) (integerp (* scale distance))) distances))
+
+(defun moved-alike-p (zone scale hpos vpos dh dv)
+  "True if ZONE at HPOS, VPOS looks the same after a move by DH, DV."
+  (pixels-moved-p (pixels-at zone scale hpos vpos 120 120)
+                  (pixels-at zone scale (+ hpos dh) (+ vpos dv) 120 120)
+                  scale dh dv '(0 0 80 80)))
+
+(defun figures-with-line-styles ()
+  (loop for (thickness dashes phase cap joint) in '((1 (3 2) 0 :butt :miter)
+                                                    (1 (7 3 1 3) 5/2 :butt :bevel)
+                                                    (3 (5 4) 1 :round :round)
+                                                    (5/2 () 0 :square :miter))
+        for style = (clim3:line-style :thickness thickness :dashes dashes :dash-phase phase
+                                      :cap cap :joint joint)
+        append (list (clim3:line 2 3 40 27 :line-style style)
+                     (clim3:line 3 5 40 5 :line-style style)
+                     (clim3:circle 20 20 15 :line-style style)
+                     (clim3:rectangle 3 3 35 28 :line-style style))))
+
+(defun zones-with-an-ink ()
+  "One zone for each class of the library that has an ink, and figures."
+  (let ((classes '())
+        (result (figures-with-line-styles)))
+    (dolist (content (zones-of-the-library) result)
+      (let ((new (find-if (lambda (zone)
+                            (and (any-ink-p zone) (not (member (class-of zone) classes))))
+                          (zones-in 'clim3:zone content))))
+        (when new
+          (push (class-of new) classes)
+          (push content result))))))
+
+(5am:def-test damage.patterns-move-with-their-zones (:suite :clim3.properties.damage)
+  (let ((clim3:*port* (make-instance 'test-port))
+        (*update-told* '())
+        (scales '(1 2 3/2 1/2 5/4)))
+    (dolist (scale scales)
+      (5am:is-true (some (lambda (move) (apply #'whole-pixels-p scale move))
+                         *moves-of-patterns*)))
+    (handler-bind ((clim3:missing-key #'muffle-warning))
+      (dolist (content (zones-with-an-ink))
+        (let ((zone (clim3:wrap content)))
+          (loop for ink across *damage-inks*
+                do (dolist (inner (zones-in 'clim3:zone content))
+                     (when (any-ink-p inner)
+                       (setf (clim3:ink inner) ink)))
+                   (dolist (scale scales)
+                     ;; From the second place, no edge is at the edge of a pixel for 3/2.
+                     (loop for (hpos vpos) in '((0 0) (1 1))
+                           do (loop for (dh dv) in *moves-of-patterns*
+                                    do (when (whole-pixels-p scale dh dv)
+                                         (5am:is-true
+                                          (moved-alike-p zone scale hpos vpos dh dv)
+                                          "~s with ~s at scale ~a from ~a, ~a by ~a, ~a"
+                                          content ink scale hpos vpos dh dv)))))))))
+    ;; Without this, the patterns could be too small to be seen.
+    (let* ((opaque (clim3:opaque clim3:+white+))
+           (zone (clim3:wrap (clim3:brick 40 40 opaque))))
+      (setf (clim3:ink opaque) (aref *damage-inks* 4))
+      (let ((pixels (pixels-at zone 1 0 0 120 120)))
+        (5am:is-false (pixels-moved-p pixels pixels 1 1 0 '(0 0 30 30))))
+      ;; Half a pixel is no move: neither rounding shows the same.
+      (5am:is-false (whole-pixels-p 3/2 1 0))
+      (let ((from (pixels-at zone 3/2 0 0 120 120))
+            (to (pixels-at zone 3/2 1 0 120 120)))
+        (dolist (distance '(1 2))
+          (5am:is-false (pixels-moved-p from to 3/2 (/ distance 3/2) 0 '(0 0 30 30))))))))
+
+(defparameter *scrolled-kinds*
+  '(:text :measured-text :image :masked :figure :paragraph :button :text-field :scroller
+    :place :framed :plain))
+
+(defun scrolled-row (kind variant)
+  (case kind
+    (:place (make-instance 'depends-on-its-place
+                           :hsprawl (clim3-sprawl:sprawl 20 20 20)
+                           :vsprawl (clim3-sprawl:sprawl 7 7 7)))
+    (:framed (clim3-gadgets::framed (clim3:brick 25 (* 3 variant))
+                                    :thickness (if (evenp variant) 1 9)
+                                    :background (aref *zone-colors* variant)))
+    (:plain (clim3:brick (+ 9 (* 5 variant)) (1+ variant)
+                         (clim3:opaque (aref *zone-colors* variant))))
+    (t (build-update (list kind variant nil)))))
+
+(define-generator gen-scrolled-row () #'consp
+  (tuple (apply #'gen-member *scrolled-kinds*) (gen-integer-in 0 5)))
+
+(define-generator gen-scrolled-operation () #'consp
+  (frequency (8 (tuple :scroll (gen-boolean) (gen-integer-in -12 12) (gen-integer-in -40 40)))
+             (2 (tuple :insert (gen-boolean) (gen-natural) (gen-scrolled-row)))
+             (2 (tuple :delete (gen-boolean) (gen-natural)))
+             (2 (tuple :color (gen-boolean) (gen-natural) (gen-integer-in 0 5)))
+             ;; Two zones in the scroller that overlap change their order.
+             (2 (tuple :swap (gen-boolean)))
+             (1 (tuple :around (gen-integer-in 0 4) (gen-integer-in 0 60)))
+             (1 (tuple :point (gen-integer-in 0 90) (gen-integer-in 0 60)))))
+
+(defstruct (scrolled (:copier nil)) scroller rows pair)
+
+(defun make-view-of-rows (container)
+  "A view of CONTAINER. In front of the rows are two zones that overlap."
+  (let ((pair (loop for color in '(1 3) for i from 0
+                    collect (let* ((ink (aref *zone-colors* color))
+                                   (zone (clim3:wrap (clim3:brick 14 12 (clim3:opaque ink)))))
+                              (setf (clim3:hpos zone) (+ 6 (* 5 i))
+                                    (clim3:vpos zone) (+ 4 (* 6 i))
+                                    (clim3:depth zone) (- -1 i))
+                              zone))))
+    (make-scrolled :scroller (clim3:scroll (clim3:pile* (clim3:bboard pair) container))
+                   :rows container :pair pair)))
+
+(defun make-scrolled-view (rows vtree-p)
+  (let ((rows (loop for (kind variant) in rows
+                    collect (clim3:left (scrolled-row kind variant)))))
+    (make-view-of-rows (if vtree-p
+                           (let ((tree (clim3:vtree)))
+                             (loop for row in rows for i from 0
+                                   do (clim3:insert-zone tree row i))
+                             tree)
+                           (clim3:vbox rows)))))
+
+(defun apply-scrolled-operation (views around entry operation)
+  (destructuring-bind (kind &optional a b c) operation
+    (let* ((view (if a (first views) (second views)))
+           (scroller (scrolled-scroller view))
+           (rows (scrolled-rows view))
+           (tree-p (typep rows 'clim3:vtree))
+           (count (if tree-p (clim3:zone-count rows) (length (clim3:children rows)))))
+      (ecase kind
+        (:scroll (clim3:scroll-by scroller b c))
+        (:insert (let ((row (clim3:left (apply #'scrolled-row c)))
+                       (position (mod b (1+ count))))
+                   (if tree-p
+                       (clim3:insert-zone rows row position)
+                       (let ((children (clim3:children rows)))
+                         (setf (clim3:children rows)
+                               (append (subseq children 0 position) (list row)
+                                       (nthcdr position children)))))))
+        (:delete (when (plusp count)
+                   (let ((position (mod b count)))
+                     (if tree-p
+                         (clim3:delete-zone rows position)
+                         (setf (clim3:children rows)
+                               (remove (elt (clim3:children rows) position)
+                                       (clim3:children rows)))))))
+        (:color (let ((zones (remove-if-not #'any-ink-p (zones-in 'clim3:monochrome rows))))
+                  (when zones
+                    (setf (clim3:color (elt zones (mod b (length zones))))
+                          (aref *zone-colors* c)))))
+        (:swap (destructuring-bind (first second) (scrolled-pair view)
+                 (rotatef (clim3:depth first) (clim3:depth second))))
+        (:around (let ((zone (elt around (mod a (length around)))))
+                   (setf (clim3:hpos zone) b)))
+        (:point (clim3-framebuffer:handle-pointer-position entry a b))))))
+
+(defun zones-around-views ()
+  "Zones above the views, between their halves, and behind them."
+  (let ((pattern (clim3:opaque clim3:+white+))
+        (opacities (make-array '(12 12) :element-type 'double-float :initial-element 0.4d0)))
+    (setf (clim3:ink pattern) (aref *damage-inks* 4))
+    (loop for (zone width height hpos vpos depth)
+            in (list (list (clim3:opaque clim3:+black+) 9 30 30 10 -5)
+                     (list (clim3:translucent clim3:+red+ 1/2) 30 6 20 25 -4)
+                     (list (clim3:masked clim3:+blue+ opacities) 12 12 50 20 -3)
+                     (list (clim3:opaque (aref *zone-colors* 5)) 45 30 0 0 5)
+                     (list (clim3:opaque (aref *zone-colors* 4)) 60 50 10 15 6)
+                     (list pattern 90 60 0 0 9))
+          collect (let ((brick (clim3:brick width height zone)))
+                    (setf (clim3:hpos brick) hpos
+                          (clim3:vpos brick) vpos
+                          (clim3:depth brick) depth)
+                    brick))))
+
+(defparameter *scrolled-scales* '(1 1 1 2 3/2 5/4 121/120 6/25 1/3))
+
+(defun scroll-and-check (rows tree-p updates scale)
+  "Return what a port did for the updates."
+  (let* ((views (loop for list in rows collect (make-scrolled-view list tree-p)))
+         (around (zones-around-views))
+         (*update-told* '())
+         (halves (loop for view in views
+                       collect (clim3:brick 45 60 (scrolled-scroller view))))
+         (root (clim3:wrap (clim3:pile* (clim3:hbox halves) (clim3:bboard around)))))
+    (handler-bind ((clim3:missing-key #'muffle-warning))
+      (call-with-damage-window
+       root 90 60 scale
+       (lambda (entry)
+         (clim3-port:call-counting-work
+          (lambda ()
+            (let ((shown (check-damage entry (copy-pixels entry))))
+              (dolist (operations updates)
+                (dolist (operation operations)
+                  (apply-scrolled-operation views around entry operation))
+                (setf shown (check-damage entry shown)))))
+          (clim3-framebuffer:port entry)))))))
+
+(defproperty damage.scrolled-contents
+    ((rows (tuple (list (gen-scrolled-row) :min-length 3 :max-length 14)
+                  (list (gen-scrolled-row) :min-length 3 :max-length 14)))
+     (tree-p (gen-boolean))
+     (updates (list (list (gen-scrolled-operation) :min-length 1 :max-length 4)
+                    :min-length 1 :max-length 8))
+     (scale (apply #'gen-member *scrolled-scales*)))
+    (:suite :clim3.properties.damage :max-size 30)
+  (scroll-and-check rows tree-p updates scale))
 
 ;;; Text that is edited, selected and composed
 
@@ -773,6 +1205,105 @@ menu can not be shown, and the second one if that was foretold."
                         (clim3:color marker) (aref *zone-colors* (mod number 6)))
                   (setf shown (check-damage entry shown))))))))
 
+;;; Classes that paint something, to be combined with a class of the library that says
+;;; what it looks like and whether it hides what is behind it. Such a zone is painted
+;;; whenever something else is different.
+
+(defun paint-badge (zone)
+  (clim3:with-area (0 0 5 (clim3:height zone))
+    (clim3:paint-opaque (aref *zone-colors* *fickle-color*))))
+
+(defclass badge-mixin () ())
+
+(defmethod clim3-ext:paint ((zone badge-mixin))
+  (when (next-method-p)
+    (call-next-method))
+  (paint-badge zone))
+
+(defclass badge-before-mixin () ())
+
+(defmethod clim3-ext:paint :before ((zone badge-before-mixin))
+  (paint-badge zone))
+
+(defclass badge-after-mixin () ())
+
+(defmethod clim3-ext:paint :after ((zone badge-after-mixin))
+  (paint-badge zone))
+
+(defclass badge-instead-mixin () ())
+
+(defmethod clim3-ext:paint :around ((zone badge-instead-mixin))
+  (paint-badge zone))
+
+(defparameter *badge-mixins*
+  '(badge-mixin badge-before-mixin badge-after-mixin badge-instead-mixin))
+
+(defun class-with-badge (mixin base badge-first-p)
+  (let ((superclasses (if badge-first-p (list mixin base) (list base mixin))))
+    (sb-mop:ensure-class (intern (format nil "~{~a-AND-~a~}" superclasses)
+                                 '#:clim3-properties)
+                         :direct-superclasses superclasses)))
+
+(defproperty damage.mixins-that-paint-are-noticed
+    ((mixin (apply #'gen-member *badge-mixins*))
+     (base (gen-member 'clim3:opaque 'clim3:translucent)) (badge-first-p (gen-boolean))
+     (colors (list (gen-integer-in 0 5) :min-length 1 :max-length 5)))
+    (:suite :clim3.properties.damage)
+  (let* ((*fickle-color* 0)
+         (behind (clim3:opaque (aref *zone-colors* 0)))
+         (zone (make-instance (class-with-badge mixin base badge-first-p)
+                              :color (aref *zone-colors* 1)))
+         (marker (clim3:opaque (aref *zone-colors* 0)))
+         (root (clim3:hbox* (clim3:brick 20 15 (clim3:pile* zone behind))
+                            (clim3:brick 5 15 marker))))
+    (setf (clim3:depth behind) 1)
+    (call-with-damage-window
+     root 25 15 1
+     (lambda (entry)
+       (loop for color in (cons 0 colors)
+             for number from 1
+             do (setf *fickle-color* color
+                      (clim3:color marker) (aref *zone-colors* (mod number 6)))
+                (clim3-framebuffer:update-entry entry)
+                (holds (null (first-difference
+                              (shown-pixels entry)
+                              (let ((clim3-framebuffer:*hidden-zones-painted-p* t))
+                                (complete-repaint entry))))))))))
+
+;;; The example of the specification: the combined class answers for all that it paints.
+
+(defclass counting-badge-mixin ()
+  ((%count :initform 0 :accessor badge-count)))
+
+(defmethod clim3-ext:paint :after ((zone counting-badge-mixin))
+  (clim3:with-area (0 0 5 (clim3:height zone))
+    (clim3:paint-opaque (aref *zone-colors* (badge-count zone)))))
+
+(defclass badged-opaque (clim3:opaque counting-badge-mixin) ())
+
+(defmethod clim3-ext:appearance ((zone badged-opaque))
+  (list (badge-count zone) (call-next-method)))
+
+(defmethod clim3-ext:covers-p ((zone badged-opaque))
+  (call-next-method))
+
+(defproperty damage.combined-classes-can-answer
+    ((counts (list (gen-integer-in 0 5) :min-length 1 :max-length 5)))
+    (:suite :clim3.properties.damage)
+  (let* ((zone (make-instance 'badged-opaque :color clim3:+red+))
+         (root (clim3:wrap zone)))
+    (holds (eq :known (clim3-paint:zone-kind zone)))
+    (holds (eq :asked (clim3-framebuffer::zone-way zone)))
+    ;; Nothing else is different.
+    (call-with-damage-window
+     root 20 15 1
+     (lambda (entry)
+       (let ((shown (check-damage entry (copy-pixels entry))))
+         (dolist (count counts)
+           (setf (badge-count zone) count)
+           (setf shown (check-damage entry shown))
+           (holds (null (first-difference (shown-pixels entry) (complete-repaint entry))))))))))
+
 ;;; The library says what its zones look like, so that not too much is painted.
 (defparameter *classes-with-unknown-looks*
   '(clim3:masked clim3-demo-shapes::lamp clim3-demo-shapes::waves
@@ -785,8 +1316,7 @@ menu can not be shown, and the second one if that was foretold."
          (class (find-class (nth (mod index (length names)) names))))
     (unless (sb-mop:class-finalized-p class)
       (sb-mop:finalize-inheritance class))
-    (holds (eq (eq :unknown (clim3-paint:compute-kind
-                             class (sb-mop:class-precedence-list class)))
+    (holds (eq (eq :unknown (clim3-paint:compute-kind class))
                (and (member (class-name class) *classes-with-unknown-looks*) t))
            "~S" class)))
 

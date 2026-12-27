@@ -373,6 +373,9 @@
 		    (max start (row-start rows row))
 		    (min end (row-end rows row)))))
 
+(defmethod clim3-ext:looks-the-same-anywhere-p ((zone edit-line))
+  :clipped)
+
 (defmethod clim3-ext:paint ((zone edit-line))
   (let* ((control (control zone))
 	 (look (line-look control zone))

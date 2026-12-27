@@ -15,7 +15,8 @@
 		#:counters-zones-examined
 		#:counters-zones-painted #:counters-masks-painted
 		#:counters-pixels-filled
-		#:counters-areas-painted-again)
+		#:counters-areas-painted-again
+		#:counters-pixels-moved #:counters-moves-rejected)
   (:import-from #:clim3-zone
 		#:mark #:unmark #:marked-p #:changed-p
 		#:+layout-needed+ #:+look-changed+ #:+new-zone+ #:+listed+
@@ -46,6 +47,7 @@
    #:area-size
    #:*complete-repaints-p*
    #:*hidden-zones-painted-p*
+   #:*pixels-moved-p*
    #:find-zone-entry
    #:update-entry
    #:update-entries

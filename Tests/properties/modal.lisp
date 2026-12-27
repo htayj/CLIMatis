@@ -246,6 +246,24 @@
       (= (aref (clim3-framebuffer:pixel-array entry) vpos hpos)
          (opaque-color-pixel (clim3-gadgets:outline-color clim3-gadgets:*theme*))))))
 
+(defproperty modal.frames-can-be-noted ((index (gen-integer-in 0 1)) (count (gen-integer-in 1 3)))
+    (:suite :clim3.properties.modal)
+  (let* ((clim3:*port* (make-instance 'test-port))
+         (buttons (loop repeat 2
+                        collect (clim3-gadgets:button (clim3-gadgets:text "Button")
+                                                      (constantly nil))))
+         (mark (make-instance 'clim3-application::return-mark
+                              :gadget (elt buttons index) :buttons buttons)))
+    (call-with-damage-window
+     (clim3:wrap mark) 30 20 1
+     (lambda (entry)
+       (clim3-framebuffer:update-entry entry)
+       (let ((shown (copy-pixels entry)))
+         (dotimes (i count)
+           (clim3-ext:note-changed mark)
+           (clim3-framebuffer:update-entry entry)
+           (holds (null (first-difference shown (shown-pixels entry))))))))))
+
 (defproperty modal.return-presses-the-framed-button
     ((count (gen-integer-in 1 4))
      (tabs (list (gen-boolean) :max-length 6)))

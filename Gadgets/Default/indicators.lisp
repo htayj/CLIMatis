@@ -41,6 +41,9 @@
 (defmethod clim3-ext:appearance ((zone check-mark))
   (list (outline-color) (mark-color) (call-next-method)))
 
+(defmethod clim3-ext:looks-the-same-anywhere-p ((zone check-mark))
+  t)
+
 (defmethod clim3-ext:paint ((zone check-mark))
   (clim3:paint-opaque *mark-background*)
   (clim3-gadgets::paint-band 1 (outline-color) *mark-size* *mark-size*)
@@ -51,6 +54,9 @@
 
 (defmethod clim3-ext:appearance ((zone radio-mark))
   (list (outline-color) (mark-color) (call-next-method)))
+
+(defmethod clim3-ext:looks-the-same-anywhere-p ((zone radio-mark))
+  t)
 
 (defmethod clim3-ext:paint ((zone radio-mark))
   (clim3:fill-path *disk-path* (outline-color))

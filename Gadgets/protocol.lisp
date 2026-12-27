@@ -139,6 +139,14 @@
       (list (background-color *theme*) (disabled-opacity *theme*))
       nil))
 
+(defmethod clim3-ext:looks-the-same-anywhere-p ((zone cover))
+  :clipped)
+
+(defmethod clim3-paint:even-part ((zone cover))
+  (if (clim3-color:even-ink-p (background-color *theme*))
+      (clim3-paint:entire-part zone)
+      nil))
+
 (defmethod clim3-ext:paint ((zone cover))
   (when (dimmed-p (gadget zone))
     (clim3:paint-translucent (background-color *theme*)
@@ -166,6 +174,14 @@
 
 (defmethod clim3-ext:appearance ((zone backdrop))
   (list (selection-color *theme*) (backdrop-opacity (gadget zone))))
+
+(defmethod clim3-ext:looks-the-same-anywhere-p ((zone backdrop))
+  :clipped)
+
+(defmethod clim3-paint:even-part ((zone backdrop))
+  (if (clim3-color:even-ink-p (selection-color *theme*))
+      (clim3-paint:entire-part zone)
+      nil))
 
 (defmethod clim3-ext:paint ((zone backdrop))
   (let ((opacity (backdrop-opacity (gadget zone))))
@@ -200,10 +216,38 @@
 (defmethod clim3-ext:appearance ((zone focus-mark))
   (list (marked-p (gadget zone)) (outline-color *theme*)))
 
+(defmethod clim3-ext:looks-the-same-anywhere-p ((zone focus-mark))
+  :clipped)
+
+(defmethod clim3-paint:even-part ((zone focus-mark))
+  (part-inside-band (if (marked-p (gadget zone)) 1 0) (outline-color *theme*) zone))
+
 (defmethod clim3-ext:paint ((zone focus-mark))
   (when (marked-p (gadget zone))
     (paint-band 1 (outline-color *theme*)
 		(clim3:width zone) (clim3:height zone))))
+
+;;; Return true if a band can be thinner than a pixel although nothing has been
+;;; made smaller.  Then it gets pixels that depend on its edges and on how it is
+;;; clipped.
+(defun thin-band-p (thickness)
+  (< 0 thickness 1))
+
+;;; Return the part of ZONE where a band with THICKNESS and COLOR paints
+;;; nothing, or all of it if the band fills it evenly.
+(defun part-inside-band (thickness color zone)
+  (let ((width (clim3:width zone))
+	(height (clim3:height zone)))
+    (cond ((zerop thickness)
+	   (clim3-paint:entire-part zone))
+	  ((thin-band-p thickness)
+	   nil)
+	  ((< (* 2 thickness) (min width height))
+	   (list thickness thickness (- width thickness) (- height thickness)))
+	  ((clim3-color:even-ink-p color)
+	   (clim3-paint:entire-part zone))
+	  (t
+	   nil))))
 
 ;;; Paint the edges of an area with the size WIDTH, HEIGHT.
 (defun paint-band (thickness color width height)

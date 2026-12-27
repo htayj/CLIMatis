@@ -18,25 +18,16 @@
 ;;;   :NONE      There is none.
 
 (defun compute-way (class precedence-list)
-  (multiple-value-bind (paint-position paint-certain-p)
-      (clim3-paint:most-specific-method-position
-       #'clim3-ext:paint class precedence-list
-       clim3-paint:*transparent-classes*)
-    (multiple-value-bind (covers-position covers-certain-p)
-	(clim3-paint:most-specific-method-position
-	 #'clim3-ext:covers-p class precedence-list '(t))
-      (cond ((and paint-certain-p covers-certain-p
-		  (not (null paint-position))
-		  (not (null covers-position))
-		  (<= covers-position paint-position))
-	     :asked)
-	    ((not (member (find-class 'clim3-ext:compound-mixin)
-			  precedence-list))
-	     :none)
-	    ((and paint-certain-p (null paint-position))
-	     :children)
-	    (t
-	     :own)))))
+  (let ((only-children-p (clim3-paint:paints-only-children-p class)))
+    (cond ((and (not only-children-p)
+		(clim3-paint:answers-for-paint-p #'clim3-ext:covers-p class))
+	   :asked)
+	  ((not (member (find-class 'clim3-ext:compound-mixin) precedence-list))
+	   :none)
+	  (only-children-p
+	   :children)
+	  (t
+	   :own))))
 
 ;;; Like *KINDS*, for ways.
 (defvar *ways* (make-hash-table :test #'eq :synchronized t))

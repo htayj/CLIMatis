@@ -145,8 +145,14 @@
 (defmethod clim3-ext:appearance ((zone hbar))
   (clim3-gadgets:foreground-color clim3-gadgets:*theme*))
 
+(defmethod clim3-ext:looks-the-same-anywhere-p ((zone vbar))
+  :clipped)
+
 (defmethod clim3-ext:paint ((zone vbar))
   (paint-bar zone (clim3-gadgets:foreground-color clim3-gadgets:*theme*) t t))
+
+(defmethod clim3-ext:looks-the-same-anywhere-p ((zone hbar))
+  :clipped)
 
 (defmethod clim3-ext:paint ((zone hbar))
   (paint-bar zone (clim3-gadgets:foreground-color clim3-gadgets:*theme*) t nil))
@@ -170,8 +176,14 @@
 (defmethod clim3-ext:paint :before ((zone ditch))
   (clim3:paint-opaque (clim3-gadgets:background-color clim3-gadgets:*theme*)))
 
+(defmethod clim3-ext:looks-the-same-anywhere-p ((zone vditch))
+  :clipped)
+
 (defmethod clim3-ext:paint ((zone vditch))
   (paint-bar zone (clim3-gadgets:background-color clim3-gadgets:*theme*) nil t))
+
+(defmethod clim3-ext:looks-the-same-anywhere-p ((zone hditch))
+  :clipped)
 
 (defmethod clim3-ext:paint ((zone hditch))
   (paint-bar zone (clim3-gadgets:background-color clim3-gadgets:*theme*) nil nil))

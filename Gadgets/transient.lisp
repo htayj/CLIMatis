@@ -92,6 +92,9 @@
 (defun paint-triangle (points color)
   (clim3:fill-path (clim3:polygon-path points) color))
 
+(defmethod clim3-ext:looks-the-same-anywhere-p ((zone strip))
+  t)
+
 (defmethod clim3-ext:paint ((zone strip))
   (when (more-to-see-p zone)
     (let ((middle (floor (clim3:width zone) 2))

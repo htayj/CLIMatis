@@ -82,6 +82,7 @@
    (:file "displays")
    (:file "update")
    (:file "damage")
+   (:file "moves")
    (:file "covers")
    (:file "runs")
    (:file "measuring")

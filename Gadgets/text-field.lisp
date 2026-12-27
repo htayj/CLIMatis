@@ -27,6 +27,15 @@
 (defmethod clim3-ext:covers-p ((zone text-background))
   (clim3-color:solid-ink-p (background-of-text (gadget zone))))
 
+(defmethod clim3-ext:looks-the-same-anywhere-p ((zone text-background))
+  :clipped)
+
+(defmethod clim3-paint:even-part ((zone text-background))
+  (destructuring-bind (thickness color) (frame-of-text (gadget zone))
+    (if (clim3-color:even-ink-p (background-of-text (gadget zone)))
+	(part-inside-band thickness color zone)
+	nil)))
+
 (defmethod clim3-ext:paint ((zone text-background))
   (clim3:paint-opaque (background-of-text (gadget zone)))
   (destructuring-bind (thickness color) (frame-of-text (gadget zone))

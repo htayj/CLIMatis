@@ -94,6 +94,9 @@
 	 (and (<= (clim3:width zone) width)
 	      (<= (clim3:height zone) height)))))
 
+(defmethod clim3-ext:looks-the-same-anywhere-p ((zone clim3:image))
+  :clipped)
+
 (defmethod clim3-ext:paint ((zone clim3:image))
   (let ((pixels (clim3:pixels zone)))
     (if (= clim3-ext:*scale* 1)
@@ -148,6 +151,14 @@
 
 (defmethod clim3-ext:covers-p ((zone clim3:opaque))
   (clim3-color:solid-ink-p (clim3:ink zone)))
+
+(defmethod clim3-ext:looks-the-same-anywhere-p ((zone clim3:opaque))
+  :clipped)
+
+(defmethod clim3-paint:even-part ((zone clim3:opaque))
+  (if (clim3-color:even-ink-p (clim3:ink zone))
+      (clim3-paint:entire-part zone)
+      nil))
 
 (defmethod clim3-ext:paint ((zone clim3:opaque))
   (clim3:paint-rectangle (clim3:ink zone)))
@@ -207,6 +218,14 @@
 
 (defmethod clim3-ext:covers-p ((zone clim3:translucent))
   (clim3-color:solid-ink-p (clim3:ink zone)))
+
+(defmethod clim3-ext:looks-the-same-anywhere-p ((zone clim3:translucent))
+  :clipped)
+
+(defmethod clim3-paint:even-part ((zone clim3:translucent))
+  (if (clim3-color:even-ink-p (clim3:ink zone))
+      (clim3-paint:entire-part zone)
+      nil))
 
 (defmethod clim3-ext:paint ((zone clim3:translucent))
   (clim3:paint-rectangle (clim3:ink zone)))
