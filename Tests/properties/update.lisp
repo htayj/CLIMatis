@@ -277,6 +277,9 @@ which has no element if ARITY is :NONE and any number if it is :ANY."
                  collect " and "))
    :style (update-style v) :color (update-color v)
    :align (aref #(:left :center :right) (mod v 3))))
+(define-update-kind :selectable-output :any (v children)
+  (clim3:selectable-output
+   (clim3:paragraph (cons (update-word v) children) :style (update-style v))))
 (define-update-kind :transcript :any (v children)
   (let* ((transcript (clim3:transcript :wrap (evenp v)))
          (stream (clim3:make-text-output-stream transcript)))
@@ -595,6 +598,8 @@ for its number and the node."
     clim3-gadgets:choice clim3-gadgets:selection-mark clim3-gadgets:slider
     clim3-gadgets-default::bar clim3-gadgets-default::ditch
     clim3-gadgets-default::mark
+    ;; Only made by layout under the wash, never by the client of UPDATE.
+    clim3-gadgets::output-strip
     ;; It takes the place of another zone before the update is done.
     clim3-update::stand-in
     ;; Only layers contain these, and the client can not update a layer.
