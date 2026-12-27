@@ -2999,6 +2999,29 @@
     (and (< position end)
          (> (+ position (* scale size)) start))))
 
+(define-planted-defect damage.only-the-most-specific-painter-counts
+    (:suite :clim3.properties.damage :function clim3-paint::classes-with-methods)
+  (lambda (generic-function class ignored-classes)
+    (multiple-value-bind (classes certain-p)
+        (call-original generic-function class ignored-classes)
+      (values (if (eq generic-function #'clim3-ext:paint)
+                  (subseq classes 0 (min 1 (length classes)))
+                  classes)
+              certain-p))))
+
+(define-planted-defect damage.paint-methods-with-qualifiers-are-ignored
+    (:suite :clim3.properties.damage :function clim3-paint::classes-with-methods)
+  (lambda (generic-function class ignored-classes)
+    (if (eq generic-function #'clim3-ext:paint)
+        (values (loop for method in (sb-mop:compute-applicable-methods-using-classes
+                                     generic-function (list class))
+                      for specializer = (first (sb-mop:method-specializers method))
+                      unless (or (method-qualifiers method)
+                                 (member (class-name specializer) ignored-classes))
+                        collect specializer)
+                t)
+        (call-original generic-function class ignored-classes))))
+
 (define-planted-defect cover.subclasses-that-paint-are-trusted
     (:suite :clim3.properties.cover :function clim3-framebuffer::zone-way)
   (lambda (zone)

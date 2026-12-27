@@ -773,6 +773,105 @@ menu can not be shown, and the second one if that was foretold."
                         (clim3:color marker) (aref *zone-colors* (mod number 6)))
                   (setf shown (check-damage entry shown))))))))
 
+;;; Classes that paint something, to be combined with a class of the library that says
+;;; what it looks like and whether it hides what is behind it. Such a zone is painted
+;;; whenever something else is different.
+
+(defun paint-badge (zone)
+  (clim3:with-area (0 0 5 (clim3:height zone))
+    (clim3:paint-opaque (aref *zone-colors* *fickle-color*))))
+
+(defclass badge-mixin () ())
+
+(defmethod clim3-ext:paint ((zone badge-mixin))
+  (when (next-method-p)
+    (call-next-method))
+  (paint-badge zone))
+
+(defclass badge-before-mixin () ())
+
+(defmethod clim3-ext:paint :before ((zone badge-before-mixin))
+  (paint-badge zone))
+
+(defclass badge-after-mixin () ())
+
+(defmethod clim3-ext:paint :after ((zone badge-after-mixin))
+  (paint-badge zone))
+
+(defclass badge-instead-mixin () ())
+
+(defmethod clim3-ext:paint :around ((zone badge-instead-mixin))
+  (paint-badge zone))
+
+(defparameter *badge-mixins*
+  '(badge-mixin badge-before-mixin badge-after-mixin badge-instead-mixin))
+
+(defun class-with-badge (mixin base badge-first-p)
+  (let ((superclasses (if badge-first-p (list mixin base) (list base mixin))))
+    (sb-mop:ensure-class (intern (format nil "~{~a-AND-~a~}" superclasses)
+                                 '#:clim3-properties)
+                         :direct-superclasses superclasses)))
+
+(defproperty damage.mixins-that-paint-are-noticed
+    ((mixin (apply #'gen-member *badge-mixins*))
+     (base (gen-member 'clim3:opaque 'clim3:translucent)) (badge-first-p (gen-boolean))
+     (colors (list (gen-integer-in 0 5) :min-length 1 :max-length 5)))
+    (:suite :clim3.properties.damage)
+  (let* ((*fickle-color* 0)
+         (behind (clim3:opaque (aref *zone-colors* 0)))
+         (zone (make-instance (class-with-badge mixin base badge-first-p)
+                              :color (aref *zone-colors* 1)))
+         (marker (clim3:opaque (aref *zone-colors* 0)))
+         (root (clim3:hbox* (clim3:brick 20 15 (clim3:pile* zone behind))
+                            (clim3:brick 5 15 marker))))
+    (setf (clim3:depth behind) 1)
+    (call-with-damage-window
+     root 25 15 1
+     (lambda (entry)
+       (loop for color in (cons 0 colors)
+             for number from 1
+             do (setf *fickle-color* color
+                      (clim3:color marker) (aref *zone-colors* (mod number 6)))
+                (clim3-framebuffer:update-entry entry)
+                (holds (null (first-difference
+                              (shown-pixels entry)
+                              (let ((clim3-framebuffer:*hidden-zones-painted-p* t))
+                                (complete-repaint entry))))))))))
+
+;;; The example of the specification: the combined class answers for all that it paints.
+
+(defclass counting-badge-mixin ()
+  ((%count :initform 0 :accessor badge-count)))
+
+(defmethod clim3-ext:paint :after ((zone counting-badge-mixin))
+  (clim3:with-area (0 0 5 (clim3:height zone))
+    (clim3:paint-opaque (aref *zone-colors* (badge-count zone)))))
+
+(defclass badged-opaque (clim3:opaque counting-badge-mixin) ())
+
+(defmethod clim3-ext:appearance ((zone badged-opaque))
+  (list (badge-count zone) (call-next-method)))
+
+(defmethod clim3-ext:covers-p ((zone badged-opaque))
+  (call-next-method))
+
+(defproperty damage.combined-classes-can-answer
+    ((counts (list (gen-integer-in 0 5) :min-length 1 :max-length 5)))
+    (:suite :clim3.properties.damage)
+  (let* ((zone (make-instance 'badged-opaque :color clim3:+red+))
+         (root (clim3:wrap zone)))
+    (holds (eq :known (clim3-paint:zone-kind zone)))
+    (holds (eq :asked (clim3-framebuffer::zone-way zone)))
+    ;; Nothing else is different.
+    (call-with-damage-window
+     root 20 15 1
+     (lambda (entry)
+       (let ((shown (check-damage entry (copy-pixels entry))))
+         (dolist (count counts)
+           (setf (badge-count zone) count)
+           (setf shown (check-damage entry shown))
+           (holds (null (first-difference (shown-pixels entry) (complete-repaint entry))))))))))
+
 ;;; The library says what its zones look like, so that not too much is painted.
 (defparameter *classes-with-unknown-looks*
   '(clim3:masked clim3-demo-shapes::lamp clim3-demo-shapes::waves
@@ -785,8 +884,7 @@ menu can not be shown, and the second one if that was foretold."
          (class (find-class (nth (mod index (length names)) names))))
     (unless (sb-mop:class-finalized-p class)
       (sb-mop:finalize-inheritance class))
-    (holds (eq (eq :unknown (clim3-paint:compute-kind
-                             class (sb-mop:class-precedence-list class)))
+    (holds (eq (eq :unknown (clim3-paint:compute-kind class))
                (and (member (class-name class) *classes-with-unknown-looks*) t))
            "~S" class)))
 

@@ -74,15 +74,19 @@
   (or (find-if #'clim3-gadgets::focused-p buttons)
       (first buttons)))
 
+(defun marked-p (return-mark)
+  (eq (clim3-gadgets::gadget return-mark)
+      (return-button (buttons return-mark))))
+
 (defmethod clim3-ext:appearance ((zone return-mark))
-  (list (eq (clim3-gadgets::gadget zone) (return-button (buttons zone)))
+  (list (marked-p zone)
 	(clim3-gadgets:outline-color clim3-gadgets:*theme*)))
 
 (defmethod clim3-ext:paint ((zone return-mark))
-  (destructuring-bind (marked-p color) (clim3-ext:appearance zone)
-    (when marked-p
-      (clim3-gadgets::paint-band
-       2 color (clim3:width zone) (clim3:height zone)))))
+  (when (marked-p zone)
+    (clim3-gadgets::paint-band
+     2 (clim3-gadgets:outline-color clim3-gadgets:*theme*)
+     (clim3:width zone) (clim3:height zone))))
 
 (defun choice-buttons (choices chooser)
   (let ((buttons (loop for (label . value) in choices
