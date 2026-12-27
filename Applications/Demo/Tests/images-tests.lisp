@@ -95,3 +95,9 @@
 		      '(:key #\+) '(:key #\+) (check 40)
 		      '(:snapshot "coarsest")
 		      '(:key #\+) (check 40)))))
+
+(test images.limits
+  (check-limit 'clim3-demo-images:images 'clim3-demo-images::finer
+	       'clim3-demo-images::coarser 2)
+  (check-limit 'clim3-demo-images:images 'clim3-demo-images::coarser
+	       'clim3-demo-images::finer 1))

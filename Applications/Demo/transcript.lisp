@@ -9,13 +9,21 @@
     ((%transcript :initform (clim3:transcript :color *ink* :wrap t)
 		  :reader transcript-zone)
      (%output :accessor output)
-     (%scroller :accessor scroller))
+     (%scroller :accessor follower))
   :title "Transcript"
   :group :graphics
+  :page-width 1000
   :documentation "Text written to a stream, with styles, colors, and zones."
   :commands (write-styles write-table write-zones write-long-line
-	     write-report write-items write-graph describe-dialect clear-text)
-  :keystrokes (((#\s) write-styles)
+	     write-report write-items write-graph describe-dialect clear-text
+	     view-lines view-pages view-oldest jump-to-bottom)
+  :keystrokes (((:up) (view-lines -1))
+	       ((:down) (view-lines 1))
+	       ((:page-up) (view-pages -1))
+	       ((:page-down) (view-pages 1))
+	       ((:home) view-oldest)
+	       ((:end) jump-to-bottom)
+	       ((#\s) write-styles)
 	       ((#\t) write-table)
 	       ((#\z) write-zones)
 	       ((#\l) write-long-line)
@@ -31,7 +39,7 @@
 ;;; Move the transcript so that its last line is visible.
 (defun show-end (demo)
   (setf (clim3:vpos (transcript-zone demo))
-	(bottom-position (scroller demo))))
+	(bottom-position (follower demo))))
 
 (defparameter *bold* (clim3:make-text-style nil :bold nil))
 
@@ -226,7 +234,7 @@
     (format stream "This text was written using FORMAT.~%")
     (format stream "The value of ~s is ~s.~%"
 	    '(expt 2 100) (expt 2 100)))
-  (setf (scroller demo)
+  (setf (follower demo)
 	(make-instance 'follow-scroll :children (transcript-zone demo)))
   (clim3:border
    16
@@ -241,5 +249,5 @@
 	     (command-button "Clear" 'clear-text))
     (clim3:vbrick 12)
     (clim3:hbox*
-     (panel (clim3:border 8 (scroller demo)) (clim3:make-color 1 1 1))
-     (clim3-gadgets:vscrollbar (scroller demo))))))
+     (panel (clim3:border 8 (follower demo)) (clim3:make-color 1 1 1))
+     (clim3-gadgets:vscrollbar (follower demo))))))

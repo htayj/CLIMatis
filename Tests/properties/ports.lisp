@@ -163,3 +163,49 @@ return the log and the port. END is called in the event loop with the port."
                 (lambda (port) (when (typep port 'test-port) (push port found))))
                (holds (equal (reverse found) ports)))))
       (mapc #'clim3:destroy-port ports))))
+
+(defun try-event-loop (port)
+  "Run the event loop of PORT in a new thread, and return :RAN or :REFUSED."
+  (bt:join-thread
+   (bt:make-thread
+    (lambda ()
+      (let ((thread (bt:current-thread)))
+        (catch 'leave
+          (clim3-ext:post-event
+           port (list :call nil (lambda ()
+                                  (when (eq thread (bt:current-thread))
+                                    (throw 'leave :ran)))))
+          (handler-case (clim3:event-loop port)
+            (error () :refused)))))
+    :name "second event loop")))
+
+;;; Each loop is run inside of the one before.
+(defproperty ports.have-one-thread-for-the-event-loop
+    ((depth (gen-integer-in 1 4)))
+    (:suite :clim3.properties.ports)
+  (let ((port (clim3:make-port :test))
+        (thread (bt:current-thread))
+        (tries 0))
+    (clim3:connect (clim3:wrap) port)
+    (labels ((try ()
+               (incf tries)
+               (holds (eq (clim3-port:event-loop-thread port) thread))
+               (holds (eq (try-event-loop port) :refused)))
+             (run (depth)
+               (let ((tag (list depth)))
+                 (catch tag
+                   (clim3:call-in-event-loop
+                    port (lambda ()
+                           (try)
+                           (when (> depth 1)
+                             (run (1- depth))
+                             (try))
+                           (throw tag nil)))
+                   (clim3:event-loop port)))))
+      (holds (null (clim3-port:event-loop-thread port)))
+      (holds (eq (try-event-loop port) :ran))
+      (run depth)
+      (holds (= tries (1- (* 2 depth))))
+      (holds (null (clim3-port:event-loop-thread port)))
+      (holds (eq (try-event-loop port) :ran))
+      (clim3:destroy-port port))))

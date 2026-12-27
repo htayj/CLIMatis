@@ -1356,8 +1356,35 @@ function that calls the next method."
                 :test #'equal)))
     ;; Something is wrong with the reading if it does not find these.
     (5am:is (subsetp '(clim3:red clim3:opacity clim3:pixels clim3:thickness) names))
-    ;; This one says whether a zone has to be asked, and not what it looks like.
-    (5am:is (null (remove-if #'look-watched-p (remove 'clim3-ext:object-noted-p names))))))
+    ;; The first one says whether a zone has to be asked, and not what it looks like. The
+    ;; other one is only called by an update, which nothing performs for the display. The
+    ;; search finds a way to it because it takes the quoted name of a command, with which
+    ;; a demo compares, for a call. It can not tell that from the argument of a FUNCALL.
+    (5am:is (null (remove-if #'look-watched-p
+                             (set-difference names '(clim3-ext:object-noted-p
+                                                     clim3-ext:same-value-p)))))))
+
+(5am:def-test marks.a-window-is-shown-without-comparing-values
+    (:suite :clim3.properties.marks)
+  (let ((count 0))
+    (call-with-replaced
+     'clim3-ext:same-value-p
+     (lambda (original value1 value2)
+       (incf count)
+       (funcall original value1 value2))
+     (lambda ()
+       (with-zones-of-the-library ()
+         (dolist (content (zones-of-the-library))
+           (call-with-marks-window (clim3:wrap content) #'complete-pixels)))
+       (let* ((demo (make-instance 'clim3-demo-colors:colors))
+              (clim3-demo::*demo-in-preparation* demo))
+         (call-with-marks-window (clim3:wrap (clim3-demo:make-zone demo)) #'complete-pixels
+                                 :width 1100 :height 800))
+       (5am:is (= 0 count))
+       (let ((holder (clim3:wrap (clim3:opaque clim3:+red+))))
+         (clim3:update holder (clim3:opaque clim3:+blue+))
+         (clim3:update holder (clim3:opaque clim3:+green+)))
+       (5am:is (plusp count))))))
 
 (defproperty marks.methods-defined-again-are-shown
     ((marks-believed-p (gen-boolean))

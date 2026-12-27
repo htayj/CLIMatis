@@ -3,6 +3,7 @@
   (:import-from #:clim3-zone #:unmark #:+layout-needed+)
   (:export
    #:make-mailbox
+   #:event-loop-thread
    #:mailbox-push
    #:mailbox-pop
    #:mailbox-wait

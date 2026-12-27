@@ -15,6 +15,7 @@
      (%report :initform (clim3:wrap) :reader report))
   :title "Text fields"
   :group :input
+  :page-width 1100
   :documentation "Type, select, copy, and paste. The return key sends the form."
   :commands (send-form clear-form))
 

@@ -14,8 +14,9 @@
      (%shelf :initform (clim3:wrap) :reader shelf))
   :title "Typein and typeout"
   :group :input
-  :documentation "Questions at the bottom, lists at the top, and only when they are needed."
-  :commands (lend take-back show-loans show-history)
+  :page-width 1000
+  :documentation "Questions come at the bottom, and lists at the top."
+  :commands (lend describe-tool take-back show-loans show-history)
   :keystrokes (((#\l) lend)
 	       ((#\t) take-back)
 	       ((#\s) show-loans)
@@ -100,9 +101,36 @@
 (defmethod clim3:ptypep (object (type tool-type))
   (and (member object (tools-of-type type) :test #'eq) t))
 
+;;; Return the only tool with a name that starts with TOKEN, or NIL.
+(defun find-named-tool (token)
+  (let ((tools (remove-if-not
+		(lambda (tool)
+		  (eql 0 (search token (name tool) :test #'char-equal)))
+		*tools*)))
+    (if (= (length tools) 1) (first tools) nil)))
+
+(defun tool-text (tool)
+  (let ((loan (find-loan tool)))
+    (if (null loan)
+	(format nil "The ~a is on the shelf." (name tool))
+	(format nil "The ~a is with ~a."
+		(name tool) (name (neighbour-of loan))))))
+
+;;; If the text names a tool that can not be chosen, say where it is.
 (defmethod clim3:parse ((type tool-type) buffer view)
   (declare (ignore view))
-  (clim3-presentation:parse-name (tool-names type) buffer))
+  (let ((token ""))
+    (handler-bind
+	((clim3:parse-error*
+	   (lambda (condition)
+	     (declare (ignore condition))
+	     (let ((tool (find-named-tool token)))
+	       (unless (or (null tool) (clim3:ptypep tool type))
+		 (clim3:signal-parse-error
+		  buffer :extendable-p nil :message (tool-text tool)))))))
+      (clim3-presentation:parse-name
+       (tool-names type) buffer
+       (lambda (buffer) (setf token (clim3:read-text-token buffer)))))))
 
 (defmethod clim3:completions ((type tool-type) buffer view)
   (declare (ignore view))
@@ -161,6 +189,15 @@
     (fill-shelf demo)
     (record-event demo "~a has the ~a." (name neighbour) (name tool))))
 
+(clim3:define-command describe-tool ((tool tool-type))
+  (show-message (tool-text tool)))
+
+(clim3:define-translator tool-description (tool-on-the-shelf clim3:command)
+    (:documentation (lambda (tool stream)
+		      (format stream "Describe the ~a" (name tool))))
+  (tool)
+  `(describe-tool ,tool))
+
 (defun write-presentation (object type stream)
   (clim3:with-output-as-zone
       (stream (clim3:present object :type type
@@ -173,12 +210,17 @@
     (write-presentation (neighbour-of loan) 'any-neighbour stream)
     (terpri stream)))
 
+;;; The list covers the header, so it says itself how it goes away.
+(defun write-how-to-close (stream)
+  (format stream "~%A click, Escape or Space closes this list.~%"))
+
 (clim3:define-command show-loans ()
   (let ((demo (current-demo)))
     (clim3:with-typeout (stream)
       (if (null (loans demo))
 	  (format stream "Everything is on the shelf.~%")
-	  (write-loans stream demo)))))
+	  (write-loans stream demo))
+      (write-how-to-close stream))))
 
 ;;; The list is there to choose from while the question is asked.
 (clim3:define-command take-back ()
@@ -203,7 +245,8 @@
 	  (format stream "Nothing has happened yet.~%")
 	  (loop for event in (reverse events)
 		for number from 1
-		do (format stream "~d.  ~a~%" number event))))))
+		do (format stream "~d.  ~a~%" number event)))
+      (write-how-to-close stream))))
 
 ;;; There is something to see from the start.
 (defun lend-some-tools (demo)

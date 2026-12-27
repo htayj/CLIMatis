@@ -76,6 +76,7 @@
   :documentation "Click on a peg, then on the hole that it should jump to."
   :commands (jump undo new-game)
   :keystrokes (((#\u) undo)
+	       ((#\z :control) undo)
 	       ((#\n) new-game)))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -135,7 +136,7 @@
 (defun report (demo)
   (let ((count (peg-count (board demo))))
     (show-board demo)
-    (show-message
+    (show-state
      (cond ((= count 1) "Solved!  There is a single peg left.")
 	   ((game-over-p (board demo))
 	    (format nil "No peg can jump.  ~d pegs left." count))
@@ -256,3 +257,8 @@
 			    :default "Choose a peg.")
 			   (clim3-gadgets:background-color
 			    clim3-gadgets:*theme*)))))
+
+(defmethod action-useful-p ((demo pegs) action)
+  (if (eq action 'undo)
+      (not (null (history demo)))
+      t))

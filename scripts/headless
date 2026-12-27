@@ -11,7 +11,11 @@ command -v sway > /dev/null || {
   exit 2
 }
 
-runtime=$(mktemp -d "${TMPDIR:-/tmp}/clim3-headless.XXXXXX")
+# The path of a socket has at most 107 characters, and sway crashes if its own
+# is longer. It adds up to 55 to the name of the directory.
+parent=${TMPDIR:-/tmp}
+if [ ${#parent} -gt 52 ]; then parent=/tmp; fi
+runtime=$(mktemp -d "$parent/clim3-headless.XXXXXX")
 chmod 700 "$runtime"
 sway_pid=
 command_pid=

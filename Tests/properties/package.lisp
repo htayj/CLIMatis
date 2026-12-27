@@ -70,6 +70,7 @@
     key-processor
     application
     windows
+    frames
     layers
     menus
     options
@@ -99,6 +100,7 @@
     cover
     runs
     measuring
+    threads
     limits
     marks
     connection))

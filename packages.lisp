@@ -201,7 +201,7 @@
    #:applicable-translators #:call-translator
    #:menu-translator #:define-presentation-menu
    #:drag-translator #:define-drag-translator
-   #:pointer-documentation #:note-pointer-documentation
+   #:pointer-documentation #:note-pointer-documentation #:current-prompt
    #:sensitive-p
    #:define-command
    #:command-name
@@ -234,6 +234,11 @@
    #:standard-application
    #:make-application-window
    #:run-application
+   #:map-over-applications #:find-application #:call-in-application
+   #:define-application
+   #:paned-application #:application-title #:application-status
+   #:find-pane #:application-panes #:no-such-pane #:pane-name #:redisplay-pane
+   #:current-layout #:application-layouts #:no-such-layout #:layout-name
    #:exit-application
    #:open-window #:close-window #:window-close-requested
    #:handle-command-error
@@ -241,6 +246,7 @@
    #:quit
    #:menu-choose #:with-modal-zone #:notify-user
    #:pointer-documentation-pane
+   #:status-pane #:title-pane #:menu-bar-pane #:prompt-pane
    #:interactor-pane
    #:with-typeout
   ))
@@ -310,7 +316,8 @@
    #:destroyed-p
    #:set-cursor
    #:event-queue #:post-event #:next-event
-   #:focused-zone #:press-gives-focus-p
+   #:focused-zone #:press-gives-focus-p #:focus-in-place #:show-focus
+   #:show-focus-area
    #:window-focused-p #:set-text-input #:cancel-composition
    #:map-over-zones-at-position
    #:root-zone
@@ -340,6 +347,7 @@
    #:ensure-vsprawl-valid
    #:ensure-child-layouts-valid
    #:ensure-layout-valid
+   #:scroll-area-into-view
    #:scroll-mixin
    #:scroll-position #:scroll-limit #:scrollable-p
    #:impose-child-layouts
@@ -398,4 +406,5 @@
    #:register-font-family
    #:register-image-reader #:*maximum-image-size* #:image-source #:cause
    #:*command-table* #:*disabled-commands-count-p*
+   #:pane-names #:layout-names #:make-pane #:make-layout #:pane-slot
    ))

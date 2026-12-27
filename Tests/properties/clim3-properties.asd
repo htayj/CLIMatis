@@ -2,7 +2,7 @@
 
 (defsystem :clim3-properties
   :depends-on (:clim3-framebuffer :clim3-sdl :clim3-clx-framebuffer
-	       :clim3-gadgets-default :clim3-demo
+	       :clim3-gadgets-default :clim3-demo "clim3-browser"
 	       :clim3-command :clim3-application :clim3-edit
 	       :clim3-image-files :clim3-pdf :clim3-outline
 	       :clim3-characters :cl-jpeg :flexi-streams :salza2 :skippy
@@ -73,6 +73,7 @@
    (:file "edit")
    (:file "fields")
    (:file "editors")
+   (:file "frames")
    (:file "text-objects")
    (:file "typed-input")
    (:file "typein")
@@ -92,6 +93,7 @@
    (:file "covers")
    (:file "runs")
    (:file "measuring")
+   (:file "threads")
    (:file "limits")
    (:file "edges")
    (:file "marks")

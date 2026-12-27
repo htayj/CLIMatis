@@ -14,6 +14,7 @@
      (%entries-wrap :initform (clim3:wrap) :reader entries-wrap))
   :title "Typed input"
   :group :input
+  :page-width 1100
   :documentation "Type a command.  Tab completes, and a click also gives an argument."
   :commands (pay book-leave set-limit remove-entry))
 
@@ -43,6 +44,28 @@
 
 (defmethod clim3:describe-type ((type member-of-staff) stream)
   (write-string "a person" stream))
+
+(defun name-prefix-p (token)
+  (some (lambda (person)
+	  (eql 0 (search token (name person) :test #'char-equal)))
+	*people*))
+
+(defmethod clim3:parse ((type member-of-staff) buffer view)
+  (declare (ignore view))
+  (let ((token ""))
+    (handler-bind
+	((clim3:parse-error*
+	   (lambda (condition)
+	     (declare (ignore condition))
+	     (unless (name-prefix-p token)
+	       (clim3:signal-parse-error
+		buffer :extendable-p nil
+		       :message (format nil "Nobody has the name ~a." token))))))
+      (clim3-presentation:parse-name
+       (loop for person in (clim3:choices type)
+	     collect (cons (name person) person))
+       buffer
+       (lambda (buffer) (setf token (clim3:read-text-token buffer)))))))
 
 (defmethod clim3:unparse (type (object person) stream view)
   (declare (ignore type view))

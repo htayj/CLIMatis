@@ -7,15 +7,20 @@
 (define-demo boxes
     ((%row :accessor row)
      (%pages :accessor pages)
-     (%page-wrap :initform (clim3:wrap) :reader page-wrap))
+     (%page-wrap :initform (clim3:wrap) :reader page-wrap)
+     ;; A list of a WRAP for each page, for a line below its button.
+     (%page-marks :initform (list (clim3:wrap) (clim3:wrap) (clim3:wrap))
+		  :reader page-marks))
   :title "Boxes"
   :group :layout
+  :page-width 1100
   :documentation "Zones that lay out other zones."
   :commands (show-page add-box remove-box)
   :keystrokes (((#\1) (show-page 0))
 	       ((#\2) (show-page 1))
 	       ((#\3) (show-page 2))
 	       ((#\+) add-box)
+	       ((#\=) add-box)
 	       ((#\-) remove-box)))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -169,22 +174,33 @@
 ;;;
 ;;; The demo.
 
+(defun show-page-number (demo number)
+  (setf (clim3:children (page-wrap demo)) (aref (pages demo) number))
+  (loop for mark in (page-marks demo)
+	for index from 0
+	do (setf (clim3:children mark)
+		 (if (= index number) (clim3:opaque *accent*) nil))))
+
+(defun page-button (demo string number)
+  (clim3:vbox* (command-button string `(show-page ,number))
+	       (clim3:vbrick 2)
+	       (clim3:vbrick 3 (elt (page-marks demo) number))))
+
 (defmethod make-zone ((demo boxes))
   (setf (row demo) (clim3:hbox (make-boxes 4)))
   (setf (pages demo)
 	(vector (boxes-page demo) (sizes-page) (alignment-page)))
-  (setf (clim3:children (page-wrap demo)) (aref (pages demo) 0))
+  (show-page-number demo 0)
   (clim3:border
    14
    (clim3:vbox*
-    (clim3:border 6 (toolbar (command-button "1 Boxes" '(show-page 0))
-			     (command-button "2 Sizes" '(show-page 1))
-			     (command-button "3 Alignment" '(show-page 2))))
+    (clim3:border 6 (toolbar (page-button demo "Boxes" 0)
+			     (page-button demo "Sizes" 1)
+			     (page-button demo "Alignment" 2)))
     (clim3:sponge (page-wrap demo)))))
 
 (clim3:define-command show-page (number)
-  (let ((demo (current-demo)))
-    (setf (clim3:children (page-wrap demo)) (aref (pages demo) number))))
+  (show-page-number (current-demo) number))
 
 (clim3:define-command add-box ()
   (let* ((demo (current-demo))
@@ -199,3 +215,9 @@
     (if (plusp count)
 	(set-box-count demo (1- count))
 	(show-message "There is no box left."))))
+
+(defmethod action-useful-p ((demo boxes) action)
+  (case action
+    (add-box (< (box-count demo) *max-box-count*))
+    (remove-box (plusp (box-count demo)))
+    (t t)))

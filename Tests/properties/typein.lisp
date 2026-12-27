@@ -304,6 +304,58 @@ or a keyword that says how it was left."
       (holds (eq (clim3:focused-zone (edge-window)) (if focused-p field nil)))
       (holds (string= (clim3-gadgets:value field) "")))))
 
+;;; A request gives the focus to its field, and gives it back, without moving a view. The
+;;; first text that is typed shows the field.
+(defproperty typein.a-request-moves-no-view
+    ((interactor-p (gen-boolean))
+     (focused (gen-member nil 0 1))
+     (position (gen-integer-in 0 240))
+     (nested-p (gen-boolean))
+     (type-p (gen-boolean))
+     (ending (gen-member :supply :abort :throw)))
+    (:suite :clim3.properties.typein)
+  (with-edges (:height 200)
+    (let* ((window (edge-window))
+           (fields (list (clim3-gadgets:text-field) (clim3-gadgets:text-field)))
+           (scroll (clim3:vscroll
+                    (clim3:vbox* (clim3:vbrick 40 (first fields))
+                                 (clim3:vbrick 300)
+                                 (clim3:vbrick 60 (if interactor-p
+                                                      (clim3:interactor-pane)
+                                                      (clim3:brick 5 5)))
+                                 (clim3:vbrick 40 (second fields))))))
+      (flet ((check ()
+               (settle)
+               (holds (= position (clim3-ext:scroll-position scroll :vertical))))
+             (end ()
+               (ecase ending
+                 (:supply (clim3:supply 7))
+                 (:abort (throw 'clim3:abort nil))
+                 (:throw (throw 'end-of-script :left)))))
+        (setf (clim3:child window) scroll)
+        (settle)
+        (when focused
+          (clim3-ext:focus-in-place (elt fields focused)))
+        (clim3:scroll-to scroll nil position)
+        (check)
+        (classify (list interactor-p type-p))
+        (run-script
+         (append
+          (when nested-p
+            (list (lambda () (check) (clim3:accept 'integer))))
+          (list (lambda ()
+                  (check)
+                  (when type-p
+                    (clim3-framebuffer:handle-text-input (edge-entry) "7")
+                    (settle)
+                    (holds (caret-shown-p (typein-field) window))
+                    (setf position (clim3-ext:scroll-position scroll :vertical)))
+                  (end)))
+          (when nested-p
+            (list (lambda () (check) (end)))))
+         (lambda () (clim3:accept 'integer)))
+        (check)))))
+
 ;;; An answer in the window can be clicked while the question is asked, however long the
 ;;; list is and however small the window.
 (defproperty typein.every-answer-can-be-reached
@@ -474,10 +526,26 @@ or a keyword that says how it was left."
       (settle)
       (holds (null (clim3-ext:layers first))))))
 
+(define-generator gen-prompt-place () #'symbolp
+  (gen-member nil :documentation :prompt :other-prompt))
+
+(defun prompt-place-panes (place)
+  "A list of the pane, if any, that can show the prompt."
+  (ecase place
+    ((nil) '())
+    (:documentation (list (clim3:pointer-documentation-pane)))
+    (:prompt (list (clim3:prompt-pane)))
+    (:other-prompt (let ((clim3:*application* (make-instance 'typing-application)))
+                     (list (clim3:prompt-pane))))))
+
+(defun shows-prompt-p (place)
+  (and (member place '(:documentation :prompt)) t))
+
 ;;; What can only be pointed at has a prompt, and that goes to another window, too. A pane
-;;; for the documentation of the pointer shows it as well.
+;;; for the documentation of the pointer, or for the prompt of the application, shows it as
+;;; well.
 (defproperty typein.a-prompt-goes-to-another-window
-    ((old-pane-p (gen-boolean)) (new-pane-p (gen-boolean)))
+    ((old-place (gen-prompt-place)) (new-place (gen-prompt-place)))
     (:suite :clim3.properties.typein)
   (with-edges (:window-count 2)
     (destructuring-bind (first second) *edge-windows*
@@ -485,17 +553,16 @@ or a keyword that says how it was left."
                (loop for typein in (shown-typeins window)
                      count (search "Question" (shown-text typein)))))
         (loop for window in *edge-windows*
-              for pane-p in (list new-pane-p old-pane-p)
-              do (when pane-p
-                   (setf (clim3:child window)
-                         (clim3:vbox* (edge-content 2) (clim3:pointer-documentation-pane)))))
+              for place in (list new-place old-place)
+              do (setf (clim3:child window)
+                       (clim3:vbox (cons (edge-content 2) (prompt-place-panes place)))))
         (settle)
         (use-edge-window second)
         (run-script (list (lambda ()
                             (holds (= 0 (prompt-count first)))
-                            (holds (= (if old-pane-p 0 1) (prompt-count second)))
+                            (holds (= (if (shows-prompt-p old-place) 0 1) (prompt-count second)))
                             (close-edge-window second)
-                            (holds (= (if new-pane-p 0 1) (prompt-count first)))))
+                            (holds (= (if (shows-prompt-p new-place) 0 1) (prompt-count first)))))
                     (lambda () (clim3:accept 'pointed-person :prompt "Question"))))
       (settle)
       (holds (null (clim3-ext:layers first))))))
@@ -715,11 +782,11 @@ or a keyword that says how it was left."
 ;;; A prompt that is shown anyway is not shown twice, and something that can only be
 ;;; pointed at gets no field.
 (defproperty typein.shows-what-is-needed
-    ((type (gen-integer-in 0 2)) (pane-p (gen-boolean)) (interactor-p (gen-boolean)))
+    ((type (gen-integer-in 0 2)) (place (gen-prompt-place)) (interactor-p (gen-boolean)))
     (:suite :clim3.properties.typein)
   (with-edges ()
     (setf (clim3:child (edge-window))
-          (clim3:vbox (append (when pane-p (list (clim3:pointer-documentation-pane)))
+          (clim3:vbox (append (prompt-place-panes place)
                               (when interactor-p (list (clim3:interactor-pane)))
                               (list (edge-content 2)))))
     (settle)
@@ -733,11 +800,79 @@ or a keyword that says how it was left."
                       (holds (= 1 (length typeins)))
                       (holds (= 1 (length fields))))
                      (t
-                      (holds (= (length typeins) (if pane-p 0 1)))
+                      (holds (= (length typeins) (if (shows-prompt-p place) 0 1)))
                       (holds (null fields))))
                (when typeins
                  (holds (search "Question" (shown-text (first typeins))))))))
      (lambda () (clim3:accept (edge-type type) :prompt "Question")))))
+
+;;; A pane can go away with its layout while something is asked for. The question, and what
+;;; has been typed, can still be seen then.
+(defclass switching-application (clim3:paned-application) ())
+
+(defmethod clim3-ext:pane-names append ((application switching-application))
+  '(content documentation prompt interactor))
+
+(defmethod clim3-ext:make-pane ((application switching-application) pane-name)
+  (ecase pane-name
+    (content (edge-content 2))
+    (documentation (clim3:pointer-documentation-pane))
+    (prompt (clim3:prompt-pane))
+    (interactor (clim3:interactor-pane))))
+
+(defmethod clim3-ext:layout-names append ((application switching-application))
+  '(nothing documentation prompt interactor))
+
+(defmethod clim3-ext:make-layout ((application switching-application) layout-name)
+  (clim3:vbox (cons (clim3-ext:pane-slot 'content)
+                    (if (eq layout-name 'nothing)
+                        '()
+                        (list (clim3-ext:pane-slot layout-name))))))
+
+(defproperty typein.a-switch-keeps-the-question-in-sight
+    ((type (gen-integer-in 0 2))
+     (layouts (list (gen-member 'nothing 'documentation 'prompt 'interactor)
+                    :min-length 2 :max-length 5)))
+    (:suite :clim3.properties.typein)
+  (let ((application (make-instance 'switching-application))
+        (port (make-instance 'scripted-port))
+        (text (if (zerop type) "1" ""))
+        (answer '()))
+    (setf (clim3:current-layout application) (first layouts))
+    (flet ((window ()
+             (clim3-application::main-window application))
+           (check ()
+             (settle)
+             (let ((question (first clim3-application::*questions*))
+                   (window (clim3-application::main-window application)))
+               (holds (search "Question" (shown-text window)))
+               (when (typep question 'clim3-application::session)
+                 (let ((field (clim3-application::field question)))
+                   (holds (eq (clim3-ext:root-zone field) window))
+                   (holds (string= text (clim3-gadgets:value field))))))))
+      (setf (scripted-port-script port)
+            (append
+             (list (lambda ()
+                     (setf answer (multiple-value-list
+                                   (clim3:accept (edge-type type) :prompt "Question"))))
+                   (lambda ()
+                     (clim3-framebuffer:handle-text-input (edge-entry (window)) text)
+                     (check)))
+             (loop for layout in (rest layouts)
+                   collect (let ((layout layout))
+                             (lambda ()
+                               (setf (clim3:current-layout application) layout)
+                               (check))))
+             (list (lambda ()
+                     (clim3:supply (edge-answer type)))
+                   (lambda ()
+                     (settle)
+                     (holds (eql (first answer) (edge-answer type)))
+                     (holds (null (shown-typeins (window))))))))
+      (call-with-application-list
+       (lambda ()
+         (catch 'end-of-script
+           (clim3:run-application application :port port)))))))
 
 ;;; The output.
 

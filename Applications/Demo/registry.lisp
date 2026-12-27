@@ -22,8 +22,21 @@
 ;;; Return the names of the commands that are specific to DEMO.
 (defgeneric commands (demo))
 
+;;; Return false if ACTION, which is that of a button, would not change
+;;; anything right now.  DEMO is NIL if the launcher is shown.
+(defgeneric action-useful-p (demo action)
+  (:method (demo action) (declare (ignore demo action)) t))
+
 ;;; Return a list of elements of the form (KEYSTROKE ACTION).
 (defgeneric keystrokes (demo))
+
+;;; The largest width of the header.
+(defparameter *header-width* 1600)
+
+;;; Return the largest width in pixels of what VIEW shows.  A wider window
+;;; has empty space on both sides.
+(defgeneric page-width (view)
+  (:method (view) (declare (ignore view)) *header-width*))
 
 ;;; Return a new zone hierarchy for DEMO.  The hierarchy must accept
 ;;; any size.
@@ -54,7 +67,7 @@
 (defparameter *common-command-table*
   (clim3:make-command-table
    :commands '(back quit)
-   :keystrokes '((((#\Esc)) back))))
+   :keystrokes '((((:left :meta)) back))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -87,11 +100,13 @@
 ;;; BACK and QUIT are added.  KEYSTROKES is a list of elements of the
 ;;; form (KEYSTROKE ACTION).  MENU is what the command table of the demo
 ;;; has as its menu.  COMMANDS, KEYSTROKES, and MENU are not evaluated.
+;;; PAGE-WIDTH is what the function of that name returns.
 ;;; The first line of DOCUMENTATION is shown in the header
 ;;; while the demo is running.
 (defmacro define-demo (name slots
 		       &key (title (string-capitalize name)) group
-			 documentation commands keystrokes menu)
+			 documentation commands keystrokes menu
+			 (page-width '*header-width*))
   (unless (member group *groups* :key #'first)
     (error "The group ~s of the demo ~s does not exist." group name))
   `(progn
@@ -108,6 +123,7 @@
        ,@(if (null documentation) '() `((:documentation ,documentation))))
      (defmethod title ((demo ,name)) ,title)
      (defmethod group ((demo ,name)) ,group)
+     (defmethod page-width ((demo ,name)) ,page-width)
      (defmethod commands ((demo ,name)) ',commands)
      (defmethod keystrokes ((demo ,name)) ',keystrokes)
      (register-demo ',name)))

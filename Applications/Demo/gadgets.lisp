@@ -11,6 +11,7 @@
      (%report :initform (clim3:wrap) :reader report))
   :title "Gadgets"
   :group :input
+  :page-width 1100
   :documentation "Click, drag, turn the wheel, or use the tab key, the arrow keys, and space."
   :commands (set-size describe-planet)
   :keystrokes (((#\p) describe-planet)))
@@ -20,11 +21,17 @@
 	(clim3:left (label (apply #'format nil control arguments)))))
 
 ;;; Return a function that reports what the user has done to a gadget.
-(defun reporter (demo name)
+;;; LABEL is a function that returns the text for a value.
+(defun reporter (demo name &optional (label #'princ-to-string))
   (lambda (gadget value)
     (declare (ignore gadget))
-    (report-text demo "~a: ~:[~a~;~{~a~^, ~}~]" name (consp value)
-		 (if (null value) "nothing" value))))
+    (report-text demo "~a: ~{~a~^, ~}" name
+		 (cond ((null value) '("nothing"))
+		       ((consp value) (mapcar label value))
+		       (t (list (funcall label value)))))))
+
+(defun zone-label (hours)
+  (format nil "UTC~:[~@d~;~]" (zerop hours) hours))
 
 (defun add-gadget (demo gadget)
   (push gadget (gadgets demo))
@@ -72,17 +79,17 @@
 				  '(:draft :normal :best)
 				  :value :normal
 				  :label #'string-capitalize
-				  :on-change (reporter demo "Quality")))))
+				  :on-change (reporter demo "Quality"
+						       #'string-capitalize)))))
    (clim3:hbrick 24)
    (section "Time zone"
 	    (at-left (add-gadget demo
 				 (clim3-gadgets:option-pane
 				  (loop for hours from -12 to 14 collect hours)
 				  :value 0
-				  :label (lambda (hours)
-					   (format nil "UTC~:[~@d~;~]"
-						   (zerop hours) hours))
-				  :on-change (reporter demo "Time zone")))))
+				  :label #'zone-label
+				  :on-change (reporter demo "Time zone"
+						       #'zone-label)))))
    (clim3:sponge)))
 
 (defun boxes-zone (demo)
@@ -93,7 +100,8 @@
 				  '(:mono :stereo :surround)
 				  :value :stereo
 				  :label #'string-capitalize
-				  :on-change (reporter demo "Sound")))))
+				  :on-change (reporter demo "Sound"
+						       #'string-capitalize)))))
    (section "Days"
 	    (at-left (add-gadget demo
 				 (clim3-gadgets:check-box
@@ -115,11 +123,13 @@
    (clim3:vsnug (add-gadget demo
 			    (clim3-gadgets:slider
 			     :min 0 :max 20 :step 5 :value 10 :label "Size"
+			     :show-value t
 			     :on-change '(set-size clim3:?))))
    (clim3:vbrick 6)
    (clim3:vsnug (add-gadget demo
 			    (clim3-gadgets:slider
 			     :min -1 :max 1 :step 1/100 :value 0 :label "Balance"
+			     :show-value t
 			     :on-drag (reporter demo "Balance")
 			     :on-change (reporter demo "Balance, finally"))))))
 
@@ -162,7 +172,7 @@
   (clim3:vbox*
    (toolbar (add-gadget demo (command-button "Describe a planet"
 					     'describe-planet)))
-   (clim3:vbrick 6)
+   (clim3:vbrick 22 (clim3:prompt-pane))
    (panel
     (clim3-gadgets:scroller
      (clim3:table (loop for planet in *planets*
