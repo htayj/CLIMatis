@@ -392,20 +392,25 @@
 ;;;
 ;;; The zones that the pointer is in.
 
-;;; Return the zones of the path at the position of the pointer,
-;;; innermost zone first.  A layer covers everything below it.
-(defun path-at-pointer (entry)
-  (let ((position (pointer-position entry))
-	(path '()))
-    (unless (or (null position) (nth-value 1 (input-layer entry)))
+;;; Return the zones of the path at the pixel HPOS, VPOS, innermost zone
+;;; first.  A layer covers everything below it.
+(defun path-at-pixel (entry hpos vpos)
+  (let ((path '()))
+    (unless (nth-value 1 (input-layer entry))
       (clim3-ext:map-over-zones-at-position
        (lambda (zone hpos vpos)
 	 (declare (ignore hpos vpos))
 	 (push zone path))
        (zone entry)
-       (scale-place (car position) (window-scale entry))
-       (scale-place (cdr position) (window-scale entry))))
+       (scale-place hpos (window-scale entry))
+       (scale-place vpos (window-scale entry))))
     path))
+
+(defun path-at-pointer (entry)
+  (let ((position (pointer-position entry)))
+    (if (null position)
+	'()
+	(path-at-pixel entry (car position) (cdr position)))))
 
 ;;; What PATH-AT-POINTER has returned, and the number of marks that had been
 ;;; set before.  This is only for the time in which one event is handled or one
@@ -469,13 +474,25 @@
 		    (not (member zone (entered-zones entry) :test #'eq))))
 	     (found-path finder)))
 
+;;; Return the arguments for NOTE-SENSITIVE-ZONE.  While the keys have a
+;;; target, the pointer is taken to be there.
+(defun find-highlight (entry finder)
+  (let ((target (current-target (port entry))))
+    (cond ((null target)
+	   (let ((zones (reachable-zones entry finder)))
+	     (multiple-value-call #'values
+	       zones (clim3-ext:find-sensitive-zone zones))))
+	  ((eq (target-entry target) entry)
+	   (values (list (target-zone target)) (target-zone target)
+		   (clim3-ext:key-gestures)))
+	  (t
+	   (values '() nil '())))))
+
 ;;; Return true if some other zone is highlighted now, or if none is any
 ;;; more.
 (defun refresh-highlight (entry finder)
-  (let* ((zones (reachable-zones entry finder))
-	 (values (multiple-value-list (clim3-ext:find-sensitive-zone zones)))
-	 (zone (first values)))
-    (clim3-ext:note-sensitive-zone zones zone (second values))
+  (multiple-value-bind (zones zone gestures) (find-highlight entry finder)
+    (clim3-ext:note-sensitive-zone zones zone gestures)
     (unless (eq zone (highlighted-zone entry))
       (unhighlight entry)
       (unless (null zone)
@@ -505,7 +522,8 @@
 ;;; Return the last two arguments for SET-TEXT-INPUT.
 (defun wanted-text-input (entry)
   (let* ((zone (clim3-ext:focused-zone (port entry) (zone entry)))
-	 (kind (if (or (null zone) (not (reachable-p entry zone)))
+	 (kind (if (or (null zone) (not (reachable-p entry zone))
+		       (not (null (hint-set (port entry)))))
 		   nil
 		   (clim3:accepts-text-p zone))))
     (if (null kind)
@@ -649,6 +667,7 @@
 		      (/= vpos (cdr previous))))
 	 (finder (make-path-finder entry)))
     (when moved-p
+      (end-target (port entry))
       (setf (last-position entry) (cons hpos vpos))
       (setf (pointer-position entry) (last-position entry))
       (call-motion-handlers entry hpos vpos))
@@ -666,6 +685,8 @@
 (defun handle-button-press (entry button-code modifiers &key (click-count 1))
   (destructuring-bind (button . names)
       (clim3-ext:standard-button-decoder (port entry) button-code modifiers)
+    (end-hints (port entry))
+    (end-target (port entry))
     (setf (modifiers entry) names)
     (pushnew button (buttons entry))
     (unless (offer-pointer-event
@@ -706,6 +727,8 @@
 ;;; by, for the button handler.
 (defun handle-scroll (entry dx dy modifiers
 		      &key (hsteps (truncate dx)) (vsteps (truncate dy)))
+  (end-hints (port entry))
+  (end-target (port entry))
   (setf (modifiers entry) (decode-modifiers (port entry) modifiers))
   (unless (offer-pointer-event
 	   entry (make-pointer-event entry 'clim3:scroll-event :dx dx :dy dy))
@@ -743,17 +766,36 @@
 	 (end-capture entry)
 	 t)))
 
+;;; Return true if EVENT is a press that gives a keystroke.
+(defun keystroke-press-p (event)
+  (and (typep event 'clim3:key-press-event)
+       (not (null (clim3:event-keystroke event)))))
+
+(defun offer-to-focus (entry event)
+  (flet ((offer ()
+	   (or (if (typep event 'clim3:key-press-event)
+		   (offer-typed-event entry event)
+		   (not (null (offer-event entry (focus-path entry) event))))
+	       (and (typep event 'clim3:key-press-event)
+		    (clim3-ext:offer-unclaimed-key
+		     (or (input-layer entry) (zone entry)) event))
+	       (not (null (handle-tab entry event))))))
+    (if (keystroke-press-p event)
+	(call-and-end-target (port entry) #'offer)
+	(offer))))
+
 ;;; Offer EVENT to the zones that keys are for, and then to the
 ;;; application.  Return true if one of them accepted it.
 (defun offer-key-event (entry event)
   (or (abort-capture entry event)
+      (and (keystroke-press-p event)
+	   (offer-to-hints (port entry) event))
       (nth-value 1 (input-layer entry))
       (and (typep event 'clim3:key-press-event)
 	   (preview entry event))
-      (if (typep event 'clim3:key-press-event)
-	  (offer-typed-event entry event)
-	  (not (null (offer-event entry (focus-path entry) event))))
-      (not (null (handle-tab entry event)))
+      (and (keystroke-press-p event)
+	   (offer-target-key entry event))
+      (offer-to-focus entry event)
       (and (boundp 'clim3:*application*)
 	   (clim3:handle-event (symbol-value 'clim3:*application*) event))))
 
@@ -789,7 +831,9 @@
   (if (nth-value 1 (input-layer entry))
       nil
       (or (preview entry event)
-	  (offer-typed-event entry event))))
+	  (call-and-end-target
+	   (port entry)
+	   (lambda () (offer-typed-event entry event))))))
 
 ;;; Return true if TEXT can be what a key press with KEYSTROKE gives, and not
 ;;; something from an input method.  Together with the shift key, a key can
@@ -807,10 +851,11 @@
 (defun handle-text-input (entry text)
   (let ((repeat-p (text-of-keystroke-p
 		   text (shiftf (held-keystroke entry) nil))))
-    (unless (offer-text-event entry
-			      (make-instance 'clim3:text-input-event
-				:window (zone entry) :text text
-				:repeat-p repeat-p))
+    (unless (or (offer-text-to-hints (port entry) text)
+		(offer-text-event entry
+				  (make-instance 'clim3:text-input-event
+				    :window (zone entry) :text text
+				    :repeat-p repeat-p)))
       (loop for char across text
 	    do (when (member entry (zone-entries (port entry)) :test #'eq)
 		 (handle-key-press entry (char-code char) 0
@@ -834,6 +879,7 @@
   (setf (keyboard-p entry) nil)
   (setf (held-keystroke entry) nil)
   (setf (buttons entry) '())
+  (end-hints (port entry))
   (end-capture entry)
   (offer-event entry (focus-path entry)
 	       (make-instance 'clim3:focus-out-event :window (zone entry))))

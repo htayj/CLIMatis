@@ -6,7 +6,8 @@
 ;;;
 ;;; The pane is kept up to date while it is in a window.  What it shows is
 ;;; found out from the requests that there are at that time, so it does not
-;;; matter how one of them has gone away.
+;;; matter how one of them has gone away.  It leaves the prompt to a better
+;;; place in the same window.  See the function PLACE-FOR-PROMPT-P.
 
 (defclass clim3:prompt-pane (listed-pane clim3:wrap)
   ((%application :initform clim3:*application* :reader application-of)
@@ -33,12 +34,14 @@
 	(clim3:input-context-prompt (first requests)))))
 
 (defun follow-requests (pane)
-  (let ((text (or (if (null (listing-port pane))
-		      nil
-		      (prompt-text (clim3-presentation:requests-of
-				    (application-of pane))
-				   (command-loop-p pane)))
-		  (default-text pane))))
+  (let* ((clim3:*port* (listing-port pane))
+	 (application (application-of pane))
+	 (text (or (if (or (null clim3:*port*)
+			   (not (place-for-prompt-p pane application)))
+		       nil
+		       (prompt-text (clim3-presentation:requests-of application)
+				    (command-loop-p pane)))
+		   (default-text pane))))
     (unless (equal text (shown-text pane))
       (setf (shown-text pane) text)
       (setf (clim3:child pane)
@@ -52,14 +55,16 @@
     ((new-client clim3:port) (pane clim3:prompt-pane))
   (follow-requests pane))
 
-(defmethod clim3-presentation:note-requests :after (application)
-  (declare (ignore application))
-  (loop for pane in (listed-panes clim3:*port*)
-	do (when (typep pane 'clim3:prompt-pane)
-	     (follow-requests pane))))
+(defmethod follow-state ((pane clim3:prompt-pane) entries)
+  (declare (ignore entries))
+  (follow-requests pane))
 
 ;;; Return a pane that shows the prompt of the innermost request of the
 ;;; current application, or DEFAULT if there is none.
+;;;
+;;; The prompt is seen once in a window.  If there is a field with it, no pane
+;;; shows it.  Of several panes, the first one that the current layout shows
+;;; does, and the others show DEFAULT.
 (defun clim3:prompt-pane (&key (default "") command-loop-p)
   (make-instance 'clim3:prompt-pane
     :default default :command-loop-p command-loop-p))

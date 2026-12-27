@@ -495,6 +495,10 @@
 		(outer-requests dialog)))
   (clim3-presentation::note-input-context (first clim3-ext:*input-context*)))
 
+;;; The label of the field is the prompt.
+(defmethod labeled-zone ((context dialog-request))
+  (field context))
+
 ;;; Return true if the user is busy with DIALOG, and not with a menu or
 ;;; another question that something in it has led to.
 (defun current-dialog-p (dialog)

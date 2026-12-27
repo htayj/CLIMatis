@@ -51,6 +51,10 @@
   (let ((contents (selection-contents selection)))
     (if (null contents) nil (contents-text contents))))
 
+;;; A port that cannot offer the text can decline the write.  Do not
+;;; confuse this with a lost connection or a failure of the driver.
+(define-condition clim3:clipboard-refused (error) ())
+
 (defgeneric (setf clim3-ext:system-clipboard-text) (text port selection))
 
 (defmethod (setf clim3-ext:system-clipboard-text) (text port selection)

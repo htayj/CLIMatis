@@ -2,6 +2,8 @@
 
 (defpackage #:clim3-gadgets
   (:use #:common-lisp)
+  (:import-from #:clim3 #:selectable-output #:output-selection-string
+		#:copy-output-selection #:clear-output-selection)
   (:export
    #:theme
    #:*theme*
@@ -27,10 +29,12 @@
    #:toggle
    #:choice #:items #:radio-box #:check-box #:list-box #:option-pane
    #:slider
+   #:split #:hsplit #:vsplit #:panes
    #:field-color #:read-only-color #:prompt-color #:error-color
    #:object-color
    #:text-control #:text-field #:text-editor
    #:editable-p #:wrap-p #:prompt #:hidden-p #:wrong-range #:edit-table
+   #:annotations
    #:on-activate #:activated
    #:selected-text #:selection-range #:caret-index
    #:on-selection-change #:selection-changed

@@ -548,6 +548,25 @@
     (dolist (place places)
       (close-place place nil))))
 
+;;; Panes that come and go are forgotten also if nothing is displayed meanwhile.
+(defproperty modal.panes-are-forgotten-without-a-display
+    ((count (gen-integer-in 0 60)))
+    (:suite :clim3.properties.modal)
+  (let* ((clim3-ext:*command-table* (make-instance 'clim3:list-command-table
+                                      :command-names '(first-command)))
+         (clim3-ext:*input-context* '())
+         (clim3:*application* (make-instance 'documented-application
+                                :command-table clim3-ext:*command-table*))
+         (clim3:*port* (make-instance 'test-port))
+         (holder (clim3:wrap (clim3:brick 5 5)))
+         (window (clim3:window holder)))
+    (clim3:connect window clim3:*port*)
+    (loop with state = (clim3-presentation:state-of-port clim3:*port*)
+          repeat count
+          do (setf (clim3:child holder) (clim3:pointer-documentation-pane))
+             (holds (<= (length (clim3-presentation:panes state)) 16)))
+    (clim3:disconnect window clim3:*port*)))
+
 ;;; A pane in a modal zone is told when it is not in a window any more. The layer around it
 ;;; must leave the port all the same.
 (defproperty modal.a-pane-does-not-keep-its-layer
@@ -668,8 +687,7 @@ order, perhaps to a window of another port. The documentation changes in between
           (holds (eq (clim3-ext:client zone) port)))
         (holds (equal (shown-text pane)
                       (clim3-application::documentation-text
-                                     (clim3:pointer-documentation)
-                                     (clim3:current-prompt))))
+                       (clim3:pointer-documentation) (clim3:current-prompt))))
         (holds (equal (clim3-application::listed-panes port) (list pane)))
         ;; Nobody has asked for the pane meanwhile, so nobody is told again.
         (setf (clim3:child slot) nil)

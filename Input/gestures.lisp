@@ -149,13 +149,32 @@
 				       :click-count (or (clicks specification)
 							1))))))
 
+;;; Return a list with an element (NAME . EVENT) for each way to make a
+;;; gesture by pressing a key, provided that it can also be made by pressing
+;;; a button.
+(defun clim3-ext:key-gestures (&optional (table clim3:*gesture-table*))
+  (loop for (name) in (remove-duplicates (clim3-ext:press-gestures table)
+					 :key #'car :from-end t)
+	append (loop for specification in (find-gesture name table)
+		     when (eq (event-class specification)
+			      'clim3:key-press-event)
+		       collect (cons name
+				     (make-instance 'clim3:key-press-event
+				       :keystroke
+				       (cons (key specification)
+					     (modifiers specification)))))))
+
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
 ;;; The standard gestures.
+;;;
+;;; The key of a gesture that also has a button is for the target of the
+;;; keys.
 
-(clim3:define-gesture :select (:button-press :button-1))
+(clim3:define-gesture :select (:button-press :button-1) (:key #\Return))
 (clim3:define-gesture :describe (:button-press :button-2))
-(clim3:define-gesture :menu (:button-press :button-3))
+(clim3:define-gesture :menu
+  (:button-press :button-3) (:key :menu) (:key :f10 :shift))
 (clim3:define-gesture :edit (:button-press :button-1 :meta))
 (clim3:define-gesture :delete (:button-press :button-2 :shift))
 (clim3:define-gesture :create (:button-press :button-2 :meta))
@@ -164,6 +183,7 @@
 (clim3:define-gesture :complete (:key #\Tab))
 (clim3:define-gesture :possibilities (:key #\? :control))
 (clim3:define-gesture :yank-from-history (:key #\y :control :meta))
+(clim3:define-gesture :show-history (:key #\Escape :meta))
 (clim3:define-gesture :command-dialog (:key #\Return :meta))
 (clim3:define-gesture :clear-input (:key #\u :control))
 (clim3:define-gesture :newline (:key #\Return))

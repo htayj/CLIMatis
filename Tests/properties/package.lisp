@@ -60,6 +60,7 @@
     focus
     scrolling
     gadgets
+    splits
     choices
     cursors
     clipboard
@@ -90,6 +91,7 @@
     typed-fields
     typein
     dialogs
+    keyboard
     transcript
     buffers
     paragraph
@@ -99,6 +101,7 @@
     update
     damage
     text-streams
+    select-text
     graphs
     moves
     cover

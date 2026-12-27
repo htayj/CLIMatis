@@ -13,6 +13,7 @@
    (:file "follow")
    (:file "boxes")
    (:file "table")
+   (:file "panes")
    (:file "scrolling")
    (:file "colors")
    (:file "shapes")

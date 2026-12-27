@@ -239,18 +239,34 @@
 
 ;;; The edges of a glyph. The reference makes a list of points first.
 
+(defun plain-distance (p q)
+  (let ((dx (- (car p) (car q))) (dy (- (cdr p) (cdr q))))
+    (sqrt (+ (* dx dx) (* dy dy)))))
+
 (defun plain-curve-points (a b c)
-  "The points of a quadratic curve except for the last one."
-  (flet ((middle (p q)
-           (cons (+ (* 0.5d0 (car p)) (* 0.5d0 (car q)))
-                 (+ (* 0.5d0 (cdr p)) (* 0.5d0 (cdr q))))))
-    (if (< (* 0.5d0 (abs (- (* (- (car a) (car c)) (- (cdr b) (cdr a)))
-                            (* (- (car a) (car b)) (- (cdr c) (cdr a))))))
-           0.1d0)
-        (list a)
-        (let* ((ab (middle a b)) (bc (middle b c)) (center (middle ab bc)))
-          (append (plain-curve-points a ab center)
-                  (plain-curve-points center bc c))))))
+  "The points of a quadratic curve except for the last one. The lines between them are at
+most 0.02 pixels away from the curve, with as few equal parts as that takes."
+  (labels ((bend (part)
+             (+ (funcall part a) (* -2 (funcall part b)) (funcall part c)))
+           (at (u)
+             (flet ((sum (part)
+                      (+ (* (- 1 u) (- 1 u) (funcall part a))
+                         (* 2 u (- 1 u) (funcall part b))
+                         (* u u (funcall part c)))))
+               (cons (sum #'car) (sum #'cdr))))
+           (distance (count)
+             ;; It is the same for all parts, and largest in the middle of a part.
+             (let ((p (at 0d0)) (q (at (/ 1d0 count))))
+               (plain-distance (at (/ 0.5d0 count))
+                               (cons (* 0.5d0 (+ (car p) (car q)))
+                                     (* 0.5d0 (+ (cdr p) (cdr q))))))))
+    (let ((count (max 1 (ceiling (sqrt (/ (plain-distance (cons (bend #'car) (bend #'cdr))
+                                                          '(0 . 0))
+                                          (* 4 0.02d0)))))))
+      (holds (<= (distance count) (+ 0.02d0 1d-9)))
+      (holds (or (= count 1) (>= (distance (1- count)) (- 0.02d0 1d-9))))
+      (loop for i from 0 below count
+            collect (at (/ (float i 1d0) count))))))
 
 (defun plain-truetype-points (contour factor)
   (flet ((point (point)

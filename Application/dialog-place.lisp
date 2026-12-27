@@ -149,6 +149,10 @@
 	    (t
 	     (funcall (on-lost question)))))))
 
+;;; Something around the place can go away, and nobody tells the place.
+(defmethod misplaced-p ((question placed-dialog))
+  (not (dialog-placed-p question (place question))))
+
 ;;; Call THUNK while ZONE is in PLACE, which is not :MODAL.  Return what THUNK
 ;;; returns.
 (defun call-with-placed-dialog (thunk place zone title on-placed on-lost)

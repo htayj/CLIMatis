@@ -134,3 +134,9 @@
     (if (or (null context) (null (default context)))
 	nil
 	(supply-to context (first (default context)) nil nil))))
+
+(defmethod clim3-ext:argument-wanted-p :around ()
+  (let ((context (clim3-ext:current-request)))
+    (and (not (null context))
+	 (not (typep (clim3:input-context-type context)
+		     'clim3:command-type)))))

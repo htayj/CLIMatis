@@ -82,3 +82,14 @@ DOMAIN with its trial."
       (5am:is-true failed-p)
       (5am:is (search "self-test-fails: fails without a planted defect" output))
       (5am:is (search "shrunk:    0" output)))))
+
+;;; The parts of the planted defects
+
+(defproperty self-test.each-planted-defect-is-in-one-part
+    ((defects (list (gen-natural) :max-length 40)) (count (gen-integer-in 1 9)))
+    (:suite :clim3.properties.self-test)
+  (let ((parts (loop for part from 1 to count
+                     collect (defects-of-part defects part count))))
+    (holds (equal (sort (copy-list defects) #'<) (sort (copy-list (reduce #'append parts)) #'<)))
+    (holds (<= (- (reduce #'max parts :key #'length) (reduce #'min parts :key #'length))
+               1))))

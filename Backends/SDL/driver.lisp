@@ -584,11 +584,19 @@
 						    :encoding :utf-8)))
 	  (sdl-free pointer)))))
 
+(define-condition selection-refused (sdl-error clim3:clipboard-refused) ())
+
+;;; In particular, SDL on Wayland returns false when the seat has no
+;;; primary selection device.  Keep the SDL diagnostic for callers.
+(defun check-selection-write (selection success message)
+  (unless success
+    (error 'selection-refused :message (format nil "Setting ~a failed: ~a" selection message))))
+
 (defun write-selection (selection text)
-  (unless (ecase selection
-	    (:clipboard (sdl-set-clipboard-text text))
-	    (:primary (sdl-set-primary-selection-text text)))
-    (sdl-failure "Setting the clipboard")))
+  (let ((success (ecase selection
+		   (:clipboard (sdl-set-clipboard-text text))
+		   (:primary (sdl-set-primary-selection-text text)))))
+    (check-selection-write selection success (unless success (sdl-get-error)))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;

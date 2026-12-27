@@ -25,11 +25,13 @@
 (defclass clim3:pointer-documentation-pane (listed-pane clim3:wrap)
   (;; What to show when the buttons do nothing, and nothing is asked for.
    (%default :initform "" :initarg :default :accessor default-text)
+   ;; A list of what the text was made from.
+   (%shown-state :initform '() :accessor shown-state)
    (%shown-text :initform nil :accessor shown-text)))
 
 (defmethod clim3-ext:slot-roles append
     ((zone clim3:pointer-documentation-pane))
-  '((%shown-text :derived)))
+  '((%shown-state :derived) (%shown-text :derived)))
 
 (defparameter *button-names*
   '((:button-1 . "Left button") (:button-2 . "Middle button")
@@ -39,18 +41,28 @@
   '((:control . "Ctrl+") (:meta . "Alt+") (:super . "Super+")
     (:hyper . "Hyper+") (:shift . "Shift+")))
 
-;;; Return the name of the button for GESTURE, or NIL if there is none.
+(defun button-text (event)
+  (format nil "~{~a~}~a"
+	  (loop for (modifier . name) in *modifier-names*
+		when (member modifier (clim3:event-modifiers event))
+		  collect name)
+	  (let ((button (clim3:event-button event)))
+	    (or (cdr (assoc button *button-names*))
+		(string-capitalize button)))))
+
+;;; Return the name of the button or of the key for GESTURE.
 (defun gesture-text (gesture)
-  (let ((event (cdr (assoc gesture (clim3-ext:press-gestures)))))
-    (if (null event)
-	nil
-	(format nil "~{~a~}~a"
-		(loop for (modifier . name) in *modifier-names*
-		      when (member modifier (clim3:event-modifiers event))
-			collect name)
-		(let ((button (clim3:event-button event)))
-		  (or (cdr (assoc button *button-names*))
-		      (string-capitalize button)))))))
+  (let* ((gestures (clim3-ext:documented-gestures))
+	 (event (cdr (or (assoc gesture gestures)
+			 (assoc gesture (clim3-ext:press-gestures))))))
+    (cond ((typep event 'clim3:key-event)
+	   (clim3-gadgets:keystroke-text (list (clim3:event-keystroke event))))
+	  ((not (null event))
+	   (button-text event))
+	  ((typep (cdr (first gestures)) 'clim3:key-event)
+	   (gesture-text (car (first gestures))))
+	  (t
+	   "Any button"))))
 
 ;;; Return a list of strings for ENTRIES, which is what POINTER-DOCUMENTATION
 ;;; returns.
@@ -58,7 +70,7 @@
   (if (listp entries)
       (loop for (gesture string) in entries
 	    collect (format nil "~a: ~a"
-			    (or (gesture-text gesture) "Any button")
+			    (gesture-text gesture)
 			    string))
       (list entries)))
 
@@ -89,12 +101,47 @@
       (setf (clim3:child pane)
 	    (text-line-zone (clim3-gadgets:text text))))))
 
+;;; Have PANE, which is in a window, show what it has to show now.  ENTRIES
+;;; is what POINTER-DOCUMENTATION returns.
+(defgeneric follow-state (pane entries))
+
+(defmethod follow-state (pane entries)
+  (declare (ignore pane entries))
+  nil)
+
+(defun current-application ()
+  (if (boundp 'clim3:*application*) clim3:*application* nil))
+
+;;; A string is the prompt, unless something is dragged.  Whether the pane
+;;; shows the prompt is another question.
+(defun only-gestures (entries)
+  (if (and (stringp entries)
+	   (null (clim3-presentation::drop-text
+		  (clim3-presentation:state-of-port clim3:*port*))))
+      '()
+      entries))
+
+;;; This is called whenever the zones are displayed, so the text is only made
+;;; if the reason for it has changed.
+(defmethod follow-state ((pane clim3:pointer-documentation-pane) entries)
+  (let* ((context (clim3-ext:current-request))
+	 (prompt (if (and (not (null context))
+			  (place-for-prompt-p pane (current-application)))
+		     (clim3:input-context-prompt context)
+		     nil))
+	 (state (list (only-gestures entries) prompt (default-text pane))))
+    (unless (and (not (null (shown-state pane)))
+		 (every #'eq state (shown-state pane)))
+      (setf (shown-state pane) state)
+      (show-documentation pane (first state) prompt))))
+
 (defun show-current-documentation (pane)
   (let ((clim3:*port* (listing-port pane)))
-    (if (null clim3:*port*)
-	(show-documentation pane '() nil)
-	(show-documentation pane (clim3:pointer-documentation)
-			    (clim3:current-prompt)))))
+    (cond ((null clim3:*port*)
+	   (setf (shown-state pane) '())
+	   (show-documentation pane '() nil))
+	  (t
+	   (follow-state pane (clim3:pointer-documentation))))))
 
 (defmethod initialize-instance :after
     ((pane clim3:pointer-documentation-pane) &key)
@@ -151,20 +198,10 @@
     ((new-client clim3:port) (pane clim3:pointer-documentation-pane))
   (show-current-documentation pane))
 
-(defun documentation-panes (port)
-  (remove-if-not (lambda (pane)
-		   (typep pane 'clim3:pointer-documentation-pane))
-		 (listed-panes port)))
-
 ;;; Return a pane that shows the documentation.  DEFAULT is a string that is
 ;;; shown when there is none.
 (defun clim3:pointer-documentation-pane (&key (default ""))
   (make-instance 'clim3:pointer-documentation-pane :default default))
-
-(defmethod clim3:note-pointer-documentation :after (application view entries)
-  (declare (ignore application view))
-  (loop for pane in (documentation-panes clim3:*port*)
-	do (show-documentation pane entries (clim3:current-prompt))))
 
 ;;; An update leaves the text alone, because it follows the pointer.
 (defmethod clim3-ext:own-children-p ((zone clim3:pointer-documentation-pane))

@@ -126,7 +126,7 @@ not caught.
 
 \section{The demos}
 
-The twenty demos are organized into five groups:\mfigDemoColors[-1.0cm]{}
+The twenty-two demos are organized into five groups:\mfigDemoColors[-1.0cm]{}
 
 \subsection*{Layout}
 
@@ -174,8 +174,10 @@ The twenty demos are organized into five groups:\mfigDemoColors[-1.0cm]{}
   a page with text, figures and working gadgets.
 \item[Transcript] (\code{clim3-demo-transcript:transcript}) writes to
   a wrapping \code{transcript} via \code{make-text-output-stream}, exercising
-  nested \code{with-text-style} and \code{with-text-color}, fixed-width
-  \code{format} tables, and inline \code{with-output-as-zone} items.
+  nested \code{with-text-style} and \code{with-text-color}, proportional
+  columns with \code{tab-to}, margins and \code{with-filled-output},
+  inline and block \code{with-output-as-zone} items (including a uniform
+  \code{flow}), and a \code{graph} of clickable presentations.
 \end{description}
 
 \subsection*{Input}
@@ -206,6 +208,11 @@ a scroller.  A toggle enables and disables the other gadgets.
   \code{:menu} offers applicable translators.  A translator can supply
   the first person in a department.  A \code{pointer-documentation-pane}
   shows the available gestures or describes the drop.
+\item[Typed input] (\code{clim3-demo-typed-input:typed-input}): commands
+  with an integer, one of $1000$ people, or a period, typed or clicked.
+\item[Typein and typeout] (\code{clim3-demo-typeout:typeout}): tools
+  that are lent, in a window that has no place for questions and none
+  for lists.
 \end{description}
 
 \subsection*{Games}
@@ -216,7 +223,7 @@ a scroller.  A toggle enables and disables the other gadgets.
   \code{action} zones, playable by clicking tiles or using arrow keys.
 \item[Pegs] (\code{clim3-demo-pegs:pegs}) is a peg-solitaire board
   drawn with elastic \code{figure} zones using \code{ellipse-path}
-  for each spot.\mfigDemoPegs[-5.5cm]{}  Every spot is a presentation.  The
+  for each spot.\mfigDemoPegs{}  Every spot is a presentation.  The
   types of movable pegs and legal holes subclass \code{satisfying-type}.
   The \code{choose-peg} translator supplies \code{(jump spot ?)}.
   While choosing a hole, click another movable peg to change the
@@ -235,7 +242,7 @@ a scroller.  A toggle enables and disables the other gadgets.
   continuously (with less than about a second between turns) resumes
   following once the row that was last when scrolling began is
   reached.
-\item[Chat] (\code{clim3-demo-chat:chat})\mfigDemoLive[-4.5cm]{} runs a producer thread that
+\item[Chat] (\code{clim3-demo-chat:chat})\mfigDemoLive{} runs a producer thread that
   posts timestamped, color-coded messages via \code{call-in-event-loop}
   at an adjustable rate, retaining up to $2000$ rows in a \code{vtree}
   and pruning older rows without shifting a locked view while scrolled

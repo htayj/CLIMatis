@@ -414,5 +414,7 @@
                       ;; The caret is at one end, and the press at the other.
                       (holds (or (= low start) (= high end)) "After ~S." operation))))))
             (clim3-framebuffer:handle-button-release entry 1 0)
-            ;; Nothing of the drag is left in the buffer.
-            (holds (<= (length (clim3-edit::marks buffer)) 4))))))))
+            ;; Nothing of the drag is left in the buffer. The start of the last yank is.
+            (holds (<= (length (remove (clim3-edit::yank-start buffer)
+                                       (clim3-edit::marks buffer)))
+                       4))))))))

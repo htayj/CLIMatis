@@ -929,12 +929,16 @@ width of a flow is that of a single row.  Its minimum width is the greatest natu
 \Defclass {flow}
 
 \Defun {flow} {children \key (hspacing 4) (vspacing 4) \newline
-  (align :center)}
+  (align :center) uniform}
 
 Create a \code{flow} zone.  \code{children} is a list or a vector of zones.
 \code{hspacing} is the space between two children in a row, and \code{vspacing}
 is the space between two rows.  \code{align} is the place of a child that is not
 as high as its row.  It is \code{:top}, \code{:center}, or \code{:bottom}.
+If \code{uniform} is true, every child is as wide as the widest one, but
+not wider than the flow, so that the children of different rows are in
+columns.  The number of columns depends on the width.  Use
+\code{item-list} for a fixed number.
 
 \Defun {flow*} {\rest children}
 
@@ -1005,7 +1009,7 @@ Constructor.
 \label{sec-zones-layout-scroll}
 
 The \code{scroll} zone is a zone that has either no children or a single
-child.\mfigScrollZones[-4.5cm]{}  
+child.\mfigScrollZones[-1.0cm]{}  
 
 Either way, it ignores the sprawls of its child and imposes its own,
 making it behave exactly like a \code{sponge} zone.  
@@ -1268,7 +1272,7 @@ also keeps the zones inside and their state.
 
 \subsection{Center}
 
-The \code{center} zone has either no children or a single child.\mfigAlignZones[-3.5cm]{}  If
+The \code{center} zone has either no children or a single child.\mfigAlignZones[-1.0cm]{}  If
 it has no children, it behaves like the \code{sponge} zone.
 
 If the \code{center} zone has a child, it copies the sprawls of its
@@ -1409,7 +1413,25 @@ expressed in coordinates relative to the motion zone.  A
 handler is called whenever the position of the pointer changes,
 whether it is outside or inside the zone.  The handler is called with
 three arguments: the zone, the relative horizontal position, and the
-relative vertical position. 
+relative vertical position.
+
+The handlers of all motion zones in a window are called, also of those
+that are outside of what the window shows, unless an input layer keeps
+the pointer from them.  It does not matter how a zone got into the
+window: it can be there when the window is connected, or be attached
+later, by itself or as a part of a larger hierarchy that comes from
+another window of the same port or that was in no window when the zone
+was put into it.
+
+The zone that the port was told about most recently comes first.  A zone
+keeps its place when it is detached and attached again.  A program
+should not depend on the order for zones that go from one window into
+another.
+
+A handler can modify the hierarchy.  Each handler is called at most once
+for a motion, and it is not called for a zone that is not in the window
+any more when its turn comes, nor after the window has been closed.  A
+zone that is attached by a handler is told about the next motion. 
 
 \Defclass {motion}
 

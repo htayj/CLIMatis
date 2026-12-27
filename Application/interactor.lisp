@@ -93,6 +93,8 @@
    ;; The default can only be chosen while there is no text.
    (%request :initarg :request :reader request)
    (%request-without-default :reader request-without-default)
+   ;; All names, if the user has asked for them.  See POSSIBILITIES.
+   (%possibilities :initform nil :accessor possibilities)
    ;; The requests outside this one.
    (%outer-requests :initarg :outer-requests :reader outer-requests)
    (%incomplete-command-p :initarg :incomplete-command-p
@@ -203,9 +205,7 @@
 			collect (clim3:hbrick 6))
 		  (if (null rest)
 		      '()
-		      (list (clim3:border
-			     3 (clim3-gadgets:text
-				(format nil "and ~d more" (length rest))))))))
+		      (list (more-names pane (length rest))))))
     (setf (candidate-zones pane) now)
     (if (null (candidate-box pane))
 	(setf (candidate-box pane) box
@@ -315,7 +315,8 @@
 	 ((null candidates)
 	  (list :hint (hint session reading part-requests)))
 	 (t
-	  (list :candidates candidates)))))
+	  (list :candidates candidates))))
+  (follow-possibilities session candidates))
 
 ;;; Return true if SESSION is what the user is being asked for right now,
 ;;; and not in the background of a menu or of another request.
@@ -341,6 +342,19 @@
 
 (defmethod handle-key-first ((field interactor-field) event)
   (cond ((call-next-method)
+	 t)
+	((clim3:event-matches-p event :possibilities)
+	 (toggle-possibilities (host field))
+	 t)
+	((clim3:event-matches-p event :show-history)
+	 (toggle-list (host field) :history)
+	 t)
+	((clim3:event-matches-p event :help)
+	 (toggle-help (host field))
+	 t)
+	((and (clim3:event-matches-p event :abort)
+	      (list-shown-p (possibilities (host field))))
+	 (hide-possibilities (host field))
 	 t)
 	((and (clim3:event-matches-p event :abort)
 	      (command-session-p (host field))
@@ -511,6 +525,15 @@
 (defmethod clim3:accepts-focus-p ((field interactor-field))
   (and (call-next-method) (null (covering-typein field))))
 
+;;; A part of it can still be seen beside the prompt.
+(defmethod clim3-ext:accepts-press-p ((field interactor-field) event)
+  (declare (ignore event))
+  (and (null (covering-typein field)) (call-next-method)))
+
+(defmethod clim3:handle-event :around
+    ((field interactor-field) (event clim3:button-press-event))
+  (if (null (covering-typein field)) (call-next-method) nil))
+
 ;;; Give the focus to FIELD, or if a prompt covers it, as soon as that is
 ;;; gone.
 (defun focus-field (field)
@@ -569,7 +592,8 @@
   (let* ((argument-p (not (incomplete-command-p session)))
 	 (pane (or (find-interactor
 		    (and argument-p (typable-p (request-type session)))
-		    (layer session))
+		    (layer session)
+		    (application session))
 		   (if argument-p (open-typein session) nil))))
     (unless (null pane)
       (enter-pane session pane))))
@@ -611,6 +635,7 @@
 	 (focused (focused-before session))
 	 (had-focus-p (eq field (focused-zone-of field)))
 	 (pane (pane session)))
+    (hide-possibilities session)
     (unless (null pane)
       (setf (last-window session) (clim3-ext:root-zone pane)))
     (leave-pane session)
@@ -633,9 +658,20 @@
 	     (lambda ()
 	       (mapc #'follow-contents (fields-of-sessions))))))))
 
+;;; Return the window that shows QUESTION now, or NIL.  The question can move to
+;;; another one.
+(defun question-window (question)
+  (let ((typein (shown-typein question))
+	(pane (if (typep question 'session) (pane question) nil)))
+    (cond ((not (null pane)) (clim3-ext:root-zone pane))
+	  ((not (null typein)) (clim3-ext:root-zone typein))
+	  (t nil))))
+
 (defun call-with-session (session)
   (let ((clim3-ext:*input-context* clim3-ext:*input-context*)
-	(*questions* (cons session *questions*)))
+	(*questions* (cons session *questions*))
+	(clim3-gadgets::*question-window*
+	  (lambda () (question-window session))))
     (unwind-protect
 	 (progn
 	   (place-session session)
@@ -651,14 +687,24 @@
 	while (clim3:zone-p zone)
 	  thereis (find zone (clim3-ext:layers clim3:*port*) :test #'eq)))
 
+;;; Return true if PANE is only there for a request of some application other
+;;; than APPLICATION, so that it can not be used for one of APPLICATION.
+(defgeneric taken-p (pane application))
+
+(defmethod taken-p (pane application)
+  (declare (ignore pane application))
+  nil)
+
 ;;; Return the pane to use, or NIL.  One in the window that the pointer is
 ;;; in is preferred.  Unless TYPEIN-P is true, one that is only there for an
 ;;; outer request does not count.  The pane gets input while LAYER gets all of
 ;;; it, or while there is no such layer if LAYER is NIL.
-(defun find-interactor (typein-p &optional (layer (input-layer)))
+(defun find-interactor (typein-p &optional (layer (input-layer))
+				   (application (current-application)))
   (let ((panes (loop for pane in (reverse (listed-panes clim3:*port*))
 		     when (and (typep pane 'clim3:interactor-pane)
 			       (eq (layer-around pane) layer)
+			       (not (taken-p pane application))
 			       (or typein-p
 				   (not (typep pane 'typein-pane))))
 		       collect pane)))

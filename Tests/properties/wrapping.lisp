@@ -373,7 +373,11 @@ puddles."
                        #'clim3-ext:compute-height-depends-on-width-p class)
                       (find-class
                        'clim3-ext:changing-child-vsprawl-changes-vsprawl-mixin)))
-          collect class))
+          append (if (eq class (find-class 'clim3-gadgets:split))
+                     ;; Every split is one of these, because it has an orientation.
+                     (list (find-class 'clim3-gadgets:hsplit)
+                           (find-class 'clim3-gadgets:vsplit))
+                     (list class))))
 
 (defproperty wrapping.every-layout-class-answers
     ((index (gen-natural)))

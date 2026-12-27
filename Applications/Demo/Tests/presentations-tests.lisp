@@ -241,6 +241,33 @@
 		 (is (< (abs (- hpos action-hpos)) 400))
 		 (is (< (abs (- vpos action-vpos)) 100))))))))
 
+;;; What can be typed has a field at the bottom of the window with the
+;;; question above it, and then no pane repeats the question.
+(defun typeins ()
+  (find-zones-if (lambda (zone) (typep zone 'clim3-application::typein))))
+
+(defun check-question-is-with-the-field (string)
+  (check (lambda (demo)
+	   (declare (ignore demo))
+	   (is (equal "" (clim3-application::shown-text (question-pane))))
+	   (is (= 1 (length (find-texts string))))
+	   (is (= 1 (length (typeins))))
+	   (let ((texts (zones-inside (first (typeins)) 'clim3-text:text))
+		 (fields (zones-inside (first (typeins))
+				       'clim3-application::interactor-field)))
+	     (is (= 1 (length fields)))
+	     (let ((text (find string texts :key #'clim3-text:chars
+					    :test #'equal)))
+	       (is (not (null text)))
+	       (is (< (nth-value 1 (zone-origin text))
+		      (nth-value 1 (zone-origin (first fields))))))))))
+
+(defun check-nothing-is-asked ()
+  (check (lambda (demo)
+	   (declare (ignore demo))
+	   (is (null (typeins)))
+	   (is (equal "" (clim3-application::shown-text (question-pane)))))))
+
 (test presentations.question-near-the-command
   (loop for (width height) in '((900 640) (5120 1440))
 	do (run-script
@@ -251,10 +278,10 @@
 		'clim3-demo-presentations::set-salary
 		"Set Salary: choose a person")
 	      ,(click-person "Vera")
-	      ,(check-request-line
-		"Set Salary: choose a salary")
+	      ,(check-question-is-with-the-field
+	        "Set Salary: choose a salary")
 	      (:key #\Esc)
-	      ,(check-request-line "")
+	      ,(check-nothing-is-asked)
 	      ,(check-header "Set Salary was given up."))
 	    :width width :height height)))
 
@@ -268,7 +295,7 @@
      ,(click-person "Ada")
      ,(check-header
        "Ada earns 5200 for 160 hours.  Set Salary was given up.")
-     ,(check-request-line "")
+     ,(check-nothing-is-asked)
      ,(click-person "Emil")
      ,(check-header "Emil earns 4100 for 120 hours.")
      ;; The same command again is not worth a word.

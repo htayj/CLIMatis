@@ -84,7 +84,7 @@
    #:gesture-table #:*gesture-table* #:define-gesture
    #:event-matches-p #:event-gestures
    #:cursor
-   #:clipboard #:clipboard-text
+   #:clipboard #:clipboard-text #:clipboard-refused
    #:timer-event #:event-tag
    #:timer #:schedule #:cancel
    #:process-events
@@ -157,6 +157,8 @@
    #:paragraph
    #:transcript
    #:clear-transcript
+   #:selectable-output #:output-selection-string #:*output-primary-limit*
+   #:copy-output-selection #:clear-output-selection
    #:make-text-output-stream
    #:with-text-style
    #:with-text-color
@@ -190,6 +192,8 @@
    #:*input-history-length*
    #:parse #:completions
    #:parse-name #:complete-names #:describe-wrong-name
+   #:parse-part
+   #:describe-expected
    #:common-completion
    #:parse-error* #:parse-error-position #:parse-error-message
    #:expected-type #:expected-types
@@ -304,10 +308,15 @@
    #:attentive-p
    #:find-sensitive-zone
    #:note-sensitive-zone
-   #:accepts-press-p #:preview-event
+   #:accepts-press-p #:press-parts #:pressed-part #:press-effect #:same-effect-p
+   #:preview-event #:offer-unclaimed-key
    #:*pointed-zone*
    #:request-rank
-   #:press-gestures
+   #:press-gestures #:key-gestures
+   #:key-target-p #:key-object #:key-action
+   #:first-key-target #:next-key-target
+   #:show-hints #:argument-wanted-p
+   #:documented-gestures #:*menu-anchor*
    #:reserved-type
    #:register-presentation-type
    #:type-matches-p
@@ -402,6 +411,7 @@
    #:append-zone
    #:append-block
    #:append-tab
+   #:zone-copy-text
    #:end-line
    #:clear-sink
    #:sink-column

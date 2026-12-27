@@ -12,4 +12,4 @@
 	  unless (or (null previous) (eq previous context))
 	    collect :divider
 	  collect (list string :value entry :enabled-p enabled-p))
-    :label title)))
+    :label title :anchor clim3-ext:*menu-anchor*)))
