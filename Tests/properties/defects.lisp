@@ -767,8 +767,17 @@
               space))))
 
 (define-planted-defect text-streams.the-view-moves-when-lines-are-deleted
-    (:suite :clim3.properties.text-streams :function clim3-text::scrolled-p)
-  (constantly nil))
+    (:suite :clim3.properties.text-streams :function clim3-layout::keep-view)
+  (constantly 0))
+
+(define-planted-defect text-streams.a-view-at-the-end-is-moved-back
+    (:suite :clim3.properties.text-streams :function clim3-layout::move-view-back)
+  (lambda (zone scrollee top height remainder)
+    (declare (ignore zone remainder))
+    (let ((position (- (clim3:vpos scrollee))))
+      (setf (clim3:vpos scrollee)
+            (- (floor (- position (max 0 (min height (- position top))))))))
+    0))
 
 (define-planted-defect text-streams.a-stop-is-the-end-of-the-character-before
     (:suite :clim3.properties.text-streams :function clim3-text::places-in-line)

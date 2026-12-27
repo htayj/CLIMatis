@@ -720,7 +720,23 @@
 
 (define-regression text-streams.the-view-stays-when-lines-are-deleted.scrolled
   text-streams.the-view-stays-when-lines-are-deleted
-  (20 30 20 20 20 20) (20 5) 6 60 nil 0 1)
+  (20 30 20 20 20 20) (20 5) 6 60 :nothing nil 0 1)
+
+(define-regression text-streams.the-view-stays-when-lines-are-deleted.border
+  text-streams.the-view-stays-when-lines-are-deleted
+  (20 30 20 20 20 20) (20 5) 6 60 :border t 0 1)
+
+(define-regression text-streams.the-view-stays-when-lines-are-deleted.scaled
+  text-streams.the-view-stays-when-lines-are-deleted
+  (21 21 21 20 20 20 20) (21 21 5) 7 100 :scaled nil 0 1)
+
+(define-regression text-streams.the-view-stays-when-lines-are-deleted.zone-above
+  text-streams.the-view-stays-when-lines-are-deleted
+  (20 30 20 20 20 20) (20 5) 6 60 :below-a-zone nil 0 1)
+
+(define-regression text-streams.the-view-stays-when-lines-are-deleted.at-the-end
+  text-streams.the-view-stays-when-lines-are-deleted
+  (20 30 20 20 20 20) (20 5) 6 300 :border nil 0 1)
 
 (define-regression transcript.lines-match-the-model.stop-and-fresh-line
   transcript.lines-match-the-model

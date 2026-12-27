@@ -214,8 +214,8 @@ its left, is found there."
        (clim3-framebuffer:update-entry entry)
        (loop with index = 0
              for (text) in columns
-             for zone in zones
              for end = 0 then (+ 8 (clim3:hpos zone))
+             for zone in zones
              do (incf index (length text))
                 (let ((place (clim3-ext:paragraph-index-position paragraph index)))
                   (holds (<= place (clim3:hpos zone) (1+ place)))
@@ -331,30 +331,79 @@ move by the same distance."
 (defproperty text-streams.the-view-stays-when-lines-are-deleted
     ((heights (list (gen-integer-in 0 30) :min-length 1 :max-length 12))
      (more (list (gen-integer-in 0 30) :min-length 1 :max-length 12))
-     (limit (gen-integer-in 1 12)) (distance (gen-integer-in 0 200))
+     (limit (gen-integer-in 1 12)) (distance (gen-integer-in 0 300))
+     (around (gen-member :nothing :border :scaled :below-a-zone :all-of-them))
      (wrap-p (gen-boolean)) (left (gen-member 0 5)) (scale (gen-member 1 2 3/2)))
     (:suite :clim3.properties.text-streams)
-  "The first lines are deleted.  What was above the view is not missed."
+  "Lines at the top of a transcript are deleted, which can be in other zones.  A view that
+is at the end stays there."
   (let* ((transcript (clim3:transcript :limit limit :wrap wrap-p))
-         (stream (clim3:make-text-output-stream transcript)))
+         (stream (clim3:make-text-output-stream transcript))
+         (factor (if (member around '(:scaled :all-of-them)) 3/2 1))
+         (top 0)
+         (contents transcript))
+    (unless (= factor 1)
+      (setf contents (clim3:scaled factor contents)))
+    (when (member around '(:border :all-of-them))
+      (incf top 3)
+      (setf contents (clim3:border 3 contents)))
+    (when (member around '(:below-a-zone :all-of-them))
+      (incf top 25)
+      (setf contents (clim3:vbox* (clim3:brick 10 25) contents)))
     (flet ((write-blocks (heights)
              (clim3:with-margins (stream :left left)
                (dolist (height heights)
                  (clim3:with-output-as-zone (stream (clim3:vbrick height) :block t))))))
       (write-blocks heights)
+      (let ((view (clim3:vscroll contents)))
+        (call-with-damage-window
+         view (* 100 scale) (* 60 scale) scale
+         (lambda (entry)
+           (clim3-framebuffer:update-entry entry)
+           (setf (clim3:vpos contents) (- distance))
+           (clim3-framebuffer:update-entry entry)
+           (let* ((all (append (last heights limit) more))
+                  (deleted (subseq all 0 (max 0 (- (length all) limit))))
+                  (position (- (clim3:vpos contents)))
+                  (at-end-p (>= position (- (clim3:height contents) (clim3:height view))))
+                  (hidden-height (max 0 (min (* factor (reduce #'+ deleted))
+                                             (- position top)))))
+             (classify (cond (at-end-p :at-the-end) ((plusp hidden-height) :moved) (t :top)))
+             (write-blocks more)
+             (let ((expected (if at-end-p position (- position hidden-height))))
+               (holds (<= expected (- (clim3:vpos contents))
+                          (if (= factor 1) expected (+ expected 1))))))))))))
+
+(5am:test (text-streams.a-line-stays-in-the-view :suite :clim3.properties.text-streams)
+  "The view does not drift, although the height of a line is not an integer outside."
+  (let* ((transcript (clim3:transcript :limit 50))
+         (stream (clim3:make-text-output-stream transcript))
+         (contents (clim3:vbox* (clim3:brick 10 40)
+                                (clim3:border 2 (clim3:scaled 4/3 transcript)))))
+    (flet ((write-lines (from to)
+             (loop for i from from below to
+                   do (format stream "Line ~D~%" i)))
+           (place (zone)
+             (clim3-ext:ensure-layout-valid (clim3-ext:parent zone))
+             (loop with place = 0
+                   for child = zone then (clim3-ext:parent child)
+                   do (setf place (* (clim3-ext:child-scale (clim3-ext:parent child))
+                                     (+ place (clim3:vpos child))))
+                   until (eq child contents)
+                   finally (return place))))
+      (write-lines 0 50)
       (call-with-damage-window
-       (clim3:vscroll transcript) (* 100 scale) (* 60 scale) scale
+       (clim3:vscroll contents) 200 160 1
        (lambda (entry)
          (clim3-framebuffer:update-entry entry)
-         (setf (clim3:vpos transcript) (- distance))
+         (setf (clim3:vpos contents) -700)
          (clim3-framebuffer:update-entry entry)
-         (let* ((shown (last heights limit))
-                (all (append shown more))
-                (deleted (max 0 (- (length all) limit)))
-                (position (clim3:vpos transcript)))
-           (write-blocks more)
-           (holds (= (min 0 (+ position (reduce #'+ (subseq all 0 deleted))))
-                     (clim3:vpos transcript)))))))))
+         (let* ((line (clim3:find-zone transcript 40))
+                (before (place line)))
+           (loop for i from 50 below 70
+                 do (write-lines i (1+ i))
+                    (clim3-framebuffer:update-entry entry)
+                    (5am:is (< -2 (- (place line) before) 2)))))))))
 
 (5am:test (text-streams.a-limit-does-not-move-what-can-not-be-moved
            :suite :clim3.properties.text-streams)

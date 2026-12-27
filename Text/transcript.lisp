@@ -91,7 +91,9 @@
    (%limit :initarg :limit :initform nil :reader limit)
    (%line-format :initform nil :accessor clim3-ext:sink-line-format)
    ;; The last line, or NIL if subsequent output starts a new one.
-   (%open-line :initform nil :accessor open-line)))
+   (%open-line :initform nil :accessor open-line)
+   ;; What KEEP-VIEW has returned.
+   (%view-remainder :initform 0 :accessor view-remainder)))
 
 ;;; If LIMIT is not NIL, then the first lines are deleted when a line has
 ;;; ended and there are more than LIMIT of them.
@@ -152,28 +154,22 @@
     (indented (setf (clim3:children child) nil))
     (t (setf (clim3-ext:parent child) nil))))
 
-;;; Return true if a client has scrolled TRANSCRIPT, so that its first lines
-;;; are above the view.
-(defun scrolled-p (transcript)
-  (and (minusp (clim3:vpos transcript))
-       (not (null (clim3-ext:client transcript)))
-       (not (null (clim3:width transcript)))
-       (not (typep (clim3-ext:parent transcript)
-		   'clim3-ext:changing-child-position-not-allowed-mixin))))
+;;; What the user sees stays where it is when LINE, the first one, is deleted.
+(defun keep-view-without (transcript line)
+  (unless (or (null (clim3-ext:client transcript))
+	      (null (clim3:width transcript)))
+    (setf (view-remainder transcript)
+	  (clim3-layout::keep-view
+	   transcript
+	   (clim3-ext:with-scale-of (transcript)
+	     (clim3-layout::height-for-width line (clim3:width transcript)))
+	   (view-remainder transcript)))))
 
-(defun line-height (transcript line)
-  (clim3-ext:with-scale-of (transcript)
-    (clim3-layout::height-for-width line (clim3:width transcript))))
-
-;;; What the user sees stays where it is when something above it is deleted.
 (defun delete-first-lines (transcript)
   (unless (null (limit transcript))
     (loop while (> (clim3:zone-count transcript) (limit transcript))
 	  do (let ((line (clim3:find-zone transcript 0)))
-	       (when (scrolled-p transcript)
-		 (setf (clim3:vpos transcript)
-		       (min 0 (+ (clim3:vpos transcript)
-				 (line-height transcript line)))))
+	       (keep-view-without transcript line)
 	       (clim3:delete-zone transcript 0)
 	       (release-output line)))))
 
@@ -272,7 +268,8 @@
 ;;; Updating a transcript.
 
 (defmethod clim3-ext:slot-roles append ((zone clim3:transcript))
-  '((%open-line :derived) (%line-format :derived)))
+  '((%open-line :derived) (%line-format :derived)
+    (%view-remainder :derived)))
 
 (defmethod clim3-ext:take-over ((old clim3:transcript) new)
   (setf (open-line old) (clim3-ext:successor (open-line new))))
