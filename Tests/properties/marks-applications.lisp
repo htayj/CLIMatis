@@ -951,6 +951,88 @@ method combination or an application adds."
     (values (clim3:brick 60 20 slider)
             (list (change (setf (clim3-gadgets:value slider) 1))))))
 
+(defclass gets-a-size-later (clim3:wrap) ())
+(clim3-ext:declare-changes-noted '(gets-a-size-later))
+
+(defun remove-later-sizes ()
+  (dolist (function (list #'clim3-ext:compute-hsprawl #'clim3-ext:impose-child-layouts))
+    (dolist (method (sb-mop:generic-function-methods function))
+      (when (equal (sb-mop:method-specializers method)
+                   (list (find-class 'gets-a-size-later)))
+        (remove-method function method)))))
+
+(defun define-later-size (size)
+  (define-now `(defmethod clim3-ext:compute-hsprawl ((zone gets-a-size-later))
+                 (setf (clim3-ext:hsprawl zone)
+                       (clim3-sprawl:sprawl ,size ,size ,size)))))
+
+(define-reviewed-program :layout-that-is-defined-later
+  (remove-later-sizes)
+  (values (clim3:hbox* (make-instance 'gets-a-size-later :child (color-tile 1))
+                       (color-tile 2))
+          (list (change (define-now
+                         '(defmethod clim3-ext:impose-child-layouts :after
+                           ((zone gets-a-size-later))
+                           (setf (clim3-ext:hpos (clim3:child zone)) 4))))
+                (change (remove-later-sizes)))))
+
+;;; A complete update of the same zones would keep a sprawl that is wrong, so
+;;; this looks at the sprawls.
+(defproperty marks.sizes-are-computed-again-after-a-definition
+    ((new-size (gen-integer-in 13 30)))
+    (:suite :clim3.properties.marks)
+  (remove-later-sizes)
+  (flet ((size (zone)
+           (clim3-sprawl:size (clim3:hsprawl zone))))
+    (let* ((shown (make-instance 'gets-a-size-later :child (color-tile 1)))
+           (detached (make-instance 'gets-a-size-later :child (color-tile 2)))
+           (given (make-instance 'gets-a-size-later :child (color-tile 3)))
+           (holder (clim3:wrap detached)))
+      (setf (clim3:hsprawl given) (clim3-sprawl:sprawl 15 15 15))
+      (unwind-protect
+           (call-with-marks-window
+            (clim3:wrap (clim3:hbox* shown given holder))
+            (lambda (entry)
+              (setf (clim3:child holder) nil)
+              (clim3-framebuffer:update-entry entry)
+              (holds (equal '(12 12 15) (mapcar #'size (list shown detached given))))
+              (define-later-size new-size)
+              (clim3-framebuffer:update-entry entry)
+              (holds (= new-size (size shown)))
+              ;; A size that the application has set is not computed.
+              (holds (= 15 (size given)))
+              (setf (clim3:child holder) detached)
+              (clim3-framebuffer:update-entry entry)
+              (holds (= new-size (size detached)))
+              (holds-complete entry)))
+        (remove-later-sizes)))))
+
+(define-reviewed-program :slider-with-another-range
+  (let ((slider (clim3-gadgets:slider :min 0 :max 10 :value 5)))
+    (values slider
+            (list (change (reinitialize-instance slider :max 100))
+                  (change (reinitialize-instance slider :min 4 :max 6))))))
+
+(defclass slider-outside (slider-with-a-lamp) ())
+(defmethod clim3-gadgets:value ((slider slider-outside))
+  (mod *outside* 10))
+
+(define-reviewed-program :slider-that-decides-about-its-value
+  (let ((slider (make-instance 'slider-outside
+                  :min 0 :max 10 :step nil :value 0 :orientation :horizontal)))
+    (values (clim3:brick 60 20 slider)
+            (list (change (setf *outside* 7))
+                  (change (setf *outside* 2))))))
+
+(5am:def-test marks.the-track-of-a-slider-is-only-asked-if-necessary
+    (:suite :clim3.properties.marks)
+  (flet ((noted-p (slider)
+           (clim3-ext:changes-noted-p (clim3-gadgets::track slider))))
+    (5am:is (noted-p (clim3-gadgets:slider :min 0 :max 10 :value 5)))
+    (5am:is (not (noted-p (make-instance 'slider-outside
+                            :min 0 :max 10 :step nil :value 0
+                            :orientation :horizontal))))))
+
 (defclass looks-at-the-scale (paints-its-state) ())
 (defmethod clim3-ext:appearance ((zone looks-at-the-scale))
   (+ *outside* clim3-ext:*scale*))
@@ -1937,6 +2019,147 @@ zones below it out of the window. The one that acts is asked before the others i
 (defmethod clim3:leave progn ((zone lights-up))
   (setf (clim3:child zone) (color-tile 2 26 (tile-height zone))))
 
+;;; What has to be laid out, wherever it is
+
+(defclass stops-the-layout (clim3:wrap) ())
+
+(defmethod clim3-ext:impose-child-layouts :after ((zone stops-the-layout))
+  (when *stop-p*
+    (throw 'stopped nil)))
+
+(defun page-with-a-panel ()
+  "Return a page of a panel beside a scroller, the panel, a zone that stops the layout, the
+scroller, and the zones that hold the contents of the rows.  Every fifth row must be asked."
+  (let* ((holders (loop for i below 40
+                        collect (clim3:wrap (color-tile i 20 5))))
+         (rows (loop for holder in holders
+                     for i from 0
+                     collect (if (zerop (mod i 5))
+                                 (make-instance 'lays-out-outside :child holder)
+                                 (clim3:border 1 holder))))
+         (scroller (clim3:vscroll (clim3:vbox rows)))
+         (panel (clim3:wrap (color-tile 1 8 20)))
+         (stop (make-instance 'stops-the-layout :child (clim3:brick 40 60 scroller))))
+    (values (clim3:hbox* panel stop) panel stop scroller holders)))
+
+;;; A class that nobody has declared can read what the layout of an earlier zone has set
+
+(defclass follows-another (clim3:wrap)
+  ((followed :initarg :followed :reader followed)))
+
+(defmethod clim3-ext:impose-child-layouts :after ((zone follows-another))
+  (setf (clim3-ext:hpos (clim3:child zone)) (clim3:width (followed zone))))
+
+(defun deep-brick (zone depth)
+  "A zone that contains ZONE and has the same size whatever that contains."
+  (loop repeat depth
+        do (setf zone (clim3:brick 40 8 (clim3:bboard* zone))))
+  (clim3:brick 40 8 zone))
+
+(defproperty marks.an-undeclared-layout-comes-after-the-zones-before-it
+    ((sizes (list (gen-integer-in 1 20) :min-length 1 :max-length 5))
+     (depth (gen-integer-in 0 2)) (followed-depth (gen-integer-in 0 2))
+     (between (gen-integer-in 0 3)) (container (gen-member :vbox :pile :window)))
+    (:suite :clim3.properties.marks)
+  "Nothing marks the zone that reads, so it has to be laid out in the right order."
+  (let* ((followed (clim3:wrap (color-tile 1 5 4)))
+         (follower (make-instance 'follows-another
+                                  :followed followed :child (color-tile 2 6 4)))
+         (first (deep-brick (clim3:bboard* followed) followed-depth))
+         (last (deep-brick follower depth))
+         (tiles (loop for i below between collect (color-tile i 40 4)))
+         (window (clim3:window
+                  (ecase container
+                    (:vbox (clim3:vbox (append (list first) tiles (list last))))
+                    (:pile (clim3:pile (append (list first) tiles (list last))))
+                    (:window (clim3:vbox (cons first tiles)))))))
+    (when (eq container :pile)
+      (setf (clim3:depth last) -1))
+    (call-with-marks-window
+     window
+     (lambda (entry)
+       (when (eq container :window)
+         (let ((layer (make-instance 'clim3-ext:layer)))
+           (clim3-ext:float-zone layer last)
+           (clim3-ext:add-layer window layer))
+         (clim3-framebuffer:update-entry entry))
+       (dolist (size sizes)
+         (setf (clim3:child followed) (color-tile size size 4))
+         (clim3-framebuffer:update-entry entry)
+         (holds (= size (clim3:width followed)))
+         (holds (= size (clim3:hpos (clim3:child follower))))
+         (holds-current entry))
+       (holds-complete entry)))))
+
+;;; An image of a zone in a window lays it out, so its layout is not due any more
+
+(defproperty marks.an-image-does-not-hide-who-must-be-asked
+    ((kind (gen-member :zone :slider :child))
+     (steps (list (tuple (gen-boolean) (gen-integer-in 0 9)) :min-length 1 :max-length 4)))
+    (:suite :clim3.properties.marks)
+  "A zone gets a class that nobody has declared, and an image is made before the update."
+  (let* ((*outside* 0)
+         (changing (ecase kind
+                     ((:zone :child) (clim3:wrap (color-tile 1 5 4)))
+                     (:slider (clim3-gadgets:slider :min 0 :max 10 :value 0))))
+         (root (clim3:wrap
+                (clim3:brick 60 20 (if (eq kind :slider)
+                                       changing
+                                       (clim3:hbox* changing (color-tile 2 6 4)
+                                                    (clim3:sponge)))))))
+    (call-with-marks-window
+     root
+     (lambda (entry)
+       (clim3-framebuffer:update-entry entry)
+       (change-class changing (ecase kind
+                                (:zone 'lays-out-outside)
+                                (:slider 'slider-outside)
+                                (:child 'wants-outside)))
+       (loop for (image-p value) in steps
+             do (when image-p
+                  (clim3:zone-pixels root))
+                (setf *outside* value)
+                (clim3-framebuffer:update-entry entry)
+                (holds-current entry)
+                (holds-complete entry))))))
+
+(defun update-in-one-round (entry)
+  (let ((clim3-framebuffer::*maximum-update-rounds* 1))
+    (clim3-framebuffer:update-entry entry))
+  (holds (not (clim3-zone::changed-p (clim3-framebuffer:zone entry)))))
+
+(defproperty marks.whatever-comes-into-view-is-laid-out
+    ((steps (list (tuple (gen-member :row :row :scroll :scroll :panel :outside :interrupt)
+                         (gen-integer-in 0 39) (gen-integer-in 1 12) (gen-boolean))
+                  :min-length 1 :max-length 12)))
+    (:suite :clim3.properties.marks)
+  "A row can change while nobody sees it, and several things can change before an update.
+One round is enough: if the layout overlooks a zone, then the walk finds that out, and the
+next round repairs it."
+  (let ((*outside* 0))
+    (multiple-value-bind (page panel stop scroller holders) (page-with-a-panel)
+      (call-with-marks-window
+       (clim3:wrap page)
+       (lambda (entry)
+         (loop for (kind n size update-p) in steps
+               do (ecase kind
+                    (:row (setf (clim3:child (elt holders n))
+                                (color-tile size (+ 10 size) (+ 3 (mod size 5)))))
+                    (:scroll (clim3:scroll-to scroller 0 (* 5 n)))
+                    (:panel (setf (clim3:child panel) (color-tile n size 20)))
+                    (:outside (setf *outside* n))
+                    (:interrupt
+                     (clim3-ext:note-changed stop)
+                     (catch 'stopped
+                       (let ((*stop-p* t))
+                         (clim3-framebuffer:update-entry entry)))))
+                  (when update-p
+                    (update-in-one-round entry)
+                    (holds-current entry)))
+         (update-in-one-round entry)
+         (holds-current entry)
+         (holds-complete entry))))))
+
 (defproperty marks.new-contents-are-noticed
     ((kind (gen-member :changed :replaced :all-new)) (count (gen-integer-in 2 6)))
     (:suite :clim3.properties.marks)
@@ -2346,6 +2569,32 @@ zones below it out of the window. The one that acts is asked before the others i
 (defmethod clim3-ext:compute-vsprawl ((zone bare-wrap))
   (setf (clim3:vsprawl zone) (clim3:vsprawl (clim3:child zone))))
 
+(defun sum-of-places (zone)
+  "Depends on where ZONE and everything in it is."
+  (let ((sum (+ (or (clim3:hpos zone) 0) (or (clim3:width zone) 0))))
+    (when (typep zone 'clim3-ext:compound-mixin)
+      (clim3-ext:map-over-children (lambda (child) (incf sum (sum-of-places child))) zone))
+    sum))
+
+(defun sum-of-places-before (zone)
+  "The same for all zones in the window that are laid out before those that contain ZONE."
+  (loop for child = zone then parent
+        for parent = (clim3-ext:parent child)
+        while (clim3:zone-p parent)
+        sum (let ((sum 0))
+              (block nil
+                (clim3-ext:map-over-children
+                 (lambda (sibling)
+                   (when (eq sibling child)
+                     (return))
+                   (incf sum (sum-of-places sibling)))
+                 parent))
+              sum)))
+
+(defclass reads-what-is-before (clim3:wrap) ())
+(defmethod clim3-ext:impose-child-layouts :after ((zone reads-what-is-before))
+  (setf (clim3-ext:hpos (clim3:child zone)) (mod (sum-of-places-before zone) 7)))
+
 (define-generator gen-stirring () #'consp
   (frequency (6 (tuple :move (gen-integer-in 0 7) (gen-integer-in 0 7)))
              (2 (tuple :detach (gen-integer-in 0 7)))
@@ -2357,9 +2606,11 @@ zones below it out of the window. The one that acts is asked before the others i
              (1 (tuple :note (gen-integer-in 0 7)))
              (2 (tuple :class (gen-integer-in 2 5)
                        (gen-member 'clim3:wrap 'bare-wrap 'wrap-of-unknown-look 'acts
-                                   'acts-and-goes-on)))
+                                   'acts-and-goes-on 'reads-what-is-before
+                                   'reads-what-is-before)))
              (2 (tuple :update (gen-integer-in 0 1)))
              (1 (tuple :reconnect (gen-integer-in 0 1)))
+             (1 (tuple :image (gen-integer-in 0 1)))
              (1 (gen-member '(:throw)))))
 
 (defstruct (stirred (:copier nil))
@@ -2439,6 +2690,9 @@ two containers are also the last two zones, and only the first six ever contain 
                       (when (clim3-framebuffer:find-zone-entry port root)
                         (clim3:disconnect root port)
                         (clim3:connect root port))))
+        (:image (let ((root (elt (stirred-roots stirred) i)))
+                  (when (live-entry stirred i)
+                    (clim3:zone-pixels root))))
         (:throw (throw 'interrupted nil))))))
 
 (defun call-with-stirred-windows (kinds function)

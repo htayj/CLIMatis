@@ -2135,6 +2135,101 @@
   (lambda (entry)
     (>= (clim3-framebuffer::complete-update-count entry) 1)))
 
+(defun layout-with-fault (fault)
+  "A function that lays out what has changed, except for what FAULT says."
+  (labels ((lay-out (zone)
+             (let* ((node (clim3-framebuffer::current-node zone clim3-framebuffer::*life*))
+                    (due-p (or (and (null node) (not (eq fault :new)))
+                               (and node (clim3-framebuffer::skeleton-asked-p node)
+                                    (not (eq fault :asked)))
+                               (and (clim3-zone::has-marks-p zone)
+                                    (clim3-zone::marked-p zone clim3-zone::+layout-needed+)
+                                    (not (eq fault :marked)))
+                               (eq fault :everything))))
+               (when due-p
+                 (clim3-port::lay-out-zone zone))
+               (if (or due-p (null node)
+                       (not (or (eq fault :moved)
+                                (clim3-framebuffer::same-as-current-place-p
+                                 (clim3-framebuffer::skeleton-place node)))))
+                   (clim3-port::map-over-children-in-place #'lay-out zone)
+                   (dolist (child (append
+                                   (unless (eq fault :listed)
+                                     (clim3-zone::listed-children zone))
+                                   (unless (eq fault :asked-below)
+                                     (mapcar #'clim3-framebuffer::skeleton-zone
+                                             (clim3-framebuffer::skeleton-asked-children
+                                              node)))))
+                     (when (eq (clim3-ext:parent child) zone)
+                       (clim3:with-zone child
+                         (lay-out child))))))))
+    #'lay-out))
+
+(define-planted-defect marks.zones-that-come-into-view-are-not-laid-out
+    (:suite :clim3.properties.marks :function clim3-framebuffer::lay-out-changed-zones)
+  (layout-with-fault :new))
+
+(define-planted-defect marks.asked-zones-are-not-laid-out
+    (:suite :clim3.properties.marks :function clim3-framebuffer::lay-out-changed-zones)
+  (layout-with-fault :asked))
+
+(define-planted-defect marks.marked-zones-are-not-laid-out
+    (:suite :clim3.properties.marks :function clim3-framebuffer::lay-out-changed-zones)
+  (layout-with-fault :marked))
+
+(define-planted-defect marks.nothing-is-laid-out-below-a-zone-that-moved
+    (:suite :clim3.properties.marks :function clim3-framebuffer::lay-out-changed-zones)
+  (layout-with-fault :moved))
+
+(define-planted-defect marks.listed-zones-are-not-laid-out
+    (:suite :clim3.properties.marks :function clim3-framebuffer::lay-out-changed-zones)
+  (layout-with-fault :listed))
+
+(define-planted-defect marks.nothing-is-laid-out-on-the-way-to-asked-zones
+    (:suite :clim3.properties.marks :function clim3-framebuffer::lay-out-changed-zones)
+  (layout-with-fault :asked-below))
+
+(define-planted-defect marks.a-node-is-believed-about-who-must-be-asked
+    (:suite :clim3.properties.marks :function clim3-framebuffer::asked-now-p)
+  (lambda (zone node)
+    (declare (ignore zone))
+    (clim3-framebuffer::skeleton-asked-p node)))
+
+(define-planted-defect marks.changed-zones-are-laid-out-in-any-order
+    (:suite :clim3.properties.marks :function clim3-framebuffer::in-order-of-children)
+  (lambda (children zone)
+    (declare (ignore zone))
+    children))
+
+(define-planted-defect marks.changed-zones-are-laid-out-in-the-order-of-depth
+    (:suite :clim3.properties.marks :function clim3-framebuffer::in-order-of-children)
+  (lambda (children zone)
+    (let ((found '()))
+      (clim3-ext:map-over-children-top-to-bottom
+       (lambda (child)
+         (when (member child children :test #'eq)
+           (push child found)))
+       zone)
+      (nreverse found))))
+
+(define-planted-defect limits.every-zone-is-laid-out
+    (:suite :clim3.properties.limits :function clim3-framebuffer::lay-out-changed-zones)
+  (layout-with-fault :everything))
+
+(define-planted-defect marks.definitions-of-sizes-are-not-noticed
+    (:suite :clim3.properties.marks :function clim3-zone::size-definition-count)
+  (constantly 0))
+
+(define-planted-defect marks.every-track-of-a-slider-is-believed
+    (:suite :clim3.properties.marks
+     :method (clim3-ext:changes-noted-p (clim3-gadgets::slider-track)))
+  (constantly t))
+
+(define-planted-defect marks.the-check-overlooks-places-that-nobody-can-see
+    (:suite :clim3.properties.marks
+     :function clim3-framebuffer::check-places-of-children)
+  (constantly nil))
+
 (define-planted-defect marks.new-zones-do-not-count
     (:suite :clim3.properties.marks :function clim3-framebuffer::note-round)
   (lambda (entry old new)
@@ -2211,6 +2306,15 @@
 (define-planted-defect marks.a-check-is-never-disturbed
     (:suite :clim3.properties.marks :function clim3-framebuffer::check-disturbed-p)
   (constantly nil))
+
+(define-planted-defect marks.a-check-compares-marks-with-an-old-skeleton
+    (:suite :clim3.properties.marks :function clim3-framebuffer::call-without-vain-marks)
+  (lambda (function skeleton)
+    (let ((revisions (clim3-framebuffer::sum-of-revisions skeleton)))
+      (multiple-value-prog1 (funcall function)
+        (when (and (= revisions (clim3-framebuffer::sum-of-revisions skeleton))
+                   (clim3-framebuffer::marked-in-vain-p skeleton))
+          (clim3-framebuffer::remove-marks skeleton))))))
 
 (define-planted-defect marks.moves-of-zones-without-a-node-do-not-count
     (:suite :clim3.properties.marks :function clim3-zone::in-window-p)

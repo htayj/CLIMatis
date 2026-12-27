@@ -2034,6 +2034,18 @@
 (define-regression marks.a-node-belongs-to-one-window.back-again
   marks.a-node-belongs-to-one-window ((1 nil t) (1 t nil)))
 
+(define-regression marks.sizes-are-computed-again-after-a-definition.larger
+  marks.sizes-are-computed-again-after-a-definition 20)
+
+(define-regression marks.reviewed-programs-show-what-is-new.layout-that-is-defined-later
+  marks.reviewed-programs-show-what-is-new :layout-that-is-defined-later)
+
+(define-regression marks.reviewed-programs-show-what-is-new.slider-with-another-range
+  marks.reviewed-programs-show-what-is-new :slider-with-another-range)
+
+(define-regression marks.reviewed-programs-show-what-is-new.slider-that-decides-about-its-value
+  marks.reviewed-programs-show-what-is-new :slider-that-decides-about-its-value)
+
 (define-regression marks.reviewed-programs-show-what-is-new.toggle-while-something-else-changes
   marks.reviewed-programs-show-what-is-new :toggle-while-something-else-changes)
 
@@ -2538,6 +2550,93 @@
 (define-regression marks.a-mark-in-another-window-paints-nothing-again.three-times
   marks.a-mark-in-another-window-paints-nothing-again 3)
 
+(define-regression marks.the-check-finds-a-place-that-nobody-can-see.not-noted
+  marks.the-check-finds-a-place-that-nobody-can-see 1 nil nil)
+
+(define-regression marks.the-check-finds-a-place-that-nobody-can-see.in-a-hidden-zone
+  marks.the-check-finds-a-place-that-nobody-can-see 1 nil t)
+
+(define-regression marks.whatever-comes-into-view-is-laid-out.changed-out-of-view
+  marks.whatever-comes-into-view-is-laid-out
+  ((:row 20 9 t) (:scroll 20 1 t)))
+
+(define-regression marks.whatever-comes-into-view-is-laid-out.asked-row
+  marks.whatever-comes-into-view-is-laid-out
+  ((:outside 3 1 nil) (:scroll 20 1 t)))
+
+(define-regression marks.whatever-comes-into-view-is-laid-out.only-moved
+  marks.whatever-comes-into-view-is-laid-out
+  ((:row 20 9 nil) (:panel 2 5 t) (:scroll 20 1 nil) (:panel 2 9 t)))
+
+(define-regression marks.whatever-comes-into-view-is-laid-out.interrupted
+  marks.whatever-comes-into-view-is-laid-out
+  ((:row 2 9 nil) (:interrupt 0 1 nil) (:panel 2 5 t)))
+
+(define-regression marks.whatever-comes-into-view-is-laid-out.interrupted-and-scrolled
+  marks.whatever-comes-into-view-is-laid-out
+  ((:row 20 9 nil) (:interrupt 0 1 nil) (:scroll 20 1 t)))
+
+(define-regression limits.one-change-costs-the-same-among-many.layouts
+  limits.one-change-costs-the-same-among-many :vbox 0 :child)
+
+(define-regression marks.anything-can-happen-in-the-middle-of-a-check.two-readers
+  marks.anything-can-happen-in-the-middle-of-a-check
+  (clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard)
+  4
+  ((((:move 4 0) (:reconnect 0)) :appearance 0 nil 0)
+   (((:move 3 0)) :layout 1
+    ((:move 2 6) (:class 3 reads-what-is-before) (:class 2 reads-what-is-before)) 0)))
+
+(define-regression marks.anything-can-happen-in-the-middle-of-a-check.two-readers-in-a-row
+  marks.anything-can-happen-in-the-middle-of-a-check
+  (clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard)
+  4
+  ((((:update 1) (:move 2 4)) :appearance 0 nil 0)
+   (nil :layout 2 ((:class 3 reads-what-is-before) (:class 2 reads-what-is-before)) 1)))
+
+(define-regression marks.an-image-does-not-hide-who-must-be-asked.zone
+  marks.an-image-does-not-hide-who-must-be-asked :zone ((t 5)))
+
+(define-regression marks.an-image-does-not-hide-who-must-be-asked.slider
+  marks.an-image-does-not-hide-who-must-be-asked :slider ((t 5)))
+
+(define-regression marks.an-image-does-not-hide-who-must-be-asked.child
+  marks.an-image-does-not-hide-who-must-be-asked :child ((t 5)))
+
+(define-regression marks.anything-can-happen-in-the-middle-of-a-round.reads-what-is-before
+  marks.anything-can-happen-in-the-middle-of-a-round
+  (clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard)
+  4
+  ((((:class 4 reads-what-is-before)) :appearance 0 nil 0)))
+
+(define-regression marks.anything-can-happen-in-the-middle-of-a-check.another-class-in-a-layout
+  marks.anything-can-happen-in-the-middle-of-a-check
+  (clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard)
+  4
+  ((nil :layout 0 ((:class 5 clim3:wrap)) 1)))
+
+(define-regression marks.anything-can-happen-in-the-middle-of-a-check.updated-while-laid-out
+  marks.anything-can-happen-in-the-middle-of-a-check
+  (clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard)
+  4
+  ((nil :appearance 0 nil 0)
+   (nil :layout 2 ((:move 7 3) (:update 1) (:move 7 6) (:image 1)) 1)))
+
+(define-regression marks.an-undeclared-layout-comes-after-the-zones-before-it.sibling
+  marks.an-undeclared-layout-comes-after-the-zones-before-it (9) 0 0 0 :vbox)
+
+(define-regression marks.an-undeclared-layout-comes-after-the-zones-before-it.deeper
+  marks.an-undeclared-layout-comes-after-the-zones-before-it (9) 2 0 1 :vbox)
+
+(define-regression marks.an-undeclared-layout-comes-after-the-zones-before-it.less-deep
+  marks.an-undeclared-layout-comes-after-the-zones-before-it (9 3) 0 2 1 :vbox)
+
+(define-regression marks.an-undeclared-layout-comes-after-the-zones-before-it.on-top
+  marks.an-undeclared-layout-comes-after-the-zones-before-it (9) 0 0 1 :pile)
+
+(define-regression marks.an-undeclared-layout-comes-after-the-zones-before-it.in-a-layer
+  marks.an-undeclared-layout-comes-after-the-zones-before-it (9) 0 0 1 :window)
+
 (define-regression marks.new-contents-are-noticed.changed
   marks.new-contents-are-noticed :changed 3)
 
@@ -2658,6 +2757,9 @@
 (define-regression marks.changes-during-an-update-are-shown.in-a-layout
   marks.changes-during-an-update-are-shown
   ((0 1 2 :before-layout 0 2 :change 1 1) (0 2 4 :after-layout 2 3 :change 1 1)))
+
+(define-regression marks.changes-during-an-update-are-shown.in-a-layout-that-has-passed-by
+  marks.changes-during-an-update-are-shown ((3 1 0 :before-layout 0 2 :change 1 1)))
 
 (define-regression marks.changes-during-an-update-are-shown.after-an-error
   marks.changes-during-an-update-are-shown

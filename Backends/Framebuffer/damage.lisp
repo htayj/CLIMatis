@@ -284,6 +284,16 @@
 		 (null (skeleton-asked-children skeleton)))
       (setf (skeleton-asked-children skeleton) asked-children))))
 
+;;; Return true if ZONE must be asked each time whether it has changed, and as a
+;;; second value false if some child of it can not tell it about a change.
+(defun find-whether-asked (zone)
+  (multiple-value-bind (noted-p connected-p)
+      (if (typep zone 'clim3-ext:compound-mixin)
+	  (children-noted-p zone)
+	  (values t t))
+    (values (not (and noted-p (clim3-ext:changes-noted-p zone)))
+	    connected-p)))
+
 ;;; Find out whether the zone of SKELETON must be asked each time whether it
 ;;; has changed, and which of its children lead to such a zone.  This has been
 ;;; done for the children.  A child of a kind that nobody knows also counts,
@@ -297,13 +307,9 @@
 (defun examine-node (skeleton)
   (count-work counters-zones-examined)
   (let ((zone (skeleton-zone skeleton)))
-    (multiple-value-bind (noted-p connected-p)
-	(if (typep zone 'clim3-ext:compound-mixin)
-	    (children-noted-p zone)
-	    (values t t))
-      (let ((asked-p (not (and noted-p (clim3-ext:changes-noted-p zone)))))
-	(unless (eq asked-p (skeleton-asked-p skeleton))
-	  (setf (skeleton-asked-p skeleton) asked-p)))
+    (multiple-value-bind (asked-p connected-p) (find-whether-asked zone)
+      (unless (eq asked-p (skeleton-asked-p skeleton))
+	(setf (skeleton-asked-p skeleton) asked-p))
       (collect-asked-children skeleton)
       (and connected-p (has-marks-p zone)))))
 
@@ -541,6 +547,83 @@
 
 (defun too-many-to-enter-p (children)
   (not (null (nthcdr *maximum-children-to-enter* children))))
+
+;;; Return a function that says whether a zone is in ZONES.  A table is slower
+;;; for a few of them.
+(defun membership-test (zones)
+  (if (null (nthcdr 8 zones))
+      (lambda (zone) (member zone zones :test #'eq))
+      (let ((table (make-hash-table :test #'eq)))
+	(dolist (zone zones)
+	  (setf (gethash zone table) t))
+	(lambda (zone) (gethash zone table)))))
+
+;;; Return CHILDREN, which are children of ZONE, in the order of
+;;; MAP-OVER-CHILDREN.  The layout of a zone can read what that of an earlier
+;;; one has set, and nobody marks it then.  The node of ZONE does not help,
+;;; because its children are in the order of their depths.
+(defun in-order-of-children (children zone)
+  (if (null (rest children))
+      children
+      (let ((wanted-p (membership-test children))
+	    (count (length children))
+	    (found '()))
+	(declare (type function wanted-p))
+	(block nil
+	  (clim3-ext:map-over-children
+	   (lambda (child)
+	     (when (funcall wanted-p child)
+	       (push child found)
+	       (when (zerop (decf count))
+		 (return))))
+	   zone))
+	(nreverse found))))
+
+;;; Return the children of ZONE, which has NODE and is where it was, in which
+;;; something has to be laid out, or as a second value true if every child must
+;;; be looked at.
+(defun find-children-to-lay-out (node zone)
+  (let ((listed-children (listed-children zone))
+	(asked-children (skeleton-asked-children node)))
+    (if (or (too-many-to-enter-p listed-children)
+	    (too-many-to-enter-p asked-children))
+	(values '() t)
+	(in-order-of-children
+	 (union listed-children (mapcar #'skeleton-zone asked-children)
+		:test #'eq)
+	 zone))))
+
+;;; Return true if ZONE must be asked, whatever its node says.  The answer can
+;;; change when ZONE is marked.  Whoever lays out the window between two updates,
+;;; for instance for an image, only leaves the mark for the look.
+(defun asked-now-p (zone node)
+  (or (skeleton-asked-p node)
+      (and (marked-p zone +look-changed+)
+	   (values (find-whether-asked zone)))))
+
+;;; Lay out those of ZONE and the visible zones below it that are marked, that
+;;; must be asked, or that have no node, because they were not visible or have
+;;; been interrupted.  A child of any other zone can only have come into view
+;;; if the place of that zone is different.  The lists stay as they are, because
+;;; whoever makes the nodes needs them.
+(defun lay-out-changed-zones (zone)
+  (let* ((node (current-node zone *life*))
+	 (due-p (or (null node)
+		    (marked-p zone +layout-needed+)
+		    (asked-now-p zone node))))
+    (when due-p
+      (lay-out-zone zone))
+    (multiple-value-bind (children all-p)
+	(if (or due-p (not (same-as-current-place-p (skeleton-place node))))
+	    (values '() t)
+	    (find-children-to-lay-out node zone))
+      (if all-p
+	  (map-over-children-in-place #'lay-out-changed-zones zone)
+	  (dolist (child children)
+	    ;; The layout of another one can have moved it.
+	    (when (eq (clim3-ext:parent child) zone)
+	      (clim3:with-zone child
+		(lay-out-changed-zones child))))))))
 
 ;;; Return the node for ZONE, which is the same as when SKELETON was made, or
 ;;; NIL if every child must be looked at.
@@ -823,18 +906,56 @@
     (unless (null zone)
       (complain "The zone ~s has not been laid out." zone))))
 
+;;; Signal an error if ASPECT, which is what the layout has just changed about
+;;; ZONE, is not NIL.  ZONE is marked in any case, because the layout has moved
+;;; it.  But if some zone has to be laid out again, then something was changed
+;;; that has already been looked at.
+(defun check-not-moved (zone aspect)
+  (unless (null aspect)
+    (when (or (check-disturbed-p) (layout-due-p *checked-skeleton*))
+      (throw 'changed-meanwhile nil))
+    (error 'clim3-ext:change-not-noted :zone zone :aspect aspect)))
+
 ;;; Signal an error if some zone below SKELETON is not where it was.
 (defun check-places (skeleton)
-  (let* ((zone (skeleton-zone skeleton))
-	 (aspect (different-place skeleton zone)))
-    (unless (null aspect)
-      ;; ZONE is marked in any case, because the layout has just moved it.
-      ;; But if some zone has to be laid out again, then something was changed
-      ;; that has already been looked at.
-      (when (or (check-disturbed-p) (layout-due-p *checked-skeleton*))
-	(throw 'changed-meanwhile nil))
-      (error 'clim3-ext:change-not-noted :zone zone :aspect aspect)))
+  (let ((zone (skeleton-zone skeleton)))
+    (check-not-moved zone (different-place skeleton zone)))
   (mapc #'check-places (skeleton-children skeleton)))
+
+;;; Return a list with each child of each visible zone below SKELETON, and with
+;;; its place and its size.
+;;;
+;;; The layout of a visible zone has to place all its children, also those that
+;;; can not be seen, because it is not called again when one of them comes into
+;;; view.  A child that is not visible is not laid out itself, so what is in it
+;;; can be anywhere, and it does not count.
+(defun places-of-children (skeleton)
+  (let ((places '()))
+    (labels ((aux (skeleton)
+	       (unless (null (skeleton-place skeleton))
+		 (clim3-ext:map-over-children
+		  (lambda (child)
+		    (push (list child (clim3:hpos child) (clim3:vpos child)
+				(clim3:width child) (clim3:height child))
+			  places))
+		  (skeleton-zone skeleton))
+		 (mapc #'aux (skeleton-children skeleton)))))
+      (aux skeleton))
+    places))
+
+;;; Signal an error if some zone in PLACES is somewhere else now.
+(defun check-places-of-children (places)
+  (loop for (zone hpos vpos width height) in places
+	do (check-not-moved
+	    zone
+	    (cond ((not (and (eql hpos (clim3:hpos zone))
+			     (eql vpos (clim3:vpos zone))))
+		   :place)
+		  ((not (and (eql width (clim3:width zone))
+			     (eql height (clim3:height zone))))
+		   :size)
+		  (t
+		   nil)))))
 
 ;;; The number of times that something has said that a zone below SKELETON
 ;;; looks different.
@@ -884,11 +1005,14 @@
   (mapc #'remove-marks (skeleton-children skeleton)))
 
 ;;; Call FUNCTION, which lays out zones below SKELETON.  Remove the marks
-;;; that this has left if nothing has changed.
+;;; that this has left if nothing has changed.  An update from inside of
+;;; FUNCTION can have put another skeleton on display, and then SKELETON does
+;;; not tell what has changed.
 (defun call-without-vain-marks (function skeleton)
   (let ((revisions (sum-of-revisions skeleton)))
     (multiple-value-prog1 (funcall function)
-      (when (and (= revisions (sum-of-revisions skeleton))
+      (when (and (eq (hierarchy *checked-entry*) skeleton)
+		 (= revisions (sum-of-revisions skeleton))
 		 (marked-in-vain-p skeleton))
 	(remove-marks skeleton)))))
 

@@ -35,7 +35,10 @@
 
 (setf clim3-zone::*measure-functions*
       (list (lambda () clim3:*default-text-style*)
-	    (lambda () clim3-fonts::*font-generation*)))
+	    (lambda () clim3-fonts::*font-generation*)
+	    'clim3-zone::size-definition-count))
+
+(clim3-zone::watch-sizes #'clim3-ext:baseline)
 
 (clim3-ext:declare-changes-noted
  '(clim3:vbox clim3:hbox clim3:pile clim3:grid clim3:table clim3:flow

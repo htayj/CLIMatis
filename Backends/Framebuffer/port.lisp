@@ -436,11 +436,13 @@
 ;;; if that moves a zone.
 (defun check-layout (entry skeleton width height)
   (check-nothing-due skeleton)
-  (call-without-vain-marks
-   (lambda ()
-     (layout-visible-zones (zone entry) width height)
-     (check-places skeleton))
-   skeleton))
+  (let ((places (places-of-children skeleton)))
+    (call-without-vain-marks
+     (lambda ()
+       (layout-visible-zones (zone entry) width height)
+       (check-places skeleton)
+       (check-places-of-children places))
+     skeleton)))
 
 ;;; Return true if every zone in ENTRY that must be asked answers as before.
 (defun same-answers-p (entry skeleton)
@@ -572,7 +574,7 @@
 ;;; that can be different.
 (defun update-marked-zones (entry skeleton width height force)
   (let ((zone (zone entry)))
-    (layout-visible-zones zone width height)
+    (layout-visible-zones zone width height #'lay-out-changed-zones)
     (watch-moves)
     (call-looking-at-zones
      (lambda ()
