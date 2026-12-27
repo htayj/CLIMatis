@@ -5386,3 +5386,13 @@
 (define-planted-defect command-dialogs.giving-up-goes-on
     (:suite :clim3.properties.command-dialogs :function clim3-command::arguments-missing-p)
   (constantly nil))
+
+(define-planted-defect command-dialogs.a-default-is-computed-again
+    (:suite :clim3.properties.command-dialogs :function clim3-application::default-after)
+  (lambda (argument earlier)
+    (clim3-command::argument-default (clim3-application::parameter argument) earlier)))
+
+(define-planted-defect command-dialogs.an-unknown-default-is-nil
+    (:suite :clim3.properties.command-dialogs :function clim3-application::offered-argument)
+  (lambda (offer)
+    (if (consp offer) (first offer) nil)))

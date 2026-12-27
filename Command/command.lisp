@@ -210,9 +210,12 @@
 
 (defun acquire-missing-arguments (command-name arguments)
   (let ((parameters (clim3-ext:command-parameters command-name)))
-    (if (dialog-wanted-p command-name parameters arguments)
-	(acquire-arguments-in-dialog command-name parameters arguments)
-	(acquire-arguments command-name parameters arguments))))
+    ;; The dialog can leave a ? in the arguments.
+    (acquire-arguments
+     command-name parameters
+     (if (dialog-wanted-p command-name parameters arguments)
+	 (acquire-arguments-in-dialog command-name parameters arguments)
+	 arguments))))
 
 ;;; Acquire the arguments that ACTION does not give.  Return them, and
 ;;; true as a second value.  Meanwhile, the user can choose another

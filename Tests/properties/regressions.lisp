@@ -5265,5 +5265,11 @@
 
 (define-regression command-dialogs.no-gaps.pin-1 command-dialogs.no-gaps 5 2)
 
+(define-regression command-dialogs.the-default-that-is-shown.pin-1
+  command-dialogs.the-default-that-is-shown 1 2 3)
+
+(define-regression command-dialogs.an-unknown-default-is-asked-for.pin-1
+  command-dialogs.an-unknown-default-is-asked-for -1 t)
+
 (define-regression command-dialogs.giving-up-leaves-the-line.wrong-name
   command-dialogs.giving-up-leaves-the-line 3)

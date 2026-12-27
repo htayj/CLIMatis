@@ -230,3 +230,78 @@
            (holds (second result))
            (holds (equal (expected-call 3 '("5") nil nil)
                          (call-of-action (cons 'asked-many (first result)))))))))
+;;; A default that is another one each time it is computed. The user gets the one that the
+;;; dialog shows, and a new one when an argument before it changes.
+
+(defvar *drawn-numbers* 0)
+
+(defun draw-number (a)
+  (if (minusp a)
+      (error "There is no number for ~D." a)
+      (+ (* 1000 a) (incf *drawn-numbers*))))
+
+(clim3:define-command asked-drawn
+    ((a integer) (b integer :default (draw-number a))
+     &optional (c integer :default (draw-number a)) (d integer))
+  (record-call 'asked-drawn a b c d))
+
+(defproperty command-dialogs.the-default-that-is-shown
+    ((a (gen-integer-in 0 5)) (new-a (gen-integer-in 0 5)) (d (gen-integer-in 0 5)))
+    (:suite :clim3.properties.command-dialogs)
+  (let* ((*drawn-numbers* 0)
+         (*asked-table* (clim3:make-command-table :commands '(asked-drawn)))
+         (shown '())
+         (drawn 0)
+         (result (ask-for-line
+                  (format nil "asked-drawn ~D" a)
+                  (list (lambda ()
+                          (holds (asking-p))
+                          (setf (clim3:field-value 'd) d)
+                          (setf (clim3:field-value 'a) new-a))
+                        (lambda ()
+                          (setf shown (mapcar #'offered-value '(b c)))
+                          (setf drawn *drawn-numbers*)
+                          (clim3:finish-dialog))))))
+    (classify (= a new-a))
+    (holds (every #'stringp shown))
+    (holds (= drawn *drawn-numbers*))
+    (holds (consp result))
+    (holds (equal `(asked-drawn ,new-a ,@(mapcar #'parse-integer shown) ,d)
+                  (call-of-action (first result))))))
+
+;;; An object can be another one when the dialog is finished, and then a default can be
+;;; unknown. The user is asked for it, whether the argument has to be given or not.
+(defproperty command-dialogs.an-unknown-default-is-asked-for
+    ((a (gen-integer-in -2 2)) (d-p (gen-boolean)))
+    (:suite :clim3.properties.command-dialogs)
+  (let* ((*drawn-numbers* 0)
+         (arguments (loop for parameter in (clim3-ext:command-parameters 'asked-drawn)
+                          collect (clim3-application::make-argument parameter '())))
+         (action (clim3-application::make-action
+                  'asked-drawn arguments (list* 'a a (if d-p '(d 4) '())))))
+    (holds (equal action
+                  (cond ((and (minusp a) d-p) `(asked-drawn ,a clim3:? clim3:? 4))
+                        ((minusp a) `(asked-drawn ,a clim3:?))
+                        (d-p `(asked-drawn ,a ,(+ (* 1000 a) 1) ,(+ (* 1000 a) 2) 4))
+                        (t `(asked-drawn ,a ,(+ (* 1000 a) 1))))))))
+
+;;; There is one question, for the argument that is not known. Giving that up gives up the
+;;; command.
+(5am:test (command-dialogs.a-dialog-can-leave-a-question :suite :clim3.properties.command-dialogs)
+  (loop for (text key expected) in '(("7" #\Return ((-1 7 5) t)) ("" #\Escape :aborted))
+        do (let ((*asked-style* :dialog)
+                 (*dialog-calls* '())
+                 (*dialog-action* '(asked-drawn -1 clim3:? 5))
+                 (*calls* '()))
+             (5am:is (equal expected
+                            (call-with-typing
+                             (lambda ()
+                               (clim3-command::acquire-arguments-or-action
+                                clim3:*application* 'asked-drawn '(asked-drawn)))
+                             (list (lambda ()
+                                     (clim3:focus (typing-field))
+                                     (clim3-framebuffer:handle-text-input (typing-entry) text)
+                                     (type-keystroke (typing-entry) (list key))))
+                             :command-table (clim3:make-command-table
+                                             :commands '(asked-drawn)))))
+             (5am:is (null *calls*)))))
