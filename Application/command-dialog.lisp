@@ -85,13 +85,11 @@
 	  (setf (last-default argument) (list earlier default)))
 	(values default state))))
 
-;;; Call FUNCTION with each one of ARGUMENTS, a list of its value or NIL, and
-;;; a list of its default or NIL.  VALUE-OF is called with the name of an
-;;; argument, and returns its value and true, or NIL and NIL.  The third
-;;; argument is :FAILED if nobody knows the default.  An argument without a
-;;; value and a default is NIL for the ones after it, as in a call, if it does
-;;; not have to be given.
-(defun map-over-arguments (function arguments value-of)
+;;; Call FUNCTION with each argument and the offer for it: a list of its
+;;; default, NIL for none, or :FAILED for an unknown default.  FUNCTION
+;;; returns the value and true, or NIL and NIL.  Thus a field can be made
+;;; before its value is used to compute the offer for the next one.
+(defun map-over-arguments (function arguments)
   (let ((earlier '())
 	(known-p t))
     (dolist (argument arguments)
@@ -107,11 +105,7 @@
 				      '()
 				      :failed))
 			 (t '()))))
-	    (multiple-value-bind (value value-p)
-		(funcall value-of (argument-name argument))
-	      (funcall function argument
-		       (if value-p (list value) '())
-		       offer)
+	    (multiple-value-bind (value value-p) (funcall function argument offer)
 	      (when (and (not value-p)
 			 (or (eq offer :failed)
 			     (and (null offer) (required-argument-p argument))))
@@ -124,8 +118,7 @@
 (defun argument-fields (arguments)
   (let ((fields '()))
     (map-over-arguments
-     (lambda (argument values offer)
-       (declare (ignore values))
+     (lambda (argument offer)
        (let* ((parameter (parameter argument))
 	      (offer (if (listp offer) offer '()))
 	      (style (argument-field-style argument))
@@ -143,8 +136,9 @@
 					  (null (argument-objects argument)))
 				      offer
 				      '()))
-	       fields)))
-     arguments #'clim3:field-value)
+	       fields)
+	 (clim3:field-value (argument-name argument))))
+     arguments)
     (nreverse fields)))
 
 (defun offered-argument (offer)
@@ -160,21 +154,23 @@
 	(gap '())
 	(missing nil))
     (map-over-arguments
-     (lambda (argument values offer)
-       (let ((keyword (clim3-ext:parameter-keyword (parameter argument))))
-	 (cond ((not (null values))
-		(loop for (name default) in (reverse (shiftf gap '()))
-		      do (when (and (eq default :failed) (null missing))
-			   (setf missing name))
-			 (push (offered-argument default) result))
-		(unless (null keyword)
-		  (push keyword result))
-		(push (first values) result))
-	       ((required-argument-p argument)
-		(push (offered-argument offer) result))
-	       ((null keyword)
-		(push (list (argument-name argument) offer) gap)))))
-     arguments value-of)
+     (lambda (argument offer)
+       (multiple-value-bind (value value-p) (funcall value-of (argument-name argument))
+	 (let ((keyword (clim3-ext:parameter-keyword (parameter argument))))
+	   (cond (value-p
+		  (loop for (name default) in (reverse (shiftf gap '()))
+			do (when (and (eq default :failed) (null missing))
+			     (setf missing name))
+			   (push (offered-argument default) result))
+		  (unless (null keyword)
+		    (push keyword result))
+		  (push value result))
+		 ((required-argument-p argument)
+		  (push (offered-argument offer) result))
+		 ((null keyword)
+		  (push (list (argument-name argument) offer) gap))))
+	 (values value value-p)))
+     arguments)
     (values (nreverse result) missing)))
 
 (defun complain-about-gap (arguments)

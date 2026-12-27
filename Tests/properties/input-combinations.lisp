@@ -178,3 +178,18 @@
 
 (define-regression input-combinations.one-return-finishes-once.number
   input-combinations.one-return-finishes-once 7)
+
+;;; The arguments of a command are ordered, not mutually dependent.
+(clim3:define-command asked-chain ((a boolean) (b boolean :default a) (c boolean :default b))
+  (list a b c))
+
+(defproperty input-combinations.defaults-follow-one-another
+    ((yes-p (gen-boolean)))
+    (:suite :clim3.properties.input-combinations :cost :stateful)
+  (let ((*asked-table* (clim3:make-command-table :commands '(asked-chain))))
+    (holds (equal (ask-for-line (if yes-p "asked-chain yes" "asked-chain no")
+                                (list #'clim3:finish-dialog))
+                  (list (list 'asked-chain yes-p yes-p yes-p))))))
+
+(define-regression input-combinations.defaults-follow-one-another.yes
+  input-combinations.defaults-follow-one-another t)
