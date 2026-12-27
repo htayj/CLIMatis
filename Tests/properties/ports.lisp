@@ -183,6 +183,12 @@ return the log and the port. END is called in the event loop with the port."
 ;;; event loop of a port and does what it is told, so that no two threads
 ;;; ever touch the port at once.
 
+(defun waiting-as-runner (port function)
+  "Call FUNCTION, which waits, as a thread that runs the loop of PORT waits
+for an event: without the baton."
+  (clim3-framebuffer::call-without-baton (clim3-framebuffer::baton port)
+                                         function))
+
 (defstruct (loop-runner (:constructor %make-loop-runner))
   thread
   (tasks '())
@@ -200,7 +206,10 @@ return the log and the port. END is called in the event loop with the port."
                 (lambda ()
                   (loop
                     (bt:signal-semaphore (loop-runner-done runner))
-                    (bt:wait-on-semaphore (loop-runner-wake runner))
+                    (waiting-as-runner
+                     port
+                     (lambda ()
+                       (bt:wait-on-semaphore (loop-runner-wake runner))))
                     (let ((task (pop (loop-runner-tasks runner))))
                       (when (null task) (return))
                       (funcall task)))))))
@@ -312,7 +321,10 @@ or the error that it signals."
                                  port
                                  (lambda ()
                                    (bt:signal-semaphore entered)
-                                   (bt:wait-on-semaphore gate :timeout 20)))))
+                                   (waiting-as-runner
+                                    port
+                                    (lambda ()
+                                      (bt:wait-on-semaphore gate :timeout 20)))))))
                             :name "runner"))
                      ;; It enters now, or it waits for the window.
                      (when (bt:wait-on-semaphore entered :timeout 1/5)
