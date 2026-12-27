@@ -69,21 +69,38 @@
 		    (clim3-layout::room-p zone axis distance))
 	    return zone)))
 
-(defun scroll-output-axis (surface axis distance move-p)
-  (let ((view (output-scroll-view surface axis distance)))
-    (when view
-      (when move-p
-	(let* ((line (clim3:scroll-step (clim3:children view) axis :line))
-	       (steps (min 4 (ceiling (abs distance) (max 1 line))))
-	       (amount (min (* line steps) (clim3-layout::view-size view axis))))
-	  (clim3-layout::scroll-along view axis (* (signum distance) amount))))
-      t)))
+;;; At the edge, five lines per second.  Reach three views per second
+;;; a quarter of a view outside.  Never catch up by skipping a whole view.
+(defun output-scroll-amount (distance line size seconds fraction)
+  (let* ((fast (* 3 size)) (slow (min fast (* 5 line)))
+	 (part (min 1 (/ (max 0 (1- (abs distance))) (max 1 (/ size 4)))))
+	 (speed (+ slow (* part (- fast slow))))
+	 (direction (signum distance))
+	 (carry (if (= direction (signum fraction)) fraction 0)))
+    (truncate (+ carry (* direction (min size (* speed seconds)))))))
 
-(defun output-outside-p (surface event move-p)
+(defun scroll-output-axis (surface axis distance seconds)
+  (let ((view (output-scroll-view surface axis distance))
+	(drag (output-tracking surface)))
+    (when seconds
+      (let ((horizontal-p (eq axis :horizontal)))
+	(multiple-value-bind (amount fraction)
+	    (if view
+		(output-scroll-amount distance (clim3:scroll-step (clim3:children view) axis :line)
+				      (clim3-layout::view-size view axis) seconds
+				      (if horizontal-p (output-drag-horizontal-remainder drag)
+					  (output-drag-vertical-remainder drag)))
+		(values 0 0))
+	  (if horizontal-p (setf (output-drag-horizontal-remainder drag) fraction)
+	      (setf (output-drag-vertical-remainder drag) fraction))
+	  (unless (zerop amount) (clim3-layout::scroll-along view axis amount)))))
+    view))
+
+(defun output-outside-p (surface event seconds)
   (multiple-value-bind (x y) (clim3:event-position event surface)
     (multiple-value-bind (left top right bottom) (output-view surface)
-      (let ((h (scroll-output-axis surface :horizontal (output-overshoot x left right) move-p))
-	    (v (scroll-output-axis surface :vertical (output-overshoot y top bottom) move-p)))
+      (let ((h (scroll-output-axis surface :horizontal (output-overshoot x left right) seconds))
+	    (v (scroll-output-axis surface :vertical (output-overshoot y top bottom) seconds)))
 	(or h v)))))
 
 ;;; Keep the event in window coordinates.  An old tick cannot act on a
@@ -95,15 +112,19 @@
 	((not (output-drag-timer drag))
 	 (let ((tag (list :output-scroll)))
 	   (setf (output-drag-tag drag) tag
-		 (output-drag-timer drag) (clim3:schedule surface 1/20 :tag tag :repeat 1/20))))))
+		 (output-drag-last-tick drag) (get-internal-real-time)
+		 (output-drag-timer drag) (clim3:schedule surface 1/60 :tag tag :repeat 1/60))))))
 
 (defmethod clim3:handle-event ((surface output-surface) (event clim3:timer-event))
   (let ((drag (output-tracking surface)))
     (when (and (output-drag-p drag) (output-drag-timer drag)
 	       (eq (clim3:event-tag event) (output-drag-tag drag)))
-      (let ((pointer (output-drag-event drag)))
-	(output-outside-p surface pointer t)
-	(track-output-position surface drag pointer))
+      (let ((pointer (output-drag-event drag)) (now (clim3:event-timestamp event)))
+	(when (> now (output-drag-last-tick drag))
+	  (output-outside-p surface pointer
+			    (/ (- now (output-drag-last-tick drag)) internal-time-units-per-second))
+	  (setf (output-drag-last-tick drag) now)
+	  (track-output-position surface drag pointer)))
       t)))
 
 (defmethod clim3:handle-event ((surface output-surface) (event clim3:scroll-event))

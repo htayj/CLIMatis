@@ -1,11 +1,13 @@
 (cl:in-package #:clim3-gadgets)
 
 (defstruct output-drag
-  button unit start end previous-anchor previous-point event timer tag)
+  button unit start end previous-anchor previous-point event timer tag last-tick
+  (horizontal-remainder 0) (vertical-remainder 0))
 
 (defun stop-output-timer (drag)
   (let ((timer (shiftf (output-drag-timer drag) nil)))
-    (setf (output-drag-tag drag) nil)
+    (setf (output-drag-tag drag) nil (output-drag-last-tick drag) nil
+	  (output-drag-horizontal-remainder drag) 0 (output-drag-vertical-remainder drag) 0)
     (when timer (clim3:cancel timer))))
 
 (defun map-drag-places (function surface)

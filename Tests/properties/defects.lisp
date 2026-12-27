@@ -746,6 +746,12 @@
     (let ((text (call-original surface nil)))
       (if (and limit (> (length text) limit)) (subseq text 0 limit) text))))
 
+(define-planted-defect select-text.lose-fractional-pixels
+    (:suite :clim3.properties.select-text :function clim3-gadgets::output-scroll-amount)
+  (lambda (distance line size seconds fraction)
+    (declare (ignore fraction))
+    (values (call-original distance line size seconds 0) 0)))
+
 (define-planted-defect select-text.scroll-only-on-motion
     (:suite :clim3.properties.select-text :function clim3-gadgets::scroll-output-axis)
   (lambda (surface axis distance move-p)

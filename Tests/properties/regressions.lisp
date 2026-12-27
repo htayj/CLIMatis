@@ -733,6 +733,9 @@
 (define-regression select-text.primary-is-one-complete-snapshot.abort
   select-text.primary-is-one-complete-snapshot 1 nil t)
 
+(define-regression select-text.scroll-by-elapsed-time.fractional
+  select-text.scroll-by-elapsed-time 1440 19 1 60)
+
 (define-regression select-text.stationary-pointer.far
   select-text.stationary-pointer 100 :release)
 
