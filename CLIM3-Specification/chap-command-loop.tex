@@ -494,6 +494,34 @@ A command without parameters that abandons the current iteration of
 the command loop.  The symbol \code{abort} is shadowed in the
 \code{clim3} package.
 
+\Defgeneric {evaluate-form} {form}
+
+A command whose parameter \code{form} has type \code{form}.  Evaluate
+\code{form}, and write each of its values to \code{*standard-output*},
+on a line of its own.  In a transcript, it is a presentation of the
+value.
+
+An application that wants its users to type forms puts this command into
+its command table.  Where a command is expected, the user can then type
+a form instead.  Without it, a form is wrong input.
+
+\begin{itemize}
+\item A colon at the start says that a command follows, and a comma that
+  a form does.
+\item Otherwise, a text that starts with a digit or one of
+  \code{( ' " \# `} is a form.
+\item Otherwise, it is a command if its first word is the name of a
+  command that can be used, or the beginning of one, and else a form.
+\end{itemize}
+
+A single symbol that is neither a variable nor a constant nor a symbol
+macro is wrong input, because it is most likely a command with a typing
+error.  This is found when the user enters the line, and the text stays
+in the field.
+
+An error in the form goes to \code{handle-command-error}, like any other
+error in a command.
+
 \section{Declarative applications}
 \label{sec-declarative-applications}
 

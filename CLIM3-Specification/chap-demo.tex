@@ -231,16 +231,19 @@ a scroller.  A toggle enables and disables the other gadgets.
   the first person in a department.  A \code{pointer-documentation-pane}
   shows the available gestures or describes the drop.
 \item[Typed input] (\code{clim3-demo-typed-input:typed-input}): commands
-  with an integer, one of $1000$ people, or a period, typed or clicked.
+  with an integer, one of $1000$ people, or a period, typed or clicked,
+  with an interactor transcript, Lisp form evaluation, and a calendar
+  picker on F4.
 \item[Typein and typeout] (\code{clim3-demo-typeout:typeout}): tools
   that are lent, in a window that has no place for questions and none
   for lists.
 \item[Dialogs] (\code{clim3-demo-dialogs:dialogs}) asks for the text,
-  size, color, and optional day of a note at once with
+  size, color, ink color, and optional day of a note at once with
   \code{accepting-values} (with a choice of modal, edge, inline
   \code{dialog-place}, or own-window placement), using a custom
   color-mixer gadget supplied via \code{field-style} and
-  \code{clim3-ext:make-field-control}.
+  \code{clim3-ext:make-field-control} and a color picker supplied via
+  \code{make-picker}.
 \end{description}
 
 \subsection*{Games}

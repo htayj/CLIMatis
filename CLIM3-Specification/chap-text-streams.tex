@@ -148,6 +148,12 @@ zones.
 \section{Selecting output}
 \label{sec-selecting-output}
 
+Only what \code{with-typeout} shows and the transcript of an
+\code{interactor-pane} can be marked without any action of the
+application.  A transcript that an application makes itself can be
+marked only if it is wrapped in a \code{selectable-output}.  The demos
+Transcript, Stream, and Chat do that.
+
 An application chooses which output documents to make selectable by
 wrapping them with \code{selectable-output}.  Each such document has its
 own selection.  For example, if \code{log} is a transcript, use
@@ -203,6 +209,18 @@ example the caption of a diagram.  The children of such a zone are not
 searched for text.  To let the user mark part of a caption, write it to
 the stream as text, optionally inside
 \code{with-output-as-presentation}, rather than drawing it in the zone.
+
+\Defgeneric {clim3-ext:output-content} {zone}
+
+A transcript can contain zones of the application, for example the rows
+of a chat.  A method on this function returns the paragraph or the
+transcript inside \code{zone} that has its text, at any depth, or
+\code{nil}.  The user can then mark parts of that text, and what is next
+to it is neither marked nor copied.  A zone without such a method is
+marked as a whole, and \code{clim3-ext:zone-copy-text} says what is
+copied for it.  Before the application replaces the paragraph by another
+one, it calls \code{clim3-ext:clear-sink} on the old one, so that
+nothing in it remains marked.
 
 \subsection{Marking with the pointer}
 
