@@ -5062,6 +5062,15 @@
     (clim3-framebuffer::damage-of-move '() '() (make-hash-table) skeleton '(0 0 400 400) 0 1)
     (call-original reports skeleton size)))
 
+(define-planted-defect frames.the-output-always-goes-with-the-input
+    (:suite :clim3.properties.frames :function clim3-application::output-pane-stream)
+  (constantly nil))
+
+(define-planted-defect frames.a-command-can-use-another-applications-field
+    (:suite :clim3.properties.frames
+     :method (clim3-application::taken-p (clim3-application::application-pane t)))
+  (constantly nil))
+
 (define-planted-defect frames.prompts-are-those-of-any-application
     (:suite :clim3.properties.frames :function clim3-presentation:requests-of)
   (lambda (application)

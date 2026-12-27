@@ -4528,6 +4528,19 @@
   ((:status "a") (:status "a") (:title "b") (:title "b") (:view 1) (:view 2) (:switch status-only)
    (:view 0) (:status nil) (:title nil) (:run-again) (:switch all)))
 
+(define-regression frames.typed-commands-stay-with-their-application.posted
+  frames.typed-commands-stay-with-their-application 7 4 12)
+
+(define-regression frames.only-a-shown-output-pane-gets-the-output.back-and-forth
+  frames.only-a-shown-output-pane-gets-the-output
+  ((t 2) (nil 3) (t 4) (t 5) (t 6) (nil 7)))
+
+(define-regression update.each-kind-can-change.command-pane update.each-kind-can-change
+  :command-pane (0 3 1 0))
+
+(define-regression update.each-kind-can-change.output-pane update.each-kind-can-change
+  :output-pane (0 2 1))
+
 (define-regression update.each-kind-can-change.title-pane update.each-kind-can-change
   :title-pane (1 0))
 
