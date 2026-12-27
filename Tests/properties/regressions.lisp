@@ -1344,6 +1344,11 @@
 (define-regression sprawl.nothing-is-smaller-than-it-can-be.text-beside-a-button
   sprawl.nothing-is-smaller-than-it-can-be ((:sprawl 80 0 nil) (:sprawl 32 0 0)))
 
+;;; A view that has never been shown has nothing at its top that could stay there.
+(define-regression wrapping.layout-does-not-depend-on-history.first-layout
+  wrapping.layout-does-not-depend-on-history
+  (:vbox ((:border 0 (:puddle 2 0)) (:vbox ((:vbox ((:puddle 119 0))))))) ((:scroll 1)) 2)
+
 (define-regression wrapping.nothing-is-cut.in-a-column wrapping.nothing-is-cut
   (:edge-column 0 (:puddle 8000 50)) 150)
 

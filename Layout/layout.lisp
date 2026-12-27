@@ -547,9 +547,8 @@
   (let ((child (clim3:children zone)))
     (unless (null child)
       (clim3-ext:ensure-hsprawl-valid child)
-      (let ((new-width-p (not (or (null (clim3:height child))
-				  (eql (clim3:width child)
-				       (clim3:width zone))))))
+      (let ((new-width-p (and (laid-out-p child)
+			      (/= (clim3:width child) (clim3:width zone)))))
 	(when new-width-p
 	  (setf (place zone) (place-to-keep child (place zone))))
 	(setf (clim3-ext:hpos child) 0)

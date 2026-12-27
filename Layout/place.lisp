@@ -41,6 +41,11 @@
      zone)
     (or inside above)))
 
+;;; Return true if ZONE has had a layout in which there was something to see.
+(defun laid-out-p (zone)
+  (let ((width (clim3:width zone)))
+    (not (or (null width) (zerop width)))))
+
 ;;; DISTANCE is the distance from the top of what the place is to the top of
 ;;; the view, and HEIGHT is how high that was then.  VIEW-HEIGHT is the height
 ;;; of the view at the last layout.
