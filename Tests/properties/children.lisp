@@ -515,3 +515,31 @@ and only if a zone would get a second parent or a second place."
              (unless (null box)
                (holds (equal (found) old-children))))))))
 
+(defun attach-again (count)
+  (let ((zones (list (clim3:brick 1 1) (clim3:brick 1 1)))
+        (parent (clim3:wrap)))
+    (dotimes (index count)
+      (setf (clim3:children parent) (elt zones (mod index 2))))))
+
+(defun counted-by-threads (counter thread-count function)
+  (let* ((start (sb-thread:make-semaphore))
+         (threads (loop repeat thread-count
+                        collect (bt:make-thread
+                                 (lambda ()
+                                   (sb-thread:wait-on-semaphore start)
+                                   (funcall function))
+                                 :name "counting")))
+         (before (clim3-zone::counter-value counter)))
+    (sb-thread:signal-semaphore start thread-count)
+    (mapc #'bt:join-thread threads)
+    (- (clim3-zone::counter-value counter) before)))
+
+(defproperty children.threads-count-every-attachment
+    ((count (gen-integer-in 1 1000)))
+    (:suite :clim3.properties.children)
+  "Otherwise a window can miss that something was attached to it."
+  (flet ((counted (thread-count)
+           (counted-by-threads clim3-zone::*attachments* thread-count
+                               (lambda () (attach-again count)))))
+    (holds (>= (counted 1) count))
+    (holds (= (counted 2) (* 2 (counted 1))))))

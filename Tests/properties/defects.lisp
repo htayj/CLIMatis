@@ -3009,6 +3009,13 @@
   (lambda (entry)
     (reverse (call-original entry))))
 
+(define-planted-defect children.threads-count-over-each-other
+    (:suite :clim3.properties.children :function clim3-zone::count-up)
+  (lambda (counter)
+    (let ((value (clim3-zone::counter-value counter)))
+      (sb-thread:thread-yield)
+      (setf (clim3-zone::counter-value counter) (1+ value)))))
+
 (define-planted-defect children.a-window-looks-once-for-its-motion-zones
     (:suite :clim3.properties.children :function clim3-framebuffer::find-motion-zones)
   (lambda (entry)

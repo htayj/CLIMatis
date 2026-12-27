@@ -172,8 +172,7 @@
 
 ;;; How many times a zone was attached to another one.  As long as this stays
 ;;; the same, no zone can have got into a window without being told.
-(declaim (type fixnum *attachments*))
-(defvar *attachments* 0)
+(defvar *attachments* (make-counter))
 
 ;;; A zone keeps its client when it is detached.  It also keeps it when
 ;;; it is attached to a zone without a client, because the nodes of a
@@ -181,7 +180,7 @@
 ;;; would then take time to tell every zone below them twice.
 (defmethod (setf clim3-ext:parent) :after
     ((new-parent clim3:zone) (zone clim3-ext:client-mixin))
-  (incf *attachments*)
+  (count-up *attachments*)
   (let ((client (clim3-ext:client new-parent)))
     (unless (null client)
       (clim3-ext:set-clients zone client))))

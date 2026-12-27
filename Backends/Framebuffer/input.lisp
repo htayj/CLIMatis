@@ -87,8 +87,8 @@
 ;;; Return the listings of the zones in the window of ENTRY.  Some of them can
 ;;; have been detached since then.
 (defun find-motion-zones (entry)
-  (unless (eql (attachments-seen entry) *attachments*)
-    (setf (attachments-seen entry) *attachments*)
+  (unless (eql (attachments-seen entry) (counter-value *attachments*))
+    (setf (attachments-seen entry) (counter-value *attachments*))
     (setf (motion-zones entry)
 	  (remove-if-not (lambda (listing)
 			   (let ((zone (listed-zone listing)))
@@ -103,7 +103,7 @@
 			       :zone (sb-ext:make-weak-pointer zone)
 			       :entry (sb-ext:make-weak-pointer entry))))
     (setf (clim3-input::listing zone) listing)
-    (incf *attachments*)
+    (count-up *attachments*)
     (push listing (motion-listings port)))
   (when (minusp (decf (motion-room port)))
     (setf (motion-listings port)
