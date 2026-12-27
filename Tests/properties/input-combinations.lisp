@@ -193,3 +193,41 @@
 
 (define-regression input-combinations.defaults-follow-one-another.yes
   input-combinations.defaults-follow-one-another t)
+
+;;; Two types of the same class can have different pickers.
+(clim3:define-presentation-type picked-bound (clim3:integer-type) ())
+
+(defmethod clim3:make-picker ((type picked-bound) object view)
+  (declare (ignore object view))
+  (clim3:present (clim3:low type) :type type))
+
+(clim3:define-command pick-low ((a (picked-bound :low 1 :high 5))) a)
+(clim3:define-command pick-top ((a (picked-bound :low 6 :high 9))) a)
+
+(defproperty input-combinations.a-picker-knows-the-bounds
+    ((low-p (gen-boolean)) (width (gen-integer-in 400 600)))
+    (:suite :clim3.properties.input-combinations :cost :stateful)
+  (let ((checked-p nil))
+    (call-with-typing
+     (lambda () (clim3:acquire-action clim3:*application*))
+     (list (lambda ()
+             (set-test-entry-size (typing-entry) 600 420)
+             (clim3:focus (typing-field))
+             (clim3-framebuffer:handle-text-input (typing-entry) (if low-p "pick-low " "pick-top "))
+             (type-keystroke (typing-entry) '(:f4))
+             (settle)
+             (clim3-application::select-everything (typing-field))
+             (clim3-framebuffer:handle-text-input (typing-entry) (if low-p "pick-top " "pick-low "))
+             (set-test-entry-size (typing-entry) width 310)
+             (settle)
+             (let ((picker (first (zones-in 'clim3-application::picker-zone
+                                            (clim3-ext:root-zone *typing-pane*)))))
+               (holds picker)
+               (holds (equal (list (if low-p 6 1))
+                             (mapcar #'clim3:gem (zones-in 'clim3:standard-presentation picker)))))
+             (setf checked-p t)))
+     :command-table (clim3:make-command-table :commands '(pick-low pick-top)))
+    (holds checked-p)))
+
+(define-regression input-combinations.a-picker-knows-the-bounds.next
+  input-combinations.a-picker-knows-the-bounds t 435)

@@ -86,15 +86,9 @@
 	  (list (list (clim3-presentation::reading-type reading)
 		      0 (objects-of reading)))))
 
-;;; A parser can make new types each time.
+;;; Even an inner type can have new parameters, such as different bounds.
 (defun same-places-p (places1 places2)
-  (and (= (length places1) (length places2))
-       (loop for (type1 start1 objects1) in places1
-	     for (type2 start2 objects2) in places2
-	     always (and (eq (class-of type1) (class-of type2))
-			 (= start1 start2)
-			 (equal objects1 objects2)))
-       (eq (first (first (last places1))) (first (first (last places2))))))
+  (equal places1 places2))
 
 ;;; The last place is for the entire field, after all the parts.
 (defun make-picker-for (places view)
