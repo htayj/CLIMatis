@@ -4883,7 +4883,14 @@
   keep-line.the-view-comes-back ((:paragraph 120) (:paragraph 120)) 107 (90 600 150))
 
 (define-regression keep-line.a-limited-transcript-keeps-its-line.after-another-width
-  keep-line.a-limited-transcript-keeps-its-line (7) 60 ((0 187 20) (1 60 20)))
+  keep-line.a-limited-transcript-keeps-its-line (7) nil 60 ((0 187 20) (1 60 20)))
+
+(define-regression keep-line.a-limited-transcript-keeps-its-line.selectable
+  keep-line.a-limited-transcript-keeps-its-line (7) t 60 ((0 187 20) (1 60 20)))
+
+;;; The line at the top is deleted itself.
+(define-regression keep-line.a-limited-transcript-keeps-its-line.the-line-is-gone
+  keep-line.a-limited-transcript-keeps-its-line (7) t 20 ((0 187 20) (3 60 20) (0 300 40)))
 
 (define-regression keep-line.a-text-editor-comes-back.narrow
   keep-line.a-text-editor-comes-back 704 ((130 60)))
@@ -4897,7 +4904,7 @@
 
 (define-regression keep-line.a-limited-transcript-keeps-its-line.in-one-frame
   keep-line.a-limited-transcript-keeps-its-line
-  (30) 607
+  (30) nil 607
   ((3 150 100) (2 400 80)))
 
 (define-regression typein.no-default-while-something-is-asked-for.a-field

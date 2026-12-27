@@ -146,9 +146,10 @@ view."
         (holds (= old-position (clim3:vpos (clim3:child scroll))))))))
 
 ;;; Lines are added, and the first ones deleted, in the same frame in which the size
-;;; changes.
+;;; changes. Around the transcript, there can be what lets the user select the output.
 (defproperty keep-line.a-limited-transcript-keeps-its-line
     ((lengths (list (gen-integer-in 1 60) :min-length 1 :max-length 8))
+     (surface-p (gen-boolean))
      (position (gen-integer-in 1 2500))
      (steps (list (tuple (gen-integer-in 0 6) (gen-integer-in 60 700) (gen-integer-in 20 300))
                   :min-length 1 :max-length 6)))
@@ -156,7 +157,9 @@ view."
   (with-edges (:width 300 :height 100)
     (let* ((transcript (clim3:transcript :wrap t :limit 20))
            (stream (clim3:make-text-output-stream transcript))
-           (scroll (clim3:vscroll transcript)))
+           (scroll (clim3:vscroll (if surface-p
+                                      (clim3:selectable-output transcript)
+                                      transcript))))
       (setf (clim3:child (edge-window)) scroll)
       (dotimes (i 24)
         (write-line (words-of (elt lengths (mod i (length lengths)))) stream))
