@@ -157,7 +157,7 @@
    #:paragraph
    #:transcript
    #:clear-transcript
-   #:selectable-output #:output-selection-string
+   #:selectable-output #:output-selection-string #:*output-primary-limit*
    #:copy-output-selection #:clear-output-selection
    #:make-text-output-stream
    #:with-text-style

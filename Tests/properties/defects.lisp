@@ -736,6 +736,16 @@
     (:suite :clim3.properties.select-text :function clim3-text::output-place-current-p)
   (constantly nil))
 
+(define-planted-defect select-text.overwrite-the-clipboard
+    (:suite :clim3.properties.select-text :function clim3-gadgets::publish-output-selection)
+  (lambda (surface) (clim3:copy-output-selection surface)))
+
+(define-planted-defect select-text.publish-a-prefix
+    (:suite :clim3.properties.select-text :function clim3-gadgets::output-snapshot)
+  (lambda (surface limit)
+    (let ((text (call-original surface nil)))
+      (if (and limit (> (length text) limit)) (subseq text 0 limit) text))))
+
 (define-planted-defect select-text.scroll-only-on-motion
     (:suite :clim3.properties.select-text :function clim3-gadgets::scroll-output-axis)
   (lambda (surface axis distance move-p)

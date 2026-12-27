@@ -155,6 +155,7 @@
     (when (and (output-drag-p drag) (eq (clim3:event-button event) (output-drag-button drag)))
       (extend-output-drag surface drag event)
       (setf (output-tracking surface) :released)
+      (publish-output-selection surface)
       t)))
 
 ;;; The port sends CAPTURE-LOST after normal release too.  A second

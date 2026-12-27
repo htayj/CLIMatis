@@ -24,6 +24,7 @@
    (%marking-p :initform nil :accessor output-marking-p)
    (%select-next-p :initform nil :accessor select-next-p)
    (%tracking :initform nil :accessor output-tracking)
+   (%notice :initform nil :accessor output-notice)
    (%focused-p :initform nil :accessor focused-p)
    (%goal-x :initform nil :accessor output-goal-x)
    (%edges :initform (make-hash-table :test #'eq) :reader output-edge-cache)))
@@ -50,7 +51,7 @@
 (defmethod clim3-ext:slot-roles append ((zone output-surface))
   '((%point :derived) (%anchor :derived) (%marking-p :derived)
     (%focused-p :derived) (%goal-x :derived) (%edges :derived)
-    (%select-next-p :derived) (%tracking :derived)))
+    (%select-next-p :derived) (%tracking :derived) (%notice :derived)))
 
 (defmethod clim3-ext:slot-roles append ((zone output-strip))
   '((%opacity :derived)))
@@ -73,6 +74,10 @@
   (let ((wash (second (clim3:children surface))))
     (when wash (clim3-zone::mark-changed wash))))
 
+(defmethod (setf output-anchor) :before (new (surface output-surface))
+  (declare (ignore new))
+  (setf (output-notice surface) nil))
+
 (defun clear-output-selection (surface)
   (let ((port (clim3-ext:client surface)))
     (when (and (shiftf (output-tracking surface) nil) port
@@ -84,17 +89,49 @@
 	(output-marking-p surface) nil (output-goal-x surface) nil)
   (output-changed surface))
 
-(defun output-selection-string (surface)
+;;; On a transcript with one presentation per 100 characters, 25 pairs
+;;; of extraction and image-local handoff took 3.96 ms median, 4.19 ms
+;;; at p90 for 100000 characters.  One GC took the pair to 14.83 ms.
+;;; At 174200 p90 was 8.06 ms.  This is a work limit, not a deadline.
+(defparameter clim3:*output-primary-limit* 100000)
+
+(defun output-snapshot (surface limit)
   (let ((a (output-anchor surface)) (b (output-point surface)))
     (when (and a b)
-      (let ((string (clim3-text::output-string (document-of surface) a b)))
-	(unless (zerop (length string)) string)))))
+      (multiple-value-bind (string reason)
+	  (clim3-text::output-string (document-of surface) a b limit)
+	(values (when (plusp (length string)) string) reason)))))
+
+(defun output-selection-string (surface)
+  (values (output-snapshot surface nil)))
+
+(defun output-message (surface message)
+  (setf (output-notice surface)
+	(when message
+	  (clim3:pile* (clim3:opaque (background-color *theme*))
+		       (clim3:border 3 (coerce-to-label message)))))
+  (output-changed surface)
+  nil)
+
+(defun transfer-output (surface selection limit)
+  (multiple-value-bind (text reason) (output-snapshot surface limit)
+    (cond ((eq reason :too-large) (output-message surface "Large selection: use Copy"))
+	  (text
+	   (handler-case
+	       (setf (clim3:clipboard (clim3-ext:client surface) :selection selection) text)
+	     (error ()
+	       (return-from transfer-output
+		 (output-message surface (if (eq selection :primary)
+					     "PRIMARY unavailable: use Copy"
+					     "Copy failed: try again")))))
+	   (when (output-notice surface) (output-message surface nil))
+	   t))))
 
 (defun copy-output-selection (surface)
-  (let ((text (output-selection-string surface)))
-    (when text
-      (setf (clim3:clipboard (clim3-ext:client surface)) text)
-      t)))
+  (transfer-output surface :clipboard nil))
+
+(defun publish-output-selection (surface)
+  (transfer-output surface :primary clim3:*output-primary-limit*))
 
 ;;; The edges of the visible rectangle in units of the surface.
 (defun output-view (surface)
@@ -155,7 +192,8 @@
 ;;; strip zones; unchanged strips need no damage or new parents.
 (defmethod clim3-ext:impose-child-layouts ((wash output-wash))
   (let ((surface (clim3-ext:parent wash)) (remaining (clim3:children wash))
-	(used '()))
+	(used '()) (notice (and (typep surface 'output-surface) (output-notice surface))))
+    (when (and remaining (not (typep (first remaining) 'output-strip))) (pop remaining))
     (when (and (typep surface 'output-surface)
 	       (or (output-anchor surface) (focused-p surface)))
       (map-surface-bands
@@ -165,8 +203,18 @@
 	   (push strip used)))
        surface))
     (setf used (nreverse used))
+    (when notice (push notice used))
     (unless (equal used (clim3:children wash))
-      (setf (clim3:children wash) used))))
+      (setf (clim3:children wash) used))
+    (when notice
+      (multiple-value-bind (left top right bottom) (output-view surface)
+	(declare (ignore bottom))
+	(clim3-ext:ensure-hsprawl-valid notice)
+	(clim3-ext:ensure-vsprawl-valid notice)
+	(setf (clim3-ext:hpos notice) (ceiling left) (clim3-ext:vpos notice) (ceiling top))
+	(clim3-ext:impose-size notice
+			       (max 0 (min (floor (- right left)) (clim3-sprawl:size (clim3:hsprawl notice))))
+			       (clim3-sprawl:size (clim3:vsprawl notice)))))))
 
 (defmethod clim3-ext:changes-noted-p ((wash output-wash))
   (let ((surface (clim3-ext:parent wash)))

@@ -721,6 +721,15 @@
 (define-regression select-text.shift-reserves-text-not-the-click.block
   select-text.shift-reserves-text-not-the-click :extend-selection t)
 
+(define-regression select-text.primary-is-one-complete-snapshot.exact
+  select-text.primary-is-one-complete-snapshot 0 t nil)
+
+(define-regression select-text.primary-is-one-complete-snapshot.over
+  select-text.primary-is-one-complete-snapshot -1 nil nil)
+
+(define-regression select-text.primary-is-one-complete-snapshot.abort
+  select-text.primary-is-one-complete-snapshot 1 nil t)
+
 (define-regression select-text.stationary-pointer.far
   select-text.stationary-pointer 100 :release)
 

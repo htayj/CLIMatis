@@ -179,10 +179,12 @@
       (walk output start end #'identity))))
 
 (defun output-string (output &optional (start (output-start output))
-				      (end (output-end output)))
+				      (end (output-end output)) limit)
   (with-output-to-string (stream)
     (map-output-slice
      (lambda (string from to place atomic-p)
        (declare (ignore place atomic-p))
+       (when (and limit (minusp (decf limit (- to from))))
+	 (return-from output-string (values nil :too-large)))
        (write-string string stream :start from :end to))
      output start end)))
