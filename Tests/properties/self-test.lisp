@@ -54,3 +54,14 @@ DOMAIN with its trial."
 (5am:test self-test.time-limits-count-computing-only
   (5am:is-true (stopped-p (lambda () (loop))))
   (5am:is-false (stopped-p (lambda () (use-kernel-time 3/10)))))
+
+;;; The parts of the planted defects
+
+(defproperty self-test.each-planted-defect-is-in-one-part
+    ((defects (list (gen-natural) :max-length 40)) (count (gen-integer-in 1 9)))
+    (:suite :clim3.properties.self-test)
+  (let ((parts (loop for part from 1 to count
+                     collect (defects-of-part defects part count))))
+    (holds (equal (sort (copy-list defects) #'<) (sort (reduce #'append parts) #'<)))
+    (holds (<= (- (reduce #'max parts :key #'length) (reduce #'min parts :key #'length))
+               1))))
