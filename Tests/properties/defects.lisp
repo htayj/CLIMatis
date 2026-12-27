@@ -5346,3 +5346,16 @@
 (define-planted-defect typed-input.the-status-line-begins-elsewhere
     (:suite :clim3.properties.typed-input :function clim3-application::status-margin)
   (lambda () (clim3:hbrick 0)))
+
+(define-planted-defect edit.the-case-of-an-object-changes
+    (:suite :clim3.properties.edit :function clim3-edit::object-bounds)
+  (constantly '()))
+
+(define-planted-defect edit.capitalizing-leaves-the-rest
+    (:suite :clim3.properties.edit :function clim3-edit::capitalizer)
+  (lambda ()
+    (let ((inside-p nil))
+      (lambda (char)
+        (if (or inside-p (not (alphanumericp char)))
+            char
+            (progn (setf inside-p t) (char-upcase char)))))))

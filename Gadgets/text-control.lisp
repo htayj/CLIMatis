@@ -676,7 +676,11 @@
     (clim3-edit:backward-expression . clim3-edit:beginning-of-line)
     (clim3-edit:kill-expression . clim3-edit:kill-line)
     (clim3-edit:backward-kill-expression . clim3-edit:backward-kill-line)
-    (clim3-edit:transpose-expressions . clim3-edit:end-of-line)))
+    (clim3-edit:transpose-expressions . clim3-edit:end-of-line)
+    (clim3-edit:upcase-word . clim3-edit:end-of-line)
+    (clim3-edit:downcase-word . clim3-edit:end-of-line)
+    (clim3-edit:capitalize-word . clim3-edit:end-of-line)
+    (clim3-edit:transpose-words . clim3-edit:end-of-line)))
 
 ;;; These functions are called by the function that OPERATE calls.
 

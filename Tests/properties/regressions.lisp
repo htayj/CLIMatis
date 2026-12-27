@@ -5176,3 +5176,15 @@
 
 (define-regression typed-input.the-lines-of-a-pane-begin-at-the-same-place.typein
   typed-input.the-lines-of-a-pane-begin-at-the-same-place "Al" nil t)
+
+(define-regression edit.case-changes-up-to-the-end-of-a-word.object
+  edit.case-changes-up-to-the-end-of-a-word (5 0) 2 :upcase-word)
+
+(define-regression edit.case-changes-up-to-the-end-of-a-word.capitalize
+  edit.case-changes-up-to-the-end-of-a-word (4 2) 0 :capitalize-word)
+
+(define-regression edit.words-are-exchanged-as-a-whole.objects
+  edit.words-are-exchanged-as-a-whole (5 7 0) 0 3)
+
+(define-regression edit.words-are-exchanged-as-a-whole.plain
+  edit.words-are-exchanged-as-a-whole (0 1) 0 1)
