@@ -1915,6 +1915,12 @@
   windows.agree-with-model
   ((:open t "a") (:title 0 "") (:title 1 "Main") (:icon 1 2) (:icon 1 0)))
 
+(define-regression application.a-close-is-for-one-opening.reopened
+  application.a-close-is-for-one-opening t)
+
+(define-regression application.a-close-is-for-one-opening.still-open
+  application.a-close-is-for-one-opening nil)
+
 (define-regression windows.agree-with-model.close-while-asking
   windows.agree-with-model
   ((:open nil "") (:ask) (:request 1) (:late-input 0) (:answer) (:reopen 0) (:close 1)))
