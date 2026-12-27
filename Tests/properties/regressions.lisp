@@ -2298,6 +2298,12 @@
 (define-regression limits.motion-ignores-style-changes-but-not-newlines.closed
   limits.motion-ignores-style-changes-but-not-newlines t 2)
 
+(define-regression limits.motion-uses-the-characters-of-a-flowing-value.changed
+  limits.motion-uses-the-characters-of-a-flowing-value "abc" :flowing)
+
+(define-regression limits.motion-uses-the-characters-of-a-flowing-value.fence
+  limits.motion-uses-the-characters-of-a-flowing-value "x" :zone)
+
 (define-regression limits.a-reordering-only-detaches-the-children-that-left.inline
   limits.a-reordering-only-detaches-the-children-that-left :paragraph 12)
 

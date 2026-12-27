@@ -189,6 +189,14 @@
     (:suite :clim3.properties.pointer :function clim3-framebuffer::forget-path)
   (constantly nil))
 
+(define-planted-defect limits.motion-leaves-out-a-flowing-value
+    (:suite :clim3.properties.limits :function clim3-text::motion-text)
+  (lambda (row)
+    (if (and (typep row 'clim3:paragraph)
+             (some #'clim3-text::inline-line-p (clim3-text::items row)))
+        (clim3-text:line-string row)
+        (call-original row))))
+
 (define-planted-defect limits.a-key-reads-the-whole-row
     (:suite :clim3.properties.limits :function clim3-text::motion-text)
   (constantly nil))

@@ -203,12 +203,15 @@
 	       (integer (append-stop to item))
 	       (clim3:zone (append-child to item))))))
 
-;;; Return the characters of ROW.  Zones and stops are left out.
-(defun line-string (row)
+(defun string-of-runs (items)
   (with-output-to-string (stream)
-    (loop for item across (items row)
+    (loop for item across items
 	  do (when (typep item 'run)
 	       (write-string (chars item) stream)))))
+
+;;; Return the characters of ROW.  Zones and stops are left out.
+(defun line-string (row)
+  (string-of-runs (items row)))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;

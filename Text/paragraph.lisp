@@ -80,6 +80,7 @@
 
 (defmethod (setf cached-arrangement) :after ((new null) (zone clim3:paragraph))
   (setf (cached-text-items zone) nil
+	(cached-motion-text zone) nil
 	(spans zone) '()))
 
 ;;; Keep ITEMS for parentage, updating and collecting output.  The text

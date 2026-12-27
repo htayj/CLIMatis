@@ -40,17 +40,17 @@
       (when (< -1 rank (clim3:zone-count output))
 	(clim3:find-zone output rank)))))
 
-;;; An index in a row of runs is a string index.  Do not cache the text
-;;; of a zone: it can change without a change to the row containing it.
+;;; Use the same runs as MAP-OUTPUT-SLICE.  A flowing presentation is
+;;; text, but a stop or an embedded zone needs the fences of OUTPUT-UNITS.
 (defun motion-text (row)
   (when (typep row 'row)
-    (let* ((items (items row))
-	   (text (or (cached-motion-text row)
-		     (setf (cached-motion-text row)
-			   (cond ((not (every (lambda (item) (typep item 'run)) items))
-				  :mixed)
-				 ((= 1 (length items)) (chars (aref items 0)))
-				 (t (line-string row)))))))
+    (unless (cached-motion-text row)
+      (let ((items (text-items row)))
+	(setf (cached-motion-text row)
+	      (cond ((not (every (lambda (item) (typep item 'run)) items)) :mixed)
+		    ((= 1 (length items)) (chars (aref items 0)))
+		    (t (string-of-runs items))))))
+    (let ((text (cached-motion-text row)))
       (unless (eq text :mixed) text))))
 
 ;;; As in OUTPUT-UNITS, a combining character never joins a newline.

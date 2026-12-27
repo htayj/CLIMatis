@@ -58,6 +58,45 @@
       (holds (= 2 (clim3-text::output-place-index
                    (clim3-text::move-output-place row (clim3-text::move-output-place row gap 1) -1)))))))
 
+(defproperty limits.motion-uses-the-characters-of-a-flowing-value
+    ((text (gen-member "x" "abc" "אב")) (kind (gen-member :plain :flowing :zone)))
+    (:suite :clim3.properties.limits)
+  (let* ((row (clim3:paragraph "a"))
+         (stream (clim3:make-text-output-stream row))
+         (child (unless (eq kind :plain)
+                  (clim3:with-output-as-presentation (stream text :wrap t)
+                    (clim3:with-text-color (stream (clim3:make-color 1 0 0))
+                      (write-string text stream))))))
+    (when (eq kind :plain) (write-string text stream))
+    (when (eq kind :zone) (clim3:with-output-as-zone (stream (clim3:brick 2 2))))
+    (write-string "b" stream)
+    (labels ((move (i direction word-p)
+               (clim3-text::output-place-index
+                (clim3-text::move-output-place row (clim3-text::output-place row i)
+                                               direction word-p)))
+             (moves ()
+               (loop for i from 0 to (clim3-text::row-end-index row)
+                     collect (list (move i 1 nil) (move i -1 nil) (move i 1 t) (move i -1 t))))
+             (check ()
+               (let ((actual (moves)))
+                 ;; Force the original OUTPUT-UNITS walk at the very same gaps.
+                 (let ((saved (clim3-text::cached-motion-text row)))
+                   (unwind-protect
+                        (progn
+                          (setf (clim3-text::cached-motion-text row) :mixed)
+                          (holds (equal actual (moves))))
+                     (setf (clim3-text::cached-motion-text row) saved))))))
+      (check)
+      (cond ((eq kind :zone) (holds (null (clim3-text::motion-text row))))
+            (t (holds (equal (concatenate 'string "a" text "b") (clim3-text::motion-text row)))
+               (holds (= (+ 2 (length text)) (move 0 1 t)))))
+      (when (eq kind :flowing)
+        ;; Change the child and discard the arrangement, not the parent's items.
+        (clim3-text::append-chars child " z" 0 2 clim3:*default-text-style* clim3:+black+)
+        (clim3-text::invalidate-row row)
+        (holds (= (1+ (length text)) (move 0 1 t)))
+        (check)))))
+
 (defproperty limits.a-reordering-only-detaches-the-children-that-left
     ((kind (gen-member :paragraph :table)) (count (gen-integer-in 2 50)))
     (:suite :clim3.properties.limits)
