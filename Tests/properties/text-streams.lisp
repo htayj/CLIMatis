@@ -313,16 +313,24 @@ move by the same distance."
                                                             2)
                                                    0)))))))))))))
 
-(5am:test (text-streams.a-stop-begins-a-line :suite :clim3.properties.text-streams)
-  (dolist (sink (list (clim3:transcript) (clim3:paragraph "")
-                      (make-instance 'clim3-text::collector
-                        :style clim3:*default-text-style* :color clim3:+black+)))
-    (let ((stream (clim3:make-text-output-stream sink)))
-      (5am:is (null (fresh-line stream)))
-      (clim3:tab-to stream 40)
-      (5am:is (zerop (sb-gray:stream-line-column stream)))
-      (5am:is (fresh-line stream))
-      (5am:is (null (fresh-line stream)))))
+(defproperty text-streams.a-stop-begins-a-line
+    ((sink (gen-member :transcript :paragraph :collector)) (position (gen-integer-in 0 90)))
+    (:suite :clim3.properties.text-streams)
+  (let ((stream (clim3:make-text-output-stream
+                 (ecase sink
+                   (:transcript (clim3:transcript))
+                   (:paragraph (clim3:paragraph ""))
+                   (:collector (make-instance 'clim3-text::collector
+                                 :style clim3:*default-text-style*
+                                 :color clim3:+black+))))))
+    (holds (null (fresh-line stream)))
+    (clim3:tab-to stream position)
+    (holds (zerop (sb-gray:stream-line-column stream)))
+    (holds (fresh-line stream))
+    (holds (null (fresh-line stream)))))
+
+(5am:test (text-streams.a-block-after-a-stop-begins-a-line
+           :suite :clim3.properties.text-streams)
   (let ((paragraph (clim3:paragraph "")))
     (clim3:tab-to (clim3:make-text-output-stream paragraph) 40)
     (clim3-ext:append-block paragraph (clim3:vbrick 20))
@@ -611,23 +619,25 @@ addition to what is laid out when nothing changes. Another highlight color is sh
              (clim3-framebuffer:update-entry entry)
              (holds (eql (+ row count) (click))))))))))
 
-(5am:test (text-streams.a-highlight-lays-nothing-out :suite :clim3.properties.text-streams)
+(defproperty text-streams.a-highlight-lays-nothing-out
+    ((count (gen-integer-in 1 10)) (index (gen-integer-in 0 9)))
+    (:suite :clim3.properties.text-streams)
   (let* ((transcript (clim3:transcript))
          (stream (clim3:make-text-output-stream transcript))
-         (presentations (loop for i below 10
+         (presentations (loop for i below count
                               collect (clim3:present i :stream stream)
                               do (terpri stream))))
     (dolist (row (transcript-lines transcript))
-      (5am:is (clim3-ext:changes-noted-p row)))
+      (holds (clim3-ext:changes-noted-p row)))
     (call-with-damage-window
      (clim3:vscroll transcript) 100 300 1
      (lambda (entry)
        (clim3-framebuffer:update-entry entry)
        (dolist (change (list #'clim3:highlight #'clim3:unhighlight))
-         (funcall change (fourth presentations))
+         (funcall change (nth (mod index count) presentations))
          (let ((work (work-of-an-update entry)))
-           (5am:is (plusp (getf work :zones-painted)) "~S" work)
-           (5am:is (zerop (getf work :layouts)) "~S" work)))))))
+           (holds (plusp (getf work :zones-painted)) "~S" work)
+           (holds (zerop (getf work :layouts)) "~S" work)))))))
 
 (defclass changing-ink (clim3:ink) ())
 
@@ -642,43 +652,39 @@ addition to what is laid out when nothing changes. Another highlight color is sh
     (5am:is (member (clim3-color:ink-appearance (clim3:make-color 1 0 0))
                     (clim3-ext:appearance zone) :test #'equal))))
 
-(5am:test (text-streams.zones-in-a-deleted-presentation-can-be-used-again
-           :suite :clim3.properties.text-streams)
-  (dolist (delete (list (lambda (transcript stream)
-                          (declare (ignore stream))
-                          (clim3:clear-transcript transcript))
-                        (lambda (transcript stream)
-                          (declare (ignore transcript))
-                          (format stream "~2%"))))
-    (dolist (operations '(() (:terpri) (:fill)))
-      (let* ((transcript (clim3:transcript :limit 1))
-             (stream (clim3:make-text-output-stream transcript))
-             (zones (loop repeat 3 collect (clim3:brick 5 5)))
-             (presentation
-               (clim3:with-output-as-presentation (stream 1)
-                 (write-string "ab" stream)
-                 (clim3:with-output-as-zone (stream (first zones)))
-                 (when (member :terpri operations)
-                   (clim3:with-output-as-zone (stream (third zones) :block t)))
-                 (clim3:with-output-as-presentation (stream 2)
-                   (if (member :fill operations)
-                       (clim3:with-filled-output (stream)
-                         (clim3:with-output-as-zone (stream (second zones))))
-                       (clim3:with-output-as-zone (stream (second zones))))))))
-        (terpri stream)
-        (funcall delete transcript stream)
-        (5am:is (every #'null (mapcar #'clim3-ext:parent zones)))
-        ;; What is left of the presentation can be shown again.
-        (5am:is (null (clim3-ext:parent presentation)))
-        (clim3:clear-transcript transcript)
-        (clim3:with-output-as-zone (stream presentation))
-        (dolist (zone zones)
-          (clim3:with-output-as-zone (stream zone)))
-        (call-with-damage-window
-         (clim3:vscroll transcript) 200 100 1
-         (lambda (entry)
-           (5am:finishes (clim3-framebuffer:update-entry entry))
-           (5am:is (plusp (clim3:width presentation)))))))))
+(defproperty text-streams.zones-in-a-deleted-presentation-can-be-used-again
+    ((deletion (gen-member :clear :limit)) (output (gen-member :line :block :fill)))
+    (:suite :clim3.properties.text-streams)
+  (let* ((transcript (clim3:transcript :limit 1))
+         (stream (clim3:make-text-output-stream transcript))
+         (zones (loop repeat 3 collect (clim3:brick 5 5)))
+         (presentation
+           (clim3:with-output-as-presentation (stream 1)
+             (write-string "ab" stream)
+             (clim3:with-output-as-zone (stream (first zones)))
+             (when (eq output :block)
+               (clim3:with-output-as-zone (stream (third zones) :block t)))
+             (clim3:with-output-as-presentation (stream 2)
+               (if (eq output :fill)
+                   (clim3:with-filled-output (stream)
+                     (clim3:with-output-as-zone (stream (second zones))))
+                   (clim3:with-output-as-zone (stream (second zones))))))))
+    (terpri stream)
+    (ecase deletion
+      (:clear (clim3:clear-transcript transcript))
+      (:limit (format stream "~2%")))
+    (holds (every #'null (mapcar #'clim3-ext:parent zones)))
+    ;; What is left of the presentation can be shown again.
+    (holds (null (clim3-ext:parent presentation)))
+    (clim3:clear-transcript transcript)
+    (clim3:with-output-as-zone (stream presentation))
+    (dolist (zone zones)
+      (clim3:with-output-as-zone (stream zone)))
+    (call-with-damage-window
+     (clim3:vscroll transcript) 200 100 1
+     (lambda (entry)
+       (clim3-framebuffer:update-entry entry)
+       (holds (plusp (clim3:width presentation)))))))
 
 (5am:test (text-streams.a-zone-in-use-is-not-modified :suite :clim3.properties.text-streams)
   (dolist (make (list (lambda (child) (clim3:border 2 child)) #'clim3:vbox*))
@@ -765,7 +771,9 @@ addition to what is laid out when nothing changes. Another highlight color is sh
            (clim3-framebuffer:update-entry entry)
            (check)))))))
 
-(5am:test (text-streams.a-drag-stays-in-its-layer :suite :clim3.properties.text-streams)
+(defproperty text-streams.a-drag-stays-in-its-layer ((lines (gen-integer-in 0 4)))
+    (:suite :clim3.properties.text-streams)
+  "Also when the line that it comes from is deleted."
   (with-translators ('())
     (clim3-ext:add-translator
      (make-random-drag-translator 100 '(integer integer t 0 t 5)))
@@ -790,13 +798,14 @@ addition to what is laid out when nothing changes. Another highlight color is sh
           (point 4 4)
           (clim3-framebuffer:handle-button-press entry 1 0)
           (point 60 60)
-          (5am:is (= 2 (length (clim3-ext:layers root))))
-          (format stream "~3%")
+          (holds (= 2 (length (clim3-ext:layers root))))
+          (dotimes (i lines)
+            (terpri stream))
           (point 110 10)
-          (5am:is (equal (list target) *highlighted*))
+          (holds (equal (list target) *highlighted*))
           (point 180 80)
-          (5am:is (null *highlighted*))
+          (holds (null *highlighted*))
           (clim3-ext:remove-layer root layer)
           (point 110 10)
-          (5am:is (null *highlighted*))
+          (holds (null *highlighted*))
           (clim3-framebuffer:handle-button-release entry 1 0))))))

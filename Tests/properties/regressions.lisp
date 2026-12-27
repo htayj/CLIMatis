@@ -745,6 +745,27 @@
 (define-regression text-streams.a-sprawl-that-a-client-has-set-stays.scaled
   text-streams.a-sprawl-that-a-client-has-set-stays :paragraph :both 2 3/2)
 
+(define-regression text-streams.a-stop-begins-a-line.transcript
+  text-streams.a-stop-begins-a-line :transcript 40)
+
+(define-regression text-streams.a-highlight-lays-nothing-out.fourth
+  text-streams.a-highlight-lays-nothing-out 10 3)
+
+(define-regression text-streams.zones-in-a-deleted-presentation-can-be-used-again.line
+  text-streams.zones-in-a-deleted-presentation-can-be-used-again :clear :line)
+
+(define-regression text-streams.zones-in-a-deleted-presentation-can-be-used-again.block
+  text-streams.zones-in-a-deleted-presentation-can-be-used-again :limit :block)
+
+(define-regression text-streams.zones-in-a-deleted-presentation-can-be-used-again.filled
+  text-streams.zones-in-a-deleted-presentation-can-be-used-again :limit :fill)
+
+(define-regression text-streams.a-drag-stays-in-its-layer.deleted
+  text-streams.a-drag-stays-in-its-layer 3)
+
+(define-regression graphs.a-graph-that-is-the-same-is-not-changed.small
+  graphs.a-graph-that-is-the-same-is-not-changed 3)
+
 (define-regression graphs.any-test-finds-the-same-nodes.numbers
   graphs.any-test-finds-the-same-nodes ((0 1) (1 2) (2 0)) nil (0) 4)
 
