@@ -571,32 +571,35 @@ a list of the values of FUNCTION, or a keyword that says how it was left."
     ((text (gen-member "" "1" "1 to" "1 to 2" "x")) (object (gen-integer-in 0 99))
      (supplied (gen-integer-in 0 99)))
     (:suite :clim3.properties.typed-input)
-  (flet ((part-requests ()
-           (count-if #'clim3-ext:part-request-p clim3-ext:*input-context*))
-         (contents-after (interrupted-p)
-           "What is in the field when an object has been supplied twice."
-           (let ((contents '()))
-             (accept-typed
-              'typed-span
-              (list (lambda ()
-                      (clim3-framebuffer:handle-text-input (typing-entry) text)
-                      (when interrupted-p
-                        (let ((before (list (typing-contents) (typing-signature))))
-                          (classify (plusp (part-requests)))
-                          (holds (eq (fourth *typed-persons*) (clim3:accept 'typed-name)))
-                          (holds (equal before
-                                        (list (typing-contents) (typing-signature))))))
-                      (loop repeat 2
-                            do (clim3:supply supplied)
-                               (destructuring-bind (value extents caret) (typing-contents)
-                                 (push (list value (length extents) caret) contents))))
-                    (lambda ()
-                      (let ((before (typing-contents)))
-                        (holds (zerop (part-requests)))
-                        (holds (null (clim3:supply object)))
-                        (holds (equal before (typing-contents))))
-                      (clim3:supply (fourth *typed-persons*)))))
-             contents)))
+  (labels ((part-requests ()
+             (count-if #'clim3-ext:part-request-p clim3-ext:*input-context*))
+           (interrupt ()
+             (let ((before (list (typing-contents) (typing-signature))))
+               (classify (plusp (part-requests)))
+               (holds (eq (fourth *typed-persons*) (clim3:accept 'typed-name)))
+               (holds (equal before (list (typing-contents) (typing-signature))))))
+           (answer-the-inner-one ()
+             (let ((before (typing-contents)))
+               (holds (zerop (part-requests)))
+               (holds (null (clim3:supply object)))
+               (holds (equal before (typing-contents))))
+             (clim3:supply (fourth *typed-persons*)))
+           (contents-after (interrupted-p)
+             "What is in the field when an object has been supplied twice."
+             (let ((contents '()))
+               (accept-typed
+                'typed-span
+                (list* (lambda ()
+                         (clim3-framebuffer:handle-text-input (typing-entry) text)
+                         (when interrupted-p
+                           (interrupt))
+                         (loop repeat 2
+                               do (clim3:supply supplied)
+                                  (destructuring-bind (value extents caret)
+                                      (typing-contents)
+                                    (push (list value (length extents) caret) contents))))
+                       (if interrupted-p (list #'answer-the-inner-one) '())))
+               contents)))
     (holds (equal (contents-after nil) (contents-after t)))))
 
 ;;; Only the names that are right are offered, and Return does not take any other one.
