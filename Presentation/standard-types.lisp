@@ -355,6 +355,7 @@
 (defgeneric secret-type (type object))
 
 (defmethod secret-type :around ((type clim3:presentation-type) object)
+  (declare (ignore object))
   ;; The key of the empty type is NIL because that is its name.  It
   ;; serves as a label for objects that answer no request.
   (if (and (not (eq (class-of type) (find-class 'clim3:empty-type)))
