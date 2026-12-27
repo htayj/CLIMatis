@@ -798,6 +798,9 @@
 (define-regression select-text.each-row-owns-its-top.zero-height
   select-text.each-row-owns-its-top (3 0 5 0 1 6))
 
+(define-regression select-text.a-scale-inside-a-row-scales-the-gaps-and-the-mark.double
+  select-text.a-scale-inside-a-row-scales-the-gaps-and-the-mark 2 0 2)
+
 (define-regression select-text.hit-inside-a-presentation.red
   select-text.hit-inside-a-presentation t 3/2)
 

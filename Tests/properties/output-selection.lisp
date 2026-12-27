@@ -101,6 +101,37 @@
 (defmethod clim3-ext:output-content ((zone row-of-an-application))
   (text-of-row zone))
 
+(defproperty select-text.a-scale-inside-a-row-scales-the-gaps-and-the-mark
+    ((scale (gen-member 1/2 3/2 5/3 2)) (pad (gen-integer-in 0 8))
+     (index (gen-integer-in 1 7)))
+    (:suite :clim3.properties.select-text)
+  (let* ((output (clim3:transcript))
+         (text (clim3:paragraph "abcdefgh"))
+         (row (make-instance 'row-of-an-application :text text
+                             :child (clim3:scaled scale (clim3:border pad text))))
+         (local (clim3-text::output-place text index))
+         (end (clim3-text::output-place row 0 :inner local)))
+    (clim3-ext:append-block output row)
+    (with-window (entry (clim3:vscroll output) 320 120)
+      (multiple-value-bind (x y height) (clim3-text::output-place-position text local)
+        (let* ((left (* scale (+ pad x))) (top (* scale (+ pad y)))
+               (hit (clim3-text::output-hit output left top)))
+          (holds (equal (list left top (* scale height))
+                        (multiple-value-list (clim3-text::output-place-position output end))))
+          (holds (equal (subseq "abcdefgh" 0 index)
+                        (clim3-text::output-string output (clim3-text::output-start output) hit)))
+          (flet ((bands (doc point factor margin)
+                   (let ((bands '()))
+                     (clim3-text::map-output-bands
+                      (lambda (x y w h)
+                        (push (list (* factor (+ margin x)) (* factor (+ margin y))
+                                    (* factor w) (* factor h)) bands))
+                      doc (clim3-text::output-start doc) point 0 120)
+                     bands)))
+            (let ((expected (bands text local scale pad)))
+              (holds (consp expected))
+              (holds (equal expected (bands output end 1 0))))))))))
+
 ;;; The zones around the text of a row do not matter for places in it, and what is next to
 ;;; it is not marked.
 (defproperty select-text.the-text-of-a-row-can-be-anywhere-in-it

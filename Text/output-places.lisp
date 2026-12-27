@@ -84,17 +84,19 @@
   (clim3-ext:output-content (clim3:child zone)))
 
 ;;; Lay out the path even if ITEM is out of view, and return the position
-;;; of CONTENT in it.
+;;; of CONTENT and the size of one of its units in ITEM.
 (defun content-position (item content)
   (let ((path '()))
     (loop for zone = content then (clim3-ext:parent zone)
 	  until (eq zone item) do (push zone path))
-    (loop for child in path for parent = (clim3-ext:parent child)
+    (loop with scale = 1
+	  for child in path for parent = (clim3-ext:parent child)
 	  do (clim3-ext:with-scale-of (parent)
 	       (clim3-ext:impose-child-layouts parent))
-	  sum (clim3:hpos child) into x
-	  sum (clim3:vpos child) into y
-	  finally (return (values x y)))))
+	     (setf scale (* scale (clim3-ext:child-scale parent)))
+	  sum (* scale (clim3:hpos child)) into x
+	  sum (* scale (clim3:vpos child)) into y
+	  finally (return (values x y scale)))))
 
 (defun block-item (zone)
   (if (typep zone 'indented) (clim3:child zone) zone))
