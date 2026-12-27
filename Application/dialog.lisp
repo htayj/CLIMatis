@@ -74,6 +74,8 @@
    (%read-ids :initform '() :accessor read-ids)
    ;; Messages about the values together, each with the ids that it is about.
    (%complaints :initform '() :accessor complaints)
+   ;; After the first complaint, check every complete set of values.
+   (%checking-p :initform nil :accessor checking-p)
    ;; True if the user has tried to finish.
    (%finish-requested-p :initform nil :accessor finish-requested-p)
    (%open-p :initform nil :accessor open-p)
@@ -729,7 +731,7 @@
 ;;; Once there was something to complain about, the user sees at once whether
 ;;; it has been repaired.
 (defun check-again (dialog)
-  (unless (null (complaints dialog))
+  (when (checking-p dialog)
     (setf (complaints dialog)
 	  (if (some #'unfinished-p (shown-entries dialog))
 	      '()
@@ -796,6 +798,7 @@
     nil))
 
 (defun complain (dialog)
+  (setf (checking-p dialog) t)
   (let ((entry (find-dialog-entry dialog
 				  (second (first (complaints dialog))))))
     (unless (or (null entry) (null (control entry)))

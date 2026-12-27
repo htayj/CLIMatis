@@ -231,3 +231,26 @@
 
 (define-regression input-combinations.a-picker-knows-the-bounds.next
   input-combinations.a-picker-knows-the-bounds t 435)
+
+;;; Once complained about, changes are checked even after an incomplete one.
+(defproperty input-combinations.a-complaint-follows-the-edit
+    ((digit (gen-integer-in 3 9)))
+    (:suite :clim3.properties.input-combinations :cost :stateful)
+  (with-edges (:width 600 :height 450)
+    (let ((last nil))
+      (run-script
+       (list (lambda ()
+               (clim3-framebuffer:handle-text-input (edge-entry) "2")
+               (clim3:finish-dialog)
+               (press-key #\Backspace)
+               (clim3-framebuffer:handle-text-input (edge-entry) (princ-to-string digit))
+               (clim3:cancel-dialog)))
+       (lambda ()
+         (clim3:accepting-values (:place :edge :check (lambda ()
+                                                        (setf last (clim3:field-value :n))
+                                                        "Still invalid"))
+           (clim3:field :n 'integer))))
+      (holds (eql last digit)))))
+
+(define-regression input-combinations.a-complaint-follows-the-edit.blank
+  input-combinations.a-complaint-follows-the-edit 3)
