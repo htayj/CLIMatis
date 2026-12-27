@@ -641,6 +641,35 @@
 (define-regression transcript.blocks-fill-the-width.used-again
   transcript.blocks-fill-the-width ("a") 100 t)
 
+(define-regression transcript.leaving-restores-the-stream.margins
+  transcript.leaving-restores-the-stream :margins "")
+
+(define-regression transcript.lines-match-the-model.margins
+  transcript.lines-match-the-model
+  ((:margins 5 6 ((:string "ab") (:margins 1 2 ((:terpri) (:string "c") (:block 5 5)))
+                  (:collect ((:string "d")))))))
+
+(define-regression text-streams.margins-move-the-output.wrapped
+  text-streams.margins-move-the-output
+  ((:string "abff ab. fbffa ab. fbfa ab.") (:block 20 5)) 5 7 60 t 3/2)
+
+(define-regression text-streams.margins-move-the-output.lines
+  text-streams.margins-move-the-output
+  ((:zone 5 5) (:string "ab")) 5 7 60 nil 2)
+
+(define-regression text-streams.an-update-shows-what-a-new-transcript-shows.margin
+  text-streams.an-update-shows-what-a-new-transcript-shows
+  ((:string "ab")) ((3 0) (9 0)) nil)
+
+(define-regression text-streams.margins-are-part-of-the-natural-size.line
+  text-streams.margins-are-part-of-the-natural-size "ab" 5 7 nil nil)
+
+(define-regression text-streams.margins-are-part-of-the-natural-size.wrapped
+  text-streams.margins-are-part-of-the-natural-size "ab" 5 7 t nil)
+
+(define-regression text-streams.margins-are-part-of-the-natural-size.block
+  text-streams.margins-are-part-of-the-natural-size "ab" 5 7 t t)
+
 (define-regression scrolling.view-matches-a-model.past-the-end
   scrolling.view-matches-a-model clim3:scroll (100 100) ((:set 400 400)))
 

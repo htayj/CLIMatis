@@ -38,6 +38,20 @@
 ;;; Return the number of characters and zones since the last newline.
 (defgeneric clim3-ext:sink-column (sink))
 
+;;; The line format of the lines that are started from now on, or NIL.  A
+;;; sink that does not have one ignores it.
+(defgeneric clim3-ext:sink-line-format (sink))
+
+(defgeneric (setf clim3-ext:sink-line-format) (format sink))
+
+(defmethod clim3-ext:sink-line-format (sink)
+  (declare (ignore sink))
+  nil)
+
+(defmethod (setf clim3-ext:sink-line-format) (format sink)
+  (declare (ignore sink))
+  format)
+
 ;;; Return the text style and the color of a new stream as two values.
 (defgeneric clim3-ext:sink-defaults (sink))
 
@@ -58,6 +72,7 @@
   ((%style :initarg :style :reader style)
    (%color :initarg :color :reader color)
    (%wrap-p :initarg :wrap-p :initform nil :reader wrap-p)
+   (%line-format :initform nil :accessor clim3-ext:sink-line-format)
    ;; The last line, or NIL if subsequent output starts a new one.
    (%open-line :initform nil :accessor open-line)))
 
@@ -79,7 +94,8 @@
 (defun add-line (transcript)
   (add-at-end transcript
 	      (make-instance (if (wrap-p transcript) 'clim3:paragraph 'line)
-		:style (style transcript))))
+		:style (style transcript)
+		:line-format (clim3-ext:sink-line-format transcript))))
 
 (defun ensure-open-line (transcript)
   (or (open-line transcript)
@@ -102,7 +118,13 @@
 
 (defmethod clim3-ext:append-block ((sink clim3:transcript) zone)
   (setf (open-line sink) nil)
-  (add-at-end sink zone))
+  (let ((format (clim3-ext:sink-line-format sink)))
+    (add-at-end sink (if (zerop (margins format))
+			 zone
+			 (make-instance 'indented
+			   :left (left-margin format)
+			   :right (right-margin format)
+			   :children zone)))))
 
 (defmethod clim3-ext:sink-column ((sink clim3:transcript))
   (if (null (open-line sink))
@@ -111,11 +133,12 @@
 
 ;;; CHILD is a line or a block that is not shown any more.
 (defun release-output (child)
-  (if (typep child 'row)
-      (clim3-ext:map-over-children
-       (lambda (zone) (setf (clim3-ext:parent zone) nil))
-       child)
-      (setf (clim3-ext:parent child) nil)))
+  (typecase child
+    (row (clim3-ext:map-over-children
+	  (lambda (zone) (setf (clim3-ext:parent zone) nil))
+	  child))
+    (indented (setf (clim3:children child) nil))
+    (t (setf (clim3-ext:parent child) nil))))
 
 ;;; The zones that were in the output can be used again.
 (defmethod clim3-ext:clear-sink ((sink clim3:transcript))
@@ -174,7 +197,7 @@
 ;;; Updating a transcript.
 
 (defmethod clim3-ext:slot-roles append ((zone clim3:transcript))
-  '((%open-line :derived)))
+  '((%open-line :derived) (%line-format :derived)))
 
 (defmethod clim3-ext:take-over ((old clim3:transcript) new)
   (setf (open-line old) (clim3-ext:successor (open-line new))))

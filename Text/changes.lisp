@@ -57,7 +57,7 @@
    clim3:input clim3:motion
    clim3:image clim3:opaque clim3:translucent clim3:lighten
    clim3:darken clim3:figure
-   text line clim3:paragraph clim3:transcript clim3:at)
+   text line clim3:paragraph indented clim3:transcript clim3:at)
  :variables '(clim3-rendering:*line-alignment* clim3:*default-text-style*)
  :any-function-p t)
 

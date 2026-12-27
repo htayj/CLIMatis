@@ -712,6 +712,36 @@
     (when (typep child 'clim3-text::row)
       (call-original child))))
 
+(define-planted-defect transcript.margins-are-not-restored
+    (:suite :clim3.properties.transcript :function clim3-text::call-with-line-format)
+  (lambda (stream format thunk)
+    (let ((old-format (clim3-text::line-format stream)))
+      (setf (clim3-text::line-format stream) format)
+      (multiple-value-prog1 (funcall thunk)
+        (setf (clim3-text::line-format stream) old-format)))))
+
+(define-planted-defect transcript.margins-stay-in-a-collector
+    (:suite :clim3.properties.transcript :function clim3-text::call-with-sink)
+  (lambda (stream sink thunk)
+    (let ((format (clim3-text::line-format stream)))
+      (call-original stream sink
+                     (lambda ()
+                       (clim3-text::call-with-line-format stream format thunk))))))
+
+(define-planted-defect text-streams.only-the-left-margin-counts-for-the-size
+    (:suite :clim3.properties.text-streams :function clim3-text::margins)
+  (lambda (format)
+    (clim3-text::left-margin format)))
+
+(define-planted-defect text-streams.a-block-ignores-the-right-margin
+    (:suite :clim3.properties.text-streams :function clim3-text::space-between-margins)
+  (lambda (zone width)
+    (max 0 (- width (clim3-text::left zone)))))
+
+(define-planted-defect text-streams.other-margins-are-not-noticed
+    (:suite :clim3.properties.text-streams :function clim3-text::same-line-format-p)
+  (constantly t))
+
 (define-planted-defect scrolling.position-is-not-limited
     (:suite :clim3.properties.scrolling :function clim3-layout::limit-position)
   (lambda (position size available-size)

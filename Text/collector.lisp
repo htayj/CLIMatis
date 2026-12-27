@@ -9,42 +9,57 @@
 ;;; block is added, the row turns into the first line of a transcript.
 
 (defclass collector ()
-  ((%row :initarg :row :reader row)
+  ((%style :initarg :style :reader style)
    (%color :initarg :color :reader color)
    (%wrap-p :initarg :wrap-p :reader wrap-p)
-   ;; This is NIL as long as ROW has all of the output.
-   (%transcript :initform nil :accessor collected-transcript)))
+   (%line-format :initform nil :accessor clim3-ext:sink-line-format)
+   ;; Either NIL, a row, or a transcript.
+   (%zone :initform nil :accessor zone)))
 
-(defun make-collector (row color wrap)
-  (make-instance 'collector :row row :color color :wrap-p wrap))
+(defun make-collector-row (collector)
+  (if (wrap-p collector)
+      (make-instance 'clim3:paragraph
+	:style (style collector) :color (color collector)
+	:line-format (clim3-ext:sink-line-format collector))
+      (make-instance 'line
+	:style (style collector)
+	:line-format (clim3-ext:sink-line-format collector))))
 
+;;; Return the row or the transcript that all of the output is in.
 (defun collected-zone (collector)
-  (or (collected-transcript collector)
-      (row collector)))
+  (or (zone collector)
+      (setf (zone collector) (make-collector-row collector))))
 
 (defun ensure-transcript (collector)
-  (or (collected-transcript collector)
-      (let* ((row (row collector))
-	     (transcript (clim3:transcript :style (style row)
-					   :color (color collector)
-					   :wrap (wrap-p collector))))
-	(unless (zerop (length (items row)))
-	  (move-items row (ensure-open-line transcript)))
-	(setf (collected-transcript collector) transcript))))
+  (let ((zone (zone collector)))
+    (unless (typep zone 'clim3:transcript)
+      (setf (zone collector)
+	    (clim3:transcript :style (style collector)
+			      :color (color collector)
+			      :wrap (wrap-p collector)))
+      (unless (null zone)
+	(setf (clim3-ext:sink-line-format (zone collector)) (line-format zone))
+	(move-items zone (ensure-open-line (zone collector)))))
+    (setf (clim3-ext:sink-line-format (zone collector))
+	  (clim3-ext:sink-line-format collector))
+    (zone collector)))
+
+(defun collecting-row-p (collector)
+  (not (typep (zone collector) 'clim3:transcript)))
 
 (defmethod clim3-ext:append-text
     ((sink collector) string start end style color)
-  (if (null (collected-transcript sink))
-      (append-chars (row sink) string start end style color)
-      (clim3-ext:append-text
-       (collected-transcript sink) string start end style color)))
+  (when (< start end)
+    (if (collecting-row-p sink)
+	(append-chars (collected-zone sink) string start end style color)
+	(clim3-ext:append-text
+	 (ensure-transcript sink) string start end style color))))
 
 (defmethod clim3-ext:append-zone ((sink collector) zone)
-  (cond ((null (collected-transcript sink))
-	 (clim3-ext:check-unconnected (list zone))
-	 (append-child (row sink) zone))
-	(t
-	 (clim3-ext:append-zone (collected-transcript sink) zone))))
+  (clim3-ext:check-unconnected (list zone))
+  (if (collecting-row-p sink)
+      (append-child (collected-zone sink) zone)
+      (clim3-ext:append-zone (ensure-transcript sink) zone)))
 
 (defmethod clim3-ext:append-block ((sink collector) zone)
   (clim3-ext:append-block (ensure-transcript sink) zone))
@@ -53,15 +68,17 @@
   (clim3-ext:end-line (ensure-transcript sink)))
 
 (defmethod clim3-ext:sink-column ((sink collector))
-  (if (null (collected-transcript sink))
-      (column (row sink))
-      (clim3-ext:sink-column (collected-transcript sink))))
+  (let ((zone (zone sink)))
+    (cond ((null zone) 0)
+	  ((collecting-row-p sink) (column zone))
+	  (t (clim3-ext:sink-column zone)))))
 
 (defmethod clim3-ext:sink-defaults ((sink collector))
-  (values (style (row sink)) (color sink)))
+  (values (style sink) (color sink)))
 
 (defmethod clim3-ext:clear-sink ((sink collector))
-  (if (null (collected-transcript sink))
-      (clear-row (row sink))
-      (clim3-ext:clear-sink (collected-transcript sink)))
-  (setf (collected-transcript sink) nil))
+  (let ((zone (zone sink)))
+    (cond ((null zone) nil)
+	  ((collecting-row-p sink) (clear-row zone))
+	  (t (clim3-ext:clear-sink zone))))
+  (setf (zone sink) nil))

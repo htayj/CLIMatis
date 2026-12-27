@@ -256,15 +256,14 @@ which has no element if ARITY is :NONE and any number if it is :ANY."
 (define-update-kind :transcript :any (v children)
   (let* ((transcript (clim3:transcript :wrap (evenp v)))
          (stream (clim3:make-text-output-stream transcript)))
-    (loop repeat v
-          for index from v
-          do (write-string (update-word (mod index 6)) stream)
-             (when (oddp index)
-               (terpri stream)))
-    (dolist (child children)
-      (if (< v 4)
-          (clim3-ext:append-zone transcript child)
-          (clim3-ext:append-block transcript child)))
+    (clim3:with-margins (stream :left (* 3 (floor v 2)) :right (mod v 3))
+      (loop repeat v
+            for index from v
+            do (write-string (update-word (mod index 6)) stream)
+               (when (oddp index)
+                 (terpri stream)))
+      (dolist (child children)
+        (clim3:with-output-as-zone (stream child :block (> v 3)))))
     transcript))
 
 (defun update-tree (tree children)

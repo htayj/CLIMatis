@@ -161,6 +161,7 @@
    #:with-text-color
    #:with-output-as-zone
    #:with-output-to-zone
+   #:with-margins
    #:highlight #:unhighlight
    #:presentation #:gem #:presentation-label
    #:presentation-type #:define-presentation-type
@@ -376,6 +377,9 @@
    #:call-with-text-color
    #:call-with-output-as-zone
    #:call-with-output-to-zone
+   #:call-with-margins
+   #:sink-line-format
+   #:make-line-format #:line-format-left #:line-format-right
    #:register-font-family
    #:register-image-reader #:*maximum-image-size* #:image-source #:cause
    #:*command-table* #:*disabled-commands-count-p*

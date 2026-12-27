@@ -65,6 +65,8 @@
    (%column :initform 0 :accessor column)
    ;; A row that contains nothing is as high as this text style.
    (%style :initarg :style :reader style)
+   ;; This does not change once the row contains something.
+   (%line-format :initarg :line-format :initform nil :accessor line-format)
    ;; The number of times that the row has been modified.
    (%version :initform 0 :accessor version)
    ;; What the subclass has found out about the dimensions of the
@@ -197,7 +199,8 @@
    ;; The number of pixels from the baseline to the bottom.
    (%depth :initarg :depth :reader depth)))
 
-;;; An item starts where the preceding one ends.  The line is wide
+;;; An item starts where the preceding one ends, and the first one starts
+;;; at the left margin.  The line is wide
 ;;; enough for the ink that sticks out at either end.  In the middle,
 ;;; ink can stick out over the neighboring items.
 (defun compute-arrangement (line)
@@ -231,9 +234,10 @@
 					port (style item) (chars item)))
 			     (note-style (style item)))))))
 	(make-instance 'arrangement
-	  :positions (loop for position in positions
-			   collect (- position left))
-	  :width (- (max pen right) left)
+	  :positions (loop with shift = (- (left-margin (line-format line)) left)
+			   for position in positions
+			   collect (+ position shift))
+	  :width (+ (- (max pen right) left) (margins (line-format line)))
 	  :ascent ascent
 	  :depth depth)))))
 
@@ -295,7 +299,8 @@
 ;;; given by means of initargs.
 
 (defmethod clim3-ext:slot-roles append ((zone row))
-  '((%items :derived) (%column :derived) (%version :derived)
+  '((%items :derived) (%line-format :derived)
+    (%column :derived) (%version :derived)
     (%arrangement :derived)))
 
 (defmethod clim3-ext:described-children ((zone row))
@@ -309,7 +314,8 @@
 
 ;;; Any two zones are the same here.
 (defmethod clim3-ext:same-contents-p ((old row) new)
-  (and (= (length (items old)) (length (items new)))
+  (and (same-line-format-p (line-format old) (line-format new))
+       (= (length (items old)) (length (items new)))
        (every (lambda (item1 item2)
 		(if (or (clim3:zone-p item1) (clim3:zone-p item2))
 		    (and (clim3:zone-p item1) (clim3:zone-p item2))
@@ -340,4 +346,5 @@
 			(null (clim3-ext:parent item)))
 	       (setf (clim3-ext:parent item) zone)))
     (setf (column zone) (column new))
+    (setf (line-format zone) (line-format new))
     (note-row-changed zone)))

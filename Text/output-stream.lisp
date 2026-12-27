@@ -9,7 +9,8 @@
 (defclass text-output-stream (sb-gray:fundamental-character-output-stream)
   ((%sink :initarg :sink :accessor sink)
    (%style :initarg :style :accessor style)
-   (%color :initarg :color :accessor color)))
+   (%color :initarg :color :accessor color)
+   (%line-format :initform nil :accessor line-format)))
 
 ;;; Return a stream that sends its output to SINK, which is typically a
 ;;; transcript.
@@ -29,13 +30,22 @@
 
 (defparameter *tab-width* 8)
 
+;;; Several streams can write to the same sink, so this is called each time
+;;; that something is written.
+(defun prepared-sink (stream)
+  (let ((sink (sink stream))
+	(format (line-format stream)))
+    (unless (eq (clim3-ext:sink-line-format sink) format)
+      (setf (clim3-ext:sink-line-format sink) format))
+    sink))
+
 (defun write-spaces (stream count)
-  (clim3-ext:append-text (sink stream)
+  (clim3-ext:append-text (prepared-sink stream)
 			 (make-string count :initial-element #\Space)
 			 0 count (style stream) (color stream)))
 
 (defun write-part (stream string start end)
-  (clim3-ext:append-text (sink stream) string start end
+  (clim3-ext:append-text (prepared-sink stream) string start end
 			 (style stream) (color stream)))
 
 (defun control-character-p (char)
@@ -46,7 +56,7 @@
 (defun write-control-character (stream char)
   (ecase char
     (#\Newline
-     (clim3-ext:end-line (sink stream)))
+     (clim3-ext:end-line (prepared-sink stream)))
     (#\Tab
      (write-spaces stream
 		   (- *tab-width*
@@ -79,13 +89,13 @@
   (zerop (sb-gray:stream-line-column stream)))
 
 (defmethod sb-gray:stream-terpri ((stream text-output-stream))
-  (clim3-ext:end-line (sink stream))
+  (clim3-ext:end-line (prepared-sink stream))
   nil)
 
 (defmethod sb-gray:stream-fresh-line ((stream text-output-stream))
   (if (sb-gray:stream-start-line-p stream)
       nil
-      (progn (clim3-ext:end-line (sink stream))
+      (progn (clim3-ext:end-line (prepared-sink stream))
 	     t)))
 
 (defmethod sb-gray:stream-advance-to-column
@@ -121,23 +131,53 @@
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
+;;; Macro WITH-MARGINS.
+
+(defun call-with-line-format (stream new-format thunk)
+  (let ((format (line-format stream)))
+    (setf (line-format stream) new-format)
+    (unwind-protect (funcall thunk)
+      (setf (line-format stream) format))))
+
+(defun clim3-ext:call-with-margins (stream left right thunk)
+  (check-type left (integer 0))
+  (check-type right (integer 0))
+  (let ((format (line-format stream)))
+    (call-with-line-format
+     stream
+     (clim3-ext:make-line-format :left (+ (left-margin format) left)
+				 :right (+ (right-margin format) right))
+     thunk)))
+
+;;; Execute BODY.  The lines that its output starts have margins of LEFT and
+;;; RIGHT units in addition to those that there are already.
+(defmacro clim3:with-margins
+    ((stream &key (left 0) (right 0)) &body body)
+  `(clim3-ext:call-with-margins
+    ,stream ,left ,right (lambda () ,@body)))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
 ;;; Macros WITH-OUTPUT-TO-ZONE and WITH-OUTPUT-AS-ZONE.
 
-;;; Call THUNK, and send what it writes to STREAM to NEW-SINK.
+;;; Call THUNK, and send what it writes to STREAM to NEW-SINK, at first
+;;; without margins.
 (defun call-with-sink (stream new-sink thunk)
-  (let ((sink (sink stream)))
-    (setf (sink stream) new-sink)
+  (let ((sink (sink stream))
+	(format (line-format stream)))
+    (setf (sink stream) new-sink
+	  (line-format stream) nil)
     (unwind-protect (funcall thunk)
-      (setf (sink stream) sink))))
+      (setf (sink stream) sink
+	    (line-format stream) format))))
 
 ;;; Call THUNK, and return a new zone that shows what it writes to STREAM.
 ;;; It is a line, or a paragraph if WRAP is true, unless the output
 ;;; contains a newline or a block.  Then it is a transcript.
 (defun clim3-ext:call-with-output-to-zone (stream thunk &key wrap)
-  (let ((collector (make-collector
-		    (make-instance (if wrap 'clim3:paragraph 'line)
-		      :style (style stream))
-		    (color stream) wrap)))
+  (let ((collector (make-instance 'collector
+		     :style (style stream) :color (color stream)
+		     :wrap-p wrap)))
     (call-with-sink stream collector thunk)
     (collected-zone collector)))
 
@@ -149,8 +189,8 @@
 
 (defun insert-zone-at-cursor (stream zone &key block)
   (if block
-      (clim3-ext:append-block (sink stream) zone)
-      (clim3-ext:append-zone (sink stream) zone))
+      (clim3-ext:append-block (prepared-sink stream) zone)
+      (clim3-ext:append-zone (prepared-sink stream) zone))
   zone)
 
 ;;; Call THUNK, and collect what it writes to STREAM in a new

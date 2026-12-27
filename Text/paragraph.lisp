@@ -592,9 +592,14 @@
 			  depth (max depth (aref depths word))))))
     (values ascent (+ depth (line-spacing paragraph)))))
 
+;;; Return the space for the characters when PARAGRAPH is WIDTH units wide.
+(defun text-width (paragraph width)
+  (max 0 (- width (margins (line-format paragraph)))))
+
 ;;; Return the height of PARAGRAPH when it is WIDTH units wide.
 (defun paragraph-height (paragraph width)
-  (let ((words (paragraph-words paragraph)))
+  (let ((words (paragraph-words paragraph))
+	(width (text-width paragraph width)))
     (unless (and (<= (words-least-width words) width)
 		 (< width (words-end-width words)))
       (let ((height 0)
@@ -632,11 +637,13 @@
 			    for break across (words-breaks words)
 			    maximize (- (aref rights (1- break))
 					(aref lefts first)))))
-    (setf (clim3-ext:hsprawl zone)
-	  (clim3-sprawl:sprawl widest-word
-			       (max widest-word
-				    (min widest-line (preferred-width zone)))
-			       nil))))
+    (let ((margins (margins (line-format zone))))
+      (setf (clim3-ext:hsprawl zone)
+	    (clim3-sprawl:sprawl
+	     (+ margins widest-word)
+	     (+ margins (max widest-word
+			     (min widest-line (preferred-width zone))))
+	     nil)))))
 
 (defmethod clim3-ext:compute-height-depends-on-width-p
     ((zone clim3:paragraph))
@@ -702,9 +709,13 @@
 
 ;;; WIDTH is in units.
 (defun paragraph-lines-for-width (paragraph width)
-  (let ((vpos 0)
-	(limit (values (floor (* width clim3-ext:*scale*))))
-	(lines '()))
+  (let* ((vpos 0)
+	 (left (left-margin (line-format paragraph)))
+	 (left-pixels (values (ceiling (* left clim3-ext:*scale*))))
+	 (width (text-width paragraph width))
+	 (limit (max 0 (- (floor (* (+ left width) clim3-ext:*scale*))
+			  left-pixels)))
+	 (lines '()))
     (map-lines
      (lambda (start end line-width next-width first-word end-word ink-left)
        (declare (ignore next-width))
@@ -717,11 +728,12 @@
 	   (let ((space (max 0 (- limit line-width))))
 	     (push (make-paragraph-line
 		    :start start :end end
-		    :hpos (- (ecase (align paragraph)
+		    :hpos (+ left-pixels
+			     (ecase (align paragraph)
 			       (:left 0)
 			       (:center (floor space 2))
 			       (:right space))
-			     ink-left)
+			     (- ink-left))
 		    :vpos vpos
 		    :ascent ascent :depth depth
 		    :shifts shifts)

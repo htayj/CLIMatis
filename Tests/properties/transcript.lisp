@@ -11,6 +11,7 @@
 ;;;   (:inside operations)  the output becomes the child of a wrap zone
 ;;;   (:block width height)  a zone that is a line of its own
 ;;;   (:inside-block operations)  the same for the output of the operations
+;;;   (:margins left right operations)
 ;;;   (:collect operations)  the output is collected in a zone, and then inserted
 
 (defparameter *transcript-characters* (format nil "ab f~%.~C" #\Tab))
@@ -32,6 +33,9 @@
             (every (lambda (size) (typep size '(integer 0 30))) arguments))
            ((:style :color) (and (typep (first arguments) '(integer 0 3))
                                  (every #'output-operation-p (second arguments))))
+           (:margins (and (typep (first arguments) '(integer 0 20))
+                          (typep (second arguments) '(integer 0 20))
+                          (every #'output-operation-p (third arguments))))
            ((:inside :inside-block :collect)
             (every #'output-operation-p (first arguments)))))
        t))
@@ -61,6 +65,7 @@
          (frequency (4 (gen-output-leaf))
                     (1 (tuple :style (gen-integer-in 0 3) (inner)))
                     (1 (tuple :color (gen-integer-in 0 3) (inner)))
+                    (1 (tuple :margins (gen-integer-in 0 20) (gen-integer-in 0 20) (inner)))
                     (1 (tuple :inside (inner)))
                     (1 (tuple :inside-block (inner)))
                     (2 (tuple :collect (inner))))))))
@@ -88,6 +93,9 @@
                                 (run-all (first arguments))))))
         (:inside-block (clim3:with-output-as-zone (stream (clim3:wrap) :block t)
                          (run-all (first arguments))))
+        (:margins (clim3:with-margins (stream :left (first arguments)
+                                              :right (second arguments))
+                    (run-all (third arguments))))
         (:style (clim3:with-text-style (stream (aref *partial-styles* (first arguments)))
                   (run-all (second arguments))))
         (:color (clim3:with-text-color (stream (aref *zone-colors* (first arguments)))
@@ -98,26 +106,36 @@
 ;;; The model: the lines, newest first, each a list of cells, newest first. A
 ;;; cell is (char style color), (:zone width height), (:inside lines), or
 ;;; (:row cells). The only cell of a line that is a block begins with :BLOCK or
-;;; :INSIDE-BLOCK instead.
+;;; :INSIDE-BLOCK instead. If a line or a block has margins, its first cell is
+;;; (:margins left right).
+
+(defvar *model-margins* '(0 0))
+
+(defun margin-cells (left right)
+  (if (= 0 left right) '() (list (list :margins left right))))
 
 (defstruct (output (:copier nil))
   (lines '())
   (open-p nil))
 
+(defun output-start-line (output)
+  (push (apply #'margin-cells *model-margins*) (output-lines output)))
+
 (defun output-add (output cell)
   (unless (output-open-p output)
-    (push '() (output-lines output))
+    (output-start-line output)
     (setf (output-open-p output) t))
   (push cell (first (output-lines output))))
 
 (defun output-newline (output)
   (unless (output-open-p output)
-    (push '() (output-lines output)))
+    (output-start-line output))
   (setf (output-open-p output) nil))
 
 (defun output-block (output cell)
   (setf (output-open-p output) nil)
-  (push (list cell) (output-lines output)))
+  (output-start-line output)
+  (push cell (first (output-lines output))))
 
 (defun output-row-p (output)
   "Return true if no newline and no block has been written."
@@ -125,7 +143,9 @@
       (and (output-open-p output) (null (rest (output-lines output))))))
 
 (defun output-column (output)
-  (if (output-open-p output) (length (first (output-lines output))) 0))
+  (if (output-open-p output)
+      (count :margins (first (output-lines output)) :key #'first :test-not #'eq)
+      0))
 
 (defun model-output (output operation style color)
   (flet ((add-char (char)
@@ -146,6 +166,8 @@
                        do (add-char #\Space)))
         (:zone (output-add output operation))
         (:block (output-block output operation))
+        (:margins (let ((*model-margins* (mapcar #'+ *model-margins* arguments)))
+                    (run-all (third arguments) style color output)))
         (:style (run-all (second arguments)
                          (clim3:merge-text-styles
                           (aref *partial-styles* (first arguments)) style)
@@ -154,7 +176,8 @@
                          (aref *zone-colors* (first arguments)) output))
         ((:inside :inside-block :collect)
          (let ((inner (make-output)))
-           (run-all (first arguments) style color inner)
+           (let ((*model-margins* '(0 0)))
+             (run-all (first arguments) style color inner))
            (let ((cells (output-cells inner)))
              (cond ((eq kind :inside-block)
                     (output-block output (list :inside-block cells)))
@@ -171,6 +194,12 @@
         (clim3-sprawl:size (clim3:vsprawl zone))))
 
 (defun row-cells (row)
+  (append (let ((format (clim3-text::line-format row)))
+            (margin-cells (clim3-text::left-margin format)
+                          (clim3-text::right-margin format)))
+          (item-cells row)))
+
+(defun item-cells (row)
   (loop for item across (clim3-text::items row)
         append (etypecase item
                  (clim3-text::run
@@ -189,6 +218,9 @@
 (defun line-cells (line)
   (etypecase line
     (clim3-text::row (row-cells line))
+    (clim3-text::indented (append (margin-cells (clim3-text::left line)
+                                                (clim3-text::right line))
+                                  (line-cells (clim3:child line))))
     (clim3:wrap (list (list :inside-block (transcript-cells (clim3:child line)))))
     (clim3:brick (list (list* :block (brick-size line))))))
 
@@ -353,7 +385,8 @@
                         (with-output-to-string (stream) (output data stream))))))))
 
 (defproperty transcript.leaving-restores-the-stream
-    ((kind (gen-member :style :color :inside :collect :block)) (before (gen-text)))
+    ((kind (gen-member :style :color :inside :collect :block :margins))
+     (before (gen-text)))
     (:suite :clim3.properties.transcript)
   (with-transcript (transcript stream)
     (write-string before stream)
@@ -369,7 +402,11 @@
         (:block (clim3:with-output-as-zone (stream (clim3:wrap) :block t)
                   (write-string "lost" stream)
                   (throw 'leave nil)))
-        (:collect (clim3:with-output-to-zone (stream)
+        (:margins (clim3:with-margins (stream :left 5 :right 6)
+                    (throw 'leave nil)))
+        (:collect (clim3:with-margins (stream :left 0)
+                    (format stream ""))
+                  (clim3:with-output-to-zone (stream)
                     (format stream "lost~%lost")
                     (throw 'leave nil)))))
     (write-string "x" stream)

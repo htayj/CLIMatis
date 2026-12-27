@@ -17,9 +17,11 @@
   :components
   ((:file "text-packages")
    (:file "text")
+   (:file "line-format")
    (:file "line")
    (:file "paragraph")
    (:file "at")
+   (:file "indented")
    (:file "transcript")
    (:file "collector")
    (:file "output-stream")

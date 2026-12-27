@@ -91,6 +91,7 @@
     displays
     update
     damage
+    text-streams
     moves
     cover
     runs
