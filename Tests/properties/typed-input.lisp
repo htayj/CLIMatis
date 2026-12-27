@@ -1255,3 +1255,57 @@ a list of the values of FUNCTION, or a keyword that says how it was left."
                    (help 'typed-helped)))
     (5am:is (equal '("The help for this has failed: No help today." "The default is 5.")
                    (help 'typed-grumpy)))))
+
+;;; Whatever the code of the application does while the help is shown, the user can go on
+;;; typing.
+
+(clim3:define-presentation-type typed-mute (clim3:integer-type) ())
+
+(defmethod clim3:unparse ((type typed-mute) object stream view)
+  (declare (ignore object stream view))
+  (error "It can not be written."))
+
+(clim3:define-presentation-type typed-nameless (clim3:integer-type) ())
+
+(defmethod clim3:describe-type ((type typed-nameless) stream)
+  (declare (ignore stream))
+  (error "It has no description."))
+
+(clim3:define-command typed-broken-default ((a integer) &key (b integer :default (error "No.")))
+  (record-call 'typed-broken-default a b))
+
+(clim3:define-command typed-broken-text ((a integer) &key (b typed-mute :default 3))
+  (record-call 'typed-broken-text a b))
+
+(clim3:define-command typed-broken-type ((a integer) &key (b typed-nameless))
+  (record-call 'typed-broken-type a b))
+
+(defparameter *broken-table*
+  (clim3:make-command-table
+   :commands '(typed-broken-default typed-broken-text typed-broken-type)))
+
+(defparameter *broken-lines*
+  '(("typed-broken-default" . ":b: an integer")
+    ("typed-broken-text" . ":b: The help for this has failed: It can not be written.")
+    ("typed-broken-type" . ":b: The help for this has failed: It has no description.")))
+
+(defproperty typed-input.broken-help-costs-nothing
+    ((index (gen-integer-in 0 2)) (digits (list (gen-integer-in 0 9) :min-length 1 :max-length 4)))
+    (:suite :clim3.properties.typed-input)
+  (destructuring-bind (name . line) (elt *broken-lines* index)
+    (let ((text (format nil "~A " name)))
+      (holds (eq :end-of-script
+                 (call-with-typing
+                  (lambda () (clim3:acquire-action clim3:*application*))
+                  (list (lambda ()
+                          (clim3:focus (typing-field))
+                          (clim3-framebuffer:handle-text-input (typing-entry) text)
+                          (type-keystroke (typing-entry) '(#\/ :control))
+                          (dolist (digit digits)
+                            (let ((char (princ-to-string digit)))
+                              (clim3-framebuffer:handle-text-input (typing-entry) char)
+                              (setf text (concatenate 'string text char)))
+                            (settle-list)
+                            (holds (member line (shown-help) :test #'string=))
+                            (holds (string= text (clim3-gadgets:value (typing-field)))))))
+                  :command-table *broken-table*))))))

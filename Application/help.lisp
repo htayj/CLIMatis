@@ -8,23 +8,34 @@
   (remove "" (uiop:split-string string :separator '(#\Newline))
 	  :test #'string=))
 
-;;; An error in a method must not cost the user what has been typed, so it is
-;;; shown in the place of the help.
-(defun expected-lines (type)
-  (handler-case
-      (lines-of (with-output-to-string (stream)
-		  (clim3:describe-expected
-		   type stream (clim3-presentation::default-view))))
+;;; Return the lines of the string that THUNK returns.  It calls code of the
+;;; application, perhaps after every key.  An error there must not cost the user
+;;; what has been typed, so it is shown in the place of these lines, after
+;;; PREFIX.
+(defun lines-or-error (thunk &optional (prefix ""))
+  (handler-case (lines-of (funcall thunk))
     (error (condition)
-      (list (format nil "The help for this has failed: ~a"
+      (list (format nil "~aThe help for this has failed: ~a"
+		    prefix
 		    (substitute #\Space #\Newline
 				(princ-to-string condition)))))))
 
+(defun expected-lines (type)
+  (lines-or-error
+   (lambda ()
+     (with-output-to-string (stream)
+       (clim3:describe-expected
+	type stream (clim3-presentation::default-view))))))
+
+(defun parameter-title (parameter)
+  (format nil "~:[~;:~]~(~a~): "
+	  (clim3-ext:parameter-keyword parameter)
+	  (clim3-ext:parameter-name parameter)))
+
 (defun parameter-line (parameter default-p default)
   (let ((type (clim3-ext:parameter-type parameter)))
-    (format nil "~:[~;:~]~(~a~): ~a~@[ (~a)~]~@[, default ~a~]~@[.  ~a~]"
-	    (clim3-ext:parameter-keyword parameter)
-	    (clim3-ext:parameter-name parameter)
+    (format nil "~a~a~@[ (~a)~]~@[, default ~a~]~@[.  ~a~]"
+	    (parameter-title parameter)
 	    (clim3-presentation:type-description type)
 	    (clim3-command::prompt parameter)
 	    (if (and default-p (not (secret-type-p type)))
@@ -40,7 +51,7 @@
 	for parameter in parameters
 	for type = (clim3-ext:parameter-type parameter)
 	for typed = (assoc (clim3-ext:parameter-name parameter) arguments)
-	collect (multiple-value-bind (default default-p)
+	append (multiple-value-bind (default default-p)
 		    (if known-p
 			(clim3-ext:parameter-default parameter
 						     (reverse earlier))
@@ -55,14 +66,18 @@
 		    (if (null objects)
 			(setf known-p nil)
 			(push (first objects) earlier)))
-		  (parameter-line parameter default-p default))))
+		  (lines-or-error
+		   (lambda () (parameter-line parameter default-p default))
+		   (parameter-title parameter)))))
 
 (defun command-lines (elements)
   (multiple-value-bind (command-name arguments)
       (clim3-command::split-command-line elements)
     (if (null command-name)
 	'()
-	(append (list (format nil "~a:" (clim3:command-label command-name)))
+	(append (lines-or-error
+		 (lambda ()
+		   (format nil "~a:" (clim3:command-label command-name))))
 		(lines-of (or (documentation command-name 'function) ""))
 		(parameter-lines (clim3-ext:command-parameters command-name)
 				 arguments)))))
@@ -71,9 +86,11 @@
   (let ((type (request-type session)))
     (if (or (null (default-of session)) (secret-type-p type))
 	'()
-	(list (format nil "The default is ~a."
-		      (clim3:present-to-string (first (default-of session))
-					       type))))))
+	(lines-or-error
+	 (lambda ()
+	   (format nil "The default is ~a."
+		   (clim3:present-to-string (first (default-of session))
+					    type)))))))
 
 (defun help-for (session)
   (multiple-value-bind (elements indices caret) (contents (field session))
@@ -82,9 +99,11 @@
 		     (request-type session) elements))
 	   (part (first (clim3-presentation::parts-at reading caret)))
 	   (type (if (null part) (request-type session) (first part))))
-      (append (list (format nil "~a."
-			    (sentence
-			     (clim3-presentation:type-description type))))
+      (append (lines-or-error
+	       (lambda ()
+		 (format nil "~a."
+			 (sentence
+			  (clim3-presentation:type-description type)))))
 	      (expected-lines type)
 	      (default-lines session)
 	      (if (command-session-p session)

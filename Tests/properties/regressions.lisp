@@ -4161,3 +4161,12 @@
 
 (define-regression input-history.a-line-of-the-list-is-yanked.cleared
   input-history.a-line-of-the-list-is-yanked "" 0 t)
+
+(define-regression typed-input.broken-help-costs-nothing.default-form
+  typed-input.broken-help-costs-nothing 0 (1 2))
+
+(define-regression typed-input.broken-help-costs-nothing.unparse
+  typed-input.broken-help-costs-nothing 1 (1 2))
+
+(define-regression typed-input.broken-help-costs-nothing.description
+  typed-input.broken-help-costs-nothing 2 (1 2))

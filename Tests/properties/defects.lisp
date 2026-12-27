@@ -4214,3 +4214,9 @@
   (lambda (field entries index start end)
     (declare (ignore index))
     (call-original field entries 0 start end)))
+
+(define-planted-defect typed-input.errors-in-the-help-are-signaled
+    (:suite :clim3.properties.typed-input :function clim3-application::lines-or-error)
+  (lambda (thunk &optional prefix)
+    (declare (ignore prefix))
+    (clim3-application::lines-of (funcall thunk))))
