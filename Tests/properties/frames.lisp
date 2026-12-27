@@ -357,8 +357,8 @@ happens when that is made.")
 (defun type-in-model-field (application model name entry)
   "Whoever types sees the caret, and the view only moves if it has to. A slot is smaller
 than a field."
-  (let* ((field (clim3:child (clim3:find-pane name application)))
-         (scroll (nth (position name (shown-panes model)) (slot-scrolls application))))
+  (let ((field (clim3:child (clim3:find-pane name application)))
+        (scroll (nth (position name (shown-panes model)) (slot-scrolls application))))
     (flet ((caret-shown-p ()
              (multiple-value-bind (top height) (caret-area-in-scroll field scroll)
                (if (> height (clim3:height scroll))
