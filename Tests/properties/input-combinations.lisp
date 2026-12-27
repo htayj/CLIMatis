@@ -254,3 +254,20 @@
 
 (define-regression input-combinations.a-complaint-follows-the-edit.blank
   input-combinations.a-complaint-follows-the-edit 3)
+
+;;; An argument must not bypass the history setting of the field.
+(defproperty input-combinations.no-history-for-the-parts
+    ((number (gen-integer-in 1 5)))
+    (:suite :clim3.properties.input-combinations :cost :stateful)
+  (let ((text (format nil "~D to " number)) (after nil))
+    (accept-typed 'typed-span
+                  (list (lambda ()
+                          (clim3-framebuffer:handle-text-input (typing-entry) text)
+                          (type-keystroke (typing-entry) '(#\Escape :meta))
+                          (holds (null (clim3-application::entries (typing-possibilities))))
+                          (type-keystroke (typing-entry) '(#\y :control :meta))
+                          (setf after (field-value)))) :history nil)
+    (holds (equal text after))))
+
+(define-regression input-combinations.no-history-for-the-parts.span
+  input-combinations.no-history-for-the-parts 1)
