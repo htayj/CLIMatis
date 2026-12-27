@@ -4152,3 +4152,12 @@
 
 (define-regression typed-input.the-help-knows-the-defaults.one-given
   typed-input.the-help-knows-the-defaults 3 7 t)
+
+(define-regression input-history.a-line-of-the-list-is-yanked.second-line
+  input-history.a-line-of-the-list-is-yanked "" 1 nil)
+
+(define-regression input-history.a-line-of-the-list-is-yanked.part
+  input-history.a-line-of-the-list-is-yanked "typed-pay " 1 nil)
+
+(define-regression input-history.a-line-of-the-list-is-yanked.cleared
+  input-history.a-line-of-the-list-is-yanked "" 0 t)

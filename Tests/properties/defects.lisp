@@ -4208,3 +4208,9 @@
   (lambda (possibilities)
     (when (null (clim3-application::help-lines possibilities))
       (call-original possibilities))))
+
+(define-planted-defect input-history.each-line-is-the-newest-entry
+    (:suite :clim3.properties.input-history :function clim3-application::insert-entry)
+  (lambda (field entries index start end)
+    (declare (ignore index))
+    (call-original field entries 0 start end)))

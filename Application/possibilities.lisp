@@ -5,7 +5,8 @@
 ;;; Class POSSIBILITIES.
 ;;;
 ;;; All names that can be typed at the caret, in a typeout beside the pane,
-;;; and above them the help if the user has asked for it.
+;;; and above them the help if the user has asked for it.  Or, in the place of
+;;; the names, the history for the part of the text at the caret.
 ;;; The list follows what the user does to the text, and nothing else.  A key
 ;;; is not delayed by it, because the list is only changed when the display
 ;;; has been updated for the key.
@@ -14,6 +15,11 @@
   ((%session :initarg :session :reader session)
    (%flow :initform (clim3:flow '() :hspacing 8 :vspacing 2)
 	  :reader flow)
+   ;; Either :NAMES or :HISTORY.
+   (%kind :initarg :kind :reader kind)
+   (%entries-wrap :initform (clim3:wrap) :reader entries-wrap)
+   ;; The entries of the history that are shown.
+   (%entries :initform '() :accessor entries)
    (%help-wrap :initform (clim3:wrap) :reader help-wrap)
    (%help-p :initarg :help-p :accessor help-p)
    ;; The lines of the help that are shown.
@@ -112,7 +118,8 @@
 		      known)))))
       (setf (shown possibilities) (mapcar #'entry (candidates possibilities)))
       (setf (clim3:children (flow possibilities))
-	    (if (and (null (shown possibilities)) (not (help-p possibilities)))
+	    (if (and (null (shown possibilities)) (not (help-p possibilities))
+		     (eq (kind possibilities) :names))
 		(list (clim3-gadgets:text "There are no names to choose from."))
 		(mapcar #'cdr (shown possibilities)))))))
 
@@ -131,8 +138,22 @@
       (setf (clim3:child (help-wrap possibilities))
 	    (clim3:vbox (mapcar #'help-line lines))))))
 
+(defun show-entries (possibilities)
+  (let* ((field (field (session possibilities)))
+	 (entries (entries-at-caret field))
+	 (before (shiftf (entries possibilities) entries)))
+    (when (or (null (clim3:child (entries-wrap possibilities)))
+	      (not (equal entries before)))
+      (setf (clim3:child (entries-wrap possibilities))
+	    (if (null entries)
+		(clim3-gadgets:text "There is no history for this.")
+		(clim3:vbox (loop for entry in entries
+				  collect (history-line entry possibilities))))))))
+
 (defun show-contents-of-list (possibilities)
   (show-help possibilities)
+  (when (eq (kind possibilities) :history)
+    (show-entries possibilities))
   (show-names possibilities))
 
 (defun hide-possibilities (session)
@@ -142,12 +163,15 @@
 	(clim3:cancel (timer possibilities)))
       (hide-typeout (typeout possibilities)))))
 
-(defun show-possibilities (session &optional help-p)
+(defun show-possibilities (session &key help-p (kind :names))
   (let ((window (clim3-ext:root-zone (pane session)))
 	(possibilities (make-instance 'possibilities
 			 :session session
 			 :help-p help-p
-			 :candidates (possible-now session))))
+			 :kind kind
+			 :candidates (if (eq kind :names)
+					 (possible-now session)
+					 '()))))
     (hide-possibilities session)
     (loop for typeout in (shown-typeouts clim3:*port*)
 	  do (when (eq (clim3-ext:root-zone typeout) window)
@@ -155,21 +179,29 @@
     (show-contents-of-list possibilities)
     (setf (typeout possibilities)
 	  (show-typeout window :below (clim3:vbox* (help-wrap possibilities)
+						   (entries-wrap possibilities)
 						   (flow possibilities))
 			       :anchor (pane session)
 			       :asker session))
     (setf (possibilities session) possibilities)))
 
+;;; Hide the list if it is the one of KIND, and show that one otherwise.
+(defun toggle-list (session kind)
+  (let ((possibilities (possibilities session)))
+    (cond ((null (pane session)) nil)
+	  ((and (list-shown-p possibilities) (eq kind (kind possibilities)))
+	   (hide-possibilities session))
+	  (t
+	   (show-possibilities session :kind kind)))))
+
 (defun toggle-possibilities (session)
-  (cond ((null (pane session)) nil)
-	((list-shown-p (possibilities session)) (hide-possibilities session))
-	(t (show-possibilities session))))
+  (toggle-list session :names))
 
 ;;; The help is added to a list that is there already.
 (defun toggle-help (session)
   (let ((possibilities (possibilities session)))
     (cond ((null (pane session)) nil)
-	  ((not (list-shown-p possibilities)) (show-possibilities session t))
+	  ((not (list-shown-p possibilities)) (show-possibilities session :help-p t))
 	  ((help-p possibilities) (hide-possibilities session))
 	  (t
 	   (setf (help-p possibilities) t)
@@ -178,7 +210,8 @@
 (defun follow-possibilities (session candidates)
   (let ((possibilities (possibilities session)))
     (when (list-shown-p possibilities)
-      (setf (candidates possibilities) candidates)
+      (when (eq (kind possibilities) :names)
+	(setf (candidates possibilities) candidates))
       (when (null (timer possibilities))
 	(setf (timer possibilities)
 	      (clim3:schedule possibilities 0 :port (port session)))))))
@@ -191,13 +224,45 @@
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
+;;; Class LINE-BUTTON.
+;;;
+;;; Something that is highlighted like a name, but that does something else
+;;; when the user clicks on it while a session is asked for.
+
+(defclass line-button (clim3:standard-presentation)
+  ()
+  (:default-initargs :type t))
+
+(defgeneric session-of (line-button))
+
+(defgeneric pressed (line-button session))
+
+(defun asking-session (zone)
+  (let ((session (session-of zone)))
+    (if (being-asked-p session) session nil)))
+
+(defmethod clim3:sensitive-p ((zone line-button))
+  (not (null (asking-session zone))))
+
+(defmethod clim3-ext:request-rank ((zone line-button) gestures)
+  (declare (ignore gestures))
+  (if (null (asking-session zone)) nil 0))
+
+(defmethod clim3-ext:accepts-press-p ((zone line-button) event)
+  (and (eq zone clim3-ext:*pointed-zone*)
+       (clim3:event-matches-p event :select)
+       (not (null (asking-session zone)))))
+
+(defmethod clim3:handle-event
+    ((zone line-button) (event clim3:button-press-event))
+  (when (clim3-ext:accepts-press-p zone event)
+    (pressed zone (asking-session zone))
+    t))
+
 ;;; What the last line of a pane shows for the names that have no room in it.
 ;;; A click on it shows all of them.  A dialog has such a line as well, but no
 ;;; list, so there it is only a text.
-
-(defclass more-names (clim3:standard-presentation)
-  ()
-  (:default-initargs :type t))
+(defclass more-names (line-button) ())
 
 (defun more-names (pane count)
   (let ((text (clim3:border 3 (clim3-gadgets:text
@@ -206,24 +271,38 @@
 	(make-instance 'more-names :gem pane :content text)
 	text)))
 
-(defun asking-session (zone)
-  (let ((session (session (clim3:gem zone))))
-    (if (being-asked-p session) session nil)))
+(defmethod session-of ((zone more-names))
+  (session (clim3:gem zone)))
 
-(defmethod clim3:sensitive-p ((zone more-names))
-  (not (null (asking-session zone))))
+(defmethod pressed ((zone more-names) session)
+  (toggle-possibilities session))
 
-(defmethod clim3-ext:request-rank ((zone more-names) gestures)
-  (declare (ignore gestures))
-  (if (null (asking-session zone)) nil 0))
+;;; An entry of the history.  A click on it does what yanking it does.
+(defclass history-line (line-button)
+  ((%possibilities :initarg :possibilities :reader possibilities)))
 
-(defmethod clim3-ext:accepts-press-p ((zone more-names) event)
-  (and (eq zone clim3-ext:*pointed-zone*)
-       (clim3:event-matches-p event :select)
-       (not (null (asking-session zone)))))
+(defmethod clim3-ext:slot-roles append ((zone history-line))
+  '((%possibilities :derived)))
 
-(defmethod clim3:handle-event
-    ((zone more-names) (event clim3:button-press-event))
-  (when (clim3-ext:accepts-press-p zone event)
-    (toggle-possibilities (asking-session zone))
-    t))
+(defun history-line (entry possibilities)
+  (make-instance 'history-line
+    :gem entry
+    :possibilities possibilities
+    :content (clim3:border 3 (clim3-gadgets:text
+			      (clim3-edit:text-string entry)))))
+
+(defmethod session-of ((zone history-line))
+  (session (possibilities zone)))
+
+(defmethod pressed ((zone history-line) session)
+  (let ((field (field session)))
+    (multiple-value-bind (entries start end) (entries-at-caret field)
+      (let ((index (position (clim3:gem zone) entries :test #'eq)))
+	(cond ((null index)
+	       (show-status (pane session)
+			    '(:error "This is not in the history any more.")))
+	      (t
+	       (hide-possibilities session)
+	       (insert-entry field entries index start end)
+	       (follow-contents field)
+	       (clim3:focus field)))))))
