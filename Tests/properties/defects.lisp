@@ -5173,3 +5173,16 @@
   (lambda (zone)
     (unless (typep zone 'clim3-gadgets:split)
       (call-original zone))))
+
+(define-planted-defect marks.the-check-leaves-a-child-with-another-size
+    (:suite :clim3.properties.marks :function clim3-framebuffer::same-answers-p)
+  (lambda (entry skeleton width height)
+    (declare (ignore width height))
+    (and (clim3-framebuffer::call-without-vain-marks
+          (lambda ()
+            (let ((clim3-framebuffer::*fractional-p* nil))
+              (clim3-framebuffer::ask-zones skeleton)))
+          skeleton)
+         (not (clim3-zone::changed-p (clim3-framebuffer:zone entry)))
+         (equal (clim3-framebuffer::environment entry)
+                (clim3-zone::display-environment)))))

@@ -5015,3 +5015,15 @@
 (define-regression splits.an-update-keeps-what-the-user-has-set.set-back
   splits.an-update-keeps-what-the-user-has-set
   :horizontal ((:user 97) (:set-back) (:default (1 4))))
+
+(define-regression marks.a-layout-can-give-a-child-two-sizes.undeclared
+  marks.a-layout-can-give-a-child-two-sizes nil 1 2 (80 40))
+
+(define-regression marks.a-layout-can-give-a-child-two-sizes.declared
+  marks.a-layout-can-give-a-child-two-sizes t 1 2 (80 40))
+
+(define-regression marks.the-check-finds-a-button-that-is-not-asked.forgotten
+  marks.the-check-finds-a-button-that-is-not-asked t nil 1)
+
+(define-regression marks.the-check-finds-a-button-that-is-not-asked.asked
+  marks.the-check-finds-a-button-that-is-not-asked nil nil 1)
