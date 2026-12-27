@@ -5870,3 +5870,9 @@
 
 (define-regression command-dialogs.giving-up-leaves-the-line.wrong-name
   command-dialogs.giving-up-leaves-the-line 3)
+
+(define-regression application.a-start-that-is-left-leaves-one-owner.claimed
+  application.a-start-that-is-left-leaves-one-owner t)
+
+(define-regression application.a-start-that-is-left-leaves-one-owner.not-claimed
+  application.a-start-that-is-left-leaves-one-owner nil)

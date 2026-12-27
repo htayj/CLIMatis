@@ -704,3 +704,80 @@ and the command is one of that other one."
                      (end second thread nil))
                    (holds (null (clim3-framebuffer:zone-entries port))))
               (clim3:destroy-port port)))))))))
+
+;;; The thread that starts an application leaves after the new thread has
+;;; been made and before it has noted it.  The new thread has claimed the
+;;; place by then, or it has not.  Either the new thread runs the
+;;; application and has its place, or it ends and the place is free; never
+;;; does a thread run an application that is not listed.
+(defproperty application.a-start-that-is-left-leaves-one-owner
+    ((claimed-p (gen-boolean)))
+    (:suite :clim3.properties.application)
+  (let* ((application (make-instance 'started-application))
+         (gate (bt:make-semaphore))
+         (go-on (bt:make-semaphore))
+         (script (list (lambda ()
+                         (bt:wait-on-semaphore gate :timeout 20)
+                         (clim3:exit-application application))))
+         (child nil))
+    (flet ((entry ()
+             (clim3-application::find-entry application)))
+      (call-with-application-list
+       (lambda ()
+         (call-with-display-server
+          "slow-scripted"
+          (lambda ()
+            (setf *next-script* script)
+            (unwind-protect
+                 (progn
+                   (call-with-thread-start
+                    (lambda (original function name)
+                      (setf child
+                            (funcall original
+                                     (lambda ()
+                                       (unless claimed-p
+                                         (bt:wait-on-semaphore go-on
+                                                               :timeout 20))
+                                       (ignore-errors (funcall function)))
+                                     name))
+                      (when claimed-p
+                        (session-wait-until
+                         (lambda ()
+                           (let ((entry (entry)))
+                             (and (not (null entry))
+                                  (not (null (clim3-application::entry-thread
+                                              entry))))))
+                         5))
+                      (throw 'left nil))
+                    (lambda ()
+                      (catch 'left
+                        (clim3:run-application application :new-process t))))
+                   (bt:signal-semaphore go-on)
+                   (session-wait-until
+                    (lambda ()
+                      (or (not (bt:thread-alive-p child))
+                          (not (null (clim3:port application)))))
+                    5)
+                   (cond ((bt:thread-alive-p child)
+                          (holds (and (not (null (entry)))
+                                      (eq (clim3-application::entry-thread
+                                           (entry))
+                                          child))
+                                 "A thread runs an application that has no ~
+                                  place.")
+                          (holds (signals-error-p
+                                  (lambda ()
+                                    (clim3:run-application
+                                     application :new-process t)))
+                                 "An application that runs is started ~
+                                  again."))
+                         (t
+                          (holds (null (entry))
+                                 "The place of an application is kept ~
+                                  though no thread runs it."))))
+              (bt:signal-semaphore go-on)
+              (bt:signal-semaphore gate)
+              (unless (null child)
+                (sb-thread:join-thread child :default nil :timeout 20)))
+            (holds (null (entry)))
+            (holds (null (clim3:port application))))))))))

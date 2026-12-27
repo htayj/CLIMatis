@@ -242,18 +242,19 @@
 ;;; the thread that waits for START.  No zone is made before that thread
 ;;; goes on, so that it never waits for something that needs the port.
 (defun run-reserved-entry (entry port start)
-  (unwind-protect
-       (progn
-	 (claim-entry entry)
-	 (catch start
-	   (handler-bind
-	       ((error (lambda (condition)
-			 (when (eq (start-state start) :pending)
-			   (setf (start-failure start) condition)
-			   (throw start nil)))))
-	     (run-entry entry port start))))
-    (release-entry entry)
-    (finish-start start :ended)))
+  (let ((claimed-p nil))
+    (unwind-protect
+	 (when (setf claimed-p (claim-entry entry))
+	   (catch start
+	     (handler-bind
+		 ((error (lambda (condition)
+			   (when (eq (start-state start) :pending)
+			     (setf (start-failure start) condition)
+			     (throw start nil)))))
+	       (run-entry entry port start))))
+      (when claimed-p
+	(release-entry entry))
+      (finish-start start :ended))))
 
 ;;; The variables of the reader, the printer and the streams that a new
 ;;; thread of an application takes over from the thread that starts it.
@@ -293,20 +294,31 @@
 ;;; Reserve the place of APPLICATION on PORT, start a thread that runs it,
 ;;; and return that thread when the application has its port.  Signal an
 ;;; error if the thread ends before that, and give the place back.
+;;;
+;;; Reserving the place, starting the thread and noting it can not be
+;;; interrupted in between, and they happen inside of the form that gives
+;;; the place back.  If control leaves before the thread is noted, the
+;;; place is given back only if no thread has claimed it: a thread that
+;;; exists and has claimed it keeps it, and one that claims it later finds
+;;; it gone and ends.
 (defun run-in-new-thread (application port)
   (let ((entry (make-entry application nil))
 	(start (make-start))
-	(thread nil))
-    (add-entry entry port)
-    (unwind-protect
-	 (setf thread
-	       (start-thread
-		(with-inherited-variables
-		 (lambda ()
-		   (run-reserved-entry entry port start)))
-		(format nil "Application ~a" (type-of application))))
-      (when (null thread)
-	(release-entry entry)))
+	(thread nil)
+	(added-p nil))
+    (sb-sys:without-interrupts
+      (unwind-protect
+	   (progn
+	     (add-entry entry port)
+	     (setf added-p t)
+	     (setf thread
+		   (start-thread
+		    (with-inherited-variables
+		     (lambda ()
+		       (run-reserved-entry entry port start)))
+		    (format nil "Application ~a" (type-of application)))))
+	(when (and added-p (null thread))
+	  (release-unclaimed-entry entry))))
     (let ((state (wait-for-start start thread)))
       (cond ((eq state :ready)
 	     thread)
@@ -331,7 +343,17 @@
   (cond (new-process
 	 (run-in-new-thread application port))
 	(t
-	 (let ((entry (make-entry application)))
-	   (add-entry entry port)
-	   (run-entry entry port nil))
+	 (let ((entry (make-entry application))
+	       (added-p nil))
+	   ;; Taking the place and establishing that it is given back are
+	   ;; one step.
+	   (sb-sys:without-interrupts
+	     (unwind-protect
+		  (progn
+		    (add-entry entry port)
+		    (setf added-p t)
+		    (sb-sys:with-local-interrupts
+		      (run-entry entry port nil)))
+	       (when added-p
+		 (release-entry entry)))))
 	 nil)))

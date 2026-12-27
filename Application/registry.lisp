@@ -74,10 +74,13 @@
       (push entry *entries*))))
 
 ;;; The current thread starts to run the application that ENTRY reserves a
-;;; place for.
+;;; place for.  Return false if the place has been given back meanwhile;
+;;; then the thread must not run the application.
 (defun claim-entry (entry)
   (with-entries-lock
-    (setf (entry-thread entry) (bordeaux-threads:current-thread))))
+    (when (member entry *entries*)
+      (setf (entry-thread entry) (bordeaux-threads:current-thread))
+      t)))
 
 (defun remove-entry (entry)
   (with-entries-lock
@@ -91,6 +94,16 @@
     (when (member entry *entries*)
       (setf (port (entry-application entry)) nil)))
   (remove-entry entry))
+
+;;; Give the place of ENTRY back if no thread has claimed it.  A thread
+;;; that has claimed it gives it back itself; one that comes later finds
+;;; that it is gone.  Looking and taking out are one step.
+(defun release-unclaimed-entry (entry)
+  (with-entries-lock
+    (when (and (member entry *entries*)
+	       (null (entry-thread entry)))
+      (setf (port (entry-application entry)) nil)
+      (setf *entries* (remove entry *entries*)))))
 
 ;;; Call FUNCTION with each application that is running, in any thread, the
 ;;; oldest one first.  An application the thread of which has not started

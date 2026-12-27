@@ -5922,3 +5922,16 @@
   (lambda (zone child)
     (declare (ignore zone))
     (/= 0 (clim3:vpos child))))
+
+(define-planted-defect application.a-place-that-is-gone-can-be-claimed
+    (:suite :clim3.properties.application
+     :function clim3-application::claim-entry)
+  (lambda (entry)
+    (setf (clim3-application::entry-thread entry) (bt:current-thread))
+    t))
+
+(define-planted-defect application.a-place-that-is-claimed-is-given-back
+    (:suite :clim3.properties.application
+     :function clim3-application::release-unclaimed-entry)
+  (lambda (entry)
+    (clim3-application::release-entry entry)))
