@@ -1430,6 +1430,23 @@ is a list of a number and a variant."
                                             (nth (- top old-first) positions)
                                             0))))))))))))
 
+(defproperty update.a-flow-forgets-the-height-for-the-old-spacing
+    ((width (gen-integer-in 40 79)) (gap (gen-integer-in 2 30)))
+    (:suite :clim3.properties.update)
+  (let ((holder (clim3:wrap)))
+    (flet ((build (spacing)
+             (let ((flow (clim3:flow (list (clim3:brick 40 10) (clim3:brick 40 10))
+                                     :vspacing spacing)))
+               (setf (clim3:hsprawl flow) (clim3-sprawl:sprawl 0 50 nil))
+               flow))
+           (height (zone)
+             (clim3-sprawl:size (clim3-ext:vsprawl-for-width zone width))))
+      (let ((old (clim3:update holder (build 1))))
+        (holds (= 21 (height old)))
+        (holds (= 21 (height holder)))
+        (holds (eq old (clim3:update holder (build gap))))
+        (holds (= (+ 20 gap) (height old) (height holder)))))))
+
 (defclass described-wrap (clim3:wrap)
   ((data :initarg :data :reader wrap-data)))
 

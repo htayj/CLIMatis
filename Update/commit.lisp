@@ -94,7 +94,10 @@
 	(setf (clim3:hsprawl old) hsprawl)))
     (let ((vsprawl (new-sprawl (clim3:vsprawl new) (clim3:vsprawl old)
 			       +vsprawl-described+)))
-      (unless (eq vsprawl (clim3:vsprawl old))
+      ;; Even with no vertical sprawl, OLD can have remembered the height
+      ;; it had for a particular width.
+      (when (or (not (eq vsprawl (clim3:vsprawl old)))
+		(and resized-p (null vsprawl)))
 	(setf (clim3:vsprawl old) vsprawl)))
     (note-described-sprawls old new)))
 

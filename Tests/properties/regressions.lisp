@@ -3734,6 +3734,9 @@
   (:hbox 0 nil (:sponge 0 nil (:hbox 0 nil (:interactor-pane 0 nil))))
   ((:hide 26) (:edit (:insert 0 1 (:paragraph 0 nil (:spacer 0 nil))))) 60 40 1)
 
+(define-regression update.a-flow-forgets-the-height-for-the-old-spacing.same-width
+  update.a-flow-forgets-the-height-for-the-old-spacing 50 20)
+
 (define-regression update.a-description-can-be-circular.one-cons
   update.a-description-can-be-circular 0 1)
 
