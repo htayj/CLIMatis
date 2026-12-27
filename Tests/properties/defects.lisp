@@ -877,6 +877,13 @@
     (:suite :clim3.properties.text-streams :function clim3-text::remove-zones)
   (constantly nil))
 
+(define-planted-defect text-streams.the-layer-of-a-drag-is-looked-for-again
+    (:suite :clim3.properties.text-streams
+     :function clim3-presentation::drag-container)
+  (lambda (drag)
+    (or (clim3-presentation::enclosing-layer (clim3-presentation::source drag))
+        (clim3:child (clim3-presentation::root drag)))))
+
 (define-planted-defect graphs.each-layout-has-new-edges
     (:suite :clim3.properties.graphs
      :method (clim3-ext:impose-child-layouts (clim3:graph)))
