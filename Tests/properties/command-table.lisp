@@ -1,7 +1,7 @@
 (cl:in-package #:clim3-properties)
 
 ;;; Command tables. A description is a list of tables of the form
-;;; (KIND COMMANDS PARENTS KEYSTROKES MENU). A table can only inherit from the
+;;; (KIND COMMANDS PARENTS KEYSTROKES MENU UNTYPABLE). A table can only inherit from the
 ;;; tables before it: PARENTS are numbers that are taken modulo how many there
 ;;; are. Keystrokes and menu items that would be refused are left out.
 
@@ -33,13 +33,14 @@
          (list (gen-table-command) :max-length 3)
          (list (gen-natural) :max-length 3)
          (list (gen-table-binding) :max-length 5)
-         (list (gen-menu-item) :max-length 3)))
+         (list (gen-menu-item) :max-length 3)
+         (list (gen-table-command) :max-length 3)))
 
 (define-generator gen-tables () #'listp
   (list (gen-table) :min-length 1 :max-length 5))
 
 (defstruct table-model
-  kind commands parents keystrokes menu)
+  kind commands parents keystrokes menu untypable)
 
 (defun table-model-paths (model)
   "The paths from MODEL to each table it inherits from, as lists of the position
@@ -103,9 +104,11 @@ in the list of parents, each followed by the table."
 
 (defun make-table-models (tables)
   (let ((models '()))
-    (loop for (kind commands parents keystrokes menu) in tables
+    (loop for (kind commands parents keystrokes menu untypable) in tables
           for model = (make-table-model :kind kind :commands commands)
           do (when (eq kind :standard)
+               (setf (table-model-untypable model) (set-difference untypable commands)
+                     (table-model-commands model) (append commands untypable))
                (when models
                  (setf (table-model-parents model)
                        (loop for index in parents
@@ -138,14 +141,17 @@ in the list of parents, each followed by the table."
                        (setf (gethash name names) t))
                      (make-instance 'clim3:hashed-command-table :command-names names)))
           (:standard
-           (let ((commands (copy-list (table-model-commands model)))
+           (let ((commands (loop for name in (table-model-commands model)
+                                 unless (member name (table-model-untypable model))
+                                   collect name))
+                 (untypable (copy-list (table-model-untypable model)))
                  (parents (loop for parent in (table-model-parents model)
                                 collect (gethash parent tables)))
                  (keystrokes (copy-tree (table-model-keystrokes model)))
                  (menu (copy-tree (table-model-menu model))))
-             (prog1 (clim3:make-command-table :commands commands :inherit-from parents
-                                              :keystrokes keystrokes :menu menu)
-               (mapc #'spoil (list commands parents keystrokes menu))))))))
+             (prog1 (clim3:make-command-table :commands commands :untypable-commands untypable
+                                              :inherit-from parents :keystrokes keystrokes :menu menu)
+               (mapc #'spoil (list commands untypable parents keystrokes menu))))))))
 
 (defun realize-tables (tables)
   "Return a list of the models of TABLES and a list of the command tables."
@@ -167,6 +173,84 @@ in the list of parents, each followed by the table."
              (clim3:map-over-command-names (lambda (name) (push name visited)) table)
              (holds (= (length visited) (length names)))
              (holds (alexandria:set-equal visited names)))))
+
+(defun model-typable-p (name model)
+  (loop for table in (table-model-lineage model)
+        when (member name (table-model-commands table))
+          return (not (member name (table-model-untypable table)))))
+
+(defproperty command-table.only-typable-names-are-read
+    ((tables (gen-tables)) (disabled (list (gen-table-command) :max-length 2)))
+    (:suite :clim3.properties.command-table)
+  (multiple-value-bind (models tables) (realize-tables tables)
+    (loop for model in models
+          for table in tables
+          for names = (table-model-names model)
+          do (let ((clim3-ext:*command-table* table)
+                   (clim3:*application* (make-instance 'probe-application :command-table table))
+                   (expected '()))
+               (dolist (name disabled)
+                 (setf (clim3:command-enabled name clim3:*application*) nil))
+               (dolist (name *table-commands*)
+                 (let ((typable (model-typable-p name model))
+                       (active (and (member name names) (not (member name disabled))))
+                       (text (string-downcase name)))
+                   (holds (eq typable (and (clim3:command-typable-p name table) t)))
+                   (when (and active typable) (push name expected))
+                   (dolist (type '(clim3:command-name clim3:command))
+                     (holds (eq active (and (clim3:ptypep name (clim3:ptype type)) t)))
+                     (if (and active typable)
+                         (holds (eq name (clim3:accept-from-string type text)))
+                         (let ((message (third (name-failure type text))))
+                           (holds (search (if typable "can not be used" "was expected") message)))))
+                   (when (and active (not typable))
+                     (classify :untypable)
+                     (holds (null (clim3-application::command-lines text)))
+                     (holds (null (clim3-command::split-abbreviated-command-line text))))))
+               (dolist (type '(clim3:command-name clim3:command))
+                 (let ((completions (clim3:completions (clim3:ptype type)
+                                                       (clim3:make-input-buffer "") nil)))
+                   (holds (alexandria:set-equal expected (mapcar #'cdr completions)))))))))
+
+(defproperty command-table.an-untypable-action-can-be-supplied
+    ((argument (integer)))
+    (:suite :clim3.properties.command-table)
+  (let* ((action (list 'probe-one argument))
+         (parent (clim3:make-command-table :commands '(probe-one)
+                                           :keystrokes (list (list '((#\p)) action))
+                                           :menu (list (list "One" action))))
+         (clim3-ext:*command-table*
+           (clim3:make-command-table :untypable-commands '(probe-one clim3:evaluate-form)
+                                     :inherit-from (list parent)))
+         (application (make-instance 'probe-application :command-table clim3-ext:*command-table*))
+         (processor (make-instance 'clim3:standard-key-processor))
+         (text (clim3:present-to-string action 'clim3:command)))
+    (holds (equal text (format nil "probe-one ~D" argument)))
+    (dolist (line (list text "PROBE-ONE 1" "10" ",10"))
+      (holds (name-failure 'clim3:command line)))
+    (holds (null (clim3-command::split-abbreviated-command-line "probe-o")))
+    (holds (equal (clim3:action-keystrokes clim3-ext:*command-table* action) '((#\p))))
+    (holds (equal (run-command-loop
+                   application
+                   (list (lambda () (clim3:submit-keystroke processor '(#\p)))
+                         (supply-action (second (first (clim3:command-table-menu
+                                                        clim3-ext:*command-table*))))
+                         (supply-action 'probe-one) (supply argument)))
+                  (list action action action)))))
+
+;;; As in the typed-input module, even the parts of an argument can be secret.
+(defproperty command-table.an-untypable-action-keeps-its-secrets
+    ((number (integer)))
+    (:suite :clim3.properties.command-table)
+  (let* ((clim3-ext:*command-table*
+           (clim3:make-command-table :untypable-commands '(typed-secrets)))
+         (type (clim3:ptype 'clim3:command))
+         (text (clim3:present-to-string (list 'typed-secrets '("abc" "xyz") number) type)))
+    (holds (name-failure type text))
+    (holds (clim3-application::secret-text-p type text))
+    (holds (equal (with-output-to-string (stream)
+                    (clim3-application::write-secret-text stream type text))
+                  (format nil "typed-secrets (***, ***) ~D" number)))))
 
 (defproperty command-table.keystrokes-match-model
     ((tables (gen-tables))
@@ -213,6 +297,8 @@ in the list of parents, each followed by the table."
     (flet ((refused-p (&rest arguments)
              (apply #'table-refused-p :commands (list name)
                                       :inherit-from inherited arguments)))
+      (holds (refused-p :untypable-commands (list name)))
+      (holds (refused-p :untypable-commands '(:not-a-command)))
       (holds (not (refused-p :keystrokes (list (list sequence action))
                              :menu (list (list "A" (list "B" action))))))
       (holds (refused-p :keystrokes (list (list sequence unknown))))

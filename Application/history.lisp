@@ -126,7 +126,7 @@
 ;;; it consists of is only known after it has been parsed.  If that fails, the
 ;;; types that were expected count.
 (defun secret-text-p (type text)
-  (let ((reading (clim3-presentation::read-contents
+  (let ((reading (clim3-command::read-supplied-text
 		  type (clim3-edit:text-string text))))
     (or (some #'secret-type-p
 	      (mapcar #'first (clim3-presentation::parsed reading)))

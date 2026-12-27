@@ -602,6 +602,24 @@
   ((:standard (undo) nil nil nil) (:standard nil (0) nil nil)
    (:standard nil (0) nil nil) (:standard nil (1 2) nil nil)))
 
+(define-regression command-table.only-typable-names-are-read.nearest-declaration
+  command-table.only-typable-names-are-read
+  ((:standard (undo) nil nil nil (redo))
+   (:standard nil (0) nil nil)
+   (:standard (redo) nil nil nil (undo))
+   (:standard nil (1 0) nil nil)
+   (:standard (undo) (0) nil nil (redo))) nil)
+
+(define-regression command-table.only-typable-names-are-read.disabled
+  command-table.only-typable-names-are-read
+  ((:standard (undo) nil nil nil (redo))) (undo redo))
+
+(define-regression command-table.an-untypable-action-can-be-supplied.by-key-or-menu
+  command-table.an-untypable-action-can-be-supplied 7)
+
+(define-regression command-table.an-untypable-action-keeps-its-secrets.nested
+  command-table.an-untypable-action-keeps-its-secrets 5)
+
 (define-regression command-table.keystrokes-match-model.inherited
   command-table.keystrokes-match-model
   ((:standard (undo) nil ((((#\s)) undo)) nil) (:standard nil (0) nil nil))

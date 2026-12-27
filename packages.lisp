@@ -219,6 +219,7 @@
    #:command-name
    #:command-table
    #:command-name-in-table-p
+   #:command-typable-p
    #:hashed-command-table
    #:list-command-table
    #:make-command-table

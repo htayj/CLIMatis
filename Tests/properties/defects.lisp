@@ -515,6 +515,16 @@
                                   (length initial-arguments)))
                    initial-arguments)))
 
+(define-planted-defect command-table.every-active-command-can-be-typed
+    (:suite :clim3.properties.command-table
+     :function clim3-command::readable-command-p)
+  #'clim3:active-command-p)
+
+(define-planted-defect command-table.a-secret-is-no-longer-recognized
+    (:suite :clim3.properties.command-table
+     :function clim3-command::read-supplied-text)
+  #'clim3-presentation::read-contents)
+
 (define-planted-defect command-table.keystrokes-are-not-inherited
     (:suite :clim3.properties.command-table
      :method (clim3:lookup-keystrokes (clim3-command::standard-command-table t)))

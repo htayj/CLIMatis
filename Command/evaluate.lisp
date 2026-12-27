@@ -10,8 +10,7 @@
 	    (write-text))
 	  (write-text)))))
 
-;;; When this command is in the command table, the user can type a form in
-;;; place of a command.
+;;; When the user can type this command, a form can be typed instead.
 (clim3:define-command clim3:evaluate-form ((form clim3:form :prompt "form"))
   ;; mallet:suppress no-eval -- this is what the user asks for
   (let ((values (multiple-value-list (eval form))))
