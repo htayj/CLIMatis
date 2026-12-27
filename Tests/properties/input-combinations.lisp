@@ -60,3 +60,46 @@
   input-combinations.return-belongs-to-the-inner-dialog 9 t)
 (define-regression input-combinations.return-belongs-to-the-inner-dialog.edit
   input-combinations.return-belongs-to-the-inner-dialog 9 nil)
+
+;;; A picker never answers a request, not even the one for its own field.
+(defproperty input-combinations.a-picker-inserts-in-its-own-field
+    ((kind (gen-member :alone :other :own)) (way (gen-member :slide :click :target))
+     (number (gen-integer-in 3 9)))
+    (:suite :clim3.properties.input-combinations :cost :stateful)
+  (with-edges (:width 600 :height 450)
+    (let ((field (clim3:typed-field 'picked-number :value 2))
+          (*picker-calls* '())
+          (inserted-p nil))
+      (setf (clim3:child (edge-window)) (clim3:top (clim3:vsnug field)))
+      (settle)
+      (flet ((pick ()
+               (if (eq kind :own)
+                   (setf field (typein-field))
+                   (clim3:focus field))
+               (press-key :f4)
+               (set-test-entry-size (edge-entry) 480 350)
+               (settle)
+               (holds (picker-zone))
+               (let ((chosen (ecase way
+                               (:slide (slide-to number) number)
+                               (:click (click-on-number number) number)
+                               (:target (choose-with-keys 1)))))
+                 (settle)
+                 (holds chosen)
+                 (holds (eql chosen (clim3:typed-field-object field)))
+                 (holds (picker-zone))
+                 (setf inserted-p t))))
+        (if (eq kind :alone)
+            (pick)
+            (let ((result (run-script (list #'pick (supply 1))
+                                      (lambda () (clim3:accept
+                                                  (if (eq kind :own) 'picked-number 'integer))))))
+              (holds (eql (first result) 1))))
+        (holds inserted-p)))))
+
+(define-regression input-combinations.a-picker-inserts-in-its-own-field.elsewhere
+  input-combinations.a-picker-inserts-in-its-own-field :other :slide 7)
+(define-regression input-combinations.a-picker-inserts-in-its-own-field.whole
+  input-combinations.a-picker-inserts-in-its-own-field :own :click 7)
+(define-regression input-combinations.a-picker-inserts-in-its-own-field.alone
+  input-combinations.a-picker-inserts-in-its-own-field :alone :target 7)

@@ -287,7 +287,8 @@
     (cond ((typep translator 'clim3:drag-translator)
 	   nil)
 	  ((action-p translator)
-	   (clim3-ext:perform-translator translator presentation))
+	   (let ((*supply-source* presentation))
+	     (clim3-ext:perform-translator translator presentation)))
 	  (t
 	   (let ((result (translate translator gem
 				    (clim3:presentation-label presentation)
