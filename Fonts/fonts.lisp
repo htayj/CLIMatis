@@ -689,7 +689,7 @@
 	(loop for mark across string
 	      for glyph = (find-glyph font mark)
 	      for edges = (ink-edges glyph)
-	      collect (if (null edges)
+	      collect (if (or (null edges) (typep glyph 'camfer:glyph))
 			  glyph
 			  (clim3-truetype:shifted-glyph
 			   glyph (- (first edges)) 0)))

@@ -484,6 +484,17 @@ have failed before."
 
 ;;; Combining characters
 
+(5am:def-test fallback.leading-camfer-mark (:suite :clim3.properties.fallback)
+  (with-fonts ()
+    (let* ((clim3-fonts::*font-families*
+             (remove-if-not (lambda (family) (equal (clim3-fonts::name family) "Camfer"))
+                            clim3-fonts::*font-families*))
+           (font (clim3-fonts:text-style-to-font (clim3:make-text-style "Camfer" :roman 12)))
+           (mark (string (code-char #x301))))
+      (5am:is (zerop (clim3-fonts:text-width font mark)))
+      (5am:is (= (clim3-fonts:text-width font "a")
+                 (clim3-fonts:text-width font (concatenate 'string "a" mark)))))))
+
 (defproperty fallback.accents-are-where-they-belong
     ((style (gen-integer-in 0 3)) (base (gen-member #\a #\W #\g #\É #\x #\漢 #\j))
      (mark (gen-member #x301 #x302 #x323)))
