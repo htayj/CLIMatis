@@ -1148,6 +1148,161 @@ COLUMN, and return it."
             (holds (eq (null (member control (controls)))
                        (not (null (search "is lost" (first warnings))))))))))))
 
+;;; Annotations are only shown. Whatever the user does, a field with annotations has the same
+;;; text, caret and selection as one without, and it looks like a field that contains them.
+
+(defun annotations-at (places text)
+  "Annotations for TEXT. PLACES is a list of lists of a number and a string."
+  (let ((known '()))
+    (loop for (number string) in places
+          for index = (mod number (1+ (length text)))
+          do (unless (assoc index known)
+               (push (list index string) known)))
+    (sort known #'< :key #'first)))
+
+(defun with-annotations-in-it (text annotations)
+  "The text with the annotations in it, and a vector of the index in TEXT for each character
+and for the end, and a vector of the column of the caret for each index of TEXT."
+  (let ((chars '()) (indices '()) (columns '()))
+    (loop for index from 0 to (length text)
+          do (loop for char across (or (second (assoc index annotations)) "")
+                   do (push char chars)
+                      (push (list :annotation index) indices))
+             (push (length chars) columns)
+             (when (< index (length text))
+               (push (char text index) chars)
+               (push (list :text index) indices)))
+    (values (coerce (reverse chars) 'string) (coerce (reverse indices) 'vector)
+            (coerce (reverse columns) 'vector))))
+
+(defun annotated-field-step-p (step)
+  (and (consp step) (member (first step) '(:key :text :click))))
+
+(define-generator gen-annotated-field-step () #'annotated-field-step-p
+  (generator
+   (frequency
+    (4 (gen-member '(:key (:left)) '(:key (:right)) '(:key (:home)) '(:key (:end))
+                   '(:key (:left :shift)) '(:key (:right :shift)) '(:key (#\Backspace))
+                   '(:key (#\z :control)) '(:key (#\a :control))))
+    (2 (gen-member '(:text "b") '(:text " ")))
+    (2 (chain ((x (gen-integer-in 0 200))) (generator (gen-member (list :click x))))))))
+
+(defproperty fields.annotations-are-only-shown
+    ((text (gen-field-text))
+     (places (list (tuple (gen-integer-in 0 20) (gen-member "(who) " "x" "" "(a b)"))
+                   :max-length 3))
+     (steps (list (gen-annotated-field-step) :max-length 8)))
+    (:suite :clim3.properties.fields)
+  (labels ((state (field)
+             (list (clim3-gadgets:value field) (clim3-gadgets:caret-index field)
+                   (clim3-gadgets:selection-range field)))
+           (run (annotated-p clicks)
+             "The states after each step, and the indices that the clicks have put the caret at."
+             (let* ((field (clim3-gadgets:text-field :value text :columns 12))
+                    (line (clim3-gadgets::field-line field))
+                    (clim3-edit:*kill-ring* '())
+                    (states '()) (indices '()))
+               (with-window (entry (clim3:window field) 200 28)
+                 (flet ((annotate ()
+                          (when annotated-p
+                            (setf (clim3-gadgets:annotations field)
+                                  (annotations-at places (clim3-gadgets:value field))))
+                          (clim3-framebuffer:update-entry entry)))
+                   (annotate)
+                   (clim3:focus field)
+                   (annotate)
+                   (dolist (step steps)
+                     (destructuring-bind (kind argument) step
+                       (ecase kind
+                         (:key (type-keystroke entry argument))
+                         (:text (clim3-framebuffer:handle-text-input entry argument))
+                         (:click
+                          (if annotated-p
+                              (push (click-at field line argument) indices)
+                              (move-to field (pop clicks))))))
+                     (annotate)
+                     (push (state field) states)
+                     (when annotated-p
+                       (multiple-value-bind (string indices columns)
+                           (with-annotations-in-it (clim3-gadgets:value field)
+                             (clim3-gadgets:annotations field))
+                         (declare (ignore indices))
+                         (unless (string= "" (clim3-gadgets:value field))
+                           (check-caret-visible
+                            line string
+                            (aref columns (clim3-gadgets:caret-index field)))))))))
+               (values (reverse states) (reverse indices))))
+           (move-to (field index)
+             (clim3-gadgets::operate
+              field (lambda ()
+                      (clim3-gadgets::put-caret field (cons 0 index))
+                      (setf (clim3-gadgets::selection-kind field) nil))))
+           (click-at (field line x)
+             "Put the caret where a press at X would, and check that place."
+             (multiple-value-bind (string indices)
+                 (with-annotations-in-it (clim3-gadgets:value field)
+                   (clim3-gadgets:annotations field))
+               (let* ((index (cdr (clim3-gadgets::position-at field x 5)))
+                      (positions (clim3:text-positions (clim3-ext:client line)
+                                                       *text-style* string))
+                      (column (position-if (lambda (position)
+                                             (> position (- (+ x (clim3-gadgets::offset line))
+                                                            2)))
+                                           positions :start 1)))
+                 (unless (or (null column)
+                             (string= "" (clim3-gadgets:value field)))
+                   (destructuring-bind (kind place) (aref indices (1- column))
+                     (classify kind)
+                     (holds (if (eq kind :annotation)
+                                (= index place)
+                                (<= place index (1+ place))))))
+                 (move-to field index)
+                 index))))
+    (multiple-value-bind (states clicks) (run t '())
+      (holds (equal states (run nil clicks))))))
+
+(defproperty fields.annotations-look-like-text
+    ((text (gen-field-text))
+     (places (list (tuple (gen-integer-in 0 20) (gen-member "(who) " "x" "" "(a b)"))
+                   :max-length 3))
+     (start (gen-natural)) (size (gen-natural)))
+    (:suite :clim3.properties.fields)
+  (unless (string= text "")
+    (let* ((theme clim3-gadgets:*theme*)
+           (color (clim3-gadgets:prompt-color theme))
+           (start (mod start (1+ (length text))))
+           (end (+ start (mod size (1+ (- (length text) start)))))
+           (annotations (annotations-at places text))
+           (field (clim3-gadgets:text-field :value text :wrong-range (cons start end)))
+           (line (clim3-gadgets::field-line field)))
+      (setf (clim3-gadgets:annotations field) annotations)
+      (unwind-protect
+           (progn
+             (setf (clim3-gadgets:prompt-color theme) (clim3:make-color 0 0 0))
+             (with-window (entry field 400 28)
+               (multiple-value-bind (string indices columns)
+                   (with-annotations-in-it text annotations)
+                 (declare (ignore indices))
+                 (holds (null (first-difference
+                               (zone-image entry line)
+                               (painted-image
+                                (clim3:width line) (clim3:height line)
+                                (text-line-painter
+                                 string nil nil 0 (clim3:width line) (clim3:height line)
+                                 :wrong
+                                 (list (aref columns start)
+                                       (if (= start end)
+                                           (aref columns end)
+                                           (- (aref columns end)
+                                              (length (second (assoc end annotations))))))))))))))
+        (setf (clim3-gadgets:prompt-color theme) color)))))
+
+(5am:test (fields.wrong-annotations-are-errors :suite :clim3.properties.fields)
+  (let ((field (clim3-gadgets:text-field :value "abc")))
+    (dolist (annotations '(((4 "x")) ((-1 "x")) ((2 "x") (1 "y")) ((1 "x") (1 "y")) ((1 :x))))
+      (5am:signals error (setf (clim3-gadgets:annotations field) annotations))
+      (5am:is (null (clim3-gadgets:annotations field))))))
+
 ;;; The caret of an empty field stands before the prompt.
 (defproperty fields.the-caret-is-not-on-the-prompt
     ((editor-p (gen-boolean))
