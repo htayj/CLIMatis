@@ -26,6 +26,7 @@
    (:file "typed-input-tests")
    (:file "typeout-tests")
    (:file "dialogs-tests")
+   (:file "booking-tests")
    (:file "menus-tests")
    (:file "calculator-tests")
    (:file "fifteen-tests")
