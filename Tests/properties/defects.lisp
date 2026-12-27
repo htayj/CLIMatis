@@ -1789,9 +1789,9 @@
 
 (define-planted-defect modal.panes-keep-their-text
     (:suite :clim3.properties.modal :function clim3-application::show-documentation)
-  (lambda (pane entries)
+  (lambda (pane entries prompt)
     (when (null (clim3:child pane))
-      (call-original pane entries))))
+      (call-original pane entries prompt))))
 
 (define-planted-defect fields.the-caret-is-told-in-pixels
     (:suite :clim3.properties.fields :function clim3-framebuffer::wanted-text-input)
