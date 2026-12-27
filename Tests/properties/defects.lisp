@@ -55,6 +55,11 @@
   (lambda (modifiers)
     (remove :shift (call-original modifiers))))
 
+(define-planted-defect backends.dead-key-inserts-a-character
+    (:suite :clim3.properties.backends :function clim3-clx-framebuffer::decode-keysym)
+  (lambda (keysym)
+    (if (= keysym #xfe51) (code-char keysym) (call-original keysym))))
+
 (define-planted-defect backends.window-of-the-same-identity-will-do
     (:suite :clim3.properties.backends :function clim3-sdl::current-window-p)
   (lambda (driver native)

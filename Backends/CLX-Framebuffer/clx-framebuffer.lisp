@@ -335,9 +335,61 @@
 		   (intern (format nil "F~d" number) '#:keyword)))
     table))
 
+;;; The characters of keysyms that are older than Unicode.  Each element has the
+;;; first keysym and the characters from there on, with a space where there is
+;;; none.
+(defparameter *legacy-characters*
+  (loop with table = (make-hash-table)
+	for (first characters)
+	  in '((#x1a1 "Ą˘Ł ĽŚ  ŠŞŤŹ ŽŻ ą˛ł ľśˇ šşťź˝žżŔ  Ă ĹĆ Č Ę Ě  Ď")
+	       (#x1d0 "ĐŃŇ  Ő  ŘŮ Ű  Ţ ŕ  ă ĺć č ę ě  ďđńň  ő  řů ű  ţ˙")
+	       (#x2a1 "Ħ    Ĥ  İ ĞĴ    ħ    ĥ  ı ğĵ        ĊĈ")
+	       (#x2d1 "    Ġ  Ĝ    ŬŜ      ċĉ              ġ  ĝ    ŭŝ")
+	       (#x3a2 "ĸŖ ĨĻ   ĒĢŦ      ŗ ĩļ   ēģŧŊ ŋĀ      Į    Ė  Ī Ņ")
+	       (#x3d2 "ŌĶ     Ų   ŨŪ ā      į    ė  ī ņōķ     ų   ũū")
+	       (#x4a1 "。「」、・ヲァィゥェォャュョッーアイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミ")
+	       (#x4d1 "ムメモヤユヨラリルレロワン゛゜")
+	       (#x6a1 "ђѓёєѕіїјљњћќґўџ№ЂЃЁЄЅІЇЈЉЊЋЌҐЎЏ")
+	       (#x6c0 "юабцдефгхийклмнопярстужвьызшэщчъЮАБЦДЕФГХИЙКЛМНО")
+	       (#x6f0 "ПЯРСТУЖВЬЫЗШЭЩЧЪ")
+	       (#x7a1 "ΆΈΉΊΪ ΌΎΫ Ώ  ΅― άέήίϊΐόύϋΰώ     ΑΒΓΔΕΖΗΘΙΚΛΜΝΞΟΠ")
+	       (#x7d1 "ΡΣ ΤΥΦΧΨΩ")
+	       (#x7e1 "αβγδεζηθικλμνξοπρσςτυφχψω")
+	       (#xaa9 "—– ␣ …‥⅓⅔⅕⅖⅗⅘⅙⅚℅  ‒〈.〉    ⅛⅜⅝⅞  ™☓ ◁▷○▯‘’“”℞‰′″")
+	       (#xaf1 "†‡✓✗♯♭♂♀☎⌕℗‸‚„")
+	       (#x13bc "ŒœŸ"))
+	do (loop for char across characters
+		 for keysym from first
+		 do (unless (char= char #\Space)
+		      (setf (gethash keysym table) char)))
+	finally (return table)))
+
+;;; Arabic, Hebrew, Thai, and Korean keysyms are in the same order as in
+;;; Unicode.  Each element has the first keysym, the last one, and the code of
+;;; the first character.
+(defparameter *legacy-ranges*
+  '((#x5ac #x5ac #x60c) (#x5bb #x5bb #x61b) (#x5bf #x5bf #x61f)
+    (#x5c1 #x5da #x621) (#x5e0 #x5f2 #x640) (#xce0 #xcfa #x5d0)
+    (#xda1 #xdda #xe01) (#xddf #xded #xe3f) (#xdf0 #xdf9 #xe50)
+    (#xea1 #xed3 #x3131) (#x20ac #x20ac #x20ac)))
+
+;;; Return the character that KEYSYM stands for, or NIL if it is a key without
+;;; one, such as a dead key or a key for the volume.
+(defun keysym-character (keysym)
+  (cond ((or (<= #x20 keysym #x7e) (<= #xa0 keysym #xff))
+	 (code-char keysym))
+	((<= #x01000100 keysym #x0110ffff)
+	 (let ((code (- keysym #x01000000)))
+	   (if (<= #xd800 code #xdfff) nil (code-char code))))
+	(t
+	 (loop for (first last code) in *legacy-ranges*
+	       when (<= first keysym last)
+		 return (code-char (+ code (- keysym first)))
+	       finally (return (values (gethash keysym *legacy-characters*)))))))
+
 (defun decode-keysym (keysym)
   (multiple-value-bind (key found-p) (gethash keysym *special-keysyms*)
-    (if found-p key (code-char keysym))))
+    (if found-p key (keysym-character keysym))))
 
 (defun keycode-is-modifier-p (port keycode)
   (some (lambda (modifiers)
@@ -375,7 +427,8 @@
       (cond ((keypad-navigation-keysym-p first)
 	     (keystroke (if (logtest (num-lock port) modifiers) second first)
 			modifiers))
-	    ((or (= first second) (= second #xfe20)
+	    ;; The keysym 0 means that Shift does not select another one.
+	    ((or (= first second) (= second #xfe20) (zerop second)
 		 (first-keysym-only-p first))
 	     (keystroke first modifiers))
 	    ((caps-lock-applies-p port first modifiers)

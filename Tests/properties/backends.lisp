@@ -175,3 +175,20 @@
            (holds (= 1 (clipboard-reads port)))
            (holds (equal (or (expected-clipboard-text object) "") (clim3-gadgets:value field))))
       (clim3:disconnect field port))))
+
+(defproperty backends.clx-character-keysyms
+    ((key (gen-member '(#xe9 #xe9) '(#x20ac #x20ac) '(#x010003bb #x3bb)
+                      '(#x0101f600 #x1f600) '(#x0110ffff #x10ffff)
+                      '(#x1b1 #x105) '(#x6c1 #x430) '(#x6ff #x42a) '(#x7f2 #x3c3)
+                      '(#x4b1 #x30a2) '(#x5c7 #x627) '(#xce0 #x5d0) '(#xdf9 #xe59)
+                      '(#x13bd #x153)
+                      '(#x0100d800 nil) '(#x01110000 nil) '(#x1008ff13 nil)
+                      '(#xfe51 nil) '(#x1a4 nil) '(#x80 nil) '(#x20 #x20) '(0 nil)))
+     (single-p (gen-boolean))
+     (state (gen-integer-in 0 #xff)))
+    (:suite :clim3.properties.backends)
+  (destructuring-bind (keysym code) key
+    (holds (equal (clim3-clx-framebuffer::decode-keysyms
+                   (make-instance 'clim3-clx-framebuffer::clx-framebuffer-port)
+                   (vector keysym (if single-p 0 keysym)) state)
+                  (and code (cons (code-char code) (clx-state-names state)))))))
