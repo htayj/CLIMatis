@@ -1,0 +1,297 @@
+(cl:in-package #:clim3-properties)
+
+;;; Dialogs. The model is a table from the ids of the fields to their contents: only what
+;;; the user does to the field with the focus changes it, and the rest follows from it.
+
+(defvar *body-count* 0)
+
+(defun current-dialog ()
+  clim3-application::*dialog*)
+
+(defun dialog-entries (&optional (dialog (current-dialog)))
+  (clim3-application::shown-entries dialog))
+
+(defun entry-field (entry)
+  (clim3-application::control entry))
+
+(defun focused-dialog-entry ()
+  (find (clim3:focused-zone (edge-window)) (dialog-entries) :key #'entry-field))
+
+(defun entry-reading (entry)
+  (clim3-presentation::read-contents (clim3-application::entry-type entry)
+                                     (clim3-application::entry-elements entry)))
+
+(defun entry-blank-p (entry)
+  (clim3-presentation::blank-p (clim3-application::entry-elements entry)))
+
+(defun expected-entry-objects (entry)
+  "A list of the object of ENTRY, or NIL if it has none."
+  (let ((reading (entry-reading entry)))
+    (cond ((and (entry-blank-p entry) (not (clim3-application::required-p entry))) '())
+          ((clim3-presentation::failure reading) '())
+          (t (list (clim3-presentation::object reading))))))
+
+(defun expected-values (dialog)
+  (loop for entry in (dialog-entries dialog)
+        for objects = (expected-entry-objects entry)
+        append (if objects (list (clim3-application::id entry) (first objects)) '())))
+
+(defun entry-unfinished-p (entry)
+  (and (null (expected-entry-objects entry))
+       (or (clim3-application::required-p entry) (not (entry-blank-p entry)))))
+
+;;; The number of fields, and the type of one of them, depend on the first field.
+(defun dialog-body (dependent-p)
+  (incf *body-count*)
+  (let ((count (if dependent-p (clim3:field-value 'count 0) 0)))
+    (list (clim3:field 'count '(integer :low 0 :high 9) :prompt "Count" :default 1)
+          (loop for index below (min count 3)
+                collect (clim3:field (list 'person index) 'typed-name
+                                     :prompt (format nil "Person ~D" index)))
+          (clim3:field 'limit (if (> count 1) 'typed-name 'integer) :prompt "Limit")
+          (clim3:field 'note 'typed-name :required nil))))
+
+(defun refuse-two ()
+  (if (eql 2 (clim3:field-value 'count))
+      '(("There can not be two." count))
+      '()))
+
+(defun dialog-step-p (step)
+  (and (consp step)
+       (member (first step) '(:type :key :supply :finish :set :focus))
+       t))
+
+(define-generator gen-dialog-step () #'dialog-step-p
+  (frequency (10 (tuple :type (gen-integer-in 0 (1- (length *typed-pieces*)))))
+             (8 (tuple :key (gen-member '(#\Tab) '(#\Tab :shift) '(#\Return) '(#\Backspace)
+                                        '(:left) '(#\z :control))))
+             (4 (tuple :supply (gen-integer-in 0 (1- (length *supplied-objects*)))))
+             (4 (tuple :set (gen-integer-in 0 9)))
+             (3 (tuple :focus (gen-natural)))
+             (1 (tuple :finish))))
+
+(defun perform-dialog-step (step)
+  (destructuring-bind (kind &optional argument) step
+    (ecase kind
+      (:type (clim3-framebuffer:handle-text-input
+              (edge-entry) (elt *typed-pieces* argument)))
+      (:key (apply #'press-key argument))
+      (:supply (supply-for-typing (elt *supplied-objects* argument)))
+      (:set (setf (clim3:field-value 'count) argument))
+      (:focus (let ((entries (dialog-entries)))
+                (clim3:focus (entry-field (elt entries (mod argument (length entries)))))))
+      (:finish (holds (null (clim3:finish-dialog)))))))
+
+(defun dialog-texts (dialog)
+  "A list with the id, the contents, and the zone of each field that there has ever been."
+  (loop for entry being the hash-values of (clim3-application::entries dialog)
+        collect (list (clim3-application::id entry)
+                      (clim3-application::entry-elements entry)
+                      (entry-field entry))))
+
+(defun check-dialog-state ()
+  (let ((focused (focused-dialog-entry))
+        (request (clim3-ext:current-request)))
+    (holds (typep request 'clim3-application::dialog-request))
+    (holds (eq (clim3-application::field request) (and focused (entry-field focused))))
+    (dolist (entry (dialog-entries))
+      (let* ((field (entry-field entry))
+             (elements (clim3-gadgets:text-elements field))
+             (failure (clim3-presentation::failure (entry-reading entry))))
+        (holds (equalp (coerce elements 'list)
+                       (coerce (clim3-application::entry-elements entry) 'list)))
+        (holds (equal (expected-entry-objects entry)
+                      (clim3-application::entry-objects entry)))
+        ;; What is wrong is marked everywhere, except what is only missing.
+        (unless (eq entry focused)
+          (holds (eq (not (null (clim3-gadgets:wrong-range field)))
+                     (and failure
+                          (or (not (entry-blank-p entry))
+                              (and (clim3-application::required-p entry)
+                                   (clim3-application::finish-requested-p
+                                    (current-dialog))))))
+                 "~S is marked wrongly." (clim3-application::id entry)))))))
+
+(defproperty dialogs.only-the-contents-matter
+    ((dependent-p (gen-boolean)) (check-p (gen-boolean))
+     (steps (list (gen-dialog-step) :max-length 16)))
+    (:suite :clim3.properties.dialogs :cost :stateful)
+  (with-edges ()
+    (clim3:focus (content-field))
+    (let* ((*body-count* 0)
+           (dialog nil)
+           (result
+             (run-script
+              (append
+               (loop for step in steps
+                     collect
+                     (let ((step step))
+                       (lambda ()
+                         (setf dialog (current-dialog))
+                         (let ((before (dialog-texts dialog))
+                               (count (clim3:field-value 'count))
+                               (focused-before (focused-dialog-entry))
+                               (evaluations *body-count*))
+                           (classify (list (first step) dependent-p))
+                           (perform-dialog-step step)
+                           (settle)
+                           (check-dialog-state)
+                           (cond ((not dependent-p)
+                                  ;; Except for the one that (SETF FIELD-VALUE) causes.
+                                  (unless (eq (first step) :set)
+                                    (holds (= evaluations *body-count*))))
+                                 ((eql count (clim3:field-value 'count))
+                                  (unless (eq (first step) :set)
+                                    (holds (= evaluations *body-count*) "After ~S." step)))
+                                 (t
+                                  (holds (= (1+ evaluations) *body-count*) "After ~S." step)))
+                           (loop for (id elements field) in before
+                                 for entry = (clim3-application::find-dialog-entry dialog id)
+                                 do (when (and field (entry-field entry))
+                                      (holds (eq field (entry-field entry))))
+                                    (unless (or (eq entry focused-before)
+                                                (and (eq (first step) :set) (eq id 'count)))
+                                      (holds (equalp elements
+                                                     (clim3-application::entry-elements
+                                                      entry))
+                                             "~S has changed after ~S." id step)))))))
+               (list (lambda ()
+                       (setf dialog (current-dialog))
+                       (clim3:finish-dialog)
+                       (holds (or (some #'entry-unfinished-p (dialog-entries))
+                                  (and check-p (refuse-two)))))))
+              (lambda ()
+                (clim3:accept-values (lambda () (dialog-body dependent-p))
+                                     :check (if check-p #'refuse-two nil))))))
+      (classify (if (consp result) :finished :not-finished))
+      (when (consp result)
+        (holds (eq t (second result)))
+        (holds (equal (first result) (expected-values dialog)))
+        (holds (notany #'entry-unfinished-p (dialog-entries dialog)))
+        (when check-p
+          (holds (not (eql 2 (getf (first result) 'count))))))
+      (settle)
+      (holds (null clim3-ext:*input-context*))
+      (holds (null (clim3-ext:layers (edge-window))))
+      (holds (null (current-dialog)))
+      (holds (eq (content-field) (clim3:focused-zone (edge-window)))))))
+
+;;; Return, in a field with a value, goes to the next one without a value, around the end.
+(defproperty dialogs.return-goes-to-what-is-missing
+    ((missing (list (gen-boolean) :min-length 1 :max-length 6)) (start (gen-natural)))
+    (:suite :clim3.properties.dialogs)
+  (with-edges ()
+    (let* ((count (length missing))
+           (start (mod start count))
+           (expected (if (elt missing start)
+                         start
+                         (loop for distance from 1 below count
+                               for index = (mod (+ start distance) count)
+                                 thereis (and (elt missing index) index))))
+           (result (run-script
+                    (list (lambda ()
+                            (press-key #\Return)
+                            (settle)
+                            (holds expected)
+                            (holds (eql expected (clim3-application::id
+                                                  (focused-dialog-entry))))))
+                    (lambda ()
+                      (clim3:accepting-values (:initial-focus start)
+                        (loop for missing-p in missing
+                              for index from 0
+                              collect (if missing-p
+                                          (clim3:field index 'integer)
+                                          (clim3:field index 'integer :default index))))))))
+      (classify (cond ((null expected) :finished) ((= expected start) :stays) (t :moves)))
+      (holds (eq (null expected) (consp result))))))
+
+;;; However it is left, nothing remains, and only Done gives values.
+(defproperty dialogs.nothing-is-left-behind
+    ((ending (gen-member :escape :cancel :finish :throw :close :error)) (nested-p (gen-boolean)))
+    (:suite :clim3.properties.dialogs)
+  (with-edges (:window-count 2)
+    (let ((window (edge-window))
+          (field (content-field)))
+      (clim3:focus field)
+      (flet ((ask ()
+               (clim3:accepting-values (:window window)
+                 (clim3:field 'number 'integer :default 5)))
+             (leave ()
+               (ecase ending
+                 (:escape (press-key #\Esc))
+                 (:cancel (clim3:cancel-dialog))
+                 (:finish (press-key #\Return))
+                 (:throw (throw 'end-of-script :left))
+                 (:close (clim3-application::forget-window clim3:*application* window)
+                  (clim3:disconnect window clim3:*port*)
+                  ;; The dialog hears of it by an event.
+                  (settle))
+                 (:error (error "This is a test.")))))
+        (let* ((outer-goes-on-p nil)
+               (result
+                 (run-script
+                  (append (if nested-p (list #'ask) '())
+                          (list #'leave)
+                          ;; The outer dialog goes on after the inner one.
+                          (if (and nested-p (member ending '(:escape :cancel :finish)))
+                              (list (lambda ()
+                                      (setf outer-goes-on-p t)
+                                      (check-dialog-state)
+                                      (press-key #\Return)))
+                              '()))
+                  (lambda ()
+                    (handler-case (ask)
+                      (simple-error () :failed))))))
+          (cond ((member ending '(:throw))
+                 (holds (eq result :left)))
+                ((eq ending :error)
+                 (holds (equal result '(:failed))))
+                (nested-p
+                 (holds (eq outer-goes-on-p (not (eq ending :close))))
+                 (when outer-goes-on-p
+                   (holds (equal result '((number 5) t)))))
+                (t
+                 (holds (equal result (if (eq ending :finish) '((number 5) t) '(nil nil))))))))
+      (settle)
+      (holds (null (current-dialog)))
+      (holds (null clim3-ext:*input-context*))
+      (holds (null (clim3-ext:layers window)))
+      (unless (eq ending :close)
+        (holds (eq field (clim3:focused-zone window)))))))
+
+;;; The body reads a value before the form of its field, in the first evaluation.
+(5am:test (dialogs.a-value-is-read-before-its-field :suite :clim3.properties.dialogs)
+  (with-edges ()
+    (let ((*body-count* 0))
+      (run-script
+       (list (lambda ()
+               (5am:is (= 2 *body-count*))
+               (5am:is (equal '((extra 0) (extra 1) (extra 2) count)
+                              (mapcar #'clim3-application::id (dialog-entries))))))
+       (lambda ()
+         (clim3:accepting-values ()
+           (incf *body-count*)
+           (append (loop for index below (clim3:field-value 'count 0)
+                         collect (clim3:field (list 'extra index) 'integer))
+                   (list (clim3:field 'count 'integer :default 3)))))))))
+
+(5am:test (dialogs.misuse-is-an-error :suite :clim3.properties.dialogs)
+  (5am:signals clim3:no-dialog (clim3:field 'a 'integer))
+  (5am:signals clim3:no-dialog (clim3:field-value 'a))
+  (5am:signals clim3:no-dialog (clim3:finish-dialog))
+  (with-edges ()
+    (5am:signals clim3:duplicate-field
+      (clim3:accepting-values ()
+        (list (clim3:field 'a 'integer) (clim3:field 'a 'integer))))
+    (5am:signals clim3:dialog-effect-in-body
+      (clim3:accepting-values ()
+        (setf (clim3:field-value 'a) 5)))
+    (5am:signals clim3:dialog-effect-in-body
+      (clim3:accepting-values ()
+        (clim3:accept 'integer)))
+    (let ((count 0))
+      (5am:signals clim3:dialog-does-not-settle
+        (clim3:accepting-values ()
+          (clim3:field-value (list 'a (1+ count)))
+          (clim3:field (list 'a (incf count)) 'integer :default 1))))
+    (5am:is (null (clim3-ext:layers (edge-window))))))

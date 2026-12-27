@@ -7,7 +7,8 @@
 ;;; An input context is a request for an object of some type.  Requests
 ;;; are nested: while the command loop waits for an argument, it still
 ;;; waits for an action.  An object that answers an outer request makes
-;;; the inner ones go away.
+;;; the inner ones go away.  The requests for the parts of an outer answer
+;;; are not there meanwhile, because the user does not see that answer.
 
 (defclass clim3:input-context ()
   ((%type :initarg :type :reader clim3:input-context-type)
@@ -29,9 +30,12 @@
 ;;; The tag of the outermost request is :ACCEPT, so that throwing an
 ;;; object to that tag answers it.  SUPPLY is preferable, because it
 ;;; finds the request that the object is for.
+(defun requests-for-inner-one ()
+  (remove-if #'clim3-ext:part-request-p clim3-ext:*input-context*))
+
 (defun clim3-ext:call-with-input-context
     (thunk type &key prompt default override (history t))
-  (let* ((outer (if override '() clim3-ext:*input-context*))
+  (let* ((outer (if override '() (requests-for-inner-one)))
 	 (tag (if (null outer) :accept (list 'request)))
 	 (context (make-instance 'clim3:input-context
 		    :type (clim3:ptype type) :prompt prompt

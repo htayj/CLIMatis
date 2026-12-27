@@ -17,4 +17,5 @@
    (:file "history")
    (:file "interactor")
    (:file "typein")
+   (:file "dialog")
    (:file "changes")))

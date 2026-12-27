@@ -85,7 +85,9 @@
     text-objects
     typed-input
     input-history
+    typed-fields
     typein
+    dialogs
     transcript
     buffers
     paragraph

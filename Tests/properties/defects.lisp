@@ -1449,6 +1449,21 @@
      :method (clim3:event-repeat-p (clim3:key-event)))
   (constantly nil))
 
+(define-planted-defect gadgets.the-focus-looks-like-a-frame
+    (:suite :clim3.properties.gadgets
+     :method (clim3-ext:paint (clim3-gadgets::focus-mark)))
+  (lambda (mark)
+    (when (clim3-gadgets::marked-p (clim3-gadgets:gadget mark))
+      (clim3-gadgets::paint-band 1 (clim3-gadgets:outline-color clim3-gadgets:*theme*)
+                                 (clim3:width mark) (clim3:height mark)))))
+
+(define-planted-defect gadgets.a-mistake-hides-the-focus
+    (:suite :clim3.properties.gadgets :function clim3-gadgets::frame-of-text)
+  (lambda (control)
+    (if (null (clim3-gadgets::wrong-marks control))
+        (call-original control)
+        (list (list 2 (clim3-gadgets:error-color clim3-gadgets:*theme*))))))
+
 (define-planted-defect edit.every-character-is-a-step
     (:suite :clim3.properties.edit :function clim3-edit::continues-p)
   (constantly nil))
@@ -1946,6 +1961,61 @@
     (:suite :clim3.properties.typed-input
      :function clim3-application::request-without-default)
   #'clim3-application::request)
+
+(define-planted-defect typed-fields.the-text-is-enough
+    (:suite :clim3.properties.typed-fields :function clim3-application::text-for-object)
+  (lambda (object type)
+    (clim3:present-to-string object type)))
+
+(define-planted-defect typed-fields.wrong-texts-are-reported
+    (:suite :clim3.properties.typed-fields :function clim3-application::objects-of)
+  (lambda (reading)
+    (list (clim3-presentation::object reading))))
+
+(define-planted-defect typed-fields.an-update-puts-the-object-again
+    (:suite :clim3.properties.typed-fields :function clim3-application::told-objects)
+  (constantly '(:nothing)))
+
+(define-planted-defect dialogs.texts-are-in-the-zones
+    (:suite :clim3.properties.dialogs :function clim3-application::find-controls)
+  (lambda (dialog)
+    (call-original dialog)
+    (loop for entry being the hash-values of (clim3-application::entries dialog)
+          do (when (null (clim3-application::control entry))
+               (clim3-application::put-text-into-entry entry "")))))
+
+(define-planted-defect dialogs.every-event-evaluates-the-body
+    (:suite :clim3.properties.dialogs :function clim3-application::take-contents)
+  (lambda (&rest arguments)
+    (apply #'call-original arguments)
+    t))
+
+(define-planted-defect dialogs.the-body-is-evaluated-once
+    (:suite :clim3.properties.dialogs :function clim3-application::outdated-p)
+  (constantly nil))
+
+(define-planted-defect dialogs.an-object-ends-the-dialog
+    (:suite :clim3.properties.dialogs
+     :method (clim3-presentation::supply-to (clim3-application::dialog-request t t t)))
+  (lambda (context object label gesture)
+    (declare (ignore label gesture))
+    (throw (clim3-application::tag (clim3-application::dialog context))
+      (list (list 'count object)))))
+
+(define-planted-defect dialogs.the-request-stays-with-the-first-field
+    (:suite :clim3.properties.dialogs :function clim3-application::set-dialog-requests)
+  (lambda (dialog field part-requests)
+    (unless (and field (typep (clim3-ext:current-request) 'clim3-application::dialog-request)
+                 (clim3-application::field (clim3-ext:current-request)))
+      (call-original dialog field part-requests))))
+
+(define-planted-defect dialogs.done-does-not-look-for-missing-values
+    (:suite :clim3.properties.dialogs :function clim3-application::unfinished-p)
+  (constantly nil))
+
+(define-planted-defect dialogs.complaints-are-ignored
+    (:suite :clim3.properties.dialogs :function clim3-application::find-complaints)
+  (constantly '()))
 
 (define-planted-defect outlines.curves-are-lines
     (:suite :clim3.properties.outlines :function clim3-outline::curve-to)
@@ -2898,9 +2968,22 @@
     (call-original glyf offsets (rest indices))))
 
 (define-planted-defect typed-input.a-removed-pane-counts
-    (:suite :clim3.properties.typed-input :function clim3-application::usable-pane-p)
-  (lambda (pane)
-    (eq (clim3-ext:client pane) clim3:*port*)))
+    (:suite :clim3.properties.typed-input :function clim3-application::in-window-of-p)
+  (constantly t))
+
+(define-planted-defect typed-input.outer-parts-are-offered
+    (:suite :clim3.properties.typed-input
+     :function clim3-presentation::requests-for-inner-one)
+  (lambda ()
+    clim3-ext:*input-context*))
+
+(define-planted-defect typed-input.what-is-excluded-is-offered
+    (:suite :clim3.properties.typed-input :function clim3-presentation::rejects-names-p)
+  (constantly nil))
+
+(define-planted-defect typed-input.completing-can-go-on-for-ever
+    (:suite :clim3.properties.typed-input :function clim3-application::further-on-p)
+  (constantly t))
 
 (define-planted-defect typein.the-question-covers-the-contents
     (:suite :clim3.properties.typein
@@ -2922,7 +3005,8 @@
 
 (define-planted-defect typein.a-modal-zone-is-not-noticed
     (:suite :clim3.properties.typein :function clim3-gadgets::edge-layer)
-  (lambda (window)
+  (lambda (window layer)
+    (declare (ignore layer))
     (or (clim3-gadgets::find-overlay window)
         (clim3-ext:add-overlay window (make-instance 'clim3-gadgets::overlay)))))
 
@@ -2935,9 +3019,76 @@
   (constantly nil))
 
 (define-planted-defect typein.a-closed-window-keeps-the-question
-    (:suite :clim3.properties.typein
-     :method (clim3-gadgets:note-window-closed (clim3-application::typein t)))
+    (:suite :clim3.properties.typein :function clim3-application::connected-window-p)
+  (lambda (zone)
+    (typep zone 'clim3:window)))
+
+(define-planted-defect typein.an-outer-field-is-not-read-again
+    (:suite :clim3.properties.typein :function clim3-application::up-to-date-p)
+  (constantly t))
+
+(define-planted-defect typein.a-closed-window-keeps-the-field
+    (:suite :clim3.properties.typein :function clim3-application::place-lost-questions)
   (constantly nil))
+
+(define-planted-defect typein.a-covered-field-keeps-the-focus
+    (:suite :clim3.properties.typein :function clim3-application::uncover-focus)
+  (constantly nil))
+
+(define-planted-defect typein.a-hidden-request-is-answered
+    (:suite :clim3.properties.typein :function clim3-application::asked-for-p)
+  (constantly t))
+
+(define-planted-defect typein.requests-are-compared-by-their-tag
+    (:suite :clim3.properties.typein :function clim3-application::request-of-p)
+  (lambda (session context)
+    (and context
+         (eq (clim3-presentation::tag context)
+             (clim3-presentation::tag (clim3-application::request session))))))
+
+(define-planted-defect typein.the-text-of-a-held-key-hides-the-output
+    (:suite :clim3.properties.typein :function clim3-framebuffer::text-of-keystroke-p)
+  (constantly nil))
+
+(define-planted-defect typein.any-text-is-from-the-held-key
+    (:suite :clim3.properties.typein :function clim3-framebuffer::text-of-keystroke-p)
+  (lambda (text keystroke)
+    (declare (ignore text))
+    (not (null keystroke))))
+
+(define-planted-defect typein.the-focus-is-not-passed-on
+    (:suite :clim3.properties.typein :function clim3-application::focus-field)
+  #'clim3:focus)
+
+(define-planted-defect typein.a-covered-field-accepts-the-focus
+    (:suite :clim3.properties.typein :function clim3-application::covering-typein)
+  (constantly nil))
+
+(define-planted-defect typein.the-latest-strip-is-on-top
+    (:suite :clim3.properties.typein :function clim3-application::arrange-typeins)
+  (constantly nil))
+
+(define-planted-defect typein.a-modal-zone-takes-the-question
+    (:suite :clim3.properties.typein :function clim3-application::layer)
+  (lambda (session)
+    (declare (ignore session))
+    (clim3-application::input-layer)))
+
+(define-planted-defect typein.the-focus-of-the-new-window-is-forgotten
+    (:suite :clim3.properties.typein :function clim3-application::take-focus)
+  (lambda (session outer focused)
+    (declare (ignore focused))
+    (call-original session outer nil)))
+
+(define-planted-defect typein.all-output-goes-with-the-answer
+    (:suite :clim3.properties.typein :function clim3-application::due-p)
+  (constantly t))
+
+(define-planted-defect typein.older-output-goes-when-the-body-is-left
+    (:suite :clim3.properties.typein :function clim3-application::own-typeouts)
+  (lambda (sink)
+    (let ((typeout (clim3-application::typeout sink)))
+      (if typeout (list typeout) '()))))
 
 (define-planted-defect typein.typing-hides-the-output
     (:suite :clim3.properties.typein :function clim3-application::input-expected-p)
@@ -3104,11 +3255,11 @@
 (define-planted-defect modal.a-pane-that-is-told-outside-of-a-window-is-content
     (:suite :clim3.properties.modal
      :method ((setf clim3-ext:client) :after
-              (clim3:port clim3:pointer-documentation-pane)))
+              (clim3:port clim3-application::listed-pane)))
   (lambda (new-client pane)
-    (unless (eq (clim3-application::listing-port pane) new-client)
-      (clim3-application::list-pane pane new-client))
-    (clim3-application::show-current-documentation pane)))
+    (when (and (clim3-application::in-window-of-p pane new-client)
+               (not (eq (clim3-application::listing-port pane) new-client)))
+      (clim3-application::list-pane pane new-client))))
 
 (define-planted-defect modal.a-drag-goes-on-without-the-pointer
     (:suite :clim3.properties.modal :function clim3-presentation::pointer-kept-p)
