@@ -412,7 +412,7 @@
 	     (command-button "Book leave" 'book-leave)
 	     (command-button "Set limit" 'set-limit)
 	     (command-button "Remove entry" 'remove-entry)
-	     (label "Type any of 1000 people, or a Lisp form.  F4 opens a calendar."))
+	     (label "Any of 1000 people, or a Lisp form.  F4: calendar.  Alt+Return: dialog."))
     (clim3:vbrick 12)
     (clim3:sponge
      (clim3:hbox*

@@ -5475,3 +5475,41 @@
 
 (define-regression forms.the-parameters-are-shown-while-a-form-is-typed.closed
   forms.the-parameters-are-shown-while-a-form-is-typed nil)
+
+(define-regression command-dialogs.the-dialog-gives-what-the-line-gives.follows
+  command-dialogs.the-dialog-gives-what-the-line-gives 1 4 () nil -1)
+
+(define-regression command-dialogs.the-dialog-gives-what-the-line-gives.entire
+  command-dialogs.the-dialog-gives-what-the-line-gives 1 -1 ("8" "9" "no") t 2)
+
+(define-regression command-dialogs.the-dialog-gives-what-the-line-gives.gap
+  command-dialogs.the-dialog-gives-what-the-line-gives 2 3 ("8") t -1)
+
+(define-regression command-dialogs.giving-up-leaves-the-line.wrong
+  command-dialogs.giving-up-leaves-the-line 2)
+
+(define-regression command-dialogs.giving-up-leaves-the-line.gadget
+  command-dialogs.giving-up-leaves-the-line 5)
+
+(define-regression command-dialogs.a-dialog-in-place-of-the-line.object
+  command-dialogs.a-dialog-in-place-of-the-line (3) nil)
+
+(define-regression command-dialogs.a-dialog-in-place-of-the-line.canceled
+  command-dialogs.a-dialog-in-place-of-the-line (clim3:? 5) t)
+
+(define-regression dialogs.a-neighbor-gets-the-focus.last
+  dialogs.a-neighbor-gets-the-focus 2 1 2 1)
+
+(define-regression dialogs.a-neighbor-gets-the-focus.next
+  dialogs.a-neighbor-gets-the-focus 3 0 1 0)
+
+(define-regression command-dialogs.no-gaps.pin-1 command-dialogs.no-gaps 5 2)
+
+(define-regression command-dialogs.the-default-that-is-shown.pin-1
+  command-dialogs.the-default-that-is-shown 1 2 3)
+
+(define-regression command-dialogs.an-unknown-default-is-asked-for.pin-1
+  command-dialogs.an-unknown-default-is-asked-for -1 t)
+
+(define-regression command-dialogs.giving-up-leaves-the-line.wrong-name
+  command-dialogs.giving-up-leaves-the-line 3)

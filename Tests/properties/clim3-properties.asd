@@ -84,6 +84,7 @@
    (:file "typein")
    (:file "pickers")
    (:file "keep-line")
+   (:file "command-dialogs")
    (:file "dialogs")
    (:file "keyboard")
    (:file "transcript")

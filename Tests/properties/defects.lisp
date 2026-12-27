@@ -2566,6 +2566,12 @@
     (:suite :clim3.properties.dialogs :function clim3-application::find-complaints)
   (constantly '()))
 
+(define-planted-defect dialogs.no-neighbor-gets-the-focus
+    (:suite :clim3.properties.dialogs :function clim3-application::focus-neighbor)
+  (lambda (dialog entry before)
+    (declare (ignore entry before))
+    (clim3-application::leave-fields dialog)))
+
 (define-planted-defect outlines.curves-are-lines
     (:suite :clim3.properties.outlines :function clim3-outline::curve-to)
   (lambda (sink x1 y1 x2 y2 x y)
@@ -5625,3 +5631,35 @@
 (define-planted-defect forms.the-parameters-are-not-shown
     (:suite :clim3.properties.forms :function clim3-application::operator-hint)
   (constantly nil))
+
+(define-planted-defect command-dialogs.a-default-is-for-ever
+    (:suite :clim3.properties.command-dialogs :function clim3-application::take-offer)
+  (lambda (entry offer)
+    (when (or (null (clim3-application::placeholder entry))
+              (null offer))
+      (call-original entry offer))))
+
+(define-planted-defect command-dialogs.a-wrong-text-is-lost
+    (:suite :clim3.properties.command-dialogs
+     :function clim3-application::argument-field-style)
+  (lambda (argument)
+    (clim3:field-style (clim3-ext:parameter-type (clim3-application::parameter argument)))))
+
+(define-planted-defect command-dialogs.a-gap-is-nil
+    (:suite :clim3.properties.command-dialogs
+     :function clim3-application::complain-about-gap)
+  (constantly '()))
+
+(define-planted-defect command-dialogs.giving-up-goes-on
+    (:suite :clim3.properties.command-dialogs :function clim3-command::arguments-missing-p)
+  (constantly nil))
+
+(define-planted-defect command-dialogs.a-default-is-computed-again
+    (:suite :clim3.properties.command-dialogs :function clim3-application::default-after)
+  (lambda (argument earlier)
+    (clim3-command::argument-default (clim3-application::parameter argument) earlier)))
+
+(define-planted-defect command-dialogs.an-unknown-default-is-nil
+    (:suite :clim3.properties.command-dialogs :function clim3-application::offered-argument)
+  (lambda (offer)
+    (if (consp offer) (first offer) nil)))
