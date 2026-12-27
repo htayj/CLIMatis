@@ -6,6 +6,6 @@
 (clim3-ext:declare-changes-noted
  '(column clim3:pointer-documentation-pane
    clim3:interactor-pane typein-pane clim3:typed-field interactor-field
-   clim3:field dialog-field
+   clim3:field dialog-field dialog-frame
    typein typeout)
  :any-function-p t)

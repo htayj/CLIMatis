@@ -3459,6 +3459,36 @@
 (define-regression dialogs.return-goes-to-what-is-missing.nothing
   dialogs.return-goes-to-what-is-missing (nil nil) 0)
 
+(define-regression dialogs.every-place-is-left-clean.left-alone
+  dialogs.every-place-is-left-clean :edge :escape nil)
+
+(define-regression dialogs.every-place-is-left-clean.window-closed
+  dialogs.every-place-is-left-clean :edge :lost nil)
+
+(define-regression dialogs.every-place-is-left-clean.nested-windows
+  dialogs.every-place-is-left-clean :window :lost t)
+
+(define-regression dialogs.every-place-is-left-clean.place-removed
+  dialogs.every-place-is-left-clean :place :lost nil)
+
+(define-regression dialogs.every-place-is-left-clean.nested-in-a-place
+  dialogs.every-place-is-left-clean :place :cancel t)
+
+(define-regression dialogs.every-place-is-left-clean.return-in-a-place
+  dialogs.every-place-is-left-clean :place :finish nil)
+
+(define-regression dialogs.every-place-is-left-clean.outer-request
+  dialogs.every-place-is-left-clean :edge :supply nil)
+
+(define-regression dialogs.every-place-is-left-clean.outer-request-from-a-window
+  dialogs.every-place-is-left-clean :window :supply t)
+
+(define-regression dialogs.an-edge-moves-with-its-texts.nothing-typed
+  dialogs.an-edge-moves-with-its-texts ())
+
+(define-regression dialogs.an-edge-moves-with-its-texts.something-typed
+  dialogs.an-edge-moves-with-its-texts (0 1))
+
 (define-regression dialogs.nothing-is-left-behind.nested
   dialogs.nothing-is-left-behind :finish t)
 
