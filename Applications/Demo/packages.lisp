@@ -119,6 +119,10 @@
   (:use #:common-lisp #:clim3-demo)
   (:export #:typeout))
 
+(defpackage #:clim3-demo-dialogs
+  (:use #:common-lisp #:clim3-demo)
+  (:export #:dialogs))
+
 (defpackage #:clim3-demo-menus
   (:use #:common-lisp #:clim3-demo)
   (:export #:menus))

@@ -37,7 +37,7 @@
 	    has read."))
 
 ;;; What the dialog knows about the field with some id.
-(defclass entry ()
+(defclass dialog-entry ()
   ((%id :initarg :id :reader id)
    (%entry-type :initarg :type :accessor entry-type)
    ;; What the body gave for the type.
@@ -246,7 +246,7 @@
       (make-gadget-control dialog entry)))
 
 (defun make-entry (id type designator style default)
-  (let ((entry (make-instance 'entry
+  (let ((entry (make-instance 'dialog-entry
 		 :id id :type type :designator designator :style style)))
     (unless (null default)
       (unless (clim3:ptypep (first default) type)
@@ -411,9 +411,23 @@
 		 (clim3-ext:map-over-children #'search-zone zone))))
     (search-zone (body-wrap dialog))))
 
+;;; Return the first zone in CONTROL, or CONTROL itself, that can have the
+;;; focus and that satisfies PREDICATE, or NIL.  The gadget of an application
+;;; can consist of several ones.
+(defun find-focusable (predicate control)
+  (labels ((search-zone (zone)
+	     (cond ((not (typep zone 'clim3:focusable))
+		    (clim3-ext:map-over-children #'search-zone zone))
+		   ((funcall predicate zone)
+		    (return-from find-focusable zone)))))
+    (search-zone control)
+    nil))
+
 (defun focused-control-p (control)
-  (and (typep control 'clim3-gadgets::focus-mixin)
-       (clim3-gadgets::focused-p control)))
+  (find-focusable (lambda (zone)
+		    (and (typep zone 'clim3-gadgets::focus-mixin)
+			 (clim3-gadgets::focused-p zone)))
+		  control))
 
 (defun focused-entry (dialog)
   (find-if (lambda (entry)
@@ -508,11 +522,10 @@
 	(show-status dialog (complaint-status dialog))
 	(show-contents (control entry) activated-p))))
 
-;;; Return true if the gadget of ENTRY has the focus after that.
+;;; Return true if the gadget of ENTRY, or one inside it, has the focus after
+;;; that.
 (defun focus-control (entry)
-  (let ((control (control entry)))
-    (and (typep control 'clim3:focusable)
-	 (clim3:focus control))))
+  (find-focusable #'clim3:focus (control entry)))
 
 ;;; The user has left the field of ENTRY, so a text that is incomplete is
 ;;; wrong.  One that is missing is only wrong when the user wants to finish.

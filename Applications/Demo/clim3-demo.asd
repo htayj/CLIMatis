@@ -27,6 +27,7 @@
    (:file "presentations")
    (:file "typed-input")
    (:file "typeout")
+   (:file "dialogs")
    (:file "menus")
    (:file "calculator")
    (:file "fifteen")

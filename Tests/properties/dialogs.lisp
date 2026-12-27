@@ -280,6 +280,74 @@
       (unless (eq ending :close)
         (holds (eq field (clim3:focused-zone window)))))))
 
+;;; The gadget of an application can consist of several ones, and then one of those has the
+;;; focus.
+
+(clim3:define-presentation-type toggle-pair () ())
+
+(defmethod clim3:ptypep (object (type toggle-pair))
+  (consp object))
+
+(defclass pair-gadget (clim3-gadgets:value-gadget clim3:wrap) ())
+
+(defmethod clim3-ext:own-children-p ((zone pair-gadget))
+  t)
+
+(defmethod clim3:field-style ((type toggle-pair))
+  :pair)
+
+(defmethod clim3-ext:make-field-control
+    ((style (eql :pair)) (type toggle-pair) &key value value-p on-change (enabled-p t))
+  (declare (ignore value-p))
+  (let* ((pair (make-instance 'pair-gadget :value value :on-change on-change
+                                           :enabled-p enabled-p))
+         (toggles '()))
+    (flet ((note-toggle (toggle new-value)
+             (declare (ignore toggle new-value))
+             (let ((value (mapcar #'clim3-gadgets:value toggles)))
+               (setf (clim3-gadgets:value pair) value)
+               (clim3-gadgets:value-changed pair value))))
+      (setf toggles (loop for index below 2
+                          collect (clim3-gadgets:toggle "" :value (elt (or value '(nil nil)) index)
+                                                           :on-change #'note-toggle)))
+      (setf (clim3:child pair) (clim3:hbox toggles))
+      pair)))
+
+(defproperty dialogs.a-gadget-with-several-parts
+    ((second-p (gen-boolean)) (updated-p (gen-boolean)))
+    (:suite :clim3.properties.dialogs)
+  (with-edges ()
+    (flet ((toggles ()
+             (zones-in 'clim3-gadgets:toggle
+                       (clim3-application::control
+                        (find 'pair (dialog-entries) :key #'clim3-application::id)))))
+      (let ((result
+              (run-script
+               (list (lambda ()
+                       ;; The pair has no value yet, so the return key goes there.
+                       (press-key #\Return)
+                       (settle)
+                       (holds (member (clim3:focused-zone (edge-window)) (toggles)))
+                       (clim3:focus (elt (toggles) (if second-p 1 0)))
+                       (when updated-p
+                         (setf (clim3:field-value 'number) 6)
+                         (settle))
+                       (holds (eq (elt (toggles) (if second-p 1 0))
+                                  (clim3:focused-zone (edge-window))))
+                       (press-key #\Space)
+                       (settle)
+                       (holds (eq (elt (toggles) (if second-p 1 0))
+                                  (clim3:focused-zone (edge-window))))
+                       (press-key #\Return)))
+               (lambda ()
+                 (clim3:accepting-values ()
+                   (clim3:field-value 'pair)
+                   (list (clim3:field 'number 'integer :default 5)
+                         (clim3:field 'pair 'toggle-pair)))))))
+        (holds (equal result (list (list 'number (if updated-p 6 5)
+                                         'pair (if second-p '(nil t) '(t nil)))
+                                   t)))))))
+
 ;;; An error in the code of the application ends the dialog, and all those around it.
 
 (defun fail-on-five (object)

@@ -2018,6 +2018,13 @@
     (declare (ignore entry))
     (clim3:ptype designator)))
 
+(define-planted-defect dialogs.only-the-gadget-itself-has-the-focus
+    (:suite :clim3.properties.dialogs :function clim3-application::find-focusable)
+  (lambda (predicate control)
+    (and (typep control 'clim3:focusable)
+         (funcall predicate control)
+         control)))
+
 (define-planted-defect dialogs.gadgets-are-only-shown
     (:suite :clim3.properties.dialogs :function clim3-application::note-object)
   (constantly nil))

@@ -3040,6 +3040,9 @@
 (define-regression dialogs.each-style-shows-the-value.from-a-gadget-to-a-text
   dialogs.each-style-shows-the-value 1 0 t ((:set 1) (:style 3) (:style 1)))
 
+(define-regression dialogs.a-gadget-with-several-parts.second-part
+  dialogs.a-gadget-with-several-parts t t)
+
 (define-regression dialogs.return-goes-to-what-is-missing.before-it
   dialogs.return-goes-to-what-is-missing (t nil t nil) 3)
 
