@@ -3428,3 +3428,19 @@
 (define-regression damage.mixins-that-paint-are-noticed.painted-instead
   damage.mixins-that-paint-are-noticed
   badge-instead-mixin clim3:opaque nil (0))
+
+(define-regression damage.rows-of-trees-that-split.thin-rows-share-a-pixel
+  damage.rows-of-trees-that-split
+  clim3:vtree (0 2) (((:insert nil 3 0 1)) ((:scroll nil -1)) ((:insert nil 11 0 2))) 1/3)
+
+(define-regression damage.rows-of-trees-that-split.a-leaf-paints-something
+  damage.rows-of-trees-that-split
+  tree-with-painted-leaves (0 1) (((:insert nil 0 0 3)) ((:delete nil 1) (:leaf nil 0 0))) 1)
+
+(define-regression damage.rows-of-trees-that-split.trees-change-their-order
+  damage.rows-of-trees-that-split
+  clim3:vtree (0 1) (((:depth nil 0))) 1)
+
+(define-regression damage.rows-of-trees-that-split.rows-are-only-changed
+  damage.rows-of-trees-that-split
+  clim3:htree (0 2) (((:depth nil 0))) 3/2)
