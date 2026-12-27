@@ -6,13 +6,34 @@
 	       describe-function describe-package set-package
 	       list-directory show-file help clim3:quit)))
 
-(defclass listener (clim3:standard-application)
+(clim3:define-application listener ()
   ((%package :initarg :package :accessor working-package)
-   (%package-button :initform (clim3:wrap) :reader package-button)
-   (%inspector :initform (clim3:wrap) :reader inspector))
-  (:default-initargs
-   :package (find-package '#:cl-user)
-   :command-table *command-table*))
+   (%package-button :initform (clim3:wrap) :reader package-button))
+  (:default-initargs :package (find-package '#:cl-user))
+  (:command-table *command-table*)
+  (:title "Common Lisp Listener")
+  (:size 1024 680)
+  (:panes
+   (controls (toolbar clim3:*application*))
+   (results (clim3:output-pane :lines 24 :limit nil))
+   (input (clim3:command-pane :prompt "Listener" :columns 64
+			      :transcript-lines 4 :grow-transcript-p t))
+   (inspection (clim3:wrap (clim3:paragraph "Click a value to inspect it here. Click a slot value to follow it."))))
+  (:layouts
+   (main
+    (clim3-gadgets:framed
+     (clim3:vbox*
+      (clim3:vsnug controls)
+      (clim3:vbrick 10)
+      (clim3:sponge
+       (clim3-gadgets:hsplit
+	(list (clim3-gadgets:vsplit (list results input) :default '(4 1))
+	      (clim3:border 8 (clim3-gadgets:labelled inspection "Inspector")))
+	:default '(2 1))))
+     :thickness 0 :padding 12 :background (clim3:make-color 1 1 1)))))
+
+(defun inspector (listener)
+  (clim3:find-pane 'inspection listener))
 
 (defun show-package (listener)
   (let ((name (package-name (working-package listener))))
@@ -46,6 +67,7 @@
     (clim3:abort)))
 
 (defun toolbar (listener)
+  (show-package listener)
   (clim3:hsponge
    (clim3:hbox* (package-button listener)
 		(clim3:hbrick 10)
@@ -54,28 +76,6 @@
 		(clim3-gadgets:button (clim3-gadgets:text "Help") 'help)
 		(clim3:hbrick 6)
 		(clim3-gadgets:button (clim3-gadgets:text "Quit") 'clim3:quit))))
-
-(defmethod clim3:make-application-window ((listener listener))
-  (show-package listener)
-  (setf (clim3:child (inspector listener))
-	(clim3:paragraph "Click a value to inspect it here. Click a slot value to follow it."))
-  (let ((line (clim3:interactor-pane :command-prompt "Listener" :focused-p t
-				     :columns 64 :transcript-lines 160
-				     :transcript-limit 10000)))
-    (clim3:window
-     (clim3:frame
-      0 1024 nil 0 680 nil
-      (clim3-gadgets:framed
-       (clim3:vbox*
-	(clim3:vsnug (toolbar listener))
-	(clim3:vbrick 10)
-	(clim3:sponge
-	 (clim3-gadgets:hsplit
-	  (list (clim3:hsponge line)
-		(clim3:border 8 (clim3-gadgets:labelled (inspector listener) "Inspector")))
-	  :default '(2 1))))
-       :thickness 0 :padding 12 :background (clim3:make-color 1 1 1)))
-     :title "Common Lisp Listener")))
 
 (defun listener (&key port new-process (package '#:cl-user))
   "Run a Listener in PACKAGE. Forms run in this Lisp image, without a sandbox."
