@@ -303,9 +303,7 @@
     (unless (null default)
       (unless (clim3:ptypep (first default) type)
 	(error "The default ~s of the field ~s is not ~a."
-	       (if (clim3-presentation:secret-type type (first default))
-		   "***"
-		   (first default))
+	       (value-for-error type (first default))
 	       id (clim3-presentation:type-description type)))
       (put-object-into-entry entry (first default)))
     (unless (null text)
@@ -431,7 +429,7 @@
 	 (field (control entry)))
     (unless (clim3:ptypep object type)
       (error "The object ~s is not ~a."
-	     object (clim3-presentation:type-description type)))
+	     (value-for-error type object) (clim3-presentation:type-description type)))
     (cond ((or (null field) (not (text-entry-p entry)))
 	   (put-object-into-entry entry object)
 	   (read-entry entry))
