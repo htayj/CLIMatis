@@ -139,12 +139,17 @@
 
 ;;; Return the zones in the window of ENTRY that are to have a label, topmost
 ;;; one first, each one in a list with the zone that takes the press for it,
-;;; or NIL.
+;;; or NIL.  The second value is a list of the texts in view.
+;;;
+;;; A zone does not have one if a press on it does nothing, or only the same as
+;;; one on a zone inside it.  Around zones that have a label, the focus alone is
+;;; not enough, either.
 (defun zones-to-hint (entry everything-p)
   (multiple-value-bind (layer blocked-p) (input-layer entry)
     (let ((event (click-event))
 	  (gestures (clim3-ext:key-gestures))
-	  (found '()))
+	  (found '())
+	  (texts '()))
       (labels ((note (zone whole)
 		 (destructuring-bind (hpos vpos . rest)
 		     (visible-area entry zone)
@@ -155,24 +160,40 @@
 			  (eq (clim3-ext:key-target-p zone gestures) t))
 		      (clickable-p zone event)
 		      (find-click-place entry zone event)))
+	       (worth-a-label-p (effect effects)
+		 (not (or (null effect)
+			  (and (eq effect :focus) (not (null effects)))
+			  (member effect effects
+				  :test #'clim3-ext:same-effect-p))))
+	       ;; Return the effects of what has a label in ZONE.
 	       (traverse (zone)
-		 (when (wanted-p zone)
-		   (note zone nil))
-		 (when everything-p
-		   (dolist (part (clim3-ext:press-parts zone))
-		     (when (find-click-place entry part event zone)
-		       (note part zone))))
-		 (mapc #'traverse (children-in-view entry zone nil))))
+		 (when (typep zone '(or clim3-text:text clim3-text::row))
+		   (push zone texts))
+		 (let ((effects (mapcan #'traverse
+					(children-in-view entry zone nil))))
+		   (when everything-p
+		     (dolist (part (clim3-ext:press-parts zone))
+		       (when (find-click-place entry part event zone)
+			 (note part zone)
+			 (push part effects))))
+		   (when (wanted-p zone)
+		     (let ((effect (clim3-ext:press-effect zone event)))
+		       (when (worth-a-label-p effect effects)
+			 (note zone nil)
+			 (push effect effects))))
+		   effects)))
 	(unless (or blocked-p
 		    (null event)
 		    (not (typep (zone entry) 'clim3:window)))
 	  (traverse (or layer (zone entry)))))
-      (mapcar #'cddr
-	      (stable-sort (nreverse found)
-			   (lambda (place1 place2)
-			     (or (< (first place1) (first place2))
-				 (and (= (first place1) (first place2))
-				      (< (second place1) (second place2))))))))))
+      (values
+       (mapcar #'cddr
+	       (stable-sort (nreverse found)
+			    (lambda (place1 place2)
+			      (or (< (first place1) (first place2))
+				  (and (= (first place1) (first place2))
+				       (< (second place1) (second place2)))))))
+       texts))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -184,7 +205,10 @@
   ((%entry :initarg :entry :reader entry)
    ;; All hints in the window.  The children are the signs of those that
    ;; start with what has been typed.
-   (%hints :initarg :hints :reader hints)))
+   (%hints :initarg :hints :reader hints)
+   ;; What the user could read when the hints were shown: the texts, and the
+   ;; zones with a label that do not contain any.
+   (%things :initarg :things :reader things)))
 
 (defun hint-alive-p (hint)
   (let ((zone (hint-zone hint)))
@@ -229,35 +253,121 @@
 		     (return area))))
 	    finally (return (area hpos vpos))))))
 
+(defun unit-area (area scale)
+  (destructuring-bind (hmin vmin hmax vmax) area
+    (list (floor hmin scale) (floor vmin scale)
+	  (ceiling hmax scale) (ceiling vmax scale))))
+
+;;; Return the part of ZONE that there is something to read in.  A text starts
+;;; at the left edge, and can be shorter than its zone.
+(defun readable-area (entry zone)
+  (let ((area (visible-area entry zone)))
+    (if (and (typep zone 'clim3-text:text) (not (empty-area-p area)))
+	(area-intersection
+	 area
+	 (let ((width (ceiling (* (clim3-sprawl:size (clim3:hsprawl zone))
+				  (window-scale entry)))))
+	   (destructuring-bind (hmin vmin hmax vmax) area
+	     (declare (ignore hmax))
+	     (list hmin vmin (+ hmin width) vmax))))
+	area)))
+
+;;; Return what a label should not cover: a list of pairs of a zone and its
+;;; area.
+(defun things-to-read (layer)
+  (let ((entry (entry layer)))
+    (loop for zone in (things layer)
+	  for area = (if (attached-p entry zone)
+			 (readable-area entry zone)
+			 '(0 0 0 0))
+	  unless (empty-area-p area)
+	    collect (cons zone (unit-area area (window-scale entry))))))
+
+;;; Return the vertical position for a sign in the first line of a zone.
+(defun row-place (vmin vmax height)
+  (+ vmin (min 4 (floor (- vmax vmin height) 2))))
+
+;;; Return the area to the left of ZONE for a sign of the size WIDTH, HEIGHT, or
+;;; NIL if there is no room.  AREA is the one of ZONE.  If something else is too
+;;; close, the sign can cover the edge of ZONE with up to half of its width.
+(defun area-beside (layer zone area width height taken things)
+  (destructuring-bind (hmin vmin hmax vmax) area
+    (declare (ignore hmax))
+    (let* ((top (max 0 (row-place vmin vmax height)))
+	   (bottom (+ top height))
+	   (near (list (- hmin width) top (+ hmin width) bottom))
+	   (others (append (loop for other in taken
+				 when (areas-meet-p near other)
+				   collect other)
+			   (loop for (thing . its-area) in things
+				 when (and (areas-meet-p near its-area)
+					   (not (inside-p zone thing))
+					   (not (inside-p thing zone)))
+				   collect its-area)))
+	   (gap (list (- hmin width) top hmin bottom))
+	   (left (loop for other in others
+		       when (areas-meet-p gap other)
+			 maximize (third other) into right
+		       finally (return (max 0 (- hmin width) (or right 0)))))
+	   (place (list left top (+ left width) bottom)))
+      (and (<= (- (+ left width) hmin) (floor width 2))
+	   (<= bottom (clim3:height layer))
+	   (notany (lambda (other) (areas-meet-p place other)) others)
+	   place))))
+
+;;; A sign is to the left of its zone, because the first letters of a text say
+;;; the most.  If there is no room, its center is at the upper left corner.  In a
+;;; column of low zones, that would be between two of them, so there it is in
+;;; the row of its zone.
+(defun sign-area (layer zone area width height taken things)
+  (destructuring-bind (hmin vmin hmax vmax) area
+    (declare (ignore hmax))
+    (or (area-beside layer zone area width height taken things)
+	(free-area layer
+		   (- hmin (floor width 2))
+		   (if (< (- vmax vmin) (* 2 height))
+		       (row-place vmin vmax height)
+		       (- vmin (floor height 2)))
+		   width height taken))))
+
 ;;; The signs that are not shown keep their places, so that the others do not
 ;;; move while the user types.
 (defmethod clim3-ext:impose-child-layouts ((layer hint-layer))
   (let ((taken '())
-	(scale (window-scale (entry layer))))
+	(things (things-to-read layer))
+	(entry (entry layer)))
     (dolist (hint (hints layer))
-      (let ((sign (hint-sign hint))
-	    (area (if (hint-alive-p hint)
-		      (visible-area (entry layer) (hint-zone hint))
-		      '(0 0 0 0))))
-	(when (eq (clim3-ext:parent sign) layer)
-	  (clim3-ext:ensure-hsprawl-valid sign)
-	  (clim3-ext:ensure-vsprawl-valid sign))
-	(cond ((not (empty-area-p area))
-	       (let* ((width (clim3-sprawl:size (clim3:hsprawl sign)))
-		      (height (clim3-sprawl:size (clim3:vsprawl sign)))
-		      (place (free-area layer
-					(floor (first area) scale)
-					(floor (second area) scale)
-					width height taken)))
+      (let* ((zone (hint-zone hint))
+	     (area (if (hint-alive-p hint)
+		       (unit-area (visible-area entry zone) (window-scale entry))
+		       '(0 0 0 0))))
+	(lay-out-sign
+	 layer (hint-sign hint)
+	 (if (empty-area-p area)
+	     nil
+	     (lambda (width height)
+	       (let ((place (sign-area layer zone area width height
+				       taken things)))
 		 (push place taken)
-		 (when (eq (clim3-ext:parent sign) layer)
-		   (setf (clim3-ext:hpos sign) (first place))
-		   (setf (clim3-ext:vpos sign) (second place))
-		   (clim3-ext:impose-size sign width height))))
-	      ((eq (clim3-ext:parent sign) layer)
-	       (setf (clim3-ext:hpos sign) 0)
-	       (setf (clim3-ext:vpos sign) 0)
-	       (clim3-ext:impose-size sign 0 0)))))))
+		 place))))))))
+
+;;; FINDER returns the area for a sign of some size.  It is NIL if the sign is
+;;; not to be seen.
+(defun lay-out-sign (layer sign finder)
+  (let ((shown-p (eq (clim3-ext:parent sign) layer)))
+    (when shown-p
+      (clim3-ext:ensure-hsprawl-valid sign)
+      (clim3-ext:ensure-vsprawl-valid sign))
+    (destructuring-bind (hmin vmin hmax vmax)
+	(if (null finder)
+	    '(0 0 0 0)
+	    (funcall finder
+		     (clim3-sprawl:size (clim3:hsprawl sign))
+		     (clim3-sprawl:size (clim3:vsprawl sign))))
+      (when shown-p
+	(setf (clim3-ext:hpos sign) hmin)
+	(setf (clim3-ext:vpos sign) vmin)
+	(clim3-ext:impose-size sign (- hmax hmin) (- vmax vmin))))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -270,19 +380,37 @@
 	    do (setf (clim3:children layer) '())
 	       (clim3-ext:remove-layer window layer)))))
 
+;;; The second value is a list of the texts in view, in all windows.
 (defun make-hints (port everything-p)
-  (let ((places (loop for entry in (zone-entries port)
-		      append (loop for place in (zones-to-hint
-						 entry everything-p)
-				   collect (cons entry place)))))
-    (loop for (entry zone whole) in places
-	  for label in (hint-labels (length places))
-	  collect (make-hint :entry entry :zone zone :whole whole
-			     :object (clim3-ext:key-object zone)
-			     :label label
-			     :sign (clim3:wrap (sign-content label 0))))))
+  (let ((places '())
+	(texts '()))
+    (dolist (entry (zone-entries port))
+      (multiple-value-bind (its-places its-texts)
+	  (zones-to-hint entry everything-p)
+	(setf places (append places (loop for place in its-places
+					  collect (cons entry place))))
+	(setf texts (append its-texts texts))))
+    (values
+     (loop for (entry zone whole) in places
+	   for label in (hint-labels (length places))
+	   collect (make-hint :entry entry :zone zone :whole whole
+			      :object (clim3-ext:key-object zone)
+			      :label label
+			      :sign (clim3:wrap (sign-content label 0))))
+     texts)))
 
-(defun show-hint-set (port hints everything-p)
+(defun readable-things (hints texts)
+  (let ((around (make-hash-table :test #'eq)))
+    (dolist (text texts)
+      (loop for zone = text then (clim3-ext:parent zone)
+	    while (and (clim3:zone-p zone) (not (gethash zone around)))
+	    do (setf (gethash zone around) t)))
+    (append texts
+	    (loop for hint in hints
+		  unless (gethash (hint-zone hint) around)
+		    collect (hint-zone hint)))))
+
+(defun show-hint-set (port hints texts everything-p)
   (setf (hint-set port)
 	(make-hint-set
 	 :hints hints
@@ -293,6 +421,7 @@
 				       :key #'hint-entry :test-not #'eq)
 	       for layer = (make-instance 'hint-layer
 			     :entry entry :hints its-hints
+			     :things (readable-things its-hints texts)
 			     :children (mapcar #'hint-sign its-hints))
 	       do (push layer (clim3-ext:layers (zone entry)))
 		  (setf (clim3-ext:parent layer) (zone entry))
@@ -303,9 +432,9 @@
 (defun show-hints (port &optional (everything-p
 				   (not (clim3-ext:argument-wanted-p))))
   (end-hints port)
-  (let ((hints (make-hints port everything-p)))
+  (multiple-value-bind (hints texts) (make-hints port everything-p)
     (cond ((not (null hints))
-	   (show-hint-set port hints everything-p)
+	   (show-hint-set port hints texts everything-p)
 	   t)
 	  (everything-p
 	   nil)

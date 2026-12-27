@@ -493,6 +493,27 @@ presentations of OBJECTS, is the user."
          for taker = (model-press path pointed specifications open :select)
          when taker collect taker)))
 
+(defun model-effect (zone specifications open)
+  "What a click on ZONE does, as something to compare with EQUAL."
+  (if (typep zone 'pointing-field)
+      :focus
+      (append (first (model-answers zone specifications open :select))
+              (list (clim3:gem zone)))))
+
+(defun model-labelled (root specifications open)
+  "The clickable zones without those around others that do the same or more."
+  (let ((clickable (model-clickable root specifications open))
+        (labelled '()))
+    (dolist (zone (reverse (zones-in-order root)) labelled)
+      (when (member zone clickable)
+        (let ((effect (model-effect zone specifications open))
+              (inside (loop for other in labelled
+                            when (member zone (chain-to-root other))
+                              collect (model-effect other specifications open))))
+          (unless (or (and (eq effect :focus) inside)
+                      (member effect inside :test #'equal))
+            (push zone labelled)))))))
+
 (defproperty keyboard.a-hint-is-a-click
     ((descriptor (gen-pointing))
      (specifications (list (gen-translator) :max-length 3))
@@ -500,7 +521,8 @@ presentations of OBJECTS, is the user."
      (menu-p (gen-boolean))
      (position (gen-member nil '(5 . 5) '(40 . 30))))
     (:suite :clim3.properties.keyboard)
-  "What takes a click somewhere has one label, and typing it does the same as a click."
+  "What takes a click somewhere has one label, unless there is one inside it that does the
+same, and typing it does the same as a click."
   (with-translators (specifications)
     (let* ((*highlighted* '())
            (*pressed* '())
@@ -521,7 +543,7 @@ presentations of OBJECTS, is the user."
                                                        (cdr position)))
           (clim3-framebuffer:update-entry entry)
           (setf motions 0)
-          (let ((expected (model-clickable window specifications open)))
+          (let ((expected (model-labelled window specifications open)))
             (show-hints entry)
             (when (and (hints-in port)
                        (not (clim3-framebuffer::hint-set-everything-p
@@ -849,3 +871,67 @@ NIL. The value of an item is where it is."
         (holds (string= (if field-p "f" "") (clim3-gadgets:value field)))
         (holds (eq shown-p (not (or field-p command-p))))
         (holds (eq command-p (not (equal result '(:end)))))))))
+
+(defproperty keyboard.a-scrollbar-has-a-hint-if-it-can-scroll
+    ((height (gen-integer-in 10 300)) (width (gen-integer-in 10 300)))
+    (:suite :clim3.properties.keyboard)
+  (let* ((scroller (clim3-gadgets:scroller (clim3:brick width height)))
+         (viewport (clim3-gadgets:viewport scroller))
+         (window (clim3:window scroller)))
+    (with-window (entry window 120 120)
+      (show-hints entry)
+      (holds (equal (loop for orientation in '(:horizontal :vertical)
+                          when (plusp (clim3-ext:scroll-limit viewport orientation))
+                            collect orientation)
+                    (sort (loop for hint in (hints-in (clim3-framebuffer:port entry))
+                                collect (clim3-gadgets:orientation
+                                         (clim3-framebuffer::hint-zone hint)))
+                          #'string<))))))
+
+(defproperty keyboard.hints-leave-room-to-read
+    ((rows (gen-integer-in 1 8)) (columns (gen-integer-in 1 5))
+     (gap (gen-integer-in 34 60)))
+    (:suite :clim3.properties.keyboard)
+  "No label covers a text if there is room beside the texts."
+  (let* ((clim3-ext:*command-table* (probe-table))
+         (clim3-ext:*input-context* (nested-contexts 'integer))
+         (window (clim3:window
+                  (clim3:top-left
+                   (clim3:vbox
+                    (loop for row below rows
+                          collect (clim3:hbox
+                                   (loop for column below columns
+                                         append (list (clim3:hbrick gap)
+                                                      (clim3:present (+ 1000 row column)
+                                                                     :type 'integer))))))))))
+    (with-window (entry window 640 300)
+      (show-hints entry)
+      (clim3-framebuffer:update-entry entry)
+      (let ((port (clim3-framebuffer:port entry)))
+        (holds (= (* rows columns) (length (sign-areas port))))
+        (dolist (hint (hints-in port))
+          (let ((text (clim3-framebuffer::visible-area
+                       entry (first (zones-in 'clim3-text:text
+                                              (clim3-framebuffer::hint-zone hint))))))
+            (dolist (sign (sign-areas port))
+              (holds (not (clim3-framebuffer::areas-meet-p sign text))))))))))
+
+(defproperty keyboard.a-hint-is-in-the-row-of-its-zone
+    ((rows (gen-integer-in 2 10)) (height (gen-integer-in 20 40)))
+    (:suite :clim3.properties.keyboard)
+  "In a column at the edge of the window there is no room beside the zones."
+  (let* ((clim3-ext:*command-table* (probe-table))
+         (clim3-ext:*input-context* (nested-contexts 'integer))
+         (window (clim3:window
+                  (clim3:top-left
+                   (clim3:vbox
+                    (loop for row below rows
+                          collect (clim3:brick 60 height
+                                               (clim3:present (+ 1000 row)
+                                                              :type 'integer))))))))
+    (with-window (entry window 200 420)
+      (show-hints entry)
+      (clim3-framebuffer:update-entry entry)
+      (loop for (nil top nil bottom) in (sign-areas (clim3-framebuffer:port entry))
+            for row from 0
+            do (holds (<= (* row height) top bottom (* (1+ row) height)))))))

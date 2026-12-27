@@ -280,7 +280,7 @@
    #:attentive-p
    #:find-sensitive-zone
    #:note-sensitive-zone
-   #:accepts-press-p #:press-parts #:pressed-part #:preview-event
+   #:accepts-press-p #:press-parts #:pressed-part #:press-effect #:same-effect-p #:preview-event
    #:*pointed-zone*
    #:request-rank
    #:press-gestures #:key-gestures

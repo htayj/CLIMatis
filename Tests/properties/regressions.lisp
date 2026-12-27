@@ -3940,7 +3940,17 @@
 
 (define-regression keyboard.a-hint-is-a-click.half-covered
   keyboard.a-hint-is-a-click
+  (:gem 4 (:corner (:brick 45 45 (:gem 3 (:empty))))) () ((integer nil))
+  nil nil)
+
+(define-regression keyboard.a-hint-is-a-click.focus-around-something
+  keyboard.a-hint-is-a-click
   (:field (:corner (:brick 45 45 (:gem 3 (:empty))))) () ((integer nil))
+  nil nil)
+
+(define-regression keyboard.a-hint-is-a-click.the-same-object-inside
+  keyboard.a-hint-is-a-click
+  (:gem 3 (:corner (:brick 30 30 (:gem 3 (:empty))))) () ((integer nil))
   nil nil)
 
 (define-regression keyboard.hints-are-beside-each-other.small-targets
@@ -4057,3 +4067,15 @@
 (define-regression keyboard.a-scroller-takes-the-focus-if-nothing-inside-does.wheel
   keyboard.a-scroller-takes-the-focus-if-nothing-inside-does nil nil
   ((:contents 300) (:wheel 1) (:wheel 2) (:wheel -1)))
+
+(define-regression keyboard.a-scrollbar-has-a-hint-if-it-can-scroll.neither
+  keyboard.a-scrollbar-has-a-hint-if-it-can-scroll 20 20)
+
+(define-regression keyboard.a-scrollbar-has-a-hint-if-it-can-scroll.one
+  keyboard.a-scrollbar-has-a-hint-if-it-can-scroll 300 20)
+
+(define-regression keyboard.hints-leave-room-to-read.a-table
+  keyboard.hints-leave-room-to-read 8 5 34)
+
+(define-regression keyboard.a-hint-is-in-the-row-of-its-zone.low-rows
+  keyboard.a-hint-is-in-the-row-of-its-zone 10 22)

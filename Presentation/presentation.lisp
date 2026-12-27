@@ -74,6 +74,14 @@
 		       zone clim3-ext:*input-context* event))))
       (call-next-method)))
 
+(defmethod clim3-ext:press-effect ((zone clim3:presentation) event)
+  (let ((applicable (clim3:applicable-translators
+		     zone clim3-ext:*input-context* event)))
+    (if (null applicable)
+	(call-next-method)
+	(destructuring-bind (translator . context) (first applicable)
+	  (list translator context (clim3:gem zone))))))
+
 (defmethod clim3:handle-event
     ((zone clim3:presentation) (event clim3:button-press-event))
   (or (and (eq zone clim3-ext:*pointed-zone*)

@@ -132,8 +132,18 @@
 (defun clim3:focus-previous (root &optional (container root))
   (focus-successor root (reverse (focusable-zones container))))
 
+;;; False while it is asked whether a press does more than to give the focus.
+(defvar *focus-counts-p* t)
+
 (defmethod clim3-ext:accepts-press-p ((zone clim3:focusable) event)
-  (or (call-next-method) (clim3-ext:press-gives-focus-p zone event)))
+  (or (call-next-method)
+      (and *focus-counts-p* (clim3-ext:press-gives-focus-p zone event))))
+
+(defmethod clim3-ext:press-effect ((zone clim3:focusable) event)
+  (if (let ((*focus-counts-p* nil))
+	(clim3-ext:accepts-press-p zone event))
+      (call-next-method)
+      :focus))
 
 (defmethod clim3:handle-event :before
     ((zone clim3:focusable) (event clim3:button-press-event))

@@ -4148,3 +4148,17 @@
   (lambda (function zone hpos vpos)
     (dolist (child (reverse (clim3:children zone)))
       (funcall function child hpos vpos))))
+
+(define-planted-defect keyboard.two-hints-do-the-same
+    (:suite :clim3.properties.keyboard :function clim3-ext:same-effect-p)
+  (constantly nil))
+
+(define-planted-defect keyboard.hints-cover-the-first-letters
+    (:suite :clim3.properties.keyboard :function clim3-framebuffer::area-beside)
+  (constantly nil))
+
+(define-planted-defect keyboard.hints-are-between-two-rows
+    (:suite :clim3.properties.keyboard :function clim3-framebuffer::row-place)
+  (lambda (vmin vmax height)
+    (declare (ignore vmax))
+    (- vmin (floor height 2))))
