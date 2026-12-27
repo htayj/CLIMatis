@@ -4935,9 +4935,11 @@
 
 (define-planted-defect frames.prompts-wait-for-another-documentation
     (:suite :clim3.properties.frames :function clim3-application::follow-panes)
-  (lambda (entries)
-    (unless (consp entries)
-      (call-original entries))))
+  (let ((last-entries :none))
+    (lambda (entries)
+      (unless (eq entries last-entries)
+        (setf last-entries entries)
+        (call-original entries)))))
 
 (define-planted-defect typed-input.a-possibility-that-was-given-up-leaves-parts
     (:suite :clim3.properties.typed-input :function clim3-presentation::forget-parsed-after)

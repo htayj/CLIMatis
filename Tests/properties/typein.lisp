@@ -182,6 +182,11 @@ or a keyword that says how it was left."
       (dolist (layer (clim3-ext:layers window))
         (when (typep layer 'clim3-gadgets::overlay)
           (holds (not (null (clim3:children layer)))))))
+    ;; What was asked before a modal zone was opened is not asked in it.
+    (let ((layer (first (clim3-ext:layers clim3:*port*))))
+      (when (and layer (eq (first *open-things*) :modal))
+        (dolist (typein (mapcan #'shown-typeins (open-windows)))
+          (holds (not (eq (clim3-application::layer-around typein) layer))))))
     ;; The user can type into the innermost field.
     (when (and *open-things* (integerp (first *open-things*))
                (typable-index-p (first *open-things*)))

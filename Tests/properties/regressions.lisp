@@ -4790,6 +4790,13 @@
 (define-regression typein.a-switch-keeps-the-question-in-sight.field
   typein.a-switch-keeps-the-question-in-sight 0 (interactor nothing interactor prompt))
 
+(define-regression modal.panes-are-forgotten-without-a-display.many
+  modal.panes-are-forgotten-without-a-display 40)
+
+(define-regression typein.nothing-is-left-behind.a-window-is-closed-behind-a-modal-zone
+  typein.nothing-is-left-behind
+  ((:keyboard t) (:ask 0) (:keyboard nil) (:modal) (:close) (:focus nil)))
+
 (define-regression dialogs.the-label-is-the-prompt.two-windows
   dialogs.the-label-is-the-prompt :documentation :prompt (0 1))
 
