@@ -259,3 +259,19 @@
 	 ,(check-button (lambda (pixels) (is (not (equal at-start pixels)))))
 	 (:key #\z :control)
 	 ,(check-button (lambda (pixels) (is (equal at-start pixels)))))))))
+
+;;; In a wide window, too, the question and the buttons are near the board,
+;;; and the board uses the entire height.
+(test pegs.question-near-the-board
+  (run-script
+   'clim3-demo-pegs:pegs
+   `(,(click-spot 3 1)
+     ,(check-pegs
+       (lambda (demo)
+	 (let ((board (clim3-demo-pegs::board-wrap demo))
+	       (text (first (find-texts "Jump: choose a hole."))))
+	   (is (> (clim3:height board) 1200))
+	   (is (not (null text)))
+	   (dolist (zone (list text (find-action-zone 'clim3-demo-pegs::undo)))
+	     (is (< (abs (- (zone-origin board) (zone-origin zone))) 400)))))))
+   :width 5120 :height 1440))

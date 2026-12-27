@@ -36,8 +36,8 @@
 ;;; The largest width of the header.
 (defparameter *header-width* 1600)
 
-;;; Return the largest width in pixels of what VIEW shows, or NIL if it can
-;;; use any width.  A wider window has empty space on both sides.
+;;; Return the largest width in pixels of what VIEW shows.  A wider window
+;;; has empty space on both sides.
 (defgeneric page-width (view)
   (:method (view) (declare (ignore view)) *header-width*))
 

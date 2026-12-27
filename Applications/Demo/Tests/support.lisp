@@ -379,15 +379,14 @@
    name
    `(,(check
        (lambda (demo)
-	 (let ((width (clim3-demo:page-width demo)))
-	   (unless (null width)
-	     (let ((zone (find-if (lambda (zone) (= width (clim3:width zone)))
-				  (zones-inside (clim3-demo::content
-						 clim3:*application*)
-						t))))
-	       (is (not (null zone)) "Nothing is ~d pixels wide." width)
-	       (unless (null zone)
-		 (is (= (floor (- 5120 width) 2) (zone-origin zone))))))))))
+	 (let* ((width (clim3-demo:page-width demo))
+		(zone (find-if (lambda (zone) (= width (clim3:width zone)))
+			       (zones-inside (clim3-demo::content
+					      clim3:*application*)
+					     t))))
+	   (is (not (null zone)) "Nothing is ~d pixels wide." width)
+	   (unless (null zone)
+	     (is (= (floor (- 5120 width) 2) (zone-origin zone))))))))
    :width 5120 :height 1440))
 
 ;;; The first zone that the tab key comes to is not the button for leaving

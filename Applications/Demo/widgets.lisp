@@ -97,10 +97,8 @@
 	    (list (clim3:sponge))))))
 
 ;;; Return a zone that shows ZONE with a width of at most WIDTH pixels, in
-;;; the middle of what is there.  If WIDTH is NIL, there is no limit.
+;;; the middle of what is there.
 (defun limit-width (width zone)
-  (if (null width)
-      zone
-      (clim3:hbox* (clim3:sponge)
-		   (clim3:hframe 0 width width zone)
-		   (clim3:sponge))))
+  (clim3:hbox* (clim3:sponge)
+	       (clim3:hframe 0 width width zone)
+	       (clim3:sponge)))
