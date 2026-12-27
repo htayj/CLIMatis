@@ -84,6 +84,10 @@ argument that contains it, or to the one before it.  A method returns an
 action, which becomes the answer, or \code{nil}, which leaves the line
 as it is.  The default method returns \code{nil}.
 
+The library does not make a dialog for a command by itself.  A method
+can use \code{accepting-values} \seesec{sec-dialogs}, with a field for
+each parameter of the command.
+
 To invoke a command, \clim{} first acquires an \emph{action}.\mfigCommandLoop{}  An
 action is either simply the \emph{name} of a command, or a list where
 the first element is the name of the command and each remaining

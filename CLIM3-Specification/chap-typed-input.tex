@@ -220,6 +220,324 @@ The entries keep the objects in them alive.
 
 The largest number of entries for a key.  The initial value is $30$.
 
+\section{Dialogs}
+\label{sec-dialogs}
+
+A \concept{dialog} asks for several values at once.  The user can give
+them in any order, and change them until the dialog is finished.
+
+\begin{verbatim}
+  (accepting-values (:title "New note")
+    (list (field :text 'string :prompt "Text")
+          (field :urgent 'boolean :prompt "Urgent")
+          (if (field-value :urgent)
+              (field :day '(integer :low 1 :high 31)
+                     :prompt "Day of the month")
+              '())))
+\end{verbatim}
+
+This form returns, for example, \code{(:text "Milk" :urgent t :day 24)}
+and \code{t}.
+
+The body of a dialog is an expression for the zones to show, and it has
+no effects.  It is evaluated again when a value changes that it has
+read, and what the dialog shows is updated then \seechap{chap-update}.
+A dependency between the values is therefore an ordinary \code{if} or
+\code{loop} in the body.
+
+What is in a field belongs to the dialog, and not to the zone.  When the
+body leaves a field out and shows it again later, the field contains
+what it did before.
+
+\subsection{Asking for the values}
+
+\Defmacro {accepting-values} {(\key title window check (done "Done") \newline
+  (cancel "Cancel") initial-focus) \body body}
+
+Show the fields that \code{body} describes, and let the user fill them
+in.  Return two values:
+\begin{itemize}
+\item a property list of the ids of the fields and the objects in them,
+  in the order in which the body has made the fields, and true, when the
+  user has finished the dialog, or
+\item \code{nil} and \code{nil}, when the user has canceled it, or when
+  its window has been closed.
+\end{itemize}
+A field that is blank, which is only possible if it is not required or
+not enabled, is not in the property list.  Neither is a field that the
+last evaluation of the body did not return.  The second value is needed,
+because the property list of a finished dialog can be empty.
+
+The primary value of \code{body} is a zone, a field, or a list of
+fields, zones and such lists.  A list, or a single field, is given to
+\code{fields}.  The body is evaluated for the first time before anything
+is shown.
+
+The dialog is shown on top of \code{window}, with \code{title} above it,
+as by \code{with-modal-zone}, so no other zone gets any input meanwhile.
+\code{done} and \code{cancel} are the labels of the buttons below the
+fields.  \code{initial-focus} is the id of the field that has the focus
+first.  By default, that is the first field that accepts it.
+
+\code{check} is a function without parameters that says whether the
+values go together, or \code{nil}.  It is called when the user wants to
+finish the dialog and there is nothing wrong with any single field.  It
+uses \code{field-value} to look at the values, and it has no effects.
+It returns \code{nil} if the dialog can be finished, and otherwise a
+message, which is a string, or a list with an element
+\code{(message . ids)} for each complaint.  The user sees the first
+message, and the focus goes to the field with the first one of its ids.
+From then on, the function is called again after each change, so the
+message goes away as soon as the values are right.
+
+The function of a gadget in a dialog can open another dialog.  When that
+one is over, the body of the outer dialog is evaluated again, because
+the application can be in another state then.
+
+An error in the body, in \code{check}, or in a method for the type of a
+field is signaled by \code{accepting-values} when the body is evaluated
+for the first time.  After that, it is signaled in the event loop, as
+one in any other function that is called for an event.  If it is not
+handled there, the dialog goes away together with the command, and the
+values are lost.
+
+\Defun {accept-values} {function \key title window check (done "Done") \newline
+  (cancel "Cancel") initial-focus}
+
+Do what \code{accepting-values} does, with a call of \code{function},
+which has no parameters, in the place of the body.
+
+\subsection{Fields}
+
+\Defun {field} {id type \key prompt default style (required t) \newline
+  (enabled-p t)}
+
+Return a zone in which the user can give a member of the presentation
+type \code{type}.  This function is called by the body of a dialog,
+which returns the zone, or a zone that contains it.
+
+\code{id} is the name of the value.  Ids are compared using
+\code{equal}, and each field in a dialog has another one.  Any object
+can be an id, for example a list \code{(:guest 2)} for one of several
+fields of the same kind.  An id that is always there is best a keyword,
+so that the result of \code{accepting-values} can be taken apart with
+\code{destructuring-bind} and \code{\&key}.
+
+\code{prompt} is a string that says what the field is for, or
+\code{nil}.
+
+\code{default} is the object that the field contains when there has not
+been any field with this id in the dialog.  It has to be a member of
+\code{type}.  After that, it is ignored.  The text of a default is
+selected when the field gets the focus, so typing replaces it.
+
+\code{type} can be another one each time that the body is evaluated.  A
+text stays as it is then, and is read as a member of the new type.  An
+object that the user has chosen with a gadget stays if it is a member of
+the new type.
+
+\code{style} says what the field looks like.  If it is \code{nil}, then
+\code{field-style} is called.  A field that gets another style keeps its
+value.
+
+If \code{required} is false, then the field can be left blank.  If
+\code{enabled-p} is false, then the user can not change what is in the
+field, and the field does not keep the user from finishing the dialog.
+
+\Defclass {field}
+
+The class of the zones that the function \code{field} returns.
+
+\Defun {fields} {\rest items}
+
+Return a zone with a row for each one of \code{items}, which are zones,
+fields, and lists of such items.  The prompt of a field is to the left
+of it, and the prompts are aligned at the right.  A body that wants
+another arrangement puts the fields into other zones itself, and is
+responsible for showing the prompts.
+
+\Defun {field-value} {id \optional otherwise}
+
+Return the object in the field with the id \code{id}, and true.  If
+there is no such field, or if what it contains is not right, return
+\code{otherwise} and \code{nil}.
+
+If this function is called by the body, then the body is evaluated again
+when the value changes.  It can be called in the body before the field
+is made: if the new field has a value, the body is evaluated once more,
+and the user only sees the result of that.
+
+\Defun {(setf field-value)} {object id}
+
+Put \code{object}, which has to be a member of the type of the field,
+into the field with the id \code{id}, and evaluate the body again.  An
+error is signaled if there is no such field.  This is for the functions
+of other gadgets in the dialog.  It is an error to call it in the body
+or in \code{check}.
+
+\Defun {finish-dialog} {}
+
+Do what the button \code{done} does.  If something is missing or wrong,
+the user is shown what it is, and the value is \code{nil}.  Otherwise,
+the dialog is finished, and the function does not return.
+
+\Defun {cancel-dialog} {}
+
+Do what the button \code{cancel} does.  This function does not return.
+
+These two functions are for the functions of other gadgets in a dialog,
+and they work on the innermost dialog.
+
+\subsection{What the user does}
+
+A field for text works like the one of an \code{interactor-pane}.  While
+it has the focus, a click on an object in the dialog puts that object
+into the text, as the entire contents or as the part at the caret,
+whichever it is good for.  The dialog goes on after that.
+
+The line below the fields is about the field with the focus.  It shows
+what is wrong, or the names that can be typed, or a description of what
+is wanted, or else the message of \code{check}.  While the user is
+typing, a text that is only incomplete is not marked as wrong.  When the
+user leaves the field, it is.  A required field that is blank is only
+marked once the user has tried to finish the dialog.
+
+These keys have a meaning in every dialog:
+\begin{itemize}
+\item The return key in a field for text completes the text, as in an
+  \code{interactor-pane}.  If the text is still wrong, the user is shown
+  why.  Otherwise the focus goes to the next field that is missing or
+  wrong, going on with the first one after the last one.  If there is
+  none, the dialog is finished, unless \code{check} complains.
+\item The return key anywhere else does the same as
+  \code{finish-dialog}, unless the gadget with the focus wants the key
+  itself.
+\item The tab key completes the name at the caret.  If that does not
+  change the text, it goes to the next field, and with the shift key to
+  the one before.
+\item The gesture \code{:abort} cancels the dialog.
+\end{itemize}
+
+\subsection{What a field looks like}
+
+\Defgeneric {field-style} {type}
+
+Return the style of a field for the presentation type \code{type} if the
+body of the dialog has not asked for any.  A style is a keyword.  The
+methods of the library return:
+
+\begin{itemize}
+\item \code{:toggle} for \code{boolean},
+\item \code{:radio} for \code{member} with at most $4$ choices, and
+  \code{:option} with more than that,
+\item \code{:check} for \code{subset} with at most $6$ choices, and
+  \code{:list} with more than that,
+\item \code{:text} for any other type.
+\end{itemize}
+
+A body can also ask for \code{:list} for \code{member}, and for
+\code{:slider} for a type of real numbers with a lowest and a highest
+member.  Any type that can be typed can have the style \code{:text}.
+
+An application can have methods for its own types, which return one of
+these styles or one of its own.
+
+\Defgeneric {clim3-ext:make-field-control} {style type \key value \newline
+  value-p on-change enabled-p}
+
+Return a new zone for a field with the style \code{style}.  Methods are
+specialized to a style, using \code{eql}, and to a class of presentation
+types.  An application that has a gadget of its own for choosing an
+object, such as a chooser for colors, has a method on this function, and
+usually one on \code{field-style}.  Then every dialog of that
+application uses the gadget, and nothing else has to be changed.
+
+The zone is or contains an instance of
+\code{clim3-gadgets:value-gadget}, the value of which is the object.  If
+there are several, the first one counts.
+
+\code{value} is the value of the gadget if \code{value-p} is true.
+Otherwise the field does not have a value yet, and the gadget shows what
+it likes.  If that is a member of \code{type}, it becomes the value of
+the field.
+
+\code{on-change} is a function with two parameters, the gadget and the
+new object.  The gadget calls it when the user has decided on another
+object, and not while something is dragged.  If \code{enabled-p} is
+false, the user can not change the value.
+
+The method is called each time that the body is evaluated, and the new
+zone is used to update the one that is shown.  A gadget that consists of
+other zones takes part in that as described in \refchap{chap-update}.
+
+The dialog does not call this function for the style \code{:text}.  The
+method of the library for that style returns an instance of
+\code{typed-field}, for methods that want to put it into a zone together
+with something else.
+
+\subsection{Conditions}
+
+These conditions are errors.
+
+\Defcondition {no-dialog}
+
+Signaled by \code{field} when it is not called by the body of a dialog,
+and by \code{field-value}, \code{(setf field-value)},
+\code{finish-dialog} and \code{cancel-dialog} when there is no dialog.
+
+\Defcondition {duplicate-field}
+
+Signaled by \code{field} when the body has already made a field with the
+same id in the same evaluation.
+
+\Defcondition {dialog-effect-in-body}
+
+Signaled when the body or \code{check} does something that is only
+possible for the functions of gadgets: when it calls
+\code{(setf field-value)}, \code{finish-dialog}, or
+\code{cancel-dialog}, when it opens another dialog, or when it calls
+\code{accept}.
+
+\Defcondition {dialog-does-not-settle}
+
+Signaled when three evaluations of the body in a row have each changed a
+value that they had read before.
+
+\Defcondition {unsuitable-style}
+
+Signaled by \code{clim3-ext:make-field-control} when there is no method
+for the style and the type, and for the style \code{:slider} when the
+type does not have both a lowest and a highest member.
+
+\subsection{Typed fields outside of a dialog}
+
+\Defclass {typed-field}
+
+A text field, the contents of which are a text for a presentation type.
+It is a subclass of \code{clim3-gadgets:text-field}.  Names are
+completed as in an \code{interactor-pane}, and what is wrong is marked.
+An application can put such a field anywhere in its layout.  There is no
+line for messages, and the field does not ask for an object, so a click
+on one does not put it into the text.
+
+\Defun {typed-field} {type \key value prompt (columns 20) \newline
+  (enabled-p t) on-change on-activate}
+
+Return a \code{typed-field} for the presentation type \code{type}.
+\code{value} is the object that it contains at first, which has to be a
+member of \code{type}.  By default, the field is empty.
+\code{on-change} is performed with the field and the object when the
+user has modified the text and it stands for another object than before,
+or is right again.  \code{on-activate} is performed with the field and
+the object when the user presses the return key and the text is right.
+The other arguments are as for \code{clim3-gadgets:text-field}.
+
+\Defun {typed-field-object} {field}
+
+Return the object that the contents of \code{field} stand for, and true,
+or \code{nil} and \code{nil} if they are not right.  The value of the
+field as a gadget is the text.
+
 \section{Temporary output}
 \label{sec-typeout}
 
