@@ -141,7 +141,9 @@
      clim3-ext:changing-children-changes-nothing-mixin
      clim3-ext:changing-child-position-not-allowed-mixin
      clim3-ext:child-depth-insignificant-mixin)
-  ()
+  (;; The port that has the layer in its list, or NIL.  The client can be gone
+   ;; when the window has been closed.
+   (%input-port :initform nil :accessor input-port))
   (:default-initargs :hsprawl (clim3-sprawl:sprawl 0 0 nil)
 		     :vsprawl (clim3-sprawl:sprawl 0 0 nil)))
 
@@ -271,16 +273,17 @@
     (clim3-ext:check-unconnected (list layer))
     (push layer (clim3-ext:layers window))
     (push layer (clim3-ext:layers port))
+    (setf (input-port layer) port)
     (setf (clim3-ext:parent layer) window)
     layer))
 
 ;;; Remove LAYER.  This does not call any client code, and it is all that
 ;;; has to be done, because whoever got input before is determined anew.
 (defun clim3-ext:remove-layer (window layer)
-  (let ((port (clim3-ext:client layer)))
+  (let ((port (shiftf (input-port layer) nil)))
     (setf (clim3-ext:layers window)
 	  (remove layer (clim3-ext:layers window) :test #'eq))
-    (when (typep port 'clim3:port)
+    (unless (null port)
       (setf (clim3-ext:layers port)
 	    (remove layer (clim3-ext:layers port) :test #'eq)))
     (setf (clim3-ext:parent layer) nil)))

@@ -338,11 +338,34 @@
        (scale-place (cdr position) (window-scale entry))))
     path))
 
+;;; What PATH-AT-POINTER has returned, and the number of marks that had been
+;;; set before.  This is only for the time in which one event is handled or one
+;;; update looks at the pointer.
+(defstruct (path-finder (:copier nil) (:conc-name finder-)
+			(:constructor make-path-finder (entry)))
+  entry
+  (marks nil)
+  (path '()))
+
+;;; Return the same as PATH-AT-POINTER, but do not search again unless some
+;;; zone has been marked since.
+(defun found-path (finder)
+  (unless (eql (finder-marks finder) *marks-set*)
+    (setf (finder-marks finder) *marks-set*)
+    (setf (finder-path finder) (path-at-pointer (finder-entry finder))))
+  (finder-path finder))
+
+;;; Whoever tells a zone something calls this function afterwards.  The zone can
+;;; have changed what an INSIDE-P function returns, or have moved the pointer,
+;;; and that marks nothing.
+(defun forget-path (finder)
+  (setf (finder-marks finder) nil))
+
 (defun ancestor-p (zone other)
   (member zone (ancestors other) :test #'eq))
 
-(defun zones-to-enter (entry)
-  (let* ((path (path-at-pointer entry))
+(defun zones-to-enter (entry finder)
+  (let* ((path (found-path finder))
 	 (captured (captured-zone entry))
 	 (outer (member captured path :test #'eq)))
     (remove-if-not (lambda (zone)
@@ -371,16 +394,16 @@
 
 ;;; Return the zones of the path at the pointer, without those that are
 ;;; not entered because some other zone has the pointer.
-(defun reachable-zones (entry)
+(defun reachable-zones (entry finder)
   (remove-if (lambda (zone)
 	       (and (typep zone 'clim3:visit)
 		    (not (member zone (entered-zones entry) :test #'eq))))
-	     (path-at-pointer entry)))
+	     (found-path finder)))
 
 ;;; Return true if some other zone is highlighted now, or if none is any
 ;;; more.
-(defun refresh-highlight (entry)
-  (let* ((zones (reachable-zones entry))
+(defun refresh-highlight (entry finder)
+  (let* ((zones (reachable-zones entry finder))
 	 (values (multiple-value-list (clim3-ext:find-sensitive-zone zones)))
 	 (zone (first values)))
     (clim3-ext:note-sensitive-zone zones zone (second values))
@@ -393,18 +416,18 @@
       t)))
 
 ;;; Return the shape that the pointer should have.
-(defun wanted-cursor (entry)
+(defun wanted-cursor (entry finder)
   (let ((captured (captured-zone entry)))
     (or (some #'clim3:cursor
 	      (if (null captured)
-		  (path-at-pointer entry)
+		  (found-path finder)
 		  (list captured)))
 	:default)))
 
-(defun refresh-cursor (entry)
+(defun refresh-cursor (entry finder)
   (unless (null (pointer-position entry))
     (let ((port (port entry))
-	  (cursor (wanted-cursor entry)))
+	  (cursor (wanted-cursor entry finder)))
       (unless (and (eq (zone entry) (car (shown-cursor port)))
 		   (eq cursor (cdr (shown-cursor port))))
 	(setf (shown-cursor port) (cons (zone entry) cursor))
@@ -447,11 +470,11 @@
 ;;; are left innermost zone first, and they are entered outermost zone
 ;;; first.  This function must be called whenever the pointer or the
 ;;; zones might have moved.  Return true if some zone was told anything.
-(defun refresh-entry (entry)
+(defun refresh-entry (entry &optional (finder (make-path-finder entry)))
   (let* ((focus-changed-p (refresh-focus entry))
 	 (changed-p (or (finish-capture entry) focus-changed-p))
 	 (position (pointer-position entry))
-	 (path (zones-to-enter entry)))
+	 (path (zones-to-enter entry finder)))
     ;; The functions LEAVE and ENTER can run the event loop, or
     ;; disconnect the zone.  Then PATH is no longer valid.
     (flet ((valid-p () (eq position (pointer-position entry))))
@@ -462,7 +485,8 @@
 		     (remove zone (entered-zones entry) :test #'eq))
 	       (setf changed-p t)
 	       (clim3-ext:with-scale-of (zone)
-		 (clim3:leave zone)))
+		 (clim3:leave zone))
+	       (forget-path finder))
       (loop for zone in (reverse path)
 	    while (valid-p)
 	    do (unless (member zone (entered-zones entry) :test #'eq)
@@ -470,11 +494,13 @@
 		       (insert-entered-zone zone (entered-zones entry) path))
 		 (setf changed-p t)
 		 (clim3-ext:with-scale-of (zone)
-		   (clim3:enter zone))))
-      (when (and (valid-p) (refresh-highlight entry))
-	(setf changed-p t))
+		   (clim3:enter zone))
+		 (forget-path finder)))
+      (when (and (valid-p) (refresh-highlight entry finder))
+	(setf changed-p t)
+	(forget-path finder))
       (when (valid-p)
-	(refresh-cursor entry))
+	(refresh-cursor entry finder))
       (refresh-text-input entry)
       changed-p)))
 
@@ -511,8 +537,9 @@
 
 ;;; Return true if some zone accepted the event, or if a zone has the
 ;;; pointer.
-(defun offer-pointer-event (entry event)
-  (finish-capture entry)
+(defun offer-pointer-event (entry event &optional (finder (make-path-finder entry)))
+  (when (finish-capture entry)
+    (forget-path finder))
   (let ((captured (captured-zone entry)))
     (cond ((not (null captured))
 	   (tell-client (capture entry) event)
@@ -522,9 +549,9 @@
 	     (clim3:handle-event (first (clim3-ext:layers (port entry))) event))
 	   t)
 	  ((typep event 'clim3:button-press-event)
-	   (offer-press entry (path-at-pointer entry) event))
+	   (offer-press entry (found-path finder) event))
 	  (t
-	   (not (null (offer-event entry (path-at-pointer entry) event)))))))
+	   (not (null (offer-event entry (found-path finder) event)))))))
 
 ;;; Give the release EVENT to the zone that has the pointer.  Return
 ;;; false if there is none.
@@ -547,15 +574,16 @@
   (let* ((previous (pointer-position entry))
 	 (moved-p (or (null previous)
 		      (/= hpos (car previous))
-		      (/= vpos (cdr previous)))))
+		      (/= vpos (cdr previous))))
+	 (finder (make-path-finder entry)))
     (when moved-p
       (setf (last-position entry) (cons hpos vpos))
       (setf (pointer-position entry) (last-position entry))
       (call-motion-handlers entry hpos vpos))
-    (refresh-entry entry)
+    (refresh-entry entry finder)
     (when moved-p
       (offer-pointer-event
-       entry (make-pointer-event entry 'clim3:motion-event)))))
+       entry (make-pointer-event entry 'clim3:motion-event) finder))))
 
 (defun handle-pointer-leave (entry)
   (setf (pointer-position entry) nil)

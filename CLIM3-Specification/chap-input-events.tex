@@ -516,6 +516,12 @@ whether the pointer is to be considered \emph{inside} the zone.  The
 default value for this initarg is a function that always returns
 \emph{true}.
 
+Functions that the port asks for information, and
+\code{clim3-ext:note-sensitive-zone}, must not change what an
+\code{inside-p} function returns without calling
+\code{clim3-ext:note-changed}; otherwise the port notices the change
+only with the next search, in the next update at the latest.
+
 \Defgeneric {inside-p} {zone}
 
 Return the function that was given as the \code{:inside-p} initarg

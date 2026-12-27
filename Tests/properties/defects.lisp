@@ -155,6 +155,23 @@
   (lambda (zone)
     (values (call-original zone) 0 0)))
 
+(define-planted-defect pointer.a-path-is-kept-after-a-mark
+    (:suite :clim3.properties.pointer :function clim3-framebuffer::found-path)
+  (lambda (finder)
+    (if (null (clim3-framebuffer::finder-marks finder))
+        (call-original finder)
+        (clim3-framebuffer::finder-path finder))))
+
+(define-planted-defect pointer.a-path-is-kept-after-telling-a-zone
+    (:suite :clim3.properties.pointer :function clim3-framebuffer::forget-path)
+  (constantly nil))
+
+(define-planted-defect limits.a-path-is-searched-for-each-time
+    (:suite :clim3.properties.limits :function clim3-framebuffer::found-path)
+  (lambda (finder)
+    (clim3-framebuffer::forget-path finder)
+    (call-original finder)))
+
 (define-planted-defect drawing.holes-are-filled
     (:suite :clim3.properties.drawing :function clim3-rendering:map-coverage)
   (lambda (function outline left top right bottom &key rule)
@@ -334,11 +351,11 @@
 (define-planted-defect sensitivity.is-remembered
     (:suite :clim3.properties.sensitivity
      :function clim3-framebuffer::refresh-highlight)
-  (lambda (entry)
+  (lambda (entry finder)
     (unless (and (clim3-framebuffer::highlighted-zone entry)
                  (member (clim3-framebuffer::highlighted-zone entry)
                          (clim3-framebuffer::entered-zones entry)))
-      (call-original entry))))
+      (call-original entry finder))))
 
 (define-planted-defect focus.stays-on-a-removed-zone
     (:suite :clim3.properties.focus :function clim3-framebuffer::refresh-focus)
@@ -852,8 +869,9 @@
 
 (define-planted-defect cursors.captured-zone-is-ignored
     (:suite :clim3.properties.cursors :function clim3-framebuffer::wanted-cursor)
-  (lambda (entry)
-    (or (some #'clim3:cursor (clim3-framebuffer::path-at-pointer entry)) :default)))
+  (lambda (entry finder)
+    (declare (ignore entry))
+    (or (some #'clim3:cursor (clim3-framebuffer::found-path finder)) :default)))
 
 (define-planted-defect ports.exit-keeps-windows
     (:suite :clim3.properties.ports :function clim3-framebuffer::disconnect-every-zone)
@@ -2946,6 +2964,15 @@
   (lambda (zone)
     (setf (slot-value zone 'clim3-zone::%client) nil)))
 
+(define-planted-defect modal.a-layer-finds-its-port-by-its-client
+    (:suite :clim3.properties.modal :function clim3-ext:remove-layer)
+  (lambda (window layer)
+    (let ((port (clim3-ext:client layer)))
+      (setf (clim3-ext:layers window) (remove layer (clim3-ext:layers window)))
+      (when (typep port 'clim3:port)
+        (setf (clim3-ext:layers port) (remove layer (clim3-ext:layers port))))
+      (setf (clim3-ext:parent layer) nil))))
+
 (define-planted-defect pointer-documentation.zones-are-remembered-without-a-port
     (:suite :clim3.properties.pointer-documentation
      :method (clim3-ext:note-sensitive-zone :after (t t t)))
@@ -3636,3 +3663,30 @@
                    (if (logtest 1 modifiers)
                        (logxor modifiers (clim3-clx-framebuffer::num-lock port))
                        modifiers))))
+
+(define-planted-defect moves.rounds-say-nothing-about-unknown-zones
+    (:suite :clim3.properties.moves :function clim3-framebuffer::damage-of-round)
+  (lambda (old new)
+    (multiple-value-bind (region reports) (call-original old new)
+      (values region
+              (remove-if (lambda (report)
+                           (and (eq (car report) (cdr report))
+                                (eq (clim3-framebuffer::skeleton-kind (cdr report)) :unknown)))
+                         reports)))))
+
+(define-planted-defect moves.rounds-forget-a-report
+    (:suite :clim3.properties.moves :function clim3-framebuffer::damage-of-round)
+  (lambda (old new)
+    (multiple-value-bind (region reports) (call-original old new)
+      (values region (rest reports)))))
+
+(define-planted-defect moves.rounds-report-nothing
+    (:suite :clim3.properties.moves :function clim3-framebuffer::damage-of-round)
+  (lambda (old new)
+    (values (call-original old new))))
+
+(define-planted-defect moves.every-unit-is-looked-at-without-a-distance
+    (:suite :clim3.properties.moves :function clim3-framebuffer::find-move)
+  (lambda (reports skeleton size)
+    (clim3-framebuffer::damage-of-move '() '() (make-hash-table) skeleton '(0 0 400 400) 0 1)
+    (call-original reports skeleton size)))

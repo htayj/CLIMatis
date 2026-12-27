@@ -3471,6 +3471,18 @@
   damage.equals-a-complete-repaint
   (:option-pane 2 nil) ((:focus) (:insert "a b")) 60 40 1)
 
+(define-regression pointer.a-path-that-is-kept-is-the-right-one.moved-while-asked
+  pointer.a-path-that-is-kept-is-the-right-one ((:cursor 0 (:shift 0 1))) ((0 0)))
+
+(define-regression pointer.a-path-that-is-kept-is-the-right-one.not-inside-after-entering
+  pointer.a-path-that-is-kept-is-the-right-one ((:enter 0 (:open 0))) ((0 0)))
+
+(define-regression pointer.a-path-that-is-kept-is-the-right-one.pointer-moves-while-entering
+  pointer.a-path-that-is-kept-is-the-right-one ((:enter 0 (:point 70 5))) ((0 0)))
+
+(define-regression limits.a-motion-searches-once-before-the-update-and-once-in-it.one-zone
+  limits.a-motion-searches-once-before-the-update-and-once-in-it 1 0 nil 1)
+
 (define-regression damage.rows-of-trees-that-split.thin-rows-share-a-pixel
   damage.rows-of-trees-that-split
   clim3:vtree (0 2) (((:insert nil 3 0 1)) ((:scroll nil -1)) ((:insert nil 11 0 2))) 1/3)
@@ -3614,3 +3626,27 @@
 (define-regression moves.of-one-view.a-mixin-paints-on-a-color
   moves.of-one-view
   ((:framed 5) (:text 0) (:text 0)) :badge ((1 0 nil)) 2)
+
+(define-regression moves.are-made.one-unit
+  moves.are-made
+  :rows 1 1)
+
+(define-regression moves.save-painting.a-few-rows
+  moves.save-painting
+  :rows t 20)
+
+(define-regression moves.silent-zones-are-painted.in-front-of-the-view
+  moves.silent-zones-are-painted
+  40 -9 1 1)
+
+(define-regression moves.nothing-is-walked-without-a-distance.one-color
+  moves.nothing-is-walked-without-a-distance
+  1 1)
+
+(define-regression moves.are-made-from-the-first-step.once
+  moves.are-made-from-the-first-step
+  5 20)
+
+(define-regression modal.a-pane-does-not-keep-its-layer.in-a-closed-window
+  modal.a-pane-does-not-keep-its-layer
+  t t)
