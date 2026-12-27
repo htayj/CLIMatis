@@ -502,14 +502,26 @@
   (unwind-protect (refresh-body dialog)
     (setf (refreshing-p dialog) nil)))
 
+;;; ENTRY is no longer shown.  Give the focus to the field that is the next one
+;;; after it in BEFORE, the entries that were shown, or else to the last one
+;;; before it.
+(defun focus-neighbor (dialog entry before)
+  (let ((rest (member entry before)))
+    (or (loop for neighbor in (append (rest rest)
+				      (reverse (ldiff before rest)))
+	      thereis (and (not (null (control neighbor)))
+			   (focus-control neighbor)))
+	(leave-fields dialog))))
+
 (defun refresh-body (dialog)
-  (let ((focused (focused-entry dialog)))
+  (let ((focused (focused-entry dialog))
+	(before (shown-entries dialog)))
     (update-body dialog)
     (find-controls dialog)
     (cond ((null focused)
 	   nil)
 	  ((null (control focused))
-	   (leave-fields dialog))
+	   (focus-neighbor dialog focused before))
 	  ((not (focused-control-p (control focused)))
 	   (focus-control focused)))
     (loop for entry in (remove-if-not #'text-entry-p (shown-entries dialog))

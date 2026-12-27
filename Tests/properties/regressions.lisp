@@ -5263,6 +5263,12 @@
 (define-regression command-dialogs.a-dialog-in-place-of-the-line.canceled
   command-dialogs.a-dialog-in-place-of-the-line (clim3:? 5) t)
 
+(define-regression dialogs.a-neighbor-gets-the-focus.last
+  dialogs.a-neighbor-gets-the-focus 2 1 2 1)
+
+(define-regression dialogs.a-neighbor-gets-the-focus.next
+  dialogs.a-neighbor-gets-the-focus 3 0 1 0)
+
 (define-regression command-dialogs.no-gaps.pin-1 command-dialogs.no-gaps 5 2)
 
 (define-regression command-dialogs.the-default-that-is-shown.pin-1

@@ -2560,6 +2560,12 @@
     (:suite :clim3.properties.dialogs :function clim3-application::find-complaints)
   (constantly '()))
 
+(define-planted-defect dialogs.no-neighbor-gets-the-focus
+    (:suite :clim3.properties.dialogs :function clim3-application::focus-neighbor)
+  (lambda (dialog entry before)
+    (declare (ignore entry before))
+    (clim3-application::leave-fields dialog)))
+
 (define-planted-defect outlines.curves-are-lines
     (:suite :clim3.properties.outlines :function clim3-outline::curve-to)
   (lambda (sink x1 y1 x2 y2 x y)
