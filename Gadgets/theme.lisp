@@ -93,3 +93,9 @@
 
 (defvar *theme*)
 
+;;; Gadgets consult the current theme both when they are created and
+;;; when they are painted.
+(defmacro with-theme ((theme) &body body)
+  `(let ((*theme* ,theme))
+     ,@body))
+

@@ -30,6 +30,29 @@
 (defun copy-pixels (entry)
   (alexandria:copy-array (clim3-framebuffer:pixel-array entry)))
 
+(defproperty gadgets.an-outline-uses-the-current-theme
+    ((thickness (gen-integer-in 0 8)) (leave-p (gen-boolean)))
+    (:suite :clim3.properties.gadgets)
+  (let ((original clim3-gadgets:*theme*)
+        (outline (clim3-gadgets:outline))
+        (calls 0))
+    (flet ((theme (width)
+             (incf calls)
+             (make-instance 'clim3-gadgets:theme
+                            :outline-thickness width :outline-color clim3:+black+))
+           (width () (first (clim3-ext:appearance outline))))
+      (clim3-gadgets:with-theme ((theme thickness))
+        (holds (= thickness (width)))
+        (holds (equal (list (1+ thickness) :inner)
+                      (multiple-value-list
+                       (catch 'leave
+                         (clim3-gadgets:with-theme ((theme (1+ thickness)))
+                           (when leave-p (throw 'leave (values (width) :inner)))
+                           (values (width) :inner))))))
+        (holds (= thickness (width))))
+      (holds (= 2 calls))
+      (holds (eq original clim3-gadgets:*theme*)))))
+
 ;;; Commands.
 
 (defun action-tree-p (tree)

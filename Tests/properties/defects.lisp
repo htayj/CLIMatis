@@ -1169,6 +1169,11 @@
          function table row hpos
          (- vpos (aref (clim3-layout::row-positions table) row)))))))
 
+(define-planted-defect gadgets.outlines-always-use-the-default-thickness
+    (:suite :clim3.properties.gadgets :function clim3-gadgets::current-thickness)
+  (lambda (outline)
+    (or (slot-value outline 'clim3-gadgets::%thickness) 1)))
+
 (define-planted-defect gadgets.disabling-has-no-effect
     (:suite :clim3.properties.gadgets
      :method (clim3-gadgets:active-p (clim3-gadgets:gadget)))

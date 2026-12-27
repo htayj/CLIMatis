@@ -1072,6 +1072,9 @@
 (define-regression tables.rows-contain-their-cells.one-cell
   tables.rows-contain-their-cells (10) (10) nil 6 0 ((5 5)))
 
+(define-regression gadgets.an-outline-uses-the-current-theme.nonlocal-exit
+  gadgets.an-outline-uses-the-current-theme 2 t)
+
 (define-regression gadgets.buttons-are-dimmed-and-dead-when-inactive.disabled
   gadgets.buttons-are-dimmed-and-dead-when-inactive clim3-gadgets:button nil
   ((:enable nil) (:click)))
