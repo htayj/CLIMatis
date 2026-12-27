@@ -73,6 +73,9 @@
    (%line-format :initarg :line-format :initform nil :accessor line-format)
    ;; The number of times that the row has been modified.
    (%version :initform 0 :accessor version)
+   ;; The text of several runs for keyboard motion, or :MIXED for a
+   ;; row with stops or zones.  NIL until needed.
+   (%motion-text :initform nil :accessor cached-motion-text)
    ;; What the subclass has found out about the dimensions of the
    ;; contents, or NIL if it is not known.
    (%arrangement :initform nil :accessor cached-arrangement)))
@@ -137,6 +140,7 @@
   (forget-dimensions zone))
 
 (defun note-row-changed (row)
+  (setf (cached-motion-text row) nil)
   (incf (version row))
   (invalidate-row row))
 
@@ -342,7 +346,7 @@
 (defmethod clim3-ext:slot-roles append ((zone row))
   '((%items :derived) (%line-format :derived)
     (%column :derived) (%version :derived)
-    (%arrangement :derived)))
+    (%motion-text :derived) (%arrangement :derived)))
 
 (defmethod clim3-ext:described-children ((zone row))
   (clim3:children zone))
@@ -379,10 +383,7 @@
 		     collect (if (clim3:zone-p item)
 				 (clim3-ext:successor-for item zone)
 				 item))))
-    (loop for old-zone in old-zones
-	  do (when (and (eq (clim3-ext:parent old-zone) zone)
-			(not (member old-zone items :test #'eq)))
-	       (setf (clim3-ext:parent old-zone) nil)))
+    (clim3-zone::release-removed-children zone old-zones items)
     (setf (slot-value zone '%items)
 	  (make-array (length items)
 		      :adjustable t :fill-pointer t :initial-contents items))

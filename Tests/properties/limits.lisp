@@ -15,6 +15,108 @@
         (sb-int:unencapsulate name 'count-calls)))
     count))
 
+(defproperty limits.a-key-looks-only-at-the-adjacent-character
+    ((count (gen-integer-in 10 100000)) (direction (gen-member -1 1)))
+    (:suite :clim3.properties.limits)
+  (let* ((row (clim3:paragraph (make-string count :initial-element #\x)))
+         (middle (floor count 2))
+         (place (clim3-text::output-place row middle))
+         (calls (call-counting-calls
+                 'clim3-text::output-unit-kind-of
+                 (lambda ()
+                   (setf place (clim3-text::move-output-place row place direction))))))
+    (holds (= (+ middle direction) (clim3-text::output-place-index place)))
+    (holds (<= calls 1) "~D character classifications for one key" calls)))
+
+(defproperty limits.motion-ignores-style-changes-but-not-newlines
+    ((closed-p (gen-boolean)) (accent-count (gen-integer-in 1 5)))
+    (:suite :clim3.properties.limits)
+  (let* ((output (clim3:transcript :wrap t))
+         (stream (clim3:make-text-output-stream output))
+         (accent (make-string accent-count :initial-element (code-char #x301))))
+    (write-string "ab" stream)
+    (clim3:with-text-color (stream (clim3:make-color 1 0 0))
+      (write-string accent stream))
+    (let* ((row (clim3:find-zone output 0))
+           (gap (clim3-text::output-place row 1))
+           (end (clim3-text::move-output-place output gap 1)))
+      (holds (= (+ 2 accent-count) (clim3-text::output-place-index end)))
+      (holds (= 1 (clim3-text::output-place-index (clim3-text::move-output-place output end -1))))
+      (write-string "xy" stream)
+      (when closed-p (terpri stream))
+      (let ((last (clim3-text::move-output-place output gap 1 t)))
+        (holds (= (+ 4 accent-count) (clim3-text::output-place-index last)))
+        (holds (not (clim3-text::output-place-after-p last)))
+        (holds (eq closed-p (clim3-text::output-place-after-p
+                             (clim3-text::move-output-place output last 1))))
+        (holds (zerop (clim3-text::output-place-index
+                       (clim3-text::move-output-place output (clim3-text::output-end output) -1 t))))))
+    (let* ((row (clim3:paragraph (format nil "a~%~Ab" accent)))
+           (gap (clim3-text::output-place row 2)))
+      (holds (= 2 (clim3-text::output-place-index
+                   (clim3-text::move-output-place row (clim3-text::output-place row 1) 1))))
+      (holds (= 2 (clim3-text::output-place-index
+                   (clim3-text::move-output-place row (clim3-text::move-output-place row gap 1) -1)))))))
+
+(defproperty limits.a-reordering-only-detaches-the-children-that-left
+    ((kind (gen-member :paragraph :table)) (count (gen-integer-in 2 50)))
+    (:suite :clim3.properties.limits)
+  (let ((holder (clim3:wrap)))
+    (labels ((make-child (key) (clim3:keyed key (clim3:sponge)))
+             (build (keys)
+               (ecase kind
+                 (:paragraph (clim3:paragraph (cons "text" (mapcar #'make-child keys))))
+                 (:table (clim3:table (loop repeat count collect (list (clim3:brick 4 4)))
+                                      :row-zone (lambda (i)
+                                                  (declare (ignore i))
+                                                  (make-child (pop keys)))))))
+             (children (zone)
+               (ecase kind
+                 (:paragraph (clim3:children zone))
+                 (:table (clim3-layout::existing-row-zones zone)))))
+      (let* ((zone (clim3:update holder (build (loop for i below count collect i))))
+             (old (children zone))
+             (new (clim3:update holder (build (loop for i downfrom count to 1 collect i))))
+             (now (children new)))
+        (holds (eq zone new))
+        (holds (null (clim3-ext:parent (first old))))
+        (holds (= count (clim3:key (first now))))
+        (holds (equal (reverse (rest old)) (rest now)))
+        (dolist (child now) (holds (eq zone (clim3-ext:parent child))))))))
+
+(defproperty limits.one-search-finds-a-whole-run-of-expressions
+    ((count (gen-integer-in 2 200)) (backward-p (gen-boolean)))
+    (:suite :clim3.properties.limits)
+  (let* ((text (format nil "~{~A~^ ~}" (make-list count :initial-element "x")))
+         (buffer (clim3-edit:make-buffer text)))
+    (put-point buffer (if backward-p (length text) 0))
+    (let ((searches (call-counting-calls
+                     'clim3-edit::expression-around
+                     (lambda ()
+                       (clim3-edit:forward-expression buffer (if backward-p (- count) count))))))
+      (holds (= (if backward-p 0 (length text)) (point-index buffer)))
+      (holds (<= searches 1) "~D searches for ~D siblings" searches count))))
+
+(defproperty limits.changing-case-replaces-a-region-once
+    ((count (gen-integer-in 2 128)) (lines-p (gen-boolean)))
+    (:suite :clim3.properties.limits)
+  (let* ((text (if lines-p
+                   (format nil "~{~A~^~%~}" (make-list count :initial-element "a"))
+                   (make-string count :initial-element #\a)))
+         (buffer (clim3-edit:make-buffer text)))
+    (put-point buffer 0)
+    (let ((changes (call-counting-calls
+                    'clim3-edit::note-modification
+                    (lambda () (clim3-edit:upcase-word buffer (if lines-p count 1))))))
+      (holds (<= changes 2) "~D modifications for one case command" changes))
+    (holds (string= (string-upcase text) (clim3-edit:buffer-string buffer)))
+    (holds (= (length text) (point-index buffer)))
+    (clim3-edit:undo buffer)
+    (holds (string= text (clim3-edit:buffer-string buffer)))
+    (holds (zerop (point-index buffer)))
+    (clim3-edit:redo buffer)
+    (holds (string= (string-upcase text) (clim3-edit:buffer-string buffer)))))
+
 (defun work-of-an-update (entry)
   (clim3-port:call-counting-work
    (lambda () (clim3-framebuffer:update-entry entry))

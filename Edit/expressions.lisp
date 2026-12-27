@@ -154,23 +154,26 @@
 	expression
 	(expression-around part index))))
 
-;;; Return the bounds of the next expression after INDEX, or before it if
-;;; BACKWARD-P is true, or NIL if there is none in the same list.  If INDEX is
-;;; inside an atom, then it is the rest of that.
-(defun neighbor-bounds (whole index backward-p)
+;;; Siblings in the direction of motion, nearest first.  Inside an atom
+;;; the next step takes us to its boundary, where the enclosing expression
+;;; must be found again.
+(defun neighboring-expressions (whole index backward-p)
   (let* ((around (expression-around whole index))
-	 (parts (expression-parts around))
-	 (part (if backward-p
-		   (find-if (lambda (part) (<= (expression-end part) index))
-			    parts :from-end t)
-		   (find-if (lambda (part) (<= index (expression-start part)))
-			    parts))))
-    (cond ((not (null part))
-	   (values (expression-start part) (expression-end part)))
-	  ((and (null parts) (not (expression-list-p around)))
-	   (values (expression-start around) (expression-end around)))
+	 (parts (expression-parts around)))
+    (cond ((and (null parts) (not (expression-list-p around)))
+	   (list around))
+	  (backward-p
+	   (loop with before = '()
+		 for part in parts while (<= (expression-end part) index)
+		 do (push part before)
+		 finally (return before)))
 	  (t
-	   nil))))
+	   (member-if (lambda (part) (<= index (expression-start part))) parts)))))
+
+(defun neighbor-bounds (whole index backward-p)
+  (let ((part (first (neighboring-expressions whole index backward-p))))
+    (when part
+      (values (expression-start part) (expression-end part)))))
 
 ;;; Return the position that is COUNT expressions after the point, or before it
 ;;; if COUNT is negative.  The second value is true if there are not that many.
@@ -178,12 +181,14 @@
   (loop with whole = (buffer-expression buffer)
 	with index = (position-index buffer (point buffer))
 	with backward-p = (minusp count)
+	with parts = '()
 	repeat (abs count)
-	do (multiple-value-bind (start end)
-	       (neighbor-bounds whole index backward-p)
-	     (when (null start)
-	       (return (values (index-position buffer index) t)))
-	     (setf index (if backward-p start end)))
+	do (when (null parts)
+	     (setf parts (neighboring-expressions whole index backward-p))
+	     (when (null parts)
+	       (return (values (index-position buffer index) t))))
+	   (let ((part (pop parts)))
+	     (setf index (if backward-p (expression-start part) (expression-end part))))
 	finally (return (values (index-position buffer index) nil))))
 
 (defun call-with-expression-position (function buffer count)

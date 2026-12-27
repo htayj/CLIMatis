@@ -189,6 +189,24 @@
     (:suite :clim3.properties.pointer :function clim3-framebuffer::forget-path)
   (constantly nil))
 
+(define-planted-defect limits.a-key-reads-the-whole-row
+    (:suite :clim3.properties.limits :function clim3-text::motion-text)
+  (constantly nil))
+
+(define-planted-defect limits.removed-children-keep-their-parent
+    (:suite :clim3.properties.limits :function clim3-zone::release-removed-children)
+  (constantly nil))
+
+(define-planted-defect limits.only-one-neighbor-is-remembered
+    (:suite :clim3.properties.limits :function clim3-edit::neighboring-expressions)
+  (lambda (whole index backward-p)
+    (let ((parts (call-original whole index backward-p)))
+      (when parts (list (first parts))))))
+
+(define-planted-defect limits.case-is-changed-one-character-at-a-time
+    (:suite :clim3.properties.limits :function clim3-edit::change-unmarked-words)
+  #'clim3-edit::change-marked-words)
+
 (define-planted-defect limits.a-path-is-searched-for-each-time
     (:suite :clim3.properties.limits :function clim3-framebuffer::found-path)
   (lambda (finder)

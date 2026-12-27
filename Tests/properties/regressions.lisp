@@ -2292,6 +2292,27 @@
 (define-regression damage.single-rows-of-a-paragraph.another-width-at-the-same-scale
   damage.single-rows-of-a-paragraph (("g" 0 0 nil)) :right 0 ((60 1) (40 1)))
 
+(define-regression limits.a-key-looks-only-at-the-adjacent-character.middle
+  limits.a-key-looks-only-at-the-adjacent-character 100000 1)
+
+(define-regression limits.motion-ignores-style-changes-but-not-newlines.closed
+  limits.motion-ignores-style-changes-but-not-newlines t 2)
+
+(define-regression limits.a-reordering-only-detaches-the-children-that-left.inline
+  limits.a-reordering-only-detaches-the-children-that-left :paragraph 12)
+
+(define-regression limits.a-reordering-only-detaches-the-children-that-left.backgrounds
+  limits.a-reordering-only-detaches-the-children-that-left :table 12)
+
+(define-regression limits.one-search-finds-a-whole-run-of-expressions.backwards
+  limits.one-search-finds-a-whole-run-of-expressions 100 t)
+
+(define-regression limits.changing-case-replaces-a-region-once.long-word
+  limits.changing-case-replaces-a-region-once 100 nil)
+
+(define-regression limits.changing-case-replaces-a-region-once.many-lines
+  limits.changing-case-replaces-a-region-once 100 t)
+
 (define-regression limits.a-caret-paints-its-line.middle
   limits.a-caret-paints-its-line 20 10 1)
 

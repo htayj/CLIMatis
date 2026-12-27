@@ -27,9 +27,9 @@
 			      (index-position buffer (1+ index)))
 	       (insert buffer (index-position buffer index) (string new))))))
 
-;;; MAKE-FUNCTION is called for each word, and returns the function for its
-;;; characters.
-(defun change-words (buffer count make-function)
+;;; An intervening mark can follow the replacement of one character
+;;; differently from the replacement of the whole region.
+(defun change-marked-words (buffer count make-function)
   (loop repeat count
 	do (let ((start (position-index buffer (point buffer)))
 		 (end (position-index
@@ -37,6 +37,35 @@
 			       buffer (copy-position (point buffer))))))
 	     (map-into-region (funcall make-function) buffer start end)
 	     (move-point buffer (index-position buffer end)))))
+
+;;; Read each word and its preceding separators just once.  The case of
+;;; a character affects neither the length nor the boundaries of a word.
+(defun change-unmarked-words (buffer count make-function)
+  (let* ((start (copy-position (point buffer)))
+	 (end start)
+	 (changed-p nil)
+	 (replacement
+	   (with-output-to-string (stream)
+	     (loop repeat count
+		   for next = (position-after-word buffer end)
+		   until (position= next end)
+		   do (let ((function (funcall make-function)))
+			(loop for old across (region-string buffer end next)
+			      for new = (funcall function old)
+			      do (unless (char= old new) (setf changed-p t))
+				 (write-char new stream)))
+		      (setf end next)))))
+    (when changed-p
+      (delete-region buffer start end)
+      (insert buffer start replacement))
+    (move-point buffer end)))
+
+;;; MAKE-FUNCTION is called for each word, and returns the function for its
+;;; characters.  The ends of objects are marks too.
+(defun change-words (buffer count make-function)
+  (if (or *read-only-p* (rest (marks buffer)))
+      (change-marked-words buffer count make-function)
+      (change-unmarked-words buffer count make-function)))
 
 (define-edit-command upcase-word (buffer count)
   (change-words buffer count (constantly #'char-upcase)))
