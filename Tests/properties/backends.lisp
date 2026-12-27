@@ -29,3 +29,56 @@
          (dolist (driver (remove-duplicates (list first clim3-sdl::*latest-driver*)))
            (unless (null driver)
              (bt:join-thread (clim3-sdl::driver-thread driver)))))))))
+
+;;; The driver can leave in the middle of a batch of commands, without ever
+;;; seeing SDL_EVENT_QUIT.
+(5am:def-test backends.a-driver-that-leaves-loses-its-windows
+    (:suite :clim3.properties.backends)
+  (let* ((clim3-sdl::*broken-p* nil)
+         (clim3-sdl::*activity* clim3-sdl::*activity*)
+         (driver (clim3-sdl::make-driver))
+         (mailbox (clim3-port:make-mailbox))
+         (native (clim3-sdl::make-native-window :id 1 :entry :entry :mailbox mailbox))
+         (first (clim3-sdl::make-promise))
+         (next (clim3-sdl::make-promise)))
+    (setf (gethash 1 (clim3-sdl::driver-windows driver)) native
+          (clim3-sdl::driver-commands driver)
+          (list (cons (lambda () (throw 'leave nil)) first)
+                (cons (constantly nil) next)))
+    (call-with-replaced
+     'clim3-sdl::initialize-sdl (constantly t)
+     (lambda ()
+       (catch 'leave
+         (clim3-sdl::driver-main driver (clim3-sdl::make-promise)))))
+    (5am:is-true (clim3-sdl::driver-finished-p driver))
+    (5am:is-false (clim3-sdl::native-window-alive-p native))
+    (5am:is-true (clim3-sdl::native-window-lost-p native))
+    (5am:is (equal '(:lost :entry) (clim3-port:mailbox-pop mailbox)))
+    (dolist (promise (list first next))
+      (5am:is-true (clim3-sdl::promise-done-p promise))
+      (5am:is (typep (clim3-sdl::promise-error promise) 'clim3-sdl:sdl-error)))
+    (let ((clim3-sdl::*latest-driver* driver)
+          (clim3-sdl::*driver* driver))
+      (setf (clim3-sdl::driver-thread driver)
+            (bt:make-thread #'sb-thread:abort-thread :name "ended driver"))
+      (5am:signals clim3-sdl:sdl-error (clim3-sdl::ensure-driver)))))
+
+(5am:def-test backends.no-wait-after-a-library-failure (:suite :clim3.properties.backends)
+  (let ((clim3-sdl::*broken-p* nil)
+        (clim3-sdl::*activity* clim3-sdl::*activity*)
+        (driver (clim3-sdl::make-driver))
+        (thread (bt:current-thread))
+        (waited-p nil))
+    (setf (clim3-sdl::driver-commands driver)
+          (list (cons (lambda () (clim3-sdl::note-broken driver)) (clim3-sdl::make-promise))))
+    (call-with-replaced
+     'clim3-sdl::initialize-sdl (constantly t)
+     (lambda ()
+       (call-with-replaced
+        'clim3-sdl::sdl-wait-event-timeout
+        (lambda (original event limit)
+          (if (eq (bt:current-thread) thread)
+              (progn (setf waited-p t) nil)
+              (funcall original event limit)))
+        (lambda () (clim3-sdl::driver-main driver (clim3-sdl::make-promise))))))
+    (5am:is-false waited-p)))
