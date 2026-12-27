@@ -254,15 +254,44 @@
 (clim3:define-command typed-access ((person typed-name) &key (tokens (sequence :element typed-secret)))
   (record-call 'typed-access person tokens))
 
+(clim3:define-presentation-type private-action (clim3:command-type) ())
+
+(defmethod clim3:history-key ((type private-action)) nil)
+
+(clim3:define-presentation-type abbreviated-action (clim3:command-type) ())
+
+(defmethod clim3:unparse ((type abbreviated-action) object stream view)
+  (declare (ignore object view))
+  (write-string "short" stream))
+
+(defproperty input-history.a-command-label-can-hide-the-whole-action
+    ((label-p (gen-boolean)) (number (gen-natural)))
+    (:suite :clim3.properties.input-history)
+  (let* ((secret (clim3:ptype 'private-action))
+         (public (clim3:ptype 'clim3:command))
+         (action (list 'typed-login (first *typed-persons*) (format nil "Canary~D" number)))
+         (label (if label-p secret public))
+         (type (if label-p public secret)))
+    (holds (equal "***" (clim3-presentation::document-result (list 'typed-none) secret)))
+    (holds (equal "***" (clim3-edit:text-string
+                         (clim3-application::object-fragment action label type))))
+    (holds (equal "***" (with-output-to-string (stream)
+                          (clim3-application::write-object stream type action label))))
+    (holds (equal "short" (clim3-presentation:display-text (clim3:ptype 'abbreviated-action)
+                                                          '(typed-none) nil)))))
+
 (defproperty input-history.a-supplied-secret-stays-private
-    ((kind (gen-member :missing :ambiguous :named :ordinary)) (number (gen-natural)))
+    ((kind (gen-member :missing :ambiguous :named :ordinary :repeated :skipped)) (number (gen-natural)))
     (:suite :clim3.properties.input-history :cost :heavy)
   (let* ((*secret-canary* (format nil "Canary~D" number)) (*canary-places* '())
          (*typing-pane-options* '(:transcript-lines 4)) (clim3-port::*selections* nil)
          (person (first *typed-persons*))
-         (action (if (eq kind :named)
-                     (list 'typed-access 'clim3:? :tokens (list *secret-canary*))
-                     (list 'typed-login (if (eq kind :missing) 'clim3:? person) *secret-canary*)))
+         (action (case kind
+                   (:named (list 'typed-access 'clim3:? :tokens (list *secret-canary*)))
+                   ((:repeated :skipped)
+                    (list 'typed-access person :tokens (when (eq kind :skipped) 'clim3:?)
+                          :tokens (list *secret-canary*)))
+                   (t (list 'typed-login (if (eq kind :missing) 'clim3:? person) *secret-canary*))))
          (table (clim3:make-command-table
                  :commands (append (when (eq kind :ambiguous) (list (make-symbol "TYPED-LOGIN")))
                                    '(typed-login typed-access typed-none)))))
@@ -270,6 +299,7 @@
                   (call-with-typing
                    (lambda ()
                      (let ((type (clim3:ptype 'clim3:command)))
+                       (look-for-canary :default (clim3-presentation:default-text type (list action)))
                        (look-for-canary :label (shown-text (clim3:present action :type type)))
                        (look-for-canary :pointer (clim3-presentation::document-result action type)))
                      (holds (equal action (clim3:acquire-action clim3:*application*)))
@@ -291,6 +321,12 @@
                    :command-table table)))
     (holds (null *canary-places*) "Leaks: ~S" *canary-places*)))
 
+(defun check-canary-error (function)
+  (let ((message (handler-case (progn (funcall function) nil)
+                   (error (condition) (princ-to-string condition)))))
+    (holds (stringp message))
+    (look-for-canary :error message)))
+
 (defproperty input-history.a-secret-default-stays-private
     ((replace-p (gen-boolean)) (number (gen-natural)))
     (:suite :clim3.properties.input-history :cost :heavy)
@@ -302,12 +338,12 @@
                      (holds (equal (if replace-p "new" *secret-canary*)
                                    (clim3:accept 'typed-secret :default *secret-canary*)))
                      (check-canary-records)
-                     (let ((message (handler-case
-                                        (clim3:accepting-values ()
-                                          (clim3:field :key 'typed-secret :default (list *secret-canary*)))
-                                      (error (condition) (princ-to-string condition)))))
-                       (holds (stringp message))
-                       (look-for-canary :error message))
+                     (check-canary-error
+                      (lambda () (clim3:typed-field 'typed-secret :value (list *secret-canary*))))
+                     (check-canary-error
+                      (lambda ()
+                        (clim3:accepting-values ()
+                          (clim3:field :key 'typed-secret :default (list *secret-canary*)))))
                      (let ((values (clim3:accepting-values ()
                                      (clim3:field :key 'typed-secret :default *secret-canary*))))
                        (holds (equal (getf values :key) *secret-canary*)))
@@ -315,7 +351,11 @@
                    (list (lambda ()
                            (check-canary-lists)
                            (text-and-return (if replace-p "new" "")))
-                         #'check-canary-dialog #'check-canary-next-line))))
+                         (lambda ()
+                           (check-canary-error (lambda ()
+                                                 (setf (clim3:field-value :key) (list *secret-canary*))))
+                           (check-canary-dialog))
+                         #'check-canary-next-line))))
     (holds (null *canary-places*) "Leaks: ~S" *canary-places*)))
 
 (clim3:define-command typed-offer

@@ -53,8 +53,8 @@
 	(make-instance 'clim3:standard-presentation
 	  :gem object :type type
 	  :content (clim3:presentation-content type object view))
-	(let ((text (display-text type object view)))
-	  (if (secret-type type object)
+	(multiple-value-bind (text secret) (display-text type object view)
+	  (if secret
 	      (write-string text stream)
 	      (clim3-ext:call-with-output-as-presentation
 	       stream object type

@@ -86,12 +86,6 @@
 (defun secret-type-p (type)
   (null (clim3:history-key type)))
 
-;;; The label of a supplied object need not be the type that was asked
-;;; for.  Either can say that the answer contains a secret.
-(defun secret-answer-type (type object label)
-  (cond ((clim3-presentation:secret-type type object) type)
-	((and label (clim3-presentation:secret-type label object)) label)))
-
 (defun remember-typed-input (application key input)
   (let ((text (clim3:typed-input-text input))
 	(secrets (remove-if-not #'secret-type-p

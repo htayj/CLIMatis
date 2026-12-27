@@ -4769,6 +4769,18 @@
   input-history.earlier-lines-are-recalled
   ("x" :up :up :down :down :up "7" :up :down) ("7" "8"))
 
+(define-regression input-history.a-command-label-can-hide-the-whole-action.label
+  input-history.a-command-label-can-hide-the-whole-action t 3)
+
+(define-regression input-history.a-command-label-can-hide-the-whole-action.request
+  input-history.a-command-label-can-hide-the-whole-action nil 4)
+
+(define-regression input-history.a-supplied-secret-stays-private.repeated
+  input-history.a-supplied-secret-stays-private :repeated 5)
+
+(define-regression input-history.a-supplied-secret-stays-private.skipped
+  input-history.a-supplied-secret-stays-private :skipped 6)
+
 (define-regression input-history.a-supplied-secret-stays-private.gap
   input-history.a-supplied-secret-stays-private :missing 7)
 

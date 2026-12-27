@@ -355,13 +355,13 @@
     (clim3:unparse (clim3:ptype type) object stream view)))
 
 ;;; A generated label, unlike the text that UNPARSE writes, does not have
-;;; to be readable as OBJECT.
+;;; to be readable as OBJECT.  The second value says whether a secret
+;;; prevents making a presentation of the text.
 (defgeneric display-text (type object view))
 
 (defmethod display-text (type object view)
-  (if (secret-type type object)
-      "***"
-      (clim3:present-to-string object type view)))
+  (let ((secret (secret-type type object)))
+    (values (if secret "***" (clim3:present-to-string object type view)) secret)))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;

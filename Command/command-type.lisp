@@ -70,26 +70,32 @@
 	 (write-string (clim3-presentation:display-text type argument view) stream))
 	(t (clim3:unparse type argument stream view))))
 
-;;; Write a space and the text of each of the ARGUMENTS of COMMAND-NAME.  A
-;;; named argument comes after its name.
-(defun unparse-arguments (command-name arguments stream view &optional display-p)
+;;; Visit every argument that will be written, even a second occurrence
+;;; of a keyword that does not contribute to the call.
+(defun map-arguments (function command-name arguments)
   (let* ((parameters (clim3-ext:command-parameters command-name))
 	 (named (parameters-of-kind :key parameters)))
     (loop for parameter in parameters
 	  until (or (null arguments) (member parameter named))
-	  do (unparse-argument (clim3-ext:parameter-type parameter)
-			       (pop arguments) stream view display-p))
+	  do (funcall function (clim3-ext:parameter-type parameter)
+		      (pop arguments)))
     (if (null named)
 	(loop for argument in arguments
-	      do (unparse-argument (clim3:ptype t) argument stream view display-p))
+	      do (funcall function (clim3:ptype t) argument))
 	(loop for (keyword argument) on arguments by #'cddr
 	      for parameter = (find keyword named
 				    :key #'clim3-ext:parameter-keyword)
-	      do (format stream " :~(~a~)" keyword)
-		 (unparse-argument (if (null parameter)
+	      do (funcall function (if (null parameter)
 				       (clim3:ptype t)
 				       (clim3-ext:parameter-type parameter))
-				   argument stream view display-p)))))
+			  argument keyword)))))
+
+(defun unparse-arguments (command-name arguments stream view &optional display-p)
+  (map-arguments
+   (lambda (type argument &optional (keyword nil named-p))
+     (when named-p (format stream " :~(~a~)" keyword))
+     (unparse-argument type argument stream view display-p))
+   command-name arguments))
 
 (defun action-arguments (action)
   (if (consp action) (rest action) '()))
@@ -98,20 +104,25 @@
 ;;; is missing.  The command itself says which arguments have been given.
 (defmethod clim3-presentation:secret-type ((type clim3:command-type) object)
   (when (and (consp object) (action-p object))
-    (loop for (parameter . argument)
-	    in (given-parameters (clim3-ext:command-parameters (first object))
-				 (rest object))
-	  thereis (and (not (eq argument 'clim3:?))
-		       (clim3-presentation:secret-type
-			(clim3-ext:parameter-type parameter) argument)))))
+    (map-arguments
+     (lambda (part argument &optional keyword)
+       (declare (ignore keyword))
+       (unless (eq argument 'clim3:?)
+	 (let ((secret (clim3-presentation:secret-type part argument)))
+	   (when secret (return-from clim3-presentation:secret-type secret)))))
+     (first object) (rest object))))
 
 (defmethod clim3-presentation:display-text ((type clim3:command-type) object view)
-  (if (null (clim3:history-key type))
-      "***"
-      (with-output-to-string (stream)
-	(let ((name (action-command-name object)))
-	  (clim3:unparse (clim3:ptype 'clim3:command-name) name stream view)
-	  (unparse-arguments name (action-arguments object) stream view t)))))
+  (let ((secret (clim3-presentation:secret-type type object)))
+    (values (cond ((null secret) (clim3:present-to-string object type view))
+		  ((eq secret type) "***")
+		  (t (with-output-to-string (stream)
+		       (let ((name (action-command-name object)))
+			 (clim3:unparse (clim3:ptype 'clim3:command-name)
+					name stream view)
+			 (unparse-arguments name (action-arguments object)
+					    stream view t)))))
+	    secret)))
 
 (defmethod clim3:unparse ((type clim3:command-type) object stream view)
   (let ((command-name (action-command-name object)))
@@ -144,6 +155,8 @@
 ;;; What the user is told about an action is not what the user would type.
 (defmethod clim3-presentation:document-supply
     ((label clim3:command-type) object stream)
+  (when (null (clim3:history-key label))
+    (return-from clim3-presentation:document-supply (write-string "***" stream)))
   (let ((command-name (action-command-name object)))
     (clim3-presentation:write-abbreviated
      (lambda (text)

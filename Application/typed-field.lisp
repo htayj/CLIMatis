@@ -274,11 +274,19 @@
 (defun erase-input (field)
   (replace-text field 0 (length (clim3-gadgets:value field)) ""))
 
+;;; Either the request or the label can make the entire object secret,
+;;; even when the other would hide only some of the arguments.
+(defun secret-answer-type (type object label)
+  (let ((requested (clim3-presentation:secret-type type object))
+	(supplied (when (and label (not (eq type label)))
+		    (clim3-presentation:secret-type label object))))
+    (cond ((and supplied (eq supplied label)) label)
+	  (requested type)
+	  (supplied label))))
+
 (defun object-fragment (object label &optional expected)
   (let* ((label (clim3:ptype label))
-	 (type (if (and expected (clim3-presentation:secret-type expected object))
-		   expected
-		   label))
+	 (type (or (and expected (secret-answer-type expected object label)) label))
 	 (string (substitute #\Space #\Newline
 			     (clim3-presentation:display-text
 			      type object (clim3-presentation:default-view)))))
@@ -566,6 +574,10 @@
 	(multiple-value-bind (elements indices caret) (contents old)
 	  (parse-field old elements indices caret))))))
 
+;;; An invalid value belongs in the diagnostic only if it can be shown.
+(defun value-for-error (type value)
+  (if (clim3-presentation:secret-type type value) "***" value))
+
 ;;; Return a text field for a member of TYPE.  ON-CHANGE is performed with the
 ;;; object when the user has modified the text and it stands for another
 ;;; object than before, or is right again.  ON-ACTIVATE is performed with the
@@ -578,7 +590,7 @@
     (when value-p
       (unless (clim3:ptypep value type)
 	(error "The object ~s is not ~a."
-	       value (clim3-presentation:type-description type))))
+	       (value-for-error type value) (clim3-presentation:type-description type))))
     (make-instance 'clim3:typed-field
       :type type :given-objects (if value-p (list value) '())
       :prompt prompt :columns columns :enabled-p enabled-p
