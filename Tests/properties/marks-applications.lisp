@@ -32,7 +32,7 @@
          (alexandria:starts-with-subseq "CLIM3" (package-name package)))))
 
 (defparameter *not-for-applications*
-  '(clim3-zone::marks clim3-zone::first-listed clim3-zone::next-listed
+  '(clim3-zone::marks clim3-zone::node clim3-zone::first-listed clim3-zone::next-listed
     clim3-zone::previous-listed clim3-ext:parent clim3-ext:client
     clim3-ext:note-changed clim3-ext:changes-noted-p
     clim3-text::line-spacing)
@@ -123,32 +123,39 @@ remembers together with the places of its lines.")
                                  function))
         collect (alexandria:format-symbol '#:clim3-properties "ARGUMENT-~D" index)))
 
+(defun optional-parameters (function)
+  (loop for parameter in (rest (member '&optional
+                                       (sb-mop:generic-function-lambda-list function)))
+        until (member parameter lambda-list-keywords)
+        collect (gensym "OPTIONAL")))
+
 (defun application-methods (specializer name position typed-p)
   "The forms of the methods of an application for the function NAME, which answer
 something else. If TYPED-P is true, they are also specialized to the other arguments."
   (let* ((parameters (parameter-names (fdefinition name)))
          (zone (nth position parameters))
          (function-p (member name *mapping-functions*))
-         (lambda-list
-           (append (loop for parameter in parameters
-                         for index from 0
-                         collect (cond ((= index position) (list parameter specializer))
-                                       ((not typed-p) parameter)
-                                       (function-p (list parameter 'function))
-                                       ((and (consp name) (zerop index))
-                                        (list parameter 'real))
-                                       (t parameter)))
-                   '(&rest others))))
-    (flet ((lambda-list-for (function)
-             (if (intersection lambda-list-keywords
-                               (sb-mop:generic-function-lambda-list function))
-                 lambda-list
-                 (butlast lambda-list 2))))
-      (loop for name in (if function-p *mapping-functions* (list name))
-            collect
-            `(defmethod ,name :around ,(lambda-list-for (fdefinition name))
-               ,@(when (member '&rest (lambda-list-for (fdefinition name)))
-                   '((declare (ignore others))))
+         (required
+           (loop for parameter in parameters
+                 for index from 0
+                 collect (cond ((= index position) (list parameter specializer))
+                               ((not typed-p) parameter)
+                               (function-p (list parameter 'function))
+                               ((and (consp name) (zerop index))
+                                (list parameter 'real))
+                               (t parameter)))))
+    (loop for name in (if function-p *mapping-functions* (list name))
+          for function = (fdefinition name)
+          for optional = (optional-parameters function)
+          for rest = (if (intersection '(&rest &key)
+                                       (sb-mop:generic-function-lambda-list function))
+                         '(others)
+                         '())
+          collect
+            `(defmethod ,name :around (,@required
+                                       ,@(when optional (cons '&optional optional))
+                                       ,@(when rest (cons '&rest rest)))
+               (declare (ignore ,@optional ,@rest))
                ,(cond (function-p
                        `(let ((skipped-p (not (outside-p))))
                           (call-next-method
@@ -173,7 +180,7 @@ something else. If TYPED-P is true, they are also specialized to the other argum
                       ((member name '(clim3-ext:covers-p clim3-color:solid-ink-p))
                        `(and (call-next-method) (not (outside-p))))
                       (t
-                       `(other-value (call-next-method)))))))))
+                       `(other-value (call-next-method))))))))
 
 (defun define-now (form)
   ;; mallet:suppress no-eval -- an application can define things at any time
@@ -360,6 +367,19 @@ application makes an update impossible, return NIL."
 (defun methods-for-the-display ()
   (loop for name in (overridable-functions)
         collect (length (sb-mop:generic-function-methods (fdefinition name)))))
+
+(5am:def-test marks.applications-can-have-a-method-for-each-function
+    (:suite :clim3.properties.marks)
+  "Whichever function the property above chooses, its method can be defined."
+  (let ((defined '()))
+    (loop for (nil maker) in *application-specimens*
+          for class = (class-of (funcall maker))
+          do (loop for (name . position) in (overridable-places class)
+                   do (unless (member name defined :test #'equal)
+                        (application-class class name position t)
+                        (push name defined))))
+    (5am:is (member 'clim3-gadgets::reveal-caret defined))
+    (5am:is (member '(setf clim3-ext:width) defined :test #'equal))))
 
 (defproperty marks.applications-leave-no-methods
     ((specimen (apply #'gen-member (mapcar #'first *application-specimens*)))
