@@ -93,3 +93,82 @@ DOMAIN with its trial."
     (holds (equal (sort (copy-list defects) #'<) (sort (copy-list (reduce #'append parts)) #'<)))
     (holds (<= (- (reduce #'max parts :key #'length) (reduce #'min parts :key #'length))
                1))))
+
+;;; Tests that leave the run
+
+(5am:def-suite self-test-leaving)
+
+(5am:def-test self-test-leaves-by-abort (:suite self-test-leaving)
+  (abort))
+
+(5am:def-test self-test-leaves-by-throw (:suite self-test-leaving)
+  (throw 'self-test-outside nil))
+
+(5am:def-test self-test-leaves-by-throw-to-nowhere (:suite self-test-leaving)
+  (throw 'self-test-nowhere nil))
+
+(5am:def-test self-test-leaves-by-exit (:suite self-test-leaving)
+  (sb-ext:exit :code 0))
+
+(5am:def-test self-test-leaves-by-exit-at-once (:suite self-test-leaving)
+  (sb-ext:exit :code 0 :abort t))
+
+(5am:def-test self-test-leaves-by-exit-in-a-thread (:suite self-test-leaving)
+  (sb-thread:join-thread (sb-thread:make-thread (lambda () (sb-ext:exit :code 0 :abort t)))
+                         :default nil))
+
+(5am:def-test self-test-stays (:suite self-test-leaving)
+  (5am:pass))
+
+(5am:test self-test.a-test-that-leaves-the-run-fails
+  (let* ((complete-p nil)
+         (output (make-string-output-stream))
+         (results (catch 'self-test-outside
+                    (let ((5am:*test-dribble* output))
+                      (multiple-value-bind (results every-test-p)
+                          (clim3-test-guard:run-tests 'self-test-leaving)
+                        (setf complete-p every-test-p)
+                        results)))))
+    (5am:is-true complete-p)
+    (5am:is (search "ran=7 defined=7" (get-output-stream-string output)))
+    (5am:is (equal '((self-test-leaves-by-abort nil)
+                     (self-test-leaves-by-exit nil)
+                     (self-test-leaves-by-exit-at-once nil)
+                     (self-test-leaves-by-exit-in-a-thread nil)
+                     (self-test-leaves-by-throw nil)
+                     (self-test-leaves-by-throw-to-nowhere nil)
+                     (self-test-stays t))
+                   (sort (loop for result in results
+                               collect (list (5am::name (5am::test-case result))
+                                             (typep result '5am::test-passed)))
+                         #'string< :key #'first)))))
+
+(5am:test self-test.a-test-that-has-not-run-is-missed
+  (let ((output (make-string-output-stream))
+        (method (find-method #'5am::run-test-lambda '(:around)
+                             (list (find-class '5am::test-case)))))
+    (remove-method #'5am::run-test-lambda method)
+    (unwind-protect
+         (let ((complete-p t) (5am:*test-dribble* output))
+           (catch 'self-test-outside
+             (with-simple-restart (abort "Leave the run.")
+               (setf complete-p (nth-value 1 (clim3-test-guard:run-tests 'self-test-one)))))
+           (5am:is-false complete-p))
+      (add-method #'5am::run-test-lambda method))
+    (5am:is (search "not run: self-test-is-not-seen" (get-output-stream-string output)))))
+
+(5am:def-suite self-test-one)
+
+(5am:def-test self-test-is-not-seen (:suite self-test-one)
+  (5am:pass))
+
+(defproperty self-test-aborts ((number (gen-integer-in 0 100))) (:suite nil)
+  (when (> number 3)
+    (abort)))
+
+(5am:test self-test.a-property-that-leaves-the-run-fails
+  (let ((failure (outcome-failure (check-property 'self-test-aborts :seed 1))))
+    (5am:is-true failure)
+    (when failure
+      (5am:is (equal '(4) (failure-shrunk failure)))
+      (5am:is (search "ABORT" (failure-condition failure))))))

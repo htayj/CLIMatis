@@ -123,7 +123,18 @@
 
 (defpackage #:clim3-demo-typed-input
   (:use #:common-lisp #:clim3-demo)
-  (:export #:typed-input))
+  (:export
+   #:typed-input
+   ;; For the demo Booking.
+   #:member-of-staff #:calendar-day #:day-number #:shown-people
+   #:shown-days))
+
+(defpackage #:clim3-demo-booking
+  (:use #:common-lisp #:clim3-demo)
+  (:import-from #:clim3-demo-typed-input
+   #:member-of-staff #:calendar-day #:day-number #:shown-people
+   #:shown-days)
+  (:export #:booking))
 
 (defpackage #:clim3-demo-typeout
   (:use #:common-lisp #:clim3-demo)

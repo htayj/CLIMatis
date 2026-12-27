@@ -143,3 +143,82 @@
                (error () t)))
       (clim3:clear-transcript output)
       (holds (string= (clim3-text::output-string output) "")))))
+
+;;; What is copied for a zone is what the user sees in it.
+
+(defun make-seen-zone (tree)
+  "Return a zone for TREE: a string, NIL for a zone without text, or a list."
+  (cond ((null tree) (clim3:brick 5 5))
+        ((stringp tree) (clim3-gadgets:text tree))
+        (t (let ((children (mapcar #'make-seen-zone (rest tree))))
+             (ecase (first tree)
+               (:hbox (clim3:hbox children))
+               (:vbox (clim3:vbox children))
+               (:wrap (clim3:wrap (clim3:hbox children)))
+               (:grid (clim3:grid (make-array (list (length children) 2)
+                                              :initial-contents
+                                              (loop for child in children
+                                                    collect (list child (make-seen-zone "x"))))))
+               (:paragraph (clim3:paragraph children)))))))
+
+(defun seen-text (tree)
+  "Return the text that the user sees, or an empty string."
+  (flet ((join (texts between)
+           (with-output-to-string (stream)
+             (loop for (text . more) on (remove "" texts :test #'string=)
+                   do (write-string text stream)
+                      (when more (write-string between stream))))))
+    (cond ((null tree) "")
+          ((stringp tree) tree)
+          (t (let ((texts (mapcar #'seen-text (rest tree))))
+               (ecase (first tree)
+                 ((:hbox :wrap) (join texts " "))
+                 (:vbox (join texts (string #\Newline)))
+                 (:grid (join (loop for text in texts collect (join (list text "x") " "))
+                              (string #\Newline)))
+                 (:paragraph (if (equal texts '(""))
+                                 ""
+                                 (join (substitute (string (code-char #xfffc)) "" texts
+                                                   :test #'string=)
+                                       "")))))))))
+
+(defproperty select-text.a-zone-is-copied-as-it-is-shown
+    ((kinds (list (gen-member :hbox :vbox :wrap :grid :paragraph) :min-length 1 :max-length 4))
+     (words (list (gen-member "red" "漢字" nil "two words") :min-length 1 :max-length 4)))
+    (:suite :clim3.properties.select-text)
+  (let* ((tree (reduce (lambda (kind inner) (list* kind inner words))
+                       kinds :from-end t :initial-value (first words)))
+         (text (seen-text tree)))
+    (holds (equal (if (string= text "") (string (code-char #xfffc)) text)
+                  (clim3-ext:zone-copy-text (make-seen-zone tree))))))
+
+(defproperty select-text.gadgets-and-objects-are-copied-as-they-are-shown
+    ((value (gen-member "secret" "a b" "漢字")))
+    (:suite :clim3.properties.select-text)
+  (flet ((copied (zone) (clim3-ext:zone-copy-text zone)))
+    (holds (equal value (copied (clim3-gadgets:text-field :value value))))
+    (let ((hidden (copied (clim3-gadgets:text-field :value value :hidden-p t))))
+      (holds (null (search value hidden)))
+      (holds (= (length value) (length hidden))))
+    (holds (equal value (copied (clim3-gadgets:button (clim3-gadgets:text value)
+                                                      (constantly nil)))))
+    (holds (equal value (copied (clim3-gadgets:option-pane (list "before" value "after")
+                                                           :value value :test #'equal))))
+    (holds (equal (format nil "first~%~A" value)
+                  (copied (clim3-gadgets:vsplit (list (clim3-gadgets:text "first")
+                                                      (clim3-gadgets:text value))))))
+    ;; A place in a table is empty if its zone shows nothing.  It can not be NIL.
+    (holds (equal (format nil "Name Room~%~A 12~%Bo" value)
+                  (copied (clim3:table (list (list (clim3-gadgets:text value)
+                                                   (clim3-gadgets:text "12"))
+                                             (list (clim3-gadgets:text "Bo") (clim3:wrap)))
+                                       :header (list (clim3-gadgets:text "Name")
+                                                     (clim3-gadgets:text "Room"))))))
+    (holds (eq :error (handler-case (clim3:grid (make-array '(1 2) :initial-element nil))
+                        (error () :error))))
+    (let ((output (clim3:transcript)))
+      (clim3:with-output-as-zone ((clim3:make-text-output-stream output)
+                                  (clim3:hbox* (clim3:present 42 :type 'integer)
+                                               (clim3-gadgets:text value))))
+      (holds (equal (format nil "42 ~A" value)
+                    (string-right-trim '(#\Newline) (clim3-text::output-string output)))))))

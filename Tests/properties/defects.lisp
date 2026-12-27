@@ -2566,6 +2566,12 @@
     (:suite :clim3.properties.dialogs :function clim3-application::find-complaints)
   (constantly '()))
 
+(define-planted-defect dialogs.no-neighbor-gets-the-focus
+    (:suite :clim3.properties.dialogs :function clim3-application::focus-neighbor)
+  (lambda (dialog entry before)
+    (declare (ignore entry before))
+    (clim3-application::leave-fields dialog)))
+
 (define-planted-defect outlines.curves-are-lines
     (:suite :clim3.properties.outlines :function clim3-outline::curve-to)
   (lambda (sink x1 y1 x2 y2 x y)
@@ -3654,6 +3660,12 @@
     (:suite :clim3.properties.typein
      :method (clim3-ext:changes-noted-p (clim3-application::edge-column)))
   (constantly t))
+
+(define-planted-defect typein.a-menu-hides-the-question
+    (:suite :clim3.properties.typein :function clim3-presentation:requests-of)
+  (lambda (application)
+    (let ((clim3-presentation:*requests-behind-menu* '()))
+      (call-original application))))
 
 (define-planted-defect typein.the-default-is-shown-while-asking
     (:suite :clim3.properties.typein :function clim3-application::text-without-prompt)
@@ -5596,3 +5608,83 @@
     (unless (null (clim3-application::transcript-lines pane))
       (setf (clim3:vsprawl (clim3-application::transcript-frame pane))
             (clim3-sprawl:sprawl 18 (* 18 (clim3-application::transcript-lines pane)) nil)))))
+
+(define-planted-defect select-text.lines-of-a-zone-are-joined
+    (:suite :clim3.properties.select-text :function clim3-text::join-texts)
+  (lambda (texts separator)
+    (declare (ignore separator))
+    (call-original texts #\Space)))
+
+(define-planted-defect select-text.the-text-in-a-zone-is-not-copied
+    (:suite :clim3.properties.select-text :function clim3-text::texts-of-children)
+  (constantly '()))
+
+(define-planted-defect select-text.a-mark-is-pale-without-the-focus
+    (:suite :clim3.properties.select-text :function clim3-gadgets::copy-takes-output-p)
+  (lambda (surface) (clim3-gadgets::focused-p surface)))
+
+(define-planted-defect select-text.each-mark-is-strong
+    (:suite :clim3.properties.select-text :function clim3-gadgets::copy-takes-output-p)
+  (constantly t))
+
+(define-planted-defect forms.the-last-list-counts-although-it-is-closed
+    (:suite :clim3.properties.forms :function clim3-presentation::operator-at)
+  (lambda (reading caret)
+    (declare (ignore caret))
+    (loop for (nil nil first) in (clim3-presentation::form-lists reading)
+          thereis (clim3-presentation::find-operator
+                   (let ((elements (clim3-presentation::elements reading)))
+                     (coerce (subseq elements first
+                                     (position-if #'clim3-presentation::form-delimiter-p
+                                                  elements :start first))
+                             'string))))))
+
+(define-planted-defect forms.the-parameters-are-not-shown
+    (:suite :clim3.properties.forms :function clim3-application::operator-hint)
+  (constantly nil))
+
+(define-planted-defect select-text.what-is-not-shown-is-copied
+    (:suite :clim3.properties.select-text :function clim3-text::text-of-children)
+  (lambda (zone)
+    (if (typep zone 'clim3-gadgets::option-deck)
+        (clim3-text::join-texts (clim3-text::texts-of-children zone) #\Space)
+        (call-original zone))))
+
+(define-planted-defect command-dialogs.a-default-is-for-ever
+    (:suite :clim3.properties.command-dialogs :function clim3-application::take-offer)
+  (lambda (entry offer)
+    (when (or (null (clim3-application::placeholder entry))
+              (null offer))
+      (call-original entry offer))))
+
+(define-planted-defect command-dialogs.a-wrong-text-is-lost
+    (:suite :clim3.properties.command-dialogs
+     :function clim3-application::argument-field-style)
+  (lambda (argument)
+    (clim3:field-style (clim3-ext:parameter-type (clim3-application::parameter argument)))))
+
+(define-planted-defect command-dialogs.a-gap-is-nil
+    (:suite :clim3.properties.command-dialogs
+     :function clim3-application::complain-about-gap)
+  (constantly '()))
+
+(define-planted-defect command-dialogs.giving-up-goes-on
+    (:suite :clim3.properties.command-dialogs :function clim3-command::arguments-missing-p)
+  (constantly nil))
+
+(define-planted-defect command-dialogs.a-default-is-computed-again
+    (:suite :clim3.properties.command-dialogs :function clim3-application::default-after)
+  (lambda (argument earlier)
+    (clim3-command::argument-default (clim3-application::parameter argument) earlier)))
+
+(define-planted-defect command-dialogs.an-unknown-default-is-nil
+    (:suite :clim3.properties.command-dialogs :function clim3-application::offered-argument)
+  (lambda (offer)
+    (if (consp offer) (first offer) nil)))
+
+(define-planted-defect update.a-view-at-the-end-was-moved
+    (:suite :clim3.properties.update
+     :method (clim3-layout::view-moved-p (clim3:following-vscroll t)))
+  (lambda (zone child)
+    (declare (ignore zone))
+    (/= 0 (clim3:vpos child))))

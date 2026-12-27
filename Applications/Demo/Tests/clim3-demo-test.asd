@@ -1,7 +1,8 @@
 (cl:in-package #:asdf-user)
 
 (defsystem :clim3-demo-test
-  :depends-on (:clim3-demo :fiveam :zpng :bordeaux-threads)
+  :depends-on (:clim3-demo :fiveam :zpng :bordeaux-threads
+	       "clim3-test-guard")
   :serial t
   :components
   ((:file "packages")
@@ -26,6 +27,7 @@
    (:file "typed-input-tests")
    (:file "typeout-tests")
    (:file "dialogs-tests")
+   (:file "booking-tests")
    (:file "menus-tests")
    (:file "calculator-tests")
    (:file "fifteen-tests")

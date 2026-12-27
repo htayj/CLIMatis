@@ -7,7 +7,7 @@
 	       :clim3-image-files :clim3-pdf :clim3-outline
 	       :clim3-characters :cl-jpeg :flexi-streams :salza2 :skippy
 	       :check-it :fiveam :alexandria :bordeaux-threads :sb-posix
-	       "sb-bsd-sockets" "cffi")
+	       "sb-bsd-sockets" "cffi" "clim3-test-guard")
   :serial t
   :components
   ((:file "package")
@@ -84,6 +84,7 @@
    (:file "typein")
    (:file "pickers")
    (:file "keep-line")
+   (:file "command-dialogs")
    (:file "dialogs")
    (:file "keyboard")
    (:file "transcript")

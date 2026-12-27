@@ -1003,6 +1003,81 @@ panes show."
        (catch 'end-of-script
          (clim3:run-application application :port port))))))
 
+;;; While a menu is open, the user still sees what is asked for, once and where it was
+;;; before. Nothing behind the menu can be answered. Behind a modal zone, no pane says
+;;; what is asked for.
+(defun prompt-places (window)
+  "The size and the position of each zone that can show a prompt, and the text in it."
+  (loop for zone in (append (zones-in 'clim3-application::typein window)
+                            (zones-in 'clim3:prompt-pane window)
+                            (zones-in 'clim3:pointer-documentation-pane window))
+        collect (multiple-value-bind (root hpos vpos) (clim3-ext:root-zone zone)
+                  (declare (ignore root))
+                  (list (floor hpos) (floor vpos) (clim3:width zone) (clim3:height zone)
+                        (occurrences "Question" (shown-text zone))))))
+
+(defproperty typein.a-menu-leaves-the-question-in-sight
+    ((places (list (gen-prompt-place) :max-length 3))
+     (kind (gen-member :typed :pointed :none))
+     (menus (list (gen-member :choice :escape) :min-length 1 :max-length 3)))
+    (:suite :clim3.properties.typein)
+  (with-edges (:height 400)
+    (let ((window (edge-window)) (answers '()))
+      (setf (clim3:child window)
+            (clim3:vbox (cons (edge-content 2) (mapcan #'prompt-place-panes places))))
+      (settle)
+      (flet ((places-now () (settle) (prompt-places window))
+             (menu (ending expected)
+               (list (lambda ()
+                       (push (multiple-value-list
+                              (clim3:menu-choose '(("One" :value 1) ("Two" :value 2))
+                                                 :window window :hpos 20 :vpos 20))
+                             answers))
+                     (lambda ()
+                       (settle)
+                       (holds (zones-in 'clim3-gadgets::menu-panel window))
+                       (holds (null clim3-ext:*input-context*))
+                       (holds (equal expected (prompt-places window)))
+                       (if (eq ending :escape)
+                           (press-key #\Esc)
+                           (progn (press-key :down) (press-key #\Return)))))))
+        (let ((before nil))
+          (run-script
+           (append
+            (list (lambda ()
+                    (setf before (places-now))
+                    (holds (= (if (eq kind :none) 0 1)
+                              (reduce #'+ before :key #'alexandria:lastcar)))))
+            (loop for ending in menus
+                  append (let ((ending ending))
+                           (list (lambda () (funcall (first (menu ending before))))
+                                 (lambda () (funcall (second (menu ending before))))
+                                 (lambda () (holds (equal before (places-now))))))))
+           (lambda ()
+             (ecase kind
+               (:typed (clim3:accept 'integer :prompt "Question"))
+               (:pointed (clim3:accept 'pointed-person :prompt "Question"))
+               (:none (clim3:with-input-context ('clim3:command)
+                        (clim3:event-loop clim3:*port*))))))
+          (holds (equal (mapcar #'second (reverse answers))
+                        (loop for ending in menus collect (eq ending :choice)))))))))
+
+(5am:def-test typein.a-modal-zone-hides-the-question (:suite :clim3.properties.typein)
+  (with-edges (:height 400)
+    (let ((window (edge-window)))
+      (setf (clim3:child window) (clim3:vbox* (edge-content 2) (clim3:prompt-pane)))
+      (settle)
+      (flet ((question-count ()
+               (settle)
+               (occurrences "Question" (shown-text window))))
+        (run-script
+         (list (lambda ()
+                 (5am:is (= 1 (question-count)))
+                 (clim3:with-modal-zone ((clim3:brick 30 30))
+                   (5am:is (= 0 (question-count))))
+                 (5am:is (= 1 (question-count)))))
+         (lambda () (clim3:accept 'pointed-person :prompt "Question")))))))
+
 ;;; The default text of a pane is for when nothing is asked for.
 (defproperty typein.no-default-while-something-is-asked-for
     ((panes (list (gen-member :documentation :prompt) :min-length 1 :max-length 3))

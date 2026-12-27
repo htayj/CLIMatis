@@ -605,6 +605,44 @@ of the window."
                                          'pair (if second-p '(nil t) '(t nil)))
                                    t)))))))
 
+;;; When the field with the focus is no longer there, the one after it has the focus, or the
+;;; last one that is left. The return key still finishes the dialog.
+(defproperty dialogs.a-neighbor-gets-the-focus
+    ((count (gen-integer-in 1 5)) (first (gen-integer-in 0 4)) (end (gen-integer-in 1 5))
+     (focused (gen-integer-in 0 4)))
+    (:suite :clim3.properties.dialogs)
+  (let ((first (min first count)) (end (min end count)) (focused (min focused (1- count)))
+        (hidden-p nil) (checked-p nil))
+    (with-edges ()
+      (flet ((shown-p (index)
+               (not (and hidden-p (<= first index) (< index end)))))
+        (let ((result
+                (run-script
+                 (list (lambda ()
+                         (clim3:focus (entry-field (elt (dialog-entries) (1+ focused))))
+                         (settle)
+                         (setf hidden-p t)
+                         (setf (clim3:field-value 'number) 6)
+                         (settle)
+                         (holds (eql (clim3-application::id (focused-dialog-entry))
+                                     (or (loop for index from focused below count
+                                               when (shown-p index) return index)
+                                         (loop for index from (1- focused) downto 0
+                                               when (shown-p index) return index)
+                                         'number)))
+                         (setf checked-p t)
+                         (press-key #\Return)))
+                 (lambda ()
+                   (clim3:accepting-values ()
+                     (clim3:field-value 'number)
+                     (cons (clim3:field 'number 'integer :default 5)
+                           (loop for index below count
+                                 when (shown-p index)
+                                   collect (clim3:field index 'integer :default index))))))))
+          (classify (shown-p focused))
+          (holds checked-p)
+          (holds (second result)))))))
+
 ;;; The last line says what is wanted, with the prompt if the field has one.
 (defproperty dialogs.the-hint-has-the-prompt
     ((prompt (gen-member nil "" "Age" "Age:" "Age: ")) (gadget-p (gen-boolean)))
@@ -966,6 +1004,11 @@ of the window."
                               ((clim3:subset :choices (1 2 3 4 5 6)) :check)
                               ((clim3:subset :choices (1 2 3 4 5 6 7)) :list))
         do (5am:is (eq style (clim3:field-style (clim3:ptype type)))))
+  ;; Nobody looks for a name in a menu that is higher than the screen.
+  (loop for (count style) in '((30 :option) (31 :text))
+        do (5am:is (eq style (clim3:field-style
+                              (clim3:ptype 'member :choices (loop for index below count
+                                                                  collect index))))))
   (with-edges ()
     (loop for (type style) in '((integer :slider) (integer :radio) (boolean :nothing))
           do (5am:signals clim3:unsuitable-style

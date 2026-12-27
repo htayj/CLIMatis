@@ -1052,6 +1052,10 @@
 (define-regression scrolling.view-matches-a-model.past-the-end
   scrolling.view-matches-a-model clim3:scroll (100 100) ((:set 400 400)))
 
+(define-regression scrolling.view-matches-a-model.room-again
+  scrolling.view-matches-a-model clim3:vscroll (0 0)
+  ((:contents 0 51) (:to nil 1) (:window 1 51) (:window 2 0)))
+
 (define-regression scrolling.bars-do-not-lag.larger-window
   scrolling.bars-do-not-lag (10 300) t t ((200 200)))
 
@@ -2324,6 +2328,9 @@
 
 (define-regression update.unused-zones-can-change-places.field-with-a-wrong-range
   update.unused-zones-can-change-places (:text-field 5 nil) t)
+
+(define-regression update.unused-zones-can-change-places.at-the-end
+  update.unused-zones-can-change-places (:brick 0 nil (:following-vscroll 0 nil (:canvas 0 nil))) t)
 
 (define-regression modal.return-presses-the-framed-button.first
   modal.return-presses-the-framed-button 2 nil)
@@ -4920,6 +4927,15 @@
   (30) nil 607
   ((3 150 100) (2 400 80)))
 
+(define-regression typein.a-menu-leaves-the-question-in-sight.prompt-pane
+  typein.a-menu-leaves-the-question-in-sight (:prompt) :pointed (:escape :choice))
+
+(define-regression typein.a-menu-leaves-the-question-in-sight.documentation
+  typein.a-menu-leaves-the-question-in-sight (:documentation) :pointed (:escape :choice))
+
+(define-regression typein.a-menu-leaves-the-question-in-sight.at-the-edge
+  typein.a-menu-leaves-the-question-in-sight () :typed (:escape :choice))
+
 (define-regression typein.no-default-while-something-is-asked-for.a-field
   typein.no-default-while-something-is-asked-for (:documentation :prompt) t "Question")
 
@@ -5442,3 +5458,80 @@
 
 (define-regression typed-input.a-transcript-leaves-the-room-to-others.little-room
   typed-input.a-transcript-leaves-the-room-to-others 8 130)
+
+(define-regression select-text.a-zone-is-copied-as-it-is-shown.lines
+  select-text.a-zone-is-copied-as-it-is-shown (:vbox :hbox) ("red" nil "two words"))
+
+(define-regression select-text.a-zone-is-copied-as-it-is-shown.grid
+  select-text.a-zone-is-copied-as-it-is-shown (:grid :paragraph) ("red" nil))
+
+(define-regression select-text.a-zone-is-copied-as-it-is-shown.no-text
+  select-text.a-zone-is-copied-as-it-is-shown (:hbox) (nil))
+
+(define-regression select-text.gadgets-and-objects-are-copied-as-they-are-shown.secret
+  select-text.gadgets-and-objects-are-copied-as-they-are-shown "secret")
+
+(define-regression select-text.a-mark-is-strong-if-copy-takes-it.without-focus
+  select-text.a-mark-is-strong-if-copy-takes-it (:mark-first :field))
+
+(define-regression select-text.a-mark-is-strong-if-copy-takes-it.selection-in-a-field
+  select-text.a-mark-is-strong-if-copy-takes-it (:selected :field :selected))
+
+(define-regression select-text.a-mark-is-strong-if-copy-takes-it.other-output-has-the-focus
+  select-text.a-mark-is-strong-if-copy-takes-it (:second :mark-first))
+
+(define-regression select-text.a-mark-is-strong-if-copy-takes-it.layer
+  select-text.a-mark-is-strong-if-copy-takes-it (:first :layer))
+
+(define-regression forms.the-innermost-known-operator-counts.unknown
+  forms.the-innermost-known-operator-counts ("(car " "(no-such-operator "))
+
+(define-regression forms.the-innermost-known-operator-counts.quoted
+  forms.the-innermost-known-operator-counts ("(cons 1 " "'(cdr "))
+
+(define-regression forms.the-innermost-known-operator-counts.closed
+  forms.the-innermost-known-operator-counts ("(cdr (car y) "))
+
+(define-regression forms.the-parameters-are-shown-while-a-form-is-typed.inside
+  forms.the-parameters-are-shown-while-a-form-is-typed t)
+
+(define-regression forms.the-parameters-are-shown-while-a-form-is-typed.closed
+  forms.the-parameters-are-shown-while-a-form-is-typed nil)
+
+(define-regression command-dialogs.the-dialog-gives-what-the-line-gives.follows
+  command-dialogs.the-dialog-gives-what-the-line-gives 1 4 () nil -1)
+
+(define-regression command-dialogs.the-dialog-gives-what-the-line-gives.entire
+  command-dialogs.the-dialog-gives-what-the-line-gives 1 -1 ("8" "9" "no") t 2)
+
+(define-regression command-dialogs.the-dialog-gives-what-the-line-gives.gap
+  command-dialogs.the-dialog-gives-what-the-line-gives 2 3 ("8") t -1)
+
+(define-regression command-dialogs.giving-up-leaves-the-line.wrong
+  command-dialogs.giving-up-leaves-the-line 2)
+
+(define-regression command-dialogs.giving-up-leaves-the-line.gadget
+  command-dialogs.giving-up-leaves-the-line 5)
+
+(define-regression command-dialogs.a-dialog-in-place-of-the-line.object
+  command-dialogs.a-dialog-in-place-of-the-line (3) nil)
+
+(define-regression command-dialogs.a-dialog-in-place-of-the-line.canceled
+  command-dialogs.a-dialog-in-place-of-the-line (clim3:? 5) t)
+
+(define-regression dialogs.a-neighbor-gets-the-focus.last
+  dialogs.a-neighbor-gets-the-focus 2 1 2 1)
+
+(define-regression dialogs.a-neighbor-gets-the-focus.next
+  dialogs.a-neighbor-gets-the-focus 3 0 1 0)
+
+(define-regression command-dialogs.no-gaps.pin-1 command-dialogs.no-gaps 5 2)
+
+(define-regression command-dialogs.the-default-that-is-shown.pin-1
+  command-dialogs.the-default-that-is-shown 1 2 3)
+
+(define-regression command-dialogs.an-unknown-default-is-asked-for.pin-1
+  command-dialogs.an-unknown-default-is-asked-for -1 t)
+
+(define-regression command-dialogs.giving-up-leaves-the-line.wrong-name
+  command-dialogs.giving-up-leaves-the-line 3)
