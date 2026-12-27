@@ -234,7 +234,8 @@ Signal a \code{clim3-edit:edit-event} condition for \code{buffer} and
 
 Return \code{:beginning-of-buffer}, \code{:end-of-buffer},
 \code{:no-mark}, \code{:nothing-to-yank},
-\code{:nothing-to-transpose}, \code{:beginning-of-line},
+\code{:nothing-to-transpose}, \code{:no-expression},
+\code{:beginning-of-line},
 \code{:read-only}, \code{:nothing-to-undo}, \code{:nothing-to-redo},
 \code{:not-handled}, or \code{:activate}.
 
@@ -312,6 +313,32 @@ all three.  Buffer positions still count the three separately.
 
 Kill the text from the beginning of the line to the point.  The count
 is ignored.  At the beginning of the line signal \code{:beginning-of-line}.
+
+\defun {clim3-edit:upcase-word} {buffer \optional (count 1)}
+\defun {clim3-edit:downcase-word} {buffer \optional (count 1)}
+\defun {clim3-edit:capitalize-word} {buffer \optional (count 1)}
+\Defun {clim3-edit:transpose-words} {buffer \optional (count 1)}
+
+Word case and transposition commands, bound in the standard table to
+Meta-U, Meta-L, Meta-C, and Meta-T, respectively.  Extents representing
+objects are never modified in place and are moved as a whole by
+\code{transpose-words}.
+
+\defun {clim3-edit:forward-expression} {buffer \optional (count 1)}
+\defun {clim3-edit:backward-expression} {buffer \optional (count 1)}
+\defun {clim3-edit:kill-expression} {buffer \optional (count 1)}
+\defun {clim3-edit:backward-kill-expression} {buffer \newline \optional (count 1)}
+\Defun {clim3-edit:transpose-expressions} {buffer \optional (count 1)}
+
+Expression commands, bound in the standard table to Control-Meta-F,
+Control-Meta-B, Control-Meta-D and Control-Meta-K,
+Control-Meta-Backspace, and Control-Meta-T, respectively.  An expression
+is an atom, a string, a list, or one of these after a sign such as a
+quote.  An object in the text is one expression.  The commands do not
+leave the list that the point is in; the event \code{:no-expression} is
+signaled when there is no further one (and \code{:nothing-to-transpose}
+for \code{transpose-expressions}).  In a field with hidden text they
+work on the entire line.
 
 \Defun {clim3-edit:put-mark} {buffer position}
 

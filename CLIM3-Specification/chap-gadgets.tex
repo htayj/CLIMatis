@@ -777,6 +777,9 @@ they signal the edit event \code{:not-handled}.
 If true, continue long lines on subsequent rows and omit the horizontal
 scrollbar.  The default is false.  Row breaks are not part of the value.
 Changing this option preserves the text, selection and undo history.
+When the lines are wrapped and the editor gets another width, the caret
+is still visible if it was, and otherwise the row at the top of the view
+stays, as in a \code{vscroll}.
 
 End a row after the spaces following the last word that fits.  These
 spaces need not fit.  Breaks are also possible beside ideographs, kana
