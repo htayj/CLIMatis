@@ -6,6 +6,7 @@
 ;;;   (:chars string)     WRITE-CHAR of each character
 ;;;   (:terpri) (:fresh-line)
 ;;;   (:column n)         advance to a column
+;;;   (:tab n)             a stop at N units
 ;;;   (:zone width height)
 ;;;   (:style i operations) (:color i operations)
 ;;;   (:inside operations)  the output becomes the child of a wrap zone
@@ -29,6 +30,7 @@
          (case kind
            ((:string :chars) (stringp (first arguments)))
            ((:terpri :fresh-line) (null arguments))
+           (:tab (typep (first arguments) '(integer 0 80)))
            (:column (typep (first arguments) '(integer 0 20)))
            ((:zone :block)
             (every (lambda (size) (typep size '(integer 0 30))) arguments))
@@ -49,11 +51,12 @@
        (list (gen-integer-in 0 (1- (length *transcript-characters*))) :max-length 8)))
 
 (defun gen-output-leaf ()
-  (generator (frequency (4 (tuple :string (gen-output-string)))
+  (generator (frequency (6 (tuple :string (gen-output-string)))
                         (1 (tuple :chars (gen-output-string)))
                         (2 (tuple :terpri))
                         (2 (tuple :fresh-line))
                         (1 (tuple :column (gen-integer-in 0 20)))
+                        (1 (tuple :tab (gen-integer-in 0 80)))
                         (1 (tuple :zone (gen-integer-in 0 30) (gen-integer-in 0 30)))
                         (1 (tuple :block (gen-integer-in 0 30) (gen-integer-in 0 30))))))
 
@@ -85,6 +88,7 @@
         (:terpri (terpri stream))
         (:fresh-line (fresh-line stream))
         (:column (sb-gray:stream-advance-to-column stream (first arguments)))
+        (:tab (clim3:tab-to stream (first arguments)))
         (:zone (clim3:with-output-as-zone
                    (stream (clim3:brick (first arguments) (second arguments)
                                         (clim3:opaque (aref *zone-colors* 5))))))
@@ -110,10 +114,11 @@
                    (run-all (first arguments))))))))
 
 ;;; The model: the lines, newest first, each a list of cells, newest first. A
-;;; cell is (char style color), (:zone width height), (:inside lines), or
-;;; (:row cells). The only cell of a line that is a block begins with :BLOCK or
+;;; cell is (char style color), (:zone width height), (:inside lines),
+;;; (:row cells), or (:tab n). The only cell of a line that is a block begins with :BLOCK or
 ;;; :INSIDE-BLOCK instead. If a line or a block has margins, its first cell is
-;;; (:margins left right). A line that is filled begins with (:fill width) after that.
+;;; (:margins left right). A line that is filled to a width of its own
+;;; begins with (:fill width) after that.
 
 (defvar *model-margins* '(0 0))
 
@@ -121,7 +126,7 @@
 (defvar *model-fill* nil)
 
 (defun contents-cell-p (cell)
-  (not (member (first cell) '(:margins :fill))))
+  (not (member (first cell) '(:margins :fill :tab))))
 
 (defun margin-cells (left right)
   (if (= 0 left right) '() (list (list :margins left right))))
@@ -179,7 +184,7 @@
         (:fresh-line (unless (zerop (output-column output)) (output-newline output)))
         (:column (loop while (< (output-column output) (first arguments))
                        do (add-char #\Space)))
-        (:zone (output-add output operation))
+        ((:zone :tab) (output-add output operation))
         (:block (output-block output operation))
         (:fill (let ((*model-fill* (list (first arguments))))
                  (run-all (second arguments) style color output)))
@@ -215,9 +220,8 @@
   (append (let ((format (clim3-text::line-format row)))
             (margin-cells (clim3-text::left-margin format)
                           (clim3-text::right-margin format)))
-          (if (typep row 'clim3:paragraph)
-              (list (list :fill (clim3-text::wrap-width (clim3-text::line-format row))))
-              '())
+          (let ((fill-width (clim3-text::wrap-width (clim3-text::line-format row))))
+            (if fill-width (list (list :fill fill-width)) '()))
           (item-cells row)))
 
 (defun item-cells (row)
@@ -227,6 +231,7 @@
                   (loop for char across (clim3-text:chars item)
                         collect (list char (clim3-text:style item)
                                       (clim3-text::color item))))
+                 (integer (list (list :tab item)))
                  (clim3:wrap
                   (list (list :inside (transcript-cells (clim3:child item)))))
                  (clim3:transcript
@@ -313,19 +318,31 @@
 
 (defun reference-line (pixels cells default-style port hpos vpos)
   "Paint a line and return its height."
-  (let ((runs '()) (pen 0) (left 0) (ascent 0) (depth 0))
+  (let ((runs '()) (pen 0) (left 0) (ascent 0) (depth 0)
+        ;; What the ink left of the line moves everything before the first stop by.
+        (indentation nil))
     (flet ((note-style (style)
              (setf ascent (max ascent (clim3:text-style-ascent port style))
                    depth (max depth (1+ (clim3:text-style-descent port style))))))
-      (unless cells
+      (when (every (lambda (cell) (eq (first cell) :tab)) cells)
         (note-style default-style))
       (loop while cells
             for first = (first cells)
-            do (if (eq (first first) :zone)
+            do (case (first first)
+                 (:tab
+                  (unless indentation
+                    (setf indentation (- left)
+                          left 0
+                          runs (loop for (kind pen . rest) in runs
+                                     collect (list* kind (+ pen indentation) rest)))
+                    (incf pen indentation))
+                  (setf pen (max pen (second (pop cells)))))
+                 (:zone
                    (destructuring-bind (width height) (rest (pop cells))
                      (push (list :zone pen width height) runs)
                      (setf ascent (max ascent height))
-                     (incf pen width))
+                     (incf pen width)))
+                 (t
                    (let* ((count (or (position-if-not
                                       (lambda (cell)
                                         (and (characterp (first cell))
@@ -338,7 +355,7 @@
                      (setf left (min left (+ pen (clim3:text-ink-extents port style text))))
                      (incf pen (clim3:text-width port style text))
                      (note-style style)
-                     (setf cells (nthcdr count cells))))))
+                     (setf cells (nthcdr count cells)))))))
     (setf runs (reverse runs))
     (loop for (text pen style color) in runs
           do (when (stringp text)

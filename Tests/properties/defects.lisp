@@ -757,6 +757,42 @@
   (lambda (paragraph width)
     (max 0 (- width (clim3-text::margins (clim3-text::line-format paragraph))))))
 
+(define-planted-defect transcript.a-stop-is-a-character
+    (:suite :clim3.properties.transcript :function clim3-text::append-stop)
+  (lambda (row stop)
+    (incf (clim3-text::column row))
+    (call-original row stop)))
+
+(define-planted-defect transcript.a-moved-stop-is-lost
+    (:suite :clim3.properties.transcript :function clim3-text::move-items)
+  (lambda (from to)
+    (call-original from to)
+    (setf (slot-value to 'clim3-text::%items)
+          (delete-if #'integerp (clim3-text::items to)))))
+
+(define-planted-defect text-streams.a-stop-moves-text-back
+    (:suite :clim3.properties.text-streams :function clim3-text::compute-arrangement)
+  (lambda (line)
+    (let ((arrangement (call-original line)))
+      (setf (slot-value arrangement 'clim3-text::%positions)
+            (loop with stop = nil
+                  for item across (clim3-text::items line)
+                  for position in (clim3-text::positions arrangement)
+                  collect (if stop (min position stop) position)
+                  do (setf stop (if (integerp item)
+                                    (+ item (clim3-text::left-margin
+                                             (clim3-text::line-format line)))
+                                    nil))))
+      arrangement)))
+
+(define-planted-defect text-streams.a-stop-forgets-the-overhang
+    (:suite :clim3.properties.text-streams :function clim3-text::left-overhang)
+  (constantly 0))
+
+(define-planted-defect text-streams.a-stop-has-no-width-after-a-break
+    (:suite :clim3.properties.text-streams :function clim3-text::after-newline-p)
+  (constantly t))
+
 (define-planted-defect scrolling.position-is-not-limited
     (:suite :clim3.properties.scrolling :function clim3-layout::limit-position)
   (lambda (position size available-size)

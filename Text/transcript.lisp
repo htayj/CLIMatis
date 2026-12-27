@@ -32,6 +32,14 @@
   (clim3-ext:append-zone sink zone)
   (clim3-ext:end-line sink))
 
+;;; Make subsequent output on the same line start at least POSITION units to
+;;; the right of the left margin.  This does not count as a character.
+(defgeneric clim3-ext:append-tab (sink position))
+
+(defmethod clim3-ext:append-tab (sink position)
+  (declare (ignore sink position))
+  nil)
+
 ;;; Remove all of the output.
 (defgeneric clim3-ext:clear-sink (sink))
 
@@ -118,6 +126,9 @@
     (error "The zone ~s already has a parent." zone))
   (append-child (ensure-open-line sink) zone))
 
+(defmethod clim3-ext:append-tab ((sink clim3:transcript) position)
+  (append-stop (ensure-open-line sink) position))
+
 (defmethod clim3-ext:end-line ((sink clim3:transcript))
   (when (null (open-line sink))
     (add-line sink))
@@ -175,6 +186,9 @@
   (clim3-ext:check-unconnected (list zone))
   (append-child sink zone))
 
+(defmethod clim3-ext:append-tab ((sink clim3:paragraph) position)
+  (append-stop sink position))
+
 (defmethod clim3-ext:end-line ((sink clim3:paragraph))
   (let ((last (find-if (lambda (item) (typep item 'run)) (items sink)
 		       :from-end t)))
@@ -185,12 +199,14 @@
 (defmethod clim3-ext:sink-column ((sink clim3:paragraph))
   (let ((column 0))
     (loop for item across (reverse (items sink))
-	  do (if (clim3:zone-p item)
-		 (incf column)
-		 (let ((newline (position #\Newline (chars item) :from-end t)))
-		   (unless (null newline)
-		     (return (+ column (- (length (chars item)) newline 1))))
-		   (incf column (length (chars item)))))
+	  do (etypecase item
+	       (integer nil)
+	       (clim3:zone (incf column))
+	       (run
+		(let ((newline (position #\Newline (chars item) :from-end t)))
+		  (unless (null newline)
+		    (return (+ column (- (length (chars item)) newline 1))))
+		  (incf column (length (chars item))))))
 	  finally (return column))))
 
 (defmethod clim3-ext:clear-sink ((sink clim3:paragraph))

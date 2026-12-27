@@ -163,6 +163,7 @@
    #:with-output-to-zone
    #:with-margins
    #:with-filled-output
+   #:tab-to
    #:*fill-width*
    #:highlight #:unhighlight
    #:presentation #:gem #:presentation-label
@@ -371,6 +372,7 @@
    #:append-text
    #:append-zone
    #:append-block
+   #:append-tab
    #:end-line
    #:clear-sink
    #:sink-column

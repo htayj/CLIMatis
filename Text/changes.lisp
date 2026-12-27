@@ -98,9 +98,10 @@
   (and (call-next-method)
        (clim3-ext:object-noted-p (style zone))
        (every (lambda (item)
-		(and (not (clim3:zone-p item))
-		     (clim3-ext:object-noted-p (style item))
-		     (clim3-ext:object-noted-p (color item))))
+		(or (integerp item)
+		    (and (typep item 'run)
+			 (clim3-ext:object-noted-p (style item))
+			 (clim3-ext:object-noted-p (color item)))))
 	      (items zone))))
 
 ;;; The same is true of a zone that moves itself to a baseline.

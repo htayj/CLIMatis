@@ -116,6 +116,82 @@ stream."
             (holds (blank-pixels-p (part-of-pixels pixels (* scale shown-width)
                                                    (* scale width))))))))))
 
+(defproperty text-streams.a-stop-is-a-place-on-the-line
+    ((columns (list (tuple (gen-text) (gen-integer-in 0 200)) :min-length 1 :max-length 4))
+     (style (gen-text-style)) (left (gen-integer-in 0 30))
+     (kind (gen-member :line :wrapped :filled)) (scale (gen-member 1 2 3/2)))
+    (:suite :clim3.properties.text-streams)
+  "Each text is followed by a stop and a zone, which shows where the stop is."
+  (let* ((transcript (clim3:transcript :style (aref *text-styles* style)
+                                       :wrap (eq kind :wrapped)))
+         (stream (clim3:make-text-output-stream transcript))
+         (markers (loop for nil in columns collect (clim3:brick 2 5))))
+    (flet ((write-columns ()
+             (loop for (text stop) in columns
+                   for marker in markers
+                   do (write-string text stream)
+                      (clim3:tab-to stream stop)
+                      (clim3:with-output-as-zone (stream marker)))))
+      (clim3:with-margins (stream :left left)
+        (if (eq kind :filled)
+            (clim3:with-filled-output (stream :width 2000)
+              (write-columns))
+            (write-columns))))
+    (call-with-damage-window
+     (clim3:vscroll transcript) (* 2000 scale) (* 60 scale) scale
+     (lambda (entry)
+       (clim3-framebuffer:update-entry entry)
+       (let* ((style (aref *text-styles* style))
+              (clim3-ext:*scale* scale)
+              (port (clim3-framebuffer:port entry))
+              ;; Zones are at integer positions, so each can be a unit late.
+              (tolerance (if (= scale 1) 0 (1+ (length columns))))
+              (font (clim3-ext:text-style-font port style))
+              ;; In pixels, and rounded down.
+              (ink-end (floor (* scale left)))
+              (end left))
+         (loop for (text stop) in columns
+               for marker in markers
+               for first-p = t then nil
+               do (incf end (clim3:text-width port style text))
+                  (incf ink-end (clim3-fonts::text-width font text))
+                  (when first-p
+                    (incf end (- (min 0 (clim3:text-ink-extents port style text))))
+                    (incf ink-end (- (min 0 (clim3-fonts::text-ink-extents font text)))))
+                  (let ((place (max end (+ left stop))))
+                    (holds (<= (+ left stop) (clim3:hpos marker) (+ place tolerance)))
+                    (holds (<= ink-end (* scale (clim3:hpos marker))))
+                    (when (>= (+ left stop) (+ end tolerance))
+                      (holds (= (+ left stop) (clim3:hpos marker)))))
+                  (setf end (+ 2 (clim3:hpos marker))
+                        ink-end (* scale end))))))))
+
+(defproperty text-streams.a-stop-behind-a-break-is-a-space
+    ((word-count (gen-integer-in 2 12)) (stop (gen-integer-in 0 300))
+     (width (gen-integer-in 60 200)))
+    (:suite :clim3.properties.text-streams)
+  "No word is lost or outside the paragraph, wherever the stops are."
+  (let* ((transcript (clim3:transcript :wrap t))
+         (stream (clim3:make-text-output-stream transcript))
+         (zones (loop repeat word-count collect (clim3:brick 20 8))))
+    (loop for zone in zones
+          for i from 1
+          do (clim3:with-output-as-zone (stream zone))
+             (clim3:tab-to stream (* i stop)))
+    (call-with-damage-window
+     (clim3:vscroll transcript) width 300 1
+     (lambda (entry)
+       (clim3-framebuffer:update-entry entry)
+       (loop for zone in zones
+             for previous = nil then right
+             for row = nil then vpos
+             for vpos = (clim3:vpos zone)
+             for right = (+ 20 (clim3:hpos zone))
+             do (holds (<= right width))
+                (if (eql row vpos)
+                    (holds (<= previous (clim3:hpos zone)))
+                    (holds (= 0 (clim3:hpos zone)))))))))
+
 (defproperty text-streams.a-margin-is-a-number
     ((side (gen-member :left :right)) (value (gen-member -1 1/2 nil :a)))
     (:suite :clim3.properties.text-streams)

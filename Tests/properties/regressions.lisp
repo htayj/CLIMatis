@@ -670,6 +670,33 @@
   text-streams.filled-output-is-like-that-of-a-narrower-window
   ((:string "abff ab. fbffa ab. fbfa ab.") (:string " ab ab")) 40 90 nil 1)
 
+(define-regression transcript.lines-match-the-model.stops
+  transcript.lines-match-the-model
+  ((:tab 9) (:string "ab") (:tab 40) (:column 6)
+   (:collect ((:string "ab") (:tab 30) (:string "c") (:terpri) (:tab 9)))))
+
+(define-regression transcript.pixels-match-the-reference.stops
+  transcript.pixels-match-the-reference ((:string "ab") (:tab 40) (:string "c")) 1
+  ((:tab 7)))
+
+(define-regression text-streams.a-stop-is-a-place-on-the-line.overhang
+  text-streams.a-stop-is-a-place-on-the-line (("f" 60) ("j" 5) ("a" 90)) 1 4 :line 1)
+
+(define-regression text-streams.a-stop-is-a-place-on-the-line.wrapped-overhang
+  text-streams.a-stop-is-a-place-on-the-line (("f" 60) ("j" 5) ("a" 90)) 1 4 :wrapped 1)
+
+(define-regression text-streams.a-stop-is-a-place-on-the-line.rounded-margin
+  text-streams.a-stop-is-a-place-on-the-line (("fy " 0)) 1 0 :wrapped 3/2)
+
+(define-regression text-streams.a-stop-is-a-place-on-the-line.half-a-pixel
+  text-streams.a-stop-is-a-place-on-the-line (("" 2)) 0 13 :wrapped 3/2)
+
+(define-regression text-streams.a-stop-is-a-place-on-the-line.leading
+  text-streams.a-stop-is-a-place-on-the-line (("" 60) ("j" 5) ("a" 90)) 1 4 :filled 3/2)
+
+(define-regression text-streams.a-stop-behind-a-break-is-a-space.many
+  text-streams.a-stop-behind-a-break-is-a-space 8 45 100)
+
 (define-regression text-streams.margins-are-part-of-the-natural-size.line
   text-streams.margins-are-part-of-the-natural-size "ab" 5 7 nil nil)
 

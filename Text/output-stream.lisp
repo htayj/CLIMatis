@@ -105,6 +105,14 @@
       (write-spaces stream count)))
   t)
 
+;;; What is written next on this line starts at least POSITION units to the
+;;; right of the left margin.  This also works before the text can be
+;;; measured, and in a proportional font.
+(defun clim3:tab-to (stream position)
+  (check-type position (and fixnum (integer 0)))
+  (clim3-ext:append-tab (prepared-sink stream) position)
+  nil)
+
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
 ;;; Macros WITH-TEXT-STYLE and WITH-TEXT-COLOR.

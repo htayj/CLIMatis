@@ -68,6 +68,11 @@
 (defmethod clim3-ext:append-block ((sink collector) zone)
   (clim3-ext:append-block (ensure-transcript sink) zone))
 
+(defmethod clim3-ext:append-tab ((sink collector) position)
+  (if (collecting-row-p sink)
+      (append-stop (collected-zone sink) position)
+      (clim3-ext:append-tab (ensure-transcript sink) position)))
+
 (defmethod clim3-ext:end-line ((sink collector))
   (clim3-ext:end-line (ensure-transcript sink)))
 

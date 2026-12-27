@@ -40,9 +40,10 @@
 ;;;
 ;;; Class ROW.
 ;;;
-;;; A row is a zone that contains runs of characters and other zones.
-;;; It can only grow at its end.  The subclasses decide where the
-;;; contents are.
+;;; A row is a zone that contains runs of characters, other zones, and tab
+;;; stops.  A stop is an integer.  What follows it is at least that many
+;;; units to the right of the left margin.  A row can only grow at its end.
+;;; The subclasses decide where the contents are.
 
 ;;; Characters that have the same text style and the same color.
 (defclass run ()
@@ -58,7 +59,7 @@
 	       clim3-ext:changing-child-vsprawl-changes-vsprawl-mixin
 	       clim3-ext:changing-child-position-not-allowed-mixin
 	       clim3-ext:child-depth-insignificant-mixin)
-  (;; The runs and the zones.
+  (;; The runs, the zones, and the stops.
    (%items :initform (make-array 1 :adjustable t :fill-pointer 0)
 	   :reader items)
    ;; The number of characters, where a zone counts as one.
@@ -85,8 +86,8 @@
 ;;; time.
 (defun changing-inks (row)
   (loop for item across (items row)
-	unless (or (clim3:zone-p item)
-		   (clim3-ext:object-noted-p (color item)))
+	when (and (typep item 'run)
+		  (not (clim3-ext:object-noted-p (color item))))
 	  collect (clim3-color:ink-appearance (color item))))
 
 (defmethod clim3-ext:appearance ((zone row))
@@ -156,6 +157,10 @@
   (incf (column row))
   (note-row-changed row))
 
+(defun append-stop (row stop)
+  (vector-push-extend stop (items row))
+  (note-row-changed row))
+
 ;;; Remove the contents of ROW.  The zones can be used again.
 (defun clear-row (row)
   (clim3-ext:map-over-children
@@ -170,12 +175,13 @@
   (let ((items (copy-seq (items from))))
     (clear-row from)
     (loop for item across items
-	  do (if (clim3:zone-p item)
-		 (append-child to item)
-		 (append-chars to (chars item) 0 (length (chars item))
-			       (style item) (color item))))))
+	  do (etypecase item
+	       (run (append-chars to (chars item) 0 (length (chars item))
+				  (style item) (color item)))
+	       (integer (append-stop to item))
+	       (clim3:zone (append-child to item))))))
 
-;;; Return the characters of ROW.  Zones are left out.
+;;; Return the characters of ROW.  Zones and stops are left out.
 (defun line-string (row)
   (with-output-to-string (stream)
     (loop for item across (items row)
@@ -200,46 +206,63 @@
    (%depth :initarg :depth :reader depth)))
 
 ;;; An item starts where the preceding one ends, and the first one starts
-;;; at the left margin.  The line is wide
-;;; enough for the ink that sticks out at either end.  In the middle,
-;;; ink can stick out over the neighboring items.
+;;; at the left margin.  The line is wide enough for the ink that sticks out
+;;; at either end.  In the middle, ink can stick out over the neighboring
+;;; items.
 (defun compute-arrangement (line)
   (let ((port (clim3-ext:client line))
 	(items (items line))
+	(positions '())
 	(pen 0) (left 0) (right 0) (ascent 0) (depth 0))
-    (flet ((note-style (style)
-	     (setf ascent (max ascent (clim3:text-style-ascent port style))
-		   depth (max depth
-			      (1+ (clim3:text-style-descent port style))))))
-      (when (zerop (length items))
+    (labels ((note-style (style)
+	       (setf ascent (max ascent (clim3:text-style-ascent port style))
+		     depth (max depth
+				(1+ (clim3:text-style-descent port style)))))
+	     ;; Move everything to the right so that all ink is in the line.
+	     (move-ink-inside ()
+	       (unless (zerop left)
+		 (setf positions (loop for position in positions
+				       collect (- position left)))
+		 (decf pen left)
+		 (decf right left)
+		 (setf left 0)))
+	     (add-stop (stop)
+	       (move-ink-inside)
+	       (setf pen (max pen stop))
+	       (push pen positions))
+	     (add-zone (zone)
+	       (push pen positions)
+	       (let ((baseline (clim3-ext:baseline zone)))
+		 (clim3-ext:ensure-hsprawl-valid zone)
+		 (clim3-ext:ensure-vsprawl-valid zone)
+		 (multiple-value-bind (width height) (clim3:natural-size zone)
+		   (incf pen width)
+		   (setf ascent (max ascent baseline)
+			 depth (max depth (- height baseline))))))
+	     (add-run (style chars)
+	       (push pen positions)
+	       (multiple-value-bind (ink-left ink-right)
+		   (clim3:text-ink-extents port style chars)
+		 (setf left (min left (+ pen ink-left))
+		       right (max right (+ pen ink-right))))
+	       (incf pen (clim3:text-width port style chars))
+	       (note-style style)))
+      (when (every #'integerp items)
 	(note-style (style line)))
-      (let ((positions
-	      (loop for item across items
-		    collect pen
-		    do (if (clim3:zone-p item)
-			   (let ((baseline (clim3-ext:baseline item)))
-			     (clim3-ext:ensure-hsprawl-valid item)
-			     (clim3-ext:ensure-vsprawl-valid item)
-			     (multiple-value-bind (width height)
-				 (clim3:natural-size item)
-			       (incf pen width)
-			       (setf ascent (max ascent baseline)
-				     depth (max depth (- height baseline)))))
-			   (multiple-value-bind (ink-left ink-right)
-			       (clim3:text-ink-extents
-				port (style item) (chars item))
-			     (setf left (min left (+ pen ink-left))
-				   right (max right (+ pen ink-right)))
-			     (incf pen (clim3:text-width
-					port (style item) (chars item)))
-			     (note-style (style item)))))))
-	(make-instance 'arrangement
-	  :positions (loop with shift = (- (left-margin (line-format line)) left)
-			   for position in positions
-			   collect (+ position shift))
-	  :width (+ (- (max pen right) left) (margins (line-format line)))
-	  :ascent ascent
-	  :depth depth)))))
+      (loop for item across items
+	    do (etypecase item
+		 (run (add-run (style item) (chars item)))
+		 (integer (add-stop item))
+		 (clim3:zone (add-zone item))))
+      (move-ink-inside))
+    (let ((format (line-format line)))
+      (make-instance 'arrangement
+	:positions (loop with left-margin = (left-margin format)
+			 for position in (reverse positions)
+			 collect (+ left-margin position))
+	:width (+ (max pen right) (margins format))
+	:ascent ascent
+	:depth depth))))
 
 (defmethod arrangement ((line line))
   (or (cached-arrangement line)
@@ -313,14 +336,18 @@
 	   (clim3-ext:same-value-p (color run1) (color run2)))))
 
 ;;; Any two zones are the same here.
+(defun same-item-p (item1 item2)
+  (cond ((and (typep item1 'run) (typep item2 'run))
+	 (same-run-p item1 item2))
+	((and (integerp item1) (integerp item2))
+	 (= item1 item2))
+	(t
+	 (and (clim3:zone-p item1) (clim3:zone-p item2)))))
+
 (defmethod clim3-ext:same-contents-p ((old row) new)
   (and (same-line-format-p (line-format old) (line-format new))
        (= (length (items old)) (length (items new)))
-       (every (lambda (item1 item2)
-		(if (or (clim3:zone-p item1) (clim3:zone-p item2))
-		    (and (clim3:zone-p item1) (clim3:zone-p item2))
-		    (same-run-p item1 item2)))
-	      (items old) (items new))))
+       (every #'same-item-p (items old) (items new))))
 
 (defmethod clim3-ext:visit-children ((old row) new)
   (multiple-value-bind (different-p moved-p) (call-next-method)
