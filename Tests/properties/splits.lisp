@@ -436,6 +436,30 @@ its minimum if that is more. Each size can be rounded."
                       (clim3-sprawl:size
                        (clim3-ext:vsprawl-for-width fresh 300))))))))))
 
+(defproperty splits.the-height-is-that-of-the-panes
+    ((orientation (gen-orientation))
+     (counts (list (gen-integer-in 0 20) :min-length 1 :max-length 4))
+     (width (gen-integer-in 60 300)))
+    (:suite :clim3.properties.splits)
+  (flet ((pane (count)
+           (clim3:flow (loop repeat count collect (clim3:brick 20 10))))
+         (height-for-width (zone width)
+           (clim3-ext:ensure-hsprawl-valid zone)
+           (clim3-sprawl:size (clim3-ext:vsprawl-for-width zone width))))
+    (let ((split (funcall (ecase orientation
+                            (:horizontal #'clim3-gadgets:hsplit)
+                            (:vertical #'clim3-gadgets:vsplit))
+                          (mapcar #'pane counts))))
+      (with-window (entry (clim3:vscroll split) width 50)
+        (let ((heights (loop for pane in (clim3-gadgets:panes split)
+                             for count in counts
+                             collect (height-for-width (pane count) (clim3:width pane)))))
+          (holds (= (height-for-width split (clim3:width split))
+                    (ecase orientation
+                      (:horizontal (reduce #'max heights))
+                      (:vertical (+ (reduce #'+ heights)
+                                    (* 7 (1- (length counts)))))))))))))
+
 (defproperty splits.a-split-in-a-split-stops-in-time
     ((minima (tuple (gen-integer-in 0 60) (gen-integer-in 0 60) (gen-integer-in 0 60)))
      (position (gen-integer-in 0 400)))
