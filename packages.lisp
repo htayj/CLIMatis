@@ -283,7 +283,10 @@
    #:accepts-press-p #:preview-event
    #:*pointed-zone*
    #:request-rank
-   #:press-gestures
+   #:press-gestures #:key-gestures
+   #:key-target-p #:key-object #:key-action
+   #:first-key-target #:next-key-target
+   #:documented-gestures #:*menu-anchor*
    #:reserved-type
    #:register-presentation-type
    #:type-matches-p

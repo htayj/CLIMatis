@@ -3913,3 +3913,12 @@
 (define-regression keyboard.a-scroller-takes-the-focus-if-nothing-inside-does.field-inside
   keyboard.a-scroller-takes-the-focus-if-nothing-inside-does t nil
   ((:contents 300) (:tab) (:tab) (:key :down) (:tab)))
+
+(define-regression keyboard.the-target-matches-a-model.the-next-one-does-not-follow
+  keyboard.the-target-matches-a-model
+  (:pile ((:brick 20 20 (:gem 3 (:empty))) (:gem 4 (:empty)))) () ((integer nil))
+  ((:key :next) (:clear 1) (:key :select)))
+
+(define-regression keyboard.the-target-matches-a-model.another-object
+  keyboard.the-target-matches-a-model (:gem 3 (:empty)) () ((integer nil))
+  ((:key :next) (:new-object 0) (:key :select)))

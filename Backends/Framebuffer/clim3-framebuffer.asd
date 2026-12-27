@@ -18,5 +18,6 @@
    (:file "cover")
    (:file "port")
    (:file "pixels")
+   (:file "targets")
    (:file "input")
    (:file "loop")))

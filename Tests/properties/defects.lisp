@@ -4004,3 +4004,26 @@
     (:suite :clim3.properties.keyboard
      :function clim3-gadgets::accepting-zone-inside-p)
   (constantly nil))
+
+;;; What takes the place of a target that is gone was not chosen by the user.
+(define-planted-defect keyboard.the-target-moves-by-itself
+    (:suite :clim3.properties.keyboard
+     :function clim3-framebuffer::current-target)
+  (lambda (port)
+    (let* ((target (clim3-framebuffer::target port))
+           (good-p (and target (not (clim3-framebuffer::target-ended-p target)))))
+      (or (call-original port)
+          (progn
+            (when (and good-p (clim3-framebuffer::target-ended-p target))
+              (clim3-framebuffer::step-target
+               (clim3-framebuffer::target-entry target) nil))
+            (let ((target (clim3-framebuffer::target port)))
+              (and target
+                   (not (clim3-framebuffer::target-ended-p target))
+                   (eq (clim3-framebuffer::target-state target) t)
+                   target)))))))
+
+(define-planted-defect keyboard.a-target-that-is-gone-stays
+    (:suite :clim3.properties.keyboard
+     :function clim3-framebuffer::target-state)
+  (constantly t))
