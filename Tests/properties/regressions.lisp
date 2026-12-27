@@ -2579,6 +2579,12 @@
 (define-regression limits.one-change-costs-the-same-among-many.layouts
   limits.one-change-costs-the-same-among-many :vbox 0 :child)
 
+(define-regression marks.anything-can-happen-in-the-middle-of-a-round.reads-what-is-before
+  marks.anything-can-happen-in-the-middle-of-a-round
+  (clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard)
+  4
+  ((((:class 4 reads-what-is-before)) :appearance 0 nil 0)))
+
 (define-regression marks.anything-can-happen-in-the-middle-of-a-check.another-class-in-a-layout
   marks.anything-can-happen-in-the-middle-of-a-check
   (clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard)

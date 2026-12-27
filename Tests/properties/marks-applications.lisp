@@ -2537,6 +2537,32 @@ next round repairs it."
 (defmethod clim3-ext:compute-vsprawl ((zone bare-wrap))
   (setf (clim3:vsprawl zone) (clim3:vsprawl (clim3:child zone))))
 
+(defun sum-of-places (zone)
+  "Depends on where ZONE and everything in it is."
+  (let ((sum (+ (or (clim3:hpos zone) 0) (or (clim3:width zone) 0))))
+    (when (typep zone 'clim3-ext:compound-mixin)
+      (clim3-ext:map-over-children (lambda (child) (incf sum (sum-of-places child))) zone))
+    sum))
+
+(defun sum-of-places-before (zone)
+  "The same for all zones in the window that are laid out before those that contain ZONE."
+  (loop for child = zone then parent
+        for parent = (clim3-ext:parent child)
+        while (clim3:zone-p parent)
+        sum (let ((sum 0))
+              (block nil
+                (clim3-ext:map-over-children
+                 (lambda (sibling)
+                   (when (eq sibling child)
+                     (return))
+                   (incf sum (sum-of-places sibling)))
+                 parent))
+              sum)))
+
+(defclass reads-what-is-before (clim3:wrap) ())
+(defmethod clim3-ext:impose-child-layouts :after ((zone reads-what-is-before))
+  (setf (clim3-ext:hpos (clim3:child zone)) (mod (sum-of-places-before zone) 7)))
+
 (define-generator gen-stirring () #'consp
   (frequency (6 (tuple :move (gen-integer-in 0 7) (gen-integer-in 0 7)))
              (2 (tuple :detach (gen-integer-in 0 7)))
@@ -2548,7 +2574,8 @@ next round repairs it."
              (1 (tuple :note (gen-integer-in 0 7)))
              (2 (tuple :class (gen-integer-in 2 5)
                        (gen-member 'clim3:wrap 'bare-wrap 'wrap-of-unknown-look 'acts
-                                   'acts-and-goes-on)))
+                                   'acts-and-goes-on 'reads-what-is-before
+                                   'reads-what-is-before)))
              (2 (tuple :update (gen-integer-in 0 1)))
              (1 (tuple :reconnect (gen-integer-in 0 1)))
              (1 (gen-member '(:throw)))))
