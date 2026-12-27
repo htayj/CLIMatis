@@ -3918,3 +3918,15 @@
 
 (define-regression typed-input.space-completes-a-single-name.quoted
   typed-input.space-completes-a-single-name ((#\a #\Space #\b)) (#\a) :quoted)
+
+(define-regression typed-input.space-completes-a-single-name.with-a-space
+  typed-input.space-completes-a-single-name ((#\a #\Space #\b)) (#\a) :end)
+
+(define-regression typed-input.a-whole-name-is-its-object.another-begins-alike
+  typed-input.a-whole-name-is-its-object ((#\a #\Space #\b) (#\a) (#\a #\Space #\b #\a)) 0)
+
+(define-regression command.a-default-that-fails-is-not-replaced.negative
+  command.a-default-that-fails-is-not-replaced -9)
+
+(define-regression command.a-default-that-fails-is-not-replaced.positive
+  command.a-default-that-fails-is-not-replaced 9)

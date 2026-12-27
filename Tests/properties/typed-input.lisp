@@ -734,11 +734,9 @@ a list of the values of FUNCTION, or a keyword that says how it was left."
                                  names))
          (completed-p (and (eq way :end)
                            (= 1 (length matches))
+                           (not (find #\Space (first matches)))
                            (string-not-equal word (first matches))))
-         (completed (if completed-p
-                        (with-output-to-string (stream)
-                          (clim3:write-token (first matches) stream))
-                        typed)))
+         (completed (if completed-p (first matches) typed)))
     (classify completed-p)
     (accept-typed
      (clim3:ptype 'member :choices (typed-persons names) :name-key #'typed-person-name)
@@ -757,3 +755,42 @@ a list of the values of FUNCTION, or a keyword that says how it was left."
                (holds (string= completed (clim3-gadgets:value (typing-field))))
                (type-keystroke (typing-entry) '(#\z :control))
                (holds (string= typed (clim3-gadgets:value (typing-field))))))))))
+
+;;; Whoever types a whole name gets its object, one character after the other, whatever
+;;; other names begin like it. A number comes after the name, so there is a space.
+
+(clim3:define-presentation-type typed-followed ()
+  ((inner :initarg :inner :reader typed-inner)))
+
+(defmethod clim3:ptypep (object (type typed-followed))
+  (consp object))
+
+(defmethod clim3:parse ((type typed-followed) buffer view)
+  (list (nth-value 0 (clim3:parse (typed-inner type) buffer view))
+        (nth-value 0 (clim3:parse (clim3:ptype 'integer) buffer view))))
+
+(defproperty typed-input.a-whole-name-is-its-object
+    ((names (list (list (gen-member #\a #\b #\A #\Space) :min-length 1 :max-length 5)
+                  :min-length 1 :max-length 6))
+     (index (gen-natural)))
+    (:suite :clim3.properties.typed-input)
+  (let* ((names (remove-duplicates (loop for name in names collect (coerce name 'string))
+                                   :test #'string=))
+         (persons (typed-persons names))
+         (index (mod index (length names)))
+         (text (with-output-to-string (stream)
+                 (clim3:write-token (elt names index) stream)
+                 (write-string " 5" stream))))
+    (holds (equal (list (elt persons index) 5)
+                  (first
+                   (accept-typed
+                    (clim3:ptype 'typed-followed
+                                 :inner (clim3:ptype 'member :choices persons
+                                                             :name-key #'typed-person-name))
+                    (list (lambda ()
+                            (clim3:focus (typing-field))
+                            (loop for char across text
+                                  do (clim3-framebuffer:handle-text-input
+                                      (typing-entry) (string char)))
+                            (type-keystroke (typing-entry) '(#\Return)))
+                          (lambda () (holds nil "~S was not accepted." text)))))))))

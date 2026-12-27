@@ -4018,3 +4018,9 @@
     (:suite :clim3.properties.typed-input
      :function clim3-application::complete-before-space)
   (constantly nil))
+
+(define-planted-defect command.a-default-that-fails-is-nil
+    (:suite :clim3.properties.command :function clim3-command::argument-default)
+  (lambda (parameter earlier-arguments)
+    (multiple-value-bind (default state) (call-original parameter earlier-arguments)
+      (values default (if (eq state :failed) :none state)))))

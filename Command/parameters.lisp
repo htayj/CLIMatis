@@ -37,19 +37,26 @@
       nil))
 
 ;;; Return the default for an argument that comes after EARLIER-ARGUMENTS, and
-;;; true if there is one.  This function is called to show the default as
-;;; well.  An earlier argument can be ?, for which the client is not prepared,
-;;; so a default that is an error or no member of the type does not count.
-(defun clim3-ext:parameter-default (parameter earlier-arguments)
+;;; :PRESENT, or NIL and :NONE if the client has not given any, or NIL and
+;;; :FAILED if there is no telling what it is.  An earlier argument can be ?,
+;;; for which the client is not prepared, so the form can signal an error or
+;;; return something that is no member of the type.
+(defun argument-default (parameter earlier-arguments)
   (if (null (default-function parameter))
-      (values nil nil)
+      (values nil :none)
       (handler-case
 	  (let ((default (apply (default-function parameter)
 				earlier-arguments)))
 	    (if (clim3:ptypep default (clim3-ext:parameter-type parameter))
-		(values default t)
-		(values nil nil)))
-	(error () (values nil nil)))))
+		(values default :present)
+		(values nil :failed)))
+	(error () (values nil :failed)))))
+
+;;; Return the default to show to the user, and true if there is one.
+(defun clim3-ext:parameter-default (parameter earlier-arguments)
+  (multiple-value-bind (default state)
+      (argument-default parameter earlier-arguments)
+    (values default (eq state :present))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -57,17 +64,27 @@
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
 
+  ;; A keyword or a quoted form is not a type, but it often was a default when
+  ;; it was in this place.
+  (defun type-designator-p (object)
+    (or (and (symbolp object) (not (null object)) (not (keywordp object)))
+	(and (consp object) (not (member (first object) '(quote function))))))
+
   (defun check-parameter (parameter)
     (unless (or (symbolp parameter)
 		(and (typep parameter '(cons symbol (cons t list)))
+		     (type-designator-p (second parameter))
 		     (evenp (length (cddr parameter)))
 		     (loop for option in (cddr parameter) by #'cddr
 			   always (member option '(:default :prompt
 						   :documentation)))))
       (error "~s is not a parameter of a command.  It should be a name, or a ~
 	      list of a name, a type, and the options :DEFAULT, :PROMPT, and ~
-	      :DOCUMENTATION."
-	     parameter)))
+	      :DOCUMENTATION.~@[  To give it a default, write ~s.~]"
+	     parameter
+	     (if (typep parameter '(cons symbol (cons t t)))
+		 (list (first parameter) t :default (second parameter))
+		 nil))))
 
   ;; Return a list with an element (KIND PARAMETER) for each parameter that
   ;; can have a type, and the rest of the lambda list, which starts with &REST

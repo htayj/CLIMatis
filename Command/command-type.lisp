@@ -125,10 +125,13 @@
 	   nil)
 	  ((clim3-presentation:more-tokens-p buffer)
 	   (dolist (parameter left)
-	     (push (nth-value 0 (clim3-ext:parameter-default
-				 parameter
-				 (append earlier (reverse arguments))))
-		   arguments)))
+	     (multiple-value-bind (default state)
+		 (argument-default parameter
+				   (append earlier (reverse arguments)))
+	       (when (eq state :failed)
+		 (clim3:signal-missing-part
+		  buffer (clim3-ext:parameter-type parameter)))
+	       (push default arguments))))
 	  (t
 	   (clim3:expect-part
 	    buffer (clim3-ext:parameter-type (first left)))))

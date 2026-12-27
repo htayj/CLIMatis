@@ -249,6 +249,51 @@ the calls and the input contexts of the event loop, both in order."
       (5am:is (equal '(nil nil nil "A color.")
                      (all #'clim3-ext:parameter-documentation)))))
   (dolist (lambda-list '((&key (a integer) &rest b) (&key a &allow-other-keys)
-                         ((a integer :initially 5)) (&rest a &key b)))
+                         ((a integer :initially 5)) (&rest a &key b)
+                         ;; What used to be a default.
+                         (&optional (a 5)) (&optional (a nil)) (&key (a :none))
+                         (&key (a 'red)) (&optional (a "text"))))
     (5am:signals error
       (macroexpand-1 `(clim3:define-command probe-wrong ,lambda-list)))))
+
+;;; A default that can not be computed. B is right for a positive A, C never has one, and
+;;; the default of D depends on that of B.
+
+(clim3:define-command probe-partial
+    ((a integer) &optional (b integer :default (if (plusp a) (isqrt a) "none"))
+     &key (c integer) (d integer :default (1+ b)))
+  (record-call 'probe-partial a b c d))
+
+(clim3:define-command probe-late
+    ((a integer) &key (b integer :default (isqrt a)) (c t :default (list b)))
+  (record-call 'probe-late a b c))
+
+(defproperty command.a-default-that-fails-is-not-replaced ((a (integer)))
+    (:suite :clim3.properties.command)
+  (let ((clim3-ext:*command-table* (probe-table '(probe-partial)))
+        (text (format nil "probe-partial ~D :c 4" a)))
+    (handler-case (let ((action (clim3:accept-from-string 'clim3:command text :view nil)))
+                    (holds (plusp a))
+                    (holds (equal action `(probe-partial ,a ,(isqrt a) :c 4))))
+      (clim3:parse-error* (condition)
+        (holds (not (plusp a)))
+        (holds (= (position #\: text) (clim3:parse-error-position condition)))
+        (holds (not (typep condition 'clim3:input-incomplete)))
+        (holds (equal "An integer was expected."
+                      (clim3:parse-error-message condition))))))
+  ;; For a negative A, there is no telling what B is, so no list of it is offered.
+  (let* ((offered :nothing)
+         (calls (run-command-loop
+                 (make-instance 'probe-application
+                                :command-table (probe-table '(probe-late)))
+                 (list (supply-action `(probe-late ,a :c clim3:?))
+                       (lambda ()
+                         (setf offered (clim3-presentation::default
+                                        (clim3-ext:current-request)))
+                         (if (minusp a)
+                             (clim3:supply '(probe-late 9 :c 5) 'clim3:command)
+                             (clim3:supply 5)))))))
+    (holds (equal offered (if (minusp a) '() (list (list (isqrt a))))))
+    (holds (equal calls (if (minusp a)
+                            '((probe-late 9 3 5))
+                            (list (list 'probe-late a (isqrt a) 5)))))))

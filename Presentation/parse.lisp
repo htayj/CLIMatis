@@ -241,6 +241,15 @@
 	    (tokens buffer))))
   nil)
 
+;;; For a method on PARSE.  Signal that a member of TYPE must come next, in
+;;; front of whatever is there.
+(defun clim3:signal-missing-part (buffer type)
+  (clim3:skip-whitespace buffer)
+  (let* ((position (clim3:buffer-position buffer))
+	 (*parsing* (cons (list (clim3:ptype type) position) *parsing*)))
+    (push (list position position *parsing*) (tokens buffer))
+    (fail buffer position nil)))
+
 ;;; Like READ-TOKEN, but signal an error if an object comes next.
 (defun clim3:read-text-token (buffer)
   (multiple-value-bind (token quoted-p) (clim3:read-token buffer)

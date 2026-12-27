@@ -187,7 +187,8 @@
    #:expected-type #:expected-types
    #:input-incomplete #:signal-parse-error
    #:input-buffer #:make-input-buffer #:buffer-object #:buffer-position
-   #:read-token #:read-text-token #:expect-part #:write-token #:peek-element
+   #:read-token #:read-text-token #:expect-part
+   #:signal-missing-part #:write-token #:peek-element
    #:skip-whitespace #:skip-character
    #:input-context #:input-context-type #:input-context-prompt
    #:with-input-context #:supply

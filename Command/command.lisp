@@ -86,16 +86,18 @@
 	       (clim3:ptype t)
 	       (clim3-ext:parameter-type parameter)))))
 
-;;; PARAMETER is NIL for an argument that has none.
-(defun acquire-argument (command-name parameter earlier-arguments)
+;;; PARAMETER is NIL for an argument that has none.  If DEFAULT-P is false, no
+;;; default is offered.
+(defun acquire-argument
+    (command-name parameter earlier-arguments default-p)
   (let ((type (if (null parameter)
 		  (clim3:ptype t)
 		  (clim3-ext:parameter-type parameter)))
 	(prompt (argument-prompt command-name parameter)))
     (multiple-value-bind (default default-p)
-	(if (null parameter)
-	    (values nil nil)
-	    (clim3-ext:parameter-default parameter earlier-arguments))
+	(if default-p
+	    (clim3-ext:parameter-default parameter earlier-arguments)
+	    (values nil nil))
       (nth-value 0 (if default-p
 		       (clim3:accept type :prompt prompt :default default)
 		       (clim3:accept type :prompt prompt))))))
@@ -119,10 +121,12 @@
 ;;; An argument that the action does not give, or gives as ?, is
 ;;; acquired if it is required or was asked for explicitly.  PARAMETERS are
 ;;; those of the command.  The default of a parameter sees the arguments
-;;; before it, or their defaults if they are not given.
+;;; before it, or their defaults if they are not given.  When one of those
+;;; is not known, no default is offered any more.
 (defun acquire-arguments (command-name parameters initial-arguments)
   (let ((rest initial-arguments)
 	(earlier '())
+	(earlier-known-p t)
 	(arguments '()))
     (dolist (parameter parameters)
       (let ((keyword (clim3-ext:parameter-keyword parameter))
@@ -134,10 +138,15 @@
 		  (cond ((or (eq given 'clim3:?)
 			     (and required-p (not given-p)))
 			 (acquire-argument command-name parameter
-					   (reverse earlier)))
+					   (reverse earlier)
+					   earlier-known-p))
 			(given-p given)
-			(t (nth-value 0 (clim3-ext:parameter-default
-					 parameter (reverse earlier)))))))
+			(t
+			 (multiple-value-bind (default state)
+			     (argument-default parameter (reverse earlier))
+			   (when (eq state :failed)
+			     (setf earlier-known-p nil))
+			   default)))))
 	    (push argument earlier)
 	    (when (or given-p required-p)
 	      (unless (null keyword)
@@ -147,7 +156,7 @@
 	    (if (null (parameters-of-kind :key parameters))
 		(loop for argument in rest
 		      collect (if (eq argument 'clim3:?)
-				  (acquire-argument command-name nil '())
+				  (acquire-argument command-name nil '() nil)
 				  argument))
 		(other-named-arguments parameters rest)))))
 

@@ -288,8 +288,8 @@
       (call-next-method)))
 
 ;;; If the word before the caret is wrong, and it is the beginning of a single
-;;; name, replace it by that name.  A quoted word can have spaces, so it is left
-;;; alone.
+;;; name, replace it by that name.  A name with spaces is not completed, because
+;;; the user may be about to type the rest of it.
 (defun complete-before-space (field)
   (let ((reading (reading field))
 	(indices (indices field)))
@@ -300,6 +300,7 @@
 	    nil
 	    (clim3-presentation::unique-completion reading))
       (when (and (not (null text))
+		 (char/= #\" (char text 0))
 		 (= (aref indices end) (clim3-gadgets:caret-index field))
 		 (char/= #\" (char (clim3-gadgets:value field)
 				   (aref indices start))))
