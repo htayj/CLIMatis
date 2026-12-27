@@ -709,6 +709,21 @@
 (define-regression gadgets.the-bar-of-a-slider-is-visible.next-to-a-label
   gadgets.the-bar-of-a-slider-is-visible :horizontal "x" 200 200)
 
+(define-regression gadgets.the-focus-can-be-seen.button
+  gadgets.the-focus-can-be-seen :button nil)
+
+(define-regression gadgets.the-focus-can-be-seen.something-is-wrong
+  gadgets.the-focus-can-be-seen :wrong-field nil)
+
+(define-regression gadgets.the-focus-can-be-seen.in-a-menu-bar
+  gadgets.the-focus-can-be-seen :bar-action nil)
+
+(define-regression gadgets.the-focus-is-no-selection.rows
+  gadgets.the-focus-is-no-selection :long-list)
+
+(define-regression gadgets.a-new-focus-color-is-shown.thickness
+  gadgets.a-new-focus-color-is-shown :list-box :thickness 4)
+
 (define-regression gadgets.a-slider-tells-its-client.press-while-disabled
   gadgets.a-slider-tells-its-client 1 :horizontal nil
   ((:enable nil) (:press 100) (:enable t) (:key :right) (:move 20) (:release)))

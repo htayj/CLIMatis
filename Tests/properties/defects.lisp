@@ -1449,6 +1449,21 @@
      :method (clim3:event-repeat-p (clim3:key-event)))
   (constantly nil))
 
+(define-planted-defect gadgets.the-focus-looks-like-a-frame
+    (:suite :clim3.properties.gadgets
+     :method (clim3-ext:paint (clim3-gadgets::focus-mark)))
+  (lambda (mark)
+    (when (clim3-gadgets::marked-p (clim3-gadgets:gadget mark))
+      (clim3-gadgets::paint-band 1 (clim3-gadgets:outline-color clim3-gadgets:*theme*)
+                                 (clim3:width mark) (clim3:height mark)))))
+
+(define-planted-defect gadgets.a-mistake-hides-the-focus
+    (:suite :clim3.properties.gadgets :function clim3-gadgets::frame-of-text)
+  (lambda (control)
+    (if (null (clim3-gadgets::wrong-marks control))
+        (call-original control)
+        (list (list 2 (clim3-gadgets:error-color clim3-gadgets:*theme*))))))
+
 (define-planted-defect edit.every-character-is-a-step
     (:suite :clim3.properties.edit :function clim3-edit::continues-p)
   (constantly nil))

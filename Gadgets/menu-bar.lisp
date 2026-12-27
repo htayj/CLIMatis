@@ -104,9 +104,10 @@
     (setf (content zone) content)
     (setf (clim3:children zone)
 	  (append (list content
-			(make-instance 'backdrop :gadget zone))
+			(make-instance 'backdrop :gadget zone)
+			(make-instance 'focus-mark :gadget zone))
 		  (if (typep zone 'menu-heading)
-		      (list (make-instance 'focus-mark :gadget zone))
+		      '()
 		      (list (make-instance 'bar-action-cover :gadget zone)))))
     zone))
 
