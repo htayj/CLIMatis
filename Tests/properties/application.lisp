@@ -278,7 +278,8 @@ which gets the original function as its first argument."
                   :runs
                   end))
          (thread nil)
-         (threads '()))
+         (threads '())
+         (nested-p nil))
     (flet ((start ()
              (setf thread (clim3:run-application
                            application :port port :new-process t))))
@@ -294,6 +295,7 @@ which gets the original function as its first argument."
             (call-with-thread-start
              (lambda (original function name)
                (when *checking-reservation-p*
+                 (setf nested-p t)
                  (error "A thread is started for an application that has no place."))
                (let ((*checking-reservation-p* t))
                  (check-reserved application port))
@@ -334,6 +336,8 @@ which gets the original function as its first argument."
                  (bt:signal-semaphore gate)
                  (dolist (thread threads)
                    (sb-thread:join-thread thread :default nil)))))
+            (holds (not nested-p)
+                   "A thread is started for an application on a port that is reserved.")
             (holds (null (clim3-application::find-entry application)))
             (holds (null (clim3:port application)))
             (holds (or (null port) (not (clim3-ext:destroyed-p port)))

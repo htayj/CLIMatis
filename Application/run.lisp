@@ -227,7 +227,10 @@
 	     (setf own-port (clim3:make-port :default))
 	     (setf (port application) own-port))
 	   (finish-start start :ready)
-	   (run-on-port application))
+	   (clim3-port:call-as-runner
+	    (port application)
+	    (lambda ()
+	      (run-on-port application))))
       (unwind-protect
 	   (unless (null own-port)
 	     (clim3:destroy-port own-port))

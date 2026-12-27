@@ -21,10 +21,9 @@
 		   :reader scaled-images)
    ;; The last arguments of SET-CURSOR, a root zone and a shape.
    (%shown-cursor :initform '(nil . nil) :accessor shown-cursor)
-   ;; The number of invocations of the event loop that are active.
-   (%loop-depth :initform 0 :accessor loop-depth)
-   ;; The thread that runs the event loop, or NIL.
-   (%loop-thread :initform nil :accessor loop-thread)
+   ;; The threads that run the event loop, the one that has done so for
+   ;; the longest time first.  See ENTER-EVENT-LOOP.
+   (%runners :initform '() :accessor runners)
    (%loop-lock :initform (bt:make-lock "CLIM3 event loop") :reader loop-lock)
    ;; The time at which the event loop last asked for an event.
    (%last-poll :initform 0 :accessor last-poll)))

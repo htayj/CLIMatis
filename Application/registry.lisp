@@ -56,7 +56,7 @@
     (bordeaux-threads:with-lock-held (*entries-lock*)
       (when (find application *entries* :key #'entry-application)
 	(error "The application ~s is already running." application))
-      (unless (null port)
+      (unless (or (null port) clim3-port:*several-runners-p*)
 	(let ((owner (other-thread-of-port port *entries* (entry-thread entry))))
 	  (cond ((null owner)
 		 nil)
@@ -108,6 +108,15 @@
 		      (not (null its-port))
 		      (or (null port) (eq port its-port)))
 	     (return application))))
+
+;;; Return the thread of the current application, or NIL.
+(defun current-application-thread ()
+  (if (boundp 'clim3:*application*)
+      (let ((entry (find-entry clim3:*application*)))
+	(if (null entry) nil (entry-thread entry)))
+      nil))
+
+(setf clim3-port:*application-thread-function* 'current-application-thread)
 
 ;;; It gives the keys that no zone accepts to the current application.
 (defclass application-key-handler (clim3:key-handler) ())

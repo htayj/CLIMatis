@@ -2,6 +2,9 @@
   (:use #:common-lisp)
   (:import-from #:clim3-zone #:unmark #:+layout-needed+)
   (:export
+   #:*several-runners-p*
+   #:*application-thread-function*
+   #:call-as-runner
    #:make-mailbox
    #:mailbox-push
    #:mailbox-pop

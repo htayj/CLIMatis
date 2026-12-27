@@ -75,6 +75,27 @@
   ports.destroying-leaves-nothing
   ((:area 0 :all :all (:empty)) (:probe 1)) ((:move 5 5) (:press 1)) 0)
 
+(define-regression ports.a-window-belongs-to-a-runner.nobody-runs
+  ports.a-window-belongs-to-a-runner 0 nil :stranger)
+
+(define-regression ports.a-window-belongs-to-a-runner.adopted
+  ports.a-window-belongs-to-a-runner 1 t :stranger)
+
+(define-regression ports.a-window-belongs-to-a-runner.the-only-runner
+  ports.a-window-belongs-to-a-runner 1 nil :stranger)
+
+(define-regression ports.a-window-belongs-to-a-runner.a-guess-is-refused
+  ports.a-window-belongs-to-a-runner 2 nil :stranger)
+
+(define-regression ports.a-window-belongs-to-a-runner.the-runner-that-connects
+  ports.a-window-belongs-to-a-runner 2 nil :runner)
+
+(define-regression ports.a-window-belongs-to-a-runner.the-thread-of-the-application
+  ports.a-window-belongs-to-a-runner 2 nil :application)
+
+(define-regression ports.a-window-belongs-to-a-runner.adopted-by-the-first
+  ports.a-window-belongs-to-a-runner 2 t :stranger)
+
 (define-regression ports.another-thread-can-destroy.pin-1
   ports.another-thread-can-destroy 2 nil)
 

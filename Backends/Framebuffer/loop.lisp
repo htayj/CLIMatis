@@ -146,7 +146,7 @@
 (defparameter *unattended-seconds* 3)
 
 (defun attended-p (port)
-  (and (plusp (loop-depth port))
+  (and (some (lambda (runner) (plusp (second runner))) (runners port))
        (< (- (get-internal-real-time) (last-poll port))
 	  (* *unattended-seconds* internal-time-units-per-second))))
 
@@ -184,27 +184,60 @@
     count))
 
 (defmethod clim3-ext:event-loop-thread ((port framebuffer-port))
-  (let ((thread (loop-thread port)))
-    (if (or (null thread) (not (bt:thread-alive-p thread)))
-	nil
-	thread)))
+  (first (live-runners port)))
 
-(defun enter-event-loop (port)
+;;; The windows of PORT that belong to nobody now belong to THREAD.
+(defun adopt-entries (port thread)
+  (loop for entry in (zone-entries port)
+	do (when (null (owner entry))
+	     (setf (owner entry) thread))))
+
+;;; The windows of PORT belong to nobody, so that the next thread that runs
+;;; the event loop gets them.
+(defun orphan-entries (port)
+  (loop for entry in (zone-entries port)
+	do (setf (owner entry) nil)))
+
+;;; The current thread runs the event loop of PORT once more, or, if
+;;; LOOP-P is false, something around it.  A runner is a list of a thread,
+;;; the number of its invocations of the event loop that are active, and the
+;;; number of its other reasons to count.
+(defun enter-event-loop (port &optional (loop-p t))
   (bt:with-lock-held ((loop-lock port))
-    (let ((thread (clim3-ext:event-loop-thread port)))
-      (cond ((null thread)
-	     (setf (loop-depth port) 1)
-	     (setf (loop-thread port) (bt:current-thread)))
-	    ((eq thread (bt:current-thread))
-	     (incf (loop-depth port)))
+    (setf (runners port)
+	  (remove-if-not #'bt:thread-alive-p (runners port) :key #'first))
+    (let* ((thread (bt:current-thread))
+	   (runner (assoc thread (runners port)))
+	   (other (first (first (runners port)))))
+      (cond ((not (null runner))
+	     nil)
+	    ((or (null other) clim3-port:*several-runners-p*)
+	     (setf runner (list thread 0 0))
+	     (setf (runners port) (append (runners port) (list runner)))
+	     (adopt-entries port thread))
 	    (t
 	     (error "The thread ~s is running the event loop of ~s."
-		    thread port))))))
+		    other port)))
+      (if loop-p
+	  (incf (second runner))
+	  (incf (third runner))))))
 
-(defun leave-event-loop (port)
+(defun leave-event-loop (port &optional (loop-p t))
   (bt:with-lock-held ((loop-lock port))
-    (when (zerop (decf (loop-depth port)))
-      (setf (loop-thread port) nil))))
+    (let ((runner (assoc (bt:current-thread) (runners port))))
+      (unless (null runner)
+	(if loop-p
+	    (decf (second runner))
+	    (decf (third runner)))
+	(when (and (zerop (second runner)) (zerop (third runner)))
+	  (setf (runners port) (remove runner (runners port)))
+	  (when (null (live-runners port))
+	    (orphan-entries port)))))))
+
+(defmethod clim3-port:call-as-runner ((port framebuffer-port) function)
+  (enter-event-loop port nil)
+  (unwind-protect (funcall function)
+    (leave-event-loop port nil)))
 
 (defmethod clim3:event-loop ((port framebuffer-port))
   (check-not-destroyed port)

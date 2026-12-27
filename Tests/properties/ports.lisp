@@ -179,6 +179,112 @@ return the log and the port. END is called in the event loop with the port."
             (error () :refused)))))
     :name "second event loop")))
 
+;;; The owner of a window.  A runner is a thread that counts as running the
+;;; event loop of a port and does what it is told, so that no two threads
+;;; ever touch the port at once.
+
+(defstruct (loop-runner (:constructor %make-loop-runner))
+  thread
+  (tasks '())
+  (wake (bt:make-semaphore))
+  (done (bt:make-semaphore)))
+
+(defun make-loop-runner (port)
+  (let ((runner (%make-loop-runner)))
+    (setf (loop-runner-thread runner)
+          (bt:make-thread
+           (lambda ()
+             (let ((clim3-port:*several-runners-p* t))
+               (clim3-port:call-as-runner
+                port
+                (lambda ()
+                  (loop
+                    (bt:signal-semaphore (loop-runner-done runner))
+                    (bt:wait-on-semaphore (loop-runner-wake runner))
+                    (let ((task (pop (loop-runner-tasks runner))))
+                      (when (null task) (return))
+                      (funcall task)))))))
+           :name "runner"))
+    (bt:wait-on-semaphore (loop-runner-done runner))
+    runner))
+
+(defun call-in-loop-runner (runner function)
+  "Have the thread of RUNNER call FUNCTION, and return its values as a list,
+or the error that it signals."
+  (let ((result nil))
+    (push (lambda ()
+            (setf result (handler-case (multiple-value-list (funcall function))
+                           (error (condition) condition))))
+          (loop-runner-tasks runner))
+    (bt:signal-semaphore (loop-runner-wake runner))
+    (bt:wait-on-semaphore (loop-runner-done runner))
+    result))
+
+(defun end-loop-runner (runner)
+  (bt:signal-semaphore (loop-runner-wake runner))
+  (bt:join-thread (loop-runner-thread runner)))
+
+(defun window-owner (port zone)
+  (let ((entry (find zone (clim3-framebuffer:zone-entries port)
+                     :key #'clim3-framebuffer::zone)))
+    (if (null entry) :none (clim3-framebuffer::owner entry))))
+
+(defproperty ports.a-window-belongs-to-a-runner
+    ((count (gen-integer-in 0 2))
+     (connect-first-p (gen-boolean))
+     (connector (gen-member :stranger :runner :application)))
+    (:suite :clim3.properties.ports)
+  (let* ((port (clim3:make-port :test))
+         (zone (clim3:wrap))
+         (runners '())
+         (result nil))
+    (labels ((threads ()
+               (mapcar #'loop-runner-thread runners))
+             (start-runners ()
+               (dotimes (i count)
+                 (setf runners (append runners (list (make-loop-runner port))))))
+             (connect ()
+               (setf result
+                     (handler-case (progn (clim3:connect zone port) :connected)
+                       (error () :refused))))
+             (connect-as (connector)
+               (ecase connector
+                 (:stranger (connect))
+                 (:runner
+                  (if (null runners)
+                      (connect)
+                      (call-in-loop-runner (alexandria:lastcar runners) #'connect)))
+                 (:application
+                  (let ((clim3-port:*application-thread-function*
+                          (lambda () (alexandria:lastcar (threads)))))
+                    (connect))))))
+      (unwind-protect
+           (cond (connect-first-p
+                  (connect-as :stranger)
+                  (holds (eq result :connected))
+                  (holds (null (window-owner port zone)))
+                  (start-runners)
+                  ;; The first thread that runs the loop has adopted it.
+                  (holds (eq (window-owner port zone) (first (threads)))))
+                 (t
+                  (start-runners)
+                  (connect-as connector)
+                  (cond ((and (= count 2) (eq connector :stranger))
+                         (holds (eq result :refused)
+                                "A window is given to a thread by a guess.")
+                         (holds (eq (window-owner port zone) :none))
+                         (holds (null (clim3-ext:parent zone))))
+                        (t
+                         (holds (eq result :connected))
+                         (holds (eq (window-owner port zone)
+                                    (if (eq connector :stranger)
+                                        (first (threads))
+                                        (alexandria:lastcar (threads)))))))))
+        (mapc #'end-loop-runner runners))
+      ;; Nobody runs the loop any more.
+      (holds (member (window-owner port zone) '(nil :none)))
+      (clim3:destroy-port port))))
+
 ;;; Each loop is run inside of the one before.
 (defproperty ports.have-one-thread-for-the-event-loop
     ((depth (gen-integer-in 1 4)))

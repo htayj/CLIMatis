@@ -3625,15 +3625,33 @@
 
 (define-planted-defect ports.every-thread-can-run-the-event-loop
     (:suite :clim3.properties.ports :function clim3-framebuffer::enter-event-loop)
-  (lambda (port)
-    (incf (clim3-framebuffer::loop-depth port))
-    (setf (clim3-framebuffer::loop-thread port) (bt:current-thread))))
+  (lambda (port &optional (loop-p t))
+    (declare (ignore loop-p))
+    (setf (clim3-framebuffer::runners port)
+          (list (list (bt:current-thread)
+                      (1+ (reduce #'+ (clim3-framebuffer::runners port) :key #'second))
+                      0)))))
 
 (define-planted-defect ports.an-inner-loop-gives-the-port-away
     (:suite :clim3.properties.ports :function clim3-framebuffer::leave-event-loop)
+  (lambda (port &optional (loop-p t))
+    (call-original port loop-p)
+    (setf (clim3-framebuffer::runners port) '())))
+
+(define-planted-defect ports.a-window-goes-to-the-thread-that-connects
+    (:suite :clim3.properties.ports
+     :function clim3-framebuffer::owner-for-new-window)
   (lambda (port)
-    (call-original port)
-    (setf (clim3-framebuffer::loop-thread port) nil)))
+    (declare (ignore port))
+    (bt:current-thread)))
+
+(define-planted-defect ports.a-window-without-owner-is-not-adopted
+    (:suite :clim3.properties.ports :function clim3-framebuffer::adopt-entries)
+  (constantly nil))
+
+(define-planted-defect ports.a-window-keeps-an-owner-that-is-gone
+    (:suite :clim3.properties.ports :function clim3-framebuffer::orphan-entries)
+  (constantly nil))
 
 (define-planted-defect application.stays-listed
     (:suite :clim3.properties.application :function clim3-application::remove-entry)

@@ -238,6 +238,22 @@
   (declare (ignore port))
   nil)
 
+;;; True if several threads can run the event loop of a port, or
+;;; applications on it, at the same time.  Only tests bind it for now.
+(defvar *several-runners-p* nil)
+
+;;; A function that returns the thread of the current application, or NIL.
+(defvar *application-thread-function* (constantly nil))
+
+;;; Call FUNCTION, without arguments, while the current thread counts as
+;;; one that runs the event loop of PORT, although it may be doing
+;;; something else for a while.
+(defgeneric call-as-runner (port function))
+
+(defmethod call-as-runner (port function)
+  (declare (ignore port))
+  (funcall function))
+
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
 ;;; Generic function PROCESS-EVENTS.

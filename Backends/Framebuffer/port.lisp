@@ -18,6 +18,9 @@
 (defclass zone-entry ()
   ((%port :initarg :port :reader port)
    (%zone :initarg :zone :reader zone)
+   ;; The thread that the window belongs to, or NIL.  See
+   ;; OWNER-FOR-NEW-WINDOW.
+   (%owner :initform nil :accessor owner)
    ;; The size of the window as last reported by the window system.
    (%width :initform 0 :accessor width)
    (%height :initform 0 :accessor height)
@@ -916,6 +919,36 @@
   (when (clim3-ext:destroyed-p port)
     (error "The port ~s has been destroyed." port)))
 
+;;; Return the threads that run the event loop of PORT, the one that has
+;;; done so for the longest time first.
+(defun live-runners (port)
+  (loop for (thread) in (runners port)
+	when (bt:thread-alive-p thread)
+	  collect thread))
+
+;;; Return the thread that a window belongs to that the current thread
+;;; connects to PORT.  It is the current thread if it runs the event loop
+;;; of PORT.  Otherwise, the window has no owner while no thread runs the
+;;; loop, and the next one that does adopts it; it belongs to the thread
+;;; that runs the loop if there is one; and when there are several, it
+;;; belongs to the thread of the current application.
+(defun owner-for-new-window (port)
+  (let ((runners (bt:with-lock-held ((loop-lock port))
+		   (live-runners port)))
+	(thread (bt:current-thread)))
+    (cond ((member thread runners) thread)
+	  ((null runners) nil)
+	  ((null (rest runners)) (first runners))
+	  (t
+	   (let ((thread (funcall clim3-port:*application-thread-function*)))
+	     (unless (member thread runners)
+	       (error "Several threads run the event loop of ~s, and the ~
+                       thread that connects a window is not one of them, ~
+                       so the window would belong to none.  Connect it ~
+                       in the thread of its application."
+		      port))
+	     thread)))))
+
 (defmethod clim3:connect ((zone clim3:zone) (port framebuffer-port))
   (unless (null (clim3-ext:parent zone))
     (error "The zone ~s already has a parent." zone))
@@ -923,6 +956,7 @@
   (let ((entry (make-zone-entry port zone))
 	(clim3:*port* port)
 	(connected-p nil))
+    (setf (owner entry) (owner-for-new-window port))
     ;; The entry must exist when we set the parent of the zone,
     ;; because that is when the motion zones look for it.
     (push entry (zone-entries port))
@@ -993,7 +1027,7 @@
     (close-port port)))
 
 (defmethod clim3:destroy-port ((port framebuffer-port))
-  (let ((thread (loop-thread port)))
+  (let ((thread (clim3-ext:event-loop-thread port)))
     (cond ((clim3-ext:destroyed-p port)
 	   nil)
 	  ((or (null thread)
