@@ -89,7 +89,8 @@
 (defgeneric clim3-ext:show-focus (zone))
 
 ;;; Like FOCUS, but no view moves.  This is for zones that the user points
-;;; at, because what the pointer is on must stay there.
+;;; at, because what the pointer is on must stay there, and for giving the
+;;; focus back, because the user can have scrolled away meanwhile.
 (defun clim3-ext:focus-in-place (zone)
   (check-type zone clim3:focusable)
   (let ((root (clim3-ext:root-zone zone)))

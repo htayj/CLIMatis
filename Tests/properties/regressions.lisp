@@ -68,6 +68,12 @@
   gadgets.a-slider-shows-its-value :horizontal (0 1 1/4)
   ((:key :right) (:drag 150 nil) (:drag 10 t) (:set 100)))
 
+(define-regression menus.the-focus-comes-back-without-scrolling.after-a-menu
+  menus.the-focus-comes-back-without-scrolling nil 0 200 nil nil)
+
+(define-regression menus.the-focus-comes-back-without-scrolling.after-a-modal-zone
+  menus.the-focus-comes-back-without-scrolling t 11 240 0 t)
+
 (define-regression focus.is-scrolled-into-view.tab
   focus.is-scrolled-into-view 3 (30 30 30) ((:tab) (:tab) (:back-tab) (:focus 2)))
 

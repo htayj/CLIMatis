@@ -3696,6 +3696,12 @@
       (when (and wrap (null (clim3:children wrap)))
         (call-original slider)))))
 
+(define-planted-defect menus.what-gets-the-focus-back-is-shown
+    (:suite :clim3.properties.menus :function clim3-framebuffer::gain-focus)
+  (lambda (entry zone)
+    (call-original entry zone)
+    (clim3-ext:show-focus zone)))
+
 (define-planted-defect focus.stays-out-of-view
     (:suite :clim3.properties.focus :function clim3:focus)
   (lambda (zone)
