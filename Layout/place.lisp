@@ -89,6 +89,14 @@
 				     (+ position (clim3:vpos child)))))
 	  (values (ceiling position)))))))
 
+;;; Call THUNK, which moves the view of ZONE because something above it goes
+;;; away.  What the user sees stays, and so does the place.
+(defgeneric call-keeping-place (zone thunk))
+
+(defmethod call-keeping-place (zone thunk)
+  (declare (ignore zone))
+  (funcall thunk))
+
 ;;; Return the place at the top of the view of ZONE, whose child CHILD still
 ;;; has its old width, or NIL if the view is at the start.  OLD-PLACE is what
 ;;; the last call has returned if the user has not moved the view since then.

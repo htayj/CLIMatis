@@ -4877,6 +4877,9 @@
 (define-regression keep-line.the-view-comes-back.a-paragraph
   keep-line.the-view-comes-back ((:paragraph 120) (:paragraph 120)) 107 (90 600 150))
 
+(define-regression keep-line.a-limited-transcript-keeps-its-line.after-another-width
+  keep-line.a-limited-transcript-keeps-its-line (7) 60 ((0 187 20) (1 60 20)))
+
 (define-regression keep-line.a-text-editor-comes-back.narrow
   keep-line.a-text-editor-comes-back 704 ((130 60)))
 

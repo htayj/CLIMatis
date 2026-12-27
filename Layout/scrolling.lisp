@@ -263,7 +263,10 @@
 	0
 	(multiple-value-bind (distance remainder)
 	    (floor (+ hidden-height remainder))
-	  (setf (clim3:vpos scrollee) (- (max 0 (- position distance))))
+	  (call-keeping-place
+	   zone
+	   (lambda ()
+	     (setf (clim3:vpos scrollee) (- (max 0 (- position distance))))))
 	  remainder))))
 
 (defun keep-view (zone height remainder)

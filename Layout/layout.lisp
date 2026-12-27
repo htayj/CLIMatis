@@ -531,6 +531,11 @@
   (declare (ignore child))
   (setf (place zone) nil))
 
+(defmethod call-keeping-place ((zone clim3:vscroll) thunk)
+  (let ((place (place zone)))
+    (multiple-value-prog1 (funcall thunk)
+      (setf (place zone) place))))
+
 (defmethod clim3-ext:compute-hsprawl ((zone clim3:vscroll))
   (clim3-ext:map-over-children #'clim3-ext:ensure-hsprawl-valid zone)
   (setf (clim3-ext:hsprawl zone)

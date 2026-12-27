@@ -3623,6 +3623,13 @@
     (:suite :clim3.properties.keep-line :function clim3-layout::place-to-keep)
   (constantly nil))
 
+(define-planted-defect keep-line.deleted-lines-forget-the-place
+    (:suite :clim3.properties.keep-line
+     :method (clim3-layout::call-keeping-place (clim3:vscroll t)))
+  (lambda (zone thunk)
+    (declare (ignore zone))
+    (funcall thunk)))
+
 (define-planted-defect keep-line.a-text-editor-notes-the-row-each-time
     (:suite :clim3.properties.keep-line :function clim3-gadgets::top-still-there-p)
   (constantly nil))
