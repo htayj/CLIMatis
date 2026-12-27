@@ -259,7 +259,8 @@
 		:enabled-p (entry-enabled-p entry)
 		:on-change (lambda (gadget object)
 			     (when (shown-gadget-p gadget entry)
-			       (note-object dialog entry object))))))
+			       (let ((*dialog* dialog))
+				 (note-object dialog entry object)))))))
     (when (null objects)
       (let ((value (clim3-gadgets:value (find-gadget zone))))
 	(when (clim3:ptypep value type)
@@ -593,6 +594,18 @@
   (declare (ignore field))
   (current-dialog-p dialog))
 
+;;; A field in another window can still be edited.  Keep its own dialog
+;;; up to date even if an exit from the inner one is not a normal return.
+(defmethod follow-contents ((field dialog-field))
+  (let* ((dialog (host field))
+	 (*dialog* dialog))
+    (cond ((current-dialog-p dialog)
+	   (call-next-method))
+	  ((and (open-p dialog) (shown-gadget-p field (entry field))
+		(not (contains-elements-p field (entry-elements (entry field)))))
+	   (forget-old-yank field)
+	   (show-contents field)))))
+
 ;;; The object goes into the field, and the dialog goes on.
 (defmethod clim3-presentation::supply-to
     ((context dialog-request) object label gesture)
@@ -886,7 +899,8 @@
 	     (lambda (function)
 	       (lambda (&optional gadget)
 		 (declare (ignore gadget))
-		 (funcall function))))))))
+		 (when (and (eq dialog *dialog*) (current-dialog-p dialog))
+		   (funcall function)))))))))
 
 (defun focus-first-field (dialog initial-focus)
   (let ((entries (shown-entries dialog)))
@@ -952,20 +966,16 @@
 	 (lambda () (focus-again dialog))
 	 (lambda () (throw (tag dialog) nil))))))
 
-;;; While the inner dialog was open the user could still edit a field in
-;;; another window.  Take those edits before the body sees the values again.
+;;; Even without an edit, the focus or the caret may have moved while
+;;; the inner dialog was open.  Ask for what is there now.
 (defun resume-dialog (dialog)
-  (let ((edited-p nil))
-    (dolist (entry (shown-entries dialog))
-      (let ((field (control entry)))
-	(when (and (text-entry-p entry)
-		   (not (contains-elements-p field (entry-elements entry))))
-	  (take-contents entry field (parse-again field))
-	  (setf edited-p t))))
-    (refresh dialog)
-    (when edited-p
-      (check-again dialog)
-      (show-current-status dialog))))
+  (refresh dialog)
+  (let ((entry (focused-entry dialog)))
+    (cond ((and entry (text-entry-p entry))
+	   (setf (last-entry dialog) entry)
+	   (show-contents (control entry)))
+	  (t
+	   (leave-fields dialog)))))
 
 ;;; Ask for the values of the fields that BODY describes.  Return a property
 ;;; list of the ids and the objects of those that have a value, in their

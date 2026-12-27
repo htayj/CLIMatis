@@ -227,7 +227,7 @@
 	 (= (length elements) (length (known-elements field)))
 	 (every #'eql elements (known-elements field)))))
 
-(defun follow-contents (field)
+(defmethod follow-contents ((field clim3:typed-field))
   (when (field-current-p (host field) field)
     (unless (up-to-date-p field)
       (forget-old-yank field)
