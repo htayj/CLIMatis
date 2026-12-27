@@ -220,4 +220,4 @@
     (clim3:sponge
      (clim3:hbox*
       (clim3:sponge (clim3:vscroll (board demo)))
-      (clim3:hsnug (clim3:top (own-place demo))))))))
+      (clim3:hsnug (own-place demo)))))))

@@ -800,7 +800,9 @@
     (let ((entry (last-entry dialog)))
       (focus-first-field dialog (if (null entry) nil (id entry))))))
 
-;;; A place can be much larger than the dialog, whose parts stay together.
+;;; A place can be much larger than the dialog, whose parts stay together.  It
+;;; can also be smaller, whatever the dialog says: the size of a window is up to
+;;; the user and the window manager.  A typein scrolls by itself.
 (defun zone-for-place (place title zone)
   (let ((snug (clim3:hsnug
 	       (clim3:vsnug (if (or (null title) (eq place :window))
@@ -811,11 +813,11 @@
        (clim3:center snug))
       (:window
        (clim3-gadgets:framed
-	(clim3:center snug)
+	(clim3-gadgets::overflow-scroll (clim3:center snug))
 	:thickness 0
 	:background (clim3-gadgets:foreground-color clim3-gadgets:*theme*)))
       (t
-       (clim3:top (clim3:left snug))))))
+       (clim3-gadgets::overflow-scroll (clim3:top (clim3:left snug)))))))
 
 (defun show-dialog (dialog place window title zone initial-focus)
   (flet ((run ()

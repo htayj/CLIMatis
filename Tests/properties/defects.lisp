@@ -2382,6 +2382,10 @@
     (declare (ignore place title))
     zone))
 
+(define-planted-defect dialogs.a-smaller-view-forgets-the-focus
+    (:suite :clim3.properties.dialogs :function clim3-gadgets::focus-extent)
+  (constantly nil))
+
 (define-planted-defect dialogs.a-place-keeps-the-last-dialog
     (:suite :clim3.properties.dialogs :function clim3-application::show-innermost-dialog)
   (lambda (place)

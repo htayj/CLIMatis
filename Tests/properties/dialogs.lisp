@@ -439,6 +439,69 @@ of the window."
               (clim3:field 'number 'integer))))
          (holds checked-p))))))
 
+;;; The window can get any size at any time.
+(defproperty dialogs.what-has-the-focus-can-be-seen
+    ((kind (gen-member :edge :window :place)) (count (gen-integer-in 1 12))
+     (steps (list (frequency (1 (gen-integer-in 100 700)) (3 (gen-member :next :previous)))
+                  :min-length 1 :max-length 20)))
+    (:suite :clim3.properties.dialogs)
+  (with-edges (:width 500 :height 700)
+    (call-with-dialog-place
+     (lambda (zone remove-place)
+       (declare (ignore remove-place))
+       ;; The place gets all of the window.
+       (setf (clim3:children (clim3-ext:parent zone)) (list zone))
+       (let ((checked-p nil))
+         (run-script
+          (append
+           (loop for step in steps
+                 collect
+                 (let ((step step))
+                   (lambda ()
+                     (case step
+                       (:next (press-key-in-dialog #\Tab))
+                       (:previous (press-key-in-dialog #\Tab :shift))
+                       (t (set-test-entry-size (edge-entry (dialog-root)) 500 step)))
+                     (settle)
+                     (let* ((focused (clim3:focused-zone (dialog-root)))
+                            (viewport (loop for zone = focused then (clim3-ext:parent zone)
+                                            until (typep zone
+                                                         'clim3-gadgets::overflow-viewport)
+                                            finally (return zone)))
+                            (top (nth-value 1 (zone-origin focused)))
+                            (viewport-top (nth-value 1 (zone-origin viewport))))
+                       (holds (<= viewport-top top))
+                       (holds (<= (+ top (clim3:height focused))
+                                  (+ viewport-top (clim3:height viewport))))
+                       (holds (<= (+ viewport-top (clim3:height viewport))
+                                  (clim3:height (dialog-root)))))
+                     (setf checked-p t))))
+           (list #'clim3:cancel-dialog))
+          (lambda ()
+            (clim3:accepting-values (:place (if (eq kind :place) zone kind) :title "Test")
+              (loop for index below count
+                    collect (clim3:field index 'integer)))))
+         (holds checked-p))))))
+
+;;; The user can have scrolled away from it.
+(5am:test (dialogs.a-smaller-view-does-not-go-back :suite :clim3.properties.dialogs)
+  (with-edges (:width 500 :height 300)
+    (run-script
+     (list (lambda ()
+             (settle)
+             (let ((viewport (first (zones-in 'clim3-gadgets::overflow-viewport
+                                              (dialog-root)))))
+               (clim3:scroll-to viewport nil 200)
+               (settle)
+               (set-test-entry-size (edge-entry) 500 220)
+               (settle)
+               (5am:is (= 200 (clim3-ext:scroll-position viewport :vertical)))
+               (clim3:cancel-dialog))))
+     (lambda ()
+       (clim3:accepting-values (:place :edge)
+         (loop for index below 12
+               collect (clim3:field index 'integer)))))))
+
 ;;; A dialog at the edge goes to another window with everything in it.
 (defproperty dialogs.an-edge-moves-with-its-texts
     ((pieces (list (gen-integer-in 0 (1- (length *typed-pieces*))) :max-length 6)))

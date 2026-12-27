@@ -3495,6 +3495,18 @@
 (define-regression dialogs.the-parts-stay-together.place
   dialogs.the-parts-stay-together :place 5120 1440)
 
+(define-regression dialogs.what-has-the-focus-can-be-seen.first-field
+  dialogs.what-has-the-focus-can-be-seen :edge 1 (100))
+
+(define-regression dialogs.what-has-the-focus-can-be-seen.window
+  dialogs.what-has-the-focus-can-be-seen :window 8 (:next :next :next :next :next 200 :next))
+
+(define-regression dialogs.what-has-the-focus-can-be-seen.buttons
+  dialogs.what-has-the-focus-can-be-seen :window 6 (200 :previous :previous 150 600 120))
+
+(define-regression dialogs.what-has-the-focus-can-be-seen.place
+  dialogs.what-has-the-focus-can-be-seen :place 12 (150 :previous :next :next))
+
 (define-regression dialogs.an-edge-moves-with-its-texts.nothing-typed
   dialogs.an-edge-moves-with-its-texts ())
 
