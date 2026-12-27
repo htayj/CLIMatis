@@ -5438,6 +5438,15 @@
 (define-regression forms.motion-visits-every-expression.comments
   forms.motion-visits-every-expression (22 9 23) 2 t)
 
+(define-regression forms.syntax-stops-at-an-object.escape
+  forms.syntax-stops-at-an-object "a\\" "X Y")
+
+(define-regression forms.syntax-stops-at-an-object.string
+  forms.syntax-stops-at-an-object "\"abc" "\" b")
+
+(define-regression forms.syntax-stops-at-an-object.dispatch
+  forms.syntax-stops-at-an-object "#" "\\a b")
+
 (define-regression forms.killing-and-transposing-keep-objects.object
   forms.killing-and-transposing-keep-objects (27 22) 0 nil)
 
