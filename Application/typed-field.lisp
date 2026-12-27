@@ -139,7 +139,7 @@
       (clim3-presentation::failure-bounds reading)
     (cons (aref indices start) (aref indices end))))
 
-(defun prompt-text (prompt type default)
+(defun annotation-text (prompt type default)
   (format nil "(~a~@[, default ~a~]) "
 	  (or prompt (clim3-presentation:type-description type))
 	  (if (or (null default) (secret-type-p type))
@@ -150,7 +150,7 @@
   (loop for (position prompt type default)
 	  in (reverse (clim3-presentation::prompts reading))
 	collect (list (aref indices position)
-		      (prompt-text prompt type default))))
+		      (annotation-text prompt type default))))
 
 ;;; Parse the contents, mark what is wrong, show the prompts of the parts, and
 ;;; return the reading.
