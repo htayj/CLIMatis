@@ -127,21 +127,59 @@ avoid that, put the rigid zone in a zone such as \code{top} or \code{center}.
 
 \subsubsection{Distributing space among combined sprawls}
 
-When some parent zone imposes the size of child zones whose sprawls
-have been combined in series, the imposed size of the parent must be
-distributed among the individual child zones.\mfigSprawlDistribution{}  In some situations,
-this is easy, such as when the imposed size of the parent is greater
-than the sum of the preferred sizes of its children, and some maximum
-child size is \texttt{NIL}.  In that case, the difference between the
-imposed size of the parent and the sum of the preferred sizes of the
-children is distributed evenly among the children having a
-\texttt{NIL} maximum size.
+When a parent zone imposes the size of child zones whose sprawls have
+been combined in series, the imposed integer size $S$ of the parent is
+distributed among the individual child zones by
+\code{clim3-sprawl:sizes-in-series}.\mfigSprawlDistribution{}  Let
+$S_{\min}$, $S_{\mathrm{pref}}$, and $S_{\max}$ be the minimum,
+preferred, and maximum sizes of the series combination (with $S_{\max}$
+being \code{nil} if any child has a maximum size of \code{nil}).  If
+there are no children, the result is the empty list.  Otherwise, the
+assigned integer sizes sum to $S$ and are chosen by case:
 
-FIXME: say more....
+\begin{itemize}
+\item If $S = S_{\mathrm{pref}}$, each child receives its preferred
+  size.
+\item If $S = S_{\min}$, each child receives its minimum size.
+\item If $S < S_{\min}$, each child receives the proportion
+  $S / S_{\min}$ of its minimum size (between $0$ and its minimum
+  size).
+\item If $S_{\min} < S < S_{\mathrm{pref}}$, each child receives its
+  minimum size plus the proportion
+  $(S - S_{\min}) / (S_{\mathrm{pref}} - S_{\min})$ of the difference
+  between its preferred and minimum sizes.
+\item If $S > S_{\mathrm{pref}}$ and $S_{\max}$ is \code{nil}, each
+  child with a finite maximum size receives its preferred size, and the
+  surplus $S - S_{\mathrm{pref}}$ is divided evenly among the $k$
+  children whose maximum size is \code{nil}: dividing
+  $S - S_{\mathrm{pref}}$ by $k$ with \code{floor} gives a quotient $q$
+  and remainder $r$; the first $r$ of those children receive $q + 1$
+  above their preferred size and the rest receive $q$.
+\item If $S_{\mathrm{pref}} < S < S_{\max}$ (with $S_{\max}$ finite),
+  each child receives its preferred size plus the proportion
+  $(S - S_{\mathrm{pref}}) / (S_{\max} - S_{\mathrm{pref}})$ of the
+  difference between its maximum and preferred sizes.
+\item If $S = S_{\max}$, each child receives its maximum size.
+\item If $S > S_{\max}$ and $S_{\max} = 0$ (every child has a maximum
+  size of $0$), $S$ is divided evenly among all $n$ children: dividing
+  $S$ by $n$ with \code{floor} gives a quotient $q$ and remainder $r$;
+  the first $r$ children receive $q + 1$ and the rest receive $q$.
+\item If $S > S_{\max}$ and $S_{\max} > 0$, each child receives the
+  multiple $S / S_{\max}$ of its maximum size.
+\end{itemize}
 
-When some parent zone imposes the size of child zones whose sprawls
-have been combined in parallel, the same size is imposed on each child
-zone.
+In the proportional cases above, the exact rational targets sum to $S$
+and are rounded to integers preserving that sum: each target is first
+rounded down with \code{floor}, leaving a deficit
+$d = S - \sum \lfloor x_i \rfloor$, and the $d$ children with the
+largest fractional parts are rounded up by $1$, breaking ties in favor
+of earlier children in the list.  An exact integer target is never
+changed, so every rounded size remains within the same integer bounds
+(for instance, between a child's minimum and preferred sizes) as its
+unrounded target.
+
+When a parent zone imposes the size of child zones whose sprawls have
+been combined in parallel, the same size is imposed on each child zone.
 
 \subsubsection{Sprawl objects}
 
@@ -197,9 +235,9 @@ preferred sizes are $0$).
 \Defun {clim3-sprawl:sizes-in-series} {sprawls size}
 
 Distribute \code{size} among the sprawls in the list \code{sprawls},
-which are considered to be combined in series.  Return a list of
-sizes, one for each sprawl and in the same order, the sum of which is
-\code{size}.
+which are considered to be combined in series, as described above.
+Return a list of integer sizes, one for each sprawl and in the same
+order; when \code{sprawls} is nonempty, their sum is \code{size}.
 
 \subsection{Generic functions}
 
@@ -721,7 +759,7 @@ horizontal sprawl and the vertical sprawl are handled independently.
 
 A sprawl that depends on something that has changed is invalidated by
 setting it to \code{nil} using \texttt{(setf hsprawl)} or
-\texttt{(setf vsprawl)}.\mfigSprawlInvalidation{}  Since those functions notify the parent, and
+\texttt{(setf vsprawl)}.\mfigSprawlInvalidation[-5.5cm]{}  Since those functions notify the parent, and
 since a parent the sprawl of which depends on the sprawl of its
 children reacts to the notification by invalidating its own sprawl,
 the invalidation propagates up the hierarchy until a zone is reached
