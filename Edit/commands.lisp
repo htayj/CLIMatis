@@ -285,18 +285,18 @@
 ;;; kill ring.  The text that is killed by several commands in a row
 ;;; becomes a single element.
 (defun kill-to (buffer position)
-  (let ((text (region-text buffer (point buffer) position))
-	(continue-p (and (eq (previous-command-kind buffer) :kill)
-			 (not (null *kill-ring*)))))
+  (let ((empty-p (position= position (point buffer))))
+    (unless empty-p (check-writable buffer))
     (setf (command-kind buffer) :kill)
-    (unless (position= position (point buffer))
-      (if continue-p
-	  (setf *kill-ring*
-		(cons (if (position< position (point buffer))
-			  (join-texts text (first *kill-ring*))
-			  (join-texts (first *kill-ring*) text))
-		      (rest *kill-ring*)))
-	  (add-kill text))
+    (unless empty-p
+      (let ((text (region-text buffer (point buffer) position)))
+	(if (and (eq (previous-command-kind buffer) :kill) *kill-ring*)
+	    (setf *kill-ring*
+		  (cons (if (position< position (point buffer))
+			    (join-texts text (first *kill-ring*))
+			    (join-texts (first *kill-ring*) text))
+			(rest *kill-ring*)))
+	    (add-kill text)))
       (delete-region buffer (point buffer) position))))
 
 (defun delete-characters (buffer count)

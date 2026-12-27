@@ -1147,6 +1147,13 @@
       (loop while (> (clim3:zone-count transcript) (clim3-text::limit transcript))
             do (clim3:delete-zone transcript (1- (clim3:zone-count transcript)))))))
 
+(define-planted-defect transcript.every-paragraph-belongs-to-the-transcript
+    (:suite :clim3.properties.transcript :function clim3-text::release-output)
+  (lambda (child)
+    (when (typep child 'clim3:paragraph)
+      (setf (clim3-text::transcript-line-p child) t))
+    (call-original child)))
+
 (define-planted-defect transcript.zones-in-deleted-lines-keep-their-parent
     (:suite :clim3.properties.transcript :function clim3-text::release-output)
   (constantly nil))
@@ -1995,6 +2002,15 @@
     (let ((redos (clim3-edit::redo-steps buffer)))
       (call-original buffer step amend-p)
       (setf (clim3-edit::redo-steps buffer) redos))))
+
+(define-planted-defect edit.history-keeps-the-callers-string
+    (:suite :clim3.properties.edit :function clim3-edit::note-modification)
+  (lambda (buffer start removed inserted ended begun)
+    (call-original buffer start removed inserted ended begun)
+    (when clim3-edit::*recording-p*
+      (setf (clim3-edit::modification-inserted
+             (first (clim3-edit::modifications (clim3-edit::open-step buffer))))
+            inserted))))
 
 (define-planted-defect edit.undo-ignores-read-only
     (:suite :clim3.properties.edit :function clim3-edit::undo-step)
@@ -3659,6 +3675,14 @@
      :method (clim3-application::labeled-zone (clim3-application::dialog-request)))
   (constantly nil))
 
+(define-planted-defect keep-line.the-old-index-is-always-there
+    (:suite :clim3.properties.keep-line
+     :method (clim3-layout::part-extent (clim3:paragraph integer)))
+  (lambda (zone index)
+    (multiple-value-bind (x y height) (clim3-ext:paragraph-index-position zone index)
+      (declare (ignore x))
+      (values y height))))
+
 (define-planted-defect keep-line.the-place-is-looked-up-each-time
     (:suite :clim3.properties.keep-line :function clim3-layout::place-to-keep)
   (lambda (child old-place)
@@ -3862,6 +3886,15 @@
     (:suite :clim3.properties.typein :function clim3-application::usable-typeout-p)
   (constantly t))
 
+
+(define-planted-defect update.successor-only-looks-at-the-first-thousand-conses
+    (:suite :clim3.properties.update :function clim3-update::contains-zones-p)
+  (lambda (value)
+    (if (consp value)
+        (loop repeat 1000 while (consp value)
+              when (typep (pop value) 'clim3-ext:update-mixin) return t
+              finally (return (typep value 'clim3-ext:update-mixin)))
+        (call-original value))))
 
 (define-planted-defect update.successor-ignores-non-simple-vectors
     (:suite :clim3.properties.update :function clim3-update::contains-zones-p)

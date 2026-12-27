@@ -1443,6 +1443,52 @@ is a list of a number and a variant."
                                             (nth (- top old-first) positions)
                                             0))))))))))))
 
+(defproperty update.a-flow-forgets-the-height-for-the-old-spacing
+    ((width (gen-integer-in 40 79)) (gap (gen-integer-in 2 30)))
+    (:suite :clim3.properties.update)
+  (let ((holder (clim3:wrap)))
+    (flet ((build (spacing)
+             (let ((flow (clim3:flow (list (clim3:brick 40 10) (clim3:brick 40 10))
+                                     :vspacing spacing)))
+               (setf (clim3:hsprawl flow) (clim3-sprawl:sprawl 0 50 nil))
+               flow))
+           (height (zone)
+             (clim3-sprawl:size (clim3-ext:vsprawl-for-width zone width))))
+      (let ((old (clim3:update holder (build 1))))
+        (holds (= 21 (height old)))
+        (holds (= 21 (height holder)))
+        (holds (eq old (clim3:update holder (build gap))))
+        (holds (= (+ 20 gap) (height old) (height holder)))))))
+
+(defclass described-wrap (clim3:wrap)
+  ((data :initarg :data :reader wrap-data)))
+
+(defproperty update.the-length-of-a-vector-is-part-of-the-description
+    ((before (gen-integer-in 0 8)) (after (gen-integer-in 0 8)))
+    (:suite :clim3.properties.update)
+  (let ((holder (clim3:wrap)))
+    (flet ((build (count)
+             (make-instance 'described-wrap
+                            :data (make-array 8 :initial-element 3 :fill-pointer count))))
+      (let* ((old (clim3:update holder (build before)))
+             (updated (clim3:update holder (build after))))
+        (holds (eq old updated))
+        (holds (= after (length (wrap-data updated))))))))
+
+(defproperty update.a-description-can-be-circular
+    ((prefix (gen-integer-in 0 8)) (period (gen-integer-in 1 8)))
+    (:suite :clim3.properties.update)
+  (let ((holder (clim3:wrap)))
+    (flet ((build ()
+             (let ((data (make-list (+ prefix period) :initial-element 1)))
+               (setf (cdr (last data)) (nthcdr prefix data))
+               (make-instance 'described-wrap :data data))))
+      (let* ((old (clim3:update holder (build)))
+             (updated (clim3:update holder (build)))
+             (data (wrap-data updated)))
+        (holds (eq old updated))
+        (holds (eq (nthcdr prefix data) (nthcdr (+ prefix period) data)))))))
+
 (defun successor-element (kind old new)
   (ecase kind
     (:zone new)
@@ -1455,6 +1501,24 @@ is a list of a number and a variant."
     (:zone old)
     (:old old)
     (:atom :plain)))
+
+(defproperty update.successor-finds-the-last-zone-of-a-long-list
+    ((prefix (gen-integer-in 990 1040)) (kind (gen-member :proper :dotted :circular)))
+    (:suite :clim3.properties.update)
+  (let* ((old (clim3:sponge))
+         (new (clim3:sponge))
+         (list (make-list prefix))
+         (tail (ecase kind
+                 (:proper (list new))
+                 (:dotted new)
+                 (:circular (cons new (nthcdr (floor prefix 2) list))))))
+    (setf (clim3-update::partner new) old
+          (cdr (last list)) tail)
+    (let* ((result (clim3-ext:successor list))
+           (end (nthcdr prefix result)))
+      (holds (eq old (if (eq kind :dotted) end (car end))))
+      (when (eq kind :circular)
+        (holds (eq (cdr end) (nthcdr (floor prefix 2) result)))))))
 
 (defproperty update.successor-replaces-zones-in-sequences
     ((vector-kind (gen-member :simple :adjustable :fill-pointer

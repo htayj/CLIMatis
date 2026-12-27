@@ -187,6 +187,29 @@ view."
         (5am:is (= (- (clim3:vpos (clim3:child scroll)))
                    (- (clim3:height (clim3:child scroll)) 100)))))))
 
+(defproperty keep-line.the-paragraph-can-become-shorter
+    ((operation (gen-member :clear :update :follow)) (width (gen-integer-in 156 350)))
+    (:suite :clim3.properties.keep-line :cost :stateful)
+  (let* ((holder (clim3:wrap))
+         (paragraph (clim3:keyed :body (clim3:paragraph (words-of 120))))
+         (view (clim3:update holder (if (eq operation :follow)
+                                        (clim3:following-vscroll paragraph)
+                                        (clim3:vscroll paragraph)))))
+    (with-window (entry holder 130 50)
+      (unless (eq operation :follow) (clim3:scroll-to view nil 130))
+      (clim3-framebuffer:update-entry entry)
+      (set-test-entry-size entry 155 50)
+      (clim3-framebuffer:update-entry entry)
+      (holds (minusp (clim3:vpos paragraph)))
+      (if (eq operation :update)
+          (clim3:update holder (clim3:vscroll (clim3:keyed :body (clim3:paragraph "x"))))
+          (clim3-ext:clear-sink paragraph))
+      (clim3-framebuffer:update-entry entry)
+      (set-test-entry-size entry width 50)
+      (clim3-framebuffer:update-entry entry)
+      (holds (eq paragraph (clim3:child view)))
+      (holds (zerop (clim3:vpos paragraph))))))
+
 ;;; A zone can give itself other children for each width. Then nothing is at the top that
 ;;; could stay there.
 (defclass remaking-zone

@@ -1059,10 +1059,12 @@
     (line-start (last-line (current-lines zone) #'line-vpos vpos))))
 
 (defmethod clim3-layout::part-extent ((zone clim3:paragraph) (index integer))
-  (multiple-value-bind (hpos vpos height)
-      (clim3-ext:paragraph-index-position zone index)
-    (declare (ignore hpos))
-    (values vpos height)))
+  (clim3-ext:with-scale-of (zone)
+    (let ((lines (current-lines zone)))
+      ;; The paragraph can have become shorter since the last layout.
+      (when (<= index (line-end (aref lines (1- (length lines)))))
+	(let ((line (last-line lines #'line-start index)))
+	  (values (line-vpos line) (+ (line-ascent line) (line-depth line))))))))
 
 ;;; Return a vector of the distances in pixels from where LINE starts to the
 ;;; place before each of its characters, and to the end of the last one.  The

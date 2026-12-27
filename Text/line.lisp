@@ -62,6 +62,9 @@
   (;; The runs, the zones, and the stops.
    (%items :initform (make-array 1 :adjustable t :fill-pointer 0)
 	   :reader items)
+   ;; A transcript makes its own rows, but it can also be given a row as a block.
+   (%transcript-line-p :initarg :transcript-line-p :initform nil
+		       :accessor transcript-line-p)
    ;; The number of characters, where a zone counts as COLUMNS-OF says.
    (%column :initform 0 :accessor column)
    ;; A row that contains nothing is as high as this text style.

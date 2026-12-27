@@ -802,6 +802,15 @@
 (define-regression transcript.leaving-restores-the-stream.collect
   transcript.leaving-restores-the-stream :collect "a")
 
+(define-regression transcript.a-block-keeps-its-own-children.cleared
+  transcript.a-block-keeps-its-own-children :clear nil t)
+
+(define-regression transcript.a-block-keeps-its-own-children.evicted
+  transcript.a-block-keeps-its-own-children :limit t t)
+
+(define-regression transcript.a-block-keeps-its-own-children.generated-row
+  transcript.a-block-keeps-its-own-children :clear t nil)
+
 (define-regression transcript.blocks-fill-the-width.used-again
   transcript.blocks-fill-the-width ("a") 100 t)
 
@@ -2019,6 +2028,15 @@
 (define-regression edit.undo-and-redo-match-the-model.modified-after-undo
   edit.undo-and-redo-match-the-model "a"
   (:delete-backward-char (:undo 1) :newline (:redo 1)))
+
+(define-regression edit.history-keeps-what-was-inserted.longer-input
+  edit.history-keeps-what-was-inserted "" nil t)
+
+(define-regression edit.history-keeps-what-was-inserted.fragment
+  edit.history-keeps-what-was-inserted "bc" t nil)
+
+(define-regression edit.a-refused-kill-leaves-the-ring-alone.expression
+  edit.a-refused-kill-leaves-the-ring-alone :kill-expression "b")
 
 (define-regression edit.commands-do-not-modify-a-read-only-buffer.undo
   edit.commands-do-not-modify-a-read-only-buffer "a" (:newline) ((:undo 1)))
@@ -3798,6 +3816,21 @@
   (:hbox 0 nil (:sponge 0 nil (:hbox 0 nil (:interactor-pane 0 nil))))
   ((:hide 26) (:edit (:insert 0 1 (:paragraph 0 nil (:spacer 0 nil))))) 60 40 1)
 
+(define-regression update.a-flow-forgets-the-height-for-the-old-spacing.same-width
+  update.a-flow-forgets-the-height-for-the-old-spacing 50 20)
+
+(define-regression update.the-length-of-a-vector-is-part-of-the-description.fill-pointer
+  update.the-length-of-a-vector-is-part-of-the-description 1 2)
+
+(define-regression update.a-description-can-be-circular.one-cons
+  update.a-description-can-be-circular 0 1)
+
+(define-regression update.successor-finds-the-last-zone-of-a-long-list.first-missed
+  update.successor-finds-the-last-zone-of-a-long-list 1000 :proper)
+
+(define-regression update.successor-finds-the-last-zone-of-a-long-list.circular
+  update.successor-finds-the-last-zone-of-a-long-list 1001 :circular)
+
 (define-regression update.successor-replaces-zones-in-sequences.adjustable-vector
   update.successor-replaces-zones-in-sequences :adjustable (:zone :atom) :nil 0)
 
@@ -4999,6 +5032,15 @@
   typein.nothing-is-left-behind
   ((:keyboard t) (:ask 0) (:keyboard nil) (:modal) (:close) (:focus nil)))
 
+(define-regression keep-line.the-paragraph-can-become-shorter.cleared
+  keep-line.the-paragraph-can-become-shorter :clear 180)
+
+(define-regression keep-line.the-paragraph-can-become-shorter.replaced
+  keep-line.the-paragraph-can-become-shorter :update 180)
+
+(define-regression keep-line.the-paragraph-can-become-shorter.following
+  keep-line.the-paragraph-can-become-shorter :follow 180)
+
 (define-regression keep-line.the-view-comes-back.a-paragraph
   keep-line.the-view-comes-back ((:paragraph 120) (:paragraph 120)) 107 (90 600 150))
 
@@ -5517,6 +5559,15 @@
 
 (define-regression forms.motion-visits-every-expression.comments
   forms.motion-visits-every-expression (22 9 23) 2 t)
+
+(define-regression forms.syntax-stops-at-an-object.escape
+  forms.syntax-stops-at-an-object "a\\" "X Y")
+
+(define-regression forms.syntax-stops-at-an-object.string
+  forms.syntax-stops-at-an-object "\"abc" "\" b")
+
+(define-regression forms.syntax-stops-at-an-object.dispatch
+  forms.syntax-stops-at-an-object "#" "\\a b")
 
 (define-regression forms.killing-and-transposing-keep-objects.object
   forms.killing-and-transposing-keep-objects (27 22) 0 nil)
