@@ -3623,6 +3623,10 @@
     (:suite :clim3.properties.keep-line :function clim3-layout::place-to-keep)
   (constantly nil))
 
+(define-planted-defect keep-line.a-text-editor-notes-the-row-each-time
+    (:suite :clim3.properties.keep-line :function clim3-gadgets::top-still-there-p)
+  (constantly nil))
+
 (define-planted-defect keep-line.old-positions-are-believed
     (:suite :clim3.properties.keep-line :function clim3-layout::find-place)
   (lambda (zone vpos)

@@ -4877,6 +4877,9 @@
 (define-regression keep-line.the-view-comes-back.a-paragraph
   keep-line.the-view-comes-back ((:paragraph 120) (:paragraph 120)) 107 (90 600 150))
 
+(define-regression keep-line.a-text-editor-comes-back.narrow
+  keep-line.a-text-editor-comes-back 704 ((130 60)))
+
 (define-regression keep-line.the-top-stays.width-and-height
   keep-line.the-top-stays ((:paragraph 120) (:flow 40) (:paragraph 120)) 107
   ((:both 120 60) (:both 400 90) (:scroll 40) (:both 90 60) (:width 200)))

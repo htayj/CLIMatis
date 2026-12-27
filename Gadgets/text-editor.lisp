@@ -36,9 +36,12 @@
 (defclass text-view (clim3:scroll)
   ((%control :initarg :control :reader control)
    ;; When SHOWN-BEFORE was set, the position of the start of the topmost
-   ;; visible row, and how much of that row was hidden.
+   ;; visible row, and how much of that row was hidden.  They are used again
+   ;; for the next width, so that the text does not creep.
    (%top-position :initform nil :accessor top-position)
    (%top-distance :initform 0 :accessor top-distance)
+   ;; True if the next layout shows that row.
+   (%top-noted-p :initform nil :accessor top-noted-p)
    ;; What the view showed before the first change since the last layout:
    ;; :CARET, :OTHER-TEXT, or NIL if nothing has changed.
    (%shown-before :initform nil :accessor shown-before))
@@ -96,21 +99,21 @@
     (let ((old-place (place)))
       (multiple-value-prog1 (call-next-method)
 	(unless (equal old-place (place))
+	  (unless (top-noted-p zone)
+	    (setf (top-position zone) nil))
 	  (setf (shown-before zone) nil))))))
 
 (defmethod clim3-ext:impose-child-layouts ((zone text-view))
   (let ((rows (clim3:children zone))
 	(shown-before (shiftf (shown-before zone) nil))
-	(top-position (shiftf (top-position zone) nil)))
+	(top-noted-p (shiftf (top-noted-p zone) nil)))
     (clim3-ext:ensure-hsprawl-valid rows)
     (cond ((wraps-p (control zone))
 	   (setf (clim3-ext:hpos rows) 0)
 	   (clim3-ext:impose-size rows (clim3:width zone)
 				  (zone-height rows (clim3:width zone)))
-	   (unless (null top-position)
-	     (setf (clim3-ext:vpos rows)
-		   (- (+ (row-top (control zone) top-position)
-			 (top-distance zone))))))
+	   (when top-noted-p
+	     (setf (clim3-ext:vpos rows) (- (noted-top zone)))))
 	  (t
 	   (clim3-ext:ensure-vsprawl-valid rows)
 	   (multiple-value-bind (width height) (clim3:natural-size rows)
@@ -446,7 +449,27 @@
       (setf (shown-before view)
 	    (if (caret-in-view-p control) :caret :other-text)))))
 
+;;; Return the scroll position for which the row that was noted is as it was.
+(defun noted-top (view)
+  (+ (row-top (control view) (top-position view)) (top-distance view)))
+
+;;; Return true if the row that was noted before is still where the last layout
+;;; has put it.  The text can have been modified since then.
+(defun top-still-there-p (view)
+  (let ((rows (rows (control view))))
+    (and (not (null (top-position view)))
+	 (not (null (clim3:height rows)))
+	 (= (clim3:vpos rows)
+	    (clim3-layout::limit-position (- (noted-top view))
+					  (clim3:height rows)
+					  (clim3:height view))))))
+
 (defun note-topmost-row (view)
+  (unless (top-still-there-p view)
+    (find-topmost-row view))
+  (setf (top-noted-p view) t))
+
+(defun find-topmost-row (view)
   (let ((control (control view))
 	(vpos (clim3-ext:scroll-position view :vertical)))
     (multiple-value-bind (line rest) (line-at control vpos)
