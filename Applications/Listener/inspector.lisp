@@ -62,7 +62,7 @@
 ;;; Leave the command line alone.  The identity translator for an argument
 ;;; or part of a form has first choice of the click.
 (clim3:define-translator inspect-object (t clim3:command)
-    (:action t :priority -1 :documentation "Inspect"
+    (:command-table *command-table* :action t :priority -1 :documentation "Inspect"
      :tester (lambda (object)
 	       (declare (ignore object))
 	       (and (boundp 'clim3:*application*)

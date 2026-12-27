@@ -1,15 +1,18 @@
 (cl:in-package #:clim3-listener)
 
+(defparameter *command-table*
+  (clim3:make-command-table
+   :commands '(clim3:evaluate-form describe-object describe-class
+	       describe-function describe-package set-package
+	       list-directory show-file help clim3:quit)))
+
 (defclass listener (clim3:standard-application)
   ((%package :initarg :package :accessor working-package)
    (%package-button :initform (clim3:wrap) :reader package-button)
    (%inspector :initform (clim3:wrap) :reader inspector))
   (:default-initargs
    :package (find-package '#:cl-user)
-   :command-table (clim3:make-command-table
-		   :commands '(clim3:evaluate-form describe-object describe-class
-			       describe-function describe-package set-package
-			       list-directory show-file help clim3:quit))))
+   :command-table *command-table*))
 
 (defun show-package (listener)
   (let ((name (package-name (working-package listener))))
