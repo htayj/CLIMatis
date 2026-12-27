@@ -68,7 +68,7 @@
 					      (and (< (line-end line) (line-start (aref lines (1+ i))))
 						   (> (output-place-index b) (line-end line)))))))))
 		 (row (visual row nil x y a b (output-place-after-p b)))
-		 (t (let ((item (block-item row)))
+		 (t (let ((item (placed-block-item row)))
 		      (if (or (output-place-inner a) (output-place-inner b)
 			      (and (< (output-place-index a) (output-place-index b))
 				   (deep-content-p item)))

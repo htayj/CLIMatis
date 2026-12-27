@@ -783,6 +783,9 @@
 (define-regression select-text.every-gap-round-trips-after-insertion.double
   select-text.every-gap-round-trips-after-insertion 2 nil "abc" 4)
 
+(define-regression select-text.an-unseen-object-has-its-width.open-line
+  select-text.an-unseen-object-has-its-width 80 nil nil)
+
 (define-regression select-text.gaps-follow-the-paint.midpoint
   select-text.gaps-follow-the-paint 3/2 nil "Wi" 7)
 
