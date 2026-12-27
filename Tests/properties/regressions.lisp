@@ -4784,6 +4784,18 @@
 (define-regression input-history.a-secret-default-stays-private.replaced
   input-history.a-secret-default-stays-private t 2)
 
+(define-regression input-history.a-secret-inside-an-object-stays-private.label
+  input-history.a-secret-inside-an-object-stays-private :label 3)
+
+(define-regression input-history.a-secret-inside-an-object-stays-private.sequence
+  input-history.a-secret-inside-an-object-stays-private :sequence 4)
+
+(define-regression input-history.a-secret-inside-an-object-stays-private.default
+  input-history.a-secret-inside-an-object-stays-private :default 5)
+
+(define-regression input-history.a-secret-inside-an-object-stays-private.annotation
+  input-history.a-secret-inside-an-object-stays-private :annotation 6)
+
 (define-regression input-history.secrets-are-not-remembered.argument
   input-history.secrets-are-not-remembered 5 t)
 

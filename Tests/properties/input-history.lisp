@@ -305,6 +305,49 @@
                          #'check-canary-dialog #'check-canary-next-line))))
     (holds (null *canary-places*) "Leaks: ~S" *canary-places*)))
 
+(clim3:define-command typed-offer
+    ((n integer) &optional (keys (sequence :element typed-secret) :default (list *canary*)))
+  (record-call 'typed-offer n keys))
+
+(defproperty input-history.a-secret-inside-an-object-stays-private
+    ((kind (gen-member :label :sequence :default :annotation)) (number (gen-natural)))
+    (:suite :clim3.properties.input-history :cost :heavy)
+  (let* ((*canary* (format nil "Canary~D" number)) (*canary-places* '())
+         (*typing-pane-options* '(:transcript-lines 4)) (clim3-port::*selections* nil)
+         (type '(sequence :element typed-secret)) (keys (list *canary*))
+         (table (clim3:make-command-table :commands '(typed-secrets typed-offer typed-none))))
+    (flet ((answer ()
+             (clim3:focus (typing-field))
+             (ecase kind
+               (:label (clim3:supply *canary* 'typed-secret))
+               (:sequence
+                (clim3-framebuffer:handle-text-input (typing-entry) "typed-secrets ")
+                (clim3:supply keys type)
+                (check-canary-window)
+                (text-and-return " 5"))
+               (:default (check-canary-lists) (type-keystroke (typing-entry) '(#\Return)))
+               (:annotation
+                (clim3-framebuffer:handle-text-input (typing-entry) "typed-offer 3 ")
+                (check-canary-lists)
+                (type-keystroke (typing-entry) '(#\Return))))))
+      (holds (equal '(typed-none)
+                    (call-with-typing
+                     (lambda ()
+                       (clim3:clear-input-history clim3:*application*)
+                       (ecase kind
+                         (:label (holds (equal *canary* (clim3:accept 'string))))
+                         (:sequence
+                          (holds (equal (list 'typed-secrets keys 5)
+                                        (clim3:acquire-action clim3:*application*)))
+                          (holds (equal '("5") (entry-texts 'integer))))
+                         (:default (holds (equal keys (clim3:accept type :prompt "Keys" :default keys))))
+                         (:annotation (holds (equal '(typed-offer 3)
+                                                    (clim3:acquire-action clim3:*application*)))))
+                       (check-canary-records)
+                       (clim3:acquire-action clim3:*application*))
+                     (list #'answer #'check-canary-next-line) :command-table table))))
+    (holds (null *canary-places*) "Leaks: ~S" *canary-places*)))
+
 ;;; A click on a line of the list does what yanking the same entry does. An entry that is not
 ;;; there any more is refused.
 (defproperty input-history.a-line-of-the-list-is-yanked
