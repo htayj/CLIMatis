@@ -154,6 +154,11 @@
 ;;; event is offered to any client: the press of a key, text, and the press
 ;;; or the release of a button.  A method can remove what the layer shows.
 ;;; It returns true if the event has been used up.
+;;;
+;;; For a release, the value does not matter.  Whoever has the pointer must
+;;; learn that the button is up, and so must the button handler.  While a
+;;; zone has the pointer, a press is given to it alone, without this function
+;;; being called.
 
 (defgeneric clim3-ext:preview-event (client event))
 

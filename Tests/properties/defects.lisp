@@ -2898,9 +2898,22 @@
     (call-original glyf offsets (rest indices))))
 
 (define-planted-defect typed-input.a-removed-pane-counts
-    (:suite :clim3.properties.typed-input :function clim3-application::usable-pane-p)
-  (lambda (pane)
-    (eq (clim3-ext:client pane) clim3:*port*)))
+    (:suite :clim3.properties.typed-input :function clim3-application::in-window-of-p)
+  (constantly t))
+
+(define-planted-defect typed-input.outer-parts-are-offered
+    (:suite :clim3.properties.typed-input
+     :function clim3-presentation::requests-for-inner-one)
+  (lambda ()
+    clim3-ext:*input-context*))
+
+(define-planted-defect typed-input.what-is-excluded-is-offered
+    (:suite :clim3.properties.typed-input :function clim3-presentation::rejects-names-p)
+  (constantly nil))
+
+(define-planted-defect typed-input.completing-can-go-on-for-ever
+    (:suite :clim3.properties.typed-input :function clim3-application::further-on-p)
+  (constantly t))
 
 (define-planted-defect typein.the-question-covers-the-contents
     (:suite :clim3.properties.typein
@@ -2922,7 +2935,8 @@
 
 (define-planted-defect typein.a-modal-zone-is-not-noticed
     (:suite :clim3.properties.typein :function clim3-gadgets::edge-layer)
-  (lambda (window)
+  (lambda (window layer)
+    (declare (ignore layer))
     (or (clim3-gadgets::find-overlay window)
         (clim3-ext:add-overlay window (make-instance 'clim3-gadgets::overlay)))))
 
@@ -2938,6 +2952,32 @@
     (:suite :clim3.properties.typein
      :method (clim3-gadgets:note-window-closed (clim3-application::typein t)))
   (constantly nil))
+
+(define-planted-defect typein.a-closed-window-keeps-the-field
+    (:suite :clim3.properties.typein :function clim3-application::place-lost-sessions)
+  (constantly nil))
+
+(define-planted-defect typein.a-modal-zone-takes-the-question
+    (:suite :clim3.properties.typein :function clim3-application::layer)
+  (lambda (session)
+    (declare (ignore session))
+    (clim3-application::input-layer)))
+
+(define-planted-defect typein.the-focus-of-the-new-window-is-forgotten
+    (:suite :clim3.properties.typein :function clim3-application::take-focus)
+  (lambda (session outer focused)
+    (declare (ignore focused))
+    (call-original session outer nil)))
+
+(define-planted-defect typein.all-output-goes-with-the-answer
+    (:suite :clim3.properties.typein :function clim3-application::due-p)
+  (constantly t))
+
+(define-planted-defect typein.older-output-goes-when-the-body-is-left
+    (:suite :clim3.properties.typein :function clim3-application::own-typeouts)
+  (lambda (sink)
+    (let ((typeout (clim3-application::typeout sink)))
+      (if typeout (list typeout) '()))))
 
 (define-planted-defect typein.typing-hides-the-output
     (:suite :clim3.properties.typein :function clim3-application::input-expected-p)

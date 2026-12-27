@@ -9,13 +9,18 @@
        (not (null clim3:*port*))
        (eq (clim3-ext:parent zone) clim3:*port*)))
 
+;;; Return the layer that gets all input, or NIL if there is none.
+(defun input-layer ()
+  (if (null clim3:*port*)
+      nil
+      (first (clim3-ext:layers clim3:*port*))))
+
 ;;; Return the window of APPLICATION to use when the client does not say
-;;; which one, or NIL if there is none.  While a layer gets all input, it is
+;;; which one, or NIL if there is none.  While LAYER gets all input, it is
 ;;; the window with that layer.  Otherwise, it is the one that has the
 ;;; keyboard, or else the one that the pointer is in, or the main window.
-(defun current-window (application)
+(defun current-window (application &optional (layer (input-layer)))
   (let* ((port clim3:*port*)
-	 (layer (if (null port) nil (first (clim3-ext:layers port))))
 	 (pointer-window (if (null port) nil (clim3-ext:pointer-window port)))
 	 (windows (remove-if-not #'connected-window-p
 				 (if (and (typep application
@@ -50,12 +55,16 @@
 ;;;
 ;;; While an object is asked for, the output is there to help the user
 ;;; answer, so it stays until that is over, unless the user presses a button
-;;; where there is nothing in it.
+;;; where there is nothing in it.  Then it goes away if there has been any
+;;; input for it, if the object was asked for in the same window, or if there
+;;; was no output before the object was asked for.
 
 (defclass typeout (listed-pane clim3-gadgets:transient-zone)
   ((%transcript :accessor transcript)
    ;; True if it goes away as soon as the user has let go of what is in it.
-   (%spent-p :initform nil :accessor spent-p)))
+   (%spent-p :initform nil :accessor spent-p)
+   ;; True if it goes away as soon as no object is asked for.
+   (%due-p :initform nil :accessor due-p)))
 
 (defun hide-typeout (typeout)
   (clim3-gadgets:hide-edge-zone typeout))
@@ -83,6 +92,7 @@
 		   window (clim3:border *typeout-margin* transcript)
 		   :top 'typeout)))
     (setf (transcript typeout) transcript)
+    (setf (due-p typeout) (object-asked-for-p))
     typeout))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -111,13 +121,23 @@
   (not (or (clim3-ext:part-request-p context)
 	   (typep (clim3:input-context-type context) 'clim3:command-type))))
 
+;;; Return true if the user is being asked for something else than an action.
+(defun object-asked-for-p ()
+  (let ((request (clim3-ext:current-request)))
+    (and (not (null request)) (argument-context-p request))))
+
 ;;; Return true if the user is being asked for something else than an action,
 ;;; or is typing into something in the output.
 (defun input-expected-p (typeout)
-  (let ((request (clim3-ext:current-request))
-	(focused (clim3:focused-zone (clim3-ext:root-zone typeout))))
-    (or (and (not (null request)) (argument-context-p request))
+  (let ((focused (clim3:focused-zone (clim3-ext:root-zone typeout))))
+    (or (object-asked-for-p)
 	(and (not (null focused)) (zone-inside-p focused typeout)))))
+
+;;; This function is called for input that would make the output go away if
+;;; there were no input expected.
+(defun note-input (typeout)
+  (when (object-asked-for-p)
+    (setf (due-p typeout) t)))
 
 (defun output-viewport (typeout)
   (clim3-gadgets:viewport (clim3-gadgets::scroll-of typeout)))
@@ -148,6 +168,7 @@
   (cond ((scroll-output typeout keystroke)
 	 t)
 	((input-expected-p typeout)
+	 (note-input typeout)
 	 nil)
 	(t
 	 (hide-typeout typeout)
@@ -179,7 +200,9 @@
     ((typeout typeout) (event clim3:button-press-event))
   (let ((floating (clim3-ext:floating-at-p (clim3-ext:parent typeout) event)))
     (cond ((input-expected-p typeout)
-	   nil)
+	   (when (or (null floating)
+		     (and (eq floating typeout) (in-output-p typeout event)))
+	     (note-input typeout)))
 	  ((null floating)
 	   (hide-typeout typeout))
 	  ((and (eq floating typeout) (in-output-p typeout event))
@@ -208,12 +231,17 @@
   (hide-typeout typeout)
   t)
 
-;;; This function is called when what was asked for has been answered or
-;;; given up.
-(defun note-request-over ()
-  (unless (or (null clim3:*port*)
-	      (some #'argument-context-p (rest clim3-ext:*input-context*)))
-    (mapc #'hide-typeout (shown-typeouts clim3:*port*))))
+;;; This function is called when what was asked for in WINDOW has been
+;;; answered or given up.
+(defun note-request-over (window)
+  (unless (null clim3:*port*)
+    (let ((over-p (notany #'argument-context-p
+			  (rest clim3-ext:*input-context*))))
+      (loop for typeout in (shown-typeouts clim3:*port*)
+	    do (when (eq (clim3-ext:root-zone typeout) window)
+		 (setf (due-p typeout) t))
+	       (when (and over-p (due-p typeout))
+		 (hide-typeout typeout))))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -306,8 +334,11 @@
 
 ;;; Execute BODY with STREAM bound to a stream that shows its output on top
 ;;; of WINDOW, and return what BODY returns.  The output stays there until
-;;; the next input of the user.  See the class TYPEOUT.  If control is
-;;; transferred out of BODY, the output goes away at once.
+;;; the next input of the user.  See the class TYPEOUT.
+;;;
+;;; If control is transferred out of BODY, the output goes away at once,
+;;; except for what has been added to the output of somebody else.  That
+;;; stays, together with the rest.
 ;;;
 ;;; WINDOW is a window or any zone in it.  By default, it is the one that
 ;;; the user is typing in.

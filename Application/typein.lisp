@@ -11,27 +11,43 @@
 
 (defclass typein (clim3-gadgets:transient-zone)
   (;; A function without parameters that is called when the window has been
-   ;; closed.
-   (%on-close :accessor on-close)))
+   ;; closed, or NIL.  See also PLACE-LOST-SESSIONS.
+   (%on-close :initform nil :accessor on-close)))
 
 (defclass typein-pane (clim3:interactor-pane) ())
 
 (defparameter *typein-margin* 4)
 
 (defmethod clim3-gadgets:note-window-closed ((typein typein) port)
-  (clim3-ext:post-event port (list :call nil (on-close typein))))
+  (unless (null (on-close typein))
+    (clim3-ext:post-event port (list :call nil (on-close typein)))))
 
-;;; Call THUNK while ZONE is at the bottom of a window of APPLICATION.  If
-;;; that window is closed, ZONE goes to another one, and then ON-MOVE is
-;;; called.
-(defun call-with-typein (application zone thunk &optional (on-move #'list))
-  (let ((zone (clim3:border *typein-margin* zone))
-	(typein nil))
+;;; Put ZONE at the bottom of WINDOW, and return the typein.  LAYER is as for
+;;; SHOW-EDGE-ZONE.
+(defun show-typein (window zone layer)
+  (clim3-gadgets:show-edge-zone
+   window (clim3:border *typein-margin* zone) :bottom 'typein layer))
+
+;;; Return a new pane in a typein for SESSION, or NIL if there is no window
+;;; for it.
+(defun open-typein (session)
+  (let ((window (current-window (application session) (layer session))))
+    (if (null window)
+	nil
+	(let ((pane (make-instance 'typein-pane)))
+	  (setf (typein session) (show-typein window pane (layer session)))
+	  pane))))
+
+;;; Call THUNK while a zone that MAKE-ZONE returns is at the bottom of a
+;;; window of APPLICATION.  If that window is closed, there is one in another
+;;; window.
+(defun call-with-typein (application make-zone thunk)
+  (let ((typein nil)
+	(layer (input-layer)))
     (labels ((show ()
-	       (let ((window (current-window application)))
+	       (let ((window (current-window application layer)))
 		 (unless (null window)
-		   (setf typein (clim3-gadgets:show-edge-zone
-				 window zone :bottom 'typein))
+		   (setf typein (show-typein window (funcall make-zone) layer))
 		   (setf (on-close typein) #'move))))
 	     (hide ()
 	       (unless (null typein)
@@ -39,10 +55,11 @@
 	     (move ()
 	       (unless (null typein)
 		 (hide)
-		 (show)
-		 (funcall on-move))))
-      (show)
-      (unwind-protect (funcall thunk)
+		 (show))))
+      (unwind-protect
+	   (progn
+	     (show)
+	     (funcall thunk))
 	(hide)))))
 
 ;;; Return true if the text of some member of TYPE can be typed.  The
@@ -68,15 +85,7 @@
   (clim3:vbrick *prompt-height*
 		(line-of-text (or (clim3:input-context-prompt context) ""))))
 
-(defun call-with-typein-for (application context field-thunk plain-thunk)
-  (cond ((typable-p (clim3:input-context-type context))
-	 (let ((pane (make-instance 'typein-pane)))
-	   (call-with-typein application pane
-			     (lambda () (funcall field-thunk pane))
-			     (lambda ()
-			       (unless (null (session pane))
-				 (clim3:focus (field (session pane))))))))
-	((prompt-shown-p application)
-	 (funcall plain-thunk))
-	(t
-	 (call-with-typein application (prompt-zone context) plain-thunk))))
+(defun call-with-prompt (application context thunk)
+  (if (prompt-shown-p application)
+      (funcall thunk)
+      (call-with-typein application (lambda () (prompt-zone context)) thunk)))

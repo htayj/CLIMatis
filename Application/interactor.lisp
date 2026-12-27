@@ -15,13 +15,18 @@
 ;;; For each request there is a session with a field of its own, so an
 ;;; inner request does not disturb what has been typed for an outer one.
 
+;;; The natural width of a field, in characters.
+(defparameter *default-columns* 40)
+
 (defclass clim3:interactor-pane (listed-pane clim3:wrap)
   (;; What to show in the place of the prompt when an action is asked for.
    (%command-prompt :initarg :command-prompt :reader command-prompt)
    ;; The natural width of the field, in characters.
    (%columns :initarg :columns :reader columns)
-   ;; The session for the innermost request, or NIL.
+   ;; The session that is shown, or NIL, and all the sessions of the pane,
+   ;; innermost first.
    (%session :initform nil :accessor session)
+   (%sessions :initform '() :accessor sessions)
    ;; True if the next field gets the focus because the last one had it.
    (%keeps-focus-p :initarg :focused-p :accessor keeps-focus-p)
    (%prompt-wrap :initform (clim3:wrap) :reader prompt-wrap)
@@ -33,12 +38,13 @@
    ;; shows, and an element (CANDIDATE . ZONE) for each of those.
    (%candidate-box :initform nil :accessor candidate-box)
    (%candidate-zones :initform '() :accessor candidate-zones))
-  (:default-initargs :command-prompt "Command" :columns 40 :focused-p nil))
+  (:default-initargs :command-prompt "Command" :columns *default-columns*
+		     :focused-p nil))
 
 (defmethod clim3-ext:slot-roles append ((zone clim3:interactor-pane))
-  '((%session :derived) (%keeps-focus-p :derived) (%prompt-wrap :derived)
-    (%field-wrap :derived) (%status-wrap :derived) (%status :derived)
-    (%candidate-box :derived) (%candidate-zones :derived)))
+  '((%session :derived) (%sessions :derived) (%keeps-focus-p :derived)
+    (%prompt-wrap :derived) (%field-wrap :derived) (%status-wrap :derived)
+    (%status :derived) (%candidate-box :derived) (%candidate-zones :derived)))
 
 ;;; An update does not disturb the user, whose text stays in the field.
 (defmethod clim3-ext:own-children-p ((zone clim3:interactor-pane))
@@ -48,13 +54,33 @@
   (declare (ignore new))
   (show-prompt old)
   (let ((field (clim3:child (field-wrap old))))
-    (unless (or (null field)
-		(= (columns old) (clim3-gadgets::columns field)))
-      (setf (slot-value field 'clim3-gadgets::%columns) (columns old))
-      (setf (clim3:hsprawl (clim3-gadgets::field-line field)) nil))))
+    (unless (null field)
+      (fit-field field old))))
+
+;;; Give FIELD the natural width that PANE says.
+(defun fit-field (field pane)
+  (unless (= (columns pane) (clim3-gadgets::columns field))
+    (setf (slot-value field 'clim3-gadgets::%columns) (columns pane))
+    (setf (clim3:hsprawl (clim3-gadgets::field-line field)) nil)))
 
 (defclass session ()
-  ((%pane :initarg :pane :reader pane)
+  (;; Where the field is, or NIL if there is no place for it.  See
+   ;; PLACE-SESSION.
+   (%pane :initform nil :initarg :pane :accessor pane)
+   (%application :initform nil :initarg :application :reader application)
+   (%port :initform clim3:*port* :reader port)
+   ;; The layer that got all input when the object was asked for, or NIL.
+   (%layer :initform (input-layer) :reader layer)
+   ;; The typein that is only there for this session, or NIL.
+   (%typein :initform nil :accessor typein)
+   ;; What the last line of the pane showed when the session was covered.
+   (%status :initform '(:hint "") :accessor status)
+   ;; The zone that had the focus before the field got it, or NIL.
+   (%focused-before :initform nil :accessor focused-before)
+   ;; True if the field got the focus because the pane was to keep it.
+   (%kept-p :initform nil :accessor kept-p)
+   ;; The window that the field was in when the session ended, or NIL.
+   (%last-window :initform nil :accessor last-window)
    (%field :accessor field)
    ;; The request, and one that is the same except that it has no default.
    ;; The default can only be chosen while there is no text.
@@ -91,7 +117,9 @@
     (setf (field session)
 	  (make-instance 'interactor-field
 	    :session session
-	    :columns (columns (pane session))
+	    :columns (if (null (pane session))
+			 *default-columns*
+			 (columns (pane session)))
 	    :prompt (if (null (default-of session))
 			nil
 			(clim3:present-to-string
@@ -193,7 +221,8 @@
 ;;; :ERROR and a message, :CANDIDATES and a list of candidates, or :HINT and
 ;;; a string.
 (defun show-status (pane status)
-  (unless (same-status-p (shiftf (status pane) status) status)
+  (unless (or (null pane)
+	      (same-status-p (shiftf (status pane) status) status))
     (destructuring-bind (kind argument) status
       (cond ((eq kind :candidates)
 	     (show-candidates pane argument))
@@ -238,7 +267,7 @@
 ;;; is the natural width of the field in characters.  If FOCUSED-P is true,
 ;;; the first field gets the focus, whatever it is for.
 (defun clim3:interactor-pane
-    (&key (command-prompt "Command") (columns 40) focused-p)
+    (&key (command-prompt "Command") (columns *default-columns*) focused-p)
   (check-type command-prompt string)
   (check-type columns (integer 1))
   (make-instance 'clim3:interactor-pane
@@ -268,11 +297,11 @@
 
 ;;; What can be supplied depends on where the caret is, so the requests are
 ;;; replaced while the event loop is running.  WAIT-FOR-ANSWER has bound the
-;;; variable for that.
+;;; variable for that.  Nothing is put into a field that nobody can see.
 (defun set-requests (session parts indices blank-p)
   (setf clim3-ext:*input-context*
 	(append
-	 (loop for (type start end) in parts
+	 (loop for (type start end) in (if (null (pane session)) '() parts)
 	       collect (make-instance 'part-request
 			 :type type
 			 :prompt (format nil "Choose ~a"
@@ -330,8 +359,9 @@
 ;;; Return true if SESSION is what the user is being asked for right now,
 ;;; and not in the background of a menu or of another request.
 (defun current-session-p (session)
-  (let ((request (clim3-ext:current-request)))
-    (and (eq session (session (pane session)))
+  (let ((request (clim3-ext:current-request))
+	(pane (pane session)))
+    (and (or (null pane) (eq session (session pane)))
 	 (not (null request))
 	 (eq (clim3-presentation::tag request)
 	     (clim3-presentation::tag (request session))))))
@@ -475,30 +505,41 @@
 	  (incomplete-command-p session)))
     (clim3-presentation::read-contents (request-type session) elements)))
 
+;;; BEFORE and AFTER are how much text there was after a token that has been
+;;; completed, or NIL if there was none, and how much there is after the next
+;;; one.  If it does not get less, completing does not help, and a type could
+;;; go on with it for ever.
+(defun further-on-p (before after)
+  (or (null before) (< after before)))
+
 ;;; Answer the request if the text is right.  Otherwise, replace each token
 ;;; that is the beginning of a single name by that name, and try again.  A
 ;;; text that is right is never completed, so a name can be the beginning of
 ;;; another one.
 (defun activate (session)
   (loop
-    (multiple-value-bind (elements indices caret) (contents session)
-      (when (clim3-presentation::blank-p elements)
-	(cond ((not (null (default-of session)))
-	       (answer session (first (default-of session)) nil))
-	      ((command-session-p session)
-	       (return))))
-      (let ((reading (read-answer session elements)))
-	(when (null (clim3-presentation::failure reading))
-	  (answer session
-		  (clim3-presentation::object reading)
-		  (clim3-presentation::label reading)))
-	(multiple-value-bind (text start end)
-	    (clim3-presentation::unique-completion reading)
-	  (when (null text)
-	    (show-reading session elements indices caret t)
-	    (return))
-	  (replace-text session (aref indices start) (aref indices end)
-			text))))))
+    with length-after = nil
+    do (multiple-value-bind (elements indices caret) (contents session)
+	 (when (clim3-presentation::blank-p elements)
+	   (cond ((not (null (default-of session)))
+		  (answer session (first (default-of session)) nil))
+		 ((command-session-p session)
+		  (return))))
+	 (let ((reading (read-answer session elements)))
+	   (when (null (clim3-presentation::failure reading))
+	     (answer session
+		     (clim3-presentation::object reading)
+		     (clim3-presentation::label reading)))
+	   (multiple-value-bind (text start end)
+	       (clim3-presentation::unique-completion reading)
+	     (unless (and (not (null text))
+			  (further-on-p length-after
+					(- (length elements) end)))
+	       (show-reading session elements indices caret t)
+	       (return))
+	     (setf length-after (- (length elements) end))
+	     (replace-text session (aref indices start) (aref indices end)
+			   text))))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -510,58 +551,155 @@
 (defun in-same-window-p (zone1 zone2)
   (eq (clim3-ext:root-zone zone1) (clim3-ext:root-zone zone2)))
 
+;;; The sessions of this thread, innermost first.
+(defvar *sessions* '())
+
+(defun sessions-inside (session)
+  (ldiff *sessions* (member session *sessions* :test #'eq)))
+
+(defun show-innermost-session (pane)
+  (let ((innermost (first (sessions pane)))
+	(shown (session pane)))
+    (unless (eq innermost shown)
+      (unless (null shown)
+	(setf (status shown) (status pane)))
+      (if (null innermost)
+	  (show-session pane nil)
+	  (show-session pane innermost (status innermost))))))
+
 ;;; The field for an argument takes the focus, and gives it back.  The one
 ;;; for a command only has it if the user has put it into the pane.
-;;; Otherwise the keystrokes of the command table could not be typed.
+;;; Otherwise the keystrokes of the command table could not be typed.  If an
+;;; inner session has the focus, then it keeps it, and gives it to this one.
+;;; FOCUSED is the zone that has it now.
+(defun take-focus (session outer focused)
+  (let ((taker nil)
+	(argument-p (not (command-session-p session))))
+    (loop for inner = (find focused (sessions-inside session)
+			    :key #'field :test #'eq)
+	  until (or (null focused) (null inner))
+	  do (setf taker inner
+		   focused (focused-before inner)))
+    (setf (focused-before session) focused)
+    (cond ((not (null taker))
+	   (when argument-p
+	     (setf (focused-before taker) (field session))))
+	  ((or (kept-p session)
+	       argument-p
+	       (and (not (null outer)) (eq focused (field outer))))
+	   (clim3:focus (field session))))))
+
+(defun enter-pane (session pane)
+  (let* ((inside (sessions-inside session))
+	 (outer (member-if-not (lambda (other) (member other inside :test #'eq))
+			       (sessions pane)))
+	 (innermost-p (eq outer (sessions pane))))
+    (setf (pane session) pane)
+    (setf (sessions pane)
+	  (append (ldiff (sessions pane) outer) (cons session outer)))
+    (fit-field (field session) pane)
+    (setf (kept-p session)
+	  (and innermost-p (shiftf (keeps-focus-p pane) nil)))
+    (let ((focused (focused-zone-of pane)))
+      (show-innermost-session pane)
+      (take-focus session (first outer) focused))))
+
+(defun leave-pane (session)
+  (let ((pane (shiftf (pane session) nil)))
+    (unless (null pane)
+      (setf (sessions pane) (remove session (sessions pane) :test #'eq))
+      (show-innermost-session pane))))
+
+(defun hide-typein (session)
+  (let ((typein (shiftf (typein session) nil)))
+    (unless (null typein)
+      (clim3-gadgets:hide-edge-zone typein))))
+
+;;; Find a pane for SESSION, which has none.  If an object is asked for, and
+;;; there is no pane, then there is a typein.  If there is no window either,
+;;; the session goes on without a field.
+(defun place-session (session)
+  (let* ((argument-p (not (incomplete-command-p session)))
+	 (pane (or (find-interactor
+		    (and argument-p (typable-p (request-type session)))
+		    (layer session))
+		   (if argument-p (open-typein session) nil))))
+    (unless (null pane)
+      (enter-pane session pane))))
+
+(defun show-contents (session)
+  (multiple-value-bind (elements indices caret) (contents session)
+    (show-reading session elements indices caret)))
+
+;;; This function is called when a window has been closed.  Each session that
+;;; was there goes to another place, with all that the user has typed.  The
+;;; outer ones go first, so that the innermost one is shown.
+(defun place-lost-sessions ()
+  (loop for session in (reverse *sessions*)
+	for pane = (pane session)
+	do (when (and (eq (port session) clim3:*port*)
+		      (or (null pane)
+			  (not (in-window-of-p pane clim3:*port*))))
+	     (leave-pane session)
+	     (hide-typein session)
+	     (place-session session)
+	     (when (and (not (eq (null pane) (null (pane session))))
+			(current-session-p session))
+	       (show-contents session)))))
+
+(defmethod clim3-ext:note-disconnected :after ((zone clim3:window) port)
+  (clim3-ext:post-event
+   port (list :call nil (lambda () (place-lost-sessions)))))
+
+;;; The window can be another one than when SESSION started, and what had the
+;;; focus there gets it back.
+(defun end-session (session)
+  (let* ((field (field session))
+	 (focused (focused-before session))
+	 (had-focus-p (eq field (focused-zone-of field)))
+	 (pane (pane session)))
+    (unless (null pane)
+      (setf (last-window session) (clim3-ext:root-zone pane)))
+    (leave-pane session)
+    (when had-focus-p
+      (let ((outer (session pane)))
+	(cond ((and (not (null outer))
+		    (or (null focused) (eq focused (field outer))))
+	       (clim3:focus (field outer)))
+	      ((null focused)
+	       (setf (keeps-focus-p pane)
+		     (or (kept-p session) (command-session-p session))))
+	      ((in-same-window-p focused pane)
+	       (clim3:focus focused)))))
+    (unless (null (typein session))
+      (hide-typein session)
+      (place-lost-sessions))))
+
 (defun call-with-session (session)
-  (let* ((pane (pane session))
-	 (field (field session))
-	 (outer (session pane))
-	 (outer-status (status pane))
-	 (kept-p (shiftf (keeps-focus-p pane) nil))
-	 (focused (focused-zone-of pane))
-	 (clim3-ext:*input-context* clim3-ext:*input-context*))
-    (show-session pane session)
+  (let ((clim3-ext:*input-context* clim3-ext:*input-context*)
+	(*sessions* (cons session *sessions*)))
     (unwind-protect
 	 (progn
-	   (when (or kept-p
-		     (not (command-session-p session))
-		     (and (not (null outer)) (eq focused (field outer))))
-	     (clim3:focus field))
-	   (multiple-value-bind (elements indices caret) (contents session)
-	     (show-reading session elements indices caret))
+	   (place-session session)
+	   (show-contents session)
 	   (clim3:event-loop clim3:*port*))
-      (let ((had-focus-p (eq field (focused-zone-of field))))
-	(show-session pane outer outer-status)
-	(when had-focus-p
-	  (cond ((and (not (null outer))
-		      (or (null focused) (eq focused (field outer))))
-		 (clim3:focus (field outer)))
-		((or (null focused) (eq focused field))
-		 (setf (keeps-focus-p pane)
-		       (or kept-p (command-session-p session))))
-		((in-same-window-p focused pane)
-		 (clim3:focus focused))))))))
+      (pop *sessions*)
+      (end-session session))))
 
-;;; A zone behind a modal zone does not get any input, and one that has been
-;;; removed is not seen.
-(defun usable-pane-p (pane)
-  (let ((port clim3:*port*))
-    (and (not (null port))
-	 (eq (clim3-ext:parent (clim3-ext:root-zone pane)) port)
-	 (let ((layer (first (clim3-ext:layers port))))
-	   (or (null layer)
-	       (loop for zone = pane then (clim3-ext:parent zone)
-		     while (clim3:zone-p zone)
-		       thereis (eq zone layer)))))))
+;;; Return the layer that gets all input and that contains PANE, or NIL.
+(defun layer-around (pane)
+  (loop for zone = pane then (clim3-ext:parent zone)
+	while (clim3:zone-p zone)
+	  thereis (find zone (clim3-ext:layers clim3:*port*) :test #'eq)))
 
 ;;; Return the pane to use, or NIL.  One in the window that the pointer is
 ;;; in is preferred.  Unless TYPEIN-P is true, one that is only there for an
-;;; outer request does not count.
-(defun find-interactor (typein-p)
+;;; outer request does not count.  The pane gets input while LAYER gets all of
+;;; it, or while there is no such layer if LAYER is NIL.
+(defun find-interactor (typein-p &optional (layer (input-layer)))
   (let ((panes (loop for pane in (reverse (listed-panes clim3:*port*))
 		     when (and (typep pane 'clim3:interactor-pane)
-			       (usable-pane-p pane)
+			       (eq (layer-around pane) layer)
 			       (or typein-p
 				   (not (typep pane 'typein-pane))))
 		       collect pane)))
@@ -573,26 +711,28 @@
 
 (defmethod clim3-ext:wait-for-answer
     ((application clim3:application) context &key incomplete-command-p)
-  (flet ((use-pane (pane)
-	   (call-with-session
-	    (make-instance 'session
-	      :pane pane
-	      :request context
-	      :outer-requests (rest clim3-ext:*input-context*)
-	      :incomplete-command-p incomplete-command-p)))
-	 (use-none ()
-	   (call-next-method)))
-    (let ((pane (find-interactor
-		 (and (not incomplete-command-p)
-		      (typable-p (clim3:input-context-type context))))))
-      (cond ((and (null pane) incomplete-command-p)
-	     (use-none))
-	    (incomplete-command-p
-	     (use-pane pane))
+  (let ((argument-p (not incomplete-command-p))
+	(typable-p (typable-p (clim3:input-context-type context))))
+    (flet ((use-session ()
+	     (let ((session (make-instance 'session
+			      :application application
+			      :request context
+			      :outer-requests (rest clim3-ext:*input-context*)
+			      :incomplete-command-p incomplete-command-p)))
+	       (unwind-protect (call-with-session session)
+		 (when argument-p
+		   (note-request-over (last-window session))))))
+	   (use-none ()
+	     (call-next-method)))
+      (cond ((or (and argument-p typable-p)
+		 (not (null (find-interactor nil))))
+	     (use-session))
+	    (argument-p
+	     (let ((window (current-window application)))
+	       (unwind-protect
+		    (call-with-prompt application context #'use-none)
+		 (note-request-over (if (connected-window-p window)
+					window
+					(current-window application))))))
 	    (t
-	     (unwind-protect
-		  (if (null pane)
-		      (call-with-typein-for
-		       application context #'use-pane #'use-none)
-		      (use-pane pane))
-	       (note-request-over)))))))
+	     (use-none))))))
