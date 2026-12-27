@@ -3646,6 +3646,22 @@
         (clim3:call-in-event-loop (clim3:port application) function)
         nil)))
 
+(define-planted-defect application.the-place-is-taken-by-the-new-thread
+    (:suite :clim3.properties.application
+     :function clim3-application::run-in-new-thread)
+  (lambda (application port)
+    (clim3-application::start-thread
+     (lambda ()
+       (let ((entry (clim3-application::make-entry application)))
+         (clim3-application::add-entry entry port)
+         (clim3-application::run-entry entry port nil)))
+     "Application")))
+
+(define-planted-defect application.the-caller-does-not-wait-for-the-start
+    (:suite :clim3.properties.application
+     :function clim3-application::wait-for-start)
+  (constantly nil))
+
 (define-planted-defect application.runs-on-a-port-that-is-taken
     (:suite :clim3.properties.application
      :function clim3-application::other-thread-of-port)

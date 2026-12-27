@@ -3589,6 +3589,18 @@
   application.running-applications-are-listed
   (((nil :exit) (t :error)) ((t :throw) (nil :exit) (t :exit))))
 
+(define-regression application.a-new-thread-has-its-place-first.own-port
+  application.a-new-thread-has-its-place-first :runs nil)
+
+(define-regression application.a-new-thread-has-its-place-first.given-port
+  application.a-new-thread-has-its-place-first :runs t)
+
+(define-regression application.a-new-thread-has-its-place-first.no-port
+  application.a-new-thread-has-its-place-first :no-port nil)
+
+(define-regression application.a-new-thread-has-its-place-first.no-thread
+  application.a-new-thread-has-its-place-first :no-thread t)
+
 (define-regression application.a-port-belongs-to-one-thread.command
   application.a-port-belongs-to-one-thread nil)
 

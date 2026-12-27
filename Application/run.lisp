@@ -188,6 +188,20 @@
   (loop until (null (windows application))
 	do (clim3:disconnect (pop (windows application)) (port application))))
 
+;;; What a thread that starts an application in a new thread waits for.
+;;; FAILURE is the error that ended the start, or NIL.
+(defstruct (start (:copier nil) (:constructor make-start ()))
+  (semaphore (bordeaux-threads:make-semaphore) :read-only t)
+  (done-p nil)
+  (failure nil))
+
+;;; The application has its thread and its port, or it will never have them.
+;;; START can be NIL.
+(defun finish-start (start)
+  (unless (or (null start) (start-done-p start))
+    (setf (start-done-p start) t)
+    (bordeaux-threads:signal-semaphore (start-semaphore start))))
+
 (defun run-on-port (application)
   (call-as-application
    application
@@ -200,31 +214,81 @@
 	      (run-command-loop application))
 	 (close-windows application))))))
 
+;;; Run the application of ENTRY, which is in the list, on PORT, or on a new
+;;; port if PORT is NIL, and return when the application exits.  A port
+;;; that is made here is destroyed here; PORT never is.
+(defun run-entry (entry port start)
+  (let ((application (entry-application entry))
+	(own-port nil))
+    (unwind-protect
+	 (progn
+	   (when (null port)
+	     (setf own-port (clim3:make-port :default))
+	     (setf (port application) own-port))
+	   (finish-start start)
+	   (run-on-port application))
+      (unwind-protect
+	   (unless (null own-port)
+	     (clim3:destroy-port own-port))
+	(setf (port application) nil)
+	(remove-entry entry)
+	(finish-start start)))))
+
+;;; Run the application of ENTRY in the current thread, which is a new one.
+;;; An error before the application has its port ends the thread, and is for
+;;; the thread that waits for START.  No zone is made before that thread
+;;; goes on, so that it never waits for something that needs the port.
+(defun run-reserved-entry (entry port start)
+  (claim-entry entry)
+  (catch start
+    (handler-bind
+	((error (lambda (condition)
+		  (unless (start-done-p start)
+		    (setf (start-failure start) condition)
+		    (throw start nil)))))
+      (run-entry entry port start))))
+
+(defun start-thread (function name)
+  (bordeaux-threads:make-thread function :name name))
+
+(defun wait-for-start (start)
+  (bordeaux-threads:wait-on-semaphore (start-semaphore start)))
+
+;;; Reserve the place of APPLICATION on PORT, start a thread that runs it,
+;;; and return that thread when the application has its port, or has failed
+;;; to get one.
+(defun run-in-new-thread (application port)
+  (let ((entry (make-entry application nil))
+	(start (make-start))
+	(thread nil))
+    (add-entry entry port)
+    (unwind-protect
+	 (setf thread
+	       (start-thread
+		(lambda ()
+		  (run-reserved-entry entry port start))
+		(format nil "Application ~a" (type-of application))))
+      (when (null thread)
+	(setf (port application) nil)
+	(remove-entry entry)))
+    (wait-for-start start)
+    (unless (null (start-failure start))
+      (error (start-failure start)))
+    thread))
+
 ;;; Run APPLICATION in a window on PORT, or on a new port if PORT is
 ;;; NIL, and return when the application exits.  If NEW-PROCESS is
-;;; true, do this in a new thread, and return that thread right away.
-;;; Signal an error if the application is already running, or if some other
-;;; thread looks after PORT.
+;;; true, do this in a new thread, and return that thread as soon as
+;;; FIND-APPLICATION finds the application, before its window is made;
+;;; an error that keeps the application from getting a port is
+;;; signaled here.  Signal an error if the application is already
+;;; running, or if some other thread looks after PORT.
 (defun clim3:run-application (application &key port new-process)
   (check-type application clim3:standard-application)
   (cond (new-process
-	 (bordeaux-threads:make-thread
-	  (lambda ()
-	    (clim3:run-application application :port port))
-	  :name (format nil "Application ~a" (type-of application))))
+	 (run-in-new-thread application port))
 	(t
-	 (let ((entry (make-entry application))
-	       (own-port nil))
+	 (let ((entry (make-entry application)))
 	   (add-entry entry port)
-	   (unwind-protect
-		(progn
-		  (when (null port)
-		    (setf own-port (clim3:make-port :default))
-		    (setf (port application) own-port))
-		  (run-on-port application))
-	     (unwind-protect
-		  (unless (null own-port)
-		    (clim3:destroy-port own-port))
-	       (setf (port application) nil)
-	       (remove-entry entry))))
+	   (run-entry entry port nil))
 	 nil)))

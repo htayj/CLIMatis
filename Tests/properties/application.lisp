@@ -196,6 +196,113 @@ argument is being acquired; the innermost one is last."
       (setf (uiop:getenv "CLIM3_DISPLAY_SERVER") (or previous "")
             *next-script* '()))))
 
+;;; An application in a new thread: its place is taken before the thread is
+;;; made, and the caller goes on when the application can be found.
+
+(defmethod clim3:make-port ((display-server (eql :slow-scripted)))
+  (sleep 0.05)
+  (make-instance 'scripted-port :script *next-script*))
+
+(defmethod clim3:make-port ((display-server (eql :failing)))
+  (error "This display server always fails."))
+
+(defclass started-application (clim3:standard-application) ())
+
+(defmethod clim3:make-application-window ((application started-application))
+  (clim3:sponge))
+
+(defun call-with-display-server (name function)
+  (let ((previous (uiop:getenv "CLIM3_DISPLAY_SERVER")))
+    (unwind-protect
+         (progn
+           (setf (uiop:getenv "CLIM3_DISPLAY_SERVER") name)
+           (funcall function))
+      (setf (uiop:getenv "CLIM3_DISPLAY_SERVER") (or previous "")
+            *next-script* '()))))
+
+(defun call-with-thread-start (replacement function)
+  "Call FUNCTION while threads of applications are started by REPLACEMENT,
+which gets the original function as its first argument."
+  (let ((original (fdefinition 'clim3-application::start-thread)))
+    (unwind-protect
+         (progn
+           (setf (fdefinition 'clim3-application::start-thread)
+                 (lambda (&rest arguments) (apply replacement original arguments)))
+           (funcall function))
+      (setf (fdefinition 'clim3-application::start-thread) original))))
+
+(defun signals-error-p (function)
+  (nth-value 1 (ignore-errors (funcall function))))
+
+(defvar *checking-reservation-p* nil)
+
+(defun check-reserved (application port)
+  "The thread of APPLICATION is being made."
+  (let ((entry (clim3-application::find-entry application)))
+    (holds (not (null entry)) "The place is not taken before the thread is made.")
+    (holds (null (clim3-application::entry-thread entry)))
+    (holds (null (clim3:find-application 'started-application)))
+    (holds (null (applications-of 'started-application)))
+    (holds (signals-error-p
+            (lambda () (clim3:run-application application :port port))))
+    (unless (null port)
+      (let ((other (make-instance 'started-application)))
+        (holds (signals-error-p
+                (lambda () (clim3:run-application other :port port :new-process t))))
+        (holds (null (clim3-application::find-entry other)))))))
+
+(defproperty application.a-new-thread-has-its-place-first
+    ((end (gen-member :runs :no-port :no-thread))
+     (given-port-p (gen-boolean)))
+    (:suite :clim3.properties.application)
+  (let* ((application (make-instance 'started-application))
+         (gate (bt:make-semaphore))
+         (script (list (lambda ()
+                         (bt:wait-on-semaphore gate :timeout 20)
+                         (clim3:exit-application application))))
+         (port (if given-port-p (make-instance 'scripted-port :script script) nil))
+         (end (if (and given-port-p (eq end :no-port)) :runs end))
+         (thread nil))
+    (flet ((start ()
+             (setf thread (clim3:run-application
+                           application :port port :new-process t))))
+      (call-with-application-list
+       (lambda ()
+         (call-with-display-server
+          (if (eq end :no-port) "failing" "slow-scripted")
+          (lambda ()
+            (setf *next-script* script)
+            (call-with-thread-start
+             (lambda (original function name)
+               (when *checking-reservation-p*
+                 (error "A thread is started for an application that has no place."))
+               (let ((*checking-reservation-p* t))
+                 (check-reserved application port))
+               (if (eq end :no-thread)
+                   (error "No thread can be made.")
+                   (funcall original function name)))
+             (lambda ()
+               (unwind-protect
+                    (cond ((eq end :runs)
+                           (start)
+                           (holds (eq (clim3:find-application 'started-application)
+                                      application)
+                                  "The application is not found when its thread is returned.")
+                           (holds (not (null (clim3:port application))))
+                           (holds (eq (clim3-application::entry-thread
+                                       (clim3-application::find-entry application))
+                                      thread)))
+                          (t
+                           (holds (signals-error-p #'start)
+                                  "The error of the start is not signaled in the caller.")))
+                 (bt:signal-semaphore gate)
+                 (unless (null thread)
+                   (bt:join-thread thread)))))
+            (holds (null (clim3-application::find-entry application)))
+            (holds (null (clim3:port application)))
+            (holds (or (null port) (not (clim3-ext:destroyed-p port)))
+                   "A port that was given is destroyed."))))))))
+
 ;;; The list of running applications. Each thread runs applications inside each
 ;;; other on a port of its own, and each run ends in one of several ways.
 

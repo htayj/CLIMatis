@@ -6,11 +6,16 @@
 ;;;
 ;;; An application is in the list while it is inside RUN-APPLICATION.  The
 ;;; entry of a run is a new object, so that a function that was posted
-;;; during one run is not called during the next one.
+;;; during one run is not called during the next one.  The thread is NIL
+;;; while the entry reserves the place of an application for a thread that
+;;; has not started to run it.
 
-(defstruct (entry (:copier nil) (:constructor make-entry (application)))
+(defstruct (entry (:copier nil)
+		  (:constructor make-entry
+		      (application
+		       &optional (thread (bordeaux-threads:current-thread)))))
   (application nil :read-only t)
-  (thread (bordeaux-threads:current-thread) :read-only t))
+  thread)
 
 ;;; The most recent one is the first one.
 (defvar *entries* '())
@@ -30,40 +35,56 @@
 (defun find-entry (application)
   (find application (running-entries) :key #'entry-application))
 
-;;; Return the thread, other than the current one, that looks after PORT, or
-;;; NIL.  While it executes a command, it does not run the event loop.
-(defun other-thread-of-port (port entries)
-  (let ((threads (cons (clim3-ext:event-loop-thread port)
-		       (loop for entry in entries
-			     when (eq (port (entry-application entry)) port)
-			       collect (entry-thread entry)))))
-    (find-if-not (lambda (thread)
-		   (member thread (list nil (bordeaux-threads:current-thread))))
-		 threads)))
+;;; Return a thread, other than THREAD, that looks after PORT, or an entry
+;;; of ENTRIES that reserves PORT for a thread that has not started, or NIL.
+;;; While a thread executes a command, it does not run the event loop.
+(defun other-thread-of-port
+    (port entries &optional (thread (bordeaux-threads:current-thread)))
+  (let ((owners (cons (clim3-ext:event-loop-thread port)
+		      (loop for entry in entries
+			    when (eq (port (entry-application entry)) port)
+			      collect (or (entry-thread entry) entry)))))
+    (find-if-not (lambda (owner)
+		   (member owner (list nil thread)))
+		 owners)))
 
 ;;; Put ENTRY into the list, and have its application run on PORT, or on a
-;;; port that is made later if PORT is NIL.
+;;; port that is made later if PORT is NIL.  An entry without a thread
+;;; reserves the place for a thread that is made next.
 (defun add-entry (entry port)
   (let ((application (entry-application entry)))
     (bordeaux-threads:with-lock-held (*entries-lock*)
       (when (find application *entries* :key #'entry-application)
 	(error "The application ~s is already running." application))
       (unless (null port)
-	(let ((thread (other-thread-of-port port *entries*)))
-	  (unless (null thread)
-	    (error "The port ~s belongs to the thread ~s." port thread))))
+	(let ((owner (other-thread-of-port port *entries* (entry-thread entry))))
+	  (cond ((null owner)
+		 nil)
+		((entry-p owner)
+		 (error "The port ~s is reserved for the application ~s."
+			port (entry-application owner)))
+		(t
+		 (error "The port ~s belongs to the thread ~s." port owner)))))
       (setf (port application) port)
       (push entry *entries*))))
+
+;;; The current thread starts to run the application that ENTRY reserves a
+;;; place for.
+(defun claim-entry (entry)
+  (bordeaux-threads:with-lock-held (*entries-lock*)
+    (setf (entry-thread entry) (bordeaux-threads:current-thread))))
 
 (defun remove-entry (entry)
   (bordeaux-threads:with-lock-held (*entries-lock*)
     (setf *entries* (remove entry *entries*))))
 
 ;;; Call FUNCTION with each application that is running, in any thread, the
-;;; oldest one first.
+;;; oldest one first.  An application the thread of which has not started
+;;; is not running yet.
 (defun clim3:map-over-applications (function)
   (loop for entry in (running-entries)
-	do (funcall function (entry-application entry)))
+	do (unless (null (entry-thread entry))
+	     (funcall function (entry-application entry))))
   nil)
 
 ;;; Return the oldest application that is running and that is an instance of
@@ -74,6 +95,7 @@
 	for application = (entry-application entry)
 	for its-port = (port application)
 	do (when (and (typep application class-name)
+		      (not (null (entry-thread entry)))
 		      (not (null its-port))
 		      (or (null port) (eq port its-port)))
 	     (return application))))
