@@ -276,7 +276,7 @@
     (clim3-ext:focus-in-place (choice zone))))
 
 ;;; The choice can be larger than the view, and the mark is on one item.
-(defmethod clim3-ext:show-focus :after ((choice choice))
+(defmethod clim3-ext:show-focus-area ((choice choice))
   (let ((zones (item-zones choice))
 	(cursor (cursor choice)))
     (when (< cursor (length zones))

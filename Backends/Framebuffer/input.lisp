@@ -205,6 +205,17 @@
 		     (third suspended) (ancestors zone)))))))
   zone)
 
+;;; Offer EVENT, which is a key press or text, to the zones that keys are
+;;; for, and return true if one of them accepts it.  If that is the one that
+;;; has the focus, then the user must see what happens there.
+(defun offer-typed-event (entry event)
+  (let ((zone (offer-event entry (focus-path entry) event)))
+    (when (and (not (null zone))
+	       (eq zone (focused-zone entry))
+	       (attached-p entry zone))
+      (clim3-ext:show-focus-area zone))
+    (not (null zone))))
+
 ;;; Return the zones that keys are for.
 (defun focus-path (entry)
   (refresh-focus entry)
@@ -676,7 +687,9 @@
 (defun offer-key-event (entry event)
   (or (abort-capture entry event)
       (nth-value 1 (input-layer entry))
-      (not (null (offer-event entry (focus-path entry) event)))
+      (if (typep event 'clim3:key-press-event)
+	  (offer-typed-event entry event)
+	  (not (null (offer-event entry (focus-path entry) event))))
       (not (null (handle-tab entry event)))
       (and (boundp 'clim3:*application*)
 	   (clim3:handle-event (symbol-value 'clim3:*application*) event))))
@@ -710,7 +723,7 @@
 (defun offer-text-event (entry event)
   (if (nth-value 1 (input-layer entry))
       nil
-      (offer-event entry (focus-path entry) event)))
+      (offer-typed-event entry event)))
 
 ;;; The backend can be a little late to notice that text is no longer
 ;;; wanted.  If no zone accepts TEXT, then its characters are what the keys

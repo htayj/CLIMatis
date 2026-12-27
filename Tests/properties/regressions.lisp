@@ -74,6 +74,15 @@
 (define-regression menus.the-focus-comes-back-without-scrolling.after-a-modal-zone
   menus.the-focus-comes-back-without-scrolling t 11 240 0 t)
 
+(define-regression fields.a-key-shows-what-it-is-for.text-below-the-view
+  fields.a-key-shows-what-it-is-for :field 1 300 0 ((0 :text) (0 :f1) (0 #\a)))
+
+(define-regression fields.a-key-shows-what-it-is-for.caret-in-a-long-editor
+  fields.a-key-shows-what-it-is-for :editor 2 100 100 ((900 :end) (0 #\a)))
+
+(define-regression fields.a-key-shows-what-it-is-for.slider
+  fields.a-key-shows-what-it-is-for :slider 1 0 300 ((300 :end)))
+
 (define-regression focus.is-scrolled-into-view.tab
   focus.is-scrolled-into-view 3 (30 30 30) ((:tab) (:tab) (:back-tab) (:focus 2)))
 

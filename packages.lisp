@@ -300,6 +300,7 @@
    #:set-cursor
    #:event-queue #:post-event #:next-event
    #:focused-zone #:press-gives-focus-p #:focus-in-place #:show-focus
+   #:show-focus-area
    #:window-focused-p #:set-text-input #:cancel-composition
    #:map-over-zones-at-position
    #:root-zone
@@ -329,6 +330,7 @@
    #:ensure-vsprawl-valid
    #:ensure-child-layouts-valid
    #:ensure-layout-valid
+   #:scroll-area-into-view
    #:scroll-mixin
    #:scroll-position #:scroll-limit #:scrollable-p
    #:impose-child-layouts

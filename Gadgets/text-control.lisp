@@ -914,6 +914,10 @@
 		    width
 		    height)))))))
 
+(defmethod clim3-ext:show-focus-area ((control text-control))
+  (multiple-value-call #'clim3-ext:scroll-area-into-view
+    control (clim3:text-cursor-area control)))
+
 (defun set-composition (control composition)
   (unless (equal composition (composition control))
     (setf (composition control) composition)

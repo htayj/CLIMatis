@@ -153,18 +153,22 @@
 ;;; start is shown.  Return true if some view has moved.
 
 ;;; Return the distance that the view must move by, given the POSITION
-;;; relative to the view and the SIZE of what is to be shown.
-(defun distance-into-view (position size view-size)
-  (cond ((or (minusp position) (> size view-size))
+;;; relative to the view and the SIZE of what is to be shown.  If PARTLY-P is
+;;; true, a part of something that is larger than the view is enough.
+(defun distance-into-view (position size view-size partly-p)
+  (cond ((and partly-p (> size view-size)
+	      (< position view-size) (plusp (+ position size)))
+	 0)
+	((or (minusp position) (> size view-size))
 	 position)
 	((> (+ position size) view-size)
 	 (- (+ position size) view-size))
 	(t
 	 0)))
 
-(defun scroll-dimension-into-view (zone orientation position size)
+(defun scroll-dimension-into-view (zone orientation position size partly-p)
   (let ((distance (distance-into-view position size
-				      (view-size zone orientation)))
+				      (view-size zone orientation) partly-p))
 	(old-position (clim3-ext:scroll-position zone orientation)))
     (unless (zerop distance)
       (let ((new-position (+ old-position distance)))
@@ -185,15 +189,10 @@
   (let ((start (floor (* scale position))))
     (values start (- (ceiling (* scale (+ position size))) start))))
 
-(defun clim3:scroll-into-view (zone)
-  (let ((container (clim3-ext:parent zone)))
-    (when (clim3:zone-p container)
-      (clim3-ext:ensure-layout-valid container)))
-  (let ((hpos 0)
-	(vpos 0)
-	(width (clim3:width zone))
-	(height (clim3:height zone))
-	(moved-p nil))
+;;; Do the same for an area of ZONE, the layout of which is valid.
+(defun clim3-ext:scroll-area-into-view (zone hpos vpos width height
+					&key partly-p)
+  (let ((moved-p nil))
     (loop for child = zone then parent
 	  for parent = (clim3-ext:parent child)
 	  while (clim3:zone-p parent)
@@ -204,9 +203,9 @@
 		     (values vpos height) (covering-part vpos height scale)))
 	     (when (typep parent 'clim3-ext:scroll-mixin)
 	       (let ((dh (scroll-dimension-into-view
-			  parent :horizontal hpos width))
+			  parent :horizontal hpos width partly-p))
 		     (dv (scroll-dimension-into-view
-			  parent :vertical vpos height)))
+			  parent :vertical vpos height partly-p)))
 		 (unless (and (zerop dh) (zerop dv))
 		   (setf moved-p t))
 		 (setf (values hpos width)
@@ -216,8 +215,33 @@
 				     (clim3:height parent))))))
     moved-p))
 
+(defun clim3:scroll-into-view (zone)
+  (let ((container (clim3-ext:parent zone)))
+    (when (clim3:zone-p container)
+      (clim3-ext:ensure-layout-valid container)))
+  (clim3-ext:scroll-area-into-view
+   zone 0 0 (clim3:width zone) (clim3:height zone)))
+
 (defmethod clim3-ext:show-focus ((zone clim3:focusable))
-  (clim3:scroll-into-view zone))
+  (clim3:scroll-into-view zone)
+  (clim3-ext:show-focus-area zone))
+
+(defun inside-scroll-zone-p (zone)
+  (loop for parent = (clim3-ext:parent zone) then (clim3-ext:parent parent)
+	while (clim3:zone-p parent)
+	  thereis (typep parent 'clim3-ext:scroll-mixin)))
+
+;;; This happens for each key, so the layout is left alone if no view can
+;;; move.
+(defmethod clim3-ext:show-focus-area :around ((zone clim3:focusable))
+  (when (inside-scroll-zone-p zone)
+    (clim3-ext:ensure-layout-valid zone)
+    (clim3-ext:with-scale-of (zone)
+      (call-next-method))))
+
+(defmethod clim3-ext:show-focus-area ((zone clim3:focusable))
+  (clim3-ext:scroll-area-into-view
+   zone 0 0 (clim3:width zone) (clim3:height zone) :partly-p t))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;

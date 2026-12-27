@@ -3702,6 +3702,19 @@
     (call-original entry zone)
     (clim3-ext:show-focus zone)))
 
+(define-planted-defect fields.a-key-is-for-something-out-of-view
+    (:suite :clim3.properties.fields :function clim3-framebuffer::offer-typed-event)
+  (lambda (entry event)
+    (and (clim3-framebuffer::offer-event
+          entry (clim3-framebuffer::focus-path entry) event)
+         t)))
+
+(define-planted-defect fields.a-key-shows-the-start-of-a-long-control
+    (:suite :clim3.properties.fields
+     :method (clim3-ext:show-focus-area (clim3-gadgets::text-control)))
+  (lambda (control)
+    (clim3:scroll-into-view control)))
+
 (define-planted-defect focus.stays-out-of-view
     (:suite :clim3.properties.focus :function clim3:focus)
   (lambda (zone)

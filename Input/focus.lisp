@@ -88,6 +88,13 @@
 ;;; The method for FOCUSABLE scrolls ZONE into view.
 (defgeneric clim3-ext:show-focus (zone))
 
+;;; This function is called when ZONE has the focus and has accepted a key or
+;;; a text, which can happen while it is out of view.  A method makes the
+;;; part visible that the next key is for.  The one for FOCUSABLE shows all
+;;; of ZONE, but does nothing if ZONE is larger than the view and a part of
+;;; it is visible.
+(defgeneric clim3-ext:show-focus-area (zone))
+
 ;;; Like FOCUS, but no view moves.  This is for zones that the user points
 ;;; at, because what the pointer is on must stay there, and for giving the
 ;;; focus back, because the user can have scrolled away meanwhile.
