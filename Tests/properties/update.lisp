@@ -138,6 +138,8 @@ which has no element if ARITY is :NONE and any number if it is :ANY."
   (clim3:hscroll (update-scrollee children)))
 (define-update-kind :vscroll :one (v children)
   (clim3:vscroll (update-scrollee children)))
+(define-update-kind :following-vscroll :one (v children)
+  (clim3:following-vscroll (update-scrollee children)))
 ;;; Nothing to see, but in a paragraph it moves the words.
 (define-update-kind :spacer :none (v) (clim3:brick (* 9 v) 0))
 (define-update-kind :brick :one (v children)
@@ -277,6 +279,9 @@ which has no element if ARITY is :NONE and any number if it is :ANY."
                  collect " and "))
    :style (update-style v) :color (update-color v)
    :align (aref #(:left :center :right) (mod v 3))))
+(define-update-kind :message-row :none (v)
+  (clim3-demo-chat::make-row (update-word v) (update-word (- 5 v)) (update-color v)
+                             (update-word (floor v 2))))
 (define-update-kind :selectable-output :any (v children)
   (clim3:selectable-output
    (clim3:paragraph (cons (update-word v) children) :style (update-style v))))
@@ -377,12 +382,15 @@ which has no element if ARITY is :NONE and any number if it is :ANY."
 (define-update-kind :prompt-pane :none (v)
   (let ((clim3:*application* *update-application*))
     (clim3:prompt-pane :default (update-word v) :command-loop-p (oddp v))))
+(define-update-kind :dialog-place :none (v)
+  (clim3:dialog-place))
 (define-update-kind :menu-bar-pane :none (v)
   (let ((clim3:*application* *update-application*))
     (clim3:menu-bar-pane :enabled-p (evenp v))))
 (define-update-kind :interactor-pane :none (v)
   (clim3:interactor-pane :command-prompt (update-word v) :columns (+ 3 v)
-                         :focused-p (oddp v)))
+                         :focused-p (oddp v)
+                         :transcript-lines (if (evenp v) nil v)))
 (define-update-kind :text-field :none (v)
   (clim3-gadgets:text-field :value (update-word v) :prompt (update-word v)
                             :columns (+ 3 v) :hidden-p (= v 3)
@@ -669,8 +677,14 @@ for its number and the node."
     clim3-application::display-pane
     ;; It is only there while something is asked for.
     clim3-application::interactor-field clim3:field clim3-application::dialog-field
+    clim3-application::dialog-frame clim3-application::dialog-window
+    clim3-application::picker-zone clim3-application::picker-button
     clim3-gadgets::overlay clim3-application::typein
-    clim3-application::typein-pane clim3-application::typeout))
+    clim3-application::typein-pane clim3-application::typeout
+    clim3-application::typeout-output
+    clim3-application::possibility clim3-application::line-button
+    clim3-application::more-names clim3-application::history-line
+    clim3-application::edge-column))
 
 (defun zone-classes-of-the-library ()
   (let ((classes '()))

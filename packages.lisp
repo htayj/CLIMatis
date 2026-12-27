@@ -26,7 +26,7 @@
    #:pile #:pile*
    #:center #:top #:bottom #:left #:right
    #:top-left #:top-right #:bottom-left #:bottom-right
-   #:scroll #:vscroll #:hscroll
+   #:scroll #:vscroll #:hscroll #:following-vscroll
    #:scroll-to #:scroll-by #:scroll-by-units
    #:scroll-into-view #:scroll-step
    #:scrollbar #:vscrollbar #:hscrollbar
@@ -195,6 +195,11 @@
    #:*input-history-length*
    #:parse #:completions
    #:parse-name #:complete-names #:describe-wrong-name
+   #:parse-part
+   #:finish-object
+   #:form #:form-type #:form-text #:form-text-string #:form-text-objects
+   #:read-form-text
+   #:describe-expected
    #:common-completion
    #:parse-error* #:parse-error-position #:parse-error-message
    #:expected-type #:expected-types
@@ -226,6 +231,7 @@
    #:command-label
    #:command-loop
    #:command-loop-iteration
+   #:evaluate-form
    #:acquire-action
    #:active-command-p
    #:command-enabled
@@ -258,10 +264,12 @@
    #:pointer-documentation-pane
    #:status-pane #:title-pane #:menu-bar-pane #:prompt-pane
    #:interactor-pane
+   #:interactor-stream
    #:typed-field #:typed-field-object
    #:accepting-values #:accept-values #:field #:fields #:field-value
-   #:finish-dialog #:cancel-dialog
+   #:finish-dialog #:cancel-dialog #:dialog-place
    #:field-style #:unsuitable-style
+   #:make-picker #:*show-pickers*
    #:no-dialog #:duplicate-field #:dialog-effect-in-body
    #:dialog-does-not-settle
    #:with-typeout
@@ -413,7 +421,7 @@
    #:append-zone
    #:append-block
    #:append-tab
-   #:zone-copy-text
+   #:zone-copy-text #:output-content
    #:end-line
    #:clear-sink
    #:sink-column

@@ -1048,13 +1048,49 @@ The child has its natural height for the width of the view.  Layout limits its
 vertical position so that no space outside the child is visible unless
 the child is smaller than the view.
 
+When the zone gets another width, the lines of the text in it can be
+broken differently.  What is at the top of the view stays there:
+afterwards, the first line in the view is the one that has the character
+with which the first line began.  This does not depend on the kind of
+zone that the text is in, and what is not text, such as a picture, stays
+as well.  When the zone gets its old width back, the view is exactly
+where it was, unless the user has moved it meanwhile.  A view at the
+start stays at the start, and no view goes beyond the end.  Of things
+that are side by side, only one can stay where it is; it is the first
+one whose height depends on its width.
+
 \Defclass {vscroll}
 
 \Definitarg {:child}
 
 \Defun {vscroll} {\optional child}
 
-Constructor. 
+Constructor.
+
+\Defclass {following-vscroll}
+
+\Defun {following-vscroll} {\optional child}
+
+A \code{vscroll} for something that grows at the end, such as a log or a
+chat.  A view that is at the end goes along with it, so that the user
+sees what is new.  Any other view stays where it is, and what is visible
+does not move.  At first, and when it gets another child, the view is at
+the end.
+
+A view is at the end if nothing of the child was below it at the last
+layout.  A view that is at the end is also at the end when the width has
+changed.  The user gets back to the end by scrolling there.  It makes no
+difference whether the child or the height of the zone has changed.
+
+When a transcript with a limit deletes its first lines, what is visible
+stays in its place as well, in this zone as in any other one that
+scrolls vertically.
+
+\begin{verbatim}
+(let ((log (clim3:transcript :wrap t :limit 1000)))
+  (values (clim3:following-vscroll log)
+          (clim3:make-text-output-stream log)))
+\end{verbatim}
 
 \subsection{Hscroll}
 

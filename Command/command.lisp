@@ -214,6 +214,14 @@
   (declare (ignore application))
   nil)
 
+;;; Return a text output stream for what the commands of APPLICATION write to
+;;; *STANDARD-OUTPUT*, or NIL if that is to stay as it is.
+(defgeneric clim3:interactor-stream (application))
+
+(defmethod clim3:interactor-stream (application)
+  (declare (ignore application))
+  nil)
+
 (defgeneric clim3:command-loop-iteration (application view))
 
 (defmethod clim3:command-loop-iteration (application view)
@@ -224,7 +232,9 @@
 	(multiple-value-bind (arguments acquired-p)
 	    (acquire-arguments-or-action view command-name action)
 	  (when acquired-p
-	    (apply command-name arguments)
+	    (let ((*standard-output* (or (clim3:interactor-stream application)
+					 *standard-output*)))
+	      (apply command-name arguments))
 	    (return)))))
     (clim3:redisplay-application application)))
 

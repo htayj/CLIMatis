@@ -49,8 +49,10 @@
      (clim3:text-style-descent clim3:*port* (row-style row))
      3))
 
-;;; Make new contents for ROW.
+;;; Make new contents for ROW.  Nothing in the old ones remains marked.
 (defun fill-row (row)
+  (unless (null (paragraph row))
+    (clim3-ext:clear-sink (paragraph row)))
   (flet ((show-nothing (height)
 	   (setf (paragraph row) nil)
 	   (setf (clim3:children row) (clim3:vbrick height))))
@@ -70,6 +72,13 @@
 
 (defmethod initialize-instance :after ((row response-row) &key)
   (fill-row row))
+
+;;; The user can mark the text of a row.  A row without any is an empty line.
+(defmethod clim3-ext:output-content ((row response-row))
+  (paragraph row))
+
+(defmethod clim3-ext:zone-copy-text ((row response-row))
+  "")
 
 ;;; Change what ROW shows.  Typically, some characters have been added at
 ;;; the end.
@@ -189,7 +198,9 @@
 (defparameter *rates* #(2 5 10 20 40 80 160 320))
 
 (define-demo stream
-    ((%scroller :initform (make-instance 'follow-scroll) :reader follower)
+    ((%scroller :initform (make-instance 'follow-scroll
+			    :children (selectable-rows))
+		:reader follower)
      (%transcript :accessor transcript)
      ;; The response, and how much of it has been received.
      (%response :initform "" :accessor response)

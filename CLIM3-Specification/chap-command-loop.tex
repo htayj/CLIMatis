@@ -494,6 +494,34 @@ A command without parameters that abandons the current iteration of
 the command loop.  The symbol \code{abort} is shadowed in the
 \code{clim3} package.
 
+\Defgeneric {evaluate-form} {form}
+
+A command whose parameter \code{form} has type \code{form}.  Evaluate
+\code{form}, and write each of its values to \code{*standard-output*},
+on a line of its own.  In a transcript, it is a presentation of the
+value.
+
+An application that wants its users to type forms puts this command into
+its command table.  Where a command is expected, the user can then type
+a form instead.  Without it, a form is wrong input.
+
+\begin{itemize}
+\item A colon at the start says that a command follows, and a comma that
+  a form does.
+\item Otherwise, a text that starts with a digit or one of
+  \code{( ' " \# `} is a form.
+\item Otherwise, it is a command if its first word is the name of a
+  command that can be used, or the beginning of one, and else a form.
+\end{itemize}
+
+A single symbol that is neither a variable nor a constant nor a symbol
+macro is wrong input, because it is most likely a command with a typing
+error.  This is found when the user enters the line, and the text stays
+in the field.
+
+An error in the form goes to \code{handle-command-error}, like any other
+error in a command.
+
 \section{Declarative applications}
 \label{sec-declarative-applications}
 
@@ -730,16 +758,27 @@ loop.  If \code{command-loop-p} is \emph{true}, the prompt of the
 command loop is shown as well, for instance the one of a method of
 \code{acquire-action}.
 
-The pane shows the prompt also while the pointer is on something, unlike
-a \code{pointer-documentation-pane} when there is no prompt.  Any number
-of them can be in the windows of an application, for instance beside the
-button that starts a command.  A pane shows the requests of the
-application that was the current one when the pane was made, also while
-another application runs inside that one.  In no window it shows
-\code{default}.  When a window has a \code{prompt-pane} of the
-application or a \code{pointer-documentation-pane}, \code{accept} does
-not add a separate prompt strip at the bottom edge of that window for a
-non-typable type \seesec{sec-typein}.
+The pane shows the prompt also while the pointer is on something.  A
+pane shows the requests of the application that was the current one when
+the pane was made, also while another application runs inside that one.
+In no window it shows \code{default}.
+
+In one window the user sees the prompt of a request once.  The place for
+it is the first one of these that there is:
+\begin{itemize}
+\item the field for the answer, which has the prompt above it, or, in a
+  dialog, as its label,
+\item the first \code{prompt-pane} of the application that the current
+  layout shows in the window,
+\item the first \code{pointer-documentation-pane} in the window, which
+  has the prompt in front of what the buttons do.
+\end{itemize}
+The other panes do not show their default meanwhile, because that is for
+when nothing is asked for.  When a place goes away, for instance because
+the layout is switched, the next one takes over when the window is
+displayed, and the other way around.  If there is none, and
+\code{accept} asks for something that can not be typed, the prompt is at
+the bottom edge of the window \seesec{sec-typein}.
 
 \subsection{Defining panes and layouts by means of methods}
 

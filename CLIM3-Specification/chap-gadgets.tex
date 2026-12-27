@@ -703,6 +703,24 @@ line, because they would tell where the words are.
 Return or set the masking flag and the activation action, respectively.
 An editor is never hidden.
 
+\Defgeneric {clim3-gadgets:annotations} {text-field}
+
+\Defun {(setf clim3-gadgets:annotations)} {annotations text-field}
+
+Annotations are strings that a text field shows between the characters
+of its text, in the color of the prompt.  They are not in the value, and
+the user can neither select nor modify them.  \code{annotations} is a
+list with an element \code{(index string)} for each one.  The string is
+shown in front of the character at \code{index}, or after the last one
+if \code{index} is the length of the value.  A caret at \code{index} is
+after the annotation, and so is one that the user puts there with a
+click on the annotation.  An error is signaled unless the indices ascend
+from $0$ to the length of the value.
+
+The annotations stay at their indices when the text changes, so the
+client gives new ones then.  While the field is empty and shows its own
+prompt, there are no annotations.
+
 \Defgeneric {clim3-gadgets:activated} {control value}
 
 Called when the user presses Return.  The method on \code{text-field} performs
@@ -759,6 +777,9 @@ they signal the edit event \code{:not-handled}.
 If true, continue long lines on subsequent rows and omit the horizontal
 scrollbar.  The default is false.  Row breaks are not part of the value.
 Changing this option preserves the text, selection and undo history.
+When the lines are wrapped and the editor gets another width, the caret
+is still visible if it was, and otherwise the row at the top of the view
+stays, as in a \code{vscroll}.
 
 End a row after the spaces following the last word that fits.  These
 spaces need not fit.  Breaks are also possible beside ideographs, kana
@@ -892,7 +913,7 @@ Return the scroll zone.
 
 The functions in this section construct visible outlines, framed
 panels, shadows, and labelled zones using the outline properties of
-\code{clim3-gadgets:*theme*} \seesec{sec-gadgets-themes}.\mfigBordersLabels[-2.5cm]{}
+\code{clim3-gadgets:*theme*} \seesec{sec-gadgets-themes}.\mfigBordersLabels[-5.0cm]{}
 
 \Defclass {clim3-gadgets:outline}
 

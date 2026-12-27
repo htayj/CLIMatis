@@ -1053,6 +1053,17 @@
   (clim3-ext:with-scale-of (paragraph)
     (index-position paragraph index)))
 
+;;; The place at the top of a view is the start of a line.
+(defmethod clim3-layout::part-at ((zone clim3:paragraph) vpos)
+  (clim3-ext:with-scale-of (zone)
+    (line-start (last-line (current-lines zone) #'line-vpos vpos))))
+
+(defmethod clim3-layout::part-extent ((zone clim3:paragraph) (index integer))
+  (multiple-value-bind (hpos vpos height)
+      (clim3-ext:paragraph-index-position zone index)
+    (declare (ignore hpos))
+    (values vpos height)))
+
 ;;; Return a vector of the distances in pixels from where LINE starts to the
 ;;; place before each of its characters, and to the end of the last one.  The
 ;;; place before a character is where the preceding one ends, unless there is

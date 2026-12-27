@@ -18,6 +18,8 @@
 ;;; user type the answer to a request, which is an action for the command
 ;;; loop, or whatever ACCEPT asks for.  The pane shows the prompt, a text
 ;;; field, and a line that says what is wrong or what can be typed.
+;;; Above that, it can show what has been answered before; see the file
+;;; pane-transcript.lisp.
 ;;; Without a pane, only the pointer and the keystrokes of the command
 ;;; table can answer the command loop, and there is a pane for a while when
 ;;; ACCEPT asks for something.  See the class TYPEIN.
@@ -40,14 +42,29 @@
    ;; True if the next field gets the focus because the last one had it.
    (%keeps-focus-p :initarg :focused-p :accessor keeps-focus-p)
    (%prompt-wrap :initform (clim3:wrap) :reader prompt-wrap)
-   (%field-wrap :initform (clim3:wrap) :reader field-wrap))
+   (%field-wrap :initform (clim3:wrap) :reader field-wrap)
+   ;; The natural height of the transcript in lines, or NIL if there is none,
+   ;; and the largest number of lines that it keeps.
+   (%transcript-lines :initarg :transcript-lines :reader transcript-lines)
+   (%transcript-limit :initarg :transcript-limit :reader transcript-limit)
+   (%transcript-frame :initform (clim3:vframe 0 0 0) :reader transcript-frame)
+   ;; These are NIL until a transcript is shown.
+   (%transcript :initform nil :accessor transcript)
+   (%transcript-stream :initform nil :accessor transcript-stream)
+   (%transcript-scroller :initform nil :accessor transcript-scroller)
+   ;; When a session has left the pane.
+   (%last-use :initform 0 :accessor last-use))
   (:default-initargs :command-prompt "Command" :columns *default-columns*
-		     :focused-p nil))
+		     :focused-p nil
+		     :transcript-lines nil :transcript-limit 2000))
 
 (defmethod clim3-ext:slot-roles append ((zone clim3:interactor-pane))
   '((%session :derived) (%sessions :derived) (%keeps-focus-p :derived)
     (%prompt-wrap :derived) (%field-wrap :derived) (%status-wrap :derived)
-    (%status :derived) (%candidate-box :derived) (%candidate-zones :derived)))
+    (%status :derived) (%candidate-box :derived) (%candidate-zones :derived)
+    (%transcript-frame :derived) (%transcript :derived)
+    (%transcript-stream :derived) (%transcript-scroller :derived)
+    (%last-use :derived)))
 
 ;;; An update does not disturb the user, whose text stays in the field.
 (defmethod clim3-ext:own-children-p ((zone clim3:interactor-pane))
@@ -56,6 +73,7 @@
 (defmethod clim3-ext:take-over ((old clim3:interactor-pane) new)
   (declare (ignore new))
   (show-prompt old)
+  (show-transcript old)
   (let ((field (clim3:child (field-wrap old))))
     (unless (null field)
       (fit-field field old))))
@@ -93,6 +111,8 @@
    ;; The default can only be chosen while there is no text.
    (%request :initarg :request :reader request)
    (%request-without-default :reader request-without-default)
+   ;; All names, if the user has asked for them.  See POSSIBILITIES.
+   (%possibilities :initform nil :accessor possibilities)
    ;; The requests outside this one.
    (%outer-requests :initarg :outer-requests :reader outer-requests)
    (%incomplete-command-p :initarg :incomplete-command-p
@@ -134,13 +154,25 @@
 ;;;
 ;;; What the pane shows.
 
-(defun line-of-text (string)
-  (clim3:hscroll (clim3:left (clim3-gadgets:text string))))
+;;; The space to the left of all lines of the pane.  Their text starts where the
+;;; text in the field does.
+(defparameter *line-margin* 5)
 
-;;; What the last line shows has the same margin as a name that can be
-;;; clicked on.
+(defun line-of-text (string)
+  (clim3:hbox* (clim3:hbrick *line-margin*)
+	       (clim3:hscroll (clim3:left (clim3-gadgets:text string)))))
+
+;;; The space around a name that can be clicked on.
+(defparameter *candidate-margin* 3)
+
+;;; What comes before a zone with that space around it.
+(defun status-margin ()
+  (clim3:hbrick (- *line-margin* *candidate-margin*)))
+
 (defun status-line (zone)
-  (clim3:hscroll (clim3:left (clim3:border 3 zone))))
+  (clim3:hbox* (status-margin)
+	       (clim3:hscroll
+		(clim3:left (clim3:border *candidate-margin* zone)))))
 
 (defun show-prompt (pane)
   (let ((session (session pane)))
@@ -169,9 +201,9 @@
   (make-instance 'clim3:standard-presentation
     :gem (clim3-presentation::candidate-object candidate)
     :type (shown-type candidate)
-    :content (clim3:border 3 (clim3-gadgets:text
-			      (clim3-presentation::candidate-name
-			       candidate)))))
+    :content (clim3:border *candidate-margin*
+			   (clim3-gadgets:text
+			    (clim3-presentation::candidate-name candidate)))))
 
 ;;; Return true if a zone for either one of two candidates looks and does the
 ;;; same.
@@ -198,14 +230,13 @@
 		    collect (or known
 				(cons candidate (candidate-zone candidate))))))
     (setf (clim3:children box)
-	  (append (loop for (nil . zone) in now
+	  (append (list (status-margin))
+		  (loop for (nil . zone) in now
 			collect zone
 			collect (clim3:hbrick 6))
 		  (if (null rest)
 		      '()
-		      (list (clim3:border
-			     3 (clim3-gadgets:text
-				(format nil "and ~d more" (length rest))))))))
+		      (list (more-names pane (length rest))))))
     (setf (candidate-zones pane) now)
     (if (null (candidate-box pane))
 	(setf (candidate-box pane) box
@@ -260,20 +291,28 @@
 (defmethod initialize-instance :after ((pane clim3:interactor-pane) &key)
   (setf (clim3:child pane)
 	(column
+	 (transcript-frame pane)
 	 (clim3:vbrick *prompt-height* (prompt-wrap pane))
 	 (field-wrap pane)
 	 (clim3:vbrick *status-height* (status-wrap pane))))
+  (show-transcript pane)
   (show-session pane nil))
 
 ;;; Return a pane.  COMMAND-PROMPT is the prompt for a command, and COLUMNS
 ;;; is the natural width of the field in characters.  If FOCUSED-P is true,
-;;; the first field gets the focus, whatever it is for.
+;;; the first field gets the focus, whatever it is for.  If TRANSCRIPT-LINES is
+;;; not NIL, there is a transcript of at most that height in lines, which
+;;; keeps the last TRANSCRIPT-LIMIT lines.
 (defun clim3:interactor-pane
-    (&key (command-prompt "Command") (columns *default-columns*) focused-p)
+    (&key (command-prompt "Command") (columns *default-columns*) focused-p
+       transcript-lines (transcript-limit 2000))
   (check-type command-prompt string)
   (check-type columns (integer 1))
+  (check-type transcript-lines (or null (integer 1)))
+  (check-type transcript-limit (integer 1))
   (make-instance 'clim3:interactor-pane
-    :command-prompt command-prompt :columns columns :focused-p focused-p))
+    :command-prompt command-prompt :columns columns :focused-p focused-p
+    :transcript-lines transcript-lines :transcript-limit transcript-limit))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -315,7 +354,8 @@
 	 ((null candidates)
 	  (list :hint (hint session reading part-requests)))
 	 (t
-	  (list :candidates candidates)))))
+	  (list :candidates candidates))))
+  (follow-possibilities session candidates))
 
 ;;; Return true if SESSION is what the user is being asked for right now,
 ;;; and not in the background of a menu or of another request.
@@ -342,6 +382,19 @@
 (defmethod handle-key-first ((field interactor-field) event)
   (cond ((call-next-method)
 	 t)
+	((clim3:event-matches-p event :possibilities)
+	 (toggle-possibilities (host field))
+	 t)
+	((clim3:event-matches-p event :show-history)
+	 (toggle-list (host field) :history)
+	 t)
+	((clim3:event-matches-p event :help)
+	 (toggle-help (host field))
+	 t)
+	((and (clim3:event-matches-p event :abort)
+	      (list-shown-p (possibilities (host field))))
+	 (hide-possibilities (host field))
+	 t)
 	((and (clim3:event-matches-p event :abort)
 	      (command-session-p (host field))
 	      (null (clim3-gadgets::selection-kind field))
@@ -353,7 +406,8 @@
 	 (ask-in-dialog (host field) field)
 	 t)
 	(t
-	 nil)))
+	 (scroll-transcript (pane (host field))
+			    (clim3:event-keystroke event)))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -475,6 +529,7 @@
   (let ((pane (shiftf (pane session) nil)))
     (unless (null pane)
       (setf (sessions pane) (remove session (sessions pane) :test #'eq))
+      (setf (last-use pane) (get-internal-real-time))
       (show-innermost-session pane))))
 
 (defun hide-typein (question)
@@ -578,7 +633,8 @@
   (let* ((argument-p (not (incomplete-command-p session)))
 	 (pane (or (find-interactor
 		    (and argument-p (typable-p (request-type session)))
-		    (layer session))
+		    (layer session)
+		    (application session))
 		   (if argument-p (open-typein session) nil))))
     (unless (null pane)
       (enter-pane session pane))))
@@ -620,6 +676,8 @@
 	 (focused (focused-before session))
 	 (had-focus-p (eq field (focused-zone-of field)))
 	 (pane (pane session)))
+    (hide-possibilities session)
+    (hide-picker field)
     (unless (null pane)
       (setf (last-window session) (clim3-ext:root-zone pane)))
     (leave-pane session)
@@ -671,14 +729,24 @@
 	while (clim3:zone-p zone)
 	  thereis (find zone (clim3-ext:layers clim3:*port*) :test #'eq)))
 
+;;; Return true if PANE is only there for a request of some application other
+;;; than APPLICATION, so that it can not be used for one of APPLICATION.
+(defgeneric taken-p (pane application))
+
+(defmethod taken-p (pane application)
+  (declare (ignore pane application))
+  nil)
+
 ;;; Return the pane to use, or NIL.  One in the window that the pointer is
 ;;; in is preferred.  Unless TYPEIN-P is true, one that is only there for an
 ;;; outer request does not count.  The pane gets input while LAYER gets all of
 ;;; it, or while there is no such layer if LAYER is NIL.
-(defun find-interactor (typein-p &optional (layer (input-layer)))
+(defun find-interactor (typein-p &optional (layer (input-layer))
+				   (application (current-application)))
   (let ((panes (loop for pane in (reverse (listed-panes clim3:*port*))
 		     when (and (typep pane 'clim3:interactor-pane)
 			       (eq (layer-around pane) layer)
+			       (not (taken-p pane application))
 			       (or typein-p
 				   (not (typep pane 'typein-pane))))
 		       collect pane)))

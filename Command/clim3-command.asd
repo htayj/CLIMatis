@@ -10,4 +10,5 @@
    (:file "command" :depends-on ("command-packages" "command-table"
 				 "parameters"))
    (:file "command-type" :depends-on ("command-packages" "command"))
+   (:file "evaluate" :depends-on ("command-packages" "command"))
    (:file "key-processor" :depends-on ("command-packages" "command"))))

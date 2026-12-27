@@ -53,6 +53,7 @@
     sensitivity
     presentation-types
     syntax
+    forms
     input-contexts
     pointer-documentation
     pointing
@@ -90,7 +91,9 @@
     typed-input
     input-history
     typed-fields
+    pickers
     typein
+    keep-line
     dialogs
     keyboard
     transcript

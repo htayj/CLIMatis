@@ -4,7 +4,8 @@
 ;;;
 ;;; The desk of an office that pays its 1000 people and gives them
 ;;; leave.  Everything can be typed in the line at the bottom, and
-;;; whatever is on the screen can be clicked on instead.
+;;; whatever is on the screen can be clicked on instead.  F4 opens a calendar
+;;; for a day.
 
 (define-demo typed-input
     ((%limit :initform 500 :accessor limit)
@@ -16,7 +17,7 @@
   :group :input
   :page-width 1100
   :documentation "Type a command.  Tab completes, and a click also gives an argument."
-  :commands (pay book-leave set-limit remove-entry))
+  :commands (pay book-leave set-limit remove-entry clim3:evaluate-form))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -286,24 +287,120 @@
    width
    (clim3:vbox* (heading title) (clim3:vbrick 6) (clim3:sponge zone))))
 
+;;; A row is never lower than its text, whatever room there is.
 (defun list-of-objects (objects type demo)
-  (clim3:vbox
-   (append (loop for object in objects
-		 collect (clim3:vsnug
-			  (clim3:left
-			   (clim3:present object :type type :view demo))))
-	   (list (clim3:sponge)))))
+  (clim3:vscroll
+   (clim3:vbox
+    (loop for object in objects
+	  collect (clim3:vsnug
+		   (clim3:left
+		    (clim3:present object :type type :view demo)))))))
 
 (defparameter *first-day* (make-day 2026 12 24))
 
 (defun shown-days ()
-  (loop repeat 14
+  (loop repeat 11
 	for day = *first-day* then (next-day day)
 	collect day))
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; The calendar beside the line, for the day at the caret.  A day in it is
+;;; an ordinary presentation.
+
+;;; Return 0 for a Monday and 6 for a Sunday.
+(defun weekday (day)
+  (let ((year (if (< (month day) 3) (1- (year day)) (year day))))
+    (mod (+ year (floor year 4) (- (floor year 100)) (floor year 400)
+	    (elt '(0 3 2 5 0 3 5 1 4 6 2 4) (1- (month day)))
+	    (date day) -1)
+	 7)))
+
+;;; Return the first day of the month that is COUNT months after DAY.
+(defun first-of-month (day &optional (count 0))
+  (multiple-value-bind (years month)
+      (floor (+ (1- (month day)) count) 12)
+    (make-day (+ (year day) years) (1+ month) 1)))
+
+;;; A function without parameters that returns the day that it is.
+(defvar *today-function*
+  (lambda ()
+    (multiple-value-bind (second minute hour date month year)
+	(get-decoded-time)
+      (declare (ignore second minute hour))
+      (make-day year month date))))
+
+(defun same-day-p (day other-day)
+  (and (not (null other-day))
+       (= (day-number day) (day-number other-day))))
+
+(defun calendar-cell (zone)
+  (clim3:hbrick 30 (clim3:vbrick 24 (clim3:center zone))))
+
+(defparameter *chosen-day-color* (clim3:make-color 0.75 0.8 1.0))
+
+;;; As large as the other days.
+(defparameter *today-style* (clim3:text-style :free :sans :bold 12))
+
+(defun date-zone (day chosen-day)
+  (calendar-cell
+   (make-instance 'clim3:standard-presentation
+     :gem day
+     :type (clim3:ptype 'calendar-day)
+     :content (let* ((text (format nil "~d" (date day)))
+		     (zone (clim3:border
+			    3 (if (same-day-p day (funcall *today-function*))
+				  (label text *today-style* *accent*)
+				  (label text)))))
+		(if (same-day-p day chosen-day)
+		    (panel zone *chosen-day-color*)
+		    zone)))))
+
+(defun week-rows (first chosen-day)
+  (let ((cells (append (loop repeat (weekday first)
+			     collect (calendar-cell (clim3:sponge)))
+		       (loop for date from 1 to (month-length (year first)
+							      (month first))
+			     collect (date-zone (make-day (year first) (month first)
+							  date)
+						chosen-day)))))
+    (loop while (not (null cells))
+	  collect (clim3:hbox
+		   (append (loop repeat 7
+				 while (not (null cells))
+				 collect (pop cells))
+			   (list (clim3:sponge)))))))
+
+;;; Show the month that starts with FIRST in WRAP.
+(defun show-month (wrap first chosen-day)
+  (flet ((turn-button (text count)
+	   (clim3-gadgets:button
+	    (label text)
+	    (lambda (button)
+	      (declare (ignore button))
+	      (show-month wrap (first-of-month first count) chosen-day)))))
+    (setf (clim3:child wrap)
+	  (clim3:vbox*
+	   (clim3:hbox* (turn-button "<" -1)
+			(clim3:sponge)
+			(clim3:center (label (format nil "~4,'0d-~2,'0d"
+						     (year first) (month first))
+					     *heading-style* *accent*))
+			(clim3:sponge)
+			(turn-button ">" 1))
+	   (clim3:hbox (loop for name in '("Mo" "Tu" "We" "Th" "Fr" "Sa" "Su")
+			     collect (calendar-cell (label name))))
+	   (clim3:vbox (week-rows first chosen-day))))))
+
+(defmethod clim3:make-picker ((type calendar-day) day view)
+  (declare (ignore view))
+  (let ((wrap (clim3:wrap)))
+    (show-month wrap (first-of-month (or day (funcall *today-function*))) day)
+    (clim3:border 6 wrap)))
+
 ;;; A few of the people, from all over the list.
 (defun shown-people ()
-  (loop for index from 0 below (length *people*) by 73
+  (loop for index from 0 below (length *people*) by 97
 	collect (elt *people* index)))
 
 (defmethod make-zone ((demo typed-input))
@@ -315,7 +412,7 @@
 	     (command-button "Book leave" 'book-leave)
 	     (command-button "Set limit" 'set-limit)
 	     (command-button "Remove entry" 'remove-entry)
-	     (label "Any of 1000 people can be typed.  Escape gives up."))
+	     (label "Type any of 1000 people, or a Lisp form.  F4 opens a calendar."))
     (clim3:vbrick 12)
     (clim3:sponge
      (clim3:hbox*
@@ -329,4 +426,4 @@
 		    (clim3:sponge (entries-wrap demo))))))
     (clim3:vbrick 10)
     (clim3:interactor-pane :command-prompt "Command" :columns 60
-			   :focused-p t))))
+			   :focused-p t :transcript-lines 5))))

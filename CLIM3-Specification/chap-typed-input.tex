@@ -24,12 +24,44 @@ window.  The command loop does not get a field either, because it
 always asks for something.
 
 \Defun {interactor-pane} {\key (command-prompt "Command") (columns 40) \newline
-  focused-p}
+  focused-p transcript-lines (transcript-limit 2000)}
 
 Return a new pane.  \code{command-prompt} is shown when an action is
 asked for, and \code{columns} is the natural width of the field in
 characters.  If \code{focused-p} is \emph{true}, the first field has
 the focus.
+
+If \code{transcript-lines} is not \code{nil}, the pane has a transcript
+above the prompt.  It is a positive integer, the height of the
+transcript in lines.  This is the natural height and also the largest
+one: the transcript can become smaller, but it never takes room from
+what the application shows next to the pane.  An application that wants
+a log that grows with the window puts a transcript of its own into a
+\code{sponge} or a split.  The pane keeps the last
+\code{transcript-limit} lines, $2000$ by default.
+
+The transcript has a line for each answer that \code{accept} or
+\code{acquire-action} returns, with the prompt and the text of the
+answer.  The parts of a typed answer are presentations of what they
+stand for, and so is an entire answer that was not typed, so the user
+can click on them to answer another request.  The transcript is a
+\code{selectable-output}: its text can be marked with the pointer and
+copied, as it is shown, and the field keeps the focus meanwhile.  Where
+a press would answer the request, shift is needed to mark.  A request
+that is abandoned leaves no line.  The keys Page Up, Page Down, and
+Meta-V in the field scroll the transcript.
+
+If an application has several such panes, the line goes to the one where
+a request was last shown.  An answer that is typed in another place, for
+example in a modal zone, is in the transcript as well.
+
+\Defgeneric {interactor-stream} {application}
+
+Return a text output stream that writes to the transcript of
+\code{application}, or \code{nil} if there is none.  The command loop
+binds \code{*standard-output*} to it while a command is executed.  If it
+is \code{nil}, \code{*standard-output*} stays as it is.  An application
+can have a method that returns another stream.
 
 After each change of the text or of the caret, the contents are parsed
 once, as a member of the type that is asked for.  What the pane shows,
@@ -82,6 +114,12 @@ not given one.  If the default can not be computed, the text is wrong at
 that place.  A command without \code{\&rest} does not accept more
 arguments than it has parameters.
 
+A command line shows a prompt in front of each argument, which is the
+one of the parameter.  After a space, it also shows the prompt and the
+default of the optional argument that can come next, or
+\code{(keywords)} if only named arguments can.  The default is the one
+that the command would get after the arguments that have been typed.
+
 The abort gesture clears a command line (when there is no selection in
 the field).  In an empty one, and while something else is asked for, it
 is left to the key processor.
@@ -102,6 +140,41 @@ be recalled in the field:
 Each of these can be undone.  An entry is parsed like any other text, so
 one that is no longer right is shown as wrong.
 
+\subsection{The list of names}
+
+The last line of an interactor pane shows at most eight names.  With the
+gesture \code{:possibilities}, which is Control-?, or with a click on
+``and \emph{n} more'', the user opens a list of all names that are
+possible at the caret.  The list is above or below the pane, wherever
+there is more room, and it never covers the pane.  It begins where the
+field does, or as near to that as there is room.  A click on a name puts
+the object into the text, as a click on any other presentation of it
+does.  The same gesture or \code{:abort} closes the list, and the text
+stays as it is.
+
+The list follows what the user does to the text.  What has been typed is
+displayed first, and the list changes in the update after that.  When
+the names change for another reason, the list stays as it is until the
+text changes.  If the user then clicks on a name that is not possible
+any more, the pane says so, and nothing else happens.
+
+With the gesture \code{:show-history}, which is Meta-Escape, the list
+shows the input history for the part of the text at the caret instead,
+the most recent entry first.  A click on an entry does what yanking it
+does, and closes the list.
+
+\subsection{Help}
+
+With the gesture \code{:help}, which is F1 or Control-/, the user gets
+help above the list of names: what is expected at the caret, the default
+of the request, and for a command its label, the documentation string of
+the function, and a line for each parameter with its type, its prompt,
+its default and its documentation.  A default that depends on earlier
+arguments is shown when these are known.  A default is not shown if
+\code{history-key} returns \code{nil} for its type, because that is the
+sign of a secret.  See \code{describe-expected} for adding per-type help
+text \seechap{chap-presentations}.
+
 \subsection{Focus}
 
 The field for an argument, or for any other call of \code{accept},
@@ -120,11 +193,20 @@ The field works like the one of an \code{interactor-pane}.  This
 includes the arguments of a command that the command loop asks for.
 The command loop itself never has such a field.
 
+The strip at the bottom is as wide as the window.  What is in it is in a
+column in the middle, which is at most $1100$ units wide, so that it is
+near to what the user looks at in a wide window.
+
 The window is the one of the application that has the keyboard, or else
-the one that the pointer is in, or the main window.  While there is a
+the one that the pointer is in, or the main window.  While an
+application asks for something at the bottom of its window, another
+application that runs inside it does not use that field, but asks in a
+window of its own.  While there is a
 modal zone, it is the window with that zone, and the field can be used
 like the modal zone.  When the window of a field is closed while
-something is asked for, the request, with all that has been typed, goes
+something is asked for, or the \code{interactor-pane} with the field is
+taken out of its window, for instance because the layout is switched,
+the request, with all that has been typed, goes
 to another \code{interactor-pane} that can be used, or to the bottom of
 another window of the application.  This is also done for a request in
 an \code{interactor-pane}.  An action that the command loop asks for
@@ -141,9 +223,9 @@ unless it has been closed.
 
 A type that has no method for \code{parse} (other than the default
 method on \code{presentation-type}) can not be typed.  Then there is
-only the prompt, and not even that if the window has a
-\code{pointer-documentation-pane} or a \code{prompt-pane} of the
-application, which shows it already.
+only the prompt, and only while the window has no \code{prompt-pane} of
+the application and no \code{pointer-documentation-pane}, which would
+show it.
 
 When requests are nested, the strips at the bottom of a window cover
 each other in the order in which the objects were asked for, so the
@@ -200,7 +282,11 @@ have a class of its own; \code{string} with a prompt that says
 
 After the user has typed \code{log-in ada xyzzy}, the history has an
 entry \code{ada} for strings, but none for the password and none for the
-line.
+line.  What is typed for a secret type is not in a transcript either:
+the transcript shows \code{***} in the place of the secret, and only the
+other parts of a typed line are presentations.  An object that contains
+a secret and was not typed is shown the same way, without any
+presentation.  What a command itself writes is not checked.
 
 \Defun {input-history} {application key}
 
@@ -251,8 +337,8 @@ what it did before.
 
 \subsection{Asking for the values}
 
-\Defmacro {accepting-values} {(\key title window check (done "Done") \newline
-  (cancel "Cancel") initial-focus) \body body}
+\Defmacro {accepting-values} {(\key title (place :modal) window check \newline
+  (done "Done") (cancel "Cancel") initial-focus) \body body}
 
 Show the fields that \code{body} describes, and let the user fill them
 in.  Return two values:
@@ -273,11 +359,44 @@ fields, zones and such lists.  A list, or a single field, is given to
 \code{fields}.  The body is evaluated for the first time before anything
 is shown.
 
-The dialog is shown on top of \code{window}, with \code{title} above it,
-as by \code{with-modal-zone}, so no other zone gets any input meanwhile.
+The argument \code{place} says where the dialog is shown:
+\begin{itemize}
+\item \code{:modal}, the default: on top of \code{window}, with
+  \code{title} above it, as by \code{with-modal-zone}.  No other zone
+  gets any input.
+\item \code{:edge}: at the bottom edge of the window, where it takes
+  space.  If that window is closed, the dialog goes to another window of
+  the application, with everything that has been typed.
+\item \code{:window}: in a window of its own, with \code{title} as its
+  title.  When the user closes that window, the dialog is canceled, and
+  \code{window-close-requested} of the application is not asked.
+\item a zone that \code{dialog-place} has returned: in that zone.
+\end{itemize}
+\code{:modal} is used in place of the last two if a modal zone gets all
+input, or if the zone is not in a window.  If there is no window left
+for the dialog, or if its zone is taken out of the window,
+\code{accepting-values} returns \code{nil} and \code{nil}, as if the
+user had canceled the dialog.
+
+A dialog that is not modal leaves the rest of the application alone.
+When the user clicks on an object elsewhere, it goes into the field with
+the focus if it is a member of the type of that field.  Otherwise it can
+answer a request outside of the dialog, such as the one of the command
+loop for the next command, or one of a command that has called
+\code{accept} around the dialog.  \emph{That request is over then, and
+the dialog with it: the dialog goes away without a question, and
+everything that has been typed into its fields is lost}, also a text
+that is not finished.  A client that can not afford this uses
+\code{:modal}, where no request outside of the dialog can be answered.
+
 \code{done} and \code{cancel} are the labels of the buttons below the
 fields.  \code{initial-focus} is the id of the field that has the focus
 first.  By default, that is the first field that accepts it.
+
+In each place, a dialog that is higher than the room it has can be
+scrolled, because the size of a window is up to the user and the window
+manager.  When the room becomes smaller, the field with the focus stays
+in the view, unless the user has scrolled away from it.
 
 \code{check} is a function without parameters that says whether the
 values go together, or \code{nil}.  It is called when the user wants to
@@ -301,11 +420,25 @@ one in any other function that is called for an event.  If it is not
 handled there, the dialog goes away together with the command, and the
 values are lost.
 
-\Defun {accept-values} {function \key title window check (done "Done") \newline
-  (cancel "Cancel") initial-focus}
+\Defun {accept-values} {function \key title (place :modal) window check \newline
+  (done "Done") (cancel "Cancel") initial-focus}
 
 Do what \code{accepting-values} does, with a call of \code{function},
 which has no parameters, in the place of the body.
+
+\Defclass {dialog-place}
+
+\Defun {dialog-place} {}
+
+Return a zone for the layout of an application.  It shows the dialog
+that has this zone as its \code{place}, and otherwise it is empty.  If a
+dialog leads to another one with the same place, the inner one is shown
+until it is finished.  An update of a zone around it leaves the dialog
+alone.
+
+The dialog has its natural size in the upper left corner of the zone, so
+a client that wants the zone to take no space while it is empty can put
+it into an \code{hsnug} or a \code{vsnug}.
 
 \subsection{Fields}
 
@@ -417,6 +550,10 @@ These keys have a meaning in every dialog:
   the one before.
 \item The gesture \code{:abort} cancels the dialog.
 \end{itemize}
+The keys that no zone in the dialog wants do the same in each place: the
+return key finishes the dialog, the gesture \code{:abort} cancels it,
+and the tab key goes to the next field.  In a dialog that is not modal,
+this only holds while a zone in the dialog has the focus.
 
 \subsection{What a field looks like}
 
@@ -474,6 +611,64 @@ The dialog does not call this function for the style \code{:text}.  The
 method of the library for that style returns an instance of
 \code{typed-field}, for methods that want to put it into a zone together
 with something else.
+
+\subsection{Pickers}
+\label{sec-pickers}
+
+A \concept{picker} is a zone beside a field for text, in which the user
+can point at an object in place of typing it, for example a calendar for
+a day.  It works in a dialog, in an \code{interactor-pane}, in the field
+at the bottom of a window \seesec{sec-typein}, and in a
+\code{typed-field}.
+
+The gesture \code{:picker}, which is the key F4, shows the picker, and
+hides it again.  In a dialog, a field with a picker also has a small
+button after it that does the same.  The gesture \code{:abort} hides a
+picker, and does nothing else then.
+
+\Defgeneric {make-picker} {type object view}
+
+Return a zone in which the user can choose a member of the presentation
+type \code{type}, or \code{nil} if there is none, which is what the
+default method does.  \code{object} is the object that the text stands
+for, or \code{nil} if the text is not right.  \code{view} is the view
+that the text is read with.  The methods for \code{and} and
+\code{satisfying} call the function for the type inside.
+
+The zone answers as any other zone does: it contains presentations of
+members of \code{type}, or it calls \code{supply} with the object and
+the type when the user has decided.  The object then goes into the text,
+in the place of the part that the picker is for, and the picker stays.
+
+A method has no effects.  It is called again when the text stands for
+another object, and the zone that is shown is updated then
+\seechap{chap-update}, so a zone in it that has a state of its own can
+keep it.
+
+A picker is for the innermost part of the text at the caret that has
+one, or for the entire text.  So in a period such as
+\code{2026-12-24 to 2026-12-31}, there is a calendar for the first day
+or for the last one, depending on where the caret is.  When the caret
+moves to a part without a picker, the picker goes away.  It also goes
+away when the field loses the focus.
+
+No zone in a picker can have the focus, since the keys are for the text.
+The gestures \code{:next-target} and \code{:previous-target} also go
+through the presentations in a picker, so an object in it can be chosen
+without a pointer.
+
+\begin{verbatim}
+  (defmethod make-picker ((type calendar-day) day view)
+    (month-zone (or day (today))))
+\end{verbatim}
+
+\Defvar {*show-pickers*}
+
+If the value is \code{:on-demand}, which is the default, a picker is
+shown when the user asks for it.  If it is \code{:always}, a picker is
+shown whenever there is one for what is at the caret.  The user can
+still hide it, and it comes back when there is something else to
+choose.
 
 \subsection{Conditions}
 
@@ -550,7 +745,10 @@ window or any zone in it, from the top edge down.  By default, it is
 the window in which \code{accept} would ask for something.  An error is
 signaled if there is no such window.
 
-The output is as wide as the window, and as high as it needs to be.  If
+The output is as wide as the window, and as high as it needs to be.  What
+is in it is in a column in the middle, which is at most $1100$ units
+wide, except that something in it that needs more space, such as a
+table, gets it up to the width of the window.  If
 the window is not high enough, the output can be scrolled.  It takes no
 space from what the window shows, and nothing is shown until something
 is written.  Output for the same window is added to what is already
@@ -594,3 +792,9 @@ The output can have everything that a transcript can have, for example
 margins, stops, presentations, and zones that are lines of their own.
 When it goes away, it is not shown again, and the zones in it can be
 used again.
+
+The user can mark the text of the output with the pointer and copy it.
+A drag that marks something keeps the output there, and so does the key
+that copies it.  A click that marks nothing and any other key do what
+they do without this.  The output never has the focus, so what has it
+keeps it, and the text can not be marked with the keyboard.

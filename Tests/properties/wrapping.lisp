@@ -47,7 +47,7 @@
 (defparameter *holder-kinds*
   '(:border :center :top :bottom :left :right :top-left :top-right :bottom-left
     :bottom-right :hframe :hbrick :hsponge :wrap :hsnug :vsnug :framed
-    :shadowed :label-above :label-beside :vscroll :hscroll :scroll))
+    :edge-column :shadowed :label-above :label-beside :vscroll :hscroll :scroll))
 
 (defun layout-descriptor-p (descriptor)
   (and (consp descriptor)
@@ -119,6 +119,7 @@
       (:hbrick (clim3:hbrick number zone))
       (:hsponge (clim3:hsponge zone))
       (:wrap (clim3:wrap zone))
+      (:edge-column (clim3-application::edge-column zone))
       (:hsnug (clim3:hsnug zone))
       (:vsnug (clim3:vsnug zone))
       (:framed (clim3-gadgets:framed zone :thickness 1 :padding (floor number 16)
@@ -169,11 +170,15 @@ puddles."
 
 (defparameter *all-of-it* 1000000)
 
+;;; Most of the random widths are larger than this.
+(defparameter *narrow-column-width* 60)
+
 (defproperty wrapping.nothing-is-cut
     ((descriptor (gen-layout))
      (width (gen-integer-in 1 200)))
     (:suite :clim3.properties.wrapping)
-  (let ((clim3:*port* (make-instance 'test-port)))
+  (let ((clim3:*port* (make-instance 'test-port))
+        (clim3-application::*edge-column-width* *narrow-column-width*))
     (multiple-value-bind (root puddles) (connect-layout descriptor clim3:*port*)
       (classify (if puddles :wrapping :rigid))
       (clim3-ext:impose-size root width *all-of-it*)
@@ -195,7 +200,8 @@ puddles."
                        :max-length 8))
      (width (gen-integer-in 1 200)))
     (:suite :clim3.properties.wrapping)
-  (let ((clim3:*port* (make-instance 'test-port)))
+  (let ((clim3:*port* (make-instance 'test-port))
+        (clim3-application::*edge-column-width* *narrow-column-width*))
     (multiple-value-bind (root puddles) (connect-layout descriptor clim3:*port*)
       (let ((content (clim3:child root))
             (current-width 100))

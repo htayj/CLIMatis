@@ -566,6 +566,98 @@ EVERYTHING-CHANGES-P, but that begins with the third switch."
          (unless own-p
            (clim3:disconnect window clim3:*port*)))))))
 
+;;; A split in a layout. Each layout has one of its own, for some of the same panes.
+
+(defclass splitting-application (described-application) ()
+  (:default-initargs :panes '(:plain :plain :plain) :layouts '((0 1) (1 0 2) (2 0))
+                     :size '(200 200)))
+
+(defmethod clim3-ext:make-pane ((application splitting-application) (pane-name integer))
+  (clim3:hframe 10 30 nil (clim3:vframe 10 30 nil (clim3:brick 5 5))))
+
+(defun split-orientation-of-layout (layout-name)
+  (if (evenp layout-name) :horizontal :vertical))
+
+(defmethod clim3-ext:make-layout
+    ((application splitting-application) (layout-name integer))
+  (funcall (ecase (split-orientation-of-layout layout-name)
+             (:horizontal #'clim3-gadgets:hsplit)
+             (:vertical #'clim3-gadgets:vsplit))
+           (mapcar #'clim3-ext:pane-slot
+                   (nth layout-name (described-layouts application)))))
+
+(define-generator gen-split-frames-operation () #'consp
+  (frequency (5 (tuple :switch (gen-integer-in 0 2)))
+             (4 (tuple :drag (gen-integer-in 0 1) (gen-integer-in 0 200)))
+             (2 (tuple :switch-in-drag (gen-integer-in 0 1) (gen-integer-in 0 200)
+                       (gen-integer-in 0 2)))
+             (2 (tuple :key (gen-integer-in 0 1) (gen-member :left :right :up :down)))
+             (1 (tuple :resize (gen-integer-in 60 400)))))
+
+(defproperty frames.each-layout-keeps-its-proportions
+    ((operations (list (gen-split-frames-operation) :max-length 15)))
+    (:suite :clim3.properties.frames)
+  (let ((application (make-instance 'splitting-application))
+        (known (list '(1 1) '(1 1 1) '(1 1)))
+        (size 200))
+    (call-in-running-application
+     application
+     (lambda (entry)
+       (labels ((split ()
+                  (clim3:child (clim3-application::holder application)))
+                (orientation ()
+                  (split-orientation-of-layout (clim3:current-layout application)))
+                (divider (index)
+                  (let ((dividers (split-dividers (split))))
+                    (elt dividers (mod index (length dividers)))))
+                (move (along)
+                  (if (eq (orientation) :horizontal)
+                      (clim3-framebuffer:handle-pointer-position entry along 5)
+                      (clim3-framebuffer:handle-pointer-position entry 5 along)))
+                (press-and-move (index along)
+                  (let ((divider (divider index)))
+                    (move (+ 3 (if (eq (orientation) :horizontal)
+                                   (clim3:hpos divider)
+                                   (clim3:vpos divider)))))
+                  (clim3-framebuffer:handle-button-press entry 1 0)
+                  (move along))
+                (remember ()
+                  (let ((value (clim3-gadgets:value (split))))
+                    (unless (every #'= value (nth (clim3:current-layout application) known))
+                      (classify :changed))
+                    (setf (nth (clim3:current-layout application) known) value))))
+         (clim3-framebuffer:update-entry entry)
+         (loop for (kind argument second third) in operations
+               do (ecase kind
+                    (:switch
+                     (setf (clim3:current-layout application) argument))
+                    (:drag
+                     (press-and-move argument second)
+                     (clim3-framebuffer:handle-button-release entry 1 0)
+                     (remember))
+                    ;; The drag is given up, unless the layout stays the same.
+                    (:switch-in-drag
+                     (let ((same-p (eql third (clim3:current-layout application))))
+                       (press-and-move argument second)
+                       (setf (clim3:current-layout application) third)
+                       (clim3-framebuffer:handle-button-release entry 1 0)
+                       (when same-p
+                         (remember))))
+                    (:key
+                     (clim3:focus (divider argument))
+                     (type-gadget-key entry second)
+                     (remember))
+                    (:resize
+                     (setf size argument)
+                     (set-test-entry-size entry size size)))
+                  (clim3-framebuffer:update-entry entry)
+                  (let ((value (nth (clim3:current-layout application) known)))
+                    (holds (equal (clim3-gadgets:value (split)) value))
+                    (holds (sizes-fit-p (shown-pane-sizes (split) (orientation))
+                                        value
+                                        (mapcar (constantly 10) value)
+                                        (- size (* 7 (1- (length value)))))))))))))
+
 (defproperty frames.what-is-wrong-changes-nothing
     ((title (gen-window-title)))
     (:suite :clim3.properties.frames)
@@ -1028,11 +1120,21 @@ scope that it began with."
         nil
         (second (first requests)))))
 
+(defun asked-in-a-field-p (application)
+  "The argument of a command has a field, which shows the prompt."
+  (let ((scope (find :part (activation application) :key #'first :test-not #'eq)))
+    (and (eq (first scope) :loop) (third scope))))
+
 (defun check-prompts ()
+  "The first pane that can shows the prompt. The default is there if nothing is asked for."
   (dolist (application (remove-duplicates (mapcar #'second *scopes*)))
-    (loop for (name command-loop-p default) in '((plain nil "Nothing.") (all t ""))
-          do (holds (equal (shown-text (clim3:find-pane name application))
-                           (or (expected-prompt application command-loop-p) default))))))
+    (let ((shown-p (asked-in-a-field-p application)))
+      (loop for (name command-loop-p default) in '((plain nil "Nothing.") (all t ""))
+            for prompt = (if shown-p nil (expected-prompt application command-loop-p))
+            for asked-p = (expected-prompt application nil)
+            do (holds (equal (shown-text (clim3:find-pane name application))
+                             (or prompt (if asked-p "" default))))
+               (when prompt (setf shown-p t))))))
 
 (define-generator gen-prompt-operation () #'consp
   (frequency (4 (tuple :ask))

@@ -155,7 +155,7 @@
     (%anchor :derived) (%drag-timer :derived)))
 
 (defmethod clim3-ext:slot-roles append ((zone text-field))
-  '((%line :derived) (%on-activate :invisible)))
+  '((%line :derived) (%annotations :derived) (%on-activate :invisible)))
 
 (defmethod clim3-ext:slot-roles append ((zone text-editor))
   '((%rows :derived) (%view :derived) (%goal-hpos :derived)
@@ -171,7 +171,8 @@
 
 (defmethod clim3-ext:slot-roles append ((zone text-view))
   '((%control :derived) (%shown-before :derived)
-    (%top-position :derived) (%top-distance :derived)))
+    (%top-position :derived) (%top-distance :derived)
+    (%top-noted-p :derived)))
 
 ;;; The text is in the buffer, and it is only state if the client has not
 ;;; given it back as the value.

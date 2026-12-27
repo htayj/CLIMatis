@@ -81,6 +81,8 @@
    ;; The natural width, in characters.
    (%columns :initarg :columns :initform 20 :reader columns)
    (%hidden-p :initarg :hidden-p :initform nil :accessor hidden-p)
+   ;; See SHOWN-ANNOTATIONS.
+   (%annotations :initform '() :reader annotations)
    (%on-activate :initarg :on-activate :initform nil :accessor on-activate))
   (:default-initargs :before *text-frame-size* :after *text-frame-size*))
 
@@ -148,6 +150,35 @@
   (declare (ignore position))
   nil)
 
+;;; Show some strings between the characters of the text.  NEW-ANNOTATIONS is a
+;;; list with an element (INDEX STRING) for each one, with ascending indices.
+;;; The user can neither select nor modify them, and they are not in the value.
+(defun (setf annotations) (new-annotations control)
+  (check-type control text-field)
+  (loop with length = (length (value control))
+	for previous = -1 then index
+	for (index string) in new-annotations
+	do (check-type string string)
+	   (unless (and (integerp index) (< previous index) (<= index length))
+	     (error "The indices of the annotations ~s do not ascend from 0 ~
+		     to ~d."
+		    new-annotations length)))
+  (unless (equal new-annotations (annotations control))
+    (setf (slot-value control '%annotations) new-annotations))
+  new-annotations)
+
+;;; When the text gets shorter, an annotation can be behind it until the
+;;; client gives new ones.
+(defmethod shown-annotations ((control text-field))
+  (if (or (null (annotations control)) (prompting-p control))
+      '()
+      (loop with length = (length (chars (field-line control)))
+	    for (index string) in (annotations control)
+	    while (<= index length)
+	    collect (list index
+			  (substitute-if-not #\Space #'graphic-char-p
+					     string)))))
+
 (defparameter *hidden-char* (code-char #x2022))
 
 (defmethod displayed-chars ((control text-field) chars)
@@ -190,10 +221,35 @@
 
 (defmethod position-at ((control text-field) hpos vpos)
   (declare (ignore vpos))
-  (let ((line (field-line control)))
+  (let* ((line (field-line control))
+	 (chars (displayed-chars control (chars line)))
+	 (annotations (shown-annotations control)))
     (multiple-value-bind (caret-column char-column)
-	(column-at line (displayed-chars control (chars line)) hpos)
-      (values (cons 0 caret-column) (cons 0 char-column)))))
+	(column-at line
+		   (if (null annotations)
+		       chars
+		       (annotated-chars chars annotations))
+		   hpos)
+      (flet ((place (column)
+	       (cons 0 (column-without-annotations column annotations))))
+	(values (place caret-column) (place char-column))))))
+
+;;; Return the horizontal position in CONTROL of the character at INDEX, or of
+;;; the edge that it is behind.  The first one is where CONTROL begins.
+(defun index-hpos (control index)
+  (let* ((line (field-line control))
+	 (chars (displayed-chars control (chars line)))
+	 (annotations (shown-annotations control))
+	 (column (annotated-column (min index (length chars)) annotations)))
+    (if (or (zerop column) (null (clim3-ext:client line)))
+	0
+	(max 0 (min (clim3:width control)
+		    (+ (- (column-position
+			   line (annotated-chars chars annotations) column)
+			  (offset line))
+		       (loop for zone = line then (clim3-ext:parent zone)
+			     until (eq zone control)
+			     sum (clim3:hpos zone))))))))
 
 ;;; ON-CHANGE is performed each time that the user has modified the text,
 ;;; ON-ACTIVATE when the user presses the return key, and

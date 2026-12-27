@@ -329,6 +329,51 @@
        (null (composition control))
        (empty-p control)))
 
+;;; Annotations are shown between the characters of a line, but they do not
+;;; belong to the text.  They are a list with an element (COLUMN STRING) for
+;;; each one, with ascending columns.  A caret at that column is after the
+;;; annotation.
+(defgeneric shown-annotations (control))
+
+(defmethod shown-annotations ((control text-control))
+  '())
+
+(defun annotated-chars (chars annotations)
+  (with-output-to-string (stream)
+    (loop with start = 0
+	  for (column string) in annotations
+	  do (write-string chars stream :start start :end column)
+	     (write-string string stream)
+	     (setf start column)
+	  finally (write-string chars stream :start start))))
+
+;;; Return the column in the annotated characters.  If BEFORE-P is true, it is
+;;; the one before an annotation at COLUMN.
+(defun annotated-column (column annotations &optional before-p)
+  (+ column
+     (loop for (start string) in annotations
+	   while (if before-p (< start column) (<= start column))
+	   sum (length string))))
+
+;;; The inverse.  Everything in an annotation is at its column.
+(defun column-without-annotations (column annotations)
+  (loop for (start string) in annotations
+	do (cond ((<= column start) (return column))
+		 ((<= column (+ start (length string))) (return start))
+		 (t (decf column (length string))))
+	finally (return column)))
+
+;;; Return the annotations for the characters with the text that is being
+;;; composed at COLUMN.
+(defun composed-annotations (control column)
+  (let ((annotations (shown-annotations control))
+	(length (length (car (composition control)))))
+    (if (or (null column) (zerop length))
+	annotations
+	(loop for (start string) in annotations
+	      collect (list (if (> start column) (+ start length) start)
+			    string)))))
+
 ;;; The caret is before the prompt and not on it.
 (defun text-indentation (control)
   (if (prompting-p control) *caret-width* 0))
@@ -341,19 +386,27 @@
 		     (clim3-edit:column point)
 		     nil))
 	 (chars (chars line)))
-    (if (or (null column) (null (composition control)))
-	(values (displayed-chars control chars) column)
-	(destructuring-bind (text . cursor) (composition control)
-	  (values (displayed-chars
-		   control
-		   (concatenate 'string (subseq chars 0 column) text
-				(subseq chars column)))
-		  (+ column (or cursor (length text))))))))
+    (multiple-value-bind (displayed caret)
+	(if (or (null column) (null (composition control)))
+	    (values (displayed-chars control chars) column)
+	    (destructuring-bind (text . cursor) (composition control)
+	      (values (displayed-chars
+		       control
+		       (concatenate 'string (subseq chars 0 column) text
+				    (subseq chars column)))
+		      (+ column (or cursor (length text))))))
+      (let ((annotations (composed-annotations control column)))
+	(if (null annotations)
+	    (values displayed caret)
+	    (values (annotated-chars displayed annotations)
+		    (if (null caret)
+			nil
+			(annotated-column caret annotations))))))))
 
 (defmethod line-string ((control text-control) line)
   (cond ((prompting-p control)
 	 (prompt control))
-	((null (composition control))
+	((and (null (composition control)) (null (shown-annotations control)))
 	 (displayed-chars control (chars line)))
 	(t
 	 (values (line-display control line (line-number control line))))))
@@ -369,16 +422,28 @@
 	 (length (length (chars line)))
 	 (point (clim3-edit:point buffer))
 	 (composition (composition control))
-	 (composition-length (length (car composition))))
-    (flet ((display-columns (columns)
-	     ;; What is after the point moves to the right to make room for
-	     ;; the text being composed.
-	     (if (= number (clim3-edit:line point))
-		 (loop for column in columns
-		       collect (if (> column (clim3-edit:column point))
-				   (+ column composition-length)
-				   column))
-		 columns)))
+	 (composition-length (length (car composition)))
+	 (annotations (composed-annotations
+		       control
+		       (if (= number (clim3-edit:line point))
+			   (clim3-edit:column point)
+			   nil))))
+    (labels ((annotated-columns (columns)
+	       (if (or (null columns) (null annotations))
+		   columns
+		   (destructuring-bind (start end) columns
+		     (list (annotated-column start annotations)
+			   (annotated-column end annotations (< start end))))))
+	     (display-columns (columns)
+	       ;; What is after the point moves to the right to make room for
+	       ;; the text being composed.
+	       (annotated-columns
+		(if (= number (clim3-edit:line point))
+		    (loop for column in columns
+			  collect (if (> column (clim3-edit:column point))
+				      (+ column composition-length)
+				      column))
+		    columns))))
       (multiple-value-bind (chars caret) (line-display control line number)
 	(multiple-value-bind (start end) (selection control)
 	  (make-look
@@ -404,7 +469,15 @@
 	   :composition (if (or (null composition) (null caret))
 			    nil
 			    (let ((column (clim3-edit:column point)))
-			      (list column (+ column composition-length))))
+			      (annotated-columns
+			       (list column (+ column composition-length)))))
+	   :annotations (if (prompting-p control)
+			    '()
+			    (loop for (column string) in annotations
+				  for start = (annotated-column
+					       column annotations t)
+				  collect (list start
+						(+ start (length string)))))
 	   :wrong (multiple-value-bind (start end) (wrong-positions control)
 		    (if (null start)
 			nil
@@ -592,12 +665,22 @@
       (activated control (value control)))
     (not refused-p)))
 
-;;; Commands on words would tell where the words of a hidden text are.
+;;; Commands on words and expressions would tell where those of a hidden text
+;;; are.
 (defparameter *commands-on-hidden-text*
   '((clim3-edit:forward-word . clim3-edit:end-of-line)
     (clim3-edit:backward-word . clim3-edit:beginning-of-line)
     (clim3-edit:kill-word . clim3-edit:kill-line)
-    (clim3-edit:backward-kill-word . clim3-edit:backward-kill-line)))
+    (clim3-edit:backward-kill-word . clim3-edit:backward-kill-line)
+    (clim3-edit:forward-expression . clim3-edit:end-of-line)
+    (clim3-edit:backward-expression . clim3-edit:beginning-of-line)
+    (clim3-edit:kill-expression . clim3-edit:kill-line)
+    (clim3-edit:backward-kill-expression . clim3-edit:backward-kill-line)
+    (clim3-edit:transpose-expressions . clim3-edit:end-of-line)
+    (clim3-edit:upcase-word . clim3-edit:end-of-line)
+    (clim3-edit:downcase-word . clim3-edit:end-of-line)
+    (clim3-edit:capitalize-word . clim3-edit:end-of-line)
+    (clim3-edit:transpose-words . clim3-edit:end-of-line)))
 
 ;;; These functions are called by the function that OPERATE calls.
 

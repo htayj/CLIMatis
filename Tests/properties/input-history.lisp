@@ -176,3 +176,54 @@
                    (clim3:supply object
                                  (if (eq type 'clim3:command) type nil)))))
        :command-table *secret-table*))))
+
+;;; A click on a line of the list does what yanking the same entry does. An entry that is not
+;;; there any more is refused.
+(defproperty input-history.a-line-of-the-list-is-yanked
+    ((text (gen-member "" "typed-pay " "typed-pay 5 " "typed-pay 5 A")) (index (gen-integer-in 0 2))
+     (cleared-p (gen-boolean)))
+    (:suite :clim3.properties.input-history)
+  (let ((count 0))
+    (flet ((contents-after (function)
+             (let ((contents nil))
+               (call-with-typing
+                (lambda () (clim3:acquire-action clim3:*application*))
+                (list (lambda ()
+                        (set-test-entry-size (typing-entry) 500 400)
+                        (clim3:focus (typing-field))
+                        (clim3-framebuffer:handle-text-input (typing-entry) text)
+                        (funcall function)
+                        ;; The objects themselves count, not what they are wrapped in.
+                        (destructuring-bind (value extents caret) (typing-contents)
+                          (setf contents
+                                (list value caret
+                                      (loop for (start end object) in extents
+                                            collect (list start end
+                                                          (clim3-presentation::buffered-object
+                                                           object)))))))))
+               contents)))
+      (let ((clicked
+              (contents-after
+               (lambda ()
+                 (type-keystroke (typing-entry) '(#\Escape :meta))
+                 (clim3-framebuffer:update-entries clim3:*port*)
+                 (let ((lines (zones-in 'clim3-application::history-line
+                                        (clim3-application::typeout (typing-possibilities)))))
+                   (setf count (length lines))
+                   (setf index (mod index count))
+                   (when cleared-p
+                     (clim3:clear-input-history clim3:*application*))
+                   (click-zone (typing-entry) (elt lines index))
+                   (cond (cleared-p
+                          (holds (eq :error (first (clim3-application::status *typing-pane*))))
+                          (holds (string= text (clim3-gadgets:value (typing-field)))))
+                         (t
+                          (holds (null (typing-possibilities))))))))))
+        (classify (if cleared-p :cleared count))
+        (unless cleared-p
+          (holds (equal clicked
+                         (contents-after
+                          (lambda ()
+                            (type-keystroke (typing-entry) '(#\y :control :meta))
+                            (loop repeat index
+                                  do (type-keystroke (typing-entry) '(#\y :meta))))))))))))

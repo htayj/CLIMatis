@@ -39,7 +39,9 @@
    (%yanked :initform nil :accessor yanked)
    ;; Either NIL, or a list of the entries, the index of the one that has
    ;; replaced the contents, what was there before, and the contents after that.
-   (%recalled :initform nil :accessor recalled))
+   (%recalled :initform nil :accessor recalled)
+   ;; See the class PICKER.
+   (%picker :initform nil :accessor picker))
   (:default-initargs
    :host nil :given-objects '()
    :edit-table clim3-gadgets:*text-field-table*))
@@ -48,7 +50,7 @@
   '((%host :invisible) (%given-objects :object) (%told-objects :derived)
     (%known-objects :derived) (%modified-p :derived) (%known-elements :derived)
     (%known-caret :derived) (%reading :derived) (%indices :derived)
-    (%yanked :derived) (%recalled :derived)))
+    (%yanked :derived) (%recalled :derived) (%picker :derived)))
 
 ;;; This function is called when the contents of FIELD mean READING.
 ;;; PART-REQUESTS are the requests for the parts at the caret, innermost
@@ -139,10 +141,30 @@
       (clim3-presentation::failure-bounds reading)
     (cons (aref indices start) (aref indices end))))
 
-;;; Parse the contents, mark what is wrong, and return the reading.
-(defun parse-field (field elements indices caret &optional activated-p)
+(defun annotation-text (prompt type default)
+  (format nil "(~a~@[, default ~a~]) "
+	  (or prompt (clim3-presentation:type-description type))
+	  (if (or (null default) (secret-type-p type))
+	      nil
+	      (clim3:present-to-string (first default) type))))
+
+(defun annotations-for (reading indices)
+  (loop for (position prompt type default)
+	  in (reverse (clim3-presentation::prompts reading))
+	collect (list (aref indices position)
+		      (annotation-text prompt type default))))
+
+;;; Parse the contents, mark what is wrong, show the prompts of the parts, and
+;;; return the reading.  FAILURE is what was wrong when a text that can be parsed
+;;; was entered, or NIL.
+(defun parse-field
+    (field elements indices caret &optional activated-p failure)
   (let ((reading (clim3-presentation::read-contents
 		  (field-type field) elements)))
+    (unless (null failure)
+      ;; The parser has gone on after what is wrong.
+      (setf (clim3-presentation::failure reading) failure
+	    (clim3-presentation::stop reading) 0))
     (setf (known-elements field) elements
 	  (known-caret field) caret
 	  (reading field) reading
@@ -151,19 +173,24 @@
 	  (if (failure-shown-p reading activated-p)
 	      (wrong-range-of reading indices)
 	      nil))
+    (setf (clim3-gadgets:annotations field)
+	  (annotations-for reading indices))
     reading))
 
 ;;; Show what the contents mean.  They are parsed once.  While the user is
 ;;; being asked for something else, they are read again after that.
-(defun show-reading (field elements indices caret &optional activated-p)
-  (let ((reading (parse-field field elements indices caret activated-p)))
+(defun show-reading
+    (field elements indices caret &optional activated-p failure)
+  (let ((reading (parse-field field elements indices caret activated-p
+			      failure)))
     (unless (field-current-p (host field) field)
       (setf (known-caret field) nil))
     (note-reading (host field) field reading
 		  (part-requests
 		   field (clim3-presentation::parts-at reading caret) indices)
 		  (clim3-presentation::candidates-at reading caret)
-		  activated-p)))
+		  activated-p)
+    (follow-picker field)))
 
 (defun objects-of (reading)
   (if (null (clim3-presentation::failure reading))
@@ -330,13 +357,18 @@
 ;;; each token that is the beginning of a single name by that name, and try
 ;;; again, and when that does not help, show what is wrong and return NIL.  A
 ;;; text that is right is never completed, so a name can be the beginning of
-;;; another one.  READ is called with the elements and returns a reading.
+;;; another one.  READ is called with the elements and returns a reading.  A
+;;; text that is right can still turn out to be wrong when it is entered.
 (defun complete-reading (field read)
   (loop
     with length-after = nil
     do (multiple-value-bind (elements indices caret) (contents field)
 	 (let ((reading (funcall read elements)))
 	   (when (null (clim3-presentation::failure reading))
+	     (unless (clim3-presentation::finish-reading reading)
+	       (show-reading field elements indices caret t
+			     (clim3-presentation::failure reading))
+	       (return nil))
 	     (setf (reading field) reading
 		   (indices field) indices)
 	     (return reading))
@@ -364,7 +396,10 @@
       :parts (loop for (type start end object label)
 		     in (clim3-presentation::outermost-parts (reading field))
 		   collect (list type (aref indices start) (aref indices end)
-				 object label))
+				 (if (typep object 'clim3:form-text)
+				     (clim3:read-form-text object)
+				     object)
+				 label))
       :all-parts (loop for (type start end)
 			 in (clim3-presentation::parsed (reading field))
 		       collect (list type (aref indices start)
@@ -379,9 +414,16 @@
 (defgeneric handle-key-first (field event))
 
 (defmethod handle-key-first ((field clim3:typed-field) event)
-  (if (equal (clim3:event-keystroke event) '(#\Tab))
-      (complete-input field)
-      (handle-history-key field event)))
+  (cond ((equal (clim3:event-keystroke event) '(#\Tab))
+	 (complete-input field))
+	((clim3:event-matches-p event :picker)
+	 (toggle-picker field)
+	 t)
+	((and (picker-shown-p field) (clim3:event-matches-p event :abort))
+	 (dismiss-picker field)
+	 t)
+	(t
+	 (handle-history-key field event))))
 
 (defmethod clim3:handle-event
     ((field clim3:typed-field) (event clim3:key-press-event))
@@ -478,9 +520,12 @@
 ;;; and NIL if they are not right.
 (defun clim3:typed-field-object (field)
   (check-type field clim3:typed-field)
-  (let ((objects (objects-of (clim3-presentation::read-contents
-			      (field-type field) (contents field)))))
-    (values (first objects) (not (null objects)))))
+  (let ((reading (clim3-presentation::read-contents
+		  (field-type field) (contents field))))
+    (if (and (null (clim3-presentation::failure reading))
+	     (clim3-presentation::finish-reading reading))
+	(values (clim3-presentation::object reading) t)
+	(values nil nil))))
 
 ;;; The text only follows the client if it wants another object than the one
 ;;; that it knows about.  Many texts stand for the same object.  What is wrong

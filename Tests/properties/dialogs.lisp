@@ -14,8 +14,12 @@
 (defun entry-field (entry)
   (clim3-application::control entry))
 
+(defun dialog-root ()
+  "The window or other root that the fields of the current dialog are in."
+  (clim3-ext:root-zone (entry-field (first (dialog-entries)))))
+
 (defun focused-dialog-entry ()
-  (find (clim3:focused-zone (edge-window)) (dialog-entries) :key #'entry-field))
+  (find (clim3:focused-zone (dialog-root)) (dialog-entries) :key #'entry-field))
 
 (defun entry-reading (entry)
   (clim3-presentation::read-contents (clim3-application::entry-type entry)
@@ -280,6 +284,259 @@
       (unless (eq ending :close)
         (holds (eq field (clim3:focused-zone window)))))))
 
+;;; The same in the places that leave the rest of the application alone.
+
+(defun press-key-in-dialog (&rest keystroke)
+  (type-keystroke (edge-entry (dialog-root)) keystroke))
+
+(defun call-with-dialog-place (function)
+  "Call FUNCTION with a place in the main window, and with a function that takes the place out
+of the window."
+  (let* ((window (edge-window))
+         (place (clim3:dialog-place))
+         (content (shiftf (clim3:child window) nil))
+         (box (clim3:vbox (list content place))))
+    (setf (clim3-application::port clim3:*application*) clim3:*port*)
+    (setf (clim3:child window) box)
+    (settle)
+    (funcall function place
+             (lambda () (setf (clim3:children box) (remove place (clim3:children box)))))))
+
+(defproperty dialogs.every-place-is-left-clean
+    ((kind (gen-member :edge :window :place))
+     (ending (gen-member :escape :cancel :finish :throw :lost :supply))
+     (nested-p (gen-boolean)))
+    (:suite :clim3.properties.dialogs)
+  (with-edges ()
+    (call-with-dialog-place
+     (lambda (zone remove-place)
+       (let ((window (edge-window))
+             (field (content-field))
+             (place (if (eq kind :place) zone kind))
+             (outer-goes-on-p nil))
+         (clim3:focus field)
+         (labels ((ask ()
+                    (clim3:accepting-values (:place place :title "Test")
+                      (clim3:field 'number 'integer :default 5)))
+                  (ask-with-request ()
+                    (clim3:with-input-context ('typed-name)
+                      (ask)))
+                  (leave ()
+                    (holds (null (clim3-application::input-layer)))
+                    (holds (eq (eq window (dialog-root)) (not (eq kind :window))))
+                    (check-dialog-state)
+                    (ecase ending
+                      (:escape (press-key-in-dialog #\Esc))
+                      (:cancel (clim3:cancel-dialog))
+                      (:finish (press-key-in-dialog #\Return))
+                      (:throw (throw 'end-of-script :left))
+                      (:lost
+                       (ecase kind
+                         (:edge (clim3-application::forget-window clim3:*application* window)
+                          (clim3:disconnect window clim3:*port*))
+                         (:window (clim3:window-close-requested clim3:*application*
+                                                                (dialog-root)))
+                         (:place (funcall remove-place)))
+                       (settle))
+                      (:supply
+                       (supply-for-typing
+                        (find-if (lambda (object)
+                                   (clim3:ptypep object (clim3:ptype 'typed-name)))
+                                 *supplied-objects*))))))
+           (let ((result
+                   (run-script
+                    (append (if nested-p (list #'ask) '())
+                            (list #'leave)
+                            (if (and nested-p
+                                     (or (member ending '(:escape :cancel :finish))
+                                         (and (eq ending :lost) (eq kind :window))))
+                                (list (lambda ()
+                                        (setf outer-goes-on-p t)
+                                        (settle)
+                                        (check-dialog-state)
+                                        (press-key-in-dialog #\Return)))
+                                '()))
+                    #'ask-with-request)))
+             (classify (list kind ending nested-p))
+             (cond ((eq ending :throw) (holds (eq result :left)))
+                   ((eq ending :supply)
+                    (holds (clim3:ptypep (first result) (clim3:ptype 'typed-name))))
+                   ((or outer-goes-on-p (eq ending :finish))
+                    (holds (equal result '((number 5) t))))
+                   (t (holds (equal result '(nil nil))))))
+           (settle)
+           (holds (null (current-dialog)))
+           (holds (null clim3-ext:*input-context*))
+           (holds (null clim3-application::*questions*))
+           (holds (null (clim3-ext:layers window)))
+           (holds (null (clim3:child zone)))
+           (unless (and (eq ending :lost) (eq kind :edge))
+             (holds (equal (list window)
+                           (clim3-application::windows clim3:*application*)))
+             (holds (eq field (clim3:focused-zone window))))))))))
+
+;;; The application can update its layout while a dialog is in it.
+(defproperty dialogs.an-update-leaves-the-place-alone
+    ((numbers (list (gen-integer-in 0 5) :min-length 1 :max-length 4)))
+    (:suite :clim3.properties.dialogs)
+  (with-edges ()
+    (let ((window (edge-window))
+          (wrap (clim3:wrap))
+          (place nil)
+          (checked-p nil))
+      (flet ((show (label)
+               (clim3:update wrap
+                 (clim3:vbox (list (clim3-gadgets:text (princ-to-string label))
+                                   (clim3:dialog-place))))
+               (settle)))
+        (setf (clim3:child window) nil)
+        (setf (clim3:child window) wrap)
+        (show 0)
+        (setf place (first (zones-in 'clim3:dialog-place window)))
+        (let ((result
+                (run-script
+                 (list (lambda ()
+                         (clim3-framebuffer:handle-text-input (edge-entry) "7")
+                         (dolist (number numbers)
+                           (show number)
+                           (holds (eq place (first (zones-in 'clim3:dialog-place window))))
+                           (holds (eq window (dialog-root)))
+                           (check-dialog-state)
+                           (holds (focused-dialog-entry)))
+                         (setf checked-p t)
+                         (press-key #\Return)))
+                 (lambda ()
+                   (clim3:accepting-values (:place place)
+                     (clim3:field 'number 'integer))))))
+          (holds checked-p)
+          (holds (equal result '((number 7) t))))))))
+
+;;; What belongs together must not be at the two ends of a wide window.
+(defproperty dialogs.the-parts-stay-together
+    ((kind (gen-member :edge :window :place)) (width (gen-integer-in 500 5120))
+     (height (gen-integer-in 400 1440)))
+    (:suite :clim3.properties.dialogs)
+  (with-edges (:width width :height height)
+    (call-with-dialog-place
+     (lambda (zone remove-place)
+       (declare (ignore remove-place))
+       (let ((checked-p nil))
+         (run-script
+          (list (lambda ()
+                  (when (eq kind :window)
+                    (set-test-entry-size (edge-entry (dialog-root)) width height))
+                  (settle)
+                  (let ((field (entry-field (first (dialog-entries))))
+                        (mark (first (zones-in 'clim3-application::return-mark
+                                               (dialog-root)))))
+                    (loop for start in (multiple-value-list (zone-origin field))
+                          for end in (multiple-value-list (zone-origin mark))
+                          do (holds (< (abs (- end start)) 400))))
+                  (setf checked-p t)
+                  (clim3:cancel-dialog)))
+          (lambda ()
+            (clim3:accepting-values (:place (if (eq kind :place) zone kind) :title "Test")
+              (clim3:field 'number 'integer))))
+         (holds checked-p))))))
+
+;;; The window can get any size at any time.
+(defproperty dialogs.what-has-the-focus-can-be-seen
+    ((kind (gen-member :edge :window :place)) (count (gen-integer-in 1 12))
+     (steps (list (frequency (1 (gen-integer-in 100 700)) (3 (gen-member :next :previous)))
+                  :min-length 1 :max-length 20)))
+    (:suite :clim3.properties.dialogs)
+  (with-edges (:width 500 :height 700)
+    (call-with-dialog-place
+     (lambda (zone remove-place)
+       (declare (ignore remove-place))
+       ;; The place gets all of the window.
+       (setf (clim3:children (clim3-ext:parent zone)) (list zone))
+       (let ((checked-p nil))
+         (run-script
+          (append
+           (loop for step in steps
+                 collect
+                 (let ((step step))
+                   (lambda ()
+                     (case step
+                       (:next (press-key-in-dialog #\Tab))
+                       (:previous (press-key-in-dialog #\Tab :shift))
+                       (t (set-test-entry-size (edge-entry (dialog-root)) 500 step)))
+                     (settle)
+                     (let* ((focused (clim3:focused-zone (dialog-root)))
+                            (viewport (loop for zone = focused then (clim3-ext:parent zone)
+                                            until (typep zone
+                                                         'clim3-gadgets::overflow-viewport)
+                                            finally (return zone)))
+                            (top (nth-value 1 (zone-origin focused)))
+                            (viewport-top (nth-value 1 (zone-origin viewport))))
+                       (holds (<= viewport-top top))
+                       (holds (<= (+ top (clim3:height focused))
+                                  (+ viewport-top (clim3:height viewport))))
+                       (holds (<= (+ viewport-top (clim3:height viewport))
+                                  (clim3:height (dialog-root)))))
+                     (setf checked-p t))))
+           (list #'clim3:cancel-dialog))
+          (lambda ()
+            (clim3:accepting-values (:place (if (eq kind :place) zone kind) :title "Test")
+              (loop for index below count
+                    collect (clim3:field index 'integer)))))
+         (holds checked-p))))))
+
+;;; The user can have scrolled away from it.
+(5am:test (dialogs.a-smaller-view-does-not-go-back :suite :clim3.properties.dialogs)
+  (with-edges (:width 500 :height 300)
+    (run-script
+     (list (lambda ()
+             (settle)
+             (let ((viewport (first (zones-in 'clim3-gadgets::overflow-viewport
+                                              (dialog-root)))))
+               (clim3:scroll-to viewport nil 200)
+               (settle)
+               (set-test-entry-size (edge-entry) 500 220)
+               (settle)
+               (5am:is (= 200 (clim3-ext:scroll-position viewport :vertical)))
+               (clim3:cancel-dialog))))
+     (lambda ()
+       (clim3:accepting-values (:place :edge)
+         (loop for index below 12
+               collect (clim3:field index 'integer)))))))
+
+;;; A dialog at the edge goes to another window with everything in it.
+(defproperty dialogs.an-edge-moves-with-its-texts
+    ((pieces (list (gen-integer-in 0 (1- (length *typed-pieces*))) :max-length 6)))
+    (:suite :clim3.properties.dialogs)
+  (with-edges (:window-count 2)
+    (let ((windows (copy-list *edge-windows*))
+          (moved-p nil))
+      (run-script
+       (list (lambda ()
+               (let* ((dialog (current-dialog))
+                      (before (dialog-root))
+                      (focused (find before windows)))
+                 (holds focused)
+                 (dolist (piece pieces)
+                   (clim3-framebuffer:handle-text-input
+                    (edge-entry before) (elt *typed-pieces* piece)))
+                 (settle)
+                 (let ((texts (dialog-texts dialog))
+                       (entry (find-if (lambda (entry)
+                                         (eq (entry-field entry) (clim3:focused-zone before)))
+                                       (dialog-entries))))
+                   (clim3-application::forget-window clim3:*application* before)
+                   (clim3:disconnect before clim3:*port*)
+                   (settle)
+                   (holds (eq dialog (current-dialog)))
+                   (holds (eq (dialog-root) (first (remove before windows))))
+                   (holds (equalp texts (dialog-texts dialog)))
+                   (holds (eq (entry-field entry) (clim3:focused-zone (dialog-root))))
+                   (setf moved-p t)))))
+       (lambda ()
+         (clim3:accepting-values (:place :edge)
+           (clim3:field 'first 'typed-name :style :text)
+           (clim3:field 'second 'integer))))
+      (holds moved-p))))
+
 ;;; The gadget of an application can consist of several ones, and then one of those has the
 ;;; focus.
 
@@ -375,6 +632,72 @@
                  (clim3:field 'wanted type-name :prompt prompt))))))))
 
 ;;; An error in the code of the application ends the dialog, and all those around it.
+
+;;; The prompt of a field is its label. Panes in the same window do not repeat it, but
+;;; panes in another window show it.
+(defproperty dialogs.the-label-is-the-prompt
+    ((here (gen-prompt-place)) (elsewhere (gen-prompt-place))
+     (kind (gen-member :modal :edge :place))
+     (focuses (list (gen-integer-in 0 1) :max-length 4)))
+    (:suite :clim3.properties.dialogs)
+  (with-edges (:window-count 2 :height 400)
+    (loop for window in *edge-windows*
+          for place in (list here elsewhere)
+          do (setf (clim3:child window)
+                   (clim3:vbox (list* (edge-content 1) (clim3:dialog-place)
+                                      (prompt-place-panes place)))))
+    (settle)
+    (flet ((check (index)
+             (clim3:focus (entry-field (elt (dialog-entries) index)))
+             (settle)
+             (loop for window in *edge-windows*
+                   for expected in (list 0 (if (shows-prompt-p elsewhere) 1 0))
+                   do (holds (= (loop for pane in (zones-in 'clim3-application::listed-pane
+                                                            (clim3:child window))
+                                      sum (occurrences (format nil "Label ~D." index)
+                                                       (shown-text pane)))
+                                expected)))))
+      (use-edge-window (edge-window))
+      (run-script (append (loop for index in focuses
+                                collect (let ((index index)) (lambda () (check index))))
+                          (list #'clim3:abort))
+                  (lambda ()
+                    (clim3:accepting-values
+                        (:window (edge-window)
+                         :place (if (eq kind :place)
+                                    (first (zones-in 'clim3:dialog-place (edge-window)))
+                                    kind))
+                      (list (clim3:field 'first 'typed-name :style :text :prompt "Label 0.")
+                            (clim3:field 'second 'typed-name :style :text
+                                                             :prompt "Label 1."))))))))
+
+;;; The place can be deep inside of what the application takes away, and the focus need not
+;;; be in a field for text.
+(defproperty dialogs.a-place-goes-away-with-what-is-around-it
+    ((gadget-p (gen-boolean)) (depth (gen-integer-in 0 3)) (nested-p (gen-boolean)))
+    (:suite :clim3.properties.dialogs)
+  (with-edges ()
+    (let* ((place (clim3:dialog-place))
+           (inner place)
+           (holder (clim3:wrap)))
+      (loop repeat depth do (setf inner (clim3:vbox (list inner))))
+      (setf (clim3:child holder) inner)
+      (setf (clim3:child (edge-window)) (clim3:vbox (list (edge-content 1) holder)))
+      (settle)
+      (flet ((ask ()
+               (clim3:accepting-values (:place place)
+                 (clim3:field 'answer (if gadget-p 'boolean 'integer)))))
+        (let ((result (run-script
+                       (append (if nested-p (list #'ask) '())
+                               (list (lambda ()
+                                       (setf (clim3:child holder) nil)
+                                       (loop repeat 4 do (settle)))
+                                     (lambda () (throw 'end-of-script :stays))))
+                       #'ask)))
+          (settle)
+          (holds (equal result '(nil nil)))
+          (holds (null (current-dialog)))
+          (holds (null clim3-application::*questions*)))))))
 
 (defun fail-on-five (object)
   (if (eql object 5)
@@ -519,6 +842,38 @@
       (holds (equalp result (list (list 'box (vector (parse-integer
                                                       (format nil "~{~D~}" digits))))
                                   t))))))
+
+;;; A form is read when the dialog ends. The dialog stays if that is not possible.
+
+(defproperty dialogs.forms-are-read-at-the-end
+    ((wrong-first-p (gen-boolean)) (read-p (gen-boolean)))
+    (:suite :clim3.properties.dialogs)
+  (with-edges ()
+    (let* ((*package* (find-package '#:clim3-properties))
+           (field nil)
+           (result
+             (run-script
+              (append
+               (when wrong-first-p
+                 (list (lambda ()
+                         (clim3-framebuffer:handle-text-input (edge-entry) "(a no-package:b)")
+                         (settle)
+                         (setf field (entry-field (first (dialog-entries))))
+                         (holds (null (clim3-gadgets:wrong-range field)))
+                         (holds (null (clim3:finish-dialog)))
+                         (holds (equal '(3 . 15) (clim3-gadgets:wrong-range field)))
+                         (holds (string= "(a no-package:b)" (clim3-gadgets:value field)))
+                         (type-keystroke (edge-entry) '(#\a :meta)))))
+               (list (lambda ()
+                       (clim3-framebuffer:handle-text-input (edge-entry) "(red 1)")
+                       (settle)
+                       (clim3:finish-dialog))))
+              (lambda ()
+                (clim3:accepting-values ()
+                  (prog1 (clim3:field 'box 'clim3:form)
+                    (when read-p
+                      (clim3:field-value 'box))))))))
+      (holds (equal result '((box (red 1)) t))))))
 
 ;;; What a field looks like does not matter for its value.
 

@@ -22,6 +22,7 @@
    ;; As in the input buffer.
    (%tokens :initform '() :accessor tokens)
    (%parsed :initform '() :accessor parsed)
+   (%prompts :initform '() :accessor prompts)
    ;; Where the parser stopped.
    (%stop :initform 0 :accessor stop)))
 
@@ -46,8 +47,19 @@
 	(setf (failure reading) condition)))
     (setf (tokens reading) (tokens buffer)
 	  (parsed reading) (parsed buffer)
+	  (prompts reading) (prompts buffer)
 	  (stop reading) (clim3:buffer-position buffer))
     reading))
+
+;;; The user has entered the text of READING, which is right.  Do what is only
+;;; done then.  Return true unless something is wrong now.
+(defun finish-reading (reading)
+  (handler-case (setf (object reading)
+		      (clim3:finish-object (reading-type reading)
+					   (object reading)))
+    (clim3:parse-error* (condition)
+      (setf (failure reading) condition)))
+  (null (failure reading)))
 
 ;;; READING is of a text that is right.  Return the parts of it that are not
 ;;; inside another part, in the order of the text.  They are as in the input

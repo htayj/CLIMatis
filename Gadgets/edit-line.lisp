@@ -78,6 +78,8 @@
   ;; wrong.  Either can be NIL.
   composition
   wrong
+  ;; Such a list for each annotation.  Only a line with a single row has any.
+  annotations
   ;; True if a caret between two rows is at the end of the first one.
   caret-at-row-end-p
   ;; The column of the caret, or NIL if there is none.
@@ -360,6 +362,7 @@
 	   (selection-color *theme*)
 	   (error-color *theme*)
 	   (object-color *theme*)
+	   (prompt-color *theme*)
 	   (caret-color control)
 	   (line-look control zone))))
 
@@ -429,16 +432,30 @@
 		       (clim3:make-pixel (selection-color *theme*)
 					 (look-selection-opacity look)))))
        (look-selection look))
-      (dotimes (row (row-count rows))
-	(clim3:with-position ((- (+ *text-margin* (look-indentation look))
-				 (offset zone))
-			      (+ *line-padding* (* row height)))
-	  (clim3:paint-text (if (= (row-count rows) 1)
-				(rows-string rows)
-				(subseq (rows-string rows)
-					(row-start rows row)
-					(row-end rows row)))
-			    style (look-color look))))
+      (if (null (look-annotations look))
+	  (dotimes (row (row-count rows))
+	    (clim3:with-position ((- (+ *text-margin* (look-indentation look))
+				     (offset zone))
+				  (+ *line-padding* (* row height)))
+	      (clim3:paint-text (if (= (row-count rows) 1)
+				    (rows-string rows)
+				    (subseq (rows-string rows)
+					    (row-start rows row)
+					    (row-end rows row)))
+				style (look-color look))))
+	  (let ((string (rows-string rows)))
+	    (flet ((paint-part (start end color)
+		     (when (< start end)
+		       (clim3:with-position ((hpos 0 start) *line-padding*)
+			 (clim3:paint-text (subseq string start end)
+					   style color)))))
+	      (loop with position = 0
+		    for (start end) in (look-annotations look)
+		    do (paint-part position start (look-color look))
+		       (paint-part start end (prompt-color *theme*))
+		       (setf position end)
+		    finally (paint-part position (length string)
+					(look-color look))))))
       (paint-under (look-composition look) *underline-thickness*
 		   (+ *line-padding* *underline-thickness*)
 		   0 (look-color look))

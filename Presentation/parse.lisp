@@ -37,7 +37,10 @@
    ;; accepted, the most recent one first.  A type comes before the ones of
    ;; its parts.  What was accepted on behalf of a possibility that has been
    ;; given up is not there.
-   (%parsed :initform '() :accessor parsed)))
+   (%parsed :initform '() :accessor parsed)
+   ;; A list of (POSITION PROMPT TYPE DEFAULT) for each part that the user is
+   ;; to see a prompt for, the last one first.  See PARSE-PART.
+   (%prompts :initform '() :accessor prompts)))
 
 ;;; ELEMENTS is a string, or a sequence of characters and instances of
 ;;; BUFFER-OBJECT.
@@ -50,7 +53,10 @@
 (defun forget-parsed-after (buffer position)
   (loop until (or (null (parsed buffer))
 		  (<= (third (first (parsed buffer))) position))
-	do (pop (parsed buffer))))
+	do (pop (parsed buffer)))
+  (loop until (or (null (prompts buffer))
+		  (<= (first (first (prompts buffer))) position))
+	do (pop (prompts buffer))))
 
 (defmethod (setf clim3:buffer-position) :after
     (position (buffer clim3:input-buffer))
@@ -227,19 +233,41 @@
       (push (list start (clim3:buffer-position buffer) *parsing*)
 	    (tokens buffer)))))
 
+(defun after-space-p (buffer)
+  (let ((position (clim3:buffer-position buffer)))
+    (and (plusp position)
+	 (whitespace-p (aref (elements buffer) (1- position))))))
+
+;;; If a part starts with another part, the user sees the prompt of the outer
+;;; one.
+(defun note-prompt (buffer prompt type default)
+  (let ((position (clim3:buffer-position buffer)))
+    (unless (eql position (first (first (prompts buffer))))
+      (push (list position prompt type default) (prompts buffer)))))
+
 ;;; For a method on PARSE.  At the end of the text, a member of TYPE can
 ;;; follow, but the text is right without it.  The user can supply an object
 ;;; for it, and its name is completed.  A space must have been typed.
-(defun clim3:expect-part (buffer type)
+(defun clim3:expect-part (buffer type &key prompt default)
   (clim3:skip-whitespace buffer)
   (let ((position (clim3:buffer-position buffer)))
-    (when (and (at-end-p buffer)
-	       (plusp position)
-	       (whitespace-p (aref (elements buffer) (1- position))))
+    (when (and (at-end-p buffer) (after-space-p buffer))
+      (note-prompt buffer prompt (clim3:ptype type) default)
       (push (list position position
 		  (cons (list (clim3:ptype type) position) *parsing*))
 	    (tokens buffer))))
   nil)
+
+;;; For a method on PARSE, instead of calling it for a part.  In addition, the
+;;; user sees PROMPT, a string, in front of the part, or the description of TYPE
+;;; if it is NIL.  DEFAULT is a list of the object that is used if the part is
+;;; left out, or NIL.  It is shown while there is nothing.
+(defun clim3:parse-part (type buffer view &key prompt default)
+  (let ((type (clim3:ptype type)))
+    (clim3:skip-whitespace buffer)
+    (when (or (not (at-end-p buffer)) (after-space-p buffer))
+      (note-prompt buffer prompt type (if (at-end-p buffer) default '())))
+    (clim3:parse type buffer view)))
 
 ;;; For a method on PARSE.  Signal that a member of TYPE must come next, in
 ;;; front of whatever is there.
@@ -372,8 +400,9 @@
     (type string &key (start 0) end (view (default-view)))
   (let* ((buffer (clim3:make-input-buffer string :start start :end end))
 	 (*parsing* '())
-	 (object (clim3:parse (clim3:ptype type) buffer view)))
-    (values object (clim3:buffer-position buffer))))
+	 (type (clim3:ptype type))
+	 (object (clim3:parse type buffer view)))
+    (values (clim3:finish-object type object) (clim3:buffer-position buffer))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;

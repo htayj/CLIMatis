@@ -72,6 +72,15 @@
    #:yank
    #:yank-pop
    #:transpose-chars
+   #:forward-expression
+   #:backward-expression
+   #:kill-expression
+   #:backward-kill-expression
+   #:transpose-expressions
+   #:upcase-word
+   #:downcase-word
+   #:capitalize-word
+   #:transpose-words
    #:set-mark
    #:put-mark
    #:*keystroke*

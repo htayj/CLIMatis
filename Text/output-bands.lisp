@@ -1,5 +1,12 @@
 (cl:in-package #:clim3-text)
 
+;;; What is next to the text of such a zone is not copied, so it is not marked
+;;; either.
+(defun deep-content-p (item)
+  (let ((content (clim3-ext:output-content item)))
+    (not (or (null content) (eq content item)
+	     (eq (clim3-ext:parent content) item)))))
+
 ;;; Call FUNCTION for each selected band that meets [TOP,BOTTOM).  A
 ;;; partially selected child owns its bands instead of the outer line.
 (defun map-output-bands (function output start end top bottom &optional cache)
@@ -8,11 +15,11 @@
 	     (when (and (< y bottom) (< top (+ y height)) (< x right))
 	       (funcall function x y (- right x) height)))
 	   (inside (item x y a b)
-	     (let ((content (output-content item)))
+	     (let ((content (clim3-ext:output-content item)))
 	       (when content
-		 (unless (eq item content)
-		   (incf x (clim3:hpos content))
-		   (incf y (clim3:vpos content)))
+		 (multiple-value-bind (hpos vpos) (content-position item content)
+		   (incf x hpos)
+		   (incf y vpos))
 		 (walk content x y (or a (output-start content))
 		       (or b (output-end content))))))
 	   (visual (row line x y a b tail-p)
@@ -62,7 +69,9 @@
 						   (> (output-place-index b) (line-end line)))))))))
 		 (row (visual row nil x y a b (output-place-after-p b)))
 		 (t (let ((item (block-item row)))
-		      (if (or (output-place-inner a) (output-place-inner b))
+		      (if (or (output-place-inner a) (output-place-inner b)
+			      (and (< (output-place-index a) (output-place-index b))
+				   (deep-content-p item)))
 			  (inside item (+ x (if (eq item row) 0 (clim3:hpos item))) y
 				  (output-place-inner a) (output-place-inner b))
 			  (when (< (output-place-index a) (output-place-index b))
