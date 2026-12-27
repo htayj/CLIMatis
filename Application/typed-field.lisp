@@ -15,6 +15,8 @@
 (defclass clim3:typed-field (clim3-gadgets:text-field)
   ((%type :initarg :type :reader field-type)
    (%host :initarg :host :reader host)
+   ;; As for ACCEPT.
+   (%history :initarg :history :initform t :reader history)
    ;; A list of the object that the client wants, or NIL.
    (%given-objects :initarg :given-objects :accessor given-objects)
    ;; The same for the object that the client has most recently given or been
@@ -30,7 +32,14 @@
    ;; What the contents meant when they were parsed most recently, and the
    ;; second value of CONTENTS for them.
    (%reading :initform nil :accessor reading)
-   (%indices :initform nil :accessor indices))
+   (%indices :initform nil :accessor indices)
+   ;; Either NIL, or a list of the entries of the history from which something
+   ;; was yanked, the index of the entry, where its text starts and ends, and
+   ;; the contents after that.
+   (%yanked :initform nil :accessor yanked)
+   ;; Either NIL, or a list of the entries, the index of the one that has
+   ;; replaced the contents, what was there before, and the contents after that.
+   (%recalled :initform nil :accessor recalled))
   (:default-initargs
    :host nil :given-objects '()
    :edit-table clim3-gadgets:*text-field-table*))
@@ -38,7 +47,8 @@
 (defmethod clim3-ext:slot-roles append ((zone clim3:typed-field))
   '((%host :invisible) (%given-objects :object) (%told-objects :derived)
     (%known-objects :derived) (%modified-p :derived) (%known-elements :derived)
-    (%known-caret :derived) (%reading :derived) (%indices :derived)))
+    (%known-caret :derived) (%reading :derived) (%indices :derived)
+    (%yanked :derived) (%recalled :derived)))
 
 ;;; This function is called when the contents of FIELD mean READING.
 ;;; PART-REQUESTS are the requests for the parts at the caret, innermost
@@ -193,6 +203,7 @@
 (defun follow-contents (field)
   (when (field-current-p (host field) field)
     (unless (up-to-date-p field)
+      (forget-old-yank field)
       (show-contents field))
     (report-object field)))
 
@@ -340,6 +351,25 @@
 	     (replace-text field (aref indices start) (aref indices end)
 			   text))))))
 
+(defun field-text (field)
+  (clim3-edit:region-text (clim3-gadgets::buffer field)
+			  '(0 . 0)
+			  (cons 0 (length (clim3-gadgets:value field)))))
+
+;;; Return what has been typed.  COMPLETE-READING has returned a reading.
+(defun typed-input (field)
+  (let ((indices (indices field)))
+    (make-instance 'clim3:typed-input
+      :text (field-text field)
+      :parts (loop for (type start end object label)
+		     in (clim3-presentation::outermost-parts (reading field))
+		   collect (list type (aref indices start) (aref indices end)
+				 object label))
+      :all-parts (loop for (type start end)
+			 in (clim3-presentation::parsed (reading field))
+		       collect (list type (aref indices start)
+				     (aref indices end))))))
+
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
 ;;; Keys.
@@ -349,13 +379,40 @@
 (defgeneric handle-key-first (field event))
 
 (defmethod handle-key-first ((field clim3:typed-field) event)
-  (and (equal (clim3:event-keystroke event) '(#\Tab))
-       (complete-input field)))
+  (if (equal (clim3:event-keystroke event) '(#\Tab))
+      (complete-input field)
+      (handle-history-key field event)))
 
 (defmethod clim3:handle-event
     ((field clim3:typed-field) (event clim3:key-press-event))
   (or (handle-key-first field event)
       (call-next-method)))
+
+;;; If the word before the caret is wrong, and it is the beginning of a single
+;;; name, replace it by that name.  A name with spaces is not completed, because
+;;; the user may be about to type the rest of it.
+(defun complete-before-space (field)
+  (let ((reading (reading field))
+	(indices (indices field)))
+    (multiple-value-bind (text start end)
+	(if (or (null reading)
+		(null (clim3-presentation::failure reading))
+		(not (null (clim3-gadgets::selection field))))
+	    nil
+	    (clim3-presentation::unique-completion reading))
+      (when (and (not (null text))
+		 (char/= #\" (char text 0))
+		 (= (aref indices end) (clim3-gadgets:caret-index field))
+		 (char/= #\" (char (clim3-gadgets:value field)
+				   (aref indices start))))
+	(replace-text field (aref indices start) (aref indices end) text)))))
+
+(defmethod clim3:handle-event
+    ((field clim3:typed-field) (event clim3:text-input-event))
+  (when (and (string= (clim3:event-text event) " ")
+	     (clim3:accepts-text-p field))
+    (complete-before-space field))
+  (call-next-method))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;

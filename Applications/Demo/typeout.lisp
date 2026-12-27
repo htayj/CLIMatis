@@ -117,24 +117,19 @@
 		(name tool) (name (neighbour-of loan))))))
 
 ;;; If the text names a tool that can not be chosen, say where it is.
+(defmethod clim3:describe-wrong-name ((type tool-type) token)
+  (let ((tool (find-named-tool token)))
+    (if (or (null tool) (clim3:ptypep tool type))
+	nil
+	(tool-text tool))))
+
 (defmethod clim3:parse ((type tool-type) buffer view)
   (declare (ignore view))
-  (let ((token ""))
-    (handler-bind
-	((clim3:parse-error*
-	   (lambda (condition)
-	     (declare (ignore condition))
-	     (let ((tool (find-named-tool token)))
-	       (unless (or (null tool) (clim3:ptypep tool type))
-		 (clim3:signal-parse-error
-		  buffer :extendable-p nil :message (tool-text tool)))))))
-      (clim3-presentation:parse-name
-       (tool-names type) buffer
-       (lambda (buffer) (setf token (clim3:read-text-token buffer)))))))
+  (clim3:parse-name (tool-names type) buffer))
 
 (defmethod clim3:completions ((type tool-type) buffer view)
   (declare (ignore view))
-  (clim3-presentation:complete-names (tool-names type) buffer))
+  (clim3:complete-names (tool-names type) buffer))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;

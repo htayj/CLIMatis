@@ -38,7 +38,7 @@
 (defparameter *field-commands*
   (append *field-motions*
           '(:delete-char :delete-backward-char :kill-word :backward-kill-word
-            :kill-line :backward-kill-line :kill-region :copy-region :yank
+            :kill-line :backward-kill-line :kill-region :copy-region :yank :yank-pop
             :transpose-chars :set-mark :select-all)))
 
 (defun field-model-command (model command shift-p)

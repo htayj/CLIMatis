@@ -121,6 +121,7 @@
 	  (make-instance 'interactor-field
 	    :host session
 	    :type (request-type session)
+	    :history (clim3-presentation::history request)
 	    :columns (if (null (pane session))
 			 *default-columns*
 			 (columns (pane session)))
@@ -347,6 +348,10 @@
 	      (string/= "" (clim3-gadgets:value field)))
 	 (erase-input field)
 	 t)
+	((and (clim3:event-matches-p event :command-dialog)
+	      (command-session-p (host field)))
+	 (ask-in-dialog (host field) field)
+	 t)
 	(t
 	 nil)))
 
@@ -354,8 +359,8 @@
 ;;;
 ;;; The return key.
 
-(defun answer (session object label)
-  (clim3-presentation::supply-to (request session) object label nil))
+(defun answer (session object label &optional gesture)
+  (clim3-presentation::supply-to (request session) object label gesture))
 
 (defun read-answer (session elements)
   (let ((clim3-command::*incomplete-command-p*
@@ -364,6 +369,19 @@
 
 (defmethod field-activated ((session session) field)
   (activate session field))
+
+;;; Let the application ask for the rest of the command line, also if an
+;;; argument is wrong.  If it does not have an action for it, the line stays.
+(defun ask-in-dialog (session field)
+  (when (asked-for-p session)
+    (multiple-value-bind (command-name arguments)
+	(clim3-command::split-abbreviated-command-line (contents field))
+      (if (null command-name)
+	  (show-contents field t)
+	  (let ((action (clim3-ext:complete-command-in-dialog
+			 clim3:*application* command-name arguments)))
+	    (unless (null action)
+	      (answer session action (clim3:ptype 'clim3:command))))))))
 
 ;;; Nothing happens while the request can not be answered.
 (defun activate (session field)
@@ -379,7 +397,8 @@
 	  (unless (null reading)
 	    (answer session
 		    (clim3-presentation::object reading)
-		    (clim3-presentation::label reading)))))))
+		    (clim3-presentation::label reading)
+		    (typed-input field)))))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;

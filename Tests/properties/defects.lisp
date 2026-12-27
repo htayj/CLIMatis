@@ -1424,7 +1424,7 @@
     (call-original port clim3:*default-text-style*)))
 
 (define-planted-defect syntax.quoted-names-are-names
-    (:suite :clim3.properties.syntax :function clim3-presentation::parse-name)
+    (:suite :clim3.properties.syntax :function clim3:parse-name)
   (lambda (candidates buffer &optional reader)
     (declare (ignore reader))
     (call-original candidates buffer)))
@@ -4802,3 +4802,105 @@
   (lambda (key old-key)
     (declare (ignore key old-key))
     t))
+
+(define-planted-defect typed-input.a-possibility-that-was-given-up-leaves-parts
+    (:suite :clim3.properties.typed-input :function clim3-presentation::forget-parsed-after)
+  (lambda (buffer position)
+    (declare (ignore buffer position))
+    nil))
+
+(define-planted-defect typed-input.parts-of-parts-are-parts
+    (:suite :clim3.properties.typed-input :function clim3-presentation::outermost-parts)
+  (lambda (reading)
+    (reverse (rest (clim3-presentation::parsed reading)))))
+
+(define-planted-defect typed-input.what-was-typed-is-forgotten
+    (:suite :clim3.properties.typed-input :function clim3-application::answer)
+  (lambda (session object label &optional gesture)
+    (declare (ignore gesture))
+    (call-original session object label)))
+
+(define-planted-defect typed-input.an-action-is-noted-when-it-is-supplied
+    (:suite :clim3.properties.typed-input :function clim3-command::wait-for-action)
+  (lambda (view)
+    (multiple-value-bind (action label gesture) (call-original view)
+      (clim3-ext:note-answer clim3:*application* (clim3:ptype 'clim3:command) nil
+                             action label gesture t)
+      (values action label gesture))))
+
+(define-planted-defect edit.yank-pop-works-after-any-command
+    (:suite :clim3.properties.edit :function clim3-edit::previous-command-kind)
+  (lambda (buffer)
+    (if (clim3-edit::yank-start buffer) :yank (call-original buffer))))
+
+(define-planted-defect input-history.each-type-object-has-a-history
+    (:suite :clim3.properties.input-history
+     :method (clim3:history-key (clim3:presentation-type)))
+  #'identity)
+
+(define-planted-defect input-history.a-yank-goes-to-the-end
+    (:suite :clim3.properties.input-history :function clim3-application::insert-entry)
+  (lambda (field entries index start end)
+    (declare (ignore start end))
+    (let ((end (length (clim3-gadgets:value field))))
+      (call-original field entries index end end))))
+
+(define-planted-defect input-history.goes-on-whatever-has-happened
+    (:suite :clim3.properties.input-history :function clim3-application::same-contents-p)
+  (constantly t))
+
+(define-planted-defect input-history.equal-answers-are-remembered-twice
+    (:suite :clim3.properties.input-history :function clim3-application::same-text-p)
+  (constantly nil))
+
+(define-planted-defect input-history.every-answer-is-remembered
+    (:suite :clim3.properties.input-history :function clim3-application::key-for)
+  (lambda (type history)
+    (declare (ignore history))
+    (call-original type t)))
+
+(define-planted-defect input-history.only-the-type-itself-is-secret
+    (:suite :clim3.properties.input-history :function clim3-presentation::all-parts)
+  (constantly '()))
+
+(define-planted-defect input-history.a-click-tells-the-secret
+    (:suite :clim3.properties.input-history :function clim3-application::secret-text-p)
+  (constantly nil))
+
+(define-planted-defect command.a-default-sees-no-arguments
+    (:suite :clim3.properties.command :function clim3-ext:parameter-default)
+  (lambda (parameter earlier-arguments)
+    (declare (ignore earlier-arguments))
+    (call-original parameter '())))
+
+(define-planted-defect command.an-optional-argument-can-not-be-left-out
+    (:suite :clim3.properties.command
+     :function clim3-command::parse-optional-arguments)
+  (lambda (parameters earlier named-p buffer view)
+    (declare (ignore named-p))
+    (call-original parameters earlier nil buffer view)))
+
+(define-planted-defect typed-input.a-space-completes-nothing
+    (:suite :clim3.properties.typed-input
+     :function clim3-application::complete-before-space)
+  (constantly nil))
+
+(define-planted-defect command.a-default-that-fails-is-nil
+    (:suite :clim3.properties.command :function clim3-command::argument-default)
+  (lambda (parameter earlier-arguments)
+    (multiple-value-bind (default state) (call-original parameter earlier-arguments)
+      (values default (if (eq state :failed) :none state)))))
+
+(define-planted-defect typed-input.the-dialog-is-forgotten
+    (:suite :clim3.properties.typed-input :function clim3-application::ask-in-dialog)
+  (constantly nil))
+
+(define-planted-defect syntax.the-outer-type-is-asked-for-words
+    (:suite :clim3.properties.syntax :function clim3-presentation::wrong-name-message)
+  (lambda (token)
+    (let ((clim3-presentation::*parsing* (last clim3-presentation::*parsing*)))
+      (call-original token))))
+
+(define-planted-defect command.any-name-is-taken
+    (:suite :clim3.properties.command :function clim3-command::check-argument-names)
+  (constantly nil))

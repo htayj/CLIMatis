@@ -235,17 +235,33 @@
 ;;;
 ;;; Names.
 
+;;; Return a sentence that says why TOKEN, the word that the user has typed, is
+;;; not the name of a member of TYPE right now, or NIL to say only what was
+;;; expected.  Like PARSE, this function is called for every key, so a method
+;;; must not have any effects.  It does not decide whether TOKEN is wrong.
+(defgeneric clim3:describe-wrong-name (type token))
+
+(defmethod clim3:describe-wrong-name (type token)
+  (declare (ignore type token))
+  nil)
+
+;;; The innermost type that is being parsed is the one that has the names.
+(defun wrong-name-message (token)
+  (let ((type (first (first *parsing*))))
+    (if (null type) nil (clim3:describe-wrong-name type token))))
+
 ;;; CANDIDATES is as for COMPLETE-NAMES.  Read a token and return the
 ;;; object that has it as its name.  A name with the same case is
 ;;; preferred.  READER is the function that reads the token.
-(defun parse-name (candidates buffer &optional (reader #'clim3:read-text-token))
+(defun clim3:parse-name (candidates buffer &optional (reader #'clim3:read-text-token))
   (let* ((token (funcall reader buffer))
 	 (entry (or (assoc token candidates :test #'string=)
 		    (assoc token candidates :test #'string-equal))))
     (if (null entry)
 	(fail buffer (token-start buffer)
 	      (some (lambda (candidate) (prefix-p token (car candidate)))
-		    candidates))
+		    candidates)
+	      (wrong-name-message token))
 	(cdr entry))))
 
 (defun choice-names (type)
@@ -254,7 +270,7 @@
 
 (defmethod clim3:parse ((type clim3:member-type) buffer view)
   (declare (ignore view))
-  (parse-name (choice-names type) buffer))
+  (clim3:parse-name (choice-names type) buffer))
 
 (defmethod clim3:unparse ((type clim3:member-type) object stream view)
   (declare (ignore view))
@@ -262,14 +278,14 @@
 
 (defmethod clim3:completions ((type clim3:member-type) buffer view)
   (declare (ignore view))
-  (complete-names (choice-names type) buffer))
+  (clim3:complete-names (choice-names type) buffer))
 
 ;;; None of the names below needs quotes, so a quoted token is a string.
 (defparameter *boolean-names* '(("yes" . t) ("no" . nil)))
 
 (defmethod clim3:parse ((type clim3:boolean-type) buffer view)
   (declare (ignore view))
-  (parse-name *boolean-names* buffer #'read-unquoted-text))
+  (clim3:parse-name *boolean-names* buffer #'read-unquoted-text))
 
 (defmethod clim3:unparse ((type clim3:boolean-type) object stream view)
   (declare (ignore view))
@@ -277,13 +293,13 @@
 
 (defmethod clim3:completions ((type clim3:boolean-type) buffer view)
   (declare (ignore view))
-  (complete-names *boolean-names* buffer))
+  (clim3:complete-names *boolean-names* buffer))
 
 (defparameter *null-names* '(("none" . nil)))
 
 (defmethod clim3:parse ((type clim3:null-type) buffer view)
   (declare (ignore view))
-  (parse-name *null-names* buffer #'read-unquoted-text))
+  (clim3:parse-name *null-names* buffer #'read-unquoted-text))
 
 (defmethod clim3:unparse ((type clim3:null-type) object stream view)
   (declare (ignore object view))
@@ -291,7 +307,7 @@
 
 (defmethod clim3:completions ((type clim3:null-type) buffer view)
   (declare (ignore view))
-  (complete-names *null-names* buffer))
+  (clim3:complete-names *null-names* buffer))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;

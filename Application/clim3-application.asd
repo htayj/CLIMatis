@@ -15,6 +15,7 @@
    (:file "panes")
    (:file "typeout")
    (:file "typed-field")
+   (:file "history")
    (:file "interactor")
    (:file "prompt")
    (:file "typein")

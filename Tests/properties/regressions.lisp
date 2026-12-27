@@ -4495,6 +4495,82 @@
   children.threads-count-every-mark
   1000)
 
+(define-regression typed-input.an-answer-comes-with-its-parts.two-possibilities
+  typed-input.an-answer-comes-with-its-parts 7 0 1)
+
+(define-regression typed-input.an-answer-comes-with-its-parts.command
+  typed-input.an-answer-comes-with-its-parts 12 1 0)
+
+(define-regression typed-input.each-answer-is-noted-once.interrupted
+  typed-input.each-answer-is-noted-once (:person :pay 5 :none :pay 7 :person))
+
+(define-regression edit.commands-match-the-model.yank-pop
+  edit.commands-match-the-model "ab c"
+  (:backward-kill-word :beginning-of-line :kill-word :yank :yank-pop :yank-pop :yank-pop
+   :backward-char :yank-pop))
+
+(define-regression edit.undo-and-redo-match-the-model.yank-pop
+  edit.undo-and-redo-match-the-model "ab c"
+  (:backward-kill-word :beginning-of-line :kill-word :yank :yank-pop (:undo 1) :yank-pop
+   (:undo 1)))
+
+(define-regression input-history.answers-are-remembered.every-way
+  input-history.answers-are-remembered
+  ((:typed 0 t) (:command 0 t) (:clicked 1 t) (:typed 1 t) (:typed 2 nil) (:clicked 2 other)
+   (:command 2 t) (:typed 0 t) (:typed 1 t)))
+
+(define-regression input-history.a-yank-is-for-the-part-at-the-caret.first-argument
+  input-history.a-yank-is-for-the-part-at-the-caret 0 1 2 nil)
+
+(define-regression input-history.a-yank-is-for-the-part-at-the-caret.empty
+  input-history.a-yank-is-for-the-part-at-the-caret 0 0 1 t)
+
+(define-regression input-history.earlier-lines-are-recalled.and-back
+  input-history.earlier-lines-are-recalled
+  ("x" :up :up :down :down :up "7" :up :down) ("7" "8"))
+
+(define-regression input-history.secrets-are-not-remembered.argument
+  input-history.secrets-are-not-remembered 5 t)
+
+(define-regression input-history.secrets-are-not-remembered.argument-of-a-click
+  input-history.secrets-are-not-remembered 5 nil)
+
+(define-regression input-history.secrets-are-not-remembered.inside-an-argument
+  input-history.secrets-are-not-remembered 6 t)
+
+(define-regression input-history.secrets-are-not-remembered.another-history
+  input-history.secrets-are-not-remembered 1 t)
+
+(define-regression command.named-arguments-can-be-read-back.other-order
+  command.named-arguments-can-be-read-back 3 4 t (:d :c))
+
+(define-regression command.defaults-are-those-of-the-call.asked
+  command.defaults-are-those-of-the-call 3 nil :ask nil)
+
+(define-regression command.defaults-are-those-of-the-call.nothing-given
+  command.defaults-are-those-of-the-call 3 nil nil nil)
+
+(define-regression typed-input.space-completes-a-single-name.completed
+  typed-input.space-completes-a-single-name ((#\a #\b) (#\b)) (#\a) :end)
+
+(define-regression typed-input.space-completes-a-single-name.right-as-it-is
+  typed-input.space-completes-a-single-name ((#\a #\b) (#\a)) (#\a) :end)
+
+(define-regression typed-input.space-completes-a-single-name.quoted
+  typed-input.space-completes-a-single-name ((#\a #\Space #\b)) (#\a) :quoted)
+
+(define-regression typed-input.space-completes-a-single-name.with-a-space
+  typed-input.space-completes-a-single-name ((#\a #\Space #\b)) (#\a) :end)
+
+(define-regression typed-input.a-whole-name-is-its-object.another-begins-alike
+  typed-input.a-whole-name-is-its-object ((#\a #\Space #\b) (#\a) (#\a #\Space #\b #\a)) 0)
+
+(define-regression command.a-default-that-fails-is-not-replaced.negative
+  command.a-default-that-fails-is-not-replaced -9)
+
+(define-regression command.a-default-that-fails-is-not-replaced.positive
+  command.a-default-that-fails-is-not-replaced 9)
+
 (define-regression typed-input.an-outer-text-stays-as-it-is.a-number
   typed-input.an-outer-text-stays-as-it-is "1" 23 45)
 
@@ -4599,3 +4675,33 @@
 
 (define-regression typein.a-question-without-a-window.given-up
   typein.a-question-without-a-window nil 2 "4" :abort)
+
+(define-regression typed-input.a-dialog-gets-the-line.abbreviated
+  typed-input.a-dialog-gets-the-line 1 t)
+
+(define-regression typed-input.a-dialog-gets-the-line.wrong-argument
+  typed-input.a-dialog-gets-the-line 2 nil)
+
+(define-regression typed-input.a-dialog-gets-the-line.named-arguments
+  typed-input.a-dialog-gets-the-line 6 t)
+
+(define-regression typed-input.a-dialog-gets-the-line.no-command
+  typed-input.a-dialog-gets-the-line 12 t)
+
+(define-regression syntax.a-type-has-words-for-a-wrong-name.wrong
+  syntax.a-type-has-words-for-a-wrong-name ((#\a #\b)) (#\b) nil nil)
+
+(define-regression syntax.a-type-has-words-for-a-wrong-name.unfinished
+  syntax.a-type-has-words-for-a-wrong-name ((#\a #\b)) (#\a) nil nil)
+
+(define-regression syntax.a-type-has-words-for-a-wrong-name.inside
+  syntax.a-type-has-words-for-a-wrong-name ((#\a #\b)) (#\b) t t)
+
+(define-regression command.a-direct-call-checks-the-names.wrong-name
+  command.a-direct-call-checks-the-names 1 7 (:wrong))
+
+(define-regression command.a-direct-call-checks-the-names.wrong-after-right
+  command.a-direct-call-checks-the-names 1 7 (:d :wrong))
+
+(define-regression command.a-direct-call-checks-the-names.optional-without-names
+  command.a-direct-call-checks-the-names 1 7 ())

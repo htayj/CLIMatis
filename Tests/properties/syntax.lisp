@@ -372,3 +372,50 @@ position of an error is in the text."
                    (clim3:completions (clim3:ptype 'clim3:command)
                                       (clim3:make-input-buffer "PROBE-") nil)
                    :test #'equal))))
+
+;;; A type can say its own words for a wrong name. What is wrong, and where, stays the same.
+
+(clim3:define-presentation-type worded-name (clim3:member-type) ())
+
+(defmethod clim3:describe-wrong-name ((type worded-name) token)
+  (if (find #\z token) nil (format nil "There is no ~A." token)))
+
+(defun name-failure (type text)
+  "The class, the position and the message of the error, or NIL."
+  (handler-case (progn (clim3:accept-from-string type text :view nil) nil)
+    (clim3:parse-error* (condition)
+      (list (type-of condition) (clim3:parse-error-position condition)
+            (clim3:parse-error-message condition)))))
+
+(defproperty syntax.a-type-has-words-for-a-wrong-name
+    ((names (list (list (gen-member #\a #\b) :min-length 1 :max-length 4)
+                  :min-length 1 :max-length 4))
+     (typed (list (gen-member #\a #\b #\z) :min-length 1 :max-length 4))
+     (quoted-p (gen-boolean)) (inside-p (gen-boolean)))
+    (:suite :clim3.properties.syntax)
+  (let* ((names (loop for name in names collect (coerce name 'string)))
+         (typed (coerce typed 'string))
+         (text (format nil "~:[~A~;(~A)~]" inside-p
+                       (if quoted-p (format nil "~S" typed) typed))))
+    (flet ((failure (name)
+             (let ((type (clim3:ptype name :choices names)))
+               (name-failure (if inside-p (clim3:ptype 'sequence :element type) type)
+                             text))))
+      (let ((plain (failure 'member)) (worded (failure 'worded-name)))
+        (classify (first plain))
+        (holds (eq (null plain) (not (null (member typed names :test #'string=)))))
+        (holds (equal (butlast plain) (butlast worded)))
+        (when plain
+          (if (find #\z typed)
+              (holds (search "was expected" (third worded)))
+              (holds (string= (format nil "There is no ~A." typed) (third worded)))))))))
+
+(5am:test (syntax.a-disabled-command-is-named :suite :clim3.properties.syntax)
+  (let ((clim3-ext:*command-table* (probe-table '(probe-none probe-one)))
+        (clim3:*application* (make-instance 'probe-application
+                                            :command-table
+                                            (probe-table '(probe-none probe-one)))))
+    (setf (clim3:command-enabled 'probe-one clim3:*application*) nil)
+    (5am:is (equal "Probe One can not be used now."
+                   (third (name-failure 'clim3:command "probe-one 5"))))
+    (5am:is (search "was expected" (third (name-failure 'clim3:command "probe-two"))))))

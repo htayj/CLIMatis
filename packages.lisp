@@ -185,13 +185,18 @@
    #:with-output-as-presentation
    #:*presentation-highlight-color* #:*presentation-text-color*
    #:accept #:accept-from-string
+   #:typed-input #:typed-input-text #:typed-input-parts
+   #:history-key #:input-history #:clear-input-history
+   #:*input-history-length*
    #:parse #:completions
+   #:parse-name #:complete-names #:describe-wrong-name
    #:common-completion
    #:parse-error* #:parse-error-position #:parse-error-message
    #:expected-type #:expected-types
    #:input-incomplete #:signal-parse-error
    #:input-buffer #:make-input-buffer #:buffer-object #:buffer-position
-   #:read-token #:read-text-token #:write-token #:peek-element
+   #:read-token #:read-text-token #:expect-part
+   #:signal-missing-part #:write-token #:peek-element
    #:skip-whitespace #:skip-character
    #:input-context #:input-context-type #:input-context-prompt
    #:with-input-context #:supply
@@ -309,7 +314,10 @@
    #:call-with-input-context
    #:supply-default
    #:part-request-p #:current-request
-   #:wait-for-answer #:await-answer
+   #:wait-for-answer #:await-answer #:note-answer
+   #:command-parameters #:parameter-name #:parameter-kind #:parameter-type
+   #:parameter-prompt #:parameter-documentation #:parameter-keyword
+   #:parameter-default #:complete-command-in-dialog
    #:make-field-control
    #:add-translator #:perform-translator
    #:presentation-menu-entries #:choose-from-presentation-menu
