@@ -3739,3 +3739,9 @@
   (lambda (pane old new)
     (declare (ignore pane))
     (eq old new)))
+
+(define-planted-defect frames.a-switch-ends-every-drag
+    (:suite :clim3.properties.frames
+     :function clim3-application::end-drag-in-layout)
+  (lambda (application)
+    (clim3:release-capture (clim3:port application))))

@@ -258,13 +258,23 @@
 	  do (setf (clim3:child slot) (cdr (assoc pane-name
 						  (panes application)))))))
 
+;;; Give up the drag of a zone that is in the shown layout.  Other windows,
+;;; also those of other applications, can be on the same port.
+(defun end-drag-in-layout (application)
+  (let ((port (port application)))
+    (when (loop for zone = (clim3:captured-zone port)
+		  then (clim3-ext:parent zone)
+		while (clim3:zone-p zone)
+		  thereis (eq zone (holder application)))
+      (clim3:release-capture port))))
+
 ;;; Show the layout with that name in HOLDER.  If this fails, nothing has
 ;;; changed.  A drag is given up while its zone is still there.
 (defun show-layout (application layout-name holder)
   (let ((layout (find-layout application layout-name)))
     (check-panes-movable application layout)
     (redisplay-stale-panes application layout)
-    (clim3:release-capture (port application))
+    (end-drag-in-layout application)
     (check-panes-movable application layout)
     (move-panes application layout holder)
     (setf (layout-name application) layout-name)))

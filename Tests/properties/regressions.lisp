@@ -3660,3 +3660,9 @@
 (define-regression update.scaled-zones-look-like-new-ones.title-pane
   update.scaled-zones-look-like-new-ones
   (:title-pane 0 nil) ((0 (:variant 0 1))) nil)
+
+(define-regression frames.a-switch-leaves-other-drags-alone.own-window
+  frames.a-switch-leaves-other-drags-alone t 5 (0))
+
+(define-regression frames.a-switch-leaves-other-drags-alone.other-window
+  frames.a-switch-leaves-other-drags-alone nil 5 (0))

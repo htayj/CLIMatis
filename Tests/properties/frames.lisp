@@ -505,6 +505,34 @@ EVERYTHING-CHANGES-P, but that begins with the third switch."
          (clim3-framebuffer:update-entry entry)
          (holds (= (length (lost-in pane)) 1)))))))
 
+(defproperty frames.a-switch-leaves-other-drags-alone
+    ((own-p (gen-member t nil)) (hpos (gen-integer-in 0 79))
+     (layouts (list (gen-integer-in 0 1) :min-length 1 :max-length 4)))
+    (:suite :clim3.properties.frames)
+  "The drag is in another window, which can be one that the application does not know."
+  (let ((application (make-instance 'dragging-application)))
+    (call-in-running-application
+     application
+     (lambda (main-entry)
+       (let* ((zone (make-instance 'dragged-pane :child (clim3:brick 80 30)))
+              (window (clim3:window zone)))
+         (if own-p
+             (clim3:open-window application window)
+             (clim3:connect window clim3:*port*))
+         (let ((entry (clim3-framebuffer:find-zone-entry clim3:*port* window)))
+           (clim3-framebuffer:update-entry entry)
+           (clim3-framebuffer:handle-pointer-position entry hpos 10)
+           (clim3-framebuffer:handle-button-press entry 1 0)
+           (dolist (layout (cons 1 layouts))
+             (setf (clim3:current-layout application) layout)
+             (clim3-framebuffer:update-entry main-entry)
+             (holds (eq (clim3:captured-zone clim3:*port*) zone))
+             (holds (null (lost-in zone))))
+           (clim3-framebuffer:handle-button-release entry 1 0)
+           (holds (null (clim3:captured-zone clim3:*port*))))
+         (unless own-p
+           (clim3:disconnect window clim3:*port*)))))))
+
 (defproperty frames.what-is-wrong-changes-nothing
     ((title (gen-window-title)))
     (:suite :clim3.properties.frames)
