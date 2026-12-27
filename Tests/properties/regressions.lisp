@@ -564,6 +564,9 @@
   follow.resizing-keeps-the-first-line
   ("a" "paragraph paragraph" "a" "a" "a") 40 (159 20))
 
+(define-regression wrapping.natural-dimensions-follow-sprawl-changes.narrower
+  wrapping.natural-dimensions-follow-sprawl-changes 60 6 3)
+
 (define-regression wrapping.flow-is-where-a-reference-puts-it.wider-than-the-flow
   wrapping.flow-is-where-a-reference-puts-it ((0 0) (1 0)) 0 0 1 :top)
 

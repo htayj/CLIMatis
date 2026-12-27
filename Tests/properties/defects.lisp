@@ -462,6 +462,12 @@
             (clim3-sprawl:sprawl size size size))
           (call-original sprawls)))))
 
+(define-planted-defect wrapping.width-computes-both-dimensions
+    (:suite :clim3.properties.wrapping :function clim3:natural-width)
+  (lambda (zone)
+    (clim3-ext:ensure-vsprawl-valid zone)
+    (call-original zone)))
+
 (define-planted-defect wrapping.widths-of-neighbors-are-forgotten
     (:suite :clim3.properties.wrapping
      :method ((setf clim3:hsprawl) :after (t clim3-ext:sprawls-mixin)))

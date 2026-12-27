@@ -34,6 +34,23 @@
     (setf (puddle-natural-width puddle) natural-width
           (clim3:hsprawl puddle) nil)))
 
+(defproperty wrapping.natural-dimensions-follow-sprawl-changes
+    ((area (gen-integer-in 0 3000)) (width (gen-integer-in 0 90))
+     (other (gen-integer-in 0 90)))
+    (:suite :clim3.properties.wrapping)
+  (let ((zone (make-instance 'puddle :area area :natural-width width)))
+    (holds (= width (clim3:natural-width zone)))
+    (holds (null (clim3:vsprawl zone)))
+    (holds (= (puddle-height zone width) (clim3:natural-height zone)))
+    (change-puddle zone area other)
+    ;; Ask for the height first, even if there is a cached answer for
+    ;; another width.
+    (clim3-ext:vsprawl-for-width zone (1+ other))
+    (holds (= (puddle-height zone other) (clim3:natural-height zone)))
+    (holds (= other (clim3:natural-width zone)))
+    (holds (equal (list other (puddle-height zone other))
+                  (multiple-value-list (clim3:natural-size zone))))))
+
 ;;; Hierarchies
 ;;;
 ;;;   (:puddle area width)  (:rigid width height)

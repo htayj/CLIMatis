@@ -9,7 +9,7 @@
    #:standard-zone
    #:key #:keyed #:update #:memo-zone #:missing-key
    #:hsprawl #:vsprawl
-   #:natural-size
+   #:natural-size #:natural-width #:natural-height
    #:frame #:hframe #:vframe
    #:brick #:hbrick #:vbrick
    #:sponge #:hsponge #:vsponge
