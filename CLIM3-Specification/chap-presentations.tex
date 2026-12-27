@@ -142,7 +142,8 @@ Both types take \code{:choices}, the list returned by \code{choices}
 
 A sequence is a vector or proper list whose elements belong to the type
 \code{:element}, by default \code{t}.  Return that designator for a
-sequence, or the corresponding \code{member} type for a subset.
+sequence, or the corresponding \code{member} type for a subset.  Parsing
+a sequence returns a list.
 
 \defclass {or-type}
 \defptype {or} {\key (types '())}
@@ -154,7 +155,11 @@ sequence, or the corresponding \code{member} type for a subset.
 Return the list supplied as \code{:types}, initially empty.  For
 \code{or}, some type must admit the label; for \code{and}, the first
 one (or \code{t} for an empty list) determines admission and syntax.
-Membership requires some or all of the tests, respectively.
+Membership requires some or all of the tests, respectively.  For
+\code{or}, the first type that contains an object writes it.  Therefore
+a narrower type belongs before a wider one, for instance \code{string}
+before \code{(sequence :element character)}; otherwise a string is
+written as a sequence, and read back as a list of characters.
 
 \Defclass {satisfying-type}
 

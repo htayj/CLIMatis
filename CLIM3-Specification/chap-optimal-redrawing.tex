@@ -50,7 +50,29 @@ A zone can also be modified during an update
 If some zones are marked, an update makes new nodes of the skeleton only
 for these, for the zones that are not noted, and for the zones whose
 place in the window is different.  Everything else keeps its node, and
-nothing in it is asked, compared, or painted.
+nothing in it is asked, compared, or painted.  In the same way, only
+those zones are laid out that are marked in a way that concerns their
+layout, that are not noted, or that come into view.  The children of a
+zone are laid out in the order of \code{clim3-ext:map-over-children},
+not in the order of their depths, so that the layout of a child can read
+what the layout of an earlier sibling has set.
+
+A method on \code{clim3-ext:impose-child-layouts} must therefore place
+all children of its zone, also those that can not be seen, because it is
+not called again when one of them comes into view.  If it depends on
+something that marks nothing, then the class of the zone must not be
+declared.
+
+Methods on sprawl, layout, and baseline functions
+(\code{clim3-ext:compute-hsprawl}, \code{clim3-ext:compute-vsprawl},
+\code{clim3-ext:compute-vsprawl-for-width},
+\code{clim3-ext:compute-height-depends-on-width-p},
+\code{clim3-ext:impose-child-layouts}, and \code{clim3-ext:baseline})
+can be defined again while a window is open.  The next update then
+computes the sprawls again of all zones in it, except for those that the
+application has set, and lays out everything.  The same happens to a
+detached zone when it is attached again.  Only a zone whose sprawls were
+computed before it was in any window keeps them.
 
 This is only possible if the window hears of every change.  It does not
 if a visible zone, or a child of one, can not be marked.  These are the
