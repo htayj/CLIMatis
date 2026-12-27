@@ -17,6 +17,17 @@
 
 (defmethod clim3:cursor ((surface output-surface)) :text)
 
+(defun output-presentation-cursor (zone)
+  (let ((surface (enclosing-output-surface zone)))
+    (when (and surface (not (select-next-p surface)) (clim3:sensitive-p zone))
+      :pointer)))
+
+(defmethod clim3:cursor ((zone clim3-ext:presented-line))
+  (or (output-presentation-cursor zone) (call-next-method)))
+
+(defmethod clim3:cursor ((zone clim3-presentation::presented-block))
+  (or (output-presentation-cursor zone) (call-next-method)))
+
 (defun output-pointer-bounds (surface event unit)
   (let ((output (document-of surface)))
     (multiple-value-bind (x y) (clim3:event-position event output)
@@ -24,7 +35,12 @@
 	  (clim3-text::output-hit output x y (output-edge-cache surface))
 	(if (or (null gap) (eq unit :character))
 	    (values gap gap)
-	    (clim3-text::output-unit-bounds output (or char gap) unit))))))
+	    (let ((at (cond (char char)
+			    ((and (eq unit :word) (clim3-text::output-place-upstream-p gap)
+				  (plusp (clim3-text::output-place-index gap)))
+			     (clim3-text::move-output-place output gap -1))
+			    (t gap))))
+	      (clim3-text::output-unit-bounds output at unit)))))))
 
 (defun extend-output-drag (surface drag event)
   (multiple-value-bind (left right)

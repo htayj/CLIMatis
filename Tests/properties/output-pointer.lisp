@@ -30,6 +30,36 @@
         (holds (null *bodies-run*))
         (holds (null (clim3:captured-zone clim3:*port*)))))))
 
+(defproperty select-text.release-and-abort
+    ((clicks (gen-member 1 2 3)) (wrap-p (gen-boolean)))
+    (:suite :clim3.properties.select-text :cost :heavy)
+  (let* ((clim3-ext:*input-context* (nested-contexts 'integer))
+         (output (clim3:transcript :wrap wrap-p))
+         (surface (clim3:selectable-output output))
+         (stream (clim3:make-text-output-stream output)))
+    (write-selection-sample stream :word)
+    (write-line " line" stream)
+    (write-string "abc" stream)
+    (with-window (entry (clim3:vscroll surface) 180 100)
+      (clim3-framebuffer:update-entry entry)
+      (holds (clim3:focus surface))
+      (clim3:handle-event surface (make-instance 'clim3:key-press-event :keystroke '(:f7)))
+      (clim3-framebuffer:handle-pointer-position entry 0 0)
+      (clim3-framebuffer:handle-button-press entry 1 0 :click-count clicks)
+      (holds (eq surface (clim3:captured-zone clim3:*port*)))
+      ;; A release can give a position that no motion event gave.
+      (clim3:handle-event surface (make-instance 'clim3:button-release-event
+                                                 :window (root-of surface) :button :button-1
+                                                 :hpos 150 :vpos 0))
+      (clim3-framebuffer:handle-button-release entry 1 0)
+      (let ((text (if (= clicks 3) (format nil "red line~%") "red line")))
+        (holds (equal text (clim3:output-selection-string surface)))
+        (clim3-framebuffer:handle-pointer-position entry 1 (1- (clim3:height output)))
+        (clim3-framebuffer:handle-button-press entry 1 0)
+        (type-keystroke entry '(#\Escape))
+        (clim3-framebuffer:handle-button-release entry 1 0)
+        (holds (equal text (clim3:output-selection-string surface)))))))
+
 (defproperty select-text.drag-through-output
     ((wrap-p (gen-boolean)) (reverse-p (gen-boolean))
      (end (gen-member :release :escape :chord :trim :clear)))

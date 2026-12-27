@@ -721,6 +721,12 @@
 (define-regression select-text.shift-reserves-text-not-the-click.block
   select-text.shift-reserves-text-not-the-click :extend-selection t)
 
+(define-regression select-text.release-and-abort.last-event
+  select-text.release-and-abort 2 t)
+
+(define-regression select-text.release-and-abort.whole-line
+  select-text.release-and-abort 3 nil)
+
 (define-regression select-text.drag-through-output.reversed
   select-text.drag-through-output t t :chord)
 

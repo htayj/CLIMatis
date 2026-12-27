@@ -15,9 +15,10 @@
 
 (defmethod clim3:focus-gained progn ((surface output-surface))
   (setf (focused-p surface) t)
-  (unless (output-point surface)
-    (setf (output-point surface) (initial-output-point surface)))
-  (reveal-output-point surface)
+  (unless (output-tracking surface)
+    (unless (output-point surface)
+      (setf (output-point surface) (initial-output-point surface)))
+    (reveal-output-point surface))
   (output-changed surface))
 
 (defmethod clim3:focus-lost progn ((surface output-surface))
