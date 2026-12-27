@@ -190,11 +190,14 @@
 
 (defmethod clim3-ext:preview-event
     ((typeout typeout) (event clim3:text-input-event))
-  (hide-for-keystroke typeout
-		      (if (string= (clim3:event-text event) " ")
-			  '(#\Space)
-			  '())
-		      nil))
+  (let ((keystroke (if (string= (clim3:event-text event) " ")
+		       '(#\Space)
+		       '())))
+    (cond ((and (clim3:event-repeat-p event) (not (input-expected-p typeout)))
+	   (scroll-output typeout keystroke)
+	   t)
+	  (t
+	   (hide-for-keystroke typeout keystroke nil)))))
 
 (defmethod clim3-ext:preview-event
     ((typeout typeout) (event clim3:button-press-event))

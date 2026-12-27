@@ -568,46 +568,50 @@ a list of the values of FUNCTION, or a keyword that says how it was left."
 ;;; While something else is asked for, an object is never put into the text that has been
 ;;; typed for an outer request, and that one goes on as if nothing had happened.
 (defproperty typed-input.an-outer-text-stays-as-it-is
-    ((text (gen-member "" "1" "1 to" "1 to 2" "x")) (object (gen-integer-in 0 99)))
+    ((text (gen-member "" "1" "1 to" "1 to 2" "x")) (object (gen-integer-in 0 99))
+     (supplied (gen-integer-in 0 99)))
     (:suite :clim3.properties.typed-input)
   (flet ((part-requests ()
            (count-if #'clim3-ext:part-request-p clim3-ext:*input-context*))
-         (state ()
-           (list (typing-contents) (typing-signature))))
-    (accept-typed
-     'typed-span
-     (list (lambda ()
-             (clim3-framebuffer:handle-text-input (typing-entry) text)
-             (let ((before (state)))
-               (classify (plusp (part-requests)))
-               (holds (eq (fourth *typed-persons*) (clim3:accept 'typed-name)))
-               (holds (equal before (state)))
-               (when (plusp (part-requests))
-                 (when (clim3:supply 345)
-                   (holds (search "345" (clim3-gadgets:value (typing-field))))
-                   (clim3:supply 678)
-                   (holds (search "678" (clim3-gadgets:value (typing-field))))
-                   (holds (not (search "345" (clim3-gadgets:value (typing-field)))))))))
-           (lambda ()
-             (let ((text (clim3-gadgets:value (typing-field))))
-               (holds (zerop (part-requests)))
-               (holds (null (clim3:supply object)))
-               (holds (string= text (clim3-gadgets:value (typing-field)))))
-             (clim3:supply (fourth *typed-persons*)))))))
+         (contents-after (interrupted-p)
+           "What is in the field when an object has been supplied twice."
+           (let ((contents '()))
+             (accept-typed
+              'typed-span
+              (list (lambda ()
+                      (clim3-framebuffer:handle-text-input (typing-entry) text)
+                      (when interrupted-p
+                        (let ((before (list (typing-contents) (typing-signature))))
+                          (classify (plusp (part-requests)))
+                          (holds (eq (fourth *typed-persons*) (clim3:accept 'typed-name)))
+                          (holds (equal before
+                                        (list (typing-contents) (typing-signature))))))
+                      (loop repeat 2
+                            do (clim3:supply supplied)
+                               (destructuring-bind (value extents caret) (typing-contents)
+                                 (push (list value (length extents) caret) contents))))
+                    (lambda ()
+                      (let ((before (typing-contents)))
+                        (holds (zerop (part-requests)))
+                        (holds (null (clim3:supply object)))
+                        (holds (equal before (typing-contents))))
+                      (clim3:supply (fourth *typed-persons*)))))
+             contents)))
+    (holds (equal (contents-after nil) (contents-after t)))))
 
 ;;; Only the names that are right are offered, and Return does not take any other one.
 (defproperty typed-input.a-restriction-holds-for-the-names
     ((names (list (list (gen-member #\a #\b) :min-length 1 :max-length 3)
                   :min-length 1 :max-length 6))
-     (excluded (list (gen-boolean) :min-length 6 :max-length 6))
+     (excluded (gen-integer-in 0 63))
      (typed (list (gen-member #\a #\b) :min-length 1 :max-length 3)))
     (:suite :clim3.properties.typed-input)
   (let* ((names (remove-duplicates (loop for name in names collect (coerce name 'string))
                                    :test #'string=))
          (persons (typed-persons names))
          (allowed (loop for person in persons
-                        for excluded-p in excluded
-                        unless excluded-p collect person))
+                        for index from 0
+                        unless (logbitp index excluded) collect person))
          (typed (coerce typed 'string))
          (matches (remove-if-not (lambda (person)
                                    (alexandria:starts-with-subseq
@@ -679,7 +683,9 @@ a list of the values of FUNCTION, or a keyword that says how it was left."
   (declare (ignore view))
   (note-restless-call)
   (let ((position (clim3:buffer-position buffer))
-        (typed (clim3:read-text-token buffer)))
+        ;; There can be nothing yet.
+        (typed (handler-case (clim3:read-text-token buffer)
+                 (clim3:parse-error* () ""))))
     (values (list (cons (ecase (cyclic-elt (restless-answers type) *restless-calls*)
                           (:same typed)
                           (:longer (concatenate 'string typed "x"))

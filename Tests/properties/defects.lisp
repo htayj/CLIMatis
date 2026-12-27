@@ -2973,7 +2973,30 @@
   (constantly t))
 
 (define-planted-defect typein.a-closed-window-keeps-the-field
-    (:suite :clim3.properties.typein :function clim3-application::place-lost-sessions)
+    (:suite :clim3.properties.typein :function clim3-application::place-lost-questions)
+  (constantly nil))
+
+(define-planted-defect typein.a-covered-field-keeps-the-focus
+    (:suite :clim3.properties.typein :function clim3-application::uncover-focus)
+  (constantly nil))
+
+(define-planted-defect typein.a-hidden-request-is-answered
+    (:suite :clim3.properties.typein :function clim3-application::asked-for-p)
+  (constantly t))
+
+(define-planted-defect typein.requests-are-compared-by-their-tag
+    (:suite :clim3.properties.typein :function clim3-application::request-of-p)
+  (lambda (session context)
+    (and context
+         (eq (clim3-presentation::tag context)
+             (clim3-presentation::tag (clim3-application::request session))))))
+
+(define-planted-defect typein.the-text-of-a-held-key-hides-the-output
+    (:suite :clim3.properties.typein :function clim3-framebuffer::repeated-text-p)
+  (constantly nil))
+
+(define-planted-defect typein.the-latest-strip-is-on-top
+    (:suite :clim3.properties.typein :function clim3-application::arrange-typeins)
   (constantly nil))
 
 (define-planted-defect typein.a-modal-zone-takes-the-question

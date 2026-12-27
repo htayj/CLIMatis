@@ -529,6 +529,126 @@ or a keyword that says how it was left."
                    (clim3:supply (fourth *typed-persons*))))
            (lambda () (clim3:accept 'typed-span))))))))
 
+;;; Whatever has been asked in whichever window, the innermost question can be seen, also
+;;; after a window has been closed, and after each answer.
+(defproperty typein.the-innermost-question-is-on-top
+    ((questions (list (tuple (gen-integer-in 0 2) (gen-boolean)) :min-length 1 :max-length 4))
+     (close-p (gen-boolean)))
+    (:suite :clim3.properties.typein)
+  (with-edges (:window-count 2 :height 400)
+    (destructuring-bind (first second) *edge-windows*
+      (labels ((check (questions)
+                 (settle)
+                 (let* ((there-p (and (not close-p) (second (first questions))))
+                        (typein (first (shown-typeins (if there-p second first))))
+                        (layer (and typein (clim3-ext:parent typein)))
+                        (top (and layer
+                                  (find-if (lambda (zone)
+                                             (typep zone 'clim3-application::typein))
+                                           (clim3:children layer)))))
+                   (holds top)
+                   (holds (search (format nil "Question ~D" (length questions))
+                                  (shown-text top)))
+                   ;; Nobody types into a field that is covered.
+                   (let ((focused (clim3:focused-zone (if there-p second first))))
+                     (if (typable-index-p (first (first questions)))
+                         (holds (and (typep focused 'clim3-application::interactor-field)
+                                     (member focused (zones-in 'clim3-gadgets:text-field
+                                                               top))))
+                         (holds (null focused))))))
+               ;; QUESTIONS are the ones that are open, innermost first.
+               (ask (question questions)
+                 (destructuring-bind (index there-p) question
+                   (use-edge-window (if there-p second first))
+                   (clim3:accept (edge-type index)
+                                 :prompt (format nil "Question ~D" (1+ (length questions))))))
+               (steps (open rest)
+                 (if rest
+                     (cons (lambda () (ask (first rest) open))
+                           (steps (cons (first rest) open) (rest rest)))
+                     (cons (lambda () (when close-p (close-edge-window second)))
+                           (loop for left on open
+                                 collect (let ((left left))
+                                           (lambda ()
+                                             (when (or close-p (shared-place-p left))
+                                               (check left))
+                                             (clim3:supply (edge-answer
+                                                            (first (first left))))))))))
+               ;; A field that is there already is used again, in whichever window it is.
+               (shared-place-p (questions)
+                 (loop for (nil there-p) in questions
+                       always (eq there-p (second (first questions))))))
+        (run-script (rest (steps '() questions))
+                    (lambda () (ask (first questions) '()))))
+      (settle)
+      (holds (null (clim3-ext:layers first))))))
+
+;;; A prompt covers the field of an outer question, and that gets the focus back.
+(defproperty typein.a-covered-field-gets-no-keys
+    ((text (gen-member "" "1" "x")) (closed-p (gen-boolean)))
+    (:suite :clim3.properties.typein)
+  (with-edges (:window-count 2 :height 400)
+    (destructuring-bind (first second) *edge-windows*
+      (let* ((window (if closed-p second first))
+             (result
+               (progn
+                 (use-edge-window window)
+                 (run-script
+                  (list (lambda ()
+                          (clim3-framebuffer:handle-text-input (edge-entry window) text)
+                          (holds (eq (first *typed-persons*)
+                                     (clim3:accept 'pointed-person :prompt "Point!")))
+                          (settle)
+                          (holds (string= text (clim3-gadgets:value (typein-field))))
+                          (holds (eq (typein-field) (clim3:focused-zone first)))
+                          (setf (clim3-gadgets:value (typein-field)) "5")
+                          (press-key #\Return))
+                        (lambda ()
+                          (when closed-p (close-edge-window second))
+                          (settle)
+                          (clim3-framebuffer:handle-text-input (edge-entry first) "2")
+                          (press-key #\Return))
+                        (supply (first *typed-persons*)))
+                  (lambda () (clim3:accept 'integer))))))
+        (holds (eql 5 (first result)))))))
+
+;;; The field in another pane can be seen, so the user can answer the outer question there,
+;;; unless that question can not be answered meanwhile.
+(defproperty typein.an-outer-question-is-answered-in-its-pane
+    ((text (gen-member "1" "x" "")) (override-p (gen-boolean)) (default-p (gen-boolean)))
+    (:suite :clim3.properties.typein)
+  (with-edges (:window-count 2 :height 400)
+    (mapc #'add-edge-pane *edge-windows*)
+    (destructuring-bind (first second) *edge-windows*
+      (use-edge-window second)
+      (let* ((inner nil)
+             (person (first *typed-persons*))
+             (answer (cond (override-p nil)
+                           ((string= text "1") 1)
+                           ((and default-p (string= text "")) 9)))
+             (result
+               (run-script
+                (list (lambda ()
+                        (clim3-framebuffer:handle-text-input (edge-entry second) text)
+                        (use-edge-window first)
+                        (setf inner (clim3:with-input-context
+                                        ('typed-name :override override-p)
+                                      (clim3-ext:await-answer)))
+                        (clim3:supply 7))
+                      (lambda ()
+                        (type-keystroke (edge-entry second) '(#\Return)))
+                      (lambda ()
+                        (holds (null answer))
+                        (holds (null (clim3-ext:part-request-p
+                                      (first clim3-ext:*input-context*))))
+                        (holds (= (if override-p 1 2) (length clim3-ext:*input-context*)))
+                        (clim3:supply person)))
+                (lambda ()
+                  (apply #'clim3:accept 'integer (if default-p '(:default 9) '()))))))
+        (classify (list override-p (not (null answer))))
+        (holds (eq inner (if answer nil person)))
+        (holds (eql (first result) (or answer 7)))))))
+
 ;;; Without any window there is no field, but the question can be answered or given up.
 (defproperty typein.a-question-without-a-window
     ((pane-p (gen-boolean)) (depth (gen-integer-in 1 3)) (text (gen-member "" "4" "4x"))
@@ -710,6 +830,34 @@ or a keyword that says how it was left."
                 (holds (eq used-p (and other-p t)))))
             (when (and asking-p (eq (first input) :press-object))
               (holds (eq (first result) (first *typed-persons*))))))))))
+
+;;; A key that is held down since before the output was there does nothing, and that is so
+;;; for its text, too. An input method can send a text at any time.
+(defproperty typein.the-text-of-a-held-key-is-ignored
+    ((count (gen-integer-in 1 4)) (char (gen-member #\x #\Space)) (method-p (gen-boolean)))
+    (:suite :clim3.properties.typein)
+  (with-edges (:height 400)
+    (let ((entry (edge-entry)) (field (content-field)))
+      (clim3:focus field)
+      (show-lines 2)
+      (settle)
+      (loop repeat count
+            do (clim3-framebuffer:handle-key-press entry (char-code char) 0
+                                                   :repeat-p t :text-follows-p t)
+               (clim3-framebuffer:handle-text-input entry (string char)))
+      (holds (shown-typeout))
+      (holds (string= "" (clim3-gadgets:value field)))
+      (when method-p
+        (clim3-framebuffer:handle-key-press entry (char-code char) 0
+                                            :repeat-p t :text-follows-p t))
+      (clim3-framebuffer:handle-text-input entry (if method-p "ab" "y"))
+      (holds (null (shown-typeout)))
+      (holds (string= (if method-p "ab" "y") (clim3-gadgets:value field)))
+      ;; Without any output, a key that is held down goes on writing.
+      (clim3-framebuffer:handle-key-press entry (char-code #\z) 0
+                                          :repeat-p t :text-follows-p t)
+      (clim3-framebuffer:handle-text-input entry "z")
+      (holds (string= (if method-p "abz" "yz") (clim3-gadgets:value field))))))
 
 (defclass edge-key-handler (clim3:key-handler)
   ((note :initarg :note :reader edge-key-note)))

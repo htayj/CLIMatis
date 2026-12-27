@@ -3871,10 +3871,10 @@
   1000)
 
 (define-regression typed-input.an-outer-text-stays-as-it-is.a-number
-  typed-input.an-outer-text-stays-as-it-is "1" 23)
+  typed-input.an-outer-text-stays-as-it-is "1" 23 45)
 
 (define-regression typed-input.a-restriction-holds-for-the-names.the-only-one-is-excluded
-  typed-input.a-restriction-holds-for-the-names ((#\a)) (t nil nil nil nil nil) (#\a))
+  typed-input.a-restriction-holds-for-the-names ((#\a)) 1 (#\a))
 
 (define-regression typed-input.return-comes-to-an-end.nothing-changes
   typed-input.return-comes-to-an-end (0) (:same) 1 nil)
@@ -3902,6 +3902,36 @@
 
 (define-regression typein.a-prompt-goes-to-another-window.documentation
   typein.a-prompt-goes-to-another-window t nil)
+
+(define-regression typein.a-covered-field-gets-no-keys.same-window
+  typein.a-covered-field-gets-no-keys "1" nil)
+
+(define-regression typein.a-covered-field-gets-no-keys.closed-window
+  typein.a-covered-field-gets-no-keys "1" t)
+
+(define-regression typein.an-outer-question-is-answered-in-its-pane.hidden
+  typein.an-outer-question-is-answered-in-its-pane "1" t nil)
+
+(define-regression typein.an-outer-question-is-answered-in-its-pane.answered
+  typein.an-outer-question-is-answered-in-its-pane "1" nil nil)
+
+(define-regression typein.an-outer-question-is-answered-in-its-pane.wrong-text
+  typein.an-outer-question-is-answered-in-its-pane "x" nil nil)
+
+(define-regression typein.the-text-of-a-held-key-is-ignored.one
+  typein.the-text-of-a-held-key-is-ignored 1 #\x nil)
+
+(define-regression typein.the-innermost-question-is-on-top.prompt-outside
+  typein.the-innermost-question-is-on-top ((2 t) (0 t)) t)
+
+(define-regression typein.the-innermost-question-is-on-top.two-prompts
+  typein.the-innermost-question-is-on-top ((2 t) (2 t)) t)
+
+(define-regression typein.the-innermost-question-is-on-top.only-the-outer-one-moves
+  typein.the-innermost-question-is-on-top ((2 t) (0 nil)) t)
+
+(define-regression typein.the-innermost-question-is-on-top.field-prompt-field
+  typein.the-innermost-question-is-on-top ((0 nil) (2 nil) (1 nil)) nil)
 
 (define-regression typein.an-outer-text-can-be-modified-meanwhile.at-once
   typein.an-outer-text-can-be-modified-meanwhile ("2" "345") nil)

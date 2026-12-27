@@ -33,8 +33,10 @@
 ;;; The user has typed TEXT, which is a string.  These events are offered
 ;;; to the same zones as the ones of the keyboard.  A port only makes them
 ;;; while the zone that has the focus wants them.  See ACCEPTS-TEXT-P.
+;;; EVENT-REPEAT-P returns true if the text is from a key that is held down.
 (defclass clim3:text-input-event (clim3:event)
-  ((%text :initarg :text :reader clim3:event-text)))
+  ((%text :initarg :text :reader clim3:event-text)
+   (%repeat-p :initform nil :initarg :repeat-p :reader clim3:event-repeat-p)))
 
 ;;; The user is composing TEXT by means of an input method, and it can
 ;;; still change.  The text is empty when that is over.  A TEXT-INPUT-EVENT

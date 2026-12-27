@@ -63,20 +63,24 @@
     (setf (slot-value field 'clim3-gadgets::%columns) (columns pane))
     (setf (clim3:hsprawl (clim3-gadgets::field-line field)) nil)))
 
-(defclass session ()
-  (;; Where the field is, or NIL if there is no place for it.  See
-   ;; PLACE-SESSION.
-   (%pane :initform nil :initarg :pane :accessor pane)
-   (%application :initform nil :initarg :application :reader application)
+;;; A request that is shown in some window.  The subclasses are SESSION, for
+;;; one with a field, and POINTING-QUESTION.
+(defclass question ()
+  ((%application :initform nil :initarg :application :reader application)
    (%port :initform clim3:*port* :reader port)
    ;; The layer that got all input when the object was asked for, or NIL.
    (%layer :initform (input-layer) :reader layer)
-   ;; The typein that is only there for this session, or NIL.
+   ;; The typein that is only there for this question, or NIL.
    (%typein :initform nil :accessor typein)
+   ;; The zone that had the focus before the question, or NIL.
+   (%focused-before :initform nil :accessor focused-before)))
+
+(defclass session (question)
+  (;; Where the field is, or NIL if there is no place for it.  See
+   ;; PLACE-SESSION.
+   (%pane :initform nil :initarg :pane :accessor pane)
    ;; What the last line of the pane showed when the session was covered.
    (%status :initform '(:hint "") :accessor status)
-   ;; The zone that had the focus before the field got it, or NIL.
-   (%focused-before :initform nil :accessor focused-before)
    ;; True if the field got the focus because the pane was to keep it.
    (%kept-p :initform nil :accessor kept-p)
    ;; The window that the field was in when the session ended, or NIL.
@@ -336,15 +340,18 @@
 
 ;;; Show what the contents mean.  They are parsed once.  A text that is
 ;;; merely incomplete is not wrong until the user presses the return key.
+;;; While something else is asked for, the requests are left alone, and the
+;;; contents are read again after that.
 (defun show-reading (session elements indices caret &optional activated-p)
   (setf (known-elements session) elements
-	(known-caret session) caret)
+	(known-caret session) (if (current-session-p session) caret nil))
   (let* ((reading (clim3-presentation::read-contents
 		   (request-type session) elements))
 	 (parts (clim3-presentation::parts-at reading caret))
 	 (candidates (clim3-presentation::candidates-at reading caret)))
-    (set-requests session parts indices
-		  (clim3-presentation::blank-p elements))
+    (when (current-session-p session)
+      (set-requests session parts indices
+		    (clim3-presentation::blank-p elements)))
     (cond ((not (or (null (clim3-presentation::failure reading))
 		    (and (not activated-p)
 			 (clim3-presentation::incomplete-p reading))))
@@ -363,12 +370,20 @@
 ;;; Return true if SESSION is what the user is being asked for right now,
 ;;; and not in the background of a menu or of another request.
 (defun current-session-p (session)
-  (let ((request (clim3-ext:current-request))
-	(pane (pane session)))
+  (let ((pane (pane session)))
     (and (or (null pane) (eq session (session pane)))
-	 (not (null request))
-	 (eq (clim3-presentation::tag request)
-	     (clim3-presentation::tag (request session))))))
+	 (request-of-p session (clim3-ext:current-request)))))
+
+;;; Two requests can have the same tag.
+(defun request-of-p (session context)
+  (or (eq context (request session))
+      (eq context (request-without-default session))))
+
+;;; Return true if the request of SESSION, which can be an outer one, can be
+;;; answered.
+(defun asked-for-p (session)
+  (some (lambda (context) (request-of-p session context))
+	clim3-ext:*input-context*))
 
 (defun up-to-date-p (session)
   (multiple-value-bind (elements indices caret) (contents session)
@@ -530,10 +545,11 @@
 ;;; Answer the request if the text is right.  Otherwise, replace each token
 ;;; that is the beginning of a single name by that name, and try again.  A
 ;;; text that is right is never completed, so a name can be the beginning of
-;;; another one.
+;;; another one.  Nothing happens while the request can not be answered.
 (defun activate (session)
   (loop
     with length-after = nil
+    while (asked-for-p session)
     do (multiple-value-bind (elements indices caret) (contents session)
 	 (when (clim3-presentation::blank-p elements)
 	   (cond ((not (null (default-of session)))
@@ -566,11 +582,15 @@
 (defun in-same-window-p (zone1 zone2)
   (eq (clim3-ext:root-zone zone1) (clim3-ext:root-zone zone2)))
 
-;;; The sessions of this thread, innermost first.
-(defvar *sessions* '())
+;;; The questions of this thread, innermost first.
+(defvar *questions* '())
+
+(defun only-sessions (questions)
+  (remove-if-not (lambda (question) (typep question 'session)) questions))
 
 (defun sessions-inside (session)
-  (ldiff *sessions* (member session *sessions* :test #'eq)))
+  (only-sessions
+   (ldiff *questions* (member session *questions* :test #'eq))))
 
 (defun show-innermost-session (pane)
   (let ((innermost (first (sessions pane)))
@@ -625,10 +645,60 @@
       (setf (sessions pane) (remove session (sessions pane) :test #'eq))
       (show-innermost-session pane))))
 
-(defun hide-typein (session)
-  (let ((typein (shiftf (typein session) nil)))
+(defun hide-typein (question)
+  (let ((typein (shiftf (typein question) nil)))
     (unless (null typein)
       (clim3-gadgets:hide-edge-zone typein))))
+
+;;; Return the typein that shows QUESTION, or NIL.  Sessions can share one.
+(defgeneric shown-typein (question))
+
+(defmethod shown-typein ((question question))
+  (typein question))
+
+(defmethod shown-typein ((session session))
+  (loop for zone = (pane session) then (clim3-ext:parent zone)
+	while (clim3:zone-p zone)
+	do (when (typep zone 'typein)
+	     (return zone))))
+
+;;; Put TYPEINS, which are in LAYER, on top of each other in that order.
+(defun order-typeins (layer typeins)
+  (let ((children (loop with rest = typeins
+			for child in (clim3:children layer)
+			collect (if (member child typeins :test #'eq)
+				    (pop rest)
+				    child))))
+    (unless (equal children (clim3:children layer))
+      (setf (clim3:children layer) children))))
+
+;;; A field that is covered by a prompt does not have the focus, because the
+;;; user would not see what is typed.
+(defun uncover-focus (layer typeins)
+  (let* ((window (clim3-ext:parent layer))
+	 (focused (clim3:focused-zone window))
+	 (question (find (first typeins) *questions* :key #'shown-typein)))
+    (when (and (not (null focused))
+	       (some (lambda (typein) (zone-inside-p focused typein))
+		     (rest typeins)))
+      (cond ((typep question 'session)
+	     (clim3:focus (field question)))
+	    (t
+	     (setf (focused-before question) focused)
+	     (setf (clim3:focused-zone window) nil))))))
+
+;;; The typeins in a window cover each other, so the one for the innermost
+;;; question must be on top, whichever one was shown last.
+(defun arrange-typeins ()
+  (let ((typeins (remove-duplicates
+		  (remove nil (mapcar #'shown-typein *questions*))
+		  :from-end t)))
+    (loop for layer in (remove-duplicates
+			(remove nil (mapcar #'clim3-ext:parent typeins)))
+	  for ordered = (remove layer typeins
+				:key #'clim3-ext:parent :test-not #'eq)
+	  do (order-typeins layer ordered)
+	     (uncover-focus layer ordered))))
 
 ;;; Find a pane for SESSION, which has none.  If an object is asked for, and
 ;;; there is no pane, then there is a typein.  If there is no window either,
@@ -642,32 +712,31 @@
     (unless (null pane)
       (enter-pane session pane))))
 
-;;; This function is called when a window has been closed.  Each session that
-;;; was there goes to another place, with all that the user has typed.  The
-;;; outer ones go first, so that the innermost one is shown.
-(defun place-lost-sessions ()
-  (loop for session in (reverse *sessions*)
-	for pane = (pane session)
-	do (when (and (eq (port session) clim3:*port*)
-		      (or (null pane)
-			  (not (in-window-of-p pane clim3:*port*))))
-	     (leave-pane session)
-	     (hide-typein session)
-	     (place-session session)
-	     (when (and (not (eq (null pane) (null (pane session))))
-			(current-session-p session))
-	       (show-contents session)))))
+;;; Find another place for QUESTION if it was in a window that has been
+;;; closed.
+(defgeneric place-if-lost (question))
 
-;;; For each prompt without a field that is there in this thread, a function
-;;; that puts it into another window if necessary.
-(defvar *prompt-movers* '())
+;;; All that the user has typed goes along.
+(defmethod place-if-lost ((session session))
+  (let ((pane (pane session)))
+    (when (or (null pane)
+	      (not (in-window-of-p pane clim3:*port*)))
+      (leave-pane session)
+      (hide-typein session)
+      (place-session session)
+      (when (and (not (eq (null pane) (null (pane session))))
+		 (current-session-p session))
+	(show-contents session)))))
+
+(defun place-lost-questions ()
+  (loop for question in (reverse *questions*)
+	do (when (eq (port question) clim3:*port*)
+	     (place-if-lost question)))
+  (arrange-typeins))
 
 (defmethod clim3-ext:note-disconnected :after ((zone clim3:window) port)
   (clim3-ext:post-event
-   port (list :call nil
-	      (lambda ()
-		(place-lost-sessions)
-		(mapc #'funcall *prompt-movers*)))))
+   port (list :call nil (lambda () (place-lost-questions)))))
 
 ;;; The window can be another one than when SESSION started, and what had the
 ;;; focus there gets it back.  An outer session goes on with what its field
@@ -690,23 +759,25 @@
 		     (or (kept-p session) (command-session-p session))))
 	      ((in-same-window-p focused pane)
 	       (clim3:focus focused)))))
-    (unless (null (typein session))
-      (hide-typein session)
-      (place-lost-sessions))
-    (unless (every #'up-to-date-p *sessions*)
+    (hide-typein session)
+    (place-lost-questions)
+    (unless (every #'up-to-date-p (only-sessions *questions*))
       (clim3-ext:post-event
        (port session)
-       (list :call nil (lambda () (mapc #'follow-contents *sessions*)))))))
+       (list :call nil
+	     (lambda ()
+	       (mapc #'follow-contents (only-sessions *questions*))))))))
 
 (defun call-with-session (session)
   (let ((clim3-ext:*input-context* clim3-ext:*input-context*)
-	(*sessions* (cons session *sessions*)))
+	(*questions* (cons session *questions*)))
     (unwind-protect
 	 (progn
 	   (place-session session)
+	   (arrange-typeins)
 	   (show-contents session)
 	   (clim3:event-loop clim3:*port*))
-      (pop *sessions*)
+      (pop *questions*)
       (end-session session))))
 
 ;;; Return the layer that gets all input and that contains PANE, or NIL.

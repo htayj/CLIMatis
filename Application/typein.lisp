@@ -52,28 +52,41 @@
   (clim3:vbrick *prompt-height*
 		(line-of-text (or (clim3:input-context-prompt context) ""))))
 
-;;; For something that can only be pointed at, there is no field.  Call THUNK
-;;; while the user sees the prompt of CONTEXT in a window of APPLICATION.
-;;; Return what THUNK returns.
+;;; For something that can only be pointed at, there is no field.
+(defclass pointing-question (question)
+  ((%context :initarg :context :reader context)
+   ;; The window where the user sees the prompt, or NIL.
+   (%prompt-window :initform nil :accessor prompt-window)))
+
+(defmethod place-if-lost ((question pointing-question))
+  (unless (connected-window-p (prompt-window question))
+    (hide-typein question)
+    (setf (focused-before question) nil)
+    (let* ((layer (layer question))
+	   (window (current-window (application question) layer)))
+      (setf (prompt-window question) window)
+      (unless (or (null window) (prompt-shown-p window))
+	(setf (typein question)
+	      (show-typein window (prompt-zone (context question)) layer))))))
+
+;;; Call THUNK while the user sees the prompt of CONTEXT in a window of
+;;; APPLICATION.  Return what THUNK returns.
 (defun call-with-prompt (application context thunk)
-  (let ((port clim3:*port*)
-	(layer (input-layer))
-	(window nil)
-	(typein nil))
-    (labels ((hide ()
-	       (unless (null typein)
-		 (clim3-gadgets:hide-edge-zone (shiftf typein nil))))
-	     (show ()
-	       (unless (or (not (eq port clim3:*port*))
-			   (connected-window-p window))
-		 (hide)
-		 (setf window (current-window application layer))
-		 (unless (or (null window) (prompt-shown-p window))
-		   (setf typein (show-typein window (prompt-zone context)
-					     layer))))))
-      (let ((*prompt-movers* (cons #'show *prompt-movers*)))
-	(unwind-protect
-	     (progn
-	       (show)
-	       (funcall thunk))
-	  (hide))))))
+  (let* ((question (make-instance 'pointing-question
+		     :application application :context context))
+	 (*questions* (cons question *questions*)))
+    (unwind-protect
+	 (progn
+	   (place-if-lost question)
+	   (arrange-typeins)
+	   (funcall thunk))
+      (pop *questions*)
+      (hide-typein question)
+      (arrange-typeins)
+      (give-focus-back question))))
+
+;;; The user can have given the focus to something else meanwhile.
+(defun give-focus-back (question)
+  (let ((focused (focused-before question)))
+    (unless (or (null focused) (not (null (focused-zone-of focused))))
+      (clim3:focus focused))))

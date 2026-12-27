@@ -102,7 +102,10 @@
    ;; to be told that it is over.
    (%capture :initform nil :accessor capture)
    ;; True if the most recent key press ended a capture.
-   (%aborting-p :initform nil :accessor aborting-p)))
+   (%aborting-p :initform nil :accessor aborting-p)
+   ;; True if the most recent key press was from a key that is held down, and
+   ;; its text has not come yet.
+   (%repeated-text-p :initform nil :accessor repeated-text-p)))
 
 ;;; Return a new zone entry for PORT and ZONE, without creating any
 ;;; window.
