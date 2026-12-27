@@ -4643,6 +4643,12 @@
                        (logxor modifiers (clim3-clx-framebuffer::num-lock port))
                        modifiers))))
 
+(define-planted-defect events.clx-shift-selects-break
+    (:suite :clim3.properties.events :function clim3-clx-framebuffer::first-keysym-only-p)
+  (lambda (keysym)
+    (declare (ignore keysym))
+    nil))
+
 (define-planted-defect moves.rounds-say-nothing-about-unknown-zones
     (:suite :clim3.properties.moves :function clim3-framebuffer::damage-of-round)
   (lambda (old new)

@@ -251,7 +251,8 @@
 		 (#xffff #\Rubout) (#xff50 :home) (#xff51 :left) (#xff52 :up)
 		 (#xff53 :right) (#xff54 :down) (#xff55 :page-up)
 		 (#xff56 :page-down) (#xff57 :end) (#xff63 :insert)
-		 (#xff67 :menu)
+		 (#xff67 :menu) (#xff13 :pause) (#xff14 nil)
+		 (#xff61 :print-screen)
 		 ;; The keypad.
 		 (#xff95 :home) (#xff96 :left) (#xff97 :up) (#xff98 :right)
 		 (#xff99 :down) (#xff9a :page-up) (#xff9b :page-down)
@@ -287,6 +288,11 @@
 (defun keypad-navigation-keysym-p (keysym)
   (<= #xff95 keysym #xff9f))
 
+;;; Pause and Print Screen have Break and Sys Req as second keysyms, which
+;;; Control and Alt select, and not Shift.
+(defun first-keysym-only-p (keysym)
+  (member keysym '(#xff13 #xff61)))
+
 ;;; KEYSYMS is a vector of the first two keysyms of a key.  As in the usual
 ;;; keymaps, only Num Lock selects the second one of a key of the keypad that
 ;;; has two meanings, and Shift is a modifier.
@@ -301,7 +307,8 @@
       (cond ((keypad-navigation-keysym-p first)
 	     (keystroke (if (logtest (num-lock port) modifiers) second first)
 			modifiers))
-	    ((or (= first second) (= second #xfe20))
+	    ((or (= first second) (= second #xfe20)
+		 (first-keysym-only-p first))
 	     (keystroke first modifiers))
 	    ((caps-lock-applies-p port first modifiers)
 	     (keystroke (if (logtest +shift-mask+ modifiers) first second)
