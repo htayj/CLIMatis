@@ -1430,6 +1430,23 @@ is a list of a number and a variant."
                                             (nth (- top old-first) positions)
                                             0))))))))))))
 
+(defclass described-wrap (clim3:wrap)
+  ((data :initarg :data :reader wrap-data)))
+
+(defproperty update.a-description-can-be-circular
+    ((prefix (gen-integer-in 0 8)) (period (gen-integer-in 1 8)))
+    (:suite :clim3.properties.update)
+  (let ((holder (clim3:wrap)))
+    (flet ((build ()
+             (let ((data (make-list (+ prefix period) :initial-element 1)))
+               (setf (cdr (last data)) (nthcdr prefix data))
+               (make-instance 'described-wrap :data data))))
+      (let* ((old (clim3:update holder (build)))
+             (updated (clim3:update holder (build)))
+             (data (wrap-data updated)))
+        (holds (eq old updated))
+        (holds (eq (nthcdr prefix data) (nthcdr (+ prefix period) data)))))))
+
 (defun successor-element (kind old new)
   (ecase kind
     (:zone new)
