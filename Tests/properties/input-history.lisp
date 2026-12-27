@@ -179,12 +179,12 @@
 
 ;;; Follow a secret that the user did not type. Check the text as well as the objects
 ;;; one can get back by clicking, even if the text looks harmless.
-(defvar *canary*)
+(defvar *secret-canary*)
 (defvar *canary-places*)
 
 (defun look-for-canary (place value)
   (cond ((stringp value)
-         (when (search *canary* value) (pushnew place *canary-places*)))
+         (when (search *secret-canary* value) (pushnew place *canary-places*)))
         ((consp value)
          (look-for-canary place (car value))
          (look-for-canary place (cdr value)))))
@@ -257,12 +257,12 @@
 (defproperty input-history.a-supplied-secret-stays-private
     ((kind (gen-member :missing :ambiguous :named :ordinary)) (number (gen-natural)))
     (:suite :clim3.properties.input-history :cost :heavy)
-  (let* ((*canary* (format nil "Canary~D" number)) (*canary-places* '())
+  (let* ((*secret-canary* (format nil "Canary~D" number)) (*canary-places* '())
          (*typing-pane-options* '(:transcript-lines 4)) (clim3-port::*selections* nil)
          (person (first *typed-persons*))
          (action (if (eq kind :named)
-                     (list 'typed-access 'clim3:? :tokens (list *canary*))
-                     (list 'typed-login (if (eq kind :missing) 'clim3:? person) *canary*)))
+                     (list 'typed-access 'clim3:? :tokens (list *secret-canary*))
+                     (list 'typed-login (if (eq kind :missing) 'clim3:? person) *secret-canary*)))
          (table (clim3:make-command-table
                  :commands (append (when (eq kind :ambiguous) (list (make-symbol "TYPED-LOGIN")))
                                    '(typed-login typed-access typed-none)))))
@@ -277,8 +277,8 @@
                      (let ((result (clim3-ext:accept-command
                                     'typed-login :given
                                     (list (cons 'person (vector (clim3:buffer-object person 'typed-name)))
-                                          (cons 'secret (vector (clim3:buffer-object *canary* 'typed-secret)))))))
-                       (holds (equal result (list 'typed-login person *canary*))))
+                                          (cons 'secret (vector (clim3:buffer-object *secret-canary* 'typed-secret)))))))
+                       (holds (equal result (list 'typed-login person *secret-canary*))))
                      (prog1 (clim3:acquire-action clim3:*application*)
                        (clim3:with-typeout (stream :window *typing-pane*)
                          (clim3:present action :type 'clim3:command :stream stream)
@@ -294,23 +294,23 @@
 (defproperty input-history.a-secret-default-stays-private
     ((replace-p (gen-boolean)) (number (gen-natural)))
     (:suite :clim3.properties.input-history :cost :heavy)
-  (let ((*canary* (format nil "Canary~D" number)) (*canary-places* '())
+  (let ((*secret-canary* (format nil "Canary~D" number)) (*canary-places* '())
         (*typing-pane-options* '(:transcript-lines 4)) (clim3-port::*selections* nil))
     (holds (equal '(typed-none)
                   (call-with-typing
                    (lambda ()
-                     (holds (equal (if replace-p "new" *canary*)
-                                   (clim3:accept 'typed-secret :default *canary*)))
+                     (holds (equal (if replace-p "new" *secret-canary*)
+                                   (clim3:accept 'typed-secret :default *secret-canary*)))
                      (check-canary-records)
                      (let ((message (handler-case
                                         (clim3:accepting-values ()
-                                          (clim3:field :key 'typed-secret :default (list *canary*)))
+                                          (clim3:field :key 'typed-secret :default (list *secret-canary*)))
                                       (error (condition) (princ-to-string condition)))))
                        (holds (stringp message))
                        (look-for-canary :error message))
                      (let ((values (clim3:accepting-values ()
-                                     (clim3:field :key 'typed-secret :default *canary*))))
-                       (holds (equal (getf values :key) *canary*)))
+                                     (clim3:field :key 'typed-secret :default *secret-canary*))))
+                       (holds (equal (getf values :key) *secret-canary*)))
                      (clim3:acquire-action clim3:*application*))
                    (list (lambda ()
                            (check-canary-lists)
@@ -319,20 +319,20 @@
     (holds (null *canary-places*) "Leaks: ~S" *canary-places*)))
 
 (clim3:define-command typed-offer
-    ((n integer) &optional (keys (sequence :element typed-secret) :default (list *canary*)))
+    ((n integer) &optional (keys (sequence :element typed-secret) :default (list *secret-canary*)))
   (record-call 'typed-offer n keys))
 
 (defproperty input-history.a-secret-inside-an-object-stays-private
     ((kind (gen-member :label :sequence :default :annotation)) (number (gen-natural)))
     (:suite :clim3.properties.input-history :cost :heavy)
-  (let* ((*canary* (format nil "Canary~D" number)) (*canary-places* '())
+  (let* ((*secret-canary* (format nil "Canary~D" number)) (*canary-places* '())
          (*typing-pane-options* '(:transcript-lines 4)) (clim3-port::*selections* nil)
-         (type '(sequence :element typed-secret)) (keys (list *canary*))
+         (type '(sequence :element typed-secret)) (keys (list *secret-canary*))
          (table (clim3:make-command-table :commands '(typed-secrets typed-offer typed-none))))
     (flet ((answer ()
              (clim3:focus (typing-field))
              (ecase kind
-               (:label (clim3:supply *canary* 'typed-secret))
+               (:label (clim3:supply *secret-canary* 'typed-secret))
                (:sequence
                 (clim3-framebuffer:handle-text-input (typing-entry) "typed-secrets ")
                 (clim3:supply keys type)
@@ -348,7 +348,7 @@
                      (lambda ()
                        (clim3:clear-input-history clim3:*application*)
                        (ecase kind
-                         (:label (holds (equal *canary* (clim3:accept 'string))))
+                         (:label (holds (equal *secret-canary* (clim3:accept 'string))))
                          (:sequence
                           (holds (equal (list 'typed-secrets keys 5)
                                         (clim3:acquire-action clim3:*application*)))
