@@ -527,15 +527,17 @@
      clim3-ext:child-depth-insignificant-mixin)
   (;; What a change of the width has left at the top of the view, or NIL if
    ;; the view has been moved since then.
-   (%place :initform nil :accessor place)))
+   (%place :initform nil :accessor place)
+   ;; The top after a deletion, before rounding to units of the view.
+   (%unrounded-top :initform nil :accessor unrounded-top)))
 
 (defmethod clim3-ext:slot-roles append ((zone clim3:vscroll))
-  '((%place :derived)))
+  '((%place :derived) (%unrounded-top :derived)))
 
 (defmethod clim3-ext:notify-child-position-changed :after
     (child (zone clim3:vscroll))
   (declare (ignore child))
-  (setf (place zone) nil))
+  (setf (place zone) nil (unrounded-top zone) nil))
 
 (defmethod call-keeping-place ((zone clim3:vscroll) thunk)
   (let ((place (place zone)))

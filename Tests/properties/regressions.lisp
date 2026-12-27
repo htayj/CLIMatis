@@ -4927,6 +4927,12 @@
   keep-line.a-text-editor-comes-back 704 ((130 60)))
 
 ;;; A part of a unit of the scaled text is hidden.
+(define-regression keep-line.a-fractional-trim-keeps-the-same-block.last-pixel
+  keep-line.a-fractional-trim-keeps-the-same-block 5/3 12 nil)
+
+(define-regression keep-line.a-fractional-trim-keeps-the-same-block.user-scroll
+  keep-line.a-fractional-trim-keeps-the-same-block 5/3 12 t)
+
 (define-regression keep-line.the-view-comes-back.scaled
   keep-line.the-view-comes-back ((:scaled 10 2)) 37 (60))
 
