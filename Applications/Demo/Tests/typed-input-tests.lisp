@@ -119,6 +119,19 @@
      ,@(type-events "pay")
      ,(check-line "pay"))))
 
+;;; The arguments of the next line are not those of a command that is done.
+(test typed-input.finished-command-is-not-given-up
+  (run-script
+   'clim3-demo-typed-input:typed-input
+   `(,@(type-events "pay ada.adler 70")
+     (:key #\Return)
+     ,(check-header "ada.adler gets 70.")
+     ,@(type-events "remove-entry ")
+     (:key #\Return)
+     ,(check-header "ada.adler gets 70.")
+     (:key #\Esc)
+     ,(check-header "Remove Entry was given up."))))
+
 (test typed-input.unknown-person
   (run-script
    'clim3-demo-typed-input:typed-input
