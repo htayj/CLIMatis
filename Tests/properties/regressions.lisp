@@ -694,6 +694,12 @@
   ((:margins 5 6 ((:string "ab") (:margins 1 2 ((:terpri) (:string "c") (:block 5 5)))
                   (:collect ((:string "d")))))))
 
+(define-regression select-text.every-gap-round-trips-after-insertion.fractional
+  select-text.every-gap-round-trips-after-insertion 5/4 t "Wi" 17)
+
+(define-regression select-text.every-gap-round-trips-after-insertion.double
+  select-text.every-gap-round-trips-after-insertion 2 nil "abc" 4)
+
 (define-regression select-text.gaps-follow-the-paint.midpoint
   select-text.gaps-follow-the-paint 3/2 nil "Wi" 7)
 

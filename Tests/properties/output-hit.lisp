@@ -82,6 +82,35 @@
              (holds (= x (clim3-text::output-place-position output gap)))
              (holds (string= "ed!" (clim3-text::output-string output gap))))))))))
 
+(defproperty select-text.every-gap-round-trips-after-insertion
+    ((scale (gen-member 1 5/4 3/2 2)) (wrap-p (gen-boolean))
+     (prefix (gen-member "abc" "Wi" "f   ")) (height (gen-integer-in 1 25)))
+    (:suite :clim3.properties.select-text :cost :heavy)
+  (let* ((output (clim3:transcript :wrap wrap-p))
+         (stream (clim3:make-text-output-stream output)))
+    (write-string prefix stream)
+    (write-selection-sample stream :word)
+    (write-selection-sample stream :icon)
+    (write-string "end" stream)
+    (call-with-damage-window
+     (clim3:vscroll output) (* scale 320) (* scale 100) scale
+     (lambda (entry)
+       (clim3-framebuffer:update-entry entry)
+       (let ((places (selection-sample-places output))
+             (cache (list (nth-value 2 (clim3-text::output-hit output -1 0)))))
+         (flet ((check-gaps (top)
+                  (loop for place across places do
+                    (multiple-value-bind (x y) (clim3-text::output-place-position output place cache)
+                      (holds (>= y top))
+                      (let ((hit (clim3-text::output-hit output x y cache)))
+                        (holds (eq (clim3-text::output-place-row place)
+                                   (clim3-text::output-place-row hit)))
+                        (holds (string= "" (clim3-text::output-string output place hit))))))))
+           (check-gaps 0)
+           (clim3:insert-zone output (clim3:brick 10 height) 0)
+           (clim3-framebuffer:update-entry entry)
+           (check-gaps height)))))))
+
 (defproperty select-text.soft-line-end-keeps-its-side
     ((align (gen-member :left :center :right)) (width (gen-integer-in 20 60)))
     (:suite :clim3.properties.select-text)
