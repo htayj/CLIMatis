@@ -70,11 +70,11 @@
     (with-test-fonts ()
       (let ((expected (with-empty-tables () (mapcar #'answer requests))))
         (with-empty-tables ()
-          (let* ((results (results-of-threads
-                           (loop for i from 0 below count
-                                 collect (let ((requests (rotated requests i)))
-                                           (lambda () (mapcar #'answer requests))))))
-                 (loaders '()))
+          (let ((results (results-of-threads
+                          (loop for i from 0 below count
+                                collect (let ((requests (rotated requests i)))
+                                          (lambda () (mapcar #'answer requests))))))
+                (loaders '()))
             (dolist (result results)
               (holds (listp result) "~A" result)
               (loop for (request font run) in result
