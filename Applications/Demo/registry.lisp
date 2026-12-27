@@ -94,39 +94,46 @@
 (defun demo-prototype (name)
   (allocate-instance (find-class name)))
 
+(defun make-demo-command-table (commands keystrokes menu)
+  (clim3:make-command-table
+   :commands commands
+   :inherit-from (list *common-command-table*)
+   :keystrokes (loop for (keystroke action) in keystrokes
+		     collect (list (list keystroke) action))
+   :menu menu))
+
 ;;; Define a class NAME that is a subclass of DEMO, and add it to the
 ;;; demos that the launcher shows.  SLOTS is a list of slot specifiers
-;;; as for DEFCLASS.  COMMANDS is a list of names of commands to which
+;;; as for DEFCLASS.  COMMAND-TABLE, if given, names a variable for the
+;;; command table, for instance to define translators in it.
+;;; COMMANDS is a list of names of commands to which
 ;;; BACK and QUIT are added.  KEYSTROKES is a list of elements of the
 ;;; form (KEYSTROKE ACTION).  MENU is what the command table of the demo
 ;;; has as its menu.  COMMANDS, KEYSTROKES, and MENU are not evaluated.
-;;; COMMAND-TABLE, if given, names a variable for the command table,
-;;; for instance to define translators in it.
 ;;; PAGE-WIDTH is what the function of that name returns.
 ;;; The first line of DOCUMENTATION is shown in the header
 ;;; while the demo is running.
 (defmacro define-demo (name slots
-		       &key (title (string-capitalize name)) group
-			 documentation commands keystrokes menu command-table
+		       &key (title (string-capitalize name)) group command-table
+			 documentation commands keystrokes menu
 			 (page-width '*header-width*))
   (unless (member group *groups* :key #'first)
     (error "The group ~s of the demo ~s does not exist." group name))
-  (let ((table `(clim3:make-command-table
-		 :commands ',commands
-		 :inherit-from (list *common-command-table*)
-		 :keystrokes ',(loop for (keystroke action) in keystrokes
-				     collect `((,keystroke) ,action))
-		 :menu ',menu)))
-    `(progn
-       ,@(when command-table `((defparameter ,command-table ,table)))
-       (defclass ,name (demo)
-	 ,slots
-	 (:default-initargs
-	  :command-table ,(or command-table `(load-time-value ,table)))
-	 ,@(if (null documentation) '() `((:documentation ,documentation))))
-       (defmethod title ((demo ,name)) ,title)
-       (defmethod group ((demo ,name)) ,group)
-       (defmethod page-width ((demo ,name)) ,page-width)
-       (defmethod commands ((demo ,name)) ',commands)
-       (defmethod keystrokes ((demo ,name)) ',keystrokes)
-       (register-demo ',name))))
+  `(progn
+     ,@(when command-table
+	 `((defparameter ,command-table
+	     (make-demo-command-table ',commands ',keystrokes ',menu))))
+     (defclass ,name (demo)
+       ,slots
+       (:default-initargs
+	:command-table ,(or command-table
+			    `(load-time-value
+			      (make-demo-command-table
+			       ',commands ',keystrokes ',menu))))
+       ,@(if (null documentation) '() `((:documentation ,documentation))))
+     (defmethod title ((demo ,name)) ,title)
+     (defmethod group ((demo ,name)) ,group)
+     (defmethod page-width ((demo ,name)) ,page-width)
+     (defmethod commands ((demo ,name)) ',commands)
+     (defmethod keystrokes ((demo ,name)) ',keystrokes)
+     (register-demo ',name)))

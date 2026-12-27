@@ -167,12 +167,13 @@
   (sb-thread:with-mutex (*translator-lock*)
     (let* ((own (own-translators table))
 	   (old (assoc name own :test #'eq))
-	   (new (list name priority translator)))
-      (setf (own-translators table)
-	    (cond ((null translator) (remove old own :test #'eq))
-		  ((null old) (append own (list new)))
-		  (t (substitute new old own :test #'eq))))
-      (forget-translators table))))
+	   (new (list name priority translator))
+	   (updated (cond ((null translator) (remove old own :test #'eq))
+			  ((null old) (append own (list new)))
+			  (t (substitute new old own :test #'eq)))))
+      ;; Even an interruption must not leave a cache of an old definition.
+      (forget-translators table)
+      (setf (own-translators table) updated))))
 
 ;;; A nearer name hides a farther one even if the gestures differ.
 ;;; Remember all ancestors, including those with no translators yet.

@@ -173,6 +173,37 @@ request."
     (5am:is (eq t shown-p))
     (5am:is (null supplied))))
 
+;;; The menu is in a transient layer without a command table. A redefinition
+;;; in the original table must not cause either action to run.
+(defproperty presentation-menus.the-choice-can-go-away
+    ((change (gen-member :replace :remove :unrelated)))
+    (:suite :clim3.properties.presentation-menus)
+  (with-presentation-menu (zone entry 5 'integer '() '())
+    (let ((table clim3-ext:*command-table*) (calls '()) (shown-p nil))
+      (clim3:define-translator choice (integer clim3:command)
+          (:command-table table :gesture nil :action t :documentation "Old") (n)
+        (push :old calls))
+      (let ((*twin-with-menu*
+              (lambda ()
+                (setf shown-p t)
+                (if (eq change :remove)
+                    (clim3:remove-translator 'choice table)
+                    (clim3:define-translator choice (integer clim3:command)
+                        (:command-table (if (eq change :replace) table (probe-table))
+                         :gesture nil :action t :documentation "New") (n)
+                      (push :new calls)))
+                (type-gadget-key entry :down)
+                (type-menu-key entry :return))))
+        (catch 'away
+          (call-with-requests
+           '((clim3:command nil))
+           (lambda ()
+             (clim3-framebuffer:handle-pointer-position entry 20 20)
+             (clim3-framebuffer:update-entry entry)
+             (clim3-framebuffer:handle-button-press entry 3 0)))))
+      (holds shown-p)
+      (holds (equal calls (when (eq change :unrelated) '(:old)))))))
+
 ;;; A translator for the same gesture comes first.
 (5am:test (presentation-menus.other-translators-come-first
            :suite :clim3.properties.presentation-menus)

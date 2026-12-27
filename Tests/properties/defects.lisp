@@ -1275,6 +1275,19 @@
      :method (clim3:translator-priority (clim3:translator)))
   (constantly 0))
 
+(define-planted-defect input-contexts.translator-check-is-skipped
+    (:suite :clim3.properties.input-contexts
+     :function clim3-presentation::translation)
+  (lambda (translator context &rest arguments)
+    (let ((clim3-ext:*check-translators-p* nil))
+      (apply #'call-original translator context arguments))))
+
+(define-planted-defect input-contexts.inherited-translators-never-change
+    (:suite :clim3.properties.input-contexts
+     :function clim3-command::forget-translators)
+  (lambda (table)
+    (setf (clim3-command::translator-cache table) nil)))
+
 (define-planted-defect input-contexts.tester-is-not-asked
     (:suite :clim3.properties.input-contexts
      :method (clim3-presentation::tester (clim3:translator)))

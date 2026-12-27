@@ -77,8 +77,15 @@
 
 ;;; COMMAND-TABLE is an option of the definition, not of the translator.
 ;;; The same translator can be installed in several tables.
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun require-translator-table (name options)
+    (unless (get-properties options '(:command-table))
+      (error "Specify :COMMAND-TABLE for the translator ~s.  For requests ~
+	      outside an application use CLIM3-EXT:*DEFAULT-TRANSLATOR-TABLE*."
+	     name))))
+
 (defun register-translator (class name &rest initargs)
-  (let ((table (getf initargs :command-table (current-translator-table))))
+  (let ((table (getf initargs :command-table)))
     (remf initargs :command-table)
     (clim3-ext:add-translator (apply #'make-instance class :name name initargs)
 			      table))
@@ -100,9 +107,10 @@
 ;;; it is good for.
 ;;;
 ;;; The options are COMMAND-TABLE, GESTURE, PRIORITY, MENU, TESTER,
-;;; DOCUMENTATION, and ACTION.  They are evaluated.
+;;; DOCUMENTATION, and ACTION.  They are evaluated.  COMMAND-TABLE is required.
 (defmacro clim3:define-translator
     (name (from-type to-type) (&rest options) (variable) &body body)
+  (require-translator-table name options)
   `(register-translator 'clim3:translator ',name
      :from-type ',from-type
      :to-type ',to-type
@@ -201,6 +209,7 @@
 (defmacro clim3:define-drag-translator
     (name (from-type destination-type to-type) (&rest options)
      (object destination) &body body)
+  (require-translator-table name options)
   `(register-translator 'clim3:drag-translator ',name
      :from-type ',from-type
      :destination-type ',destination-type

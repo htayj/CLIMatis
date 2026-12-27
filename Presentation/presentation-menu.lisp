@@ -20,6 +20,7 @@
 ;;; DEFINE-TRANSLATOR.  The priority is lower than the usual one, so that a
 ;;; translator for the same gesture comes first.
 (defmacro clim3:define-presentation-menu (name (from-type) &rest options)
+  (require-translator-table name options)
   `(register-translator 'clim3:menu-translator ',name
      :from-type ',from-type ,@options))
 

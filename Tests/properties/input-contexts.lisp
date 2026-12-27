@@ -261,6 +261,170 @@ Return NIL if FUNCTION returns."
       (clim3:remove-translator 0)
       (5am:is (null (clim3:find-translator 0))))))
 
+;;; A diamond, nearest table first, and an unrelated table. The model
+;;; always starts over, including after a change to a distant ancestor.
+
+(define-generator gen-translator-change () #'consp
+  (tuple (gen-integer-in 0 4) (gen-member :a :b :c)
+         (gen-member nil 0 1 2) (gen-member :select nil)))
+
+(defun model-translators (tables)
+  (let ((visible (remove-duplicates (loop for i below 4 append (aref tables i))
+                                    :key #'clim3:translator-name :from-end t)))
+    (loop for priority from 2 downto 0
+          append (loop for translator in visible
+                       when (= priority (clim3:translator-priority translator))
+                         collect translator))))
+
+;;; Interrupt a writer just after the new definition becomes visible.
+(defclass interrupted-table (clim3:hashed-command-table) ())
+
+(defmethod (setf clim3-command::own-translators) :after (entries (table interrupted-table))
+  (declare (ignore entries))
+  (throw 'published nil))
+
+(defproperty input-contexts.translators-belong-to-tables
+    ((changes (list (gen-translator-change) :min-length 1 :max-length 12))
+     (interrupt-p (gen-boolean)))
+    (:suite :clim3.properties.input-contexts)
+  (let* ((base (make-instance (if interrupt-p 'interrupted-table 'clim3:hashed-command-table)
+                              :command-names (make-hash-table)))
+         (left (clim3:make-command-table :inherit-from (list base)))
+         (right (clim3:make-command-table :inherit-from (list base)))
+         (clim3-ext:*command-table* (clim3:make-command-table
+                                      :inherit-from (list left right)))
+         (tables (vector clim3-ext:*command-table* left right base (probe-table nil)))
+         (model (make-array 5 :initial-element '()))
+         (zone (make-instance 'gem-area :gem 5 :type 'integer))
+         (contexts (requests '(string))))
+    (loop for (index name priority gesture) in changes
+          for table = (aref tables index)
+          for old = (member name (aref model index) :key #'clim3:translator-name)
+          for before = (clim3-presentation::effective-translators)
+          do (classify (cond ((= index 4) :unrelated)
+                             ((null priority) :remove)
+                             (old :replace)
+                             (t :add)))
+             (let ((new (when priority
+                          (make-instance 'clim3:translator
+                            :name name :priority priority :gesture gesture
+                            :from-type 'integer :to-type 'string
+                            :function (constantly "Yes") :documentation "Answer"))))
+               (catch 'published
+                 (if new
+                     (holds (eq new (clim3-ext:add-translator new table)))
+                     (clim3:remove-translator name table)))
+               (cond ((null new)
+                      (setf (aref model index)
+                            (remove name (aref model index) :key #'clim3:translator-name)))
+                     (old (setf (first old) new))
+                     (t (setf (aref model index) (append (aref model index) (list new))))))
+             (when (= index 4)
+               (holds (eq before (clim3-presentation::effective-translators))))
+             (let ((expected (model-translators model)))
+               (holds (eq (find name expected :key #'clim3:translator-name)
+                          (clim3:find-translator name)))
+               (holds (equal (remove nil expected :key #'clim3:translator-gesture)
+                             (mapcar #'car (clim3:applicable-translators
+                                            zone contexts :select))))
+               (holds (equal expected
+                             (mapcar #'third (clim3-ext:presentation-menu-entries
+                                              zone contexts))))))))
+
+;;; The command and the translator can come from different parents. A
+;;; different application having just the same command does not suffice.
+(defproperty input-contexts.the-requesting-table-counts
+    ((rules-p (gen-boolean)) (commands-p (gen-boolean)) (enabled-p (gen-boolean)))
+    (:suite :clim3.properties.input-contexts)
+  (with-translators ('())
+    (let* ((rules (clim3:make-command-table))
+           (commands (probe-table '(probe-none)))
+           (parents (append (when rules-p (list rules)) (when commands-p (list commands))))
+           (zone (make-instance 'gem-area :gem 5 :type 'integer))
+           (contexts (requests '(clim3:command))))
+      (clim3:define-translator standalone (integer clim3:command)
+          (:command-table clim3-ext:*default-translator-table*) (number)
+        (error "A standalone translator was tried in an application."))
+      (clim3:define-translator offer (integer clim3:command)
+          (:command-table rules :gesture nil :documentation "Offer") (number)
+        'probe-none)
+      (clim3:define-presentation-menu choices (integer) :command-table rules)
+      (clim3:define-drag-translator drag-number (integer integer clim3:command)
+          (:command-table rules) (number destination)
+        'probe-none)
+      (holds (clim3:find-translator 'standalone))
+      (holds (null (clim3:find-translator 'offer)))
+      (let* ((table (clim3:make-command-table :inherit-from parents))
+             (clim3-ext:*command-table* table)
+             (clim3:*application* (make-instance 'probe-application :command-table table))
+             (active-p (and rules-p commands-p enabled-p))
+             (drag (clim3:find-translator 'drag-number rules))
+             (offer (clim3:find-translator 'offer rules)))
+        (setf (clim3:command-enabled 'probe-none clim3:*application*) enabled-p)
+        (holds (null (clim3:find-translator 'standalone)))
+        (holds (eq (and rules-p drag)
+                   (caar (clim3:applicable-translators zone contexts :select))))
+        (when rules-p
+          (holds (eq (and active-p 'probe-none)
+                     (first (clim3-presentation::translate-drop drag 1 zone
+                                                                (first contexts))))))
+        (holds (eq (and active-p (clim3:find-translator 'choices rules))
+                   (caar (clim3:applicable-translators zone contexts :menu))))
+        (holds (equal (when (and rules-p commands-p)
+                        (list (list* "Offer" enabled-p offer (first contexts))))
+                      (clim3-ext:presentation-menu-entries zone contexts)))))))
+
+(defproperty input-contexts.translator-definitions-need-a-table
+    ((form (gen-member '(clim3:define-translator missing (t t) () (x) x)
+                       '(clim3:define-drag-translator missing (t t t) () (x y) y)
+                       '(clim3:define-presentation-menu missing (t) :gesture :command-table))))
+    (:suite :clim3.properties.input-contexts)
+  (let ((message (handler-case (progn (macroexpand-1 form) nil)
+                   (simple-error (condition) (princ-to-string condition)))))
+    (holds (search ":COMMAND-TABLE" message))
+    (holds (search "CLIM3-EXT:*DEFAULT-TRANSLATOR-TABLE*" message))))
+
+(defproperty input-contexts.checking-translator-bodies
+    ((kind (gen-member :same :different :label :no-values :action))
+     (checking-p (gen-boolean)) (drag-p (gen-boolean)))
+    (:suite :clim3.properties.input-contexts)
+  (let* ((table (probe-table))
+         (clim3-ext:*command-table* table)
+         (clim3-ext:*check-translators-p* checking-p)
+         (zone (make-instance 'gem-area :gem 5 :type 'integer))
+         (contexts (requests '(string)))
+         (action-p (eq kind :action))
+         (calls 0))
+    (flet ((answer ()
+             (incf calls)
+             (ecase kind
+               (:same (copy-seq "Answer"))
+               (:different (if (oddp calls) "Yes" "No"))
+               (:label (values "Answer" (if (oddp calls) 'string t)))
+               (:no-values (if (oddp calls) (values) nil))
+               (:action nil))))
+      (if drag-p
+          (clim3:define-drag-translator repeat (integer integer string)
+              (:command-table table :action action-p) (a b) (answer))
+          (clim3:define-translator repeat (integer string)
+              (:command-table table :action action-p) (a) (answer))))
+    (let* ((translator (clim3:find-translator 'repeat))
+           (message (handler-case
+                        (progn
+                          (if drag-p
+                              (clim3-presentation::translate-drop translator 1 zone
+                                                                   (first contexts))
+                              (clim3:applicable-translators zone contexts))
+                          nil)
+                      (simple-error (condition) (princ-to-string condition)))))
+      (if (and checking-p (not (member kind '(:same :action))))
+          (holds (search "REPEAT" message :test #'char-equal))
+          (holds (null message)))
+      (holds (= calls (cond (action-p 0) (checking-p 2) (t 1))))
+      (when (and action-p (not drag-p))
+        (clim3:call-translator translator zone (first contexts))
+        (holds (= 1 calls))))))
+
 ;;; PRESENT. What the window shows changes while the presentation is highlighted,
 ;;; and it is the same as before afterwards.
 
