@@ -720,8 +720,10 @@ true if there is enough space for the caret."
         (clim3-framebuffer:handle-pointer-position entry (+ left 5) (+ top 5)))
       (clim3-framebuffer:handle-scroll entry 0 wheel 0)
       (clim3-framebuffer:update-entry entry)
-      (dolist (width widths)
-        (let ((before (topmost-row-position editor)))
+      ;; The start of the row that is at the top at first stays in the topmost one, also
+      ;; through several widths.
+      (let ((before (topmost-row-position editor)))
+        (dolist (width widths)
           (set-test-entry-size entry width 100)
           (clim3-framebuffer:update-entry entry)
           (destructuring-bind (line . column) (topmost-row-position editor)
