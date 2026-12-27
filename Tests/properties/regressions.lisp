@@ -466,6 +466,9 @@
 (define-regression events.clx-caps-lock-is-not-for-shortcuts.typed-with-shift
   events.clx-caps-lock-is-not-for-shortcuts 0 #x03)
 
+(define-regression backends.commands-are-for-the-same-live-window.replaced
+  backends.commands-are-for-the-same-live-window :replaced)
+
 (define-regression events.clx-keys-without-a-character.scroll-lock
   events.clx-keys-without-a-character (#(#xff14 #xff14) nil) 0)
 

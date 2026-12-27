@@ -62,13 +62,21 @@
 	     (unless (null native)
 	       (destroy-native-window driver native)))))))))
 
+;;; Return true if NATIVE is a window that DRIVER still has.  This is for the
+;;; driver thread, which is the one that destroys windows.
+(defun current-window-p (driver native)
+  (and (native-window-alive-p native)
+       (eq native (gethash (native-window-id native) (driver-windows driver)))))
+
 ;;; Have the driver call FUNCTION with itself and the native window of
-;;; ENTRY, unless that window is gone.
+;;; ENTRY, unless that window is gone by the time that the driver gets there.
 (defun call-with-native-window (function entry)
   (let ((native (native entry)))
     (when (and (not (null native)) (native-window-alive-p native))
       (handler-case
-	  (call-in-driver (lambda (driver) (funcall function driver native)))
+	  (call-in-driver (lambda (driver)
+			    (when (current-window-p driver native)
+			      (funcall function driver native))))
 	(sdl-error (condition)
 	  ;; When the process ends, there is no use in saying that the window
 	  ;; could not be destroyed first.
@@ -198,18 +206,18 @@
 ;;; Return the kind of text that SDL gives us for the window of ZONE, and
 ;;; the area of the caret as a list, or NIL if it is not active.
 (defun window-text-input (zone port)
-  (let ((native (native (entry-of zone port))))
-    (call-in-driver
-     (lambda (driver)
-       (declare (ignore driver))
-       (let ((window (native-window-pointer native)))
-	 (if (not (sdl-text-input-active window))
-	     nil
-	     (cffi:with-foreign-objects ((rectangle :int 4) (cursor :int))
-	       (sdl-get-text-input-area window rectangle cursor)
-	       (values (native-window-text-kind native)
-		       (loop for i from 0 below 4
-			     collect (cffi:mem-aref rectangle :int i))))))))))
+  (call-with-native-window
+   (lambda (driver native)
+     (declare (ignore driver))
+     (let ((window (native-window-pointer native)))
+       (if (not (sdl-text-input-active window))
+	   nil
+	   (cffi:with-foreign-objects ((rectangle :int 4) (cursor :int))
+	     (sdl-get-text-input-area window rectangle cursor)
+	     (values (native-window-text-kind native)
+		     (loop for i from 0 below 4
+			   collect (cffi:mem-aref rectangle :int i)))))))
+   (entry-of zone port)))
 
 ;;; Have SDL deliver an event for the window of ZONE, as if the window
 ;;; system had sent it.  HPOS and VPOS are in units.  The memory for TEXT is
