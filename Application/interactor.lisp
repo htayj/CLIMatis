@@ -356,6 +356,10 @@
 			    (list :hint (hint session reading parts))
 			    (list :candidates candidates)))))))
 
+(defun show-contents (session)
+  (multiple-value-bind (elements indices caret) (contents session)
+    (show-reading session elements indices caret)))
+
 ;;; Return true if SESSION is what the user is being asked for right now,
 ;;; and not in the background of a menu or of another request.
 (defun current-session-p (session)
@@ -366,13 +370,16 @@
 	 (eq (clim3-presentation::tag request)
 	     (clim3-presentation::tag (request session))))))
 
+(defun up-to-date-p (session)
+  (multiple-value-bind (elements indices caret) (contents session)
+    (declare (ignore indices))
+    (and (eql caret (known-caret session))
+	 (= (length elements) (length (known-elements session)))
+	 (every #'eql elements (known-elements session)))))
+
 (defun follow-contents (session)
-  (when (current-session-p session)
-    (multiple-value-bind (elements indices caret) (contents session)
-      (unless (and (eql caret (known-caret session))
-		   (= (length elements) (length (known-elements session)))
-		   (every #'eql elements (known-elements session)))
-	(show-reading session elements indices caret)))))
+  (when (and (current-session-p session) (not (up-to-date-p session)))
+    (show-contents session)))
 
 ;;; All that the user can do to the field is an event for it.  This way,
 ;;; one of them never causes more than one call of the parser.
@@ -425,17 +432,25 @@
      string
      (list (list 0 (length string) (clim3:buffer-object object label))))))
 
-;;; An object for a part of the text goes into the text.
+;;; An object for a part of the text goes into the text.  The user can have
+;;; modified the text in one pane while something else was asked for in
+;;; another one.  Then the parts are found again first.
 (defmethod clim3-presentation::supply-to
     ((context part-request) object label gesture)
-  (declare (ignore gesture))
-  (let ((session (session context))
-	(label (or label (clim3:input-context-type context))))
-    (destructuring-bind (start . end) (range context)
-      (insert-part session start end (object-fragment object label)))
-    (follow-contents session)
-    (clim3:focus (field session))
-    t))
+  (let ((session (session context)))
+    (cond ((up-to-date-p session)
+	   (destructuring-bind (start . end) (range context)
+	     (insert-part session start end
+			  (object-fragment
+			   object
+			   (or label (clim3:input-context-type context)))))
+	   (follow-contents session)
+	   (clim3:focus (field session))
+	   t)
+	  (t
+	   (follow-contents session)
+	   (and (up-to-date-p session)
+		(clim3:supply object label gesture))))))
 
 ;;; Return what completes TYPED, and true if that is an entire token.
 (defun completion-of (typed candidates)
@@ -627,10 +642,6 @@
     (unless (null pane)
       (enter-pane session pane))))
 
-(defun show-contents (session)
-  (multiple-value-bind (elements indices caret) (contents session)
-    (show-reading session elements indices caret)))
-
 ;;; This function is called when a window has been closed.  Each session that
 ;;; was there goes to another place, with all that the user has typed.  The
 ;;; outer ones go first, so that the innermost one is shown.
@@ -647,12 +658,20 @@
 			(current-session-p session))
 	       (show-contents session)))))
 
+;;; For each prompt without a field that is there in this thread, a function
+;;; that puts it into another window if necessary.
+(defvar *prompt-movers* '())
+
 (defmethod clim3-ext:note-disconnected :after ((zone clim3:window) port)
   (clim3-ext:post-event
-   port (list :call nil (lambda () (place-lost-sessions)))))
+   port (list :call nil
+	      (lambda ()
+		(place-lost-sessions)
+		(mapc #'funcall *prompt-movers*)))))
 
 ;;; The window can be another one than when SESSION started, and what had the
-;;; focus there gets it back.
+;;; focus there gets it back.  An outer session goes on with what its field
+;;; contains now.
 (defun end-session (session)
   (let* ((field (field session))
 	 (focused (focused-before session))
@@ -673,7 +692,11 @@
 	       (clim3:focus focused)))))
     (unless (null (typein session))
       (hide-typein session)
-      (place-lost-sessions))))
+      (place-lost-sessions))
+    (unless (every #'up-to-date-p *sessions*)
+      (clim3-ext:post-event
+       (port session)
+       (list :call nil (lambda () (mapc #'follow-contents *sessions*)))))))
 
 (defun call-with-session (session)
   (let ((clim3-ext:*input-context* clim3-ext:*input-context*)

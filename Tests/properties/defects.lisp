@@ -2949,9 +2949,13 @@
   (constantly nil))
 
 (define-planted-defect typein.a-closed-window-keeps-the-question
-    (:suite :clim3.properties.typein
-     :method (clim3-gadgets:note-window-closed (clim3-application::typein t)))
-  (constantly nil))
+    (:suite :clim3.properties.typein :function clim3-application::connected-window-p)
+  (lambda (zone)
+    (typep zone 'clim3:window)))
+
+(define-planted-defect typein.an-outer-field-is-not-read-again
+    (:suite :clim3.properties.typein :function clim3-application::up-to-date-p)
+  (constantly t))
 
 (define-planted-defect typein.a-closed-window-keeps-the-field
     (:suite :clim3.properties.typein :function clim3-application::place-lost-sessions)

@@ -474,20 +474,60 @@ or a keyword that says how it was left."
       (settle)
       (holds (null (clim3-ext:layers first))))))
 
-;;; What can only be pointed at has a prompt, and that goes to another window, too.
-(defproperty typein.a-prompt-goes-to-another-window ((prompt (gen-member "Which?" "Point!")))
+;;; What can only be pointed at has a prompt, and that goes to another window, too. A pane
+;;; for the documentation of the pointer shows it as well.
+(defproperty typein.a-prompt-goes-to-another-window
+    ((old-pane-p (gen-boolean)) (new-pane-p (gen-boolean)))
     (:suite :clim3.properties.typein)
   (with-edges (:window-count 2)
     (destructuring-bind (first second) *edge-windows*
-      (use-edge-window second)
-      (run-script (list (lambda ()
-                          (holds (null (shown-typeins first)))
-                          (close-edge-window second)
-                          (holds (search prompt
-                                         (shown-text (first (shown-typeins first)))))))
-                  (lambda () (clim3:accept 'pointed-person :prompt prompt)))
+      (flet ((prompt-count (window)
+               (loop for typein in (shown-typeins window)
+                     count (search "Question" (shown-text typein)))))
+        (loop for window in *edge-windows*
+              for pane-p in (list new-pane-p old-pane-p)
+              do (when pane-p
+                   (setf (clim3:child window)
+                         (clim3:vbox* (edge-content 2) (clim3:pointer-documentation-pane)))))
+        (settle)
+        (use-edge-window second)
+        (run-script (list (lambda ()
+                            (holds (= 0 (prompt-count first)))
+                            (holds (= (if old-pane-p 0 1) (prompt-count second)))
+                            (close-edge-window second)
+                            (holds (= (if new-pane-p 0 1) (prompt-count first)))))
+                    (lambda () (clim3:accept 'pointed-person :prompt "Question"))))
       (settle)
       (holds (null (clim3-ext:layers first))))))
+
+;;; The field for an outer question in another pane can be seen, and the user can go on
+;;; typing there while something else is asked for.
+(defproperty typein.an-outer-text-can-be-modified-meanwhile
+    ((example (gen-member '("2" "345") '(" to 5" "1 to 345") '("" "345")))
+     (settled-p (gen-boolean)))
+    (:suite :clim3.properties.typein)
+  (with-edges (:window-count 2 :height 400)
+    (mapc #'add-edge-pane *edge-windows*)
+    (destructuring-bind (first second) *edge-windows*
+      (destructuring-bind (more expected) example
+        (flet ((outer-text ()
+                 (clim3-gadgets:value
+                  (first (zones-in 'clim3-application::interactor-field second)))))
+          (use-edge-window second)
+          (run-script
+           (list (lambda ()
+                   (clim3-framebuffer:handle-text-input (edge-entry second) "1")
+                   (use-edge-window first)
+                   (holds (eq (fourth *typed-persons*) (clim3:accept 'typed-name)))
+                   (holds (string= (concatenate 'string "1" more) (outer-text)))
+                   (when settled-p (settle))
+                   (clim3:supply 345)
+                   (holds (string= expected (string-right-trim " " (outer-text)))))
+                 (lambda ()
+                   (unless (string= more "")
+                     (clim3-framebuffer:handle-text-input (edge-entry second) more))
+                   (clim3:supply (fourth *typed-persons*))))
+           (lambda () (clim3:accept 'typed-span))))))))
 
 ;;; Without any window there is no field, but the question can be answered or given up.
 (defproperty typein.a-question-without-a-window

@@ -3882,8 +3882,17 @@
 (define-regression typein.a-question-is-not-put-into-a-modal-zone.pane
   typein.a-question-is-not-put-into-a-modal-zone t "4")
 
-(define-regression typein.a-prompt-goes-to-another-window.which
-  typein.a-prompt-goes-to-another-window "Which?")
+(define-regression typein.a-prompt-goes-to-another-window.edge
+  typein.a-prompt-goes-to-another-window nil nil)
+
+(define-regression typein.a-prompt-goes-to-another-window.documentation
+  typein.a-prompt-goes-to-another-window t nil)
+
+(define-regression typein.an-outer-text-can-be-modified-meanwhile.at-once
+  typein.an-outer-text-can-be-modified-meanwhile ("2" "345") nil)
+
+(define-regression typein.an-outer-text-can-be-modified-meanwhile.settled
+  typein.an-outer-text-can-be-modified-meanwhile (" to 5" "1 to 345") t)
 
 (define-regression typein.output-in-another-window-stays.typed
   typein.output-in-another-window-stays :type nil nil nil)
