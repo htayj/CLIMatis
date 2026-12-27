@@ -339,6 +339,10 @@ which has no element if ARITY is :NONE and any number if it is :ANY."
                      :value (if (oddp v) (update-word v) v)
                      :columns (+ 3 v) :enabled-p (/= v 4)
                      :on-change (teller :typed-field v)))
+(define-update-kind :mixer :none (v)
+  (make-instance 'clim3-demo-dialogs::mixer
+                 :value (update-color v) :enabled-p (/= v 4)
+                 :on-change (teller :mixer v)))
 (define-update-kind :text-editor :none (v)
   (clim3-gadgets:text-editor :value (format nil "~a~%~a" (update-word v) v)
                              :columns (+ 3 v) :rows (1+ (mod v 3))

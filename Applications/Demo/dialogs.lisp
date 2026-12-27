@@ -112,7 +112,7 @@
   (show-color mixer))
 
 ;;; When the dialog changes, the mixer stays, with the slider that has the
-;;; focus.  It is only given the color.
+;;; focus.  It is only given the color, and whether it is enabled.
 (defmethod clim3-ext:own-children-p ((zone mixer))
   t)
 
@@ -122,6 +122,9 @@
 (defmethod clim3-ext:take-over ((old mixer) new)
   (declare (ignore new))
   (call-next-method)
+  (loop for slider in (sliders old)
+	do (setf (clim3-gadgets:enabled-p slider)
+		 (clim3-gadgets:enabled-p old)))
   (show-color old))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
