@@ -48,6 +48,66 @@
         (clim3:clear-transcript output)
         (holds (null (clim3-ext:parent child)))))))
 
+;;; Both lines read אבabz, but only the first three logical characters
+;;; of the second line belong to the presentation.  Visually it owns a
+;;; and the two Hebrew letters, with bz between them.
+(5am:def-test wide-values.a-wrapped-span-can-split-on-one-line
+    (:suite :clim3.properties.wide-values)
+  (dolist (scale '(1 3/2))
+    (let* ((style (aref *text-styles* 0))
+           (row (clim3:paragraph "" :style style :base-direction :right-to-left))
+           (stream (clim3:make-text-output-stream row))
+           (child (clim3:with-output-as-presentation (stream 7 :wrap t)
+                    (write-string "אבabz אבa" stream)))
+           (width (* 2 (+ 3 (ceiling (clim3:text-width (make-instance 'test-port)
+                                                       style "אבabz") 2))))
+           (plain (clim3:paragraph "אבabz אבabz" :style style :base-direction :right-to-left))
+           (reference (call-with-damage-window
+                       (clim3:wrap plain) (* scale width) (* scale 80) scale
+                       (lambda (entry)
+                         (clim3-framebuffer:update-entry entry)
+                         (copy-pixels entry)))))
+      (write-string "bz" stream)
+      (call-with-damage-window
+       (clim3:wrap row) (* scale width) (* scale 80) scale
+       (lambda (entry)
+         (clim3-framebuffer:update-entry entry)
+         (5am:is (equalp reference (copy-pixels entry)))
+         (5am:is (equal '((0 5) (6 11)) (clim3-ext:paragraph-lines row width)))
+         (clim3-ext:with-scale-of (row)
+           (let* ((line (aref (clim3-text::current-lines row) 1))
+                  (origin (clim3-text::line-hpos line))
+                  (y (1+ (clim3-text::line-vpos line)))
+                  (font (clim3-ext:text-style-font clim3:*port* style))
+                  (pens (clim3-fonts:text-positions font "abzבא"))
+                  (start (clim3-text::output-place row 0))
+                  (end (clim3-text::output-place row 9))
+                  (bands '()))
+             (flet ((x (i) (/ (+ origin (aref pens i)) scale)))
+               (5am:is (string= "אבabz אבa" (clim3-text::output-string row start end)))
+               (clim3-text::map-output-bands
+                (lambda (x y w h) (push (list x y w h) bands)) row start end 0 80)
+               (5am:is (= 3 (length bands)))
+               (5am:is (= 3 (length (clim3-text::bands child))))
+               (5am:is (null (set-exclusive-or bands (clim3-text::bands child) :test #'equal)))
+               (loop for i below 5 for index in '(8 9 10 7 6)
+                     for left = (x i) for owned-p = (or (= i 0) (>= i 3))
+                     do (5am:is (eq owned-p (not (null (funcall (clim3:inside-p child)
+                                                                (- left (clim3:hpos child))
+                                                                (- y (clim3:vpos child)))))))
+                        (multiple-value-bind (gap char) (clim3-text::output-hit row left y)
+                          (5am:is (= index (clim3-text::output-place-index char)))
+                          (when (member i '(0 3))
+                            (5am:is (= 8 (clim3-text::output-place-index gap)))
+                            (5am:is (= left (clim3-text::output-place-position row gap))))))
+               (clim3:highlight child)
+               (clim3-framebuffer:update-entry entry)
+               (let ((lit (copy-pixels entry)))
+                 (loop for i below 5 for px = (floor (* scale (+ (x i) (x (1+ i)))) 2)
+                       for py = (floor (* y scale))
+                       do (5am:is (eq (or (= i 0) (>= i 3))
+                                      (/= (aref reference py px) (aref lit py px))))))))))))))
+
 (defun wide-value-places (row start end)
   "One place on each visual line of the value, from the paragraph indices."
   (loop for (first last) in (clim3-ext:paragraph-lines row (clim3:width row))
