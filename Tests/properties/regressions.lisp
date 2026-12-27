@@ -721,6 +721,15 @@
 (define-regression select-text.shift-reserves-text-not-the-click.block
   select-text.shift-reserves-text-not-the-click :extend-selection t)
 
+(define-regression select-text.only-copy-reports-refusal.missing-primary
+  select-text.only-copy-reports-refusal :primary nil)
+
+(define-regression select-text.only-copy-reports-refusal.no-clipboard
+  select-text.only-copy-reports-refusal :clipboard nil)
+
+(define-regression select-text.only-copy-reports-refusal.driver-fault
+  select-text.only-copy-reports-refusal :primary t)
+
 (define-regression select-text.notice-has-visible-lettering.covered
   select-text.notice-has-visible-lettering 1)
 

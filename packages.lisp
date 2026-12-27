@@ -84,7 +84,7 @@
    #:gesture-table #:*gesture-table* #:define-gesture
    #:event-matches-p #:event-gestures
    #:cursor
-   #:clipboard #:clipboard-text
+   #:clipboard #:clipboard-text #:clipboard-refused
    #:timer-event #:event-tag
    #:timer #:schedule #:cancel
    #:process-events

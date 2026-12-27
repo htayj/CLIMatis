@@ -120,15 +120,14 @@
 
 (defun transfer-output (surface selection limit)
   (multiple-value-bind (text reason) (output-snapshot surface limit)
-    (cond ((eq reason :too-large) (output-message surface "Large selection: use Copy"))
+    (cond ((eq reason :too-large) (output-message surface "Too large for middle-click; Copy takes all"))
 	  (text
 	   (handler-case
 	       (setf (clim3:clipboard (clim3-ext:client surface) :selection selection) text)
-	     (error ()
+	     (clim3:clipboard-refused ()
 	       (return-from transfer-output
-		 (output-message surface (if (eq selection :primary)
-					     "PRIMARY unavailable: use Copy"
-					     "Copy failed: try again")))))
+		 (when (eq selection :clipboard)
+		   (output-message surface "Copy failed: try again")))))
 	   (when (output-notice surface) (output-message surface nil))
 	   t))))
 

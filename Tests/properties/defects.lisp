@@ -736,6 +736,11 @@
     (:suite :clim3.properties.select-text :function clim3-text::output-place-current-p)
   (constantly nil))
 
+(define-planted-defect select-text.ignore-driver-faults
+    (:suite :clim3.properties.select-text :function clim3-gadgets::transfer-output)
+  (lambda (surface selection limit)
+    (ignore-errors (call-original surface selection limit))))
+
 (define-planted-defect select-text.overwrite-the-clipboard
     (:suite :clim3.properties.select-text :function clim3-gadgets::publish-output-selection)
   (lambda (surface) (clim3:copy-output-selection surface)))

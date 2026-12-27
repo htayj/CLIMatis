@@ -102,6 +102,43 @@
           (holds (equal text (clim3:output-selection-string surface)))
           (holds (null (clim3:captured-zone clim3:*port*))))))))
 
+(defclass refusing-output-port (test-port)
+  ((fault :initform nil :accessor output-port-fault)))
+
+(defmethod (setf clim3-ext:system-clipboard-text) (text (port refusing-output-port) selection)
+  (declare (ignore text))
+  (if (output-port-fault port)
+      (error 'clim3-sdl:sdl-error :message "An unrelated driver fault")
+      ;; The false result and SDL diagnostic of a Wayland seat without PRIMARY.
+      (clim3-sdl::check-selection-write selection nil "Primary selection not supported")))
+
+(defproperty select-text.only-copy-reports-refusal
+    ((selection (gen-member :primary :clipboard)) (fault-p (gen-boolean)))
+    (:suite :clim3.properties.select-text :cost :heavy)
+  (let* ((port (make-instance 'refusing-output-port)) (clim3:*port* port)
+         (clim3-port::*selections* nil)
+         (output (clim3:transcript)) (surface (clim3:selectable-output output))
+         (root (clim3:vscroll surface)))
+    (write-string "output" (clim3:make-text-output-stream output))
+    (clim3:connect root port)
+    (unwind-protect
+         (progn
+           (setf (output-port-fault port) fault-p
+                 (clim3-gadgets::output-anchor surface) (clim3-text::output-start output)
+                 (clim3-gadgets::output-point surface) (clim3-text::output-end output))
+           (let ((result (handler-case
+                             (ecase selection
+                               (:primary (clim3-gadgets::publish-output-selection surface))
+                               (:clipboard (clim3:copy-output-selection surface)))
+                           (clim3:clipboard-refused () :leaked-refusal)
+                           (clim3-sdl:sdl-error () :fault))))
+             (holds (eq result (and fault-p :fault))))
+           (holds (eq (not (null (clim3-gadgets::output-notice surface)))
+                      (and (not fault-p) (eq selection :clipboard))))
+           (holds (equal "output" (clim3:output-selection-string surface)))
+           (holds (null clim3-port::*selections*)))
+      (clim3:disconnect root port))))
+
 (defproperty select-text.notice-has-visible-lettering
     ((scale (gen-member 1 2)))
     (:suite :clim3.properties.select-text :cost :heavy)
@@ -114,7 +151,7 @@
      (lambda (entry)
        (clim3-framebuffer:update-entry entry)
        (let ((before (copy-pixels entry)))
-         (clim3-gadgets::output-message surface "Large selection: use Copy")
+         (clim3-gadgets::output-message surface "Too large for middle-click; Copy takes all")
          (let* ((shown (check-damage entry before))
                 (notice (clim3-gadgets::output-notice surface))
                 (background (aref shown (* 2 scale) (* 2 scale))))
