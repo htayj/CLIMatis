@@ -5314,3 +5314,7 @@
 (define-planted-defect select-text.what-is-next-to-the-text-is-marked
     (:suite :clim3.properties.select-text :function clim3-text::deep-content-p)
   (constantly nil))
+
+(define-planted-defect typein.what-paints-the-mark-gets-the-press
+    (:suite :clim3.properties.typein :function clim3-gadgets::below-pointer-p)
+  (constantly t))
