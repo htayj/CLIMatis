@@ -295,6 +295,8 @@
     (:menus clim3-demo-menus:menus)
     (:fields clim3-demo-fields:fields)
     (:presentations clim3-demo-presentations:presentations)
+    (:typed-input clim3-demo-typed-input:typed-input)
+    (:typeout clim3-demo-typeout:typeout)
     (:calculator clim3-demo-calculator:calculator)
     (:fifteen clim3-demo-fifteen:fifteen)
     (:pegs clim3-demo-pegs:pegs)

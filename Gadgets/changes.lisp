@@ -7,7 +7,7 @@
 
 ;;; A zone can look at the theme at any time.
 
-(defvar *theme-version* 0)
+(defvar *theme-version* (clim3-zone::make-counter))
 
 (macrolet ((define-theme-writers (&rest names)
 	     `(progn
@@ -15,7 +15,7 @@
 			collect `(defmethod (setf ,name) :after
 				     (new-value (theme theme))
 				   (declare (ignore new-value))
-				   (incf *theme-version*))))))
+				   (clim3-zone::count-up *theme-version*))))))
   (define-theme-writers
     background-color foreground-color highlight-opacity highlight-color
     raise-border-thickness raise-border-opacity
@@ -35,12 +35,12 @@
 	#'error-color #'object-color))
 
 (defmethod reinitialize-instance :after ((theme theme) &key)
-  (incf *theme-version*))
+  (clim3-zone::count-up *theme-version*))
 
 (defmethod update-instance-for-different-class :after
     ((previous theme) current &key)
   (declare (ignore current))
-  (incf *theme-version*))
+  (clim3-zone::count-up *theme-version*))
 
 (clim3-ext:declare-changes-noted '(theme) :functions *theme-readers*)
 
@@ -84,12 +84,13 @@
 	    (definition-count (clim3-ext:definition-count)))
 	(destructuring-bind (count known-theme version) *known-theme*
 	  (cond ((and (eq theme known-theme)
-		      (eql version *theme-version*)
+		      (eql version (clim3-zone::counter-value *theme-version*))
 		      (eql count definition-count))
 		 (rest *known-theme*))
 		((theme-noted-p theme)
 		 (setf *known-theme*
-		       (list definition-count theme *theme-version*))
+		       (list definition-count theme
+			     (clim3-zone::counter-value *theme-version*)))
 		 (rest *known-theme*))
 		(t
 		 (loop for value in (theme-values theme)
@@ -106,6 +107,16 @@
    clim3:standard-presentation)
  :variables (list #'theme-state)
  :any-function-p t)
+
+;;; A floating zone at an edge has no anchor, so its place only depends on the
+;;; size of the window and on the zones in the same overlay.
+(clim3-ext:declare-changes-noted '(overlay) :any-function-p t)
+
+(defmethod clim3-ext:changes-noted-p ((zone overlay))
+  (and (call-next-method)
+       (every (lambda (floating)
+		(member (clim3-layout::side floating) '(:top :bottom)))
+	      (clim3:children zone))))
 
 (defmethod clim3-ext:changes-noted-p ((zone outline))
   (and (call-next-method)
