@@ -682,3 +682,170 @@
                        (clim3-gadgets::number-text -0.05 2)
                        (clim3-gadgets::number-text 3.2 0)
                        (clim3-gadgets::number-text 12 1)))))
+
+;;; What shows the focus. It must not look like a frame or like what is selected.
+
+(defparameter *focusable-kinds*
+  '(:button :butcon :toggle :slider :radio-box :check-box :list-box :long-list :option-pane
+    :heading :bar-action :text-field :wrong-field :text-editor))
+
+(defparameter *selecting-kinds* '(:toggle :radio-box :check-box :list-box :long-list))
+
+(defun focusable-gadget (kind selected-p)
+  "A gadget of KIND, and the zone in it that gets the focus. SELECTED-P is true if what the
+next key is for is also selected."
+  (let ((zone
+          (ecase kind
+            ((:button :butcon :slider) (focus-gadget kind (constantly nil)))
+            (:toggle (clim3-gadgets:toggle "ab" :value selected-p))
+            (:radio-box (clim3-gadgets:radio-box '(1 2) :value (if selected-p 1 nil)))
+            (:check-box (clim3-gadgets:check-box '(1 2) :value (if selected-p '(1) '())))
+            (:list-box (clim3-gadgets:list-box '(1 2) :value (if selected-p 1 nil)))
+            (:long-list (clim3-gadgets:list-box (loop for i below 50 collect i) :mode :some
+                                                :value (if selected-p '(0 1) '())))
+            (:option-pane (clim3-gadgets:option-pane '(1 2) :value 1))
+            ((:heading :bar-action)
+             (clim3-gadgets:menu-bar
+              (clim3:make-command-table :commands '(probe-none)
+                                        :menu '(("File" ("Open" probe-none))
+                                                ("Run" probe-none)))))
+            (:text-field (clim3-gadgets:text-field :value "ab"))
+            (:wrong-field (clim3-gadgets:text-field :value "ab" :wrong-range '(0 . 1)))
+            (:text-editor (clim3-gadgets:text-editor :value "ab")))))
+    (values zone
+            (if (eq kind :bar-action)
+                (first (zones-in 'clim3-gadgets::bar-action zone))
+                zone))))
+
+(defun call-with-focusable-gadget (kind selected-p function)
+  "Call FUNCTION with the entry of a window with a gadget of KIND in a frame, with the gadget,
+and with a button that can take the focus away."
+  (let* ((clim3-gadgets:*theme* (make-instance 'clim3-gadgets-default::theme))
+         (table (clim3:make-command-table :commands '(probe-none)))
+         (clim3-ext:*command-table* table)
+         (clim3-ext:*input-context*
+           (list (make-instance 'clim3:input-context
+                                :type (clim3:ptype 'clim3:command) :tag :accept))))
+    (progv '(clim3:*application*)
+        (list (make-instance 'probe-application :command-table table))
+      (multiple-value-bind (zone gadget) (focusable-gadget kind selected-p)
+        (let ((other (focus-gadget :button (constantly nil))))
+          (with-window (entry (clim3:vbox*
+                               (clim3:brick 150 80 (clim3-gadgets:framed zone :padding 1))
+                               (clim3:vsnug (clim3:left other)))
+                        200 150)
+            (clim3-framebuffer:update-entry entry)
+            (funcall function entry gadget other)))))))
+
+(defun zones-that-show-the-focus (root)
+  (append (remove-if-not (lambda (mark)
+                           (clim3-gadgets::marked-p (clim3-gadgets:gadget mark)))
+                         (zones-in 'clim3-gadgets::focus-mark root))
+          (remove-if-not (lambda (background)
+                           (clim3-gadgets::focused-p (clim3-gadgets:gadget background)))
+                         (zones-in 'clim3-gadgets::text-background root))))
+
+(defun left-edge (entry zone count)
+  "The first COUNT pixels of ZONE, from the left, halfway down."
+  (destructuring-bind (left top width height) (rectangle-in-root zone)
+    (declare (ignore width))
+    (loop for column from left repeat count
+          collect (aref (shown-pixels entry) (+ top (floor height 2)) column))))
+
+(defproperty gadgets.the-focus-can-be-seen
+    ((kind (apply #'gen-member *focusable-kinds*)) (selected-p (gen-boolean)))
+    (:suite :clim3.properties.gadgets)
+  (classify kind)
+  (call-with-focusable-gadget
+   kind selected-p
+   (lambda (entry gadget other)
+     (let* ((root (clim3-framebuffer:zone entry))
+            (color (reference-pixel (clim3-gadgets:focus-color clim3-gadgets:*theme*)))
+            (before (copy-pixels entry))
+            (places (mapcar #'rectangle-in-root (zones-in 'clim3:zone root))))
+       (flet ((color-count (pixels)
+                (count color (make-array (array-total-size pixels) :displaced-to pixels
+                                         :element-type '(unsigned-byte 32)))))
+         (holds (zerop (color-count before)))
+         (holds (clim3:focus gadget))
+         (clim3-framebuffer:update-entry entry)
+         (holds (plusp (color-count (shown-pixels entry))))
+         (let ((marks (zones-that-show-the-focus root)))
+           (holds (= 1 (length marks)))
+           (destructuring-bind (first second third) (left-edge entry (first marks) 3)
+             (holds (= color first second))
+             (holds (/= color third))
+             (when (eq kind :wrong-field)
+               (holds (= third (reference-pixel
+                                (clim3-gadgets:error-color clim3-gadgets:*theme*)))))))
+         (holds (equal places (mapcar #'rectangle-in-root (zones-in 'clim3:zone root))))
+         (clim3:focus other)
+         (clim3-framebuffer:update-entry entry)
+         (destructuring-bind (left top width height) (rectangle-in-root gadget)
+           (holds (loop for row from top repeat height
+                        always (loop for column from left repeat width
+                                     always (= (aref before row column)
+                                               (aref (shown-pixels entry) row column)))))))))))
+
+(defproperty gadgets.the-focus-is-no-selection ((kind (apply #'gen-member *selecting-kinds*)))
+    (:suite :clim3.properties.gadgets)
+  (let ((pictures '()))
+    (dolist (selected-p '(nil t))
+      (call-with-focusable-gadget
+       kind selected-p
+       (lambda (entry gadget other)
+         (declare (ignore other))
+         (push (copy-pixels entry) pictures)
+         (clim3:focus gadget)
+         (clim3-framebuffer:update-entry entry)
+         (push (copy-pixels entry) pictures))))
+    (holds (= 4 (length (remove-duplicates pictures :test #'equalp))))))
+
+(defproperty gadgets.a-new-focus-color-is-shown
+    ((kind (apply #'gen-member *focusable-kinds*))
+     (change (gen-member :color :thickness :reinitialize :theme))
+     (thickness (gen-member 0 1 3 4 1/2 3/2)))
+    (:suite :clim3.properties.gadgets)
+  (call-with-focusable-gadget
+   kind nil
+   (lambda (entry gadget other)
+     (declare (ignore other))
+     (clim3:focus gadget)
+     (clim3-framebuffer:update-entry entry)
+     (let ((before (copy-pixels entry))
+           (theme clim3-gadgets:*theme*))
+       (ecase change
+         (:color (setf (clim3-gadgets:focus-color theme) clim3:+red+))
+         (:thickness (setf (clim3-gadgets:focus-thickness theme) thickness))
+         (:reinitialize (reinitialize-instance theme :focus-color clim3:+red+
+                                                     :focus-thickness thickness))
+         (:theme (setf clim3-gadgets:*theme*
+                       (make-instance 'clim3-gadgets-default::theme
+                                      :focus-color clim3:+red+))))
+       (clim3-framebuffer:update-entry entry)
+       (holds (not (equalp before (shown-pixels entry))))
+       (holds (null (first-difference (shown-pixels entry) (complete-repaint entry))))))))
+
+(5am:def-test gadgets.every-gadget-with-the-focus-is-known (:suite :clim3.properties.gadgets)
+  (let ((known '()) (classes '()))
+    (dolist (kind *focusable-kinds*)
+      (call-with-focusable-gadget
+       kind nil
+       (lambda (entry gadget other)
+         (declare (ignore gadget other))
+         (dolist (zone (zones-in 'clim3-gadgets::focus-mixin (clim3-framebuffer:zone entry)))
+           (pushnew (class-name (class-of zone)) known)))))
+    (labels ((walk (class)
+               (pushnew (class-name class) classes)
+               (mapc #'walk (sb-mop:class-direct-subclasses class))))
+      (walk (find-class 'clim3-gadgets::focus-mixin)))
+    (5am:is (null (set-difference
+                   (remove-if-not (lambda (name)
+                                    (member (symbol-package name)
+                                            (list (find-package '#:clim3-gadgets)
+                                                  (find-package '#:clim3-gadgets-default))))
+                                  classes)
+                   (append '(clim3-gadgets::focus-mixin clim3-gadgets::release-action
+                             clim3-gadgets:choice clim3-gadgets::box
+                             clim3-gadgets:text-control clim3-gadgets:slider)
+                           known))))))

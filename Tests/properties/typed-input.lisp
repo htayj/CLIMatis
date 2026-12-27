@@ -564,3 +564,160 @@ a list of the values of FUNCTION, or a keyword that says how it was left."
                                               command-loop-p))
                                      used)))))))
     (holds (equal used '(nil nil)))))
+
+;;; While something else is asked for, an object is never put into the text that has been
+;;; typed for an outer request, and that one goes on as if nothing had happened.
+(defproperty typed-input.an-outer-text-stays-as-it-is
+    ((text (gen-member "" "1" "1 to" "1 to 2" "x")) (object (gen-integer-in 0 99))
+     (supplied (gen-integer-in 0 99)))
+    (:suite :clim3.properties.typed-input)
+  (labels ((part-requests ()
+             (count-if #'clim3-ext:part-request-p clim3-ext:*input-context*))
+           (interrupt ()
+             (let ((before (list (typing-contents) (typing-signature))))
+               (classify (plusp (part-requests)))
+               (holds (eq (fourth *typed-persons*) (clim3:accept 'typed-name)))
+               (holds (equal before (list (typing-contents) (typing-signature))))))
+           (answer-the-inner-one ()
+             (let ((before (typing-contents)))
+               (holds (zerop (part-requests)))
+               (holds (null (clim3:supply object)))
+               (holds (equal before (typing-contents))))
+             (clim3:supply (fourth *typed-persons*)))
+           (contents-after (interrupted-p)
+             "What is in the field when an object has been supplied twice."
+             (let ((contents '()))
+               (accept-typed
+                'typed-span
+                (list* (lambda ()
+                         (clim3-framebuffer:handle-text-input (typing-entry) text)
+                         (when interrupted-p
+                           (interrupt))
+                         (loop repeat 2
+                               do (clim3:supply supplied)
+                                  (destructuring-bind (value extents caret)
+                                      (typing-contents)
+                                    (push (list value (length extents) caret) contents))))
+                       (if interrupted-p (list #'answer-the-inner-one) '())))
+               contents)))
+    (holds (equal (contents-after nil) (contents-after t)))))
+
+;;; Only the names that are right are offered, and Return does not take any other one.
+(defproperty typed-input.a-restriction-holds-for-the-names
+    ((names (list (list (gen-member #\a #\b) :min-length 1 :max-length 3)
+                  :min-length 1 :max-length 6))
+     (excluded (gen-integer-in 0 63))
+     (typed (list (gen-member #\a #\b) :min-length 1 :max-length 3)))
+    (:suite :clim3.properties.typed-input)
+  (let* ((names (remove-duplicates (loop for name in names collect (coerce name 'string))
+                                   :test #'string=))
+         (persons (typed-persons names))
+         (allowed (loop for person in persons
+                        for index from 0
+                        unless (logbitp index excluded) collect person))
+         (typed (coerce typed 'string))
+         (matches (remove-if-not (lambda (person)
+                                   (alexandria:starts-with-subseq
+                                    typed (typed-person-name person)))
+                                 allowed))
+         (named (find typed persons :key #'typed-person-name :test #'string=))
+         (expected (cond ((null named) (if (rest matches) nil (first matches)))
+                         ((member named allowed) named)
+                         ((rest matches) nil)
+                         (t (first matches))))
+         (limit 1000)
+         (type (clim3:ptype 'clim3:satisfying
+                            :type (clim3:ptype 'member :choices persons
+                                                       :name-key #'typed-person-name)
+                            :predicate (lambda (person)
+                                         (when (minusp (decf limit))
+                                           (throw 'endless :endless))
+                                         (member person allowed))))
+         (result
+           (catch 'endless
+             (accept-typed
+              type
+              (list (lambda ()
+                      (clim3-framebuffer:handle-text-input (typing-entry) typed)
+                      (holds (null (set-exclusive-or
+                                    matches
+                                    (mapcar #'clim3-presentation::candidate-object
+                                            (clim3-presentation::candidates-at
+                                             (clim3-presentation::read-contents type typed)
+                                             (length typed))))))
+                      (setf limit 1000)
+                      (type-keystroke (typing-entry) '(#\Return)))
+                    (lambda ()
+                      (holds (eq :error (first (typing-signature))))))))))
+    (classify (cond (expected :answered) ((and named (null matches)) :excluded) (t :other)))
+    (if expected
+        (holds (and (consp result) (eq expected (first result))))
+        (holds (eq result :end-of-script)))))
+
+;;; Whatever a type says, the return key comes to an end.
+
+(defvar *restless-calls*)
+
+(clim3:define-presentation-type typed-restless ()
+  ((wrong-words :initarg :wrong-words :reader restless-wrong-words)
+   (answers :initarg :answers :reader restless-answers)))
+
+(defmethod clim3:ptypep (object (type typed-restless))
+  (eq object :restless))
+
+(defun note-restless-call ()
+  (when (> (incf *restless-calls*) 100)
+    (throw 'endless :endless)))
+
+(defun cyclic-elt (list index)
+  (elt list (mod index (length list))))
+
+(defmethod clim3:parse ((type typed-restless) buffer view)
+  (declare (ignore view))
+  (note-restless-call)
+  (loop repeat (cyclic-elt (restless-wrong-words type) *restless-calls*)
+        do (clim3:read-text-token buffer)
+           (clim3:skip-whitespace buffer))
+  (let ((position (clim3:buffer-position buffer)))
+    (clim3:read-text-token buffer)
+    (clim3:signal-parse-error buffer :position position :message "It is never right.")))
+
+(defmethod clim3:completions ((type typed-restless) buffer view)
+  (declare (ignore view))
+  (note-restless-call)
+  (let ((position (clim3:buffer-position buffer))
+        ;; There can be nothing yet.
+        (typed (handler-case (clim3:read-text-token buffer)
+                 (clim3:parse-error* () ""))))
+    (values (list (cons (ecase (cyclic-elt (restless-answers type) *restless-calls*)
+                          (:same typed)
+                          (:longer (concatenate 'string typed "x"))
+                          (:shorter (subseq typed 0 (floor (length typed) 2)))
+                          (:other (if (string= typed "a") "b" "a"))
+                          (:two-words (concatenate 'string typed " x")))
+                        :restless))
+            position)))
+
+(defproperty typed-input.return-comes-to-an-end
+    ((wrong-words (list (gen-integer-in 0 3) :min-length 1 :max-length 4))
+     (answers (list (gen-member :same :longer :shorter :other :two-words)
+                    :min-length 1 :max-length 4))
+     (word-count (gen-integer-in 1 4)) (restricted-p (gen-boolean)))
+    (:suite :clim3.properties.typed-input)
+  (let* ((*restless-calls* 0)
+         (type (clim3:ptype 'typed-restless :wrong-words wrong-words :answers answers))
+         (text (format nil "~{~A~^ ~}" (loop repeat word-count collect "ab")))
+         (result
+           (catch 'endless
+             (accept-typed
+              (if restricted-p
+                  (clim3:ptype 'clim3:satisfying :type type :predicate #'identity)
+                  type)
+              (list (lambda ()
+                      (clim3-framebuffer:handle-text-input (typing-entry) text)
+                      (setf *restless-calls* 0)
+                      (type-keystroke (typing-entry) '(#\Return)))
+                    (lambda ()
+                      (classify (string= text (clim3-gadgets:value (typing-field))))
+                      (holds (eq :error (first (typing-signature))))))))))
+    (holds (eq result :end-of-script))))

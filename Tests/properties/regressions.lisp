@@ -786,6 +786,21 @@
 (define-regression gadgets.the-bar-of-a-slider-is-visible.next-to-a-label
   gadgets.the-bar-of-a-slider-is-visible :horizontal "x" 200 200)
 
+(define-regression gadgets.the-focus-can-be-seen.button
+  gadgets.the-focus-can-be-seen :button nil)
+
+(define-regression gadgets.the-focus-can-be-seen.something-is-wrong
+  gadgets.the-focus-can-be-seen :wrong-field nil)
+
+(define-regression gadgets.the-focus-can-be-seen.in-a-menu-bar
+  gadgets.the-focus-can-be-seen :bar-action nil)
+
+(define-regression gadgets.the-focus-is-no-selection.rows
+  gadgets.the-focus-is-no-selection :long-list)
+
+(define-regression gadgets.a-new-focus-color-is-shown.thickness
+  gadgets.a-new-focus-color-is-shown :list-box :thickness 4)
+
 (define-regression gadgets.a-slider-tells-its-client.press-while-disabled
   gadgets.a-slider-tells-its-client 1 :horizontal nil
   ((:enable nil) (:press 100) (:enable t) (:key :right) (:move 20) (:release)))
@@ -3937,3 +3952,96 @@
 (define-regression children.threads-count-every-mark.a-thousand
   children.threads-count-every-mark
   1000)
+
+(define-regression typed-input.an-outer-text-stays-as-it-is.a-number
+  typed-input.an-outer-text-stays-as-it-is "1" 23 45)
+
+(define-regression typed-input.a-restriction-holds-for-the-names.the-only-one-is-excluded
+  typed-input.a-restriction-holds-for-the-names ((#\a)) 1 (#\a))
+
+(define-regression typed-input.return-comes-to-an-end.nothing-changes
+  typed-input.return-comes-to-an-end (0) (:same) 1 nil)
+
+(define-regression typed-input.return-comes-to-an-end.to-and-fro
+  typed-input.return-comes-to-an-end (0) (:other) 2 nil)
+
+(define-regression typein.a-question-survives-its-window.pane
+  typein.a-question-survives-its-window t nil 1 ("4" "" "") t)
+
+(define-regression typein.a-question-survives-its-window.two-panes
+  typein.a-question-survives-its-window t t 2 ("4" "42" "") t)
+
+(define-regression typein.a-question-survives-its-window.edge
+  typein.a-question-survives-its-window nil nil 3 ("4" "" "4x") t)
+
+(define-regression typein.a-question-is-not-put-into-a-modal-zone.edge
+  typein.a-question-is-not-put-into-a-modal-zone nil "4")
+
+(define-regression typein.a-question-is-not-put-into-a-modal-zone.pane
+  typein.a-question-is-not-put-into-a-modal-zone t "4")
+
+(define-regression typein.a-prompt-goes-to-another-window.edge
+  typein.a-prompt-goes-to-another-window nil nil)
+
+(define-regression typein.a-prompt-goes-to-another-window.documentation
+  typein.a-prompt-goes-to-another-window t nil)
+
+(define-regression typein.a-covered-field-gets-no-keys.same-window
+  typein.a-covered-field-gets-no-keys "1" nil ())
+
+(define-regression typein.a-covered-field-gets-no-keys.closed-window
+  typein.a-covered-field-gets-no-keys "1" t ())
+
+(define-regression typein.a-covered-field-gets-no-keys.tab
+  typein.a-covered-field-gets-no-keys "1" nil ((#\Tab) (#\Tab)))
+
+(define-regression typein.a-text-after-a-held-key-is-not-lost.release
+  typein.a-text-after-a-held-key-is-not-lost :release #\x)
+
+(define-regression typein.a-text-after-a-held-key-is-not-lost.other-text
+  typein.a-text-after-a-held-key-is-not-lost :other-text #\x)
+
+(define-regression typein.an-outer-question-is-answered-in-its-pane.hidden
+  typein.an-outer-question-is-answered-in-its-pane "1" t nil)
+
+(define-regression typein.an-outer-question-is-answered-in-its-pane.answered
+  typein.an-outer-question-is-answered-in-its-pane "1" nil nil)
+
+(define-regression typein.an-outer-question-is-answered-in-its-pane.wrong-text
+  typein.an-outer-question-is-answered-in-its-pane "x" nil nil)
+
+(define-regression typein.the-text-of-a-held-key-is-ignored.one
+  typein.the-text-of-a-held-key-is-ignored 1 #\x nil)
+
+(define-regression typein.the-innermost-question-is-on-top.prompt-outside
+  typein.the-innermost-question-is-on-top ((2 t) (0 t)) t)
+
+(define-regression typein.the-innermost-question-is-on-top.two-prompts
+  typein.the-innermost-question-is-on-top ((2 t) (2 t)) t)
+
+(define-regression typein.the-innermost-question-is-on-top.only-the-outer-one-moves
+  typein.the-innermost-question-is-on-top ((2 t) (0 nil)) t)
+
+(define-regression typein.the-innermost-question-is-on-top.field-prompt-field
+  typein.the-innermost-question-is-on-top ((0 nil) (2 nil) (1 nil)) nil)
+
+(define-regression typein.an-outer-text-can-be-modified-meanwhile.at-once
+  typein.an-outer-text-can-be-modified-meanwhile ("2" "345") nil)
+
+(define-regression typein.an-outer-text-can-be-modified-meanwhile.settled
+  typein.an-outer-text-can-be-modified-meanwhile (" to 5" "1 to 345") t)
+
+(define-regression typein.output-in-another-window-stays.typed
+  typein.output-in-another-window-stays :type nil nil nil)
+
+(define-regression typein.output-in-another-window-stays.clicked-there
+  typein.output-in-another-window-stays :click-there nil nil nil)
+
+(define-regression typein.output-added-to-older-output-stays.left
+  typein.output-added-to-older-output-stays 1 2 t)
+
+(define-regression typein.a-question-without-a-window.supplied
+  typein.a-question-without-a-window t 1 "4" :supply)
+
+(define-regression typein.a-question-without-a-window.given-up
+  typein.a-question-without-a-window nil 2 "4" :abort)
