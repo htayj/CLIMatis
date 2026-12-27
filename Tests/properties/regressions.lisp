@@ -1090,11 +1090,11 @@
 
 (define-regression graphs.merged-objects-have-one-node-each.diamond
   graphs.merged-objects-have-one-node-each
-  ((0 1) (1 2) (0 2)) ((5 5) (6 6) (7 7) (5 5) (5 5) (5 5)) (0) :horizontal nil)
+  ((0 1) (1 2) (0 2)) ((5 5) (6 6) (7 7) (5 5) (5 5) (5 5)) (0) :horizontal nil 10)
 
 (define-regression graphs.merged-objects-have-one-node-each.cycle
   graphs.merged-objects-have-one-node-each
-  ((0 1) (1 2) (2 0) (2 2)) ((5 5) (6 6) (7 7) (5 5) (5 5) (5 5)) (0 1) :vertical 2)
+  ((0 1) (1 2) (2 0) (2 2)) ((5 5) (6 6) (7 7) (5 5) (5 5) (5 5)) (0 1) :vertical 2 10)
 
 (define-regression graphs.a-tree-is-where-a-reference-puts-it.large-parent
   graphs.a-tree-is-where-a-reference-puts-it
@@ -1114,7 +1114,7 @@
 
 (define-regression graphs.merged-objects-have-one-node-each.found-twice-in-a-cycle
   graphs.merged-objects-have-one-node-each
-  ((5 3) (2 5) (3 3) (4 5)) ((2 12) (10 6) (14 4) (6 5) (29 5) (6 4)) (4 0 0) :vertical nil)
+  ((5 3) (2 5) (3 3) (4 5)) ((2 12) (10 6) (14 4) (6 5) (29 5) (6 4)) (4 0 0) :vertical nil 10)
 
 (define-regression graphs.no-edge-touches-another-node.generation-between
   graphs.no-edge-touches-another-node
@@ -1136,7 +1136,8 @@
 
 (define-regression graphs.pixels-are-lines-and-nodes.arrowheads
   graphs.pixels-are-lines-and-nodes
-  ((0 1) (1 0) (1 1) (0 2)) ((9 20) (9 20) (9 20) (9 20) (9 20) (9 20)) :vertical 2 1 (10 30))
+  ((0 1) (1 0) (1 1) (0 2)) ((9 20) (9 20) (9 20) (9 20) (9 20) (9 20)) :vertical 2 1 32
+  (10 30))
 
 (define-regression graphs.a-line-with-nothing-beside-it-is-straight.even-height
   graphs.a-line-with-nothing-beside-it-is-straight
@@ -1151,16 +1152,32 @@
 
 (define-regression graphs.pixels-are-lines-and-nodes.thick-line
   graphs.pixels-are-lines-and-nodes
-  ((0 2)) ((0 0) (0 0) (10 0) (0 0) (0 0) (0 0)) :vertical 3 3/2 ())
+  ((0 2)) ((0 0) (0 0) (10 0) (0 0) (0 0) (0 0)) :vertical 3 3/2 32 ())
 
 (define-regression graphs.pixels-are-lines-and-nodes.line-at-the-edge
   graphs.pixels-are-lines-and-nodes
-  ((1 2)) ((0 0) (0 0) (0 0) (0 0) (0 0) (0 0)) :horizontal 1 1 ())
+  ((1 2)) ((0 0) (0 0) (0 0) (0 0) (0 0) (0 0)) :horizontal 1 1 32 ())
 
 (define-regression graphs.pixels-are-lines-and-nodes.scrolled
   graphs.pixels-are-lines-and-nodes
   ((0 2) (0 3) (0 4) (0 5) (1 5)) ((9 20) (6 20) (7 20) (5 20) (5 20) (5 20))
-  :horizontal 1 1 (20 60))
+  :horizontal 1 1 32 (20 60))
+
+(define-regression graphs.merged-objects-have-one-node-each.no-space
+  graphs.merged-objects-have-one-node-each
+  ((0 1) (0 2)) ((19 9) (19 9) (19 9) (5 5) (5 5) (5 5)) (0) :horizontal nil 0)
+
+(define-regression graphs.pixels-are-lines-and-nodes.no-space
+  graphs.pixels-are-lines-and-nodes
+  ((0 2) (0 3)) ((2 10) (2 10) (2 10) (2 10) (0 0) (0 0)) :horizontal 1 1 0 ())
+
+(define-regression graphs.arrowheads-have-room.low-node
+  graphs.arrowheads-have-room
+  ((0 0)) ((20 2) (20 2) (0 0) (0 0) (0 0) (0 0)) :horizontal 1 32 0)
+
+(define-regression graphs.arrowheads-have-room.thick-line
+  graphs.arrowheads-have-room
+  ((0 0) (1 0)) ((15 30) (15 30) (0 0) (0 0) (0 0) (0 0)) :vertical 3 32 8)
 
 (define-regression wrapping.a-uniform-flow-has-columns.two-rows
   wrapping.a-uniform-flow-has-columns ((20 10) (5 5) (10 10)) 45 5 3 :top)

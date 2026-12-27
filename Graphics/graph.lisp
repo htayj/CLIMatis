@@ -291,9 +291,7 @@
    (%sibling-spacing :initarg :sibling-spacing :reader sibling-spacing)
    (%ink :initarg :ink :reader clim3:ink)
    (%line-style :initarg :line-style :reader line-style)
-   ;; A vector of the edges of the last layout, each a list of the
-   ;; positions X1 Y1 X2 Y2... of its ends and of the bends between them.
-   ;; They are sorted by the upper edge.
+   ;; A vector of the edges of the last layout, sorted by their tops.
    (%edges :initform #() :accessor edges)))
 
 (defmethod shape ((graph clim3:graph))
@@ -388,7 +386,9 @@
 ;;; ROOTS are the elements of the first generation in their order.  The
 ;;; first NODE-COUNT elements are for nodes, and only these have to be at
 ;;; integer positions.  A line that has nothing beside it stays straight.
-(defun cross-positions (shape node-count roots sizes spacing)
+;;; LEAST-BANDS is a vector of the smallest band of each element, and is
+;;; modified.
+(defun cross-positions (shape node-count roots sizes least-bands spacing)
   (let* ((count (length shape))
 	 (nodes (coerce shape 'simple-vector))
 	 (sizes (coerce sizes 'simple-vector))
@@ -396,7 +396,7 @@
 				  :initial-element '()))
 	 ;; The space that the dependents of a node take.
 	 (inner (make-array count :initial-element 0))
-	 (bands (make-array count))
+	 (bands least-bands)
 	 (positions (make-array count)))
     (loop for i from (1- count) downto 0
 	  do (push i (aref generations (first (aref nodes i)))))
@@ -408,7 +408,8 @@
 			 (+ (loop for dependent in dependents
 				  sum (aref bands dependent))
 			    (* spacing (1- (length dependents)))))))
-	       (setf (aref bands i) (max (aref inner i) (aref sizes i)))))
+	       (setf (aref bands i)
+		     (max (aref inner i) (aref sizes i) (aref bands i)))))
     (flet ((place (nodes start)
 	     (loop for i in nodes
 		   do (setf (aref positions i) start)
@@ -435,19 +436,31 @@
 (defun place-size (zone)
   (values (ceiling (clim3:thickness (line-style zone)))))
 
+;;; Return a new vector of the smallest band of each element of SHAPE.  A node where
+;;; an edge arrives that closes a cycle has room for the arrowhead, also if
+;;; the node is not exactly in the middle.
+(defun least-bands (shape lanes thickness)
+  (let ((bands (make-array (length shape) :initial-element 0)))
+    (loop for (nil nodes) across lanes
+	  do (dolist (i nodes)
+	       (setf (aref bands i) (+ (arrow-size thickness) 2))))
+    bands))
+
 ;;; Return the positions of the children and then those of the other places,
 ;;; and the size of the graph.  SIZES has the size of each child.
 (defun positions-along (zone axis sizes)
-  (let ((shape (shape zone)))
+  (let* ((shape (shape zone))
+	 (lanes (find-lanes shape (length sizes)))
+	 (thickness (clim3:thickness (line-style zone))))
     (flet ((all-sizes (size)
 	     (append sizes (make-list (- (length shape) (length sizes))
 				      :initial-element size))))
       (if (eq axis (orientation zone))
-	  (main-positions shape (find-lanes shape (length sizes))
-			  (all-sizes 0) (generation-spacing zone)
-			  (clim3:thickness (line-style zone)))
+	  (main-positions shape lanes (all-sizes 0)
+			  (generation-spacing zone) thickness)
 	  (cross-positions shape (length sizes) (roots zone)
 			   (all-sizes (place-size zone))
+			   (least-bands shape lanes thickness)
 			   (sibling-spacing zone))))))
 
 (defun horizontal-positions (zone widths)
@@ -483,12 +496,19 @@
 ;;;
 ;;; The edges.
 
+;;; POINTS is a list of the positions X1 Y1 X2 Y2... of the ends and of the
+;;; bends between them.  BACK-P is true if the edge closes a cycle, which the
+;;; positions do not always show.
+(defstruct (edge (:copier nil))
+  points
+  back-p)
+
 (defun edge-top (edge)
-  (loop for (nil y) on edge by #'cddr
+  (loop for (nil y) on (edge-points edge) by #'cddr
 	minimize y))
 
 (defun edge-bottom (edge)
-  (loop for (nil y) on edge by #'cddr
+  (loop for (nil y) on (edge-points edge) by #'cddr
 	maximize y))
 
 ;;; Return a vector of all edges.  MAIN and CROSS have the positions and the
@@ -516,7 +536,9 @@
 	       (ecase (orientation zone)
 		 (:horizontal (list main cross))
 		 (:vertical (list cross main))))
-	     (edge (i step)
+	     (forward-p (i step)
+	       (> (generation step) (generation i)))
+	     (points (i step)
 	       (let ((points (list (point (end i) (middle i)))))
 		 (flet ((add (main cross)
 			  (let ((point (point main cross)))
@@ -524,7 +546,7 @@
 			      (push point points))))
 			(next (step)
 			  (first (third (aref shape step)))))
-		   (cond ((> (generation step) (generation i))
+		   (cond ((forward-p i step)
 			  (add (generation-end i) (middle i))
 			  (loop until (< step node-count)
 				do (add (start step) (middle step))
@@ -569,7 +591,9 @@
 	    do (set-lanes nodes-to-leave nodes-to-arrive))
       (sort (coerce (loop for i below node-count
 			  nconc (loop for step in (third (aref shape i))
-				      collect (edge i step)))
+				      collect (make-edge
+					       :points (points i step)
+					       :back-p (not (forward-p i step)))))
 		    'simple-vector)
 	    #'< :key #'edge-top))))
 
@@ -607,7 +631,8 @@
 (defmethod clim3-ext:appearance ((zone clim3:graph))
   (list (edges zone) (orientation zone)
 	(clim3-color:ink-appearance (clim3:ink zone))
-	(line-style zone) clim3-rendering:*line-alignment*))
+	(clim3-ext:line-style-components (line-style zone))
+	clim3-rendering:*line-alignment*))
 
 (defmethod clim3-ext:looks-the-same-anywhere-p ((zone clim3:graph))
   t)
@@ -637,22 +662,14 @@
 		    collect edge))))
       (coerce edges 'list)))
 
-;;; Return true if EDGE closes a cycle.  Then it arrives before the place
-;;; where it left.
-(defun leads-back-p (edge orientation)
-  (destructuring-bind (x1 y1 x2 y2) (append (subseq edge 0 2) (last edge 2))
-    (ecase orientation
-      (:horizontal (<= x2 x1))
-      (:vertical (<= y2 y1)))))
-
 ;;; All edges are in one path, so that a translucent ink has the same color
 ;;; where two of them cross.  An edge with an arrowhead ends where that
 ;;; begins.
 (defun edge-path (edges orientation arrow-size)
   (clim3:make-path
    (loop for edge in edges
-	 for short-p = (leads-back-p edge orientation)
-	 nconc (loop for (x y . more) on edge by #'cddr
+	 for short-p = (edge-back-p edge)
+	 nconc (loop for (x y . more) on (edge-points edge) by #'cddr
 		     for operator = :move then :line
 		     collect (cond ((or more (not short-p))
 				    (list operator x y))
@@ -667,8 +684,8 @@
   (let ((half (/ arrow-size 2))
 	(tips (remove-duplicates
 	       (loop for edge in edges
-		     when (leads-back-p edge orientation)
-		       collect (last edge 2))
+		     when (edge-back-p edge)
+		       collect (last (edge-points edge) 2))
 	       :test #'equal)))
     (if (null tips)
 	nil

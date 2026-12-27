@@ -134,6 +134,10 @@ less than that many steps away. If it is NIL, any number of steps is allowed."
 (defun edge-key (edge)
   (princ-to-string edge))
 
+(defun graph-edges (graph)
+  "A list of the positions of each edge."
+  (map 'list #'clim3-graphics::edge-points (clim3-graphics::edges graph)))
+
 (defun edge-ends (edge)
   (append (subseq edge 0 2) (last edge 2)))
 
@@ -173,9 +177,10 @@ No line leaves the graph."
      (lambda (entry)
        (declare (ignore entry))
        (let ((rectangles (mapcar #'node-rectangle (clim3:children graph))))
-         (loop for edge across (clim3-graphics::edges graph)
+         (loop for drawn across (clim3-graphics::edges graph)
+               for edge = (clim3-graphics::edge-points drawn)
                for (x1 y1 x2 y2) = (edge-ends edge)
-               for back-p = (if horizontal-p (<= x2 x1) (<= y2 y1))
+               for back-p = (clim3-graphics::edge-back-p drawn)
                do (loop for (x y) on edge by #'cddr
                         do (holds (<= 0 x (clim3:width graph)))
                            (holds (<= 0 y (clim3:height graph))))
@@ -233,7 +238,7 @@ leave the same node or arrive at the same one. There is space for the arrowheads
      graph
      (lambda (entry)
        (declare (ignore entry))
-       (let ((edges (coerce (clim3-graphics::edges graph) 'list)))
+       (let ((edges (graph-edges graph)))
          (dolist (edge edges)
            (destructuring-bind (x1 y1 x2 y2) (edge-ends edge)
              (when (if horizontal-p (<= x2 x1) (<= y2 y1))
@@ -268,7 +273,7 @@ not as high as the line is thick can be half a unit beside the line."
        (destructuring-bind (left top right bottom)
            (node-rectangle (clim3-ext:graph-node graph 2))
          (declare (ignore left))
-         (let ((edge (find (list right (/ (+ top bottom) 2)) (clim3-graphics::edges graph)
+         (let ((edge (find (list right (/ (+ top bottom) 2)) (graph-edges graph)
                            :key (lambda (edge) (subseq edge 0 2)) :test #'equal)))
            (holds (<= 6 (length edge)))
            (loop for (nil y) on (butlast edge 2) by #'cddr
@@ -358,7 +363,7 @@ not as high as the line is thick can be half a unit beside the line."
     ((pairs (gen-graph-pairs)) (sizes (gen-graph-sizes))
      (roots (list (gen-integer-in 0 (1- *graph-size*)) :max-length 3))
      (orientation (gen-member :horizontal :vertical))
-     (max-depth (gen-member nil 0 1 2 3)))
+     (max-depth (gen-member nil 0 1 2 3)) (spacing (gen-member 0 1 10)))
     (:suite :clim3.properties.graphs)
   "Nodes do not overlap, edges end at the sides of their nodes, and unless there is a
 cycle, they lead forward."
@@ -372,7 +377,7 @@ cycle, they lead forward."
                                          (funcall children object))
                              :node (graph-node-maker sizes)
                              :orientation orientation :merge-duplicates t
-                             :generation-spacing 10 :max-depth max-depth)))
+                             :generation-spacing spacing :max-depth max-depth)))
     (holds (= (length asked) (length (remove-duplicates asked))))
     (multiple-value-bind (reached inside) (reached-objects roots children max-depth)
       (holds (null (set-exclusive-or reached (clim3-graphics::objects graph))))
@@ -408,19 +413,25 @@ cycle, they lead forward."
                                      ;; closes a cycle.
                                      (holds (eq (> (generation child) (generation parent))
                                                 (if horizontal-p
-                                                    (< right child-left)
-                                                    (< bottom child-top))))
+                                                    (<= right child-left)
+                                                    (<= bottom child-top))))
                                      (when (acyclic-p reached children)
                                        (holds (if horizontal-p
-                                                  (<= (+ right 10) child-left)
-                                                  (<= (+ bottom 10) child-top))))
-                                     (if horizontal-p
-                                         (list right (/ (+ top bottom) 2)
-                                               child-left (/ (+ child-top child-bottom) 2))
-                                         (list (/ (+ left right) 2) bottom
-                                               (/ (+ child-left child-right) 2) child-top))))))
+                                                  (<= (+ right spacing) child-left)
+                                                  (<= (+ bottom spacing) child-top))))
+                                     (cons
+                                      (<= (generation child) (generation parent))
+                                      (if horizontal-p
+                                          (list right (/ (+ top bottom) 2)
+                                                child-left (/ (+ child-top child-bottom) 2))
+                                          (list (/ (+ left right) 2) bottom
+                                                (/ (+ child-left child-right) 2)
+                                                child-top)))))))
              (holds (equal (sort (copy-list expected) #'string< :key #'edge-key)
-                           (sort (map 'list #'edge-ends (clim3-graphics::edges graph))
+                           (sort (loop for edge across (clim3-graphics::edges graph)
+                                       collect (cons (clim3-graphics::edge-back-p edge)
+                                                     (edge-ends (clim3-graphics::edge-points
+                                                                 edge))))
                                  #'string< :key #'edge-key))))
            (let ((edges (clim3-graphics::edges graph)))
              (clim3-ext:impose-child-layouts graph)
@@ -429,6 +440,62 @@ cycle, they lead forward."
 (defun acyclic-p (objects children)
   (loop for object in objects
         never (member object (reached-objects (funcall children object) children nil))))
+
+(defproperty graphs.arrowheads-have-room
+    ((pairs (gen-graph-pairs)) (sizes (gen-graph-sizes))
+     (orientation (gen-member :horizontal :vertical)) (thickness (gen-integer-in 1 4))
+     (spacing (gen-integer-in 0 12)) (sibling-spacing (gen-integer-in 0 12)))
+    (:suite :clim3.properties.graphs)
+  "An arrowhead is inside the graph and does not cover any node, however small the node is
+that it leads to."
+  (let* ((horizontal-p (eq orientation :horizontal))
+         (graph (clim3:graph '(0 1) :children (children-in-pairs pairs)
+                                    :node (graph-node-maker sizes) :orientation orientation
+                                    :merge-duplicates t :generation-spacing spacing
+                                    :sibling-spacing sibling-spacing
+                                    :line-style (clim3:line-style :thickness thickness)))
+         (size (* 6 thickness)) (half (/ size 2)) (heads 0))
+    (call-with-graph-window
+     graph
+     (lambda (entry)
+       (declare (ignore entry))
+       (loop for edge across (clim3-graphics::edges graph)
+             for (x y) = (last (clim3-graphics::edge-points edge) 2)
+             for (left top right bottom) = (if horizontal-p
+                                               (list (- x size) (- y half) x (+ y half))
+                                               (list (- x half) (- y size) (+ x half) y))
+             do (when (clim3-graphics::edge-back-p edge)
+                  (incf heads)
+                  (holds (<= 0 left right (clim3:width graph)))
+                  (holds (<= 0 top bottom (clim3:height graph)))
+                  (dolist (zone (clim3:children graph))
+                    (destructuring-bind (node-left node-top node-right node-bottom)
+                        (node-rectangle zone)
+                      (holds (or (<= right node-left) (<= node-right left)
+                                 (<= bottom node-top) (<= node-bottom top)))))))
+       (classify (if (plusp heads) :arrowheads :none))))))
+
+(defclass changing-line-style (clim3:line-style)
+  ((%now :initform 1 :accessor thickness-now)))
+
+(defmethod clim3:thickness ((line-style changing-line-style))
+  (thickness-now line-style))
+
+(5am:test (graphs.a-line-style-can-change :suite :clim3.properties.graphs)
+  (let* ((style (make-instance 'changing-line-style
+                  :dashes '() :dash-phase 0 :joint :miter :cap :butt))
+         (graph (clim3:graph '(0) :children (children-in-pairs '((0 1)))
+                                  :node (lambda (object)
+                                          (declare (ignore object))
+                                          (clim3:brick 20 20))
+                                  :line-style style)))
+    (call-with-graph-window
+     graph
+     (lambda (entry)
+       (let ((before (copy-pixels entry)))
+         (setf (thickness-now style) 4)
+         (clim3-framebuffer:update-entry entry)
+         (5am:is (not (null (first-difference before (copy-pixels entry))))))))))
 
 (defun arrowhead (x y size orientation graph)
   "A zone below the nodes that shows an arrowhead with its tip at a point of GRAPH."
@@ -449,6 +516,7 @@ cycle, they lead forward."
     ((pairs (gen-graph-pairs)) (sizes (gen-graph-sizes))
      (orientation (gen-member :horizontal :vertical))
      (thickness (gen-integer-in 1 4)) (scale (gen-member 1 2 3/2))
+     (spacing (gen-member 0 32))
      (scrolled (list (gen-integer-in 0 60) :max-length 3)))
     (:suite :clim3.properties.graphs :cost :heavy)
   "Also when only the rows that are scrolled into view are painted. Lines are clipped at
@@ -457,6 +525,7 @@ the edges of the graph, and so is the reference."
          (graph (clim3:graph '(0 1) :children (children-in-pairs pairs)
                                     :node (graph-node-maker sizes)
                                     :orientation orientation :merge-duplicates t
+                                    :generation-spacing spacing
                                     :ink (aref *zone-colors* 3) :line-style style))
          (scroll (clim3:scroll graph))
          (size (list (* scale 120) (* scale 60))))
@@ -471,14 +540,16 @@ the edges of the graph, and so is the reference."
                 (arrow (* 6 thickness))
                 (tips '())
                 (path (clim3:make-path
-                       (loop for edge across (clim3-graphics::edges graph)
-                             for (x1 y1 x2 y2) = (edge-ends edge)
+                       (loop for drawn across (clim3-graphics::edges graph)
+                             for edge = (clim3-graphics::edge-points drawn)
+                             for back-p = (clim3-graphics::edge-back-p drawn)
+                             for (x2 y2) = (last edge 2)
                              for points = (loop for (x y) on edge by #'cddr
                                                 collect (list x y))
-                             do (cond ((and (eq orientation :horizontal) (<= x2 x1))
+                             do (cond ((and back-p (eq orientation :horizontal))
                                        (pushnew (list x2 y2) tips :test #'equal)
                                        (decf (first (first (last points))) arrow))
-                                      ((and (eq orientation :vertical) (<= y2 y1))
+                                      (back-p
                                        (pushnew (list x2 y2) tips :test #'equal)
                                        (decf (second (first (last points))) arrow)))
                              collect (cons :move (first points))

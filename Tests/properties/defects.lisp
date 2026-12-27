@@ -920,28 +920,55 @@
                                (1+ (clim3-graphics::node-level node))))
                    (setf (clim3-graphics::node-owner target-node) i)))))))
 
+(defun edge-with-points (edge function)
+  (clim3-graphics::make-edge
+   :points (funcall function (clim3-graphics::edge-points edge))
+   :back-p (clim3-graphics::edge-back-p edge)))
+
+(define-planted-defect graphs.an-edge-leads-back-if-it-looks-so
+    (:suite :clim3.properties.graphs :function clim3-graphics::compute-edges)
+  (lambda (graph &rest arguments)
+    (map 'vector
+         (lambda (edge)
+           (let ((points (clim3-graphics::edge-points edge)))
+             (destructuring-bind (x1 y1 x2 y2) (edge-ends points)
+               (clim3-graphics::make-edge
+                :points points
+                :back-p (if (eq (clim3-graphics::orientation graph) :horizontal)
+                            (<= x2 x1)
+                            (<= y2 y1))))))
+         (apply #'call-original graph arguments))))
+
+(define-planted-defect graphs.an-arrowhead-has-no-room
+    (:suite :clim3.properties.graphs :function clim3-graphics::least-bands)
+  (lambda (shape lanes thickness)
+    (declare (ignore lanes thickness))
+    (make-array (length shape) :initial-element 0)))
+
 (define-planted-defect graphs.a-long-edge-is-straight
     (:suite :clim3.properties.graphs :function clim3-graphics::compute-edges)
   (lambda (graph &rest arguments)
-    (map 'vector #'edge-ends (apply #'call-original graph arguments))))
+    (map 'vector (lambda (edge) (edge-with-points edge #'edge-ends))
+         (apply #'call-original graph arguments))))
 
 (define-planted-defect graphs.edges-share-a-lane
     (:suite :clim3.properties.graphs :function clim3-graphics::compute-edges)
   (lambda (graph &rest arguments)
-    (let ((edges (apply #'call-original graph arguments))
-          (index (if (eq (clim3-graphics::orientation graph) :horizontal) 2 3)))
-      (flet ((back-p (edge)
-               (clim3-graphics::leads-back-p edge (clim3-graphics::orientation graph))))
-        (let ((lane (loop for edge across edges
-                          when (back-p edge)
-                            maximize (elt edge index))))
-          (map 'vector (lambda (edge)
-                         (let ((edge (copy-list edge)))
-                           (when (back-p edge)
-                             (setf (elt edge index) lane
-                                   (elt edge (+ index 2)) lane))
-                           edge))
-               edges))))))
+    (let* ((edges (apply #'call-original graph arguments))
+           (index (if (eq (clim3-graphics::orientation graph) :horizontal) 2 3))
+           (lane (loop for edge across edges
+                       when (clim3-graphics::edge-back-p edge)
+                         maximize (elt (clim3-graphics::edge-points edge) index))))
+      (map 'vector
+           (lambda (edge)
+             (if (clim3-graphics::edge-back-p edge)
+                 (edge-with-points edge (lambda (points)
+                                          (let ((points (copy-list points)))
+                                            (setf (elt points index) lane
+                                                  (elt points (+ index 2)) lane)
+                                            points)))
+                 edge))
+           edges))))
 
 (define-planted-defect graphs.an-arrowhead-is-missing
     (:suite :clim3.properties.graphs :function clim3-graphics::arrowheads-path)
@@ -953,19 +980,20 @@
     (:suite :clim3.properties.graphs :function clim3-graphics::compute-edges)
   (lambda (graph &rest arguments)
     (map 'vector (lambda (edge)
-                   (if (> (length edge) 4)
-                       (append (subseq edge 0 2) (nthcdr 4 edge))
-                       edge))
+                   (edge-with-points edge (lambda (points)
+                                            (if (> (length points) 4)
+                                                (append (subseq points 0 2) (nthcdr 4 points))
+                                                points))))
          (apply #'call-original graph arguments))))
 
 (define-planted-defect graphs.a-large-node-has-no-space-of-its-own
     (:suite :clim3.properties.graphs :function clim3-graphics::cross-positions)
-  (lambda (structure node-count roots sizes spacing)
+  (lambda (structure node-count roots sizes least-bands spacing)
     (call-original structure node-count roots
                    (loop for (nil dependents) in structure
                          for size in sizes
                          collect (if dependents (min size 1) size))
-                   spacing)))
+                   least-bands spacing)))
 
 (define-planted-defect graphs.edges-that-end-below-are-not-painted
     (:suite :clim3.properties.graphs :function clim3-graphics::edges-to-paint)
