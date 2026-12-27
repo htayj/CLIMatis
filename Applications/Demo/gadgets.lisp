@@ -161,7 +161,8 @@
 (defun planets-zone (demo)
   (clim3:vbox*
    (toolbar (add-gadget demo (command-button "Describe a planet"
-					     'describe-planet)))
+					     'describe-planet))
+	    (request-line demo))
    (clim3:vbrick 6)
    (panel
     (clim3-gadgets:scroller

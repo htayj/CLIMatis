@@ -158,3 +158,13 @@
 		  ,(check-report "The other gadgets are enabled.")
 		  ,(click-text "Mono")
 		  ,(check-report "Sound: MONO")))))
+
+(test gadgets.question
+  (run-script 'clim3-demo-gadgets:gadgets
+	      `(,(click-event 'clim3-demo-gadgets::describe-planet)
+		,(check-question-is-near
+		  'clim3-demo-gadgets::describe-planet
+		  "Describe Planet: choose a planet.  Escape gives up.")
+		(:snapshot "question")
+		(:key #\Esc)
+		,(check-header "Describe Planet was given up."))))

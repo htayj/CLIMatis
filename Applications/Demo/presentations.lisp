@@ -223,7 +223,7 @@
     (toolbar (command-button "Describe" 'describe-anything)
 	     (command-button "Set salary" 'set-salary)
 	     (command-button "Transfer" 'transfer)
-	     (label "Escape gives up."))
+	     (request-line demo))
     (clim3:vbrick 12)
     (clim3:sponge
      (clim3:hbox*

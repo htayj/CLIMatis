@@ -179,6 +179,7 @@
   (show-documents demo)
   (clim3:vbox*
    (clim3-gadgets:menu-bar (clim3:command-table demo))
+   (clim3:vbrick 28 (clim3:hbox* (clim3:hbrick 16) (request-line demo)))
    (clim3:sponge
     (clim3:border 10 (clim3:hsponge
 		      (clim3-gadgets:scroller (documents-wrap demo)

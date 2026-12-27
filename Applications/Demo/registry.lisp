@@ -9,7 +9,10 @@
 ;;; demo is started.
 
 (defclass demo (clim3:view)
-  ((%command-table :initarg :command-table :reader clim3:command-table)))
+  ((%command-table :initarg :command-table :reader clim3:command-table)
+   ;; See the function REQUEST-LINE.
+   (%request-wrap :initform (clim3:wrap) :reader request-wrap)
+   (%request-text :initform nil :accessor request-text)))
 
 ;;; Return a string to be shown on the button that starts the demo and
 ;;; in the header while the demo is running.  This function and GROUP

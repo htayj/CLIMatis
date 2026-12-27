@@ -246,7 +246,7 @@
    (clim3:vbox*
     (toolbar (command-button "Undo" 'undo)
 	     (command-button "New game" 'new-game)
-	     (label "Another peg can be chosen instead, and Escape deselects it."))
+	     (request-line demo))
     (clim3:vbrick 12)
     (make-instance 'square
       :children (panel (clim3:border 10 (board-wrap demo)) *board-color*)))))

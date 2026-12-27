@@ -121,3 +121,19 @@
      ,(click-text "About")
      (:snapshot "about")
      (:key #\Return))))
+
+(test menus.question
+  (loop for (width height) in '((900 640) (5120 1440))
+	do (run-script
+	    'clim3-demo-menus:menus
+	    `((:key #\d)
+	      (:snapshot ,(format nil "question-~d" width))
+	      ,(check (lambda (demo)
+			(declare (ignore demo))
+			(let ((text (first (find-texts "Escape gives up."))))
+			  (is (not (null text)))
+			  (unless (null text)
+			    (is (< (nth-value 1 (zone-origin text)) 120))))))
+	      (:key #\Esc)
+	      ,(check-header "Delete Document was given up."))
+	    :width width :height height)))

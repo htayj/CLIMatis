@@ -11,6 +11,12 @@
    (%header :initform (clim3:wrap) :reader header)
    (%message :initform (clim3:wrap) :accessor message)
    (%content :initform (clim3:wrap) :reader content)
+   ;; The name of the command that was chosen last, or NIL.
+   (%chosen-command :initform nil :accessor chosen-command)
+   ;; The name of the command that waits for an argument, or NIL.
+   (%waiting-command :initform nil :accessor waiting-command)
+   ;; What to say about a command that was given up, or NIL.
+   (%given-up-text :initform nil :accessor given-up-text)
    ;; True if there is a window.
    (%window-p :initform nil :accessor window-p))
   (:default-initargs :current-view (make-instance 'launcher)))
@@ -32,11 +38,15 @@
 ;;; Show STRING in the header until another view becomes current.
 (defun show-message (string &optional (color *ink*))
   (setf (clim3:children (message clim3:*application*))
-	(clim3:left (label (first-line string) *label-style* color))))
+	(clim3:left (label (format nil "~a~@[  ~a~]"
+				   (first-line string)
+				   (given-up-text clim3:*application*))
+			   *label-style* color))))
 
 (defun show-view (view title message button zone)
   (let ((application clim3:*application*))
     (stop-activity (clim3:current-view application))
+    (setf (given-up-text application) nil)
     (setf (message application) (clim3:hscroll))
     (setf (clim3:children (header application))
 	  (clim3:vbrick
@@ -57,6 +67,62 @@
     (show-message message)
     (when (window-p application)
       (start-activity view))))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Commands that wait for an argument.
+;;;
+;;; The demo says what is asked for.  When the user presses the escape
+;;; key, or chooses another command meanwhile, the header says that the
+;;; command was given up.
+
+(defun show-request (demo prompt)
+  (let ((text (if (null prompt)
+		  ""
+		  (format nil "~a.  Escape gives up." prompt))))
+    (unless (equal text (request-text demo))
+      (setf (request-text demo) text)
+      (setf (clim3:children (request-wrap demo))
+	    (clim3:left (label text *label-style* *accent*))))))
+
+;;; Return a zone that says what DEMO asks for.  It belongs beside what
+;;; the user chooses the command with.
+(defun request-line (demo)
+  (show-request demo nil)
+  (request-wrap demo))
+
+(defmethod clim3-presentation::note-input-context :after
+    ((context clim3:input-context))
+  (let ((demo (current-demo)))
+    (unless (null demo)
+      (show-request demo (clim3:input-context-prompt context))
+      (unless (typep (clim3:input-context-type context) 'clim3:command-type)
+	(setf (waiting-command clim3:*application*)
+	      (chosen-command clim3:*application*))))))
+
+(defun report-given-up (application command-name)
+  (let ((text (format nil "~a was given up."
+		      (clim3:command-label command-name))))
+    (setf (given-up-text application) nil)
+    (show-message text)
+    (setf (given-up-text application) text)))
+
+;;; If a command is still waiting when an action is returned, then that
+;;; action takes its place.
+(defmethod clim3:acquire-action :around ((view demo))
+  (let* ((application clim3:*application*)
+	 (action (call-next-method))
+	 (name (if (consp action) (first action) action))
+	 (waiting (shiftf (waiting-command application) nil)))
+    (setf (given-up-text application) nil)
+    (unless (or (null waiting) (eq waiting name))
+      (report-given-up application waiting))
+    (setf (chosen-command application) name)
+    action))
+
+(defmethod clim3:redisplay-application :after
+    ((application demo-application))
+  (setf (waiting-command application) nil))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -93,6 +159,7 @@
 
 (defmethod clim3:handle-command-error
     ((application demo-application) condition)
+  (setf (waiting-command application) nil)
   (when *catch-errors*
     (let ((acquiring-p (not (null clim3-ext:*command-table*))))
       (when (and acquiring-p (not (null (current-demo))))
@@ -138,9 +205,13 @@
       (stop-activity (clim3:current-view application)))))
 
 ;;; A thread of a demo needs a window, and there is one when the first
-;;; command is about to be read.
+;;; command is about to be read.  A command that is waiting then has been
+;;; aborted.
 (defmethod clim3:command-loop-iteration :before
     ((application demo-application) view)
   (unless (window-p application)
     (setf (window-p application) t)
-    (start-activity view)))
+    (start-activity view))
+  (let ((waiting (shiftf (waiting-command application) nil)))
+    (unless (null waiting)
+      (report-given-up application waiting))))

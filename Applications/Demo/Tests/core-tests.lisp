@@ -226,3 +226,34 @@
 
 (test errors-reach-the-tests
   (signals error (run-script 'probe '((:key #\f)))))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; A command that is given up.
+
+(defun check-header (string)
+  (check (lambda (demo)
+	   (declare (ignore demo))
+	   (is (equal string
+		      (clim3-text:chars
+		       (first (zones-inside
+			       (clim3-demo::message clim3:*application*)
+			       'clim3-text:text))))))))
+
+(test given-up-by-escape
+  (run-script 'probe
+	      `((:key #\a)
+		,(check-header "A demo for testing.")
+		(:key #\Esc)
+		,(check-header "Acquire was given up.")
+		(:key #\a)
+		(:click 50 300)
+		(:key #\Esc)
+		(:call ,(lambda (demo) (is (equal '(42) (acquired demo))) nil)))))
+
+(test finished-command-is-not-given-up
+  (run-script 'probe
+	      `((:key #\a)
+		(:click 50 300)
+		(:key #\Esc)
+		,(check-header "A demo for testing."))))
