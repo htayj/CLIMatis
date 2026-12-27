@@ -40,6 +40,13 @@
    (%outline-thickness
     :initarg :outline-thickness
     :accessor outline-thickness)
+   ;; The band along the edges of the gadget that has the focus.
+   (%focus-color
+    :initarg :focus-color
+    :accessor focus-color)
+   (%focus-thickness
+    :initarg :focus-thickness
+    :accessor focus-thickness)
    (%vscrollbar-class
     :initarg :vscrollbar-class
     :accessor vscrollbar-class)

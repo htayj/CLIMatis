@@ -290,18 +290,20 @@
 
 ;;; While a layer gets all input of the port, a zone that is to get any must
 ;;; be in that layer.
-(defun edge-layer (window)
-  (let ((layer (first (clim3-ext:layers (clim3-ext:parent window)))))
-    (cond ((and (not (null layer)) (eq (clim3-ext:parent layer) window))
-	   layer)
-	  ((find-overlay window))
-	  (t
-	   (clim3-ext:add-overlay window (make-instance 'overlay))))))
+(defun edge-layer (window layer)
+  (cond ((and (not (null layer)) (eq (clim3-ext:parent layer) window))
+	 layer)
+	((find-overlay window))
+	(t
+	 (clim3-ext:add-overlay window (make-instance 'overlay)))))
 
 ;;; Show ZONE at the edge SIDE of WINDOW, which is :TOP or :BOTTOM, and return
-;;; the transient zone, which is an instance of CLASS.
-(defun show-edge-zone (window zone side class)
-  (show-transient-zone (edge-layer window) zone :side side :class class))
+;;; the transient zone, which is an instance of CLASS.  LAYER is the layer
+;;; that gets all input while ZONE is to get any, or NIL.
+(defun show-edge-zone
+    (window zone side class
+     &optional (layer (first (clim3-ext:layers (clim3-ext:parent window)))))
+  (show-transient-zone (edge-layer window layer) zone :side side :class class))
 
 ;;; Do nothing if TRANSIENT is not there any more.
 (defun hide-edge-zone (transient)

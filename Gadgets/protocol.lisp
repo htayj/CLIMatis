@@ -214,17 +214,18 @@
   (focused-p gadget))
 
 (defmethod clim3-ext:appearance ((zone focus-mark))
-  (list (marked-p (gadget zone)) (outline-color *theme*)))
+  (list (marked-p (gadget zone)) (focus-thickness *theme*) (focus-color *theme*)))
 
 (defmethod clim3-ext:looks-the-same-anywhere-p ((zone focus-mark))
-  :clipped)
+  (if (thin-band-p (focus-thickness *theme*)) t :clipped))
 
 (defmethod clim3-paint:even-part ((zone focus-mark))
-  (part-inside-band (if (marked-p (gadget zone)) 1 0) (outline-color *theme*) zone))
+  (part-inside-band (if (marked-p (gadget zone)) (focus-thickness *theme*) 0)
+		    (focus-color *theme*) zone))
 
 (defmethod clim3-ext:paint ((zone focus-mark))
   (when (marked-p (gadget zone))
-    (paint-band 1 (outline-color *theme*)
+    (paint-band (focus-thickness *theme*) (focus-color *theme*)
 		(clim3:width zone) (clim3:height zone))))
 
 ;;; Return true if a band can be thinner than a pixel although nothing has been

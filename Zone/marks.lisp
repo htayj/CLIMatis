@@ -297,12 +297,12 @@
 ;;; A zone that had marks before it had a class without them can still be
 ;;; displayed with the revision that it had then, so it must not count from the
 ;;; same number again.
-(defvar *first-revision* 0)
+(defvar *first-revision* (make-counter))
 
 (defmethod update-instance-for-different-class :after
     (previous (current clim3-ext:update-mixin) &key)
   (unless (typep previous 'clim3-ext:update-mixin)
-    (setf (revision current) (incf *first-revision* (ash 1 32)))
+    (setf (revision current) (ash (1+ (count-up *first-revision*)) 32))
     (list-changed-children current))
   (clim3-ext:note-changed current)
   (mark-parent current +new-zone+))

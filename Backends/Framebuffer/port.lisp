@@ -102,7 +102,10 @@
    ;; to be told that it is over.
    (%capture :initform nil :accessor capture)
    ;; True if the most recent key press ended a capture.
-   (%aborting-p :initform nil :accessor aborting-p)))
+   (%aborting-p :initform nil :accessor aborting-p)
+   ;; The keystroke of the most recent key press if it was from a key that is
+   ;; held down, and its text has not come yet.  Otherwise NIL.
+   (%held-keystroke :initform nil :accessor held-keystroke)))
 
 ;;; Return a new zone entry for PORT and ZONE, without creating any
 ;;; window.
@@ -716,9 +719,11 @@
 	    (height (max 0 height)))
 	(impose-window-size entry width height)
 	(setf (damage-size entry) 0)
-	(unless (= (disturbance entry) (counter-value *disturbances*))
-	  (give-up-hierarchy entry)
-	  (setf (disturbance entry) (counter-value *disturbances*)))
+	;; Another port can count one more at any time.
+	(let ((disturbance (counter-value *disturbances*)))
+	  (unless (= (disturbance entry) disturbance)
+	    (give-up-hierarchy entry)
+	    (setf (disturbance entry) disturbance)))
 	(refresh-look entry)
 	;; If anything transfers control before the end, then some marks can
 	;; be gone, and we must start over next time.

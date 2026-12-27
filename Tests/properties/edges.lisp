@@ -114,11 +114,7 @@
 ;;; The marks of a window
 
 (defun show-typein (window zone)
-  (let ((typein (clim3-gadgets:show-edge-zone
-                 window zone :bottom 'clim3-application::typein)))
-    (setf (clim3-application::on-close typein)
-          (lambda () (clim3-gadgets:hide-edge-zone typein)))
-    typein))
+  (clim3-gadgets:show-edge-zone window zone :bottom 'clim3-application::typein))
 
 (defparameter *edge-contents*
   (list (list :pane (lambda (window)
