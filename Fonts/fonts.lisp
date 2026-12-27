@@ -344,6 +344,8 @@
   (/ (* size clim3-truetype:*screen-resolution*)
      clim3-truetype:+points-per-inch+))
 
+(defconstant +page-size+ 1024)
+
 ;;; What a font remembers.  It is made for a text style, which decides where
 ;;; characters that the font does not have are looked for.
 (defstruct (known-characters (:copier nil) (:conc-name known-))
@@ -356,7 +358,10 @@
   ;; entry is not known yet.  Several threads can use a font.
   (common (make-array #x300 :initial-element 0)
    :type (simple-vector #x300))
-  (others (make-hash-table :test #'eq :synchronized t))
+  ;; The same for the other ones, in pages, or 0 for a page without entries.
+  ;; There is no lock, because this is read for each character of a text.
+  (pages (make-array (ceiling char-code-limit +page-size+) :initial-element 0)
+   :type simple-vector)
   ;; Maps a character with the combining characters after it to a list of
   ;; glyphs.
   (clusters (make-hash-table :test #'equal :synchronized t))
@@ -485,20 +490,31 @@
   (let ((glyph (make-glyph font char)))
     (glyph-entry glyph (advance font glyph char))))
 
+;;; When two threads make the same page, both get the first one.
+(defun ensure-page (pages index)
+  (declare (type simple-vector pages) (type fixnum index))
+  (let ((page (svref pages index)))
+    (if (eql page 0)
+	(let* ((new-page (make-array +page-size+ :initial-element 0))
+	       (old-page (sb-ext:compare-and-swap (svref pages index) 0 new-page)))
+	  (if (eql old-page 0) new-page old-page))
+	page)))
+
 (defun find-entry (font char)
   (let ((known (known-characters font))
 	(code (char-code char)))
     (declare (type known-characters known))
     (the glyph-entry
-	 (if (< code #x300)
-	     (let ((entry (svref (known-common known) code)))
-	       (if (eql entry 0)
-		   (setf (svref (known-common known) code)
-			 (character-entry font char))
-		   entry))
-	     (or (gethash char (known-others known))
-		 (setf (gethash char (known-others known))
-		       (character-entry font char)))))))
+	 (multiple-value-bind (entries index)
+	     (if (< code #x300)
+		 (values (known-common known) code)
+		 (multiple-value-bind (page index) (floor code +page-size+)
+		   (values (ensure-page (known-pages known) page) index)))
+	   (declare (type simple-vector entries) (type fixnum index))
+	   (let ((entry (svref entries index)))
+	     (if (eql entry 0)
+		 (setf (svref entries index) (character-entry font char))
+		 entry))))))
 
 (defun find-glyph (font char)
   (entry-glyph (find-entry font char)))
