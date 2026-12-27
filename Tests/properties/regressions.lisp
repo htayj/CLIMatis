@@ -709,6 +709,9 @@
 (define-regression select-text.soft-line-end-keeps-its-side.spaces
   select-text.soft-line-end-keeps-its-side :center 32)
 
+(define-regression select-text.motion-reads-each-unit-once.over-a-line
+  select-text.motion-reads-each-unit-once (:split :nested :blank :deep :letters) t)
+
 (define-regression select-text.slices-in-reading-order.closed-inside
   select-text.slices-in-reading-order (:closed :split :deep :word) nil)
 

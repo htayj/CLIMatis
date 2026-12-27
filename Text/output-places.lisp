@@ -93,7 +93,7 @@
 
 ;;; FUNCTION gets a string, two indices into it, and a function mapping
 ;;; an index to a place.  An atomic label occupies just one place interval.
-(defun map-output-slice (function output start end)
+(defun map-output-slice (function output start end &key (labels-p t))
   (when (and start end)
     (when (output-place< end start) (rotatef start end))
     (labels
@@ -138,7 +138,9 @@
 					      (lambda (inner)
 						(funcall wrap (output-place row index
 								    :inner inner))))))
-				    (let ((text (clim3-ext:zone-copy-text item)))
+				    (let ((text (if labels-p
+						    (clim3-ext:zone-copy-text item)
+						    (string (code-char #xfffc)))))
 				      (funcall function text 0 (length text)
 					       (lambda (i)
 						 (funcall wrap (output-place row

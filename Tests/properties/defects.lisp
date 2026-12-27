@@ -728,6 +728,10 @@
                      (lambda ()
                        (clim3-text::call-with-line-format stream format thunk))))))
 
+(define-planted-defect select-text.cannot-move-to-another-row
+    (:suite :clim3.properties.select-text :function clim3-text::adjacent-output-row)
+  (constantly nil))
+
 (define-planted-defect select-text.walk-the-background
     (:suite :clim3.properties.select-text
      :method (clim3-text::output-content (clim3-presentation::presented-block)))

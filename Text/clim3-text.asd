@@ -27,4 +27,5 @@
    (:file "output-stream")
    (:file "output-places")
    (:file "output-hit")
+   (:file "output-motion")
    (:file "changes")))

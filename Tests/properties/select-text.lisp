@@ -88,6 +88,23 @@
           (holds (string= (clim3-text::output-string output a b)
                           text :start2 (min i j) :end2 (max i j))))))))
 
+(defproperty select-text.motion-reads-each-unit-once
+    ((operations (list (gen-member :letters :word :nested :icon :blank :closed :split :deep)
+                       :max-length 6))
+     (wrap-p (gen-boolean)))
+    (:suite :clim3.properties.select-text)
+  (let* ((output (clim3:transcript :wrap wrap-p))
+         (stream (clim3:make-text-output-stream output))
+         (text (selection-sample-text operations)))
+    (dolist (op operations) (write-selection-sample stream op))
+    (dolist (direction '(1 -1))
+      (loop with place = (if (plusp direction) (clim3-text::output-start output)
+                            (clim3-text::output-end output))
+            for char across (if (plusp direction) text (reverse text))
+            for next = (clim3-text::move-output-place output place direction)
+            do (holds (string= (string char) (clim3-text::output-string output place next)))
+               (setf place next)))))
+
 (defproperty select-text.places-stay-with-their-row
     ((count (gen-integer-in 2 20)) (wrap-p (gen-boolean)))
     (:suite :clim3.properties.select-text)
