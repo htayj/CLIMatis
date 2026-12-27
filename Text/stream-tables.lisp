@@ -15,9 +15,8 @@
    (%header :initform nil :accessor report-header)))
 
 (defun collect-report (stream kind thunk finish)
-  (let ((collector (make-instance 'report-collector :kind kind
-						   :style (style stream)
-						   :color (color stream))))
+  (let ((collector (make-instance 'report-collector
+		     :kind kind :style (style stream) :color (color stream))))
     (call-with-sink
      stream collector
      (lambda ()
@@ -34,8 +33,8 @@
     sink))
 
 (defun collect-cell (stream kind thunk wrap)
-  (let* ((collector (report-collector-for stream kind))
-	 (cell (clim3-ext:call-with-output-to-zone stream thunk :wrap wrap)))
+  (let ((collector (report-collector-for stream kind))
+	(cell (clim3-ext:call-with-output-to-zone stream thunk :wrap wrap)))
     (push cell (report-parts collector))
     cell))
 
