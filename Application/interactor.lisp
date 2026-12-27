@@ -622,7 +622,7 @@
 	  ((or (kept-p session)
 	       argument-p
 	       (and (not (null outer)) (eq focused (field outer))))
-	   (clim3:focus (field session))))))
+	   (focus-field session)))))
 
 (defun enter-pane (session pane)
   (let* ((inside (sessions-inside session))
@@ -637,6 +637,7 @@
 	  (and innermost-p (shiftf (keeps-focus-p pane) nil)))
     (let ((focused (focused-zone-of pane)))
       (show-innermost-session pane)
+      (arrange-typeins)
       (take-focus session (first outer) focused))))
 
 (defun leave-pane (session)
@@ -657,10 +658,41 @@
   (typein question))
 
 (defmethod shown-typein ((session session))
-  (loop for zone = (pane session) then (clim3-ext:parent zone)
-	while (clim3:zone-p zone)
-	do (when (typep zone 'typein)
-	     (return zone))))
+  (typein-around (pane session)))
+
+(defun typein-around (zone)
+  (loop for ancestor = zone then (clim3-ext:parent ancestor)
+	while (clim3:zone-p ancestor)
+	do (when (typep ancestor 'typein)
+	     (return ancestor))))
+
+;;; Return the typein that covers ZONE, or NIL.
+(defun covering-typein (zone)
+  (let* ((typein (typein-around zone))
+	 (layer (if (null typein) nil (clim3-ext:parent typein)))
+	 (top (if (null layer)
+		  nil
+		  (find-if (lambda (child) (typep child 'typein))
+			   (clim3:children layer)))))
+    (if (eq top typein) nil top)))
+
+;;; The user would not see what is typed into a field that is covered.
+(defmethod clim3:accepts-focus-p ((field interactor-field))
+  (and (call-next-method) (null (covering-typein field))))
+
+;;; Give the focus to the field of SESSION, or if a prompt covers it, as soon
+;;; as that is gone.
+(defun focus-field (session)
+  (let* ((field (field session))
+	 (typein (covering-typein field))
+	 (question (if (null typein)
+		       nil
+		       (find typein *questions* :key #'shown-typein))))
+    (cond ((null question)
+	   (clim3:focus field))
+	  (t
+	   (setf (focused-before question) field)
+	   (setf (clim3:focused-zone (clim3-ext:root-zone field)) nil)))))
 
 ;;; Put TYPEINS, which are in LAYER, on top of each other in that order.
 (defun order-typeins (layer typeins)

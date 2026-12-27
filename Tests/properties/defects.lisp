@@ -2992,7 +2992,17 @@
              (clim3-presentation::tag (clim3-application::request session))))))
 
 (define-planted-defect typein.the-text-of-a-held-key-hides-the-output
-    (:suite :clim3.properties.typein :function clim3-framebuffer::repeated-text-p)
+    (:suite :clim3.properties.typein :function clim3-framebuffer::text-of-keystroke-p)
+  (constantly nil))
+
+(define-planted-defect typein.any-text-is-from-the-held-key
+    (:suite :clim3.properties.typein :function clim3-framebuffer::text-of-keystroke-p)
+  (lambda (text keystroke)
+    (declare (ignore text))
+    (not (null keystroke))))
+
+(define-planted-defect typein.a-covered-field-accepts-the-focus
+    (:suite :clim3.properties.typein :function clim3-application::covering-typein)
   (constantly nil))
 
 (define-planted-defect typein.the-latest-strip-is-on-top

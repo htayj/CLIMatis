@@ -585,7 +585,8 @@ or a keyword that says how it was left."
 
 ;;; A prompt covers the field of an outer question, and that gets the focus back.
 (defproperty typein.a-covered-field-gets-no-keys
-    ((text (gen-member "" "1" "x")) (closed-p (gen-boolean)))
+    ((text (gen-member "" "1" "x")) (closed-p (gen-boolean))
+     (keys (list (gen-member '(#\Tab) '(#\Tab :shift)) :max-length 4)))
     (:suite :clim3.properties.typein)
   (with-edges (:window-count 2 :height 400)
     (destructuring-bind (first second) *edge-windows*
@@ -600,17 +601,43 @@ or a keyword that says how it was left."
                                      (clim3:accept 'pointed-person :prompt "Point!")))
                           (settle)
                           (holds (string= text (clim3-gadgets:value (typein-field))))
-                          (holds (eq (typein-field) (clim3:focused-zone first)))
+                          (when (null keys)
+                            (holds (eq (typein-field) (clim3:focused-zone first))))
+                          (clim3:focus (typein-field))
                           (setf (clim3-gadgets:value (typein-field)) "5")
                           (press-key #\Return))
                         (lambda ()
                           (when closed-p (close-edge-window second))
                           (settle)
+                          (dolist (key keys)
+                            (type-keystroke (edge-entry first) key)
+                            (holds (not (eq (typein-field) (clim3:focused-zone first)))))
                           (clim3-framebuffer:handle-text-input (edge-entry first) "2")
                           (press-key #\Return))
                         (supply (first *typed-persons*)))
                   (lambda () (clim3:accept 'integer))))))
         (holds (eql 5 (first result)))))))
+
+;;; The key press gave no text, so what comes later is from somewhere else.
+(defproperty typein.a-text-after-a-held-key-is-not-lost
+    ((meanwhile (gen-member :release :focus :composition :other-text)) (char (gen-member #\x #\y)))
+    (:suite :clim3.properties.typein)
+  (with-edges (:height 400)
+    (let ((entry (edge-entry)))
+      (clim3:focus (content-field))
+      (show-lines 2)
+      (settle)
+      (clim3-framebuffer:handle-key-press entry (char-code #\x) 0
+                                          :repeat-p t :text-follows-p t)
+      (ecase meanwhile
+        (:release (clim3-framebuffer::handle-key-release entry (char-code #\x) 0))
+        (:focus (clim3-framebuffer:handle-focus-out entry)
+         (clim3-framebuffer:handle-focus-in entry))
+        (:composition (clim3-framebuffer:handle-composition entry "k" nil)
+         (clim3-framebuffer:handle-composition entry "" nil))
+        (:other-text (setf char #\k)))
+      (clim3-framebuffer:handle-text-input entry (string char))
+      (holds (string= (string char) (clim3-gadgets:value (content-field)))))))
 
 ;;; The field in another pane can be seen, so the user can answer the outer question there,
 ;;; unless that question can not be answered meanwhile.

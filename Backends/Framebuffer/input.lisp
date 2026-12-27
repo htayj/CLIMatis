@@ -766,7 +766,8 @@
 				key-code modifiers :repeat-p repeat-p))
 	 (text-p (and text-follows-p
 		      (text-keystroke-p (clim3:event-keystroke event)))))
-    (setf (repeated-text-p entry) (and repeat-p text-p))
+    (setf (held-keystroke entry)
+	  (if (and repeat-p text-p) (clim3:event-keystroke event) nil))
     (unless (or text-p (offer-key-event entry event))
       (clim3:handle-key-press clim3:*key-handler* key-code modifiers))))
 
@@ -777,14 +778,22 @@
       (or (preview entry event)
 	  (offer-event entry (focus-path entry) event))))
 
+;;; Return true if TEXT can be what a key press with KEYSTROKE gives, and not
+;;; something from an input method.  Together with the shift key, a key can
+;;; give any character.  KEYSTROKE can be NIL.
+(defun text-of-keystroke-p (text keystroke)
+  (and (not (null keystroke))
+       (= (length text) 1)
+       (or (not (null (rest keystroke)))
+	   (char= (char text 0) (first keystroke)))))
+
 ;;; The backend can be a little late to notice that text is no longer
 ;;; wanted.  If no zone accepts TEXT, then its characters are what the keys
 ;;; would have been.  A backend that calls this function uses the code of a
-;;; character as its key code.  A text of several characters is not from a
-;;; key that is held down, but from an input method.
+;;; character as its key code.
 (defun handle-text-input (entry text)
-  (let ((repeat-p (and (shiftf (repeated-text-p entry) nil)
-		       (= (length text) 1))))
+  (let ((repeat-p (text-of-keystroke-p
+		   text (shiftf (held-keystroke entry) nil))))
     (unless (offer-text-event entry
 			      (make-instance 'clim3:text-input-event
 				:window (zone entry) :text text
@@ -795,11 +804,13 @@
 				   :repeat-p repeat-p))))))
 
 (defun handle-composition (entry text cursor)
+  (setf (held-keystroke entry) nil)
   (offer-text-event entry
 		    (make-instance 'clim3:composition-event
 		      :window (zone entry) :text text :cursor cursor)))
 
 (defun handle-key-release (entry key-code modifiers)
+  (setf (held-keystroke entry) nil)
   (unless (offer-key-event
 	   entry (make-key-event entry 'clim3:key-release-event
 				 key-code modifiers))
@@ -808,6 +819,7 @@
 ;;; Another window gets the releases of the buttons that are still down.
 (defun handle-focus-out (entry)
   (setf (keyboard-p entry) nil)
+  (setf (held-keystroke entry) nil)
   (setf (buttons entry) '())
   (end-capture entry)
   (offer-event entry (focus-path entry)

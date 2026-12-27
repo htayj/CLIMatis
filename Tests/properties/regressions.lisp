@@ -3904,10 +3904,19 @@
   typein.a-prompt-goes-to-another-window t nil)
 
 (define-regression typein.a-covered-field-gets-no-keys.same-window
-  typein.a-covered-field-gets-no-keys "1" nil)
+  typein.a-covered-field-gets-no-keys "1" nil ())
 
 (define-regression typein.a-covered-field-gets-no-keys.closed-window
-  typein.a-covered-field-gets-no-keys "1" t)
+  typein.a-covered-field-gets-no-keys "1" t ())
+
+(define-regression typein.a-covered-field-gets-no-keys.tab
+  typein.a-covered-field-gets-no-keys "1" nil ((#\Tab) (#\Tab)))
+
+(define-regression typein.a-text-after-a-held-key-is-not-lost.release
+  typein.a-text-after-a-held-key-is-not-lost :release #\x)
+
+(define-regression typein.a-text-after-a-held-key-is-not-lost.other-text
+  typein.a-text-after-a-held-key-is-not-lost :other-text #\x)
 
 (define-regression typein.an-outer-question-is-answered-in-its-pane.hidden
   typein.an-outer-question-is-answered-in-its-pane "1" t nil)
