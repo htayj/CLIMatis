@@ -180,6 +180,10 @@
     (let ((parts (call-original whole index backward-p)))
       (when parts (list (first parts))))))
 
+(define-planted-defect limits.case-is-changed-one-character-at-a-time
+    (:suite :clim3.properties.limits :function clim3-edit::change-unmarked-words)
+  #'clim3-edit::change-marked-words)
+
 (define-planted-defect limits.a-path-is-searched-for-each-time
     (:suite :clim3.properties.limits :function clim3-framebuffer::found-path)
   (lambda (finder)

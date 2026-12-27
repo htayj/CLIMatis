@@ -97,6 +97,26 @@
       (holds (= (if backward-p 0 (length text)) (point-index buffer)))
       (holds (<= searches 1) "~D searches for ~D siblings" searches count))))
 
+(defproperty limits.changing-case-replaces-a-region-once
+    ((count (gen-integer-in 2 128)) (lines-p (gen-boolean)))
+    (:suite :clim3.properties.limits)
+  (let* ((text (if lines-p
+                   (format nil "~{~A~^~%~}" (make-list count :initial-element "a"))
+                   (make-string count :initial-element #\a)))
+         (buffer (clim3-edit:make-buffer text)))
+    (put-point buffer 0)
+    (let ((changes (call-counting-calls
+                    'clim3-edit::note-modification
+                    (lambda () (clim3-edit:upcase-word buffer (if lines-p count 1))))))
+      (holds (<= changes 2) "~D modifications for one case command" changes))
+    (holds (string= (string-upcase text) (clim3-edit:buffer-string buffer)))
+    (holds (= (length text) (point-index buffer)))
+    (clim3-edit:undo buffer)
+    (holds (string= text (clim3-edit:buffer-string buffer)))
+    (holds (zerop (point-index buffer)))
+    (clim3-edit:redo buffer)
+    (holds (string= (string-upcase text) (clim3-edit:buffer-string buffer)))))
+
 (defun work-of-an-update (entry)
   (clim3-port:call-counting-work
    (lambda () (clim3-framebuffer:update-entry entry))

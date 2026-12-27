@@ -2123,6 +2123,12 @@
 (define-regression limits.one-search-finds-a-whole-run-of-expressions.backwards
   limits.one-search-finds-a-whole-run-of-expressions 100 t)
 
+(define-regression limits.changing-case-replaces-a-region-once.long-word
+  limits.changing-case-replaces-a-region-once 100 nil)
+
+(define-regression limits.changing-case-replaces-a-region-once.many-lines
+  limits.changing-case-replaces-a-region-once 100 t)
+
 (define-regression limits.a-caret-paints-its-line.middle
   limits.a-caret-paints-its-line 20 10 1)
 
