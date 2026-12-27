@@ -103,6 +103,7 @@ processor.
 | `cover`    | what a solid color hides is not painted, and the pixels equal those of painting everything |
 | `runs`     | what a font remembers about a string equals its glyphs one after the other, a part of a text is painted like the whole, and opacities are applied like the formula says |
 | `measuring` | texts, words, and characters are as wide, and glyphs have the edges, that the plain way gives, also with kerning; methods of other ports are called; font files are found by name and stay open only for their own font |
+| `threads`  | fonts, types and colors that several threads ask for at the same time, beginning with empty tables, against a single thread |
 | `limits`   | how much work a change may cause, whatever else is in the window        |
 | `marks`    | a window for which only the marked zones are looked at shows what a complete update shows |
 | `sdl`      | real windows: the pixels SDL draws, resizing, input order, no leaks    |

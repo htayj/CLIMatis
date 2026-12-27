@@ -3662,6 +3662,21 @@
   measuring.foreign-edges-equal-the-points
   (0 0) ((900 0 900 900 0 700)) (nil) 40)
 
+(define-regression threads.fonts-are-the-same-for-all.many-letters
+  threads.fonts-are-the-same-for-all
+  ((0 1 #.(coerce (loop for code from #xa1 to #x24f collect (code-char code)) 'string))
+   (0 2 "abc") (3 1 "abc"))
+  4)
+
+(define-regression threads.types-are-the-same-for-all.each
+  threads.types-are-the-same-for-all (0 1 2 3 4 5 6 7 8) 4)
+
+(define-regression threads.names-of-colors-are-kept.many
+  threads.names-of-colors-are-kept 300 4)
+
+(define-regression threads.new-font-tables-can-be-shared.forgotten
+  threads.new-font-tables-can-be-shared clim3-fonts::forget-fonts)
+
 (define-regression measuring.the-open-file-is-that-of-the-font.two-boxes
   measuring.the-open-file-is-that-of-the-font
   ((65 500 0 (:box 0 0 60 600))) ((65 700 0 (:box 60 0 600 600))) (:truetype :truetype))

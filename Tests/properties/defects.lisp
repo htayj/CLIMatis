@@ -3938,6 +3938,27 @@
   (lambda (function pathname)
     (call-original function (or clim3-outline::*open-pathname* pathname))))
 
+(define-planted-defect threads.a-file-is-read-by-several-threads
+    (:suite :clim3.properties.threads :function clim3-truetype::call-with-reading-lock)
+  #'funcall)
+
+(define-planted-defect threads.each-has-fonts-of-its-own
+    (:suite :clim3.properties.threads :function clim3-fonts::remember)
+  (lambda (key value table)
+    (sleep 1/1000)
+    (setf (gethash key table) value)))
+
+(define-planted-defect threads.each-has-types-of-its-own
+    (:suite :clim3.properties.threads :function clim3-presentation::remember-type)
+  (lambda (class type)
+    (sleep 1/1000)
+    (setf (gethash class clim3-presentation::*parameterless-types*) type)))
+
+(define-planted-defect threads.new-tables-are-not-synchronized
+    (:suite :clim3.properties.threads :function clim3-fonts::make-font-tables)
+  (lambda ()
+    (values (make-hash-table :test #'eq) (make-hash-table :test #'equal))))
+
 (define-planted-defect measuring.files-are-found-by-the-end-of-their-names
     (:suite :clim3.properties.measuring :function clim3-fonts::find-font-file)
   (lambda (filename patient-p)
