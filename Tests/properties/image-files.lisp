@@ -393,6 +393,14 @@ have 8 bits, and with 7 bits for the end."
                                       append (big-endian-octets
                                               sample (if (> largest 255) 2 1))))))))
 
+(5am:def-test image-files.wide-bitmap (:suite :clim3.properties.image-files)
+  (let* ((bytes (concatenate '(simple-array (unsigned-byte 8) (*))
+                             (map 'list #'char-code (format nil "P4~%65536 1~%"))
+                             (make-array 8192 :initial-element 0)))
+         (pixels (clim3-image-files::read-pnm bytes)))
+    (5am:is (equal '(1 65536) (array-dimensions pixels)))
+    (5am:is (= #xffffffff (aref pixels 0 65535)))))
+
 (defproperty image-files.reads-pnm
     ((kind (gen-integer-in 1 6)) (width (gen-integer-in 1 20))
      (height (gen-integer-in 1 6)) (largest (gen-member 1 7 255 256 65535)))
