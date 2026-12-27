@@ -5269,3 +5269,20 @@
   (lambda (stream string parts secrets)
     (declare (ignore parts))
     (call-original stream string '() secrets)))
+
+(define-planted-defect typed-input.a-line-is-written-before-the-type-check
+    (:suite :clim3.properties.typed-input :function clim3-ext:call-with-input-context)
+  (lambda (thunk type &rest options &key prompt default &allow-other-keys)
+    (multiple-value-bind (object label gesture) (apply #'call-original thunk type options)
+      (unless (or (clim3:ptypep object type)
+                  (and (consp default) (eql object (first default))))
+        (clim3-ext:note-answer clim3:*application* type prompt object label gesture nil))
+      (values object label gesture))))
+
+(define-planted-defect typed-input.the-limit-drops-the-newest-line
+    (:suite :clim3.properties.typed-input :function clim3-text::delete-first-lines)
+  (lambda (transcript)
+    (let ((limit (clim3-text::limit transcript)))
+      (unless (null limit)
+        (loop while (> (clim3:zone-count transcript) limit)
+              do (clim3:delete-zone transcript (1- (clim3:zone-count transcript))))))))

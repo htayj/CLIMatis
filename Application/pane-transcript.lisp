@@ -7,6 +7,7 @@
 ;;; A pane can show what has been asked for, the answers, and the output of
 ;;; the commands, above the prompt.  What stands for an object in it is a
 ;;; presentation, so the user can click on an old answer to give it again.
+;;; The text can be marked and copied.
 
 ;;; The natural height of a line.
 (defparameter *transcript-line-height* 18)
@@ -35,7 +36,8 @@
 		     (clim3:make-text-output-stream transcript))
 	       (setf (transcript-scroller pane)
 		     (clim3-gadgets::make-scroller
-		      (clim3:following-vscroll transcript)))))
+		      (clim3:following-vscroll
+		       (clim3:selectable-output transcript))))))
 	   (unless (eq (clim3:children frame) (transcript-scroller pane))
 	     (setf (clim3:children frame) (transcript-scroller pane)))
 	   (setf (clim3:vsprawl frame)

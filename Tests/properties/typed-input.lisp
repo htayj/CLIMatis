@@ -1640,3 +1640,107 @@ paints in RECTANGLE, and the first one outside of it as (COLUMN ROW), or NIL."
          (5am:is (eq (clim3-application::transcript-stream (second order))
                      (clim3:interactor-stream clim3:*application*))))))
    '()))
+
+;;; The text of the transcript can be marked and copied, as it is shown.
+
+(defun transcript-surface ()
+  (clim3-ext:parent (clim3-application::transcript *typing-pane*)))
+
+(defun point-inside (zone)
+  "Move the pointer to a place near the upper left corner of ZONE."
+  (let ((hpos 2) (vpos 2))
+    (loop for ancestor = zone then (clim3-ext:parent ancestor)
+          while (clim3:zone-p (clim3-ext:parent ancestor))
+          do (incf hpos (clim3:hpos ancestor))
+             (incf vpos (clim3:vpos ancestor)))
+    (clim3-framebuffer:update-entry (typing-entry))
+    (clim3-framebuffer:handle-pointer-position (typing-entry) hpos vpos)
+    (clim3-framebuffer:update-entry (typing-entry))))
+
+(defproperty typed-input.the-transcript-is-copied-as-it-is-shown
+    ((answers (list (gen-integer-in 0 (1- (length *answers*))) :min-length 1 :max-length 5)))
+    (:suite :clim3.properties.typed-input)
+  (let ((*typing-pane-options* '(:transcript-lines 4))
+        (clim3-port::*selections* nil)
+        (chosen (loop for index in answers collect (elt *answers* index))))
+    (call-with-typing
+     (lambda ()
+       (loop for (type) in chosen
+             do (ask-for-answer type))
+       (let* ((surface (transcript-surface))
+              (transcript (clim3-application::transcript *typing-pane*)))
+         (setf (clim3-gadgets::output-anchor surface) (clim3-text::output-start transcript)
+               (clim3-gadgets::output-point surface) (clim3-text::output-end transcript))
+         (holds (clim3:copy-output-selection surface))
+         (holds (equal (format nil "~{~A~^~%~}"
+                               (loop for (type nil nil text) in chosen
+                                     collect (format nil "~A: ~A"
+                                                     (if (eq type 'clim3:command)
+                                                         "Command"
+                                                         "What")
+                                                     text)))
+                       (string-right-trim '(#\Newline)
+                                          (clim3:clipboard-text clim3:*port*))))))
+     (loop for (type way answer) in chosen
+           collect (let ((type type) (way way) (answer answer))
+                     (lambda () (give-answer type way answer))))
+     :command-table *answer-table*)))
+
+(5am:test (typed-input.a-click-answers-and-marking-leaves-the-focus
+           :suite :clim3.properties.typed-input)
+  (let ((*typing-pane-options* '(:transcript-lines 4))
+        (clim3-port::*selections* nil)
+        (finished-p nil))
+    (call-with-typing
+     (lambda ()
+       (set-test-entry-size (typing-entry) 500 300)
+       (5am:is (eql 12 (clim3:accept 'integer :prompt "What")))
+       (5am:is (eql 12 (clim3:accept 'integer :prompt "What")))
+       (5am:is (eql 5 (clim3:accept 'integer :prompt "What")))
+       (setf finished-p t))
+     (list (lambda () (give-answer 'integer :type "12"))
+           (lambda ()
+             (point-inside (first (zones-in 'clim3-ext:presented-line *typing-pane*)))
+             (clim3-framebuffer:handle-button-press (typing-entry) 1 0)
+             (5am:fail "The press has not answered."))
+           (lambda ()
+             (clim3-framebuffer:handle-button-release (typing-entry) 1 0)
+             (5am:is (null (clim3:output-selection-string (transcript-surface))))
+             (let ((field (typing-field)))
+               (clim3:focus field)
+               (point-inside (clim3-application::transcript *typing-pane*))
+               (clim3-framebuffer:handle-button-press (typing-entry) 1 0 :click-count 2)
+               (clim3-framebuffer:handle-button-release (typing-entry) 1 0)
+               (5am:is (eq field (clim3:focused-zone (clim3-ext:root-zone field))))
+               (type-keystroke (typing-entry) '(#\c :control))
+               (5am:is (equal "What" (clim3:clipboard-text clim3:*port*)))
+               (give-answer 'integer :type "5")))))
+    (5am:is-true finished-p)))
+
+(5am:test (typed-input.an-answer-in-front-of-the-pane-is-in-the-transcript
+           :suite :clim3.properties.typed-input)
+  (let ((*typing-pane-options* '(:transcript-lines 4))
+        (lines nil))
+    (call-with-typing
+     (lambda ()
+       (let ((transcript (clim3-application::transcript *typing-pane*)))
+         (clim3:with-modal-zone ((clim3:brick 10 10)
+                                 :window (clim3-ext:root-zone *typing-pane*))
+           (clim3:accept 'integer :prompt "Inside"))
+         (clim3:accept 'integer :prompt "Outside")
+         (setf lines (mapcar #'first (shown-answers transcript)))))
+     (list (lambda () (clim3:supply 1 'integer)) (lambda () (clim3:supply 2 'integer))))
+    (5am:is (equal '("Inside: 1" "Outside: 2") lines))))
+
+(defproperty typed-input.a-wrong-object-leaves-no-line
+    ((wrong-count (gen-integer-in 0 3)))
+    (:suite :clim3.properties.typed-input)
+  "An object that is thrown has not been checked."
+  (let ((*typing-pane-options* '(:transcript-lines 4)))
+    (call-with-typing
+     (lambda ()
+       (let ((transcript (clim3-application::transcript *typing-pane*)))
+         (holds (eql 7 (clim3:accept 'integer :prompt "What")))
+         (holds (equal '("What: 7") (mapcar #'first (shown-answers transcript))))))
+     (append (loop repeat wrong-count collect (lambda () (throw :accept "wrong")))
+             (list (lambda () (clim3:supply 7 'integer)))))))

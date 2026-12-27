@@ -5127,3 +5127,9 @@
 
 (define-regression typed-input.the-transcript-shows-every-answer.limit
   typed-input.the-transcript-shows-every-answer ((0 nil) (1 nil) (2 nil) (3 nil)) 3)
+
+(define-regression typed-input.the-transcript-is-copied-as-it-is-shown.secrets
+  typed-input.the-transcript-is-copied-as-it-is-shown (5 10 12))
+
+(define-regression typed-input.a-wrong-object-leaves-no-line.one
+  typed-input.a-wrong-object-leaves-no-line 1)
