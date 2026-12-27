@@ -298,12 +298,14 @@
 	 (clim3-ext:add-overlay window (make-instance 'overlay)))))
 
 ;;; Show ZONE at the edge SIDE of WINDOW, which is :TOP or :BOTTOM, and return
-;;; the transient zone, which is an instance of CLASS.  LAYER is the layer
-;;; that gets all input while ZONE is to get any, or NIL.
+;;; the transient zone, which is an instance of CLASS.  SIDE can also be :CLEAR
+;;; if ANCHOR is a zone in WINDOW.  LAYER is the layer that gets all input while
+;;; ZONE is to get any, or NIL.
 (defun show-edge-zone
     (window zone side class
-     &optional (layer (first (clim3-ext:layers (clim3-ext:parent window)))))
-  (show-transient-zone (edge-layer window layer) zone :side side :class class))
+     &key (layer (first (clim3-ext:layers (clim3-ext:parent window)))) anchor)
+  (show-transient-zone (edge-layer window layer) zone
+		       :side side :class class :anchor (or anchor '(0 0 0 0))))
 
 ;;; Do nothing if TRANSIENT is not there any more.
 (defun hide-edge-zone (transient)

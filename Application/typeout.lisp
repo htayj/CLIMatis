@@ -64,7 +64,16 @@
    ;; True if it goes away as soon as the user has let go of what is in it.
    (%spent-p :initform nil :accessor spent-p)
    ;; True if it goes away as soon as no object is asked for.
-   (%due-p :initform nil :accessor due-p)))
+   (%due-p :initform nil :accessor due-p)
+   ;; Either NIL, or what the output is there for as long as BEING-ASKED-P is
+   ;; true for it.
+   (%asker :initform nil :initarg :asker :accessor asker)))
+
+;;; Return true if the user is typing for ASKER right now.
+(defgeneric being-asked-p (asker))
+
+(defmethod being-asked-p ((asker null))
+  nil)
 
 (defun hide-typeout (typeout)
   (clim3-gadgets:hide-edge-zone typeout))
@@ -81,7 +90,9 @@
 
 (defparameter *typeout-margin* 8)
 
-(defun show-typeout (window)
+;;; BELOW is a zone to show below the text, or NIL.  With an ANCHOR, which is a
+;;; zone in WINDOW, the typeout does not cover that.
+(defun show-typeout (window &key below anchor asker)
   (let* ((transcript (clim3:transcript
 		      :style (clim3-gadgets:gadget-text-style
 			      clim3-gadgets:*theme*)
@@ -89,10 +100,17 @@
 			      clim3-gadgets:*theme*)
 		      :wrap t))
 	 (typeout (clim3-gadgets:show-edge-zone
-		   window (clim3:border *typeout-margin* transcript)
-		   :top 'typeout)))
+		   window
+		   (clim3:border *typeout-margin*
+				 (if (null below)
+				     transcript
+				     (clim3:vbox* transcript below)))
+		   (if (null anchor) :top :clear)
+		   'typeout
+		   :anchor anchor)))
     (setf (transcript typeout) transcript)
     (setf (due-p typeout) (object-asked-for-p))
+    (setf (asker typeout) asker)
     typeout))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -131,6 +149,7 @@
 (defun input-expected-p (typeout)
   (let ((focused (clim3:focused-zone (clim3-ext:root-zone typeout))))
     (or (object-asked-for-p)
+	(being-asked-p (asker typeout))
 	(and (not (null focused)) (zone-inside-p focused typeout)))))
 
 ;;; This function is called for input that would make the output go away if

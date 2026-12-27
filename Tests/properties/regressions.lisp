@@ -4133,3 +4133,16 @@
 
 (define-regression layers.a-zone-stays-clear-of-its-anchor.below
   layers.a-zone-stays-clear-of-its-anchor 100 10 20 30)
+
+(define-regression typed-input.the-list-follows-the-text.narrower-and-wider
+  typed-input.the-list-follows-the-text
+  ((:type "typed-p") (:key (#\Backspace)) (:choose 0) (:type "5 ") (:type "b")))
+
+(define-regression typed-input.the-list-follows-the-text.nothing-possible
+  typed-input.the-list-follows-the-text ((:type "zz") (:key (#\Backspace)) (:key (#\Backspace))))
+
+(define-regression typed-input.a-name-that-is-gone-is-refused.gone
+  typed-input.a-name-that-is-gone-is-refused 1 1)
+
+(define-regression typed-input.a-name-that-is-gone-is-refused.still-there
+  typed-input.a-name-that-is-gone-is-refused 1 2)

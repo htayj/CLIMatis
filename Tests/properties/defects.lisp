@@ -4194,3 +4194,11 @@
     (:suite :clim3.properties.layers :function clim3-layout::room-clear-of)
   (lambda (area max-height)
     (values max-height (nth-value 1 (call-original area max-height)))))
+
+(define-planted-defect typed-input.the-list-stays-as-it-is
+    (:suite :clim3.properties.typed-input :function clim3-application::follow-possibilities)
+  (constantly nil))
+
+(define-planted-defect typed-input.a-name-that-is-gone-is-taken
+    (:suite :clim3.properties.typed-input :function clim3-application::still-possible-p)
+  (constantly t))

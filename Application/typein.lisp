@@ -19,7 +19,7 @@
 ;;; SHOW-EDGE-ZONE.
 (defun show-typein (window zone layer)
   (clim3-gadgets:show-edge-zone
-   window (clim3:border *typein-margin* zone) :bottom 'typein layer))
+   window (clim3:border *typein-margin* zone) :bottom 'typein :layer layer))
 
 ;;; Return a new pane in a typein for SESSION, or NIL if there is no window
 ;;; for it.

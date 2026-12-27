@@ -1023,3 +1023,144 @@ a list of the values of FUNCTION, or a keyword that says how it was left."
       (5am:is (eq 'typed-pay name))
       (5am:is (equalp (list (cons 'amount (vector #\5)) (cons 'person (vector object)))
                       arguments)))))
+
+;;; The list of all names. It shows what is possible for the text, one update after the key,
+;;; and what stays in it keeps its zone.
+
+(defun run-due-timers ()
+  (clim3-port:map-over-due-timers
+   (lambda (timer) (clim3-framebuffer::handle-timer clim3:*port* timer))
+   (clim3-ext:event-queue clim3:*port*)))
+
+(defun typing-possibilities ()
+  (clim3-application::possibilities (typing-session)))
+
+(defun shown-possibilities ()
+  "A list with an element (CANDIDATE . ZONE) for each name in the list."
+  (copy-list (clim3-application::shown (typing-possibilities))))
+
+(defun open-possibilities ()
+  (set-test-entry-size (typing-entry) 500 400)
+  (clim3:focus (typing-field))
+  (type-keystroke (typing-entry) '(#\? :control))
+  (clim3-framebuffer:update-entries clim3:*port*))
+
+(defun same-candidates-p (candidates1 candidates2)
+  (and (= (length candidates1) (length candidates2))
+       (every #'clim3-application::same-candidate-p candidates1 candidates2)))
+
+(defun candidates-of-the-text ()
+  (let ((field (typing-field)))
+    (multiple-value-bind (elements indices caret) (clim3-application::contents field)
+      (declare (ignore indices))
+      (clim3-presentation::candidates-at
+       (clim3-presentation::read-contents (clim3-application::field-type field) elements)
+       caret))))
+
+(defun perform-list-step (step)
+  (destructuring-bind (kind &optional argument) step
+    (ecase kind
+      (:type (clim3-framebuffer:handle-text-input (typing-entry) argument))
+      (:key (type-keystroke (typing-entry) argument))
+      (:choose
+       (let ((shown (shown-possibilities)))
+         (unless (null shown)
+           (click-zone (typing-entry) (cdr (elt shown (mod argument (length shown)))))))))))
+
+(defproperty typed-input.the-list-follows-the-text
+    ((steps (list (frequency
+                   (3 (gen-member '(:type "a") '(:type "typed-p") '(:type " ") '(:type "5 ")
+                                  '(:type "b") '(:type "zz")))
+                   (2 (gen-member '(:key (#\Backspace)) '(:key (:left)) '(:key (:home))
+                                  '(:key (:end)) '(:key (#\z :control))))
+                   (2 (chain ((index (gen-integer-in 0 5)))
+                        (generator (gen-member (list :choose index))))))
+                  :max-length 8)))
+    (:suite :clim3.properties.typed-input :cost :stateful)
+  (call-with-typing
+   (lambda () (clim3:acquire-action clim3:*application*))
+   (list
+    (lambda ()
+      (open-possibilities)
+      (dolist (step steps)
+        (let ((before (shown-possibilities)))
+          (perform-list-step step)
+          (holds (equal before (shown-possibilities)) "The list did not wait after ~S." step)
+          (clim3-framebuffer:update-entries clim3:*port*)
+          (run-due-timers)
+          (clim3-framebuffer:update-entries clim3:*port*)
+          (let ((shown (shown-possibilities)))
+            (classify (cond ((null shown) :nothing) ((equal before shown) :same) (t :other)))
+            (holds (same-candidates-p (mapcar #'car shown) (candidates-of-the-text)))
+            (loop for (candidate . zone) in shown
+                  for known = (find candidate before
+                                    :key #'car :test #'clim3-application::same-candidate-p)
+                  do (holds (or (null known) (eq zone (cdr known))))))
+          (holds (not (areas-overlap-p
+                       (area-of *typing-pane*)
+                       (area-of (clim3-application::typeout (typing-possibilities))))))))
+      (let ((text (clim3-gadgets:value (typing-field))))
+        (type-keystroke (typing-entry) '(#\Escape))
+        (holds (null (typing-possibilities)))
+        (holds (string= text (clim3-gadgets:value (typing-field))))
+        (holds (null (clim3-application::shown-typeouts clim3:*port*))))))))
+
+;;; A name can be gone when the user clicks on it.
+
+(defvar *changing-names*)
+
+(clim3:define-presentation-type typed-changing () ())
+
+(defmethod clim3:ptypep (object (type typed-changing))
+  (member object *changing-names*))
+
+(defun changing-candidates ()
+  (loop for name in *changing-names* collect (cons (string-downcase name) name)))
+
+(defmethod clim3:parse ((type typed-changing) buffer view)
+  (declare (ignore view))
+  (clim3:parse-name (changing-candidates) buffer))
+
+(defmethod clim3:completions ((type typed-changing) buffer view)
+  (declare (ignore view))
+  (clim3:complete-names (changing-candidates) buffer))
+
+(defproperty typed-input.a-name-that-is-gone-is-refused
+    ((index (gen-integer-in 0 2)) (removed (gen-integer-in 0 2)))
+    (:suite :clim3.properties.typed-input)
+  (let ((*changing-names* '(:one :two :three)))
+    (accept-typed
+     'typed-changing
+     (list
+      (lambda ()
+        (open-possibilities)
+        (let ((shown (shown-possibilities))
+              (names *changing-names*))
+          (setf *changing-names* (remove (elt names removed) names))
+          (run-due-timers)
+          (clim3-framebuffer:update-entries clim3:*port*)
+          (holds (equal shown (shown-possibilities)))
+          (click-zone (typing-entry) (cdr (elt shown index)))
+          (cond ((classify (= index removed))
+                 (holds (string= "" (clim3-gadgets:value (typing-field))))
+                 (holds (equal (clim3-application::status *typing-pane*)
+                               (list :error (format nil "~(~A~) can not be chosen any more."
+                                                    (elt names index))))))
+                (t
+                 (holds (string= (string-downcase (elt names index))
+                                 (clim3-gadgets:value (typing-field))))))))))))
+
+;;; A click on what says how many more there are shows all of them, and another one hides them.
+(5am:test (typed-input.more-names-can-be-shown :suite :clim3.properties.typed-input)
+  (let ((persons (typed-persons (loop for i below 30 collect (format nil "p~D" i)))))
+    (accept-typed
+     (clim3:ptype 'member :choices persons :name-key #'typed-person-name)
+     (list (lambda ()
+             (set-test-entry-size (typing-entry) 1500 400)
+             (clim3-framebuffer:update-entries clim3:*port*)
+             (let ((more (first (zones-in 'clim3-application::more-names *typing-pane*))))
+               (click-zone (typing-entry) more)
+               (5am:is (= 30 (length (shown-possibilities))))
+               (clim3-framebuffer:update-entries clim3:*port*)
+               (click-zone (typing-entry) more)
+               (5am:is (null (typing-possibilities)))))))))

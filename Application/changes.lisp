@@ -7,5 +7,5 @@
  '(column clim3:pointer-documentation-pane
    clim3:interactor-pane typein-pane clim3:typed-field interactor-field
    clim3:field dialog-field
-   typein typeout)
+   typein typeout possibility more-names)
  :any-function-p t)
