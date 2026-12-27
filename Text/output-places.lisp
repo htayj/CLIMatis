@@ -83,14 +83,20 @@
 (defmethod clim3-ext:output-content ((zone indented))
   (clim3-ext:output-content (clim3:child zone)))
 
-;;; Return the position of CONTENT in ITEM.
+;;; Lay out the path even if ITEM is out of view, and return the position
+;;; of CONTENT and the size of one of its units in ITEM.
 (defun content-position (item content)
-  (loop with hpos = 0 with vpos = 0
-	for zone = content then (clim3-ext:parent zone)
-	until (eq zone item)
-	do (incf hpos (clim3:hpos zone))
-	   (incf vpos (clim3:vpos zone))
-	finally (return (values hpos vpos))))
+  (let ((path '()))
+    (loop for zone = content then (clim3-ext:parent zone)
+	  until (eq zone item) do (push zone path))
+    (loop with scale = 1
+	  for child in path for parent = (clim3-ext:parent child)
+	  do (clim3-ext:with-scale-of (parent)
+	       (clim3-ext:impose-child-layouts parent))
+	     (setf scale (* scale (clim3-ext:child-scale parent)))
+	  sum (* scale (clim3:hpos child)) into x
+	  sum (* scale (clim3:vpos child)) into y
+	  finally (return (values x y scale)))))
 
 (defun block-item (zone)
   (if (typep zone 'indented) (clim3:child zone) zone))
@@ -148,6 +154,19 @@
 	 (or (null inner)
 	     (let ((content (clim3-ext:output-content (output-item-at row (output-place-index place)))))
 	       (and content (output-place-current-p content inner)))))))
+
+;;; Return PLACE unchanged unless it is in OLD at some depth.  When OLD
+;;; is trimmed, the closest surviving gap is at the start of NEXT.
+(defun place-after-trim (place old next)
+  (cond ((null place) nil)
+	((eq old (output-place-row place)) (output-place next 0))
+	(t (let* ((inner (output-place-inner place))
+		  (new (place-after-trim inner old next)))
+	     (if (eq inner new)
+		 place
+		 (let ((copy (copy-output-place place)))
+		   (setf (output-place-inner copy) new)
+		   copy))))))
 
 (defun output-place< (a b)
   (let ((row-a (output-place-row a)) (row-b (output-place-row b))

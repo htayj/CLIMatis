@@ -5699,12 +5699,18 @@
      :method (clim3:accepts-focus-p (clim3-application::typeout-output)))
   (constantly t))
 
+(define-planted-defect select-text.a-unit-inside-a-row-is-a-unit-outside
+    (:suite :clim3.properties.select-text :function clim3-text::content-position)
+  (lambda (item content)
+    (multiple-value-bind (x y) (call-original item content)
+      (values x y 1))))
+
 (define-planted-defect select-text.only-one-zone-around-the-text-counts
     (:suite :clim3.properties.select-text :function clim3-text::content-position)
   (lambda (item content)
     (if (eq item content)
-        (values 0 0)
-        (values (clim3:hpos content) (clim3:vpos content)))))
+        (values 0 0 1)
+        (values (clim3:hpos content) (clim3:vpos content) 1))))
 
 (define-planted-defect select-text.what-is-next-to-the-text-is-marked
     (:suite :clim3.properties.select-text :function clim3-text::deep-content-p)

@@ -52,19 +52,17 @@
   (let ((surface (unless (eq output *installing-output*) (enclosing-output-surface output))))
     (when surface
       (clrhash (output-edge-cache surface))
-      (cond ((or (not (eq output (document-of surface))) (not (eql position 0))
-		 (<= (clim3:zone-count output) 1))
-	     (clear-output-selection surface))
-	    (t
-	     (let ((old (clim3:find-zone output 0)))
-	       (flet ((gone (place) (and place (eq old (clim3-text::output-place-row place))))
-		      (start () (clim3-text::output-place (clim3:find-zone output 1) 0)))
-		 (let ((a (gone (output-anchor surface))) (b (gone (output-point surface))))
-		   (cond ((and a b) (clear-output-selection surface))
-			 (a (setf (output-anchor surface) (start)))
-			 (b (setf (output-point surface) (start))))
-		   (map-drag-places (lambda (p) (if (gone p) (start) p)) surface)
-		   (when (or a b) (output-changed surface))))))))))
+      (if (or (not (eql position 0)) (<= (clim3:zone-count output) 1))
+	  (clear-output-selection surface)
+	  (let ((old (clim3:find-zone output 0)) (next (clim3:find-zone output 1)))
+	    (flet ((clip (place) (clim3-text::place-after-trim place old next)))
+	      (let ((anchor (clip (output-anchor surface)))
+		    (point (clip (output-point surface))))
+		(map-drag-places #'clip surface)
+		(unless (and (eq anchor (output-anchor surface))
+			     (eq point (output-point surface)))
+		  (setf (output-anchor surface) anchor (output-point surface) point)
+		  (output-changed surface)))))))))
 
 ;;; A left-sticky gap ceases to exist when the first new character is
 ;;; an accent.  Move before the base, not after the newly printed text.

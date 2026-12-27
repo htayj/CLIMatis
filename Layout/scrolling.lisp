@@ -272,6 +272,8 @@
 	   zone
 	   (lambda ()
 	     (setf (clim3:vpos scrollee) (- (max 0 (- position distance))))))
+	  (when (and (typep zone 'clim3:vscroll) (plusp remainder))
+	    (setf (unrounded-top zone) (- position distance remainder)))
 	  remainder))))
 
 (defun keep-view (zone height remainder)

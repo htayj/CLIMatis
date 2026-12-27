@@ -828,14 +828,29 @@
 (define-regression select-text.every-gap-round-trips-after-insertion.double
   select-text.every-gap-round-trips-after-insertion 2 nil "abc" 4)
 
+(define-regression select-text.an-unseen-object-has-its-width.open-line
+  select-text.an-unseen-object-has-its-width 80 nil nil)
+
 (define-regression select-text.gaps-follow-the-paint.midpoint
   select-text.gaps-follow-the-paint 3/2 nil "Wi" 7)
 
 (define-regression select-text.gaps-follow-the-paint.combining
   select-text.gaps-follow-the-paint 5/4 t "ạb" 4)
 
+(define-regression select-text.a-nested-trim-clips-only-places-in-the-deleted-row.before
+  select-text.a-nested-trim-clips-only-places-in-the-deleted-row :before 1)
+
+(define-regression select-text.a-nested-trim-clips-only-places-in-the-deleted-row.backward
+  select-text.a-nested-trim-clips-only-places-in-the-deleted-row :backward 2)
+
+(define-regression select-text.a-nested-transcript-starts-after-the-previous-block.brick
+  select-text.a-nested-transcript-starts-after-the-previous-block 25)
+
 (define-regression select-text.each-row-owns-its-top.zero-height
   select-text.each-row-owns-its-top (3 0 5 0 1 6))
+
+(define-regression select-text.a-scale-inside-a-row-scales-the-gaps-and-the-mark.double
+  select-text.a-scale-inside-a-row-scales-the-gaps-and-the-mark 2 0 2)
 
 (define-regression select-text.hit-inside-a-presentation.red
   select-text.hit-inside-a-presentation t 3/2)
@@ -2593,6 +2608,9 @@
 
 (define-regression pdf.mixed-text-can-be-extracted.several-fonts
   pdf.mixed-text-can-be-extracted (("Wave" "語text" "「カ」" "end。")) t)
+
+(define-regression edit.a-space-keeps-its-accents.acute
+  edit.a-space-keeps-its-accents 0 0 1)
 
 (define-regression edit.accents-belong-to-their-letters.word-after-an-accent
   edit.accents-belong-to-their-letters ".a" nil 2)
@@ -5058,6 +5076,12 @@
   keep-line.a-text-editor-comes-back 704 ((130 60)))
 
 ;;; A part of a unit of the scaled text is hidden.
+(define-regression keep-line.a-fractional-trim-keeps-the-same-block.last-pixel
+  keep-line.a-fractional-trim-keeps-the-same-block 5/3 12 nil)
+
+(define-regression keep-line.a-fractional-trim-keeps-the-same-block.user-scroll
+  keep-line.a-fractional-trim-keeps-the-same-block 5/3 12 t)
+
 (define-regression keep-line.the-view-comes-back.scaled
   keep-line.the-view-comes-back ((:scaled 10 2)) 37 (60))
 
