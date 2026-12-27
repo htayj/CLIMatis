@@ -721,6 +721,12 @@
 (define-regression select-text.shift-reserves-text-not-the-click.block
   select-text.shift-reserves-text-not-the-click :extend-selection t)
 
+(define-regression select-text.stationary-pointer.far
+  select-text.stationary-pointer 100 :release)
+
+(define-regression select-text.stationary-pointer.stale
+  select-text.stationary-pointer 1 :clear)
+
 (define-regression select-text.release-and-abort.last-event
   select-text.release-and-abort 2 t)
 

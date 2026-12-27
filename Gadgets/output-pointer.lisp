@@ -28,11 +28,16 @@
 (defmethod clim3:cursor ((zone clim3-presentation::presented-block))
   (or (output-presentation-cursor zone) (call-next-method)))
 
+(defun clamp-output-hit (position low high)
+  (max low (min position (1- high))))
+
 (defun output-pointer-bounds (surface event unit)
   (let ((output (document-of surface)))
     (multiple-value-bind (x y) (clim3:event-position event output)
       (multiple-value-bind (gap char)
-	  (clim3-text::output-hit output x y (output-edge-cache surface))
+	  (multiple-value-bind (left top right bottom) (output-view surface)
+	    (clim3-text::output-hit output (clamp-output-hit x left right)
+				    (clamp-output-hit y top bottom) (output-edge-cache surface)))
 	(if (or (null gap) (eq unit :character))
 	    (values gap gap)
 	    (let ((at (cond (char char)
@@ -52,6 +57,66 @@
 	    (setf (output-anchor surface) start
 		  (output-point surface) (if (clim3-text::output-place< right end) end right)))
 	(output-changed surface)))))
+
+(defun output-overshoot (position low high)
+  (- position (clamp-output-hit position low high)))
+
+(defun output-scroll-view (surface axis distance)
+  (unless (zerop distance)
+    (loop for zone = (clim3-ext:parent surface) then (clim3-ext:parent zone)
+	  while (clim3:zone-p zone)
+	  when (and (typep zone 'clim3-ext:scroll-mixin)
+		    (clim3-layout::room-p zone axis distance))
+	    return zone)))
+
+(defun scroll-output-axis (surface axis distance move-p)
+  (let ((view (output-scroll-view surface axis distance)))
+    (when view
+      (when move-p
+	(let* ((line (clim3:scroll-step (clim3:children view) axis :line))
+	       (steps (min 4 (ceiling (abs distance) (max 1 line))))
+	       (amount (min (* line steps) (clim3-layout::view-size view axis))))
+	  (clim3-layout::scroll-along view axis (* (signum distance) amount))))
+      t)))
+
+(defun output-outside-p (surface event move-p)
+  (multiple-value-bind (x y) (clim3:event-position event surface)
+    (multiple-value-bind (left top right bottom) (output-view surface)
+      (let ((h (scroll-output-axis surface :horizontal (output-overshoot x left right) move-p))
+	    (v (scroll-output-axis surface :vertical (output-overshoot y top bottom) move-p)))
+	(or h v)))))
+
+;;; Keep the event in window coordinates.  An old tick cannot act on a
+;;; later excursion, even within the same drag.
+(defun track-output-position (surface drag event)
+  (setf (output-drag-event drag) event)
+  (extend-output-drag surface drag event)
+  (cond ((not (output-outside-p surface event nil)) (stop-output-timer drag))
+	((not (output-drag-timer drag))
+	 (let ((tag (list :output-scroll)))
+	   (setf (output-drag-tag drag) tag
+		 (output-drag-timer drag) (clim3:schedule surface 1/20 :tag tag :repeat 1/20))))))
+
+(defmethod clim3:handle-event ((surface output-surface) (event clim3:timer-event))
+  (let ((drag (output-tracking surface)))
+    (when (and (output-drag-p drag) (output-drag-timer drag)
+	       (eq (clim3:event-tag event) (output-drag-tag drag)))
+      (let ((pointer (output-drag-event drag)))
+	(output-outside-p surface pointer t)
+	(track-output-position surface drag pointer))
+      t)))
+
+(defmethod clim3:handle-event ((surface output-surface) (event clim3:scroll-event))
+  (let ((drag (output-tracking surface)))
+    (cond ((output-drag-p drag)
+	   (flet ((wheel (axis lines)
+		    (let ((view (output-scroll-view surface axis lines)))
+		      (when view (clim3-layout::turn-wheel view axis lines)))))
+	     (wheel :horizontal (* clim3-layout::*horizontal-wheel-lines* (clim3:event-dx event)))
+	     (wheel :vertical (* clim3-layout::*vertical-wheel-lines* (clim3:event-dy event))))
+	   (track-output-position surface drag event) t)
+	  (drag t)
+	  (t (call-next-method)))))
 
 (defun begin-output-drag (surface event)
   (let* ((unit (case (clim3:event-click-count event) (1 :character) (2 :word) (t :line)))
@@ -82,7 +147,7 @@
 (defmethod clim3:handle-event ((surface output-surface) (event clim3:motion-event))
   (let ((drag (output-tracking surface)))
     (when (output-drag-p drag)
-      (extend-output-drag surface drag event)
+      (track-output-position surface drag event)
       t)))
 
 (defmethod clim3:handle-event ((surface output-surface) (event clim3:button-release-event))

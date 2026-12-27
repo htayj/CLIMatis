@@ -1,7 +1,12 @@
 (cl:in-package #:clim3-gadgets)
 
 (defstruct output-drag
-  button unit start end previous-anchor previous-point)
+  button unit start end previous-anchor previous-point event timer tag)
+
+(defun stop-output-timer (drag)
+  (let ((timer (shiftf (output-drag-timer drag) nil)))
+    (setf (output-drag-tag drag) nil)
+    (when timer (clim3:cancel timer))))
 
 (defun map-drag-places (function surface)
   (let ((drag (output-tracking surface)))
@@ -22,6 +27,11 @@
    (%focused-p :initform nil :accessor focused-p)
    (%goal-x :initform nil :accessor output-goal-x)
    (%edges :initform (make-hash-table :test #'eq) :reader output-edge-cache)))
+
+(defmethod (setf output-tracking) :before (new (surface output-surface))
+  (let ((old (output-tracking surface)))
+    (when (and (output-drag-p old) (not (eq old new)))
+      (stop-output-timer old))))
 
 (defclass output-wash
     (clim3:standard-zone clim3-ext:list-children-mixin
