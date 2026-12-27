@@ -32,6 +32,9 @@
 
 (defclass vsplit (split) ())
 
+(defmethod clim3-text::text-of-children ((zone vsplit))
+  (clim3-text::join-texts (clim3-text::texts-of-children zone) #\Newline))
+
 (defun check-proportions (proportions count)
   (unless (and (listp proportions)
 	       (= (length proportions) count)
