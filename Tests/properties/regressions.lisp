@@ -4272,3 +4272,9 @@
 
 (define-regression typein.a-question-without-a-window.given-up
   typein.a-question-without-a-window nil 2 "4" :abort)
+
+(define-regression mailbox.windows-can-be-numbers.large
+  mailbox.windows-can-be-numbers 0 0 t)
+
+(define-regression calls.events-are-decoded-when-they-are-taken-out.gone-first
+  calls.events-are-decoded-when-they-are-taken-out ((:key-press 3) (:key-press 1)) 10)

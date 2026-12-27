@@ -169,3 +169,68 @@
                       (loop for index below pushed
                             collect (list :key-press
                                           (list (code-char (+ (char-code #\a) index)))))))))))
+
+;;; A port whose events have the number of a window, and are decoded when they
+;;; are taken out.
+
+(defclass numbering-port (test-port)
+  ((numbered-entries :initform '() :accessor numbered-entries)
+   (decoded :initform '() :accessor decoded-events)))
+
+(defmethod clim3-framebuffer:event-entry ((port numbering-port) event)
+  (cdr (assoc (second event) (numbered-entries port))))
+
+(defmethod clim3-framebuffer:decode-event ((port numbering-port) event)
+  (push event (decoded-events port))
+  (let ((entry (clim3-framebuffer:event-entry port event)))
+    (if (and (null entry) (second event))
+        nil
+        (list* (first event) entry (rest (rest event))))))
+
+(defproperty calls.events-are-decoded-when-they-are-taken-out
+    ((events (list (tuple (gen-member :key-press :key-release :close :call)
+                          (gen-integer-in 0 3))))
+     (closing (gen-integer-in 0 10)))
+    (:suite :clim3.properties.calls)
+  (let ((port (make-instance 'numbering-port))
+        (entries (loop for number below 3 collect (cons number (list number))))
+        (posted (loop for (kind number) in events
+                      for position from 0
+                      collect (list kind (if (eq kind :call) nil number) position))))
+    (setf (numbered-entries port) entries)
+    (dolist (event posted) (clim3-ext:post-event port event))
+    (holds (null (decoded-events port)))
+    ;; Window 0 is closed after some events have been taken out.
+    (let ((taken '())
+          (expected '()))
+      (loop with remaining = posted
+            for count from 0
+            do (when (= count closing)
+                 (setf (numbered-entries port) (rest entries)))
+               (loop while (and remaining
+                                (second (first remaining))
+                                (null (assoc (second (first remaining))
+                                             (numbered-entries port))))
+                     do (pop remaining))
+               (let ((event (clim3-ext:next-event port)))
+                 (holds (eq (null event) (null remaining)))
+                 (when (null event) (return))
+                 (push event taken)
+                 (destructuring-bind (kind number position) (pop remaining)
+                   (push (list kind (cdr (assoc number (numbered-entries port))) position)
+                         expected))))
+      (holds (equal taken expected)))
+    (holds (equal (reverse (decoded-events port)) posted))))
+
+(defproperty calls.an-event-knows-its-window
+    ((kind (gen-member :key-press :motion :call)) (connected-p (gen-boolean)))
+    (:suite :clim3.properties.calls)
+  (let* ((port (make-instance 'test-port))
+         (zone (clim3:brick 10 10 (clim3:wrap)))
+         (entry (progn (clim3:connect zone port)
+                       (clim3-framebuffer:find-zone-entry port zone)))
+         (event (list kind (if (eq kind :call) nil entry) 0)))
+    (unless connected-p (clim3:disconnect zone port))
+    (holds (eq (clim3-framebuffer:event-entry port event)
+               (if (and connected-p (not (eq kind :call))) entry nil)))
+    (holds (eq (clim3-framebuffer:decode-event port event) event))))

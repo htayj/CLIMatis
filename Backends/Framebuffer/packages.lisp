@@ -69,6 +69,8 @@
    #:lost-p
    #:call-posted-function
    #:wait-for-event
+   #:event-entry
+   #:decode-event
    #:attended-p
    #:close-port
    #:render-zone))

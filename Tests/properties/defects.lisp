@@ -4409,3 +4409,15 @@
   (lambda (reports skeleton size)
     (clim3-framebuffer::damage-of-move '() '() (make-hash-table) skeleton '(0 0 400 400) 0 1)
     (call-original reports skeleton size)))
+
+(define-planted-defect mailbox.windows-are-compared-as-objects
+    (:suite :clim3.properties.mailbox :function clim3-port::replaces-p)
+  (lambda (new old)
+    (and (eq (second new) (second old)) (call-original new old))))
+
+(define-planted-defect calls.a-dropped-event-ends-the-queue
+    (:suite :clim3.properties.calls :function clim3-ext:next-event)
+  (lambda (port &key timeout)
+    (declare (ignore timeout))
+    (let ((event (clim3-port:mailbox-pop (clim3-ext:event-queue port))))
+      (and event (clim3-framebuffer:decode-event port event)))))
