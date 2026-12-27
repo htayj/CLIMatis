@@ -22,7 +22,10 @@ USAGE
 }
 
 only=
+seen=" "
 while [ $# -gt 0 ]; do
+  [[ "$seen" != *" $1 "* ]] || { echo "$1 can only be given once" >&2; exit 2; }
+  seen+="$1 "
   case "$1" in
     --check-changes) export CLIM3_CHECK_CHANGES=1; shift ;;
     --demo)

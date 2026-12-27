@@ -27,7 +27,10 @@ USAGE
 }
 
 display=1
+seen=" "
 while [ $# -gt 0 ]; do
+  [[ "$seen" != *" $1 "* ]] || { echo "$1 can only be given once" >&2; exit 2; }
+  seen+="$1 "
   case "$1" in
     --deep) export CLIM3_PROPERTY_BUDGET=deep; shift ;;
     --planted) export CLIM3_PROPERTY_PLANTED=1; shift ;;
