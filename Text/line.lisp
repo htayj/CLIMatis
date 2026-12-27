@@ -62,7 +62,7 @@
   (;; The runs, the zones, and the stops.
    (%items :initform (make-array 1 :adjustable t :fill-pointer 0)
 	   :reader items)
-   ;; The number of characters, where a zone counts as one.
+   ;; The number of characters, where a zone counts as COLUMNS-OF says.
    (%column :initform 0 :accessor column)
    ;; A row that contains nothing is as high as this text style.
    (%style :initarg :style :reader style)
@@ -151,10 +151,17 @@
       (incf (column row) count-added)
       (note-row-changed row))))
 
+;;; Return the number of characters that ZONE counts as when it is in a row.
+(defgeneric columns-of (zone))
+
+(defmethod columns-of (zone)
+  (declare (ignore zone))
+  1)
+
 (defun append-child (row zone)
   (vector-push-extend zone (items row))
   (setf (clim3-ext:parent zone) row)
-  (incf (column row))
+  (incf (column row) (columns-of zone))
   (note-row-changed row))
 
 (defun append-stop (row stop)

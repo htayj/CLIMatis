@@ -144,15 +144,50 @@
 (defmethod clim3-ext:append-tab ((sink clim3:transcript) position)
   (append-stop (ensure-open-line sink) position))
 
+;;; ZONE is not shown any more.  If a stream has made it to contain output,
+;;; then let the zones in it be used again.
+(defgeneric release-contents (zone))
+
+(defmethod release-contents (zone)
+  (declare (ignore zone))
+  nil)
+
+(defun release-zone (zone)
+  (setf (clim3-ext:parent zone) nil)
+  (release-contents zone))
+
 ;;; CHILD is a line or a block that is not shown any more.  The zones in it
 ;;; can be used again.
 (defun release-output (child)
   (typecase child
-    (row (clim3-ext:map-over-children
-	  (lambda (zone) (setf (clim3-ext:parent zone) nil))
-	  child))
-    (indented (setf (clim3:children child) nil))
-    (t (setf (clim3-ext:parent child) nil))))
+    (row (clim3-ext:map-over-children #'release-zone child))
+    (indented (let ((block (clim3:child child)))
+		(setf (clim3:children child) nil)
+		(release-contents block)))
+    (t (release-zone child))))
+
+;;; Remove the zones, but not the text, from CONTENTS, which is a row or a
+;;; transcript that a collector has made.  Whoever has the presentation that
+;;; contains it can still use it.
+(defun remove-zones (contents)
+  (typecase contents
+    (row
+     (let* ((items (items contents))
+	    (zones (clim3:children contents))
+	    (others (remove-if #'clim3:zone-p items)))
+       (unless (null zones)
+	 (decf (column contents) (reduce #'+ zones :key #'columns-of))
+	 (setf (fill-pointer items) (length others))
+	 (replace items others)
+	 (mapc #'release-zone zones)
+	 (note-row-changed contents))))
+    (clim3:transcript
+     (loop for i downfrom (1- (clim3:zone-count contents)) to 0
+	   for child = (clim3:find-zone contents i)
+	   do (if (typep child 'row)
+		  (remove-zones child)
+		  (progn (clim3:delete-zone contents i)
+			 (release-output child)))))))
 
 ;;; What the user sees stays where it is when LINE, the first one, is deleted.
 (defun keep-view-without (transcript line)
@@ -241,7 +276,7 @@
     (loop for item across (reverse (items sink))
 	  do (etypecase item
 	       (integer nil)
-	       (clim3:zone (incf column))
+	       (clim3:zone (incf column (columns-of item)))
 	       (run
 		(let ((newline (position #\Newline (chars item) :from-end t)))
 		  (unless (null newline)

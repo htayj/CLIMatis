@@ -103,7 +103,7 @@
    choice item-zone box radio-box check-box list-box option-pane option-label
    menu-bar menu-heading menu-entry menu-panel bar-action
    scroller text-control text-field text-editor text-rows
-   clim3:standard-presentation)
+   clim3:standard-presentation clim3-presentation::presented-block)
  :variables (list #'theme-state)
  :any-function-p t)
 

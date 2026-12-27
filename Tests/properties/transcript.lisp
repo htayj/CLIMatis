@@ -131,8 +131,12 @@
 ;;; NIL, or a list of the width.
 (defvar *model-fill* nil)
 
-(defun contents-cell-p (cell)
-  (not (member (first cell) '(:margins :fill :tab))))
+(defun cell-columns (cell)
+  "The number of characters that CELL counts as."
+  (case (first cell)
+    ((:margins :fill :tab) 0)
+    (:presented (reduce #'+ (third cell) :key #'cell-columns))
+    (t 1)))
 
 (defun margin-cells (left right)
   (if (= 0 left right) '() (list (list :margins left right))))
@@ -173,7 +177,7 @@
 
 (defun output-column (output)
   (if (output-open-p output)
-      (count-if #'contents-cell-p (first (output-lines output)))
+      (reduce #'+ (first (output-lines output)) :key #'cell-columns)
       0))
 
 (defun output-start-line-p (output)

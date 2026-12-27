@@ -240,7 +240,9 @@
     (insert-zone-at-cursor stream (funcall make-zone transcript)
 			   :block block)))
 
+;;; Nobody else can use ZONE yet, or it would show the contents elsewhere.
 (defun add-contents (zone contents)
+  (clim3-ext:check-unconnected (list zone))
   (setf (clim3:children zone)
 	(if (typep zone 'clim3-ext:at-most-one-child-mixin)
 	    contents

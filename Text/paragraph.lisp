@@ -1048,7 +1048,7 @@
 ;;; not shown.
 (defun clim3-ext:paragraph-index-position (paragraph index)
   (check-type index (integer 0))
-  (unless (<= index (column paragraph))
+  (unless (<= index (reduce #'+ (items paragraph) :key #'item-length))
     (error "There is no index ~d in ~s." index paragraph))
   (clim3-ext:with-scale-of (paragraph)
     (index-position paragraph index)))

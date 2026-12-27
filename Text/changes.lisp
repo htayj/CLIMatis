@@ -97,8 +97,20 @@
   (and (call-next-method)
        (clim3-ext:object-noted-p (style zone))))
 
-;;; The zones in a row stand on its baseline, and a method on BASELINE can
-;;; look at anything.
+;;; The baseline of these zones only depends on their own sprawls and contents.
+(clim3-ext:declare-changes-noted
+ '(line clim3:paragraph clim3:brick)
+ :functions (list #'clim3-ext:baseline))
+
+;;; Return true if the row that ITEM is in is marked whenever its baseline can
+;;; change.  A method on BASELINE can look at anything, for example at the
+;;; zones below, which only mark the zones above when their sprawls change.
+(defun baseline-noted-p (item)
+  (and (typep item '(or row clim3:brick))
+       (clim3-ext:methods-noted-p item #'clim3-ext:baseline)
+       (clim3-ext:changes-noted-p item)))
+
+;;; The zones in a row stand on its baseline.
 (defmethod clim3-ext:changes-noted-p ((zone row))
   (and (call-next-method)
        (clim3-ext:object-noted-p (style zone))
@@ -106,7 +118,8 @@
 		(or (integerp item)
 		    (and (typep item 'run)
 			 (clim3-ext:object-noted-p (style item))
-			 (clim3-ext:object-noted-p (color item)))))
+			 (clim3-ext:object-noted-p (color item)))
+		    (baseline-noted-p item)))
 	      (items zone))))
 
 ;;; The same is true of a zone that moves itself to a baseline.

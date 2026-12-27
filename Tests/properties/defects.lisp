@@ -856,7 +856,26 @@
      :function clim3-ext:call-with-output-as-presentation)
   (lambda (stream object type thunk)
     (declare (ignore type))
-    (call-original stream (list object) nil thunk)))
+    (let ((object (list object)))
+      (call-original stream object (clim3:ptype-of object) thunk))))
+
+(define-planted-defect text-streams.a-highlight-asks-for-a-layout
+    (:suite :clim3.properties.text-streams :function clim3-zone::mark-look-changed)
+  (lambda (zone)
+    (clim3-ext:note-changed zone)))
+
+(define-planted-defect text-streams.rows-with-presentations-are-asked
+    (:suite :clim3.properties.text-streams :function clim3-text::baseline-noted-p)
+  (constantly nil))
+
+(define-planted-defect transcript.a-presentation-is-one-character
+    (:suite :clim3.properties.transcript
+     :method (clim3-text::columns-of (clim3-ext:presented-line)))
+  (constantly 1))
+
+(define-planted-defect text-streams.zones-stay-in-a-deleted-presentation
+    (:suite :clim3.properties.text-streams :function clim3-text::remove-zones)
+  (constantly nil))
 
 (define-planted-defect graphs.each-layout-has-new-edges
     (:suite :clim3.properties.graphs
