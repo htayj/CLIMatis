@@ -100,30 +100,33 @@
 ;;; BACK and QUIT are added.  KEYSTROKES is a list of elements of the
 ;;; form (KEYSTROKE ACTION).  MENU is what the command table of the demo
 ;;; has as its menu.  COMMANDS, KEYSTROKES, and MENU are not evaluated.
+;;; COMMAND-TABLE, if given, names a variable for the command table,
+;;; for instance to define translators in it.
 ;;; PAGE-WIDTH is what the function of that name returns.
 ;;; The first line of DOCUMENTATION is shown in the header
 ;;; while the demo is running.
 (defmacro define-demo (name slots
 		       &key (title (string-capitalize name)) group
-			 documentation commands keystrokes menu
+			 documentation commands keystrokes menu command-table
 			 (page-width '*header-width*))
   (unless (member group *groups* :key #'first)
     (error "The group ~s of the demo ~s does not exist." group name))
-  `(progn
-     (defclass ,name (demo)
-       ,slots
-       (:default-initargs
-	:command-table (load-time-value
-			(clim3:make-command-table
-			 :commands ',commands
-			 :inherit-from (list *common-command-table*)
-			 :keystrokes ',(loop for (keystroke action) in keystrokes
-					     collect `((,keystroke) ,action))
-			 :menu ',menu)))
-       ,@(if (null documentation) '() `((:documentation ,documentation))))
-     (defmethod title ((demo ,name)) ,title)
-     (defmethod group ((demo ,name)) ,group)
-     (defmethod page-width ((demo ,name)) ,page-width)
-     (defmethod commands ((demo ,name)) ',commands)
-     (defmethod keystrokes ((demo ,name)) ',keystrokes)
-     (register-demo ',name)))
+  (let ((table `(clim3:make-command-table
+		 :commands ',commands
+		 :inherit-from (list *common-command-table*)
+		 :keystrokes ',(loop for (keystroke action) in keystrokes
+				     collect `((,keystroke) ,action))
+		 :menu ',menu)))
+    `(progn
+       ,@(when command-table `((defparameter ,command-table ,table)))
+       (defclass ,name (demo)
+	 ,slots
+	 (:default-initargs
+	  :command-table ,(or command-table `(load-time-value ,table)))
+	 ,@(if (null documentation) '() `((:documentation ,documentation))))
+       (defmethod title ((demo ,name)) ,title)
+       (defmethod group ((demo ,name)) ,group)
+       (defmethod page-width ((demo ,name)) ,page-width)
+       (defmethod commands ((demo ,name)) ',commands)
+       (defmethod keystrokes ((demo ,name)) ',keystrokes)
+       (register-demo ',name))))

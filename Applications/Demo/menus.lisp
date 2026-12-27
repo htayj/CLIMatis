@@ -31,6 +31,7 @@
   :title "Menus"
   :group :input
   :documentation "Use the menu bar, or press the right button on a document."
+  :command-table *command-table*
   :commands (new-document copy-document describe-document delete-document delete-all
 	     set-color sort-documents show-menu about
 	     view-lines view-pages view-oldest jump-to-bottom)
@@ -182,14 +183,15 @@
       (apply (first action) (rest action)))))
 
 (clim3:define-translator document-menu (document clim3:command)
-    (:gesture :menu
+    (:command-table *command-table* :gesture :menu
      :documentation (lambda (document stream)
 		      (format stream "Menu of ~a" (name document))))
   (document)
   `(show-menu ,document))
 
 (clim3:define-translator document-description (document clim3:command)
-    (:documentation (lambda (document stream)
+    (:command-table *command-table*
+     :documentation (lambda (document stream)
 		      (format stream "Describe ~a" (name document))))
   (document)
   `(describe-document ,document))

@@ -35,11 +35,10 @@ request."
 (defmacro with-presentation-menu ((zone entry object label specifications disabled)
                                   &body body)
   "ZONE fills a window. The gesture :MENU shows its menu."
-  `(with-translators (,specifications)
+  `(with-translators (,specifications (probe-table '(probe-none probe-one)))
      (clim3-ext:add-translator
       (make-instance 'clim3:menu-translator :name :menu :from-type t))
      (let* ((*highlighted* '())
-            (clim3-ext:*command-table* (probe-table '(probe-none probe-one)))
             (,zone (make-instance 'gem-area :gem ,object :type ,label
                                             :children (clim3:sponge)))
             (root (clim3:window ,zone)))
@@ -190,8 +189,7 @@ request."
      (menu-translator-p (gen-boolean))
      (disabled-p (gen-boolean)))
     (:suite :clim3.properties.presentation-menus)
-  (let* ((clim3-presentation::*translators* '())
-         (clim3-ext:*command-table* (probe-table '(probe-none)))
+  (let* ((clim3-ext:*command-table* (probe-table '(probe-none)))
          (clim3-ext:*input-context* (requests '(clim3:command)))
          (app (make-instance 'probe-application
                              :command-table clim3-ext:*command-table*))

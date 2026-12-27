@@ -107,14 +107,13 @@
      (steps (list (gen-drag-step) :max-length 5))
      (end (gen-member :release :release :release :escape :close)))
     (:suite :clim3.properties.dragging)
-  (with-translators (clicks)
+  (with-translators (clicks (probe-table '(probe-none probe-one)))
     (loop for drag in drags
           for name from 100
           do (clim3-ext:add-translator (make-random-drag-translator name drag)))
     (let* ((*highlighted* '())
            (requests (cons '(clim3:command nil) inner-requests))
            (open (open-requests requests))
-           (clim3-ext:*command-table* (probe-table '(probe-none probe-one)))
            (cells (map 'vector (lambda (cell) (apply #'make-drag-cell cell)) cells))
            (wraps (loop for (outer) across cells collect (clim3:wrap outer)))
            (root (clim3:window (clim3:vsnug (clim3:hbox* (clim3:hbox wraps)

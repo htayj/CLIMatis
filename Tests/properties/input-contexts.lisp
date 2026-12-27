@@ -155,10 +155,10 @@ Return NIL if FUNCTION returns."
                   (push name *bodies-run*)
                   (if (member result '(:no-value :action)) (values) result)))))
 
-(defmacro with-translators ((specifications) &body body)
+(defmacro with-translators ((specifications &optional table) &body body)
   "The names of the translators are their positions."
-  `(let ((clim3-presentation::*translators*
-           (list (clim3:find-translator :identity)))
+  `(let ((clim3-ext:*command-table* ,table)
+         (clim3-ext:*default-translator-table* (clim3:make-command-table))
          (*bodies-run* '()))
      (loop for specification in ,specifications
            for name from 0
@@ -216,16 +216,15 @@ Return NIL if FUNCTION returns."
      (index (gen-presented-object))
      (gesture (gen-member t :select :describe :menu :edit)))
     (:suite :clim3.properties.input-contexts)
-  (with-translators (specifications)
+  (with-translators (specifications (probe-table))
     (destructuring-bind (object label) (nth index *presented-objects*)
-      (let* ((clim3-ext:*command-table* (probe-table))
-             (open (open-requests requests))
+      (let* ((open (open-requests requests))
              (contexts (request-objects open))
              (zone (make-instance 'gem-area :gem object :type label))
-             (before (copy-list clim3-presentation::*translators*))
+             (before (copy-list (clim3-presentation::effective-translators)))
              (applicable (clim3:applicable-translators zone contexts gesture)))
         (classify (min 2 (length applicable)))
-        (holds (equal clim3-presentation::*translators* before))
+        (holds (equal (clim3-presentation::effective-translators) before))
         (holds (equal (loop for (translator . context) in applicable
                             collect (list (clim3:translator-name translator)
                                           (first (nth (position context contexts) open))))
@@ -258,7 +257,7 @@ Return NIL if FUNCTION returns."
       (5am:is (eq new (clim3:find-translator 0)))
       (5am:is (equal '(:identity 0 1)
                      (mapcar #'clim3:translator-name
-                             clim3-presentation::*translators*)))
+                             (clim3-presentation::effective-translators))))
       (clim3:remove-translator 0)
       (5am:is (null (clim3:find-translator 0))))))
 

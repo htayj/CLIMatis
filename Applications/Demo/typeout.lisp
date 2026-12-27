@@ -16,6 +16,7 @@
   :group :input
   :page-width 1000
   :documentation "Questions come at the bottom, and lists at the top."
+  :command-table *command-table*
   :commands (lend describe-tool take-back show-loans show-history)
   :keystrokes (((#\l) lend)
 	       ((#\t) take-back)
@@ -188,7 +189,8 @@
   (show-message (tool-text tool)))
 
 (clim3:define-translator tool-description (tool-on-the-shelf clim3:command)
-    (:documentation (lambda (tool stream)
+    (:command-table *command-table*
+     :documentation (lambda (tool stream)
 		      (format stream "Describe the ~a" (name tool))))
   (tool)
   `(describe-tool ,tool))

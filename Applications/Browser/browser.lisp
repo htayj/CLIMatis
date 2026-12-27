@@ -105,8 +105,16 @@
   (setf (clim3:application-status clim3:*application*)
 	(format nil "~a is chosen." (clim3:present-to-string entry))))
 
+(defparameter *command-table*
+  (clim3:make-command-table
+   :commands '(show-all show-list choose-entry clim3:quit)
+   :keystrokes '((((#\a)) show-all) (((#\l)) show-list) (((#\q)) clim3:quit))
+   :menu '(("File" ("Quit" clim3:quit))
+	   ("View" ("List and details" show-all) ("List only" show-list)))))
+
 (clim3:define-translator choose (entry clim3:command)
-    (:documentation (lambda (entry stream)
+    (:command-table *command-table*
+     :documentation (lambda (entry stream)
 		      (format stream "Show ~a" (clim3:present-to-string entry))))
   (entry)
   `(choose-entry ,entry))
@@ -118,13 +126,7 @@
 (clim3:define-application browser ()
   ((%entries :initarg :entries :reader entries)
    (%chosen :initform nil :accessor chosen))
-  (:command-table (clim3:make-command-table
-		   :commands '(show-all show-list choose-entry clim3:quit)
-		   :keystrokes '((((#\a)) show-all) (((#\l)) show-list)
-				 (((#\q)) clim3:quit))
-		   :menu '(("File" ("Quit" clim3:quit))
-			   ("View" ("List and details" show-all)
-			    ("List only" show-list)))))
+  (:command-table *command-table*)
   (:panes (bar (clim3:menu-bar-pane))
 	  (entries :display #'entries-zone :redisplay :explicit)
 	  (details :display #'details-zone)
