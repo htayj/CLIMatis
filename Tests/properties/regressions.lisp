@@ -28,6 +28,22 @@
 (define-regression keys.surrogates-and-zero-give-no-keystroke.pin-1
   keys.surrogates-and-zero-give-no-keystroke 55296 0)
 
+(define-regression keys.hyper-is-down-as-long-as-its-keys.both-keys
+  keys.hyper-is-down-as-long-as-its-keys
+  ((:hyper 0 1 t) (:hyper 1 2 t) (:hyper 0 1 nil)) 0)
+
+(define-regression keys.hyper-is-down-as-long-as-its-keys.on-the-modifier-of-super
+  keys.hyper-is-down-as-long-as-its-keys ((:hyper 0 1 t)) #xc00)
+
+(define-regression keys.hyper-is-down-as-long-as-its-keys.other-layout-when-released
+  keys.hyper-is-down-as-long-as-its-keys ((:hyper 0 1 t) (:other 0 1 nil)) 0)
+
+(define-regression keys.keypad-follows-num-lock.home
+  keys.keypad-follows-num-lock 7 0)
+
+(define-regression keys.keypad-follows-num-lock.shift-with-num-lock
+  keys.keypad-follows-num-lock 7 #x1001)
+
 (define-regression mailbox.drops-only-superseded-events.pin-1
   mailbox.drops-only-superseded-events ((:push :motion 1 0) (:push :motion 0 0)))
 
@@ -341,8 +357,37 @@
   sdl.events-keep-their-contents
   ((:button-release 1 1 0 0) (:button-press 5 2 0 0) (:button-release 5 2 0 0)))
 
+(define-regression sdl.every-event-knows-about-hyper.one-of-two-keys-is-released
+  sdl.every-event-knows-about-hyper
+  ((:hyper 0 t) (:hyper 1 t) (:hyper 0 nil) (:click) (:wheel) (:key)))
+
+(define-regression sdl.hyper-of-a-real-keymap.text
+  sdl.hyper-of-a-real-keymap "Hyper_L" "Mod2" t ((0 t) (0 nil) (2 t) (2 nil)))
+
+(define-regression sdl.keypad-of-a-real-keymap.text
+  sdl.keypad-of-a-real-keymap t
+  ((7 nil nil) (7 t nil) (7 nil t) (7 t t) (5 nil nil) (10 nil nil) (10 t nil)))
+
+(define-regression sdl.hyper-of-a-real-keymap.modifier-of-super
+  sdl.hyper-of-a-real-keymap "Hyper_L" "Mod4" t ((0 t) (2 t) (4 t) (3 nil)))
+
 (define-regression events.clx-buttons-are-decoded.beyond-the-table
   events.clx-buttons-are-decoded 10 0)
+
+(define-regression events.clx-modifiers-follow-the-keymap.hyper-on-mod-2
+  events.clx-modifiers-follow-the-keymap ((4 :hyper 0)) #x10)
+
+(define-regression events.clx-modifiers-follow-the-keymap.super-and-hyper-together
+  events.clx-modifiers-follow-the-keymap ((6 :super 0) (6 :hyper 0)) #x40)
+
+(define-regression events.clx-modifiers-follow-the-keymap.hyper-with-num-lock
+  events.clx-modifiers-follow-the-keymap ((4 :num-lock 0) (4 :hyper 0)) #x10)
+
+(define-regression events.clx-keypad-follows-num-lock.home
+  events.clx-keypad-follows-num-lock 7 4 0)
+
+(define-regression events.clx-keypad-follows-num-lock.shift-with-num-lock
+  events.clx-keypad-follows-num-lock 7 4 #x11)
 
 (define-regression events.clx-clicks-are-counted.far-apart
   events.clx-clicks-are-counted 0 ((0 1 0 0 0) (0 1 10 12 0)))

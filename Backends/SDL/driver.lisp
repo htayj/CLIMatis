@@ -46,6 +46,11 @@
   (stop-p nil)
   ;; Maps the SDL identity of each window to its NATIVE-WINDOW.
   (windows (make-hash-table))
+  ;; The keys that are down and that have no modifier of their own in SDL.
+  ;; See NOTE-KEY.
+  (held-keys '())
+  ;; True if the most recent event was a key press whose text nobody wants.
+  (text-unwanted-p nil)
   ;; Maps the name of each cursor that has been used to an SDL cursor.
   (cursors (make-hash-table))
   ;; The connection for shared memory, NIL if there can not be one, or
@@ -215,11 +220,24 @@
 (defconstant +level-modifiers+
   (logior +mod-shift+ +mod-caps+ +mod-mode+ +mod-num+))
 
+;;; SDL tells us that a key has been released also when a window loses the
+;;; focus or goes away while the key is down.  The event may then be for a
+;;; window that we no longer have.
+(defun note-key-event (driver event)
+  (setf (driver-held-keys driver)
+	(note-key (driver-held-keys driver)
+		  (cffi:mem-ref event :uint32 28) (cffi:mem-ref event :int 24)
+		  (= (event-type event) +event-key-down+))))
+
+(defun modifier-state (driver)
+  (complete-modifiers (sdl-get-mod-state) (driver-held-keys driver)))
+
 ;;; Return the key code and the modifier state to pass to the key
 ;;; handler for a key event.
-(defun translate-key (event)
+(defun translate-key (driver event)
   (let* ((scancode (cffi:mem-ref event :int 24))
-	 (modifiers (cffi:mem-ref event :uint16 32))
+	 (modifiers (complete-modifiers (cffi:mem-ref event :uint16 32)
+					(driver-held-keys driver)))
 	 (plain (sdl-get-key-from-scancode scancode 0 nil))
 	 (key (sdl-get-key-from-scancode
 	       scancode (logand modifiers +level-modifiers+) nil)))
@@ -243,8 +261,11 @@
       (finish-driver driver)
       (return-from translate-event))
     (incf (driver-event-count driver))
+    (when (or (= type +event-key-down+) (= type +event-key-up+))
+      (note-key-event driver event))
     (unless (or (null native) (not (native-window-alive-p native)))
-      (let ((entry (native-window-entry native)))
+      (let ((entry (native-window-entry native))
+	    (text-unwanted-p (shiftf (driver-text-unwanted-p driver) nil)))
 	(flet ((deliver (kind &rest arguments)
 		 (mailbox-push (native-window-mailbox native)
 			       (list* kind entry arguments)))
@@ -281,7 +302,11 @@
 		    (destroy-native-window driver native)
 		    (deliver :closed))))
 	    ((= type +event-key-down+)
-	     (multiple-value-bind (key modifiers) (translate-key event)
+	     (multiple-value-bind (key modifiers) (translate-key driver event)
+	       ;; SDL sends the text of the key right after it, and leaves it
+	       ;; out only if Control or Alt is down.
+	       (setf (driver-text-unwanted-p driver)
+		     (logtest (logior +mod-gui+ +mod-hyper+) modifiers))
 	       (apply #'deliver :key-press key modifiers
 		      (append (if (zerop (cffi:mem-ref event :uint8 37))
 				  '()
@@ -291,17 +316,18 @@
 				  '(:text-follows-p t)
 				  '())))))
 	    ((= type +event-key-up+)
-	     (multiple-value-bind (key modifiers) (translate-key event)
+	     (multiple-value-bind (key modifiers) (translate-key driver event)
 	       (deliver :key-release key modifiers)))
 	    ((= type +event-text-input+)
-	     (deliver :text (event-text event)))
+	     (unless text-unwanted-p
+	       (deliver :text (event-text event))))
 	    ((= type +event-text-editing+)
 	     (let ((cursor (cffi:mem-ref event :int32 32)))
 	       (deliver :composition (event-text event)
 			(if (minusp cursor) nil cursor))))
 	    ((= type +event-mouse-motion+)
 	     (multiple-value-bind (hpos vpos) (pointer-position 28 32)
-	       (deliver :motion hpos vpos :modifiers (sdl-get-mod-state))))
+	       (deliver :motion hpos vpos :modifiers (modifier-state driver))))
 	    ((or (= type +event-mouse-button-down+)
 		 (= type +event-mouse-button-up+))
 	     (let ((button (cffi:mem-ref event :uint8 24)))
@@ -311,7 +337,7 @@
 			      :button-release)
 			  ;; The codes 4 to 7 are for the scroll wheel.
 			  (if (<= button 3) button (+ button 4))
-			  (sdl-get-mod-state)
+			  (modifier-state driver)
 			  hpos vpos
 			  (max 1 (cffi:mem-ref event :uint8 26))))))
 	    ((= type +event-mouse-wheel+)
@@ -322,7 +348,7 @@
 		 (deliver :scroll
 			  (* sign (cffi:mem-ref event :float 24))
 			  (* (- sign) (cffi:mem-ref event :float 28))
-			  (sdl-get-mod-state)
+			  (modifier-state driver)
 			  hpos vpos
 			  (* sign (cffi:mem-ref event :int32 44))
 			  (* (- sign) (cffi:mem-ref event :int32 48))))))))))))
