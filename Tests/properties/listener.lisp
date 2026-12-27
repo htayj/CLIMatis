@@ -21,8 +21,7 @@
   (clim3-framebuffer:zone (typing-entry)))
 
 (defun listener-transcript ()
-  (let ((pane (first (zones-in 'clim3:interactor-pane (listener-window)))))
-    (first (zones-in 'clim3:transcript pane))))
+  (first (zones-in 'clim3:transcript (clim3:find-pane 'clim3-listener::results))))
 
 (defun listener-inspector ()
   (clim3-listener::inspector clim3:*application*))
@@ -90,6 +89,9 @@
      (format nil "(values *package* (+ ~D 1) nil)" number)
      (lambda ()
        (holds (search "Error: trouble" (listener-text)))
+       (holds (search "set-package" (clim3-ext:zone-copy-text
+                                     (clim3:find-pane 'clim3-listener::input))))
+       (holds (not (search "set-package" (listener-text))))
        (holds (search (format nil "Package: ~A" (package-name expected))
                       (clim3-ext:zone-copy-text (listener-window))))
        (holds (equal (list expected (1+ number) nil)
