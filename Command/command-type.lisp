@@ -124,10 +124,10 @@
   (let ((left parameters))
     (loop while (and (not (null left))
 		     (clim3-presentation:more-tokens-p buffer))
-	  append (let* ((position (clim3:buffer-position buffer))
-			(parameter (nth-value 0 (clim3:parse
-						 (parameter-name-type left)
-						 buffer view))))
+	  append (let ((position (clim3:buffer-position buffer))
+		       (parameter (nth-value 0 (clim3:parse
+						(parameter-name-type left)
+						buffer view))))
 		   (note-place position nil)
 		   (setf left (remove parameter left))
 		   (list (clim3-ext:parameter-keyword parameter)
