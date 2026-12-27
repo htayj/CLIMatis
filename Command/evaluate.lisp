@@ -19,6 +19,7 @@
     (dolist (value values)
       (write-value value *standard-output*)
       (terpri))))
+
 ;;; A name that is no variable is most likely a command with a typing error.
 (defun check-variable (form-text form)
   (when (and (typep form-text 'clim3:form-text)

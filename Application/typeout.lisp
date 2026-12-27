@@ -58,7 +58,6 @@
 ;;; where there is nothing in it.  Then it goes away if there has been any
 ;;; input for it, if the object was asked for in the same window, or if there
 ;;; was no output before the object was asked for.
-
 ;;;
 ;;; The text of the output can be marked with the pointer.  A drag that marks
 ;;; something is no reason for the output to go away, and neither is the key
