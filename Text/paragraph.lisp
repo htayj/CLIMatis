@@ -64,6 +64,15 @@
   (and (typep (clim3-ext:parent line) 'clim3:paragraph)
        (inline-line-p line)))
 
+;;; A selection in an inline child has indices in the paragraph itself.
+;;; Replace the paragraph's item vector if those places no longer survive.
+(defmethod clim3-ext:same-contents-p ((old clim3:paragraph) new)
+  (and (call-next-method)
+       (loop for a across (items old) for b across (items new)
+	     always (if (inline-line-p a)
+			(and (inline-line-p b) (clim3-ext:same-contents-p a b))
+			(not (inline-line-p b))))))
+
 (defmethod (setf cached-arrangement) :after ((new null) (zone clim3:paragraph))
   (setf (cached-text-items zone) nil
 	(spans zone) '()))
