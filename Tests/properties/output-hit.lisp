@@ -54,6 +54,8 @@
                        (holds (= (clim3-text::output-place-index gap)
                                  (if (< fraction 1/2) i next)))
                        (holds (= (clim3-text::output-place-index char) i))
+                       (holds (= (clim3-text::output-place-position output gap (list edges))
+                                 (/ (if (< fraction 1/2) start end) scale)))
                        (holds (eq edges (clim3-text::output-edges-at row 0 (list edges)))))))))))))
 
 (defproperty select-text.hit-inside-a-presentation
@@ -77,6 +79,7 @@
                         (first (clim3-text::positions (clim3-text::arrangement word)))
                         (/ (aref (clim3-fonts:text-positions font "red") 1) scale)))
                   (gap (clim3-text::output-hit output x (clim3:vpos word))))
+             (holds (= x (clim3-text::output-place-position output gap)))
              (holds (string= "ed!" (clim3-text::output-string output gap))))))))))
 
 (defproperty select-text.soft-line-end-keeps-its-side
@@ -88,5 +91,6 @@
       (loop for (start end) in (reference-lines port cells width)
             for y = (nth-value 1 (clim3-ext:paragraph-index-position paragraph start))
             for gap = (clim3-text::output-hit paragraph (+ width 100) y)
-            do (holds (clim3-text::output-place-upstream-p gap))
+            do (holds (= y (nth-value 1 (clim3-text::output-place-position paragraph gap))))
+               (holds (clim3-text::output-place-upstream-p gap))
                (holds (= end (clim3-text::output-place-index gap)))))))
