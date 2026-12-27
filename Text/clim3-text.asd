@@ -25,4 +25,5 @@
    (:file "transcript")
    (:file "collector")
    (:file "output-stream")
+   (:file "output-places")
    (:file "changes")))

@@ -87,6 +87,7 @@
    (:file "update")
    (:file "damage")
    (:file "text-streams")
+   (:file "select-text")
    (:file "graphs")
    (:file "moves")
    (:file "covers")

@@ -94,6 +94,7 @@
     update
     damage
     text-streams
+    select-text
     graphs
     moves
     cover

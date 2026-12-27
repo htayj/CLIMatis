@@ -728,6 +728,19 @@
                      (lambda ()
                        (clim3-text::call-with-line-format stream format thunk))))))
 
+(define-planted-defect select-text.the-last-newline-is-lost
+    (:suite :clim3.properties.select-text :function clim3-text::closed-output-row-p)
+  (lambda (output row)
+    (and (call-original output row)
+         (< (clim3:zone-index row) (1- (clim3:zone-count output))))))
+
+(define-planted-defect select-text.columns-are-places
+    (:suite :clim3.properties.select-text :function clim3-text::row-end-index)
+  (lambda (row)
+    (if (typep row 'clim3-text::row)
+        (clim3-text::column row)
+        (call-original row))))
+
 (define-planted-defect text-streams.only-the-left-margin-counts-for-the-size
     (:suite :clim3.properties.text-streams :function clim3-text::margins)
   (lambda (format)

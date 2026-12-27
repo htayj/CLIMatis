@@ -694,6 +694,15 @@
   ((:margins 5 6 ((:string "ab") (:margins 1 2 ((:terpri) (:string "c") (:block 5 5)))
                   (:collect ((:string "d")))))))
 
+(define-regression select-text.slices-in-reading-order.terminal-newline
+  select-text.slices-in-reading-order (:letters :word :icon :blank :blank) t)
+
+(define-regression select-text.slices-in-reading-order.no-columns
+  select-text.slices-in-reading-order (:empty :letters) nil)
+
+(define-regression select-text.slices-in-reading-order.nested
+  select-text.slices-in-reading-order (:stop :nested :block :letters) nil)
+
 (define-regression text-streams.margins-move-the-output.wrapped
   text-streams.margins-move-the-output
   ((:string "abff ab. fbffa ab. fbfa ab.") (:block 20 5)) 5 7 60 t 3/2)
