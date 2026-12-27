@@ -967,10 +967,19 @@
 	 (lambda () (focus-again dialog))
 	 (lambda () (throw (tag dialog) nil))))))
 
+;;; On a non-local exit, restore the requests without calling the body,
+;;; the parser or the check.  Only a reading of the same text counts.
+(defun known-part-requests (field)
+  (let ((reading (reading field)))
+    (when (and reading (eq (clim3-presentation::reading-type reading) (field-type field)))
+      (multiple-value-bind (elements indices caret) (contents field)
+	(let ((known (clim3-presentation::elements reading)))
+	  (when (and (= (length elements) (length known)) (every #'eql elements known))
+	    (part-requests field (clim3-presentation::parts-at reading caret) indices)))))))
+
 ;;; Even without an edit, the focus or the caret may have moved while
 ;;; the inner dialog was open.  Ask for what is there now.
 (defun resume-dialog (dialog returned-p)
-  ;; Do not run the body, the parser or the check on a non-local exit.
   (when returned-p
     (refresh dialog))
   (let* ((entry (focused-entry dialog))
@@ -981,15 +990,7 @@
 	   (setf (last-entry dialog) entry)
 	   (if returned-p
 	       (show-contents field)
-	       (multiple-value-bind (elements indices caret) (contents field)
-		 (let ((reading (reading field)))
-		   (set-dialog-requests
-		    dialog field
-		    (when (and reading (eq (clim3-presentation::reading-type reading)
-					    (field-type field))
-			       (equalp elements (clim3-presentation::elements reading)))
-		      (part-requests field (clim3-presentation::parts-at reading caret)
-				     indices))))))))))
+	       (set-dialog-requests dialog field (known-part-requests field)))))))
 
 ;;; Ask for the values of the fields that BODY describes.  Return a property
 ;;; list of the ids and the objects of those that have a value, in their
@@ -1018,10 +1019,10 @@
     (body &key title (place :modal) window check (done "Done")
 	    (cancel "Cancel") initial-focus)
   (check-effects-allowed 'clim3:accept-values)
-  (let* ((outer *dialog*)
-	 (dialog (make-instance 'dialog :body body :check check))
-	 (answer nil)
-	 (returned-p nil))
+  (let ((outer *dialog*)
+	(dialog (make-instance 'dialog :body body :check check))
+	(answer nil)
+	(returned-p nil))
     (unwind-protect
 	 (let ((*dialog* dialog))
 	   (update-body dialog)
