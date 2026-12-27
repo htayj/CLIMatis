@@ -376,6 +376,37 @@
 
 ;;; An error in the code of the application ends the dialog, and all those around it.
 
+;;; The prompt of a field is its label. Panes in the same window do not repeat it, but
+;;; panes in another window show it.
+(defproperty dialogs.the-label-is-the-prompt
+    ((here (gen-prompt-place)) (elsewhere (gen-prompt-place))
+     (focuses (list (gen-integer-in 0 1) :max-length 4)))
+    (:suite :clim3.properties.dialogs)
+  (with-edges (:window-count 2 :height 400)
+    (loop for window in *edge-windows*
+          for place in (list here elsewhere)
+          do (setf (clim3:child window)
+                   (clim3:vbox (cons (edge-content 1) (prompt-place-panes place)))))
+    (settle)
+    (flet ((check (index)
+             (clim3:focus (entry-field (elt (dialog-entries) index)))
+             (settle)
+             (loop for window in *edge-windows*
+                   for expected in (list 0 (if (shows-prompt-p elsewhere) 1 0))
+                   do (holds (= (loop for pane in (zones-in 'clim3-application::listed-pane
+                                                            (clim3:child window))
+                                      sum (occurrences (format nil "Label ~D." index)
+                                                       (shown-text pane)))
+                                expected)))))
+      (use-edge-window (edge-window))
+      (run-script (append (loop for index in focuses
+                                collect (let ((index index)) (lambda () (check index))))
+                          (list #'clim3:abort))
+                  (lambda ()
+                    (clim3:accepting-values (:window (edge-window))
+                      (clim3:field 'first 'typed-name :style :text :prompt "Label 0.")
+                      (clim3:field 'second 'typed-name :style :text :prompt "Label 1.")))))))
+
 (defun fail-on-five (object)
   (if (eql object 5)
       (error "This is a test.")

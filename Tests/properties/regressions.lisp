@@ -4790,6 +4790,9 @@
 (define-regression typein.a-switch-keeps-the-question-in-sight.field
   typein.a-switch-keeps-the-question-in-sight 0 (interactor nothing interactor prompt))
 
+(define-regression dialogs.the-label-is-the-prompt.two-windows
+  dialogs.the-label-is-the-prompt :documentation :prompt (0 1))
+
 (define-regression typein.the-prompt-is-seen-once.each-place
   typein.the-prompt-is-seen-once
   ((documentation other-prompt prompt) () (documentation) (interactor prompt))

@@ -3544,6 +3544,11 @@
      :function clim3-application::prompt-with-question-p)
   (constantly nil))
 
+(define-planted-defect dialogs.panes-repeat-the-label
+    (:suite :clim3.properties.dialogs
+     :method (clim3-application::labeled-zone (clim3-application::dialog-request)))
+  (constantly nil))
+
 (define-planted-defect typein.nobody-sees-that-a-place-is-gone
     (:suite :clim3.properties.typein :function clim3-application::misplaced-p)
   (constantly nil))

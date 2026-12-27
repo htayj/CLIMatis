@@ -44,14 +44,24 @@
 (defmethod prompt-zone-of ((question pointing-question))
   (typein question))
 
+;;; Return a zone that has the prompt of CONTEXT beside it although there is
+;;; no question for it, or NIL.
+(defgeneric labeled-zone (context))
+
+(defmethod labeled-zone (context)
+  (declare (ignore context))
+  nil)
+
 ;;; Return true if there is a field or a line in WINDOW with the prompt of
 ;;; CONTEXT.
 (defun prompt-with-question-p (window context)
-  (loop for question in *questions*
-	  thereis (and (asks-for-p question context)
-		       (let ((zone (prompt-zone-of question)))
-			 (and (not (null zone))
-			      (eq (clim3-ext:root-zone zone) window))))))
+  (flet ((here-p (zone)
+	   (and (not (null zone))
+		(eq (clim3-ext:root-zone zone) window))))
+    (or (here-p (labeled-zone context))
+	(loop for question in *questions*
+		thereis (and (asks-for-p question context)
+			     (here-p (prompt-zone-of question)))))))
 
 ;;; Return a number if PANE can show the prompt of APPLICATION, and NIL
 ;;; otherwise.  The pane with the smallest number does.
