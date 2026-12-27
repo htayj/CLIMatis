@@ -536,7 +536,9 @@
 ;;; Call OPEN with LAYER in order to open the menu, and let the user choose
 ;;; one of its items.  Return its value and T, or NIL and NIL.
 (defun run-menu (window layer open)
-  (let ((port (clim3-ext:parent window)))
+  (let ((port (clim3-ext:parent window))
+	(requests (or clim3-ext:*input-context*
+		      clim3-presentation:*requests-behind-menu*)))
     (multiple-value-bind (value chosen-p)
 	(call-with-transient-layer
 	 port window layer
@@ -549,7 +551,8 @@
 	   (if (null (clim3-ext:pressed-buttons port window))
 	       (setf (released-p layer) t)
 	       (clim3-ext:capture-pointer port layer layer))
-	   (clim3:event-loop port)
+	   (let ((clim3-presentation:*requests-behind-menu* requests))
+	     (clim3:event-loop port))
 	   nil))
       (if chosen-p (values value t) (values nil nil)))))
 

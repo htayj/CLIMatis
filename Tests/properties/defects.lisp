@@ -3656,6 +3656,12 @@
      :method (clim3-ext:changes-noted-p (clim3-application::edge-column)))
   (constantly t))
 
+(define-planted-defect typein.a-menu-hides-the-question
+    (:suite :clim3.properties.typein :function clim3-presentation:requests-of)
+  (lambda (application)
+    (let ((clim3-presentation:*requests-behind-menu* '()))
+      (call-original application))))
+
 (define-planted-defect typein.the-default-is-shown-while-asking
     (:suite :clim3.properties.typein :function clim3-application::text-without-prompt)
   (lambda (pane application)
