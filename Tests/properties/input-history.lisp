@@ -13,9 +13,6 @@
                       (loop for (nil nil object) in (clim3-edit:text-extents entry)
                             collect (clim3-presentation::buffered-object object)))))
 
-(defun field-value ()
-  (clim3-gadgets:value (typing-field)))
-
 ;;; Against lists of texts and objects. Two entries next to each other differ, but the
 ;;; name of an object that was typed is not the same as that object.
 (defproperty input-history.answers-are-remembered

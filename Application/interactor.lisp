@@ -348,6 +348,10 @@
 	      (string/= "" (clim3-gadgets:value field)))
 	 (erase-input field)
 	 t)
+	((and (clim3:event-matches-p event :command-dialog)
+	      (command-session-p (host field)))
+	 (ask-in-dialog (host field) field)
+	 t)
 	(t
 	 nil)))
 
@@ -365,6 +369,24 @@
 
 (defmethod field-activated ((session session) field)
   (activate session field))
+
+;;; Let the application ask for the rest of the command line.  If it does not
+;;; have an action for it, the line stays.
+(defun ask-in-dialog (session field)
+  (when (asked-for-p session)
+    (let ((reading (complete-reading
+		    field (lambda (elements)
+			    (let ((clim3-command::*incomplete-command-p* t))
+			      (clim3-presentation::read-contents
+			       (request-type session) elements))))))
+      (unless (null reading)
+	(let* ((typed (clim3-presentation::object reading))
+	       (action (clim3-ext:complete-command-in-dialog
+			clim3:*application*
+			(clim3-command::action-command-name typed)
+			(if (consp typed) (rest typed) '()))))
+	  (unless (null action)
+	    (answer session action (clim3:ptype 'clim3:command))))))))
 
 ;;; Nothing happens while the request can not be answered.
 (defun activate (session field)

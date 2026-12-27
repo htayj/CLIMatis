@@ -4175,3 +4175,7 @@
   (lambda (parameter earlier-arguments)
     (multiple-value-bind (default state) (call-original parameter earlier-arguments)
       (values default (if (eq state :failed) :none state)))))
+
+(define-planted-defect typed-input.the-dialog-is-forgotten
+    (:suite :clim3.properties.typed-input :function clim3-application::ask-in-dialog)
+  (constantly nil))

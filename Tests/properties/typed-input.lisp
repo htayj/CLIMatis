@@ -951,3 +951,41 @@ a list of the values of FUNCTION, or a keyword that says how it was left."
                       (classify (string= text (clim3-gadgets:value (typing-field))))
                       (holds (eq :error (first (typing-signature))))))))))
     (holds (eq result :end-of-script))))
+
+;;; Meta-Return hands the line over, whatever is missing in it. Without an action from the
+;;; application, everything stays as it is.
+
+(defvar *dialog-calls* '())
+(defvar *dialog-action* nil)
+
+(defmethod clim3-ext:complete-command-in-dialog
+    ((application typing-application) command-name arguments)
+  (push (cons command-name arguments) *dialog-calls*)
+  *dialog-action*)
+
+(defproperty typed-input.a-dialog-gets-the-line
+    ((line (gen-member '("typed-pay" typed-pay clim3:? clim3:?) '("typed-p" typed-pay clim3:? clim3:?)
+                       '("typed-pay 5" typed-pay 5 clim3:?) '("typed-none" typed-none)
+                       '("typed-pay x") '("typed-pay 5 6") '("")))
+     (action-p (gen-boolean)))
+    (:suite :clim3.properties.typed-input)
+  (destructuring-bind (text . expected) line
+    (let* ((*dialog-calls* '())
+           (*dialog-action* (if action-p '(typed-none) nil))
+           (shown nil)
+           (result (call-with-typing
+                    (lambda () (clim3:acquire-action clim3:*application*))
+                    (list (lambda ()
+                            (clim3:focus (typing-field))
+                            (clim3-framebuffer:handle-text-input (typing-entry) text)
+                            (type-keystroke (typing-entry) '(#\Return :meta))
+                            (setf shown (field-value)))))))
+      (holds (equal *dialog-calls* (if expected (list expected) '())))
+      (if (and expected action-p)
+          (holds (equal result '((typed-none))))
+          (progn
+            (holds (eq result :end-of-script))
+            (holds (string= shown (if (equal text "typed-p") "typed-pay" text))))))))
+
+(defun field-value ()
+  (clim3-gadgets:value (typing-field)))
