@@ -163,6 +163,20 @@
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
+;;; Generic function OFFER-UNCLAIMED-KEY.
+;;;
+;;; Called once for a key press declined by the focus path, before Tab
+;;; traversal and application commands.  SCOPE is the modal input layer
+;;; or, when there is none, the root of the window.
+
+(defgeneric clim3-ext:offer-unclaimed-key (scope event))
+
+(defmethod clim3-ext:offer-unclaimed-key (scope event)
+  (declare (ignore scope event))
+  nil)
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
 ;;; Positions.
 
 ;;; The place of a point that is somewhere in a unit or in a pixel is given

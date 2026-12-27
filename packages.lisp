@@ -289,7 +289,7 @@
    #:attentive-p
    #:find-sensitive-zone
    #:note-sensitive-zone
-   #:accepts-press-p #:preview-event
+   #:accepts-press-p #:preview-event #:offer-unclaimed-key
    #:*pointed-zone*
    #:request-rank
    #:press-gestures

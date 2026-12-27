@@ -740,6 +740,8 @@
       (and (typep event 'clim3:key-press-event)
 	   (preview entry event))
       (not (null (offer-event entry (focus-path entry) event)))
+      (and (typep event 'clim3:key-press-event)
+	   (clim3-ext:offer-unclaimed-key (or (input-layer entry) (zone entry)) event))
       (not (null (handle-tab entry event)))
       (and (boundp 'clim3:*application*)
 	   (clim3:handle-event (symbol-value 'clim3:*application*) event))))
