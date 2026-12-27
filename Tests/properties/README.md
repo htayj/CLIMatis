@@ -106,6 +106,7 @@ processor.
 | `damage`   | only the pixels that can have changed are painted, and they equal those of a complete repaint |
 | `text-streams` | where margins, stops and blocks put what is written to a stream, against the same output without them; presentations in the output |
 | `select-text` | places in output and the text between them, including nested presentations |
+| `wide-values` | a presentation across visual lines compared with plain text; highlighting, clicks, hints and copying |
 | `graphs`   | which nodes and edges a graph has, where they are, and its pixels, against a naive layout |
 | `moves`    | what a zone says about its place is right for its pixels, so that they can be moved |
 | `cover`    | what a solid color hides is not painted, and the pixels equal those of painting everything |

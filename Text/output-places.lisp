@@ -103,7 +103,7 @@
 
 (defun row-end-index (row)
   (if (typep row 'row)
-      (reduce #'+ (items row) :key #'item-length :initial-value 0)
+      (reduce #'+ (text-items row) :key #'item-length :initial-value 0)
       1))
 
 (defun closed-output-row-p (output row)
@@ -135,7 +135,7 @@
 
 (defun output-item-at (row index)
   (if (typep row 'row)
-      (loop with offset = 0 for item across (items row)
+      (loop with offset = 0 for item across (text-items row)
 	    when (and (= offset index) (clim3:zone-p item)) return item
 	    do (incf offset (item-length item)))
       (block-item row)))
@@ -254,7 +254,7 @@
 			(when (and fence (clim3:zone-p item)) (funcall fence))
 			(setf index next))))
 	       (if (typep row 'row)
-		   (loop for item across (items row) while (<= index hi)
+		   (loop for item across (text-items row) while (<= index hi)
 			 do (part item))
 		   (part (block-item row)))))))
       (walk output start end #'identity))))

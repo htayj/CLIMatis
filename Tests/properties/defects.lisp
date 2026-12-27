@@ -1196,6 +1196,10 @@
       (setf (clim3-text::transcript-line-p child) t))
     (call-original child)))
 
+(define-planted-defect wide-values.every-value-is-a-box
+    (:suite :clim3.properties.wide-values :function clim3-text::inline-line-p)
+  (constantly nil))
+
 (define-planted-defect transcript.zones-in-deleted-lines-keep-their-parent
     (:suite :clim3.properties.transcript :function clim3-text::release-output)
   (constantly nil))

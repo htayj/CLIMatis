@@ -34,7 +34,60 @@
 		     :reader preferred-width)
    ;; The number of additional units below each line.
    (%line-spacing :initarg :line-spacing :initform 0
-		  :reader line-spacing)))
+		  :reader line-spacing)
+   (%text-items :initform nil :accessor cached-text-items)
+   (%spans :initform '() :accessor spans)))
+
+(defmethod clim3-ext:slot-roles append ((zone clim3:paragraph))
+  '((%text-items :derived) (%spans :derived)))
+
+;;; A line of text that can be broken with the paragraph around it.  It is
+;;; still one child, but the paragraph measures and paints its characters.
+(defclass inline-line (line)
+  ((%bands :initform '() :accessor bands)))
+
+(defmethod clim3-ext:slot-roles append ((zone inline-line))
+  '((%bands :derived)))
+
+(defgeneric inline-background (line))
+
+(defmethod inline-background ((line inline-line))
+  nil)
+
+(defun inline-line-p (item)
+  (and (typep item 'inline-line)
+       (plusp (length (items item)))
+       (zerop (margins (line-format item)))
+       (every (lambda (part) (typep part 'run)) (items item))))
+
+(defun inline-p (line)
+  (and (typep (clim3-ext:parent line) 'clim3:paragraph)
+       (inline-line-p line)))
+
+;;; There are no children to place or unbroken line to measure in this case.
+(defmethod clim3-ext:impose-child-layouts ((zone inline-line))
+  (unless (inline-p zone) (call-next-method)))
+
+;;; A selection in an inline child has indices in the paragraph itself.
+;;; Replace the paragraph's item vector if those places no longer survive.
+(defmethod clim3-ext:same-contents-p ((old clim3:paragraph) new)
+  (and (call-next-method)
+       (loop for a across (items old) for b across (items new)
+	     always (if (inline-line-p a)
+			(and (inline-line-p b) (clim3-ext:same-contents-p a b))
+			(not (inline-line-p b))))))
+
+(defmethod (setf cached-arrangement) :after ((new null) (zone clim3:paragraph))
+  (setf (cached-text-items zone) nil
+	(spans zone) '()))
+
+;;; Keep ITEMS for parentage, updating and collecting output.  The text
+;;; view counts the characters in a span, even before there is a port.
+(defun text-items (row)
+  (if (typep row 'clim3:paragraph)
+      (or (cached-text-items row)
+	  (setf (cached-text-items row) (expand-lines row)))
+      (items row)))
 
 ;;; CONTENTS is either an item or a list of items.  An item is a string, a
 ;;; zone, or a list of a string and the keyword arguments :STYLE and
@@ -167,6 +220,36 @@
 (defun style-dimensions (port style)
   (values (clim3:text-style-ascent port style)
 	  (1+ (clim3:text-style-descent port style))))
+
+(defun item-length (item)
+  (etypecase item
+    (run (length (chars item)))
+    (integer 0)
+    (clim3:zone 1)))
+
+;;; Join adjacent runs just as ordinary writes do, so even kerning across
+;;; the ends of a presentation is the same as for plain text.
+(defun expand-lines (paragraph)
+  (let ((items (items paragraph)))
+    (if (notany #'inline-line-p items)
+	items
+	(let ((row (make-instance 'line :style (style paragraph)))
+	      (index 0)
+	      (spans '()))
+	  (flet ((add (item)
+		   (incf index (item-length item))
+		   (if (typep item 'run)
+		       (append-chars row (chars item) 0 (length (chars item))
+				     (style item) (color item))
+		       (vector-push-extend item (items row)))))
+	    (loop for item across items
+		  do (if (inline-line-p item)
+			 (let ((start index))
+			   (map nil #'add (items item))
+			   (push (list item start index) spans))
+			 (add item))))
+	  (setf (spans paragraph) (nreverse spans))
+	  (items row)))))
 
 (defun measure-words (paragraph)
   (let ((port (clim3-ext:client paragraph))
@@ -326,7 +409,7 @@
 					     string start next after-space-p))))
 			  (setf after-space-p space-p
 				start next)))))
-      (loop for item across (items paragraph)
+      (loop for item across (text-items paragraph)
 	    for position from 0
 	    do (etypecase item
 		 (clim3:zone (add-zone item))
@@ -375,12 +458,6 @@
 ;;;
 ;;; Breaking lines.
 
-(defun item-length (item)
-  (etypecase item
-    (run (length (chars item)))
-    (integer 0)
-    (clim3:zone 1)))
-
 (defun item-starts (paragraph)
   (let ((words (paragraph-words paragraph)))
     (or (words-item-starts words)
@@ -390,7 +467,7 @@
 		     (lambda (item)
 		       (prog1 start
 			 (incf start (item-length item))))
-		     (items paragraph)))))))
+		     (text-items paragraph)))))))
 
 ;;; Return the number of pixels that the characters of ITEM from FROM to TO
 ;;; need on a line.
@@ -408,7 +485,7 @@
       (let* ((starts (item-starts paragraph))
 	     (i (1- (first-index (lambda (i) (>= (aref starts i) index))
 				 (length starts))))
-	     (item (aref (items paragraph) i)))
+	     (item (aref (text-items paragraph) i)))
 	(and (typep item 'run)
 	     (char= (char (chars item) (- index (aref starts i) 1))
 		    #\Newline)))))
@@ -466,7 +543,7 @@
 ;;; line, provided that the line is not closed up.  A part is only measured if
 ;;; there is another one after it.  The stops are left out.
 (defun map-line-parts (function paragraph start end)
-  (loop with items = (items paragraph)
+  (loop with items = (text-items paragraph)
 	with starts of-type positions = (item-starts paragraph)
 	with pen = 0
 	;; What is known when there is a stop: whether it is on a line that is
@@ -953,7 +1030,7 @@
 		     0)))
 
 (defmethod clim3-ext:impose-child-layouts ((zone clim3:paragraph))
-  (when (some #'clim3:zone-p (items zone))
+  (when (some #'clim3:zone-p (text-items zone))
     (loop for line across (current-lines zone)
 	  do (map-placed-parts
 	      (lambda (item from to hpos)
@@ -968,7 +1045,16 @@
 	      zone line))))
 
 (defmethod clim3-ext:appearance ((zone clim3:paragraph))
-  (call-next-method))
+  (let ((appearance (call-next-method)))
+    (if (null (spans zone))
+	appearance
+	(cons (loop for (line start) in (spans zone)
+		    for ink = (inline-background line)
+		    for changes = (changing-inks line)
+		    when (or ink changes)
+		      collect (list start (when ink (clim3-color:ink-appearance ink))
+				    changes))
+	      appearance))))
 
 ;;; Return a list with an element for each part of LINE that is not a zone: the
 ;;; characters, the run that they belong to, and their horizontal position in
@@ -990,7 +1076,7 @@
   (let ((words (paragraph-words paragraph)))
     (when (null (words-ink-top words))
       (let ((top 0) (bottom 0))
-	(loop for item across (items paragraph)
+	(loop for item across (text-items paragraph)
 	      do (when (typep item 'run)
 		   (multiple-value-bind (item-top item-bottom)
 		       (clim3-fonts:text-ink-rows
@@ -1026,6 +1112,12 @@
 
 (defmethod clim3-ext:paint ((zone clim3:paragraph))
   (let ((lines (current-lines zone)))
+    (loop for (child) in (spans zone)
+	  for ink = (inline-background child)
+	  when ink
+	    do (loop for (x y width height) in (bands child)
+		     do (clim3:with-area (x y width height)
+			  (clim3:paint-rectangle ink))))
     (multiple-value-bind (first end) (lines-to-paint zone lines)
       (loop for i from first below end
 	    for line = (aref lines i)
@@ -1048,7 +1140,7 @@
 ;;; not shown.
 (defun clim3-ext:paragraph-index-position (paragraph index)
   (check-type index (integer 0))
-  (unless (<= index (reduce #'+ (items paragraph) :key #'item-length))
+  (unless (<= index (reduce #'+ (text-items paragraph) :key #'item-length))
     (error "There is no index ~d in ~s." index paragraph))
   (clim3-ext:with-scale-of (paragraph)
     (index-position paragraph index)))

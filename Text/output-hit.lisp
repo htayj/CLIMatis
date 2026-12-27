@@ -80,6 +80,51 @@
 		       :lefts lefts :rights rights :indices indices
 		       :objects objects :monotone-p monotone-p)))
 
+;;; Inline presentations use the same edges as marking and copying.  One
+;;; child can have a band on several lines, but never two on the same one.
+(defun add-inline-band (child start end edges)
+  (let ((indices (output-edges-indices edges)))
+    (flet ((edge (index)
+	     (first-index (lambda (i) (>= (aref indices i) index))
+			  (length indices))))
+      (let ((i (edge start)) (j (edge end)))
+	(when (< i j)
+	  (let ((left (/ (aref (output-edges-lefts edges) i) clim3-ext:*scale*))
+		(right (/ (aref (output-edges-rights edges) (1- j)) clim3-ext:*scale*)))
+	    (when (< left right)
+	      (push (list left (output-edges-top edges) (- right left)
+			  (output-edges-height edges))
+		    (bands child)))))))))
+
+(defun fit-inline-line (child)
+  (let ((bands (bands child)))
+    (if (null bands)
+	(progn (setf (clim3-ext:hpos child) 0 (clim3-ext:vpos child) 0)
+	       (clim3-ext:impose-size child 0 0))
+	(loop for (x y width height) in bands
+	      minimize (floor x) into left
+	      minimize y into top
+	      maximize (ceiling (+ x width)) into right
+	      maximize (+ y height) into bottom
+	      finally (setf (clim3-ext:hpos child) left (clim3-ext:vpos child) top)
+		      (clim3-ext:impose-size child (- right left) (- bottom top))))))
+
+;;; Walk the spans and lines together.  Only measure lines that have a span.
+(defmethod clim3-ext:impose-child-layouts :after ((zone clim3:paragraph))
+  (let ((remaining (spans zone)))
+    (when remaining
+      (loop for (child) in remaining do (setf (bands child) '()))
+      (loop for line across (current-lines zone)
+	    while remaining
+	    do (loop while (and remaining (<= (third (first remaining)) (line-start line)))
+		     do (pop remaining))
+	       (loop with edges = nil
+		     for (child start end) in remaining
+		     while (< start (line-end line))
+		     do (unless edges (setf edges (output-edges-for-line zone line nil)))
+			(add-inline-band child start end edges)))
+      (loop for (child) in (spans zone) do (fit-inline-line child)))))
+
 ;;; The caller may retain the last few lines while tracking the pointer.
 (defun output-edges-at (row y cache)
   (let* ((line (when (typep row 'clim3:paragraph)
