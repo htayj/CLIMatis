@@ -212,6 +212,13 @@
 	       (clim3:delete-zone transcript 0)
 	       (release-output line)))))
 
+;;; An update of a pane keeps the transcript but can change its limit.
+(defun change-transcript-limit (transcript limit)
+  (check-type limit (or null (integer 1)))
+  (unless (eql limit (limit transcript))
+    (setf (slot-value transcript '%limit) limit)
+    (delete-first-lines transcript)))
+
 (defmethod clim3-ext:end-line ((sink clim3:transcript))
   (when (null (open-line sink))
     (add-line sink))

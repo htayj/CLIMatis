@@ -5111,6 +5111,26 @@
     (clim3-framebuffer::damage-of-move '() '() (make-hash-table) skeleton '(0 0 400 400) 0 1)
     (call-original reports skeleton size)))
 
+(define-planted-defect frames.the-pointer-overrides-the-command-pane
+    (:suite :clim3.properties.frames :function clim3-application::prefer-local-interactors)
+  (lambda (application panes)
+    (declare (ignore application))
+    panes))
+
+(define-planted-defect frames.the-output-keeps-its-first-limit
+    (:suite :clim3.properties.frames
+     :method (clim3-ext:take-over (clim3-application::output-pane t)))
+  (constantly nil))
+
+(define-planted-defect frames.the-output-always-goes-with-the-input
+    (:suite :clim3.properties.frames :function clim3-application::output-pane-stream)
+  (constantly nil))
+
+(define-planted-defect frames.a-command-can-use-another-applications-field
+    (:suite :clim3.properties.frames
+     :method (clim3-application::taken-p (clim3-application::application-pane t)))
+  (constantly nil))
+
 (define-planted-defect frames.prompts-are-those-of-any-application
     (:suite :clim3.properties.frames :function clim3-presentation:requests-of)
   (lambda (application)
@@ -5649,6 +5669,11 @@
 (define-planted-defect typein.what-paints-the-mark-gets-the-press
     (:suite :clim3.properties.typein :function clim3-gadgets::below-pointer-p)
   (constantly t))
+
+(define-planted-defect typed-input.a-transcript-never-grows
+    (:suite :clim3.properties.typed-input
+     :method (clim3-application::grow-transcript-p (clim3:interactor-pane)))
+  (constantly nil))
 
 (define-planted-defect typed-input.a-transcript-takes-all-room
     (:suite :clim3.properties.typed-input :function clim3-application::show-transcript)

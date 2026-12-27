@@ -106,7 +106,8 @@
 ;;; CALL-AS-APPLICATION does.  Any thread can call this function, and it does
 ;;; not wait.  Return true if FUNCTION has been posted, and NIL if
 ;;; APPLICATION is not running.  FUNCTION is not called if the application
-;;; exits first.
+;;; exits first.  Look for its output pane at the time of the call, on its
+;;; own thread.
 (defun clim3:call-in-application (application function)
   (let ((entry (find-entry application))
 	(port (port application)))
@@ -116,4 +117,9 @@
 	 port
 	 (lambda ()
 	   (when (eq (find-entry application) entry)
-	     (call-as-application application function)))))))
+	     (flet ((call ()
+		      (let ((*standard-output*
+			      (or (output-pane-stream application)
+				  *standard-output*)))
+			(funcall function))))
+	       (call-as-application application #'call))))))))

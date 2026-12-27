@@ -4591,6 +4591,28 @@
   ((:status "a") (:status "a") (:title "b") (:title "b") (:view 1) (:view 2) (:switch status-only)
    (:view 0) (:status nil) (:title nil) (:run-again) (:switch all)))
 
+(define-regression frames.typed-commands-stay-with-their-application.posted
+  frames.typed-commands-stay-with-their-application 7 4 12 nil)
+
+(define-regression frames.typed-commands-stay-with-their-application.foreign-pointer
+  frames.typed-commands-stay-with-their-application 7 4 12 t)
+
+(define-regression frames.an-update-changes-the-limit-of-the-output.fewer
+  frames.an-update-changes-the-limit-of-the-output 5 1)
+
+(define-regression frames.an-update-changes-the-limit-of-the-output.all
+  frames.an-update-changes-the-limit-of-the-output 2 nil)
+
+(define-regression frames.only-a-shown-output-pane-gets-the-output.back-and-forth
+  frames.only-a-shown-output-pane-gets-the-output
+  ((t 2) (nil 3) (t 4) (t 5) (t 6) (nil 7)))
+
+(define-regression update.each-kind-can-change.command-pane update.each-kind-can-change
+  :command-pane (0 3 1 0))
+
+(define-regression update.each-kind-can-change.output-pane update.each-kind-can-change
+  :output-pane (0 2 1))
+
 (define-regression update.each-kind-can-change.title-pane update.each-kind-can-change
   :title-pane (1 0))
 
@@ -5515,6 +5537,12 @@
 
 (define-regression select-text.the-text-of-a-row-can-be-anywhere-in-it.indented
   select-text.the-text-of-a-row-can-be-anywhere-in-it 20 10 6)
+
+(define-regression typed-input.a-growing-transcript-gets-the-extra-room.interactor
+  typed-input.a-growing-transcript-gets-the-extra-room 5 200 nil)
+
+(define-regression typed-input.a-growing-transcript-gets-the-extra-room.command-pane
+  typed-input.a-growing-transcript-gets-the-extra-room 3 160 t)
 
 (define-regression typed-input.a-transcript-leaves-the-room-to-others.demo
   typed-input.a-transcript-leaves-the-room-to-others 5 500)

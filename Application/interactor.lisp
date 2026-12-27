@@ -43,9 +43,10 @@
    (%keeps-focus-p :initarg :focused-p :accessor keeps-focus-p)
    (%prompt-wrap :initform (clim3:wrap) :reader prompt-wrap)
    (%field-wrap :initform (clim3:wrap) :reader field-wrap)
-   ;; The natural height of the transcript in lines, or NIL if there is none,
-   ;; and the largest number of lines that it keeps.
+   ;; The natural height in lines, or NIL if there is no transcript.
    (%transcript-lines :initarg :transcript-lines :reader transcript-lines)
+   (%grow-transcript-p :initarg :grow-transcript-p :reader grow-transcript-p)
+   ;; The largest number of lines to keep, or NIL for all of them.
    (%transcript-limit :initarg :transcript-limit :reader transcript-limit)
    (%transcript-frame :initform (clim3:vframe 0 0 0) :reader transcript-frame)
    ;; These are NIL until a transcript is shown.
@@ -56,7 +57,8 @@
    (%last-use :initform 0 :accessor last-use))
   (:default-initargs :command-prompt "Command" :columns *default-columns*
 		     :focused-p nil
-		     :transcript-lines nil :transcript-limit 2000))
+		     :transcript-lines nil :grow-transcript-p nil
+		     :transcript-limit 2000))
 
 (defmethod clim3-ext:slot-roles append ((zone clim3:interactor-pane))
   '((%session :derived) (%sessions :derived) (%keeps-focus-p :derived)
@@ -298,21 +300,29 @@
   (show-transcript pane)
   (show-session pane nil))
 
-;;; Return a pane.  COMMAND-PROMPT is the prompt for a command, and COLUMNS
-;;; is the natural width of the field in characters.  If FOCUSED-P is true,
-;;; the first field gets the focus, whatever it is for.  If TRANSCRIPT-LINES is
-;;; not NIL, there is a transcript of at most that height in lines, which
-;;; keeps the last TRANSCRIPT-LIMIT lines.
-(defun clim3:interactor-pane
-    (&key (command-prompt "Command") (columns *default-columns*) focused-p
-       transcript-lines (transcript-limit 2000))
+(defun make-interactor-pane
+    (class command-prompt columns focused-p
+     transcript-lines grow-transcript-p transcript-limit)
   (check-type command-prompt string)
   (check-type columns (integer 1))
   (check-type transcript-lines (or null (integer 1)))
-  (check-type transcript-limit (integer 1))
-  (make-instance 'clim3:interactor-pane
+  (check-type transcript-limit (or null (integer 1)))
+  (make-instance class
     :command-prompt command-prompt :columns columns :focused-p focused-p
-    :transcript-lines transcript-lines :transcript-limit transcript-limit))
+    :transcript-lines transcript-lines :grow-transcript-p grow-transcript-p
+    :transcript-limit transcript-limit))
+
+;;; Return a pane.  COMMAND-PROMPT is the prompt for a command, and COLUMNS
+;;; is the natural width of the field in characters.  If FOCUSED-P is true,
+;;; the first field gets the focus, whatever it is for.  If TRANSCRIPT-LINES is
+;;; not NIL, that is the natural height of the transcript, which can grow
+;;; beyond it if GROW-TRANSCRIPT-P is true.  The transcript keeps the last
+;;; TRANSCRIPT-LIMIT lines, or all of them if that is NIL.
+(defun clim3:interactor-pane
+    (&key (command-prompt "Command") (columns *default-columns*) focused-p
+       transcript-lines grow-transcript-p (transcript-limit 2000))
+  (make-interactor-pane 'clim3:interactor-pane command-prompt columns focused-p
+			transcript-lines grow-transcript-p transcript-limit))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -743,8 +753,7 @@
 	while (clim3:zone-p zone)
 	  thereis (find zone (clim3-ext:layers clim3:*port*) :test #'eq)))
 
-;;; Return true if PANE is only there for a request of some application other
-;;; than APPLICATION, so that it can not be used for one of APPLICATION.
+;;; Return true if PANE is reserved for another application.
 (defgeneric taken-p (pane application))
 
 (defmethod taken-p (pane application)
@@ -757,13 +766,14 @@
 ;;; it, or while there is no such layer if LAYER is NIL.
 (defun find-interactor (typein-p &optional (layer (input-layer))
 				   (application (current-application)))
-  (let ((panes (loop for pane in (reverse (listed-panes clim3:*port*))
-		     when (and (typep pane 'clim3:interactor-pane)
-			       (eq (layer-around pane) layer)
-			       (not (taken-p pane application))
-			       (or typein-p
-				   (not (typep pane 'typein-pane))))
-		       collect pane)))
+  (let* ((usable (loop for pane in (reverse (listed-panes clim3:*port*))
+		       when (and (typep pane 'clim3:interactor-pane)
+				 (eq (layer-around pane) layer)
+				 (not (taken-p pane application))
+				 (or typein-p
+				     (not (typep pane 'typein-pane))))
+			 collect pane))
+	 (panes (prefer-local-interactors application usable)))
     (or (find-if (lambda (pane)
 		   (eq (clim3-ext:root-zone pane)
 		       (clim3-ext:pointer-window clim3:*port*)))
