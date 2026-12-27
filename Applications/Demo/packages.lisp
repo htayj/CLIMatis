@@ -49,6 +49,7 @@
    #:view-lines
    #:view-pages
    #:view-oldest
+   #:view-sideways
    #:jump-to-bottom
    #:*ink*
    #:*paper*

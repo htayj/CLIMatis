@@ -207,6 +207,29 @@
 	  (drag 2000)
 	  (check-position #'identity))))
 
+;;; Return a list of events that check that the keys that are usual for that
+;;; move the view, in which not everything fits.
+(defun view-key-events ()
+  (labels ((check-position (function)
+	     (check (lambda (demo)
+		      (let ((scroller (clim3-demo:follower demo)))
+			(is (funcall function
+				     (clim3-ext:scroll-position scroller :vertical)
+				     (clim3-ext:scroll-limit scroller :vertical)))))))
+	   (at-start-p (position limit)
+	     (and (plusp limit) (= position 0)))
+	   (at-end-p (position limit)
+	     (and (plusp limit) (= position limit)))
+	   (away-p (position limit)
+	     (declare (ignore limit))
+	     (plusp position)))
+    (list '(:key :home) (check-position #'at-start-p)
+	  '(:key :down) (check-position #'away-p)
+	  '(:key :up) (check-position #'at-start-p)
+	  '(:key :page-down) (check-position #'away-p)
+	  '(:key :page-up) (check-position #'at-start-p)
+	  '(:key :end) (check-position #'at-end-p))))
+
 ;;; Return the vertical position in the window of the last row, relative
 ;;; to the position for which it touches the bottom of the view.
 (defun last-row-distance (demo)

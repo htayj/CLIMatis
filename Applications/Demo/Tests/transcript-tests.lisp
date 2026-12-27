@@ -78,10 +78,16 @@
       ,(lambda (demo)
 	 (let* ((zone (clim3-demo-transcript::transcript-zone demo))
 		(line (clim3:find-zone zone (1- (clim3:zone-count zone))))
-		(scroller (clim3-demo-transcript::scroller demo))
+		(scroller (clim3-demo:follower demo))
 		(bottom (+ (nth-value 1 (zone-origin scroller))
 			   (clim3:height scroller))))
 	   (is (= 62 (clim3:zone-count zone)))
 	   (is (= bottom (+ (nth-value 1 (zone-origin line))
 			    (clim3:height line)))))
 	 nil)))))
+
+(test transcript.keys-move-the-view
+  (run-script 'clim3-demo-transcript:transcript
+	      `(,@(loop repeat 8 collect '(:key #\t))
+		,@(view-key-events))
+	      :height 300))

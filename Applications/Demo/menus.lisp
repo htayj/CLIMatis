@@ -26,13 +26,21 @@
 (define-demo menus
     ((%documents :initform (make-documents) :accessor documents)
      (%documents-wrap :initform (clim3:wrap) :reader documents-wrap)
-     (%new-count :initform 0 :accessor new-count))
+     (%new-count :initform 0 :accessor new-count)
+     (%scroller :accessor follower))
   :title "Menus"
   :group :input
   :documentation "Use the menu bar, or press the right button on a document."
   :commands (new-document copy-document delete-document delete-all
-	     set-color sort-documents show-menu about)
-  :keystrokes (((#\n) new-document)
+	     set-color sort-documents show-menu about
+	     view-lines view-pages view-oldest jump-to-bottom)
+  :keystrokes (((:up) (view-lines -1))
+	       ((:down) (view-lines 1))
+	       ((:page-up) (view-pages -1))
+	       ((:page-down) (view-pages 1))
+	       ((:home) view-oldest)
+	       ((:end) jump-to-bottom)
+	       ((#\n) new-document)
 	       ((#\d) delete-document)
 	       ((#\a) (sort-documents :name)))
   :menu (("Document"
@@ -177,14 +185,15 @@
 
 (defmethod make-zone ((demo menus))
   (show-documents demo)
-  (clim3:vbox*
-   (clim3-gadgets:menu-bar (clim3:command-table demo))
-   (clim3:vbrick 28 (clim3:hbox* (clim3:hbrick 16) (request-line demo)))
-   (clim3:sponge
-    (clim3:border 10 (clim3:hsponge
-		      (clim3-gadgets:scroller (documents-wrap demo)
-					      :horizontal nil))))
-   (clim3:vbrick 24 (panel (clim3:pointer-documentation-pane
-			    :default "Nothing is under the pointer.")
-			   (clim3-gadgets:background-color
-			    clim3-gadgets:*theme*)))))
+  (let ((scroller (clim3-gadgets:scroller (documents-wrap demo)
+					  :horizontal nil)))
+    (setf (follower demo) (clim3-gadgets:viewport scroller))
+    (clim3:vbox*
+     (clim3-gadgets:menu-bar (clim3:command-table demo))
+     (clim3:vbrick 28 (clim3:hbox* (clim3:hbrick 16) (request-line demo)))
+     (clim3:sponge
+      (clim3:border 10 (clim3:hsponge scroller)))
+     (clim3:vbrick 24 (panel (clim3:pointer-documentation-pane
+			      :default "Nothing is under the pointer.")
+			     (clim3-gadgets:background-color
+			      clim3-gadgets:*theme*))))))

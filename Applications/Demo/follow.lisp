@@ -56,7 +56,11 @@
 ;;; The position of the rows for which the last row is at the bottom of
 ;;; the view, or at its place below the others if there is room for all
 ;;; of them.
-(defun bottom-position (scroller)
+(defgeneric bottom-position (scroller)
+  (:method (scroller)
+    (- (clim3-ext:scroll-limit scroller :vertical))))
+
+(defmethod bottom-position ((scroller follow-scroll))
   (min 0 (- (clim3:height scroller) (row-height scroller (rows-of scroller)))))
 
 (defun move-rows-to (scroller position)
@@ -240,8 +244,9 @@
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
-;;; Moving the view.  A demo that has a FOLLOW-SCROLL has a method on
-;;; FOLLOWER, and the names of these commands among its own.
+;;; Moving the view.  A demo that has a FOLLOW-SCROLL, or any other scroll
+;;; zone that is to be moved with the keyboard, has a method on FOLLOWER,
+;;; and the names of these commands among its own.
 
 (defgeneric follower (demo))
 
@@ -328,6 +333,9 @@
 (clim3:define-command jump-to-bottom ()
   (let ((scroller (follower (current-demo))))
     (setf (clim3:vpos (rows-of scroller)) (bottom-position scroller))))
+
+(clim3:define-command view-sideways ((distance integer))
+  (clim3:scroll-by (follower (current-demo)) distance 0))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;

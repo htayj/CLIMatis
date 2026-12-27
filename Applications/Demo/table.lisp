@@ -8,12 +8,22 @@
 (define-demo table
     ((%grid-wrap :initform (clim3:wrap) :reader grid-wrap)
      ;; A list of rows, each of which is a list of strings.
-     (%rows :accessor rows))
+     (%rows :accessor rows)
+     (%scroller :accessor follower))
   :title "Table"
   :group :layout
   :documentation "A table with a header row and a header column."
-  :commands (add-row remove-row lengthen-cell)
-  :keystrokes (((#\a) add-row)
+  :commands (add-row remove-row lengthen-cell
+	     view-lines view-pages view-oldest jump-to-bottom view-sideways)
+  :keystrokes (((:up) (view-lines -1))
+	       ((:down) (view-lines 1))
+	       ((:page-up) (view-pages -1))
+	       ((:page-down) (view-pages 1))
+	       ((:home) view-oldest)
+	       ((:end) jump-to-bottom)
+	       ((:left) (view-sideways -40))
+	       ((:right) (view-sideways 40))
+	       ((#\a) add-row)
 	       ((#\r) remove-row)
 	       ((#\l) lengthen-cell)))
 
@@ -89,15 +99,17 @@
 
 (defmethod make-zone ((demo table))
   (change-rows demo (subseq *planets* 0 *initial-row-count*))
-  (clim3:border
-   20
-   (clim3:vbox*
-    (toolbar (command-button "Add a row" 'add-row)
-	     (command-button "Remove a row" 'remove-row)
-	     (command-button "Lengthen a cell" 'lengthen-cell))
-    (clim3:vbrick 16)
-    (clim3-gadgets:scroller
-     (panel (clim3:border 2 (grid-wrap demo)) *line-color*)))))
+  (let ((scroller (clim3-gadgets:scroller
+		   (panel (clim3:border 2 (grid-wrap demo)) *line-color*))))
+    (setf (follower demo) (clim3-gadgets:viewport scroller))
+    (clim3:border
+     20
+     (clim3:vbox*
+      (toolbar (command-button "Add a row" 'add-row)
+	       (command-button "Remove a row" 'remove-row)
+	       (command-button "Lengthen a cell" 'lengthen-cell))
+      (clim3:vbrick 16)
+      scroller))))
 
 (clim3:define-command add-row ()
   (let* ((demo (current-demo))
