@@ -72,6 +72,11 @@
    #:yank
    #:yank-pop
    #:transpose-chars
+   #:forward-expression
+   #:backward-expression
+   #:kill-expression
+   #:backward-kill-expression
+   #:transpose-expressions
    #:set-mark
    #:put-mark
    #:*keystroke*

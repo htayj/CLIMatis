@@ -5326,3 +5326,14 @@
     (:suite :clim3.properties.forms :function clim3-presentation::read-elements)
   (lambda (form-text)
     (nth-value 0 (read-from-string (clim3:form-text-string form-text)))))
+
+(define-planted-defect forms.an-object-is-several-expressions
+    (:suite :clim3.properties.forms :function clim3-edit::expressions-from)
+  (lambda (string start objects inside-p)
+    (declare (ignore objects))
+    (call-original string start '() inside-p)))
+
+(define-planted-defect forms.transposing-forgets-objects
+    (:suite :clim3.properties.forms :function clim3-edit::join-texts)
+  (lambda (text1 text2)
+    (concatenate 'string (clim3-edit:text-string text1) (clim3-edit:text-string text2))))

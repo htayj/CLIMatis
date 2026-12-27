@@ -249,3 +249,100 @@
       (holds checked-p)
       (holds (null lines))
       (holds (null evaluated)))))
+
+;;; The editor commands for expressions.
+
+(defparameter *expressions*
+  (append *form-atoms* '("(a (b) \"c)\" #\\))" "'(a b)" "`(a ,b ,@c)" "#'(lambda (x) x)" ";" "a b")))
+
+(defun expression-buffer (indices space inside-p)
+  "Return a buffer with some expressions, and a list of the start and the end of each. The last
+two of *EXPRESSIONS* are the texts of objects."
+  (let ((buffer (clim3-edit:make-buffer "")) (bounds '()))
+    (flet ((add (text)
+             (clim3-edit:insert buffer (clim3-edit::end-position buffer) text)
+             (buffer-index buffer (clim3-edit::end-position buffer))))
+      (add (if inside-p "x (" ""))
+      (loop for index in indices
+            for text = (elt *expressions* index)
+            do (let ((start (add space)))
+                 (push (list start
+                             (add (if (< index (- (length *expressions*) 2))
+                                      text
+                                      (clim3-edit:make-fragment
+                                       text (list (list 0 (length text) :object))))))
+                       bounds)))
+      (add (if inside-p " ) y" " ")))
+    (values buffer (nreverse bounds))))
+
+(defun point-index (buffer)
+  (buffer-index buffer (clim3-edit:point buffer)))
+
+(defun put-point (buffer index)
+  (let ((position (index-position (clim3-edit:buffer-string buffer) index)))
+    (clim3-edit:move-mark buffer (clim3-edit:point buffer) position)))
+
+(defun gen-expression-indices ()
+  (generator (list (gen-integer-in 0 (1- (length *expressions*))) :min-length 2 :max-length 5)))
+
+(defproperty forms.motion-visits-every-expression
+    ((indices (gen-expression-indices)) (space (gen-integer-in 0 (1- (length *form-spaces*))))
+     (inside-p (gen-boolean)))
+    (:suite :clim3.properties.forms)
+  (multiple-value-bind (buffer bounds)
+      (expression-buffer indices (elt *form-spaces* space) inside-p)
+    (put-point buffer (if inside-p 3 0))
+    (loop for (nil end) in bounds
+          do (clim3-edit:forward-expression buffer)
+             (holds (= end (point-index buffer))))
+    (clim3-edit:forward-expression buffer)
+    (holds (= (second (first (last bounds))) (point-index buffer)))
+    (loop for (start) in (reverse bounds)
+          do (clim3-edit:backward-expression buffer)
+             (holds (= start (point-index buffer))))
+    (clim3-edit:backward-expression buffer)
+    (holds (= (first (first bounds)) (point-index buffer)))))
+
+(defproperty forms.killing-and-transposing-keep-objects
+    ((indices (gen-expression-indices)) (which (gen-integer-in 0 3)) (inside-p (gen-boolean)))
+    (:suite :clim3.properties.forms)
+  (let ((clim3-edit:*kill-ring* '())
+        (which (mod which (1- (length indices)))))
+    (multiple-value-bind (buffer bounds) (expression-buffer indices " " inside-p)
+      (flet ((contents ()
+               (list (clim3-edit:buffer-string buffer)
+                     (mapcar #'third (clim3-edit:buffer-extents buffer)))))
+        (let ((before (contents)))
+          (put-point buffer (first (elt bounds which)))
+          (clim3-edit:kill-expression buffer)
+          (holds (string= (elt *expressions* (elt indices which))
+                          (clim3-edit:text-string (first clim3-edit:*kill-ring*))))
+          (clim3-edit:yank buffer)
+          (holds (equal before (contents)))
+          (clim3-edit:transpose-expressions buffer)
+          (holds (= (second (elt bounds (1+ which))) (point-index buffer)))
+          (let ((exchanged (copy-list indices)))
+            (rotatef (elt exchanged which) (elt exchanged (1+ which)))
+            (holds (string= (clim3-edit:buffer-string
+                             (expression-buffer exchanged " " inside-p))
+                            (first (contents))))
+            (holds (= (length (second before)) (length (second (contents)))))))))))
+
+(5am:test (forms.expressions-in-a-wrong-text :suite :clim3.properties.forms)
+  (loop for (text start command end) in '(("(a (b c" 0 clim3-edit:forward-expression 7)
+                                          ("(a \"b c" 3 clim3-edit:forward-expression 7)
+                                          (") a" 0 clim3-edit:forward-expression 3)
+                                          ("a )" 3 clim3-edit:backward-expression 0)
+                                          ("abc" 1 clim3-edit:forward-expression 3)
+                                          ("abc" 1 clim3-edit:backward-expression 0)
+                                          ("()" 1 clim3-edit:forward-expression 1)
+                                          ("" 0 clim3-edit:forward-expression 0)
+                                          ("'" 0 clim3-edit:forward-expression 1)
+                                          ("#\\" 0 clim3-edit:forward-expression 2)
+                                          ("a\\" 0 clim3-edit:forward-expression 2)
+                                          ("#|" 0 clim3-edit:forward-expression 0))
+        do (let ((buffer (clim3-edit:make-buffer text)))
+             (put-point buffer start)
+             (clim3-edit:execute-command command buffer)
+             (5am:is (= end (point-index buffer)) "~A in ~S goes from ~D to ~D." command text start
+                     (point-index buffer)))))

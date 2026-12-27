@@ -7,4 +7,5 @@
   ((:file "packages")
    (:file "buffer")
    (:file "commands")
+   (:file "expressions")
    (:file "table")))

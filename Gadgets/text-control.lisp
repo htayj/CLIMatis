@@ -665,12 +665,18 @@
       (activated control (value control)))
     (not refused-p)))
 
-;;; Commands on words would tell where the words of a hidden text are.
+;;; Commands on words and expressions would tell where those of a hidden text
+;;; are.
 (defparameter *commands-on-hidden-text*
   '((clim3-edit:forward-word . clim3-edit:end-of-line)
     (clim3-edit:backward-word . clim3-edit:beginning-of-line)
     (clim3-edit:kill-word . clim3-edit:kill-line)
-    (clim3-edit:backward-kill-word . clim3-edit:backward-kill-line)))
+    (clim3-edit:backward-kill-word . clim3-edit:backward-kill-line)
+    (clim3-edit:forward-expression . clim3-edit:end-of-line)
+    (clim3-edit:backward-expression . clim3-edit:beginning-of-line)
+    (clim3-edit:kill-expression . clim3-edit:kill-line)
+    (clim3-edit:backward-kill-expression . clim3-edit:backward-kill-line)
+    (clim3-edit:transpose-expressions . clim3-edit:end-of-line)))
 
 ;;; These functions are called by the function that OPERATE calls.
 

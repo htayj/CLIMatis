@@ -5158,3 +5158,12 @@
 
 (define-regression forms.nothing-runs-by-reading.entered
   forms.nothing-runs-by-reading "" t)
+
+(define-regression forms.motion-visits-every-expression.objects
+  forms.motion-visits-every-expression (26 27 0) 0 t)
+
+(define-regression forms.motion-visits-every-expression.comments
+  forms.motion-visits-every-expression (22 9 23) 2 t)
+
+(define-regression forms.killing-and-transposing-keep-objects.object
+  forms.killing-and-transposing-keep-objects (27 22) 0 nil)
