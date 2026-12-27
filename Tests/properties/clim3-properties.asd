@@ -88,6 +88,7 @@
    (:file "damage")
    (:file "text-streams")
    (:file "select-text")
+   (:file "output-hit")
    (:file "graphs")
    (:file "moves")
    (:file "covers")

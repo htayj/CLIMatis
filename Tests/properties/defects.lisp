@@ -728,6 +728,14 @@
                      (lambda ()
                        (clim3-text::call-with-line-format stream format thunk))))))
 
+(define-planted-defect select-text.the-midpoint-belongs-to-the-left
+    (:suite :clim3.properties.select-text :function clim3-text::output-on-right-p)
+  (lambda (x left right) (> (* 2 x) (+ left right))))
+
+(define-planted-defect select-text.the-border-belongs-to-the-row-above
+    (:suite :clim3.properties.select-text :function clim3-text::output-row-at)
+  (lambda (output y) (call-original output (max 0 (- y 1/2)))))
+
 (define-planted-defect select-text.the-last-newline-is-lost
     (:suite :clim3.properties.select-text :function clim3-text::closed-output-row-p)
   (lambda (output row)

@@ -694,6 +694,21 @@
   ((:margins 5 6 ((:string "ab") (:margins 1 2 ((:terpri) (:string "c") (:block 5 5)))
                   (:collect ((:string "d")))))))
 
+(define-regression select-text.gaps-follow-the-paint.midpoint
+  select-text.gaps-follow-the-paint 3/2 nil "Wi" 7)
+
+(define-regression select-text.gaps-follow-the-paint.combining
+  select-text.gaps-follow-the-paint 5/4 t "ạb" 4)
+
+(define-regression select-text.each-row-owns-its-top.zero-height
+  select-text.each-row-owns-its-top (3 0 5 0 1 6))
+
+(define-regression select-text.hit-inside-a-presentation.red
+  select-text.hit-inside-a-presentation t 3/2)
+
+(define-regression select-text.soft-line-end-keeps-its-side.spaces
+  select-text.soft-line-end-keeps-its-side :center 32)
+
 (define-regression select-text.slices-in-reading-order.terminal-newline
   select-text.slices-in-reading-order (:letters :word :icon :blank :blank) t)
 

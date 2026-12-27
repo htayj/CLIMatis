@@ -26,4 +26,5 @@
    (:file "collector")
    (:file "output-stream")
    (:file "output-places")
+   (:file "output-hit")
    (:file "changes")))
