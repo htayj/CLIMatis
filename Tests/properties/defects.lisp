@@ -4718,3 +4718,29 @@
     (:suite :clim3.properties.reader :function clim3-clx-framebuffer::icon-cardinals)
   (lambda (icon)
     icon))
+
+(define-planted-defect session.the-baton-is-given-before-the-way-back-is-there
+    (:suite :clim3.properties.session
+     :function clim3-framebuffer::call-without-baton)
+  (lambda (baton function)
+    (clim3-framebuffer::give-baton baton)
+    (clim3-framebuffer::transition :given)
+    (unwind-protect (funcall function)
+      (clim3-framebuffer::take-baton baton))))
+
+(define-planted-defect session.a-loop-that-waits-keeps-the-baton
+    (:suite :clim3.properties.session
+     :function clim3-framebuffer::call-without-baton)
+  (lambda (baton function)
+    (declare (ignore baton))
+    (funcall function)))
+
+(define-planted-defect session.the-baton-stays-with-a-thread-that-has-ended
+    (:suite :clim3.properties.session :function clim3-framebuffer::takeable-p)
+  #'null)
+
+(define-planted-defect session.the-baton-is-taken-while-another-thread-has-it
+    (:suite :clim3.properties.session :function clim3-framebuffer::try-baton)
+  (lambda (baton)
+    (setf (clim3-framebuffer::baton-owner baton) (bt:current-thread))
+    t))

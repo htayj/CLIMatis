@@ -29,6 +29,7 @@
    ;; The threads that run the event loop, the one that has done so for
    ;; the longest time first.  See ENTER-EVENT-LOOP.
    (%runners :initform '() :accessor runners)
+   (%baton :initform (make-baton) :reader baton)
    (%loop-lock :initform (bt:make-lock "CLIM3 event loop") :reader loop-lock)
    ;; The time at which the event loop last asked for an event.
    (%last-poll :initform 0 :accessor last-poll)))

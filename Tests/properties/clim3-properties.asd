@@ -49,6 +49,7 @@
    (:file "cursors")
    (:file "clipboard")
    (:file "ports")
+   (:file "session")
    (:file "stateful")
    (:file "follow")
    (:file "command")

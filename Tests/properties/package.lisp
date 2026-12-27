@@ -64,6 +64,7 @@
     cursors
     clipboard
     ports
+    session
     stateful
     follow
     command

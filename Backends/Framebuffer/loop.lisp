@@ -180,8 +180,9 @@
 ;;; No event is taken out of the mailbox before the timers have been
 ;;; handled, because it would be lost if one of them transferred control.
 ;;; At least one event is handled if there is one.
-(defmethod clim3:process-events ((port framebuffer-port) &key (timeout 0))
-  (check-not-destroyed port)
+;;; The thread has the baton of the port while it handles events and
+;;; updates windows, and not while it waits.
+(defun process-events-with-baton (port timeout)
   (let ((clim3:*port* port)
 	(count 0)
 	(lost-entry (find-if #'lost-p (zone-entries port))))
@@ -189,7 +190,9 @@
       (handle-close-request lost-entry 'clim3:connection-lost))
     (update-entries port)
     (setf (last-poll port) (get-internal-real-time))
-    (wait-for-event port timeout)
+    (call-without-baton (baton port)
+			(lambda ()
+			  (wait-for-event port timeout)))
     (incf count (clim3-port:map-over-due-timers
 		 (lambda (timer) (handle-timer port timer))
 		 (clim3-ext:event-queue port)))
@@ -204,6 +207,12 @@
     (unless (zerop count)
       (update-entries port))
     count))
+
+(defmethod clim3:process-events ((port framebuffer-port) &key (timeout 0))
+  (check-not-destroyed port)
+  (call-with-baton (baton port)
+		   (lambda ()
+		     (process-events-with-baton port timeout))))
 
 (defmethod clim3-port:event-loop-thread ((port framebuffer-port))
   (first (live-runners port)))
@@ -224,37 +233,47 @@
 ;;; LOOP-P is false, something around it.  A runner is a list of a thread,
 ;;; the number of its invocations of the event loop that are active, and the
 ;;; number of its other reasons to count.
+;;; A thread that starts to count takes the baton of PORT, and one that
+;;; stops counting gives it back.
 (defun enter-event-loop (port &optional (loop-p t))
-  (bt:with-lock-held ((loop-lock port))
-    (setf (runners port)
-	  (remove-if-not #'bt:thread-alive-p (runners port) :key #'first))
-    (let* ((thread (bt:current-thread))
-	   (runner (assoc thread (runners port)))
-	   (other (first (first (runners port)))))
-      (cond ((not (null runner))
-	     nil)
-	    ((or (null other) clim3-port:*several-runners-p*)
-	     (setf runner (list thread 0 0))
-	     (setf (runners port) (append (runners port) (list runner)))
-	     (adopt-entries port thread))
-	    (t
-	     (error "The thread ~s is running the event loop of ~s."
-		    other port)))
-      (if loop-p
-	  (incf (second runner))
-	  (incf (third runner))))))
+  (let ((new-p nil))
+    (bt:with-lock-held ((loop-lock port))
+      (setf (runners port)
+	    (remove-if-not #'bt:thread-alive-p (runners port) :key #'first))
+      (let* ((thread (bt:current-thread))
+	     (runner (assoc thread (runners port)))
+	     (other (first (first (runners port)))))
+	(cond ((not (null runner))
+	       nil)
+	      ((or (null other) clim3-port:*several-runners-p*)
+	       (setf runner (list thread 0 0))
+	       (setf new-p t)
+	       (setf (runners port) (append (runners port) (list runner)))
+	       (adopt-entries port thread))
+	      (t
+	       (error "The thread ~s is running the event loop of ~s."
+		      other port)))
+	(if loop-p
+	    (incf (second runner))
+	    (incf (third runner)))))
+    (when new-p
+      (take-baton (baton port)))))
 
 (defun leave-event-loop (port &optional (loop-p t))
-  (bt:with-lock-held ((loop-lock port))
-    (let ((runner (assoc (bt:current-thread) (runners port))))
-      (unless (null runner)
-	(if loop-p
-	    (decf (second runner))
-	    (decf (third runner)))
-	(when (and (zerop (second runner)) (zerop (third runner)))
-	  (setf (runners port) (remove runner (runners port)))
-	  (when (null (live-runners port))
-	    (orphan-entries port)))))))
+  (let ((gone-p nil))
+    (bt:with-lock-held ((loop-lock port))
+      (let ((runner (assoc (bt:current-thread) (runners port))))
+	(unless (null runner)
+	  (if loop-p
+	      (decf (second runner))
+	      (decf (third runner)))
+	  (when (and (zerop (second runner)) (zerop (third runner)))
+	    (setf gone-p t)
+	    (setf (runners port) (remove runner (runners port)))
+	    (when (null (live-runners port))
+	      (orphan-entries port))))))
+    (when gone-p
+      (give-baton (baton port)))))
 
 (defmethod clim3-port:call-as-runner ((port framebuffer-port) function)
   (enter-event-loop port nil)

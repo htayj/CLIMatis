@@ -68,6 +68,7 @@ processor.
 | `cursors`  | the shape of the pointer equals a reference, and is not set twice       |
 | `clipboard` | objects and texts that are copied, also by other programs               |
 | `ports`    | ports in two threads, one thread for each event loop, finding a port, and destroying one at any time     |
+| `session`  | the baton of a port: one thread at a time, also when threads are ended at each step of taking and giving it |
 | `stateful` | random sequences of input, resizing, zone changes, closing, connecting |
 | `follow`   | the scroll zone of the live demos, against a model                       |
 | `command`  | the command loop against a model; its events are functions given in advance |

@@ -4523,3 +4523,27 @@
 
 (define-regression reader.whoever-waits-comes-next.once
   reader.whoever-waits-comes-next 1)
+
+(define-regression session.one-thread-has-the-baton.four-threads
+  session.one-thread-has-the-baton 4 30)
+
+(define-regression session.cleanup-forms-run-with-the-baton.given
+  session.cleanup-forms-run-with-the-baton :given)
+
+(define-regression session.cleanup-forms-run-with-the-baton.waited
+  session.cleanup-forms-run-with-the-baton :waited)
+
+(define-regression session.cleanup-forms-run-with-the-baton.before-giving
+  session.cleanup-forms-run-with-the-baton :before-giving)
+
+(define-regression session.cleanup-forms-run-with-the-baton.taken
+  session.cleanup-forms-run-with-the-baton :taken)
+
+(define-regression session.a-thread-that-has-ended-does-not-keep-the-baton.killed
+  session.a-thread-that-has-ended-does-not-keep-the-baton t)
+
+(define-regression session.a-thread-that-has-ended-does-not-keep-the-baton.returned
+  session.a-thread-that-has-ended-does-not-keep-the-baton nil)
+
+(define-regression session.a-loop-gives-the-baton-while-it-waits.three-events
+  session.a-loop-gives-the-baton-while-it-waits 3)

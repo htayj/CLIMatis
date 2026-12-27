@@ -9,6 +9,7 @@
   :serial t
   :components
   ((:file "packages")
+   (:file "baton")
    (:file "framebuffer-port")
    (:file "region")
    (:file "array")
