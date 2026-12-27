@@ -1667,8 +1667,8 @@ paints in RECTANGLE, and the first one outside of it as (COLUMN ROW), or NIL."
      (lambda ()
        (loop for (type) in chosen
              do (ask-for-answer type))
-       (let* ((surface (transcript-surface))
-              (transcript (clim3-application::transcript *typing-pane*)))
+       (let ((surface (transcript-surface))
+             (transcript (clim3-application::transcript *typing-pane*)))
          (setf (clim3-gadgets::output-anchor surface) (clim3-text::output-start transcript)
                (clim3-gadgets::output-point surface) (clim3-text::output-end transcript))
          (holds (clim3:copy-output-selection surface))
