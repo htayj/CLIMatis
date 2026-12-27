@@ -170,6 +170,33 @@ the driver and this thread are."
       (holds (= (sdl-statistic :windows) windows))
       (holds (null (sdl-window-difference zone port entry))))))
 
+(5am:def-test sdl.a-window-that-comes-back-accepts-text (:suite :clim3.properties.sdl)
+  (if (sdl-skip-reason)
+      (5am:skip (sdl-skip-reason))
+      (clim3:with-port (port :sdl)
+        (let* ((field (clim3-gadgets:text-field))
+               (root (clim3:window field)))
+          (clim3:connect root port)
+          (clim3:focus field)
+          (sdl-settle port)
+          (let* ((entry (clim3-framebuffer:find-zone-entry port root))
+                 (native (clim3-sdl::native entry))
+                 (before (multiple-value-list (clim3-sdl::window-text-input root port))))
+            (5am:is-true (first before))
+            (setf (clim3-framebuffer::last-poll port) 0)
+            (clim3-sdl:inject-event root port :close)
+            (loop repeat 200 while (clim3-sdl::native-window-alive-p native)
+                  do (sleep 1/100))
+            (5am:is-false (clim3-sdl::native-window-alive-p native))
+            (handler-bind ((clim3:close-requested
+                             (lambda (condition)
+                               (declare (ignore condition))
+                               (invoke-restart 'continue))))
+              (sdl-settle port))
+            (5am:is (not (eq native (clim3-sdl::native entry))))
+            (5am:is (equal before (multiple-value-list
+                                  (clim3-sdl::window-text-input root port)))))))))
+
 (defproperty sdl.windows-are-released
     ((descriptors (list (gen-zone 1) :max-length 3))
      (order (list (gen-natural) :max-length 3)))

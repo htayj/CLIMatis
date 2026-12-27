@@ -109,3 +109,44 @@
         (lambda (owner window) (setf called-p (and (eq driver owner) (eq native window))))
         entry)))
     (holds (eq called-p (eq change :none)))))
+
+;;; The window goes away while a button is down in the field, and while it has
+;;; the keyboard or not.
+(defproperty backends.reopened-window-has-no-old-input
+    ((keyboard-p (gen-boolean)))
+    (:suite :clim3.properties.backends :cost :window)
+  (let* ((port (make-instance 'test-port))
+         (clim3:*port* port)
+         (field (clim3-gadgets:text-field))
+         (root (clim3:window field)))
+    (clim3:connect root port)
+    (let ((entry (clim3-framebuffer:find-zone-entry port root)))
+      (flet ((handle (kind &rest arguments)
+               (clim3-ext:post-event port (list* kind entry arguments))
+               (clim3-framebuffer:call-posted-function port)))
+        (unwind-protect
+             (progn
+               (when keyboard-p
+                 (handle :focus-in))
+               (clim3:focus field)
+               (handle :button-press 1 0 2 2 1)
+               (clim3-framebuffer:update-entries port)
+               (holds (eq field (clim3:captured-zone port)))
+               (holds (clim3-ext:pressed-buttons port root))
+               (let ((wanted (first (test-port-text-inputs port))))
+                 (holds (first wanted))
+                 (setf (test-port-text-inputs port) '())
+                 (clim3-framebuffer:destroy-zone-entry port entry)
+                 (handler-bind ((clim3:close-requested
+                                  (lambda (condition)
+                                    (declare (ignore condition))
+                                    (invoke-restart 'continue))))
+                   (handle :closed))
+                 (clim3-framebuffer:update-entries port)
+                 (holds (equal wanted (first (test-port-text-inputs port)))))
+               (holds (eq field (clim3-ext:focused-zone port root)))
+               (holds (null (clim3:captured-zone port)))
+               (holds (null (clim3-ext:pressed-buttons port root)))
+               (holds (null (clim3-framebuffer::pointer-position entry)))
+               (holds (null (clim3-ext:window-focused-p port root))))
+          (clim3:disconnect root port))))))

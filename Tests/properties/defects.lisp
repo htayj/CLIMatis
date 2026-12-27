@@ -63,6 +63,10 @@
                   (clim3-sdl::driver-windows driver))
          t)))
 
+(define-planted-defect backends.reopened-window-keeps-the-input
+    (:suite :clim3.properties.backends :function clim3-framebuffer::forget-input)
+  (constantly nil))
+
 (define-planted-defect keys.surrogate-is-decoded
     (:suite :clim3.properties.keys :function clim3-sdl:decode-key)
   (lambda (key-code modifiers)
