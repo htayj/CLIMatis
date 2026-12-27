@@ -893,7 +893,7 @@
 	    thereis (focus-control entry))))
 
 (defun run-dialog (dialog initial-focus)
-  (let ((clim3-ext:*input-context* clim3-ext:*input-context*))
+  (let ((clim3-ext:*input-context* (clim3-presentation::requests-for-inner-one)))
     (setf (outer-requests dialog) clim3-ext:*input-context*)
     (unwind-protect
 	 (progn

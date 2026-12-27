@@ -103,3 +103,27 @@
   input-combinations.a-picker-inserts-in-its-own-field :own :click 7)
 (define-regression input-combinations.a-picker-inserts-in-its-own-field.alone
   input-combinations.a-picker-inserts-in-its-own-field :alone :target 7)
+
+;;; A non-modal dialog leaves whole requests, not invisible parts.
+(defproperty input-combinations.a-dialog-covers-the-part
+    ((number (gen-integer-in 2 9)) (whole-p (gen-boolean)))
+    (:suite :clim3.properties.input-combinations :cost :stateful)
+  (with-edges (:width 650 :height 500)
+    (let* ((span (cons 1 number))
+           (result
+             (run-script
+              (list (lambda ()
+                      (clim3-framebuffer:handle-text-input (edge-entry) "1 to ")
+                      (clim3:accepting-values (:place :edge) (clim3:field :name 'string)))
+                    (lambda ()
+                      (holds (null (clim3:supply number)))
+                      (if whole-p (clim3:supply span) (clim3:cancel-dialog)))
+                    (lambda ()
+                      (holds (not whole-p))
+                      (holds (equal "1 to " (clim3-gadgets:value (typein-field))))
+                      (clim3:supply span)))
+              (lambda () (clim3:accept 'typed-span)))))
+      (holds (equal span (first result))))))
+
+(define-regression input-combinations.a-dialog-covers-the-part.cancel
+  input-combinations.a-dialog-covers-the-part 8 nil)
