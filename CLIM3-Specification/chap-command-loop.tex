@@ -82,11 +82,9 @@ a vector of characters and instances of \code{buffer-object}, as for
 \code{make-input-buffer}.  Everything after a mistake belongs to the
 argument that contains it, or to the one before it.  A method returns an
 action, which becomes the answer, or \code{nil}, which leaves the line
-as it is.  The default method returns \code{nil}.
-
-The library does not make a dialog for a command by itself.  A method
-can use \code{accepting-values} \seesec{sec-dialogs}, with a field for
-each parameter of the command.
+as it is.  The default method returns \code{nil}.  The method for
+\code{application} asks for the arguments in a dialog
+\seesec{sec-command-dialogs}.
 
 To invoke a command, \clim{} first acquires an \emph{action}.\mfigCommandLoop{}  An
 action is either simply the \emph{name} of a command, or a list where
@@ -522,6 +520,14 @@ in the field.
 An error in the form goes to \code{handle-command-error}, like any other
 error in a command.
 
+While the caret is inside a list in a form, the line below the field
+shows the operator of that list with its parameters.  The help (F1) also
+shows the default values and the first line of the documentation.  If
+the operator is not the name of a function, a macro or a special
+operator, the list around it counts, and a quoted list does not count.
+No function of the application is called for this, nothing is loaded,
+and no symbol is made.
+
 \section{Declarative applications}
 \label{sec-declarative-applications}
 
@@ -824,7 +830,9 @@ shown above \code{zone}, or \code{nil}.  If \code{zone} is larger than the
 window, it can be scrolled.
 
 At the start of \code{body}, nothing is asked for, there is no command table,
-and keys and buttons that no zone accepts do nothing.  \code{body} can establish
+and keys and buttons that no zone accepts do nothing.  What was asked for
+before is not shown in a \code{prompt-pane} or a
+\code{pointer-documentation-pane} while the zone is there.  \code{body} can establish
 input contexts, and it typically calls \code{event-loop}.  An unhandled
 \code{:abort} or dismissal on disconnection returns \code{nil}.
 The zone is removed no matter how \code{body} is left, and the focus goes back

@@ -1019,6 +1019,11 @@ The label appears above the items.  If \code{default} is supplied,
 initially select the first enabled item in the outer menu without a
 submenu for which \code{(funcall test default value)} is true.
 
+While the menu is open, nothing else can be answered, but the user still
+sees what the application asks for, in the place where it was before the
+menu was opened.  The part of a \code{pointer-documentation-pane} that
+says what the buttons do is about the menu.
+
 \Defclass {clim3-gadgets:menu-bar}
 
 \Defun {clim3-gadgets:menu-bar} {command-table \key (enabled-p t)}
