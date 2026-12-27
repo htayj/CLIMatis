@@ -97,6 +97,7 @@
     keep-line
     dialogs
     input-combinations
+    inspect
     keyboard
     transcript
     buffers
