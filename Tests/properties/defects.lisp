@@ -5290,3 +5290,16 @@
 (define-planted-defect typed-input.the-status-line-begins-elsewhere
     (:suite :clim3.properties.typed-input :function clim3-application::status-margin)
   (lambda () (clim3:hbrick 0)))
+
+(define-planted-defect typein.a-drag-hides-the-output
+    (:suite :clim3.properties.typein :function clim3-application::output-text-marked-p)
+  (constantly nil))
+
+(define-planted-defect typein.copying-hides-the-output
+    (:suite :clim3.properties.typein :function clim3-application::copies-output-p)
+  (constantly nil))
+
+(define-planted-defect typein.the-output-takes-the-focus
+    (:suite :clim3.properties.typein
+     :method (clim3:accepts-focus-p (clim3-application::typeout-output)))
+  (constantly t))

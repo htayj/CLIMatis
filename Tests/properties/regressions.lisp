@@ -5139,3 +5139,15 @@
 
 (define-regression typed-input.the-lines-of-a-pane-begin-at-the-same-place.typein
   typed-input.the-lines-of-a-pane-begin-at-the-same-place "Al" nil t)
+
+(define-regression typein.a-drag-marks-the-output.two-lines
+  typein.a-drag-marks-the-output 2 7 nil t :key)
+
+(define-regression typein.a-drag-marks-the-output.asking
+  typein.a-drag-marks-the-output 7 2 t nil :click)
+
+(define-regression typein.a-drag-marks-the-output.only-a-click
+  typein.a-drag-marks-the-output 3 3 t t :key)
+
+(define-regression typein.a-drag-marks-the-output.click-after-a-mark
+  typein.a-drag-marks-the-output 0 3 nil nil :object)
