@@ -2286,6 +2286,10 @@
   text-objects.a-drag-starts-where-the-press-was nil "ab" 40 10 1
   ((:command :beginning-of-line nil) (:type 0) (:move 5 10)))
 
+(define-regression text-objects.a-drag-starts-where-the-press-was.yanked
+  text-objects.a-drag-starts-where-the-press-was nil "a" 4 4 2
+  ((:command :backward-kill-word nil) (:command :yank nil)))
+
 (define-regression fields.nothing-is-typed-behind-a-layer.another-window
   fields.nothing-is-typed-behind-a-layer (:field :field) ((nil nil)) "ab")
 
