@@ -24,12 +24,44 @@ window.  The command loop does not get a field either, because it
 always asks for something.
 
 \Defun {interactor-pane} {\key (command-prompt "Command") (columns 40) \newline
-  focused-p}
+  focused-p transcript-lines (transcript-limit 2000)}
 
 Return a new pane.  \code{command-prompt} is shown when an action is
 asked for, and \code{columns} is the natural width of the field in
 characters.  If \code{focused-p} is \emph{true}, the first field has
 the focus.
+
+If \code{transcript-lines} is not \code{nil}, the pane has a transcript
+above the prompt.  It is a positive integer, the height of the
+transcript in lines.  This is the natural height and also the largest
+one: the transcript can become smaller, but it never takes room from
+what the application shows next to the pane.  An application that wants
+a log that grows with the window puts a transcript of its own into a
+\code{sponge} or a split.  The pane keeps the last
+\code{transcript-limit} lines, $2000$ by default.
+
+The transcript has a line for each answer that \code{accept} or
+\code{acquire-action} returns, with the prompt and the text of the
+answer.  The parts of a typed answer are presentations of what they
+stand for, and so is an entire answer that was not typed, so the user
+can click on them to answer another request.  The transcript is a
+\code{selectable-output}: its text can be marked with the pointer and
+copied, as it is shown, and the field keeps the focus meanwhile.  Where
+a press would answer the request, shift is needed to mark.  A request
+that is abandoned leaves no line.  The keys Page Up, Page Down, and
+Meta-V in the field scroll the transcript.
+
+If an application has several such panes, the line goes to the one where
+a request was last shown.  An answer that is typed in another place, for
+example in a modal zone, is in the transcript as well.
+
+\Defgeneric {interactor-stream} {application}
+
+Return a text output stream that writes to the transcript of
+\code{application}, or \code{nil} if there is none.  The command loop
+binds \code{*standard-output*} to it while a command is executed.  If it
+is \code{nil}, \code{*standard-output*} stays as it is.  An application
+can have a method that returns another stream.
 
 After each change of the text or of the caret, the contents are parsed
 once, as a member of the type that is asked for.  What the pane shows,
@@ -250,7 +282,11 @@ have a class of its own; \code{string} with a prompt that says
 
 After the user has typed \code{log-in ada xyzzy}, the history has an
 entry \code{ada} for strings, but none for the password and none for the
-line.
+line.  What is typed for a secret type is not in a transcript either:
+the transcript shows \code{***} in the place of the secret, and only the
+other parts of a typed line are presentations.  An object that contains
+a secret and was not typed is shown the same way, without any
+presentation.  What a command itself writes is not checked.
 
 \Defun {input-history} {application key}
 
@@ -576,6 +612,64 @@ method of the library for that style returns an instance of
 \code{typed-field}, for methods that want to put it into a zone together
 with something else.
 
+\subsection{Pickers}
+\label{sec-pickers}
+
+A \concept{picker} is a zone beside a field for text, in which the user
+can point at an object in place of typing it, for example a calendar for
+a day.  It works in a dialog, in an \code{interactor-pane}, in the field
+at the bottom of a window \seesec{sec-typein}, and in a
+\code{typed-field}.
+
+The gesture \code{:picker}, which is the key F4, shows the picker, and
+hides it again.  In a dialog, a field with a picker also has a small
+button after it that does the same.  The gesture \code{:abort} hides a
+picker, and does nothing else then.
+
+\Defgeneric {make-picker} {type object view}
+
+Return a zone in which the user can choose a member of the presentation
+type \code{type}, or \code{nil} if there is none, which is what the
+default method does.  \code{object} is the object that the text stands
+for, or \code{nil} if the text is not right.  \code{view} is the view
+that the text is read with.  The methods for \code{and} and
+\code{satisfying} call the function for the type inside.
+
+The zone answers as any other zone does: it contains presentations of
+members of \code{type}, or it calls \code{supply} with the object and
+the type when the user has decided.  The object then goes into the text,
+in the place of the part that the picker is for, and the picker stays.
+
+A method has no effects.  It is called again when the text stands for
+another object, and the zone that is shown is updated then
+\seechap{chap-update}, so a zone in it that has a state of its own can
+keep it.
+
+A picker is for the innermost part of the text at the caret that has
+one, or for the entire text.  So in a period such as
+\code{2026-12-24 to 2026-12-31}, there is a calendar for the first day
+or for the last one, depending on where the caret is.  When the caret
+moves to a part without a picker, the picker goes away.  It also goes
+away when the field loses the focus.
+
+No zone in a picker can have the focus, since the keys are for the text.
+The gestures \code{:next-target} and \code{:previous-target} also go
+through the presentations in a picker, so an object in it can be chosen
+without a pointer.
+
+\begin{verbatim}
+  (defmethod make-picker ((type calendar-day) day view)
+    (month-zone (or day (today))))
+\end{verbatim}
+
+\Defvar {*show-pickers*}
+
+If the value is \code{:on-demand}, which is the default, a picker is
+shown when the user asks for it.  If it is \code{:always}, a picker is
+shown whenever there is one for what is at the caret.  The user can
+still hide it, and it comes back when there is something else to
+choose.
+
 \subsection{Conditions}
 
 These conditions are errors.
@@ -698,3 +792,9 @@ The output can have everything that a transcript can have, for example
 margins, stops, presentations, and zones that are lines of their own.
 When it goes away, it is not shown again, and the zones in it can be
 used again.
+
+The user can mark the text of the output with the pointer and copy it.
+A drag that marks something keeps the output there, and so does the key
+that copies it.  A click that marks nothing and any other key do what
+they do without this.  The output never has the focus, so what has it
+keeps it, and the text can not be marked with the keyboard.

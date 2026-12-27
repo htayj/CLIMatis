@@ -100,8 +100,8 @@ class for \code{pathname}.
 \Defclass {clim3-ext:reserved-type}
 
 The superclass of \code{command-type} and \code{blank-area-type}.
-The types \code{t}, \code{member}, \code{subset}, and \code{sequence}
-admit every label except instances of this class.
+The types \code{t}, \code{member}, \code{subset}, \code{sequence}, and
+\code{form} admit every label except instances of this class.
 
 \defclass {real-type}
 \defptype {real} {\key low high}
@@ -203,6 +203,43 @@ arguments are parsed according to their declared types.
 
 The label of the presentation used for an unhandled press when there
 is no pointed zone.
+
+\Defclass {form-type}
+
+\Defptype {form} {}
+
+The type of Lisp forms.  Every object is a member.  While the user is
+typing, only the end of the form is looked for, in standard syntax.  The
+Lisp reader is not called, so no symbols are made, and nothing is
+executed.  \code{parse} returns an instance of \code{form-text}, and
+\code{finish-object} reads it, with the standard readtable, the current
+package, and \code{*read-eval*} false.  Thus \code{\#.} is a mistake.
+
+A predicate of \code{satisfying} for this type is called with the
+\code{form-text}.  The value of a field in a dialog is a
+\code{form-text} until the dialog ends.
+
+The user can click on any object while typing a form.  The value of that
+part of the form is the object: a list, and a symbol that is not a
+constant, is quoted.
+
+\Defclass {form-text}
+
+The unparsed text of a Lisp form returned by \code{parse} for
+\code{form}.
+
+\Defun {form-text-string} {form-text}
+
+Return the text, with the character \code{U+FFFC} for each object.
+
+\Defun {form-text-objects} {form-text}
+
+Return a list of the objects in the text.
+
+\Defun {read-form-text} {form-text}
+
+Return the form.  It is read only once.  If it can not be read, signal
+\code{parse-error*}.
 
 \section{Presentations and actions}
 \label{sec-input-actions}
@@ -318,7 +355,7 @@ Return the string written by \code{unparse}.
 
 \Defgeneric {unparse} {type object stream view}
 
-Write the text of the object to the stream.\mfigPresentationSyntax{}
+Write the text of the object to the stream.\mfigPresentationSyntax[-1.5cm]{}
 As for \code{presentation-content}, the object takes precedence over the
 type in method selection.
 
@@ -361,6 +398,22 @@ only the prompt of the outer one is shown.
                  (clim3:parse-part 'calendar-day buffer
                                    view :prompt "to"))))
 \end{verbatim}
+
+\Defgeneric {finish-object} {type object}
+
+Return the object that the user has entered.  \code{parse} is called at
+every key and must not have any effects.  This function is called with
+what it has returned when the user enters the text, when a dialog ends,
+and by \code{accept-from-string} and \code{typed-field-object}.  A
+method can do then what must not happen at every key, for example make
+new symbols.  It can signal \code{parse-error*}; the text then stays in
+the field, and the user sees what is wrong.  A text that is entered in
+several steps can be finished more than once.
+
+The default method returns \code{object}.  The methods for \code{or},
+\code{and}, \code{satisfying}, \code{sequence} and \code{command} call
+the function for the parts.  A method for another type with parts has to
+do the same.
 
 \Defgeneric {completions} {type buffer view}
 
