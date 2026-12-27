@@ -8,11 +8,14 @@
 (defun remember-output (surface)
   (setf (gethash (clim3-ext:root-zone surface) *marked-output*) surface))
 
+(defun in-scope-p (surface scope)
+  (loop for zone = surface then (clim3-ext:parent zone)
+	while (clim3:zone-p zone) thereis (eq zone scope)))
+
 (defun output-in-scope (root scope)
   (let ((surface (gethash root *marked-output*)))
     (when (and surface (eq root (clim3-ext:root-zone surface))
-	       (loop for zone = surface then (clim3-ext:parent zone)
-		     while (clim3:zone-p zone) thereis (eq zone scope)))
+	       (in-scope-p surface scope))
       surface)))
 
 (defun initial-output-point (surface)
@@ -118,6 +121,20 @@
 
 (defmethod clim3:handle-event ((surface output-surface) (event clim3:key-press-event))
   (or (and (focused-p surface) (handle-output-key surface event)) (call-next-method)))
+
+;;; Return true if the key for Copy takes what is marked in SURFACE.  This says
+;;; what HANDLE-EVENT and OFFER-UNCLAIMED-KEY do, as far as the library knows
+;;; what has the focus.
+(defun copy-takes-output-p (surface)
+  (let* ((root (clim3-ext:root-zone surface))
+	 (focused (clim3:focused-zone root))
+	 (scope (or (first (clim3-ext:layers (clim3-ext:client surface))) root)))
+    (if (eq surface focused)
+	(in-scope-p surface scope)
+	(and (eq surface (output-in-scope root scope))
+	     (not (typecase focused
+		    (text-control (selection focused))
+		    (output-surface (output-marked-p focused))))))))
 
 ;;; Only after the field and other clients on the focus path have declined.
 ;;; A modal layer restricts both the remembered mark and the search for F7.

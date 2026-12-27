@@ -5409,3 +5409,11 @@
 (define-planted-defect select-text.the-text-in-a-zone-is-not-copied
     (:suite :clim3.properties.select-text :function clim3-text::texts-of-children)
   (constantly '()))
+
+(define-planted-defect select-text.a-mark-is-pale-without-the-focus
+    (:suite :clim3.properties.select-text :function clim3-gadgets::copy-takes-output-p)
+  (lambda (surface) (clim3-gadgets::focused-p surface)))
+
+(define-planted-defect select-text.each-mark-is-strong
+    (:suite :clim3.properties.select-text :function clim3-gadgets::copy-takes-output-p)
+  (constantly t))

@@ -5224,3 +5224,15 @@
 
 (define-regression select-text.gadgets-and-objects-are-copied-as-they-are-shown.secret
   select-text.gadgets-and-objects-are-copied-as-they-are-shown "secret")
+
+(define-regression select-text.a-mark-is-strong-if-copy-takes-it.without-focus
+  select-text.a-mark-is-strong-if-copy-takes-it (:mark-first :field))
+
+(define-regression select-text.a-mark-is-strong-if-copy-takes-it.selection-in-a-field
+  select-text.a-mark-is-strong-if-copy-takes-it (:selected :field :selected))
+
+(define-regression select-text.a-mark-is-strong-if-copy-takes-it.other-output-has-the-focus
+  select-text.a-mark-is-strong-if-copy-takes-it (:second :mark-first))
+
+(define-regression select-text.a-mark-is-strong-if-copy-takes-it.layer
+  select-text.a-mark-is-strong-if-copy-takes-it (:first :layer))
