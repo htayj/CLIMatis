@@ -1503,8 +1503,8 @@ is a list of a number and a variant."
     (flet ((build (count)
              (make-instance 'described-wrap
                             :data (make-array 8 :initial-element 3 :fill-pointer count))))
-      (let* ((old (clim3:update holder (build before)))
-             (updated (clim3:update holder (build after))))
+      (let ((old (clim3:update holder (build before)))
+            (updated (clim3:update holder (build after))))
         (holds (eq old updated))
         (holds (= after (length (wrap-data updated))))))))
 
