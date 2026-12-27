@@ -15,16 +15,6 @@
 (defun make-pixels (height width)
   (make-array (list height width) :element-type '(unsigned-byte 32)))
 
-;;; Give a header that MAKE-ARRAY has made other dimensions and another
-;;; vector.  MAKE-ARRAY does the same with a new header.
-(defun set-header (array vector height width)
-  (setf (sb-kernel:%array-data array) vector
-	(sb-kernel:%array-fill-pointer array) (* height width)
-	(sb-kernel:%array-available-elements array) (* height width))
-  (sb-kernel:%set-array-dimension array 0 height)
-  (sb-kernel:%set-array-dimension array 1 width)
-  array)
-
 ;;; Return an array the elements of which are the first ones of VECTOR.
 (defun array-on-vector (vector height width)
   (assert (<= (* height width) (length vector)))
@@ -47,7 +37,7 @@
 	       (not (typep array '(simple-array (unsigned-byte 32) (*))))
 	       (equal (array-dimensions array) '(2 3))
 	       (= (array-total-size array) 6)
-	       (eq (sb-ext:array-storage-vector array) vector)
+	       (eq (clim3-runtime:storage-vector array) vector)
 	       (loop for row below 2
 		     always (loop for column below 3
 				  always (= (aref array row column)
@@ -93,7 +83,7 @@
 ;;; again, so that nobody can take it for something that is still valid.
 (defun resized-pixels (array height width keep-p)
   (destructuring-bind (old-height old-width) (array-dimensions array)
-    (let* ((old-vector (sb-ext:array-storage-vector array))
+    (let* ((old-vector (clim3-runtime:storage-vector array))
 	   (size (* height width))
 	   (again-p (and *headers-work-p*
 			 (<= size (length old-vector)
@@ -108,7 +98,7 @@
 			 (t
 			  (make-pixels height width)))))
       (when keep-p
-	(copy-common-pixels (sb-ext:array-storage-vector result) old-vector
+	(copy-common-pixels (clim3-runtime:storage-vector result) old-vector
 			    width old-width (min height old-height)))
       (when again-p
 	(set-header array (make-array 0 :element-type '(unsigned-byte 32)) 0 0))

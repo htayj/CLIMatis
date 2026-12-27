@@ -27,7 +27,7 @@
 ;;; class.
 (defun classes-with-methods (generic-function class ignored-classes)
   (multiple-value-bind (methods certain-p)
-      (closer-mop:compute-applicable-methods-using-classes
+      (clim3-runtime:methods-using-classes
        generic-function (list class))
     (values (loop for method in methods
 		  for specializer = (first (closer-mop:method-specializers method))
@@ -82,7 +82,7 @@
 ;;; Maps a class to a CONS of its class precedence list and of the kind of
 ;;; its instances.  The list is another one when some superclass has been
 ;;; redefined.
-(defvar *kinds* (make-hash-table :test #'eq :synchronized t))
+(defvar *kinds* (clim3-runtime:make-shared-table #'eq))
 
 (defun zone-kind (zone)
   (let* ((class (class-of zone))

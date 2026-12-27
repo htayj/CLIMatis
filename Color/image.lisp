@@ -31,8 +31,8 @@
   (let ((result (make-array (array-dimensions pixels)
 			    :element-type '(unsigned-byte 32))))
     (if (typep pixels 'image-array)
-	(replace (sb-ext:array-storage-vector result)
-		 (sb-ext:array-storage-vector pixels))
+	(replace (clim3-runtime:storage-vector result)
+		 (clim3-runtime:storage-vector pixels))
 	(dotimes (i (array-total-size pixels))
 	  (let ((element (row-major-aref pixels i)))
 	    (setf (row-major-aref result i)
@@ -51,7 +51,7 @@
 (defun solid-image-p (pixels)
   (declare (type image-array pixels) (optimize speed))
   (loop for argb across (the (simple-array (unsigned-byte 32) (*))
-			     (sb-ext:array-storage-vector pixels))
+			     (clim3-runtime:storage-vector pixels))
 	always (= (ldb (byte 8 24) argb) 255)))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -188,8 +188,7 @@
 ;;; itself can not be used, because client code can reuse it.
 (defun image-key (pixels)
   (declare (type (simple-array (unsigned-byte 32) (* *)) pixels)
-	   (optimize speed)
-	   (sb-ext:muffle-conditions sb-ext:compiler-note))
+	   (optimize speed))
   (let ((a #xcbf29ce484222325)
 	(b 0))
     (declare (type (unsigned-byte 64) a b))

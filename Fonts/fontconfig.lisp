@@ -183,6 +183,19 @@
 (defun late-answer-p ()
   (some #'question-done-p (awaited-questions)))
 
+(defun take-late-answers ()
+  (let ((questions (remove-if-not #'question-done-p (awaited-questions))))
+    (dolist (question questions)
+      (setf (question-awaited-p question) nil))
+    questions))
+
+;;; Wait until there are no more late answers.  Return true if there was one.
+(defun wait-for-late-answers ()
+  (let ((questions (awaited-questions)))
+    (dolist (question questions)
+      (wait-for-answer question (long-wait question)))
+    (not (null questions))))
+
 ;;; Forget all questions, and end the programs that are still running.
 (defun forget-questions ()
   (let ((questions (all-questions)))

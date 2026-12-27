@@ -61,21 +61,21 @@
 
 ;;; The fonts that have been made already.  Keys are fully specified
 ;;; text styles.
-(defvar *fonts* (make-hash-table :test #'eq :synchronized t))
+(defvar *fonts* (clim3-runtime:make-shared-table #'eq))
 
 ;;; Fonts for scales other than 1.  Keys are lists of a text style and a
 ;;; scale.  Zooming makes many of them, so all of them are forgotten when
 ;;; there are more than *MAXIMUM-SCALED-FONTS*.
-(defvar *scaled-fonts* (make-hash-table :test #'equal :synchronized t))
+(defvar *scaled-fonts* (clim3-runtime:make-shared-table #'equal))
 
 (defparameter *maximum-scaled-fonts* 200)
 
 ;;; Keys are pathnames.
-(defvar *font-loaders* (make-hash-table :test #'equal :synchronized t))
+(defvar *font-loaders* (clim3-runtime:make-shared-table #'equal))
 
 (defun make-font-tables ()
-  (values (make-hash-table :test #'eq :synchronized t)
-	  (make-hash-table :test #'equal :synchronized t)))
+  (values (clim3-runtime:make-shared-table #'eq)
+	  (clim3-runtime:make-shared-table #'equal)))
 
 ;;; The number of times that texts had to be measured again, because other
 ;;; fonts have been found or registered.
@@ -120,7 +120,7 @@
   (clrhash *font-loaders*)
   (forget-fonts))
 
-(pushnew 'forget-installed-fonts sb-ext:*init-hooks*)
+(clim3-runtime:on-restart 'forget-installed-fonts)
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -135,12 +135,9 @@
 (defun font-generation ()
   (when (late-answer-p)
     (bt:with-recursive-lock-held (*search-lock*)
-      (let ((questions (remove-if-not #'question-done-p (awaited-questions))))
-	(unless (null questions)
-	  (dolist (question questions)
-	    (setf (question-awaited-p question) nil))
-	  (forget-instances)
-	  (incf *font-generation*)))))
+      (when (take-late-answers)
+	(forget-instances)
+	(incf *font-generation*))))
   *font-generation*)
 
 ;;; Return true if texts that were measured when FONT-GENERATION returned
@@ -148,13 +145,6 @@
 (defun fonts-outdated-p (generation)
   (or (/= generation *font-generation*)
       (late-answer-p)))
-
-;;; Wait until there are no more late answers.  Return true if there was one.
-(defun wait-for-late-answers ()
-  (let ((questions (awaited-questions)))
-    (dolist (question questions)
-      (wait-for-answer question (long-wait question)))
-    (not (null questions))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -199,7 +189,7 @@
 ;;; Return the value for KEY in TABLE, which is VALUE if there was none.  When
 ;;; two threads make something at the same time, both get the first one.
 (defun remember (key value table)
-  (sb-ext:with-locked-hash-table (table)
+  (clim3-runtime:with-locked-table (table)
     (or (gethash key table)
 	(setf (gethash key table) value))))
 
@@ -364,10 +354,10 @@
    :type simple-vector)
   ;; Maps a character with the combining characters after it to a list of
   ;; glyphs.
-  (clusters (make-hash-table :test #'equal :synchronized t))
+  (clusters (clim3-runtime:make-shared-table #'equal))
   ;; Maps a string to an instance of GLYPH-RUN, and the number of characters
   ;; that these strings have.
-  (runs (make-hash-table :test #'equal :synchronized t))
+  (runs (clim3-runtime:make-shared-table #'equal))
   (run-characters 0 :type fixnum)
   ;; A list of the relative ascent and the relative descent, or NIL.
   (extent nil))
@@ -441,7 +431,7 @@
 
 (defun search-character-p (char)
   (not (or (char= char #\Space)
-	   (member (sb-unicode:general-category char) '(:cc :cs :zl :zp)))))
+	   (member (clim3-characters:general-category char) '(:cc :cs :zl :zp)))))
 
 (defun make-glyph (font char)
   (or (if (or (has-character-p font char)
@@ -454,7 +444,7 @@
 	      (if (null found)
 		  nil
 		  (foreign-glyph font (first found) (second found) outline)))))
-      (if (sb-unicode:default-ignorable-p char)
+      (if (clim3-characters:default-ignorable-p char)
 	  (empty-glyph)
 	  (own-glyph font char))))
 
@@ -495,9 +485,8 @@
   (declare (type simple-vector pages) (type fixnum index))
   (let ((page (svref pages index)))
     (if (eql page 0)
-	(let* ((new-page (make-array +page-size+ :initial-element 0))
-	       (old-page (sb-ext:compare-and-swap (svref pages index) 0 new-page)))
-	  (if (eql old-page 0) new-page old-page))
+	(clim3-runtime:install-page pages index
+				    (make-array +page-size+ :initial-element 0))
 	page)))
 
 (defun find-entry (font char)
@@ -638,8 +627,7 @@
 ;;; Return the glyph and the character for CHAR together with MARK, or NIL if
 ;;; there is none.  A glyph of another font does not replace one of FONT.
 (defun composed-glyph (font char mark)
-  (let ((composed (sb-unicode:normalize-string (coerce (list char mark) 'string)
-					       :nfc)))
+  (let ((composed (clim3-characters:normalized-pair char mark)))
     (if (= (length composed) 1)
 	(let ((glyph (find-glyph font (char composed 0))))
 	  (if (or (has-character-p font (char composed 0))
@@ -657,7 +645,7 @@
   (destructuring-bind (left right top bottom) edges
     (destructuring-bind (ink-left ink-right ink-top ink-bottom)
 	(or ink (list 0 advance nil nil))
-      (let ((class (sb-unicode:combining-class mark))
+      (let ((class (clim3-characters:combining-class mark))
 	    (gap (max 1 (round (known-pixel-size (known-characters font)) 20)))
 	    (highest (- (ascent font)))
 	    (lowest (1+ (descent font))))
@@ -852,7 +840,7 @@
 (defun mask-of-doubles (mask)
   (if (and (typep mask '(simple-array double-float (* *)))
 	   (every (lambda (opacity) (<= 0d0 opacity 1d0))
-		  (sb-ext:array-storage-vector mask)))
+		  (clim3-runtime:storage-vector mask)))
       mask
       (let ((result (make-array (array-dimensions mask)
 				:element-type 'double-float)))
@@ -911,7 +899,7 @@
     (declare (type known-characters known))
     (or (gethash string table)
 	(let ((run (make-run font string)))
-	  (sb-ext:with-locked-hash-table (table)
+	  (clim3-runtime:with-locked-table (table)
 	    (or (gethash string table)
 		(progn
 		  (when (> (incf (known-run-characters known) (length string))

@@ -186,7 +186,7 @@
      :special-p (not (null (rest (compute-applicable-methods
 				  #'clim3-ext:take-over (list zone zone))))))))
 
-(defvar *infos* (make-hash-table :test #'eq :synchronized t))
+(defvar *infos* (clim3-runtime:make-shared-table #'eq))
 
 (defvar *known-methods* '())
 

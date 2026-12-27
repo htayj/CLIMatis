@@ -30,7 +30,7 @@
 	   :own))))
 
 ;;; Like *KINDS*, for ways.
-(defvar *ways* (make-hash-table :test #'eq :synchronized t))
+(defvar *ways* (clim3-runtime:make-shared-table #'eq))
 
 (defun zone-way (zone)
   (let* ((class (class-of zone))

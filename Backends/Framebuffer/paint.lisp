@@ -10,7 +10,7 @@
 
 ;;; For each value of an 8-bit color channel, that value divided by 255.
 (declaim (type (simple-array double-float (256)) **components**))
-(sb-ext:defglobal **components**
+(global-vars:define-global-var* **components**
     (coerce (loop for value from 0 below 256 collect (/ value 255d0))
 	    '(simple-array double-float (256))))
 
@@ -221,7 +221,7 @@
   (count-work counters-pixels-filled (* (- hend hstart) (- vend vstart)))
   (when (and (< hstart hend) (< vstart vend))
     (let* ((width (array-dimension pa 1))
-	   (vector (sb-ext:array-storage-vector pa))
+	   (vector (clim3-runtime:storage-vector pa))
 	   (first (+ (* vstart width) hstart))
 	   (end (+ (* vstart width) hend)))
       (fill vector value :start first :end end)
@@ -442,7 +442,7 @@
 
 ;;; Maps a class of ports to a CONS of its class precedence list and of true if
 ;;; the glyphs can be painted together.
-(defvar *joint-glyphs* (make-hash-table :test #'eq :synchronized t))
+(defvar *joint-glyphs* (clim3-runtime:make-shared-table #'eq))
 
 (defun glyphs-together-p (port)
   (let* ((class (class-of port))

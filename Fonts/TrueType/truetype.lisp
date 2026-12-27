@@ -209,7 +209,7 @@
    (%factor :initarg :factor :reader factor)
    ;; A hash table in which the keys are the glyphs of the
    ;; TrueType font, and the values are the glyph instances
-   (%glyph-instances :initform (make-hash-table :test #'eq :synchronized t)
+   (%glyph-instances :initform (clim3-runtime:make-shared-table #'eq)
 		     :reader glyph-instances)
    ;; What CLIM3-FONTS knows about the characters of the font.
    (%known-characters :initform nil :accessor known-characters)))

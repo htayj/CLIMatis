@@ -41,14 +41,14 @@
 	#'clim3:depth #'clim3-ext:scale))
 
 ;;; Maps each class that has been declared to T.
-(defvar *declared-classes* (make-hash-table :test #'eq :synchronized t))
+(defvar *declared-classes* (clim3-runtime:make-shared-table #'eq))
 
 ;;; Contains those that have been declared for everything that a display calls.
 ;;; The value is T, or :ANY-FUNCTION if it does not matter for the look of a
 ;;; zone which function a slot contains.
-(defvar *declared-zone-classes* (make-hash-table :test #'eq :synchronized t))
+(defvar *declared-zone-classes* (clim3-runtime:make-shared-table #'eq))
 
-(defvar *noted-methods* (make-hash-table :test #'eq :synchronized t))
+(defvar *noted-methods* (clim3-runtime:make-shared-table #'eq))
 
 ;;; Special variables that the methods look at, and functions without
 ;;; arguments that return what they look at otherwise.

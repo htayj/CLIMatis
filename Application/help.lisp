@@ -119,10 +119,10 @@
     (convert lambda-list nil)))
 
 ;;; Return a line with the parameters of OPERATOR as in a form, or NIL if they
-;;; are not known.  Nothing is called for that but SBCL itself.
+;;; are not known.
 (defun operator-line (operator &key defaults-p)
   (multiple-value-bind (lambda-list unknown-p)
-      (sb-introspect:function-lambda-list operator)
+      (operator-lambda-list operator)
     (if unknown-p
 	nil
 	(clim3-presentation::with-standard-syntax ()

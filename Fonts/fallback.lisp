@@ -132,11 +132,11 @@
 ;;; Keys are lists of a generic family, a face, and a character.  A value is a
 ;;; list of a font and the index of a glyph, or NIL if no font has the
 ;;; character.
-(defvar *found-glyphs* (make-hash-table :test #'equal :synchronized t))
+(defvar *found-glyphs* (clim3-runtime:make-shared-table #'equal))
 
 ;;; Keys are fonts, and values are lists of how far the letters of the font
 ;;; reach above and below the baseline, as fractions of its size.
-(defvar *letter-extents* (make-hash-table :test #'eq :synchronized t))
+(defvar *letter-extents* (clim3-runtime:make-shared-table #'eq))
 
 (defun family-candidate (family face patient-p)
   (loop for candidate in (list face (similar-face face) :roman)
@@ -205,8 +205,8 @@
   (candidate-font candidate))
 
 (defun blank-character-p (char)
-  (not (null (or (member (sb-unicode:general-category char) '(:zs :cf))
-		 (sb-unicode:default-ignorable-p char)))))
+  (not (null (or (member (clim3-characters:general-category char) '(:zs :cf))
+		 (clim3-characters:default-ignorable-p char)))))
 
 ;;; Return a list of the font of CANDIDATE and the index of the glyph for CHAR,
 ;;; and as a second value its outline, or NIL if it can not be used for CHAR.

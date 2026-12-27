@@ -35,10 +35,10 @@
 
 ;;; The name of the class for each name of a type.  They are different
 ;;; for the types that have the name of a Common Lisp type.
-(defvar *class-names* (make-hash-table :test #'eq :synchronized t))
+(defvar *class-names* (clim3-runtime:make-shared-table #'eq))
 
 ;;; The instance that was made without any parameters for each class.
-(defvar *parameterless-types* (make-hash-table :test #'eq :synchronized t))
+(defvar *parameterless-types* (clim3-runtime:make-shared-table #'eq))
 
 (defun clim3-ext:register-presentation-type (name class-name)
   (setf (gethash name *class-names*) class-name)
@@ -59,7 +59,7 @@
 ;;; When two threads make the type for CLASS at the same time, both get the
 ;;; first one.
 (defun remember-type (class type)
-  (sb-ext:with-locked-hash-table (*parameterless-types*)
+  (clim3-runtime:with-locked-table (*parameterless-types*)
     (or (gethash class *parameterless-types*)
 	(setf (gethash class *parameterless-types*) type))))
 

@@ -6,7 +6,7 @@
 
 ;;; Maps a class to a list of its class precedence list and of who answers
 ;;; whether an instance looks the same anywhere, and for its even part.
-(defvar *place-answers* (make-hash-table :test #'eq :synchronized t))
+(defvar *place-answers* (clim3-runtime:make-shared-table #'eq))
 
 (defun compute-place-answers (class)
   (list (cond ((answers-for-paint-p #'clim3-ext:looks-the-same-anywhere-p class)
