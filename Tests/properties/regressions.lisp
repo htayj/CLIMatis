@@ -721,6 +721,18 @@
 (define-regression select-text.shift-reserves-text-not-the-click.block
   select-text.shift-reserves-text-not-the-click :extend-selection t)
 
+(define-regression select-text.question-is-local-to-the-window.here
+  select-text.question-is-local-to-the-window t nil)
+
+(define-regression select-text.question-is-local-to-the-window.elsewhere
+  select-text.question-is-local-to-the-window t t)
+
+(define-regression select-text.mark-without-interrupting-a-command.keep-typing
+  select-text.mark-without-interrupting-a-command nil :f7)
+
+(define-regression select-text.mark-without-interrupting-a-command.field-first
+  select-text.mark-without-interrupting-a-command t :tab)
+
 (define-regression select-text.only-copy-reports-refusal.missing-primary
   select-text.only-copy-reports-refusal :primary nil)
 

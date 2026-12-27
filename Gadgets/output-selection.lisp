@@ -118,6 +118,8 @@
   (output-changed surface)
   nil)
 
+;;; The second value says whether Copy had a range to act on.  A refused
+;;; write is still a handled key and must not also invoke a command.
 (defun transfer-output (surface selection limit)
   (multiple-value-bind (text reason) (output-snapshot surface limit)
     (cond ((eq reason :too-large) (output-message surface "Too large for middle-click; Copy takes all"))
@@ -125,14 +127,17 @@
 	   (handler-case
 	       (setf (clim3:clipboard (clim3-ext:client surface) :selection selection) text)
 	     (clim3:clipboard-refused ()
-	       (return-from transfer-output
-		 (when (eq selection :clipboard)
-		   (output-message surface "Copy failed: try again")))))
+	       (when (eq selection :clipboard)
+		 (output-message surface "Copy failed: try again"))
+	       (return-from transfer-output (values nil t))))
 	   (when (output-notice surface) (output-message surface nil))
-	   t))))
+	   (values t t)))))
 
 (defun copy-output-selection (surface)
-  (transfer-output surface :clipboard nil))
+  (values (transfer-output surface :clipboard nil)))
+
+(defun copy-marked-output (surface)
+  (nth-value 1 (transfer-output surface :clipboard nil)))
 
 (defun publish-output-selection (surface)
   (transfer-output surface :primary clim3:*output-primary-limit*))

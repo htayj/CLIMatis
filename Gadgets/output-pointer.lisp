@@ -139,6 +139,17 @@
 	  (drag t)
 	  (t (call-next-method)))))
 
+;;; A request with no interactor is shared by the input context.  An
+;;; interactor binds the window in which it asks its question.
+(defvar *question-window* nil)
+
+(defun keep-input-focus-p (surface)
+  (let* ((root (clim3-ext:root-zone surface)) (focus (clim3:focused-zone root))
+	 (request (clim3-ext:current-request)))
+    (or (typep focus 'text-control) (and focus (clim3:accepts-text-p focus))
+	(and request (not (typep (clim3:input-context-type request) 'clim3:command-type))
+	     (or (null *question-window*) (eq *question-window* root))))))
+
 (defun begin-output-drag (surface event)
   (let* ((unit (case (clim3:event-click-count event) (1 :character) (2 :word) (t :line)))
 	 (anchor (and (eq unit :character) (clim3:event-matches-p event :extend-selection)
@@ -153,7 +164,7 @@
 	  (when (clim3-ext:capture-pointer (clim3-ext:client surface) surface surface)
 	    (setf (output-tracking surface) drag (select-next-p surface) nil
 		  (output-goal-x surface) nil (output-marking-p surface) nil)
-	    (clim3:focus surface)
+	    (unless (keep-input-focus-p surface) (clim3:focus surface))
 	    (when (eq drag (output-tracking surface))
 	      (extend-output-drag surface drag event))))))))
 
@@ -176,6 +187,7 @@
     (when (and (output-drag-p drag) (eq (clim3:event-button event) (output-drag-button drag)))
       (extend-output-drag surface drag event)
       (setf (output-tracking surface) :released)
+      (remember-output surface)
       (publish-output-selection surface)
       t)))
 

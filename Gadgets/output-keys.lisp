@@ -1,5 +1,20 @@
 (cl:in-package #:clim3-gadgets)
 
+;;; A pointer mark need not have the keyboard focus.  Remember its
+;;; document, not a string or a path into the document.  Neither a
+;;; detached document nor a closed window is kept alive by this index.
+(defvar *marked-output* (make-hash-table :test #'eq :weakness :key-and-value :synchronized t))
+
+(defun remember-output (surface)
+  (setf (gethash (clim3-ext:root-zone surface) *marked-output*) surface))
+
+(defun output-in-scope (root scope)
+  (let ((surface (gethash root *marked-output*)))
+    (when (and surface (eq root (clim3-ext:root-zone surface))
+	       (loop for zone = surface then (clim3-ext:parent zone)
+		     while (clim3:zone-p zone) thereis (eq zone scope)))
+      surface)))
+
 (defun initial-output-point (surface)
   (let ((output (document-of surface)))
     (clim3-ext:ensure-layout-valid output)
@@ -14,6 +29,7 @@
 	(clim3-layout::show-rectangle surface (floor x) y 1 height)))))
 
 (defmethod clim3:focus-gained progn ((surface output-surface))
+  (remember-output surface)
   (setf (focused-p surface) t)
   (unless (output-tracking surface)
     (unless (output-point surface)
@@ -77,7 +93,7 @@
 	  ((and (select-next-p surface) (clim3:event-matches-p event :abort))
 	   (setf (select-next-p surface) nil)
 	   (output-changed surface) t)
-	  ((clim3:event-matches-p event :copy) (copy-output-selection surface) t)
+	  ((clim3:event-matches-p event :copy) (copy-marked-output surface))
 	  ((and (clim3:event-matches-p event :abort) (output-anchor surface))
 	   (setf (output-anchor surface) nil (output-marking-p surface) nil)
 	   (output-changed surface) t)
@@ -102,3 +118,21 @@
 
 (defmethod clim3:handle-event ((surface output-surface) (event clim3:key-press-event))
   (or (and (focused-p surface) (handle-output-key surface event)) (call-next-method)))
+
+;;; Only after the field and other clients on the focus path have declined.
+;;; A modal layer restricts both the remembered mark and the search for F7.
+(defmethod clim3:handle-event ((client t) (event clim3:key-press-event))
+  (let ((root (clim3:event-window event)))
+    (or (and root (or (eq client root) (typep client 'clim3-ext:layer))
+	     (let* ((port (clim3-ext:parent root))
+		    (scope (and port (or (first (clim3-ext:layers port)) root))))
+	       (when (and (eq scope client) (not (typep (clim3:focused-zone root) 'output-surface)))
+		 (cond ((clim3:event-matches-p event :copy)
+			(let ((surface (output-in-scope root scope)))
+			  (and surface (copy-marked-output surface))))
+		       ((equal (clim3:event-keystroke event) '(:f7))
+			(let ((surface (or (output-in-scope root scope)
+					   (find-if (lambda (zone) (typep zone 'output-surface))
+						    (clim3-input::focusable-zones scope)))))
+			  (and surface (clim3:focus surface) (handle-output-key surface event))))))))
+	(call-next-method))))

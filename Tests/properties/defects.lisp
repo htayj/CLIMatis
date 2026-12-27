@@ -736,6 +736,10 @@
     (:suite :clim3.properties.select-text :function clim3-text::output-place-current-p)
   (constantly nil))
 
+(define-planted-defect select-text.marking-takes-the-keyboard
+    (:suite :clim3.properties.select-text :function clim3-gadgets::keep-input-focus-p)
+  (lambda (surface) (declare (ignore surface)) nil))
+
 (define-planted-defect select-text.ignore-driver-faults
     (:suite :clim3.properties.select-text :function clim3-gadgets::transfer-output)
   (lambda (surface selection limit)

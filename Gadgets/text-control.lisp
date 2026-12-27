@@ -842,8 +842,10 @@
 ;;; Return true if there is something to do for the key press EVENT.
 (defun handle-text-key (control event)
   (cond ((clim3:event-matches-p event :copy)
-	 (copy-selection control)
-	 t)
+	 ;; Otherwise the window can still have a mark in printed output.
+	 (when (selection control)
+	   (copy-selection control)
+	   t))
 	((clim3:event-matches-p event :cut)
 	 (cut-selection control)
 	 t)

@@ -520,6 +520,7 @@
 	 (outer-status (status pane))
 	 (kept-p (shiftf (keeps-focus-p pane) nil))
 	 (focused (focused-zone-of pane))
+	 (clim3-gadgets::*question-window* (clim3-ext:root-zone pane))
 	 (clim3-ext:*input-context* clim3-ext:*input-context*))
     (show-session pane session)
     (unwind-protect
