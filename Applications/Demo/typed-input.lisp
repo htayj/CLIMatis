@@ -155,10 +155,10 @@
 (defmethod clim3:parse ((type period-of-days) buffer view)
   (flet ((parse-part (type)
 	   (nth-value 0 (clim3:parse (clim3:ptype type) buffer view))))
-    (let* ((position (clim3:buffer-position buffer))
-	   (start (parse-part 'calendar-day))
-	   (end (progn (parse-part '(member :choices ("to") :test equal))
-		       (parse-part 'calendar-day))))
+    (let ((position (clim3:buffer-position buffer))
+	  (start (parse-part 'calendar-day))
+	  (end (progn (parse-part '(member :choices ("to") :test equal))
+		      (parse-part 'calendar-day))))
       (when (< (day-number end) (day-number start))
 	(clim3:signal-parse-error
 	 buffer :position position :extendable-p nil

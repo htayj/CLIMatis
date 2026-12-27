@@ -139,8 +139,8 @@
     ((kinds (list (apply #'gen-member (mapcar #'first *edge-contents*))
                   :min-length 1 :max-length 3)))
     (:suite :clim3.properties.typein)
-  (let* ((window (clim3:window (edge-tile 10)))
-         (tile (clim3:opaque clim3:+red+)))
+  (let ((window (clim3:window (edge-tile 10)))
+        (tile (clim3:opaque clim3:+red+)))
     (call-with-damage-window
      window 400 300 1
      (lambda (entry)
@@ -170,10 +170,10 @@
 (defun call-typing-into-a-pane (function names &key (width 400) (height 300) (above nil))
   "Call FUNCTION with the window entry, the pane and its field while one of NAMES is asked
 for."
-  (let* ((pane (make-instance 'clim3-application::typein-pane))
-         (window (clim3:window (or above (clim3:opaque clim3:+white+))))
-         (request (make-instance 'clim3:input-context
-                    :type (clim3:ptype 'member :choices names) :prompt "Which?" :tag nil)))
+  (let ((pane (make-instance 'clim3-application::typein-pane))
+        (window (clim3:window (or above (clim3:opaque clim3:+white+))))
+        (request (make-instance 'clim3:input-context
+                   :type (clim3:ptype 'member :choices names) :prompt "Which?" :tag nil)))
     (call-with-damage-window
      window width height 1
      (lambda (entry)
@@ -236,8 +236,8 @@ for."
 (defproperty typein.the-port-forgets-what-is-gone
     ((count (gen-integer-in 1 5)) (closed-p (gen-boolean)))
     (:suite :clim3.properties.typein)
-  (let* ((window (clim3:window (edge-tile 10)))
-         (port nil))
+  (let ((window (clim3:window (edge-tile 10)))
+        (port nil))
     (call-with-damage-window
      window 200 100 1
      (lambda (entry)
@@ -304,8 +304,8 @@ for."
   (call-typing-into-a-pane
    (lambda (entry pane field)
      (declare (ignore field))
-     (let* ((port (clim3-framebuffer:port entry))
-            (top (floor (nth-value 2 (clim3-ext:root-zone pane)))))
+     (let ((port (clim3-framebuffer:port entry))
+           (top (floor (nth-value 2 (clim3-ext:root-zone pane)))))
        (dotimes (i 2)
          (setf (port-damage port) '())
          (clim3-framebuffer:handle-text-input entry typed)
