@@ -390,6 +390,10 @@ running after two seconds, the process exits without C library cleanup.
 The backend appends its function to \code{sb-ext:*exit-hooks*}.  Put a
 function that must save data before it.
 
+On the \code{:sdl} backend, a Hyper key that is already down when a
+window gets the focus is not noticed until it is pressed again, because
+SDL does not report it.
+
 \Defvar {*port*}
 
 The current port.  This variable is bound by the event loop.  Several
