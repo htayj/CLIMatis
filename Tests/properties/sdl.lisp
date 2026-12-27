@@ -563,10 +563,10 @@ return all events, oldest first."
                                                  (list (if shift-p #\Z #\z) name))
                                                 ((not (eq shift-p caps-lock-p))
                                                  '(#\Z))
-                                                ;; The text of a letter says nothing
-                                                ;; about Shift.
+                                                ;; For SDL, Shift does not turn Caps
+                                                ;; Lock around, but the text is right.
                                                 ((and shift-p (not text-p))
-                                                 '(#\z :shift))
+                                                 '(#\Z))
                                                 (t
                                                  '(#\z))))
                             '((#\Return))))))))

@@ -577,7 +577,11 @@
              (clim3-framebuffer:handle-pointer-position entry 30 (if inside-p 20 60)))
             (:press
              (unless (member argument down)
-               (when (and inside-p (null down) (= argument 1))
+               ;; What has the pointer gets every press.
+               (when (and (= argument 1)
+                          (or inside-p
+                              (eq button (clim3:captured-zone
+                                          (clim3-framebuffer:port entry)))))
                  (setf armed-p t))
                (push argument down)
                (clim3-framebuffer:handle-button-press entry argument 0)))

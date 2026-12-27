@@ -54,6 +54,9 @@
   gadgets.a-held-button-is-sunk :button
   ((:move t) (:press 1) (:move nil) (:move t) (:release 1)))
 
+(define-regression gadgets.a-held-button-is-sunk.while-another-one-is-held
+  gadgets.a-held-button-is-sunk :button ((:press 3) (:move t) (:press 1)))
+
 (define-regression gadgets.a-held-button-is-sunk.flat
   gadgets.a-held-button-is-sunk :butcon ((:move t) (:press 1) (:lose)))
 
@@ -398,6 +401,9 @@
 (define-regression sdl.caps-lock-of-a-real-keymap.shortcuts
   sdl.caps-lock-of-a-real-keymap nil
   ((:control nil t) (:control t t) (:meta nil t) (:super nil t) (:control nil nil)))
+
+(define-regression sdl.caps-lock-of-a-real-keymap.with-shift
+  sdl.caps-lock-of-a-real-keymap nil ((:none t t) (:none nil t)))
 
 (define-regression sdl.caps-lock-of-a-real-keymap.text
   sdl.caps-lock-of-a-real-keymap t
