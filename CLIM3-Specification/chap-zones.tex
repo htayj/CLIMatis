@@ -1409,7 +1409,25 @@ expressed in coordinates relative to the motion zone.  A
 handler is called whenever the position of the pointer changes,
 whether it is outside or inside the zone.  The handler is called with
 three arguments: the zone, the relative horizontal position, and the
-relative vertical position. 
+relative vertical position.
+
+The handlers of all motion zones in a window are called, also of those
+that are outside of what the window shows, unless an input layer keeps
+the pointer from them.  It does not matter how a zone got into the
+window: it can be there when the window is connected, or be attached
+later, by itself or as a part of a larger hierarchy that comes from
+another window of the same port or that was in no window when the zone
+was put into it.
+
+The zone that the port was told about most recently comes first.  A zone
+keeps its place when it is detached and attached again.  A program
+should not depend on the order for zones that go from one window into
+another.
+
+A handler can modify the hierarchy.  Each handler is called at most once
+for a motion, and it is not called for a zone that is not in the window
+any more when its turn comes, nor after the window has been closed.  A
+zone that is attached by a handler is told about the next motion. 
 
 \Defclass {motion}
 

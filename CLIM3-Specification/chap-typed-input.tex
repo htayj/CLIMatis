@@ -1,0 +1,184 @@
+\chapter{Typed input and temporary output}
+\label{chap-typed-input}
+
+\section{Typing commands and arguments}
+\label{sec-interactor}
+
+\Defclass {interactor-pane}
+
+A pane in which the user types the answer to the innermost request,
+which is an action for the command loop, or what \code{accept} asks
+for.  It shows the prompt, a text field, and a line with what is wrong,
+the names that are possible at the caret, or what is expected there.
+The pane can be in any window of the port, but it is not used while it
+is behind a modal zone.  The port lists the panes that are in its
+windows, so a pane is found from the moment it is in a window, not when
+it is made.  If several usable panes exist, one in the window
+containing the pointer is preferred, and otherwise the oldest listed
+pane is chosen.  Without such a pane, only the pointer and the keys of
+the command table answer a request for an action, and any other request
+is shown at the edge of a window \seesec{sec-typein}.  This needs an
+application: if \code{*application*} is unbound when \code{accept} is
+called, neither a field nor the prompt appears at the bottom of the
+window.  The command loop does not get a field either, because it
+always asks for something.
+
+\Defun {interactor-pane} {\key (command-prompt "Command") (columns 40) \newline
+  focused-p}
+
+Return a new pane.  \code{command-prompt} is shown when an action is
+asked for, and \code{columns} is the natural width of the field in
+characters.  If \code{focused-p} is \emph{true}, the first field has
+the focus.
+
+After each change of the text or of the caret, the contents are parsed
+once, as a member of the type that is asked for.  What the pane shows,
+and what can be supplied, depends on nothing else but the contents, the
+caret, and the state of the application.
+
+The part of the text that is wrong is underlined.  Contents that are
+merely incomplete are not marked until the user presses Return.
+
+\subsection{Objects}
+
+An object that answers the request is the answer, no matter what has
+been typed.  An object for the part of the text that the caret is in
+takes the place of that part, and the user can go on typing.  If the
+caret is between two parts, the object is inserted there.  If something
+before the caret is wrong, so that the parser did not get to the caret,
+the object takes the place of what is wrong.  A name in the last line
+of the pane is a presentation of its object; a name that is still
+possible after a key keeps its presentation, so the pointer on it stays
+on the same zone.
+
+\subsection{Keys}
+
+Tab completes the token before the caret as far as all possible names
+agree.  In an empty field in which there is nothing to complete, it
+moves the focus.
+
+Return answers the request with the object that the contents stand for,
+or with the default, which is shown in the field, if there is no text.
+If the contents are wrong, then each token that is wrong and that is
+the beginning of exactly one name is replaced by that name first.
+A name is completed only if the text after it gets shorter each time,
+so the return key always comes to an end, no matter what the methods
+for \code{parse} and \code{completions} return.
+Contents that are right are never completed.
+
+A command line can end before the last required argument.  The command
+loop then asks for the arguments that are missing, one after the other.
+
+The abort gesture clears a command line (when there is no selection in
+the field).  In an empty one, and while something else is asked for, it
+is left to the key processor.
+
+\subsection{Focus}
+
+The field for an argument, or for any other call of \code{accept},
+takes the focus, and gives it back.  The field for a command has the
+focus only if the user or \code{:focused-p} has given it to the pane,
+and then each following one has it, too.  Without the focus, keystrokes
+are looked up in the command table.
+
+\subsection{Typein}
+\label{sec-typein}
+
+When \code{accept} is called and there is no \code{interactor-pane}
+that can be used, then the prompt, a text field, and the line below it
+appear at the bottom of a window, for as long as the request is there.
+The field works like the one of an \code{interactor-pane}.  This
+includes the arguments of a command that the command loop asks for.
+The command loop itself never has such a field.
+
+The window is the one of the application that has the keyboard, or else
+the one that the pointer is in, or the main window.  While there is a
+modal zone, it is the window with that zone, and the field can be used
+like the modal zone.  When the window of a field is closed while
+something is asked for, the request, with all that has been typed, goes
+to another \code{interactor-pane} that can be used, or to the bottom of
+another window of the application.  This is also done for a request in
+an \code{interactor-pane}.  An action that the command loop asks for
+only goes to another \code{interactor-pane}.  If there is no place,
+nothing is shown, but the request can still be answered by supplying an
+object.  A request that was there before a modal zone is not put into
+that zone.
+
+What the window shows is laid out in the space above the field, so that
+everything in it that can be scrolled can still be reached.  It gets
+the entire window back as soon as the request has been answered or
+given up.  Each window in which the field has been gets its focus back,
+unless it has been closed.
+
+A type that has no method for \code{parse} (other than the default
+method on \code{presentation-type}) can not be typed.  Then there is
+only the prompt, and not even that if the window has a
+\code{pointer-documentation-pane}, which shows it already.
+
+When requests are nested, the strips at the bottom of a window cover
+each other in the order in which the objects were asked for, so the
+innermost one is always on top, also after a window has been closed.
+The parts of an outer answer are not asked for meanwhile: an object
+that is only good for a part of it is not accepted then, because the
+user would not see where it goes.  The outer requests as a whole can be
+answered as always.
+
+A field that is covered by the prompt of an inner request does not have
+the focus, and gets it back when that request is over.  A field in an
+\code{interactor-pane} of its own can still be seen, so the user can go
+on typing there, and the return key answers the outer request, unless
+the inner one was made with \code{override}; then the return key does
+nothing there.  No key and no press gives the focus to a covered field
+(see \code{accepts-focus-p}).
+
+\section{Temporary output}
+\label{sec-typeout}
+
+\Defmacro {with-typeout} {(stream \key window) \body body}
+
+Execute \code{body} with the variable \code{stream} bound to a text
+output stream \seechap{chap-text-streams}, and return the values of the
+last form.  The output is shown on top of \code{window}, which is a
+window or any zone in it, from the top edge down.  By default, it is
+the window in which \code{accept} would ask for something.  An error is
+signaled if there is no such window.
+
+The output is as wide as the window, and as high as it needs to be.  If
+the window is not high enough, the output can be scrolled.  It takes no
+space from what the window shows, and nothing is shown until something
+is written.  Output for the same window is added to what is already
+there.  Presentations can be written to the stream, and are as good as
+any other ones.
+
+The output is still there when \code{body} has returned, and goes away
+with the next input of the user in that window:
+
+\begin{itemize}
+\item The press of a key also does what it always does, except that the
+  space bar and the abort gesture do nothing else.
+\item The press of a button outside the output, or on something in it
+  that wants the press, also does what it always does.  Anywhere else
+  in the output, it does nothing else.
+\end{itemize}
+
+The wheel, and the keys that scroll the output, leave it there.  These
+are the page keys, and if there is more to see, the arrow keys up and
+down, Home, End, and the space bar.  A repeated press of a key still
+scrolls the output if it is one of those keys, and otherwise does
+nothing (so a key held down since before does not dismiss the output).
+
+While something other than an action is asked for, the output stays so
+the user can look at it while typing.  When the request has been
+answered or given up, the output goes away if it is in the window in
+which the object was asked for, if the user has pressed a key or a
+button in its window meanwhile, or if it was opened during the request.
+Any other output stays until the next input in its window.  Only the
+page keys scroll it while something other than an action is asked for,
+and a repeated press works like any other key press.  The press of a
+button on an empty part of the output removes it.
+
+If control is transferred out of \code{body}, the output that
+\code{body} has opened goes away at once.  What \code{body} has added
+to output that was already there stays, together with the rest.  If the
+user has removed the output while \code{body} is still being executed,
+then what is written after that is shown again.
