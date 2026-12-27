@@ -52,16 +52,25 @@ for these, for the zones that are not noted, and for the zones whose
 place in the window is different.  Everything else keeps its node, and
 nothing in it is asked, compared, or painted.  In the same way, only
 those zones are laid out that are marked in a way that concerns their
-layout, that are not noted, or that come into view.  The children of a
-zone are laid out in the order of \code{clim3-ext:map-over-children},
-not in the order of their depths, so that the layout of a child can read
-what the layout of an earlier sibling has set.
+layout, that are not noted, or that come into view.
 
 A method on \code{clim3-ext:impose-child-layouts} must therefore place
 all children of its zone, also those that can not be seen, because it is
 not called again when one of them comes into view.  If it depends on
 something that marks nothing, then the class of the zone must not be
 declared.
+
+The zones that are laid out in a round are laid out from the outside in,
+and the children of a zone in the order in which
+\code{clim3-ext:map-over-children} calls its function with them (not in
+the order of their depths).  So the layout of a zone can use the places
+that the layout of an earlier one has set.  If it does, its class must
+not be declared, because nothing marks the zone when the earlier one is
+different.
+
+Whether a zone must be asked is found out again when the zone is marked.
+This is why the answer of \code{clim3-ext:changes-noted-p} may only
+change then.
 
 Methods on sprawl, layout, and baseline functions
 (\code{clim3-ext:compute-hsprawl}, \code{clim3-ext:compute-vsprawl},
