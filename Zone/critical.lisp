@@ -15,3 +15,25 @@
 (defmacro clim3:with-critical-section (&body body)
   `(let ((clim3-ext:*critical-sections* (1+ clim3-ext:*critical-sections*)))
      ,@body))
+
+;;; A function that tests set.  It is called with :TAKE or :RELEASE and the
+;;; name of a lock of the library, before the lock is taken and after it
+;;; has been released.
+(defvar clim3-ext:*lock-observer* nil)
+
+(defun call-observing-lock (name function)
+  (funcall clim3-ext:*lock-observer* :take name)
+  (unwind-protect (funcall function)
+    (funcall clim3-ext:*lock-observer* :release name)))
+
+;;; Evaluate BODY, which takes the lock of the library that NAME names
+;;; and releases it.  That is a critical section: a thread that enters the
+;;; debugger with such a lock must not let others run, who would wait for
+;;; the lock while it waits for its turn.
+(defmacro clim3-ext:in-library-lock ((name) &body body)
+  `(flet ((body () ,@body))
+     (declare (dynamic-extent #'body))
+     (let ((clim3-ext:*critical-sections* (1+ clim3-ext:*critical-sections*)))
+       (if (null clim3-ext:*lock-observer*)
+	   (body)
+	   (call-observing-lock ,name #'body)))))

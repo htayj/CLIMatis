@@ -384,10 +384,10 @@ or the error that it signals."
 (defproperty ports.an-adopted-window-can-be-closed
     ((loops (gen-integer-in 1 2)))
     (:suite :clim3.properties.ports)
-  (let* ((port (clim3:make-port :test))
-         (zone (clim3:wrap))
-         (owner :not-run)
-         (tag (list nil)))
+  (let ((port (clim3:make-port :test))
+        (zone (clim3:wrap))
+        (owner :not-run)
+        (tag (list nil)))
     (unwind-protect
          (progn
            (clim3:connect zone port)
@@ -400,8 +400,10 @@ or the error that it signals."
              (clim3-ext:post-event port (list :close entry))
              (clim3-ext:post-event
               port (list :call nil (lambda () (throw tag nil))))
-             (catch tag
-               (clim3:event-loop port)))
+             ;; A window that is closed ends what was going on with ABORT.
+             (with-simple-restart (abort "Leave the event loop.")
+               (catch tag
+                 (clim3:event-loop port))))
            (holds (eq owner (bt:current-thread))
                   "A thread that is alone with a port does not have its ~
                    windows.")

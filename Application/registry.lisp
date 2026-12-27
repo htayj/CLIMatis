@@ -22,6 +22,11 @@
 
 (defvar *entries-lock* (bordeaux-threads:make-lock "CLIM3 applications"))
 
+(defmacro with-entries-lock (&body body)
+  `(clim3-ext:in-library-lock (:registry)
+     (bordeaux-threads:with-lock-held (*entries-lock*)
+       ,@body)))
+
 ;;; The port that APPLICATION runs on, or NIL.  See STANDARD-APPLICATION.
 (defgeneric port (application))
 
@@ -29,7 +34,7 @@
 
 ;;; Return the entries, oldest one first.
 (defun running-entries ()
-  (bordeaux-threads:with-lock-held (*entries-lock*)
+  (with-entries-lock
     (reverse *entries*)))
 
 (defun find-entry (application)
@@ -53,7 +58,7 @@
 ;;; reserves the place for a thread that is made next.
 (defun add-entry (entry port)
   (let ((application (entry-application entry)))
-    (bordeaux-threads:with-lock-held (*entries-lock*)
+    (with-entries-lock
       (when (find application *entries* :key #'entry-application)
 	(error "The application ~s is already running." application))
       (unless (or (null port) clim3-port:*several-runners-p*)
@@ -71,18 +76,18 @@
 ;;; The current thread starts to run the application that ENTRY reserves a
 ;;; place for.
 (defun claim-entry (entry)
-  (bordeaux-threads:with-lock-held (*entries-lock*)
+  (with-entries-lock
     (setf (entry-thread entry) (bordeaux-threads:current-thread))))
 
 (defun remove-entry (entry)
-  (bordeaux-threads:with-lock-held (*entries-lock*)
+  (with-entries-lock
     (setf *entries* (remove entry *entries*))))
 
 ;;; Take ENTRY out of the list, and its application off its port.  Do
 ;;; nothing if ENTRY is not in the list any more, because the application
 ;;; may be running again by then.
 (defun release-entry (entry)
-  (bordeaux-threads:with-lock-held (*entries-lock*)
+  (with-entries-lock
     (when (member entry *entries*)
       (setf (port (entry-application entry)) nil)))
   (remove-entry entry))

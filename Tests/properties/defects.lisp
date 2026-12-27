@@ -4537,16 +4537,9 @@
 (define-planted-defect ports.a-window-goes-to-the-thread-that-connects
     (:suite :clim3.properties.ports
      :function clim3-framebuffer::owner-for-new-window)
-  (lambda (port)
-    (declare (ignore port))
+  (lambda (port candidate)
+    (declare (ignore port candidate))
     (bt:current-thread)))
-
-(define-planted-defect ports.a-thread-can-enter-while-a-window-gets-its-owner
-    (:suite :clim3.properties.ports :function clim3-framebuffer::add-zone-entry)
-  (lambda (port entry)
-    (setf (clim3-framebuffer::owner entry)
-          (clim3-framebuffer::owner-for-new-window port nil))
-    (push entry (clim3-framebuffer:zone-entries port))))
 
 (define-planted-defect ports.a-window-without-owner-is-not-adopted
     (:suite :clim3.properties.ports :function clim3-framebuffer::adopt-entries)
@@ -5369,8 +5362,9 @@
     (:suite :clim3.properties.session
      :function clim3-framebuffer::retake-baton)
   (lambda (baton)
-    (sb-sys:with-interrupts
-      (clim3-framebuffer::take-baton baton))))
+    (let ((sb-sys:*allow-with-interrupts* t))
+      (sb-sys:with-interrupts
+        (clim3-framebuffer::take-baton baton)))))
 
 (define-planted-defect session.the-baton-is-released-by-a-thread-without-it
     (:suite :clim3.properties.session
@@ -5409,4 +5403,27 @@
 (define-planted-defect session.a-thread-with-endless-work-keeps-the-baton
     (:suite :clim3.properties.session
      :function clim3-framebuffer::yield-baton)
+  (constantly nil))
+
+(define-planted-defect session.the-registry-is-asked-with-the-mailbox-locked
+    (:suite :clim3.properties.session
+     :function clim3-framebuffer::add-zone-entry)
+  (lambda (port entry)
+    (clim3-port:with-mailbox-locked ((clim3-ext:event-queue port))
+      (funcall clim3-port:*application-thread-function*))
+    (call-original port entry)))
+
+(define-planted-defect session.any-thread-disconnects-any-window
+    (:suite :clim3.properties.session
+     :function clim3-framebuffer::check-may-disconnect)
+  (constantly nil))
+
+(define-planted-defect session.a-thread-updates-the-windows-of-others
+    (:suite :clim3.properties.session
+     :function clim3-framebuffer::own-entry-p)
+  (constantly t))
+
+(define-planted-defect session.a-timer-is-handled-by-whoever-finds-it
+    (:suite :clim3.properties.session
+     :function clim3-framebuffer::timer-stranger)
   (constantly nil))

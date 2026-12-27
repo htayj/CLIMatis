@@ -993,8 +993,44 @@
 (defmethod clim3:connect :around ((zone clim3:zone) (port framebuffer-port))
   (call-with-baton (baton port) #'call-next-method))
 
+;;; A window is disconnected by the thread that it belongs to, because
+;;; that runs code of its application.  Another thread does it only for a
+;;; window whose thread will not: see DISCONNECT-ABANDONED, and when the
+;;; port is destroyed.  Return true if the current thread may disconnect
+;;; ZONE.  Otherwise an error is signaled, with a restart that leaves it to
+;;; the owner, after which this returns false.
+(defun check-may-disconnect (port zone)
+  (let* ((entry (find-zone-entry port zone))
+	 (owner (if (null entry) nil (owner entry))))
+    (cond ((or (null owner)
+	       (eq owner (bt:current-thread))
+	       (closing-p entry)
+	       (clim3-ext:destroyed-p port)
+	       (not (bt:thread-alive-p owner))
+	       (null (assoc owner (runners port) :test #'eq)))
+	   t)
+	  (t
+	   (restart-case
+	       (error "The thread ~s disconnects ~s, which is in a window ~
+                       of the thread ~s.  Have that thread do it, for ~
+                       instance with CALL-IN-APPLICATION."
+		      (bt:current-thread) zone owner)
+	     (continue ()
+	       :report (lambda (stream)
+			 (format stream "Leave it to the thread ~s, which ~
+                                         does it when it has its turn."
+				 owner))
+	       (clim3-ext:post-event
+		port (list :call entry
+			   (lambda () (clim3:disconnect zone port))))
+	       nil))))))
+
 (defmethod clim3:disconnect :around ((zone clim3:zone) (port framebuffer-port))
-  (call-with-baton (baton port) #'call-next-method))
+  (call-with-baton (baton port)
+		   (lambda ()
+		     (if (check-may-disconnect port zone)
+			 (call-next-method)
+			 zone))))
 
 (defmethod clim3:connect ((zone clim3:zone) (port framebuffer-port))
   (unless (null (clim3-ext:parent zone))

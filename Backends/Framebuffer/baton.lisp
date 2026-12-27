@@ -131,7 +131,8 @@
 			  (when (and (not reported-p)
 				     (>= waited *baton-report-seconds*))
 			    (setf reported-p t)
-			    (ignore-errors (report-baton baton waited)))
+			    (handler-case (report-baton baton waited)
+			      (error () nil)))
 			  (transition :waiting)
 			  (sb-thread:wait-on-semaphore
 			   (baton-semaphore baton) :timeout 1/20)))
@@ -168,7 +169,9 @@
     (take-baton baton)))
 
 (defun call-without-baton (baton function)
-  (cond ((not (holds-baton-p baton))
+  (cond ((or (not (holds-baton-p baton))
+	     ;; Inside of a critical section the others must not run.
+	     (plusp clim3-ext:*critical-sections*))
 	 (funcall function))
 	(t
 	 (transition :before-giving)

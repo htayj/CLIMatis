@@ -232,8 +232,13 @@ once and waits for GATE."
   (clim3-ext:post-event port (list :call (session-entry port runner) function)))
 
 (defun end-session-runner (port runner)
-  (unless (null (session-entry port runner))
-    (post-to-runner port runner (lambda () (throw 'session-end nil))))
+  (if (null (session-entry port runner))
+      ;; It has no window any more, so it is told by a record of its own.
+      (clim3-port:mailbox-push
+       (clim3-ext:event-queue port)
+       (list :call nil (lambda () (throw 'session-end nil)))
+       :token (session-runner-thread runner))
+      (post-to-runner port runner (lambda () (throw 'session-end nil))))
   (sb-thread:join-thread (session-runner-thread runner)
                          :default nil :timeout 20))
 
@@ -848,11 +853,11 @@ the thread is ended then."
 (defproperty session.the-first-event-of-a-window-is-not-lost
     ((runner-p (gen-boolean)))
     (:suite :clim3.properties.session)
-  (let* ((handler nil)
-         (known-p :not-run)
-         (owner :not-run)
-         (port nil)
-         (runner nil))
+  (let ((handler nil)
+        (known-p :not-run)
+        (owner :not-run)
+        (port nil)
+        (runner nil))
     (setf port
           (make-instance
            'early-port
@@ -971,11 +976,11 @@ the thread is ended then."
 (defproperty session.a-baton-that-is-not-taken-goes-to-the-next
     ((how (gen-member :stopped :ended)))
     (:suite :clim3.properties.session)
-  (let* ((baton (clim3-framebuffer::make-baton))
-         (resume (bt:make-semaphore))
-         (got nil)
-         (first nil)
-         (second nil))
+  (let ((baton (clim3-framebuffer::make-baton))
+        (resume (bt:make-semaphore))
+        (got nil)
+        (first nil)
+        (second nil))
     (clim3-framebuffer::take-baton baton)
     (unwind-protect
          (progn
@@ -1040,3 +1045,211 @@ the thread is ended then."
         (end-session-runner port quick)
         (end-session-runner port busy)
         (clim3:destroy-port port)))))
+
+;;; What tests record about locks: which locks of the library a thread has
+;;; when it takes another, and when it gives the baton.
+(defun call-recording-locks (function)
+  "Call FUNCTION with a function that returns the violations so far: a lock
+of the library taken while another is held."
+  (let ((held (make-hash-table :test #'eq :synchronized t))
+        (violations '()))
+    (unwind-protect
+         (progn
+           (setf clim3-ext:*lock-observer*
+                 (lambda (action name)
+                   (let ((thread (bt:current-thread)))
+                     (ecase action
+                       (:take
+                        (unless (null (gethash thread held))
+                          (push (list name (gethash thread held)) violations))
+                        (push name (gethash thread held)))
+                       (:release
+                        (pop (gethash thread held)))))))
+           (funcall function
+                    (lambda () violations)
+                    (lambda () (gethash (bt:current-thread) held))))
+      (setf clim3-ext:*lock-observer* nil))))
+
+;;; No lock of the library is taken while another is held, and the baton is
+;;; not given while one is held.
+(defproperty session.the-locks-of-the-library-are-leaves
+    ((events (gen-integer-in 1 5)))
+    (:suite :clim3.properties.session)
+  (call-recording-locks
+   (lambda (violations held)
+     (let* ((port (clim3:make-port :test))
+            (given-with-lock '())
+            (hook (lambda (name)
+                    (when (and (eq name :before-giving)
+                               (not (null (funcall held))))
+                      (push (funcall held) given-with-lock))))
+            (first (make-session-runner port :hook hook))
+            (second (make-session-runner port :hook hook))
+            (handled 0)
+            (zone (clim3:wrap)))
+       (unwind-protect
+            (progn
+              (dotimes (i events)
+                (post-to-runner
+                 port (if (evenp i) first second)
+                 (lambda ()
+                   (clim3:find-application 'clim3:standard-application)
+                   (incf handled))))
+              ;; A thread that does not run the loop connects a window while
+              ;; two do; the window goes to the thread of its application.
+              (let ((clim3:*application* nil))
+                (ignore-errors (clim3:connect zone port)))
+              (holds (session-wait-until (lambda () (= handled events)) 5))
+              (holds (null (funcall violations))
+                     "A lock of the library was taken while another was ~
+                      held: ~s" (funcall violations))
+              (holds (null given-with-lock)
+                     "The baton was given with a lock of the library held."))
+         (end-session-runner port first)
+         (end-session-runner port second)
+         (clim3:destroy-port port))))))
+
+;;; A thread does not disconnect the window of another that runs the loop.
+;;; The error has a restart that leaves it to the owner.
+(defproperty session.a-window-is-disconnected-by-its-owner
+    ((runner-p (gen-boolean))
+     (continue-p (gen-boolean)))
+    (:suite :clim3.properties.session)
+  (let* ((port (clim3:make-port :test))
+         (owner (make-session-runner port))
+         (other (if runner-p (make-session-runner port) nil))
+         (zone (session-runner-zone owner))
+         (disconnector nil)
+         (result :not-run))
+    (flet ((note (original disconnected from)
+             (when (eq disconnected zone)
+               (setf disconnector (bt:current-thread)))
+             (funcall original disconnected from))
+           (try ()
+             (setf result
+                   (handler-case
+                       (handler-bind
+                           ((error (lambda (condition)
+                                     (when continue-p
+                                       (continue condition)))))
+                         (clim3:disconnect zone port)
+                         (if (null (session-entry port owner))
+                             :disconnected
+                             :left-to-the-owner))
+                     (error () :refused)))))
+      (unwind-protect
+           (progn
+             (call-recording
+              'clim3-ext:note-disconnected #'note
+              (lambda ()
+                (if runner-p
+                    (post-to-runner port other #'try)
+                    (try))
+                (holds (session-wait-until
+                        (lambda () (not (eq result :not-run))) 5))
+                (when continue-p
+                  (holds (session-wait-until
+                          (lambda () (null (session-entry port owner)))
+                          5)
+                         "The owner did not disconnect its window."))))
+             (cond (continue-p
+                    (holds (eq result :left-to-the-owner)
+                           "A thread disconnected a window of another.")
+                    (holds (eq disconnector (session-runner-thread owner))))
+                   (t
+                    (holds (eq result :refused)
+                           "A thread disconnected a window of another.")
+                    (holds (not (null (session-entry port owner)))))))
+        (unless (null other)
+          (end-session-runner port other))
+        (end-session-runner port owner)
+        (clim3:destroy-port port)))))
+
+(defun call-recording (name function body)
+  "Call BODY while each call of the function NAME is given to FUNCTION, which
+gets the original function and the arguments."
+  (unwind-protect
+       (progn
+         (sb-int:encapsulate name 'session-recording function)
+         (funcall body))
+    (sb-int:unencapsulate name 'session-recording)))
+
+;;; A window is updated, and its timers are handled, by the thread that it
+;;; belongs to, also when another thread has connected it or set the timer.
+(defproperty session.a-window-is-updated-by-its-owner
+    ((timers (gen-integer-in 1 6)))
+    (:suite :clim3.properties.session)
+  (let* ((port (clim3:make-port :test))
+         (owner (make-session-runner port))
+         (other (make-session-runner port))
+         (zone (clim3:wrap))
+         (strangers '())
+         (updates 0)
+         (delivered '()))
+    (call-recording
+     'clim3-framebuffer::update-entry
+     (lambda (original entry &rest arguments)
+       (let ((thread (clim3-framebuffer::owner entry)))
+         (cond ((or (null thread) (eq thread (bt:current-thread)))
+                (when (eq (clim3-framebuffer::zone entry) zone)
+                  (incf updates)))
+               (t
+                (push (list :update (bt:current-thread) thread) strangers))))
+       (apply original entry arguments))
+     (lambda ()
+       (call-recording
+        'clim3-framebuffer::deliver-timer
+        (lambda (original port timer)
+          (declare (ignore original port))
+          (when (eq (clim3-port:client timer) zone)
+            (push (bt:current-thread) delivered)))
+        (lambda ()
+          (unwind-protect
+               (progn
+                 ;; The window goes to the thread of its application.
+                 (let ((clim3-port:*application-thread-function*
+                         (lambda () (session-runner-thread owner))))
+                   (clim3:connect zone port))
+                 (holds (eq (window-owner port zone)
+                            (session-runner-thread owner)))
+                 (holds (session-wait-until (lambda () (plusp updates)) 5)
+                        "A window that another thread has connected is ~
+                         not updated by its owner.")
+                 (dotimes (i timers)
+                   (clim3:schedule zone (/ (1+ i) 100) :port port)
+                   ;; The other thread has something to do meanwhile.
+                   (post-to-runner port other (constantly nil)))
+                 (holds (session-wait-until
+                         (lambda () (= (length delivered) timers))
+                         5)
+                        "A timer was not handled.")
+                 (holds (every (lambda (thread)
+                                 (eq thread (session-runner-thread owner)))
+                               delivered)
+                        "A timer was handled by a thread that its window ~
+                         does not belong to.")
+                 (holds (null strangers)
+                        "A window was updated by a thread that it does not ~
+                         belong to: ~s" strangers))
+            (end-session-runner port other)
+            (end-session-runner port owner)
+            (clim3:destroy-port port))))))))
+
+;;; Inside of a critical section a thread keeps the baton also where it
+;;; would give it otherwise.
+(defproperty session.the-baton-is-kept-in-a-critical-section
+    ((critical-p (gen-boolean)))
+    (:suite :clim3.properties.session)
+  (let ((baton (clim3-framebuffer::make-baton))
+        (held :not-run))
+    (clim3-framebuffer::take-baton baton)
+    (flet ((look ()
+             (clim3-framebuffer::call-without-baton
+              baton
+              (lambda ()
+                (setf held (clim3-framebuffer::holds-baton-p baton))))))
+      (if critical-p
+          (clim3:with-critical-section (look))
+          (look)))
+    (holds (eq held critical-p))
+    (clim3-framebuffer::give-baton baton)))

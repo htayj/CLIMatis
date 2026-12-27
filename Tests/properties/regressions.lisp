@@ -5265,3 +5265,27 @@
 
 (define-regression session.a-thread-with-endless-work-lets-the-others-run.three
   session.a-thread-with-endless-work-lets-the-others-run 3)
+
+(define-regression session.the-locks-of-the-library-are-leaves.five
+  session.the-locks-of-the-library-are-leaves 5)
+
+(define-regression session.a-window-is-disconnected-by-its-owner.stranger
+  session.a-window-is-disconnected-by-its-owner nil nil)
+
+(define-regression session.a-window-is-disconnected-by-its-owner.runner
+  session.a-window-is-disconnected-by-its-owner t nil)
+
+(define-regression session.a-window-is-disconnected-by-its-owner.left-to-the-owner
+  session.a-window-is-disconnected-by-its-owner nil t)
+
+(define-regression session.a-window-is-disconnected-by-its-owner.runner-leaves-it
+  session.a-window-is-disconnected-by-its-owner t t)
+
+(define-regression session.a-window-is-updated-by-its-owner.six
+  session.a-window-is-updated-by-its-owner 6)
+
+(define-regression session.the-baton-is-kept-in-a-critical-section.inside
+  session.the-baton-is-kept-in-a-critical-section t)
+
+(define-regression session.the-baton-is-kept-in-a-critical-section.outside
+  session.the-baton-is-kept-in-a-critical-section nil)

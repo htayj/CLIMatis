@@ -67,7 +67,7 @@
 ;;; takes its events, changes only here.
 (defmacro with-mailbox-locked ((mailbox) &body body)
   `(sb-sys:without-interrupts
-     (let ((clim3-ext:*critical-sections* (1+ clim3-ext:*critical-sections*)))
+     (clim3-ext:in-library-lock (:mailbox)
        (bt:with-lock-held ((mailbox-lock ,mailbox))
 	 ,@body))))
 
@@ -180,10 +180,9 @@
 (defun mailbox-wait (mailbox timeout &key claim)
   (flet ((ready-now-p ()
 	   (sb-sys:without-interrupts
-	     (let ((clim3-ext:*critical-sections*
-		     (1+ clim3-ext:*critical-sections*)))
-	       (ready-p mailbox claim)))))
-    (bt:with-lock-held ((mailbox-lock mailbox))
+	     (ready-p mailbox claim))))
+    (clim3-ext:in-library-lock (:mailbox)
+     (bt:with-lock-held ((mailbox-lock mailbox))
       (loop with end = (+ (seconds-now) timeout)
 	    until (ready-now-p)
 	    do (let ((remaining (- end (seconds-now)))
@@ -198,7 +197,7 @@
 		 (bt:condition-wait (mailbox-condition mailbox)
 				    (mailbox-lock mailbox)
 				    :timeout remaining))
-	    finally (return t)))))
+	    finally (return t))))))
 
 ;;; Remove the earliest event for the caller from MAILBOX and return it.
 ;;; Return NIL if there is none.  If TIMEOUT is not NIL, first wait for an
