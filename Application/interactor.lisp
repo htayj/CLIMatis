@@ -744,7 +744,7 @@
       (enter-pane session pane))))
 
 ;;; Find another place for QUESTION if it was in a window that has been
-;;; closed.
+;;; closed, or in a pane that is not in a window any more.
 (defgeneric place-if-lost (question))
 
 ;;; All that the user has typed goes along.
@@ -765,9 +765,12 @@
 	     (place-if-lost question)))
   (arrange-typeins))
 
-(defmethod clim3-ext:note-disconnected :after ((zone clim3:window) port)
+(defun place-lost-questions-later (port)
   (clim3-ext:post-event
    port (list :call nil (lambda () (place-lost-questions)))))
+
+(defmethod clim3-ext:note-disconnected :after ((zone clim3:window) port)
+  (place-lost-questions-later port))
 
 ;;; The window can be another one than when SESSION started, and what had the
 ;;; focus there gets it back.  An outer session goes on with what its field

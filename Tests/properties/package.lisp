@@ -70,6 +70,7 @@
     key-processor
     application
     windows
+    frames
     layers
     menus
     options

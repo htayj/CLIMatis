@@ -67,14 +67,15 @@ processor.
 | `choices`  | toggles, radio boxes, check boxes and list boxes against a set of items |
 | `cursors`  | the shape of the pointer equals a reference, and is not set twice       |
 | `clipboard` | objects and texts that are copied, also by other programs               |
-| `ports`    | ports in two threads, finding a port, and destroying one at any time     |
+| `ports`    | ports in two threads, one thread for each event loop, finding a port, and destroying one at any time     |
 | `stateful` | random sequences of input, resizing, zone changes, closing, connecting |
 | `follow`   | the scroll zone of the live demos, against a model                       |
 | `command`  | the command loop against a model; its events are functions given in advance |
 | `command-table` | names, keystrokes and menus of tables that inherit, against a model |
 | `key-processor` | sequences of keystrokes against a model, and disabled commands |
-| `application` | running, nesting and leaving applications, against a model |
+| `application` | running, nesting and leaving applications, and the list of those that run, against a model |
 | `windows`  | several windows of an application, their titles, icons and close requests, against a model |
+| `frames`   | panes that are moved from one place of a window to another keep the focus and their state; panes and layouts of an application against a model, when its panes are displayed, and the status, title and menu bar |
 | `layers`   | floating zones against a naive placement; a window that had menus looks the same as one that never had any |
 | `menus`    | what is lit up, open and chosen, by pointer and keys, against a model; every entry can be reached |
 | `options`  | option panes against a model: the value, the open menu, and what closes it |

@@ -12,4 +12,7 @@
    #:write-abbreviated
    #:state-of-port
    #:panes
-   #:pane-limit))
+   #:pane-limit
+   #:*other-requests*
+   #:requests-of
+   #:note-requests))

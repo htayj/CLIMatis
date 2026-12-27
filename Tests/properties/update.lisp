@@ -350,6 +350,25 @@ which has no element if ARITY is :NONE and any number if it is :ANY."
    :orientation (if (< v 4) :horizontal :vertical)))
 (define-update-kind :pointer-documentation-pane :none (v)
   (clim3:pointer-documentation-pane :default (update-word (mod v 4))))
+;;; What such a pane shows is also a matter of its application, which stays the same.
+(defvar *update-application*
+  (make-instance 'clim3:paned-application
+                 :title "Title"
+                 :command-table (clim3:make-command-table
+                                 :commands '(probe-none)
+                                 :menu '(("Menu" ("None" probe-none))))))
+(define-update-kind :status-pane :none (v)
+  (let ((clim3:*application* *update-application*))
+    (clim3:status-pane :default (update-word v))))
+(define-update-kind :title-pane :none (v)
+  (let ((clim3:*application* *update-application*))
+    (clim3:title-pane :style (if (zerop v) nil (update-style v)))))
+(define-update-kind :prompt-pane :none (v)
+  (let ((clim3:*application* *update-application*))
+    (clim3:prompt-pane :default (update-word v) :command-loop-p (oddp v))))
+(define-update-kind :menu-bar-pane :none (v)
+  (let ((clim3:*application* *update-application*))
+    (clim3:menu-bar-pane :enabled-p (evenp v))))
 (define-update-kind :interactor-pane :none (v)
   (clim3:interactor-pane :command-prompt (update-word v) :columns (+ 3 v)
                          :focused-p (oddp v)))
@@ -607,6 +626,9 @@ for its number and the node."
     clim3-gadgets::menu-panel clim3-gadgets::menu-entry
     clim3-gadgets::submenu-mark clim3-application::column
     clim3-application::return-mark
+    clim3-application::following-pane
+    ;; An application makes it once, and never while something is updated.
+    clim3-application::display-pane
     ;; It is only there while something is asked for.
     clim3-application::interactor-field
     clim3-gadgets::overlay clim3-application::typein
