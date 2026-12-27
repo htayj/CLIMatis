@@ -3819,6 +3819,12 @@
     (:suite :clim3.properties.typein :function clim3-application::hide-typeout-later)
   #'clim3-application::hide-typeout)
 
+(define-planted-defect application.output-stays-after-a-dialog
+    (:suite :clim3.properties.application :function clim3-application::note-request-over)
+  (lambda (window &optional (outer (rest clim3-ext:*input-context*)))
+    (unless (typep (clim3-ext:current-request) 'clim3-application::dialog-request)
+      (call-original window outer))))
+
 (define-planted-defect typein.output-stays-after-the-answer
     (:suite :clim3.properties.typein :function clim3-application::note-request-over)
   (constantly nil))

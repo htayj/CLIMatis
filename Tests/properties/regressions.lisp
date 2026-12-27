@@ -5073,6 +5073,12 @@
 (define-regression typein.an-outer-text-can-be-modified-meanwhile.settled
   typein.an-outer-text-can-be-modified-meanwhile (" to 5" "1 to 345") t)
 
+(define-regression application.a-dialog-ends-its-typeout.cancel
+  application.a-dialog-ends-its-typeout nil nil)
+
+(define-regression application.a-dialog-ends-its-typeout.nested
+  application.a-dialog-ends-its-typeout t t)
+
 (define-regression typein.output-in-another-window-stays.typed
   typein.output-in-another-window-stays :type nil nil nil)
 
