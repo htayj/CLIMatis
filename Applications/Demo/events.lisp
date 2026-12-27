@@ -139,6 +139,6 @@
      (clim3:vbox*
       (heading "Log, newest first")
       (clim3:vbrick 8)
-      (clim3:scroll (log-wrap demo))
+      (clim3-gadgets:scroller (log-wrap demo))
       (clim3:vbrick 8)
       (toolbar (command-button "Clear" 'clear-log)))))))

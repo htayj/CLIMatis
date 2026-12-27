@@ -62,6 +62,13 @@
 	       (is (null (transcript-text demo)))
 	       nil)))))
 
+(test transcript.old-lines-can-be-reached
+  (run-script
+   'clim3-demo-transcript:transcript
+   `(,@(loop repeat 10 collect '(:key #\t))
+     (:snapshot "long")
+     ,@(scrollbar-events :vertical))))
+
 ;;; The last line is visible after there is more output than fits.
 (test transcript.end-is-visible
   (run-script

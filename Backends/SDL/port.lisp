@@ -215,7 +215,7 @@
 ;;; system had sent it.  HPOS and VPOS are in units.  The memory for TEXT is
 ;;; never freed, because nobody knows when SDL is done with it.
 (defun inject-event (zone port kind &key (hpos 0) (vpos 0) (button 1)
-				      (scancode 4) (modifiers 0) (ticks 1)
+				      (scancode 4) (key 0) (modifiers 0) (ticks 1)
 				      (horizontal-ticks 0) (click-count 1)
 				      repeat-p (text "") (cursor -1))
   (let ((native (native (entry-of zone port))))
@@ -255,6 +255,7 @@
 	       (cffi:mem-ref event :int32 48) (truncate ticks)))
 	((:key-press :key-release)
 	 (setf (cffi:mem-ref event :int 24) scancode
+	       (cffi:mem-ref event :uint32 28) key
 	       (cffi:mem-ref event :uint16 32) modifiers
 	       (cffi:mem-ref event :uint8 36) (if (eq kind :key-press) 1 0)
 	       (cffi:mem-ref event :uint8 37) (if repeat-p 1 0)))
