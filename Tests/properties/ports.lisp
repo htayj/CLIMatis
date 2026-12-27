@@ -290,8 +290,13 @@ or the error that it signals."
                                         (first (threads))
                                         (alexandria:lastcar (threads)))))))))
         (mapc #'end-loop-runner runners))
-      ;; Nobody runs the loop any more.
-      (holds (member (window-owner port zone) '(nil :none)))
+      ;; The threads that ran the loop have ended.  A window keeps its owner
+      ;; until a thread looks after the port again, alone, which adopts it.
+      (clim3:process-events port)
+      (holds (eq (window-owner port zone)
+                 (cond ((not (eq result :connected)) :none)
+                       ((zerop count) nil)
+                       (t (bt:current-thread)))))
       (clim3:destroy-port port))))
 
 ;;; A thread starts to run the loop while a window is being connected,
@@ -311,8 +316,8 @@ or the error that it signals."
            (dotimes (i count)
              (push (make-loop-runner port) runners))
            (setf (fdefinition 'clim3-framebuffer::owner-for-new-window)
-                 (lambda (port)
-                   (prog1 (funcall original port)
+                 (lambda (port candidate)
+                   (prog1 (funcall original port candidate)
                      (setf thread
                            (bt:make-thread
                             (lambda ()
@@ -372,4 +377,34 @@ or the error that it signals."
       (holds (= tries (1- (* 2 depth))))
       (holds (null (clim3-port:event-loop-thread port)))
       (holds (eq (try-event-loop port) :ran))
+      (clim3:destroy-port port))))
+
+;;; A thread has run the loop and has ended.  The thread that runs it next,
+;;; alone, has the window, and the user can close it there.
+(defproperty ports.an-adopted-window-can-be-closed
+    ((loops (gen-integer-in 1 2)))
+    (:suite :clim3.properties.ports)
+  (let* ((port (clim3:make-port :test))
+         (zone (clim3:wrap))
+         (owner :not-run)
+         (tag (list nil)))
+    (unwind-protect
+         (progn
+           (clim3:connect zone port)
+           (dotimes (i loops)
+             (holds (eq (try-event-loop port) :ran)))
+           (let ((entry (find zone (clim3-framebuffer:zone-entries port)
+                              :key #'clim3-framebuffer::zone)))
+             (clim3:call-in-event-loop
+              port (lambda () (setf owner (window-owner port zone))))
+             (clim3-ext:post-event port (list :close entry))
+             (clim3-ext:post-event
+              port (list :call nil (lambda () (throw tag nil))))
+             (catch tag
+               (clim3:event-loop port)))
+           (holds (eq owner (bt:current-thread))
+                  "A thread that is alone with a port does not have its ~
+                   windows.")
+           (holds (eq (window-owner port zone) :none)
+                  "An adopted window can not be closed."))
       (clim3:destroy-port port))))

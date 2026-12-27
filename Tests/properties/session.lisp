@@ -198,8 +198,8 @@
 (defun session-entry (port runner)
   (clim3-framebuffer::find-zone-entry port (session-runner-zone runner)))
 
-(defun make-session-runner (port &key hook (patience 1/20) (loop-p t)
-                                   (gate nil) (debugger nil))
+(defun make-session-runner (port &key hook (loop-p t) (gate nil)
+                                   (debugger nil))
   "Start a thread that connects a window to PORT and runs the event loop
 until it is told to end.  If LOOP-P is false, it stops running the loop at
 once and waits for GATE."
@@ -208,7 +208,6 @@ once and waits for GATE."
           (bt:make-thread
            (lambda ()
              (let ((clim3-port:*several-runners-p* t)
-                   (clim3-framebuffer::*baton-patience* patience)
                    (clim3-framebuffer::*transition-hook* hook)
                    (sb-ext:*invoke-debugger-hook* debugger))
                (clim3-port:call-as-runner
@@ -216,10 +215,13 @@ once and waits for GATE."
                 (lambda ()
                   (clim3:connect (session-runner-zone runner) port)
                   (bt:signal-semaphore (session-runner-ready runner))
+                  ;; As an application does, the thread takes its window
+                  ;; with it however it ends.
                   (when loop-p
-                    (catch 'session-end
-                      (clim3:event-loop port))
-                    (clim3:disconnect (session-runner-zone runner) port))))
+                    (unwind-protect
+                         (catch 'session-end
+                           (clim3:event-loop port))
+                      (clim3:disconnect (session-runner-zone runner) port)))))
                (unless (null gate)
                  (bt:wait-on-semaphore gate :timeout 20))))
            :name "session"))
@@ -280,27 +282,26 @@ once and waits for GATE."
         (end-session-runner port runner))
       (clim3:destroy-port port))))
 
-;;; The thread whose window the oldest event is for does not take its turn
-;;; for a while.  The other thread goes on after a short time, and no event
-;;; is lost or handled twice or by the wrong thread.
-(defproperty session.a-thread-that-does-not-come-loses-only-its-turn
+;;; A thread does not take its turn for a while, although the earliest
+;;; event is for one of its windows.  The other thread does not wait for
+;;; it, and no event is lost or handled twice or by the wrong thread.
+(defproperty session.a-thread-that-does-not-come-holds-up-nobody
     ((pause-steps (gen-integer-in 0 8))
      (count (gen-integer-in 1 6)))
     (:suite :clim3.properties.session)
-  (let* ((patience 1/20)
-         (pause (* pause-steps patience 1/2))
+  (let* ((pause (* pause-steps 1/40))
          (port (clim3:make-port :test))
          (armed-p nil)
          (pause-end nil)
          (log '())
-         (quick (make-session-runner port :patience patience))
+         (quick (make-session-runner port))
          (slow (make-session-runner
-                port :patience patience
-                     :hook (lambda (name)
-                             (when (and armed-p (eq name :waited))
-                               (setf armed-p nil)
-                               (sleep pause)
-                               (setf pause-end (get-internal-real-time)))))))
+                port
+                :hook (lambda (name)
+                        (when (and armed-p (eq name :waited))
+                          (setf armed-p nil)
+                          (sleep pause)
+                          (setf pause-end (get-internal-real-time)))))))
     (flet ((post (runner name)
              (post-to-runner
               port runner
@@ -337,16 +338,18 @@ once and waits for GATE."
         (end-session-runner port slow)
         (clim3:destroy-port port)))))
 
-;;; The window of a thread that has ended is disconnected by a thread that
-;;; runs the loop.
+;;; A thread has ended without disconnecting its window.  If several threads
+;;; run the loop, one of them disconnects the window.  A thread that is
+;;; alone with the port has the window from then on.
 (defproperty session.the-window-of-a-dead-thread-is-disconnected
-    ((events (gen-integer-in 0 2)))
+    ((events (gen-integer-in 0 2))
+     (others (gen-integer-in 1 2)))
     (:suite :clim3.properties.session)
   (let* ((port (clim3:make-port :test))
-         (runner (make-session-runner port))
+         (runners (loop repeat others collect (make-session-runner port)))
          (zone (clim3:wrap))
          (connected (bt:make-semaphore))
-         (called-p nil)
+         (called 0)
          (dead (bt:make-thread
                 (lambda ()
                   (let ((clim3-port:*several-runners-p* t))
@@ -365,14 +368,30 @@ once and waits for GATE."
              (unless (null entry)
                (dotimes (i events)
                  (clim3-ext:post-event
-                  port (list :call entry (lambda () (setf called-p t)))))))
-           (holds (session-wait-until
-                   (lambda ()
-                     (null (clim3-framebuffer::find-zone-entry port zone)))
-                   5)
-                  "The window of a thread that has ended stays.")
-           (holds (not called-p)))
-      (end-session-runner port runner)
+                  port (list :call entry (lambda () (incf called)))))))
+           (cond ((= others 1)
+                  (holds (session-wait-until
+                          (lambda ()
+                            (let ((entry (clim3-framebuffer::find-zone-entry
+                                          port zone)))
+                              (and (not (null entry))
+                                   (eq (clim3-framebuffer::owner entry)
+                                       (session-runner-thread
+                                        (first runners)))
+                                   (= called events))))
+                          5)
+                         "A thread that is alone with a port does not get ~
+                          the window of a thread that has ended."))
+                 (t
+                  (holds (session-wait-until
+                          (lambda ()
+                            (null (clim3-framebuffer::find-zone-entry
+                                   port zone)))
+                          5)
+                         "The window of a thread that has ended stays.")
+                  (holds (zerop called)))))
+      (dolist (runner runners)
+        (end-session-runner port runner))
       (clim3:destroy-port port))))
 
 ;;; A thread has stopped running the loop and lives on.  Its window is closed
@@ -865,4 +884,52 @@ the thread is ended then."
                (holds (eq handler (bt:current-thread)))))
       (unless (null runner)
         (end-session-runner port runner))
+      (clim3:destroy-port port))))
+
+;;; A thread has ended and left a window, and two threads run the loop.  One
+;;; of them stops before the other has had a turn.  The window is
+;;; disconnected, and not adopted by the one that is then alone.
+(defproperty session.who-leaves-first-does-not-decide-about-a-dead-window
+    ((events (gen-integer-in 0 2)))
+    (:suite :clim3.properties.session)
+  (let* ((port (clim3:make-port :test))
+         (leaving (make-session-runner port))
+         (armed-p nil)
+         (resume (bt:make-semaphore))
+         (staying (make-session-runner
+                   port
+                   :hook (lambda (name)
+                           (when (and armed-p (eq name :waited))
+                             (setf armed-p nil)
+                             (bt:wait-on-semaphore resume :timeout 20)))))
+         (zone (clim3:wrap))
+         (connected (bt:make-semaphore))
+         (dead nil))
+    (unwind-protect
+         (progn
+           ;; The thread that stays does not take its turn for now.
+           (setf armed-p t)
+           (post-to-runner port staying (constantly nil))
+           (holds (session-wait-until (lambda () (not armed-p)) 5))
+           (setf dead
+                 (bt:make-thread
+                  (lambda ()
+                    (let ((clim3-port:*several-runners-p* t))
+                      (clim3-port:call-as-runner
+                       port
+                       (lambda ()
+                         (clim3:connect zone port)
+                         (bt:signal-semaphore connected)
+                         (sb-thread:abort-thread)))))
+                  :name "dead"))
+           (holds (bt:wait-on-semaphore connected :timeout 20))
+           (sb-thread:join-thread dead :default nil)
+           (dotimes (i events)
+             (post-to-runner port leaving (constantly nil)))
+           (end-session-runner port leaving)
+           (holds (null (clim3-framebuffer::find-zone-entry port zone))
+                  "A window of a thread that has ended is left for the ~
+                   thread that stays, which adopts it."))
+      (bt:signal-semaphore resume)
+      (end-session-runner port staying)
       (clim3:destroy-port port))))

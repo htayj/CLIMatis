@@ -10,10 +10,10 @@
     nil))
 
 (define-planted-defect mailbox.coalesces-across-windows
-    (:suite :clim3.properties.mailbox :function clim3-port::replaces-p)
-  (lambda (new old)
-    (and (member (first new) '(:motion :resize))
-         (eq (first new) (first old)))))
+    (:suite :clim3.properties.mailbox :function clim3-port::last-input-cell)
+  (lambda (mailbox window)
+    (declare (ignore window))
+    (cdr (first (clim3-port::mailbox-last-inputs mailbox)))))
 
 (define-planted-defect mailbox.coalesces-every-kind
     (:suite :clim3.properties.mailbox :function clim3-port::replaces-p)
@@ -23,18 +23,20 @@
 
 (define-planted-defect mailbox.input-overtakes-functions
     (:suite :clim3.properties.mailbox :function clim3-port:mailbox-push)
-  (lambda (mailbox event)
-    (let ((cell (clim3-port::mailbox-last-input mailbox)))
-      (if (and cell (clim3-port::replaces-p event (first cell)))
-          (setf (first cell) event)
-          (call-original mailbox event)))))
+  (lambda (mailbox event &key token)
+    (let ((cell (clim3-port::last-input-cell mailbox (second event))))
+      (if (and cell
+               (clim3-port::input-p event)
+               (clim3-port::replaces-p event (car (first cell))))
+          (setf (car (first cell)) event)
+          (call-original mailbox event :token token)))))
 
 (define-planted-defect mailbox.functions-prevent-coalescing
     (:suite :clim3.properties.mailbox :function clim3-port:mailbox-push)
-  (lambda (mailbox event)
+  (lambda (mailbox event &key token)
     (when (eq (first event) :call)
-      (setf (clim3-port::mailbox-last-input mailbox) nil))
-    (call-original mailbox event)))
+      (setf (clim3-port::mailbox-last-inputs mailbox) '()))
+    (call-original mailbox event :token token)))
 
 (define-planted-defect calls.exit-loses-a-function
     (:suite :clim3.properties.calls :function clim3-framebuffer::dispatch-event)
@@ -4543,7 +4545,7 @@
     (:suite :clim3.properties.ports :function clim3-framebuffer::add-zone-entry)
   (lambda (port entry)
     (setf (clim3-framebuffer::owner entry)
-          (clim3-framebuffer::owner-for-new-window port))
+          (clim3-framebuffer::owner-for-new-window port nil))
     (push entry (clim3-framebuffer:zone-entries port))))
 
 (define-planted-defect ports.a-window-without-owner-is-not-adopted
@@ -4551,7 +4553,8 @@
   (constantly nil))
 
 (define-planted-defect ports.a-window-keeps-an-owner-that-is-gone
-    (:suite :clim3.properties.ports :function clim3-framebuffer::orphan-entries)
+    (:suite :clim3.properties.ports
+     :function clim3-framebuffer::adopt-when-alone)
   (constantly nil))
 
 (define-planted-defect application.stays-listed
@@ -5167,24 +5170,27 @@
     (when (clim3-framebuffer::holds-baton-p (clim3-framebuffer::baton port))
       (call-original port loop-p))))
 
-(define-planted-defect session.an-event-for-another-thread-is-handled-at-once
-    (:suite :clim3.properties.session
-     :function clim3-framebuffer::set-event-aside)
-  (lambda (port thread event)
-    (declare (ignore thread))
-    (clim3-framebuffer::dispatch-event port event)))
+(define-planted-defect session.a-thread-takes-the-events-of-another
+    (:suite :clim3.properties.session :function clim3-framebuffer::claim-event)
+  (constantly :take))
 
-(define-planted-defect session.an-event-for-another-thread-is-dropped
-    (:suite :clim3.properties.session
-     :function clim3-framebuffer::set-event-aside)
-  (lambda (port thread event)
-    (declare (ignore port thread event))
-    nil))
+(define-planted-defect session.the-events-of-another-thread-are-dropped
+    (:suite :clim3.properties.session :function clim3-framebuffer::claim-event)
+  (lambda (port thread event token)
+    (let ((answer (call-original port thread event token)))
+      (if (eq answer :leave) :drop answer))))
 
-(define-planted-defect session.the-others-wait-for-a-thread-that-does-not-come
-    (:suite :clim3.properties.session
-     :function clim3-framebuffer::waited-long-enough-p)
-  (constantly nil))
+(define-planted-defect session.a-thread-waits-behind-the-events-of-another
+    (:suite :clim3.properties.session :function clim3-port::find-own-event)
+  (lambda (mailbox claim take-p)
+    (let ((cell (clim3-port::mailbox-events mailbox)))
+      (loop until (or (null cell) (not (null (car cell))))
+            do (setf cell (cdr cell)))
+      (if (and (not (null cell))
+               (not (null claim))
+               (eq (funcall claim (car (car cell)) (cdr (car cell))) :leave))
+          nil
+          (call-original mailbox claim take-p)))))
 
 (define-planted-defect session.the-window-of-a-dead-thread-stays
     (:suite :clim3.properties.session
@@ -5377,3 +5383,13 @@
   (lambda (baton function)
     (declare (ignore baton))
     (funcall function)))
+
+(define-planted-defect session.a-thread-that-leaves-keeps-dead-windows-for-the-last
+    (:suite :clim3.properties.session
+     :function clim3-framebuffer::disconnect-before-leaving)
+  (constantly nil))
+
+(define-planted-defect application.an-application-that-is-killed-leaves-its-windows
+    (:suite :clim3.properties.application
+     :function clim3-application::close-windows)
+  (constantly nil))

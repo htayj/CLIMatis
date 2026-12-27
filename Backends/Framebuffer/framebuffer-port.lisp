@@ -34,16 +34,9 @@
    ;; the longest time first.  See ENTER-EVENT-LOOP.
    (%runners :initform '() :accessor runners)
    (%baton :initform (make-baton) :reader baton)
-   ;; The threads that run the event loop and did not take their turn when
-   ;; the oldest event was theirs, the events that wait for threads that
-   ;; were not there, as lists of a thread and its events, the oldest
-   ;; first, and the thread for which the others wait with the time since
-   ;; when they do.  See CLAIMABLE-P.
-   (%away :initform '() :accessor away)
-   (%set-aside :initform '() :accessor set-aside)
-   (%stall :initform nil :accessor stall)
-   (%away-lock :initform (bt:make-lock "CLIM3 away") :reader away-lock)
-   (%loop-lock :initform (bt:make-lock "CLIM3 event loop") :reader loop-lock)
+   ;; The timers that are in the mailbox for the thread that they belong
+   ;; to.  Only a thread that has the baton looks at this.
+   (%pending-timers :initform '() :accessor pending-timers)
    ;; The time at which the event loop last asked for an event.
    (%last-poll :initform 0 :accessor last-poll)))
 

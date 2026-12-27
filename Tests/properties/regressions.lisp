@@ -5053,20 +5053,23 @@
 (define-regression session.an-event-is-handled-by-the-owner-of-its-window.thirty
   session.an-event-is-handled-by-the-owner-of-its-window 7 30)
 
-(define-regression session.a-thread-that-does-not-come-loses-only-its-turn.long
-  session.a-thread-that-does-not-come-loses-only-its-turn 8 3)
+(define-regression session.a-thread-that-does-not-come-holds-up-nobody.long
+  session.a-thread-that-does-not-come-holds-up-nobody 8 3)
 
-(define-regression session.a-thread-that-does-not-come-loses-only-its-turn.at-the-limit
-  session.a-thread-that-does-not-come-loses-only-its-turn 2 3)
+(define-regression session.a-thread-that-does-not-come-holds-up-nobody.short
+  session.a-thread-that-does-not-come-holds-up-nobody 2 3)
 
-(define-regression session.a-thread-that-does-not-come-loses-only-its-turn.no-pause
-  session.a-thread-that-does-not-come-loses-only-its-turn 0 6)
+(define-regression session.a-thread-that-does-not-come-holds-up-nobody.no-pause
+  session.a-thread-that-does-not-come-holds-up-nobody 0 6)
 
 (define-regression session.the-window-of-a-dead-thread-is-disconnected.no-event
-  session.the-window-of-a-dead-thread-is-disconnected 0)
+  session.the-window-of-a-dead-thread-is-disconnected 0 2)
+
+(define-regression session.the-window-of-a-dead-thread-is-disconnected.alone
+  session.the-window-of-a-dead-thread-is-disconnected 1 1)
 
 (define-regression session.the-window-of-a-dead-thread-is-disconnected.two-events
-  session.the-window-of-a-dead-thread-is-disconnected 2)
+  session.the-window-of-a-dead-thread-is-disconnected 2 2)
 
 (define-regression session.a-window-without-a-runner-can-be-closed.with-calls
   session.a-window-without-a-runner-can-be-closed 3)
@@ -5235,3 +5238,18 @@
 
 (define-regression session.the-first-event-of-a-window-is-not-lost.with-a-runner
   session.the-first-event-of-a-window-is-not-lost t)
+
+(define-regression session.who-leaves-first-does-not-decide-about-a-dead-window.no-event
+  session.who-leaves-first-does-not-decide-about-a-dead-window 0)
+
+(define-regression session.who-leaves-first-does-not-decide-about-a-dead-window.two-events
+  session.who-leaves-first-does-not-decide-about-a-dead-window 2)
+
+(define-regression ports.an-adopted-window-can-be-closed.once
+  ports.an-adopted-window-can-be-closed 1)
+
+(define-regression application.a-killed-application-takes-its-windows-with-it.killed
+  application.a-killed-application-takes-its-windows-with-it t)
+
+(define-regression application.a-killed-application-takes-its-windows-with-it.exits
+  application.a-killed-application-takes-its-windows-with-it nil)

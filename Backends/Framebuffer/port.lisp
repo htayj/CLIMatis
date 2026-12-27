@@ -21,6 +21,8 @@
    ;; The thread that the window belongs to, or NIL.  See
    ;; OWNER-FOR-NEW-WINDOW.
    (%owner :initform nil :accessor owner)
+   ;; True if a thread other than the owner is disconnecting the window.
+   (%closing-p :initform nil :accessor closing-p)
    ;; The size of the window as last reported by the window system.
    (%width :initform 0 :accessor width)
    (%height :initform 0 :accessor height)
@@ -950,35 +952,41 @@
 	  collect thread))
 
 ;;; Return the thread that a window belongs to that the current thread
-;;; connects to PORT.  It is the current thread if it runs the event loop
-;;; of PORT.  Otherwise, the window has no owner while no thread runs the
-;;; loop, and the next one that does adopts it; it belongs to the thread
-;;; that runs the loop if there is one; and when there are several, it
-;;; belongs to the thread of the current application.  The lock of the
-;;; loop is held.
-(defun owner-for-new-window (port)
+;;; connects to PORT, or :REFUSED.  It is the current thread if it runs the
+;;; event loop of PORT.  Otherwise, the window has no owner while no thread
+;;; runs the loop, and the next one that does adopts it; it belongs to the
+;;; thread that runs the loop if there is one; and when there are several,
+;;; it belongs to CANDIDATE, the thread of the current application, which
+;;; must be one of them.  The lock of the mailbox is held.
+(defun owner-for-new-window (port candidate)
   (let ((runners (live-runners port))
 	(thread (bt:current-thread)))
     (cond ((member thread runners) thread)
 	  ((null runners) nil)
 	  ((null (rest runners)) (first runners))
-	  (t
-	   (let ((thread (funcall clim3-port:*application-thread-function*)))
-	     (unless (member thread runners)
-	       (error "Several threads run the event loop of ~s, and the ~
-                       thread that connects a window is not one of them, ~
-                       so the window would belong to none.  Connect it ~
-                       in the thread of its application."
-		      port))
-	     thread)))))
+	  ((member candidate runners) candidate)
+	  (t :refused))))
 
-;;; Give ENTRY its owner and put it into the list of PORT.  No thread can
-;;; start to run the event loop in between, because it would adopt the
-;;; windows that are in the list and miss this one.
+;;; Give ENTRY its owner and put it into the list of PORT, in one step:
+;;; from then on events can be for it, and whoever takes them is known.
+;;; The window itself is made afterwards.  The thread of the application
+;;; is asked for before the lock is taken.
 (defun add-zone-entry (port entry)
-  (bt:with-lock-held ((loop-lock port))
-    (setf (owner entry) (owner-for-new-window port))
-    (push entry (zone-entries port))))
+  (let ((candidate (funcall clim3-port:*application-thread-function*))
+	(refused-p nil))
+    (clim3-port:with-mailbox-locked ((clim3-ext:event-queue port))
+      (let ((owner (owner-for-new-window port candidate)))
+	(cond ((eq owner :refused)
+	       (setf refused-p t))
+	      (t
+	       (setf (owner entry) owner)
+	       (push entry (zone-entries port))))))
+    (when refused-p
+      (error "Several threads run the event loop of ~s, and the thread ~
+              that connects a window is not one of them, so the window ~
+              would belong to none.  Connect it in the thread of its ~
+              application."
+	     port))))
 
 ;;; A thread that does not run the event loop can connect and disconnect
 ;;; a window while others do.
@@ -1010,7 +1018,10 @@
       (unless connected-p
 	(setf (zone-entries port) (remove entry (zone-entries port)))
 	(setf (clim3-ext:parent zone) nil)))
-    (update-entry entry :force t)
+    ;; The thread that the window belongs to updates it.
+    (if (own-entry-p entry)
+	(update-entry entry :force t)
+	(clim3-ext:post-event port (list :expose entry)))
     zone))
 
 (defmethod clim3:disconnect ((zone clim3:zone) (port framebuffer-port))

@@ -16,8 +16,8 @@
 ;;;
 ;;; Some kinds of input make every earlier event of the same kind for
 ;;; the same window irrelevant.  When such an event arrives and the
-;;; most recent input in the mailbox is of that kind and for that
-;;; window, the older event is dropped.  That way, a thread that does
+;;; most recent input for that window in the mailbox is of that kind,
+;;; the older event is dropped.  That way, a thread that does
 ;;; not keep up with the pointer only ever lags behind by one position,
 ;;; no matter how many functions are posted meanwhile.  The new event
 ;;; is always the last one in the mailbox, so it does not overtake any
@@ -32,20 +32,26 @@
 (defun seconds-now ()
   (/ (get-internal-real-time) internal-time-units-per-second))
 
+;;; Several threads can take events out of a mailbox.  Then each takes
+;;; only what is its own, and the events of a thread that does not come
+;;; stay where they are, in the order in which they arrived.  What is
+;;; whose is decided by a function that the caller of MAILBOX-POP supplies.
+;;; An event for no window can have a token, which is the thread that it
+;;; is for.
+
 (defstruct (mailbox (:constructor %make-mailbox))
   (lock (bt:make-lock "CLIM3 mailbox"))
   (condition (bt:make-condition-variable :name "CLIM3 mailbox"))
-  ;; The events are in a list of which we also keep the last CONS.  An
-  ;; event that has been dropped is replaced by NIL.  The last element
-  ;; is never NIL.
+  ;; A list of records in the order of arrival, of which we also keep the
+  ;; last CONS.  A record is a CONS of an event and its token.  A record
+  ;; that has been dropped is replaced by NIL until somebody passes it.
   (events '())
   (last nil)
-  ;; The CONS of the most recent input, or NIL if there is no input.
-  (last-input nil)
+  ;; For each window that has input in the list, the CONS of its most
+  ;; recent input.
+  (last-inputs '())
   ;; The number of events, without the ones that have been dropped.
   (count 0)
-  ;; The number of threads that wait for an event.
-  (waiters 0)
   ;; The timers in the order in which they are due.
   (timers '())
   (timer-count 0)
@@ -55,131 +61,154 @@
 (defun make-mailbox ()
   (%make-mailbox))
 
+;;; Evaluate BODY with the lock of MAILBOX.  It cannot be interrupted, and
+;;; a thread that enters the debugger there keeps its turn, so BODY must
+;;; be short and must not wait.  The owner of a window, which decides who
+;;; takes its events, changes only here.
+(defmacro with-mailbox-locked ((mailbox) &body body)
+  `(sb-sys:without-interrupts
+     (let ((clim3-ext:*critical-sections* (1+ clim3-ext:*critical-sections*)))
+       (bt:with-lock-held ((mailbox-lock ,mailbox))
+	 ,@body))))
+
+;;; OLD is the most recent input for the window of NEW.
 (defun replaces-p (new old)
   (and (member (first new) *replaceable-kinds* :test #'eq)
-       (eq (first new) (first old))
-       (eql (second new) (second old))))
+       (eq (first new) (first old))))
 
-(defun append-event (mailbox event)
-  (let ((cell (list event)))
+;;; The caller holds the lock.
+(defun last-input-cell (mailbox window)
+  (cdr (assoc window (mailbox-last-inputs mailbox))))
+
+(defun forget-last-input (mailbox cell)
+  (setf (mailbox-last-inputs mailbox)
+	(delete cell (mailbox-last-inputs mailbox) :key #'cdr :test #'eq)))
+
+(defun append-record (mailbox event token)
+  (let ((cell (list (cons event token))))
     (if (null (mailbox-last mailbox))
 	(setf (mailbox-events mailbox) cell)
 	(setf (cdr (mailbox-last mailbox)) cell))
     (setf (mailbox-last mailbox) cell)
     (incf (mailbox-count mailbox))
     (when (input-p event)
-      (setf (mailbox-last-input mailbox) cell))))
-
-;;; Each thread that waits has its own idea of which events it wants, so
-;;; all of them are woken when there are several.  The caller holds the
-;;; lock.
-(defun wake-waiters (mailbox)
-  (case (mailbox-waiters mailbox)
-    (0 nil)
-    (1 (bt:condition-notify (mailbox-condition mailbox)))
-    (t (sb-thread:condition-broadcast (mailbox-condition mailbox)))))
+      (let ((place (assoc (second event) (mailbox-last-inputs mailbox))))
+	(if (null place)
+	    (push (cons (second event) cell) (mailbox-last-inputs mailbox))
+	    (setf (cdr place) cell))))))
 
 ;;; Wake the threads that wait for an event in MAILBOX, so that they look
-;;; again whether there is something for them.
+;;; again whether there is something for them.  Each has its own idea of
+;;; what it takes, so all of them are woken.  The caller holds the lock.
+(defun wake-waiters (mailbox)
+  (sb-thread:condition-broadcast (mailbox-condition mailbox)))
+
 (defun mailbox-wake (mailbox)
-  (bt:with-lock-held ((mailbox-lock mailbox))
+  (with-mailbox-locked (mailbox)
     (wake-waiters mailbox)))
 
-(defun mailbox-push (mailbox event)
-  (bt:with-lock-held ((mailbox-lock mailbox))
-    (let ((cell (mailbox-last-input mailbox)))
-      (cond ((or (null cell) (not (replaces-p event (car cell))))
-	     (append-event mailbox event))
+;;; Put EVENT into MAILBOX.  If it is for no window, TOKEN is the thread
+;;; that it is for, or NIL.
+(defun mailbox-push (mailbox event &key token)
+  (with-mailbox-locked (mailbox)
+    (let ((cell (if (input-p event)
+		    (last-input-cell mailbox (second event))
+		    nil)))
+      (cond ((or (null cell) (not (replaces-p event (car (car cell)))))
+	     (append-record mailbox event token))
 	    ((eq cell (mailbox-last mailbox))
-	     (setf (car cell) event))
+	     (setf (car (car cell)) event))
 	    (t
 	     (setf (car cell) nil)
 	     (decf (mailbox-count mailbox))
-	     (append-event mailbox event))))
+	     (forget-last-input mailbox cell)
+	     (append-record mailbox event token))))
     (wake-waiters mailbox))
   event)
 
-;;; The caller holds the lock, and there is at least one event.
-(defun pop-event (mailbox)
-  (loop
-    (let* ((cell (mailbox-events mailbox))
-	   (event (car cell)))
-      (setf (mailbox-events mailbox) (cdr cell))
-      (when (null (cdr cell))
-	(setf (mailbox-last mailbox) nil))
-      (when (eq cell (mailbox-last-input mailbox))
-	(setf (mailbox-last-input mailbox) nil))
-      (unless (null event)
-	(decf (mailbox-count mailbox))
-	(return event)))))
-
-;;; Return the oldest event without removing it, or NIL if there is none.
 ;;; The caller holds the lock.
-(defun oldest-event (mailbox)
-  (loop for cell = (mailbox-events mailbox)
-	until (or (null cell) (not (null (car cell))))
-	do (setf (mailbox-events mailbox) (cdr cell))
-	finally (return (car cell))))
+(defun unlink-cell (mailbox previous cell)
+  (if (null previous)
+      (setf (mailbox-events mailbox) (cdr cell))
+      (setf (cdr previous) (cdr cell)))
+  (when (eq cell (mailbox-last mailbox))
+    (setf (mailbox-last mailbox) previous)))
 
-;;; Return true if there is an event or a timer that is due.  If TEST is
-;;; not NIL, it is called with the oldest event, or with NIL if there is
-;;; none, and an event counts only if it returns true.  TEST must not
-;;; wait for anything.  The caller holds the lock.
-(defun ready-p (mailbox &optional test)
-  (or (if (null test)
-	  (not (null (mailbox-events mailbox)))
-	  (funcall test (oldest-event mailbox)))
+(defun remove-record (mailbox previous cell)
+  (unlink-cell mailbox previous cell)
+  (forget-last-input mailbox cell)
+  (decf (mailbox-count mailbox)))
+
+;;; Return the earliest event that the caller is to take, or NIL if there
+;;; is none, and remove it if TAKE-P is true.  CLAIM is NIL, or a function
+;;; that is called with an event and its token and returns :TAKE, :LEAVE
+;;; for an event of somebody else, or :DROP for an event of nobody, which
+;;; is removed.  The places of dropped events are removed on the way.  The
+;;; caller holds the lock.
+(defun find-own-event (mailbox claim take-p)
+  (loop with previous = nil
+	with cell = (mailbox-events mailbox)
+	until (null cell)
+	do (let ((record (car cell))
+		 (next (cdr cell)))
+	     (if (null record)
+		 (unlink-cell mailbox previous cell)
+		 (ecase (if (null claim)
+			    :take
+			    (funcall claim (car record) (cdr record)))
+		   (:take
+		    (when take-p
+		      (remove-record mailbox previous cell))
+		    (return (car record)))
+		   (:drop
+		    (remove-record mailbox previous cell))
+		   (:leave
+		    (setf previous cell))))
+	     (setf cell next))))
+
+;;; Return true if there is an event for the caller or a timer that is
+;;; due.  See FIND-OWN-EVENT for CLAIM.  The caller holds the lock.
+(defun ready-p (mailbox &optional claim)
+  (or (not (null (find-own-event mailbox claim nil)))
       (let ((timer (first (mailbox-timers mailbox))))
 	(and (not (null timer))
 	     (<= (deadline timer) (funcall (mailbox-clock mailbox)))))))
 
-;;; Wait until there is an event in MAILBOX or a timer is due, but not
-;;; for more than TIMEOUT seconds.  Return true if there is one.  See
-;;; READY-P for TEST.  POLL is a function that returns NIL or a number of
-;;; seconds after which TEST is to be called again, because its answer can
-;;; change with time.
-(defun mailbox-wait (mailbox timeout &key test poll)
-  (bt:with-lock-held ((mailbox-lock mailbox))
-    (loop with end = (+ (seconds-now) timeout)
-	  until (ready-p mailbox test)
-	  do (let ((remaining (- end (seconds-now)))
-		   (timer (first (mailbox-timers mailbox))))
-	       (let ((seconds (if (null poll) nil (funcall poll))))
-		 (unless (null seconds)
-		   (setf remaining (min remaining seconds))))
-	       (unless (null timer)
-		 (setf remaining
-		       (min remaining
-			    (- (deadline timer)
-			       (funcall (mailbox-clock mailbox))))))
-	       (when (<= (- end (seconds-now)) 0)
-		 (return (ready-p mailbox test)))
-	       (setf remaining (max remaining 0))
-	       (incf (mailbox-waiters mailbox))
-	       (unwind-protect
-		    (bt:condition-wait (mailbox-condition mailbox)
-				       (mailbox-lock mailbox)
-				       :timeout remaining)
-		 (decf (mailbox-waiters mailbox))))
-	  finally (return t))))
+;;; Wait until there is an event for the caller in MAILBOX or a timer is
+;;; due, but not for more than TIMEOUT seconds.  Return true if there is
+;;; one.  See FIND-OWN-EVENT for CLAIM, which must not wait for anything.
+(defun mailbox-wait (mailbox timeout &key claim)
+  (flet ((ready-now-p ()
+	   (sb-sys:without-interrupts
+	     (let ((clim3-ext:*critical-sections*
+		     (1+ clim3-ext:*critical-sections*)))
+	       (ready-p mailbox claim)))))
+    (bt:with-lock-held ((mailbox-lock mailbox))
+      (loop with end = (+ (seconds-now) timeout)
+	    until (ready-now-p)
+	    do (let ((remaining (- end (seconds-now)))
+		     (timer (first (mailbox-timers mailbox))))
+		 (unless (null timer)
+		   (setf remaining
+			 (min remaining
+			      (- (deadline timer)
+				 (funcall (mailbox-clock mailbox))))))
+		 (when (<= remaining 0)
+		   (return (ready-now-p)))
+		 (bt:condition-wait (mailbox-condition mailbox)
+				    (mailbox-lock mailbox)
+				    :timeout remaining))
+	    finally (return t)))))
 
-;;; Remove the oldest event from MAILBOX and return it.  Return NIL if
-;;; there is none.  If TIMEOUT is not NIL, first wait for an event for at
-;;; most TIMEOUT seconds, or until a timer is due.  If TEST is not NIL,
-;;; the oldest event is only removed if TEST returns true for it.
-(defun mailbox-pop (mailbox &key timeout test)
+;;; Remove the earliest event for the caller from MAILBOX and return it.
+;;; Return NIL if there is none.  If TIMEOUT is not NIL, first wait for an
+;;; event for at most TIMEOUT seconds, or until a timer is due.  See
+;;; FIND-OWN-EVENT for CLAIM.
+(defun mailbox-pop (mailbox &key timeout claim)
   (unless (null timeout)
-    (mailbox-wait mailbox timeout :test test))
-  (bt:with-lock-held ((mailbox-lock mailbox))
-    (let ((event (oldest-event mailbox)))
-      (cond ((null event)
-	     nil)
-	    ((and (not (null test)) (not (funcall test event)))
-	     nil)
-	    (t
-	     (prog1 (pop-event mailbox)
-	       (unless (null (mailbox-events mailbox))
-		 (wake-waiters mailbox))))))))
+    (mailbox-wait mailbox timeout :claim claim))
+  (with-mailbox-locked (mailbox)
+    (find-own-event mailbox claim t)))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -194,7 +223,10 @@
    ;; Of two timers with the same deadline, the one with the smaller
    ;; number comes first.
    (%number :accessor timer-number)
-   (%mailbox :initarg :mailbox :reader timer-mailbox)))
+   (%mailbox :initarg :mailbox :reader timer-mailbox)
+   ;; The thread that set the timer.
+   (%thread :initform (bt:current-thread) :reader timer-thread)
+   (%cancelled-p :initform nil :accessor timer-cancelled-p)))
 
 (defun earlier-p (timer other)
   (or (< (deadline timer) (deadline other))
@@ -213,9 +245,9 @@
 		 :repeat (if (null repeat) nil (rational repeat))
 		 :deadline (+ (funcall (mailbox-clock mailbox))
 			      (rational delay)))))
-    (bt:with-lock-held ((mailbox-lock mailbox))
+    (with-mailbox-locked (mailbox)
       (insert-timer mailbox timer)
-      (bt:condition-notify (mailbox-condition mailbox)))
+      (wake-waiters mailbox))
     timer))
 
 ;;; Remove the first timer that was due at the time NOW from MAILBOX and
@@ -223,7 +255,7 @@
 ;;; greater than LIMIT does not count.  A repeating timer is put back with
 ;;; a deadline that depends on NOW, so it does not catch up if it is late.
 (defun pop-due-timer (mailbox now limit)
-  (bt:with-lock-held ((mailbox-lock mailbox))
+  (with-mailbox-locked (mailbox)
     (let ((timer (find-if (lambda (timer) (<= (timer-number timer) limit))
 			  (mailbox-timers mailbox))))
       (cond ((or (null timer) (> (deadline timer) now))
@@ -249,10 +281,10 @@
 
 ;;; Forget every event and every timer.
 (defun mailbox-clear (mailbox)
-  (bt:with-lock-held ((mailbox-lock mailbox))
+  (with-mailbox-locked (mailbox)
     (setf (mailbox-events mailbox) '()
 	  (mailbox-last mailbox) nil
-	  (mailbox-last-input mailbox) nil
+	  (mailbox-last-inputs mailbox) '()
 	  (mailbox-count mailbox) 0
 	  (mailbox-timers mailbox) '())))
 
@@ -288,7 +320,8 @@
 ;;; not have given any.
 (defun clim3:cancel (timer)
   (let ((mailbox (timer-mailbox timer)))
-    (bt:with-lock-held ((mailbox-lock mailbox))
+    (with-mailbox-locked (mailbox)
+      (setf (timer-cancelled-p timer) t)
       (setf (mailbox-timers mailbox)
 	    (remove timer (mailbox-timers mailbox) :test #'eq))))
   nil)

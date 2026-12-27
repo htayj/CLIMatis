@@ -13,6 +13,8 @@
    #:mailbox-pop
    #:mailbox-wait
    #:mailbox-wake
+   #:with-mailbox-locked
+   #:timer-thread #:timer-cancelled-p
    #:replaces-p
    #:mailbox-count
    #:mailbox-clear

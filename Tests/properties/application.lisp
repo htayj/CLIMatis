@@ -636,3 +636,48 @@ and the command is one of that other one."
      (lambda () (clim3:run-application application :port port)))
     (holds (null (clim3-framebuffer:zone-entries port)))
     (holds (null (test-port-problems port)))))
+
+;;; An application that ends or is killed takes its windows with it, so the
+;;; next application on the port does not find them.
+(defproperty application.a-killed-application-takes-its-windows-with-it
+    ((killed-p (gen-boolean)))
+    (:suite :clim3.properties.application)
+  (let ((port (clim3:make-port :test))
+        (first (make-instance 'listed-application))
+        (second (make-instance 'other-listed-application)))
+    (flet ((run (application)
+             (let ((thread (clim3:run-application
+                            application :port port :new-process t)))
+               (holds (session-wait-until
+                       (lambda ()
+                         (and (opened-p application)
+                              (not (null (clim3-framebuffer:zone-entries
+                                          port)))))
+                       5))
+               thread))
+           (end (application thread killed-p)
+             (if killed-p
+                 (sb-thread:terminate-thread thread)
+                 (clim3:call-in-event-loop
+                  port (lambda () (clim3:exit-application application))))
+             (sb-thread:join-thread thread :default nil :timeout 20)))
+      (call-with-application-list
+       (lambda ()
+         ;; A thread that a defect leaves behind must not end the tests.
+         (call-with-thread-start
+          (lambda (original function name)
+            (funcall original
+                     (lambda () (ignore-errors (funcall function)))
+                     name))
+          (lambda ()
+            (unwind-protect
+                 (progn
+                   (end first (run first) killed-p)
+                   (holds (null (clim3-framebuffer:zone-entries port))
+                          "An application that has ended left a window.")
+                   (let ((thread (run second)))
+                     (holds (= (length (clim3-framebuffer:zone-entries port))
+                               1))
+                     (end second thread nil))
+                   (holds (null (clim3-framebuffer:zone-entries port))))
+              (clim3:destroy-port port)))))))))
