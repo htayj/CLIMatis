@@ -2371,6 +2371,11 @@
     (:suite :clim3.properties.dialogs :function clim3-application::usable-place)
   (constantly :modal))
 
+(define-planted-defect dialogs.an-update-empties-the-place
+    (:suite :clim3.properties.dialogs
+     :method (clim3-ext:own-children-p (clim3:dialog-place)))
+  (constantly nil))
+
 (define-planted-defect dialogs.a-place-keeps-the-last-dialog
     (:suite :clim3.properties.dialogs :function clim3-application::show-innermost-dialog)
   (lambda (place)

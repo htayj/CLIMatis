@@ -3483,6 +3483,9 @@
 (define-regression dialogs.every-place-is-left-clean.outer-request-from-a-window
   dialogs.every-place-is-left-clean :window :supply t)
 
+(define-regression dialogs.an-update-leaves-the-place-alone.twice
+  dialogs.an-update-leaves-the-place-alone (1 2))
+
 (define-regression dialogs.an-edge-moves-with-its-texts.nothing-typed
   dialogs.an-edge-moves-with-its-texts ())
 

@@ -359,7 +359,7 @@ of the window."
                     #'ask-with-request)))
              (classify (list kind ending nested-p))
              (cond ((eq ending :throw) (holds (eq result :left)))
-                   ((eq ending :supply) 
+                   ((eq ending :supply)
                     (holds (clim3:ptypep (first result) (clim3:ptype 'typed-name))))
                    ((or outer-goes-on-p (eq ending :finish))
                     (holds (equal result '((number 5) t))))
@@ -374,6 +374,42 @@ of the window."
              (holds (equal (list window)
                            (clim3-application::windows clim3:*application*)))
              (holds (eq field (clim3:focused-zone window))))))))))
+
+;;; The application can update its layout while a dialog is in it.
+(defproperty dialogs.an-update-leaves-the-place-alone
+    ((labels (list (gen-integer-in 0 5) :min-length 1 :max-length 4)))
+    (:suite :clim3.properties.dialogs)
+  (with-edges ()
+    (let* ((window (edge-window))
+           (wrap (clim3:wrap))
+           (place nil)
+           (checked-p nil))
+      (flet ((show (label)
+               (clim3:update wrap
+                 (clim3:vbox (list (clim3-gadgets:text (princ-to-string label))
+                                   (clim3:dialog-place))))
+               (settle)))
+        (setf (clim3:child window) nil)
+        (setf (clim3:child window) wrap)
+        (show 0)
+        (setf place (first (zones-in 'clim3:dialog-place window)))
+        (let ((result
+                (run-script
+                 (list (lambda ()
+                         (clim3-framebuffer:handle-text-input (edge-entry) "7")
+                         (dolist (label labels)
+                           (show label)
+                           (holds (eq place (first (zones-in 'clim3:dialog-place window))))
+                           (holds (eq window (dialog-root)))
+                           (check-dialog-state)
+                           (holds (focused-dialog-entry)))
+                         (setf checked-p t)
+                         (press-key #\Return)))
+                 (lambda ()
+                   (clim3:accepting-values (:place place)
+                     (clim3:field 'number 'integer))))))
+          (holds checked-p)
+          (holds (equal result '((number 7) t))))))))
 
 ;;; A dialog at the edge goes to another window with everything in it.
 (defproperty dialogs.an-edge-moves-with-its-texts
