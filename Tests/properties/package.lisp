@@ -59,6 +59,7 @@
     focus
     scrolling
     gadgets
+    splits
     choices
     cursors
     clipboard

@@ -63,6 +63,10 @@
   (:use #:common-lisp #:clim3-demo)
   (:export #:table))
 
+(defpackage #:clim3-demo-panes
+  (:use #:common-lisp #:clim3-demo)
+  (:export #:panes))
+
 (defpackage #:clim3-demo-scrolling
   (:use #:common-lisp #:clim3-demo)
   (:export #:scrolling))

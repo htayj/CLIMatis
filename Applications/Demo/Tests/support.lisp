@@ -282,6 +282,7 @@
   '((:core)
     (:boxes clim3-demo-boxes:boxes)
     (:table clim3-demo-table:table)
+    (:panes clim3-demo-panes:panes)
     (:scrolling clim3-demo-scrolling:scrolling)
     (:colors clim3-demo-colors:colors)
     (:shapes clim3-demo-shapes:shapes)

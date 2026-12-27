@@ -10,6 +10,7 @@
    (:file "core-tests")
    (:file "boxes-tests")
    (:file "table-tests")
+   (:file "panes-tests")
    (:file "scrolling-tests")
    (:file "colors-tests")
    (:file "shapes-tests")

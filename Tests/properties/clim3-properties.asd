@@ -44,6 +44,7 @@
    (:file "focus")
    (:file "scrolling")
    (:file "gadgets")
+   (:file "splits")
    (:file "choices")
    (:file "cursors")
    (:file "clipboard")

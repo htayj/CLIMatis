@@ -103,7 +103,8 @@
    cover backdrop focus-mark button butcon toggle
    choice item-zone box radio-box check-box list-box option-pane option-label
    menu-bar menu-heading menu-entry menu-panel bar-action
-   scroller text-control text-field text-editor text-rows
+   scroller split hsplit vsplit divider divider-line
+   text-control text-field text-editor text-rows
    clim3:standard-presentation)
  :variables (list #'theme-state)
  :any-function-p t)
@@ -147,11 +148,25 @@
  :functions (list #'value #'min-value #'max-value #'value-step
 		  #'orientation))
 
+(clim3-ext:declare-changes-noted
+ '(split divider)
+ :functions (list #'active-p #'actions #'enabled-p #'on-change #'on-drag
+		  #'value #'backdrop-opacity #'highlighted-p #'marked-p
+		  #'focused-p #'orientation))
+
+;;; Whether a divider is dimmed also depends on the split.
+(defun decided-by (gadget)
+  (if (typep gadget 'divider)
+      (remove nil (list gadget (divided-split gadget)))
+      (list gadget)))
+
 (defun part-noted-p (part &rest functions)
   (let ((gadget (gadget part)))
     (and (or (eq (clim3-ext:parent part) gadget)
 	     (member part (distant-parts gadget) :test #'eq))
-	 (apply #'clim3-ext:methods-noted-p gadget functions))))
+	 (every (lambda (gadget)
+		  (apply #'clim3-ext:methods-noted-p gadget functions))
+		(decided-by gadget)))))
 
 (defmethod clim3-ext:changes-noted-p ((zone cover))
   (and (call-next-method)
