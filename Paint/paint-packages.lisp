@@ -5,6 +5,6 @@
   (:export
    #:thin-p
    #:look-count
-   #:zone-kind #:compute-kind #:most-specific-method-position
+   #:zone-kind #:compute-kind #:answers-for-paint-p #:paints-only-children-p
    #:*transparent-classes*
    #:call-with-lowest-child))

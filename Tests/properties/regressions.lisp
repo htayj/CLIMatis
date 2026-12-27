@@ -3314,3 +3314,15 @@
 (define-regression modal.frames-can-be-noted.once
   modal.frames-can-be-noted
   0 1)
+
+(define-regression damage.mixins-that-paint-are-noticed.painted-afterwards
+  damage.mixins-that-paint-are-noticed
+  badge-after-mixin clim3:opaque nil (1))
+
+(define-regression damage.mixins-that-paint-are-noticed.painted-before
+  damage.mixins-that-paint-are-noticed
+  badge-before-mixin clim3:translucent nil (1))
+
+(define-regression damage.mixins-that-paint-are-noticed.painted-instead
+  damage.mixins-that-paint-are-noticed
+  badge-instead-mixin clim3:opaque nil (0))

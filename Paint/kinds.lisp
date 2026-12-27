@@ -21,12 +21,11 @@
 (defparameter *transparent-classes*
   '(clim3:input clim3-ext:compound-mixin))
 
-;;; Return the position in PRECEDENCE-LIST of the most specific class that
-;;; one of the methods of GENERIC-FUNCTION is for, other than those with a
-;;; name in IGNORED-CLASSES, or NIL if there is none.  The second value is
-;;; false if some method is not for a class.
-(defun most-specific-method-position
-    (generic-function class precedence-list ignored-classes)
+;;; Return the classes that the methods of GENERIC-FUNCTION for an instance of
+;;; CLASS are for, the most specific one first, other than those with a name in
+;;; IGNORED-CLASSES.  The second value is false if some method is not for a
+;;; class.
+(defun classes-with-methods (generic-function class ignored-classes)
   (multiple-value-bind (methods certain-p)
       (sb-mop:compute-applicable-methods-using-classes
        generic-function (list class))
@@ -34,29 +33,51 @@
 		  for specializer = (first (sb-mop:method-specializers method))
 		  unless (or (not (typep specializer 'class))
 			     (member (class-name specializer) ignored-classes))
-		    minimize (position specializer precedence-list)
-		      into result
-		    and count t into count
-		  finally (return (if (zerop count) nil result)))
+		    collect specializer)
 	    certain-p)))
 
-(defun compute-kind (class precedence-list)
-  (multiple-value-bind (paint-position paint-certain-p)
-      (most-specific-method-position #'clim3-ext:paint class precedence-list
-				     *transparent-classes*)
-    (multiple-value-bind (appearance-position appearance-certain-p)
-	(most-specific-method-position #'clim3-ext:appearance
-				       class precedence-list
-				       '(t clim3-ext:update-mixin))
-      (cond ((not (and paint-certain-p appearance-certain-p))
-	     :unknown)
-	    ((null paint-position)
-	     (if (null appearance-position) :transparent :known))
-	    ((and (not (null appearance-position))
-		  (<= appearance-position paint-position))
-	     :known)
-	    (t
-	     :unknown)))))
+;;; CLASS need not have been finalized just because a subclass has instances.
+(defun finalized-precedence-list (class)
+  (unless (sb-mop:class-finalized-p class)
+    (sb-mop:finalize-inheritance class))
+  (sb-mop:class-precedence-list class))
+
+;;; Return true if the most specific method on GENERIC-FUNCTION, other than
+;;; those for IGNORED-CLASSES, answers for everything that an instance of CLASS
+;;; paints.  It does so if its class is the same as, or a subclass of, the class
+;;; of every method on PAINT, whatever the qualifiers.  With several
+;;; superclasses, some method on PAINT can be less specific and still be for a
+;;; class that the method knows nothing about.
+(defun answers-for-paint-p
+    (generic-function class &optional (ignored-classes '(t)))
+  (multiple-value-bind (painters paint-certain-p)
+      (classes-with-methods #'clim3-ext:paint class *transparent-classes*)
+    (multiple-value-bind (answering certain-p)
+	(classes-with-methods generic-function class ignored-classes)
+      (and paint-certain-p
+	   certain-p
+	   (not (null answering))
+	   (let ((known (finalized-precedence-list (first answering))))
+	     (every (lambda (painter) (member painter known)) painters))))))
+
+;;; Return true if an instance of CLASS paints nothing, except for its children.
+(defun paints-only-children-p (class)
+  (multiple-value-bind (painters certain-p)
+      (classes-with-methods #'clim3-ext:paint class *transparent-classes*)
+    (and certain-p (null painters))))
+
+(defun compute-kind (class)
+  (let ((ignored-classes '(t clim3-ext:update-mixin)))
+    (cond ((answers-for-paint-p #'clim3-ext:appearance class ignored-classes)
+	   :known)
+	  ((and (paints-only-children-p class)
+		(equal '(() t)
+		       (multiple-value-list
+			(classes-with-methods #'clim3-ext:appearance
+					      class ignored-classes))))
+	   :transparent)
+	  (t
+	   :unknown))))
 
 ;;; Maps a class to a CONS of its class precedence list and of the kind of
 ;;; its instances.  The list is another one when some superclass has been
@@ -69,7 +90,7 @@
 	 (entry (gethash class *kinds*)))
     (if (and (not (null entry)) (eq (car entry) precedence-list))
 	(cdr entry)
-	(let ((kind (compute-kind class precedence-list)))
+	(let ((kind (compute-kind class)))
 	  (setf (gethash class *kinds*) (cons precedence-list kind))
 	  kind))))
 
