@@ -17,6 +17,7 @@
      (%line-styles :initform (sample-styles 14) :accessor line-styles))
   :title "Text"
   :group :graphics
+  :page-width 900
   :documentation "Text styles, and the measurements of text."
   :commands (change-width next-style choose-style)
   :keystrokes (((:left) (change-width -20))

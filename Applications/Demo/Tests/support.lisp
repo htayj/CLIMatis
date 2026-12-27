@@ -372,6 +372,24 @@
     (is (equalp (second frames)
 		(run-script name '((:resize 320 240)))))))
 
+;;; In a window that is much wider than the demo, what the demo shows is in
+;;; the middle, and not wider than it says.
+(defun check-width (name)
+  (run-script
+   name
+   `(,(check
+       (lambda (demo)
+	 (let ((width (clim3-demo:page-width demo)))
+	   (unless (null width)
+	     (let ((zone (find-if (lambda (zone) (= width (clim3:width zone)))
+				  (zones-inside (clim3-demo::content
+						 clim3:*application*)
+						t))))
+	       (is (not (null zone)) "Nothing is ~d pixels wide." width)
+	       (unless (null zone)
+		 (is (= (floor (- 5120 width) 2) (zone-origin zone))))))))))
+   :width 5120 :height 1440))
+
 ;;; Define the tests that every demo must pass, in the current suite.
 (defmacro define-standard-tests (demo-name)
   (flet ((test-name (suffix)
@@ -379,7 +397,8 @@
 		   '#:clim3-demo-test)))
     `(progn
        (test ,(test-name '#:launch) (check-launch ',demo-name))
-       (test ,(test-name '#:sizes) (check-sizes ',demo-name)))))
+       (test ,(test-name '#:sizes) (check-sizes ',demo-name))
+       (test ,(test-name '#:width) (check-width ',demo-name)))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;

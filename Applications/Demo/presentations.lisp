@@ -46,6 +46,7 @@
      (%last-transfer :initform nil :accessor last-transfer))
   :title "Presentations"
   :group :input
+  :page-width 900
   :documentation "Choose a command and click on what it asks for, or drag a person."
   :commands (describe-anything set-salary transfer undo-transfer)
   :keystrokes (((#\d) describe-anything)

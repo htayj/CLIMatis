@@ -12,6 +12,7 @@
      (%scroller :accessor follower))
   :title "Transcript"
   :group :graphics
+  :page-width 1000
   :documentation "Text written to a stream, with styles, colors, and zones."
   :commands (write-styles write-table write-zones write-long-line
 	     clear-text

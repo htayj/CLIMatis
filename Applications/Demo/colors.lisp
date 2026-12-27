@@ -20,6 +20,7 @@
      (%layers :initform '() :accessor layers))
   :title "Colors"
   :group :graphics
+  :page-width 1100
   :documentation "Opaque and translucent zones, zones with a mask, and a color mixer."
   :commands (step-level set-level rotate-depths)
   :keystrokes (((#\r) (step-level :red 1))

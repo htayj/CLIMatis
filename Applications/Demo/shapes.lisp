@@ -15,6 +15,7 @@
      (%sides-wrap :initform (clim3:wrap) :reader sides-wrap))
   :title "Shapes"
   :group :graphics
+  :page-width 860
   :documentation "Zones that paint polygons, trapezoids, and paths."
   :commands (change-sides toggle-hole)
   :keystrokes (((#\+) (change-sides 1))

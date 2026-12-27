@@ -204,6 +204,7 @@
      (%producer :initform nil :accessor producer))
   :title "Stream"
   :group :live
+  :page-width 1000
   :documentation "A text that arrives in small pieces."
   :commands (start-response stop-response change-speed
 	     view-lines view-pages view-oldest jump-to-bottom)

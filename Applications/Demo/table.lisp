@@ -12,6 +12,7 @@
      (%scroller :accessor follower))
   :title "Table"
   :group :layout
+  :page-width 900
   :documentation "A table with a header row and a header column."
   :commands (add-row remove-row lengthen-cell
 	     view-lines view-pages view-oldest jump-to-bottom view-sideways)

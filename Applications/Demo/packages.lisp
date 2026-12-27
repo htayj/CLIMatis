@@ -11,6 +11,7 @@
    #:commands
    #:keystrokes
    #:make-zone
+   #:page-width
    #:keystroke-action
    #:start-activity
    #:stop-activity

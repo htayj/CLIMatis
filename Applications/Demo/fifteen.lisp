@@ -62,6 +62,7 @@
      (%board-wrap :initform (clim3:wrap) :reader board-wrap))
   :title "Fifteen"
   :group :games
+  :page-width nil
   :documentation "Click on a tile next to the gap, or use the arrow keys."
   :commands (move-tile slide shuffle)
   :keystrokes (((:left) (slide :left))

@@ -73,6 +73,7 @@
      (%board-wrap :initform (clim3:wrap) :reader board-wrap))
   :title "Pegs"
   :group :games
+  :page-width nil
   :documentation "Click on a peg, then on the hole that it should jump to."
   :commands (jump undo new-game)
   :keystrokes (((#\u) undo)

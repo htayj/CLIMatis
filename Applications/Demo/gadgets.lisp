@@ -11,6 +11,7 @@
      (%report :initform (clim3:wrap) :reader report))
   :title "Gadgets"
   :group :input
+  :page-width 1100
   :documentation "Click, drag, turn the wheel, or use the tab key, the arrow keys, and space."
   :commands (set-size describe-planet)
   :keystrokes (((#\p) describe-planet)))

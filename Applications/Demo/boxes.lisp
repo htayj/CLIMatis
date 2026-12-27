@@ -10,6 +10,7 @@
      (%page-wrap :initform (clim3:wrap) :reader page-wrap))
   :title "Boxes"
   :group :layout
+  :page-width 1100
   :documentation "Zones that lay out other zones."
   :commands (show-page add-box remove-box)
   :keystrokes (((#\1) (show-page 0))

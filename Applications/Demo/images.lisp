@@ -16,6 +16,7 @@
      (%image-wraps :initform '() :accessor image-wraps))
   :title "Images"
   :group :graphics
+  :page-width 860
   :documentation "Generated images, some with transparent pixels, on two backgrounds."
   :commands (finer coarser)
   :keystrokes (((#\+) coarser)

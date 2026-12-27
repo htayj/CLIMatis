@@ -52,17 +52,20 @@
 	  (clim3:vbrick
 	   48
 	   (panel
-	    (clim3:border
-	     6
-	     (clim3:hbox*
-	      (clim3:hbrick 14)
-	      (clim3:hsnug (clim3:left (label title *title-style*)))
-	      (clim3:hbrick 20)
-	      (message application)
-	      (clim3:hbrick 14)
-	      (clim3:hbrick 80 button)))
+	    (limit-width
+	     *header-width*
+	     (clim3:border
+	      6
+	      (clim3:hbox*
+	       (clim3:hbrick 14)
+	       (clim3:hsnug (clim3:left (label title *title-style*)))
+	       (clim3:hbrick 20)
+	       (message application)
+	       (clim3:hbrick 14)
+	       (clim3:hbrick 80 button))))
 	    (clim3-gadgets:background-color clim3-gadgets:*theme*))))
-    (setf (clim3:children (content application)) zone)
+    (setf (clim3:children (content application))
+	  (limit-width (page-width view) zone))
     (setf (clim3:current-view application) view)
     (show-message message)
     (when (window-p application)

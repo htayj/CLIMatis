@@ -22,6 +22,7 @@
      (%message-field :accessor message-field))
   :title "Chat"
   :group :live
+  :page-width 1000
   :documentation "Scroll up to stop the messages from moving."
   :commands (change-speed pause
 	     view-lines view-pages view-oldest jump-to-bottom)

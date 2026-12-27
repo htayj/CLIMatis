@@ -12,6 +12,9 @@
 	       :keystrokes '((((#\q :control)) quit)))
     :reader clim3:command-table)))
 
+(defmethod page-width ((view launcher))
+  1100)
+
 (defun group-zone (title names)
   (clim3:hframe
    0 200 nil

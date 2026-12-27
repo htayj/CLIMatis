@@ -8,6 +8,9 @@
 ;;; of the demo in its slots.  A new instance is made each time the
 ;;; demo is started.
 
+;;; The largest width of the header.
+(defparameter *header-width* 1600)
+
 (defclass demo (clim3:view)
   ((%command-table :initarg :command-table :reader clim3:command-table)
    ;; See the function REQUEST-LINE.
@@ -27,6 +30,11 @@
 
 ;;; Return a list of elements of the form (KEYSTROKE ACTION).
 (defgeneric keystrokes (demo))
+
+;;; Return the largest width in pixels of what VIEW shows, or NIL if it can
+;;; use any width.  A wider window has empty space on both sides.
+(defgeneric page-width (view)
+  (:method (view) (declare (ignore view)) *header-width*))
 
 ;;; Return a new zone hierarchy for DEMO.  The hierarchy must accept
 ;;; any size.
@@ -94,7 +102,8 @@
 ;;; while the demo is running.
 (defmacro define-demo (name slots
 		       &key (title (string-capitalize name)) group
-			 documentation commands keystrokes menu)
+			 documentation commands keystrokes menu
+			 (page-width '*header-width*))
   (unless (member group *groups* :key #'first)
     (error "The group ~s of the demo ~s does not exist." group name))
   `(progn
@@ -111,6 +120,7 @@
        ,@(if (null documentation) '() `((:documentation ,documentation))))
      (defmethod title ((demo ,name)) ,title)
      (defmethod group ((demo ,name)) ,group)
+     (defmethod page-width ((demo ,name)) ,page-width)
      (defmethod commands ((demo ,name)) ',commands)
      (defmethod keystrokes ((demo ,name)) ',keystrokes)
      (register-demo ',name)))
