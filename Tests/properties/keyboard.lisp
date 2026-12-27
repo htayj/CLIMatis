@@ -21,6 +21,7 @@
              (1 (tuple :back-tab))
              (2 (tuple :refuse (gen-boolean)))
              (2 (tuple :contents (gen-integer-in 10 400)))
+             (2 (tuple :wheel (gen-member -1 1 2)))
              (1 (tuple :click))))
 
 (defun model-scroll (position limit page key)
@@ -89,6 +90,12 @@
                    (:contents (resize-brick contents 60 argument)
                               (setf height argument
                                     position (max 0 (min position (- height 80)))))
+                   (:wheel
+                    (clim3-framebuffer:handle-pointer-position entry 5 40)
+                    (clim3-framebuffer:handle-scroll entry 0 argument 0)
+                    ;; Three lines at a time.
+                    (setf position (max 0 (min (+ position (* 60 argument))
+                                               (max 0 (- height 80))))))
                    (:click
                     (clim3-framebuffer:handle-pointer-position entry 5 40)
                     (clim3-framebuffer:handle-button-press entry 1 0)

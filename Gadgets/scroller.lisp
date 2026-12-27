@@ -49,6 +49,15 @@
   (declare (ignore event))
   nil)
 
+;;; The mark is in front of the contents, but the pointer is never on it, or
+;;; the wheel would not reach the view.
+(defmethod clim3-ext:map-over-children-at-position
+    (function (zone scroller) hpos vpos)
+  (call-next-method (lambda (child hpos vpos)
+		      (unless (typep child 'focus-mark)
+			(funcall function child hpos vpos)))
+		    zone hpos vpos))
+
 (defun scroll-for-key (viewport keystroke)
   (flet ((scroll (orientation unit count)
 	   (clim3:scroll-by-units viewport orientation unit count)))

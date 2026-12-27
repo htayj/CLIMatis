@@ -4140,3 +4140,11 @@
   (lambda (layer hpos vpos width height taken)
     (declare (ignore taken))
     (call-original layer hpos vpos width height '())))
+
+(define-planted-defect keyboard.the-pointer-is-on-the-mark-of-a-scroller
+    (:suite :clim3.properties.keyboard
+     :method (clim3-ext:map-over-children-at-position
+              (t clim3-gadgets:scroller t t)))
+  (lambda (function zone hpos vpos)
+    (dolist (child (reverse (clim3:children zone)))
+      (funcall function child hpos vpos))))

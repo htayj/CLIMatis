@@ -4053,3 +4053,7 @@
 
 (define-regression keyboard.a-plain-key-shows-hints-only-if-it-is-free.free
   keyboard.a-plain-key-shows-hints-only-if-it-is-free nil nil t)
+
+(define-regression keyboard.a-scroller-takes-the-focus-if-nothing-inside-does.wheel
+  keyboard.a-scroller-takes-the-focus-if-nothing-inside-does nil nil
+  ((:contents 300) (:wheel 1) (:wheel 2) (:wheel -1)))
