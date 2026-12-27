@@ -248,6 +248,9 @@
 (define-regression drawing.moving-by-whole-pixels-moves-the-pixels.rounding
   drawing.moving-by-whole-pixels-moves-the-pixels ((7 15) (3 0) (0 0)) 1 0)
 
+(define-regression color.a-pixel-takes-an-ink-or-four-components.translucent
+  color.a-pixel-takes-an-ink-or-four-components (0 5 0 2) 1 2)
+
 (define-regression color.opacity-zero-changes-nothing.black
   color.opacity-zero-changes-nothing (0 0 0 5))
 

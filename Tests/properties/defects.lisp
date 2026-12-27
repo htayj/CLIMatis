@@ -183,6 +183,13 @@
   (lambda (outline points)
     (call-original outline (sort (copy-list points) #'< :key #'cdr))))
 
+(define-planted-defect color.a-pixel-fills-the-clip
+    (:suite :clim3.properties.color :function clim3:paint-pixel)
+  (lambda (ink &rest components)
+    (if components
+        (apply #'call-original ink components)
+        (clim3:paint-rectangle ink))))
+
 (define-planted-defect color.opacity-is-ignored
     (:suite :clim3.properties.color :function clim3-color:ink-components)
   (lambda (ink)

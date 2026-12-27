@@ -38,9 +38,6 @@
 (defgeneric clim3-ext:shade-path
     (port path start-hpos start-vpos end-hpos end-vpos colors))
 
-(defun clim3:paint-pixel (r g b alpha)
-  (clim3-ext:paint-pixel clim3:*port* r g b alpha))
-
 (defun clim3:paint-image (pixels &rest arguments &key width height)
   (declare (ignore width height))
   (apply #'clim3-ext:paint-image clim3:*port*
@@ -51,6 +48,17 @@
 
 (defun clim3:paint-rectangle (ink)
   (clim3-ext:paint-rectangle clim3:*port* ink))
+
+;;; The unit square can be painted with any ink, including a tile.
+;;; When the components are at hand, pass them straight to the port.
+(defun clim3:paint-pixel (ink-or-red &optional (green nil green-p) blue
+					     (alpha nil alpha-p))
+  (cond (alpha-p (clim3-ext:paint-pixel clim3:*port* ink-or-red green blue alpha))
+	(green-p (error "Supply either an ink or all four components to ~s."
+			'clim3:paint-pixel))
+	(t (check-type ink-or-red clim3:ink)
+	   (clim3:with-area (0 0 1 1)
+	     (clim3:paint-rectangle ink-or-red)))))
 
 (defun clim3:paint-opaque (color)
   (clim3:paint-rectangle color))
