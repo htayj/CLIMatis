@@ -279,6 +279,12 @@
     (declare (ignore filled-p))
     (call-original path t line-style)))
 
+(define-planted-defect pdf.a-small-dot-is-an-octagon
+    (:suite :clim3.properties.pdf :function clim3-truetype::add-contour)
+  (lambda (outline contour factor)
+    (let ((clim3-truetype::*largest-distance* 0.1d0))
+      (call-original outline contour factor))))
+
 (define-planted-defect pdf.tiles-stay-at-the-corner-of-the-page
     (:suite :clim3.properties.pdf :function clim3-pdf::pattern-matrix)
   (lambda (port tile)

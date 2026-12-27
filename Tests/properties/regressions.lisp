@@ -1411,6 +1411,9 @@
    "fjord" "äöü" "Tavern" "in" "50%" "Wave" "fjord" "(a)" "Tavern" "in" "Wave")
   14 :center 130 50)
 
+(define-regression pdf.mixed-text-looks-the-same.small-dot
+  pdf.mixed-text-looks-the-same "̣" 15)
+
 ;;; The marks are a dot below twice, and an acute accent with a circumflex.
 (define-regression pdf.mixed-text-looks-the-same.dot-twice
   pdf.mixed-text-looks-the-same "̣̣" 8)
