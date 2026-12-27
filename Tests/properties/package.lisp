@@ -44,6 +44,7 @@
     stroke
     transformation
     figures
+    regions
     placement
     borders
     tables

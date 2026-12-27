@@ -116,10 +116,14 @@
    #:path #:make-path #:combine-paths
    #:line-path #:polyline-path #:polygon-path #:rectangle-path #:ellipse-path
    #:path-bounds #:path-contains-p
+   #:region #:empty-region #:rectangle-region #:path-region
+   #:region-union #:region-intersection #:region-difference
+   #:region-empty-p #:region-bounds #:region-contains-p
+   #:region-hit-test #:region-mask
    #:transformation #:make-transformation
    #:translation #:scaling #:rotation #:fit #:compose #:invert
    #:singular-transformation
-   #:transform-point #:transform-path
+   #:transform-point #:transform-path #:transform-region
    #:line-style #:thickness #:dashes #:dash-phase #:joint #:cap
    #:paint-rectangle
    #:paint-opaque
