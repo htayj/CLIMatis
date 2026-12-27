@@ -187,7 +187,7 @@
    #:expected-type #:expected-types
    #:input-incomplete #:signal-parse-error
    #:input-buffer #:make-input-buffer #:buffer-object #:buffer-position
-   #:read-token #:read-text-token #:write-token #:peek-element
+   #:read-token #:read-text-token #:expect-part #:write-token #:peek-element
    #:skip-whitespace #:skip-character
    #:input-context #:input-context-type #:input-context-prompt
    #:with-input-context #:supply
@@ -294,6 +294,9 @@
    #:supply-default
    #:part-request-p #:current-request
    #:wait-for-answer #:await-answer #:note-answer
+   #:command-parameters #:parameter-name #:parameter-kind #:parameter-type
+   #:parameter-prompt #:parameter-documentation #:parameter-keyword
+   #:parameter-default
    #:add-translator #:perform-translator
    #:presentation-menu-entries #:choose-from-presentation-menu
    #:refresh-pointer

@@ -1,45 +1,46 @@
 (in-package #:clim3-command)
 
 (defclass command (standard-generic-function)
-  ((%types :initarg :types :reader types))
+  ((%parameters :initarg :parameters :initform '() :reader parameters)
+   ;; True if there can be any number of arguments.
+   (%rest-p :initarg :rest-p :initform nil :reader rest-p))
   (:metaclass #.(class-name (class-of (find-class 'standard-generic-function)))))
 
-(eval-when (:compile-toplevel :load-toplevel :execute)
-  (defun split-lambda-list (lambda-list)
-    (let* ((position-or-nil (position-if (lambda (item)
-  					 (member item lambda-list-keywords
-  						 :test #'eq))
-  				       lambda-list))
-  	 (position (if (null position-or-nil)
-  		       (length lambda-list)
-  		       position-or-nil)))
-      (values (subseq lambda-list 0 position)
-  	    (subseq lambda-list position))))
-
-  (defun extract-lambda-lists (lambda-list)
-    (multiple-value-bind (required remaining)
-        (split-lambda-list lambda-list)
-      (let ((ordinary-required
-  	    (loop for req in required
-  		  collect (if (symbolp req) req (first req))))
-  	  (gf-remaining
-  	    (loop for element in remaining
-  		  collect (cond ((symbolp element) element)
-  				((symbolp (first element)) (first element))
-  				(t (second (first element)))))))
-        (values (loop for req in required
-  		    collect (if (symbolp req) t (second req)))
-  	      (append ordinary-required gf-remaining)
-  	      (append ordinary-required remaining))))))
-
+;;; A parameter is a symbol, or a list (NAME TYPE &KEY DEFAULT PROMPT
+;;; DOCUMENTATION).  DEFAULT is a form that can refer to the parameters before
+;;; this one.  It is evaluated to show the default as well, so it must not have
+;;; any effects.  The default of a required parameter is only offered to the
+;;; user.
 (defmacro clim3:define-command (name lambda-list &body body)
-  (multiple-value-bind (types gf-lambda-list method-lambda-list)
-      (extract-lambda-lists lambda-list)
-    `(progn (defgeneric ,name ,gf-lambda-list
-	      (:method ,method-lambda-list ,@body)
+  (multiple-value-bind (parameters rest) (split-lambda-list lambda-list)
+    `(progn (defgeneric ,name
+		,(make-lambda-list parameters
+				   (if (eq (first rest) '&rest)
+				       (subseq rest 0 2)
+				       '())
+				   #'parameter-names)
+	      (:method ,(make-lambda-list parameters rest #'method-parameters)
+		,@body)
 	      (:generic-function-class command))
-	    (reinitialize-instance #',name
-				   :types ',types))))
+	    (reinitialize-instance
+	     #',name
+	     :parameters (list ,@(parameter-forms parameters))
+	     :rest-p ,(eq (first rest) '&rest)))))
+
+;;; Return a list of the parameters of a command, in order.
+(defun clim3-ext:command-parameters (command-name)
+  (if (and (fboundp command-name)
+	   (typep (fdefinition command-name) 'command))
+      (parameters (fdefinition command-name))
+      '()))
+
+(defun rest-parameter-p (command-name)
+  (and (fboundp command-name)
+       (typep (fdefinition command-name) 'command)
+       (rest-p (fdefinition command-name))))
+
+(defun parameters-of-kind (kind parameters)
+  (remove kind parameters :key #'clim3-ext:parameter-kind :test-not #'eq))
 
 (defvar clim3:*application*)
 
@@ -76,25 +77,79 @@
 				     action label gesture t)
 	      (return action))))))
 
-(defun argument-prompt (command-name type)
-  (format nil "~a: choose ~a"
+(defun argument-prompt (command-name parameter)
+  (format nil "~a: ~:[choose ~a~;~:*~a~]"
 	  (clim3:command-label command-name)
-	  (clim3-presentation:type-description type)))
+	  (if (null parameter) nil (prompt parameter))
+	  (clim3-presentation:type-description
+	   (if (null parameter)
+	       (clim3:ptype t)
+	       (clim3-ext:parameter-type parameter)))))
+
+;;; PARAMETER is NIL for an argument that has none.
+(defun acquire-argument (command-name parameter earlier-arguments)
+  (let ((type (if (null parameter)
+		  (clim3:ptype t)
+		  (clim3-ext:parameter-type parameter)))
+	(prompt (argument-prompt command-name parameter)))
+    (multiple-value-bind (default default-p)
+	(if (null parameter)
+	    (values nil nil)
+	    (clim3-ext:parameter-default parameter earlier-arguments))
+      (nth-value 0 (if default-p
+		       (clim3:accept type :prompt prompt :default default)
+		       (clim3:accept type :prompt prompt))))))
+
+;;; Return true and the argument for PARAMETER, or NIL if ARGUMENTS, which
+;;; start where the ones for PARAMETER and its successors are, have none.
+(defun given-argument (parameter arguments)
+  (let ((keyword (clim3-ext:parameter-keyword parameter)))
+    (if (null keyword)
+	(values (not (null arguments)) (first arguments))
+	(multiple-value-bind (indicator argument)
+	    (get-properties arguments (list keyword))
+	  (values (not (null indicator)) argument)))))
+
+(defun other-named-arguments (parameters arguments)
+  (let ((keywords (mapcar #'clim3-ext:parameter-keyword parameters)))
+    (loop for (keyword argument) on arguments by #'cddr
+	  unless (member keyword keywords)
+	    append (list keyword argument))))
 
 ;;; An argument that the action does not give, or gives as ?, is
-;;; acquired if it is required or was asked for explicitly.
-(defun acquire-arguments (command-name required-types initial-arguments)
-  (loop for types = required-types then (rest types)
-	for arguments = initial-arguments then (rest arguments)
-	until (and (null types) (null arguments))
-	collect (if (or (null arguments)
-			(eq (first arguments) 'clim3:?))
-		    (let ((type (if (null types) t (first types))))
-		      (nth-value 0 (clim3:accept
-				    type
-				    :prompt (argument-prompt
-					     command-name type))))
-		    (first arguments))))
+;;; acquired if it is required or was asked for explicitly.  PARAMETERS are
+;;; those of the command.  The default of a parameter sees the arguments
+;;; before it, or their defaults if they are not given.
+(defun acquire-arguments (command-name parameters initial-arguments)
+  (let ((rest initial-arguments)
+	(earlier '())
+	(arguments '()))
+    (dolist (parameter parameters)
+      (let ((keyword (clim3-ext:parameter-keyword parameter))
+	    (required-p (eq (clim3-ext:parameter-kind parameter) :required)))
+	(multiple-value-bind (given-p given) (given-argument parameter rest)
+	  (when (null keyword)
+	    (pop rest))
+	  (let ((argument
+		  (cond ((or (eq given 'clim3:?)
+			     (and required-p (not given-p)))
+			 (acquire-argument command-name parameter
+					   (reverse earlier)))
+			(given-p given)
+			(t (nth-value 0 (clim3-ext:parameter-default
+					 parameter (reverse earlier)))))))
+	    (push argument earlier)
+	    (when (or given-p required-p)
+	      (unless (null keyword)
+		(push keyword arguments))
+	      (push argument arguments))))))
+    (append (nreverse arguments)
+	    (if (null (parameters-of-kind :key parameters))
+		(loop for argument in rest
+		      collect (if (eq argument 'clim3:?)
+				  (acquire-argument command-name nil '())
+				  argument))
+		(other-named-arguments parameters rest)))))
 
 ;;; Acquire the arguments that ACTION does not give.  Return them, and
 ;;; true as a second value.  Meanwhile, the user can choose another
@@ -108,7 +163,7 @@
 	     (return-from acquire-arguments-or-action
 	       (values (acquire-arguments
 			command-name
-			(required-types command-name)
+			(clim3-ext:command-parameters command-name)
 			(if (symbolp action) '() (rest action)))
 		       t))))))
   (values nil nil))
@@ -152,9 +207,6 @@
   nil)
 
 (defgeneric clim3:command-loop-iteration (application view))
-
-(defun required-types (command-name)
-  (types (fdefinition command-name)))
 
 (defmethod clim3:command-loop-iteration (application view)
   (let ((*interrupting-action* nil))

@@ -33,14 +33,15 @@
 (defun record-call (name &rest arguments)
   (push (cons name (remove :none arguments)) *calls*))
 
-(clim3:define-command probe-none (&optional (x :none) (y :none))
+(clim3:define-command probe-none (&optional (x t :default :none) (y t :default :none))
   (record-call 'probe-none x y))
 
-(clim3:define-command probe-one ((a integer) &optional (x :none) (y :none))
+(clim3:define-command probe-one
+    ((a integer) &optional (x t :default :none) (y t :default :none))
   (record-call 'probe-one a x y))
 
 (clim3:define-command probe-three
-    ((a integer) (b symbol) c &optional (x :none) (y :none))
+    ((a integer) (b symbol) c &optional (x t :default :none) (y t :default :none))
   (record-call 'probe-three a b c x y))
 
 (clim3:define-command probe-abort ()
@@ -174,3 +175,80 @@ the calls and the input contexts of the event loop, both in order."
                                  (:argument (supply value))
                                  (:abort (lambda () (throw 'clim3:abort nil))))))
                 (expected-calls operations))))
+
+;;; Optional and named arguments with types and defaults.
+
+(clim3:define-command probe-named
+    ((a integer) &optional (b integer :default (* 2 a))
+     &key (c integer :default (+ a b) :prompt "sum")
+          (d symbol :default 'red :documentation "A color."))
+  (record-call 'probe-named a b c d))
+
+(defun named-arguments (named)
+  "The arguments for NAMED, a list of :C and :D without duplicates."
+  (loop for name in named append (ecase name (:c '(:c 40)) (:d '(:d blue)))))
+
+(defproperty command.named-arguments-can-be-read-back
+    ((a (integer)) (b (integer)) (b-p (gen-boolean))
+     (named (gen-member '() '(:c) '(:d) '(:c :d) '(:d :c))))
+    (:suite :clim3.properties.command)
+  (let* ((*package* (find-package '#:clim3-properties))
+         (clim3-ext:*command-table* (probe-table '(probe-named)))
+         (arguments (named-arguments named))
+         (action `(probe-named ,a ,@(if (or b-p named) (list b)) ,@arguments)))
+    (flet ((read-action (text)
+             (nth-value 0 (clim3:accept-from-string 'clim3:command text :view nil))))
+      (holds (equal action
+                    (read-action (clim3:present-to-string action 'clim3:command nil))))
+      ;; A named argument can come where an optional one is left out.
+      (when named
+        (holds (equal `(probe-named ,a ,(* 2 a) ,@arguments)
+                      (read-action (format nil "probe-named ~D~{ :~(~A~) ~(~A~)~}"
+                                           a arguments))))))))
+
+(defproperty command.defaults-are-those-of-the-call
+    ((a (integer)) (b (gen-member nil 7 :ask)) (c (gen-member nil 8 :ask))
+     (d (gen-member nil 'blue :ask)))
+    (:suite :clim3.properties.command)
+  (flet ((given (argument) (if (eq argument :ask) 'clim3:? argument)))
+    ;; A named argument needs the one before it.
+    (let* ((b (if (and (null b) (or c d)) 7 b))
+           (action `(probe-named ,a ,@(when b (list (given b)))
+                                 ,@(when d (list :d (given d)))
+                                 ,@(when c (list :c (given c)))))
+           (final-b (case b ((nil) (* 2 a)) (:ask 11) (t b)))
+           (final-c (case c ((nil) (+ a final-b)) (:ask 12) (t c)))
+           (final-d (case d ((nil) 'red) (:ask 'green) (t d))))
+      (holds (equal (run-command-loop
+                     (make-instance 'probe-application
+                                    :command-table (probe-table '(probe-named)))
+                     (cons (supply-action action)
+                           (loop for (argument answer) in `((,b 11) (,c 12) (,d green))
+                                 when (eq argument :ask)
+                                   collect (supply answer))))
+                    (list (list 'probe-named a final-b final-c final-d))))
+      (let ((parameters (rest (clim3-ext:command-parameters 'probe-named))))
+        (loop for parameter in parameters
+              for earlier in (list (list a) (list a final-b) (list a final-b final-c))
+              for expected in (list (* 2 a) (+ a final-b) 'red)
+              do (holds (equal (list expected t)
+                               (multiple-value-list
+                                (clim3-ext:parameter-default parameter earlier)))))
+        ;; What can not be computed is no default.
+        (holds (null (nth-value 1 (clim3-ext:parameter-default (first parameters)
+                                                               '(clim3:?)))))))))
+
+(5am:test (command.parameters-are-described :suite :clim3.properties.command)
+  (let ((parameters (clim3-ext:command-parameters 'probe-named)))
+    (flet ((all (reader) (mapcar reader parameters)))
+      (5am:is (equal '(a b c d) (all #'clim3-ext:parameter-name)))
+      (5am:is (equal '(:required :optional :key :key) (all #'clim3-ext:parameter-kind)))
+      (5am:is (equal '(nil nil :c :d) (all #'clim3-ext:parameter-keyword)))
+      (5am:is (equal '("an integer" "an integer" "sum" "a symbol")
+                     (all #'clim3-ext:parameter-prompt)))
+      (5am:is (equal '(nil nil nil "A color.")
+                     (all #'clim3-ext:parameter-documentation)))))
+  (dolist (lambda-list '((&key (a integer) &rest b) (&key a &allow-other-keys)
+                         ((a integer :initially 5)) (&rest a &key b)))
+    (5am:signals error
+      (macroexpand-1 `(clim3:define-command probe-wrong ,lambda-list)))))

@@ -4000,3 +4000,16 @@
 (define-planted-defect input-history.a-click-tells-the-secret
     (:suite :clim3.properties.input-history :function clim3-application::secret-text-p)
   (constantly nil))
+
+(define-planted-defect command.a-default-sees-no-arguments
+    (:suite :clim3.properties.command :function clim3-ext:parameter-default)
+  (lambda (parameter earlier-arguments)
+    (declare (ignore earlier-arguments))
+    (call-original parameter '())))
+
+(define-planted-defect command.an-optional-argument-can-not-be-left-out
+    (:suite :clim3.properties.command
+     :function clim3-command::parse-optional-arguments)
+  (lambda (parameters earlier named-p buffer view)
+    (declare (ignore named-p))
+    (call-original parameters earlier nil buffer view)))

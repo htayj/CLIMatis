@@ -227,6 +227,20 @@
       (push (list start (clim3:buffer-position buffer) *parsing*)
 	    (tokens buffer)))))
 
+;;; For a method on PARSE.  At the end of the text, a member of TYPE can
+;;; follow, but the text is right without it.  The user can supply an object
+;;; for it, and its name is completed.  A space must have been typed.
+(defun clim3:expect-part (buffer type)
+  (clim3:skip-whitespace buffer)
+  (let ((position (clim3:buffer-position buffer)))
+    (when (and (at-end-p buffer)
+	       (plusp position)
+	       (whitespace-p (aref (elements buffer) (1- position))))
+      (push (list position position
+		  (cons (list (clim3:ptype type) position) *parsing*))
+	    (tokens buffer))))
+  nil)
+
 ;;; Like READ-TOKEN, but signal an error if an object comes next.
 (defun clim3:read-text-token (buffer)
   (multiple-value-bind (token quoted-p) (clim3:read-token buffer)

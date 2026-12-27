@@ -3900,3 +3900,12 @@
 
 (define-regression input-history.secrets-are-not-remembered.another-history
   input-history.secrets-are-not-remembered 1 t)
+
+(define-regression command.named-arguments-can-be-read-back.other-order
+  command.named-arguments-can-be-read-back 3 4 t (:d :c))
+
+(define-regression command.defaults-are-those-of-the-call.asked
+  command.defaults-are-those-of-the-call 3 nil :ask nil)
+
+(define-regression command.defaults-are-those-of-the-call.nothing-given
+  command.defaults-are-those-of-the-call 3 nil nil nil)
