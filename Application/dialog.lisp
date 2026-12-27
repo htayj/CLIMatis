@@ -804,15 +804,16 @@
     (show-current-status dialog)))
 
 (defmethod field-activated ((dialog dialog) field)
-  (let ((entry (entry field)))
-    (when (or (and (not (required-p entry))
-		   (clim3-presentation::blank-p (contents field)))
-	      (complete-reading
-	       field (lambda (elements)
-		       (clim3-presentation::read-contents
-			(field-type field) elements))))
-      (follow-contents field)
-      (go-on dialog entry))))
+  (when (current-dialog-p dialog)
+    (let ((entry (entry field)))
+      (when (or (and (not (required-p entry))
+		     (clim3-presentation::blank-p (contents field)))
+		(complete-reading
+		 field (lambda (elements)
+			 (clim3-presentation::read-contents
+			  (field-type field) elements))))
+	(follow-contents field)
+	(go-on dialog entry)))))
 
 ;;; Finish the innermost dialog.  Return NIL if something is missing or wrong,
 ;;; and show the user what it is.  Otherwise this function does not return.
@@ -948,6 +949,21 @@
 	 (lambda () (focus-again dialog))
 	 (lambda () (throw (tag dialog) nil))))))
 
+;;; While the inner dialog was open the user could still edit a field in
+;;; another window.  Take those edits before the body sees the values again.
+(defun resume-dialog (dialog)
+  (let ((edited-p nil))
+    (dolist (entry (shown-entries dialog))
+      (let ((field (control entry)))
+	(when (and (text-entry-p entry)
+		   (not (contains-elements-p field (entry-elements entry))))
+	  (take-contents entry field (parse-again field))
+	  (setf edited-p t))))
+    (refresh dialog)
+    (when edited-p
+      (check-again dialog)
+      (show-current-status dialog))))
+
 ;;; Ask for the values of the fields that BODY describes.  Return a property
 ;;; list of the ids and the objects of those that have a value, in their
 ;;; order, and true.  Return NIL and NIL if the user cancels the dialog.
@@ -988,7 +1004,7 @@
     ;; The state of the application can be another one now.
     (unless (or (null outer) (not (current-dialog-p outer)))
       (let ((*dialog* outer))
-	(refresh outer)))
+	(resume-dialog outer)))
     (if (null answer)
 	(values nil nil)
 	(values (first answer) t))))
