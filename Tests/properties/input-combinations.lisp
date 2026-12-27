@@ -371,6 +371,49 @@
 (define-regression input-combinations.a-picker-knows-the-bounds.next
   input-combinations.a-picker-knows-the-bounds t 435)
 
+;;; A parser can construct a new type on each reading of the same text.
+(clim3:define-presentation-type fresh-number (clim3:integer-type) ())
+(clim3:define-presentation-type fresh-part () ())
+
+(defvar *fresh-low* 1)
+(defvar *fresh-zones* '())
+
+(defmethod clim3:parse ((type fresh-part) buffer view)
+  (clim3:parse (clim3:ptype 'fresh-number :low *fresh-low* :high 9) buffer view))
+
+(defmethod clim3:make-picker ((type fresh-number) object view)
+  (declare (ignore object view))
+  (let ((zone (clim3:keyed (clim3:low type) (clim3:present (clim3:low type) :type type))))
+    (push zone *fresh-zones*)
+    zone))
+
+(defproperty input-combinations.a-fresh-type-can-keep-its-picker
+    ((low (gen-integer-in 2 9)))
+    (:suite :clim3.properties.input-combinations :cost :stateful)
+  (with-edges (:width 600 :height 450)
+    (let ((*fresh-low* 1) (*fresh-zones* '())
+          (field (clim3:typed-field 'fresh-part)))
+      (setf (clim3:child (edge-window)) (clim3:top (clim3:vsnug field)))
+      (settle)
+      (clim3:focus field)
+      (press-key :f4)
+      (settle)
+      (let ((first (first *fresh-zones*)))
+        (holds first)
+        (clim3-application::show-contents field)
+        (settle)
+        (holds (eq first (first *fresh-zones*)))
+        (holds (clim3-application::inside-picker-p first))
+        (setf *fresh-low* low)
+        (clim3-application::show-contents field)
+        (settle)
+        (holds (not (eq first (first *fresh-zones*))))
+        (holds (clim3-application::inside-picker-p (first *fresh-zones*)))
+        (holds (eql low (clim3:gem (first (zones-in 'clim3:standard-presentation (picker-zone))))))))))
+
+(define-regression input-combinations.a-fresh-type-can-keep-its-picker.bounds
+  input-combinations.a-fresh-type-can-keep-its-picker 6)
+
 ;;; Once complained about, changes are checked even after an incomplete one.
 (defproperty input-combinations.a-complaint-follows-the-edit
     ((digit (gen-integer-in 3 9)))

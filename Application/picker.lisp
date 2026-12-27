@@ -86,9 +86,37 @@
 	  (list (list (clim3-presentation::reading-type reading)
 		      0 (objects-of reading)))))
 
-;;; Even an inner type can have new parameters, such as different bounds.
+;;; A parser can make a fresh type each time.  Compare its parameters,
+;;; including types inside them, without following a circular value forever.
+;;; When in doubt, make a new picker.
+(defun same-picker-type-p (type1 type2)
+  (let ((left 256))
+    (labels ((same-slot-p (a b name)
+	       (if (slot-boundp a name)
+		   (and (slot-boundp b name)
+			(same (slot-value a name) (slot-value b name)))
+		   (not (slot-boundp b name))))
+	     (same (a b)
+	       (cond ((eql a b) t)
+		     ((minusp (decf left)) nil)
+		     ((typep a 'clim3:presentation-type)
+		      (and (eq (class-of a) (class-of b))
+			   (loop for slot in (sb-mop:class-slots (class-of a))
+				 always (same-slot-p a b (sb-mop:slot-definition-name slot)))))
+		     ((and (consp a) (consp b))
+		      (and (same (car a) (car b)) (same (cdr a) (cdr b))))
+		     ((and (simple-vector-p a) (simple-vector-p b))
+		      (and (= (length a) (length b)) (every #'same a b)))
+		     (t (clim3-ext:same-value-p a b)))))
+      (same type1 type2))))
+
 (defun same-places-p (places1 places2)
-  (equal places1 places2))
+  (and (= (length places1) (length places2))
+       (loop for (type1 start1 objects1) in places1
+	     for (type2 start2 objects2) in places2
+	     always (and (= start1 start2)
+			 (clim3-update::same-p objects1 objects2)
+			 (same-picker-type-p type1 type2)))))
 
 ;;; The last place is for the entire field, after all the parts.
 (defun make-picker-for (places view)
