@@ -265,3 +265,78 @@
 		,(check-header "There is no box left.")
 		(:key #\+)
 		,(check-header "Zones that lay out other zones."))))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; The check for text that is too low.
+
+(defvar *zone-with-text*)
+
+(clim3-demo:define-demo with-text ()
+  :title "Text"
+  :group :layout
+  :documentation "A demo that shows any zone.")
+
+(defmethod clim3-demo:make-zone ((demo with-text))
+  *zone-with-text*)
+
+(setf clim3-demo:*demos* (remove 'with-text clim3-demo:*demos*))
+
+(defun some-text ()
+  (clim3-demo::label "Some text"))
+
+(defun some-lines (count)
+  (clim3:vbox (loop repeat count collect (clim3:vsnug (some-text)))))
+
+;;; Return the texts that the check finds while ZONE is shown.
+(defun pressed-texts (zone &rest arguments)
+  (let ((clim3-demo:*demos* (append clim3-demo:*demos* '(with-text)))
+	(*zone-with-text* zone)
+	(result '()))
+    (apply #'run-script 'with-text
+	   `((:call ,(lambda (demo)
+		       (declare (ignore demo))
+		       (setf result (mapcar #'clim3-ext:zone-copy-text
+					    (pressed-zones)))
+		       nil)))
+	   arguments)
+    result))
+
+(test text-with-enough-height
+  (is (null (pressed-texts (clim3:top-left (some-text)))))
+  (is (null (pressed-texts (clim3:top-left (clim3:scaled 2 (some-text))))))
+  (is (null (pressed-texts (clim3:top (clim3:vbrick 40 (some-text))))))
+  (is (null (pressed-texts (clim3:top (clim3:vbrick 0 (some-text)))))
+      "Whoever wants no height gets none."))
+
+(test text-that-is-too-low
+  (is (equal '("Some text")
+	     (pressed-texts (clim3:top (clim3:vbrick 8 (some-text))))))
+  (is (equal '("Some text")
+	     (pressed-texts
+	      (clim3:top
+	       (clim3:vbrick 20 (clim3:vbox* (clim3:vbrick 20)
+					     (clim3:vframe 0 14 nil
+							   (some-text)))))))
+      "The text has no height at all.")
+  (is (equal '("Some text")
+	     (pressed-texts
+	      (clim3:top (clim3:vbrick 8 (clim3:scaled 2 (some-text))))))))
+
+;;; The zone of the text has its height, but one around it does not.
+(test text-that-is-cut-off
+  (is (equal '("Some text")
+	     (pressed-texts
+	      (clim3:top (clim3:vbrick 8 (clim3:top (some-text)))))))
+  (is (plusp (length (pressed-texts
+		      (clim3:top (clim3:vbrick 50 (some-lines 10))))))))
+
+;;; What is outside a view can be scrolled to, but in the view a text can still
+;;; be too low.
+(test text-in-a-view
+  (is (null (pressed-texts
+	     (clim3:top (clim3:vbrick 50 (clim3:vscroll (some-lines 10)))))))
+  (is (equal '("Some text")
+	     (pressed-texts
+	      (clim3:vscroll (clim3:vbox* (clim3:vbrick 8 (some-text))
+					  (some-lines 100)))))))

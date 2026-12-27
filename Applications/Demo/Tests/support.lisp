@@ -496,6 +496,86 @@
 		 (is (<= (clim3:natural-size zone) (visible-width zone))
 		     "The text ~s is cut off." string)))))))
 
+;;; Return true if ZONE shows text itself.  Its natural height is what the
+;;; text needs.
+(defun shows-text-p (zone)
+  (typecase zone
+    (clim3-text:text (plusp (length (clim3-text:chars zone))))
+    ((or clim3-text::row clim3-gadgets::edit-line) t)
+    (t nil)))
+
+;;; Return how much of the height that ZONE needs is in view.  The second
+;;; value is how much of it would be if only the window and zones that scroll
+;;; could cut something off.
+(defun heights-in-view (zone)
+  (let* ((needed (clim3-layout::height-for-width zone (clim3:width zone)))
+	 (top 0)
+	 (bottom (min needed (clim3:height zone)))
+	 (free-top 0)
+	 (free-bottom needed)
+	 (factor 1))
+    (loop for child = zone then parent
+	  for parent = (clim3-ext:parent child)
+	  while (clim3:zone-p parent)
+	  do (let ((scale (clim3-ext:child-scale parent)))
+	       (flet ((in-parent (position)
+			(* scale (+ position (clim3:vpos child)))))
+		 (setf factor (* factor scale)
+		       top (max 0 (in-parent top))
+		       bottom (min (clim3:height parent) (in-parent bottom))
+		       free-top (in-parent free-top)
+		       free-bottom (in-parent free-bottom))
+		 (when (or (not (clim3:zone-p (clim3-ext:parent parent)))
+			   (and (typep parent 'clim3-ext:scroll-mixin)
+				(clim3-ext:scrollable-p parent :vertical)))
+		   (setf free-top (max 0 free-top)
+			 free-bottom (min (clim3:height parent)
+					  free-bottom))))))
+    (values (/ (max 0 (- bottom top)) factor)
+	    (/ (max 0 (- free-bottom free-top)) factor))))
+
+(defun pressed-p (zone)
+  (and (shows-text-p zone)
+       (not (null (clim3:height zone)))
+       (plusp (clim3:width zone))
+       (plusp (visible-width zone))
+       (multiple-value-bind (height free-height) (heights-in-view zone)
+	 (< height free-height))))
+
+;;; What is in a zone without a height has no layout.  Return true if ZONE has
+;;; text that is not visible for that reason, although ZONE needs some height.
+(defun vanished-p (zone)
+  (and (eql (clim3:height zone) 0)
+       (plusp (clim3:width zone))
+       (not (typep zone 'clim3-ext:scroll-mixin))
+       (plusp (clim3-layout::height-for-width zone (clim3:width zone)))
+       (or (shows-text-p zone)
+	   (some #'shows-text-p (zones-inside zone t)))))
+
+;;; Return the zones in the window whose text is lower than it has to be.  A
+;;; zone inside another one of them is not among them.
+(defun pressed-zones ()
+  (let ((result '()))
+    (labels ((traverse (zone)
+	       (if (or (vanished-p zone) (pressed-p zone))
+		   (push zone result)
+		   (clim3-ext:map-over-children #'traverse zone))))
+      (traverse (clim3-framebuffer:zone (script-entry *script-port*))))
+    (nreverse result)))
+
+(defun describe-pressed-zone (zone)
+  (multiple-value-bind (height free-height) (heights-in-view zone)
+    (format nil "~s has ~,1f of ~,1f"
+	    (clim3-ext:zone-copy-text zone) height free-height)))
+
+(defun check-no-text-is-pressed (snapshot-name)
+  (let ((zones (pressed-zones)))
+    (is (null zones)
+	"Texts are too low in the picture ~a, ~d in all: ~{~a~^, ~}"
+	snapshot-name (length zones)
+	(mapcar #'describe-pressed-zone
+		(subseq zones 0 (min 5 (length zones)))))))
+
 ;;; Define the tests that every demo must pass, in the current suite.
 (defmacro define-standard-tests (demo-name)
   (flet ((test-name (suffix)
