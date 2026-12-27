@@ -766,6 +766,15 @@
 (define-regression transcript.leaving-restores-the-stream.collect
   transcript.leaving-restores-the-stream :collect "a")
 
+(define-regression transcript.a-block-keeps-its-own-children.cleared
+  transcript.a-block-keeps-its-own-children :clear nil t)
+
+(define-regression transcript.a-block-keeps-its-own-children.evicted
+  transcript.a-block-keeps-its-own-children :limit t t)
+
+(define-regression transcript.a-block-keeps-its-own-children.generated-row
+  transcript.a-block-keeps-its-own-children :clear t nil)
+
 (define-regression transcript.blocks-fill-the-width.used-again
   transcript.blocks-fill-the-width ("a") 100 t)
 

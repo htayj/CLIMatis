@@ -618,6 +618,25 @@
             (holds (equal (without-fill-cells cells) (without-fill-cells model-cells)))
             (holds (equal cells model-cells)))))))
 
+(defproperty transcript.a-block-keeps-its-own-children
+    ((deletion (gen-member :clear :limit)) (wrap-p (gen-boolean)) (block-p (gen-boolean)))
+    (:suite :clim3.properties.transcript)
+  (let* ((transcript (clim3:transcript :wrap wrap-p :limit 1))
+         (stream (clim3:make-text-output-stream transcript))
+         (icon (clim3:brick 6 6)))
+    (if block-p
+        (clim3:with-output-as-zone (stream (clim3:paragraph (list "a" icon)) :block t))
+        (progn (clim3:with-output-as-zone (stream icon)) (terpri stream)))
+    (let ((row (clim3:find-zone transcript 0)))
+      (ecase deletion
+        (:clear (clim3:clear-transcript transcript))
+        (:limit (write-line "next" stream)))
+      (holds (null (clim3-ext:parent row)))
+      (holds (eq (and block-p row) (clim3-ext:parent icon)))
+      (holds (equal (and block-p (list icon)) (clim3:children row)))
+      (clim3:with-output-as-zone (stream row :block t))
+      (holds (eq row (clim3:find-zone transcript 0))))))
+
 (defproperty transcript.blocks-fill-the-width
     ((texts (list (gen-text) :max-length 8)) (width (gen-integer-in 40 300))
      (wrap-p (gen-boolean)))

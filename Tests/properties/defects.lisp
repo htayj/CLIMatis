@@ -1122,6 +1122,13 @@
       (loop while (> (clim3:zone-count transcript) (clim3-text::limit transcript))
             do (clim3:delete-zone transcript (1- (clim3:zone-count transcript)))))))
 
+(define-planted-defect transcript.every-paragraph-belongs-to-the-transcript
+    (:suite :clim3.properties.transcript :function clim3-text::release-output)
+  (lambda (child)
+    (when (typep child 'clim3:paragraph)
+      (setf (clim3-text::transcript-line-p child) t))
+    (call-original child)))
+
 (define-planted-defect transcript.zones-in-deleted-lines-keep-their-parent
     (:suite :clim3.properties.transcript :function clim3-text::release-output)
   (constantly nil))

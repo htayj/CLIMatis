@@ -128,6 +128,7 @@
 	(wrap-p (wrap-p transcript)))
     (add-at-end transcript
 		(make-instance (row-class format wrap-p)
+		  :transcript-line-p t
 		  :style (style transcript)
 		  :line-format (row-format format wrap-p)))))
 
@@ -160,15 +161,19 @@
   (setf (clim3-ext:parent zone) nil)
   (release-contents zone))
 
-;;; CHILD is a line or a block that is not shown any more.  The zones in it
-;;; can be used again.
+;;; Release what the client supplied: the block itself, or the zones that
+;;; were written to a line of the transcript.
 (defun release-output (child)
-  (typecase child
-    (row (clim3-ext:map-over-children #'release-zone child))
-    (indented (let ((block (clim3:child child)))
-		(setf (clim3:children child) nil)
-		(release-contents block)))
-    (t (release-zone child))))
+  (unless (null (clim3-ext:parent child))
+    (setf (clim3-ext:parent child) nil))
+  (cond ((and (typep child 'row) (transcript-line-p child))
+	 (when (find-if #'clim3:zone-p (items child))
+	   (remove-zones child)))
+	((typep child 'indented)
+	 (let ((block (clim3:child child)))
+	   (setf (clim3:children child) nil)
+	   (release-contents block)))
+	(t (release-contents child))))
 
 ;;; Remove the zones, but not the text, from CONTENTS, which is a row or a
 ;;; transcript that a collector has made.  Whoever has the presentation that
@@ -176,19 +181,20 @@
 (defun remove-zones (contents)
   (typecase contents
     (row
-     (let* ((items (items contents))
-	    (zones (clim3:children contents))
-	    (others (remove-if #'clim3:zone-p items)))
+     (let ((zones (clim3:children contents)))
        (unless (null zones)
 	 (decf (column contents) (reduce #'+ zones :key #'columns-of))
-	 (setf (fill-pointer items) (length others))
-	 (replace items others)
+	 (let* ((items (items contents))
+		(others (remove-if #'clim3:zone-p items)))
+	   (replace items others)
+	   (fill items nil :start (length others))
+	   (setf (fill-pointer items) (length others)))
 	 (mapc #'release-zone zones)
 	 (note-row-changed contents))))
     (clim3:transcript
      (loop for i downfrom (1- (clim3:zone-count contents)) to 0
 	   for child = (clim3:find-zone contents i)
-	   do (if (typep child 'row)
+	   do (if (and (typep child 'row) (transcript-line-p child))
 		  (remove-zones child)
 		  (progn (clim3:delete-zone contents i)
 			 (release-output child)))))))
@@ -219,6 +225,8 @@
   (delete-first-lines sink))
 
 (defmethod clim3-ext:append-block ((sink clim3:transcript) zone)
+  (when (typep zone 'row)
+    (setf (transcript-line-p zone) nil))
   (setf (open-line sink) nil)
   (let ((format (clim3-ext:sink-line-format sink)))
     (add-at-end sink (if (zerop (margins format))
