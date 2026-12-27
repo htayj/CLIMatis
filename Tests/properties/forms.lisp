@@ -161,13 +161,15 @@
 
 (5am:test (forms.a-line-is-a-command-or-a-form :suite :clim3.properties.forms)
   (let ((*package* (find-package '#:clim3-properties)) (clim3-ext:*command-table* *form-table*))
-    (loop for (line . expected) in *command-or-form*
-          do (let ((action (nth-value 0 (clim3:accept-from-string 'clim3:command line))))
-               (5am:is (equal (if (null (rest expected))
-                                  (list 'clim3:evaluate-form (first expected))
-                                  expected)
-                              action)
-                       "~S is ~S." line action)))))
+    ;; The name of the command is a variable as well.
+    (progv '(forms-name) '(5)
+      (loop for (line . expected) in *command-or-form*
+            do (let ((action (nth-value 0 (clim3:accept-from-string 'clim3:command line))))
+                 (5am:is (equal (if (null (rest expected))
+                                    (list 'clim3:evaluate-form (first expected))
+                                    expected)
+                                action)
+                         "~S is ~S." line action))))))
 
 (5am:test (forms.without-the-command-there-are-no-forms :suite :clim3.properties.forms)
   (let ((clim3-ext:*command-table* (clim3:make-command-table :commands '(forms-name))))
