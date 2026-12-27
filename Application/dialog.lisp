@@ -57,7 +57,9 @@
    ;; A list of the object that the contents stand for, or NIL.
    (%objects :initform '() :accessor entry-objects)
    ;; The gadget that the user operates, or NIL.
-   (%control :initform nil :accessor control)))
+   (%control :initform nil :accessor control)
+   ;; A list of a type and whether it has a picker, or NIL.
+   (%picker-known :initform '() :accessor picker-known)))
 
 (defclass dialog (status-mixin)
   ((%body :initarg :body :reader body)
@@ -245,11 +247,33 @@
 	  (setf (entry-objects entry) (list value)))))
     zone))
 
+;;; Return true if there is a picker while the field for ENTRY is empty.
+(defun has-picker-p (entry)
+  (let ((type (entry-type entry)))
+    (unless (eq type (first (picker-known entry)))
+      (let ((reading (clim3-presentation::read-contents type #())))
+	(setf (picker-known entry)
+	      (list type
+		    (not (null (make-picker-for
+				(picker-places reading 0)
+				(clim3-presentation::view reading))))))))
+    (second (picker-known entry))))
+
+(defun make-text-control (dialog entry)
+  (let ((field (make-instance 'dialog-field
+		 :host dialog :entry entry :type (entry-type entry)
+		 :enabled-p (entry-enabled-p entry))))
+    (if (has-picker-p entry)
+	(clim3:hbox*
+	 field
+	 (clim3:hbrick 2)
+	 (clim3:hsnug
+	  (picker-button (lambda () (control entry)) (entry-enabled-p entry))))
+	field)))
+
 (defun make-control (dialog entry)
   (if (text-entry-p entry)
-      (make-instance 'dialog-field
-	:host dialog :entry entry :type (entry-type entry)
-	:enabled-p (entry-enabled-p entry))
+      (make-text-control dialog entry)
       (make-gadget-control dialog entry)))
 
 (defun make-dialog-entry (id type designator style default)
@@ -796,7 +820,10 @@
 	   (set-dialog-requests dialog nil '())
 	   (focus-first-field dialog initial-focus)
 	   (clim3:event-loop clim3:*port*))
-      (setf (open-p dialog) nil))))
+      (setf (open-p dialog) nil)
+      (loop for entry in (shown-entries dialog)
+	    do (when (text-entry-p entry)
+		 (hide-picker (control entry)))))))
 
 ;;; Give the focus to the field that had it before the dialog has moved.
 (defun focus-again (dialog)

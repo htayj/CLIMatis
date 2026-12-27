@@ -16,6 +16,7 @@
    (:file "edge-column")
    (:file "typeout")
    (:file "typed-field")
+   (:file "picker")
    (:file "history")
    (:file "interactor")
    (:file "prompt")

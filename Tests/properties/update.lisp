@@ -672,6 +672,7 @@ for its number and the node."
     ;; It is only there while something is asked for.
     clim3-application::interactor-field clim3:field clim3-application::dialog-field
     clim3-application::dialog-frame clim3-application::dialog-window
+    clim3-application::picker-zone clim3-application::picker-button
     clim3-gadgets::overlay clim3-application::typein
     clim3-application::typein-pane clim3-application::typeout
     clim3-application::possibility clim3-application::line-button

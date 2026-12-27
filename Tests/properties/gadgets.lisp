@@ -6,7 +6,8 @@
 (defparameter *gadget-key-codes*
   (append (loop for (name scancode)
                   in '((:home #x4a) (:page-up #x4b) (:end #x4d) (:page-down #x4e)
-                       (:right #x4f) (:left #x50) (:down #x51) (:up #x52))
+                       (:right #x4f) (:left #x50) (:down #x51) (:up #x52)
+                       (:f4 #x3d))
                 collect (cons name (logior (ash 1 30) scancode)))
           '((:space . 32) (:tab . 9) (:escape . 27))))
 

@@ -636,6 +636,7 @@
 	 (had-focus-p (eq field (focused-zone-of field)))
 	 (pane (pane session)))
     (hide-possibilities session)
+    (hide-picker field)
     (unless (null pane)
       (setf (last-window session) (clim3-ext:root-zone pane)))
     (leave-pane session)

@@ -5245,3 +5245,26 @@
 
 (define-regression typed-input.a-key-paints-only-the-line.longer-argument
   typed-input.a-key-paints-only-the-line 4 ((#\2) (#\1) (:left) (:right)))
+
+(define-regression pickers.the-picker-is-for-the-caret.key-twice
+  pickers.the-picker-is-for-the-caret :accept nil ((:toggle) (:toggle)))
+
+(define-regression pickers.the-picker-is-for-the-caret.follows
+  pickers.the-picker-is-for-the-caret :accept t
+  ((:toggle) (:click 3) (:type "to ") (:toggle) (:click 7) (:key (:home))))
+
+(define-regression pickers.the-picker-is-for-the-caret.slider
+  pickers.the-picker-is-for-the-caret :modal nil ((:toggle) (:grab) (:slide 4)))
+
+(define-regression pickers.the-picker-is-for-the-caret.button
+  pickers.the-picker-is-for-the-caret :edge nil ((:press) (:target 3) (:press)))
+
+(define-regression pickers.the-picker-leaves-with-the-focus.back
+  pickers.the-picker-leaves-with-the-focus :edge t t)
+
+(define-regression pickers.the-picker-leaves-with-the-focus.asked-for
+  pickers.the-picker-leaves-with-the-focus :modal nil t)
+
+(define-regression pickers.always-shown.dialog pickers.always-shown t 5)
+
+(define-regression pickers.always-shown.prompt pickers.always-shown nil 5)

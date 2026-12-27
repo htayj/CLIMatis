@@ -185,6 +185,7 @@
 (clim3:define-gesture :yank-from-history (:key #\y :control :meta))
 (clim3:define-gesture :show-history (:key #\Escape :meta))
 (clim3:define-gesture :command-dialog (:key #\Return :meta))
+(clim3:define-gesture :picker (:key :f4))
 (clim3:define-gesture :clear-input (:key #\u :control))
 (clim3:define-gesture :newline (:key #\Return))
 (clim3:define-gesture :cut (:key #\x :control))

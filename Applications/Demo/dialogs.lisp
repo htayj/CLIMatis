@@ -14,7 +14,7 @@
      (%own-place :initform (clim3:dialog-place) :reader own-place))
   :title "Dialogs"
   :group :input
-  :documentation "Several values at once, and a gadget of the application for one of them."
+  :documentation "Several values at once, with gadgets of the application for two of them."
   :commands (add-note)
   :keystrokes (((#\n) add-note)))
 
@@ -22,6 +22,8 @@
   ((%text :initarg :text :reader text)
    (%size :initarg :size :reader size)
    (%color :initarg :color :reader color)
+   ;; The color of the text.
+   (%ink :initarg :ink :reader ink)
    ;; The day of the month, or NIL.
    (%day :initarg :day :reader day)))
 
@@ -132,6 +134,80 @@
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
+;;; A type with a picker.
+;;;
+;;; This color is typed, such as #204080, and the sliders are only there when
+;;; the user asks for them.  They are in a zone beside the field, and they
+;;; answer by calling SUPPLY.
+
+(clim3:define-presentation-type written-color () ())
+
+(defmethod clim3:ptypep (object (type written-color))
+  (typep object 'clim3:color))
+
+(defmethod clim3:describe-type ((type written-color) stream)
+  (write-string "a color such as #204080" stream))
+
+(defun components (color)
+  (loop for component in (list (clim3:red color) (clim3:green color)
+			       (clim3:blue color))
+	collect (round (* component 255))))
+
+(defun color-of-components (components)
+  (apply #'clim3:make-color
+	 (loop for component in components
+	       collect (/ component 255.0))))
+
+(defmethod clim3:unparse ((type written-color) object stream view)
+  (declare (ignore view))
+  (format stream "#~(~{~2,'0x~}~)" (components object)))
+
+(defun find-color (text)
+  (if (and (= (length text) 7)
+	   (char= (char text 0) #\#)
+	   (every (lambda (char) (digit-char-p char 16)) (subseq text 1)))
+      (color-of-components
+       (loop for start from 1 below 7 by 2
+	     collect (parse-integer text :start start :end (+ start 2)
+					 :radix 16)))
+      nil))
+
+(defmethod clim3:parse ((type written-color) buffer view)
+  (declare (ignore view))
+  (let ((text (clim3:read-text-token buffer)))
+    (or (find-color text)
+	(clim3:signal-parse-error buffer :extendable-p (< (length text) 7)))))
+
+(defun component-slider (color index)
+  (clim3-gadgets:slider
+   :max 255 :step 1 :value (elt (components color) index)
+   :on-change (lambda (slider value)
+		(declare (ignore slider))
+		(let ((components (components color)))
+		  (setf (elt components index) value)
+		  (clim3:supply (color-of-components components)
+				'written-color)))))
+
+(defmethod clim3:make-picker ((type written-color) color view)
+  (declare (ignore view))
+  (let ((color (or color *ink*)))
+    (clim3:border
+     6
+     (clim3:hbox*
+      (clim3:hbrick
+       220
+       (clim3:vbox
+	(loop for name in '("Red" "Green" "Blue")
+	      for index from 0
+	      collect (clim3:border
+		       2 (clim3:hbox*
+			  (clim3:hbrick 52 (clim3:left (label name)))
+			  (component-slider color index))))))
+      (clim3:hbrick 8)
+      (clim3:hbrick 40 (clim3:opaque color))))))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
 ;;; The dialog.
 
 (defparameter *default-color* (clim3:make-color 0.9 0.8 0.4))
@@ -166,12 +242,15 @@
 	      (if (clim3:field-value :urgent)
 		  (list (clim3:field :day '(integer :low 1 :high 31)
 				     :prompt "Day of the month"))
-		  '())))
+		  '())
+	      (clim3:field :ink 'written-color
+			   :prompt "Text color" :default *ink*)))
     (when done-p
-      (destructuring-bind (&key text size color urgent day) values
+      (destructuring-bind (&key text size color urgent day ink) values
 	(declare (ignore urgent))
 	(let ((demo (current-demo)))
-	  (push (make-instance 'note :text text :size size :color color :day day)
+	  (push (make-instance 'note :text text :size size :color color :day day
+				    :ink ink)
 		(notes demo))
 	  (fill-board demo))))))
 
@@ -186,7 +265,8 @@
 	    (ecase (size note) (:small 6) (:large 18))
 	    (label (if (null (day note))
 		       (text note)
-		       (format nil "~a (day ~d)" (text note) (day note)))))
+		       (format nil "~a (day ~d)" (text note) (day note)))
+		   *label-style* (ink note)))
 	   (color note)))))
 
 (defun fill-board (demo)
@@ -200,17 +280,16 @@
 (defmethod make-zone ((demo dialogs))
   (setf (notes demo)
 	(list (make-instance 'note :text "Water the plants" :size :small
-				   :color *default-color* :day nil)))
+				   :color *default-color* :day nil :ink *ink*)))
   (fill-board demo)
   (clim3:border
    16
    (clim3:vbox*
     (toolbar (command-button "New note" 'add-note)
-	     (clim3-gadgets:radio-box
+	     (clim3-gadgets:option-pane
 	      (mapcar #'first *places*)
 	      :value (place demo)
 	      :label (lambda (place) (second (assoc place *places*)))
-	      :orientation :horizontal
 	      :on-change (lambda (gadget place)
 			   (declare (ignore gadget))
 			   (setf (place demo) place))))

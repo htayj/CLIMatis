@@ -261,6 +261,7 @@
    #:accepting-values #:accept-values #:field #:fields #:field-value
    #:finish-dialog #:cancel-dialog #:dialog-place
    #:field-style #:unsuitable-style
+   #:make-picker #:*show-pickers*
    #:no-dialog #:duplicate-field #:dialog-effect-in-body
    #:dialog-does-not-settle
    #:with-typeout

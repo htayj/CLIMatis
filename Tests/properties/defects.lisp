@@ -5356,3 +5356,25 @@
   (lambda (status1 status2)
     (declare (ignore status1 status2))
     nil))
+
+(define-planted-defect pickers.the-picker-does-not-follow
+    (:suite :clim3.properties.pickers :function clim3-application::same-places-p)
+  (constantly t))
+
+(define-planted-defect pickers.a-picker-takes-the-focus
+    (:suite :clim3.properties.pickers :function clim3-application::inside-picker-p)
+  (constantly nil))
+
+(define-planted-defect pickers.a-picker-stays-for-ever
+    (:suite :clim3.properties.pickers :function clim3-application::hide-picker)
+  (lambda (field)
+    (setf (clim3-application::picker field) nil)))
+
+(define-planted-defect pickers.a-dismissed-picker-comes-back
+    (:suite :clim3.properties.pickers :function clim3-application::dismiss-picker)
+  (lambda (field)
+    (clim3-application::hide-picker field)))
+
+(define-planted-defect pickers.no-button-for-a-picker
+    (:suite :clim3.properties.pickers :function clim3-application::has-picker-p)
+  (constantly nil))
