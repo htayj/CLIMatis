@@ -40,24 +40,32 @@
 		  (or (cdr (assoc button *button-names*))
 		      (string-capitalize button)))))))
 
-;;; Return the text for ENTRIES, which is what POINTER-DOCUMENTATION
-;;; returns, or NIL if there is nothing to say.
-(defun documentation-text (entries)
+;;; Return a list of strings for ENTRIES, which is what POINTER-DOCUMENTATION
+;;; returns.
+(defun entry-texts (entries)
   (if (listp entries)
-      (if (null entries)
-	  nil
-	  (format nil "~{~a~^.   ~}"
-		  (loop for (gesture string) in entries
-			collect (format nil "~a: ~a"
-					(or (gesture-text gesture) "Any button")
-					string))))
-      entries))
+      (loop for (gesture string) in entries
+	    collect (format nil "~a: ~a"
+			    (or (gesture-text gesture) "Any button")
+			    string))
+      (list entries)))
+
+;;; Return the text for ENTRIES and for PROMPT, which comes first because the
+;;; user has to know what is asked for before looking at anything else.
+;;; Return NIL if there is nothing to say.
+(defun documentation-text (entries prompt)
+  (let ((texts (entry-texts entries)))
+    (unless (or (null prompt) (equal entries prompt))
+      (push prompt texts))
+    (if (null texts)
+	nil
+	(format nil "~{~a~^.   ~}" texts))))
 
 ;;; The space beside the text is as wide as in a menu bar.
 (defparameter *pane-margin* 9)
 
-(defun show-documentation (pane entries)
-  (let ((text (or (documentation-text entries) (default-text pane))))
+(defun show-documentation (pane entries prompt)
+  (let ((text (or (documentation-text entries prompt) (default-text pane))))
     (unless (equal text (shown-text pane))
       (setf (shown-text pane) text)
       (setf (clim3:child pane)
@@ -68,9 +76,10 @@
 
 (defun show-current-documentation (pane)
   (let ((clim3:*port* (listing-port pane)))
-    (show-documentation pane (if (null clim3:*port*)
-				 '()
-				 (clim3:pointer-documentation)))))
+    (if (null clim3:*port*)
+	(show-documentation pane '() nil)
+	(show-documentation pane (clim3:pointer-documentation)
+			    (clim3:current-prompt)))))
 
 (defmethod initialize-instance :after
     ((pane clim3:pointer-documentation-pane) &key)
@@ -131,7 +140,7 @@
 (defmethod clim3:note-pointer-documentation :after (application view entries)
   (declare (ignore application view))
   (loop for pane in (listed-panes clim3:*port*)
-	do (show-documentation pane entries)))
+	do (show-documentation pane entries (clim3:current-prompt))))
 
 ;;; An update leaves the text alone, because it follows the pointer.
 (defmethod clim3-ext:own-children-p ((zone clim3:pointer-documentation-pane))

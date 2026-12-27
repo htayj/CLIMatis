@@ -811,6 +811,12 @@
 (define-regression pointer-documentation.changes-are-noted-once.request
   pointer-documentation.changes-are-noted-once (:empty) () ((:context integer)))
 
+;;; The pointer stays on a presentation that a gesture is for.
+(define-regression pointer-documentation.changes-are-noted-once.request-under-gestures
+  pointer-documentation.changes-are-noted-once
+  (:gem 5 (:empty)) ((t t :select 0 t :action))
+  ((:move 5 5) (:context string)))
+
 (define-regression presentation-types.admission-matches-reference.keyword
   presentation-types.admission-matches-reference (keyword symbol real))
 

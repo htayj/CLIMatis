@@ -194,7 +194,7 @@
    #:applicable-translators #:call-translator
    #:menu-translator #:define-presentation-menu
    #:drag-translator #:define-drag-translator
-   #:pointer-documentation #:note-pointer-documentation
+   #:pointer-documentation #:note-pointer-documentation #:current-prompt
    #:sensitive-p
    #:define-command
    #:command-name

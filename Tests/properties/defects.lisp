@@ -823,6 +823,13 @@
     (setf (clim3-presentation::key state) '())
     (call-original state)))
 
+(define-planted-defect pointer-documentation.the-prompt-is-hidden-by-gestures
+    (:suite :clim3.properties.pointer-documentation
+     :function clim3-presentation::update-documentation)
+  (lambda (state)
+    (setf (clim3-presentation::shown-prompt state) (clim3:current-prompt))
+    (call-original state)))
+
 (define-planted-defect pointer-documentation.requests-do-not-matter
     (:suite :clim3.properties.pointer-documentation
      :function clim3-presentation::update-documentation)
