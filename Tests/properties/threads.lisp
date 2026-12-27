@@ -12,7 +12,8 @@
     clim3-color::*colors*))
 
 (defun results-of-threads (functions)
-  "Call FUNCTIONS at the same time, with the tables of this thread. An error is a result."
+  "Call FUNCTIONS at the same time, with the tables of this thread. An error is a result,
+and so is a full heap."
   (let* ((start (sb-thread:make-semaphore))
          (values (mapcar #'symbol-value *shared-variables*))
          (threads (loop for function in functions
@@ -22,7 +23,7 @@
                                      (progv *shared-variables* values
                                        (sb-thread:wait-on-semaphore start)
                                        (handler-case (funcall function)
-                                         (error (condition) condition))))
+                                         (serious-condition (condition) condition))))
                                    :name "sharing")))))
     (sb-thread:signal-semaphore start (length threads))
     (mapcar #'bt:join-thread threads)))

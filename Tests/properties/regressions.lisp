@@ -2286,6 +2286,10 @@
   text-objects.a-drag-starts-where-the-press-was nil "ab" 40 10 1
   ((:command :beginning-of-line nil) (:type 0) (:move 5 10)))
 
+(define-regression text-objects.a-drag-starts-where-the-press-was.yanked
+  text-objects.a-drag-starts-where-the-press-was nil "a" 4 4 2
+  ((:command :backward-kill-word nil) (:command :yank nil)))
+
 (define-regression fields.nothing-is-typed-behind-a-layer.another-window
   fields.nothing-is-typed-behind-a-layer (:field :field) ((nil nil)) "ab")
 
@@ -2488,10 +2492,16 @@
   fallback.measured-like-painted 0 "́")
 
 (define-regression fallback.late-glyphs-are-shown.after-three-seconds
-  fallback.late-glyphs-are-shown :text "a漢字b" 1 (1 3))
+  fallback.late-glyphs-are-shown :text "a漢字b" 1 (1 3) :nothing)
 
 (define-regression fallback.late-glyphs-are-shown.editor
-  fallback.late-glyphs-are-shown :editor "a漢字b" 3/2 (1/10 3/10))
+  fallback.late-glyphs-are-shown :editor "a漢字b" 3/2 (1/10 3/10) :nothing)
+
+(define-regression fallback.late-glyphs-are-shown.before-the-event-loop
+  fallback.late-glyphs-are-shown :text "e漢́" 2 (1/10 3/10) :wait)
+
+(define-regression fallback.late-glyphs-are-shown.already-in-the-first-look
+  fallback.late-glyphs-are-shown :text "e漢́" 2 (1/10 3/10) :update)
 
 (define-regression fallback.fonts-of-styles-are-waited-for.three-seconds
   fallback.fonts-of-styles-are-waited-for (1 3) nil)
@@ -3620,6 +3630,9 @@
 (define-regression application.runs-and-exits-like-model.question
   application.runs-and-exits-like-model ((:ask 0) (:supply 0) (:ask 0) (:escape 0)) nil nil)
 
+(define-regression application.runs-and-exits-like-model.key-of-a-command-while-asking
+  application.runs-and-exits-like-model ((:ask 0) (:fail 0)) nil nil)
+
 (define-regression damage.equals-a-complete-repaint.pane-without-a-field
   damage.equals-a-complete-repaint
   (:hbox 0 nil (:sponge 0 nil (:hbox 0 nil (:interactor-pane 0 nil))))
@@ -3873,6 +3886,10 @@
 
 (define-regression measuring.methods-of-other-ports-are-called.text
   measuring.methods-of-other-ports-are-called "ab" 0 nil 1)
+
+;;; The lines go to and fro, so there is an outline without any area.
+(define-regression measuring.truetype-edges-equal-the-points.no-area
+  measuring.truetype-edges-equal-the-points (((0 0 nil) (1 -16 nil))) 5)
 
 (define-regression measuring.truetype-edges-equal-the-points.curve
   measuring.truetype-edges-equal-the-points
@@ -4986,6 +5003,12 @@
 
 (define-regression keyboard.a-plain-key-shows-hints-only-if-it-is-free.free
   keyboard.a-plain-key-shows-hints-only-if-it-is-free nil nil t)
+
+(define-regression keyboard.a-plain-key-shows-hints-only-if-it-is-free.key-of-a-command
+  keyboard.a-plain-key-shows-hints-only-if-it-is-free :key nil t)
+
+(define-regression keyboard.a-plain-key-shows-hints-only-if-it-is-free.first-key-of-a-command
+  keyboard.a-plain-key-shows-hints-only-if-it-is-free :prefix nil t)
 
 (define-regression keyboard.a-scroller-takes-the-focus-if-nothing-inside-does.wheel
   keyboard.a-scroller-takes-the-focus-if-nothing-inside-does nil nil

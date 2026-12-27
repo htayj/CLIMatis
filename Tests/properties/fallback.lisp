@@ -343,11 +343,13 @@ function that returns the numbers of the processes."
     ((kind (gen-member :text :line :paragraph :field :editor))
      (string (gen-member "漢" "a漢字b" "かな カ。" "e漢́"))
      (scale (gen-member 1 3/2 2))
-     (seconds (gen-member '(1/10 3/10) '(1/5 1/2))))
+     (seconds (gen-member '(1/10 3/10) '(1/5 1/2)))
+     (meanwhile (gen-member :nothing :wait :update)))
     (:suite :clim3.properties.fallback :cost :window)
-  "SECONDS are how long the display waits, and when the answer is there. The event
-loop shows the glyphs without any input. The window is then what it would have been
-if the answer had been there."
+  "SECONDS are how long the display waits, and when the answer is there. MEANWHILE is
+what happens before the event loop runs: the answer can arrive, and then the window can
+be updated for another reason. The event loop shows the glyphs without any input. The
+window is then what it would have been if the answer had been there."
   (destructuring-bind (short-wait answer) seconds
     (call-with-late-font
      (lambda (processes)
@@ -355,12 +357,22 @@ if the answer had been there."
              (clim3:*button-handler* clim3:*null-button-handler*)
              (start (get-internal-real-time)))
          (multiple-value-bind (port entry) (late-text-window kind string scale)
-           (let ((first-look (copy-pixels entry)))
-             (holds (< (seconds-since start) (+ short-wait 1)))
-             (loop while (equalp first-look (shown-pixels entry))
-                   ;; It must not be the time limit that ends the waiting.
-                   do (holds (< (seconds-since start) (+ answer 3)) "Nothing happened.")
-                      (clim3:process-events port :timeout (+ answer 4))))
+           (holds (< (seconds-since start) (+ short-wait 1)))
+           (unless (eq meanwhile :nothing)
+             (sleep (+ answer 1/10))
+             (when (eq meanwhile :update)
+               (clim3-framebuffer:update-entry entry)))
+           (let ((first-look (copy-pixels entry)) (looked (seconds-since start)))
+             (classify (list meanwhile (if (< looked answer) :before :after)))
+             (if (< looked answer)
+                 (loop while (equalp first-look (shown-pixels entry))
+                       ;; It must not be the time limit that ends the waiting.
+                       do (holds (< (seconds-since start) (+ answer 3)) "Nothing happened.")
+                          (clim3:process-events port :timeout (+ answer 4)))
+                 ;; The first look can have the glyphs already.
+                 (progn
+                   (clim3:process-events port :timeout 4)
+                   (holds (< (seconds-since start) (+ looked 3)) "Nothing happened."))))
            (grant-requested-size entry)
            (holds (equalp (shown-pixels entry)
                           (shown-pixels (nth-value 1 (late-text-window kind string scale)))))

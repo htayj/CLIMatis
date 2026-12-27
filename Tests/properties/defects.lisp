@@ -4131,6 +4131,12 @@
                           (mapcar (lambda (segment) (last segment 2)) (cddr contour)))
                    factor)))
 
+(define-planted-defect measuring.lines-are-far-from-the-curve
+    (:suite :clim3.properties.measuring :function clim3-truetype::add-contour)
+  (lambda (outline contour factor)
+    (let ((clim3-truetype::*largest-distance* 0.03d0))
+      (call-original outline contour factor))))
+
 (define-planted-defect measuring.contours-stay-open
     (:suite :clim3.properties.measuring :function clim3-truetype::add-contour)
   (lambda (outline contour factor)
@@ -5158,6 +5164,11 @@
   (lambda (function zone hpos vpos)
     (dolist (child (reverse (clim3:children zone)))
       (funcall function child hpos vpos))))
+
+(define-planted-defect keyboard.a-key-of-a-command-is-free-for-an-argument
+    (:suite :clim3.properties.keyboard :function clim3-command::meaning-of-keystrokes)
+  (lambda (sequence)
+    (if (clim3-command::acquiring-action-p) (call-original sequence) nil)))
 
 (define-planted-defect keyboard.two-hints-do-the-same
     (:suite :clim3.properties.keyboard :function clim3-ext:same-effect-p)
