@@ -24,6 +24,16 @@
 ;;; this variable to NIL around code that is not part of any of them.
 (defvar clim3-ext:*input-context* '())
 
+;;; A zone can offer choices for a particular field instead of answering
+;;; any of the requests of the application.
+(defgeneric requests-for-zone (zone))
+
+(defmethod requests-for-zone (zone)
+  (declare (ignore zone))
+  clim3-ext:*input-context*)
+
+(defvar *supply-source* nil)
+
 ;;; An association list with the value that *INPUT-CONTEXT* has for each
 ;;; application around the current one in the same thread.
 (defvar *other-requests* '())
@@ -61,7 +71,8 @@
       (multiple-value-bind (object label gesture)
 	  (catch tag
 	    (return
-	      (let ((clim3-ext:*input-context* (cons context outer)))
+	      (let ((*supply-source* nil)
+		    (clim3-ext:*input-context* (cons context outer)))
 		(note-input-context context)
 		(funcall thunk))))
 	(values object (or label (clim3:ptype-of object)) gesture)))))
@@ -128,7 +139,7 @@
 			(if (null label)
 			    (clim3:ptypep object type)
 			    (clim3-ext:type-matches-p type object label))))
-		    clim3-ext:*input-context*)))
+		    (requests-for-zone *supply-source*))))
     (if (null context)
 	nil
 	(supply-to context object label gesture))))

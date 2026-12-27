@@ -152,6 +152,8 @@
 ;;; the start and the end of the text that they can take the place of.  An
 ;;; empty field asks for the whole.
 (defun entries-at-caret (field)
+  (when (null (history field))
+    (return-from entries-at-caret nil))
   (multiple-value-bind (elements indices caret) (contents field)
     (let ((parts (if (clim3-presentation::blank-p elements)
 		     '()

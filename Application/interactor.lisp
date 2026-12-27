@@ -76,6 +76,8 @@
   (declare (ignore new))
   (show-prompt old)
   (show-transcript old)
+  (unless (null (transcript old))
+    (clim3-text::change-transcript-limit (transcript old) (transcript-limit old)))
   (let ((field (clim3:child (field-wrap old))))
     (unless (null field)
       (fit-field field old))))
@@ -447,9 +449,13 @@
 ;;; argument is wrong.  If it does not have an action for it, the line stays.
 (defun ask-in-dialog (session field)
   (when (asked-for-p session)
-    (multiple-value-bind (command-name arguments)
+    (multiple-value-bind (command-name arguments reading)
 	(clim3-command::split-abbreviated-command-line (contents field))
-      (if (null command-name)
+      ;; Without a field for it, wrong text must stay in the line.
+      (if (or (null command-name)
+	      (and (clim3-presentation::failure reading)
+		   (null (clim3-ext:command-parameters command-name))
+		   (not (clim3-command::rest-parameter-p command-name))))
 	  (show-contents field t)
 	  (let ((action (clim3-ext:complete-command-in-dialog
 			 clim3:*application* command-name arguments)))

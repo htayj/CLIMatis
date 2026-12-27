@@ -154,7 +154,7 @@
   (if (or (null presentation) (null gestures))
       '()
       (clim3:applicable-translators
-       presentation clim3-ext:*input-context*)))
+       presentation (requests-for-zone presentation))))
 
 ;;; Pressing a button can be the start of a click and that of a drag.  Return
 ;;; the best translator of the other kind for the same press, or NIL.

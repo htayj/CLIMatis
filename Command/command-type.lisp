@@ -387,7 +387,7 @@
     (multiple-value-bind (text start end)
 	(if (null name) (clim3-presentation::unique-completion reading) nil)
       (if (null text)
-	  (values name arguments)
+	  (values name arguments reading)
 	  (split-command-line
 	   (concatenate 'vector (subseq elements 0 start) text
 			(subseq elements end)))))))

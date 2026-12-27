@@ -48,7 +48,7 @@
 ;;; is there once, for the innermost one.  A translator to a command of the
 ;;; command table that is not enabled is there, too, but ENABLED-P is false.
 (defun clim3-ext:presentation-menu-entries
-    (presentation &optional (contexts clim3-ext:*input-context*))
+    (presentation &optional (contexts (requests-for-zone presentation)))
   (let ((enabled (entries-for-menu presentation contexts)))
     (loop for entry
 	    in (let ((clim3-ext:*disabled-commands-count-p* t))
