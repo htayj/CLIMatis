@@ -46,10 +46,15 @@
 	0
 	(max 0 (- (scrollee-position scrollee orientation))))))
 
-;;; Return the size that the layout gives SCROLLEE.  It is up to date
-;;; even if SCROLLEE has changed since the last layout.  The scrollee is
-;;; as wide as the view unless the view moves horizontally, and its
-;;; height can depend on that.
+;;; The width at which to measure the height of the scrollee when the view
+;;; is WIDTH pixels wide.  Some views fill even when they can scroll.
+(defgeneric scrollee-width (zone width natural-width))
+
+(defmethod scrollee-width (zone width natural-width)
+  (if (clim3-ext:scrollable-p zone :horizontal) natural-width width))
+
+;;; Return the size needed by SCROLLEE.  It is up to date even if SCROLLEE
+;;; has changed since the last layout.
 (defun scrollee-size (zone scrollee orientation)
   (clim3-ext:ensure-hsprawl-valid scrollee)
   (let ((natural-width (clim3-sprawl:size (clim3:hsprawl scrollee))))
@@ -57,9 +62,8 @@
       (:horizontal
        natural-width)
       (:vertical
-       (height-for-width scrollee (if (clim3-ext:scrollable-p zone :horizontal)
-				      natural-width
-				      (clim3:width zone)))))))
+       (height-for-width scrollee
+			 (scrollee-width zone (clim3:width zone) natural-width))))))
 
 ;;; Return the largest possible scroll position.
 (defun clim3-ext:scroll-limit (zone orientation)

@@ -1141,6 +1141,12 @@
     (declare (ignore size available-size))
     position))
 
+(define-planted-defect scrolling.a-vertical-bar-cannot-bring-a-horizontal-one
+    (:suite :clim3.properties.scrolling :function clim3-gadgets::automatic-view-size)
+  (lambda (zone width height)
+    (values (call-original zone width height)
+            (max 0 (- height (clim3-gadgets::needed-bar-height zone width))))))
+
 (define-planted-defect scrolling.bars-use-the-previous-layout
     (:suite :clim3.properties.scrolling :function clim3-ext:ensure-layout-valid)
   (constantly nil))
