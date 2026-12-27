@@ -11,7 +11,15 @@
 
 (defclass typein (clim3-gadgets:transient-zone) ())
 
-(defclass typein-pane (clim3:interactor-pane) ())
+(defclass typein-pane (clim3:interactor-pane)
+  ((%application :initform (current-application) :initarg :application
+		 :reader application)))
+
+(defmethod clim3-ext:slot-roles append ((zone typein-pane))
+  '((%application :derived)))
+
+(defmethod taken-p ((pane typein-pane) application)
+  (not (eq (application pane) application)))
 
 (defparameter *typein-margin* 4)
 
@@ -27,7 +35,8 @@
   (let ((window (current-window (application session) (layer session))))
     (if (null window)
 	nil
-	(let ((pane (make-instance 'typein-pane)))
+	(let ((pane (make-instance 'typein-pane
+		      :application (application session))))
 	  (setf (typein session) (show-typein window pane (layer session)))
 	  pane))))
 
@@ -45,11 +54,7 @@
 
 ;;; Return true if the user sees the prompt of APPLICATION in WINDOW anyway.
 (defun prompt-shown-p (window application)
-  (loop for pane in (listed-panes clim3:*port*)
-	  thereis (and (eq (clim3-ext:root-zone pane) window)
-		       (or (typep pane 'clim3:pointer-documentation-pane)
-			   (and (typep pane 'clim3:prompt-pane)
-				(eq (application-of pane) application))))))
+  (not (null (pane-for-prompt window application))))
 
 (defun prompt-zone (context)
   (clim3:vbrick *prompt-height*
@@ -61,16 +66,19 @@
    ;; The window where the user sees the prompt, or NIL.
    (%prompt-window :initform nil :accessor prompt-window)))
 
-;;; A pane that shows the prompt can go away while its window stays.
+;;; There is a line if and only if no pane shows the prompt.  A pane can come
+;;; and go while its window stays.
 (defun prompt-placed-p (question)
   (let ((window (prompt-window question)))
     (and (connected-window-p window)
-	 (or (not (null (typein question)))
+	 (eq (null (typein question))
 	     (prompt-shown-p window (application question))))))
 
 (defmethod place-if-lost ((question pointing-question))
   (unless (prompt-placed-p question)
     (hide-typein question)
+    (when (connected-window-p (prompt-window question))
+      (give-focus-back question))
     (setf (focused-before question) nil)
     (let* ((layer (layer question))
 	   (window (current-window (application question) layer)))

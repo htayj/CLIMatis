@@ -21,6 +21,7 @@
    (:file "help")
    (:file "possibilities")
    (:file "typein")
+   (:file "prompt-place")
    (:file "field-style")
    (:file "dialog")
    (:file "layouts")

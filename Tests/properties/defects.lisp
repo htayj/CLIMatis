@@ -3529,6 +3529,34 @@
                  (eq (clim3-ext:root-zone pane) window)))
           (clim3-application::listed-panes clim3:*port*))))
 
+(define-planted-defect typein.every-pane-shows-the-prompt
+    (:suite :clim3.properties.typein :function clim3-application::place-for-prompt-p)
+  (lambda (pane application)
+    (let ((context (clim3-ext:current-request)))
+      (and context
+           (not (clim3-application::prompt-with-question-p
+                 (clim3-ext:root-zone pane) context))
+           (clim3-application::prompt-rank pane application)
+           t))))
+
+(define-planted-defect typein.panes-do-not-know-of-the-field
+    (:suite :clim3.properties.typein
+     :function clim3-application::prompt-with-question-p)
+  (constantly nil))
+
+(define-planted-defect dialogs.panes-repeat-the-label
+    (:suite :clim3.properties.dialogs
+     :method (clim3-application::labeled-zone (clim3-application::dialog-request)))
+  (constantly nil))
+
+(define-planted-defect typein.panes-repeat-the-prompt-of-a-part
+    (:suite :clim3.properties.typein :function clim3-application::only-gestures)
+  #'identity)
+
+(define-planted-defect typein.nobody-sees-that-a-place-is-gone
+    (:suite :clim3.properties.typein :function clim3-application::misplaced-p)
+  (constantly nil))
+
 (define-planted-defect typein.a-prompt-goes-away-with-its-pane
     (:suite :clim3.properties.typein :function clim3-application::prompt-placed-p)
   (lambda (question)
@@ -4897,6 +4925,11 @@
     (declare (ignore application))
     clim3-ext:*input-context*))
 
+(define-planted-defect frames.a-question-goes-to-another-application
+    (:suite :clim3.properties.frames
+     :method (clim3-application::taken-p (clim3-application::typein-pane t)))
+  (constantly nil))
+
 (define-planted-defect frames.prompts-of-parts-are-shown
     (:suite :clim3.properties.frames :function clim3-application::prompt-text)
   (lambda (requests command-loop-p)
@@ -4905,11 +4938,12 @@
         (call-original requests command-loop-p))))
 
 (define-planted-defect frames.prompts-wait-for-another-documentation
-    (:suite :clim3.properties.frames
-     :function clim3-presentation::same-requests-p)
-  (lambda (key old-key)
-    (declare (ignore key old-key))
-    t))
+    (:suite :clim3.properties.frames :function clim3-application::follow-panes)
+  (let ((last-entries :none))
+    (lambda (entries)
+      (unless (eq entries last-entries)
+        (setf last-entries entries)
+        (call-original entries)))))
 
 (define-planted-defect typed-input.a-possibility-that-was-given-up-leaves-parts
     (:suite :clim3.properties.typed-input :function clim3-presentation::forget-parsed-after)

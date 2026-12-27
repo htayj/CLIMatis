@@ -182,6 +182,11 @@ or a keyword that says how it was left."
       (dolist (layer (clim3-ext:layers window))
         (when (typep layer 'clim3-gadgets::overlay)
           (holds (not (null (clim3:children layer)))))))
+    ;; What was asked before a modal zone was opened is not asked in it.
+    (let ((layer (first (clim3-ext:layers clim3:*port*))))
+      (when (and layer (eq (first *open-things*) :modal))
+        (dolist (typein (mapcan #'shown-typeins (open-windows)))
+          (holds (not (eq (clim3-application::layer-around typein) layer))))))
     ;; The user can type into the innermost field.
     (when (and *open-things* (integerp (first *open-things*))
                (typable-index-p (first *open-things*)))
@@ -873,6 +878,167 @@ or a keyword that says how it was left."
        (lambda ()
          (catch 'end-of-script
            (clim3:run-application application :port port)))))))
+
+;;; Whatever is asked, and whichever panes come and go, the user sees the prompt of the
+;;; innermost question once.
+(defclass prompt-place-application (switching-application)
+  ((layouts :initarg :layouts :reader place-layouts)
+   ;; What has been taken away: an association list from zones to their children.
+   (detached-slots :initform '() :accessor detached-slots)))
+
+(defmethod clim3-ext:pane-names append ((application prompt-place-application))
+  '(other-prompt other-documentation))
+
+(defmethod clim3-ext:make-pane ((application prompt-place-application) pane-name)
+  (case pane-name
+    (other-prompt (clim3:prompt-pane :command-loop-p t))
+    (other-documentation (clim3:pointer-documentation-pane))
+    (t (call-next-method))))
+
+(defmethod clim3-ext:layout-names append ((application prompt-place-application))
+  (loop for index below (length (place-layouts application)) collect index))
+
+(defmethod clim3-ext:make-layout
+    ((application prompt-place-application) (layout-name integer))
+  (clim3:vbox (cons (clim3-ext:pane-slot 'content)
+                    (loop for pane-name in (elt (place-layouts application) layout-name)
+                          collect (clim3:wrap (clim3-ext:pane-slot pane-name))))))
+
+(define-generator gen-place-layouts () #'consp
+  (list (list (gen-member 'documentation 'prompt 'interactor 'other-prompt
+                          'other-documentation)
+              :max-length 4)
+        :min-length 1 :max-length 4))
+
+(define-generator gen-place-operation () #'consp
+  (frequency (4 (tuple :ask (gen-integer-in 0 2)))
+             (2 (tuple :wait))
+             (3 (tuple :answer))
+             (1 (tuple :abort))
+             (4 (tuple :layout (gen-natural)))
+             (3 (tuple :detach (gen-natural)))
+             (2 (tuple :attach))
+             (3 (tuple :point (gen-boolean)))))
+
+(defun occurrences (string text)
+  (loop for start = (search string text) then (search string text :start2 (1+ start))
+        while start count t))
+
+(defvar *open-questions*)
+
+(defun ask-as-number (kind number)
+  "A question of that KIND, which is an index of an edge type, or NIL for one that only
+panes show."
+  (let ((*open-questions* (cons kind *open-questions*))
+        (prompt (format nil "Question ~D." number)))
+    (if kind
+        (clim3:accept (edge-type kind) :prompt prompt)
+        (clim3:with-input-context ('string :prompt prompt)
+          (clim3:event-loop clim3:*port*)))))
+
+(defun slot-of-place (application index)
+  "The zone around the slot of one of the panes that the layout shows, or NIL."
+  (let ((slots (rest (clim3:children
+                      (clim3:child (clim3-application::holder application))))))
+    (and slots (nth (mod index (length slots)) slots))))
+
+(defun check-prompt-place (application)
+  ;; A question that has lost its place gets another one after the display is updated.
+  (dotimes (count 3) (settle))
+  (let* ((window (clim3-application::main-window application))
+         (text (shown-text window))
+         (count (length *open-questions*)))
+    (cond ((zerop count)
+           (holds (zerop (occurrences "Question" text)))
+           (holds (null (shown-typeins window))))
+          (t
+           (let ((panes (append (zones-in 'clim3:prompt-pane window)
+                                (zones-in 'clim3:pointer-documentation-pane window))))
+             (classify (list (first *open-questions*) (min 2 (length panes))))
+             (holds (= (occurrences (format nil "Question ~D." count) text)
+                       (if (or (first *open-questions*) panes) 1 0))))))))
+
+(defun perform-place-operation (application kind &optional argument)
+  (ecase kind
+    (:ask (when (< (length *open-questions*) 4)
+            (ask-as-number argument (1+ (length *open-questions*)))))
+    (:wait (when (< (length *open-questions*) 4)
+             (ask-as-number nil (1+ (length *open-questions*)))))
+    (:answer (when *open-questions*
+               (let ((kind (first *open-questions*)))
+                 (clim3:supply (if kind (edge-answer kind) "text")))))
+    (:abort (clim3:abort))
+    (:layout (setf (clim3:current-layout application)
+                   (mod argument (length (place-layouts application)))))
+    ;; Client code takes a zone away without telling anybody.
+    (:detach (let ((place (slot-of-place application argument)))
+               (when (and place (clim3:child place))
+                 (push (cons place (clim3:child place)) (detached-slots application))
+                 (setf (clim3:child place) nil))))
+    (:attach (when (detached-slots application)
+               (destructuring-bind (place . slot) (pop (detached-slots application))
+                 (setf (clim3:child place) slot))))
+    (:point (clim3-framebuffer:handle-pointer-position
+             (edge-entry (clim3-application::main-window application))
+             5 (if argument 45 5)))))
+
+(defproperty typein.the-prompt-is-seen-once
+    ((layouts (gen-place-layouts))
+     (operations (list (gen-place-operation) :max-length 14)))
+    (:suite :clim3.properties.typein :cost :stateful)
+  (let ((application (make-instance 'prompt-place-application
+                                    :layouts (or (mapcar #'remove-duplicates layouts) '(()))))
+        (port (make-instance 'scripted-port))
+        (*open-questions* '()))
+    (setf (clim3:current-layout application) 0)
+    (setf (scripted-port-script port)
+          (append (loop for operation in operations
+                        collect (let ((operation operation))
+                                  (lambda ()
+                                    (check-prompt-place application)
+                                    (apply #'perform-place-operation application operation))))
+                  (list (lambda () (check-prompt-place application)))))
+    (call-with-application-list
+     (lambda ()
+       (catch 'end-of-script
+         (clim3:run-application application :port port))))))
+
+;;; The prompt of a part of a command is in the line that is typed, and the one of the
+;;; command is above it. No pane in the same window repeats either of them.
+(defproperty typein.the-prompt-of-a-part-is-in-the-line
+    ((places (list (gen-prompt-place) :max-length 3))
+     (text (gen-member "typed-pay " "typed-pay 5 " "typed-span "))
+     (point-p (gen-boolean)))
+    (:suite :clim3.properties.typein)
+  (with-edges (:height 400)
+    (setf (clim3:child (edge-window))
+          (clim3:vbox (list* (edge-content 2) (clim3:interactor-pane)
+                             (mapcan #'prompt-place-panes places))))
+    (settle)
+    (run-script
+     (list (lambda ()
+             (let ((field (typein-field)))
+               (clim3:focus field)
+               (clim3-framebuffer:handle-text-input (edge-entry) text)
+               (when point-p
+                 (clim3-framebuffer:handle-pointer-position (edge-entry) 5 45))
+               (settle)
+               (let* ((request (first clim3-ext:*input-context*))
+                      (annotation (second (alexandria:lastcar
+                                           (clim3-gadgets:annotations field))))
+                      (window (edge-window))
+                      (panes (append (zones-in 'clim3:prompt-pane window)
+                                     (zones-in 'clim3:pointer-documentation-pane window))))
+                 (holds (clim3-ext:part-request-p request))
+                 (holds (stringp annotation))
+                 (holds (= 1 (occurrences "Which command?" (shown-text window))))
+                 (dolist (pane panes)
+                   (dolist (prompt (list "Which command?" annotation
+                                         (clim3:input-context-prompt request)))
+                     (holds (not (search prompt (shown-text pane))))))))))
+     (lambda ()
+       (clim3:with-input-context ('clim3:command :prompt "Which command?")
+         (clim3-ext:await-answer :incomplete-command-p t))))))
 
 ;;; The output.
 

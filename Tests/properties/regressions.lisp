@@ -4519,6 +4519,9 @@
   frames.prompts-follow-the-requests
   ((:ask) (:run) (:ask) (:post 1) (:reply) (:answer) (:exit) (:answer)))
 
+(define-regression frames.prompts-follow-the-requests.both-ask
+  frames.prompts-follow-the-requests ((:ask) (:run) (:ask)))
+
 (define-regression frames.prompts-follow-the-requests.command-loop
   frames.prompts-follow-the-requests
   ((:post 0) (:reply) (:command "What next?") (:ask)))
@@ -4786,6 +4789,30 @@
 
 (define-regression typein.a-switch-keeps-the-question-in-sight.field
   typein.a-switch-keeps-the-question-in-sight 0 (interactor nothing interactor prompt))
+
+(define-regression modal.panes-are-forgotten-without-a-display.many
+  modal.panes-are-forgotten-without-a-display 40)
+
+(define-regression typein.nothing-is-left-behind.a-window-is-closed-behind-a-modal-zone
+  typein.nothing-is-left-behind
+  ((:keyboard t) (:ask 0) (:keyboard nil) (:modal) (:close) (:focus nil)))
+
+(define-regression typein.the-prompt-of-a-part-is-in-the-line.both-panes
+  typein.the-prompt-of-a-part-is-in-the-line (:documentation :prompt) "typed-pay 5 " nil)
+
+(define-regression dialogs.the-label-is-the-prompt.two-windows
+  dialogs.the-label-is-the-prompt :documentation :prompt (0 1))
+
+(define-regression typein.the-prompt-is-seen-once.each-place
+  typein.the-prompt-is-seen-once
+  ((documentation other-prompt prompt) () (documentation) (interactor prompt))
+  ((:ask 2) (:point t) (:layout 1) (:layout 2) (:layout 3) (:layout 0) (:answer)
+   (:ask 0) (:layout 1) (:layout 3) (:answer)))
+
+(define-regression typein.the-prompt-is-seen-once.zones-taken-away
+  typein.the-prompt-is-seen-once ((prompt other-documentation documentation))
+  ((:ask 2) (:detach 0) (:detach 1) (:detach 2) (:attach) (:attach) (:attach) (:ask 0)
+   (:wait) (:detach 0) (:abort)))
 
 (define-regression typein.a-prompt-goes-to-another-window.edge
   typein.a-prompt-goes-to-another-window nil nil)
