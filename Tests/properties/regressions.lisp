@@ -83,6 +83,9 @@
 (define-regression fields.a-key-shows-what-it-is-for.slider
   fields.a-key-shows-what-it-is-for :slider 1 0 300 ((300 :end)))
 
+(define-regression fields.the-caret-is-not-on-the-prompt.field
+  fields.the-caret-is-not-on-the-prompt nil "Mine")
+
 (define-regression focus.is-scrolled-into-view.tab
   focus.is-scrolled-into-view 3 (30 30 30) ((:tab) (:tab) (:back-tab) (:focus 2)))
 

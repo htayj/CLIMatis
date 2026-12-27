@@ -1149,9 +1149,13 @@ COLUMN, and return it."
                        (not (null (search "is lost" (first warnings))))))))))))
 
 ;;; The caret of an empty field stands before the prompt.
-(5am:test (fields.the-caret-is-not-on-the-prompt :suite :clim3.properties.fields)
-  (dolist (field (list (clim3-gadgets:text-field :prompt "Mine")
-                       (clim3-gadgets:text-editor :prompt "Mine")))
+(defproperty fields.the-caret-is-not-on-the-prompt
+    ((editor-p (gen-boolean))
+     (prompt (gen-member "Mine" "Bread" "Name" "Lines")))
+    (:suite :clim3.properties.fields)
+  (let ((field (if editor-p
+                   (clim3-gadgets:text-editor :prompt prompt)
+                   (clim3-gadgets:text-field :prompt prompt))))
     (with-window (entry (clim3:vbox* field (clim3:brick 5 5)) 120 60)
       (multiple-value-bind (hpos vpos width height) (clim3:text-cursor-area field)
         (let ((pixels (clim3-framebuffer:pixel-array entry)))
@@ -1160,8 +1164,8 @@ COLUMN, and return it."
                            thereis (loop for y from (+ vpos 2) below (+ vpos height -2)
                                            thereis (/= (aref pixels y x)
                                                        (aref pixels y 100))))))
-            (5am:is (not (ink-p (loop for i below width collect (+ hpos i)))))
-            (5am:is-true (ink-p (loop for i below 8 collect (+ hpos width i))))))))))
+            (holds (not (ink-p (loop for i below width collect (+ hpos i)))))
+            (holds (ink-p (loop for i below 8 collect (+ hpos width i))))))))))
 
 ;;; What has the focus can be out of view, for example because the user has scrolled away.
 ;;; A key that it accepts shows it, and any other key leaves the view alone.

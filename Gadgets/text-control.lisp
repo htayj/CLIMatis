@@ -329,6 +329,10 @@
        (null (composition control))
        (empty-p control)))
 
+;;; The caret is before the prompt and not on it.
+(defun text-indentation (control)
+  (if (prompting-p control) *caret-width* 0))
+
 ;;; Return the string that LINE displays when it shows the line with the
 ;;; number NUMBER, without the prompt, and the column of the caret or NIL.
 (defun line-display (control line number)
@@ -379,8 +383,7 @@
 	(multiple-value-bind (start end) (selection control)
 	  (make-look
 	   :chars (if (prompting-p control) (prompt control) chars)
-	   ;; The caret is before the prompt and not on it.
-	   :indentation (if (prompting-p control) *caret-width* 0)
+	   :indentation (text-indentation control)
 	   :color (if (prompting-p control)
 		      (prompt-color *theme*)
 		      (gadget-text-color *theme*))

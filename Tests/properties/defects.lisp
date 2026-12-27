@@ -3686,7 +3686,7 @@
         (call-original event))))
 
 (define-planted-defect fields.the-caret-is-on-the-prompt
-    (:suite :clim3.properties.fields :function clim3-gadgets::look-indentation)
+    (:suite :clim3.properties.fields :function clim3-gadgets::text-indentation)
   (constantly 0))
 
 (define-planted-defect gadgets.the-text-of-a-slider-stays
