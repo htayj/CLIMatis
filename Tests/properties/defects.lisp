@@ -4586,6 +4586,16 @@
             (alexandria:appendf (clim3-application::layouts application)
                                 (list entry)))))))
 
+(define-planted-defect frames.a-layout-is-made-for-each-switch
+    (:suite :clim3.properties.frames :function clim3-application::find-layout)
+  (lambda (application layout-name)
+    (let ((known (assoc layout-name (clim3-application::layouts application))))
+      (unless (or (null known)
+                  (eq (cdr known) (clim3-application::shown-layout application)))
+        (setf (clim3-application::layouts application)
+              (remove known (clim3-application::layouts application)))))
+    (call-original application layout-name)))
+
 (define-planted-defect frames.a-drag-goes-on-after-a-switch
     (:suite :clim3.properties.frames
      :method (clim3:release-capture (clim3-framebuffer:framebuffer-port)))

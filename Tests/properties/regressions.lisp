@@ -4495,6 +4495,14 @@
   modal.a-pane-does-not-keep-its-layer
   t t)
 
+(define-regression frames.each-layout-keeps-its-proportions.there-and-back
+  frames.each-layout-keeps-its-proportions
+  ((:drag 0 40) (:switch 1) (:drag 1 150) (:switch 0) (:switch 1)))
+
+(define-regression frames.each-layout-keeps-its-proportions.in-a-drag
+  frames.each-layout-keeps-its-proportions
+  ((:drag 0 40) (:switch-in-drag 0 120 2) (:switch 0)))
+
 (define-regression frames.prompts-follow-the-requests.answers-and-aborts
   frames.prompts-follow-the-requests
   ((:ask) (:answer) (:ask) (:abort) (:ask) (:ask) (:question 1) (:answer)))
