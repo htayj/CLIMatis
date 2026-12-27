@@ -544,3 +544,216 @@ EVERYTHING-CHANGES-P, but that begins with the third switch."
                                                     :panes '() :layouts '(()) :layout 5)
                                      :port (make-instance 'scripted-port))))
                     'clim3:no-such-layout)))))
+
+;;; DEFINE-APPLICATION.
+
+(defvar *displayed* '()
+  "The names of the panes that were displayed, newest first.")
+
+(defvar *displaying-fails* '()
+  "The names of the panes that can not be displayed, and :ERROR or :THROW.")
+
+(defparameter *layouts-of-displays*
+  '((all number half asked) (number-only number) (others asked half)))
+
+(defun displays-of-layout (layout)
+  (rest (assoc layout *layouts-of-displays*)))
+
+(defun displayer (name)
+  (lambda (application)
+    (holds (eq application clim3:*application*))
+    ;; A pane is displayed before it gets into the window.
+    (when (clim3-framebuffer:zone-entries clim3:*port*)
+      (holds (eq (null (clim3-ext:parent (clim3:find-pane name)))
+                 (not (member name (displays-of-layout
+                                    (clim3:current-layout application)))))))
+    (push name *displayed*)
+    (ecase (second (assoc name *displaying-fails*))
+      ((nil) (clim3-gadgets:text (format nil "~(~A~) ~D" name (shown-count application))))
+      (:error (error "The pane ~A can not be displayed." name))
+      (:throw (throw 'trouble nil)))))
+
+(clim3:define-command count-up () (incf (shown-count clim3:*application*)))
+
+(clim3:define-application displaying-application ()
+  ((count :initform 0 :accessor shown-count))
+  (:title "Displaying")
+  (:command-table (clim3:make-command-table :commands '(count-up clim3:quit)))
+  (:panes (number :display (displayer 'number))
+          (half :display (displayer 'half) :redisplay :command)
+          (asked :display (displayer 'asked) :redisplay :explicit)
+          (still (clim3:brick 9 9)))
+  (:layouts (all (clim3:vbox* number half asked still))
+            (number-only (clim3:vbox* number still))
+            (others (clim3:vbox* asked half)))
+  (:size 120 90))
+
+(defparameter *display-panes* '(number half asked))
+
+(define-generator gen-display-operation () #'consp
+  (frequency (5 (tuple :switch (gen-member 'all 'number-only 'others)))
+             (5 (tuple :command))
+             (3 (tuple :redisplay (gen-member 'number 'half 'asked)))
+             (2 (tuple :fail (gen-member 'number 'half 'asked) (gen-member :error :throw)))
+             (3 (tuple :repair))
+             (1 (tuple :run-again))))
+
+(defun displayed-text (pane)
+  "What PANE shows, or NIL."
+  (let ((zone (clim3:child pane)))
+    (if zone (clim3-text::chars zone) nil)))
+
+(defun perform-display-operation (application operation)
+  "Return true if OPERATION was completed."
+  (destructuring-bind (kind &optional a b) operation
+    (catch 'trouble
+      (handler-case
+          (progn
+            (ecase kind
+              (:switch (setf (clim3:current-layout application) a))
+              (:command (count-up) (clim3:redisplay-application application))
+              (:redisplay (clim3:redisplay-pane a application))
+              (:fail (push (list a b) *displaying-fails*))
+              (:repair (setf *displaying-fails* '())))
+            t)
+        (simple-error () nil)))))
+
+(defproperty frames.panes-are-displayed-when-they-are-seen
+    ((operations (list (gen-display-operation) :max-length 25)))
+    (:suite :clim3.properties.frames :cost :stateful)
+  (let ((application (make-instance 'displaying-application))
+        (*displaying-fails* '())
+        (*displayed* '())
+        (layout 'all)
+        (stale (copy-list *display-panes*))
+        ;; The count that each pane shows.
+        (shown '()))
+    (labels ((note-stale (names) (setf stale (union names stale)))
+             (check-displayed (candidates completed-p)
+               "The panes in CANDIDATES that were stale have been displayed, up to
+the first one that failed."
+               (let ((names (intersection candidates stale)))
+                 (holds (= (length *displayed*)
+                           (length (remove-duplicates *displayed*))))
+                 (holds (subsetp *displayed* names))
+                 (let ((failed (if completed-p '() (list (first *displayed*)))))
+                   (holds (every (lambda (name) (assoc name *displaying-fails*)) failed))
+                   (when completed-p
+                     (holds (subsetp names *displayed*)))
+                   (dolist (name (set-difference *displayed* failed))
+                     (setf stale (remove name stale))
+                     (push (cons name (shown-count application)) shown)))))
+             (check-panes ()
+               (clim3-framebuffer:update-entries clim3:*port*)
+               (holds (eq (clim3:current-layout application) layout))
+               (dolist (name *display-panes*)
+                 (let ((pane (clim3:find-pane name application))
+                       (count (cdr (assoc name shown))))
+                   (holds (eq (not (null (clim3-ext:parent pane)))
+                              (not (null (member name (displays-of-layout layout))))))
+                   (holds (equal (displayed-text pane)
+                                 (if count (format nil "~(~A~) ~D" name count) nil))))))
+             (perform (operation)
+               (destructuring-bind (kind &optional a b) operation
+                 (declare (ignore b))
+                 (setf *displayed* '())
+                 (classify kind)
+                 (when (eq kind :command)
+                   (note-stale '(number half)))
+                 (when (eq kind :redisplay)
+                   (note-stale (list a)))
+                 (let ((completed-p (perform-display-operation application operation)))
+                   (unless completed-p (classify :failed))
+                   (check-displayed (case kind
+                                      (:switch (if (eq a layout) '() (displays-of-layout a)))
+                                      (:command (displays-of-layout layout))
+                                      (:redisplay (intersection (list a) (displays-of-layout layout)))
+                                      (t '()))
+                                    completed-p)
+                   (when (and completed-p (eq kind :switch))
+                     (setf layout a)))
+                 (check-panes)))
+             (run ()
+               (setf *displayed* '())
+               (note-stale '(number half))
+               (call-in-running-application
+                application
+                (lambda (entry)
+                  (declare (ignore entry))
+                  (check-displayed (displays-of-layout layout) t)
+                  (check-panes)
+                  (loop until (or (null operations)
+                                  (eq (first (first operations)) :run-again))
+                        do (perform (pop operations)))))
+               (setf *displaying-fails* '())))
+      (run)
+      (loop while operations
+            do (pop operations)
+               (run)))))
+
+;;; Classes that inherit from each other.
+
+(clim3:define-application first-framed ()
+  ((name :initform "First" :reader framed-name))
+  (:panes (one (clim3:brick 10 10)) (two (clim3:brick 10 20)))
+  (:layouts (main (clim3:vbox* one two)) (small one)))
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defclass framed-by-hand (first-framed) ()))
+
+(clim3:define-application second-framed (framed-by-hand)
+  ()
+  (:title "Another title")
+  (:panes (three (clim3:brick 10 40)) (two (clim3:brick 10 80)))
+  (:layouts (large (clim3:hbox* one two three)) (small three))
+  (:background (clim3:make-color 1.0 0.0 0.0))
+  (:documentation "Two panes of its own."))
+
+(clim3:define-application plainly-framed ()
+  ()
+  (:panes (one (clim3:brick 10 10)) (two (clim3:brick 10 20))))
+
+(defun natural-height (application layout)
+  (setf (clim3:current-layout application) layout)
+  (let ((height nil))
+    (call-in-running-application
+     application
+     (lambda (entry) (setf height (clim3-framebuffer:height entry))))
+    height))
+
+(5am:def-test frames.definitions-are-inherited (:suite :clim3.properties.frames)
+  (let ((first (make-instance 'first-framed))
+        (second (make-instance 'second-framed))
+        (plain (make-instance 'plainly-framed :title "Given")))
+    (5am:is (equal '(one two) (clim3:application-panes first)))
+    (5am:is (equal '(main small) (clim3:application-layouts first)))
+    (5am:is (equal '(three two one) (clim3:application-panes second)))
+    (5am:is (equal '(large small main) (clim3:application-layouts second)))
+    (5am:is (equal '(:default) (clim3:application-layouts plain)))
+    (5am:is (equal '("First Framed" "Another title" "Given")
+                   (mapcar #'clim3:application-title (list first second plain))))
+    (5am:is (equal "Two panes of its own." (documentation 'second-framed 'type)))
+    (5am:is (eq 'large (clim3:current-layout second)))
+    (5am:is (equal '(30 10) (list (natural-height first 'main)
+                                  (natural-height first 'small))))
+    (5am:is (equal '(80 40 90) (list (natural-height second 'large)
+                                     (natural-height second 'small)
+                                     (natural-height second 'main))))
+    (5am:is (= 30 (natural-height plain :default)))))
+
+(5am:def-test frames.wrong-definitions-are-refused (:suite :clim3.properties.frames)
+  (loop for options in '(((:pane (one (clim3:sponge))))
+                         ((:panes (one (clim3:sponge))) (:panes))
+                         ((:panes (one (clim3:sponge)) (one (clim3:sponge))))
+                         ((:panes (nil (clim3:sponge))))
+                         ((:panes (:one (clim3:sponge))))
+                         ((:panes (pi (clim3:sponge))))
+                         ((:panes (one)))
+                         ((:panes (one :display)))
+                         ((:panes (one :display 'list :redisplay :always)))
+                         ((:panes (one (clim3:sponge) 'list)))
+                         ((:layouts (a (clim3:sponge)) (a (clim3:sponge))))
+                         ((:layouts (a (clim3:sponge) (clim3:sponge))))
+                         (:panes))
+        do (5am:signals error
+             (macroexpand-1 `(clim3:define-application refused () () ,@options)))))

@@ -13,4 +13,5 @@
    (:file "run")
    (:file "modal")
    (:file "panes")
-   (:file "layouts")))
+   (:file "layouts")
+   (:file "define")))

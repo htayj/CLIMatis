@@ -3632,3 +3632,13 @@
 (define-regression frames.a-moved-text-field-keeps-its-state.scrolled-text
   frames.a-moved-text-field-keeps-its-state
   ((:type "aaaaaaaa") (:command :backward-char nil) (:away nil 0)))
+
+(define-regression frames.panes-are-displayed-when-they-are-seen.switches
+  frames.panes-are-displayed-when-they-are-seen
+  ((:command) (:switch number-only) (:command) (:switch others) (:redisplay number)
+   (:redisplay asked) (:switch number-only) (:run-again) (:switch all)))
+
+(define-regression frames.panes-are-displayed-when-they-are-seen.failures
+  frames.panes-are-displayed-when-they-are-seen
+  ((:switch number-only) (:command) (:fail half :error) (:switch others) (:switch all)
+   (:repair) (:switch others) (:fail half :throw) (:command) (:repair) (:command)))

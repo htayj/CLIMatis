@@ -3696,3 +3696,33 @@
     (loop for (pane-name) in (clim3-application::layout-slots layout)
           for parent = (clim3-ext:parent (clim3:find-pane pane-name application))
           do (when parent (setf (clim3:child parent) nil)))))
+
+(define-planted-defect frames.stale-panes-are-displayed-too-late
+    (:suite :clim3.properties.frames :function clim3-application::move-panes)
+  (lambda (application layout holder)
+    (loop for (pane-name) in (clim3-application::layout-slots layout)
+          for pane = (clim3:find-pane pane-name application)
+          do (when (typep pane 'clim3-application::display-pane)
+               (setf (clim3-application::stale-p pane) t)))
+    (call-original application layout holder)
+    (clim3-application::redisplay-stale-panes application layout)))
+
+(define-planted-defect frames.a-failure-is-forgotten
+    (:suite :clim3.properties.frames
+     :function clim3-application::redisplay-stale-panes)
+  (lambda (application layout)
+    (let ((completed-p nil))
+      (unwind-protect (progn (call-original application layout)
+                             (setf completed-p t))
+        (unless completed-p
+          (loop for (nil . pane) in (clim3-application::panes application)
+                do (when (typep pane 'clim3-application::display-pane)
+                     (setf (clim3-application::stale-p pane) nil))))))))
+
+(define-planted-defect frames.explicit-panes-are-displayed-after-commands
+    (:suite :clim3.properties.frames
+     :function clim3-application::note-commands-executed)
+  (lambda (application)
+    (loop for (nil . pane) in (clim3-application::panes application)
+          do (when (typep pane 'clim3-application::display-pane)
+               (setf (clim3-application::stale-p pane) t)))))

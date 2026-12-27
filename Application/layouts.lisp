@@ -134,10 +134,54 @@
 	  pane)
 	(cdr known))))
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Class DISPLAY-PANE.
+;;;
+;;; What a display pane shows is computed by a function of the application,
+;;; which returns a zone or NIL.  See the macro UPDATE for what stays from
+;;; one time to the next.  The function is only called for a pane of the
+;;; current layout, or of one that is about to become the current one.  Other
+;;; panes are only noted as stale.
+
+(defclass display-pane (clim3:wrap)
+  ((%display-function :initarg :display-function :reader display-function)
+   ;; :COMMAND if the pane is stale after each command, or :EXPLICIT.
+   (%redisplay :initarg :redisplay :reader redisplay-time)
+   (%stale-p :initform t :accessor stale-p)))
+
+(defmethod clim3-ext:slot-roles append ((zone display-pane))
+  '((%display-function :invisible) (%redisplay :invisible)
+    (%stale-p :derived)))
+
+;;; An update of a zone around the pane leaves its contents alone.
+(defmethod clim3-ext:own-children-p ((zone display-pane))
+  t)
+
+(clim3-ext:declare-changes-noted '(display-pane))
+
+;;; An error leaves the pane as it was, and stale.
+(defun redisplay (application pane)
+  (clim3-ext:call-update
+   pane (lambda () (call-client (display-function pane) application)))
+  (setf (stale-p pane) nil))
+
+(defun note-commands-executed (application)
+  (loop for (nil . pane) in (panes application)
+	do (when (and (typep pane 'display-pane)
+		      (eq (redisplay-time pane) :command))
+	     (setf (stale-p pane) t))))
+
 ;;; SLOTS is an association list with the name of a pane for each slot.
 (defstruct (layout (:copier nil) (:constructor make-layout (root slots)))
   (root nil :read-only t)
   (slots '() :read-only t))
+
+(defun redisplay-stale-panes (application layout)
+  (loop for (pane-name) in (layout-slots layout)
+	for pane = (clim3:find-pane pane-name application)
+	do (when (and (typep pane 'display-pane) (stale-p pane))
+	     (redisplay application pane))))
 
 ;;; An association list with the slot for each pane name, while a layout is
 ;;; being made.
@@ -216,6 +260,7 @@
 (defun show-layout (application layout-name holder)
   (let ((layout (find-layout application layout-name)))
     (check-panes-movable application layout)
+    (redisplay-stale-panes application layout)
     (clim3:release-capture (port application))
     (check-panes-movable application layout)
     (move-panes application layout holder)
@@ -248,6 +293,25 @@
 	 (setf (layout-name application) layout-name)))
   layout-name)
 
+;;; Bring the pane with that name up to date.  If the current layout does not
+;;; show it, that is done when some layout does.  Return the child of the
+;;; pane.
+(defun clim3:redisplay-pane
+    (pane-name &optional (application clim3:*application*))
+  (let ((pane (clim3:find-pane pane-name application)))
+    (check-type pane display-pane)
+    (setf (stale-p pane) t)
+    (when (and (showing-p application)
+	       (not (null (slot-of-pane (shown-layout application) pane-name))))
+      (redisplay application pane))
+    (clim3:child pane)))
+
+(defmethod clim3:redisplay-application
+    ((application clim3:paned-application))
+  (note-commands-executed application)
+  (redisplay-stale-panes application (shown-layout application))
+  (call-next-method))
+
 (defmethod (setf clim3:application-title)
     (new-title (application clim3:paned-application))
   (check-type new-title (or null string))
@@ -268,6 +332,7 @@
 (defmethod clim3:make-application-window
     ((application clim3:paned-application))
   (let ((holder (clim3:wrap)))
+    (note-commands-executed application)
     (show-layout application (clim3:current-layout application) holder)
     (let ((contents (clim3:pile* holder (background-zone application))))
       (clim3:window (if (null (size application))

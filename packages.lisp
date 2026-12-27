@@ -228,8 +228,9 @@
    #:make-application-window
    #:run-application
    #:map-over-applications #:find-application #:call-in-application
+   #:define-application
    #:paned-application #:application-title
-   #:find-pane #:application-panes #:no-such-pane #:pane-name
+   #:find-pane #:application-panes #:no-such-pane #:pane-name #:redisplay-pane
    #:current-layout #:application-layouts #:no-such-layout #:layout-name
    #:exit-application
    #:open-window #:close-window #:window-close-requested
