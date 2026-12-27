@@ -94,6 +94,7 @@ processor.
 | `typed-fields` | typed fields in an application against reading their contents: what the client is told, what an update leaves alone |
 | `typein` | a question at the bottom of a window without panes, and output at the top: afterwards everything is as before, every answer can be reached, the next input hides the output |
 | `dialogs` | dialogs against a table of the contents of their fields: what is evaluated, marked, asked for and returned; each style shows the same value; afterwards everything is as before |
+| `inspect` | snapshots and predicted presses against the Presentations and Dialogs demos on a scripted port |
 | `keyboard` | what the pointer can do is done by keys: scrollers with the focus, and the presentation that the keys are for, against models; a hint is a click |
 | `transcript` | an output stream makes the lines, characters and pixels of a model    |
 | `buffers`  | what the compositor has is not written to, and the last pixels win, against a model |

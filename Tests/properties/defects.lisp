@@ -2243,6 +2243,10 @@
                          :vpos (clim3:event-vpos event)))
         (call-original bar layer event))))
 
+(define-planted-defect inspect.every-command-is-active
+    (:suite :clim3.properties.inspect :function clim3-inspect::inactive-reason)
+  (constantly nil))
+
 (define-planted-defect modal.other-windows-are-not-blocked
     (:suite :clim3.properties.modal :function clim3-framebuffer::input-layer)
   (lambda (entry)

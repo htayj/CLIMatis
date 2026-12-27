@@ -22,6 +22,15 @@
 
 ;;; Cases that catch the planted defects.
 
+(define-regression inspect.a-person-can-be-described.undo-is-disabled
+  inspect.a-person-can-be-described "Ada" 5/4)
+
+(define-regression inspect.a-dialog-shows-its-fields.in-another-window
+  inspect.a-dialog-shows-its-fields :window)
+
+(define-regression inspect.a-dialog-shows-its-fields.above-the-window
+  inspect.a-dialog-shows-its-fields :modal)
+
 (define-regression keys.buttons-keep-their-number.pin-1
   keys.buttons-keep-their-number 1 1)
 
