@@ -4,8 +4,10 @@
 ;;; inside an item, INDEX is the place before the item.  AFTER-P is for
 ;;; the newline that closes a row of a transcript, not for a soft break.
 (defstruct (output-place (:constructor output-place
-			      (row index &key inner after-p upstream-p)))
+			      (row index &key inner after-p upstream-p trailing-p)))
   row index inner after-p upstream-p
+  ;; A gap at a direction change has two positions even on one line.
+  trailing-p
   ;; INSTALL-CHILDREN replaces the vector; appending to a row does not.
   (items (when (typep row 'row) (items row))))
 

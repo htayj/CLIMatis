@@ -8,6 +8,7 @@
 	       "clim3-color"
 	       "clim3-text-style"
 	       "clim3-characters"
+	       "clim3-bidi"
 	       "clim3-fonts"
 	       "clim3-font-port"
 	       "clim3-port"
@@ -20,6 +21,7 @@
    (:file "line-format")
    (:file "line")
    (:file "paragraph")
+   (:file "visual-lines")
    (:file "at")
    (:file "indented")
    (:file "transcript")

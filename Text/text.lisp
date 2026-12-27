@@ -4,11 +4,64 @@
 ;;;
 ;;; Text zone.
 
+(defun bidi-direction (base-direction)
+  (ecase base-direction
+    (:left-to-right :ltr)
+    (:right-to-left :rtl)
+    (:automatic :auto)))
+
+(defun needs-bidi-p (string direction)
+  (or (eq direction :rtl)
+      (not (clim3-bidi:simple-ltr-p string :multiple-paragraphs-p t))))
+
+;;; Each hard paragraph gets its own base level.  A stop separates fields
+;;; on a line, so a caller can also restrict the range to one field.
+(defun map-hard-paragraphs (function string direction start end)
+  (flet ((separator-p (char) (eq (sb-unicode:bidi-class char) :b)))
+    (loop while (< start end)
+	  do (let* ((separator (position-if #'separator-p string :start start :end end))
+		    (next (if separator (1+ separator) end))
+		    (part (subseq string start next)))
+	       (funcall function start part (clim3-bidi:resolve-paragraph part :direction direction))
+	       (setf start next)))))
+
+(defun map-displayed-characters (function string line)
+  (clim3-bidi:map-visual-characters
+   (lambda (i char level)
+     (unless (member (char-code char) '(#x61c #x200e #x200f #x2066 #x2067 #x2068 #x2069))
+       (funcall function i char level)))
+   string line :combine-marks t))
+
 (defclass text (clim3:monochrome)
   ((%style :initarg :style :reader style)
+   (%base-direction :initarg :base-direction :initform :left-to-right :reader base-direction)
+   (%display :initform nil :reader display)
    (%chars :initarg :chars
 	   :initform (make-array 0 :element-type 'character)
 	   :reader chars)))
+
+;;; Keep CHARS in logical order for copying and updating.  Only a zone
+;;; that needs reordering has a second string.
+(defmethod initialize-instance :after ((zone text) &key)
+  (let ((direction (bidi-direction (base-direction zone))) (string (chars zone)))
+    (when (needs-bidi-p string direction)
+      (setf (slot-value zone '%display)
+	    (with-output-to-string (stream)
+	      (map-hard-paragraphs
+	       (lambda (start part paragraph)
+		 (declare (ignore start))
+		 (map-displayed-characters
+		  (lambda (i char level)
+		    (declare (ignore i level))
+		    (write-char char stream))
+		  part (clim3-bidi:resolve-line paragraph)))
+	       string direction 0 (length string)))))))
+
+(defmethod clim3-ext:slot-roles append ((zone text))
+  '((%display :description)))
+
+(defun displayed-text (zone)
+  (or (display zone) (chars zone)))
 
 (defmethod (setf clim3-ext:parent) :after ((new-parent null) (zone text))
   (setf (clim3:hsprawl zone) nil)
@@ -27,7 +80,7 @@
 	(multiple-value-bind (left right)
 	    (horizontal-extents (clim3-ext:client zone)
 				(style zone)
-				(chars zone))
+				(displayed-text zone))
 	  (let ((width (- right left)))
 	    (clim3-sprawl:sprawl width width width)))))
 
@@ -41,19 +94,21 @@
 
 ;;; STRING is copied, so that it can be modified and then used for another
 ;;; zone.
-(defun text (string style color)
-  (make-instance 'text :style style :chars (copy-seq string) :color color))
+(defun text (string style color &key (base-direction :left-to-right))
+  (make-instance 'text :style style :chars (copy-seq string) :color color
+		 :base-direction base-direction))
 
 ;;; The style can have components that come from the default style.
 (defmethod clim3-ext:appearance ((zone text))
-  (list* (chars zone) (clim3:merge-text-styles (style zone))
+  (list* (displayed-text zone) (clim3:merge-text-styles (style zone))
 	 (call-next-method)))
 
 (defmethod clim3-ext:looks-the-same-anywhere-p ((zone text))
   :clipped)
 
 (defmethod clim3-ext:paint ((zone text))
-  (let ((left (horizontal-extents clim3:*port* (style zone) (chars zone))))
+  (let* ((string (displayed-text zone))
+	 (left (horizontal-extents clim3:*port* (style zone) string)))
     (clim3:with-position ((- left) 0)
-      (clim3:paint-text (chars zone) (style zone) (clim3:ink zone)))))
+      (clim3:paint-text string (style zone) (clim3:ink zone)))))
 

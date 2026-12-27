@@ -17,4 +17,5 @@
    #:logical-edges
    #:map-runs
    #:mirrored-character
+   #:map-visual-characters
    #:visual-string))
