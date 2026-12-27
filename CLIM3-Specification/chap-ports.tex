@@ -1338,9 +1338,17 @@ $(\mathit{place}+1/2)/\mathit{scale}-1/2$.
 Return the two integer coordinates in \code{zone} of the unit containing
 the place \code{hpos}, \code{vpos} of the root.
 
-\Defun {clim3-port:layout-visible-zones} {zone width height}
+\Defun {clim3-port:layout-visible-zones} {zone width height \newline
+  \optional function}
 
-Impose child layouts recursively in the visible rectangle of \code{zone}.
+Establish the clipping rectangle of size \code{width} by \code{height}
+pixels and the root \code{zone} (calling
+\code{clim3-ext:vsprawl-for-width} first if
+\code{clim3-ext:height-depends-on-width-p} is true), and call
+\code{function} on \code{zone}.  By default, \code{function} imposes
+child layouts recursively in the visible rectangle of \code{zone}.  A
+port can supply another traversal function, for instance one that lays
+out only marked zones.
 
 \Defun {clim3-port:connected-port} {zone}
 

@@ -733,7 +733,8 @@ These functions must be called while \code{*application*} is bound to a
 \code{prompt-pane}, any application will do.  See also
 \code{pointer-documentation-pane}.  Such a pane shows changes even when
 it is behind a modal zone and, except for a \code{prompt-pane}, in no
-window.
+window.  For a pane in which the user types commands and arguments, put
+an \code{interactor-pane} in \code{:panes} \seechap{chap-typed-input}.
 
 \Defun {status-pane} {\key (default "")}
 
