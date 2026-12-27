@@ -335,7 +335,7 @@
        (= (day-number day) (day-number other-day))))
 
 (defun calendar-cell (zone)
-  (clim3:hbrick 30 (clim3:vbrick 24 (clim3:center zone))))
+  (clim3:hbrick 30 (clim3:vbrick 26 (clim3:center zone))))
 
 (defparameter *chosen-day-color* (clim3:make-color 0.75 0.8 1.0))
 

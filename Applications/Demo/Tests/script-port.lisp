@@ -139,7 +139,7 @@
 	(:run-posted
 	 (run-posted-functions port (first arguments)))
 	(:snapshot
-	 (check-no-text-is-pressed (first arguments))
+	 (check-no-text-is-pressed (name port) (first arguments))
 	 (take-snapshot port (first arguments)))
 	(:call
 	 (let ((more (funcall (first arguments) (clim3-demo:current-demo))))
