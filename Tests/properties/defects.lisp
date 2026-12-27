@@ -155,6 +155,23 @@
   (lambda (zone)
     (values (call-original zone) 0 0)))
 
+(define-planted-defect pointer.a-path-is-kept-after-a-mark
+    (:suite :clim3.properties.pointer :function clim3-framebuffer::found-path)
+  (lambda (finder)
+    (if (null (clim3-framebuffer::finder-marks finder))
+        (call-original finder)
+        (clim3-framebuffer::finder-path finder))))
+
+(define-planted-defect pointer.a-path-is-kept-after-telling-a-zone
+    (:suite :clim3.properties.pointer :function clim3-framebuffer::forget-path)
+  (constantly nil))
+
+(define-planted-defect limits.a-path-is-searched-for-each-time
+    (:suite :clim3.properties.limits :function clim3-framebuffer::found-path)
+  (lambda (finder)
+    (clim3-framebuffer::forget-path finder)
+    (call-original finder)))
+
 (define-planted-defect drawing.holes-are-filled
     (:suite :clim3.properties.drawing :function clim3-rendering:map-coverage)
   (lambda (function outline left top right bottom &key rule)
@@ -334,11 +351,11 @@
 (define-planted-defect sensitivity.is-remembered
     (:suite :clim3.properties.sensitivity
      :function clim3-framebuffer::refresh-highlight)
-  (lambda (entry)
+  (lambda (entry finder)
     (unless (and (clim3-framebuffer::highlighted-zone entry)
                  (member (clim3-framebuffer::highlighted-zone entry)
                          (clim3-framebuffer::entered-zones entry)))
-      (call-original entry))))
+      (call-original entry finder))))
 
 (define-planted-defect focus.stays-on-a-removed-zone
     (:suite :clim3.properties.focus :function clim3-framebuffer::refresh-focus)
@@ -852,8 +869,9 @@
 
 (define-planted-defect cursors.captured-zone-is-ignored
     (:suite :clim3.properties.cursors :function clim3-framebuffer::wanted-cursor)
-  (lambda (entry)
-    (or (some #'clim3:cursor (clim3-framebuffer::path-at-pointer entry)) :default)))
+  (lambda (entry finder)
+    (declare (ignore entry))
+    (or (some #'clim3:cursor (clim3-framebuffer::found-path finder)) :default)))
 
 (define-planted-defect ports.exit-keeps-windows
     (:suite :clim3.properties.ports :function clim3-framebuffer::disconnect-every-zone)
