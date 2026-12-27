@@ -1111,6 +1111,59 @@ panes show."
                                           (second list-extent))))))))))
        (lambda () (clim3:accept 'typed-name :prompt "Question"))))))
 
+;;; Nothing has to look at a field at the edge as long as nothing happens to it, but the
+;;; anchor of a list can move.
+(5am:def-test typein.columns-are-only-asked-for-an-anchor (:suite :clim3.properties.typein)
+  (with-edges ()
+    (run-script
+     (list (lambda ()
+             (settle)
+             (let ((session (clim3-application::session
+                             (first (zones-in 'clim3-application::typein-pane (edge-window))))))
+               (clim3-application::show-possibilities session)
+               (settle)
+               (flet ((noted-p (zone)
+                        (and (clim3-ext:changes-noted-p
+                              (first (zones-in 'clim3-application::edge-column zone)))
+                             t)))
+                 (5am:is (eq t (noted-p (first (shown-typeins)))))
+                 (5am:is (eq nil (noted-p (shown-typeout))))))))
+     (lambda () (clim3:accept 'typed-name :prompt "Question")))))
+
+;;; The list of names also follows a field that moves while the list is there, although
+;;; nothing in the window gets another size than before.
+(defproperty typein.the-list-follows-the-field
+    ((way (gen-member :divider :scrolling))
+     (steps (list (gen-integer-in 0 8) :min-length 2 :max-length 4)))
+    (:suite :clim3.properties.typein)
+  (with-edges (:width 5120 :height 400)
+    (let* ((window (edge-window))
+           (pane (clim3:interactor-pane))
+           (contents (ecase way
+                       (:divider (clim3-gadgets:hsplit (list (edge-content 2) pane)))
+                       (:scrolling (clim3:hscroll
+                                    (clim3:hbox* (clim3:hbrick 3000) (clim3:hbrick 900 pane)
+                                                 (clim3:hbrick 3000))))))
+           (starts '()))
+      (setf (clim3:child window) (clim3:vbox* (edge-content 2) contents))
+      (settle)
+      (run-script
+       (list (lambda ()
+               (settle)
+               (clim3-application::show-possibilities (clim3-application::session pane))
+               (settle)
+               (dolist (step (append '(0 8) steps))
+                 (ecase way
+                   (:divider (setf (clim3-gadgets:value contents) (list (+ 2 step) (- 14 step))))
+                   (:scrolling (clim3:scroll-to contents (* 100 step) nil)))
+                 (settle)
+                 (let ((column (first (zones-in 'clim3-application::edge-column (shown-typeout))))
+                       (start (first (window-extent pane))))
+                   (pushnew start starts)
+                   (holds (= start (first (window-extent (clim3:child column)))))))
+               (holds (<= 2 (length starts)))))
+       (lambda () (clim3:accept 'typed-name :prompt "Question"))))))
+
 ;;; The prompt of a part of a command is in the line that is typed, and the one of the
 ;;; command is above it. No pane in the same window repeats either of them.
 (defproperty typein.the-prompt-of-a-part-is-in-the-line

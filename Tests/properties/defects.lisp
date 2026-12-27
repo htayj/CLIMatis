@@ -3628,6 +3628,11 @@
         (setf vpos (- (/ vpos (clim3-ext:child-scale zone)) (clim3:vpos part))
               zone part)))))
 
+(define-planted-defect typein.columns-with-an-anchor-are-not-asked
+    (:suite :clim3.properties.typein
+     :method (clim3-ext:changes-noted-p (clim3-application::edge-column)))
+  (constantly t))
+
 (define-planted-defect typein.the-default-is-shown-while-asking
     (:suite :clim3.properties.typein :function clim3-application::text-without-prompt)
   (lambda (pane application)

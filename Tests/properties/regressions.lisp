@@ -4904,6 +4904,12 @@
 (define-regression typein.wide-windows-have-a-column.wide-output
   typein.wide-windows-have-a-column 5120 t 3000)
 
+(define-regression typein.the-list-follows-the-field.divider
+  typein.the-list-follows-the-field :divider (3 6))
+
+(define-regression typein.the-list-follows-the-field.scrolling
+  typein.the-list-follows-the-field :scrolling (3 6))
+
 (define-regression typein.the-list-begins-where-the-field-does.900
   typein.the-list-begins-where-the-field-does 900 nil)
 
