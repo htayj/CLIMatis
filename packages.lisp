@@ -304,10 +304,14 @@
    #:attentive-p
    #:find-sensitive-zone
    #:note-sensitive-zone
-   #:accepts-press-p #:preview-event
+   #:accepts-press-p #:press-parts #:pressed-part #:press-effect #:same-effect-p #:preview-event
    #:*pointed-zone*
    #:request-rank
-   #:press-gestures
+   #:press-gestures #:key-gestures
+   #:key-target-p #:key-object #:key-action
+   #:first-key-target #:next-key-target
+   #:show-hints #:argument-wanted-p
+   #:documented-gestures #:*menu-anchor*
    #:reserved-type
    #:register-presentation-type
    #:type-matches-p

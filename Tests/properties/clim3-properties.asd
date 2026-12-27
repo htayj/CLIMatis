@@ -81,6 +81,7 @@
    (:file "typed-fields")
    (:file "typein")
    (:file "dialogs")
+   (:file "keyboard")
    (:file "transcript")
    (:file "buffers")
    (:file "paragraph")

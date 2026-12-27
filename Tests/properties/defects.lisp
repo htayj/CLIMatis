@@ -1106,6 +1106,12 @@
     (:suite :clim3.properties.choices :function clim3-gadgets::show-item)
   (constantly nil))
 
+(define-planted-defect choices.control-also-selects
+    (:suite :clim3.properties.choices :function clim3-gadgets::move-cursor)
+  (lambda (choice index)
+    (call-original choice index)
+    (clim3-gadgets::click-item choice index :select)))
+
 ;;; The bar is dragged to where the end was when the button was pressed.
 (define-planted-defect follow.the-end-of-the-bar-is-a-fixed-position
     (:suite :clim3.properties.follow :function clim3-gadgets::scroll-limit)
@@ -4974,3 +4980,70 @@
     (:suite :clim3.properties.reader :function clim3-clx-framebuffer::icon-cardinals)
   (lambda (icon)
     icon))
+
+(define-planted-defect keyboard.a-scroller-around-a-field-is-a-stop
+    (:suite :clim3.properties.keyboard
+     :function clim3-gadgets::accepting-zone-inside-p)
+  (constantly nil))
+
+;;; What takes the place of a target that is gone was not chosen by the user.
+(define-planted-defect keyboard.the-target-moves-by-itself
+    (:suite :clim3.properties.keyboard
+     :function clim3-framebuffer::current-target)
+  (lambda (port)
+    (let* ((target (clim3-framebuffer::target port))
+           (good-p (and target (not (clim3-framebuffer::target-ended-p target)))))
+      (or (call-original port)
+          (progn
+            (when (and good-p (clim3-framebuffer::target-ended-p target))
+              (clim3-framebuffer::step-target
+               (clim3-framebuffer::target-entry target) nil))
+            (let ((target (clim3-framebuffer::target port)))
+              (and target
+                   (not (clim3-framebuffer::target-ended-p target))
+                   (eq (clim3-framebuffer::target-state target) t)
+                   target)))))))
+
+(define-planted-defect keyboard.a-target-that-is-gone-stays
+    (:suite :clim3.properties.keyboard
+     :function clim3-framebuffer::target-state)
+  (constantly t))
+
+(define-planted-defect keyboard.hints-are-tried-only-in-the-middle
+    (:suite :clim3.properties.keyboard
+     :function clim3-framebuffer::area-difference)
+  (constantly '()))
+
+(define-planted-defect keyboard.a-submenu-does-not-cover-a-menu
+    (:suite :clim3.properties.keyboard :function clim3-framebuffer::press-at-pixel)
+  (lambda (entry hpos vpos)
+    (declare (ignore hpos vpos))
+    (call-original entry 1 1)))
+
+(define-planted-defect keyboard.hints-cover-each-other
+    (:suite :clim3.properties.keyboard :function clim3-framebuffer::free-area)
+  (lambda (layer hpos vpos width height taken)
+    (declare (ignore taken))
+    (call-original layer hpos vpos width height '())))
+
+(define-planted-defect keyboard.the-pointer-is-on-the-mark-of-a-scroller
+    (:suite :clim3.properties.keyboard
+     :method (clim3-ext:map-over-children-at-position
+              (t clim3-gadgets:scroller t t)))
+  (lambda (function zone hpos vpos)
+    (dolist (child (reverse (clim3:children zone)))
+      (funcall function child hpos vpos))))
+
+(define-planted-defect keyboard.two-hints-do-the-same
+    (:suite :clim3.properties.keyboard :function clim3-ext:same-effect-p)
+  (constantly nil))
+
+(define-planted-defect keyboard.hints-cover-the-first-letters
+    (:suite :clim3.properties.keyboard :function clim3-framebuffer::area-beside)
+  (constantly nil))
+
+(define-planted-defect keyboard.hints-are-between-two-rows
+    (:suite :clim3.properties.keyboard :function clim3-framebuffer::row-place)
+  (lambda (vmin vmax height)
+    (declare (ignore vmax))
+    (- vmin (floor height 2))))

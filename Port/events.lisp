@@ -148,6 +148,34 @@
   (declare (ignore zone event))
   nil)
 
+;;; Return what the press EVENT would do if ZONE took it, which can be compared
+;;; with SAME-EFFECT-P: NIL for nothing, :FOCUS if it only gives ZONE the focus,
+;;; and otherwise ZONE, or a list that says it.
+(defgeneric clim3-ext:press-effect (zone event)
+  (:method (zone event)
+    (declare (ignore event))
+    zone))
+
+(defun clim3-ext:same-effect-p (effect1 effect2)
+  (or (eql effect1 effect2)
+      (and (consp effect1)
+	   (consp effect2)
+	   (= (length effect1) (length effect2))
+	   (every #'eql effect1 effect2))))
+
+;;; Some zones take a press for something inside them that does not take it
+;;; itself, such as an entry of a menu.  Return a list of all such parts.
+(defgeneric clim3-ext:press-parts (zone)
+  (:method (zone)
+    (declare (ignore zone))
+    '()))
+
+;;; Return the part of ZONE that the press EVENT is for, or NIL.
+(defgeneric clim3-ext:pressed-part (zone event)
+  (:method (zone event)
+    (declare (ignore zone event))
+    nil))
+
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
 ;;; Generic function PREVIEW-EVENT.

@@ -974,6 +974,11 @@
 (define-regression choices.match-a-model.last-row
   choices.match-a-model :list t 12 ((:key :end nil)))
 
+(define-regression choices.match-a-model.items-that-are-not-next-to-each-other
+  choices.match-a-model :multiple-list t 12
+  ((:key :home nil) (:key :down (:control)) (:key :end (:control))
+   (:key :space (:control))))
+
 (define-regression gadgets.a-slider-tells-its-client.set-while-dragging
   gadgets.a-slider-tells-its-client 5/2 :horizontal nil
   ((:press-bar 0) (:set 1) (:release)))
@@ -4586,6 +4591,47 @@
 (define-regression command.a-default-that-fails-is-not-replaced.positive
   command.a-default-that-fails-is-not-replaced 9)
 
+(define-regression keyboard.a-scroller-takes-the-focus-if-nothing-inside-does.alone
+  keyboard.a-scroller-takes-the-focus-if-nothing-inside-does nil nil
+  ((:contents 300) (:tab) (:tab) (:key :down) (:key :end)))
+
+(define-regression keyboard.a-scroller-takes-the-focus-if-nothing-inside-does.field-inside
+  keyboard.a-scroller-takes-the-focus-if-nothing-inside-does t nil
+  ((:contents 300) (:tab) (:tab) (:key :down) (:tab)))
+
+(define-regression keyboard.the-target-matches-a-model.the-next-one-does-not-follow
+  keyboard.the-target-matches-a-model
+  (:pile ((:brick 20 20 (:gem 3 (:empty))) (:gem 4 (:empty)))) () ((integer nil))
+  ((:key :next) (:clear 1) (:key :select)))
+
+(define-regression keyboard.the-target-matches-a-model.another-object
+  keyboard.the-target-matches-a-model (:gem 3 (:empty)) () ((integer nil))
+  ((:key :next) (:new-object 0) (:key :select)))
+
+(define-regression keyboard.a-hint-is-a-click.half-covered
+  keyboard.a-hint-is-a-click
+  (:gem 4 (:corner (:brick 45 45 (:gem 3 (:empty))))) () ((integer nil))
+  nil nil)
+
+(define-regression keyboard.a-hint-is-a-click.focus-around-something
+  keyboard.a-hint-is-a-click
+  (:field (:corner (:brick 45 45 (:gem 3 (:empty))))) () ((integer nil))
+  nil nil)
+
+(define-regression keyboard.a-hint-is-a-click.the-same-object-inside
+  keyboard.a-hint-is-a-click
+  (:gem 3 (:corner (:brick 30 30 (:gem 3 (:empty))))) () ((integer nil))
+  nil nil)
+
+(define-regression keyboard.hints-are-beside-each-other.small-targets
+  keyboard.hints-are-beside-each-other 6 6 8 8 () 0)
+
+(define-regression keyboard.hints-are-beside-each-other.dense-table
+  keyboard.hints-are-beside-each-other 20 10 64 22 () 0)
+
+(define-regression keyboard.hints-are-beside-each-other.many-in-a-corner
+  keyboard.hints-are-beside-each-other 20 10 4 4 () 0)
+
 (define-regression typed-input.an-outer-text-stays-as-it-is.a-number
   typed-input.an-outer-text-stays-as-it-is "1" 23 45)
 
@@ -4785,3 +4831,25 @@
 
 (define-regression reader.whoever-waits-comes-next.once
   reader.whoever-waits-comes-next 1)
+
+(define-regression keyboard.each-usable-entry-of-a-menu-has-a-hint.part-of-a-submenu
+  keyboard.each-usable-entry-of-a-menu-has-a-hint ((nil nil) (t nil) (t 3)) (1 2))
+
+(define-regression keyboard.a-plain-key-shows-hints-only-if-it-is-free.free
+  keyboard.a-plain-key-shows-hints-only-if-it-is-free nil nil t)
+
+(define-regression keyboard.a-scroller-takes-the-focus-if-nothing-inside-does.wheel
+  keyboard.a-scroller-takes-the-focus-if-nothing-inside-does nil nil
+  ((:contents 300) (:wheel 1) (:wheel 2) (:wheel -1)))
+
+(define-regression keyboard.a-scrollbar-has-a-hint-if-it-can-scroll.neither
+  keyboard.a-scrollbar-has-a-hint-if-it-can-scroll 20 20)
+
+(define-regression keyboard.a-scrollbar-has-a-hint-if-it-can-scroll.one
+  keyboard.a-scrollbar-has-a-hint-if-it-can-scroll 300 20)
+
+(define-regression keyboard.hints-leave-room-to-read.a-table
+  keyboard.hints-leave-room-to-read 8 5 34)
+
+(define-regression keyboard.a-hint-is-in-the-row-of-its-zone.low-rows
+  keyboard.a-hint-is-in-the-row-of-its-zone 10 22)

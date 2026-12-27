@@ -90,6 +90,7 @@
     typed-fields
     typein
     dialogs
+    keyboard
     transcript
     buffers
     paragraph

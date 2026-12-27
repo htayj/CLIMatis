@@ -74,6 +74,14 @@
 		       zone clim3-ext:*input-context* event))))
       (call-next-method)))
 
+(defmethod clim3-ext:press-effect ((zone clim3:presentation) event)
+  (let ((applicable (clim3:applicable-translators
+		     zone clim3-ext:*input-context* event)))
+    (if (null applicable)
+	(call-next-method)
+	(destructuring-bind (translator . context) (first applicable)
+	  (list translator context (clim3:gem zone))))))
+
 (defmethod clim3:handle-event
     ((zone clim3:presentation) (event clim3:button-press-event))
   (or (and (eq zone clim3-ext:*pointed-zone*)
@@ -97,6 +105,39 @@
 
 (defmethod clim3-ext:request-rank ((zone clim3:presentation) gestures)
   (innermost-request zone gestures))
+
+;;; The target of the keys answers the innermost request, or a request for a
+;;; part of that answer.
+(defmethod clim3-ext:key-target-p ((zone clim3:presentation) gestures)
+  (cond ((typep zone 'clim3:focusable)
+	 nil)
+	((null clim3-ext:*input-context*)
+	 :later)
+	(t
+	 (let ((rank (innermost-request zone gestures))
+	       (current (position-if-not #'clim3-ext:part-request-p
+					 clim3-ext:*input-context*)))
+	   (and (not (null rank))
+		(or (null current) (<= rank current)))))))
+
+(defmethod clim3-ext:key-object ((zone clim3:presentation))
+  (clim3:gem zone))
+
+;;; A menu that a key opens is beside this zone, or at the pointer if it is
+;;; NIL.
+(defvar clim3-ext:*menu-anchor* nil)
+
+(defmethod clim3-ext:key-action ((zone clim3:presentation) event)
+  (let ((applicable (clim3:applicable-translators
+		     zone clim3-ext:*input-context* event)))
+    (if (null applicable)
+	nil
+	(lambda ()
+	  (let ((clim3-ext:*menu-anchor*
+		  (if (typep (car (first applicable)) 'clim3:menu-translator)
+		      zone
+		      nil)))
+	    (perform-best applicable zone event))))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;

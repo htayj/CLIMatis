@@ -670,6 +670,8 @@ order, perhaps to a window of another port. The documentation changes in between
                       (clim3-application::documentation-text
                                      (clim3:pointer-documentation)
                                      (clim3:current-prompt))))
+
+                       (clim3:pointer-documentation) (clim3:current-prompt))))
         (holds (equal (clim3-application::listed-panes port) (list pane)))
         ;; Nobody has asked for the pane meanwhile, so nobody is told again.
         (setf (clim3:child slot) nil)
@@ -768,3 +770,28 @@ order, perhaps to a window of another port. The documentation changes in between
             (clim3-framebuffer:handle-button-release entry 1 0))
           (holds (null (clim3-ext:layers port)))
           (holds (null (clim3:captured-zone port))))))))
+
+;;; The pointer is still on the button of a command when the command asks for
+;;; something.
+(5am:test (modal.a-prompt-is-shown-together-with-the-gestures
+           :suite :clim3.properties.modal)
+  (let* ((clim3-ext:*command-table*
+           (make-instance 'clim3:list-command-table :command-names '(first-command)))
+         (clim3-ext:*input-context* (prompted-contexts nil))
+         (application (make-instance 'documented-application
+                                     :command-table clim3-ext:*command-table*))
+         (clim3:*application* application)
+         (pane (clim3:pointer-documentation-pane))
+         (zone (clim3:vbox* (clim3:vbrick 20 (clim3-gadgets:button
+                                              (clim3:brick 5 5) 'first-command))
+                            pane)))
+    (with-window (entry zone 200 60)
+      (clim3-framebuffer:handle-pointer-position entry 5 5)
+      (clim3-framebuffer:update-entry entry)
+      (5am:is (string= "Left button: First Command" (shown-text pane)))
+      (setf (application-notes application) '())
+      (setf clim3-ext:*input-context* (prompted-contexts 'integer))
+      (clim3-framebuffer:update-entry entry)
+      (5am:is (= 1 (length (application-notes application))))
+      (5am:is (string= "Give integer.   Left button: First Command"
+                       (shown-text pane))))))

@@ -511,6 +511,15 @@
 (defmethod clim3:accepts-focus-p ((field interactor-field))
   (and (call-next-method) (null (covering-typein field))))
 
+;;; A part of it can still be seen beside the prompt.
+(defmethod clim3-ext:accepts-press-p ((field interactor-field) event)
+  (declare (ignore event))
+  (and (null (covering-typein field)) (call-next-method)))
+
+(defmethod clim3:handle-event :around
+    ((field interactor-field) (event clim3:button-press-event))
+  (if (null (covering-typein field)) (call-next-method) nil))
+
 ;;; Give the focus to FIELD, or if a prompt covers it, as soon as that is
 ;;; gone.
 (defun focus-field (field)
