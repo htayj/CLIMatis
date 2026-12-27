@@ -1962,6 +1962,9 @@
 (define-regression edit.history-keeps-what-was-inserted.fragment
   edit.history-keeps-what-was-inserted "bc" t nil)
 
+(define-regression edit.a-refused-kill-leaves-the-ring-alone.expression
+  edit.a-refused-kill-leaves-the-ring-alone :kill-expression "b")
+
 (define-regression edit.commands-do-not-modify-a-read-only-buffer.undo
   edit.commands-do-not-modify-a-read-only-buffer "a" (:newline) ((:undo 1)))
 

@@ -576,6 +576,27 @@ string that is inserted where it is, and the mark before it."
     (setf (clim3-edit:buffer-string buffer) (format nil "~{~a~%~}" strings))
     (holds (= 1 (clim3-edit:line-count buffer)))))
 
+(defproperty edit.a-refused-kill-leaves-the-ring-alone
+    ((command (gen-member :kill-word :kill-line :kill-region :kill-expression
+                          :backward-kill-word :backward-kill-line :backward-kill-expression))
+     (text (gen-edit-text)))
+    (:suite :clim3.properties.edit)
+  (let* ((clim3-edit:*kill-ring* (list "old"))
+         (buffer (clim3-edit:make-buffer (concatenate 'string "a" text "b")))
+         (refused-p nil))
+    (case command
+      (:kill-region (clim3-edit:select-all buffer))
+      ((:kill-word :kill-line :kill-expression) (clim3-edit:beginning-of-buffer buffer)))
+    (let ((clim3-edit:*read-only-p* t))
+      (handler-bind ((clim3-edit:edit-event
+                       (lambda (event)
+                         (when (eq :read-only (clim3-edit:event-name event))
+                           (setf refused-p t)))))
+        (clim3-edit:execute-command (edit-command-name command) buffer)))
+    (holds refused-p)
+    (holds (equal '("old") clim3-edit:*kill-ring*))
+    (holds (not (eq :kill (clim3-edit:command-kind buffer))))))
+
 (defproperty edit.commands-do-not-modify-a-read-only-buffer
     ((text (gen-edit-text)) (before (list (gen-edit-operation) :max-length 5))
      (operations (list (gen-history-operation) :max-length 15)))
