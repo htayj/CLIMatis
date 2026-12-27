@@ -248,6 +248,13 @@ function that returns the numbers of the processes that did so."
         while (< (seconds-since start) seconds)
         do (sleep 1/50)))
 
+(5am:def-test fallback.bar-in-a-filename (:suite :clim3.properties.fallback)
+  (let ((candidates (clim3-fonts::parse-candidates
+                     '("/fonts/A|B.ttf|0|TrueType|True|False|41-5a") :roman)))
+    (5am:is (= 1 (length candidates)))
+    (when candidates
+      (5am:is (equal #p"/fonts/A|B.ttf" (clim3-fonts::candidate-pathname (first candidates)))))))
+
 (defproperty fallback.fontconfig-can-fail
     ((commands (gen-member "sleep 20" "exec sleep 20" "exit 1" "kill -9 $$" "yes x"
                            "echo '||||'" "echo 'a|0|TrueType|True|False|zz-'"

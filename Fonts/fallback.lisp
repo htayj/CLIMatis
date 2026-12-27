@@ -73,11 +73,22 @@
 (defparameter *candidate-format*
   "%{file}|%{index}|%{fontformat}|%{outline}|%{color}|%{charset}\\n")
 
+;;; Only the filename can contain a vertical bar.
+(defun candidate-fields (line)
+  (let ((end (length line)) (fields '()))
+    (loop repeat 5
+	  for separator = (position #\| line :end end :from-end t)
+	  do (when (null separator)
+	       (return-from candidate-fields nil))
+	     (push (subseq line (1+ separator) end) fields)
+	     (setf end separator))
+    (cons (subseq line 0 end) fields)))
+
 ;;; The upper half of an index is the number of a named instance of a
 ;;; variable font, or says that it is the variable font itself.
 (defun parse-candidate (line face)
   (destructuring-bind (&optional file index format outline color coverage)
-      (uiop:split-string line :separator "|")
+      (candidate-fields line)
     (if (and coverage
 	     (member format '("TrueType" "CFF") :test #'string=)
 	     (string= outline "True")
