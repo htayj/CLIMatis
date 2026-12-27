@@ -49,9 +49,25 @@
 (clim3:define-command typed-span ((span typed-span) (amount integer))
   (record-call 'typed-span span amount))
 
+;;; What is typed for it must not be remembered.
+(clim3:define-presentation-type typed-secret (clim3:string-type) ())
+
+(defmethod clim3:history-key ((type typed-secret))
+  nil)
+
+(clim3:define-command typed-login ((person typed-name) (secret typed-secret))
+  (record-call 'typed-login person secret))
+
+(clim3:define-command typed-secrets ((secrets (sequence :element typed-secret))
+                                     (amount integer))
+  (record-call 'typed-secrets secrets amount))
+
 (defparameter *typed-table*
   (clim3:make-command-table :commands '(typed-pay typed-none typed-span)
                             :keystrokes '((((#\n)) typed-none))))
+
+(defparameter *secret-table*
+  (clim3:make-command-table :commands '(typed-login typed-secrets)))
 
 (defun long-name-p (person)
   (> (length (typed-person-name person)) 2))
@@ -100,13 +116,14 @@
                          (clim3-framebuffer:zone (typing-entry)))
                :from-end t))
 
-(defun call-with-typing (function script)
+(defun call-with-typing (function script &key (command-table *typed-table*))
   "Call FUNCTION while SCRIPT, a list of functions, does what the user would do. Return
 a list of the values of FUNCTION, or a keyword that says how it was left."
   (let* ((clim3-ext:*input-context* '())
-         (clim3-ext:*command-table* *typed-table*)
+         (clim3-ext:*command-table* command-table)
          (clim3:*port* (make-instance 'scripted-port :script script))
-         (clim3:*application* (make-instance 'typing-application))
+         (clim3:*application* (make-instance 'typing-application
+                                             :command-table command-table))
          (clim3:*key-handler* (make-instance 'clim3-application::application-key-handler))
          (clim3:*button-handler* clim3:*null-button-handler*)
          (clim3-edit:*kill-ring* '())

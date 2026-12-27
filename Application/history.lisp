@@ -16,7 +16,9 @@
 (defparameter clim3:*input-history-length* 30)
 
 ;;; Return the key of the history that a request for TYPE uses.  By default,
-;;; the parameters of TYPE do not matter.
+;;; the parameters of TYPE do not matter.  A method can return NIL for a type
+;;; such as that of passwords.  Then neither a text for TYPE is remembered,
+;;; nor any text that contains one.
 (defgeneric clim3:history-key (type))
 
 (defmethod clim3:history-key ((type clim3:presentation-type))
@@ -101,14 +103,35 @@
 ;;; HISTORY is T for the history of TYPE, NIL for none, or the key of another
 ;;; one.
 (defun key-for (type history)
-  (if (eq history t) (clim3:history-key type) history))
+  (let ((key (clim3:history-key type)))
+    (if (or (null key) (eq history t)) key history)))
+
+(defun secret-type-p (type)
+  (null (clim3:history-key type)))
 
 (defun remember-typed-input (application key input)
-  (let ((text (clim3:typed-input-text input)))
+  (let ((text (clim3:typed-input-text input))
+	(secrets (remove-if-not #'secret-type-p
+				(clim3-presentation::all-parts input)
+				:key #'first)))
     (loop for (type start end) in (clim3:typed-input-parts input)
-	  do (remember-text application (clim3:history-key type)
-			    (part-of-text text start end)))
-    (remember-text application key (trimmed-text text))))
+	  do (unless (loop for (nil secret-start secret-end) in secrets
+			     thereis (<= start secret-start secret-end end))
+	       (remember-text application (clim3:history-key type)
+			      (part-of-text text start end))))
+    (when (null secrets)
+      (remember-text application key (trimmed-text text)))))
+
+;;; TEXT is the one of an object that was supplied as a member of TYPE.  What
+;;; it consists of is only known after it has been parsed.  If that fails, the
+;;; types that were expected count.
+(defun secret-text-p (type text)
+  (let ((reading (clim3-presentation::read-contents
+		  type (clim3-edit:text-string text))))
+    (or (some #'secret-type-p
+	      (mapcar #'first (clim3-presentation::parsed reading)))
+	(loop for (nil nil types) in (clim3-presentation::tokens reading)
+		thereis (some #'secret-type-p (mapcar #'first types))))))
 
 (defmethod clim3-ext:note-answer
     ((application clim3:application) type prompt object label gesture history)
@@ -122,7 +145,7 @@
 	   ;; An object without a text can be an answer, but it is no entry.
 	   (let ((text (handler-case (object-fragment object label)
 			 (error () nil))))
-	     (unless (null text)
+	     (unless (or (null text) (secret-text-p type text))
 	       (remember-text application key text)))))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;

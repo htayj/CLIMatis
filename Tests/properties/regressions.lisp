@@ -3888,3 +3888,15 @@
 (define-regression input-history.earlier-lines-are-recalled.and-back
   input-history.earlier-lines-are-recalled
   ("x" :up :up :down :down :up "7" :up :down) ("7" "8"))
+
+(define-regression input-history.secrets-are-not-remembered.argument
+  input-history.secrets-are-not-remembered 5 t)
+
+(define-regression input-history.secrets-are-not-remembered.argument-of-a-click
+  input-history.secrets-are-not-remembered 5 nil)
+
+(define-regression input-history.secrets-are-not-remembered.inside-an-argument
+  input-history.secrets-are-not-remembered 6 t)
+
+(define-regression input-history.secrets-are-not-remembered.another-history
+  input-history.secrets-are-not-remembered 1 t)

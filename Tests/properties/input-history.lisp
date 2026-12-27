@@ -137,3 +137,45 @@
                                caret (length shown)))))))
           (holds (string= shown (field-value)) "After ~S." step)
           (holds (= caret (clim3-gadgets:caret-index (typing-field))))))))))
+
+;;; A type without a key: neither its text nor anything around it is remembered, but the
+;;; other parts are.
+(defparameter *secret-answers*
+  '((typed-secret t "xyzzy" "xyzzy")
+    (typed-secret other "xyzzy" "xyzzy")
+    ((clim3:satisfying :type typed-secret :predicate stringp) t "xyzzy" "xyzzy")
+    ((or :types (integer typed-secret)) t "xyzzy" "xyzzy")
+    ((sequence :element typed-secret) t "plugh, xyzzy" ("plugh" "xyzzy"))
+    (clim3:command t "typed-login Zed xyzzy" (typed-login :zed "xyzzy"))
+    (clim3:command t "typed-secrets (plugh, xyzzy) 5" (typed-secrets ("plugh" "xyzzy") 5)))
+  "A type, a history, a text and the object that it stands for.")
+
+(defproperty input-history.secrets-are-not-remembered
+    ((answer (gen-integer-in 0 (1- (length *secret-answers*)))) (typed-p (gen-boolean)))
+    (:suite :clim3.properties.input-history)
+  (destructuring-bind (type history text object) (elt *secret-answers* answer)
+    (let ((object (subst (seventh *typed-persons*) :zed object)))
+      (call-with-typing
+       (lambda ()
+         (let ((application clim3:*application*))
+           (clim3:clear-input-history application)
+           (holds (equal object
+                         (if (eq type 'clim3:command)
+                             (clim3:acquire-action application)
+                             (nth-value 0 (clim3:accept type :history history)))))
+           (loop for key being the hash-keys
+                   of (clim3-application::histories application)
+                 do (dolist (entry (entry-texts key))
+                      (holds (not (search "xyzzy" entry)) "~S has ~S." key entry)
+                      (holds (not (search "plugh" entry)) "~S has ~S." key entry)))
+           (when (and typed-p (eq type 'clim3:command))
+             (holds (equal (entry-texts 'clim3:command-name)
+                           (list (string-downcase (first object)))))
+             (holds (or (entry-texts 'typed-name) (entry-texts 'integer))))))
+       (list (lambda ()
+               (clim3:focus (typing-field))
+               (if typed-p
+                   (text-and-return text)
+                   (clim3:supply object
+                                 (if (eq type 'clim3:command) type nil)))))
+       :command-table *secret-table*))))

@@ -263,7 +263,11 @@
       :parts (loop for (type start end object label)
 		     in (clim3-presentation::outermost-parts (reading field))
 		   collect (list type (aref indices start) (aref indices end)
-				 object label)))))
+				 object label))
+      :all-parts (loop for (type start end)
+			 in (clim3-presentation::parsed (reading field))
+		       collect (list type (aref indices start)
+				     (aref indices end))))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;

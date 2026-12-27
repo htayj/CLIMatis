@@ -21,7 +21,10 @@
    ;; A list with an element (TYPE START END OBJECT LABEL) for each part of
    ;; the text that is not inside another part, in the order of the text.
    ;; START and END are indices in the text.
-   (%parts :initarg :parts :reader clim3:typed-input-parts)))
+   (%parts :initarg :parts :reader clim3:typed-input-parts)
+   ;; A list with an element (TYPE START END) for each part, also for those
+   ;; inside another one, and for the entire text.
+   (%all-parts :initarg :all-parts :reader all-parts)))
 
 ;;; This function is called once for each answer that ACCEPT or
 ;;; ACQUIRE-ACTION returns, just before that.  GESTURE is an instance of

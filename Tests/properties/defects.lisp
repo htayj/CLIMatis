@@ -3992,3 +3992,11 @@
   (lambda (type history)
     (declare (ignore history))
     (call-original type t)))
+
+(define-planted-defect input-history.only-the-type-itself-is-secret
+    (:suite :clim3.properties.input-history :function clim3-presentation::all-parts)
+  (constantly '()))
+
+(define-planted-defect input-history.a-click-tells-the-secret
+    (:suite :clim3.properties.input-history :function clim3-application::secret-text-p)
+  (constantly nil))
