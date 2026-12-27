@@ -44,7 +44,7 @@
 			       (and (< (char-code character) 127)
 				    (or (alphanumericp character)
 					(char= character #\-))))
-			     (or (zpb-ttf:postscript-name loader) ""))))
+			     (or (clim3-truetype:postscript-name loader) ""))))
     (if (string= name "") "Unnamed" name)))
 
 ;;; Return the data of a stream that maps the indices of glyphs, which have

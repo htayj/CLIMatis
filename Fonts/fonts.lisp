@@ -61,7 +61,7 @@
 
 ;;; The fonts that have been made already.  Keys are fully specified
 ;;; text styles.
-(defvar *fonts* (make-hash-table :test #'eq))
+(defvar *fonts* (make-hash-table :test #'eq :synchronized t))
 
 ;;; Fonts for scales other than 1.  Keys are lists of a text style and a
 ;;; scale.  Zooming makes many of them, so all of them are forgotten when
@@ -71,7 +71,11 @@
 (defparameter *maximum-scaled-fonts* 200)
 
 ;;; Keys are pathnames.
-(defvar *font-loaders* (make-hash-table :test #'equal))
+(defvar *font-loaders* (make-hash-table :test #'equal :synchronized t))
+
+(defun make-font-tables ()
+  (values (make-hash-table :test #'eq :synchronized t)
+	  (make-hash-table :test #'equal :synchronized t)))
 
 ;;; The number of times that texts had to be measured again, because other
 ;;; fonts have been found or registered.
@@ -87,12 +91,13 @@
 		  :name name
 		  :generic generic
 		  :sources (loop for (face source) in files
-				 collect (list (canonical-face face) source))))
-	(position (position name *font-families*
-			    :key #'name :test #'string-equal)))
-    (if (null position)
-	(setf *font-families* (append *font-families* (list family)))
-	(setf (nth position *font-families*) family))
+				 collect (list (canonical-face face) source)))))
+    (sb-thread:with-recursive-lock (*search-lock*)
+      (let ((position (position name *font-families*
+				:key #'name :test #'string-equal)))
+	(if (null position)
+	    (setf *font-families* (append *font-families* (list family)))
+	    (setf (nth position *font-families*) family))))
     (forget-fonts)
     ;; Texts have been measured with the fonts of before.
     (sb-thread:with-recursive-lock (*search-lock*)
@@ -100,9 +105,9 @@
     name))
 
 (defun forget-instances ()
-  ;; Another thread can be using the table.
-  (setf *fonts* (make-hash-table :test #'eq))
-  (clrhash *scaled-fonts*))
+  ;; Another thread can be looking for a font, and it must not remember in the
+  ;; new tables what it finds.
+  (setf (values *fonts* *scaled-fonts*) (make-font-tables)))
 
 (defun forget-fonts ()
   (forget-instances)
@@ -162,8 +167,7 @@
 (defvar *patient-p* nil)
 
 (defun make-patient-fonts ()
-  (cons (make-hash-table :test #'eq)
-	(make-hash-table :test #'equal :synchronized t)))
+  (multiple-value-call #'cons (make-font-tables)))
 
 (defun call-with-patient-fonts (function fonts)
   (let ((*patient-p* t)
@@ -192,10 +196,20 @@
 	     ((equal face '(:bold :italic)) '(:bold :oblique))
 	     (t face)))))
 
+;;; Return the value for KEY in TABLE, which is VALUE if there was none.  When
+;;; two threads make something at the same time, both get the first one.
+(defun remember (key value table)
+  (sb-ext:with-locked-hash-table (table)
+    (or (gethash key table)
+	(setf (gethash key table) value))))
+
 (defun find-font-loader (pathname)
   (or (gethash pathname *font-loaders*)
-      (setf (gethash pathname *font-loaders*)
-	    (zpb-ttf:open-font-loader pathname))))
+      (let* ((new-loader (zpb-ttf:open-font-loader pathname))
+	     (loader (remember pathname new-loader *font-loaders*)))
+	(unless (eq loader new-loader)
+	  (zpb-ttf:close-font-loader new-loader))
+	loader)))
 
 ;;; Return a font, or NIL if FAMILY has none for FACE that is installed.
 (defun family-font (family face size)
@@ -231,17 +245,18 @@
 ;;; components that TEXT-STYLE does not specify are those of the default
 ;;; text style.
 (defun text-style-to-font (text-style &optional (scale 1))
-  (let ((style (clim3:merge-text-styles text-style)))
+  (let ((style (clim3:merge-text-styles text-style))
+	(fonts *fonts*)
+	(scaled-fonts *scaled-fonts*))
     (if (= scale 1)
-	(or (gethash style *fonts*)
-	    (setf (gethash style *fonts*) (find-font style 1)))
+	(or (gethash style fonts)
+	    (remember style (find-font style 1) fonts))
 	(let ((key (list style scale)))
-	  (or (gethash key *scaled-fonts*)
-	      (progn (when (>= (hash-table-count *scaled-fonts*)
-			       *maximum-scaled-fonts*)
-		       (clrhash *scaled-fonts*))
-		     (setf (gethash key *scaled-fonts*)
-			   (find-font style scale))))))))
+	  (or (gethash key scaled-fonts)
+	      (let ((font (find-font style scale)))
+		(when (>= (hash-table-count scaled-fonts) *maximum-scaled-fonts*)
+		  (clrhash scaled-fonts))
+		(remember key font scaled-fonts)))))))
 
 (defun find-font (style scale)
   (or (loop with families = (candidate-families (clim3:family style))
@@ -880,12 +895,15 @@
     (declare (type known-characters known))
     (or (gethash string table)
 	(let ((run (make-run font string)))
-	  (when (> (incf (known-run-characters known) (length string))
-		   *maximum-run-characters*)
-	    (clrhash table)
-	    (setf (known-run-characters known) (length string)))
-	  ;; The client can modify STRING.
-	  (setf (gethash (copy-seq string) table) run)))))
+	  (sb-ext:with-locked-hash-table (table)
+	    (or (gethash string table)
+		(progn
+		  (when (> (incf (known-run-characters known) (length string))
+			   *maximum-run-characters*)
+		    (clrhash table)
+		    (setf (known-run-characters known) (length string)))
+		  ;; The client can modify STRING.
+		  (setf (gethash (copy-seq string) table) run))))))))
 
 (defun text-width (font string)
   (run-width (glyph-run font string)))

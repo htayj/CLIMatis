@@ -157,10 +157,28 @@
 		(+ left ink-left)
 		(+ top ink-top))))))
 
+;;; The library reads the outline and the bounding box of a glyph, and the name
+;;; of a font, when they are asked for the first time.  The stream for that
+;;; belongs to the font loader, which all sizes of a font and all threads share.
+(defvar *reading-lock* (sb-thread:make-mutex :name "TrueType file"))
+
+(defun call-with-reading-lock (function)
+  (sb-thread:with-recursive-lock (*reading-lock*)
+    (funcall function)))
+
+(defun glyph-contours (glyph)
+  (call-with-reading-lock (lambda () (zpb-ttf:contours glyph))))
+
+(defun glyph-box (glyph)
+  (call-with-reading-lock (lambda () (zpb-ttf:bounding-box glyph))))
+
+(defun postscript-name (font-loader)
+  (call-with-reading-lock (lambda () (zpb-ttf:postscript-name font-loader))))
+
 (defun instantiate-glyph (units/em glyph point-size resolution)
   (let ((factor (coerce (/ (* point-size resolution 1/72) units/em) 'double-float))
 	(outline (clim3-rendering:make-outline)))
-    (loop for contour across (zpb-ttf:contours glyph)
+    (loop for contour across (glyph-contours glyph)
 	  do (add-contour outline contour factor))
     (multiple-value-bind (mask x-offset y-offset)
 	(outline-mask outline :even-odd)
@@ -244,7 +262,7 @@
   (let* ((loader (font-loader font))
 	 (boxes (loop for char across characters
 		      when (has-character-p loader char)
-			collect (zpb-ttf:bounding-box
+			collect (glyph-box
 				 (zpb-ttf:find-glyph char loader))))
 	 (top (loop for box in boxes maximize (aref box 3)))
 	 (bottom (loop for box in boxes minimize (aref box 1)))

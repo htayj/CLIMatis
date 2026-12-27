@@ -39,7 +39,7 @@
 ;;; We keep a database of commonly-used colors.  Case, spaces, and
 ;;; hyphens in names are not significant.
 
-(defparameter *colors* (make-hash-table :test #'equal))
+(defparameter *colors* (make-hash-table :test #'equal :synchronized t))
 
 (defun normalize-color-name (name)
   (string-downcase

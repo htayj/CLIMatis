@@ -99,6 +99,7 @@
     cover
     runs
     measuring
+    threads
     limits
     marks
     connection))
