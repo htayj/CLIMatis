@@ -95,13 +95,14 @@
   (setf (clim3:child mixer)
 	(clim3:hbox*
 	 (clim3:hbrick
-	  160
+	  180
 	  (clim3:vbox
 	   (loop for slider in (sliders mixer)
 		 for name in '("Red" "Green" "Blue")
-		 collect (clim3:hbox*
-			  (clim3:hbrick 44 (clim3:left (label name)))
-			  slider))))
+		 collect (clim3:border
+			  2 (clim3:hbox*
+			     (clim3:hbrick 52 (clim3:left (label name)))
+			     slider)))))
 	 (clim3:hbrick 8)
 	 (clim3:hbrick 40 (swatch mixer))))
   (show-color mixer))
@@ -132,22 +133,22 @@
 (defparameter *longest-text* 24)
 
 (defun complain-about-text ()
-  (if (> (length (clim3:field-value 'text)) *longest-text*)
-      '(("This text is too long for a note." text))
+  (if (> (length (clim3:field-value :text)) *longest-text*)
+      '(("This text is too long for a note." :text))
       '()))
 
 ;;; The dialog only has a field for the day while the note is urgent.
 (clim3:define-command add-note ()
   (multiple-value-bind (values done-p)
       (clim3:accepting-values (:title "New note" :check #'complain-about-text)
-	(list (clim3:field 'text 'string :prompt "Text")
-	      (clim3:field 'size '(member :choices (:small :large))
+	(list (clim3:field :text 'string :prompt "Text")
+	      (clim3:field :size '(member :choices (:small :large))
 			   :prompt "Size" :default :small)
-	      (clim3:field 'color 'note-color
+	      (clim3:field :color 'note-color
 			   :prompt "Color" :default *default-color*)
-	      (clim3:field 'urgent 'boolean :prompt "Urgent")
-	      (if (clim3:field-value 'urgent)
-		  (list (clim3:field 'day '(integer :low 1 :high 31)
+	      (clim3:field :urgent 'boolean :prompt "Urgent")
+	      (if (clim3:field-value :urgent)
+		  (list (clim3:field :day '(integer :low 1 :high 31)
 				     :prompt "Day of the month"))
 		  '())))
     (when done-p
