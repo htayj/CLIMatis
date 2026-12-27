@@ -3666,3 +3666,9 @@
 
 (define-regression frames.a-switch-leaves-other-drags-alone.other-window
   frames.a-switch-leaves-other-drags-alone nil 5 (0))
+
+(define-regression application.errors-are-for-their-application.command
+  application.errors-are-for-their-application 2 ((t 0)))
+
+(define-regression application.errors-are-for-their-application.posted-function
+  application.errors-are-for-their-application 3 ((nil 1)))

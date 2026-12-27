@@ -3745,3 +3745,12 @@
      :function clim3-application::end-drag-in-layout)
   (lambda (application)
     (clim3:release-capture (clim3:port application))))
+
+(define-planted-defect application.errors-are-for-everybody
+    (:suite :clim3.properties.application
+     :function clim3-application::run-command-loop)
+  (lambda (application)
+    (handler-bind ((error (lambda (condition)
+                            (unless (eq clim3:*application* application)
+                              (clim3:handle-command-error application condition)))))
+      (call-original application))))

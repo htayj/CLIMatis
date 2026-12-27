@@ -323,3 +323,58 @@ none of them can be reached afterwards."
              (call-with-application-list
               (lambda () (clim3:run-application first :port port)))))
       (holds (equal results '(:refused))))))
+
+;;; An error is for the application that signals it, although the others are on the stack.
+
+(defclass asked-application (listed-application)
+  ((times-asked :initform 0 :accessor times-asked))
+  (:default-initargs
+   :command-table (clim3:make-command-table :commands '(fail-and-go-on))))
+
+(defmethod clim3:handle-command-error ((application asked-application) condition)
+  (declare (ignore condition))
+  (incf (times-asked application)))
+
+(clim3:define-command fail-and-go-on ()
+  (with-simple-restart (go-on "Go on.")
+    (error "This command always fails.")))
+
+(defproperty application.errors-are-for-their-application
+    ((count (gen-integer-in 1 4))
+     (errors (list (tuple (gen-boolean) (gen-natural)) :max-length 5)))
+    (:suite :clim3.properties.application)
+  "Each error is one of a command of the innermost application, or one of a function
+that was posted for any of them."
+  (let* ((port (make-instance 'scripted-port))
+         (applications (loop repeat count collect (make-instance 'asked-application)))
+         (innermost (alexandria:lastcar applications))
+         (expected (make-list count :initial-element 0)))
+    (labels ((posted (application)
+               (lambda ()
+                 (clim3:call-in-application application #'fail-and-go-on)
+                 (handle-posted-events port)))
+             (run (rest)
+               (setf (scripted-port-script port)
+                     (if (rest rest)
+                         (list (lambda ()
+                                 (run (rest rest))
+                                 (clim3:exit-application (first rest))))
+                         (append (loop for (command-p index) in errors
+                                       collect (if command-p
+                                                   (supply-action 'fail-and-go-on)
+                                                   (posted (nth (mod index count)
+                                                                applications))))
+                                 (list (lambda ()
+                                         (clim3:exit-application innermost))))))
+               (clim3:run-application (first rest) :port port)))
+      (loop for (command-p index) in errors
+            do (incf (nth (if command-p (1- count) (mod index count)) expected)))
+      (call-with-application-list
+       (lambda ()
+         (handler-bind ((simple-error
+                          (lambda (condition)
+                            (let ((restart (find-restart 'go-on condition)))
+                              (unless (null restart)
+                                (invoke-restart restart))))))
+           (run applications))))
+      (holds (equal (mapcar #'times-asked applications) expected)))))

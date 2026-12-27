@@ -147,7 +147,9 @@
 ;;; no request that arrives while WINDOW-CLOSE-REQUESTED asks the user
 ;;; something would be handled if it were called by the handler.  When
 ;;; the connection to the window system is lost, EXIT-APPLICATION is
-;;; called once, but the application exits no matter what it does.
+;;; called once, but the application exits no matter what it does.  An error
+;;; can also be one of another application, which runs inside this one or
+;;; around it, and is not for APPLICATION then.
 (defun run-command-loop (application)
   (loop with close-requested-p = nil
 	with lost-p = nil
@@ -170,7 +172,8 @@
 			      (return-from iteration)))))
 		      (error
 			(lambda (condition)
-			  (clim3:handle-command-error application condition))))
+			  (when (eq clim3:*application* application)
+			    (clim3:handle-command-error application condition)))))
 		   (when close-requested-p
 		     (setf close-requested-p nil)
 		     (cond (lost-p
