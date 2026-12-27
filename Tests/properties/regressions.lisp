@@ -5263,6 +5263,9 @@
 (define-regression command-dialogs.a-dialog-in-place-of-the-line.canceled
   command-dialogs.a-dialog-in-place-of-the-line (clim3:? 5) t)
 
+(define-regression dialogs.each-style-shows-the-value.number
+  dialogs.each-style-shows-the-value 3 0 t ((:set 1) (:key (:up))))
+
 (define-regression dialogs.a-neighbor-gets-the-focus.last
   dialogs.a-neighbor-gets-the-focus 2 1 2 1)
 

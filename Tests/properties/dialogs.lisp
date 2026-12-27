@@ -904,7 +904,10 @@ of the window."
                             (coerce (clim3-application::entry-elements entry) 'list))))
             (found-p
              (holds (clim3:ptypep object type))
-             (holds (equal object (clim3-gadgets:value gadget))))
+             (holds (equal object (clim3-gadgets:value gadget)))
+             (when (eq (clim3-application::style entry) :slider)
+               (holds (string= (princ-to-string object)
+                               (shown-text (clim3-gadgets::value-wrap gadget))))))
             (t
              (holds (not (clim3:ptypep (clim3-gadgets:value gadget) type)))))
       (if found-p (list object) '()))))
