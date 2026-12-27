@@ -123,7 +123,7 @@
 ;;; The registered families in the order of registration.
 (defvar *font-families* '())
 
-(defvar *search-lock* (sb-thread:make-mutex :name "missing characters"))
+(defvar *search-lock* (bt:make-recursive-lock "missing characters"))
 
 ;;; Keys are lists of a generic family, a face, and the name of one of the
 ;;; three parts of the search.  Values are lists of candidates.
@@ -179,7 +179,7 @@
 (defun ensure-candidates (part generic face patient-p)
   (let ((key (list generic face part)))
     (flet ((known ()
-	     (sb-thread:with-recursive-lock (*search-lock*)
+	     (bt:with-recursive-lock-held (*search-lock*)
 	       (gethash key *candidates*))))
       (multiple-value-bind (candidates found-p) (known)
 	(if found-p
@@ -188,7 +188,7 @@
 		(find-candidates part generic face patient-p)
 	      (if late-p
 		  (values '() t)
-		  (sb-thread:with-recursive-lock (*search-lock*)
+		  (bt:with-recursive-lock-held (*search-lock*)
 		    ;; Another thread can have been faster.
 		    (multiple-value-bind (others found-p)
 			(gethash key *candidates*)
@@ -244,7 +244,7 @@
 		     (when late-p
 		       (return nil))
 		     (multiple-value-bind (glyph outline)
-			 (sb-thread:with-recursive-lock (*search-lock*)
+			 (bt:with-recursive-lock-held (*search-lock*)
 			   (loop for candidate in candidates
 				 do (multiple-value-bind (found outline)
 					(candidate-glyph candidate char)
@@ -256,7 +256,7 @@
 		finally (return (setf (gethash key *found-glyphs*) nil)))))))
 
 (defun forget-found-glyphs ()
-  (sb-thread:with-recursive-lock (*search-lock*)
+  (bt:with-recursive-lock-held (*search-lock*)
     (clrhash *candidates*)
     (clrhash *found-glyphs*)
     (clrhash *letter-extents*)))

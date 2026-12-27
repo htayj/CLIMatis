@@ -25,7 +25,7 @@
   (let ((class (find-class class-name nil)))
     (if (null class)
 	'()
-	(mapcar #'class-name (sb-mop:class-direct-superclasses class)))))
+	(mapcar #'class-name (closer-mop:class-direct-superclasses class)))))
 
 ;;; Return the names of all panes of the class with the name CLASS-NAME that
 ;;; are known when a macro is expanded.

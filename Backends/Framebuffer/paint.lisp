@@ -424,10 +424,10 @@
 ;;; Return true if METHOD can be called for a port with the class precedence
 ;;; list PRECEDENCE-LIST, instead of the method above or around it.
 (defun overriding-method-p (method precedence-list)
-  (let* ((specializer (first (sb-mop:method-specializers method)))
+  (let* ((specializer (first (closer-mop:method-specializers method)))
 	 (class (if (typep specializer 'class)
 		    specializer
-		    (class-of (sb-mop:eql-specializer-object specializer))))
+		    (class-of (closer-mop:eql-specializer-object specializer))))
 	 (position (position class precedence-list)))
     (and (not (eq method *own-mask-method*))
 	 (not (null position))
@@ -441,14 +441,14 @@
 
 (defun glyphs-together-p (port)
   (let* ((class (class-of port))
-	 (precedence-list (sb-mop:class-precedence-list class))
+	 (precedence-list (closer-mop:class-precedence-list class))
 	 (entry (gethash class *joint-glyphs*)))
     (if (and (not (null entry)) (eq (car entry) precedence-list))
 	(cdr entry)
 	(let ((together-p
 		(notany (lambda (method)
 			  (overriding-method-p method precedence-list))
-			(sb-mop:generic-function-methods
+			(closer-mop:generic-function-methods
 			 #'clim3-ext:paint-mask))))
 	  (setf (gethash class *joint-glyphs*)
 		(cons precedence-list together-p))
@@ -461,14 +461,14 @@
 
 (defclass mask-watcher () ())
 
-(defmethod sb-mop:update-dependent
+(defmethod closer-mop:update-dependent
     (generic-function (dependent mask-watcher) &rest arguments)
   (declare (ignore generic-function arguments))
   (forget-joint-glyphs))
 
 (defvar *mask-watcher*
   (let ((watcher (make-instance 'mask-watcher)))
-    (sb-mop:add-dependent #'clim3-ext:paint-mask watcher)
+    (closer-mop:add-dependent #'clim3-ext:paint-mask watcher)
     watcher))
 
 (defmethod clim3-fonts:paint-glyphs ((port framebuffer-port) font text ink)

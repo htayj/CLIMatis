@@ -27,10 +27,10 @@
 ;;; class.
 (defun classes-with-methods (generic-function class ignored-classes)
   (multiple-value-bind (methods certain-p)
-      (sb-mop:compute-applicable-methods-using-classes
+      (closer-mop:compute-applicable-methods-using-classes
        generic-function (list class))
     (values (loop for method in methods
-		  for specializer = (first (sb-mop:method-specializers method))
+		  for specializer = (first (closer-mop:method-specializers method))
 		  unless (or (not (typep specializer 'class))
 			     (member (class-name specializer) ignored-classes))
 		    collect specializer)
@@ -38,9 +38,9 @@
 
 ;;; CLASS need not have been finalized just because a subclass has instances.
 (defun finalized-precedence-list (class)
-  (unless (sb-mop:class-finalized-p class)
-    (sb-mop:finalize-inheritance class))
-  (sb-mop:class-precedence-list class))
+  (unless (closer-mop:class-finalized-p class)
+    (closer-mop:finalize-inheritance class))
+  (closer-mop:class-precedence-list class))
 
 ;;; Return true if the most specific method on GENERIC-FUNCTION, other than
 ;;; those for IGNORED-CLASSES, answers for everything that an instance of CLASS
@@ -86,7 +86,7 @@
 
 (defun zone-kind (zone)
   (let* ((class (class-of zone))
-	 (precedence-list (sb-mop:class-precedence-list class))
+	 (precedence-list (closer-mop:class-precedence-list class))
 	 (entry (gethash class *kinds*)))
     (if (and (not (null entry)) (eq (car entry) precedence-list))
 	(cdr entry)
@@ -101,15 +101,15 @@
 
 (defclass method-watcher () ())
 
-(defmethod sb-mop:update-dependent
+(defmethod closer-mop:update-dependent
     (generic-function (dependent method-watcher) &rest arguments)
   (declare (ignore generic-function arguments))
   (forget-kinds))
 
 (defvar *method-watcher*
   (let ((watcher (make-instance 'method-watcher)))
-    (sb-mop:add-dependent #'clim3-ext:paint watcher)
-    (sb-mop:add-dependent #'clim3-ext:appearance watcher)
+    (closer-mop:add-dependent #'clim3-ext:paint watcher)
+    (closer-mop:add-dependent #'clim3-ext:appearance watcher)
     watcher))
 
 ;;; Whoever develops an application defines methods again while its windows are
@@ -123,7 +123,7 @@
 
 (defclass look-watcher () ())
 
-(defmethod sb-mop:update-dependent
+(defmethod closer-mop:update-dependent
     (generic-function (dependent look-watcher) &rest arguments)
   (declare (ignore generic-function arguments))
   (clim3-zone::count-up *look-count*))
@@ -149,7 +149,7 @@
 			    #'clim3-color::background
 			    #'clim3:thickness #'clim3:cap #'clim3:joint
 			    #'clim3:dashes #'clim3:dash-phase))
-      (sb-mop:add-dependent function watcher))
+      (closer-mop:add-dependent function watcher))
     watcher))
 
 (defmethod clim3-zone::look-known-p ((zone clim3-ext:update-mixin))

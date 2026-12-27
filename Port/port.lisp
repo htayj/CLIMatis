@@ -81,9 +81,9 @@
 ;;; Return a list of the ports, oldest port first.
 (defun existing-ports ()
   (bt:with-lock-held (*ports-lock*)
-    (setf *ports* (delete-if-not #'sb-ext:weak-pointer-value *ports*))
+    (setf *ports* (delete-if-not #'trivial-garbage:weak-pointer-value *ports*))
     (loop for pointer in *ports*
-	  for port = (sb-ext:weak-pointer-value pointer)
+	  for port = (trivial-garbage:weak-pointer-value pointer)
 	  unless (or (null port) (clim3-ext:destroyed-p port))
 	    collect port)))
 
@@ -93,7 +93,7 @@
       (setf (display-server port) display-server)
       (bt:with-lock-held (*ports-lock*)
 	(setf *ports*
-	      (append *ports* (list (sb-ext:make-weak-pointer port))))))
+	      (append *ports* (list (trivial-garbage:make-weak-pointer port))))))
     port))
 
 ;;; Call FUNCTION with each port that MAKE-PORT has made and that has not

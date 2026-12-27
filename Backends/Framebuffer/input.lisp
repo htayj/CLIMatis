@@ -86,7 +86,7 @@
 ;;; Return the zone of LISTING, or NIL if it does not exist any more, has
 ;;; been listed again, or belongs to some other client now.
 (defun listed-zone (listing)
-  (let ((zone (sb-ext:weak-pointer-value (listing-zone listing))))
+  (let ((zone (trivial-garbage:weak-pointer-value (listing-zone listing))))
     (if (and (not (null zone))
 	     (eq (clim3-input::listing zone) listing)
 	     (eq (clim3-ext:client zone) (listing-port listing)))
@@ -109,8 +109,8 @@
 
 (defun list-motion-zone (port zone entry)
   (let ((listing (make-listing :port port
-			       :zone (sb-ext:make-weak-pointer zone)
-			       :entry (sb-ext:make-weak-pointer entry))))
+			       :zone (trivial-garbage:make-weak-pointer zone)
+			       :entry (and entry (trivial-garbage:make-weak-pointer entry)))))
     (setf (clim3-input::listing zone) listing)
     (count-up *attachments*)
     (push listing (motion-listings port)))
@@ -127,15 +127,16 @@
     (unless (and (not (null listing))
 		 (eq (listing-port listing) new-client)
 		 (or (null entry)
-		     (eq (sb-ext:weak-pointer-value (listing-entry listing))
-			 entry)))
+		     (and (listing-entry listing)
+			 (eq (trivial-garbage:weak-pointer-value (listing-entry listing))
+			     entry))))
       (list-motion-zone new-client zone entry))))
 
 (defun call-motion-handlers (entry hpos vpos)
   (loop with hplace = (scale-place hpos (window-scale entry))
 	with vplace = (scale-place vpos (window-scale entry))
 	for listing in (find-motion-zones entry)
-	for zone = (sb-ext:weak-pointer-value (listing-zone listing))
+	for zone = (trivial-garbage:weak-pointer-value (listing-zone listing))
 	do ;; The handlers before can have moved it, or closed the window.
 	   (when (and (not (null zone))
 		      (attached-p entry zone)

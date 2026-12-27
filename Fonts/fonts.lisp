@@ -92,7 +92,7 @@
 		  :generic generic
 		  :sources (loop for (face source) in files
 				 collect (list (canonical-face face) source)))))
-    (sb-thread:with-recursive-lock (*search-lock*)
+    (bt:with-recursive-lock-held (*search-lock*)
       (let ((position (position name *font-families*
 				:key #'name :test #'string-equal)))
 	(if (null position)
@@ -100,7 +100,7 @@
 	    (setf (nth position *font-families*) family))))
     (forget-fonts)
     ;; Texts have been measured with the fonts of before.
-    (sb-thread:with-recursive-lock (*search-lock*)
+    (bt:with-recursive-lock-held (*search-lock*)
       (incf *font-generation*))
     name))
 
@@ -134,7 +134,7 @@
 ;;; again.  This must only be called when no text is being measured or painted.
 (defun font-generation ()
   (when (late-answer-p)
-    (sb-thread:with-recursive-lock (*search-lock*)
+    (bt:with-recursive-lock-held (*search-lock*)
       (let ((questions (remove-if-not #'question-done-p (awaited-questions))))
 	(unless (null questions)
 	  (dolist (question questions)

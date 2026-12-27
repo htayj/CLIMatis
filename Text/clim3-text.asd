@@ -1,7 +1,7 @@
 (cl:in-package #:asdf-user)
 
 (defsystem :clim3-text
-  :depends-on (:climatis-packages
+  :depends-on (:climatis-packages "trivial-gray-streams"
 	       :clim3-zone
 	       :clim3-graphics
 	       :clim3-layout

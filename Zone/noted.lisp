@@ -109,7 +109,7 @@
 
 (defclass definition-watcher () ())
 
-(defmethod sb-mop:update-dependent
+(defmethod closer-mop:update-dependent
     (metaobject (dependent definition-watcher) &rest arguments)
   (declare (ignore metaobject arguments))
   (forget-answers))
@@ -117,7 +117,7 @@
 (defvar *definition-watcher* (make-instance 'definition-watcher))
 
 (defun watch (metaobject)
-  (sb-mop:add-dependent metaobject *definition-watcher*))
+  (closer-mop:add-dependent metaobject *definition-watcher*))
 
 ;;; The functions that have the zone, or the object that a zone contains, as
 ;;; their first argument.  For all others it is the last one that is required.
@@ -126,28 +126,28 @@
 (defun object-position (function)
   (if (member function *object-first-functions* :test #'eq)
       0
-      (1- (length (sb-mop:generic-function-argument-precedence-order
+      (1- (length (closer-mop:generic-function-argument-precedence-order
 		   function)))))
 
 ;;; Return the methods of FUNCTION that can be called for an object of the
 ;;; class CLASS, whatever the other arguments are.
 (defun methods-for-class (function class)
-  (unless (sb-mop:class-finalized-p class)
-    (sb-mop:finalize-inheritance class))
-  (let ((precedence-list (sb-mop:class-precedence-list class))
+  (unless (closer-mop:class-finalized-p class)
+    (closer-mop:finalize-inheritance class))
+  (let ((precedence-list (closer-mop:class-precedence-list class))
 	(position (object-position function)))
     (remove-if-not (lambda (method)
 		     (let ((specializer (nth position
-					     (sb-mop:method-specializers method))))
-		       (if (typep specializer 'sb-mop:eql-specializer)
-			   (typep (sb-mop:eql-specializer-object specializer)
+					     (closer-mop:method-specializers method))))
+		       (if (typep specializer 'closer-mop:eql-specializer)
+			   (typep (closer-mop:eql-specializer-object specializer)
 				  class)
 			   (member specializer precedence-list :test #'eq))))
-		   (sb-mop:generic-function-methods function))))
+		   (closer-mop:generic-function-methods function))))
 
 (defun compute-noted-p (function class)
   (watch function)
-  (mapc #'watch (sb-mop:class-precedence-list class))
+  (mapc #'watch (closer-mop:class-precedence-list class))
   (every (lambda (method) (gethash method *noted-methods*))
 	 (methods-for-class function class)))
 
@@ -257,7 +257,7 @@
 
 (defclass size-watcher () ())
 
-(defmethod sb-mop:update-dependent
+(defmethod closer-mop:update-dependent
     (generic-function (dependent size-watcher) &rest arguments)
   (declare (ignore generic-function arguments))
   (count-up *size-definition-count*))
@@ -266,7 +266,7 @@
 
 (defun watch-sizes (&rest functions)
   (dolist (function functions)
-    (sb-mop:add-dependent function *size-watcher*)))
+    (closer-mop:add-dependent function *size-watcher*)))
 
 ;;; Some zones place their children in order to compute their own sprawls.
 (watch-sizes #'clim3-ext:compute-hsprawl #'clim3-ext:compute-vsprawl
@@ -288,7 +288,7 @@
 
 (defun compute-child-noted-p (class)
   (mapc #'watch *child-functions*)
-  (mapc #'watch (sb-mop:class-precedence-list class))
+  (mapc #'watch (closer-mop:class-precedence-list class))
   (loop with declared-p = (declared-zone-class-p class)
 	for function in *child-functions*
 	always (loop for method in (methods-for-class function class)

@@ -302,8 +302,9 @@
 ;;; lists of a horizontal and a vertical distance.
 (defun curve-directions (x0 y0 x1 y1 x2 y2 x3 y3)
   (flet ((direction (points)
-	   (loop with ((x . y) . rest) = points
-		 for (u . v) in rest
+	   (loop with x = (caar points)
+		 with y = (cdar points)
+		 for (u . v) in (rest points)
 		 unless (same-point-p x y u v)
 		   return (list (- u x) (- v y))
 		 finally (return (list 0d0 0d0)))))

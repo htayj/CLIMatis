@@ -1,7 +1,7 @@
 (in-package #:asdf-user)
 
 (defsystem :clim3-zone
-  :depends-on (:climatis-packages :clim3-sprawl)
+  :depends-on ("closer-mop" "trivial-garbage" :climatis-packages :clim3-sprawl)
   :serial t
   :components
   ((:file "zone-packages")

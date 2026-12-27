@@ -94,8 +94,8 @@
 ;;; farther to the right and VSHIFT pixels farther down.
 (defun shifted-glyph (glyph-instance hshift vshift)
   (let ((result (allocate-instance (class-of glyph-instance))))
-    (dolist (slot (sb-mop:class-slots (class-of glyph-instance)))
-      (let ((name (sb-mop:slot-definition-name slot)))
+    (dolist (slot (closer-mop:class-slots (class-of glyph-instance)))
+      (let ((name (closer-mop:slot-definition-name slot)))
 	(setf (slot-value result name) (slot-value glyph-instance name))))
     (with-slots (%x-offset %y-offset %hshift %vshift) result
       (incf %x-offset hshift)
@@ -172,10 +172,10 @@
 ;;; The library reads the outline and the bounding box of a glyph, and the name
 ;;; of a font, when they are asked for the first time.  The stream for that
 ;;; belongs to the font loader, which all sizes of a font and all threads share.
-(defvar *reading-lock* (sb-thread:make-mutex :name "TrueType file"))
+(defvar *reading-lock* (bt:make-recursive-lock "TrueType file"))
 
 (defun call-with-reading-lock (function)
-  (sb-thread:with-recursive-lock (*reading-lock*)
+  (bt:with-recursive-lock-held (*reading-lock*)
     (funcall function)))
 
 (defun glyph-contours (glyph)

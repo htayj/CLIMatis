@@ -50,7 +50,7 @@
 			   (null (method-qualifiers method)))
 			 (compute-applicable-methods
 			  #'clim3:parse (list type nil nil)))))
-    (not (eq (first (sb-mop:method-specializers method))
+    (not (eq (first (closer-mop:method-specializers method))
 	     (find-class 'clim3:presentation-type)))))
 
 ;;; Return true if the user sees the prompt of APPLICATION in WINDOW anyway.
