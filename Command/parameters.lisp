@@ -58,6 +58,13 @@
       (argument-default parameter earlier-arguments)
     (values default (eq state :present))))
 
+(defun check-argument-names (arguments keywords)
+  (loop for (keyword) on arguments by #'cddr
+	do (unless (member keyword keywords)
+	     (error "~s is not the name of an argument.  The names are ~
+		     ~{~s~^, ~}."
+		    keyword keywords))))
+
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
 ;;; The lambda list of DEFINE-COMMAND.
@@ -134,6 +141,32 @@
     (loop for (other parameter) in parameters
 	  when (eq other kind)
 	    collect (name-of parameter)))
+
+  ;; SBCL warns about a generic function with both &OPTIONAL and &KEY.  With
+  ;; &REST in the place of &KEY it does not, but then it does not check the
+  ;; names either.  Return the lambda list and a list of the methods for that.
+  (defun function-lambda-list (parameters rest)
+    (flet ((names (kind) (parameter-names kind parameters)))
+      (if (and (names :optional) (names :key))
+	  (let* ((arguments (gensym "ARGUMENTS"))
+		 (positional (append (names :required) (names :optional)))
+		 (lambda-list `(,@(names :required)
+				&optional ,@(names :optional)
+				&rest ,arguments)))
+	    (values lambda-list
+		    `((:method :before ,lambda-list
+			(declare (ignore ,@positional))
+			(check-argument-names
+			 ,arguments
+			 ',(loop for name in (names :key)
+				 collect (intern (symbol-name name)
+						 '#:keyword)))))))
+	  (values (make-lambda-list parameters
+				    (if (eq (first rest) '&rest)
+					(subseq rest 0 2)
+					'())
+				    #'parameter-names)
+		  '()))))
 
   ;; Return a form that makes the instance of PARAMETER.  EARLIER are the
   ;; names of the ones before it.

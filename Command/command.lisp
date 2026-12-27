@@ -13,19 +13,18 @@
 ;;; user.
 (defmacro clim3:define-command (name lambda-list &body body)
   (multiple-value-bind (parameters rest) (split-lambda-list lambda-list)
-    `(progn (defgeneric ,name
-		,(make-lambda-list parameters
-				   (if (eq (first rest) '&rest)
-				       (subseq rest 0 2)
-				       '())
-				   #'parameter-names)
-	      (:method ,(make-lambda-list parameters rest #'method-parameters)
-		,@body)
-	      (:generic-function-class command))
-	    (reinitialize-instance
-	     #',name
-	     :parameters (list ,@(parameter-forms parameters))
-	     :rest-p ,(eq (first rest) '&rest)))))
+    (multiple-value-bind (function-lambda-list methods)
+	(function-lambda-list parameters rest)
+      `(progn (defgeneric ,name ,function-lambda-list
+		,@methods
+		(:method ,(make-lambda-list parameters rest
+					    #'method-parameters)
+		  ,@body)
+		(:generic-function-class command))
+	      (reinitialize-instance
+	       #',name
+	       :parameters (list ,@(parameter-forms parameters))
+	       :rest-p ,(eq (first rest) '&rest))))))
 
 ;;; Return a list of the parameters of a command, in order.
 (defun clim3-ext:command-parameters (command-name)

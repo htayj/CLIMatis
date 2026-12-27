@@ -178,9 +178,6 @@ the calls and the input contexts of the event loop, both in order."
 
 ;;; Optional and named arguments with types and defaults.
 
-;;; SBCL warns about commands that have both.
-(declaim (sb-ext:muffle-conditions sb-kernel:&optional-and-&key-in-lambda-list))
-
 (clim3:define-command probe-named
     ((a integer) &optional (b integer :default (* 2 a))
      &key (c integer :default (+ a b) :prompt "sum")
@@ -301,4 +298,10 @@ the calls and the input contexts of the event loop, both in order."
                             '((probe-late 9 3 5))
                             (list (list 'probe-late a (isqrt a) 5)))))))
 
-(declaim (sb-ext:unmuffle-conditions sb-kernel:&optional-and-&key-in-lambda-list))
+;;; Also when a command has optional and named parameters.
+(5am:test (command.a-wrong-name-is-an-error :suite :clim3.properties.command)
+  (let ((*calls* '()))
+    (5am:signals error (funcall 'probe-named 1 2 :wrong 3))
+    (5am:is (null *calls*))
+    (funcall 'probe-named 1 2 :d 'blue)
+    (5am:is (equal '((probe-named 1 2 3 blue)) *calls*))))
