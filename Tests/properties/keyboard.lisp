@@ -935,3 +935,69 @@ NIL. The value of an item is where it is."
       (loop for (nil top nil bottom) in (sign-areas (clim3-framebuffer:port entry))
             for row from 0
             do (holds (<= (* row height) top bottom (* (1+ row) height)))))))
+
+;;; Printed output that can be marked.
+
+(5am:test (keyboard.a-hint-on-output-leaves-the-command-alone
+           :suite :clim3.properties.keyboard)
+  (let* ((output (clim3:transcript))
+         (surface (clim3:selectable-output output))
+         (field (clim3-gadgets:text-field))
+         (root (clim3:window
+                (clim3:vbox* (clim3:vbrick 60 (clim3:vscroll surface)) field))))
+    (format (clim3:make-text-output-stream output) "one~%two~%three")
+    (with-window (entry root 400 110)
+      (let ((port (clim3-framebuffer:port entry)))
+        (clim3-framebuffer:update-entry entry)
+        (clim3:focus field)
+        (clim3-framebuffer:handle-text-input entry "show ")
+        (show-hints entry)
+        (let ((hints (remove surface (hints-in port)
+                             :key #'clim3-framebuffer::hint-zone :test-not #'eq)))
+          (5am:is (= 1 (length hints)))
+          (clim3-framebuffer:handle-text-input
+           entry (clim3-framebuffer::hint-label (first hints))))
+        (clim3:process-events port)
+        (5am:is (null (hints-in port)))
+        (5am:is (eq field (clim3:focused-zone root)))
+        (clim3-framebuffer:handle-text-input entry "files")
+        (5am:is (string= "show files" (clim3-gadgets:value field)))))))
+
+(5am:test (keyboard.escape-ends-the-mark-and-the-target
+           :suite :clim3.properties.keyboard)
+  (let* ((clim3-ext:*command-table* (probe-table))
+         (clim3-ext:*input-context* (nested-contexts 'integer))
+         (output (clim3:transcript))
+         (surface (clim3:selectable-output output))
+         (root (clim3:window
+                (clim3:vbox* (clim3:vbrick 60 (clim3:vscroll surface))
+                             (clim3:vsnug (clim3:present 7 :type 'integer))))))
+    (write-string "printed word" (clim3:make-text-output-stream output))
+    (with-window (entry root 400 110)
+      (clim3-framebuffer:update-entry entry)
+      (clim3:focus surface)
+      (type-keystroke entry '(#\a :meta))
+      (5am:is (string= "printed word" (clim3:output-selection-string surface)))
+      (press-target-key entry :next)
+      (5am:is-true (shown-target entry))
+      (5am:is (string= "printed word" (clim3:output-selection-string surface)))
+      (type-keystroke entry '(#\Esc))
+      (5am:is (null (shown-target entry)))
+      (5am:is (member (clim3:output-selection-string surface) '(nil "")
+                      :test #'equal)))))
+
+(5am:test (keyboard.the-window-of-a-question-that-moves
+           :suite :clim3.properties.keyboard)
+  (with-edges (:window-count 2 :height 400)
+    (destructuring-bind (first second) *edge-windows*
+      (use-edge-window second)
+      (run-script
+       (list (lambda ()
+               (settle)
+               (5am:is (eq second (clim3-gadgets::question-window)))
+               (close-edge-window second)
+               (settle)
+               (5am:is (eq first (clim3-gadgets::question-window)))
+               (clim3:supply 5)))
+       (lambda () (clim3:accept 'integer)))))
+  (5am:is (null (clim3-gadgets::question-window))))
