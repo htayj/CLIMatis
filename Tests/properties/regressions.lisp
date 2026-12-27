@@ -5133,3 +5133,9 @@
 
 (define-regression typed-input.a-wrong-object-leaves-no-line.one
   typed-input.a-wrong-object-leaves-no-line 1)
+
+(define-regression typed-input.the-lines-of-a-pane-begin-at-the-same-place.transcript
+  typed-input.the-lines-of-a-pane-begin-at-the-same-place "x" t nil)
+
+(define-regression typed-input.the-lines-of-a-pane-begin-at-the-same-place.typein
+  typed-input.the-lines-of-a-pane-begin-at-the-same-place "Al" nil t)
