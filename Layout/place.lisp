@@ -72,8 +72,8 @@
 	    zone part))))
 
 ;;; Return the vertical position of PLACE in ANCESTOR, which has a size, or NIL
-;;; if it is not there any more.  With a scale in between, nothing of what is
-;;; above the place is visible.
+;;; if it is not there any more.  With a scale in between, it is rounded so that
+;;; nothing above the place is visible, unless nothing of the place would be.
 (defun place-position (place ancestor)
   (let ((path (loop for zone = (place-zone place) then (clim3-ext:parent zone)
 		    while (clim3:zone-p zone)
@@ -85,14 +85,19 @@
 	  (part-extent (place-zone place) (place-index place))
 	(let* ((distance (place-distance place))
 	       (beyond (- distance (place-height place)))
-	       (position (+ top (if (minusp beyond)
-				    (max 0 (min distance (1- height)))
-				    (+ height beyond)))))
+	       (inside-p (minusp beyond))
+	       (start (+ top (cond ((not inside-p) (+ height beyond))
+				   ((< distance height) distance)
+				   (t (max 0 (1- height))))))
+	       (end (if inside-p (+ top height) (1+ start))))
 	  (loop for (child parent) on path
 		until (null parent)
-		do (setf position (* (clim3-ext:child-scale parent)
-				     (+ position (clim3:vpos child)))))
-	  (values (ceiling position)))))))
+		do (let ((scale (clim3-ext:child-scale parent)))
+		     (setf start (* scale (+ start (clim3:vpos child)))
+			   end (* scale (+ end (clim3:vpos child))))))
+	  (values (if (< (ceiling start) end)
+		      (ceiling start)
+		      (floor start))))))))
 
 ;;; Call THUNK, which moves the view of ZONE because something above it goes
 ;;; away.  What the user sees stays, and so does the place.

@@ -65,6 +65,11 @@
 (defun document-of (surface)
   (first (clim3:children surface)))
 
+;;; What stays at the top of a view is never in the wash.
+(defmethod clim3-layout::part-at ((surface output-surface) vpos)
+  (declare (ignore vpos))
+  (document-of surface))
+
 (defmethod clim3-ext:baseline ((surface output-surface))
   (clim3-ext:baseline (document-of surface)))
 

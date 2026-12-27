@@ -187,6 +187,55 @@ view."
         (5am:is (= (- (clim3:vpos (clim3:child scroll)))
                    (- (clim3:height (clim3:child scroll)) 100)))))))
 
+;;; A zone can give itself other children for each width. Then nothing is at the top that
+;;; could stay there.
+(defclass fickle-zone
+    (clim3:standard-zone clim3-ext:list-children-mixin
+     clim3-ext:changing-child-hsprawl-changes-nothing-mixin
+     clim3-ext:changing-child-vsprawl-changes-nothing-mixin
+     clim3-ext:changing-children-changes-nothing-mixin
+     clim3-ext:changing-child-position-changes-nothing-mixin
+     clim3-ext:child-depth-insignificant-mixin)
+  ((%children-width :initform nil :accessor children-width))
+  (:default-initargs :hsprawl (clim3-sprawl:sprawl 0 0 nil)
+                     :vsprawl (clim3-sprawl:sprawl 900 900 900)))
+
+(defmethod clim3-ext:impose-child-layouts ((zone fickle-zone))
+  (let ((width (clim3:width zone)))
+    (unless (eql width (children-width zone))
+      (setf (children-width zone) width)
+      (setf (clim3:children zone) (list (kept-content :paragraph 200))))
+    (let ((child (first (clim3:children zone))))
+      (clim3-ext:ensure-hsprawl-valid child)
+      (setf (clim3-ext:hpos child) 0
+            (clim3-ext:vpos child) 0)
+      (clim3-ext:impose-size child width
+                             (clim3-sprawl:size (clim3-ext:vsprawl-for-width child width))))))
+
+(defproperty keep-line.other-children-for-each-width
+    ((position (gen-integer-in 1 800))
+     (sizes (list (tuple (gen-integer-in 60 700) (gen-integer-in 20 300))
+                  :min-length 1 :max-length 5)))
+    (:suite :clim3.properties.keep-line)
+  (with-edges (:width 300 :height 100)
+    (let ((scroll (clim3:vscroll (make-instance 'fickle-zone))))
+      (setf (clim3:child (edge-window)) scroll)
+      (settle)
+      (clim3:scroll-to scroll nil position)
+      (settle)
+      (loop for (width height) in sizes
+            for before = (clim3-ext:scroll-position scroll :vertical)
+            do (resize-view width height)
+               (holds (= (clim3-ext:scroll-position scroll :vertical)
+                         (min before (- 900 height))))))))
+
+(5am:def-test keep-line.the-place-is-not-in-the-wash (:suite :clim3.properties.keep-line)
+  (dolist (wrap-p '(nil t))
+    (let* ((transcript (clim3:transcript :wrap wrap-p))
+           (surface (clim3:selectable-output transcript)))
+      (dolist (vpos '(0 50 100000))
+        (5am:is (eq transcript (clim3-layout::part-at surface vpos)))))))
+
 ;;; The rows of a text editor are not paragraphs, but the same is true for them. The caret is
 ;;; not in the view.
 (defproperty keep-line.a-text-editor-comes-back

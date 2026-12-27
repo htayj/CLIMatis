@@ -4895,6 +4895,13 @@
 (define-regression keep-line.a-text-editor-comes-back.narrow
   keep-line.a-text-editor-comes-back 704 ((130 60)))
 
+;;; A part of a unit of the scaled text is hidden.
+(define-regression keep-line.the-view-comes-back.scaled
+  keep-line.the-view-comes-back ((:scaled 10 2)) 37 (60))
+
+(define-regression keep-line.other-children-for-each-width.narrow
+  keep-line.other-children-for-each-width 100 ((120 60) (400 100)))
+
 (define-regression keep-line.the-top-stays.width-and-height
   keep-line.the-top-stays ((:paragraph 120) (:flow 40) (:paragraph 120)) 107
   ((:both 120 60) (:both 400 90) (:scroll 40) (:both 90 60) (:width 200)))

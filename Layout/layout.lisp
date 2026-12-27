@@ -555,11 +555,14 @@
 	(clim3-ext:impose-size child
 			       (clim3:width zone)
 			       (height-for-width child (clim3:width zone)))
-	(let ((place (place zone)))
-	  (unless (null place)
-	    (when new-width-p
-	      (setf (clim3-ext:vpos child) (- (place-position place child))))
-	    (setf (place-view-height place) (clim3:height zone)))))
+	(when (and new-width-p (not (null (place zone))))
+	  ;; A zone can give itself other children for another width.
+	  (let ((position (place-position (place zone) child)))
+	    (if (null position)
+		(setf (place zone) nil)
+		(setf (clim3-ext:vpos child) (- position)))))
+	(unless (null (place zone))
+	  (setf (place-view-height (place zone)) (clim3:height zone))))
       (limit-child-position zone child))))
 
 (defmethod clim3-ext:scrollable-p ((zone clim3:vscroll) orientation)
