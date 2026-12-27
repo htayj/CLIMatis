@@ -85,8 +85,9 @@
       (arrange-typeins)
       (give-focus-back question))))
 
-;;; The user can have given the focus to something else meanwhile.
+;;; The user can have given the focus to something else meanwhile, and another
+;;; prompt can have come between this one and the field.
 (defun give-focus-back (question)
   (let ((focused (focused-before question)))
     (unless (or (null focused) (not (null (focused-zone-of focused))))
-      (clim3:focus focused))))
+      (focus-field focused))))

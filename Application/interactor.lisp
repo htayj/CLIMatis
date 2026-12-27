@@ -434,7 +434,7 @@
 	  ((or (kept-p session)
 	       argument-p
 	       (and (not (null outer)) (eq focused (field outer))))
-	   (focus-field session)))))
+	   (focus-field (field session))))))
 
 (defun enter-pane (session pane)
   (let* ((inside (sessions-inside session))
@@ -492,11 +492,10 @@
 (defmethod clim3:accepts-focus-p ((field interactor-field))
   (and (call-next-method) (null (covering-typein field))))
 
-;;; Give the focus to the field of SESSION, or if a prompt covers it, as soon
-;;; as that is gone.
-(defun focus-field (session)
-  (let* ((field (field session))
-	 (typein (covering-typein field))
+;;; Give the focus to FIELD, or if a prompt covers it, as soon as that is
+;;; gone.
+(defun focus-field (field)
+  (let* ((typein (covering-typein field))
 	 (question (if (null typein)
 		       nil
 		       (find typein *questions* :key #'shown-typein))))

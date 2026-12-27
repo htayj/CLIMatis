@@ -3056,6 +3056,10 @@
     (declare (ignore text))
     (not (null keystroke))))
 
+(define-planted-defect typein.the-focus-is-not-passed-on
+    (:suite :clim3.properties.typein :function clim3-application::focus-field)
+  #'clim3:focus)
+
 (define-planted-defect typein.a-covered-field-accepts-the-focus
     (:suite :clim3.properties.typein :function clim3-application::covering-typein)
   (constantly nil))
@@ -3251,11 +3255,11 @@
 (define-planted-defect modal.a-pane-that-is-told-outside-of-a-window-is-content
     (:suite :clim3.properties.modal
      :method ((setf clim3-ext:client) :after
-              (clim3:port clim3:pointer-documentation-pane)))
+              (clim3:port clim3-application::listed-pane)))
   (lambda (new-client pane)
-    (unless (eq (clim3-application::listing-port pane) new-client)
-      (clim3-application::list-pane pane new-client))
-    (clim3-application::show-current-documentation pane)))
+    (when (and (clim3-application::in-window-of-p pane new-client)
+               (not (eq (clim3-application::listing-port pane) new-client)))
+      (clim3-application::list-pane pane new-client))))
 
 (define-planted-defect modal.a-drag-goes-on-without-the-pointer
     (:suite :clim3.properties.modal :function clim3-presentation::pointer-kept-p)
