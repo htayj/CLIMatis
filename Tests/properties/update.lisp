@@ -675,7 +675,8 @@ for its number and the node."
     clim3-gadgets::overlay clim3-application::typein
     clim3-application::typein-pane clim3-application::typeout
     clim3-application::possibility clim3-application::line-button
-    clim3-application::more-names clim3-application::history-line))
+    clim3-application::more-names clim3-application::history-line
+    clim3-application::edge-column))
 
 (defun zone-classes-of-the-library ()
   (let ((classes '()))
