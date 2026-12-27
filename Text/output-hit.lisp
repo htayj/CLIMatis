@@ -24,10 +24,15 @@
 ;;; A visual line in pixels.  A stop is a gap between RIGHT and the next
 ;;; LEFT.  There is no place inside a base character with its accents.
 (defstruct output-edges
-  key start end top height lefts rights indices objects monotone-p)
+  key start end top height lefts rights indices objects monotone-p visual-line)
 
 ;;; Layout itself can ask for these edges, so do not start it here.
 (defun output-edges-for-line (row line key)
+  (when (and line (line-visual line))
+    (return-from output-edges-for-line
+      (make-output-edges :key key :start (line-start line) :end (line-end line)
+			 :top (line-vpos line) :height (+ (line-ascent line) (line-depth line))
+			 :visual-line line)))
   (let* ((start (if line (line-start line) 0))
 	 (end (if line (line-end line) (row-end-index row)))
 	 (count (- end start))
@@ -78,8 +83,7 @@
 		       :lefts lefts :rights rights :indices indices
 		       :objects objects :monotone-p monotone-p)))
 
-;;; Inline presentations use the same edges as marking and copying.  One
-;;; child can have a band on several lines, but never two on the same one.
+;;; On a line in logical order each inline presentation has at most one band.
 (defun add-inline-band (child start end edges)
   (let ((indices (output-edges-indices edges)))
     (flet ((edge (index)
@@ -93,6 +97,24 @@
 	      (push (list left (output-edges-top edges) (- right left)
 			  (output-edges-height edges))
 		    (bands child)))))))))
+
+;;; Reordering can split a span.  Assign all the spans in one pass rather
+;;; than walking the whole line once per child.  As in ADD-INLINE-BAND,
+;;; the base character owns the cell even if a mark is in the next span.
+(defun add-visual-inline-bands (line spans)
+  (let* ((first (line-start line)) (last (line-end line))
+	 (owners (make-array (- last first) :initial-element nil)))
+    (loop for (child start end) in spans while (< start last)
+	  do (fill owners child :start (- (max first start) first)
+		   :end (- (min last end) first)))
+    (map-cell-bands
+     line (lambda (cell) (aref owners (- (visual-cell-start cell) first)))
+     (lambda (child left right)
+       (when (< left right)
+	 (push (list (/ (+ (line-hpos line) left) clim3-ext:*scale*)
+		     (line-vpos line) (/ (- right left) clim3-ext:*scale*)
+		     (+ (line-ascent line) (line-depth line)))
+	       (bands child)))))))
 
 (defun fit-inline-line (child)
   (let ((bands (bands child)))
@@ -116,11 +138,13 @@
 	    while remaining
 	    do (loop while (and remaining (<= (third (first remaining)) (line-start line)))
 		     do (pop remaining))
-	       (loop with edges = nil
-		     for (child start end) in remaining
-		     while (< start (line-end line))
-		     do (unless edges (setf edges (output-edges-for-line zone line nil)))
-			(add-inline-band child start end edges)))
+	       (when (and remaining (< (second (first remaining)) (line-end line)))
+		 (if (line-visual line)
+		     (add-visual-inline-bands line remaining)
+		     (loop with edges = (output-edges-for-line zone line nil)
+			   for (child start end) in remaining
+			   while (< start (line-end line))
+			   do (add-inline-band child start end edges)))))
       (loop for (child) in (spans zone) do (fit-inline-line child)))))
 
 ;;; The caller may retain the last few lines while tracking the pointer.
@@ -136,7 +160,7 @@
     (when (and old (equal key (output-edges-key old)))
       (return-from output-edges-at old))
     ;; OFFSET and OUTPUT-ROW-AT have laid out the row, but not its objects.
-    (when (some #'clim3:zone-p (items row))
+    (when (some #'clim3:zone-p (text-items row))
       (clim3-ext:impose-child-layouts row))
     (let ((edges (output-edges-for-line row line key)))
       (when (hash-table-p cache)
@@ -190,6 +214,21 @@
     (clim3-ext:impose-child-layouts row))
   (block-item row))
 
+(defun output-visual-hit (row x y edges cache)
+  (let ((line (output-edges-visual-line edges)))
+    (multiple-value-bind (index trailing-p cell)
+	(visual-hit line (- (* x clim3-ext:*scale*) (line-hpos line)))
+      (let* ((item (and cell (visual-cell-object cell)))
+	     (dx (and item (- x (clim3:hpos item))))
+	     (dy (and item (- y (clim3:vpos item)))))
+	;; The line can be taller than the child, and the cell wider.
+	(if (and item (<= 0 dx) (< dx (clim3:width item))
+		 (<= 0 dy) (< dy (clim3:height item)) (clim3-ext:output-content item))
+	    (output-item-hit row (visual-cell-start cell) item dx dy cache)
+	    (values (output-place row index :trailing-p trailing-p
+				     :upstream-p (and trailing-p (= index (line-end line))))
+		    (when cell (output-place row (visual-cell-start cell))) edges))))))
+
 (defun output-row-hit (row x y cache)
   (unless (typep row 'row)
     (let ((item (placed-block-item row)))
@@ -199,7 +238,9 @@
       (return-from output-row-hit (output-item-hit row 0 item x y cache))))
   (let* ((edges (output-edges-at row y cache))
 	 (pixel (* x clim3-ext:*scale*))
-	 (i (output-edge-at edges pixel))
+	 (i (if (output-edges-visual-line edges)
+		(return-from output-row-hit (output-visual-hit row x y edges cache))
+		(output-edge-at edges pixel)))
 	 (indices (output-edges-indices edges))
 	 (count (length indices))
 	 (end (output-edges-end edges)))
@@ -222,14 +263,7 @@
 
 (defun output-place-line (row place)
   (when (typep row 'clim3:paragraph)
-    (let* ((lines (current-lines row))
-	   (index (output-place-index place))
-	   (line (last-line lines #'line-start index)))
-      (if (and (output-place-upstream-p place) (plusp index)
-	       (= (line-start line) index))
-	  (let ((previous (last-line lines #'line-start (1- index))))
-	    (if (= (line-end previous) index) previous line))
-	  line))))
+    (line-at-index row (output-place-index place) (output-place-upstream-p place))))
 
 (defun output-gap-x (row line edges i)
   (let ((count (length (output-edges-indices edges))))
@@ -268,8 +302,14 @@
 		      (i (first-index (lambda (i) (>= (aref indices i) index))
 				      (length indices))))
 		 (if inner
-		     (inside (aref (output-edges-objects edges) i))
-		     (values (output-gap-x row line edges i)
+		     (inside (if (output-edges-visual-line edges)
+				 (output-item-at row index)
+				 (aref (output-edges-objects edges) i)))
+		     (values (if (output-edges-visual-line edges)
+				 (/ (+ (line-hpos line)
+				       (visual-gap line index (output-place-trailing-p place)))
+				    clim3-ext:*scale*)
+				 (output-gap-x row line edges i))
 			     (+ top (output-edges-top edges))
 			     (output-edges-height edges)))))
 	      (inner (inside (placed-block-item row)))
