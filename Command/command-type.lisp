@@ -35,11 +35,23 @@
 
 (defmethod clim3:parse ((type clim3:command-name-type) buffer view)
   (declare (ignore view))
-  (clim3-presentation:parse-name (command-name-candidates) buffer))
+  (clim3:parse-name (command-name-candidates) buffer))
+
+;;; The user may know a command that is disabled.
+(defmethod clim3:describe-wrong-name ((type clim3:command-name-type) token)
+  (unless (null clim3-ext:*command-table*)
+    (clim3:map-over-command-names
+     (lambda (command-name)
+       (when (string-equal token command-name)
+	 (return-from clim3:describe-wrong-name
+	   (format nil "~a can not be used now."
+		   (clim3:command-label command-name)))))
+     clim3-ext:*command-table*)
+    nil))
 
 (defmethod clim3:completions ((type clim3:command-name-type) buffer view)
   (declare (ignore view))
-  (clim3-presentation:complete-names (command-name-candidates) buffer))
+  (clim3:complete-names (command-name-candidates) buffer))
 
 ;;; The names of the named parameters that have not been given yet.
 (clim3:define-presentation-type parameter-name (clim3:member-type) ()

@@ -197,11 +197,11 @@
 
 (defmethod clim3:parse ((type existing-entry) buffer view)
   (declare (ignore view))
-  (clim3-presentation:parse-name (entry-names) buffer))
+  (clim3:parse-name (entry-names) buffer))
 
 (defmethod clim3:completions ((type existing-entry) buffer view)
   (declare (ignore view))
-  (clim3-presentation:complete-names (entry-names) buffer))
+  (clim3:complete-names (entry-names) buffer))
 
 (defun show-entries (demo)
   (setf (clim3:child (entries-wrap demo))

@@ -102,11 +102,11 @@
 
 (defmethod clim3:parse ((type tool-type) buffer view)
   (declare (ignore view))
-  (clim3-presentation:parse-name (tool-names type) buffer))
+  (clim3:parse-name (tool-names type) buffer))
 
 (defmethod clim3:completions ((type tool-type) buffer view)
   (declare (ignore view))
-  (clim3-presentation:complete-names (tool-names type) buffer))
+  (clim3:complete-names (tool-names type) buffer))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;

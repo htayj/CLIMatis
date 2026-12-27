@@ -1046,7 +1046,7 @@
     (call-original port clim3:*default-text-style*)))
 
 (define-planted-defect syntax.quoted-names-are-names
-    (:suite :clim3.properties.syntax :function clim3-presentation::parse-name)
+    (:suite :clim3.properties.syntax :function clim3:parse-name)
   (lambda (candidates buffer &optional reader)
     (declare (ignore reader))
     (call-original candidates buffer)))
@@ -4179,3 +4179,9 @@
 (define-planted-defect typed-input.the-dialog-is-forgotten
     (:suite :clim3.properties.typed-input :function clim3-application::ask-in-dialog)
   (constantly nil))
+
+(define-planted-defect syntax.the-outer-type-is-asked-for-words
+    (:suite :clim3.properties.syntax :function clim3-presentation::wrong-name-message)
+  (lambda (token)
+    (let ((clim3-presentation::*parsing* (last clim3-presentation::*parsing*)))
+      (call-original token))))

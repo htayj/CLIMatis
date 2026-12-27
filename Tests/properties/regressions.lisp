@@ -4109,3 +4109,12 @@
 
 (define-regression typed-input.a-dialog-gets-the-line.no-command
   typed-input.a-dialog-gets-the-line 12 t)
+
+(define-regression syntax.a-type-has-words-for-a-wrong-name.wrong
+  syntax.a-type-has-words-for-a-wrong-name ((#\a #\b)) (#\b) nil nil)
+
+(define-regression syntax.a-type-has-words-for-a-wrong-name.unfinished
+  syntax.a-type-has-words-for-a-wrong-name ((#\a #\b)) (#\a) nil nil)
+
+(define-regression syntax.a-type-has-words-for-a-wrong-name.inside
+  syntax.a-type-has-words-for-a-wrong-name ((#\a #\b)) (#\b) t t)

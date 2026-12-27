@@ -449,7 +449,7 @@
 
 ;;; Return the elements of CANDIDATES that are possible at the end of
 ;;; BUFFER.  Each candidate is a cons of a name and an object.
-(defun complete-names (candidates buffer)
+(defun clim3:complete-names (candidates buffer)
   (multiple-value-bind (text start) (partial-token buffer)
     (values (if (null text)
 		'()
