@@ -67,13 +67,20 @@ call, or if EXIT is called meanwhile, stay here and return the values of ON-EXIT
         else
           collect name))
 
+;;; FiveAM puts a test into the suite NIL if neither the test nor an IN-SUITE before it names
+;;; one, and nobody runs that suite.
+(defun tests-without-a-suite ()
+  (defined-tests (5am:get-test nil)))
+
 (defun run-tests (name)
   "Run the tests of the suite NAME. Return the results, and true if every test that is
-defined has ended."
+defined has ended and none is without a suite."
   (let* ((*ended-tests* (make-hash-table))
          (results (5am:run name))
          (defined (defined-tests (5am:get-test name)))
-         (missing (remove-if (lambda (test) (gethash test *ended-tests*)) defined)))
-    (format 5am:*test-dribble* "~&TESTS-RUN ~(~A~) ran=~D defined=~D~%~@[  not run:~{ ~(~A~)~}~%~]"
-            name (hash-table-count *ended-tests*) (length defined) missing)
-    (values results (and defined (null missing)))))
+         (missing (remove-if (lambda (test) (gethash test *ended-tests*)) defined))
+         (lost (tests-without-a-suite)))
+    (format 5am:*test-dribble* "~&TESTS-RUN ~(~A~) ran=~D defined=~D~%~
+                                ~@[  not run:~{ ~(~A~)~}~%~]~@[  without a suite:~{ ~(~A~)~}~%~]"
+            name (hash-table-count *ended-tests*) (length defined) missing lost)
+    (values results (and defined (null missing) (null lost)))))

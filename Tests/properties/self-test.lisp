@@ -162,6 +162,16 @@ DOMAIN with its trial."
 (5am:def-test self-test-is-not-seen (:suite self-test-one)
   (5am:pass))
 
+(5am:test self-test.a-test-without-a-suite-is-missed
+  (let ((output (make-string-output-stream))
+        (nobody-s-tests (5am::tests (5am:get-test nil))))
+    (push 'self-test-is-not-seen (5am::%test-names nobody-s-tests))
+    (unwind-protect
+         (let ((5am:*test-dribble* output))
+           (5am:is-false (nth-value 1 (clim3-test-guard:run-tests 'self-test-one))))
+      (pop (5am::%test-names nobody-s-tests)))
+    (5am:is (search "without a suite: self-test-is-not-seen" (get-output-stream-string output)))))
+
 (defproperty self-test-aborts ((number (gen-integer-in 0 100))) (:suite nil)
   (when (> number 3)
     (abort)))
