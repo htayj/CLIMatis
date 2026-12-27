@@ -182,3 +182,25 @@ view."
         (resize-view width 100)
         (5am:is (= (- (clim3:vpos (clim3:child scroll)))
                    (- (clim3:height (clim3:child scroll)) 100)))))))
+
+;;; The rows of a text editor are not paragraphs, but the same is true for them. The caret is
+;;; not in the view.
+(defproperty keep-line.a-text-editor-comes-back
+    ((position (gen-integer-in 700 4000))
+     (sizes (list (tuple (gen-integer-in 80 900) (gen-integer-in 60 300))
+                  :min-length 1 :max-length 6)))
+    (:suite :clim3.properties.keep-line)
+  (with-edges (:width 300 :height 200)
+    (let ((editor (clim3-gadgets:text-editor
+                   :wrap-p t :value (format nil "~{~A~%~}" (loop repeat 60 collect (words-of 40))))))
+      (setf (clim3:child (edge-window)) editor)
+      (settle)
+      (let ((view (clim3-gadgets::view-zone editor)))
+        (clim3:scroll-to view 0 position)
+        (settle)
+        (let ((old-position (clim3-ext:scroll-position view :vertical)))
+          (holds (= old-position position))
+          (loop for (width height) in sizes
+                do (resize-view width height))
+          (resize-view 300 200)
+          (holds (= old-position (clim3-ext:scroll-position view :vertical))))))))
