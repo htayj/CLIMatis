@@ -90,6 +90,13 @@
 (defun eight-bits (sample depth)
   (round (* 255 sample) (1- (expt 2 depth))))
 
+(5am:def-test image-files.replacing-a-reader (:suite :clim3.properties.image-files)
+  (let ((clim3-image-files::*readers* nil))
+    (clim3-ext:register-image-reader (copy-seq "Demo") (constantly t) #'identity)
+    (clim3-ext:register-image-reader (copy-seq "Demo") (constantly nil) #'identity)
+    (5am:is (= 1 (length clim3-image-files::*readers*)))
+    (5am:signals error (clim3-image-files::decode-octets (make-array 0)))))
+
 (defproperty image-files.reads-every-kind-of-png
     ((kind (apply #'gen-member *png-kinds*))
      (width (gen-integer-in 1 20)) (height (gen-integer-in 1 6))
