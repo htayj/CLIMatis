@@ -41,7 +41,8 @@
 ;;;   (KIND number zone) for the kinds in *HOLDER-KINDS*
 
 (defparameter *row-kinds*
-  '(:vbox :hbox :pile :grid :table :filled-table :vtree :htree :bboard :flow))
+  '(:vbox :hbox :pile :grid :table :filled-table :vtree :htree :bboard :flow
+    :uniform-flow))
 
 (defparameter *holder-kinds*
   '(:border :center :top :bottom :left :right :top-left :top-right :bottom-left
@@ -98,7 +99,8 @@
     (:vtree (build-tree (clim3:vtree) zones))
     (:htree (build-tree (clim3:htree) zones))
     (:bboard (clim3:bboard zones))
-    (:flow (clim3:flow zones :hspacing 3 :vspacing 5))))
+    (:flow (clim3:flow zones :hspacing 3 :vspacing 5))
+    (:uniform-flow (clim3:flow zones :hspacing 3 :vspacing 5 :uniform t))))
 
 (defun build-holder (kind number zone)
   (flet ((label () (clim3:brick number 7)))
@@ -239,14 +241,15 @@ puddles."
                       finally (setf sizes (nthcdr (max 1 count) sizes))
                               (return row))))
 
-(defproperty wrapping.flow-is-where-a-reference-puts-it
-    ((sizes (list (tuple (gen-integer-in 0 60) (gen-integer-in 0 30)) :max-length 12))
-     (width (gen-integer-in 0 200))
-     (hspacing (gen-integer-in 0 12)) (vspacing (gen-integer-in 0 12))
-     (align (gen-member :top :center :bottom)))
-    (:suite :clim3.properties.wrapping)
+(defun check-flow (sizes width hspacing vspacing align uniform-p)
   (let* ((zones (loop for (width height) in sizes collect (clim3:brick width height)))
-         (flow (clim3:flow zones :hspacing hspacing :vspacing vspacing :align align))
+         (flow (clim3:flow zones :hspacing hspacing :vspacing vspacing :align align
+                                 :uniform uniform-p))
+         (sizes (if uniform-p
+                    (loop with widest = (reduce #'max sizes :key #'first :initial-value 0)
+                          for (nil height) in sizes
+                          collect (list widest height))
+                    sizes))
          ;; No child is wider than the flow.
          (rows (reference-flow-rows
                 (loop for (zone-width height) in sizes
@@ -277,6 +280,23 @@ puddles."
     (clim3-ext:ensure-hsprawl-valid flow)
     (holds (= (clim3-sprawl:size (clim3:hsprawl flow))
               (if sizes (sum-with-spacing (mapcar #'first sizes) hspacing) 0)))))
+
+(defproperty wrapping.flow-is-where-a-reference-puts-it
+    ((sizes (list (tuple (gen-integer-in 0 60) (gen-integer-in 0 30)) :max-length 12))
+     (width (gen-integer-in 0 200))
+     (hspacing (gen-integer-in 0 12)) (vspacing (gen-integer-in 0 12))
+     (align (gen-member :top :center :bottom)))
+    (:suite :clim3.properties.wrapping)
+  (check-flow sizes width hspacing vspacing align nil))
+
+(defproperty wrapping.a-uniform-flow-has-columns
+    ((sizes (list (tuple (gen-integer-in 0 60) (gen-integer-in 0 30)) :max-length 12))
+     (width (gen-integer-in 0 200))
+     (hspacing (gen-integer-in 0 12)) (vspacing (gen-integer-in 0 12))
+     (align (gen-member :top :center :bottom)))
+    (:suite :clim3.properties.wrapping)
+  "It is as if all zones were as wide as the widest one."
+  (check-flow sizes width hspacing vspacing align t))
 
 ;;; A layout class that does not know about widths.
 

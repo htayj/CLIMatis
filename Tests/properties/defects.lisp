@@ -1176,6 +1176,12 @@
   (lambda (row)
     (clim3-text::version row)))
 
+(define-planted-defect wrapping.a-uniform-flow-is-an-ordinary-one
+    (:suite :clim3.properties.wrapping :function clim3-layout::flow-child-size)
+  (lambda (child width uniform-width)
+    (declare (ignore uniform-width))
+    (call-original child width nil)))
+
 (define-planted-defect wrapping.flow-forgets-the-space
     (:suite :clim3.properties.wrapping :function clim3-layout::flow-rows)
   (lambda (zone width)

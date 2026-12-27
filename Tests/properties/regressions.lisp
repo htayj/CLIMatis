@@ -1023,6 +1023,9 @@
 (define-regression paragraph.characters-are-found.second-line
   paragraph.characters-are-found ((:text "aaaa bbbb" 0 0)) 40 :center 6)
 
+(define-regression wrapping.a-uniform-flow-has-columns.two-rows
+  wrapping.a-uniform-flow-has-columns ((20 10) (5 5) (10 10)) 45 5 3 :top)
+
 (define-regression wrapping.flow-is-where-a-reference-puts-it.space-does-not-fit
   wrapping.flow-is-where-a-reference-puts-it
   ((20 10) (20 5) (20 10)) 42 5 3 :bottom)

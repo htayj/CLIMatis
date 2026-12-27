@@ -217,7 +217,8 @@ which has no element if ARITY is :NONE and any number if it is :ANY."
   (clim3:bboard children))
 (define-update-kind :flow :any (v children)
   (clim3:flow children :hspacing v :vspacing (- 5 v)
-                       :align (aref #(:top :center :bottom) (mod v 3))))
+                       :align (aref #(:top :center :bottom) (mod v 3))
+                       :uniform (> v 3)))
 (define-update-kind :grid :any (v children)
   (let ((columns (max 1 (min (length children) (1+ (mod v 3))))))
     (clim3:grid
