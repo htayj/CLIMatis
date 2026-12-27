@@ -553,3 +553,8 @@ returned as long as the display server has that text.
 \Defun {clipboard-text} {port \key (selection :clipboard)}
 
 Return the contents of the selection as a string, or \code{nil}.
+
+\Deferror {clipboard-refused}
+
+An error condition that a port can signal when it refuses to write to a
+selection \seesec{sec-selecting-output}.

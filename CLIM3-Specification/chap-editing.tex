@@ -285,6 +285,14 @@ Deletion, kill-ring, and yanking commands.  The kill and copy commands
 save text in \code{clim3-edit:*kill-ring*}, and \code{yank} inserts the
 most recently killed entry at the point.
 
+\Defun {clim3-edit:yank-pop} {buffer \optional (count 1)}
+
+Replace the text that the previous command has yanked by the element of
+the kill ring that is \code{count} places further on.  The first element
+follows the last one.  If the previous command was neither \code{yank}
+nor \code{yank-pop}, signal the event \code{:nothing-to-yank}.  The
+standard table binds Meta-Y to this command.
+
 \defun {clim3-edit:self-insert} {buffer \optional (count 1)}
 \defun {clim3-edit:newline} {buffer \optional (count 1)}
 \defun {clim3-edit:transpose-chars} {buffer \optional (count 1)}

@@ -57,6 +57,12 @@ Tab completes the token before the caret as far as all possible names
 agree.  In an empty field in which there is nothing to complete, it
 moves the focus.
 
+The space bar first completes the word before the caret if it is wrong
+as it stands and the beginning of a single name.  A word that starts
+with a double quote is not completed, and neither is a name that has to
+be written with quotes, since the user may be about to type the rest of
+it.  The tab key completes such a name.
+
 Return answers the request with the object that the contents stand for,
 or with the default, which is shown in the field, if there is no text.
 If the contents are wrong, then each token that is wrong and that is
@@ -68,10 +74,33 @@ Contents that are right are never completed.
 
 A command line can end before the last required argument.  The command
 loop then asks for the arguments that are missing, one after the other.
+A named argument is written as its name, with a colon before it, and its
+value, as in \code{pay ada 300 :on monday}.  Named arguments can be in
+any order after the others.  They can follow an optional argument that
+is left out, which then has its default, or \code{nil} if the client has
+not given one.  If the default can not be computed, the text is wrong at
+that place.  A command without \code{\&rest} does not accept more
+arguments than it has parameters.
 
 The abort gesture clears a command line (when there is no selection in
 the field).  In an empty one, and while something else is asked for, it
 is left to the key processor.
+
+Previous answers from the input history \seesec{sec-input-history} can
+be recalled in the field:
+\begin{itemize}
+\item The gesture \code{:yank-from-history} (Control-Meta-Y) puts the
+  most recent entry for the part at the caret in the place of that part,
+  as a click on an object would.  If the field is empty, it is an entry
+  for the request.
+\item Meta-Y directly after that replaces it by the entry before it.
+  After the oldest entry comes the most recent one.
+\item The keys Up and Down replace the contents by the previous or the
+  next entry for the request.  What the user was typing comes after the
+  most recent one.
+\end{itemize}
+Each of these can be undone.  An entry is parsed like any other text, so
+one that is no longer right is shown as wrong.
 
 \subsection{Focus}
 
@@ -131,6 +160,65 @@ on typing there, and the return key answers the outer request, unless
 the inner one was made with \code{override}; then the return key does
 nothing there.  No key and no press gives the focus to a covered field
 (see \code{accepts-focus-p}).
+
+\section{The history of the answers}
+\label{sec-input-history}
+
+An application remembers the texts of the answers to its requests.  An
+answer that was typed is remembered under the key of the type that was
+asked for, and each of its parts under the key of the type of that part.
+An answer that was supplied by other means is remembered as a text that
+stands for the object.  If an answer is the same as the most recent
+entry, there is no new entry.
+
+\Defgeneric {history-key} {type}
+
+Return the symbol that is the key of the history for \code{type}.  By
+default, it is the name of the type, without its parameters.  For the
+types \code{and} and \code{satisfying}, it is the key of the first type
+in them.
+
+If a method returns \code{nil}, no text for such a type is remembered,
+and neither is any text that has one as a part, whatever \code{history}
+is.  This also holds for an object or an action that was supplied
+without typing.  The other parts of such a text are remembered.  Since
+the method is chosen by the class of the type, a type for secrets must
+have a class of its own; \code{string} with a prompt that says
+``Password'' is not enough.  For example:
+
+\begin{verbatim}
+(clim3:define-presentation-type password
+    (clim3:string-type) ())
+
+(defmethod clim3:history-key ((type password))
+  nil)
+
+(clim3:define-command log-in
+    ((user string) (password password))
+  (open-session user password))
+\end{verbatim}
+
+After the user has typed \code{log-in ada xyzzy}, the history has an
+entry \code{ada} for strings, but none for the password and none for the
+line.
+
+\Defun {input-history} {application key}
+
+\Defun {(setf input-history)} {entries application key}
+
+Return or set the list of entries for \code{key}, the most recent one
+first.  An entry is a string or an instance of
+\code{clim3-edit:fragment}.  The consequences of modifying the returned
+list are undefined.
+
+\Defun {clear-input-history} {application \optional key}
+
+Remove the entries for \code{key}, or all entries if it is not given.
+The entries keep the objects in them alive.
+
+\Defvar {*input-history-length*}
+
+The largest number of entries for a key.  The initial value is $30$.
 
 \section{Temporary output}
 \label{sec-typeout}

@@ -58,6 +58,7 @@ required zone-entry methods (\code{make-zone-entry},
 \code{present}); the remaining framebuffer generic functions
 (\code{entry-size}, \code{present-damage}, \code{request-window-size},
 \code{decode-modifiers}, \code{lost-p}, \code{wait-for-event},
+\code{event-entry}, \code{decode-event},
 \code{close-port}, \code{update-entry-attributes}) as well as
 \code{clim3-ext:set-cursor}, \code{clim3-ext:set-text-input},
 \code{clim3-ext:cancel-composition}, and
@@ -351,6 +352,21 @@ Wait at most \code{timeout} seconds until an event is in the queue of
 \code{port} or a timer is due.  A backend without a dedicated driver
 thread specializes this generic function to read from the display
 server and post events via \code{clim3-ext:post-event}.
+
+\Defgeneric {clim3-framebuffer:event-entry} {port event}
+
+Return the zone entry that \code{event}, which is in the queue of
+\code{port}, is for, or \code{nil} if it is for no window or for one
+that is gone.  Any thread may call this function at any time; a method
+must not modify state or signal conditions.  The default method searches
+\code{zone-entries} for the second element of \code{event}.
+
+\Defgeneric {clim3-framebuffer:decode-event} {port event}
+
+Convert \code{event}, just taken from the queue of \code{port}, into the
+form expected by the dispatcher, or return \code{nil} to discard it.
+Events are decoded in arrival order in the thread that handles them.
+The default method returns \code{event} unchanged.
 
 \Defgeneric {clim3-framebuffer:decode-modifiers} {port modifiers}
 
@@ -664,7 +680,7 @@ number of units below the baseline of any of the characters in the
 text style.
 
 The baseline is itself a row one unit high, which belongs neither to the
-ascent nor to the descent.\mfigDemoText{}  The height of a line of text is therefore
+ascent nor to the descent.\mfigDemoText[-6.0cm]{}  The height of a line of text is therefore
 one more than the sum of the ascent and the descent of the text style.
 
 A string is painted from left to right.  The \emph{pen position}
@@ -1135,7 +1151,7 @@ in each direction.
 \Defun {paint-text} {text text-style ink}
 
 Paint the string \code{text} in the text style \code{text-style} and
-the ink \code{ink}.\mfigPaintPrimitives[-5.7cm]{}  The initial pen position
+the ink \code{ink}.\mfigPaintPrimitives[-2.5cm]{}  The initial pen position
 is at the origin of the coordinate system, so that ink to the left of
 it has negative horizontal positions.  The baseline is at a distance
 below the origin that is equal to the ascent of the text style.
