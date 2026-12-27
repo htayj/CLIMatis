@@ -138,17 +138,17 @@
   ;; Return a form that makes the instance of PARAMETER.  EARLIER are the
   ;; names of the ones before it.
   (defun parameter-form (kind parameter earlier)
-    (destructuring-bind (name &optional (type t)
-			 &key (default nil default-p) prompt documentation)
+    (destructuring-bind (name &optional (type t) &rest options)
 	(if (symbolp parameter) (list parameter) parameter)
       `(make-instance 'parameter
 	 :name ',name :kind ,kind :designator ',type
-	 :default ,(if default-p
+	 :default ,(if (get-properties options '(:default))
 		       `(lambda ,earlier
 			  (declare (ignorable ,@earlier))
-			  ,default)
+			  ,(getf options :default))
 		       nil)
-	 :prompt ,prompt :documentation ,documentation)))
+	 :prompt ,(getf options :prompt)
+	 :documentation ,(getf options :documentation))))
 
   (defun parameter-forms (parameters)
     (loop for (kind parameter) in parameters

@@ -178,6 +178,9 @@ the calls and the input contexts of the event loop, both in order."
 
 ;;; Optional and named arguments with types and defaults.
 
+;;; SBCL warns about commands that have both.
+(declaim (sb-ext:muffle-conditions sb-kernel:&optional-and-&key-in-lambda-list))
+
 (clim3:define-command probe-named
     ((a integer) &optional (b integer :default (* 2 a))
      &key (c integer :default (+ a b) :prompt "sum")
@@ -195,7 +198,7 @@ the calls and the input contexts of the event loop, both in order."
   (let* ((*package* (find-package '#:clim3-properties))
          (clim3-ext:*command-table* (probe-table '(probe-named)))
          (arguments (named-arguments named))
-         (action `(probe-named ,a ,@(if (or b-p named) (list b)) ,@arguments)))
+         (action `(probe-named ,a ,@(when (or b-p named) (list b)) ,@arguments)))
     (flet ((read-action (text)
              (nth-value 0 (clim3:accept-from-string 'clim3:command text :view nil))))
       (holds (equal action
@@ -297,3 +300,5 @@ the calls and the input contexts of the event loop, both in order."
     (holds (equal calls (if (minusp a)
                             '((probe-late 9 3 5))
                             (list (list 'probe-late a (isqrt a) 5)))))))
+
+(declaim (sb-ext:unmuffle-conditions sb-kernel:&optional-and-&key-in-lambda-list))
