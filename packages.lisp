@@ -235,6 +235,7 @@
    #:menu-choose #:with-modal-zone #:notify-user
    #:pointer-documentation-pane
    #:interactor-pane
+   #:typed-field #:typed-field-object
    #:with-typeout
   ))
 

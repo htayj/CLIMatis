@@ -85,6 +85,15 @@
 				  :on-change (reporter demo "Time zone")))))
    (clim3:sponge)))
 
+;;; The gadget hears of numbers and not of texts.
+(defun typed-zone (demo)
+  (at-left (add-gadget demo
+		       (clim3:typed-field
+			'(integer :low 1 :high 100)
+			:value 12
+			:on-change (reporter demo "Number")
+			:on-activate (reporter demo "Number, finally")))))
+
 (defun boxes-zone (demo)
   (clim3:hbox*
    (section "Sound"
@@ -220,6 +229,9 @@
       0 400 nil
       (clim3:vbox*
        (options-zone demo)
+       (clim3:vbrick 14)
+       (section "A field for a number from 1 to 100"
+		(typed-zone demo))
        (clim3:vbrick 14)
        (section "A list, also with the shift and control keys"
 		(list-zone demo)))))

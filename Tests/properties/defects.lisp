@@ -1947,6 +1947,20 @@
      :function clim3-application::request-without-default)
   #'clim3-application::request)
 
+(define-planted-defect typed-fields.the-text-is-enough
+    (:suite :clim3.properties.typed-fields :function clim3-application::text-for-object)
+  (lambda (object type)
+    (clim3:present-to-string object type)))
+
+(define-planted-defect typed-fields.wrong-texts-are-reported
+    (:suite :clim3.properties.typed-fields :function clim3-application::objects-of)
+  (lambda (reading)
+    (list (clim3-presentation::object reading))))
+
+(define-planted-defect typed-fields.an-update-puts-the-object-again
+    (:suite :clim3.properties.typed-fields :function clim3-application::told-objects)
+  (constantly '(:nothing)))
+
 (define-planted-defect outlines.curves-are-lines
     (:suite :clim3.properties.outlines :function clim3-outline::curve-to)
   (lambda (sink x1 y1 x2 y2 x y)

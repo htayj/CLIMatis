@@ -334,6 +334,11 @@ which has no element if ARITY is :NONE and any number if it is :ANY."
                             :editable-p (/= v 2) :enabled-p (/= v 4)
                             :wrong-range (if (oddp v) (cons 0 (min v 2)) nil)
                             :on-change (teller :text-field v)))
+(define-update-kind :typed-field :none (v)
+  (clim3:typed-field (elt '(integer string) (mod v 2))
+                     :value (if (oddp v) (update-word v) v)
+                     :columns (+ 3 v) :enabled-p (/= v 4)
+                     :on-change (teller :typed-field v)))
 (define-update-kind :text-editor :none (v)
   (clim3-gadgets:text-editor :value (format nil "~a~%~a" (update-word v) v)
                              :columns (+ 3 v) :rows (1+ (mod v 3))
@@ -583,7 +588,7 @@ for its number and the node."
     clim3-gadgets::submenu-mark clim3-application::column
     clim3-application::return-mark
     ;; It is only there while something is asked for.
-    clim3-application::typed-field clim3-application::interactor-field
+    clim3-application::interactor-field
     clim3-gadgets::overlay clim3-application::typein
     clim3-application::typein-pane clim3-application::typeout))
 

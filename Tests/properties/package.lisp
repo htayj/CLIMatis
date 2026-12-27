@@ -84,6 +84,7 @@
     editors
     text-objects
     typed-input
+    typed-fields
     typein
     transcript
     buffers

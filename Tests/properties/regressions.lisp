@@ -1854,6 +1854,27 @@
 (define-regression typed-input.a-default-is-for-an-empty-field.wrong-text
   typed-input.a-default-is-for-an-empty-field "x" nil)
 
+(define-regression typed-fields.the-client-knows-the-object.caret
+  typed-fields.the-client-knows-the-object 0 -1 ((:type 6) (:key (:left)) (:key (#\Return))))
+
+(define-regression typed-fields.the-client-knows-the-object.given-back
+  typed-fields.the-client-knows-the-object 0 -1 ((:type 6) (:type 9) (:give-back)))
+
+(define-regression typed-fields.the-client-knows-the-object.wrong-given-back
+  typed-fields.the-client-knows-the-object 0 0 ((:type 17) (:give-back)))
+
+(define-regression typed-fields.the-client-knows-the-object.another-type
+  typed-fields.the-client-knows-the-object 0 0 ((:type 17) (:change-type 1)))
+
+(define-regression typed-fields.the-client-knows-the-object.same-name
+  typed-fields.the-client-knows-the-object 3 0 ((:give 8) (:give 10)))
+
+(define-regression typed-fields.show-any-object.same-name
+  typed-fields.show-any-object 1 5)
+
+(define-regression typed-fields.show-any-object.no-text
+  typed-fields.show-any-object 2 0)
+
 (define-regression outlines.are-those-in-the-file.curves
   outlines.are-those-in-the-file :truetype ((97 600 0 (:blob 0 0 60 60))) 400)
 

@@ -89,6 +89,7 @@ processor.
 | `editors`  | the same for text editors, and which zones stay when lines change       |
 | `text-objects` | parts of a text that stand for objects, against a model, and what the client is told about the selection |
 | `typed-input` | typing the answer to a request: a new field with the same contents gives the same, one parse for each key, command lines |
+| `typed-fields` | typed fields in an application against reading their contents: what the client is told, what an update leaves alone |
 | `typein` | a question at the bottom of a window without panes, and output at the top: afterwards everything is as before, every answer can be reached, the next input hides the output |
 | `transcript` | an output stream makes the lines, characters and pixels of a model    |
 | `buffers`  | what the compositor has is not written to, and the last pixels win, against a model |

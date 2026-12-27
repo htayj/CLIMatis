@@ -66,7 +66,7 @@
 			  :reader incomplete-command-p)))
 
 ;;; The host is a session.
-(defclass interactor-field (typed-field) ())
+(defclass interactor-field (clim3:typed-field) ())
 
 (defun request-type (session)
   (clim3:input-context-type (request session)))
