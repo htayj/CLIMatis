@@ -4760,10 +4760,19 @@
   application.errors-are-for-their-application 3 ((nil 1)))
 
 (define-regression application.a-posted-abort-is-local.nested
-  application.a-posted-abort-is-local nil 81)
+  application.a-posted-abort-is-local nil nil 81)
 
 (define-regression application.a-posted-abort-is-local.exit
-  application.a-posted-abort-is-local t 81)
+  application.a-posted-abort-is-local nil t 81)
+
+(define-regression application.a-posted-abort-is-local.close
+  application.a-posted-abort-is-local t nil 81)
+
+(define-regression application.a-posted-abort-is-local.exit-during-close
+  application.a-posted-abort-is-local t t 81)
+
+(define-regression application.a-close-asks-about-one-opening.reopened
+  application.a-close-asks-about-one-opening t)
 
 (define-regression application.a-question-while-a-command-waits.close
   application.a-question-while-a-command-waits :close string nil 3)

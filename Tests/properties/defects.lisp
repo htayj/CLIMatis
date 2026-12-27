@@ -625,12 +625,17 @@
     (:suite :clim3.properties.application
      :function clim3-application::request-close-later)
   (lambda (application window)
-    (clim3-ext:post-event
-     (clim3:port application)
-     (list :call nil (lambda ()
-                       (when (member window (clim3-application::windows application))
-                         (clim3:window-close-requested application window)))))
+    (clim3:call-in-application
+     application
+     (lambda ()
+       (when (member window (clim3-application::windows application))
+         (clim3:window-close-requested application window))))
     (invoke-restart 'continue)))
+
+(define-planted-defect application.the-answer-closes-a-new-opening
+    (:suite :clim3.properties.application
+     :method (clim3:window-close-requested (t t)))
+  #'clim3:close-window)
 
 (define-planted-defect application.redisplay-is-repeated
     (:suite :clim3.properties.application

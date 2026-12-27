@@ -125,22 +125,27 @@
 ;;; command that is being executed or acquired is abandoned first.
 (defgeneric clim3:window-close-requested (application window))
 
+;;; During delivery, the application and the tail of its window list that
+;;; starts with the requested opening.  A method can ask a question before
+;;; it calls the next method, and the window can be reopened meanwhile.
+(defvar *close-request* nil)
+
 (defmethod clim3:window-close-requested (application window)
-  (clim3:close-window application window))
+  (when (or (not (eq application (first *close-request*)))
+	    (not (eq window (second *close-request*)))
+	    (eq (rest *close-request*) (member window (windows application) :test #'eq)))
+    (clim3:close-window application window)))
 
 ;;; Have the event loop ask about a window that is not the main one, and go
 ;;; on with whatever it is doing.
 (defun request-close-later (application window)
   (let ((opening (member window (windows application) :test #'eq)))
-    (clim3-ext:post-event
-     (port application)
-     (list :call nil
-	   (lambda ()
-	     (when (eq opening (member window (windows application) :test #'eq))
-	       (call-as-application
-		application
-		(lambda ()
-		  (clim3:window-close-requested application window))))))))
+    (clim3:call-in-application
+     application
+     (lambda ()
+       (when (eq opening (member window (windows application) :test #'eq))
+	 (let ((*close-request* (cons application opening)))
+	   (clim3:window-close-requested application window))))))
   (invoke-restart 'continue))
 
 ;;; Return true if there can be no more windows.
