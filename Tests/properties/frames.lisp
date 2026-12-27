@@ -1035,6 +1035,10 @@ the first one that failed."
   (:panes (results (clim3:output-pane))
           (input (clim3:command-pane :prompt "Do" :transcript-lines 3))))
 
+(clim3:define-application plain-squares (squares) ()
+  (:panes (input (clim3:interactor-pane :command-prompt "Do" :focused-p t
+                                        :transcript-lines 3))))
+
 (defun pane-lines (application name)
   (let ((pane (clim3:find-pane name application)))
     (mapcar #'first (shown-answers (first (zones-in 'clim3:transcript pane))))))
@@ -1050,12 +1054,13 @@ the first one that failed."
 
 (defproperty frames.typed-commands-stay-with-their-application
     ((number (gen-integer-in 0 99)) (other (gen-integer-in 0 99))
-     (posted (gen-integer-in 0 99)))
+     (posted (gen-integer-in 0 99)) (plain-p (gen-boolean)))
     (:suite :clim3.properties.frames :cost :stateful)
   "While one command is half typed, another application runs on the same port.
 It posts a question to the first one. Both fields and both outputs stay separate."
   (let ((port (make-instance 'scripted-port))
-        (outer (make-instance 'squares)) (inner (make-instance 'squares))
+        (outer (make-instance 'squares))
+        (inner (make-instance (if plain-p 'plain-squares 'squares)))
         (*standard-output* (make-string-output-stream)))
     (flet ((ask ()
              (holds (eq clim3:*application* outer))
@@ -1067,6 +1072,10 @@ It posts a question to the first one. Both fields and both outputs stay separate
                     (clim3:run-application inner :port port))
                   (lambda ()
                     (holds (eq clim3:*application* inner))
+                    (let ((window (clim3-application::main-window inner)))
+                      (clim3-framebuffer:handle-pointer-position
+                       (clim3-framebuffer:find-zone-entry port window) 5 5)
+                      (holds (eq (clim3-ext:pointer-window port) window)))
                     (let ((target (clim3:find-application 'squares :port port)))
                       (holds (eq target outer))
                       (holds (clim3:call-in-application target #'ask)))
@@ -1119,6 +1128,38 @@ It posts a question to the first one. Both fields and both outputs stay separate
                                     (lambda () (apply #'perform operation))))
                     (list #'check (lambda () (type-in-application "quit")))))
       (clim3:run-application application :port port))))
+
+(clim3:define-application varying-results ()
+  ((limit :initarg :limit :accessor output-limit))
+  (:panes (results :display
+                   (lambda (app) (clim3:output-pane :limit (output-limit app))))))
+
+(defproperty frames.an-update-changes-the-limit-of-the-output
+    ((old (gen-member nil 2 5)) (new (gen-member nil 1 3)))
+    (:suite :clim3.properties.frames)
+  (let ((application (make-instance 'varying-results :limit old)))
+    (call-in-running-application
+     application
+     (lambda (entry)
+       (let ((stream (clim3:interactor-stream application)) (lines '()))
+         (labels ((check ()
+                    (clim3-framebuffer:update-entry entry)
+                    (holds (eq stream (clim3:interactor-stream application)))
+                    (holds (equal lines (pane-lines application 'results))))
+                  (trim-to (limit)
+                    (when limit (setf lines (last lines limit))))
+                  (output (line)
+                    (write-line line stream)
+                    (setf lines (append lines (list line)))
+                    (trim-to (output-limit application))))
+           (mapc #'output '("one" "two" "three" "four"))
+           (check)
+           (setf (output-limit application) new)
+           (clim3:redisplay-pane 'results)
+           (trim-to new)
+           (check)
+           (mapc #'output '("five" "six"))
+           (check)))))))
 
 ;;; The browser of a package.
 

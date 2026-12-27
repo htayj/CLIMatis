@@ -5062,6 +5062,17 @@
     (clim3-framebuffer::damage-of-move '() '() (make-hash-table) skeleton '(0 0 400 400) 0 1)
     (call-original reports skeleton size)))
 
+(define-planted-defect frames.the-pointer-overrides-the-command-pane
+    (:suite :clim3.properties.frames :function clim3-application::prefer-local-interactors)
+  (lambda (application panes)
+    (declare (ignore application))
+    panes))
+
+(define-planted-defect frames.the-output-keeps-its-first-limit
+    (:suite :clim3.properties.frames
+     :method (clim3-ext:take-over (clim3-application::output-pane t)))
+  (constantly nil))
+
 (define-planted-defect frames.the-output-always-goes-with-the-input
     (:suite :clim3.properties.frames :function clim3-application::output-pane-stream)
   (constantly nil))

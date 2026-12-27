@@ -4529,7 +4529,16 @@
    (:view 0) (:status nil) (:title nil) (:run-again) (:switch all)))
 
 (define-regression frames.typed-commands-stay-with-their-application.posted
-  frames.typed-commands-stay-with-their-application 7 4 12)
+  frames.typed-commands-stay-with-their-application 7 4 12 nil)
+
+(define-regression frames.typed-commands-stay-with-their-application.foreign-pointer
+  frames.typed-commands-stay-with-their-application 7 4 12 t)
+
+(define-regression frames.an-update-changes-the-limit-of-the-output.fewer
+  frames.an-update-changes-the-limit-of-the-output 5 1)
+
+(define-regression frames.an-update-changes-the-limit-of-the-output.all
+  frames.an-update-changes-the-limit-of-the-output 2 nil)
 
 (define-regression frames.only-a-shown-output-pane-gets-the-output.back-and-forth
   frames.only-a-shown-output-pane-gets-the-output

@@ -766,13 +766,14 @@
 ;;; it, or while there is no such layer if LAYER is NIL.
 (defun find-interactor (typein-p &optional (layer (input-layer))
 				   (application (current-application)))
-  (let ((panes (loop for pane in (reverse (listed-panes clim3:*port*))
-		     when (and (typep pane 'clim3:interactor-pane)
-			       (eq (layer-around pane) layer)
-			       (not (taken-p pane application))
-			       (or typein-p
-				   (not (typep pane 'typein-pane))))
-		       collect pane)))
+  (let* ((usable (loop for pane in (reverse (listed-panes clim3:*port*))
+		       when (and (typep pane 'clim3:interactor-pane)
+				 (eq (layer-around pane) layer)
+				 (not (taken-p pane application))
+				 (or typein-p
+				     (not (typep pane 'typein-pane))))
+			 collect pane))
+	 (panes (prefer-local-interactors application usable)))
     (or (find-if (lambda (pane)
 		   (eq (clim3-ext:root-zone pane)
 		       (clim3-ext:pointer-window clim3:*port*)))

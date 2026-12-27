@@ -163,6 +163,17 @@
 
 (defclass command-pane (application-pane clim3:interactor-pane) ())
 
+;;; When a command pane is available, the pointer in another application
+;;; must not lead a question into an interactor there.  Within our own
+;;; windows the pointer still decides, as it does without a command pane.
+(defun prefer-local-interactors (application panes)
+  (if (some (lambda (pane) (typep pane 'command-pane)) panes)
+      (loop for pane in panes
+	    when (or (typep pane 'command-pane)
+		     (member (clim3-ext:root-zone pane) (windows application)))
+	      collect pane)
+      panes))
+
 ;;; An interactor for this application alone, with the focus at first.
 (defun clim3:command-pane
     (&key (prompt "Command") (columns *default-columns*) (focused-p t)
@@ -172,14 +183,19 @@
 			transcript-lines grow-transcript-p transcript-limit))
 
 (defclass output-pane (application-pane listed-pane clim3:frame)
-  ((%transcript-stream :initarg :stream :reader transcript-stream)))
+  ((%transcript :initarg :transcript :reader transcript)
+   (%transcript-stream :initarg :stream :reader transcript-stream)))
 
 (defmethod clim3-ext:slot-roles append ((zone output-pane))
-  '((%transcript-stream :derived)))
+  '((%transcript :derived) (%transcript-stream :derived)))
 
 ;;; An update leaves the transcript and the position in it alone.
 (defmethod clim3-ext:own-children-p ((zone output-pane))
   t)
+
+(defmethod clim3-ext:take-over ((old output-pane) new)
+  (clim3-text::change-transcript-limit (transcript old)
+				       (clim3-text::limit (transcript new))))
 
 ;;; LINES is the natural height, not a maximum.
 (defun clim3:output-pane (&key (lines 12) (limit 2000))
@@ -187,6 +203,7 @@
   (check-type lines (integer 1))
   (let ((transcript (make-pane-transcript limit)))
     (make-instance 'output-pane
+      :transcript transcript
       :stream (clim3:make-text-output-stream transcript)
       :hsprawl (clim3-sprawl:sprawl 0 400 nil)
       :vsprawl (clim3-sprawl:sprawl 0 (* lines *transcript-line-height*) nil)
