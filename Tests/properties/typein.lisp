@@ -190,11 +190,19 @@ or a keyword that says how it was left."
         (holds (clim3-framebuffer::reachable-p (edge-entry (clim3-ext:root-zone pane))
                                                pane))))))
 
+(defun presses-to-the-end (window)
+  "How often the space bar can be needed to remove the output in WINDOW."
+  (loop for typeout in (zones-in 'clim3-application::typeout window)
+        for viewport = (clim3-application::output-viewport typeout)
+        sum (+ 2 (ceiling (clim3-ext:scroll-limit viewport :vertical)
+                          (clim3:scroll-step (clim3:children viewport) :vertical :page)))))
+
 (defun check-nothing-is-left ()
   (dolist (window (open-windows))
     (let ((entry (edge-entry window)))
       (clim3-framebuffer:handle-key-press entry (char-code #\Space) 0)
-      (loop repeat 40
+      (settle)
+      (loop repeat (presses-to-the-end window)
             while (shown-typeout window)
             do (clim3-framebuffer:handle-key-press entry (char-code #\Space) 0))))
   (settle)

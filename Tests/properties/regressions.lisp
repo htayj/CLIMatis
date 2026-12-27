@@ -3722,3 +3722,6 @@
 
 (define-regression limits.contents-are-laid-out-for-another-height.the-same-one
   limits.contents-are-laid-out-for-another-height (5 5 3))
+
+(define-regression typein.nothing-is-left-behind.long-output-in-a-tiny-window
+  typein.nothing-is-left-behind ((:list 19) (:resize 3 3) (:list 21)))

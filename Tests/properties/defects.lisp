@@ -2948,6 +2948,16 @@
     (call-original typeout keystroke abort-p)
     nil))
 
+(define-planted-defect typein.the-space-bar-never-removes-the-output
+    (:suite :clim3.properties.typein :function clim3-application::hide-for-keystroke)
+  (lambda (typeout keystroke abort-p)
+    (cond ((not (equal keystroke '(#\Space)))
+           (call-original typeout keystroke abort-p))
+          ((clim3-application::scroll-output typeout keystroke)
+           t)
+          (t
+           (not (clim3-application::input-expected-p typeout))))))
+
 (define-planted-defect typein.output-is-hidden-before-the-press
     (:suite :clim3.properties.typein :function clim3-application::hide-typeout-later)
   #'clim3-application::hide-typeout)
