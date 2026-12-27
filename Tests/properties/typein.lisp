@@ -489,12 +489,41 @@ or a keyword that says how it was left."
       (settle)
       (holds (null (clim3-ext:layers first))))))
 
-;;; Without any window, an answer can still be supplied.
-(5am:test (typein.a-question-without-a-window :suite :clim3.properties.typein)
-  (with-edges ()
-    (5am:is (eql 7 (first (run-script (list (lambda () (close-edge-window (edge-window)))
-                                            (supply 7))
-                                      (lambda () (clim3:accept 'integer))))))))
+;;; Without any window there is no field, but the question can be answered or given up.
+(defproperty typein.a-question-without-a-window
+    ((pane-p (gen-boolean)) (depth (gen-integer-in 1 3)) (text (gen-member "" "4" "4x"))
+     (ending (gen-member :supply :abort :throw)))
+    (:suite :clim3.properties.typein)
+  (with-edges (:height 400)
+    (when pane-p (add-edge-pane (edge-window)))
+    (let ((answers '()))
+      (labels ((ask ()
+                 (push (clim3:accept 'integer) answers))
+               (steps (depth)
+                 (if (= depth 1)
+                     (list (lambda ()
+                             (clim3-framebuffer:handle-text-input (edge-entry) text)
+                             (close-edge-window (edge-window))
+                             (holds (null (open-windows)))))
+                     (cons #'ask (steps (1- depth)))))
+               (end ()
+                 (settle)
+                 (holds (notany #'clim3-ext:part-request-p clim3-ext:*input-context*))
+                 (ecase ending
+                   (:supply (clim3:supply 7))
+                   (:abort (clim3:abort))
+                   (:throw (throw 'end-of-script :left)))))
+        (let ((result (run-script (append (steps depth)
+                                          (loop repeat depth collect #'end))
+                                  #'ask)))
+          (holds (equal answers (if (eq ending :supply)
+                                    (make-list depth :initial-element 7)
+                                    '())))
+          (unless (eq ending :supply)
+            (holds (eq result (if (eq ending :abort) :aborted :left))))))
+      (settle)
+      (holds (null clim3-ext:*input-context*))
+      (holds (null (clim3-application::listed-panes clim3:*port*))))))
 
 ;;; A prompt that is shown anyway is not shown twice, and something that can only be
 ;;; pointed at gets no field.

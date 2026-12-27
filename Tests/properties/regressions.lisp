@@ -3893,3 +3893,9 @@
 
 (define-regression typein.output-added-to-older-output-stays.left
   typein.output-added-to-older-output-stays 1 2 t)
+
+(define-regression typein.a-question-without-a-window.supplied
+  typein.a-question-without-a-window t 1 "4" :supply)
+
+(define-regression typein.a-question-without-a-window.given-up
+  typein.a-question-without-a-window nil 2 "4" :abort)
