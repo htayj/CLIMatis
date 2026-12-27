@@ -11,6 +11,16 @@ corner at HPOS, VPOS."
                    do (clim3:with-position (h v)
                         (clim3:paint-image pixels))))))
 
+(5am:def-test tiles.hatches-can-differ-only-when-scaled (:suite :clim3.properties.tiles)
+  (flet ((hatch (red)
+           (clim3:hatch :vertical (clim3:make-color red 0 0) :spacing 2
+                        :thickness 1/16 :background clim3:+black+)))
+    (let ((a (hatch 1)) (b (hatch 248/255)))
+      (5am:is (equalp (clim3:pixels a) (clim3:pixels b)))
+      (5am:is (not (equalp (clim3-color:tile-part a 1/16 0 0 1 1)
+                           (clim3-color:tile-part b 1/16 0 0 1 1))))
+      (5am:is (not (clim3-ext:same-value-p a b))))))
+
 (defproperty tiles.a-rectangle-shows-copies-of-the-image
     ((width (gen-integer-in 1 9)) (height (gen-integer-in 1 9))
      (hpos (gen-integer-in -12 12)) (vpos (gen-integer-in -12 12)))

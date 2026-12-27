@@ -56,7 +56,8 @@
 ;;; number of points, or :SMALLER or :LARGER.  Any component can be
 ;;; NIL.
 
-(defvar *text-styles* (make-hash-table :test #'equal :synchronized t))
+(defvar *text-styles*
+  (make-hash-table :test #'equal :synchronized t :weakness :value))
 
 (defun clim3:make-text-style (family face size)
   (check-type family family)

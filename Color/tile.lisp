@@ -115,7 +115,10 @@
 ;;; Two hatches that have the same pixels at scale 1 can look different at
 ;;; some other scale.
 (defmethod ink-appearance ((ink clim3:hatch))
-  (list* (kind ink) (spacing ink) (stripe-size ink) (call-next-method)))
+  (list* (kind ink) (spacing ink) (stripe-size ink)
+	 (ink-appearance (stripe-ink ink))
+	 (when (background ink) (ink-appearance (background ink)))
+	 (call-next-method)))
 
 ;;; Return the length of what is covered by the stripes that start at the
 ;;; multiples of SPACING, between 0 and X.

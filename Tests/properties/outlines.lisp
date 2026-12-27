@@ -40,6 +40,11 @@
                        (every (lambda (x y) (< (abs (- x y)) 1/100)) a b))))
               contours expected)))
 
+(5am:def-test outlines.only-collections-have-a-second-face (:suite :clim3.properties.outlines)
+  (with-font-octets (file (font-file-octets :truetype *foreign-glyphs*))
+    (5am:is (not (null (clim3-outline:open-font file))))
+    (5am:is (null (clim3-outline:open-font file :index 1)))))
+
 (defproperty outlines.are-those-in-the-file
     ((format (apply #'gen-member *font-formats*)) (glyphs (gen-font-glyphs))
      (weight (gen-member 100 400 700 900 1000)))

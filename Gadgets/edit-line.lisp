@@ -255,7 +255,12 @@
 	       (cond ((eql after #\Space) nil)
 		     ((clim3-characters:combining-p after) nil)
 		     ((eql before #\Space) t)
-		     (t (clim3-characters:break-allowed-p before after))))))
+		     (t (clim3-characters:break-allowed-p
+			 (if (clim3-characters:combining-p before)
+			     (char string (clim3-characters:previous-boundary
+					   string column))
+			     before)
+			 after))))))
       (cond ((= after-spaces length)
 	     length)
 	    ((and (< fit after-spaces) (break-at-p after-spaces))

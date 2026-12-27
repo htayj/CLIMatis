@@ -211,6 +211,16 @@ the first one starts."
       (holds (= (clim3-sprawl:size (clim3-ext:vsprawl-for-width paragraph width))
                 (reference-height port cells width))))))
 
+(5am:def-test paragraph.a-mark-does-not-hide-a-kana-break (:suite :clim3.properties.paragraph)
+  (dolist (codes '((#x304c 65) (#x304b #x3099 65)))
+    (let ((p (clim3:paragraph (map 'string #'code-char codes))))
+      (clim3-pdf::call-with-layout
+       (lambda (width height)
+         (declare (ignore width height))
+         (5am:is (equalp #(2) (clim3-text::words-breaks (clim3-text::paragraph-words p)))))
+       p (make-instance 'clim3-pdf:pdf-port :paper-width 500 :paper-height 500
+                                            :margin 10 :scale 1)))))
+
 (defproperty paragraph.lines-equal-those-of-a-naive-breaker
     ((items (gen-paragraph-items)) (width (gen-integer-in 0 300)))
     (:suite :clim3.properties.paragraph)

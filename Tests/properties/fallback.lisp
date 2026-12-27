@@ -45,6 +45,39 @@
         (list (reduce #'min columns) (1+ (reduce #'max columns))
               (reduce #'min rows) (1+ (reduce #'max rows))))))
 
+(5am:def-test fallback.replacing-a-font-file (:suite :clim3.properties.fallback)
+  (with-fonts ()
+    (let ((clim3-fonts::*font-loaders* (make-hash-table :test #'equal :synchronized t))
+          (clim3-fonts::*font-generation* 0)
+          (style (clim3:make-text-style "Replacement" :roman 12)))
+      (uiop:with-temporary-file (:pathname file :type "ttf")
+        (flet ((install (name)
+                 (uiop:with-temporary-file (:pathname new :type "ttf")
+                   (uiop:copy-file (clim3-fonts::find-font-file name t) new)
+                   (uiop:rename-file-overwriting-target new file))
+                 (clim3-fonts::register-font-family
+                  "Replacement" :generic :sans :files (list (list :roman (namestring file))))
+                 (clim3-truetype:font-loader (clim3-fonts:text-style-to-font style))))
+          (let ((old (install "FreeSans.ttf"))
+                (new (install "FreeSerif.ttf")))
+            (5am:is (not (eq old new)))
+            (5am:is (string= "FreeSans" (clim3-truetype:postscript-name old)))
+            (5am:is (string= "FreeSerif" (clim3-truetype:postscript-name new)))
+            (5am:is (equalp (clim3-pdf::file-octets (clim3-fonts::find-font-file "FreeSans.ttf" t))
+                            (clim3-pdf::loader-octets old)))))))))
+
+(5am:def-test fallback.sizes-and-runs-are-bounded (:suite :clim3.properties.fallback)
+  (with-fonts ()
+    (let ((clim3-fonts::*maximum-scaled-fonts* 2)
+          (clim3-fonts::*maximum-run-characters* 3))
+      (loop for size from 12 to 14
+            for style = (clim3:make-text-style "FreeSans" :roman size)
+            for font = (clim3-fonts:text-style-to-font style)
+            do (clim3-fonts:text-width font "abcd")
+               (5am:is (zerop (clim3-fonts::known-run-characters
+                               (clim3-fonts::known-characters font)))))
+      (5am:is (<= (hash-table-count clim3-fonts::*fonts*) 2)))))
+
 (defproperty fallback.measured-like-painted
     ((style (gen-text-style)) (text (gen-mixed-text)))
     (:suite :clim3.properties.fallback)
@@ -235,6 +268,27 @@ function that returns the numbers of the processes that did so."
         thereis (every #'clim3-fonts::question-done-p (clim3-fonts::all-questions))
         while (< (seconds-since start) seconds)
         do (sleep 1/50)))
+
+(5am:def-test fallback.an-old-search-cannot-refill-the-cache (:suite :clim3.properties.fallback)
+  (with-fonts ()
+    ;; Invalidate the caches while the search is outside the lock.
+    (let ((clim3-fonts::*font-families* nil)
+          (clim3-fonts::*candidate-source*
+            (lambda (&rest arguments)
+              (declare (ignore arguments))
+              (clim3-fonts::forget-found-glyphs)
+              nil)))
+      (clim3-fonts::search-glyph :sans :roman #\A nil)
+      (5am:is (not (nth-value 1 (gethash '(:sans :roman :fontconfig)
+                                         clim3-fonts::*candidates*))))
+      (5am:is (zerop (hash-table-count clim3-fonts::*found-glyphs*))))))
+
+(5am:def-test fallback.bar-in-a-filename (:suite :clim3.properties.fallback)
+  (let ((candidates (clim3-fonts::parse-candidates
+                     '("/fonts/A|B.ttf|0|TrueType|True|False|41-5a") :roman)))
+    (5am:is (= 1 (length candidates)))
+    (when candidates
+      (5am:is (equal #p"/fonts/A|B.ttf" (clim3-fonts::candidate-pathname (first candidates)))))))
 
 (defproperty fallback.fontconfig-can-fail
     ((commands (gen-member "sleep 20" "exec sleep 20" "exit 1" "kill -9 $$" "yes x"
@@ -483,6 +537,17 @@ have failed before."
     (holds (member 'clim3-fonts::forget-installed-fonts sb-ext:*init-hooks*))))
 
 ;;; Combining characters
+
+(5am:def-test fallback.leading-camfer-mark (:suite :clim3.properties.fallback)
+  (with-fonts ()
+    (let* ((clim3-fonts::*font-families*
+             (remove-if-not (lambda (family) (equal (clim3-fonts::name family) "Camfer"))
+                            clim3-fonts::*font-families*))
+           (font (clim3-fonts:text-style-to-font (clim3:make-text-style "Camfer" :roman 12)))
+           (mark (string (code-char #x301))))
+      (5am:is (zerop (clim3-fonts:text-width font mark)))
+      (5am:is (= (clim3-fonts:text-width font "a")
+                 (clim3-fonts:text-width font (concatenate 'string "a" mark)))))))
 
 (defproperty fallback.accents-are-where-they-belong
     ((style (gen-integer-in 0 3)) (base (gen-member #\a #\W #\g #\É #\x #\漢 #\j))

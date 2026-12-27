@@ -178,11 +178,16 @@
 ;;; Return an image with an element for each element of ROW-WEIGHTS and of
 ;;; COLUMN-WEIGHTS.
 (defun resample (pixels column-weights row-weights)
-  (pack-channels
-   (transpose
-    (scale-rows
-     (transpose (scale-rows (premultiplied-channels pixels) column-weights))
-     row-weights))))
+  ;; Choose the smaller intermediate image, especially when one dimension
+  ;; grows while the other shrinks.
+  (let ((channels (premultiplied-channels pixels)))
+    (pack-channels
+     (if (<= (* (array-dimension pixels 0) (length column-weights))
+	     (* (array-dimension pixels 1) (length row-weights)))
+	 (transpose (scale-rows (transpose (scale-rows channels column-weights))
+				row-weights))
+	 (scale-rows (transpose (scale-rows (transpose channels) row-weights))
+		     column-weights)))))
 
 ;;; Return a list that identifies the contents of PIXELS.  The array
 ;;; itself can not be used, because client code can reuse it.

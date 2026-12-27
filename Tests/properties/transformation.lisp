@@ -31,6 +31,14 @@
   (multiple-value-list
    (clim3:transform-point transformation (first point) (second point))))
 
+(5am:def-test transformation.nearly-canceling-products (:suite :clim3.properties.transformation)
+  (let* ((n (ash 1 27))
+         (matrix (clim3:make-transformation n (1- n) (1+ n) n 0 0))
+         (inverse (clim3:invert matrix)))
+    (multiple-value-bind (x y) (clim3:transform-point inverse 1 0)
+      (5am:is (= x n))
+      (5am:is (= y (- 1 n))))))
+
 (defproperty transformation.composition-is-application-in-sequence
     ((first (gen-transformation)) (second (gen-transformation))
      (point (gen-drawing-point)))

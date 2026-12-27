@@ -55,6 +55,17 @@ and return an array of the results."
                              16))
              finally (return result))))))
 
+(5am:def-test pdf.characters-sharing-a-glyph (:suite :clim3.properties.pdf)
+  (let* ((port (make-instance 'clim3-pdf:pdf-port))
+         (style (clim3:make-text-style "FreeSans" :roman 12))
+         (font (clim3-fonts:text-style-to-font style))
+         (glyph (clim3-fonts::find-glyph font #\A)))
+    (loop for char in (list #\A (code-char #x391) #\A)
+          do (multiple-value-bind (resource code)
+                 (clim3-pdf::glyph-code port font glyph char)
+               (let ((index (parse-integer code :start 1 :end (1- (length code)) :radix 16)))
+                 (5am:is (eql char (gethash index (clim3-pdf::characters resource)))))))))
+
 (defun pdf-text (pathname)
   (uiop:run-program (list "pdftotext" "-layout" (namestring pathname) "-")
                     :output :string :external-format :utf-8))
@@ -64,6 +75,13 @@ and return an array of the results."
   (remove "" (mapcar (lambda (line) (string-trim " " (remove #\Page line)))
                      (uiop:split-string text :separator '(#\Newline #\Page)))
           :test #'string=))
+
+(5am:def-test pdf.clipped-lines-do-not-add-pages (:suite :clim3.properties.pdf)
+  (let ((zone (clim3:brick 80 20 (clim3:paragraph (format nil "one~%two~%three~%four")))))
+    (flexi-streams:with-output-to-sequence (stream)
+      (clim3-pdf:with-document (port stream :paper '(100 40) :margin 5 :scale 1)
+        (clim3-pdf:print-pages zone port)
+        (5am:is (= 1 (length (clim3-pdf::pages port))))))))
 
 (defproperty pdf.pages-show-what-the-screen-shows
     ((descriptor (gen-zone)) (width (gen-integer-in 1 60)) (height (gen-integer-in 1 60)))
@@ -126,6 +144,13 @@ back."
                  (min thickness 4))
              (if (and (eq kind :polygon) (< (length first) 3)) nil dashes)
              rest))))
+
+(5am:def-test pdf.fitting-a-wide-page (:suite :clim3.properties.pdf)
+  (with-pdf (pathname port :paper '(100 100) :margin 5 :scale 1)
+      (clim3-pdf:print-page (clim3:rectangle 0 0 1000000 100000) port)
+    (let ((pixels (pdf-pixels pathname 1)))
+      (5am:is (= #x000000 (aref pixels 8 94)))
+      (5am:is (= #xffffff (aref pixels 8 96))))))
 
 (defproperty pdf.figures-look-the-same
     ((descriptor (gen-figure)) (style (gen-style)) (filled (gen-boolean)))

@@ -64,8 +64,8 @@
 (defvar *fonts* (make-hash-table :test #'eq :synchronized t))
 
 ;;; Fonts for scales other than 1.  Keys are lists of a text style and a
-;;; scale.  Zooming makes many of them, so all of them are forgotten when
-;;; there are more than *MAXIMUM-SCALED-FONTS*.
+;;; scale.  Zooming can vary either the scale or the size in the style,
+;;; so both tables have the same limit.
 (defvar *scaled-fonts* (make-hash-table :test #'equal :synchronized t))
 
 (defparameter *maximum-scaled-fonts* 200)
@@ -97,7 +97,11 @@
 				:key #'name :test #'string-equal)))
 	(if (null position)
 	    (setf *font-families* (append *font-families* (list family)))
-	    (setf (nth position *font-families*) family))))
+	    (progn
+	      (setf (nth position *font-families*) family)
+	      ;; A file can have been replaced under the same name.  Active
+	      ;; fonts and documents still need their old loaders.
+	      (setf *font-loaders* (make-hash-table :test #'equal :synchronized t))))))
     (forget-fonts)
     ;; Texts have been measured with the fonts of before.
     (sb-thread:with-recursive-lock (*search-lock*)
@@ -198,18 +202,22 @@
 
 ;;; Return the value for KEY in TABLE, which is VALUE if there was none.  When
 ;;; two threads make something at the same time, both get the first one.
-(defun remember (key value table)
+(defun remember (key value table &optional limit)
   (sb-ext:with-locked-hash-table (table)
     (or (gethash key table)
-	(setf (gethash key table) value))))
+	(progn
+	  (when (and limit (>= (hash-table-count table) limit))
+	    (clrhash table))
+	  (setf (gethash key table) value)))))
 
 (defun find-font-loader (pathname)
-  (or (gethash pathname *font-loaders*)
-      (let* ((new-loader (zpb-ttf:open-font-loader pathname))
-	     (loader (remember pathname new-loader *font-loaders*)))
-	(unless (eq loader new-loader)
-	  (zpb-ttf:close-font-loader new-loader))
-	loader)))
+  (let ((loaders *font-loaders*))
+    (or (gethash pathname loaders)
+	(let* ((new-loader (zpb-ttf:open-font-loader pathname))
+	       (loader (remember pathname new-loader loaders)))
+	  (unless (eq loader new-loader)
+	    (zpb-ttf:close-font-loader new-loader))
+	  loader))))
 
 ;;; Return a font, or NIL if FAMILY has none for FACE that is installed.
 (defun family-font (family face size)
@@ -245,18 +253,13 @@
 ;;; components that TEXT-STYLE does not specify are those of the default
 ;;; text style.
 (defun text-style-to-font (text-style &optional (scale 1))
-  (let ((style (clim3:merge-text-styles text-style))
-	(fonts *fonts*)
-	(scaled-fonts *scaled-fonts*))
-    (if (= scale 1)
-	(or (gethash style fonts)
-	    (remember style (find-font style 1) fonts))
-	(let ((key (list style scale)))
-	  (or (gethash key scaled-fonts)
-	      (let ((font (find-font style scale)))
-		(when (>= (hash-table-count scaled-fonts) *maximum-scaled-fonts*)
-		  (clrhash scaled-fonts))
-		(remember key font scaled-fonts)))))))
+  (let* ((style (clim3:merge-text-styles text-style))
+	 (unit-p (= scale 1))
+	 (table (if unit-p *fonts* *scaled-fonts*))
+	 (key (if unit-p style (list style scale))))
+    (or (gethash key table)
+	(remember key (find-font style (if unit-p 1 scale)) table
+		  *maximum-scaled-fonts*))))
 
 (defun find-font (style scale)
   (or (loop with families = (candidate-families (clim3:family style))
@@ -689,7 +692,7 @@
 	(loop for mark across string
 	      for glyph = (find-glyph font mark)
 	      for edges = (ink-edges glyph)
-	      collect (if (null edges)
+	      collect (if (or (null edges) (typep glyph 'camfer:glyph))
 			  glyph
 			  (clim3-truetype:shifted-glyph
 			   glyph (- (first edges)) 0)))
@@ -906,6 +909,8 @@
 (defparameter *maximum-run-characters* (expt 2 18))
 
 (defun glyph-run (font string)
+  (when (> (length string) *maximum-run-characters*)
+    (return-from glyph-run (make-run font string)))
   (let* ((known (known-characters font))
 	 (table (known-runs known)))
     (declare (type known-characters known))
