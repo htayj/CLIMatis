@@ -58,6 +58,32 @@
       (holds (= 2 (clim3-text::output-place-index
                    (clim3-text::move-output-place row (clim3-text::move-output-place row gap 1) -1)))))))
 
+(defproperty limits.a-reordering-only-detaches-the-children-that-left
+    ((kind (gen-member :paragraph :table)) (count (gen-integer-in 2 50)))
+    (:suite :clim3.properties.limits)
+  (let ((holder (clim3:wrap)))
+    (labels ((make-child (key) (clim3:keyed key (clim3:sponge)))
+             (build (keys)
+               (ecase kind
+                 (:paragraph (clim3:paragraph (cons "text" (mapcar #'make-child keys))))
+                 (:table (clim3:table (loop repeat count collect (list (clim3:brick 4 4)))
+                                      :row-zone (lambda (i)
+                                                  (declare (ignore i))
+                                                  (make-child (pop keys)))))))
+             (children (zone)
+               (ecase kind
+                 (:paragraph (clim3:children zone))
+                 (:table (clim3-layout::existing-row-zones zone)))))
+      (let* ((zone (clim3:update holder (build (loop for i below count collect i))))
+             (old (children zone))
+             (new (clim3:update holder (build (loop for i downfrom count to 1 collect i))))
+             (now (children new)))
+        (holds (eq zone new))
+        (holds (null (clim3-ext:parent (first old))))
+        (holds (= count (clim3:key (first now))))
+        (holds (equal (reverse (rest old)) (rest now)))
+        (dolist (child now) (holds (eq zone (clim3-ext:parent child))))))))
+
 (defun work-of-an-update (entry)
   (clim3-port:call-counting-work
    (lambda () (clim3-framebuffer:update-entry entry))

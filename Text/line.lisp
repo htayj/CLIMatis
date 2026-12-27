@@ -380,10 +380,7 @@
 		     collect (if (clim3:zone-p item)
 				 (clim3-ext:successor-for item zone)
 				 item))))
-    (loop for old-zone in old-zones
-	  do (when (and (eq (clim3-ext:parent old-zone) zone)
-			(not (member old-zone items :test #'eq)))
-	       (setf (clim3-ext:parent old-zone) nil)))
+    (clim3-zone::release-removed-children zone old-zones items)
     (setf (slot-value zone '%items)
 	  (make-array (length items)
 		      :adjustable t :fill-pointer t :initial-contents items))

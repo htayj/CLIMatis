@@ -2114,6 +2114,12 @@
 (define-regression limits.motion-ignores-style-changes-but-not-newlines.closed
   limits.motion-ignores-style-changes-but-not-newlines t 2)
 
+(define-regression limits.a-reordering-only-detaches-the-children-that-left.inline
+  limits.a-reordering-only-detaches-the-children-that-left :paragraph 12)
+
+(define-regression limits.a-reordering-only-detaches-the-children-that-left.backgrounds
+  limits.a-reordering-only-detaches-the-children-that-left :table 12)
+
 (define-regression limits.a-caret-paints-its-line.middle
   limits.a-caret-paints-its-line 20 10 1)
 

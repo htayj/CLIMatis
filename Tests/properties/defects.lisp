@@ -170,6 +170,10 @@
     (:suite :clim3.properties.limits :function clim3-text::motion-text)
   (constantly nil))
 
+(define-planted-defect limits.removed-children-keep-their-parent
+    (:suite :clim3.properties.limits :function clim3-zone::release-removed-children)
+  (constantly nil))
+
 (define-planted-defect limits.a-path-is-searched-for-each-time
     (:suite :clim3.properties.limits :function clim3-framebuffer::found-path)
   (lambda (finder)
