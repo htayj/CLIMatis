@@ -95,6 +95,7 @@
     typein
     keep-line
     dialogs
+    input-combinations
     keyboard
     transcript
     buffers

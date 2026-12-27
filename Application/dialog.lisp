@@ -144,13 +144,28 @@
 				    (entry-objects entry)))))
     (not (equal objects (shiftf (entry-objects entry) objects)))))
 
+;;; Each extent is one element.  Keep the characters between them as well.
+(defun elements-of-text (text)
+  (if (stringp text)
+      (coerce text 'simple-vector)
+      (let ((string (clim3-edit:text-string text))
+	    (index 0)
+	    (elements '()))
+	(flet ((copy-until (end)
+		 (loop while (< index end)
+		       do (push (char string index) elements)
+			  (incf index))))
+	  (loop for (start end object) in (clim3-edit:text-extents text)
+		do (copy-until start)
+		   (push object elements)
+		   (setf index end))
+	  (copy-until (length string)))
+	(coerce (nreverse elements) 'simple-vector))))
+
 (defun put-text-into-entry (entry text)
   (setf (entry-text entry) text
 	(entry-caret entry) nil
-	(entry-elements entry)
-	(if (stringp text)
-	    (coerce text 'simple-vector)
-	    (map 'simple-vector #'third (clim3-edit::text-extents text)))))
+	(entry-elements entry) (elements-of-text text)))
 
 ;;; Give ENTRY the value OBJECT without asking the user.
 (defun put-object-into-entry (entry object)

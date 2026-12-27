@@ -86,6 +86,7 @@
    (:file "keep-line")
    (:file "command-dialogs")
    (:file "dialogs")
+   (:file "input-combinations")
    (:file "keyboard")
    (:file "transcript")
    (:file "buffers")
