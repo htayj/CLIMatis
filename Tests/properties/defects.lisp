@@ -206,6 +206,13 @@
   (lambda (outline points)
     (call-original outline (sort (copy-list points) #'< :key #'cdr))))
 
+(define-planted-defect color.a-pixel-fills-the-clip
+    (:suite :clim3.properties.color :function clim3:paint-pixel)
+  (lambda (ink &rest components)
+    (if components
+        (apply #'call-original ink components)
+        (clim3:paint-rectangle ink))))
+
 (define-planted-defect color.opacity-is-ignored
     (:suite :clim3.properties.color :function clim3-color:ink-components)
   (lambda (ink)
@@ -499,6 +506,12 @@
           (let ((size (round (+ min max) 2)))
             (clim3-sprawl:sprawl size size size))
           (call-original sprawls)))))
+
+(define-planted-defect wrapping.width-computes-both-dimensions
+    (:suite :clim3.properties.wrapping :function clim3:natural-width)
+  (lambda (zone)
+    (clim3-ext:ensure-vsprawl-valid zone)
+    (call-original zone)))
 
 (define-planted-defect wrapping.widths-of-neighbors-are-forgotten
     (:suite :clim3.properties.wrapping
@@ -1251,6 +1264,11 @@
         (clim3-layout::map-over-cells-at-position
          function table row hpos
          (- vpos (aref (clim3-layout::row-positions table) row)))))))
+
+(define-planted-defect gadgets.outlines-always-use-the-default-thickness
+    (:suite :clim3.properties.gadgets :function clim3-gadgets::current-thickness)
+  (lambda (outline)
+    (or (slot-value outline 'clim3-gadgets::%thickness) 1)))
 
 (define-planted-defect gadgets.disabling-has-no-effect
     (:suite :clim3.properties.gadgets

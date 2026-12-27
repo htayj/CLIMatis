@@ -48,7 +48,24 @@
                     (clim3:paint-rectangle (clim3-color:compose-over above below)))
                   0 0)))))
 
+(defproperty color.a-pixel-takes-an-ink-or-four-components
+    ((ink (gen-ink)) (hpos (gen-integer-in -1 4)) (vpos (gen-integer-in -1 4)))
+    (:suite :clim3.properties.color)
+  (let ((pixel (descriptor-ink ink)))
+    (flet ((draw (&rest arguments)
+             (painting (7 7)
+               (clim3:with-area (1 2 4 4)
+                 (clim3:with-position (hpos vpos)
+                   (apply #'clim3:paint-pixel arguments))))))
+      (holds (equalp (draw pixel) (apply #'draw (clim3-color:ink-components pixel)))))))
+
+(5am:test (color.incomplete-components :suite :clim3.properties.color)
+  (painting (1 1)
+    (5am:signals error (clim3:paint-pixel 0 1))
+    (5am:signals error (clim3:paint-pixel 0 1 0))))
+
 (defun paint-with-every-function (ink)
+  (clim3:with-position (37 36) (clim3:paint-pixel ink))
   (clim3:with-area (0 0 6 6) (clim3:paint-rectangle ink))
   (clim3:with-position (6 0)
     (clim3:paint-mask #2A((0 1/2 1) (1/4 1 0)) ink))

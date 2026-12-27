@@ -93,3 +93,14 @@
 
 (defvar *theme*)
 
+(defmacro with-theme ((theme) &body body)
+  "WITH-THEME is for the whole run of an application.
+Bind *THEME* to the value of THEME while evaluating BODY.  For example:
+  (clim3-gadgets:with-theme (dark)
+    (clim3:run-application (make-instance 'editor)))
+RUN-APPLICATION carries the theme into a new process as well.  Binding it
+just around BUTTON would choose the base color but not the color and
+opacity of the highlight, which the button gets later."
+  `(let ((*theme* ,theme))
+     ,@body))
+

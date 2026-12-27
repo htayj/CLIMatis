@@ -257,6 +257,9 @@
 (define-regression drawing.moving-by-whole-pixels-moves-the-pixels.rounding
   drawing.moving-by-whole-pixels-moves-the-pixels ((7 15) (3 0) (0 0)) 1 0)
 
+(define-regression color.a-pixel-takes-an-ink-or-four-components.translucent
+  color.a-pixel-takes-an-ink-or-four-components (0 5 0 2) 1 2)
+
 (define-regression color.opacity-zero-changes-nothing.black
   color.opacity-zero-changes-nothing (0 0 0 5))
 
@@ -614,6 +617,9 @@
 (define-regression follow.resizing-keeps-the-first-line.narrower-twice
   follow.resizing-keeps-the-first-line
   ("a" "paragraph paragraph" "a" "a" "a") 40 (159 20))
+
+(define-regression wrapping.natural-dimensions-follow-sprawl-changes.narrower
+  wrapping.natural-dimensions-follow-sprawl-changes 60 6 3)
 
 (define-regression wrapping.flow-is-where-a-reference-puts-it.wider-than-the-flow
   wrapping.flow-is-where-a-reference-puts-it ((0 0) (1 0)) 0 0 1 :top)
@@ -1186,6 +1192,9 @@
 
 (define-regression tables.rows-contain-their-cells.one-cell
   tables.rows-contain-their-cells (10) (10) nil 6 0 ((5 5)))
+
+(define-regression gadgets.an-outline-uses-the-current-theme.nonlocal-exit
+  gadgets.an-outline-uses-the-current-theme 2 t)
 
 (define-regression gadgets.buttons-are-dimmed-and-dead-when-inactive.disabled
   gadgets.buttons-are-dimmed-and-dead-when-inactive clim3-gadgets:button nil

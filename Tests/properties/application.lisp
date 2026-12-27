@@ -189,18 +189,20 @@ appears or goes away."
   (let ((application (make-instance 'nested-application
                                     :vetoes 0 :handles-errors-p nil))
         (previous (uiop:getenv "CLIM3_DISPLAY_SERVER"))
+        (theme (make-instance 'clim3-gadgets-default::theme))
         (seen nil))
     (setf *next-script*
           (list (lambda ()
                   (setf seen (list (bt:current-thread) clim3:*application*
-                                   (type-of clim3:*port*)))
+                                   (type-of clim3:*port*) clim3-gadgets:*theme*))
                   (clim3:quit))))
     (unwind-protect
          (progn
            (setf (uiop:getenv "CLIM3_DISPLAY_SERVER") "scripted")
-           (let ((thread (clim3:run-application application :new-process t)))
+           (let ((thread (clim3-gadgets:with-theme (theme)
+                           (clim3:run-application application :new-process t))))
              (bt:join-thread thread)
-             (5am:is (equal (list thread application 'scripted-port) seen))))
+             (5am:is (equal (list thread application 'scripted-port theme) seen))))
       (setf (uiop:getenv "CLIM3_DISPLAY_SERVER") (or previous "")
             *next-script* '()))))
 
