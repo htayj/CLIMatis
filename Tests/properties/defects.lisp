@@ -4846,6 +4846,18 @@
                               (clim3:handle-command-error application condition)))))
       (call-original application))))
 
+(define-planted-defect application.a-posted-abort-abandons-the-command
+    (:suite :clim3.properties.application
+     :function clim3:call-in-application)
+  (lambda (application function)
+    (let ((entry (clim3-application::find-entry application)))
+      (when entry
+        (clim3:call-in-event-loop
+         (clim3:port application)
+         (lambda ()
+           (when (eq entry (clim3-application::find-entry application))
+             (clim3-application::call-as-application application function))))))))
+
 (define-planted-defect application.requests-stay-in-other-calls
     (:suite :clim3.properties.application
      :function clim3-application::call-as-application)

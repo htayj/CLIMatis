@@ -4556,6 +4556,12 @@
 (define-regression application.errors-are-for-their-application.posted-function
   application.errors-are-for-their-application 3 ((nil 1)))
 
+(define-regression application.a-posted-abort-is-local.nested
+  application.a-posted-abort-is-local nil 81)
+
+(define-regression application.a-posted-abort-is-local.exit
+  application.a-posted-abort-is-local t 81)
+
 (define-regression application.a-question-while-a-command-waits.close
   application.a-question-while-a-command-waits :close string nil 3)
 

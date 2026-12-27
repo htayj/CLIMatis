@@ -116,4 +116,6 @@
 	 port
 	 (lambda ()
 	   (when (eq (find-entry application) entry)
-	     (call-as-application application function)))))))
+	     ;; The command that is waiting can be another application's.
+	     (catch 'clim3:abort
+	       (call-as-application application function))))))))
