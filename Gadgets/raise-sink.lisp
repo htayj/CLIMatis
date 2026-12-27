@@ -72,6 +72,9 @@
   (list (clim3-gadgets:raise-border-opacity clim3-gadgets:*theme*)
 	(clim3-gadgets:raise-border-thickness clim3-gadgets:*theme*)))
 
+(defmethod clim3-ext:looks-the-same-anywhere-p ((zone clim3-gadgets:raise))
+  :clipped)
+
 (defmethod clim3-ext:paint ((zone clim3-gadgets:raise))
   (let ((opacity (clim3-gadgets:raise-border-opacity clim3-gadgets:*theme*)))
     (paint-edges zone (clim3-gadgets:raise-border-thickness clim3-gadgets:*theme*)
@@ -93,6 +96,9 @@
 (defmethod clim3-ext:appearance ((zone clim3-gadgets:sink))
   (list (clim3-gadgets:sink-border-opacity clim3-gadgets:*theme*)
 	(clim3-gadgets:sink-border-thickness clim3-gadgets:*theme*)))
+
+(defmethod clim3-ext:looks-the-same-anywhere-p ((zone clim3-gadgets:sink))
+  :clipped)
 
 (defmethod clim3-ext:paint ((zone clim3-gadgets:sink))
   (let ((opacity (clim3-gadgets:sink-border-opacity clim3-gadgets:*theme*)))

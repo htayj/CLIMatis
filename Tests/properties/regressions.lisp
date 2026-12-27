@@ -3426,6 +3426,115 @@
   damage.equals-a-complete-repaint
   (:option-pane 2 nil) ((:focus) (:insert "a b")) 60 40 1)
 
+(define-regression damage.rows-of-trees-that-split.thin-rows-share-a-pixel
+  damage.rows-of-trees-that-split
+  clim3:vtree (0 2) (((:insert nil 3 0 1)) ((:scroll nil -1)) ((:insert nil 11 0 2))) 1/3)
+
+(define-regression damage.rows-of-trees-that-split.a-leaf-paints-something
+  damage.rows-of-trees-that-split
+  tree-with-painted-leaves (0 1) (((:insert nil 0 0 3)) ((:delete nil 1) (:leaf nil 0 0))) 1)
+
+(define-regression damage.rows-of-trees-that-split.trees-change-their-order
+  damage.rows-of-trees-that-split
+  clim3:vtree (0 1) (((:depth nil 0))) 1)
+
+(define-regression damage.rows-of-trees-that-split.rows-are-only-changed
+  damage.rows-of-trees-that-split
+  clim3:htree (0 2) (((:depth nil 0))) 3/2)
+
+(define-regression moves.new-answers-are-noticed.the-answer-before-is-kept
+  moves.new-answers-are-noticed
+  t)
+
+(define-regression moves.even-parts-are-even.a-mark-is-only-a-band
+  moves.even-parts-are-even
+  (:button 0) t 1)
+
+(define-regression moves.even-parts-are-even.a-text-field-has-a-band
+  moves.even-parts-are-even
+  (:text-field 1) nil 1)
+
+(define-regression moves.answers-for-paint.an-application-has-its-own-ink
+  moves.answers-for-paint
+  0 7)
+
+(define-regression moves.answers-for-paint.a-subclass-paints-itself
+  moves.answers-for-paint
+  2 6)
+
+(define-regression moves.answers-for-paint.a-hatch
+  moves.answers-for-paint
+  0 1)
+
+(define-regression moves.classes-of-the-library.a-mask
+  moves.classes-of-the-library
+  (:masked 0))
+
+(define-regression moves.classes-of-the-library.a-figure
+  moves.classes-of-the-library
+  (:figure 0))
+
+(define-regression moves.even-parts-of-bands.a-hatch-fills-everything
+  moves.even-parts-of-bands
+  8 1 0 1)
+
+(define-regression moves.even-parts-of-bands.a-hatch-below-a-band
+  moves.even-parts-of-bands
+  1 0 1 1)
+
+(define-regression moves.of-one-view.still-zones-swap-their-order
+  moves.of-one-view
+  ((:text 0) (:text 0) (:text 0)) :pair ((0 0 ((:move-around 6) (:swap-around)))) 3/2)
+
+(define-regression moves.of-one-view.an-outline-moves
+  moves.of-one-view
+  ((:text 0) (:text 0) (:place 0)) :outline ((0 0 ((:move-around 4)))) 1)
+
+(define-regression moves.equal-a-complete-repaint.cut-rows-below-the-scale-one
+  moves.equal-a-complete-repaint
+  (((:text 0) (:text 0) (:text 0)) ((:figure 4) (:button 4) (:masked 0) (:button 4) (:plain 4) (:paragraph 2) (:text-field 2) (:text 0))) nil (((:scroll nil 0 9))) 1/3)
+
+(define-regression moves.of-one-view.a-button-changes-its-color
+  moves.of-one-view
+  ((:text 0) (:button 0) (:text 0)) :half ((0 1 ((:color 2 0)))) 1)
+
+(define-regression moves.of-one-view.a-container-of-what-depends-on-its-place
+  moves.of-one-view
+  ((:container 0) (:text 0) (:button 0)) :half ((0 0 ((:insert 0 (:text 0)))) (0 1 nil)) 1)
+
+(define-regression moves.of-one-view.the-view-leaves-an-edge
+  moves.of-one-view
+  ((:text 0) (:text 0) (:text 0)) :half ((0 1 nil)) 2)
+
+(define-regression moves.of-one-view.an-outline-to-the-edge
+  moves.of-one-view
+  ((:text 0) (:text 0) (:text 0)) :outline ((0 0 ((:move-around 0)))) 1)
+
+(define-regression moves.of-one-view.two-pixels-for-three-units
+  moves.of-one-view
+  ((:text 0) (:text 0) (:text 0)) :nothing ((0 3 nil)) 3/2)
+
+(define-regression moves.of-one-view.one-row-down
+  moves.of-one-view
+  ((:text 0) (:text 0) (:text 0)) :nothing ((0 1 nil)) 2)
+
+(define-regression moves.of-one-view.a-color-moves-below-a-button
+  moves.of-one-view
+  ((:button 2) (:text 0) (:text 0)) :color ((0 0 ((:move-around 1))) (1 0 nil)) 1)
+
+(define-regression moves.of-one-view.down-and-up
+  moves.of-one-view
+  ((:text 0) (:text 0) (:text 0)) :half ((0 3 nil) (0 -2 nil)) 2)
+
+(define-regression moves.cut-units-keep-their-pixels.the-focus-by-its-side
+  moves.cut-units-keep-their-pixels
+  (:button 2) t 1 (4 4) (0 -2) (2 4 8 126) (4 48 4 2))
+
+(define-regression moves.cut-units-keep-their-pixels.a-raise-by-its-side
+  moves.cut-units-keep-their-pixels
+  (:button 2) nil 1 (2 0) (0 13) (4 -4 6 312) (6 232 2 170))
+
+
 (define-regression modal.frames-can-be-noted.once
   modal.frames-can-be-noted
   0 1)
@@ -3441,3 +3550,22 @@
 (define-regression damage.mixins-that-paint-are-noticed.painted-instead
   damage.mixins-that-paint-are-noticed
   badge-instead-mixin clim3:opaque nil (0))
+(define-regression moves.even-parts-of-bands.a-band-is-thinner-than-a-pixel
+  moves.even-parts-of-bands
+  1/3 0 0 1)
+
+(define-regression moves.of-one-view.an-answer-depends-on-the-scale
+  moves.of-one-view
+  ((:return-mark 0) (:button 4) (:by-scale 0) (:text 4) (:button 0)) :nothing ((0 2 nil)) 1/2)
+
+(define-regression moves.of-high-zones.to-the-other-end
+  moves.of-high-zones
+  1000 nil (1))
+
+(define-regression moves.of-high-zones.just-below-the-largest-fixnum
+  moves.of-high-zones
+  -1000 t (1))
+
+(define-regression moves.of-one-view.a-mixin-paints-on-a-color
+  moves.of-one-view
+  ((:framed 5) (:text 0) (:text 0)) :badge ((1 0 nil)) 2)

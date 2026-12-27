@@ -18,7 +18,9 @@
 ;;; that they contain.
 (setf clim3-zone::*display-functions*
       (append clim3-zone::*display-functions*
-	     (list #'clim3-ext:covers-p #'clim3-ext:layers
+	     (list #'clim3-ext:covers-p
+		   #'clim3-ext:looks-the-same-anywhere-p
+		   #'clim3-paint:even-part #'clim3-ext:layers
 		   #'clim3:scale-factor #'clim3:zone-count
 		   #'clim3:ink #'clim3:color #'clim3:opacity #'clim3:pixels
 		   #'clim3:red #'clim3:green #'clim3:blue

@@ -24,6 +24,12 @@
 (defmethod clim3-ext:appearance ((zone outline))
   (list (current-thickness zone) (current-color zone)))
 
+(defmethod clim3-ext:looks-the-same-anywhere-p ((zone outline))
+  (if (thin-band-p (current-thickness zone)) t :clipped))
+
+(defmethod clim3-paint:even-part ((zone outline))
+  (part-inside-band (current-thickness zone) (current-color zone) zone))
+
 (defmethod clim3-ext:paint ((zone outline))
   (paint-band (current-thickness zone) (current-color zone)
 	      (clim3:width zone) (clim3:height zone)))

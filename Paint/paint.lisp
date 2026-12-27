@@ -37,6 +37,30 @@
     (declare (ignore zone))
     nil))
 
+;;; Return true if the pixels that ZONE paints do not depend on where it is, as
+;;; long as it is moved by an entire number of pixels.  Then a port can move
+;;; them together with ZONE.  The children of ZONE are asked by themselves.
+;;;
+;;; What COVERS-P says about APPEARANCE and about subclasses holds here, too.
+;;;
+;;; The value :CLIPPED means that the pixels also do not depend on how much of
+;;; ZONE is inside the clipping region.  This is only for our own classes.
+(defgeneric clim3-ext:looks-the-same-anywhere-p (zone)
+  (:method (zone)
+    (declare (ignore zone))
+    nil))
+
+;;; Return a part of ZONE in which it does the same to every pixel or nothing
+;;; at all, as a list of the left, top, right, and bottom edges in the
+;;; coordinate system of ZONE, or NIL if there is none.  The same rules hold.
+(defgeneric even-part (zone)
+  (:method (zone)
+    (declare (ignore zone))
+    nil))
+
+(defun entire-part (zone)
+  (list 0 0 (clim3:width zone) (clim3:height zone)))
+
 ;;; Call FUNCTION with the lowest child of ZONE that must be painted, because
 ;;; it hides all those that are painted before it, or with NIL if every child
 ;;; must be painted.

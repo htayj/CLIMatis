@@ -134,6 +134,8 @@
   (let ((watcher (make-instance 'look-watcher)))
     (dolist (function (list #'clim3-ext:paint #'clim3-ext:appearance
 			    #'clim3-ext:covers-p
+			    #'clim3-ext:looks-the-same-anywhere-p
+			    #'even-part
 			    #'clim3-ext:paint-rectangle #'clim3-ext:paint-mask
 			    #'clim3-color:ink-appearance
 			    #'clim3:color #'clim3:opacity #'clim3:pixels

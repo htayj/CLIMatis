@@ -23,11 +23,15 @@
   (pixels-filled 0 :type fixnum)
   ;; Areas that were painted only because some zone had changed while they
   ;; were painted before.
-  (areas-painted-again 0 :type fixnum))
+  (areas-painted-again 0 :type fixnum)
+  ;; Pixels that were copied inside of a window, and how often it was looked
+  ;; into and painting turned out to be cheaper.
+  (pixels-moved 0 :type fixnum)
+  (moves-rejected 0 :type fixnum))
 
 (defparameter *counter-names*
   '(:layouts :nodes-built :nodes-compared :zones-examined :zones-painted :texts-painted
-    :masks-painted :pixels-filled :areas-painted-again))
+    :masks-painted :pixels-filled :areas-painted-again :pixels-moved :moves-rejected))
 
 (defun counter-values (counters)
   (list (counters-layouts counters)
@@ -38,7 +42,9 @@
 	(counters-texts-painted counters)
 	(counters-masks-painted counters)
 	(counters-pixels-filled counters)
-	(counters-areas-painted-again counters)))
+	(counters-areas-painted-again counters)
+	(counters-pixels-moved counters)
+	(counters-moves-rejected counters)))
 
 (defgeneric work-counters (port))
 

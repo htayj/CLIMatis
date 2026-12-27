@@ -72,6 +72,9 @@
 (defmethod clim3-ext:appearance ((zone option-mark))
   (gadget-text-color *theme*))
 
+(defmethod clim3-ext:looks-the-same-anywhere-p ((zone option-mark))
+  t)
+
 (defmethod clim3-ext:paint ((zone option-mark))
   (let ((middle (floor (clim3:height zone) 2))
 	(color (gadget-text-color *theme*)))

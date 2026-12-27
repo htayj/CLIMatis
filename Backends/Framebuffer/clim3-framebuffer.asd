@@ -14,6 +14,7 @@
    (:file "array")
    (:file "paint")
    (:file "damage")
+   (:file "moves")
    (:file "cover")
    (:file "port")
    (:file "pixels")

@@ -132,6 +132,9 @@
 	 clim3-rendering:*line-alignment*
 	 (call-next-method)))
 
+(defmethod clim3-ext:looks-the-same-anywhere-p ((zone clim3:figure))
+  t)
+
 (defmethod clim3-ext:paint ((zone clim3:figure))
   (if (filled-p zone)
       (clim3:fill-path (current-path zone) (clim3:ink zone) :rule (rule zone))

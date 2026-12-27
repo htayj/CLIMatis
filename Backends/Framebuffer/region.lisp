@@ -12,8 +12,21 @@
 
 (defparameter *maximum-area-count* 8)
 
+;;; Evaluate BODY with the variables bound to the edges of AREA, which can have
+;;; more elements than that, like the place of a node.  This is faster than
+;;; DESTRUCTURING-BIND.
+(defmacro with-edges (((hstart vstart hend vend) area) &body body)
+  (let ((rest (gensym)))
+    `(let* ((,rest ,area)
+	    (,hstart (pop ,rest))
+	    (,vstart (pop ,rest))
+	    (,hend (pop ,rest))
+	    (,vend (pop ,rest)))
+       (declare (type fixnum ,hstart ,vstart ,hend ,vend))
+       ,@body)))
+
 (defun area-empty-p (area)
-  (destructuring-bind (hstart vstart hend vend) area
+  (with-edges ((hstart vstart hend vend) area)
     (or (>= hstart hend) (>= vstart vend))))
 
 (defun area-size (area)
@@ -22,8 +35,8 @@
 
 ;;; Return the smallest area that contains both AREA1 and AREA2.
 (defun join-areas (area1 area2)
-  (destructuring-bind (hstart1 vstart1 hend1 vend1) area1
-    (destructuring-bind (hstart2 vstart2 hend2 vend2) area2
+  (with-edges ((hstart1 vstart1 hend1 vend1) area1)
+    (with-edges ((hstart2 vstart2 hend2 vend2) area2)
       (list (min hstart1 hstart2) (min vstart1 vstart2)
 	    (max hend1 hend2) (max vend1 vend2)))))
 

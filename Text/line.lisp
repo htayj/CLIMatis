@@ -255,6 +255,9 @@
 (defmethod clim3-ext:appearance ((zone line))
   (call-next-method))
 
+(defmethod clim3-ext:looks-the-same-anywhere-p ((zone line))
+  :clipped)
+
 (defmethod clim3-ext:paint ((zone line))
   (let ((arrangement (arrangement zone)))
     (loop for item across (items zone)

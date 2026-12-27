@@ -6,4 +6,5 @@
   :components
   ((:file "paint-packages")
    (:file "paint")
-   (:file "kinds")))
+   (:file "kinds")
+   (:file "places")))

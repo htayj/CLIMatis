@@ -86,6 +86,12 @@
 (defmethod clim3-ext:appearance ((zone bar-action-cover))
   (if (dimmed-p (bar-of (gadget zone))) nil (call-next-method)))
 
+(defmethod clim3-ext:looks-the-same-anywhere-p ((zone bar-action-cover))
+  :clipped)
+
+(defmethod clim3-paint:even-part ((zone bar-action-cover))
+  (call-next-method))
+
 (defmethod clim3-ext:paint ((zone bar-action-cover))
   (unless (dimmed-p (bar-of (gadget zone)))
     (call-next-method)))
