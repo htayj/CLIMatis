@@ -80,6 +80,9 @@
 (define-regression fields.a-key-shows-what-it-is-for.caret-in-a-long-editor
   fields.a-key-shows-what-it-is-for :editor 2 100 100 ((900 :end) (0 #\a)))
 
+(define-regression fields.a-key-shows-what-it-is-for.caret-of-a-field-partly-in-view
+  fields.a-key-shows-what-it-is-for :field 2 0 19 ((1 :text)))
+
 (define-regression fields.a-key-shows-what-it-is-for.slider
   fields.a-key-shows-what-it-is-for :slider 1 0 300 ((300 :end)))
 
