@@ -542,9 +542,9 @@ for its number and the node."
       (map-update-nodes
        (lambda (index node)
          (destructuring-bind (name variant key &rest children) node
-           (let* ((any-p (eq :any (update-kind-arity (find-update-kind name))))
-                  (position (min (or (and (integerp argument) argument) 0)
-                                 (length children))))
+           (let ((any-p (eq :any (update-kind-arity (find-update-kind name))))
+                 (position (min (or (and (integerp argument) argument) 0)
+                                (length children))))
              (cond ((/= index number) node)
                    ((eq operator :variant) (list* name argument key children))
                    ((eq operator :become) argument)
@@ -1075,8 +1075,8 @@ is a list of a number and a variant."
              (clim3-framebuffer:update-entry entry)
              (check-update-hierarchy holder)))
       (show 0 t)
-      (let* ((slider (row-part 'clim3-gadgets:slider holder))
-             (port (clim3-ext:parent holder)))
+      (let ((slider (row-part 'clim3-gadgets:slider holder))
+            (port (clim3-ext:parent holder)))
         (multiple-value-bind (hpos vpos) (zone-origin slider)
           (clim3-framebuffer:handle-pointer-position
            entry (+ hpos 30) (+ vpos (floor (clim3:height slider) 2)))
@@ -1160,10 +1160,10 @@ is a list of a number and a variant."
                (clim3-framebuffer:update-entry entry)
                (check-update-hierarchy holder)))
         (show 0)
-        (let* ((zones (zones-in 'clim3:zone holder))
-               (note (row-part 'noted-zone holder))
-               (scrolled (clim3:children (row-part 'clim3:scroll holder)))
-               (choice (row-part 'clim3-gadgets:radio-box holder)))
+        (let ((zones (zones-in 'clim3:zone holder))
+              (note (row-part 'noted-zone holder))
+              (scrolled (clim3:children (row-part 'clim3:scroll holder)))
+              (choice (row-part 'clim3-gadgets:radio-box holder)))
           (setf (note note) noted
                 (clim3:vpos scrolled) (- scroll)
                 (clim3-gadgets::cursor choice) cursor)
