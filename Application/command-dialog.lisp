@@ -70,11 +70,12 @@
       :text
       (clim3:field-style (clim3-ext:parameter-type (parameter argument)))))
 
-;;; Call FUNCTION with each one of ARGUMENTS, a list of its value in the dialog
-;;; or NIL, and a list of its default or NIL.  The third argument is :FAILED if
+;;; Call FUNCTION with each one of ARGUMENTS, a list of its value or NIL, and a
+;;; list of its default or NIL.  VALUE-OF is called with the name of an argument,
+;;; and returns its value and true, or NIL and NIL.  The third argument is :FAILED if
 ;;; nobody knows the default.  An argument without a value and a default is NIL
 ;;; for the ones after it, as in a call, if it does not have to be given.
-(defun map-over-arguments (function arguments)
+(defun map-over-arguments (function arguments value-of)
   (let ((earlier '())
 	(known-p t))
     (dolist (argument arguments)
@@ -91,7 +92,7 @@
 				      :failed))
 			 (t '()))))
 	    (multiple-value-bind (value value-p)
-		(clim3:field-value (argument-name argument))
+		(funcall value-of (argument-name argument))
 	      (funcall function argument
 		       (if value-p (list value) '())
 		       offer)
@@ -127,13 +128,13 @@
 				      offer
 				      '()))
 	       fields)))
-     arguments)
+     arguments #'clim3:field-value)
     (nreverse fields)))
 
 ;;; Return the arguments for the command, and the name of one that has to be
 ;;; given or NIL.  The arguments of an action have no gaps, so one that is left
 ;;; out before another one gets its default.
-(defun arguments-in-dialog (arguments)
+(defun collect-arguments (arguments value-of)
   (let ((result '())
 	(gap '())
 	(missing nil))
@@ -153,11 +154,12 @@
 		(push (if (consp offer) (first offer) nil) result))
 	       ((null keyword)
 		(push (list (argument-name argument) offer) gap)))))
-     arguments)
+     arguments value-of)
     (values (nreverse result) missing)))
 
 (defun complain-about-gap (arguments)
-  (let ((missing (nth-value 1 (arguments-in-dialog arguments))))
+  (let ((missing (nth-value 1 (collect-arguments
+			       arguments #'clim3:field-value))))
     (if (null missing)
 	'()
 	(list (list "This is needed for what comes after it." missing)))))
@@ -172,26 +174,32 @@
 			  collect (make-argument parameter given)))
 	 (first (find-if (lambda (argument)
 			   (null (argument-objects argument)))
-			 arguments))
-	 (result command-name))
-    (if (or (null arguments)
-	    ;; The values are only there while the dialog is.
-	    (nth-value 1 (clim3:accept-values
-			  (lambda () (argument-fields arguments))
-			  :title (clim3:command-label command-name)
-			  :place place
-			  :initial-focus (if (null first)
-					     nil
-					     (argument-name first))
-			  :check (lambda ()
-				   (setf result
-					 (cons command-name
-					       (arguments-in-dialog arguments)))
-				   (complain-about-gap arguments)))))
-	(if (and (consp result) (null (rest result)))
-	    command-name
-	    result)
-	nil)))
+			 arguments)))
+    (if (null arguments)
+	command-name
+	(multiple-value-bind (values done-p)
+	    (clim3:accept-values
+	     (lambda () (argument-fields arguments))
+	     :title (clim3:command-label command-name)
+	     :place place
+	     :initial-focus (if (null first) nil (argument-name first))
+	     :check (lambda () (complain-about-gap arguments)))
+	  (if done-p
+	      (make-action command-name arguments values)
+	      nil)))))
+
+;;; VALUES is what the dialog has returned.  An object can be another one than
+;;; while the user was typing.
+(defun make-action (command-name arguments values)
+  (let ((given (collect-arguments
+		arguments
+		(lambda (name)
+		  (multiple-value-bind (indicator value)
+		      (get-properties values (list name))
+		    (values value (not (null indicator))))))))
+    (if (null given)
+	command-name
+	(cons command-name given))))
 
 ;;; The parts of the command line are not asked for meanwhile.  A command with
 ;;; any number of arguments has no field for the rest of them.
