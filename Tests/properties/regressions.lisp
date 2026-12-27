@@ -469,6 +469,9 @@
 (define-regression backends.commands-are-for-the-same-live-window.replaced
   backends.commands-are-for-the-same-live-window :replaced)
 
+(define-regression backends.reopened-window-has-no-old-input.with-the-keyboard
+  backends.reopened-window-has-no-old-input t)
+
 (define-regression events.clx-keys-without-a-character.scroll-lock
   events.clx-keys-without-a-character (#(#xff14 #xff14) nil) 0)
 
