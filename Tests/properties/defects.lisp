@@ -3595,3 +3595,30 @@
     (loop for row in (let ((rows (loop for row from vstart below vend collect row)))
                        (if (plusp dv) rows (reverse rows)))
           do (call-original vector width hstart row hend (1+ row) dh dv))))
+
+(define-planted-defect moves.rounds-say-nothing-about-unknown-zones
+    (:suite :clim3.properties.moves :function clim3-framebuffer::damage-of-round)
+  (lambda (old new)
+    (multiple-value-bind (region reports) (call-original old new)
+      (values region
+              (remove-if (lambda (report)
+                           (and (eq (car report) (cdr report))
+                                (eq (clim3-framebuffer::skeleton-kind (cdr report)) :unknown)))
+                         reports)))))
+
+(define-planted-defect moves.rounds-forget-a-report
+    (:suite :clim3.properties.moves :function clim3-framebuffer::damage-of-round)
+  (lambda (old new)
+    (multiple-value-bind (region reports) (call-original old new)
+      (values region (rest reports)))))
+
+(define-planted-defect moves.rounds-report-nothing
+    (:suite :clim3.properties.moves :function clim3-framebuffer::damage-of-round)
+  (lambda (old new)
+    (values (call-original old new))))
+
+(define-planted-defect moves.every-unit-is-looked-at-without-a-distance
+    (:suite :clim3.properties.moves :function clim3-framebuffer::find-move)
+  (lambda (reports skeleton size)
+    (clim3-framebuffer::damage-of-move '() '() (make-hash-table) skeleton '(0 0 400 400) 0 1)
+    (call-original reports skeleton size)))

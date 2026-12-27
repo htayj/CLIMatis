@@ -294,13 +294,19 @@
 
 ;;; Moves
 
+(defmacro with-and-without-marks (() &body body)
+  "Evaluate BODY twice, because what is different is found in two ways."
+  `(dolist (clim3-framebuffer::*marks-believed-p*
+            (list nil clim3-framebuffer::*marks-believed-p*))
+     ,@body))
+
 (defmacro with-every-move (() &body body)
   "Evaluate BODY where each move that is possible is made, even if it saves little."
   `(let ((*old-pixels-stay-p* t)
-         (clim3-framebuffer::*marks-believed-p* nil)
          (clim3-framebuffer::*smallest-move* 0)
          (clim3-framebuffer::*cost-of-moving* 0))
-     ,@body))
+     (with-and-without-marks ()
+       ,@body)))
 
 (defproperty moves.equal-a-complete-repaint
     ((rows (tuple (list (gen-scrolled-row) :min-length 3 :max-length 14)
@@ -553,26 +559,166 @@
     ((kind (gen-member :rows :list-box :page)) (even-p (gen-boolean))
      (distance (gen-member 20 -20 60)))
     (:suite :clim3.properties.moves)
-  (let ((clim3-framebuffer::*marks-believed-p* nil)
-        (content (scrolled-content kind))
+  (with-and-without-marks ()
+    (let ((content (scrolled-content kind))
+          (background (clim3:opaque clim3:+white+)))
+      (setf (clim3:depth background) 10)
+      (unless even-p
+        (setf (clim3:ink background) (aref *damage-inks* 1)))
+      (call-with-damage-window
+       (clim3:wrap (clim3:pile* content background)) 700 400 1
+       (lambda (entry)
+         (let ((scroller (first (zones-in 'clim3-ext:scroll-mixin content))))
+           (clim3-framebuffer:update-entry entry)
+           (clim3:scroll-to scroller 0 100)
+           (clim3-framebuffer:update-entry entry)
+           (clim3:scroll-by scroller 0 distance)
+           (let ((work (work-of-an-update entry)))
+             (holds (null (first-difference (shown-pixels entry) (complete-repaint entry))))
+             (cond ((classify even-p)
+                    (holds (plusp (getf work :pixels-moved)))
+                    ;; A line is about 15 units high, and one can be cut at each edge.
+                    (holds (<= (getf work :texts-painted) (+ 3 (ceiling (abs distance) 12)))
+                           "~s" work))
+                   (t
+                    (holds (zerop (getf work :pixels-moved))))))))))))
+
+;;; Nobody hears about a change of a zone that says nothing about how it looks. It is
+;;; painted together with a difference elsewhere, also with one that is moved.
+
+(defvar *silent-color*)
+
+(defclass silent (clim3:opaque) ())
+
+(defmethod clim3-ext:paint ((zone silent))
+  (clim3:paint-opaque *silent-color*))
+
+(defproperty moves.silent-zones-are-painted
+    ((width (gen-integer-in 1 40)) (depth (gen-member -9 9)) (distance (gen-member 1 7 -5))
+     (scale (gen-member 1 2 3/2)))
+    (:suite :clim3.properties.moves)
+  (with-every-move ()
+    (let ((*silent-color* clim3:+red+)
+          (view (make-view-of-rows
+                 (clim3:vbox (loop repeat 12 collect (clim3:left (simple-row :text 0))))))
+          (silent (clim3:wrap (clim3:brick width 60 (make-instance 'silent :color clim3:+red+)))))
+      (setf (clim3:depth silent) depth)
+      (call-with-damage-window
+       (clim3:wrap (clim3:pile* (clim3:bboard* silent)
+                                (clim3:hbox* (clim3:brick 20 60 (clim3:opaque clim3:+white+))
+                                             (clim3:brick 60 60 (scrolled-scroller view)))))
+       80 60 scale
+       (lambda (entry)
+         (clim3:scroll-by (scrolled-scroller view) 0 10)
+         (let ((shown (check-damage entry (copy-pixels entry))))
+           (setf *silent-color* clim3:+blue+)
+           (clim3:scroll-by (scrolled-scroller view) 0 distance)
+           (check-damage entry shown)))))))
+
+;;; Two views, one in the other or side by side. When both scroll in one update, then
+;;; there is one move at most, and what has gone another way is painted.
+
+(defproperty moves.of-two-views
+    ((nested-p (gen-boolean))
+     (updates (list (tuple (gen-integer-in -8 8) (gen-integer-in -8 8))
+                    :min-length 1 :max-length 6))
+     (scale (gen-member 1 2 3/2)))
+    (:suite :clim3.properties.moves)
+  (with-every-move ()
+    (flet ((view (&rest others)
+             (make-view-of-rows
+              (clim3:vbox (append others
+                                  (loop for i below 14
+                                        collect (clim3:left (simple-row :text (mod i 6)))))))))
+      (let* ((inner (view))
+             (inner-zone (clim3:brick 50 40 (scrolled-scroller inner)))
+             (outer (if nested-p (view inner-zone) (view))))
+        (call-with-damage-window
+         (clim3:wrap (clim3:pile* (if nested-p
+                                      (scrolled-scroller outer)
+                                      (clim3:hbox* (clim3:brick 50 70 (scrolled-scroller outer))
+                                                   inner-zone))
+                                  (let ((white (clim3:opaque clim3:+white+)))
+                                    (setf (clim3:depth white) 10)
+                                    white)))
+         100 70 scale
+         (lambda (entry)
+           (let ((shown (check-damage entry (copy-pixels entry)))
+                 (port (clim3-framebuffer:port entry)))
+             (loop for (outer-distance inner-distance) in updates
+                   do (clim3:scroll-by (scrolled-scroller outer) 0 outer-distance)
+                      (clim3:scroll-by (scrolled-scroller inner) 0 inner-distance)
+                      (let ((work (clim3-port:call-counting-work
+                                   (lambda () (setf shown (check-damage entry shown)))
+                                   port)))
+                        (classify (if (plusp (getf work :pixels-moved)) :moved :painted)))))))))))
+
+;;; What a move costs where there is none, and what it leaves as it is
+
+(defproperty moves.nothing-is-walked-without-a-distance
+    ((count (gen-integer-in 1 40)) (color (gen-integer-in 1 5)))
+    (:suite :clim3.properties.moves)
+  (with-and-without-marks ()
+    (let ((tiles (loop repeat count collect (clim3:opaque (aref *zone-colors* 0)))))
+      (call-with-damage-window
+       (clim3:wrap (clim3:vbox tiles)) 400 400 1
+       (lambda (entry)
+         (dotimes (i 2)
+           (clim3-framebuffer:update-entry entry))
+         (dolist (tile tiles)
+           (setf (clim3:color tile) (aref *zone-colors* color)))
+         (holds (zerop (call-counting-calls
+                        'clim3-framebuffer::damage-of-move
+                        (lambda () (clim3-framebuffer:update-entry entry)))))
+         (holds (= (* 400 400) (clim3-framebuffer::damage-size entry))))))))
+
+(defproperty moves.leave-the-size-of-the-damage
+    ((kind (gen-member :rows :list-box :page :buttons)) (distance (gen-member 5 20 -20 60)))
+    (:suite :clim3.properties.moves)
+  (with-and-without-marks ()
+    (flet ((size-of-scrolling (clim3-framebuffer::*pixels-moved-p*)
+             (let* ((content (scrolled-content kind))
+                    (scroller (first (zones-in 'clim3-ext:scroll-mixin content))))
+               (call-with-damage-window
+                (clim3:wrap content) 700 400 1
+                (lambda (entry)
+                  (clim3-framebuffer:update-entry entry)
+                  (clim3:scroll-to scroller 0 100)
+                  (clim3-framebuffer:update-entry entry)
+                  (clim3:scroll-by scroller 0 distance)
+                  (clim3-framebuffer:update-entry entry)
+                  (clim3-framebuffer::largest-damage-size entry))))))
+      (holds (eql (size-of-scrolling nil) (size-of-scrolling t))))))
+
+;;; The first steps of scrolling only look at marked zones. After them, everything is
+;;; looked at in a window that has so many nodes.
+(defproperty moves.are-made-from-the-first-step
+    ((columns (gen-integer-in 5 8)) (distance (gen-member 20 -20 60)))
+    (:suite :clim3.properties.moves)
+  (let ((scroller (clim3:vscroll
+                   (clim3:vbox (loop repeat 100
+                                     collect (clim3:hbox
+                                              (mapcar #'clim3-gadgets:text
+                                                      (lines-of-text columns)))))))
+        (tile (clim3:opaque clim3:+red+))
         (background (clim3:opaque clim3:+white+)))
     (setf (clim3:depth background) 10)
-    (unless even-p
-      (setf (clim3:ink background) (aref *damage-inks* 1)))
     (call-with-damage-window
-     (clim3:wrap (clim3:pile* content background)) 700 400 1
+     (clim3:wrap (clim3:pile* scroller (clim3:bboard* (clim3:brick 8 8 tile)) background))
+     700 800 1
      (lambda (entry)
-       (let ((scroller (first (zones-in 'clim3-ext:scroll-mixin content))))
-         (clim3-framebuffer:update-entry entry)
-         (clim3:scroll-to scroller 0 100)
-         (clim3-framebuffer:update-entry entry)
+       (clim3-framebuffer:update-entry entry)
+       (clim3:scroll-to scroller 0 300)
+       (clim3-framebuffer:update-entry entry)
+       ;; After small changes, the marks are believed again.
+       (dotimes (i 4)
+         (setf (clim3:color tile) (aref *zone-colors* i))
+         (clim3-framebuffer:update-entry entry))
+       (holds (clim3-framebuffer::linked-p entry))
+       (holds (> (clim3-framebuffer::count-nodes (clim3-framebuffer::hierarchy entry))
+                 clim3-framebuffer::*many-nodes*))
+       (dotimes (step 4)
          (clim3:scroll-by scroller 0 distance)
          (let ((work (work-of-an-update entry)))
-           (holds (null (first-difference (shown-pixels entry) (complete-repaint entry))))
-           (cond ((classify even-p)
-                  (holds (plusp (getf work :pixels-moved)))
-                  ;; A line is about 15 units high, and one can be cut at each edge.
-                  (holds (<= (getf work :texts-painted) (+ 3 (ceiling (abs distance) 12)))
-                         "~s" work))
-                 (t
-                  (holds (zerop (getf work :pixels-moved)))))))))))
+           (holds (> (getf work :pixels-moved) (* 700 400)) "~s ~s" step work)
+           (holds (null (first-difference (shown-pixels entry) (complete-repaint entry))))))))))
