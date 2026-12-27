@@ -789,6 +789,9 @@
 (define-regression select-text.gaps-follow-the-paint.combining
   select-text.gaps-follow-the-paint 5/4 t "ạb" 4)
 
+(define-regression select-text.a-nested-transcript-starts-after-the-previous-block.brick
+  select-text.a-nested-transcript-starts-after-the-previous-block 25)
+
 (define-regression select-text.each-row-owns-its-top.zero-height
   select-text.each-row-owns-its-top (3 0 5 0 1 6))
 

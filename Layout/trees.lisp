@@ -411,8 +411,8 @@
 ;;; tree to ZONE before we look at the positions.  The offset is along
 ;;; the axis of the innermost tree that contains ZONE.
 (defmethod clim3:offset (zone)
-  (let* ((path '())
-	 (tree (loop for z = zone then (clim3-ext:parent z)
+  (let* ((path (list zone))
+	 (tree (loop for z = (clim3-ext:parent zone) then (clim3-ext:parent z)
 		     until (typep z 'tree)
 		     do (push z path)
 		     finally (return z))))

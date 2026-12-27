@@ -82,6 +82,19 @@
            (holds (null (clim3-gadgets::output-selection-string surface)))
            (check-damage entry after)))))))
 
+(defproperty select-text.a-nested-transcript-starts-after-the-previous-block
+    ((above (gen-integer-in 1 50)))
+    (:suite :clim3.properties.select-text)
+  (let ((outer (clim3:transcript)) (inner (clim3:transcript)))
+    (clim3-ext:append-block outer (clim3:vbrick above))
+    (write-line "abc" (clim3:make-text-output-stream inner))
+    (clim3-ext:append-block outer inner)
+    (with-window (entry (clim3:vscroll outer) 180 80)
+      (let ((hit (clim3-text::output-hit outer 5 (+ above 2))))
+        (holds (eq inner (clim3-text::output-place-row hit)))
+        (holds (= above (clim3:offset inner)))
+        (holds (= above (nth-value 1 (clim3-text::output-place-position outer hit))))))))
+
 (defclass row-of-an-application (clim3:wrap)
   ((text :initarg :text :reader text-of-row)))
 
