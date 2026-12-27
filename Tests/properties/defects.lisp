@@ -4458,3 +4458,13 @@
   (lambda (connection)
     (when (eq (bt:current-thread) (clim3-clx-framebuffer::reader connection))
       (call-original connection))))
+
+(define-planted-defect reader.nobody-queues-for-the-lock
+    (:suite :clim3.properties.reader :function clim3-clx-framebuffer::take-lock)
+  (lambda (connection)
+    (sb-thread:grab-mutex (clim3-clx-framebuffer::connection-lock connection))))
+
+(define-planted-defect reader.icons-are-not-looked-at-in-time
+    (:suite :clim3.properties.reader :function clim3-clx-framebuffer::icon-cardinals)
+  (lambda (icon)
+    icon))

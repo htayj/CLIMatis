@@ -4316,3 +4316,24 @@
 
 (define-regression reader.requests-are-complete.failure
   reader.requests-are-complete :failure)
+
+(define-regression reader.bad-arguments-lose-nothing.flat-icon
+  reader.bad-arguments-lose-nothing :flat-icon)
+
+(define-regression reader.bad-arguments-lose-nothing.icon-without-pixels
+  reader.bad-arguments-lose-nothing :icon-without-pixels)
+
+(define-regression reader.bad-arguments-lose-nothing.title
+  reader.bad-arguments-lose-nothing :title)
+
+(define-regression reader.bad-arguments-lose-nothing.size
+  reader.bad-arguments-lose-nothing :size)
+
+(define-regression reader.bad-arguments-lose-nothing.keycode
+  reader.bad-arguments-lose-nothing :keycode)
+
+(define-regression reader.bad-arguments-lose-nothing.cursor-without-a-window
+  reader.bad-arguments-lose-nothing :cursor-without-a-window)
+
+(define-regression reader.whoever-waits-comes-next.once
+  reader.whoever-waits-comes-next 1)

@@ -269,3 +269,59 @@
         (sb-thread:join-thread greedy :default nil)
         (sb-thread:join-thread modest :default nil)
         (holds done-p)))))
+
+(defun reader-bad-call (port entry kind)
+  (let ((zone (clim3-framebuffer:zone entry)))
+    (ecase kind
+      (:flat-icon
+       (clim3-framebuffer:update-entry-attributes port entry "title" (vector 1 2 3)))
+      (:icon-without-pixels
+       (clim3-framebuffer:update-entry-attributes
+        port entry "title" (make-array '(1 1) :initial-element :red)))
+      (:title
+       (clim3-framebuffer:update-entry-attributes port entry 5 nil))
+      (:size
+       (clim3-framebuffer:realize-zone-entry port entry 70000 10))
+      (:keycode
+       (clim3-ext:standard-key-decoder port 300 0))
+      (:cursor-without-a-window
+       (slot-makunbound entry 'clim3-clx-framebuffer::%window)
+       (clim3-ext:set-cursor port zone :text)))))
+
+;;; What fails before anything is written is an error of the caller alone.
+(defproperty reader.bad-arguments-lose-nothing
+    ((kind (gen-member :flat-icon :icon-without-pixels :title :size :keycode
+                       :cursor-without-a-window)))
+    (:suite :clim3.properties.reader)
+  (with-reader-port (port)
+    (let ((entry (open-reader-window port 0)))
+      (setf (clim3-clx-framebuffer::window entry) :window)
+      (holds (handler-case (progn (reader-bad-call port entry kind) nil)
+               (error () t)))
+      (holds (not (clim3-framebuffer:lost-p entry)))
+      (holds (eql 5 (clim3-clx-framebuffer::with-connection (port) 5))))))
+
+;;; A thread waits, and the one that has the lock wants it again at once.
+(defproperty reader.whoever-waits-comes-next
+    ((rounds (gen-integer-in 1 5)))
+    (:suite :clim3.properties.reader)
+  (with-reader-port (port)
+    (loop repeat rounds
+          do (let* ((order '())
+                    (waiter nil)
+                    (waits-p
+                      (clim3-clx-framebuffer::with-lock (port)
+                        (setf waiter
+                              (bt:make-thread
+                               (lambda ()
+                                 (clim3-clx-framebuffer::with-connection (port)
+                                   (push :waiter order)))))
+                        (reader-eventually
+                         (lambda ()
+                           (eq waiter (sb-thread:mutex-owner
+                                       (clim3-clx-framebuffer::turnstile port))))))))
+               (clim3-clx-framebuffer::with-connection (port)
+                 (push :again order))
+               (sb-thread:join-thread waiter :default nil)
+               (holds waits-p)
+               (holds (equal order '(:again :waiter)))))))

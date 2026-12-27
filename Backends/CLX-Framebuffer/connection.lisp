@@ -120,6 +120,11 @@
 
 ;;; Interrupts wait until the lock is released, because CLX can write a
 ;;; request in several pieces.
+;;;
+;;; So if the X server is stopped and does not read, a thread in the middle
+;;; of a request cannot be interrupted until the server goes on or ends.  If
+;;; that is the thread that handles the events, destroying the port waits for
+;;; the server as well.
 (defmacro with-lock ((connection) &body body)
   (let ((variable (gensym "CONNECTION")))
     `(let ((,variable ,connection))
@@ -146,6 +151,8 @@
 		   (error condition)))
 	(values-list results))))
 
+;;; Any failure in BODY other than an X error loses the connection, and with
+;;; it all windows, so whatever can fail for another reason is done before.
 (defmacro with-connection ((connection) &body body)
   `(call-with-connection ,connection (lambda () ,@body)))
 

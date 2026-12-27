@@ -111,6 +111,8 @@
 
 (defmethod clim3-framebuffer:realize-zone-entry
     ((port clx-framebuffer-port) (entry clx-zone-entry) width height)
+  (check-type width (unsigned-byte 16))
+  (check-type height (unsigned-byte 16))
   (unless (with-connection (port)
 	    (setf (window entry)
 		  (xlib:create-window :parent (root port)
@@ -151,29 +153,44 @@
 
 ;;; Old window managers only know the characters of ISO 8859-1.
 (defun latin-1-codes (string)
-  (loop for character across string
-	for code = (char-code character)
-	collect (if (< code 256) code (char-code #\?))))
+  (map '(vector (unsigned-byte 8))
+       (lambda (character)
+	 (let ((code (char-code character)))
+	   (if (< code 256) code (char-code #\?))))
+       string))
 
 ;;; The elements of the property _NET_WM_ICON are the width, the height, and
 ;;; the pixels.
+(defun icon-cardinals (icon)
+  (concatenate '(vector (unsigned-byte 32))
+	       (list (array-dimension icon 1) (array-dimension icon 0))
+	       (sb-ext:array-storage-vector icon)))
+
+;;; CLX fails in the middle of a request that is longer than the X server
+;;; takes, so a long property is sent in pieces.
+(defun put-property (port window name data type format)
+  (let ((piece (floor (* 32 (- (xlib:display-max-request-length (display port)) 6))
+		      format)))
+    (loop for start from 0 by piece
+	  for end = (min (length data) (+ start piece))
+	  for mode = :replace then :append
+	  do (xlib:change-property window name data type format
+				   :mode mode :start start :end end)
+	  while (< end (length data)))))
+
 (defmethod clim3-framebuffer:update-entry-attributes
     ((port clx-framebuffer-port) (entry clx-zone-entry) title icon)
-  (with-connection (port)
-    (let ((window (window entry))
-	  (title (or title "CLIM3")))
-      (xlib:change-property window :wm_name (latin-1-codes title) :string 8)
-      (xlib:change-property window :_net_wm_name
-			    (sb-ext:string-to-octets title :external-format :utf-8)
-			    :utf8_string 8)
-      (if (null icon)
+  (let* ((window (window entry))
+	 (title (or title "CLIM3"))
+	 (latin-1 (latin-1-codes title))
+	 (utf-8 (sb-ext:string-to-octets title :external-format :utf-8))
+	 (cardinals (if (null icon) nil (icon-cardinals icon))))
+    (with-connection (port)
+      (put-property port window :wm_name latin-1 :string 8)
+      (put-property port window :_net_wm_name utf-8 :utf8_string 8)
+      (if (null cardinals)
 	  (xlib:delete-property window :_net_wm_icon)
-	  (xlib:change-property window :_net_wm_icon
-				(list* (array-dimension icon 1)
-				       (array-dimension icon 0)
-				       (coerce (sb-ext:array-storage-vector icon)
-					       'list))
-				:cardinal 32)))))
+	  (put-property port window :_net_wm_icon cardinals :cardinal 32)))))
 
 (defmethod clim3-framebuffer:close-port ((port clx-framebuffer-port))
   (close-and-join port))
@@ -215,8 +232,9 @@
     ((port clx-framebuffer-port) window cursor)
   (let ((entry (clim3-framebuffer:find-zone-entry port window)))
     (unless (null entry)
-      (with-connection (port)
-	(setf (xlib:window-cursor (window entry)) (find-cursor port cursor))))))
+      (let ((window (window entry)))
+	(with-connection (port)
+	  (setf (xlib:window-cursor window) (find-cursor port cursor)))))))
 
 (defmethod clim3-framebuffer:present
     ((port clx-framebuffer-port) (entry clx-zone-entry) pixel-array)
@@ -357,6 +375,7 @@
 
 (defmethod clim3-ext:standard-key-decoder
     ((port clx-framebuffer-port) keycode modifiers)
+  (check-type keycode (unsigned-byte 8))
   (let ((keysyms (with-connection (port)
 		   (if (keycode-is-modifier-p port keycode)
 		       nil
