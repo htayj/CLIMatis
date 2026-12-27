@@ -34,6 +34,9 @@
               thereis (and (<= left column) (< column right)
                            (<= top row) (< row bottom)))))
 
+(defvar *old-pixels-stay-p* nil
+  "True if an update can use the old pixels. Then nothing shows which ones it paints.")
+
 (defun check-damage (entry before &optional expected-damage)
   "Update the window of ENTRY, which shows BEFORE, and return what it shows then.
 EXPECTED-DAMAGE is :EVERYTHING, :NOTHING or NIL."
@@ -44,7 +47,9 @@ EXPECTED-DAMAGE is :EVERYTHING, :NOTHING or NIL."
     (when (multiple-value-bind (width height)
               (clim3-framebuffer::entry-size port entry)
             (equal (array-dimensions pixels) (list height width)))
-      (fill (sb-ext:array-storage-vector pixels) +poison+))
+      (if *old-pixels-stay-p*
+          (replace (sb-ext:array-storage-vector pixels) (sb-ext:array-storage-vector before))
+          (fill (sb-ext:array-storage-vector pixels) +poison+)))
     (let ((clim3-framebuffer::*check-pixels-p* nil))
       (clim3-framebuffer:update-entry entry))
     (let ((new (shown-pixels entry))
@@ -66,7 +71,8 @@ EXPECTED-DAMAGE is :EVERYTHING, :NOTHING or NIL."
                  (holds (= (aref new row column) (aref expected row column))
                         "damaged, at row ~D, column ~D" row column))
                 (t
-                 (holds (= (aref new row column) +poison+)
+                 (holds (= (aref new row column)
+                           (if *old-pixels-stay-p* (aref before row column) +poison+))
                         "outside, at row ~D, column ~D" row column)
                  (holds (= (aref before row column) (aref expected row column))
                         "missed, at row ~D, column ~D" row column)))))
@@ -649,22 +655,27 @@ is the one that has an entire number of pixels at the scale 5/4.")
 
 (defstruct (scrolled (:copier nil)) scroller rows pair)
 
-(defun make-scrolled-view (rows vtree-p)
-  (let* ((rows (loop for (kind variant) in rows collect (clim3:left (scrolled-row kind variant))))
-         (container (if vtree-p
-                        (let ((tree (clim3:vtree)))
-                          (loop for row in rows for i from 0 do (clim3:insert-zone tree row i))
-                          tree)
-                        (clim3:vbox rows)))
-         (pair (loop for color in '(1 3) for i from 0
-                     collect (let* ((ink (aref *zone-colors* color))
-                                    (zone (clim3:wrap (clim3:brick 14 12 (clim3:opaque ink)))))
-                               (setf (clim3:hpos zone) (+ 6 (* 5 i))
-                                     (clim3:vpos zone) (+ 4 (* 6 i))
-                                     (clim3:depth zone) (- -1 i))
-                               zone))))
+(defun make-view-of-rows (container)
+  "A view of CONTAINER. In front of the rows are two zones that overlap."
+  (let ((pair (loop for color in '(1 3) for i from 0
+                    collect (let* ((ink (aref *zone-colors* color))
+                                   (zone (clim3:wrap (clim3:brick 14 12 (clim3:opaque ink)))))
+                              (setf (clim3:hpos zone) (+ 6 (* 5 i))
+                                    (clim3:vpos zone) (+ 4 (* 6 i))
+                                    (clim3:depth zone) (- -1 i))
+                              zone))))
     (make-scrolled :scroller (clim3:scroll (clim3:pile* (clim3:bboard pair) container))
                    :rows container :pair pair)))
+
+(defun make-scrolled-view (rows vtree-p)
+  (let ((rows (loop for (kind variant) in rows
+                    collect (clim3:left (scrolled-row kind variant)))))
+    (make-view-of-rows (if vtree-p
+                           (let ((tree (clim3:vtree)))
+                             (loop for row in rows for i from 0
+                                   do (clim3:insert-zone tree row i))
+                             tree)
+                           (clim3:vbox rows)))))
 
 (defun apply-scrolled-operation (views around entry operation)
   (destructuring-bind (kind &optional a b c) operation
@@ -720,14 +731,8 @@ is the one that has an entire number of pixels at the scale 5/4.")
 
 (defparameter *scrolled-scales* '(1 1 1 2 3/2 5/4 121/120 6/25 1/3))
 
-(defproperty damage.scrolled-contents
-    ((rows (tuple (list (gen-scrolled-row) :min-length 3 :max-length 14)
-                  (list (gen-scrolled-row) :min-length 3 :max-length 14)))
-     (tree-p (gen-boolean))
-     (updates (list (list (gen-scrolled-operation) :min-length 1 :max-length 4)
-                    :min-length 1 :max-length 8))
-     (scale (apply #'gen-member *scrolled-scales*)))
-    (:suite :clim3.properties.damage :max-size 30)
+(defun scroll-and-check (rows tree-p updates scale)
+  "Return what a port did for the updates."
   (let* ((views (loop for list in rows collect (make-scrolled-view list tree-p)))
          (around (zones-around-views))
          (*update-told* '())
@@ -738,11 +743,24 @@ is the one that has an entire number of pixels at the scale 5/4.")
       (call-with-damage-window
        root 90 60 scale
        (lambda (entry)
-         (let ((shown (check-damage entry (copy-pixels entry))))
-           (dolist (operations updates)
-             (dolist (operation operations)
-               (apply-scrolled-operation views around entry operation))
-             (setf shown (check-damage entry shown)))))))))
+         (clim3-port:call-counting-work
+          (lambda ()
+            (let ((shown (check-damage entry (copy-pixels entry))))
+              (dolist (operations updates)
+                (dolist (operation operations)
+                  (apply-scrolled-operation views around entry operation))
+                (setf shown (check-damage entry shown)))))
+          (clim3-framebuffer:port entry)))))))
+
+(defproperty damage.scrolled-contents
+    ((rows (tuple (list (gen-scrolled-row) :min-length 3 :max-length 14)
+                  (list (gen-scrolled-row) :min-length 3 :max-length 14)))
+     (tree-p (gen-boolean))
+     (updates (list (list (gen-scrolled-operation) :min-length 1 :max-length 4)
+                    :min-length 1 :max-length 8))
+     (scale (apply #'gen-member *scrolled-scales*)))
+    (:suite :clim3.properties.damage :max-size 30)
+  (scroll-and-check rows tree-p updates scale))
 
 ;;; Text that is edited, selected and composed
 

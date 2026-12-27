@@ -267,14 +267,15 @@
     (destructuring-bind (old-height old-width) (array-dimensions old-array)
       (let* ((resized-p (not (and (= width old-width) (= height old-height))))
 	     (complete-p (or *complete-repaints-p* (null old-skeleton)))
-	     (damage (if complete-p
-			 '()
-			 (reduce (lambda (region area)
-				   (add-area area region))
-				 (doubtful-areas entry)
-				 :initial-value (funcall find-damage
-							 old-skeleton
-							 skeleton))))
+	     (differences (if complete-p
+			      '()
+			      (multiple-value-list
+			       (funcall find-damage old-skeleton skeleton))))
+	     (damage (reduce (lambda (region area)
+			       (add-area area region))
+			     (if complete-p '() (doubtful-areas entry))
+			     :initial-value (first differences)))
+	     (move nil)
 	     (visible-p (and (plusp width) (plusp height))))
 	(count-work counters-areas-painted-again (length (doubtful-areas entry)))
 	(when (and clim3-ext:*check-noted-changes-p* (not (null damage)))
@@ -288,6 +289,11 @@
 	      (if (or *complete-repaints-p* (null old-skeleton))
 		  (* width height)
 		  (reduce #'+ damage :key #'area-size)))
+	;; The pixels in a doubtful area can be wrong, so nobody may copy them.
+	(unless (or complete-p resized-p (not (null (doubtful-areas entry))))
+	  (setf move (find-move (second differences) skeleton (damage-size entry)))
+	  (unless (null move)
+	    (setf damage (move-damage move))))
 	(when resized-p
 	  (setf (pixel-array entry)
 		;; Without a skeleton, something was interrupted, and the window
@@ -296,6 +302,8 @@
 		    (make-pixels height width)
 		    (resized-pixels old-array height width (not complete-p)))))
 	(let ((pixel-array (pixel-array entry)))
+	  (unless (null move)
+	    (move-pixels pixel-array move))
 	  (if complete-p
 	      (paint-visible-area zone pixel-array)
 	      (paint-damage zone pixel-array damage))
@@ -307,6 +315,9 @@
 		 nil)
 		((or complete-p force resized-p)
 		 (present port entry pixel-array))
+		((not (null move))
+		 (present-damage port entry pixel-array
+				 (add-area (move-area move) damage)))
 		((not (null damage))
 		 (present-damage port entry pixel-array damage))))))))
 

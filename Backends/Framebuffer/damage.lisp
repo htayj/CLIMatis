@@ -1123,17 +1123,35 @@
 ;;; difference elsewhere, but they are not a reason to paint.
 (defvar *difference-p*)
 
-;;; Call FUNCTION with areas that contain everything that is painted for
-;;; SKELETON.
-(defun map-over-painted-areas (function skeleton)
+;;; Call FUNCTION with each node in SKELETON that paints something itself, but
+;;; not with those below such a node.
+(defun map-over-units (function skeleton)
   (unless (null (skeleton-place skeleton))
     (if (eq (skeleton-kind skeleton) :transparent)
 	(loop for child in (skeleton-children skeleton)
-	      do (map-over-painted-areas function child))
-	(funcall function (painted-area skeleton)))))
+	      do (map-over-units function child))
+	(funcall function skeleton))))
 
-;;; Call FUNCTION with areas that contain every difference between OLD and
-;;; NEW, which are for the same zone.
+;;; The functions below call FUNCTION with a node from before and with a new
+;;; one for the same zone, either of which can be NIL.  Everything that is
+;;; different is in the areas that these nodes paint.
+
+(defun report-old (function skeleton)
+  (map-over-units (lambda (unit) (funcall function unit nil)) skeleton))
+
+(defun report-new (function skeleton)
+  (map-over-units (lambda (unit) (funcall function nil unit)) skeleton))
+
+(defun unit-p (skeleton)
+  (and (not (eq (skeleton-kind skeleton) :transparent))
+       (not (null (skeleton-place skeleton)))))
+
+;;; The zones in SKELETON are painted in another order than before.  If they are
+;;; also different in another way, then there is a second report for that.
+(defun report-order (function skeleton)
+  (map-over-units (lambda (unit) (funcall function unit unit)) skeleton))
+
+;;; OLD and NEW are for the same zone.
 (defun map-over-differences (function old new)
   (unless (eq old new)
     (map-over-other-differences function old new)))
@@ -1149,8 +1167,11 @@
 		   (same-children-p old new)))
 	 (unless (or *difference-p* (same-hierarchy-p old new t))
 	   (setf *difference-p* t))
-	 (map-over-painted-areas function old)
-	 (map-over-painted-areas function new))))
+	 (cond ((and (unit-p old) (unit-p new))
+		(funcall function old new))
+	       (t
+		(report-old function old)
+		(report-new function new))))))
 
 ;;; When two children have changed places in the order from top to bottom,
 ;;; then this can only be seen where both of them are, so it is enough to
@@ -1163,7 +1184,7 @@
 	     (when (or moved-p
 		       (not (eq (skeleton-thin-p old) (skeleton-thin-p new))))
 	       (setf *difference-p* t)
-	       (map-over-painted-areas function new))))
+	       (report-order function new))))
       (loop until (or (null old-children)
 		      (null new-children)
 		      (not (eq (skeleton-zone (first old-children))
@@ -1180,24 +1201,32 @@
 	  (loop for child in new-children
 		for (index . old-child) = (gethash (skeleton-zone child) table)
 		do (cond ((null index)
-			  (map-over-painted-areas function child))
+			  (report-new function child))
 			 (t
 			  (remhash (skeleton-zone child) table)
 			  (compare old-child child (< index last-index))
 			  (setf last-index (max index last-index)))))
 	  (loop for (nil . child) being the hash-values of table
-		do (map-over-painted-areas function child)))))))
+		do (report-old function child)))))))
+
+;;; Return a region that contains REGION and what a report is about.
+(defun add-report (old new region)
+  (unless (null old)
+    (setf region (add-area (painted-area old) region)))
+  (unless (or (null new) (eq new old))
+    (setf region (add-area (painted-area new) region)))
+  region)
 
 ;;; OLD was replaced by NEW, and nothing around it is different.
 (defun note-difference (old new)
   (let ((*difference-p* nil))
-    (flet ((note (area)
+    (flet ((note (old new)
 	     (setf (round-damage *round*)
-		   (add-area area (round-damage *round*)))))
+		   (add-report old new (round-damage *round*)))))
       (map-over-differences #'note old new)
       (unless (eq (skeleton-thin-p old) (skeleton-thin-p new))
 	(setf *difference-p* t)
-	(map-over-painted-areas #'note new)))
+	(report-order #'note new)))
     (when *difference-p*
       (setf (round-difference-p *round*) t))))
 
@@ -1212,10 +1241,15 @@
 	  (setf region (add-area area region))))
       '()))
 
+;;; The second value is a list of what is different, as pairs of nodes.
 (defun find-damage (old new)
   (let ((region '())
+	(reports '())
 	(*difference-p* nil))
-    (map-over-differences (lambda (area)
-			    (setf region (add-area area region)))
+    (map-over-differences (lambda (old new)
+			    (push (cons old new) reports)
+			    (setf region (add-report old new region)))
 			  old new)
-    (if *difference-p* region '())))
+    (if *difference-p*
+	(values region reports)
+	(values '() '()))))

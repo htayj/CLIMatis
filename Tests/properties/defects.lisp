@@ -1582,7 +1582,7 @@
     (:suite :clim3.properties.damage :function clim3-framebuffer::map-over-differences)
   (lambda (function old new)
     (declare (ignore old))
-    (clim3-framebuffer::map-over-painted-areas function new)))
+    (clim3-framebuffer::report-new function new)))
 
 (define-planted-defect damage.order-of-siblings-is-ignored
     (:suite :clim3.properties.damage
@@ -1862,7 +1862,7 @@
       (if (null closed)
           (call-original function old new)
           (dolist (child closed)
-            (clim3-framebuffer::map-over-painted-areas function child))))))
+            (clim3-framebuffer::report-old function child))))))
 
 (define-planted-defect damage.reopened-window-is-thought-to-show-the-pixels
     (:suite :clim3.properties.damage :function clim3-framebuffer::reopen-entry)
@@ -3445,6 +3445,16 @@
     (not (null (clim3-paint::classes-with-methods
                 generic-function class ignored-classes)))))
 
+(define-planted-defect moves.only-the-most-specific-painter-counts
+    (:suite :clim3.properties.moves :function clim3-paint::classes-with-methods)
+  (lambda (generic-function class ignored-classes)
+    (multiple-value-bind (classes certain-p)
+        (call-original generic-function class ignored-classes)
+      (values (if (eq generic-function #'clim3-ext:paint)
+                  (subseq classes 0 (min 1 (length classes)))
+                  classes)
+              certain-p))))
+
 (define-planted-defect moves.answers-are-kept
     (:suite :clim3.properties.moves :function clim3-paint::forget-place-answers)
   (constantly nil))
@@ -3458,3 +3468,118 @@
     (:suite :clim3.properties.moves :function clim3-paint:known-independence)
   (lambda (zone)
     (or (call-original zone) (and (typep zone 'clim3:masked) t))))
+
+(define-planted-defect moves.changed-contents-are-moved
+    (:suite :clim3.properties.moves :function clim3-framebuffer::same-but-moved-p)
+  (lambda (old new)
+    (and (eq (clim3-framebuffer::skeleton-zone old) (clim3-framebuffer::skeleton-zone new))
+         (= (clim3-framebuffer::skeleton-width old) (clim3-framebuffer::skeleton-width new))
+         (= (clim3-framebuffer::skeleton-height old)
+            (clim3-framebuffer::skeleton-height new)))))
+
+(define-planted-defect moves.zones-need-not-say-anything
+    (:suite :clim3.properties.moves :function clim3-paint:known-independence)
+  (lambda (zone)
+    (or (call-original zone) t)))
+
+(define-planted-defect moves.children-are-not-asked
+    (:suite :clim3.properties.moves :function clim3-framebuffer::entirely-moved-p)
+  (lambda (old new dh dv)
+    (and (clim3-framebuffer::place-shifted-p (clim3-framebuffer::skeleton-place old)
+                                             (clim3-framebuffer::skeleton-place new) dh dv)
+         (clim3-framebuffer::same-but-moved-p old new)
+         (clim3-paint:known-independence (clim3-framebuffer::skeleton-zone new))
+         t)))
+
+(define-planted-defect moves.fractions-of-a-pixel-are-rounded
+    (:suite :clim3.properties.moves :function clim3-framebuffer::origin-distance)
+  (lambda (old new)
+    (destructuring-bind (old-hpos old-vpos)
+        (subseq (clim3-framebuffer::skeleton-place old) 4 6)
+      (destructuring-bind (hpos vpos) (subseq (clim3-framebuffer::skeleton-place new) 4 6)
+        (let ((dh (round (- hpos old-hpos)))
+              (dv (round (- vpos old-vpos))))
+          (if (= 0 dh dv) nil (cons dh dv)))))))
+
+(define-planted-defect moves.the-order-of-still-units-does-not-matter
+    (:suite :clim3.properties.moves
+     :function clim3-framebuffer::map-over-damage-of-report)
+  (lambda (function old new moved-p area dh dv)
+    (if (eq old new)
+        (funcall function (clim3-framebuffer::painted-area new))
+        (call-original function old new moved-p area dh dv))))
+
+(define-planted-defect moves.the-uncovered-strip-is-not-painted
+    (:suite :clim3.properties.moves
+     :function clim3-framebuffer::map-over-damage-of-report)
+  (lambda (function old new moved-p area dh dv)
+    (call-original (if moved-p
+                       (lambda (part)
+                         (funcall function (clim3-framebuffer::common-area part area)))
+                       function)
+                   old new moved-p area dh dv)))
+
+(define-planted-defect moves.copies-of-changed-units-stay
+    (:suite :clim3.properties.moves
+     :function clim3-framebuffer::map-over-damage-of-report)
+  (lambda (function old new moved-p area dh dv)
+    (if moved-p
+        (call-original function old new moved-p area dh dv)
+        (dolist (unit (remove nil (list old new)))
+          (funcall function (clim3-framebuffer::painted-area unit))))))
+
+(define-planted-defect moves.still-units-are-forgotten
+    (:suite :clim3.properties.moves
+     :function clim3-framebuffer::map-over-damage-of-still-unit)
+  (constantly nil))
+
+(define-planted-defect moves.even-units-count-as-larger-than-the-move
+    (:suite :clim3.properties.moves
+     :function clim3-framebuffer::map-over-damage-of-still-unit)
+  (lambda (function skeleton area dh dv)
+    (when (equal (clim3-framebuffer::even-area skeleton) clim3-framebuffer::*no-area*)
+      (call-original function skeleton area dh dv))))
+
+(define-planted-defect moves.even-parts-are-not-moved
+    (:suite :clim3.properties.moves
+     :function clim3-framebuffer::map-over-damage-of-still-unit)
+  (lambda (function skeleton area dh dv)
+    (declare (ignore dh dv))
+    (clim3-framebuffer::map-over-rest
+     function
+     (clim3-framebuffer::common-area (clim3-framebuffer::painted-area skeleton) area)
+     (clim3-framebuffer::even-area skeleton))))
+
+(define-planted-defect moves.cut-units-are-moved-if-their-paths-are-clipped
+    (:suite :clim3.properties.moves :function clim3-framebuffer::moved-below-edges-p)
+  (lambda (old new)
+    (and (eq (clim3-framebuffer::skeleton-kind new) :known)
+         (null (clim3-framebuffer::skeleton-children old))
+         (null (clim3-framebuffer::skeleton-children new))
+         (clim3-framebuffer::same-but-moved-p old new)
+         (eq (clim3-paint:known-independence (clim3-framebuffer::skeleton-zone new))
+             :clipped))))
+
+(define-planted-defect moves.units-without-the-center-of-a-pixel-are-moved
+    (:suite :clim3.properties.moves :function clim3-framebuffer::has-center-p)
+  (constantly t))
+
+(define-planted-defect moves.zones-are-asked-at-the-scale-one
+    (:suite :clim3.properties.moves :function clim3-framebuffer::independence-in-place)
+  (lambda (skeleton)
+    (clim3-paint:known-independence (clim3-framebuffer::skeleton-zone skeleton))))
+
+(define-planted-defect moves.bands-are-never-thin
+    (:suite :clim3.properties.moves :function clim3-gadgets::thin-band-p)
+  (constantly nil))
+
+(define-planted-defect moves.any-distance-is-tried
+    (:suite :clim3.properties.moves :function clim3-framebuffer::keeps-pixels-p)
+  (constantly t))
+
+(define-planted-defect moves.rows-are-copied-in-the-wrong-order
+    (:suite :clim3.properties.moves :function clim3-framebuffer::copy-rows)
+  (lambda (vector width hstart vstart hend vend dh dv)
+    (loop for row in (let ((rows (loop for row from vstart below vend collect row)))
+                       (if (plusp dv) rows (reverse rows)))
+          do (call-original vector width hstart row hend (1+ row) dh dv))))
