@@ -742,6 +742,21 @@
     (:suite :clim3.properties.text-streams :function clim3-text::same-line-format-p)
   (constantly t))
 
+(define-planted-defect transcript.margins-forget-the-filling
+    (:suite :clim3.properties.transcript :function clim3-ext:call-with-margins)
+  (lambda (stream left right thunk)
+    (let ((format (clim3-text::line-format stream)))
+      (clim3-text::call-with-line-format
+       stream
+       (clim3-ext:make-line-format :left (+ left (clim3-text::left-margin format))
+                                   :right (+ right (clim3-text::right-margin format)))
+       thunk))))
+
+(define-planted-defect text-streams.filled-output-is-as-wide-as-the-window
+    (:suite :clim3.properties.text-streams :function clim3-text::text-width)
+  (lambda (paragraph width)
+    (max 0 (- width (clim3-text::margins (clim3-text::line-format paragraph))))))
+
 (define-planted-defect scrolling.position-is-not-limited
     (:suite :clim3.properties.scrolling :function clim3-layout::limit-position)
   (lambda (position size available-size)

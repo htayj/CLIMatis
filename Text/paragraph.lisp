@@ -92,6 +92,7 @@
   (depths nil :type (or null positions))
   (ascent 0 :type fixnum)
   (depth 0 :type fixnum)
+  (widest 0 :type fixnum)
   ;; For each newline, and for the end, the number of words before it.
   (breaks nil :type (or null positions))
   ;; The lines are the same for all widths from LEAST-WIDTH up to, but not
@@ -321,6 +322,9 @@
 	  (words-origins words) (to-positions origins)
 	  (words-lefts words) (to-positions lefts)
 	  (words-rights words) (to-positions rights)
+	  (words-widest words) (loop for left in lefts
+				     for right in rights
+				     maximize (- right left))
 	  (words-breaks words) (to-positions breaks))
     (if (and (uniform-p ascents) (uniform-p depths))
 	(setf (words-ascent words) (first ascents)
@@ -593,8 +597,20 @@
     (values ascent (+ depth (line-spacing paragraph)))))
 
 ;;; Return the space for the characters when PARAGRAPH is WIDTH units wide.
+;;; No word is broken because of the width in the line format.
 (defun text-width (paragraph width)
-  (max 0 (- width (margins (line-format paragraph)))))
+  (let* ((format (line-format paragraph))
+	 (space (max 0 (- width (margins format))))
+	 (wrap-width (wrap-width format)))
+    (if (null wrap-width)
+	space
+	(min space
+	     (max wrap-width (words-widest (paragraph-words paragraph)))))))
+
+;;; Return the width that PARAGRAPH prefers for longer lines.
+(defun longest-line (paragraph)
+  (or (wrap-width (line-format paragraph))
+      (preferred-width paragraph)))
 
 ;;; Return the height of PARAGRAPH when it is WIDTH units wide.
 (defun paragraph-height (paragraph width)
@@ -630,9 +646,7 @@
   (let* ((words (paragraph-words zone))
 	 (lefts (words-lefts words))
 	 (rights (words-rights words))
-	 (widest-word (loop for left across lefts
-			    for right across rights
-			    maximize (- right left)))
+	 (widest-word (words-widest words))
 	 (widest-line (loop for first = 0 then break
 			    for break across (words-breaks words)
 			    maximize (- (aref rights (1- break))
@@ -642,7 +656,7 @@
 	    (clim3-sprawl:sprawl
 	     (+ margins widest-word)
 	     (+ margins (max widest-word
-			     (min widest-line (preferred-width zone))))
+			     (min widest-line (longest-line zone))))
 	     nil)))))
 
 (defmethod clim3-ext:compute-height-depends-on-width-p

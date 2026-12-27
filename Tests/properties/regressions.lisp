@@ -661,6 +661,15 @@
   text-streams.an-update-shows-what-a-new-transcript-shows
   ((:string "ab")) ((3 0) (9 0)) nil)
 
+(define-regression transcript.lines-match-the-model.filled
+  transcript.lines-match-the-model
+  ((:fill 80 ((:string "ab") (:terpri) (:margins 3 4 ((:string "c")))))
+   (:fill nil ((:terpri) (:string "ab") (:collect ((:string "d"))))) (:string "e")))
+
+(define-regression text-streams.filled-output-is-like-that-of-a-narrower-window.words
+  text-streams.filled-output-is-like-that-of-a-narrower-window
+  ((:string "abff ab. fbffa ab. fbfa ab.") (:string " ab ab")) 40 90 nil 1)
+
 (define-regression text-streams.margins-are-part-of-the-natural-size.line
   text-streams.margins-are-part-of-the-natural-size "ab" 5 7 nil nil)
 

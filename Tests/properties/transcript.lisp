@@ -12,6 +12,7 @@
 ;;;   (:block width height)  a zone that is a line of its own
 ;;;   (:inside-block operations)  the same for the output of the operations
 ;;;   (:margins left right operations)
+;;;   (:fill width operations)  the width can be NIL
 ;;;   (:collect operations)  the output is collected in a zone, and then inserted
 
 (defparameter *transcript-characters* (format nil "ab f~%.~C" #\Tab))
@@ -36,6 +37,8 @@
            (:margins (and (typep (first arguments) '(integer 0 20))
                           (typep (second arguments) '(integer 0 20))
                           (every #'output-operation-p (third arguments))))
+           (:fill (and (typep (first arguments) '(or null (integer 0 200)))
+                       (every #'output-operation-p (second arguments))))
            ((:inside :inside-block :collect)
             (every #'output-operation-p (first arguments)))))
        t))
@@ -66,6 +69,7 @@
                     (1 (tuple :style (gen-integer-in 0 3) (inner)))
                     (1 (tuple :color (gen-integer-in 0 3) (inner)))
                     (1 (tuple :margins (gen-integer-in 0 20) (gen-integer-in 0 20) (inner)))
+                    (1 (tuple :fill (gen-member nil 0 60 200) (inner)))
                     (1 (tuple :inside (inner)))
                     (1 (tuple :inside-block (inner)))
                     (2 (tuple :collect (inner))))))))
@@ -96,6 +100,8 @@
         (:margins (clim3:with-margins (stream :left (first arguments)
                                               :right (second arguments))
                     (run-all (third arguments))))
+        (:fill (clim3:with-filled-output (stream :width (first arguments))
+                 (run-all (second arguments))))
         (:style (clim3:with-text-style (stream (aref *partial-styles* (first arguments)))
                   (run-all (second arguments))))
         (:color (clim3:with-text-color (stream (aref *zone-colors* (first arguments)))
@@ -107,9 +113,15 @@
 ;;; cell is (char style color), (:zone width height), (:inside lines), or
 ;;; (:row cells). The only cell of a line that is a block begins with :BLOCK or
 ;;; :INSIDE-BLOCK instead. If a line or a block has margins, its first cell is
-;;; (:margins left right).
+;;; (:margins left right). A line that is filled begins with (:fill width) after that.
 
 (defvar *model-margins* '(0 0))
+
+;;; NIL, or a list of the width.
+(defvar *model-fill* nil)
+
+(defun contents-cell-p (cell)
+  (not (member (first cell) '(:margins :fill))))
 
 (defun margin-cells (left right)
   (if (= 0 left right) '() (list (list :margins left right))))
@@ -119,7 +131,9 @@
   (open-p nil))
 
 (defun output-start-line (output)
-  (push (apply #'margin-cells *model-margins*) (output-lines output)))
+  (push (append (if *model-fill* (list (list :fill (or (first *model-fill*) 600))) '())
+                (apply #'margin-cells *model-margins*))
+        (output-lines output)))
 
 (defun output-add (output cell)
   (unless (output-open-p output)
@@ -134,7 +148,8 @@
 
 (defun output-block (output cell)
   (setf (output-open-p output) nil)
-  (output-start-line output)
+  (let ((*model-fill* nil))
+    (output-start-line output))
   (push cell (first (output-lines output))))
 
 (defun output-row-p (output)
@@ -144,7 +159,7 @@
 
 (defun output-column (output)
   (if (output-open-p output)
-      (count :margins (first (output-lines output)) :key #'first :test-not #'eq)
+      (count-if #'contents-cell-p (first (output-lines output)))
       0))
 
 (defun model-output (output operation style color)
@@ -166,6 +181,8 @@
                        do (add-char #\Space)))
         (:zone (output-add output operation))
         (:block (output-block output operation))
+        (:fill (let ((*model-fill* (list (first arguments))))
+                 (run-all (second arguments) style color output)))
         (:margins (let ((*model-margins* (mapcar #'+ *model-margins* arguments)))
                     (run-all (third arguments) style color output)))
         (:style (run-all (second arguments)
@@ -176,7 +193,8 @@
                          (aref *zone-colors* (first arguments)) output))
         ((:inside :inside-block :collect)
          (let ((inner (make-output)))
-           (let ((*model-margins* '(0 0)))
+           (let ((*model-margins* '(0 0))
+                 (*model-fill* nil))
              (run-all (first arguments) style color inner))
            (let ((cells (output-cells inner)))
              (cond ((eq kind :inside-block)
@@ -197,6 +215,9 @@
   (append (let ((format (clim3-text::line-format row)))
             (margin-cells (clim3-text::left-margin format)
                           (clim3-text::right-margin format)))
+          (if (typep row 'clim3:paragraph)
+              (list (list :fill (clim3-text::wrap-width (clim3-text::line-format row))))
+              '())
           (item-cells row)))
 
 (defun item-cells (row)
@@ -385,7 +406,7 @@
                         (with-output-to-string (stream) (output data stream))))))))
 
 (defproperty transcript.leaving-restores-the-stream
-    ((kind (gen-member :style :color :inside :collect :block :margins))
+    ((kind (gen-member :style :color :inside :collect :block :margins :fill))
      (before (gen-text)))
     (:suite :clim3.properties.transcript)
   (with-transcript (transcript stream)
@@ -404,6 +425,8 @@
                   (throw 'leave nil)))
         (:margins (clim3:with-margins (stream :left 5 :right 6)
                     (throw 'leave nil)))
+        (:fill (clim3:with-filled-output (stream)
+                 (throw 'leave nil)))
         (:collect (clim3:with-margins (stream :left 0)
                     (format stream ""))
                   (clim3:with-output-to-zone (stream)
@@ -450,6 +473,13 @@
 
 ;;; Collecting output
 
+(defun without-fill-cells (cells)
+  "CELLS, also those inside other cells, without what says that a line is filled."
+  (if (consp cells)
+      (mapcar #'without-fill-cells
+              (remove-if (lambda (cell) (typep cell '(cons (eql :fill)))) cells))
+      cells))
+
 (defproperty transcript.collected-output-is-one-row-if-it-can-be
     ((operations (list (gen-output-operation 1) :max-length 6)) (wrap-p (gen-boolean)))
     (:suite :clim3.properties.transcript)
@@ -468,12 +498,16 @@
                         (list row)
                         (remove-if-not (lambda (line) (typep line 'clim3-text::row))
                                        (transcript-lines zone))))
-        (holds (typep line (if wrap-p 'clim3:paragraph 'clim3-text:line)))
+        (when wrap-p
+          (holds (typep line 'clim3:paragraph)))
         (clim3-ext:map-over-children
          (lambda (child) (holds (eq line (clim3-ext:parent child))))
          line))
-      (holds (equal (if row (list (row-cells row)) (transcript-cells zone))
-                    (or (output-cells model) (list '())))))))
+      (let ((cells (if row (list (row-cells row)) (transcript-cells zone)))
+            (model-cells (or (output-cells model) (list '()))))
+        (if wrap-p
+            (holds (equal (without-fill-cells cells) (without-fill-cells model-cells)))
+            (holds (equal cells model-cells)))))))
 
 (defproperty transcript.blocks-fill-the-width
     ((texts (list (gen-text) :max-length 8)) (width (gen-integer-in 40 300))

@@ -17,13 +17,17 @@
    (%zone :initform nil :accessor zone)))
 
 (defun make-collector-row (collector)
-  (if (wrap-p collector)
-      (make-instance 'clim3:paragraph
-	:style (style collector) :color (color collector)
-	:line-format (clim3-ext:sink-line-format collector))
-      (make-instance 'line
-	:style (style collector)
-	:line-format (clim3-ext:sink-line-format collector))))
+  (let* ((format (clim3-ext:sink-line-format collector))
+	 (wrap-p (wrap-p collector))
+	 (row-format (row-format format wrap-p)))
+    (ecase (row-class format wrap-p)
+      (clim3:paragraph
+       (make-instance 'clim3:paragraph
+	 :style (style collector) :color (color collector)
+	 :line-format row-format))
+      (line
+       (make-instance 'line
+	 :style (style collector) :line-format row-format)))))
 
 ;;; Return the row or the transcript that all of the output is in.
 (defun collected-zone (collector)

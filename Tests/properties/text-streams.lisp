@@ -80,6 +80,42 @@ stream."
                           height)
                     (natural-size left right))))))
 
+(defproperty text-streams.filled-output-is-like-that-of-a-narrower-window
+    ((operations (list (gen-output-operation 0) :max-length 12))
+     (fill-width (gen-integer-in 30 150)) (width (gen-integer-in 30 150))
+     (wrap-p (gen-boolean)) (scale (gen-member 1 2 3/2)))
+    (:suite :clim3.properties.text-streams :cost :heavy)
+  (let* ((operations (remove :block operations :key #'first))
+         (fill-width (* 2 fill-width))
+         (width (* 2 width))
+         (shown-width (min fill-width width))
+         (height 160))
+    (flet ((write-all (stream)
+             (dolist (operation operations)
+               (run-output-operation stream operation))))
+      (let ((least-width (let ((transcript (clim3:transcript
+                                            :style (aref *text-styles* 0) :wrap t)))
+                           (write-all (clim3:make-text-output-stream transcript))
+                           (call-with-damage-window
+                            (clim3:bboard* transcript) 500 100 1
+                            (lambda (entry)
+                              (clim3-framebuffer:update-entry entry)
+                              (clim3-sprawl:min-size (clim3:hsprawl transcript)))))))
+        (classify (if (<= least-width shown-width) :fits :too-narrow))
+        ;; A word that is too wide is not broken when only the output is narrow.
+        (when (<= least-width shown-width)
+          (let ((pixels (written-pixels width height scale wrap-p
+                                        (lambda (stream)
+                                          (clim3:with-filled-output
+                                              (stream :width fill-width)
+                                            (write-all stream)))))
+                (plain (written-pixels shown-width height scale t #'write-all)))
+            (holds (null (first-difference
+                          (part-of-pixels pixels 0 (* scale shown-width))
+                          plain)))
+            (holds (blank-pixels-p (part-of-pixels pixels (* scale shown-width)
+                                                   (* scale width))))))))))
+
 (defproperty text-streams.a-margin-is-a-number
     ((side (gen-member :left :right)) (value (gen-member -1 1/2 nil :a)))
     (:suite :clim3.properties.text-streams)

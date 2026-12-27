@@ -91,11 +91,18 @@
   (clim3:insert-zone transcript zone (clim3:zone-count transcript))
   zone)
 
+(defun row-class (format wrap-p)
+  (if (or wrap-p (wrapping-format-p format))
+      'clim3:paragraph
+      'line))
+
 (defun add-line (transcript)
-  (add-at-end transcript
-	      (make-instance (if (wrap-p transcript) 'clim3:paragraph 'line)
-		:style (style transcript)
-		:line-format (clim3-ext:sink-line-format transcript))))
+  (let ((format (clim3-ext:sink-line-format transcript))
+	(wrap-p (wrap-p transcript)))
+    (add-at-end transcript
+		(make-instance (row-class format wrap-p)
+		  :style (style transcript)
+		  :line-format (row-format format wrap-p)))))
 
 (defun ensure-open-line (transcript)
   (or (open-line transcript)

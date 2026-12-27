@@ -131,7 +131,7 @@
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
-;;; Macro WITH-MARGINS.
+;;; Macros WITH-MARGINS and WITH-FILLED-OUTPUT.
 
 (defun call-with-line-format (stream new-format thunk)
   (let ((format (line-format stream)))
@@ -146,7 +146,9 @@
     (call-with-line-format
      stream
      (clim3-ext:make-line-format :left (+ (left-margin format) left)
-				 :right (+ (right-margin format) right))
+				 :right (+ (right-margin format) right)
+				 :wrap (wrapping-format-p format)
+				 :width (wrap-width format))
      thunk)))
 
 ;;; Execute BODY.  The lines that its output starts have margins of LEFT and
@@ -155,6 +157,22 @@
     ((stream &key (left 0) (right 0)) &body body)
   `(clim3-ext:call-with-margins
     ,stream ,left ,right (lambda () ,@body)))
+
+(defun clim3-ext:call-with-filled-output (stream width thunk)
+  (let ((format (line-format stream)))
+    (call-with-line-format
+     stream
+     (clim3-ext:make-line-format :left (left-margin format)
+				 :right (right-margin format)
+				 :wrap t :width width)
+     thunk)))
+
+;;; Execute BODY.  The lines that its output starts are broken between words,
+;;; also if the sink does not do that.  They are not wider than WIDTH.  If
+;;; that is NIL, then they fill the space between the margins of a sink that
+;;; wraps, and *FILL-WIDTH* units otherwise.
+(defmacro clim3:with-filled-output ((stream &key width) &body body)
+  `(clim3-ext:call-with-filled-output ,stream ,width (lambda () ,@body)))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
