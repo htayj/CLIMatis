@@ -828,7 +828,8 @@
 	(*marks-before* *marks-before*)
 	(*round* nil)
 	(*life* nil)
-	(*below-unit-p* nil))
+	(*below-unit-p* nil)
+	(clim3-ext:*critical-sections* (1+ clim3-ext:*critical-sections*)))
     (unwind-protect (update-connected-entry entry force)
       ;; Whoever closes the window during the update can not know what the
       ;; update still keeps after that.

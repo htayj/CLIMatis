@@ -4586,3 +4586,15 @@
 
 (define-regression session.a-window-without-a-runner-can-be-closed.alone
   session.a-window-without-a-runner-can-be-closed 0)
+
+(define-regression session.the-others-go-on-while-a-thread-is-in-the-debugger.command
+  session.the-others-go-on-while-a-thread-is-in-the-debugger nil nil)
+
+(define-regression session.the-others-go-on-while-a-thread-is-in-the-debugger.critical
+  session.the-others-go-on-while-a-thread-is-in-the-debugger t nil)
+
+(define-regression session.the-others-go-on-while-a-thread-is-in-the-debugger.critical-twice
+  session.the-others-go-on-while-a-thread-is-in-the-debugger t t)
+
+(define-regression session.the-others-go-on-while-a-thread-is-in-the-debugger.command-twice
+  session.the-others-go-on-while-a-thread-is-in-the-debugger nil t)

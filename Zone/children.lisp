@@ -168,7 +168,8 @@
 (defmethod (setf clim3:children) :around
     (new-child (zone clim3-ext:at-most-one-child-mixin))
   (declare (ignore new-child))
-  (let ((child-before (clim3:children zone)))
+  (let ((child-before (clim3:children zone))
+	(clim3-ext:*critical-sections* (1+ clim3-ext:*critical-sections*)))
     (call-next-method)
     (let ((child-after (clim3:children zone)))
       (unless (eq child-before child-after)
@@ -201,7 +202,8 @@
 (defmethod (setf clim3:children) :around
     (new-children (zone clim3-ext:several-children-mixin))
   (let ((old-children '())
-	(staying (make-hash-table :test #'eq)))
+	(staying (make-hash-table :test #'eq))
+	(clim3-ext:*critical-sections* (1+ clim3-ext:*critical-sections*)))
     (clim3-ext:map-over-children
      (lambda (child) (push child old-children)) zone)
     (call-next-method)

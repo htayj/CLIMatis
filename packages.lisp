@@ -88,6 +88,8 @@
    #:timer-event #:event-tag
    #:timer #:schedule #:cancel
    #:process-events
+   #:with-critical-section
+   #:give-up-command
    #:focus-in-event #:focus-out-event
    #:focusable #:focus #:focused-zone #:accepts-focus-p
    #:focus-gained #:focus-lost
@@ -272,6 +274,7 @@
    #:update-mixin
    #:note-changed #:declare-changes-noted #:changes-noted-p #:methods-noted-p
    #:child-noted-p #:object-noted-p #:definition-count
+   #:*critical-sections*
    #:*check-noted-changes-p* #:change-not-noted #:change-not-noted-zone
    #:change-not-noted-aspect
    #:call-update

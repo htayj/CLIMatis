@@ -440,7 +440,7 @@
 	       (enter-event-loop port loop-p))
 	     (setf entered-p t)
 	     (sb-sys:with-local-interrupts
-	       (funcall function)))
+	       (call-with-debugger-hook (baton port) function)))
 	(when entered-p
 	  (leave-event-loop port loop-p))))))
 

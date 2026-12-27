@@ -199,7 +199,7 @@
   (clim3-framebuffer::find-zone-entry port (session-runner-zone runner)))
 
 (defun make-session-runner (port &key hook (patience 1/20) (loop-p t)
-                                   (gate nil))
+                                   (gate nil) (debugger nil))
   "Start a thread that connects a window to PORT and runs the event loop
 until it is told to end.  If LOOP-P is false, it stops running the loop at
 once and waits for GATE."
@@ -209,7 +209,8 @@ once and waits for GATE."
            (lambda ()
              (let ((clim3-port:*several-runners-p* t)
                    (clim3-framebuffer::*baton-patience* patience)
-                   (clim3-framebuffer::*transition-hook* hook))
+                   (clim3-framebuffer::*transition-hook* hook)
+                   (sb-ext:*invoke-debugger-hook* debugger))
                (clim3-port:call-as-runner
                 port
                 (lambda ()
@@ -403,4 +404,91 @@ once and waits for GATE."
       (bt:signal-semaphore gate)
       (sb-thread:join-thread (session-runner-thread gone) :default nil)
       (end-session-runner port runner)
+      (clim3:destroy-port port))))
+
+(defun count-lines-with (text string)
+  (loop with start = 0
+        for position = (search text string :start2 start)
+        until (null position)
+        count t
+        do (setf start (1+ position))))
+
+;;; An error brings a thread that runs the loop into the debugger.  In the
+;;; code of an application, the other thread goes on while the debugger is
+;;; open.  Inside of a critical section it waits, and the debugger says so
+;;; once, however often it is entered.
+(defproperty session.the-others-go-on-while-a-thread-is-in-the-debugger
+    ((critical-p (gen-boolean))
+     (again-p (gen-boolean)))
+    (:suite :clim3.properties.session)
+  (let* ((port (clim3:make-port :test))
+         (baton (session-baton port))
+         (in-debugger (bt:make-semaphore))
+         (gate (bt:make-semaphore))
+         (seen '())
+         (output (make-string-output-stream))
+         (hook nil)
+         (after :not-run)
+         (handled-p nil)
+         (again again-p)
+         (quick (make-session-runner port))
+         (failing
+           (make-session-runner
+            port
+            :debugger
+            (lambda (condition outer)
+              (declare (ignore outer))
+              (push (list (clim3-framebuffer::holds-baton-p baton)
+                          (not (null (find-restart 'clim3:give-up-command
+                                                   condition))))
+                    seen)
+              (cond (again
+                     (setf again nil)
+                     (let ((sb-ext:*invoke-debugger-hook* hook))
+                       (invoke-debugger condition)))
+                    (t
+                     (bt:signal-semaphore in-debugger)
+                     (bt:wait-on-semaphore gate :timeout 20)
+                     (invoke-restart (if critical-p
+                                         'clim3:give-up-command
+                                         'abort))))))))
+    (unwind-protect
+         (progn
+           (post-to-runner
+            port failing
+            (lambda ()
+              (setf hook sb-ext:*invoke-debugger-hook*)
+              (let ((*error-output* output))
+                (with-simple-restart (abort "Leave the debugger.")
+                  (if critical-p
+                      (clim3:with-critical-section
+                        (error "An error inside of a critical section."))
+                      (error "An error in a command."))))
+              (setf after (clim3-framebuffer::holds-baton-p baton))))
+           (holds (bt:wait-on-semaphore in-debugger :timeout 20))
+           (post-to-runner port quick (lambda () (setf handled-p t)))
+           (if critical-p
+               (progn
+                 (sleep 3/10)
+                 (holds (not handled-p)
+                        "A thread ran while another was in the debugger ~
+                         inside of a critical section."))
+               (holds (session-wait-until (lambda () handled-p) 5)
+                      "The session is stopped while a thread is in the ~
+                       debugger."))
+           (bt:signal-semaphore gate)
+           (holds (session-wait-until (lambda () (eq after t)) 5)
+                  "A thread that has left the debugger does not have the ~
+                   baton.")
+           (holds (session-wait-until (lambda () handled-p) 5))
+           (holds (= (length seen) (if again-p 2 1)))
+           (loop for (held-p restart-p) in seen
+                 do (holds (eq held-p critical-p))
+                    (holds (eq restart-p critical-p)))
+           (holds (= (count-lines-with "the whole session is stopped"
+                                       (get-output-stream-string output))
+                     (if critical-p 1 0))))
+      (bt:signal-semaphore gate)
+      (end-session-runner port failing)
+      (end-session-runner port quick)
       (clim3:destroy-port port))))

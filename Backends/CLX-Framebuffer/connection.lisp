@@ -131,7 +131,9 @@
        (sb-sys:without-interrupts
 	 (take-lock ,variable)
 	 (unwind-protect
-	      (let ((*held-connection* ,variable))
+	      (let ((*held-connection* ,variable)
+		    (clim3-ext:*critical-sections*
+		      (1+ clim3-ext:*critical-sections*)))
 		,@body)
 	   (sb-thread:release-mutex (connection-lock ,variable)))))))
 

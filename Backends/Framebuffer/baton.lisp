@@ -141,3 +141,62 @@
 		    (transition :started)
 		    (funcall function)))
 	     (give-baton baton))))))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; The debugger.
+;;;
+;;; A thread that enters the debugger gives the baton until the debugger
+;;; is left, so the other threads go on.  Inside of a critical section it
+;;; keeps the baton, because the others would look at something half done;
+;;; then a restart and a line on *ERROR-OUTPUT* say that all of them wait.
+
+(defparameter *session-stopped-line*
+  "Give up the command (the whole session is stopped: the error is inside of CLIM3).")
+
+;;; True while the current thread is in the debugger.  The debugger can be
+;;; entered again from inside of itself, which changes nothing.
+(defvar *in-debugger-p* nil)
+
+(defun in-debugger-p ()
+  *in-debugger-p*)
+
+(defun keeps-baton-in-debugger-p (baton)
+  (and (plusp clim3-ext:*critical-sections*)
+       (holds-baton-p baton)))
+
+(defun give-up-command ()
+  (let ((restart (find-restart 'abort)))
+    (if (null restart)
+	(abort)
+	(invoke-restart restart))))
+
+;;; Call DEBUGGER, a function of no arguments that enters the debugger.
+(defun enter-debugger (baton debugger)
+  (cond ((in-debugger-p)
+	 (funcall debugger))
+	((keeps-baton-in-debugger-p baton)
+	 (let ((*in-debugger-p* t))
+	   (format *error-output* "~&~a~%" *session-stopped-line*)
+	   (restart-case (funcall debugger)
+	     (clim3:give-up-command ()
+	       :report (lambda (stream)
+			 (write-string *session-stopped-line* stream))
+	       (give-up-command)))))
+	(t
+	 (let ((*in-debugger-p* t))
+	   (call-without-baton baton debugger)))))
+
+;;; Call FUNCTION so that the debugger is entered as ENTER-DEBUGGER says.
+(defun call-with-debugger-hook (baton function)
+  (let* ((outer sb-ext:*invoke-debugger-hook*)
+	 (sb-ext:*invoke-debugger-hook*
+	   (lambda (condition hook)
+	     (declare (ignore hook))
+	     (enter-debugger
+	      baton
+	      (lambda ()
+		(unless (null outer)
+		  (funcall outer condition outer))
+		(invoke-debugger condition))))))
+    (funcall function)))

@@ -6,6 +6,7 @@
   :components
   ((:file "zone-packages")
    (:file "counters")
+   (:file "critical")
    (:file "protocol-class")
    (:file "parent")
    (:file "children")

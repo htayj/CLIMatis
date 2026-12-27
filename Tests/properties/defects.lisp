@@ -4788,3 +4788,18 @@
     (:suite :clim3.properties.session
      :function clim3-framebuffer::close-event-p)
   (constantly nil))
+
+(define-planted-defect session.a-thread-in-the-debugger-always-keeps-the-baton
+    (:suite :clim3.properties.session
+     :function clim3-framebuffer::keeps-baton-in-debugger-p)
+  #'clim3-framebuffer::holds-baton-p)
+
+(define-planted-defect session.a-thread-in-the-debugger-never-keeps-the-baton
+    (:suite :clim3.properties.session
+     :function clim3-framebuffer::keeps-baton-in-debugger-p)
+  (constantly nil))
+
+(define-planted-defect session.each-entry-of-the-debugger-counts
+    (:suite :clim3.properties.session
+     :function clim3-framebuffer::in-debugger-p)
+  (constantly nil))
