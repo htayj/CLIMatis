@@ -21,7 +21,8 @@
     raise-border-thickness raise-border-opacity
     sink-border-thickness sink-border-opacity
     gadget-text-style gadget-text-color icon-border-thickness
-    outline-color outline-thickness disabled-opacity selection-color
+    outline-color outline-thickness focus-color focus-thickness
+    disabled-opacity selection-color
     field-color read-only-color prompt-color error-color object-color))
 
 (defparameter *theme-readers*
@@ -30,9 +31,9 @@
 	#'raise-border-thickness #'raise-border-opacity
 	#'sink-border-thickness #'sink-border-opacity
 	#'gadget-text-style #'gadget-text-color #'icon-border-thickness
-	#'outline-color #'outline-thickness #'disabled-opacity
-	#'selection-color #'field-color #'read-only-color #'prompt-color
-	#'error-color #'object-color))
+	#'outline-color #'outline-thickness #'focus-color #'focus-thickness
+	#'disabled-opacity #'selection-color #'field-color #'read-only-color
+	#'prompt-color #'error-color #'object-color))
 
 (defmethod reinitialize-instance :after ((theme theme) &key)
   (incf *theme-version*))
