@@ -47,6 +47,7 @@ processor.
 | `stroke`   | strokes agree with distances from the path, dashes with their pattern  |
 | `transformation` | laws of composition and inverses, and what happens to paths       |
 | `figures`  | figures are as large as their ink, and are where they say               |
+| `regions`  | sets of pixels, exact cuts, winding and area, affine images, masks and pointer hits |
 | `placement` | texts and rectangles are where their alignment says                     |
 | `borders`  | outlines, frames, shadows and labels against a function of the position |
 | `tables`   | tables, item lists and the zones of rows against a reference layout    |

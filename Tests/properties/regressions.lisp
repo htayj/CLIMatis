@@ -367,6 +367,24 @@
 (define-regression stroke.circles-lose-no-ink.small
   stroke.circles-lose-no-ink 12 24)
 
+(define-regression regions.rectangles-agree-with-sets-of-pixels.hole
+  regions.rectangles-agree-with-sets-of-pixels
+  ((-4 -2 0 4) (4 4 0 -2)) ((-1 2 3 0)))
+
+(define-regression regions.paths-agree-with-winding-and-area.bow-tie
+  regions.paths-agree-with-winding-and-area
+  (((0 0) (32 32) (0 32) (32 0))) :even-odd 3 3)
+
+(define-regression regions.paths-agree-with-winding-and-area.twice
+  regions.paths-agree-with-winding-and-area
+  (((0 0) (8 0) (0 8)) ((0 0) (8 0) (0 8))) :even-odd 0 0)
+
+(define-regression regions.transforming-a-frame-moves-the-hole-too.shear
+  regions.transforming-a-frame-moves-the-hole-too 1 -2 1 2)
+
+(define-regression regions.mask-and-pointer-use-the-same-origin.fractional
+  regions.mask-and-pointer-use-the-same-origin 5 -2 3)
+
 (define-regression transformation.composition-is-application-in-sequence.order
   transformation.composition-is-application-in-sequence
   ((:translation 3 4)) ((:scaling 2 -1)) (1 1))

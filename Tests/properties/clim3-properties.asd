@@ -33,6 +33,7 @@
    (:file "stroke")
    (:file "transformation")
    (:file "figures")
+   (:file "regions")
    (:file "placement")
    (:file "borders")
    (:file "tables")

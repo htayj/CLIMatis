@@ -268,6 +268,21 @@
     (declare (ignore phase))
     (call-original dashes 0)))
 
+(define-planted-defect regions.difference-is-backwards
+    (:suite :clim3.properties.regions :function clim3:region-difference)
+  (lambda (a b) (call-original b a)))
+
+(define-planted-defect regions.crossing-does-not-end-a-band
+    (:suite :clim3.properties.regions :function clim3-rendering::next-band-bottom)
+  (lambda (edges next)
+    (let ((bottom (reduce #'min edges :key #'clim3-rendering::region-edge-bottom)))
+      (if next (min bottom (clim3-rendering::region-edge-top next)) bottom))))
+
+(define-planted-defect regions.pointer-is-at-the-corner
+    (:suite :clim3.properties.regions :function clim3:region-hit-test)
+  (lambda (region &optional (left 0) (top 0))
+    (lambda (x y) (clim3:region-contains-p region (+ x left) (+ y top)))))
+
 (define-planted-defect transformation.composed-in-the-wrong-order
     (:suite :clim3.properties.transformation :function clim3:compose)
   (lambda (&rest transformations)
