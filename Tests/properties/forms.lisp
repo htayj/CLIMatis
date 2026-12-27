@@ -221,3 +221,31 @@
                (give-answer 'clim3:command :type "(evaluated 3)"))))
     (5am:is (equal '(3) evaluated))
     (5am:is (= 2 (length lines)))))
+
+;;; #. runs a form when the reader sees it. That must not happen, whatever *READ-EVAL* is.
+(defproperty forms.nothing-runs-by-reading
+    ((before (gen-member "" "(list " "'" "forms-keep ")) (return-p (gen-boolean)))
+    (:suite :clim3.properties.forms)
+  (let* ((*read-eval* t)
+         (text (format nil "~A#.(evaluated 1)~A" before (if (string= before "(list ") ")" "")))
+         (checked-p nil))
+    (multiple-value-bind (lines evaluated)
+        (form-lines
+         (append
+          (list (lambda ()
+                  (clim3:focus (typing-field))
+                  (loop for character across text
+                        do (clim3-framebuffer:handle-text-input (typing-entry)
+                                                                (string character))
+                           (clim3-framebuffer:update-entry (typing-entry)))
+                  (holds (null *evaluated*))
+                  (when return-p
+                    (type-keystroke (typing-entry) '(#\Return)))))
+          (list (lambda ()
+                  (holds (string= text (clim3-gadgets:value (typing-field))))
+                  (holds (eq return-p
+                             (not (null (clim3-gadgets:wrong-range (typing-field))))))
+                  (setf checked-p t)))))
+      (holds checked-p)
+      (holds (null lines))
+      (holds (null evaluated)))))

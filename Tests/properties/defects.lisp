@@ -5321,3 +5321,8 @@
   (lambda (parameter argument)
     (declare (ignore parameter))
     argument))
+
+(define-planted-defect forms.reading-runs-forms
+    (:suite :clim3.properties.forms :function clim3-presentation::read-elements)
+  (lambda (form-text)
+    (nth-value 0 (read-from-string (clim3:form-text-string form-text)))))

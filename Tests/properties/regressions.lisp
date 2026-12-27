@@ -5152,3 +5152,9 @@
 
 (define-regression forms.a-form-is-evaluated-once-after-return.one
   forms.a-form-is-evaluated-once-after-return 1)
+
+(define-regression forms.nothing-runs-by-reading.typed
+  forms.nothing-runs-by-reading "(list " nil)
+
+(define-regression forms.nothing-runs-by-reading.entered
+  forms.nothing-runs-by-reading "" t)
