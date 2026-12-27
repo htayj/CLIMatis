@@ -63,8 +63,8 @@
     (let* ((scale clim3-ext:*scale*)
 	   (hpos (+ *zone-hpos* (* scale (clim3-color:tile-hpos tile))))
 	   (vpos (+ *zone-vpos* (* scale (clim3-color:tile-vpos tile)))))
-      (decimals (list (* element-size a) b c (* element-size d)
-		      (+ e (* a hpos)) (+ f (* d vpos)))))))
+      (matrix-decimals (list (* element-size a) b c (* element-size d)
+			     (+ e (* a hpos)) (+ f (* d vpos)))))))
 
 ;;; When there are more pixels in the scaled copy of a hatch than this, then
 ;;; the original one is enlarged.

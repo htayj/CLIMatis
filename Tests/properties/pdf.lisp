@@ -145,6 +145,13 @@ back."
              (if (and (eq kind :polygon) (< (length first) 3)) nil dashes)
              rest))))
 
+(5am:def-test pdf.fitting-a-wide-page (:suite :clim3.properties.pdf)
+  (with-pdf (pathname port :paper '(100 100) :margin 5 :scale 1)
+      (clim3-pdf:print-page (clim3:rectangle 0 0 1000000 100000) port)
+    (let ((pixels (pdf-pixels pathname 1)))
+      (5am:is (= #x000000 (aref pixels 8 94)))
+      (5am:is (= #xffffff (aref pixels 8 96))))))
+
 (defproperty pdf.figures-look-the-same
     ((descriptor (gen-figure)) (style (gen-style)) (filled (gen-boolean)))
     (:suite :clim3.properties.pdf :cost :window)

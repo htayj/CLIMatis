@@ -121,7 +121,7 @@
     (let ((operations
 	    (with-output-to-string (stream)
 	      (setf (operations port) stream)
-	      (emit port "~a cm" (decimals (matrix port)))
+	      (emit port "~a cm" (matrix-decimals (matrix port)))
 	      (with-entire-array ((* zone-scale width)
 				  (* zone-scale (- bottom top)))
 		(let ((*vpos* (- (* zone-scale top)))
