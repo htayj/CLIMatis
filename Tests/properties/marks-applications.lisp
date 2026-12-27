@@ -1276,12 +1276,15 @@ method combination or an application adds."
       (remove-method (car entry) (cdr entry))
       (remhash key *methods-in-development*))))
 
-(defun define-in-development (generic-function qualifiers class function)
-  "FUNCTION is called with the argument and with a function that calls the next method."
+(defun define-in-development (generic-function qualifiers class function
+                              &rest other-classes)
+  "FUNCTION is called with the first argument, which is of the class CLASS, and with a
+function that calls the next method."
   (let ((method (make-instance 'standard-method
                                :qualifiers qualifiers
-                               :specializers (list (find-class class))
-                               :lambda-list '(object)
+                               :specializers (mapcar #'find-class (cons class other-classes))
+                               :lambda-list (cons 'object (loop for nil in other-classes
+                                                                collect (gensym)))
                                :function (lambda (arguments next-methods)
                                            (funcall function (first arguments)
                                                     (lambda ()
@@ -1298,6 +1301,7 @@ method combination or an application adds."
              (3 (tuple :no-paint (gen-member '() '(:before) '(:after) '(:around))))
              (2 (tuple :red (gen-member 0 1/2 1)))
              (2 (tuple :thickness (gen-member 1 2 4)))
+             (2 (tuple :painted-ink (gen-integer-in 0 5)))
              (1 (tuple :nothing))))
 
 (defun develop (kind argument color)
@@ -1317,6 +1321,14 @@ method combination or an application adds."
     (:thickness
      (define-in-development #'clim3:thickness '() 'line-style-in-development
        (constantly argument)))
+    ;; What a zone looks like says which ink it has, and not how that is painted, so only
+    ;; what counts the definitions can notice this.
+    (:painted-ink
+     (define-in-development #'clim3-ext:paint-rectangle '() 'clim3-framebuffer:framebuffer-port
+       (lambda (port call-next)
+         (declare (ignore call-next))
+         (clim3-ext:paint-rectangle port (aref *zone-colors* argument)))
+       'ink-in-development))
     (:nothing
      nil)))
 
