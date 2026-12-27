@@ -5035,3 +5035,46 @@
 
 (define-regression marks.the-check-finds-a-button-that-is-not-asked.asked
   marks.the-check-finds-a-button-that-is-not-asked nil nil 1)
+
+(define-regression layers.a-zone-stays-clear-of-its-anchor.above
+  layers.a-zone-stays-clear-of-its-anchor 100 70 20 200)
+
+(define-regression layers.a-zone-stays-clear-of-its-anchor.below
+  layers.a-zone-stays-clear-of-its-anchor 100 10 20 30)
+
+(define-regression typed-input.the-list-follows-the-text.narrower-and-wider
+  typed-input.the-list-follows-the-text
+  ((:type "typed-p") (:key (#\Backspace)) (:choose 0) (:type "5 ") (:type "b")))
+
+(define-regression typed-input.the-list-follows-the-text.nothing-possible
+  typed-input.the-list-follows-the-text ((:type "zz") (:key (#\Backspace)) (:key (#\Backspace))))
+
+(define-regression typed-input.a-name-that-is-gone-is-refused.gone
+  typed-input.a-name-that-is-gone-is-refused 1 1)
+
+(define-regression typed-input.a-name-that-is-gone-is-refused.still-there
+  typed-input.a-name-that-is-gone-is-refused 1 2)
+
+(define-regression typed-input.the-help-knows-the-defaults.nothing-given
+  typed-input.the-help-knows-the-defaults 3 nil nil)
+
+(define-regression typed-input.the-help-knows-the-defaults.one-given
+  typed-input.the-help-knows-the-defaults 3 7 t)
+
+(define-regression input-history.a-line-of-the-list-is-yanked.second-line
+  input-history.a-line-of-the-list-is-yanked "" 1 nil)
+
+(define-regression input-history.a-line-of-the-list-is-yanked.part
+  input-history.a-line-of-the-list-is-yanked "typed-pay " 1 nil)
+
+(define-regression input-history.a-line-of-the-list-is-yanked.cleared
+  input-history.a-line-of-the-list-is-yanked "" 0 t)
+
+(define-regression typed-input.broken-help-costs-nothing.default-form
+  typed-input.broken-help-costs-nothing 0 (1 2))
+
+(define-regression typed-input.broken-help-costs-nothing.unparse
+  typed-input.broken-help-costs-nothing 1 (1 2))
+
+(define-regression typed-input.broken-help-costs-nothing.description
+  typed-input.broken-help-costs-nothing 2 (1 2))

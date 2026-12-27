@@ -192,6 +192,7 @@
    #:*input-history-length*
    #:parse #:completions
    #:parse-name #:complete-names #:describe-wrong-name
+   #:describe-expected
    #:common-completion
    #:parse-error* #:parse-error-position #:parse-error-message
    #:expected-type #:expected-types

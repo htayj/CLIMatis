@@ -18,6 +18,8 @@
    (:file "history")
    (:file "interactor")
    (:file "prompt")
+   (:file "help")
+   (:file "possibilities")
    (:file "typein")
    (:file "field-style")
    (:file "dialog")

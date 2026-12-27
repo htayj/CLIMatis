@@ -75,6 +75,8 @@
 ;;;   :CENTER  in the center of the window, no matter where the anchor is
 ;;;   :TOP     at the top of the window, and as wide as the window
 ;;;   :BOTTOM  at the bottom of the window, and as wide as the window
+;;;   :CLEAR   directly above or below the anchor, wherever there is more
+;;;            room, and as wide as the window.  It never covers the anchor.
 ;;;
 ;;; All other zones leave room for the ones at the bottom.  Those have the
 ;;; height of the highest one, so the most recent one covers the others.
@@ -109,6 +111,15 @@
 (defun place-in-center (size limit)
   (floor (max 0 (- limit size)) 2))
 
+;;; Return the room above an anchor or below it, whichever is larger, and
+;;; true if it is the room above.
+(defun room-clear-of (area max-height)
+  (destructuring-bind (hpos vpos width height) area
+    (declare (ignore hpos width))
+    (let ((above (max 0 (min vpos max-height)))
+	  (below (max 0 (- max-height (max 0 (+ vpos height))))))
+      (values (max above below) (>= above below)))))
+
 ;;; Return the position of a zone of the size WIDTH, HEIGHT in an area of
 ;;; the size MAX-WIDTH, MAX-HEIGHT.
 (defun floating-position (area side width height max-width max-height)
@@ -128,7 +139,11 @@
 	(:top
 	 (values 0 0))
 	(:bottom
-	 (values 0 (- max-height height)))))))
+	 (values 0 (- max-height height)))
+	(:clear
+	 (values 0 (if (nth-value 1 (room-clear-of area max-height))
+		       (- (min vpos max-height) height)
+		       vend)))))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -214,16 +229,21 @@
 	 (area (current-anchor-area floating (clim3-ext:parent layer))))
     (clim3-ext:ensure-hsprawl-valid floating)
     (let* ((bottom-p (eq (side floating) :bottom))
-	   (width (if (or bottom-p (eq (side floating) :top))
+	   (width (if (member (side floating) '(:top :bottom :clear))
 		      max-width
 		      (min max-width
 			   (clim3-sprawl:size (clim3:hsprawl floating)))))
 	   (height (if bottom-p
 		       (bottom-height layer width full-height)
-		       (min max-height (height-for-width floating width)))))
+		       (min (if (eq (side floating) :clear)
+				(nth-value 0 (room-clear-of area max-height))
+				max-height)
+			    (height-for-width floating width)))))
       (multiple-value-bind (hpos vpos)
-	  (floating-position area (side floating) width height
-			     max-width full-height)
+	  (floating-position area (side floating) width height max-width
+			       (if (eq (side floating) :clear)
+				   max-height
+				   full-height))
 	(setf (clim3-ext:hpos floating) hpos)
 	(setf (clim3-ext:vpos floating) (min vpos (- max-height height)))
 	(clim3-ext:impose-size floating width height)))))
@@ -236,7 +256,7 @@
 ;;; Show ZONE on top of the other zones in LAYER, and return the floating
 ;;; zone that contains it.
 (defun clim3-ext:float-zone (layer zone &key (anchor '(0 0 0 0)) (side :below))
-  (check-type side (member :below :right :center :top :bottom))
+  (check-type side (member :below :right :center :top :bottom :clear))
   (let ((floating (make-instance 'clim3-ext:floating
 		    :child zone :anchor anchor :side side)))
     (push floating (clim3:children layer))

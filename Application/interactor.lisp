@@ -93,6 +93,8 @@
    ;; The default can only be chosen while there is no text.
    (%request :initarg :request :reader request)
    (%request-without-default :reader request-without-default)
+   ;; All names, if the user has asked for them.  See POSSIBILITIES.
+   (%possibilities :initform nil :accessor possibilities)
    ;; The requests outside this one.
    (%outer-requests :initarg :outer-requests :reader outer-requests)
    (%incomplete-command-p :initarg :incomplete-command-p
@@ -203,9 +205,7 @@
 			collect (clim3:hbrick 6))
 		  (if (null rest)
 		      '()
-		      (list (clim3:border
-			     3 (clim3-gadgets:text
-				(format nil "and ~d more" (length rest))))))))
+		      (list (more-names pane (length rest))))))
     (setf (candidate-zones pane) now)
     (if (null (candidate-box pane))
 	(setf (candidate-box pane) box
@@ -315,7 +315,8 @@
 	 ((null candidates)
 	  (list :hint (hint session reading part-requests)))
 	 (t
-	  (list :candidates candidates)))))
+	  (list :candidates candidates))))
+  (follow-possibilities session candidates))
 
 ;;; Return true if SESSION is what the user is being asked for right now,
 ;;; and not in the background of a menu or of another request.
@@ -341,6 +342,19 @@
 
 (defmethod handle-key-first ((field interactor-field) event)
   (cond ((call-next-method)
+	 t)
+	((clim3:event-matches-p event :possibilities)
+	 (toggle-possibilities (host field))
+	 t)
+	((clim3:event-matches-p event :show-history)
+	 (toggle-list (host field) :history)
+	 t)
+	((clim3:event-matches-p event :help)
+	 (toggle-help (host field))
+	 t)
+	((and (clim3:event-matches-p event :abort)
+	      (list-shown-p (possibilities (host field))))
+	 (hide-possibilities (host field))
 	 t)
 	((and (clim3:event-matches-p event :abort)
 	      (command-session-p (host field))
@@ -620,6 +634,7 @@
 	 (focused (focused-before session))
 	 (had-focus-p (eq field (focused-zone-of field)))
 	 (pane (pane session)))
+    (hide-possibilities session)
     (unless (null pane)
       (setf (last-window session) (clim3-ext:root-zone pane)))
     (leave-pane session)
