@@ -87,6 +87,9 @@
 	(port (port application)))
     (when (member window (windows application) :test #'eq)
       (error "The window ~s is already open." window))
+    ;; Another application can already own it on this very port.
+    (unless (null (clim3-ext:parent window))
+      (error "The zone ~s already has a parent." window))
     ;; Client code is called while the window is being opened, and it can
     ;; transfer control.
     (push window (windows application))

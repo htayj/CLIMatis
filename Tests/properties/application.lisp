@@ -263,6 +263,33 @@ appears or goes away."
   (holds (eq (clim3:find-application 'other-listed-application :port port)
              (find 'other-listed-application running :key #'type-of :from-end t))))
 
+(defproperty application.a-window-has-one-owner
+    ((other-p (gen-boolean)))
+    (:suite :clim3.properties.application :cost :stateful)
+  (let ((port (make-instance 'scripted-port))
+        (owner (make-instance 'listed-application))
+        (other (make-instance 'listed-application))
+        (window (clim3:window (clim3:sponge))))
+    (flet ((try-again (application)
+             (holds (handler-case (progn (clim3:open-window application window) nil)
+                      (simple-error () t)))))
+      (setf (scripted-port-script port)
+            (list (lambda ()
+                    (clim3:open-window owner window)
+                    (let ((entry (clim3-framebuffer:find-zone-entry port window)))
+                      (if other-p
+                          (clim3:run-application other :port port)
+                          (try-again owner))
+                      (holds (eq port (clim3-ext:parent window)))
+                      (holds (eq entry (clim3-framebuffer:find-zone-entry port window)))
+                      (holds (= 1 (count window (clim3-application::windows owner)))))
+                    (clim3:exit-application owner))
+                  (lambda ()
+                    (try-again other)
+                    (clim3:exit-application other))))
+      (clim3:run-application owner :port port)
+      (holds (null (clim3-framebuffer:zone-entries port))))))
+
 (defproperty application.a-close-is-for-one-opening
     ((reopen-p (gen-boolean)))
     (:suite :clim3.properties.application :cost :stateful)
