@@ -89,12 +89,16 @@ processor.
 | `fields`   | text fields against a model, operated by keys, the pointer, the clipboard, text events and updates |
 | `editors`  | the same for text editors, and which zones stay when lines change       |
 | `text-objects` | parts of a text that stand for objects, against a model, and what the client is told about the selection |
+| `typed-input` | typing the answer to a request: a new field with the same contents gives the same, one parse for each key, command lines |
+| `typein` | a question at the bottom of a window without panes, and output at the top: afterwards everything is as before, every answer can be reached, the next input hides the output |
 | `transcript` | an output stream makes the lines, characters and pixels of a model    |
 | `buffers`  | what the compositor has is not written to, and the last pixels win, against a model |
 | `paragraph` | lines, pixels and positions of wrapped text against a naive breaker     |
 | `pdf`      | printed pages, rendered by Poppler, against the screen, and their text  |
 | `update`   | after an update, every class of zones shows what a new window shows, and state stays with its item |
 | `damage`   | only the pixels that can have changed are painted, and they equal those of a complete repaint |
+| `text-streams` | where margins, stops and blocks put what is written to a stream, against the same output without them; presentations in the output |
+| `graphs`   | which nodes and edges a graph has, where they are, and its pixels, against a naive layout |
 | `moves`    | what a zone says about its place is right for its pixels, so that they can be moved |
 | `cover`    | what a solid color hides is not painted, and the pixels equal those of painting everything |
 | `runs`     | what a font remembers about a string equals its glyphs one after the other, a part of a text is painted like the whole, and opacities are applied like the formula says |

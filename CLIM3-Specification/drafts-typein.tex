@@ -1,0 +1,121 @@
+% Proposed text for typein and typeout, branch typein-typeout.
+% The main file does not include this file.  It adds to drafts-accept.tex, and
+% is only valid if that text is.  Each comment says where a part belongs.
+
+%% ===== chap-command-loop.tex, section "Typing commands and arguments" =====
+
+%% ----- Replaces "Without such a pane, only the pointer and the keys of the
+%% ----- command table answer a request." -----
+
+Without such a pane, only the pointer and the keys of the command table answer a
+request for an action, and any other request is shown at the edge of a window.
+See \refSec{sec-typein}.
+
+%% ----- New subsection -----
+
+\subsection{Typein}
+\label{sec-typein}
+
+When \code{accept} is called and there is no \code{interactor-pane} that can be
+used, then the prompt, a text field, and the line below it appear at the bottom
+of a window, for as long as the request is there.  The field works like the one
+of an \code{interactor-pane}.  This includes the arguments of a command that the
+command loop asks for.  The command loop itself never has such a field.
+
+The window is the one of the application that has the keyboard, or else the one
+that the pointer is in, or the main window.  While there is a modal zone, it is
+the window with that zone, and the field can be used like the modal zone.  When
+the window is closed, the field and its text move to another window of the
+application.  If there is no window, nothing is shown.
+
+What the window shows is laid out in the space above the field, so that
+everything in it that can be scrolled can still be reached.  It gets the entire
+window back as soon as the request has been answered or given up.  The focus is
+also given back.
+
+A type that has no method for \code{parse} can not be typed.  Then there is only
+the prompt, and not even that if the window has a
+\code{pointer-documentation-pane}, which shows it already.
+
+When requests are nested, their fields are in the same place, and the one for
+the innermost request can be seen.
+
+%% ===== chap-command-loop.tex, new section after that one =====
+
+\section{Temporary output}
+\label{sec-typeout}
+
+\Defmacro {with-typeout} {(stream \key window) \body body}
+
+Execute \code{body} with the variable \code{stream} bound to a text output
+stream, and return the values of the last form.  The output is shown on top of
+\code{window}, which is a window or any zone in it, from the top edge down.  By
+default, it is the window in which \code{accept} would ask for something.  An
+error is signaled if there is no such window.
+
+The output is as wide as the window, and as high as it needs to be.  If the
+window is not high enough, the output can be scrolled.  It takes no space from
+what the window shows, and nothing is shown until something is written.  Output
+for the same window is added to what is already there.  Presentations can be
+written to the stream, and are as good as any other ones.
+
+The output is still there when \code{body} has returned, and goes away with the
+next input of the user in that window:
+
+\begin{itemize}
+\item The press of a key also does what it always does, except that the space bar
+  and the abort gesture do nothing else.
+\item The press of a button outside the output, or on something in it that wants
+  the press, also does what it always does.  Anywhere else in the output,
+  it does nothing else.
+\end{itemize}
+
+The wheel, and the keys that scroll the output, leave it there.  These are the
+page keys, and if there is more to see, the arrow keys up and down, Home, End,
+and the space bar.  A key that is held down since before is ignored.
+
+While something other than an action is asked for, the output stays until the
+request has been answered or given up, so the user can look at it while typing.
+Only the page keys scroll it then.  The press of a button on an empty part
+of the output removes it.
+
+If control is transferred out of \code{body}, the output goes away at once.  If
+the user has removed the output while \code{body} is still being executed, then
+what is written after that is shown again.
+
+%% ===== chap-layout.tex or wherever layers are described =====
+
+%% ----- Add to the description of FLOATING and FLOAT-ZONE. -----
+
+The \code{side} can also be \code{:top} or \code{:bottom}.  Then the floating zone
+is at that edge of the window, and as wide as the window.  All other floating
+zones of the layer leave room for the ones at the bottom.  Those all have the
+same height, so that the most recent one covers the others.
+
+%% ----- New entries. -----
+
+\Defun {clim3-ext:add-overlay} {window layer}
+
+Put \code{layer} on top of what \code{window} shows, but below the layers that
+get all input.  The layer must be an instance of \code{visit}.  Where the pointer
+is not inside it, the zones behind it get the input.
+
+\Defgeneric {clim3-ext:takes-space-p} {layer}
+
+Return \emph{true} if what the window shows is laid out above the floating zones
+that are at the bottom of \code{layer}.  The default method returns \code{nil}.
+
+%% ===== chap-input.tex, section on events =====
+
+\Defgeneric {clim3-ext:preview-event} {client event}
+
+This function is called with each layer that can get input before the press of a
+key, text, or the press or the release of a button is offered to any other
+client.  A method returns \emph{true} if it has used up the event.  The method on
+\code{layer} calls this function with each floating zone in it.  The default
+method returns \code{nil}.
+
+%% ===== chap-demo.tex, list of demos =====
+
+``Typein and typeout'' (\code{clim3-demo-typeout:typeout}): tools that are lent,
+in a window that has no place for questions and none for lists.

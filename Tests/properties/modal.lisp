@@ -562,3 +562,172 @@
       (holds (null (clim3-ext:layers port)))
       (unless close-p
         (clim3:disconnect window port)))))
+
+;;; A zone keeps its client when it is detached, also around a pane that must be told when it
+;;; comes back.
+
+(defclass counts-tellings (clim3:wrap) ((tellings :initform 0 :accessor tellings)))
+
+(defmethod (setf clim3-ext:client) :after (new-client (zone counts-tellings))
+  (declare (ignore new-client))
+  (incf (tellings zone)))
+
+(defun wraps-around (zone depth)
+  (loop repeat (1+ depth)
+        do (setf zone (make-instance 'counts-tellings :child zone)))
+  zone)
+
+(defproperty modal.zones-around-a-pane-keep-their-client
+    ((outer-depth (gen-integer-in 0 3)) (inner-depth (gen-integer-in 0 3))
+     (inner-first-p (gen-boolean)) (list-between-p (gen-boolean))
+     (other-port-p (gen-boolean)))
+    (:suite :clim3.properties.modal)
+  "The pane is in a detached part of another detached part, and these are attached in either
+order, perhaps to a window of another port. The documentation changes in between."
+  (let* ((clim3-ext:*command-table* (make-instance 'clim3:list-command-table
+                                      :command-names '(first-command)))
+         (clim3-ext:*input-context* (prompted-contexts nil))
+         (clim3:*application* (make-instance 'documented-application
+                                :command-table clim3-ext:*command-table*))
+         (ports (list (make-instance 'test-port) (make-instance 'test-port)))
+         (pane (clim3:pointer-documentation-pane :default "nothing"))
+         (inner (wraps-around pane inner-depth))
+         (holder (make-instance 'counts-tellings :child inner))
+         (outer (wraps-around holder outer-depth))
+         (slots (list (clim3:wrap outer) (clim3:wrap)))
+         (windows (mapcar #'clim3:window slots))
+         (port (elt ports (if other-port-p 1 0)))
+         (slot (elt slots (if other-port-p 1 0))))
+    (labels ((zones () (append (zones-in 'counts-tellings outer)
+                               (if (clim3:child holder) '() (zones-in 'counts-tellings inner))
+                               (list pane)))
+             (attach (parent child)
+               (let ((zones (remove pane (zones))))
+                 (dolist (zone zones)
+                   (setf (tellings zone) 0))
+                 (setf (clim3:child parent) child)
+                 (holds (every (lambda (zone) (<= (tellings zone) 1)) zones)))))
+      (loop for window in windows
+            for port in ports
+            do (let ((clim3:*port* port))
+                 (clim3:connect window port)))
+      (let ((clim3:*port* (first ports)))
+        (setf (clim3:child holder) nil)
+        (setf (clim3:child (first slots)) nil)
+        (holds (null (clim3-application::listed-panes (first ports))))
+        (dolist (zone (zones))
+          (holds (eq (clim3-ext:client zone) (first ports)))))
+      (setf clim3-ext:*input-context* (prompted-contexts 'integer))
+      (let ((clim3:*port* port))
+        (flet ((attach-inner () (attach holder inner))
+               (attach-outer () (attach slot outer)))
+          (cond (inner-first-p (attach-inner))
+                (t (attach-outer)))
+          (when list-between-p
+            (dolist (port ports)
+              (clim3-application::listed-panes port)))
+          (setf clim3-ext:*input-context* (prompted-contexts 'string))
+          (cond (inner-first-p (attach-outer))
+                (t (attach-inner))))
+        (dolist (zone (zones))
+          (holds (eq (clim3-ext:client zone) port)))
+        (holds (equal (shown-text pane)
+                      (clim3-application::documentation-text (clim3:pointer-documentation))))
+        (holds (equal (clim3-application::listed-panes port) (list pane)))
+        ;; Nobody has asked for the pane meanwhile, so nobody is told again.
+        (setf (clim3:child slot) nil)
+        (attach slot outer)
+        (holds (every (lambda (zone) (zerop (tellings zone))) (remove pane (zones)))))
+      (loop for window in windows
+            for port in ports
+            do (clim3:disconnect window port)))))
+
+(defproperty modal.a-layer-leaves-the-port-that-it-was-shown-on
+    ((pane-p (gen-boolean)) (open-p (gen-boolean)))
+    (:suite :clim3.properties.modal)
+  "Its window is closed, and perhaps opened again on another port."
+  (let ((ports (list (make-instance 'test-port) (make-instance 'test-port)))
+        (window (clim3:window (clim3:brick 50 50)))
+        (layer (make-instance 'clim3-gadgets:transient-layer)))
+    (destructuring-bind (port other-port) ports
+      (let ((clim3:*port* port))
+        (clim3:connect window port)
+        (clim3-gadgets:call-with-transient-layer
+         port window layer
+         (lambda ()
+           (clim3-gadgets:show-transient-zone
+            layer (if pane-p
+                      (clim3:pointer-documentation-pane :default "nothing")
+                      (clim3:brick 5 5)))
+           (clim3:disconnect window port)
+           (clim3-application::listed-panes port)
+           (when open-p
+             (clim3:connect window other-port)))))
+      (dolist (port ports)
+        (holds (null (clim3-ext:layers port))))
+      (when open-p
+        (clim3:disconnect window other-port)))))
+
+(defproperty modal.a-menu-in-a-closed-window-is-dismissed
+    ((pane-p (gen-boolean)))
+    (:suite :clim3.properties.modal)
+  "The pointer is lost while a button is down, and the menu contains a pane."
+  (with-connected-zone (zone port entry '(:empty) 60 60)
+    (let ((window (clim3:window (clim3:brick 50 50)))
+          (layer (make-instance 'clim3-gadgets::menu-layer))
+          (dismissed-p t))
+      (clim3:connect window port)
+      (clim3-gadgets:call-with-transient-layer
+       port window layer
+       (lambda ()
+         (clim3-gadgets:show-transient-zone
+          layer (if pane-p
+                    (clim3:pointer-documentation-pane :default "nothing")
+                    (clim3:brick 5 5)))
+         (clim3:disconnect window port)
+         (clim3-application::listed-panes port)
+         (clim3:handle-event layer (make-instance 'clim3:capture-lost-event))
+         (handle-posted-events port)
+         (setf dismissed-p nil)))
+      (holds dismissed-p)
+      (holds (null (clim3-ext:layers port))))))
+
+(defproperty modal.the-feedback-of-a-drag-can-close-the-window
+    ((pane-p (gen-boolean)) (close-p (gen-boolean)))
+    (:suite :clim3.properties.modal)
+  "Then there is nothing to drag any more."
+  (with-translators ('())
+    (let* ((source (make-instance 'gem-area :gem 5 :type 'integer
+                                            :children (clim3:brick 40 40)))
+           (root (clim3:window
+                  (clim3:vsnug
+                   (clim3:hbox* source
+                                (if pane-p
+                                    (clim3:pointer-documentation-pane :default "nothing")
+                                    (clim3:brick 5 5))
+                                (clim3:sponge)))))
+           (clim3-ext:*input-context* (requests '(integer)))
+           (*highlighted* '())
+           (calls 0))
+      (with-window (entry root 100 40)
+        (let ((port (clim3-framebuffer:port entry)))
+          (clim3-ext:add-translator
+           (make-instance 'clim3:drag-translator
+             :name 'closes :from-type 'integer :destination-type 'integer
+             :to-type 'integer :function #'+
+             :feedback (lambda (object)
+                         (declare (ignore object))
+                         (incf calls)
+                         (when close-p
+                           (clim3:disconnect root port)
+                           (clim3-application::listed-panes port))
+                         (clim3:brick 5 5))))
+          (clim3-framebuffer:handle-pointer-position entry 10 10)
+          (clim3-framebuffer:handle-button-press entry 1 0)
+          (clim3-framebuffer:handle-pointer-position entry 30 30)
+          (holds (= calls 1))
+          (holds (eq close-p (null (clim3-ext:layers port))))
+          (unless close-p
+            (clim3-framebuffer:handle-button-release entry 1 0))
+          (holds (null (clim3-ext:layers port)))
+          (holds (null (clim3:captured-zone port))))))))

@@ -32,7 +32,7 @@
 	nil
 	(clim3:input-context-prompt (first requests)))))
 
-(defun show-prompt (pane)
+(defun follow-requests (pane)
   (let ((text (or (if (null (listing-port pane))
 		      nil
 		      (prompt-text (clim3-presentation:requests-of
@@ -46,17 +46,17 @@
 
 (defmethod initialize-instance :after ((pane clim3:prompt-pane) &key)
   (check-type (default-text pane) string)
-  (show-prompt pane))
+  (follow-requests pane))
 
 (defmethod (setf clim3-ext:client) :after
     ((new-client clim3:port) (pane clim3:prompt-pane))
-  (show-prompt pane))
+  (follow-requests pane))
 
 (defmethod clim3-presentation:note-requests :after (application)
   (declare (ignore application))
   (loop for pane in (listed-panes clim3:*port*)
 	do (when (typep pane 'clim3:prompt-pane)
-	     (show-prompt pane))))
+	     (follow-requests pane))))
 
 ;;; Return a pane that shows the prompt of the innermost request of the
 ;;; current application, or DEFAULT if there is none.
@@ -70,6 +70,6 @@
 
 (defmethod clim3-ext:take-over ((old clim3:prompt-pane) new)
   (declare (ignore new))
-  (show-prompt old))
+  (follow-requests old))
 
 (clim3-ext:declare-changes-noted '(clim3:prompt-pane))

@@ -98,9 +98,8 @@
 ;;;
 ;;; A pane gets into the list when it is told that the port is its client.
 ;;; Nobody tells it when it, or some zone around it, is detached, so that is
-;;; found out when the list is used.  The pane then forgets its client, and
-;;; it is told again, and takes the documentation of that time, when it gets
-;;; back into a window.
+;;; found out when the list is used.  The pane is then told again, and takes
+;;; the documentation of that time, when it gets back into a window.
 
 (defun in-window-of-p (pane port)
   (eq (clim3-ext:parent (clim3-ext:root-zone pane)) port))
@@ -119,7 +118,7 @@
 		    (push pointer pointers))
 		   (t
 		    (setf (listing-port pane) nil)
-		    (clim3-zone::forget-client pane))))
+		    (clim3-zone::tell-again pane))))
     (setf (clim3-presentation:panes state) (nreverse pointers))
     (nreverse panes)))
 
@@ -134,8 +133,10 @@
 
 (defmethod (setf clim3-ext:client) :after
     ((new-client clim3:port) (pane listed-pane))
-  (unless (eq (listing-port pane) new-client)
-    (list-pane pane new-client)))
+  (cond ((not (in-window-of-p pane new-client))
+	 (clim3-zone::tell-again pane))
+	((not (eq (listing-port pane) new-client))
+	 (list-pane pane new-client))))
 
 (defmethod (setf clim3-ext:client) :after
     ((new-client clim3:port) (pane clim3:pointer-documentation-pane))

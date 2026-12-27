@@ -33,8 +33,10 @@
 ;;; The user has typed TEXT, which is a string.  These events are offered
 ;;; to the same zones as the ones of the keyboard.  A port only makes them
 ;;; while the zone that has the focus wants them.  See ACCEPTS-TEXT-P.
+;;; EVENT-REPEAT-P returns true if the text is from a key that is held down.
 (defclass clim3:text-input-event (clim3:event)
-  ((%text :initarg :text :reader clim3:event-text)))
+  ((%text :initarg :text :reader clim3:event-text)
+   (%repeat-p :initform nil :initarg :repeat-p :reader clim3:event-repeat-p)))
 
 ;;; The user is composing TEXT by means of an input method, and it can
 ;;; still change.  The text is empty when that is over.  A TEXT-INPUT-EVENT
@@ -144,6 +146,26 @@
 
 (defmethod clim3-ext:accepts-press-p (zone event)
   (declare (ignore zone event))
+  nil)
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Generic function PREVIEW-EVENT.
+;;;
+;;; This function is called with each layer that can get input before an
+;;; event is offered to any client: the press of a key, text, and the press
+;;; or the release of a button.  A method can remove what the layer shows.
+;;; It returns true if the event has been used up.
+;;;
+;;; For a release, the value does not matter.  Whoever has the pointer must
+;;; learn that the button is up, and so must the button handler.  While a
+;;; zone has the pointer, a press is given to it alone, without this function
+;;; being called.
+
+(defgeneric clim3-ext:preview-event (client event))
+
+(defmethod clim3-ext:preview-event (client event)
+  (declare (ignore client event))
   nil)
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;

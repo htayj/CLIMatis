@@ -433,8 +433,10 @@ found, and several of them are at the same place."
     ((operations (list (gen-output-operation 0) :max-length 12))
      (width (gen-integer-in 0 300)))
     (:suite :clim3.properties.paragraph)
+  "The reference for the height does not know stops."
   (with-transcript (transcript stream)
-    (let* ((wrapping (clim3:transcript :style (aref *text-styles* 0) :wrap t
+    (let* ((operations (remove :tab operations :key #'first))
+           (wrapping (clim3:transcript :style (aref *text-styles* 0) :wrap t
                                        :color (aref *zone-colors* 0)))
            (wrapping-stream (clim3:make-text-output-stream wrapping))
            (port (make-instance 'test-port))
@@ -448,7 +450,9 @@ found, and several of them are at the same place."
       (lay-out-visible root width *all-of-it*)
       (holds (= (clim3:height wrapping)
                 (loop for cells in (transcript-cells wrapping)
-                      sum (reference-height port cells width)))))))
+                      sum (if (eq (first (first cells)) :block)
+                              (third (first cells))
+                              (reference-height port cells width))))))))
 
 ;;; A paragraph can take the output of a stream as well, with a newline for each
 ;;; new line.
@@ -457,7 +461,8 @@ found, and several of them are at the same place."
     ((operations (list (gen-output-operation 0) :max-length 12)))
     (:suite :clim3.properties.paragraph)
   (with-transcript (transcript stream)
-    (let* ((paragraph (clim3:paragraph "" :style (aref *text-styles* 0)
+    (let* ((operations (remove :block operations :key #'first))
+           (paragraph (clim3:paragraph "" :style (aref *text-styles* 0)
                                           :color (aref *zone-colors* 0)))
            (paragraph-stream (clim3:make-text-output-stream paragraph)))
       (dolist (operation operations)
@@ -472,7 +477,7 @@ found, and several of them are at the same place."
               (push cell (first lines))))
         (setf lines (reverse (mapcar #'reverse lines)))
         ;; The transcript has no line after the last newline.
-        (when (zerop (sb-gray:stream-line-column stream))
+        (when (null (clim3-text::open-line transcript))
           (setf lines (butlast lines)))
         (holds (equal lines (transcript-cells transcript))))
       (clim3-ext:clear-sink paragraph)

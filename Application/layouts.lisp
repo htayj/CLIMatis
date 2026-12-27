@@ -301,7 +301,9 @@
   (cond ((eq layout-name (clim3:current-layout application))
 	 nil)
 	((showing-p application)
-	 (show-layout application layout-name (holder application)))
+	 (show-layout application layout-name (holder application))
+	 (unless (null *questions*)
+	   (place-lost-questions-later (port application))))
 	(t
 	 (setf (layout-name application) layout-name)))
   layout-name)

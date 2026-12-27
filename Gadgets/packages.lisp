@@ -15,6 +15,7 @@
    #:vscrollbar #:hscrollbar
    #:raise #:sink
    #:outline-color #:outline-thickness
+   #:focus-color #:focus-thickness
    #:outline #:framed #:shadowed #:labelled
    #:gadget #:enabled-p #:active-p
    #:value-gadget #:value #:value-changed #:value-dragged
@@ -42,7 +43,8 @@
    #:selected-p #:selection-mark
    #:text
    #:transient-layer #:call-with-transient-layer #:transient-window
-   #:show-transient-zone #:hide-transient-zone
+   #:show-transient-zone #:hide-transient-zone #:transient-zone
+   #:show-edge-zone #:hide-edge-zone #:note-window-closed
    #:leave-layer #:dismiss
    #:menu-bar #:command-menu #:command-table-items #:keystroke-text
    ))
