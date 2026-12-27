@@ -207,7 +207,12 @@ DOMAIN with its trial."
                ((a &key) (a &key) t)
                ((a &aux b) (a) t)
                ((a &aux b) (a b) nil)
-               ((a &optional b) (a &optional b &key c) nil))
+               ((a &optional b) (a &optional b &key c) nil)
+               ((a &key b) (a &key keywords) nil)
+               ((a &key b &allow-other-keys) (a &key keywords) t)
+               ((a &key ((t b))) (a &key b &allow-other-keys) nil)
+               ((a &key b &allow-other-keys) (a &key ((t b))) t)
+               ((a &key b) (a &key b allow-other-keys) t))
         do (5am:is (eq fits-p (and (accepts-the-same-p replacement original) t))
                    "~A for ~A" replacement original)))
 
