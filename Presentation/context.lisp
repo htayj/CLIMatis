@@ -24,6 +24,17 @@
 ;;; this variable to NIL around code that is not part of any of them.
 (defvar clim3-ext:*input-context* '())
 
+;;; An association list with the value that *INPUT-CONTEXT* has for each
+;;; application around the current one in the same thread.
+(defvar *other-requests* '())
+
+;;; Return the requests of APPLICATION, innermost first.
+(defun requests-of (application)
+  (if (and (boundp 'clim3:*application*)
+	   (eq application (symbol-value 'clim3:*application*)))
+      clim3-ext:*input-context*
+      (cdr (assoc application *other-requests*))))
+
 ;;; This function is called when *INPUT-CONTEXT* has been bound.
 (defgeneric note-input-context (context))
 
@@ -123,3 +134,9 @@
     (if (or (null context) (null (default context)))
 	nil
 	(supply-to context (first (default context)) nil nil))))
+
+(defmethod clim3-ext:argument-wanted-p :around ()
+  (let ((context (clim3-ext:current-request)))
+    (and (not (null context))
+	 (not (typep (clim3:input-context-type context)
+		     'clim3:command-type)))))

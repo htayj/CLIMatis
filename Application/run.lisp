@@ -13,7 +13,7 @@
    (%key-processor :initarg :key-processor :reader default-key-processor)
    ;; The port that the application is running on, or NIL if it is not
    ;; running.
-   (%port :initform nil :accessor port)
+   (%port :initform nil :accessor port :reader clim3:port)
    ;; The windows that the application has connected to the port, the most
    ;; recent one first.  The last one is the main window.
    (%windows :initform '() :accessor windows))
@@ -56,9 +56,7 @@
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
-;;; Keys.
-
-(defclass application-key-handler (clim3:key-handler) ())
+;;; Keys.  See the function CALL-AS-APPLICATION for the class.
 
 (defmethod clim3:handle-key-press
     ((key-handler application-key-handler) key-code modifiers)
@@ -133,8 +131,10 @@
    (list :call nil
 	 (lambda ()
 	   (when (member window (windows application) :test #'eq)
-	     (let ((clim3:*application* application))
-	       (clim3:window-close-requested application window))))))
+	     (call-as-application
+	      application
+	      (lambda ()
+		(clim3:window-close-requested application window)))))))
   (invoke-restart 'continue))
 
 ;;; Return true if there can be no more windows.
@@ -147,7 +147,9 @@
 ;;; no request that arrives while WINDOW-CLOSE-REQUESTED asks the user
 ;;; something would be handled if it were called by the handler.  When
 ;;; the connection to the window system is lost, EXIT-APPLICATION is
-;;; called once, but the application exits no matter what it does.
+;;; called once, but the application exits no matter what it does.  An error
+;;; can also be one of another application, which runs inside this one or
+;;; around it, and is not for APPLICATION then.
 (defun run-command-loop (application)
   (loop with close-requested-p = nil
 	with lost-p = nil
@@ -170,7 +172,8 @@
 			      (return-from iteration)))))
 		      (error
 			(lambda (condition)
-			  (clim3:handle-command-error application condition))))
+			  (when (eq clim3:*application* application)
+			    (clim3:handle-command-error application condition)))))
 		   (when close-requested-p
 		     (setf close-requested-p nil)
 		     (cond (lost-p
@@ -186,23 +189,22 @@
 	do (clim3:disconnect (pop (windows application)) (port application))))
 
 (defun run-on-port (application)
-  (let ((clim3:*application* application)
-	(clim3:*port* (port application))
-	(clim3:*key-handler* (make-instance 'application-key-handler))
-	(clim3:*button-handler* clim3:*null-button-handler*)
-	(clim3-ext:*input-context* nil)
-	(clim3-ext:*command-table* nil))
-    (catch application
-      (unwind-protect
-	   (progn
-	     (clim3:open-window
-	      application (clim3:make-application-window application))
-	     (run-command-loop application))
-	(close-windows application)))))
+  (call-as-application
+   application
+   (lambda ()
+     (catch application
+       (unwind-protect
+	    (progn
+	      (clim3:open-window
+	       application (clim3:make-application-window application))
+	      (run-command-loop application))
+	 (close-windows application))))))
 
 ;;; Run APPLICATION in a window on PORT, or on a new port if PORT is
 ;;; NIL, and return when the application exits.  If NEW-PROCESS is
 ;;; true, do this in a new thread, and return that thread right away.
+;;; Signal an error if the application is already running, or if some other
+;;; thread looks after PORT.
 (defun clim3:run-application (application &key port new-process)
   (check-type application clim3:standard-application)
   (cond (new-process
@@ -210,12 +212,19 @@
 	  (lambda ()
 	    (clim3:run-application application :port port))
 	  :name (format nil "Application ~a" (type-of application))))
-	((not (null (port application)))
-	 (error "The application ~s is already running." application))
 	(t
-	 (setf (port application) (or port (clim3:make-port :default)))
-	 (unwind-protect (run-on-port application)
-	   (when (null port)
-	     (clim3:destroy-port (port application)))
-	   (setf (port application) nil))
+	 (let ((entry (make-entry application))
+	       (own-port nil))
+	   (add-entry entry port)
+	   (unwind-protect
+		(progn
+		  (when (null port)
+		    (setf own-port (clim3:make-port :default))
+		    (setf (port application) own-port))
+		  (run-on-port application))
+	     (unwind-protect
+		  (unless (null own-port)
+		    (clim3:destroy-port own-port))
+	       (setf (port application) nil)
+	       (remove-entry entry))))
 	 nil)))

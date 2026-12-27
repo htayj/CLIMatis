@@ -43,8 +43,11 @@
 ;;;
 ;;; The port.
 
-(defclass clx-framebuffer-port (clim3-framebuffer:framebuffer-port)
+(defclass clx-framebuffer-port (clim3-framebuffer:framebuffer-port connection)
   ((%display :accessor display)
+   ;; What the reader waits for.  CLX closes the socket itself when some thread
+   ;; meets the end of it, and then its number can belong to something else.
+   (%descriptor :initform nil :accessor descriptor)
    (%screen :accessor screen)
    (%root :accessor root)
    (%white :accessor white)
@@ -57,9 +60,28 @@
    ;; The mask of the modifiers that Num Lock sets.
    (%num-lock :initform 0 :accessor num-lock)))
 
+(defun socket-descriptor (display)
+  (sb-sys:fd-stream-fd (xlib::display-input-stream display)))
+
+;;; With the lock, interrupts are disabled, and then SBCL does not want
+;;; anybody to wait without a timeout.
+(defun wait-for-reply (display timeout)
+  (if (null timeout)
+      (loop for result = (xlib::buffer-input-wait-default display 1)
+	    while (eq result :timeout)
+	    finally (return result))
+      (xlib::buffer-input-wait-default display timeout)))
+
+;;; The number of seconds after which a reply that has begun and does not end
+;;; counts as a lost connection.
+(defparameter *reply-seconds* 60.0)
+
 (defmethod clim3:make-port ((display-server (eql :clx-framebuffer)))
   (let ((port (make-instance 'clx-framebuffer-port)))
     (setf (display port) (xlib:open-default-display))
+    (setf (xlib::display-input-wait-function (display port)) #'wait-for-reply)
+    (setf (sb-impl::fd-stream-timeout (xlib::display-input-stream (display port)))
+	  *reply-seconds*)
     (setf (xlib:display-after-function (display port))
 	  #'xlib:display-finish-output)
     (setf (screen port) (car (xlib:display-roots (display port))))
@@ -67,6 +89,8 @@
     (setf (black port) (xlib:screen-black-pixel (screen port)))
     (setf (root port) (xlib:screen-root (screen port)))
     (find-modifier-names port)
+    (setf (descriptor port) (sb-posix:dup (socket-descriptor (display port))))
+    (start-reader port)
     port))
 
 (clim3-ext:register-display-server
@@ -78,6 +102,7 @@
 (defclass clx-zone-entry (clim3-framebuffer:zone-entry)
   ((%gcontext :accessor gcontext)
    (%window :accessor window)
+   (%generation :initform nil :accessor generation)
    (%image :initform nil :accessor image)))
 
 (defmethod clim3-framebuffer:make-zone-entry
@@ -86,61 +111,101 @@
 
 (defmethod clim3-framebuffer:realize-zone-entry
     ((port clx-framebuffer-port) (entry clx-zone-entry) width height)
-  (setf (window entry)
-	(xlib:create-window :parent (root port)
-			    :x 0 :y 0 :width width :height height
-			    :class :input-output
-			    :visual :copy
-			    :background (white port)
-			    :bit-gravity :north-west
-			    :event-mask
-			    '(:key-press :key-release
-			      :button-motion :button-press :button-release
-			      :enter-window :leave-window :focus-change
-			      :exposure
-			      :structure-notify
-			      :pointer-motion)))
-  (setf (xlib:wm-protocols (window entry)) '(:wm_delete_window))
-  (xlib:map-window (window entry))
-  (setf (gcontext entry)
-	(xlib:create-gcontext :drawable (window entry)
-			      :background (white port)
-			      :foreground (black port)))
+  (check-type width (unsigned-byte 16))
+  (check-type height (unsigned-byte 16))
+  (unless (with-connection (port)
+	    (setf (window entry)
+		  (xlib:create-window :parent (root port)
+				      :x 0 :y 0 :width width :height height
+				      :class :input-output
+				      :visual :copy
+				      :background (white port)
+				      :bit-gravity :north-west
+				      :event-mask
+				      '(:key-press :key-release
+					:button-motion :button-press :button-release
+					:enter-window :leave-window :focus-change
+					:exposure
+					:structure-notify
+					:pointer-motion)))
+	    (setf (generation entry)
+		  (add-window port (xlib:window-id (window entry))))
+	    (setf (xlib:wm-protocols (window entry)) '(:wm_delete_window))
+	    (xlib:map-window (window entry))
+	    (setf (gcontext entry)
+		  (xlib:create-gcontext :drawable (window entry)
+					:background (white port)
+					:foreground (black port)))
+	    t)
+    (error "The connection to the X server is lost."))
   (setf (clim3-framebuffer:width entry) width
 	(clim3-framebuffer:height entry) height))
 
 (defmethod clim3-framebuffer:destroy-zone-entry
     ((port clx-framebuffer-port) (entry clx-zone-entry))
-  (xlib:free-gcontext (gcontext entry))
-  (xlib:destroy-window (window entry)))
+  (with-connection (port)
+    (xlib:free-gcontext (gcontext entry))
+    (xlib:destroy-window (window entry))
+    (remove-window port (generation entry))))
+
+(defmethod clim3-framebuffer:lost-p ((entry clx-zone-entry))
+  (connection-lost-p (clim3-framebuffer:port entry)))
 
 ;;; Old window managers only know the characters of ISO 8859-1.
 (defun latin-1-codes (string)
-  (loop for character across string
-	for code = (char-code character)
-	collect (if (< code 256) code (char-code #\?))))
+  (map '(vector (unsigned-byte 8))
+       (lambda (character)
+	 (let ((code (char-code character)))
+	   (if (< code 256) code (char-code #\?))))
+       string))
 
 ;;; The elements of the property _NET_WM_ICON are the width, the height, and
 ;;; the pixels.
+(defun icon-cardinals (icon)
+  (concatenate '(vector (unsigned-byte 32))
+	       (list (array-dimension icon 1) (array-dimension icon 0))
+	       (sb-ext:array-storage-vector icon)))
+
+;;; CLX fails in the middle of a request that is longer than the X server
+;;; takes, so a long property is sent in pieces.
+(defun put-property (port window name data type format)
+  (let ((piece (floor (* 32 (- (xlib:display-max-request-length (display port)) 6))
+		      format)))
+    (loop for start from 0 by piece
+	  for end = (min (length data) (+ start piece))
+	  for mode = :replace then :append
+	  do (xlib:change-property window name data type format
+				   :mode mode :start start :end end)
+	  while (< end (length data)))))
+
 (defmethod clim3-framebuffer:update-entry-attributes
     ((port clx-framebuffer-port) (entry clx-zone-entry) title icon)
-  (let ((window (window entry))
-	(title (or title "CLIM3")))
-    (xlib:change-property window :wm_name (latin-1-codes title) :string 8)
-    (xlib:change-property window :_net_wm_name
-			  (sb-ext:string-to-octets title :external-format :utf-8)
-			  :utf8_string 8)
-    (if (null icon)
-	(xlib:delete-property window :_net_wm_icon)
-	(xlib:change-property window :_net_wm_icon
-			      (list* (array-dimension icon 1)
-				     (array-dimension icon 0)
-				     (coerce (sb-ext:array-storage-vector icon)
-					     'list))
-			      :cardinal 32))))
+  (let* ((window (window entry))
+	 (title (or title "CLIM3"))
+	 (latin-1 (latin-1-codes title))
+	 (utf-8 (sb-ext:string-to-octets title :external-format :utf-8))
+	 (cardinals (if (null icon) nil (icon-cardinals icon))))
+    (with-connection (port)
+      (put-property port window :wm_name latin-1 :string 8)
+      (put-property port window :_net_wm_name utf-8 :utf8_string 8)
+      (if (null cardinals)
+	  (xlib:delete-property window :_net_wm_icon)
+	  (put-property port window :_net_wm_icon cardinals :cardinal 32)))))
 
 (defmethod clim3-framebuffer:close-port ((port clx-framebuffer-port))
-  (xlib:close-display (display port)))
+  (close-and-join port))
+
+(defmethod shut-down ((port clx-framebuffer-port))
+  (let ((descriptor (descriptor port)))
+    (unless (null descriptor)
+      (sb-alien:alien-funcall
+       (sb-alien:extern-alien
+	"shutdown" (function sb-alien:int sb-alien:int sb-alien:int))
+       descriptor 2))))
+
+(defmethod close-connection ((port clx-framebuffer-port))
+  (sb-posix:close (shiftf (descriptor port) nil))
+  (xlib:close-display (display port) :abort t))
 
 ;;; The numbers of the glyphs in the cursor font.
 (defparameter *cursor-glyphs*
@@ -167,7 +232,9 @@
     ((port clx-framebuffer-port) window cursor)
   (let ((entry (clim3-framebuffer:find-zone-entry port window)))
     (unless (null entry)
-      (setf (xlib:window-cursor (window entry)) (find-cursor port cursor)))))
+      (let ((window (window entry)))
+	(with-connection (port)
+	  (setf (xlib:window-cursor window) (find-cursor port cursor)))))))
 
 (defmethod clim3-framebuffer:present
     ((port clx-framebuffer-port) (entry clx-zone-entry) pixel-array)
@@ -181,8 +248,9 @@
 			       :depth 24
 			       :width width :height height
 			       :format :z-pixmap)))
-    (xlib:put-image (window entry) (gcontext entry) (image entry)
-		    :x 0 :y 0 :width width :height height)))
+    (with-connection (port)
+      (xlib:put-image (window entry) (gcontext entry) (image entry)
+		      :x 0 :y 0 :width width :height height))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -213,6 +281,7 @@
     names))
 
 (defparameter +shift-mask+      #b00000001)
+(defparameter +lock-mask+       #b00000010)
 
 ;;; Any mask is accepted.  The bits above the lowest 8 are the ones of
 ;;; the buttons.
@@ -250,7 +319,8 @@
 		 (#xffff #\Rubout) (#xff50 :home) (#xff51 :left) (#xff52 :up)
 		 (#xff53 :right) (#xff54 :down) (#xff55 :page-up)
 		 (#xff56 :page-down) (#xff57 :end) (#xff63 :insert)
-		 (#xff67 :menu)
+		 (#xff67 :menu) (#xff13 :pause) (#xff14 nil)
+		 (#xff61 :print-screen)
 		 ;; The keypad.
 		 (#xff95 :home) (#xff96 :left) (#xff97 :up) (#xff98 :right)
 		 (#xff99 :down) (#xff9a :page-up) (#xff9b :page-down)
@@ -274,8 +344,22 @@
 	  (member keycode modifiers))
 	(multiple-value-list (xlib:modifier-mapping (display port)))))
 
+;;; Caps Lock exchanges the two characters of the key of a letter, but not
+;;; those of a shortcut.
+(defun caps-lock-applies-p (port keysym modifiers)
+  (let ((char (decode-keysym keysym)))
+    (and (logtest +lock-mask+ modifiers)
+	 (characterp char)
+	 (both-case-p char)
+	 (subsetp (decode-modifier-mask port modifiers) '(:shift)))))
+
 (defun keypad-navigation-keysym-p (keysym)
   (<= #xff95 keysym #xff9f))
+
+;;; Pause and Print Screen have Break and Sys Req as second keysyms, which
+;;; Control and Alt select, and not Shift.
+(defun first-keysym-only-p (keysym)
+  (member keysym '(#xff13 #xff61)))
 
 ;;; KEYSYMS is a vector of the first two keysyms of a key.  As in the usual
 ;;; keymaps, only Num Lock selects the second one of a key of the keypad that
@@ -291,8 +375,12 @@
       (cond ((keypad-navigation-keysym-p first)
 	     (keystroke (if (logtest (num-lock port) modifiers) second first)
 			modifiers))
-	    ((or (= first second) (= second #xfe20))
+	    ((or (= first second) (= second #xfe20)
+		 (first-keysym-only-p first))
 	     (keystroke first modifiers))
+	    ((caps-lock-applies-p port first modifiers)
+	     (keystroke (if (logtest +shift-mask+ modifiers) first second)
+			(logandc2 modifiers +shift-mask+)))
 	    ((logtest +shift-mask+ modifiers)
 	     (keystroke second (logandc2 modifiers +shift-mask+)))
 	    (t
@@ -300,12 +388,15 @@
 
 (defmethod clim3-ext:standard-key-decoder
     ((port clx-framebuffer-port) keycode modifiers)
-  (if (keycode-is-modifier-p port keycode)
-      nil
-      (decode-keysyms port
-		      (vector (xlib:keycode->keysym (display port) keycode 0)
-			      (xlib:keycode->keysym (display port) keycode 1))
-		      modifiers)))
+  (check-type keycode (unsigned-byte 8))
+  (let ((keysyms (with-connection (port)
+		   (if (keycode-is-modifier-p port keycode)
+		       nil
+		       (vector (xlib:keycode->keysym (display port) keycode 0)
+			       (xlib:keycode->keysym (display port) keycode 1))))))
+    (if (null keysyms)
+	nil
+	(decode-keysyms port keysyms modifiers))))
 
 (defmethod clim3-ext:standard-button-decoder
     ((port clx-framebuffer-port) button-code modifiers)
@@ -319,18 +410,6 @@
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
 ;;; Events.
-
-;;; The number of seconds to wait for the X server before looking for
-;;; events that other threads have posted.  Waiting for both at once is
-;;; not possible with CLX.
-(defparameter *poll-seconds* 0.02)
-
-;;; The largest number of events to take from the X server before any of
-;;; them is handled.
-(defparameter *maximum-x-events* 1000)
-
-(defun find-entry (port window)
-  (find window (clim3-framebuffer:zone-entries port) :test #'eq :key #'window))
 
 ;;; The X server reports each step of the wheel as a press and a release
 ;;; of one of the buttons 4 to 7.
@@ -347,65 +426,109 @@
 	    (count-click (click-counter port)
 			 window button-code time hpos vpos))))
 
-;;; Take an event from the X server, waiting for at most TIMEOUT seconds,
-;;; and put it into the mailbox of PORT unless it is of no interest.
-;;; Return false if there is none.
-(defun transfer-x-event (port timeout)
-  (flet ((post (window event)
-	   (let ((entry (find-entry port window)))
-	     (unless (or (null entry) (null event))
-	       (clim3-ext:post-event
-		port (list* (first event) entry (rest event)))))
+;;; Take an event from the X server and queue it.  Return false if there is
+;;; none.  What happens to it later does not ask the X server.
+(defun read-event (port)
+  (flet ((post (kind window &rest arguments)
+	   (apply #'queue-event port kind (xlib:window-id window) arguments)
 	   t))
-    (xlib:event-case ((display port) :timeout timeout)
+    (xlib:event-case ((display port) :timeout 0 :force-output-p nil)
       (:key-press (window code state)
-	(post window (list :key-press code state)))
+	(post :key-press window code state))
       (:key-release (window code state)
-	(post window (list :key-release code state)))
+	(post :key-release window code state))
       (:button-press (window code state time x y)
-	(post window (button-press port window code state time x y)))
+	(post :button-press window code state time x y))
       (:button-release (window code state x y)
-	(post window
-	      (if (wheel-button-p code)
-		  nil
-		  (list :button-release code state x y 1))))
+	(post :button-release window code state x y))
       ((:motion-notify :enter-notify) (window state x y)
-	(post window (list :motion x y :modifiers state)))
+	(post :motion window x y :modifiers state))
       (:leave-notify (window)
-	(post window '(:leave)))
+	(post :leave window))
       (:focus-in (window)
-	(post window '(:focus-in)))
+	(post :focus-in window))
       (:focus-out (window)
-	(post window '(:focus-out)))
+	(post :focus-out window))
       (:configure-notify (window width height)
-	(post window (list :resize width height)))
+	(post :resize window width height))
       (:client-message (window type data)
-	(post window
-	      (if (and (eq type :wm_protocols)
-		       (eq (xlib:atom-name (display port) (aref data 0))
-			   :wm_delete_window))
-		  '(:close)
-		  nil)))
+	(when (and (eq type :wm_protocols)
+		   (eq (xlib:atom-name (display port) (aref data 0))
+		       :wm_delete_window))
+	  (post :close window))
+	t)
       (:mapping-notify (request start count)
-	(xlib:mapping-notify (display port) request start count)
-	(find-modifier-names port)
+	(clim3-ext:post-event port (list :mapping nil request start count))
 	t)
       (:exposure (window count)
-	(post window (if (zerop count) '(:expose) nil)))
+	(when (zerop count)
+	  (post :expose window))
+	t)
       (t () t))))
 
-;;; First take the events that the X server has already sent.
-(defmethod clim3-framebuffer:wait-for-event
-    ((port clx-framebuffer-port) timeout)
-  (loop repeat *maximum-x-events*
-	while (transfer-x-event port 0))
-  (loop with mailbox = (clim3-ext:event-queue port)
-	with deadline = (+ (get-internal-real-time)
-			   (* timeout internal-time-units-per-second))
-	until (clim3-port:mailbox-wait mailbox 0)
-	do (let ((remaining (/ (- deadline (get-internal-real-time))
-			       internal-time-units-per-second)))
-	     (when (<= remaining 0)
-	       (return nil))
-	     (transfer-x-event port (min remaining *poll-seconds*)))
-	finally (return t)))
+;;; Return true if there will never be anything to read.  CLX does not tell
+;;; the end of the file from having nothing to read when it does not wait.
+(defun end-of-file-p (descriptor)
+  (sb-alien:with-alien ((byte (array sb-alien:char 1)))
+    (let ((count (sb-alien:alien-funcall
+		  (sb-alien:extern-alien
+		   "recv" (function sb-alien:long sb-alien:int (* sb-alien:char)
+				    sb-alien:unsigned-long sb-alien:int))
+		  descriptor (sb-alien:cast byte (* sb-alien:char)) 1
+		  (logior sb-bsd-sockets-internal::msg-peek
+			  sb-bsd-sockets-internal::msg-dontwait)))
+	  (errno (sb-alien:get-errno)))
+      (or (zerop count)
+	  (and (minusp count)
+	       (not (member errno (list sb-posix:eagain sb-posix:eintr))))))))
+
+(defmethod read-events ((port clx-framebuffer-port))
+  (loop while (read-event port))
+  (not (or (xlib::display-dead (display port))
+	   (end-of-file-p (descriptor port)))))
+
+(defmethod wait-for-input ((port clx-framebuffer-port))
+  (sb-sys:wait-until-fd-usable (descriptor port) :input nil nil))
+
+;;; The keymap of CLX and the names of the modifiers.
+(defgeneric change-keymap (port request start count))
+
+(defmethod change-keymap ((port clx-framebuffer-port) request start count)
+  (with-connection (port)
+    (xlib:mapping-notify (display port) request start count)
+    (find-modifier-names port)))
+
+(defmethod clim3-framebuffer:event-entry ((port clx-framebuffer-port) event)
+  (if (integerp (second event))
+      (find (second event) (clim3-framebuffer:zone-entries port)
+	    :key #'generation)
+      (call-next-method)))
+
+(defun decode-window-event (port entry event)
+  (destructuring-bind (kind generation . arguments) event
+    (case kind
+      (:button-press
+       (let ((decoded (apply #'button-press port generation arguments)))
+	 (list* (first decoded) entry (rest decoded))))
+      (:button-release
+       (if (wheel-button-p (first arguments))
+	   nil
+	   (list* kind entry (append arguments '(1)))))
+      (t
+       (list* kind entry arguments)))))
+
+(defmethod clim3-framebuffer:decode-event ((port clx-framebuffer-port) event)
+  (cond ((integerp (second event))
+	 (let ((entry (clim3-framebuffer:event-entry port event)))
+	   (if (null entry)
+	       nil
+	       (decode-window-event port entry event))))
+	((eq (first event) :mapping)
+	 (apply #'change-keymap port (rest (rest event)))
+	 nil)
+	((eq (first event) :x-error)
+	 (with-simple-restart (continue "Go on.")
+	   (error (third event)))
+	 nil)
+	(t
+	 event)))

@@ -31,8 +31,8 @@
 ;;; that tell which children are visible.  If a child has a method of its
 ;;; own, then what the layout does with the child can be different each time.
 ;;; A sprawl that has been computed is remembered until the zone is marked,
-;;; so the functions that compute it are not here.  Neither is BASELINE,
-;;; because a zone that aligns its children is always asked.
+;;; so the functions that compute it are not here.  Neither is BASELINE, but
+;;; the zones that align their children know when it can be different.
 (defvar *child-functions*
   (list #'(setf clim3-ext:hpos) #'(setf clim3-ext:vpos)
 	#'(setf clim3-ext:width) #'(setf clim3-ext:height)

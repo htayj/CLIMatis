@@ -123,6 +123,13 @@
       (mark zone +new-zone+)
       (clim3-ext:note-changed zone)))
 
+;;; Like MARK-CHANGED, for a change that has no influence on where the zones
+;;; in ZONE are.
+(defun mark-look-changed (zone)
+  (if (look-known-p zone)
+      (mark zone +look-changed+)
+      (clim3-ext:note-changed zone)))
+
 (defmethod clim3-ext:note-changed ((zone clim3-ext:update-mixin))
   (incf (revision zone))
   (mark zone +new-zone+)

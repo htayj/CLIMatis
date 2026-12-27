@@ -46,11 +46,14 @@
      (%last-transfer :initform nil :accessor last-transfer))
   :title "Presentations"
   :group :input
+  :page-width 900
   :documentation "Choose a command and click on what it asks for, or drag a person."
   :commands (describe-anything set-salary transfer undo-transfer)
   :keystrokes (((#\d) describe-anything)
 	       ((#\s) set-salary)
-	       ((#\t) transfer)))
+	       ((#\t) transfer)
+	       ((#\u) undo-transfer)
+	       ((#\z :control) undo-transfer)))
 
 (defun department-of (person demo)
   (find-if (lambda (department) (member person (members department)))
@@ -223,14 +226,18 @@
     (toolbar (command-button "Describe" 'describe-anything)
 	     (command-button "Set salary" 'set-salary)
 	     (command-button "Transfer" 'transfer)
-	     (label "Escape gives up."))
+	     (command-button "Undo" 'undo-transfer)
+	     (clim3:hbrick 380 (clim3:prompt-pane)))
     (clim3:vbrick 12)
     (clim3:sponge
      (clim3:hbox*
-      (clim3:hbrick 320 (clim3:top (staff-wrap demo)))
+      (clim3:hbrick 320 (clim3:top-left (staff-wrap demo)))
       (clim3:hbrick 30)
-      (clim3:top (number-column "Salaries" 'salary '(3000 4000 5000) demo))
-      (clim3:top (number-column "Hours" 'hours '(3000 4000 5000) demo))
+      (clim3:hsnug
+       (clim3:top (number-column "Salaries" 'salary '(3000 4000 5000) demo)))
+      (clim3:hbrick 30)
+      (clim3:hsnug
+       (clim3:top (number-column "Hours" 'hours '(80 120 160) demo)))
       (clim3:sponge)))
     (clim3:vbrick 8)
     ;; This line says what the buttons do, or what is asked for.

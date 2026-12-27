@@ -209,3 +209,12 @@
 		  ,(check-red 0)
 		  (:release 1)
 		  ,(check-red 0)))))
+
+(test colors.limits
+  (check-limit 'clim3-demo-colors:colors '(clim3-demo-colors::step-level :red 1)
+	       '(clim3-demo-colors::step-level :red -1) 1))
+
+(test colors.headings-are-not-cut
+  (run-script 'clim3-demo-colors:colors
+	      `(,(check-not-cut "Opaque" "Translucent" "Masked" "Mixer"
+				"Opacity (o, O)"))))

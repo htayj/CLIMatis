@@ -69,14 +69,11 @@
       (write-char #\? stream)
       (clim3:unparse type argument stream view)))
 
-;;; A named argument comes after its name.
-(defmethod clim3:unparse ((type clim3:command-type) object stream view)
-  (let* ((command-name (action-command-name object))
-	 (parameters (clim3-ext:command-parameters command-name))
-	 (named (parameters-of-kind :key parameters))
-	 (arguments (if (consp object) (rest object) '())))
-    (clim3:unparse (clim3:ptype 'clim3:command-name)
-		   command-name stream view)
+;;; Write a space and the text of each of the ARGUMENTS of COMMAND-NAME.  A
+;;; named argument comes after its name.
+(defun unparse-arguments (command-name arguments stream view)
+  (let* ((parameters (clim3-ext:command-parameters command-name))
+	 (named (parameters-of-kind :key parameters)))
     (loop for parameter in parameters
 	  until (or (null arguments) (member parameter named))
 	  do (unparse-argument (clim3-ext:parameter-type parameter)
@@ -92,6 +89,50 @@
 				       (clim3:ptype t)
 				       (clim3-ext:parameter-type parameter))
 				   argument stream view)))))
+
+(defun action-arguments (action)
+  (if (consp action) (rest action) '()))
+
+(defmethod clim3:unparse ((type clim3:command-type) object stream view)
+  (let ((command-name (action-command-name object)))
+    (clim3:unparse (clim3:ptype 'clim3:command-name)
+		   command-name stream view)
+    (unparse-arguments command-name (action-arguments object) stream view)))
+
+;;; Return the ARGUMENTS of COMMAND-NAME without the ones at the end that are
+;;; not given, and without the names of named ones that are not given.
+(defun given-arguments (command-name arguments)
+  (let* ((parameters (clim3-ext:command-parameters command-name))
+	 (named (parameters-of-kind :key parameters))
+	 (count (if (null named)
+		    (length arguments)
+		    (min (length arguments)
+			 (- (length parameters) (length named)))))
+	 (unnamed (subseq arguments 0 count))
+	 (rest (loop for (keyword argument) on (nthcdr count arguments)
+		       by #'cddr
+		     unless (eq argument 'clim3:?)
+		       append (list keyword argument)))
+	 (last (position 'clim3:? unnamed :test-not #'eq :from-end t)))
+    (cond ((not (null rest))
+	   (append unnamed rest))
+	  ((null last)
+	   '())
+	  (t
+	   (subseq unnamed 0 (1+ last))))))
+
+;;; What the user is told about an action is not what the user would type.
+(defmethod clim3-presentation:document-supply
+    ((label clim3:command-type) object stream)
+  (let ((command-name (action-command-name object)))
+    (clim3-presentation:write-abbreviated
+     (lambda (text)
+       (write-string (clim3:command-label command-name) text)
+       (unparse-arguments command-name
+			  (given-arguments command-name
+					   (action-arguments object))
+			  text (clim3-presentation:default-view)))
+     stream)))
 
 ;;; While this is true, required arguments can be missing at the end of the
 ;;; text.  The action has ? in their place.

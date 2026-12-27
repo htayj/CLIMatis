@@ -9,7 +9,8 @@
 (defclass text-output-stream (sb-gray:fundamental-character-output-stream)
   ((%sink :initarg :sink :accessor sink)
    (%style :initarg :style :accessor style)
-   (%color :initarg :color :accessor color)))
+   (%color :initarg :color :accessor color)
+   (%line-format :initform nil :accessor line-format)))
 
 ;;; Return a stream that sends its output to SINK, which is typically a
 ;;; transcript.
@@ -29,14 +30,24 @@
 
 (defparameter *tab-width* 8)
 
+;;; Several streams can write to the same sink, so this is called each time
+;;; that something is written.
+(defun prepared-sink (stream)
+  (let ((sink (sink stream))
+	(format (line-format stream)))
+    (unless (eq (clim3-ext:sink-line-format sink) format)
+      (setf (clim3-ext:sink-line-format sink) format))
+    sink))
+
 (defun write-spaces (stream count)
-  (clim3-ext:append-text (sink stream)
+  (clim3-ext:append-text (prepared-sink stream)
 			 (make-string count :initial-element #\Space)
 			 0 count (style stream) (color stream)))
 
 (defun write-part (stream string start end)
-  (clim3-ext:append-text (sink stream) string start end
-			 (style stream) (color stream)))
+  (when (< start end)
+    (clim3-ext:append-text (prepared-sink stream) string start end
+			   (style stream) (color stream))))
 
 (defun control-character-p (char)
   (member char '(#\Newline #\Tab #\Return)))
@@ -46,7 +57,7 @@
 (defun write-control-character (stream char)
   (ecase char
     (#\Newline
-     (clim3-ext:end-line (sink stream)))
+     (clim3-ext:end-line (prepared-sink stream)))
     (#\Tab
      (write-spaces stream
 		   (- *tab-width*
@@ -76,16 +87,16 @@
   (clim3-ext:sink-column (sink stream)))
 
 (defmethod sb-gray:stream-start-line-p ((stream text-output-stream))
-  (zerop (sb-gray:stream-line-column stream)))
+  (clim3-ext:sink-start-line-p (sink stream)))
 
 (defmethod sb-gray:stream-terpri ((stream text-output-stream))
-  (clim3-ext:end-line (sink stream))
+  (clim3-ext:end-line (prepared-sink stream))
   nil)
 
 (defmethod sb-gray:stream-fresh-line ((stream text-output-stream))
   (if (sb-gray:stream-start-line-p stream)
       nil
-      (progn (clim3-ext:end-line (sink stream))
+      (progn (clim3-ext:end-line (prepared-sink stream))
 	     t)))
 
 (defmethod sb-gray:stream-advance-to-column
@@ -94,6 +105,14 @@
     (when (plusp count)
       (write-spaces stream count)))
   t)
+
+;;; What is written next on this line starts at least POSITION units to the
+;;; right of the left margin.  This also works before the text can be
+;;; measured, and in a proportional font.
+(defun clim3:tab-to (stream position)
+  (check-type position distance)
+  (clim3-ext:append-tab (prepared-sink stream) position)
+  nil)
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -121,25 +140,110 @@
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
-;;; Macro WITH-OUTPUT-AS-ZONE.
+;;; Macros WITH-MARGINS and WITH-FILLED-OUTPUT.
+
+(defun call-with-line-format (stream new-format thunk)
+  (let ((format (line-format stream)))
+    (setf (line-format stream) new-format)
+    (unwind-protect (funcall thunk)
+      (setf (line-format stream) format))))
+
+(defun clim3-ext:call-with-margins (stream left right thunk)
+  (check-type left distance)
+  (check-type right distance)
+  (let* ((format (line-format stream))
+	 (width (wrap-width format)))
+    (call-with-line-format
+     stream
+     (clim3-ext:make-line-format
+      :left (+ (left-margin format) left)
+      :right (+ (right-margin format) right)
+      :wrap (wrapping-format-p format)
+      :width (if (null width) nil (max 0 (- width left right))))
+     thunk)))
+
+;;; Execute BODY.  The lines that its output starts have margins of LEFT and
+;;; RIGHT units in addition to those that there are already.  A width that
+;;; the output fills includes the margins that are added to it.
+(defmacro clim3:with-margins
+    ((stream &key (left 0) (right 0)) &body body)
+  `(clim3-ext:call-with-margins
+    ,stream ,left ,right (lambda () ,@body)))
+
+(defun clim3-ext:call-with-filled-output (stream width thunk)
+  (let ((format (line-format stream)))
+    (call-with-line-format
+     stream
+     (clim3-ext:make-line-format :left (left-margin format)
+				 :right (right-margin format)
+				 :wrap t :width width)
+     thunk)))
+
+;;; Execute BODY.  The lines that its output starts are broken between words,
+;;; also if the sink does not do that.  They are not wider than WIDTH.  If
+;;; that is NIL, then they fill the space between the margins of a sink that
+;;; wraps, and of one that is *FILL-WIDTH* units wide otherwise.
+(defmacro clim3:with-filled-output ((stream &key width) &body body)
+  `(clim3-ext:call-with-filled-output ,stream ,width (lambda () ,@body)))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Macros WITH-OUTPUT-TO-ZONE and WITH-OUTPUT-AS-ZONE.
+
+;;; Call THUNK, and send what it writes to STREAM to NEW-SINK, at first
+;;; without margins.
+(defun call-with-sink (stream new-sink thunk)
+  (let ((sink (sink stream))
+	(format (line-format stream)))
+    (setf (sink stream) new-sink
+	  (line-format stream) nil)
+    (unwind-protect (funcall thunk)
+      (setf (sink stream) sink
+	    (line-format stream) format))))
+
+;;; Call THUNK, and return the zone that a new collector makes of what it
+;;; writes to STREAM.
+(defun collect-output (stream thunk &rest initargs)
+  (let ((collector (apply #'make-instance 'collector
+			  :style (style stream) :color (color stream)
+			  initargs)))
+    (call-with-sink stream collector thunk)
+    (collected-zone collector)))
+
+;;; Call THUNK, and return a new zone that shows what it writes to STREAM.
+;;; It is a line, or a paragraph if WRAP is true, unless the output
+;;; contains a newline or a block.  Then it is a transcript.
+(defun clim3-ext:call-with-output-to-zone (stream thunk &key wrap)
+  (collect-output stream thunk :wrap-p wrap))
+
+;;; Execute BODY, and return a new zone that shows what it writes to
+;;; STREAM.
+(defmacro clim3:with-output-to-zone ((stream &key wrap) &body body)
+  `(clim3-ext:call-with-output-to-zone
+    ,stream (lambda () ,@body) :wrap ,wrap))
+
+(defun insert-zone-at-cursor (stream zone &key block)
+  (if block
+      (clim3-ext:append-block (prepared-sink stream) zone)
+      (clim3-ext:append-zone (prepared-sink stream) zone))
+  zone)
 
 ;;; Call THUNK, and collect what it writes to STREAM in a new
 ;;; transcript instead of in the sink of the stream.  Then call
 ;;; MAKE-ZONE with the transcript, and insert the zone that it returns
-;;; at the cursor.  Nothing is inserted if control is transferred out
-;;; of this function.
-(defun clim3-ext:call-with-output-as-zone (stream thunk make-zone)
-  (let ((sink (sink stream))
-	(transcript (clim3:transcript :style (style stream)
+;;; at the cursor, or as a line of its own if BLOCK is true.  Nothing is
+;;; inserted if control is transferred out of this function.
+(defun clim3-ext:call-with-output-as-zone
+    (stream thunk make-zone &key block)
+  (let ((transcript (clim3:transcript :style (style stream)
 				      :color (color stream))))
-    (setf (sink stream) transcript)
-    (unwind-protect (funcall thunk)
-      (setf (sink stream) sink))
-    (let ((zone (funcall make-zone transcript)))
-      (clim3-ext:append-zone sink zone)
-      zone)))
+    (call-with-sink stream transcript thunk)
+    (insert-zone-at-cursor stream (funcall make-zone transcript)
+			   :block block)))
 
+;;; Nobody else can use ZONE yet, or it would show the contents elsewhere.
 (defun add-contents (zone contents)
+  (clim3-ext:check-unconnected (list zone))
   (setf (clim3:children zone)
 	(if (typep zone 'clim3-ext:at-most-one-child-mixin)
 	    contents
@@ -147,19 +251,17 @@
   zone)
 
 ;;; Insert ZONE at the cursor of STREAM, on the baseline of the text.
-;;; If there is a BODY, then the output of the body becomes the only
-;;; child of ZONE, or the last one if ZONE can have several.  Return
-;;; ZONE.
-(defmacro clim3:with-output-as-zone ((stream zone) &body body)
+;;; If BLOCK is true, then ZONE becomes a line of its own instead, which is
+;;; as wide as the transcript.  If there is a BODY, then the output of the
+;;; body becomes the only child of ZONE, or the last one if ZONE can have
+;;; several.  Return ZONE.
+(defmacro clim3:with-output-as-zone ((stream zone &key block) &body body)
   (if (null body)
-      `(insert-zone-at-cursor ,stream ,zone)
+      `(insert-zone-at-cursor ,stream ,zone :block ,block)
       (let ((zone-variable (gensym)))
 	`(let ((,zone-variable ,zone))
 	   (clim3-ext:call-with-output-as-zone
 	    ,stream
 	    (lambda () ,@body)
-	    (lambda (contents) (add-contents ,zone-variable contents)))))))
-
-(defun insert-zone-at-cursor (stream zone)
-  (clim3-ext:append-zone (sink stream) zone)
-  zone)
+	    (lambda (contents) (add-contents ,zone-variable contents))
+	    :block ,block)))))

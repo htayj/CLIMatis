@@ -171,6 +171,16 @@ which has no element if ARITY is :NONE and any number if it is :ANY."
 (define-update-kind :presentation :one (v children)
   (make-instance 'clim3:standard-presentation
                  :gem v :type (clim3:ptype 'integer) :content (first children)))
+(define-update-kind :presented-line :none (v)
+  (let ((stream (clim3:make-text-output-stream (clim3:transcript))))
+    (clim3:with-output-to-zone (stream)
+      (clim3:with-output-as-presentation (stream v)
+        (write-string (update-word v) stream)))))
+(define-update-kind :presented-block :none (v)
+  (let ((stream (clim3:make-text-output-stream (clim3:transcript))))
+    (clim3:with-output-to-zone (stream)
+      (clim3:with-output-as-presentation (stream v)
+        (format stream "~A~%~D" (update-word v) v)))))
 (define-update-kind :framed :one (v children)
   (clim3-gadgets:framed (update-pair children)
                         :padding v :thickness (mod v 3)
@@ -212,7 +222,8 @@ which has no element if ARITY is :NONE and any number if it is :ANY."
   (clim3:bboard children))
 (define-update-kind :flow :any (v children)
   (clim3:flow children :hspacing v :vspacing (- 5 v)
-                       :align (aref #(:top :center :bottom) (mod v 3))))
+                       :align (aref #(:top :center :bottom) (mod v 3))
+                       :uniform (> v 3)))
 (define-update-kind :grid :any (v children)
   (let ((columns (max 1 (min (length children) (1+ (mod v 3))))))
     (clim3:grid
@@ -245,6 +256,19 @@ which has no element if ARITY is :NONE and any number if it is :ANY."
     (dolist (child children)
       (clim3-demo::append-row scroller child))
     (clim3:hbrick 60 (clim3-demo::follow-zone scroller "row"))))
+(define-update-kind :graph :any (v children)
+  (let ((count (length children)))
+    (clim3:graph (if children '(0) '())
+                 :children (lambda (index)
+                             (loop for child from (1+ (* index (1+ (mod v 3))))
+                                   repeat (1+ (mod v 3))
+                                   when (< child count)
+                                     collect child))
+                 :node (lambda (index) (elt children index))
+                 :merge-duplicates t
+                 :orientation (if (< v 3) :horizontal :vertical)
+                 :generation-spacing (+ 8 v) :sibling-spacing v
+                 :ink (update-color v))))
 (define-update-kind :paragraph :any (v children)
   (clim3:paragraph
    (append (list (update-word v))
@@ -253,16 +277,20 @@ which has no element if ARITY is :NONE and any number if it is :ANY."
                  collect " and "))
    :style (update-style v) :color (update-color v)
    :align (aref #(:left :center :right) (mod v 3))))
+(define-update-kind :selectable-output :any (v children)
+  (clim3:selectable-output
+   (clim3:paragraph (cons (update-word v) children) :style (update-style v))))
 (define-update-kind :transcript :any (v children)
   (let* ((transcript (clim3:transcript :wrap (evenp v)))
          (stream (clim3:make-text-output-stream transcript)))
-    (loop repeat v
-          for index from v
-          do (write-string (update-word (mod index 6)) stream)
-             (when (oddp index)
-               (terpri stream)))
-    (dolist (child children)
-      (clim3-ext:append-zone transcript child))
+    (clim3:with-margins (stream :left (* 3 (floor v 2)) :right (mod v 3))
+      (loop repeat v
+            for index from v
+            do (write-string (update-word (mod index 6)) stream)
+               (when (oddp index)
+                 (terpri stream)))
+      (dolist (child children)
+        (clim3:with-output-as-zone (stream child :block (> v 3)))))
     transcript))
 
 (defun update-tree (tree children)
@@ -276,6 +304,14 @@ which has no element if ARITY is :NONE and any number if it is :ANY."
 (define-update-kind :button :one (v children)
   (clim3-gadgets:button (if children (first children) (update-text v))
                         (teller :button v) :enabled-p (< v 4)))
+(define-update-kind :command-button :one (v children)
+  (make-instance 'clim3-demo:command-button
+                 :label (if children (first children) (update-text v))
+                 :action (teller :command-button v) :enabled-p (< v 4)))
+(define-update-kind :calculator-key :one (v children)
+  (make-instance 'clim3-demo-calculator::key
+                 :label (if children (first children) (update-text v))
+                 :action (teller :calculator-key v) :enabled-p (< v 4)))
 (define-update-kind :butcon :one (v children)
   (clim3-gadgets:butcon (if children (first children) (update-text v))
                         (teller :butcon v) :enabled-p (< v 4)))
@@ -308,7 +344,7 @@ which has no element if ARITY is :NONE and any number if it is :ANY."
                              :enabled-p (/= v 4)
                              :on-change (teller :option-pane v)))
 (define-update-kind :slider :none (v)
-  (clim3-gadgets:slider :min 0 :max (+ 5 v) :value v
+  (clim3-gadgets:slider :min 0 :max (+ 5 v) :value v :show-value t
                         :orientation (if (< v 4) :horizontal :vertical)
                         :on-change (teller :slider v)))
 ;;; An action is only dimmed when something is asked for.
@@ -325,6 +361,25 @@ which has no element if ARITY is :NONE and any number if it is :ANY."
    :orientation (if (< v 4) :horizontal :vertical)))
 (define-update-kind :pointer-documentation-pane :none (v)
   (clim3:pointer-documentation-pane :default (update-word (mod v 4))))
+;;; What such a pane shows is also a matter of its application, which stays the same.
+(defvar *update-application*
+  (make-instance 'clim3:paned-application
+                 :title "Title"
+                 :command-table (clim3:make-command-table
+                                 :commands '(probe-none)
+                                 :menu '(("Menu" ("None" probe-none))))))
+(define-update-kind :status-pane :none (v)
+  (let ((clim3:*application* *update-application*))
+    (clim3:status-pane :default (update-word v))))
+(define-update-kind :title-pane :none (v)
+  (let ((clim3:*application* *update-application*))
+    (clim3:title-pane :style (if (zerop v) nil (update-style v)))))
+(define-update-kind :prompt-pane :none (v)
+  (let ((clim3:*application* *update-application*))
+    (clim3:prompt-pane :default (update-word v) :command-loop-p (oddp v))))
+(define-update-kind :menu-bar-pane :none (v)
+  (let ((clim3:*application* *update-application*))
+    (clim3:menu-bar-pane :enabled-p (evenp v))))
 (define-update-kind :interactor-pane :none (v)
   (clim3:interactor-pane :command-prompt (update-word v) :columns (+ 3 v)
                          :focused-p (oddp v)))
@@ -339,12 +394,30 @@ which has no element if ARITY is :NONE and any number if it is :ANY."
                      :value (if (oddp v) (update-word v) v)
                      :columns (+ 3 v) :enabled-p (/= v 4)
                      :on-change (teller :typed-field v)))
+(define-update-kind :mixer :none (v)
+  (make-instance 'clim3-demo-dialogs::mixer
+                 :value (update-color v) :enabled-p (/= v 4)
+                 :on-change (teller :mixer v)))
 (define-update-kind :text-editor :none (v)
   (clim3-gadgets:text-editor :value (format nil "~a~%~a" (update-word v) v)
                              :columns (+ 3 v) :rows (1+ (mod v 3))
                              :wrong-range (if (oddp v) (cons 0 (min v 2)) nil)
                              :editable-p (/= v 2) :enabled-p (/= v 4)
                              :on-change (teller :text-editor v)))
+(defun update-split (maker variant children)
+  (funcall maker children
+           :default (loop for index from 0 below (length children)
+                          collect (1+ (mod (* index variant) 3)))
+           :value (if (evenp variant)
+                      nil
+                      (loop for index from 0 below (length children)
+                            collect (+ variant index)))
+           :enabled-p (/= variant 4)
+           :on-change (teller :split variant)))
+(define-update-kind :hsplit :any (v children)
+  (update-split #'clim3-gadgets:hsplit v children))
+(define-update-kind :vsplit :any (v children)
+  (update-split #'clim3-gadgets:vsplit v children))
 (define-update-kind :scroller :one (v children)
   (clim3-gadgets:scroller (update-pair (list (update-scrollee children))) :horizontal (evenp v)))
 (define-update-kind :plain-scrollbars :one (v children)
@@ -573,8 +646,11 @@ for its number and the node."
     clim3-gadgets::part clim3-gadgets::decorated clim3-gadgets::box
     clim3-gadgets:text-control
     clim3-gadgets:choice clim3-gadgets:selection-mark clim3-gadgets:slider
+    clim3-gadgets:split
     clim3-gadgets-default::bar clim3-gadgets-default::ditch
     clim3-gadgets-default::mark
+    ;; Only made by layout under the wash, never by the client of UPDATE.
+    clim3-gadgets::output-strip
     ;; It takes the place of another zone before the update is done.
     clim3-update::stand-in
     ;; Only layers contain these, and the client can not update a layer.
@@ -584,9 +660,13 @@ for its number and the node."
     clim3-gadgets::strip
     clim3-gadgets::menu-layer clim3-gadgets::bar-layer
     clim3-gadgets::option-layer clim3-presentation::drag-layer
+    clim3-framebuffer::hint-layer
     clim3-gadgets::menu-panel clim3-gadgets::menu-entry
     clim3-gadgets::submenu-mark clim3-application::column
     clim3-application::return-mark
+    clim3-application::following-pane
+    ;; An application makes it once, and never while something is updated.
+    clim3-application::display-pane
     ;; It is only there while something is asked for.
     clim3-application::interactor-field clim3:field clim3-application::dialog-field
     clim3-gadgets::overlay clim3-application::typein

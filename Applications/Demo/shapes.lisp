@@ -15,9 +15,11 @@
      (%sides-wrap :initform (clim3:wrap) :reader sides-wrap))
   :title "Shapes"
   :group :graphics
+  :page-width 860
   :documentation "Zones that paint polygons, trapezoids, and paths."
   :commands (change-sides toggle-hole)
   :keystrokes (((#\+) (change-sides 1))
+	       ((#\=) (change-sides 1))
 	       ((#\-) (change-sides -1))
 	       ((#\h) toggle-hole)))
 
@@ -189,3 +191,9 @@
 	     (command-button "Hole" 'toggle-hole)
 	     (label "Drag the polygon to turn it."))
     (clim3:sponge))))
+
+(defmethod action-useful-p ((demo shapes) action)
+  (if (and (consp action) (eq (first action) 'change-sides))
+      (<= *minimum-sides* (+ (sides (polygon demo)) (second action))
+	  *maximum-sides*)
+      t))

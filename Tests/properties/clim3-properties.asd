@@ -2,7 +2,7 @@
 
 (defsystem :clim3-properties
   :depends-on (:clim3-framebuffer :clim3-sdl :clim3-clx-framebuffer
-	       :clim3-gadgets-default :clim3-demo
+	       :clim3-gadgets-default :clim3-demo "clim3-browser"
 	       :clim3-command :clim3-application :clim3-edit
 	       :clim3-image-files :clim3-pdf :clim3-outline
 	       :clim3-characters :cl-jpeg :flexi-streams :salza2 :skippy
@@ -22,6 +22,7 @@
    (:file "calls")
    (:file "keys")
    (:file "events")
+   (:file "reader")
    (:file "render")
    (:file "drawing")
    (:file "color")
@@ -44,6 +45,7 @@
    (:file "focus")
    (:file "scrolling")
    (:file "gadgets")
+   (:file "splits")
    (:file "choices")
    (:file "cursors")
    (:file "clipboard")
@@ -73,12 +75,14 @@
    (:file "edit")
    (:file "fields")
    (:file "editors")
+   (:file "frames")
    (:file "text-objects")
    (:file "typed-input")
    (:file "input-history")
    (:file "typed-fields")
    (:file "typein")
    (:file "dialogs")
+   (:file "keyboard")
    (:file "transcript")
    (:file "buffers")
    (:file "paragraph")
@@ -89,10 +93,17 @@
    (:file "displays")
    (:file "update")
    (:file "damage")
+   (:file "text-streams")
+   (:file "select-text")
+   (:file "output-hit")
+   (:file "output-selection")
+   (:file "output-pointer")
+   (:file "graphs")
    (:file "moves")
    (:file "covers")
    (:file "runs")
    (:file "measuring")
+   (:file "threads")
    (:file "limits")
    (:file "edges")
    (:file "marks")

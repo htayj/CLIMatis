@@ -111,8 +111,7 @@
        ,(click-spot 3 1)
        ,@(check-all '((3 3)))))))
 
-;;; Escape gives up a jump, and leaves the demo only when no peg is
-;;; selected.
+;;; Escape gives up a jump, and does nothing when no peg is selected.
 (test pegs.escape
   (let ((before nil))
     (run-script
@@ -139,7 +138,7 @@
        ,(check-pegs
 	 (lambda (demo) (is (equal before (peg-positions demo)))))
        (:key #\Esc)
-       (:call ,(lambda (demo) (is (null demo)) nil))))))
+       ,(check-pegs (lambda (demo) (is (typep demo 'clim3-demo-pegs:pegs))))))))
 
 ;;; While a hole is being acquired, moving the pointer across the pegs
 ;;; and clicking on pegs that can not jump, on the selected peg, on holes
@@ -252,3 +251,57 @@
 	      (:snapshot ,(format nil "end-~d" (length positions)))))))
     (end-with '((3 1) (3 2)) "Solved!")
     (end-with '((3 1) (3 2) (6 4)) "No peg can jump.  2 pegs left.")))
+
+(test pegs.control-z
+  (run-script
+   'clim3-demo-pegs:pegs
+   `(,(check-dimmed 'clim3-demo-pegs::undo t)
+     ,(click-spot 3 1)
+     ,(click-spot 3 3)
+     ,(check-dimmed 'clim3-demo-pegs::undo nil)
+     (:key #\z :control)
+     ,(check-pegs (lambda (demo) (is (= 32 (count t (peg-positions demo)))))))))
+
+;;; The pixels of the part of the window that ZONE occupies.
+(defun zone-pixels (zone)
+  (let ((pixels (current-frame)))
+    (multiple-value-bind (hpos vpos) (zone-origin zone)
+      (loop for row from vpos below (+ vpos (clim3:height zone))
+	    collect (loop for column from hpos below (+ hpos (clim3:width zone))
+			  collect (pixel pixels column row))))))
+
+;;; Whether the button is dimmed depends on the history of the game, of
+;;; which the button is not told.
+(test pegs.undo-is-dimmed-in-time
+  (let ((at-start nil))
+    (flet ((check-button (function)
+	     (check (lambda (demo)
+		      (declare (ignore demo))
+		      (funcall function
+			       (zone-pixels
+				(find-action-zone 'clim3-demo-pegs::undo)))))))
+      (run-script
+       'clim3-demo-pegs:pegs
+       `(,(check-button (lambda (pixels) (setf at-start pixels)))
+	 ,(click-spot 3 1)
+	 ,(click-spot 3 3)
+	 ,(check-button (lambda (pixels) (is (not (equal at-start pixels)))))
+	 (:key #\z :control)
+	 ,(check-button (lambda (pixels) (is (equal at-start pixels)))))))))
+
+;;; In a wide window, too, the question and the buttons are near the board,
+;;; and the board uses the entire height.
+(test pegs.question-near-the-board
+  (run-script
+   'clim3-demo-pegs:pegs
+   `(,(click-spot 3 1)
+     (:move 1 700)
+     ,(check-pegs
+       (lambda (demo)
+	 (let ((board (clim3-demo-pegs::board-wrap demo))
+	       (text (first (find-texts "choose a hole"))))
+	   (is (> (clim3:height board) 1200))
+	   (is (not (null text)))
+	   (dolist (zone (list text (find-action-zone 'clim3-demo-pegs::undo)))
+	     (is (< (abs (- (zone-origin board) (zone-origin zone))) 400)))))))
+   :width 5120 :height 1440))

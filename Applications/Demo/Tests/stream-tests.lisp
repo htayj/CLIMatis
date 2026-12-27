@@ -159,3 +159,9 @@
   (check-bar-of-follower 'clim3-demo-stream:stream
 			 (list (run-until-received 1500))
 			 '((:run-posted 40))))
+
+(test stream.limits
+  (check-limit 'clim3-demo-stream:stream '(clim3-demo-stream::change-speed 1)
+	       '(clim3-demo-stream::change-speed -1) 3)
+  (check-limit 'clim3-demo-stream:stream 'clim3-demo-stream::stop-response
+	       'clim3-demo-stream::start-response 1))

@@ -273,7 +273,14 @@
 (defmethod clim3:handle-event :before
     ((zone item-zone) (event clim3:button-press-event))
   (when (and (not (null (click-gesture zone event))) (active-p zone))
-    (clim3:focus (choice zone))))
+    (clim3-ext:focus-in-place (choice zone))))
+
+;;; The choice can be larger than the view, and the mark is on one item.
+(defmethod clim3-ext:show-focus-area ((choice choice))
+  (let ((zones (item-zones choice))
+	(cursor (cursor choice)))
+    (when (< cursor (length zones))
+      (clim3:scroll-into-view (aref zones cursor)))))
 
 ;;; Make the items at INDEXES, which is a sorted list, the selected ones
 ;;; on behalf of the user.

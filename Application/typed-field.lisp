@@ -287,7 +287,7 @@
 			   object
 			   (or label (clim3:input-context-type context)))))
 	   (follow-contents field)
-	   (clim3:focus field)
+	   (clim3-ext:focus-in-place field)
 	   t)
 	  (t
 	   (follow-contents field)

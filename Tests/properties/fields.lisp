@@ -1302,3 +1302,103 @@ and for the end, and a vector of the column of the caret for each index of TEXT.
     (dolist (annotations '(((4 "x")) ((-1 "x")) ((2 "x") (1 "y")) ((1 "x") (1 "y")) ((1 :x))))
       (5am:signals error (setf (clim3-gadgets:annotations field) annotations))
       (5am:is (null (clim3-gadgets:annotations field))))))
+
+;;; The caret of an empty field stands before the prompt.
+(defproperty fields.the-caret-is-not-on-the-prompt
+    ((editor-p (gen-boolean))
+     (prompt (gen-member "Mine" "Bread" "Name" "Lines")))
+    (:suite :clim3.properties.fields)
+  (let ((field (if editor-p
+                   (clim3-gadgets:text-editor :prompt prompt)
+                   (clim3-gadgets:text-field :prompt prompt))))
+    (with-window (entry (clim3:vbox* field (clim3:brick 5 5)) 120 60)
+      (multiple-value-bind (hpos vpos width height) (clim3:text-cursor-area field)
+        (let ((pixels (clim3-framebuffer:pixel-array entry)))
+          (flet ((ink-p (columns)
+                   (loop for x in columns
+                           thereis (loop for y from (+ vpos 2) below (+ vpos height -2)
+                                           thereis (/= (aref pixels y x)
+                                                       (aref pixels y 100))))))
+            (holds (not (ink-p (loop for i below width collect (+ hpos i)))))
+            (holds (ink-p (loop for i below 8 collect (+ hpos width i))))))))))
+
+;;; What has the focus can be out of view, for example because the user has scrolled away.
+;;; A key that it accepts shows it, and any other key leaves the view alone.
+
+(defun shown-area-p (zone hpos vpos width height root)
+  "Whether an area of ZONE is in the window with the root zone ROOT."
+  (multiple-value-bind (window zone-hpos zone-vpos scale) (clim3-ext:root-zone zone)
+    (declare (ignore window))
+    (and (<= 0 (+ zone-hpos (* scale hpos)))
+         (<= (+ zone-hpos (* scale (+ hpos width))) (clim3:width root))
+         (<= 0 (+ zone-vpos (* scale vpos)))
+         (<= (+ zone-vpos (* scale (+ vpos height))) (clim3:height root)))))
+
+(defun caret-shown-p (zone root)
+  (clim3-ext:with-scale-of (zone)
+    (multiple-value-bind (hpos vpos width height) (clim3:text-cursor-area zone)
+      (shown-area-p zone hpos vpos width height root))))
+
+(defproperty fields.a-key-shows-what-it-is-for
+    ((kind (gen-member :field :editor :slider :radio-box))
+     (factor (gen-member 1 2))
+     (above (gen-integer-in 0 300))
+     (below (gen-integer-in 0 300))
+     (steps (list (tuple (gen-integer-in 0 900) (gen-member :text #\a :end :f1 :release))
+                  :min-length 1 :max-length 5)))
+    (:suite :clim3.properties.fields)
+  (let* ((zone (ecase kind
+                 (:field (clim3-gadgets:text-field :value "abc"))
+                 (:editor (clim3-gadgets:text-editor
+                           :value (format nil "~{~A~^~%~}" (loop for i below 30 collect i))))
+                 (:slider (clim3-gadgets:slider :max 10 :step 1))
+                 (:radio-box (clim3-gadgets:radio-box (loop for i below 20 collect i)
+                                                      :value 7))))
+         (scroll (clim3:vscroll
+                  (clim3:scaled factor
+                                (clim3:vbox* (clim3:vbrick above) (clim3:vsnug zone)
+                                             (clim3:vbrick below))))))
+    (with-window (entry scroll 400 90)
+      (clim3-ext:focus-in-place zone)
+      (loop for (position key) in steps
+            do (clim3:scroll-to scroll nil position)
+               (clim3-framebuffer:update-entry entry)
+               (let ((before (clim3-ext:scroll-position scroll :vertical))
+                     (accepted-p
+                       (and (not (member key '(:f1 :release)))
+                            (or (member kind '(:field :editor))
+                                (and (eq kind :slider) (eq key :end)))))
+                     (shown-before-p (caret-shown-p zone scroll)))
+                 (ecase key
+                   (:text (clim3-framebuffer:handle-text-input entry "x"))
+                   (#\a (clim3-framebuffer:handle-key-press entry 97 0))
+                   (:end (type-gadget-key entry :end))
+                   (:f1 (clim3-framebuffer:handle-key-press
+                         entry (logior (ash 1 30) #x3a) 0))
+                   (:release (clim3-framebuffer:handle-key-release entry 97 0)))
+                 (clim3-framebuffer:update-entry entry)
+                 (classify (cond ((not accepted-p) :not-accepted)
+                                 (shown-before-p :in-view)
+                                 (t :out-of-view)))
+                 (cond (accepted-p
+                        (holds (caret-shown-p zone scroll))
+                        (when (and shown-before-p (member kind '(:field :slider)))
+                          (holds (= before
+                                    (clim3-ext:scroll-position scroll :vertical)))))
+                       ((not (eq kind :radio-box))
+                        (holds (= before
+                                  (clim3-ext:scroll-position scroll :vertical))))))))))
+
+;;; The keys of a choice move its mark, which can be anywhere in a long one.
+(5am:test (choices.a-key-shows-the-item-with-the-mark :suite :clim3.properties.choices)
+  (let* ((choice (clim3-gadgets:radio-box (loop for i below 40 collect i) :value 30))
+         (scroll (clim3:vscroll choice)))
+    (with-window (entry scroll 100 80)
+      (clim3-ext:focus-in-place choice)
+      (5am:is (= 0 (clim3-ext:scroll-position scroll :vertical)))
+      (type-gadget-key entry :down)
+      (clim3-framebuffer:update-entry entry)
+      (5am:is-true (rectangle-visible-p
+                    (aref (clim3-gadgets::item-zones choice)
+                          (clim3-gadgets::cursor choice))
+                    scroll)))))

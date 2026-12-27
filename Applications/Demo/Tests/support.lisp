@@ -121,7 +121,7 @@
 (defun check-threads-end (name restart)
   (let ((steps `((:run-posted 5) ,(check-producers 1))))
     (dolist (ending '(((:close))
-		      ((:key #\Esc) (:key #\q))
+		      ((:key :left :meta) (:key #\q :control))
 		      ;; The script ends while the demo is running.
 		      ()))
       (run-script name (append steps ending))
@@ -129,7 +129,7 @@
     (run-script name `(,@steps
 		       ,(click-event restart)
 		       ,@steps
-		       (:key #\Esc)
+		       (:key :left :meta)
 		       ,(check-producers 0)
 		       ,(click-event `(clim3-demo:start ,name))
 		       ,@steps))
@@ -207,6 +207,29 @@
 	  (drag 2000)
 	  (check-position #'identity))))
 
+;;; Return a list of events that check that the keys that are usual for that
+;;; move the view, in which not everything fits.
+(defun view-key-events ()
+  (labels ((check-position (function)
+	     (check (lambda (demo)
+		      (let ((scroller (clim3-demo:follower demo)))
+			(is (funcall function
+				     (clim3-ext:scroll-position scroller :vertical)
+				     (clim3-ext:scroll-limit scroller :vertical)))))))
+	   (at-start-p (position limit)
+	     (and (plusp limit) (= position 0)))
+	   (at-end-p (position limit)
+	     (and (plusp limit) (= position limit)))
+	   (away-p (position limit)
+	     (declare (ignore limit))
+	     (plusp position)))
+    (list '(:key :home) (check-position #'at-start-p)
+	  '(:key :down) (check-position #'away-p)
+	  '(:key :up) (check-position #'at-start-p)
+	  '(:key :page-down) (check-position #'away-p)
+	  '(:key :page-up) (check-position #'at-start-p)
+	  '(:key :end) (check-position #'at-end-p))))
+
 ;;; Return the vertical position in the window of the last row, relative
 ;;; to the position for which it touches the bottom of the view.
 (defun last-row-distance (demo)
@@ -282,6 +305,7 @@
   '((:core)
     (:boxes clim3-demo-boxes:boxes)
     (:table clim3-demo-table:table)
+    (:panes clim3-demo-panes:panes)
     (:scrolling clim3-demo-scrolling:scrolling)
     (:colors clim3-demo-colors:colors)
     (:shapes clim3-demo-shapes:shapes)
@@ -297,6 +321,7 @@
     (:presentations clim3-demo-presentations:presentations)
     (:typed-input clim3-demo-typed-input:typed-input)
     (:typeout clim3-demo-typeout:typeout)
+    (:dialogs clim3-demo-dialogs:dialogs)
     (:calculator clim3-demo-calculator:calculator)
     (:fifteen clim3-demo-fifteen:fifteen)
     (:pegs clim3-demo-pegs:pegs)
@@ -325,6 +350,10 @@
 		   '(:move 0 0)
 		   '(:key #\Esc)
 		   `(:call ,(lambda (demo)
+			      (is (typep demo name))
+			      nil))
+		   '(:key :left :meta)
+		   `(:call ,(lambda (demo)
 			      (is (null demo))
 			      (is (eq clim3:*button-handler*
 				      clim3:*null-button-handler*))
@@ -347,6 +376,90 @@
     (is (equalp (second frames)
 		(run-script name '((:resize 320 240)))))))
 
+;;; In a window that is much wider than the demo, what the demo shows is in
+;;; the middle, and not wider than it says.
+(defun check-width (name)
+  (run-script
+   name
+   `(,(check
+       (lambda (demo)
+	 (let* ((width (clim3-demo:page-width demo))
+		(zone (find-if (lambda (zone) (= width (clim3:width zone)))
+			       (zones-inside (clim3-demo::content
+					      clim3:*application*)
+					     t))))
+	   (is (not (null zone)) "Nothing is ~d pixels wide." width)
+	   (unless (null zone)
+	     (is (= (floor (- 5120 width) 2) (zone-origin zone))))))))
+   :width 5120 :height 1440))
+
+;;; The first zone that has the focus, either from the start or after the tab
+;;; key, is not the button for leaving the demo, unless there is no other one.
+(defun check-first-tab (name)
+  (run-script
+   name
+   `((:call ,(lambda (demo)
+	       (declare (ignore demo))
+	       (if (null (clim3:focused-zone
+			  (clim3-framebuffer:zone (script-entry *script-port*))))
+		   '((:key #\Tab))
+		   '())))
+     ,(check
+       (lambda (demo)
+	 (declare (ignore demo))
+	 (let ((root (clim3-framebuffer:zone (script-entry *script-port*)))
+	       (zones (remove-if-not #'clim3:accepts-focus-p
+				     (find-zones-if
+				      (lambda (zone)
+					(typep zone 'clim3:focusable)))))
+	       (back (find-action-zone 'clim3-demo:back)))
+	   (is (not (null (clim3:focused-zone root))))
+	   (is (or (null (rest zones))
+		   (not (eq back (clim3:focused-zone root)))))))))))
+
+(defun check-dimmed (action expected)
+  (check (lambda (demo)
+	   (declare (ignore demo))
+	   (is (eq expected
+		   (not (clim3-gadgets:active-p (find-action-zone action))))
+	       "The button for ~s should~:[ not~;~] be dimmed."
+	       action expected))))
+
+;;; Check that the button for ACTION is dimmed after it was clicked on
+;;; COUNT times, and that the one for the opposite is not.
+(defun check-limit (name action opposite count)
+  (run-script name
+	      `(,(check-dimmed action nil)
+		,@(loop repeat count collect (click-event action))
+		,(check-dimmed action t)
+		,(check-dimmed opposite nil)
+		(:snapshot "limit"))))
+
+;;; Return the part of the width of ZONE that no zone around it cuts off.
+(defun visible-width (zone)
+  (let* ((left (zone-origin zone))
+	 (right (+ left (clim3:width zone))))
+    (loop for parent = (clim3-ext:parent zone)
+	    then (clim3-ext:parent parent)
+	  while (clim3:zone-p parent)
+	  do (let ((parent-left (zone-origin parent)))
+	       (setf left (max left parent-left))
+	       (setf right (min right (+ parent-left (clim3:width parent))))))
+    (max 0 (- right left))))
+
+(defun check-not-cut (&rest strings)
+  (check (lambda (demo)
+	   (declare (ignore demo))
+	   (dolist (string strings)
+	     (let ((zones (find-zones-if
+			   (lambda (zone)
+			     (and (typep zone 'clim3-text:text)
+				  (equal string (clim3-text:chars zone)))))))
+	       (is (not (null zones)) "The text ~s is not shown." string)
+	       (dolist (zone zones)
+		 (is (<= (clim3:natural-size zone) (visible-width zone))
+		     "The text ~s is cut off." string)))))))
+
 ;;; Define the tests that every demo must pass, in the current suite.
 (defmacro define-standard-tests (demo-name)
   (flet ((test-name (suffix)
@@ -354,7 +467,9 @@
 		   '#:clim3-demo-test)))
     `(progn
        (test ,(test-name '#:launch) (check-launch ',demo-name))
-       (test ,(test-name '#:sizes) (check-sizes ',demo-name)))))
+       (test ,(test-name '#:sizes) (check-sizes ',demo-name))
+       (test ,(test-name '#:width) (check-width ',demo-name))
+       (test ,(test-name '#:first-tab) (check-first-tab ',demo-name)))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -382,15 +497,35 @@
 			 missing))
 	       (and passed (null missing))))))))
 
+;;; Say how often the checking mode could compare a window.  Return true
+;;; unless it is on and could do that for fewer than nine of ten updates.
+(defun print-check-counts (suite-name)
+  (let* ((counts clim3-framebuffer::*check-counts*)
+	 (compared (getf counts :compared 0))
+	 (updates (loop for (nil count) on counts by #'cddr sum count)))
+    (when clim3-ext:*check-noted-changes-p*
+      (format t "~&DEMO-CHECKS ~(~a~)~@{ ~(~a~)=~d~}~%" suite-name
+	      :compared compared
+	      :marks-left (getf counts :marks-left 0)
+	      :other-answers (getf counts :other-answers 0)
+	      :marks-not-believed (getf counts :marks-not-believed 0)))
+    (or (not clim3-ext:*check-noted-changes-p*)
+	(and (plusp compared) (>= (* 10 compared) (* 9 updates))))))
+
 ;;; Run the tests of the suite with the name NAME, which is a string.
-;;; Return true if they pass.
+;;; Return true if they pass and, with the checking mode, if that could
+;;; compare enough.
 (defun main (name)
   (let ((suite (find name *suites* :key #'first :test #'string-equal)))
     (cond ((null suite)
 	   (format t "~&There is no suite with the name ~a.~%" name)
 	   nil)
 	  (t
-	   (run-suite suite)))))
+	   (let ((passed (run-suite suite)))
+	     (cond ((print-check-counts (first suite)) passed)
+		   (t
+		    (format t "~&Too few updates could be compared.~%")
+		    nil)))))))
 
 (defun suite-names ()
   (mapcar #'first *suites*))

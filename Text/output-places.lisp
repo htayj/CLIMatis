@@ -1,0 +1,190 @@
+(cl:in-package #:clim3-text)
+
+;;; A place in a row counts items as PARAGRAPH-INDEX-AT does.  If it is
+;;; inside an item, INDEX is the place before the item.  AFTER-P is for
+;;; the newline that closes a row of a transcript, not for a soft break.
+(defstruct (output-place (:constructor output-place
+			      (row index &key inner after-p upstream-p)))
+  row index inner after-p upstream-p
+  ;; INSTALL-CHILDREN replaces the vector; appending to a row does not.
+  (items (when (typep row 'row) (items row))))
+
+;;; Return a string to copy for an indivisible zone.  A method may include
+;;; newlines.  It is called at copy time and must have no side effects.
+(defgeneric clim3-ext:zone-copy-text (zone))
+
+(defmethod clim3-ext:zone-copy-text (zone)
+  (declare (ignore zone))
+  (string (code-char #xfffc)))
+
+;;; Only zones that show output in reading order let us look inside.
+(defgeneric output-content (zone))
+
+(defmethod output-content (zone)
+  (declare (ignore zone))
+  nil)
+
+(defmethod output-content ((zone row)) zone)
+(defmethod output-content ((zone clim3:transcript)) zone)
+
+(defmethod output-content ((zone indented))
+  (output-content (clim3:child zone)))
+
+(defun block-item (zone)
+  (if (typep zone 'indented) (clim3:child zone) zone))
+
+(defun row-end-index (row)
+  (if (typep row 'row)
+      (reduce #'+ (items row) :key #'item-length :initial-value 0)
+      1))
+
+(defun closed-output-row-p (output row)
+  (and (typep output 'clim3:transcript) (not (eq row (open-line output)))))
+
+(defun output-start (output)
+  (if (typep output 'clim3:transcript)
+      (unless (zerop (clim3:zone-count output))
+	(output-place (clim3:find-zone output 0) 0))
+      (output-place output 0)))
+
+(defun output-end (output)
+  (let ((row (if (typep output 'clim3:transcript)
+		 (unless (zerop (clim3:zone-count output))
+		   (clim3:find-zone output (1- (clim3:zone-count output))))
+		 output)))
+    (when row
+      (output-place row (row-end-index row)
+		    :after-p (closed-output-row-p output row)))))
+
+(defun output-rank (output row)
+  (if (eq output row)
+      0
+      (let ((rank (clim3:zone-index row)))
+	(unless (and (< rank (clim3:zone-count output))
+		     (eq row (clim3:find-zone output rank)))
+	  (error "~s is no longer in ~s." row output))
+	rank)))
+
+(defun output-item-at (row index)
+  (if (typep row 'row)
+      (loop with offset = 0 for item across (items row)
+	    when (and (= offset index) (clim3:zone-p item)) return item
+	    do (incf offset (item-length item)))
+      (block-item row)))
+
+(defun output-place-current-p (output place)
+  (let ((row (output-place-row place))
+	(inner (output-place-inner place)))
+    (and (if (typep output 'clim3:transcript)
+	     (let ((leaf (clim3-ext:parent row)))
+	       (and (typep leaf '2-3-tree:leaf)
+		    (clim3-layout::contains-node-p output leaf)
+		    (eq row (clim3:find-zone output (clim3:zone-index row)))))
+	     (eq row output))
+	 (or (not (typep row 'row)) (eq (items row) (output-place-items place)))
+	 (or (not (output-place-after-p place)) (closed-output-row-p output row))
+	 (or (null inner)
+	     (let ((content (output-content (output-item-at row (output-place-index place)))))
+	       (and content (output-place-current-p content inner)))))))
+
+(defun output-place< (a b)
+  (let ((row-a (output-place-row a)) (row-b (output-place-row b))
+	(i (output-place-index a)) (j (output-place-index b)))
+    (cond ((not (eq row-a row-b))
+	   (< (clim3:zone-index row-a) (clim3:zone-index row-b)))
+	  ((/= i j) (< i j))
+	  ((output-place-after-p a) nil)
+	  ((output-place-after-p b) t)
+	  ((null (output-place-inner b)) nil)
+	  ((null (output-place-inner a)) t)
+	  (t (output-place< (output-place-inner a) (output-place-inner b))))))
+
+;;; Visit only the branches that meet [START,END).
+(defun map-output-rows (function output start end)
+  (labels ((visit (node base)
+	     (when (and (< base end) (< start (+ base (2-3-tree:size node))))
+	       (if (typep node '2-3-tree:leaf)
+		   (funcall function (2-3-tree:item node) base)
+		   (clim3-ext:map-over-children
+		    (lambda (child)
+		      (visit child base)
+		      (incf base (2-3-tree:size child)))
+		    node)))))
+    (when (< start end)
+      (if (typep output 'clim3:transcript)
+	  (visit (2-3-tree:root output) 0)
+	  (funcall function output 0)))))
+
+;;; FUNCTION gets a string, two indices into it, and a function mapping
+;;; an index to a place.  An atomic label occupies just one place interval.
+(defun map-output-slice (function output start end &key (labels-p t) fence)
+  (when (and start end)
+    (when (output-place< end start) (rotatef start end))
+    (labels
+	((walk (output start end wrap)
+	   (let ((first (output-rank output (output-place-row start)))
+		 (last (output-rank output (output-place-row end))))
+	     (map-output-rows
+	      (lambda (row rank)
+		(unless (and (= rank first) (output-place-after-p start))
+		  (let ((left (if (= rank first) start (output-place row 0)))
+			(right (if (= rank last) end
+				   (output-place row (row-end-index row) :after-p t))))
+		    (parts row left right wrap)
+		    (when (and (output-place-after-p right)
+			       (closed-output-row-p output row))
+		      (funcall function (string #\Newline) 0 1
+			       (lambda (i)
+				 (funcall wrap (output-place
+						row (output-place-index right)
+						:after-p (plusp i)))) nil)))))
+	      output first (1+ last))))
+	 (parts (row left right wrap)
+	   (let ((lo (output-place-index left)) (hi (output-place-index right))
+		 (index 0))
+	     (flet ((part (item)
+		      (let* ((size (item-length item)) (next (+ index size))
+			     (a (and (= index lo) (output-place-inner left)))
+			     (b (and (= index hi) (output-place-inner right))))
+			(when (and fence (not (typep item 'run))) (funcall fence))
+			(when (and (< lo next) (or (< index hi) b) (plusp size))
+			  (if (typep item 'run)
+			      (funcall function (chars item) (max 0 (- lo index))
+				       (min size (- hi index))
+				       (lambda (i)
+					 (funcall wrap (output-place row (+ index i))))
+				       nil)
+			      (let ((content (output-content item)))
+				(if content
+				    (let ((from (or a (output-start content)))
+					  (to (or b (output-end content))))
+				      (when (and from to)
+					(walk content from to
+					      (lambda (inner)
+						(funcall wrap (output-place row index
+								    :inner inner))))))
+				    (let ((text (if labels-p
+						    (clim3-ext:zone-copy-text item)
+						    (string (code-char #xfffc)))))
+				      (funcall function text 0 (length text)
+					       (lambda (i)
+						 (funcall wrap (output-place row
+							 (if (zerop i) index next)))) t))))))
+			(when (and fence (clim3:zone-p item)) (funcall fence))
+			(setf index next))))
+	       (if (typep row 'row)
+		   (loop for item across (items row) while (<= index hi)
+			 do (part item))
+		   (part (block-item row)))))))
+      (walk output start end #'identity))))
+
+(defun output-string (output &optional (start (output-start output))
+				      (end (output-end output)) limit)
+  (with-output-to-string (stream)
+    (map-output-slice
+     (lambda (string from to place atomic-p)
+       (declare (ignore place atomic-p))
+       (when (and limit (minusp (decf limit (- to from))))
+	 (return-from output-string (values nil :too-large)))
+       (write-string string stream :start from :end to))
+     output start end)))

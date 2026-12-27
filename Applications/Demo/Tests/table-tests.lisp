@@ -66,3 +66,18 @@
 		  ,(check 1)
 		  (:key #\a)
 		  ,(check 2)))))
+
+(test table.keys-move-the-view
+  (run-script 'clim3-demo-table:table
+	      `(,@(loop repeat 4 collect '(:key #\a))
+		(:key #\l) (:key #\l)
+		,@(view-key-events)
+		(:key :right)
+		,(check (lambda (demo)
+			  (is (plusp (clim3-ext:scroll-position
+				      (clim3-demo:follower demo) :horizontal)))))
+		(:key :left)
+		,(check (lambda (demo)
+			  (is (= 0 (clim3-ext:scroll-position
+				    (clim3-demo:follower demo) :horizontal))))))
+	      :width 500 :height 300))

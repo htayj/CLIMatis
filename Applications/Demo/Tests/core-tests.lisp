@@ -86,8 +86,7 @@
 			  (is (equal '(42) (acquired demo)))
 			  nil)))))
 
-;;; Escape gives up acquiring an argument, and otherwise leaves the
-;;; demo.
+;;; Escape gives up acquiring an argument, and otherwise does nothing.
 (test escape
   (run-script 'probe
 	      `((:key #\a)
@@ -102,7 +101,14 @@
 				     'clim3:command-type))
 			  nil))
 		(:key #\Esc)
+		(:key #\Esc)
+		(:call ,(lambda (demo) (is (typep demo 'probe)) nil))
+		(:key :left :meta)
 		(:call ,(lambda (demo) (is (null demo)) nil)))))
+
+(test letter-does-not-quit
+  (is (eq :end-of-script
+	  (nth-value 1 (run-script nil '((:key #\q) (:key #\Esc)))))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -167,7 +173,7 @@
 			      ,@events)))))
     (is (null (clim3-framebuffer:zone-entries port)))))
 
-(test quit-key (check-exit nil '(:key #\q)))
+(test quit-key (check-exit nil '(:key #\q :control)))
 
 (test quit-button
   (check-exit nil `(:call ,(lambda (demo)
@@ -220,3 +226,42 @@
 
 (test errors-reach-the-tests
   (signals error (run-script 'probe '((:key #\f)))))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; A command that is given up.
+
+(defun check-header (string)
+  (check (lambda (demo)
+	   (declare (ignore demo))
+	   (is (equal string
+		      (clim3-text:chars
+		       (first (zones-inside
+			       (clim3-demo::message clim3:*application*)
+			       'clim3-text:text))))))))
+
+(test given-up-by-escape
+  (run-script 'probe
+	      `((:key #\a)
+		,(check-header "A demo for testing.")
+		(:key #\Esc)
+		,(check-header "Acquire was given up.")
+		(:key #\a)
+		(:click 50 300)
+		(:key #\Esc)
+		(:call ,(lambda (demo) (is (equal '(42) (acquired demo))) nil)))))
+
+(test finished-command-is-not-given-up
+  (run-script 'probe
+	      `((:key #\a)
+		(:click 50 300)
+		(:key #\Esc)
+		,(check-header "A demo for testing."))))
+
+;;; What a command said goes away with the next command.
+(test message-goes-with-the-next-command
+  (run-script 'clim3-demo-boxes:boxes
+	      `(,@(loop repeat 5 collect '(:key #\-))
+		,(check-header "There is no box left.")
+		(:key #\+)
+		,(check-header "Zones that lay out other zones."))))

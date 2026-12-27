@@ -46,10 +46,17 @@
   (let ((count (if dependent-p (clim3:field-value 'count 0) 0)))
     (list (clim3:field 'count '(integer :low 0 :high 9) :prompt "Count" :default 1)
           (loop for index below (min count 3)
-                collect (clim3:field (list 'person index) 'typed-name
+                collect (clim3:field (list 'person index) 'typed-name :style :text
                                      :prompt (format nil "Person ~D" index)))
-          (clim3:field 'limit (if (> count 1) 'typed-name 'integer) :prompt "Limit")
-          (clim3:field 'note 'typed-name :required nil))))
+          (clim3:field 'limit (if (> count 1) 'typed-name 'integer) :style :text
+                              :prompt "Limit")
+          (clim3:field 'note 'typed-name :style :text :required nil))))
+
+(defun expected-ids (dependent-p)
+  (append '(count)
+          (loop for index below (if dependent-p (min (clim3:field-value 'count 0) 3) 0)
+                collect (list 'person index))
+          '(limit note)))
 
 (defun refuse-two ()
   (if (eql 2 (clim3:field-value 'count))
@@ -112,6 +119,13 @@
                                     (current-dialog))))))
                  "~S is marked wrongly." (clim3-application::id entry)))))))
 
+(defun cancels-p (step)
+  "True if STEP presses the button that cancels the dialog, because that has the focus."
+  (and (equal step '(:key (#\Return)))
+       (eq (clim3:focused-zone (edge-window))
+           (second (clim3-application::buttons
+                    (first (zones-in 'clim3-application::return-mark (edge-window))))))))
+
 (defproperty dialogs.only-the-contents-matter
     ((dependent-p (gen-boolean)) (check-p (gen-boolean))
      (steps (list (gen-dialog-step) :max-length 16)))
@@ -120,6 +134,7 @@
     (clim3:focus (content-field))
     (let* ((*body-count* 0)
            (dialog nil)
+           (cancelled-p nil)
            (result
              (run-script
               (append
@@ -133,9 +148,13 @@
                                (focused-before (focused-dialog-entry))
                                (evaluations *body-count*))
                            (classify (list (first step) dependent-p))
+                           (setf cancelled-p (cancels-p step))
                            (perform-dialog-step step)
                            (settle)
                            (check-dialog-state)
+                           (holds (equal (expected-ids dependent-p)
+                                         (mapcar #'clim3-application::id
+                                                 (dialog-entries))))
                            (cond ((not dependent-p)
                                   ;; Except for the one that (SETF FIELD-VALUE) causes.
                                   (unless (eq (first step) :set)
@@ -163,8 +182,10 @@
               (lambda ()
                 (clim3:accept-values (lambda () (dialog-body dependent-p))
                                      :check (if check-p #'refuse-two nil))))))
-      (classify (if (consp result) :finished :not-finished))
-      (when (consp result)
+      (classify (cond (cancelled-p :cancelled) ((consp result) :finished) (t :not-finished)))
+      (when cancelled-p
+        (holds (equal result '(nil nil))))
+      (when (and (consp result) (not cancelled-p))
         (holds (eq t (second result)))
         (holds (equal (first result) (expected-values dialog)))
         (holds (notany #'entry-unfinished-p (dialog-entries dialog)))
@@ -258,6 +279,344 @@
       (holds (null (clim3-ext:layers window)))
       (unless (eq ending :close)
         (holds (eq field (clim3:focused-zone window)))))))
+
+;;; The gadget of an application can consist of several ones, and then one of those has the
+;;; focus.
+
+(clim3:define-presentation-type toggle-pair () ())
+
+(defmethod clim3:ptypep (object (type toggle-pair))
+  (consp object))
+
+(defclass pair-gadget (clim3-gadgets:value-gadget clim3:wrap) ())
+
+(defmethod clim3-ext:own-children-p ((zone pair-gadget))
+  t)
+
+(defmethod clim3:field-style ((type toggle-pair))
+  :pair)
+
+(defmethod clim3-ext:make-field-control
+    ((style (eql :pair)) (type toggle-pair) &key value value-p on-change (enabled-p t))
+  (declare (ignore value-p))
+  (let ((pair (make-instance 'pair-gadget :value value :on-change on-change
+                                          :enabled-p enabled-p))
+        (toggles '()))
+    (flet ((note-toggle (toggle new-value)
+             (declare (ignore toggle new-value))
+             (let ((value (mapcar #'clim3-gadgets:value toggles)))
+               (setf (clim3-gadgets:value pair) value)
+               (clim3-gadgets:value-changed pair value))))
+      (setf toggles (loop for index below 2
+                          collect (clim3-gadgets:toggle "" :value (elt (or value '(nil nil)) index)
+                                                           :on-change #'note-toggle)))
+      (setf (clim3:child pair) (clim3:hbox toggles))
+      pair)))
+
+(defproperty dialogs.a-gadget-with-several-parts
+    ((second-p (gen-boolean)) (updated-p (gen-boolean)))
+    (:suite :clim3.properties.dialogs)
+  (with-edges ()
+    (flet ((toggles ()
+             (zones-in 'clim3-gadgets:toggle
+                       (clim3-application::control
+                        (find 'pair (dialog-entries) :key #'clim3-application::id)))))
+      (let ((result
+              (run-script
+               (list (lambda ()
+                       ;; The pair has no value yet, so the return key goes there.
+                       (press-key #\Return)
+                       (settle)
+                       (holds (member (clim3:focused-zone (edge-window)) (toggles)))
+                       (clim3:focus (elt (toggles) (if second-p 1 0)))
+                       (when updated-p
+                         (setf (clim3:field-value 'number) 6)
+                         (settle))
+                       (holds (eq (elt (toggles) (if second-p 1 0))
+                                  (clim3:focused-zone (edge-window))))
+                       (press-key #\Space)
+                       (settle)
+                       (holds (eq (elt (toggles) (if second-p 1 0))
+                                  (clim3:focused-zone (edge-window))))
+                       (press-key #\Return)))
+               (lambda ()
+                 (clim3:accepting-values ()
+                   (clim3:field-value 'pair)
+                   (list (clim3:field 'number 'integer :default 5)
+                         (clim3:field 'pair 'toggle-pair)))))))
+        (holds (equal result (list (list 'number (if updated-p 6 5)
+                                         'pair (if second-p '(nil t) '(t nil)))
+                                   t)))))))
+
+;;; The last line says what is wanted, with the prompt if the field has one.
+(defproperty dialogs.the-hint-has-the-prompt
+    ((prompt (gen-member nil "" "Age" "Age:" "Age: ")) (gadget-p (gen-boolean)))
+    (:suite :clim3.properties.dialogs)
+  (with-edges ()
+    (let* ((type-name (if gadget-p 'toggle-pair 'integer))
+           (description (clim3-presentation:type-description (clim3:ptype type-name))))
+      (run-script
+       (list (lambda ()
+               ;; The first field has a value, so this goes to the other one.
+               (press-key #\Return)
+               (settle)
+               (unless gadget-p
+                 (clim3-framebuffer:handle-text-input (edge-entry) "1")
+                 (press-key #\Backspace)
+                 (settle))
+               (holds (equal (clim3-application::status (current-dialog))
+                             (list :hint
+                                   (if (member prompt '(nil "") :test #'equal)
+                                       (string-upcase description :end 1)
+                                       (concatenate 'string "Age: " description)))))))
+       (lambda ()
+         (clim3:accepting-values ()
+           (list (clim3:field 'number 'integer :default 1)
+                 (clim3:field 'wanted type-name :prompt prompt))))))))
+
+;;; An error in the code of the application ends the dialog, and all those around it.
+
+(defun fail-on-five (object)
+  (if (eql object 5)
+      (error "This is a test.")
+      t))
+
+(defproperty dialogs.an-error-ends-the-dialog
+    ((place (gen-member :body :check :type)) (nested-p (gen-boolean)) (first-p (gen-boolean)))
+    (:suite :clim3.properties.dialogs)
+  (with-edges ()
+    (let ((field (content-field))
+          (key-pressed-p nil))
+      (clim3:focus field)
+      (labels ((read-number ()
+                 (fail-on-five (clim3:field-value 'number)))
+               (ask ()
+                 (clim3:accepting-values (:check (if (eq place :check) #'read-number nil))
+                   (prog1 (clim3:field 'number
+                                       (if (eq place :type)
+                                           '(clim3:satisfying :type integer
+                                                              :predicate fail-on-five)
+                                           'integer)
+                                       :default (if first-p 5 1))
+                     (when (eq place :body)
+                       (read-number)))))
+               (fail ()
+                 (setf key-pressed-p t)
+                 (clim3-framebuffer:handle-text-input (edge-entry) "5")
+                 (settle)
+                 (when (eq place :check)
+                   (holds (current-dialog))
+                   (press-key #\Return))))
+        (let ((result
+                (run-script
+                 (if nested-p
+                     (list #'ask #'fail)
+                     (list #'fail))
+                 (lambda ()
+                   (handler-case
+                       (if nested-p
+                           (clim3:accepting-values () (clim3:field 'outer 'integer :default 1))
+                           (ask))
+                     (simple-error () :failed))))))
+          (holds (equal result '(:failed)))
+          ;; Nothing calls the function that checks the values before the user is done.
+          (holds (eq key-pressed-p (or (eq place :check) (not first-p))))))
+      (settle)
+      (holds (null (current-dialog)))
+      (holds (null clim3-application::*evaluation*))
+      (holds (null clim3-ext:*input-context*))
+      (holds (null (clim3-ext:layers (edge-window))))
+      (holds (eq field (clim3:focused-zone (edge-window)))))))
+
+;;; A function that is posted for an application runs while the dialog is open, but it has
+;;; nothing to do with it.
+(defproperty dialogs.a-posted-function-is-outside
+    ((asks-p (gen-boolean)) (finishes-p (gen-boolean)))
+    (:suite :clim3.properties.dialogs)
+  (with-edges ()
+    (let ((application clim3:*application*)
+          (dialog nil)
+          (answer :none))
+      (setf (clim3-application::port application) clim3:*port*)
+      (flet ((posted ()
+               (holds (null (current-dialog)))
+               (holds (eq :signaled (handler-case (clim3:field-value 'number)
+                                      (clim3:no-dialog () :signaled))))
+               (when asks-p
+                 (setf answer (multiple-value-list
+                               (clim3:accepting-values ()
+                                 (clim3:field 'number 'integer :default 9)))))))
+        (let ((result
+                (run-script
+                 (append
+                  (list (lambda ()
+                          (setf dialog (current-dialog))
+                          (clim3:call-in-event-loop
+                           clim3:*port*
+                           (lambda ()
+                             (clim3-application::call-as-application application #'posted)))
+                          (settle)))
+                  (if asks-p
+                      (list (lambda ()
+                              (holds (not (eq dialog (current-dialog))))
+                              (holds (eql 9 (clim3:field-value 'number)))
+                              (press-key (if finishes-p #\Return #\Esc))))
+                      '())
+                  (list (lambda ()
+                          (settle)
+                          (holds (eq dialog (current-dialog)))
+                          (check-dialog-state)
+                          (holds (eql 5 (clim3:field-value 'number)))
+                          (clim3-framebuffer:handle-text-input (edge-entry) "3")
+                          (press-key #\Return))))
+                 (lambda ()
+                   (clim3:accepting-values ()
+                     (clim3:field 'number 'integer :default 5))))))
+          (holds (equal answer (cond ((not asks-p) :none)
+                                     (finishes-p '((number 9) t))
+                                     (t '(nil nil)))))
+          (holds (equal result '((number 3) t))))))))
+
+;;; The object can be a new one each time the text is read, as for a date.
+
+(clim3:define-presentation-type boxed-number () ((tag :initarg :tag)))
+
+(defmethod clim3:ptypep (object (type boxed-number))
+  (typep object '(vector t 1)))
+
+(defmethod clim3:parse ((type boxed-number) buffer view)
+  (vector (clim3:parse (clim3:ptype 'integer) buffer view)))
+
+(defmethod clim3:unparse ((type boxed-number) object stream view)
+  (declare (ignore view))
+  (clim3:write-token (princ-to-string (aref object 0)) stream))
+
+(defproperty dialogs.new-objects-for-the-same-text
+    ((digits (list (gen-integer-in 1 9) :min-length 1 :max-length 5)) (new-type-p (gen-boolean)))
+    (:suite :clim3.properties.dialogs)
+  (with-edges ()
+    (let* ((*body-count* 0)
+           (result
+             (run-script
+              (append
+               (loop for digit in digits
+                     collect (let ((text (princ-to-string digit)))
+                               (lambda ()
+                                 (let ((before *body-count*))
+                                   (clim3-framebuffer:handle-text-input (edge-entry) text)
+                                   (settle)
+                                   (holds (= (1+ before) *body-count*))))))
+               (list #'clim3:finish-dialog))
+              (lambda ()
+                (clim3:accepting-values ()
+                  (incf *body-count*)
+                  ;; Reading a value before its field only works if the type stays the same.
+                  (unless new-type-p
+                    (clim3:field-value 'box))
+                  (prog1 (clim3:field 'box (list 'boxed-number :tag (if new-type-p (vector) 1))
+                                      :default (vector 7))
+                    (clim3:field-value 'box)))))))
+      (holds (equalp result (list (list 'box (vector (parse-integer
+                                                      (format nil "~{~D~}" digits))))
+                                  t))))))
+
+;;; What a field looks like does not matter for its value.
+
+(defparameter *styled-types*
+  '((boolean (:toggle :text) (t nil))
+    ((member :choices (:red :green :blue)) (:radio :option :list :text) (:red :green :blue))
+    ((clim3:subset :choices (:red :green :blue)) (:check :list :text)
+     ((:red) () (:red :blue) (:red :green :blue)))
+    ((integer :low 0 :high 9) (:slider :text) (0 4 9))))
+
+(defun styled-entry ()
+  (find 'it (dialog-entries) :key #'clim3-application::id))
+
+(defun check-styled-entry (type)
+  "Check that the field shows its value, and return a list of that, or NIL."
+  (let* ((entry (styled-entry))
+         (gadget (entry-field entry)))
+    (multiple-value-bind (object found-p) (clim3:field-value 'it)
+      (cond ((eq (clim3-application::style entry) :text)
+             (holds (equal (expected-entry-objects entry) (if found-p (list object) '())))
+             (holds (equalp (coerce (clim3-gadgets:text-elements gadget) 'list)
+                            (coerce (clim3-application::entry-elements entry) 'list))))
+            (found-p
+             (holds (clim3:ptypep object type))
+             (holds (equal object (clim3-gadgets:value gadget))))
+            (t
+             (holds (not (clim3:ptypep (clim3-gadgets:value gadget) type)))))
+      (if found-p (list object) '()))))
+
+(defproperty dialogs.each-style-shows-the-value
+    ((kind (gen-integer-in 0 3)) (first-style (gen-natural)) (required-p (gen-boolean))
+     (steps (list (frequency (5 (tuple :key (gen-member '(:down) '(:up) '(#\Space))))
+                             (2 (tuple :set (gen-natural)))
+                             (3 (tuple :style (gen-natural))))
+                  :max-length 10)))
+    (:suite :clim3.properties.dialogs :cost :stateful)
+  (destructuring-bind (type-name styles objects) (elt *styled-types* kind)
+    (let ((type (clim3:ptype type-name))
+          (style (elt styles (mod first-style (length styles))))
+          (known '()))
+      (flet ((perform (step)
+               (destructuring-bind (name argument) step
+                 (ecase name
+                   (:key
+                    ;; The space key opens the menu of an option pane.
+                    (unless (or (eq style :text)
+                                (and (eq style :option) (equal argument '(#\Space))))
+                      (clim3:focus (entry-field (styled-entry)))
+                      (apply #'press-key argument)
+                      (setf known (check-styled-entry type))))
+                   (:set
+                    (let ((object (elt objects (mod argument (length objects)))))
+                      (setf (clim3:field-value 'it) object
+                            known (list object))))
+                   (:style
+                    (setf style (elt styles (mod argument (length styles))))
+                    (setf (clim3:field-value 'again) argument)
+                    (when (null known)
+                      (setf known (check-styled-entry type))))))
+               (settle)
+               (classify (list style (first step)))
+               (holds (equal known (check-styled-entry type)))))
+        (with-edges (:height 400)
+          (let ((result
+                  (run-script
+                   (append
+                    (list (lambda ()
+                            (settle)
+                            (setf known (check-styled-entry type))))
+                    (loop for step in steps
+                          collect (let ((step step)) (lambda () (perform step))))
+                    (list (lambda ()
+                            (clim3:finish-dialog)
+                            (holds (and required-p (null known))))))
+                   (lambda ()
+                     (clim3:accepting-values ()
+                       (clim3:fields
+                        (clim3:field 'it type-name :style style :required required-p)
+                        (clim3:field 'again 'integer :default 0)))))))
+            (when (consp result)
+              (holds (eq t (second result)))
+              (holds (equal (append (if known (list 'it (first known)) '())
+                                    (list 'again (getf (first result) 'again)))
+                            (first result))))))))))
+
+(5am:test (dialogs.styles-of-types :suite :clim3.properties.dialogs)
+  (loop for (type style) in '((boolean :toggle) (integer :text) (typed-name :option)
+                              ((member :choices (1 2 3 4)) :radio)
+                              ((member :choices (1 2 3 4 5)) :option)
+                              ((clim3:subset :choices (1 2 3 4 5 6)) :check)
+                              ((clim3:subset :choices (1 2 3 4 5 6 7)) :list))
+        do (5am:is (eq style (clim3:field-style (clim3:ptype type)))))
+  (with-edges ()
+    (loop for (type style) in '((integer :slider) (integer :radio) (boolean :nothing))
+          do (5am:signals clim3:unsuitable-style
+               (clim3:accepting-values ()
+                 (clim3:field 'it type :style style))))
+    (5am:is (null (clim3-ext:layers (edge-window))))))
 
 ;;; The body reads a value before the form of its field, in the first evaluation.
 (5am:test (dialogs.a-value-is-read-before-its-field :suite :clim3.properties.dialogs)

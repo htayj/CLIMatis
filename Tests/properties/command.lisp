@@ -188,6 +188,19 @@ the calls and the input contexts of the event loop, both in order."
   "The arguments for NAMED, a list of :C and :D without duplicates."
   (loop for name in named append (ecase name (:c '(:c 40)) (:d '(:d blue)))))
 
+;;; What has not been given yet is left out at the end, and so is its name.
+(5am:test (command.the-user-is-told-what-is-given :suite :clim3.properties.command)
+  (loop for (arguments text) in '((() "Probe Named")
+                                  ((clim3:? clim3:?) "Probe Named")
+                                  ((1 clim3:?) "Probe Named 1")
+                                  ((1 2 :c clim3:?) "Probe Named 1 2")
+                                  ((1 clim3:? :c 40) "Probe Named 1 ? :c 40")
+                                  ((1 2 :d clim3:? :c 40) "Probe Named 1 2 :c 40"))
+        do (5am:is (equal text (with-output-to-string (stream)
+                                 (clim3-presentation:document-supply
+                                  (clim3:ptype 'clim3:command)
+                                  (cons 'probe-named arguments) stream))))))
+
 (defproperty command.named-arguments-can-be-read-back
     ((a (integer)) (b (integer)) (b-p (gen-boolean))
      (named (gen-member '() '(:c) '(:d) '(:c :d) '(:d :c))))

@@ -35,10 +35,10 @@
 
 ;;; The name of the class for each name of a type.  They are different
 ;;; for the types that have the name of a Common Lisp type.
-(defvar *class-names* (make-hash-table :test #'eq))
+(defvar *class-names* (make-hash-table :test #'eq :synchronized t))
 
 ;;; The instance that was made without any parameters for each class.
-(defvar *parameterless-types* (make-hash-table :test #'eq))
+(defvar *parameterless-types* (make-hash-table :test #'eq :synchronized t))
 
 (defun clim3-ext:register-presentation-type (name class-name)
   (setf (gethash name *class-names*) class-name)
@@ -56,18 +56,24 @@
        ,@class-options)
      (clim3-ext:register-presentation-type ',name ',name)))
 
+;;; When two threads make the type for CLASS at the same time, both get the
+;;; first one.
+(defun remember-type (class type)
+  (sb-ext:with-locked-hash-table (*parameterless-types*)
+    (or (gethash class *parameterless-types*)
+	(setf (gethash class *parameterless-types*) type))))
+
 (defun make-type (class initargs)
   (if (null initargs)
       (or (gethash class *parameterless-types*)
-	  (setf (gethash class *parameterless-types*) (make-instance class)))
+	  (remember-type class (make-instance class)))
       (apply #'make-instance class initargs)))
 
 (defun make-class-type (class initargs)
   (unless (null initargs)
     (error "The type ~s does not have any parameters." (class-name class)))
   (or (gethash class *parameterless-types*)
-      (setf (gethash class *parameterless-types*)
-	    (make-instance 'clim3:class-type :class class))))
+      (remember-type class (make-instance 'clim3:class-type :class class))))
 
 ;;; Return the presentation type that DESIGNATOR stands for, which is a
 ;;; type, the name of a type, a class, the name of a class, or a list of

@@ -46,6 +46,7 @@
    #:read-image #:write-image #:image-file-error
    #:zone-pixels
    #:figure #:figure-contains-p
+   #:graph
    #:line #:polyline #:polygon #:rectangle #:ellipse #:circle #:arrow
    #:connect #:disconnect
    #:event-loop
@@ -83,7 +84,7 @@
    #:gesture-table #:*gesture-table* #:define-gesture
    #:event-matches-p #:event-gestures
    #:cursor
-   #:clipboard #:clipboard-text
+   #:clipboard #:clipboard-text #:clipboard-refused
    #:timer-event #:event-tag
    #:timer #:schedule #:cancel
    #:process-events
@@ -156,10 +157,17 @@
    #:paragraph
    #:transcript
    #:clear-transcript
+   #:selectable-output #:output-selection-string #:*output-primary-limit*
+   #:copy-output-selection #:clear-output-selection
    #:make-text-output-stream
    #:with-text-style
    #:with-text-color
    #:with-output-as-zone
+   #:with-output-to-zone
+   #:with-margins
+   #:with-filled-output
+   #:tab-to
+   #:*fill-width*
    #:highlight #:unhighlight
    #:presentation #:gem #:presentation-label
    #:presentation-type #:define-presentation-type
@@ -176,6 +184,7 @@
    #:low #:high #:choices #:element-type #:types
    #:present #:present-to-string #:unparse #:presentation-content
    #:standard-presentation
+   #:with-output-as-presentation
    #:*presentation-highlight-color* #:*presentation-text-color*
    #:accept #:accept-from-string
    #:typed-input #:typed-input-text #:typed-input-parts
@@ -201,7 +210,7 @@
    #:applicable-translators #:call-translator
    #:menu-translator #:define-presentation-menu
    #:drag-translator #:define-drag-translator
-   #:pointer-documentation #:note-pointer-documentation
+   #:pointer-documentation #:note-pointer-documentation #:current-prompt
    #:sensitive-p
    #:define-command
    #:command-name
@@ -234,6 +243,11 @@
    #:standard-application
    #:make-application-window
    #:run-application
+   #:map-over-applications #:find-application #:call-in-application
+   #:define-application
+   #:paned-application #:application-title #:application-status
+   #:find-pane #:application-panes #:no-such-pane #:pane-name #:redisplay-pane
+   #:current-layout #:application-layouts #:no-such-layout #:layout-name
    #:exit-application
    #:open-window #:close-window #:window-close-requested
    #:handle-command-error
@@ -241,10 +255,12 @@
    #:quit
    #:menu-choose #:with-modal-zone #:notify-user
    #:pointer-documentation-pane
+   #:status-pane #:title-pane #:menu-bar-pane #:prompt-pane
    #:interactor-pane
    #:typed-field #:typed-field-object
    #:accepting-values #:accept-values #:field #:fields #:field-value
    #:finish-dialog #:cancel-dialog
+   #:field-style #:unsuitable-style
    #:no-dialog #:duplicate-field #:dialog-effect-in-body
    #:dialog-does-not-settle
    #:with-typeout
@@ -292,10 +308,15 @@
    #:attentive-p
    #:find-sensitive-zone
    #:note-sensitive-zone
-   #:accepts-press-p #:preview-event
+   #:accepts-press-p #:press-parts #:pressed-part #:press-effect #:same-effect-p
+   #:preview-event #:offer-unclaimed-key
    #:*pointed-zone*
    #:request-rank
-   #:press-gestures
+   #:press-gestures #:key-gestures
+   #:key-target-p #:key-object #:key-action
+   #:first-key-target #:next-key-target
+   #:show-hints #:argument-wanted-p
+   #:documented-gestures #:*menu-anchor*
    #:reserved-type
    #:register-presentation-type
    #:type-matches-p
@@ -306,6 +327,7 @@
    #:command-parameters #:parameter-name #:parameter-kind #:parameter-type
    #:parameter-prompt #:parameter-documentation #:parameter-keyword
    #:parameter-default #:complete-command-in-dialog
+   #:make-field-control
    #:add-translator #:perform-translator
    #:presentation-menu-entries #:choose-from-presentation-menu
    #:refresh-pointer
@@ -318,7 +340,8 @@
    #:destroyed-p
    #:set-cursor
    #:event-queue #:post-event #:next-event
-   #:focused-zone #:press-gives-focus-p
+   #:focused-zone #:press-gives-focus-p #:focus-in-place #:show-focus
+   #:show-focus-area
    #:window-focused-p #:set-text-input #:cancel-composition
    #:map-over-zones-at-position
    #:root-zone
@@ -348,6 +371,7 @@
    #:ensure-vsprawl-valid
    #:ensure-child-layouts-valid
    #:ensure-layout-valid
+   #:scroll-area-into-view
    #:scroll-mixin
    #:scroll-position #:scroll-limit #:scrollable-p
    #:impose-child-layouts
@@ -385,14 +409,27 @@
    #:paragraph-lines #:paragraph-index-at #:paragraph-index-position
    #:append-text
    #:append-zone
+   #:append-block
+   #:append-tab
+   #:zone-copy-text
    #:end-line
    #:clear-sink
    #:sink-column
+   #:sink-start-line-p
    #:sink-defaults
    #:call-with-text-style
    #:call-with-text-color
    #:call-with-output-as-zone
+   #:call-with-output-to-zone
+   #:call-with-output-as-presentation #:presented-line
+   #:graph-node
+   #:call-with-margins
+   #:call-with-filled-output
+   #:sink-line-format
+   #:make-line-format #:line-format-left #:line-format-right
+   #:line-format-wrap #:line-format-width
    #:register-font-family
    #:register-image-reader #:*maximum-image-size* #:image-source #:cause
    #:*command-table* #:*disabled-commands-count-p*
+   #:pane-names #:layout-names #:make-pane #:make-layout #:pane-slot
    ))

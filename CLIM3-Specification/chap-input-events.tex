@@ -45,9 +45,13 @@ of \code{key-event}.
 Return a keystroke, or \code{nil} if the key does not give one (such
 as a modifier key).
 
-\Defgeneric {event-repeat-p} {key-event}
+\Defgeneric {event-repeat-p} {event}
 
-Return \emph{true} if the event is due to the key being held down.
+Return \emph{true} if the event is due to a key being held down.  It can
+be called with a \code{key-event} or a \code{text-input-event}; for a
+\code{text-input-event}, it returns \emph{true} if the text is from a
+key that is held down.  Text from an input method is never marked like
+that.
 
 \Defclass {pointer-event}
 
@@ -153,6 +157,22 @@ steps) on \code{*button-handler*}; an unhandled \code{motion-event} is
 ignored.  Unless consumed to abort capture, keys follow the focus path,
 are checked for \code{Tab}/\code{Shift+Tab} focus movement, then offered
 to \code{*application*}, and finally given to \code{*key-handler*}.
+
+\Defgeneric {clim3-ext:preview-event} {client event}
+
+This function is called with each layer that can get input before the
+press of a key, text, or the press or release of a button is offered to
+any other client.  A method returns \emph{true} if it has used up the
+event; then a press or a key is not offered to anybody else.  For the
+release of a button, the return value does not matter: the client that
+has the pointer must learn that the button is up, and if there is none,
+the button handler is called.  While a zone has the pointer, the press
+of another button is given to that zone alone, and this function is not
+called.  The method on \code{clim3-ext:layer} calls this function with
+each floating zone in it.  The default method returns \code{nil}.  For
+a button press, the zone below the pointer is looked up anew after all
+layers have heard of the press (any previously cached path is
+forgotten), so a method can change what is under the pointer.
 
 \Defun {event-position} {event zone}
 

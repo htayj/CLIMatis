@@ -525,6 +525,15 @@
 (defmethod clim3:accepts-focus-p ((field interactor-field))
   (and (call-next-method) (null (covering-typein field))))
 
+;;; A part of it can still be seen beside the prompt.
+(defmethod clim3-ext:accepts-press-p ((field interactor-field) event)
+  (declare (ignore event))
+  (and (null (covering-typein field)) (call-next-method)))
+
+(defmethod clim3:handle-event :around
+    ((field interactor-field) (event clim3:button-press-event))
+  (if (null (covering-typein field)) (call-next-method) nil))
+
 ;;; Give the focus to FIELD, or if a prompt covers it, as soon as that is
 ;;; gone.
 (defun focus-field (field)
@@ -533,7 +542,7 @@
 		       nil
 		       (find typein *questions* :key #'shown-typein))))
     (cond ((null question)
-	   (clim3:focus field))
+	   (clim3-ext:focus-in-place field))
 	  (t
 	   (setf (focused-before question) field)
 	   (setf (clim3:focused-zone (clim3-ext:root-zone field)) nil)))))
@@ -558,7 +567,7 @@
 	       (some (lambda (typein) (zone-inside-p focused typein))
 		     (rest typeins)))
       (cond ((typep question 'session)
-	     (clim3:focus (field question)))
+	     (clim3-ext:focus-in-place (field question)))
 	    (t
 	     (setf (focused-before question) focused)
 	     (setf (clim3:focused-zone window) nil))))))
@@ -589,7 +598,7 @@
       (enter-pane session pane))))
 
 ;;; Find another place for QUESTION if it was in a window that has been
-;;; closed.
+;;; closed, or in a pane that is not in a window any more.
 (defgeneric place-if-lost (question))
 
 ;;; All that the user has typed goes along.
@@ -610,9 +619,12 @@
 	     (place-if-lost question)))
   (arrange-typeins))
 
-(defmethod clim3-ext:note-disconnected :after ((zone clim3:window) port)
+(defun place-lost-questions-later (port)
   (clim3-ext:post-event
    port (list :call nil (lambda () (place-lost-questions)))))
+
+(defmethod clim3-ext:note-disconnected :after ((zone clim3:window) port)
+  (place-lost-questions-later port))
 
 ;;; The window can be another one than when SESSION started, and what had the
 ;;; focus there gets it back.  An outer session goes on with what its field
@@ -630,12 +642,12 @@
       (let ((outer (session pane)))
 	(cond ((and (not (null outer))
 		    (or (null focused) (eq focused (field outer))))
-	       (clim3:focus (field outer)))
+	       (clim3-ext:focus-in-place (field outer)))
 	      ((null focused)
 	       (setf (keeps-focus-p pane)
 		     (or (kept-p session) (command-session-p session))))
 	      ((in-same-window-p focused pane)
-	       (clim3:focus focused)))))
+	       (clim3-ext:focus-in-place focused)))))
     (hide-typein session)
     (place-lost-questions)
     (unless (every #'up-to-date-p (fields-of-sessions))
@@ -645,9 +657,20 @@
 	     (lambda ()
 	       (mapc #'follow-contents (fields-of-sessions))))))))
 
+;;; Return the window that shows QUESTION now, or NIL.  The question can move to
+;;; another one.
+(defun question-window (question)
+  (let ((typein (shown-typein question))
+	(pane (if (typep question 'session) (pane question) nil)))
+    (cond ((not (null pane)) (clim3-ext:root-zone pane))
+	  ((not (null typein)) (clim3-ext:root-zone typein))
+	  (t nil))))
+
 (defun call-with-session (session)
   (let ((clim3-ext:*input-context* clim3-ext:*input-context*)
-	(*questions* (cons session *questions*)))
+	(*questions* (cons session *questions*))
+	(clim3-gadgets::*question-window*
+	  (lambda () (question-window session))))
     (unwind-protect
 	 (progn
 	   (place-session session)

@@ -62,6 +62,8 @@
 (defstruct (look (:type list) (:copier nil))
   ;; The characters that are displayed.
   chars
+  ;; The distance of the characters from where they would be otherwise.
+  indentation
   ;; The color of the characters.
   color
   ;; A list of the first column and the column after the last one of the
@@ -432,7 +434,8 @@
        (look-selection look))
       (if (null (look-annotations look))
 	  (dotimes (row (row-count rows))
-	    (clim3:with-position ((- *text-margin* (offset zone))
+	    (clim3:with-position ((- (+ *text-margin* (look-indentation look))
+				     (offset zone))
 				  (+ *line-padding* (* row height)))
 	      (clim3:paint-text (if (= (row-count rows) 1)
 				    (rows-string rows)

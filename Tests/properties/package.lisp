@@ -33,6 +33,7 @@
     gestures
     keys
     events
+    reader
     render
     drawing
     color
@@ -59,6 +60,7 @@
     focus
     scrolling
     gadgets
+    splits
     choices
     cursors
     clipboard
@@ -70,6 +72,7 @@
     key-processor
     application
     windows
+    frames
     layers
     menus
     options
@@ -88,6 +91,7 @@
     typed-fields
     typein
     dialogs
+    keyboard
     transcript
     buffers
     paragraph
@@ -96,10 +100,14 @@
     displays
     update
     damage
+    text-streams
+    select-text
+    graphs
     moves
     cover
     runs
     measuring
+    threads
     limits
     marks
     connection))

@@ -95,8 +95,9 @@
      ,@(type-events "pay x")
      (:key #\Esc)
      ,(check-line "")
+     ;; There is nothing left to give up.
      (:key #\Esc)
-     ,(check (lambda (demo) (is (null demo)))))))
+     ,(check (lambda (demo) (is (not (null demo))))))))
 
 (test typed-input.default
   (run-script
@@ -117,3 +118,9 @@
      ;; The line still has the focus.
      ,@(type-events "pay")
      ,(check-line "pay"))))
+
+(test typed-input.unknown-person
+  (run-script
+   'clim3-demo-typed-input:typed-input
+   `(,@(type-events "pay zoe")
+     ,(check-line-status :error "Nobody has the name zoe."))))

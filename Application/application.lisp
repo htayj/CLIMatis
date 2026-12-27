@@ -20,3 +20,10 @@
 (defclass clim3:view () ())
 
 (defgeneric clim3:key-processor (application view input-context))
+
+;;; The innermost dialog of the application, or NIL.
+(defvar *dialog* nil)
+
+;;; The evaluation of the body of a dialog that is going on, :CHECK during a
+;;; call of the function that checks the values, or NIL.
+(defvar *evaluation* nil)

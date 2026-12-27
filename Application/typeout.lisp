@@ -60,7 +60,8 @@
 ;;; was no output before the object was asked for.
 
 (defclass typeout (listed-pane clim3-gadgets:transient-zone)
-  ((%transcript :accessor transcript)
+  (;; NIL if it shows something else.
+   (%transcript :initform nil :accessor transcript)
    ;; True if it goes away as soon as the user has let go of what is in it.
    (%spent-p :initform nil :accessor spent-p)
    ;; True if it goes away as soon as no object is asked for.
@@ -75,8 +76,11 @@
 (defmethod being-asked-p ((asker null))
   nil)
 
+;;; It is never shown again, so the zones in the output can be used again.
 (defun hide-typeout (typeout)
-  (clim3-gadgets:hide-edge-zone typeout))
+  (clim3-gadgets:hide-edge-zone typeout)
+  (unless (null (transcript typeout))
+    (clim3-ext:clear-sink (transcript typeout))))
 
 (defmethod clim3-gadgets:note-window-closed ((typeout typeout) port)
   (declare (ignore port))
@@ -278,7 +282,9 @@
    ;; The typeout that got the most recent output, or NIL.
    (%typeout :initform nil :accessor typeout)
    ;; The typeouts that were not there before.
-   (%own-typeouts :initform '() :accessor own-typeouts)))
+   (%own-typeouts :initform '() :accessor own-typeouts)
+   ;; This is here because a typeout only exists when there is output.
+   (%line-format :initform nil :accessor clim3-ext:sink-line-format)))
 
 (defun usable-typeout-p (typeout window)
   (and (shown-p typeout)
@@ -299,11 +305,22 @@
 		       (push new (own-typeouts sink))
 		       new)))))))
 
-;;; Nobody sees the output for a window that has been closed.
+;;; Return the transcript for the next output.  Nobody sees the output for a
+;;; window that has been closed.
 (defun output-transcript (sink)
-  (if (connected-window-p (sink-window sink))
-      (transcript (ensure-typeout sink))
-      (clim3:transcript)))
+  (let ((transcript (if (connected-window-p (sink-window sink))
+			(transcript (ensure-typeout sink))
+			(clim3:transcript))))
+    (setf (clim3-ext:sink-line-format transcript)
+	  (clim3-ext:sink-line-format sink))
+    transcript))
+
+;;; Return the transcript that has the output so far, or NIL.
+(defun current-transcript (sink)
+  (let ((typeout (typeout sink)))
+    (if (or (null typeout) (not (usable-typeout-p typeout (sink-window sink))))
+	nil
+	(transcript typeout))))
 
 (defmethod clim3-ext:sink-defaults ((sink typeout-sink))
   (values (clim3:merge-text-styles
@@ -319,18 +336,29 @@
 (defmethod clim3-ext:append-zone ((sink typeout-sink) zone)
   (clim3-ext:append-zone (output-transcript sink) zone))
 
+(defmethod clim3-ext:append-block ((sink typeout-sink) zone)
+  (clim3-ext:append-block (output-transcript sink) zone))
+
+(defmethod clim3-ext:append-tab ((sink typeout-sink) position)
+  (clim3-ext:append-tab (output-transcript sink) position))
+
 (defmethod clim3-ext:end-line ((sink typeout-sink))
   (clim3-ext:end-line (output-transcript sink)))
 
 (defmethod clim3-ext:sink-column ((sink typeout-sink))
-  (let ((typeout (typeout sink)))
-    (if (or (null typeout) (not (usable-typeout-p typeout (sink-window sink))))
+  (let ((transcript (current-transcript sink)))
+    (if (null transcript)
 	0
-	(clim3-ext:sink-column (transcript typeout)))))
+	(clim3-ext:sink-column transcript))))
+
+(defmethod clim3-ext:sink-start-line-p ((sink typeout-sink))
+  (let ((transcript (current-transcript sink)))
+    (or (null transcript)
+	(clim3-ext:sink-start-line-p transcript))))
 
 (defmethod clim3-ext:clear-sink ((sink typeout-sink))
   (let ((typeout (typeout sink)))
-    (unless (or (null typeout) (not (shown-p typeout)))
+    (unless (null typeout)
       (hide-typeout typeout))))
 
 (defun call-with-typeout (thunk &key window)

@@ -86,3 +86,12 @@
 	 (loop for (nil action) in (clim3-demo:keystrokes demo)
 	       do (is (find-action-zone action)))
 	 nil)))))
+
+;;; No key takes the return key away from the result, and neither does a
+;;; button in the header after something was typed.
+(test calculator.return
+  (loop for count from 0 to 6
+	do (check-calculator `((:key #\1)
+			       ,@(loop repeat count collect '(:key #\Tab))
+			       (:key #\2) (:key #\+) (:key #\3) (:key #\Return))
+			     "15")))

@@ -374,6 +374,10 @@
 	      collect (list (if (> start column) (+ start length) start)
 			    string)))))
 
+;;; The caret is before the prompt and not on it.
+(defun text-indentation (control)
+  (if (prompting-p control) *caret-width* 0))
+
 ;;; Return the string that LINE displays when it shows the line with the
 ;;; number NUMBER, without the prompt, and the column of the caret or NIL.
 (defun line-display (control line number)
@@ -444,6 +448,7 @@
 	(multiple-value-bind (start end) (selection control)
 	  (make-look
 	   :chars (if (prompting-p control) (prompt control) chars)
+	   :indentation (text-indentation control)
 	   :color (if (prompting-p control)
 		      (prompt-color *theme*)
 		      (gadget-text-color *theme*))
@@ -915,8 +920,10 @@
 ;;; Return true if there is something to do for the key press EVENT.
 (defun handle-text-key (control event)
   (cond ((clim3:event-matches-p event :copy)
-	 (copy-selection control)
-	 t)
+	 ;; Otherwise the window can still have a mark in printed output.
+	 (when (selection control)
+	   (copy-selection control)
+	   t))
 	((clim3:event-matches-p event :cut)
 	 (cut-selection control)
 	 t)
@@ -984,6 +991,10 @@
 		       (max 0 (min vpos (- (clim3:height view) height))))
 		    width
 		    height)))))))
+
+(defmethod clim3-ext:show-focus-area ((control text-control))
+  (multiple-value-call #'clim3-ext:scroll-area-into-view
+    control (clim3:text-cursor-area control)))
 
 (defun set-composition (control composition)
   (unless (equal composition (composition control))

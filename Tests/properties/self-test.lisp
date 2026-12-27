@@ -54,3 +54,42 @@ DOMAIN with its trial."
 (5am:test self-test.time-limits-count-computing-only
   (5am:is-true (stopped-p (lambda () (loop))))
   (5am:is-false (stopped-p (lambda () (use-kernel-time 3/10)))))
+
+(defproperty self-test-passes ((number (gen-natural))) (:suite nil)
+  (holds (<= 0 number)))
+
+(defproperty self-test-fails ((number (gen-natural))) (:suite nil)
+  (holds (< number 0)))
+
+(defproperty self-test-is-known-to-fail ((number (gen-natural)))
+    (:suite nil :known-failure "This is a test.")
+  (holds (< number 0)))
+
+(5am:test self-test.a-planted-run-shows-what-fails-without-a-defect
+  (flet ((run (&rest names)
+           (let* ((values '())
+                  (output (with-output-to-string (*standard-output*)
+                            (setf values (multiple-value-list
+                                          (sound-properties (mapcar #'find-property names) 1))))))
+             (list* output (mapcar #'property-name (first values)) (rest values)))))
+    (destructuring-bind (output sound failed-p)
+        (run 'self-test-passes 'self-test-is-known-to-fail)
+      (5am:is (equal '(self-test-passes) sound))
+      (5am:is (null failed-p))
+      (5am:is (search "is a known failure: This is a test." output)))
+    (destructuring-bind (output sound failed-p) (run 'self-test-fails 'self-test-passes)
+      (5am:is (equal '(self-test-passes) sound))
+      (5am:is-true failed-p)
+      (5am:is (search "self-test-fails: fails without a planted defect" output))
+      (5am:is (search "shrunk:    0" output)))))
+
+;;; The parts of the planted defects
+
+(defproperty self-test.each-planted-defect-is-in-one-part
+    ((defects (list (gen-natural) :max-length 40)) (count (gen-integer-in 1 9)))
+    (:suite :clim3.properties.self-test)
+  (let ((parts (loop for part from 1 to count
+                     collect (defects-of-part defects part count))))
+    (holds (equal (sort (copy-list defects) #'<) (sort (copy-list (reduce #'append parts)) #'<)))
+    (holds (<= (- (reduce #'max parts :key #'length) (reduce #'min parts :key #'length))
+               1))))

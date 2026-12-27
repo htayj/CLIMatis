@@ -158,7 +158,7 @@
 	'()
 	(clim3:input-history (clim3-presentation:current-application) key))))
 
-(defun same-contents-p (field elements)
+(defun contains-elements-p (field elements)
   (let ((now (contents field)))
     (and (= (length now) (length elements))
 	 (every #'eql now elements))))
@@ -201,7 +201,7 @@
   (unless (null (yanked field))
     (destructuring-bind (end elements) (cdddr (yanked field))
       (unless (and (= end (clim3-gadgets:caret-index field))
-		   (same-contents-p field elements))
+		   (contains-elements-p field elements))
 	(setf (yanked field) nil)))))
 
 ;;; Replace what was yanked by the entry before it.  Return NIL if the user
@@ -222,7 +222,7 @@
   (destructuring-bind (entries index typed elements)
       (or (recalled field)
 	  (list '() -1 "" '()))
-    (when (or (null entries) (not (same-contents-p field elements)))
+    (when (or (null entries) (not (contains-elements-p field elements)))
       (setf entries (field-entries field)
 	    index -1
 	    typed (field-text field)))
