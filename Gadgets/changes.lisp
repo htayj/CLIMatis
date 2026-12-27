@@ -104,7 +104,8 @@
    cover backdrop focus-mark button-edges button butcon toggle
    choice item-zone box radio-box check-box list-box option-pane option-label
    menu-bar menu-heading menu-entry menu-panel bar-action
-   scroller split hsplit vsplit divider divider-line
+   scroller automatic-scroller filling-viewport
+   split hsplit vsplit divider divider-line
    text-control text-field text-editor text-rows
    output-surface output-wash output-strip
    clim3:standard-presentation clim3-presentation::presented-block)

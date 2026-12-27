@@ -438,7 +438,9 @@ which has no element if ARITY is :NONE and any number if it is :ANY."
 (define-update-kind :vsplit :any (v children)
   (update-split #'clim3-gadgets:vsplit v children))
 (define-update-kind :scroller :one (v children)
-  (clim3-gadgets:scroller (update-pair (list (update-scrollee children))) :horizontal (evenp v)))
+  (clim3-gadgets:scroller (update-pair (list (update-scrollee children)))
+                          :horizontal (/= (mod v 3) 1) :vertical (/= (mod v 3) 2)
+                          :bars (if (< v 3) :always :when-needed)))
 (define-update-kind :plain-scrollbars :one (v children)
   (let ((scroll (clim3:scroll (update-scrollee children))))
     (clim3:vbox*

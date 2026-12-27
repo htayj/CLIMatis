@@ -1092,6 +1092,25 @@
   scrolling.view-matches-a-model clim3:vscroll (0 0)
   ((:contents 0 51) (:to nil 1) (:window 1 51) (:window 2 0)))
 
+(define-regression scrolling.only-the-needed-bars.one-brings-the-other
+  scrolling.only-the-needed-bars :both
+  ((100 100 99 10100) (100 100 100 10000) (100 100 101 10000) (100 100 40 8000)))
+
+(define-regression scrolling.only-the-needed-bars.smaller-than-a-bar
+  scrolling.only-the-needed-bars :both ((0 0 50 200) (5 6 80 0) (9 40 20 5000) (80 4 0 0)))
+
+(define-regression scrolling.the-clients-sprawl-does-not-decide-about-bars.opposite
+  scrolling.the-clients-sprawl-does-not-decide-about-bars 90 200)
+
+(define-regression scrolling.a-shorter-flow-beside-a-bar-keeps-it.two-tall-bricks
+  scrolling.a-shorter-flow-beside-a-bar-keeps-it 90)
+
+(define-regression scrolling.only-the-needed-bars.wrap-beside-the-bar
+  scrolling.only-the-needed-bars :vertical ((100 100 40 11000) (100 100 40 10000)))
+
+(define-regression scrolling.a-page-fills-and-comes-back-to-its-place.taller-window
+  scrolling.a-page-fills-and-comes-back-to-its-place 180 35 20)
+
 (define-regression scrolling.bars-do-not-lag.larger-window
   scrolling.bars-do-not-lag (10 300) t t ((200 200)))
 
