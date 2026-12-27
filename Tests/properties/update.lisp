@@ -277,6 +277,9 @@ which has no element if ARITY is :NONE and any number if it is :ANY."
                  collect " and "))
    :style (update-style v) :color (update-color v)
    :align (aref #(:left :center :right) (mod v 3))))
+(define-update-kind :selectable-output :any (v children)
+  (clim3:selectable-output
+   (clim3:paragraph (cons (update-word v) children) :style (update-style v))))
 (define-update-kind :transcript :any (v children)
   (let* ((transcript (clim3:transcript :wrap (evenp v)))
          (stream (clim3:make-text-output-stream transcript)))
@@ -386,12 +389,35 @@ which has no element if ARITY is :NONE and any number if it is :ANY."
                             :editable-p (/= v 2) :enabled-p (/= v 4)
                             :wrong-range (if (oddp v) (cons 0 (min v 2)) nil)
                             :on-change (teller :text-field v)))
+(define-update-kind :typed-field :none (v)
+  (clim3:typed-field (elt '(integer string) (mod v 2))
+                     :value (if (oddp v) (update-word v) v)
+                     :columns (+ 3 v) :enabled-p (/= v 4)
+                     :on-change (teller :typed-field v)))
+(define-update-kind :mixer :none (v)
+  (make-instance 'clim3-demo-dialogs::mixer
+                 :value (update-color v) :enabled-p (/= v 4)
+                 :on-change (teller :mixer v)))
 (define-update-kind :text-editor :none (v)
   (clim3-gadgets:text-editor :value (format nil "~a~%~a" (update-word v) v)
                              :columns (+ 3 v) :rows (1+ (mod v 3))
                              :wrong-range (if (oddp v) (cons 0 (min v 2)) nil)
                              :editable-p (/= v 2) :enabled-p (/= v 4)
                              :on-change (teller :text-editor v)))
+(defun update-split (maker variant children)
+  (funcall maker children
+           :default (loop for index from 0 below (length children)
+                          collect (1+ (mod (* index variant) 3)))
+           :value (if (evenp variant)
+                      nil
+                      (loop for index from 0 below (length children)
+                            collect (+ variant index)))
+           :enabled-p (/= variant 4)
+           :on-change (teller :split variant)))
+(define-update-kind :hsplit :any (v children)
+  (update-split #'clim3-gadgets:hsplit v children))
+(define-update-kind :vsplit :any (v children)
+  (update-split #'clim3-gadgets:vsplit v children))
 (define-update-kind :scroller :one (v children)
   (clim3-gadgets:scroller (update-pair (list (update-scrollee children))) :horizontal (evenp v)))
 (define-update-kind :plain-scrollbars :one (v children)
@@ -620,8 +646,11 @@ for its number and the node."
     clim3-gadgets::part clim3-gadgets::decorated clim3-gadgets::box
     clim3-gadgets:text-control
     clim3-gadgets:choice clim3-gadgets:selection-mark clim3-gadgets:slider
+    clim3-gadgets:split
     clim3-gadgets-default::bar clim3-gadgets-default::ditch
     clim3-gadgets-default::mark
+    ;; Only made by layout under the wash, never by the client of UPDATE.
+    clim3-gadgets::output-strip
     ;; It takes the place of another zone before the update is done.
     clim3-update::stand-in
     ;; Only layers contain these, and the client can not update a layer.
@@ -631,6 +660,7 @@ for its number and the node."
     clim3-gadgets::strip
     clim3-gadgets::menu-layer clim3-gadgets::bar-layer
     clim3-gadgets::option-layer clim3-presentation::drag-layer
+    clim3-framebuffer::hint-layer
     clim3-gadgets::menu-panel clim3-gadgets::menu-entry
     clim3-gadgets::submenu-mark clim3-application::column
     clim3-application::return-mark
@@ -638,7 +668,7 @@ for its number and the node."
     ;; An application makes it once, and never while something is updated.
     clim3-application::display-pane
     ;; It is only there while something is asked for.
-    clim3-application::interactor-field
+    clim3-application::interactor-field clim3:field clim3-application::dialog-field
     clim3-gadgets::overlay clim3-application::typein
     clim3-application::typein-pane clim3-application::typeout))
 

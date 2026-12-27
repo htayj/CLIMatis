@@ -24,6 +24,10 @@
    ;; Keys consist of the size, and of what IMAGE-KEY returns.
    (%scaled-images :initform (make-hash-table :test #'equal)
 		   :reader scaled-images)
+   ;; The most recent target of the keys, or NIL.  See the class TARGET.
+   (%target :initform nil :accessor target)
+   ;; The hints that are shown, or NIL.  See the class HINT-SET.
+   (%hint-set :initform nil :accessor hint-set)
    ;; The last arguments of SET-CURSOR, a root zone and a shape.
    (%shown-cursor :initform '(nil . nil) :accessor shown-cursor)
    ;; The number of invocations of the event loop that are active.

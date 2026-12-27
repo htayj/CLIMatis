@@ -10,6 +10,7 @@
     clim3-gadgets-default::vditch clim3-gadgets-default::hditch clim3-gadgets::cover
     clim3-gadgets::bar-action-cover clim3-gadgets::backdrop clim3-gadgets::focus-mark
     clim3-gadgets::text-background clim3-gadgets::button-edges
+    clim3-gadgets::divider-line clim3-gadgets::output-strip
     clim3-application::return-mark clim3-ext:presented-line clim3:input
     clim3-ext:compound-mixin))
 

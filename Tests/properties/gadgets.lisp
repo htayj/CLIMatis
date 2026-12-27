@@ -687,7 +687,7 @@
 
 (defparameter *focusable-kinds*
   '(:button :butcon :toggle :slider :radio-box :check-box :list-box :long-list :option-pane
-    :heading :bar-action :text-field :wrong-field :text-editor))
+    :heading :bar-action :divider :text-field :wrong-field :text-editor))
 
 (defparameter *selecting-kinds* '(:toggle :radio-box :check-box :list-box :long-list))
 
@@ -709,13 +709,15 @@ next key is for is also selected."
               (clim3:make-command-table :commands '(probe-none)
                                         :menu '(("File" ("Open" probe-none))
                                                 ("Run" probe-none)))))
+            (:divider (clim3-gadgets:hsplit (list (clim3:brick 30 40) (clim3:brick 30 40))))
             (:text-field (clim3-gadgets:text-field :value "ab"))
             (:wrong-field (clim3-gadgets:text-field :value "ab" :wrong-range '(0 . 1)))
             (:text-editor (clim3-gadgets:text-editor :value "ab")))))
     (values zone
-            (if (eq kind :bar-action)
-                (first (zones-in 'clim3-gadgets::bar-action zone))
-                zone))))
+            (case kind
+              (:bar-action (first (zones-in 'clim3-gadgets::bar-action zone)))
+              (:divider (first (zones-in 'clim3-gadgets::divider zone)))
+              (t zone)))))
 
 (defun call-with-focusable-gadget (kind selected-p function)
   "Call FUNCTION with the entry of a window with a gadget of KIND in a frame, with the gadget,

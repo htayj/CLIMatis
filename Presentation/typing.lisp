@@ -21,6 +21,7 @@
    (%condition :initform nil :accessor failure)
    ;; As in the input buffer.
    (%tokens :initform '() :accessor tokens)
+   (%parsed :initform '() :accessor parsed)
    ;; Where the parser stopped.
    (%stop :initform 0 :accessor stop)))
 
@@ -44,8 +45,22 @@
       (clim3:parse-error* (condition)
 	(setf (failure reading) condition)))
     (setf (tokens reading) (tokens buffer)
+	  (parsed reading) (parsed buffer)
 	  (stop reading) (clim3:buffer-position buffer))
     reading))
+
+;;; READING is of a text that is right.  Return the parts of it that are not
+;;; inside another part, in the order of the text.  They are as in the input
+;;; buffer.
+(defun outermost-parts (reading)
+  (let ((parts '())
+	(limit (length (elements reading))))
+    (loop for part in (rest (parsed reading))
+	  for (type start) = part
+	  do (when (and (< start limit) (not (eq type *any-text-type*)))
+	       (setf limit start)
+	       (push part parts)))
+    parts))
 
 (defun blank-p (elements)
   (every #'whitespace-p elements))

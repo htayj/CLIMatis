@@ -12,6 +12,11 @@
 ;;; :SELECT-ALSO adds or removes an item, and :SELECT-RANGE selects
 ;;; everything between the item and the one that was clicked on before.
 ;;; A method on CLICK-ITEM can change this.
+;;;
+;;; A key that moves the mark also selects the item, or everything up to it
+;;; together with the shift key.  If the mode is :SOME, then the control key
+;;; leaves the selected items alone, and the space key adds or removes the
+;;; item with the mark.
 
 (defclass list-box (choice)
   ((%rows :initform (clim3:vtree) :reader rows)
@@ -96,24 +101,31 @@
 (defun show-item (choice index)
   (clim3:scroll-into-view (aref (item-zones choice) index)))
 
+(defun move-cursor (choice index)
+  (show-item choice index)
+  (setf (cursor choice) index))
+
 (defmethod handle-choice-key ((choice list-box) keystroke)
   (destructuring-bind (&optional key &rest modifiers) keystroke
-    (let ((index (row-for-key choice key)))
-      (cond ((and (not (null index))
-		  (or (null modifiers)
-		      (and (equal modifiers '(:shift))
-			   (eq (mode choice) :some))))
-	     ;; What the client does can transfer control.
-	     (show-item choice index)
-	     (click-item choice index
-			 (if (null modifiers) :select :select-range))
-	     t)
-	    ((equal keystroke '(#\Space))
-	     (click-item choice (cursor choice)
-			 :select-also)
-	     t)
-	    (t
-	     nil)))))
+    (let ((index (row-for-key choice key))
+	  (some-p (eq (mode choice) :some)))
+      (flet ((modifiers-p (&rest names)
+	       (and (equal modifiers names)
+		    (or (null names) some-p))))
+	(cond ((and (not (null index)) (modifiers-p :control))
+	       (move-cursor choice index)
+	       t)
+	      ((and (not (null index)) (or (modifiers-p) (modifiers-p :shift)))
+	       ;; What the client does can transfer control.
+	       (show-item choice index)
+	       (click-item choice index
+			   (if (null modifiers) :select :select-range))
+	       t)
+	      ((and (eql key #\Space) (or (modifiers-p) (modifiers-p :control)))
+	       (click-item choice (cursor choice) :select-also)
+	       t)
+	      (t
+	       nil))))))
 
 ;;; A list box can have any height, so client code decides on one, for
 ;;; example by means of a VFRAME.

@@ -30,13 +30,26 @@
       (prefix key-processor)
       '()))
 
+;;; Return what the command table in effect has for SEQUENCE.
+(defun meaning-of-keystrokes (sequence)
+  (if (typep clim3-ext:*command-table* 'clim3:command-table)
+      (clim3:lookup-keystrokes clim3-ext:*command-table* sequence)
+      nil))
+
+;;; Return true if KEYSTROKE shows hints because it means nothing else.  A
+;;; key of a command is not free while an argument is acquired either, so
+;;; that it never means something else.
+(defun show-hints-if-free (keystroke)
+  (and (clim3:event-matches-p
+	(make-instance 'clim3:key-press-event :keystroke keystroke)
+	:hints-if-free)
+       (null (meaning-of-keystrokes (list keystroke)))
+       (clim3-ext:show-hints clim3:*port*)))
+
 (defun submit-command-keystroke (key-processor keystroke)
   (let* ((pending (pending-prefix key-processor))
 	 (sequence (append pending (list keystroke)))
-	 (result (if (typep clim3-ext:*command-table* 'clim3:command-table)
-		     (clim3:lookup-keystrokes
-		      clim3-ext:*command-table* sequence)
-		     nil)))
+	 (result (meaning-of-keystrokes sequence)))
     (setf (prefix key-processor) (if (eq result :prefix) sequence '())
 	  (acquisition key-processor) *acquisition*)
     (cond ((eq result :prefix)
@@ -46,6 +59,8 @@
 	     (clim3:supply result 'clim3:command)))
 	  ((and (not (null pending))
 		(equal keystroke (abort-keystroke key-processor)))
+	   nil)
+	  ((and (null pending) (show-hints-if-free keystroke))
 	   nil)
 	  ((boundp 'clim3:*application*)
 	   (clim3:unbound-keystrokes clim3:*application* sequence)))))
@@ -68,4 +83,6 @@
 	 (cond ((equal keystroke (abort-keystroke key-processor))
 		(clim3:abort))
 	       ((equal keystroke '(#\Return))
-		(clim3-ext:supply-default))))))
+		(clim3-ext:supply-default))
+	       (t
+		(show-hints-if-free keystroke))))))

@@ -1019,7 +1019,9 @@ scope that it began with."
                          (:loop (if prompt
                                     (list (list :question
                                                 (clim3-command::argument-prompt
-                                                 'prompt-ask (clim3:ptype 'integer)))
+                                                 'prompt-ask
+                                                 (first (clim3-ext:command-parameters
+                                                         'prompt-ask))))
                                           (list :command nil))
                                     (list (list :command nil))))))))
     (if (and (= (length requests) 1) (eq (caar requests) :command) (not command-loop-p))
