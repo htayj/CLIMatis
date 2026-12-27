@@ -228,6 +228,9 @@
    #:make-application-window
    #:run-application
    #:map-over-applications #:find-application #:call-in-application
+   #:paned-application #:application-title
+   #:find-pane #:application-panes #:no-such-pane #:pane-name
+   #:current-layout #:application-layouts #:no-such-layout #:layout-name
    #:exit-application
    #:open-window #:close-window #:window-close-requested
    #:handle-command-error
@@ -378,4 +381,5 @@
    #:register-font-family
    #:register-image-reader #:*maximum-image-size* #:image-source #:cause
    #:*command-table* #:*disabled-commands-count-p*
+   #:pane-names #:layout-names #:make-pane #:make-layout #:pane-slot
    ))

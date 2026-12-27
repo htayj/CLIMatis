@@ -225,7 +225,6 @@
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
 ;;; Generic function EVENT-LOOP.
-
 ;;;
 ;;; Only one thread at a time can run the event loop of PORT.  An error is
 ;;; signaled in any other thread that calls this function meanwhile.

@@ -3656,3 +3656,43 @@
     (:suite :clim3.properties.frames
      :function clim3-framebuffer::refresh-suspended-focuses)
   (constantly nil))
+
+(define-planted-defect frames.the-old-slots-are-not-emptied
+    (:suite :clim3.properties.frames :function clim3-application::move-panes)
+  (lambda (application layout holder)
+    (setf (clim3-application::shown-layout application) nil
+          (clim3:child (clim3-application::holder application)) nil)
+    (call-original application layout holder)))
+
+(define-planted-defect frames.a-pane-that-is-not-shown-is-made-again
+    (:suite :clim3.properties.frames :function clim3:find-pane)
+  (lambda (pane-name &optional (application clim3:*application*))
+    (let ((known (assoc pane-name (clim3-application::panes application))))
+      (when (and known (null (clim3-ext:parent (cdr known))))
+        (setf (clim3-application::panes application)
+              (remove known (clim3-application::panes application))))
+      (call-original pane-name application))))
+
+(define-planted-defect frames.a-layout-is-known-before-it-is-made
+    (:suite :clim3.properties.frames :function clim3-application::find-layout)
+  (lambda (application layout-name)
+    (if (assoc layout-name (clim3-application::layouts application))
+        (call-original application layout-name)
+        (let ((entry (cons layout-name
+                           (clim3-application::make-layout (clim3:wrap) '()))))
+          (unwind-protect (call-original application layout-name)
+            (alexandria:appendf (clim3-application::layouts application)
+                                (list entry)))))))
+
+(define-planted-defect frames.a-drag-goes-on-after-a-switch
+    (:suite :clim3.properties.frames
+     :method (clim3:release-capture (clim3-framebuffer:framebuffer-port)))
+  (constantly nil))
+
+(define-planted-defect frames.a-pane-is-taken-out-of-any-zone
+    (:suite :clim3.properties.frames
+     :function clim3-application::check-panes-movable)
+  (lambda (application layout)
+    (loop for (pane-name) in (clim3-application::layout-slots layout)
+          for parent = (clim3-ext:parent (clim3:find-pane pane-name application))
+          do (when parent (setf (clim3:child parent) nil)))))

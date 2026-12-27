@@ -3610,3 +3610,25 @@
   frames.a-moved-text-field-keeps-its-state
   ((:type "aB. aB. aB. aB. aB.") (:command :backward-word t) (:pass 60) (:move t) (:pass 60)
    (:compose "Ba" 1) (:move nil) (:pass 20) (:away t 70) (:type "a") (:pass 60)))
+
+(define-regression frames.layouts-match-a-model.back-and-forth
+  frames.layouts-match-a-model (:scroll :field) ((0 1) (1) ())
+  ((:scroll-slot 0 7) (:scroll 0 50) (:switch 1) (:type 0) (:switch 0) (:switch 2)
+   (:switch 0) (:run-again 1) (:run-again 0)))
+
+(define-regression frames.layouts-match-a-model.trouble
+  frames.layouts-match-a-model (:scroll :field :field) ((0) (0 1) (2))
+  ((:trouble :pane 1 :error 1) (:trouble :layout 1 :throw 1) (:trouble :layout 1 :switch 1)
+   (:switch 1) (:trouble :pane 2 :throw 2) (:switch 2) (:switch 0)))
+
+(define-regression frames.a-switch-does-not-lay-out-the-panes.many-zones
+  frames.a-switch-does-not-lay-out-the-panes 40)
+
+(define-regression frames.a-switch-ends-a-drag.pin-1 frames.a-switch-ends-a-drag 5)
+
+(define-regression frames.what-is-wrong-changes-nothing.pin-1
+  frames.what-is-wrong-changes-nothing "a")
+
+(define-regression frames.a-moved-text-field-keeps-its-state.scrolled-text
+  frames.a-moved-text-field-keeps-its-state
+  ((:type "aaaaaaaa") (:command :backward-char nil) (:away nil 0)))

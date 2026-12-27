@@ -12,4 +12,5 @@
    (:file "registry")
    (:file "run")
    (:file "modal")
-   (:file "panes")))
+   (:file "panes")
+   (:file "layouts")))
