@@ -5123,3 +5123,19 @@
 
 (define-regression typed-input.a-key-paints-only-the-line.longer-argument
   typed-input.a-key-paints-only-the-line 4 ((#\2) (#\1) (:left) (:right)))
+
+(define-regression scrolling.a-following-view-goes-along-with-the-end.output-at-the-end
+  scrolling.a-following-view-goes-along-with-the-end
+  (30 30 30) nil ((:write 20) (:look 0) (:write 5)))
+
+(define-regression scrolling.a-following-view-goes-along-with-the-end.output-further-up
+  scrolling.a-following-view-goes-along-with-the-end
+  (30 30 30) nil ((:scroll -10) (:write 20) (:look 0) (:scroll 1000) (:write 20)))
+
+(define-regression scrolling.a-following-view-goes-along-with-the-end.deleted-lines
+  scrolling.a-following-view-goes-along-with-the-end
+  (30 30 30 30) 4 ((:scroll -20) (:write 20) (:look 0) (:write 20)))
+
+(define-regression scrolling.a-following-view-goes-along-with-the-end.lower-window
+  scrolling.a-following-view-goes-along-with-the-end
+  (30 30 30) nil ((:height 20) (:write 10)))

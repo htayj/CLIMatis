@@ -138,6 +138,8 @@ which has no element if ARITY is :NONE and any number if it is :ANY."
   (clim3:hscroll (update-scrollee children)))
 (define-update-kind :vscroll :one (v children)
   (clim3:vscroll (update-scrollee children)))
+(define-update-kind :following-vscroll :one (v children)
+  (clim3:following-vscroll (update-scrollee children)))
 ;;; Nothing to see, but in a paragraph it moves the words.
 (define-update-kind :spacer :none (v) (clim3:brick (* 9 v) 0))
 (define-update-kind :brick :one (v children)

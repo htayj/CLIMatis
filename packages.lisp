@@ -26,7 +26,7 @@
    #:pile #:pile*
    #:center #:top #:bottom #:left #:right
    #:top-left #:top-right #:bottom-left #:bottom-right
-   #:scroll #:vscroll #:hscroll
+   #:scroll #:vscroll #:hscroll #:following-vscroll
    #:scroll-to #:scroll-by #:scroll-by-units
    #:scroll-into-view #:scroll-step
    #:scrollbar #:vscrollbar #:hscrollbar
