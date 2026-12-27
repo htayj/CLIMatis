@@ -562,9 +562,13 @@ room for the ones at the bottom, and the ones at the bottom all have the
 same height so that the most recent one covers the others.  The window
 lays out its contents again when a zone at the bottom of a layer that
 takes space comes, goes, or gets another height.  The other sides are
-\code{:below} and \code{:right}.  If there is no room on that side of
-the anchor, the zone is on the opposite side, and if there is none there
-either, it covers the anchor.  This is decided anew by each layout.
+\code{:below}, \code{:right}, and \code{:clear}.  For \code{:below} and
+\code{:right}, if there is no room on that side of the anchor, the zone
+is on the opposite side, and if there is none there either, it covers
+the anchor.  For \code{:clear}, the zone is placed directly above or
+below the anchor, wherever there is more room, and is as wide as the
+window; it never covers the anchor, so it is made smaller if there is
+not enough room.  This is decided anew by each layout.
 
 \Defun {clim3-ext:move-floating} {floating anchor}
 
@@ -637,12 +641,13 @@ instance of \code{class}.
 Remove what \code{clim3-gadgets:show-transient-zone} has returned.
 
 \Defun {clim3-gadgets:show-edge-zone} {window zone side class \newline
-  \optional layer}
+  \key layer anchor}
 
-Show \code{zone} at the edge \code{side} (\code{:top} or
-\code{:bottom}) of \code{window}, using \code{layer} (by default the
-active input layer of \code{window} if there is one) or an edge overlay
-otherwise, and return the resulting instance of \code{class}.
+Show \code{zone} at the edge \code{side} (\code{:top} or \code{:bottom},
+or \code{:clear} when \code{anchor} is a zone in \code{window}) of
+\code{window}, using \code{layer} (by default the active input layer of
+\code{window} if there is one) or an edge overlay otherwise, and return
+the resulting instance of \code{class}.
 
 \Defun {clim3-gadgets:hide-edge-zone} {transient}
 
