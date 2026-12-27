@@ -297,7 +297,10 @@
 
 (defun note-modification (buffer start removed inserted ended begun)
   (when *recording-p*
-    (push (make-modification start removed inserted ended begun)
+    ;; REMOVED is a fresh string, but the caller can reuse INSERTED.
+    (push (make-modification start removed
+			     (if (zerop (length inserted)) "" (copy-seq inserted))
+			     ended begun)
 	  (modifications (open-step buffer)))))
 
 (defun whitespace-p (char)

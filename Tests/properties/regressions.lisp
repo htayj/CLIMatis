@@ -1947,6 +1947,12 @@
   edit.undo-and-redo-match-the-model "a"
   (:delete-backward-char (:undo 1) :newline (:redo 1)))
 
+(define-regression edit.history-keeps-what-was-inserted.longer-input
+  edit.history-keeps-what-was-inserted "" nil t)
+
+(define-regression edit.history-keeps-what-was-inserted.fragment
+  edit.history-keeps-what-was-inserted "bc" t nil)
+
 (define-regression edit.commands-do-not-modify-a-read-only-buffer.undo
   edit.commands-do-not-modify-a-read-only-buffer "a" (:newline) ((:undo 1)))
 

@@ -1952,6 +1952,15 @@
       (call-original buffer step amend-p)
       (setf (clim3-edit::redo-steps buffer) redos))))
 
+(define-planted-defect edit.history-keeps-the-callers-string
+    (:suite :clim3.properties.edit :function clim3-edit::note-modification)
+  (lambda (buffer start removed inserted ended begun)
+    (call-original buffer start removed inserted ended begun)
+    (when clim3-edit::*recording-p*
+      (setf (clim3-edit::modification-inserted
+             (first (clim3-edit::modifications (clim3-edit::open-step buffer))))
+            inserted))))
+
 (define-planted-defect edit.undo-ignores-read-only
     (:suite :clim3.properties.edit :function clim3-edit::undo-step)
   (lambda (buffer)

@@ -534,6 +534,28 @@ string that is inserted where it is, and the mark before it."
                     (edit-model-point model))
                  "After ~S." operation))))))
 
+(defproperty edit.history-keeps-what-was-inserted
+    ((text (gen-edit-text)) (fragment-p (gen-boolean)) (grow-p (gen-boolean)))
+    (:suite :clim3.properties.edit)
+  (let* ((buffer (clim3-edit:make-buffer "SAFE"))
+         (original (concatenate 'string "a" text))
+         (input (make-array (+ 3 (length original)) :element-type 'character
+                            :initial-element #\b :fill-pointer (length original))))
+    (replace input original)
+    (clim3-edit:beginning-of-buffer buffer)
+    (if fragment-p
+        (clim3-edit:insert buffer (clim3-edit:point buffer)
+                           (clim3-edit:make-fragment input '((0 1 :object))))
+        (clim3-edit:type-string buffer input))
+    (setf (char input 0) #\z)
+    (when grow-p (incf (fill-pointer input) 3))
+    (clim3-edit:undo buffer)
+    (holds (string= "SAFE" (clim3-edit:buffer-string buffer)))
+    (clim3-edit:redo buffer)
+    (holds (string= (concatenate 'string original "SAFE") (clim3-edit:buffer-string buffer)))
+    (holds (equal (and fragment-p '(((0 . 0) (0 . 1) :object)))
+                  (clim3-edit:buffer-extents buffer)))))
+
 ;;; A buffer with a single line, and one that commands can not modify.
 
 (defproperty edit.one-line-buffers-have-one-line
