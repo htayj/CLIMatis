@@ -1452,6 +1452,30 @@ is a list of a number and a variant."
                                             (nth (- top old-first) positions)
                                             0))))))))))))
 
+(defclass height-observer (clim3:wrap)
+  ((notifications :initform 0 :accessor height-notifications)))
+
+(defmethod clim3-ext:notify-child-vsprawl-changed :before
+    (child (parent height-observer))
+  (declare (ignore child))
+  (incf (height-notifications parent)))
+
+(defproperty update.a-change-of-both-sprawls-forgets-the-height-once
+    ((width (gen-integer-in 51 75)))
+    (:suite :clim3.properties.update)
+  (let ((holder (make-instance 'height-observer)))
+    (flet ((build (size spacing)
+             (let ((flow (clim3:flow (list (clim3:brick 40 10) (clim3:brick 40 10))
+                                     :vspacing spacing)))
+               (setf (clim3:hsprawl flow) (clim3-sprawl:sprawl 0 size nil))
+               flow)))
+      (let ((old (clim3:update holder (build 50 1))))
+        (holds (= 21 (clim3-sprawl:size (clim3-ext:vsprawl-for-width old 50))))
+        (setf (height-notifications holder) 0)
+        (holds (eq old (clim3:update holder (build width 2))))
+        (holds (= 1 (height-notifications holder)))
+        (holds (= 22 (clim3-sprawl:size (clim3-ext:vsprawl-for-width old 50))))))))
+
 (defproperty update.a-flow-forgets-the-height-for-the-old-spacing
     ((width (gen-integer-in 40 79)) (gap (gen-integer-in 2 30)))
     (:suite :clim3.properties.update)

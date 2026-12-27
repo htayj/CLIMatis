@@ -634,8 +634,17 @@
       (holds (null (clim3-ext:parent row)))
       (holds (eq (and block-p row) (clim3-ext:parent icon)))
       (holds (equal (and block-p (list icon)) (clim3:children row)))
+      ;; Once a generated paragraph is inserted as a block, its children
+      ;; belong to the paragraph, not to the transcript.
+      (when (and wrap-p (not block-p))
+        (clim3-ext:append-zone row icon))
       (clim3:with-output-as-zone (stream row :block t))
-      (holds (eq row (clim3:find-zone transcript 0))))))
+      (holds (eq row (clim3:find-zone transcript 0)))
+      (clim3:clear-transcript transcript)
+      (holds (null (clim3-ext:parent row)))
+      (when (or wrap-p block-p)
+        (holds (eq row (clim3-ext:parent icon)))
+        (holds (equal (list icon) (clim3:children row)))))))
 
 (defproperty transcript.blocks-fill-the-width
     ((texts (list (gen-text) :max-length 8)) (width (gen-integer-in 40 300))
