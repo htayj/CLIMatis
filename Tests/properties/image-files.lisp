@@ -180,6 +180,17 @@
                                 (logior #xff000000
                                         (* #x010101 (eight-bits sample depth)))))))))
 
+(5am:def-test image-files.a-zlib-trailer-is-required (:suite :clim3.properties.image-files)
+  (let ((stream (coerce #(120 156 99 0 0 0 1 0 1) 'clim3-image-files::octets)))
+    (5am:is (equalp #(0) (clim3-image-files::inflate stream 1)))
+    (5am:signals error (clim3-image-files::inflate (subseq stream 0 5) 1))
+    (incf (aref stream 8))
+    (5am:signals error (clim3-image-files::inflate stream 1)))
+  (let ((data (make-array 65537 :element-type '(unsigned-byte 8) :initial-element 0)))
+    (setf (aref data 65536) 1)
+    (5am:is (equalp data (clim3-image-files::inflate (clim3-pdf::compress data)
+                                                    (length data))))))
+
 (defproperty image-files.inflates-what-was-compressed
     ((size (gen-integer-in 0 3000)) (variety (gen-integer-in 1 256))
      (kind (gen-member :stored :fixed :dynamic)))
@@ -196,13 +207,14 @@
                                             collect (reverse (big-endian-octets
                                                               (logxor #xffff count) 2))
                                             collect (subseq data start end))))))
-    (holds (equalp data
-                   (clim3-image-files::inflate
-                    (ecase kind
-                      (:stored stored)
-                      (:fixed (image-octets (clim3-pdf::compress data)))
-                      (:dynamic (dynamic-block data)))
-                    size)))))
+    (let ((checksum (make-instance 'salza2:adler32-checksum)))
+      (salza2:update checksum data 0 size)
+      (let* ((trailer (big-endian-octets (salza2:result checksum) 4))
+             (stream (ecase kind
+                       (:stored (image-octets stored trailer))
+                       (:fixed (image-octets (clim3-pdf::compress data)))
+                       (:dynamic (image-octets (dynamic-block data) trailer)))))
+        (holds (equalp data (clim3-image-files::inflate stream size)))))))
 
 (defun dynamic-block (data)
   "Compress DATA with codes of 9 bits for all literals but the first ones, which
