@@ -115,3 +115,25 @@ one that it had when it was pressed, even if the layout has changed since."
                             (if hyper-p '(:hyper) '()))))
       ;; Nothing else changes, such as what selects a character.
       (holds (= (logandc2 (logxor modifiers complete) #x10c00) 0)))))
+
+;;; The keypad gives what is printed on its keys. In the usual keymaps, Shift does
+;;; not select a meaning, so it is a modifier.
+
+(defparameter *keypad-navigation*
+  '(:insert :end :down :page-down :left nil :right :home :up :page-up #\Rubout))
+
+(defun keypad-keystroke (number num-lock-p modifiers)
+  "What the key with the digit NUMBER gives, or the one with the point for 10."
+  (let ((key (if num-lock-p
+                 (char "0123456789." number)
+                 (nth number *keypad-navigation*))))
+    (and key (cons key modifiers))))
+
+(defproperty keys.keypad-follows-num-lock
+    ((number (gen-integer-in 0 10))
+     (modifiers (gen-modifier-mask)))
+    (:suite :clim3.properties.keys)
+  (let ((scancode (case number (0 #x62) (10 #x63) (t (+ #x58 number)))))
+    (holds (equal (clim3-sdl:decode-key (logior (ash 1 30) scancode) modifiers)
+                  (keypad-keystroke number (logtest #x1000 modifiers)
+                                    (expected-modifiers modifiers))))))

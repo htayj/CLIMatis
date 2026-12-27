@@ -65,7 +65,9 @@
 
 ;;; Keys that do not correspond to any character.  The value is the
 ;;; first element of the keystroke, or NIL for a key that does not
-;;; give a keystroke at all, such as a modifier key.
+;;; give a keystroke at all, such as a modifier key.  For a key of the
+;;; keypad with two meanings, it is a CONS of the one with Num Lock and the
+;;; one without.
 (defparameter *special-keys*
   (let ((table (make-hash-table)))
     (flet ((add (scancode value)
@@ -78,9 +80,12 @@
 		   (#x4a :home) (#x4b :page-up) (#x4d :end) (#x4e :page-down)
 		   (#x4f :right) (#x50 :left) (#x51 :down) (#x52 :up)
 		   (#x54 #\/) (#x55 #\*) (#x56 #\-) (#x57 #\+)
-		   (#x58 #\Return) (#x59 #\1) (#x5a #\2) (#x5b #\3)
-		   (#x5c #\4) (#x5d #\5) (#x5e #\6) (#x5f #\7) (#x60 #\8)
-		   (#x61 #\9) (#x62 #\0) (#x63 #\.) (#x65 :menu) (#x76 :menu))
+		   (#x58 #\Return) (#x59 (#\1 . :end)) (#x5a (#\2 . :down))
+		   (#x5b (#\3 . :page-down)) (#x5c (#\4 . :left))
+		   (#x5d (#\5 . nil)) (#x5e (#\6 . :right))
+		   (#x5f (#\7 . :home)) (#x60 (#\8 . :up))
+		   (#x61 (#\9 . :page-up)) (#x62 (#\0 . :insert))
+		   (#x63 (#\. . #\Rubout)) (#x65 :menu) (#x76 :menu))
 	    do (add scancode value)))
     table))
 
@@ -90,7 +95,8 @@
 ;;; correspond to a character.  The remaining elements are the names
 ;;; of the modifiers.  This function accepts any arguments.
 (defun decode-key (key-code modifiers)
-  (let ((key (cond ((not (typep key-code '(integer 1)))
+  (let ((num-lock-p (and (integerp modifiers) (logtest +mod-num+ modifiers)))
+	(key (cond ((not (typep key-code '(integer 1)))
 		    nil)
 		   ((logtest +scancode-mask+ key-code)
 		    (values (gethash key-code *special-keys*)))
@@ -99,6 +105,8 @@
 		    (code-char key-code))
 		   (t
 		    nil))))
+    (when (consp key)
+      (setf key (if num-lock-p (car key) (cdr key))))
     (if (null key)
 	nil
 	(cons key (modifier-names modifiers)))))

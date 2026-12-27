@@ -129,14 +129,20 @@
   (close (virtual-keyboard-stream keyboard))
   (sb-bsd-sockets:socket-close (virtual-keyboard-socket keyboard)))
 
+(defun milliseconds ()
+  "The time. SDL compares the ones of a press and a release, and repeats the key."
+  (floor (get-internal-real-time) (/ internal-time-units-per-second 1000)))
+
+(defun send-virtual-modifiers (keyboard down &optional (locked 0))
+  (send-to-compositor keyboard (virtual-keyboard-keyboard keyboard) 2
+                      (list down 0 locked 0)))
+
 (defun send-virtual-key (keyboard code down-p &optional modifiers)
   "Press or release the key CODE of evdev. MODIFIERS is the mask that is down then."
   (send-to-compositor keyboard (virtual-keyboard-keyboard keyboard) 1
-                      (list (ldb (byte 32 0) (get-internal-real-time)) code
-                            (if down-p 1 0)))
+                      (list (ldb (byte 32 0) (milliseconds)) code (if down-p 1 0)))
   (when modifiers
-    (send-to-compositor keyboard (virtual-keyboard-keyboard keyboard) 2
-                        (list modifiers 0 0 0))))
+    (send-virtual-modifiers keyboard modifiers)))
 
 (defmacro with-virtual-keyboard ((keyboard symbols) &body body)
   `(let ((,keyboard (open-virtual-keyboard ,symbols)))

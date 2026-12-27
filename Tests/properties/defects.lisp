@@ -3621,3 +3621,10 @@
   (lambda (keysyms)
     (call-original (mapcar (lambda (bit-keysyms) (remove #xff7f bit-keysyms))
                            keysyms))))
+
+(define-planted-defect keys.keypad-always-gives-digits
+    (:suite :clim3.properties.keys :function clim3-sdl:decode-key)
+  (lambda (key-code modifiers)
+    (call-original key-code (if (integerp modifiers)
+                                (logior #x1000 modifiers)
+                                modifiers))))

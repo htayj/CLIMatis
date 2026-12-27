@@ -423,7 +423,7 @@ return all events, oldest first."
 ;;; What SDL makes of a real keymap.
 
 (defparameter *virtual-keys*
-  '((#\a 30) (#\2 3) (#\7 71) (:f1 59) (#\Tab 15) (:left 105)))
+  '((#\a 30) (#\2 3) (:home 71) (:f1 59) (#\Tab 15) (:left 105)))
 
 (defun wait-for-focus (port zone)
   (loop repeat 250
@@ -448,9 +448,6 @@ return all events, oldest first."
 ;;; If text input is active, a character comes as text, which nobody accepts
 ;;; here, so that it is reported as a key after all. A key that is reported twice
 ;;; would have put its character into a text field.
-;;;
-;;; Without Num Lock, the keypad gives no text, but its keystrokes are digits, so
-;;; that nothing arrives while text input is active. Such keys are left out.
 
 (defproperty sdl.hyper-of-a-real-keymap
     ((keysym (gen-member "Hyper_L" "Hyper_R"))
@@ -458,8 +455,6 @@ return all events, oldest first."
      (text-p (gen-boolean))
      (keys (list (tuple (gen-integer-in 0 5) (gen-boolean)) :max-length 8)))
     (:suite :clim3.properties.sdl :cost :window :skip-when (screen-skip-reason))
-  (when text-p
-    (setf keys (remove '(2 nil) keys :test #'equal)))
   (with-virtual-keyboard (keyboard (virtual-hyper keysym modifier))
     (with-sdl-window (zone port entry '(:area 0 :all :all (:brick 60 60 (:empty))))
       (holds (wait-for-focus port zone))
@@ -481,6 +476,71 @@ return all events, oldest first."
                                   collect (cons (first (nth number *virtual-keys*))
                                                 (if hyper-p '(:hyper) '())))
                             '((#\Return))))))))
+
+;;; The keypad.
+
+(defparameter *keypad-codes* '(82 79 80 81 75 76 77 71 72 73 83)
+  "The codes of evdev for the keys in the order of KEYPAD-KEYSTROKE.")
+
+(defproperty sdl.keypad-of-a-real-keymap
+    ((text-p (gen-boolean))
+     (keys (list (tuple (gen-integer-in 0 10) (gen-boolean) (gen-boolean))
+                 :max-length 8)))
+    (:suite :clim3.properties.sdl :cost :window :skip-when (screen-skip-reason))
+  (with-virtual-keyboard (keyboard "")
+    (with-sdl-window (zone port entry '(:area 0 :all :all (:brick 60 60 (:empty))))
+      (holds (wait-for-focus port zone))
+      (when text-p
+        (clim3-ext:set-text-input port zone :text '(0 0 1 1))
+        (sdl-settle port))
+      (setf *zone-log* '())
+      (loop for (number num-lock-p shift-p) in keys
+            for locked = (if num-lock-p 16 0)
+            do (send-virtual-modifiers keyboard 0 locked)
+               (when shift-p
+                 (send-virtual-key keyboard 42 t)
+                 (send-virtual-modifiers keyboard 1 locked))
+               (tap-virtual-key keyboard (nth number *keypad-codes*))
+               (when shift-p
+                 (send-virtual-key keyboard 42 nil)
+                 (send-virtual-modifiers keyboard 0 locked)))
+      (send-virtual-modifiers keyboard 0)
+      (tap-virtual-key keyboard 28)
+      (holds (equal (pressed-keystrokes (run-until-return port))
+                    (append (loop for (number num-lock-p shift-p) in keys
+                                  for keystroke
+                                    ;; The text of a digit says nothing about Shift.
+                                    = (keypad-keystroke
+                                       number num-lock-p
+                                       (if (and shift-p (not (and text-p num-lock-p)))
+                                           '(:shift)
+                                           '()))
+                                  when keystroke collect keystroke)
+                            '((#\Return))))))))
+
+(5am:def-test sdl.keypad-in-a-text-field (:suite :clim3.properties.sdl)
+  (if (screen-skip-reason)
+      (5am:skip (screen-skip-reason))
+      (with-virtual-keyboard (keyboard "")
+        (let* ((field (clim3-gadgets:text-field :value "ab"))
+               (port (clim3:make-port :sdl))
+               (clim3:*port* port))
+          (with-driver-diagnosis ()
+            (clim3:connect field port)
+            (unwind-protect
+                 (progn
+                   (5am:is-true (wait-for-focus port field))
+                   (clim3:focus field)
+                   (sdl-settle port)
+                   ;; Home, 7, right, 8, Home, Delete.
+                   (loop for (code locked) in '((71 0) (71 16) (77 0) (72 16) (71 0)
+                                                (83 0))
+                         do (send-virtual-modifiers keyboard 0 locked)
+                            (tap-virtual-key keyboard code))
+                   (send-virtual-modifiers keyboard 0)
+                   (sdl-settle port 10)
+                   (5am:is (string= "a8b" (clim3-gadgets:value field))))
+              (clim3:disconnect field port)))))))
 
 (5am:def-test sdl.super-gives-no-text (:suite :clim3.properties.sdl)
   (if (screen-skip-reason)
