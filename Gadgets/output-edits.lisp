@@ -31,6 +31,7 @@
 (defmethod clim3:delete-zone :before ((output clim3:transcript) position)
   (let ((surface (enclosing-output-surface output)))
     (when surface
+      (clrhash (output-edge-cache surface))
       (cond ((or (not (eq output (document-of surface))) (not (eql position 0))
 		 (<= (clim3:zone-count output) 1))
 	     (clear-output-selection surface))

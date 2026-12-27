@@ -83,8 +83,17 @@
 		 (last-line (current-lines row) #'line-vpos y)))
 	 (key (list (arrangement row) line (version row) (clim3:width row)
 		    clim3-ext:*scale* clim3-fonts::*font-generation*))
-	 (old (find key cache :key #'output-edges-key :test #'equal)))
-    (or old (output-edges-for-line row line key))))
+	 (id (or line row))
+	 (old (if (hash-table-p cache)
+		  (gethash id cache)
+		  (find key cache :key #'output-edges-key :test #'equal))))
+    (if (and old (equal key (output-edges-key old)))
+	old
+	(let ((edges (output-edges-for-line row line key)))
+	  (when (hash-table-p cache)
+	    (when (>= (hash-table-count cache) 128) (clrhash cache))
+	    (setf (gethash id cache) edges))
+	  edges))))
 
 (defun output-edge-at (edges x)
   (let* ((rights (output-edges-rights edges))
@@ -180,6 +189,10 @@
 
 ;;; Horizontal position, top and height of the caret in OUTPUT units.
 (defun output-place-position (output place &optional cache)
+  (when (and (output-place-after-p place) (typep output 'clim3:transcript))
+    (let ((next (1+ (output-rank output (output-place-row place)))))
+      (when (< next (clim3:zone-count output))
+	(setf place (output-place (clim3:find-zone output next) 0)))))
   (clim3-ext:with-scale-of (output)
     (let* ((row (output-place-row place))
 	   (top (if (eq row output) 0 (clim3:offset row)))

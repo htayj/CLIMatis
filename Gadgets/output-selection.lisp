@@ -7,7 +7,8 @@
    (%anchor :initform nil :accessor output-anchor)
    (%marking-p :initform nil :accessor output-marking-p)
    (%focused-p :initform nil :accessor focused-p)
-   (%goal-x :initform nil :accessor output-goal-x)))
+   (%goal-x :initform nil :accessor output-goal-x)
+   (%edges :initform (make-hash-table :test #'eq) :reader output-edge-cache)))
 
 (defclass output-wash
     (clim3:standard-zone clim3-ext:list-children-mixin
@@ -25,7 +26,7 @@
 
 (defmethod clim3-ext:slot-roles append ((zone output-surface))
   '((%point :derived) (%anchor :derived) (%marking-p :derived)
-    (%focused-p :derived) (%goal-x :derived)))
+    (%focused-p :derived) (%goal-x :derived) (%edges :derived)))
 
 (defmethod clim3-ext:slot-roles append ((zone output-strip))
   '((%opacity :derived)))
@@ -49,6 +50,7 @@
     (when wash (clim3-zone::mark-changed wash))))
 
 (defun clear-output-selection (surface)
+  (clrhash (output-edge-cache surface))
   (setf (output-point surface) nil (output-anchor surface) nil
 	(output-marking-p surface) nil (output-goal-x surface) nil)
   (output-changed surface))
@@ -108,10 +110,11 @@
 	  (when (and anchor point)
 	    (clim3-text::map-output-bands
 	     (lambda (x y w h) (add x y w h (if focused 0.35 0.18)))
-	     output anchor point top bottom))
+	     output anchor point top bottom (output-edge-cache surface)))
 	  (when focused
 	    (when point
-	      (multiple-value-bind (x y height) (clim3-text::output-place-position output point)
+	      (multiple-value-bind (x y height)
+		  (clim3-text::output-place-position output point (output-edge-cache surface))
 		(add (min x (1- (clim3:width output))) y 1 height 1)))
 	    (add left top (- right left) 1 1)
 	    (add left (1- bottom) (- right left) 1 1)
