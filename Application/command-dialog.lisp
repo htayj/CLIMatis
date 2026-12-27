@@ -23,12 +23,13 @@
 
 ;;; Return the text that consists of ELEMENTS, which are characters and
 ;;; instances of BUFFER-OBJECT.
-(defun text-of-elements (elements)
+(defun text-of-elements (elements reading)
   (let* ((extents '())
 	 (string (with-output-to-string (stream)
 		   (loop with start = 0
 			 for element across elements
-			 for text = (element-text element)
+			 for position from 0
+			 for text = (element-text element reading position)
 			 for end = (+ start (length text))
 			 do (write-string text stream)
 			    (unless (characterp element)
@@ -38,23 +39,27 @@
 	string
 	(clim3-edit:make-fragment string (nreverse extents)))))
 
-(defun element-text (element)
+;;; A label can say less than the parameter type, for instance when a
+;;; sequence of passwords was supplied as a sequence of strings.
+(defun element-text (element reading position)
   (if (characterp element)
       (string element)
-      (clim3-edit:text-string
-       (object-fragment (clim3-presentation::buffered-object element)
-			(clim3-presentation::label element)))))
+      (loop for (type start end) in (clim3-presentation::parsed reading)
+	    when (and (= start position) (= end (1+ position)))
+	      return (clim3-edit:text-string
+		      (object-fragment (clim3-presentation::buffered-object element)
+				       (clim3-presentation::label element) type))
+	    finally (return "***"))))
 
 (defun make-argument (parameter given)
-  (let ((elements (cdr (assoc (clim3-ext:parameter-name parameter) given))))
+  (let* ((elements (cdr (assoc (clim3-ext:parameter-name parameter) given)))
+	 (reading (when elements
+		    (clim3-presentation::read-contents
+		     (clim3-ext:parameter-type parameter) elements))))
     (make-instance 'argument
       :parameter parameter
-      :text (if (null elements) nil (text-of-elements elements))
-      :objects (if (null elements)
-		   '()
-		   (objects-of (clim3-presentation::read-contents
-				(clim3-ext:parameter-type parameter)
-				elements))))))
+      :text (when reading (text-of-elements elements reading))
+      :objects (when reading (objects-of reading)))))
 
 (defun argument-name (argument)
   (clim3-ext:parameter-name (parameter argument)))

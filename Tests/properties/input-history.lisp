@@ -294,7 +294,7 @@
                    (t (list 'typed-login (if (eq kind :missing) 'clim3:? person) *secret-canary*))))
          (table (clim3:make-command-table
                  :commands (append (when (eq kind :ambiguous) (list (make-symbol "TYPED-LOGIN")))
-                                   '(typed-login typed-access typed-none)))))
+                                   '(typed-login typed-access typed-secrets typed-none)))))
     (holds (equal '(typed-none)
                   (call-with-typing
                    (lambda ()
@@ -304,11 +304,20 @@
                        (look-for-canary :pointer (clim3-presentation::document-result action type)))
                      (holds (equal action (clim3:acquire-action clim3:*application*)))
                      (check-canary-records)
-                     (let ((result (clim3-ext:accept-command
-                                    'typed-login :given
-                                    (list (cons 'person (vector (clim3:buffer-object person 'typed-name)))
-                                          (cons 'secret (vector (clim3:buffer-object *secret-canary* 'typed-secret)))))))
-                       (holds (equal result (list 'typed-login person *secret-canary*))))
+                     (flet ((given (name value type)
+                              (cons name (vector (clim3:buffer-object value type)))))
+                       (if (member kind '(:repeated :skipped))
+                           (let ((keys (list *secret-canary*)))
+                             (holds (equal (list 'typed-secrets keys 5)
+                                           (clim3-ext:accept-command
+                                            'typed-secrets :given
+                                            (list (given 'secrets keys '(sequence :element string))
+                                                  (given 'amount 5 'integer))))))
+                           (holds (equal (list 'typed-login person *secret-canary*)
+                                         (clim3-ext:accept-command
+                                          'typed-login :given
+                                          (list (given 'person person 'typed-name)
+                                                (given 'secret *secret-canary* 'typed-secret)))))))
                      (prog1 (clim3:acquire-action clim3:*application*)
                        (clim3:with-typeout (stream :window *typing-pane*)
                          (clim3:present action :type 'clim3:command :stream stream)
