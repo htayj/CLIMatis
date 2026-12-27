@@ -735,6 +735,12 @@
     (:suite :clim3.properties.choices :function clim3-gadgets::show-item)
   (constantly nil))
 
+(define-planted-defect choices.control-also-selects
+    (:suite :clim3.properties.choices :function clim3-gadgets::move-cursor)
+  (lambda (choice index)
+    (call-original choice index)
+    (clim3-gadgets::click-item choice index :select)))
+
 ;;; The bar is dragged to where the end was when the button was pressed.
 (define-planted-defect follow.the-end-of-the-bar-is-a-fixed-position
     (:suite :clim3.properties.follow :function clim3-gadgets::scroll-limit)

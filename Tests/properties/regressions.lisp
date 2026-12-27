@@ -735,6 +735,11 @@
 (define-regression choices.match-a-model.last-row
   choices.match-a-model :list t 12 ((:key :end nil)))
 
+(define-regression choices.match-a-model.items-that-are-not-next-to-each-other
+  choices.match-a-model :multiple-list t 12
+  ((:key :home nil) (:key :down (:control)) (:key :end (:control))
+   (:key :space (:control))))
+
 (define-regression gadgets.a-slider-tells-its-client.set-while-dragging
   gadgets.a-slider-tells-its-client 5/2 :horizontal nil
   ((:press-bar 0) (:set 1) (:release)))
