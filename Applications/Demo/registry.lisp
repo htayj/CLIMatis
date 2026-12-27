@@ -8,9 +8,6 @@
 ;;; of the demo in its slots.  A new instance is made each time the
 ;;; demo is started.
 
-;;; The largest width of the header.
-(defparameter *header-width* 1600)
-
 (defclass demo (clim3:view)
   ((%command-table :initarg :command-table :reader clim3:command-table)
    ;; See the function REQUEST-LINE.
@@ -35,6 +32,9 @@
 
 ;;; Return a list of elements of the form (KEYSTROKE ACTION).
 (defgeneric keystrokes (demo))
+
+;;; The largest width of the header.
+(defparameter *header-width* 1600)
 
 ;;; Return the largest width in pixels of what VIEW shows, or NIL if it can
 ;;; use any width.  A wider window has empty space on both sides.
