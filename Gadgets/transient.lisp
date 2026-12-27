@@ -16,11 +16,12 @@
   ((%direction :initarg :direction :reader direction)))
 
 (defclass overflow-viewport (clim3-ext:fitting-scroll)
-  (;; The height in the most recent layout.
-   (%old-height :initform 0 :accessor old-height)))
+  (;; The height and the one of the child in the most recent layout.
+   (%old-height :initform 0 :accessor old-height)
+   (%old-child-height :initform 0 :accessor old-child-height)))
 
 (defmethod clim3-ext:slot-roles append ((zone overflow-viewport))
-  '((%old-height :derived)))
+  '((%old-height :derived) (%old-child-height :derived)))
 
 ;;; Return the start and the end of what has the focus, relative to CHILD, or
 ;;; NIL if that is not inside CHILD.
@@ -42,13 +43,17 @@
 
 ;;; When the view becomes smaller, for instance because the user has made the
 ;;; window smaller, what has the focus stays in the view.  It does not come
-;;; back into it if the user has scrolled away.
+;;; back into it if the user has scrolled away.  The zones inside the child are
+;;; laid out later, so where they are is only known if the child is as before.
 (defmethod clim3-ext:impose-child-layouts :after ((zone overflow-viewport))
-  (let ((child (clim3:child zone))
-	(old-height (old-height zone))
-	(height (clim3:height zone)))
-    (setf (old-height zone) height)
-    (when (and (not (null child)) (< height old-height))
+  (let* ((child (clim3:child zone))
+	 (child-height (if (null child) 0 (clim3:height child)))
+	 (old-height (old-height zone))
+	 (height (clim3:height zone))
+	 (same-child-p (= child-height (old-child-height zone))))
+    (setf (old-height zone) height
+	  (old-child-height zone) child-height)
+    (when (and same-child-p (< height old-height) (< height child-height))
       (multiple-value-bind (start end) (focus-extent child)
 	(unless (null start)
 	  (let ((position (- (clim3:vpos child))))

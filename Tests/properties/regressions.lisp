@@ -3495,6 +3495,9 @@
 (define-regression dialogs.the-parts-stay-together.place
   dialogs.the-parts-stay-together :place 5120 1440)
 
+(define-regression dialogs.only-the-contents-matter.fields-go-away
+  dialogs.only-the-contents-matter t nil ((:focus 11) (:key (#\Tab)) (:set 0)))
+
 (define-regression dialogs.what-has-the-focus-can-be-seen.first-field
   dialogs.what-has-the-focus-can-be-seen :edge 1 (100))
 
