@@ -969,14 +969,27 @@
 
 ;;; Even without an edit, the focus or the caret may have moved while
 ;;; the inner dialog was open.  Ask for what is there now.
-(defun resume-dialog (dialog)
-  (refresh dialog)
-  (let ((entry (focused-entry dialog)))
-    (cond ((and entry (text-entry-p entry))
-	   (setf (last-entry dialog) entry)
-	   (show-contents (control entry)))
+(defun resume-dialog (dialog returned-p)
+  ;; Do not run the body, the parser or the check on a non-local exit.
+  (when returned-p
+    (refresh dialog))
+  (let* ((entry (focused-entry dialog))
+	 (field (and entry (text-entry-p entry) (control entry))))
+    (cond ((null field)
+	   (leave-fields dialog))
 	  (t
-	   (leave-fields dialog)))))
+	   (setf (last-entry dialog) entry)
+	   (if returned-p
+	       (show-contents field)
+	       (multiple-value-bind (elements indices caret) (contents field)
+		 (let ((reading (reading field)))
+		   (set-dialog-requests
+		    dialog field
+		    (when (and reading (eq (clim3-presentation::reading-type reading)
+					    (field-type field))
+			       (equalp elements (clim3-presentation::elements reading)))
+		      (part-requests field (clim3-presentation::parts-at reading caret)
+				     indices))))))))))
 
 ;;; Ask for the values of the fields that BODY describes.  Return a property
 ;;; list of the ids and the objects of those that have a value, in their
@@ -1007,18 +1020,20 @@
   (check-effects-allowed 'clim3:accept-values)
   (let* ((outer *dialog*)
 	 (dialog (make-instance 'dialog :body body :check check))
-	 (answer (let ((*dialog* dialog))
-		   (update-body dialog)
-		   (find-controls dialog)
-		   (show-status dialog '(:hint ""))
-		   (catch (tag dialog)
-		     (show-dialog dialog (usable-place place) window title
-				  (dialog-zone dialog done cancel)
-				  initial-focus)))))
-    ;; The state of the application can be another one now.
-    (unless (or (null outer) (not (current-dialog-p outer)))
-      (let ((*dialog* outer))
-	(resume-dialog outer)))
+	 (answer nil)
+	 (returned-p nil))
+    (unwind-protect
+	 (let ((*dialog* dialog))
+	   (update-body dialog)
+	   (find-controls dialog)
+	   (show-status dialog '(:hint ""))
+	   (setf answer (catch (tag dialog)
+			  (show-dialog dialog (usable-place place) window title
+				       (dialog-zone dialog done cancel)
+				       initial-focus))
+		 returned-p t))
+      (when (and outer (current-dialog-p outer))
+	(resume-dialog outer returned-p)))
     (if (null answer)
 	(values nil nil)
 	(values (first answer) t))))

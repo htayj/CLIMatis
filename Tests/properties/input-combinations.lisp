@@ -112,7 +112,7 @@
 
 ;;; Moving the focus need not change the contents of either field.
 (defproperty input-combinations.the-restored-request-follows-the-focus
-    ((digit (gen-integer-in 3 9)))
+    ((digit (gen-integer-in 3 9)) (throw-p (gen-boolean)))
     (:suite :clim3.properties.input-combinations :cost :stateful)
   (with-edges (:width 650 :height 500)
     (setf (clim3-application::port clim3:*application*) clim3:*port*)
@@ -120,13 +120,16 @@
            (result
              (run-script
               (list (lambda ()
-                      (setf other (clim3-application::control (second (dialog-entries))))
+                      (setf other (entry-field (second (dialog-entries))))
                       (clim3:focus other)
-                      (clim3:focus (clim3-application::control (first (dialog-entries))))
-                      (clim3:accepting-values (:place :window) (clim3:field :inner 'string))
+                      (clim3:focus (entry-field (first (dialog-entries))))
+                      (catch 'leave-inner
+                        (clim3:accepting-values (:place :window) (clim3:field :inner 'string)))
                       (clim3:supply digit)
                       (clim3:finish-dialog))
-                    (lambda () (clim3:focus other) (clim3:cancel-dialog)))
+                    (lambda ()
+                      (clim3:focus other)
+                      (if throw-p (throw 'leave-inner nil) (clim3:cancel-dialog))))
               (lambda ()
                 (clim3:accepting-values (:place :edge)
                   (list (clim3:field :a 'integer :default 1)
@@ -134,7 +137,9 @@
       (holds (equal result (list (list :a 1 :b digit) t))))))
 
 (define-regression input-combinations.the-restored-request-follows-the-focus.second
-  input-combinations.the-restored-request-follows-the-focus 7)
+  input-combinations.the-restored-request-follows-the-focus 7 nil)
+(define-regression input-combinations.the-restored-request-follows-the-focus.throw
+  input-combinations.the-restored-request-follows-the-focus 7 t)
 
 (defun drag-to-number (number)
   (flet ((point (value)
