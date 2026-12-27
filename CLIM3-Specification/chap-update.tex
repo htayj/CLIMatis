@@ -53,6 +53,12 @@ Other slots hold state and are left alone.  A class can specify exceptions
 description.  A text control distinguishes the value supplied by the
 client from the text being edited \seesec{sec-gadgets-text}.
 
+What the user has set in a split stays if the client gives the value
+that it has given before, or the one that the split has.  Any other
+value replaces it, and so does an update that changes the number of
+panes.  An update during a drag reaches the panes, because the divider
+captures the pointer, not the split.
+
 The following are copied as well:
 
 \begin{itemize}

@@ -337,6 +337,46 @@ method.  A type that restricts another one, such as \code{satisfying},
 offers only names of its own members; when there are none, the names of
 the type inside it are not offered either.  A method has no effects.
 
+\Defun {parse-name} {candidates buffer \newline
+  \optional (reader \#'read-text-token)}
+
+Read a token from \code{buffer} and return the object that has it as its
+name.  \code{candidates} is a list with an element \code{(name . object)}
+for each object that can be chosen.  A name with the same case is
+preferred to one that differs in the case.  \code{reader} is a function
+that reads the token, and the default is \code{read-text-token}.  If no
+name is right, signal \code{input-incomplete} if the token is at the end
+of the text and the beginning of a name, and \code{parse-error*}
+otherwise.
+
+\Defun {complete-names} {candidates buffer}
+
+Return the elements of \code{candidates} that the token at the end of
+\code{buffer} can be completed to, and the position where the token
+starts.  This is what a method for \code{completions} returns.
+
+\Defgeneric {describe-wrong-name} {type token}
+
+This function is called by \code{parse-name} when \code{token}, the word
+that the user has typed, without quotes, is not one of the names.
+\code{type} is the innermost type that is being parsed.  A method returns
+a sentence for the user, or \code{nil} for a message that says what was
+expected, as the default method does.  It must not have any effects,
+because it is called for every key.  It has no influence on whether the
+text is wrong or incomplete, so the sentence for a word that is the
+beginning of a name is only shown when the user presses the return key.
+
+The method for \code{command-name} says so if the command is in the
+command table but disabled.
+
+This function is not called for an object that has a name but is refused
+by a type such as \code{satisfying}.
+
+\begin{verbatim}
+(defmethod clim3:describe-wrong-name ((type person) token)
+  (format nil "Nobody has the name ~a." token))
+\end{verbatim}
+
 \Defun {common-completion} {completions}
 
 Given the list returned by \code{completions}, return replacement text
@@ -393,6 +433,19 @@ vertical bar reaches the end of the buffer).
 
 Like \code{read-token}, but signal \code{parse-error*} if the token
 is a buffered object.
+
+\Defun {expect-part} {buffer type}
+
+Say that a member of \code{type} can follow at the end of the text, which
+is right without it.  The user can then supply an object for it, and its
+name can be completed.  This function does nothing unless the buffer is
+at its end and the last character is whitespace (for instance a space).
+It returns \code{nil}.
+
+\Defun {signal-missing-part} {buffer type}
+
+Signal that a member of \code{type} must come next, before whatever is at
+the position of the buffer.
 
 \Defun {write-token} {string stream}
 
@@ -466,16 +519,19 @@ respectively.
 \Defmacro {with-input-context} {(type \key prompt override) \body forms}
 
 Evaluate the forms with a new request.  Return their values or, if the
-request is answered, the object, its label and the gesture name or
-\code{nil}.  A true \code{override} hides the outer requests.
+request is answered, the object, its label, and the gesture name.  If the
+answer was typed, the third value is an instance of \code{typed-input}.
+It is \code{nil} if there was no gesture.  A true \code{override} hides
+the outer requests.
 
 \Defun {clim3-ext:call-with-input-context} {thunk type \key prompt \newline
-  default override}
+  default override (history t)}
 
 Call the function of no arguments in the new context.  Here
 \code{default} is a one-element list containing the default, or the
-empty list for none.  The outermost request catches the tag
-\code{:accept}; use \code{supply} to select the intended request.
+empty list for none, and \code{history} is as for \code{accept}.  The
+outermost request catches the tag \code{:accept}; use \code{supply} to
+select the intended request.
 
 \Defun {supply} {object \optional label gesture}
 
@@ -519,7 +575,7 @@ Call \code{clim3-ext:wait-for-answer} with the application, or
 and \code{acquire-action} call this function.
 
 \Defun {accept} {type \key prompt (default nil default-p) predicate \newline
-  (view (default-view))}
+  (view (default-view)) (history t)}
 
 Run the event loop until a member of the type satisfying the optional
 predicate is supplied.  Return the object and its label.  Outer requests
@@ -527,10 +583,41 @@ remain active.  A supplied default, even \code{nil}, is accepted by
 \code{eql} even outside the type.  With no prompt string, use ``Choose''
 followed by the type description and, if given, the default in brackets
 (shown with its own type from \code{ptype-of} if it is outside
-\code{type}).  The standard key processor handles Return for non-command
-requests.  The user can also type the object in an
+\code{type}).  \code{history} says where the answer is remembered and
+which answers the user can yank: \code{t} for the history that all
+requests for \code{type} share, \code{nil} for none, or a symbol that is
+the key of another history.  The standard key processor handles Return
+for non-command requests.  The user can also type the object in an
 \code{interactor-pane} or, when none can be used, in a temporary typein
 field at the bottom of a window \seechap{chap-typed-input}.
+
+\Defclass {typed-input}
+
+What the user has typed to answer a request.
+
+\Defgeneric {typed-input-text} {typed-input}
+
+Return the text, which is a string, or an instance of
+\code{clim3-edit:fragment} if there are objects in it.
+
+\Defgeneric {typed-input-parts} {typed-input}
+
+Return a list with an element \code{(type start end object label)} for
+each part of the text that is not inside another part, in the order of
+the text.  \code{start} and \code{end} are indices in the text.  A text
+that has been parsed for a type that is an alternative of another one is
+a part.  For an action, the parts are the name of the command and the
+arguments.
+
+\Defgeneric {clim3-ext:note-answer} {application type prompt object \newline
+  label gesture history}
+
+This function is called once for each answer that \code{accept} or
+\code{acquire-action} returns, just before it is returned.  It is not
+called for a request that ends because an outer one is answered.
+\code{prompt} is \code{nil} for an action.  The primary method for
+\code{application} records the history, so a client should define only
+\code{:after} methods.
 
 \section{Translators}
 
@@ -752,7 +839,9 @@ pointed at, the blank area.  With no entries return the innermost
 prompt or \code{nil}.
 
 If one press allows both a click and a drag, the string describes both,
-best translator first, separated by a semicolon.  During a drag return
+best translator first, separated by a semicolon.  On a presentation of
+selectable stream output the documentation also says how to mark text.
+During a drag return
 instead a string describing the prospective drop or saying that nothing
 accepts the object here.
 

@@ -470,8 +470,10 @@ item, and the gesture \code{:select-range} selects everything between the item
 and the range anchor.  A click without Shift sets the anchor.  The two
 gestures are Control-click and Shift-click, respectively.
 Up, Down, Page Up, Page Down, Home and End select and show a row.
-In multiple-selection mode, Shift extends the range and Space toggles
-the current row.
+In multiple-selection mode, Shift extends the range, the same keys
+together with the control key move only the mark and leave the selection
+alone, and Space, also together with the control key, selects the marked
+item or no longer selects it.
 
 \subsection{Option pane}
 
@@ -530,6 +532,54 @@ If the slider has become inactive when the drag ends, the value is restored in
 the same way, and \code{value-dragged} is called if it changes.  If the slider
 is no longer in the window, or if its \code{on-drag} action is not available,
 it restores the client value without notification.
+
+\subsection{Splits}
+\label{sec-gadgets-splits}
+
+\Defclass {clim3-gadgets:split}
+
+A subclass of \code{value-gadget}.  A split shows its \emph{panes} next
+to each other, with a divider between each two of them that the user can
+move.  Its value is a list of proportions, with a non-negative real
+number for each pane.  Only their ratios count, and at least one of them
+must be positive.
+
+\Defun {clim3-gadgets:hsplit} {panes \key default value on-change \newline
+  on-drag (enabled-p t)}
+
+\Defun {clim3-gadgets:vsplit} {panes \key default value on-change \newline
+  on-drag (enabled-p t)}
+
+Return a split with the zones in the list \code{panes} side by side, or
+on top of each other.  \code{default} is the value that the user can go
+back to; if it is \code{nil}, all panes get the same.  \code{value} is
+the value that the split has at first; it is \code{default} if it is
+\code{nil}.
+
+\Defun {clim3-gadgets:panes} {split}
+
+Return a list of the panes, without the dividers, which are children of
+the split as well.
+
+The dividers get their thickness first.  Each pane gets its part of the
+rest, but not less than the minimum size of its sprawl; the others then
+share what is left.  If the minimum sizes do not fit, each pane gets the
+same part of its minimum, and the dividers can not be moved.  The value
+does not change then, so that the panes are as before when there is room
+again.  The maximum sizes of the panes are ignored.
+
+Dragging a divider only changes the two panes beside it, and it stops at
+their minimum sizes.  After that, the value is the list of the sizes
+that the panes have.  \code{on-drag} is performed for each different
+value, and \code{on-change} at the end.  On \code{:abort}, on loss of
+capture, and when the split has become inactive, the value from before
+the drag comes back, and \code{value-dragged} is called if that is a
+change.  A double click on a divider sets the value of the split to its
+default.
+
+A divider can have the focus.  The arrow keys in the direction of the
+split move it by $8$ units, Page Up and Page Down by $80$, and Home and
+End as far as possible.  Return does the same as a double click.
 
 \section{Text fields and text editors}
 \label{sec-gadgets-text}
@@ -828,6 +878,10 @@ Return a zone that shows a part of \code{zone}, with scrollbars.  At least one o
 scrollbar for some dimension, \code{zone} gets the size of the view in that
 dimension.  The scroller handles the arrow keys, page up, page down, home, and
 end when a zone inside it has the focus and does not handle them.
+A scroller accepts the focus if its contents are larger than the view,
+it is not part of another focusable control, and nothing inside it
+accepts the focus.  A click does not give it the focus.  The scroller
+that has the focus has the same mark as a gadget.
 
 \Defgeneric {clim3-gadgets:viewport} {scroller}
 
