@@ -3641,3 +3641,15 @@
 (define-regression children.motion-zones-are-found-wherever-they-are.put-into-a-detached-part
   children.motion-zones-are-found-wherever-they-are
   (:detach-part :put :part-to-first))
+
+(define-regression children.motion-handlers-are-called-in-the-order-of-before.two
+  children.motion-handlers-are-called-in-the-order-of-before
+  (:add :add))
+
+(define-regression children.motion-zones-that-are-gone-are-not-listed-for-ever.fifteen
+  children.motion-zones-that-are-gone-are-not-listed-for-ever
+  15)
+
+(define-regression children.a-handler-can-move-other-motion-zones.closes-the-window
+  children.a-handler-can-move-other-motion-zones
+  ((2 0 :close)))

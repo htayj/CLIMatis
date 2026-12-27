@@ -583,7 +583,7 @@
      (other-port-p (gen-boolean)))
     (:suite :clim3.properties.modal)
   "The pane is in a detached part of another detached part, and these are attached in either
-order, perhaps to a window of another port."
+order, perhaps to a window of another port. The documentation changes in between."
   (let* ((clim3-ext:*command-table* (make-instance 'clim3:list-command-table
                                       :command-names '(first-command)))
          (clim3-ext:*input-context* (prompted-contexts nil))
@@ -626,6 +626,7 @@ order, perhaps to a window of another port."
           (when list-between-p
             (dolist (port ports)
               (clim3-application::listed-panes port)))
+          (setf clim3-ext:*input-context* (prompted-contexts 'string))
           (cond (inner-first-p (attach-outer))
                 (t (attach-inner))))
         (dolist (zone (zones))
@@ -645,9 +646,9 @@ order, perhaps to a window of another port."
     ((pane-p (gen-boolean)) (open-p (gen-boolean)))
     (:suite :clim3.properties.modal)
   "Its window is closed, and perhaps opened again on another port."
-  (let* ((ports (list (make-instance 'test-port) (make-instance 'test-port)))
-         (window (clim3:window (clim3:brick 50 50)))
-         (layer (make-instance 'clim3-gadgets:transient-layer)))
+  (let ((ports (list (make-instance 'test-port) (make-instance 'test-port)))
+        (window (clim3:window (clim3:brick 50 50)))
+        (layer (make-instance 'clim3-gadgets:transient-layer)))
     (destructuring-bind (port other-port) ports
       (let ((clim3:*port* port))
         (clim3:connect window port)

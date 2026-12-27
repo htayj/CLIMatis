@@ -468,8 +468,8 @@ and only if a zone would get a second parent or a second place."
     ((count (gen-integer-in 15 25)))
     (:suite :clim3.properties.children)
   "The pointer does not move meanwhile."
-  (let* ((port (make-instance 'test-port))
-         (root (clim3:wrap)))
+  (let ((port (make-instance 'test-port))
+        (root (clim3:wrap)))
     (clim3:connect root port)
     (loop repeat 10
           do (loop repeat count
