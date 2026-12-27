@@ -353,7 +353,7 @@
 			 (eq (clim3-presentation::reading-type reading)
 			     (field-type field)))
 	       (if (clim3-gadgets::focused-p field)
-		   (show-field field)
+		   (show-contents field)
 		   (mark-field dialog entry))))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -410,14 +410,10 @@
   (multiple-value-bind (elements indices caret) (contents field)
     (parse-field field elements indices caret activated-p)))
 
-(defun show-field (field &optional activated-p)
-  (multiple-value-bind (elements indices caret) (contents field)
-    (show-reading field elements indices caret activated-p)))
-
 (defun show-focused-field (dialog &optional activated-p)
   (let ((entry (focused-entry dialog)))
     (unless (null entry)
-      (show-field (control entry) activated-p))))
+      (show-contents (control entry) activated-p))))
 
 ;;; The user has left the field of ENTRY, so a text that is incomplete is
 ;;; wrong.  One that is missing is only wrong when the user wants to finish.
@@ -451,7 +447,8 @@
     ;; Otherwise, the field has got another type, and it has been shown.
     (when (and (eq reading (reading field))
 	       (clim3-gadgets::focused-p field))
-      (set-dialog-requests dialog field part-requests)
+      (when (current-dialog-p dialog)
+	(set-dialog-requests dialog field part-requests))
       (show-status dialog
 		   (status-of-field dialog reading candidates activated-p)))))
 
@@ -472,7 +469,7 @@
     (unless (or (touched-p (entry field))
 		(string= "" (clim3-gadgets:value field)))
       (select-everything field))
-    (show-field field)))
+    (show-contents field)))
 
 (defmethod clim3:focus-lost :around ((field dialog-field))
   (call-next-method)

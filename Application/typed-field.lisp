@@ -143,9 +143,12 @@
 	      nil))
     reading))
 
-;;; Show what the contents mean.  They are parsed once.
+;;; Show what the contents mean.  They are parsed once.  While the user is
+;;; being asked for something else, they are read again after that.
 (defun show-reading (field elements indices caret &optional activated-p)
   (let ((reading (parse-field field elements indices caret activated-p)))
+    (unless (field-current-p (host field) field)
+      (setf (known-caret field) nil))
     (note-reading (host field) field reading
 		  (part-requests
 		   field (clim3-presentation::parts-at reading caret) indices)
@@ -176,13 +179,21 @@
   (declare (ignore value))
   (setf (modified-p field) t))
 
+(defun show-contents (field &optional activated-p)
+  (multiple-value-bind (elements indices caret) (contents field)
+    (show-reading field elements indices caret activated-p)))
+
+(defun up-to-date-p (field)
+  (multiple-value-bind (elements indices caret) (contents field)
+    (declare (ignore indices))
+    (and (eql caret (known-caret field))
+	 (= (length elements) (length (known-elements field)))
+	 (every #'eql elements (known-elements field)))))
+
 (defun follow-contents (field)
   (when (field-current-p (host field) field)
-    (multiple-value-bind (elements indices caret) (contents field)
-      (unless (and (eql caret (known-caret field))
-		   (= (length elements) (length (known-elements field)))
-		   (every #'eql elements (known-elements field)))
-	(show-reading field elements indices caret)))
+    (unless (up-to-date-p field)
+      (show-contents field))
     (report-object field)))
 
 ;;; All that the user can do to the field is an event for it.  This way,
@@ -236,17 +247,25 @@
      string
      (list (list 0 (length string) (clim3:buffer-object object label))))))
 
-;;; An object for a part of the text goes into the text.
+;;; An object for a part of the text goes into the text.  The user can have
+;;; modified the text in one pane while something else was asked for in
+;;; another one.  Then the parts are found again first.
 (defmethod clim3-presentation::supply-to
     ((context part-request) object label gesture)
-  (declare (ignore gesture))
-  (let ((field (field context))
-	(label (or label (clim3:input-context-type context))))
-    (destructuring-bind (start . end) (range context)
-      (insert-part field start end (object-fragment object label)))
-    (follow-contents field)
-    (clim3:focus field)
-    t))
+  (let ((field (field context)))
+    (cond ((up-to-date-p field)
+	   (destructuring-bind (start . end) (range context)
+	     (insert-part field start end
+			  (object-fragment
+			   object
+			   (or label (clim3:input-context-type context)))))
+	   (follow-contents field)
+	   (clim3:focus field)
+	   t)
+	  (t
+	   (follow-contents field)
+	   (and (up-to-date-p field)
+		(clim3:supply object label gesture))))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -289,6 +308,13 @@
 	  (not (and (clim3-presentation::blank-p elements)
 		    (string= text typed))))))))
 
+;;; BEFORE and AFTER are how much text there was after a token that has been
+;;; completed, or NIL if there was none, and how much there is after the next
+;;; one.  If it does not get less, completing does not help, and a type could
+;;; go on with it for ever.
+(defun further-on-p (before after)
+  (or (null before) (< after before)))
+
 ;;; Return the reading of the contents if they are right.  Otherwise, replace
 ;;; each token that is the beginning of a single name by that name, and try
 ;;; again, and when that does not help, show what is wrong and return NIL.  A
@@ -296,19 +322,23 @@
 ;;; another one.  READ is called with the elements and returns a reading.
 (defun complete-reading (field read)
   (loop
-    (multiple-value-bind (elements indices caret) (contents field)
-      (let ((reading (funcall read elements)))
-	(when (null (clim3-presentation::failure reading))
-	  (setf (reading field) reading
-		(indices field) indices)
-	  (return reading))
-	(multiple-value-bind (text start end)
-	    (clim3-presentation::unique-completion reading)
-	  (when (null text)
-	    (show-reading field elements indices caret t)
-	    (return nil))
-	  (replace-text field (aref indices start) (aref indices end)
-			text))))))
+    with length-after = nil
+    do (multiple-value-bind (elements indices caret) (contents field)
+	 (let ((reading (funcall read elements)))
+	   (when (null (clim3-presentation::failure reading))
+	     (setf (reading field) reading
+		   (indices field) indices)
+	     (return reading))
+	   (multiple-value-bind (text start end)
+	       (clim3-presentation::unique-completion reading)
+	     (unless (and (not (null text))
+			  (further-on-p length-after
+					(- (length elements) end)))
+	       (show-reading field elements indices caret t)
+	       (return nil))
+	     (setf length-after (- (length elements) end))
+	     (replace-text field (aref indices start) (aref indices end)
+			   text))))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
