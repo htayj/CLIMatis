@@ -55,6 +55,17 @@ and return an array of the results."
                              16))
              finally (return result))))))
 
+(5am:def-test pdf.characters-sharing-a-glyph (:suite :clim3.properties.pdf)
+  (let* ((port (make-instance 'clim3-pdf:pdf-port))
+         (style (clim3:make-text-style "FreeSans" :roman 12))
+         (font (clim3-fonts:text-style-to-font style))
+         (glyph (clim3-fonts::find-glyph font #\A)))
+    (loop for char in (list #\A (code-char #x391) #\A)
+          do (multiple-value-bind (resource code)
+                 (clim3-pdf::glyph-code port font glyph char)
+               (let ((index (parse-integer code :start 1 :end (1- (length code)) :radix 16)))
+                 (5am:is (eql char (gethash index (clim3-pdf::characters resource)))))))))
+
 (defun pdf-text (pathname)
   (uiop:run-program (list "pdftotext" "-layout" (namestring pathname) "-")
                     :output :string :external-format :utf-8))

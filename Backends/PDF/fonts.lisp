@@ -150,18 +150,20 @@
 ;;; Return the font, the code as a string, and the width in thousandths of
 ;;; the size, of the glyph that shows CHAR.
 (defun glyph-code (port instance glyph char)
-  (let ((own (clim3-truetype:glyph glyph)))
-    (if (or (null own) (zerop (zpb-ttf:font-index own)))
-	(multiple-value-bind (font code width)
-	    (drawn-glyph port instance glyph char)
-	  (values font (format nil "<~2,'0x>" code) width))
-	(let* ((loader (clim3-truetype:font-loader instance))
-	       (font (ensure-font port loader))
-	       (index (zpb-ttf:font-index own)))
-	  (unless (gethash index (characters font))
-	    (setf (gethash index (characters font)) char))
-	  (values font (format nil "<~4,'0x>" index)
-		  (glyph-width loader own))))))
+  (let* ((own (clim3-truetype:glyph glyph))
+	 (index (if (null own) 0 (zpb-ttf:font-index own))))
+    (when (plusp index)
+      (let* ((loader (clim3-truetype:font-loader instance))
+	     (font (ensure-font port loader))
+	     (known (gethash index (characters font))))
+	;; One code can have only one ToUnicode mapping.  Draw aliases
+	;; in a Type 3 font, which assigns codes by character.
+	(when (or (null known) (eql known char))
+	  (setf (gethash index (characters font)) char)
+	  (return-from glyph-code
+	    (values font (format nil "<~4,'0x>" index) (glyph-width loader own))))))
+    (multiple-value-bind (font code width) (drawn-glyph port instance glyph char)
+      (values font (format nil "<~2,'0x>" code) width))))
 
 ;;; A character that is shown by the glyph before it has a glyph without
 ;;; anything in it.
