@@ -5632,6 +5632,13 @@
     (:suite :clim3.properties.forms :function clim3-application::operator-hint)
   (constantly nil))
 
+(define-planted-defect select-text.what-is-not-shown-is-copied
+    (:suite :clim3.properties.select-text :function clim3-text::text-of-children)
+  (lambda (zone)
+    (if (typep zone 'clim3-gadgets::option-deck)
+        (clim3-text::join-texts (clim3-text::texts-of-children zone) #\Space)
+        (call-original zone))))
+
 (define-planted-defect command-dialogs.a-default-is-for-ever
     (:suite :clim3.properties.command-dialogs :function clim3-application::take-offer)
   (lambda (entry offer)
