@@ -16,6 +16,7 @@
    ;; the application has been told about.
    (%key :initform '() :accessor key)
    (%entries :initform '() :accessor entries)
+   (%shown-prompt :initform nil :accessor shown-prompt)
    ;; Weak pointers to the zones that show the documentation, and how many
    ;; there can be before somebody looks which ones are still needed.
    (%panes :initform '() :accessor panes)
@@ -48,17 +49,24 @@
 ;;; The documentation.
 
 ;;; The documentation is a line of text, so a large object is abbreviated.
+;;; FUNCTION is called with a stream that it writes the text of the object to.
+(defun write-abbreviated (function stream)
+  (let* ((*print-length* 5)
+	 (*print-level* 3)
+	 (*print-lines* 1)
+	 (string (with-output-to-string (text) (funcall function text))))
+    (write-string (substitute #\Space #\Newline
+			      (if (> (length string) 60)
+				  (concatenate
+				   'string (subseq string 0 57) "...")
+				  string))
+		  stream)))
+
 (defun document-object (object label stream)
-  (let ((*print-length* 5)
-	(*print-level* 3)
-	(*print-lines* 1))
-    (let ((string (clim3:present-to-string object label)))
-      (write-string (substitute #\Space #\Newline
-				(if (> (length string) 60)
-				    (concatenate
-				     'string (subseq string 0 57) "...")
-				    string))
-		    stream))))
+  (write-abbreviated
+   (lambda (text)
+     (write-string (clim3:present-to-string object label) text))
+   stream))
 
 (defun document-translator (translator presentation context)
   (let ((documentation (translator-documentation translator))
@@ -81,12 +89,17 @@
 			     (clim3:presentation-label presentation)
 			     context))))))
 
-;;; Return what to say about supplying OBJECT.  A command says what it does.
+;;; Write what to say about supplying OBJECT, which has the presentation
+;;; type LABEL.  A command says what it does.
+(defgeneric document-supply (label object stream))
+
+(defmethod document-supply (label object stream)
+  (write-string "Use " stream)
+  (document-object object label stream))
+
 (defun document-result (object label)
   (with-output-to-string (stream)
-    (unless (typep label 'clim3:command-type)
-      (write-string "Use " stream))
-    (document-object object label stream)))
+    (document-supply label object stream)))
 
 ;;; Return what to say about dropping GEM onto PRESENTATION, which can be NIL.
 ;;; The other arguments are the values of FIND-DROP.
@@ -172,10 +185,14 @@
   (cond ((not (null drop-text))
 	 drop-text)
 	((compute-entries presentation applicable gestures))
-	((null clim3-ext:*input-context*)
-	 '())
 	(t
-	 (clim3:input-context-prompt (first clim3-ext:*input-context*)))))
+	 (clim3:current-prompt))))
+
+;;; Return the prompt of the innermost request, which is a string or NIL.
+(defun clim3:current-prompt ()
+  (if (null clim3-ext:*input-context*)
+      nil
+      (clim3:input-context-prompt (first clim3-ext:*input-context*))))
 
 ;;; Return a list with an element (GESTURE STRING TRANSLATOR) for each
 ;;; gesture that does something to the highlighted presentation, or to the
@@ -190,8 +207,8 @@
 			   (applicable-now presentation gestures)
 			   gestures (drop-text state))))
 
-;;; This function is called when what POINTER-DOCUMENTATION returns is
-;;; no longer the same.  It can modify the zones.
+;;; This function is called when what POINTER-DOCUMENTATION or
+;;; CURRENT-PROMPT returns is no longer the same.  It can modify the zones.
 (defgeneric clim3:note-pointer-documentation (application view entries))
 
 (defmethod clim3:note-pointer-documentation (application view entries)
@@ -220,11 +237,15 @@
 		   (every #'eql key (key state)))
 	(let ((entries (compute-documentation
 			presentation applicable gestures (drop-text state)))
+	      (prompt (clim3:current-prompt))
 	      (same-view-p (and (eq application (first (key state)))
 				(eq view (second (key state))))))
 	  (setf (key state) key)
-	  (unless (and same-view-p (equal entries (entries state)))
+	  (unless (and same-view-p
+		       (equal entries (entries state))
+		       (equal prompt (shown-prompt state)))
 	    (setf (entries state) entries)
+	    (setf (shown-prompt state) prompt)
 	    (clim3:note-pointer-documentation application view entries)))))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;

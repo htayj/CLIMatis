@@ -460,7 +460,7 @@
 			   object
 			   (or label (clim3:input-context-type context)))))
 	   (follow-contents session)
-	   (clim3:focus (field session))
+	   (clim3-ext:focus-in-place (field session))
 	   t)
 	  (t
 	   (follow-contents session)
@@ -688,7 +688,7 @@
 		       nil
 		       (find typein *questions* :key #'shown-typein))))
     (cond ((null question)
-	   (clim3:focus field))
+	   (clim3-ext:focus-in-place field))
 	  (t
 	   (setf (focused-before question) field)
 	   (setf (clim3:focused-zone (clim3-ext:root-zone field)) nil)))))
@@ -713,7 +713,7 @@
 	       (some (lambda (typein) (zone-inside-p focused typein))
 		     (rest typeins)))
       (cond ((typep question 'session)
-	     (clim3:focus (field question)))
+	     (clim3-ext:focus-in-place (field question)))
 	    (t
 	     (setf (focused-before question) focused)
 	     (setf (clim3:focused-zone window) nil))))))
@@ -784,12 +784,12 @@
       (let ((outer (session pane)))
 	(cond ((and (not (null outer))
 		    (or (null focused) (eq focused (field outer))))
-	       (clim3:focus (field outer)))
+	       (clim3-ext:focus-in-place (field outer)))
 	      ((null focused)
 	       (setf (keeps-focus-p pane)
 		     (or (kept-p session) (command-session-p session))))
 	      ((in-same-window-p focused pane)
-	       (clim3:focus focused)))))
+	       (clim3-ext:focus-in-place focused)))))
     (hide-typein session)
     (place-lost-questions)
     (unless (every #'up-to-date-p (only-sessions *questions*))

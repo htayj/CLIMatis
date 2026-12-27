@@ -137,3 +137,16 @@ one that it had when it was pressed, even if the layout has changed since."
     (holds (equal (clim3-sdl:decode-key (logior (ash 1 30) scancode) modifiers)
                   (keypad-keystroke number (logtest #x1000 modifiers)
                                     (expected-modifiers modifiers))))))
+
+;;; Caps Lock selects the character of a key that is typed, but not that of a shortcut.
+
+(defproperty keys.caps-lock-is-not-for-shortcuts
+    ((modifiers (gen-modifier-mask)))
+    (:suite :clim3.properties.keys)
+  (let ((shortcut-p (intersection (expected-modifiers modifiers)
+                                  '(:control :meta :super :hyper)))
+        (selecting (clim3-sdl::level-modifiers modifiers)))
+    (classify (if shortcut-p :shortcut :text))
+    (holds (= (logand selecting #x2000)
+              (if shortcut-p 0 (logand modifiers #x2000))))
+    (holds (= (logandc2 selecting #x2000) (logand modifiers #x5003)))))

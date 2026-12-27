@@ -41,19 +41,45 @@
   (declare (ignore view))
   (clim3-presentation:complete-names (command-name-candidates) buffer))
 
+;;; Write a space and the text of each of the ARGUMENTS of COMMAND-NAME.
+(defun unparse-arguments (command-name arguments stream view)
+  (loop with types = (if (fboundp command-name)
+			 (required-types command-name)
+			 '())
+	for argument in arguments
+	for type = (clim3:ptype (if (null types) t (pop types)))
+	do (write-char #\Space stream)
+	   (if (eq argument 'clim3:?)
+	       (write-char #\? stream)
+	       (clim3:unparse type argument stream view))))
+
+(defun action-arguments (action)
+  (if (consp action) (rest action) '()))
+
 (defmethod clim3:unparse ((type clim3:command-type) object stream view)
   (let ((command-name (action-command-name object)))
     (clim3:unparse (clim3:ptype 'clim3:command-name)
 		   command-name stream view)
-    (loop with types = (if (fboundp command-name)
-			   (required-types command-name)
-			   '())
-	  for argument in (if (consp object) (rest object) '())
-	  for type = (clim3:ptype (if (null types) t (pop types)))
-	  do (write-char #\Space stream)
-	     (if (eq argument 'clim3:?)
-		 (write-char #\? stream)
-		 (clim3:unparse type argument stream view)))))
+    (unparse-arguments command-name (action-arguments object) stream view)))
+
+;;; Return ARGUMENTS without the ones at the end that are not given.
+(defun given-arguments (arguments)
+  (let ((last (position 'clim3:? arguments :test-not #'eq :from-end t)))
+    (if (null last)
+	'()
+	(subseq arguments 0 (1+ last)))))
+
+;;; What the user is told about an action is not what the user would type.
+(defmethod clim3-presentation:document-supply
+    ((label clim3:command-type) object stream)
+  (let ((command-name (action-command-name object)))
+    (clim3-presentation:write-abbreviated
+     (lambda (text)
+       (write-string (clim3:command-label command-name) text)
+       (unparse-arguments command-name
+			  (given-arguments (action-arguments object))
+			  text (clim3-presentation:default-view)))
+     stream)))
 
 ;;; While this is true, required arguments can be missing at the end of the
 ;;; text.  The action has ? in their place.

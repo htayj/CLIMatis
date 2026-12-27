@@ -1188,6 +1188,13 @@
     (setf (clim3-presentation::key state) '())
     (call-original state)))
 
+(define-planted-defect pointer-documentation.the-prompt-is-hidden-by-gestures
+    (:suite :clim3.properties.pointer-documentation
+     :function clim3-presentation::update-documentation)
+  (lambda (state)
+    (setf (clim3-presentation::shown-prompt state) (clim3:current-prompt))
+    (call-original state)))
+
 (define-planted-defect pointer-documentation.requests-do-not-matter
     (:suite :clim3.properties.pointer-documentation
      :function clim3-presentation::update-documentation)
@@ -2168,9 +2175,9 @@
 
 (define-planted-defect modal.panes-keep-their-text
     (:suite :clim3.properties.modal :function clim3-application::show-documentation)
-  (lambda (pane entries)
+  (lambda (pane entries prompt)
     (when (null (clim3:child pane))
-      (call-original pane entries))))
+      (call-original pane entries prompt))))
 
 (define-planted-defect fields.the-caret-is-told-in-pixels
     (:suite :clim3.properties.fields :function clim3-framebuffer::wanted-text-input)
@@ -3537,7 +3544,7 @@
     (:suite :clim3.properties.modal
      :function clim3-application::show-current-documentation)
   (lambda (pane)
-    (clim3-application::show-documentation pane '())))
+    (clim3-application::show-documentation pane '() nil)))
 
 (define-planted-defect modal.detached-panes-stay-in-the-list
     (:suite :clim3.properties.modal :function clim3-application::in-window-of-p)
@@ -4368,6 +4375,93 @@
     (call-original key-code (if (integerp modifiers)
                                 (logior #x1000 modifiers)
                                 modifiers))))
+
+(define-planted-defect gadgets.a-held-button-stays-sunk-outside
+    (:suite :clim3.properties.gadgets
+     :method (clim3-gadgets::pressed-p (clim3-gadgets::release-action)))
+  (lambda (gadget)
+    (and (clim3-gadgets::armed-button gadget) t)))
+
+(define-planted-defect gadgets.edges-are-not-marked
+    (:suite :clim3.properties.gadgets :function clim3-gadgets::mark-edges)
+  (constantly nil))
+
+(define-planted-defect scrolling.shift-does-not-matter
+    (:suite :clim3.properties.scrolling :function clim3-layout::wheel-steps)
+  (lambda (event)
+    (values (clim3:event-dx event) (clim3:event-dy event))))
+
+(define-planted-defect scrolling.what-is-turned-around-is-turned-back
+    (:suite :clim3.properties.scrolling :function clim3-layout::wheel-steps)
+  (lambda (event)
+    (if (member :shift (clim3:event-modifiers event))
+        (values (clim3:event-dy event) (clim3:event-dx event))
+        (call-original event))))
+
+(define-planted-defect fields.the-caret-is-on-the-prompt
+    (:suite :clim3.properties.fields :function clim3-gadgets::text-indentation)
+  (constantly 0))
+
+(define-planted-defect gadgets.the-text-of-a-slider-stays
+    (:suite :clim3.properties.gadgets :function clim3-gadgets::show-value)
+  (lambda (slider)
+    (let ((wrap (clim3-gadgets::value-wrap slider)))
+      (when (and wrap (null (clim3:children wrap)))
+        (call-original slider)))))
+
+(define-planted-defect menus.what-gets-the-focus-back-is-shown
+    (:suite :clim3.properties.menus :function clim3-framebuffer::gain-focus)
+  (lambda (entry zone)
+    (call-original entry zone)
+    (clim3-ext:show-focus zone)))
+
+(define-planted-defect fields.a-key-is-for-something-out-of-view
+    (:suite :clim3.properties.fields :function clim3-framebuffer::offer-typed-event)
+  (lambda (entry event)
+    (and (clim3-framebuffer::offer-event
+          entry (clim3-framebuffer::focus-path entry) event)
+         t)))
+
+(define-planted-defect fields.a-key-shows-the-start-of-a-long-control
+    (:suite :clim3.properties.fields
+     :method (clim3-ext:show-focus-area (clim3-gadgets::text-control)))
+  (lambda (control)
+    (clim3:scroll-into-view control)))
+
+(define-planted-defect typein.a-request-shows-its-field
+    (:suite :clim3.properties.typein :function clim3-ext:focus-in-place)
+  (lambda (zone)
+    (prog1 (call-original zone)
+      (unless (null zone)
+        (clim3-ext:show-focus zone)))))
+
+(define-planted-defect focus.stays-out-of-view
+    (:suite :clim3.properties.focus :function clim3:focus)
+  (lambda (zone)
+    (clim3-ext:focus-in-place zone)))
+
+(define-planted-defect focus.a-click-moves-the-view
+    (:suite :clim3.properties.focus :function clim3-ext:focus-in-place)
+  (lambda (zone)
+    (when (call-original zone)
+      (clim3-ext:show-focus zone)
+      t)))
+
+(define-planted-defect keys.caps-lock-changes-shortcuts
+    (:suite :clim3.properties.keys :function clim3-sdl::level-modifiers)
+  (lambda (modifiers)
+    (logior (logand modifiers #x2000) (call-original modifiers))))
+
+(define-planted-defect keys.caps-lock-is-ignored
+    (:suite :clim3.properties.keys :function clim3-sdl::level-modifiers)
+  (lambda (modifiers)
+    (logandc2 (call-original modifiers) #x2000)))
+
+(define-planted-defect events.clx-caps-lock-changes-shortcuts
+    (:suite :clim3.properties.events
+     :function clim3-clx-framebuffer::caps-lock-applies-p)
+  (lambda (port keysym modifiers)
+    (call-original port keysym (logand modifiers 3))))
 
 (define-planted-defect events.clx-shift-selects-digits
     (:suite :clim3.properties.events :function clim3-clx-framebuffer::decode-keysyms)

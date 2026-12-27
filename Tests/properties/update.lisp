@@ -333,7 +333,7 @@ which has no element if ARITY is :NONE and any number if it is :ANY."
                              :enabled-p (/= v 4)
                              :on-change (teller :option-pane v)))
 (define-update-kind :slider :none (v)
-  (clim3-gadgets:slider :min 0 :max (+ 5 v) :value v
+  (clim3-gadgets:slider :min 0 :max (+ 5 v) :value v :show-value t
                         :orientation (if (< v 4) :horizontal :vertical)
                         :on-change (teller :slider v)))
 ;;; An action is only dimmed when something is asked for.
