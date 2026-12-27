@@ -219,12 +219,6 @@
 	   collect event
 	   collect (check-offsets)))))
 
-(defun find-scrollbar (orientation)
-  (first (find-zones-if
-	  (lambda (zone)
-	    (and (typep zone 'clim3-gadgets:draggable-scrollbar)
-		 (eq (clim3-gadgets:orientation zone) orientation))))))
-
 ;;; The bars can be dragged to both ends, and the wheel works on them.
 (test scrolling.bars
   (flet ((drag (orientation distance)

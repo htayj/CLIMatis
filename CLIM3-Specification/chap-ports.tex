@@ -717,11 +717,13 @@ A new class of atomic zones that should be visible must supply a
 method on this generic function.  The method paints the zone by
 calling the functions in \refSec{sec-ports-paint-functions}.
 
-A method on this function must have no effect other than painting.  A
-port decides when to call it.  It need not call it for a zone outside
+A method on this function should have no effect other than painting.  A
+port decides when to call it: it need not call it for a zone outside
 the damage \seesec{sec-damage} or for a hidden zone
 \seesec{sec-hidden-zones}, and it can call it several times for one
-change.
+change.  If a method nevertheless modifies a zone or leaves the update,
+the library still keeps the display right, at the cost of extra work
+\seesec{sec-changes-during-an-update}.
 
 \Defgeneric {clim3-ext:appearance} {zone}
 

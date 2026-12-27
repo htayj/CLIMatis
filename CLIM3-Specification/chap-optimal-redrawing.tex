@@ -115,15 +115,19 @@ changed something.  What is still marked after the last round stays
 marked until the next update of the window; it does not cause an update
 by itself.
 
-The methods of an application on \code{clim3-ext:impose-child-layouts},
-\code{clim3-ext:appearance}, \code{clim3-ext:paint}, \code{enter}, and
-\code{leave} may modify any zone, in this window or in another one of
-the same thread.  They may set its place, its size, its sprawls or its
-color, give it other children, move it to another parent or to another
-window, or change its class.  They may also update any window, including
-this one, open or close one, or leave the update by a transfer of
-control.  After the next update that ends without marks, each window
-shows its zones as if it had been painted completely.
+Methods on \code{clim3-ext:paint} should have no effect other than
+painting \seesec{sec-ports-painting-zones}, and methods on
+\code{clim3-ext:appearance} should not modify zones either.  The
+library nevertheless stays right if a method of an application on
+\code{clim3-ext:impose-child-layouts}, \code{clim3-ext:appearance},
+\code{clim3-ext:paint}, \code{enter}, or \code{leave} modifies any
+zone, in this window or in another one of the same thread: it may set
+a zone's place, size, sprawls or color, give it other children, move
+it to another parent or to another window, or change its class, and it
+may also update any window (including this one), open or close one, or
+leave the update by a transfer of control.  After the next update that
+ends without marks, each window shows its zones as if it had been
+painted completely.
 
 A modification in such a method has a price:
 
