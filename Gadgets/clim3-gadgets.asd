@@ -28,6 +28,7 @@
    (:file "bars")
    (:file "scroller")
    (:file "slider")
+   (:file "split")
    (:file "choice")
    (:file "list")
    (:file "transient")

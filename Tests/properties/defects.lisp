@@ -5128,3 +5128,48 @@
   (lambda (vmin vmax height)
     (declare (ignore vmax))
     (- vmin (floor height 2))))
+
+(define-planted-defect splits.minimum-sizes-do-not-count
+    (:suite :clim3.properties.splits :function clim3-gadgets::divide-size)
+  (lambda (size proportions minima)
+    (call-original size proportions (mapcar (constantly 0) minima))))
+
+(define-planted-defect splits.the-divider-moves-the-wrong-panes
+    (:suite :clim3.properties.splits :function clim3-gadgets::value-for-start)
+  (lambda (split divider start)
+    (let ((value (call-original split divider start)))
+      (if (equal value (clim3-gadgets:value split)) value (reverse value)))))
+
+(define-planted-defect splits.giving-up-keeps-the-sizes
+    (:suite :clim3.properties.splits :function clim3-gadgets::stop-dragging-divider)
+  (lambda (split completed-p)
+    (declare (ignore completed-p))
+    (call-original split t)))
+
+(define-planted-defect splits.a-disabled-split-can-be-moved
+    (:suite :clim3.properties.splits
+     :method (clim3-gadgets:active-p (clim3-gadgets::divider)))
+  (constantly t))
+
+(define-planted-defect splits.an-update-forgets-the-user
+    (:suite :clim3.properties.splits :method (clim3-ext:take-over (clim3-gadgets:split t)))
+  (lambda (old new)
+    (setf (clim3-gadgets::current-proportions old) nil)
+    (call-original old new)))
+
+(define-planted-defect splits.an-update-does-not-hear-the-client
+    (:suite :clim3.properties.splits :method (clim3-ext:take-over (clim3-gadgets:split t)))
+  (lambda (old new)
+    (declare (ignore new))
+    (clim3-gadgets::note-proportions old)))
+
+(define-planted-defect splits.the-heights-stay
+    (:suite :clim3.properties.splits :function clim3-gadgets::note-proportions)
+  (lambda (split)
+    (clim3-zone::mark-changed split)))
+
+(define-planted-defect splits.the-split-is-not-marked
+    (:suite :clim3.properties.splits :function clim3-zone::mark-changed)
+  (lambda (zone)
+    (unless (typep zone 'clim3-gadgets:split)
+      (call-original zone))))

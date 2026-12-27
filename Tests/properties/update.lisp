@@ -396,6 +396,20 @@ which has no element if ARITY is :NONE and any number if it is :ANY."
                              :wrong-range (if (oddp v) (cons 0 (min v 2)) nil)
                              :editable-p (/= v 2) :enabled-p (/= v 4)
                              :on-change (teller :text-editor v)))
+(defun update-split (maker variant children)
+  (funcall maker children
+           :default (loop for index from 0 below (length children)
+                          collect (1+ (mod (* index variant) 3)))
+           :value (if (evenp variant)
+                      nil
+                      (loop for index from 0 below (length children)
+                            collect (+ variant index)))
+           :enabled-p (/= variant 4)
+           :on-change (teller :split variant)))
+(define-update-kind :hsplit :any (v children)
+  (update-split #'clim3-gadgets:hsplit v children))
+(define-update-kind :vsplit :any (v children)
+  (update-split #'clim3-gadgets:vsplit v children))
 (define-update-kind :scroller :one (v children)
   (clim3-gadgets:scroller (update-pair (list (update-scrollee children))) :horizontal (evenp v)))
 (define-update-kind :plain-scrollbars :one (v children)
@@ -624,6 +638,7 @@ for its number and the node."
     clim3-gadgets::part clim3-gadgets::decorated clim3-gadgets::box
     clim3-gadgets:text-control
     clim3-gadgets:choice clim3-gadgets:selection-mark clim3-gadgets:slider
+    clim3-gadgets:split
     clim3-gadgets-default::bar clim3-gadgets-default::ditch
     clim3-gadgets-default::mark
     ;; Only made by layout under the wash, never by the client of UPDATE.

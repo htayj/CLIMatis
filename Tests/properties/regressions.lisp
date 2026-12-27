@@ -4964,3 +4964,51 @@
 
 (define-regression keyboard.a-hint-is-in-the-row-of-its-zone.low-rows
   keyboard.a-hint-is-in-the-row-of-its-zone 10 22)
+
+(define-regression splits.sizes-follow-the-proportions.held-at-the-minimum
+  splits.sizes-follow-the-proportions
+  :horizontal (60 0) (0 1 0 0 0) 100)
+
+(define-regression splits.a-split-tells-its-client.disabled
+  splits.a-split-tells-its-client
+  :horizontal (0 0 0) ((:enable nil) (:press 0 0) (:move 100)))
+
+(define-regression splits.a-split-tells-its-client.given-up
+  splits.a-split-tells-its-client
+  :horizontal (0 0 0) ((:press 0 0) (:move 100) (:escape)))
+
+(define-regression splits.a-split-tells-its-client.a-key-during-a-drag
+  splits.a-split-tells-its-client
+  :horizontal (0 0 0) ((:press 1 0) (:key :home 0) (:escape)))
+
+(define-regression splits.an-update-keeps-what-the-user-has-set.same
+  splits.an-update-keeps-what-the-user-has-set
+  :horizontal ((:user 97) (:same)))
+
+(define-regression splits.an-update-keeps-what-the-user-has-set.another-value
+  splits.an-update-keeps-what-the-user-has-set
+  :horizontal ((:user 97) (:value (3 1))))
+
+(define-regression splits.the-height-follows-the-divider.narrow
+  splits.the-height-follows-the-divider
+  (30) (20 0))
+
+(define-regression splits.a-split-tells-its-client.a-key-when-disabled
+  splits.a-split-tells-its-client
+  :horizontal (0 0 0) ((:enable nil) (:key :page-down 0)))
+
+(define-regression splits.a-split-tells-its-client.a-double-click-when-disabled
+  splits.a-split-tells-its-client
+  :horizontal (0 0 0) ((:set (3 1 1)) (:enable nil) (:double 0)))
+
+(define-regression splits.an-update-keeps-what-the-user-has-set.not-moved
+  splits.an-update-keeps-what-the-user-has-set
+  :horizontal ((:user 147) (:default (1 4))))
+
+(define-regression splits.an-update-keeps-what-the-user-has-set.given-up
+  splits.an-update-keeps-what-the-user-has-set
+  :horizontal ((:give-up 97) (:default (1 4))))
+
+(define-regression splits.an-update-keeps-what-the-user-has-set.set-back
+  splits.an-update-keeps-what-the-user-has-set
+  :horizontal ((:user 97) (:set-back) (:default (1 4))))

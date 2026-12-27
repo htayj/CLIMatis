@@ -29,6 +29,7 @@
    #:toggle
    #:choice #:items #:radio-box #:check-box #:list-box #:option-pane
    #:slider
+   #:split #:hsplit #:vsplit #:panes
    #:field-color #:read-only-color #:prompt-color #:error-color
    #:object-color
    #:text-control #:text-field #:text-editor
