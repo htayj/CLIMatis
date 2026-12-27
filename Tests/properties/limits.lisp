@@ -84,6 +84,19 @@
         (holds (equal (reverse (rest old)) (rest now)))
         (dolist (child now) (holds (eq zone (clim3-ext:parent child))))))))
 
+(defproperty limits.one-search-finds-a-whole-run-of-expressions
+    ((count (gen-integer-in 2 200)) (backward-p (gen-boolean)))
+    (:suite :clim3.properties.limits)
+  (let* ((text (format nil "~{~A~^ ~}" (make-list count :initial-element "x")))
+         (buffer (clim3-edit:make-buffer text)))
+    (put-point buffer (if backward-p (length text) 0))
+    (let ((searches (call-counting-calls
+                     'clim3-edit::expression-around
+                     (lambda ()
+                       (clim3-edit:forward-expression buffer (if backward-p (- count) count))))))
+      (holds (= (if backward-p 0 (length text)) (point-index buffer)))
+      (holds (<= searches 1) "~D searches for ~D siblings" searches count))))
+
 (defun work-of-an-update (entry)
   (clim3-port:call-counting-work
    (lambda () (clim3-framebuffer:update-entry entry))

@@ -2120,6 +2120,9 @@
 (define-regression limits.a-reordering-only-detaches-the-children-that-left.backgrounds
   limits.a-reordering-only-detaches-the-children-that-left :table 12)
 
+(define-regression limits.one-search-finds-a-whole-run-of-expressions.backwards
+  limits.one-search-finds-a-whole-run-of-expressions 100 t)
+
 (define-regression limits.a-caret-paints-its-line.middle
   limits.a-caret-paints-its-line 20 10 1)
 
