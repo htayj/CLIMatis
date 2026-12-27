@@ -192,22 +192,22 @@
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
 ;;; What the last line of a pane shows for the names that have no room in it.
-;;; A click on it shows all of them.
+;;; A click on it shows all of them.  A dialog has such a line as well, but no
+;;; list, so there it is only a text.
 
 (defclass more-names (clim3:standard-presentation)
   ()
   (:default-initargs :type t))
 
 (defun more-names (pane count)
-  (make-instance 'more-names
-    :gem pane
-    :content (clim3:border 3 (clim3-gadgets:text
-			      (format nil "and ~d more" count)))))
+  (let ((text (clim3:border 3 (clim3-gadgets:text
+			       (format nil "and ~d more" count)))))
+    (if (typep pane 'clim3:interactor-pane)
+	(make-instance 'more-names :gem pane :content text)
+	text)))
 
-;;; A dialog shows such a line as well, but it has no list.
 (defun asking-session (zone)
-  (let* ((pane (clim3:gem zone))
-	 (session (if (typep pane 'clim3:interactor-pane) (session pane) nil)))
+  (let ((session (session (clim3:gem zone))))
     (if (being-asked-p session) session nil)))
 
 (defmethod clim3:sensitive-p ((zone more-names))
