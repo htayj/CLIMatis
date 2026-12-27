@@ -865,3 +865,49 @@ the first one that failed."
     (5am:signals error (clim3:status-pane :default nil))
     (5am:signals error (setf (clim3:application-status clim3:*application*) :no-string))
     (5am:signals error (setf (clim3:application-title clim3:*application*) :no-string))))
+
+;;; The browser of a package.
+
+(defun browser-entry (application name)
+  (find name (clim3-browser::entries application)
+        :key #'clim3-browser::object :test #'string=))
+
+(5am:def-test frames.the-browser-shows-what-is-chosen (:suite :clim3.properties.frames)
+  (let ((application (make-instance 'clim3-browser:browser
+                                    :entries (clim3-browser::package-entries '#:clim3)))
+        (port (make-instance 'scripted-port))
+        (seen '()))
+    (flet ((note ()
+             (clim3-framebuffer:update-entries port)
+             (let ((window (clim3-application::main-window application)))
+               (push (list (clim3:current-layout application)
+                           (clim3:application-status application)
+                           (length (zones-in 'clim3:standard-presentation window))
+                           (second (view-position
+                                    (clim3-ext:parent
+                                     (clim3-ext:parent
+                                      (clim3:find-pane 'clim3-browser::entries application))))))
+                     seen))))
+      (setf (scripted-port-script port)
+            (list #'note
+                  (lambda ()
+                    (clim3:scroll-to
+                     (clim3-ext:parent
+                      (clim3-ext:parent
+                       (clim3:find-pane 'clim3-browser::entries application)))
+                     nil 100))
+                  (supply-action (list 'clim3-browser::choose-entry
+                                       (browser-entry application "ZONE")))
+                  #'note
+                  (supply-action 'clim3-browser::show-list)
+                  #'note
+                  (supply-action 'clim3-browser::show-all)
+                  #'note
+                  (lambda () (clim3:exit-application application))))
+      (clim3:run-application application :port port))
+    (let ((count (length (clim3-browser::entries application))))
+      (5am:is (equal `((clim3-browser::both nil ,count 0)
+                       (clim3-browser::both "zone is chosen." ,count 100)
+                       (clim3-browser::list-only "zone is chosen." ,count 0)
+                       (clim3-browser::both "zone is chosen." ,count 100))
+                     (reverse seen))))))

@@ -135,25 +135,17 @@
 ;;;
 ;;; The application.
 
-(defclass clueless (clim3:standard-application)
+(clim3:define-application clueless ()
   (;; The objects that have been inspected.  The first one is shown.
    ;; The stack is popped, so that the previous object is inspected,
    ;; when the key `l' is hit.
-   (%stack :initarg :stack :accessor stack)
-   (%wrap :initform (clim3:wrap) :reader wrap))
-  (:default-initargs :command-table *command-table*))
-
-(defmethod clim3:redisplay-application ((application clueless))
-  (clim3:update (wrap application)
-		(inspect-object (first (stack application)))))
-
-(defmethod clim3:make-application-window ((application clueless))
-  (let ((background (clim3:opaque (clim3:make-color 1.0 1.0 1.0))))
-    (setf (clim3:depth background) 100)
-    (clim3:redisplay-application application)
-    (clim3:pile* (clim3:scroll (wrap application))
-		 (clim3:brick 800 500)
-		 background)))
+   (%stack :initarg :stack :accessor stack))
+  (:command-table *command-table*)
+  (:panes (object :display (lambda (application)
+			     (inspect-object (first (stack application))))))
+  (:layouts (default (clim3:scroll object)))
+  (:size 800 500)
+  (:background (clim3:make-color 1.0 1.0 1.0)))
 
 (defun inspect (object &key port)
   (clim3:run-application (make-instance 'clueless :stack (list object))
