@@ -5313,17 +5313,10 @@
 
 (define-planted-defect session.the-baton-is-taken-while-another-thread-has-it
     (:suite :clim3.properties.session :function clim3-framebuffer::try-baton)
-  (lambda (baton)
+  (lambda (baton ticket now)
+    (declare (ignore ticket now))
     (setf (clim3-framebuffer::baton-owner baton) (bt:current-thread))
-    t))
-
-(define-planted-defect session.the-baton-is-signalled-when-nobody-waits
-    (:suite :clim3.properties.session :function clim3-framebuffer::give-baton)
-  (lambda (baton)
-    (when (clim3-framebuffer::holds-baton-p baton)
-      (setf (clim3-framebuffer::baton-owner baton) nil)
-      (sb-thread:signal-semaphore
-       (clim3-framebuffer::baton-semaphore baton)))))
+    :taken))
 
 (define-planted-defect session.a-thread-that-does-not-get-the-baton-stays-a-runner
     (:suite :clim3.properties.session
@@ -5559,15 +5552,22 @@
 
 (define-planted-defect session.the-baton-is-not-kept-for-the-longest-waiter
     (:suite :clim3.properties.session
-     :function clim3-framebuffer::longest-waiter)
-  (constantly nil))
+     :function clim3-framebuffer::turn-p)
+  (lambda (baton ticket)
+    (declare (ignore ticket))
+    (clim3-framebuffer::takeable-p (clim3-framebuffer::baton-owner baton))))
 
 (define-planted-defect session.the-baton-is-kept-for-a-thread-forever
     (:suite :clim3.properties.session
-     :function clim3-framebuffer::offer-open-p)
-  (lambda (baton thread)
-    (let ((offered (clim3-framebuffer::baton-offer baton)))
-      (or (null offered) (eq offered thread)))))
+     :function clim3-framebuffer::settle-row)
+  (lambda (baton now)
+    (declare (ignore now))
+    (let ((head (first (clim3-framebuffer::baton-row baton))))
+      (setf (clim3-framebuffer::baton-row baton)
+            (delete-if-not #'bt:thread-alive-p
+                           (clim3-framebuffer::baton-row baton)
+                           :key #'car))
+      (not (eq (first (clim3-framebuffer::baton-row baton)) head)))))
 
 (define-planted-defect session.a-thread-with-endless-work-keeps-the-baton
     (:suite :clim3.properties.session

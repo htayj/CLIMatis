@@ -33,7 +33,8 @@
    ;; The threads that run the event loop, the one that has done so for
    ;; the longest time first.  See ENTER-EVENT-LOOP.
    (%runners :initform '() :accessor runners)
-   (%baton :initform (make-baton) :reader baton)
+   ;; See baton.lisp.  It shares the lock of the mailbox of the port.
+   (%baton :reader baton)
    ;; The timers that are in the mailbox for the thread that they belong
    ;; to.  Only a thread that has the baton looks at this.
    (%pending-timers :initform '() :accessor pending-timers)
@@ -44,4 +45,5 @@
 (defvar *ports* (make-hash-table :test #'eq :weakness :key :synchronized t))
 
 (defmethod initialize-instance :after ((port framebuffer-port) &key)
+  (setf (slot-value port '%baton) (make-baton (clim3-ext:event-queue port)))
   (setf (gethash port *ports*) t))

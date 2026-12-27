@@ -13,7 +13,7 @@
    #:mailbox-pop
    #:mailbox-wait
    #:mailbox-wake
-   #:with-mailbox-locked
+   #:with-mailbox-locked #:mailbox-mutex
    #:timer-thread #:timer-cancelled-p
    #:replaces-p
    #:mailbox-count

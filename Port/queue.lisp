@@ -65,6 +65,11 @@
 ;;; a thread that enters the debugger there keeps its turn, so BODY must
 ;;; be short and must not wait.  The owner of a window, which decides who
 ;;; takes its events, changes only here.
+;;; The mutex itself, for a thread that sleeps until something has changed
+;;; that the lock guards.
+(defun mailbox-mutex (mailbox)
+  (mailbox-lock mailbox))
+
 (defmacro with-mailbox-locked ((mailbox) &body body)
   `(sb-sys:without-interrupts
      (clim3-ext:in-library-lock (:mailbox)
