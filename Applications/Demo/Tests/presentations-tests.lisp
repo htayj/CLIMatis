@@ -216,25 +216,30 @@
 
 ;;; Check that the demo asks for what STRING says, or for nothing if it is
 ;;; empty.
+(defun question-pane ()
+  (first (find-zones-if (lambda (zone) (typep zone 'clim3:prompt-pane)))))
+
 (defun check-request-line (string)
   (check (lambda (demo)
 	   (declare (ignore demo))
-	   (is (equal (if (string= string "") '() (list string))
-		      (mapcar #'clim3-text:chars
-			      (find-texts "Escape gives up.")))))))
+	   (is (equal string
+		      (clim3-application::shown-text (question-pane)))))))
 
-;;; The question is near the button, also while the pointer is on it.
+;;; The question is near the button, also while the pointer is on it, and it
+;;; is not asked in another pane at the bottom of the window.
 (defun check-question-is-near (action string)
   (check (lambda (demo)
 	   (declare (ignore demo))
-	   (let ((text (first (find-texts string))))
-	     (is (not (null text)) "The text ~s is not shown." string)
-	     (unless (null text)
-	       (multiple-value-bind (hpos vpos) (zone-origin text)
-		 (multiple-value-bind (action-hpos action-vpos)
-		     (zone-origin (find-action-zone action))
-		   (is (< (abs (- hpos action-hpos)) 400))
-		   (is (< (abs (- vpos action-vpos)) 100)))))))))
+	   (let ((text (first (zones-inside (question-pane) 'clim3-text:text))))
+	     (is (equal string (clim3-text:chars text)))
+	     (is (null (find-zones-if
+			(lambda (zone)
+			  (typep zone 'clim3-application::typein)))))
+	     (multiple-value-bind (hpos vpos) (zone-origin text)
+	       (multiple-value-bind (action-hpos action-vpos)
+		   (zone-origin (find-action-zone action))
+		 (is (< (abs (- hpos action-hpos)) 400))
+		 (is (< (abs (- vpos action-vpos)) 100))))))))
 
 (test presentations.question-near-the-command
   (loop for (width height) in '((900 640) (5120 1440))
@@ -244,10 +249,10 @@
 	      ,(click-event 'clim3-demo-presentations::set-salary)
 	      ,(check-question-is-near
 		'clim3-demo-presentations::set-salary
-		"Set Salary: choose a person.  Escape gives up.")
+		"Set Salary: choose a person")
 	      ,(click-person "Vera")
 	      ,(check-request-line
-		"Set Salary: choose a salary.  Escape gives up.")
+		"Set Salary: choose a salary")
 	      (:key #\Esc)
 	      ,(check-request-line "")
 	      ,(check-header "Set Salary was given up."))
@@ -272,7 +277,7 @@
      ,(check-header "Emil earns 4100 for 120 hours.")
      ,(click-event 'clim3-demo-presentations::transfer)
      ,(check-header "Set Salary was given up.")
-     ,(check-request-line "Transfer: choose a person.  Escape gives up."))))
+     ,(check-request-line "Transfer: choose a person"))))
 
 (test presentations.control-z
   (run-script

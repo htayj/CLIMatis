@@ -130,7 +130,8 @@
 	      (:snapshot ,(format nil "question-~d" width))
 	      ,(check (lambda (demo)
 			(declare (ignore demo))
-			(let ((text (first (find-texts "Escape gives up."))))
+			(let ((text (first (zones-inside (question-pane)
+							  'clim3-text:text))))
 			  (is (not (null text)))
 			  (unless (null text)
 			    (is (< (nth-value 1 (zone-origin text)) 120))))))
@@ -171,3 +172,15 @@
 		      ,(click-text "Plan")))
      ,(check-documents "Letter" "Budget" "Plan" "Recipe"
 		       "Plan copy" "Plan copy 2" "Plan copy 3"))))
+
+;;; The question goes away when it has been answered, also while the dialog
+;;; is there.
+(test menus.no-question-behind-the-dialog
+  (run-script
+   'clim3-demo-menus:menus
+   `((:key #\d)
+     ,(check-request-line "Delete Document: choose a document")
+     ,(click-text "Budget")
+     ,(check-text "Keep")
+     ,(check-request-line "")
+     (:snapshot "dialog-without-question"))))

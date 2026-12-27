@@ -25,7 +25,6 @@
    #:quit
    #:show-message
    #:show-state
-   #:request-line
    #:*catch-errors*
    ;; Widgets.
    #:label

@@ -227,7 +227,7 @@
 	     (command-button "Set salary" 'set-salary)
 	     (command-button "Transfer" 'transfer)
 	     (command-button "Undo" 'undo-transfer)
-	     (request-line demo))
+	     (clim3:hbrick 380 (clim3:prompt-pane)))
     (clim3:vbrick 12)
     (clim3:sponge
      (clim3:hbox*

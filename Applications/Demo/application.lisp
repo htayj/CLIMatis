@@ -88,33 +88,16 @@
 ;;;
 ;;; Commands that wait for an argument.
 ;;;
-;;; The demo says what is asked for.  When the user presses the escape
+;;; A prompt pane says what is asked for.  When the user presses the escape
 ;;; key, or chooses another command meanwhile, the header says that the
 ;;; command was given up.
 
-(defun show-request (demo prompt)
-  (let ((text (if (null prompt)
-		  ""
-		  (format nil "~a.  Escape gives up." prompt))))
-    (unless (equal text (request-text demo))
-      (setf (request-text demo) text)
-      (setf (clim3:children (request-wrap demo))
-	    (clim3:left (label text *label-style* *accent*))))))
-
-;;; Return a zone that says what DEMO asks for.  It belongs beside what
-;;; the user chooses the command with.
-(defun request-line (demo)
-  (show-request demo nil)
-  (request-wrap demo))
-
-(defmethod clim3-presentation::note-input-context :after
-    ((context clim3:input-context))
-  (let ((demo (current-demo)))
-    (unless (null demo)
-      (show-request demo (clim3:input-context-prompt context))
-      (unless (typep (clim3:input-context-type context) 'clim3:command-type)
-	(setf (waiting-command clim3:*application*)
-	      (chosen-command clim3:*application*))))))
+(defmethod clim3-presentation:note-requests :after
+    ((application demo-application))
+  (let ((request (first (clim3-presentation:requests-of application))))
+    (unless (or (null request)
+		(typep (clim3:input-context-type request) 'clim3:command-type))
+      (setf (waiting-command application) (chosen-command application)))))
 
 (defun report-given-up (application command-name)
   (let ((text (format nil "~a was given up."

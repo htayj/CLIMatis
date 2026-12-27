@@ -172,7 +172,7 @@
   (clim3:vbox*
    (toolbar (add-gadget demo (command-button "Describe a planet"
 					     'describe-planet)))
-   (clim3:vbrick 22 (request-line demo))
+   (clim3:vbrick 22 (clim3:prompt-pane))
    (panel
     (clim3-gadgets:scroller
      (clim3:table (loop for planet in *planets*

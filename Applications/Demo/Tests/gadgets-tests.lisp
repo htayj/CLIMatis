@@ -164,9 +164,9 @@
 	      `(,(click-event 'clim3-demo-gadgets::describe-planet)
 		,(check-question-is-near
 		  'clim3-demo-gadgets::describe-planet
-		  "Describe Planet: choose a planet.  Escape gives up.")
+		  "Describe Planet: choose a planet")
 		,(check-not-cut
-		  "Describe Planet: choose a planet.  Escape gives up."
+		  "Describe Planet: choose a planet"
 		  "Describe a planet")
 		(:snapshot "question")
 		(:key #\Esc)

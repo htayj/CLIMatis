@@ -113,7 +113,7 @@
 					      (clim3:height child)))))))
 	 nil)))))
 
-(test boxes.limits
+(test boxes.buttons-at-the-limits
   (check-limit 'clim3-demo-boxes:boxes 'clim3-demo-boxes::add-box
 	       'clim3-demo-boxes::remove-box 8)
   (check-limit 'clim3-demo-boxes:boxes 'clim3-demo-boxes::remove-box

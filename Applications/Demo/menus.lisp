@@ -205,7 +205,7 @@
     (setf (follower demo) (clim3-gadgets:viewport scroller))
     (clim3:vbox*
      (clim3-gadgets:menu-bar (clim3:command-table demo))
-     (clim3:vbrick 28 (clim3:hbox* (clim3:hbrick 16) (request-line demo)))
+     (clim3:vbrick 28 (clim3:prompt-pane))
      (clim3:sponge
       (clim3:border 10 (clim3:hsponge scroller)))
      (clim3:vbrick 24 (panel (clim3:pointer-documentation-pane
