@@ -47,6 +47,28 @@
           (caret)
           (hit))))))
 
+;;; A paragraph can use the edges of its text to place a child.  Ask only
+;;; on the first pass, so a recursive layout is a failure, not a stack overflow.
+(defclass edge-measuring-paragraph (clim3:paragraph)
+  ((passes :initform 0 :accessor edge-layout-passes)))
+
+(defmethod clim3-ext:impose-child-layouts :after ((row edge-measuring-paragraph))
+  (when (= 1 (incf (edge-layout-passes row)))
+    (clim3-text::output-edges-for-line row (aref (clim3-text::current-lines row) 0) nil)))
+
+(5am:def-test select-text.measuring-edges-does-not-reenter-layout
+    (:suite :clim3.properties.select-text)
+  (let ((row (make-instance 'edge-measuring-paragraph :style clim3:*default-text-style*))
+        (cache (make-hash-table :test #'eq)))
+    (clim3-ext:append-zone row (clim3:brick 20 10))
+    (with-window (entry (clim3:wrap row) 100 40)
+      (clim3-framebuffer:update-entry entry)
+      (setf (edge-layout-passes row) 0)
+      (let ((edges (clim3-text::output-edges-at row 0 cache)))
+        (5am:is (= 1 (edge-layout-passes row)))
+        (5am:is (eq edges (clim3-text::output-edges-at row 0 cache)))
+        (5am:is (= 1 (edge-layout-passes row)))))))
+
 (defproperty select-text.gaps-follow-the-paint
     ((scale (gen-member 1 5/4 3/2 2)) (wrap-p (gen-boolean))
      (text (gen-member "abcd" "Wi" "ạb" "red")) (left (gen-integer-in 0 12)))

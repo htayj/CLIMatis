@@ -26,10 +26,8 @@
 (defstruct output-edges
   key start end top height lefts rights indices objects monotone-p)
 
+;;; Layout itself can ask for these edges, so do not start it here.
 (defun output-edges-for-line (row line key)
-  ;; OFFSET and OUTPUT-ROW-AT have laid out the row, but not its objects.
-  (when (clim3:children row)
-    (clim3-ext:impose-child-layouts row))
   (let* ((start (if line (line-start line) 0))
 	 (end (if line (line-end line) (row-end-index row)))
 	 (count (- end start))
@@ -135,13 +133,16 @@
 	 (old (if (hash-table-p cache)
 		  (gethash id cache)
 		  (find key cache :key #'output-edges-key :test #'equal))))
-    (if (and old (equal key (output-edges-key old)))
-	old
-	(let ((edges (output-edges-for-line row line key)))
-	  (when (hash-table-p cache)
-	    (when (>= (hash-table-count cache) 128) (clrhash cache))
-	    (setf (gethash id cache) edges))
-	  edges))))
+    (when (and old (equal key (output-edges-key old)))
+      (return-from output-edges-at old))
+    ;; OFFSET and OUTPUT-ROW-AT have laid out the row, but not its objects.
+    (when (some #'clim3:zone-p (items row))
+      (clim3-ext:impose-child-layouts row))
+    (let ((edges (output-edges-for-line row line key)))
+      (when (hash-table-p cache)
+	(when (>= (hash-table-count cache) 128) (clrhash cache))
+	(setf (gethash id cache) edges))
+      edges)))
 
 (defun output-edge-at (edges x)
   (let* ((rights (output-edges-rights edges))
