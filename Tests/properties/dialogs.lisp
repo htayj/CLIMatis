@@ -643,6 +643,94 @@ of the window."
           (holds checked-p)
           (holds (second result)))))))
 
+;;; The body can be evaluated while an input method is composing text. The field that has the
+;;; focus then goes on with it, or the input method is told to forget it. No other field gets
+;;; that text.
+
+(defvar *composed-text* nil
+  "What the input method is composing, or NIL.")
+
+(defmethod clim3-ext:cancel-composition ((port scripted-port) window)
+  (declare (ignore window))
+  (setf *composed-text* nil))
+
+(defun composing-body ()
+  (let ((count (clim3:field-value 'count 2)))
+    (list (clim3:field 'count '(integer :low 0 :high 3) :default 2 :style :text)
+          (loop for index below count
+                collect (clim3:field index 'string :style :text :required nil))
+          (clim3:field 'last (if (oddp count)
+                                 'string
+                                 `(clim3:satisfying :type string :predicate ,#'stringp))
+                       :style :text :required nil))))
+
+(defproperty dialogs.a-composition-is-in-one-field
+    ((steps (list (frequency (5 (tuple :compose))
+                             (3 (tuple :commit))
+                             (4 (tuple :count (gen-integer-in 0 3)))
+                             (1 (tuple :value))
+                             (2 (tuple :focus (gen-integer-in 0 3))))
+                  :max-length 14)))
+    (:suite :clim3.properties.dialogs :cost :stateful)
+  (let ((*composed-text* nil)
+        (texts (make-hash-table))
+        (checked-p nil))
+    (labels ((focused-id ()
+               (clim3-application::id (focused-dialog-entry)))
+             (perform (step)
+               (ecase (first step)
+                 (:compose
+                  (setf *composed-text* (format nil "~@[~A~]é" *composed-text*))
+                  (clim3-framebuffer:handle-composition
+                   (edge-entry) *composed-text* (length *composed-text*)))
+                 (:commit
+                  (unless (null *composed-text*)
+                    (let ((text (shiftf *composed-text* nil))
+                          (id (focused-id)))
+                      (clim3-framebuffer:handle-composition (edge-entry) "" nil)
+                      (clim3-framebuffer:handle-text-input (edge-entry) text)
+                      (setf (gethash id texts)
+                            (concatenate 'string (gethash id texts "") text)))))
+                 (:count
+                  (setf (clim3:field-value 'count) (second step)))
+                 (:value
+                  (let ((id (focused-id)))
+                    (setf (clim3:field-value id) "new"
+                          (gethash id texts) "new")))
+                 (:focus
+                  (let ((entries (rest (dialog-entries))))
+                    (clim3:focus (entry-field
+                                  (elt entries (mod (second step) (length entries)))))))))
+             (check ()
+               (let ((focused (focused-dialog-entry)))
+                 (holds focused)
+                 (dolist (entry (rest (dialog-entries)))
+                   (let ((field (entry-field entry)))
+                     (holds (string= (gethash (clim3-application::id entry) texts "")
+                                     (clim3-gadgets:value field)))
+                     (holds (equal (car (clim3-gadgets::composition field))
+                                   (if (eq entry focused) *composed-text* nil))))))))
+      (with-edges (:height 400)
+        (run-script
+         (append (list (lambda ()
+                         (clim3:focus (entry-field (second (dialog-entries))))
+                         (settle)))
+                 (loop for step in steps
+                       collect (let ((step step))
+                                 (lambda ()
+                                   (let ((composing-p (not (null *composed-text*))))
+                                     (perform step)
+                                     (settle)
+                                     (classify (list (first step) composing-p
+                                                     (not (null *composed-text*)))))
+                                   (check))))
+                 (list (lambda ()
+                         (setf checked-p t)
+                         (clim3:cancel-dialog))))
+         (lambda ()
+           (clim3:accepting-values () (composing-body)))))
+      (holds checked-p))))
+
 ;;; The last line says what is wanted, with the prompt if the field has one.
 (defproperty dialogs.the-hint-has-the-prompt
     ((prompt (gen-member nil "" "Age" "Age:" "Age: ")) (gadget-p (gen-boolean)))

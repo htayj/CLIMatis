@@ -585,6 +585,7 @@
 ;;; These methods are called before the ones of FOCUS-MIXIN.
 (defmethod clim3:focus-gained progn ((control text-control))
   (setf (focused-p control) t)
+  (cancel-input control)
   (clim3-edit:end-command-sequence (buffer control))
   (restart-blinking control))
 
@@ -1008,8 +1009,13 @@
 (defun drop-composition (control)
   (unless (null (composition control))
     (set-composition control nil)
-    (let ((root (clim3-ext:root-zone control)))
-      (clim3-ext:cancel-composition (clim3-ext:parent root) root))))
+    (cancel-input control)))
+
+;;; What the input method is composing when CONTROL gets the focus was meant for
+;;; another control, which may no longer be in the window.
+(defun cancel-input (control)
+  (let ((root (clim3-ext:root-zone control)))
+    (clim3-ext:cancel-composition (clim3-ext:parent root) root)))
 
 (defun without-control-characters (string)
   (remove-if-not #'graphic-char-p string))
