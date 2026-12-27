@@ -313,3 +313,25 @@
               (progn
                 (loop for (nil . other) in looks do (holds (not (equalp other pixels))))
                 (push (cons key pixels) looks))))))))
+
+;;; The mark of the focus is on one of the items, which must be visible.
+(5am:test (choices.the-focus-shows-the-item-with-the-mark
+           :suite :clim3.properties.choices)
+  (let* ((choice (clim3-gadgets:radio-box (loop for i below 40 collect i) :value 30))
+         (scroll (clim3:scroll (clim3:vbox* (clim3:brick 50 300) choice))))
+    (with-window (entry scroll 100 80)
+      (let ((item (aref (clim3-gadgets::item-zones choice) 30)))
+        (clim3:focus choice)
+        (clim3-framebuffer:update-entry entry)
+        (5am:is-true (rectangle-visible-p item scroll))
+        ;; A click does not move the view, although a part of an item is hidden.
+        (clim3:scroll-by scroll 0 3)
+        (setf (clim3:focused-zone scroll) nil)
+        (clim3-framebuffer:update-entry entry)
+        (let ((before (view-position scroll)))
+          (clim3-framebuffer:handle-pointer-position entry 5 1)
+          (clim3-framebuffer:handle-button-press entry 1 0)
+          (clim3-framebuffer:handle-button-release entry 1 0)
+          (clim3-framebuffer:update-entry entry)
+          (5am:is (eq choice (clim3:focused-zone scroll)))
+          (5am:is (equal before (view-position scroll))))))))

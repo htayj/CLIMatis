@@ -299,7 +299,7 @@
    #:destroyed-p
    #:set-cursor
    #:event-queue #:post-event #:next-event
-   #:focused-zone #:press-gives-focus-p
+   #:focused-zone #:press-gives-focus-p #:focus-in-place #:show-focus
    #:window-focused-p #:set-text-input #:cancel-composition
    #:map-over-zones-at-position
    #:root-zone

@@ -50,6 +50,12 @@
 (define-regression keys.caps-lock-is-not-for-shortcuts.typed
   keys.caps-lock-is-not-for-shortcuts #x2000)
 
+(define-regression focus.is-scrolled-into-view.tab
+  focus.is-scrolled-into-view 3 (30 30 30) ((:tab) (:tab) (:back-tab) (:focus 2)))
+
+(define-regression focus.is-scrolled-into-view.click
+  focus.is-scrolled-into-view 1 (30 30 30 30) ((:scroll 10) (:click 1) (:click 69)))
+
 (define-regression mailbox.drops-only-superseded-events.pin-1
   mailbox.drops-only-superseded-events ((:push :motion 1 0) (:push :motion 0 0)))
 

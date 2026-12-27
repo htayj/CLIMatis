@@ -3656,6 +3656,18 @@
                                 (logior #x1000 modifiers)
                                 modifiers))))
 
+(define-planted-defect focus.stays-out-of-view
+    (:suite :clim3.properties.focus :function clim3:focus)
+  (lambda (zone)
+    (clim3-ext:focus-in-place zone)))
+
+(define-planted-defect focus.a-click-moves-the-view
+    (:suite :clim3.properties.focus :function clim3-ext:focus-in-place)
+  (lambda (zone)
+    (when (call-original zone)
+      (clim3-ext:show-focus zone)
+      t)))
+
 (define-planted-defect keys.caps-lock-changes-shortcuts
     (:suite :clim3.properties.keys :function clim3-sdl::level-modifiers)
   (lambda (modifiers)

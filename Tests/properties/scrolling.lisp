@@ -543,3 +543,63 @@ along the track: its position in the track and its size."
                                             (clim3:height row-zone))))
                         (incf vpos height)
                      finally (holds (= vpos (clim3:height table))))))))
+
+;;; What gets the focus is scrolled into view, unless it is clicked.
+
+(define-generator gen-view-operation () #'consp
+  (frequency (3 (tuple :tab))
+             (2 (tuple :back-tab))
+             (2 (tuple :focus (gen-natural)))
+             (2 (tuple :click (gen-integer-in 0 69)))
+             (2 (tuple :scroll (gen-integer-in 0 900)))))
+
+(defun shown-in-window-p (zone height)
+  "Whether ZONE is inside a window with HEIGHT, or at its start if it is larger."
+  (multiple-value-bind (root hpos vpos scale) (clim3-ext:root-zone zone)
+    (declare (ignore root hpos))
+    (let ((size (* scale (clim3:height zone))))
+      (if (> size height)
+          (= vpos 0)
+          (<= 0 vpos (- height size))))))
+
+(defproperty focus.is-scrolled-into-view
+    ((factor (gen-member 1/2 1 3))
+     (heights (list (gen-integer-in 4 40) :min-length 1 :max-length 12))
+     (operations (list (gen-view-operation) :max-length 8)))
+    (:suite :clim3.properties.focus)
+  (let* ((*zone-log* '())
+         (fields (loop repeat (length heights)
+                       collect (build-field '(:field nil (:empty)))))
+         (scroll (clim3:scroll
+                  (clim3:scaled factor
+                                (clim3:vbox (loop for height in heights
+                                                  for field in fields
+                                                  collect (clim3:brick 30 height
+                                                                       field)))))))
+    (with-window (entry scroll 90 70)
+      (loop for (kind argument) in operations
+            for before = (clim3-ext:scroll-position scroll :vertical)
+            for shown = (ecase kind
+                          (:tab (neighbor (clim3:focused-zone scroll) fields))
+                          (:back-tab (neighbor (clim3:focused-zone scroll)
+                                               (reverse fields)))
+                          (:focus (nth (mod argument (length fields)) fields))
+                          ((:click :scroll) nil))
+            do (ecase kind
+                 (:tab (clim3-framebuffer:handle-key-press entry 9 0))
+                 (:back-tab (clim3-framebuffer:handle-key-press entry 9 1))
+                 (:focus (clim3:focus shown))
+                 (:scroll (clim3:scroll-to scroll nil argument))
+                 (:click
+                  (clim3-framebuffer:handle-pointer-position entry 5 argument)
+                  (clim3-framebuffer:handle-button-press entry 1 0)
+                  (clim3-framebuffer:handle-button-release entry 1 0)
+                  (holds (= before (clim3-ext:scroll-position scroll :vertical)))))
+               (when shown
+                 (classify (if (= before (clim3-ext:scroll-position scroll :vertical))
+                               :already-visible
+                               :moved))
+                 (holds (eq shown (clim3:focused-zone scroll))))
+               (clim3-framebuffer:update-entry entry)
+               (when shown
+                 (holds (shown-in-window-p shown 70)))))))

@@ -216,6 +216,9 @@
 				     (clim3:height parent))))))
     moved-p))
 
+(defmethod clim3-ext:show-focus ((zone clim3:focusable))
+  (clim3:scroll-into-view zone))
+
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
 ;;; The wheel.
