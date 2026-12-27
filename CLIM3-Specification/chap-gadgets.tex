@@ -78,6 +78,13 @@ and a horizontal scrollbar.
 The color and the thickness in units of an \code{outline} gadget when
 they are not given explicitly.
 
+\Definitarg {:focus-color}
+
+\Definitarg {:focus-thickness}
+
+The color and the thickness in units of the band that shows which gadget
+has the focus.  By default, the band is blue and has a thickness of~$2$.
+
 \Definitarg {:disabled-opacity}
 
 The opacity of the background color on top of a gadget that is not active.
@@ -163,6 +170,10 @@ check boxes and radio boxes.
 \Defgeneric {clim3-gadgets:outline-color} {theme}
 
 \Defgeneric {clim3-gadgets:outline-thickness} {theme}
+
+\Defgeneric {clim3-gadgets:focus-color} {theme}
+
+\Defgeneric {clim3-gadgets:focus-thickness} {theme}
 
 Each of these generic functions returns the corresponding property of
 the theme, and each one has a corresponding \code{setf} function.
@@ -390,6 +401,13 @@ it.
 The keys of these gadgets work when the gadget has the focus, which a click
 gives it.
 
+A gadget that has the focus shows a band along its edges, with the color
+and the thickness that the theme has for that purpose.  In a radio box,
+a check box, and a list box, the band is around the item that the next
+key is for, whether or not that item is selected.  In a menu bar, it is
+around a heading or an action.  The band is painted on top of the gadget
+and takes no space, so nothing moves when the focus does.
+
 \subsection{Toggle}
 
 \Defclass {clim3-gadgets:toggle}
@@ -459,7 +477,7 @@ the current row.
   (label \#'princ-to-string) (test \#'eql) on-change (enabled-p t)}
 
 Create a \code{choice} of one item, with the arguments of a radio box
-except for the orientation.\mfigOptionPane{}  The pane shows only the
+except for the orientation.\mfigOptionPane[-2.5cm]{}  The pane shows only the
 selected label, or none if there is no selection.  It reserves room for
 the largest label.
 
@@ -544,8 +562,9 @@ The edit table that maps keystrokes to edit commands.
 
 A \code{cons} of the indices of the start and the end of a part of the value
 that is wrong, or \code{nil}.\mfigDemoFields[-2cm]{}  The part is underlined, and the frame has the
-error color.  If the part is empty, a short line shows where something is
-missing.
+error color.  While the control has the focus, that frame is inside the
+band that shows the focus.  If the part is empty, a short line shows
+where something is missing.
 
 \defgeneric {clim3-gadgets:editable-p} {control}
 \Defgeneric {(setf clim3-gadgets:editable-p)} {editable-p control}
