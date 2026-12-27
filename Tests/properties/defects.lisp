@@ -845,6 +845,30 @@
   (lambda (graph &rest arguments)
     (map 'vector #'edge-ends (apply #'call-original graph arguments))))
 
+(define-planted-defect graphs.edges-share-a-lane
+    (:suite :clim3.properties.graphs :function clim3-graphics::compute-edges)
+  (lambda (graph &rest arguments)
+    (let ((edges (apply #'call-original graph arguments))
+          (index (if (eq (clim3-graphics::orientation graph) :horizontal) 2 3)))
+      (flet ((back-p (edge)
+               (clim3-graphics::leads-back-p edge (clim3-graphics::orientation graph))))
+        (let ((lane (loop for edge across edges
+                          when (back-p edge)
+                            maximize (elt edge index))))
+          (map 'vector (lambda (edge)
+                         (let ((edge (copy-list edge)))
+                           (when (back-p edge)
+                             (setf (elt edge index) lane
+                                   (elt edge (+ index 2)) lane))
+                           edge))
+               edges))))))
+
+(define-planted-defect graphs.an-arrowhead-is-missing
+    (:suite :clim3.properties.graphs :function clim3-graphics::arrowheads-path)
+  (lambda (edges orientation size)
+    (declare (ignore edges orientation size))
+    nil))
+
 (define-planted-defect graphs.an-edge-turns-inside-its-generation
     (:suite :clim3.properties.graphs :function clim3-graphics::compute-edges)
   (lambda (graph &rest arguments)

@@ -1075,6 +1075,15 @@
   graphs.no-edge-touches-another-node
   ((0 3) (2 3)) ((5 5) (30 20) (2 2) (5 5) (5 5) (5 5)) (0 1 2) :horizontal t 1 1)
 
+(define-regression graphs.lines-join-only-at-a-common-node.several-back
+  graphs.lines-join-only-at-a-common-node
+  ((0 1) (0 2) (1 3) (1 4) (2 5) (3 0) (4 0) (4 1) (5 2))
+  ((20 9) (20 9) (20 9) (20 9) (20 9) (20 9)) (0) :horizontal 1 32)
+
+(define-regression graphs.pixels-are-lines-and-nodes.arrowheads
+  graphs.pixels-are-lines-and-nodes
+  ((0 1) (1 0) (1 1) (0 2)) ((9 20) (9 20) (9 20) (9 20) (9 20) (9 20)) :vertical 2 1 (10 30))
+
 (define-regression graphs.a-line-with-nothing-beside-it-is-straight.even-height
   graphs.a-line-with-nothing-beside-it-is-straight
   ((5 5) (5 5) (5 20) (5 5) (5 5) (5 5)) 1)

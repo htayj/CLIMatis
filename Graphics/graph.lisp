@@ -245,34 +245,81 @@
   (reduce #'max shape :key (lambda (node) (1+ (first node)))
 		      :initial-value 0))
 
-;;; Return true if one of PLACES, which are elements of a shape, is in
-;;; GENERATION.
-(defun place-in-generation-p (places generation)
-  (not (null (find generation places :key #'first))))
+;;; An edge that closes a cycle turns in the space behind the generation of
+;;; the node that it leaves, and in the space before that of the node where
+;;; it arrives.  It does so in a lane of that node, so that lines only join
+;;; where they have a node in common.  Return a vector with an element for
+;;; each space, the first of which is before the first generation: a list of
+;;; the nodes that edges leave there, and one of those where edges arrive.
+(defun find-lanes (shape node-count)
+  (let ((elements (coerce shape 'simple-vector))
+	(lanes (make-array (1+ (generation-count shape))))
+	(known (make-array node-count :element-type 'bit :initial-element 0)))
+    (flet ((generation (i)
+	     (first (aref elements i))))
+      (dotimes (i (length lanes))
+	(setf (aref lanes i) (list '() '())))
+      (dotimes (i node-count)
+	(when (some (lambda (step) (<= (generation step) (generation i)))
+		    (third (aref elements i)))
+	  (push i (first (aref lanes (1+ (generation i)))))))
+      (loop for i from node-count below (length elements)
+	    for target = (first (third (aref elements i)))
+	    do (when (and (< target node-count)
+			  (= (generation target) (generation i))
+			  (zerop (bit known target)))
+		 (setf (bit known target) 1)
+		 (push target (second (aref lanes (generation i)))))))
+    lanes))
+
+(defun lane-count (lanes i)
+  (reduce #'+ (aref lanes i) :key #'length))
+
+;;; An arrowhead is as long as this, and as wide.
+(defun arrow-size (thickness)
+  (* 6 thickness))
+
+;;; Return the distance between two of COUNT lanes in a space, which is also
+;;; the one from a lane to a generation.  SPACING is the size of a space that
+;;; has enough room.
+(defun lane-distance (count spacing thickness)
+  (max (/ spacing (1+ count))
+       (+ (arrow-size thickness) 2)))
 
 ;;; Return a list of the positions of the elements of SHAPE along the main
 ;;; axis, and the size of the graph.  SIZES has the size of each element.
-;;; PLACES are the elements that are not for a node.  There is a margin of
-;;; the size MARGIN where edges turn before the first generation or after
-;;; the last one, which only those do that lead back.
-(defun main-positions (shape places sizes spacing margin)
+;;; There is only space before the first generation and after the last one if
+;;; there are lanes.
+(defun main-positions (shape lanes sizes spacing thickness)
   (let* ((count (generation-count shape))
 	 (widest (make-array count :initial-element 0))
-	 (starts (make-array count)))
+	 (starts (make-array count))
+	 (position 0))
     (loop for (generation) in shape
 	  for size in sizes
 	  do (setf (aref widest generation)
 		   (max size (aref widest generation))))
-    (let ((position (if (place-in-generation-p places 0) margin 0)))
+    (flet ((add-space (i)
+	     (let* ((lane-count (lane-count lanes i))
+		    (distance (lane-distance lane-count spacing thickness)))
+	       (incf position
+		     (cond ((< 0 i count)
+			    (if (zerop lane-count)
+				spacing
+				(ceiling (* (1+ lane-count) distance))))
+			   ((zerop lane-count)
+			    0)
+			   (t
+			    (ceiling (+ (* lane-count distance)
+					(/ thickness 2)))))))))
+      (add-space 0)
       (dotimes (generation count)
 	(setf (aref starts generation) position)
-	(incf position (+ (aref widest generation) spacing)))
-      (values (loop for (generation) in shape
-		    collect (aref starts generation))
-	      (max 0 (+ (- position spacing)
-			(if (place-in-generation-p places (1- count))
-			    margin
-			    0)))))))
+	(incf position (aref widest generation))
+	(add-space (1+ generation))))
+    (values (loop for (generation) in shape
+		  collect (aref starts generation))
+	    position)))
 
 ;;; The same along the cross axis.  Each node has a band for itself and for
 ;;; everything that depends on it.  The node is in the middle of its band,
@@ -330,15 +377,14 @@
 ;;; Return the positions of the children and then those of the other places,
 ;;; and the size of the graph.  SIZES has the size of each child.
 (defun positions-along (zone axis sizes)
-  (let* ((shape (shape zone))
-	 (places (nthcdr (length sizes) shape)))
+  (let ((shape (shape zone)))
     (flet ((all-sizes (size)
-	     (append sizes (make-list (length places) :initial-element size))))
+	     (append sizes (make-list (- (length shape) (length sizes))
+				      :initial-element size))))
       (if (eq axis (orientation zone))
-	  (main-positions shape places (all-sizes 0) (generation-spacing zone)
-			  (ceiling (+ (generation-spacing zone)
-				      (clim3:thickness (line-style zone)))
-				   2))
+	  (main-positions shape (find-lanes shape (length sizes))
+			  (all-sizes 0) (generation-spacing zone)
+			  (clim3:thickness (line-style zone)))
 	  (cross-positions shape (length sizes) (roots zone)
 			   (all-sizes (place-size zone))
 			   (sibling-spacing zone))))))
@@ -390,12 +436,14 @@
 ;;; Nodes of the same generation can have different sizes, so an edge leaves
 ;;; its generation at a right angle, and only has another direction between
 ;;; two generations.  Every edge begins at the far side of a node and ends at
-;;; the near side of one.  An edge that closes a cycle turns in the middle
-;;; between two generations, and goes back through its places.
+;;; the near side of one.  An edge that closes a cycle turns in a lane of the
+;;; first node, goes back through its places, and turns in a lane of the
+;;; second node.
 (defun compute-edges (zone main main-sizes cross cross-sizes)
   (let* ((shape (coerce (shape zone) 'simple-vector))
 	 (node-count (length (clim3:children zone)))
-	 (half (/ (generation-spacing zone) 2))
+	 (leaving (make-array node-count))
+	 (arriving (make-array node-count))
 	 (ends (make-array (generation-count (shape zone))
 			   :initial-element 0)))
     (labels ((generation (i) (first (aref shape i)))
@@ -422,21 +470,42 @@
 				   (add (generation-end step) (middle step))
 				   (setf step (next step))))
 			 (t
-			  (let ((turn (+ (generation-end i) half)))
+			  (let ((turn (aref leaving i)))
 			    (add turn (middle i))
 			    (add turn (middle step)))
 			  (loop until (< (next step) node-count)
 				do (setf step (next step)))
-			  (let ((turn (- (start step) half)))
+			  (let ((turn (aref arriving (next step))))
 			    (add turn (middle step))
 			    (setf step (next step))
 			    (add turn (middle step)))))
 		   (add (start step) (middle step)))
 		 (loop for point in (nreverse points)
-		       append point))))
+		       append point)))
+	     ;; What is farther down is closer to its generation, because most
+	     ;; edges go back below the nodes.
+	     (from-below (nodes)
+	       (sort (copy-list nodes) #'> :key #'middle))
+	     (set-lanes (nodes-to-leave nodes-to-arrive)
+	       (let ((distance (lane-distance (+ (length nodes-to-leave)
+						 (length nodes-to-arrive))
+					      (generation-spacing zone)
+					      (clim3:thickness
+					       (line-style zone)))))
+		 (loop for i in (from-below nodes-to-leave)
+		       for lane from 1
+		       do (setf (aref leaving i)
+				(+ (generation-end i) (* lane distance))))
+		 (loop for i in (from-below nodes-to-arrive)
+		       for lane from 1
+		       do (setf (aref arriving i)
+				(- (start i) (* lane distance)))))))
       (dotimes (i node-count)
 	(setf (aref ends (generation i))
 	      (max (end i) (aref ends (generation i)))))
+      (loop for (nodes-to-leave nodes-to-arrive)
+	      across (find-lanes (shape zone) node-count)
+	    do (set-lanes nodes-to-leave nodes-to-arrive))
       (sort (coerce (loop for i below node-count
 			  nconc (loop for step in (third (aref shape i))
 				      collect (edge i step)))
@@ -475,13 +544,15 @@
 	  (setf (edges zone) edges))))))
 
 (defmethod clim3-ext:appearance ((zone clim3:graph))
-  (list (edges zone) (clim3-color:ink-appearance (clim3:ink zone))
+  (list (edges zone) (orientation zone)
+	(clim3-color:ink-appearance (clim3:ink zone))
 	(line-style zone) clim3-rendering:*line-alignment*))
 
 (defmethod clim3-ext:looks-the-same-anywhere-p ((zone clim3:graph))
   t)
 
 ;;; Return a list of those of EDGES with ink that can be painted right now.
+;;; The ink is never farther from an edge than THICKNESS.
 (defun edges-to-paint (edges thickness)
   (if (clim3-ext:paints-pixels-p clim3:*port*)
       (multiple-value-bind (first-row end-row)
@@ -505,19 +576,64 @@
 		    collect edge))))
       (coerce edges 'list)))
 
+;;; Return true if EDGE closes a cycle.  Then it arrives before the place
+;;; where it left.
+(defun leads-back-p (edge orientation)
+  (destructuring-bind (x1 y1 x2 y2) (append (subseq edge 0 2) (last edge 2))
+    (ecase orientation
+      (:horizontal (<= x2 x1))
+      (:vertical (<= y2 y1)))))
+
 ;;; All edges are in one path, so that a translucent ink has the same color
-;;; where two of them cross.
-(defun edge-path (edges)
-  (clim3:make-path (loop for edge in edges
-			 nconc (loop for (x y) on edge by #'cddr
-				     for operator = :move then :line
-				     collect (list operator x y)))))
+;;; where two of them cross.  An edge with an arrowhead ends where that
+;;; begins.
+(defun edge-path (edges orientation arrow-size)
+  (clim3:make-path
+   (loop for edge in edges
+	 for short-p = (leads-back-p edge orientation)
+	 nconc (loop for (x y . more) on edge by #'cddr
+		     for operator = :move then :line
+		     collect (cond ((or more (not short-p))
+				    (list operator x y))
+				   ((eq orientation :horizontal)
+				    (list operator (- x arrow-size) y))
+				   (t
+				    (list operator x (- y arrow-size))))))))
+
+;;; Return a path with the arrowheads of EDGES, or NIL.  Edges that arrive at
+;;; the same node have only one.
+(defun arrowheads-path (edges orientation arrow-size)
+  (let ((half (/ arrow-size 2))
+	(tips (remove-duplicates
+	       (loop for edge in edges
+		     when (leads-back-p edge orientation)
+		       collect (last edge 2))
+	       :test #'equal)))
+    (if (null tips)
+	nil
+	(clim3:make-path
+	 (loop for (x y) in tips
+	       append (if (eq orientation :horizontal)
+			  `((:move ,x ,y)
+			    (:line ,(- x arrow-size) ,(+ y half))
+			    (:line ,(- x arrow-size) ,(- y half))
+			    (:close))
+			  `((:move ,x ,y)
+			    (:line ,(- x half) ,(- y arrow-size))
+			    (:line ,(+ x half) ,(- y arrow-size))
+			    (:close))))))))
 
 (defmethod clim3-ext:paint ((zone clim3:graph))
   (let* ((line-style (line-style zone))
-	 (edges (edges-to-paint (edges zone) (clim3:thickness line-style))))
+	 (orientation (orientation zone))
+	 (arrow-size (arrow-size (clim3:thickness line-style)))
+	 (edges (edges-to-paint (edges zone) arrow-size)))
     (unless (null edges)
-      (clim3:stroke-path (edge-path edges) (clim3:ink zone) line-style)))
+      (clim3:stroke-path (edge-path edges orientation arrow-size)
+			 (clim3:ink zone) line-style)
+      (let ((arrows (arrowheads-path edges orientation arrow-size)))
+	(unless (null arrows)
+	  (clim3:fill-path arrows (clim3:ink zone))))))
   (call-next-method))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;

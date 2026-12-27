@@ -202,6 +202,52 @@ No line leaves the graph."
                                                                area))))))))))
        (classify (cond ((plusp cycles) :cycle) ((plusp bends) :bends) (t :straight)))))))
 
+(defun edge-lines (edge)
+  (loop for (x y next-x next-y) on edge by #'cddr
+        until (null next-x)
+        collect (list x y next-x next-y)))
+
+(defun on-line-p (x y line)
+  "True if the point is on LINE, which is horizontal or vertical."
+  (destructuring-bind (x1 y1 x2 y2) line
+    (and (or (= x1 x2) (= y1 y2))
+         (<= (min x1 x2) x (max x1 x2))
+         (<= (min y1 y2) y (max y1 y2)))))
+
+(defproperty graphs.lines-join-only-at-a-common-node
+    ((pairs (gen-graph-pairs)) (sizes (gen-graph-sizes))
+     (roots (list (gen-integer-in 0 (1- *graph-size*)) :min-length 1 :max-length 3))
+     (orientation (gen-member :horizontal :vertical)) (thickness (gen-integer-in 1 3))
+     (spacing (gen-integer-in 1 40)))
+    (:suite :clim3.properties.graphs)
+  "No end or bend of an edge is on a horizontal or vertical line of another one, unless they
+leave the same node or arrive at the same one. There is space for the arrowheads."
+  (let* ((sizes (loop for (width height) in sizes collect (list (1+ width) (1+ height))))
+         (horizontal-p (eq orientation :horizontal))
+         (graph (clim3:graph roots :children (children-in-pairs pairs)
+                                   :node (graph-node-maker sizes) :orientation orientation
+                                   :merge-duplicates t :generation-spacing spacing
+                                   :line-style (clim3:line-style :thickness thickness)))
+         (cycles 0))
+    (call-with-graph-window
+     graph
+     (lambda (entry)
+       (declare (ignore entry))
+       (let ((edges (coerce (clim3-graphics::edges graph) 'list)))
+         (dolist (edge edges)
+           (destructuring-bind (x1 y1 x2 y2) (edge-ends edge)
+             (when (if horizontal-p (<= x2 x1) (<= y2 y1))
+               (incf cycles)
+               (destructuring-bind (x y) (subseq (last edge 4) 0 2)
+                 (holds (< (* 6 thickness) (if horizontal-p (- x2 x) (- y2 y))))))
+             (dolist (other (remove edge edges))
+               (unless (or (equal (list x1 y1) (subseq other 0 2))
+                           (equal (list x2 y2) (last other 2)))
+                 (loop for (x y) on edge by #'cddr
+                       do (dolist (line (edge-lines other))
+                            (holds (not (on-line-p x y line)))))))))
+         (classify (if (plusp cycles) (if (> cycles 1) :cycles :cycle) :forward)))))))
+
 (defproperty graphs.a-line-with-nothing-beside-it-is-straight
     ((sizes (gen-graph-sizes)) (thickness (gen-integer-in 1 4)))
     (:suite :clim3.properties.graphs)
@@ -323,6 +369,21 @@ cycle, they lead forward."
   (loop for object in objects
         never (member object (reached-objects (funcall children object) children nil))))
 
+(defun arrowhead (x y size orientation graph)
+  "A zone below the nodes that shows an arrowhead with its tip at a point of GRAPH."
+  (let* ((half (/ size 2))
+         (zone (make-instance 'clim3:figure
+                 :path (clim3:polygon-path
+                        (if (eq orientation :horizontal)
+                            (list (cons x y) (cons (- x size) (+ y half))
+                                  (cons (- x size) (- y half)))
+                            (list (cons x y) (cons (- x half) (- y size))
+                                  (cons (+ x half) (- y size)))))
+                 :ink (aref *zone-colors* 3)
+                 :bounds (list 0 0 (clim3:width graph) (clim3:height graph)))))
+    (setf (clim3:depth zone) 1/2)
+    zone))
+
 (defproperty graphs.pixels-are-lines-and-nodes
     ((pairs (gen-graph-pairs)) (sizes (gen-graph-sizes))
      (orientation (gen-member :horizontal :vertical))
@@ -346,11 +407,22 @@ the edges of the graph, and so is the reference."
          (clim3:scroll-to scroll 0 position)
          (clim3-framebuffer:update-entry entry)
          (let* ((vpos (clim3:vpos graph))
+                (arrow (* 6 thickness))
+                (tips '())
                 (path (clim3:make-path
                        (loop for edge across (clim3-graphics::edges graph)
-                             append (loop for (x y) on edge by #'cddr
-                                          for first-p = t then nil
-                                          collect (list (if first-p :move :line) x y)))))
+                             for (x1 y1 x2 y2) = (edge-ends edge)
+                             for points = (loop for (x y) on edge by #'cddr
+                                                collect (list x y))
+                             do (cond ((and (eq orientation :horizontal) (<= x2 x1))
+                                       (pushnew (list x2 y2) tips :test #'equal)
+                                       (decf (first (first (last points))) arrow))
+                                      ((and (eq orientation :vertical) (<= y2 y1))
+                                       (pushnew (list x2 y2) tips :test #'equal)
+                                       (decf (second (first (last points))) arrow)))
+                             collect (cons :move (first points))
+                             append (loop for point in (rest points)
+                                          collect (cons :line point)))))
                 (bricks (loop for zone in (clim3:children graph)
                               for object in (clim3-graphics::objects graph)
                               for brick = (funcall (graph-node-maker sizes) object)
@@ -366,9 +438,13 @@ the edges of the graph, and so is the reference."
                           :bounds (list 0 0 (clim3:width graph) (clim3:height graph))))
                 (area (clim3:brick (clim3:width graph) (clim3:height graph)
                                    (clim3:bboard
-                                    (if (plusp (length (clim3-graphics::edges graph)))
-                                        (cons figure bricks)
-                                        bricks)))))
+                                    (append
+                                     (if (plusp (length (clim3-graphics::edges graph)))
+                                         (list figure)
+                                         '())
+                                     (loop for (x y) in tips
+                                           collect (arrowhead x y arrow orientation graph))
+                                     bricks)))))
            (setf (clim3:depth figure) 1
                  (clim3:vpos area) vpos)
            (call-with-damage-window
