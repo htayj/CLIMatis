@@ -4871,6 +4871,36 @@
   typein.nothing-is-left-behind
   ((:keyboard t) (:ask 0) (:keyboard nil) (:modal) (:close) (:focus nil)))
 
+(define-regression typein.no-default-while-something-is-asked-for.a-field
+  typein.no-default-while-something-is-asked-for (:documentation :prompt) t "Question")
+
+(define-regression typein.no-default-while-something-is-asked-for.two-panes
+  typein.no-default-while-something-is-asked-for (:documentation :prompt) nil "Question")
+
+(define-regression typein.wide-windows-have-a-column.900
+  typein.wide-windows-have-a-column 900 t 0)
+
+(define-regression typein.wide-windows-have-a-column.1100
+  typein.wide-windows-have-a-column 1100 nil 0)
+
+(define-regression typein.wide-windows-have-a-column.5120
+  typein.wide-windows-have-a-column 5120 t 0)
+
+(define-regression typein.wide-windows-have-a-column.wide-output
+  typein.wide-windows-have-a-column 5120 t 3000)
+
+(define-regression typein.the-list-begins-where-the-field-does.900
+  typein.the-list-begins-where-the-field-does 900 nil)
+
+(define-regression typein.the-list-begins-where-the-field-does.1100
+  typein.the-list-begins-where-the-field-does 1100 200)
+
+(define-regression typein.the-list-begins-where-the-field-does.5120
+  typein.the-list-begins-where-the-field-does 5120 nil)
+
+(define-regression typein.the-list-begins-where-the-field-does.in-the-page
+  typein.the-list-begins-where-the-field-does 5120 2000)
+
 (define-regression typein.the-prompt-of-a-part-is-in-the-line.both-panes
   typein.the-prompt-of-a-part-is-in-the-line (:documentation :prompt) "typed-pay 5 " nil)
 

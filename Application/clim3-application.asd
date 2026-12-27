@@ -13,6 +13,7 @@
    (:file "run")
    (:file "modal")
    (:file "panes")
+   (:file "edge-column")
    (:file "typeout")
    (:file "typed-field")
    (:file "history")

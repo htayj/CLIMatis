@@ -1003,6 +1003,114 @@ panes show."
        (catch 'end-of-script
          (clim3:run-application application :port port))))))
 
+;;; The default text of a pane is for when nothing is asked for.
+(defproperty typein.no-default-while-something-is-asked-for
+    ((panes (list (gen-member :documentation :prompt) :min-length 1 :max-length 3))
+     (typable-p (gen-boolean)) (prompt (gen-member "Question" nil)))
+    (:suite :clim3.properties.typein)
+  (with-edges (:height 400)
+    (let ((window (edge-window)))
+      (setf (clim3:child window)
+            (clim3:vbox (cons (edge-content 2)
+                              (loop for pane in panes
+                                    collect (ecase pane
+                                              (:documentation (clim3:pointer-documentation-pane
+                                                               :default "Do something."))
+                                              (:prompt (clim3:prompt-pane
+                                                        :default "Do something.")))))))
+      (flet ((default-count ()
+               (settle)
+               (occurrences "Do something." (shown-text window))))
+        (holds (= (length panes) (default-count)))
+        (run-script (list (lambda ()
+                            (when prompt
+                              (holds (= 0 (default-count)))
+                              (holds (= 1 (occurrences prompt (shown-text window)))))))
+                    (lambda ()
+                      (clim3:accept (if typable-p 'integer 'pointed-person) :prompt prompt)))
+        (holds (= (length panes) (default-count)))
+        ;; The command loop always asks for something.
+        (clim3:with-input-context ('clim3:command)
+          (holds (= (length panes) (default-count))))))))
+
+;;; What is in a typein or a typeout is in the middle of a wide window, and not wider than
+;;; it has to be. The zone around it is as wide as the window.
+(defun window-extent (zone)
+  "The horizontal position of ZONE in its window, and its width."
+  (list (floor (nth-value 1 (clim3-ext:root-zone zone))) (clim3:width zone)))
+
+(defun check-edge-column (zone width needed-width margin)
+  (destructuring-bind (start zone-width) (window-extent zone)
+    (let ((room (- width (* 2 margin))))
+      (holds (= zone-width (min room (max needed-width 1100))))
+      (holds (<= (abs (- start (- width (+ start zone-width)))) 1)))))
+
+(defun frame-margin (zone)
+  "How much there is at the left of ZONE in the zone at the edge, if ZONE is not moved."
+  (let ((column (clim3-ext:parent zone)))
+    (holds (typep column 'clim3-application::edge-column))
+    (first (window-extent column))))
+
+(defproperty typein.wide-windows-have-a-column
+    ((width (frequency (3 (gen-member 900 1100 5120)) (2 (gen-integer-in 300 6000))))
+     (typable-p (gen-boolean))
+     (block-width (frequency (1 (gen-member 0)) (2 (gen-integer-in 10 6000)))))
+    (:suite :clim3.properties.typein)
+  (with-edges (:width width :height 400)
+    (let ((window (edge-window)))
+      (run-script
+       (list (lambda ()
+               (settle)
+               (let* ((typein (first (shown-typeins window)))
+                      (zone (clim3:child (first (zones-in 'clim3-application::edge-column
+                                                          typein)))))
+                 (holds (equal (list 0 width) (window-extent typein)))
+                 (check-edge-column zone width 0 (frame-margin zone)))
+               (clim3:with-typeout (stream)
+                 (write-string "Some words." stream)
+                 (when (plusp block-width)
+                   (clim3-ext:append-block (clim3-text::sink stream)
+                                           (clim3:brick block-width 10))))
+               (settle)
+               (let* ((typeout (first (clim3-application::shown-typeouts clim3:*port*)))
+                      (transcript (clim3-application::transcript typeout)))
+                 (holds (equal (list 0 width) (window-extent typeout)))
+                 (check-edge-column transcript width block-width (frame-margin transcript)))))
+       (lambda ()
+         (clim3:accept (if typable-p 'integer 'pointed-person) :prompt "Question"))))))
+
+;;; The list of names begins where the field does, also if the field is in the page.
+(defproperty typein.the-list-begins-where-the-field-does
+    ((width (frequency (3 (gen-member 900 1100 5120)) (2 (gen-integer-in 300 6000))))
+     (indentation (frequency (1 (gen-member nil)) (2 (gen-integer-in 0 4000)))))
+    (:suite :clim3.properties.typein)
+  (with-edges (:width width :height 400)
+    (let ((window (edge-window)))
+      (unless (null indentation)
+        (setf (clim3:child window)
+              (clim3:vbox* (edge-content 2)
+                           (clim3:hbox* (clim3:hbrick (min indentation (floor width 2)))
+                                        (clim3:interactor-pane)))))
+      (settle)
+      (run-script
+       (list (lambda ()
+               (settle)
+               (let* ((pane (first (zones-in 'clim3:interactor-pane window)))
+                      (session (clim3-application::session pane)))
+                 (clim3-application::show-possibilities session)
+                 (settle)
+                 (let* ((typeout (first (clim3-application::shown-typeouts clim3:*port*)))
+                        (column (first (zones-in 'clim3-application::edge-column typeout)))
+                        (list-extent (window-extent (clim3:child column)))
+                        (column-extent (window-extent column)))
+                   (holds (equal (list 0 width) (window-extent typeout)))
+                   (holds (= (first list-extent)
+                             (max (first column-extent)
+                                  (min (first (window-extent pane))
+                                       (- (+ (first column-extent) (second column-extent))
+                                          (second list-extent))))))))))
+       (lambda () (clim3:accept 'typed-name :prompt "Question"))))))
+
 ;;; The prompt of a part of a command is in the line that is typed, and the one of the
 ;;; command is above it. No pane in the same window repeats either of them.
 (defproperty typein.the-prompt-of-a-part-is-in-the-line

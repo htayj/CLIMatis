@@ -37,7 +37,8 @@
 	nil
 	(let ((pane (make-instance 'typein-pane
 		      :application (application session))))
-	  (setf (typein session) (show-typein window pane (layer session)))
+	  (setf (typein session) (show-typein window (edge-column pane)
+					       (layer session)))
 	  pane))))
 
 ;;; Return true if the text of some member of TYPE can be typed.  The
@@ -85,7 +86,9 @@
       (setf (prompt-window question) window)
       (unless (or (null window) (prompt-shown-p window (application question)))
 	(setf (typein question)
-	      (show-typein window (prompt-zone (context question)) layer))))))
+	      (show-typein window
+			   (edge-column (prompt-zone (context question)))
+			   layer))))))
 
 ;;; Call THUNK while the user sees the prompt of CONTEXT in a window of
 ;;; APPLICATION.  Return what THUNK returns.
