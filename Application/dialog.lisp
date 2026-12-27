@@ -338,15 +338,18 @@
 	     (clim3-gadgets::focused-p (control entry)))
 	   (shown-entries dialog)))
 
-;;; Evaluate the body again.  The user goes on in the same field.  What is
-;;; wrong is found out for the fields that are new or have another type.
+;;; Evaluate the body again.  The user goes on in the same field, if it is
+;;; still there.  What is wrong is found out for the fields that are new or have another type.
 (defun refresh (dialog)
   (let ((focused (focused-entry dialog)))
     (update-body dialog)
     (find-controls dialog)
-    (when (and (not (null focused)) (not (null (control focused)))
-	       (not (clim3-gadgets::focused-p (control focused))))
-      (clim3:focus (control focused)))
+    (cond ((null focused)
+	   nil)
+	  ((null (control focused))
+	   (leave-fields dialog))
+	  ((not (clim3-gadgets::focused-p (control focused)))
+	   (clim3:focus (control focused))))
     (loop for entry in (shown-entries dialog)
 	  for field = (control entry)
 	  for reading = (reading field)
@@ -478,8 +481,13 @@
 	(entry (entry field)))
     (when (and (current-dialog-p dialog) (eq field (control entry)))
       (mark-field dialog entry)
-      (set-dialog-requests dialog nil '())
-      (show-status dialog (complaint-status dialog)))))
+      (leave-fields dialog))))
+
+;;; No field has the focus any more.
+(defun leave-fields (dialog)
+  (when (current-dialog-p dialog)
+    (set-dialog-requests dialog nil '())
+    (show-status dialog (complaint-status dialog))))
 
 (defun complaint-status (dialog)
   (if (null (complaints dialog))
