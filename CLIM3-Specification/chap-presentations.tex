@@ -247,12 +247,44 @@ The highlight background, initially \code{(make-color 0.5 1.0 0.5)}.
 The default color of the text, initially black.
 
 \Defun {present} {object \key (type (ptype-of object)) \newline
-  (view (default-view))}
+  (view (default-view)) stream}
 
 Return a new \code{standard-presentation} containing the result of
 \code{presentation-content}.  Here and below, \code{(default-view)}
 means the current view of \code{*application*}, or \code{nil} if the
-variable is unbound.
+variable is unbound.  If \code{stream} is not \code{nil}, the text that
+\code{unparse} writes for the object is inserted at the cursor of that
+text output stream, in its text style and color, as if by
+\code{with-output-as-presentation}, and \code{presentation-content} is
+not called.
+
+\Defmacro {with-output-as-presentation} {(stream object \key type) \body body}
+
+Execute \code{body}, insert what it writes to \code{stream} at the
+cursor as one presentation of \code{object} with the label \code{type},
+and return the presentation.  The default for \code{type} is what
+\code{ptype-of} returns.  An explicit \code{nil} is the empty type, as
+for \code{present}.  If the output is a single line that is not filled,
+the presentation is a \code{clim3-ext:presented-line}.  Otherwise it is
+a \code{standard-presentation} around the output.  Presentations can be
+nested.  In a paragraph, a presentation is not broken.  A
+\code{clim3-ext:presented-line} counts for \code{\~{}T} and for tab
+characters like the text in it, and any other zone like one character.
+If \code{body} transfers control, nothing is inserted.  When a
+transcript is cleared or deletes the line, the zones that \code{body}
+has inserted are removed from the presentation, and the text stays.
+
+\Defun {clim3-ext:call-with-output-as-presentation} {stream object type \newline
+  thunk}
+
+The functional equivalent of \code{with-output-as-presentation}.  Here
+\code{nil} as \code{type} is the empty type as well.
+
+\Defclass {clim3-ext:presented-line}
+
+A subclass of \code{clim3-text:line} and \code{presentation}.  It is
+filled with \code{*presentation-highlight-color*} while it is
+highlighted.
 
 \Defgeneric {presentation-content} {type object view}
 
@@ -665,7 +697,10 @@ translator and the destination is highlighted.  The function that
 returns the feedback can close the window, or take the pointer from the
 presentation in some other way; then the drag is over, and nothing is
 supplied.  Search within the source
-layer, or within the window's child if the source has no layer.  With a
+layer, or within the window's child if the source has no layer;
+something that was dragged from a layer only goes to presentations in
+that layer, also when the presentation that was dragged is deleted
+meanwhile, and when the layer is removed nothing accepts it.  With a
 root other than a window, search that hierarchy without a feedback layer.
 Exclude the source itself.  Prefer the innermost request, then the
 innermost presentation, then the highest priority, breaking ties in
@@ -679,7 +714,7 @@ cancels the drag.
 
 \Defvar {clim3-ext:*pointed-zone*}
 
-The zone selected during a press, or \code{nil}.\mfigPointedZoneDoc[-4cm]{}
+The zone selected during a press, or \code{nil}.\mfigPointedZoneDoc{}
 Only a pointed presentation translates the press.  Unless a drag is
 possible, it uses the first applicable translator immediately.
 Other zones can still handle unused presses.

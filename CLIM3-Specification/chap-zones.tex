@@ -929,12 +929,16 @@ width of a flow is that of a single row.  Its minimum width is the greatest natu
 \Defclass {flow}
 
 \Defun {flow} {children \key (hspacing 4) (vspacing 4) \newline
-  (align :center)}
+  (align :center) uniform}
 
 Create a \code{flow} zone.  \code{children} is a list or a vector of zones.
 \code{hspacing} is the space between two children in a row, and \code{vspacing}
 is the space between two rows.  \code{align} is the place of a child that is not
 as high as its row.  It is \code{:top}, \code{:center}, or \code{:bottom}.
+If \code{uniform} is true, every child is as wide as the widest one, but
+not wider than the flow, so that the children of different rows are in
+columns.  The number of columns depends on the width.  Use
+\code{item-list} for a fixed number.
 
 \Defun {flow*} {\rest children}
 
@@ -1005,7 +1009,7 @@ Constructor.
 \label{sec-zones-layout-scroll}
 
 The \code{scroll} zone is a zone that has either no children or a single
-child.\mfigScrollZones[-4.5cm]{}  
+child.\mfigScrollZones[-1.0cm]{}  
 
 Either way, it ignores the sprawls of its child and imposes its own,
 making it behave exactly like a \code{sponge} zone.  
@@ -1268,7 +1272,7 @@ also keeps the zones inside and their state.
 
 \subsection{Center}
 
-The \code{center} zone has either no children or a single child.\mfigAlignZones[-3.5cm]{}  If
+The \code{center} zone has either no children or a single child.\mfigAlignZones[-1.0cm]{}  If
 it has no children, it behaves like the \code{sponge} zone.
 
 If the \code{center} zone has a child, it copies the sprawls of its
