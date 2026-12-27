@@ -177,3 +177,28 @@
             (5am:is (not (eq native (clim3-sdl::native entry))))
             (5am:is (equal before (multiple-value-list
                                   (clim3-sdl::window-text-input root port)))))))))
+
+(defclass changing-clipboard-port (clipboard-port)
+  ((reads :initform 0 :accessor clipboard-reads)))
+
+(defmethod clim3-ext:system-clipboard-text ((port changing-clipboard-port) selection)
+  (if (= (incf (clipboard-reads port)) 1) (call-next-method) "later"))
+
+(defproperty backends.paste-reads-once
+    ((contents (gen-member '(:string #\a) '(:object 2) '(:nothing)))
+     (hidden-p (gen-boolean)))
+    (:suite :clim3.properties.backends :cost :window)
+  (let* ((clim3-port::*selections* nil)
+         (port (make-instance 'changing-clipboard-port :texts (make-hash-table)))
+         (clim3:*port* port)
+         (field (clim3-gadgets:text-field :hidden-p hidden-p))
+         (object (build-contents contents)))
+    (clim3:connect field port)
+    (unwind-protect
+         (progn
+           (clim3:focus field)
+           (setf (clim3:clipboard port) object)
+           (clim3-gadgets::paste field)
+           (holds (= 1 (clipboard-reads port)))
+           (holds (equal (or (expected-clipboard-text object) "") (clim3-gadgets:value field))))
+      (clim3:disconnect field port))))

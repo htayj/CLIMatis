@@ -472,6 +472,9 @@
 (define-regression backends.reopened-window-has-no-old-input.with-the-keyboard
   backends.reopened-window-has-no-old-input t)
 
+(define-regression backends.paste-reads-once.object
+  backends.paste-reads-once (:object 2) nil)
+
 (define-regression events.clx-keys-without-a-character.scroll-lock
   events.clx-keys-without-a-character (#(#xff14 #xff14) nil) 0)
 
