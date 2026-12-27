@@ -391,12 +391,17 @@
 	     (is (= (floor (- 5120 width) 2) (zone-origin zone))))))))
    :width 5120 :height 1440))
 
-;;; The first zone that the tab key comes to is not the button for leaving
-;;; the demo, unless there is no other one.
+;;; The first zone that has the focus, either from the start or after the tab
+;;; key, is not the button for leaving the demo, unless there is no other one.
 (defun check-first-tab (name)
   (run-script
    name
-   `((:key #\Tab)
+   `((:call ,(lambda (demo)
+	       (declare (ignore demo))
+	       (if (null (clim3:focused-zone
+			  (clim3-framebuffer:zone (script-entry *script-port*))))
+		   '((:key #\Tab))
+		   '())))
      ,(check
        (lambda (demo)
 	 (declare (ignore demo))

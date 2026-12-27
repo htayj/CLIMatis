@@ -182,4 +182,13 @@
    'clim3-demo-typeout:typeout
    `(,(check-not-cut "Questions come at the bottom, and lists at the top.")
      (:key #\s)
-     ,(check-not-cut "A click, Escape or Space closes this list."))))
+     ,(check (lambda (demo)
+	       (declare (ignore demo))
+	       (let ((line (find-if
+			    (lambda (line)
+			      (string= "A click, Escape or Space closes this list."
+				       (clim3-text:line-string line)))
+			    (shown-instances 'clim3:paragraph))))
+		 (is (not (null line)))
+		 (unless (null line)
+		   (is (= (clim3:width line) (visible-width line))))))))))

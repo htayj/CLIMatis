@@ -95,8 +95,9 @@
      ,@(type-events "pay x")
      (:key #\Esc)
      ,(check-line "")
+     ;; There is nothing left to give up.
      (:key #\Esc)
-     ,(check (lambda (demo) (is (null demo)))))))
+     ,(check (lambda (demo) (is (not (null demo))))))))
 
 (test typed-input.default
   (run-script
