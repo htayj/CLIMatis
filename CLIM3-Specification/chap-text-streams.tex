@@ -145,6 +145,134 @@ The class of the lines of a transcript that does not wrap.
 Return the characters of \code{row} as a string, without embedded
 zones.
 
+\section{Selecting output}
+\label{sec-selecting-output}
+
+An application chooses which output documents to make selectable by
+wrapping them with \code{selectable-output}.  Each such document has its
+own selection.  For example, if \code{log} is a transcript, use
+\code{(vscroll (selectable-output log))} to allow marking and
+\code{(vscroll log)} to leave it off.  Neither constructing a transcript
+or paragraph nor presenting an object by itself enables marking.  An
+application can also turn off automatic transfer to the primary
+selection without turning off marking or Copy.
+
+\Defun {selectable-output} {output}
+
+Return a zone in which the user can mark and copy a range of the
+\code{transcript}, \code{paragraph} or \code{clim3-text:line}
+\code{output}.  Write to the original sink.  Put the returned zone
+inside the scroll zone, if any.  The document is a single stop for
+keyboard focus.
+
+\Defun {output-selection-string} {surface}
+
+Return the text between the ends of the selection in reading order, as a
+fresh string, or \code{nil} for no text.  Line breaks in the output
+count, including the last one if the line has been ended.  Line breaks
+resulting from wrapping do not count.  Spaces that are not shown at such
+a break count.  Margins and stops do not count.
+
+\Defun {copy-output-selection} {surface}
+
+Copy that string to the clipboard of the port of \code{surface} and
+return true.  If there is no text, leave the clipboard alone and return
+\code{nil}.  The contents are a string even when all of the text of a
+presentation is copied.
+
+\Defun {clear-output-selection} {surface}
+
+Cancel marking and remove the selection and caret.  This does not change
+the clipboard or the primary selection.
+
+\Defgeneric {clim3-ext:zone-copy-text} {zone}
+
+Return the string to copy for a zone that counts as one indivisible item
+of output.  The string may contain newlines.  The default is a string of
+one character, \code{U+FFFC} (object replacement character).  A method
+is called at the time of copying and must have no side effects.  The
+number of characters in the string does not change the number of places
+in the output.  For output collected by
+\code{with-output-as-presentation}, the text that was written is copied
+instead; the object is not printed again.
+
+A new kind of zone inserted with \code{with-output-as-zone} needs no
+method to be selected as a whole.  Specialize
+\code{clim3-ext:zone-copy-text} to supply a plain text substitute, for
+example the caption of a diagram.  The children of such a zone are not
+searched for text.  To let the user mark part of a caption, write it to
+the stream as text, optionally inside
+\code{with-output-as-presentation}, rather than drawing it in the zone.
+
+\subsection{Marking with the pointer}
+
+Dragging with \code{:select} (normally button 1) extends a mark by
+characters, after a double click by words, and after a triple click by
+logical lines, including the newline if any.  The mark can cross zones
+and lines but not the boundary of the document.  Gestures on a
+presentation work as usual, except that \code{:extend-selection}
+(normally Shift and button 1) is reserved for marking on presentations
+of stream output.  It extends from the anchor if there is one.  With
+focus on the document, F7 reserves the next \code{:select} for marking.
+A control inside the output still gets first choice of the presses it
+handles.  Losing capture before release cancels the gesture.  Hold the
+pointer beyond the edge of a view to scroll it, farther out to scroll
+faster.  Turning the wheel while marking scrolls the view and moves the
+end of the mark to what is now under the pointer.  Where the edge of the
+view coincides with an edge of the screen, the pointer cannot move
+beyond that edge to start scrolling.  Use the wheel or extend the mark
+with the keyboard instead.
+
+\subsection{Transferring the selection}
+
+\Defvar {*output-primary-limit*}
+
+The largest number of characters to offer to the primary selection when
+the initiating pointer button is released, initially $100000$.  Set it
+to zero to prevent automatic transfer of any nonempty range.  The text
+includes line breaks and substitutes for zones.  When there is more, the
+user is told that the selection is too large for middle-button pasting
+and to use Copy instead.  No prefix is offered and the old primary
+selection is left alone.  Copy itself has no such limit and writes only
+to the clipboard.  Cancelling a gesture, ending one with an empty range
+or marking with the keyboard writes to neither.  The text already
+offered is independent of later changes to the output.
+
+A port that refuses a write can signal \code{clipboard-refused}, a
+subtype of \code{error} \seesec{sec-clipboard}.  A refusal of the
+primary selection leaves the mark alone without a message.  A refusal of
+Copy displays a message and \code{copy-output-selection} returns
+\code{nil}.
+
+\subsection{Marking with the keyboard}
+
+Marking with the pointer gives the document keyboard focus unless a
+field in that window has the focus or a question is open there.  In
+those cases the mark is still visible and the user can continue typing
+in the field.  Copy takes the field's own selection first, otherwise the
+mark in the output of that window.  If neither has text to copy, the key
+is available to the application.  Tab reaches the document in focus
+order.  F7 gives it the focus for marking, preferring the document last
+marked in the window.
+
+When the document has the focus, the arrow keys move the caret by
+characters and visual lines, Control and a horizontal arrow by words,
+Home and End to either end of a visual line, Control-Home and
+Control-End to either end of the document, and Page Up and Page Down by
+a view.  Control-A and Control-E move to the start and end of the line.
+Shift extends the mark.  Control-Space sets an anchor, Meta-A marks the
+whole document, \code{:copy} copies to the clipboard and Meta-W saves
+the text for yanking.  \code{:abort} first cancels a drag, then marking.
+These keys do not edit the output.
+
+\subsection{Changes to the output}
+
+Appending output does not extend a mark.  When a transcript discards
+lines, the mark is restricted to what remains.  Clearing the output
+removes the mark.  An update keeps the mark when the document and the
+places at both ends survive, including their places inside nested
+output.
+
 \section{Paragraphs}
 \label{sec-text-paragraphs}
 

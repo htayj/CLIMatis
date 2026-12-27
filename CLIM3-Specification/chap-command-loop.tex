@@ -2,22 +2,91 @@
 \label{chap-command-loop}
 
 A \emph{command} is a \cl{} function that has a \emph{presentation
-  type} associated with each required parameter.  
+  type} associated with each parameter.
 
 \Defmacro {define-command} {name lambda-list \body body}
 
-This macro is like the \cl{} macro \code{defun}, except that a
-required parameter can be either a symbol naming the parameter or a
-list whose first element is the name of the parameter and whose second
-element is a \emph{presentation type}.  
+This macro is like the \cl{} macro \code{defun}, except that parameters
+can carry presentation types and options.
+
+A parameter in any section of \code{lambda-list} is a symbol, or a list
+\code{(name type \&key default prompt documentation)}.  A symbol alone is
+a parameter of type \code{t} without a default.  \code{type} is not
+evaluated.  \code{default} is a form in which the parameters before this
+one are bound.  It is evaluated for each call that leaves the argument
+out, and also to show the default to the user, so it must not have any
+effects.  The default of a required parameter is only offered to the
+user.  \code{prompt} is a string that says what the argument is; without
+one, it is the description of the type.  \code{documentation} is a
+string.
+
+\code{\&optional}, \code{\&key}, \code{\&rest} and \code{\&aux} are
+allowed.  There can not be both \code{\&key} and \code{\&rest} or
+\code{\&aux}, and \code{\&allow-other-keys} is not allowed.  An error is
+signaled when the form is expanded if a parameter has none of these
+forms.
+
+\textbf{Incompatible change.}  In \code{(x 5)} after \code{\&optional}
+or \code{\&key}, the second element was the default, as in \cl{}.  It is
+the type now, and the default is written \code{(x t :default 5)}.  An
+error is signaled if the second element can not be the name of a type:
+\code{nil}, a keyword, anything that is neither a symbol nor a list, or
+a form that starts with \code{quote} or \code{function}.  Any other
+symbol or list, for example \code{(x t)} or \code{(x (list 1))}, is
+taken for a type without a warning.
 
 The macro \code{define-command} defines a \cl{} generic function
 with the same name as the command, and with a single method that
 accepts arguments in conformance with the given lambda list.  The
 generic function is an instance of a subclass of
 \code{standard-generic-function} that allows \clim{} to determine the
-presentation types of the required parameters.  A required parameter
-that is given as a symbol has the presentation type \code{t}.
+parameters and their presentation types.
+
+\Defun {clim3-ext:command-parameters} {command-name}
+
+Return a list of the parameters of the command, in the order of the
+lambda list, without the one after \code{\&rest} (or \code{\&aux}).
+
+\defgeneric {clim3-ext:parameter-name} {parameter}
+\Defgeneric {clim3-ext:parameter-kind} {parameter}
+
+Return the name and kind of \code{parameter}.  The kind is
+\code{:required}, \code{:optional}, or \code{:key}.
+
+\defgeneric {clim3-ext:parameter-documentation} {parameter}
+\defun {clim3-ext:parameter-type} {parameter}
+\defun {clim3-ext:parameter-prompt} {parameter}
+\Defun {clim3-ext:parameter-keyword} {parameter}
+
+Return the documentation string (or \code{nil}), the presentation type,
+the prompt, and the keyword that comes before the argument in an action,
+or \code{nil} if there is none.
+
+\Defun {clim3-ext:parameter-default} {parameter earlier-arguments}
+
+Return the default to show to the user, and true if there is one.
+\code{earlier-arguments} is a list of the arguments for all the
+parameters before this one.  If the form signals an error, or if its
+value is not a member of the type, then there is no default to show.
+
+\Defgeneric {clim3-ext:complete-command-in-dialog} {application \newline
+  command-name arguments}
+
+This function is called when the user makes the gesture
+\code{:command-dialog} (Meta-Return) in a command line.  The line does
+not have to be right, but it must start with the name of a command, or
+with the beginning of a single one.  \code{arguments} is a list with an
+element \code{(parameter-name . elements)} for each argument for which
+something has been typed, in the order of the line.  \code{elements} is
+a vector of characters and instances of \code{buffer-object}, as for
+\code{make-input-buffer}.  Everything after a mistake belongs to the
+argument that contains it, or to the one before it.  A method returns an
+action, which becomes the answer, or \code{nil}, which leaves the line
+as it is.  The default method returns \code{nil}.
+
+The library does not make a dialog for a command by itself.  A method
+can use \code{accepting-values} \seesec{sec-dialogs}, with a field for
+each parameter of the command.
 
 To invoke a command, \clim{} first acquires an \emph{action}.\mfigCommandLoop{}  An
 action is either simply the \emph{name} of a command, or a list where
@@ -32,9 +101,10 @@ If an action gives fewer arguments than the command has required
 parameters, then the remaining required arguments are unsupplied, as
 if they had been given as \code{?}.  In particular, an action that is
 just the name of a command leaves every required argument unsupplied.
-Any argument after the required parameters (such as an optional or
-keyword argument) is acquired only if the action gives it as \code{?},
-and then its presentation type is \code{t}.
+An optional or keyword argument is acquired only if the action gives it
+as \code{?}, using the parameter's presentation type (and its prompt and
+default, if earlier arguments are known).  An extra argument after
+\code{\&rest} given as \code{?} has presentation type \code{t}.
 
 \Defsymbol {?}
 
@@ -660,16 +730,27 @@ loop.  If \code{command-loop-p} is \emph{true}, the prompt of the
 command loop is shown as well, for instance the one of a method of
 \code{acquire-action}.
 
-The pane shows the prompt also while the pointer is on something, unlike
-a \code{pointer-documentation-pane} when there is no prompt.  Any number
-of them can be in the windows of an application, for instance beside the
-button that starts a command.  A pane shows the requests of the
-application that was the current one when the pane was made, also while
-another application runs inside that one.  In no window it shows
-\code{default}.  When a window has a \code{prompt-pane} of the
-application or a \code{pointer-documentation-pane}, \code{accept} does
-not add a separate prompt strip at the bottom edge of that window for a
-non-typable type \seesec{sec-typein}.
+The pane shows the prompt also while the pointer is on something.  A
+pane shows the requests of the application that was the current one when
+the pane was made, also while another application runs inside that one.
+In no window it shows \code{default}.
+
+In one window the user sees the prompt of a request once.  The place for
+it is the first one of these that there is:
+\begin{itemize}
+\item the field for the answer, which has the prompt above it, or, in a
+  dialog, as its label,
+\item the first \code{prompt-pane} of the application that the current
+  layout shows in the window,
+\item the first \code{pointer-documentation-pane} in the window, which
+  has the prompt in front of what the buttons do.
+\end{itemize}
+The other panes do not show their default meanwhile, because that is for
+when nothing is asked for.  When a place goes away, for instance because
+the layout is switched, the next one takes over when the window is
+displayed, and the other way around.  If there is none, and
+\code{accept} asks for something that can not be typed, the prompt is at
+the bottom edge of the window \seesec{sec-typein}.
 
 \subsection{Defining panes and layouts by means of methods}
 

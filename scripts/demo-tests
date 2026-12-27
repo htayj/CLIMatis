@@ -59,7 +59,9 @@ read -ra suites <<< "$(sed -n 's/^SUITES //p' "$logs/build")"
 [ -z "$only" ] || suites=("$only")
 
 run_suite() {
-  if CLIM3_DEMO_SUITE=$1 run_lisp > "$logs/$1.log" 2>&1; then
+  # A test can end the process with any exit code.
+  if CLIM3_DEMO_SUITE=$1 run_lisp > "$logs/$1.log" 2>&1 \
+      && grep -q '^RUN-ENDED$' "$logs/$1.log"; then
     : > "$logs/$1.passed"
   fi
 }

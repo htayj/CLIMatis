@@ -1052,6 +1052,10 @@
 (define-regression scrolling.view-matches-a-model.past-the-end
   scrolling.view-matches-a-model clim3:scroll (100 100) ((:set 400 400)))
 
+(define-regression scrolling.view-matches-a-model.room-again
+  scrolling.view-matches-a-model clim3:vscroll (0 0)
+  ((:contents 0 51) (:to nil 1) (:window 1 51) (:window 2 0)))
+
 (define-regression scrolling.bars-do-not-lag.larger-window
   scrolling.bars-do-not-lag (10 300) t t ((200 200)))
 
@@ -2324,6 +2328,9 @@
 
 (define-regression update.unused-zones-can-change-places.field-with-a-wrong-range
   update.unused-zones-can-change-places (:text-field 5 nil) t)
+
+(define-regression update.unused-zones-can-change-places.at-the-end
+  update.unused-zones-can-change-places (:brick 0 nil (:following-vscroll 0 nil (:canvas 0 nil))) t)
 
 (define-regression modal.return-presses-the-framed-button.first
   modal.return-presses-the-framed-button 2 nil)

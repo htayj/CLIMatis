@@ -1300,6 +1300,31 @@ is a list of a number and a variant."
       (show nil)
       (show t))))
 
+(5am:test (update.only-a-moved-view-has-state :suite :clim3.properties.update)
+  (loop for (make position moved-p) in '((clim3:vscroll 0 nil)
+                                         (clim3:vscroll 40 t)
+                                         (clim3:following-vscroll :end nil)
+                                         (clim3:following-vscroll 40 t)
+                                         (clim3:following-vscroll 0 t))
+        do (with-update-window (holder entry)
+             (let ((warnings '()))
+               (flet ((show (&rest children)
+                        (handler-bind ((clim3:missing-key
+                                         (lambda (warning)
+                                           (push warning warnings)
+                                           (muffle-warning warning))))
+                          (clim3:update holder (clim3:vbox children)))
+                        (clim3-framebuffer:update-entry entry))
+                      (view () (funcall make (clim3:vbrick 2000 (clim3:brick 1 1)))))
+                 (show (view) (clim3:brick 1 1))
+                 (let* ((view (first (zones-in 'clim3:vscroll holder)))
+                        (limit (clim3-ext:scroll-limit view :vertical)))
+                   (5am:is (< 40 limit))
+                   (clim3:scroll-to view nil (if (eq position :end) limit position)))
+                 (clim3-framebuffer:update-entry entry)
+                 (show (clim3:brick 1 1) (view))
+                 (5am:is (eq moved-p (not (null warnings))) "~S at ~S" make position))))))
+
 ;;; The pointer rests somewhere. What it is on is highlighted in the same way as
 ;;; in a new window, and the highlight is gone when it leaves.
 

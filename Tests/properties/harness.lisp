@@ -302,9 +302,12 @@ keys it was classified under."
   (let ((*classes* '())
         (*random-state* (make-random-state state)))
     (multiple-value-bind (condition discarded)
-        (handler-case (with-time-limit ((max *minimum-seconds* seconds))
-                        (values nil (call-body property descriptors)))
-          (trapped-condition (condition) condition))
+        (clim3-test-guard:call-guarded
+         (lambda ()
+           (handler-case (with-time-limit ((max *minimum-seconds* seconds))
+                           (values nil (call-body property descriptors)))
+             (trapped-condition (condition) condition)))
+         (lambda () (make-condition 'clim3-test-guard:test-left)))
       (values condition discarded *classes*))))
 
 (defun generate-descriptors (property generator state size)
@@ -605,12 +608,13 @@ trial was classified under."
   (finish-output))
 
 (defun run-properties (&key (suite :clim3.properties) budget seed)
-  "Run a suite and return true if nothing failed."
+  "Run a suite and return true if nothing failed and every test has run."
   (claim-image :normal)
   (let ((*current-budget* (if budget (find-budget budget) (default-budget)))
         (*run-seed* (or seed (default-seed))))
     (print-run-line *run-seed* *current-budget*)
-    (values (5am:run! (find-suite suite)))))
+    (multiple-value-bind (results complete-p) (clim3-test-guard:run-tests (find-suite suite))
+      (and (5am:explain! results) complete-p))))
 
 (defun replay (name &key seed trial size)
   "Regenerate one trial, print and shrink it as the original run did, then call
