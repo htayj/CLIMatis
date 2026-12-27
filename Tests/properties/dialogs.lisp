@@ -404,8 +404,9 @@
                           (list #'clim3:abort))
                   (lambda ()
                     (clim3:accepting-values (:window (edge-window))
-                      (clim3:field 'first 'typed-name :style :text :prompt "Label 0.")
-                      (clim3:field 'second 'typed-name :style :text :prompt "Label 1.")))))))
+                      (list (clim3:field 'first 'typed-name :style :text :prompt "Label 0.")
+                            (clim3:field 'second 'typed-name :style :text
+                                                             :prompt "Label 1."))))))))
 
 (defun fail-on-five (object)
   (if (eql object 5)
