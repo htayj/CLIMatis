@@ -10,6 +10,8 @@
    #:mailbox-push
    #:mailbox-pop
    #:mailbox-wait
+   #:mailbox-wake
+   #:replaces-p
    #:mailbox-count
    #:mailbox-clear
    #:mailbox-timers

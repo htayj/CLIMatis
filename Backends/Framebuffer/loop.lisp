@@ -29,14 +29,149 @@
 (defmethod decode-event ((port framebuffer-port) event)
   event)
 
+;;; The number of seconds that the threads that run the event loop of a
+;;; port wait for the one whose window the oldest event is for.  After
+;;; that it counts as away: its events are set aside until it takes its
+;;; turn again, and the others go on.
+(defvar *baton-patience* 1/4)
+
+(defun set-aside-for (port thread)
+  (rest (assoc thread (set-aside port) :test #'eq)))
+
+(defun waited-long-enough-p (since)
+  (>= (- (get-internal-real-time) since)
+      (* *baton-patience* internal-time-units-per-second)))
+
+;;; Return true if THREAD is to take EVENT, which is the oldest one in the
+;;; mailbox of PORT, or NIL if there is none.  It takes an event for no
+;;; window, one for a window of its own, and one for a window of a thread
+;;; that will not come for it: one that has ended, that does not run the
+;;; loop, or that is away.  An event that it takes for another thread it
+;;; does not handle; see TAKE-EVENT.  A thread that has events set aside
+;;; is to come for them.
+;;;
+;;; This is called with the lock of the mailbox held.
+(defun claimable-p (port event thread)
+  (if (null event)
+      (not (null (set-aside-for port thread)))
+      (let* ((entry (event-entry port event))
+	     (owner (if (null entry) nil (owner entry))))
+	(cond ((or (null owner) (eq owner thread))
+	       t)
+	      ((not (bt:thread-alive-p owner))
+	       t)
+	      ((null (assoc owner (runners port) :test #'eq))
+	       t)
+	      (t
+	       (bt:with-lock-held ((away-lock port))
+		 (let ((stall (stall port)))
+		   (cond ((member owner (away port) :test #'eq)
+			  t)
+			 ((eq (baton-owner (baton port)) owner)
+			  (setf (stall port) nil)
+			  nil)
+			 ((or (null stall) (not (eq (car stall) owner)))
+			  (setf (stall port)
+				(cons owner (get-internal-real-time)))
+			  nil)
+			 ((waited-long-enough-p (cdr stall))
+			  (push owner (away port))
+			  (setf (stall port) nil)
+			  t)
+			 (t
+			  nil)))))))))
+
+(defun claim-test (port)
+  (let ((thread (bt:current-thread)))
+    (lambda (event)
+      (claimable-p port event thread))))
+
+(defun close-event-p (event)
+  (member (first event) '(:close :closed :lost) :test #'eq))
+
+;;; Keep EVENT for THREAD.  The current thread has the baton.
+(defun set-event-aside (port thread event)
+  (let ((place (assoc thread (set-aside port) :test #'eq)))
+    (when (null place)
+      (setf place (list thread))
+      (push place (set-aside port)))
+    (let ((last (last place)))
+      (if (and (not (eq last place))
+	       (clim3-port:replaces-p event (first last)))
+	  (setf (first last) event)
+	  (setf (cdr last) (list event)))))
+  (clim3-port:mailbox-wake (clim3-ext:event-queue port)))
+
+;;; Return the oldest event that was set aside for the current thread, or
+;;; NIL.  A thread that has taken all of them is no longer away.
+(defun pop-set-aside (port)
+  (let* ((thread (bt:current-thread))
+	 (place (assoc thread (set-aside port) :test #'eq)))
+    (cond ((null (rest place))
+	   (unless (null place)
+	     (setf (set-aside port) (remove place (set-aside port))))
+	   (unless (null (away port))
+	     (bt:with-lock-held ((away-lock port))
+	       (setf (away port) (remove thread (away port)))))
+	   nil)
+	  (t
+	   (pop (rest place))))))
+
+;;; The window of ENTRY belongs to a thread that will not handle a request
+;;; to close it.
+(defun disconnect-abandoned (port entry)
+  (when (member entry (zone-entries port) :test #'eq)
+    (clim3:disconnect (zone entry) port)))
+
+;;; Disconnect the windows of PORT that belong to threads that have ended.
+(defun disconnect-windows-of-dead-threads (port)
+  (let ((thread (bt:current-thread)))
+    (loop for entry in (zone-entries port)
+	  for owner = (owner entry)
+	  do (unless (or (null owner)
+			 (eq owner thread)
+			 (bt:thread-alive-p owner))
+	       (return (disconnect-abandoned port entry))))))
+
+;;; Return the next event that the current thread is to handle, or NIL.
+;;; First come the events that were set aside for it.  An event that it
+;;; takes for a window of another thread is set aside for that thread,
+;;; except that the window of a thread that has ended is disconnected,
+;;; and so is one that is to be closed if its thread does not run the
+;;; loop any more.  The current thread has the baton.
+(defun take-event (port)
+  (loop with thread = (bt:current-thread)
+	with test = (claim-test port)
+	for event = (or (pop-set-aside port)
+			(let ((raw (clim3-port:mailbox-pop
+				    (clim3-ext:event-queue port) :test test)))
+			  (when (null raw)
+			    (return nil))
+			  (let* ((entry (event-entry port raw))
+				 (owner (if (null entry) nil (owner entry)))
+				 (decoded (decode-event port raw)))
+			    (cond ((null decoded)
+				   nil)
+				  ((or (null owner) (eq owner thread))
+				   decoded)
+				  ((not (bt:thread-alive-p owner))
+				   (disconnect-abandoned port entry)
+				   nil)
+				  ((and (close-event-p decoded)
+					(null (assoc owner (runners port)
+						     :test #'eq)))
+				   (disconnect-abandoned port entry)
+				   nil)
+				  (t
+				   (set-event-aside port owner decoded)
+				   nil)))))
+	do (unless (null event)
+	     (return event))))
+
 (defmethod clim3-ext:next-event ((port framebuffer-port) &key timeout)
   (unless (null timeout)
     (wait-for-event port timeout))
-  (loop for event = (clim3-port:mailbox-pop (clim3-ext:event-queue port))
-	until (null event)
-	do (let ((decoded (decode-event port event)))
-	     (unless (null decoded)
-	       (return decoded)))))
+  (take-event port))
 
 (defmethod clim3:call-in-event-loop ((port framebuffer-port) function)
   (cond ((null (zone-entries port))
@@ -59,7 +194,12 @@
 (defgeneric wait-for-event (port timeout))
 
 (defmethod wait-for-event ((port framebuffer-port) timeout)
-  (clim3-port:mailbox-wait (clim3-ext:event-queue port) timeout))
+  (clim3-port:mailbox-wait (clim3-ext:event-queue port) timeout
+			   :test (claim-test port)
+			   :poll (lambda ()
+				   (if (null (rest (runners port)))
+				       nil
+				       (/ *baton-patience* 2)))))
 
 (defun dispatch-event (port event)
   (destructuring-bind (kind entry &rest arguments) event
@@ -185,9 +325,12 @@
 (defun process-events-with-baton (port timeout)
   (let ((clim3:*port* port)
 	(count 0)
-	(lost-entry (find-if #'lost-p (zone-entries port))))
+	(lost-entry (find-if (lambda (entry)
+			       (and (own-entry-p entry) (lost-p entry)))
+			     (zone-entries port))))
     (unless (null lost-entry)
       (handle-close-request lost-entry 'clim3:connection-lost))
+    (disconnect-windows-of-dead-threads port)
     (update-entries port)
     (setf (last-poll port) (get-internal-real-time))
     (call-without-baton (baton port)
@@ -249,7 +392,10 @@
 	       (setf runner (list thread 0 0))
 	       (setf new-p t)
 	       (setf (runners port) (append (runners port) (list runner)))
-	       (adopt-entries port thread))
+	       (adopt-entries port thread)
+	       ;; The threads that wait now have somebody to wait for.
+	       (unless (null other)
+		 (clim3-port:mailbox-wake (clim3-ext:event-queue port))))
 	      (t
 	       (error "The thread ~s is running the event loop of ~s."
 		      other port)))

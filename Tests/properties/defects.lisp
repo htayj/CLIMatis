@@ -4759,3 +4759,32 @@
   (lambda (port &optional (loop-p t))
     (when (clim3-framebuffer::holds-baton-p (clim3-framebuffer::baton port))
       (call-original port loop-p))))
+
+(define-planted-defect session.an-event-for-another-thread-is-handled-at-once
+    (:suite :clim3.properties.session
+     :function clim3-framebuffer::set-event-aside)
+  (lambda (port thread event)
+    (declare (ignore thread))
+    (clim3-framebuffer::dispatch-event port event)))
+
+(define-planted-defect session.an-event-for-another-thread-is-dropped
+    (:suite :clim3.properties.session
+     :function clim3-framebuffer::set-event-aside)
+  (lambda (port thread event)
+    (declare (ignore port thread event))
+    nil))
+
+(define-planted-defect session.the-others-wait-for-a-thread-that-does-not-come
+    (:suite :clim3.properties.session
+     :function clim3-framebuffer::waited-long-enough-p)
+  (constantly nil))
+
+(define-planted-defect session.the-window-of-a-dead-thread-stays
+    (:suite :clim3.properties.session
+     :function clim3-framebuffer::disconnect-windows-of-dead-threads)
+  (constantly nil))
+
+(define-planted-defect session.a-window-without-a-runner-can-not-be-closed
+    (:suite :clim3.properties.session
+     :function clim3-framebuffer::close-event-p)
+  (constantly nil))

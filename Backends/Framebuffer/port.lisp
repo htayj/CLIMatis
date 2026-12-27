@@ -867,10 +867,18 @@
 			      (if (changed-p (zone entry)) :marks-left outcome)
 			      0)))))
 
+;;; Return true if the window of ENTRY is one that the current thread
+;;; handles: it belongs to it or to nobody.
+(defun own-entry-p (entry)
+  (let ((owner (owner entry)))
+    (or (null owner) (eq owner (bt:current-thread)))))
+
+;;; A thread updates its own windows.
 (defun update-entries (port &key force)
   ;; Updating an entry can run code that disconnects a zone.
   (loop for entry in (copy-list (zone-entries port))
-	do (when (member entry (zone-entries port) :test #'eq)
+	do (when (and (own-entry-p entry)
+		      (member entry (zone-entries port) :test #'eq))
 	     (update-entry entry :force force))))
 
 (defmethod clim3-ext:update-display ((port framebuffer-port))

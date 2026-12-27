@@ -4562,3 +4562,27 @@
 
 (define-regression session.giving-and-taking-costs-little.once
   session.giving-and-taking-costs-little 200000)
+
+(define-regression session.an-event-is-handled-by-the-owner-of-its-window.thirty
+  session.an-event-is-handled-by-the-owner-of-its-window 7 30)
+
+(define-regression session.a-thread-that-does-not-come-loses-only-its-turn.long
+  session.a-thread-that-does-not-come-loses-only-its-turn 8 3)
+
+(define-regression session.a-thread-that-does-not-come-loses-only-its-turn.at-the-limit
+  session.a-thread-that-does-not-come-loses-only-its-turn 2 3)
+
+(define-regression session.a-thread-that-does-not-come-loses-only-its-turn.no-pause
+  session.a-thread-that-does-not-come-loses-only-its-turn 0 6)
+
+(define-regression session.the-window-of-a-dead-thread-is-disconnected.no-event
+  session.the-window-of-a-dead-thread-is-disconnected 0)
+
+(define-regression session.the-window-of-a-dead-thread-is-disconnected.two-events
+  session.the-window-of-a-dead-thread-is-disconnected 2)
+
+(define-regression session.a-window-without-a-runner-can-be-closed.with-calls
+  session.a-window-without-a-runner-can-be-closed 3)
+
+(define-regression session.a-window-without-a-runner-can-be-closed.alone
+  session.a-window-without-a-runner-can-be-closed 0)

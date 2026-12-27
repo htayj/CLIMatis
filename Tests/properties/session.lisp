@@ -188,3 +188,219 @@
               (* 1d9 seconds))
       (holds (< seconds 1/200000)))
     (clim3-framebuffer::give-baton baton)))
+
+;;; A thread that runs the event loop of a port and has a window there.
+(defstruct (session-runner (:constructor %make-session-runner))
+  thread
+  (zone (clim3:wrap))
+  (ready (bt:make-semaphore)))
+
+(defun session-entry (port runner)
+  (clim3-framebuffer::find-zone-entry port (session-runner-zone runner)))
+
+(defun make-session-runner (port &key hook (patience 1/20) (loop-p t)
+                                   (gate nil))
+  "Start a thread that connects a window to PORT and runs the event loop
+until it is told to end.  If LOOP-P is false, it stops running the loop at
+once and waits for GATE."
+  (let ((runner (%make-session-runner)))
+    (setf (session-runner-thread runner)
+          (bt:make-thread
+           (lambda ()
+             (let ((clim3-port:*several-runners-p* t)
+                   (clim3-framebuffer::*baton-patience* patience)
+                   (clim3-framebuffer::*transition-hook* hook))
+               (clim3-port:call-as-runner
+                port
+                (lambda ()
+                  (clim3:connect (session-runner-zone runner) port)
+                  (bt:signal-semaphore (session-runner-ready runner))
+                  (when loop-p
+                    (catch 'session-end
+                      (clim3:event-loop port))
+                    (clim3:disconnect (session-runner-zone runner) port))))
+               (unless (null gate)
+                 (bt:wait-on-semaphore gate :timeout 20))))
+           :name "session"))
+    (bt:wait-on-semaphore (session-runner-ready runner) :timeout 20)
+    runner))
+
+(defun post-to-runner (port runner function)
+  (clim3-ext:post-event port (list :call (session-entry port runner) function)))
+
+(defun end-session-runner (port runner)
+  (unless (null (session-entry port runner))
+    (post-to-runner port runner (lambda () (throw 'session-end nil))))
+  (sb-thread:join-thread (session-runner-thread runner)
+                         :default nil :timeout 20))
+
+(defun session-wait-until (function &optional (seconds 10))
+  (loop repeat (* seconds 100)
+        do (when (funcall function)
+             (return t))
+           (sleep 1/100)
+        finally (return (funcall function))))
+
+;;; Two threads run the loop of a port.  The events of a window are handled
+;;; by the thread that it belongs to, each once and in their order.
+(defproperty session.an-event-is-handled-by-the-owner-of-its-window
+    ((seed (gen-integer-in 0 100000))
+     (count (gen-integer-in 1 30)))
+    (:suite :clim3.properties.session)
+  (let* ((port (clim3:make-port :test))
+         (runners (list (make-session-runner port) (make-session-runner port)))
+         (log '()))
+    (unwind-protect
+         (progn
+           (loop with state = seed
+                 for i below count
+                 do (setf state (mod (+ (* state 1103515245) 12345) 2147483648))
+                    (let* ((target (if (logbitp 16 state) 1 0))
+                           (number i))
+                      (post-to-runner
+                       port (nth target runners)
+                       (lambda ()
+                         (push (list number target (bt:current-thread)) log)))))
+           (holds (session-wait-until (lambda () (= (length log) count)))
+                  "An event was not handled.")
+           (sleep 1/20)
+           (holds (= (length log) count) "An event was handled twice.")
+           (loop for (nil target thread) in log
+                 do (holds (eq thread (session-runner-thread (nth target runners)))
+                           "An event was handled by a thread that its window ~
+                            does not belong to."))
+           (dotimes (target 2)
+             (let ((numbers (loop for (number other) in (reverse log)
+                                  when (= other target)
+                                    collect number)))
+               (holds (equal numbers (sort (copy-list numbers) #'<))
+                      "The events of a window were handled out of order."))))
+      (dolist (runner runners)
+        (end-session-runner port runner))
+      (clim3:destroy-port port))))
+
+;;; The thread whose window the oldest event is for does not take its turn
+;;; for a while.  The other thread goes on after a short time, and no event
+;;; is lost or handled twice or by the wrong thread.
+(defproperty session.a-thread-that-does-not-come-loses-only-its-turn
+    ((pause-steps (gen-integer-in 0 8))
+     (count (gen-integer-in 1 6)))
+    (:suite :clim3.properties.session)
+  (let* ((patience 1/20)
+         (pause (* pause-steps patience 1/2))
+         (port (clim3:make-port :test))
+         (armed-p nil)
+         (pause-end nil)
+         (log '())
+         (quick (make-session-runner port :patience patience))
+         (slow (make-session-runner
+                port :patience patience
+                     :hook (lambda (name)
+                             (when (and armed-p (eq name :waited))
+                               (setf armed-p nil)
+                               (sleep pause)
+                               (setf pause-end (get-internal-real-time)))))))
+    (flet ((post (runner name)
+             (post-to-runner
+              port runner
+              (lambda ()
+                (push (list name (bt:current-thread) (get-internal-real-time))
+                      log)))))
+      (unwind-protect
+           (progn
+             (setf armed-p t)
+             (dotimes (i count)
+               (post slow (list :slow i)))
+             (dotimes (i count)
+               (post quick (list :quick i)))
+             (holds (session-wait-until (lambda () (= (length log) (* 2 count))))
+                    "An event was not handled.")
+             (sleep 1/20)
+             (holds (= (length log) (* 2 count)) "An event was handled twice.")
+             (loop for ((kind) thread) in log
+                   do (holds (eq thread (session-runner-thread
+                                         (if (eq kind :slow) slow quick)))
+                             "An event was handled by the wrong thread."))
+             (dolist (kind '(:slow :quick))
+               (holds (equal (loop for ((other number)) in (reverse log)
+                                   when (eq other kind)
+                                     collect number)
+                             (loop for i below count collect i))
+                      "The events of a window were handled out of order."))
+             (when (>= pause-steps 8)
+               (let ((time (third (find :quick log :key #'caar))))
+                 (holds (and (not (null pause-end)) (< time pause-end))
+                        "The other thread waited for the one that did not ~
+                         come."))))
+        (end-session-runner port quick)
+        (end-session-runner port slow)
+        (clim3:destroy-port port)))))
+
+;;; The window of a thread that has ended is disconnected by a thread that
+;;; runs the loop.
+(defproperty session.the-window-of-a-dead-thread-is-disconnected
+    ((events (gen-integer-in 0 2)))
+    (:suite :clim3.properties.session)
+  (let* ((port (clim3:make-port :test))
+         (runner (make-session-runner port))
+         (zone (clim3:wrap))
+         (connected (bt:make-semaphore))
+         (called-p nil)
+         (dead (bt:make-thread
+                (lambda ()
+                  (let ((clim3-port:*several-runners-p* t))
+                    (clim3-port:call-as-runner
+                     port
+                     (lambda ()
+                       (clim3:connect zone port)
+                       (bt:signal-semaphore connected)
+                       (sb-thread:abort-thread)))))
+                :name "dead")))
+    (unwind-protect
+         (progn
+           (holds (bt:wait-on-semaphore connected :timeout 20))
+           (sb-thread:join-thread dead :default nil)
+           (let ((entry (clim3-framebuffer::find-zone-entry port zone)))
+             (unless (null entry)
+               (dotimes (i events)
+                 (clim3-ext:post-event
+                  port (list :call entry (lambda () (setf called-p t)))))))
+           (holds (session-wait-until
+                   (lambda ()
+                     (null (clim3-framebuffer::find-zone-entry port zone)))
+                   5)
+                  "The window of a thread that has ended stays.")
+           (holds (not called-p)))
+      (end-session-runner port runner)
+      (clim3:destroy-port port))))
+
+;;; A thread has stopped running the loop and lives on.  Its window is closed
+;;; when the user asks for that, and nothing else is done with it.
+(defproperty session.a-window-without-a-runner-can-be-closed
+    ((calls (gen-integer-in 0 3)))
+    (:suite :clim3.properties.session)
+  (let* ((port (clim3:make-port :test))
+         (runner (make-session-runner port))
+         (gate (bt:make-semaphore))
+         (called 0)
+         (gone (make-session-runner port :loop-p nil :gate gate)))
+    (unwind-protect
+         (let ((entry (session-entry port gone)))
+           (holds (not (null entry)))
+           (holds (session-wait-until
+                   (lambda ()
+                     (null (assoc (session-runner-thread gone)
+                                  (clim3-framebuffer::runners port))))))
+           (dotimes (i calls)
+             (clim3-ext:post-event
+              port (list :call entry (lambda () (incf called)))))
+           (clim3-ext:post-event port (list :close entry))
+           (holds (session-wait-until (lambda () (null (session-entry port gone))) 5)
+                  "A window whose thread does not run the loop can not be ~
+                   closed.")
+           (holds (zerop called)
+                  "A thread handled an event for a window of another."))
+      (bt:signal-semaphore gate)
+      (sb-thread:join-thread (session-runner-thread gone) :default nil)
+      (end-session-runner port runner)
+      (clim3:destroy-port port))))
