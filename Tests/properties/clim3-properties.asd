@@ -22,6 +22,7 @@
    (:file "calls")
    (:file "keys")
    (:file "events")
+   (:file "reader")
    (:file "render")
    (:file "drawing")
    (:file "color")

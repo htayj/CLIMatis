@@ -4458,3 +4458,62 @@
 
 (define-regression calls.events-are-decoded-when-they-are-taken-out.gone-first
   calls.events-are-decoded-when-they-are-taken-out ((:key-press 3) (:key-press 1)) 10)
+
+(define-regression reader.events-reach-the-window-that-they-were-for.same-number
+  reader.events-reach-the-window-that-they-were-for
+  ((:open 0) (:key 0) (:close 0) (:open 0) (:take 1)) nil)
+
+(define-regression reader.events-reach-the-window-that-they-were-for.keymap-after-key
+  reader.events-reach-the-window-that-they-were-for
+  ((:open 0) (:key 0) (:keymap 1) (:take 1)) t)
+
+(define-regression reader.every-end-is-noticed.end
+  reader.every-end-is-noticed :end 2)
+
+(define-regression reader.every-end-is-noticed.kill
+  reader.every-end-is-noticed :kill 1)
+
+(define-regression reader.every-end-is-noticed.failure
+  reader.every-end-is-noticed :failure 1)
+
+(define-regression reader.every-end-is-noticed.close
+  reader.every-end-is-noticed :close 1)
+
+(define-regression reader.every-end-is-noticed.close-by-the-reader
+  reader.every-end-is-noticed :close-by-the-reader 1)
+
+(define-regression reader.every-end-is-noticed.close-with-the-lock
+  reader.every-end-is-noticed :close-with-the-lock 1)
+
+(define-regression reader.requests-are-complete.kill
+  reader.requests-are-complete :kill)
+
+(define-regression reader.requests-are-complete.answer
+  reader.requests-are-complete :answer)
+
+(define-regression reader.requests-are-complete.late-answer
+  reader.requests-are-complete :late-answer)
+
+(define-regression reader.requests-are-complete.failure
+  reader.requests-are-complete :failure)
+
+(define-regression reader.bad-arguments-lose-nothing.flat-icon
+  reader.bad-arguments-lose-nothing :flat-icon)
+
+(define-regression reader.bad-arguments-lose-nothing.icon-without-pixels
+  reader.bad-arguments-lose-nothing :icon-without-pixels)
+
+(define-regression reader.bad-arguments-lose-nothing.title
+  reader.bad-arguments-lose-nothing :title)
+
+(define-regression reader.bad-arguments-lose-nothing.size
+  reader.bad-arguments-lose-nothing :size)
+
+(define-regression reader.bad-arguments-lose-nothing.keycode
+  reader.bad-arguments-lose-nothing :keycode)
+
+(define-regression reader.bad-arguments-lose-nothing.cursor-without-a-window
+  reader.bad-arguments-lose-nothing :cursor-without-a-window)
+
+(define-regression reader.whoever-waits-comes-next.once
+  reader.whoever-waits-comes-next 1)
