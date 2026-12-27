@@ -66,17 +66,22 @@
     ((name (gen-member "Ada" "Emil" "Ingrid" "Tomas" "Vera"))
      (scale (gen-member 1 5/4 3/2)))
     (:suite :clim3.properties.inspect :cost :heavy)
-  (let ((clim3-presentation::*translators* clim3-presentation::*translators*))
+  (let ((clim3-demo-presentations::*command-table*
+          (clim3:make-command-table
+           :inherit-from (list clim3-demo-presentations::*command-table*))))
     (clim3-ext:add-translator
      (make-instance 'clim3:translator
        :name 'inspect-action :action t :menu nil :gesture :describe
        :from-type 'clim3-demo-presentations::person :to-type 'clim3:command
        :function (lambda (object)
                    (declare (ignore object))
-                   (error "Inspection performed the action."))))
+                   (error "Inspection performed the action.")))
+     clim3-demo-presentations::*command-table*)
     (inspect-demo
      'clim3-demo-presentations:presentations scale
-     (lambda () (inspect-person name scale))
+     (lambda ()
+       (holds (clim3:find-translator 'inspect-action))
+       (inspect-person name scale))
      (lambda () (clim3-framebuffer:handle-button-press (inspect-entry) 1 0))
      (lambda () (clim3-framebuffer:handle-button-release (inspect-entry) 1 0))
      (lambda ()
