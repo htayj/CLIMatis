@@ -238,9 +238,11 @@
 		 (clim3:command-loop-iteration clim3:*application* view))))))
 
 ;;; This function is called when the user asks for a dialog in place of the
-;;; rest of a command line.  ARGUMENTS are the ones that have been typed, with ?
-;;; for the ones that are missing.  Return an action, or NIL if the user has
-;;; given up or there is no dialog.
+;;; rest of a command line.  ARGUMENTS is a list with an element
+;;; (PARAMETER-NAME . ELEMENTS) for each argument for which something has been
+;;; typed, in the order of the line.  ELEMENTS is a vector of characters and
+;;; instances of BUFFER-OBJECT, and it can be wrong.  Return an action, or NIL if
+;;; the user has given up or there is no dialog.
 (defgeneric clim3-ext:complete-command-in-dialog
     (application command-name arguments))
 

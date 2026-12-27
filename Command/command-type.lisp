@@ -85,6 +85,31 @@
 ;;; text.  The action has ? in their place.
 (defvar *incomplete-command-p* nil)
 
+;;; What a command line consists of, whether it is right or not.
+(defclass command-line ()
+  (;; NIL if there is no name of a command.
+   (%name :initform nil :accessor line-command-name)
+   ;; A list with an element (POSITION PARAMETER) for each argument and for
+   ;; each name of one, the last one first.  PARAMETER is NIL for a name.
+   (%places :initform '() :accessor places)))
+
+;;; Either NIL, or an instance of COMMAND-LINE that the parser fills in.
+(defvar *command-line* nil)
+
+;;; When something is wrong, several arguments can be expected at one place.
+(defun note-place (position parameter)
+  (unless (or (null *command-line*)
+	      (eql position (first (first (places *command-line*)))))
+    (push (list position parameter) (places *command-line*))))
+
+;;; Nothing is noted for what is inside an argument, which can be an action.
+(defun parse-parameter (parameter buffer view)
+  (clim3:skip-whitespace buffer)
+  (unless (null (clim3:peek-element buffer))
+    (note-place (clim3:buffer-position buffer) parameter))
+  (let ((*command-line* nil))
+    (parse-argument (clim3-ext:parameter-type parameter) buffer view)))
+
 (defun parse-argument (type buffer view)
   (if (and *incomplete-command-p*
 	   (not (clim3-presentation:more-tokens-p buffer)))
@@ -99,13 +124,14 @@
   (let ((left parameters))
     (loop while (and (not (null left))
 		     (clim3-presentation:more-tokens-p buffer))
-	  append (let ((parameter (nth-value 0 (clim3:parse
-						(parameter-name-type left)
-						buffer view))))
+	  append (let* ((position (clim3:buffer-position buffer))
+			(parameter (nth-value 0 (clim3:parse
+						 (parameter-name-type left)
+						 buffer view))))
+		   (note-place position nil)
 		   (setf left (remove parameter left))
 		   (list (clim3-ext:parameter-keyword parameter)
-			 (parse-argument (clim3-ext:parameter-type parameter)
-					 buffer view)))
+			 (parse-parameter parameter buffer view)))
 	  finally (unless (null left)
 		    (clim3:expect-part buffer (parameter-name-type left))))))
 
@@ -118,9 +144,7 @@
 		    (not (clim3-presentation:more-tokens-p buffer))
 		    (and named-p
 			 (eql (clim3:peek-element buffer) #\:)))
-	  do (push (parse-argument (clim3-ext:parameter-type (pop left))
-				   buffer view)
-		   arguments))
+	  do (push (parse-parameter (pop left) buffer view) arguments))
     (cond ((null left)
 	   nil)
 	  ((clim3-presentation:more-tokens-p buffer)
@@ -128,7 +152,7 @@
 	     (multiple-value-bind (default state)
 		 (argument-default parameter
 				   (append earlier (reverse arguments)))
-	       (when (eq state :failed)
+	       (when (and (eq state :failed) (null *command-line*))
 		 (clim3:signal-missing-part
 		  buffer (clim3-ext:parameter-type parameter)))
 	       (push default arguments))))
@@ -137,17 +161,21 @@
 	    buffer (clim3-ext:parameter-type (first left)))))
     (nreverse arguments)))
 
+(defun parse-command-name (buffer view)
+  (let ((command-name (nth-value 0 (clim3:parse
+				    (clim3:ptype 'clim3:command-name)
+				    buffer view))))
+    (unless (null *command-line*)
+      (setf (line-command-name *command-line*) command-name))
+    command-name))
+
 (defmethod clim3:parse ((type clim3:command-type) buffer view)
-  (let* ((command-name (nth-value 0 (clim3:parse
-				     (clim3:ptype 'clim3:command-name)
-				     buffer view)))
+  (let* ((command-name (parse-command-name buffer view))
 	 (parameters (clim3-ext:command-parameters command-name))
 	 (named (parameters-of-kind :key parameters))
 	 (required (loop for parameter
 			   in (parameters-of-kind :required parameters)
-			 collect (parse-argument
-				  (clim3-ext:parameter-type parameter)
-				  buffer view)))
+			 collect (parse-parameter parameter buffer view)))
 	 (optional (parse-optional-arguments
 		    (parameters-of-kind :optional parameters)
 		    required (not (null named)) buffer view))
@@ -159,3 +187,42 @@
     (if (null arguments)
 	command-name
 	(cons command-name arguments))))
+
+(defun trimmed-elements (elements)
+  (let ((end (position-if-not #'clim3-presentation::whitespace-p elements
+			      :from-end t)))
+    (subseq elements 0 (if (null end) 0 (1+ end)))))
+
+;;; ELEMENTS are the contents of a command line.  Return the name of the command
+;;; or NIL, a list with an element (PARAMETER-NAME . ELEMENTS) for each argument
+;;; for which something has been typed, in the order of the line, and the
+;;; reading.  What comes after a mistake belongs to the argument in which it is,
+;;; or to the one before it.
+(defun split-command-line (elements)
+  (let* ((*command-line* (make-instance 'command-line))
+	 (*incomplete-command-p* t)
+	 (reading (clim3-presentation::read-contents
+		   (clim3:ptype 'clim3:command) elements)))
+    (values (line-command-name *command-line*)
+	    (loop with end = (length elements)
+		  with arguments = '()
+		  for (position parameter) in (places *command-line*)
+		  do (unless (null parameter)
+		       (push (cons (clim3-ext:parameter-name parameter)
+				   (trimmed-elements
+				    (subseq elements position end)))
+			     arguments))
+		     (setf end position)
+		  finally (return arguments))
+	    reading)))
+
+;;; The same, but the beginning of the name of a command is enough.
+(defun split-abbreviated-command-line (elements)
+  (multiple-value-bind (name arguments reading) (split-command-line elements)
+    (multiple-value-bind (text start end)
+	(if (null name) (clim3-presentation::unique-completion reading) nil)
+      (if (null text)
+	  (values name arguments)
+	  (split-command-line
+	   (concatenate 'vector (subseq elements 0 start) text
+			(subseq elements end)))))))

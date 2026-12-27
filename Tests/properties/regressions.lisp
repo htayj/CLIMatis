@@ -4098,11 +4098,14 @@
 (define-regression typein.a-question-without-a-window.given-up
   typein.a-question-without-a-window nil 2 "4" :abort)
 
-(define-regression typed-input.a-dialog-gets-the-line.incomplete
-  typed-input.a-dialog-gets-the-line ("typed-pay 5" typed-pay 5 clim3:?) t)
+(define-regression typed-input.a-dialog-gets-the-line.abbreviated
+  typed-input.a-dialog-gets-the-line 1 t)
 
-(define-regression typed-input.a-dialog-gets-the-line.given-up
-  typed-input.a-dialog-gets-the-line ("typed-p" typed-pay clim3:? clim3:?) nil)
+(define-regression typed-input.a-dialog-gets-the-line.wrong-argument
+  typed-input.a-dialog-gets-the-line 2 nil)
 
-(define-regression typed-input.a-dialog-gets-the-line.wrong
-  typed-input.a-dialog-gets-the-line ("typed-pay x") t)
+(define-regression typed-input.a-dialog-gets-the-line.named-arguments
+  typed-input.a-dialog-gets-the-line 6 t)
+
+(define-regression typed-input.a-dialog-gets-the-line.no-command
+  typed-input.a-dialog-gets-the-line 12 t)

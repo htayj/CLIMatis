@@ -370,23 +370,18 @@
 (defmethod field-activated ((session session) field)
   (activate session field))
 
-;;; Let the application ask for the rest of the command line.  If it does not
-;;; have an action for it, the line stays.
+;;; Let the application ask for the rest of the command line, also if an
+;;; argument is wrong.  If it does not have an action for it, the line stays.
 (defun ask-in-dialog (session field)
   (when (asked-for-p session)
-    (let ((reading (complete-reading
-		    field (lambda (elements)
-			    (let ((clim3-command::*incomplete-command-p* t))
-			      (clim3-presentation::read-contents
-			       (request-type session) elements))))))
-      (unless (null reading)
-	(let* ((typed (clim3-presentation::object reading))
-	       (action (clim3-ext:complete-command-in-dialog
-			clim3:*application*
-			(clim3-command::action-command-name typed)
-			(if (consp typed) (rest typed) '()))))
-	  (unless (null action)
-	    (answer session action (clim3:ptype 'clim3:command))))))))
+    (multiple-value-bind (command-name arguments)
+	(clim3-command::split-abbreviated-command-line (contents field))
+      (if (null command-name)
+	  (show-contents field t)
+	  (let ((action (clim3-ext:complete-command-in-dialog
+			 clim3:*application* command-name arguments)))
+	    (unless (null action)
+	      (answer session action (clim3:ptype 'clim3:command))))))))
 
 ;;; Nothing happens while the request can not be answered.
 (defun activate (session field)

@@ -960,16 +960,41 @@ a list of the values of FUNCTION, or a keyword that says how it was left."
 
 (defmethod clim3-ext:complete-command-in-dialog
     ((application typing-application) command-name arguments)
-  (push (cons command-name arguments) *dialog-calls*)
+  (push (cons command-name
+              (loop for (name . elements) in arguments
+                    collect (list name (coerce elements 'string))))
+        *dialog-calls*)
   *dialog-action*)
 
+(defun field-value ()
+  (clim3-gadgets:value (typing-field)))
+
+(clim3:define-command typed-many
+    ((a integer) &optional (b integer :default (error "Nobody knows.")) &key (c typed-name) (d integer))
+  (record-call 'typed-many a b c d))
+
+(defparameter *dialog-table*
+  (clim3:make-command-table :commands '(typed-pay typed-none typed-many)))
+
+(defparameter *dialog-lines*
+  '(("typed-pay" typed-pay)
+    ("  typed-p  5 " typed-pay (amount "5"))
+    ("typed-pay x Zed" typed-pay (amount "x Zed"))
+    ("typed-pay 5 nobody" typed-pay (amount "5") (person "nobody"))
+    ("typed-pay 5 Zed 6" typed-pay (amount "5") (person "Zed 6"))
+    ("typed-pay 5 \"Bo Li\"" typed-pay (amount "5") (person "\"Bo Li\""))
+    ("typed-many 1 :d 2 :c Zed" typed-many (a "1") (d "2") (c "Zed"))
+    ("typed-many 1 2 :c" typed-many (a "1") (b "2"))
+    ("typed-many 1 2 :c Zed :x 5" typed-many (a "1") (b "2") (c "Zed :x 5"))
+    ("typed-pay , x" typed-pay (amount ", x"))
+    ("typed-none" typed-none)
+    ("typed-") ("nothing 5") (""))
+  "A line, and what the dialog is told.")
+
 (defproperty typed-input.a-dialog-gets-the-line
-    ((line (gen-member '("typed-pay" typed-pay clim3:? clim3:?) '("typed-p" typed-pay clim3:? clim3:?)
-                       '("typed-pay 5" typed-pay 5 clim3:?) '("typed-none" typed-none)
-                       '("typed-pay x") '("typed-pay 5 6") '("")))
-     (action-p (gen-boolean)))
+    ((line (gen-integer-in 0 (1- (length *dialog-lines*)))) (action-p (gen-boolean)))
     (:suite :clim3.properties.typed-input)
-  (destructuring-bind (text . expected) line
+  (destructuring-bind (text . expected) (elt *dialog-lines* line)
     (let* ((*dialog-calls* '())
            (*dialog-action* (if action-p '(typed-none) nil))
            (shown nil)
@@ -979,13 +1004,22 @@ a list of the values of FUNCTION, or a keyword that says how it was left."
                             (clim3:focus (typing-field))
                             (clim3-framebuffer:handle-text-input (typing-entry) text)
                             (type-keystroke (typing-entry) '(#\Return :meta))
-                            (setf shown (field-value)))))))
+                            (setf shown (field-value))))
+                    :command-table *dialog-table*)))
       (holds (equal *dialog-calls* (if expected (list expected) '())))
-      (if (and expected action-p)
-          (holds (equal result '((typed-none))))
-          (progn
-            (holds (eq result :end-of-script))
-            (holds (string= shown (if (equal text "typed-p") "typed-pay" text))))))))
+      (cond ((and expected action-p)
+             (holds (equal result '((typed-none)))))
+            (t
+             (holds (eq result :end-of-script))
+             (holds (string= shown text)))))))
 
-(defun field-value ()
-  (clim3-gadgets:value (typing-field)))
+;;; An object in the line is one of the elements.
+(5am:test (typed-input.a-dialog-gets-objects :suite :clim3.properties.typed-input)
+  (let ((clim3-ext:*command-table* *typed-table*)
+        (object (clim3:buffer-object (sixth *typed-persons*))))
+    (multiple-value-bind (name arguments)
+        (clim3-command::split-command-line
+         (concatenate 'vector "typed-pay 5 " (list object) " "))
+      (5am:is (eq 'typed-pay name))
+      (5am:is (equalp (list (cons 'amount (vector #\5)) (cons 'person (vector object)))
+                      arguments)))))
