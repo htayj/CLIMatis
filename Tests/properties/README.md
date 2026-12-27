@@ -74,6 +74,7 @@ processor.
 | `command-table` | names, keystrokes and menus of tables that inherit, against a model |
 | `key-processor` | sequences of keystrokes against a model, and disabled commands |
 | `application` | running, nesting and leaving applications, and the list of those that run, against a model |
+| `listener` | typed commands, evaluation, recovery, packages, inspecting and reusing values, and copying a file listing on a scripted port |
 | `windows`  | several windows of an application, their titles, icons and close requests, against a model |
 | `frames`   | panes that are moved from one place of a window to another keep the focus and their state; panes and layouts of an application against a model, when its panes are displayed, and the status, title and menu bar |
 | `layers`   | floating zones against a naive placement; a window that had menus looks the same as one that never had any |
