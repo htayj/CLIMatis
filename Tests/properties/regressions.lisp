@@ -3601,6 +3601,18 @@
 (define-regression application.a-new-thread-has-its-place-first.no-thread
   application.a-new-thread-has-its-place-first :no-thread t)
 
+(define-regression application.a-new-thread-has-the-variables-of-its-caller.base-16
+  application.a-new-thread-has-the-variables-of-its-caller 16 t)
+
+(define-regression application.a-new-thread-has-its-place-first.killed-at-once
+  application.a-new-thread-has-its-place-first :killed-at-once t)
+
+(define-regression application.a-new-thread-has-its-place-first.killed-claiming
+  application.a-new-thread-has-its-place-first :killed-claiming nil)
+
+(define-regression application.a-new-thread-has-its-place-first.killed-without-port
+  application.a-new-thread-has-its-place-first :killed-without-port nil)
+
 (define-regression application.a-port-belongs-to-one-thread.command
   application.a-port-belongs-to-one-thread nil)
 

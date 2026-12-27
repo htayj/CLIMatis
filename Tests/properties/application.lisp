@@ -206,6 +206,18 @@ argument is being acquired; the innermost one is last."
 (defmethod clim3:make-port ((display-server (eql :failing)))
   (error "This display server always fails."))
 
+(defmethod clim3:make-port ((display-server (eql :killing)))
+  (sb-thread:abort-thread))
+
+(defun call-with-claim (replacement function)
+  "Call FUNCTION while REPLACEMENT is called in place of CLAIM-ENTRY."
+  (let ((original (fdefinition 'clim3-application::claim-entry)))
+    (unwind-protect
+         (progn
+           (setf (fdefinition 'clim3-application::claim-entry) replacement)
+           (funcall function))
+      (setf (fdefinition 'clim3-application::claim-entry) original))))
+
 (defclass started-application (clim3:standard-application) ())
 
 (defmethod clim3:make-application-window ((application started-application))
@@ -252,7 +264,8 @@ which gets the original function as its first argument."
         (holds (null (clim3-application::find-entry other)))))))
 
 (defproperty application.a-new-thread-has-its-place-first
-    ((end (gen-member :runs :no-port :no-thread))
+    ((end (gen-member :runs :no-port :no-thread
+                      :killed-at-once :killed-claiming :killed-without-port))
      (given-port-p (gen-boolean)))
     (:suite :clim3.properties.application)
   (let* ((application (make-instance 'started-application))
@@ -261,15 +274,21 @@ which gets the original function as its first argument."
                          (bt:wait-on-semaphore gate :timeout 20)
                          (clim3:exit-application application))))
          (port (if given-port-p (make-instance 'scripted-port :script script) nil))
-         (end (if (and given-port-p (eq end :no-port)) :runs end))
-         (thread nil))
+         (end (if (and given-port-p (member end '(:no-port :killed-without-port)))
+                  :runs
+                  end))
+         (thread nil)
+         (threads '()))
     (flet ((start ()
              (setf thread (clim3:run-application
                            application :port port :new-process t))))
       (call-with-application-list
        (lambda ()
          (call-with-display-server
-          (if (eq end :no-port) "failing" "slow-scripted")
+          (case end
+            (:no-port "failing")
+            (:killed-without-port "killing")
+            (t "slow-scripted"))
           (lambda ()
             (setf *next-script* script)
             (call-with-thread-start
@@ -278,9 +297,17 @@ which gets the original function as its first argument."
                  (error "A thread is started for an application that has no place."))
                (let ((*checking-reservation-p* t))
                  (check-reserved application port))
-               (if (eq end :no-thread)
-                   (error "No thread can be made.")
-                   (funcall original function name)))
+               ;; A thread that a defect leaves behind must not end the tests.
+               (flet ((start-thread (function)
+                        (let ((thread (funcall original
+                                               (lambda () (ignore-errors (funcall function)))
+                                               name)))
+                          (push thread threads)
+                          thread)))
+                 (case end
+                   (:no-thread (error "No thread can be made."))
+                   (:killed-at-once (start-thread #'sb-thread:abort-thread))
+                   (t (start-thread function)))))
              (lambda ()
                (unwind-protect
                     (cond ((eq end :runs)
@@ -292,16 +319,50 @@ which gets the original function as its first argument."
                            (holds (eq (clim3-application::entry-thread
                                        (clim3-application::find-entry application))
                                       thread)))
+                          ((eq end :killed-claiming)
+                           (call-with-claim
+                            (lambda (entry)
+                              (declare (ignore entry))
+                              (sb-thread:abort-thread))
+                            (lambda ()
+                              (holds (signals-error-p #'start)
+                                     "A thread that is killed counts as started."))))
                           (t
-                           (holds (signals-error-p #'start)
-                                  "The error of the start is not signaled in the caller.")))
+                           (let ((clim3-application::*start-check-interval* 1/20))
+                             (holds (signals-error-p #'start)
+                                    "The error of the start is not signaled in the caller."))))
                  (bt:signal-semaphore gate)
-                 (unless (null thread)
-                   (bt:join-thread thread)))))
+                 (dolist (thread threads)
+                   (sb-thread:join-thread thread :default nil)))))
             (holds (null (clim3-application::find-entry application)))
             (holds (null (clim3:port application)))
             (holds (or (null port) (not (clim3-ext:destroyed-p port)))
                    "A port that was given is destroyed."))))))))
+
+(defproperty application.a-new-thread-has-the-variables-of-its-caller
+    ((base (gen-integer-in 2 36))
+     (keyword-p (gen-boolean)))
+    (:suite :clim3.properties.application)
+  (let ((application (make-instance 'started-application))
+        (output (make-string-output-stream))
+        (package (find-package (if keyword-p :keyword :clim3-properties)))
+        (seen nil))
+    (call-with-application-list
+     (lambda ()
+       (call-with-display-server
+        "scripted"
+        (lambda ()
+          (setf *next-script*
+                (list (lambda ()
+                        (setf seen (list *print-base* *read-base* *package*
+                                         *standard-output*))
+                        (clim3:exit-application application))))
+          (let ((*print-base* base)
+                (*read-base* base)
+                (*package* package)
+                (*standard-output* output))
+            (bt:join-thread (clim3:run-application application :new-process t)))))))
+    (holds (equal seen (list base base package output)))))
 
 ;;; The list of running applications. Each thread runs applications inside each
 ;;; other on a port of its own, and each run ends in one of several ways.

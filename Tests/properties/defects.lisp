@@ -3662,6 +3662,23 @@
      :function clim3-application::wait-for-start)
   (constantly nil))
 
+(define-planted-defect application.a-thread-that-ended-counts-as-started
+    (:suite :clim3.properties.application
+     :function clim3-application::finish-start)
+  (lambda (start state)
+    (declare (ignore state))
+    (call-original start :ready)))
+
+(define-planted-defect application.a-place-stays-when-its-thread-is-killed
+    (:suite :clim3.properties.application
+     :function clim3-application::release-entry)
+  (constantly nil))
+
+(define-planted-defect application.a-new-thread-has-global-variables
+    (:suite :clim3.properties.application
+     :function clim3-application::with-inherited-variables)
+  #'identity)
+
 (define-planted-defect application.runs-on-a-port-that-is-taken
     (:suite :clim3.properties.application
      :function clim3-application::other-thread-of-port)
