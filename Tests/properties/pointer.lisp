@@ -373,3 +373,176 @@ had it before. Signal an error if an event goes elsewhere meanwhile."
                                           (- (second position) vpos))
                                     reports :test #'equal))))))
           (setf previous position))))))
+
+;;; The zones below the pointer are not searched each time that somebody needs them. Here
+;;; zones that are told or asked something move others, change what an INSIDE-P function
+;;; returns, or move the pointer. The same must happen as with a search each time.
+;;;
+;;; A rule is a moment, the number of a zone, and an action: (:shift zone hpos),
+;;; (:open zone), which marks nothing, or (:point hpos vpos). A zone that is only asked
+;;; must not do more than the first.
+
+(defvar *meddling* '()
+  "The rules.")
+(defvar *meddle* nil
+  "A function that carries out an action.")
+(defvar *meddling-log* '())
+
+(defclass meddler (clim3:wrap clim3:visit)
+  ((number :initarg :number :reader meddler-number)))
+
+(defun meddle (moment zone)
+  (loop for (rule-moment number action) in *meddling*
+        do (when (and (eq rule-moment moment) (= number (meddler-number zone)))
+             (funcall *meddle* action))))
+
+(defun meddle-when-told (moment zone)
+  (push (list moment (meddler-number zone)) *meddling-log*)
+  (meddle moment zone))
+
+(defmethod clim3:enter progn ((zone meddler)) (meddle-when-told :enter zone))
+(defmethod clim3:leave progn ((zone meddler)) (meddle-when-told :leave zone))
+(defmethod clim3:highlight ((zone meddler)) (meddle-when-told :highlight zone))
+(defmethod clim3:unhighlight ((zone meddler)) (meddle-when-told :unhighlight zone))
+(defmethod clim3:handle-event ((zone meddler) (event clim3:motion-event))
+  (meddle-when-told :event zone)
+  nil)
+(defmethod clim3:sensitive-p ((zone meddler))
+  (meddle :sensitive zone)
+  t)
+(defmethod clim3-ext:request-rank ((zone meddler) gestures)
+  (declare (ignore gestures))
+  (meddler-number zone))
+(defmethod clim3:cursor ((zone meddler))
+  (meddle :cursor zone)
+  (if (evenp (meddler-number zone)) :hand nil))
+
+(define-generator gen-meddling () #'consp
+  (frequency (3 (tuple (gen-member :enter :leave :highlight :unhighlight :event
+                                   :sensitive :cursor)
+                       (gen-integer-in 0 5)
+                       (tuple :shift (gen-integer-in 0 5) (gen-integer-in 0 60))))
+             (2 (tuple (gen-member :enter :leave :highlight :unhighlight :event)
+                       (gen-integer-in 0 5)
+                       (tuple :open (gen-integer-in 0 5))))
+             (1 (tuple (gen-member :enter :leave :highlight :unhighlight :event)
+                       (gen-integer-in 0 5)
+                       (tuple :point (gen-integer-in 0 79) (gen-integer-in 0 20))))))
+
+(defun result-of-meddling (rules positions)
+  "What the zones were told while the pointer went to POSITIONS, and what holds after each."
+  (let* ((*meddling* rules)
+         (*meddling-log* '())
+         (open (make-array 6 :initial-element t))
+         (depth 0)
+         (tiles (loop for i below 6
+                      collect (let ((i i))
+                                (make-instance
+                                 'meddler :number i :child (color-tile i 24 20)
+                                 :inside-p (lambda (hpos vpos)
+                                             (declare (ignore hpos vpos))
+                                             (aref open i)))))))
+    (loop for tile in tiles
+          for i from 0
+          do (setf (clim3:hpos tile) (* 11 i)))
+    (call-with-marks-window
+     (clim3:wrap (clim3:bboard tiles))
+     (lambda (entry)
+       (let ((*meddle* (lambda (action)
+                         (destructuring-bind (kind a &optional b) action
+                           (ecase kind
+                             (:shift (setf (clim3:hpos (elt tiles a)) b))
+                             (:open (setf (aref open a) (not (aref open a))))
+                             (:point (when (< depth 2)
+                                       (incf depth)
+                                       (clim3-framebuffer:handle-pointer-position
+                                        entry a b)
+                                       (decf depth))))))))
+         (loop for (hpos vpos) in positions
+               do (clim3-framebuffer:handle-pointer-position entry hpos vpos)
+                  (push :update *meddling-log*)
+                  (clim3-framebuffer:update-entry entry)
+                  (push (list (mapcar #'meddler-number
+                                      (clim3-framebuffer::entered-zones entry))
+                              (let ((zone (clim3-framebuffer::highlighted-zone entry)))
+                                (and zone (meddler-number zone)))
+                              (cdr (clim3-framebuffer::shown-cursor
+                                    (clim3-framebuffer:port entry))))
+                        *meddling-log*))
+         ;; Nobody is told anything about the end.
+         (setf *meddling* '())
+         (reverse *meddling-log*)))
+     :width 90 :height 24)))
+
+(defun call-searching-each-time (function)
+  (sb-ext:without-package-locks
+    (sb-int:encapsulate 'clim3-framebuffer::found-path 'search-each-time
+                        (lambda (original finder)
+                          (declare (ignore original))
+                          (clim3-framebuffer::path-at-pointer
+                           (clim3-framebuffer::finder-entry finder))))
+    (unwind-protect (funcall function)
+      (sb-int:unencapsulate 'clim3-framebuffer::found-path 'search-each-time))))
+
+(defproperty pointer.a-path-that-is-kept-is-the-right-one
+    ((rules (list (gen-meddling) :max-length 6))
+     (positions (list (tuple (gen-integer-in 0 79) (gen-integer-in 0 20))
+                      :min-length 1 :max-length 8)))
+    (:suite :clim3.properties.pointer)
+  (let ((kept (result-of-meddling rules positions))
+        (searched (call-searching-each-time
+                   (lambda () (result-of-meddling rules positions)))))
+    (dolist (moment '(:enter :leave :highlight :unhighlight :event))
+      (when (find moment (remove :update kept) :key (lambda (entry)
+                                                      (if (consp entry) (first entry) nil)))
+        (classify moment)))
+    (holds (equal kept searched))))
+
+;;; A layer hears of a press before anybody else, and what it does then can change which
+;;; zones the pointer is in without a mark.
+
+(defvar *open-tile* 0)
+(defvar *pressed-tiles* '())
+
+(defclass openable-tile (clim3:wrap clim3:visit)
+  ((number :initarg :number :reader tile-number)))
+
+(defmethod clim3:handle-event ((zone openable-tile) (event clim3:button-press-event))
+  (push (tile-number zone) *pressed-tiles*)
+  t)
+
+(defclass previewing-floating (clim3-ext:floating) ())
+
+(defmethod clim3-ext:preview-event
+    ((zone previewing-floating) (event clim3:button-press-event))
+  (setf *open-tile* (- 1 *open-tile*))
+  nil)
+
+(defproperty pointer.a-layer-hears-of-a-press-before-the-path-is-found
+    ((known-p (gen-boolean)) (tile (gen-integer-in 0 1)))
+    (:suite :clim3.properties.pointer)
+  (let* ((*open-tile* tile)
+         (*pressed-tiles* '())
+         (window (clim3:window
+                  (clim3:pile
+                   (loop for i below 2
+                         collect (let ((i i))
+                                   (make-instance
+                                    'openable-tile :number i :child (color-tile i 40 40)
+                                    :inside-p (lambda (hpos vpos)
+                                                (declare (ignore hpos vpos))
+                                                (= i *open-tile*)))))))))
+    (call-with-marks-window
+     window
+     (lambda (entry)
+       (clim3-gadgets:show-edge-zone window (clim3:brick 5 5) :bottom 'previewing-floating)
+       (clim3-framebuffer:update-entry entry)
+       (clim3-framebuffer:handle-pointer-position entry 20 10)
+       (let ((finder (clim3-framebuffer::make-path-finder entry)))
+         (when (classify known-p)
+           (clim3-framebuffer::found-path finder))
+         (clim3-framebuffer::offer-pointer-event
+          entry (clim3-framebuffer::make-pointer-event
+                 entry 'clim3:button-press-event :button :button-1 :click-count 1)
+          finder)
+         (holds (equal *pressed-tiles* (list (- 1 tile)))))))))
