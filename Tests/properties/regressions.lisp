@@ -91,6 +91,12 @@
   ports.destroying-leaves-nothing
   ((:area 0 :all :all (:empty)) (:probe 1)) ((:move 5 5) (:press 1)) 0)
 
+(define-regression ports.a-window-is-not-missed-by-a-thread-that-enters.nobody-runs
+  ports.a-window-is-not-missed-by-a-thread-that-enters 0)
+
+(define-regression ports.a-window-is-not-missed-by-a-thread-that-enters.one-runs
+  ports.a-window-is-not-missed-by-a-thread-that-enters 1)
+
 (define-regression ports.a-window-belongs-to-a-runner.nobody-runs
   ports.a-window-belongs-to-a-runner 0 nil :stranger)
 

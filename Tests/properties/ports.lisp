@@ -285,6 +285,52 @@ or the error that it signals."
       (holds (member (window-owner port zone) '(nil :none)))
       (clim3:destroy-port port))))
 
+;;; A thread starts to run the loop while a window is being connected,
+;;; after its owner has been chosen.
+(defproperty ports.a-window-is-not-missed-by-a-thread-that-enters
+    ((count (gen-integer-in 0 1)))
+    (:suite :clim3.properties.ports)
+  (let ((port (clim3:make-port :test))
+        (zone (clim3:wrap))
+        (entered (bt:make-semaphore))
+        (gate (bt:make-semaphore))
+        (thread nil)
+        (runners '())
+        (original (fdefinition 'clim3-framebuffer::owner-for-new-window)))
+    (unwind-protect
+         (progn
+           (dotimes (i count)
+             (push (make-loop-runner port) runners))
+           (setf (fdefinition 'clim3-framebuffer::owner-for-new-window)
+                 (lambda (port)
+                   (prog1 (funcall original port)
+                     (setf thread
+                           (bt:make-thread
+                            (lambda ()
+                              (let ((clim3-port:*several-runners-p* t))
+                                (clim3-port:call-as-runner
+                                 port
+                                 (lambda ()
+                                   (bt:signal-semaphore entered)
+                                   (bt:wait-on-semaphore gate :timeout 20)))))
+                            :name "runner"))
+                     ;; It enters now, or it waits for the window.
+                     (when (bt:wait-on-semaphore entered :timeout 1/5)
+                       (bt:signal-semaphore entered)))))
+           (clim3:connect zone port)
+           (holds (bt:wait-on-semaphore entered :timeout 20))
+           (holds (eq (window-owner port zone)
+                      (if (null runners)
+                          thread
+                          (loop-runner-thread (first runners))))
+                  "A window has no owner although a thread runs the loop."))
+      (setf (fdefinition 'clim3-framebuffer::owner-for-new-window) original)
+      (bt:signal-semaphore gate)
+      (unless (null thread)
+        (bt:join-thread thread))
+      (mapc #'end-loop-runner runners)
+      (clim3:destroy-port port))))
+
 ;;; Each loop is run inside of the one before.
 (defproperty ports.have-one-thread-for-the-event-loop
     ((depth (gen-integer-in 1 4)))

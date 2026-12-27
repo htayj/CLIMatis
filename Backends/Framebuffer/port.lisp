@@ -940,10 +940,10 @@
 ;;; of PORT.  Otherwise, the window has no owner while no thread runs the
 ;;; loop, and the next one that does adopts it; it belongs to the thread
 ;;; that runs the loop if there is one; and when there are several, it
-;;; belongs to the thread of the current application.
+;;; belongs to the thread of the current application.  The lock of the
+;;; loop is held.
 (defun owner-for-new-window (port)
-  (let ((runners (bt:with-lock-held ((loop-lock port))
-		   (live-runners port)))
+  (let ((runners (live-runners port))
 	(thread (bt:current-thread)))
     (cond ((member thread runners) thread)
 	  ((null runners) nil)
@@ -958,6 +958,14 @@
 		      port))
 	     thread)))))
 
+;;; Give ENTRY its owner and put it into the list of PORT.  No thread can
+;;; start to run the event loop in between, because it would adopt the
+;;; windows that are in the list and miss this one.
+(defun add-zone-entry (port entry)
+  (bt:with-lock-held ((loop-lock port))
+    (setf (owner entry) (owner-for-new-window port))
+    (push entry (zone-entries port))))
+
 (defmethod clim3:connect ((zone clim3:zone) (port framebuffer-port))
   (unless (null (clim3-ext:parent zone))
     (error "The zone ~s already has a parent." zone))
@@ -965,10 +973,9 @@
   (let ((entry (make-zone-entry port zone))
 	(clim3:*port* port)
 	(connected-p nil))
-    (setf (owner entry) (owner-for-new-window port))
     ;; The entry must exist when we set the parent of the zone,
     ;; because that is when the motion zones look for it.
-    (push entry (zone-entries port))
+    (add-zone-entry port entry)
     (unwind-protect
 	 (progn
 	   (setf (clim3-ext:parent zone) port)

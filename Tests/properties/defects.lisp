@@ -4326,6 +4326,13 @@
     (declare (ignore port))
     (bt:current-thread)))
 
+(define-planted-defect ports.a-thread-can-enter-while-a-window-gets-its-owner
+    (:suite :clim3.properties.ports :function clim3-framebuffer::add-zone-entry)
+  (lambda (port entry)
+    (setf (clim3-framebuffer::owner entry)
+          (clim3-framebuffer::owner-for-new-window port))
+    (push entry (clim3-framebuffer:zone-entries port))))
+
 (define-planted-defect ports.a-window-without-owner-is-not-adopted
     (:suite :clim3.properties.ports :function clim3-framebuffer::adopt-entries)
   (constantly nil))
