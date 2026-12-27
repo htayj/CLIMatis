@@ -13,6 +13,7 @@
 		:accessor document-pathname))
   :title "Chart"
   :group :graphics
+  :page-width 780
   :documentation "Hatches, contrasting colors and dashes, and printing."
   :commands (take-picture print-chart)
   :keystrokes (((#\t) take-picture)
@@ -34,7 +35,9 @@
 (defparameter *amounts* '(90 170 130 60))
 
 (defparameter *series*
-  '((40 80 60 120) (150 110 190 170) (200 215 185 105)))
+  '((40 80 60 120) (150 110 190 170) (200 215 185 95)))
+
+(defparameter *series-names* '("North" "South" "West"))
 
 (defun quarter-hpos (index)
   (+ 80 (* 100 index)))
@@ -56,6 +59,7 @@
 
 (defun lines ()
   (loop for series in *series*
+	for name in *series-names*
 	for color in (clim3:contrasting-colors (length *series*))
 	for dashes in (clim3:contrasting-dashes (length *series*) :thickness 2)
 	collect (clim3:polyline
@@ -63,7 +67,11 @@
 		       for i from 0
 		       collect (cons (quarter-hpos i) (- *base* value)))
 		 :ink color
-		 :line-style (clim3:line-style :thickness 2 :dashes dashes))))
+		 :line-style (clim3:line-style :thickness 2 :dashes dashes))
+	collect (clim3:at (+ (quarter-hpos (1- (length series))) 34)
+			  (- *base* (first (last series)))
+			  (label name *label-style* color)
+			  :halign :left :valign :center)))
 
 (defun make-chart ()
   (clim3:brick
@@ -100,8 +108,10 @@
 	  (clim3-pdf:with-document (port pathname :title "Chart")
 	    (clim3-pdf:print-page (chart demo) port))
 	  (show-message (format nil "Printed to ~a" pathname)))
-      (file-error ()
-	(show-message (format nil "Can not write ~a" pathname))))))
+      (file-error (condition)
+	(show-message (substitute #\Space #\Newline
+				  (format nil "Can not write ~a: ~a"
+					  pathname condition)))))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -126,5 +136,6 @@
      (clim3:sponge))
     (clim3:vbrick 12)
     (toolbar (command-button "Take picture" 'take-picture)
-	     (command-button "Print" 'print-chart))
+	     (command-button "Print" 'print-chart)
+	     (label (format nil "Print writes ~a" (document-pathname demo))))
     (clim3:sponge))))

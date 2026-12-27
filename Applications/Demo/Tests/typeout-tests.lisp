@@ -154,3 +154,41 @@
      (:key #\Return)
      ,(check-edges nil nil)
      ,(check-message "Gwen has the hammer."))))
+
+;;; The text says where a tool is that can not be chosen.
+(test typeout.tool-that-is-not-there
+  (run-script
+   'clim3-demo-typeout:typeout
+   `(,(click-event 'clim3-demo-typeout::lend)
+     ,@(type-events "dr")
+     (:key #\Return)
+     (:snapshot "lent")
+     ,(check-text "The drill is with Ada.")
+     (:key #\Esc)
+     ,(click-event 'clim3-demo-typeout::take-back)
+     ,@(type-events "axe")
+     (:key #\Return)
+     ,(check-text "The axe is on the shelf."))))
+
+(test typeout.click-on-a-tool
+  (run-script
+   'clim3-demo-typeout:typeout
+   `(,(click-object 'clim3-demo-typeout::tool 'clim3-demo-typeout::name "hammer")
+     ,(check-header "The hammer is on the shelf.")
+     ,(check-edges nil nil))))
+
+(test typeout.texts-are-not-cut
+  (run-script
+   'clim3-demo-typeout:typeout
+   `(,(check-not-cut "Questions come at the bottom, and lists at the top.")
+     (:key #\s)
+     ,(check (lambda (demo)
+	       (declare (ignore demo))
+	       (let ((line (find-if
+			    (lambda (line)
+			      (string= "A click, Escape or Space closes this list."
+				       (clim3-text:line-string line)))
+			    (shown-instances 'clim3:paragraph))))
+		 (is (not (null line)))
+		 (unless (null line)
+		   (is (= (clim3:width line) (visible-width line))))))))))

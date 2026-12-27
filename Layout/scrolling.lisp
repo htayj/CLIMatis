@@ -153,18 +153,22 @@
 ;;; start is shown.  Return true if some view has moved.
 
 ;;; Return the distance that the view must move by, given the POSITION
-;;; relative to the view and the SIZE of what is to be shown.
-(defun distance-into-view (position size view-size)
-  (cond ((or (minusp position) (> size view-size))
+;;; relative to the view and the SIZE of what is to be shown.  If PARTLY-P is
+;;; true, a part of something that is larger than the view is enough.
+(defun distance-into-view (position size view-size partly-p)
+  (cond ((and partly-p (> size view-size)
+	      (< position view-size) (plusp (+ position size)))
+	 0)
+	((or (minusp position) (> size view-size))
 	 position)
 	((> (+ position size) view-size)
 	 (- (+ position size) view-size))
 	(t
 	 0)))
 
-(defun scroll-dimension-into-view (zone orientation position size)
+(defun scroll-dimension-into-view (zone orientation position size partly-p)
   (let ((distance (distance-into-view position size
-				      (view-size zone orientation)))
+				      (view-size zone orientation) partly-p))
 	(old-position (clim3-ext:scroll-position zone orientation)))
     (unless (zerop distance)
       (let ((new-position (+ old-position distance)))
@@ -185,15 +189,10 @@
   (let ((start (floor (* scale position))))
     (values start (- (ceiling (* scale (+ position size))) start))))
 
-(defun clim3:scroll-into-view (zone)
-  (let ((container (clim3-ext:parent zone)))
-    (when (clim3:zone-p container)
-      (clim3-ext:ensure-layout-valid container)))
-  (let ((hpos 0)
-	(vpos 0)
-	(width (clim3:width zone))
-	(height (clim3:height zone))
-	(moved-p nil))
+;;; Do the same for an area of ZONE, the layout of which is valid.
+(defun clim3-ext:scroll-area-into-view (zone hpos vpos width height
+					&key partly-p)
+  (let ((moved-p nil))
     (loop for child = zone then parent
 	  for parent = (clim3-ext:parent child)
 	  while (clim3:zone-p parent)
@@ -204,9 +203,9 @@
 		     (values vpos height) (covering-part vpos height scale)))
 	     (when (typep parent 'clim3-ext:scroll-mixin)
 	       (let ((dh (scroll-dimension-into-view
-			  parent :horizontal hpos width))
+			  parent :horizontal hpos width partly-p))
 		     (dv (scroll-dimension-into-view
-			  parent :vertical vpos height)))
+			  parent :vertical vpos height partly-p)))
 		 (unless (and (zerop dh) (zerop dv))
 		   (setf moved-p t))
 		 (setf (values hpos width)
@@ -216,6 +215,73 @@
 				     (clim3:height parent))))))
     moved-p))
 
+(defun clim3:scroll-into-view (zone)
+  (let ((container (clim3-ext:parent zone)))
+    (when (clim3:zone-p container)
+      (clim3-ext:ensure-layout-valid container)))
+  (clim3-ext:scroll-area-into-view
+   zone 0 0 (clim3:width zone) (clim3:height zone)))
+
+(defmethod clim3-ext:show-focus ((zone clim3:focusable))
+  (clim3:scroll-into-view zone)
+  (clim3-ext:show-focus-area zone))
+
+(defun inside-scroll-zone-p (zone)
+  (loop for parent = (clim3-ext:parent zone) then (clim3-ext:parent parent)
+	while (clim3:zone-p parent)
+	  thereis (typep parent 'clim3-ext:scroll-mixin)))
+
+;;; This happens for each key, so the layout is left alone if no view can
+;;; move.
+(defmethod clim3-ext:show-focus-area :around ((zone clim3:focusable))
+  (when (inside-scroll-zone-p zone)
+    (clim3-ext:ensure-layout-valid zone)
+    (clim3-ext:with-scale-of (zone)
+      (call-next-method))))
+
+(defmethod clim3-ext:show-focus-area ((zone clim3:focusable))
+  (clim3-ext:scroll-area-into-view
+   zone 0 0 (clim3:width zone) (clim3:height zone) :partly-p t))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Function KEEP-VIEW.
+;;;
+;;; The first HEIGHT units of ZONE are about to be deleted.  Move the view of
+;;; the innermost zone around ZONE that scrolls vertically, so that what is
+;;; visible stays where it is.  Nothing is moved if the view is above what is
+;;; deleted, or if it is at the end, because then the user wants to see what
+;;; is new.  All of this is about the last layout, so nothing is laid out.
+;;;
+;;; When there is a scale in between, the distance may not be an integer.
+;;; REMAINDER is what the last call for ZONE has returned, or 0.
+
+(defun move-view-back (zone scrollee top height remainder)
+  (let* ((position (- (clim3:vpos scrollee)))
+	 (end (- (clim3:height scrollee) (clim3:height zone)))
+	 (hidden-height (min height (- position top))))
+    (if (or (not (plusp hidden-height)) (>= position end))
+	0
+	(multiple-value-bind (distance remainder)
+	    (floor (+ hidden-height remainder))
+	  (setf (clim3:vpos scrollee) (- (max 0 (- position distance))))
+	  remainder))))
+
+(defun keep-view (zone height remainder)
+  (loop with top = 0
+	for child = zone then parent
+	for parent = (clim3-ext:parent child)
+	while (and (clim3:zone-p parent)
+		   (not (null (clim3:height child)))
+		   (not (null (clim3:height parent))))
+	do (when (and (typep parent 'clim3-ext:scroll-mixin)
+		      (clim3-ext:scrollable-p parent :vertical))
+	     (return (move-view-back parent child top height remainder)))
+	   (let ((scale (clim3-ext:child-scale parent)))
+	     (setf top (* scale (+ top (clim3:vpos child)))
+		   height (* scale height)))
+	finally (return 0)))
+
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
 ;;; The wheel.
@@ -223,6 +289,10 @@
 ;;; An event of the wheel is handled by the innermost scroll zone that
 ;;; can still move in the direction of the event.  This does not involve
 ;;; any command, so it also works while a command waits for an argument.
+;;;
+;;; Together with the shift key, the wheel only moves the view sideways.
+;;; Some window systems have already turned such an event around, so the
+;;; larger one of its distances counts.
 
 ;;; The number of lines that one step of the wheel stands for.
 (defparameter *vertical-wheel-lines* 3)
@@ -257,12 +327,22 @@
 	   (setf (wheel-remainder zone orientation) 0))
 	 nil)))
 
+;;; Return the number of steps to the right and the number of steps down.
+(defun wheel-steps (event)
+  (let ((dx (clim3:event-dx event))
+	(dy (clim3:event-dy event)))
+    (cond ((not (member :shift (clim3:event-modifiers event)))
+	   (values dx dy))
+	  ((> (abs dy) (abs dx))
+	   (values dy 0))
+	  (t
+	   (values dx 0)))))
+
 (defmethod clim3:handle-event
     ((zone clim3-ext:scroll-mixin) (event clim3:scroll-event))
-  (let ((horizontal-p (turn-wheel zone :horizontal
-				  (* *horizontal-wheel-lines*
-				     (clim3:event-dx event))))
-	(vertical-p (turn-wheel zone :vertical
-				(* *vertical-wheel-lines*
-				   (clim3:event-dy event)))))
-    (or horizontal-p vertical-p (call-next-method))))
+  (multiple-value-bind (dx dy) (wheel-steps event)
+    (let ((horizontal-p (turn-wheel zone :horizontal
+				    (* *horizontal-wheel-lines* dx)))
+	  (vertical-p (turn-wheel zone :vertical
+				  (* *vertical-wheel-lines* dy))))
+      (or horizontal-p vertical-p (call-next-method)))))

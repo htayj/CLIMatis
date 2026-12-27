@@ -7,6 +7,12 @@
    #:parse-name
    #:complete-names
    #:more-tokens-p
+   #:default-view
+   #:document-supply
+   #:write-abbreviated
    #:state-of-port
    #:panes
-   #:pane-limit))
+   #:pane-limit
+   #:*other-requests*
+   #:requests-of
+   #:note-requests))

@@ -174,3 +174,7 @@
       (is (= 0 (clim3-fonts:text-prefix-length font "" 100)))
       (is (= 10 (clim3-fonts:text-prefix-length font string 1000)))
       (is (< 1 (clim3-fonts:text-prefix-length font string 50) 10)))))
+
+(test text.limits
+  (check-limit 'clim3-demo-text:text '(clim3-demo-text::change-width 20)
+	       '(clim3-demo-text::change-width -20) 6))

@@ -11,7 +11,9 @@
    #:commands
    #:keystrokes
    #:make-zone
+   #:page-width
    #:keystroke-action
+   #:action-useful-p
    #:start-activity
    #:stop-activity
    #:*demos*
@@ -22,6 +24,7 @@
    #:back
    #:quit
    #:show-message
+   #:show-state
    #:*catch-errors*
    ;; Widgets.
    #:label
@@ -48,6 +51,7 @@
    #:view-lines
    #:view-pages
    #:view-oldest
+   #:view-sideways
    #:jump-to-bottom
    #:*ink*
    #:*paper*

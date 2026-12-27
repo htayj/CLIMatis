@@ -67,14 +67,15 @@ processor.
 | `choices`  | toggles, radio boxes, check boxes and list boxes against a set of items |
 | `cursors`  | the shape of the pointer equals a reference, and is not set twice       |
 | `clipboard` | objects and texts that are copied, also by other programs               |
-| `ports`    | ports in two threads, finding a port, and destroying one at any time     |
+| `ports`    | ports in two threads, one thread for each event loop, finding a port, and destroying one at any time     |
 | `stateful` | random sequences of input, resizing, zone changes, closing, connecting |
 | `follow`   | the scroll zone of the live demos, against a model                       |
 | `command`  | the command loop against a model; its events are functions given in advance |
 | `command-table` | names, keystrokes and menus of tables that inherit, against a model |
 | `key-processor` | sequences of keystrokes against a model, and disabled commands |
-| `application` | running, nesting and leaving applications, against a model |
+| `application` | running, nesting and leaving applications, and the list of those that run, against a model |
 | `windows`  | several windows of an application, their titles, icons and close requests, against a model |
+| `frames`   | panes that are moved from one place of a window to another keep the focus and their state; panes and layouts of an application against a model, when its panes are displayed, and the status, title and menu bar |
 | `layers`   | floating zones against a naive placement; a window that had menus looks the same as one that never had any |
 | `menus`    | what is lit up, open and chosen, by pointer and keys, against a model; every entry can be reached |
 | `options`  | option panes against a model: the value, the open menu, and what closes it |
@@ -98,10 +99,13 @@ processor.
 | `pdf`      | printed pages, rendered by Poppler, against the screen, and their text  |
 | `update`   | after an update, every class of zones shows what a new window shows, and state stays with its item |
 | `damage`   | only the pixels that can have changed are painted, and they equal those of a complete repaint |
+| `text-streams` | where margins, stops and blocks put what is written to a stream, against the same output without them; presentations in the output |
+| `graphs`   | which nodes and edges a graph has, where they are, and its pixels, against a naive layout |
 | `moves`    | what a zone says about its place is right for its pixels, so that they can be moved |
 | `cover`    | what a solid color hides is not painted, and the pixels equal those of painting everything |
 | `runs`     | what a font remembers about a string equals its glyphs one after the other, a part of a text is painted like the whole, and opacities are applied like the formula says |
 | `measuring` | texts, words, and characters are as wide, and glyphs have the edges, that the plain way gives, also with kerning; methods of other ports are called; font files are found by name and stay open only for their own font |
+| `threads`  | fonts, types and colors that several threads ask for at the same time, beginning with empty tables, against a single thread |
 | `limits`   | how much work a change may cause, whatever else is in the window        |
 | `marks`    | a window for which only the marked zones are looked at shows what a complete update shows |
 | `sdl`      | real windows: the pixels SDL draws, resizing, input order, no leaks    |

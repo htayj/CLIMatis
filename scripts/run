@@ -4,7 +4,8 @@ set -euo pipefail
 
 usage() {
   cat <<'USAGE'
-Usage: scripts/run calendar
+Usage: scripts/run browser
+       scripts/run calendar
        scripts/run clueless
        scripts/run demo
        scripts/run SYSTEM FORM
@@ -16,6 +17,7 @@ USAGE
 
 case "$#:${1:-}" in
   1:-h | 1:--help) usage; exit 0 ;;
+  1:browser) system=clim3-browser form='(clim3-browser:browse)' ;;
   1:calendar) system=clim3-calendar form='(clim3-calendar::calendar)' ;;
   1:clueless) system=clueless form='(clueless:inspect (find-class (quote standard-class)))' ;;
   1:demo) system=clim3-demo form='(clim3-demo:demo)' ;;

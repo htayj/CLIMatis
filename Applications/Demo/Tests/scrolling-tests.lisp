@@ -252,3 +252,18 @@
 	     (check-top-row 3)
 	     (drag :horizontal -1000)
 	     (check-position :horizontal (constantly 0)))))))
+
+;;; A row is found by the number that it shows, and the number is in view.
+(test scrolling.row-by-number
+  (run-script
+   'clim3-demo-scrolling:scrolling
+   `((:key #\i) (:key #\i) (:key :right) (:key :right)
+     ,(click-scroll-button '(clim3-demo-scrolling::go-to-row 500))
+     ,(check-top-row 501)
+     ,(check (lambda (demo) (is (= 0 (clim3:hpos (scrolling-rows demo))))))
+     (:key #\d) (:key #\d) (:key #\d)
+     ,(click-scroll-button '(clim3-demo-scrolling::go-to-row 500))
+     ,(check-top-row 498)
+     (:key :right)
+     ,(click-scroll-button 'clim3-demo-scrolling::scroll-to-top)
+     ,(check (lambda (demo) (is (= 0 (clim3:hpos (scrolling-rows demo)))))))))

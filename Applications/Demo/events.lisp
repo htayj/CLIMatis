@@ -18,13 +18,30 @@
 
 (defparameter *log-size* 60)
 
+;;; Return the text for EVENT, which is a keystroke, a button or what the
+;;; wheel did, with the names of the modifiers.
+(defun event-text (event)
+  (multiple-value-bind (parts modifiers)
+      (if (numberp (first event))
+	  (values (list (format nil "~d, ~d" (first event) (second event)))
+		  (cddr event))
+	  (values (list (let ((first (first event)))
+			  (cond ((symbolp first) (string-capitalize first))
+				((and (graphic-char-p first)
+				      (char/= first #\Space))
+				 (string first))
+				(t (string-capitalize (char-name first))))))
+		  (rest event)))
+    (format nil "~{~a~^-~}"
+	    (append (mapcar #'string-capitalize modifiers) parts))))
+
 (defun show-log (demo)
   (setf (clim3:children (log-wrap demo))
 	(clim3:vbox
 	 (or (loop for (kind event) in (entries demo)
 		   collect (clim3:hbox*
 			    (clim3:hbrick 125 (clim3:left (label kind)))
-			    (label (format nil "~s" event))
+			    (label (event-text event))
 			    (clim3:sponge)))
 	     (list (label "Nothing has happened yet."))))))
 

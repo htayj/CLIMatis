@@ -172,6 +172,51 @@ top of the view."
           do (holds (<= (getf many name) (+ 30 (getf few name)))
                     "~S ~S ~S" name few many))))
 
+;;; What a stream writes to a long transcript
+
+(defun write-report-line (stream number)
+  (clim3:with-margins (stream :left 8 :right 4)
+    (clim3:present number :stream stream)
+    (clim3:tab-to stream 60)
+    (clim3:with-output-as-presentation (stream (1+ number))
+      (format stream "row ~D" number))
+    (terpri stream)))
+
+(defun work-in-a-long-transcript (count change)
+  (let* ((clim3-ext:*input-context* (nested-contexts 'integer))
+         (clim3-ext:*command-table* nil)
+         (transcript (clim3:transcript))
+         (stream (clim3:make-text-output-stream transcript))
+         (scroller (clim3:vscroll transcript))
+         (work '()))
+    (dotimes (i count)
+      (write-report-line stream i))
+    (call-with-damage-window
+     (clim3:wrap (clim3:brick 150 200 scroller)) 150 200 1
+     (lambda (entry)
+       (clim3-framebuffer:update-entry entry)
+       (let ((height (clim3:height (clim3:find-zone transcript 0))))
+         (clim3:scroll-to scroller 0 (* height (floor count 2)))
+         (dotimes (i 2)
+           (clim3-framebuffer:update-entry entry))
+         (ecase change
+           (:append (write-report-line stream count))
+           (:highlight (clim3-framebuffer:handle-pointer-position entry 10 10))
+           (:scroll (clim3:scroll-to scroller 0 (* height (1+ (floor count 2))))))
+         (setf work (work-of-an-update entry)))))
+    work))
+
+(defproperty limits.one-line-costs-the-same-in-a-long-transcript
+    ((change (gen-member :append :highlight :scroll)))
+    (:suite :clim3.properties.limits :cost :heavy)
+  (let ((few (work-in-a-long-transcript 100 change))
+        (many (work-in-a-long-transcript 5000 change)))
+    (when (eq change :highlight)
+      (holds (plusp (getf many :zones-painted))))
+    (loop for name in '(:nodes-built :nodes-compared :zones-examined :zones-painted :layouts)
+          do (holds (<= (getf many name) (+ 30 (getf few name)))
+                    "~S ~S ~S" name few many))))
+
 ;;; Nothing is painted twice in ordinary windows
 
 (defun areas-painted-again (entry)

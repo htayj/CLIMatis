@@ -550,6 +550,139 @@
                     do (holds (eq (clim3-gadgets::focused-p gadget)
                                   (eql index focused)))))))))))
 
+;;; A button is sunk while it is held and the pointer is on it.
+
+(define-generator gen-holding () #'consp
+  (frequency (3 (tuple :move (gen-boolean)))
+             (3 (tuple :press (gen-member 1 1 1 3)))
+             (2 (tuple :release (gen-member 1 1 1 3)))
+             (1 (tuple :lose))))
+
+(defproperty gadgets.a-held-button-is-sunk
+    ((kind (gen-member :button :butcon))
+     (operations (list (gen-holding))))
+    (:suite :clim3.properties.gadgets)
+  (let ((button (focus-gadget kind (constantly nil)))
+        (inside-p nil)
+        (down '())
+        (armed-p nil)
+        (looks '()))
+    (with-window (entry (clim3:vbox* (clim3:brick 60 40 button) (clim3:brick 60 40))
+                  60 80)
+      (dolist (operation operations)
+        (destructuring-bind (kind &optional argument) operation
+          (ecase kind
+            (:move
+             (setf inside-p argument)
+             (clim3-framebuffer:handle-pointer-position entry 30 (if inside-p 20 60)))
+            (:press
+             (unless (member argument down)
+               ;; What has the pointer gets every press.
+               (when (and (= argument 1)
+                          (or inside-p
+                              (eq button (clim3:captured-zone
+                                          (clim3-framebuffer:port entry)))))
+                 (setf armed-p t))
+               (push argument down)
+               (clim3-framebuffer:handle-button-press entry argument 0)))
+            (:release
+             (when (member argument down)
+               (setf down (remove argument down))
+               (when (= argument 1)
+                 (setf armed-p nil))
+               (clim3-framebuffer:handle-button-release entry argument 0)))
+            (:lose
+             (setf down '()
+                   armed-p nil)
+             (clim3-framebuffer:handle-focus-out entry))))
+        (clim3-framebuffer:update-entry entry)
+        (let* ((sunk-p (and armed-p inside-p))
+               (pixels (copy-pixels entry))
+               (key (list sunk-p (not (null (clim3:children
+                                             (clim3-gadgets::highlight-wrap button))))))
+               (look (cdr (assoc key looks :test #'equal))))
+          (classify (cond (sunk-p :sunk) (armed-p :armed) (t :at-rest)))
+          (holds (eq sunk-p (clim3-gadgets::pressed-p button)))
+          (flet ((brightness (vpos)
+                   (loop for byte below 3
+                         sum (ldb (byte 8 (* 8 byte)) (aref pixels vpos 30)))))
+            (let ((upper (brightness 1)) (lower (brightness 38)))
+              (holds (cond (sunk-p (< upper lower))
+                           ((eq kind :button) (> upper lower))
+                           (t (= upper lower))))))
+          (if look
+              (holds (equalp look pixels))
+              (push (cons key pixels) looks)))))))
+
+;;; The value of a slider as a text.
+
+(defproperty gadgets.a-slider-shows-its-value
+    ((orientation (gen-member :horizontal :vertical))
+     (range (gen-member '(0 1 nil) '(0 1 1/4) '(-10 10 1) '(0 100 nil) '(-1/2 3 1/10)
+                        '(0.0 1.0 0.1) '(5 5 nil)))
+     (operations (list (frequency
+                        (2 (tuple :set (gen-integer-in 0 100)))
+                        (2 (tuple :key (gen-member :left :right :home :end :page-up)))
+                        (2 (tuple :drag (gen-integer-in 0 200) (gen-boolean)))))))
+    (:suite :clim3.properties.gadgets)
+  (destructuring-bind (min max step) range
+    (let* ((slider (clim3-gadgets:slider :min min :max max :step step :value min
+                                         :orientation orientation :show-value t))
+           (digits (clim3-gadgets::digit-count min max step))
+           (wrap (clim3-gadgets::value-wrap slider)))
+      (with-window (entry slider 200 200)
+        (let ((track-width (clim3:width (clim3-gadgets:track slider)))
+              (track-height (clim3:height (clim3-gadgets:track slider))))
+          (loop for (kind argument give-up-p) in operations
+                do (ecase kind
+                     (:set (setf (clim3-gadgets:value slider)
+                                 (+ min (* (/ argument 100) (- max min)))))
+                     (:key (clim3:focus slider)
+                      (type-gadget-key entry argument))
+                     (:drag
+                      (multiple-value-bind (hpos vpos)
+                          (zone-origin (clim3-gadgets:track slider))
+                        (clim3-framebuffer:handle-pointer-position entry (+ hpos 5)
+                                                                   (+ vpos 5))
+                        (clim3-framebuffer:handle-button-press entry 1 0)
+                        (clim3-framebuffer:handle-pointer-position entry argument
+                                                                   argument)
+                        (clim3-framebuffer:update-entry entry)
+                        (if give-up-p
+                            (type-gadget-key entry :escape)
+                            (clim3-framebuffer:handle-button-release entry 1 0)))
+                      (clim3-framebuffer:handle-button-release entry 1 0)))
+                   (clim3-framebuffer:update-entry entry)
+                   (let* ((text (shown-text wrap))
+                          (point (position #\. text))
+                          (sign (if (char= (char text 0) #\-) -1 1))
+                          (shown (/ (* sign (parse-integer
+                                             (remove-if-not #'digit-char-p text)))
+                                    (expt 10 digits))))
+                     (holds (= digits (if point (- (length text) point 1) 0)))
+                     (holds (<= (abs (- shown (rationalize
+                                               (clim3-gadgets:value slider))))
+                                (/ 1 2 (expt 10 digits)))))
+                   (holds (= track-width
+                             (clim3:width (clim3-gadgets:track slider))))
+                   (holds (= track-height
+                             (clim3:height (clim3-gadgets:track slider))))))))))
+
+(5am:test (gadgets.the-client-can-write-the-value-of-a-slider
+           :suite :clim3.properties.gadgets)
+  (let ((slider (clim3-gadgets:slider :min 0 :max 90 :step 30 :value 30
+                                      :show-value (lambda (value)
+                                                    (format nil "~D min" value)))))
+    (5am:is (string= "30 min" (shown-text (clim3-gadgets::value-wrap slider))))
+    (setf (clim3-gadgets:value slider) 60)
+    (5am:is (string= "60 min" (shown-text (clim3-gadgets::value-wrap slider)))))
+  (5am:is (equal '("0.25" "-0.5" "-0.05" "3" "12.0")
+                 (list (clim3-gadgets::number-text 1/4 2)
+                       (clim3-gadgets::number-text -1/2 1)
+                       (clim3-gadgets::number-text -0.05 2)
+                       (clim3-gadgets::number-text 3.2 0)
+                       (clim3-gadgets::number-text 12 1)))))
+
 ;;; What shows the focus. It must not look like a frame or like what is selected.
 
 (defparameter *focusable-kinds*

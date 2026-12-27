@@ -70,3 +70,11 @@
 		 collect (check (lambda (demo)
 				  (declare (ignore demo))
 				  (is (equal expected (lines)))))))))))
+
+(test scaling.limits
+  (check-limit 'clim3-demo-scaling:scaling '(clim3-demo-scaling::change-scale 1)
+	       '(clim3-demo-scaling::change-scale -1) 4)
+  (run-script 'clim3-demo-scaling:scaling
+	      `(,(check-dimmed 'clim3-demo-scaling::reset-scale t)
+		(:key #\=)
+		,(check-dimmed 'clim3-demo-scaling::reset-scale nil))))

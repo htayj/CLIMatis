@@ -216,10 +216,6 @@
       (setf (cffi:mem-ref event :uint32 0) (driver-wake-type driver))
       (sdl-push-event event))))
 
-;;; The modifiers that select which character a key gives.
-(defconstant +level-modifiers+
-  (logior +mod-shift+ +mod-caps+ +mod-mode+ +mod-num+))
-
 ;;; SDL tells us that a key has been released also when a window loses the
 ;;; focus or goes away while the key is down.  The event may then be for a
 ;;; window that we no longer have.
@@ -240,7 +236,7 @@
 					(driver-held-keys driver)))
 	 (plain (sdl-get-key-from-scancode scancode 0 nil))
 	 (key (sdl-get-key-from-scancode
-	       scancode (logand modifiers +level-modifiers+) nil)))
+	       scancode (level-modifiers modifiers) nil)))
     (values key
 	    (if (= key plain)
 		modifiers

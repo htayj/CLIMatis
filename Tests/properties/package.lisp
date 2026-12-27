@@ -70,6 +70,7 @@
     key-processor
     application
     windows
+    frames
     layers
     menus
     options
@@ -95,10 +96,13 @@
     displays
     update
     damage
+    text-streams
+    graphs
     moves
     cover
     runs
     measuring
+    threads
     limits
     marks
     connection))

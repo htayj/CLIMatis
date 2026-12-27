@@ -302,6 +302,16 @@
 (defun shown-text (zone)
   (format nil "~{~A~}" (mapcar #'clim3-text::chars (zones-in 'clim3-text:text zone))))
 
+(defun expected-documentation (entries)
+  "The prompt of the request and what the gestures in ENTRIES do, or NIL."
+  (let ((prompt (and clim3-ext:*input-context*
+                     (clim3:input-context-prompt (first clim3-ext:*input-context*))))
+        (gestures (cond ((stringp entries) entries)
+                        (entries (clim3-application::documentation-text entries nil)))))
+    (cond ((or (null prompt) (equal prompt gestures)) gestures)
+          (gestures (format nil "~A.   ~A" prompt gestures))
+          (t prompt))))
+
 (defun shown-text-in-a-window (pane port)
   "What PANE shows as soon as it is in a window of PORT, before any layout."
   (let* ((holder (clim3:wrap (clim3:brick 5 5)))
@@ -339,7 +349,7 @@
              (setf clim3-ext:*input-context* (prompted-contexts (second operation)))))
           (clim3-framebuffer:update-entries port)
           (let* ((entries (clim3:pointer-documentation))
-                 (expected (or (clim3-application::documentation-text entries)
+                 (expected (or (expected-documentation entries)
                                "nothing"))
                  (new (clim3:pointer-documentation-pane :default "nothing")))
             (classify (cond ((consp entries) :gestures) (entries :prompt) (t :nothing)))
@@ -417,7 +427,7 @@
              (setf clim3-ext:*input-context* (prompted-contexts (second operation)))))
           (clim3-framebuffer:update-entries port)
           (let* ((entries (clim3:pointer-documentation))
-                 (expected (or (clim3-application::documentation-text entries)
+                 (expected (or (expected-documentation entries)
                                default-string))
                  (fresh (make-pane)))
             (holds (equal (shown-text elsewhere) expected))
@@ -521,7 +531,7 @@
           (unless (eq (first operation) :prompt)
             (dolist (pane panes)
               (holds (equal (shown-text pane)
-                            (or (clim3-application::documentation-text
+                            (or (expected-documentation
                                  (clim3:pointer-documentation))
                                 "nothing")))))
           (clim3-framebuffer:update-entries port)
@@ -531,7 +541,7 @@
           (holds (= (length panes) (length (clim3-presentation:panes state))))
           (dolist (pane panes)
             (holds (equal (shown-text pane)
-                          (or (clim3-application::documentation-text
+                          (or (expected-documentation
                                (clim3:pointer-documentation))
                               "nothing"))))))
       (holds (equal (shown-text apart) "nothing")))
@@ -562,6 +572,31 @@
       (holds (null (clim3-ext:layers port)))
       (unless close-p
         (clim3:disconnect window port)))))
+
+;;; The pointer is still on the button of a command when the command asks for
+;;; something.
+(5am:test (modal.a-prompt-is-shown-together-with-the-gestures
+           :suite :clim3.properties.modal)
+  (let* ((clim3-ext:*command-table*
+           (make-instance 'clim3:list-command-table :command-names '(first-command)))
+         (clim3-ext:*input-context* (prompted-contexts nil))
+         (application (make-instance 'documented-application
+                                     :command-table clim3-ext:*command-table*))
+         (clim3:*application* application)
+         (pane (clim3:pointer-documentation-pane))
+         (zone (clim3:vbox* (clim3:vbrick 20 (clim3-gadgets:button
+                                              (clim3:brick 5 5) 'first-command))
+                            pane)))
+    (with-window (entry zone 200 60)
+      (clim3-framebuffer:handle-pointer-position entry 5 5)
+      (clim3-framebuffer:update-entry entry)
+      (5am:is (string= "Left button: First Command" (shown-text pane)))
+      (setf (application-notes application) '())
+      (setf clim3-ext:*input-context* (prompted-contexts 'integer))
+      (clim3-framebuffer:update-entry entry)
+      (5am:is (= 1 (length (application-notes application))))
+      (5am:is (string= "Give integer.   Left button: First Command"
+                       (shown-text pane))))))
 
 ;;; A zone keeps its client when it is detached, also around a pane that must be told when it
 ;;; comes back.
@@ -632,7 +667,9 @@ order, perhaps to a window of another port. The documentation changes in between
         (dolist (zone (zones))
           (holds (eq (clim3-ext:client zone) port)))
         (holds (equal (shown-text pane)
-                      (clim3-application::documentation-text (clim3:pointer-documentation))))
+                      (clim3-application::documentation-text
+                                     (clim3:pointer-documentation)
+                                     (clim3:current-prompt))))
         (holds (equal (clim3-application::listed-panes port) (list pane)))
         ;; Nobody has asked for the pane meanwhile, so nobody is told again.
         (setf (clim3:child slot) nil)

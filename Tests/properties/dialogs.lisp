@@ -428,6 +428,55 @@
       (holds (null (clim3-ext:layers (edge-window))))
       (holds (eq field (clim3:focused-zone (edge-window)))))))
 
+;;; A function that is posted for an application runs while the dialog is open, but it has
+;;; nothing to do with it.
+(defproperty dialogs.a-posted-function-is-outside
+    ((asks-p (gen-boolean)) (finishes-p (gen-boolean)))
+    (:suite :clim3.properties.dialogs)
+  (with-edges ()
+    (let ((application clim3:*application*)
+          (dialog nil)
+          (answer :none))
+      (setf (clim3-application::port application) clim3:*port*)
+      (flet ((posted ()
+               (holds (null (current-dialog)))
+               (holds (eq :signaled (handler-case (clim3:field-value 'number)
+                                      (clim3:no-dialog () :signaled))))
+               (when asks-p
+                 (setf answer (multiple-value-list
+                               (clim3:accepting-values ()
+                                 (clim3:field 'number 'integer :default 9)))))))
+        (let ((result
+                (run-script
+                 (append
+                  (list (lambda ()
+                          (setf dialog (current-dialog))
+                          (clim3:call-in-event-loop
+                           clim3:*port*
+                           (lambda ()
+                             (clim3-application::call-as-application application #'posted)))
+                          (settle)))
+                  (if asks-p
+                      (list (lambda ()
+                              (holds (not (eq dialog (current-dialog))))
+                              (holds (eql 9 (clim3:field-value 'number)))
+                              (press-key (if finishes-p #\Return #\Esc))))
+                      '())
+                  (list (lambda ()
+                          (settle)
+                          (holds (eq dialog (current-dialog)))
+                          (check-dialog-state)
+                          (holds (eql 5 (clim3:field-value 'number)))
+                          (clim3-framebuffer:handle-text-input (edge-entry) "3")
+                          (press-key #\Return))))
+                 (lambda ()
+                   (clim3:accepting-values ()
+                     (clim3:field 'number 'integer :default 5))))))
+          (holds (equal answer (cond ((not asks-p) :none)
+                                     (finishes-p '((number 9) t))
+                                     (t '(nil nil)))))
+          (holds (equal result '((number 3) t))))))))
+
 ;;; The object can be a new one each time the text is read, as for a date.
 
 (clim3:define-presentation-type boxed-number () ((tag :initarg :tag)))

@@ -43,6 +43,7 @@
 ;;; that can not answer.
 (defun same-look-p (new-value old-value zone)
   (or (equal new-value old-value)
+      (same-p new-value old-value)
       (and (functionp new-value)
 	   (functionp old-value)
 	   (clim3-zone::look-known-p zone)

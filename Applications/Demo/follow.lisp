@@ -56,7 +56,11 @@
 ;;; The position of the rows for which the last row is at the bottom of
 ;;; the view, or at its place below the others if there is room for all
 ;;; of them.
-(defun bottom-position (scroller)
+(defgeneric bottom-position (scroller)
+  (:method (scroller)
+    (- (clim3-ext:scroll-limit scroller :vertical))))
+
+(defmethod bottom-position ((scroller follow-scroll))
   (min 0 (- (clim3:height scroller) (row-height scroller (rows-of scroller)))))
 
 (defun move-rows-to (scroller position)
@@ -240,8 +244,9 @@
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
-;;; Moving the view.  A demo that has a FOLLOW-SCROLL has a method on
-;;; FOLLOWER, and the names of these commands among its own.
+;;; Moving the view.  A demo that has a FOLLOW-SCROLL, or any other scroll
+;;; zone that is to be moved with the keyboard, has a method on FOLLOWER,
+;;; and the names of these commands among its own.
 
 (defgeneric follower (demo))
 
@@ -329,6 +334,9 @@
   (let ((scroller (follower (current-demo))))
     (setf (clim3:vpos (rows-of scroller)) (bottom-position scroller))))
 
+(clim3:define-command view-sideways ((distance integer))
+  (clim3:scroll-by (follower (current-demo)) distance 0))
+
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
 ;;; A zone in front of a FOLLOW-SCROLL that says how many rows have
@@ -366,8 +374,10 @@
 	   (unless (eql (shown-count zone) (unseen-count scroller))
 	     (setf (shown-count zone) (unseen-count scroller))
 	     (setf (clim3:children (count-wrap zone))
-		   (label (format nil "~d new ~a~:*~:*~p"
-				  (unseen-count scroller) (noun zone)))))
+		   (let ((count (unseen-count scroller)))
+		     (label (format nil "~a new ~a~p"
+				    (if (zerop count) "No" count)
+				    (noun zone) count)))))
 	   (setf (clim3:children zone) (notice zone))))))
 
 (defmethod clim3-ext:impose-child-layouts :after ((zone unseen-notice))

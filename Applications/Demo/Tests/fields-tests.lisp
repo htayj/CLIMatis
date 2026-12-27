@@ -111,3 +111,24 @@
 		 (list (click-on (first (find-texts "Wrap long lines"))))))
        (:snapshot "not-wrapped")
        ,(check-line 2)))))
+
+;;; The escape key never takes anything away.
+(test fields.escape
+  (run-script
+   'clim3-demo-fields:fields
+   `(,(click-control 'clim3-demo-fields::name-field)
+     ,@(type-events "Ada")
+     (:key #\Esc) (:key #\Esc)
+     ,(check (lambda (demo)
+	       (is (typep demo 'clim3-demo-fields:fields))
+	       (is (equal "Ada" (clim3-gadgets:value
+				 (clim3-demo-fields::name-field demo))))))
+     ,(click-control 'clim3-demo-fields::editor)
+     (:key #\x) (:key #\Esc)
+     ,(check (lambda (demo)
+	       (is (typep demo 'clim3-demo-fields:fields))
+	       (is (= 257 (length (clim3-gadgets:value
+				   (clim3-demo-fields::editor demo)))))))
+     ;; Also from a field.
+     (:key :left :meta)
+     ,(check (lambda (demo) (is (null demo)))))))
