@@ -3595,3 +3595,29 @@
     (loop for row in (let ((rows (loop for row from vstart below vend collect row)))
                        (if (plusp dv) rows (reverse rows)))
           do (call-original vector width hstart row hend (1+ row) dh dv))))
+
+(define-planted-defect keys.hyper-is-forgotten-with-one-of-two-keys
+    (:suite :clim3.properties.keys :function clim3-sdl::note-key)
+  (lambda (held-keys key-code scancode down-p)
+    (if down-p
+        (call-original held-keys key-code scancode down-p)
+        (remove (if (<= #x20000006 key-code #x20000007) :hyper :super)
+                held-keys :key #'cdr))))
+
+(define-planted-defect keys.hyper-is-super-as-well
+    (:suite :clim3.properties.keys :function clim3-sdl::complete-modifiers)
+  (lambda (modifiers held-keys)
+    (logior modifiers (call-original modifiers held-keys))))
+
+(define-planted-defect events.clx-hyper-hides-super
+    (:suite :clim3.properties.events :function clim3-clx-framebuffer::bit-names)
+  (lambda (keysyms)
+    (let ((clim3-clx-framebuffer::*modifier-keysyms*
+            (reverse clim3-clx-framebuffer::*modifier-keysyms*)))
+      (call-original keysyms))))
+
+(define-planted-defect events.clx-num-lock-is-hyper
+    (:suite :clim3.properties.events :function clim3-clx-framebuffer::bit-names)
+  (lambda (keysyms)
+    (call-original (mapcar (lambda (bit-keysyms) (remove #xff7f bit-keysyms))
+                           keysyms))))

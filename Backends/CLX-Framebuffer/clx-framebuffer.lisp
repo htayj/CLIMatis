@@ -51,7 +51,9 @@
    (%black :accessor black)
    ;; Maps names of cursors to X cursors.
    (%cursors :initform (make-hash-table) :reader cursors)
-   (%click-counter :initform (make-click-counter) :reader click-counter)))
+   (%click-counter :initform (make-click-counter) :reader click-counter)
+   ;; The names of the lowest bits of a modifier mask.
+   (%modifier-names :initform (bit-names '()) :accessor modifier-names)))
 
 (defmethod clim3:make-port ((display-server (eql :clx-framebuffer)))
   (let ((port (make-instance 'clx-framebuffer-port)))
@@ -62,6 +64,7 @@
     (setf (white port) (xlib:screen-white-pixel (screen port)))
     (setf (black port) (xlib:screen-black-pixel (screen port)))
     (setf (root port) (xlib:screen-root (screen port)))
+    (find-modifier-names port)
     port))
 
 (clim3-ext:register-display-server
@@ -183,20 +186,50 @@
 ;;;
 ;;; Keycodes, keysyms, etc.
 
-;;; The names of the lowest bits of a modifier mask.  The keys that lock,
-;;; which have the bits that are NIL here, are ignored.
-(defparameter *modifier-names*
-  #(:shift nil :control :meta nil nil :super nil))
+;;; The keymap decides which modifiers Super and Hyper set.  The value of
+;;; each name is its keysyms.
+(defparameter *modifier-keysyms*
+  '((:super #xffeb #xffec) (:hyper #xffed #xffee)))
+
+(defconstant +num-lock-keysym+ #xff7f)
+
+;;; Return a vector of the names of the 8 modifiers, with NIL for the ones
+;;; that are ignored, such as those of the keys that lock.  KEYSYMS is a list
+;;; with the keysyms of the keys that set each modifier.  If Super and Hyper
+;;; share a modifier, nobody can tell them apart, and it is called Super.
+(defun bit-names (keysyms)
+  (let ((names (vector :shift nil :control :meta nil nil :super nil)))
+    (loop for bit from 4 below 8
+	  for bit-keysyms in (nthcdr 4 keysyms)
+	  for (name) = (find-if (lambda (entry)
+				  (intersection (rest entry) bit-keysyms))
+				*modifier-keysyms*)
+	  do (cond ((member +num-lock-keysym+ bit-keysyms)
+		    (setf (aref names bit) nil))
+		   ((not (null name))
+		    (setf (aref names bit) name))))
+    names))
 
 (defparameter +shift-mask+      #b00000001)
 
 ;;; Any mask is accepted.  The bits above the lowest 8 are the ones of
 ;;; the buttons.
-(defun modifier-names (mask)
-  (loop for i from 0 below 8
-	for name = (aref *modifier-names* i)
+(defun decode-modifier-mask (port mask)
+  (loop for name across (modifier-names port)
+	for i from 0
 	when (and (not (null name)) (logbitp i mask))
 	  collect name))
+
+(defun find-modifier-names (port)
+  (setf (modifier-names port)
+	(bit-names
+	 (loop for keycodes in (multiple-value-list
+				(xlib:modifier-mapping (display port)))
+	       collect (loop for keycode in keycodes
+			     append (loop for index from 0 below 2
+					  collect (xlib:keycode->keysym
+						   (display port) keycode
+						   index)))))))
 
 ;;; The first element of the keystroke for keysyms that are not character
 ;;; codes.
@@ -235,14 +268,14 @@
 	(cond ((or (= (aref keysyms 0) (aref keysyms 1))
 		   (= (aref keysyms 1) #xfe20))
 	       (cons (decode-keysym (aref keysyms 0))
-		     (modifier-names modifiers)))
+		     (decode-modifier-mask port modifiers)))
 	      ((plusp (logand +shift-mask+ modifiers))
 	       (cons (decode-keysym (aref keysyms 1))
-		     (modifier-names
-		      (logandc2 modifiers +shift-mask+))))
+		     (decode-modifier-mask
+		      port (logandc2 modifiers +shift-mask+))))
 	      (t
 	       (cons (decode-keysym (aref keysyms 0))
-		     (modifier-names modifiers)))))))
+		     (decode-modifier-mask port modifiers)))))))
 
 (defmethod clim3-ext:standard-button-decoder
     ((port clx-framebuffer-port) button-code modifiers)
@@ -251,7 +284,7 @@
 		    :button-6 :button-7 :button-8 :button-9)
 		  (1- button-code))
 	    :button-other)
-	(modifier-names modifiers)))
+	(decode-modifier-mask port modifiers)))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -323,6 +356,10 @@
 			   :wm_delete_window))
 		  '(:close)
 		  nil)))
+      (:mapping-notify (request start count)
+	(xlib:mapping-notify (display port) request start count)
+	(find-modifier-names port)
+	t)
       (:exposure (window count)
 	(post window (if (zerop count) '(:expose) nil)))
       (t () t))))
