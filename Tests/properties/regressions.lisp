@@ -3486,6 +3486,15 @@
 (define-regression dialogs.an-update-leaves-the-place-alone.twice
   dialogs.an-update-leaves-the-place-alone (1 2))
 
+(define-regression dialogs.the-parts-stay-together.edge
+  dialogs.the-parts-stay-together :edge 5120 1440)
+
+(define-regression dialogs.the-parts-stay-together.window
+  dialogs.the-parts-stay-together :window 5120 1440)
+
+(define-regression dialogs.the-parts-stay-together.place
+  dialogs.the-parts-stay-together :place 5120 1440)
+
 (define-regression dialogs.an-edge-moves-with-its-texts.nothing-typed
   dialogs.an-edge-moves-with-its-texts ())
 

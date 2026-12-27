@@ -412,27 +412,32 @@ of the window."
           (holds (equal result '((number 7) t))))))))
 
 ;;; What belongs together must not be at the two ends of a wide window.
-(5am:test (dialogs.the-parts-stay-together :suite :clim3.properties.dialogs)
-  (with-edges (:width 3000 :height 900)
+(defproperty dialogs.the-parts-stay-together
+    ((kind (gen-member :edge :window :place)) (width (gen-integer-in 500 5120))
+     (height (gen-integer-in 400 1440)))
+    (:suite :clim3.properties.dialogs)
+  (with-edges (:width width :height height)
     (call-with-dialog-place
-     (lambda (place remove-place)
+     (lambda (zone remove-place)
        (declare (ignore remove-place))
-       (dolist (place (list :edge place :window))
+       (let ((checked-p nil))
          (run-script
           (list (lambda ()
-                  (when (eq place :window)
-                    (set-test-entry-size (edge-entry (dialog-root)) 3000 900))
+                  (when (eq kind :window)
+                    (set-test-entry-size (edge-entry (dialog-root)) width height))
                   (settle)
                   (let ((field (entry-field (first (dialog-entries))))
                         (mark (first (zones-in 'clim3-application::return-mark
                                                (dialog-root)))))
                     (loop for start in (multiple-value-list (zone-origin field))
                           for end in (multiple-value-list (zone-origin mark))
-                          do (5am:is (< (abs (- end start)) 400))))
+                          do (holds (< (abs (- end start)) 400))))
+                  (setf checked-p t)
                   (clim3:cancel-dialog)))
           (lambda ()
-            (clim3:accepting-values (:place place :title "Test")
-              (clim3:field 'number 'integer)))))))))
+            (clim3:accepting-values (:place (if (eq kind :place) zone kind) :title "Test")
+              (clim3:field 'number 'integer))))
+         (holds checked-p))))))
 
 ;;; A dialog at the edge goes to another window with everything in it.
 (defproperty dialogs.an-edge-moves-with-its-texts

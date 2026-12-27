@@ -2376,6 +2376,12 @@
      :method (clim3-ext:own-children-p (clim3:dialog-place)))
   (constantly nil))
 
+(define-planted-defect dialogs.a-wide-place-pulls-the-parts-apart
+    (:suite :clim3.properties.dialogs :function clim3-application::zone-for-place)
+  (lambda (place title zone)
+    (declare (ignore place title))
+    zone))
+
 (define-planted-defect dialogs.a-place-keeps-the-last-dialog
     (:suite :clim3.properties.dialogs :function clim3-application::show-innermost-dialog)
   (lambda (place)
