@@ -610,6 +610,14 @@ non-character keys (such as \code{:left}, \code{:page-up}, or
 modifier key or unrecognized key, it returns \code{nil}.  The modifier
 names are the ones that \code{event-modifiers} returns.
 
+On SDL, the digits and the point of the numeric keypad are characters
+while Num Lock is on.  While it is off, these keys give what else is
+printed on them: \code{:insert}, \code{:end}, \code{:down},
+\code{:page-down}, \code{:left}, \code{:right}, \code{:home},
+\code{:up}, \code{:page-up}, and the character \code{\#\textbackslash
+Rubout}; the key with the digit $5$ gives \code{nil}.  Shift does not
+change the meaning, and is a modifier of the keystroke.
+
 \Defgeneric {handle-key-press} {key-handler key-code modifiers}
 
 \Defgeneric {handle-key-release} {key-handler key-code modifiers}
