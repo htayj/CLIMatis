@@ -166,6 +166,10 @@
     (:suite :clim3.properties.pointer :function clim3-framebuffer::forget-path)
   (constantly nil))
 
+(define-planted-defect limits.a-key-reads-the-whole-row
+    (:suite :clim3.properties.limits :function clim3-text::motion-text)
+  (constantly nil))
+
 (define-planted-defect limits.a-path-is-searched-for-each-time
     (:suite :clim3.properties.limits :function clim3-framebuffer::found-path)
   (lambda (finder)

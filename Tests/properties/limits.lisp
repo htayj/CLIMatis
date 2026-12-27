@@ -15,6 +15,49 @@
         (sb-int:unencapsulate name 'count-calls)))
     count))
 
+(defproperty limits.a-key-looks-only-at-the-adjacent-character
+    ((count (gen-integer-in 10 100000)) (direction (gen-member -1 1)))
+    (:suite :clim3.properties.limits)
+  (let* ((row (clim3:paragraph (make-string count :initial-element #\x)))
+         (middle (floor count 2))
+         (place (clim3-text::output-place row middle))
+         (calls (call-counting-calls
+                 'clim3-text::output-unit-kind-of
+                 (lambda ()
+                   (setf place (clim3-text::move-output-place row place direction))))))
+    (holds (= (+ middle direction) (clim3-text::output-place-index place)))
+    (holds (<= calls 1) "~D character classifications for one key" calls)))
+
+(defproperty limits.motion-ignores-style-changes-but-not-newlines
+    ((closed-p (gen-boolean)) (accent-count (gen-integer-in 1 5)))
+    (:suite :clim3.properties.limits)
+  (let* ((output (clim3:transcript :wrap t))
+         (stream (clim3:make-text-output-stream output))
+         (accent (make-string accent-count :initial-element (code-char #x301))))
+    (write-string "ab" stream)
+    (clim3:with-text-color (stream (clim3:make-color 1 0 0))
+      (write-string accent stream))
+    (let* ((row (clim3:find-zone output 0))
+           (gap (clim3-text::output-place row 1))
+           (end (clim3-text::move-output-place output gap 1)))
+      (holds (= (+ 2 accent-count) (clim3-text::output-place-index end)))
+      (holds (= 1 (clim3-text::output-place-index (clim3-text::move-output-place output end -1))))
+      (write-string "xy" stream)
+      (when closed-p (terpri stream))
+      (let ((last (clim3-text::move-output-place output gap 1 t)))
+        (holds (= (+ 4 accent-count) (clim3-text::output-place-index last)))
+        (holds (not (clim3-text::output-place-after-p last)))
+        (holds (eq closed-p (clim3-text::output-place-after-p
+                             (clim3-text::move-output-place output last 1))))
+        (holds (zerop (clim3-text::output-place-index
+                       (clim3-text::move-output-place output (clim3-text::output-end output) -1 t))))))
+    (let* ((row (clim3:paragraph (format nil "a~%~Ab" accent)))
+           (gap (clim3-text::output-place row 2)))
+      (holds (= 2 (clim3-text::output-place-index
+                   (clim3-text::move-output-place row (clim3-text::output-place row 1) 1))))
+      (holds (= 2 (clim3-text::output-place-index
+                   (clim3-text::move-output-place row (clim3-text::move-output-place row gap 1) -1)))))))
+
 (defun work-of-an-update (entry)
   (clim3-port:call-counting-work
    (lambda () (clim3-framebuffer:update-entry entry))

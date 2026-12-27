@@ -2108,6 +2108,12 @@
 (define-regression damage.single-rows-of-a-paragraph.another-width-at-the-same-scale
   damage.single-rows-of-a-paragraph (("g" 0 0 nil)) :right 0 ((60 1) (40 1)))
 
+(define-regression limits.a-key-looks-only-at-the-adjacent-character.middle
+  limits.a-key-looks-only-at-the-adjacent-character 100000 1)
+
+(define-regression limits.motion-ignores-style-changes-but-not-newlines.closed
+  limits.motion-ignores-style-changes-but-not-newlines t 2)
+
 (define-regression limits.a-caret-paints-its-line.middle
   limits.a-caret-paints-its-line 20 10 1)
 
