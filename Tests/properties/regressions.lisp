@@ -50,6 +50,13 @@
 (define-regression keys.caps-lock-is-not-for-shortcuts.typed
   keys.caps-lock-is-not-for-shortcuts #x2000)
 
+(define-regression gadgets.a-held-button-is-sunk.leave-and-return
+  gadgets.a-held-button-is-sunk :button
+  ((:move t) (:press 1) (:move nil) (:move t) (:release 1)))
+
+(define-regression gadgets.a-held-button-is-sunk.flat
+  gadgets.a-held-button-is-sunk :butcon ((:move t) (:press 1) (:lose)))
+
 (define-regression focus.is-scrolled-into-view.tab
   focus.is-scrolled-into-view 3 (30 30 30) ((:tab) (:tab) (:back-tab) (:focus 2)))
 

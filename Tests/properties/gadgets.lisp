@@ -549,3 +549,63 @@
                     for index from 0
                     do (holds (eq (clim3-gadgets::focused-p gadget)
                                   (eql index focused)))))))))))
+
+;;; A button is sunk while it is held and the pointer is on it.
+
+(define-generator gen-holding () #'consp
+  (frequency (3 (tuple :move (gen-boolean)))
+             (3 (tuple :press (gen-member 1 1 1 3)))
+             (2 (tuple :release (gen-member 1 1 1 3)))
+             (1 (tuple :lose))))
+
+(defproperty gadgets.a-held-button-is-sunk
+    ((kind (gen-member :button :butcon))
+     (operations (list (gen-holding))))
+    (:suite :clim3.properties.gadgets)
+  (let* ((button (focus-gadget kind (constantly nil)))
+         (inside-p nil)
+         (down '())
+         (armed-p nil)
+         (looks '()))
+    (with-window (entry (clim3:vbox* (clim3:brick 60 40 button) (clim3:brick 60 40))
+                  60 80)
+      (dolist (operation operations)
+        (destructuring-bind (kind &optional argument) operation
+          (ecase kind
+            (:move
+             (setf inside-p argument)
+             (clim3-framebuffer:handle-pointer-position entry 30 (if inside-p 20 60)))
+            (:press
+             (unless (member argument down)
+               (when (and inside-p (null down) (= argument 1))
+                 (setf armed-p t))
+               (push argument down)
+               (clim3-framebuffer:handle-button-press entry argument 0)))
+            (:release
+             (when (member argument down)
+               (setf down (remove argument down))
+               (when (= argument 1)
+                 (setf armed-p nil))
+               (clim3-framebuffer:handle-button-release entry argument 0)))
+            (:lose
+             (setf down '()
+                   armed-p nil)
+             (clim3-framebuffer:handle-focus-out entry))))
+        (clim3-framebuffer:update-entry entry)
+        (let* ((sunk-p (and armed-p inside-p))
+               (pixels (copy-pixels entry))
+               (key (list sunk-p (not (null (clim3:children
+                                             (clim3-gadgets::highlight-wrap button))))))
+               (look (cdr (assoc key looks :test #'equal))))
+          (classify (cond (sunk-p :sunk) (armed-p :armed) (t :at-rest)))
+          (holds (eq sunk-p (clim3-gadgets::pressed-p button)))
+          (flet ((brightness (vpos)
+                   (loop for byte below 3
+                         sum (ldb (byte 8 (* 8 byte)) (aref pixels vpos 30)))))
+            (let ((upper (brightness 1)) (lower (brightness 38)))
+              (holds (cond (sunk-p (< upper lower))
+                           ((eq kind :button) (> upper lower))
+                           (t (= upper lower))))))
+          (if look
+              (holds (equalp look pixels))
+              (push (cons key pixels) looks)))))))

@@ -2956,7 +2956,7 @@
     (:suite :clim3.properties.modal
      :function clim3-application::show-current-documentation)
   (lambda (pane)
-    (clim3-application::show-documentation pane '())))
+    (clim3-application::show-documentation pane '() nil)))
 
 (define-planted-defect modal.detached-panes-stay-in-the-list
     (:suite :clim3.properties.modal :function clim3-application::in-window-of-p)
@@ -3662,6 +3662,16 @@
     (call-original key-code (if (integerp modifiers)
                                 (logior #x1000 modifiers)
                                 modifiers))))
+
+(define-planted-defect gadgets.a-held-button-stays-sunk-outside
+    (:suite :clim3.properties.gadgets
+     :method (clim3-gadgets::pressed-p (clim3-gadgets::release-action)))
+  (lambda (gadget)
+    (and (clim3-gadgets::armed-button gadget) t)))
+
+(define-planted-defect gadgets.edges-are-not-marked
+    (:suite :clim3.properties.gadgets :function clim3-gadgets::mark-edges)
+  (constantly nil))
 
 (define-planted-defect focus.stays-out-of-view
     (:suite :clim3.properties.focus :function clim3:focus)
