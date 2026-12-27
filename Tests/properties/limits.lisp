@@ -265,12 +265,12 @@ top of the view."
     ((count (gen-integer-in 1 60)) (index (gen-natural)) (visits-p (gen-boolean))
      (steps (gen-integer-in 1 4)))
     (:suite :clim3.properties.limits)
-  (let* ((tiles (loop for i below count
-                      collect (if visits-p
-                                  (make-instance 'stacked-zone
-                                                 :color (aref *zone-colors* (mod i 6)))
-                                  (clim3:opaque (aref *zone-colors* (mod i 6))))))
-         (top (* 6 (mod index count))))
+  (let ((tiles (loop for i below count
+                     collect (if visits-p
+                                 (make-instance 'stacked-zone
+                                                :color (aref *zone-colors* (mod i 6)))
+                                 (clim3:opaque (aref *zone-colors* (mod i 6))))))
+        (top (* 6 (mod index count))))
     (call-with-marks-window
      (clim3:wrap (clim3:vbox (loop for tile in tiles collect (clim3:brick 40 6 tile))))
      (lambda (entry)
