@@ -82,6 +82,14 @@
   (list (marked-p zone)
 	(clim3-gadgets:outline-color clim3-gadgets:*theme*)))
 
+(defmethod clim3-ext:looks-the-same-anywhere-p ((zone return-mark))
+  :clipped)
+
+(defmethod clim3-paint:even-part ((zone return-mark))
+  (clim3-gadgets::part-inside-band
+   (if (marked-p zone) 2 0)
+   (clim3-gadgets:outline-color clim3-gadgets:*theme*) zone))
+
 (defmethod clim3-ext:paint ((zone return-mark))
   (when (marked-p zone)
     (clim3-gadgets::paint-band

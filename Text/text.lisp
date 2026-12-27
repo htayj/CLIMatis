@@ -49,6 +49,9 @@
   (list* (chars zone) (clim3:merge-text-styles (style zone))
 	 (call-next-method)))
 
+(defmethod clim3-ext:looks-the-same-anywhere-p ((zone text))
+  :clipped)
+
 (defmethod clim3-ext:paint ((zone text))
   (let ((left (horizontal-extents clim3:*port* (style zone) (chars zone))))
     (clim3:with-position ((- left) 0)

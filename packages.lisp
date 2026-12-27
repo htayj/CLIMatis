@@ -344,6 +344,7 @@
    #:paint
    #:appearance
    #:covers-p
+   #:looks-the-same-anywhere-p
    #:paint-pixel
    #:paint-mask
    #:paint-image

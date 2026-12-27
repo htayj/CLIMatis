@@ -882,6 +882,9 @@
 				 (length lines))))))
       (values 0 (length lines))))
 
+(defmethod clim3-ext:looks-the-same-anywhere-p ((zone clim3:paragraph))
+  :clipped)
+
 (defmethod clim3-ext:paint ((zone clim3:paragraph))
   (let ((lines (current-lines zone)))
     (multiple-value-bind (first end) (lines-to-paint zone lines)

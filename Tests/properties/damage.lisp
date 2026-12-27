@@ -489,22 +489,40 @@ when the rest is not in view."
                                     '(6 4 36 28))
               '(:cut)))))
 
-(defun zones-of-the-library ()
+(defparameter *kinds-of-the-library*
   (append (loop for kind in *update-kinds*
                 append (loop for variant below 6
-                             collect (build-update
-                                      (list* (update-kind-name kind) variant nil
-                                             (if (eq (update-kind-arity kind) :none)
-                                                 '()
-                                                 '((:text 1 nil)))))))
-          ;; What the generator does not have.
-          (let ((button (clim3-gadgets:button (clim3-gadgets:text "Button") (constantly nil))))
-            (list (clim3:brick 20 20 (make-instance 'clim3-gadgets::submenu-mark :gadget button))
-                  (clim3:brick 30 20 (make-instance 'clim3-application::return-mark
-                                                    :gadget button :buttons (list button)))))
-          ;; More is out of view below, so the lower strip has a triangle.
-          (list (clim3:brick 40 70 (clim3-gadgets::overflow-scroll
-                                    (clim3:brick 40 200 (clim3:opaque clim3:+red+)))))))
+                             collect (list (update-kind-name kind) variant)))
+          '((:submenu-mark 0) (:return-mark 0) (:return-mark 1) (:strips 0)))
+  "The kinds of the generator, and what it does not have.")
+
+(defun build-zone-of-the-library (name variant)
+  (case name
+    (:submenu-mark
+     (clim3:brick 20 20 (make-instance 'clim3-gadgets::submenu-mark
+                                       :gadget (clim3-gadgets:button
+                                                (clim3-gadgets:text "Button")
+                                                (constantly nil)))))
+    (:return-mark
+     (let ((buttons (loop repeat 2
+                          collect (clim3-gadgets:button (clim3-gadgets:text "Button")
+                                                        (constantly nil)))))
+       (clim3:brick 30 20 (make-instance 'clim3-application::return-mark
+                                         :gadget (elt buttons variant) :buttons buttons))))
+    ;; More is out of view below, so the lower strip has a triangle.
+    (:strips
+     (clim3:brick 40 70 (clim3-gadgets::overflow-scroll
+                         (clim3:brick 40 200 (clim3:opaque clim3:+red+)))))
+    (t
+     (let ((kind (find name *update-kinds* :key #'update-kind-name)))
+       (build-update (list* name variant nil
+                            (if (eq (update-kind-arity kind) :none)
+                                '()
+                                '((:text 1 nil)))))))))
+
+(defun zones-of-the-library ()
+  (loop for (name variant) in *kinds-of-the-library*
+        collect (build-zone-of-the-library name variant)))
 
 (5am:def-test damage.the-library-looks-the-same-anywhere (:suite :clim3.properties.damage)
   (let ((size (clim3-sprawl:sprawl 40 40 40))

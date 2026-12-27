@@ -33,6 +33,11 @@
   (:method (ink)
     (= (coerce (clim3:opacity ink) 'double-float) 1)))
 
+;;; Return true if INK is known to do the same to every pixel.  An application
+;;; can define a class of inks that does not.
+(defun even-ink-p (ink)
+  (not (null (member (type-of ink) '(clim3:color clim3:pixel)))))
+
 ;;; Return the color of INK as an integer with 8 bits for each
 ;;; component, in the order red, green, blue.
 (defun ink-rgb (ink)

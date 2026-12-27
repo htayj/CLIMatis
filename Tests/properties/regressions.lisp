@@ -3444,3 +3444,43 @@
 (define-regression damage.rows-of-trees-that-split.rows-are-only-changed
   damage.rows-of-trees-that-split
   clim3:htree (0 2) (((:depth nil 0))) 3/2)
+
+(define-regression moves.new-answers-are-noticed.the-answer-before-is-kept
+  moves.new-answers-are-noticed
+  t)
+
+(define-regression moves.even-parts-are-even.a-mark-is-only-a-band
+  moves.even-parts-are-even
+  (:button 0) t 1)
+
+(define-regression moves.even-parts-are-even.a-text-field-has-a-band
+  moves.even-parts-are-even
+  (:text-field 1) nil 1)
+
+(define-regression moves.answers-for-paint.an-application-has-its-own-ink
+  moves.answers-for-paint
+  0 7)
+
+(define-regression moves.answers-for-paint.a-subclass-paints-itself
+  moves.answers-for-paint
+  2 6)
+
+(define-regression moves.answers-for-paint.a-hatch
+  moves.answers-for-paint
+  0 1)
+
+(define-regression moves.classes-of-the-library.a-mask
+  moves.classes-of-the-library
+  (:masked 0))
+
+(define-regression moves.classes-of-the-library.a-figure
+  moves.classes-of-the-library
+  (:figure 0))
+
+(define-regression moves.even-parts-of-bands.a-hatch-fills-everything
+  moves.even-parts-of-bands
+  8 1 0 1)
+
+(define-regression moves.even-parts-of-bands.a-hatch-below-a-band
+  moves.even-parts-of-bands
+  1 0 1 1)

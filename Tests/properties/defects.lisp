@@ -3411,3 +3411,50 @@
      :method (clim3:process-events (clim3-framebuffer:framebuffer-port)))
   (lambda (port &key (timeout 0))
     (call-original port :timeout (if (plusp timeout) 60 0))))
+
+(define-planted-defect moves.tiles-are-even
+    (:suite :clim3.properties.moves :function clim3-color:even-ink-p)
+  (constantly t))
+
+(define-planted-defect moves.inks-of-applications-are-even
+    (:suite :clim3.properties.moves :function clim3-color:even-ink-p)
+  (lambda (ink)
+    (not (typep ink 'clim3:tile))))
+
+(define-planted-defect moves.bands-are-even
+    (:suite :clim3.properties.moves :function clim3-gadgets::part-inside-band)
+  (lambda (thickness color zone)
+    (declare (ignore thickness color))
+    (clim3-paint:entire-part zone)))
+
+(define-planted-defect moves.the-ink-of-a-band-that-fills-is-not-checked
+    (:suite :clim3.properties.moves :function clim3-gadgets::part-inside-band)
+  (lambda (thickness color zone)
+    (declare (ignore color))
+    (call-original thickness clim3:+black+ zone)))
+
+(define-planted-defect moves.the-ink-below-a-band-is-not-checked
+    (:suite :clim3.properties.moves
+     :method (clim3-paint:even-part (clim3-gadgets::text-background)))
+  (lambda (zone)
+    (clim3-gadgets::part-inside-band 1 clim3:+black+ zone)))
+
+(define-planted-defect moves.subclasses-that-paint-are-trusted
+    (:suite :clim3.properties.moves :function clim3-paint::answers-for-paint-p)
+  (lambda (generic-function class &optional (ignored-classes '(t)))
+    (not (null (clim3-paint::classes-with-methods
+                generic-function class ignored-classes)))))
+
+(define-planted-defect moves.answers-are-kept
+    (:suite :clim3.properties.moves :function clim3-paint::forget-place-answers)
+  (constantly nil))
+
+(define-planted-defect moves.paths-do-not-depend-on-clipping
+    (:suite :clim3.properties.moves
+     :method (clim3-ext:looks-the-same-anywhere-p (clim3:figure)))
+  (constantly :clipped))
+
+(define-planted-defect moves.masks-look-the-same-anywhere
+    (:suite :clim3.properties.moves :function clim3-paint:known-independence)
+  (lambda (zone)
+    (or (call-original zone) (and (typep zone 'clim3:masked) t))))

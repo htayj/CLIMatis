@@ -91,6 +91,7 @@
     displays
     update
     damage
+    moves
     cover
     runs
     measuring
