@@ -265,8 +265,8 @@ which has the size WIDTH, HEIGHT."
 (defun reference-filling-view (puddle width height hbar vbar)
   (loop for (h v) in '((nil nil) (t nil) (nil t) (t t))
         when (and (or (not h) hbar) (or (not v) vbar))
-          do (let* ((w (if v (- width (clim3-sprawl:size (clim3:hsprawl vbar))) width))
-                    (hgt (if h (- height (clim3-sprawl:size (clim3:vsprawl hbar))) height))
+          do (let* ((w (if v (max 0 (- width (clim3-sprawl:size (clim3:hsprawl vbar)))) width))
+                    (hgt (if h (max 0 (- height (clim3-sprawl:size (clim3:vsprawl hbar)))) height))
                     (cw (if hbar (max w (puddle-natural-width puddle)) w))
                     (ch (if vbar (max hgt (puddle-height puddle cw)) hgt)))
                (when (and (eq h (> cw w)) (eq v (> ch hgt)))
@@ -282,7 +282,7 @@ which has the size WIDTH, HEIGHT."
 
 (defproperty scrolling.only-the-needed-bars
     ((directions (gen-member :both :horizontal :vertical))
-     (steps (list (tuple (gen-integer-in 20 150) (gen-integer-in 20 150)
+     (steps (list (tuple (gen-integer-in 0 150) (gen-integer-in 0 150)
                          (gen-integer-in 0 150) (gen-integer-in 0 12000))
                   :min-length 1 :max-length 6)))
     (:suite :clim3.properties.scrolling)
@@ -300,6 +300,9 @@ which has the size WIDTH, HEIGHT."
             do (change-puddle puddle area preferred)
                (set-test-entry-size entry width height)
                (clim3-framebuffer::update-entry-once entry nil)
+               ;; A view reduced to nothing need not have been visited.
+               (when (or (< width 20) (< height 20))
+                 (clim3-ext:ensure-layout-valid view))
                (multiple-value-bind (w h cw ch)
                    (reference-filling-view puddle width height hbar vbar)
                  (classify (list (< w width) (< h height)))
@@ -332,6 +335,41 @@ which has the size WIDTH, HEIGHT."
                    (clim3-ext:ensure-layout-valid view)
                    (check)
                    (holds (equal (view-position view) (list (- cw w) (- ch h))))))))))
+
+(defproperty scrolling.the-clients-sprawl-does-not-decide-about-bars
+    ((small (gen-integer-in 0 100)) (large (gen-integer-in 101 250)))
+    (:suite :clim3.properties.scrolling)
+  (dolist (axis '(:horizontal :vertical))
+    (dolist (size (list small large))
+      (let* ((horizontal (eq axis :horizontal))
+             (hint (clim3-sprawl:sprawl 0 (if (= size small) large small) nil))
+             (contents (if horizontal (plain-brick size 40) (plain-brick 40 size)))
+             (scroller (clim3-gadgets:scroller contents :bars :when-needed
+                                             :horizontal horizontal :vertical (not horizontal)))
+             (view (clim3-gadgets:viewport scroller))
+             (bar (first (scrollbars-of scroller))))
+        (with-window (entry scroller 100 100)
+          (if horizontal (setf (clim3:hsprawl scroller) hint) (setf (clim3:vsprawl scroller) hint))
+          (clim3-framebuffer:update-entry entry)
+          (clim3-ext:ensure-layout-valid view)
+          (holds (= (max 0 (- size 100)) (clim3-ext:scroll-limit view axis)))
+          (holds (eq (> size 100) (plusp (if horizontal (clim3:height bar) (clim3:width bar))))))))))
+
+;;; The two tall bricks sit together only at the narrower width.  There is
+;;; no fixed point: removing the bar would make the flow too tall again.
+(defproperty scrolling.a-shorter-flow-beside-a-bar-keeps-it
+    ((height (gen-integer-in 70 119)))
+    (:suite :clim3.properties.scrolling)
+  (let* ((flow (clim3:flow (list (plain-brick 50 10) (plain-brick 50 60) (plain-brick 30 60))
+                           :hspacing 0 :vspacing 0))
+         (scroller (clim3-gadgets:scroller flow :horizontal nil :bars :when-needed))
+         (view (clim3-gadgets:viewport scroller)))
+    (with-window (entry scroller 100 height)
+      (dotimes (i 3)
+        (clim3-ext:ensure-layout-valid view)
+        (holds (plusp (clim3:width (vertical-bar-of scroller))))
+        (holds (zerop (clim3-ext:scroll-limit view :vertical)))
+        (holds (= height (clim3:height flow)))))))
 
 (defproperty scrolling.a-page-fills-and-comes-back-to-its-place
     ((height (gen-integer-in 101 400)) (position (gen-integer-in 1 400))
@@ -368,6 +406,31 @@ along the track: its position in the track and its size."
 (defun make-tall-scroller (height)
   (let ((brick (plain-brick 30 height)))
     (values (clim3-gadgets:scroller brick) brick)))
+
+(defproperty scrolling.a-bar-can-disappear-during-a-drag
+    ((height (gen-integer-in 500 2000)) (small (gen-integer-in 0 200)))
+    (:suite :clim3.properties.scrolling)
+  (let* ((contents (plain-brick 40 height))
+         (scroller (clim3-gadgets:scroller contents :horizontal nil :bars :when-needed))
+         (view (clim3-gadgets:viewport scroller))
+         (bar (vertical-bar-of scroller)))
+    (with-window (entry scroller 100 200)
+      (multiple-value-bind (x y) (bar-place bar)
+        (clim3-framebuffer:handle-pointer-position entry x y)
+        (clim3-framebuffer:handle-button-press entry 1 0)
+        (clim3-framebuffer:handle-pointer-position entry x (+ y 50))
+        (holds (plusp (clim3-ext:scroll-position view :vertical)))
+        (resize-brick contents 40 small)
+        (clim3-framebuffer:update-entry entry)
+        (holds (zerop (clim3:width bar)))
+        (clim3-framebuffer:handle-pointer-position entry x (+ y 70))
+        (clim3-framebuffer:handle-button-release entry 1 0)
+        (holds (zerop (clim3-ext:scroll-position view :vertical)))
+        (resize-brick contents 40 height)
+        (clim3-framebuffer:update-entry entry)
+        (holds (plusp (clim3:width bar)))
+        (clim3-framebuffer:handle-pointer-position entry x (+ y 90))
+        (holds (zerop (clim3-ext:scroll-position view :vertical)))))))
 
 (defproperty scrolling.dragging-back-restores-the-position
     ((height (gen-integer-in 200 20000))

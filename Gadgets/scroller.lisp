@@ -208,17 +208,17 @@
 			    (needed-bar-height zone width))
 		 (vertical-bar zone)))
 
-;;; Start with the whole width.  The height for it already includes any
-;;; horizontal bar.  If that is too much, a vertical bar can make a
-;;; horizontal one necessary, but not the other way around again.
+;;; The client can set the sprawls of the scroller.  Ask the view itself
+;;; what it needs at the full width.  If a vertical bar is needed then,
+;;; keep it and check once more whether a horizontal one is needed too.
 (defun automatic-view-size (zone width height)
-  (let* ((bar (vertical-bar zone))
-	 (view-width
-	   (if (and bar (> (clim3-sprawl:size
-			   (clim3-ext:vsprawl-for-width zone width)) height))
-	       (max 0 (- width (clim3-sprawl:size (clim3:hsprawl bar))))
-	       width)))
-    (values view-width (max 0 (- height (needed-bar-height zone view-width))))))
+  (let ((bar (vertical-bar zone))
+	(h (max 0 (- height (needed-bar-height zone width)))))
+    (if (and bar (> (clim3-sprawl:size
+		     (clim3-ext:vsprawl-for-width (viewport zone) width)) h))
+	(let ((w (max 0 (- width (clim3-sprawl:size (clim3:hsprawl bar))))))
+	  (values w (max 0 (- height (needed-bar-height zone w)))))
+	(values width h))))
 
 (defmethod clim3-ext:impose-child-layouts ((zone automatic-scroller))
   (clim3-ext:map-over-children #'clim3-ext:ensure-hsprawl-valid zone)
