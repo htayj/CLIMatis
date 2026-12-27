@@ -42,5 +42,6 @@
    (:file "output-selection")
    (:file "output-keys")
    (:file "output-edits")
+   (:file "output-pointer")
    (:file "update")
    (:file "changes")))

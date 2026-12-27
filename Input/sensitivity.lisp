@@ -69,6 +69,24 @@
   (loop for (nil . event) in gestures
 	  thereis (and (clim3-ext:accepts-press-p zone event) t)))
 
+;;; Gestures reserved by a container, and a short note for the pointer.
+;;; Predictions, documentation and actual presses must agree, even for
+;;; a translator whose gesture is T.
+(defgeneric reserved-gestures (zone)
+  (:method (zone) (declare (ignore zone)) nil))
+
+(defun reserved-press-p (zone event)
+  (loop for name in (reserved-gestures zone)
+	  thereis (clim3:event-matches-p event name)))
+
+(defun offered-gestures (zone gestures)
+  (let ((names (reserved-gestures zone)))
+    (if (null names)
+	gestures
+	(remove-if (lambda (gesture)
+		     (some (lambda (name) (clim3:event-matches-p (cdr gesture) name)) names))
+		   gestures))))
+
 ;;; Return the pointed zone if the pointer is in ZONES, which are in order
 ;;; from the innermost one to the outermost one, or NIL if there is none.
 ;;; The second value contains the elements of GESTURES that no zone
@@ -86,12 +104,13 @@
 	       (when (and (not (null best))
 			  (eq (clim3-ext:request-rank zone gestures) t))
 		 (return))
-	       (let ((rank (clim3-ext:request-rank zone remaining)))
+	       (let* ((offered (offered-gestures zone remaining))
+		      (rank (clim3-ext:request-rank zone offered)))
 		 (when (and (not (null rank))
 			    (or (null best) (< rank best-rank)))
 		   (setf best zone
 			 best-rank rank
-			 best-gestures remaining)
+			 best-gestures offered)
 		   (when (eq rank t)
 		     (return)))))
 	     (setf remaining

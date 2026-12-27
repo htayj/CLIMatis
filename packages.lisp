@@ -157,6 +157,8 @@
    #:paragraph
    #:transcript
    #:clear-transcript
+   #:selectable-output #:output-selection-string
+   #:copy-output-selection #:clear-output-selection
    #:make-text-output-stream
    #:with-text-style
    #:with-text-color

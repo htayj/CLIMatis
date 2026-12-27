@@ -21,7 +21,7 @@
   (output-changed surface))
 
 (defmethod clim3:focus-lost progn ((surface output-surface))
-  (setf (focused-p surface) nil)
+  (setf (focused-p surface) nil (select-next-p surface) nil)
   (output-changed surface))
 
 (defun output-vertical-target (surface key point)
@@ -70,7 +70,13 @@
 	 (modifiers (remove :shift (rest key)))
 	 (control (equal modifiers '(:control)))
 	 (output (document-of surface)))
-    (cond ((clim3:event-matches-p event :copy) (copy-output-selection surface) t)
+    (cond ((equal key '(:f7))
+	   (setf (select-next-p surface) t)
+	   (output-changed surface) t)
+	  ((and (select-next-p surface) (clim3:event-matches-p event :abort))
+	   (setf (select-next-p surface) nil)
+	   (output-changed surface) t)
+	  ((clim3:event-matches-p event :copy) (copy-output-selection surface) t)
 	  ((and (clim3:event-matches-p event :abort) (output-anchor surface))
 	   (setf (output-anchor surface) nil (output-marking-p surface) nil)
 	   (output-changed surface) t)

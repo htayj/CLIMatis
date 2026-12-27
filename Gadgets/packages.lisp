@@ -2,6 +2,8 @@
 
 (defpackage #:clim3-gadgets
   (:use #:common-lisp)
+  (:import-from #:clim3 #:selectable-output #:output-selection-string
+		#:copy-output-selection #:clear-output-selection)
   (:export
    #:theme
    #:*theme*

@@ -63,6 +63,7 @@
 		   (cond ((and a b) (clear-output-selection surface))
 			 (a (setf (output-anchor surface) (start)))
 			 (b (setf (output-point surface) (start))))
+		   (map-drag-places (lambda (p) (if (gone p) (start) p)) surface)
 		   (when (or a b) (output-changed surface))))))))))
 
 ;;; A left-sticky gap ceases to exist when the first new character is
@@ -81,6 +82,7 @@
 				(= index (clim3-text::output-place-index place)))
 			   (clim3-text::move-output-place output place -1)
 			   place)))
+		(map-drag-places #'snap surface)
 		(setf (output-anchor surface) (snap (output-anchor surface))
 		      (output-point surface) (snap (output-point surface)))
 		(output-changed surface))))))))

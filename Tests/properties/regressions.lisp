@@ -715,6 +715,21 @@
 (define-regression select-text.soft-line-end-keeps-its-side.spaces
   select-text.soft-line-end-keeps-its-side :center 32)
 
+(define-regression select-text.shift-reserves-text-not-the-click.wildcard
+  select-text.shift-reserves-text-not-the-click t nil)
+
+(define-regression select-text.shift-reserves-text-not-the-click.block
+  select-text.shift-reserves-text-not-the-click :extend-selection t)
+
+(define-regression select-text.drag-through-output.reversed
+  select-text.drag-through-output t t :chord)
+
+(define-regression select-text.drag-through-output.trim
+  select-text.drag-through-output nil nil :trim)
+
+(define-regression select-text.presentation-drag-keeps-its-threshold.drag
+  select-text.presentation-drag-keeps-its-threshold 5)
+
 (define-regression select-text.update-keeps-only-live-places.inner
   select-text.update-keeps-only-live-places t t)
 

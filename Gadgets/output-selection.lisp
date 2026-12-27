@@ -1,11 +1,24 @@
 (cl:in-package #:clim3-gadgets)
 
+(defstruct output-drag
+  button unit start end previous-anchor previous-point)
+
+(defun map-drag-places (function surface)
+  (let ((drag (output-tracking surface)))
+    (when (output-drag-p drag)
+      (setf (output-drag-start drag) (funcall function (output-drag-start drag))
+	    (output-drag-end drag) (funcall function (output-drag-end drag))
+	    (output-drag-previous-anchor drag) (funcall function (output-drag-previous-anchor drag))
+	    (output-drag-previous-point drag) (funcall function (output-drag-previous-point drag))))))
+
 ;;; One focus stop for a whole document.  The second child does not take
 ;;; space and does not participate in pointer dispatch.
 (defclass output-surface (clim3:pile clim3:focusable)
   ((%point :initform nil :accessor output-point)
    (%anchor :initform nil :accessor output-anchor)
    (%marking-p :initform nil :accessor output-marking-p)
+   (%select-next-p :initform nil :accessor select-next-p)
+   (%tracking :initform nil :accessor output-tracking)
    (%focused-p :initform nil :accessor focused-p)
    (%goal-x :initform nil :accessor output-goal-x)
    (%edges :initform (make-hash-table :test #'eq) :reader output-edge-cache)))
@@ -26,7 +39,8 @@
 
 (defmethod clim3-ext:slot-roles append ((zone output-surface))
   '((%point :derived) (%anchor :derived) (%marking-p :derived)
-    (%focused-p :derived) (%goal-x :derived) (%edges :derived)))
+    (%focused-p :derived) (%goal-x :derived) (%edges :derived)
+    (%select-next-p :derived) (%tracking :derived)))
 
 (defmethod clim3-ext:slot-roles append ((zone output-strip))
   '((%opacity :derived)))
@@ -50,6 +64,11 @@
     (when wash (clim3-zone::mark-changed wash))))
 
 (defun clear-output-selection (surface)
+  (let ((port (clim3-ext:client surface)))
+    (when (and (shiftf (output-tracking surface) nil) port
+	       (eq surface (clim3:captured-zone port)))
+      (clim3:release-capture port)))
+  (setf (select-next-p surface) nil)
   (clrhash (output-edge-cache surface))
   (setf (output-point surface) nil (output-anchor surface) nil
 	(output-marking-p surface) nil (output-goal-x surface) nil)
@@ -116,6 +135,7 @@
 	      (multiple-value-bind (x y height)
 		  (clim3-text::output-place-position output point (output-edge-cache surface))
 		(add (min x (1- (clim3:width output))) y 1 height 1)))
+	    (when (select-next-p surface) (add left top (- right left) 4 1))
 	    (add left top (- right left) 1 1)
 	    (add left (1- bottom) (- right left) 1 1)
 	    (add left top 1 (- bottom top) 1)

@@ -90,6 +90,7 @@
    (:file "select-text")
    (:file "output-hit")
    (:file "output-selection")
+   (:file "output-pointer")
    (:file "graphs")
    (:file "moves")
    (:file "covers")
