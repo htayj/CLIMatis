@@ -480,6 +480,7 @@ along the track: its position in the track and its size."
       (with-window (entry scroller 100 100)
         (loop for (width height area drag-p) in steps
               for before = (clim3-ext:scroll-position viewport :vertical)
+              for width-before = (clim3:width contents)
               do (set-test-entry-size entry width height)
                  (when puddle
                    (change-puddle puddle area (puddle-natural-width puddle))
@@ -497,8 +498,11 @@ along the track: its position in the track and its size."
                    (let ((limit (max 0 (- contents-height (clim3:height viewport)))))
                      (classify (if (plusp limit) :scrollable :fits))
                      (holds (= (clim3-ext:scroll-limit viewport :vertical) limit))
-                     (holds (= (clim3-ext:scroll-position viewport :vertical)
-                               (min before limit)))
+                     ;; See the properties KEEP-LINE for what another width does.
+                     (if (eql width-before contents-width)
+                         (holds (= (clim3-ext:scroll-position viewport :vertical)
+                                   (min before limit)))
+                         (holds (<= 0 (clim3-ext:scroll-position viewport :vertical) limit)))
                      (cond (drag-p
                             (multiple-value-bind (hpos vpos) (bar-place scrollbar)
                               (clim3-framebuffer:handle-pointer-position entry hpos vpos)
@@ -613,3 +617,65 @@ along the track: its position in the track and its size."
                (clim3-framebuffer:update-entry entry)
                (when shown
                  (holds (shown-in-window-p shown 70)))))))
+
+;;; A view that goes along with the end. The model is a list of the heights of the lines,
+;;; the position of the view and its height.
+
+(defun following-step-p (step)
+  (and (consp step) (member (first step) '(:write :scroll :height :look)) t))
+
+(define-generator gen-following-step () #'following-step-p
+  (frequency
+   (4 (tuple :write (gen-integer-in 0 30)))
+   (3 (tuple :scroll (gen-integer-in -80 80)))
+   (1 (tuple :scroll (gen-member -1000 1000)))
+   (1 (tuple :height (gen-integer-in 1 90)))
+   (4 (tuple :look 0))))
+
+(defproperty scrolling.a-following-view-goes-along-with-the-end
+    ((heights (list (gen-integer-in 0 30) :max-length 8))
+     (limit (gen-member nil 1 4 8))
+     (steps (list (gen-following-step) :max-length 14)))
+    (:suite :clim3.properties.scrolling)
+  "Output moves a view that is at the end to the new end, and what is in any other view
+stays where it is, also when lines above it are deleted."
+  (let* ((transcript (clim3:transcript :limit limit))
+         (stream (clim3:make-text-output-stream transcript))
+         (view (clim3:following-vscroll transcript))
+         (lines '())
+         (position 0)
+         (view-height 50)
+         (follow-p t))
+    (labels ((end ()
+               (max 0 (- (reduce #'+ lines) view-height)))
+             (write-line-of (height)
+               (clim3:with-output-as-zone (stream (clim3:vbrick height) :block t))
+               (setf lines (append lines (list height)))
+               (when (and limit (> (length lines) limit))
+                 (let ((deleted (pop lines)))
+                   (unless follow-p
+                     (decf position (min deleted position))))))
+             (look (entry)
+               (clim3-framebuffer:update-entry entry)
+               (setf position (if follow-p (end) (min position (end))))
+               (classify (cond ((zerop (end)) :everything-fits)
+                               (follow-p :at-the-end)
+                               (t :further-up)))
+               (holds (= position (clim3-ext:scroll-position view :vertical)))
+               (setf follow-p (= position (end)))))
+      (mapc #'write-line-of heights)
+      (with-window (entry view 100 view-height)
+        (look entry)
+        (loop for (kind argument) in steps
+              do (ecase kind
+                   (:write (write-line-of argument))
+                   (:scroll (look entry)
+                    (clim3:scroll-by view 0 argument)
+                    (setf position (max 0 (min (end) (+ position argument)))
+                          follow-p (= position (end))))
+                   (:height (look entry)
+                    (setf view-height argument)
+                    (set-test-entry-size entry 100 view-height)
+                    (look entry))
+                   (:look (look entry))))
+        (look entry)))))

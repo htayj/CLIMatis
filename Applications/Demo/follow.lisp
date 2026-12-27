@@ -38,8 +38,20 @@
    (%gesture :initform nil :accessor gesture))
   (:default-initargs :children (clim3:vtree)))
 
-(defun rows-of (scroller)
+;;; What is moved, which is the rows or a zone that lets the user mark them.
+(defun contents-of (scroller)
   (clim3:children scroller))
+
+(defun rows-of (scroller)
+  (let ((contents (contents-of scroller)))
+    (if (typep contents 'clim3:vtree)
+	contents
+	(first (clim3:children contents)))))
+
+;;; Return the contents for rows with text that can be marked and copied.  The
+;;; text of a row is what CLIM3-EXT:OUTPUT-CONTENT returns.
+(defun selectable-rows ()
+  (clim3:selectable-output (clim3:transcript)))
 
 ;;; The rows are as wide as the view.
 (defmethod clim3-ext:scrollable-p ((scroller follow-scroll) orientation)
@@ -61,12 +73,12 @@
     (- (clim3-ext:scroll-limit scroller :vertical))))
 
 (defmethod bottom-position ((scroller follow-scroll))
-  (min 0 (- (clim3:height scroller) (row-height scroller (rows-of scroller)))))
+  (min 0 (- (clim3:height scroller) (row-height scroller (contents-of scroller)))))
 
 (defun move-rows-to (scroller position)
   (let* ((bottom (bottom-position scroller))
 	 (position (max bottom (min 0 position))))
-    (setf (clim3-ext:vpos (rows-of scroller)) position)
+    (setf (clim3-ext:vpos (contents-of scroller)) position)
     (setf (following-p scroller) (= position bottom))
     (when (following-p scroller)
       (setf (anchor scroller) nil)
@@ -91,13 +103,13 @@
 (defun remove-oldest-row (scroller)
   (let* ((rows (rows-of scroller))
 	 (height (row-height scroller (clim3:find-zone rows 0)))
-	 (position (min 0 (+ (clim3:vpos rows) height))))
+	 (position (min 0 (+ (clim3:vpos (contents-of scroller)) height))))
     (clim3:delete-zone rows 0)
     (incf (removed-count scroller))
     ;; When following, the position is not up to date before the next
     ;; layout, but it must remain what the user sees.
     (if (following-p scroller)
-	(setf (clim3-ext:vpos rows) position)
+	(setf (clim3-ext:vpos (contents-of scroller)) position)
 	(move-rows-to scroller position))))
 
 (defun remove-all-rows (scroller)
@@ -115,7 +127,7 @@
 ;;; Return the row at the top of the view.  There is at least one row.
 (defun top-row (scroller)
   (let* ((rows (rows-of scroller))
-	 (distance (- (clim3:vpos rows)))
+	 (distance (- (clim3:vpos (contents-of scroller))))
 	 (low 0)
 	 (high (clim3:zone-count rows)))
     ;; The row LOW starts at or above the top of the view, and the row
@@ -146,7 +158,7 @@
   (let* ((row (top-row scroller))
 	 (paragraph (find-paragraph row))
 	 (zone (or paragraph row))
-	 (distance (- (+ (clim3:vpos (rows-of scroller))
+	 (distance (- (+ (clim3:vpos (contents-of scroller))
 			 (clim3:offset zone)))))
     (if (null paragraph)
 	(make-anchor row nil distance)
@@ -177,30 +189,32 @@
 ;;; there, also when the width changes several times before the view is
 ;;; moved.
 (defun change-row-width (scroller width)
-  (let ((rows (rows-of scroller)))
+  (let ((contents (contents-of scroller)))
     (cond ((following-p scroller)
 	   (setf (row-width scroller) width))
 	  (t
 	   (when (or (null (anchor scroller))
-		     (not (inside-p (anchor-zone (anchor scroller)) rows)))
+		     (not (inside-p (anchor-zone (anchor scroller)) contents)))
 	     (setf (anchor scroller) (find-anchor scroller)))
 	   (setf (row-width scroller) width)
-	   (clim3-ext:impose-size rows width (row-height scroller rows))
-	   (setf (clim3-ext:vpos rows)
+	   (clim3-ext:impose-size contents width (row-height scroller contents))
+	   ;; The rows need their new width as well.
+	   (clim3-ext:impose-child-layouts contents)
+	   (setf (clim3-ext:vpos contents)
 		 (anchored-position scroller (anchor scroller)))))))
 
 (defmethod clim3-ext:impose-child-layouts ((scroller follow-scroll))
-  (let ((rows (rows-of scroller))
+  (let ((contents (contents-of scroller))
 	(width (clim3:width scroller)))
-    (clim3-ext:ensure-hsprawl-valid rows)
+    (clim3-ext:ensure-hsprawl-valid contents)
     (unless (eql width (row-width scroller))
       (change-row-width scroller width))
-    (setf (clim3-ext:hpos rows) 0)
-    (clim3-ext:impose-size rows width (row-height scroller rows))
+    (setf (clim3-ext:hpos contents) 0)
+    (clim3-ext:impose-size contents width (row-height scroller contents))
     (move-rows-to scroller
 		  (if (following-p scroller)
 		      (bottom-position scroller)
-		      (clim3:vpos rows)))))
+		      (clim3:vpos contents)))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -237,7 +251,7 @@
 	      (if (inside-p (anchor-zone (anchor new)) (rows-of old))
 		  (anchor new)
 		  nil))
-	(setf (clim3-ext:vpos (rows-of old))
+	(setf (clim3-ext:vpos (contents-of old))
 	      (if (null (anchor old))
 		  0
 		  (anchored-position old (anchor old))))))))
@@ -289,7 +303,7 @@
 	(index (- (gesture-row-number gesture) (removed-count scroller))))
     (or (minusp index)
 	(let ((row (clim3:find-zone rows index)))
-	  (<= (+ (clim3:vpos rows)
+	  (<= (+ (clim3:vpos (contents-of scroller))
 		 (clim3:offset row)
 		 (min (gesture-height gesture) (row-height scroller row)))
 	      (clim3:height scroller))))))
@@ -298,13 +312,13 @@
 ;;; negative.
 (defun scroll-down (scroller distance)
   (if (or (following-p scroller) (not (plusp distance)))
-      (decf (clim3:vpos (rows-of scroller)) distance)
+      (decf (clim3:vpos (contents-of scroller)) distance)
       (let* ((time (funcall *clock*))
 	     (gesture (if (gesture-continues-p (gesture scroller) time)
 			  (gesture scroller)
 			  (start-gesture scroller))))
 	(setf (gesture-time gesture) time)
-	(decf (clim3:vpos (rows-of scroller)) distance)
+	(decf (clim3:vpos (contents-of scroller)) distance)
 	(cond ((following-p scroller)
 	       nil)
 	      ((gesture-complete-p scroller gesture)
@@ -328,11 +342,11 @@
   (clim3:scroll-by-units (follower (current-demo)) :vertical :page count))
 
 (clim3:define-command view-oldest ()
-  (setf (clim3:vpos (rows-of (follower (current-demo)))) 0))
+  (setf (clim3:vpos (contents-of (follower (current-demo)))) 0))
 
 (clim3:define-command jump-to-bottom ()
   (let ((scroller (follower (current-demo))))
-    (setf (clim3:vpos (rows-of scroller)) (bottom-position scroller))))
+    (setf (clim3:vpos (contents-of scroller)) (bottom-position scroller))))
 
 (clim3:define-command view-sideways ((distance integer))
   (clim3:scroll-by (follower (current-demo)) distance 0))

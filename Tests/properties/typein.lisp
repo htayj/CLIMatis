@@ -1073,9 +1073,9 @@ panes show."
                                            (clim3:brick block-width 10))))
                (settle)
                (let* ((typeout (first (clim3-application::shown-typeouts clim3:*port*)))
-                      (transcript (clim3-application::transcript typeout)))
+                      (output (clim3-application::output-surface-of typeout)))
                  (holds (equal (list 0 width) (window-extent typeout)))
-                 (check-edge-column transcript width block-width (frame-margin transcript)))))
+                 (check-edge-column output width block-width (frame-margin output)))))
        (lambda ()
          (clim3:accept (if typable-p 'integer 'pointed-person) :prompt "Question"))))))
 
@@ -1109,6 +1109,59 @@ panes show."
                                   (min (first (window-extent pane))
                                        (- (+ (first column-extent) (second column-extent))
                                           (second list-extent))))))))))
+       (lambda () (clim3:accept 'typed-name :prompt "Question"))))))
+
+;;; Nothing has to look at a field at the edge as long as nothing happens to it, but the
+;;; anchor of a list can move.
+(5am:def-test typein.columns-are-only-asked-for-an-anchor (:suite :clim3.properties.typein)
+  (with-edges ()
+    (run-script
+     (list (lambda ()
+             (settle)
+             (let ((session (clim3-application::session
+                             (first (zones-in 'clim3-application::typein-pane (edge-window))))))
+               (clim3-application::show-possibilities session)
+               (settle)
+               (flet ((noted-p (zone)
+                        (and (clim3-ext:changes-noted-p
+                              (first (zones-in 'clim3-application::edge-column zone)))
+                             t)))
+                 (5am:is (eq t (noted-p (first (shown-typeins)))))
+                 (5am:is (eq nil (noted-p (shown-typeout))))))))
+     (lambda () (clim3:accept 'typed-name :prompt "Question")))))
+
+;;; The list of names also follows a field that moves while the list is there, although
+;;; nothing in the window gets another size than before.
+(defproperty typein.the-list-follows-the-field
+    ((way (gen-member :divider :scrolling))
+     (steps (list (gen-integer-in 0 8) :min-length 2 :max-length 4)))
+    (:suite :clim3.properties.typein)
+  (with-edges (:width 5120 :height 400)
+    (let* ((window (edge-window))
+           (pane (clim3:interactor-pane))
+           (contents (ecase way
+                       (:divider (clim3-gadgets:hsplit (list (edge-content 2) pane)))
+                       (:scrolling (clim3:hscroll
+                                    (clim3:hbox* (clim3:hbrick 3000) (clim3:hbrick 900 pane)
+                                                 (clim3:hbrick 3000))))))
+           (starts '()))
+      (setf (clim3:child window) (clim3:vbox* (edge-content 2) contents))
+      (settle)
+      (run-script
+       (list (lambda ()
+               (settle)
+               (clim3-application::show-possibilities (clim3-application::session pane))
+               (settle)
+               (dolist (step (append '(0 8) steps))
+                 (ecase way
+                   (:divider (setf (clim3-gadgets:value contents) (list (+ 2 step) (- 14 step))))
+                   (:scrolling (clim3:scroll-to contents (* 100 step) nil)))
+                 (settle)
+                 (let ((column (first (zones-in 'clim3-application::edge-column (shown-typeout))))
+                       (start (first (window-extent pane))))
+                   (pushnew start starts)
+                   (holds (= start (first (window-extent (clim3:child column)))))))
+               (holds (<= 2 (length starts)))))
        (lambda () (clim3:accept 'typed-name :prompt "Question"))))))
 
 ;;; The prompt of a part of a command is in the line that is typed, and the one of the
@@ -1449,6 +1502,68 @@ panes show."
                                0)))
         (when (plusp before)
           (holds (eq typeout (shown-typeout))))))))
+
+;;; A drag marks text of the output, which stays then, also when the text is copied. The
+;;; next click hides it, and what has the focus keeps it.
+(defproperty typein.a-drag-marks-the-output
+    ((from (gen-integer-in 0 8)) (to (gen-integer-in 0 8)) (asking-p (gen-boolean))
+     (focused-p (gen-boolean)) (ending (gen-member :click :object :key)))
+    (:suite :clim3.properties.typein)
+  (with-edges (:height 400)
+    (let* ((clim3-port::*selections* nil) (entry (edge-entry)) (text (format nil "abcd~%efgh"))
+           (marked (subseq text (min from to) (max from to))))
+      (when focused-p (clim3:focus (content-field)))
+      (clim3:with-typeout (stream)
+        (write-line text stream)
+        (write-lines stream 1))
+      (settle)
+      (let* ((typeout (shown-typeout))
+             (surface (first (zones-in 'clim3-gadgets::output-surface typeout)))
+             (output (clim3-application::transcript typeout)))
+        (labels ((point-at (index)
+                   (multiple-value-bind (row index) (floor index 5)
+                     (multiple-value-bind (x y height)
+                         (clim3-text::output-place-position
+                          output (clim3-text::output-place (clim3:find-zone output row) index))
+                       (destructuring-bind (hpos vpos width all) (area-of surface)
+                         (declare (ignore width all))
+                         (clim3-framebuffer:handle-pointer-position
+                          entry (round (+ hpos x)) (floor (+ vpos y (/ height 2))))))))
+                 (perform ()
+                   (settle)
+                   (let ((focused (clim3:focused-zone (edge-window))))
+                     (point-at from)
+                     (clim3-framebuffer:handle-button-press entry 1 0)
+                     (settle)
+                     (point-at to)
+                     (settle)
+                     (clim3-framebuffer:handle-button-release entry 1 0)
+                     (settle)
+                     (classify (list asking-p (= from to)))
+                     (holds (eq (/= from to) (eq typeout (shown-typeout))))
+                     (holds (eq focused (clim3:focused-zone (edge-window))))
+                     (unless (= from to)
+                       (holds (equal marked (clim3:output-selection-string surface)))
+                       (type-keystroke entry '(#\c :control))
+                       (settle)
+                       (holds (equal marked (clim3:clipboard clim3:*port*)))
+                       (holds (eq typeout (shown-typeout)))
+                       (ecase ending
+                         (:click (apply #'click-at (blank-place typeout)))
+                         (:object
+                          (apply #'click-at
+                                 (visible-place
+                                  entry (first (zones-in 'clim3:presentation typeout)))))
+                         (:key (type-keystroke entry '(#\Esc))))
+                       (settle)
+                       (holds (null (shown-typeout)))
+                       (holds (eq focused (clim3:focused-zone (edge-window))))))))
+          (run-script (list #'perform)
+                      (if asking-p
+                          (lambda () (clim3:accept 'pointed-person))
+                          (lambda () (clim3:event-loop clim3:*port*))))
+          (settle)
+          (holds (null (shown-typeout))))))))
 
 ;;; A click on something in the output is as good as one in the window, and a button
 ;;; that is still down can drag it.

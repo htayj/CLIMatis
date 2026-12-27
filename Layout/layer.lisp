@@ -190,6 +190,14 @@
 	  do (clim3-port:with-root (zone)
 	       (clim3-ext:impose-child-layouts zone)))))
 
+;;; How far to the right of the left edge of its anchor FLOATING begins, in
+;;; units of the anchor.
+(defgeneric anchor-indent (floating))
+
+(defmethod anchor-indent (floating)
+  (declare (ignore floating))
+  0)
+
 ;;; The area of the anchor in units of the window.  When the anchor is not
 ;;; in the window any more, it is the most recent one.
 (defun current-anchor-area (floating window)
@@ -203,11 +211,12 @@
 	   (multiple-value-bind (root hpos vpos scale)
 	       (clim3-ext:root-zone anchor)
 	     (declare (ignore root))
-	     (setf (anchor-area floating)
-		   (list (floor hpos)
-			 (floor vpos)
-			 (ceiling (* scale (clim3:width anchor)))
-			 (ceiling (* scale (clim3:height anchor))))))))
+	     (let ((indent (anchor-indent floating)))
+	       (setf (anchor-area floating)
+		     (list (floor (+ hpos (* scale indent)))
+			   (floor vpos)
+			   (ceiling (* scale (- (clim3:width anchor) indent)))
+			   (ceiling (* scale (clim3:height anchor)))))))))
     (anchor-area floating)))
 
 ;;; Return the height of the floating zones at the bottom of LAYER when it has

@@ -58,12 +58,20 @@
 (defmethod clim3-ext:slot-roles append ((zone output-strip))
   '((%opacity :derived)))
 
+(defun make-output-surface (output class)
+  (make-instance class :children (list output (make-instance 'output-wash))))
+
 (defun selectable-output (output)
   (check-type output (or clim3:transcript clim3-text::row))
-  (make-instance 'output-surface :children (list output (make-instance 'output-wash))))
+  (make-output-surface output 'output-surface))
 
 (defun document-of (surface)
   (first (clim3:children surface)))
+
+;;; What stays at the top of a view is never in the wash.
+(defmethod clim3-layout::part-at ((surface output-surface) vpos)
+  (declare (ignore vpos))
+  (document-of surface))
 
 (defmethod clim3-ext:baseline ((surface output-surface))
   (clim3-ext:baseline (document-of surface)))
@@ -71,6 +79,12 @@
 (defmethod clim3-ext:press-gives-focus-p ((surface output-surface) event)
   (declare (ignore event))
   nil)
+
+(defun output-marked-p (surface)
+  (let ((anchor (output-anchor surface)) (point (output-point surface)))
+    (and anchor point
+	 (or (clim3-text::output-place< anchor point)
+	     (clim3-text::output-place< point anchor)))))
 
 (defun output-changed (surface)
   (let ((wash (second (clim3:children surface))))

@@ -38,6 +38,8 @@
    ;; Rows of which the last one remains visible.
    #:follow-scroll
    #:rows-of
+   #:contents-of
+   #:selectable-rows
    #:following-p
    #:unseen-count
    #:scroll-down

@@ -58,11 +58,16 @@
 ;;; where there is nothing in it.  Then it goes away if there has been any
 ;;; input for it, if the object was asked for in the same window, or if there
 ;;; was no output before the object was asked for.
+;;;
+;;; The text of the output can be marked with the pointer.  A drag that marks
+;;; something is no reason for the output to go away, and neither is the key
+;;; that copies what is marked.
 
 (defclass typeout (listed-pane clim3-gadgets:transient-zone)
   (;; NIL if it shows something else.
    (%transcript :initform nil :accessor transcript)
    ;; True if it goes away as soon as the user has let go of what is in it.
+   ;; If it is :MARKING, then it stays if something is marked by then.
    (%spent-p :initform nil :accessor spent-p)
    ;; True if it goes away as soon as no object is asked for.
    (%due-p :initform nil :accessor due-p)
@@ -94,6 +99,16 @@
 
 (defparameter *typeout-margin* 8)
 
+;;; This never has the focus, because the next key is not for the output, and
+;;; what has the focus must still have it when the output has gone away.
+(defclass typeout-output (clim3-gadgets::output-surface) ())
+
+(defmethod clim3:accepts-focus-p ((surface typeout-output))
+  nil)
+
+(defun output-surface-of (typeout)
+  (clim3-ext:parent (transcript typeout)))
+
 ;;; BELOW is a zone to show below the text, or NIL.  With an ANCHOR, which is a
 ;;; zone in WINDOW, the typeout does not cover that.
 (defun show-typeout (window &key below anchor asker)
@@ -103,13 +118,15 @@
 		      :color (clim3-gadgets:gadget-text-color
 			      clim3-gadgets:*theme*)
 		      :wrap t))
+	 (output (clim3-gadgets::make-output-surface transcript
+						     'typeout-output))
 	 (typeout (clim3-gadgets:show-edge-zone
 		   window
 		   (clim3:border *typeout-margin*
 				 (edge-column
 				  (if (null below)
-				      transcript
-				      (clim3:vbox* transcript below))
+				      output
+				      (clim3:vbox* output below))
 				  :anchored-p (not (null anchor))))
 		   (if (null anchor) :top :clear)
 		   'typeout
@@ -132,12 +149,25 @@
 ;;; when it is dragged.
 (defun hide-spent-typeout (typeout port)
   (let ((captured (clim3:captured-zone port)))
-    (unless (and (not (null captured)) (zone-inside-p captured typeout))
-      (hide-typeout typeout))))
+    (cond ((or (null (spent-p typeout))
+	       (and (not (null captured)) (zone-inside-p captured typeout)))
+	   nil)
+	  ((and (eq (spent-p typeout) :marking) (output-text-marked-p typeout))
+	   (setf (spent-p typeout) nil))
+	  (t
+	   (hide-typeout typeout)))))
 
-(defun hide-typeout-later (typeout)
+(defun output-text-marked-p (typeout)
+  (and (shown-p typeout)
+       (clim3-gadgets::output-marked-p (output-surface-of typeout))))
+
+(defun marking-p (typeout)
+  (clim3-gadgets::output-drag-p
+   (clim3-gadgets::output-tracking (output-surface-of typeout))))
+
+(defun hide-typeout-later (typeout &optional (reason t))
   (let ((port (clim3-ext:client typeout)))
-    (setf (spent-p typeout) t)
+    (setf (spent-p typeout) reason)
     (clim3-ext:post-event
      port (list :call nil (lambda () (hide-spent-typeout typeout port))))))
 
@@ -199,12 +229,16 @@
 	 (hide-typeout typeout)
 	 (or abort-p (equal keystroke '(#\Space))))))
 
+;;; Return true if EVENT is the key that copies what is marked in the output.
+(defun copies-output-p (typeout event)
+  (and (clim3:event-matches-p event :copy) (output-text-marked-p typeout)))
+
 ;;; A key that is held down has often been pressed before the output was
 ;;; there.
 (defmethod clim3-ext:preview-event
     ((typeout typeout) (event clim3:key-press-event))
   (let ((keystroke (clim3:event-keystroke event)))
-    (cond ((null keystroke)
+    (cond ((or (null keystroke) (copies-output-p typeout event))
 	   nil)
 	  ((and (clim3:event-repeat-p event) (not (input-expected-p typeout)))
 	   (scroll-output typeout keystroke)
@@ -246,8 +280,8 @@
 
 (defmethod clim3-ext:preview-event
     ((typeout typeout) (event clim3:button-release-event))
-  (when (spent-p typeout)
-    (hide-typeout-later typeout))
+  (cond ((marking-p typeout) (hide-typeout-later typeout :marking))
+	((spent-p typeout) (hide-typeout-later typeout)))
   nil)
 
 (defmethod clim3-ext:accepts-press-p ((typeout typeout) event)

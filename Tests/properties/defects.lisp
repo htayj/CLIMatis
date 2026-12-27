@@ -474,6 +474,12 @@
     (mapc #'clim3-ext:ensure-vsprawl-valid children)
     (mapcar #'clim3:vsprawl children)))
 
+(define-planted-defect wrapping.the-height-of-a-column-is-for-all-of-the-width
+    (:suite :clim3.properties.wrapping
+     :method (clim3-ext:compute-vsprawl-for-width (clim3-application::edge-column t)))
+  (lambda (zone width)
+    (clim3-ext:vsprawl-for-width (clim3:child zone) width)))
+
 (define-planted-defect wrapping.missing-method-is-ignored
     (:suite :clim3.properties.wrapping
      :method (clim3-ext:compute-vsprawl-for-width (t t)))
@@ -783,12 +789,12 @@
 
 (define-planted-defect select-text.walk-the-background
     (:suite :clim3.properties.select-text
-     :method (clim3-text::output-content (clim3-presentation::presented-block)))
+     :method (clim3-ext:output-content (clim3-presentation::presented-block)))
   (lambda (zone) (clim3-presentation::background zone)))
 
 (define-planted-defect select-text.print-the-gem
     (:suite :clim3.properties.select-text
-     :method (clim3-text::output-content (clim3-text::row)))
+     :method (clim3-ext:output-content (clim3-text::row)))
   (lambda (zone)
     (if (typep zone 'clim3-ext:presented-line)
         (clim3:paragraph (princ-to-string (clim3:gem zone)))
@@ -3493,6 +3499,11 @@
     (declare (ignore view))
     nil))
 
+;;; So the text creeps from one width to the next.
+(define-planted-defect editors.the-topmost-row-is-noted-for-each-width
+    (:suite :clim3.properties.editors :function clim3-gadgets::top-still-there-p)
+  (constantly nil))
+
 (define-planted-defect editors.vertical-motion-skips-rows
     (:suite :clim3.properties.editors :function clim3-gadgets::row-at-distance)
   (lambda (control line row count)
@@ -3589,6 +3600,60 @@
     (:suite :clim3.properties.dialogs
      :method (clim3-application::labeled-zone (clim3-application::dialog-request)))
   (constantly nil))
+
+(define-planted-defect keep-line.the-place-is-looked-up-each-time
+    (:suite :clim3.properties.keep-line :function clim3-layout::place-to-keep)
+  (lambda (child old-place)
+    (declare (ignore old-place))
+    (call-original child nil)))
+
+(define-planted-defect keep-line.the-place-survives-scrolling
+    (:suite :clim3.properties.keep-line :function clim3-layout::place-to-keep)
+  (let ((last (list nil)))
+    (lambda (child old-place)
+      (if (and (eq (first last) child) (rest last))
+          (rest last)
+          (let ((place (call-original child old-place)))
+            (setf last (cons child place))
+            place)))))
+
+(define-planted-defect keep-line.the-hidden-part-is-forgotten
+    (:suite :clim3.properties.keep-line :function clim3-layout::find-place)
+  (lambda (zone vpos)
+    (let ((place (call-original zone vpos)))
+      (setf (clim3-layout::place-distance place) 0)
+      place)))
+
+(define-planted-defect keep-line.the-place-is-not-found
+    (:suite :clim3.properties.keep-line :function clim3-layout::place-to-keep)
+  (constantly nil))
+
+(define-planted-defect keep-line.deleted-lines-forget-the-place
+    (:suite :clim3.properties.keep-line
+     :method (clim3-layout::call-keeping-place (clim3:vscroll t)))
+  (lambda (zone thunk)
+    (declare (ignore zone))
+    (funcall thunk)))
+
+(define-planted-defect keep-line.a-text-editor-notes-the-row-each-time
+    (:suite :clim3.properties.keep-line :function clim3-gadgets::top-still-there-p)
+  (constantly nil))
+
+(define-planted-defect keep-line.old-positions-are-believed
+    (:suite :clim3.properties.keep-line :function clim3-layout::find-place)
+  (lambda (zone vpos)
+    (loop
+      (let ((part (clim3-layout::part-at zone vpos)))
+        (unless (clim3:zone-p part)
+          (return (multiple-value-bind (top height) (clim3-layout::part-extent zone part)
+                    (clim3-layout::make-place zone part (- vpos top) height))))
+        (setf vpos (- (/ vpos (clim3-ext:child-scale zone)) (clim3:vpos part))
+              zone part)))))
+
+(define-planted-defect typein.columns-with-an-anchor-are-not-asked
+    (:suite :clim3.properties.typein
+     :method (clim3-ext:changes-noted-p (clim3-application::edge-column)))
+  (constantly t))
 
 (define-planted-defect typein.the-default-is-shown-while-asking
     (:suite :clim3.properties.typein :function clim3-application::text-without-prompt)
@@ -5356,3 +5421,178 @@
   (lambda (status1 status2)
     (declare (ignore status1 status2))
     nil))
+
+(define-planted-defect pickers.the-picker-does-not-follow
+    (:suite :clim3.properties.pickers :function clim3-application::same-places-p)
+  (constantly t))
+
+(define-planted-defect pickers.a-picker-takes-the-focus
+    (:suite :clim3.properties.pickers :function clim3-application::inside-picker-p)
+  (constantly nil))
+
+(define-planted-defect pickers.a-picker-stays-for-ever
+    (:suite :clim3.properties.pickers :function clim3-application::hide-picker)
+  (lambda (field)
+    (setf (clim3-application::picker field) nil)))
+
+(define-planted-defect pickers.a-dismissed-picker-comes-back
+    (:suite :clim3.properties.pickers :function clim3-application::dismiss-picker)
+  (lambda (field)
+    (clim3-application::hide-picker field)))
+
+(define-planted-defect pickers.no-button-for-a-picker
+    (:suite :clim3.properties.pickers :function clim3-application::has-picker-p)
+  (constantly nil))
+
+(define-planted-defect pickers.a-picker-begins-at-the-edge
+    (:suite :clim3.properties.pickers
+     :method (clim3-layout::anchor-indent (clim3-application::picker-zone)))
+  (constantly 0))
+
+(define-planted-defect scrolling.output-does-not-move-the-view
+    (:suite :clim3.properties.scrolling :function clim3-layout::at-end-p)
+  (constantly nil))
+
+(define-planted-defect scrolling.output-moves-every-view
+    (:suite :clim3.properties.scrolling :function clim3-layout::at-end-p)
+  (constantly t))
+
+(define-planted-defect typed-input.the-transcript-shows-what-is-secret
+    (:suite :clim3.properties.typed-input :function clim3-application::secret-ranges)
+  (constantly '()))
+
+(define-planted-defect typed-input.the-parts-of-an-answer-are-plain-text
+    (:suite :clim3.properties.typed-input :function clim3-application::write-parts)
+  (lambda (stream string parts secrets)
+    (declare (ignore parts))
+    (call-original stream string '() secrets)))
+
+(define-planted-defect typed-input.a-line-is-written-before-the-type-check
+    (:suite :clim3.properties.typed-input :function clim3-ext:call-with-input-context)
+  (lambda (thunk type &rest options &key prompt default &allow-other-keys)
+    (multiple-value-bind (object label gesture) (apply #'call-original thunk type options)
+      (unless (or (clim3:ptypep object type)
+                  (and (consp default) (eql object (first default))))
+        (clim3-ext:note-answer clim3:*application* type prompt object label gesture nil))
+      (values object label gesture))))
+
+(define-planted-defect typed-input.the-limit-drops-the-newest-line
+    (:suite :clim3.properties.typed-input :function clim3-text::delete-first-lines)
+  (lambda (transcript)
+    (let ((limit (clim3-text::limit transcript)))
+      (unless (null limit)
+        (loop while (> (clim3:zone-count transcript) limit)
+              do (clim3:delete-zone transcript (1- (clim3:zone-count transcript))))))))
+
+(define-planted-defect forms.a-block-comment-ends-at-the-first-sign
+    (:suite :clim3.properties.forms :function clim3-presentation::skip-block-comment)
+  (lambda (buffer start)
+    (loop for last = nil then character
+          for character = (clim3-presentation::next-character buffer start)
+          until (and (eql last #\|) (char= character #\#)))))
+
+(define-planted-defect forms.symbols-are-made-at-every-key
+    (:suite :clim3.properties.forms :function clim3-presentation::skip-atom)
+  (lambda (buffer start)
+    (call-original buffer start)
+    (intern (coerce (subseq (clim3-presentation::elements buffer) start
+                            (clim3:buffer-position buffer))
+                    'string))))
+
+(define-planted-defect forms.an-object-is-evaluated
+    (:suite :clim3.properties.forms :function clim3-presentation::form-for-object)
+  #'identity)
+
+(define-planted-defect forms.a-text-is-finished-at-every-key
+    (:suite :clim3.properties.forms :function clim3-presentation::read-contents)
+  (lambda (&rest arguments)
+    (let ((reading (apply #'call-original arguments)))
+      (when (null (clim3-presentation::failure reading))
+        (clim3-presentation::finish-reading reading)
+        (when (consp (clim3-presentation::object reading))
+          (value-of-form (second (clim3-presentation::object reading)))))
+      reading)))
+
+(define-planted-defect forms.the-arguments-of-a-command-are-not-finished
+    (:suite :clim3.properties.forms :function clim3-command::finish-argument)
+  (lambda (parameter argument)
+    (declare (ignore parameter))
+    argument))
+
+(define-planted-defect forms.reading-runs-forms
+    (:suite :clim3.properties.forms :function clim3-presentation::read-elements)
+  (lambda (form-text)
+    (nth-value 0 (read-from-string (clim3:form-text-string form-text)))))
+
+(define-planted-defect forms.an-object-is-several-expressions
+    (:suite :clim3.properties.forms :function clim3-edit::expressions-from)
+  (lambda (string start objects inside-p)
+    (declare (ignore objects))
+    (call-original string start '() inside-p)))
+
+(define-planted-defect forms.transposing-forgets-objects
+    (:suite :clim3.properties.forms :function clim3-edit::join-texts)
+  (lambda (text1 text2)
+    (concatenate 'string (clim3-edit:text-string text1) (clim3-edit:text-string text2))))
+
+(define-planted-defect dialogs.a-form-is-returned-as-a-text
+    (:suite :clim3.properties.dialogs :function clim3-application::finished-values)
+  (lambda (dialog)
+    (values (clim3-application::values-of-fields dialog) t)))
+
+(define-planted-defect typed-input.the-status-line-begins-elsewhere
+    (:suite :clim3.properties.typed-input :function clim3-application::status-margin)
+  (lambda () (clim3:hbrick 0)))
+
+(define-planted-defect edit.the-case-of-an-object-changes
+    (:suite :clim3.properties.edit :function clim3-edit::object-bounds)
+  (constantly '()))
+
+(define-planted-defect edit.capitalizing-leaves-the-rest
+    (:suite :clim3.properties.edit :function clim3-edit::capitalizer)
+  (lambda ()
+    (let ((inside-p nil))
+      (lambda (char)
+        (if (or inside-p (not (alphanumericp char)))
+            char
+            (progn (setf inside-p t) (char-upcase char)))))))
+
+(define-planted-defect forms.an-unknown-name-is-evaluated
+    (:suite :clim3.properties.forms :function clim3-command::check-variable)
+  (constantly nil))
+
+(define-planted-defect typein.a-drag-hides-the-output
+    (:suite :clim3.properties.typein :function clim3-application::output-text-marked-p)
+  (constantly nil))
+
+(define-planted-defect typein.copying-hides-the-output
+    (:suite :clim3.properties.typein :function clim3-application::copies-output-p)
+  (constantly nil))
+
+(define-planted-defect typein.the-output-takes-the-focus
+    (:suite :clim3.properties.typein
+     :method (clim3:accepts-focus-p (clim3-application::typeout-output)))
+  (constantly t))
+
+(define-planted-defect select-text.only-one-zone-around-the-text-counts
+    (:suite :clim3.properties.select-text :function clim3-text::content-position)
+  (lambda (item content)
+    (if (eq item content)
+        (values 0 0)
+        (values (clim3:hpos content) (clim3:vpos content)))))
+
+(define-planted-defect select-text.what-is-next-to-the-text-is-marked
+    (:suite :clim3.properties.select-text :function clim3-text::deep-content-p)
+  (constantly nil))
+
+(define-planted-defect typein.what-paints-the-mark-gets-the-press
+    (:suite :clim3.properties.typein :function clim3-gadgets::below-pointer-p)
+  (constantly t))
+
+(define-planted-defect typed-input.a-transcript-takes-all-room
+    (:suite :clim3.properties.typed-input :function clim3-application::show-transcript)
+  (lambda (pane)
+    (call-original pane)
+    (unless (null (clim3-application::transcript-lines pane))
+      (setf (clim3:vsprawl (clim3-application::transcript-frame pane))
+            (clim3-sprawl:sprawl 18 (* 18 (clim3-application::transcript-lines pane)) nil)))))

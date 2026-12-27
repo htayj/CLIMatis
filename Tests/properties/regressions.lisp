@@ -1344,6 +1344,14 @@
 (define-regression sprawl.nothing-is-smaller-than-it-can-be.text-beside-a-button
   sprawl.nothing-is-smaller-than-it-can-be ((:sprawl 80 0 nil) (:sprawl 32 0 0)))
 
+;;; A view that has never been shown has nothing at its top that could stay there.
+(define-regression wrapping.layout-does-not-depend-on-history.first-layout
+  wrapping.layout-does-not-depend-on-history
+  (:vbox ((:border 0 (:puddle 2 0)) (:vbox ((:vbox ((:puddle 119 0))))))) ((:scroll 1)) 2)
+
+(define-regression wrapping.nothing-is-cut.in-a-column wrapping.nothing-is-cut
+  (:edge-column 0 (:puddle 8000 50)) 150)
+
 (define-regression wrapping.nothing-is-cut.beside-a-button wrapping.nothing-is-cut
   (:hbox ((:puddle 8000 50) (:rigid 50 32))) 150)
 
@@ -2635,6 +2643,12 @@
 
 (define-regression editors.the-topmost-row-stays-when-the-width-changes.narrower
   editors.the-topmost-row-stays-when-the-width-changes 20 (90 300))
+
+(define-regression editors.the-topmost-row-stays-when-the-width-changes.two-widths
+  editors.the-topmost-row-stays-when-the-width-changes 3 (94 60))
+
+(define-regression editors.the-topmost-row-stays-when-the-width-changes.wide-and-narrow
+  editors.the-topmost-row-stays-when-the-width-changes 3 (154 60))
 
 (define-regression pdf.subsets-of-fonts-look-like-the-fonts.composed
   pdf.subsets-of-fonts-look-like-the-fonts
@@ -4871,6 +4885,41 @@
   typein.nothing-is-left-behind
   ((:keyboard t) (:ask 0) (:keyboard nil) (:modal) (:close) (:focus nil)))
 
+(define-regression keep-line.the-view-comes-back.a-paragraph
+  keep-line.the-view-comes-back ((:paragraph 120) (:paragraph 120)) 107 (90 600 150))
+
+(define-regression keep-line.a-limited-transcript-keeps-its-line.after-another-width
+  keep-line.a-limited-transcript-keeps-its-line (7) nil 60 ((0 187 20) (1 60 20)))
+
+(define-regression keep-line.a-limited-transcript-keeps-its-line.selectable
+  keep-line.a-limited-transcript-keeps-its-line (7) t 60 ((0 187 20) (1 60 20)))
+
+;;; The line at the top is deleted itself.
+(define-regression keep-line.a-limited-transcript-keeps-its-line.the-line-is-gone
+  keep-line.a-limited-transcript-keeps-its-line (7) t 20 ((0 187 20) (3 60 20) (0 300 40)))
+
+(define-regression keep-line.a-text-editor-comes-back.narrow
+  keep-line.a-text-editor-comes-back 704 ((130 60)))
+
+;;; A part of a unit of the scaled text is hidden.
+(define-regression keep-line.the-view-comes-back.scaled
+  keep-line.the-view-comes-back ((:scaled 10 2)) 37 (60))
+
+(define-regression keep-line.other-children-for-each-width.narrow
+  keep-line.other-children-for-each-width 100 ((120 60) (400 100)))
+
+(define-regression keep-line.the-top-stays.width-and-height
+  keep-line.the-top-stays ((:paragraph 120) (:flow 40) (:paragraph 120)) 107
+  ((:both 120 60) (:both 400 90) (:scroll 40) (:both 90 60) (:width 200)))
+
+(define-regression keep-line.the-top-stays.scaled
+  keep-line.the-top-stays ((:scaled 80 4/3) (:paragraph 120)) 50 ((:width 120) (:width 200)))
+
+(define-regression keep-line.a-limited-transcript-keeps-its-line.in-one-frame
+  keep-line.a-limited-transcript-keeps-its-line
+  (30) nil 607
+  ((3 150 100) (2 400 80)))
+
 (define-regression typein.no-default-while-something-is-asked-for.a-field
   typein.no-default-while-something-is-asked-for (:documentation :prompt) t "Question")
 
@@ -4888,6 +4937,12 @@
 
 (define-regression typein.wide-windows-have-a-column.wide-output
   typein.wide-windows-have-a-column 5120 t 3000)
+
+(define-regression typein.the-list-follows-the-field.divider
+  typein.the-list-follows-the-field :divider (3 6))
+
+(define-regression typein.the-list-follows-the-field.scrolling
+  typein.the-list-follows-the-field :scrolling (3 6))
 
 (define-regression typein.the-list-begins-where-the-field-does.900
   typein.the-list-begins-where-the-field-does 900 nil)
@@ -5245,3 +5300,145 @@
 
 (define-regression typed-input.a-key-paints-only-the-line.longer-argument
   typed-input.a-key-paints-only-the-line 4 ((#\2) (#\1) (:left) (:right)))
+
+(define-regression pickers.the-picker-is-for-the-caret.key-twice
+  pickers.the-picker-is-for-the-caret :accept nil ((:toggle) (:toggle)))
+
+(define-regression pickers.the-picker-is-for-the-caret.follows
+  pickers.the-picker-is-for-the-caret :accept t
+  ((:toggle) (:click 3) (:type "to ") (:toggle) (:click 7) (:key (:home))))
+
+(define-regression pickers.the-picker-is-for-the-caret.slider
+  pickers.the-picker-is-for-the-caret :modal nil ((:toggle) (:grab) (:slide 4)))
+
+(define-regression pickers.the-picker-is-for-the-caret.button
+  pickers.the-picker-is-for-the-caret :edge nil ((:press) (:target 3) (:press)))
+
+(define-regression pickers.the-picker-leaves-with-the-focus.back
+  pickers.the-picker-leaves-with-the-focus :edge t t)
+
+(define-regression pickers.the-picker-leaves-with-the-focus.asked-for
+  pickers.the-picker-leaves-with-the-focus :modal nil t)
+
+(define-regression pickers.always-shown.dialog pickers.always-shown t 5)
+
+(define-regression pickers.always-shown.prompt pickers.always-shown nil 5)
+
+(define-regression pickers.the-picker-is-for-the-caret.begins-at-the-part
+  pickers.the-picker-is-for-the-caret :accept t ((:type "3 to ") (:toggle) (:click 5)))
+
+(define-regression scrolling.a-following-view-goes-along-with-the-end.output-at-the-end
+  scrolling.a-following-view-goes-along-with-the-end
+  (30 30 30) nil ((:write 20) (:look 0) (:write 5)))
+
+(define-regression scrolling.a-following-view-goes-along-with-the-end.output-further-up
+  scrolling.a-following-view-goes-along-with-the-end
+  (30 30 30) nil ((:scroll -10) (:write 20) (:look 0) (:scroll 1000) (:write 20)))
+
+(define-regression scrolling.a-following-view-goes-along-with-the-end.deleted-lines
+  scrolling.a-following-view-goes-along-with-the-end
+  (30 30 30 30) 4 ((:scroll -20) (:write 20) (:look 0) (:write 20)))
+
+(define-regression scrolling.a-following-view-goes-along-with-the-end.lower-window
+  scrolling.a-following-view-goes-along-with-the-end
+  (30 30 30) nil ((:height 20) (:write 10)))
+
+(define-regression typed-input.the-transcript-shows-every-answer.one-object
+  typed-input.the-transcript-shows-every-answer ((0 nil)) 1)
+
+(define-regression typed-input.the-transcript-shows-every-answer.typed-parts
+  typed-input.the-transcript-shows-every-answer ((8 nil) (0 t) (4 nil)) 100)
+
+(define-regression typed-input.the-transcript-shows-every-answer.typed-secrets
+  typed-input.the-transcript-shows-every-answer ((5 nil) (10 nil) (11 nil)) 100)
+
+(define-regression typed-input.the-transcript-shows-every-answer.supplied-secrets
+  typed-input.the-transcript-shows-every-answer ((6 nil) (12 nil)) 100)
+
+(define-regression typed-input.the-transcript-shows-every-answer.limit
+  typed-input.the-transcript-shows-every-answer ((0 nil) (1 nil) (2 nil) (3 nil)) 3)
+
+(define-regression typed-input.the-transcript-is-copied-as-it-is-shown.secrets
+  typed-input.the-transcript-is-copied-as-it-is-shown (5 10 12))
+
+(define-regression typed-input.a-wrong-object-leaves-no-line.one
+  typed-input.a-wrong-object-leaves-no-line 1)
+
+(define-regression forms.a-form-is-read-as-the-reader-reads-it.comments
+  forms.a-form-is-read-as-the-reader-reads-it
+  ((:atom 0) (:atom 2) (:list 2) (:atom 7) (:list 3)) " x")
+
+(define-regression forms.the-beginning-of-a-form-is-incomplete.block-comment
+  forms.the-beginning-of-a-form-is-incomplete ((:atom 0) (:atom 2) (:list 2)) 21)
+
+(define-regression forms.symbols-are-made-once-and-at-the-end.two
+  forms.symbols-are-made-once-and-at-the-end ("a" "b" "a"))
+
+(define-regression forms.an-object-in-a-form-is-its-value.symbol
+  forms.an-object-in-a-form-is-its-value 2 "")
+
+(define-regression forms.an-object-in-a-form-is-its-value.list
+  forms.an-object-in-a-form-is-its-value 3 "'x ")
+
+(define-regression forms.a-form-is-evaluated-once-after-return.one
+  forms.a-form-is-evaluated-once-after-return 1)
+
+(define-regression forms.nothing-runs-by-reading.typed
+  forms.nothing-runs-by-reading "(list " nil)
+
+(define-regression forms.nothing-runs-by-reading.entered
+  forms.nothing-runs-by-reading "" t)
+
+(define-regression forms.motion-visits-every-expression.objects
+  forms.motion-visits-every-expression (26 27 0) 0 t)
+
+(define-regression forms.motion-visits-every-expression.comments
+  forms.motion-visits-every-expression (22 9 23) 2 t)
+
+(define-regression forms.killing-and-transposing-keep-objects.object
+  forms.killing-and-transposing-keep-objects (27 22) 0 nil)
+
+(define-regression dialogs.forms-are-read-at-the-end.wrong
+  dialogs.forms-are-read-at-the-end t t)
+
+(define-regression typed-input.the-lines-of-a-pane-begin-at-the-same-place.transcript
+  typed-input.the-lines-of-a-pane-begin-at-the-same-place "x" t nil)
+
+(define-regression typed-input.the-lines-of-a-pane-begin-at-the-same-place.typein
+  typed-input.the-lines-of-a-pane-begin-at-the-same-place "Al" nil t)
+
+(define-regression edit.case-changes-up-to-the-end-of-a-word.object
+  edit.case-changes-up-to-the-end-of-a-word (5 0) 2 :upcase-word)
+
+(define-regression edit.case-changes-up-to-the-end-of-a-word.capitalize
+  edit.case-changes-up-to-the-end-of-a-word (4 2) 0 :capitalize-word)
+
+(define-regression edit.words-are-exchanged-as-a-whole.objects
+  edit.words-are-exchanged-as-a-whole (5 7 0) 0 3)
+
+(define-regression edit.words-are-exchanged-as-a-whole.plain
+  edit.words-are-exchanged-as-a-whole (0 1) 0 1)
+
+(define-regression forms.an-unknown-name-is-wrong-input.command
+  forms.an-unknown-name-is-wrong-input "" "form-name")
+
+(define-regression typein.a-drag-marks-the-output.two-lines
+  typein.a-drag-marks-the-output 2 7 nil t :key)
+
+(define-regression typein.a-drag-marks-the-output.asking
+  typein.a-drag-marks-the-output 7 2 t nil :click)
+
+(define-regression typein.a-drag-marks-the-output.only-a-click
+  typein.a-drag-marks-the-output 3 3 t t :key)
+
+(define-regression typein.a-drag-marks-the-output.click-after-a-mark
+  typein.a-drag-marks-the-output 0 3 nil nil :object)
+
+(define-regression select-text.the-text-of-a-row-can-be-anywhere-in-it.indented
+  select-text.the-text-of-a-row-can-be-anywhere-in-it 20 10 6)
+
+(define-regression typed-input.a-transcript-leaves-the-room-to-others.demo
+  typed-input.a-transcript-leaves-the-room-to-others 5 500)
+
+(define-regression typed-input.a-transcript-leaves-the-room-to-others.little-room
+  typed-input.a-transcript-leaves-the-room-to-others 8 130)

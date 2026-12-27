@@ -57,7 +57,9 @@
    ;; A list of the object that the contents stand for, or NIL.
    (%objects :initform '() :accessor entry-objects)
    ;; The gadget that the user operates, or NIL.
-   (%control :initform nil :accessor control)))
+   (%control :initform nil :accessor control)
+   ;; A list of a type and whether it has a picker, or NIL.
+   (%picker-known :initform '() :accessor picker-known)))
 
 (defclass dialog (status-mixin)
   ((%body :initarg :body :reader body)
@@ -245,11 +247,33 @@
 	  (setf (entry-objects entry) (list value)))))
     zone))
 
+;;; Return true if there is a picker while the field for ENTRY is empty.
+(defun has-picker-p (entry)
+  (let ((type (entry-type entry)))
+    (unless (eq type (first (picker-known entry)))
+      (let ((reading (clim3-presentation::read-contents type #())))
+	(setf (picker-known entry)
+	      (list type
+		    (not (null (make-picker-for
+				(picker-places reading 0)
+				(clim3-presentation::view reading))))))))
+    (second (picker-known entry))))
+
+(defun make-text-control (dialog entry)
+  (let ((field (make-instance 'dialog-field
+		 :host dialog :entry entry :type (entry-type entry)
+		 :enabled-p (entry-enabled-p entry))))
+    (if (has-picker-p entry)
+	(clim3:hbox*
+	 field
+	 (clim3:hbrick 2)
+	 (clim3:hsnug
+	  (picker-button (lambda () (control entry)) (entry-enabled-p entry))))
+	field)))
+
 (defun make-control (dialog entry)
   (if (text-entry-p entry)
-      (make-instance 'dialog-field
-	:host dialog :entry entry :type (entry-type entry)
-	:enabled-p (entry-enabled-p entry))
+      (make-text-control dialog entry)
       (make-gadget-control dialog entry)))
 
 (defun make-dialog-entry (id type designator style default)
@@ -667,6 +691,27 @@
 		   '()
 		   (list (id entry) (first (entry-objects entry))))))
 
+;;; Return a list like that of VALUES-OF-FIELDS, and true.  The text in a field
+;;; can still turn out to be wrong now.  Then show that, and return NIL and NIL.
+(defun finished-values (dialog)
+  (loop for entry in (shown-entries dialog)
+	do (when (and (text-entry-p entry) (not (null (entry-objects entry))))
+	     (handler-case
+		 (setf (entry-objects entry)
+		       (list (clim3:finish-object
+			      (entry-type entry) (first (entry-objects entry)))))
+	       (clim3:parse-error* (condition)
+		 (show-failure entry condition)
+		 (return (values '() nil)))))
+	finally (return (values (values-of-fields dialog) t))))
+
+(defun show-failure (entry condition)
+  (let ((field (control entry)))
+    (unless (null field)
+      (focus-control entry)
+      (multiple-value-bind (elements indices caret) (contents field)
+	(show-reading field elements indices caret t condition)))))
+
 (defun go-to-field (dialog entry)
   (focus-control entry)
   (if (text-entry-p entry)
@@ -687,9 +732,12 @@
 	   (go-to-field dialog next))
 	  (t
 	   (setf (complaints dialog) (find-complaints dialog))
-	   (when (null (complaints dialog))
-	     (throw (tag dialog) (list (values-of-fields dialog))))
-	   (complain dialog)))
+	   (if (null (complaints dialog))
+	       (multiple-value-bind (values finished-p)
+		   (finished-values dialog)
+		 (when finished-p
+		   (throw (tag dialog) (list values))))
+	       (complain dialog))))
     nil))
 
 (defun complain (dialog)
@@ -796,7 +844,10 @@
 	   (set-dialog-requests dialog nil '())
 	   (focus-first-field dialog initial-focus)
 	   (clim3:event-loop clim3:*port*))
-      (setf (open-p dialog) nil))))
+      (setf (open-p dialog) nil)
+      (loop for entry in (shown-entries dialog)
+	    do (when (text-entry-p entry)
+		 (hide-picker (control entry)))))))
 
 ;;; Give the focus to the field that had it before the dialog has moved.
 (defun focus-again (dialog)

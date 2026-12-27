@@ -173,6 +173,74 @@
 (defun parameter-name-type (parameters)
   (clim3:ptype 'parameter-name :choices parameters))
 
+;;; Return true if what comes next in BUFFER is the beginning of the name of a
+;;; command that can be used, or the name itself.
+(defun command-name-next-p (buffer view)
+  (let ((element (clim3:peek-element buffer))
+	(start (clim3:buffer-position buffer)))
+    (if (typep element 'clim3:buffer-object)
+	(clim3-ext:type-matches-p
+	 (clim3:ptype 'clim3:command-name)
+	 (clim3-presentation::buffered-object element)
+	 (clim3-presentation::label element))
+	(let* ((elements (clim3-presentation::elements buffer))
+	       (limit (clim3-presentation::end buffer))
+	       (end (or (position-if #'clim3-presentation::form-delimiter-p
+				     elements :start start :end limit)
+			limit)))
+	  (not (null (clim3:completions
+		      (clim3:ptype 'clim3:command-name)
+		      (clim3:make-input-buffer elements :start start :end end)
+		      view)))))))
+
+(defun starts-form-p (element)
+  (and (characterp element)
+       (or (digit-char-p element) (find element "('\"#`"))))
+
+;;; Return true if a form comes next in BUFFER, and not a command.  The user
+;;; can say which one it is with a comma or a colon, which is skipped.
+(defun form-next-p (buffer view)
+  (clim3:skip-whitespace buffer)
+  (cond ((not (clim3:active-command-p 'clim3:evaluate-form)) nil)
+	((clim3:skip-character buffer #\:) nil)
+	((clim3:skip-character buffer #\,) t)
+	((null (clim3:peek-element buffer)) nil)
+	(t (or (starts-form-p (clim3:peek-element buffer))
+	       (not (command-name-next-p buffer view))))))
+
+(defmethod clim3:parse ((type clim3:command-type) buffer view)
+  (if (form-next-p buffer view)
+      (list 'clim3:evaluate-form
+	    (nth-value 0 (clim3:parse (clim3:ptype 'clim3:form) buffer view)))
+      (parse-command buffer view)))
+
+(defun finish-argument (parameter argument)
+  (if (or (null parameter) (eq argument 'clim3:?))
+      argument
+      (clim3:finish-object (clim3-ext:parameter-type parameter) argument)))
+
+(defmethod clim3:finish-object ((type clim3:command-type) object)
+  (let* ((command-name (action-command-name object))
+	 (parameters (clim3-ext:command-parameters command-name))
+	 (named (parameters-of-kind :key parameters))
+	 (arguments (action-arguments object)))
+    (if (null arguments)
+	object
+	(cons command-name
+	      (append (loop for parameter
+			      in (remove :key parameters
+					 :key #'clim3-ext:parameter-kind)
+			    until (null arguments)
+			    collect (finish-argument parameter (pop arguments)))
+		      (if (null named)
+			  arguments
+			  (loop for (keyword argument) on arguments by #'cddr
+				for parameter
+				  = (find keyword named
+					  :key #'clim3-ext:parameter-keyword)
+				collect keyword
+				collect (finish-argument parameter argument))))))))
+
 ;;; Return a list of keywords and arguments, in the order of the text.
 (defun parse-named-arguments (parameters buffer view)
   (let ((left parameters))
@@ -231,7 +299,7 @@
       (setf (line-command-name *command-line*) command-name))
     command-name))
 
-(defmethod clim3:parse ((type clim3:command-type) buffer view)
+(defun parse-command (buffer view)
   (let* ((command-name (parse-command-name buffer view))
 	 (parameters (clim3-ext:command-parameters command-name))
 	 (named (parameters-of-kind :key parameters))

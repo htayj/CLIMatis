@@ -760,3 +760,87 @@ string that is inserted where it is, and the mark before it."
         (holds (equal (mapcar #'third found) kept))
         (loop for (start end piece) in found
               do (holds (string= (subseq string start end) (one-line-text piece))))))))
+
+;;; Commands that change words. The text consists of words with signs between them, and some
+;;; of the words are objects, whose text can be two words.
+
+(defparameter *edit-words*
+  '("ab" "Cd" "eF1" "x" "IJ" (:object "Bo li") (:object "gH") (:object "+k")))
+
+(defun gen-edit-words ()
+  (generator (list (gen-integer-in 0 (1- (length *edit-words*))) :min-length 1 :max-length 5)))
+
+(defun edit-word-text (index)
+  (let ((word (elt *edit-words* index)))
+    (if (consp word) (second word) word)))
+
+(defun words-buffer (indices)
+  "Return a buffer, and a list of the start and the end of each word."
+  (let ((buffer (clim3-edit:make-buffer ". ")) (bounds '()))
+    (flet ((add (text)
+             (prog1 (buffer-index buffer (clim3-edit::end-position buffer))
+               (clim3-edit:insert buffer (clim3-edit::end-position buffer) text))))
+      (dolist (index indices)
+        (let* ((text (edit-word-text index))
+               (start (add (if (consp (elt *edit-words* index))
+                               (clim3-edit:make-fragment
+                                text (list (list 0 (length text) index)))
+                               text))))
+          (push (list start (+ start (length text))) bounds))
+        (add (format nil "-~%"))))
+    (values buffer (nreverse bounds))))
+
+(defun buffer-objects (buffer)
+  (mapcar #'third (clim3-edit:buffer-extents buffer)))
+
+(defproperty edit.case-changes-up-to-the-end-of-a-word
+    ((indices (gen-edit-words)) (place (gen-integer-in 0 60))
+     (command (gen-member :upcase-word :downcase-word :capitalize-word)))
+    (:suite :clim3.properties.edit)
+  (let* ((buffer (words-buffer indices))
+         (text (clim3-edit:buffer-string buffer))
+         (start (mod place (1+ (length text))))
+         (end (edit-model-word-end (make-edit-model :text text) start))
+         (changed (funcall (ecase command
+                             (:upcase-word #'string-upcase)
+                             (:downcase-word #'string-downcase)
+                             (:capitalize-word #'string-capitalize))
+                           text :start start :end end))
+         (objects (buffer-objects buffer)))
+    (loop for (from to) in (clim3-edit:buffer-extents buffer)
+          do (let ((from (buffer-index buffer from)) (to (buffer-index buffer to)))
+               (setf changed (replace (copy-seq changed) text
+                                      :start1 from :end1 to :start2 from))))
+    (clim3-edit:move-mark buffer (clim3-edit:point buffer) (index-position text start))
+    (clim3-edit:execute-command (edit-command-name command) buffer)
+    (holds (string= changed (clim3-edit:buffer-string buffer)))
+    (holds (= end (buffer-index buffer (clim3-edit:point buffer))))
+    (holds (equal objects (buffer-objects buffer)))
+    (unless (string= changed text)
+      (clim3-edit:undo buffer)
+      (holds (string= text (clim3-edit:buffer-string buffer)))
+      (holds (equal objects (buffer-objects buffer))))))
+
+(defproperty edit.words-are-exchanged-as-a-whole
+    ((indices (gen-edit-words)) (which (gen-integer-in 0 4)) (after (gen-integer-in 1 9)))
+    (:suite :clim3.properties.edit)
+  "The point is inside a word or behind it."
+  (multiple-value-bind (buffer bounds) (words-buffer indices)
+    (let* ((text (clim3-edit:buffer-string buffer))
+           (which (mod which (length indices)))
+           (next (second (elt bounds which)))
+           (start (first (elt bounds which)))
+           (place (+ start (min after (- (1+ next) start))))
+           (exchanged (copy-list indices)))
+      ;; A sign at the start of an object does not belong to its word.
+      (when (and (string= "+k" (edit-word-text (elt indices which))) (= place (1+ start)))
+        (incf place))
+      (clim3-edit:move-mark buffer (clim3-edit:point buffer) (index-position text place))
+      (clim3-edit:transpose-words buffer)
+      (when (< (1+ which) (length indices))
+        (rotatef (elt exchanged which) (elt exchanged (1+ which)))
+        (holds (= (second (elt bounds (1+ which)))
+                  (buffer-index buffer (clim3-edit:point buffer)))))
+      (let ((expected (words-buffer exchanged)))
+        (holds (string= (clim3-edit:buffer-string expected) (clim3-edit:buffer-string buffer)))
+        (holds (equal (buffer-objects expected) (buffer-objects buffer)))))))
