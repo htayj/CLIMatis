@@ -287,18 +287,19 @@
    width
    (clim3:vbox* (heading title) (clim3:vbrick 6) (clim3:sponge zone))))
 
+;;; A row is never lower than its text, whatever room there is.
 (defun list-of-objects (objects type demo)
-  (clim3:vbox
-   (append (loop for object in objects
-		 collect (clim3:vsnug
-			  (clim3:left
-			   (clim3:present object :type type :view demo))))
-	   (list (clim3:sponge)))))
+  (clim3:vscroll
+   (clim3:vbox
+    (loop for object in objects
+	  collect (clim3:vsnug
+		   (clim3:left
+		    (clim3:present object :type type :view demo)))))))
 
 (defparameter *first-day* (make-day 2026 12 24))
 
 (defun shown-days ()
-  (loop repeat 14
+  (loop repeat 11
 	for day = *first-day* then (next-day day)
 	collect day))
 
@@ -399,7 +400,7 @@
 
 ;;; A few of the people, from all over the list.
 (defun shown-people ()
-  (loop for index from 0 below (length *people*) by 73
+  (loop for index from 0 below (length *people*) by 97
 	collect (elt *people* index)))
 
 (defmethod make-zone ((demo typed-input))

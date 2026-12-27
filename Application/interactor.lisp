@@ -301,7 +301,7 @@
 ;;; Return a pane.  COMMAND-PROMPT is the prompt for a command, and COLUMNS
 ;;; is the natural width of the field in characters.  If FOCUSED-P is true,
 ;;; the first field gets the focus, whatever it is for.  If TRANSCRIPT-LINES is
-;;; not NIL, there is a transcript with that natural height in lines, which
+;;; not NIL, there is a transcript of at most that height in lines, which
 ;;; keeps the last TRANSCRIPT-LIMIT lines.
 (defun clim3:interactor-pane
     (&key (command-prompt "Command") (columns *default-columns*) focused-p

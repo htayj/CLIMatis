@@ -117,3 +117,6 @@
 		 (is (string= " is from 1967. It led to ."
 			      (car (last (transcript-text demo)))))
 		 nil))))))
+
+(test transcript.text-can-be-marked
+  (run-script 'clim3-demo-transcript:transcript (mark-last-texts-events)))

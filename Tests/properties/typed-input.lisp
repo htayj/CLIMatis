@@ -1790,3 +1790,15 @@ paints in RECTANGLE, and the first one outside of it as (COLUMN ROW), or NIL."
                (holds (= 1 (length (remove-duplicates (left-edges pane)))))
                (setf checked-p t)))))
     (holds checked-p)))
+
+(defproperty typed-input.a-transcript-leaves-the-room-to-others
+    ((lines (gen-integer-in 1 8)) (height (gen-integer-in 120 700)))
+    (:suite :clim3.properties.typed-input)
+  (let ((pane (clim3:interactor-pane :transcript-lines lines)) (sponge (clim3:sponge)))
+    (with-window (entry (clim3:vbox* sponge pane) 300 height)
+      (clim3-framebuffer:update-entry entry)
+      (let* ((shown (clim3:height (clim3-application::transcript-frame pane)))
+             (wanted (* lines clim3-application::*transcript-line-height*))
+             (room (- height (- (clim3:height pane) shown))))
+        (holds (= shown (min wanted room)))
+        (holds (= (clim3:height sponge) (- room shown)))))))

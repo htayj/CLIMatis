@@ -56,11 +56,11 @@
 (defmethod clim3-text::release-contents ((zone clim3-ext:presented-line))
   (clim3-text::remove-zones zone))
 
-(defmethod clim3-text::output-content ((zone presented-block))
+(defmethod clim3-ext:output-content ((zone presented-block))
   (find (background zone) (clim3:children zone) :test-not #'eq))
 
 (defmethod clim3-text::release-contents ((zone presented-block))
-  (clim3-text::remove-zones (clim3-text::output-content zone)))
+  (clim3-text::remove-zones (clim3-ext:output-content zone)))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;

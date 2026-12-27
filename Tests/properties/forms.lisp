@@ -161,13 +161,15 @@
 
 (5am:test (forms.a-line-is-a-command-or-a-form :suite :clim3.properties.forms)
   (let ((*package* (find-package '#:clim3-properties)) (clim3-ext:*command-table* *form-table*))
-    (loop for (line . expected) in *command-or-form*
-          do (let ((action (nth-value 0 (clim3:accept-from-string 'clim3:command line))))
-               (5am:is (equal (if (null (rest expected))
-                                  (list 'clim3:evaluate-form (first expected))
-                                  expected)
-                              action)
-                       "~S is ~S." line action)))))
+    ;; The name of the command is a variable as well.
+    (progv '(forms-name) '(5)
+      (loop for (line . expected) in *command-or-form*
+            do (let ((action (nth-value 0 (clim3:accept-from-string 'clim3:command line))))
+                 (5am:is (equal (if (null (rest expected))
+                                    (list 'clim3:evaluate-form (first expected))
+                                    expected)
+                                action)
+                         "~S is ~S." line action))))))
 
 (5am:test (forms.without-the-command-there-are-no-forms :suite :clim3.properties.forms)
   (let ((clim3-ext:*command-table* (clim3:make-command-table :commands '(forms-name))))
@@ -221,6 +223,37 @@
                (give-answer 'clim3:command :type "(evaluated 3)"))))
     (5am:is (equal '(3) evaluated))
     (5am:is (= 2 (length lines)))))
+
+;;; A command with a typing error is no form that the user wants to evaluate.
+(defproperty forms.an-unknown-name-is-wrong-input
+    ((before (gen-member "" ", " " ")) (name (gen-member "form-name" "no-such-variable")))
+    (:suite :clim3.properties.forms)
+  (let ((text (concatenate 'string before name)) (checked-p nil))
+    (multiple-value-bind (lines evaluated)
+        (form-lines
+         (list (lambda () (give-answer 'clim3:command :type text))
+               (lambda ()
+                 (holds (string= text (clim3-gadgets:value (typing-field))))
+                 (holds (equal (cons (length before) (length text))
+                               (clim3-gadgets:wrong-range (typing-field))))
+                 (holds (eq :error (first (clim3-application::status *typing-pane*))))
+                 (setf checked-p t)
+                 (clim3-application::erase-input (typing-field))
+                 (give-answer 'clim3:command :type "(evaluated 3)"))))
+      (holds checked-p)
+      (holds (equal '(3) evaluated))
+      (holds (= 2 (length lines))))))
+
+(define-symbol-macro a-symbol-macro 5)
+
+(5am:test (forms.other-mistakes-are-errors-of-the-form :suite :clim3.properties.forms)
+  (let ((*package* (find-package '#:clim3-properties)) (clim3-ext:*command-table* *form-table*))
+    (dolist (line '("(no-such-function 1)" "(list no-such-variable)" "'no-such-variable" "nil" ":key"
+                    "a-symbol-macro" "*form-table*"))
+      (5am:is (eq 'clim3:evaluate-form
+                  (first (clim3:accept-from-string 'clim3:command
+                                                   (if (string= line ":key") ",:key" line))))
+              "~S is not accepted." line))))
 
 ;;; #. runs a form when the reader sees it. That must not happen, whatever *READ-EVAL* is.
 (defproperty forms.nothing-runs-by-reading

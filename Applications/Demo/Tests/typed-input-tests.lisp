@@ -254,3 +254,30 @@
 			  (error "The value is not in the transcript."))))))
      ,(check (lambda (demo)
 	       (is (= 700 (clim3-demo-typed-input::limit demo))))))))
+
+(defun check-rows-are-not-pressed ()
+  (check (lambda (demo)
+	   (declare (ignore demo))
+	   (let ((rows (find-zones-if
+			(lambda (zone)
+			  (and (typep zone 'clim3:presentation)
+			       (typep (clim3:gem zone)
+				      '(or clim3-demo-typed-input::person
+					clim3-demo-typed-input::day)))))))
+	     (is (<= 22 (length rows)))
+	     (dolist (row rows)
+	       (is (>= (clim3:height row)
+		       (clim3-sprawl:size
+			(clim3-ext:vsprawl-for-width
+			 row (clim3:width row))))))))))
+
+(test typed-input.rows-are-not-pressed
+  (run-script 'clim3-demo-typed-input:typed-input
+	      `((:resize 900 640)
+		,(check-rows-are-not-pressed)
+		(:snapshot "rows-900x640")
+		(:resize 1600 1000)
+		,(check-rows-are-not-pressed)
+		(:resize 900 400)
+		,(check-rows-are-not-pressed)
+		(:snapshot "rows-900x400"))))
