@@ -232,3 +232,30 @@
      ,(check-dimmed 'clim3-demo-pegs::undo nil)
      (:key #\z :control)
      ,(check-pegs (lambda (demo) (is (= 32 (count t (peg-positions demo)))))))))
+
+;;; The pixels of the part of the window that ZONE occupies.
+(defun zone-pixels (zone)
+  (let ((pixels (current-frame)))
+    (multiple-value-bind (hpos vpos) (zone-origin zone)
+      (loop for row from vpos below (+ vpos (clim3:height zone))
+	    collect (loop for column from hpos below (+ hpos (clim3:width zone))
+			  collect (pixel pixels column row))))))
+
+;;; Whether the button is dimmed depends on the history of the game, of
+;;; which the button is not told.
+(test pegs.undo-is-dimmed-in-time
+  (let ((at-start nil))
+    (flet ((check-button (function)
+	     (check (lambda (demo)
+		      (declare (ignore demo))
+		      (funcall function
+			       (zone-pixels
+				(find-action-zone 'clim3-demo-pegs::undo)))))))
+      (run-script
+       'clim3-demo-pegs:pegs
+       `(,(check-button (lambda (pixels) (setf at-start pixels)))
+	 ,(click-spot 3 1)
+	 ,(click-spot 3 3)
+	 ,(check-button (lambda (pixels) (is (not (equal at-start pixels)))))
+	 (:key #\z :control)
+	 ,(check-button (lambda (pixels) (is (equal at-start pixels)))))))))
