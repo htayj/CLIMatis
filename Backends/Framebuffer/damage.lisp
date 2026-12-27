@@ -542,6 +542,16 @@
 (defun too-many-to-enter-p (children)
   (not (null (nthcdr *maximum-children-to-enter* children))))
 
+;;; Return a function that says whether a zone is in ZONES.  A table is slower
+;;; for a few of them.
+(defun membership-test (zones)
+  (if (null (nthcdr 8 zones))
+      (lambda (zone) (member zone zones :test #'eq))
+      (let ((table (make-hash-table :test #'eq)))
+	(dolist (zone zones)
+	  (setf (gethash zone table) t))
+	(lambda (zone) (gethash zone table)))))
+
 ;;; Return CHILDREN, which are children of ZONE, in the order of
 ;;; MAP-OVER-CHILDREN.  The layout of a zone can read what that of an earlier
 ;;; one has set, and nobody marks it then.  The node of ZONE does not help,
@@ -549,12 +559,14 @@
 (defun in-order-of-children (children zone)
   (if (null (rest children))
       children
-      (let ((found '())
-	    (count (length children)))
+      (let ((wanted-p (membership-test children))
+	    (count (length children))
+	    (found '()))
+	(declare (type function wanted-p))
 	(block nil
 	  (clim3-ext:map-over-children
 	   (lambda (child)
-	     (when (member child children :test #'eq)
+	     (when (funcall wanted-p child)
 	       (push child found)
 	       (when (zerop (decf count))
 		 (return))))
