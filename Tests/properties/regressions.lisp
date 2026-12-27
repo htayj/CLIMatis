@@ -5268,3 +5268,95 @@
 (define-regression pickers.always-shown.dialog pickers.always-shown t 5)
 
 (define-regression pickers.always-shown.prompt pickers.always-shown nil 5)
+
+(define-regression scrolling.a-following-view-goes-along-with-the-end.output-at-the-end
+  scrolling.a-following-view-goes-along-with-the-end
+  (30 30 30) nil ((:write 20) (:look 0) (:write 5)))
+
+(define-regression scrolling.a-following-view-goes-along-with-the-end.output-further-up
+  scrolling.a-following-view-goes-along-with-the-end
+  (30 30 30) nil ((:scroll -10) (:write 20) (:look 0) (:scroll 1000) (:write 20)))
+
+(define-regression scrolling.a-following-view-goes-along-with-the-end.deleted-lines
+  scrolling.a-following-view-goes-along-with-the-end
+  (30 30 30 30) 4 ((:scroll -20) (:write 20) (:look 0) (:write 20)))
+
+(define-regression scrolling.a-following-view-goes-along-with-the-end.lower-window
+  scrolling.a-following-view-goes-along-with-the-end
+  (30 30 30) nil ((:height 20) (:write 10)))
+
+(define-regression typed-input.the-transcript-shows-every-answer.one-object
+  typed-input.the-transcript-shows-every-answer ((0 nil)) 1)
+
+(define-regression typed-input.the-transcript-shows-every-answer.typed-parts
+  typed-input.the-transcript-shows-every-answer ((8 nil) (0 t) (4 nil)) 100)
+
+(define-regression typed-input.the-transcript-shows-every-answer.typed-secrets
+  typed-input.the-transcript-shows-every-answer ((5 nil) (10 nil) (11 nil)) 100)
+
+(define-regression typed-input.the-transcript-shows-every-answer.supplied-secrets
+  typed-input.the-transcript-shows-every-answer ((6 nil) (12 nil)) 100)
+
+(define-regression typed-input.the-transcript-shows-every-answer.limit
+  typed-input.the-transcript-shows-every-answer ((0 nil) (1 nil) (2 nil) (3 nil)) 3)
+
+(define-regression typed-input.the-transcript-is-copied-as-it-is-shown.secrets
+  typed-input.the-transcript-is-copied-as-it-is-shown (5 10 12))
+
+(define-regression typed-input.a-wrong-object-leaves-no-line.one
+  typed-input.a-wrong-object-leaves-no-line 1)
+
+(define-regression forms.a-form-is-read-as-the-reader-reads-it.comments
+  forms.a-form-is-read-as-the-reader-reads-it
+  ((:atom 0) (:atom 2) (:list 2) (:atom 7) (:list 3)) " x")
+
+(define-regression forms.the-beginning-of-a-form-is-incomplete.block-comment
+  forms.the-beginning-of-a-form-is-incomplete ((:atom 0) (:atom 2) (:list 2)) 21)
+
+(define-regression forms.symbols-are-made-once-and-at-the-end.two
+  forms.symbols-are-made-once-and-at-the-end ("a" "b" "a"))
+
+(define-regression forms.an-object-in-a-form-is-its-value.symbol
+  forms.an-object-in-a-form-is-its-value 2 "")
+
+(define-regression forms.an-object-in-a-form-is-its-value.list
+  forms.an-object-in-a-form-is-its-value 3 "'x ")
+
+(define-regression forms.a-form-is-evaluated-once-after-return.one
+  forms.a-form-is-evaluated-once-after-return 1)
+
+(define-regression forms.nothing-runs-by-reading.typed
+  forms.nothing-runs-by-reading "(list " nil)
+
+(define-regression forms.nothing-runs-by-reading.entered
+  forms.nothing-runs-by-reading "" t)
+
+(define-regression forms.motion-visits-every-expression.objects
+  forms.motion-visits-every-expression (26 27 0) 0 t)
+
+(define-regression forms.motion-visits-every-expression.comments
+  forms.motion-visits-every-expression (22 9 23) 2 t)
+
+(define-regression forms.killing-and-transposing-keep-objects.object
+  forms.killing-and-transposing-keep-objects (27 22) 0 nil)
+
+(define-regression dialogs.forms-are-read-at-the-end.wrong
+  dialogs.forms-are-read-at-the-end t t)
+
+(define-regression typed-input.the-lines-of-a-pane-begin-at-the-same-place.transcript
+  typed-input.the-lines-of-a-pane-begin-at-the-same-place "x" t nil)
+
+(define-regression typed-input.the-lines-of-a-pane-begin-at-the-same-place.typein
+  typed-input.the-lines-of-a-pane-begin-at-the-same-place "Al" nil t)
+
+(define-regression edit.case-changes-up-to-the-end-of-a-word.object
+  edit.case-changes-up-to-the-end-of-a-word (5 0) 2 :upcase-word)
+
+(define-regression edit.case-changes-up-to-the-end-of-a-word.capitalize
+  edit.case-changes-up-to-the-end-of-a-word (4 2) 0 :capitalize-word)
+
+(define-regression edit.words-are-exchanged-as-a-whole.objects
+  edit.words-are-exchanged-as-a-whole (5 7 0) 0 3)
+
+(define-regression edit.words-are-exchanged-as-a-whole.plain
+  edit.words-are-exchanged-as-a-whole (0 1) 0 1)

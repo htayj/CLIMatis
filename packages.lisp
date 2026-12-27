@@ -26,7 +26,7 @@
    #:pile #:pile*
    #:center #:top #:bottom #:left #:right
    #:top-left #:top-right #:bottom-left #:bottom-right
-   #:scroll #:vscroll #:hscroll
+   #:scroll #:vscroll #:hscroll #:following-vscroll
    #:scroll-to #:scroll-by #:scroll-by-units
    #:scroll-into-view #:scroll-step
    #:scrollbar #:vscrollbar #:hscrollbar
@@ -193,6 +193,9 @@
    #:parse #:completions
    #:parse-name #:complete-names #:describe-wrong-name
    #:parse-part
+   #:finish-object
+   #:form #:form-type #:form-text #:form-text-string #:form-text-objects
+   #:read-form-text
    #:describe-expected
    #:common-completion
    #:parse-error* #:parse-error-position #:parse-error-message
@@ -225,6 +228,7 @@
    #:command-label
    #:command-loop
    #:command-loop-iteration
+   #:evaluate-form
    #:acquire-action
    #:active-command-p
    #:command-enabled
@@ -257,6 +261,7 @@
    #:pointer-documentation-pane
    #:status-pane #:title-pane #:menu-bar-pane #:prompt-pane
    #:interactor-pane
+   #:interactor-stream
    #:typed-field #:typed-field-object
    #:accepting-values #:accept-values #:field #:fields #:field-value
    #:finish-dialog #:cancel-dialog #:dialog-place

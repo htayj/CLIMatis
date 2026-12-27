@@ -19,6 +19,7 @@
    (:file "picker")
    (:file "history")
    (:file "interactor")
+   (:file "pane-transcript")
    (:file "prompt")
    (:file "help")
    (:file "possibilities")

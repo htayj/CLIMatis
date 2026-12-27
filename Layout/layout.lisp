@@ -536,6 +536,51 @@
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
+;;; Class FOLLOWING-VSCROLL.
+;;;
+;;; A vscroll for something that grows at the end, such as a log.  A view
+;;; that is at the end goes along with it.  Any other view stays where it
+;;; is.  At first, the view is at the end.
+
+;;; Return true if a view of the height HEIGHT is at the end of SCROLLEE, or
+;;; beyond it, according to the last layout.  The user then wants to see what
+;;; is new.
+(defun at-end-p (scrollee height)
+  (>= (- (clim3:vpos scrollee)) (- (clim3:height scrollee) height)))
+
+(defclass clim3:following-vscroll (clim3:vscroll)
+  (;; A cons of the child and the height of this zone at the last layout, or
+   ;; NIL.  The height can have changed since then.
+   (%last-layout :initform nil :accessor last-layout)))
+
+(defmethod clim3-ext:slot-roles append ((zone clim3:following-vscroll))
+  '((%last-layout :derived)))
+
+;;; A view that is not at the end is one that the user has moved, also if it is
+;;; at the start.
+(defmethod clim3-ext:stateful-p ((old clim3:following-vscroll) new)
+  (declare (ignore new))
+  (or (call-next-method)
+      (destructuring-bind (&optional child . height) (last-layout old)
+	(not (or (null child) (at-end-p child height))))))
+
+(defmethod clim3-ext:impose-child-layouts ((zone clim3:following-vscroll))
+  (destructuring-bind (&optional last-child . last-height) (last-layout zone)
+    (let* ((child (clim3:children zone))
+	   (follow-p (or (not (eq child last-child))
+			 (null child)
+			 (at-end-p child last-height))))
+      (call-next-method)
+      (setf (last-layout zone) (cons child (clim3:height zone)))
+      (when (and follow-p (not (null child)))
+	(setf (clim3-ext:vpos child)
+	      (min 0 (- (clim3:height zone) (clim3:height child))))))))
+
+(defun clim3:following-vscroll (&optional child)
+  (make-instance 'clim3:following-vscroll :children child))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
 ;;; Class BBOARD.
 
 (defclass clim3:bboard

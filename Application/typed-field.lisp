@@ -155,10 +155,16 @@
 		      (annotation-text prompt type default))))
 
 ;;; Parse the contents, mark what is wrong, show the prompts of the parts, and
-;;; return the reading.
-(defun parse-field (field elements indices caret &optional activated-p)
+;;; return the reading.  FAILURE is what was wrong when a text that can be parsed
+;;; was entered, or NIL.
+(defun parse-field
+    (field elements indices caret &optional activated-p failure)
   (let ((reading (clim3-presentation::read-contents
 		  (field-type field) elements)))
+    (unless (null failure)
+      ;; The parser has gone on after what is wrong.
+      (setf (clim3-presentation::failure reading) failure
+	    (clim3-presentation::stop reading) 0))
     (setf (known-elements field) elements
 	  (known-caret field) caret
 	  (reading field) reading
@@ -173,8 +179,10 @@
 
 ;;; Show what the contents mean.  They are parsed once.  While the user is
 ;;; being asked for something else, they are read again after that.
-(defun show-reading (field elements indices caret &optional activated-p)
-  (let ((reading (parse-field field elements indices caret activated-p)))
+(defun show-reading
+    (field elements indices caret &optional activated-p failure)
+  (let ((reading (parse-field field elements indices caret activated-p
+			      failure)))
     (unless (field-current-p (host field) field)
       (setf (known-caret field) nil))
     (note-reading (host field) field reading
@@ -349,13 +357,18 @@
 ;;; each token that is the beginning of a single name by that name, and try
 ;;; again, and when that does not help, show what is wrong and return NIL.  A
 ;;; text that is right is never completed, so a name can be the beginning of
-;;; another one.  READ is called with the elements and returns a reading.
+;;; another one.  READ is called with the elements and returns a reading.  A
+;;; text that is right can still turn out to be wrong when it is entered.
 (defun complete-reading (field read)
   (loop
     with length-after = nil
     do (multiple-value-bind (elements indices caret) (contents field)
 	 (let ((reading (funcall read elements)))
 	   (when (null (clim3-presentation::failure reading))
+	     (unless (clim3-presentation::finish-reading reading)
+	       (show-reading field elements indices caret t
+			     (clim3-presentation::failure reading))
+	       (return nil))
 	     (setf (reading field) reading
 		   (indices field) indices)
 	     (return reading))
@@ -383,7 +396,10 @@
       :parts (loop for (type start end object label)
 		     in (clim3-presentation::outermost-parts (reading field))
 		   collect (list type (aref indices start) (aref indices end)
-				 object label))
+				 (if (typep object 'clim3:form-text)
+				     (clim3:read-form-text object)
+				     object)
+				 label))
       :all-parts (loop for (type start end)
 			 in (clim3-presentation::parsed (reading field))
 		       collect (list type (aref indices start)
@@ -504,9 +520,12 @@
 ;;; and NIL if they are not right.
 (defun clim3:typed-field-object (field)
   (check-type field clim3:typed-field)
-  (let ((objects (objects-of (clim3-presentation::read-contents
-			      (field-type field) (contents field)))))
-    (values (first objects) (not (null objects)))))
+  (let ((reading (clim3-presentation::read-contents
+		  (field-type field) (contents field))))
+    (if (and (null (clim3-presentation::failure reading))
+	     (clim3-presentation::finish-reading reading))
+	(values (clim3-presentation::object reading) t)
+	(values nil nil))))
 
 ;;; The text only follows the client if it wants another object than the one
 ;;; that it knows about.  Many texts stand for the same object.  What is wrong

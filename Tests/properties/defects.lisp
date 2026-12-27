@@ -5378,3 +5378,111 @@
 (define-planted-defect pickers.no-button-for-a-picker
     (:suite :clim3.properties.pickers :function clim3-application::has-picker-p)
   (constantly nil))
+
+(define-planted-defect scrolling.output-does-not-move-the-view
+    (:suite :clim3.properties.scrolling :function clim3-layout::at-end-p)
+  (constantly nil))
+
+(define-planted-defect scrolling.output-moves-every-view
+    (:suite :clim3.properties.scrolling :function clim3-layout::at-end-p)
+  (constantly t))
+
+(define-planted-defect typed-input.the-transcript-shows-what-is-secret
+    (:suite :clim3.properties.typed-input :function clim3-application::secret-ranges)
+  (constantly '()))
+
+(define-planted-defect typed-input.the-parts-of-an-answer-are-plain-text
+    (:suite :clim3.properties.typed-input :function clim3-application::write-parts)
+  (lambda (stream string parts secrets)
+    (declare (ignore parts))
+    (call-original stream string '() secrets)))
+
+(define-planted-defect typed-input.a-line-is-written-before-the-type-check
+    (:suite :clim3.properties.typed-input :function clim3-ext:call-with-input-context)
+  (lambda (thunk type &rest options &key prompt default &allow-other-keys)
+    (multiple-value-bind (object label gesture) (apply #'call-original thunk type options)
+      (unless (or (clim3:ptypep object type)
+                  (and (consp default) (eql object (first default))))
+        (clim3-ext:note-answer clim3:*application* type prompt object label gesture nil))
+      (values object label gesture))))
+
+(define-planted-defect typed-input.the-limit-drops-the-newest-line
+    (:suite :clim3.properties.typed-input :function clim3-text::delete-first-lines)
+  (lambda (transcript)
+    (let ((limit (clim3-text::limit transcript)))
+      (unless (null limit)
+        (loop while (> (clim3:zone-count transcript) limit)
+              do (clim3:delete-zone transcript (1- (clim3:zone-count transcript))))))))
+
+(define-planted-defect forms.a-block-comment-ends-at-the-first-sign
+    (:suite :clim3.properties.forms :function clim3-presentation::skip-block-comment)
+  (lambda (buffer start)
+    (loop for last = nil then character
+          for character = (clim3-presentation::next-character buffer start)
+          until (and (eql last #\|) (char= character #\#)))))
+
+(define-planted-defect forms.symbols-are-made-at-every-key
+    (:suite :clim3.properties.forms :function clim3-presentation::skip-atom)
+  (lambda (buffer start)
+    (call-original buffer start)
+    (intern (coerce (subseq (clim3-presentation::elements buffer) start
+                            (clim3:buffer-position buffer))
+                    'string))))
+
+(define-planted-defect forms.an-object-is-evaluated
+    (:suite :clim3.properties.forms :function clim3-presentation::form-for-object)
+  #'identity)
+
+(define-planted-defect forms.a-text-is-finished-at-every-key
+    (:suite :clim3.properties.forms :function clim3-presentation::read-contents)
+  (lambda (&rest arguments)
+    (let ((reading (apply #'call-original arguments)))
+      (when (null (clim3-presentation::failure reading))
+        (clim3-presentation::finish-reading reading)
+        (when (consp (clim3-presentation::object reading))
+          (value-of-form (second (clim3-presentation::object reading)))))
+      reading)))
+
+(define-planted-defect forms.the-arguments-of-a-command-are-not-finished
+    (:suite :clim3.properties.forms :function clim3-command::finish-argument)
+  (lambda (parameter argument)
+    (declare (ignore parameter))
+    argument))
+
+(define-planted-defect forms.reading-runs-forms
+    (:suite :clim3.properties.forms :function clim3-presentation::read-elements)
+  (lambda (form-text)
+    (nth-value 0 (read-from-string (clim3:form-text-string form-text)))))
+
+(define-planted-defect forms.an-object-is-several-expressions
+    (:suite :clim3.properties.forms :function clim3-edit::expressions-from)
+  (lambda (string start objects inside-p)
+    (declare (ignore objects))
+    (call-original string start '() inside-p)))
+
+(define-planted-defect forms.transposing-forgets-objects
+    (:suite :clim3.properties.forms :function clim3-edit::join-texts)
+  (lambda (text1 text2)
+    (concatenate 'string (clim3-edit:text-string text1) (clim3-edit:text-string text2))))
+
+(define-planted-defect dialogs.a-form-is-returned-as-a-text
+    (:suite :clim3.properties.dialogs :function clim3-application::finished-values)
+  (lambda (dialog)
+    (values (clim3-application::values-of-fields dialog) t)))
+
+(define-planted-defect typed-input.the-status-line-begins-elsewhere
+    (:suite :clim3.properties.typed-input :function clim3-application::status-margin)
+  (lambda () (clim3:hbrick 0)))
+
+(define-planted-defect edit.the-case-of-an-object-changes
+    (:suite :clim3.properties.edit :function clim3-edit::object-bounds)
+  (constantly '()))
+
+(define-planted-defect edit.capitalizing-leaves-the-rest
+    (:suite :clim3.properties.edit :function clim3-edit::capitalizer)
+  (lambda ()
+    (let ((inside-p nil))
+      (lambda (char)
+        (if (or inside-p (not (alphanumericp char)))
+            char
+            (progn (setf inside-p t) (char-upcase char)))))))

@@ -250,17 +250,17 @@
 ;;; The first HEIGHT units of ZONE are about to be deleted.  Move the view of
 ;;; the innermost zone around ZONE that scrolls vertically, so that what is
 ;;; visible stays where it is.  Nothing is moved if the view is above what is
-;;; deleted, or if it is at the end, because then the user wants to see what
-;;; is new.  All of this is about the last layout, so nothing is laid out.
+;;; deleted, or if it is at the end; see AT-END-P.  All of this is about the
+;;; last layout, so nothing is laid out.
 ;;;
 ;;; When there is a scale in between, the distance may not be an integer.
 ;;; REMAINDER is what the last call for ZONE has returned, or 0.
 
 (defun move-view-back (zone scrollee top height remainder)
   (let* ((position (- (clim3:vpos scrollee)))
-	 (end (- (clim3:height scrollee) (clim3:height zone)))
 	 (hidden-height (min height (- position top))))
-    (if (or (not (plusp hidden-height)) (>= position end))
+    (if (or (not (plusp hidden-height))
+	    (at-end-p scrollee (clim3:height zone)))
 	0
 	(multiple-value-bind (distance remainder)
 	    (floor (+ hidden-height remainder))

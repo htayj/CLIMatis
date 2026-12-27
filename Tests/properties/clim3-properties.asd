@@ -78,6 +78,7 @@
    (:file "frames")
    (:file "text-objects")
    (:file "typed-input")
+   (:file "forms")
    (:file "input-history")
    (:file "typed-fields")
    (:file "typein")

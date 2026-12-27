@@ -400,8 +400,9 @@
     (type string &key (start 0) end (view (default-view)))
   (let* ((buffer (clim3:make-input-buffer string :start start :end end))
 	 (*parsing* '())
-	 (object (clim3:parse (clim3:ptype type) buffer view)))
-    (values object (clim3:buffer-position buffer))))
+	 (type (clim3:ptype type))
+	 (object (clim3:parse type buffer view)))
+    (values (clim3:finish-object type object) (clim3:buffer-position buffer))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;

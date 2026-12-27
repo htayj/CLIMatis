@@ -11,6 +11,7 @@
    (:file "standard-types")
    (:file "parse")
    (:file "syntax")
+   (:file "form")
    (:file "context")
    (:file "translator")
    (:file "presentation")

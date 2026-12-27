@@ -138,6 +138,8 @@ which has no element if ARITY is :NONE and any number if it is :ANY."
   (clim3:hscroll (update-scrollee children)))
 (define-update-kind :vscroll :one (v children)
   (clim3:vscroll (update-scrollee children)))
+(define-update-kind :following-vscroll :one (v children)
+  (clim3:following-vscroll (update-scrollee children)))
 ;;; Nothing to see, but in a paragraph it moves the words.
 (define-update-kind :spacer :none (v) (clim3:brick (* 9 v) 0))
 (define-update-kind :brick :one (v children)
@@ -384,7 +386,8 @@ which has no element if ARITY is :NONE and any number if it is :ANY."
     (clim3:menu-bar-pane :enabled-p (evenp v))))
 (define-update-kind :interactor-pane :none (v)
   (clim3:interactor-pane :command-prompt (update-word v) :columns (+ 3 v)
-                         :focused-p (oddp v)))
+                         :focused-p (oddp v)
+                         :transcript-lines (if (evenp v) nil v)))
 (define-update-kind :text-field :none (v)
   (clim3-gadgets:text-field :value (update-word v) :prompt (update-word v)
                             :columns (+ 3 v) :hidden-p (= v 3)

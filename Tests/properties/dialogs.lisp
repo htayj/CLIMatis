@@ -843,6 +843,38 @@ of the window."
                                                       (format nil "~{~D~}" digits))))
                                   t))))))
 
+;;; A form is read when the dialog ends. The dialog stays if that is not possible.
+
+(defproperty dialogs.forms-are-read-at-the-end
+    ((wrong-first-p (gen-boolean)) (read-p (gen-boolean)))
+    (:suite :clim3.properties.dialogs)
+  (with-edges ()
+    (let* ((*package* (find-package '#:clim3-properties))
+           (field nil)
+           (result
+             (run-script
+              (append
+               (when wrong-first-p
+                 (list (lambda ()
+                         (clim3-framebuffer:handle-text-input (edge-entry) "(a no-package:b)")
+                         (settle)
+                         (setf field (entry-field (first (dialog-entries))))
+                         (holds (null (clim3-gadgets:wrong-range field)))
+                         (holds (null (clim3:finish-dialog)))
+                         (holds (equal '(3 . 15) (clim3-gadgets:wrong-range field)))
+                         (holds (string= "(a no-package:b)" (clim3-gadgets:value field)))
+                         (type-keystroke (edge-entry) '(#\a :meta)))))
+               (list (lambda ()
+                       (clim3-framebuffer:handle-text-input (edge-entry) "(red 1)")
+                       (settle)
+                       (clim3:finish-dialog))))
+              (lambda ()
+                (clim3:accepting-values ()
+                  (prog1 (clim3:field 'box 'clim3:form)
+                    (when read-p
+                      (clim3:field-value 'box))))))))
+      (holds (equal result '((box (red 1)) t))))))
+
 ;;; What a field looks like does not matter for its value.
 
 (defparameter *styled-types*

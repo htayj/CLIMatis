@@ -17,7 +17,7 @@
   :group :input
   :page-width 1100
   :documentation "Type a command.  Tab completes, and a click also gives an argument."
-  :commands (pay book-leave set-limit remove-entry))
+  :commands (pay book-leave set-limit remove-entry clim3:evaluate-form))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -393,7 +393,7 @@
 	     (command-button "Book leave" 'book-leave)
 	     (command-button "Set limit" 'set-limit)
 	     (command-button "Remove entry" 'remove-entry)
-	     (label "Any of 1000 people can be typed.  F4 opens a calendar for a day."))
+	     (label "Type any of 1000 people, or a Lisp form.  F4 opens a calendar."))
     (clim3:vbrick 12)
     (clim3:sponge
      (clim3:hbox*
@@ -407,4 +407,4 @@
 		    (clim3:sponge (entries-wrap demo))))))
     (clim3:vbrick 10)
     (clim3:interactor-pane :command-prompt "Command" :columns 60
-			   :focused-p t))))
+			   :focused-p t :transcript-lines 5))))
