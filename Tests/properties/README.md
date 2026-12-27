@@ -75,6 +75,7 @@ processor.
 | `key-processor` | sequences of keystrokes against a model, and disabled commands |
 | `application` | running, nesting and leaving applications, and the list of those that run, against a model |
 | `windows`  | several windows of an application, their titles, icons and close requests, against a model |
+| `frames`   | panes that are moved from one place of a window to another keep the focus and their state; layouts of an application |
 | `layers`   | floating zones against a naive placement; a window that had menus looks the same as one that never had any |
 | `menus`    | what is lit up, open and chosen, by pointer and keys, against a model; every entry can be reached |
 | `options`  | option panes against a model: the value, the open menu, and what closes it |

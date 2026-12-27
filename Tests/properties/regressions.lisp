@@ -3594,3 +3594,19 @@
 
 (define-regression application.a-port-belongs-to-one-thread.event-loop
   application.a-port-belongs-to-one-thread t)
+
+(define-regression frames.the-focus-goes-with-a-moved-zone.moved
+  frames.the-focus-goes-with-a-moved-zone ((:move 0 0) (:focus 0) (:move 0 1) (:refresh)))
+
+(define-regression frames.the-focus-goes-with-a-moved-zone.removed-behind-a-layer
+  frames.the-focus-goes-with-a-moved-zone
+  ((:move 0 2) (:focus 0) (:refresh) (:open) (:detach 0) (:refresh) (:close)))
+
+(define-regression frames.the-focus-goes-with-a-moved-zone.moved-behind-a-layer
+  frames.the-focus-goes-with-a-moved-zone
+  ((:move 0 0) (:focus 0) (:refresh) (:open) (:move 0 1) (:close) (:detach 0) (:refresh)))
+
+(define-regression frames.a-moved-text-field-keeps-its-state.composing
+  frames.a-moved-text-field-keeps-its-state
+  ((:type "aB. aB. aB. aB. aB.") (:command :backward-word t) (:pass 60) (:move t) (:pass 60)
+   (:compose "Ba" 1) (:move nil) (:pass 20) (:away t 70) (:type "a") (:pass 60)))

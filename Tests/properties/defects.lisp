@@ -3641,3 +3641,18 @@
     (:suite :clim3.properties.application
      :function clim3-application::other-thread-of-port)
   (constantly nil))
+
+(define-planted-defect frames.a-detached-zone-loses-the-focus-at-once
+    (:suite :clim3.properties.frames :function clim3-zone::release-child)
+  (lambda (child zone)
+    (let ((root (clim3-ext:root-zone zone)))
+      (when (and (clim3-ext:parent root)
+                 (clim3:focused-zone root)
+                 (member child (chain-to-root (clim3:focused-zone root))))
+        (setf (clim3:focused-zone root) nil)))
+    (call-original child zone)))
+
+(define-planted-defect frames.the-focus-comes-back-to-a-removed-zone
+    (:suite :clim3.properties.frames
+     :function clim3-framebuffer::refresh-suspended-focuses)
+  (constantly nil))
