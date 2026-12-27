@@ -82,3 +82,30 @@
               (funcall original event limit)))
         (lambda () (clim3-sdl::driver-main driver (clim3-sdl::make-promise))))))
     (5am:is-false waited-p)))
+
+;;; The close comes after the caller's check, before the driver runs the command.
+(defproperty backends.commands-are-for-the-same-live-window
+    ((change (gen-member :none :destroyed :replaced)))
+    (:suite :clim3.properties.backends)
+  (let* ((driver (clim3-sdl::make-driver))
+         (port (make-instance 'clim3-sdl:sdl-port))
+         (entry (clim3-framebuffer:make-zone-entry port (clim3:wrap)))
+         (native (clim3-sdl::make-native-window :id 1))
+         (windows (clim3-sdl::driver-windows driver))
+         (called-p nil))
+    (setf (clim3-sdl::native entry) native (gethash 1 windows) native)
+    (call-with-replaced
+     'clim3-sdl::call-in-driver
+     (lambda (original function)
+       (declare (ignore original))
+       (ecase change
+         (:none nil)
+         (:destroyed (setf (clim3-sdl::native-window-alive-p native) nil)
+                     (remhash 1 windows))
+         (:replaced (setf (gethash 1 windows) (clim3-sdl::make-native-window :id 1))))
+       (funcall function driver))
+     (lambda ()
+       (clim3-sdl::call-with-native-window
+        (lambda (owner window) (setf called-p (and (eq driver owner) (eq native window))))
+        entry)))
+    (holds (eq called-p (eq change :none)))))

@@ -55,6 +55,14 @@
   (lambda (modifiers)
     (remove :shift (call-original modifiers))))
 
+(define-planted-defect backends.window-of-the-same-identity-will-do
+    (:suite :clim3.properties.backends :function clim3-sdl::current-window-p)
+  (lambda (driver native)
+    (and (clim3-sdl::native-window-alive-p native)
+         (gethash (clim3-sdl::native-window-id native)
+                  (clim3-sdl::driver-windows driver))
+         t)))
+
 (define-planted-defect keys.surrogate-is-decoded
     (:suite :clim3.properties.keys :function clim3-sdl:decode-key)
   (lambda (key-code modifiers)
