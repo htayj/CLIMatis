@@ -12,7 +12,7 @@
       (error () "<cannot print>"))))
 
 (defun write-object (object stream)
-  (clim3:with-output-as-presentation (stream object)
+  (clim3:with-output-as-presentation (stream object :wrap t)
     (write-string (short-text object) stream)))
 
 (defun write-part (stream name value)
