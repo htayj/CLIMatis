@@ -4916,6 +4916,11 @@
     (declare (ignore application))
     clim3-ext:*input-context*))
 
+(define-planted-defect frames.a-question-goes-to-another-application
+    (:suite :clim3.properties.frames
+     :method (clim3-application::taken-p (clim3-application::typein-pane t)))
+  (constantly nil))
+
 (define-planted-defect frames.prompts-of-parts-are-shown
     (:suite :clim3.properties.frames :function clim3-application::prompt-text)
   (lambda (requests command-loop-p)

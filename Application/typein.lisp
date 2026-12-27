@@ -11,7 +11,15 @@
 
 (defclass typein (clim3-gadgets:transient-zone) ())
 
-(defclass typein-pane (clim3:interactor-pane) ())
+(defclass typein-pane (clim3:interactor-pane)
+  ((%application :initform (current-application) :initarg :application
+		 :reader application)))
+
+(defmethod clim3-ext:slot-roles append ((zone typein-pane))
+  '((%application :derived)))
+
+(defmethod taken-p ((pane typein-pane) application)
+  (not (eq (application pane) application)))
 
 (defparameter *typein-margin* 4)
 
@@ -27,7 +35,8 @@
   (let ((window (current-window (application session) (layer session))))
     (if (null window)
 	nil
-	(let ((pane (make-instance 'typein-pane)))
+	(let ((pane (make-instance 'typein-pane
+		      :application (application session))))
 	  (setf (typein session) (show-typein window pane (layer session)))
 	  pane))))
 

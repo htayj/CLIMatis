@@ -4519,6 +4519,9 @@
   frames.prompts-follow-the-requests
   ((:ask) (:run) (:ask) (:post 1) (:reply) (:answer) (:exit) (:answer)))
 
+(define-regression frames.prompts-follow-the-requests.both-ask
+  frames.prompts-follow-the-requests ((:ask) (:run) (:ask)))
+
 (define-regression frames.prompts-follow-the-requests.command-loop
   frames.prompts-follow-the-requests
   ((:post 0) (:reply) (:command "What next?") (:ask)))

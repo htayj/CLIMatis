@@ -592,7 +592,8 @@
   (let* ((argument-p (not (incomplete-command-p session)))
 	 (pane (or (find-interactor
 		    (and argument-p (typable-p (request-type session)))
-		    (layer session))
+		    (layer session)
+		    (application session))
 		   (if argument-p (open-typein session) nil))))
     (unless (null pane)
       (enter-pane session pane))))
@@ -686,14 +687,24 @@
 	while (clim3:zone-p zone)
 	  thereis (find zone (clim3-ext:layers clim3:*port*) :test #'eq)))
 
+;;; Return true if PANE is only there for a request of some application other
+;;; than APPLICATION, so that it can not be used for one of APPLICATION.
+(defgeneric taken-p (pane application))
+
+(defmethod taken-p (pane application)
+  (declare (ignore pane application))
+  nil)
+
 ;;; Return the pane to use, or NIL.  One in the window that the pointer is
 ;;; in is preferred.  Unless TYPEIN-P is true, one that is only there for an
 ;;; outer request does not count.  The pane gets input while LAYER gets all of
 ;;; it, or while there is no such layer if LAYER is NIL.
-(defun find-interactor (typein-p &optional (layer (input-layer)))
+(defun find-interactor (typein-p &optional (layer (input-layer))
+				   (application (current-application)))
   (let ((panes (loop for pane in (reverse (listed-panes clim3:*port*))
 		     when (and (typep pane 'clim3:interactor-pane)
 			       (eq (layer-around pane) layer)
+			       (not (taken-p pane application))
 			       (or typein-p
 				   (not (typep pane 'typein-pane))))
 		       collect pane)))
