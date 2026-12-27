@@ -54,8 +54,8 @@
       ((:up :down :page-up :page-down) (output-vertical-target surface key point)))))
 
 (defun move-output-point (surface key control-p extend-p)
-  (let* ((point (or (output-point surface) (initial-output-point surface)))
-	 (extend-p (or extend-p (output-marking-p surface))))
+  (let ((point (or (output-point surface) (initial-output-point surface)))
+	(extend-p (or extend-p (output-marking-p surface))))
     (when point
       (let ((target (output-target surface key control-p extend-p point)))
 	(setf (output-anchor surface) (and extend-p (or (output-anchor surface) point))
