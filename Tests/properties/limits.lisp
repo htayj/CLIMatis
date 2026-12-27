@@ -286,3 +286,38 @@ top of the view."
                   (holds (= 1 (searches
                                (lambda () (clim3-framebuffer:update-entry entry))))))))
      :width 50 :height (* 6 count))))
+
+(defproperty limits.a-motion-looks-once-for-the-window-of-each-motion-zone
+    ((count (gen-integer-in 2 40)) (other-count (gen-integer-in 0 40)))
+    (:suite :clim3.properties.limits)
+  "Also of those in other windows of the port, and once more for the position that the handler
+gets. A new zone does not look at the others."
+  (let* ((port (make-instance 'test-port))
+         (called 0)
+         (boxes (list (clim3:vbox '()) (clim3:vbox '())))
+         (roots (mapcar #'clim3:wrap boxes)))
+    (flet ((zones (count)
+             (loop repeat count
+                   collect (clim3:motion (lambda (zone hpos vpos)
+                                           (declare (ignore zone hpos vpos))
+                                           (incf called))))))
+      (loop for box in boxes
+            for root in roots
+            for its-count in (list count other-count)
+            do (clim3:connect root port)
+               (setf (clim3:children box) (zones its-count)))
+      (let ((entry (clim3-framebuffer:find-zone-entry port (first roots))))
+        (holds (<= (call-counting-calls
+                    'clim3-ext:root-zone
+                    (lambda () (clim3-framebuffer:handle-pointer-position entry 1 1)))
+                   (+ (* 2 count) other-count 10)))
+        (holds (= called count))
+        (holds (<= (call-counting-calls
+                    'clim3-framebuffer::listed-zone
+                    (lambda ()
+                      (setf (clim3:children (first boxes))
+                            (append (zones count)
+                                    (coerce (clim3:children (first boxes)) 'list)))))
+                   (* 3 (+ count other-count 16))))))
+    (dolist (root roots)
+      (clim3:disconnect root port))))

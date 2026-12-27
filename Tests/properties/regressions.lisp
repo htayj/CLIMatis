@@ -3605,3 +3605,39 @@
 (define-regression modal.a-pane-does-not-keep-its-layer.in-a-closed-window
   modal.a-pane-does-not-keep-its-layer
   t t)
+
+(define-regression modal.a-layer-leaves-the-port-that-it-was-shown-on.opened-on-another-port
+  modal.a-layer-leaves-the-port-that-it-was-shown-on
+  nil t)
+
+(define-regression modal.zones-around-a-pane-keep-their-client.detached
+  modal.zones-around-a-pane-keep-their-client
+  0 0 nil nil nil)
+
+(define-regression modal.zones-around-a-pane-keep-their-client.inner-part-first
+  modal.zones-around-a-pane-keep-their-client
+  0 0 t nil nil)
+
+(define-regression modal.zones-around-a-pane-keep-their-client.listed-in-between
+  modal.zones-around-a-pane-keep-their-client
+  1 1 t t nil)
+
+(define-regression modal.zones-around-a-pane-keep-their-client.to-another-port
+  modal.zones-around-a-pane-keep-their-client
+  0 0 t nil t)
+
+(define-regression modal.a-menu-in-a-closed-window-is-dismissed.with-a-pane
+  modal.a-menu-in-a-closed-window-is-dismissed
+  t)
+
+(define-regression modal.the-feedback-of-a-drag-can-close-the-window.closed
+  modal.the-feedback-of-a-drag-can-close-the-window
+  nil t)
+
+(define-regression children.motion-zones-are-found-wherever-they-are.from-window-to-window
+  children.motion-zones-are-found-wherever-they-are
+  (:put :part-to-second))
+
+(define-regression children.motion-zones-are-found-wherever-they-are.put-into-a-detached-part
+  children.motion-zones-are-found-wherever-they-are
+  (:detach-part :put :part-to-first))

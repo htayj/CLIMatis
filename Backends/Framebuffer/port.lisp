@@ -65,7 +65,6 @@
    ;; most nodes again.
    (%largest-damage-size :initform nil :accessor largest-damage-size)
    (%most-nodes-made-p :initform nil :accessor most-nodes-made-p)
-   (%motion-zones :initform '() :accessor motion-zones)
    ;; The zones that have been told that the pointer is inside them,
    ;; innermost zone first.
    (%entered-zones :initform '() :accessor entered-zones)
@@ -793,8 +792,7 @@
 (defun let-go-of-window (entry)
   (setf (pixel-array entry) (make-array '(0 0) :element-type '(unsigned-byte 32)))
   (give-up-hierarchy entry)
-  (setf (environment entry) nil)
-  (setf (motion-zones entry) '()))
+  (setf (environment entry) nil))
 
 ;;; Make sure the window of ENTRY shows the current state of its zone
 ;;; hierarchy, and that the zones containing the pointer know about

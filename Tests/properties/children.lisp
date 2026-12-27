@@ -372,6 +372,112 @@ and only if a zone would get a second parent or a second place."
     (dolist (root roots)
       (clim3:disconnect root port))))
 
+(defproperty children.motion-handlers-are-called-in-the-order-of-before
+    ((steps (list (gen-member :add :add :take :put :detach :attach :reopen) :max-length 12)))
+    (:suite :clim3.properties.children)
+  "The zone that the window has heard of most recently comes first."
+  (let* ((port (make-instance 'test-port))
+         (called '())
+         (order '())
+         (taken nil)
+         (box (clim3:vbox '()))
+         (root (clim3:wrap box))
+         (place 0))
+    (clim3:connect root port)
+    (flet ((zones () (coerce (clim3:children box) 'list))
+           (new-zone ()
+             (clim3:motion (lambda (zone hpos vpos)
+                             (declare (ignore hpos vpos))
+                             (push zone called)))))
+      (dolist (step steps)
+        (ecase step
+          (:add (when (clim3:child root)
+                  (let ((zone (new-zone)))
+                    (setf (clim3:children box) (append (zones) (list zone)))
+                    (push zone order))))
+          (:take (when (zones)
+                   (setf taken (first (zones)))
+                   (setf (clim3:children box) (rest (zones)))))
+          (:put (when (and taken (clim3:child root))
+                  (setf (clim3:children box) (append (zones) (list (shiftf taken nil))))))
+          (:detach (setf (clim3:child root) nil))
+          (:attach (setf (clim3:child root) box))
+          (:reopen
+           (setf (clim3:child root) box)
+           (clim3:disconnect root port)
+           (clim3:connect root port)
+           ;; The one that is not there is told when it comes back.
+           (setf order (append (reverse (zones)) (set-difference order (zones))))))
+        (when (and taken (eq step :reopen))
+          (setf order (remove taken order)
+                taken nil))
+        (setf called '())
+        (clim3-framebuffer:handle-pointer-position
+         (clim3-framebuffer:find-zone-entry port root) (incf place) 1)
+        (holds (equal (reverse called)
+                      (if (clim3:child root)
+                          (remove-if-not (lambda (zone) (member zone (zones))) order)
+                          '())))))
+    (clim3:disconnect root port)))
+
+(defproperty children.a-handler-can-move-other-motion-zones
+    ((rules (list (tuple (gen-integer-in 0 4) (gen-integer-in 0 4)
+                         (gen-member :take :other-window :to-the-end :close))
+                  :max-length 6)))
+    (:suite :clim3.properties.children)
+  "Each zone is told at most once about a motion, and not when it is somewhere else."
+  (let* ((port (make-instance 'test-port))
+         (called '())
+         (boxes (list (clim3:vbox '()) (clim3:vbox '())))
+         (roots (mapcar #'clim3:wrap boxes))
+         (zones '()))
+    (flet ((carry-out (index zone)
+             (push index called)
+             (holds (eq (clim3-ext:root-zone zone) (first roots)))
+             (holds (eq (clim3-ext:parent (first roots)) port))
+             (loop for (who whom what) in rules
+                   for other = (elt zones whom)
+                   do (when (= who index)
+                        (dolist (box boxes)
+                          (setf (clim3:children box)
+                                (remove other (coerce (clim3:children box) 'list))))
+                        (ecase what
+                          (:take nil)
+                          (:close (clim3:disconnect (first roots) port))
+                          ((:other-window :to-the-end)
+                           (let ((box (elt boxes (if (eq what :other-window) 1 0))))
+                             (setf (clim3:children box)
+                                   (append (coerce (clim3:children box) 'list)
+                                           (list other))))))))))
+      (setf zones (loop for index below 5
+                        collect (let ((index index))
+                                  (clim3:motion (lambda (zone hpos vpos)
+                                                  (declare (ignore hpos vpos))
+                                                  (carry-out index zone))))))
+      (setf (clim3:children (first boxes)) zones)
+      (dolist (root roots)
+        (clim3:connect root port))
+      (clim3-framebuffer:handle-pointer-position
+       (clim3-framebuffer:find-zone-entry port (first roots)) 1 1)
+      (holds (equal called (remove-duplicates called)))
+      (dolist (root roots)
+        (when (clim3-ext:parent root)
+          (clim3:disconnect root port))))))
+
+(defproperty children.motion-zones-that-are-gone-are-not-listed-for-ever
+    ((count (gen-integer-in 15 25)))
+    (:suite :clim3.properties.children)
+  "The pointer does not move meanwhile."
+  (let* ((port (make-instance 'test-port))
+         (root (clim3:wrap)))
+    (clim3:connect root port)
+    (loop repeat 10
+          do (loop repeat count
+                   do (setf (clim3:child root) (clim3:motion #'list)))
+             (sb-ext:gc))
+    (holds (< (length (clim3-framebuffer::motion-listings port)) (* 5 count)))
+    (clim3:disconnect root port)))
+
 (defproperty children.must-be-a-proper-list
     ((count (gen-integer-in 0 6)) (end (gen-member :proper :dotted :circular))
      (target (gen-integer-in 0 5)) (before (gen-member nil :others :same :fewer)))

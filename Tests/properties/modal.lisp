@@ -632,7 +632,11 @@ order, perhaps to a window of another port."
           (holds (eq (clim3-ext:client zone) port)))
         (holds (equal (shown-text pane)
                       (clim3-application::documentation-text (clim3:pointer-documentation))))
-        (holds (equal (clim3-application::listed-panes port) (list pane))))
+        (holds (equal (clim3-application::listed-panes port) (list pane)))
+        ;; Nobody has asked for the pane meanwhile, so nobody is told again.
+        (setf (clim3:child slot) nil)
+        (attach slot outer)
+        (holds (every (lambda (zone) (zerop (tellings zone))) (remove pane (zones)))))
       (loop for window in windows
             for port in ports
             do (clim3:disconnect window port)))))

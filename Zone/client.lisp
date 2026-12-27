@@ -22,6 +22,9 @@
 
 (defclass clim3-ext:client-mixin ()
   ((%client :initform nil :accessor clim3-ext:client)
+   ;; True if the zone is to be told who its client is when it, or some zone
+   ;; around it, is attached, even if it is the client that it has.
+   (%tell-again-p :initform nil :accessor tell-again-p)
    (%scale :initform 1 :accessor clim3-ext:scale)
    ;; What the texts in the zone were measured with, or NIL.  The root of a
    ;; hierarchy knows it, and a zone that was detached, until it is attached
@@ -77,11 +80,12 @@
 ;;; Tell ZONE and the zones below it who their client is, and what their
 ;;; scales are.  When a zone already has the right client and the right
 ;;; scale, then so do the zones below it, and we can stop, unless
-;;; CONNECTING-P is true.
+;;; CONNECTING-P is true or somebody has called TELL-AGAIN.
 (defun tell-zones (zone client connecting-p)
   (labels ((aux (zone scale)
 	     (let ((other-client-p
 		     (or connecting-p
+			 (tell-again-p zone)
 			 (not (eq (clim3-ext:client zone) client))))
 		   (other-scale-p (/= (clim3-ext:scale zone) scale))
 		   (measures (measured-with zone)))
@@ -95,6 +99,8 @@
 			     measures-now))))
 	       (when (or other-client-p other-scale-p)
 		 (when other-client-p
+		   ;; What the zone attaches when it is told can find it here.
+		   (setf (tell-again-p zone) nil)
 		   (setf (clim3-ext:client zone) client))
 		 (when other-scale-p
 		   (setf (clim3-ext:scale zone) scale))
@@ -111,10 +117,11 @@
   (tell-zones zone client (eq (clim3-ext:parent zone) client)))
 
 ;;; ZONE is in no window.  Have it told again who its client is when it, or
-;;; some zone around it, is attached.
-(defun forget-client (zone)
+;;; some zone around it, is attached.  Until then, every zone keeps the client
+;;; that it has.
+(defun tell-again (zone)
   (loop while (clim3:zone-p zone)
-	do (setf (slot-value zone '%client) nil)
+	do (setf (tell-again-p zone) t)
 	   (setf zone (clim3-ext:parent zone))))
 
 ;;; Tell ZONE, which is the root of a connected hierarchy, and the zones
