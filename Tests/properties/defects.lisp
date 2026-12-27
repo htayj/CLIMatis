@@ -728,6 +728,19 @@
                      (lambda ()
                        (clim3-text::call-with-line-format stream format thunk))))))
 
+(define-planted-defect select-text.walk-the-background
+    (:suite :clim3.properties.select-text
+     :method (clim3-text::output-content (clim3-presentation::presented-block)))
+  (lambda (zone) (clim3-presentation::background zone)))
+
+(define-planted-defect select-text.print-the-gem
+    (:suite :clim3.properties.select-text
+     :method (clim3-text::output-content (clim3-text::row)))
+  (lambda (zone)
+    (if (typep zone 'clim3-ext:presented-line)
+        (clim3:paragraph (princ-to-string (clim3:gem zone)))
+        (call-original zone))))
+
 (define-planted-defect select-text.the-midpoint-belongs-to-the-left
     (:suite :clim3.properties.select-text :function clim3-text::output-on-right-p)
   (lambda (x left right) (> (* 2 x) (+ left right))))

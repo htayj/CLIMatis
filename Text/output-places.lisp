@@ -7,6 +7,8 @@
 			      (row index &key inner after-p upstream-p)))
   row index inner after-p upstream-p)
 
+;;; Return a string to copy for an indivisible zone.  A method may include
+;;; newlines.  It is called at copy time and must have no side effects.
 (defgeneric clim3-ext:zone-copy-text (zone))
 
 (defmethod clim3-ext:zone-copy-text (zone)

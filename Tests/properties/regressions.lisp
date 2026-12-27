@@ -709,6 +709,12 @@
 (define-regression select-text.soft-line-end-keeps-its-side.spaces
   select-text.soft-line-end-keeps-its-side :center 32)
 
+(define-regression select-text.slices-in-reading-order.closed-inside
+  select-text.slices-in-reading-order (:closed :split :deep :word) nil)
+
+(define-regression select-text.places-stay-with-their-row.trim
+  select-text.places-stay-with-their-row 2 t)
+
 (define-regression select-text.slices-in-reading-order.terminal-newline
   select-text.slices-in-reading-order (:letters :word :icon :blank :blank) t)
 
