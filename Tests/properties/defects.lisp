@@ -2018,6 +2018,12 @@
     (declare (ignore entry))
     (clim3:ptype designator)))
 
+(define-planted-defect dialogs.the-hint-is-only-the-type
+    (:suite :clim3.properties.dialogs :function clim3-application::hint-for-entry)
+  (lambda (entry)
+    (clim3-application::sentence
+     (clim3-presentation:type-description (clim3-application::entry-type entry)))))
+
 (define-planted-defect dialogs.only-the-gadget-itself-has-the-focus
     (:suite :clim3.properties.dialogs :function clim3-application::find-focusable)
   (lambda (predicate control)

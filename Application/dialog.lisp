@@ -535,7 +535,15 @@
 		 (or (not (blank-entry-p entry))
 		     (and (required-p entry) (finish-requested-p dialog))))))
 
-(defun status-of-field (dialog reading candidates activated-p)
+;;; Say what is wanted in the field of ENTRY.
+(defun hint-for-entry (entry)
+  (let ((description (clim3-presentation:type-description (entry-type entry)))
+	(prompt (string-right-trim ": " (or (entry-prompt entry) ""))))
+    (if (string= prompt "")
+	(sentence description)
+	(format nil "~a: ~a" prompt description))))
+
+(defun status-of-field (dialog entry reading candidates activated-p)
   (cond ((failure-shown-p reading activated-p)
 	 (list :error (clim3:parse-error-message
 		       (clim3-presentation::failure reading))))
@@ -546,9 +554,7 @@
 	((null (clim3-presentation::failure reading))
 	 (list :hint "Return goes on."))
 	(t
-	 (list :hint (sentence
-		      (clim3-presentation:type-description
-		       (clim3-presentation::reading-type reading)))))))
+	 (list :hint (hint-for-entry entry)))))
 
 (defmethod note-reading
     ((dialog dialog) field reading part-requests candidates activated-p)
@@ -565,7 +571,8 @@
       (when (current-dialog-p dialog)
 	(set-dialog-requests dialog field part-requests))
       (show-status dialog
-		   (status-of-field dialog reading candidates activated-p)))))
+		   (status-of-field dialog entry reading candidates
+				    activated-p)))))
 
 (defun select-everything (field)
   (let ((buffer (clim3-gadgets::buffer field)))
@@ -652,10 +659,7 @@
   (focus-control entry)
   (if (text-entry-p entry)
       (show-current-status dialog (finish-requested-p dialog))
-      (show-status dialog
-		   (list :hint (sentence
-				(clim3-presentation:type-description
-				 (entry-type entry)))))))
+      (show-status dialog (list :hint (hint-for-entry entry)))))
 
 ;;; Go to the first field after the one of ENTRY, in order and around, that
 ;;; something has to be done to, and return NIL.  If ENTRY is NIL, start with

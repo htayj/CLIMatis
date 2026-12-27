@@ -348,6 +348,32 @@
                                          'pair (if second-p '(nil t) '(t nil)))
                                    t)))))))
 
+;;; The last line says what is wanted, with the prompt if the field has one.
+(defproperty dialogs.the-hint-has-the-prompt
+    ((prompt (gen-member nil "" "Age" "Age:" "Age: ")) (gadget-p (gen-boolean)))
+    (:suite :clim3.properties.dialogs)
+  (with-edges ()
+    (let* ((type-name (if gadget-p 'toggle-pair 'integer))
+           (description (clim3-presentation:type-description (clim3:ptype type-name))))
+      (run-script
+       (list (lambda ()
+               ;; The first field has a value, so this goes to the other one.
+               (press-key #\Return)
+               (settle)
+               (unless gadget-p
+                 (clim3-framebuffer:handle-text-input (edge-entry) "1")
+                 (press-key #\Backspace)
+                 (settle))
+               (holds (equal (clim3-application::status (current-dialog))
+                             (list :hint
+                                   (if (member prompt '(nil "") :test #'equal)
+                                       (string-upcase description :end 1)
+                                       (concatenate 'string "Age: " description)))))))
+       (lambda ()
+         (clim3:accepting-values ()
+           (list (clim3:field 'number 'integer :default 1)
+                 (clim3:field 'wanted type-name :prompt prompt))))))))
+
 ;;; An error in the code of the application ends the dialog, and all those around it.
 
 (defun fail-on-five (object)
