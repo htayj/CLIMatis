@@ -2002,11 +2002,10 @@
     (throw (clim3-application::tag (clim3-application::dialog context))
       (list (list 'count object)))))
 
-(define-planted-defect dialogs.the-request-stays-with-the-first-field
+(define-planted-defect dialogs.the-request-stays-when-a-button-has-the-focus
     (:suite :clim3.properties.dialogs :function clim3-application::set-dialog-requests)
   (lambda (dialog field part-requests)
-    (unless (and field (typep (clim3-ext:current-request) 'clim3-application::dialog-request)
-                 (clim3-application::field (clim3-ext:current-request)))
+    (unless (null field)
       (call-original dialog field part-requests))))
 
 (define-planted-defect dialogs.done-does-not-look-for-missing-values

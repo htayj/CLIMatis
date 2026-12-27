@@ -52,6 +52,12 @@
                               :prompt "Limit")
           (clim3:field 'note 'typed-name :style :text :required nil))))
 
+(defun expected-ids (dependent-p)
+  (append '(count)
+          (loop for index below (if dependent-p (min (clim3:field-value 'count 0) 3) 0)
+                collect (list 'person index))
+          '(limit note)))
+
 (defun refuse-two ()
   (if (eql 2 (clim3:field-value 'count))
       '(("There can not be two." count))
@@ -146,6 +152,9 @@
                            (perform-dialog-step step)
                            (settle)
                            (check-dialog-state)
+                           (holds (equal (expected-ids dependent-p)
+                                         (mapcar #'clim3-application::id
+                                                 (dialog-entries))))
                            (cond ((not dependent-p)
                                   ;; Except for the one that (SETF FIELD-VALUE) causes.
                                   (unless (eq (first step) :set)

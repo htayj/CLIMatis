@@ -3015,6 +3015,12 @@
 (define-regression dialogs.only-the-contents-matter.refused
   dialogs.only-the-contents-matter nil t ((:set 2) (:focus 1) (:type 6) (:finish)))
 
+(define-regression dialogs.only-the-contents-matter.fields-that-a-default-calls-for
+  dialogs.only-the-contents-matter t nil ((:key (:left))))
+
+(define-regression dialogs.only-the-contents-matter.no-field-has-the-focus
+  dialogs.only-the-contents-matter nil nil ((:key (#\Tab :shift)) (:key (:left))))
+
 (define-regression dialogs.only-the-contents-matter.return-on-the-cancel-button
   dialogs.only-the-contents-matter nil nil
   ((:key (#\Tab)) (:key (#\Tab :shift)) (:key (#\Tab :shift)) (:key (#\Return))))
