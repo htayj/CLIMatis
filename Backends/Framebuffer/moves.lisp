@@ -366,7 +366,7 @@
 		 (from (* (- row dv) width)))
 	     (replace vector vector
 		      :start1 (+ to hstart) :end1 (+ to hend)
-		      :start2 (+ from (- hstart dh))))))
+		      :start2 (+ from (- hstart dh)) :end2 (+ from (- hend dh))))))
     (if (plusp dv)
 	(loop for row from (1- vend) downto vstart
 	      do (copy row))

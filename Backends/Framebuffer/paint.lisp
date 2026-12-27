@@ -219,11 +219,16 @@
   (declare (type pixel-array pa)
 	   (type (unsigned-byte 32) value hstart vstart hend vend))
   (count-work counters-pixels-filled (* (- hend hstart) (- vend vstart)))
-  (let ((width (array-dimension pa 1))
-	(vector (sb-ext:array-storage-vector pa)))
-    (loop for vpos from vstart below vend
-	  do (fill vector value :start (+ (* vpos width) hstart)
-				:end (+ (* vpos width) hend)))))
+  (when (and (< hstart hend) (< vstart vend))
+    (let* ((width (array-dimension pa 1))
+	   (vector (sb-ext:array-storage-vector pa))
+	   (first (+ (* vstart width) hstart))
+	   (end (+ (* vstart width) hend)))
+      (fill vector value :start first :end end)
+      (loop for vpos from (1+ vstart) below vend
+	    for row = (* vpos width)
+	    do (replace vector vector :start1 (+ row hstart) :end1 (+ row hend)
+				      :start2 first :end2 end)))))
 
 (defun blend-clipping-region (pa r g b hstart vstart hend vend)
   (declare (type (simple-array (unsigned-byte 8) (256)) r g b)
