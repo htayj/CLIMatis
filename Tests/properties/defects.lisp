@@ -5399,3 +5399,13 @@
     (unless (null (clim3-application::transcript-lines pane))
       (setf (clim3:vsprawl (clim3-application::transcript-frame pane))
             (clim3-sprawl:sprawl 18 (* 18 (clim3-application::transcript-lines pane)) nil)))))
+
+(define-planted-defect select-text.lines-of-a-zone-are-joined
+    (:suite :clim3.properties.select-text :function clim3-text::join-texts)
+  (lambda (texts separator)
+    (declare (ignore separator))
+    (call-original texts #\Space)))
+
+(define-planted-defect select-text.the-text-in-a-zone-is-not-copied
+    (:suite :clim3.properties.select-text :function clim3-text::texts-of-children)
+  (constantly '()))

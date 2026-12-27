@@ -5212,3 +5212,15 @@
 
 (define-regression typed-input.a-transcript-leaves-the-room-to-others.little-room
   typed-input.a-transcript-leaves-the-room-to-others 8 130)
+
+(define-regression select-text.a-zone-is-copied-as-it-is-shown.lines
+  select-text.a-zone-is-copied-as-it-is-shown (:vbox :hbox) ("red" nil "two words"))
+
+(define-regression select-text.a-zone-is-copied-as-it-is-shown.grid
+  select-text.a-zone-is-copied-as-it-is-shown (:grid :paragraph) ("red" nil))
+
+(define-regression select-text.a-zone-is-copied-as-it-is-shown.no-text
+  select-text.a-zone-is-copied-as-it-is-shown (:hbox) (nil))
+
+(define-regression select-text.gadgets-and-objects-are-copied-as-they-are-shown.secret
+  select-text.gadgets-and-objects-are-copied-as-they-are-shown "secret")
