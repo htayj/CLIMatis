@@ -160,7 +160,9 @@
   (let ((reading (clim3-presentation::read-contents
 		  (field-type field) elements)))
     (unless (null failure)
-      (setf (clim3-presentation::failure reading) failure))
+      ;; The parser has gone on after what is wrong.
+      (setf (clim3-presentation::failure reading) failure
+	    (clim3-presentation::stop reading) 0))
     (setf (known-elements field) elements
 	  (known-caret field) caret
 	  (reading field) reading

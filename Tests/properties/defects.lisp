@@ -5313,7 +5313,7 @@
       (when (null (clim3-presentation::failure reading))
         (clim3-presentation::finish-reading reading)
         (when (consp (clim3-presentation::object reading))
-          (eval (second (clim3-presentation::object reading)))))
+          (value-of-form (second (clim3-presentation::object reading)))))
       reading)))
 
 (define-planted-defect forms.the-arguments-of-a-command-are-not-finished

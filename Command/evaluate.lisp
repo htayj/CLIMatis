@@ -13,6 +13,7 @@
 ;;; When this command is in the command table, the user can type a form in
 ;;; place of a command.
 (clim3:define-command clim3:evaluate-form ((form clim3:form :prompt "form"))
+  ;; mallet:suppress no-eval -- this is what the user asks for
   (let ((values (multiple-value-list (eval form))))
     (fresh-line)
     (dolist (value values)
