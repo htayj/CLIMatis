@@ -88,6 +88,25 @@
           (holds (string= (clim3-text::output-string output a b)
                           text :start2 (min i j) :end2 (max i j))))))))
 
+(defproperty select-text.styles-join-but-stops-separate
+    ((wrap-p (gen-boolean)) (stop (gen-integer-in 0 100)))
+    (:suite :clim3.properties.select-text)
+  (let* ((output (clim3:transcript :wrap wrap-p))
+         (stream (clim3:make-text-output-stream output)))
+    (write-selection-sample stream :split)
+    (clim3:tab-to stream stop)
+    (write-string "abc" stream)
+    (terpri stream)
+    (let* ((a (clim3-text::output-start output))
+           (b (clim3-text::move-output-place output a 1 t))
+           (c (clim3-text::move-output-place output b 1 t)))
+      (holds (string= "αβ" (clim3-text::output-string output a b)))
+      (holds (string= "abc" (clim3-text::output-string output c b)))
+      (multiple-value-bind (from to) (clim3-text::output-unit-bounds output b :word)
+        (holds (string= "abc" (clim3-text::output-string output from to))))
+      (multiple-value-bind (from to) (clim3-text::output-unit-bounds output b :line)
+        (holds (string= (format nil "αβabc~%") (clim3-text::output-string output from to)))))))
+
 (defproperty select-text.motion-reads-each-unit-once
     ((operations (list (gen-member :letters :word :nested :icon :blank :closed :split :deep)
                        :max-length 6))
