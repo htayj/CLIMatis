@@ -947,10 +947,10 @@
 (define-planted-defect text-streams.a-presentation-has-the-wrong-object
     (:suite :clim3.properties.text-streams
      :function clim3-ext:call-with-output-as-presentation)
-  (lambda (stream object type thunk)
+  (lambda (stream object type thunk &key wrap)
     (declare (ignore type))
     (let ((object (list object)))
-      (call-original stream object (clim3:ptype-of object) thunk))))
+      (call-original stream object (clim3:ptype-of object) thunk :wrap wrap))))
 
 (define-planted-defect text-streams.a-highlight-asks-for-a-layout
     (:suite :clim3.properties.text-streams :function clim3-zone::mark-look-changed)
