@@ -27,6 +27,10 @@
 	    nil)
 	(call-next-method)))
 
+(defmethod clim3-ext:looks-the-same-anywhere-p
+    ((zone clim3-ext:presented-line))
+  :clipped)
+
 (defmethod clim3-ext:paint ((zone clim3-ext:presented-line))
   (when (highlighted-p zone)
     (clim3:paint-rectangle clim3:*presentation-highlight-color*))
