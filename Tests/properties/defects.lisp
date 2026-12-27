@@ -3372,6 +3372,10 @@
     (declare (ignore text))
     (not (null keystroke))))
 
+(define-planted-defect typein.the-focus-is-not-passed-on
+    (:suite :clim3.properties.typein :function clim3-application::focus-field)
+  #'clim3:focus)
+
 (define-planted-defect typein.a-covered-field-accepts-the-focus
     (:suite :clim3.properties.typein :function clim3-application::covering-typein)
   (constantly nil))
