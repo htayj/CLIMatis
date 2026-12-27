@@ -106,9 +106,11 @@
 	 (typeout (clim3-gadgets:show-edge-zone
 		   window
 		   (clim3:border *typeout-margin*
-				 (if (null below)
-				     transcript
-				     (clim3:vbox* transcript below)))
+				 (edge-column
+				  (if (null below)
+				      transcript
+				      (clim3:vbox* transcript below))
+				  :anchored-p (not (null anchor))))
 		   (if (null anchor) :top :clear)
 		   'typeout
 		   :anchor anchor)))

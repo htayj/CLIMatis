@@ -94,8 +94,8 @@
    (clim3:hscroll (clim3:left text))
    (clim3:hbrick *pane-margin*)))
 
-(defun show-documentation (pane entries prompt)
-  (let ((text (or (documentation-text entries prompt) (default-text pane))))
+(defun show-documentation (pane entries prompt default)
+  (let ((text (or (documentation-text entries prompt) default)))
     (unless (equal text (shown-text pane))
       (setf (shown-text pane) text)
       (setf (clim3:child pane)
@@ -121,6 +121,14 @@
       '()
       entries))
 
+;;; Return what PANE shows if it has nothing to say.  The default is for when
+;;; nothing is asked for, so it would be wrong while the user sees a prompt of
+;;; APPLICATION somewhere else.
+(defun text-without-prompt (pane application)
+  (if (null (prompt-text (clim3-presentation:requests-of application) nil))
+      (default-text pane)
+      ""))
+
 ;;; This is called whenever the zones are displayed, so the text is only made
 ;;; if the reason for it has changed.
 (defmethod follow-state ((pane clim3:pointer-documentation-pane) entries)
@@ -129,17 +137,18 @@
 			  (place-for-prompt-p pane (current-application)))
 		     (clim3:input-context-prompt context)
 		     nil))
-	 (state (list (only-gestures entries) prompt (default-text pane))))
+	 (default (text-without-prompt pane (current-application)))
+	 (state (list (only-gestures entries) prompt default)))
     (unless (and (not (null (shown-state pane)))
 		 (every #'eq state (shown-state pane)))
       (setf (shown-state pane) state)
-      (show-documentation pane (first state) prompt))))
+      (show-documentation pane (first state) prompt default))))
 
 (defun show-current-documentation (pane)
   (let ((clim3:*port* (listing-port pane)))
     (cond ((null clim3:*port*)
 	   (setf (shown-state pane) '())
-	   (show-documentation pane '() nil))
+	   (show-documentation pane '() nil (default-text pane)))
 	  (t
 	   (follow-state pane (clim3:pointer-documentation))))))
 

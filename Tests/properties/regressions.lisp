@@ -2286,6 +2286,10 @@
   text-objects.a-drag-starts-where-the-press-was nil "ab" 40 10 1
   ((:command :beginning-of-line nil) (:type 0) (:move 5 10)))
 
+(define-regression text-objects.a-drag-starts-where-the-press-was.yanked
+  text-objects.a-drag-starts-where-the-press-was nil "a" 4 4 2
+  ((:command :backward-kill-word nil) (:command :yank nil)))
+
 (define-regression fields.nothing-is-typed-behind-a-layer.another-window
   fields.nothing-is-typed-behind-a-layer (:field :field) ((nil nil)) "ab")
 
@@ -2488,10 +2492,16 @@
   fallback.measured-like-painted 0 "́")
 
 (define-regression fallback.late-glyphs-are-shown.after-three-seconds
-  fallback.late-glyphs-are-shown :text "a漢字b" 1 (1 3))
+  fallback.late-glyphs-are-shown :text "a漢字b" 1 (1 3) :nothing)
 
 (define-regression fallback.late-glyphs-are-shown.editor
-  fallback.late-glyphs-are-shown :editor "a漢字b" 3/2 (1/10 3/10))
+  fallback.late-glyphs-are-shown :editor "a漢字b" 3/2 (1/10 3/10) :nothing)
+
+(define-regression fallback.late-glyphs-are-shown.before-the-event-loop
+  fallback.late-glyphs-are-shown :text "e漢́" 2 (1/10 3/10) :wait)
+
+(define-regression fallback.late-glyphs-are-shown.already-in-the-first-look
+  fallback.late-glyphs-are-shown :text "e漢́" 2 (1/10 3/10) :update)
 
 (define-regression fallback.fonts-of-styles-are-waited-for.three-seconds
   fallback.fonts-of-styles-are-waited-for (1 3) nil)
@@ -3575,6 +3585,63 @@
 (define-regression dialogs.return-goes-to-what-is-missing.nothing
   dialogs.return-goes-to-what-is-missing (nil nil) 0)
 
+(define-regression dialogs.every-place-is-left-clean.left-alone
+  dialogs.every-place-is-left-clean :edge :escape nil)
+
+(define-regression dialogs.every-place-is-left-clean.window-closed
+  dialogs.every-place-is-left-clean :edge :lost nil)
+
+(define-regression dialogs.every-place-is-left-clean.nested-windows
+  dialogs.every-place-is-left-clean :window :lost t)
+
+(define-regression dialogs.every-place-is-left-clean.place-removed
+  dialogs.every-place-is-left-clean :place :lost nil)
+
+(define-regression dialogs.every-place-is-left-clean.nested-in-a-place
+  dialogs.every-place-is-left-clean :place :cancel t)
+
+(define-regression dialogs.every-place-is-left-clean.return-in-a-place
+  dialogs.every-place-is-left-clean :place :finish nil)
+
+(define-regression dialogs.every-place-is-left-clean.outer-request
+  dialogs.every-place-is-left-clean :edge :supply nil)
+
+(define-regression dialogs.every-place-is-left-clean.outer-request-from-a-window
+  dialogs.every-place-is-left-clean :window :supply t)
+
+(define-regression dialogs.an-update-leaves-the-place-alone.twice
+  dialogs.an-update-leaves-the-place-alone (1 2))
+
+(define-regression dialogs.the-parts-stay-together.edge
+  dialogs.the-parts-stay-together :edge 5120 1440)
+
+(define-regression dialogs.the-parts-stay-together.window
+  dialogs.the-parts-stay-together :window 5120 1440)
+
+(define-regression dialogs.the-parts-stay-together.place
+  dialogs.the-parts-stay-together :place 5120 1440)
+
+(define-regression dialogs.only-the-contents-matter.fields-go-away
+  dialogs.only-the-contents-matter t nil ((:focus 11) (:key (#\Tab)) (:set 0)))
+
+(define-regression dialogs.what-has-the-focus-can-be-seen.first-field
+  dialogs.what-has-the-focus-can-be-seen :edge 1 (100))
+
+(define-regression dialogs.what-has-the-focus-can-be-seen.window
+  dialogs.what-has-the-focus-can-be-seen :window 8 (:next :next :next :next :next 200 :next))
+
+(define-regression dialogs.what-has-the-focus-can-be-seen.buttons
+  dialogs.what-has-the-focus-can-be-seen :window 6 (200 :previous :previous 150 600 120))
+
+(define-regression dialogs.what-has-the-focus-can-be-seen.place
+  dialogs.what-has-the-focus-can-be-seen :place 12 (150 :previous :next :next))
+
+(define-regression dialogs.an-edge-moves-with-its-texts.nothing-typed
+  dialogs.an-edge-moves-with-its-texts ())
+
+(define-regression dialogs.an-edge-moves-with-its-texts.something-typed
+  dialogs.an-edge-moves-with-its-texts (0 1))
+
 (define-regression dialogs.nothing-is-left-behind.nested
   dialogs.nothing-is-left-behind :finish t)
 
@@ -3619,6 +3686,9 @@
 
 (define-regression application.runs-and-exits-like-model.question
   application.runs-and-exits-like-model ((:ask 0) (:supply 0) (:ask 0) (:escape 0)) nil nil)
+
+(define-regression application.runs-and-exits-like-model.key-of-a-command-while-asking
+  application.runs-and-exits-like-model ((:ask 0) (:fail 0)) nil nil)
 
 (define-regression damage.equals-a-complete-repaint.pane-without-a-field
   damage.equals-a-complete-repaint
@@ -3873,6 +3943,10 @@
 
 (define-regression measuring.methods-of-other-ports-are-called.text
   measuring.methods-of-other-ports-are-called "ab" 0 nil 1)
+
+;;; The lines go to and fro, so there is an outline without any area.
+(define-regression measuring.truetype-edges-equal-the-points.no-area
+  measuring.truetype-edges-equal-the-points (((0 0 nil) (1 -16 nil))) 5)
 
 (define-regression measuring.truetype-edges-equal-the-points.curve
   measuring.truetype-edges-equal-the-points
@@ -4797,11 +4871,53 @@
   typein.nothing-is-left-behind
   ((:keyboard t) (:ask 0) (:keyboard nil) (:modal) (:close) (:focus nil)))
 
+(define-regression typein.no-default-while-something-is-asked-for.a-field
+  typein.no-default-while-something-is-asked-for (:documentation :prompt) t "Question")
+
+(define-regression typein.no-default-while-something-is-asked-for.two-panes
+  typein.no-default-while-something-is-asked-for (:documentation :prompt) nil "Question")
+
+(define-regression typein.wide-windows-have-a-column.900
+  typein.wide-windows-have-a-column 900 t 0)
+
+(define-regression typein.wide-windows-have-a-column.1100
+  typein.wide-windows-have-a-column 1100 nil 0)
+
+(define-regression typein.wide-windows-have-a-column.5120
+  typein.wide-windows-have-a-column 5120 t 0)
+
+(define-regression typein.wide-windows-have-a-column.wide-output
+  typein.wide-windows-have-a-column 5120 t 3000)
+
+(define-regression typein.the-list-begins-where-the-field-does.900
+  typein.the-list-begins-where-the-field-does 900 nil)
+
+(define-regression typein.the-list-begins-where-the-field-does.1100
+  typein.the-list-begins-where-the-field-does 1100 200)
+
+(define-regression typein.the-list-begins-where-the-field-does.5120
+  typein.the-list-begins-where-the-field-does 5120 nil)
+
+(define-regression typein.the-list-begins-where-the-field-does.in-the-page
+  typein.the-list-begins-where-the-field-does 5120 2000)
+
 (define-regression typein.the-prompt-of-a-part-is-in-the-line.both-panes
   typein.the-prompt-of-a-part-is-in-the-line (:documentation :prompt) "typed-pay 5 " nil)
 
 (define-regression dialogs.the-label-is-the-prompt.two-windows
-  dialogs.the-label-is-the-prompt :documentation :prompt (0 1))
+  dialogs.the-label-is-the-prompt :documentation :prompt :modal (0 1))
+
+(define-regression dialogs.the-label-is-the-prompt.edge
+  dialogs.the-label-is-the-prompt :prompt :documentation :edge (0 1))
+
+(define-regression dialogs.the-label-is-the-prompt.place
+  dialogs.the-label-is-the-prompt :prompt :prompt :place (1 0))
+
+(define-regression dialogs.a-place-goes-away-with-what-is-around-it.gadget
+  dialogs.a-place-goes-away-with-what-is-around-it t 1 nil)
+
+(define-regression dialogs.a-place-goes-away-with-what-is-around-it.nested
+  dialogs.a-place-goes-away-with-what-is-around-it nil 2 t)
 
 (define-regression typein.the-prompt-is-seen-once.each-place
   typein.the-prompt-is-seen-once
@@ -4986,6 +5102,12 @@
 
 (define-regression keyboard.a-plain-key-shows-hints-only-if-it-is-free.free
   keyboard.a-plain-key-shows-hints-only-if-it-is-free nil nil t)
+
+(define-regression keyboard.a-plain-key-shows-hints-only-if-it-is-free.key-of-a-command
+  keyboard.a-plain-key-shows-hints-only-if-it-is-free :key nil t)
+
+(define-regression keyboard.a-plain-key-shows-hints-only-if-it-is-free.first-key-of-a-command
+  keyboard.a-plain-key-shows-hints-only-if-it-is-free :prefix nil t)
 
 (define-regression keyboard.a-scroller-takes-the-focus-if-nothing-inside-does.wheel
   keyboard.a-scroller-takes-the-focus-if-nothing-inside-does nil nil

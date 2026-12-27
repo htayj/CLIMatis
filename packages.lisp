@@ -259,7 +259,7 @@
    #:interactor-pane
    #:typed-field #:typed-field-object
    #:accepting-values #:accept-values #:field #:fields #:field-value
-   #:finish-dialog #:cancel-dialog
+   #:finish-dialog #:cancel-dialog #:dialog-place
    #:field-style #:unsuitable-style
    #:no-dialog #:duplicate-field #:dialog-effect-in-body
    #:dialog-does-not-settle

@@ -2268,9 +2268,9 @@
 
 (define-planted-defect modal.panes-keep-their-text
     (:suite :clim3.properties.modal :function clim3-application::show-documentation)
-  (lambda (pane entries prompt)
+  (lambda (pane entries prompt default)
     (when (null (clim3:child pane))
-      (call-original pane entries prompt))))
+      (call-original pane entries prompt default))))
 
 (define-planted-defect fields.the-caret-is-told-in-pixels
     (:suite :clim3.properties.fields :function clim3-framebuffer::wanted-text-input)
@@ -2446,6 +2446,47 @@
 (define-planted-defect typed-fields.an-update-puts-the-object-again
     (:suite :clim3.properties.typed-fields :function clim3-application::told-objects)
   (constantly '(:nothing)))
+
+;; The dialog can be anywhere, but the keys that no field wants do nothing.
+(define-planted-defect dialogs.the-frame-wants-no-keys
+    (:suite :clim3.properties.dialogs
+     :method (clim3:handle-event (clim3-application::dialog-frame
+                                  clim3:key-press-event)))
+  (constantly nil))
+
+(define-planted-defect dialogs.every-place-is-modal
+    (:suite :clim3.properties.dialogs :function clim3-application::usable-place)
+  (constantly :modal))
+
+(define-planted-defect dialogs.an-update-empties-the-place
+    (:suite :clim3.properties.dialogs
+     :method (clim3-ext:own-children-p (clim3:dialog-place)))
+  (constantly nil))
+
+(define-planted-defect dialogs.a-wide-place-pulls-the-parts-apart
+    (:suite :clim3.properties.dialogs :function clim3-application::zone-for-place)
+  (lambda (place title zone)
+    (declare (ignore place title))
+    zone))
+
+(define-planted-defect dialogs.a-smaller-view-forgets-the-focus
+    (:suite :clim3.properties.dialogs :function clim3-gadgets::focus-extent)
+  (constantly nil))
+
+(define-planted-defect dialogs.nobody-looks-for-the-place
+    (:suite :clim3.properties.dialogs
+     :method (clim3-application::misplaced-p (clim3-application::placed-dialog)))
+  (constantly nil))
+
+(define-planted-defect dialogs.a-place-keeps-the-last-dialog
+    (:suite :clim3.properties.dialogs :function clim3-application::show-innermost-dialog)
+  (lambda (place)
+    (unless (null (clim3-application::dialog-zones place))
+      (call-original place))))
+
+(define-planted-defect dialogs.a-dialog-that-has-moved-has-no-focus
+    (:suite :clim3.properties.dialogs :function clim3-application::focus-again)
+  (constantly nil))
 
 (define-planted-defect dialogs.texts-are-in-the-zones
     (:suite :clim3.properties.dialogs :function clim3-application::find-controls)
@@ -3549,6 +3590,24 @@
      :method (clim3-application::labeled-zone (clim3-application::dialog-request)))
   (constantly nil))
 
+(define-planted-defect typein.the-default-is-shown-while-asking
+    (:suite :clim3.properties.typein :function clim3-application::text-without-prompt)
+  (lambda (pane application)
+    (declare (ignore application))
+    (clim3-application::default-text pane)))
+
+(define-planted-defect typein.the-column-is-as-wide-as-the-window
+    (:suite :clim3.properties.typein :function clim3-application::column-width)
+  (lambda (zone width) (declare (ignore zone)) width))
+
+(define-planted-defect typein.wide-output-is-cut-off
+    (:suite :clim3.properties.typein :function clim3-application::column-width)
+  (lambda (zone width) (declare (ignore zone)) (min width 1100)))
+
+(define-planted-defect typein.the-list-begins-at-the-edge
+    (:suite :clim3.properties.typein :function clim3-application::anchor-start)
+  (constantly 0))
+
 (define-planted-defect typein.panes-repeat-the-prompt-of-a-part
     (:suite :clim3.properties.typein :function clim3-application::only-gestures)
   #'identity)
@@ -3771,7 +3830,8 @@
     (:suite :clim3.properties.modal
      :function clim3-application::show-current-documentation)
   (lambda (pane)
-    (clim3-application::show-documentation pane '() nil)))
+    (clim3-application::show-documentation
+     pane '() nil (clim3-application::default-text pane))))
 
 (define-planted-defect modal.detached-panes-stay-in-the-list
     (:suite :clim3.properties.modal :function clim3-application::in-window-of-p)
@@ -4130,6 +4190,12 @@
                    (list* (first contour) (second contour)
                           (mapcar (lambda (segment) (last segment 2)) (cddr contour)))
                    factor)))
+
+(define-planted-defect measuring.lines-are-far-from-the-curve
+    (:suite :clim3.properties.measuring :function clim3-truetype::add-contour)
+  (lambda (outline contour factor)
+    (let ((clim3-truetype::*largest-distance* 0.03d0))
+      (call-original outline contour factor))))
 
 (define-planted-defect measuring.contours-stay-open
     (:suite :clim3.properties.measuring :function clim3-truetype::add-contour)
@@ -5158,6 +5224,11 @@
   (lambda (function zone hpos vpos)
     (dolist (child (reverse (clim3:children zone)))
       (funcall function child hpos vpos))))
+
+(define-planted-defect keyboard.a-key-of-a-command-is-free-for-an-argument
+    (:suite :clim3.properties.keyboard :function clim3-command::meaning-of-keystrokes)
+  (lambda (sequence)
+    (if (clim3-command::acquiring-action-p) (call-original sequence) nil)))
 
 (define-planted-defect keyboard.two-hints-do-the-same
     (:suite :clim3.properties.keyboard :function clim3-ext:same-effect-p)
