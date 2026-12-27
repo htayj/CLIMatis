@@ -50,6 +50,38 @@ which has the size WIDTH, HEIGHT."
              (1 (tuple :contents (gen-integer-in 0 300) (gen-integer-in 0 300)))
              (1 (tuple :window (gen-integer-in 0 120) (gen-integer-in 0 120)))))
 
+;;; A vscroll of another width goes back to where the user has left it, once there is room
+;;; for that again. The place in the model is that position, with the height of the contents
+;;; when the width changed first, and the height of the window at the last layout.
+
+(defun model-place-position (place content-height)
+  (destructuring-bind (position old-height window-height) place
+    (declare (ignore window-height))
+    (cond ((>= position old-height) (+ content-height (- position old-height)))
+          ((< position content-height) position)
+          (t (max 0 (1- content-height))))))
+
+(defun model-place-to-keep (place position content-height)
+  (cond ((and place
+              (= position
+                 (max 0 (min (model-place-position place content-height)
+                             (- content-height (third place))))))
+         place)
+        ((plusp position)
+         (list position content-height nil))
+        (t
+         nil)))
+
+(defun moves-view-down-p (operation before after)
+  "Return true if the vertical position is set, maybe to what it was."
+  (destructuring-bind (operator a &optional b c) operation
+    (case operator
+      ((:to :set) t)
+      (:by (/= b 0))
+      (:units (and (eq a :vertical) (/= c 0)))
+      (:wheel (/= (second before) (second after)))
+      (t nil))))
+
 (defproperty scrolling.view-matches-a-model
     ((kind (gen-member 'clim3:scroll 'clim3:vscroll 'clim3:hscroll))
      (contents (tuple (gen-integer-in 0 300) (gen-integer-in 0 300)))
@@ -58,7 +90,8 @@ which has the size WIDTH, HEIGHT."
   (let* ((brick (apply #'plain-brick contents))
          (scroll (funcall kind brick))
          (window (list 60 50))
-         (model (list 0 0)))
+         (model (list 0 0))
+         (place nil))
     (with-window (entry scroll 60 50)
       (flet ((settle (positions)
                (loop for position in positions
@@ -108,10 +141,23 @@ which has the size WIDTH, HEIGHT."
                        (:contents (setf contents (list a b))
                         (resize-brick brick a b)
                         model)
-                       (:window (setf window (list a b))
-                        (set-test-entry-size entry a b)
-                        model))))
+                       (:window
+                        (let ((new-width-p (and (eq kind 'clim3:vscroll)
+                                                (/= (first window) 0)
+                                                (/= (first window) a)))
+                              (height (second contents)))
+                          (setf window (list a b))
+                          (set-test-entry-size entry a b)
+                          (when new-width-p
+                            (setf place (model-place-to-keep place (second model) height)))
+                          (if (and new-width-p place)
+                              (list 0 (model-place-position place height))
+                              model))))))
               (setf model (settle target))
+              (when (moves-view-down-p operation before model)
+                (setf place nil))
+              (when place
+                (setf place (list (first place) (second place) (second window))))
               (unless (eq moved-p :unknown)
                 (classify (if moved-p :moved :did-not-move))
                 (holds (eq (not (null moved-p)) (not (equal before model))))

@@ -1052,6 +1052,10 @@
 (define-regression scrolling.view-matches-a-model.past-the-end
   scrolling.view-matches-a-model clim3:scroll (100 100) ((:set 400 400)))
 
+(define-regression scrolling.view-matches-a-model.room-again
+  scrolling.view-matches-a-model clim3:vscroll (0 0)
+  ((:contents 0 51) (:to nil 1) (:window 1 51) (:window 2 0)))
+
 (define-regression scrolling.bars-do-not-lag.larger-window
   scrolling.bars-do-not-lag (10 300) t t ((200 200)))
 
