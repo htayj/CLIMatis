@@ -3887,6 +3887,10 @@
 (define-regression measuring.methods-of-other-ports-are-called.text
   measuring.methods-of-other-ports-are-called "ab" 0 nil 1)
 
+;;; The lines go to and fro, so there is an outline without any area.
+(define-regression measuring.truetype-edges-equal-the-points.no-area
+  measuring.truetype-edges-equal-the-points (((0 0 nil) (1 -16 nil))) 5)
+
 (define-regression measuring.truetype-edges-equal-the-points.curve
   measuring.truetype-edges-equal-the-points
   (((0 0 t) (900 0 nil) (900 900 t) (0 700 t))) 40)

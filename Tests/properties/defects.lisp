@@ -4103,6 +4103,12 @@
                           (mapcar (lambda (segment) (last segment 2)) (cddr contour)))
                    factor)))
 
+(define-planted-defect measuring.lines-are-far-from-the-curve
+    (:suite :clim3.properties.measuring :function clim3-truetype::add-contour)
+  (lambda (outline contour factor)
+    (let ((clim3-truetype::*largest-distance* 0.03d0))
+      (call-original outline contour factor))))
+
 (define-planted-defect measuring.contours-stay-open
     (:suite :clim3.properties.measuring :function clim3-truetype::add-contour)
   (lambda (outline contour factor)
