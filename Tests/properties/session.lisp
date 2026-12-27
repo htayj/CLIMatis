@@ -1253,3 +1253,281 @@ gets the original function and the arguments."
           (look)))
     (holds (eq held critical-p))
     (clim3-framebuffer::give-baton baton)))
+
+;;; A model of who handles what.  Threads start to run the loop, leave it,
+;;; and are ended; windows are connected; calls are posted for windows and
+;;; for threads.  The model says for each window and each thread which calls
+;;; are handled, in which order, and by which thread.
+;;;
+;;; Operations are (:enter 0), and (:leave N), (:kill N), (:post N),
+;;; (:tell N) and (:connect N), where N chooses among the threads or the
+;;; windows that there are.  Before a thread starts or stops, everything that
+;;; was posted has been handled, so the model has no races of its own; the
+;;; calls between are handled by several threads at once.
+
+(defun session-operation-p (operation)
+  (and (consp operation)
+       (member (first operation)
+               '(:enter :leave :kill :post :tell :connect))
+       (integerp (second operation))
+       (null (cddr operation))))
+
+(define-generator gen-session-operation () #'session-operation-p
+  (frequency (2 (tuple :enter (gen-integer-in 0 0)))
+             (1 (tuple :leave (gen-integer-in 0 5)))
+             (1 (tuple :kill (gen-integer-in 0 5)))
+             (6 (tuple :post (gen-integer-in 0 5)))
+             (3 (tuple :tell (gen-integer-in 0 5)))
+             (1 (tuple :connect (gen-integer-in 0 5)))))
+
+(defstruct script-runner
+  thread
+  (zone (clim3:wrap))
+  ;; The calls for the thread itself that it is expected to handle.
+  (told '()))
+
+(defstruct script-window
+  zone
+  ;; A MODEL-RUNNER, or NIL if the thread has ended and nobody runs the loop.
+  owner
+  (gone-p nil)
+  ;; What is expected to be handled, as (id . thread), and what waits for a
+  ;; thread that adopts the window.
+  (expected '())
+  (pending '()))
+
+(defstruct script-state
+  port
+  (live '())
+  (windows '())
+  (next-id 0)
+  (lock (bt:make-lock "script"))
+  ;; What was handled: for each zone a list of (id . thread), for each
+  ;; thread a list of ids, the newest first.
+  (handled (make-hash-table :test #'eq))
+  (strangers '()))
+
+(defun script-record (model key value)
+  (bt:with-lock-held ((script-state-lock model))
+    (push value (gethash key (script-state-handled model)))))
+
+(defun script-handled (model key)
+  (bt:with-lock-held ((script-state-lock model))
+    (reverse (gethash key (script-state-handled model)))))
+
+(defun script-entry (model zone)
+  (clim3-framebuffer::find-zone-entry (script-state-port model) zone))
+
+(defun script-tell (model runner function)
+  (clim3-port:mailbox-push
+   (clim3-ext:event-queue (script-state-port model))
+   (list :call nil function)
+   :token (script-runner-thread runner)))
+
+(defun script-quiet-p (model)
+  (and (every (lambda (window)
+                (= (length (script-handled model (script-window-zone window)))
+                   (length (script-window-expected window))))
+              (script-state-windows model))
+       (every (lambda (runner)
+                (= (length (script-handled model (script-runner-thread runner)))
+                   (length (script-runner-told runner))))
+              (script-state-live model))))
+
+(defun script-settle (model)
+  (holds (session-wait-until (lambda () (script-quiet-p model)) 5)
+         "Something that was posted is not handled."))
+
+;;; Return true if the windows of the port are those of the model, with
+;;; their owners.
+(defun script-windows-match-p (model)
+  (every (lambda (window)
+           (let ((entry (script-entry model (script-window-zone window)))
+                 (owner (script-window-owner window)))
+             (cond ((script-window-gone-p window) (null entry))
+                   ((null entry) nil)
+                   ((null owner)
+                    (not (bt:thread-alive-p
+                          (clim3-framebuffer::owner entry))))
+                   (t (eq (clim3-framebuffer::owner entry)
+                          (script-runner-thread owner))))))
+         (script-state-windows model)))
+
+(defun script-add-window (model zone runner)
+  (setf (script-state-windows model)
+        (append (script-state-windows model)
+                (list (make-script-window :zone zone :owner runner)))))
+
+(defun script-enter (model)
+  (let ((port (script-state-port model))
+        (runner (make-script-runner))
+        (ready (bt:make-semaphore))
+        (alone-p (null (script-state-live model))))
+    (setf (script-runner-thread runner)
+          (bt:make-thread
+           (lambda ()
+             (handler-case
+                 (let ((clim3-port:*several-runners-p* t))
+                   (clim3-port:call-as-runner
+                    port
+                    (lambda ()
+                      (clim3:connect (script-runner-zone runner) port)
+                      (bt:signal-semaphore ready)
+                      (catch 'script-end
+                        (clim3:event-loop port)))))
+               (error () nil)))
+           :name "script"))
+    (holds (bt:wait-on-semaphore ready :timeout 20))
+    ;; A thread that is alone with the port adopts what is there.
+    (when alone-p
+      (dolist (window (script-state-windows model))
+        (unless (script-window-gone-p window)
+          (setf (script-window-owner window) runner)
+          (setf (script-window-expected window)
+                (append (script-window-expected window)
+                        (loop for id in (script-window-pending window)
+                              collect (cons id (script-runner-thread runner)))))
+          (setf (script-window-pending window) '()))))
+    (script-add-window model (script-runner-zone runner) runner)
+    (push runner (script-state-live model))))
+
+;;; RUNNER has stopped.  With two or more others, the windows that it leaves
+;;; are disconnected; one other adopts them; with nobody they stay.
+(defun script-orphan (model runner)
+  (setf (script-state-live model)
+        (remove runner (script-state-live model)))
+  (let ((others (script-state-live model)))
+    (dolist (window (script-state-windows model))
+      (when (and (eq (script-window-owner window) runner)
+                 (not (script-window-gone-p window)))
+        (cond ((null others)
+               (setf (script-window-owner window) nil))
+              ((null (rest others))
+               (setf (script-window-owner window) (first others)))
+              (t
+               (setf (script-window-gone-p window) t)))))
+    (unless (null others)
+      (clim3:call-in-event-loop (script-state-port model) (constantly nil)))
+    (holds (session-wait-until (lambda () (script-windows-match-p model)) 5)
+           "The windows of a thread that stopped are not where they belong.")))
+
+(defun script-leave (model runner)
+  (let ((port (script-state-port model))
+        (zone (script-runner-zone runner)))
+    (script-tell model runner
+                (lambda ()
+                  (clim3:disconnect zone port)
+                  (throw 'script-end nil)))
+    (sb-thread:join-thread (script-runner-thread runner)
+                           :default nil :timeout 20)
+    (holds (not (bt:thread-alive-p (script-runner-thread runner))))
+    (dolist (window (script-state-windows model))
+      (when (eq (script-window-zone window) zone)
+        (setf (script-window-gone-p window) t)))
+    (script-orphan model runner)))
+
+(defun script-kill (model runner)
+  (sb-thread:terminate-thread (script-runner-thread runner))
+  (sb-thread:join-thread (script-runner-thread runner) :default nil :timeout 20)
+  (script-orphan model runner))
+
+(defun script-post (model window)
+  (let* ((id (incf (script-state-next-id model)))
+         (zone (script-window-zone window))
+         (entry (script-entry model zone))
+         (owner (script-window-owner window)))
+    (if (null owner)
+        (setf (script-window-pending window)
+              (append (script-window-pending window) (list id)))
+        (setf (script-window-expected window)
+              (append (script-window-expected window)
+                      (list (cons id (script-runner-thread owner))))))
+    (clim3-ext:post-event
+     (script-state-port model)
+     (list :call entry
+           (lambda ()
+             (let ((thread (bt:current-thread)))
+               (unless (eq (clim3-framebuffer::owner entry) thread)
+                 (bt:with-lock-held ((script-state-lock model))
+                   (push id (script-state-strangers model))))
+               (script-record model zone (cons id thread))))))))
+
+(defun script-tell-id (model runner)
+  (let ((id (incf (script-state-next-id model))))
+    (setf (script-runner-told runner)
+          (append (script-runner-told runner) (list id)))
+    (script-tell model runner
+                (lambda ()
+                  (script-record model (bt:current-thread) id)))))
+
+(defun script-connect (model runner)
+  (let ((zone (clim3:wrap))
+        (port (script-state-port model)))
+    (script-tell model runner (lambda () (clim3:connect zone port)))
+    (holds (session-wait-until
+            (lambda () (not (null (script-entry model zone)))) 5))
+    (script-add-window model zone runner)))
+
+(defun script-choose (list index)
+  (if (null list) nil (nth (mod index (length list)) list)))
+
+(defun script-operate (model operation)
+  (destructuring-bind (kind index) operation
+    (let ((runner (script-choose (reverse (script-state-live model)) index))
+          (window (script-choose (remove-if #'script-window-gone-p
+                                           (script-state-windows model))
+                                index)))
+      (ecase kind
+        (:enter
+         (when (< (length (script-state-live model)) 4)
+           (script-settle model)
+           (script-enter model)))
+        (:leave
+         (unless (null runner)
+           (script-settle model)
+           (script-leave model runner)))
+        (:kill
+         (unless (null runner)
+           (script-settle model)
+           (script-kill model runner)))
+        (:post
+         (unless (null window)
+           (script-post model window)))
+        (:tell
+         (unless (null runner)
+           (script-tell-id model runner)))
+        (:connect
+         (unless (null runner)
+           (script-connect model runner)))))))
+
+(defproperty session.matches-a-model
+    ((operations (list (gen-session-operation))))
+    (:suite :clim3.properties.session :max-size 16)
+  (let* ((port (clim3:make-port :test))
+         (model (make-script-state :port port)))
+    (unwind-protect
+         (progn
+           (dolist (operation operations)
+             (script-operate model operation))
+           (script-settle model)
+           (dolist (window (script-state-windows model))
+             (holds (equal (script-handled model (script-window-zone window))
+                           (script-window-expected window))
+                    "A window did not get its calls, each once, in order, ~
+                     in the thread that it belongs to."))
+           (dolist (runner (script-state-live model))
+             (holds (equal (script-handled model (script-runner-thread runner))
+                           (script-runner-told runner))
+                    "A thread did not get its calls, each once, in order."))
+           (holds (null (script-state-strangers model))
+                  "A call for a window ran in a thread that the window does ~
+                   not belong to."))
+      (dolist (runner (script-state-live model))
+        (script-tell model runner (lambda () (throw 'script-end nil))))
+      (dolist (runner (script-state-live model))
+        (let ((thread (script-runner-thread runner)))
+          (sb-thread:join-thread thread :default nil :timeout 5)
+          (when (bt:thread-alive-p thread)
+            (sb-thread:terminate-thread thread)
+            (sb-thread:join-thread thread :default nil :timeout 5))))
+      (clim3:destroy-port port))))

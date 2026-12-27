@@ -5289,3 +5289,15 @@
 
 (define-regression session.the-baton-is-kept-in-a-critical-section.outside
   session.the-baton-is-kept-in-a-critical-section nil)
+
+(define-regression session.matches-a-model.every-operation
+  session.matches-a-model
+  ((:enter 0) (:enter 0) (:enter 0) (:post 0) (:post 1) (:post 2) (:tell 1)
+   (:connect 2) (:post 3) (:post 0) (:kill 0) (:post 0) (:post 1) (:tell 0)
+   (:leave 0) (:post 0) (:post 1) (:tell 0) (:kill 0) (:post 0) (:post 1)
+   (:enter 0) (:post 0) (:post 1) (:enter 0) (:post 2) (:tell 1)))
+
+(define-regression session.matches-a-model.alone-again
+  session.matches-a-model
+  ((:enter 0) (:post 0) (:kill 0) (:post 0) (:post 0) (:enter 0) (:post 0)
+   (:post 1) (:leave 0) (:enter 0) (:post 0)))
