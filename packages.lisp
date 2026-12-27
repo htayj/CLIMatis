@@ -260,6 +260,8 @@
    #:menu-choose #:with-modal-zone #:notify-user
    #:pointer-documentation-pane
    #:status-pane #:title-pane #:menu-bar-pane #:prompt-pane
+   #:command-pane
+   #:output-pane
    #:interactor-pane
    #:interactor-stream
    #:typed-field #:typed-field-object

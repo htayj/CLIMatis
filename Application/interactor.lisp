@@ -298,6 +298,16 @@
   (show-transcript pane)
   (show-session pane nil))
 
+(defun make-interactor-pane
+    (class command-prompt columns focused-p transcript-lines transcript-limit)
+  (check-type command-prompt string)
+  (check-type columns (integer 1))
+  (check-type transcript-lines (or null (integer 1)))
+  (check-type transcript-limit (integer 1))
+  (make-instance class
+    :command-prompt command-prompt :columns columns :focused-p focused-p
+    :transcript-lines transcript-lines :transcript-limit transcript-limit))
+
 ;;; Return a pane.  COMMAND-PROMPT is the prompt for a command, and COLUMNS
 ;;; is the natural width of the field in characters.  If FOCUSED-P is true,
 ;;; the first field gets the focus, whatever it is for.  If TRANSCRIPT-LINES is
@@ -306,13 +316,8 @@
 (defun clim3:interactor-pane
     (&key (command-prompt "Command") (columns *default-columns*) focused-p
        transcript-lines (transcript-limit 2000))
-  (check-type command-prompt string)
-  (check-type columns (integer 1))
-  (check-type transcript-lines (or null (integer 1)))
-  (check-type transcript-limit (integer 1))
-  (make-instance 'clim3:interactor-pane
-    :command-prompt command-prompt :columns columns :focused-p focused-p
-    :transcript-lines transcript-lines :transcript-limit transcript-limit))
+  (make-interactor-pane 'clim3:interactor-pane command-prompt columns focused-p
+			transcript-lines transcript-limit))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -743,8 +748,7 @@
 	while (clim3:zone-p zone)
 	  thereis (find zone (clim3-ext:layers clim3:*port*) :test #'eq)))
 
-;;; Return true if PANE is only there for a request of some application other
-;;; than APPLICATION, so that it can not be used for one of APPLICATION.
+;;; Return true if PANE is reserved for another application.
 (defgeneric taken-p (pane application))
 
 (defmethod taken-p (pane application)

@@ -144,3 +144,65 @@
   (have-followers-look application))
 
 (clim3-ext:declare-changes-noted '(status-pane title-pane menu-bar-pane))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Typed commands and their output.
+;;;
+;;; Other applications can run on the same port.  Even a question that
+;;; comes by way of CALL-IN-APPLICATION belongs in its own application.
+
+(defclass application-pane ()
+  ((%application :initform clim3:*application* :reader application-of)))
+
+(defmethod clim3-ext:slot-roles append ((zone application-pane))
+  '((%application :derived)))
+
+(defmethod taken-p ((pane application-pane) application)
+  (not (eq (application-of pane) application)))
+
+(defclass command-pane (application-pane clim3:interactor-pane) ())
+
+;;; An interactor for this application alone, with the focus at first.
+(defun clim3:command-pane
+    (&key (prompt "Command") (columns *default-columns*) (focused-p t)
+       transcript-lines (transcript-limit 2000))
+  (check-type clim3:*application* clim3:paned-application)
+  (make-interactor-pane 'command-pane prompt columns focused-p
+			transcript-lines transcript-limit))
+
+(defclass output-pane (application-pane listed-pane clim3:frame)
+  ((%transcript-stream :initarg :stream :reader transcript-stream)))
+
+(defmethod clim3-ext:slot-roles append ((zone output-pane))
+  '((%transcript-stream :derived)))
+
+;;; An update leaves the transcript and the position in it alone.
+(defmethod clim3-ext:own-children-p ((zone output-pane))
+  t)
+
+;;; LINES is the natural height, not the maximum as in an interactor.
+(defun clim3:output-pane (&key (lines 12) (limit 2000))
+  (check-type clim3:*application* clim3:paned-application)
+  (check-type lines (integer 1))
+  (let ((transcript (make-pane-transcript limit)))
+    (make-instance 'output-pane
+      :stream (clim3:make-text-output-stream transcript)
+      :hsprawl (clim3-sprawl:sprawl 0 400 nil)
+      :vsprawl (clim3-sprawl:sprawl 0 (* lines *transcript-line-height*) nil)
+      :children (transcript-area (make-transcript-scroller transcript)))))
+
+;;; The first pane listed that is still in a window of APPLICATION.
+(defun output-pane-stream (application)
+  (unless (null clim3:*port*)
+    (loop for pane in (reverse (listed-panes clim3:*port*))
+	  when (and (typep pane 'output-pane)
+		    (not (taken-p pane application))
+		    (member (clim3-ext:root-zone pane) (windows application)))
+	    return (transcript-stream pane))))
+
+;;; Only the output goes here.  NOTE-ANSWER still uses the interactor.
+(defmethod clim3:interactor-stream ((application clim3:paned-application))
+  (or (output-pane-stream application) (call-next-method)))
+
+(clim3-ext:declare-changes-noted '(command-pane output-pane) :any-function-p t)
