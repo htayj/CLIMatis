@@ -94,10 +94,12 @@
 	(setf (clim3:hsprawl old) hsprawl)))
     (let ((vsprawl (new-sprawl (clim3:vsprawl new) (clim3:vsprawl old)
 			       +vsprawl-described+)))
-      ;; Even with no vertical sprawl, OLD can have remembered the height
-      ;; it had for a particular width.
+      ;; Forget the dependence on width and any remembered height, unless
+      ;; setting the horizontal sprawl has already done that.
       (when (or (not (eq vsprawl (clim3:vsprawl old)))
-		(and resized-p (null vsprawl)))
+		(and resized-p (null vsprawl)
+		     (typep old 'clim3-ext:sprawls-mixin)
+		     (not (eq :unknown (clim3-zone::height-dependence old)))))
 	(setf (clim3:vsprawl old) vsprawl)))
     (note-described-sprawls old new)))
 
