@@ -144,14 +144,25 @@
 			       (clim3-presentation:type-description label))
 			   stream))))))
 
+;;; An answer that has no parts, such as an integer, stands for the object
+;;; itself.
+(defun write-typed-input (stream input type object label)
+  (let* ((text (trimmed-text (clim3:typed-input-text input)))
+	 (string (clim3-edit:text-string text))
+	 (parts (clim3:typed-input-parts input))
+	 (secrets (secret-ranges (clim3-presentation::all-parts input))))
+    (if (and (null parts) (null secrets))
+	(write-parts stream string
+		     (list (list type 0 (length string) object label)) '())
+	(write-parts stream (clim3-edit:text-string
+			     (clim3:typed-input-text input))
+		     parts secrets))))
+
 (defun write-answer (stream prompt type object label gesture)
   (fresh-line stream)
   (write-prompt stream prompt)
   (if (typep gesture 'clim3:typed-input)
-      (write-parts stream
-		   (clim3-edit:text-string (clim3:typed-input-text gesture))
-		   (clim3:typed-input-parts gesture)
-		   (secret-ranges (clim3-presentation::all-parts gesture)))
+      (write-typed-input stream gesture type object label)
       (write-object stream type object label))
   (terpri stream))
 

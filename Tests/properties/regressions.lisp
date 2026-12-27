@@ -5113,6 +5113,9 @@
   scrolling.a-following-view-goes-along-with-the-end
   (30 30 30) nil ((:height 20) (:write 10)))
 
+(define-regression typed-input.the-transcript-shows-every-answer.one-object
+  typed-input.the-transcript-shows-every-answer ((0 nil)) 1)
+
 (define-regression typed-input.the-transcript-shows-every-answer.typed-parts
   typed-input.the-transcript-shows-every-answer ((8 nil) (0 t) (4 nil)) 100)
 
