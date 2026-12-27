@@ -765,6 +765,18 @@
     (multiple-value-bind (text only-p) (call-original completions)
       (values (and text (remove #\" text)) only-p))))
 
+(define-planted-defect syntax.elements-are-read-in-reverse
+    (:suite :clim3.properties.syntax :function clim3-presentation::parse-elements)
+  (lambda (type buffer view)
+    (reverse (call-original type buffer view))))
+
+(define-planted-defect syntax.vectors-are-written-as-strings
+    (:suite :clim3.properties.syntax :function clim3-presentation::unparse-elements)
+  (lambda (type elements stream view)
+    (if (vectorp elements)
+        (clim3:write-token (princ-to-string elements) stream)
+        (call-original type elements stream view))))
+
 (define-planted-defect syntax.messages-are-lost
     (:suite :clim3.properties.syntax :function clim3-presentation::fail)
   (lambda (buffer position &optional (extendable-p t) message)

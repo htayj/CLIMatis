@@ -691,6 +691,19 @@
 (define-regression syntax.objects-can-be-read-back.space
   syntax.objects-can-be-read-back string 2)
 
+;;; A string is a sequence of characters, too.
+(define-regression syntax.objects-can-be-read-back.string-as-sequence
+  syntax.objects-can-be-read-back (or :types ((sequence :element character) string)) 5)
+
+(define-regression syntax.objects-can-be-read-back.empty-string-as-sequence
+  syntax.objects-can-be-read-back (or :types ((sequence :element character) string)) 1)
+
+(define-regression syntax.objects-can-be-read-back.string-first
+  syntax.objects-can-be-read-back (or :types (string (sequence :element character))) 4)
+
+(define-regression syntax.objects-can-be-read-back.vector-of-vectors
+  syntax.objects-can-be-read-back (sequence :element (sequence :element integer)) 6)
+
 (define-regression syntax.a-prefix-is-incomplete.sign
   syntax.a-prefix-is-incomplete integer 5)
 

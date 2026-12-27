@@ -41,7 +41,7 @@
                                        collect (multiple-value-list
                                                 (object-of-type element (+ seed index))))))
                     (if (every #'second members)
-                        (values (mapcar #'first members) t)
+                        (values (map (if (logbitp 2 seed) 'vector 'list) #'first members) t)
                         (values nil nil))))
         (or (object-of-type (elt types (mod seed (length types))) (floor seed 2)))
         (and (multiple-value-bind (object found-p)
@@ -107,19 +107,35 @@
        (let ((,text (clim3:present-to-string ,object ,type nil)))
          ,@body))))
 
+(defun object-read-back (object designator)
+  "What the text of OBJECT stands for. The first alternative that has the object
+writes it, and a sequence of any kind is read as a list."
+  (destructuring-bind (name &key element types &allow-other-keys)
+      (if (consp designator) designator (list designator))
+    (case name
+      (sequence (map 'list (lambda (part) (object-read-back part element)) object))
+      (or (object-read-back object (find-if (lambda (type) (reference-member-p object type))
+                                            types)))
+      (and (object-read-back object (first types)))
+      (t object))))
+
 (defproperty syntax.objects-can-be-read-back
     ((type (gen-type))
      (seed (gen-integer-in 0 200)))
     (:suite :clim3.properties.syntax)
   (with-type-and-text (object text) (type seed)
     (classify (if (consp type) (first type) type))
-    (holds (equal (multiple-value-list (clim3:accept-from-string type text :view nil))
-                  (list object (length text)))
-           "The text is ~S." text)
-    ;; What comes before and after does not matter.
-    (holds (equal (multiple-value-list
-                   (clim3:accept-from-string type (format nil " ~A , 1" text) :view nil))
-                  (list object (1+ (length text)))))))
+    (let ((expected (object-read-back object type)))
+      ;; A type can have the string, but not the list of its characters.
+      (unless (reference-member-p expected type)
+        (discard))
+      (holds (equal (multiple-value-list (clim3:accept-from-string type text :view nil))
+                    (list expected (length text)))
+             "The text is ~S." text)
+      ;; What comes before and after does not matter.
+      (holds (equal (multiple-value-list
+                     (clim3:accept-from-string type (format nil " ~A , 1" text) :view nil))
+                    (list expected (1+ (length text))))))))
 
 ;;; An object that has the text of another type is still told apart from it.
 (defproperty syntax.quotes-make-a-string
