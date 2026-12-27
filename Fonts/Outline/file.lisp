@@ -80,10 +80,11 @@
 ;;; as the key, of the font with the number INDEX in the file.
 (defun read-table-directory (index)
   (let ((start 0))
-    (when (= (unsigned (read-octets 0 4) 0 4) #x74746366)
-      (let ((count (unsigned (read-octets 8 4) 0 4)))
-	(unless (< -1 index count)
-	  (bad-font "there is no font ~d in it" index))
+    (let* ((collection-p (= (unsigned (read-octets 0 4) 0 4) #x74746366))
+	   (count (if collection-p (unsigned (read-octets 8 4) 0 4) 1)))
+      (unless (and (integerp index) (< -1 index count))
+	(bad-font "there is no font ~s in it" index))
+      (when collection-p
 	(setf start (unsigned (read-octets (+ 12 (* 4 index)) 4) 0 4))))
     (let ((type (unsigned (read-octets start 4) 0 4))
 	  (count (unsigned (read-octets (+ start 4) 2) 0)))
