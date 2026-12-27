@@ -16,6 +16,7 @@
    (:file "typed-field")
    (:file "history")
    (:file "interactor")
+   (:file "help")
    (:file "possibilities")
    (:file "typein")
    (:file "dialog")

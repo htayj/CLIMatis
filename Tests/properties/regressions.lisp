@@ -4146,3 +4146,9 @@
 
 (define-regression typed-input.a-name-that-is-gone-is-refused.still-there
   typed-input.a-name-that-is-gone-is-refused 1 2)
+
+(define-regression typed-input.the-help-knows-the-defaults.nothing-given
+  typed-input.the-help-knows-the-defaults 3 nil nil)
+
+(define-regression typed-input.the-help-knows-the-defaults.one-given
+  typed-input.the-help-knows-the-defaults 3 7 t)

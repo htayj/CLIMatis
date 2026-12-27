@@ -4202,3 +4202,9 @@
 (define-planted-defect typed-input.a-name-that-is-gone-is-taken
     (:suite :clim3.properties.typed-input :function clim3-application::still-possible-p)
   (constantly t))
+
+(define-planted-defect typed-input.the-help-stays-as-it-is
+    (:suite :clim3.properties.typed-input :function clim3-application::show-help)
+  (lambda (possibilities)
+    (when (null (clim3-application::help-lines possibilities))
+      (call-original possibilities))))

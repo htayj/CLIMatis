@@ -1164,3 +1164,94 @@ a list of the values of FUNCTION, or a keyword that says how it was left."
                (clim3-framebuffer:update-entries clim3:*port*)
                (click-zone (typing-entry) more)
                (5am:is (null (typing-possibilities)))))))))
+
+;;; The help.
+
+(clim3:define-presentation-type typed-helped (clim3:integer-type) ())
+
+(defmethod clim3:describe-expected ((type typed-helped) stream view)
+  (declare (ignore view))
+  (format stream "It counts the sheep.~%Lambs are half a sheep."))
+
+(clim3:define-presentation-type typed-grumpy (clim3:integer-type) ())
+
+(defmethod clim3:describe-expected ((type typed-grumpy) stream view)
+  (declare (ignore stream view))
+  (error "No help today."))
+
+(clim3:define-command typed-hidden ((secret typed-secret :default "swordfish") (a typed-helped))
+  (record-call 'typed-hidden secret a))
+
+(defparameter *help-table*
+  (clim3:make-command-table :commands '(probe-named typed-hidden)))
+
+(defun shown-help ()
+  (clim3-application::help-lines (typing-possibilities)))
+
+(defun settle-list ()
+  (clim3-framebuffer:update-entries clim3:*port*)
+  (run-due-timers)
+  (clim3-framebuffer:update-entries clim3:*port*))
+
+;;; The defaults in the help are the ones that the command would get, while the text is
+;;; typed. Without the argument before it, a default is not known.
+(defproperty typed-input.the-help-knows-the-defaults
+    ((a (gen-integer-in 0 99)) (b (gen-member nil 7 40)) (list-first-p (gen-boolean)))
+    (:suite :clim3.properties.typed-input)
+  (call-with-typing
+   (lambda () (clim3:acquire-action clim3:*application*))
+   (list
+    (lambda ()
+      (set-test-entry-size (typing-entry) 500 400)
+      (clim3:focus (typing-field))
+      (clim3-framebuffer:handle-text-input (typing-entry) "probe-named ")
+      (when list-first-p
+        (type-keystroke (typing-entry) '(#\? :control)))
+      (type-keystroke (typing-entry) '(#\/ :control))
+      (settle-list)
+      (flet ((line-p (line) (member line (shown-help) :test #'string=)))
+        (holds (line-p "Probe Named:"))
+        (holds (line-p "a: an integer"))
+        (holds (line-p "b: an integer"))
+        (holds (line-p ":c: an integer (sum)"))
+        (clim3-framebuffer:handle-text-input (typing-entry) (format nil "~D " a))
+        (settle-list)
+        (holds (line-p (format nil "b: an integer, default ~D" (* 2 a))))
+        (when b
+          (clim3-framebuffer:handle-text-input (typing-entry) (format nil "~D " b))
+          (settle-list))
+        (holds (line-p (format nil ":c: an integer (sum), default ~D" (+ a (or b (* 2 a))))))
+        (holds (find-if (lambda (line) (search "A color." line)) (shown-help))))
+      (type-keystroke (typing-entry) '(#\/ :control))
+      (holds (null (typing-possibilities)))))
+   :command-table *help-table*))
+
+(5am:test (typed-input.the-help-does-not-show-secrets :suite :clim3.properties.typed-input)
+  (call-with-typing
+   (lambda () (clim3:acquire-action clim3:*application*))
+   (list (lambda ()
+           (clim3:focus (typing-field))
+           (clim3-framebuffer:handle-text-input (typing-entry) "typed-hidden ")
+           (type-keystroke (typing-entry) '(#\/ :control))
+           (5am:is (find-if (lambda (line) (alexandria:starts-with-subseq "secret: " line))
+                            (shown-help)))
+           (5am:is (notany (lambda (line) (search "swordfish" line)) (shown-help)))))
+   :command-table *help-table*))
+
+(5am:test (typed-input.a-type-can-help :suite :clim3.properties.typed-input)
+  (flet ((help (type)
+           (let ((lines '()))
+             (accept-typed type (list (lambda ()
+                                        (clim3:focus (typing-field))
+                                        (clim3-framebuffer:handle-text-input
+                                         (typing-entry) "1")
+                                        (type-keystroke (typing-entry) '(#\/ :control))
+                                        (setf lines (shown-help))
+                                        (5am:is (string= "1" (clim3-gadgets:value
+                                                              (typing-field))))))
+                           :default 5)
+             (rest lines))))
+    (5am:is (equal '("It counts the sheep." "Lambs are half a sheep." "The default is 5.")
+                   (help 'typed-helped)))
+    (5am:is (equal '("The help for this has failed: No help today." "The default is 5.")
+                   (help 'typed-grumpy)))))

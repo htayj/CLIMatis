@@ -4,7 +4,8 @@
 ;;;
 ;;; Class POSSIBILITIES.
 ;;;
-;;; All names that can be typed at the caret, in a typeout beside the pane.
+;;; All names that can be typed at the caret, in a typeout beside the pane,
+;;; and above them the help if the user has asked for it.
 ;;; The list follows what the user does to the text, and nothing else.  A key
 ;;; is not delayed by it, because the list is only changed when the display
 ;;; has been updated for the key.
@@ -13,6 +14,10 @@
   ((%session :initarg :session :reader session)
    (%flow :initform (clim3:flow '() :hspacing 8 :vspacing 2)
 	  :reader flow)
+   (%help-wrap :initform (clim3:wrap) :reader help-wrap)
+   (%help-p :initarg :help-p :accessor help-p)
+   ;; The lines of the help that are shown.
+   (%help-lines :initform '() :accessor help-lines)
    (%typeout :initform nil :accessor typeout)
    ;; What is to be shown, and an element (CANDIDATE . ZONE) for each name that
    ;; is shown.
@@ -107,9 +112,28 @@
 		      known)))))
       (setf (shown possibilities) (mapcar #'entry (candidates possibilities)))
       (setf (clim3:children (flow possibilities))
-	    (if (null (shown possibilities))
+	    (if (and (null (shown possibilities)) (not (help-p possibilities)))
 		(list (clim3-gadgets:text "There are no names to choose from."))
 		(mapcar #'cdr (shown possibilities)))))))
+
+(defun help-line (line)
+  (clim3:paragraph line
+		   :style (clim3-gadgets:gadget-text-style
+			   clim3-gadgets:*theme*)
+		   :color (clim3-gadgets:gadget-text-color
+			   clim3-gadgets:*theme*)))
+
+(defun show-help (possibilities)
+  (let ((lines (if (help-p possibilities)
+		   (help-for (session possibilities))
+		   '())))
+    (unless (equal lines (shiftf (help-lines possibilities) lines))
+      (setf (clim3:child (help-wrap possibilities))
+	    (clim3:vbox (mapcar #'help-line lines))))))
+
+(defun show-contents-of-list (possibilities)
+  (show-help possibilities)
+  (show-names possibilities))
 
 (defun hide-possibilities (session)
   (let ((possibilities (shiftf (possibilities session) nil)))
@@ -118,18 +142,20 @@
 	(clim3:cancel (timer possibilities)))
       (hide-typeout (typeout possibilities)))))
 
-(defun show-possibilities (session)
+(defun show-possibilities (session &optional help-p)
   (let ((window (clim3-ext:root-zone (pane session)))
 	(possibilities (make-instance 'possibilities
 			 :session session
+			 :help-p help-p
 			 :candidates (possible-now session))))
     (hide-possibilities session)
     (loop for typeout in (shown-typeouts clim3:*port*)
 	  do (when (eq (clim3-ext:root-zone typeout) window)
 	       (hide-typeout typeout)))
-    (show-names possibilities)
+    (show-contents-of-list possibilities)
     (setf (typeout possibilities)
-	  (show-typeout window :below (flow possibilities)
+	  (show-typeout window :below (clim3:vbox* (help-wrap possibilities)
+						   (flow possibilities))
 			       :anchor (pane session)
 			       :asker session))
     (setf (possibilities session) possibilities)))
@@ -138,6 +164,16 @@
   (cond ((null (pane session)) nil)
 	((list-shown-p (possibilities session)) (hide-possibilities session))
 	(t (show-possibilities session))))
+
+;;; The help is added to a list that is there already.
+(defun toggle-help (session)
+  (let ((possibilities (possibilities session)))
+    (cond ((null (pane session)) nil)
+	  ((not (list-shown-p possibilities)) (show-possibilities session t))
+	  ((help-p possibilities) (hide-possibilities session))
+	  (t
+	   (setf (help-p possibilities) t)
+	   (show-contents-of-list possibilities)))))
 
 (defun follow-possibilities (session candidates)
   (let ((possibilities (possibilities session)))
@@ -151,7 +187,7 @@
     ((possibilities possibilities) (event clim3:timer-event))
   (setf (timer possibilities) nil)
   (when (list-shown-p possibilities)
-    (show-names possibilities)))
+    (show-contents-of-list possibilities)))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
