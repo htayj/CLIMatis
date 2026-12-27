@@ -164,6 +164,8 @@
    #:with-text-color
    #:with-output-as-zone
    #:with-output-to-zone
+   #:with-output-as-table #:with-table-row #:with-table-cell
+   #:with-output-as-item-list #:with-list-item
    #:with-margins
    #:with-filled-output
    #:tab-to
@@ -428,6 +430,8 @@
    #:call-with-text-color
    #:call-with-output-as-zone
    #:call-with-output-to-zone
+   #:call-with-output-as-table #:call-with-table-row #:call-with-table-cell
+   #:call-with-output-as-item-list #:call-with-list-item
    #:call-with-output-as-presentation #:presented-line
    #:graph-node
    #:call-with-margins

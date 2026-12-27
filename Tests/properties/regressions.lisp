@@ -551,6 +551,21 @@
 (define-regression borders.shadow-is-beside-the-content.empty
   borders.shadow-is-beside-the-content (:sprawl 0 0 0) (:sprawl 0 0 0) 1 1 2 1)
 
+(define-regression tables.printed-rows-form-one-block.empty-column
+  tables.printed-rows-form-one-block 3 ((:left 0) (:fill 10) (:right 0)) t 1 7 4)
+
+(define-regression tables.printed-items-fill-across.short-last-row
+  tables.printed-items-fill-across 5 3 :center)
+
+(define-regression tables.cells-keep-what-was-printed.nested
+  tables.cells-keep-what-was-printed 42 t)
+
+(define-regression tables.unfinished-reports-leave-the-stream-alone.nested
+  tables.unfinished-reports-leave-the-stream-alone :nested t)
+
+(define-regression tables.refused-reports-insert-nothing.short-row
+  tables.refused-reports-insert-nothing :ragged)
+
 (define-regression tables.cells-are-where-a-reference-puts-them.unequal-widths
   tables.cells-are-where-a-reference-puts-them
   (((:sprawl 8 0 0) (:sprawl 10 0 0)) ((:sprawl 140 0 0) (:sprawl 10 0 0)))
