@@ -14,26 +14,36 @@
    ;; Maps the index of each glyph that is used to its character.
    (%characters :initform (make-hash-table) :reader characters)))
 
-(defun font-pathname (loader)
-  (pathname (zpb-ttf::input-stream loader)))
-
 ;;; Return the number of the font in a file that can contain several.
 (defun font-number (loader)
   (or (zpb-ttf::collection-font-index loader) 0))
 
 (defun ensure-font (port loader)
-  (ensure-resource (fonts port) (list (namestring (font-pathname loader))
-				      (font-number loader))
+  (ensure-resource (fonts port) loader
 		   (lambda ()
 		     (make-instance 'font
 		       :loader loader
 		       :object (allocate-object (objects port))))))
 
-(defun file-octets (pathname)
-  (with-open-file (stream pathname :element-type '(unsigned-byte 8))
-    (let ((octets (make-octets (file-length stream))))
-      (read-sequence octets stream)
-      octets)))
+(defun file-octets (source)
+  (if (streamp source)
+      (let ((octets (make-octets (file-length source))))
+	(unless (= (read-sequence octets source) (length octets))
+	  (error "The font file has become shorter."))
+	octets)
+      (with-open-file (stream source :element-type '(unsigned-byte 8))
+	(file-octets stream))))
+
+;;; Subset the file from which the indices came, even if its name now
+;;; refers to another file.
+(defun loader-octets (loader)
+  (clim3-truetype::call-with-reading-lock
+   (lambda ()
+     (let* ((stream (zpb-ttf::input-stream loader))
+	    (position (file-position stream)))
+       (unwind-protect
+	    (progn (file-position stream 0) (file-octets stream))
+	 (file-position stream position))))))
 
 ;;; Return the width of a glyph in thousandths of the size of the font.
 (defun glyph-width (loader glyph)
@@ -84,7 +94,7 @@
 				of (characters font)
 			      collect index)
 			#'<))
-	 (file (subset-font (file-octets (font-pathname loader)) indices
+	 (file (subset-font (loader-octets loader) indices
 			    (font-number loader)))
 	 (name (format nil "~a+~a" (subset-tag file) (font-name loader))))
     (flet ((scaled (value)

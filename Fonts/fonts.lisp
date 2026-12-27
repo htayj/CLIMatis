@@ -97,7 +97,11 @@
 				:key #'name :test #'string-equal)))
 	(if (null position)
 	    (setf *font-families* (append *font-families* (list family)))
-	    (setf (nth position *font-families*) family))))
+	    (progn
+	      (setf (nth position *font-families*) family)
+	      ;; A file can have been replaced under the same name.  Active
+	      ;; fonts and documents still need their old loaders.
+	      (setf *font-loaders* (make-hash-table :test #'equal :synchronized t))))))
     (forget-fonts)
     ;; Texts have been measured with the fonts of before.
     (sb-thread:with-recursive-lock (*search-lock*)
@@ -207,12 +211,13 @@
 	  (setf (gethash key table) value)))))
 
 (defun find-font-loader (pathname)
-  (or (gethash pathname *font-loaders*)
-      (let* ((new-loader (zpb-ttf:open-font-loader pathname))
-	     (loader (remember pathname new-loader *font-loaders*)))
-	(unless (eq loader new-loader)
-	  (zpb-ttf:close-font-loader new-loader))
-	loader)))
+  (let ((loaders *font-loaders*))
+    (or (gethash pathname loaders)
+	(let* ((new-loader (zpb-ttf:open-font-loader pathname))
+	       (loader (remember pathname new-loader loaders)))
+	  (unless (eq loader new-loader)
+	    (zpb-ttf:close-font-loader new-loader))
+	  loader))))
 
 ;;; Return a font, or NIL if FAMILY has none for FACE that is installed.
 (defun family-font (family face size)
