@@ -225,3 +225,32 @@ DOMAIN with its trial."
                (5am:is-false (check-planted-defect defect '() '() 1))))))
     (5am:is (search "PLANTED-STALE self-test-stale: it takes (a), but"
                     (output (lambda (a) a))))))
+
+;;; The scripts
+
+(defun script-output (name &rest arguments)
+  "The exit code of a script, and what it writes to the error output."
+  (multiple-value-bind (output errors code)
+      (uiop:run-program (list* "bash"
+                               (uiop:native-namestring
+                                (asdf:system-relative-pathname
+                                 "clim3-properties" (format nil "../../scripts/~A" name)))
+                               arguments)
+                        :error-output :string :ignore-error-status t)
+    (declare (ignore output))
+    (values code errors)))
+
+;;; With --help at the end, a script that accepts the options does not run any test either.
+(5am:test self-test.scripts-refuse-a-repeated-option
+  (loop for (script . arguments)
+          in '(("properties" "--suite" "render" "--suite" "text")
+               ("properties" "--seed" "1" "--suite" "text" "--seed" "1")
+               ("properties" "--defect" "a" "--defect" "b")
+               ("properties" "--deep" "--deep")
+               ("demo-tests" "--demo" "chart" "--demo" "text"))
+        do (multiple-value-bind (code errors)
+               (apply #'script-output script (append arguments '("--help")))
+             (5am:is (= 2 code) "~A ~A" script arguments)
+             (5am:is (search "can only be given once" errors))))
+  (5am:is (= 0 (script-output "properties" "--suite" "seed" "--seed" "1" "--help")))
+  (5am:is (= 0 (script-output "demo-tests" "--demo" "--check-changes" "--check-changes" "--help"))))
