@@ -13,6 +13,7 @@
    #:panes
    #:pane-limit
    #:*other-requests*
+   #:*requests-behind-menu*
    #:requests-of
    #:note-requests
    #:note-display))

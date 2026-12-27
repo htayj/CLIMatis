@@ -964,11 +964,14 @@ a list of the values of FUNCTION, or a keyword that says how it was left."
 
 (defmethod clim3-ext:complete-command-in-dialog
     ((application typing-application) command-name arguments)
-  (push (cons command-name
-              (loop for (name . elements) in arguments
-                    collect (list name (coerce elements 'string))))
-        *dialog-calls*)
-  *dialog-action*)
+  (cond ((eq *dialog-action* :ask)
+         (call-next-method))
+        (t
+         (push (cons command-name
+                     (loop for (name . elements) in arguments
+                           collect (list name (coerce elements 'string))))
+               *dialog-calls*)
+         *dialog-action*)))
 
 (defun field-value ()
   (clim3-gadgets:value (typing-field)))

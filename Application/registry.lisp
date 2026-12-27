@@ -132,7 +132,8 @@
 (defun call-as-application (application function)
   (let ((clim3-presentation:*other-requests*
 	  (if (boundp 'clim3:*application*)
-	      (acons clim3:*application* clim3-ext:*input-context*
+	      (acons clim3:*application*
+		     (clim3-presentation:requests-of clim3:*application*)
 		     clim3-presentation:*other-requests*)
 	      clim3-presentation:*other-requests*))
 	(clim3:*application* application)
@@ -140,6 +141,7 @@
 	(clim3:*key-handler* (make-instance 'application-key-handler))
 	(clim3:*button-handler* clim3:*null-button-handler*)
 	(clim3-ext:*input-context* '())
+	(clim3-presentation:*requests-behind-menu* '())
 	(clim3-ext:*command-table* nil)
 	(*dialog* nil)
 	(*evaluation* nil))

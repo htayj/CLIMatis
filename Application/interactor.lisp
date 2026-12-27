@@ -330,13 +330,24 @@
 		(outer-requests session)))
   (clim3-presentation::note-input-context (first clim3-ext:*input-context*)))
 
+;;; Return a line about the operator of the form around the caret, or NIL.
+(defun operator-hint (session reading)
+  (let ((operator (clim3-presentation::operator-at
+		   reading (nth-value 2 (contents (field session))))))
+    (if (null operator)
+	nil
+	(first (lines-or-error
+		(lambda () (or (operator-line operator) "")))))))
+
 (defun hint (session reading part-requests)
-  (if (null (clim3-presentation::failure reading))
-      "Return enters this."
-      (sentence (clim3-presentation:type-description
-		 (if (null part-requests)
-		     (request-type session)
-		     (clim3:input-context-type (first part-requests)))))))
+  (cond ((operator-hint session reading))
+	((null (clim3-presentation::failure reading))
+	 "Return enters this.")
+	(t
+	 (sentence (clim3-presentation:type-description
+		    (if (null part-requests)
+			(request-type session)
+			(clim3:input-context-type (first part-requests))))))))
 
 ;;; While something else is asked for, the requests are left alone.
 (defmethod note-reading
@@ -434,8 +445,11 @@
 	  (show-contents field t)
 	  (let ((action (clim3-ext:complete-command-in-dialog
 			 clim3:*application* command-name arguments)))
-	    (unless (null action)
-	      (answer session action (clim3:ptype 'clim3:command))))))))
+	    (cond ((not (null action))
+		   (answer session action (clim3:ptype 'clim3:command)))
+		  ((clim3-command::rest-parameter-p command-name)
+		   (show-status (pane session)
+				'(:error "This command has no dialog.")))))))))
 
 ;;; Nothing happens while the request can not be answered.
 (defun activate (session field)

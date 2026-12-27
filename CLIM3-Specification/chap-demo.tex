@@ -145,7 +145,7 @@ not caught.
 
 \section{The demos}
 
-The twenty-four demos are organized into five groups:\mfigDemoColors[-7.0cm]{}
+The twenty-five demos are organized into five groups:\mfigDemoColors[-7.0cm]{}
 
 \subsection*{Layout}
 
@@ -244,6 +244,11 @@ a scroller.  A toggle enables and disables the other gadgets.
   color-mixer gadget supplied via \code{field-style} and
   \code{clim3-ext:make-field-control} and a color picker supplied via
   \code{make-picker}.
+\item[Booking] (\code{clim3-demo-booking:booking}) uses
+  \code{accepting-values} at the bottom edge of the window with a
+  dependent slider for the number of substitutes, dynamic list-id fields
+  whose type excludes the chosen person, and a cross-field \code{check}
+  function.
 \end{description}
 
 \subsection*{Games}
@@ -254,7 +259,7 @@ a scroller.  A toggle enables and disables the other gadgets.
   \code{action} zones, playable by clicking tiles or using arrow keys.
 \item[Pegs] (\code{clim3-demo-pegs:pegs}) is a peg-solitaire board
   drawn with elastic \code{figure} zones using \code{ellipse-path}
-  for each spot.\mfigDemoPegs{}  Every spot is a presentation.  The
+  for each spot.\mfigDemoPegs[-4.5cm]{}  Every spot is a presentation.  The
   types of movable pegs and legal holes subclass \code{satisfying-type}.
   The \code{choose-peg} translator supplies \code{(jump spot ?)}.
   While choosing a hole, click another movable peg to change the
@@ -273,7 +278,7 @@ a scroller.  A toggle enables and disables the other gadgets.
   continuously (with less than about a second between turns) resumes
   following once the row that was last when scrolling began is
   reached.
-\item[Chat] (\code{clim3-demo-chat:chat})\mfigDemoLive{} runs a producer thread that
+\item[Chat] (\code{clim3-demo-chat:chat})\mfigDemoLive[-3.5cm]{} runs a producer thread that
   posts timestamped, color-coded messages via \code{call-in-event-loop}
   at an adjustable rate, retaining up to $2000$ rows in a \code{vtree}
   and pruning older rows without shifting a locked view while scrolled
@@ -304,7 +309,7 @@ The demo view class of the Chart demo.
 
 The demo view class of the Scaling demo.  Its factors range from $1/2$ to $3$.
 
-\Defun {clim3-demo:bottom-position} {scroller}
+\Defgeneric {clim3-demo:bottom-position} {scroller}
 
 Return the vertical position of the rows in a following scroll zone
 when the view is at the bottom.

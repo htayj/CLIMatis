@@ -64,6 +64,12 @@
 	  (impose-area child 0 0 width height)
 	  (impose-area child 0 0 0 0)))))
 
+;;; Only the label that the user sees is copied.
+(defmethod clim3-text::text-of-children ((zone option-deck))
+  (let ((shown (find (selected-index (pane zone)) (clim3:children zone)
+		     :key #'index)))
+    (if (null shown) "" (clim3-text::text-in-zone shown))))
+
 (defclass option-mark (part)
   ()
   (:default-initargs :hsprawl (clim3-sprawl:sprawl 11 11 11)

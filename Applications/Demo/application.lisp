@@ -222,4 +222,6 @@
     (start-activity view))
   (let ((waiting (shiftf (waiting-command application) nil)))
     (unless (null waiting)
-      (report-given-up application waiting))))
+      (report-given-up application waiting)))
+  ;; What is asked for from now on is not for the last command.
+  (setf (chosen-command application) nil))

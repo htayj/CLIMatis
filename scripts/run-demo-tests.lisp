@@ -50,11 +50,16 @@
   (check-changes-if-wanted)
   (uiop:symbol-call "CLIM3-DEMO-TEST" "MAIN" (uiop:getenv "CLIM3_DEMO_SUITE")))
 
-(let ((passed (cond ((uiop:getenvp "CLIM3_DEMO_SUITE")
-                     (run))
-                    ((build)
-                     (format t "SUITES~(~{ ~A~}~)~%"
-                             (uiop:symbol-call "CLIM3-DEMO-TEST" "SUITE-NAMES"))
-                     t))))
-  (finish-output)
-  (uiop:quit (if passed 0 1)))
+;;; The line RUN-ENDED says that this has come to its end, because a test can end the process.
+(let ((passed nil))
+  (unwind-protect
+       (progn
+         (setf passed (cond ((uiop:getenvp "CLIM3_DEMO_SUITE")
+                             (run))
+                            ((build)
+                             (format t "SUITES~(~{ ~A~}~)~%"
+                                     (uiop:symbol-call "CLIM3-DEMO-TEST" "SUITE-NAMES"))
+                             t)))
+         (format t "~&RUN-ENDED~%"))
+    (finish-output)
+    (uiop:quit (if passed 0 1))))

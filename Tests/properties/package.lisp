@@ -92,6 +92,7 @@
     input-history
     typed-fields
     pickers
+    command-dialogs
     typein
     keep-line
     dialogs

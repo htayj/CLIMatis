@@ -120,3 +120,48 @@
          (declare (ignore y width height))
          (holds (>= x left)))
        output (clim3-text::output-start output) (clim3-text::output-end output) 0 120))))
+
+(defproperty select-text.a-mark-is-strong-if-copy-takes-it
+    ((steps (list (gen-member :first :second :field :selected :nothing :mark-first :mark-second
+                              :layer)
+                  :min-length 1 :max-length 6)))
+    (:suite :clim3.properties.select-text)
+  (let* ((clim3-port::*selections* nil)
+         (texts '("one" "two"))
+         (surfaces (loop for text in texts
+                         collect (clim3:selectable-output (clim3:paragraph text))))
+         (field (clim3-gadgets:text-field :value "field")))
+    (with-window (entry (clim3:window (clim3:vbox (append surfaces (list field)))) 200 200)
+      (flet ((mark (surface)
+               (let ((output (clim3-gadgets::document-of surface)))
+                 (setf (clim3-gadgets::output-anchor surface) (clim3-text::output-start output)
+                       (clim3-gadgets::output-point surface) (clim3-text::output-end output))
+                 (clim3-gadgets::remember-output surface)
+                 (clim3-gadgets::output-changed surface)))
+             (strong-p (surface)
+               (find clim3-gadgets::*mark-opacity*
+                     (zones-in 'clim3-gadgets::output-strip surface)
+                     :key #'clim3-gadgets::strip-opacity)))
+        (mapc #'mark surfaces)
+        (dolist (step steps)
+          (ecase step
+            (:first (clim3:focus (first surfaces)))
+            (:second (clim3:focus (second surfaces)))
+            (:field (clim3:focus field)
+             (setf (clim3-gadgets::selection-kind field) nil))
+            (:selected (clim3:focus field)
+             (clim3-gadgets::perform-command field 'clim3-edit:select-all nil))
+            (:nothing (setf (clim3:focused-zone (root-of field)) nil))
+            (:mark-first (mark (first surfaces)))
+            (:mark-second (mark (second surfaces)))
+            (:layer (clim3-ext:add-layer (root-of field) (make-instance 'clim3-ext:layer))))
+          (clim3-framebuffer:update-entry entry)
+          (setf clim3-port::*selections* nil)
+          (let ((strong (mapcar #'strong-p surfaces)))
+            (type-keystroke entry '(#\c :control))
+            (let ((copied (clim3:clipboard clim3:*port*)))
+              (classify (cond ((null copied) :nothing) ((member copied texts :test #'equal) :mark)
+                              (t :field)))
+              (loop for text in texts
+                    for strong-p in strong
+                    do (holds (eq (equal text copied) (not (null strong-p))))))))))))

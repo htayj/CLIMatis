@@ -487,6 +487,26 @@ longer the same under \code{eql}.
 Return a function without parameters that does what the key press
 \code{event} means for \code{zone}, or \code{nil} if it means nothing.
 
+\Defun {clim3-ext:first-key-target} {zone gestures reverse-p \newline
+  \optional children}
+
+Return the first zone in the hierarchy rooted at \code{zone} for which
+\code{clim3-ext:key-target-p} returns \code{t} with \code{gestures}, or
+\code{nil} if there is none.  When \code{reverse-p} is false, a zone is
+tested before its children; when \code{reverse-p} is true, the hierarchy
+is traversed in reverse order.  If \code{children} is given, it is
+called with a zone and \code{reverse-p} and returns the list of children
+to examine; by default all children are examined in the order of
+\code{clim3-ext:map-over-children} (reversed when \code{reverse-p} is
+true).
+
+\Defun {clim3-ext:next-key-target} {root zone gestures reverse-p}
+
+Return the target that comes after \code{zone} in the hierarchy rooted
+at \code{root} (or before it when \code{reverse-p} is true), wrapping
+around to the first target in \code{root} after the last one, or
+\code{nil} if there is none.
+
 \subsection{Hints}
 
 Hints are letters at everything in view that a click does something to.
@@ -522,6 +542,14 @@ kind.  The gesture \code{:hints} again gives everything a label.
 
 Show the labels in all windows of \code{port} that can get input.
 Return true if there is anything to click.
+
+\Defgeneric {clim3-ext:argument-wanted-p} {}
+
+Return \emph{true} if the current request (from
+\code{clim3-ext:current-request}) is for something other than a command,
+and \code{nil} otherwise.  The default method returns \code{nil}; the
+presentation system provides an \code{:around} method.  Hints use this
+to label only zones that can answer the argument request first.
 
 \section{Text input}
 \label{sec-input-text}

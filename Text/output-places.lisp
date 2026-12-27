@@ -13,9 +13,60 @@
 ;;; newlines.  It is called at copy time and must have no side effects.
 (defgeneric clim3-ext:zone-copy-text (zone))
 
+(defparameter *no-copy-text* (string (code-char #xfffc)))
+
+(defun join-texts (texts separator)
+  (with-output-to-string (stream)
+    (loop for (text . more) on (remove "" texts :test #'string=)
+	  do (write-string text stream)
+	     (unless (null more)
+	       (write-char separator stream)))))
+
+;;; Return the text that the user sees in ZONE, or an empty string.
+(defun text-in-zone (zone)
+  (let ((text (clim3-ext:zone-copy-text zone)))
+    (if (string= text *no-copy-text*) "" text)))
+
+(defun texts-of-children (zone)
+  (let ((texts '()))
+    (labels ((visit (child)
+	       (if (typep child 'clim3-layout::node)
+		   (clim3-ext:map-over-children #'visit child)
+		   (push (text-in-zone child) texts))))
+      (clim3-ext:map-over-children #'visit zone))
+    (nreverse texts)))
+
+;;; Return the text that the user sees in the children of ZONE.
+(defgeneric text-of-children (zone))
+
+(defmethod text-of-children (zone)
+  (join-texts (texts-of-children zone) #\Space))
+
+(defmethod text-of-children ((zone clim3:vbox))
+  (join-texts (texts-of-children zone) #\Newline))
+
+(defmethod text-of-children ((zone clim3:vtree))
+  (join-texts (texts-of-children zone) #\Newline))
+
+(defmethod text-of-children ((zone clim3:grid))
+  (let ((children (clim3:children zone)))
+    (join-texts
+     (loop for row from 0 below (array-dimension children 0)
+	   collect (join-texts
+		    (loop for column from 0 below (array-dimension children 1)
+			  collect (text-in-zone (aref children row column)))
+		    #\Space))
+     #\Newline)))
+
 (defmethod clim3-ext:zone-copy-text (zone)
-  (declare (ignore zone))
-  (string (code-char #xfffc)))
+  (let* ((content (clim3-ext:output-content zone))
+	 (text (if (null content)
+		   (text-of-children zone)
+		   (string-right-trim '(#\Newline) (output-string content)))))
+    (if (string= text "") *no-copy-text* text)))
+
+(defmethod clim3-ext:zone-copy-text ((zone text))
+  (coerce (chars zone) 'string))
 
 ;;; Only zones that show output in reading order let us look inside.  Return
 ;;; the row or the transcript in ZONE that has its text, or NIL.  It can be at
@@ -176,7 +227,7 @@
 								    :inner inner))))))
 				    (let ((text (if labels-p
 						    (clim3-ext:zone-copy-text item)
-						    (string (code-char #xfffc)))))
+						    *no-copy-text*)))
 				      (funcall function text 0 (length text)
 					       (lambda (i)
 						 (funcall wrap (output-place row

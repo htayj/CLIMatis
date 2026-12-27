@@ -194,20 +194,28 @@ the clipboard or the primary selection.
 \Defgeneric {clim3-ext:zone-copy-text} {zone}
 
 Return the string to copy for a zone that counts as one indivisible item
-of output.  The string may contain newlines.  The default is a string of
-one character, \code{U+FFFC} (object replacement character).  A method
-is called at the time of copying and must have no side effects.  The
-number of characters in the string does not change the number of places
-in the output.  For output collected by
-\code{with-output-as-presentation}, the text that was written is copied
-instead; the object is not printed again.
+of output.  The string may contain newlines.  A method is called at the
+time of copying and must have no side effects.  The number of characters
+in the string does not change the number of places in the output.  For
+output collected by \code{with-output-as-presentation}, the text that
+was written is copied instead; the object is not printed again.
+
+By default, what the user sees is what is copied: the texts inside
+\code{zone}, in reading order.  Texts next to each other are separated
+by a space, and those in different rows of a \code{vbox}, a
+\code{vtree}, a grid, a table or a \code{vsplit} by a newline.  Of an
+option button, only the choice that is shown is copied.  Hidden text in
+a field is copied as the dots that are shown.  An object is not printed
+again.  If there is no text in \code{zone}, the string has one
+character, \code{U+FFFC} (object replacement character).  The method for
+a zone that contains other zones calls this function for each of them,
+so a method for a zone also counts inside another zone.
 
 A new kind of zone inserted with \code{with-output-as-zone} needs no
 method to be selected as a whole.  Specialize
 \code{clim3-ext:zone-copy-text} to supply a plain text substitute, for
-example the caption of a diagram.  The children of such a zone are not
-searched for text.  To let the user mark part of a caption, write it to
-the stream as text, optionally inside
+example the caption of a diagram.  To let the user mark part of a
+caption, write it to the stream as text, optionally inside
 \code{with-output-as-presentation}, rather than drawing it in the zone.
 
 \Defgeneric {clim3-ext:output-content} {zone}
@@ -272,6 +280,12 @@ mark in the output of that window.  If neither has text to copy, the key
 is available to the application.  Tab reaches the document in focus
 order.  F7 gives it the focus for marking, preferring the document last
 marked in the window.
+
+A mark is shown strongly if the key for \code{:copy} takes it, and paler
+otherwise.  The key takes the selection of the field, or the mark in the
+output, that has the focus.  If there is none, it takes the mark that
+was made last in the window, which need not have the focus.  While a
+layer gets all input, only what is in that layer can be copied.
 
 When the document has the focus, the arrow keys move the caret by
 characters and visual lines, Control and a horizontal arrow by words,

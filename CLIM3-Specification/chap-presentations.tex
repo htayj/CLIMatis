@@ -824,8 +824,16 @@ not enabled, but do not allow the user to choose them.
 Return the chosen entry or \code{nil}.  The title is the text of the
 object, or \code{nil} for the blank area.  The method in
 \code{clim3-gadgets} calls \code{menu-choose}, separating requests by
-lines.  The menu translator checks that the chosen translator still
-applies to the presentation and request before calling it.
+lines and passing \code{clim3-ext:*menu-anchor*} as \code{:anchor}.  The
+menu translator checks that the chosen translator still applies to the
+presentation and request before calling it.
+
+\Defvar {clim3-ext:*menu-anchor*}
+
+The zone beside which a presentation menu opened by a key is placed, or
+\code{nil} to place it at the pointer.  Initially \code{nil}, and bound
+to the presentation by \code{clim3-ext:key-action} when invoking a
+\code{menu-translator}.
 
 \section{Dragging a presentation}
 
@@ -950,6 +958,12 @@ texts occupy one line and are abbreviated to at most 60 characters.
 
 Return the prompt of the innermost request, which is a string or
 \code{nil}.
+
+\Defun {clim3-ext:documented-gestures} {}
+
+Return a list of pairs \code{(gesture . event)} for the gestures that
+\code{pointer-documentation} describes.  The events are button presses,
+or key presses if the presentation is the target of the keys.
 
 \Defgeneric {note-pointer-documentation} {application view entries}
 

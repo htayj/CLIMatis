@@ -29,6 +29,7 @@
    (:file "typed-input")
    (:file "typeout")
    (:file "dialogs")
+   (:file "booking")
    (:file "menus")
    (:file "calculator")
    (:file "fifteen")

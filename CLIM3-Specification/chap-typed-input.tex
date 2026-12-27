@@ -352,7 +352,10 @@ in.  Return two values:
 A field that is blank, which is only possible if it is not required or
 not enabled, is not in the property list.  Neither is a field that the
 last evaluation of the body did not return.  The second value is needed,
-because the property list of a finished dialog can be empty.
+because the property list of a finished dialog can be empty.  The
+function \code{getf} compares using \code{eq}, so it does not find an id
+that is a list, or a number.  Compare the ids in the property list using
+\code{equal} then.
 
 The primary value of \code{body} is a zone, a field, or a list of
 fields, zones and such lists.  A list, or a single field, is given to
@@ -391,7 +394,9 @@ that is not finished.  A client that can not afford this uses
 
 \code{done} and \code{cancel} are the labels of the buttons below the
 fields.  \code{initial-focus} is the id of the field that has the focus
-first.  By default, that is the first field that accepts it.
+first.  By default, that is the first field that accepts it.  If the
+field with the focus is no longer there after an evaluation, the focus
+goes to the field that came after it, or else to the last one before it.
 
 In each place, a dialog that is higher than the room it has can be
 scrolled, because the size of a window is up to the user and the window
@@ -565,8 +570,10 @@ methods of the library return:
 
 \begin{itemize}
 \item \code{:toggle} for \code{boolean},
-\item \code{:radio} for \code{member} with at most $4$ choices, and
-  \code{:option} with more than that,
+\item \code{:radio} for \code{member} with at most $4$ choices,
+  \code{:option} with at most $30$, and \code{:text} with more than
+  that, because typing the beginning of a name is faster than looking
+  for it in a long menu,
 \item \code{:check} for \code{subset} with at most $6$ choices, and
   \code{:list} with more than that,
 \item \code{:text} for any other type.
@@ -732,6 +739,61 @@ The other arguments are as for \code{clim3-gadgets:text-field}.
 Return the object that the contents of \code{field} stand for, and true,
 or \code{nil} and \code{nil} if they are not right.  The value of the
 field as a gadget is the text.
+
+\subsection{Dialogs for commands}
+\label{sec-command-dialogs}
+
+The gesture \code{:command-dialog}, which is Meta-Return, turns a command line
+into a dialog with a field for each parameter of the command.  The fields contain
+what has been typed, whether it is right or not.  When the user finishes the
+dialog, the command is executed.  When the user cancels it, the line is there
+again as it was.
+
+The dialog is at the bottom edge of the window, so the objects in the rest of the
+window can still be clicked on.  An action from elsewhere, for example from a
+menu, takes the place of the command, as it does while the arguments are asked for
+one after the other.
+
+The label of a field is the prompt of the parameter, or else its name.  While a
+field is blank, it shows the default of the parameter, and a field that looks like
+a gadget has the default as its value.  A default that depends on the arguments
+before it changes with them.  A blank argument that has a default can stay blank.
+If an argument is left out and a later one is given, it gets its default.  If that
+is not known, the user has to give the argument.
+
+The command gets the default that the dialog has shown.  It is only computed
+again if an argument before it is another object than before, also when that
+object has only been made at the end, as a Lisp form is.  If there is no
+default for that object, the action contains \code{?} in this place, and the
+user is asked for the argument in the command line.  Giving that up gives up
+the entire command.
+
+An optional or named argument that is left out after the last one that is
+given is not in the action, as in a command line.  The command computes its
+default itself, so a form that gives another object each time can give another
+one than the dialog has shown.
+
+Finishing the dialog without any change does the same as the return key in a
+command line that is right.
+
+A command with \code{\&rest} has no such dialog.  The line stays as it is, and the
+line below it says so until the next key.
+
+\Defgeneric {clim3-ext:argument-style} {application command-name}
+
+Return how the user is asked for the arguments that an action does not give, no
+matter where the action comes from: \code{:line} for one after the other, which is
+what the default method returns, or \code{:dialog} for a dialog with all of them.
+Canceling that dialog gives up the command.  This function is only called when an
+argument is missing, and never for a command with \code{\&rest}.
+
+\Defun {clim3-ext:accept-command} {command-name \key given (place :edge)}
+
+Ask for the arguments of a command in a dialog.  Return an action, or \code{nil}
+if the user cancels the dialog.  \code{given} is a list of what has been typed, as
+the argument \code{arguments} of \code{clim3-ext:complete-command-in-dialog}.
+\code{place} is as for \code{accepting-values}.  For a command without
+parameters, the action is returned at once.
 
 \section{Temporary output}
 \label{sec-typeout}

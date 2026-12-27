@@ -354,13 +354,19 @@
 (defmethod clim3-ext:positions-described-p ((zone clim3-ext:scroll-mixin))
   nil)
 
+;;; Return true if CHILD, the child of ZONE, is not where it would be in a new
+;;; zone.
+(defgeneric view-moved-p (zone child))
+
+(defmethod view-moved-p ((zone clim3-ext:scroll-mixin) child)
+  (not (and (zerop (clim3:hpos child))
+	    (zerop (clim3:vpos child)))))
+
 (defmethod clim3-ext:stateful-p ((old clim3-ext:scroll-mixin) new)
   (declare (ignore new))
   (or (call-next-method)
       (let ((child (clim3:children old)))
-	(not (or (null child)
-		 (and (zerop (clim3:hpos child))
-		      (zerop (clim3:vpos child))))))))
+	(and (not (null child)) (view-moved-p old child)))))
 
 (defun wheel-remainder (zone orientation)
   (ecase orientation
@@ -595,11 +601,10 @@
 
 ;;; A view that is not at the end is one that the user has moved, also if it is
 ;;; at the start.
-(defmethod clim3-ext:stateful-p ((old clim3:following-vscroll) new)
-  (declare (ignore new))
-  (or (call-next-method)
-      (destructuring-bind (&optional child . height) (last-layout old)
-	(not (or (null child) (at-end-p child height))))))
+(defmethod view-moved-p ((zone clim3:following-vscroll) child)
+  (declare (ignore child))
+  (destructuring-bind (&optional last-child . last-height) (last-layout zone)
+    (not (or (null last-child) (at-end-p last-child last-height)))))
 
 (defmethod clim3-ext:impose-child-layouts ((zone clim3:following-vscroll))
   (destructuring-bind (&optional last-child . last-height) (last-layout zone)

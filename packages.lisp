@@ -337,6 +337,7 @@
    #:command-parameters #:parameter-name #:parameter-kind #:parameter-type
    #:parameter-prompt #:parameter-documentation #:parameter-keyword
    #:parameter-default #:complete-command-in-dialog
+   #:argument-style #:accept-command
    #:make-field-control
    #:add-translator #:perform-translator
    #:presentation-menu-entries #:choose-from-presentation-menu

@@ -71,7 +71,8 @@ else
   run=("${lisp[@]}")
 fi
 
-if "${run[@]}"; then
+# A test can end the process with any exit code.
+if "${run[@]}" | tee "$log" && grep -q '^RUN-ENDED$' "$log"; then
   echo "PASS"
 else
   echo "FAIL"

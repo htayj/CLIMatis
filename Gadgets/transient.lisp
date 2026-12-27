@@ -211,6 +211,7 @@
       (catch (tag layer)
 	(unwind-protect
 	     (let ((clim3-ext:*input-context* '())
+		   (clim3-presentation:*requests-behind-menu* '())
 		   (clim3-ext:*command-table* nil)
 		   (clim3:*key-handler* clim3:*null-key-handler*)
 		   (clim3:*button-handler*
