@@ -500,11 +500,14 @@ when the rest is not in view."
                 append (loop for variant below 6
                              collect (list (update-kind-name kind) variant)))
           '((:submenu-mark 0) (:return-mark 0) (:return-mark 1) (:strips 0)
+            (:output-strip 0)
             (:dividers 0) (:dividers 1)))
   "The kinds of the generator, and what it does not have.")
 
 (defun build-zone-of-the-library (name variant)
   (case name
+    (:output-strip
+     (clim3:brick 20 20 (make-instance 'clim3-gadgets::output-strip :opacity 0.35)))
     (:submenu-mark
      (clim3:brick 20 20 (make-instance 'clim3-gadgets::submenu-mark
                                        :gadget (clim3-gadgets:button

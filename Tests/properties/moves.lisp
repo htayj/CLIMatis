@@ -70,11 +70,7 @@
     (let ((seen (loop for content in (zones-of-the-library)
                       append (mapcar (lambda (zone) (class-name (painter-of zone)))
                                      (remove-if-not #'of-the-library-p
-                                                    (zones-in 'clim3:zone content)))))
-          ;; It is only there while something in the output is marked.
-          (strip (make-instance 'clim3-gadgets::output-strip)))
-      (5am:is (eq (expected-independence strip) (clim3-paint:known-independence strip)))
-      (push 'clim3-gadgets::output-strip seen)
+                                                    (zones-in 'clim3:zone content))))))
       (5am:is (null (set-difference (mapcar #'class-name (library-painters))
                                     (append seen *painters-with-parts*))))
       (5am:is (null (set-difference *with-an-even-part* seen))))))

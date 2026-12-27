@@ -48,7 +48,7 @@
 		     :vsprawl (clim3-sprawl:sprawl 0 0 nil)))
 
 (defclass output-strip (part)
-  ((%opacity :initform 0 :accessor strip-opacity)))
+  ((%opacity :initarg :opacity :reader strip-opacity)))
 
 (defmethod clim3-ext:slot-roles append ((zone output-surface))
   '((%point :derived) (%anchor :derived) (%marking-p :derived)
@@ -164,12 +164,9 @@
 (defmethod clim3-ext:paint ((strip output-strip))
   (clim3:paint-translucent (selection-color *theme*) (strip-opacity strip)))
 
-(defun place-output-strip (strip x y width height opacity)
+(defun place-output-strip (strip x y width height)
   (setf (clim3-ext:hpos strip) x (clim3-ext:vpos strip) y)
-  (clim3-ext:impose-size strip width height)
-  (unless (= opacity (strip-opacity strip))
-    (setf (strip-opacity strip) opacity)
-    (clim3-zone::mark-look-changed strip)))
+  (clim3-ext:impose-size strip width height))
 
 (defun map-surface-bands (function surface)
   (multiple-value-bind (left top right bottom) (output-view surface)
@@ -198,7 +195,8 @@
 	    (add (1- right) top 1 (- bottom top) 1)))))))
 
 ;;; While active this layout depends on the clip of the ancestors.  Reuse
-;;; strip zones; unchanged strips need no damage or new parents.
+;;; strip zones; unchanged strips need no damage or new parents.  A strip
+;;; keeps its opacity, so that the layout never has to mark one.
 (defmethod clim3-ext:impose-child-layouts ((wash output-wash))
   (let* ((surface (clim3-ext:parent wash)) (remaining (clim3:children wash))
 	 (used '()) (notice (and (typep surface 'output-surface) (output-notice surface))))
@@ -207,8 +205,10 @@
 	       (or (output-anchor surface) (focused-p surface)))
       (map-surface-bands
        (lambda (x y width height opacity)
-	 (let ((strip (or (pop remaining) (make-instance 'output-strip))))
-	   (place-output-strip strip x y width height opacity)
+	 (let ((strip (pop remaining)))
+	   (when (or (null strip) (/= opacity (strip-opacity strip)))
+	     (setf strip (make-instance 'output-strip :opacity opacity)))
+	   (place-output-strip strip x y width height)
 	   (push strip used)))
        surface))
     (setf used (nreverse used))
