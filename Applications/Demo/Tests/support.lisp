@@ -383,21 +383,23 @@
 	       (and passed (null missing))))))))
 
 ;;; Say how often the checking mode could compare a window.  Return true
-;;; unless it is on and there was nothing that it could compare.
+;;; unless it is on and could do that for fewer than nine of ten updates.
 (defun print-check-counts (suite-name)
-  (let ((counts clim3-framebuffer::*check-counts*))
+  (let* ((counts clim3-framebuffer::*check-counts*)
+	 (compared (getf counts :compared 0))
+	 (updates (loop for (nil count) on counts by #'cddr sum count)))
     (when clim3-ext:*check-noted-changes-p*
       (format t "~&DEMO-CHECKS ~(~a~)~@{ ~(~a~)=~d~}~%" suite-name
-	      :compared (getf counts :compared 0)
+	      :compared compared
 	      :marks-left (getf counts :marks-left 0)
 	      :other-answers (getf counts :other-answers 0)
 	      :marks-not-believed (getf counts :marks-not-believed 0)))
     (or (not clim3-ext:*check-noted-changes-p*)
-	(plusp (getf counts :compared 0)))))
+	(and (plusp compared) (>= (* 10 compared) (* 9 updates))))))
 
 ;;; Run the tests of the suite with the name NAME, which is a string.
-;;; Return true if they pass and, with the checking mode, if a window was
-;;; compared.
+;;; Return true if they pass and, with the checking mode, if that could
+;;; compare enough.
 (defun main (name)
   (let ((suite (find name *suites* :key #'first :test #'string-equal)))
     (cond ((null suite)
@@ -407,7 +409,7 @@
 	   (let ((passed (run-suite suite)))
 	     (cond ((print-check-counts (first suite)) passed)
 		   (t
-		    (format t "~&No window could be compared.~%")
+		    (format t "~&Too few updates could be compared.~%")
 		    nil)))))))
 
 (defun suite-names ()

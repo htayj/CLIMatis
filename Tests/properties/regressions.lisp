@@ -4266,3 +4266,15 @@
 
 (define-regression typein.a-question-without-a-window.given-up
   typein.a-question-without-a-window nil 2 "4" :abort)
+
+(define-regression marks.a-layout-can-give-a-child-two-sizes.undeclared
+  marks.a-layout-can-give-a-child-two-sizes nil 1 2 (80 40))
+
+(define-regression marks.a-layout-can-give-a-child-two-sizes.declared
+  marks.a-layout-can-give-a-child-two-sizes t 1 2 (80 40))
+
+(define-regression marks.the-check-finds-a-button-that-is-not-asked.forgotten
+  marks.the-check-finds-a-button-that-is-not-asked t nil 1)
+
+(define-regression marks.the-check-finds-a-button-that-is-not-asked.asked
+  marks.the-check-finds-a-button-that-is-not-asked nil nil 1)
