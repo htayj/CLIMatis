@@ -5227,3 +5227,27 @@
   (lambda (thunk &optional prefix)
     (declare (ignore prefix))
     (clim3-application::lines-of (funcall thunk))))
+
+(define-planted-defect fields.a-press-counts-the-annotations
+    (:suite :clim3.properties.fields :function clim3-gadgets::column-without-annotations)
+  (lambda (column annotations)
+    (declare (ignore annotations))
+    column))
+
+(define-planted-defect fields.a-range-contains-the-annotation-after-it
+    (:suite :clim3.properties.fields :function clim3-gadgets::annotated-column)
+  (lambda (column annotations &optional before-p)
+    (declare (ignore before-p))
+    (call-original column annotations)))
+
+(define-planted-defect typed-input.a-part-in-a-part-has-its-own-prompt
+    (:suite :clim3.properties.typed-input :function clim3-presentation::note-prompt)
+  (lambda (buffer prompt type default)
+    (push (list (clim3:buffer-position buffer) prompt type default)
+          (clim3-presentation::prompts buffer))))
+
+(define-planted-defect typed-input.every-reading-shows-its-status-again
+    (:suite :clim3.properties.typed-input :function clim3-application::same-status-p)
+  (lambda (status1 status2)
+    (declare (ignore status1 status2))
+    nil))

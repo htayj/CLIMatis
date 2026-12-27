@@ -19,8 +19,6 @@
   (unless (eq (port-damage port) :everything)
     (setf (port-damage port) (append damage (port-damage port)))))
 
-(defconstant +poison+ #xff123456)
-
 (defun complete-repaint (entry)
   (let ((pixels (make-array (array-dimensions (shown-pixels entry))
                             :element-type '(unsigned-byte 32)))

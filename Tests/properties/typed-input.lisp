@@ -169,6 +169,7 @@ a list of the values of FUNCTION, or a keyword that says how it was left."
                                   (clim3-presentation::candidate-object candidate)))
               argument)
           (clim3-gadgets:wrong-range (typing-field))
+          (clim3-gadgets:annotations (typing-field))
           (loop for context in clim3-ext:*input-context*
                 collect (list (clim3-presentation:type-description
                                (clim3:input-context-type context))
@@ -1309,3 +1310,121 @@ a list of the values of FUNCTION, or a keyword that says how it was left."
                             (holds (member line (shown-help) :test #'string=))
                             (holds (string= text (clim3-gadgets:value (typing-field)))))))
                   :command-table *broken-table*))))))
+
+;;; The prompts in the line.
+
+(clim3:define-presentation-type typed-pair-with-prompts () ())
+
+(defmethod clim3:ptypep (object (type typed-pair-with-prompts))
+  (typep object '(cons integer integer)))
+
+(defmethod clim3:parse ((type typed-pair-with-prompts) buffer view)
+  (let ((start (clim3:parse-part 'integer buffer view :prompt "from")))
+    (cons start (nth-value 0 (clim3:parse-part 'integer buffer view
+                                               :prompt "to" :default (list start))))))
+
+(clim3:define-command typed-pairs
+    ((pair typed-pair-with-prompts :prompt "range") &optional (secret typed-secret :default "pw"))
+  (record-call 'typed-pairs pair secret))
+
+(defparameter *prompt-table*
+  (clim3:make-command-table
+   :commands '(probe-named typed-pairs typed-none)))
+
+(defparameter *prompt-lines*
+  '(("probe-named")
+    ("probe-named " (12 "(an integer) "))
+    ("probe-named x" (12 "(an integer) "))
+    ("probe-named 3" (12 "(an integer) "))
+    ("probe-named 3 " (12 "(an integer) ") (14 "(an integer, default 6) "))
+    ("probe-named 3 4 " (12 "(an integer) ") (14 "(an integer) ") (16 "(keywords) "))
+    ("probe-named 3 4 :c " (12 "(an integer) ") (14 "(an integer) ") (19 "(sum) "))
+    ("probe-named 3 :c 5" (12 "(an integer) ") (17 "(sum) "))
+    ("typed-pairs 1 " (12 "(range) ") (14 "(to, default 1) "))
+    ("typed-pairs 1 2" (12 "(range) ") (14 "(to) "))
+    ("typed-none "))
+  "A line and the prompts in it.")
+
+(defproperty typed-input.prompts-are-in-the-line
+    ((line (gen-integer-in 0 (1- (length *prompt-lines*)))) (one-by-one-p (gen-boolean)))
+    (:suite :clim3.properties.typed-input)
+  (destructuring-bind (text . annotations) (elt *prompt-lines* line)
+    (classify (length annotations))
+    (call-with-typing
+     (lambda () (clim3:acquire-action clim3:*application*))
+     (list (lambda ()
+             (clim3:focus (typing-field))
+             (loop for part in (if one-by-one-p (map 'list #'string text) (list text))
+                   do (clim3-framebuffer:handle-text-input (typing-entry) part))
+             (holds (equal annotations (clim3-gadgets:annotations (typing-field))))
+             (holds (string= text (clim3-gadgets:value (typing-field))))
+             (type-keystroke (typing-entry) '(#\Escape))
+             (holds (string= "" (clim3-gadgets:value (typing-field))))
+             (holds (null (clim3-gadgets:annotations (typing-field))))))
+     :command-table *prompt-table*)))
+
+(5am:test (typed-input.a-secret-default-is-not-in-the-line :suite :clim3.properties.typed-input)
+  (call-with-typing
+   (lambda () (clim3:acquire-action clim3:*application*))
+   (list (lambda ()
+           (clim3:focus (typing-field))
+           (clim3-framebuffer:handle-text-input (typing-entry) "typed-pairs 1 2 ")
+           (let ((annotations (clim3-gadgets:annotations (typing-field))))
+             (5am:is (= 3 (length annotations)))
+             (5am:is (notany (lambda (annotation) (search "pw" (second annotation)))
+                             annotations)))))
+   :command-table *prompt-table*))
+
+;;; A key that changes neither the prompts nor the status only paints the line.
+
+(defun painted-pixels-outside (entry rectangle function)
+  "Call FUNCTION and update the window of ENTRY. Return the number of pixels that this
+paints in RECTANGLE, and the first one outside of it as (COLUMN ROW), or NIL."
+  (clim3-framebuffer:update-entry entry)
+  (let ((before (copy-pixels entry))
+        (clim3-framebuffer::*check-pixels-p* nil)
+        (inside 0)
+        (outside nil))
+    (fill (sb-ext:array-storage-vector (shown-pixels entry)) +poison+)
+    (funcall function)
+    (clim3-framebuffer:update-entry entry)
+    (destructuring-bind (left top width height) rectangle
+      (loop with new = (shown-pixels entry)
+            for index below (array-total-size new)
+            do (multiple-value-bind (row column) (floor index (array-dimension new 1))
+                 (cond ((= (row-major-aref new index) +poison+)
+                        (setf (row-major-aref new index) (row-major-aref before index)))
+                       ((and (<= left column (+ left width -1))
+                             (<= top row (+ top height -1)))
+                        (incf inside))
+                       ((null outside)
+                        (setf outside (list column row)))))))
+    (values inside outside)))
+
+(defparameter *keys-in-a-line*
+  '((#\1) (#\2) (#\Space) (#\x) (#\Backspace) (:left) (:right) (:home) (:end) (:left :shift)))
+
+(defproperty typed-input.a-key-paints-only-the-line
+    ((line (gen-integer-in 0 (1- (length *prompt-lines*))))
+     (keys (list (apply #'gen-member *keys-in-a-line*) :min-length 1 :max-length 5)))
+    (:suite :clim3.properties.typed-input)
+  (call-with-typing
+   (lambda () (clim3:acquire-action clim3:*application*))
+   (list (lambda ()
+           (clim3:focus (typing-field))
+           (clim3-framebuffer:handle-text-input
+            (typing-entry) (first (elt *prompt-lines* line)))
+           (dolist (key keys)
+             (let ((before (subseq (typing-signature) 0 4))
+                   (prompts-p (not (null (clim3-gadgets:annotations (typing-field))))))
+               (multiple-value-bind (inside outside)
+                   (painted-pixels-outside
+                    (typing-entry)
+                    (rectangle-in-root (clim3-gadgets::field-line (typing-field)))
+                    (lambda () (type-keystroke (typing-entry) key)))
+                 (cond ((not (equal before (subseq (typing-signature) 0 4)))
+                        (classify :something-else-changes))
+                       (t
+                        (classify (list prompts-p (plusp inside)))
+                        (holds (null outside) "~S paints ~S." key outside))))))))
+   :command-table *prompt-table*))
