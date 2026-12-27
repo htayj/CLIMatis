@@ -5251,3 +5251,11 @@
   (lambda (status1 status2)
     (declare (ignore status1 status2))
     nil))
+
+(define-planted-defect scrolling.output-does-not-move-the-view
+    (:suite :clim3.properties.scrolling :function clim3-layout::at-end-p)
+  (constantly nil))
+
+(define-planted-defect scrolling.output-moves-every-view
+    (:suite :clim3.properties.scrolling :function clim3-layout::at-end-p)
+  (constantly t))
