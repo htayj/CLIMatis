@@ -3310,3 +3310,7 @@
 (define-regression damage.equals-a-complete-repaint.space-for-an-option-pane
   damage.equals-a-complete-repaint
   (:option-pane 2 nil) ((:focus) (:insert "a b")) 60 40 1)
+
+(define-regression modal.frames-can-be-noted.once
+  modal.frames-can-be-noted
+  0 1)
