@@ -5188,3 +5188,6 @@
 
 (define-regression edit.words-are-exchanged-as-a-whole.plain
   edit.words-are-exchanged-as-a-whole (0 1) 0 1)
+
+(define-regression forms.an-unknown-name-is-wrong-input.command
+  forms.an-unknown-name-is-wrong-input "" "form-name")

@@ -5359,3 +5359,7 @@
         (if (or inside-p (not (alphanumericp char)))
             char
             (progn (setf inside-p t) (char-upcase char)))))))
+
+(define-planted-defect forms.an-unknown-name-is-evaluated
+    (:suite :clim3.properties.forms :function clim3-command::check-variable)
+  (constantly nil))
