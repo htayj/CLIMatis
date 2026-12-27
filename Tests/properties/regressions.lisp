@@ -4016,6 +4016,9 @@
 (define-regression typein.the-innermost-question-is-on-top.prompt-outside
   typein.the-innermost-question-is-on-top ((2 t) (0 t)) t)
 
+(define-regression typein.the-innermost-question-is-on-top.a-prompt-comes-between
+  typein.the-innermost-question-is-on-top ((0 nil) (2 t) (2 nil)) t)
+
 (define-regression typein.the-innermost-question-is-on-top.two-prompts
   typein.the-innermost-question-is-on-top ((2 t) (2 t)) t)
 
