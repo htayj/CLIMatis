@@ -481,6 +481,12 @@
      :method (clim3-ext:appearance (clim3-gadgets:outline)))
   (constantly nil))
 
+(define-planted-defect tables.printed-cells-never-wrap
+    (:suite :clim3.properties.tables :function clim3-text::collect-cell)
+  (lambda (stream kind thunk wrap)
+    (declare (ignore wrap))
+    (call-original stream kind thunk nil)))
+
 (define-planted-defect tables.columns-have-the-average-width
     (:suite :clim3.properties.tables :function clim3-sprawl:combine-by-maximum)
   (lambda (sprawls)

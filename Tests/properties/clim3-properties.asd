@@ -104,6 +104,7 @@
    (:file "update")
    (:file "damage")
    (:file "text-streams")
+   (:file "stream-tables")
    (:file "select-text")
    (:file "output-hit")
    (:file "output-selection")

@@ -27,6 +27,7 @@
    (:file "transcript")
    (:file "collector")
    (:file "output-stream")
+   (:file "stream-tables")
    (:file "output-places")
    (:file "output-hit")
    (:file "output-motion")
