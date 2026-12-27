@@ -811,6 +811,21 @@
 (define-regression graphs.a-graph-that-is-the-same-is-not-changed.small
   graphs.a-graph-that-is-the-same-is-not-changed 3)
 
+(define-regression text-streams.a-typeout-shows-what-a-transcript-shows.margins
+  text-streams.a-typeout-shows-what-a-transcript-shows
+  ((:string "ab") (:margins 5 7 ((:string "a b") (:terpri) (:block 5 6))))
+  ((:fill 60 ((:string "ab ab")))) :clear)
+
+(define-regression text-streams.a-typeout-shows-what-a-transcript-shows.stops
+  text-streams.a-typeout-shows-what-a-transcript-shows
+  ((:tab 40) (:fresh-line) (:present 1 ((:string "ab"))) (:tab 80) (:string "f"))
+  ((:tab 9) (:block 5 5)) :dismiss)
+
+(define-regression text-streams.a-typeout-shows-what-a-transcript-shows.closed
+  text-streams.a-typeout-shows-what-a-transcript-shows
+  ((:string "ab") (:collect ((:string "a") (:zone 3 4))))
+  ((:string "ab") (:margins 5 7 ((:block 5 6)))) :close)
+
 (define-regression graphs.any-test-finds-the-same-nodes.numbers
   graphs.any-test-finds-the-same-nodes ((0 1) (1 2) (2 0)) nil (0) 4)
 

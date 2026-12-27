@@ -889,6 +889,25 @@
   (lambda (row)
     (clim3-text::invalidate-row row)))
 
+(define-planted-defect text-streams.a-typeout-has-no-margins
+    (:suite :clim3.properties.text-streams
+     :function clim3-application::output-transcript)
+  (lambda (sink)
+    (let ((transcript (call-original sink)))
+      (setf (clim3-ext:sink-line-format transcript) nil)
+      transcript)))
+
+(define-planted-defect text-streams.a-stop-does-not-begin-a-line-of-a-typeout
+    (:suite :clim3.properties.text-streams
+     :method (clim3-ext:sink-start-line-p (clim3-application::typeout-sink)))
+  (lambda (sink)
+    (zerop (clim3-ext:sink-column sink))))
+
+(define-planted-defect text-streams.zones-stay-in-a-hidden-typeout
+    (:suite :clim3.properties.text-streams :function clim3-application::hide-typeout)
+  (lambda (typeout)
+    (clim3-gadgets:hide-edge-zone typeout)))
+
 (define-planted-defect graphs.a-long-plan-is-always-different
     (:suite :clim3.properties.graphs
      :method (clim3-ext:same-value-p (clim3-graphics::plan clim3-graphics::plan)))
