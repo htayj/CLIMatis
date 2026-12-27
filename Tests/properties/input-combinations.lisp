@@ -282,3 +282,22 @@
 
 (define-regression input-combinations.an-extra-argument-stays-on-the-line.extra
   input-combinations.an-extra-argument-stays-on-the-line " EXTRA")
+
+;;; An update of a pane changes the limit of the transcript it keeps.
+(defproperty input-combinations.the-new-limit-counts
+    ((limit (gen-integer-in 1 2)))
+    (:suite :clim3.properties.input-combinations :cost :stateful)
+  (let ((*typing-pane-options* '(:transcript-lines 3 :transcript-limit 5)))
+    (call-with-typing
+     (lambda ()
+       (clim3:accept 'integer :prompt "N")
+       (let ((*typing-pane-options* (list :transcript-lines 3 :transcript-limit limit)))
+         (clim3:update (clim3:child (clim3-framebuffer:zone (typing-entry))) (make-typing-zone)))
+       (clim3:accept 'integer :prompt "N")
+       (clim3:accept 'integer :prompt "N")
+       (holds (equal (last '("N: 1" "N: 2" "N: 3") limit)
+                     (mapcar #'first (shown-answers (clim3-application::transcript *typing-pane*))))))
+     (list (supply 1) (supply 2) (supply 3)))))
+
+(define-regression input-combinations.the-new-limit-counts.smaller
+  input-combinations.the-new-limit-counts 1)

@@ -74,6 +74,8 @@
   (declare (ignore new))
   (show-prompt old)
   (show-transcript old)
+  (unless (null (transcript old))
+    (clim3-text::change-transcript-limit (transcript old) (transcript-limit old)))
   (let ((field (clim3:child (field-wrap old))))
     (unless (null field)
       (fit-field field old))))
