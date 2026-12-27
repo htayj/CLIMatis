@@ -9,7 +9,9 @@
   (mark nil)
   (kills '())
   (kind nil)
-  (goal 0))
+  (goal 0)
+  (yank-start 0)
+  (yank-index 0))
 
 (defun edit-model-line-start (model index)
   (let ((newline (position #\Newline (edit-model-text model) :end index :from-end t)))
@@ -79,6 +81,13 @@ string that is inserted where it is, and the mark before it."
             (min (+ new-start (edit-model-goal model))
                  (edit-model-line-end model new-start))))))
 
+(defun edit-model-yank (model index)
+  (let ((point (edit-model-point model)))
+    (setf (edit-model-kind model) :yank
+          (edit-model-yank-start model) point
+          (edit-model-yank-index model) index)
+    (edit-model-replace model point point (nth index (edit-model-kills model)))))
+
 (defun edit-model-command (model command)
   (let* ((text (edit-model-text model))
          (point (edit-model-point model))
@@ -116,7 +125,12 @@ string that is inserted where it is, and the mark before it."
            (push (subseq text (min point mark) (max point mark)) (edit-model-kills model))))
         (:yank
          (when (edit-model-kills model)
-           (edit-model-replace model point point (first (edit-model-kills model)))))
+           (edit-model-yank model 0)))
+        (:yank-pop
+         (when (eq previous-kind :yank)
+           (edit-model-replace model (edit-model-yank-start model) point "")
+           (edit-model-yank model (mod (1+ (edit-model-yank-index model))
+                                       (length (edit-model-kills model))))))
         (:transpose-chars
          (let ((end (if (= point (edit-model-line-end model point)) point (1+ point))))
            (when (and (> point (edit-model-line-start model point))
@@ -141,7 +155,7 @@ string that is inserted where it is, and the mark before it."
   '(:forward-char :backward-char :forward-word :backward-word :beginning-of-line
     :end-of-line :beginning-of-buffer :end-of-buffer :next-line :previous-line
     :delete-char :delete-backward-char :kill-word :backward-kill-word :kill-line
-    :kill-region :copy-region :yank :transpose-chars :set-mark
+    :kill-region :copy-region :yank :yank-pop :transpose-chars :set-mark
     :exchange-point-and-mark :select-all :newline :activate))
 
 (defparameter *edit-characters* (format nil "ab .~%c"))
@@ -160,6 +174,7 @@ string that is inserted where it is, and the mark before it."
   (frequency (5 (apply #'gen-member *edit-commands*))
              (2 (tuple :type (gen-integer-in 0 2)))
              (2 (gen-member :kill-line :kill-word :backward-kill-word :yank))
+             (2 (gen-member :yank :yank-pop))
              (2 (gen-member :next-line :previous-line))))
 
 (defun buffer-index (buffer position)

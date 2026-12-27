@@ -3961,3 +3961,8 @@
       (clim3-ext:note-answer clim3:*application* (clim3:ptype 'clim3:command) nil
                              action label gesture t)
       (values action label gesture))))
+
+(define-planted-defect edit.yank-pop-works-after-any-command
+    (:suite :clim3.properties.edit :function clim3-edit::previous-command-kind)
+  (lambda (buffer)
+    (if (clim3-edit::yank-start buffer) :yank (call-original buffer))))

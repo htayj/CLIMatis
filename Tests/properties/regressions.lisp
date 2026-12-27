@@ -3863,3 +3863,13 @@
 
 (define-regression typed-input.each-answer-is-noted-once.interrupted
   typed-input.each-answer-is-noted-once (:person :pay 5 :none :pay 7 :person))
+
+(define-regression edit.commands-match-the-model.yank-pop
+  edit.commands-match-the-model "ab c"
+  (:backward-kill-word :beginning-of-line :kill-word :yank :yank-pop :yank-pop :yank-pop
+   :backward-char :yank-pop))
+
+(define-regression edit.undo-and-redo-match-the-model.yank-pop
+  edit.undo-and-redo-match-the-model "ab c"
+  (:backward-kill-word :beginning-of-line :kill-word :yank :yank-pop (:undo 1) :yank-pop
+   (:undo 1)))

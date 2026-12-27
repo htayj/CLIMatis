@@ -79,6 +79,7 @@
 		 (kill-region             (#\w :control))
 		 (copy-region             (#\w :meta))
 		 (yank                    (#\y :control))
+		 (yank-pop                (#\y :meta))
 		 (transpose-chars         (#\t :control))
 		 (set-mark                (#\Space :control) (#\@ :control))
 		 (select-all              (#\a :meta))
