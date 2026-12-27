@@ -229,7 +229,7 @@
    #:run-application
    #:map-over-applications #:find-application #:call-in-application
    #:define-application
-   #:paned-application #:application-title
+   #:paned-application #:application-title #:application-status
    #:find-pane #:application-panes #:no-such-pane #:pane-name #:redisplay-pane
    #:current-layout #:application-layouts #:no-such-layout #:layout-name
    #:exit-application
@@ -239,6 +239,7 @@
    #:quit
    #:menu-choose #:with-modal-zone #:notify-user
    #:pointer-documentation-pane
+   #:status-pane #:title-pane #:menu-bar-pane
   ))
 
 (defpackage #:clim3-ext

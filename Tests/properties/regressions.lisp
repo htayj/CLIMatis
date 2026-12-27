@@ -3642,3 +3642,21 @@
   frames.panes-are-displayed-when-they-are-seen
   ((:switch number-only) (:command) (:fail half :error) (:switch others) (:switch all)
    (:repair) (:switch others) (:fail half :throw) (:command) (:repair) (:command)))
+
+(define-regression frames.following-panes-follow.the-same-again
+  frames.following-panes-follow
+  ((:status "a") (:status "a") (:title "b") (:title "b") (:view 1) (:view 2) (:switch status-only)
+   (:view 0) (:status nil) (:title nil) (:run-again) (:switch all)))
+
+(define-regression update.each-kind-can-change.title-pane update.each-kind-can-change
+  :title-pane (1 0))
+
+(define-regression update.each-kind-can-change.menu-bar-pane update.each-kind-can-change
+  :menu-bar-pane (0 1 0))
+
+(define-regression update.each-kind-can-change.status-pane update.each-kind-can-change
+  :status-pane (0 1 0))
+
+(define-regression update.scaled-zones-look-like-new-ones.title-pane
+  update.scaled-zones-look-like-new-ones
+  (:title-pane 0 nil) ((0 (:variant 0 1))) nil)

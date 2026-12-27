@@ -56,15 +56,18 @@
 ;;; The space beside the text is as wide as in a menu bar.
 (defparameter *pane-margin* 9)
 
+(defun text-line-zone (text)
+  (clim3:hbox*
+   (clim3:hbrick *pane-margin*)
+   (clim3:hscroll (clim3:left text))
+   (clim3:hbrick *pane-margin*)))
+
 (defun show-documentation (pane entries)
   (let ((text (or (documentation-text entries) (default-text pane))))
     (unless (equal text (shown-text pane))
       (setf (shown-text pane) text)
       (setf (clim3:child pane)
-	    (clim3:hbox*
-	     (clim3:hbrick *pane-margin*)
-	     (clim3:hscroll (clim3:left (clim3-gadgets:text text)))
-	     (clim3:hbrick *pane-margin*))))))
+	    (text-line-zone (clim3-gadgets:text text))))))
 
 (defun show-current-documentation (pane)
   (let ((clim3:*port* (listing-port pane)))

@@ -3726,3 +3726,16 @@
     (loop for (nil . pane) in (clim3-application::panes application)
           do (when (typep pane 'clim3-application::display-pane)
                (setf (clim3-application::stale-p pane) t)))))
+
+(define-planted-defect frames.each-menu-bar-is-new
+    (:suite :clim3.properties.frames
+     :method (clim3-application::same-contents-p
+              (clim3-application::menu-bar-pane t t)))
+  (constantly nil))
+
+(define-planted-defect frames.equal-texts-are-not-the-same
+    (:suite :clim3.properties.frames
+     :method (clim3-application::same-contents-p (t t t)))
+  (lambda (pane old new)
+    (declare (ignore pane))
+    (eq old new)))

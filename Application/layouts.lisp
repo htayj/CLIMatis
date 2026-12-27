@@ -18,6 +18,9 @@
 (defclass clim3:paned-application (clim3:standard-application)
   ((%title :initform nil :initarg :title :reader clim3:application-title)
    (%icon :initform nil :initarg :icon :reader icon)
+   (%status :initform nil :reader clim3:application-status)
+   ;; Weak pointers to the panes that follow the application.
+   (%follower-pointers :initform '() :accessor follower-pointers)
    ;; A list of the width and the height that the main window has if nothing
    ;; else is wanted, or NIL if the layout determines that.
    (%size :initform nil :initarg :size :reader size)

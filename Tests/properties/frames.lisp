@@ -757,3 +757,111 @@ the first one that failed."
                          (:panes))
         do (5am:signals error
              (macroexpand-1 `(clim3:define-application refused () () ,@options)))))
+
+;;; The panes that follow their application.
+
+(defun following-table (label)
+  (clim3:make-command-table :commands '(probe-none)
+                            :menu (list (list label (list "None" 'probe-none)))))
+
+(defclass following-view (clim3:view)
+  ((command-table :initarg :command-table :reader clim3:command-table)))
+
+(clim3:define-application following-application ()
+  ((views :reader following-views
+          :initform (let ((table (following-table "Second")))
+                      (list (make-instance 'following-view
+                                           :command-table (following-table "First"))
+                            (make-instance 'following-view :command-table table)
+                            (make-instance 'following-view :command-table table)))))
+  (:title "Following")
+  (:panes (bar (clim3:menu-bar-pane))
+          (title (clim3:title-pane :style (clim3:text-style :free :sans :bold 14)))
+          (status (clim3:status-pane :default "Nothing.")))
+  (:layouts (all (clim3:vbox* bar title status))
+            (status-only (clim3:vbox* status)))
+  (:size 200 100))
+
+(define-generator gen-following-operation () #'consp
+  (frequency (3 (tuple :status (gen-member nil "" "a" "b" "Nothing.")))
+             (3 (tuple :title (gen-member nil "" "a" "b")))
+             (3 (tuple :view (gen-integer-in 0 2)))
+             (2 (tuple :switch (gen-member 'all 'status-only)))
+             (1 (tuple :run-again))))
+
+(defun texts-in (zone)
+  (mapcar #'clim3-text::chars (zones-in '(satisfies text-with-chars-p) zone)))
+
+(defun text-with-chars-p (zone)
+  (and (compute-applicable-methods #'clim3-text::chars (list zone)) t))
+
+(defproperty frames.following-panes-follow
+    ((operations (list (gen-following-operation) :max-length 25)))
+    (:suite :clim3.properties.frames :cost :stateful)
+  (let ((application (make-instance 'following-application))
+        (status nil) (title "Following") (view 0))
+    (setf (clim3:current-view application) (first (following-views application)))
+    (labels ((pane (name) (clim3:find-pane name application))
+             (contents ()
+               (loop for name in '(bar title status) collect (clim3:child (pane name))))
+             (check ()
+               (holds (equal (clim3:application-status application) status))
+               (holds (equal (clim3:application-title application) title))
+               (holds (equal (texts-in (pane 'status)) (list (or status "Nothing."))))
+               (holds (equal (texts-in (pane 'title)) (list (or title ""))))
+               (holds (equal (texts-in (pane 'bar))
+                             (list (if (zerop view) "First" "Second")))))
+             (perform (operation entry)
+               (destructuring-bind (kind &optional a) operation
+                 (let ((before (contents))
+                       (string (if (stringp a) (copy-seq a) a))
+                       (expected (list t t t)))
+                   (ecase kind
+                     (:status
+                      (setf (third expected) (equal (or a "Nothing.") (or status "Nothing."))
+                            (clim3:application-status application) string
+                            status a))
+                     (:title
+                      (setf (second expected) (equal (or a "") (or title ""))
+                            (clim3:application-title application) string
+                            title a))
+                     (:view
+                      (setf (first expected) (eq (zerop a) (zerop view))
+                            (clim3:current-view application)
+                            (nth a (following-views application))
+                            view a))
+                     (:switch (setf (clim3:current-layout application) a)))
+                   ;; What is the same as before is not even touched.
+                   (holds (equal (mapcar #'eq before (contents)) expected))
+                   (let ((work (work-of-an-update entry)))
+                     (when (and (every #'identity expected) (not (eq kind :switch)))
+                       (classify :nothing-changed)
+                       (holds (zerop (getf work :layouts)))
+                       (holds (zerop (getf work :zones-painted)))))
+                   (holds (equal (test-entry-title entry) title)))))
+             (run ()
+               (call-in-running-application
+                application
+                (lambda (entry)
+                  (clim3-framebuffer:update-entry entry)
+                  (mapc #'pane '(bar title status))
+                  (check)
+                  (loop until (or (null operations)
+                                  (eq (first (first operations)) :run-again))
+                        do (perform (pop operations) entry)
+                           (check))))))
+      (run)
+      (loop while operations
+            do (pop operations)
+               (run)))))
+
+(5am:def-test frames.following-panes-need-an-application
+    (:suite :clim3.properties.frames)
+  (let ((clim3:*application* (make-instance 'listed-application)))
+    (5am:signals error (clim3:status-pane))
+    (5am:signals error (clim3:title-pane))
+    (5am:signals error (clim3:menu-bar-pane)))
+  (let ((clim3:*application* (make-instance 'following-application)))
+    (5am:signals error (clim3:status-pane :default nil))
+    (5am:signals error (setf (clim3:application-status clim3:*application*) :no-string))
+    (5am:signals error (setf (clim3:application-title clim3:*application*) :no-string))))

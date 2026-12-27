@@ -14,4 +14,5 @@
    (:file "modal")
    (:file "panes")
    (:file "layouts")
+   (:file "standard-panes")
    (:file "define")))
