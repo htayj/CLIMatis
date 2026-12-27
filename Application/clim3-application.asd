@@ -13,6 +13,7 @@
    (:file "modal")
    (:file "panes")
    (:file "typeout")
+   (:file "typed-field")
    (:file "interactor")
    (:file "typein")
    (:file "changes")))
