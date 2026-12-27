@@ -9,6 +9,7 @@
   :components
   ((:file "application-packages")
    (:file "application")
+   (:file "registry")
    (:file "run")
    (:file "modal")
    (:file "panes")))

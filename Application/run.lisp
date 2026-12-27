@@ -13,7 +13,7 @@
    (%key-processor :initarg :key-processor :reader default-key-processor)
    ;; The port that the application is running on, or NIL if it is not
    ;; running.
-   (%port :initform nil :accessor port)
+   (%port :initform nil :accessor port :reader clim3:port)
    ;; The windows that the application has connected to the port, the most
    ;; recent one first.  The last one is the main window.
    (%windows :initform '() :accessor windows))
@@ -203,6 +203,8 @@
 ;;; Run APPLICATION in a window on PORT, or on a new port if PORT is
 ;;; NIL, and return when the application exits.  If NEW-PROCESS is
 ;;; true, do this in a new thread, and return that thread right away.
+;;; Signal an error if the application is already running, or if some other
+;;; thread looks after PORT.
 (defun clim3:run-application (application &key port new-process)
   (check-type application clim3:standard-application)
   (cond (new-process
@@ -210,12 +212,19 @@
 	  (lambda ()
 	    (clim3:run-application application :port port))
 	  :name (format nil "Application ~a" (type-of application))))
-	((not (null (port application)))
-	 (error "The application ~s is already running." application))
 	(t
-	 (setf (port application) (or port (clim3:make-port :default)))
-	 (unwind-protect (run-on-port application)
-	   (when (null port)
-	     (clim3:destroy-port (port application)))
-	   (setf (port application) nil))
+	 (let ((entry (make-entry application))
+	       (own-port nil))
+	   (add-entry entry port)
+	   (unwind-protect
+		(progn
+		  (when (null port)
+		    (setf own-port (clim3:make-port :default))
+		    (setf (port application) own-port))
+		  (run-on-port application))
+	     (unwind-protect
+		  (unless (null own-port)
+		    (clim3:destroy-port own-port))
+	       (setf (port application) nil)
+	       (remove-entry entry))))
 	 nil)))

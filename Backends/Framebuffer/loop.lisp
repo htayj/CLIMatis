@@ -183,12 +183,33 @@
       (update-entries port))
     count))
 
+(defmethod clim3-ext:event-loop-thread ((port framebuffer-port))
+  (let ((thread (loop-thread port)))
+    (if (or (null thread) (not (bt:thread-alive-p thread)))
+	nil
+	thread)))
+
+(defun enter-event-loop (port)
+  (bt:with-lock-held ((loop-lock port))
+    (let ((thread (clim3-ext:event-loop-thread port)))
+      (cond ((null thread)
+	     (setf (loop-depth port) 1)
+	     (setf (loop-thread port) (bt:current-thread)))
+	    ((eq thread (bt:current-thread))
+	     (incf (loop-depth port)))
+	    (t
+	     (error "The thread ~s is running the event loop of ~s."
+		    thread port))))))
+
+(defun leave-event-loop (port)
+  (bt:with-lock-held ((loop-lock port))
+    (when (zerop (decf (loop-depth port)))
+      (setf (loop-thread port) nil))))
+
 (defmethod clim3:event-loop ((port framebuffer-port))
   (check-not-destroyed port)
-  (incf (loop-depth port))
-  (setf (loop-thread port) (bt:current-thread))
+  (enter-event-loop port)
   (unwind-protect
        (loop until (clim3-ext:destroyed-p port)
 	     do (clim3:process-events port :timeout 1/2))
-    (when (zerop (decf (loop-depth port)))
-      (setf (loop-thread port) nil))))
+    (leave-event-loop port)))

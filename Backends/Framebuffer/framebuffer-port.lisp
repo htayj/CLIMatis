@@ -25,6 +25,7 @@
    (%loop-depth :initform 0 :accessor loop-depth)
    ;; The thread that runs the event loop, or NIL.
    (%loop-thread :initform nil :accessor loop-thread)
+   (%loop-lock :initform (bt:make-lock "CLIM3 event loop") :reader loop-lock)
    ;; The time at which the event loop last asked for an event.
    (%last-poll :initform 0 :accessor last-poll)))
 

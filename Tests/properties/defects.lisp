@@ -3613,3 +3613,31 @@
     (loop for row in (let ((rows (loop for row from vstart below vend collect row)))
                        (if (plusp dv) rows (reverse rows)))
           do (call-original vector width hstart row hend (1+ row) dh dv))))
+
+(define-planted-defect ports.every-thread-can-run-the-event-loop
+    (:suite :clim3.properties.ports :function clim3-framebuffer::enter-event-loop)
+  (lambda (port)
+    (incf (clim3-framebuffer::loop-depth port))
+    (setf (clim3-framebuffer::loop-thread port) (bt:current-thread))))
+
+(define-planted-defect ports.an-inner-loop-gives-the-port-away
+    (:suite :clim3.properties.ports :function clim3-framebuffer::leave-event-loop)
+  (lambda (port)
+    (call-original port)
+    (setf (clim3-framebuffer::loop-thread port) nil)))
+
+(define-planted-defect application.stays-listed
+    (:suite :clim3.properties.application :function clim3-application::remove-entry)
+  (constantly nil))
+
+(define-planted-defect application.calls-are-for-the-current-application
+    (:suite :clim3.properties.application :function clim3:call-in-application)
+  (lambda (application function)
+    (if (clim3:port application)
+        (clim3:call-in-event-loop (clim3:port application) function)
+        nil)))
+
+(define-planted-defect application.runs-on-a-port-that-is-taken
+    (:suite :clim3.properties.application
+     :function clim3-application::other-thread-of-port)
+  (constantly nil))

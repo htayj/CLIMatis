@@ -3581,3 +3581,16 @@
 (define-regression moves.of-one-view.a-mixin-paints-on-a-color
   moves.of-one-view
   ((:framed 5) (:text 0) (:text 0)) :badge ((1 0 nil)) 2)
+
+(define-regression ports.have-one-thread-for-the-event-loop.nested
+  ports.have-one-thread-for-the-event-loop 2)
+
+(define-regression application.running-applications-are-listed.nested
+  application.running-applications-are-listed
+  (((nil :exit) (t :error)) ((t :throw) (nil :exit) (t :exit))))
+
+(define-regression application.a-port-belongs-to-one-thread.command
+  application.a-port-belongs-to-one-thread nil)
+
+(define-regression application.a-port-belongs-to-one-thread.event-loop
+  application.a-port-belongs-to-one-thread t)

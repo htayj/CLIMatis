@@ -195,3 +195,131 @@ argument is being acquired; the innermost one is last."
              (5am:is (equal (list thread application 'scripted-port) seen))))
       (setf (uiop:getenv "CLIM3_DISPLAY_SERVER") (or previous "")
             *next-script* '()))))
+
+;;; The list of running applications. Each thread runs applications inside each
+;;; other on a port of its own, and each run ends in one of several ways.
+
+(defclass listed-application (clim3:standard-application)
+  ((opened-p :initform nil :accessor opened-p)))
+
+(defclass other-listed-application (listed-application) ())
+
+(defmethod clim3:make-application-window ((application listed-application))
+  (setf (opened-p application) t)
+  (clim3:sponge))
+
+(defun call-with-application-list (function)
+  "Call FUNCTION, and forget the applications that a defect keeps in the list."
+  (unwind-protect (funcall function)
+    (setf clim3-application::*entries* '())))
+
+(defun applications-of (class)
+  (let ((applications '()))
+    (clim3:map-over-applications
+     (lambda (application)
+       (when (typep application class) (push application applications))))
+    (reverse applications)))
+
+(defun check-listed (port running)
+  "RUNNING has the applications of PORT, innermost one first."
+  (holds (equal (remove port (applications-of 'listed-application)
+                        :key #'clim3:port :test-not #'eq)
+                (reverse running)))
+  (holds (eq (clim3:find-application 'listed-application :port port)
+             (alexandria:lastcar running)))
+  (holds (eq (clim3:find-application 'other-listed-application :port port)
+             (find 'other-listed-application running :key #'type-of :from-end t))))
+
+(defun check-calls-in-applications (port running)
+  "Functions that are posted for RUNNING are called with the right application."
+  (let ((called '()))
+    (dolist (application running)
+      (holds (clim3:call-in-application
+              application (lambda () (push clim3:*application* called)))))
+    (handle-posted-events port)
+    (holds (equal called (reverse running)))))
+
+(defun run-listed-applications (kinds)
+  "Run an application for each one of KINDS, inside each other. Return true if
+none of them can be reached afterwards."
+  (let ((port (make-instance 'scripted-port)) (late-calls 0))
+    (labels ((run (kinds running)
+               (destructuring-bind ((other-p end) &rest rest) kinds
+                 (let* ((application (make-instance (if other-p
+                                                        'other-listed-application
+                                                        'listed-application)))
+                        (running (cons application running)))
+                   (holds (null (clim3:port application)))
+                   (setf (scripted-port-script port)
+                         (list (lambda ()
+                                 (check-listed port running)
+                                 (check-calls-in-applications port running)
+                                 (holds (nth-value 1 (ignore-errors
+                                                      (clim3:run-application
+                                                       application :port port))))
+                                 (when rest
+                                   (run rest running)
+                                   (check-listed port running))
+                                 (clim3:call-in-application
+                                  application (lambda () (incf late-calls)))
+                                 (ecase end
+                                   (:exit (clim3:exit-application application))
+                                   (:throw (throw application nil))
+                                   (:error (error "This function always fails."))))))
+                   (handler-case (clim3:run-application application :port port)
+                     (simple-error () nil))
+                   (holds (null (clim3:port application)))
+                   (holds (null (member application
+                                        (applications-of 'listed-application))))
+                   (holds (null (clim3:call-in-application application #'list)))
+                   (when (rest running)
+                     (handle-posted-events port))))))
+      (when kinds
+        (run kinds '())))
+    (handle-posted-events port)
+    (zerop late-calls)))
+
+(defproperty application.running-applications-are-listed
+    ((threads (list (list (tuple (gen-boolean) (gen-member :exit :throw :error))
+                          :max-length 3)
+                    :max-length 4)))
+    (:suite :clim3.properties.application :cost :stateful)
+  (call-with-application-list
+   (lambda ()
+     (flet ((start (kinds)
+              (bt:make-thread (lambda ()
+                                (handler-case (run-listed-applications kinds)
+                                  (property-violation (condition) condition)))
+                              :name "applications")))
+       (let ((results (mapcar #'bt:join-thread (mapcar #'start threads))))
+         (holds (every (lambda (result) (eq result t)) results) "~{~A~%~}" results)
+         (holds (null (applications-of 'listed-application))))))))
+
+(defproperty application.a-port-belongs-to-one-thread
+    ((looping-p (gen-boolean)))
+    (:suite :clim3.properties.application)
+  (let ((port (make-instance (if looping-p 'test-port 'scripted-port)))
+        (first (make-instance 'listed-application))
+        (second (make-instance 'listed-application))
+        (results '()))
+    (flet ((try ()
+             (push (bt:join-thread
+                    (bt:make-thread
+                     (lambda ()
+                       (handler-case (clim3:run-application second :port port)
+                         (error () :refused)))
+                     :name "second application"))
+                   results)
+             (holds (null (clim3:port second)))
+             (holds (not (opened-p second)))
+             (holds (= (length (clim3-framebuffer:zone-entries port)) 1))
+             (clim3:exit-application first)))
+      (cond (looping-p
+             (clim3:connect (clim3:wrap) port)
+             (clim3:call-in-event-loop port (lambda () (catch first (try)) (throw first nil)))
+             (catch first (clim3:event-loop port)))
+            (t
+             (setf (scripted-port-script port) (list #'try))
+             (call-with-application-list
+              (lambda () (clim3:run-application first :port port)))))
+      (holds (equal results '(:refused))))))
