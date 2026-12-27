@@ -344,6 +344,32 @@ happens when that is made.")
            (holds (equal before (frames-structure application)))
            nil))))
 
+(defun shown-in-scroll-p (zone scroll)
+  "True if SCROLL, a zone around ZONE, shows all of its height."
+  (let ((top (loop for above = zone then (clim3-ext:parent above)
+                   until (eq above scroll)
+                   sum (clim3:vpos above))))
+    (and (>= top 0)
+         (<= (+ top (clim3:height zone)) (clim3:height scroll)))))
+
+(defun type-in-model-field (application model name entry)
+  "Whoever types sees the field, so its slot is scrolled, but only if it has to be."
+  (let* ((field (clim3:child (clim3:find-pane name application)))
+         (scroll (nth (position name (shown-panes model)) (slot-scrolls application)))
+         (shown-p (shown-in-scroll-p field scroll))
+         (before (second (view-position scroll))))
+    (clim3:focus field)
+    (clim3-framebuffer:handle-text-input entry "x")
+    (clim3-framebuffer:update-entries clim3:*port*)
+    (let ((after (second (view-position scroll))))
+      (classify (if shown-p :field-in-view :field-out-of-view))
+      (if shown-p
+          (holds (eql after before))
+          (holds (or (shown-in-scroll-p field scroll)
+                     (> (clim3:height field) (clim3:height scroll)))))
+      (push (cons (list (frames-model-current model) name) after)
+            (frames-model-positions model)))))
+
 (defun perform-frames-operation (application model operation)
   (let ((layout-count (length (frames-model-layouts model)))
         (entry (clim3-framebuffer:find-zone-entry
@@ -381,8 +407,7 @@ happens when that is made.")
           (:type
            (let ((name (shown '(:field))))
              (when name
-               (clim3:focus (clim3:child (clim3:find-pane name application)))
-               (clim3-framebuffer:handle-text-input entry "x")
+               (type-in-model-field application model name entry)
                (setf (frames-model-focused model) name)
                (let ((state (assoc name (frames-model-states model))))
                  (setf (cdr state) (concatenate 'string (cdr state) "x"))))))
