@@ -359,13 +359,14 @@
 ;;; text that is right is never completed, so a name can be the beginning of
 ;;; another one.  READ is called with the elements and returns a reading.  A
 ;;; text that is right can still turn out to be wrong when it is entered.
-(defun complete-reading (field read)
+;;; A dialog defers finishing until the user has answered every question.
+(defun complete-reading (field read &key (finish-p t))
   (loop
     with length-after = nil
     do (multiple-value-bind (elements indices caret) (contents field)
 	 (let ((reading (funcall read elements)))
 	   (when (null (clim3-presentation::failure reading))
-	     (unless (clim3-presentation::finish-reading reading)
+	     (when (and finish-p (not (clim3-presentation::finish-reading reading)))
 	       (show-reading field elements indices caret t
 			     (clim3-presentation::failure reading))
 	       (return nil))

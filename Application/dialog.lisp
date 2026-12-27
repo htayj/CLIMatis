@@ -741,25 +741,24 @@
     (when (intersection (mapcar #'id changed) (read-ids dialog) :test #'equal)
       (refresh dialog))))
 
-(defun values-of-fields (dialog)
+(defun values-of-fields (dialog &optional finish)
   (loop for entry in (shown-entries dialog)
-	append (if (null (entry-objects entry))
-		   '()
-		   (list (id entry) (first (entry-objects entry))))))
+	for objects = (entry-objects entry)
+	unless (null objects)
+	  append (list (id entry)
+		       (if (and finish (text-entry-p entry))
+			   (funcall finish entry (first objects))
+			   (first objects)))))
 
-;;; Return a list like that of VALUES-OF-FIELDS, and true.  The text in a field
-;;; can still turn out to be wrong now.  Then show that, and return NIL and NIL.
+;;; Finish into the result, not into the entries: a later field can still
+;;; turn out to be wrong, and then the dialog goes on with its old values.
 (defun finished-values (dialog)
-  (loop for entry in (shown-entries dialog)
-	do (when (and (text-entry-p entry) (not (null (entry-objects entry))))
-	     (handler-case
-		 (setf (entry-objects entry)
-		       (list (clim3:finish-object
-			      (entry-type entry) (first (entry-objects entry)))))
-	       (clim3:parse-error* (condition)
-		 (show-failure entry condition)
-		 (return (values '() nil)))))
-	finally (return (values (values-of-fields dialog) t))))
+  (flet ((finish (entry object)
+	   (handler-case (clim3:finish-object (entry-type entry) object)
+	     (clim3:parse-error* (condition)
+	       (show-failure entry condition)
+	       (return-from finished-values (values '() nil))))))
+    (values (values-of-fields dialog #'finish) t)))
 
 (defun show-failure (entry condition)
   (let ((field (control entry)))
@@ -811,7 +810,8 @@
 		(complete-reading
 		 field (lambda (elements)
 			 (clim3-presentation::read-contents
-			  (field-type field) elements))))
+			  (field-type field) elements))
+		 :finish-p nil))
 	(follow-contents field)
 	(go-on dialog entry)))))
 

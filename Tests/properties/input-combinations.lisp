@@ -127,3 +127,54 @@
 
 (define-regression input-combinations.a-dialog-covers-the-part.cancel
   input-combinations.a-dialog-covers-the-part 8 nil)
+
+;;; Return in a field is not necessarily the end of the dialog.
+(defproperty input-combinations.only-a-finished-dialog-reads-a-form
+    ((finish-p (gen-boolean)) (digit (gen-integer-in 1 9)))
+    (:suite :clim3.properties.input-combinations :cost :stateful)
+  (with-edges (:width 600 :height 450)
+    (let ((*package* (find-package '#:clim3-properties))
+          (name (symbol-name (gensym "DIALOG-FORM-"))))
+      (unwind-protect
+           (let ((result
+                   (run-script
+                    (list (lambda ()
+                            (clim3-framebuffer:handle-text-input (edge-entry) name)
+                            (press-key #\Return))
+                          (lambda ()
+                            (holds (not (symbol-known-p name)))
+                            (if finish-p
+                                (progn (clim3:supply digit) (clim3:finish-dialog))
+                                (clim3:cancel-dialog))))
+                    (lambda ()
+                      (clim3:accepting-values (:place :edge)
+                        (list (clim3:field :form 'clim3:form) (clim3:field :n 'integer)))))))
+             (holds (eq finish-p (second result)))
+             (holds (eq finish-p (symbol-known-p name))))
+        (when (symbol-known-p name) (unintern (find-symbol name)))))))
+
+(define-regression input-combinations.only-a-finished-dialog-reads-a-form.cancel
+  input-combinations.only-a-finished-dialog-reads-a-form nil 2)
+
+(clim3:define-presentation-type counted-input (clim3:integer-type) ())
+
+(defvar *finished-inputs* '())
+
+(defmethod clim3:finish-object ((type counted-input) value)
+  (push value *finished-inputs*)
+  value)
+
+(defproperty input-combinations.one-return-finishes-once
+    ((digit (gen-integer-in 1 9)))
+    (:suite :clim3.properties.input-combinations :cost :stateful)
+  (with-edges (:width 600 :height 450)
+    (let ((*finished-inputs* '()))
+      (run-script (list (lambda ()
+                          (clim3-framebuffer:handle-text-input (edge-entry) (princ-to-string digit))
+                          (press-key #\Return)))
+                  (lambda () (clim3:accepting-values (:place :edge)
+                               (clim3:field :n 'counted-input))))
+      (holds (equal (list digit) *finished-inputs*)))))
+
+(define-regression input-combinations.one-return-finishes-once.number
+  input-combinations.one-return-finishes-once 7)
