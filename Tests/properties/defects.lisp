@@ -2013,6 +2013,12 @@
     (:suite :clim3.properties.dialogs :function clim3-application::unfinished-p)
   (constantly nil))
 
+(define-planted-defect dialogs.each-evaluation-has-new-types
+    (:suite :clim3.properties.dialogs :function clim3-application::type-for-entry)
+  (lambda (entry designator)
+    (declare (ignore entry))
+    (clim3:ptype designator)))
+
 (define-planted-defect dialogs.gadgets-are-only-shown
     (:suite :clim3.properties.dialogs :function clim3-application::note-object)
   (constantly nil))

@@ -40,6 +40,8 @@
 (defclass entry ()
   ((%id :initarg :id :reader id)
    (%entry-type :initarg :type :accessor entry-type)
+   ;; What the body gave for the type.
+   (%designator :initarg :designator :accessor designator)
    ;; See FIELD-STYLE.
    (%style :initarg :style :accessor style)
    (%prompt :initform nil :accessor entry-prompt)
@@ -71,6 +73,7 @@
    ;; True if the user has tried to finish.
    (%finish-requested-p :initform nil :accessor finish-requested-p)
    (%open-p :initform nil :accessor open-p)
+   (%refreshing-p :initform nil :accessor refreshing-p)
    (%tag :initform (list 'dialog) :reader tag)
    (%body-wrap :initform (clim3:wrap) :reader body-wrap)
    (%outer-requests :initform '() :accessor outer-requests)))
@@ -249,8 +252,9 @@
 	:enabled-p (entry-enabled-p entry))
       (make-gadget-control dialog entry)))
 
-(defun make-entry (id type style default)
-  (let ((entry (make-instance 'entry :id id :type type :style style)))
+(defun make-entry (id type designator style default)
+  (let ((entry (make-instance 'entry
+		 :id id :type type :designator designator :style style)))
     (unless (null default)
       (unless (clim3:ptypep (first default) type)
 	(error "The default ~s of the field ~s is not ~a."
@@ -264,6 +268,13 @@
     (setf (style entry) style)
     (unless (or (null (entry-objects entry)) (not (text-entry-p entry)))
       (put-object-into-entry entry (first (entry-objects entry))))))
+
+;;; A type with parameters is a new one each time.  It is only read again if
+;;; the body wants another one, because the object can be a new one as well.
+(defun type-for-entry (entry designator)
+  (if (and (not (null entry)) (equal designator (designator entry)))
+      (entry-type entry)
+      (clim3:ptype designator)))
 
 ;;; Return the field with the id ID, for the zone that the body of a dialog
 ;;; returns.  Ids are compared using EQUAL.  DEFAULT is what the field
@@ -280,11 +291,12 @@
     (when (member id (ids evaluation) :test #'equal)
       (error 'clim3:duplicate-field :id id))
     (push id (ids evaluation))
-    (let* ((type (clim3:ptype type))
-	   (style (or style (clim3:field-style type)))
+    (let* ((designator type)
 	   (known (find-dialog-entry *dialog* id))
+	   (type (type-for-entry known designator))
+	   (style (or style (clim3:field-style type)))
 	   (entry (or known
-		      (make-entry id type style
+		      (make-entry id type designator style
 				  (if default-p (list default) '()))))
 	   (objects (if (null known) '() (entry-objects entry)))
 	   (same-p (and (not (null known))
@@ -293,6 +305,7 @@
 			(eq required (required-p entry)))))
       (change-style entry style)
       (setf (entry-type entry) type
+	    (designator entry) designator
 	    (entry-prompt entry) prompt
 	    (required-p entry) required
 	    (entry-enabled-p entry) enabled-p
@@ -418,6 +431,11 @@
 ;;; still there.  What is wrong is found out for the fields that are new or
 ;;; have another type.
 (defun refresh (dialog)
+  (setf (refreshing-p dialog) t)
+  (unwind-protect (refresh-body dialog)
+    (setf (refreshing-p dialog) nil)))
+
+(defun refresh-body (dialog)
   (let ((focused (focused-entry dialog)))
     (update-body dialog)
     (find-controls dialog)
@@ -530,7 +548,9 @@
     ((dialog dialog) field reading part-requests candidates activated-p)
   (let ((entry (entry field)))
     (when (take-contents entry field reading)
-      (when (member (id entry) (read-ids dialog) :test #'equal)
+      ;; While the body is evaluated, the user does not change anything.
+      (unless (or (refreshing-p dialog)
+		  (not (member (id entry) (read-ids dialog) :test #'equal)))
 	(refresh dialog))
       (check-again dialog))
     ;; Otherwise, the field has got another type, and it has been shown.

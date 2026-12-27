@@ -3015,6 +3015,16 @@
 (define-regression dialogs.only-the-contents-matter.refused
   dialogs.only-the-contents-matter nil t ((:set 2) (:focus 1) (:type 6) (:finish)))
 
+(define-regression dialogs.only-the-contents-matter.return-on-the-cancel-button
+  dialogs.only-the-contents-matter nil nil
+  ((:key (#\Tab)) (:key (#\Tab :shift)) (:key (#\Tab :shift)) (:key (#\Return))))
+
+(define-regression dialogs.new-objects-for-the-same-text.same-type
+  dialogs.new-objects-for-the-same-text (1 2) nil)
+
+(define-regression dialogs.new-objects-for-the-same-text.another-type
+  dialogs.new-objects-for-the-same-text (1 2) t)
+
 (define-regression dialogs.each-style-shows-the-value.nothing-chosen
   dialogs.each-style-shows-the-value 1 0 t ())
 

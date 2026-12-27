@@ -113,6 +113,13 @@
                                     (current-dialog))))))
                  "~S is marked wrongly." (clim3-application::id entry)))))))
 
+(defun cancels-p (step)
+  "True if STEP presses the button that cancels the dialog, because that has the focus."
+  (and (equal step '(:key (#\Return)))
+       (eq (clim3:focused-zone (edge-window))
+           (second (clim3-application::buttons
+                    (first (zones-in 'clim3-application::return-mark (edge-window))))))))
+
 (defproperty dialogs.only-the-contents-matter
     ((dependent-p (gen-boolean)) (check-p (gen-boolean))
      (steps (list (gen-dialog-step) :max-length 16)))
@@ -121,6 +128,7 @@
     (clim3:focus (content-field))
     (let* ((*body-count* 0)
            (dialog nil)
+           (cancelled-p nil)
            (result
              (run-script
               (append
@@ -134,6 +142,7 @@
                                (focused-before (focused-dialog-entry))
                                (evaluations *body-count*))
                            (classify (list (first step) dependent-p))
+                           (setf cancelled-p (cancels-p step))
                            (perform-dialog-step step)
                            (settle)
                            (check-dialog-state)
@@ -164,8 +173,10 @@
               (lambda ()
                 (clim3:accept-values (lambda () (dialog-body dependent-p))
                                      :check (if check-p #'refuse-two nil))))))
-      (classify (if (consp result) :finished :not-finished))
-      (when (consp result)
+      (classify (cond (cancelled-p :cancelled) ((consp result) :finished) (t :not-finished)))
+      (when cancelled-p
+        (holds (equal result '(nil nil))))
+      (when (and (consp result) (not cancelled-p))
         (holds (eq t (second result)))
         (holds (equal (first result) (expected-values dialog)))
         (holds (notany #'entry-unfinished-p (dialog-entries dialog)))
@@ -259,6 +270,49 @@
       (holds (null (clim3-ext:layers window)))
       (unless (eq ending :close)
         (holds (eq field (clim3:focused-zone window)))))))
+
+;;; The object can be a new one each time the text is read, as for a date.
+
+(clim3:define-presentation-type boxed-number () ((tag :initarg :tag)))
+
+(defmethod clim3:ptypep (object (type boxed-number))
+  (typep object '(vector t 1)))
+
+(defmethod clim3:parse ((type boxed-number) buffer view)
+  (vector (clim3:parse (clim3:ptype 'integer) buffer view)))
+
+(defmethod clim3:unparse ((type boxed-number) object stream view)
+  (declare (ignore view))
+  (clim3:write-token (princ-to-string (aref object 0)) stream))
+
+(defproperty dialogs.new-objects-for-the-same-text
+    ((digits (list (gen-integer-in 1 9) :min-length 1 :max-length 5)) (new-type-p (gen-boolean)))
+    (:suite :clim3.properties.dialogs)
+  (with-edges ()
+    (let* ((*body-count* 0)
+           (result
+             (run-script
+              (append
+               (loop for digit in digits
+                     collect (let ((text (princ-to-string digit)))
+                               (lambda ()
+                                 (let ((before *body-count*))
+                                   (clim3-framebuffer:handle-text-input (edge-entry) text)
+                                   (settle)
+                                   (holds (= (1+ before) *body-count*))))))
+               (list #'clim3:finish-dialog))
+              (lambda ()
+                (clim3:accepting-values ()
+                  (incf *body-count*)
+                  ;; Reading a value before its field only works if the type stays the same.
+                  (unless new-type-p
+                    (clim3:field-value 'box))
+                  (prog1 (clim3:field 'box (list 'boxed-number :tag (if new-type-p (vector) 1))
+                                      :default (vector 7))
+                    (clim3:field-value 'box)))))))
+      (holds (equalp result (list (list 'box (vector (parse-integer
+                                                      (format nil "~{~D~}" digits))))
+                                  t))))))
 
 ;;; What a field looks like does not matter for its value.
 
