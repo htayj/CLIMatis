@@ -6,10 +6,18 @@
 (defun entry-texts (key)
   (mapcar #'clim3-edit:text-string (clim3:input-history clim3:*application* key)))
 
+(defun entry-descriptions (key)
+  "A list of the text and the objects in it for each entry."
+  (loop for entry in (clim3:input-history clim3:*application* key)
+        collect (cons (clim3-edit:text-string entry)
+                      (loop for (nil nil object) in (clim3-edit:text-extents entry)
+                            collect (clim3-presentation::buffered-object object)))))
+
 (defun field-value ()
   (clim3-gadgets:value (typing-field)))
 
-;;; Against lists of texts. Two entries next to each other differ.
+;;; Against lists of texts and objects. Two entries next to each other differ, but the
+;;; name of an object that was typed is not the same as that object.
 (defproperty input-history.answers-are-remembered
     ((answers (list (tuple (gen-member :typed :clicked :command)
                            (gen-integer-in 0 2)
@@ -21,15 +29,15 @@
                        (seventh *typed-persons*)))
         (texts '("Alba" "\"Bo Li\"" "Zed"))
         (expected '()))
-    (labels ((expect (key text)
-               (let ((entries (getf expected key)))
-                 (unless (equal text (first entries))
-                   (let ((entries (cons text entries)))
+    (labels ((expect (key text &rest objects)
+               (let ((entries (getf expected key)) (entry (cons text objects)))
+                 (unless (equal entry (first entries))
+                   (let ((entries (cons entry entries)))
                      (setf (getf expected key)
                            (subseq entries 0 (min 3 (length entries))))))))
-             (expect-name (history text)
+             (expect-name (history &rest entry)
                (unless (null history)
-                 (expect (if (eq history t) 'typed-name history) text)))
+                 (apply #'expect (if (eq history t) 'typed-name history) entry)))
              (answer (way index history)
                (let ((text (elt texts index)))
                  (ecase way
@@ -37,7 +45,7 @@
                     (expect-name history text)
                     (text-and-return (format nil " ~A " text)))
                    (:clicked
-                    (expect-name history text)
+                    (expect-name history text (elt persons index))
                     (clim3:supply (elt persons index)))
                    (:command
                     (expect 'clim3:command-name "typed-pay")
@@ -54,7 +62,7 @@
                       (clim3:acquire-action clim3:*application*)
                       (clim3:accept 'typed-name :history history)))
          (loop for key in '(typed-name integer clim3:command other clim3:command-name)
-               do (holds (equal (entry-texts key) (getf expected key)) "~S" key)))
+               do (holds (equal (entry-descriptions key) (getf expected key)) "~S" key)))
        (loop for arguments in answers
              collect (let ((arguments arguments))
                        (lambda () (apply #'answer arguments))))))))

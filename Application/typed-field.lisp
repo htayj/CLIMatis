@@ -122,6 +122,7 @@
       (unless (and (eql caret (known-caret field))
 		   (= (length elements) (length (known-elements field)))
 		   (every #'eql elements (known-elements field)))
+	(forget-old-yank field)
 	(show-reading field elements indices caret)))))
 
 ;;; All that the user can do to the field is an event for it.  This way,

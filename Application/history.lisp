@@ -20,13 +20,15 @@
 (defgeneric clim3:history-key (type))
 
 (defmethod clim3:history-key ((type clim3:presentation-type))
-  (clim3-presentation::name-of-class (class-of type)))
+  (let ((class-name (class-name (class-of type))))
+    (loop for name being the hash-keys of clim3-presentation::*class-names*
+	    using (hash-value other)
+	  when (eq other class-name)
+	    return name
+	  finally (return class-name))))
 
 (defmethod clim3:history-key ((type clim3:class-type))
   (class-name (clim3-presentation::lisp-class type)))
-
-(defmethod clim3:history-key ((type clim3:command-type))
-  'clim3:command)
 
 (defmethod clim3:history-key ((type clim3:and-type))
   (clim3:history-key (clim3-presentation::leading-type type)))
@@ -171,17 +173,24 @@
 	nil
 	(insert-entry field entries 0 start end))))
 
+;;; This function is called when the contents or the caret have changed.
+(defun forget-old-yank (field)
+  (unless (null (yanked field))
+    (destructuring-bind (end elements) (cdddr (yanked field))
+      (unless (and (= end (clim3-gadgets:caret-index field))
+		   (same-contents-p field elements))
+	(setf (yanked field) nil)))))
+
 ;;; Replace what was yanked by the entry before it.  Return NIL if the user
 ;;; has done something else since then.
 (defun yank-earlier-entry (field)
+  (forget-old-yank field)
   (if (null (yanked field))
       nil
       (destructuring-bind (entries index start end elements) (yanked field)
-	(if (and (= end (clim3-gadgets:caret-index field))
-		 (same-contents-p field elements))
-	    (insert-entry field entries (mod (1+ index) (length entries))
-			  start end)
-	    nil))))
+	(declare (ignore elements))
+	(insert-entry field entries (mod (1+ index) (length entries))
+		      start end))))
 
 ;;; Replace the contents by the entry that is COUNT places before the one
 ;;; that is there.  What the user was typing comes after the most recent one.
