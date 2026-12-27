@@ -541,5 +541,20 @@ and only if a zone would get a second parent or a second place."
   (flet ((counted (thread-count)
            (counted-by-threads clim3-zone::*attachments* thread-count
                                (lambda () (attach-again count)))))
-    (holds (>= (counted 1) count))
-    (holds (= (counted 2) (* 2 (counted 1))))))
+    (let ((alone (counted 1)))
+      (holds (>= alone count))
+      (holds (= (counted 2) (* 2 alone))))))
+
+(defproperty children.threads-count-every-mark
+    ((count (gen-integer-in 1 1000)))
+    (:suite :clim3.properties.children)
+  "Otherwise a window can miss that a zone has changed since its layout."
+  (flet ((counted (thread-count)
+           (counted-by-threads clim3-zone::*marks-set* thread-count
+                               (lambda ()
+                                 (loop with zone = (clim3:brick 1 1)
+                                       repeat count
+                                       do (clim3-ext:note-changed zone))))))
+    (let ((alone (counted 1)))
+      (holds (>= alone count))
+      (holds (= (counted 2) (* 2 alone))))))

@@ -3665,3 +3665,7 @@
 (define-regression children.threads-count-every-attachment.a-thousand
   children.threads-count-every-attachment
   1000)
+
+(define-regression children.threads-count-every-mark.a-thousand
+  children.threads-count-every-mark
+  1000)

@@ -2357,13 +2357,14 @@
     (when (and clim3-zone::*moves-count-p*
                (clim3-zone::has-marks-p zone)
                (clim3-zone::in-window-p zone))
-      (incf clim3-zone::*moves*))))
+      (clim3-zone::count-up clim3-zone::*moves*))))
 
 (define-planted-defect marks.a-mark-in-any-window-counts
     (:suite :clim3.properties.marks :function clim3-framebuffer::changed-since-layout-p)
   (lambda (zone)
     (declare (ignore zone))
-    (/= clim3-framebuffer::*marks-before* clim3-framebuffer::*marks-set*)))
+    (/= clim3-framebuffer::*marks-before*
+        (clim3-zone::counter-value clim3-zone::*marks-set*))))
 
 (define-planted-defect marks.nothing-that-was-painted-is-doubtful
     (:suite :clim3.properties.marks :function clim3-framebuffer::doubtful-areas)

@@ -399,8 +399,8 @@
 ;;; Return the same as PATH-AT-POINTER, but do not search again unless some
 ;;; zone has been marked since.
 (defun found-path (finder)
-  (unless (eql (finder-marks finder) *marks-set*)
-    (setf (finder-marks finder) *marks-set*)
+  (unless (eql (finder-marks finder) (counter-value *marks-set*))
+    (setf (finder-marks finder) (counter-value *marks-set*))
     (setf (finder-path finder) (path-at-pointer (finder-entry finder))))
   (finder-path finder))
 

@@ -255,7 +255,7 @@
 ;;; are looked at, then each of them is in the list of its parent, unless it
 ;;; has been looked at since it was marked.
 (defun changed-since-layout-p (zone)
-  (and (/= *marks-before* *marks-set*)
+  (and (/= *marks-before* (counter-value *marks-set*))
        (or (null *round*)
 	   (changed-p zone)
 	   (not (null *late-zones*)))))
@@ -390,13 +390,13 @@
 (defvar *moves-before*)
 
 (defun watch-moves ()
-  (setf *marks-before* *marks-set*)
-  (setf *moves-before* *moves*)
+  (setf *marks-before* (counter-value *marks-set*))
+  (setf *moves-before* (counter-value *moves*))
   (setf *moves-count-p* t))
 
 (defun moved-p ()
   (not (or (null *moves-before*)
-	   (= *moves-before* *moves*))))
+	   (= *moves-before* (counter-value *moves*)))))
 
 ;;; How many times UPDATE-ENTRY has been called.
 (declaim (type fixnum *updates*))
@@ -686,7 +686,7 @@
 ;;; or to another window.  Then nobody can say which node each zone has to have.
 ;;; This does not happen in earnest, so nothing is repaired: the window is
 ;;; painted anew, and every other window starts over at its next update.
-(defvar *disturbances* 0)
+(defvar *disturbances* (make-counter))
 
 ;;; Return true if nothing that the current update of ENTRY has called has
 ;;; updated or closed the window, moved a zone, or left some nodes out.
@@ -716,9 +716,9 @@
 	    (height (max 0 height)))
 	(impose-window-size entry width height)
 	(setf (damage-size entry) 0)
-	(unless (= (disturbance entry) *disturbances*)
+	(unless (= (disturbance entry) (counter-value *disturbances*))
 	  (give-up-hierarchy entry)
-	  (setf (disturbance entry) *disturbances*))
+	  (setf (disturbance entry) (counter-value *disturbances*)))
 	(refresh-look entry)
 	;; If anything transfers control before the end, then some marks can
 	;; be gone, and we must start over next time.
@@ -766,7 +766,7 @@
 	    (when (or (moved-p)
 		      (not (null (hierarchy entry)))
 		      (not (connected-p entry)))
-	      (incf *disturbances*))
+	      (count-up *disturbances*))
 	    (when (null new-skeleton)
 	      (setf (linked-p entry) nil)
 	      (give-up-hierarchy entry)))
