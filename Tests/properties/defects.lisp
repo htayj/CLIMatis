@@ -5391,3 +5391,11 @@
 (define-planted-defect typein.what-paints-the-mark-gets-the-press
     (:suite :clim3.properties.typein :function clim3-gadgets::below-pointer-p)
   (constantly t))
+
+(define-planted-defect typed-input.a-transcript-takes-all-room
+    (:suite :clim3.properties.typed-input :function clim3-application::show-transcript)
+  (lambda (pane)
+    (call-original pane)
+    (unless (null (clim3-application::transcript-lines pane))
+      (setf (clim3:vsprawl (clim3-application::transcript-frame pane))
+            (clim3-sprawl:sprawl 18 (* 18 (clim3-application::transcript-lines pane)) nil)))))
