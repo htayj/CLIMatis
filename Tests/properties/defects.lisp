@@ -3616,6 +3616,14 @@
      :method (clim3-application::labeled-zone (clim3-application::dialog-request)))
   (constantly nil))
 
+(define-planted-defect keep-line.the-old-index-is-always-there
+    (:suite :clim3.properties.keep-line
+     :method (clim3-layout::part-extent (clim3:paragraph integer)))
+  (lambda (zone index)
+    (multiple-value-bind (x y height) (clim3-ext:paragraph-index-position zone index)
+      (declare (ignore x))
+      (values y height))))
+
 (define-planted-defect keep-line.the-place-is-looked-up-each-time
     (:suite :clim3.properties.keep-line :function clim3-layout::place-to-keep)
   (lambda (child old-place)

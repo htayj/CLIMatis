@@ -4901,6 +4901,15 @@
   typein.nothing-is-left-behind
   ((:keyboard t) (:ask 0) (:keyboard nil) (:modal) (:close) (:focus nil)))
 
+(define-regression keep-line.the-paragraph-can-become-shorter.cleared
+  keep-line.the-paragraph-can-become-shorter :clear 180)
+
+(define-regression keep-line.the-paragraph-can-become-shorter.replaced
+  keep-line.the-paragraph-can-become-shorter :update 180)
+
+(define-regression keep-line.the-paragraph-can-become-shorter.following
+  keep-line.the-paragraph-can-become-shorter :follow 180)
+
 (define-regression keep-line.the-view-comes-back.a-paragraph
   keep-line.the-view-comes-back ((:paragraph 120) (:paragraph 120)) 107 (90 600 150))
 

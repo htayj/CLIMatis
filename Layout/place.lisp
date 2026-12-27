@@ -15,7 +15,7 @@
 (defgeneric part-at (zone vpos))
 
 ;;; Return the vertical position in ZONE of what has the index INDEX, and
-;;; its height.
+;;; its height, or NIL if that part is no longer there.
 (defgeneric part-extent (zone index))
 
 (defmethod part-extent (zone (index null))
@@ -83,6 +83,7 @@
       (mapc #'clim3-ext:impose-child-layouts (reverse (rest path)))
       (multiple-value-bind (top height)
 	  (part-extent (place-zone place) (place-index place))
+	(when (null top) (return-from place-position nil))
 	(let* ((distance (place-distance place))
 	       (beyond (- distance (place-height place)))
 	       (inside-p (minusp beyond))
