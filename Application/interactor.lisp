@@ -394,8 +394,11 @@
 	  (show-contents field t)
 	  (let ((action (clim3-ext:complete-command-in-dialog
 			 clim3:*application* command-name arguments)))
-	    (unless (null action)
-	      (answer session action (clim3:ptype 'clim3:command))))))))
+	    (cond ((not (null action))
+		   (answer session action (clim3:ptype 'clim3:command)))
+		  ((clim3-command::rest-parameter-p command-name)
+		   (show-status (pane session)
+				'(:error "This command has no dialog.")))))))))
 
 ;;; Nothing happens while the request can not be answered.
 (defun activate (session field)

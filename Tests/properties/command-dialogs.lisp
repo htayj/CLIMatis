@@ -178,13 +178,21 @@
     (holds (consp result))
     (holds (equal (list 'typed-many 1 b nil d) (call-of-action (first result))))))
 
-;;; There is no field for the rest of the arguments, so the line stays.
+;;; There is no field for the rest of the arguments, so the line stays, and the user is told.
 (5am:test (command-dialogs.any-number-of-arguments :suite :clim3.properties.command-dialogs)
   (5am:is (eq :end-of-script
               (ask-for-line "asked-rest 1 2 3"
                             (list (lambda ()
                                     (5am:is (not (asking-p)))
-                                    (5am:is (string= "asked-rest 1 2 3" (field-value)))))))))
+                                    (5am:is (string= "asked-rest 1 2 3" (field-value)))
+                                    (5am:is (equal '(:error "This command has no dialog.")
+                                                   (clim3-application::status *typing-pane*)))
+                                    (clim3-framebuffer:handle-text-input (typing-entry) "4"))
+                                  (lambda ()
+                                    (5am:is (string= "asked-rest 1 2 34" (field-value)))
+                                    (5am:is (not (equal "This command has no dialog."
+                                                        (second (clim3-application::status
+                                                                 *typing-pane*)))))))))))
 
 ;;; An application can have the arguments of an action from anywhere asked for in a dialog.
 
