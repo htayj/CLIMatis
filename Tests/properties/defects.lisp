@@ -2395,13 +2395,14 @@
     (when (and clim3-zone::*moves-count-p*
                (clim3-zone::has-marks-p zone)
                (clim3-zone::in-window-p zone))
-      (incf clim3-zone::*moves*))))
+      (clim3-zone::count-up clim3-zone::*moves*))))
 
 (define-planted-defect marks.a-mark-in-any-window-counts
     (:suite :clim3.properties.marks :function clim3-framebuffer::changed-since-layout-p)
   (lambda (zone)
     (declare (ignore zone))
-    (/= clim3-framebuffer::*marks-before* clim3-framebuffer::*marks-set*)))
+    (/= clim3-framebuffer::*marks-before*
+        (clim3-zone::counter-value clim3-zone::*marks-set*))))
 
 (define-planted-defect marks.nothing-that-was-painted-is-doubtful
     (:suite :clim3.properties.marks :function clim3-framebuffer::doubtful-areas)
@@ -3075,14 +3076,87 @@
     (:suite :clim3.properties.modal :function clim3-application::in-window-of-p)
   (constantly t))
 
-(define-planted-defect modal.detached-panes-keep-their-client
-    (:suite :clim3.properties.modal :function clim3-zone::forget-client)
+(define-planted-defect modal.detached-panes-are-not-told-again
+    (:suite :clim3.properties.modal :function clim3-zone::tell-again)
   (constantly nil))
 
-(define-planted-defect modal.only-the-pane-forgets-its-client
-    (:suite :clim3.properties.modal :function clim3-zone::forget-client)
+(define-planted-defect modal.only-the-pane-is-told-again
+    (:suite :clim3.properties.modal :function clim3-zone::tell-again)
   (lambda (zone)
-    (setf (slot-value zone 'clim3-zone::%client) nil)))
+    (setf (clim3-zone::tell-again-p zone) t)))
+
+(define-planted-defect modal.zones-around-a-detached-pane-lose-their-client
+    (:suite :clim3.properties.modal :function clim3-zone::tell-again)
+  (lambda (zone)
+    (call-original zone)
+    (loop while (clim3:zone-p zone)
+          do (setf (slot-value zone 'clim3-zone::%client) nil)
+             (setf zone (clim3-ext:parent zone)))))
+
+(define-planted-defect modal.zones-are-told-again-for-ever
+    (:suite :clim3.properties.modal :function clim3-zone::tell-zones)
+  (lambda (zone client connecting-p)
+    (let ((again-p (clim3-zone::tell-again-p zone)))
+      (call-original zone client connecting-p)
+      (when again-p
+        (clim3-zone::tell-again zone)))))
+
+(define-planted-defect modal.a-pane-that-is-told-outside-of-a-window-is-content
+    (:suite :clim3.properties.modal
+     :method ((setf clim3-ext:client) :after
+              (clim3:port clim3:pointer-documentation-pane)))
+  (lambda (new-client pane)
+    (unless (eq (clim3-application::listing-port pane) new-client)
+      (clim3-application::list-pane pane new-client))
+    (clim3-application::show-current-documentation pane)))
+
+(define-planted-defect modal.a-drag-goes-on-without-the-pointer
+    (:suite :clim3.properties.modal :function clim3-presentation::pointer-kept-p)
+  (constantly t))
+
+(define-planted-defect children.motion-zones-are-listed-for-ever
+    (:suite :clim3.properties.children :function clim3-framebuffer::list-motion-zone)
+  (lambda (port zone entry)
+    (setf (clim3-framebuffer::motion-room port) 1000)
+    (call-original port zone entry)))
+
+(define-planted-defect children.a-motion-zone-is-listed-twice
+    (:suite :clim3.properties.children :function clim3-framebuffer::listed-zone)
+  (lambda (listing)
+    (sb-ext:weak-pointer-value (clim3-framebuffer::listing-zone listing))))
+
+(define-planted-defect children.the-oldest-motion-zone-comes-first
+    (:suite :clim3.properties.children :function clim3-framebuffer::find-motion-zones)
+  (lambda (entry)
+    (reverse (call-original entry))))
+
+(define-planted-defect children.threads-count-over-each-other
+    (:suite :clim3.properties.children :function clim3-zone::count-up)
+  (lambda (counter)
+    (let ((value (clim3-zone::counter-value counter)))
+      (sb-thread:thread-yield)
+      (setf (clim3-zone::counter-value counter) (1+ value)))))
+
+(define-planted-defect children.a-window-looks-once-for-its-motion-zones
+    (:suite :clim3.properties.children :function clim3-framebuffer::find-motion-zones)
+  (lambda (entry)
+    (if (clim3-framebuffer::attachments-seen entry)
+        (clim3-framebuffer::motion-zones entry)
+        (call-original entry))))
+
+(define-planted-defect limits.each-motion-looks-at-the-motion-zones-of-other-windows
+    (:suite :clim3.properties.limits :function clim3-framebuffer::find-motion-zones)
+  (lambda (entry)
+    (setf (clim3-framebuffer::attachments-seen entry) nil)
+    (call-original entry)))
+
+(define-planted-defect children.motion-zones-are-only-listed-in-a-window
+    (:suite :clim3.properties.children
+     :method ((setf clim3-ext:client) :after
+              (clim3-framebuffer:framebuffer-port clim3:motion)))
+  (lambda (new-client zone)
+    (when (clim3-framebuffer:find-zone-entry new-client (clim3-ext:root-zone zone))
+      (call-original new-client zone))))
 
 (define-planted-defect modal.a-layer-finds-its-port-by-its-client
     (:suite :clim3.properties.modal :function clim3-ext:remove-layer)

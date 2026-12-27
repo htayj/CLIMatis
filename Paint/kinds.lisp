@@ -116,17 +116,17 @@
 ;;; open, and the appearance of the zones can say the same as before.  This is
 ;;; incremented for each definition that the look of some zone can depend on.
 ;;; A window that was updated with another value is painted completely.
-(defvar *look-count* 0)
+(defvar *look-count* (clim3-zone::make-counter))
 
 (defun look-count ()
-  *look-count*)
+  (clim3-zone::counter-value *look-count*))
 
 (defclass look-watcher () ())
 
 (defmethod sb-mop:update-dependent
     (generic-function (dependent look-watcher) &rest arguments)
   (declare (ignore generic-function arguments))
-  (incf *look-count*))
+  (clim3-zone::count-up *look-count*))
 
 ;;; The functions of a text style are not here, because the fonts that were
 ;;; found for a style are kept.

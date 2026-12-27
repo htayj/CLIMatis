@@ -5,6 +5,7 @@
   :serial t
   :components
   ((:file "zone-packages")
+   (:file "counters")
    (:file "protocol-class")
    (:file "parent")
    (:file "children")
