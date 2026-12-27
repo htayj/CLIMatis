@@ -1126,13 +1126,14 @@ scope that it began with."
     (and (eq (first scope) :loop) (third scope))))
 
 (defun check-prompts ()
-  "The first pane that can shows the prompt."
+  "The first pane that can shows the prompt. The default is there if nothing is asked for."
   (dolist (application (remove-duplicates (mapcar #'second *scopes*)))
     (let ((shown-p (asked-in-a-field-p application)))
       (loop for (name command-loop-p default) in '((plain nil "Nothing.") (all t ""))
             for prompt = (if shown-p nil (expected-prompt application command-loop-p))
+            for asked-p = (expected-prompt application nil)
             do (holds (equal (shown-text (clim3:find-pane name application))
-                             (or prompt default)))
+                             (or prompt (if asked-p "" default))))
                (when prompt (setf shown-p t))))))
 
 (define-generator gen-prompt-operation () #'consp

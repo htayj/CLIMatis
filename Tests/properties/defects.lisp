@@ -2268,9 +2268,9 @@
 
 (define-planted-defect modal.panes-keep-their-text
     (:suite :clim3.properties.modal :function clim3-application::show-documentation)
-  (lambda (pane entries prompt)
+  (lambda (pane entries prompt default)
     (when (null (clim3:child pane))
-      (call-original pane entries prompt))))
+      (call-original pane entries prompt default))))
 
 (define-planted-defect fields.the-caret-is-told-in-pixels
     (:suite :clim3.properties.fields :function clim3-framebuffer::wanted-text-input)
@@ -3590,6 +3590,24 @@
      :method (clim3-application::labeled-zone (clim3-application::dialog-request)))
   (constantly nil))
 
+(define-planted-defect typein.the-default-is-shown-while-asking
+    (:suite :clim3.properties.typein :function clim3-application::text-without-prompt)
+  (lambda (pane application)
+    (declare (ignore application))
+    (clim3-application::default-text pane)))
+
+(define-planted-defect typein.the-column-is-as-wide-as-the-window
+    (:suite :clim3.properties.typein :function clim3-application::column-width)
+  (lambda (zone width) (declare (ignore zone)) width))
+
+(define-planted-defect typein.wide-output-is-cut-off
+    (:suite :clim3.properties.typein :function clim3-application::column-width)
+  (lambda (zone width) (declare (ignore zone)) (min width 1100)))
+
+(define-planted-defect typein.the-list-begins-at-the-edge
+    (:suite :clim3.properties.typein :function clim3-application::anchor-start)
+  (constantly 0))
+
 (define-planted-defect typein.panes-repeat-the-prompt-of-a-part
     (:suite :clim3.properties.typein :function clim3-application::only-gestures)
   #'identity)
@@ -3812,7 +3830,8 @@
     (:suite :clim3.properties.modal
      :function clim3-application::show-current-documentation)
   (lambda (pane)
-    (clim3-application::show-documentation pane '() nil)))
+    (clim3-application::show-documentation
+     pane '() nil (clim3-application::default-text pane))))
 
 (define-planted-defect modal.detached-panes-stay-in-the-list
     (:suite :clim3.properties.modal :function clim3-application::in-window-of-p)

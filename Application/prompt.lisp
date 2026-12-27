@@ -41,7 +41,7 @@
 		       nil
 		       (prompt-text (clim3-presentation:requests-of application)
 				    (command-loop-p pane)))
-		   (default-text pane))))
+		   (text-without-prompt pane application))))
     (unless (equal text (shown-text pane))
       (setf (shown-text pane) text)
       (setf (clim3:child pane)
@@ -64,7 +64,7 @@
 ;;;
 ;;; The prompt is seen once in a window.  If there is a field with it, no pane
 ;;; shows it.  Of several panes, the first one that the current layout shows
-;;; does, and the others show DEFAULT.
+;;; does, and the others show nothing meanwhile.
 (defun clim3:prompt-pane (&key (default "") command-loop-p)
   (make-instance 'clim3:prompt-pane
     :default default :command-loop-p command-loop-p))
