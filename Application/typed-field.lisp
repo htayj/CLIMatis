@@ -139,7 +139,21 @@
       (clim3-presentation::failure-bounds reading)
     (cons (aref indices start) (aref indices end))))
 
-;;; Parse the contents, mark what is wrong, and return the reading.
+(defun prompt-text (prompt type default)
+  (format nil "(~a~@[, default ~a~]) "
+	  (or prompt (clim3-presentation:type-description type))
+	  (if (or (null default) (secret-type-p type))
+	      nil
+	      (clim3:present-to-string (first default) type))))
+
+(defun annotations-for (reading indices)
+  (loop for (position prompt type default)
+	  in (reverse (clim3-presentation::prompts reading))
+	collect (list (aref indices position)
+		      (prompt-text prompt type default))))
+
+;;; Parse the contents, mark what is wrong, show the prompts of the parts, and
+;;; return the reading.
 (defun parse-field (field elements indices caret &optional activated-p)
   (let ((reading (clim3-presentation::read-contents
 		  (field-type field) elements)))
@@ -151,6 +165,8 @@
 	  (if (failure-shown-p reading activated-p)
 	      (wrong-range-of reading indices)
 	      nil))
+    (setf (clim3-gadgets:annotations field)
+	  (annotations-for reading indices))
     reading))
 
 ;;; Show what the contents mean.  They are parsed once.  While the user is

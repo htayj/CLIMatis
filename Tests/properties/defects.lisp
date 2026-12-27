@@ -4232,3 +4232,9 @@
   (lambda (column annotations &optional before-p)
     (declare (ignore before-p))
     (call-original column annotations)))
+
+(define-planted-defect typed-input.a-part-in-a-part-has-its-own-prompt
+    (:suite :clim3.properties.typed-input :function clim3-presentation::note-prompt)
+  (lambda (buffer prompt type default)
+    (push (list (clim3:buffer-position buffer) prompt type default)
+          (clim3-presentation::prompts buffer))))

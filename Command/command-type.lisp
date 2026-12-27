@@ -120,13 +120,14 @@
   (unless (null (clim3:peek-element buffer))
     (note-place (clim3:buffer-position buffer) parameter))
   (let ((*command-line* nil))
-    (parse-argument (clim3-ext:parameter-type parameter) buffer view)))
+    (parse-argument (clim3-ext:parameter-type parameter) buffer view
+		    (prompt parameter))))
 
-(defun parse-argument (type buffer view)
+(defun parse-argument (type buffer view &optional prompt)
   (if (and *incomplete-command-p*
 	   (not (clim3-presentation:more-tokens-p buffer)))
       'clim3:?
-      (nth-value 0 (clim3:parse (clim3:ptype type) buffer view))))
+      (nth-value 0 (clim3:parse-part type buffer view :prompt prompt))))
 
 (defun parameter-name-type (parameters)
   (clim3:ptype 'parameter-name :choices parameters))
@@ -145,7 +146,15 @@
 		   (list (clim3-ext:parameter-keyword parameter)
 			 (parse-parameter parameter buffer view)))
 	  finally (unless (null left)
-		    (clim3:expect-part buffer (parameter-name-type left))))))
+		    (clim3:expect-part buffer (parameter-name-type left)
+				       :prompt "keywords")))))
+
+(defun expect-argument (parameter earlier buffer)
+  (multiple-value-bind (default default-p)
+      (clim3-ext:parameter-default parameter earlier)
+    (clim3:expect-part buffer (clim3-ext:parameter-type parameter)
+		       :prompt (prompt parameter)
+		       :default (if default-p (list default) '()))))
 
 ;;; If an optional argument is left out and a named one follows, then it gets
 ;;; its default, because the arguments of an action have no gaps.
@@ -169,8 +178,8 @@
 		  buffer (clim3-ext:parameter-type parameter)))
 	       (push default arguments))))
 	  (t
-	   (clim3:expect-part
-	    buffer (clim3-ext:parameter-type (first left)))))
+	   (expect-argument (first left) (append earlier (reverse arguments))
+			    buffer)))
     (nreverse arguments)))
 
 (defun parse-command-name (buffer view)

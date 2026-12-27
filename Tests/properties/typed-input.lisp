@@ -169,6 +169,7 @@ a list of the values of FUNCTION, or a keyword that says how it was left."
                                   (clim3-presentation::candidate-object candidate)))
               argument)
           (clim3-gadgets:wrong-range (typing-field))
+          (clim3-gadgets:annotations (typing-field))
           (loop for context in clim3-ext:*input-context*
                 collect (list (clim3-presentation:type-description
                                (clim3:input-context-type context))
@@ -1309,3 +1310,67 @@ a list of the values of FUNCTION, or a keyword that says how it was left."
                             (holds (member line (shown-help) :test #'string=))
                             (holds (string= text (clim3-gadgets:value (typing-field)))))))
                   :command-table *broken-table*))))))
+
+;;; The prompts in the line.
+
+(clim3:define-presentation-type typed-pair-with-prompts () ())
+
+(defmethod clim3:ptypep (object (type typed-pair-with-prompts))
+  (typep object '(cons integer integer)))
+
+(defmethod clim3:parse ((type typed-pair-with-prompts) buffer view)
+  (let ((start (clim3:parse-part 'integer buffer view :prompt "from")))
+    (cons start (nth-value 0 (clim3:parse-part 'integer buffer view
+                                               :prompt "to" :default (list start))))))
+
+(clim3:define-command typed-pairs
+    ((pair typed-pair-with-prompts :prompt "range") &optional (secret typed-secret :default "pw"))
+  (record-call 'typed-pairs pair secret))
+
+(defparameter *prompt-table*
+  (clim3:make-command-table
+   :commands '(probe-named typed-pairs typed-none)))
+
+(defparameter *prompt-lines*
+  '(("probe-named")
+    ("probe-named " (12 "(an integer) "))
+    ("probe-named x" (12 "(an integer) "))
+    ("probe-named 3" (12 "(an integer) "))
+    ("probe-named 3 " (12 "(an integer) ") (14 "(an integer, default 6) "))
+    ("probe-named 3 4 " (12 "(an integer) ") (14 "(an integer) ") (16 "(keywords) "))
+    ("probe-named 3 4 :c " (12 "(an integer) ") (14 "(an integer) ") (19 "(sum) "))
+    ("probe-named 3 :c 5" (12 "(an integer) ") (17 "(sum) "))
+    ("typed-pairs 1 " (12 "(range) ") (14 "(to, default 1) "))
+    ("typed-pairs 1 2" (12 "(range) ") (14 "(to) "))
+    ("typed-none "))
+  "A line and the prompts in it.")
+
+(defproperty typed-input.prompts-are-in-the-line
+    ((line (gen-integer-in 0 (1- (length *prompt-lines*)))) (one-by-one-p (gen-boolean)))
+    (:suite :clim3.properties.typed-input)
+  (destructuring-bind (text . annotations) (elt *prompt-lines* line)
+    (classify (length annotations))
+    (call-with-typing
+     (lambda () (clim3:acquire-action clim3:*application*))
+     (list (lambda ()
+             (clim3:focus (typing-field))
+             (loop for part in (if one-by-one-p (map 'list #'string text) (list text))
+                   do (clim3-framebuffer:handle-text-input (typing-entry) part))
+             (holds (equal annotations (clim3-gadgets:annotations (typing-field))))
+             (holds (string= text (clim3-gadgets:value (typing-field))))
+             (type-keystroke (typing-entry) '(#\Escape))
+             (holds (string= "" (clim3-gadgets:value (typing-field))))
+             (holds (null (clim3-gadgets:annotations (typing-field))))))
+     :command-table *prompt-table*)))
+
+(5am:test (typed-input.a-secret-default-is-not-in-the-line :suite :clim3.properties.typed-input)
+  (call-with-typing
+   (lambda () (clim3:acquire-action clim3:*application*))
+   (list (lambda ()
+           (clim3:focus (typing-field))
+           (clim3-framebuffer:handle-text-input (typing-entry) "typed-pairs 1 2 ")
+           (let ((annotations (clim3-gadgets:annotations (typing-field))))
+             (5am:is (= 3 (length annotations)))
+             (5am:is (notany (lambda (annotation) (search "pw" (second annotation)))
+                             annotations)))))
+   :command-table *prompt-table*))

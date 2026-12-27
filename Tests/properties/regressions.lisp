@@ -4179,3 +4179,9 @@
 
 (define-regression fields.annotations-look-like-text.around-a-range
   fields.annotations-look-like-text "aB. a" ((1 "(who) ") (3 "x")) 1 2)
+
+(define-regression typed-input.prompts-are-in-the-line.default
+  typed-input.prompts-are-in-the-line 4 t)
+
+(define-regression typed-input.prompts-are-in-the-line.part-in-a-part
+  typed-input.prompts-are-in-the-line 8 nil)
