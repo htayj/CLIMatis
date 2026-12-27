@@ -252,6 +252,8 @@
 					 (eql 700 (clim3:gem zone))
 					 (inside-interactor-p zone)))))
 			  (error "The value is not in the transcript."))))))
+     (:snapshot "value-in-the-dialog")
+     (:key #\Return)
      ,(check (lambda (demo)
 	       (is (= 700 (clim3-demo-typed-input::limit demo))))))))
 
