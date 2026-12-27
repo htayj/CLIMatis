@@ -3499,6 +3499,11 @@
     (declare (ignore view))
     nil))
 
+;;; So the text creeps from one width to the next.
+(define-planted-defect editors.the-topmost-row-is-noted-for-each-width
+    (:suite :clim3.properties.editors :function clim3-gadgets::top-still-there-p)
+  (constantly nil))
+
 (define-planted-defect editors.vertical-motion-skips-rows
     (:suite :clim3.properties.editors :function clim3-gadgets::row-at-distance)
   (lambda (control line row count)
