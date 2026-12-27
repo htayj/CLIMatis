@@ -3775,6 +3775,47 @@
                              (clim3-ext:*command-table* command-table))
                          (funcall function)))))))
 
+(define-planted-defect keys.hyper-is-forgotten-with-one-of-two-keys
+    (:suite :clim3.properties.keys :function clim3-sdl::note-key)
+  (lambda (held-keys key-code scancode down-p)
+    (if down-p
+        (call-original held-keys key-code scancode down-p)
+        (remove (if (<= #x20000006 key-code #x20000007) :hyper :super)
+                held-keys :key #'cdr))))
+
+(define-planted-defect keys.hyper-is-super-as-well
+    (:suite :clim3.properties.keys :function clim3-sdl::complete-modifiers)
+  (lambda (modifiers held-keys)
+    (logior modifiers (call-original modifiers held-keys))))
+
+(define-planted-defect events.clx-hyper-hides-super
+    (:suite :clim3.properties.events :function clim3-clx-framebuffer::bit-names)
+  (lambda (keysyms)
+    (let ((clim3-clx-framebuffer::*modifier-keysyms*
+            (reverse clim3-clx-framebuffer::*modifier-keysyms*)))
+      (call-original keysyms))))
+
+(define-planted-defect events.clx-num-lock-is-hyper
+    (:suite :clim3.properties.events :function clim3-clx-framebuffer::bit-names)
+  (lambda (keysyms)
+    (call-original (mapcar (lambda (bit-keysyms) (remove #xff7f bit-keysyms))
+                           keysyms))))
+
+(define-planted-defect keys.keypad-always-gives-digits
+    (:suite :clim3.properties.keys :function clim3-sdl:decode-key)
+  (lambda (key-code modifiers)
+    (call-original key-code (if (integerp modifiers)
+                                (logior #x1000 modifiers)
+                                modifiers))))
+
+(define-planted-defect events.clx-shift-selects-digits
+    (:suite :clim3.properties.events :function clim3-clx-framebuffer::decode-keysyms)
+  (lambda (port keysyms modifiers)
+    (call-original port keysyms
+                   (if (logtest 1 modifiers)
+                       (logxor modifiers (clim3-clx-framebuffer::num-lock port))
+                       modifiers))))
+
 (define-planted-defect moves.rounds-say-nothing-about-unknown-zones
     (:suite :clim3.properties.moves :function clim3-framebuffer::damage-of-round)
   (lambda (old new)

@@ -55,6 +55,13 @@
 		 (is (equal '("Key" (#\y)) (first entries))))
 	       nil)))))
 
+(test events.old-entries-can-be-reached
+  (run-script
+   'clim3-demo-events:events
+   `(,@(loop repeat 60 collect '(:key #\x))
+     (:snapshot "long-log")
+     ,@(scrollbar-events :vertical))))
+
 ;;; Each tile is lit exactly while the pointer is inside it, and so is
 ;;; the ground that is visible between the tiles.
 (test events.lights

@@ -34,6 +34,13 @@
 				(is (= (first old) (first new)))))
 		   nil)))))))
 
+(test table.long-cells-can-be-reached
+  (run-script
+   'clim3-demo-table:table
+   `(,@(loop repeat 5 collect (click-event 'clim3-demo-table::lengthen-cell))
+     (:snapshot "wide")
+     ,@(scrollbar-events :horizontal))))
+
 (test table.rows
   (flet ((check (count)
 	   `(:call ,(lambda (demo)

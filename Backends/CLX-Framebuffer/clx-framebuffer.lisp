@@ -51,7 +51,11 @@
    (%black :accessor black)
    ;; Maps names of cursors to X cursors.
    (%cursors :initform (make-hash-table) :reader cursors)
-   (%click-counter :initform (make-click-counter) :reader click-counter)))
+   (%click-counter :initform (make-click-counter) :reader click-counter)
+   ;; The names of the lowest bits of a modifier mask.
+   (%modifier-names :initform (bit-names '()) :accessor modifier-names)
+   ;; The mask of the modifiers that Num Lock sets.
+   (%num-lock :initform 0 :accessor num-lock)))
 
 (defmethod clim3:make-port ((display-server (eql :clx-framebuffer)))
   (let ((port (make-instance 'clx-framebuffer-port)))
@@ -62,6 +66,7 @@
     (setf (white port) (xlib:screen-white-pixel (screen port)))
     (setf (black port) (xlib:screen-black-pixel (screen port)))
     (setf (root port) (xlib:screen-root (screen port)))
+    (find-modifier-names port)
     port))
 
 (clim3-ext:register-display-server
@@ -183,23 +188,60 @@
 ;;;
 ;;; Keycodes, keysyms, etc.
 
-;;; The names of the lowest bits of a modifier mask.  The keys that lock,
-;;; which have the bits that are NIL here, are ignored.
-(defparameter *modifier-names*
-  #(:shift nil :control :meta nil nil :super nil))
+;;; The keymap decides which modifiers Super and Hyper set.  The value of
+;;; each name is its keysyms.
+(defparameter *modifier-keysyms*
+  '((:super #xffeb #xffec) (:hyper #xffed #xffee)))
+
+(defconstant +num-lock-keysym+ #xff7f)
+
+;;; Return a vector of the names of the 8 modifiers, with NIL for the ones
+;;; that are ignored, such as those of the keys that lock.  KEYSYMS is a list
+;;; with the keysyms of the keys that set each modifier.  If Super and Hyper
+;;; share a modifier, nobody can tell them apart, and it is called Super.
+(defun bit-names (keysyms)
+  (let ((names (vector :shift nil :control :meta nil nil :super nil)))
+    (loop for bit from 4 below 8
+	  for bit-keysyms in (nthcdr 4 keysyms)
+	  for (name) = (find-if (lambda (entry)
+				  (intersection (rest entry) bit-keysyms))
+				*modifier-keysyms*)
+	  do (cond ((member +num-lock-keysym+ bit-keysyms)
+		    (setf (aref names bit) nil))
+		   ((not (null name))
+		    (setf (aref names bit) name))))
+    names))
 
 (defparameter +shift-mask+      #b00000001)
 
 ;;; Any mask is accepted.  The bits above the lowest 8 are the ones of
 ;;; the buttons.
-(defun modifier-names (mask)
-  (loop for i from 0 below 8
-	for name = (aref *modifier-names* i)
+(defun decode-modifier-mask (port mask)
+  (loop for name across (modifier-names port)
+	for i from 0
 	when (and (not (null name)) (logbitp i mask))
 	  collect name))
 
+;;; Return a mask of the modifiers that Num Lock sets.
+(defun num-lock-mask (keysyms)
+  (loop for bit from 3
+	for bit-keysyms in (nthcdr 3 keysyms)
+	sum (if (member +num-lock-keysym+ bit-keysyms) (ash 1 bit) 0)))
+
+(defun find-modifier-names (port)
+  (let ((keysyms
+	  (loop for keycodes in (multiple-value-list
+				 (xlib:modifier-mapping (display port)))
+		collect (loop for keycode in keycodes
+			      append (loop for index from 0 below 2
+					   collect (xlib:keycode->keysym
+						    (display port) keycode
+						    index))))))
+    (setf (modifier-names port) (bit-names keysyms)
+	  (num-lock port) (num-lock-mask keysyms))))
+
 ;;; The first element of the keystroke for keysyms that are not character
-;;; codes.
+;;; codes, or NIL if there is no keystroke.
 (defparameter *special-keysyms*
   (let ((table (make-hash-table)))
     (loop for (keysym key)
@@ -208,41 +250,62 @@
 		 (#xffff #\Rubout) (#xff50 :home) (#xff51 :left) (#xff52 :up)
 		 (#xff53 :right) (#xff54 :down) (#xff55 :page-up)
 		 (#xff56 :page-down) (#xff57 :end) (#xff63 :insert)
-		 (#xff67 :menu))
+		 (#xff67 :menu)
+		 ;; The keypad.
+		 (#xff95 :home) (#xff96 :left) (#xff97 :up) (#xff98 :right)
+		 (#xff99 :down) (#xff9a :page-up) (#xff9b :page-down)
+		 (#xff9c :end) (#xff9d nil) (#xff9e :insert)
+		 (#xff9f #\Rubout) (#xffaa #\*) (#xffab #\+) (#xffac #\,)
+		 (#xffad #\-) (#xffae #\.) (#xffaf #\/) (#xffbd #\=))
 	  do (setf (gethash keysym table) key))
+    (loop for digit from 0 to 9
+	  do (setf (gethash (+ #xffb0 digit) table) (digit-char digit)))
     (loop for number from 1 to 12
 	  do (setf (gethash (+ #xffbd number) table)
 		   (intern (format nil "F~d" number) '#:keyword)))
     table))
 
 (defun decode-keysym (keysym)
-  (or (gethash keysym *special-keysyms*)
-      (code-char keysym)))
+  (multiple-value-bind (key found-p) (gethash keysym *special-keysyms*)
+    (if found-p key (code-char keysym))))
 
 (defun keycode-is-modifier-p (port keycode)
   (some (lambda (modifiers)
 	  (member keycode modifiers))
 	(multiple-value-list (xlib:modifier-mapping (display port)))))
 
+(defun keypad-navigation-keysym-p (keysym)
+  (<= #xff95 keysym #xff9f))
+
+;;; KEYSYMS is a vector of the first two keysyms of a key.  As in the usual
+;;; keymaps, only Num Lock selects the second one of a key of the keypad that
+;;; has two meanings, and Shift is a modifier.
+(defun decode-keysyms (port keysyms modifiers)
+  (let ((first (aref keysyms 0))
+	(second (aref keysyms 1)))
+    (flet ((keystroke (keysym mask)
+	     (let ((key (decode-keysym keysym)))
+	       (if (null key)
+		   nil
+		   (cons key (decode-modifier-mask port mask))))))
+      (cond ((keypad-navigation-keysym-p first)
+	     (keystroke (if (logtest (num-lock port) modifiers) second first)
+			modifiers))
+	    ((or (= first second) (= second #xfe20))
+	     (keystroke first modifiers))
+	    ((logtest +shift-mask+ modifiers)
+	     (keystroke second (logandc2 modifiers +shift-mask+)))
+	    (t
+	     (keystroke first modifiers))))))
+
 (defmethod clim3-ext:standard-key-decoder
     ((port clx-framebuffer-port) keycode modifiers)
   (if (keycode-is-modifier-p port keycode)
       nil
-      (let ((keysyms (vector (xlib:keycode->keysym (display port) keycode 0)
-			     (xlib:keycode->keysym (display port) keycode 1)
-			     (xlib:keycode->keysym (display port) keycode 2)
-			     (xlib:keycode->keysym (display port) keycode 3))))
-	(cond ((or (= (aref keysyms 0) (aref keysyms 1))
-		   (= (aref keysyms 1) #xfe20))
-	       (cons (decode-keysym (aref keysyms 0))
-		     (modifier-names modifiers)))
-	      ((plusp (logand +shift-mask+ modifiers))
-	       (cons (decode-keysym (aref keysyms 1))
-		     (modifier-names
-		      (logandc2 modifiers +shift-mask+))))
-	      (t
-	       (cons (decode-keysym (aref keysyms 0))
-		     (modifier-names modifiers)))))))
+      (decode-keysyms port
+		      (vector (xlib:keycode->keysym (display port) keycode 0)
+			      (xlib:keycode->keysym (display port) keycode 1))
+		      modifiers)))
 
 (defmethod clim3-ext:standard-button-decoder
     ((port clx-framebuffer-port) button-code modifiers)
@@ -251,7 +314,7 @@
 		    :button-6 :button-7 :button-8 :button-9)
 		  (1- button-code))
 	    :button-other)
-	(modifier-names modifiers)))
+	(decode-modifier-mask port modifiers)))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -323,6 +386,10 @@
 			   :wm_delete_window))
 		  '(:close)
 		  nil)))
+      (:mapping-notify (request start count)
+	(xlib:mapping-notify (display port) request start count)
+	(find-modifier-names port)
+	t)
       (:exposure (window count)
 	(post window (if (zerop count) '(:expose) nil)))
       (t () t))))

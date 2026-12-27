@@ -352,6 +352,243 @@ the driver and this thread are."
         (when last-motion
           (holds (equal (rest (rest (first (last motions)))) last-motion)))))))
 
+;;; The key Hyper.
+
+(defun injected-key-p (operation)
+  (and (consp operation) (member (first operation) '(:hyper :key :click :wheel)) t))
+
+(define-generator gen-injected-key () #'injected-key-p
+  (frequency (3 (tuple :hyper (gen-integer-in 0 1) (gen-boolean)))
+             (1 (tuple :key))
+             (1 (tuple :click))
+             (1 (tuple :wheel))))
+
+(defun run-until-return (port)
+  "Handle events until the return key has been reported to the application, and
+return all events, oldest first."
+  (flet ((logged () (mapcar #'second (logged-events *zone-log*))))
+    (progv '(clim3:*application*) (list (make-instance 'recording-application))
+      (loop repeat 250
+            until (find-if (lambda (event)
+                             (and (typep event 'clim3:key-press-event)
+                                  (eql (first (clim3:event-keystroke event)) #\Return)))
+                           (logged))
+            do (clim3:process-events port :timeout 1/50)))
+    (logged)))
+
+(defproperty sdl.every-event-knows-about-hyper
+    ((operations (list (gen-injected-key))))
+    (:suite :clim3.properties.sdl :cost :window :skip-when (sdl-skip-reason))
+  (with-sdl-window (zone port entry '(:area 0 :all :all (:brick 60 60 (:empty))))
+    (setf *zone-log* '())
+    (let ((down '())
+          (expected '()))
+      (flet ((inject (kind &rest arguments)
+               (apply #'clim3-sdl:inject-event zone port kind arguments))
+             (expect (kind)
+               (push (cons kind (if down '(:hyper) '())) expected))
+             (hyper (side down-p)
+               (setf down (if down-p (adjoin side down) (remove side down)))
+               ;; The scancodes of Caps Lock and of the right Control key.
+               (clim3-sdl:inject-event zone port (if down-p :key-press :key-release)
+                                       :key (+ #x20000006 side)
+                                       :scancode (nth side '(57 228)))))
+        (loop for (kind side down-p) in operations
+              do (ecase kind
+                   (:hyper (hyper side down-p))
+                   (:key (inject :key-press :scancode 4)
+                    (expect #\a))
+                   (:click (inject :button-press)
+                    (inject :button-release)
+                    (expect :button-press)
+                    (expect :button-release))
+                   (:wheel (inject :wheel)
+                    (expect :wheel))))
+        (loop for side in (copy-list down)
+              do (hyper side nil))
+        (inject :key-press :scancode 40))
+      (holds (equal (loop for event in (run-until-return port)
+                          for contents
+                            = (typecase event
+                                (clim3:key-press-event (clim3:event-keystroke event))
+                                (clim3:button-press-event
+                                 (cons :button-press (clim3:event-modifiers event)))
+                                (clim3:button-release-event
+                                 (cons :button-release (clim3:event-modifiers event)))
+                                (clim3:scroll-event
+                                 (cons :wheel (clim3:event-modifiers event))))
+                          when contents collect contents)
+                    (append (reverse expected) '((#\Return))))))))
+
+;;; What SDL makes of a real keymap.
+
+(defparameter *virtual-keys*
+  '((#\a 30) (#\2 3) (:home 71) (:f1 59) (#\Tab 15) (:left 105)))
+
+(defun wait-for-focus (port zone)
+  (loop repeat 250
+        until (clim3-ext:window-focused-p port zone)
+        do (clim3:process-events port :timeout 1/50))
+  (clim3-ext:window-focused-p port zone))
+
+(defun virtual-hyper (keysym modifier)
+  "The symbols of a keymap in which Caps Lock is KEYSYM, and sets MODIFIER."
+  (format nil "replace key <CAPS> { [ ~A ] }; modifier_map ~A { <CAPS> };"
+          keysym modifier))
+
+(defun tap-virtual-key (keyboard code)
+  (send-virtual-key keyboard code t)
+  (send-virtual-key keyboard code nil))
+
+(defun pressed-keystrokes (events)
+  (loop for event in events
+        when (and (typep event 'clim3:key-press-event) (clim3:event-keystroke event))
+          collect it))
+
+;;; If text input is active, a character comes as text, which nobody accepts
+;;; here, so that it is reported as a key after all. A key that is reported twice
+;;; would have put its character into a text field.
+
+(defproperty sdl.hyper-of-a-real-keymap
+    ((keysym (gen-member "Hyper_L" "Hyper_R"))
+     (modifier (gen-member "Mod2" "Mod3" "Mod4"))
+     (text-p (gen-boolean))
+     (keys (list (tuple (gen-integer-in 0 5) (gen-boolean)) :max-length 8)))
+    (:suite :clim3.properties.sdl :cost :window :skip-when (screen-skip-reason))
+  (with-virtual-keyboard (keyboard (virtual-hyper keysym modifier))
+    (with-sdl-window (zone port entry '(:area 0 :all :all (:brick 60 60 (:empty))))
+      (holds (wait-for-focus port zone))
+      (when text-p
+        (clim3-ext:set-text-input port zone :text '(0 0 1 1))
+        (sdl-settle port))
+      (setf *zone-log* '())
+      (loop with mask = (ash 1 (cdr (assoc modifier '(("Mod2" . 4) ("Mod3" . 5)
+                                                       ("Mod4" . 6))
+                                           :test #'string=)))
+            for (number hyper-p) in keys
+            for code = (second (nth number *virtual-keys*))
+            do (when hyper-p (send-virtual-key keyboard 58 t mask))
+               (tap-virtual-key keyboard code)
+               (when hyper-p (send-virtual-key keyboard 58 nil 0)))
+      (tap-virtual-key keyboard 28)
+      (holds (equal (pressed-keystrokes (run-until-return port))
+                    (append (loop for (number hyper-p) in keys
+                                  collect (cons (first (nth number *virtual-keys*))
+                                                (if hyper-p '(:hyper) '())))
+                            '((#\Return))))))))
+
+;;; The keypad.
+
+(defparameter *keypad-codes* '(82 79 80 81 75 76 77 71 72 73 83)
+  "The codes of evdev for the keys in the order of KEYPAD-KEYSTROKE.")
+
+(defproperty sdl.keypad-of-a-real-keymap
+    ((text-p (gen-boolean))
+     (keys (list (tuple (gen-integer-in 0 10) (gen-boolean) (gen-boolean))
+                 :max-length 8)))
+    (:suite :clim3.properties.sdl :cost :window :skip-when (screen-skip-reason))
+  (with-virtual-keyboard (keyboard "")
+    (with-sdl-window (zone port entry '(:area 0 :all :all (:brick 60 60 (:empty))))
+      (holds (wait-for-focus port zone))
+      (when text-p
+        (clim3-ext:set-text-input port zone :text '(0 0 1 1))
+        (sdl-settle port))
+      (setf *zone-log* '())
+      (loop for (number num-lock-p shift-p) in keys
+            for locked = (if num-lock-p 16 0)
+            do (send-virtual-modifiers keyboard 0 locked)
+               (when shift-p
+                 (send-virtual-key keyboard 42 t)
+                 (send-virtual-modifiers keyboard 1 locked))
+               (tap-virtual-key keyboard (nth number *keypad-codes*))
+               (when shift-p
+                 (send-virtual-key keyboard 42 nil)
+                 (send-virtual-modifiers keyboard 0 locked)))
+      (send-virtual-modifiers keyboard 0)
+      (tap-virtual-key keyboard 28)
+      (holds (equal (pressed-keystrokes (run-until-return port))
+                    (append (loop for (number num-lock-p shift-p) in keys
+                                  for keystroke
+                                    ;; The text of a digit says nothing about Shift.
+                                    = (keypad-keystroke
+                                       number num-lock-p
+                                       (if (and shift-p (not (and text-p num-lock-p)))
+                                           '(:shift)
+                                           '()))
+                                  when keystroke collect keystroke)
+                            '((#\Return))))))))
+
+(5am:def-test sdl.keypad-in-a-text-field (:suite :clim3.properties.sdl)
+  (if (screen-skip-reason)
+      (5am:skip (screen-skip-reason))
+      (with-virtual-keyboard (keyboard "")
+        (let* ((field (clim3-gadgets:text-field :value "ab"))
+               (port (clim3:make-port :sdl))
+               (clim3:*port* port))
+          (with-driver-diagnosis ()
+            (clim3:connect field port)
+            (unwind-protect
+                 (progn
+                   (5am:is-true (wait-for-focus port field))
+                   (clim3:focus field)
+                   (sdl-settle port)
+                   ;; Home, 7, right, 8, Home, Delete.
+                   (loop for (code locked) in '((71 0) (71 16) (77 0) (72 16) (71 0)
+                                                (83 0))
+                         do (send-virtual-modifiers keyboard 0 locked)
+                            (tap-virtual-key keyboard code))
+                   (send-virtual-modifiers keyboard 0)
+                   (sdl-settle port 10)
+                   (5am:is (string= "a8b" (clim3-gadgets:value field))))
+              (clim3:disconnect field port)))))))
+
+(5am:def-test sdl.super-gives-no-text (:suite :clim3.properties.sdl)
+  (if (screen-skip-reason)
+      (5am:skip (screen-skip-reason))
+      (with-virtual-keyboard (keyboard "")
+        (with-sdl-window (zone port entry '(:area 0 :all :all (:brick 60 60 (:empty))))
+          (5am:is-true (wait-for-focus port zone))
+          (clim3-ext:set-text-input port zone :text '(0 0 1 1))
+          (sdl-settle port)
+          (setf *zone-log* '())
+          (send-virtual-key keyboard 125 t 64)
+          (tap-virtual-key keyboard 30)
+          (send-virtual-key keyboard 125 nil 0)
+          (tap-virtual-key keyboard 30)
+          (tap-virtual-key keyboard 28)
+          (5am:is (equal '((#\a :super) (#\a) (#\Return))
+                         (pressed-keystrokes (run-until-return port))))))))
+
+;;; The key is released while another window has the focus, or while there is no
+;;; window any more.
+(5am:def-test sdl.hyper-does-not-stay-down (:suite :clim3.properties.sdl)
+  (if (screen-skip-reason)
+      (5am:skip (screen-skip-reason))
+      (with-virtual-keyboard (keyboard (virtual-hyper "Hyper_L" "Mod2"))
+        (flet ((keystrokes (port)
+                 (setf *zone-log* '())
+                 (tap-virtual-key keyboard 30)
+                 (tap-virtual-key keyboard 28)
+                 (pressed-keystrokes (run-until-return port))))
+          (let ((contents '(:area 0 :all :all (:brick 60 60 (:empty)))))
+            (with-sdl-window (zone port entry contents)
+              (5am:is-true (wait-for-focus port zone))
+              (send-virtual-key keyboard 58 t 16)
+              (5am:is (equal '((#\a :hyper) (#\Return :hyper)) (keystrokes port)))
+              (with-sdl-window (other other-port other-entry contents)
+                (5am:is-true (wait-for-focus other-port other))
+                (send-virtual-key keyboard 58 nil 0)
+                (5am:is (equal '((#\a) (#\Return)) (keystrokes other-port))))
+              (sdl-settle port)
+              (5am:is-true (wait-for-focus port zone))
+              (5am:is (equal '((#\a) (#\Return)) (keystrokes port)))
+              (send-virtual-key keyboard 58 t 16)
+              (5am:is (equal '((#\a :hyper) (#\Return :hyper)) (keystrokes port))))
+            (send-virtual-key keyboard 58 nil 0)
+            (with-sdl-window (zone port entry contents)
+              (5am:is-true (wait-for-focus port zone))
+              (5am:is (equal '((#\a) (#\Return)) (keystrokes port)))))))))
+
 ;;; The entire process is stopped while the driver executes a command, for
 ;;; longer than the driver may take to answer.
 (5am:def-test sdl.stopped-process-is-not-an-unresponsive-driver
@@ -631,24 +868,52 @@ the driver and this thread are."
           while line
           count (search "memfd:clim3" line))))
 
+(defun open-files ()
+  "What each descriptor of this process stands for, as strings."
+  (loop for link in (directory "/proc/self/fd/*" :resolve-symlinks nil)
+        for name = (namestring link)
+        for target = (handler-case (sb-posix:readlink name)
+                       (sb-posix:syscall-error () nil))
+        when target
+          collect (format nil "~A ~A" (file-namestring name) target)))
+
+(defun used-resources ()
+  (list (open-files) (directory-size "task") (shared-mapping-count)))
+
+(defun resource-difference (before after)
+  "NIL if AFTER has as many resources of each kind as BEFORE."
+  (destructuring-bind (files threads mappings) before
+    (destructuring-bind (files-now threads-now mappings-now) after
+      (unless (and (= (length files) (length files-now))
+                   (= threads threads-now) (= mappings mappings-now))
+        (list :new-files (set-difference files-now files :test #'string=)
+              :closed-files (set-difference files files-now :test #'string=)
+              :threads (list threads threads-now)
+              :mappings (list mappings mappings-now))))))
+
 (defproperty sdl.many-windows-leave-nothing
     ((count (gen-integer-in 4 12)) (width (gen-integer-in 1 300))
      (height (gen-integer-in 1 300)))
     (:suite :clim3.properties.sdl :cost :window :skip-when (sdl-skip-reason))
-  (flet ((resources ()
-           (list :descriptors (directory-size "fd") :threads (directory-size "task")
-                 :mappings (shared-mapping-count)))
-         (use-window (width height)
+  (flet ((use-window (width height)
            (with-sdl-window (zone port entry (list :brick width height '(:opaque 2)))
              (dotimes (number 5)
                (clim3-framebuffer:present
                 port entry (numbered-pixels number (clim3-framebuffer:width entry)
                                             (clim3-framebuffer:height entry)))))))
     (use-window 50 50)
-    (let ((before (resources)))
+    (let ((before (used-resources)))
       (loop for number below count
             do (use-window (+ width (* 7 number)) (+ height (* 5 number))))
-      (holds (equal (resources) before)))
+      ;; Something that is only closed late is not left behind, but it is shown.
+      (let ((difference (resource-difference before (used-resources))))
+        (when difference
+          (format t "~&RESOURCES-AT-FIRST ~S~%" difference)
+          (loop repeat 40
+                while (resource-difference before (used-resources))
+                do (sleep 1/20)))
+        (classify (if difference :closed-late :closed-at-once)))
+      (holds (null (resource-difference before (used-resources)))))
     (holds (zerop (shared-mapping-count)))))
 
 ;;; Without shared memory there are still windows. The renderer is not loaded

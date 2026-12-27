@@ -96,7 +96,8 @@
 	     (command-button "Remove a row" 'remove-row)
 	     (command-button "Lengthen a cell" 'lengthen-cell))
     (clim3:vbrick 16)
-    (clim3:scroll (panel (clim3:border 2 (grid-wrap demo)) *line-color*)))))
+    (clim3-gadgets:scroller
+     (panel (clim3:border 2 (grid-wrap demo)) *line-color*)))))
 
 (clim3:define-command add-row ()
   (let* ((demo (current-demo))

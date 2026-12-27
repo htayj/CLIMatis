@@ -36,7 +36,7 @@ processor.
 | `timers`   | which timers give an event, and when, with a clock that the test sets  |
 | `gestures` | which events match a gesture, and inheritance between gesture tables    |
 | `keys`     | the key and button decoders accept anything and lose nothing           |
-| `events`   | the parts of the CLX backend that need no display: clicks, buttons     |
+| `events`   | the parts of the CLX backend that need no display: clicks, buttons, modifiers |
 | `render`   | the pixels equal those of a naive reference renderer                   |
 | `drawing`  | filled shapes agree with areas computed in rational arithmetic          |
 | `color`    | inks, and what painting with them does to the pixels                    |
@@ -121,5 +121,7 @@ Tests of text with characters that FreeFont lacks are inside `with-test-fonts`, 
 `defects.lisp` contains deliberate defects, each of which must be caught by a
 pinned case in `regressions.lisp`.
 
-The events of the `sdl` module are written with the same structure offsets that the
-driver reads, so the module cannot detect a wrong offset.
+Most events of the `sdl` module are written with the same structure offsets that the
+driver reads, so these properties cannot detect a wrong offset. The ones about Hyper
+and Super use `virtual-keyboard.lisp`, which gives the compositor a keyboard with a
+keymap of its own.
