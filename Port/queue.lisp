@@ -56,7 +56,7 @@
 (defun replaces-p (new old)
   (and (member (first new) *replaceable-kinds* :test #'eq)
        (eq (first new) (first old))
-       (eq (second new) (second old))))
+       (eql (second new) (second old))))
 
 (defun append-event (mailbox event)
   (let ((cell (list event)))

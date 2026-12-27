@@ -4600,6 +4600,12 @@
                        (logxor modifiers (clim3-clx-framebuffer::num-lock port))
                        modifiers))))
 
+(define-planted-defect events.clx-shift-selects-break
+    (:suite :clim3.properties.events :function clim3-clx-framebuffer::first-keysym-only-p)
+  (lambda (keysym)
+    (declare (ignore keysym))
+    nil))
+
 (define-planted-defect moves.rounds-say-nothing-about-unknown-zones
     (:suite :clim3.properties.moves :function clim3-framebuffer::damage-of-round)
   (lambda (old new)
@@ -4646,3 +4652,15 @@
   (lambda (key old-key)
     (declare (ignore key old-key))
     t))
+
+(define-planted-defect mailbox.windows-are-compared-as-objects
+    (:suite :clim3.properties.mailbox :function clim3-port::replaces-p)
+  (lambda (new old)
+    (and (eq (second new) (second old)) (call-original new old))))
+
+(define-planted-defect calls.a-dropped-event-ends-the-queue
+    (:suite :clim3.properties.calls :function clim3-ext:next-event)
+  (lambda (port &key timeout)
+    (declare (ignore timeout))
+    (let ((event (clim3-port:mailbox-pop (clim3-ext:event-queue port))))
+      (and event (clim3-framebuffer:decode-event port event)))))

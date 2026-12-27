@@ -6,15 +6,37 @@
 ;;;
 ;;; The functions that other threads want to have called, and the events
 ;;; of the window system, arrive in the mailbox of the port.  The second
-;;; element of an event is a zone entry.
+;;; element of an event is NIL if the event is for no window.  Otherwise it
+;;; is a zone entry, or whatever EVENT-ENTRY of the port understands.
 
 (defmethod clim3-ext:post-event ((port framebuffer-port) event)
   (clim3-port:mailbox-push (clim3-ext:event-queue port) event))
 
+;;; Return the zone entry that EVENT, which is in the mailbox of PORT, is for,
+;;; or NIL if it is for no window or for one that is gone.  Any thread can call
+;;; this at any time.  It changes nothing and signals nothing.
+(defgeneric event-entry (port event))
+
+(defmethod event-entry ((port framebuffer-port) event)
+  (find (second event) (zone-entries port) :test #'eq))
+
+;;; EVENT has just been taken out of the mailbox of PORT.  Return it as
+;;; DISPATCH-EVENT wants it, or NIL if there is nothing more to do with it.
+;;; Events are decoded in the order in which they arrived, by the thread that
+;;; handles them.
+(defgeneric decode-event (port event))
+
+(defmethod decode-event ((port framebuffer-port) event)
+  event)
+
 (defmethod clim3-ext:next-event ((port framebuffer-port) &key timeout)
   (unless (null timeout)
     (wait-for-event port timeout))
-  (clim3-port:mailbox-pop (clim3-ext:event-queue port)))
+  (loop for event = (clim3-port:mailbox-pop (clim3-ext:event-queue port))
+	until (null event)
+	do (let ((decoded (decode-event port event)))
+	     (unless (null decoded)
+	       (return decoded)))))
 
 (defmethod clim3:call-in-event-loop ((port framebuffer-port) function)
   (cond ((null (zone-entries port))
