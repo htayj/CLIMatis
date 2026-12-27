@@ -884,6 +884,11 @@
     (or (clim3-presentation::enclosing-layer (clim3-presentation::source drag))
         (clim3:child (clim3-presentation::root drag)))))
 
+(define-planted-defect text-streams.any-sprawl-is-forgotten
+    (:suite :clim3.properties.text-streams :function clim3-text::forget-dimensions)
+  (lambda (row)
+    (clim3-text::invalidate-row row)))
+
 (define-planted-defect graphs.a-long-plan-is-always-different
     (:suite :clim3.properties.graphs
      :method (clim3-ext:same-value-p (clim3-graphics::plan clim3-graphics::plan)))

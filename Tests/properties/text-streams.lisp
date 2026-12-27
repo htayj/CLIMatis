@@ -740,6 +740,31 @@ addition to what is laid out when nothing changes. Another highlight color is sh
       (5am:is (typep (clim3:with-output-as-presentation (stream 1) (write-nothing))
                      'clim3-ext:presented-line)))))
 
+(defproperty text-streams.a-sprawl-that-a-client-has-set-stays
+    ((kind (gen-member :paragraph :line)) (set (gen-member :hsprawl :vsprawl :both))
+     (scale (gen-scale-factor)) (factor (gen-scale-factor)))
+    (:suite :clim3.properties.text-streams)
+  (let ((row (build-row-of-items kind '((:text "Hello world" 0 0))))
+         (sprawl (clim3-sprawl:sprawl 90 90 90)))
+    (unless (eq set :vsprawl)
+      (setf (clim3:hsprawl row) sprawl))
+    (unless (eq set :hsprawl)
+      (setf (clim3:vsprawl row) sprawl))
+    (let ((scaled (clim3:scaled 1 (clim3:bboard* row))))
+      (flet ((check ()
+               (unless (eq set :vsprawl)
+                 (holds (= 90 (clim3:width row))))
+               (unless (eq set :hsprawl)
+                 (holds (= 90 (clim3:height row))))))
+        (call-with-damage-window
+         scaled 1000 400 scale
+         (lambda (entry)
+           (clim3-framebuffer:update-entry entry)
+           (check)
+           (setf (clim3:scale-factor scaled) factor)
+           (clim3-framebuffer:update-entry entry)
+           (check)))))))
+
 (5am:test (text-streams.a-drag-stays-in-its-layer :suite :clim3.properties.text-streams)
   (with-translators ('())
     (clim3-ext:add-translator

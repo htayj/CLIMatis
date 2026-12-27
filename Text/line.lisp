@@ -116,14 +116,22 @@
   (setf (clim3:hsprawl row) nil)
   (setf (clim3:vsprawl row) nil))
 
-;;; Text can have other dimensions on another port.
+;;; The text of ROW can have other dimensions from now on.  A sprawl that
+;;; client code has set stays.
+(defun forget-dimensions (row)
+  (setf (cached-arrangement row) nil)
+  (when (clim3-zone::hsprawl-computed-p row)
+    (setf (clim3:hsprawl row) nil))
+  (when (clim3-zone::vsprawl-computed-p row)
+    (setf (clim3:vsprawl row) nil)))
+
 (defmethod (setf clim3-ext:client) :before (new-client (zone row))
   (unless (eq new-client (clim3-ext:client zone))
-    (invalidate-row zone)))
+    (forget-dimensions zone)))
 
 (defmethod (setf clim3-ext:scale) :before (new-scale (zone row))
   (declare (ignore new-scale))
-  (invalidate-row zone))
+  (forget-dimensions zone))
 
 (defun note-row-changed (row)
   (incf (version row))
