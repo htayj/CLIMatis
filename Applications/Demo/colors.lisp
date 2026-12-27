@@ -199,7 +199,7 @@
     (clim3:vsnug (section "Opaque" (swatches-zone)))
     (clim3:vbrick 20)
     (clim3:hbox*
-     (section "Translucent, lighten, darken"
+     (section "Translucent"
 	      (clim3:vbox*
 	       (clim3:vsnug (clim3:left (overlap-zone (layers demo))))
 	       (clim3:vbrick 10)

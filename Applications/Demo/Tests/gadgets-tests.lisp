@@ -165,6 +165,9 @@
 		,(check-question-is-near
 		  'clim3-demo-gadgets::describe-planet
 		  "Describe Planet: choose a planet.  Escape gives up.")
+		,(check-not-cut
+		  "Describe Planet: choose a planet.  Escape gives up."
+		  "Describe a planet")
 		(:snapshot "question")
 		(:key #\Esc)
 		,(check-header "Describe Planet was given up."))))

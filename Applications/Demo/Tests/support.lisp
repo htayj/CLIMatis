@@ -427,6 +427,31 @@
 		,(check-dimmed opposite nil)
 		(:snapshot "limit"))))
 
+;;; Return the part of the width of ZONE that no zone around it cuts off.
+(defun visible-width (zone)
+  (let* ((left (zone-origin zone))
+	 (right (+ left (clim3:width zone))))
+    (loop for parent = (clim3-ext:parent zone)
+	    then (clim3-ext:parent parent)
+	  while (clim3:zone-p parent)
+	  do (let ((parent-left (zone-origin parent)))
+	       (setf left (max left parent-left))
+	       (setf right (min right (+ parent-left (clim3:width parent))))))
+    (max 0 (- right left))))
+
+(defun check-not-cut (&rest strings)
+  (check (lambda (demo)
+	   (declare (ignore demo))
+	   (dolist (string strings)
+	     (let ((zones (find-zones-if
+			   (lambda (zone)
+			     (and (typep zone 'clim3-text:text)
+				  (equal string (clim3-text:chars zone)))))))
+	       (is (not (null zones)) "The text ~s is not shown." string)
+	       (dolist (zone zones)
+		 (is (<= (clim3:natural-size zone) (visible-width zone))
+		     "The text ~s is cut off." string)))))))
+
 ;;; Define the tests that every demo must pass, in the current suite.
 (defmacro define-standard-tests (demo-name)
   (flet ((test-name (suffix)

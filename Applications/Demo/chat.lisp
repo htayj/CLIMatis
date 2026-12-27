@@ -221,7 +221,7 @@ to show to anybody else"
    (clim3:vbox*
     (toolbar (command-button "Slower" '(change-speed -1))
 	     (command-button "Faster" '(change-speed 1))
-	     (command-button (clim3:hbrick 60 (clim3:center (pause-wrap demo)))
+	     (command-button (clim3:hbrick 70 (clim3:center (pause-wrap demo)))
 			     'pause :key "Space")
 	     (command-button "Oldest message" 'view-oldest)
 	     (command-button "Page up" '(view-pages -1))

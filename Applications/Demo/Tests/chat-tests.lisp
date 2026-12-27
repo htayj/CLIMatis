@@ -217,6 +217,7 @@
    `(,(check-text "Pause")
      ,(click-event 'clim3-demo-chat::pause)
      ,(check-text "Continue")
+     ,(check-not-cut "Continue")
      ,(click-event '(clim3-demo-chat::change-speed 1))
      ,(check-producers 0)
      ,(check-text "Paused, 100 messages per second.")
