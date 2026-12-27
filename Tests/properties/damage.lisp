@@ -838,6 +838,40 @@ menu can not be shown, and the second one if that was foretold."
                               (let ((clim3-framebuffer:*hidden-zones-painted-p* t))
                                 (complete-repaint entry))))))))))
 
+;;; The example of the specification: the combined class answers for all that it paints.
+
+(defclass counting-badge-mixin ()
+  ((%count :initform 0 :accessor badge-count)))
+
+(defmethod clim3-ext:paint :after ((zone counting-badge-mixin))
+  (clim3:with-area (0 0 5 (clim3:height zone))
+    (clim3:paint-opaque (aref *zone-colors* (badge-count zone)))))
+
+(defclass badged-opaque (clim3:opaque counting-badge-mixin) ())
+
+(defmethod clim3-ext:appearance ((zone badged-opaque))
+  (list (badge-count zone) (call-next-method)))
+
+(defmethod clim3-ext:covers-p ((zone badged-opaque))
+  (call-next-method))
+
+(defproperty damage.combined-classes-can-answer
+    ((counts (list (gen-integer-in 0 5) :min-length 1 :max-length 5)))
+    (:suite :clim3.properties.damage)
+  (let* ((zone (make-instance 'badged-opaque :color clim3:+red+))
+         (root (clim3:wrap zone)))
+    (holds (eq :known (clim3-paint:zone-kind zone)))
+    (holds (eq :asked (clim3-framebuffer::zone-way zone)))
+    ;; Nothing else is different.
+    (call-with-damage-window
+     root 20 15 1
+     (lambda (entry)
+       (let ((shown (check-damage entry (copy-pixels entry))))
+         (dolist (count counts)
+           (setf (badge-count zone) count)
+           (setf shown (check-damage entry shown))
+           (holds (null (first-difference (shown-pixels entry) (complete-repaint entry))))))))))
+
 ;;; The library says what its zones look like, so that not too much is painted.
 (defparameter *classes-with-unknown-looks*
   '(clim3:masked clim3-demo-shapes::lamp clim3-demo-shapes::waves
