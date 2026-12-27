@@ -346,6 +346,8 @@
   ;; is missing, even if a zone further up has caught that.
   (depth 0 :type fixnum)
   (damage '())
+  ;; What is different, as pairs of nodes.
+  (reports '())
   (difference-p nil)
   ;; False if some new node is for a zone whose parent does not hear about its
   ;; changes.
@@ -1062,14 +1064,17 @@
 	  thereis (and (<= hstart hpos) (< hpos hend)
 		       (<= vstart vpos) (< vpos vend))))
 
-;;; Return the areas of the zones that can look different although nobody
+;;; Return the nodes of the zones that can look different although nobody
 ;;; knows.  They are painted together with a difference elsewhere.
-(defun unknown-areas (skeleton &optional (children #'skeleton-children))
+(defun unknown-nodes (skeleton &optional (children #'skeleton-children))
   (if (and (eq (skeleton-kind skeleton) :unknown)
 	   (not (null (skeleton-place skeleton))))
-      (list (painted-area skeleton))
+      (list skeleton)
       (loop for child in (funcall children skeleton)
-	    nconc (unknown-areas child children))))
+	    nconc (unknown-nodes child children))))
+
+(defun unknown-areas (skeleton)
+  (mapcar #'painted-area (unknown-nodes skeleton)))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -1221,6 +1226,7 @@
 (defun note-difference (old new)
   (let ((*difference-p* nil))
     (flet ((note (old new)
+	     (push (cons old new) (round-reports *round*))
 	     (setf (round-damage *round*)
 		   (add-report old new (round-damage *round*)))))
       (map-over-differences #'note old new)
@@ -1231,17 +1237,21 @@
       (setf (round-difference-p *round*) t))))
 
 ;;; Return a region that contains all differences between the skeleton before
-;;; the current round and NEW.  OLD is the node of the root before.
+;;; the current round and NEW, and as a second value a list of what is
+;;; different, as pairs of nodes.  OLD is the node of the root before.
 (defun damage-of-round (old new)
   (unless (eq old new)
     (note-difference old new))
   (if (round-difference-p *round*)
-      (let ((region (round-damage *round*)))
-	(dolist (area (unknown-areas new #'skeleton-asked-children) region)
-	  (setf region (add-area area region))))
-      '()))
+      (let ((region (round-damage *round*))
+	    (reports (round-reports *round*)))
+	(dolist (node (unknown-nodes new #'skeleton-asked-children))
+	  (push (cons node node) reports)
+	  (setf region (add-area (painted-area node) region)))
+	(values region reports))
+      (values '() '())))
 
-;;; The second value is a list of what is different, as pairs of nodes.
+;;; The same for two skeletons that were made independently of each other.
 (defun find-damage (old new)
   (let ((region '())
 	(reports '())

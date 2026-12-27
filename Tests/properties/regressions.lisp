@@ -3672,6 +3672,26 @@
   pointer.a-layer-hears-of-a-press-before-the-path-is-found
   t 0)
 
+(define-regression moves.are-made.one-unit
+  moves.are-made
+  :rows 1 1)
+
+(define-regression moves.save-painting.a-few-rows
+  moves.save-painting
+  :rows t 20)
+
+(define-regression moves.silent-zones-are-painted.in-front-of-the-view
+  moves.silent-zones-are-painted
+  40 -9 1 1)
+
+(define-regression moves.nothing-is-walked-without-a-distance.one-color
+  moves.nothing-is-walked-without-a-distance
+  1 1)
+
+(define-regression moves.are-made-from-the-first-step.once
+  moves.are-made-from-the-first-step
+  5 20)
+
 (define-regression modal.a-pane-does-not-keep-its-layer.in-a-closed-window
   modal.a-pane-does-not-keep-its-layer
   t t)

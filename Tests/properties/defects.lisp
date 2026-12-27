@@ -3084,6 +3084,15 @@
   (lambda (zone)
     (setf (slot-value zone 'clim3-zone::%client) nil)))
 
+(define-planted-defect modal.a-layer-finds-its-port-by-its-client
+    (:suite :clim3.properties.modal :function clim3-ext:remove-layer)
+  (lambda (window layer)
+    (let ((port (clim3-ext:client layer)))
+      (setf (clim3-ext:layers window) (remove layer (clim3-ext:layers window)))
+      (when (typep port 'clim3:port)
+        (setf (clim3-ext:layers port) (remove layer (clim3-ext:layers port))))
+      (setf (clim3-ext:parent layer) nil))))
+
 (define-planted-defect pointer-documentation.zones-are-remembered-without-a-port
     (:suite :clim3.properties.pointer-documentation
      :method (clim3-ext:note-sensitive-zone :after (t t t)))
@@ -3785,3 +3794,30 @@
           (or (clim3-framebuffer::preview entry event)
               (clim3-framebuffer::offer-press entry path event)))
         (call-original entry event finder))))
+
+(define-planted-defect moves.rounds-say-nothing-about-unknown-zones
+    (:suite :clim3.properties.moves :function clim3-framebuffer::damage-of-round)
+  (lambda (old new)
+    (multiple-value-bind (region reports) (call-original old new)
+      (values region
+              (remove-if (lambda (report)
+                           (and (eq (car report) (cdr report))
+                                (eq (clim3-framebuffer::skeleton-kind (cdr report)) :unknown)))
+                         reports)))))
+
+(define-planted-defect moves.rounds-forget-a-report
+    (:suite :clim3.properties.moves :function clim3-framebuffer::damage-of-round)
+  (lambda (old new)
+    (multiple-value-bind (region reports) (call-original old new)
+      (values region (rest reports)))))
+
+(define-planted-defect moves.rounds-report-nothing
+    (:suite :clim3.properties.moves :function clim3-framebuffer::damage-of-round)
+  (lambda (old new)
+    (values (call-original old new))))
+
+(define-planted-defect moves.every-unit-is-looked-at-without-a-distance
+    (:suite :clim3.properties.moves :function clim3-framebuffer::find-move)
+  (lambda (reports skeleton size)
+    (clim3-framebuffer::damage-of-move '() '() (make-hash-table) skeleton '(0 0 400 400) 0 1)
+    (call-original reports skeleton size)))
