@@ -112,3 +112,18 @@
     (bt:join-thread producer)
     (holds (equal received (alexandria:iota count)))
     (holds (null (clim3-port:mailbox-pop mailbox)))))
+
+(defproperty mailbox.windows-can-be-numbers
+    ((window (integer)) (other (integer)) (large-p (gen-boolean)))
+    (:suite :clim3.properties.mailbox)
+  (let ((mailbox (clim3-port:make-mailbox)))
+    ;; Each of the large numbers is a new object.
+    (flet ((push-motion (number payload)
+             (clim3-port:mailbox-push
+              mailbox (list :motion (if large-p (+ number (expt 2 70)) number) payload))))
+      (push-motion window 0)
+      (push-motion window 1)
+      (push-motion other 2))
+    (holds (equal (loop for event = (clim3-port:mailbox-pop mailbox)
+                        while event collect (third event))
+                  (if (= window other) '(2) '(1 2))))))

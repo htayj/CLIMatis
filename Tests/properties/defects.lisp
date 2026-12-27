@@ -4910,3 +4910,62 @@
 (define-planted-defect command.any-name-is-taken
     (:suite :clim3.properties.command :function clim3-command::check-argument-names)
   (constantly nil))
+
+(define-planted-defect mailbox.windows-are-compared-as-objects
+    (:suite :clim3.properties.mailbox :function clim3-port::replaces-p)
+  (lambda (new old)
+    (and (eq (second new) (second old)) (call-original new old))))
+
+(define-planted-defect calls.a-dropped-event-ends-the-queue
+    (:suite :clim3.properties.calls :function clim3-ext:next-event)
+  (lambda (port &key timeout)
+    (declare (ignore timeout))
+    (let ((event (clim3-port:mailbox-pop (clim3-ext:event-queue port))))
+      (and event (clim3-framebuffer:decode-event port event)))))
+
+(define-planted-defect reader.closed-windows-stay-in-the-table
+    (:suite :clim3.properties.reader :function clim3-clx-framebuffer::remove-window)
+  (lambda (connection generation)
+    (declare (ignore connection generation))
+    nil))
+
+(define-planted-defect reader.windows-are-numbered-like-those-of-x
+    (:suite :clim3.properties.reader :function clim3-clx-framebuffer::add-window)
+  (lambda (connection id)
+    (call-original connection id)
+    (setf (cdr (first (clim3-clx-framebuffer::generations connection))) id)))
+
+(define-planted-defect reader.keymap-changes-when-queued
+    (:suite :clim3.properties.reader :function clim3-ext:post-event)
+  (lambda (port event)
+    (if (eq (first event) :mapping)
+        (apply #'clim3-clx-framebuffer::change-keymap port (rest (rest event)))
+        (call-original port event))))
+
+(define-planted-defect reader.ends-silently
+    (:suite :clim3.properties.reader :function clim3-clx-framebuffer::end-reader)
+  (lambda (connection)
+    (when (clim3-clx-framebuffer::reader-closes-p connection)
+      (call-original connection))))
+
+(define-planted-defect reader.close-forgets-that-the-reader-closes
+    (:suite :clim3.properties.reader :function clim3-clx-framebuffer::end-reader)
+  (lambda (connection)
+    (setf (clim3-clx-framebuffer::reader-closes-p connection) nil)
+    (call-original connection)))
+
+(define-planted-defect reader.half-a-request-is-no-loss
+    (:suite :clim3.properties.reader :function clim3-clx-framebuffer::mark-as-lost)
+  (lambda (connection)
+    (when (eq (bt:current-thread) (clim3-clx-framebuffer::reader connection))
+      (call-original connection))))
+
+(define-planted-defect reader.nobody-queues-for-the-lock
+    (:suite :clim3.properties.reader :function clim3-clx-framebuffer::take-lock)
+  (lambda (connection)
+    (sb-thread:grab-mutex (clim3-clx-framebuffer::connection-lock connection))))
+
+(define-planted-defect reader.icons-are-not-looked-at-in-time
+    (:suite :clim3.properties.reader :function clim3-clx-framebuffer::icon-cardinals)
+  (lambda (icon)
+    icon))
