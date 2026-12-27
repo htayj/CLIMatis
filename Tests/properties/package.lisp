@@ -85,6 +85,7 @@
     text-objects
     typed-input
     typein
+    keyboard
     transcript
     buffers
     paragraph

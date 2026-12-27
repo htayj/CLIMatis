@@ -3905,3 +3905,11 @@
 (define-regression children.threads-count-every-mark.a-thousand
   children.threads-count-every-mark
   1000)
+
+(define-regression keyboard.a-scroller-takes-the-focus-if-nothing-inside-does.alone
+  keyboard.a-scroller-takes-the-focus-if-nothing-inside-does nil nil
+  ((:contents 300) (:tab) (:tab) (:key :down) (:key :end)))
+
+(define-regression keyboard.a-scroller-takes-the-focus-if-nothing-inside-does.field-inside
+  keyboard.a-scroller-takes-the-focus-if-nothing-inside-does t nil
+  ((:contents 300) (:tab) (:tab) (:key :down) (:tab)))

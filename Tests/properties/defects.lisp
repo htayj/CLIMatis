@@ -3999,3 +3999,8 @@
   (lambda (reports skeleton size)
     (clim3-framebuffer::damage-of-move '() '() (make-hash-table) skeleton '(0 0 400 400) 0 1)
     (call-original reports skeleton size)))
+
+(define-planted-defect keyboard.a-scroller-around-a-field-is-a-stop
+    (:suite :clim3.properties.keyboard
+     :function clim3-gadgets::accepting-zone-inside-p)
+  (constantly nil))

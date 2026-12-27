@@ -76,6 +76,7 @@
    (:file "text-objects")
    (:file "typed-input")
    (:file "typein")
+   (:file "keyboard")
    (:file "transcript")
    (:file "buffers")
    (:file "paragraph")
