@@ -5202,3 +5202,36 @@
 
 (define-regression session.a-thread-ended-at-any-time-leaves-the-session-working.seed-7
   session.a-thread-ended-at-any-time-leaves-the-session-working 7)
+
+(define-regression session.taking-the-baton-back-can-not-be-left.killed
+  session.taking-the-baton-back-can-not-be-left t)
+
+(define-regression session.taking-the-baton-back-can-not-be-left.interrupted
+  session.taking-the-baton-back-can-not-be-left nil)
+
+(define-regression session.a-wrong-use-of-the-baton-is-an-error.loop-inside
+  session.a-wrong-use-of-the-baton-is-an-error :loop-inside)
+
+(define-regression session.a-wrong-use-of-the-baton-is-an-error.events-inside
+  session.a-wrong-use-of-the-baton-is-an-error :events-inside)
+
+(define-regression session.a-wrong-use-of-the-baton-is-an-error.released-outside
+  session.a-wrong-use-of-the-baton-is-an-error :released-outside)
+
+(define-regression session.a-wrong-use-of-the-baton-is-an-error.released-twice
+  session.a-wrong-use-of-the-baton-is-an-error :released-twice)
+
+(define-regression session.a-handler-can-run-the-loop.three
+  session.a-handler-can-run-the-loop 3)
+
+(define-regression session.the-debugger-gives-the-baton-without-a-loop.command
+  session.the-debugger-gives-the-baton-without-a-loop nil)
+
+(define-regression session.the-debugger-gives-the-baton-without-a-loop.critical
+  session.the-debugger-gives-the-baton-without-a-loop t)
+
+(define-regression session.the-first-event-of-a-window-is-not-lost.alone
+  session.the-first-event-of-a-window-is-not-lost nil)
+
+(define-regression session.the-first-event-of-a-window-is-not-lost.with-a-runner
+  session.the-first-event-of-a-window-is-not-lost t)

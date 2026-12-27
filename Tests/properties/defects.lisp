@@ -5227,7 +5227,7 @@
 
 (define-planted-defect session.a-thread-waits-for-an-event-without-its-turn
     (:suite :clim3.properties.session
-     :function clim3-framebuffer::check-baton-not-released)
+     :function clim3-framebuffer::check-may-wait)
   (constantly nil))
 (define-planted-defect keyboard.a-scroller-around-a-field-is-a-stop
     (:suite :clim3.properties.keyboard
@@ -5358,3 +5358,22 @@
          (not (clim3-zone::changed-p (clim3-framebuffer:zone entry)))
          (equal (clim3-framebuffer::environment entry)
                 (clim3-zone::display-environment)))))
+
+(define-planted-defect session.taking-the-baton-back-can-be-interrupted
+    (:suite :clim3.properties.session
+     :function clim3-framebuffer::retake-baton)
+  (lambda (baton)
+    (sb-sys:with-interrupts
+      (clim3-framebuffer::take-baton baton))))
+
+(define-planted-defect session.the-baton-is-released-by-a-thread-without-it
+    (:suite :clim3.properties.session
+     :function clim3-framebuffer::check-holds-baton)
+  (constantly nil))
+
+(define-planted-defect session.a-thread-without-a-loop-keeps-the-baton-in-the-debugger
+    (:suite :clim3.properties.session
+     :function clim3-framebuffer::call-with-debugger-hook)
+  (lambda (baton function)
+    (declare (ignore baton))
+    (funcall function)))

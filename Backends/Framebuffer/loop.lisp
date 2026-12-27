@@ -358,9 +358,17 @@
     count))
 
 (defmethod clim3-port:call-holding-baton ((port framebuffer-port) function)
-  (call-with-baton (baton port) function))
+  (let ((baton (baton port)))
+    (if (holds-baton-p baton)
+	(funcall function)
+	(call-with-baton baton
+			 (lambda ()
+			   (let ((*borrowed-batons*
+				   (cons baton *borrowed-batons*)))
+			     (funcall function)))))))
 
 (defmethod clim3-port:call-releasing-baton ((port framebuffer-port) function)
+  (check-holds-baton port (baton port))
   (call-without-baton (baton port)
 		      (lambda ()
 			(let ((*baton-released-p* t))
@@ -368,10 +376,13 @@
 
 (defmethod clim3:process-events ((port framebuffer-port) &key (timeout 0))
   (check-not-destroyed port)
-  (check-baton-not-released port)
+  (check-may-wait port (baton port))
   (call-with-baton (baton port)
 		   (lambda ()
-		     (process-events-with-baton port timeout))))
+		     (call-with-debugger-hook
+		      (baton port)
+		      (lambda ()
+			(process-events-with-baton port timeout))))))
 
 (defmethod clim3-port:event-loop-thread ((port framebuffer-port))
   (first (live-runners port)))
@@ -395,6 +406,7 @@
 ;;; A thread that starts to count takes the baton of PORT, and one that
 ;;; stops counting gives it back.
 (defun enter-event-loop (port &optional (loop-p t))
+  (check-may-wait port (baton port))
   (let ((new-p nil))
     (bt:with-lock-held ((loop-lock port))
       (setf (runners port)
@@ -405,8 +417,10 @@
 	(cond ((not (null runner))
 	       nil)
 	      ((or (null other) clim3-port:*several-runners-p*)
-	       (setf runner (list thread 0 0))
-	       (setf new-p t)
+	       ;; A thread that has the baton already, because it handles
+	       ;; an event without running the loop, keeps it as it is.
+	       (setf runner (list thread 0 0 (holds-baton-p (baton port))))
+	       (setf new-p (not (fourth runner)))
 	       (setf (runners port) (append (runners port) (list runner)))
 	       (adopt-entries port thread)
 	       ;; The threads that wait now have somebody to wait for.
@@ -437,7 +451,7 @@
 	      (decf (second runner))
 	      (decf (third runner)))
 	  (when (and (zerop (second runner)) (zerop (third runner)))
-	    (setf gone-p t)
+	    (setf gone-p (not (fourth runner)))
 	    (setf (runners port) (remove runner (runners port)))
 	    (when (null (live-runners port))
 	      (orphan-entries port))))))

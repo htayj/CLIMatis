@@ -645,3 +645,224 @@ handles its events and the window of VICTIM gets disconnected."
                       "An event of the other thread was lost."))
           (end-session-runner port quick)
           (clim3:destroy-port port))))))
+
+;;; A thread has waited without the baton and wants it back while another
+;;; thread has it.  It is ended or interrupted there.  Nothing of it runs
+;;; before it has the baton again.
+(defproperty session.taking-the-baton-back-can-not-be-left
+    ((kill-p (gen-boolean)))
+    (:suite :clim3.properties.session)
+  (let* ((baton (clim3-framebuffer::make-baton))
+         (released (bt:make-semaphore))
+         (gate (bt:make-semaphore))
+         (seen :not-run)
+         (other (bt:current-thread))
+         (thread
+           (bt:make-thread
+            (lambda ()
+              (catch 'session-out
+                (clim3-framebuffer::call-with-baton
+                 baton
+                 (lambda ()
+                   (unwind-protect
+                        (clim3-framebuffer::call-without-baton
+                         baton
+                         (lambda ()
+                           (bt:signal-semaphore released)
+                           (bt:wait-on-semaphore gate :timeout 20)))
+                     (setf seen
+                           (list (clim3-framebuffer::holds-baton-p baton)
+                                 (eq (clim3-framebuffer::baton-owner baton)
+                                     other))))))))
+            :name "baton")))
+    (unwind-protect
+         (progn
+           (holds (bt:wait-on-semaphore released :timeout 20))
+           (holds (clim3-framebuffer::take-baton baton :timeout 5))
+           (bt:signal-semaphore gate)
+           (sleep 1/10)
+           (if kill-p
+               (sb-thread:terminate-thread thread)
+               (sb-thread:interrupt-thread
+                thread (lambda () (throw 'session-out nil))))
+           (sleep 3/10)
+           (holds (eq seen :not-run)
+                  "A thread went on without the baton while another had it."))
+      (clim3-framebuffer::give-baton baton)
+      (sb-thread:join-thread thread :default nil :timeout 20))
+    (holds (equal seen '(t nil)))
+    (holds (session-baton-free-p baton))))
+
+(defun run-in-thread (function &key (seconds 5) (catch-errors-p t))
+  "Call FUNCTION in a new thread.  Return its value, or the error that it
+signals if CATCH-ERRORS-P is true, or :HANGS if it is not done after SECONDS;
+the thread is ended then."
+  (let* ((result :hangs)
+         (thread (bt:make-thread
+                  (lambda ()
+                    (setf result
+                          (if catch-errors-p
+                              (handler-case (funcall function)
+                                (error (condition) condition))
+                              (funcall function))))
+                  :name "session")))
+    (sb-thread:join-thread thread :default nil :timeout seconds)
+    (when (bt:thread-alive-p thread)
+      (sb-thread:terminate-thread thread)
+      (sb-thread:join-thread thread :default nil :timeout 20))
+    result))
+
+;;; A thread that has the baton because of WITH-BATON must not wait for
+;;; an event, and a thread that does not have it can not release it.  Both
+;;; are errors and not waits without end.
+(defproperty session.a-wrong-use-of-the-baton-is-an-error
+    ((use (gen-member :loop-inside :events-inside :released-outside
+                      :released-twice)))
+    (:suite :clim3.properties.session)
+  (let* ((port (clim3:make-port :test))
+         (result
+           (run-in-thread
+            (lambda ()
+              (ecase use
+                (:loop-inside
+                 (clim3:with-baton (port)
+                   (clim3:event-loop port)))
+                (:events-inside
+                 (clim3:with-baton (port)
+                   (clim3:process-events port :timeout 1/10)))
+                (:released-outside
+                 (clim3:with-baton-released (port)
+                   :done))
+                (:released-twice
+                 (clim3:with-baton (port)
+                   (clim3:with-baton-released (port)
+                     (clim3:with-baton-released (port)
+                       :done)))))))))
+    (unwind-protect
+         (progn
+           (holds (not (eq result :hangs)) "A thread waits for itself.")
+           (holds (typep result 'error))
+           (holds (session-baton-free-p (session-baton port))))
+      (clim3:destroy-port port))))
+
+;;; A thread handles an event without running the loop, and the handler runs
+;;; the loop for a while.  That works, and the baton is free afterwards.
+(defproperty session.a-handler-can-run-the-loop
+    ((events (gen-integer-in 1 3)))
+    (:suite :clim3.properties.session)
+  (let* ((port (clim3:make-port :test))
+         (inner 0)
+         (result
+           (run-in-thread
+            (lambda ()
+              (clim3:connect (clim3:wrap) port)
+              (clim3-ext:post-event
+               port
+               (list :call nil
+                     (lambda ()
+                       (dotimes (i events)
+                         (clim3-ext:post-event
+                          port (list :call nil (lambda () (incf inner)))))
+                       (clim3-ext:post-event
+                        port (list :call nil
+                                   (lambda () (throw 'session-end nil))))
+                       (catch 'session-end
+                         (clim3:event-loop port)))))
+              (clim3:process-events port :timeout 1)
+              :done))))
+    (unwind-protect
+         (progn
+           (holds (eq result :done))
+           (holds (= inner events))
+           (holds (null (clim3-framebuffer::runners port)))
+           (holds (session-baton-free-p (session-baton port))))
+      (clim3:destroy-port port))))
+
+;;; A thread that handles events without running the loop enters the
+;;; debugger.  It gives the baton as a thread that runs the loop does.
+(defproperty session.the-debugger-gives-the-baton-without-a-loop
+    ((critical-p (gen-boolean)))
+    (:suite :clim3.properties.session)
+  (let* ((port (clim3:make-port :test))
+         (baton (session-baton port))
+         (held :not-run)
+         (result
+           (run-in-thread
+            (lambda ()
+              (let ((sb-ext:*invoke-debugger-hook*
+                      (lambda (condition hook)
+                        (declare (ignore condition hook))
+                        (setf held (clim3-framebuffer::holds-baton-p baton))
+                        (invoke-restart 'abort)))
+                    (*error-output* (make-broadcast-stream)))
+                (clim3:connect (clim3:wrap) port)
+                (clim3-ext:post-event
+                 port
+                 (list :call nil
+                       (lambda ()
+                         (with-simple-restart (abort "Leave the debugger.")
+                           (if critical-p
+                               (clim3:with-critical-section
+                                 (error "An error."))
+                               (error "An error."))))))
+                (clim3:process-events port :timeout 1)
+                :done))
+            :catch-errors-p nil)))
+    (unwind-protect
+         (progn
+           (holds (eq result :done))
+           (holds (eq held critical-p)))
+      (clim3:destroy-port port))))
+
+;;; A port whose window system sends an event at the first possible moment:
+;;; while the window is being made.
+(defclass early-port (test-port)
+  ((at-realize :initarg :at-realize :reader early-port-at-realize)))
+
+(defmethod clim3-framebuffer:realize-zone-entry :after
+    ((port early-port) entry width height)
+  (declare (ignore width height))
+  (funcall (early-port-at-realize port) entry))
+
+;;; The entry of a window, with its owner, is known before the window can
+;;; send anything, so its first event is not lost and goes to its owner.
+(defproperty session.the-first-event-of-a-window-is-not-lost
+    ((runner-p (gen-boolean)))
+    (:suite :clim3.properties.session)
+  (let* ((handler nil)
+         (known-p :not-run)
+         (owner :not-run)
+         (port nil)
+         (runner nil))
+    (setf port
+          (make-instance
+           'early-port
+           :at-realize
+           (lambda (entry)
+             (let ((event (list :call entry
+                                (lambda ()
+                                  (setf handler (bt:current-thread))))))
+               (setf known-p
+                     (eq (clim3-framebuffer:event-entry port event) entry))
+               (setf owner (clim3-framebuffer::owner entry))
+               (clim3-ext:post-event port event)))))
+    (unwind-protect
+         (progn
+           (when runner-p
+             (setf runner (make-session-runner port)))
+           (setf known-p :not-run)
+           (clim3:connect (clim3:wrap) port)
+           (unless runner-p
+             (clim3:process-events port))
+           (holds (eq known-p t)
+                  "A window can send an event before its entry is known.")
+           (holds (session-wait-until (lambda () (not (null handler))) 5)
+                  "The first event of a window was lost.")
+           (if runner-p
+               (progn
+                 (holds (eq owner (session-runner-thread runner)))
+                 (holds (eq handler (session-runner-thread runner))))
+               (holds (eq handler (bt:current-thread)))))
+      (unless (null runner)
+        (end-session-runner port runner))
+      (clim3:destroy-port port))))
