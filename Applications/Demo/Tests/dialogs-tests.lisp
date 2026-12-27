@@ -66,3 +66,24 @@
      (:key #\Esc)
      ,(check-dialog nil)
      ,(check-note 1 "Water the plants" :small '(9 8 4) nil))))
+
+;;; The dialog does the same wherever it is.
+(test dialogs.places
+  (loop for (place) in clim3-demo-dialogs::*places*
+	do (let ((place place))
+	     (run-script
+	      'clim3-demo-dialogs:dialogs
+	      `(,(check (lambda (demo)
+			  (setf (clim3-demo-dialogs::place demo) place)))
+		,(click-event 'clim3-demo-dialogs::add-note)
+		,(check-dialog t)
+		,@(type-events "Milk")
+		(:key #\Return)
+		,(check-dialog nil)
+		,(check-note 2 "Milk" :small '(9 8 4) nil)
+		;; No key gets lost.
+		(:key #\n)
+		,(check-dialog t)
+		(:key #\Esc)
+		,(check-dialog nil)
+		,(check-note 2 "Milk" :small '(9 8 4) nil))))))

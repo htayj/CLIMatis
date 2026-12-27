@@ -800,6 +800,23 @@
     (let ((entry (last-entry dialog)))
       (focus-first-field dialog (if (null entry) nil (id entry))))))
 
+;;; A place can be much larger than the dialog, whose parts stay together.
+(defun zone-for-place (place title zone)
+  (let ((snug (clim3:hsnug
+	       (clim3:vsnug (if (or (null title) (eq place :window))
+				zone
+				(titled-zone title zone))))))
+    (case place
+      (:edge
+       (clim3:center snug))
+      (:window
+       (clim3-gadgets:framed
+	(clim3:center snug)
+	:thickness 0
+	:background (clim3-gadgets:foreground-color clim3-gadgets:*theme*)))
+      (t
+       (clim3:top (clim3:left snug))))))
+
 (defun show-dialog (dialog place window title zone initial-focus)
   (flet ((run ()
 	   (run-dialog dialog initial-focus)
@@ -812,9 +829,7 @@
 	(call-with-placed-dialog
 	 #'run place
 	 (make-instance 'dialog-frame
-	   :child (if (or (null title) (eq place :window))
-		      zone
-		      (titled-zone title zone))
+	   :child (zone-for-place place title zone)
 	   :dialog dialog)
 	 title
 	 (lambda () (focus-again dialog))
