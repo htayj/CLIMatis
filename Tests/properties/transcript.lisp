@@ -231,7 +231,7 @@
   (list (clim3-sprawl:size (clim3:hsprawl zone))
         (clim3-sprawl:size (clim3:vsprawl zone))))
 
-(defun row-cells (row)
+(defun cells-of-row (row)
   (append (let ((format (clim3-text::line-format row)))
             (margin-cells (clim3-text::left-margin format)
                           (clim3-text::right-margin format)))
@@ -248,8 +248,8 @@
                                                  (clim3:children zone))))))
           (clim3:wrap (list :inside (transcript-cells (clim3:child zone))))
           (clim3:transcript (list :inside (transcript-cells zone)))
-          (clim3-ext:presented-line (list :presented (clim3:gem zone) (row-cells zone)))
-          (clim3-text::row (list :row (row-cells zone)))
+          (clim3-ext:presented-line (list :presented (clim3:gem zone) (cells-of-row zone)))
+          (clim3-text::row (list :row (cells-of-row zone)))
           (clim3:brick (list* :zone (brick-size zone))))))
 
 (defun item-cells (row)
@@ -264,7 +264,7 @@
 
 (defun line-cells (line)
   (etypecase line
-    (clim3-text::row (row-cells line))
+    (clim3-text::row (cells-of-row line))
     (clim3-text::indented (append (margin-cells (clim3-text::left line)
                                                 (clim3-text::right line))
                                   (line-cells (clim3:child line))))
@@ -545,7 +545,7 @@
         (clim3-ext:map-over-children
          (lambda (child) (holds (eq line (clim3-ext:parent child))))
          line))
-      (let ((cells (if row (list (row-cells row)) (transcript-cells zone)))
+      (let ((cells (if row (list (cells-of-row row)) (transcript-cells zone)))
             (model-cells (or (output-cells model) (list '()))))
         (if wrap-p
             (holds (equal (without-fill-cells cells) (without-fill-cells model-cells)))

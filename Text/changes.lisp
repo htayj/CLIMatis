@@ -56,7 +56,7 @@
    clim3:htree clim3-layout::hleaf clim3-layout::h2-node clim3-layout::h3-node
    clim3:input clim3:motion
    clim3:image clim3:opaque clim3:translucent clim3:lighten
-   clim3:darken clim3:figure
+   clim3:darken clim3:figure clim3:graph
    text line clim3:paragraph indented clim3:transcript clim3:at)
  :variables '(clim3-rendering:*line-alignment* clim3:*default-text-style*)
  :any-function-p t)
@@ -86,6 +86,11 @@
 
 (defmethod clim3-ext:changes-noted-p ((zone clim3:figure))
   (and (call-next-method)
+       (clim3-ext:object-noted-p (clim3-graphics::line-style zone))))
+
+(defmethod clim3-ext:changes-noted-p ((zone clim3:graph))
+  (and (call-next-method)
+       (clim3-ext:object-noted-p (clim3:ink zone))
        (clim3-ext:object-noted-p (clim3-graphics::line-style zone))))
 
 (defmethod clim3-ext:changes-noted-p ((zone text))

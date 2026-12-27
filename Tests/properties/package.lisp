@@ -92,6 +92,7 @@
     update
     damage
     text-streams
+    graphs
     moves
     cover
     runs

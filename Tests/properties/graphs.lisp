@@ -1,0 +1,270 @@
+;;;; Graphs of the integers below *GRAPH-SIZE*. A descriptor of the children is a list of
+;;;; pairs (PARENT CHILD), so there can be cycles and objects with several parents.
+
+(cl:in-package #:clim3-properties)
+
+(defparameter *graph-size* 6)
+
+(defun gen-graph-pairs ()
+  (generator (list (tuple (gen-integer-in 0 (1- *graph-size*))
+                          (gen-integer-in 0 (1- *graph-size*)))
+                   :max-length 9)))
+
+(defun children-in-pairs (pairs)
+  (lambda (object)
+    (loop for (parent child) in pairs
+          when (= parent object)
+            collect child)))
+
+(defun gen-graph-sizes ()
+  "The size of the node of each object."
+  (flet ((size () (generator (tuple (gen-integer-in 0 30) (gen-integer-in 0 20)))))
+    (generator (tuple (size) (size) (size) (size) (size) (size)))))
+
+(defun graph-node-maker (sizes)
+  (lambda (object)
+    (destructuring-bind (width height) (elt sizes object)
+      (clim3:brick width height (clim3:opaque (aref *zone-colors* (mod object 6)))))))
+
+(defun call-with-graph-window (graph function)
+  (call-with-damage-window
+   (clim3:bboard* graph) 400 300 1
+   (lambda (entry)
+     (clim3-framebuffer:update-entry entry)
+     (funcall function entry))))
+
+(defun node-rectangle (zone)
+  (list (clim3:hpos zone) (clim3:vpos zone)
+        (+ (clim3:hpos zone) (clim3:width zone))
+        (+ (clim3:vpos zone) (clim3:height zone))))
+
+;;; Without merging, a graph is a tree: (OBJECT . TREES).
+
+(defun reference-tree (object children ancestors depth max-depth)
+  (cons object
+        (if (or (member object ancestors) (eql depth max-depth))
+            '()
+            (loop for child in (funcall children object)
+                  collect (reference-tree child children (cons object ancestors)
+                                          (1+ depth) max-depth)))))
+
+(defun reference-band (tree cross-size spacing)
+  (max (funcall cross-size (first tree))
+       (sum-with-spacing (loop for child in (rest tree)
+                               collect (reference-band child cross-size spacing))
+                         spacing)))
+
+(defun reference-places (trees depth start cross-size spacing)
+  "A list of (OBJECT DEPTH CROSS-POSITION) for the nodes, a node before its children."
+  (loop for tree in trees
+        for band = (reference-band tree cross-size spacing)
+        for inner = (sum-with-spacing (loop for child in (rest tree)
+                                            collect (reference-band child cross-size spacing))
+                                      spacing)
+        collect (list (first tree) depth
+                      (+ start (floor (- band (funcall cross-size (first tree))) 2)))
+        append (reference-places (rest tree) (1+ depth) (+ start (floor (- band inner) 2))
+                                 cross-size spacing)
+        do (incf start (+ band spacing))))
+
+(defproperty graphs.a-tree-is-where-a-reference-puts-it
+    ((pairs (gen-graph-pairs)) (sizes (gen-graph-sizes))
+     (roots (list (gen-integer-in 0 (1- *graph-size*)) :max-length 2))
+     (orientation (gen-member :horizontal :vertical))
+     (generation-spacing (gen-integer-in 0 30)) (sibling-spacing (gen-integer-in 0 9))
+     (max-depth (gen-member 0 1 2 3 4)))
+    (:suite :clim3.properties.graphs)
+  (let* ((children (children-in-pairs pairs))
+         (graph (clim3:graph roots :children children :node (graph-node-maker sizes)
+                                   :orientation orientation
+                                   :generation-spacing generation-spacing
+                                   :sibling-spacing sibling-spacing :max-depth max-depth))
+         (horizontal-p (eq orientation :horizontal))
+         (places (reference-places
+                  (loop for root in roots
+                        collect (reference-tree root children '() 0 max-depth))
+                  0 0
+                  (lambda (object)
+                    (funcall (if horizontal-p #'second #'first) (elt sizes object)))
+                  sibling-spacing))
+         (widest (loop for depth from 0 to max-depth
+                       for sizes-there = (loop for (object there) in places
+                                               when (= there depth)
+                                                 collect (funcall
+                                                          (if horizontal-p #'first #'second)
+                                                          (elt sizes object)))
+                       while sizes-there
+                       collect (reduce #'max sizes-there)))
+         (starts (running-positions widest generation-spacing)))
+    (classify (cond ((null places) :empty) ((rest widest) :several-generations) (t :one)))
+    (call-with-graph-window
+     graph
+     (lambda (entry)
+       (declare (ignore entry))
+       ;; A graph without an area is not laid out by the port.
+       (clim3-ext:impose-child-layouts graph)
+       (flet ((sorted (rectangles)
+                (sort rectangles #'string< :key #'princ-to-string)))
+         (holds (equal
+                 (sorted (mapcar #'node-rectangle (clim3:children graph)))
+                 (sorted (loop for (object depth cross) in places
+                               for main = (elt starts depth)
+                               for (width height) = (elt sizes object)
+                               for (hpos vpos) = (if horizontal-p
+                                                     (list main cross)
+                                                     (list cross main))
+                               collect (list hpos vpos (+ hpos width) (+ vpos height)))))))
+       (holds (= (if horizontal-p (clim3:width graph) (clim3:height graph))
+                 (if widest (sum-with-spacing widest generation-spacing) 0)))))))
+
+(defun reached-objects (roots children max-depth)
+  "The objects that are not more than MAX-DEPTH steps away from ROOTS, and those that are
+less than that many steps away. If it is NIL, any number of steps is allowed."
+  (loop with reached = (remove-duplicates roots)
+        with inside = '()
+        for depth from 0
+        until (or (eql depth max-depth)
+                  (and (null max-depth) (= (length inside) (length reached))))
+        do (setf inside reached
+                 reached (remove-duplicates
+                          (append reached (loop for object in reached
+                                                append (funcall children object)))))
+        finally (return (values reached inside))))
+
+(defun edge-key (edge)
+  (princ-to-string edge))
+
+(defproperty graphs.merged-objects-have-one-node-each
+    ((pairs (gen-graph-pairs)) (sizes (gen-graph-sizes))
+     (roots (list (gen-integer-in 0 (1- *graph-size*)) :max-length 3))
+     (orientation (gen-member :horizontal :vertical))
+     (max-depth (gen-member nil 0 1 2 3)))
+    (:suite :clim3.properties.graphs)
+  "Nodes do not overlap, edges end at the sides of their nodes, and unless there is a
+cycle, they lead forward."
+  (let* ((children (children-in-pairs pairs))
+         (asked '())
+         (horizontal-p (eq orientation :horizontal))
+         (sizes (loop for (width height) in sizes collect (list (1+ width) (1+ height))))
+         (graph (clim3:graph roots
+                             :children (lambda (object)
+                                         (push object asked)
+                                         (funcall children object))
+                             :node (graph-node-maker sizes)
+                             :orientation orientation :merge-duplicates t
+                             :generation-spacing 10 :max-depth max-depth)))
+    (holds (= (length asked) (length (remove-duplicates asked))))
+    (multiple-value-bind (reached inside) (reached-objects roots children max-depth)
+      (holds (null (set-exclusive-or reached (clim3-graphics::objects graph))))
+      (holds (null (set-exclusive-or asked inside)))
+      (dotimes (object *graph-size*)
+        (holds (eq (not (null (member object reached)))
+                   (not (null (clim3-ext:graph-node graph object))))))
+      (call-with-graph-window
+       graph
+       (lambda (entry)
+         (declare (ignore entry))
+         (loop for (zone . rest) on (clim3:children graph)
+               for (left top right bottom) = (node-rectangle zone)
+               do (holds (<= 0 left right (clim3:width graph)))
+                  (holds (<= 0 top bottom (clim3:height graph)))
+                  (dolist (other rest)
+                    (destructuring-bind (other-left other-top other-right other-bottom)
+                        (node-rectangle other)
+                      (holds (or (<= right other-left) (<= other-right left)
+                                 (<= bottom other-top) (<= other-bottom top))))))
+         (let ((expected
+                 (loop for (parent child) in (remove-duplicates pairs :test #'equal)
+                       when (member parent inside)
+                         collect (destructuring-bind
+                                     ((left top right bottom)
+                                      (child-left child-top child-right child-bottom))
+                                     (list (node-rectangle (clim3-ext:graph-node graph parent))
+                                           (node-rectangle (clim3-ext:graph-node graph child)))
+                                   (when (acyclic-p reached children)
+                                     (holds (if horizontal-p
+                                                (<= (+ right 10) child-left)
+                                                (<= (+ bottom 10) child-top))))
+                                   (if horizontal-p
+                                       (list right (/ (+ top bottom) 2)
+                                             child-left (/ (+ child-top child-bottom) 2))
+                                       (list (/ (+ left right) 2) bottom
+                                             (/ (+ child-left child-right) 2) child-top))))))
+           (holds (equal (sort (copy-list expected) #'string< :key #'edge-key)
+                         (sort (coerce (copy-seq (clim3-graphics::edges graph)) 'list)
+                               #'string< :key #'edge-key))))
+         (let ((edges (clim3-graphics::edges graph)))
+           (clim3-ext:impose-child-layouts graph)
+           (holds (eq edges (clim3-graphics::edges graph)))))))))
+
+(defun acyclic-p (objects children)
+  (loop for object in objects
+        never (member object (reached-objects (funcall children object) children nil))))
+
+(defproperty graphs.pixels-are-lines-and-nodes
+    ((pairs (gen-graph-pairs)) (sizes (gen-graph-sizes))
+     (orientation (gen-member :horizontal :vertical))
+     (thickness (gen-integer-in 1 4)) (scale (gen-member 1 2 3/2))
+     (scrolled (list (gen-integer-in 0 60) :max-length 3)))
+    (:suite :clim3.properties.graphs :cost :heavy)
+  "Also when only the rows that are scrolled into view are painted. Lines are clipped at
+the edges of the graph, and so is the reference."
+  (let* ((style (clim3:line-style :thickness thickness))
+         (graph (clim3:graph '(0 1) :children (children-in-pairs pairs)
+                                    :node (graph-node-maker sizes)
+                                    :orientation orientation :merge-duplicates t
+                                    :ink (aref *zone-colors* 3) :line-style style))
+         (scroll (clim3:scroll graph))
+         (size (list (* scale 120) (* scale 60))))
+    (call-with-damage-window
+     scroll (first size) (second size) scale
+     (lambda (entry)
+       (clim3-framebuffer:update-entry entry)
+       (dolist (position (cons 0 scrolled))
+         (clim3:scroll-to scroll 0 position)
+         (clim3-framebuffer:update-entry entry)
+         (let* ((vpos (clim3:vpos graph))
+                (path (clim3:make-path
+                       (loop for (x1 y1 x2 y2) across (clim3-graphics::edges graph)
+                             collect (list :move x1 y1)
+                             collect (list :line x2 y2))))
+                (bricks (loop for zone in (clim3:children graph)
+                              for object in (clim3-graphics::objects graph)
+                              for brick = (funcall (graph-node-maker sizes) object)
+                              do (setf (clim3:hpos brick) (clim3:hpos zone)
+                                       (clim3:vpos brick) (clim3:vpos zone)
+                                       (clim3:depth brick) 0)
+                              collect brick))
+                ;; A figure of its own size would clip lines that are aligned at
+                ;; another scale than 1.
+                (figure (make-instance 'clim3:figure
+                          :path path :filled nil :ink (aref *zone-colors* 3)
+                          :line-style style
+                          :bounds (list 0 0 (clim3:width graph) (clim3:height graph))))
+                (area (clim3:brick (clim3:width graph) (clim3:height graph)
+                                   (clim3:bboard
+                                    (if (plusp (length (clim3-graphics::edges graph)))
+                                        (cons figure bricks)
+                                        bricks)))))
+           (setf (clim3:depth figure) 1
+                 (clim3:vpos area) vpos)
+           (call-with-damage-window
+            (clim3:bboard* area)
+            (first size) (second size) scale
+            (lambda (reference)
+              (clim3-framebuffer:update-entry reference)
+              (holds (null (first-difference (copy-pixels entry)
+                                             (copy-pixels reference))))))))))))
+
+(defproperty graphs.wrong-arguments-are-refused
+    ((arguments (gen-member '(:orientation :up) '(:generation-spacing -1)
+                            '(:sibling-spacing 1/2) '(:max-depth -1) '(:line-style 3))))
+    (:suite :clim3.properties.graphs)
+  (holds (handler-case (apply #'clim3:graph '(0) :node (constantly (clim3:brick 5 5))
+                              arguments)
+           (type-error () t)))
+  (dolist (node (list (constantly 5) (let ((zone (clim3:brick 5 5)))
+                                       (clim3:wrap zone)
+                                       (constantly zone))))
+    (holds (handler-case (progn (clim3:graph '(0) :node node) nil)
+             (error () t)))))

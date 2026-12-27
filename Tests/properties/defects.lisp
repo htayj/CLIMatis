@@ -819,6 +819,46 @@
     (declare (ignore type))
     (call-original stream (list object) nil thunk)))
 
+(define-planted-defect graphs.each-layout-has-new-edges
+    (:suite :clim3.properties.graphs
+     :method (clim3-ext:impose-child-layouts (clim3:graph)))
+  (lambda (graph)
+    (call-original graph)
+    (setf (clim3-graphics::edges graph) (copy-seq (clim3-graphics::edges graph)))))
+
+(define-planted-defect graphs.a-generation-is-a-level
+    (:suite :clim3.properties.graphs :function clim3-graphics::arrange-nodes)
+  (lambda (nodes)
+    (loop for node across nodes
+          do (setf (clim3-graphics::node-generation node) (clim3-graphics::node-level node)))
+    (loop for node across nodes
+          do (dolist (target (clim3-graphics::node-targets node))
+               (let ((target-node (aref nodes target)))
+                 (when (and (not (clim3-graphics::node-owned-p target-node))
+                            (= (clim3-graphics::node-level target-node)
+                               (1+ (clim3-graphics::node-level node))))
+                   (setf (clim3-graphics::node-owned-p target-node) t)
+                   (setf (clim3-graphics::node-dependents node)
+                         (append (clim3-graphics::node-dependents node) (list target)))))))
+    nodes))
+
+(define-planted-defect graphs.a-large-node-has-no-space-of-its-own
+    (:suite :clim3.properties.graphs :function clim3-graphics::cross-positions)
+  (lambda (structure sizes spacing)
+    (call-original structure
+                   (loop for (nil dependents) in structure
+                         for size in sizes
+                         collect (if dependents (min size 1) size))
+                   spacing)))
+
+(define-planted-defect graphs.edges-that-end-below-are-not-painted
+    (:suite :clim3.properties.graphs :function clim3-graphics::edges-to-paint)
+  (lambda (edges thickness)
+    (let ((painted (call-original edges thickness)))
+      (if (= (length painted) (length edges))
+          painted
+          (rest painted)))))
+
 (define-planted-defect scrolling.position-is-not-limited
     (:suite :clim3.properties.scrolling :function clim3-layout::limit-position)
   (lambda (position size available-size)

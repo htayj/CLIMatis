@@ -1023,6 +1023,47 @@
 (define-regression paragraph.characters-are-found.second-line
   paragraph.characters-are-found ((:text "aaaa bbbb" 0 0)) 40 :center 6)
 
+(define-regression graphs.merged-objects-have-one-node-each.diamond
+  graphs.merged-objects-have-one-node-each
+  ((0 1) (1 2) (0 2)) ((5 5) (6 6) (7 7) (5 5) (5 5) (5 5)) (0) :horizontal nil)
+
+(define-regression graphs.merged-objects-have-one-node-each.cycle
+  graphs.merged-objects-have-one-node-each
+  ((0 1) (1 2) (2 0) (2 2)) ((5 5) (6 6) (7 7) (5 5) (5 5) (5 5)) (0 1) :vertical 2)
+
+(define-regression graphs.a-tree-is-where-a-reference-puts-it.large-parent
+  graphs.a-tree-is-where-a-reference-puts-it
+  ((0 1) (0 2) (1 0)) ((9 20) (6 3) (7 4) (5 5) (5 5) (5 5)) (0 3) :horizontal 10 2 3)
+
+(define-regression graphs.a-tree-is-where-a-reference-puts-it.no-roots
+  graphs.a-tree-is-where-a-reference-puts-it
+  () ((0 0) (0 0) (0 0) (0 0) (0 0) (0 0)) () :horizontal 1 0 0)
+
+(define-regression graphs.a-tree-is-where-a-reference-puts-it.no-width
+  graphs.a-tree-is-where-a-reference-puts-it
+  () ((0 0) (0 0) (0 0) (0 0) (0 0) (0 0)) (0 0) :horizontal 0 1 0)
+
+(define-regression graphs.a-tree-is-where-a-reference-puts-it.child-twice
+  graphs.a-tree-is-where-a-reference-puts-it
+  ((2 5) (5 0) (5 0)) ((3 4) (0 0) (5 5) (0 0) (0 0) (6 7)) (2) :horizontal 10 2 2)
+
+(define-regression graphs.merged-objects-have-one-node-each.found-twice-in-a-cycle
+  graphs.merged-objects-have-one-node-each
+  ((5 3) (2 5) (3 3) (4 5)) ((2 12) (10 6) (14 4) (6 5) (29 5) (6 4)) (4 0 0) :vertical nil)
+
+(define-regression graphs.pixels-are-lines-and-nodes.thick-line
+  graphs.pixels-are-lines-and-nodes
+  ((0 2)) ((0 0) (0 0) (10 0) (0 0) (0 0) (0 0)) :vertical 3 3/2 ())
+
+(define-regression graphs.pixels-are-lines-and-nodes.line-at-the-edge
+  graphs.pixels-are-lines-and-nodes
+  ((1 2)) ((0 0) (0 0) (0 0) (0 0) (0 0) (0 0)) :horizontal 1 1 ())
+
+(define-regression graphs.pixels-are-lines-and-nodes.scrolled
+  graphs.pixels-are-lines-and-nodes
+  ((0 2) (0 3) (0 4) (0 5) (1 5)) ((9 20) (6 20) (7 20) (5 20) (5 20) (5 20))
+  :horizontal 1 1 (20 60))
+
 (define-regression wrapping.a-uniform-flow-has-columns.two-rows
   wrapping.a-uniform-flow-has-columns ((20 10) (5 5) (10 10)) 45 5 3 :top)
 

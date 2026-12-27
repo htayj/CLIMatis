@@ -46,6 +46,7 @@
    #:read-image #:write-image #:image-file-error
    #:zone-pixels
    #:figure #:figure-contains-p
+   #:graph
    #:line #:polyline #:polygon #:rectangle #:ellipse #:circle #:arrow
    #:connect #:disconnect
    #:event-loop
@@ -383,6 +384,7 @@
    #:call-with-output-as-zone
    #:call-with-output-to-zone
    #:call-with-output-as-presentation #:presented-line
+   #:graph-node
    #:call-with-margins
    #:call-with-filled-output
    #:sink-line-format

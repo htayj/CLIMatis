@@ -83,6 +83,7 @@
    (:file "update")
    (:file "damage")
    (:file "text-streams")
+   (:file "graphs")
    (:file "moves")
    (:file "covers")
    (:file "runs")
