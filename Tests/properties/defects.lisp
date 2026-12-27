@@ -3833,6 +3833,12 @@
     (:suite :clim3.properties.typein :function clim3-application::hide-typeout-later)
   #'clim3-application::hide-typeout)
 
+(define-planted-defect application.a-modal-dialog-forgets-the-question
+    (:suite :clim3.properties.application :function clim3-application::run-dialog)
+  (lambda (dialog initial-focus pending-requests)
+    (declare (ignore pending-requests))
+    (call-original dialog initial-focus clim3-ext:*input-context*)))
+
 (define-planted-defect application.output-stays-after-a-dialog
     (:suite :clim3.properties.application :function clim3-application::note-request-over)
   (lambda (window &optional (outer (rest clim3-ext:*input-context*)))
