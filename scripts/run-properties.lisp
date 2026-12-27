@@ -47,8 +47,13 @@
   (disbelieve-marks-if-wanted)
   (uiop:symbol-call "CLIM3-PROPERTIES" "MAIN"))
 
-(let ((passed (if (equal (uiop:getenv "CLIM3_PROPERTY_STAGE") "build")
-                  (build)
-                  (run))))
-  (finish-output)
-  (uiop:quit (if passed 0 1)))
+;;; The line RUN-ENDED says that this has come to its end, because a test can end the process.
+(let ((passed nil))
+  (unwind-protect
+       (progn
+         (setf passed (if (equal (uiop:getenv "CLIM3_PROPERTY_STAGE") "build")
+                          (build)
+                          (run)))
+         (format t "~&RUN-ENDED~%"))
+    (finish-output)
+    (uiop:quit (if passed 0 1))))
