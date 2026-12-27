@@ -59,6 +59,48 @@ the new function and may call the original with CALL-ORIGINAL."
                                                  (funcall original arguments next-methods)))
                                       arguments)))))
 
+(defun accepted-arguments (lambda-list)
+  "The least and the largest number of arguments, and the keywords. The largest number and
+the keywords are NIL if any are accepted."
+  (let ((keywords '()) (counts (list 0 0 0)) (section 0))
+    (dolist (parameter lambda-list)
+      (case parameter
+        (&optional (setf section 1))
+        ((&key &aux) (setf section 2))
+        ((&rest &allow-other-keys sb-int:&more)
+         (return-from accepted-arguments (values (first counts) nil nil)))
+        (t
+         (incf (nth section counts))
+         (when (= section 2)
+           (let ((name (if (consp parameter) (first parameter) parameter)))
+             (push (if (consp name) (first name) (alexandria:make-keyword name)) keywords))))))
+    (values (first counts)
+            (if (member '&key lambda-list) nil (+ (first counts) (second counts)))
+            keywords)))
+
+(defun accepts-the-same-p (lambda-list other)
+  "Return true if a function with LAMBDA-LIST can be called like one with OTHER."
+  (multiple-value-bind (least largest keywords) (accepted-arguments lambda-list)
+    (multiple-value-bind (other-least other-largest other-keywords) (accepted-arguments other)
+      (and (<= least other-least)
+           (or (null largest) (and other-largest (<= other-largest largest)))
+           (or (null keywords) (null other-keywords) (subsetp other-keywords keywords))))))
+
+(defun stale-reason (defect)
+  "What is wrong if the replacement of DEFECT cannot be called like the function or method that
+it replaces, or NIL. A test would then only notice the wrong call."
+  (let* ((name (planted-defect-function defect))
+         (method (unless name (find-designated-method (planted-defect-method defect))))
+         (original (if name
+                       (sb-introspect:function-lambda-list (fdefinition name))
+                       (sb-mop:method-lambda-list method)))
+         (replacement (sb-introspect:function-lambda-list
+                       (funcall (planted-defect-make-replacement defect)
+                                (if name (fdefinition name) (constantly nil))))))
+    (unless (accepts-the-same-p replacement original)
+      (format nil "it takes ~:A, but ~S takes ~:A"
+              replacement (or name (planted-defect-method defect)) original))))
+
 (defun install-planted-defect (defect)
   "Install the mutant and return a function that restores the original."
   (let ((make-replacement (planted-defect-make-replacement defect))
@@ -171,7 +213,12 @@ are similar and so is the time that they take."
 
 (defun check-planted-defect (defect pins properties seed)
   "Return true if a pinned case catches DEFECT. The random trials of SEED run as
-well and are reported, but whether they catch it depends on the seed."
+well and are reported, but whether they catch it depends on the seed. A stale defect is not
+tried."
+  (alexandria:when-let ((reason (stale-reason defect)))
+    (format t "~&PLANTED-STALE ~(~A~): ~(~A~)~%" (planted-defect-name defect) reason)
+    (finish-output)
+    (return-from check-planted-defect (values nil nil)))
   (let ((name (planted-defect-name defect)) (start (get-internal-real-time)) (pin-seconds 0))
     (multiple-value-bind (pin condition failure)
         (call-with-planted-defect
