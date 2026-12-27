@@ -3425,3 +3425,15 @@
 (define-regression damage.equals-a-complete-repaint.space-for-an-option-pane
   damage.equals-a-complete-repaint
   (:option-pane 2 nil) ((:focus) (:insert "a b")) 60 40 1)
+
+(define-regression pointer.a-path-that-is-kept-is-the-right-one.moved-while-asked
+  pointer.a-path-that-is-kept-is-the-right-one ((:cursor 0 (:shift 0 1))) ((0 0)))
+
+(define-regression pointer.a-path-that-is-kept-is-the-right-one.not-inside-after-entering
+  pointer.a-path-that-is-kept-is-the-right-one ((:enter 0 (:open 0))) ((0 0)))
+
+(define-regression pointer.a-path-that-is-kept-is-the-right-one.pointer-moves-while-entering
+  pointer.a-path-that-is-kept-is-the-right-one ((:enter 0 (:point 70 5))) ((0 0)))
+
+(define-regression limits.a-motion-searches-once-before-the-update-and-once-in-it.one-zone
+  limits.a-motion-searches-once-before-the-update-and-once-in-it 1 0 nil 1)

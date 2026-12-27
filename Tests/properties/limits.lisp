@@ -257,3 +257,32 @@ top of the view."
              ;; The case is about something that can be seen.
              (holds (or (< count 20) different-p)))
            (holds (zerop (areas-painted-again entry)))))))))
+
+;;; Each search for the zones below the pointer looks at every child of a zone that it goes
+;;; through. The update has to search again, because its layout can have moved the zones.
+
+(defproperty limits.a-motion-searches-once-before-the-update-and-once-in-it
+    ((count (gen-integer-in 1 60)) (index (gen-natural)) (visits-p (gen-boolean))
+     (steps (gen-integer-in 1 4)))
+    (:suite :clim3.properties.limits)
+  (let* ((tiles (loop for i below count
+                      collect (if visits-p
+                                  (make-instance 'stacked-zone
+                                                 :color (aref *zone-colors* (mod i 6)))
+                                  (clim3:opaque (aref *zone-colors* (mod i 6))))))
+         (top (* 6 (mod index count))))
+    (call-with-marks-window
+     (clim3:wrap (clim3:vbox (loop for tile in tiles collect (clim3:brick 40 6 tile))))
+     (lambda (entry)
+       (flet ((searches (function)
+                (call-counting-calls 'clim3-ext:map-over-zones-at-position function)))
+         (clim3-framebuffer:handle-pointer-position entry 3 (+ top 2))
+         (clim3-framebuffer:update-entry entry)
+         (loop for i from 1 to steps
+               do (holds (= 1 (searches
+                               (lambda ()
+                                 (clim3-framebuffer:handle-pointer-position
+                                  entry (+ 3 i) (+ top 2))))))
+                  (holds (= 1 (searches
+                               (lambda () (clim3-framebuffer:update-entry entry))))))))
+     :width 50 :height (* 6 count))))
