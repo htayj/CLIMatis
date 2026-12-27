@@ -15,7 +15,7 @@
 ;;; For each request there is a session with a field of its own, so an
 ;;; inner request does not disturb what has been typed for an outer one.
 
-(defclass clim3:interactor-pane (clim3:wrap)
+(defclass clim3:interactor-pane (listed-pane clim3:wrap)
   (;; What to show in the place of the prompt when an action is asked for.
    (%command-prompt :initarg :command-prompt :reader command-prompt)
    ;; The natural width of the field, in characters.
@@ -28,11 +28,17 @@
    (%field-wrap :initform (clim3:wrap) :reader field-wrap)
    (%status-wrap :initform (clim3:wrap) :reader status-wrap)
    ;; What the last line shows.  See SHOW-STATUS.
-   (%status :initform nil :accessor status)))
+   (%status :initform nil :accessor status)
+   ;; The zone that contains the candidates while they are what the last line
+   ;; shows, and an element (CANDIDATE . ZONE) for each of those.
+   (%candidate-box :initform nil :accessor candidate-box)
+   (%candidate-zones :initform '() :accessor candidate-zones))
+  (:default-initargs :command-prompt "Command" :columns 40 :focused-p nil))
 
 (defmethod clim3-ext:slot-roles append ((zone clim3:interactor-pane))
   '((%session :derived) (%keeps-focus-p :derived) (%prompt-wrap :derived)
-    (%field-wrap :derived) (%status-wrap :derived) (%status :derived)))
+    (%field-wrap :derived) (%status-wrap :derived) (%status :derived)
+    (%candidate-box :derived) (%candidate-zones :derived)))
 
 ;;; An update does not disturb the user, whose text stays in the field.
 (defmethod clim3-ext:own-children-p ((zone clim3:interactor-pane))
@@ -46,11 +52,6 @@
 		(= (columns old) (clim3-gadgets::columns field)))
       (setf (slot-value field 'clim3-gadgets::%columns) (columns old))
       (setf (clim3:hsprawl (clim3-gadgets::field-line field)) nil))))
-
-;;; All panes that there are.
-(defvar *interactors*
-  (make-hash-table :test #'eq #+sbcl :weakness #+sbcl :key
-			      #+sbcl :synchronized #+sbcl t))
 
 (defclass session ()
   ((%pane :initarg :pane :reader pane)
@@ -128,30 +129,59 @@
 
 ;;; The name of a candidate is a presentation of it, so a click on it
 ;;; answers the same request as a click on any other one.
-(defun candidate-zone (candidate)
+(defun shown-type (candidate)
   (let ((type (clim3-presentation::candidate-type candidate)))
     (loop while (typep type '(or clim3:and-type clim3:satisfying-type))
 	  do (setf type (clim3-presentation::leading-type type)))
-    (make-instance 'clim3:standard-presentation
-      :gem (clim3-presentation::candidate-object candidate)
-      :type type
-      :content (clim3:border 3 (clim3-gadgets:text
-				(clim3-presentation::candidate-name
-				 candidate))))))
+    type))
 
-(defun candidates-zone (candidates)
-  (let ((rest (nthcdr *shown-candidate-count* candidates)))
-    (clim3:hscroll
-     (clim3:left
-      (clim3:hbox
-       (append (loop for candidate in (ldiff candidates rest)
-		     collect (candidate-zone candidate)
-		     collect (clim3:hbrick 6))
-	       (if (null rest)
-		   '()
-		   (list (clim3:border
-			  3 (clim3-gadgets:text
-			     (format nil "and ~d more" (length rest))))))))))))
+(defun candidate-zone (candidate)
+  (make-instance 'clim3:standard-presentation
+    :gem (clim3-presentation::candidate-object candidate)
+    :type (shown-type candidate)
+    :content (clim3:border 3 (clim3-gadgets:text
+			      (clim3-presentation::candidate-name
+			       candidate)))))
+
+;;; Return true if a zone for either one of two candidates looks and does the
+;;; same.
+(defun same-candidate-p (candidate1 candidate2)
+  (flet ((same-p (test reader)
+	   (funcall test
+		    (funcall reader candidate1) (funcall reader candidate2))))
+    (and (same-p #'string= #'clim3-presentation::candidate-name)
+	 (same-p #'eql #'clim3-presentation::candidate-object)
+	 (same-p #'eq (lambda (candidate) (class-of (shown-type candidate))))
+	 (same-p #'string= (lambda (candidate)
+			     (clim3-presentation:type-description
+			      (shown-type candidate)))))))
+
+;;; A candidate that was there before keeps its zone, which the pointer can be
+;;; on while the user types.
+(defun show-candidates (pane candidates)
+  (let* ((rest (nthcdr *shown-candidate-count* candidates))
+	 (before (candidate-zones pane))
+	 (box (or (candidate-box pane) (clim3:hbox '())))
+	 (now (loop for candidate in (ldiff candidates rest)
+		    for known = (find candidate before
+				      :key #'car :test #'same-candidate-p)
+		    collect (or known
+				(cons candidate (candidate-zone candidate))))))
+    (setf (clim3:children box)
+	  (append (loop for (nil . zone) in now
+			collect zone
+			collect (clim3:hbrick 6))
+		  (if (null rest)
+		      '()
+		      (list (clim3:border
+			     3 (clim3-gadgets:text
+				(format nil "and ~d more" (length rest))))))))
+    (setf (candidate-zones pane) now)
+    (if (null (candidate-box pane))
+	(setf (candidate-box pane) box
+	      (clim3:child (status-wrap pane))
+	      (clim3:hscroll (clim3:left box)))
+	(clim3:scroll-to (clim3:child (status-wrap pane)) 0 nil))))
 
 (defun error-zone (message)
   (status-line
@@ -163,13 +193,25 @@
 ;;; :ERROR and a message, :CANDIDATES and a list of candidates, or :HINT and
 ;;; a string.
 (defun show-status (pane status)
-  (setf (status pane) status)
-  (destructuring-bind (kind argument) status
-    (setf (clim3:child (status-wrap pane))
-	  (ecase kind
-	    (:error (error-zone argument))
-	    (:candidates (candidates-zone argument))
-	    (:hint (status-line (clim3-gadgets:text argument)))))))
+  (unless (same-status-p (shiftf (status pane) status) status)
+    (destructuring-bind (kind argument) status
+      (cond ((eq kind :candidates)
+	     (show-candidates pane argument))
+	    (t
+	     (setf (candidate-box pane) nil
+		   (candidate-zones pane) '())
+	     (setf (clim3:child (status-wrap pane))
+		   (ecase kind
+		     (:error (error-zone argument))
+		     (:hint (status-line (clim3-gadgets:text argument))))))))))
+
+;;; What the user types often does not change what there is to say.
+(defun same-status-p (status1 status2)
+  (and (eq (first status1) (first status2))
+       (if (eq (first status1) :candidates)
+	   (and (= (length (second status1)) (length (second status2)))
+		(every #'same-candidate-p (second status1) (second status2)))
+	   (equal (second status1) (second status2)))))
 
 (defun show-session (pane session &optional (status '(:hint "")))
   (setf (session pane) session)
@@ -199,17 +241,8 @@
     (&key (command-prompt "Command") (columns 40) focused-p)
   (check-type command-prompt string)
   (check-type columns (integer 1))
-  (make-interactor 'clim3:interactor-pane
-		   :command-prompt command-prompt :columns columns
-		   :focused-p focused-p))
-
-(defun make-interactor (class &key (command-prompt "Command") (columns 40)
-				focused-p)
-  (let ((pane (make-instance class
-		:command-prompt command-prompt :columns columns
-		:focused-p focused-p)))
-    (setf (gethash pane *interactors*) t)
-    pane))
+  (make-instance 'clim3:interactor-pane
+    :command-prompt command-prompt :columns columns :focused-p focused-p))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -526,8 +559,9 @@
 ;;; in is preferred.  Unless TYPEIN-P is true, one that is only there for an
 ;;; outer request does not count.
 (defun find-interactor (typein-p)
-  (let ((panes (loop for pane being the hash-keys of *interactors*
-		     when (and (usable-pane-p pane)
+  (let ((panes (loop for pane in (reverse (listed-panes clim3:*port*))
+		     when (and (typep pane 'clim3:interactor-pane)
+			       (usable-pane-p pane)
 			       (or typein-p
 				   (not (typep pane 'typein-pane))))
 		       collect pane)))

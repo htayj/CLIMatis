@@ -60,7 +60,7 @@
 ;;; Return true if the user sees the prompt anyway.
 (defun prompt-shown-p (application)
   (let ((window (current-window application)))
-    (loop for pane in (listed-panes clim3:*port*)
+    (loop for pane in (documentation-panes clim3:*port*)
 	    thereis (eq (clim3-ext:root-zone pane) window))))
 
 ;;; For something that can only be pointed at, there is no field.
@@ -70,7 +70,7 @@
 
 (defun call-with-typein-for (application context field-thunk plain-thunk)
   (cond ((typable-p (clim3:input-context-type context))
-	 (let ((pane (make-interactor 'typein-pane)))
+	 (let ((pane (make-instance 'typein-pane)))
 	   (call-with-typein application pane
 			     (lambda () (funcall field-thunk pane))
 			     (lambda ()

@@ -14,4 +14,5 @@
    (:file "panes")
    (:file "typeout")
    (:file "interactor")
-   (:file "typein")))
+   (:file "typein")
+   (:file "changes")))

@@ -52,18 +52,12 @@
 ;;; answer, so it stays until that is over, unless the user presses a button
 ;;; where there is nothing in it.
 
-(defclass typeout (clim3-gadgets:transient-zone)
+(defclass typeout (listed-pane clim3-gadgets:transient-zone)
   ((%transcript :accessor transcript)
    ;; True if it goes away as soon as the user has let go of what is in it.
    (%spent-p :initform nil :accessor spent-p)))
 
-;;; All typeouts that are in some window.
-(defvar *typeouts*
-  (make-hash-table :test #'eq #+sbcl :weakness #+sbcl :key
-			      #+sbcl :synchronized #+sbcl t))
-
 (defun hide-typeout (typeout)
-  (remhash typeout *typeouts*)
   (clim3-gadgets:hide-edge-zone typeout))
 
 (defmethod clim3-gadgets:note-window-closed ((typeout typeout) port)
@@ -74,9 +68,7 @@
   (not (null (clim3-ext:parent typeout))))
 
 (defun shown-typeouts (port)
-  (loop for typeout being the hash-keys of *typeouts*
-	when (and (shown-p typeout) (eq (clim3-ext:client typeout) port))
-	  collect typeout))
+  (remove-if-not (lambda (pane) (typep pane 'typeout)) (listed-panes port)))
 
 (defparameter *typeout-margin* 8)
 
@@ -91,7 +83,6 @@
 		   window (clim3:border *typeout-margin* transcript)
 		   :top 'typeout)))
     (setf (transcript typeout) transcript)
-    (setf (gethash typeout *typeouts*) t)
     typeout))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;

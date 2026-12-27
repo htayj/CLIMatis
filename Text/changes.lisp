@@ -33,6 +33,11 @@
 		   #'chars #'style)
 	     clim3-zone::*object-first-functions*))
 
+;;; A window asks its layers whether they take space.
+(setf clim3-zone::*child-functions*
+      (append clim3-zone::*child-functions*
+	      (list #'clim3-ext:takes-space-p)))
+
 (clim3-zone::remember-plain-methods)
 
 (setf clim3-zone::*measure-functions*

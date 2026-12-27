@@ -107,6 +107,16 @@
  :variables (list #'theme-state)
  :any-function-p t)
 
+;;; A floating zone at an edge has no anchor, so its place only depends on the
+;;; size of the window and on the zones in the same overlay.
+(clim3-ext:declare-changes-noted '(overlay) :any-function-p t)
+
+(defmethod clim3-ext:changes-noted-p ((zone overlay))
+  (and (call-next-method)
+       (every (lambda (floating)
+		(member (clim3-layout::side floating) '(:top :bottom)))
+	      (clim3:children zone))))
+
 (defmethod clim3-ext:changes-noted-p ((zone outline))
   (and (call-next-method)
        (clim3-ext:object-noted-p (slot-value zone '%color))))

@@ -2,22 +2,34 @@
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
+;;; Class LISTED-PANE.
+;;;
+;;; A zone that is found by means of the port of its window, wherever it is
+;;; in that window.  See the function LISTED-PANES.
+
+(defclass listed-pane ()
+  (;; The port that has the pane in its list, or NIL.
+   (%listing-port :initform nil :accessor listing-port)))
+
+(defmethod clim3-ext:slot-roles append ((zone listed-pane))
+  '((%listing-port :derived)))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
 ;;; A pane that shows what the buttons of the pointer would do.
 ;;;
 ;;; The pane shows a line of text, which is kept up to date while the pane
 ;;; is in a window, no matter in which one.  See the function
 ;;; POINTER-DOCUMENTATION.
 
-(defclass clim3:pointer-documentation-pane (clim3:wrap)
+(defclass clim3:pointer-documentation-pane (listed-pane clim3:wrap)
   (;; What to show when the buttons do nothing, and nothing is asked for.
    (%default :initform "" :initarg :default :accessor default-text)
-   (%shown-text :initform nil :accessor shown-text)
-   ;; The port that has the pane in its list, or NIL.
-   (%listing-port :initform nil :accessor listing-port)))
+   (%shown-text :initform nil :accessor shown-text)))
 
 (defmethod clim3-ext:slot-roles append
     ((zone clim3:pointer-documentation-pane))
-  '((%shown-text :derived) (%listing-port :derived)))
+  '((%shown-text :derived)))
 
 (defparameter *button-names*
   '((:button-1 . "Left button") (:button-2 . "Middle button")
@@ -118,10 +130,18 @@
 	    (max 16 (* 2 (length (listed-panes port))))))))
 
 (defmethod (setf clim3-ext:client) :after
-    ((new-client clim3:port) (pane clim3:pointer-documentation-pane))
+    ((new-client clim3:port) (pane listed-pane))
   (unless (eq (listing-port pane) new-client)
-    (list-pane pane new-client))
+    (list-pane pane new-client)))
+
+(defmethod (setf clim3-ext:client) :after
+    ((new-client clim3:port) (pane clim3:pointer-documentation-pane))
   (show-current-documentation pane))
+
+(defun documentation-panes (port)
+  (remove-if-not (lambda (pane)
+		   (typep pane 'clim3:pointer-documentation-pane))
+		 (listed-panes port)))
 
 ;;; Return a pane that shows the documentation.  DEFAULT is a string that is
 ;;; shown when there is none.
@@ -130,7 +150,7 @@
 
 (defmethod clim3:note-pointer-documentation :after (application view entries)
   (declare (ignore application view))
-  (loop for pane in (listed-panes clim3:*port*)
+  (loop for pane in (documentation-panes clim3:*port*)
 	do (show-documentation pane entries)))
 
 ;;; An update leaves the text alone, because it follows the pointer.

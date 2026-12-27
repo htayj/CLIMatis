@@ -3671,3 +3671,11 @@
 (define-regression pointer.a-layer-hears-of-a-press-before-the-path-is-found.known-before
   pointer.a-layer-hears-of-a-press-before-the-path-is-found
   t 0)
+
+(define-regression modal.a-pane-does-not-keep-its-layer.in-a-closed-window
+  modal.a-pane-does-not-keep-its-layer
+  t t)
+
+(define-regression typein.nothing-is-left-behind.output-in-a-modal-zone-of-a-closed-window
+  typein.nothing-is-left-behind
+  ((:click t 0 0) (:modal) (:ask 0) (:list 1) (:close)))
