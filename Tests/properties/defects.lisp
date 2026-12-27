@@ -5115,6 +5115,11 @@
     (dolist (child (reverse (clim3:children zone)))
       (funcall function child hpos vpos))))
 
+(define-planted-defect keyboard.a-key-of-a-command-is-free-for-an-argument
+    (:suite :clim3.properties.keyboard :function clim3-command::meaning-of-keystrokes)
+  (lambda (sequence)
+    (if (clim3-command::acquiring-action-p) (call-original sequence) nil)))
+
 (define-planted-defect keyboard.two-hints-do-the-same
     (:suite :clim3.properties.keyboard :function clim3-ext:same-effect-p)
   (constantly nil))

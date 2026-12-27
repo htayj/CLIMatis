@@ -844,13 +844,18 @@ NIL. The value of an item is where it is."
 
 ;;; The key without a modifier shows hints only where it means nothing else.
 (defproperty keyboard.a-plain-key-shows-hints-only-if-it-is-free
-    ((bound-p (gen-boolean)) (field-p (gen-boolean)) (argument-p (gen-boolean)))
+    ((binding (gen-member nil :key :prefix)) (field-p (gen-boolean))
+     (argument-p (gen-boolean)))
     (:suite :clim3.properties.keyboard)
+  "A key of the command table is not free while an argument is asked for either."
   (with-edges (:height 400)
     (let ((field (content-field))
           (table (clim3:make-command-table
                   :inherit-from (list *typed-table*)
-                  :keystrokes (if bound-p '((((#\f)) typed-none)) '())))
+                  :keystrokes (ecase binding
+                                ((nil) '())
+                                (:key '((((#\f)) typed-none)))
+                                (:prefix '((((#\f) (#\g)) typed-none))))))
           (result nil)
           (shown-p nil))
       (when field-p (clim3:focus field))
@@ -866,10 +871,11 @@ NIL. The value of an item is where it is."
                  (if argument-p
                      (clim3:accept 'pointed-person)
                      (clim3:accept 'clim3:command))))))
-      (let ((command-p (and bound-p (not field-p) (not argument-p))))
-        (classify (cond (field-p :field) (command-p :command) (t :free)))
+      (let ((command-p (and (eq binding :key) (not field-p) (not argument-p))))
+        (classify (cond (field-p :field) (command-p :command)
+                        (binding (list binding argument-p)) (t :free)))
         (holds (string= (if field-p "f" "") (clim3-gadgets:value field)))
-        (holds (eq shown-p (not (or field-p command-p))))
+        (holds (eq shown-p (not (or field-p binding))))
         (holds (eq command-p (not (equal result '(:end)))))))))
 
 (defproperty keyboard.a-scrollbar-has-a-hint-if-it-can-scroll
