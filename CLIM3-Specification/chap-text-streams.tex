@@ -5,8 +5,15 @@ A \emph{text output stream} is a character output stream, so that
 standard \cl{} functions such as \code{format} and \code{print} can be
 used to write to it.\mfigTranscriptStream{}  It sends its output to a
 \emph{sink}, which turns the output into zones.  The cursor is always
-at the end of the output.  To arrange output in columns with a
-proportional font, use a \code{table} or \code{grid} zone.  Once its
+at the end of the output.  All arranging is done by zones, and the
+stream only says in which order they come.  Code that writes its output
+once and in order uses a stream.  Data whose display is made again from
+them is better shown by zones and \code{update}.  To arrange output in a
+proportional font in columns, use \code{tab-to} if the number of lines
+is not limited, or collect the cells by means of
+\code{with-output-to-zone} and insert a \code{table} zone.  There is no
+way to go back or up; to change something later, keep the zone that
+\code{with-output-as-zone} returned.  Once its
 sink is connected to a port, a stream must only be used in the thread
 that runs the event loop.
 
@@ -23,16 +30,27 @@ A \emph{transcript} is both a sink and a zone that shows the output.
 It is a \code{vtree}.  Adding output modifies at most the last logical
 line.
 
-\Defun {transcript} {\key style color wrap}
+\Defun {transcript} {\key style color wrap limit}
 
 Create a transcript.  \code{style} (which may be partial, and is
 merged with \code{*default-text-style*}) and \code{color} (defaulting
 to black) are the initial text style and color of the streams that
-write to the transcript.  By default each child is a
+write to the transcript.  By default each line is a
 \code{clim3-text:line} that never wraps.  Put such a transcript in a
-\code{scroll} zone.  If \code{wrap} is true, each child is a paragraph
+\code{scroll} zone.  If \code{wrap} is true, each line is a paragraph
 that wraps to the width of the transcript.  A \code{vscroll} zone is
-then appropriate.
+then appropriate.  \code{limit} is \code{nil} or a positive integer.
+When a line has ended and there are more than \code{limit} lines, the
+first ones are deleted, and the zones in them have no parent any more,
+also those that were written in \code{with-output-as-presentation}.  A
+block counts as a line.  The innermost zone around the transcript that
+scrolls vertically then moves its view, so that the visible lines stay
+where they are.  It does not if the view is at the end of the last
+layout, because such a view shows what is new; it does not matter
+whether a program or the user has moved it there.  A zone beside the
+transcript moves relative to it.  If a zone in between has more room
+than the transcript needs and puts it at the bottom or in the middle,
+the visible lines still move.
 
 \Defun {clear-transcript} {transcript}
 
@@ -56,7 +74,7 @@ Execute \code{body}.  The text style of the output to \code{stream} is
 Execute \code{body}.  The color of the output to \code{stream} is
 \code{color}.
 
-\Defmacro {with-output-as-zone} {(stream zone) \body body}
+\Defmacro {with-output-as-zone} {(stream zone \key block) \body body}
 
 Insert \code{zone} (which must not already have a parent) at the
 cursor, and return it.\mfigDemoTranscript{}  If \code{body} is not empty, execute it first;
@@ -64,6 +82,59 @@ its output to \code{stream} goes to a new transcript, which becomes
 the child of \code{zone} (for a single-child zone) or is appended to
 its list of children (for a multi-child zone with list children).  If
 \code{body} transfers control, \code{zone} is not inserted.
+
+If \code{block} is true, \code{zone} becomes a line of its own.  A line
+that is not empty is ended first, and the output that follows starts a
+new line.  In a transcript, \code{zone} gets the width of the transcript
+between the margins, so that for example a \code{flow} is broken there.
+
+\Defmacro {with-output-to-zone} {(stream \key wrap) \body body}
+
+Execute \code{body} and return a new zone that shows what it writes to
+\code{stream}.  Nothing is inserted.  If the output contains no newline
+and no block, the zone is a \code{clim3-text:line}, or a
+\code{paragraph} if \code{wrap} is true.  Otherwise it is a
+\code{transcript}, which wraps if \code{wrap} is true.  At the beginning
+of \code{body}, the text style and the color are those of \code{stream},
+and there are no margins.  If \code{body} transfers control, the output
+is lost.
+
+\Defmacro {with-margins} {(stream \key (left 0) (right 0)) \body body}
+
+Execute \code{body}.  The lines that its output starts begin \code{left}
+units further to the right, and end \code{right} units further to the
+left, than they would otherwise.  The margins of nested forms add up.  A
+line that contains something already keeps its margins.  Blocks have
+margins as well.  In \code{with-filled-output} with a width, that width
+becomes smaller by \code{left} and \code{right}.  Every margin, width
+and position in this chapter is an integer that is not negative and
+below $2^{24}$, also the sum of nested margins; anything else is a
+\code{type-error} before something is written.
+
+\Defmacro {with-filled-output} {(stream \key width) \body body}
+
+Execute \code{body}.  The lines that its output starts are paragraphs,
+also in a transcript that does not wrap.  They are at most \code{width}
+units wide, not counting the margins.  A word that is wider is on a line
+by itself, and the other lines are not affected.  If \code{width} is
+\code{nil}, they fill the space between the margins of a transcript that
+wraps, and that of one that is \code{*fill-width*} units wide, including
+the margins, if it does not wrap.
+
+\Defvar {*fill-width*}
+
+The initial value is $600$.
+
+\Defun {tab-to} {stream position}
+
+Make the next output on the current line start at least \code{position}
+units to the right of the left margin.  If the line is already longer,
+nothing happens.  This works before the text can be measured.  It does
+not count as a character, so that \code{\~{}T} does not take notice of
+it, but the line is not empty any more, so that \code{fresh-line} ends
+it.  In a paragraph, a stop is like a space: a line can be broken there,
+and it is exact if the line has not been broken before it.  Return
+\code{nil}.
 
 \Defclass {clim3-text:line}
 
@@ -73,6 +144,134 @@ The class of the lines of a transcript that does not wrap.
 
 Return the characters of \code{row} as a string, without embedded
 zones.
+
+\section{Selecting output}
+\label{sec-selecting-output}
+
+An application chooses which output documents to make selectable by
+wrapping them with \code{selectable-output}.  Each such document has its
+own selection.  For example, if \code{log} is a transcript, use
+\code{(vscroll (selectable-output log))} to allow marking and
+\code{(vscroll log)} to leave it off.  Neither constructing a transcript
+or paragraph nor presenting an object by itself enables marking.  An
+application can also turn off automatic transfer to the primary
+selection without turning off marking or Copy.
+
+\Defun {selectable-output} {output}
+
+Return a zone in which the user can mark and copy a range of the
+\code{transcript}, \code{paragraph} or \code{clim3-text:line}
+\code{output}.  Write to the original sink.  Put the returned zone
+inside the scroll zone, if any.  The document is a single stop for
+keyboard focus.
+
+\Defun {output-selection-string} {surface}
+
+Return the text between the ends of the selection in reading order, as a
+fresh string, or \code{nil} for no text.  Line breaks in the output
+count, including the last one if the line has been ended.  Line breaks
+resulting from wrapping do not count.  Spaces that are not shown at such
+a break count.  Margins and stops do not count.
+
+\Defun {copy-output-selection} {surface}
+
+Copy that string to the clipboard of the port of \code{surface} and
+return true.  If there is no text, leave the clipboard alone and return
+\code{nil}.  The contents are a string even when all of the text of a
+presentation is copied.
+
+\Defun {clear-output-selection} {surface}
+
+Cancel marking and remove the selection and caret.  This does not change
+the clipboard or the primary selection.
+
+\Defgeneric {clim3-ext:zone-copy-text} {zone}
+
+Return the string to copy for a zone that counts as one indivisible item
+of output.  The string may contain newlines.  The default is a string of
+one character, \code{U+FFFC} (object replacement character).  A method
+is called at the time of copying and must have no side effects.  The
+number of characters in the string does not change the number of places
+in the output.  For output collected by
+\code{with-output-as-presentation}, the text that was written is copied
+instead; the object is not printed again.
+
+A new kind of zone inserted with \code{with-output-as-zone} needs no
+method to be selected as a whole.  Specialize
+\code{clim3-ext:zone-copy-text} to supply a plain text substitute, for
+example the caption of a diagram.  The children of such a zone are not
+searched for text.  To let the user mark part of a caption, write it to
+the stream as text, optionally inside
+\code{with-output-as-presentation}, rather than drawing it in the zone.
+
+\subsection{Marking with the pointer}
+
+Dragging with \code{:select} (normally button 1) extends a mark by
+characters, after a double click by words, and after a triple click by
+logical lines, including the newline if any.  The mark can cross zones
+and lines but not the boundary of the document.  Gestures on a
+presentation work as usual, except that \code{:extend-selection}
+(normally Shift and button 1) is reserved for marking on presentations
+of stream output.  It extends from the anchor if there is one.  With
+focus on the document, F7 reserves the next \code{:select} for marking.
+A control inside the output still gets first choice of the presses it
+handles.  Losing capture before release cancels the gesture.  Hold the
+pointer beyond the edge of a view to scroll it, farther out to scroll
+faster.  Turning the wheel while marking scrolls the view and moves the
+end of the mark to what is now under the pointer.  Where the edge of the
+view coincides with an edge of the screen, the pointer cannot move
+beyond that edge to start scrolling.  Use the wheel or extend the mark
+with the keyboard instead.
+
+\subsection{Transferring the selection}
+
+\Defvar {*output-primary-limit*}
+
+The largest number of characters to offer to the primary selection when
+the initiating pointer button is released, initially $100000$.  Set it
+to zero to prevent automatic transfer of any nonempty range.  The text
+includes line breaks and substitutes for zones.  When there is more, the
+user is told that the selection is too large for middle-button pasting
+and to use Copy instead.  No prefix is offered and the old primary
+selection is left alone.  Copy itself has no such limit and writes only
+to the clipboard.  Cancelling a gesture, ending one with an empty range
+or marking with the keyboard writes to neither.  The text already
+offered is independent of later changes to the output.
+
+A port that refuses a write can signal \code{clipboard-refused}, a
+subtype of \code{error} \seesec{sec-clipboard}.  A refusal of the
+primary selection leaves the mark alone without a message.  A refusal of
+Copy displays a message and \code{copy-output-selection} returns
+\code{nil}.
+
+\subsection{Marking with the keyboard}
+
+Marking with the pointer gives the document keyboard focus unless a
+field in that window has the focus or a question is open there.  In
+those cases the mark is still visible and the user can continue typing
+in the field.  Copy takes the field's own selection first, otherwise the
+mark in the output of that window.  If neither has text to copy, the key
+is available to the application.  Tab reaches the document in focus
+order.  F7 gives it the focus for marking, preferring the document last
+marked in the window.
+
+When the document has the focus, the arrow keys move the caret by
+characters and visual lines, Control and a horizontal arrow by words,
+Home and End to either end of a visual line, Control-Home and
+Control-End to either end of the document, and Page Up and Page Down by
+a view.  Control-A and Control-E move to the start and end of the line.
+Shift extends the mark.  Control-Space sets an anchor, Meta-A marks the
+whole document, \code{:copy} copies to the clipboard and Meta-W saves
+the text for yanking.  \code{:abort} first cancels a drag, then marking.
+These keys do not edit the output.
+
+\subsection{Changes to the output}
+
+Appending output does not extend a mark.  When a transcript discards
+lines, the mark is restricted to what remains.  Clearing the output
+removes the mark.  An update keeps the mark when the document and the
+places at both ends survive, including their places inside nested
+output.
 
 \section{Paragraphs}
 \label{sec-text-paragraphs}
@@ -164,6 +363,17 @@ There is no newline among them, and \code{style} is not partial.
 
 Add \code{zone} at the cursor.
 
+\Defgeneric {clim3-ext:append-block} {sink zone}
+
+Add \code{zone} as a line of its own.  The default method ends a line
+that is not empty, adds \code{zone} by means of
+\code{clim3-ext:append-zone}, and ends the line.  An error is signaled
+if \code{zone} has a parent.
+
+\Defgeneric {clim3-ext:append-tab} {sink position}
+
+See \code{tab-to}.  The default method does nothing.
+
 \Defgeneric {clim3-ext:end-line} {sink}
 
 Make the output that follows start a new line.
@@ -175,6 +385,31 @@ Remove all of the output.
 \Defgeneric {clim3-ext:sink-column} {sink}
 
 Return the number of characters and zones after the last newline.
+
+\Defgeneric {clim3-ext:sink-start-line-p} {sink}
+
+Return true if nothing has been added since the last newline.  This is
+what \code{fresh-line} asks.  The default method returns true if
+\code{clim3-ext:sink-column} returns $0$, which is wrong for a sink with
+a method on \code{clim3-ext:append-tab}.
+
+\Defgeneric {clim3-ext:sink-line-format} {sink}
+
+\Defgeneric {(setf clim3-ext:sink-line-format)} {format sink}
+
+The format of the lines that are started from now on, or \code{nil}.  A
+stream sets it before it writes something if it is not the same object
+as its own format.  The default methods return \code{nil} and do
+nothing, so that a sink can ignore margins.
+
+\Defun {clim3-ext:make-line-format} {\key (left 0) (right 0) wrap width}
+
+\defgeneric {clim3-ext:line-format-left} {format}
+\defgeneric {clim3-ext:line-format-right} {format}
+\defgeneric {clim3-ext:line-format-wrap} {format}
+\Defgeneric {clim3-ext:line-format-width} {format}
+
+Create and inspect an immutable line format.
 
 \Defgeneric {clim3-ext:sink-defaults} {sink}
 
@@ -189,8 +424,19 @@ black.
 Functional equivalents of \code{with-text-style} and
 \code{with-text-color}, calling \code{thunk} without arguments.
 
-\Defun {clim3-ext:call-with-output-as-zone} {stream thunk make-zone}
+\Defun {clim3-ext:call-with-output-as-zone} {stream thunk make-zone \newline
+  \key block}
 
 Call \code{thunk} with its output to \code{stream} collected in a new
-transcript.  Then call \code{make-zone} with that transcript, and
-insert the zone that it returns at the cursor.
+transcript.  Then call \code{make-zone} with that transcript, and insert
+the zone that it returns at the cursor, or as a line of its own if
+\code{block} is true.
+
+\Defun {clim3-ext:call-with-output-to-zone} {stream thunk \key wrap}
+
+\Defun {clim3-ext:call-with-margins} {stream left right thunk}
+
+\Defun {clim3-ext:call-with-filled-output} {stream width thunk}
+
+Functional equivalents of \code{with-output-to-zone},
+\code{with-margins}, and \code{with-filled-output}.

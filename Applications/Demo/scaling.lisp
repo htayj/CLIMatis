@@ -22,6 +22,7 @@
   :commands (change-scale reset-scale count-click)
   :keystrokes (((#\-) (change-scale -1))
 	       ((#\+) (change-scale 1))
+	       ((#\=) (change-scale 1))
 	       ((#\0) reset-scale)))
 
 (defun percentage (factor)
@@ -116,3 +117,11 @@
 	     (clim3:center (factor-wrap demo)))
     (clim3:vbrick 10)
     (scroller demo))))
+
+(defmethod action-useful-p ((demo scaling) action)
+  (let ((place (position (clim3:scale-factor (scaled demo)) *factors*)))
+    (cond ((eq action 'reset-scale)
+	   (/= 1 (elt *factors* place)))
+	  ((and (consp action) (eq (first action) 'change-scale))
+	   (< -1 (+ place (second action)) (length *factors*)))
+	  (t t))))

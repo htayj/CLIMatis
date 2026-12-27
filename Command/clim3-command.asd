@@ -6,6 +6,8 @@
   :components
   ((:file "command-packages" :depends-on ())
    (:file "command-table" :depends-on ("command-packages"))
-   (:file "command" :depends-on ("command-packages" "command-table"))
+   (:file "parameters" :depends-on ("command-packages"))
+   (:file "command" :depends-on ("command-packages" "command-table"
+				 "parameters"))
    (:file "command-type" :depends-on ("command-packages" "command"))
    (:file "key-processor" :depends-on ("command-packages" "command"))))

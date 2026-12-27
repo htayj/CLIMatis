@@ -10,5 +10,6 @@
    (:file "gestures" :depends-on ("input-packages"))
    (:file "focus" :depends-on ("input-packages" "gestures"))
    (:file "tracking" :depends-on ("input-packages"))
-   (:file "sensitivity" :depends-on ("input-packages" "input"))))
+   (:file "sensitivity" :depends-on ("input-packages" "input"))
+   (:file "targets" :depends-on ("input-packages" "gestures"))))
 

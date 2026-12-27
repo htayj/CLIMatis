@@ -284,3 +284,67 @@ Return \emph{true} if the geometric point
 $(\mathit{hpos} + 1/2, \mathit{vpos} + 1/2)$ (the center of the unit
 at \code{hpos}, \code{vpos} in the coordinate system of \code{zone})
 is on its ink or within its tolerance.
+
+\section{Graphs}
+\label{sec-graphs}
+
+\Defclass {graph}
+
+A \emph{graph} shows nodes and lines between them.  It has its natural
+size, and so has each node.
+
+\Defun {graph} {roots \key children (node 'present) \newline
+  (orientation :horizontal) (generation-spacing 32) \newline
+  (sibling-spacing 8) merge-duplicates (test \#'eql) max-depth \newline
+  (ink *presentation-text-color*) line-style}
+
+Create a graph.  \code{roots} is a list of objects.  \code{children} is
+a function of an object that returns a list of objects.  \code{node} is
+a function of an object that returns a new zone, which must be a
+\code{standard-zone}.  Neither \code{node} nor \code{test} can be
+\code{nil}.  Each is called once for each node, before the graph exists.
+If \code{orientation} is \code{:horizontal}, the roots are at the left
+and each generation is to the right of the one before.  If it is
+\code{:vertical}, the roots are at the top.  All nodes of a generation
+start at the same place.  A node is centered beside the nodes that
+depend on it.
+
+If \code{merge-duplicates} is true, an object that is found again,
+compared by means of \code{test}, is not shown again, but there is a
+line to its node.  Each node is then in a later generation than all
+nodes that have a line to it, unless the line closes a cycle.  Otherwise
+such an object has several nodes, and one that is found below itself has
+no children there.  No node is more than \code{max-depth} steps away
+from a root, unless that is \code{nil}.
+
+The lines are painted with \code{ink}, which is by default the value of
+\code{*presentation-text-color*}, and \code{line-style}.  They go from
+the middle of the far side of a node to the middle of the near side of
+its child, and are clipped at the edges of the graph.  They only touch
+the nodes at their ends, provided that the two kinds of spacing are
+positive and that \code{sibling-spacing} is not less than the thickness
+of the lines.  To this end, a line has bends between generations, and a
+place of its own in each generation that it passes.  A line that closes
+a cycle turns behind the generation of its first node, goes back beside
+the nodes, turns again before the generation of its second node, and has
+an arrowhead there, for which there is always room.  Whether a line
+closes a cycle depends on the generations only, so there is no other
+arrowhead, even if \code{generation-spacing} is $0$.  A node that leads
+to itself has a small loop beside it.  Lines only join where they have a
+node in common; the space between two generations grows if this is
+necessary.
+
+The size of a graph depends on the thickness of \code{line-style}.  An
+instance of a class of the application that returns another thickness
+later is painted accordingly, but the graph keeps its size; give it
+another line style by means of \code{update} instead.
+
+Each line needs a place in each generation that it passes, so the memory
+grows with the number of these generations, and not only with the number
+of lines.  A chain of $2000$ nodes, the first of which also has a line
+to each of the others, has about $2$ million places.  For \code{update},
+the object of a node is a part of its key.
+
+\Defun {clim3-ext:graph-node} {graph object}
+
+Return the zone of the first node for \code{object}, or \code{nil}.

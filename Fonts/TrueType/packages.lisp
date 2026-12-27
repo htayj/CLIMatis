@@ -28,6 +28,7 @@
    #:mask
    #:ink-bounds
    #:font-loader
+   #:postscript-name
    #:pixel-size
    #:+points-per-inch+
    #:*screen-resolution*

@@ -15,7 +15,7 @@
 ;;; For each class that DEFINE-APPLICATION has defined, a list of its direct
 ;;; superclasses and of the names of its own panes.  The macro needs it when
 ;;; the classes do not exist yet.
-(defvar *application-definitions* (make-hash-table :test #'eq))
+(defvar *application-definitions* (make-hash-table :test #'eq :synchronized t))
 
 (defun note-application-definition (name superclasses pane-names)
   (setf (gethash name *application-definitions*)

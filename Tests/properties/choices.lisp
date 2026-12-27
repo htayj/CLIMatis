@@ -14,7 +14,7 @@
                        (gen-member '() '() '(:shift) '(:control) '(:shift :control))))
              (6 (tuple :key (gen-member :down :up :space :home :end :page-up :page-down
                                         :right :left)
-                       (gen-member '() '() '(:shift))))
+                       (gen-member '() '() '(:shift) '(:control))))
              (2 (tuple :set (list (gen-natural) :max-length 4)))
              (2 (tuple :items (gen-integer-in 0 40) (gen-integer-in 1 3) (gen-boolean)))
              (1 (tuple :enable (gen-boolean)))
@@ -83,19 +83,18 @@
                     ((:down :up :space) key)
                     (t nil))))
          (target (model-key-target key (choice-model-cursor model) count page))
-         (extend-p (equal modifiers '(:shift))))
+         (several-p (and (eq kind :list) (eq (choice-model-mode model) :some))))
     (cond ((zerop count) nil)
-          ((and extend-p
-                (not (and (eq kind :list) (eq (choice-model-mode model) :some))))
-           nil)
-          ((and extend-p (eq key :space)) nil)
+          ((and modifiers (not several-p)) nil)
+          ((and (equal modifiers '(:shift)) (eq key :space)) nil)
           ((eq key :space)
            (model-click model (choice-model-cursor model)
                         (if (and (eq kind :list) (eq (choice-model-mode model) :some))
                             '(:control)
                             '())))
           ((null target) nil)
-          ((eq kind :check) (setf (choice-model-cursor model) target))
+          ((or (eq kind :check) (equal modifiers '(:control)))
+           (setf (choice-model-cursor model) target))
           (t (model-click model target modifiers)))))
 
 (defun model-value (model)
@@ -205,6 +204,7 @@
                 (:enable (setf enabled-p argument
                                (clim3-gadgets:enabled-p choice) argument))))
             (holds (equal (clim3-gadgets:value choice) (model-value model)))
+            (holds (= (clim3-gadgets::cursor choice) (choice-model-cursor model)))
             ;; The value consists of the items themselves.
             (holds (every (lambda (item)
                             (member item (clim3-gadgets:items choice) :test #'eq))
@@ -232,7 +232,9 @@
                       (when (and key-p (not (eq (choice-model-kind model) :check))
                                  (member argument '(:up :down :home :end
                                                     :page-up :page-down))
-                                 (null modifiers))
+                                 (or (null modifiers)
+                                     (and (equal modifiers '(:control))
+                                          (eq (choice-model-mode model) :some))))
                         (classify :moved-by-key)
                         (holds (rectangle-visible-p zone choice))
                         (holds (>= (clim3:width zone) (clim3:width viewport)))))))))))))))
@@ -313,3 +315,25 @@
               (progn
                 (loop for (nil . other) in looks do (holds (not (equalp other pixels))))
                 (push (cons key pixels) looks))))))))
+
+;;; The mark of the focus is on one of the items, which must be visible.
+(5am:test (choices.the-focus-shows-the-item-with-the-mark
+           :suite :clim3.properties.choices)
+  (let* ((choice (clim3-gadgets:radio-box (loop for i below 40 collect i) :value 30))
+         (scroll (clim3:scroll (clim3:vbox* (clim3:brick 50 300) choice))))
+    (with-window (entry scroll 100 80)
+      (let ((item (aref (clim3-gadgets::item-zones choice) 30)))
+        (clim3:focus choice)
+        (clim3-framebuffer:update-entry entry)
+        (5am:is-true (rectangle-visible-p item scroll))
+        ;; A click does not move the view, although a part of an item is hidden.
+        (clim3:scroll-by scroll 0 3)
+        (setf (clim3:focused-zone scroll) nil)
+        (clim3-framebuffer:update-entry entry)
+        (let ((before (view-position scroll)))
+          (clim3-framebuffer:handle-pointer-position entry 5 1)
+          (clim3-framebuffer:handle-button-press entry 1 0)
+          (clim3-framebuffer:handle-button-release entry 1 0)
+          (clim3-framebuffer:update-entry entry)
+          (5am:is (eq choice (clim3:focused-zone scroll)))
+          (5am:is (equal before (view-position scroll))))))))

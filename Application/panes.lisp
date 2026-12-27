@@ -39,31 +39,49 @@
   '((:control . "Ctrl+") (:meta . "Alt+") (:super . "Super+")
     (:hyper . "Hyper+") (:shift . "Shift+")))
 
-;;; Return the name of the button for GESTURE, or NIL if there is none.
-(defun gesture-text (gesture)
-  (let ((event (cdr (assoc gesture (clim3-ext:press-gestures)))))
-    (if (null event)
-	nil
-	(format nil "~{~a~}~a"
-		(loop for (modifier . name) in *modifier-names*
-		      when (member modifier (clim3:event-modifiers event))
-			collect name)
-		(let ((button (clim3:event-button event)))
-		  (or (cdr (assoc button *button-names*))
-		      (string-capitalize button)))))))
+(defun button-text (event)
+  (format nil "~{~a~}~a"
+	  (loop for (modifier . name) in *modifier-names*
+		when (member modifier (clim3:event-modifiers event))
+		  collect name)
+	  (let ((button (clim3:event-button event)))
+	    (or (cdr (assoc button *button-names*))
+		(string-capitalize button)))))
 
-;;; Return the text for ENTRIES, which is what POINTER-DOCUMENTATION
-;;; returns, or NIL if there is nothing to say.
-(defun documentation-text (entries)
+;;; Return the name of the button or of the key for GESTURE.
+(defun gesture-text (gesture)
+  (let* ((gestures (clim3-ext:documented-gestures))
+	 (event (cdr (or (assoc gesture gestures)
+			 (assoc gesture (clim3-ext:press-gestures))))))
+    (cond ((typep event 'clim3:key-event)
+	   (clim3-gadgets:keystroke-text (list (clim3:event-keystroke event))))
+	  ((not (null event))
+	   (button-text event))
+	  ((typep (cdr (first gestures)) 'clim3:key-event)
+	   (gesture-text (car (first gestures))))
+	  (t
+	   "Any button"))))
+
+;;; Return a list of strings for ENTRIES, which is what POINTER-DOCUMENTATION
+;;; returns.
+(defun entry-texts (entries)
   (if (listp entries)
-      (if (null entries)
-	  nil
-	  (format nil "~{~a~^.   ~}"
-		  (loop for (gesture string) in entries
-			collect (format nil "~a: ~a"
-					(or (gesture-text gesture) "Any button")
-					string))))
-      entries))
+      (loop for (gesture string) in entries
+	    collect (format nil "~a: ~a"
+			    (gesture-text gesture)
+			    string))
+      (list entries)))
+
+;;; Return the text for ENTRIES and for PROMPT, which comes first because the
+;;; user has to know what is asked for before looking at anything else.
+;;; Return NIL if there is nothing to say.
+(defun documentation-text (entries prompt)
+  (let ((texts (entry-texts entries)))
+    (unless (or (null prompt) (equal entries prompt))
+      (push prompt texts))
+    (if (null texts)
+	nil
+	(format nil "~{~a~^.   ~}" texts))))
 
 ;;; The space beside the text is as wide as in a menu bar.
 (defparameter *pane-margin* 9)
@@ -74,8 +92,8 @@
    (clim3:hscroll (clim3:left text))
    (clim3:hbrick *pane-margin*)))
 
-(defun show-documentation (pane entries)
-  (let ((text (or (documentation-text entries) (default-text pane))))
+(defun show-documentation (pane entries prompt)
+  (let ((text (or (documentation-text entries prompt) (default-text pane))))
     (unless (equal text (shown-text pane))
       (setf (shown-text pane) text)
       (setf (clim3:child pane)
@@ -83,9 +101,10 @@
 
 (defun show-current-documentation (pane)
   (let ((clim3:*port* (listing-port pane)))
-    (show-documentation pane (if (null clim3:*port*)
-				 '()
-				 (clim3:pointer-documentation)))))
+    (if (null clim3:*port*)
+	(show-documentation pane '() nil)
+	(show-documentation pane (clim3:pointer-documentation)
+			    (clim3:current-prompt)))))
 
 (defmethod initialize-instance :after
     ((pane clim3:pointer-documentation-pane) &key)
@@ -155,7 +174,7 @@
 (defmethod clim3:note-pointer-documentation :after (application view entries)
   (declare (ignore application view))
   (loop for pane in (documentation-panes clim3:*port*)
-	do (show-documentation pane entries)))
+	do (show-documentation pane entries (clim3:current-prompt))))
 
 ;;; An update leaves the text alone, because it follows the pointer.
 (defmethod clim3-ext:own-children-p ((zone clim3:pointer-documentation-pane))

@@ -247,12 +247,44 @@ The highlight background, initially \code{(make-color 0.5 1.0 0.5)}.
 The default color of the text, initially black.
 
 \Defun {present} {object \key (type (ptype-of object)) \newline
-  (view (default-view))}
+  (view (default-view)) stream}
 
 Return a new \code{standard-presentation} containing the result of
 \code{presentation-content}.  Here and below, \code{(default-view)}
 means the current view of \code{*application*}, or \code{nil} if the
-variable is unbound.
+variable is unbound.  If \code{stream} is not \code{nil}, the text that
+\code{unparse} writes for the object is inserted at the cursor of that
+text output stream, in its text style and color, as if by
+\code{with-output-as-presentation}, and \code{presentation-content} is
+not called.
+
+\Defmacro {with-output-as-presentation} {(stream object \key type) \body body}
+
+Execute \code{body}, insert what it writes to \code{stream} at the
+cursor as one presentation of \code{object} with the label \code{type},
+and return the presentation.  The default for \code{type} is what
+\code{ptype-of} returns.  An explicit \code{nil} is the empty type, as
+for \code{present}.  If the output is a single line that is not filled,
+the presentation is a \code{clim3-ext:presented-line}.  Otherwise it is
+a \code{standard-presentation} around the output.  Presentations can be
+nested.  In a paragraph, a presentation is not broken.  A
+\code{clim3-ext:presented-line} counts for \code{\~{}T} and for tab
+characters like the text in it, and any other zone like one character.
+If \code{body} transfers control, nothing is inserted.  When a
+transcript is cleared or deletes the line, the zones that \code{body}
+has inserted are removed from the presentation, and the text stays.
+
+\Defun {clim3-ext:call-with-output-as-presentation} {stream object type \newline
+  thunk}
+
+The functional equivalent of \code{with-output-as-presentation}.  Here
+\code{nil} as \code{type} is the empty type as well.
+
+\Defclass {clim3-ext:presented-line}
+
+A subclass of \code{clim3-text:line} and \code{presentation}.  It is
+filled with \code{*presentation-highlight-color*} while it is
+highlighted.
 
 \Defgeneric {presentation-content} {type object view}
 
@@ -285,11 +317,65 @@ If the next element after whitespace is a matching \code{buffer-object},
 the around method consumes it and returns its object and label without
 calling the primary method.
 
+A parser has no effects.  It is called any number of times, with any
+contents: while the user types, the whole contents are parsed again
+after each change, even if they are not what the user finally enters.
+A method can look at the state of the application, but it does not
+remember anything itself.
+
 \Defgeneric {completions} {type buffer view}
 
 Return a list of pairs \code{(name . object)} completing the token at
 the end of the buffer, and the starting position of the token.  A name
 is a string without the quoting that \code{write-token} supplies.
+
+While the user types, this function is called with a buffer that starts
+with the token.  It is called for the types whose text starts there,
+from the outside to the inside, until one of them returns something.  A
+type whose text consists of several parts therefore does not need a
+method.  A type that restricts another one, such as \code{satisfying},
+offers only names of its own members; when there are none, the names of
+the type inside it are not offered either.  A method has no effects.
+
+\Defun {parse-name} {candidates buffer \newline
+  \optional (reader \#'read-text-token)}
+
+Read a token from \code{buffer} and return the object that has it as its
+name.  \code{candidates} is a list with an element \code{(name . object)}
+for each object that can be chosen.  A name with the same case is
+preferred to one that differs in the case.  \code{reader} is a function
+that reads the token, and the default is \code{read-text-token}.  If no
+name is right, signal \code{input-incomplete} if the token is at the end
+of the text and the beginning of a name, and \code{parse-error*}
+otherwise.
+
+\Defun {complete-names} {candidates buffer}
+
+Return the elements of \code{candidates} that the token at the end of
+\code{buffer} can be completed to, and the position where the token
+starts.  This is what a method for \code{completions} returns.
+
+\Defgeneric {describe-wrong-name} {type token}
+
+This function is called by \code{parse-name} when \code{token}, the word
+that the user has typed, without quotes, is not one of the names.
+\code{type} is the innermost type that is being parsed.  A method returns
+a sentence for the user, or \code{nil} for a message that says what was
+expected, as the default method does.  It must not have any effects,
+because it is called for every key.  It has no influence on whether the
+text is wrong or incomplete, so the sentence for a word that is the
+beginning of a name is only shown when the user presses the return key.
+
+The method for \code{command-name} says so if the command is in the
+command table but disabled.
+
+This function is not called for an object that has a name but is refused
+by a type such as \code{satisfying}.
+
+\begin{verbatim}
+(defmethod clim3:describe-wrong-name ((type person) token)
+  (format nil "Nobody has the name ~a." token))
+\end{verbatim}
 
 \Defun {common-completion} {completions}
 
@@ -347,6 +433,19 @@ vertical bar reaches the end of the buffer).
 
 Like \code{read-token}, but signal \code{parse-error*} if the token
 is a buffered object.
+
+\Defun {expect-part} {buffer type}
+
+Say that a member of \code{type} can follow at the end of the text, which
+is right without it.  The user can then supply an object for it, and its
+name can be completed.  This function does nothing unless the buffer is
+at its end and the last character is whitespace (for instance a space).
+It returns \code{nil}.
+
+\Defun {signal-missing-part} {buffer type}
+
+Signal that a member of \code{type} must come next, before whatever is at
+the position of the buffer.
 
 \Defun {write-token} {string stream}
 
@@ -420,16 +519,19 @@ respectively.
 \Defmacro {with-input-context} {(type \key prompt override) \body forms}
 
 Evaluate the forms with a new request.  Return their values or, if the
-request is answered, the object, its label and the gesture name or
-\code{nil}.  A true \code{override} hides the outer requests.
+request is answered, the object, its label, and the gesture name.  If the
+answer was typed, the third value is an instance of \code{typed-input}.
+It is \code{nil} if there was no gesture.  A true \code{override} hides
+the outer requests.
 
 \Defun {clim3-ext:call-with-input-context} {thunk type \key prompt \newline
-  default override}
+  default override (history t)}
 
 Call the function of no arguments in the new context.  Here
 \code{default} is a one-element list containing the default, or the
-empty list for none.  The outermost request catches the tag
-\code{:accept}; use \code{supply} to select the intended request.
+empty list for none, and \code{history} is as for \code{accept}.  The
+outermost request catches the tag \code{:accept}; use \code{supply} to
+select the intended request.
 
 \Defun {supply} {object \optional label gesture}
 
@@ -441,11 +543,39 @@ label \code{command} so it is not mistaken for an argument.  Return
 
 \Defun {clim3-ext:supply-default} {}
 
-Answer the innermost request with its default.  Return \code{nil} if
-there is no such request or it has no default.
+Answer the innermost request that is not for a part with its default.
+Return \code{nil} if there is no such request or it has no default.
+
+\Defgeneric {clim3-ext:part-request-p} {context}
+
+Return \emph{true} if the request is for a part of the text that the
+user is typing in order to answer another request.  Supplying an object
+to it puts the object into the text, and \code{supply} returns
+\emph{true}.
+
+\Defun {clim3-ext:current-request} {}
+
+Return the innermost request that is not for a part, or \code{nil}.
+
+\Defgeneric {clim3-ext:wait-for-answer} {application context \newline
+  \key incomplete-command-p}
+
+Wait until \code{context}, the innermost request, is answered.  The
+answer is a transfer of control.  The default method runs the event
+loop.  The method on \code{application} also lets the user type in an
+\code{interactor-pane}, or in a temporary typein field when
+\code{incomplete-command-p} is false \seechap{chap-typed-input}.  If
+\code{incomplete-command-p} is \emph{true}, then the answer can be an
+action that has \code{?} in the place of required arguments at its end.
+
+\Defun {clim3-ext:await-answer} {\rest options}
+
+Call \code{clim3-ext:wait-for-answer} with the application, or
+\code{nil} if there is none, and the innermost request.  \code{accept}
+and \code{acquire-action} call this function.
 
 \Defun {accept} {type \key prompt (default nil default-p) predicate \newline
-  (view (default-view))}
+  (view (default-view)) (history t)}
 
 Run the event loop until a member of the type satisfying the optional
 predicate is supplied.  Return the object and its label.  Outer requests
@@ -453,8 +583,41 @@ remain active.  A supplied default, even \code{nil}, is accepted by
 \code{eql} even outside the type.  With no prompt string, use ``Choose''
 followed by the type description and, if given, the default in brackets
 (shown with its own type from \code{ptype-of} if it is outside
-\code{type}).
-The standard key processor handles Return for non-command requests.
+\code{type}).  \code{history} says where the answer is remembered and
+which answers the user can yank: \code{t} for the history that all
+requests for \code{type} share, \code{nil} for none, or a symbol that is
+the key of another history.  The standard key processor handles Return
+for non-command requests.  The user can also type the object in an
+\code{interactor-pane} or, when none can be used, in a temporary typein
+field at the bottom of a window \seechap{chap-typed-input}.
+
+\Defclass {typed-input}
+
+What the user has typed to answer a request.
+
+\Defgeneric {typed-input-text} {typed-input}
+
+Return the text, which is a string, or an instance of
+\code{clim3-edit:fragment} if there are objects in it.
+
+\Defgeneric {typed-input-parts} {typed-input}
+
+Return a list with an element \code{(type start end object label)} for
+each part of the text that is not inside another part, in the order of
+the text.  \code{start} and \code{end} are indices in the text.  A text
+that has been parsed for a type that is an alternative of another one is
+a part.  For an action, the parts are the name of the command and the
+arguments.
+
+\Defgeneric {clim3-ext:note-answer} {application type prompt object \newline
+  label gesture history}
+
+This function is called once for each answer that \code{accept} or
+\code{acquire-action} returns, just before it is returned.  It is not
+called for a request that ends because an outer one is answered.
+\code{prompt} is \code{nil} for an action.  The primary method for
+\code{application} records the history, so a client should define only
+\code{:after} methods.
 
 \section{Translators}
 
@@ -617,8 +780,14 @@ Otherwise release acts as a click on the source, ignoring drag
 translators.  A blank area cannot be dragged.
 
 In a window a new layer shows the feedback of the first applicable drag
-translator and the destination is highlighted.  Search within the source
-layer, or within the window's child if the source has no layer.  With a
+translator and the destination is highlighted.  The function that
+returns the feedback can close the window, or take the pointer from the
+presentation in some other way; then the drag is over, and nothing is
+supplied.  Search within the source
+layer, or within the window's child if the source has no layer;
+something that was dragged from a layer only goes to presentations in
+that layer, also when the presentation that was dragged is deleted
+meanwhile, and when the layer is removed nothing accepts it.  With a
 root other than a window, search that hierarchy without a feedback layer.
 Exclude the source itself.  Prefer the innermost request, then the
 innermost presentation, then the highest priority, breaking ties in
@@ -632,7 +801,7 @@ cancels the drag.
 
 \Defvar {clim3-ext:*pointed-zone*}
 
-The zone selected during a press, or \code{nil}.\mfigPointedZoneDoc[-4cm]{}
+The zone selected during a press, or \code{nil}.\mfigPointedZoneDoc{}
 Only a pointed presentation translates the press.  Unless a drag is
 possible, it uses the first applicable translator immediately.
 Other zones can still handle unused presses.
@@ -670,26 +839,35 @@ pointed at, the blank area.  With no entries return the innermost
 prompt or \code{nil}.
 
 If one press allows both a click and a drag, the string describes both,
-best translator first, separated by a semicolon.  During a drag return
+best translator first, separated by a semicolon.  On a presentation of
+selectable stream output the documentation also says how to mark text.
+During a drag return
 instead a string describing the prospective drop or saying that nothing
 accepts the object here.
 
 The menu and pointer use the same translator documentation.  By default
-a command is described by its text, another result by ``Use'' and its
-text, including when the presentation itself answers the request.
+a command is described by its \code{command-label}, followed by the
+arguments that are given, another result by ``Use'' and its text,
+including when the presentation itself answers the request.
 An action uses the translator's name as a choice name.  Before a drag,
 a non-action drag translator uses ``Drag'' and the source text.  Object
 texts occupy one line and are abbreviated to at most 60 characters.
 
+\Defun {current-prompt} {}
+
+Return the prompt of the innermost request, which is a string or
+\code{nil}.
+
 \Defgeneric {note-pointer-documentation} {application view entries}
 
-Report changes of documentation, application or view.  The default
+Report changes of documentation, prompt, application or view.  The default
 primary method does nothing.  An after method updates the panes below.
 
 \Defclass {pointer-documentation-pane}
 
-A zone that shows what \code{pointer-documentation} returns as a line of
-text.  A pane shows the documentation while it is in a window, which can
+A zone that shows, as a line of text, the prompt of the innermost
+request, if there is one, followed by what \code{pointer-documentation}
+returns.  A pane shows the documentation while it is in a window, which can
 be any window of the port, and takes the present documentation as soon
 as it is attached; in no window it is not kept up to date.
 Instantiating the class with \code{make-instance} works like the

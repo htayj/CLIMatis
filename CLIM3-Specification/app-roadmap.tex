@@ -100,45 +100,31 @@ ordinary applications can not be written.
 \subsection{Text}
 
 \begin{itemize}
-\item \emph{Essential.}  Margins and arbitrary cursor positioning on
-  text output streams.  Paragraphs and wrapping transcripts already
-  provide automatic line breaking.  \seechap{chap-text-streams}
-\item Stream-level formatting of tables, item lists, and graphs, and
-  filled and indented output.  The \code{table} and \code{item-list}
-  zones provide layout for tables and item lists.
+\item Stream-level formatting macros for tables and item lists, and
+  arbitrary cursor positioning on text output streams.
 \end{itemize}
 
 \subsection{Input}
 
 \begin{itemize}
-\item \emph{Essential.}  An input-editing stream.  Text fields and editors
-  already support objects embedded in text \seesec{sec-gadgets-text}.
-\end{itemize}
-
-\subsection{Presentations and commands}
-
-\begin{itemize}
-\item A textual command-line processor
-  (command-table inheritance, keystroke sequences, menus, command
-  labels, enabling/disabling commands, and
-  \code{standard-key-processor} now exist \seechap{chap-command-loop}).
-\item Dialogs, i.e., the equivalent of \code{accepting-values}.
+\item Showing the full list of completions, inline prompts for arguments
+  in a command line, help on what is expected, Lisp form evaluation in
+  an interactor, and a scrolling interactor transcript.
 \end{itemize}
 
 \subsection{Applications}
 
 \begin{itemize}
-\item \emph{Essential.}  Declarative application frames, i.e., the
-  equivalent of \code{define-application-frame} with named panes and
-  layouts (\code{standard-application}, \code{run-application},
-  \code{make-application-window}, \code{exit-application}, and
-  \code{quit} now provide the application lifecycle).
-\item Frame managers.
-\item Standard panes such as an interactor and a title pane.
-\item Multiprocessing: portable processes, locks, and running the
-  event loop in a thread of its own (posting UI updates from worker
-  threads is now supported via \code{call-in-event-loop}, and multiple
-  ports can be found and destroyed via \code{find-port},
-  \code{map-over-ports}, \code{destroy-port}, and \code{with-port}).
+\item A pane for typed commands in a declarative application
+  (\code{define-application} provides named panes and layouts, a menu
+  bar, a title, a status line, a prompt pane, and pointer
+  documentation).
+\item Multiprocessing: portable processes and locks.  Several
+  applications run at the same time, each with a port and a thread of
+  its own, or (not built) several on one port in one thread, where a
+  presentation in a window of one answers a request of another.
+  \code{find-application} and \code{call-in-application} connect
+  applications.  There is no frame manager; the theme, the window system
+  and modal zones do what it would do.
 \end{itemize}
 

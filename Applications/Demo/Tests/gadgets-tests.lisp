@@ -40,10 +40,10 @@
 		(:key #\Space)
 		,(check-report "Long lines are not wrapped.")
 		,(click-text "Mono")
-		,(check-report "Sound: MONO")
+		,(check-report "Sound: Mono")
 		(:key :down)
 		(:key :down)
-		,(check-report "Sound: SURROUND")
+		,(check-report "Sound: Surround")
 		,(click-text "Monday")
 		,(check-report "Days: Monday, Friday")
 		,(click-text "Friday")
@@ -56,22 +56,22 @@
 	      `(,(click-text "Normal")
 		(:snapshot "option-pane")
 		,(click-text "Best")
-		,(check-report "Quality: BEST")
+		,(check-report "Quality: Best")
 		(:snapshot "option-pane-chosen")
 		;; The pane has kept the focus.
 		(:key #\Space)
 		(:key :up)
 		(:key #\Return)
-		,(check-report "Quality: NORMAL")
+		,(check-report "Quality: Normal")
 		(:key #\Tab)
 		(:key :down)
 		(:key :end)
 		(:snapshot "option-pane-long")
 		(:key #\Return)
-		,(check-report "Time zone: 14")
+		,(check-report "Time zone: UTC+14")
 		(:key #\Space)
 		(:key #\Esc)
-		,(check-report "Time zone: 14"))))
+		,(check-report "Time zone: UTC+14"))))
 
 (test gadgets.sliders
   (run-script 'clim3-demo-gadgets:gadgets
@@ -157,4 +157,22 @@
 		  ,(click-text "Enable the other gadgets")
 		  ,(check-report "The other gadgets are enabled.")
 		  ,(click-text "Mono")
-		  ,(check-report "Sound: MONO")))))
+		  ,(check-report "Sound: Mono")))))
+
+(test gadgets.question
+  (run-script 'clim3-demo-gadgets:gadgets
+	      `(,(click-event 'clim3-demo-gadgets::describe-planet)
+		,(check-question-is-near
+		  'clim3-demo-gadgets::describe-planet
+		  "Describe Planet: choose a planet")
+		,(check-not-cut
+		  "Describe Planet: choose a planet"
+		  "Describe a planet")
+		(:snapshot "question")
+		(:key #\Esc)
+		,(check-header "Describe Planet was given up."))))
+
+(test gadgets.sliders-show-their-values
+  (run-script 'clim3-demo-gadgets:gadgets
+	      `(,(check-not-cut "10" "0.00")
+		(:snapshot "slider-values"))))

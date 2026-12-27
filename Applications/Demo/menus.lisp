@@ -26,13 +26,21 @@
 (define-demo menus
     ((%documents :initform (make-documents) :accessor documents)
      (%documents-wrap :initform (clim3:wrap) :reader documents-wrap)
-     (%new-count :initform 0 :accessor new-count))
+     (%new-count :initform 0 :accessor new-count)
+     (%scroller :accessor follower))
   :title "Menus"
   :group :input
   :documentation "Use the menu bar, or press the right button on a document."
-  :commands (new-document copy-document delete-document delete-all
-	     set-color sort-documents show-menu about)
-  :keystrokes (((#\n) new-document)
+  :commands (new-document copy-document describe-document delete-document delete-all
+	     set-color sort-documents show-menu about
+	     view-lines view-pages view-oldest jump-to-bottom)
+  :keystrokes (((:up) (view-lines -1))
+	       ((:down) (view-lines 1))
+	       ((:page-up) (view-pages -1))
+	       ((:page-down) (view-pages 1))
+	       ((:home) view-oldest)
+	       ((:end) jump-to-bottom)
+	       ((#\n) new-document)
 	       ((#\d) delete-document)
 	       ((#\a) (sort-documents :name)))
   :menu (("Document"
@@ -71,17 +79,21 @@
 (defmethod clim3:presentation-content
     (type (object document) (view menus))
   (declare (ignore type))
+  ;; The color behind the presentation shows around the frame when the
+  ;; pointer is on it.
   (clim3:brick
-   120 80
-   (clim3-gadgets:framed
-    (clim3:center (label (name object)))
-    :background (second (assoc (color object) *colors*)))))
+   126 86
+   (clim3:border
+    3
+    (clim3-gadgets:framed
+     (clim3:center (label (name object)))
+     :background (second (assoc (color object) *colors*))))))
 
 (defun show-documents (demo)
   (setf (clim3:children (documents-wrap demo))
 	(clim3:flow (loop for document in (documents demo)
 			  collect (clim3:border
-				   6 (clim3:present document :view demo))))))
+				   3 (clim3:present document :view demo))))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -97,14 +109,25 @@
   (let ((demo (current-demo)))
     (add-document demo (format nil "New ~d" (incf (new-count demo))) :yellow)))
 
+(defun name-of-copy (demo name)
+  (loop for number from 1
+	for new-name = (format nil "~a copy~[~;~:; ~:*~d~]" name number)
+	unless (find new-name (documents demo) :key #'name :test #'string=)
+	  return new-name))
+
 (clim3:define-command copy-document ((document document))
-  (add-document (current-demo)
-		(format nil "~a copy" (name document)) (color document)))
+  (let ((demo (current-demo)))
+    (add-document demo (name-of-copy demo (name document))
+		  (color document))))
+
+(clim3:define-command describe-document ((document document))
+  (show-message (format nil "~a is ~(~a~).  The right button shows its menu."
+			(name document) (color document))))
 
 (clim3:define-command delete-document ((document document))
   (let ((demo (current-demo)))
     (when (clim3:notify-user
-	   (format nil "The document ~a can not be brought back."
+	   (format nil "Delete the document ~a?  It can not be brought back."
 		   (name document))
 	   :title "Delete"
 	   :choices '(("Keep" . nil) ("Delete" . t)))
@@ -165,11 +188,11 @@
   (document)
   `(show-menu ,document))
 
-(clim3:define-translator document-copy (document clim3:command)
+(clim3:define-translator document-description (document clim3:command)
     (:documentation (lambda (document stream)
-		      (format stream "Copy ~a" (name document))))
+		      (format stream "Describe ~a" (name document))))
   (document)
-  `(copy-document ,document))
+  `(describe-document ,document))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -177,13 +200,15 @@
 
 (defmethod make-zone ((demo menus))
   (show-documents demo)
-  (clim3:vbox*
-   (clim3-gadgets:menu-bar (clim3:command-table demo))
-   (clim3:sponge
-    (clim3:border 10 (clim3:hsponge
-		      (clim3-gadgets:scroller (documents-wrap demo)
-					      :horizontal nil))))
-   (clim3:vbrick 24 (panel (clim3:pointer-documentation-pane
-			    :default "Nothing is under the pointer.")
-			   (clim3-gadgets:background-color
-			    clim3-gadgets:*theme*)))))
+  (let ((scroller (clim3-gadgets:scroller (documents-wrap demo)
+					  :horizontal nil)))
+    (setf (follower demo) (clim3-gadgets:viewport scroller))
+    (clim3:vbox*
+     (clim3-gadgets:menu-bar (clim3:command-table demo))
+     (clim3:vbrick 28 (clim3:prompt-pane))
+     (clim3:sponge
+      (clim3:border 10 (clim3:hsponge scroller)))
+     (clim3:vbrick 24 (panel (clim3:pointer-documentation-pane
+			      :default "Nothing is under the pointer.")
+			     (clim3-gadgets:background-color
+			      clim3-gadgets:*theme*))))))

@@ -91,7 +91,11 @@ processor.
 | `editors`  | the same for text editors, and which zones stay when lines change       |
 | `text-objects` | parts of a text that stand for objects, against a model, and what the client is told about the selection |
 | `typed-input` | typing the answer to a request: a new field with the same contents gives the same, one parse for each key, command lines |
+| `input-history` | the answers that an application remembers, and yanking and recalling them, against lists |
+| `typed-fields` | typed fields in an application against reading their contents: what the client is told, what an update leaves alone |
 | `typein` | a question at the bottom of a window without panes, and output at the top: afterwards everything is as before, every answer can be reached, the next input hides the output |
+| `dialogs` | dialogs against a table of the contents of their fields: what is evaluated, marked, asked for and returned; each style shows the same value; afterwards everything is as before |
+| `keyboard` | what the pointer can do is done by keys: scrollers with the focus, and the presentation that the keys are for, against models; a hint is a click |
 | `transcript` | an output stream makes the lines, characters and pixels of a model    |
 | `buffers`  | what the compositor has is not written to, and the last pixels win, against a model |
 | `paragraph` | lines, pixels and positions of wrapped text against a naive breaker     |
@@ -99,11 +103,13 @@ processor.
 | `update`   | after an update, every class of zones shows what a new window shows, and state stays with its item |
 | `damage`   | only the pixels that can have changed are painted, and they equal those of a complete repaint |
 | `text-streams` | where margins, stops and blocks put what is written to a stream, against the same output without them; presentations in the output |
+| `select-text` | places in output and the text between them, including nested presentations |
 | `graphs`   | which nodes and edges a graph has, where they are, and its pixels, against a naive layout |
 | `moves`    | what a zone says about its place is right for its pixels, so that they can be moved |
 | `cover`    | what a solid color hides is not painted, and the pixels equal those of painting everything |
 | `runs`     | what a font remembers about a string equals its glyphs one after the other, a part of a text is painted like the whole, and opacities are applied like the formula says |
 | `measuring` | texts, words, and characters are as wide, and glyphs have the edges, that the plain way gives, also with kerning; methods of other ports are called; font files are found by name and stay open only for their own font |
+| `threads`  | fonts, types and colors that several threads ask for at the same time, beginning with empty tables, against a single thread |
 | `limits`   | how much work a change may cause, whatever else is in the window        |
 | `marks`    | a window for which only the marked zones are looked at shows what a complete update shows |
 | `sdl`      | real windows: the pixels SDL draws, resizing, input order, no leaks    |

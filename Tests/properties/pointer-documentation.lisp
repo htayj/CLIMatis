@@ -68,9 +68,11 @@
       (with-connected-zone (zone port entry '(:empty) 60 60)
         (setf (clim3:children zone) (build-sensitive descriptor))
         (clim3-framebuffer:update-entry entry)
-        (let ((before (clim3:pointer-documentation)))
+        (let ((before (clim3:pointer-documentation))
+              (prompt-before nil))
           (dolist (operation operations)
-            (setf (application-notes application) '())
+            (setf (application-notes application) '()
+                  prompt-before (clim3:current-prompt))
             (case (first operation)
               ((:move :leave) (apply-pointer-operation entry operation))
               (:context
@@ -79,11 +81,17 @@
             (clim3-framebuffer:update-entry entry)
             (let ((after (clim3:pointer-documentation)))
               (classify (cond ((consp after) :gestures) (after :prompt) (t :nothing)))
+              (holds (equal (clim3:current-prompt)
+                            (clim3:input-context-prompt
+                             (first clim3-ext:*input-context*))))
               (holds (equal (abbreviate-documentation after)
                             (reference-documentation (first *highlighted*)
                                                      clim3-ext:*input-context*)))
               (holds (equal (application-notes application)
-                            (if (equal before after) '() (list after))))
+                            (if (and (equal before after)
+                                     (equal prompt-before (clim3:current-prompt)))
+                                '()
+                                (list after))))
               (setf before after))))))))
 
 ;;; A gesture on the blank area, but not the wheel.
@@ -134,3 +142,16 @@
                (holds (eq (clim3-presentation::pointed-zone
                            (clim3-presentation::pointer-state))
                           (if (null port) nil (getf last-zones name))))))))
+
+(5am:test (pointer-documentation.a-command-is-called-by-its-label
+           :suite :clim3.properties.pointer-documentation)
+  (flet ((text (action)
+           (clim3-presentation::document-result action (clim3:ptype 'clim3:command))))
+    (5am:is (string= "First Command" (text 'first-command)))
+    (5am:is (string= "First Command" (text '(first-command clim3:?))))
+    (5am:is (string= "First Command 5" (text '(first-command 5 clim3:?))))
+    (5am:is (string= "First Command ? 5" (text '(first-command clim3:? 5))))
+    (5am:is (= 60 (length (text (list 'first-command (make-string 80))))))
+    ;; What the user would type is the same as before.
+    (5am:is (string= "first-command 5" (clim3:present-to-string
+                                        '(first-command 5) 'clim3:command)))))

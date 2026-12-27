@@ -304,6 +304,58 @@ or a keyword that says how it was left."
       (holds (eq (clim3:focused-zone (edge-window)) (if focused-p field nil)))
       (holds (string= (clim3-gadgets:value field) "")))))
 
+;;; A request gives the focus to its field, and gives it back, without moving a view. The
+;;; first text that is typed shows the field.
+(defproperty typein.a-request-moves-no-view
+    ((interactor-p (gen-boolean))
+     (focused (gen-member nil 0 1))
+     (position (gen-integer-in 0 240))
+     (nested-p (gen-boolean))
+     (type-p (gen-boolean))
+     (ending (gen-member :supply :abort :throw)))
+    (:suite :clim3.properties.typein)
+  (with-edges (:height 200)
+    (let* ((window (edge-window))
+           (fields (list (clim3-gadgets:text-field) (clim3-gadgets:text-field)))
+           (scroll (clim3:vscroll
+                    (clim3:vbox* (clim3:vbrick 40 (first fields))
+                                 (clim3:vbrick 300)
+                                 (clim3:vbrick 60 (if interactor-p
+                                                      (clim3:interactor-pane)
+                                                      (clim3:brick 5 5)))
+                                 (clim3:vbrick 40 (second fields))))))
+      (flet ((check ()
+               (settle)
+               (holds (= position (clim3-ext:scroll-position scroll :vertical))))
+             (end ()
+               (ecase ending
+                 (:supply (clim3:supply 7))
+                 (:abort (throw 'clim3:abort nil))
+                 (:throw (throw 'end-of-script :left)))))
+        (setf (clim3:child window) scroll)
+        (settle)
+        (when focused
+          (clim3-ext:focus-in-place (elt fields focused)))
+        (clim3:scroll-to scroll nil position)
+        (check)
+        (classify (list interactor-p type-p))
+        (run-script
+         (append
+          (when nested-p
+            (list (lambda () (check) (clim3:accept 'integer))))
+          (list (lambda ()
+                  (check)
+                  (when type-p
+                    (clim3-framebuffer:handle-text-input (edge-entry) "7")
+                    (settle)
+                    (holds (caret-shown-p (typein-field) window))
+                    (setf position (clim3-ext:scroll-position scroll :vertical)))
+                  (end)))
+          (when nested-p
+            (list (lambda () (check) (end)))))
+         (lambda () (clim3:accept 'integer)))
+        (check)))))
+
 ;;; An answer in the window can be clicked while the question is asked, however long the
 ;;; list is and however small the window.
 (defproperty typein.every-answer-can-be-reached

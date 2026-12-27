@@ -466,11 +466,16 @@
      skeleton)))
 
 ;;; Return true if every zone in ENTRY that must be asked answers as before.
-(defun same-answers-p (entry skeleton)
-  (and (call-without-vain-marks (lambda ()
-				  (let ((*fractional-p* nil))
-				    (ask-zones skeleton)))
-				skeleton)
+;;; Asking a zone places its children.  If that gives a child another size and
+;;; then the one from before, the child has to be laid out again.
+(defun same-answers-p (entry skeleton width height)
+  (and (call-without-vain-marks
+	(lambda ()
+	  (when (let ((*fractional-p* nil))
+		  (ask-zones skeleton))
+	    (layout-visible-zones (zone entry) width height)
+	    t))
+	skeleton)
        (not (changed-p (zone entry)))
        (equal (environment entry) (display-environment))))
 
@@ -549,7 +554,7 @@
 		   ((not (call-checking
 			  (lambda ()
 			    (check-layout entry skeleton width height)
-			    (and (same-answers-p entry skeleton)
+			    (and (same-answers-p entry skeleton width height)
 				 (check-entry entry skeleton width height)))
 			  entry))
 		    (setf outcome :other-answers)))

@@ -1,5 +1,19 @@
 (cl:in-package #:clim3-truetype)
 
+;;; The largest distance in pixels between a curve and the lines that replace it.
+;;; In a small round dot, there are several such lines in each pixel, so that
+;;; much larger distances are visible.
+(defparameter *largest-distance* 0.02d0)
+(declaim (type (double-float (0d0)) *largest-distance*))
+
+;;; Return the number of lines of equal parts of a curve that are needed.  The
+;;; distance between a quadratic curve and a line is a quarter of the length of
+;;; (DX, DY), and N lines divide it by the square of N.
+(defun lines-per-curve (dx dy)
+  (declare (type double-float dx dy))
+  (max 1 (ceiling (sqrt (/ (sqrt (+ (* dx dx) (* dy dy)))
+			   (* 4 *largest-distance*))))))
+
 ;;; Add the edges of a contour of a TrueType glyph to OUTLINE.  Vertical
 ;;; positions grow downward there.
 (defun add-contour (outline contour factor)
@@ -19,22 +33,20 @@
 		     (t
 		      (clim3-rendering:add-edge outline last-x last-y x y)))
 	       (setf last-x x last-y y))
-	     ;; Add the points of a curve except for the last one.  A curve is
-	     ;; divided until the triangle of its points is small.
+	     ;; Add the points of a curve except for the last one.
 	     (add-curve (xa ya xb yb xc yc)
 	       (declare (type double-float xa ya xb yb xc yc))
-	       (if (< (* 0.5d0 (abs (- (* (- xa xc) (- yb ya))
-				       (* (- xa xb) (- yc ya)))))
-		      0.1d0)
-		   (add-point xa ya)
-		   (let* ((xp1 (+ (* 0.5d0 xa) (* 0.5d0 xb)))
-			  (yp1 (+ (* 0.5d0 ya) (* 0.5d0 yb)))
-			  (xp2 (+ (* 0.5d0 xb) (* 0.5d0 xc)))
-			  (yp2 (+ (* 0.5d0 yb) (* 0.5d0 yc)))
-			  (xp3 (+ (* 0.5d0 xp1) (* 0.5d0 xp2)))
-			  (yp3 (+ (* 0.5d0 yp1) (* 0.5d0 yp2))))
-		     (add-curve xa ya xp1 yp1 xp3 yp3)
-		     (add-curve xp3 yp3 xp2 yp2 xc yc)))))
+	       (let ((count (lines-per-curve (+ xa (* -2 xb) xc)
+					     (+ ya (* -2 yb) yc))))
+		 (declare (type fixnum count))
+		 (dotimes (i count)
+		   (let* ((u (/ (float i 1d0) count))
+			  (v (- 1 u))
+			  (a (* v v))
+			  (b (* 2 u v))
+			  (c (* u u)))
+		     (add-point (+ (* a xa) (* b xb) (* c xc))
+				(+ (* a ya) (* b yb) (* c yc))))))))
       (zpb-ttf:do-contour-segments (start control end) contour
 	(if (null control)
 	    (add-point (x start) (y start))
@@ -157,10 +169,28 @@
 		(+ left ink-left)
 		(+ top ink-top))))))
 
+;;; The library reads the outline and the bounding box of a glyph, and the name
+;;; of a font, when they are asked for the first time.  The stream for that
+;;; belongs to the font loader, which all sizes of a font and all threads share.
+(defvar *reading-lock* (sb-thread:make-mutex :name "TrueType file"))
+
+(defun call-with-reading-lock (function)
+  (sb-thread:with-recursive-lock (*reading-lock*)
+    (funcall function)))
+
+(defun glyph-contours (glyph)
+  (call-with-reading-lock (lambda () (zpb-ttf:contours glyph))))
+
+(defun glyph-box (glyph)
+  (call-with-reading-lock (lambda () (zpb-ttf:bounding-box glyph))))
+
+(defun postscript-name (font-loader)
+  (call-with-reading-lock (lambda () (zpb-ttf:postscript-name font-loader))))
+
 (defun instantiate-glyph (units/em glyph point-size resolution)
   (let ((factor (coerce (/ (* point-size resolution 1/72) units/em) 'double-float))
 	(outline (clim3-rendering:make-outline)))
-    (loop for contour across (zpb-ttf:contours glyph)
+    (loop for contour across (glyph-contours glyph)
 	  do (add-contour outline contour factor))
     (multiple-value-bind (mask x-offset y-offset)
 	(outline-mask outline :even-odd)
@@ -244,7 +274,7 @@
   (let* ((loader (font-loader font))
 	 (boxes (loop for char across characters
 		      when (has-character-p loader char)
-			collect (zpb-ttf:bounding-box
+			collect (glyph-box
 				 (zpb-ttf:find-glyph char loader))))
 	 (top (loop for box in boxes maximize (aref box 3)))
 	 (bottom (loop for box in boxes minimize (aref box 1)))

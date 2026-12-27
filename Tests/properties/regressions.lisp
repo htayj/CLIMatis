@@ -44,6 +44,63 @@
 (define-regression keys.keypad-follows-num-lock.shift-with-num-lock
   keys.keypad-follows-num-lock 7 #x1001)
 
+(define-regression keys.caps-lock-is-not-for-shortcuts.control
+  keys.caps-lock-is-not-for-shortcuts #x2040)
+
+(define-regression keys.caps-lock-is-not-for-shortcuts.typed
+  keys.caps-lock-is-not-for-shortcuts #x2000)
+
+(define-regression gadgets.a-held-button-is-sunk.leave-and-return
+  gadgets.a-held-button-is-sunk :button
+  ((:move t) (:press 1) (:move nil) (:move t) (:release 1)))
+
+(define-regression gadgets.a-held-button-is-sunk.while-another-one-is-held
+  gadgets.a-held-button-is-sunk :button ((:press 3) (:move t) (:press 1)))
+
+(define-regression gadgets.a-held-button-is-sunk.flat
+  gadgets.a-held-button-is-sunk :butcon ((:move t) (:press 1) (:lose)))
+
+(define-regression scrolling.view-matches-a-model.shift-and-wheel
+  scrolling.view-matches-a-model clim3:scroll (300 300)
+  ((:shift-wheel 0 2) (:shift-wheel 1 0) (:wheel 0 1)))
+
+(define-regression gadgets.a-slider-shows-its-value.key-and-drag
+  gadgets.a-slider-shows-its-value :horizontal (0 1 1/4)
+  ((:key :right) (:drag 150 nil) (:drag 10 t) (:set 100)))
+
+(define-regression menus.the-focus-comes-back-without-scrolling.after-a-menu
+  menus.the-focus-comes-back-without-scrolling nil 0 200 nil nil)
+
+(define-regression menus.the-focus-comes-back-without-scrolling.after-a-modal-zone
+  menus.the-focus-comes-back-without-scrolling t 11 240 0 t)
+
+(define-regression fields.a-key-shows-what-it-is-for.text-below-the-view
+  fields.a-key-shows-what-it-is-for :field 1 300 0 ((0 :text) (0 :f1) (0 #\a)))
+
+(define-regression fields.a-key-shows-what-it-is-for.caret-in-a-long-editor
+  fields.a-key-shows-what-it-is-for :editor 2 100 100 ((900 :end) (0 #\a)))
+
+(define-regression fields.a-key-shows-what-it-is-for.caret-of-a-field-partly-in-view
+  fields.a-key-shows-what-it-is-for :field 2 0 19 ((1 :text)))
+
+(define-regression fields.a-key-shows-what-it-is-for.slider
+  fields.a-key-shows-what-it-is-for :slider 1 0 300 ((300 :end)))
+
+(define-regression fields.the-caret-is-not-on-the-prompt.field
+  fields.the-caret-is-not-on-the-prompt nil "Mine")
+
+(define-regression typein.a-request-moves-no-view.interactor-out-of-view
+  typein.a-request-moves-no-view t 0 0 nil nil :supply)
+
+(define-regression typein.a-request-moves-no-view.gives-back-out-of-view
+  typein.a-request-moves-no-view nil 0 240 t t :supply)
+
+(define-regression focus.is-scrolled-into-view.tab
+  focus.is-scrolled-into-view 3 (30 30 30) ((:tab) (:tab) (:back-tab) (:focus 2)))
+
+(define-regression focus.is-scrolled-into-view.click
+  focus.is-scrolled-into-view 1 (30 30 30 30) ((:scroll 10) (:click 1) (:click 69)))
+
 (define-regression mailbox.drops-only-superseded-events.pin-1
   mailbox.drops-only-superseded-events ((:push :motion 1 0) (:push :motion 0 0)))
 
@@ -395,6 +452,17 @@
   sdl.keypad-of-a-real-keymap t
   ((7 nil nil) (7 t nil) (7 nil t) (7 t t) (5 nil nil) (10 nil nil) (10 t nil)))
 
+(define-regression sdl.caps-lock-of-a-real-keymap.shortcuts
+  sdl.caps-lock-of-a-real-keymap nil
+  ((:control nil t) (:control t t) (:meta nil t) (:super nil t) (:control nil nil)))
+
+(define-regression sdl.caps-lock-of-a-real-keymap.with-shift
+  sdl.caps-lock-of-a-real-keymap nil ((:none t t) (:none nil t)))
+
+(define-regression sdl.caps-lock-of-a-real-keymap.text
+  sdl.caps-lock-of-a-real-keymap t
+  ((:none nil t) (:none t t) (:none t nil) (:none nil nil) (:control nil t)))
+
 (define-regression sdl.hyper-of-a-real-keymap.modifier-of-super
   sdl.hyper-of-a-real-keymap "Hyper_L" "Mod4" t ((0 t) (2 t) (4 t) (3 nil)))
 
@@ -415,6 +483,15 @@
 
 (define-regression events.clx-keypad-follows-num-lock.shift-with-num-lock
   events.clx-keypad-follows-num-lock 7 4 #x11)
+
+(define-regression events.clx-caps-lock-is-not-for-shortcuts.control
+  events.clx-caps-lock-is-not-for-shortcuts 25 #x06)
+
+(define-regression events.clx-caps-lock-is-not-for-shortcuts.typed
+  events.clx-caps-lock-is-not-for-shortcuts 0 #x02)
+
+(define-regression events.clx-caps-lock-is-not-for-shortcuts.typed-with-shift
+  events.clx-caps-lock-is-not-for-shortcuts 0 #x03)
 
 (define-regression events.clx-keys-without-a-character.scroll-lock
   events.clx-keys-without-a-character (#(#xff14 #xff14) nil) 0)
@@ -727,6 +804,117 @@
   ((:margins 5 6 ((:string "ab") (:margins 1 2 ((:terpri) (:string "c") (:block 5 5)))
                   (:collect ((:string "d")))))))
 
+(define-regression select-text.every-gap-round-trips-after-insertion.fractional
+  select-text.every-gap-round-trips-after-insertion 5/4 t "Wi" 17)
+
+(define-regression select-text.every-gap-round-trips-after-insertion.double
+  select-text.every-gap-round-trips-after-insertion 2 nil "abc" 4)
+
+(define-regression select-text.gaps-follow-the-paint.midpoint
+  select-text.gaps-follow-the-paint 3/2 nil "Wi" 7)
+
+(define-regression select-text.gaps-follow-the-paint.combining
+  select-text.gaps-follow-the-paint 5/4 t "ạb" 4)
+
+(define-regression select-text.each-row-owns-its-top.zero-height
+  select-text.each-row-owns-its-top (3 0 5 0 1 6))
+
+(define-regression select-text.hit-inside-a-presentation.red
+  select-text.hit-inside-a-presentation t 3/2)
+
+(define-regression select-text.soft-line-end-keeps-its-side.spaces
+  select-text.soft-line-end-keeps-its-side :center 32)
+
+(define-regression select-text.shift-reserves-text-not-the-click.wildcard
+  select-text.shift-reserves-text-not-the-click t nil)
+
+(define-regression select-text.shift-reserves-text-not-the-click.block
+  select-text.shift-reserves-text-not-the-click :extend-selection t)
+
+(define-regression select-text.question-is-local-to-the-window.here
+  select-text.question-is-local-to-the-window t nil)
+
+(define-regression select-text.question-is-local-to-the-window.elsewhere
+  select-text.question-is-local-to-the-window t t)
+
+(define-regression select-text.mark-without-interrupting-a-command.keep-typing
+  select-text.mark-without-interrupting-a-command nil :f7)
+
+(define-regression select-text.mark-without-interrupting-a-command.field-first
+  select-text.mark-without-interrupting-a-command t :tab)
+
+(define-regression select-text.only-copy-reports-refusal.missing-primary
+  select-text.only-copy-reports-refusal :primary nil)
+
+(define-regression select-text.only-copy-reports-refusal.no-clipboard
+  select-text.only-copy-reports-refusal :clipboard nil)
+
+(define-regression select-text.only-copy-reports-refusal.driver-fault
+  select-text.only-copy-reports-refusal :primary t)
+
+(define-regression select-text.notice-has-visible-lettering.covered
+  select-text.notice-has-visible-lettering 1)
+
+(define-regression select-text.primary-is-one-complete-snapshot.exact
+  select-text.primary-is-one-complete-snapshot 0 t nil)
+
+(define-regression select-text.primary-is-one-complete-snapshot.over
+  select-text.primary-is-one-complete-snapshot -1 nil nil)
+
+(define-regression select-text.primary-is-one-complete-snapshot.abort
+  select-text.primary-is-one-complete-snapshot 1 nil t)
+
+(define-regression select-text.scroll-by-elapsed-time.fractional
+  select-text.scroll-by-elapsed-time 1440 19 1 60)
+
+(define-regression select-text.stationary-pointer.far
+  select-text.stationary-pointer 100 :release)
+
+(define-regression select-text.stationary-pointer.stale
+  select-text.stationary-pointer 1 :clear)
+
+(define-regression select-text.release-and-abort.last-event
+  select-text.release-and-abort 2 t)
+
+(define-regression select-text.release-and-abort.whole-line
+  select-text.release-and-abort 3 nil)
+
+(define-regression select-text.drag-through-output.reversed
+  select-text.drag-through-output t t :chord)
+
+(define-regression select-text.drag-through-output.trim
+  select-text.drag-through-output nil nil :trim)
+
+(define-regression select-text.presentation-drag-keeps-its-threshold.drag
+  select-text.presentation-drag-keeps-its-threshold 5)
+
+(define-regression select-text.update-keeps-only-live-places.inner
+  select-text.update-keeps-only-live-places t t)
+
+(define-regression select-text.keyboard-and-pixels.through-a-presentation
+  select-text.keyboard-and-pixels t 3/2 8)
+
+(define-regression select-text.a-mark-survives-only-its-output.trim
+  select-text.a-mark-survives-only-its-output nil 3)
+
+(define-regression select-text.motion-reads-each-unit-once.over-a-line
+  select-text.motion-reads-each-unit-once (:split :nested :blank :deep :letters) t)
+
+(define-regression select-text.slices-in-reading-order.closed-inside
+  select-text.slices-in-reading-order (:closed :split :deep :word) nil)
+
+(define-regression select-text.places-stay-with-their-row.trim
+  select-text.places-stay-with-their-row 2 t)
+
+(define-regression select-text.slices-in-reading-order.terminal-newline
+  select-text.slices-in-reading-order (:letters :word :icon :blank :blank) t)
+
+(define-regression select-text.slices-in-reading-order.no-columns
+  select-text.slices-in-reading-order (:empty :letters) nil)
+
+(define-regression select-text.slices-in-reading-order.nested
+  select-text.slices-in-reading-order (:stop :nested :block :letters) nil)
+
 (define-regression text-streams.margins-move-the-output.wrapped
   text-streams.margins-move-the-output
   ((:string "abff ab. fbffa ab. fbfa ab.") (:block 20 5)) 5 7 60 t 3/2)
@@ -924,6 +1112,11 @@
 (define-regression choices.match-a-model.last-row
   choices.match-a-model :list t 12 ((:key :end nil)))
 
+(define-regression choices.match-a-model.items-that-are-not-next-to-each-other
+  choices.match-a-model :multiple-list t 12
+  ((:key :home nil) (:key :down (:control)) (:key :end (:control))
+   (:key :space (:control))))
+
 (define-regression gadgets.a-slider-tells-its-client.set-while-dragging
   gadgets.a-slider-tells-its-client 5/2 :horizontal nil
   ((:press-bar 0) (:set 1) (:release)))
@@ -1025,6 +1218,12 @@
 
 (define-regression pointer-documentation.changes-are-noted-once.request
   pointer-documentation.changes-are-noted-once (:empty) () ((:context integer)))
+
+;;; The pointer stays on a presentation that a gesture is for.
+(define-regression pointer-documentation.changes-are-noted-once.request-under-gestures
+  pointer-documentation.changes-are-noted-once
+  (:gem 5 (:empty)) ((t t :select 0 t :action))
+  ((:move 5 5) (:context string)))
 
 (define-regression presentation-types.admission-matches-reference.keyword
   presentation-types.admission-matches-reference (keyword symbol real))
@@ -1443,6 +1642,16 @@
   ("Wave" "in" "fjord" "Tavern" "50%" "(a)" "Wave" "λx" "<<end>>" "1,234.5" "Wave" "in"
    "fjord" "äöü" "Tavern" "in" "50%" "Wave" "fjord" "(a)" "Tavern" "in" "Wave")
   14 :center 130 50)
+
+(define-regression pdf.mixed-text-looks-the-same.small-dot
+  pdf.mixed-text-looks-the-same "̣" 15)
+
+;;; The marks are a dot below twice, and an acute accent with a circumflex.
+(define-regression pdf.mixed-text-looks-the-same.dot-twice
+  pdf.mixed-text-looks-the-same "̣̣" 8)
+
+(define-regression pdf.mixed-text-looks-the-same.overlapping-accents
+  pdf.mixed-text-looks-the-same "́̂" 10)
 
 (define-regression pdf.pages-are-as-high-as-their-paragraphs.two-words
   pdf.pages-are-as-high-as-their-paragraphs ("Wave" "Wave") 6 130)
@@ -2104,6 +2313,10 @@
   text-objects.a-drag-starts-where-the-press-was nil "ab" 40 10 1
   ((:command :beginning-of-line nil) (:type 0) (:move 5 10)))
 
+(define-regression text-objects.a-drag-starts-where-the-press-was.yanked
+  text-objects.a-drag-starts-where-the-press-was nil "a" 4 4 2
+  ((:command :backward-kill-word nil) (:command :yank nil)))
+
 (define-regression fields.nothing-is-typed-behind-a-layer.another-window
   fields.nothing-is-typed-behind-a-layer (:field :field) ((nil nil)) "ab")
 
@@ -2203,6 +2416,27 @@
 (define-regression typed-input.a-default-is-for-an-empty-field.wrong-text
   typed-input.a-default-is-for-an-empty-field "x" nil)
 
+(define-regression typed-fields.the-client-knows-the-object.caret
+  typed-fields.the-client-knows-the-object 0 -1 ((:type 6) (:key (:left)) (:key (#\Return))))
+
+(define-regression typed-fields.the-client-knows-the-object.given-back
+  typed-fields.the-client-knows-the-object 0 -1 ((:type 6) (:type 9) (:give-back)))
+
+(define-regression typed-fields.the-client-knows-the-object.wrong-given-back
+  typed-fields.the-client-knows-the-object 0 0 ((:type 17) (:give-back)))
+
+(define-regression typed-fields.the-client-knows-the-object.another-type
+  typed-fields.the-client-knows-the-object 0 0 ((:type 17) (:change-type 1)))
+
+(define-regression typed-fields.the-client-knows-the-object.same-name
+  typed-fields.the-client-knows-the-object 3 0 ((:give 8) (:give 10)))
+
+(define-regression typed-fields.show-any-object.same-name
+  typed-fields.show-any-object 1 5)
+
+(define-regression typed-fields.show-any-object.no-text
+  typed-fields.show-any-object 2 0)
+
 (define-regression outlines.are-those-in-the-file.curves
   outlines.are-those-in-the-file :truetype ((97 600 0 (:blob 0 0 60 60))) 400)
 
@@ -2285,10 +2519,16 @@
   fallback.measured-like-painted 0 "́")
 
 (define-regression fallback.late-glyphs-are-shown.after-three-seconds
-  fallback.late-glyphs-are-shown :text "a漢字b" 1 (1 3))
+  fallback.late-glyphs-are-shown :text "a漢字b" 1 (1 3) :nothing)
 
 (define-regression fallback.late-glyphs-are-shown.editor
-  fallback.late-glyphs-are-shown :editor "a漢字b" 3/2 (1/10 3/10))
+  fallback.late-glyphs-are-shown :editor "a漢字b" 3/2 (1/10 3/10) :nothing)
+
+(define-regression fallback.late-glyphs-are-shown.before-the-event-loop
+  fallback.late-glyphs-are-shown :text "e漢́" 2 (1/10 3/10) :wait)
+
+(define-regression fallback.late-glyphs-are-shown.already-in-the-first-look
+  fallback.late-glyphs-are-shown :text "e漢́" 2 (1/10 3/10) :update)
 
 (define-regression fallback.fonts-of-styles-are-waited-for.three-seconds
   fallback.fonts-of-styles-are-waited-for (1 3) nil)
@@ -3308,6 +3548,79 @@
 (define-regression typein.every-answer-can-be-reached.last-row
   typein.every-answer-can-be-reached 40 39 150 1)
 
+(define-regression dialogs.only-the-contents-matter.a-field-comes-back
+  dialogs.only-the-contents-matter t nil
+  ((:set 1) (:focus 1) (:type 1) (:set 0) (:set 1) (:finish)))
+
+(define-regression dialogs.only-the-contents-matter.supplied-objects
+  dialogs.only-the-contents-matter t nil
+  ((:supply 0) (:focus 1) (:supply 6) (:key (#\Tab)) (:supply 7)))
+
+(define-regression dialogs.only-the-contents-matter.keys-in-a-flat-dialog
+  dialogs.only-the-contents-matter nil nil ((:type 6) (:type 7) (:key (#\Tab)) (:type 6)))
+
+(define-regression dialogs.only-the-contents-matter.moving-the-caret
+  dialogs.only-the-contents-matter t nil ((:type 6) (:key (:left)) (:key (:left))))
+
+(define-regression dialogs.only-the-contents-matter.a-new-field-after-done
+  dialogs.only-the-contents-matter t nil ((:finish) (:set 2)))
+
+(define-regression dialogs.only-the-contents-matter.refused
+  dialogs.only-the-contents-matter nil t ((:set 2) (:focus 1) (:type 6) (:finish)))
+
+(define-regression dialogs.only-the-contents-matter.fields-that-a-default-calls-for
+  dialogs.only-the-contents-matter t nil ((:key (:left))))
+
+(define-regression dialogs.only-the-contents-matter.no-field-has-the-focus
+  dialogs.only-the-contents-matter nil nil ((:key (#\Tab :shift)) (:key (:left))))
+
+(define-regression dialogs.only-the-contents-matter.return-on-the-cancel-button
+  dialogs.only-the-contents-matter nil nil
+  ((:key (#\Tab)) (:key (#\Tab :shift)) (:key (#\Tab :shift)) (:key (#\Return))))
+
+(define-regression dialogs.new-objects-for-the-same-text.same-type
+  dialogs.new-objects-for-the-same-text (1 2) nil)
+
+(define-regression dialogs.new-objects-for-the-same-text.another-type
+  dialogs.new-objects-for-the-same-text (1 2) t)
+
+(define-regression dialogs.each-style-shows-the-value.nothing-chosen
+  dialogs.each-style-shows-the-value 1 0 t ())
+
+(define-regression dialogs.each-style-shows-the-value.operating-a-gadget
+  dialogs.each-style-shows-the-value 0 0 t ((:key (#\Space))))
+
+(define-regression dialogs.each-style-shows-the-value.the-menu-of-an-old-gadget
+  dialogs.each-style-shows-the-value 1 1 nil
+  ((:key (:down)) (:key (:down)) (:style 6) (:key (#\Space))))
+
+(define-regression dialogs.each-style-shows-the-value.from-a-gadget-to-a-text
+  dialogs.each-style-shows-the-value 1 0 t ((:set 1) (:style 3) (:style 1)))
+
+(define-regression dialogs.the-hint-has-the-prompt.text
+  dialogs.the-hint-has-the-prompt "Age" nil)
+
+(define-regression dialogs.the-hint-has-the-prompt.gadget
+  dialogs.the-hint-has-the-prompt "Age:" t)
+
+(define-regression dialogs.a-gadget-with-several-parts.second-part
+  dialogs.a-gadget-with-several-parts t t)
+
+(define-regression dialogs.return-goes-to-what-is-missing.before-it
+  dialogs.return-goes-to-what-is-missing (t nil t nil) 3)
+
+(define-regression dialogs.return-goes-to-what-is-missing.nothing
+  dialogs.return-goes-to-what-is-missing (nil nil) 0)
+
+(define-regression dialogs.nothing-is-left-behind.nested
+  dialogs.nothing-is-left-behind :finish t)
+
+(define-regression dialogs.nothing-is-left-behind.window-closed
+  dialogs.nothing-is-left-behind :close nil)
+
+(define-regression dialogs.nothing-is-left-behind.error
+  dialogs.nothing-is-left-behind :error t)
+
 (define-regression typein.goes-to-another-window.typed-text
   typein.goes-to-another-window "42" nil)
 
@@ -3343,6 +3656,9 @@
 
 (define-regression application.runs-and-exits-like-model.question
   application.runs-and-exits-like-model ((:ask 0) (:supply 0) (:ask 0) (:escape 0)) nil nil)
+
+(define-regression application.runs-and-exits-like-model.key-of-a-command-while-asking
+  application.runs-and-exits-like-model ((:ask 0) (:fail 0)) nil nil)
 
 (define-regression damage.equals-a-complete-repaint.pane-without-a-field
   damage.equals-a-complete-repaint
@@ -3598,6 +3914,10 @@
 (define-regression measuring.methods-of-other-ports-are-called.text
   measuring.methods-of-other-ports-are-called "ab" 0 nil 1)
 
+;;; The lines go to and fro, so there is an outline without any area.
+(define-regression measuring.truetype-edges-equal-the-points.no-area
+  measuring.truetype-edges-equal-the-points (((0 0 nil) (1 -16 nil))) 5)
+
 (define-regression measuring.truetype-edges-equal-the-points.curve
   measuring.truetype-edges-equal-the-points
   (((0 0 t) (900 0 nil) (900 900 t) (0 700 t))) 40)
@@ -3605,6 +3925,21 @@
 (define-regression measuring.foreign-edges-equal-the-points.curve
   measuring.foreign-edges-equal-the-points
   (0 0) ((900 0 900 900 0 700)) (nil) 40)
+
+(define-regression threads.fonts-are-the-same-for-all.many-letters
+  threads.fonts-are-the-same-for-all
+  ((0 1 #.(coerce (loop for code from #xa1 to #x24f collect (code-char code)) 'string))
+   (0 2 "abc") (3 1 "abc"))
+  4)
+
+(define-regression threads.types-are-the-same-for-all.each
+  threads.types-are-the-same-for-all (0 1 2 3 4 5 6 7 8) 4)
+
+(define-regression threads.names-of-colors-are-kept.many
+  threads.names-of-colors-are-kept 300 4)
+
+(define-regression threads.new-font-tables-can-be-shared.forgotten
+  threads.new-font-tables-can-be-shared clim3-fonts::forget-fonts)
 
 (define-regression measuring.the-open-file-is-that-of-the-font.two-boxes
   measuring.the-open-file-is-that-of-the-font
@@ -4129,6 +4464,11 @@
   ((:scroll-slot 0 7) (:scroll 0 50) (:switch 1) (:type 0) (:switch 0) (:switch 2)
    (:switch 0) (:run-again 1) (:run-again 0)))
 
+(define-regression frames.layouts-match-a-model.typing-out-of-view
+  frames.layouts-match-a-model (:field) ((0) ())
+  ((:type 0) (:type 0) (:scroll-slot 0 10) (:type 0) (:scroll-slot 0 0) (:type 0) (:switch 1)
+   (:switch 0)))
+
 (define-regression frames.layouts-match-a-model.trouble
   frames.layouts-match-a-model (:scroll :field :field) ((0) (0 1) (2))
   ((:trouble :pane 1 :error 1) (:trouble :layout 1 :throw 1) (:trouble :layout 1 :switch 1)
@@ -4357,6 +4697,123 @@
   children.threads-count-every-mark
   1000)
 
+(define-regression typed-input.an-answer-comes-with-its-parts.two-possibilities
+  typed-input.an-answer-comes-with-its-parts 7 0 1)
+
+(define-regression typed-input.an-answer-comes-with-its-parts.command
+  typed-input.an-answer-comes-with-its-parts 12 1 0)
+
+(define-regression typed-input.each-answer-is-noted-once.interrupted
+  typed-input.each-answer-is-noted-once (:person :pay 5 :none :pay 7 :person))
+
+(define-regression edit.commands-match-the-model.yank-pop
+  edit.commands-match-the-model "ab c"
+  (:backward-kill-word :beginning-of-line :kill-word :yank :yank-pop :yank-pop :yank-pop
+   :backward-char :yank-pop))
+
+(define-regression edit.undo-and-redo-match-the-model.yank-pop
+  edit.undo-and-redo-match-the-model "ab c"
+  (:backward-kill-word :beginning-of-line :kill-word :yank :yank-pop (:undo 1) :yank-pop
+   (:undo 1)))
+
+(define-regression input-history.answers-are-remembered.every-way
+  input-history.answers-are-remembered
+  ((:typed 0 t) (:command 0 t) (:clicked 1 t) (:typed 1 t) (:typed 2 nil) (:clicked 2 other)
+   (:command 2 t) (:typed 0 t) (:typed 1 t)))
+
+(define-regression input-history.a-yank-is-for-the-part-at-the-caret.first-argument
+  input-history.a-yank-is-for-the-part-at-the-caret 0 1 2 nil)
+
+(define-regression input-history.a-yank-is-for-the-part-at-the-caret.empty
+  input-history.a-yank-is-for-the-part-at-the-caret 0 0 1 t)
+
+(define-regression input-history.earlier-lines-are-recalled.and-back
+  input-history.earlier-lines-are-recalled
+  ("x" :up :up :down :down :up "7" :up :down) ("7" "8"))
+
+(define-regression input-history.secrets-are-not-remembered.argument
+  input-history.secrets-are-not-remembered 5 t)
+
+(define-regression input-history.secrets-are-not-remembered.argument-of-a-click
+  input-history.secrets-are-not-remembered 5 nil)
+
+(define-regression input-history.secrets-are-not-remembered.inside-an-argument
+  input-history.secrets-are-not-remembered 6 t)
+
+(define-regression input-history.secrets-are-not-remembered.another-history
+  input-history.secrets-are-not-remembered 1 t)
+
+(define-regression command.named-arguments-can-be-read-back.other-order
+  command.named-arguments-can-be-read-back 3 4 t (:d :c))
+
+(define-regression command.defaults-are-those-of-the-call.asked
+  command.defaults-are-those-of-the-call 3 nil :ask nil)
+
+(define-regression command.defaults-are-those-of-the-call.nothing-given
+  command.defaults-are-those-of-the-call 3 nil nil nil)
+
+(define-regression typed-input.space-completes-a-single-name.completed
+  typed-input.space-completes-a-single-name ((#\a #\b) (#\b)) (#\a) :end)
+
+(define-regression typed-input.space-completes-a-single-name.right-as-it-is
+  typed-input.space-completes-a-single-name ((#\a #\b) (#\a)) (#\a) :end)
+
+(define-regression typed-input.space-completes-a-single-name.quoted
+  typed-input.space-completes-a-single-name ((#\a #\Space #\b)) (#\a) :quoted)
+
+(define-regression typed-input.space-completes-a-single-name.with-a-space
+  typed-input.space-completes-a-single-name ((#\a #\Space #\b)) (#\a) :end)
+
+(define-regression typed-input.a-whole-name-is-its-object.another-begins-alike
+  typed-input.a-whole-name-is-its-object ((#\a #\Space #\b) (#\a) (#\a #\Space #\b #\a)) 0)
+
+(define-regression command.a-default-that-fails-is-not-replaced.negative
+  command.a-default-that-fails-is-not-replaced -9)
+
+(define-regression command.a-default-that-fails-is-not-replaced.positive
+  command.a-default-that-fails-is-not-replaced 9)
+
+(define-regression keyboard.a-scroller-takes-the-focus-if-nothing-inside-does.alone
+  keyboard.a-scroller-takes-the-focus-if-nothing-inside-does nil nil
+  ((:contents 300) (:tab) (:tab) (:key :down) (:key :end)))
+
+(define-regression keyboard.a-scroller-takes-the-focus-if-nothing-inside-does.field-inside
+  keyboard.a-scroller-takes-the-focus-if-nothing-inside-does t nil
+  ((:contents 300) (:tab) (:tab) (:key :down) (:tab)))
+
+(define-regression keyboard.the-target-matches-a-model.the-next-one-does-not-follow
+  keyboard.the-target-matches-a-model
+  (:pile ((:brick 20 20 (:gem 3 (:empty))) (:gem 4 (:empty)))) () ((integer nil))
+  ((:key :next) (:clear 1) (:key :select)))
+
+(define-regression keyboard.the-target-matches-a-model.another-object
+  keyboard.the-target-matches-a-model (:gem 3 (:empty)) () ((integer nil))
+  ((:key :next) (:new-object 0) (:key :select)))
+
+(define-regression keyboard.a-hint-is-a-click.half-covered
+  keyboard.a-hint-is-a-click
+  (:gem 4 (:corner (:brick 45 45 (:gem 3 (:empty))))) () ((integer nil))
+  nil nil)
+
+(define-regression keyboard.a-hint-is-a-click.focus-around-something
+  keyboard.a-hint-is-a-click
+  (:field (:corner (:brick 45 45 (:gem 3 (:empty))))) () ((integer nil))
+  nil nil)
+
+(define-regression keyboard.a-hint-is-a-click.the-same-object-inside
+  keyboard.a-hint-is-a-click
+  (:gem 3 (:corner (:brick 30 30 (:gem 3 (:empty))))) () ((integer nil))
+  nil nil)
+
+(define-regression keyboard.hints-are-beside-each-other.small-targets
+  keyboard.hints-are-beside-each-other 6 6 8 8 () 0)
+
+(define-regression keyboard.hints-are-beside-each-other.dense-table
+  keyboard.hints-are-beside-each-other 20 10 64 22 () 0)
+
+(define-regression keyboard.hints-are-beside-each-other.many-in-a-corner
+  keyboard.hints-are-beside-each-other 20 10 4 4 () 0)
+
 (define-regression typed-input.an-outer-text-stays-as-it-is.a-number
   typed-input.an-outer-text-stays-as-it-is "1" 23 45)
 
@@ -4461,6 +4918,36 @@
 
 (define-regression typein.a-question-without-a-window.given-up
   typein.a-question-without-a-window nil 2 "4" :abort)
+
+(define-regression typed-input.a-dialog-gets-the-line.abbreviated
+  typed-input.a-dialog-gets-the-line 1 t)
+
+(define-regression typed-input.a-dialog-gets-the-line.wrong-argument
+  typed-input.a-dialog-gets-the-line 2 nil)
+
+(define-regression typed-input.a-dialog-gets-the-line.named-arguments
+  typed-input.a-dialog-gets-the-line 6 t)
+
+(define-regression typed-input.a-dialog-gets-the-line.no-command
+  typed-input.a-dialog-gets-the-line 12 t)
+
+(define-regression syntax.a-type-has-words-for-a-wrong-name.wrong
+  syntax.a-type-has-words-for-a-wrong-name ((#\a #\b)) (#\b) nil nil)
+
+(define-regression syntax.a-type-has-words-for-a-wrong-name.unfinished
+  syntax.a-type-has-words-for-a-wrong-name ((#\a #\b)) (#\a) nil nil)
+
+(define-regression syntax.a-type-has-words-for-a-wrong-name.inside
+  syntax.a-type-has-words-for-a-wrong-name ((#\a #\b)) (#\b) t t)
+
+(define-regression command.a-direct-call-checks-the-names.wrong-name
+  command.a-direct-call-checks-the-names 1 7 (:wrong))
+
+(define-regression command.a-direct-call-checks-the-names.wrong-after-right
+  command.a-direct-call-checks-the-names 1 7 (:d :wrong))
+
+(define-regression command.a-direct-call-checks-the-names.optional-without-names
+  command.a-direct-call-checks-the-names 1 7 ())
 
 (define-regression mailbox.windows-can-be-numbers.large
   mailbox.windows-can-be-numbers 0 0 t)
@@ -4610,3 +5097,90 @@
 
 (define-regression session.the-others-run-while-the-baton-is-released.computes
   session.the-others-run-while-the-baton-is-released nil)
+(define-regression keyboard.each-usable-entry-of-a-menu-has-a-hint.part-of-a-submenu
+  keyboard.each-usable-entry-of-a-menu-has-a-hint ((nil nil) (t nil) (t 3)) (1 2))
+
+(define-regression keyboard.a-plain-key-shows-hints-only-if-it-is-free.free
+  keyboard.a-plain-key-shows-hints-only-if-it-is-free nil nil t)
+
+(define-regression keyboard.a-plain-key-shows-hints-only-if-it-is-free.key-of-a-command
+  keyboard.a-plain-key-shows-hints-only-if-it-is-free :key nil t)
+
+(define-regression keyboard.a-plain-key-shows-hints-only-if-it-is-free.first-key-of-a-command
+  keyboard.a-plain-key-shows-hints-only-if-it-is-free :prefix nil t)
+
+(define-regression keyboard.a-scroller-takes-the-focus-if-nothing-inside-does.wheel
+  keyboard.a-scroller-takes-the-focus-if-nothing-inside-does nil nil
+  ((:contents 300) (:wheel 1) (:wheel 2) (:wheel -1)))
+
+(define-regression keyboard.a-scrollbar-has-a-hint-if-it-can-scroll.neither
+  keyboard.a-scrollbar-has-a-hint-if-it-can-scroll 20 20)
+
+(define-regression keyboard.a-scrollbar-has-a-hint-if-it-can-scroll.one
+  keyboard.a-scrollbar-has-a-hint-if-it-can-scroll 300 20)
+
+(define-regression keyboard.hints-leave-room-to-read.a-table
+  keyboard.hints-leave-room-to-read 8 5 34)
+
+(define-regression keyboard.a-hint-is-in-the-row-of-its-zone.low-rows
+  keyboard.a-hint-is-in-the-row-of-its-zone 10 22)
+
+(define-regression splits.sizes-follow-the-proportions.held-at-the-minimum
+  splits.sizes-follow-the-proportions
+  :horizontal (60 0) (0 1 0 0 0) 100)
+
+(define-regression splits.a-split-tells-its-client.disabled
+  splits.a-split-tells-its-client
+  :horizontal (0 0 0) ((:enable nil) (:press 0 0) (:move 100)))
+
+(define-regression splits.a-split-tells-its-client.given-up
+  splits.a-split-tells-its-client
+  :horizontal (0 0 0) ((:press 0 0) (:move 100) (:escape)))
+
+(define-regression splits.a-split-tells-its-client.a-key-during-a-drag
+  splits.a-split-tells-its-client
+  :horizontal (0 0 0) ((:press 1 0) (:key :home 0) (:escape)))
+
+(define-regression splits.an-update-keeps-what-the-user-has-set.same
+  splits.an-update-keeps-what-the-user-has-set
+  :horizontal ((:user 97) (:same)))
+
+(define-regression splits.an-update-keeps-what-the-user-has-set.another-value
+  splits.an-update-keeps-what-the-user-has-set
+  :horizontal ((:user 97) (:value (3 1))))
+
+(define-regression splits.the-height-follows-the-divider.narrow
+  splits.the-height-follows-the-divider
+  (30) (20 0))
+
+(define-regression splits.a-split-tells-its-client.a-key-when-disabled
+  splits.a-split-tells-its-client
+  :horizontal (0 0 0) ((:enable nil) (:key :page-down 0)))
+
+(define-regression splits.a-split-tells-its-client.a-double-click-when-disabled
+  splits.a-split-tells-its-client
+  :horizontal (0 0 0) ((:set (3 1 1)) (:enable nil) (:double 0)))
+
+(define-regression splits.an-update-keeps-what-the-user-has-set.not-moved
+  splits.an-update-keeps-what-the-user-has-set
+  :horizontal ((:user 147) (:default (1 4))))
+
+(define-regression splits.an-update-keeps-what-the-user-has-set.given-up
+  splits.an-update-keeps-what-the-user-has-set
+  :horizontal ((:give-up 97) (:default (1 4))))
+
+(define-regression splits.an-update-keeps-what-the-user-has-set.set-back
+  splits.an-update-keeps-what-the-user-has-set
+  :horizontal ((:user 97) (:set-back) (:default (1 4))))
+
+(define-regression marks.a-layout-can-give-a-child-two-sizes.undeclared
+  marks.a-layout-can-give-a-child-two-sizes nil 1 2 (80 40))
+
+(define-regression marks.a-layout-can-give-a-child-two-sizes.declared
+  marks.a-layout-can-give-a-child-two-sizes t 1 2 (80 40))
+
+(define-regression marks.the-check-finds-a-button-that-is-not-asked.forgotten
+  marks.the-check-finds-a-button-that-is-not-asked t nil 1)
+
+(define-regression marks.the-check-finds-a-button-that-is-not-asked.asked
+  marks.the-check-finds-a-button-that-is-not-asked nil nil 1)

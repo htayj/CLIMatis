@@ -25,7 +25,7 @@
      (:call ,(lambda (demo)
 	       (is (equal '(("Key" (:left)) ("Key" (#\a :control)))
 			  (clim3-demo-events::entries demo)))
-	       (is (= 1 (length (find-texts "(#\\a :CONTROL)"))))
+	       (is (= 1 (length (find-texts "Control-a"))))
 	       (append (list (move-to (first (find-listeners))))
 		       '((:press 1 :shift) (:release 1) (:press 4) (:press 5)
 			 (:press 6) (:press 7)))))
@@ -112,3 +112,12 @@
 			 (is (= 1 (length (find-texts
 					   "Pointer: -1, 0 (outside"))))
 			 nil))))))))))
+
+(test events.names
+  (loop for (event text) in '(((#\a :control) "Control-a")
+			      ((#\Space :shift) "Shift-Space")
+			      ((:page-up) "Page-Up")
+			      ((:button-1 :shift) "Shift-Button-1")
+			      ((0 -1 :control) "Control-0, -1"))
+	do (is (string= text (clim3-demo-events::event-text event))))
+  (is (= 1 (length (clim3-demo-events::event-text '(#\LATIN_SMALL_LETTER_E_WITH_ACUTE))))))

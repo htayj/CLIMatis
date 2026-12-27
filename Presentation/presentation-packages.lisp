@@ -4,9 +4,11 @@
   (:use #:common-lisp)
   (:export
    #:type-description
-   #:parse-name
-   #:complete-names
+   #:current-application
    #:more-tokens-p
+   #:default-view
+   #:document-supply
+   #:write-abbreviated
    #:state-of-port
    #:panes
    #:pane-limit

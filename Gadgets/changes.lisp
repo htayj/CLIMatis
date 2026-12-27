@@ -101,10 +101,12 @@
 
 (clim3-ext:declare-changes-noted
  '(raise sink outline decorated shadowed labelled-vbox labelled-hbox
-   cover backdrop focus-mark button butcon toggle
+   cover backdrop focus-mark button-edges button butcon toggle
    choice item-zone box radio-box check-box list-box option-pane option-label
    menu-bar menu-heading menu-entry menu-panel bar-action
-   scroller text-control text-field text-editor text-rows
+   scroller split hsplit vsplit divider divider-line
+   text-control text-field text-editor text-rows
+   output-surface output-wash output-strip
    clim3:standard-presentation clim3-presentation::presented-block)
  :variables (list #'theme-state)
  :any-function-p t)
@@ -136,6 +138,10 @@
 		  #'on-change #'on-drag
 		  #'backdrop-opacity #'highlighted-p #'marked-p #'focused-p))
 
+(clim3-ext:declare-changes-noted
+ '(button butcon)
+ :functions (list #'pressed-p #'armed-button #'entered-p))
+
 ;;; The track is not told when a slider gets another range, so it is one of
 ;;; the parts that are marked together with the slider.
 (defmethod distant-parts ((gadget slider))
@@ -148,11 +154,25 @@
  :functions (list #'value #'min-value #'max-value #'value-step
 		  #'orientation))
 
+(clim3-ext:declare-changes-noted
+ '(split divider)
+ :functions (list #'active-p #'actions #'enabled-p #'on-change #'on-drag
+		  #'value #'backdrop-opacity #'highlighted-p #'marked-p
+		  #'focused-p #'orientation))
+
+;;; Whether a divider is dimmed also depends on the split.
+(defun decided-by (gadget)
+  (if (typep gadget 'divider)
+      (remove nil (list gadget (divided-split gadget)))
+      (list gadget)))
+
 (defun part-noted-p (part &rest functions)
   (let ((gadget (gadget part)))
     (and (or (eq (clim3-ext:parent part) gadget)
 	     (member part (distant-parts gadget) :test #'eq))
-	 (apply #'clim3-ext:methods-noted-p gadget functions))))
+	 (every (lambda (gadget)
+		  (apply #'clim3-ext:methods-noted-p gadget functions))
+		(decided-by gadget)))))
 
 (defmethod clim3-ext:changes-noted-p ((zone cover))
   (and (call-next-method)
@@ -174,6 +194,10 @@
 (defmethod clim3-ext:changes-noted-p ((zone focus-mark))
   (and (call-next-method)
        (part-noted-p zone #'marked-p #'focused-p)))
+
+(defmethod clim3-ext:changes-noted-p ((zone button-edges))
+  (and (call-next-method)
+       (part-noted-p zone #'pressed-p #'armed-button #'entered-p)))
 
 (defun map-over-parts (function gadget)
   (mapc function (distant-parts gadget))
@@ -204,6 +228,22 @@
   (define-state-writers
     (enabled-p gadget) (on-change value-gadget) (on-drag value-gadget)
     (highlighted-p highlight-mixin) (focused-p focus-mixin)))
+
+;;; The pointer goes over many buttons without pressing them.
+(defun mark-edges (button)
+  (map-over-parts (lambda (part)
+		    (when (typep part 'button-edges)
+		      (clim3-zone::mark-changed part)))
+		  button))
+
+(defmethod (setf armed-button) :after (new-value (button release-action))
+  (declare (ignore new-value))
+  (mark-edges button))
+
+(defmethod (setf entered-p) :after (new-value (button release-action))
+  (declare (ignore new-value))
+  (unless (null (armed-button button))
+    (mark-edges button)))
 
 (defmethod (setf content) :after (new-content (zone decorated))
   (declare (ignore new-content))

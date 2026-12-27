@@ -66,7 +66,7 @@
      (:move 1 639)
      ,(check-text "Set Salary: choose a salary")
      (:snapshot "asking")
-     ,(click-number 4000 'clim3-demo-presentations::hours)
+     ,(click-number 160 'clim3-demo-presentations::hours)
      ,(check-pay "Ada" 5200)
      ,(click-number 4000 'clim3-demo-presentations::salary)
      ,(check-pay "Ada" 4000)
@@ -111,8 +111,8 @@
      ,(check-text "Transfer: choose a department")
      ;; Another command takes the place of the transfer.
      ,(click-event 'clim3-demo-presentations::describe-anything)
-     ,(click-number 3000 'clim3-demo-presentations::hours)
-     ,(check-text "This is the object 3000.")
+     ,(click-number 120 'clim3-demo-presentations::hours)
+     ,(check-text "This is the object 120.")
      (:move 1 639)
      ,(check-text "Click on a person")
      ,(department-event "Workshop")
@@ -213,3 +213,79 @@
        (:press 1)
        (:release 1)
        ,(check-text "Ada now works in Workshop.")))))
+
+;;; Check that the demo asks for what STRING says, or for nothing if it is
+;;; empty.
+(defun question-pane ()
+  (first (find-zones-if (lambda (zone) (typep zone 'clim3:prompt-pane)))))
+
+(defun check-request-line (string)
+  (check (lambda (demo)
+	   (declare (ignore demo))
+	   (is (equal string
+		      (clim3-application::shown-text (question-pane)))))))
+
+;;; The question is near the button, also while the pointer is on it, and it
+;;; is not asked in another pane at the bottom of the window.
+(defun check-question-is-near (action string)
+  (check (lambda (demo)
+	   (declare (ignore demo))
+	   (let ((text (first (zones-inside (question-pane) 'clim3-text:text))))
+	     (is (equal string (clim3-text:chars text)))
+	     (is (null (find-zones-if
+			(lambda (zone)
+			  (typep zone 'clim3-application::typein)))))
+	     (multiple-value-bind (hpos vpos) (zone-origin text)
+	       (multiple-value-bind (action-hpos action-vpos)
+		   (zone-origin (find-action-zone action))
+		 (is (< (abs (- hpos action-hpos)) 400))
+		 (is (< (abs (- vpos action-vpos)) 100))))))))
+
+(test presentations.question-near-the-command
+  (loop for (width height) in '((900 640) (5120 1440))
+	do (run-script
+	    'clim3-demo-presentations:presentations
+	    `(,(check-request-line "")
+	      ,(click-event 'clim3-demo-presentations::set-salary)
+	      ,(check-question-is-near
+		'clim3-demo-presentations::set-salary
+		"Set Salary: choose a person")
+	      ,(click-person "Vera")
+	      ,(check-request-line
+		"Set Salary: choose a salary")
+	      (:key #\Esc)
+	      ,(check-request-line "")
+	      ,(check-header "Set Salary was given up."))
+	    :width width :height height)))
+
+;;; A click on a person describes that person.  The command that waited
+;;; for a salary is given up, and the demo says so.
+(test presentations.command-takes-the-place
+  (run-script
+   'clim3-demo-presentations:presentations
+   `((:key #\s)
+     ,(click-person "Vera")
+     ,(click-person "Ada")
+     ,(check-header
+       "Ada earns 5200 for 160 hours.  Set Salary was given up.")
+     ,(check-request-line "")
+     ,(click-person "Emil")
+     ,(check-header "Emil earns 4100 for 120 hours.")
+     ;; The same command again is not worth a word.
+     (:key #\s)
+     ,(click-event 'clim3-demo-presentations::set-salary)
+     ,(check-header "Emil earns 4100 for 120 hours.")
+     ,(click-event 'clim3-demo-presentations::transfer)
+     ,(check-header "Set Salary was given up.")
+     ,(check-request-line "Transfer: choose a person"))))
+
+(test presentations.control-z
+  (run-script
+   'clim3-demo-presentations:presentations
+   `(,(check-dimmed 'clim3-demo-presentations::undo-transfer t)
+     (:key #\t)
+     ,(click-person "Ada")
+     ,(department-event "Workshop")
+     ,(check-dimmed 'clim3-demo-presentations::undo-transfer nil)
+     (:key #\z :control)
+     ,(check-text "Ada now works in Research."))))

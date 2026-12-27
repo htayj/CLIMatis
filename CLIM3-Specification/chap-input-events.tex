@@ -45,9 +45,13 @@ of \code{key-event}.
 Return a keystroke, or \code{nil} if the key does not give one (such
 as a modifier key).
 
-\Defgeneric {event-repeat-p} {key-event}
+\Defgeneric {event-repeat-p} {event}
 
-Return \emph{true} if the event is due to the key being held down.
+Return \emph{true} if the event is due to a key being held down.  It can
+be called with a \code{key-event} or a \code{text-input-event}; for a
+\code{text-input-event}, it returns \emph{true} if the text is from a
+key that is held down.  Text from an input method is never marked like
+that.
 
 \Defclass {pointer-event}
 
@@ -154,6 +158,29 @@ ignored.  Unless consumed to abort capture, keys follow the focus path,
 are checked for \code{Tab}/\code{Shift+Tab} focus movement, then offered
 to \code{*application*}, and finally given to \code{*key-handler*}.
 
+\Defgeneric {clim3-ext:preview-event} {client event}
+
+This function is called with each layer that can get input before the
+press of a key, text, or the press or release of a button is offered to
+any other client.  A method returns \emph{true} if it has used up the
+event; then a press or a key is not offered to anybody else.  For the
+release of a button, the return value does not matter: the client that
+has the pointer must learn that the button is up, and if there is none,
+the button handler is called.  While a zone has the pointer, the press
+of another button is given to that zone alone, and this function is not
+called.  The method on \code{clim3-ext:layer} calls this function with
+each floating zone in it.  The default method returns \code{nil}.  For
+a button press, the zone below the pointer is looked up anew after all
+layers have heard of the press (any previously cached path is
+forgotten), so a method can change what is under the pointer.
+
+\Defgeneric {clim3-ext:offer-unclaimed-key} {scope event}
+
+Called once for a key press declined by the focus path, before
+\code{Tab} focus traversal and application commands.  \code{scope} is
+the active input layer or, when there is none, the root of the window.
+The default method returns \code{nil}.
+
 \Defun {event-position} {event zone}
 
 Return the position of a pointer event relative to \code{zone} as two
@@ -200,6 +227,31 @@ control, or the capture changes.  Otherwise the port tries the next
 zone.  During capture only the capture client receives pointer events,
 without fallback to \code{*button-handler*}.  Only the captured zone
 and its ancestors receive \code{enter} and \code{leave}.
+
+\Defgeneric {clim3-ext:press-parts} {zone}
+
+Return a list of the zones inside \code{zone} for which \code{zone}
+itself takes presses, such as the usable entries of an open menu.  The
+default method returns the empty list.
+
+\Defgeneric {clim3-ext:pressed-part} {zone event}
+
+Return the element of \code{(clim3-ext:press-parts zone)} that the press
+\code{event} is for, or some other zone or \code{nil} if there is none.
+
+\Defgeneric {clim3-ext:press-effect} {zone event}
+
+Return what the press \code{event} would do if \code{zone} took it:
+\code{nil} for nothing, \code{:focus} if it only gives \code{zone} the
+focus, and otherwise \code{zone} itself, or a list that says it.  For a
+presentation, that is a list of the translator, the input context, and
+the object.  A method must not have any side effects.
+
+\Defun {clim3-ext:same-effect-p} {effect1 effect2}
+
+Return true if the two values of \code{clim3-ext:press-effect} are the
+same under \code{eql}, or are lists of the same length with elements
+that are.
 
 \Defclass {capture-lost-event}
 
@@ -302,7 +354,11 @@ in the window has focus, they go to the active layer or, in its absence,
 the root zone.  An unhandled \code{Tab} or \code{Shift+Tab} moves focus
 forward or backward if a zone accepts it.  If the focused zone is
 removed, focus goes to its nearest remaining ancestor that accepts it,
-if any.
+if any.  This is decided when the window is next updated, or when a key
+arrives or the focus is set before that.  A zone that has been attached
+to the same window again by then, even in another place, keeps the focus
+and is told nothing.  The same holds for a zone behind a layer that is
+to get the focus back.
 
 \Defclass {focusable}
 
@@ -329,8 +385,45 @@ focus.
 
 \Defun {focus} {zone}
 
-Give the focus to \code{zone}.  Return \emph{true} if it has the focus
-afterwards.
+Give the focus of its window to \code{zone}, and call
+\code{clim3-ext:show-focus} so that the user can see it.  Return true if
+\code{zone} then has the focus, which is not the case if it is not in
+any window, if it does not accept the focus, or if it is behind a layer.
+The functions \code{focus-next} and \code{focus-previous}, and thus the
+tab key, use this function.
+
+\Defun {clim3-ext:focus-in-place} {zone}
+
+Like \code{focus}, but no view moves.  This is how a press gives the
+focus, because what the pointer is on must stay there.  A zone that
+handles presses itself calls this function, and so does whatever gives
+the focus back to the zone that had it before, since the user can have
+scrolled away meanwhile.  Opening or closing a menu, a modal zone or a
+request moves no view.  The first key that the field of a request
+accepts shows it.
+
+\Defgeneric {clim3-ext:show-focus} {zone}
+
+This function is called when \code{zone} has been given the focus by
+\code{focus}.  The method for \code{focusable} calls
+\code{scroll-into-view} and then \code{clim3-ext:show-focus-area}.
+
+\Defgeneric {clim3-ext:show-focus-area} {zone}
+
+This function is called when \code{zone} has the focus and has accepted
+a key press or text, since it can be out of view then.  It makes the
+part visible that the next key is for: the caret of a text control, the
+item with the mark of a choice, and otherwise all of \code{zone}.  A
+zone that is larger than the view stays where it is if a part of it is
+visible.  A key that another zone accepts, or none, moves no view this
+way.
+
+\Defun {clim3-ext:scroll-area-into-view} {zone hpos vpos width height \newline
+  \key partly-p}
+
+Like \code{scroll-into-view}, for an area of \code{zone}, whose layout
+must be valid.  If \code{partly-p} is true, an area that is larger than
+a view and partly visible in it does not move that view.
 
 \Defun {focused-zone} {root}
 
@@ -354,6 +447,81 @@ combination is \code{progn}.
 Move the focus in \code{root} to the next or previous zone in
 \code{container} that accepts focus.  Return the newly focused zone
 or \code{nil} if there is none.
+
+\section{Pointing with the keyboard}
+\label{sec-input-keyboard-pointing}
+
+\subsection{The target of the keys}
+
+One zone at a time can be the \emph{target} of the keys.  It takes the
+place of the zone at the pointer: it is highlighted, and the
+documentation of the pointer is about it and names keys instead of
+buttons.  The focus stays where it is.
+
+The gesture \code{:next-target}, by default Alt and the down arrow, goes
+to the next zone in view that can be the target, and
+\code{:previous-target}, Alt and the up arrow, to the previous one.
+While an argument is asked for, these are the presentations that can be
+the argument.  The return key does what the gesture \code{:select} does
+with a button, and the menu key, or shift and F10, what the gesture
+\code{:menu} does.
+
+The target ends when the user types something else, moves the pointer,
+presses a button, or turns the wheel, and also when the zone is deleted
+or hidden, shows another object, or is no longer acceptable.  It never
+moves to another zone by itself.
+
+\Defgeneric {clim3-ext:key-target-p} {zone gestures}
+
+Return \code{t} if \code{zone} can be the target now, \code{:later} if
+it could be in another context, and \code{nil} otherwise.
+\code{gestures} is the value of \code{(clim3-ext:key-gestures)}.
+
+\Defgeneric {clim3-ext:key-object} {zone}
+
+Return what \code{zone} stands for.  The target ends when this is no
+longer the same under \code{eql}.
+
+\Defgeneric {clim3-ext:key-action} {zone event}
+
+Return a function without parameters that does what the key press
+\code{event} means for \code{zone}, or \code{nil} if it means nothing.
+
+\subsection{Hints}
+
+Hints are letters at everything in view that a click does something to.
+Typing the letters of a label is the same as a click at a place where
+its zone is on top.  The pointer does not move, and no zone is told that
+it has moved.  If the shift key is held for the last letter, the click
+is one with the button for menus.  With the control key, the zone
+becomes the target of the keys, or gets the focus.
+
+There is no label for a press that does nothing.  A zone that contains
+others with a label does not have one if a press on it only gives it the
+focus, or does the same as a press on one of them.
+
+A label is to the left of its zone if there is no text in the way, so
+that the first letters can be read.  Otherwise it is at the upper left
+corner of a tall zone, and in the row of a low one.
+
+No label starts another one, and none changes while the labels are
+shown.  They do not cover each other as long as there is room in the
+window.  The backspace key takes a letter back.  The gesture
+\code{:abort}, any other key, a press, and the wheel take the labels
+away.
+
+The gesture \code{:hints}, by default Alt and J, shows the labels at any
+time.  The gesture \code{:hints-if-free}, by default F, does so if the
+key means nothing else: the zone that has the focus does not want it,
+and the command table binds neither the key nor a sequence that begins
+with it, whatever is asked for.  While an argument is asked for, only
+what can be the argument has a label, unless there is nothing of that
+kind.  The gesture \code{:hints} again gives everything a label.
+
+\Defgeneric {clim3-ext:show-hints} {port}
+
+Show the labels in all windows of \code{port} that can get input.
+Return true if there is anything to click.
 
 \section{Text input}
 \label{sec-input-text}
@@ -454,6 +622,12 @@ Return \emph{true} if \code{event} matches the gesture \code{name} in
 Return a list of pairs of a gesture name and a sample button press
 event, one per press specification in the table.
 
+\Defun {clim3-ext:key-gestures} {\optional (table *gesture-table*)}
+
+Return a list of pairs of a gesture name and a sample key press event
+for each key specification of a gesture that also has a button press
+specification in \code{table}.
+
 \Defun {event-gestures} {event \optional (table *gesture-table*)}
 
 Return a list of the names of the gestures in \code{table} that
@@ -462,10 +636,12 @@ Return a list of the names of the gestures in \code{table} that
 The standard gestures are \code{:select}, \code{:describe},
 \code{:menu}, \code{:edit}, \code{:delete}, \code{:create},
 \code{:abort}, \code{:help}, \code{:complete}, \code{:possibilities},
-\code{:clear-input}, \code{:newline}, \code{:cut}, \code{:copy}, and
-\code{:paste}.  Loading the gadgets also defines \code{:select-also}
-(Control and button 1) and both \code{:select-range} and
-\code{:extend-selection} (Shift and button 1).
+\code{:yank-from-history}, \code{:command-dialog},
+\code{:clear-input}, \code{:newline}, \code{:cut}, \code{:copy},
+\code{:paste}, \code{:next-target}, \code{:previous-target},
+\code{:hints}, and \code{:hints-if-free}.  Loading the gadgets also
+defines \code{:select-also} (Control and button 1) and both
+\code{:select-range} and \code{:extend-selection} (Shift and button 1).
 
 \section{Timers}
 \label{sec-input-timers}
@@ -617,6 +793,12 @@ printed on them: \code{:insert}, \code{:end}, \code{:down},
 \code{:up}, \code{:page-up}, and the character \code{\#\textbackslash
 Rubout}; the key with the digit $5$ gives \code{nil}.  Shift does not
 change the meaning, and is a modifier of the keystroke.
+
+Caps Lock selects the character of a key that is typed.  It does not
+count while Control, Alt, Super or Hyper is down, so that it does not
+change shortcuts.  With SDL, the keystroke for a letter that is typed
+with both Shift and Caps Lock has the capital letter, while the text
+that a text control gets has the small one, as the keymap says.
 
 \Defgeneric {handle-key-press} {key-handler key-code modifiers}
 

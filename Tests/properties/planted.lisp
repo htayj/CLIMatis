@@ -101,17 +101,27 @@ the new function and may call the original with CALL-ORIGINAL."
         when failure
           return failure))
 
-(defun sound-properties (suite seed)
-  "The properties of SUITE that pass on the unmodified code."
-  (loop for property in (suite-properties suite)
-        for reason = (cond ((funcall (property-skip-reason property)))
-                           ((or (property-known-failure property)
-                                (failing-property (list property) seed))
-                            "fails without a planted defect"))
-        if reason
-          do (format t "~&PLANTED-SKIPPED ~(~A~): ~A~%" (property-name property) reason)
-        else
-          collect property))
+(defun unsound-reason (property)
+  "Why PROPERTY is not tried, or NIL."
+  (cond ((funcall (property-skip-reason property)))
+        ((property-known-failure property)
+         (format nil "is a known failure: ~A" (property-known-failure property)))))
+
+(defun sound-properties (properties seed)
+  "Those of PROPERTIES that pass on the unmodified code. The second value is true if one
+fails that is not known to fail. It is reported like in a normal run."
+  (let ((sound '()) (failed-p nil))
+    (dolist (property properties (values (nreverse sound) failed-p))
+      (let* ((reason (unsound-reason property))
+             (failure (if reason nil (failing-property (list property) seed))))
+        (when failure
+          (setf failed-p t
+                reason "fails without a planted defect"))
+        (if reason
+            (format t "~&PLANTED-SKIPPED ~(~A~): ~A~%" (property-name property) reason)
+            (push property sound))
+        (when failure
+          (report-failure failure))))))
 
 (defun sound-pins (suite)
   "The pinned cases of SUITE that pass on the unmodified code, whatever the seed,
@@ -167,8 +177,8 @@ well and are reported, but whether they catch it depends on the seed."
 (defun check-planted-defects (suite &key (seed (default-seed)))
   "Install each defect of SUITE in turn and run the pinned cases of the defect's
 own suite, then its random trials, quick budget. Return true if a pinned case
-caught every defect. Needs CLIM3_PROPERTY_PLANTED=1 and an image without a
-normal run."
+caught every defect, and no property fails without one. Needs
+CLIM3_PROPERTY_PLANTED=1 and an image without a normal run."
   (unless (equal (environment-value "CLIM3_PROPERTY_PLANTED") "1")
     (error "CHECK-PLANTED-DEFECTS runs only with CLIM3_PROPERTY_PLANTED=1."))
   (claim-image :planted)
@@ -177,8 +187,13 @@ normal run."
          (defects (suite-planted-defects suite))
          (suites (remove-duplicates (mapcar #'planted-defect-suite defects)))
          (pins (loop for name in suites collect (cons name (sound-pins name))))
+         (failed-p nil)
          (sound (loop for name in suites
-                      collect (cons name (sound-properties name seed))))
+                      collect (multiple-value-bind (properties property-failed-p)
+                                  (sound-properties (suite-properties name) seed)
+                                (when property-failed-p
+                                  (setf failed-p t))
+                                (cons name properties))))
          (pinned 0)
          (by-trials 0))
     (dolist (defect defects)
@@ -191,4 +206,4 @@ normal run."
     (format t "~&PLANTED-SUMMARY defects=~D pinned=~D random=~D~%"
             (length defects) pinned by-trials)
     (finish-output)
-    (and defects (= pinned (length defects)))))
+    (and defects (not failed-p) (= pinned (length defects)))))

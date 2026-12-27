@@ -84,7 +84,7 @@
    #:gesture-table #:*gesture-table* #:define-gesture
    #:event-matches-p #:event-gestures
    #:cursor
-   #:clipboard #:clipboard-text
+   #:clipboard #:clipboard-text #:clipboard-refused
    #:timer-event #:event-tag
    #:timer #:schedule #:cancel
    #:process-events
@@ -160,6 +160,8 @@
    #:paragraph
    #:transcript
    #:clear-transcript
+   #:selectable-output #:output-selection-string #:*output-primary-limit*
+   #:copy-output-selection #:clear-output-selection
    #:make-text-output-stream
    #:with-text-style
    #:with-text-color
@@ -188,13 +190,18 @@
    #:with-output-as-presentation
    #:*presentation-highlight-color* #:*presentation-text-color*
    #:accept #:accept-from-string
+   #:typed-input #:typed-input-text #:typed-input-parts
+   #:history-key #:input-history #:clear-input-history
+   #:*input-history-length*
    #:parse #:completions
+   #:parse-name #:complete-names #:describe-wrong-name
    #:common-completion
    #:parse-error* #:parse-error-position #:parse-error-message
    #:expected-type #:expected-types
    #:input-incomplete #:signal-parse-error
    #:input-buffer #:make-input-buffer #:buffer-object #:buffer-position
-   #:read-token #:read-text-token #:write-token #:peek-element
+   #:read-token #:read-text-token #:expect-part
+   #:signal-missing-part #:write-token #:peek-element
    #:skip-whitespace #:skip-character
    #:input-context #:input-context-type #:input-context-prompt
    #:with-input-context #:supply
@@ -204,7 +211,7 @@
    #:applicable-translators #:call-translator
    #:menu-translator #:define-presentation-menu
    #:drag-translator #:define-drag-translator
-   #:pointer-documentation #:note-pointer-documentation
+   #:pointer-documentation #:note-pointer-documentation #:current-prompt
    #:sensitive-p
    #:define-command
    #:command-name
@@ -251,6 +258,12 @@
    #:pointer-documentation-pane
    #:status-pane #:title-pane #:menu-bar-pane #:prompt-pane
    #:interactor-pane
+   #:typed-field #:typed-field-object
+   #:accepting-values #:accept-values #:field #:fields #:field-value
+   #:finish-dialog #:cancel-dialog
+   #:field-style #:unsuitable-style
+   #:no-dialog #:duplicate-field #:dialog-effect-in-body
+   #:dialog-does-not-settle
    #:with-typeout
   ))
 
@@ -297,17 +310,26 @@
    #:attentive-p
    #:find-sensitive-zone
    #:note-sensitive-zone
-   #:accepts-press-p #:preview-event
+   #:accepts-press-p #:press-parts #:pressed-part #:press-effect #:same-effect-p
+   #:preview-event #:offer-unclaimed-key
    #:*pointed-zone*
    #:request-rank
-   #:press-gestures
+   #:press-gestures #:key-gestures
+   #:key-target-p #:key-object #:key-action
+   #:first-key-target #:next-key-target
+   #:show-hints #:argument-wanted-p
+   #:documented-gestures #:*menu-anchor*
    #:reserved-type
    #:register-presentation-type
    #:type-matches-p
    #:call-with-input-context
    #:supply-default
    #:part-request-p #:current-request
-   #:wait-for-answer #:await-answer
+   #:wait-for-answer #:await-answer #:note-answer
+   #:command-parameters #:parameter-name #:parameter-kind #:parameter-type
+   #:parameter-prompt #:parameter-documentation #:parameter-keyword
+   #:parameter-default #:complete-command-in-dialog
+   #:make-field-control
    #:add-translator #:perform-translator
    #:presentation-menu-entries #:choose-from-presentation-menu
    #:refresh-pointer
@@ -320,7 +342,8 @@
    #:destroyed-p
    #:set-cursor
    #:event-queue #:post-event #:next-event
-   #:focused-zone #:press-gives-focus-p
+   #:focused-zone #:press-gives-focus-p #:focus-in-place #:show-focus
+   #:show-focus-area
    #:window-focused-p #:set-text-input #:cancel-composition
    #:map-over-zones-at-position
    #:root-zone
@@ -350,6 +373,7 @@
    #:ensure-vsprawl-valid
    #:ensure-child-layouts-valid
    #:ensure-layout-valid
+   #:scroll-area-into-view
    #:scroll-mixin
    #:scroll-position #:scroll-limit #:scrollable-p
    #:impose-child-layouts
@@ -389,6 +413,7 @@
    #:append-zone
    #:append-block
    #:append-tab
+   #:zone-copy-text
    #:end-line
    #:clear-sink
    #:sink-column

@@ -209,3 +209,7 @@
 		   ,(check-turn 0)
 		   (:press 1) (:move ,@below) (:release 1) (:move ,@right)
 		   ,(check-turn (/ pi 2))))))))))))
+
+(test shapes.limits
+  (check-limit 'clim3-demo-shapes:shapes '(clim3-demo-shapes::change-sides 1)
+	       '(clim3-demo-shapes::change-sides -1) 7))

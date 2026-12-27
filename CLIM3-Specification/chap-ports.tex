@@ -58,6 +58,7 @@ required zone-entry methods (\code{make-zone-entry},
 \code{present}); the remaining framebuffer generic functions
 (\code{entry-size}, \code{present-damage}, \code{request-window-size},
 \code{decode-modifiers}, \code{lost-p}, \code{wait-for-event},
+\code{event-entry}, \code{decode-event},
 \code{close-port}, \code{update-entry-attributes}) as well as
 \code{clim3-ext:set-cursor}, \code{clim3-ext:set-text-input},
 \code{clim3-ext:cancel-composition}, and
@@ -352,6 +353,21 @@ Wait at most \code{timeout} seconds until an event is in the queue of
 thread specializes this generic function to read from the display
 server and post events via \code{clim3-ext:post-event}.
 
+\Defgeneric {clim3-framebuffer:event-entry} {port event}
+
+Return the zone entry that \code{event}, which is in the queue of
+\code{port}, is for, or \code{nil} if it is for no window or for one
+that is gone.  Any thread may call this function at any time; a method
+must not modify state or signal conditions.  The default method searches
+\code{zone-entries} for the second element of \code{event}.
+
+\Defgeneric {clim3-framebuffer:decode-event} {port event}
+
+Convert \code{event}, just taken from the queue of \code{port}, into the
+form expected by the dispatcher, or return \code{nil} to discard it.
+Events are decoded in arrival order in the thread that handles them.
+The default method returns \code{event} unchanged.
+
 \Defgeneric {clim3-framebuffer:decode-modifiers} {port modifiers}
 
 Return a list of keyword modifier names for the backend-specific
@@ -503,6 +519,13 @@ Put the unattached \code{layer} on top of the connected \code{window}
 and return it.  At the next focus refresh the window suspends its old
 focus.  Until a zone in the layer takes focus, keys go to the layer.
 
+\Defun {clim3-ext:add-overlay} {window layer}
+
+Put the unattached \code{layer} on top of what \code{window} shows, but
+below the layers that get all input, and return it.  The layer must be
+an instance of \code{visit}.  Where the pointer is not inside it, the
+zones behind it get the input.
+
 \Defun {clim3-ext:remove-layer} {window layer}
 
 Remove \code{layer}.  No client code is called.  The focus goes back to the zone
@@ -512,6 +535,14 @@ accepts focus, if any.
 \Defgeneric {clim3-ext:layers} {object}
 
 Return the layers of a window or of a port, the most recent one first.
+
+\Defgeneric {clim3-ext:takes-space-p} {layer}
+
+Return \emph{true} if what the window shows is laid out above the
+floating zones that are at the bottom of \code{layer}.  If several
+layers take space, the highest one decides, because all of them begin at
+the bottom edge (the library itself never has more than one in a
+window).  The default method returns \code{nil}.
 
 \Defclass {clim3-ext:floating}
 
@@ -524,10 +555,16 @@ Show \code{zone} in \code{layer}, and return the instance of
 \code{clim3-ext:floating} that contains it.  \code{anchor} is a zone in the same
 window, or a list of the position in the window, the width, and the height.
 The side \code{:center} centers the zone in the window regardless of
-its anchor.  The other sides are \code{:below} and \code{:right}.  If there is no
-room on that side of the anchor, the zone is on the opposite side, and if there
-is none there either, it covers the anchor.  This is decided anew by each
-layout.
+its anchor.  The side can also be \code{:top} or \code{:bottom}, which
+need no anchor.  Then the floating zone is at that edge of the window
+and as wide as the window.  All other floating zones of the layer leave
+room for the ones at the bottom, and the ones at the bottom all have the
+same height so that the most recent one covers the others.  The window
+lays out its contents again when a zone at the bottom of a layer that
+takes space comes, goes, or gets another height.  The other sides are
+\code{:below} and \code{:right}.  If there is no room on that side of
+the anchor, the zone is on the opposite side, and if there is none there
+either, it covers the anchor.  This is decided anew by each layout.
 
 \Defun {clim3-ext:move-floating} {floating anchor}
 
@@ -582,15 +619,42 @@ disconnected.  When \code{window} is disconnected, its oldest transient
 layer is dismissed (taking any newer transient layers with it) even if
 other layers are above or below it.
 
+\Defclass {clim3-gadgets:transient-zone}
+
+A subclass of \code{clim3-ext:floating} used for zones shown in a
+transient layer or an edge overlay.
+
 \Defun {clim3-gadgets:show-transient-zone} {layer zone \key \newline
-  (anchor '(0 0 0 0)) (side :below)}
+  (anchor '(0 0 0 0)) (side :below) \newline
+  (class 'clim3-gadgets:transient-zone)}
 
 Like \code{clim3-ext:float-zone}, with a frame around \code{zone}, and so that
-it can be scrolled if there is not enough room.
+it can be scrolled if there is not enough room.  The returned zone is an
+instance of \code{class}.
 
 \Defun {clim3-gadgets:hide-transient-zone} {layer transient}
 
 Remove what \code{clim3-gadgets:show-transient-zone} has returned.
+
+\Defun {clim3-gadgets:show-edge-zone} {window zone side class \newline
+  \optional layer}
+
+Show \code{zone} at the edge \code{side} (\code{:top} or
+\code{:bottom}) of \code{window}, using \code{layer} (by default the
+active input layer of \code{window} if there is one) or an edge overlay
+otherwise, and return the resulting instance of \code{class}.
+
+\Defun {clim3-gadgets:hide-edge-zone} {transient}
+
+Remove \code{transient} from its layer, also removing an edge overlay
+when its last child is gone.  Do nothing if \code{transient} has already
+been removed.
+
+\Defgeneric {clim3-gadgets:note-window-closed} {transient port}
+
+Called when the window showing \code{transient} in an edge overlay is
+disconnected.  The default method calls
+\code{clim3-gadgets:hide-edge-zone}.
 
 \Defun {clim3-gadgets:leave-layer} {layer \rest values}
 
@@ -616,7 +680,7 @@ number of units below the baseline of any of the characters in the
 text style.
 
 The baseline is itself a row one unit high, which belongs neither to the
-ascent nor to the descent.\mfigDemoText{}  The height of a line of text is therefore
+ascent nor to the descent.\mfigDemoText[-6.0cm]{}  The height of a line of text is therefore
 one more than the sum of the ascent and the descent of the text style.
 
 A string is painted from left to right.  The \emph{pen position}
@@ -1087,7 +1151,7 @@ in each direction.
 \Defun {paint-text} {text text-style ink}
 
 Paint the string \code{text} in the text style \code{text-style} and
-the ink \code{ink}.\mfigPaintPrimitives[-4.2cm]{}  The initial pen position
+the ink \code{ink}.\mfigPaintPrimitives[-2.5cm]{}  The initial pen position
 is at the origin of the coordinate system, so that ink to the left of
 it has negative horizontal positions.  The baseline is at a distance
 below the origin that is equal to the ascent of the text style.

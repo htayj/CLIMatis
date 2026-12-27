@@ -33,7 +33,8 @@
 
 (defmethod clim3-ext:slot-roles append ((zone slider))
   '((%value-before :derived) (%dragged-value :derived)
-    (%client-value :derived) (%position-before :derived)))
+    (%client-value :derived) (%position-before :derived)
+    (%value-text :invisible) (%value-wrap :derived)))
 
 ;;; The zone that shows the highlight is the same as long as the gadget is.
 

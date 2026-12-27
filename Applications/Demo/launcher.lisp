@@ -9,8 +9,11 @@
   ((%command-table
     :initform (clim3:make-command-table
 	       :commands '(start back quit)
-	       :keystrokes '((((#\q)) quit)))
+	       :keystrokes '((((#\q :control)) quit)))
     :reader clim3:command-table)))
+
+(defmethod page-width ((view launcher))
+  1100)
 
 (defun group-zone (title names)
   (clim3:hframe

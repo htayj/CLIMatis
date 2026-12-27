@@ -122,8 +122,8 @@
 (defclass application-key-handler (clim3:key-handler) ())
 
 ;;; Call FUNCTION, without arguments, as APPLICATION, which must have a port.
-;;; Nothing is asked for at first, whatever the command loops around the call
-;;; are waiting for.
+;;; Nothing is asked for at first, whatever the command loops and the dialogs
+;;; around the call are waiting for.
 (defun call-as-application (application function)
   (let ((clim3-presentation:*other-requests*
 	  (if (boundp 'clim3:*application*)
@@ -135,7 +135,9 @@
 	(clim3:*key-handler* (make-instance 'application-key-handler))
 	(clim3:*button-handler* clim3:*null-button-handler*)
 	(clim3-ext:*input-context* '())
-	(clim3-ext:*command-table* nil))
+	(clim3-ext:*command-table* nil)
+	(*dialog* nil)
+	(*evaluation* nil))
     (funcall function)))
 
 ;;; Have the thread of APPLICATION call FUNCTION, without arguments and as

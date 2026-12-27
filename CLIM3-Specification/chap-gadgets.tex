@@ -78,6 +78,13 @@ and a horizontal scrollbar.
 The color and the thickness in units of an \code{outline} gadget when
 they are not given explicitly.
 
+\Definitarg {:focus-color}
+
+\Definitarg {:focus-thickness}
+
+The color and the thickness in units of the band that shows which gadget
+has the focus.  By default, the band is blue and has a thickness of~$2$.
+
 \Definitarg {:disabled-opacity}
 
 The opacity of the background color on top of a gadget that is not active.
@@ -163,6 +170,10 @@ check boxes and radio boxes.
 \Defgeneric {clim3-gadgets:outline-color} {theme}
 
 \Defgeneric {clim3-gadgets:outline-thickness} {theme}
+
+\Defgeneric {clim3-gadgets:focus-color} {theme}
+
+\Defgeneric {clim3-gadgets:focus-thickness} {theme}
 
 Each of these generic functions returns the corresponding property of
 the theme, and each one has a corresponding \code{setf} function.
@@ -380,6 +391,10 @@ accepts the same initargs as the class \code{button}.
 
 Create a butcon with the same arguments as a button.
 
+While the button of the mouse is down and the pointer is on a button or
+butcon, the gadget looks sunk.  It rises when the pointer leaves it, and
+a release then does nothing.
+
 A gadget that accepts a press is the zone that the press is for, even if it is
 inside a presentation.  The presentation is not highlighted while the pointer is
 on the gadget.  A press on a button that is not active is for the zones around
@@ -389,6 +404,13 @@ it.
 
 The keys of these gadgets work when the gadget has the focus, which a click
 gives it.
+
+A gadget that has the focus shows a band along its edges, with the color
+and the thickness that the theme has for that purpose.  In a radio box,
+a check box, and a list box, the band is around the item that the next
+key is for, whether or not that item is selected.  In a menu bar, it is
+around a heading or an action.  The band is painted on top of the gadget
+and takes no space, so nothing moves when the focus does.
 
 \subsection{Toggle}
 
@@ -448,8 +470,10 @@ item, and the gesture \code{:select-range} selects everything between the item
 and the range anchor.  A click without Shift sets the anchor.  The two
 gestures are Control-click and Shift-click, respectively.
 Up, Down, Page Up, Page Down, Home and End select and show a row.
-In multiple-selection mode, Shift extends the range and Space toggles
-the current row.
+In multiple-selection mode, Shift extends the range, the same keys
+together with the control key move only the mark and leave the selection
+alone, and Space, also together with the control key, selects the marked
+item or no longer selects it.
 
 \subsection{Option pane}
 
@@ -459,7 +483,7 @@ the current row.
   (label \#'princ-to-string) (test \#'eql) on-change (enabled-p t)}
 
 Create a \code{choice} of one item, with the arguments of a radio box
-except for the orientation.\mfigOptionPane{}  The pane shows only the
+except for the orientation.\mfigOptionPane[-3.8cm]{}  The pane shows only the
 selected label, or none if there is no selection.  It reserves room for
 the largest label.
 
@@ -478,13 +502,20 @@ according to \code{test}, the menu stays open with its original labels.
 \Defclass {clim3-gadgets:slider}
 
 \Defun {clim3-gadgets:slider} {\key (min 0) (max 1) (value min) step \newline
-  (orientation :horizontal) label on-change on-drag \newline
+  (orientation :horizontal) label show-value on-change on-drag \newline
   (enabled-p t)}
 
 The value is a real number between \code{min} and \code{max}.  If \code{step}
 is not \code{nil}, the user can only choose \code{min} plus a multiple of
 \code{step}.  Such a value is exact if these numbers are.  A step must
-be positive.  The optional label is a string or a zone.
+be positive.  The optional label is a string or a zone.  If
+\code{show-value} is true, the value is shown as a text to the right of
+the track, or below it if the slider is vertical.  A function is called
+with a value and returns the string for it.  Otherwise the text has as
+many digits after the point as it takes to tell the values from each
+other, but at most four; without a step, a hundred values must differ.
+The text is as wide as the ones of \code{min} and \code{max} need it,
+so that the track keeps its size.
 Right and Up increase the value; Left and Down decrease it.  Without
 an explicit step the keys use a hundredth of the range.  Page Up and
 Page Down move ten steps.  Home and End select the first and last
@@ -501,6 +532,54 @@ If the slider has become inactive when the drag ends, the value is restored in
 the same way, and \code{value-dragged} is called if it changes.  If the slider
 is no longer in the window, or if its \code{on-drag} action is not available,
 it restores the client value without notification.
+
+\subsection{Splits}
+\label{sec-gadgets-splits}
+
+\Defclass {clim3-gadgets:split}
+
+A subclass of \code{value-gadget}.  A split shows its \emph{panes} next
+to each other, with a divider between each two of them that the user can
+move.  Its value is a list of proportions, with a non-negative real
+number for each pane.  Only their ratios count, and at least one of them
+must be positive.
+
+\Defun {clim3-gadgets:hsplit} {panes \key default value on-change \newline
+  on-drag (enabled-p t)}
+
+\Defun {clim3-gadgets:vsplit} {panes \key default value on-change \newline
+  on-drag (enabled-p t)}
+
+Return a split with the zones in the list \code{panes} side by side, or
+on top of each other.  \code{default} is the value that the user can go
+back to; if it is \code{nil}, all panes get the same.  \code{value} is
+the value that the split has at first; it is \code{default} if it is
+\code{nil}.
+
+\Defun {clim3-gadgets:panes} {split}
+
+Return a list of the panes, without the dividers, which are children of
+the split as well.
+
+The dividers get their thickness first.  Each pane gets its part of the
+rest, but not less than the minimum size of its sprawl; the others then
+share what is left.  If the minimum sizes do not fit, each pane gets the
+same part of its minimum, and the dividers can not be moved.  The value
+does not change then, so that the panes are as before when there is room
+again.  The maximum sizes of the panes are ignored.
+
+Dragging a divider only changes the two panes beside it, and it stops at
+their minimum sizes.  After that, the value is the list of the sizes
+that the panes have.  \code{on-drag} is performed for each different
+value, and \code{on-change} at the end.  On \code{:abort}, on loss of
+capture, and when the split has become inactive, the value from before
+the drag comes back, and \code{value-dragged} is called if that is a
+change.  A double click on a divider sets the value of the split to its
+default.
+
+A divider can have the focus.  The arrow keys in the direction of the
+split move it by $8$ units, Page Up and Page Down by $80$, and Home and
+End as far as possible.  Return does the same as a double click.
 
 \section{Text fields and text editors}
 \label{sec-gadgets-text}
@@ -529,7 +608,8 @@ it.  The default is \emph{true}.
 
 \Definitarg {:prompt}
 
-A string that is shown while there is no text, or \code{nil}.
+A string that is shown while there is no text, or \code{nil}.  The caret
+of an empty control stands before the prompt.
 
 \Definitarg {:text-style}
 
@@ -544,8 +624,9 @@ The edit table that maps keystrokes to edit commands.
 
 A \code{cons} of the indices of the start and the end of a part of the value
 that is wrong, or \code{nil}.\mfigDemoFields[-2cm]{}  The part is underlined, and the frame has the
-error color.  If the part is empty, a short line shows where something is
-missing.
+error color.  While the control has the focus, that frame is inside the
+band that shows the focus.  If the part is empty, a short line shows
+where something is missing.
 
 \defgeneric {clim3-gadgets:editable-p} {control}
 \Defgeneric {(setf clim3-gadgets:editable-p)} {editable-p control}
@@ -797,6 +878,10 @@ Return a zone that shows a part of \code{zone}, with scrollbars.  At least one o
 scrollbar for some dimension, \code{zone} gets the size of the view in that
 dimension.  The scroller handles the arrow keys, page up, page down, home, and
 end when a zone inside it has the focus and does not handle them.
+A scroller accepts the focus if its contents are larger than the view,
+it is not part of another focusable control, and nothing inside it
+accepts the focus.  A click does not give it the focus.  The scroller
+that has the focus has the same mark as a gadget.
 
 \Defgeneric {clim3-gadgets:viewport} {scroller}
 

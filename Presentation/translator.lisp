@@ -220,14 +220,29 @@
 	  (t
 	   (translation translator context gem destination)))))
 
-;;; GESTURE is T for any gesture, the name of a gesture, or an event.
+;;; Return true if EVENT is a key for a gesture that a button can make, too.
+(defun gesture-key-p (event)
+  (some (lambda (gesture)
+	  (clim3:event-matches-p event (car gesture)))
+	(clim3-ext:key-gestures)))
+
+;;; GESTURE is T for any gesture, the name of a gesture, or an event.  A key
+;;; can not start a drag.
 (defun translator-matches-p (translator gesture)
   (let ((name (clim3:translator-gesture translator)))
-    (or (eq gesture t)
-	(eq name t)
-	(if (typep gesture 'clim3:event)
-	    (clim3:event-matches-p gesture name)
-	    (eq gesture name)))))
+    (cond ((eq gesture t)
+	   t)
+	  ((and (typep gesture 'clim3:key-event)
+		(typep translator 'clim3:drag-translator))
+	   nil)
+	  ((and (typep gesture 'clim3:key-event) (eq name t))
+	   (gesture-key-p gesture))
+	  ((eq name t)
+	   t)
+	  ((typep gesture 'clim3:event)
+	   (clim3:event-matches-p gesture name))
+	  (t
+	   (eq gesture name)))))
 
 ;;; Return a list with an element (TRANSLATOR . CONTEXT) for each way in
 ;;; which GESTURE on PRESENTATION does something.  Those for an inner

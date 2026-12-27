@@ -83,14 +83,34 @@
 (defun (setf clim3:focused-zone) (zone root)
   (setf (clim3-ext:focused-zone (clim3-ext:parent root) root) zone))
 
-;;; Give the focus of its window to ZONE.  Return true if ZONE then has
-;;; the focus, which is not the case if it is not in any window or if it
-;;; does not accept the focus.
-(defun clim3:focus (zone)
+;;; This function is called when ZONE has been given the focus other than by
+;;; the pointer, and it makes sure that the user can see where the focus is.
+;;; The method for FOCUSABLE scrolls ZONE into view.
+(defgeneric clim3-ext:show-focus (zone))
+
+;;; This function is called when ZONE has the focus and has accepted a key or
+;;; a text, which can happen while it is out of view.  A method makes the
+;;; part visible that the next key is for.  The one for FOCUSABLE shows all
+;;; of ZONE, but does nothing if ZONE is larger than the view and a part of
+;;; it is visible.
+(defgeneric clim3-ext:show-focus-area (zone))
+
+;;; Like FOCUS, but no view moves.  This is for zones that the user points
+;;; at, because what the pointer is on must stay there, and for giving the
+;;; focus back, because the user can have scrolled away meanwhile.
+(defun clim3-ext:focus-in-place (zone)
   (check-type zone clim3:focusable)
   (let ((root (clim3-ext:root-zone zone)))
     (setf (clim3:focused-zone root) zone)
     (eq (clim3:focused-zone root) zone)))
+
+;;; Give the focus of its window to ZONE and show it.  Return true if ZONE
+;;; then has the focus, which is not the case if it is not in any window or
+;;; if it does not accept the focus.
+(defun clim3:focus (zone)
+  (when (clim3-ext:focus-in-place zone)
+    (clim3-ext:show-focus zone)
+    t))
 
 (defun focusable-zones (root)
   (let ((zones '()))
@@ -120,13 +140,23 @@
 (defun clim3:focus-previous (root &optional (container root))
   (focus-successor root (reverse (focusable-zones container))))
 
+;;; False while it is asked whether a press does more than to give the focus.
+(defvar *focus-counts-p* t)
+
 (defmethod clim3-ext:accepts-press-p ((zone clim3:focusable) event)
-  (or (call-next-method) (clim3-ext:press-gives-focus-p zone event)))
+  (or (call-next-method)
+      (and *focus-counts-p* (clim3-ext:press-gives-focus-p zone event))))
+
+(defmethod clim3-ext:press-effect ((zone clim3:focusable) event)
+  (if (let ((*focus-counts-p* nil))
+	(clim3-ext:accepts-press-p zone event))
+      (call-next-method)
+      :focus))
 
 (defmethod clim3:handle-event :before
     ((zone clim3:focusable) (event clim3:button-press-event))
   (when (clim3-ext:press-gives-focus-p zone event)
-    (clim3:focus zone)))
+    (clim3-ext:focus-in-place zone)))
 
 (defmethod clim3:handle-event
     ((zone clim3:focusable) (event clim3:button-press-event))

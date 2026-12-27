@@ -70,6 +70,7 @@
    #:copy-region
    #:backward-kill-line
    #:yank
+   #:yank-pop
    #:transpose-chars
    #:set-mark
    #:put-mark

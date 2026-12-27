@@ -1,0 +1,596 @@
+\chapter{Typed input and temporary output}
+\label{chap-typed-input}
+
+\section{Typing commands and arguments}
+\label{sec-interactor}
+
+\Defclass {interactor-pane}
+
+A pane in which the user types the answer to the innermost request,
+which is an action for the command loop, or what \code{accept} asks
+for.  It shows the prompt, a text field, and a line with what is wrong,
+the names that are possible at the caret, or what is expected there.
+The pane can be in any window of the port, but it is not used while it
+is behind a modal zone.  The port lists the panes that are in its
+windows, so a pane is found from the moment it is in a window, not when
+it is made.  If several usable panes exist, one in the window
+containing the pointer is preferred, and otherwise the oldest listed
+pane is chosen.  Without such a pane, only the pointer and the keys of
+the command table answer a request for an action, and any other request
+is shown at the edge of a window \seesec{sec-typein}.  This needs an
+application: if \code{*application*} is unbound when \code{accept} is
+called, neither a field nor the prompt appears at the bottom of the
+window.  The command loop does not get a field either, because it
+always asks for something.
+
+\Defun {interactor-pane} {\key (command-prompt "Command") (columns 40) \newline
+  focused-p}
+
+Return a new pane.  \code{command-prompt} is shown when an action is
+asked for, and \code{columns} is the natural width of the field in
+characters.  If \code{focused-p} is \emph{true}, the first field has
+the focus.
+
+After each change of the text or of the caret, the contents are parsed
+once, as a member of the type that is asked for.  What the pane shows,
+and what can be supplied, depends on nothing else but the contents, the
+caret, and the state of the application.
+
+The part of the text that is wrong is underlined.  Contents that are
+merely incomplete are not marked until the user presses Return.
+
+\subsection{Objects}
+
+An object that answers the request is the answer, no matter what has
+been typed.  An object for the part of the text that the caret is in
+takes the place of that part, and the user can go on typing.  If the
+caret is between two parts, the object is inserted there.  If something
+before the caret is wrong, so that the parser did not get to the caret,
+the object takes the place of what is wrong.  A name in the last line
+of the pane is a presentation of its object; a name that is still
+possible after a key keeps its presentation, so the pointer on it stays
+on the same zone.
+
+\subsection{Keys}
+
+Tab completes the token before the caret as far as all possible names
+agree.  In an empty field in which there is nothing to complete, it
+moves the focus.
+
+The space bar first completes the word before the caret if it is wrong
+as it stands and the beginning of a single name.  A word that starts
+with a double quote is not completed, and neither is a name that has to
+be written with quotes, since the user may be about to type the rest of
+it.  The tab key completes such a name.
+
+Return answers the request with the object that the contents stand for,
+or with the default, which is shown in the field, if there is no text.
+If the contents are wrong, then each token that is wrong and that is
+the beginning of exactly one name is replaced by that name first.
+A name is completed only if the text after it gets shorter each time,
+so the return key always comes to an end, no matter what the methods
+for \code{parse} and \code{completions} return.
+Contents that are right are never completed.
+
+A command line can end before the last required argument.  The command
+loop then asks for the arguments that are missing, one after the other.
+A named argument is written as its name, with a colon before it, and its
+value, as in \code{pay ada 300 :on monday}.  Named arguments can be in
+any order after the others.  They can follow an optional argument that
+is left out, which then has its default, or \code{nil} if the client has
+not given one.  If the default can not be computed, the text is wrong at
+that place.  A command without \code{\&rest} does not accept more
+arguments than it has parameters.
+
+The abort gesture clears a command line (when there is no selection in
+the field).  In an empty one, and while something else is asked for, it
+is left to the key processor.
+
+Previous answers from the input history \seesec{sec-input-history} can
+be recalled in the field:
+\begin{itemize}
+\item The gesture \code{:yank-from-history} (Control-Meta-Y) puts the
+  most recent entry for the part at the caret in the place of that part,
+  as a click on an object would.  If the field is empty, it is an entry
+  for the request.
+\item Meta-Y directly after that replaces it by the entry before it.
+  After the oldest entry comes the most recent one.
+\item The keys Up and Down replace the contents by the previous or the
+  next entry for the request.  What the user was typing comes after the
+  most recent one.
+\end{itemize}
+Each of these can be undone.  An entry is parsed like any other text, so
+one that is no longer right is shown as wrong.
+
+\subsection{Focus}
+
+The field for an argument, or for any other call of \code{accept},
+takes the focus, and gives it back.  The field for a command has the
+focus only if the user or \code{:focused-p} has given it to the pane,
+and then each following one has it, too.  Without the focus, keystrokes
+are looked up in the command table.
+
+\subsection{Typein}
+\label{sec-typein}
+
+When \code{accept} is called and there is no \code{interactor-pane}
+that can be used, then the prompt, a text field, and the line below it
+appear at the bottom of a window, for as long as the request is there.
+The field works like the one of an \code{interactor-pane}.  This
+includes the arguments of a command that the command loop asks for.
+The command loop itself never has such a field.
+
+The window is the one of the application that has the keyboard, or else
+the one that the pointer is in, or the main window.  While there is a
+modal zone, it is the window with that zone, and the field can be used
+like the modal zone.  When the window of a field is closed while
+something is asked for, the request, with all that has been typed, goes
+to another \code{interactor-pane} that can be used, or to the bottom of
+another window of the application.  This is also done for a request in
+an \code{interactor-pane}.  An action that the command loop asks for
+only goes to another \code{interactor-pane}.  If there is no place,
+nothing is shown, but the request can still be answered by supplying an
+object.  A request that was there before a modal zone is not put into
+that zone.
+
+What the window shows is laid out in the space above the field, so that
+everything in it that can be scrolled can still be reached.  It gets
+the entire window back as soon as the request has been answered or
+given up.  Each window in which the field has been gets its focus back,
+unless it has been closed.
+
+A type that has no method for \code{parse} (other than the default
+method on \code{presentation-type}) can not be typed.  Then there is
+only the prompt, and not even that if the window has a
+\code{pointer-documentation-pane} or a \code{prompt-pane} of the
+application, which shows it already.
+
+When requests are nested, the strips at the bottom of a window cover
+each other in the order in which the objects were asked for, so the
+innermost one is always on top, also after a window has been closed.
+The parts of an outer answer are not asked for meanwhile: an object
+that is only good for a part of it is not accepted then, because the
+user would not see where it goes.  The outer requests as a whole can be
+answered as always.
+
+A field that is covered by the prompt of an inner request does not have
+the focus, and gets it back when that request is over.  A field in an
+\code{interactor-pane} of its own can still be seen, so the user can go
+on typing there, and the return key answers the outer request, unless
+the inner one was made with \code{override}; then the return key does
+nothing there.  No key and no press gives the focus to a covered field
+(see \code{accepts-focus-p}).
+
+\section{The history of the answers}
+\label{sec-input-history}
+
+An application remembers the texts of the answers to its requests.  An
+answer that was typed is remembered under the key of the type that was
+asked for, and each of its parts under the key of the type of that part.
+An answer that was supplied by other means is remembered as a text that
+stands for the object.  If an answer is the same as the most recent
+entry, there is no new entry.
+
+\Defgeneric {history-key} {type}
+
+Return the symbol that is the key of the history for \code{type}.  By
+default, it is the name of the type, without its parameters.  For the
+types \code{and} and \code{satisfying}, it is the key of the first type
+in them.
+
+If a method returns \code{nil}, no text for such a type is remembered,
+and neither is any text that has one as a part, whatever \code{history}
+is.  This also holds for an object or an action that was supplied
+without typing.  The other parts of such a text are remembered.  Since
+the method is chosen by the class of the type, a type for secrets must
+have a class of its own; \code{string} with a prompt that says
+``Password'' is not enough.  For example:
+
+\begin{verbatim}
+(clim3:define-presentation-type password
+    (clim3:string-type) ())
+
+(defmethod clim3:history-key ((type password))
+  nil)
+
+(clim3:define-command log-in
+    ((user string) (password password))
+  (open-session user password))
+\end{verbatim}
+
+After the user has typed \code{log-in ada xyzzy}, the history has an
+entry \code{ada} for strings, but none for the password and none for the
+line.
+
+\Defun {input-history} {application key}
+
+\Defun {(setf input-history)} {entries application key}
+
+Return or set the list of entries for \code{key}, the most recent one
+first.  An entry is a string or an instance of
+\code{clim3-edit:fragment}.  The consequences of modifying the returned
+list are undefined.
+
+\Defun {clear-input-history} {application \optional key}
+
+Remove the entries for \code{key}, or all entries if it is not given.
+The entries keep the objects in them alive.
+
+\Defvar {*input-history-length*}
+
+The largest number of entries for a key.  The initial value is $30$.
+
+\section{Dialogs}
+\label{sec-dialogs}
+
+A \concept{dialog} asks for several values at once.  The user can give
+them in any order, and change them until the dialog is finished.
+
+\begin{verbatim}
+  (accepting-values (:title "New note")
+    (list (field :text 'string :prompt "Text")
+          (field :urgent 'boolean :prompt "Urgent")
+          (if (field-value :urgent)
+              (field :day '(integer :low 1 :high 31)
+                     :prompt "Day of the month")
+              '())))
+\end{verbatim}
+
+This form returns, for example, \code{(:text "Milk" :urgent t :day 24)}
+and \code{t}.
+
+The body of a dialog is an expression for the zones to show, and it has
+no effects.  It is evaluated again when a value changes that it has
+read, and what the dialog shows is updated then \seechap{chap-update}.
+A dependency between the values is therefore an ordinary \code{if} or
+\code{loop} in the body.
+
+What is in a field belongs to the dialog, and not to the zone.  When the
+body leaves a field out and shows it again later, the field contains
+what it did before.
+
+\subsection{Asking for the values}
+
+\Defmacro {accepting-values} {(\key title window check (done "Done") \newline
+  (cancel "Cancel") initial-focus) \body body}
+
+Show the fields that \code{body} describes, and let the user fill them
+in.  Return two values:
+\begin{itemize}
+\item a property list of the ids of the fields and the objects in them,
+  in the order in which the body has made the fields, and true, when the
+  user has finished the dialog, or
+\item \code{nil} and \code{nil}, when the user has canceled it, or when
+  its window has been closed.
+\end{itemize}
+A field that is blank, which is only possible if it is not required or
+not enabled, is not in the property list.  Neither is a field that the
+last evaluation of the body did not return.  The second value is needed,
+because the property list of a finished dialog can be empty.
+
+The primary value of \code{body} is a zone, a field, or a list of
+fields, zones and such lists.  A list, or a single field, is given to
+\code{fields}.  The body is evaluated for the first time before anything
+is shown.
+
+The dialog is shown on top of \code{window}, with \code{title} above it,
+as by \code{with-modal-zone}, so no other zone gets any input meanwhile.
+\code{done} and \code{cancel} are the labels of the buttons below the
+fields.  \code{initial-focus} is the id of the field that has the focus
+first.  By default, that is the first field that accepts it.
+
+\code{check} is a function without parameters that says whether the
+values go together, or \code{nil}.  It is called when the user wants to
+finish the dialog and there is nothing wrong with any single field.  It
+uses \code{field-value} to look at the values, and it has no effects.
+It returns \code{nil} if the dialog can be finished, and otherwise a
+message, which is a string, or a list with an element
+\code{(message . ids)} for each complaint.  The user sees the first
+message, and the focus goes to the field with the first one of its ids.
+From then on, the function is called again after each change, so the
+message goes away as soon as the values are right.
+
+The function of a gadget in a dialog can open another dialog.  When that
+one is over, the body of the outer dialog is evaluated again, because
+the application can be in another state then.
+
+An error in the body, in \code{check}, or in a method for the type of a
+field is signaled by \code{accepting-values} when the body is evaluated
+for the first time.  After that, it is signaled in the event loop, as
+one in any other function that is called for an event.  If it is not
+handled there, the dialog goes away together with the command, and the
+values are lost.
+
+\Defun {accept-values} {function \key title window check (done "Done") \newline
+  (cancel "Cancel") initial-focus}
+
+Do what \code{accepting-values} does, with a call of \code{function},
+which has no parameters, in the place of the body.
+
+\subsection{Fields}
+
+\Defun {field} {id type \key prompt default style (required t) \newline
+  (enabled-p t)}
+
+Return a zone in which the user can give a member of the presentation
+type \code{type}.  This function is called by the body of a dialog,
+which returns the zone, or a zone that contains it.
+
+\code{id} is the name of the value.  Ids are compared using
+\code{equal}, and each field in a dialog has another one.  Any object
+can be an id, for example a list \code{(:guest 2)} for one of several
+fields of the same kind.  An id that is always there is best a keyword,
+so that the result of \code{accepting-values} can be taken apart with
+\code{destructuring-bind} and \code{\&key}.
+
+\code{prompt} is a string that says what the field is for, or
+\code{nil}.
+
+\code{default} is the object that the field contains when there has not
+been any field with this id in the dialog.  It has to be a member of
+\code{type}.  After that, it is ignored.  The text of a default is
+selected when the field gets the focus, so typing replaces it.
+
+\code{type} can be another one each time that the body is evaluated.  A
+text stays as it is then, and is read as a member of the new type.  An
+object that the user has chosen with a gadget stays if it is a member of
+the new type.
+
+\code{style} says what the field looks like.  If it is \code{nil}, then
+\code{field-style} is called.  A field that gets another style keeps its
+value.
+
+If \code{required} is false, then the field can be left blank.  If
+\code{enabled-p} is false, then the user can not change what is in the
+field, and the field does not keep the user from finishing the dialog.
+
+\Defclass {field}
+
+The class of the zones that the function \code{field} returns.
+
+\Defun {fields} {\rest items}
+
+Return a zone with a row for each one of \code{items}, which are zones,
+fields, and lists of such items.  The prompt of a field is to the left
+of it, and the prompts are aligned at the right.  A body that wants
+another arrangement puts the fields into other zones itself, and is
+responsible for showing the prompts.
+
+\Defun {field-value} {id \optional otherwise}
+
+Return the object in the field with the id \code{id}, and true.  If
+there is no such field, or if what it contains is not right, return
+\code{otherwise} and \code{nil}.
+
+If this function is called by the body, then the body is evaluated again
+when the value changes.  It can be called in the body before the field
+is made: if the new field has a value, the body is evaluated once more,
+and the user only sees the result of that.
+
+\Defun {(setf field-value)} {object id}
+
+Put \code{object}, which has to be a member of the type of the field,
+into the field with the id \code{id}, and evaluate the body again.  An
+error is signaled if there is no such field.  This is for the functions
+of other gadgets in the dialog.  It is an error to call it in the body
+or in \code{check}.
+
+\Defun {finish-dialog} {}
+
+Do what the button \code{done} does.  If something is missing or wrong,
+the user is shown what it is, and the value is \code{nil}.  Otherwise,
+the dialog is finished, and the function does not return.
+
+\Defun {cancel-dialog} {}
+
+Do what the button \code{cancel} does.  This function does not return.
+
+These two functions are for the functions of other gadgets in a dialog,
+and they work on the innermost dialog.
+
+\subsection{What the user does}
+
+A field for text works like the one of an \code{interactor-pane}.  While
+it has the focus, a click on an object in the dialog puts that object
+into the text, as the entire contents or as the part at the caret,
+whichever it is good for.  The dialog goes on after that.
+
+The line below the fields is about the field with the focus.  It shows
+what is wrong, or the names that can be typed, or a description of what
+is wanted, or else the message of \code{check}.  While the user is
+typing, a text that is only incomplete is not marked as wrong.  When the
+user leaves the field, it is.  A required field that is blank is only
+marked once the user has tried to finish the dialog.
+
+These keys have a meaning in every dialog:
+\begin{itemize}
+\item The return key in a field for text completes the text, as in an
+  \code{interactor-pane}.  If the text is still wrong, the user is shown
+  why.  Otherwise the focus goes to the next field that is missing or
+  wrong, going on with the first one after the last one.  If there is
+  none, the dialog is finished, unless \code{check} complains.
+\item The return key anywhere else does the same as
+  \code{finish-dialog}, unless the gadget with the focus wants the key
+  itself.
+\item The tab key completes the name at the caret.  If that does not
+  change the text, it goes to the next field, and with the shift key to
+  the one before.
+\item The gesture \code{:abort} cancels the dialog.
+\end{itemize}
+
+\subsection{What a field looks like}
+
+\Defgeneric {field-style} {type}
+
+Return the style of a field for the presentation type \code{type} if the
+body of the dialog has not asked for any.  A style is a keyword.  The
+methods of the library return:
+
+\begin{itemize}
+\item \code{:toggle} for \code{boolean},
+\item \code{:radio} for \code{member} with at most $4$ choices, and
+  \code{:option} with more than that,
+\item \code{:check} for \code{subset} with at most $6$ choices, and
+  \code{:list} with more than that,
+\item \code{:text} for any other type.
+\end{itemize}
+
+A body can also ask for \code{:list} for \code{member}, and for
+\code{:slider} for a type of real numbers with a lowest and a highest
+member.  Any type that can be typed can have the style \code{:text}.
+
+An application can have methods for its own types, which return one of
+these styles or one of its own.
+
+\Defgeneric {clim3-ext:make-field-control} {style type \key value \newline
+  value-p on-change enabled-p}
+
+Return a new zone for a field with the style \code{style}.  Methods are
+specialized to a style, using \code{eql}, and to a class of presentation
+types.  An application that has a gadget of its own for choosing an
+object, such as a chooser for colors, has a method on this function, and
+usually one on \code{field-style}.  Then every dialog of that
+application uses the gadget, and nothing else has to be changed.
+
+The zone is or contains an instance of
+\code{clim3-gadgets:value-gadget}, the value of which is the object.  If
+there are several, the first one counts.
+
+\code{value} is the value of the gadget if \code{value-p} is true.
+Otherwise the field does not have a value yet, and the gadget shows what
+it likes.  If that is a member of \code{type}, it becomes the value of
+the field.
+
+\code{on-change} is a function with two parameters, the gadget and the
+new object.  The gadget calls it when the user has decided on another
+object, and not while something is dragged.  If \code{enabled-p} is
+false, the user can not change the value.
+
+The method is called each time that the body is evaluated, and the new
+zone is used to update the one that is shown.  A gadget that consists of
+other zones takes part in that as described in \refchap{chap-update}.
+
+The dialog does not call this function for the style \code{:text}.  The
+method of the library for that style returns an instance of
+\code{typed-field}, for methods that want to put it into a zone together
+with something else.
+
+\subsection{Conditions}
+
+These conditions are errors.
+
+\Defcondition {no-dialog}
+
+Signaled by \code{field} when it is not called by the body of a dialog,
+and by \code{field-value}, \code{(setf field-value)},
+\code{finish-dialog} and \code{cancel-dialog} when there is no dialog.
+
+\Defcondition {duplicate-field}
+
+Signaled by \code{field} when the body has already made a field with the
+same id in the same evaluation.
+
+\Defcondition {dialog-effect-in-body}
+
+Signaled when the body or \code{check} does something that is only
+possible for the functions of gadgets: when it calls
+\code{(setf field-value)}, \code{finish-dialog}, or
+\code{cancel-dialog}, when it opens another dialog, or when it calls
+\code{accept}.
+
+\Defcondition {dialog-does-not-settle}
+
+Signaled when three evaluations of the body in a row have each changed a
+value that they had read before.
+
+\Defcondition {unsuitable-style}
+
+Signaled by \code{clim3-ext:make-field-control} when there is no method
+for the style and the type, and for the style \code{:slider} when the
+type does not have both a lowest and a highest member.
+
+\subsection{Typed fields outside of a dialog}
+
+\Defclass {typed-field}
+
+A text field, the contents of which are a text for a presentation type.
+It is a subclass of \code{clim3-gadgets:text-field}.  Names are
+completed as in an \code{interactor-pane}, and what is wrong is marked.
+An application can put such a field anywhere in its layout.  There is no
+line for messages, and the field does not ask for an object, so a click
+on one does not put it into the text.
+
+\Defun {typed-field} {type \key value prompt (columns 20) \newline
+  (enabled-p t) on-change on-activate}
+
+Return a \code{typed-field} for the presentation type \code{type}.
+\code{value} is the object that it contains at first, which has to be a
+member of \code{type}.  By default, the field is empty.
+\code{on-change} is performed with the field and the object when the
+user has modified the text and it stands for another object than before,
+or is right again.  \code{on-activate} is performed with the field and
+the object when the user presses the return key and the text is right.
+The other arguments are as for \code{clim3-gadgets:text-field}.
+
+\Defun {typed-field-object} {field}
+
+Return the object that the contents of \code{field} stand for, and true,
+or \code{nil} and \code{nil} if they are not right.  The value of the
+field as a gadget is the text.
+
+\section{Temporary output}
+\label{sec-typeout}
+
+\Defmacro {with-typeout} {(stream \key window) \body body}
+
+Execute \code{body} with the variable \code{stream} bound to a text
+output stream \seechap{chap-text-streams}, and return the values of the
+last form.  The output is shown on top of \code{window}, which is a
+window or any zone in it, from the top edge down.  By default, it is
+the window in which \code{accept} would ask for something.  An error is
+signaled if there is no such window.
+
+The output is as wide as the window, and as high as it needs to be.  If
+the window is not high enough, the output can be scrolled.  It takes no
+space from what the window shows, and nothing is shown until something
+is written.  Output for the same window is added to what is already
+there.  Presentations can be written to the stream, and are as good as
+any other ones.
+
+The output is still there when \code{body} has returned, and goes away
+with the next input of the user in that window:
+
+\begin{itemize}
+\item The press of a key also does what it always does, except that the
+  space bar and the abort gesture do nothing else.
+\item The press of a button outside the output, or on something in it
+  that wants the press, also does what it always does.  Anywhere else
+  in the output, it does nothing else.
+\end{itemize}
+
+The wheel, and the keys that scroll the output, leave it there.  These
+are the page keys, and if there is more to see, the arrow keys up and
+down, Home, End, and the space bar.  A repeated press of a key still
+scrolls the output if it is one of those keys, and otherwise does
+nothing (so a key held down since before does not dismiss the output).
+
+While something other than an action is asked for, the output stays so
+the user can look at it while typing.  When the request has been
+answered or given up, the output goes away if it is in the window in
+which the object was asked for, if the user has pressed a key or a
+button in its window meanwhile, or if it was opened during the request.
+Any other output stays until the next input in its window.  Only the
+page keys scroll it while something other than an action is asked for,
+and a repeated press works like any other key press.  The press of a
+button on an empty part of the output removes it.
+
+If control is transferred out of \code{body}, the output that
+\code{body} has opened goes away at once.  What \code{body} has added
+to output that was already there stays, together with the rest.  If the
+user has removed the output while \code{body} is still being executed,
+then what is written after that is shown again.
+
+The output can have everything that a transcript can have, for example
+margins, stops, presentations, and zones that are lines of their own.
+When it goes away, it is not shown again, and the zones in it can be
+used again.

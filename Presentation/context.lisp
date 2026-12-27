@@ -16,6 +16,8 @@
    (%prompt :initform nil :initarg :prompt :reader clim3:input-context-prompt)
    ;; A list of the default, or NIL if there is no default.
    (%default :initform '() :initarg :default :reader default)
+   ;; As for ACCEPT.
+   (%history :initform t :initarg :history :reader history)
    (%tag :initarg :tag :reader tag)))
 
 ;;; A list of the requests that can be answered, innermost first.  Bind
@@ -43,12 +45,12 @@
   (remove-if #'clim3-ext:part-request-p clim3-ext:*input-context*))
 
 (defun clim3-ext:call-with-input-context
-    (thunk type &key prompt default override)
+    (thunk type &key prompt default override (history t))
   (let* ((outer (if override '() (requests-for-inner-one)))
 	 (tag (if (null outer) :accept (list 'request)))
 	 (context (make-instance 'clim3:input-context
 		    :type (clim3:ptype type) :prompt prompt
-		    :default default :tag tag)))
+		    :default default :history history :tag tag)))
     (block nil
       (multiple-value-bind (object label gesture)
 	  (catch tag
@@ -72,9 +74,7 @@
 
 (defun clim3-ext:await-answer (&rest options)
   (apply #'clim3-ext:wait-for-answer
-	 (if (boundp 'clim3:*application*)
-	     (symbol-value 'clim3:*application*)
-	     nil)
+	 (current-application)
 	 (first clim3-ext:*input-context*)
 	 options))
 
@@ -134,3 +134,9 @@
     (if (or (null context) (null (default context)))
 	nil
 	(supply-to context (first (default context)) nil nil))))
+
+(defmethod clim3-ext:argument-wanted-p :around ()
+  (let ((context (clim3-ext:current-request)))
+    (and (not (null context))
+	 (not (typep (clim3:input-context-type context)
+		     'clim3:command-type)))))

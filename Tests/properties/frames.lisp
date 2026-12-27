@@ -344,6 +344,40 @@ happens when that is made.")
            (holds (equal before (frames-structure application)))
            nil))))
 
+(defun caret-area-in-scroll (field scroll)
+  "Where the area of the caret in FIELD begins in the view of SCROLL, and its height."
+  (multiple-value-bind (hpos vpos width height) (clim3:text-cursor-area field)
+    (declare (ignore hpos width))
+    (values (loop for zone = field then (clim3-ext:parent zone)
+                  until (eq zone scroll)
+                  sum (clim3:vpos zone) into top
+                  finally (return (+ top vpos)))
+            height)))
+
+(defun type-in-model-field (application model name entry)
+  "Whoever types sees the caret, and the view only moves if it has to. A slot is smaller
+than a field."
+  (let ((field (clim3:child (clim3:find-pane name application)))
+        (scroll (nth (position name (shown-panes model)) (slot-scrolls application))))
+    (flet ((caret-shown-p ()
+             (multiple-value-bind (top height) (caret-area-in-scroll field scroll)
+               (if (> height (clim3:height scroll))
+                   (= top 0)
+                   (<= 0 top (- (clim3:height scroll) height))))))
+      (unless (eql name (frames-model-focused model))
+        (clim3:focus field))
+      (let ((shown-p (caret-shown-p))
+            (before (second (view-position scroll))))
+        (clim3-framebuffer:handle-text-input entry "x")
+        (clim3-framebuffer:update-entries clim3:*port*)
+        (classify (if shown-p :caret-in-view :caret-out-of-view))
+        (holds (caret-shown-p))
+        (when shown-p
+          (holds (eql (second (view-position scroll)) before)))
+        (push (cons (list (frames-model-current model) name)
+                    (second (view-position scroll)))
+              (frames-model-positions model))))))
+
 (defun perform-frames-operation (application model operation)
   (let ((layout-count (length (frames-model-layouts model)))
         (entry (clim3-framebuffer:find-zone-entry
@@ -381,8 +415,7 @@ happens when that is made.")
           (:type
            (let ((name (shown '(:field))))
              (when name
-               (clim3:focus (clim3:child (clim3:find-pane name application)))
-               (clim3-framebuffer:handle-text-input entry "x")
+               (type-in-model-field application model name entry)
                (setf (frames-model-focused model) name)
                (let ((state (assoc name (frames-model-states model))))
                  (setf (cdr state) (concatenate 'string (cdr state) "x"))))))
@@ -986,7 +1019,9 @@ scope that it began with."
                          (:loop (if prompt
                                     (list (list :question
                                                 (clim3-command::argument-prompt
-                                                 'prompt-ask (clim3:ptype 'integer)))
+                                                 'prompt-ask
+                                                 (first (clim3-ext:command-parameters
+                                                         'prompt-ask))))
                                           (list :command nil))
                                     (list (list :command nil))))))))
     (if (and (= (length requests) 1) (eq (caar requests) :command) (not command-loop-p))

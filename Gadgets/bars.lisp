@@ -148,6 +148,10 @@
 (defun scroll-limit (control)
   (clim3-ext:scroll-limit (scrolled-zone control) (orientation control)))
 
+(defmethod clim3-ext:press-effect ((control draggable-scrollbar) event)
+  (declare (ignore event))
+  (if (plusp (scroll-limit control)) (call-next-method) nil))
+
 (defun geometry (control)
   (list (scroll-position control) (scroll-limit control) (travel control)))
 

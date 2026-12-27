@@ -615,3 +615,49 @@
                 (clim3-framebuffer:update-entry entry)
                 (holds (eq expected-command-enabled (clim3-gadgets:active-p action)))
                 (holds (equalp (copy-pixels entry) pixels-enabled))))))))))
+
+;;; What had the focus gets it back, but nobody has asked for it, so it stays out of view
+;;; if it was there.
+(defproperty menus.the-focus-comes-back-without-scrolling
+    ((modal-p (gen-boolean))
+     (index (gen-integer-in 0 11))
+     (position (gen-integer-in 0 240))
+     (position-meanwhile (gen-member nil 0 60 240))
+     (tab-p (gen-boolean)))
+    (:suite :clim3.properties.menus)
+  (let* ((*zone-log* '())
+         (fields (loop repeat 12 collect (build-field '(:field nil (:empty)))))
+         (scroll (clim3:vscroll (clim3:vbox (loop for field in fields
+                                                  collect (clim3:brick 180 30 field)))))
+         (root (clim3:window scroll))
+         (field (nth index fields)))
+    (with-window (entry root 200 120)
+      (clim3:focus field)
+      (clim3:scroll-to scroll nil position)
+      (clim3-framebuffer:update-entry entry)
+      (classify (if (rectangle-visible-p field root) :in-view :out-of-view))
+      (let ((*twin-with-menu*
+              (lambda ()
+                (clim3-framebuffer:update-entry entry)
+                (holds (= 1 (length (clim3-ext:layers root))))
+                (holds (= position (clim3-ext:scroll-position scroll :vertical)))
+                (when position-meanwhile
+                  (setf position position-meanwhile)
+                  (clim3:scroll-to scroll nil position))
+                (when tab-p
+                  (type-gadget-key entry :tab))
+                (clim3-framebuffer:update-entry entry)
+                (type-gadget-key entry :escape)
+                (throw 'away :still-open))))
+        (holds (not (eq :still-open
+                        (catch 'away
+                          (if modal-p
+                              (clim3:with-modal-zone
+                                  ((clim3-gadgets:toggle "Toggle") :window root)
+                                (clim3:event-loop clim3:*port*))
+                              (clim3:menu-choose '("One" "Two")
+                                                 :window root :hpos 3 :vpos 3)))))))
+      (clim3-framebuffer:update-entry entry)
+      (holds (null (clim3-ext:layers root)))
+      (holds (eq field (clim3:focused-zone root)))
+      (holds (= position (clim3-ext:scroll-position scroll :vertical))))))

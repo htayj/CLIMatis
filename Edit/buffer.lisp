@@ -63,12 +63,16 @@
    ;; lines from START to OLD-END have been replaced by the lines from
    ;; START to NEW-END.
    (%changes :initform nil :accessor changes)
-   ;; What kind of command was executed last.  Either :KILL,
+   ;; What kind of command was executed last.  Either :KILL, :YANK,
    ;; :VERTICAL, :INSERT, :DELETE, or NIL.
    (%command-kind :initform nil :accessor command-kind)
    (%previous-command-kind :initform nil :accessor previous-command-kind)
    ;; The column that a sequence of vertical motions tries to reach.
    (%goal-column :initform 0 :accessor goal-column)
+   ;; A mark where the text that was yanked last starts, and the index of
+   ;; that text in the kill ring.
+   (%yank-start :initform nil :accessor yank-start)
+   (%yank-index :initform 0 :accessor yank-index)
    ;; The step that modifications belong to right now, or NIL.
    (%open-step :initform nil :accessor open-step)
    ;; The steps that can be undone and the ones that can be redone, the

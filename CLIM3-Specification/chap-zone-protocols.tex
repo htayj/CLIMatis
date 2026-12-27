@@ -970,16 +970,20 @@ that a zone is connected.
 To speed up access to the client of a connected zone, this client is
 stored in a slot of the zone.\mfigClientInvariant{}  However, it would be too costly to
 modify the value of this slot every time a zone is detached from its
-parent.  A zone that is detached from its parent therefore keeps its
-client, and it also keeps its client when it becomes the child of a
-zone that has no client (so a disconnected hierarchy may contain zones
-retaining clients from previous connections alongside \code{nil}).
+parent.  A zone therefore keeps its client when it, or some zone around
+it, is detached, also when its window is closed, and it keeps its client
+when it becomes the child of a zone that has no client (so a
+disconnected hierarchy may contain zones retaining clients from previous
+connections alongside \code{nil}).  Therefore the client does not tell
+whether a zone is in a window: its root zone must have the port as its
+parent.
 
 When a zone $A$ is added as a child of a zone $B$ whose client $P$ is
 not \code{nil}, $P$ is propagated to $A$ and its descendants, stopping
-the traversal at each zone that already has $P$ as its client and
-the required scale.  When a
-root zone is connected to a port $P$, however, the client of every
+the traversal at each zone that already has $P$ as its client and the
+required scale; thus when a zone is attached to a zone that has the same
+client, neither it nor what it contains is told again in general.  When
+a root zone is connected to a port $P$, however, the client of every
 zone in the hierarchy is set to $P$, even if a zone already has $P$ as
 its client (so that \texttt{:after} methods on
 \texttt{(setf clim3-ext:client)} are notified on reconnect).

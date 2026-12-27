@@ -88,4 +88,5 @@
 	(declare (ignore string enabled-p))
 	(when (translate chosen (clim3:gem presentation)
 			 (clim3:presentation-label presentation) context)
-	  (clim3:call-translator chosen presentation context))))))
+	  (let ((clim3-ext:*menu-anchor* nil))
+	    (clim3:call-translator chosen presentation context)))))))

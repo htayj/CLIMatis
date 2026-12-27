@@ -47,7 +47,7 @@ fi
 
 # The compositor has no keyboard until wtype adds one, and the window needs
 # some time to notice it.
-wtype -s 500 q -s 200
+wtype -s 500 -M ctrl q -m ctrl -s 200
 for _ in $(seq 100); do
   kill -0 "$pid" 2> /dev/null || break
   sleep 0.2

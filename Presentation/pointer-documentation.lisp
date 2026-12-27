@@ -16,6 +16,9 @@
    ;; the application has been told about.
    (%key :initform '() :accessor key)
    (%entries :initform '() :accessor entries)
+   (%shown-prompt :initform nil :accessor shown-prompt)
+   ;; True if that documentation is about keys and not about buttons.
+   (%shown-keys-p :initform nil :accessor shown-keys-p)
    ;; Weak pointers to the zones that show the documentation, and how many
    ;; there can be before somebody looks which ones are still needed.
    (%panes :initform '() :accessor panes)
@@ -48,17 +51,24 @@
 ;;; The documentation.
 
 ;;; The documentation is a line of text, so a large object is abbreviated.
+;;; FUNCTION is called with a stream that it writes the text of the object to.
+(defun write-abbreviated (function stream)
+  (let* ((*print-length* 5)
+	 (*print-level* 3)
+	 (*print-lines* 1)
+	 (string (with-output-to-string (text) (funcall function text))))
+    (write-string (substitute #\Space #\Newline
+			      (if (> (length string) 60)
+				  (concatenate
+				   'string (subseq string 0 57) "...")
+				  string))
+		  stream)))
+
 (defun document-object (object label stream)
-  (let ((*print-length* 5)
-	(*print-level* 3)
-	(*print-lines* 1))
-    (let ((string (clim3:present-to-string object label)))
-      (write-string (substitute #\Space #\Newline
-				(if (> (length string) 60)
-				    (concatenate
-				     'string (subseq string 0 57) "...")
-				    string))
-		    stream))))
+  (write-abbreviated
+   (lambda (text)
+     (write-string (clim3:present-to-string object label) text))
+   stream))
 
 (defun document-translator (translator presentation context)
   (let ((documentation (translator-documentation translator))
@@ -81,12 +91,17 @@
 			     (clim3:presentation-label presentation)
 			     context))))))
 
-;;; Return what to say about supplying OBJECT.  A command says what it does.
+;;; Write what to say about supplying OBJECT, which has the presentation
+;;; type LABEL.  A command says what it does.
+(defgeneric document-supply (label object stream))
+
+(defmethod document-supply (label object stream)
+  (write-string "Use " stream)
+  (document-object object label stream))
+
 (defun document-result (object label)
   (with-output-to-string (stream)
-    (unless (typep label 'clim3:command-type)
-      (write-string "Use " stream))
-    (document-object object label stream)))
+    (document-supply label object stream)))
 
 ;;; Return what to say about dropping GEM onto PRESENTATION, which can be NIL.
 ;;; The other arguments are the values of FIND-DROP.
@@ -154,17 +169,20 @@
 		   applicable)))))
 
 (defun compute-entries (presentation applicable gestures)
-  (loop for entry in (best-by-gesture applicable gestures)
+  (loop with note = (nth-value 1 (clim3-input::reserved-gestures presentation))
+	for entry in (best-by-gesture applicable gestures)
+	for first-p = t then nil
 	for (name . best) = entry
 	for other = (other-kind entry applicable gestures)
 	collect (list name
-		      (format nil "~{~a~^; ~}"
+		      (format nil "~{~a~^; ~}~@[; ~a~]"
 			      (loop for (translator . context)
 				      in (cons best (if (null other)
 							'()
 							(list other)))
 				    collect (document-translator
-					     translator presentation context)))
+					     translator presentation context))
+			      (and first-p note))
 		      (car best))))
 
 (defun compute-documentation (presentation applicable gestures
@@ -172,10 +190,14 @@
   (cond ((not (null drop-text))
 	 drop-text)
 	((compute-entries presentation applicable gestures))
-	((null clim3-ext:*input-context*)
-	 '())
 	(t
-	 (clim3:input-context-prompt (first clim3-ext:*input-context*)))))
+	 (clim3:current-prompt))))
+
+;;; Return the prompt of the innermost request, which is a string or NIL.
+(defun clim3:current-prompt ()
+  (if (null clim3-ext:*input-context*)
+      nil
+      (clim3:input-context-prompt (first clim3-ext:*input-context*))))
 
 ;;; Return a list with an element (GESTURE STRING TRANSLATOR) for each
 ;;; gesture that does something to the highlighted presentation, or to the
@@ -190,8 +212,17 @@
 			   (applicable-now presentation gestures)
 			   gestures (drop-text state))))
 
-;;; This function is called when what POINTER-DOCUMENTATION returns is
-;;; no longer the same.  It can modify the zones.
+;;; Return a list of elements (GESTURE . EVENT) for the gestures that the
+;;; documentation is about.  The events are presses of buttons, or of keys if
+;;; the presentation is the target of the keys.
+(defun clim3-ext:documented-gestures ()
+  (gestures (pointer-state)))
+
+(defun keys-p (gestures)
+  (typep (cdr (first gestures)) 'clim3:key-event))
+
+;;; This function is called when what POINTER-DOCUMENTATION or
+;;; CURRENT-PROMPT returns is no longer the same.  It can modify the zones.
 (defgeneric clim3:note-pointer-documentation (application view entries))
 
 (defmethod clim3:note-pointer-documentation (application view entries)
@@ -234,13 +265,20 @@
 		   (every #'eql key (key state)))
 	(let ((entries (compute-documentation
 			presentation applicable gestures (drop-text state)))
+	      (prompt (clim3:current-prompt))
+	      (keys-p (keys-p gestures))
 	      (same-view-p (and (eq application (first (key state)))
 				(eq view (second (key state)))))
 	      (same-requests-p (and (not (null (key state)))
 				    (same-requests-p key (key state)))))
 	  (setf (key state) key)
-	  (unless (and same-view-p (equal entries (entries state)))
+	  (unless (and same-view-p
+		       (equal entries (entries state))
+		       (equal prompt (shown-prompt state))
+		       (eq keys-p (shown-keys-p state)))
 	    (setf (entries state) entries)
+	    (setf (shown-prompt state) prompt)
+	    (setf (shown-keys-p state) keys-p)
 	    (clim3:note-pointer-documentation application view entries))
 	  (unless same-requests-p
 	    (note-requests application)))))))

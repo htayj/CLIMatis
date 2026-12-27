@@ -216,10 +216,6 @@
       (setf (cffi:mem-ref event :uint32 0) (driver-wake-type driver))
       (sdl-push-event event))))
 
-;;; The modifiers that select which character a key gives.
-(defconstant +level-modifiers+
-  (logior +mod-shift+ +mod-caps+ +mod-mode+ +mod-num+))
-
 ;;; SDL tells us that a key has been released also when a window loses the
 ;;; focus or goes away while the key is down.  The event may then be for a
 ;;; window that we no longer have.
@@ -240,7 +236,7 @@
 					(driver-held-keys driver)))
 	 (plain (sdl-get-key-from-scancode scancode 0 nil))
 	 (key (sdl-get-key-from-scancode
-	       scancode (logand modifiers +level-modifiers+) nil)))
+	       scancode (level-modifiers modifiers) nil)))
     (values key
 	    (if (= key plain)
 		modifiers
@@ -588,11 +584,19 @@
 						    :encoding :utf-8)))
 	  (sdl-free pointer)))))
 
+(define-condition selection-refused (sdl-error clim3:clipboard-refused) ())
+
+;;; In particular, SDL on Wayland returns false when the seat has no
+;;; primary selection device.  Keep the SDL diagnostic for callers.
+(defun check-selection-write (selection success message)
+  (unless success
+    (error 'selection-refused :message (format nil "Setting ~a failed: ~a" selection message))))
+
 (defun write-selection (selection text)
-  (unless (ecase selection
-	    (:clipboard (sdl-set-clipboard-text text))
-	    (:primary (sdl-set-primary-selection-text text)))
-    (sdl-failure "Setting the clipboard")))
+  (let ((success (ecase selection
+		   (:clipboard (sdl-set-clipboard-text text))
+		   (:primary (sdl-set-primary-selection-text text)))))
+    (check-selection-write selection success (unless success (sdl-get-error)))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
