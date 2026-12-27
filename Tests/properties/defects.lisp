@@ -55,6 +55,29 @@
   (lambda (modifiers)
     (remove :shift (call-original modifiers))))
 
+(define-planted-defect backends.dead-key-inserts-a-character
+    (:suite :clim3.properties.backends :function clim3-clx-framebuffer::decode-keysym)
+  (lambda (keysym)
+    (if (= keysym #xfe51) (code-char keysym) (call-original keysym))))
+
+(define-planted-defect backends.window-of-the-same-identity-will-do
+    (:suite :clim3.properties.backends :function clim3-sdl::current-window-p)
+  (lambda (driver native)
+    (and (clim3-sdl::native-window-alive-p native)
+         (gethash (clim3-sdl::native-window-id native)
+                  (clim3-sdl::driver-windows driver))
+         t)))
+
+(define-planted-defect backends.reopened-window-keeps-the-input
+    (:suite :clim3.properties.backends :function clim3-framebuffer::forget-input)
+  (constantly nil))
+
+(define-planted-defect backends.paste-asks-twice
+    (:suite :clim3.properties.backends :function clim3-gadgets::text-to-paste)
+  (lambda (control)
+    (clim3:clipboard (clim3-ext:client control))
+    (call-original control)))
+
 (define-planted-defect keys.surrogate-is-decoded
     (:suite :clim3.properties.keys :function clim3-sdl:decode-key)
   (lambda (key-code modifiers)

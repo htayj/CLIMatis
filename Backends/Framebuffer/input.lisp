@@ -884,6 +884,20 @@
   (offer-event entry (focus-path entry)
 	       (make-instance 'clim3:focus-out-event :window (zone entry))))
 
+;;; ENTRY has a new window.  What happened to the pointer and to the keys while
+;;; it had none is not known, and the new window has not been asked for text.
+(defun forget-input (entry)
+  (setf (pointer-position entry) nil
+	(modifiers entry) '()
+	(buttons entry) '()
+	(aborting-p entry) nil
+	(held-keystroke entry) nil
+	(text-input entry) '(nil nil)
+	(shown-cursor (port entry)) '(nil . nil))
+  (if (keyboard-p entry)
+      (handle-focus-out entry)
+      (end-capture entry)))
+
 (defun handle-focus-in (entry)
   (setf (keyboard-p entry) t)
   (offer-event entry (focus-path entry)

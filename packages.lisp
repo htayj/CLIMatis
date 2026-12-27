@@ -352,6 +352,7 @@
    #:capture-pointer #:pointer-position
    #:add-gesture
    #:system-clipboard-text
+   #:text-of-contents
    #:destroyed-p
    #:set-cursor
    #:event-queue #:post-event #:next-event

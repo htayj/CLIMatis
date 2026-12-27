@@ -484,6 +484,30 @@
 (define-regression events.clx-caps-lock-is-not-for-shortcuts.typed-with-shift
   events.clx-caps-lock-is-not-for-shortcuts 0 #x03)
 
+(define-regression backends.commands-are-for-the-same-live-window.replaced
+  backends.commands-are-for-the-same-live-window :replaced)
+
+(define-regression backends.reopened-window-has-no-old-input.with-the-keyboard
+  backends.reopened-window-has-no-old-input t)
+
+(define-regression backends.paste-reads-once.object
+  backends.paste-reads-once (:object 2) nil)
+
+(define-regression backends.clx-character-keysyms.dead-acute
+  backends.clx-character-keysyms (#xfe51 nil) nil 0)
+
+(define-regression backends.clx-character-keysyms.lambda
+  backends.clx-character-keysyms (#x010003bb #x3bb) nil 0)
+
+(define-regression backends.clx-character-keysyms.volume-up
+  backends.clx-character-keysyms (#x1008ff13 nil) nil 0)
+
+(define-regression backends.clx-character-keysyms.cyrillic-a
+  backends.clx-character-keysyms (#x6c1 #x430) nil 0)
+
+(define-regression backends.clx-character-keysyms.shift-without-a-second-keysym
+  backends.clx-character-keysyms (#x20 #x20) t 1)
+
 (define-regression events.clx-keys-without-a-character.scroll-lock
   events.clx-keys-without-a-character (#(#xff14 #xff14) nil) 0)
 

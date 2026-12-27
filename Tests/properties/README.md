@@ -114,6 +114,7 @@ processor.
 | `limits`   | how much work a change may cause, whatever else is in the window        |
 | `marks`    | a window for which only the marked zones are looked at shows what a complete update shows |
 | `sdl`      | real windows: the pixels SDL draws, resizing, input order, no leaks    |
+| `backends` | faults between the window system and the port: a driver that ends or starts slowly, a window that goes away and comes back, the clipboard, keysyms |
 | `connection` | the compositor is killed: applications end, and the driver connects again |
 
 All modules but `sdl`, `connection` and `buffers` use `test-port`, a port without a window system.
