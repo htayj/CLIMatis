@@ -69,6 +69,16 @@
 (defclass typing-application (clim3:standard-application) ()
   (:default-initargs :command-table *typed-table*))
 
+(defun person-entry (person)
+  (clim3-application::object-fragment person (clim3:ptype 'typed-name)))
+
+(defmethod initialize-instance :after ((application typing-application) &key)
+  (loop for (key . entries)
+          in `((integer "7" "12")
+               (typed-name ,(person-entry (sixth *typed-persons*)) "Alba" "gone")
+               (clim3:command "typed-pay 5 Zed" "typed-none"))
+        do (setf (clim3:input-history application key) entries)))
+
 (defvar *typing-pane*)
 
 (defun typing-session ()
@@ -174,6 +184,7 @@ a list of the values of FUNCTION, or a keyword that says how it was left."
 (defparameter *typing-keys*
   '((#\Tab) (#\Backspace) (:left) (:right) (:home) (:end) (:delete) (#\z :control)
     (#\z :control :shift) (#\k :control) (#\y :control) (:left :shift) (#\Esc)
+    (#\y :control :meta) (#\y :meta) (:up) (:down)
     (#\Return)))
 
 (define-generator gen-typing-step () #'typing-step-p
@@ -569,7 +580,7 @@ a list of the values of FUNCTION, or a keyword that says how it was left."
 
 (defvar *noted-answers* '())
 
-(defmethod clim3-ext:note-answer
+(defmethod clim3-ext:note-answer :after
     ((application typing-application) type prompt object label gesture history)
   (declare (ignore prompt label history))
   (push (list (clim3-presentation:type-description type) object gesture) *noted-answers*))
@@ -651,7 +662,7 @@ a list of the values of FUNCTION, or a keyword that says how it was left."
              (clim3-framebuffer:handle-text-input (typing-entry) "typed-pay 5 ")
              (clim3:supply person)
              (type-keystroke (typing-entry) '(#\Return)))))
-    (destructuring-bind (nil action input) (first *noted-answers*)
+    (destructuring-bind (action input) (rest (first *noted-answers*))
       (5am:is (equal (list 'typed-pay 5 person) action))
       (5am:is (equal '(12 15) (butlast (first (clim3-edit:text-extents
                                                (clim3:typed-input-text input))))))

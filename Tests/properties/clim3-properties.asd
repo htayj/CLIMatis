@@ -75,6 +75,7 @@
    (:file "editors")
    (:file "text-objects")
    (:file "typed-input")
+   (:file "input-history")
    (:file "typein")
    (:file "transcript")
    (:file "buffers")

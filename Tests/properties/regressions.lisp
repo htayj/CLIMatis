@@ -3873,3 +3873,18 @@
   edit.undo-and-redo-match-the-model "ab c"
   (:backward-kill-word :beginning-of-line :kill-word :yank :yank-pop (:undo 1) :yank-pop
    (:undo 1)))
+
+(define-regression input-history.answers-are-remembered.every-way
+  input-history.answers-are-remembered
+  ((:typed 0 t) (:command 0 t) (:clicked 1 t) (:typed 1 t) (:typed 2 nil) (:clicked 2 other)
+   (:command 2 t) (:typed 0 t) (:typed 1 t)))
+
+(define-regression input-history.a-yank-is-for-the-part-at-the-caret.first-argument
+  input-history.a-yank-is-for-the-part-at-the-caret 0 1 2 nil)
+
+(define-regression input-history.a-yank-is-for-the-part-at-the-caret.empty
+  input-history.a-yank-is-for-the-part-at-the-caret 0 0 1 t)
+
+(define-regression input-history.earlier-lines-are-recalled.and-back
+  input-history.earlier-lines-are-recalled
+  ("x" :up :up :down :down :up "7" :up :down) ("7" "8"))

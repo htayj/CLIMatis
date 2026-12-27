@@ -179,6 +179,8 @@
    #:*presentation-highlight-color* #:*presentation-text-color*
    #:accept #:accept-from-string
    #:typed-input #:typed-input-text #:typed-input-parts
+   #:history-key #:input-history #:clear-input-history
+   #:*input-history-length*
    #:parse #:completions
    #:common-completion
    #:parse-error* #:parse-error-position #:parse-error-message

@@ -84,6 +84,7 @@
     editors
     text-objects
     typed-input
+    input-history
     typein
     transcript
     buffers

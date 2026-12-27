@@ -12,13 +12,22 @@
 (defclass typed-field (clim3-gadgets:text-field)
   ((%type :initarg :type :reader field-type)
    (%host :initarg :host :reader host)
+   ;; As for ACCEPT.
+   (%history :initarg :history :initform t :reader history)
    ;; The contents and the position of the caret that the host knows about.
    (%known-elements :initform nil :accessor known-elements)
    (%known-caret :initform nil :accessor known-caret)
    ;; What the contents meant when they were parsed most recently, and the
    ;; second value of CONTENTS for them.
    (%reading :initform nil :accessor reading)
-   (%indices :initform nil :accessor indices))
+   (%indices :initform nil :accessor indices)
+   ;; Either NIL, or a list of the entries of the history from which something
+   ;; was yanked, the index of the entry, where its text starts and ends, and
+   ;; the contents after that.
+   (%yanked :initform nil :accessor yanked)
+   ;; Either NIL, or a list of the entries, the index of the one that has
+   ;; replaced the contents, what was there before, and the contents after that.
+   (%recalled :initform nil :accessor recalled))
   (:default-initargs
    :edit-table clim3-gadgets:*text-field-table*
    :on-activate (lambda (field value)
@@ -27,7 +36,8 @@
 
 (defmethod clim3-ext:slot-roles append ((zone typed-field))
   '((%host :invisible) (%known-elements :derived) (%known-caret :derived)
-    (%reading :derived) (%indices :derived)))
+    (%reading :derived) (%indices :derived) (%yanked :derived)
+    (%recalled :derived)))
 
 ;;; This function is called when the contents of FIELD mean READING.
 ;;; PART-REQUESTS are the requests for the parts at the caret, innermost
@@ -239,13 +249,16 @@
 	  (replace-text field (aref indices start) (aref indices end)
 			text))))))
 
+(defun field-text (field)
+  (clim3-edit:region-text (clim3-gadgets::buffer field)
+			  '(0 . 0)
+			  (cons 0 (length (clim3-gadgets:value field)))))
+
 ;;; Return what has been typed.  COMPLETE-READING has returned a reading.
 (defun typed-input (field)
   (let ((indices (indices field)))
     (make-instance 'clim3:typed-input
-      :text (clim3-edit:region-text
-	     (clim3-gadgets::buffer field)
-	     '(0 . 0) (cons 0 (length (clim3-gadgets:value field))))
+      :text (field-text field)
       :parts (loop for (type start end object label)
 		     in (clim3-presentation::outermost-parts (reading field))
 		   collect (list type (aref indices start) (aref indices end)
@@ -260,8 +273,9 @@
 (defgeneric handle-key-first (field event))
 
 (defmethod handle-key-first ((field typed-field) event)
-  (and (equal (clim3:event-keystroke event) '(#\Tab))
-       (complete-input field)))
+  (if (equal (clim3:event-keystroke event) '(#\Tab))
+      (complete-input field)
+      (handle-history-key field event)))
 
 (defmethod clim3:handle-event
     ((field typed-field) (event clim3:key-press-event))

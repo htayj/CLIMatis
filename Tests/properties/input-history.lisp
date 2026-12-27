@@ -1,0 +1,131 @@
+(cl:in-package #:clim3-properties)
+
+;;; What an application remembers of the answers, and how the user gets it back. The
+;;; fields are those of typed-input.lisp.
+
+(defun entry-texts (key)
+  (mapcar #'clim3-edit:text-string (clim3:input-history clim3:*application* key)))
+
+(defun field-value ()
+  (clim3-gadgets:value (typing-field)))
+
+;;; Against lists of texts. Two entries next to each other differ.
+(defproperty input-history.answers-are-remembered
+    ((answers (list (tuple (gen-member :typed :clicked :command)
+                           (gen-integer-in 0 2)
+                           (gen-member t nil 'other))
+                    :max-length 10)))
+    (:suite :clim3.properties.input-history :cost :stateful)
+  (let ((clim3:*input-history-length* 3)
+        (persons (list (second *typed-persons*) (fourth *typed-persons*)
+                       (seventh *typed-persons*)))
+        (texts '("Alba" "\"Bo Li\"" "Zed"))
+        (expected '()))
+    (labels ((expect (key text)
+               (let ((entries (getf expected key)))
+                 (unless (equal text (first entries))
+                   (let ((entries (cons text entries)))
+                     (setf (getf expected key)
+                           (subseq entries 0 (min 3 (length entries))))))))
+             (expect-name (history text)
+               (unless (null history)
+                 (expect (if (eq history t) 'typed-name history) text)))
+             (answer (way index history)
+               (let ((text (elt texts index)))
+                 (ecase way
+                   (:typed
+                    (expect-name history text)
+                    (text-and-return (format nil " ~A " text)))
+                   (:clicked
+                    (expect-name history text)
+                    (clim3:supply (elt persons index)))
+                   (:command
+                    (expect 'clim3:command-name "typed-pay")
+                    (expect 'integer "5")
+                    (expect 'typed-name text)
+                    (expect 'clim3:command (format nil "typed-pay 5 ~A" text))
+                    (clim3:focus (typing-field))
+                    (text-and-return (format nil "typed-pay 5 ~A" text)))))))
+      (call-with-typing
+       (lambda ()
+         (clim3:clear-input-history clim3:*application*)
+         (loop for (way nil history) in answers
+               do (if (eq way :command)
+                      (clim3:acquire-action clim3:*application*)
+                      (clim3:accept 'typed-name :history history)))
+         (loop for key in '(typed-name integer clim3:command other clim3:command-name)
+               do (holds (equal (entry-texts key) (getf expected key)) "~S" key)))
+       (loop for arguments in answers
+             collect (let ((arguments arguments))
+                       (lambda () (apply #'answer arguments))))))))
+
+;;; Control-Meta-Y replaces the word at the caret by an entry of its kind, and Meta-Y
+;;; goes on to the one before. Each can be undone.
+(defproperty input-history.a-yank-is-for-the-part-at-the-caret
+    ((word (gen-integer-in 0 1)) (offset (gen-natural)) (count (gen-integer-in 0 4))
+     (blank-p (gen-boolean)))
+    (:suite :clim3.properties.input-history)
+  (let* ((words '("12" "Alb"))
+         (text (if blank-p "" "typed-pay 12 Alb"))
+         (start (if blank-p 0 (elt '(10 13) word)))
+         (end (if blank-p 0 (+ start (length (elt words word)))))
+         (key (if blank-p 'clim3:command (elt '(integer typed-name) word)))
+         (caret (+ start (mod offset (1+ (- end start))))))
+    (accept-typed
+     'clim3:command
+     (list
+      (lambda ()
+        (clim3:focus (typing-field))
+        (set-typing-contents (list text '() caret))
+        (let ((before (list text)) (entries (entry-texts key)))
+          (flet ((check (index)
+                   (holds (string= (string-right-trim " " (field-value))
+                                   (concatenate 'string (subseq text 0 start)
+                                                (elt entries (mod index (length entries)))
+                                                (subseq text end))))))
+            (type-keystroke (typing-entry) '(#\y :control :meta))
+            (check 0)
+            (dotimes (index count)
+              (push (field-value) before)
+              (type-keystroke (typing-entry) '(#\y :meta))
+              (check (1+ index)))
+            (dolist (value before)
+              (type-keystroke (typing-entry) '(#\z :control))
+              (holds (string= value (field-value))))
+            ;; What was undone was not yanked.
+            (type-keystroke (typing-entry) '(#\y :meta))
+            (holds (string= text (field-value))))))))))
+
+;;; Up and Down, against an index.
+(defproperty input-history.earlier-lines-are-recalled
+    ((steps (list (frequency (4 (gen-member :up)) (3 (gen-member :down))
+                             (2 (gen-member "7" "x")) (1 (gen-member :left)))
+                  :max-length 15))
+     (entries (list (gen-member "7" "8" "x y") :max-length 4)))
+    (:suite :clim3.properties.input-history)
+  (accept-typed
+   'integer
+   (list
+    (lambda ()
+      (setf (clim3:input-history clim3:*application* 'integer) entries)
+      (let ((index -1) (typed "") (shown "") (caret 0))
+        (dolist (step steps)
+          (cond ((stringp step)
+                 (clim3-framebuffer:handle-text-input (typing-entry) step)
+                 (setf shown (concatenate 'string (subseq shown 0 caret) step
+                                          (subseq shown caret))
+                       index -1)
+                 (incf caret))
+                (t
+                 (type-keystroke (typing-entry) (list step))
+                 (if (eq step :left)
+                     (setf caret (max 0 (1- caret)))
+                     (let ((new (max -1 (min (+ index (if (eq step :up) 1 -1))
+                                             (1- (length entries))))))
+                       (when (= index -1) (setf typed shown))
+                       (unless (= new index)
+                         (setf index new
+                               shown (if (= new -1) typed (elt entries new))
+                               caret (length shown)))))))
+          (holds (string= shown (field-value)) "After ~S." step)
+          (holds (= caret (clim3-gadgets:caret-index (typing-field))))))))))

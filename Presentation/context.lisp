@@ -15,6 +15,8 @@
    (%prompt :initform nil :initarg :prompt :reader clim3:input-context-prompt)
    ;; A list of the default, or NIL if there is no default.
    (%default :initform '() :initarg :default :reader default)
+   ;; As for ACCEPT.
+   (%history :initform t :initarg :history :reader history)
    (%tag :initarg :tag :reader tag)))
 
 ;;; A list of the requests that can be answered, innermost first.  Bind
@@ -28,12 +30,12 @@
 ;;; object to that tag answers it.  SUPPLY is preferable, because it
 ;;; finds the request that the object is for.
 (defun clim3-ext:call-with-input-context
-    (thunk type &key prompt default override)
+    (thunk type &key prompt default override (history t))
   (let* ((outer (if override '() clim3-ext:*input-context*))
 	 (tag (if (null outer) :accept (list 'request)))
 	 (context (make-instance 'clim3:input-context
 		    :type (clim3:ptype type) :prompt prompt
-		    :default default :tag tag)))
+		    :default default :history history :tag tag)))
     (block nil
       (multiple-value-bind (object label gesture)
 	  (catch tag

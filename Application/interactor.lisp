@@ -88,6 +88,7 @@
 	  (make-instance 'interactor-field
 	    :host session
 	    :type (request-type session)
+	    :history (clim3-presentation::history request)
 	    :columns (columns (pane session))
 	    :prompt (if (null (default-of session))
 			nil

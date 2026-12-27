@@ -3966,3 +3966,29 @@
     (:suite :clim3.properties.edit :function clim3-edit::previous-command-kind)
   (lambda (buffer)
     (if (clim3-edit::yank-start buffer) :yank (call-original buffer))))
+
+(define-planted-defect input-history.each-type-object-has-a-history
+    (:suite :clim3.properties.input-history
+     :method (clim3:history-key (clim3:presentation-type)))
+  #'identity)
+
+(define-planted-defect input-history.a-yank-goes-to-the-end
+    (:suite :clim3.properties.input-history :function clim3-application::insert-entry)
+  (lambda (field entries index start end)
+    (declare (ignore start end))
+    (let ((end (length (clim3-gadgets:value field))))
+      (call-original field entries index end end))))
+
+(define-planted-defect input-history.goes-on-whatever-has-happened
+    (:suite :clim3.properties.input-history :function clim3-application::same-contents-p)
+  (constantly t))
+
+(define-planted-defect input-history.equal-answers-are-remembered-twice
+    (:suite :clim3.properties.input-history :function clim3-application::same-text-p)
+  (constantly nil))
+
+(define-planted-defect input-history.every-answer-is-remembered
+    (:suite :clim3.properties.input-history :function clim3-application::key-for)
+  (lambda (type history)
+    (declare (ignore history))
+    (call-original type t)))

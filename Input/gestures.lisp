@@ -163,6 +163,7 @@
 (clim3:define-gesture :help (:key :f1) (:key #\/ :control))
 (clim3:define-gesture :complete (:key #\Tab))
 (clim3:define-gesture :possibilities (:key #\? :control))
+(clim3:define-gesture :yank-from-history (:key #\y :control :meta))
 (clim3:define-gesture :clear-input (:key #\u :control))
 (clim3:define-gesture :newline (:key #\Return))
 (clim3:define-gesture :cut (:key #\x :control))

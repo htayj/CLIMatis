@@ -26,7 +26,9 @@
 ;;; This function is called once for each answer that ACCEPT or
 ;;; ACQUIRE-ACTION returns, just before that.  GESTURE is an instance of
 ;;; TYPED-INPUT if the answer was typed.  APPLICATION is NIL if there is
-;;; none, and PROMPT is NIL for an action.
+;;; none, and PROMPT is NIL for an action.  HISTORY is as for ACCEPT.  The
+;;; method for APPLICATION remembers the answer, so any other one should be an
+;;; :AFTER method.
 (defgeneric clim3-ext:note-answer
     (application type prompt object label gesture history))
 
@@ -42,8 +44,13 @@
 ;;;
 ;;; PROMPT is a string.  If DEFAULT is given, the user can choose it by
 ;;; pressing the return key.
+;;;
+;;; HISTORY says where the answer is remembered, and what the user can yank:
+;;; T for the history that all requests for TYPE share, NIL for none, or a
+;;; symbol that is the key of another one.
 (defun clim3:accept (type &key prompt (default nil default-p) predicate
-			    (view (default-view)))
+			    (view (default-view)) (history t))
+  (check-type history symbol)
   (let* ((type (if (null predicate)
 		   (clim3:ptype type)
 		   (clim3:ptype 'clim3:satisfying :type type :predicate predicate)))
@@ -53,9 +60,9 @@
     (loop (multiple-value-bind (object label gesture)
 	      (clim3-ext:call-with-input-context
 	       (lambda () (clim3-ext:await-answer))
-	       type :prompt prompt :default default)
+	       type :prompt prompt :default default :history history)
 	    (when (or (clim3:ptypep object type)
 		      (and default-p (eql object (first default))))
 	      (clim3-ext:note-answer (current-application) type prompt
-				     object label gesture t)
+				     object label gesture history)
 	      (return (values object label)))))))
