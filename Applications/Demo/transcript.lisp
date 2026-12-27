@@ -38,7 +38,7 @@
 
 ;;; Move the transcript so that its last line is visible.
 (defun show-end (demo)
-  (setf (clim3:vpos (transcript-zone demo))
+  (setf (clim3:vpos (contents-of (follower demo)))
 	(bottom-position (follower demo))))
 
 (defparameter *bold* (clim3:make-text-style nil :bold nil))
@@ -235,7 +235,8 @@
     (format stream "The value of ~s is ~s.~%"
 	    '(expt 2 100) (expt 2 100)))
   (setf (follower demo)
-	(make-instance 'follow-scroll :children (transcript-zone demo)))
+	(make-instance 'follow-scroll
+	  :children (clim3:selectable-output (transcript-zone demo))))
   (clim3:border
    16
    (clim3:vbox*

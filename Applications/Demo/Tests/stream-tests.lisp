@@ -165,3 +165,9 @@
 	       '(clim3-demo-stream::change-speed -1) 3)
   (check-limit 'clim3-demo-stream:stream 'clim3-demo-stream::stop-response
 	       'clim3-demo-stream::start-response 1))
+
+(test stream.text-can-be-marked
+  (run-script 'clim3-demo-stream:stream
+	      `(,(run-until-received 1000)
+		,(click-event 'clim3-demo-stream::stop-response)
+		,@(mark-last-texts-events))))

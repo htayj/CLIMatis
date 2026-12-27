@@ -81,3 +81,42 @@
            (write-line "different" stream)
            (holds (null (clim3-gadgets::output-selection-string surface)))
            (check-damage entry after)))))))
+
+(defclass row-of-an-application (clim3:wrap)
+  ((text :initarg :text :reader text-of-row)))
+
+(defmethod clim3-ext:output-content ((zone row-of-an-application))
+  (text-of-row zone))
+
+;;; The zones around the text of a row do not matter for places in it, and what is next to
+;;; it is not marked.
+(defproperty select-text.the-text-of-a-row-can-be-anywhere-in-it
+    ((left (gen-integer-in 0 40)) (above (gen-integer-in 0 20)) (index (gen-integer-in 0 7)))
+    (:suite :clim3.properties.select-text)
+  (let* ((output (clim3:transcript)) (surface (clim3:selectable-output output))
+         (texts (list (clim3:paragraph "one") (clim3:paragraph "four"))))
+    (dolist (text texts)
+      (clim3-ext:append-block
+       output (make-instance 'row-of-an-application
+                :text text
+                :children (clim3:vbox* (clim3:vbrick above)
+                                       (clim3:hbox* (clim3:hbrick left) text)))))
+    (with-window (entry (clim3:vscroll surface) 200 120)
+      (clim3-framebuffer:update-entry entry)
+      (holds (equal (format nil "one~%four~%") (clim3-text::output-string output)))
+      (multiple-value-bind (row offset) (floor index 4)
+        (let ((place (clim3-text::output-place
+                      (clim3:find-zone output row) 0
+                      :inner (clim3-text::output-place (elt texts row) offset)))
+              (start (clim3-text::output-start output)))
+          (multiple-value-bind (x y height) (clim3-text::output-place-position output place)
+            (holds (>= x left))
+            (holds (= y (+ (clim3:offset (clim3:find-zone output row)) above)))
+            (let ((hit (clim3-text::output-hit output x (+ y (floor height 2)))))
+              (holds (equal (clim3-text::output-string output start place)
+                            (clim3-text::output-string output start hit)))))))
+      (clim3-text::map-output-bands
+       (lambda (x y width height)
+         (declare (ignore y width height))
+         (holds (>= x left)))
+       output (clim3-text::output-start output) (clim3-text::output-end output) 0 120))))

@@ -28,6 +28,18 @@
 (defmethod clim3:cursor ((zone clim3-presentation::presented-block))
   (or (output-presentation-cursor zone) (call-next-method)))
 
+;;; The wash covers the document, but the pointer is on what is in the
+;;; document.
+(defun below-pointer-p (child)
+  (not (typep child 'output-wash)))
+
+(defmethod clim3-ext:map-over-children-at-position
+    (function (surface output-surface) hpos vpos)
+  (call-next-method (lambda (child hpos vpos)
+		      (when (below-pointer-p child)
+			(funcall function child hpos vpos)))
+		    surface hpos vpos))
+
 (defun clamp-output-hit (position low high)
   (max low (min position (1- high))))
 

@@ -1176,6 +1176,68 @@ or a keyword that says how it was left."
         (when (plusp before)
           (holds (eq typeout (shown-typeout))))))))
 
+;;; A drag marks text of the output, which stays then, also when the text is copied. The
+;;; next click hides it, and what has the focus keeps it.
+(defproperty typein.a-drag-marks-the-output
+    ((from (gen-integer-in 0 8)) (to (gen-integer-in 0 8)) (asking-p (gen-boolean))
+     (focused-p (gen-boolean)) (ending (gen-member :click :object :key)))
+    (:suite :clim3.properties.typein)
+  (with-edges (:height 400)
+    (let* ((clim3-port::*selections* nil) (entry (edge-entry)) (text (format nil "abcd~%efgh"))
+           (marked (subseq text (min from to) (max from to))))
+      (when focused-p (clim3:focus (content-field)))
+      (clim3:with-typeout (stream)
+        (write-line text stream)
+        (write-lines stream 1))
+      (settle)
+      (let* ((typeout (shown-typeout))
+             (surface (first (zones-in 'clim3-gadgets::output-surface typeout)))
+             (output (clim3-application::transcript typeout)))
+        (labels ((point-at (index)
+                   (multiple-value-bind (row index) (floor index 5)
+                     (multiple-value-bind (x y height)
+                         (clim3-text::output-place-position
+                          output (clim3-text::output-place (clim3:find-zone output row) index))
+                       (destructuring-bind (hpos vpos width all) (area-of surface)
+                         (declare (ignore width all))
+                         (clim3-framebuffer:handle-pointer-position
+                          entry (round (+ hpos x)) (floor (+ vpos y (/ height 2))))))))
+                 (perform ()
+                   (settle)
+                   (let ((focused (clim3:focused-zone (edge-window))))
+                     (point-at from)
+                     (clim3-framebuffer:handle-button-press entry 1 0)
+                     (settle)
+                     (point-at to)
+                     (settle)
+                     (clim3-framebuffer:handle-button-release entry 1 0)
+                     (settle)
+                     (classify (list asking-p (= from to)))
+                     (holds (eq (/= from to) (eq typeout (shown-typeout))))
+                     (holds (eq focused (clim3:focused-zone (edge-window))))
+                     (unless (= from to)
+                       (holds (equal marked (clim3:output-selection-string surface)))
+                       (type-keystroke entry '(#\c :control))
+                       (settle)
+                       (holds (equal marked (clim3:clipboard clim3:*port*)))
+                       (holds (eq typeout (shown-typeout)))
+                       (ecase ending
+                         (:click (apply #'click-at (blank-place typeout)))
+                         (:object
+                          (apply #'click-at
+                                 (visible-place
+                                  entry (first (zones-in 'clim3:presentation typeout)))))
+                         (:key (type-keystroke entry '(#\Esc))))
+                       (settle)
+                       (holds (null (shown-typeout)))
+                       (holds (eq focused (clim3:focused-zone (edge-window))))))))
+          (run-script (list #'perform)
+                      (if asking-p
+                          (lambda () (clim3:accept 'pointed-person))
+                          (lambda () (clim3:event-loop clim3:*port*))))
+          (settle)
+          (holds (null (shown-typeout))))))))
+
 ;;; A click on something in the output is as good as one in the window, and a button
 ;;; that is still down can drag it.
 (defproperty typein.a-press-in-the-output-is-for-what-is-there

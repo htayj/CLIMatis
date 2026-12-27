@@ -5191,3 +5191,18 @@
 
 (define-regression forms.an-unknown-name-is-wrong-input.command
   forms.an-unknown-name-is-wrong-input "" "form-name")
+
+(define-regression typein.a-drag-marks-the-output.two-lines
+  typein.a-drag-marks-the-output 2 7 nil t :key)
+
+(define-regression typein.a-drag-marks-the-output.asking
+  typein.a-drag-marks-the-output 7 2 t nil :click)
+
+(define-regression typein.a-drag-marks-the-output.only-a-click
+  typein.a-drag-marks-the-output 3 3 t t :key)
+
+(define-regression typein.a-drag-marks-the-output.click-after-a-mark
+  typein.a-drag-marks-the-output 0 3 nil nil :object)
+
+(define-regression select-text.the-text-of-a-row-can-be-anywhere-in-it.indented
+  select-text.the-text-of-a-row-can-be-anywhere-in-it 20 10 6)
