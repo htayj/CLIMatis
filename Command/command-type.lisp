@@ -17,12 +17,25 @@
 ;;; The text of an action is the name of the command and the arguments,
 ;;; with spaces between them.
 
+;;; The history and the transcript parse the text of a supplied object to
+;;; find secret arguments.  This is not input from the command line.
+(defvar *reading-supplied-text-p* nil)
+
+(defun read-supplied-text (type string)
+  (let ((*reading-supplied-text-p* t))
+    (clim3-presentation::read-contents type string)))
+
+(defun readable-command-p (command-name)
+  (and (clim3:active-command-p command-name)
+       (or *reading-supplied-text-p*
+	   (clim3:command-typable-p command-name clim3-ext:*command-table*))))
+
 (defun command-name-candidates ()
   (let ((candidates '()))
     (unless (null clim3-ext:*command-table*)
       (clim3:map-over-command-names
        (lambda (command-name)
-	 (when (clim3:active-command-p command-name)
+	 (when (readable-command-p command-name)
 	   (push (cons (string-downcase command-name) command-name)
 		 candidates)))
        clim3-ext:*command-table*))
@@ -42,7 +55,9 @@
   (unless (null clim3-ext:*command-table*)
     (clim3:map-over-command-names
      (lambda (command-name)
-       (when (string-equal token command-name)
+       (when (and (string-equal token command-name)
+		  (clim3:command-typable-p
+		   command-name clim3-ext:*command-table*))
 	 (return-from clim3:describe-wrong-name
 	   (format nil "~a can not be used now."
 		   (clim3:command-label command-name)))))
@@ -201,7 +216,7 @@
 ;;; can say which one it is with a comma or a colon, which is skipped.
 (defun form-next-p (buffer view)
   (clim3:skip-whitespace buffer)
-  (cond ((not (clim3:active-command-p 'clim3:evaluate-form)) nil)
+  (cond ((not (readable-command-p 'clim3:evaluate-form)) nil)
 	((clim3:skip-character buffer #\:) nil)
 	((clim3:skip-character buffer #\,) t)
 	((null (clim3:peek-element buffer)) nil)

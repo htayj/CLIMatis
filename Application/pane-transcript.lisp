@@ -133,7 +133,7 @@
 ;;; Write the text of an answer that has not been typed, but which contains a
 ;;; secret.
 (defun write-secret-text (stream type string)
-  (let ((reading (clim3-presentation::read-contents type string)))
+  (let ((reading (clim3-command::read-supplied-text type string)))
     (if (null (clim3-presentation::failure reading))
 	(write-parts stream string '()
 		     (secret-ranges

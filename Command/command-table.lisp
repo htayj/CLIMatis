@@ -6,6 +6,9 @@
 
 (defgeneric clim3:command-name-in-table-p (command-name command-table))
 
+;;; True if COMMAND-NAME is in COMMAND-TABLE and can be typed when enabled.
+(defgeneric clim3:command-typable-p (command-name command-table))
+
 ;;; Call FUNCTION once with each command name in COMMAND-TABLE.
 (defgeneric clim3:map-over-command-names (function command-table))
 
@@ -32,6 +35,10 @@
 
 (defclass clim3:command-table ()
   ((%commands-names :initarg :command-names :reader command-names)))
+
+(defmethod clim3:command-typable-p
+    (command-name (command-table clim3:command-table))
+  (clim3:command-name-in-table-p command-name command-table))
 
 (defmethod clim3:lookup-keystrokes ((command-table clim3:command-table) sequence)
   (declare (ignore sequence))
@@ -96,6 +103,7 @@
    ;; without duplicates and with the nearest one first.
    (%ancestors :initarg :ancestors :reader ancestors)
    (%parents :initarg :parents :reader parents)
+   (%untypable-commands :initarg :untypable-commands :reader untypable-commands)
    ;; A list of elements of the form (SEQUENCE ACTION).
    (%keystrokes :initarg :keystrokes :reader keystrokes)
    (%menu :initarg :menu :reader menu)))
@@ -116,14 +124,28 @@
 	   (setf ancestors (append ancestors level))
 	finally (return ancestors)))
 
+;;; The nearest table that has the command itself decides whether it can
+;;; be typed.  An inherited name in an earlier parent does not count yet.
+(defun defining-table (command-name command-table)
+  (if (member command-name (command-names command-table))
+      command-table
+      (find-if (lambda (table)
+		 (if (typep table 'standard-command-table)
+		     (member command-name (command-names table))
+		     (clim3:command-name-in-table-p command-name table)))
+	       (ancestors command-table))))
+
 (defmethod clim3:command-name-in-table-p
     (command-name (command-table standard-command-table))
-  (or (member command-name (command-names command-table))
-      (some (lambda (table)
-	      (if (typep table 'standard-command-table)
-		  (member command-name (command-names table))
-		  (clim3:command-name-in-table-p command-name table)))
-	    (ancestors command-table))))
+  (defining-table command-name command-table))
+
+(defmethod clim3:command-typable-p
+    (command-name (command-table standard-command-table))
+  (let ((table (defining-table command-name command-table)))
+    (cond ((null table) nil)
+	  ((typep table 'standard-command-table)
+	   (not (member command-name (untypable-commands table))))
+	  (t (clim3:command-typable-p command-name table)))))
 
 (defmethod clim3:map-over-command-names
     (function (command-table standard-command-table))
@@ -250,7 +272,13 @@
 ;;;
 ;;; Creation.
 
-(defun clim3:make-command-table (&key commands inherit-from keystrokes menu)
+(defun clim3:make-command-table
+    (&key commands untypable-commands inherit-from keystrokes menu)
+  (dolist (command-name untypable-commands)
+    (when (member command-name commands)
+      (error "~s is in both COMMANDS and UNTYPABLE-COMMANDS." command-name)))
+  (setf untypable-commands (copy-list untypable-commands)
+	commands (append commands untypable-commands))
   (dolist (command-name commands)
     (unless (and (action-p command-name) (symbolp command-name))
       (error "~s is not the name of a command." command-name)))
@@ -259,7 +287,8 @@
   (let* ((keystrokes (copy-keystrokes keystrokes))
 	 (menu (mapcar #'copy-menu-item menu))
 	 (table (make-instance 'standard-command-table
-		  :command-names (copy-list commands)
+		  :command-names commands
+		  :untypable-commands untypable-commands
 		  :parents (copy-list inherit-from)
 		  :ancestors (compute-ancestors inherit-from)
 		  :keystrokes keystrokes
