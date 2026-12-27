@@ -328,6 +328,50 @@ and only if a zone would get a second parent or a second place."
         (check))
       (clim3:disconnect root port))))
 
+;;; The part around the zone can be detached when the zone gets into it, and it can go from one
+;;; window to another without being told anything.
+
+(defproperty children.motion-zones-are-found-wherever-they-are
+    ((steps (list (gen-member :part-to-first :part-to-second :detach-part :take :put :motion)
+                  :max-length 8)))
+    (:suite :clim3.properties.children)
+  (let* ((port (make-instance 'test-port))
+         (count 0)
+         (zone (make-instance 'motion-probe-zone
+                 :id 0 :handler (lambda (zone hpos vpos)
+                                  (declare (ignore zone hpos vpos))
+                                  (incf count))))
+         (part (clim3:wrap))
+         (inner (clim3:wrap part))
+         (roots (list (clim3:wrap inner) (clim3:wrap)))
+         (place 0))
+    (dolist (root roots)
+      (clim3:connect root port))
+    (labels ((detach ()
+               (dolist (root roots)
+                 (setf (clim3:child root) nil)))
+             (motions (index)
+               (setf count 0)
+               (clim3-framebuffer:handle-pointer-position
+                (clim3-framebuffer:find-zone-entry port (elt roots index)) (incf place) 1)
+               count)
+             (check ()
+               (loop for index from 0
+                     for root in roots
+                     do (holds (= (motions index)
+                                  (if (and (clim3:child root) (clim3:child part)) 1 0))))))
+      (dolist (step steps)
+        (ecase step
+          (:part-to-first (detach) (setf (clim3:child (first roots)) inner))
+          (:part-to-second (detach) (setf (clim3:child (second roots)) inner))
+          (:detach-part (detach))
+          (:take (setf (clim3:child part) nil))
+          (:put (setf (clim3:child part) zone))
+          (:motion (motions 0) (motions 1))))
+      (check))
+    (dolist (root roots)
+      (clim3:disconnect root port))))
+
 (defproperty children.must-be-a-proper-list
     ((count (gen-integer-in 0 6)) (end (gen-member :proper :dotted :circular))
      (target (gen-integer-in 0 5)) (before (gen-member nil :others :same :fewer)))
