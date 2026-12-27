@@ -3854,3 +3854,12 @@
 (define-regression children.threads-count-every-mark.a-thousand
   children.threads-count-every-mark
   1000)
+
+(define-regression typed-input.an-answer-comes-with-its-parts.two-possibilities
+  typed-input.an-answer-comes-with-its-parts 7 0 1)
+
+(define-regression typed-input.an-answer-comes-with-its-parts.command
+  typed-input.an-answer-comes-with-its-parts 12 1 0)
+
+(define-regression typed-input.each-answer-is-noted-once.interrupted
+  typed-input.each-answer-is-noted-once (:person :pay 5 :none :pay 7 :person))

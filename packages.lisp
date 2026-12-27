@@ -178,6 +178,7 @@
    #:standard-presentation
    #:*presentation-highlight-color* #:*presentation-text-color*
    #:accept #:accept-from-string
+   #:typed-input #:typed-input-text #:typed-input-parts
    #:parse #:completions
    #:common-completion
    #:parse-error* #:parse-error-position #:parse-error-message
@@ -290,7 +291,7 @@
    #:call-with-input-context
    #:supply-default
    #:part-request-p #:current-request
-   #:wait-for-answer #:await-answer
+   #:wait-for-answer #:await-answer #:note-answer
    #:add-translator #:perform-translator
    #:presentation-menu-entries #:choose-from-presentation-menu
    #:refresh-pointer

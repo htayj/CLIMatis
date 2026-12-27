@@ -564,3 +564,129 @@ a list of the values of FUNCTION, or a keyword that says how it was left."
                                               command-loop-p))
                                      used)))))))
     (holds (equal used '(nil nil)))))
+
+;;; The application is told about each answer that a request returns, and what has been
+;;; typed says which part of the text stands for which object.
+
+(defvar *noted-answers* '())
+
+(defmethod clim3-ext:note-answer
+    ((application typing-application) type prompt object label gesture history)
+  (declare (ignore prompt label history))
+  (push (list (clim3-presentation:type-description type) object gesture) *noted-answers*))
+
+;;; The text of it is two integers, or else any two words, which are not parts.
+(clim3:define-presentation-type typed-pair () ())
+
+(defmethod clim3:ptypep (object (type typed-pair))
+  (consp object))
+
+(defmethod clim3:parse ((type typed-pair) buffer view)
+  (let ((start (clim3:buffer-position buffer))
+        (integer (clim3:ptype 'integer)))
+    (handler-case (list (nth-value 0 (clim3:parse integer buffer view))
+                        (nth-value 0 (clim3:parse integer buffer view)))
+      (clim3:parse-error* ()
+        (setf (clim3:buffer-position buffer) start)
+        (list (clim3:read-text-token buffer) (clim3:read-text-token buffer))))))
+
+(defparameter *typed-lines*
+  '((integer "12")
+    (t "12" "12")
+    (typed-name "Alba")
+    ((clim3:satisfying :type typed-name :predicate long-name-p) "Alba" "Alba")
+    ((or :types (integer typed-name)) "Zed" "Zed")
+    ((sequence :element integer) "(1, 23)" "1" "23")
+    (typed-pair "1 23" "1" "23")
+    (typed-pair "1 x")
+    (typed-span "1 to 5" "1" "to" "5")
+    (clim3:command "typed-none" "typed-none")
+    (clim3:command "typed-pay 5 Zed" "typed-pay" "5" "Zed")
+    (clim3:command "typed-pay 5 \"Bo Li\"" "typed-pay" "5" "\"Bo Li\"")
+    (clim3:command "typed-span 1 to 5 7" "typed-span" "1 to 5" "7"))
+  "A type, a text, and the parts of the text.")
+
+(defproperty typed-input.an-answer-comes-with-its-parts
+    ((line (gen-integer-in 0 (1- (length *typed-lines*))))
+     (before (gen-integer-in 0 2)) (after (gen-integer-in 0 2)))
+    (:suite :clim3.properties.typed-input)
+  (destructuring-bind (type line &rest parts) (elt *typed-lines* line)
+    (let ((text (format nil "~va~a~va" before "" line after ""))
+          (*noted-answers* '()))
+      (call-with-typing
+       (lambda ()
+         (multiple-value-bind (object label gesture)
+             (if (eq type 'clim3:command)
+                 (clim3:acquire-action clim3:*application*)
+                 (clim3:accept type))
+           (declare (ignore label gesture))
+           (holds (= 1 (length *noted-answers*)))
+           (destructuring-bind (description noted input) (first *noted-answers*)
+             (holds (string= description
+                             (clim3-presentation:type-description (clim3:ptype type))))
+             (holds (eq object noted))
+             (holds (typep input 'clim3:typed-input))
+             (holds (string= text (clim3-edit:text-string
+                                   (clim3:typed-input-text input))))
+             (let ((found (clim3:typed-input-parts input)))
+               (holds (equal parts (loop for (nil start end) in found
+                                         collect (subseq text start end))))
+               (loop for (type start end object) in found
+                     do (holds (equal object
+                                      (clim3:accept-from-string
+                                       type (subseq text start end)))))))))
+       (list (lambda () (clim3:focus (typing-field)))
+             (lambda () (clim3-framebuffer:handle-text-input (typing-entry) text))
+             (lambda () (type-keystroke (typing-entry) '(#\Return)))
+             (lambda () (holds nil "~S was not accepted." text)))))))
+
+;;; An object in the text is a part of it, and the text has the object.
+(5am:test (typed-input.an-object-is-a-part-of-the-answer
+           :suite :clim3.properties.typed-input)
+  (let ((*noted-answers* '())
+        (person (sixth *typed-persons*)))
+    (call-with-typing
+     (lambda () (clim3:acquire-action clim3:*application*))
+     (list (lambda ()
+             (clim3:focus (typing-field))
+             (clim3-framebuffer:handle-text-input (typing-entry) "typed-pay 5 ")
+             (clim3:supply person)
+             (type-keystroke (typing-entry) '(#\Return)))))
+    (destructuring-bind (nil action input) (first *noted-answers*)
+      (5am:is (equal (list 'typed-pay 5 person) action))
+      (5am:is (equal '(12 15) (butlast (first (clim3-edit:text-extents
+                                               (clim3:typed-input-text input))))))
+      (destructuring-bind (type start end object label)
+          (first (last (clim3:typed-input-parts input)))
+        (declare (ignore type label))
+        (5am:is (equal (list 12 15 person) (list start end object)))))))
+
+;;; An action that interrupts another one is noted when it is its turn. An object that is
+;;; not expected is not noted.
+(defproperty typed-input.each-answer-is-noted-once
+    ((steps (list (gen-member :pay :none 5 7 :person) :max-length 12)))
+    (:suite :clim3.properties.typed-input)
+  (let ((*noted-answers* '()) (*calls* '())
+        (person (third *typed-persons*))
+        (expected '()) (missing '()))
+    (flet ((object (step)
+             (case step
+               (:pay '(typed-pay)) (:none '(typed-none)) (:person person) (t step))))
+      (call-with-typing
+       #'clim3:command-loop
+       (loop for step in steps
+             collect (let ((step step))
+                       (lambda ()
+                         (clim3:supply (object step)
+                                       (if (member step '(:pay :none))
+                                           'clim3:command
+                                           nil))))))
+      (dolist (step steps)
+        (when (case step
+                (:pay (setf missing (list :amount :person)) t)
+                (:none (setf missing '()) t)
+                (:person (when (eq (first missing) :person) (pop missing) t))
+                (t (when (eq (first missing) :amount) (pop missing) t)))
+          (push (object step) expected)))
+      (classify (length expected))
+      (holds (equal (mapcar #'second *noted-answers*) expected)))))

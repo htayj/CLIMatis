@@ -4,6 +4,7 @@
   (:use #:common-lisp)
   (:export
    #:type-description
+   #:current-application
    #:parse-name
    #:complete-names
    #:more-tokens-p

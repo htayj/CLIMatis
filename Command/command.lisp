@@ -52,23 +52,29 @@
 ;;; keystrokes it remembers belong to the same acquisition.
 (defvar *acquisition* nil)
 
-;;; The action that was supplied while the arguments of another one were
-;;; being acquired, or NIL.  ACQUIRE-ACTION returns it.
+;;; A list of the action that was supplied while the arguments of another one
+;;; were being acquired, its label, and the gesture, or NIL.  ACQUIRE-ACTION
+;;; returns that action.
 (defvar *interrupting-action* nil)
 
 (defun wait-for-action (view)
   (let ((*acquisition* (list view)))
-    (nth-value 0 (clim3:with-input-context ('clim3:command)
-		   (clim3-ext:await-answer :incomplete-command-p t)))))
+    (clim3:with-input-context ('clim3:command)
+      (clim3-ext:await-answer :incomplete-command-p t))))
 
 ;;; The zone or the key processor that supplied the action may have
 ;;; decided to do so before the command was disabled.
 (defmethod clim3:acquire-action (view)
   (let ((clim3-ext:*command-table* (clim3:command-table view)))
-    (loop for action = (or (shiftf *interrupting-action* nil)
-			   (wait-for-action view))
-	  when (clim3:active-command-p (action-command-name action))
-	    return action)))
+    (loop (multiple-value-bind (action label gesture)
+	      (if (null *interrupting-action*)
+		  (wait-for-action view)
+		  (values-list (shiftf *interrupting-action* nil)))
+	    (when (clim3:active-command-p (action-command-name action))
+	      (clim3-ext:note-answer (clim3-presentation:current-application)
+				     (clim3:ptype 'clim3:command) nil
+				     action label gesture t)
+	      (return action))))))
 
 (defun argument-prompt (command-name type)
   (format nil "~a: choose ~a"
@@ -97,12 +103,14 @@
 (defun acquire-arguments-or-action (view command-name action)
   (setf *interrupting-action*
 	(let ((clim3-ext:*command-table* (clim3:command-table view)))
-	  (clim3:with-input-context ('clim3:command)
-	    (return-from acquire-arguments-or-action
-	      (values (acquire-arguments command-name
-					 (required-types command-name)
-					 (if (symbolp action) '() (rest action)))
-		      t)))))
+	  (multiple-value-list
+	   (clim3:with-input-context ('clim3:command)
+	     (return-from acquire-arguments-or-action
+	       (values (acquire-arguments
+			command-name
+			(required-types command-name)
+			(if (symbolp action) '() (rest action)))
+		       t))))))
   (values nil nil))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;

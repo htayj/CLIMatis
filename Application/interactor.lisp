@@ -467,8 +467,20 @@
 ;;;
 ;;; The return key.
 
-(defun answer (session object label)
-  (clim3-presentation::supply-to (request session) object label nil))
+(defun answer (session object label &optional gesture)
+  (clim3-presentation::supply-to (request session) object label gesture))
+
+;;; INDICES are those of the elements that READING is about.
+(defun typed-input (session reading indices)
+  (let ((field (field session)))
+    (make-instance 'clim3:typed-input
+      :text (clim3-edit:region-text
+	     (clim3-gadgets::buffer field)
+	     '(0 . 0) (cons 0 (length (clim3-gadgets:value field))))
+      :parts (loop for (type start end object label)
+		     in (clim3-presentation::outermost-parts reading)
+		   collect (list type (aref indices start) (aref indices end)
+				 object label)))))
 
 (defun read-answer (session elements)
   (let ((clim3-command::*incomplete-command-p*
@@ -491,7 +503,8 @@
 	(when (null (clim3-presentation::failure reading))
 	  (answer session
 		  (clim3-presentation::object reading)
-		  (clim3-presentation::label reading)))
+		  (clim3-presentation::label reading)
+		  (typed-input session reading indices)))
 	(multiple-value-bind (text start end)
 	    (clim3-presentation::unique-completion reading)
 	  (when (null text)

@@ -57,9 +57,7 @@
 
 (defun clim3-ext:await-answer (&rest options)
   (apply #'clim3-ext:wait-for-answer
-	 (if (boundp 'clim3:*application*)
-	     (symbol-value 'clim3:*application*)
-	     nil)
+	 (current-application)
 	 (first clim3-ext:*input-context*)
 	 options))
 

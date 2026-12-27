@@ -3936,3 +3936,28 @@
   (lambda (reports skeleton size)
     (clim3-framebuffer::damage-of-move '() '() (make-hash-table) skeleton '(0 0 400 400) 0 1)
     (call-original reports skeleton size)))
+
+(define-planted-defect typed-input.a-possibility-that-was-given-up-leaves-parts
+    (:suite :clim3.properties.typed-input :function clim3-presentation::forget-parsed-after)
+  (lambda (buffer position)
+    (declare (ignore buffer position))
+    nil))
+
+(define-planted-defect typed-input.parts-of-parts-are-parts
+    (:suite :clim3.properties.typed-input :function clim3-presentation::outermost-parts)
+  (lambda (reading)
+    (reverse (rest (clim3-presentation::parsed reading)))))
+
+(define-planted-defect typed-input.what-was-typed-is-forgotten
+    (:suite :clim3.properties.typed-input :function clim3-application::answer)
+  (lambda (session object label &optional gesture)
+    (declare (ignore gesture))
+    (call-original session object label)))
+
+(define-planted-defect typed-input.an-action-is-noted-when-it-is-supplied
+    (:suite :clim3.properties.typed-input :function clim3-command::wait-for-action)
+  (lambda (view)
+    (multiple-value-bind (action label gesture) (call-original view)
+      (clim3-ext:note-answer clim3:*application* (clim3:ptype 'clim3:command) nil
+                             action label gesture t)
+      (values action label gesture))))
