@@ -88,6 +88,12 @@
 	  ((collecting-row-p sink) (column zone))
 	  (t (clim3-ext:sink-column zone)))))
 
+(defmethod clim3-ext:sink-start-line-p ((sink collector))
+  (let ((zone (zone sink)))
+    (cond ((null zone) t)
+	  ((collecting-row-p sink) (zerop (length (items zone))))
+	  (t (clim3-ext:sink-start-line-p zone)))))
+
 (defmethod clim3-ext:sink-defaults ((sink collector))
   (values (style sink) (color sink)))
 

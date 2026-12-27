@@ -27,7 +27,7 @@
   (clim3-ext:check-unconnected (list zone)))
 
 (defmethod clim3-ext:append-block (sink zone)
-  (unless (zerop (clim3-ext:sink-column sink))
+  (unless (clim3-ext:sink-start-line-p sink)
     (clim3-ext:end-line sink))
   (clim3-ext:append-zone sink zone)
   (clim3-ext:end-line sink))
@@ -45,6 +45,13 @@
 
 ;;; Return the number of characters and zones since the last newline.
 (defgeneric clim3-ext:sink-column (sink))
+
+;;; Return true if nothing has been added since the last newline.  A stop
+;;; does not count as a character, but it is something.
+(defgeneric clim3-ext:sink-start-line-p (sink))
+
+(defmethod clim3-ext:sink-start-line-p (sink)
+  (zerop (clim3-ext:sink-column sink)))
 
 ;;; The line format of the lines that are started from now on, or NIL.  A
 ;;; sink that does not have one ignores it.
@@ -145,10 +152,28 @@
     (indented (setf (clim3:children child) nil))
     (t (setf (clim3-ext:parent child) nil))))
 
+;;; Return true if a client has scrolled TRANSCRIPT, so that its first lines
+;;; are above the view.
+(defun scrolled-p (transcript)
+  (and (minusp (clim3:vpos transcript))
+       (not (null (clim3-ext:client transcript)))
+       (not (null (clim3:width transcript)))
+       (not (typep (clim3-ext:parent transcript)
+		   'clim3-ext:changing-child-position-not-allowed-mixin))))
+
+(defun line-height (transcript line)
+  (clim3-ext:with-scale-of (transcript)
+    (clim3-layout::height-for-width line (clim3:width transcript))))
+
+;;; What the user sees stays where it is when something above it is deleted.
 (defun delete-first-lines (transcript)
   (unless (null (limit transcript))
     (loop while (> (clim3:zone-count transcript) (limit transcript))
 	  do (let ((line (clim3:find-zone transcript 0)))
+	       (when (scrolled-p transcript)
+		 (setf (clim3:vpos transcript)
+		       (min 0 (+ (clim3:vpos transcript)
+				 (line-height transcript line)))))
 	       (clim3:delete-zone transcript 0)
 	       (release-output line)))))
 
@@ -173,6 +198,9 @@
   (if (null (open-line sink))
       0
       (column (open-line sink))))
+
+(defmethod clim3-ext:sink-start-line-p ((sink clim3:transcript))
+  (null (open-line sink)))
 
 ;;; The zones that were in the output can be used again.
 (defmethod clim3-ext:clear-sink ((sink clim3:transcript))
@@ -224,6 +252,14 @@
 		    (return (+ column (- (length (chars item)) newline 1))))
 		  (incf column (length (chars item))))))
 	  finally (return column))))
+
+(defmethod clim3-ext:sink-start-line-p ((sink clim3:paragraph))
+  (let ((items (items sink)))
+    (or (zerop (length items))
+	(let ((last (aref items (1- (length items)))))
+	  (and (typep last 'run)
+	       (char= (char (chars last) (1- (length (chars last))))
+		      #\Newline))))))
 
 (defmethod clim3-ext:clear-sink ((sink clim3:paragraph))
   (clear-row sink))

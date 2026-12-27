@@ -142,7 +142,10 @@
   (open-p nil))
 
 (defun output-start-line (output)
-  (push (append (if *model-fill* (list (list :fill (or (first *model-fill*) 600))) '())
+  (push (append (if *model-fill*
+                    (list (list :fill (or (first *model-fill*)
+                                          (max 0 (- 600 (reduce #'+ *model-margins*))))))
+                    '())
                 (apply #'margin-cells *model-margins*))
         (output-lines output)))
 
@@ -173,6 +176,9 @@
       (count-if #'contents-cell-p (first (output-lines output)))
       0))
 
+(defun output-start-line-p (output)
+  (not (output-open-p output)))
+
 (defun model-output (output operation style color)
   (flet ((add-char (char)
            (case char
@@ -187,14 +193,19 @@
       (ecase kind
         ((:string :chars) (map nil #'add-char (first arguments)))
         (:terpri (output-newline output))
-        (:fresh-line (unless (zerop (output-column output)) (output-newline output)))
+        (:fresh-line (unless (output-start-line-p output) (output-newline output)))
         (:column (loop while (< (output-column output) (first arguments))
                        do (add-char #\Space)))
         ((:zone :tab) (output-add output operation))
         (:block (output-block output operation))
         (:fill (let ((*model-fill* (list (first arguments))))
                  (run-all (second arguments) style color output)))
-        (:margins (let ((*model-margins* (mapcar #'+ *model-margins* arguments)))
+        (:margins (let ((*model-margins* (mapcar #'+ *model-margins* arguments))
+                        (*model-fill*
+                          (if (first *model-fill*)
+                              (list (max 0 (- (first *model-fill*)
+                                              (first arguments) (second arguments))))
+                              *model-fill*)))
                     (run-all (third arguments) style color output)))
         (:style (run-all (second arguments)
                          (clim3:merge-text-styles
@@ -294,8 +305,7 @@
         (model-output model operation (aref *text-styles* 0) (aref *zone-colors* 0))
         (holds (equal (transcript-cells transcript) (output-cells model)))
         (holds (= (sb-gray:stream-line-column stream) (output-column model)))
-        (holds (eq (sb-gray:stream-start-line-p stream)
-                   (zerop (output-column model)))))
+        (holds (eq (sb-gray:stream-start-line-p stream) (output-start-line-p model))))
       (clim3:clear-transcript transcript)
       (holds (= 0 (clim3:zone-count transcript)
                 (sb-gray:stream-line-column stream))))))

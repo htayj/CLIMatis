@@ -86,7 +86,7 @@
   (clim3-ext:sink-column (sink stream)))
 
 (defmethod sb-gray:stream-start-line-p ((stream text-output-stream))
-  (zerop (sb-gray:stream-line-column stream)))
+  (clim3-ext:sink-start-line-p (sink stream)))
 
 (defmethod sb-gray:stream-terpri ((stream text-output-stream))
   (clim3-ext:end-line (prepared-sink stream))
@@ -150,17 +150,20 @@
 (defun clim3-ext:call-with-margins (stream left right thunk)
   (check-type left (integer 0))
   (check-type right (integer 0))
-  (let ((format (line-format stream)))
+  (let* ((format (line-format stream))
+	 (width (wrap-width format)))
     (call-with-line-format
      stream
-     (clim3-ext:make-line-format :left (+ (left-margin format) left)
-				 :right (+ (right-margin format) right)
-				 :wrap (wrapping-format-p format)
-				 :width (wrap-width format))
+     (clim3-ext:make-line-format
+      :left (+ (left-margin format) left)
+      :right (+ (right-margin format) right)
+      :wrap (wrapping-format-p format)
+      :width (if (null width) nil (max 0 (- width left right))))
      thunk)))
 
 ;;; Execute BODY.  The lines that its output starts have margins of LEFT and
-;;; RIGHT units in addition to those that there are already.
+;;; RIGHT units in addition to those that there are already.  A width that
+;;; the output fills includes the margins that are added to it.
 (defmacro clim3:with-margins
     ((stream &key (left 0) (right 0)) &body body)
   `(clim3-ext:call-with-margins
@@ -178,7 +181,7 @@
 ;;; Execute BODY.  The lines that its output starts are broken between words,
 ;;; also if the sink does not do that.  They are not wider than WIDTH.  If
 ;;; that is NIL, then they fill the space between the margins of a sink that
-;;; wraps, and *FILL-WIDTH* units otherwise.
+;;; wraps, and of one that is *FILL-WIDTH* units wide otherwise.
 (defmacro clim3:with-filled-output ((stream &key width) &body body)
   `(clim3-ext:call-with-filled-output ,stream ,width (lambda () ,@body)))
 

@@ -378,6 +378,7 @@
    #:end-line
    #:clear-sink
    #:sink-column
+   #:sink-start-line-p
    #:sink-defaults
    #:call-with-text-style
    #:call-with-text-color

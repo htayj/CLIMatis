@@ -46,8 +46,8 @@
        (eq (wrapping-format-p format1) (wrapping-format-p format2))
        (eql (wrap-width format1) (wrap-width format2))))
 
-;;; Filled output is this wide in a sink that does not have a width of its
-;;; own.
+;;; Filled output has this much space, with the margins, in a sink that does
+;;; not have a width of its own.
 (defparameter clim3:*fill-width* 600)
 
 ;;; Return the format for a row of a sink that has the format FORMAT.  WRAP-P
@@ -59,4 +59,6 @@
       format
       (clim3-ext:make-line-format :left (left-margin format)
 				  :right (right-margin format)
-				  :wrap t :width clim3:*fill-width*)))
+				  :wrap t
+				  :width (max 0 (- clim3:*fill-width*
+						   (margins format))))))

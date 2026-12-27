@@ -680,19 +680,51 @@
   ((:tab 7)))
 
 (define-regression text-streams.a-stop-is-a-place-on-the-line.overhang
-  text-streams.a-stop-is-a-place-on-the-line (("f" 60) ("j" 5) ("a" 90)) 1 4 :line 1)
+  text-streams.a-stop-is-a-place-on-the-line (("f" 60) ("j" 5) ("a" 90)) 1 4 :line 1 nil)
 
 (define-regression text-streams.a-stop-is-a-place-on-the-line.wrapped-overhang
-  text-streams.a-stop-is-a-place-on-the-line (("f" 60) ("j" 5) ("a" 90)) 1 4 :wrapped 1)
+  text-streams.a-stop-is-a-place-on-the-line (("f" 60) ("j" 5) ("a" 90)) 1 4 :wrapped 1 nil)
 
 (define-regression text-streams.a-stop-is-a-place-on-the-line.rounded-margin
-  text-streams.a-stop-is-a-place-on-the-line (("fy " 0)) 1 0 :wrapped 3/2)
+  text-streams.a-stop-is-a-place-on-the-line (("fy " 0)) 1 0 :wrapped 3/2 nil)
 
 (define-regression text-streams.a-stop-is-a-place-on-the-line.half-a-pixel
-  text-streams.a-stop-is-a-place-on-the-line (("" 2)) 0 13 :wrapped 3/2)
+  text-streams.a-stop-is-a-place-on-the-line (("" 2)) 0 13 :wrapped 3/2 nil)
 
 (define-regression text-streams.a-stop-is-a-place-on-the-line.leading
-  text-streams.a-stop-is-a-place-on-the-line (("" 60) ("j" 5) ("a" 90)) 1 4 :filled 3/2)
+  text-streams.a-stop-is-a-place-on-the-line (("" 60) ("j" 5) ("a" 90)) 1 4 :filled 3/2 nil)
+
+(define-regression text-streams.a-stop-is-a-place-on-the-line.margin-before-overhang
+  text-streams.a-stop-is-a-place-on-the-line (("f" 60)) 1 0 :wrapped 1 t)
+
+(define-regression text-streams.a-place-behind-a-stop-is-where-the-zone-is.gap
+  text-streams.a-place-behind-a-stop-is-where-the-zone-is (("" 40) ("ab" 120) ("" 180)) 0 1)
+
+(define-regression text-streams.filled-lines-are-as-wide-as-they-may-be.wide-word
+  text-streams.filled-lines-are-as-wide-as-they-may-be
+  (20 20 20 300 20 20 20 20) 70 0 0 nil nil 800)
+
+(define-regression text-streams.filled-lines-are-as-wide-as-they-may-be.zero
+  text-streams.filled-lines-are-as-wide-as-they-may-be (10 20 40) 0 0 0 t nil 800)
+
+(define-regression text-streams.filled-lines-are-as-wide-as-they-may-be.margins-inside
+  text-streams.filled-lines-are-as-wide-as-they-may-be
+  (50 50 50 50 50 50 50) 300 40 40 nil t 800)
+
+(define-regression text-streams.filled-lines-are-as-wide-as-they-may-be.default-width
+  text-streams.filled-lines-are-as-wide-as-they-may-be
+  (150 150 150 150 150) nil 40 40 nil t 900)
+
+(define-regression text-streams.half-of-each-space-is-left.stop-behind-a-space
+  text-streams.half-of-each-space-is-left (10 10) 200 0 335 3/2)
+
+(define-regression text-streams.the-view-stays-when-lines-are-deleted.scrolled
+  text-streams.the-view-stays-when-lines-are-deleted
+  (20 30 20 20 20 20) (20 5) 6 60 nil 0 1)
+
+(define-regression transcript.lines-match-the-model.stop-and-fresh-line
+  transcript.lines-match-the-model
+  ((:tab 40) (:fresh-line) (:fresh-line) (:string "a") (:tab 9) (:block 5 5)))
 
 (define-regression text-streams.a-stop-behind-a-break-is-a-space.many
   text-streams.a-stop-behind-a-break-is-a-space 8 45 100)

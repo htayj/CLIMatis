@@ -119,14 +119,18 @@ stream."
 (defproperty text-streams.a-stop-is-a-place-on-the-line
     ((columns (list (tuple (gen-text) (gen-integer-in 0 200)) :min-length 1 :max-length 4))
      (style (gen-text-style)) (left (gen-integer-in 0 30))
-     (kind (gen-member :line :wrapped :filled)) (scale (gen-member 1 2 3/2)))
+     (kind (gen-member :line :wrapped :filled)) (scale (gen-member 1 2 3/2))
+     (leading-p (gen-boolean)))
     (:suite :clim3.properties.text-streams)
-  "Each text is followed by a stop and a zone, which shows where the stop is."
+  "Each text is followed by a stop and a zone, which shows where the stop is.  A stop at
+the left margin changes nothing."
   (let* ((transcript (clim3:transcript :style (aref *text-styles* style)
                                        :wrap (eq kind :wrapped)))
          (stream (clim3:make-text-output-stream transcript))
          (markers (loop for nil in columns collect (clim3:brick 2 5))))
     (flet ((write-columns ()
+             (when leading-p
+               (clim3:tab-to stream 0))
              (loop for (text stop) in columns
                    for marker in markers
                    do (write-string text stream)
@@ -191,6 +195,179 @@ stream."
                 (if (eql row vpos)
                     (holds (<= previous (clim3:hpos zone)))
                     (holds (= 0 (clim3:hpos zone)))))))))
+
+(defproperty text-streams.a-place-behind-a-stop-is-where-the-zone-is
+    ((columns (list (tuple (gen-text) (gen-integer-in 0 200)) :min-length 1 :max-length 4))
+     (style (gen-text-style)) (scale (gen-member 1 2 3/2)))
+    (:suite :clim3.properties.text-streams)
+  "Each text is followed by a stop and a zone.  Whatever is nearest to the zone, also on
+its left, is found there."
+  (let* ((paragraph (clim3:paragraph "" :style (aref *text-styles* style)))
+         (stream (clim3:make-text-output-stream paragraph))
+         (zones (loop for (text stop) in columns
+                      do (write-string text stream)
+                         (clim3:tab-to stream stop)
+                      collect (clim3:with-output-as-zone (stream (clim3:brick 8 5))))))
+    (call-with-damage-window
+     (clim3:wrap paragraph) (* 2000 scale) (* 60 scale) scale
+     (lambda (entry)
+       (clim3-framebuffer:update-entry entry)
+       (loop with index = 0
+             for (text) in columns
+             for zone in zones
+             for end = 0 then (+ 8 (clim3:hpos zone))
+             do (incf index (length text))
+                (let ((place (clim3-ext:paragraph-index-position paragraph index)))
+                  (holds (<= place (clim3:hpos zone) (1+ place)))
+                  (holds (= index (clim3-ext:paragraph-index-at
+                                   paragraph (+ 2 (clim3:hpos zone)) 2)))
+                  (when (string= text "")
+                    (holds (= index (clim3-ext:paragraph-index-at
+                                     paragraph (floor (+ 1 end (clim3:hpos zone)) 2) 2)))))
+                (incf index))))))
+
+(defproperty text-streams.filled-lines-are-as-wide-as-they-may-be
+    ((widths (list (gen-integer-in 0 300) :min-length 1 :max-length 12))
+     (fill-width (frequency (1 (gen-member nil)) (4 (gen-integer-in 0 400))))
+     (left (gen-integer-in 0 40)) (right (gen-integer-in 0 40))
+     (wrap-p (gen-boolean)) (inside-p (gen-boolean)) (window-width (gen-integer-in 300 900)))
+    (:suite :clim3.properties.text-streams)
+  "Zones with a space between them are where a simple reference puts them.  A wide one
+does not have an influence on the other lines."
+  (let* ((transcript (clim3:transcript :wrap wrap-p))
+         (stream (clim3:make-text-output-stream transcript))
+         (zones (loop for width in widths collect (clim3:brick width 8))))
+    (flet ((write-zones ()
+             (loop for (zone . rest) on zones
+                   do (clim3:with-output-as-zone (stream zone))
+                      (when rest (write-char #\Space stream)))))
+      ;; Margins around the filled output do not make it narrower.
+      (if inside-p
+          (clim3:with-filled-output (stream :width fill-width)
+            (clim3:with-margins (stream :left left :right right)
+              (write-zones)))
+          (clim3:with-margins (stream :left left :right right)
+            (clim3:with-filled-output (stream :width fill-width)
+              (write-zones)))))
+    (call-with-damage-window
+     (clim3:vscroll transcript) window-width 400 1
+     (lambda (entry)
+       (clim3-framebuffer:update-entry entry)
+       (let* ((space (clim3:text-width (clim3-framebuffer:port entry)
+                                       clim3:*default-text-style* " "))
+              (between-margins (- window-width left right))
+              (limit (max 0 (min between-margins
+                                 (cond ((null fill-width)
+                                        (if wrap-p between-margins (- 600 left right)))
+                                       (inside-p (- fill-width left right))
+                                       (t fill-width)))))
+              (previous nil)
+              (pen 0))
+         (loop for zone in zones
+               for width in widths
+               do (let* ((after (+ pen space))
+                         (fits-p (and previous (<= (+ after width) limit))))
+                    (setf pen (if fits-p after 0))
+                    (holds (= (+ left pen) (clim3:hpos zone)))
+                    (when previous
+                      (holds (eq fits-p (= (clim3:vpos previous) (clim3:vpos zone)))))
+                    (incf pen width)
+                    (setf previous zone))))))))
+
+(defproperty text-streams.half-of-each-space-is-left
+    ((words (list (gen-integer-in 1 12) :min-length 2 :max-length 6))
+     (stop (gen-integer-in 0 300)) (style (gen-text-style))
+     (width (gen-integer-in 60 400)) (scale (gen-scale-factor)))
+    (:suite :clim3.properties.text-streams)
+  "When a line is closed up, either no space loses more than a half, or all characters
+move by the same distance."
+  (let* ((transcript (clim3:transcript :wrap t :style (aref *text-styles* style)))
+         (stream (clim3:make-text-output-stream transcript)))
+    (write-string "a " stream)
+    (clim3:tab-to stream stop)
+    (format stream "~{~A~^ ~}" (loop for length in words
+                                     collect (make-string length :initial-element #\n)))
+    (call-with-damage-window
+     (clim3:vscroll transcript) (ceiling (* width scale)) 400 scale
+     (lambda (entry)
+       (clim3-framebuffer:update-entry entry)
+       (let ((clim3-ext:*scale* scale)
+             (paragraph (clim3:find-zone transcript 0)))
+         (loop for line across (clim3-text::current-lines paragraph)
+               for start = (clim3-text::line-start line)
+               for end = (clim3-text::line-end line)
+               for shifts = (clim3-text::line-shifts line)
+               do (when shifts
+                    (multiple-value-bind (lefts rights)
+                        (clim3-text::character-edges paragraph start end nil)
+                      (loop with characters = (clim3-text::characters-between
+                                               paragraph start end)
+                            with last = (1- (length shifts))
+                            for i from 0 below last
+                            for step = (- (aref shifts (1+ i)) (aref shifts i))
+                            do (holds (<= step
+                                          (max (ceiling (aref shifts last) last)
+                                               (if (eql #\Space (aref characters i))
+                                                   (ceiling (- (aref rights i)
+                                                               (aref lefts i))
+                                                            2)
+                                                   0)))))))))))))
+
+(5am:test (text-streams.a-stop-begins-a-line :suite :clim3.properties.text-streams)
+  (dolist (sink (list (clim3:transcript) (clim3:paragraph "")
+                      (make-instance 'clim3-text::collector
+                        :style clim3:*default-text-style* :color clim3:+black+)))
+    (let ((stream (clim3:make-text-output-stream sink)))
+      (5am:is (null (fresh-line stream)))
+      (clim3:tab-to stream 40)
+      (5am:is (zerop (sb-gray:stream-line-column stream)))
+      (5am:is (fresh-line stream))
+      (5am:is (null (fresh-line stream)))))
+  (let ((paragraph (clim3:paragraph "")))
+    (clim3:tab-to (clim3:make-text-output-stream paragraph) 40)
+    (clim3-ext:append-block paragraph (clim3:vbrick 20))
+    (5am:is (string= (format nil "~2%") (clim3-text:line-string paragraph)))))
+
+(defproperty text-streams.the-view-stays-when-lines-are-deleted
+    ((heights (list (gen-integer-in 0 30) :min-length 1 :max-length 12))
+     (more (list (gen-integer-in 0 30) :min-length 1 :max-length 12))
+     (limit (gen-integer-in 1 12)) (distance (gen-integer-in 0 200))
+     (wrap-p (gen-boolean)) (left (gen-member 0 5)) (scale (gen-member 1 2 3/2)))
+    (:suite :clim3.properties.text-streams)
+  "The first lines are deleted.  What was above the view is not missed."
+  (let* ((transcript (clim3:transcript :limit limit :wrap wrap-p))
+         (stream (clim3:make-text-output-stream transcript)))
+    (flet ((write-blocks (heights)
+             (clim3:with-margins (stream :left left)
+               (dolist (height heights)
+                 (clim3:with-output-as-zone (stream (clim3:vbrick height) :block t))))))
+      (write-blocks heights)
+      (call-with-damage-window
+       (clim3:vscroll transcript) (* 100 scale) (* 60 scale) scale
+       (lambda (entry)
+         (clim3-framebuffer:update-entry entry)
+         (setf (clim3:vpos transcript) (- distance))
+         (clim3-framebuffer:update-entry entry)
+         (let* ((shown (last heights limit))
+                (all (append shown more))
+                (deleted (max 0 (- (length all) limit)))
+                (position (clim3:vpos transcript)))
+           (write-blocks more)
+           (holds (= (min 0 (+ position (reduce #'+ (subseq all 0 deleted))))
+                     (clim3:vpos transcript)))))))))
+
+(5am:test (text-streams.a-limit-does-not-move-what-can-not-be-moved
+           :suite :clim3.properties.text-streams)
+  (let* ((transcript (clim3:transcript :limit 5))
+         (stream (clim3:make-text-output-stream transcript)))
+    (flet ((write-lines ()
+             (dotimes (i 5) (format stream "Line ~D~%" i))))
+      (write-lines)
+      (call-with-damage-window
+       (clim3:center transcript) 100 20 1
+       (lambda (entry)
+         (clim3-framebuffer:update-entry entry)
+         (5am:finishes (write-lines)))))))
 
 (defproperty text-streams.a-margin-is-a-number
     ((side (gen-member :left :right)) (value (gen-member -1 1/2 nil :a)))

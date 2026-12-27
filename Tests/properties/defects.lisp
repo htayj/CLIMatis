@@ -755,7 +755,35 @@
 (define-planted-defect text-streams.filled-output-is-as-wide-as-the-window
     (:suite :clim3.properties.text-streams :function clim3-text::text-width)
   (lambda (paragraph width)
-    (max 0 (- width (clim3-text::margins (clim3-text::line-format paragraph))))))
+    (let ((space (max 0 (- width (clim3-text::margins (clim3-text::line-format paragraph))))))
+      (values space space))))
+
+(define-planted-defect text-streams.a-wide-word-widens-all-lines
+    (:suite :clim3.properties.text-streams :function clim3-text::text-width)
+  (lambda (paragraph width)
+    (multiple-value-bind (width space) (call-original paragraph width)
+      (values (min space (max width (clim3-text::words-widest
+                                     (clim3-text::paragraph-words paragraph))))
+              space))))
+
+(define-planted-defect text-streams.the-view-moves-when-lines-are-deleted
+    (:suite :clim3.properties.text-streams :function clim3-text::scrolled-p)
+  (constantly nil))
+
+(define-planted-defect text-streams.a-stop-is-the-end-of-the-character-before
+    (:suite :clim3.properties.text-streams :function clim3-text::places-in-line)
+  (lambda (paragraph line)
+    (let ((places (call-original paragraph line))
+          (rights (nth-value 1 (clim3-text::character-edges
+                                paragraph (clim3-text::line-start line)
+                                (clim3-text::line-end line) nil))))
+      (replace places rights :start1 1))))
+
+(define-planted-defect text-streams.a-stop-does-not-begin-a-line
+    (:suite :clim3.properties.text-streams
+     :method (clim3-ext:sink-start-line-p (clim3:transcript)))
+  (lambda (transcript)
+    (zerop (clim3-ext:sink-column transcript))))
 
 (define-planted-defect transcript.a-stop-is-a-character
     (:suite :clim3.properties.transcript :function clim3-text::append-stop)
@@ -786,8 +814,10 @@
       arrangement)))
 
 (define-planted-defect text-streams.a-stop-forgets-the-overhang
-    (:suite :clim3.properties.text-streams :function clim3-text::left-overhang)
-  (constantly 0))
+    (:suite :clim3.properties.text-streams :function clim3-text::part-ink-left)
+  (lambda (paragraph item from to pen)
+    (declare (ignore paragraph item from to))
+    pen))
 
 (define-planted-defect text-streams.a-stop-has-no-width-after-a-break
     (:suite :clim3.properties.text-streams :function clim3-text::after-newline-p)
