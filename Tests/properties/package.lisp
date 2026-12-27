@@ -114,4 +114,5 @@
     threads
     limits
     marks
+    backends
     connection))

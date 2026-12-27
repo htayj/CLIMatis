@@ -34,6 +34,7 @@
 
 (defstruct driver
   (thread nil)
+  (startup (make-promise))
   (lock (bt:make-lock "CLIM3 SDL driver"))
   ;; A list of commands, each one a CONS of a function and a promise.
   (commands '())
@@ -717,26 +718,28 @@
 
 (defun ensure-driver ()
   (bt:with-lock-held (*driver-lock*)
-    (when (and (not (null *driver*)) (driver-finished-p *driver*))
-      (bt:join-thread (driver-thread *driver*)))
+    (when (and (not (null *latest-driver*)) (driver-finished-p *latest-driver*))
+      (bt:join-thread (driver-thread *latest-driver*)))
     (when *broken-p*
       (error 'sdl-error
 	     :message (format nil "it, or a library that it uses, has failed, ~
 				   and it can not be used again before Lisp ~
 				   is restarted")))
-    (when (or (null *driver*)
-	      (not (bt:thread-alive-p (driver-thread *driver*))))
+    (when (or (null *latest-driver*)
+	      (not (bt:thread-alive-p (driver-thread *latest-driver*))))
       (when (exiting-p)
 	(error 'sdl-error :message "Lisp is about to exit"))
       (load-sdl-library)
-      (let ((driver (make-driver))
-	    (promise (make-promise)))
-	(setf *latest-driver* driver)
-	(setf (driver-thread driver)
-	      (bt:make-thread (lambda () (driver-main driver promise))
-			      :name "CLIM3 SDL driver"))
-	(await promise (driver-thread driver))
-	(setf *driver* driver)))
+      (let ((driver (make-driver)))
+	(sb-sys:without-interrupts
+	  (setf (driver-thread driver)
+		(bt:make-thread (lambda () (driver-main driver (driver-startup driver)))
+				:name "CLIM3 SDL driver")
+		*latest-driver* driver))))
+    ;; Whoever started it can have stopped waiting for it.
+    (unless (eq *driver* *latest-driver*)
+      (await (driver-startup *latest-driver*) (driver-thread *latest-driver*))
+      (setf *driver* *latest-driver*))
     *driver*))
 
 ;;; Have DRIVER execute the command FUNCTION, and return the promise of
