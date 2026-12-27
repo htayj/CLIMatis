@@ -70,7 +70,7 @@
 
 (clim3:define-command back ()
   (show-view (make-instance 'launcher) "CLIM3 demos"
-	     "Click on a demo to start it.  Escape returns here, and q quits."
+	     "Click on a demo to start it.  Alt-Left returns here, and Control-q quits."
 	     (command-button "Quit" 'quit) (make-launcher-zone)))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;

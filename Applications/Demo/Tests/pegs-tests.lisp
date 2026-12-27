@@ -111,8 +111,7 @@
        ,(click-spot 3 1)
        ,@(check-all '((3 3)))))))
 
-;;; Escape gives up a jump, and leaves the demo only when no peg is
-;;; selected.
+;;; Escape gives up a jump, and does nothing when no peg is selected.
 (test pegs.escape
   (let ((before nil))
     (run-script
@@ -139,7 +138,7 @@
        ,(check-pegs
 	 (lambda (demo) (is (equal before (peg-positions demo)))))
        (:key #\Esc)
-       (:call ,(lambda (demo) (is (null demo)) nil))))))
+       ,(check-pegs (lambda (demo) (is (typep demo 'clim3-demo-pegs:pegs))))))))
 
 ;;; While a hole is being acquired, moving the pointer across the pegs
 ;;; and clicking on pegs that can not jump, on the selected peg, on holes

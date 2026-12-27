@@ -121,7 +121,7 @@
 (defun check-threads-end (name restart)
   (let ((steps `((:run-posted 5) ,(check-producers 1))))
     (dolist (ending '(((:close))
-		      ((:key #\Esc) (:key #\q))
+		      ((:key :left :meta) (:key #\q :control))
 		      ;; The script ends while the demo is running.
 		      ()))
       (run-script name (append steps ending))
@@ -129,7 +129,7 @@
     (run-script name `(,@steps
 		       ,(click-event restart)
 		       ,@steps
-		       (:key #\Esc)
+		       (:key :left :meta)
 		       ,(check-producers 0)
 		       ,(click-event `(clim3-demo:start ,name))
 		       ,@steps))
@@ -322,6 +322,10 @@
 			      nil))
 		   '(:move 0 0)
 		   '(:key #\Esc)
+		   `(:call ,(lambda (demo)
+			      (is (typep demo name))
+			      nil))
+		   '(:key :left :meta)
 		   `(:call ,(lambda (demo)
 			      (is (null demo))
 			      (is (eq clim3:*button-handler*

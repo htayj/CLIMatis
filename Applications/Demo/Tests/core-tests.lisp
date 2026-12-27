@@ -86,8 +86,7 @@
 			  (is (equal '(42) (acquired demo)))
 			  nil)))))
 
-;;; Escape gives up acquiring an argument, and otherwise leaves the
-;;; demo.
+;;; Escape gives up acquiring an argument, and otherwise does nothing.
 (test escape
   (run-script 'probe
 	      `((:key #\a)
@@ -102,7 +101,14 @@
 				     'clim3:command-type))
 			  nil))
 		(:key #\Esc)
+		(:key #\Esc)
+		(:call ,(lambda (demo) (is (typep demo 'probe)) nil))
+		(:key :left :meta)
 		(:call ,(lambda (demo) (is (null demo)) nil)))))
+
+(test letter-does-not-quit
+  (is (eq :end-of-script
+	  (nth-value 1 (run-script nil '((:key #\q) (:key #\Esc)))))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -167,7 +173,7 @@
 			      ,@events)))))
     (is (null (clim3-framebuffer:zone-entries port)))))
 
-(test quit-key (check-exit nil '(:key #\q)))
+(test quit-key (check-exit nil '(:key #\q :control)))
 
 (test quit-button
   (check-exit nil `(:call ,(lambda (demo)

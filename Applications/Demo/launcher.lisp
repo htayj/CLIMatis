@@ -9,7 +9,7 @@
   ((%command-table
     :initform (clim3:make-command-table
 	       :commands '(start back quit)
-	       :keystrokes '((((#\q)) quit)))
+	       :keystrokes '((((#\q :control)) quit)))
     :reader clim3:command-table)))
 
 (defun group-zone (title names)

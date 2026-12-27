@@ -54,7 +54,7 @@
 (defparameter *common-command-table*
   (clim3:make-command-table
    :commands '(back quit)
-   :keystrokes '((((#\Esc)) back))))
+   :keystrokes '((((:left :meta)) back))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
