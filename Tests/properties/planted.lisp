@@ -60,31 +60,43 @@ the new function and may call the original with CALL-ORIGINAL."
                                       arguments)))))
 
 (defun accepted-arguments (lambda-list)
-  "The least and the largest number of arguments, and the keywords. The largest number and
-the keywords are NIL if any are accepted."
-  (let ((keywords '()) (counts (list 0 0 0)) (section 0))
+  "The least and the largest number of positional arguments, what can follow them, which is NIL,
+:ANYTHING, or :KEYWORDS, the keywords, and true if other keywords are accepted as well."
+  (let ((least 0) (largest 0) (rest nil) (keywords '()) (others-p nil) (section '&required))
     (dolist (parameter lambda-list)
       (case parameter
-        (&optional (setf section 1))
-        ((&key &aux) (setf section 2))
-        ((&rest &allow-other-keys sb-int:&more)
-         (return-from accepted-arguments (values (first counts) nil nil)))
+        ((&optional &aux) (setf section parameter))
+        ((&rest &body sb-int:&more) (setf section parameter rest :anything))
+        (&key (setf section parameter rest :keywords))
+        (&allow-other-keys (setf others-p t))
         (t
-         (incf (nth section counts))
-         (when (= section 2)
-           (let ((name (if (consp parameter) (first parameter) parameter)))
-             (push (if (consp name) (first name) (alexandria:make-keyword name)) keywords))))))
-    (values (first counts)
-            (if (member '&key lambda-list) nil (+ (first counts) (second counts)))
-            keywords)))
+         (ecase section
+           (&required (incf least) (incf largest))
+           (&optional (incf largest))
+           (&key (let ((name (if (consp parameter) (first parameter) parameter)))
+                   (push (if (consp name) (first name) (alexandria:make-keyword name))
+                         keywords)))
+           ((&rest &body sb-int:&more &aux))))))
+    ;; Every function with keywords accepts this one.
+    (values least largest rest (remove :allow-other-keys keywords) others-p)))
 
 (defun accepts-the-same-p (lambda-list other)
-  "Return true if a function with LAMBDA-LIST can be called like one with OTHER."
-  (multiple-value-bind (least largest keywords) (accepted-arguments lambda-list)
-    (multiple-value-bind (other-least other-largest other-keywords) (accepted-arguments other)
+  "Return true if a function with LAMBDA-LIST accepts every call of one with OTHER, and does
+not take a keyword of it for a positional argument."
+  (multiple-value-bind (least largest rest keywords others-p) (accepted-arguments lambda-list)
+    (multiple-value-bind (other-least other-largest other-rest other-keywords other-others-p)
+        (accepted-arguments other)
       (and (<= least other-least)
-           (or (null largest) (and other-largest (<= other-largest largest)))
-           (or (null keywords) (null other-keywords) (subsetp other-keywords keywords))))))
+           (ecase rest
+             (:anything t)
+             (:keywords (if (null other-rest)
+                            (<= other-largest largest)
+                            (and (eq other-rest :keywords)
+                                 (= largest other-largest)
+                                 (or others-p
+                                     (and (not other-others-p)
+                                          (subsetp other-keywords keywords))))))
+             ((nil) (and (null other-rest) (<= other-largest largest))))))))
 
 (defun stale-reason (defect)
   "What is wrong if the replacement of DEFECT cannot be called like the function or method that

@@ -196,7 +196,23 @@ DOMAIN with its trial."
                ((a b) (a &rest b) nil)
                ((a &key b) (a &key b) t)
                ((a &key b) (a &key b c) nil)
-               ((a &key ((:b d)) &allow-other-keys) (a &key b c) t))
+               ((a &key ((:b d)) &allow-other-keys) (a &key b c) t)
+               ((a &key b) (a b) nil)
+               ((a &key b) (a) t)
+               ((a &key b) (a &rest c) nil)
+               ((a &key b) (a &key b &allow-other-keys) nil)
+               ((a &rest c &key b) (a &key b c) nil)
+               ((&rest c &key b) (a &key b) nil)
+               ((a &key) (a &key b) nil)
+               ((a &key) (a &key) t)
+               ((a &aux b) (a) t)
+               ((a &aux b) (a b) nil)
+               ((a &optional b) (a &optional b &key c) nil)
+               ((a &key b) (a &key keywords) nil)
+               ((a &key b &allow-other-keys) (a &key keywords) t)
+               ((a &key ((t b))) (a &key b &allow-other-keys) nil)
+               ((a &key b &allow-other-keys) (a &key ((t b))) t)
+               ((a &key b) (a &key b allow-other-keys) t))
         do (5am:is (eq fits-p (and (accepts-the-same-p replacement original) t))
                    "~A for ~A" replacement original)))
 
@@ -214,3 +230,32 @@ DOMAIN with its trial."
                (5am:is-false (check-planted-defect defect '() '() 1))))))
     (5am:is (search "PLANTED-STALE self-test-stale: it takes (a), but"
                     (output (lambda (a) a))))))
+
+;;; The scripts
+
+(defun script-output (name &rest arguments)
+  "The exit code of a script, and what it writes to the error output."
+  (multiple-value-bind (output errors code)
+      (uiop:run-program (list* "bash"
+                               (uiop:native-namestring
+                                (asdf:system-relative-pathname
+                                 "clim3-properties" (format nil "../../scripts/~A" name)))
+                               arguments)
+                        :error-output :string :ignore-error-status t)
+    (declare (ignore output))
+    (values code errors)))
+
+;;; With --help at the end, a script that accepts the options does not run any test either.
+(5am:test self-test.scripts-refuse-a-repeated-option
+  (loop for (script . arguments)
+          in '(("properties" "--suite" "render" "--suite" "text")
+               ("properties" "--seed" "1" "--suite" "text" "--seed" "1")
+               ("properties" "--defect" "a" "--defect" "b")
+               ("properties" "--deep" "--deep")
+               ("demo-tests" "--demo" "chart" "--demo" "text"))
+        do (multiple-value-bind (code errors)
+               (apply #'script-output script (append arguments '("--help")))
+             (5am:is (= 2 code) "~A ~A" script arguments)
+             (5am:is (search "can only be given once" errors))))
+  (5am:is (= 0 (script-output "properties" "--suite" "seed" "--seed" "1" "--help")))
+  (5am:is (= 0 (script-output "demo-tests" "--demo" "--check-changes" "--check-changes" "--help"))))
