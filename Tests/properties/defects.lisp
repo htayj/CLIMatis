@@ -4852,7 +4852,7 @@
       (call-original field entries index end end))))
 
 (define-planted-defect input-history.goes-on-whatever-has-happened
-    (:suite :clim3.properties.input-history :function clim3-application::same-contents-p)
+    (:suite :clim3.properties.input-history :function clim3-application::contains-elements-p)
   (constantly t))
 
 (define-planted-defect input-history.equal-answers-are-remembered-twice
