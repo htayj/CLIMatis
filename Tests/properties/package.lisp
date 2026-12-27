@@ -33,6 +33,7 @@
     gestures
     keys
     events
+    reader
     render
     drawing
     color

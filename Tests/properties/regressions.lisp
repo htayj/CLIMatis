@@ -4278,3 +4278,41 @@
 
 (define-regression calls.events-are-decoded-when-they-are-taken-out.gone-first
   calls.events-are-decoded-when-they-are-taken-out ((:key-press 3) (:key-press 1)) 10)
+
+(define-regression reader.events-reach-the-window-that-they-were-for.same-number
+  reader.events-reach-the-window-that-they-were-for
+  ((:open 0) (:key 0) (:close 0) (:open 0) (:take 1)) nil)
+
+(define-regression reader.events-reach-the-window-that-they-were-for.keymap-after-key
+  reader.events-reach-the-window-that-they-were-for
+  ((:open 0) (:key 0) (:keymap 1) (:take 1)) t)
+
+(define-regression reader.every-end-is-noticed.end
+  reader.every-end-is-noticed :end 2)
+
+(define-regression reader.every-end-is-noticed.kill
+  reader.every-end-is-noticed :kill 1)
+
+(define-regression reader.every-end-is-noticed.failure
+  reader.every-end-is-noticed :failure 1)
+
+(define-regression reader.every-end-is-noticed.close
+  reader.every-end-is-noticed :close 1)
+
+(define-regression reader.every-end-is-noticed.close-by-the-reader
+  reader.every-end-is-noticed :close-by-the-reader 1)
+
+(define-regression reader.every-end-is-noticed.close-with-the-lock
+  reader.every-end-is-noticed :close-with-the-lock 1)
+
+(define-regression reader.requests-are-complete.kill
+  reader.requests-are-complete :kill)
+
+(define-regression reader.requests-are-complete.answer
+  reader.requests-are-complete :answer)
+
+(define-regression reader.requests-are-complete.late-answer
+  reader.requests-are-complete :late-answer)
+
+(define-regression reader.requests-are-complete.failure
+  reader.requests-are-complete :failure)
