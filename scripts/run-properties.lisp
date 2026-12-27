@@ -20,13 +20,23 @@
                      condition)
              *warnings* :test #'string=)))
 
+(defvar *headless* (uiop:getenvp "CLIM3_HEADLESS_SUITES"))
+(defvar *system* (if *headless* "clim3-properties/headless" "clim3-properties"))
+
+(defun load-headless-regressions ()
+  (progv (list (uiop:find-symbol* "*LOADED-PROPERTIES-ONLY*" "CLIM3-PROPERTIES")) '(t)
+    (load (merge-pathnames "Tests/properties/regressions.lisp" *root*))))
+
 (defun build ()
-  (dolist (system '("clim3-sdl" "clim3-clx-framebuffer" "clim3-gadgets-default" "clim3-command"
-                    "clim3-application" "clim3-edit" "clim3-demo" "clim3-image-files" "clim3-pdf"
-                    "check-it" "fiveam"))
+  (dolist (system (if *headless*
+                      '("clim3-framebuffer" "clim3-application" "clim3-edit" "check-it" "fiveam")
+                      '("clim3-sdl" "clim3-clx-framebuffer" "clim3-gadgets-default" "clim3-command"
+                        "clim3-application" "clim3-edit" "clim3-demo" "clim3-image-files" "clim3-pdf"
+                        "check-it" "fiveam")))
     (asdf:load-system system))
   (handler-bind ((warning #'record-warning))
-    (asdf:load-system "clim3-properties" :force '("clim3-properties")))
+    (asdf:load-system *system* :force (list *system*))
+    (when *headless* (load-headless-regressions)))
   (format t "~&Warnings in the property system: ~D~%~{  ~A~%~}"
           (length *warnings*) (reverse *warnings*))
   (null *warnings*))
@@ -42,10 +52,14 @@
 (defun run ()
   (let ((*standard-output* (make-broadcast-stream))
         (*error-output* (make-broadcast-stream)))
-    (asdf:load-system "clim3-properties"))
+    (asdf:load-system *system*)
+    (when *headless* (load-headless-regressions)))
   (check-changes-if-wanted)
   (disbelieve-marks-if-wanted)
-  (uiop:symbol-call "CLIM3-PROPERTIES" "MAIN"))
+  (if *headless*
+      (every #'identity (mapcar (uiop:find-symbol* "MAIN" "CLIM3-PROPERTIES")
+                               (uiop:split-string *headless*)))
+      (uiop:symbol-call "CLIM3-PROPERTIES" "MAIN")))
 
 ;;; The line RUN-ENDED says that this has come to its end, because a test can end the process.
 (let ((passed nil))

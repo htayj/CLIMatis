@@ -1,5 +1,33 @@
 (cl:in-package #:asdf-user)
 
+;;; Suites that need neither display backend, nor fault injection.
+(defsystem "clim3-properties/headless"
+  :depends-on ("clim3-framebuffer" "clim3-application" "clim3-edit"
+               "check-it" "fiveam" "alexandria" "bordeaux-threads" "clim3-test-guard"
+               (:feature :ccl "babel"))
+  :serial t
+  :components
+  ((:file "package")
+   (:file "sbcl" :if-feature :sbcl)
+   (:file "ccl" :if-feature :ccl)
+   (:file "harness")
+   (:file "generators")
+   (:file "test-port")
+   (:file "zones")
+   (:file "sprawl")
+   (:file "children")
+   (:file "mailbox")
+   (:file "render")
+   (:file "drawing")
+   (:file "path")
+   (:file "transformation")
+   (:file "placement")
+   (:file "timers")
+   (:file "gestures")
+   (:file "tables")
+   (:file "text")
+   (:file "edit")))
+
 (defsystem :clim3-properties
   :depends-on (:clim3-framebuffer :clim3-sdl :clim3-clx-framebuffer
 	       :clim3-gadgets-default :clim3-demo "clim3-browser"
@@ -11,10 +39,12 @@
   :serial t
   :components
   ((:file "package")
+   (:file "sbcl")
    (:file "harness")
    (:file "planted")
    (:file "generators")
    (:file "test-port")
+   (:file "test-port-sdl")
    (:file "zones")
    (:file "sprawl")
    (:file "children")

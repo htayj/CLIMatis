@@ -69,12 +69,6 @@
       (push :presented-wrong-size (test-port-problems port)))
     (push (list entry width height) (test-port-presents port))))
 
-(defmethod clim3-ext:standard-key-decoder ((port test-port) key-code modifiers)
-  (clim3-sdl:decode-key key-code modifiers))
-
-(defmethod clim3-ext:standard-button-decoder ((port test-port) button-code modifiers)
-  (clim3-sdl:decode-button button-code modifiers))
-
 (defun test-port-present-count (port)
   (length (test-port-presents port)))
 

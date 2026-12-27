@@ -145,7 +145,7 @@ closes an open subpath is a part of it."
   (let* ((path (clim3:rectangle-path x1 y1 x2 y2 :radius radius))
          (width (abs (- x2 x1))) (height (abs (- y2 y1)))
          (radius (min radius (/ width 2) (/ height 2)))
-         (area (loop for i across (sb-ext:array-storage-vector
+         (area (loop for i across (clim3-runtime:storage-vector
                                    (nth-value 0 (clim3-rendering:render-outline
                                                  (clim3-rendering:path-outline path))))
                      sum i)))

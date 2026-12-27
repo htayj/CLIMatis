@@ -4727,6 +4727,10 @@
   limits.a-motion-only-looks-at-the-motion-zones-of-its-window
   2 40)
 
+(define-regression children.count-up-returns-the-previous-value.first
+  children.count-up-returns-the-previous-value
+  1)
+
 (define-regression children.threads-count-every-attachment.a-thousand
   children.threads-count-every-attachment
   1000)

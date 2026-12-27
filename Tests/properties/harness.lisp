@@ -31,11 +31,11 @@
 (defun fnv1a-64 (string)
   (reduce (lambda (hash octet)
             (logand +mask-64+ (* (logxor hash octet) #x100000001B3)))
-          (sb-ext:string-to-octets string :external-format :utf-8)
+          (utf-8 string)
           :initial-value #xCBF29CE484222325))
 
 (defun trial-random-state (seed name trial)
-  (sb-ext:seed-random-state
+  (seed-random-state
    (reduce (lambda (hash integer) (mix-64 (logxor hash integer)))
            (list (ldb (byte 64 0) seed)
                  (fnv1a-64 (string name))
@@ -213,33 +213,19 @@
 
 ;;; Running one trial
 
-(deftype trapped-condition ()
-  '(and serious-condition (not sb-sys:interactive-interrupt)))
-
 (defparameter *minimum-seconds* 2
   "No call of a body or generator is limited to less CPU time than this.")
 
 (defparameter *wall-seconds* 300
   "Elapsed time after which a call that uses no CPU time counts as stuck.")
 
-(define-condition time-limit-exceeded (sb-ext:timeout)
+(define-condition time-limit-exceeded (trial-timeout)
   ((cpu :initarg :cpu :reader time-limit-exceeded-cpu)
    (wall :initarg :wall :reader time-limit-exceeded-wall))
   (:report (lambda (condition stream)
              (format stream "stopped after ~,2F s of CPU time and ~,2F s elapsed"
                      (time-limit-exceeded-cpu condition)
                      (time-limit-exceeded-wall condition)))))
-
-(defconstant +current-thread+ 1
-  "The value of RUSAGE_THREAD.")
-
-(defun cpu-now ()
-  "The CPU time in seconds that the current thread has used, without the time
-in the kernel, which can be many times longer when the machine is short of memory."
-  (multiple-value-bind (success-p microseconds)
-      (sb-unix:unix-getrusage +current-thread+)
-    (assert success-p)
-    (/ microseconds 1000000)))
 
 (defun wall-now ()
   (/ (get-internal-real-time) internal-time-units-per-second))
@@ -253,8 +239,7 @@ time in this thread or *WALL-SECONDS* have elapsed."
         (active t)
         (timer nil))
     (labels ((schedule (cpu wall)
-               (sb-ext:schedule-timer
-                timer (max 1/1000 (min (- seconds cpu) (- wall-limit wall)))))
+               (funcall timer (max 1/1000 (min (- seconds cpu) (- wall-limit wall)))))
              (check ()
                (when active
                  (let ((cpu (- (cpu-now) cpu-start))
@@ -262,12 +247,14 @@ time in this thread or *WALL-SECONDS* have elapsed."
                    (if (or (>= cpu seconds) (>= wall wall-limit))
                        (cerror "Continue" 'time-limit-exceeded :cpu cpu :wall wall)
                        (schedule cpu wall))))))
-      (setf timer (sb-ext:make-timer #'check))
-      (unwind-protect
-           (progn (schedule 0 0)
-                  (funcall function))
-        (setf active nil)
-        (sb-ext:unschedule-timer timer)))))
+      (call-with-timer
+       (lambda (schedule-timer)
+         (setf timer schedule-timer)
+         (unwind-protect
+              (progn (schedule 0 0)
+                     (funcall function))
+           (setf active nil)))
+       #'check))))
 
 (defmacro with-time-limit ((seconds) &body body)
   `(call-with-time-limit ,seconds (lambda () ,@body)))
@@ -394,7 +381,7 @@ trial was classified under."
                    (failure-condition failure) (describe-condition condition)
                    (failure-descriptors failure) descriptors
                    (failure-shrunk failure) descriptors)
-             (if (typep condition 'sb-ext:timeout)
+             (if (timeout-p condition)
                  (setf (failure-note failure) "timeouts are not shrunk")
                  (handler-case (shrink-failure failure generator state)
                    (trapped-condition (condition)
@@ -410,18 +397,18 @@ trial was classified under."
 ;;; application has few windows.  What is really kept survives this collection, too, so
 ;;; the last number tells about it.
 (defun collect-old-windows ()
-  (let ((before (sb-kernel:dynamic-usage)))
+  (let ((before (heap-usage)))
     (when (> before *memory-between-properties*)
-      (sb-ext:gc :full t)
+      (trivial-garbage:gc :full t)
       (format t "~&PROPERTY-COLLECTION ~D MB, then ~D MB~%"
-              (ash before -20) (ash (sb-kernel:dynamic-usage) -20)))))
+              (ash before -20) (ash (heap-usage) -20)))))
 
 ;;; When a weak table is old and has room for more than about 1600 keys, SBCL collects
 ;;; none of them until it collects the generation of the table. The tests make thousands
 ;;; of ports.
 (defun forget-old-ports ()
   (setf clim3-framebuffer::*ports*
-        (make-hash-table :test #'eq :weakness :key :synchronized t)))
+        (clim3-runtime:make-shared-table #'eq :weak-keys-p t)))
 
 (defun check-property (name &key (seed (default-seed)) (budget (default-budget)))
   "Run the trials of a property up to the first failure and return an OUTCOME."
@@ -514,9 +501,13 @@ trial was classified under."
 
 ;;; Pinned counterexamples
 
+(defvar *loaded-properties-only* nil)
+
 (defmacro define-regression (name property &rest descriptors)
   (check-type name (and symbol (not null)))
   (check-type property (and symbol (not null)))
+  (when (and *loaded-properties-only* (not (gethash (symbol-name property) *properties*)))
+    (return-from define-regression nil))
   `(let ((5am::*suite* (register-regression ',property ',descriptors)))
      (5am:def-test ,name ()
        (run-regression ',name ',property ',descriptors))))
@@ -537,7 +528,7 @@ trial was classified under."
   (gethash (symbol-name (property-name property)) *pinned-descriptors*))
 
 (defun run-pinned (property descriptors)
-  (values (run-body property descriptors (sb-ext:seed-random-state 0)
+  (values (run-body property descriptors (seed-random-state 0)
                     (budget-time-cap (find-budget :quick)))))
 
 (defun pinned-failure-p (property)
@@ -603,8 +594,8 @@ trial was classified under."
         (error "There is no property suite named ~A." designator))))
 
 (defun print-run-line (seed budget)
-  (format t "~&PROPERTY-RUN seed=~D budget=~(~A~) sbcl=~A~%"
-          seed (budget-name budget) (lisp-implementation-version))
+  (format t "~&PROPERTY-RUN seed=~D budget=~(~A~) ~(~A~)=~A~%"
+          seed (budget-name budget) (lisp-implementation-type) (lisp-implementation-version))
   (finish-output))
 
 (defun run-properties (&key (suite :clim3.properties) budget seed)
@@ -664,12 +655,13 @@ could hide because it could not."
               :marks-not-believed (getf counts :marks-not-believed 0)))
     enough-p))
 
-(defun main ()
+(declaim (ftype function call-with-planted-defect check-planted-defects))
+
+(defun main (&optional (suite (or (environment-value "CLIM3_PROPERTY_SUITE") :clim3.properties)))
   "Do what the CLIM3_PROPERTY_ environment variables ask for and return true on
 success. A failing replay signals the original condition."
   (let ((replay (environment-value "CLIM3_PROPERTY_REPLAY"))
-        (defect (environment-value "CLIM3_PROPERTY_DEFECT"))
-        (suite (or (environment-value "CLIM3_PROPERTY_SUITE") :clim3.properties)))
+        (defect (environment-value "CLIM3_PROPERTY_DEFECT")))
     (flet ((replay-passes-p ()
              (eq (replay-from-string replay) :passed)))
       (cond ((and replay defect)
