@@ -742,6 +742,9 @@
   transcript.lines-match-the-model
   ((:tab 40) (:fresh-line) (:fresh-line) (:string "a") (:tab 9) (:block 5 5)))
 
+(define-regression graphs.any-test-finds-the-same-nodes.numbers
+  graphs.any-test-finds-the-same-nodes ((0 1) (1 2) (2 0)) nil (0) 4)
+
 (define-regression text-streams.a-stop-behind-a-break-is-a-space.many
   text-streams.a-stop-behind-a-break-is-a-space 8 45 100)
 

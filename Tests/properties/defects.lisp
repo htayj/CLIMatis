@@ -884,6 +884,16 @@
     (or (clim3-presentation::enclosing-layer (clim3-presentation::source drag))
         (clim3:child (clim3-presentation::root drag)))))
 
+(define-planted-defect graphs.a-long-plan-is-always-different
+    (:suite :clim3.properties.graphs
+     :method (clim3-ext:same-value-p (clim3-graphics::plan clim3-graphics::plan)))
+  (constantly nil))
+
+(define-planted-defect graphs.numbers-share-a-place-in-a-set
+    (:suite :clim3.properties.graphs :function clim3-graphics::set-member-p)
+  (lambda (integer set)
+    (call-original (ash integer -1) set)))
+
 (define-planted-defect graphs.each-layout-has-new-edges
     (:suite :clim3.properties.graphs
      :method (clim3-ext:impose-child-layouts (clim3:graph)))

@@ -293,6 +293,67 @@ not as high as the line is thick can be half a unit beside the line."
                            sum (let ((distance (- (generation child) (generation parent))))
                                  (if (plusp distance) (1- distance) (- 1 distance))))))))))
 
+(defproperty graphs.any-test-finds-the-same-nodes
+    ((pairs (gen-graph-pairs)) (merge-p (gen-boolean))
+     (roots (list (gen-integer-in 0 (1- *graph-size*)) :max-length 3))
+     (max-depth (gen-integer-in 0 4)))
+    (:suite :clim3.properties.graphs)
+  "A hash table can not use the last test."
+  (flet ((plan-for (test)
+           (let ((graph (clim3:graph roots :children (children-in-pairs pairs)
+                                           :node (lambda (object)
+                                                   (declare (ignore object))
+                                                   (clim3:brick 5 5))
+                                           :merge-duplicates merge-p :max-depth max-depth
+                                           :test test)))
+             (list (clim3-graphics::objects graph) (clim3-graphics::shape graph)))))
+    (let ((plan (plan-for #'eql)))
+      (holds (equal plan (plan-for 'equal)))
+      (holds (equal plan (plan-for (lambda (a b) (= a b))))))))
+
+(defun graph-with-many-nodes (count)
+  "Half of the nodes are below each other, and the others beside each other."
+  (clim3:graph '(0) :children (lambda (number)
+                                (cond ((zerop number)
+                                       (cons 1 (loop for i from count below (* 2 count)
+                                                     collect i)))
+                                      ((< number (1- count)) (list (1+ number)))
+                                      (t '())))
+                    :node (lambda (number)
+                            (declare (ignore number))
+                            (clim3:brick 2 2))))
+
+(5am:test (graphs.a-large-graph-that-is-the-same-is-not-changed
+           :suite :clim3.properties.graphs)
+  (flet ((same-p (count1 count2)
+           (clim3-ext:same-value-p (clim3-graphics::plan (graph-with-many-nodes count1))
+                                   (clim3-graphics::plan (graph-with-many-nodes count2)))))
+    (5am:is-true (same-p 1500 1500))
+    (5am:is (null (same-p 1500 1501)))
+    (dolist (count '(3 400))
+      (with-update-window (holder entry)
+        (clim3:update holder (graph-with-many-nodes count))
+        (dotimes (i 2)
+          (clim3-framebuffer:update-entry entry))
+        (clim3:update holder (graph-with-many-nodes count))
+        (let ((work (work-of-an-update entry)))
+          (5am:is (zerop (getf work :zones-painted)) "~D ~S" count work)
+          (5am:is (zerop (getf work :layouts)) "~D ~S" count work))
+        (clim3:update holder (graph-with-many-nodes (1+ count)))
+        (5am:is (plusp (getf (work-of-an-update entry) :zones-painted)))))))
+
+(defclass zone-without-a-key (clim3:zone clim3-ext:parent-mixin) ())
+
+(5am:test (graphs.arguments-are-checked :suite :clim3.properties.graphs)
+  (dolist (arguments '((:ink nil) (:ink :red) (:test nil) (:node nil)
+                       (:test nil :merge-duplicates t)))
+    (dolist (roots '(() (0) (0 1)))
+      (5am:signals type-error (apply #'clim3:graph roots arguments))))
+  (5am:signals error
+    (clim3:graph '(0) :node (lambda (object)
+                              (declare (ignore object))
+                              (make-instance 'zone-without-a-key)))))
+
 (defproperty graphs.merged-objects-have-one-node-each
     ((pairs (gen-graph-pairs)) (sizes (gen-graph-sizes))
      (roots (list (gen-integer-in 0 (1- *graph-size*)) :max-length 3))

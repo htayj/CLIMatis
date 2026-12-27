@@ -19,15 +19,23 @@
   (generation 0)
   ;; The index of the node in the generation before that is centered beside
   ;; this one, or NIL.
-  (owner nil))
+  (owner nil)
+  ;; The set of the numbers of the objects from a root to this node.
+  (path nil)
+  ;; The index of the last node that was found to have an edge to this one.
+  (last-source nil))
+
+;;; Return the name of the test if a hash table can use TEST, or NIL.
+(defun hash-table-test-name (test)
+  (find test '(eq eql equal equalp)
+	:test (lambda (test name)
+		(or (eq test name)
+		    (eq test (fdefinition name))))))
 
 ;;; Return two functions.  The first one returns the index of an object, or
 ;;; NIL, and the second one remembers the index of an object.
 (defun make-index (test)
-  (let ((name (find test '(eq eql equal equalp)
-		    :test (lambda (test name)
-			    (or (eq test name)
-				(eq test (fdefinition name)))))))
+  (let ((name (hash-table-test-name test)))
     (if (null name)
 	(let ((entries '()))
 	  (values (lambda (object)
@@ -40,14 +48,53 @@
 		  (lambda (object index)
 		    (setf (gethash object table) index)))))))
 
-;;; Return true if OBJECT is the one of NODE or of a node on the way to it.
-(defun ancestor-p (object node test)
-  (loop for ancestor = node then (node-finder ancestor)
-	until (null ancestor)
-	  thereis (funcall test object (node-object ancestor))))
+;;; A set of integers that are not negative is a binary tree, in which the
+;;; bits of an integer lead to its place.  It is not modified, so the paths
+;;; to two nodes can share a part of it.  A set is NIL or a list whose first
+;;; element is true if it contains 0, and whose rest are the sets for the
+;;; even and for the odd integers above it.
+(defun set-member-p (integer set)
+  (cond ((null set) nil)
+	((zerop integer) (first set))
+	(t (set-member-p (ash integer -1)
+			 (if (evenp integer) (second set) (third set))))))
+
+(defun set-with (integer set)
+  (destructuring-bind (&optional zero-p even odd) set
+    (cond ((zerop integer) (list t even odd))
+	  ((evenp integer)
+	   (list zero-p (set-with (ash integer -1) even) odd))
+	  (t
+	   (list zero-p even (set-with (ash integer -1) odd))))))
+
+;;; Return a function that returns true if the object of a node is also the
+;;; one of a node on the way to it.  It must be called for each node after it
+;;; was called for the one before on that way.
+(defun make-repetition-finder (test)
+  (if (null (hash-table-test-name test))
+      (lambda (node)
+	(loop for ancestor = (node-finder node) then (node-finder ancestor)
+	      until (null ancestor)
+		thereis (funcall test (node-object node)
+				 (node-object ancestor))))
+      (multiple-value-bind (find-index remember) (make-index test)
+	(let ((count 0))
+	  (lambda (node)
+	    (let* ((object (node-object node))
+		   (index (or (funcall find-index object)
+			      (prog1 count
+				(funcall remember object count)
+				(incf count))))
+		   (finder (node-finder node))
+		   (path (if (null finder) nil (node-path finder))))
+	      (setf (node-path node) (set-with index path))
+	      (set-member-p index path)))))))
 
 (defun find-nodes (roots children merge-p test max-depth)
-  (let ((nodes (make-array 16 :adjustable t :fill-pointer 0)))
+  (let ((nodes (make-array 16 :adjustable t :fill-pointer 0))
+	(repeated-p (if merge-p
+			(constantly nil)
+			(make-repetition-finder test))))
     (multiple-value-bind (find-index remember) (make-index test)
       (flet ((ensure-node (object finder level)
 	       (or (if merge-p (funcall find-index object) nil)
@@ -59,11 +106,8 @@
 		       (funcall remember object index))
 		     index)))
 	     (leaf-p (node)
-	       (or (eql (node-level node) max-depth)
-		   (and (not merge-p)
-			(not (null (node-finder node)))
-			(ancestor-p (node-object node) (node-finder node)
-				    test)))))
+	       (or (funcall repeated-p node)
+		   (eql (node-level node) max-depth))))
 	(dolist (root roots)
 	  (ensure-node root nil 0))
 	(loop for i from 0
@@ -71,12 +115,14 @@
 	      do (let ((node (aref nodes i)))
 		   (unless (leaf-p node)
 		     (setf (node-targets node)
-			   (remove-duplicates
-			    (loop for child in (funcall children
-							(node-object node))
-				  collect (ensure-node
-					   child node (1+ (node-level node))))
-			    :from-end t)))))))
+			   (loop for child in (funcall children
+						       (node-object node))
+				 for index = (ensure-node
+					      child node (1+ (node-level node)))
+				 for target = (aref nodes index)
+				 unless (eql i (node-last-source target))
+				   collect index
+				 do (setf (node-last-source target) i))))))))
     nodes))
 
 ;;; Call FUNCTION with each node of NODES and with those of its targets that
@@ -216,6 +262,18 @@
 ;;; The dimension in which the generations follow each other is called the
 ;;; main axis here, and the other one is the cross axis.
 
+;;; What GRAPH-SHAPE returned.  The first elements of the shape are for the
+;;; children.
+(defclass plan ()
+  ((%shape :initarg :shape :reader shape)
+   (%roots :initarg :roots :reader roots)))
+
+;;; There is nothing but lists of integers in a plan, so it can be compared
+;;; however long it is.
+(defmethod clim3-ext:same-value-p ((value1 plan) (value2 plan))
+  (and (equal (shape value1) (shape value2))
+       (equal (roots value1) (roots value2))))
+
 (defclass clim3:graph
     (clim3:standard-zone
      clim3-ext:list-children-mixin
@@ -224,10 +282,7 @@
      clim3-ext:changing-children-changes-both-sprawls-mixin
      clim3-ext:changing-child-position-not-allowed-mixin
      clim3-ext:child-depth-insignificant-mixin)
-  (;; What GRAPH-SHAPE returned.  The first elements are for the children.
-   ;; It is a list so that an update can tell whether it is different.
-   (%shape :initarg :shape :reader shape)
-   (%roots :initarg :roots :reader roots)
+  ((%plan :initarg :plan :reader plan)
    (%objects :initarg :objects :reader objects)
    (%test :initarg :test :reader test)
    (%orientation :initarg :orientation :reader orientation)
@@ -240,6 +295,12 @@
    ;; positions X1 Y1 X2 Y2... of its ends and of the bends between them.
    ;; They are sorted by the upper edge.
    (%edges :initform #() :accessor edges)))
+
+(defmethod shape ((graph clim3:graph))
+  (shape (plan graph)))
+
+(defmethod roots ((graph clim3:graph))
+  (roots (plan graph)))
 
 (defun generation-count (shape)
   (reduce #'max shape :key (lambda (node) (1+ (first node)))
@@ -651,7 +712,8 @@
 			  zone))))
 
 ;;; ROOTS is a list of objects.  CHILDREN is a function of an object that
-;;; returns a list of objects, and NODE is one that returns a new zone.
+;;; returns a list of objects, and NODE is one that returns a new zone, which
+;;; must be a standard zone.
 ;;; Each is called once for each node.
 ;;;
 ;;; ORIENTATION is :HORIZONTAL if the roots are at the left, or :VERTICAL if
@@ -669,12 +731,13 @@
 		      (line-style clim3-rendering:*default-line-style*))
   (check-type roots list)
   (check-type children (or function symbol))
-  (check-type node (or function symbol))
+  (check-type node (and (or function symbol) (not null)))
   (check-type orientation (member :horizontal :vertical))
   (check-type generation-spacing (integer 0))
   (check-type sibling-spacing (integer 0))
-  (check-type test (or function symbol))
+  (check-type test (and (or function symbol) (not null)))
   (check-type max-depth (or null (integer 0)))
+  (check-type ink clim3:ink)
   (check-type line-style clim3:line-style)
   (let* ((nodes (find-nodes roots (or children (constantly '()))
 			    (not (null merge-duplicates)) test max-depth))
@@ -682,16 +745,15 @@
 	 (zones (loop for object in objects
 		      collect (funcall node object))))
     (dolist (zone zones)
-      (unless (clim3:zone-p zone)
-	(error "A node of a graph must be a zone: ~s" zone)))
+      (unless (typep zone 'clim3:standard-zone)
+	(error "A node of a graph must be a standard zone: ~s" zone)))
     (clim3-ext:check-unconnected zones)
     (give-keys zones objects)
     (arrange-nodes nodes)
     (multiple-value-bind (shape roots) (graph-shape nodes)
       (make-instance 'clim3:graph
 	:children zones
-	:shape shape
-	:roots roots
+	:plan (make-instance 'plan :shape shape :roots roots)
 	:objects objects
 	:test test
 	:orientation orientation
