@@ -6,7 +6,7 @@
     (flet ((write-text ()
 	     (write-string (clim3:present-to-string value type) stream)))
       (if (typep stream 'clim3-text::text-output-stream)
-	  (clim3:with-output-as-presentation (stream value)
+	  (clim3:with-output-as-presentation (stream value :wrap t)
 	    (write-text))
 	  (write-text)))))
 

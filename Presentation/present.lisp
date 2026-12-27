@@ -47,7 +47,7 @@
 ;;; inserted at the cursor of that stream, and it consists of the text of
 ;;; the object in the style and the color of the stream.
 (defun clim3:present
-    (object &key (type (clim3:ptype-of object)) (view (default-view)) stream)
+    (object &key (type (clim3:ptype-of object)) (view (default-view)) stream wrap)
   (let ((type (clim3:ptype type)))
     (if (null stream)
 	(make-instance 'clim3:standard-presentation
@@ -56,4 +56,4 @@
 	(let ((text (clim3:present-to-string object type view)))
 	  (clim3-ext:call-with-output-as-presentation
 	   stream object type
-	   (lambda () (write-string text stream)))))))
+	   (lambda () (write-string text stream)) :wrap wrap)))))

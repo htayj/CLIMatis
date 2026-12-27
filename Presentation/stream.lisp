@@ -13,16 +13,37 @@
 (defmethod clim3-ext:slot-roles append ((zone clim3-ext:presented-line))
   '((%highlighted-p :derived)))
 
+;;; The paragraph paints the text of this child among its own runs.  The
+;;; rectangle around the bands can also contain unrelated text.
+(defclass flowing-presentation (clim3-ext:presented-line clim3-text::inline-line) ())
+
+(defmethod clim3:inside-p ((zone flowing-presentation))
+  (if (clim3-text::inline-p zone)
+      (lambda (hpos vpos)
+	(let ((x (+ hpos (clim3:hpos zone)))
+	      (y (+ vpos (clim3:vpos zone))))
+	  (loop for (left top width height) in (clim3-text::bands zone)
+		thereis (and (<= left x) (< x (+ left width))
+			     (<= top y) (< y (+ top height))))))
+      (call-next-method)))
+
+(defmethod clim3-text::inline-background ((zone flowing-presentation))
+  (when (highlighted-p zone) clim3:*presentation-highlight-color*))
+
+(defun note-highlight (zone)
+  (clim3-zone::mark-look-changed
+   (if (clim3-text::inline-p zone) (clim3-ext:parent zone) zone)))
+
 ;;; A presentation of output that needs more than a line of text.
 (defclass presented-block (clim3:standard-presentation) ())
 
 (defmethod clim3:highlight ((zone clim3-ext:presented-line))
   (setf (highlighted-p zone) t)
-  (clim3-zone::mark-look-changed zone))
+  (note-highlight zone))
 
 (defmethod clim3:unhighlight ((zone clim3-ext:presented-line))
   (setf (highlighted-p zone) nil)
-  (clim3-zone::mark-look-changed zone))
+  (note-highlight zone))
 
 (defmethod clim3-ext:appearance ((zone clim3-ext:presented-line))
   (cons (if (highlighted-p zone)
@@ -44,8 +65,14 @@
     (clim3:paint-rectangle clim3:*presentation-highlight-color*))
   (call-next-method))
 
+(defmethod clim3-ext:paint ((zone flowing-presentation))
+  (unless (clim3-text::inline-p zone) (call-next-method)))
+
+(defmethod clim3-ext:appearance ((zone flowing-presentation))
+  (unless (clim3-text::inline-p zone) (call-next-method)))
+
 (clim3-ext:declare-changes-noted
- '(clim3-ext:presented-line)
+ '(clim3-ext:presented-line flowing-presentation)
  :variables '(clim3:*presentation-highlight-color*)
  :any-function-p t)
 
@@ -69,11 +96,11 @@
 ;;; Call THUNK, and insert what it writes to STREAM at the cursor as one
 ;;; presentation of OBJECT with the label TYPE.  Return the presentation.
 ;;; Nothing is inserted if control is transferred out of this function.
-(defun clim3-ext:call-with-output-as-presentation (stream object type thunk)
+(defun clim3-ext:call-with-output-as-presentation (stream object type thunk &key wrap)
   (let* ((type (clim3:ptype type))
 	 (zone (clim3-text::collect-output
 		stream thunk
-		:line-class 'clim3-ext:presented-line
+		:line-class (if wrap 'flowing-presentation 'clim3-ext:presented-line)
 		:line-initargs (list :gem object :type type))))
     (clim3:with-output-as-zone
 	(stream (if (typep zone 'clim3-ext:presented-line)
@@ -81,14 +108,14 @@
 		    (make-instance 'presented-block
 		      :gem object :type type :content zone))))))
 
-;;; The output of BODY becomes a presentation of OBJECT.  In a paragraph it
-;;; is never broken.  When a transcript deletes it, the zones in the output
+;;; The output of BODY becomes a presentation of OBJECT.  With WRAP, a line
+;;; of text can break in a paragraph.  On deletion, the zones in the output
 ;;; leave it, so that they can be used again.
 (defmacro clim3:with-output-as-presentation
-    ((stream object &key (type nil type-p)) &body body)
+    ((stream object &key (type nil type-p) wrap) &body body)
   (let ((object-variable (gensym)))
     `(let ((,object-variable ,object))
        (clim3-ext:call-with-output-as-presentation
 	,stream ,object-variable
 	,(if type-p type `(clim3:ptype-of ,object-variable))
-	(lambda () ,@body)))))
+	(lambda () ,@body) :wrap ,wrap))))
