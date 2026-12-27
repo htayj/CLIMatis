@@ -4220,3 +4220,15 @@
   (lambda (thunk &optional prefix)
     (declare (ignore prefix))
     (clim3-application::lines-of (funcall thunk))))
+
+(define-planted-defect fields.a-press-counts-the-annotations
+    (:suite :clim3.properties.fields :function clim3-gadgets::column-without-annotations)
+  (lambda (column annotations)
+    (declare (ignore annotations))
+    column))
+
+(define-planted-defect fields.a-range-contains-the-annotation-after-it
+    (:suite :clim3.properties.fields :function clim3-gadgets::annotated-column)
+  (lambda (column annotations &optional before-p)
+    (declare (ignore before-p))
+    (call-original column annotations)))

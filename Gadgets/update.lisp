@@ -154,7 +154,7 @@
     (%anchor :derived) (%drag-timer :derived)))
 
 (defmethod clim3-ext:slot-roles append ((zone text-field))
-  '((%line :derived) (%on-activate :invisible)))
+  '((%line :derived) (%annotations :derived) (%on-activate :invisible)))
 
 (defmethod clim3-ext:slot-roles append ((zone text-editor))
   '((%rows :derived) (%view :derived) (%goal-hpos :derived)
