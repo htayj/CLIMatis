@@ -474,6 +474,12 @@
     (mapc #'clim3-ext:ensure-vsprawl-valid children)
     (mapcar #'clim3:vsprawl children)))
 
+(define-planted-defect wrapping.the-height-of-a-column-is-for-all-of-the-width
+    (:suite :clim3.properties.wrapping
+     :method (clim3-ext:compute-vsprawl-for-width (clim3-application::edge-column t)))
+  (lambda (zone width)
+    (clim3-ext:vsprawl-for-width (clim3:child zone) width)))
+
 (define-planted-defect wrapping.missing-method-is-ignored
     (:suite :clim3.properties.wrapping
      :method (clim3-ext:compute-vsprawl-for-width (t t)))

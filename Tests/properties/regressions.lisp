@@ -1344,6 +1344,9 @@
 (define-regression sprawl.nothing-is-smaller-than-it-can-be.text-beside-a-button
   sprawl.nothing-is-smaller-than-it-can-be ((:sprawl 80 0 nil) (:sprawl 32 0 0)))
 
+(define-regression wrapping.nothing-is-cut.in-a-column wrapping.nothing-is-cut
+  (:edge-column 0 (:puddle 8000 50)) 150)
+
 (define-regression wrapping.nothing-is-cut.beside-a-button wrapping.nothing-is-cut
   (:hbox ((:puddle 8000 50) (:rigid 50 32))) 150)
 
