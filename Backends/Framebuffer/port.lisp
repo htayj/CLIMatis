@@ -971,6 +971,10 @@
 ;;; from then on events can be for it, and whoever takes them is known.
 ;;; The window itself is made afterwards.  The thread of the application
 ;;; is asked for before the lock is taken.
+;;;
+;;; The baton does not replace the lock: a thread that waits for an event
+;;; has given the baton, and it reads the entries and their owners, under
+;;; this lock, to see which events are its own.
 (defun add-zone-entry (port entry)
   (let ((candidate (funcall clim3-port:*application-thread-function*))
 	(refused-p nil))
