@@ -213,6 +213,41 @@ object."
       (holds (null (picker-zone)))
       (holds (null (clim3-ext:layers (edge-window)))))))
 
+(defproperty application.a-moving-question-leaves-its-window
+    ((picker-p (gen-boolean)) (help-p (gen-boolean)) (change-p (gen-boolean)))
+    (:suite :clim3.properties.application :cost :stateful)
+  (with-edges (:window-count 2 :width 650 :height 510)
+    (mapc #'add-edge-pane *edge-windows*)
+    (destructuring-bind (first second) *edge-windows*
+      (use-edge-window first)
+      (let* ((prior (content-field first))
+             (next (if change-p (clim3-gadgets:text-field) prior))
+             (*picker-calls* '()))
+        (clim3:focus prior)
+        (run-script
+         (list (lambda ()
+                 (when picker-p (press-key :f4))
+                 (when help-p (press-key #\/ :control))
+                 (settle)
+                 (when help-p (holds (shown-typeout first)))
+                 (when picker-p (holds (picker-zone)))
+                 (let ((box (clim3:child first)))
+                   (setf (clim3:children box) (butlast (clim3:children box)))
+                   (when change-p
+                     (push next (clim3:children box))
+                     (holds (clim3:focus next))))
+                 (settle)
+                 (settle)
+                 (holds (typep (clim3:focused-zone second) 'clim3-application::interactor-field))
+                 (holds (null (shown-typeout first)))
+                 (holds (null (picker-zone)))
+                 (holds (eq next (clim3:focused-zone first)))
+                 (clim3:supply '(2 . 7))))
+         (lambda () (clim3:accept 'picked-span)))
+        (settle)
+        (holds (eq next (clim3:focused-zone first)))
+        (holds (null (clim3:focused-zone second)))))))
+
 ;;; A picker belongs to the field that the user is in.
 (defproperty pickers.the-picker-leaves-with-the-focus
     ((place (gen-member :modal :edge)) (always-p (gen-boolean)) (back-p (gen-boolean)))

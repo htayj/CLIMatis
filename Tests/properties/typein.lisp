@@ -96,6 +96,29 @@ or a keyword that says how it was left."
 (defun press-key (&rest keystroke)
   (type-keystroke (edge-entry) keystroke))
 
+(defproperty application.a-dialog-ends-its-typeout
+    ((finish-p (gen-boolean)) (nested-p (gen-boolean)))
+    (:suite :clim3.properties.application :cost :stateful)
+  (with-edges (:width 600 :height 450 :window-count 2)
+    (clim3:with-typeout (stream :window (second *edge-windows*))
+      (write-line "Other output" stream))
+    (flet ((dialog ()
+             (clim3:accepting-values (:place :edge)
+               (clim3:field :number 'integer :default 3)))
+           (show ()
+             (clim3:with-typeout (stream) (write-line "Details" stream))
+             (holds (shown-typeout))
+             (if finish-p (clim3:finish-dialog) (clim3:cancel-dialog))))
+      (if nested-p
+          (holds (eql 5 (first (run-script
+                                (list #'dialog #'show
+                                      (lambda () (holds (shown-typeout)) (clim3:supply 5)))
+                                (lambda () (clim3:accept 'integer))))))
+          (holds (eq finish-p (second (run-script (list #'show) #'dialog)))))
+      (settle)
+      (holds (null (shown-typeout)))
+      (holds (shown-typeout (second *edge-windows*))))))
+
 (defun click-at (hpos vpos &optional (window (edge-window)))
   (let ((entry (edge-entry window)))
     (clim3-framebuffer:handle-pointer-position entry hpos vpos)

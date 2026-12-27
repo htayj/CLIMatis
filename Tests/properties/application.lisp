@@ -221,6 +221,29 @@ appears or goes away."
   (unwind-protect (funcall function)
     (setf clim3-application::*entries* '())))
 
+(defclass exit-on-blur (clim3:wrap clim3:focusable) ())
+
+(defmethod clim3:focus-lost progn ((field exit-on-blur))
+  (clim3:exit-application clim3:*application*))
+
+(defproperty application.exit-during-disconnect
+    ((others (gen-integer-in 0 3)))
+    (:suite :clim3.properties.application :cost :stateful)
+  (let ((port (make-instance 'scripted-port))
+        (application (make-instance 'listed-application))
+        (field (make-instance 'exit-on-blur :child (clim3:brick 50 30))))
+    (setf (scripted-port-script port)
+          (list (lambda ()
+                  (loop repeat others do (clim3:open-window application (clim3:sponge)))
+                  (let ((window (clim3:open-window application field)))
+                    (clim3:focus field)
+                    (holds (eq field (clim3:focused-zone window))))
+                  (clim3:exit-application application))))
+    (clim3:run-application application :port port)
+    (holds (null (clim3-application::windows application)))
+    (holds (null (clim3-framebuffer:zone-entries port)))
+    (holds (not (clim3-ext:destroyed-p port)))))
+
 (defun applications-of (class)
   (let ((applications '()))
     (clim3:map-over-applications
@@ -237,6 +260,26 @@ appears or goes away."
              (alexandria:lastcar running)))
   (holds (eq (clim3:find-application 'other-listed-application :port port)
              (find 'other-listed-application running :key #'type-of :from-end t))))
+
+(defproperty application.a-close-is-for-one-opening
+    ((reopen-p (gen-boolean)))
+    (:suite :clim3.properties.application :cost :stateful)
+  (let ((port (make-instance 'scripted-port))
+        (application (make-instance 'listed-application)))
+    (setf (scripted-port-script port)
+          (list (lambda ()
+                  (let ((other (clim3:open-window application (clim3:sponge)))
+                        (window (clim3:open-window application (clim3:sponge))))
+                    (clim3-framebuffer:handle-close-request
+                     (clim3-framebuffer:find-zone-entry port window))
+                    (clim3:close-window application other)
+                    (when reopen-p
+                      (clim3:close-window application window)
+                      (clim3:open-window application window))
+                    (handle-posted-events port)
+                    (holds (eq reopen-p (eq port (clim3-ext:parent window))))
+                    (clim3:exit-application application)))))
+    (clim3:run-application application :port port)))
 
 (defun check-calls-in-applications (port running)
   "Functions that are posted for RUNNING are called with the right application."
@@ -332,6 +375,26 @@ none of them can be reached afterwards."
               (lambda () (clim3:run-application first :port port)))))
       (holds (equal results '(:refused))))))
 
+(defproperty application.an-idle-port-forgets-its-application
+    ((count (gen-integer-in 1 3)))
+    (:suite :clim3.properties.application :cost :stateful)
+  (let ((port (make-instance 'scripted-port)))
+    (loop repeat count
+          for application = (make-instance 'listed-application)
+          for inner = (make-instance 'listed-application)
+          for state = (clim3-presentation:state-of-port port)
+          do (setf (scripted-port-script port)
+                   (list (lambda () (clim3:run-application inner :port port))
+                         (lambda ()
+                           (holds (eq inner (first (clim3-presentation::key state))))
+                           (clim3:exit-application inner))
+                         (lambda ()
+                           (holds (eq application (first (clim3-presentation::key state))))
+                           (clim3:exit-application application))))
+             (clim3:run-application application :port port)
+             (holds (eq state (clim3-presentation:state-of-port port)))
+             (holds (null (clim3-presentation::key state))))))
+
 ;;; An error is for the application that signals it, although the others are on the stack.
 
 (defclass asked-application (listed-application)
@@ -422,6 +485,32 @@ that was posted for any of them."
 
 (clim3:define-command note-number ((number integer))
   (push number (numbers clim3:*application*)))
+
+(defproperty application.a-posted-abort-is-local
+    ((exit-p (gen-boolean)) (number (gen-integer-in 0 99)))
+    (:suite :clim3.properties.application :cost :stateful)
+  (let ((port (make-instance 'scripted-port))
+        (outer (make-instance 'listed-application))
+        (inner (make-instance 'asking-application :question-type 'integer))
+        (returned-p nil))
+    (setf (scripted-port-script port)
+          (list (lambda ()
+                  (clim3:run-application inner :port port)
+                  (setf returned-p t)
+                  (clim3:exit-application outer))
+                (supply-action 'note-number)
+                (lambda ()
+                  (holds (clim3:call-in-application
+                          outer (lambda ()
+                                  (holds (eq outer clim3:*application*))
+                                  (if exit-p (clim3:exit-application outer) (clim3:abort)))))
+                  (handle-posted-events port))
+                (supply number)
+                (lambda () (clim3:exit-application inner))))
+    (clim3:run-application outer :port port)
+    (holds (eq returned-p (not exit-p)))
+    (holds (equal (numbers inner) (unless exit-p (list number))))
+    (holds (null (clim3-framebuffer:zone-entries port)))))
 
 (defun ask-question (application)
   (holds (eq clim3:*application* application))

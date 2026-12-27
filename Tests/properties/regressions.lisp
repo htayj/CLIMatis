@@ -696,6 +696,9 @@
   ((:disable probe-a) (:key probe-a) (:click probe-a) (:supply probe-a)
    (:enable probe-a) (:click probe-a) (:disable probe-a) (:press)))
 
+(define-regression application.exit-during-disconnect.focus-lost
+  application.exit-during-disconnect 0)
+
 (define-regression application.runs-and-exits-like-model.close-while-asking
   application.runs-and-exits-like-model ((:ask 0) (:close 0)) nil nil)
 
@@ -2008,6 +2011,12 @@
 (define-regression windows.agree-with-model.retitle
   windows.agree-with-model
   ((:open t "a") (:title 0 "") (:title 1 "Main") (:icon 1 2) (:icon 1 0)))
+
+(define-regression application.a-close-is-for-one-opening.reopened
+  application.a-close-is-for-one-opening t)
+
+(define-regression application.a-close-is-for-one-opening.still-open
+  application.a-close-is-for-one-opening nil)
 
 (define-regression windows.agree-with-model.close-while-asking
   windows.agree-with-model
@@ -4596,6 +4605,9 @@
 (define-regression ports.have-one-thread-for-the-event-loop.nested
   ports.have-one-thread-for-the-event-loop 2)
 
+(define-regression application.an-idle-port-forgets-its-application.reused
+  application.an-idle-port-forgets-its-application 2)
+
 (define-regression application.running-applications-are-listed.nested
   application.running-applications-are-listed
   (((nil :exit) (t :error)) ((t :throw) (nil :exit) (t :exit))))
@@ -4710,6 +4722,12 @@
 
 (define-regression application.errors-are-for-their-application.posted-function
   application.errors-are-for-their-application 3 ((nil 1)))
+
+(define-regression application.a-posted-abort-is-local.nested
+  application.a-posted-abort-is-local nil 81)
+
+(define-regression application.a-posted-abort-is-local.exit
+  application.a-posted-abort-is-local t 81)
 
 (define-regression application.a-question-while-a-command-waits.close
   application.a-question-while-a-command-waits :close string nil 3)
@@ -5261,6 +5279,12 @@
 (define-regression typein.an-outer-text-can-be-modified-meanwhile.settled
   typein.an-outer-text-can-be-modified-meanwhile (" to 5" "1 to 345") t)
 
+(define-regression application.a-dialog-ends-its-typeout.cancel
+  application.a-dialog-ends-its-typeout nil nil)
+
+(define-regression application.a-dialog-ends-its-typeout.nested
+  application.a-dialog-ends-its-typeout t t)
+
 (define-regression typein.output-in-another-window-stays.typed
   typein.output-in-another-window-stays :type nil nil nil)
 
@@ -5519,6 +5543,12 @@
 
 (define-regression typed-input.a-key-paints-only-the-line.longer-argument
   typed-input.a-key-paints-only-the-line 4 ((#\2) (#\1) (:left) (:right)))
+
+(define-regression application.a-moving-question-leaves-its-window.picker-and-help
+  application.a-moving-question-leaves-its-window t t nil)
+
+(define-regression application.a-moving-question-leaves-its-window.new-focus
+  application.a-moving-question-leaves-its-window nil nil t)
 
 (define-regression pickers.the-picker-is-for-the-caret.key-twice
   pickers.the-picker-is-for-the-caret :accept nil ((:toggle) (:toggle)))

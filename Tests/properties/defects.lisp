@@ -585,10 +585,29 @@
      :method (clim3:command-enabled (t clim3:application)))
   (constantly t))
 
+(define-planted-defect application.another-exit-interrupts-cleanup
+    (:suite :clim3.properties.application
+     :function clim3-application::close-windows)
+  (lambda (application)
+    (loop while (clim3-application::windows application)
+          do (clim3:disconnect (pop (clim3-application::windows application))
+                               (clim3:port application)))))
+
 (define-planted-defect application.windows-stay-connected
     (:suite :clim3.properties.application
      :function clim3-application::close-windows)
   (constantly nil))
+
+(define-planted-defect application.a-close-is-for-any-opening
+    (:suite :clim3.properties.application
+     :function clim3-application::request-close-later)
+  (lambda (application window)
+    (clim3-ext:post-event
+     (clim3:port application)
+     (list :call nil (lambda ()
+                       (when (member window (clim3-application::windows application))
+                         (clim3:window-close-requested application window)))))
+    (invoke-restart 'continue)))
 
 (define-planted-defect application.redisplay-is-repeated
     (:suite :clim3.properties.application
@@ -3878,6 +3897,12 @@
     (declare (ignore arguments))
     (clim3-application::hide-typeout typeout)))
 
+(define-planted-defect application.output-stays-after-a-dialog
+    (:suite :clim3.properties.application :function clim3-application::note-request-over)
+  (lambda (window &optional (outer (rest clim3-ext:*input-context*)))
+    (unless (typep (clim3-ext:current-request) 'clim3-application::dialog-request)
+      (call-original window outer))))
+
 (define-planted-defect typein.output-stays-after-the-answer
     (:suite :clim3.properties.typein :function clim3-application::note-request-over)
   (constantly nil))
@@ -4782,6 +4807,11 @@
     (call-original port)
     (setf (clim3-framebuffer::loop-thread port) nil)))
 
+(define-planted-defect application.the-port-keeps-the-last-request
+    (:suite :clim3.properties.application
+     :function clim3-presentation::forget-documentation)
+  (constantly nil))
+
 (define-planted-defect application.stays-listed
     (:suite :clim3.properties.application :function clim3-application::remove-entry)
   (constantly nil))
@@ -4925,6 +4955,18 @@
                             (unless (eq clim3:*application* application)
                               (clim3:handle-command-error application condition)))))
       (call-original application))))
+
+(define-planted-defect application.a-posted-abort-abandons-the-command
+    (:suite :clim3.properties.application
+     :function clim3:call-in-application)
+  (lambda (application function)
+    (let ((entry (clim3-application::find-entry application)))
+      (when entry
+        (clim3:call-in-event-loop
+         (clim3:port application)
+         (lambda ()
+           (when (eq entry (clim3-application::find-entry application))
+             (clim3-application::call-as-application application function))))))))
 
 (define-planted-defect application.requests-stay-in-other-calls
     (:suite :clim3.properties.application
@@ -5554,6 +5596,12 @@
   (lambda (status1 status2)
     (declare (ignore status1 status2))
     nil))
+
+(define-planted-defect application.the-old-window-loses-the-focus
+    (:suite :clim3.properties.application :function clim3-application::give-focus-back)
+  (lambda (question)
+    (unless (typep question 'clim3-application::session)
+      (call-original question))))
 
 (define-planted-defect pickers.the-picker-does-not-follow
     (:suite :clim3.properties.pickers :function clim3-application::same-places-p)

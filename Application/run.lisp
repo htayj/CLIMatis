@@ -95,9 +95,14 @@
 	(forget-window application window)))
     window))
 
+;;; The cons that OPEN-WINDOW pushed identifies this opening of WINDOW.
+;;; Leave the conses of the other windows in place for REQUEST-CLOSE-LATER.
 (defun forget-window (application window)
-  (setf (windows application)
-	(remove window (windows application) :test #'eq)))
+  (if (eq window (first (windows application)))
+      (pop (windows application))
+      (loop for tail on (windows application)
+	    when (eq window (second tail))
+	      return (pop (rest tail)))))
 
 (defun main-window (application)
   (first (last (windows application))))
@@ -126,15 +131,16 @@
 ;;; Have the event loop ask about a window that is not the main one, and go
 ;;; on with whatever it is doing.
 (defun request-close-later (application window)
-  (clim3-ext:post-event
-   (port application)
-   (list :call nil
-	 (lambda ()
-	   (when (member window (windows application) :test #'eq)
-	     (call-as-application
-	      application
-	      (lambda ()
-		(clim3:window-close-requested application window)))))))
+  (let ((opening (member window (windows application) :test #'eq)))
+    (clim3-ext:post-event
+     (port application)
+     (list :call nil
+	   (lambda ()
+	     (when (eq opening (member window (windows application) :test #'eq))
+	       (call-as-application
+		application
+		(lambda ()
+		  (clim3:window-close-requested application window))))))))
   (invoke-restart 'continue))
 
 ;;; Return true if there can be no more windows.
@@ -184,9 +190,12 @@
 			     application (main-window application)))))
 		   (clim3:command-loop)))))))
 
+;;; Disconnecting a window runs client code, which can exit again.
 (defun close-windows (application)
-  (loop until (null (windows application))
-	do (clim3:disconnect (pop (windows application)) (port application))))
+  (unless (null (windows application))
+    (unwind-protect
+	 (clim3:disconnect (pop (windows application)) (port application))
+      (close-windows application))))
 
 (defun run-on-port (application)
   (call-as-application
@@ -198,7 +207,8 @@
 	      (clim3:open-window
 	       application (clim3:make-application-window application))
 	      (run-command-loop application))
-	 (close-windows application))))))
+	 (unwind-protect (close-windows application)
+	   (clim3-presentation::forget-documentation (port application))))))))
 
 ;;; Run APPLICATION in a window on PORT, or on a new port if PORT is
 ;;; NIL, and return when the application exits.  If NEW-PROCESS is

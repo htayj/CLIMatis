@@ -122,4 +122,6 @@
 			      (or (output-pane-stream application)
 				  *standard-output*)))
 			(funcall function))))
-	       (call-as-application application #'call))))))))
+	       ;; The command that is waiting can be another application's.
+	       (catch 'clim3:abort
+		 (call-as-application application #'call)))))))))

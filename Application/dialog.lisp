@@ -909,7 +909,10 @@
       (setf (open-p dialog) nil)
       (loop for entry in (shown-entries dialog)
 	    do (when (text-entry-p entry)
-		 (hide-picker (control entry)))))))
+		 (hide-picker (control entry))))
+      ;; The field can have requests for parts ahead of the dialog's own.
+      (note-request-over (clim3-ext:root-zone (body-wrap dialog))
+			 (outer-requests dialog)))))
 
 ;;; Give the focus to the field that had it before the dialog has moved.
 (defun focus-again (dialog)
