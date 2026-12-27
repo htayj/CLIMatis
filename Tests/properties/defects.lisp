@@ -5476,6 +5476,12 @@
     (declare (ignore status1 status2))
     nil))
 
+(define-planted-defect application.the-old-window-loses-the-focus
+    (:suite :clim3.properties.application :function clim3-application::give-focus-back)
+  (lambda (question)
+    (unless (typep question 'clim3-application::session)
+      (call-original question))))
+
 (define-planted-defect pickers.the-picker-does-not-follow
     (:suite :clim3.properties.pickers :function clim3-application::same-places-p)
   (constantly t))
