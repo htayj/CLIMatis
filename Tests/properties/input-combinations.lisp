@@ -136,9 +136,21 @@
 (define-regression input-combinations.the-restored-request-follows-the-focus.second
   input-combinations.the-restored-request-follows-the-focus 7)
 
+(defun drag-to-number (number)
+  (flet ((point (value)
+           (let ((zone (find value (zones-in 'clim3:standard-presentation (picker-zone))
+                             :key #'clim3:gem)))
+             (multiple-value-bind (x y) (zone-origin zone)
+               (clim3-framebuffer:handle-pointer-position
+                (edge-entry) (+ x (floor (clim3:width zone) 2)) (+ y (floor (clim3:height zone) 2)))))))
+    (point 1)
+    (clim3-framebuffer:handle-button-press (edge-entry) 1 0)
+    (unwind-protect (point number)
+      (clim3-framebuffer:handle-button-release (edge-entry) 1 0))))
+
 ;;; A picker never answers a request, not even the one for its own field.
 (defproperty input-combinations.a-picker-inserts-in-its-own-field
-    ((kind (gen-member :alone :other :own)) (way (gen-member :slide :click :target))
+    ((kind (gen-member :alone :other :own)) (way (gen-member :slide :click :target :drag :drop))
      (number (gen-integer-in 3 9)))
     (:suite :clim3.properties.input-combinations :cost :stateful)
   (with-edges (:width 600 :height 450)
@@ -158,6 +170,17 @@
                (let ((chosen (ecase way
                                (:slide (slide-to number) number)
                                (:click (click-on-number number) number)
+                               ((:drag :drop)
+                                (with-translators ('())
+                                  (clim3-ext:add-translator
+                                   (make-instance 'clim3:drag-translator
+                                     :name 'pick-by-dragging :from-type 'picked-number
+                                     :destination-type 'picked-number :to-type 'picked-number
+                                     :function (lambda (from to) (declare (ignore from)) to)))
+                                  (if (eq way :drag)
+                                      (click-on-number number)
+                                      (drag-to-number number))
+                                  number))
                                (:target (choose-with-keys 1)))))
                  (settle)
                  (holds chosen)
@@ -178,6 +201,11 @@
   input-combinations.a-picker-inserts-in-its-own-field :own :click 7)
 (define-regression input-combinations.a-picker-inserts-in-its-own-field.alone
   input-combinations.a-picker-inserts-in-its-own-field :alone :target 7)
+
+(define-regression input-combinations.a-picker-inserts-in-its-own-field.short-drag
+  input-combinations.a-picker-inserts-in-its-own-field :other :drag 7)
+(define-regression input-combinations.a-picker-inserts-in-its-own-field.drop
+  input-combinations.a-picker-inserts-in-its-own-field :other :drop 7)
 
 ;;; A non-modal dialog leaves whole requests, not invisible parts.
 (defproperty input-combinations.a-dialog-covers-the-part

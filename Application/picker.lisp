@@ -127,9 +127,18 @@
 
 ;;; A picker has a private destination, even for a field that asks for
 ;;; nothing.  Do not add it to the requests of the rest of the window.
-(defclass picker-request (clim3:input-context)
-  ((%field :initarg :field :reader field)
-   (%index :initarg :index :reader place-index)))
+(defclass picker-request (part-request)
+  ((%index :initarg :index :reader place-index)))
+
+;;; Use the same insertion and labeling as for any other part.  A picker
+;;; for the entire field replaces all its text without leaving the field.
+(defmethod range ((request picker-request))
+  (let* ((field (field request))
+	 (part (nth (place-index request)
+		    (clim3-presentation::parts-at (reading field) (known-caret field)))))
+    (if (null part)
+	(cons 0 (length (clim3-gadgets:value field)))
+	(cons (aref (indices field) (second part)) (aref (indices field) (third part))))))
 
 (defmethod clim3-presentation::requests-for-zone ((zone clim3:zone))
   (let ((floating (inside-picker-p zone)))
@@ -159,23 +168,14 @@
 
 (defmethod clim3-presentation::supply-to
     ((request picker-request) object label gesture)
-  (declare (ignore gesture))
+  (declare (ignore object label gesture))
   (let* ((field (field request))
 	 (picker (picker field))
 	 (clim3-presentation::*supply-source* nil))
     (when (and (not (null picker)) (picker-shown-p field)
 	       (eq request (first (picker-requests picker)))
 	       (picker-possible-p field) (up-to-date-p field))
-      (let ((part (nth (place-index request)
-		       (clim3-presentation::parts-at (reading field)
-						     (known-caret field))))
-	    (text (object-fragment object (or label (clim3:input-context-type request)))))
-	(if (null part)
-	    (replace-text field 0 (length (clim3-gadgets:value field)) text)
-	    (insert-part field (aref (indices field) (second part))
-			 (aref (indices field) (third part)) text))
-	(follow-contents field)
-	t))))
+      (call-next-method))))
 
 ;;; Show the picker for what is at the caret now, or none if there is none.
 (defun update-picker (field)

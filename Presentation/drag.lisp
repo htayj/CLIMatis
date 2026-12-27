@@ -19,6 +19,9 @@
    (%label :initarg :label :reader label)
    ;; The zone that is dragged.
    (%source :initarg :source :reader source)
+   ;; A private destination must not turn into an ordinary request if the
+   ;; source is removed or updated between press and release.
+   (%private-requests :initarg :private-requests :initform nil :reader private-requests)
    ;; The press that has started the drag.
    (%event :initarg :event :reader event)
    ;; The root of the hierarchy that contains the source.
@@ -62,12 +65,17 @@
 			   (clim3:make-color 1.0 1.0 1.0)))
 		clim3:*presentation-text-color*))))
 
+(defun requests-for-drag (drag)
+  (let ((requests (requests-for-zone (source drag))))
+    (when (or (null (private-requests drag)) (eq requests (private-requests drag)))
+      requests)))
+
 ;;; Return the drag translators that the press is good for, best one first,
 ;;; as in the value of APPLICABLE-TRANSLATORS.
 (defun drags-for-press (drag)
   (remove-if-not #'drag-p
 		 (applicable-to (clim3:gem drag) (label drag)
-				clim3-ext:*input-context* (event drag))))
+				(requests-for-drag drag) (event drag))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -121,7 +129,7 @@
 (defun find-drop (drag hpos vpos)
   (let ((presentations (presentations-at drag hpos vpos))
 	(drags (drags-for-press drag)))
-    (dolist (context clim3-ext:*input-context*)
+    (dolist (context (requests-for-drag drag))
       (dolist (presentation presentations)
 	(loop for (translator . its-context) in drags
 	      do (when (eq its-context context)
@@ -176,8 +184,9 @@
       (cond ((null presentation)
 	     nil)
 	    ((action-p translator)
-	     (funcall (translator-function translator)
-		      (clim3:gem drag) (clim3:gem presentation)))
+	     (let ((*supply-source* (source drag)))
+	       (funcall (translator-function translator)
+			(clim3:gem drag) (clim3:gem presentation))))
 	    (t
 	     (supply-to context object label
 			(event-gesture (event drag) translator)))))))
@@ -225,17 +234,20 @@
 (defun click-on-source (drag)
   (perform-best (remove-if #'drag-p
 			   (applicable-to (clim3:gem drag) (label drag)
-					  clim3-ext:*input-context* (event drag)))
+					  (requests-for-drag drag) (event drag)))
 		(source drag) (event drag)))
 
 ;;; EVENT is a press on PRESENTATION.  Wait for what comes next.
 (defun prepare-drag (presentation event)
-  (let ((root (clim3-ext:root-zone presentation)))
+  (let ((root (clim3-ext:root-zone presentation))
+	(requests (requests-for-zone presentation)))
     (multiple-value-bind (hpos vpos) (clim3:event-position event root)
       (let ((drag (make-instance 'drag
 		    :gem (clim3:gem presentation)
 		    :label (clim3:presentation-label presentation)
 		    :source presentation :event event
+		    :private-requests (unless (eq requests clim3-ext:*input-context*)
+					requests)
 		    :source-layer (enclosing-layer presentation)
 		    :root root :start (cons hpos vpos))))
 	(clim3:track-pointer presentation
