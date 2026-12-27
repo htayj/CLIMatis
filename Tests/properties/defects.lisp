@@ -677,6 +677,41 @@
   (lambda (transcript)
     (if (plusp (call-original transcript)) 1 0)))
 
+(define-planted-defect transcript.a-collected-line-is-a-transcript
+    (:suite :clim3.properties.transcript :function clim3-text::collected-zone)
+  (lambda (collector)
+    (clim3-text::ensure-transcript collector)))
+
+(define-planted-defect transcript.moved-zones-keep-their-parent
+    (:suite :clim3.properties.transcript :function clim3-text::move-items)
+  (lambda (from to)
+    (let ((zones (clim3:children from)))
+      (call-original from to)
+      (dolist (zone zones)
+        (setf (clim3-ext:parent zone) nil)
+        (setf (clim3-ext:parent zone) from)))))
+
+(define-planted-defect transcript.a-block-is-appended-to-the-open-line
+    (:suite :clim3.properties.transcript
+     :method (clim3-ext:append-block (clim3:transcript t)))
+  (lambda (transcript zone)
+    (clim3-ext:append-zone transcript zone)
+    (clim3-ext:end-line transcript)))
+
+(define-planted-defect transcript.the-sink-is-not-restored
+    (:suite :clim3.properties.transcript :function clim3-text::call-with-sink)
+  (lambda (stream sink thunk)
+    (let ((old-sink (clim3-text::sink stream)))
+      (setf (clim3-text::sink stream) sink)
+      (multiple-value-prog1 (funcall thunk)
+        (setf (clim3-text::sink stream) old-sink)))))
+
+(define-planted-defect transcript.a-cleared-block-can-not-be-used-again
+    (:suite :clim3.properties.transcript :function clim3-text::release-output)
+  (lambda (child)
+    (when (typep child 'clim3-text::row)
+      (call-original child))))
+
 (define-planted-defect scrolling.position-is-not-limited
     (:suite :clim3.properties.scrolling :function clim3-layout::limit-position)
   (lambda (position size available-size)

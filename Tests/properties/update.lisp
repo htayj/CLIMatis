@@ -262,7 +262,9 @@ which has no element if ARITY is :NONE and any number if it is :ANY."
              (when (oddp index)
                (terpri stream)))
     (dolist (child children)
-      (clim3-ext:append-zone transcript child))
+      (if (< v 4)
+          (clim3-ext:append-zone transcript child)
+          (clim3-ext:append-block transcript child)))
     transcript))
 
 (defun update-tree (tree children)

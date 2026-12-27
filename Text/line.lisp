@@ -154,6 +154,25 @@
   (incf (column row))
   (note-row-changed row))
 
+;;; Remove the contents of ROW.  The zones can be used again.
+(defun clear-row (row)
+  (clim3-ext:map-over-children
+   (lambda (zone) (setf (clim3-ext:parent zone) nil))
+   row)
+  (setf (fill-pointer (items row)) 0)
+  (setf (column row) 0)
+  (note-row-changed row))
+
+;;; Move the contents of the row FROM to the end of the row TO.
+(defun move-items (from to)
+  (let ((items (copy-seq (items from))))
+    (clear-row from)
+    (loop for item across items
+	  do (if (clim3:zone-p item)
+		 (append-child to item)
+		 (append-chars to (chars item) 0 (length (chars item))
+			       (style item) (color item))))))
+
 ;;; Return the characters of ROW.  Zones are left out.
 (defun line-string (row)
   (with-output-to-string (stream)

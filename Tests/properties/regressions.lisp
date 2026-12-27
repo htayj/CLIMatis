@@ -614,6 +614,33 @@
   transcript.pixels-match-the-reference ((:string "a") (:zone 5 20)) 1
   ((:string "b") (:zone 3 3)))
 
+(define-regression transcript.lines-match-the-model.block
+  transcript.lines-match-the-model ((:string "ab") (:block 5 5) (:string "c")))
+
+(define-regression transcript.lines-match-the-model.block-first
+  transcript.lines-match-the-model ((:block 5 5) (:terpri)))
+
+(define-regression transcript.lines-match-the-model.collected
+  transcript.lines-match-the-model
+  ((:collect ((:string "ab") (:zone 3 4)))
+   (:collect ((:zone 3 4) (:terpri) (:string "c")))
+   (:inside-block ((:string "d")))))
+
+(define-regression transcript.collected-output-is-one-row-if-it-can-be.line
+  transcript.collected-output-is-one-row-if-it-can-be ((:string "ab")) nil)
+
+(define-regression transcript.collected-output-is-one-row-if-it-can-be.nothing
+  transcript.collected-output-is-one-row-if-it-can-be () t)
+
+(define-regression transcript.collected-output-is-one-row-if-it-can-be.zone-and-newline
+  transcript.collected-output-is-one-row-if-it-can-be ((:zone 3 4) (:terpri)) t)
+
+(define-regression transcript.leaving-restores-the-stream.collect
+  transcript.leaving-restores-the-stream :collect "a")
+
+(define-regression transcript.blocks-fill-the-width.used-again
+  transcript.blocks-fill-the-width ("a") 100 t)
+
 (define-regression scrolling.view-matches-a-model.past-the-end
   scrolling.view-matches-a-model clim3:scroll (100 100) ((:set 400 400)))
 

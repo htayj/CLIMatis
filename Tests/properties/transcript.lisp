@@ -9,6 +9,9 @@
 ;;;   (:zone width height)
 ;;;   (:style i operations) (:color i operations)
 ;;;   (:inside operations)  the output becomes the child of a wrap zone
+;;;   (:block width height)  a zone that is a line of its own
+;;;   (:inside-block operations)  the same for the output of the operations
+;;;   (:collect operations)  the output is collected in a zone, and then inserted
 
 (defparameter *transcript-characters* (format nil "ab f~%.~C" #\Tab))
 
@@ -25,10 +28,12 @@
            ((:string :chars) (stringp (first arguments)))
            ((:terpri :fresh-line) (null arguments))
            (:column (typep (first arguments) '(integer 0 20)))
-           (:zone (every (lambda (size) (typep size '(integer 0 30))) arguments))
+           ((:zone :block)
+            (every (lambda (size) (typep size '(integer 0 30))) arguments))
            ((:style :color) (and (typep (first arguments) '(integer 0 3))
                                  (every #'output-operation-p (second arguments))))
-           (:inside (every #'output-operation-p (first arguments)))))
+           ((:inside :inside-block :collect)
+            (every #'output-operation-p (first arguments)))))
        t))
 
 (define-generator gen-output-string () #'stringp
@@ -42,7 +47,8 @@
                         (2 (tuple :terpri))
                         (2 (tuple :fresh-line))
                         (1 (tuple :column (gen-integer-in 0 20)))
-                        (1 (tuple :zone (gen-integer-in 0 30) (gen-integer-in 0 30))))))
+                        (1 (tuple :zone (gen-integer-in 0 30) (gen-integer-in 0 30)))
+                        (1 (tuple :block (gen-integer-in 0 30) (gen-integer-in 0 30))))))
 
 (define-generator gen-output-operation (&optional (depth 2)) #'output-operation-p
   (if (zerop depth)
@@ -55,7 +61,9 @@
          (frequency (4 (gen-output-leaf))
                     (1 (tuple :style (gen-integer-in 0 3) (inner)))
                     (1 (tuple :color (gen-integer-in 0 3) (inner)))
-                    (1 (tuple :inside (inner))))))))
+                    (1 (tuple :inside (inner)))
+                    (1 (tuple :inside-block (inner)))
+                    (2 (tuple :collect (inner))))))))
 
 (defun run-output-operation (stream operation)
   (destructuring-bind (kind &rest arguments) operation
@@ -71,6 +79,15 @@
         (:zone (clim3:with-output-as-zone
                    (stream (clim3:brick (first arguments) (second arguments)
                                         (clim3:opaque (aref *zone-colors* 5))))))
+        (:block (clim3:with-output-as-zone
+                    (stream (clim3:brick (first arguments) (second arguments)
+                                         (clim3:opaque (aref *zone-colors* 5)))
+                     :block t)))
+        (:collect (clim3:with-output-as-zone
+                      (stream (clim3:with-output-to-zone (stream)
+                                (run-all (first arguments))))))
+        (:inside-block (clim3:with-output-as-zone (stream (clim3:wrap) :block t)
+                         (run-all (first arguments))))
         (:style (clim3:with-text-style (stream (aref *partial-styles* (first arguments)))
                   (run-all (second arguments))))
         (:color (clim3:with-text-color (stream (aref *zone-colors* (first arguments)))
@@ -79,7 +96,9 @@
                    (run-all (first arguments))))))))
 
 ;;; The model: the lines, newest first, each a list of cells, newest first. A
-;;; cell is (char style color), (:zone width height) or (:inside lines).
+;;; cell is (char style color), (:zone width height), (:inside lines), or
+;;; (:row cells). The only cell of a line that is a block begins with :BLOCK or
+;;; :INSIDE-BLOCK instead.
 
 (defstruct (output (:copier nil))
   (lines '())
@@ -95,6 +114,15 @@
   (unless (output-open-p output)
     (push '() (output-lines output)))
   (setf (output-open-p output) nil))
+
+(defun output-block (output cell)
+  (setf (output-open-p output) nil)
+  (push (list cell) (output-lines output)))
+
+(defun output-row-p (output)
+  "Return true if no newline and no block has been written."
+  (or (null (output-lines output))
+      (and (output-open-p output) (null (rest (output-lines output))))))
 
 (defun output-column (output)
   (if (output-open-p output) (length (first (output-lines output))) 0))
@@ -117,32 +145,52 @@
         (:column (loop while (< (output-column output) (first arguments))
                        do (add-char #\Space)))
         (:zone (output-add output operation))
+        (:block (output-block output operation))
         (:style (run-all (second arguments)
                          (clim3:merge-text-styles
                           (aref *partial-styles* (first arguments)) style)
                          color output))
         (:color (run-all (second arguments) style
                          (aref *zone-colors* (first arguments)) output))
-        (:inside (let ((inner (make-output)))
-                   (run-all (first arguments) style color inner)
-                   (output-add output (list :inside (output-cells inner)))))))))
+        ((:inside :inside-block :collect)
+         (let ((inner (make-output)))
+           (run-all (first arguments) style color inner)
+           (let ((cells (output-cells inner)))
+             (cond ((eq kind :inside-block)
+                    (output-block output (list :inside-block cells)))
+                   ((and (eq kind :collect) (output-row-p inner))
+                    (output-add output (list :row (first cells))))
+                   (t
+                    (output-add output (list :inside cells)))))))))))
 
 (defun output-cells (output)
   (mapcar #'reverse (reverse (output-lines output))))
 
-(defun line-cells (line)
-  (loop for item across (clim3-text::items line)
-        append (typecase item
+(defun brick-size (zone)
+  (list (clim3-sprawl:size (clim3:hsprawl zone))
+        (clim3-sprawl:size (clim3:vsprawl zone))))
+
+(defun row-cells (row)
+  (loop for item across (clim3-text::items row)
+        append (etypecase item
                  (clim3-text::run
                   (loop for char across (clim3-text:chars item)
                         collect (list char (clim3-text:style item)
                                       (clim3-text::color item))))
                  (clim3:wrap
                   (list (list :inside (transcript-cells (clim3:child item)))))
-                 (t
-                  (list (list :zone
-                              (clim3-sprawl:size (clim3:hsprawl item))
-                              (clim3-sprawl:size (clim3:vsprawl item))))))))
+                 (clim3:transcript
+                  (list (list :inside (transcript-cells item))))
+                 (clim3-text::row
+                  (list (list :row (row-cells item))))
+                 (clim3:brick
+                  (list (list* :zone (brick-size item)))))))
+
+(defun line-cells (line)
+  (etypecase line
+    (clim3-text::row (row-cells line))
+    (clim3:wrap (list (list :inside-block (transcript-cells (clim3:child line)))))
+    (clim3:brick (list (list* :block (brick-size line))))))
 
 (defun transcript-lines (transcript)
   (loop for i below (clim3:zone-count transcript)
@@ -202,6 +250,13 @@
 
 ;;; The reference for the pixels: the items of each line, one after the other on
 ;;; the baseline of the line. Characters come first, because zones are on top.
+
+(defun reference-block (pixels width height hpos vpos)
+  (loop for row from vpos below (+ vpos height)
+        do (loop for column from hpos below (+ hpos width)
+                 do (setf (aref pixels row column)
+                          (reference-pixel (aref *zone-colors* 5)))))
+  height)
 
 (defun reference-line (pixels cells default-style port hpos vpos)
   "Paint a line and return its height."
@@ -266,8 +321,12 @@
           (let ((pixels (white-pixels width height))
                 (vpos 3))
             (dolist (cells (transcript-cells transcript))
-              (incf vpos (reference-line pixels cells (aref *text-styles* 0)
-                                         port 5 vpos)))
+              (incf vpos
+                    (if (eq (first (first cells)) :block)
+                        (reference-block pixels (clim3:width transcript)
+                                         (third (first cells)) 5 vpos)
+                        (reference-line pixels cells (aref *text-styles* 0)
+                                        port 5 vpos))))
             (holds (= (+ 3 (clim3:height transcript)) vpos))
             (holds (null (first-difference (shown-pixels entry) pixels))))))
       (clim3:disconnect root port))))
@@ -294,7 +353,7 @@
                         (with-output-to-string (stream) (output data stream))))))))
 
 (defproperty transcript.leaving-restores-the-stream
-    ((kind (gen-member :style :color :inside)) (before (gen-text)))
+    ((kind (gen-member :style :color :inside :collect :block)) (before (gen-text)))
     (:suite :clim3.properties.transcript)
   (with-transcript (transcript stream)
     (write-string before stream)
@@ -306,7 +365,13 @@
                   (throw 'leave nil)))
         (:inside (clim3:with-output-as-zone (stream (clim3:wrap))
                    (write-string "lost" stream)
-                   (throw 'leave nil)))))
+                   (throw 'leave nil)))
+        (:block (clim3:with-output-as-zone (stream (clim3:wrap) :block t)
+                  (write-string "lost" stream)
+                  (throw 'leave nil)))
+        (:collect (clim3:with-output-to-zone (stream)
+                    (format stream "lost~%lost")
+                    (throw 'leave nil)))))
     (write-string "x" stream)
     (holds (equal (transcript-cells transcript)
                   (list (loop for char across (concatenate 'string before "x")
@@ -345,3 +410,75 @@
       (holds (equal (list zone)
                     (clim3:children (clim3:find-zone transcript 0))))
       (clim3:disconnect transcript port))))
+
+;;; Collecting output
+
+(defproperty transcript.collected-output-is-one-row-if-it-can-be
+    ((operations (list (gen-output-operation 1) :max-length 6)) (wrap-p (gen-boolean)))
+    (:suite :clim3.properties.transcript)
+  (with-transcript (transcript stream)
+    (let* ((zone (clim3:with-output-to-zone (stream :wrap wrap-p)
+                   (dolist (operation operations)
+                     (run-output-operation stream operation))))
+           (row (if (typep zone 'clim3-text::row) zone nil))
+           (model (make-output)))
+      (dolist (operation operations)
+        (model-output model operation (aref *text-styles* 0) (aref *zone-colors* 0)))
+      (holds (= 0 (clim3:zone-count transcript)))
+      (holds (null (clim3-ext:parent zone)))
+      (holds (eq (output-row-p model) (not (null row))))
+      (dolist (line (if row
+                        (list row)
+                        (remove-if-not (lambda (line) (typep line 'clim3-text::row))
+                                       (transcript-lines zone))))
+        (holds (typep line (if wrap-p 'clim3:paragraph 'clim3-text:line)))
+        (clim3-ext:map-over-children
+         (lambda (child) (holds (eq line (clim3-ext:parent child))))
+         line))
+      (holds (equal (if row (list (row-cells row)) (transcript-cells zone))
+                    (or (output-cells model) (list '())))))))
+
+(defproperty transcript.blocks-fill-the-width
+    ((texts (list (gen-text) :max-length 8)) (width (gen-integer-in 40 300))
+     (wrap-p (gen-boolean)))
+    (:suite :clim3.properties.transcript)
+  "A flow is broken at the edge of the transcript, and can be used again."
+  (let* ((transcript (clim3:transcript :wrap wrap-p))
+         (stream (clim3:make-text-output-stream transcript))
+         (flow (clim3:flow (loop repeat 10 collect (clim3:brick 30 5)))))
+    (dolist (text texts)
+      (write-line text stream))
+    (write-string "x" stream)
+    (clim3:with-output-as-zone (stream flow :block t))
+    (write-string "y" stream)
+    (let ((lines (transcript-lines transcript)))
+      (holds (= (+ 3 (length texts)) (length lines)))
+      (holds (eq flow (nth (1+ (length texts)) lines))))
+    (call-with-damage-window
+     (clim3:hbrick width (clim3:vscroll transcript)) width 200 1
+     (lambda (entry)
+       (clim3-framebuffer:update-entry entry)
+       (clim3:offset flow)
+       (holds (= width (clim3:width transcript) (clim3:width flow)))
+       (holds (= (+ (* 5 (ceiling 10 (floor (+ width 4) 34)))
+                    (* 4 (1- (ceiling 10 (floor (+ width 4) 34)))))
+                 (clim3:height flow)))))
+    (clim3:clear-transcript transcript)
+    (clim3:with-output-as-zone (stream flow :block t))
+    (holds (equal (list flow) (transcript-lines transcript)))
+    (holds (handler-case (progn (clim3:with-output-as-zone (stream flow :block t)) nil)
+             (error () t)))
+    (holds (= 1 (clim3:zone-count transcript)))))
+
+(defproperty transcript.blocks-in-a-paragraph-are-between-newlines
+    ((before (gen-text)) (after (gen-text)))
+    (:suite :clim3.properties.transcript)
+  (let* ((paragraph (clim3:paragraph before))
+         (stream (clim3:make-text-output-stream paragraph))
+         (zone (clim3:brick 5 5)))
+    (clim3:with-output-as-zone (stream zone :block t))
+    (write-string after stream)
+    (holds (equal (list zone) (clim3:children paragraph)))
+    (holds (string= (format nil "~A~A~%~A" before
+                            (if (string= before "") "" #\Newline) after)
+                    (clim3-text:line-string paragraph)))))

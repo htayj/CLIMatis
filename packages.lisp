@@ -160,6 +160,7 @@
    #:with-text-style
    #:with-text-color
    #:with-output-as-zone
+   #:with-output-to-zone
    #:highlight #:unhighlight
    #:presentation #:gem #:presentation-label
    #:presentation-type #:define-presentation-type
@@ -366,6 +367,7 @@
    #:paragraph-lines #:paragraph-index-at #:paragraph-index-position
    #:append-text
    #:append-zone
+   #:append-block
    #:end-line
    #:clear-sink
    #:sink-column
@@ -373,6 +375,7 @@
    #:call-with-text-style
    #:call-with-text-color
    #:call-with-output-as-zone
+   #:call-with-output-to-zone
    #:register-font-family
    #:register-image-reader #:*maximum-image-size* #:image-source #:cause
    #:*command-table* #:*disabled-commands-count-p*

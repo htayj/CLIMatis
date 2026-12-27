@@ -19,6 +19,19 @@
 ;;; Make subsequent output start a new line.
 (defgeneric clim3-ext:end-line (sink))
 
+;;; Add ZONE at the end of the output as a line of its own.
+(defgeneric clim3-ext:append-block (sink zone))
+
+(defmethod clim3-ext:append-block :before (sink zone)
+  (declare (ignore sink))
+  (clim3-ext:check-unconnected (list zone)))
+
+(defmethod clim3-ext:append-block (sink zone)
+  (unless (zerop (clim3-ext:sink-column sink))
+    (clim3-ext:end-line sink))
+  (clim3-ext:append-zone sink zone)
+  (clim3-ext:end-line sink))
+
 ;;; Remove all of the output.
 (defgeneric clim3-ext:clear-sink (sink))
 
@@ -38,7 +51,8 @@
 ;;; A transcript is a sink, and also a zone that shows the output.
 ;;; Each line is a zone of its own.  If the transcript wraps, then that
 ;;; zone is a paragraph, and it is broken so that it fits in the width of
-;;; the transcript.  Otherwise, lines are not broken.
+;;; the transcript.  Otherwise, lines are not broken.  A block is a child
+;;; of the transcript as well, so it gets the width of the transcript.
 
 (defclass clim3:transcript (clim3:vtree)
   ((%style :initarg :style :reader style)
@@ -58,11 +72,14 @@
 (defmethod clim3-ext:sink-defaults ((sink clim3:transcript))
   (values (style sink) (color sink)))
 
+(defun add-at-end (transcript zone)
+  (clim3:insert-zone transcript zone (clim3:zone-count transcript))
+  zone)
+
 (defun add-line (transcript)
-  (let ((line (make-instance (if (wrap-p transcript) 'clim3:paragraph 'line)
+  (add-at-end transcript
+	      (make-instance (if (wrap-p transcript) 'clim3:paragraph 'line)
 		:style (style transcript))))
-    (clim3:insert-zone transcript line (clim3:zone-count transcript))
-    line))
 
 (defun ensure-open-line (transcript)
   (or (open-line transcript)
@@ -83,17 +100,27 @@
     (add-line sink))
   (setf (open-line sink) nil))
 
+(defmethod clim3-ext:append-block ((sink clim3:transcript) zone)
+  (setf (open-line sink) nil)
+  (add-at-end sink zone))
+
 (defmethod clim3-ext:sink-column ((sink clim3:transcript))
   (if (null (open-line sink))
       0
       (column (open-line sink))))
 
+;;; CHILD is a line or a block that is not shown any more.
+(defun release-output (child)
+  (if (typep child 'row)
+      (clim3-ext:map-over-children
+       (lambda (zone) (setf (clim3-ext:parent zone) nil))
+       child)
+      (setf (clim3-ext:parent child) nil)))
+
 ;;; The zones that were in the output can be used again.
 (defmethod clim3-ext:clear-sink ((sink clim3:transcript))
-  (dotimes (i (clim3:zone-count sink))
-    (clim3-ext:map-over-children
-     (lambda (zone) (setf (clim3-ext:parent zone) nil))
-     (clim3:find-zone sink i)))
+  (dolist (child (clim3-ext:described-children sink))
+    (release-output child))
   (setf (open-line sink) nil)
   (setf (2-3-tree:root sink) nil))
 
@@ -137,12 +164,7 @@
 	  finally (return column))))
 
 (defmethod clim3-ext:clear-sink ((sink clim3:paragraph))
-  (clim3-ext:map-over-children
-   (lambda (zone) (setf (clim3-ext:parent zone) nil))
-   sink)
-  (setf (fill-pointer (items sink)) 0)
-  (setf (column sink) 0)
-  (note-row-changed sink))
+  (clear-row sink))
 
 (defmethod clim3-ext:sink-defaults ((sink clim3:paragraph))
   (values (style sink) (color sink)))

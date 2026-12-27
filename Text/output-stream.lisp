@@ -121,23 +121,50 @@
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
-;;; Macro WITH-OUTPUT-AS-ZONE.
+;;; Macros WITH-OUTPUT-TO-ZONE and WITH-OUTPUT-AS-ZONE.
+
+;;; Call THUNK, and send what it writes to STREAM to NEW-SINK.
+(defun call-with-sink (stream new-sink thunk)
+  (let ((sink (sink stream)))
+    (setf (sink stream) new-sink)
+    (unwind-protect (funcall thunk)
+      (setf (sink stream) sink))))
+
+;;; Call THUNK, and return a new zone that shows what it writes to STREAM.
+;;; It is a line, or a paragraph if WRAP is true, unless the output
+;;; contains a newline or a block.  Then it is a transcript.
+(defun clim3-ext:call-with-output-to-zone (stream thunk &key wrap)
+  (let ((collector (make-collector
+		    (make-instance (if wrap 'clim3:paragraph 'line)
+		      :style (style stream))
+		    (color stream) wrap)))
+    (call-with-sink stream collector thunk)
+    (collected-zone collector)))
+
+;;; Execute BODY, and return a new zone that shows what it writes to
+;;; STREAM.
+(defmacro clim3:with-output-to-zone ((stream &key wrap) &body body)
+  `(clim3-ext:call-with-output-to-zone
+    ,stream (lambda () ,@body) :wrap ,wrap))
+
+(defun insert-zone-at-cursor (stream zone &key block)
+  (if block
+      (clim3-ext:append-block (sink stream) zone)
+      (clim3-ext:append-zone (sink stream) zone))
+  zone)
 
 ;;; Call THUNK, and collect what it writes to STREAM in a new
 ;;; transcript instead of in the sink of the stream.  Then call
 ;;; MAKE-ZONE with the transcript, and insert the zone that it returns
-;;; at the cursor.  Nothing is inserted if control is transferred out
-;;; of this function.
-(defun clim3-ext:call-with-output-as-zone (stream thunk make-zone)
-  (let ((sink (sink stream))
-	(transcript (clim3:transcript :style (style stream)
+;;; at the cursor, or as a line of its own if BLOCK is true.  Nothing is
+;;; inserted if control is transferred out of this function.
+(defun clim3-ext:call-with-output-as-zone
+    (stream thunk make-zone &key block)
+  (let ((transcript (clim3:transcript :style (style stream)
 				      :color (color stream))))
-    (setf (sink stream) transcript)
-    (unwind-protect (funcall thunk)
-      (setf (sink stream) sink))
-    (let ((zone (funcall make-zone transcript)))
-      (clim3-ext:append-zone sink zone)
-      zone)))
+    (call-with-sink stream transcript thunk)
+    (insert-zone-at-cursor stream (funcall make-zone transcript)
+			   :block block)))
 
 (defun add-contents (zone contents)
   (setf (clim3:children zone)
@@ -147,19 +174,17 @@
   zone)
 
 ;;; Insert ZONE at the cursor of STREAM, on the baseline of the text.
-;;; If there is a BODY, then the output of the body becomes the only
-;;; child of ZONE, or the last one if ZONE can have several.  Return
-;;; ZONE.
-(defmacro clim3:with-output-as-zone ((stream zone) &body body)
+;;; If BLOCK is true, then ZONE becomes a line of its own instead, which is
+;;; as wide as the transcript.  If there is a BODY, then the output of the
+;;; body becomes the only child of ZONE, or the last one if ZONE can have
+;;; several.  Return ZONE.
+(defmacro clim3:with-output-as-zone ((stream zone &key block) &body body)
   (if (null body)
-      `(insert-zone-at-cursor ,stream ,zone)
+      `(insert-zone-at-cursor ,stream ,zone :block ,block)
       (let ((zone-variable (gensym)))
 	`(let ((,zone-variable ,zone))
 	   (clim3-ext:call-with-output-as-zone
 	    ,stream
 	    (lambda () ,@body)
-	    (lambda (contents) (add-contents ,zone-variable contents)))))))
-
-(defun insert-zone-at-cursor (stream zone)
-  (clim3-ext:append-zone (sink stream) zone)
-  zone)
+	    (lambda (contents) (add-contents ,zone-variable contents))
+	    :block ,block)))))
