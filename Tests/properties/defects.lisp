@@ -3723,3 +3723,55 @@
     (loop for row in (let ((rows (loop for row from vstart below vend collect row)))
                        (if (plusp dv) rows (reverse rows)))
           do (call-original vector width hstart row hend (1+ row) dh dv))))
+
+(define-planted-defect limits.a-window-gives-its-contents-two-sizes
+    (:suite :clim3.properties.limits
+     :method (clim3-ext:impose-child-layouts (clim3:window)))
+  (lambda (window)
+    (let ((child (clim3:child window)))
+      (unless (null child)
+        (clim3-ext:impose-size child (clim3:width window) (clim3:height window))))
+    (call-original window)))
+
+(define-planted-defect typein.the-window-does-not-hear-of-the-bottom
+    (:suite :clim3.properties.typein :function clim3-layout::note-bottom-changed)
+  (constantly nil))
+
+(define-planted-defect typein.the-heights-of-the-layers-are-added
+    (:suite :clim3.properties.typein :function clim3-layout::height-above-layers)
+  (lambda (window)
+    (- (clim3:height window)
+       (loop for layer in (clim3-ext:layers window)
+             when (clim3-ext:takes-space-p layer)
+               sum (clim3-layout::bottom-height
+                    layer (clim3:width window) (clim3:height window))))))
+
+(define-planted-defect typein.an-overlay-is-always-asked
+    (:suite :clim3.properties.typein
+     :method (clim3-ext:changes-noted-p (clim3-gadgets::overlay)))
+  (constantly nil))
+
+(define-planted-defect typein.an-overlay-is-never-asked
+    (:suite :clim3.properties.typein
+     :method (clim3-ext:changes-noted-p (clim3-gadgets::overlay)))
+  (constantly t))
+
+(define-planted-defect typein.candidates-get-new-zones
+    (:suite :clim3.properties.typein :function clim3-application::same-candidate-p)
+  (constantly nil))
+
+(define-planted-defect typein.what-is-gone-stays-in-the-list
+    (:suite :clim3.properties.typein :function clim3-application::in-window-of-p)
+  (constantly t))
+
+(define-planted-defect pointer.the-path-of-a-press-is-older-than-the-preview
+    (:suite :clim3.properties.pointer :function clim3-framebuffer::offer-pointer-event)
+  (lambda (entry event
+           &optional (finder (clim3-framebuffer::make-path-finder entry)))
+    (if (and (typep event 'clim3:button-press-event)
+             (null (clim3-framebuffer::captured-zone entry))
+             (not (nth-value 1 (clim3-framebuffer::input-layer entry))))
+        (let ((path (clim3-framebuffer::found-path finder)))
+          (or (clim3-framebuffer::preview entry event)
+              (clim3-framebuffer::offer-press entry path event)))
+        (call-original entry event finder))))

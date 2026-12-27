@@ -511,7 +511,7 @@ had it before. Signal an error if an event goes elsewhere meanwhile."
   (push (tile-number zone) *pressed-tiles*)
   t)
 
-(defclass previewing-floating (clim3-ext:floating) ())
+(defclass previewing-floating (clim3-gadgets:transient-zone) ())
 
 (defmethod clim3-ext:preview-event
     ((zone previewing-floating) (event clim3:button-press-event))

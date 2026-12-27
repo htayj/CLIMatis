@@ -3679,3 +3679,46 @@
 (define-regression typein.nothing-is-left-behind.output-in-a-modal-zone-of-a-closed-window
   typein.nothing-is-left-behind
   ((:click t 0 0) (:modal) (:ask 0) (:list 1) (:close)))
+
+(define-regression update.an-error-changes-nothing.memo-with-other-contents
+  update.an-error-changes-nothing (:grid 0 4) (:grid 0 3) :memo)
+
+(define-regression typein.contents-leave-room.it-grows
+  typein.contents-leave-room (((:typein 10)) ((:grow :bottom 0 25))) 1)
+
+(define-regression typein.contents-leave-room.removed-and-shown-in-one-update
+  typein.contents-leave-room
+  (((:typeout 60)) ((:remove :top 0) (:typein 20)) ((:remove :bottom 0) (:typeout 30))) 1)
+
+(define-regression typein.contents-leave-room.resized-with-both
+  typein.contents-leave-room (((:typein 20) (:typeout 40)) ((:resize 50 30)) ((:resize 80 90))) 1)
+
+(define-regression typein.the-highest-layer-counts.two
+  typein.the-highest-layer-counts (10 20) (30 5 1))
+
+(define-regression typein.marks-stay-believable.everything
+  typein.marks-stay-believable (:pane :typein :typeout))
+
+(define-regression typein.an-overlay-knows-when-it-must-be-asked.beside-an-anchor
+  typein.an-overlay-knows-when-it-must-be-asked (:top :below))
+
+(define-regression typein.candidates-keep-their-zones.one-less
+  typein.candidates-keep-their-zones "ab")
+
+(define-regression typein.a-candidate-stays-highlighted.the-second
+  typein.a-candidate-stays-highlighted 1)
+
+(define-regression typein.the-port-forgets-what-is-gone.window-open
+  typein.the-port-forgets-what-is-gone 2 nil)
+
+(define-regression typein.the-port-forgets-what-is-gone.window-closed
+  typein.the-port-forgets-what-is-gone 1 t)
+
+(define-regression typein.a-press-on-output-of-a-window-that-is-closed.closed
+  typein.a-press-on-output-of-a-window-that-is-closed t)
+
+(define-regression limits.a-key-in-a-typein-paints-the-typein.forty-lines
+  limits.a-key-in-a-typein-paints-the-typein 40 "a")
+
+(define-regression limits.contents-are-laid-out-for-another-height.the-same-one
+  limits.contents-are-laid-out-for-another-height (5 5 3))

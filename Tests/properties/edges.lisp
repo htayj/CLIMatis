@@ -260,6 +260,42 @@ for."
     (holds (null (clim3-application::listed-panes port)))
     (holds (null (clim3-presentation:panes (clim3-presentation:state-of-port port))))))
 
+(defproperty typein.a-press-on-output-of-a-window-that-is-closed
+    ((close-p (gen-boolean)))
+    (:suite :clim3.properties.typein)
+  (let ((window (clim3:window (edge-tile 10))))
+    (call-with-damage-window
+     window 200 100 1
+     (lambda (entry)
+       (clim3:with-typeout (stream :window window)
+         (write-line "a line of text" stream))
+       (clim3-framebuffer:update-entry entry)
+       (let* ((port (clim3-framebuffer:port entry))
+              (typeout (first (clim3-application::shown-typeouts port))))
+         (multiple-value-bind (root hpos vpos)
+             (clim3-ext:root-zone (clim3-application::output-viewport typeout))
+           (declare (ignore root))
+           (clim3-framebuffer:handle-pointer-position
+            entry (+ (floor hpos) 3) (+ (floor vpos) 3)))
+         (clim3-framebuffer::offer-pointer-event
+          entry (clim3-framebuffer::make-pointer-event
+                 entry 'clim3:button-press-event :button :button-1 :click-count 1))
+         (holds (clim3-application::spent-p typeout))
+         (when (classify close-p)
+           (clim3:disconnect window port))
+         (loop while (clim3-framebuffer:call-posted-function port))
+         (holds (null (clim3-application::shown-typeouts port)))
+         (holds (null (clim3-ext:layers window))))))))
+
+(defproperty typein.an-overlay-knows-when-it-must-be-asked
+    ((sides (list (gen-member :top :bottom :below :right) :max-length 3)))
+    (:suite :clim3.properties.typein)
+  (let ((overlay (make-instance 'clim3-gadgets::overlay)))
+    (dolist (side sides)
+      (clim3-ext:float-zone overlay (edge-tile 5) :side side :anchor '(0 0 5 5)))
+    (holds (eq (classify (null (set-difference sides '(:top :bottom))))
+               (not (null (clim3-ext:changes-noted-p overlay)))))))
+
 ;;; How much a key costs
 
 (defproperty limits.a-key-in-a-typein-paints-the-typein
@@ -282,6 +318,35 @@ for."
            (holds (<= (getf work :nodes-built) 60) "~S" work)))))
    '("abbot" "abel")
    :above (clim3:vbox (mapcar #'clim3-gadgets:text (lines-of-text line-count)))))
+
+;;; The window is laid out for each change at its bottom, but its contents only when they
+;;; get another height.
+
+(defvar *contents-layouts* 0)
+
+(defclass counting-contents (clim3:wrap) ())
+
+(defmethod clim3-ext:impose-child-layouts :before ((zone counting-contents))
+  (incf *contents-layouts*))
+
+(clim3-ext:declare-changes-noted '(counting-contents) :any-function-p t)
+
+(defproperty limits.contents-are-laid-out-for-another-height
+    ((heights (list (gen-integer-in 1 5) :min-length 2 :max-length 6)))
+    (:suite :clim3.properties.limits)
+  (let ((window (clim3:window (make-instance 'counting-contents :child (edge-tile 10))))
+        (holder (clim3:wrap (edge-tile (first heights)))))
+    (call-with-damage-window
+     window 60 80 1
+     (lambda (entry)
+       (clim3-gadgets:show-edge-zone window holder :bottom 'clim3-gadgets:transient-zone)
+       (clim3-framebuffer:update-entry entry)
+       (loop for (old new) on heights
+             until (null new)
+             do (let ((*contents-layouts* 0))
+                  (setf (clim3:child holder) (edge-tile new 3))
+                  (clim3-framebuffer:update-entry entry)
+                  (holds (= *contents-layouts* (if (classify (= old new)) 0 1)))))))))
 
 ;;; Moving pixels below them
 

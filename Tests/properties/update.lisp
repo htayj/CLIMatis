@@ -779,6 +779,9 @@ for its number and the node."
     ((before (gen-update-zone 2)) (after (gen-update-zone 2))
      (kind (gen-member :form :duplicate-key :memo :warning)))
     (:suite :clim3.properties.update)
+  ;; A memo with the same value does not make its zone again, so nothing fails.
+  (when (and (eq kind :memo) (equal before after))
+    (discard))
   (with-update-window (holder entry)
     (flet ((show (descriptor)
              (clim3:hbox* (clim3:memo-zone (:row descriptor) (build-update descriptor))
