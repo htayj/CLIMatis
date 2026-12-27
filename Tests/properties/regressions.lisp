@@ -5236,3 +5236,18 @@
 
 (define-regression select-text.a-mark-is-strong-if-copy-takes-it.layer
   select-text.a-mark-is-strong-if-copy-takes-it (:first :layer))
+
+(define-regression forms.the-innermost-known-operator-counts.unknown
+  forms.the-innermost-known-operator-counts ("(car " "(no-such-operator "))
+
+(define-regression forms.the-innermost-known-operator-counts.quoted
+  forms.the-innermost-known-operator-counts ("(cons 1 " "'(cdr "))
+
+(define-regression forms.the-innermost-known-operator-counts.closed
+  forms.the-innermost-known-operator-counts ("(cdr (car y) "))
+
+(define-regression forms.the-parameters-are-shown-while-a-form-is-typed.inside
+  forms.the-parameters-are-shown-while-a-form-is-typed t)
+
+(define-regression forms.the-parameters-are-shown-while-a-form-is-typed.closed
+  forms.the-parameters-are-shown-while-a-form-is-typed nil)

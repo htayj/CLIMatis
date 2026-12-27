@@ -171,6 +171,18 @@
 	    (t
 	     (skip-form buffer))))))
 
+;;; True inside a quoted form.  A list there does not call anything.
+(defvar *quoted-p* nil)
+
+;;; The position is after the parenthesis at START.
+(defun skip-call (buffer start)
+  (skip-form-space buffer)
+  (let ((entry (list (1+ start) nil (clim3:buffer-position buffer))))
+    (unless *quoted-p*
+      (push entry (form-lists buffer)))
+    (skip-list buffer start)
+    (setf (second entry) (1- (clim3:buffer-position buffer)))))
+
 ;;; The position is after a # that starts at START.
 (defun skip-dispatched (buffer start)
   (loop while (and (characterp (clim3:peek-element buffer))
@@ -210,10 +222,11 @@
 	       (char/= element #\#))
 	  (skip-atom buffer start)
 	  (case (next-element buffer)
-	    (#\( (skip-list buffer start))
+	    (#\( (skip-call buffer start))
 	    (#\) (fail buffer start nil "There is no form before this parenthesis."))
 	    (#\" (skip-delimited buffer start #\"))
-	    (#\' (skip-form buffer))
+	    (#\' (let ((*quoted-p* t))
+		   (skip-form buffer)))
 	    (#\` (let ((*backquote-depth* (1+ *backquote-depth*)))
 		   (skip-form buffer)))
 	    (#\, (skip-comma buffer start))
@@ -223,6 +236,7 @@
 (defmethod clim3:parse ((type clim3:form-type) buffer view)
   (declare (ignore view))
   (let ((*backquote-depth* 0)
+	(*quoted-p* nil)
 	(start (clim3:buffer-position buffer)))
     (skip-form buffer)
     (make-instance 'clim3:form-text
@@ -320,3 +334,45 @@
   (if (typep object 'clim3:form-text)
       (clim3:read-form-text object)
       object))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; The operator around the caret.
+
+;;; Return the symbol that NAME stands for if it is the name of a function, a
+;;; macro or a special operator, or NIL.  No symbol is made.
+(defun find-operator (name)
+  (let* ((first (position #\: name))
+	 (last (position #\: name :from-end t))
+	 (package (if (null first)
+		      *package*
+		      (find-package (string-upcase (subseq name 0 first))))))
+    (unless (or (null package) (eql first 0) (find #\| name) (find #\\ name))
+      (multiple-value-bind (symbol status)
+	  (find-symbol (string-upcase (subseq name (if (null last) 0 (1+ last))))
+		       package)
+	(if (and (or (not (eql first last)) (null first) (eq status :external))
+		 (fboundp symbol))
+	    symbol
+	    nil)))))
+
+;;; Return the operator of the innermost list around CARET that has a known
+;;; one, or NIL.
+(defun operator-at (reading caret)
+  (let ((elements (elements reading))
+	(best-start -1)
+	(best nil))
+    (loop for (start end first) in (form-lists reading)
+	  do (when (and (<= start caret)
+			(or (null end) (<= caret end))
+			(> start best-start))
+	       (let ((operator (find-operator
+				(coerce (subseq elements first
+						(position-if #'form-delimiter-p
+							     elements
+							     :start first))
+					'string))))
+		 (unless (null operator)
+		   (setf best-start start
+			 best operator)))))
+    best))

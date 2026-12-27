@@ -379,3 +379,83 @@ two of *EXPRESSIONS* are the texts of objects."
              (clim3-edit:execute-command command buffer)
              (5am:is (= end (point-index buffer)) "~A in ~S goes from ~D to ~D." command text start
                      (point-index buffer)))))
+
+;;; The operator around the caret.
+
+(defun forms-helped (first &key (second (error "This is not evaluated.")) ((:other x) 'y))
+  "Signal an error, always.
+This is the second line."
+  (error "This is not called: ~S." (list first second x)))
+
+(defmacro forms-helped-too ((stream &rest options) &optional (count 1) &body body)
+  (list 'list stream options count body))
+
+(5am:test (forms.the-line-with-the-parameters :suite :clim3.properties.forms)
+  (5am:is (equal "(forms-helped-too (stream &rest options) &optional count &body body)"
+                 (clim3-application::operator-line 'forms-helped-too)))
+  (5am:is (equal "(forms-helped-too (stream &rest options) &optional (count 1) &body body)"
+                 (clim3-application::operator-line 'forms-helped-too :defaults-p t))))
+
+(defun operator-around-caret (text)
+  "The operator for the caret, which is where TEXT has a ^."
+  (let ((caret (position #\^ text)))
+    (clim3-presentation::operator-at
+     (clim3-presentation::read-contents (clim3:ptype 'clim3:form) (remove #\^ text)) caret)))
+
+(defparameter *operators-around-carets*
+  '(("^(car x)") ("(car x)^") ("(^car x)" car) ("(car^ x)" car) ("(car x^)" car) ("( car ^" car)
+    ("(car (cdr x)^)" car) ("(car (cdr x^" cdr) ("(car (no-such-operator ^" car)
+    ("(let ((x ^" let) ("(car \"(cdr ^" car) ("(car #\\( ^" car) ("(car #|(cdr|# ^" car)
+    ("(car '(cdr ^" car) ("'(cdr ^") ("`(car ,(cdr ^" cdr) ("#'(lambda (x) ^" lambda)
+    ("(cl:car ^" car) ("(cl::car ^" car) ("(no-such-package:car ^") ("(:car ^") ("(|car| ^")
+    ("(clim3-properties::forms-helped ^" forms-helped)
+    ("(clim3-properties:forms-helped ^") ("(^") ("(12 ^") ("(\"car\" ^") ("car ^"))
+  "A text with a caret, and the operator, if there is one.")
+
+(5am:test (forms.the-operator-around-the-caret :suite :clim3.properties.forms)
+  (let ((*package* (find-package '#:clim3-properties)))
+    (loop for (text operator) in *operators-around-carets*
+          do (5am:is (eq operator (operator-around-caret text)) "~A gives ~S." text
+                     (operator-around-caret text)))
+    (5am:is (null (find-symbol "NO-SUCH-OPERATOR")))))
+
+(defproperty forms.the-innermost-known-operator-counts
+    ((lists (list (gen-member "(car " "(let ((x " "(no-such-operator " "'(cdr " "`(list " "(cons 1 "
+                              "(cdr (car y) ")
+                  :min-length 1 :max-length 5)))
+    (:suite :clim3.properties.forms)
+  (let ((quoted-p nil) (expected nil))
+    (dolist (list lists)
+      (when (char= (char list 0) #\') (setf quoted-p t))
+      (let ((operator (cdr (assoc list '(("(car " . car) ("(let ((x " . let) ("`(list " . list)
+                                         ("(cons 1 " . cons) ("(cdr (car y) " . cdr))
+                                  :test #'string=))))
+        (when (and operator (not quoted-p)) (setf expected operator))))
+    (classify expected)
+    (holds (eq expected (operator-around-caret (format nil "~{~A~}^" lists))))))
+
+(defproperty forms.the-parameters-are-shown-while-a-form-is-typed
+    ((inside-p (gen-boolean)))
+    (:suite :clim3.properties.forms)
+  (let ((checked-p nil))
+    (form-lines
+     (list (lambda ()
+             (clim3:focus (typing-field))
+             (clim3-framebuffer:handle-text-input
+              (typing-entry) (if inside-p "(forms-helped 1 " "(evaluated 3)")))
+           (lambda ()
+             (let ((help (clim3-application::help-for
+                          (clim3-application::session *typing-pane*)))
+                   (full "(forms-helped first &key (second (error \"This is not evaluated.\")) ((:other x) 'y))"))
+               (holds (equal (if inside-p
+                                 '(:hint "(forms-helped first &key second :other)")
+                                 '(:hint "Return enters this."))
+                             (clim3-application::status *typing-pane*)))
+               (holds (eq inside-p (not (null (member full help :test #'string=)))))
+               (holds (eq inside-p
+                          (not (null (member "Signal an error, always." help :test #'string=)))))
+               (holds (not (member "This is the second line." help :test #'string=))))
+             (setf checked-p t)
+             (clim3-application::erase-input (typing-field))
+             (give-answer 'clim3:command :type "(evaluated 3)"))))
+    (holds checked-p)))

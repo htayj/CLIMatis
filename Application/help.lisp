@@ -92,6 +92,62 @@
 		   (clim3:present-to-string (first (default-of session))
 					    type)))))))
 
+;;; Return a copy of TREE whose symbols are printed without a package if
+;;; COMMON-LISP is the current one.
+(defun without-packages (tree)
+  (typecase tree
+    (cons (cons (without-packages (car tree)) (without-packages (cdr tree))))
+    (keyword tree)
+    (symbol (if (eq (symbol-package tree) (find-package '#:common-lisp))
+		tree
+		(make-symbol (symbol-name tree))))
+    (t tree)))
+
+;;; Return LAMBDA-LIST with only the name of each parameter that can be left
+;;; out.
+(defun without-defaults (lambda-list)
+  (labels ((name (parameter)
+	     (if (consp parameter) (name (first parameter)) parameter))
+	   (convert (rest optional-p)
+	     (if (atom rest)
+		 rest
+		 (cons (if optional-p (name (first rest)) (first rest))
+		       (convert (rest rest)
+				(or optional-p
+				    (member (first rest)
+					    '(&optional &key))))))))
+    (convert lambda-list nil)))
+
+;;; Return a line with the parameters of OPERATOR as in a form, or NIL if they
+;;; are not known.  Nothing is called for that but SBCL itself.
+(defun operator-line (operator &key defaults-p)
+  (multiple-value-bind (lambda-list unknown-p)
+      (sb-introspect:function-lambda-list operator)
+    (if unknown-p
+	nil
+	(clim3-presentation::with-standard-syntax ()
+	  (let ((*package* (find-package '#:common-lisp))
+		(*print-pretty* t)
+		(*print-right-margin* most-positive-fixnum)
+		(*print-circle* nil)
+		(*print-gensym* nil))
+	    (prin1-to-string
+	     (without-packages
+	      (cons operator
+		    (if defaults-p
+			lambda-list
+			(without-defaults lambda-list))))))))))
+
+;;; Return the parameters and the first line of the documentation.
+(defun operator-lines (operator)
+  (if (null operator)
+      '()
+      (append (lines-or-error
+	       (lambda () (or (operator-line operator :defaults-p t) "")))
+	      (let ((lines (lines-of (or (documentation operator 'function)
+					 ""))))
+		(ldiff lines (rest lines))))))
+
 (defun help-for (session)
   (multiple-value-bind (elements indices caret) (contents (field session))
     (declare (ignore indices))
@@ -105,6 +161,7 @@
 			 (sentence
 			  (clim3-presentation:type-description type)))))
 	      (expected-lines type)
+	      (operator-lines (clim3-presentation::operator-at reading caret))
 	      (default-lines session)
 	      (if (command-session-p session)
 		  (command-lines elements)

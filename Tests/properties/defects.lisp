@@ -5417,3 +5417,19 @@
 (define-planted-defect select-text.each-mark-is-strong
     (:suite :clim3.properties.select-text :function clim3-gadgets::copy-takes-output-p)
   (constantly t))
+
+(define-planted-defect forms.the-last-list-counts-although-it-is-closed
+    (:suite :clim3.properties.forms :function clim3-presentation::operator-at)
+  (lambda (reading caret)
+    (declare (ignore caret))
+    (loop for (nil nil first) in (clim3-presentation::form-lists reading)
+          thereis (clim3-presentation::find-operator
+                   (let ((elements (clim3-presentation::elements reading)))
+                     (coerce (subseq elements first
+                                     (position-if #'clim3-presentation::form-delimiter-p
+                                                  elements :start first))
+                             'string))))))
+
+(define-planted-defect forms.the-parameters-are-not-shown
+    (:suite :clim3.properties.forms :function clim3-application::operator-hint)
+  (constantly nil))

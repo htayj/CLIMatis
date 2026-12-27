@@ -23,6 +23,7 @@
    (%tokens :initform '() :accessor tokens)
    (%parsed :initform '() :accessor parsed)
    (%prompts :initform '() :accessor prompts)
+   (%form-lists :initform '() :accessor form-lists)
    ;; Where the parser stopped.
    (%stop :initform 0 :accessor stop)))
 
@@ -48,6 +49,7 @@
     (setf (tokens reading) (tokens buffer)
 	  (parsed reading) (parsed buffer)
 	  (prompts reading) (prompts buffer)
+	  (form-lists reading) (form-lists buffer)
 	  (stop reading) (clim3:buffer-position buffer))
     reading))
 
