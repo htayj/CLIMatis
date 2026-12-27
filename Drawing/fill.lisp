@@ -431,23 +431,23 @@
 ;;; third value, the horizontal and the vertical position of its
 ;;; upper-left corner.
 
+(defun outline-mask (outline left top right bottom rule)
+  (let ((mask (make-array (list (- bottom top) (- right left))
+			  :element-type 'double-float
+			  :initial-element 0d0)))
+    (map-coverage (lambda (row coverage start end)
+		    (loop for column from start below end
+			  do (setf (aref mask (- row top) (- column left))
+				   (aref coverage (- column left)))))
+		  outline left top right bottom :rule rule)
+    (values mask left top)))
+
 (defun render-outline (outline &key (rule :nonzero))
   (multiple-value-bind (left top right bottom) (outline-extent outline)
     (if (= left right)
 	(values (make-array '(0 0) :element-type 'double-float) 0 0)
-	(let* ((left (floor left))
-	       (top (floor top))
-	       (right (ceiling right))
-	       (bottom (ceiling bottom))
-	       (mask (make-array (list (- bottom top) (- right left))
-				:element-type 'double-float
-				:initial-element 0d0)))
-	  (map-coverage (lambda (row coverage start end)
-			  (loop for column from start below end
-				do (setf (aref mask (- row top) (- column left))
-					 (aref coverage (- column left)))))
-			outline left top right bottom :rule rule)
-	  (values mask left top)))))
+	(outline-mask outline (floor left) (floor top)
+		      (ceiling right) (ceiling bottom) rule))))
 
 (defun polygons-outline (polygons)
   (let ((outline (make-outline)))
