@@ -142,6 +142,16 @@
 		    (funcall function)))
 	     (give-baton baton))))))
 
+;;; True while the current thread has let go of a baton with
+;;; WITH-BATON-RELEASED.
+(defvar *baton-released-p* nil)
+
+(defun check-baton-not-released (port)
+  (when *baton-released-p*
+    (error "The thread ~s waits for an event of ~s inside of ~
+            WITH-BATON-RELEASED, where it must not touch the port."
+	   (bt:current-thread) port)))
+
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
 ;;; The debugger.

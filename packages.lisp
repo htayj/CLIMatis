@@ -89,6 +89,7 @@
    #:timer #:schedule #:cancel
    #:process-events
    #:with-critical-section
+   #:with-baton #:with-baton-released
    #:give-up-command
    #:focus-in-event #:focus-out-event
    #:focusable #:focus #:focused-zone #:accepts-focus-p

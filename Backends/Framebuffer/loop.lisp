@@ -54,8 +54,7 @@
 (defun claimable-p (port event thread)
   (if (null event)
       (not (null (set-aside-for port thread)))
-      (let* ((entry (event-entry port event))
-	     (owner (if (null entry) nil (owner entry))))
+      (let ((owner (entry-owner (event-entry port event))))
 	(cond ((or (null owner) (eq owner thread))
 	       t)
 	      ((not (bt:thread-alive-p owner))
@@ -80,6 +79,13 @@
 			  t)
 			 (t
 			  nil)))))))))
+
+;;; Return the thread that the window of ENTRY belongs to, or NIL.  A port
+;;; can have its own idea of what stands for a window.
+(defun entry-owner (entry)
+  (if (typep entry 'zone-entry)
+      (owner entry)
+      nil))
 
 (defun claim-test (port)
   (let ((thread (bt:current-thread)))
@@ -148,7 +154,7 @@
 			  (when (null raw)
 			    (return nil))
 			  (let* ((entry (event-entry port raw))
-				 (owner (if (null entry) nil (owner entry)))
+				 (owner (entry-owner entry))
 				 (decoded (decode-event port raw)))
 			    (cond ((null decoded)
 				   nil)
@@ -351,8 +357,18 @@
       (update-entries port))
     count))
 
+(defmethod clim3-port:call-holding-baton ((port framebuffer-port) function)
+  (call-with-baton (baton port) function))
+
+(defmethod clim3-port:call-releasing-baton ((port framebuffer-port) function)
+  (call-without-baton (baton port)
+		      (lambda ()
+			(let ((*baton-released-p* t))
+			  (funcall function)))))
+
 (defmethod clim3:process-events ((port framebuffer-port) &key (timeout 0))
   (check-not-destroyed port)
+  (check-baton-not-released port)
   (call-with-baton (baton port)
 		   (lambda ()
 		     (process-events-with-baton port timeout))))

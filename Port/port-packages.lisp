@@ -5,6 +5,8 @@
    #:*several-runners-p*
    #:*application-thread-function*
    #:call-as-runner
+   #:call-holding-baton
+   #:call-releasing-baton
    #:make-mailbox
    #:event-loop-thread
    #:mailbox-push

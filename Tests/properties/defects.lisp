@@ -4803,3 +4803,22 @@
     (:suite :clim3.properties.session
      :function clim3-framebuffer::in-debugger-p)
   (constantly nil))
+
+(define-planted-defect session.a-thread-that-does-not-run-the-loop-takes-no-turn
+    (:suite :clim3.properties.session
+     :function clim3-port:call-holding-baton)
+  (lambda (port function)
+    (declare (ignore port))
+    (funcall function)))
+
+(define-planted-defect session.the-baton-is-not-released
+    (:suite :clim3.properties.session
+     :function clim3-port:call-releasing-baton)
+  (lambda (port function)
+    (declare (ignore port))
+    (funcall function)))
+
+(define-planted-defect session.a-thread-waits-for-an-event-without-its-turn
+    (:suite :clim3.properties.session
+     :function clim3-framebuffer::check-baton-not-released)
+  (constantly nil))

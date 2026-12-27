@@ -975,6 +975,14 @@
     (setf (owner entry) (owner-for-new-window port))
     (push entry (zone-entries port))))
 
+;;; A thread that does not run the event loop can connect and disconnect
+;;; a window while others do.
+(defmethod clim3:connect :around ((zone clim3:zone) (port framebuffer-port))
+  (clim3-port:call-holding-baton port #'call-next-method))
+
+(defmethod clim3:disconnect :around ((zone clim3:zone) (port framebuffer-port))
+  (clim3-port:call-holding-baton port #'call-next-method))
+
 (defmethod clim3:connect ((zone clim3:zone) (port framebuffer-port))
   (unless (null (clim3-ext:parent zone))
     (error "The zone ~s already has a parent." zone))

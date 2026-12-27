@@ -4598,3 +4598,15 @@
 
 (define-regression session.the-others-go-on-while-a-thread-is-in-the-debugger.command-twice
   session.the-others-go-on-while-a-thread-is-in-the-debugger nil t)
+
+(define-regression session.a-thread-that-does-not-run-the-loop-waits-for-its-turn.with-baton
+  session.a-thread-that-does-not-run-the-loop-waits-for-its-turn t)
+
+(define-regression session.a-thread-that-does-not-run-the-loop-waits-for-its-turn.connect
+  session.a-thread-that-does-not-run-the-loop-waits-for-its-turn nil)
+
+(define-regression session.the-others-run-while-the-baton-is-released.waits
+  session.the-others-run-while-the-baton-is-released t)
+
+(define-regression session.the-others-run-while-the-baton-is-released.computes
+  session.the-others-run-while-the-baton-is-released nil)

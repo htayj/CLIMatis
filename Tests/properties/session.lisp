@@ -256,8 +256,8 @@ once and waits for GATE."
            (loop with state = seed
                  for i below count
                  do (setf state (mod (+ (* state 1103515245) 12345) 2147483648))
-                    (let* ((target (if (logbitp 16 state) 1 0))
-                           (number i))
+                    (let ((target (if (logbitp 16 state) 1 0))
+                          (number i))
                       (post-to-runner
                        port (nth target runners)
                        (lambda ()
@@ -490,5 +490,89 @@ once and waits for GATE."
                      (if critical-p 1 0))))
       (bt:signal-semaphore gate)
       (end-session-runner port failing)
+      (end-session-runner port quick)
+      (clim3:destroy-port port))))
+
+;;; A thread that does not run the loop connects a window while a thread
+;;; that does is busy.  It waits for its turn.
+(defproperty session.a-thread-that-does-not-run-the-loop-waits-for-its-turn
+    ((with-baton-p (gen-boolean)))
+    (:suite :clim3.properties.session)
+  (let* ((port (clim3:make-port :test))
+         (runner (make-session-runner port))
+         (busy (bt:make-semaphore))
+         (gate (bt:make-semaphore))
+         (zone (clim3:wrap))
+         (done-p nil)
+         (other nil))
+    (unwind-protect
+         (progn
+           (post-to-runner port runner
+                           (lambda ()
+                             (bt:signal-semaphore busy)
+                             (bt:wait-on-semaphore gate :timeout 20)))
+           (holds (bt:wait-on-semaphore busy :timeout 20))
+           (setf other
+                 (bt:make-thread
+                  (lambda ()
+                    (if with-baton-p
+                        (clim3:with-baton (port)
+                          (setf done-p t))
+                        (progn (clim3:connect zone port)
+                               (setf done-p t))))
+                  :name "other"))
+           (sleep 1/5)
+           (holds (not done-p)
+                  "A thread did something with a port while another had ~
+                   its turn.")
+           (bt:signal-semaphore gate)
+           (holds (session-wait-until (lambda () done-p) 5)))
+      (bt:signal-semaphore gate)
+      (unless (null other)
+        (sb-thread:join-thread other :default nil :timeout 20))
+      (end-session-runner port runner)
+      (clim3:destroy-port port))))
+
+;;; A thread lets go of its turn for something that takes long.  The other
+;;; thread runs meanwhile, and waiting for an event there is an error.
+(defproperty session.the-others-run-while-the-baton-is-released
+    ((waits-p (gen-boolean)))
+    (:suite :clim3.properties.session)
+  (let* ((port (clim3:make-port :test))
+         (baton (session-baton port))
+         (quick (make-session-runner port))
+         (long (make-session-runner port))
+         (inside (bt:make-semaphore))
+         (gate (bt:make-semaphore))
+         (handled-p nil)
+         (held-inside :not-run)
+         (held-after :not-run)
+         (condition nil))
+    (unwind-protect
+         (progn
+           (post-to-runner
+            port long
+            (lambda ()
+              (clim3:with-baton-released (port)
+                (setf held-inside (clim3-framebuffer::holds-baton-p baton))
+                (when waits-p
+                  (setf condition
+                        (nth-value 1 (ignore-errors
+                                      (clim3:process-events port)))))
+                (bt:signal-semaphore inside)
+                (bt:wait-on-semaphore gate :timeout 20))
+              (setf held-after (clim3-framebuffer::holds-baton-p baton))))
+           (holds (bt:wait-on-semaphore inside :timeout 20))
+           (post-to-runner port quick (lambda () (setf handled-p t)))
+           (holds (session-wait-until (lambda () handled-p) 5)
+                  "The others wait although the baton was released.")
+           (bt:signal-semaphore gate)
+           (holds (session-wait-until (lambda () (eq held-after t)) 5))
+           (holds (eq held-inside nil))
+           (when waits-p
+             (holds (typep condition 'error)
+                    "A thread waited for an event without its turn.")))
+      (bt:signal-semaphore gate)
+      (end-session-runner port long)
       (end-session-runner port quick)
       (clim3:destroy-port port))))
