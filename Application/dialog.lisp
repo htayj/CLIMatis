@@ -78,18 +78,11 @@
    (%body-wrap :initform (clim3:wrap) :reader body-wrap)
    (%outer-requests :initform '() :accessor outer-requests)))
 
-;;; The innermost dialog.
-(defvar *dialog* nil)
-
 (defclass evaluation ()
   ((%ids :initform '() :accessor ids)
    (%read-ids :initform '() :accessor read-ids)
    ;; True if a value has changed after it was read.
    (%outdated-p :initform nil :accessor outdated-p)))
-
-;;; The evaluation of a body that is going on, :CHECK during a call of the
-;;; function that checks the values, or NIL.
-(defvar *evaluation* nil)
 
 (defun check-dialog (operator)
   (when (null *dialog*)
