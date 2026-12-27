@@ -15,6 +15,7 @@
    #:vscrollbar #:hscrollbar
    #:raise #:sink
    #:outline-color #:outline-thickness
+   #:focus-color #:focus-thickness
    #:outline #:framed #:shadowed #:labelled
    #:gadget #:enabled-p #:active-p
    #:value-gadget #:value #:value-changed #:value-dragged

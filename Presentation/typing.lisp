@@ -149,24 +149,33 @@
 (defstruct (candidate (:constructor make-candidate (name object type)))
   name object type)
 
+(defun completions-from (type buffer view start)
+  (setf (clim3:buffer-position buffer) start)
+  (values (clim3:completions type buffer view)))
+
+;;; TYPE has no completions.  Return true if the type inside it has some.
+(defun rejects-names-p (type buffer view start)
+  (and (typep type '(or clim3:and-type clim3:satisfying-type))
+       (not (null (completions-from (leading-type type) buffer view start)))))
+
 ;;; Return the candidates of the types whose text starts with a token, from
 ;;; the outside to the inside.  Once a type knows the names, the types
 ;;; inside it do not matter, except that only some of the alternatives of an
-;;; OR-TYPE can know theirs.  SEEN is a hash table from the names so far to
-;;; their objects.
+;;; OR-TYPE can know theirs.  When a type rejects all the names that the type
+;;; inside it knows, then there are none.  SEEN is a hash table from the names
+;;; so far to their objects.
 (defun candidates-for-types (types buffer view seen)
   (let ((start (clim3:buffer-position buffer))
 	(*token-known-p* t))
     (loop for type in types
-	  for completions = (progn
-			      (setf (clim3:buffer-position buffer) start)
-			      (clim3:completions type buffer view))
+	  for completions = (completions-from type buffer view start)
 	  append (loop for (name . object) in completions
 		       unless (member object (gethash name seen))
 			 do (push object (gethash name seen))
 			 and collect (make-candidate name object type))
-	  until (and (not (null completions))
-		     (not (typep type 'clim3:or-type))))))
+	  until (if (null completions)
+		    (rejects-names-p type buffer view start)
+		    (not (typep type 'clim3:or-type))))))
 
 (defun candidates-between (reading token start end)
   (let ((buffer (clim3:make-input-buffer (elements reading)
