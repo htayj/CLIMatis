@@ -2579,6 +2579,12 @@
 (define-regression limits.one-change-costs-the-same-among-many.layouts
   limits.one-change-costs-the-same-among-many :vbox 0 :child)
 
+(define-regression marks.anything-can-happen-in-the-middle-of-a-check.another-class-in-a-layout
+  marks.anything-can-happen-in-the-middle-of-a-check
+  (clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard)
+  4
+  ((nil :layout 0 ((:class 5 clim3:wrap)) 1)))
+
 (define-regression marks.new-contents-are-noticed.changed
   marks.new-contents-are-noticed :changed 3)
 
@@ -2699,6 +2705,9 @@
 (define-regression marks.changes-during-an-update-are-shown.in-a-layout
   marks.changes-during-an-update-are-shown
   ((0 1 2 :before-layout 0 2 :change 1 1) (0 2 4 :after-layout 2 3 :change 1 1)))
+
+(define-regression marks.changes-during-an-update-are-shown.in-a-layout-that-has-passed-by
+  marks.changes-during-an-update-are-shown ((3 1 0 :before-layout 0 2 :change 1 1)))
 
 (define-regression marks.changes-during-an-update-are-shown.after-an-error
   marks.changes-during-an-update-are-shown
