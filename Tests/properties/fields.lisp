@@ -1179,6 +1179,11 @@ COLUMN, and return it."
          (<= 0 (+ zone-vpos (* scale vpos)))
          (<= (+ zone-vpos (* scale (+ vpos height))) (clim3:height root)))))
 
+(defun caret-shown-p (zone root)
+  (clim3-ext:with-scale-of (zone)
+    (multiple-value-bind (hpos vpos width height) (clim3:text-cursor-area zone)
+      (shown-area-p zone hpos vpos width height root))))
+
 (defproperty fields.a-key-shows-what-it-is-for
     ((kind (gen-member :field :editor :slider :radio-box))
      (factor (gen-member 1 2))
@@ -1203,14 +1208,12 @@ COLUMN, and return it."
       (loop for (position key) in steps
             do (clim3:scroll-to scroll nil position)
                (clim3-framebuffer:update-entry entry)
-               (let* ((before (clim3-ext:scroll-position scroll :vertical))
-                      (accepted-p
-                        (and (not (member key '(:f1 :release)))
-                             (or (member kind '(:field :editor))
-                                 (and (eq kind :slider) (eq key :end)))))
-                      (shown-before-p
-                        (multiple-value-call #'shown-area-p
-                          zone (clim3:text-cursor-area zone) scroll)))
+               (let ((before (clim3-ext:scroll-position scroll :vertical))
+                     (accepted-p
+                       (and (not (member key '(:f1 :release)))
+                            (or (member kind '(:field :editor))
+                                (and (eq kind :slider) (eq key :end)))))
+                     (shown-before-p (caret-shown-p zone scroll)))
                  (ecase key
                    (:text (clim3-framebuffer:handle-text-input entry "x"))
                    (#\a (clim3-framebuffer:handle-key-press entry 97 0))
@@ -1223,8 +1226,7 @@ COLUMN, and return it."
                                  (shown-before-p :in-view)
                                  (t :out-of-view)))
                  (cond (accepted-p
-                        (holds (multiple-value-call #'shown-area-p
-                                 zone (clim3:text-cursor-area zone) scroll))
+                        (holds (caret-shown-p zone scroll))
                         (when (and shown-before-p (member kind '(:field :slider)))
                           (holds (= before
                                     (clim3-ext:scroll-position scroll :vertical)))))

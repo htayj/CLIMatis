@@ -348,9 +348,7 @@ or a keyword that says how it was left."
                   (when type-p
                     (clim3-framebuffer:handle-text-input (edge-entry) "7")
                     (settle)
-                    (let ((field (typein-field)))
-                      (holds (multiple-value-call #'shown-area-p
-                               field (clim3:text-cursor-area field) window)))
+                    (holds (caret-shown-p (typein-field) window))
                     (setf position (clim3-ext:scroll-position scroll :vertical)))
                   (end)))
           (when nested-p
