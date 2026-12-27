@@ -17,6 +17,8 @@
   (owner nil)
   ;; The internal real time at which the owner took it.
   (since 0)
+  ;; The number of threads that wait for the baton.
+  (waiters 0 :type sb-ext:word)
   (semaphore (sb-thread:make-semaphore :name "CLIM3 baton") :read-only t))
 
 ;;; The number of seconds that a thread waits for a baton before it says
@@ -60,24 +62,47 @@
 
 ;;; Wait until the current thread has BATON, and return true.  If TIMEOUT
 ;;; is not NIL, return false after that many seconds without it.
+;;;
+;;; A thread counts as a waiter before it tries again, and a thread that
+;;; gives the baton wakes one only if there is one, so no wake-up is lost
+;;; and none is left over.
+;;;
+;;; When the caller has disabled interrupts but allows them to be enabled,
+;;; they are enabled once the thread has said that it waits.  So a thread
+;;; that waits in a cleanup form for a baton that another thread keeps can
+;;; be interrupted and ended; the forms outside of that one then run
+;;; without the baton.
 (defun take-baton (baton &key timeout)
-  (loop with start = (get-internal-real-time)
-	with reported-p = nil
-	for waited = (/ (- (get-internal-real-time) start)
-			internal-time-units-per-second)
-	do (when (try-baton baton)
-	     (return t))
-	   (when (and (not (null timeout)) (>= waited timeout))
-	     (return nil))
-	   (when (and (not reported-p) (>= waited *baton-report-seconds*))
-	     (setf reported-p t)
-	     (report-baton baton waited))
-	   (sb-thread:wait-on-semaphore (baton-semaphore baton) :timeout 1/20)))
+  (or (try-baton baton)
+      (unwind-protect
+	   (loop with start = (get-internal-real-time)
+		 with reported-p = nil
+		 initially (sb-ext:atomic-incf (baton-waiters baton))
+		 for waited = (/ (- (get-internal-real-time) start)
+				 internal-time-units-per-second)
+		 do (when (try-baton baton)
+		      (return t))
+		    (when (and (not (null timeout)) (>= waited timeout))
+		      (return nil))
+		    (when (and (not reported-p)
+			       (>= waited *baton-report-seconds*))
+		      (setf reported-p t)
+		      (report-baton baton waited))
+		    (transition :waiting)
+		    (if reported-p
+			(sb-sys:with-interrupts
+			  (sb-thread:wait-on-semaphore
+			   (baton-semaphore baton) :timeout 1/20))
+			(sb-thread:wait-on-semaphore
+			 (baton-semaphore baton) :timeout 1/20)))
+	(sb-ext:atomic-decf (baton-waiters baton)))))
 
 (defun give-baton (baton)
   (when (holds-baton-p baton)
     (setf (baton-owner baton) nil)
-    (sb-thread:signal-semaphore (baton-semaphore baton))))
+    (sb-thread:barrier (:memory))
+    (unless (zerop (baton-waiters baton))
+      (sb-thread:signal-semaphore (baton-semaphore baton)))))
 
 ;;; Call FUNCTION, which waits for something, without BATON, and return its
 ;;; values.  The current thread has the baton again when control leaves
@@ -98,7 +123,8 @@
 			(transition :given)
 			(multiple-value-prog1 (funcall function)
 			  (transition :waited))))
-		 (take-baton baton)))
+		 (sb-sys:allow-with-interrupts
+		   (take-baton baton))))
 	   (transition :taken)))))
 
 ;;; Call FUNCTION with BATON, and return its values.  If the current thread

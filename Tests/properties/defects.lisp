@@ -4744,3 +4744,18 @@
   (lambda (baton)
     (setf (clim3-framebuffer::baton-owner baton) (bt:current-thread))
     t))
+
+(define-planted-defect session.the-baton-is-signalled-when-nobody-waits
+    (:suite :clim3.properties.session :function clim3-framebuffer::give-baton)
+  (lambda (baton)
+    (when (clim3-framebuffer::holds-baton-p baton)
+      (setf (clim3-framebuffer::baton-owner baton) nil)
+      (sb-thread:signal-semaphore
+       (clim3-framebuffer::baton-semaphore baton)))))
+
+(define-planted-defect session.a-thread-that-does-not-get-the-baton-stays-a-runner
+    (:suite :clim3.properties.session
+     :function clim3-framebuffer::leave-event-loop)
+  (lambda (port &optional (loop-p t))
+    (when (clim3-framebuffer::holds-baton-p (clim3-framebuffer::baton port))
+      (call-original port loop-p))))

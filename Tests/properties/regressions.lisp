@@ -4550,3 +4550,15 @@
 
 (define-regression session.a-loop-gives-the-baton-while-it-waits.three-events
   session.a-loop-gives-the-baton-while-it-waits 3)
+
+(define-regression session.giving-alone-leaves-nothing-behind.many
+  session.giving-alone-leaves-nothing-behind 2000)
+
+(define-regression session.a-thread-that-is-ended-while-it-enters-is-no-runner.entered
+  session.a-thread-that-is-ended-while-it-enters-is-no-runner :entered)
+
+(define-regression session.a-thread-that-is-ended-while-it-enters-is-no-runner.waiting
+  session.a-thread-that-is-ended-while-it-enters-is-no-runner :waiting)
+
+(define-regression session.giving-and-taking-costs-little.once
+  session.giving-and-taking-costs-little 200000)

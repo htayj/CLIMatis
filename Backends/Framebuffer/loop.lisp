@@ -257,7 +257,14 @@
 	    (incf (second runner))
 	    (incf (third runner)))))
     (when new-p
-      (take-baton (baton port)))))
+      (let ((taken-p nil))
+	(unwind-protect
+	     (progn
+	       (transition :entered)
+	       (take-baton (baton port))
+	       (setf taken-p t))
+	  (unless taken-p
+	    (leave-event-loop port loop-p)))))))
 
 (defun leave-event-loop (port &optional (loop-p t))
   (let ((gone-p nil))
@@ -275,15 +282,29 @@
     (when gone-p
       (give-baton (baton port)))))
 
+;;; Call FUNCTION while the current thread counts as one that runs the
+;;; event loop of PORT.  Starting to count and establishing that it stops
+;;; are one step.
+(defun call-as-counted-runner (port loop-p function)
+  (let ((entered-p nil))
+    (sb-sys:without-interrupts
+      (unwind-protect
+	   (progn
+	     (sb-sys:allow-with-interrupts
+	       (enter-event-loop port loop-p))
+	     (setf entered-p t)
+	     (sb-sys:with-local-interrupts
+	       (funcall function)))
+	(when entered-p
+	  (leave-event-loop port loop-p))))))
+
 (defmethod clim3-port:call-as-runner ((port framebuffer-port) function)
-  (enter-event-loop port nil)
-  (unwind-protect (funcall function)
-    (leave-event-loop port nil)))
+  (call-as-counted-runner port nil function))
 
 (defmethod clim3:event-loop ((port framebuffer-port))
   (check-not-destroyed port)
-  (enter-event-loop port)
-  (unwind-protect
-       (loop until (clim3-ext:destroyed-p port)
-	     do (clim3:process-events port :timeout 1/2))
-    (leave-event-loop port)))
+  (call-as-counted-runner
+   port t
+   (lambda ()
+     (loop until (clim3-ext:destroyed-p port)
+	   do (clim3:process-events port :timeout 1/2)))))
