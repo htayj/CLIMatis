@@ -3689,6 +3689,13 @@
     (:suite :clim3.properties.fields :function clim3-gadgets::look-indentation)
   (constantly 0))
 
+(define-planted-defect gadgets.the-text-of-a-slider-stays
+    (:suite :clim3.properties.gadgets :function clim3-gadgets::show-value)
+  (lambda (slider)
+    (let ((wrap (clim3-gadgets::value-wrap slider)))
+      (when (and wrap (null (clim3:children wrap)))
+        (call-original slider)))))
+
 (define-planted-defect focus.stays-out-of-view
     (:suite :clim3.properties.focus :function clim3:focus)
   (lambda (zone)

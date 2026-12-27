@@ -61,6 +61,10 @@
   scrolling.view-matches-a-model clim3:scroll (300 300)
   ((:shift-wheel 0 2) (:shift-wheel 1 0) (:wheel 0 1)))
 
+(define-regression gadgets.a-slider-shows-its-value.key-and-drag
+  gadgets.a-slider-shows-its-value :horizontal (0 1 1/4)
+  ((:key :right) (:drag 150 nil) (:drag 10 t) (:set 100)))
+
 (define-regression focus.is-scrolled-into-view.tab
   focus.is-scrolled-into-view 3 (30 30 30) ((:tab) (:tab) (:back-tab) (:focus 2)))
 

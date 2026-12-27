@@ -25,7 +25,11 @@
    ;; The value that the slider gets back if the client is not told about
    ;; the one that dragging has given it.
    (%client-value :initform nil :accessor client-value)
-   (%position-before :initform nil :accessor position-before)))
+   (%position-before :initform nil :accessor position-before)
+   ;; NIL, or a function that returns a string for a value, and the zone that
+   ;; contains the text.
+   (%value-text :initform nil :initarg :value-text :accessor value-text)
+   (%value-wrap :initform nil :accessor value-wrap)))
 
 ;;; Return the bar, the zone behind it, and the size of both across the
 ;;; track.  A theme has a method for its own subclass of SLIDER.
@@ -130,11 +134,62 @@
 ;;; the value that it has been told does not change anything.
 (defmethod (setf value) :after (new-value (slider slider))
   (setf (client-value slider) new-value)
+  (show-value slider)
   (unless (or (null (value-before slider))
 	      (= new-value (dragged-value slider)))
     (setf (value-before slider) new-value)
     (setf (dragged-value slider) new-value)
     (setf (position-before slider) nil)))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; The value as a text.
+
+(defparameter *largest-digit-count* 4)
+
+;;; Return the number of digits after the point with which all values that
+;;; have the distance STEP can be told from each other, or a hundred values
+;;; if there is no step.
+(defun digit-count (min max step)
+  (flet ((enough-p (scale)
+	   (if (null step)
+	       (>= (* scale (- max min)) 100)
+	       (and (integerp (* scale (rationalize step)))
+		    (integerp (* scale (rationalize min)))))))
+    (if (and (null step) (= min max))
+	0
+	(or (loop for count from 0 below *largest-digit-count*
+		  when (enough-p (expt 10 count))
+		    return count)
+	    *largest-digit-count*))))
+
+(defun number-text (number digit-count)
+  (let ((scaled (round (* (rationalize number) (expt 10 digit-count)))))
+    (multiple-value-bind (whole rest)
+	(truncate (abs scaled) (expt 10 digit-count))
+      (format nil "~:[~;-~]~d~:[.~v,'0d~;~]"
+	      (minusp scaled) whole (zerop digit-count) digit-count rest))))
+
+(defun show-value (slider)
+  (unless (null (value-wrap slider))
+    (setf (clim3:children (value-wrap slider))
+	  (text (funcall (value-text slider) (value slider))))))
+
+;;; Return a zone that shows the value.  It is wide enough for the smallest
+;;; and for the largest one, so that the track does not move with the value.
+(defun make-value-zone (slider)
+  (let ((wrap (clim3:wrap)))
+    (setf (value-wrap slider) wrap)
+    (show-value slider)
+    (clim3:border
+     2
+     (clim3:vbox
+      (cons (if (eq (orientation slider) :horizontal)
+		(clim3:right wrap)
+		(clim3:center wrap))
+	    (loop for value in (list (min-value slider) (max-value slider))
+		  collect (clim3:vbrick
+			   0 (text (funcall (value-text slider) value)))))))))
 
 (defparameter *slider-length* 120)
 
@@ -162,6 +217,10 @@
 			 (clim3:vframe 0 *slider-length* nil
 				       (clim3:hbrick thickness pile))))
 		    horizontal-p)))
+	(unless (null (value-text slider))
+	  (setf zone (labelled zone (make-value-zone slider)
+			       :side (if horizontal-p :right :bottom)
+			       :align :center)))
 	(setf (content slider)
 	      (if (null label)
 		  zone
@@ -178,9 +237,12 @@
 
 ;;; ON-CHANGE is performed when the button is released, and ON-DRAG for
 ;;; each different value until then.  LABEL is a string or a zone that is
-;;; shown next to the slider.
+;;; shown next to the slider.  If SHOW-VALUE is true, then the value is shown
+;;; on the other side.  It can be a function that returns a string for a
+;;; value, and otherwise there are as many digits as it takes to tell the
+;;; values from each other.
 (defun slider (&key (min 0) (max 1) (value min) step
-		 (orientation :horizontal) label
+		 (orientation :horizontal) label show-value
 		 on-change on-drag (enabled-p t))
   (check-type min real)
   (check-type max real)
@@ -190,6 +252,10 @@
     (error "The smallest value ~s of a slider is greater than the largest ~s."
 	   min max))
   (make-instance (slider-class *theme*)
+    :value-text (if (eq show-value t)
+		    (let ((digit-count (digit-count min max step)))
+		      (lambda (value) (number-text value digit-count)))
+		    show-value)
     :min min :max max :step step :value value
     :orientation orientation :label label
     :on-change on-change :on-drag on-drag :enabled-p enabled-p))
