@@ -331,6 +331,14 @@ If true, hidden zones are painted as well.  The pixels are the same,
 unless some method on \code{clim3-ext:covers-p} is wrong.  The default
 is \code{nil}.
 
+\Defvar {clim3-framebuffer:*pixels-moved-p*}
+
+If this variable is false, then a port never copies pixels inside of a
+window, and everything that is at another place is painted.  The pixels
+are the same, unless some method on
+\code{clim3-ext:looks-the-same-anywhere-p} is wrong.  The default is
+true.
+
 \Defgeneric {clim3-framebuffer:close-port} {port}
 
 Close the connection to the display server when \code{destroy-port}
@@ -798,6 +806,26 @@ its zones once with \code{clim3-framebuffer:*hidden-zones-painted-p*}
 true and once with it \code{nil}, with something else behind them, and
 compare the pixels.  They must be the same.
 
+\Defgeneric {clim3-ext:looks-the-same-anywhere-p} {zone}
+
+Return true if the pixels that \code{zone} paints do not depend on where
+it is, as long as it is moved by an entire number of pixels.  When
+something is scrolled, a port can then copy these pixels to the new
+place instead of calling \code{clim3-ext:paint}.  The children of
+\code{zone} are asked by themselves.
+
+The default method returns false.  Then \code{zone} is painted each time
+that it has another place, so an application need not define any method.
+A method on this function is only worth it for a class with its own
+method on \code{clim3-ext:paint}.  That method must not use the position
+of \code{zone} for anything but painting there.  A pattern that begins
+at the origin of the zone, as every ink does, is no reason to return
+false.
+
+When the return value changes, then that of \code{clim3-ext:appearance}
+must change as well.  Which methods on \code{clim3-ext:paint} a method
+answers for is described with \code{clim3-ext:appearance}.
+
 \Defun {clim3-paint:thin-p} {zone}
 
 Return true if the smaller of the width and height of \code{zone} is
@@ -835,7 +863,8 @@ library that modifies it, or when the value of one of the special
 variables in the list \code{variables} is another one.  Return
 \code{class-names}.  This concerns the methods on
 \code{clim3-ext:paint}, \code{clim3-ext:appearance},
-\code{clim3-ext:covers-p}, \code{clim3-ext:impose-child-layouts},
+\code{clim3-ext:covers-p}, \code{clim3-ext:looks-the-same-anywhere-p},
+\code{clim3-ext:impose-child-layouts},
 \code{children}, \code{child}, the functions that map over children,
 \code{clim3-ext:child-scale}, \code{clim3-ext:scale}, \code{depth}, and
 the functions that return or set the place, the size and the sprawls.
@@ -870,7 +899,8 @@ While an application is being developed, an open window shows a new
 definition with its next update, and an event loop that has nothing to
 do updates its windows twice a second.  This holds for methods on
 \code{clim3-ext:paint}, \code{clim3-ext:appearance},
-\code{clim3-ext:covers-p}, \code{clim3-ext:paint-rectangle}, and
+\code{clim3-ext:covers-p}, \code{clim3-ext:looks-the-same-anywhere-p},
+\code{clim3-ext:paint-rectangle}, and
 \code{clim3-ext:paint-mask}, and for methods on the functions that
 return what an ink or a line style consists of, such as \code{red} or
 \code{thickness}.  The window is then painted completely, once for all
@@ -1262,8 +1292,9 @@ Call \code{thunk} with no arguments and return a property list of the
 increments recorded on \code{port} during the call, with the keys
 \code{:layouts}, \code{:nodes-built}, \code{:nodes-compared},
 \code{:zones-examined}, \code{:zones-painted}, \code{:texts-painted},
-\code{:masks-painted}, \code{:pixels-filled}, and
-\code{:areas-painted-again}.
+\code{:masks-painted}, \code{:pixels-filled},
+\code{:areas-painted-again}, \code{:pixels-moved}, and
+\code{:moves-rejected}.
 
 \Defmacro {clim3-port:count-work} {accessor \optional (amount 1)}
 
@@ -1288,14 +1319,20 @@ Add \code{amount} to the counter named by \code{accessor} on
 
 \Defun {clim3-port:counters-areas-painted-again} {counters}
 
+\Defun {clim3-port:counters-pixels-moved} {counters}
+
+\Defun {clim3-port:counters-moves-rejected} {counters}
+
 Accessors for the fields of a counter structure: calls to
 \code{clim3-ext:impose-child-layouts} during window layout; skeleton
 nodes constructed and pairs compared; zones for which it was determined
 whether their marks can be believed; damaged zones painted; calls to
 \code{clim3-ext:paint-text} (whether or not the text was visible);
 pixel masks painted; rectangle pixels filled (excluding masks,
-images, and paths); and areas that were painted a second time because
-some zone changed after layout and before painting finished.
+images, and paths); areas that were painted a second time because
+some zone changed after layout and before painting finished; pixels
+copied inside a window when moving unchanged areas; and times copying
+pixels was considered and painting turned out to be cheaper.
 
 The counter \code{:areas-painted-again} is zero in a window whose zones
 only modify zones in response to events and during layout.  If it is

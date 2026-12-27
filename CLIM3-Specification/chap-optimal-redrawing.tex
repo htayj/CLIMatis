@@ -222,7 +222,12 @@ The layers of a window \seesec{sec-layers} are compared like siblings
 in front of its child.  Closing a menu causes the port to repaint the
 pixels of its floating zones, including what was behind them.
 
-No zone paints outside its own pixels.  The port covers the damage with
+No zone paints outside its own pixels.  When a large area of unchanged
+zones moves by an entire number of pixels, as when a window is scrolled,
+the port can copy those pixels inside the window instead of painting
+them again, provided that their zones satisfy
+\code{clim3-ext:looks-the-same-anywhere-p}, and then paint only the
+remaining damage.  The port covers the damage with
 at most eight rectangles, which can include extra pixels.  For each
 rectangle, the port paints the hierarchy from bottom to top, skipping
 zones outside the rectangle; it clears the rectangle first unless some
