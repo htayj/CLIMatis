@@ -5591,3 +5591,37 @@
     (unless (null (clim3-application::transcript-lines pane))
       (setf (clim3:vsprawl (clim3-application::transcript-frame pane))
             (clim3-sprawl:sprawl 18 (* 18 (clim3-application::transcript-lines pane)) nil)))))
+
+(define-planted-defect select-text.lines-of-a-zone-are-joined
+    (:suite :clim3.properties.select-text :function clim3-text::join-texts)
+  (lambda (texts separator)
+    (declare (ignore separator))
+    (call-original texts #\Space)))
+
+(define-planted-defect select-text.the-text-in-a-zone-is-not-copied
+    (:suite :clim3.properties.select-text :function clim3-text::texts-of-children)
+  (constantly '()))
+
+(define-planted-defect select-text.a-mark-is-pale-without-the-focus
+    (:suite :clim3.properties.select-text :function clim3-gadgets::copy-takes-output-p)
+  (lambda (surface) (clim3-gadgets::focused-p surface)))
+
+(define-planted-defect select-text.each-mark-is-strong
+    (:suite :clim3.properties.select-text :function clim3-gadgets::copy-takes-output-p)
+  (constantly t))
+
+(define-planted-defect forms.the-last-list-counts-although-it-is-closed
+    (:suite :clim3.properties.forms :function clim3-presentation::operator-at)
+  (lambda (reading caret)
+    (declare (ignore caret))
+    (loop for (nil nil first) in (clim3-presentation::form-lists reading)
+          thereis (clim3-presentation::find-operator
+                   (let ((elements (clim3-presentation::elements reading)))
+                     (coerce (subseq elements first
+                                     (position-if #'clim3-presentation::form-delimiter-p
+                                                  elements :start first))
+                             'string))))))
+
+(define-planted-defect forms.the-parameters-are-not-shown
+    (:suite :clim3.properties.forms :function clim3-application::operator-hint)
+  (constantly nil))

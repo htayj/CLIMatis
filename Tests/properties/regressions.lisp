@@ -5436,3 +5436,42 @@
 
 (define-regression typed-input.a-transcript-leaves-the-room-to-others.little-room
   typed-input.a-transcript-leaves-the-room-to-others 8 130)
+
+(define-regression select-text.a-zone-is-copied-as-it-is-shown.lines
+  select-text.a-zone-is-copied-as-it-is-shown (:vbox :hbox) ("red" nil "two words"))
+
+(define-regression select-text.a-zone-is-copied-as-it-is-shown.grid
+  select-text.a-zone-is-copied-as-it-is-shown (:grid :paragraph) ("red" nil))
+
+(define-regression select-text.a-zone-is-copied-as-it-is-shown.no-text
+  select-text.a-zone-is-copied-as-it-is-shown (:hbox) (nil))
+
+(define-regression select-text.gadgets-and-objects-are-copied-as-they-are-shown.secret
+  select-text.gadgets-and-objects-are-copied-as-they-are-shown "secret")
+
+(define-regression select-text.a-mark-is-strong-if-copy-takes-it.without-focus
+  select-text.a-mark-is-strong-if-copy-takes-it (:mark-first :field))
+
+(define-regression select-text.a-mark-is-strong-if-copy-takes-it.selection-in-a-field
+  select-text.a-mark-is-strong-if-copy-takes-it (:selected :field :selected))
+
+(define-regression select-text.a-mark-is-strong-if-copy-takes-it.other-output-has-the-focus
+  select-text.a-mark-is-strong-if-copy-takes-it (:second :mark-first))
+
+(define-regression select-text.a-mark-is-strong-if-copy-takes-it.layer
+  select-text.a-mark-is-strong-if-copy-takes-it (:first :layer))
+
+(define-regression forms.the-innermost-known-operator-counts.unknown
+  forms.the-innermost-known-operator-counts ("(car " "(no-such-operator "))
+
+(define-regression forms.the-innermost-known-operator-counts.quoted
+  forms.the-innermost-known-operator-counts ("(cons 1 " "'(cdr "))
+
+(define-regression forms.the-innermost-known-operator-counts.closed
+  forms.the-innermost-known-operator-counts ("(cdr (car y) "))
+
+(define-regression forms.the-parameters-are-shown-while-a-form-is-typed.inside
+  forms.the-parameters-are-shown-while-a-form-is-typed t)
+
+(define-regression forms.the-parameters-are-shown-while-a-form-is-typed.closed
+  forms.the-parameters-are-shown-while-a-form-is-typed nil)

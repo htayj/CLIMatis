@@ -411,6 +411,10 @@
 	(t
 	 (values (line-display control line (line-number control line))))))
 
+;;; Hidden text is copied as the dots that the user sees.
+(defmethod clim3-ext:zone-copy-text ((zone edit-line))
+  (line-string (control zone) zone))
+
 ;;; Return true if a caret at POSITION would be at the end of a row.
 (defun at-row-end-p (control position)
   (and (null (composition control))

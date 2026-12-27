@@ -4,7 +4,7 @@
   :depends-on (:climatis-packages :clim3-port :clim3-layout
 	       :clim3-command :clim3-presentation :clim3-input
 	       :clim3-text :clim3-gadgets :clim3-gadgets-default
-	       :clim3-update :bordeaux-threads)
+	       :clim3-update :bordeaux-threads "sb-introspect")
   :serial t
   :components
   ((:file "application-packages")

@@ -40,7 +40,11 @@
    (%parsed :initform '() :accessor parsed)
    ;; A list of (POSITION PROMPT TYPE DEFAULT) for each part that the user is
    ;; to see a prompt for, the last one first.  See PARSE-PART.
-   (%prompts :initform '() :accessor prompts)))
+   (%prompts :initform '() :accessor prompts)
+   ;; A list of (START END OPERATOR) for each list in a form, the last one
+   ;; first.  The numbers are positions: after the parenthesis, of the closing
+   ;; one or NIL if there is none, and of the first element.
+   (%form-lists :initform '() :accessor form-lists)))
 
 ;;; ELEMENTS is a string, or a sequence of characters and instances of
 ;;; BUFFER-OBJECT.

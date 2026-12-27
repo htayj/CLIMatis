@@ -182,10 +182,18 @@
   (setf (clim3-ext:hpos strip) x (clim3-ext:vpos strip) y)
   (clim3-ext:impose-size strip width height))
 
+;;; The text of a mark is pale while the key for Copy does not take it.
+(defparameter *mark-opacity* 0.35)
+
+(defparameter *idle-mark-opacity* 0.18)
+
 (defun map-surface-bands (function surface)
   (multiple-value-bind (left top right bottom) (output-view surface)
     (let ((output (document-of surface)) (anchor (output-anchor surface))
-	  (point (output-point surface)) (focused (focused-p surface)))
+	  (point (output-point surface)) (focused (focused-p surface))
+	  (mark-opacity (if (copy-takes-output-p surface)
+			    *mark-opacity*
+			    *idle-mark-opacity*)))
       (when (and (< left right) (< top bottom))
 	(flet ((add (x y width height opacity)
 		 (let ((l (floor (max x left))) (u (floor (max y top)))
@@ -195,7 +203,7 @@
 		     (funcall function l u (- r l) (- b u) opacity)))))
 	  (when (and anchor point)
 	    (clim3-text::map-output-bands
-	     (lambda (x y w h) (add x y w h (if focused 0.35 0.18)))
+	     (lambda (x y w h) (add x y w h mark-opacity))
 	     output anchor point top bottom (output-edge-cache surface)))
 	  (when focused
 	    (when point
