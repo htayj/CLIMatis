@@ -188,10 +188,11 @@
 ;;; Return a list of candidates, or true as the second value if they are not
 ;;; known yet.  Nobody else has to wait while this function does.
 (defun ensure-candidates (part generic face patient-p)
-  (let ((key (list generic face part)))
+  (let ((key (list generic face part))
+	(table *candidates*))
     (flet ((known ()
 	     (sb-thread:with-recursive-lock (*search-lock*)
-	       (gethash key *candidates*))))
+	       (gethash key table))))
       (multiple-value-bind (candidates found-p) (known)
 	(if found-p
 	    candidates
@@ -202,10 +203,10 @@
 		  (sb-thread:with-recursive-lock (*search-lock*)
 		    ;; Another thread can have been faster.
 		    (multiple-value-bind (others found-p)
-			(gethash key *candidates*)
+			(gethash key table)
 		      (if found-p
 			  others
-			  (setf (gethash key *candidates*) candidates)))))))))))
+			  (setf (gethash key table) candidates)))))))))))
 
 (defun open-candidate (candidate)
   (when (eq (candidate-font candidate) :unknown)
@@ -245,8 +246,9 @@
 ;;; is not known yet.  The second value is the outline of the glyph if it had to
 ;;; be read.
 (defun search-glyph (generic face char patient-p)
-  (let ((key (list generic face char)))
-    (multiple-value-bind (glyph found-p) (gethash key *found-glyphs*)
+  (let ((key (list generic face char))
+	(table *found-glyphs*))
+    (multiple-value-bind (glyph found-p) (gethash key table)
       (if found-p
 	  glyph
 	  (loop for part in '(:same-family :fontconfig :other-families)
@@ -262,14 +264,15 @@
 				      (unless (null found)
 					(return (values found outline))))))
 		       (unless (null glyph)
-			 (return (values (setf (gethash key *found-glyphs*) glyph)
+			 (return (values (setf (gethash key table) glyph)
 					 outline)))))
-		finally (return (setf (gethash key *found-glyphs*) nil)))))))
+		finally (return (setf (gethash key table) nil)))))))
 
 (defun forget-found-glyphs ()
   (sb-thread:with-recursive-lock (*search-lock*)
-    (clrhash *candidates*)
-    (clrhash *found-glyphs*)
+    ;; An outstanding search publishes into the tables it started with.
+    (setf *candidates* (make-hash-table :test #'equal)
+	  *found-glyphs* (make-hash-table :test #'equal :synchronized t))
     (clrhash *letter-extents*)))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;

@@ -269,6 +269,20 @@ function that returns the numbers of the processes that did so."
         while (< (seconds-since start) seconds)
         do (sleep 1/50)))
 
+(5am:def-test fallback.an-old-search-cannot-refill-the-cache (:suite :clim3.properties.fallback)
+  (with-fonts ()
+    ;; Invalidate the caches while the search is outside the lock.
+    (let ((clim3-fonts::*font-families* nil)
+          (clim3-fonts::*candidate-source*
+            (lambda (&rest arguments)
+              (declare (ignore arguments))
+              (clim3-fonts::forget-found-glyphs)
+              nil)))
+      (clim3-fonts::search-glyph :sans :roman #\A nil)
+      (5am:is (not (nth-value 1 (gethash '(:sans :roman :fontconfig)
+                                         clim3-fonts::*candidates*))))
+      (5am:is (zerop (hash-table-count clim3-fonts::*found-glyphs*))))))
+
 (5am:def-test fallback.bar-in-a-filename (:suite :clim3.properties.fallback)
   (let ((candidates (clim3-fonts::parse-candidates
                      '("/fonts/A|B.ttf|0|TrueType|True|False|41-5a") :roman)))
