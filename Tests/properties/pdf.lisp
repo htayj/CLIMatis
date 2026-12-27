@@ -65,6 +65,13 @@ and return an array of the results."
                      (uiop:split-string text :separator '(#\Newline #\Page)))
           :test #'string=))
 
+(5am:def-test pdf.clipped-lines-do-not-add-pages (:suite :clim3.properties.pdf)
+  (let ((zone (clim3:brick 80 20 (clim3:paragraph (format nil "one~%two~%three~%four")))))
+    (flexi-streams:with-output-to-sequence (stream)
+      (clim3-pdf:with-document (port stream :paper '(100 40) :margin 5 :scale 1)
+        (clim3-pdf:print-pages zone port)
+        (5am:is (= 1 (length (clim3-pdf::pages port))))))))
+
 (defproperty pdf.pages-show-what-the-screen-shows
     ((descriptor (gen-zone)) (width (gen-integer-in 1 60)) (height (gen-integer-in 1 60)))
     (:suite :clim3.properties.pdf :cost :window)
