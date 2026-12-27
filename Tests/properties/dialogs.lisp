@@ -377,13 +377,13 @@ of the window."
 
 ;;; The application can update its layout while a dialog is in it.
 (defproperty dialogs.an-update-leaves-the-place-alone
-    ((labels (list (gen-integer-in 0 5) :min-length 1 :max-length 4)))
+    ((numbers (list (gen-integer-in 0 5) :min-length 1 :max-length 4)))
     (:suite :clim3.properties.dialogs)
   (with-edges ()
-    (let* ((window (edge-window))
-           (wrap (clim3:wrap))
-           (place nil)
-           (checked-p nil))
+    (let ((window (edge-window))
+          (wrap (clim3:wrap))
+          (place nil)
+          (checked-p nil))
       (flet ((show (label)
                (clim3:update wrap
                  (clim3:vbox (list (clim3-gadgets:text (princ-to-string label))
@@ -397,8 +397,8 @@ of the window."
                 (run-script
                  (list (lambda ()
                          (clim3-framebuffer:handle-text-input (edge-entry) "7")
-                         (dolist (label labels)
-                           (show label)
+                         (dolist (number numbers)
+                           (show number)
                            (holds (eq place (first (zones-in 'clim3:dialog-place window))))
                            (holds (eq window (dialog-root)))
                            (check-dialog-state)
