@@ -223,6 +223,15 @@
   (declare (ignore application))
   nil)
 
+;;; This function is called whenever the zones are displayed, and when there
+;;; is a new request.  ENTRIES is what POINTER-DOCUMENTATION returns.  It can
+;;; modify the zones, but only if something has changed.
+(defgeneric note-display (application entries))
+
+(defmethod note-display (application entries)
+  (declare (ignore application entries))
+  nil)
+
 ;;; The arguments are lists that UPDATE-DOCUMENTATION has made.
 (defun same-requests-p (key old-key)
   (and (eq (first key) (first old-key))
@@ -264,7 +273,8 @@
 	    (setf (shown-prompt state) prompt)
 	    (clim3:note-pointer-documentation application view entries))
 	  (unless same-requests-p
-	    (note-requests application)))))))
+	    (note-requests application))))
+      (note-display application (entries state)))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;

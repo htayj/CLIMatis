@@ -17,6 +17,7 @@
    (:file "interactor")
    (:file "prompt")
    (:file "typein")
+   (:file "prompt-place")
    (:file "layouts")
    (:file "standard-panes")
    (:file "define")

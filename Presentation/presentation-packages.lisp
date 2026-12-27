@@ -15,4 +15,5 @@
    #:pane-limit
    #:*other-requests*
    #:requests-of
-   #:note-requests))
+   #:note-requests
+   #:note-display))

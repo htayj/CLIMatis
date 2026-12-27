@@ -1026,11 +1026,20 @@ scope that it began with."
         nil
         (second (first requests)))))
 
+(defun asked-in-a-field-p (application)
+  "The argument of a command has a field, which shows the prompt."
+  (let ((scope (find :part (activation application) :key #'first :test-not #'eq)))
+    (and (eq (first scope) :loop) (third scope))))
+
 (defun check-prompts ()
+  "The first pane that can shows the prompt."
   (dolist (application (remove-duplicates (mapcar #'second *scopes*)))
-    (loop for (name command-loop-p default) in '((plain nil "Nothing.") (all t ""))
-          do (holds (equal (shown-text (clim3:find-pane name application))
-                           (or (expected-prompt application command-loop-p) default))))))
+    (let ((shown-p (asked-in-a-field-p application)))
+      (loop for (name command-loop-p default) in '((plain nil "Nothing.") (all t ""))
+            for prompt = (if shown-p nil (expected-prompt application command-loop-p))
+            do (holds (equal (shown-text (clim3:find-pane name application))
+                             (or prompt default)))
+               (when prompt (setf shown-p t))))))
 
 (define-generator gen-prompt-operation () #'consp
   (frequency (4 (tuple :ask))

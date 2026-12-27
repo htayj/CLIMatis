@@ -4439,6 +4439,17 @@
 (define-regression typein.a-switch-keeps-the-question-in-sight.field
   typein.a-switch-keeps-the-question-in-sight 0 (interactor nothing interactor prompt))
 
+(define-regression typein.the-prompt-is-seen-once.each-place
+  typein.the-prompt-is-seen-once
+  ((documentation other-prompt prompt) () (documentation) (interactor prompt))
+  ((:ask 2) (:point t) (:layout 1) (:layout 2) (:layout 3) (:layout 0) (:answer)
+   (:ask 0) (:layout 1) (:layout 3) (:answer)))
+
+(define-regression typein.the-prompt-is-seen-once.zones-taken-away
+  typein.the-prompt-is-seen-once ((prompt other-documentation documentation))
+  ((:ask 2) (:detach 0) (:detach 1) (:detach 2) (:attach) (:attach) (:attach) (:ask 0)
+   (:wait) (:detach 0) (:abort)))
+
 (define-regression typein.a-prompt-goes-to-another-window.edge
   typein.a-prompt-goes-to-another-window nil nil)
 
