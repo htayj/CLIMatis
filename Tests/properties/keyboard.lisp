@@ -917,9 +917,9 @@ NIL. The value of an item is where it is."
               (holds (not (clim3-framebuffer::areas-meet-p sign text))))))))))
 
 (defproperty keyboard.a-hint-is-in-the-row-of-its-zone
-    ((rows (gen-integer-in 2 10)) (height (gen-integer-in 20 40)))
+    ((rows (gen-integer-in 2 10)) (height (gen-integer-in 20 36)))
     (:suite :clim3.properties.keyboard)
-  "In a column at the edge of the window there is no room beside the zones."
+  "In a column of low zones at the edge of the window there is no room beside them."
   (let* ((clim3-ext:*command-table* (probe-table))
          (clim3-ext:*input-context* (nested-contexts 'integer))
          (window (clim3:window

@@ -10,7 +10,7 @@
     clim3-gadgets-default::vditch clim3-gadgets-default::hditch clim3-gadgets::cover
     clim3-gadgets::bar-action-cover clim3-gadgets::backdrop clim3-gadgets::focus-mark
     clim3-gadgets::text-background clim3-gadgets::button-edges
-    clim3-gadgets::divider-line
+    clim3-gadgets::divider-line clim3-gadgets::output-strip
     clim3-application::return-mark clim3-ext:presented-line clim3:input
     clim3-ext:compound-mixin))
 
@@ -70,7 +70,11 @@
     (let ((seen (loop for content in (zones-of-the-library)
                       append (mapcar (lambda (zone) (class-name (painter-of zone)))
                                      (remove-if-not #'of-the-library-p
-                                                    (zones-in 'clim3:zone content))))))
+                                                    (zones-in 'clim3:zone content)))))
+          ;; It is only there while something in the output is marked.
+          (strip (make-instance 'clim3-gadgets::output-strip)))
+      (5am:is (eq (expected-independence strip) (clim3-paint:known-independence strip)))
+      (push 'clim3-gadgets::output-strip seen)
       (5am:is (null (set-difference (mapcar #'class-name (library-painters))
                                     (append seen *painters-with-parts*))))
       (5am:is (null (set-difference *with-an-even-part* seen))))))
