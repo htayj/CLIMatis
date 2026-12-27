@@ -129,6 +129,11 @@
            (with-open-file (stream file :direction :output) (write-string text stream))
            (listener-script
             (format nil "list-directory ~S" (namestring directory))
+            (lambda ()
+              (let* ((path (find (truename file) (listener-presentations (listener-transcript))
+                                 :key #'clim3:gem :test #'equal))
+                     (row (clim3-ext:parent path)))
+                (5am:is (> (length (clim3-ext:paragraph-lines row 48)) 1))))
             (listener-type "show-file ")
             (press-listener-object #'listener-transcript (truename file))
             #'release-listener-button

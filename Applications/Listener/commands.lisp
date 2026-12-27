@@ -71,7 +71,7 @@
       (error "~a is not a directory." directory))
     (let ((entries (directory (make-pathname :name :wild :type :wild :defaults directory))))
       (loop for path in (sort entries #'string< :key #'namestring)
-	    do (clim3:present path :stream *standard-output*)
+	    do (clim3:present path :stream *standard-output* :wrap t)
 	       (terpri))
       (format t "~d entr~:@p~%" (length entries)))))
 
