@@ -321,6 +321,18 @@
       (floor (+ (1- (month day)) count) 12)
     (make-day (+ (year day) years) (1+ month) 1)))
 
+;;; A function without parameters that returns the day that it is.
+(defvar *today-function*
+  (lambda ()
+    (multiple-value-bind (second minute hour date month year)
+	(get-decoded-time)
+      (declare (ignore second minute hour))
+      (make-day year month date))))
+
+(defun same-day-p (day other-day)
+  (and (not (null other-day))
+       (= (day-number day) (day-number other-day))))
+
 (defun calendar-cell (zone)
   (clim3:hbrick 30 (clim3:vbrick 24 (clim3:center zone))))
 
@@ -331,9 +343,12 @@
    (make-instance 'clim3:standard-presentation
      :gem day
      :type (clim3:ptype 'calendar-day)
-     :content (let ((zone (clim3:border 3 (label (format nil "~d" (date day))))))
-		(if (and (not (null chosen-day))
-			 (= (day-number day) (day-number chosen-day)))
+     :content (let* ((text (format nil "~d" (date day)))
+		     (zone (clim3:border
+			    3 (if (same-day-p day (funcall *today-function*))
+				  (label text *heading-style* *accent*)
+				  (label text)))))
+		(if (same-day-p day chosen-day)
 		    (panel zone *chosen-day-color*)
 		    zone)))))
 
@@ -376,7 +391,7 @@
 (defmethod clim3:make-picker ((type calendar-day) day view)
   (declare (ignore view))
   (let ((wrap (clim3:wrap)))
-    (show-month wrap (first-of-month (or day *first-day*)) day)
+    (show-month wrap (first-of-month (or day (funcall *today-function*))) day)
     (clim3:border 6 wrap)))
 
 ;;; A few of the people, from all over the list.

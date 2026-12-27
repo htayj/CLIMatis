@@ -234,6 +234,23 @@
 	       (cons 0 (column-without-annotations column annotations))))
 	(values (place caret-column) (place char-column))))))
 
+;;; Return the horizontal position in CONTROL of the character at INDEX, or of
+;;; the edge that it is behind.  The first one is where CONTROL begins.
+(defun index-hpos (control index)
+  (let* ((line (field-line control))
+	 (chars (displayed-chars control (chars line)))
+	 (annotations (shown-annotations control))
+	 (column (annotated-column (min index (length chars)) annotations)))
+    (if (or (zerop column) (null (clim3-ext:client line)))
+	0
+	(max 0 (min (clim3:width control)
+		    (+ (- (column-position
+			   line (annotated-chars chars annotations) column)
+			  (offset line))
+		       (loop for zone = line then (clim3-ext:parent zone)
+			     until (eq zone control)
+			     sum (clim3:hpos zone))))))))
+
 ;;; ON-CHANGE is performed each time that the user has modified the text,
 ;;; ON-ACTIVATE when the user presses the return key, and
 ;;; ON-SELECTION-CHANGE when the user has moved the caret or modified the

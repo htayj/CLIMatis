@@ -5379,6 +5379,11 @@
     (:suite :clim3.properties.pickers :function clim3-application::has-picker-p)
   (constantly nil))
 
+(define-planted-defect pickers.a-picker-begins-at-the-edge
+    (:suite :clim3.properties.pickers
+     :method (clim3-layout::anchor-indent (clim3-application::picker-zone)))
+  (constantly 0))
+
 (define-planted-defect scrolling.output-does-not-move-the-view
     (:suite :clim3.properties.scrolling :function clim3-layout::at-end-p)
   (constantly nil))

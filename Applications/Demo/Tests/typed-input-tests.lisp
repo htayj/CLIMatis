@@ -163,13 +163,21 @@
 			  (lambda (zone) (typep zone 'clim3-gadgets:button)))
 			 index))))))
 
+;;; It is always the same day in this test.
 (test typed-input.calendar
+  (let ((clim3-demo-typed-input::*today-function*
+	  (lambda ()
+	    (clim3-demo-typed-input::find-day "2026-12-24"))))
+    (try-calendar)))
+
+(defun try-calendar ()
   (run-script
    'clim3-demo-typed-input:typed-input
    `(,@(type-events "book-leave ada.abel ")
      ,(check-calendar nil)
      (:key :f4)
      ,(check-calendar t)
+     (:snapshot "calendar-today")
      ,(turn-month 1)
      (:snapshot "calendar")
      ,(click-date 30)

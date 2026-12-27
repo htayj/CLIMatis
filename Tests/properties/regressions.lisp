@@ -5269,6 +5269,9 @@
 
 (define-regression pickers.always-shown.prompt pickers.always-shown nil 5)
 
+(define-regression pickers.the-picker-is-for-the-caret.begins-at-the-part
+  pickers.the-picker-is-for-the-caret :accept t ((:type "3 to ") (:toggle) (:click 5)))
+
 (define-regression scrolling.a-following-view-goes-along-with-the-end.output-at-the-end
   scrolling.a-following-view-goes-along-with-the-end
   (30 30 30) nil ((:write 20) (:look 0) (:write 5)))

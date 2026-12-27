@@ -35,10 +35,23 @@
 
 (defclass picker-zone (clim3-gadgets:transient-zone) ())
 
+;;; The picker begins where the part of the text begins that it is for.
+(defmethod clim3-layout::anchor-indent ((floating picker-zone))
+  (let* ((field (clim3-layout::anchor floating))
+	 (picker (picker field))
+	 (indices (indices field)))
+    (if (or (null picker) (null indices))
+	0
+	(clim3-gadgets::index-hpos
+	 field
+	 (aref indices (min (start picker) (1- (length indices))))))))
+
 (defclass picker ()
   ((%wrap :initform (clim3:wrap) :reader picker-wrap)
    ;; The zone around the wrap while it is shown, or NIL.
    (%transient :initform nil :accessor transient)
+   ;; Where the part starts that the picker is for.
+   (%start :initform 0 :accessor start)
    ;; What the picker was made for.  See PICKER-PLACES.
    (%places :initform '() :accessor places)))
 
@@ -81,9 +94,12 @@
 			 (equal objects1 objects2)))
        (eq (first (first (last places1))) (first (first (last places2))))))
 
+;;; Return a zone and where the part starts that it is for, or NIL.
 (defun make-picker-for (places view)
-  (loop for (type nil objects) in places
-	  thereis (clim3:make-picker type (first objects) view)))
+  (loop for (type start objects) in places
+	for zone = (clim3:make-picker type (first objects) view)
+	do (unless (null zone)
+	     (return (values zone start)))))
 
 (defun hide-picker (field)
   (let ((picker (shiftf (picker field) nil)))
@@ -118,15 +134,16 @@
 	 (places (picker-places reading (known-caret field)))
 	 (picker (picker field)))
     (unless (and (not (null picker)) (same-places-p places (places picker)))
-      (let ((zone (make-picker-for places
-				   (clim3-presentation::view reading))))
+      (multiple-value-bind (zone start)
+	  (make-picker-for places (clim3-presentation::view reading))
 	(cond ((null zone)
 	       (hide-picker field))
 	      (t
 	       (when (null picker)
 		 (setf picker (make-instance 'picker)
 		       (picker field) picker))
-	       (setf (places picker) places)
+	       (setf (places picker) places
+		     (start picker) start)
 	       (show-picker field picker zone)))))))
 
 ;;; This function is called when the contents of FIELD have been read.
