@@ -2488,10 +2488,16 @@
   fallback.measured-like-painted 0 "́")
 
 (define-regression fallback.late-glyphs-are-shown.after-three-seconds
-  fallback.late-glyphs-are-shown :text "a漢字b" 1 (1 3))
+  fallback.late-glyphs-are-shown :text "a漢字b" 1 (1 3) :nothing)
 
 (define-regression fallback.late-glyphs-are-shown.editor
-  fallback.late-glyphs-are-shown :editor "a漢字b" 3/2 (1/10 3/10))
+  fallback.late-glyphs-are-shown :editor "a漢字b" 3/2 (1/10 3/10) :nothing)
+
+(define-regression fallback.late-glyphs-are-shown.before-the-event-loop
+  fallback.late-glyphs-are-shown :text "e漢́" 2 (1/10 3/10) :wait)
+
+(define-regression fallback.late-glyphs-are-shown.already-in-the-first-look
+  fallback.late-glyphs-are-shown :text "e漢́" 2 (1/10 3/10) :update)
 
 (define-regression fallback.fonts-of-styles-are-waited-for.three-seconds
   fallback.fonts-of-styles-are-waited-for (1 3) nil)
