@@ -96,6 +96,7 @@
 	(clim3:*key-handler* (make-instance 'application-key-handler))
 	(clim3:*button-handler* clim3:*null-button-handler*)
 	(clim3-ext:*input-context* '())
+	(clim3-presentation::*supply-source* nil)
 	(clim3-presentation:*requests-behind-menu* '())
 	(clim3-ext:*command-table* nil)
 	(*dialog* nil)

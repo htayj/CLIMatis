@@ -61,9 +61,101 @@
 (define-regression input-combinations.return-belongs-to-the-inner-dialog.edit
   input-combinations.return-belongs-to-the-inner-dialog 9 nil)
 
+;;; A callback can leave the inner dialog without returning from it.
+(defproperty input-combinations.each-control-belongs-to-its-dialog
+    ((kind (gen-member :text :toggle :done :cancel)) (digit (gen-integer-in 2 9)))
+    (:suite :clim3.properties.input-combinations :cost :stateful)
+  (with-edges (:width 650 :height 500)
+    (setf (clim3-application::port clim3:*application*) clim3:*port*)
+    (let ((left-p nil))
+      (run-script
+       (list (lambda ()
+               (settle)
+               (holds (eq :left
+                          (catch 'leave-inner
+                            (clim3:accepting-values (:place :window)
+                              (clim3:field :inner 'string :default "inner")))))
+               (holds (eql (if (eq kind :text) digit 1) (clim3:field-value :outer)))
+               (holds (eq (eq kind :toggle) (clim3:field-value :flag)))
+               (setf left-p t)
+               (clim3:finish-dialog))
+             (lambda ()
+               (ecase kind
+                 (:text (clim3-framebuffer:handle-text-input (edge-entry) (princ-to-string digit)))
+                 (:toggle
+                  (let ((toggle (first (zones-in 'clim3-gadgets:toggle (edge-window)))))
+                    (setf (clim3-gadgets:value toggle) t)
+                    (clim3-gadgets:value-changed toggle t)))
+                 ((:done :cancel)
+                  (let* ((frame (first (zones-in 'clim3-application::dialog-frame (edge-window))))
+                         (buttons (zones-in 'clim3-gadgets:button frame)))
+                    (holds (= 2 (length buttons)))
+                    (clim3-gadgets::clicked (nth (if (eq kind :done) 0 1) buttons) nil))))
+               (holds (not (nth-value 1 (clim3:field-value :outer))))
+               (holds (equal "inner" (clim3:field-value :inner)))
+               (throw 'leave-inner :left)))
+       (lambda ()
+         (clim3:accepting-values (:place :edge)
+           (list (clim3:field :outer 'integer :default 1)
+                 (clim3:field :flag 'boolean :default nil :style :toggle)
+                 (when (clim3:field-value :flag) (clim3:field :more 'integer :default 2))))))
+      (holds left-p))))
+
+(define-regression input-combinations.each-control-belongs-to-its-dialog.throw
+  input-combinations.each-control-belongs-to-its-dialog :text 8)
+(define-regression input-combinations.each-control-belongs-to-its-dialog.toggle
+  input-combinations.each-control-belongs-to-its-dialog :toggle 8)
+(define-regression input-combinations.each-control-belongs-to-its-dialog.done
+  input-combinations.each-control-belongs-to-its-dialog :done 8)
+(define-regression input-combinations.each-control-belongs-to-its-dialog.cancel
+  input-combinations.each-control-belongs-to-its-dialog :cancel 8)
+
+;;; Moving the focus need not change the contents of either field.
+(defproperty input-combinations.the-restored-request-follows-the-focus
+    ((digit (gen-integer-in 3 9)) (throw-p (gen-boolean)))
+    (:suite :clim3.properties.input-combinations :cost :stateful)
+  (with-edges (:width 650 :height 500)
+    (setf (clim3-application::port clim3:*application*) clim3:*port*)
+    (let* ((other nil)
+           (result
+             (run-script
+              (list (lambda ()
+                      (setf other (entry-field (second (dialog-entries))))
+                      (clim3:focus other)
+                      (clim3:focus (entry-field (first (dialog-entries))))
+                      (catch 'leave-inner
+                        (clim3:accepting-values (:place :window) (clim3:field :inner 'string)))
+                      (clim3:supply digit)
+                      (clim3:finish-dialog))
+                    (lambda ()
+                      (clim3:focus other)
+                      (if throw-p (throw 'leave-inner nil) (clim3:cancel-dialog))))
+              (lambda ()
+                (clim3:accepting-values (:place :edge)
+                  (list (clim3:field :a 'integer :default 1)
+                        (clim3:field :b 'integer :default 2)))))))
+      (holds (equal result (list (list :a 1 :b digit) t))))))
+
+(define-regression input-combinations.the-restored-request-follows-the-focus.second
+  input-combinations.the-restored-request-follows-the-focus 7 nil)
+(define-regression input-combinations.the-restored-request-follows-the-focus.throw
+  input-combinations.the-restored-request-follows-the-focus 7 t)
+
+(defun drag-to-number (number)
+  (flet ((point (value)
+           (let ((zone (find value (zones-in 'clim3:standard-presentation (picker-zone))
+                             :key #'clim3:gem)))
+             (multiple-value-bind (x y) (zone-origin zone)
+               (clim3-framebuffer:handle-pointer-position
+                (edge-entry) (+ x (floor (clim3:width zone) 2)) (+ y (floor (clim3:height zone) 2)))))))
+    (point 1)
+    (clim3-framebuffer:handle-button-press (edge-entry) 1 0)
+    (unwind-protect (point number)
+      (clim3-framebuffer:handle-button-release (edge-entry) 1 0))))
+
 ;;; A picker never answers a request, not even the one for its own field.
 (defproperty input-combinations.a-picker-inserts-in-its-own-field
-    ((kind (gen-member :alone :other :own)) (way (gen-member :slide :click :target))
+    ((kind (gen-member :alone :other :own)) (way (gen-member :slide :click :target :drag :drop))
      (number (gen-integer-in 3 9)))
     (:suite :clim3.properties.input-combinations :cost :stateful)
   (with-edges (:width 600 :height 450)
@@ -83,6 +175,17 @@
                (let ((chosen (ecase way
                                (:slide (slide-to number) number)
                                (:click (click-on-number number) number)
+                               ((:drag :drop)
+                                (with-translators ('())
+                                  (clim3-ext:add-translator
+                                   (make-instance 'clim3:drag-translator
+                                     :name 'pick-by-dragging :from-type 'picked-number
+                                     :destination-type 'picked-number :to-type 'picked-number
+                                     :function (lambda (from to) (declare (ignore from)) to)))
+                                  (if (eq way :drag)
+                                      (click-on-number number)
+                                      (drag-to-number number))
+                                  number))
                                (:target (choose-with-keys 1)))))
                  (settle)
                  (holds chosen)
@@ -103,6 +206,42 @@
   input-combinations.a-picker-inserts-in-its-own-field :own :click 7)
 (define-regression input-combinations.a-picker-inserts-in-its-own-field.alone
   input-combinations.a-picker-inserts-in-its-own-field :alone :target 7)
+
+(define-regression input-combinations.a-picker-inserts-in-its-own-field.short-drag
+  input-combinations.a-picker-inserts-in-its-own-field :other :drag 7)
+(define-regression input-combinations.a-picker-inserts-in-its-own-field.drop
+  input-combinations.a-picker-inserts-in-its-own-field :other :drop 7)
+
+;;; A new interaction in a picker callback has its own destinations.
+(defproperty input-combinations.a-picker-callback-can-ask-a-question
+    ((dialog-p (gen-boolean)) (number (gen-integer-in 3 9)))
+    (:suite :clim3.properties.input-combinations :cost :stateful)
+  (with-edges (:width 600 :height 450)
+    (let ((field (clim3:typed-field 'picked-number :value 2))
+          (*picker-calls* '()))
+      (setf (clim3-application::port clim3:*application*) clim3:*port*)
+      (setf (clim3:child (edge-window)) (clim3:top (clim3:vsnug field)))
+      (settle)
+      (clim3:focus field)
+      (press-key :f4)
+      (settle)
+      (let ((clim3-presentation::*supply-source*
+              (first (zones-in 'clim3-gadgets:slider (picker-zone)))))
+        (holds clim3-presentation::*supply-source*)
+        (if dialog-p
+            (let ((result
+                    (run-script (list (supply number) #'clim3:finish-dialog)
+                                (lambda () (clim3:accepting-values (:place :window)
+                                             (clim3:field :n 'integer))))))
+              (holds (equal result (list (list :n number) t))))
+            (clim3-application::call-as-application
+             clim3:*application* (lambda () (holds (not (clim3:supply number)))))))
+      (holds (eql 2 (clim3:typed-field-object field))))))
+
+(define-regression input-combinations.a-picker-callback-can-ask-a-question.application
+  input-combinations.a-picker-callback-can-ask-a-question nil 7)
+(define-regression input-combinations.a-picker-callback-can-ask-a-question.dialog
+  input-combinations.a-picker-callback-can-ask-a-question t 7)
 
 ;;; A non-modal dialog leaves whole requests, not invisible parts.
 (defproperty input-combinations.a-dialog-covers-the-part
