@@ -482,6 +482,10 @@ to the port.  This function does not return normally unless
 \code{destroy-port} is called in the thread running it; otherwise it
 is terminated by a non-local transfer of control from some handler.
 
+\code{event-loop} can be called again while it runs, for instance in a
+command.  At present, an error is signaled if some other thread is
+running the event loop of \code{port}.
+
 \Defun {find-port} {\optional (display-server :default)}
 
 Return the oldest port for \code{display-server} that has not been

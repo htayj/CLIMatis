@@ -757,21 +757,28 @@ instead a string describing the prospective drop or saying that nothing
 accepts the object here.
 
 The menu and pointer use the same translator documentation.  By default
-a command is described by its text, another result by ``Use'' and its
-text, including when the presentation itself answers the request.
+a command is described by its \code{command-label}, followed by the
+arguments that are given, another result by ``Use'' and its text,
+including when the presentation itself answers the request.
 An action uses the translator's name as a choice name.  Before a drag,
 a non-action drag translator uses ``Drag'' and the source text.  Object
 texts occupy one line and are abbreviated to at most 60 characters.
 
+\Defun {current-prompt} {}
+
+Return the prompt of the innermost request, which is a string or
+\code{nil}.
+
 \Defgeneric {note-pointer-documentation} {application view entries}
 
-Report changes of documentation, application or view.  The default
+Report changes of documentation, prompt, application or view.  The default
 primary method does nothing.  An after method updates the panes below.
 
 \Defclass {pointer-documentation-pane}
 
-A zone that shows what \code{pointer-documentation} returns as a line of
-text.  A pane shows the documentation while it is in a window, which can
+A zone that shows, as a line of text, the prompt of the innermost
+request, if there is one, followed by what \code{pointer-documentation}
+returns.  A pane shows the documentation while it is in a window, which can
 be any window of the port, and takes the present documentation as soon
 as it is attached; in no window it is not kept up to date.
 Instantiating the class with \code{make-instance} works like the

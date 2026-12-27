@@ -1148,7 +1148,10 @@ as for its superclass.
 An event of the wheel is handled by the innermost scroll zone that can still
 move in the direction of the event.  No command is involved, so this also works
 while a command waits for an argument.  One step of the wheel is three lines
-vertically, and two lines horizontally.
+vertically, and two lines horizontally.  Together with the shift key,
+the wheel only moves views sideways.  If the window system has already
+turned such an event around, it stays that way: the larger one of the
+two distances counts.
 
 \subsection{Scrollbar}
 \label{sec-zones-layout-scrollbar}
