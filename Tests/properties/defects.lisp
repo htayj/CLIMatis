@@ -4013,3 +4013,8 @@
   (lambda (parameters earlier named-p buffer view)
     (declare (ignore named-p))
     (call-original parameters earlier nil buffer view)))
+
+(define-planted-defect typed-input.a-space-completes-nothing
+    (:suite :clim3.properties.typed-input
+     :function clim3-application::complete-before-space)
+  (constantly nil))

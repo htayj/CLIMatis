@@ -228,5 +228,17 @@
 	       (catch 'clim3:abort
 		 (clim3:command-loop-iteration clim3:*application* view))))))
 
+;;; This function is called when the user asks for a dialog in place of the
+;;; rest of a command line.  ARGUMENTS are the ones that have been typed, with ?
+;;; for the ones that are missing.  Return an action, or NIL if the user has
+;;; given up or there is no dialog.
+(defgeneric clim3-ext:complete-command-in-dialog
+    (application command-name arguments))
+
+(defmethod clim3-ext:complete-command-in-dialog
+    (application command-name arguments)
+  (declare (ignore application command-name arguments))
+  nil)
+
 (clim3:define-command clim3:abort ()
   (throw 'clim3:abort nil))

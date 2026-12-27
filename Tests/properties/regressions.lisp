@@ -3909,3 +3909,12 @@
 
 (define-regression command.defaults-are-those-of-the-call.nothing-given
   command.defaults-are-those-of-the-call 3 nil nil nil)
+
+(define-regression typed-input.space-completes-a-single-name.completed
+  typed-input.space-completes-a-single-name ((#\a #\b) (#\b)) (#\a) :end)
+
+(define-regression typed-input.space-completes-a-single-name.right-as-it-is
+  typed-input.space-completes-a-single-name ((#\a #\b) (#\a)) (#\a) :end)
+
+(define-regression typed-input.space-completes-a-single-name.quoted
+  typed-input.space-completes-a-single-name ((#\a #\Space #\b)) (#\a) :quoted)

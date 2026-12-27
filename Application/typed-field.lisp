@@ -286,3 +286,28 @@
     ((field typed-field) (event clim3:key-press-event))
   (or (handle-key-first field event)
       (call-next-method)))
+
+;;; If the word before the caret is wrong, and it is the beginning of a single
+;;; name, replace it by that name.  A quoted word can have spaces, so it is left
+;;; alone.
+(defun complete-before-space (field)
+  (let ((reading (reading field))
+	(indices (indices field)))
+    (multiple-value-bind (text start end)
+	(if (or (null reading)
+		(null (clim3-presentation::failure reading))
+		(not (null (clim3-gadgets::selection field))))
+	    nil
+	    (clim3-presentation::unique-completion reading))
+      (when (and (not (null text))
+		 (= (aref indices end) (clim3-gadgets:caret-index field))
+		 (char/= #\" (char (clim3-gadgets:value field)
+				   (aref indices start))))
+	(replace-text field (aref indices start) (aref indices end) text)))))
+
+(defmethod clim3:handle-event
+    ((field typed-field) (event clim3:text-input-event))
+  (when (and (string= (clim3:event-text event) " ")
+	     (clim3:accepts-text-p field))
+    (complete-before-space field))
+  (call-next-method))

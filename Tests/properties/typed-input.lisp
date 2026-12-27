@@ -717,3 +717,43 @@ a list of the values of FUNCTION, or a keyword that says how it was left."
           (push (object step) expected)))
       (classify (length expected))
       (holds (equal (mapcar #'second *noted-answers*) expected)))))
+
+;;; A space completes the word before it as Return does, unless that is right as it is.
+(defproperty typed-input.space-completes-a-single-name
+    ((names (list (list (gen-member #\a #\b #\A #\Space) :min-length 1 :max-length 4)
+                  :min-length 1 :max-length 6))
+     (typed (list (gen-member #\a #\b #\B) :min-length 1 :max-length 4))
+     (way (gen-member :end :quoted :inside)))
+    (:suite :clim3.properties.typed-input)
+  (let* ((names (loop for name in names collect (coerce name 'string)))
+         (typed (format nil "~:[~;\"~]~A" (eq way :quoted) (coerce typed 'string)))
+         (word (string-left-trim "\"" typed))
+         (matches (remove-if-not (lambda (name)
+                                   (alexandria:starts-with-subseq word name
+                                                                  :test #'char-equal))
+                                 names))
+         (completed-p (and (eq way :end)
+                           (= 1 (length matches))
+                           (string-not-equal word (first matches))))
+         (completed (if completed-p
+                        (with-output-to-string (stream)
+                          (clim3:write-token (first matches) stream))
+                        typed)))
+    (classify completed-p)
+    (accept-typed
+     (clim3:ptype 'member :choices (typed-persons names) :name-key #'typed-person-name)
+     (list (lambda ()
+             (clim3:focus (typing-field))
+             (clim3-framebuffer:handle-text-input (typing-entry) typed)
+             (when (eq way :inside)
+               (type-keystroke (typing-entry) '(:left)))
+             (clim3-framebuffer:handle-text-input (typing-entry) " ")
+             (let ((position (- (length completed) (if (eq way :inside) 1 0))))
+               (holds (string= (clim3-gadgets:value (typing-field))
+                               (concatenate 'string (subseq completed 0 position) " "
+                                            (subseq completed position)))))
+             (when completed-p
+               (type-keystroke (typing-entry) '(#\z :control))
+               (holds (string= completed (clim3-gadgets:value (typing-field))))
+               (type-keystroke (typing-entry) '(#\z :control))
+               (holds (string= typed (clim3-gadgets:value (typing-field))))))))))

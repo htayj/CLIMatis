@@ -296,7 +296,7 @@
    #:wait-for-answer #:await-answer #:note-answer
    #:command-parameters #:parameter-name #:parameter-kind #:parameter-type
    #:parameter-prompt #:parameter-documentation #:parameter-keyword
-   #:parameter-default
+   #:parameter-default #:complete-command-in-dialog
    #:add-translator #:perform-translator
    #:presentation-menu-entries #:choose-from-presentation-menu
    #:refresh-pointer
