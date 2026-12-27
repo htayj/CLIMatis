@@ -12,7 +12,7 @@
 ;;;
 ;;; Generic function PARENT.
 ;;;
-;;; Return the current parent of the zone. 
+;;; Return the current parent of the zone.
 
 (defgeneric clim3-ext:parent (zone))
 
@@ -26,7 +26,7 @@
 ;;; should not be used directly by applications.  It is called
 ;;; indirectly as a result of connecting the zone to a client, or as a
 ;;; result of adding or removing the zone as a child of some other
-;;; zone by calling (SETF CHILDREN). 
+;;; zone by calling (SETF CHILDREN).
 
 ;;; FIXME: change (setf parent) to set-parent.
 

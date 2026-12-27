@@ -2,10 +2,10 @@
 
 (defclass butcon (clim3:pile release-action)
   ((%highlight-wrap :accessor highlight-wrap)))
-  
+
 
 ;;; BUTCON (subclass of PILE)
-;;;   CENTER  
+;;;   CENTER
 ;;;     BORDER (surrounding label)
 ;;;       label
 ;;;   BUTTON-EDGES

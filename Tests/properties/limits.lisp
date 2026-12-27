@@ -35,7 +35,7 @@
      root (* scale 200) (* scale 20 line-count) scale
      (lambda (entry)
        (clim3-framebuffer:update-entry entry)
-       (let* ((extents '()))
+       (let ((extents '()))
          (clim3-text::map-over-lines (lambda (top bottom) (push (list top bottom) extents))
                                      paragraph)
          (destructuring-bind (top bottom) (nth (mod line line-count) extents)

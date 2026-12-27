@@ -589,6 +589,7 @@
 ;;; These methods are called before the ones of FOCUS-MIXIN.
 (defmethod clim3:focus-gained progn ((control text-control))
   (setf (focused-p control) t)
+  (cancel-input control)
   (clim3-edit:end-command-sequence (buffer control))
   (restart-blinking control))
 
@@ -851,9 +852,9 @@
   (check-type range (or null (cons (integer 0) (integer 0))))
   (when (hidden-p control)
     (error "There can not be an object in the hidden text of ~s." control))
-  (let* ((buffer (buffer control))
-	 (string (clim3:present-to-string object type))
-	 (label (clim3:ptype type)))
+  (let ((buffer (buffer control))
+	(string (clim3:present-to-string object type))
+	(label (clim3:ptype type)))
     (when (every (lambda (char) (char= char #\Newline)) string)
       (error "The object ~s does not have a text." object))
     (drop-composition control)
@@ -887,11 +888,11 @@
 ;;; index in the value where each of them starts, and of the length of the
 ;;; value.
 (defun text-elements (control)
-  (let* ((string (value control))
-	 (buffer (buffer control))
-	 (elements '())
-	 (indices '())
-	 (index 0))
+  (let ((string (value control))
+	(buffer (buffer control))
+	(elements '())
+	(indices '())
+	(index 0))
     (flet ((add (element new-index)
 	     (push element elements)
 	     (push index indices)
@@ -1022,8 +1023,13 @@
 (defun drop-composition (control)
   (unless (null (composition control))
     (set-composition control nil)
-    (let ((root (clim3-ext:root-zone control)))
-      (clim3-ext:cancel-composition (clim3-ext:parent root) root))))
+    (cancel-input control)))
+
+;;; What the input method is composing when CONTROL gets the focus was meant for
+;;; another control, which may no longer be in the window.
+(defun cancel-input (control)
+  (let ((root (clim3-ext:root-zone control)))
+    (clim3-ext:cancel-composition (clim3-ext:parent root) root)))
 
 (defun without-control-characters (string)
   (remove-if-not #'graphic-char-p string))

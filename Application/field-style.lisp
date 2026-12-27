@@ -115,7 +115,7 @@
   (declare (ignore value-p))
   (list-control type :one value on-change enabled-p))
 
-(defparameter *slider-width* 160)
+(defparameter *slider-width* 200)
 
 (defmethod clim3-ext:make-field-control
     ((style (eql :slider)) (type clim3:real-type)
@@ -128,4 +128,5 @@
 		  (clim3-gadgets:slider
 		   :min low :max high :value (if value-p value low)
 		   :step (if (typep type 'clim3:integer-type) 1 nil)
+		   :show-value t
 		   :on-change on-change :enabled-p enabled-p))))

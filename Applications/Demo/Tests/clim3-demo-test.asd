@@ -1,7 +1,7 @@
 (cl:in-package #:asdf-user)
 
-(defsystem :clim3-demo-test
-  :depends-on (:clim3-demo :fiveam :zpng :bordeaux-threads
+(defsystem "clim3-demo-test"
+  :depends-on ("clim3-demo" "fiveam" "zpng" "bordeaux-threads"
 	       "clim3-test-guard")
   :serial t
   :components

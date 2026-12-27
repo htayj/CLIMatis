@@ -14,6 +14,7 @@
   :title "Chart"
   :group :graphics
   :page-width 780
+  :page-height 420
   :documentation "Hatches, contrasting colors and dashes, and printing."
   :commands (take-picture print-chart)
   :keystrokes (((#\t) take-picture)

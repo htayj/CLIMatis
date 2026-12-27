@@ -61,6 +61,7 @@
      (%move-count :initform 0 :accessor move-count)
      (%board-wrap :initform (clim3:wrap) :reader board-wrap))
   :title "Fifteen"
+  :page-height 280
   :group :games
   :documentation "Click on a tile next to the gap, or use the arrow keys."
   :commands (move-tile slide shuffle)

@@ -38,8 +38,8 @@
 (defun check-damage (entry before &optional expected-damage)
   "Update the window of ENTRY, which shows BEFORE, and return what it shows then.
 EXPECTED-DAMAGE is :EVERYTHING, :NOTHING or NIL."
-  (let* ((port (clim3-framebuffer:port entry))
-         (pixels (shown-pixels entry)))
+  (let ((port (clim3-framebuffer:port entry))
+        (pixels (shown-pixels entry)))
     (setf (port-damage port) '())
     ;; A window with a new size can keep some of the old pixels.
     (when (multiple-value-bind (width height)
@@ -1600,9 +1600,9 @@ is the one that has an entire number of pixels at the scale 5/4.")
         (array (numbered-pixels 0 width height)))
     (loop for (width height keep-p) in sizes
           for number from 1
-          do (let* ((before (alexandria:copy-array array))
-                    (vector (sb-ext:array-storage-vector array))
-                    (new (clim3-framebuffer::resized-pixels array height width keep-p)))
+          do (let ((before (alexandria:copy-array array))
+                   (vector (sb-ext:array-storage-vector array))
+                   (new (clim3-framebuffer::resized-pixels array height width keep-p)))
                (holds (typep new '(simple-array (unsigned-byte 32) (* *))))
                (holds (equal (array-dimensions new) (list height width)))
                (holds (= (array-total-size new) (* width height)))

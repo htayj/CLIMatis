@@ -242,11 +242,11 @@
 
 ;;; The column P99-GC has the updates without a garbage collection.
 (defun print-case (name samples work parts)
-  (let* ((times (mapcar #'sample-microseconds samples))
-	 (collections (remove 0 (mapcar #'sample-collection samples)))
-	 (others (loop for sample in samples
-		       when (zerop (sample-collection sample))
-			 collect (sample-microseconds sample))))
+  (let ((times (mapcar #'sample-microseconds samples))
+	(collections (remove 0 (mapcar #'sample-collection samples)))
+	(others (loop for sample in samples
+		      when (zerop (sample-collection sample))
+			collect (sample-microseconds sample))))
     (format t "~&~32a ~7,2f ~7,2f ~7,2f ~8,2f ~8d  ~d in ~d~@[, ~{~,1f, ~,1f~}~]~%"
 	    name
 	    (milliseconds (median times))

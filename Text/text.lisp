@@ -43,7 +43,7 @@
 ;;; zone.
 (defun text (string style color)
   (make-instance 'text :style style :chars (copy-seq string) :color color))
-  
+
 ;;; The style can have components that come from the default style.
 (defmethod clim3-ext:appearance ((zone text))
   (list* (chars zone) (clim3:merge-text-styles (style zone))

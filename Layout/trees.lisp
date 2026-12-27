@@ -23,7 +23,7 @@
 ;;;
 ;;; Class TREE.
 ;;;
-;;; A tree can have no children or a single child. 
+;;; A tree can have no children or a single child.
 
 (defclass tree (clim3:standard-zone
 		clim3-ext:compound-mixin
@@ -45,7 +45,7 @@
 	(progn (clim3-ext:ensure-vsprawl-valid root)
 	       (setf (clim3-ext:vsprawl zone)
 		     (clim3:vsprawl root))))))
-				      
+
 (defmethod clim3-ext:compute-hsprawl ((zone tree))
   (let ((root (2-3-tree:root zone)))
     (if (null root)
@@ -106,7 +106,7 @@
     (clim3-ext:ensure-vsprawl-valid item)
     (setf (clim3-ext:vsprawl zone)
 	  (clim3:vsprawl item))))
-				      
+
 (defmethod clim3-ext:compute-hsprawl ((zone leaf))
   (let ((item (2-3-tree:item zone)))
     (clim3-ext:ensure-hsprawl-valid item)

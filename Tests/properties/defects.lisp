@@ -2572,6 +2572,14 @@
     (declare (ignore entry before))
     (clim3-application::leave-fields dialog)))
 
+(define-planted-defect dialogs.a-composition-moves-with-the-focus
+    (:suite :clim3.properties.dialogs :function clim3-gadgets::cancel-input)
+  (constantly nil))
+
+(define-planted-defect dialogs.sliders-have-no-number
+    (:suite :clim3.properties.dialogs :function clim3-gadgets::show-value)
+  (constantly nil))
+
 (define-planted-defect outlines.curves-are-lines
     (:suite :clim3.properties.outlines :function clim3-outline::curve-to)
   (lambda (sink x1 y1 x2 y2 x y)

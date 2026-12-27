@@ -4,8 +4,8 @@
 ;;;
 ;;; Generic function WIDTH.
 ;;;
-;;; Return the current width of the zone.  
-;;; 
+;;; Return the current width of the zone.
+;;;
 ;;; If the zone is the root zone and it is connected to some display
 ;;; server, then this value reflects the width of the corresponding
 ;;; top-level window.
@@ -87,7 +87,7 @@
 ;;;
 ;;; Function IMPOSE-SIZE.
 ;;;
-;;; This function is called in order to set the size of a zone.  
+;;; This function is called in order to set the size of a zone.
 
 (defun clim3-ext:impose-size (zone width height)
   (setf (clim3-ext:width zone) width)

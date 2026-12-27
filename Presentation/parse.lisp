@@ -219,8 +219,8 @@
 ;;; INPUT-INCOMPLETE.
 (defun clim3:read-token (buffer)
   (clim3:skip-whitespace buffer)
-  (let* ((start (clim3:buffer-position buffer))
-	 (element (clim3:peek-element buffer)))
+  (let ((start (clim3:buffer-position buffer))
+	(element (clim3:peek-element buffer)))
     (setf (token-start buffer) start
 	  (token-types buffer) *parsing*
 	  (open-p buffer) nil)
