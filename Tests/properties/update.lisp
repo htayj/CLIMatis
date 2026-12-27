@@ -590,7 +590,8 @@ for its number and the node."
     ;; It is only there while something is asked for.
     clim3-application::interactor-field clim3:field clim3-application::dialog-field
     clim3-gadgets::overlay clim3-application::typein
-    clim3-application::typein-pane clim3-application::typeout))
+    clim3-application::typein-pane clim3-application::typeout
+    clim3-application::possibility clim3-application::more-names))
 
 (defun zone-classes-of-the-library ()
   (let ((classes '()))
