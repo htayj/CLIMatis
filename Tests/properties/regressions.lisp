@@ -2325,6 +2325,9 @@
 (define-regression update.unused-zones-can-change-places.field-with-a-wrong-range
   update.unused-zones-can-change-places (:text-field 5 nil) t)
 
+(define-regression update.unused-zones-can-change-places.at-the-end
+  update.unused-zones-can-change-places (:brick 0 nil (:following-vscroll 0 nil (:canvas 0 nil))) t)
+
 (define-regression modal.return-presses-the-framed-button.first
   modal.return-presses-the-framed-button 2 nil)
 

@@ -5681,3 +5681,10 @@
     (:suite :clim3.properties.command-dialogs :function clim3-application::offered-argument)
   (lambda (offer)
     (if (consp offer) (first offer) nil)))
+
+(define-planted-defect update.a-view-at-the-end-was-moved
+    (:suite :clim3.properties.update
+     :method (clim3-layout::view-moved-p (clim3:following-vscroll t)))
+  (lambda (zone child)
+    (declare (ignore zone))
+    (/= 0 (clim3:vpos child))))
