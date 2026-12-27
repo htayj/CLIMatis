@@ -2349,6 +2349,10 @@
                          :vpos (clim3:event-vpos event)))
         (call-original bar layer event))))
 
+(define-planted-defect inspect.an-outer-label-copies-a-secret
+    (:suite :clim3.properties.inspect :function clim3-inspect::secret-content-p)
+  (constantly nil))
+
 (define-planted-defect inspect.every-command-is-active
     (:suite :clim3.properties.inspect :function clim3-inspect::inactive-reason)
   (constantly nil))

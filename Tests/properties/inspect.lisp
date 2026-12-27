@@ -137,3 +137,65 @@
          (when (eq place :modal)
            (holds (eq :blocked-by-layer (getf (clim3-inspect:why-click button) :reason))))
          (holds (= 1 (length (clim3-demo-dialogs::notes (clim3-demo:current-demo))))))))))
+
+(defclass inspection-probe (clim3:standard-application)
+  ((contents :initarg :contents :reader inspection-contents)))
+
+(defmethod clim3:make-application-window ((application inspection-probe))
+  (clim3:frame 0 520 nil 0 360 nil (inspection-contents application)))
+
+(defun check-inspection-secret (row)
+  (holds (getf row :secret-p))
+  (dolist (key '(:object :text :command :default))
+    (holds (eq :absent (getf row key :absent)))))
+
+(defun inspect-with-canary (canary)
+  (let ((data (clim3-inspect:snapshot)))
+    (with-standard-io-syntax
+      (let ((*print-circle* nil) (*print-readably* nil))
+        (holds (not (search canary (prin1-to-string data))))))
+    data))
+
+(defproperty inspect.secrets-are-absent
+    ((number (gen-integer-in 0 1000000)))
+    (:suite :clim3.properties.inspect :cost :heavy)
+  (let* ((canary (format nil "InspectCanary~D" number))
+         (action (list 'typed-secrets (list canary) 5))
+         (table (clim3:make-command-table :commands '(typed-secrets)))
+         (secret (make-instance 'clim3:standard-presentation
+                   :gem canary :type 'typed-secret :content (clim3-demo:label canary)))
+         (outer (make-instance 'clim3:standard-presentation :gem :outer :content secret))
+         (button (clim3-demo:command-button canary action))
+         (public (clim3:present 7))
+         (application (make-instance 'inspection-probe
+                        :command-table table :contents (clim3:vbox* outer button public))))
+    (clim3-ext:add-translator
+     (make-instance 'clim3:translator :name 'inspect-secrets
+                    :from-type 'integer :to-type 'clim3:command
+                    :function (lambda (object) (declare (ignore object)) action))
+     table)
+    (labels ((check-window ()
+               (let* ((data (inspect-with-canary canary))
+                      (rows (getf (first (getf data :windows)) :presentations))
+                      (row (inspected-row public :zone rows)))
+                 (check-inspection-secret (first (getf data :commands)))
+                 (dolist (zone (list outer secret button))
+                   (check-inspection-secret (inspected-row zone :zone rows)))
+                 (holds (null (getf row :commands)))
+                 (check-inspection-secret (first (getf row :translations)))
+                 (check-inspection-secret
+                  (first (getf (clim3-inspect:why-click public) :translations))))
+               (clim3:accepting-values ()
+                 (list (clim3:field :password 'typed-secret :default canary))))
+             (check-fields ()
+               (let* ((data (inspect-with-canary canary))
+                      (window (first (getf data :windows)))
+                      (dialog (first (getf window :dialogs)))
+                      (field (first (getf dialog :fields))))
+                 (check-inspection-secret field)
+                 (holds (getf field :control))
+                 (check-inspection-secret (first (getf data :requests))))))
+      (let ((port (make-instance 'scripted-port :script (list #'check-window #'check-fields))))
+        (holds (eq :end-of-script
+                   (catch 'end-of-script (clim3:run-application application :port port))))
+        (holds (null (scripted-port-script port)))))))
