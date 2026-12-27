@@ -99,6 +99,7 @@
     transcript
     buffers
     paragraph
+    bidi
     pdf
     sdl
     displays
