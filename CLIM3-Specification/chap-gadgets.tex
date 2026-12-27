@@ -391,6 +391,10 @@ accepts the same initargs as the class \code{button}.
 
 Create a butcon with the same arguments as a button.
 
+While the button of the mouse is down and the pointer is on a button or
+butcon, the gadget looks sunk.  It rises when the pointer leaves it, and
+a release then does nothing.
+
 A gadget that accepts a press is the zone that the press is for, even if it is
 inside a presentation.  The presentation is not highlighted while the pointer is
 on the gadget.  A press on a button that is not active is for the zones around
@@ -496,13 +500,20 @@ according to \code{test}, the menu stays open with its original labels.
 \Defclass {clim3-gadgets:slider}
 
 \Defun {clim3-gadgets:slider} {\key (min 0) (max 1) (value min) step \newline
-  (orientation :horizontal) label on-change on-drag \newline
+  (orientation :horizontal) label show-value on-change on-drag \newline
   (enabled-p t)}
 
 The value is a real number between \code{min} and \code{max}.  If \code{step}
 is not \code{nil}, the user can only choose \code{min} plus a multiple of
 \code{step}.  Such a value is exact if these numbers are.  A step must
-be positive.  The optional label is a string or a zone.
+be positive.  The optional label is a string or a zone.  If
+\code{show-value} is true, the value is shown as a text to the right of
+the track, or below it if the slider is vertical.  A function is called
+with a value and returns the string for it.  Otherwise the text has as
+many digits after the point as it takes to tell the values from each
+other, but at most four; without a step, a hundred values must differ.
+The text is as wide as the ones of \code{min} and \code{max} need it,
+so that the track keeps its size.
 Right and Up increase the value; Left and Down decrease it.  Without
 an explicit step the keys use a hundredth of the range.  Page Up and
 Page Down move ten steps.  Home and End select the first and last
@@ -547,7 +558,8 @@ it.  The default is \emph{true}.
 
 \Definitarg {:prompt}
 
-A string that is shown while there is no text, or \code{nil}.
+A string that is shown while there is no text, or \code{nil}.  The caret
+of an empty control stands before the prompt.
 
 \Definitarg {:text-style}
 

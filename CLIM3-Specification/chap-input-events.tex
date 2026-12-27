@@ -349,8 +349,45 @@ focus.
 
 \Defun {focus} {zone}
 
-Give the focus to \code{zone}.  Return \emph{true} if it has the focus
-afterwards.
+Give the focus of its window to \code{zone}, and call
+\code{clim3-ext:show-focus} so that the user can see it.  Return true if
+\code{zone} then has the focus, which is not the case if it is not in
+any window, if it does not accept the focus, or if it is behind a layer.
+The functions \code{focus-next} and \code{focus-previous}, and thus the
+tab key, use this function.
+
+\Defun {clim3-ext:focus-in-place} {zone}
+
+Like \code{focus}, but no view moves.  This is how a press gives the
+focus, because what the pointer is on must stay there.  A zone that
+handles presses itself calls this function, and so does whatever gives
+the focus back to the zone that had it before, since the user can have
+scrolled away meanwhile.  Opening or closing a menu, a modal zone or a
+request moves no view.  The first key that the field of a request
+accepts shows it.
+
+\Defgeneric {clim3-ext:show-focus} {zone}
+
+This function is called when \code{zone} has been given the focus by
+\code{focus}.  The method for \code{focusable} calls
+\code{scroll-into-view} and then \code{clim3-ext:show-focus-area}.
+
+\Defgeneric {clim3-ext:show-focus-area} {zone}
+
+This function is called when \code{zone} has the focus and has accepted
+a key press or text, since it can be out of view then.  It makes the
+part visible that the next key is for: the caret of a text control, the
+item with the mark of a choice, and otherwise all of \code{zone}.  A
+zone that is larger than the view stays where it is if a part of it is
+visible.  A key that another zone accepts, or none, moves no view this
+way.
+
+\Defun {clim3-ext:scroll-area-into-view} {zone hpos vpos width height \newline
+  \key partly-p}
+
+Like \code{scroll-into-view}, for an area of \code{zone}, whose layout
+must be valid.  If \code{partly-p} is true, an area that is larger than
+a view and partly visible in it does not move that view.
 
 \Defun {focused-zone} {root}
 
@@ -637,6 +674,12 @@ printed on them: \code{:insert}, \code{:end}, \code{:down},
 \code{:up}, \code{:page-up}, and the character \code{\#\textbackslash
 Rubout}; the key with the digit $5$ gives \code{nil}.  Shift does not
 change the meaning, and is a modifier of the keystroke.
+
+Caps Lock selects the character of a key that is typed.  It does not
+count while Control, Alt, Super or Hyper is down, so that it does not
+change shortcuts.  With SDL, the keystroke for a letter that is typed
+with both Shift and Caps Lock has the capital letter, while the text
+that a text control gets has the small one, as the keymap says.
 
 \Defgeneric {handle-key-press} {key-handler key-code modifiers}
 
