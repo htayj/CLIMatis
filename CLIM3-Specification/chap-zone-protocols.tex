@@ -891,14 +891,20 @@ layouts.
 This function is called on a compound zone when its own position and
 size have been determined, and before its children are painted.  It
 is responsible for setting the position and the size of each child
-that the zone determines.  Methods on this function make sure the
+that the zone determines, including children that are outside the
+current view \seesec{sec-what-an-update-looks-at}.  Methods on this function make sure the
 sprawls of the children are valid, and then call
 \texttt{(setf clim3-ext:hpos)}, \texttt{(setf clim3-ext:vpos)}, and
 \code{clim3-ext:impose-size} for each child.  A \code{bboard} gives each child its natural size.
 A \code{scroll} does the same but also limits the position of its child
 so that the view stays within the child whenever possible.
 
-Every compound zone class must have an applicable method on this
+During an update, zones are laid out from the outside in, and the
+children of a zone in the order of \code{clim3-ext:map-over-children},
+not in the order of their depths, so that one child's layout can read
+what an earlier sibling's layout set (if it does, its class must not be
+declared with \code{clim3-ext:declare-changes-noted}).  Every compound
+zone class must have an applicable method on this
 function.
 
 \Defun {clim3-ext:ensure-child-layouts-valid} {compound-zone}
