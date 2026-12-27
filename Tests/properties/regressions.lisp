@@ -266,6 +266,9 @@
 (define-regression image-files.large-images-are-refused.pin-1
   image-files.large-images-are-refused :png 150 150)
 
+(define-regression image-files.large-images-are-refused.pnm-dimension
+  image-files.large-images-are-refused :pnm 142 20001)
+
 (define-regression image-files.reads-every-kind-of-png.two-bits
   image-files.reads-every-kind-of-png (0 2) 5 3 nil)
 
