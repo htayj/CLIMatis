@@ -378,3 +378,81 @@ that was posted for any of them."
                                 (invoke-restart restart))))))
            (run applications))))
       (holds (equal (mapcar #'times-asked applications) expected)))))
+
+;;; A function that is called for an application while a command waits for an argument has
+;;; nothing to do with that request, and can ask for something itself.
+
+(defclass asking-application (listed-application)
+  ((question-type :initarg :question-type :reader question-type)
+   (answers :initform '() :accessor answers)
+   (numbers :initform '() :accessor numbers))
+  (:default-initargs
+   :command-table (clim3:make-command-table :commands '(note-number))))
+
+(clim3:define-command note-number ((number integer))
+  (push number (numbers clim3:*application*)))
+
+(defun ask-question (application)
+  (holds (eq clim3:*application* application))
+  (holds (eq clim3:*port* (clim3:port application)))
+  (holds (null clim3-ext:*input-context*))
+  (holds (null clim3-ext:*command-table*))
+  (push (nth-value 0 (clim3:with-input-context ((question-type application))
+                       (clim3:event-loop clim3:*port*)))
+        (answers application)))
+
+(defmethod clim3:window-close-requested ((application asking-application) window)
+  (declare (ignore window))
+  (ask-question application)
+  (call-next-method))
+
+(defproperty application.a-question-while-a-command-waits
+    ((way (gen-member :close :call)) (question-type (gen-member 'integer 'string))
+     (inside-p (gen-boolean)) (number (gen-integer-in 0 9)))
+    (:suite :clim3.properties.application)
+  "If INSIDE-P is true, the question is one of an application that has run another one,
+and the command is one of that other one."
+  (let* ((port (make-instance 'scripted-port))
+         (application (make-instance 'asking-application :question-type question-type))
+         (innermost (if inside-p
+                        (make-instance 'asking-application :question-type 'integer)
+                        application))
+         (window (clim3:window (clim3:sponge)))
+         (answer (if (eq question-type 'integer) (+ number 10) "answer"))
+         (script
+           (list (supply-action 'note-number)
+                 (lambda ()
+                   (clim3:open-window application window)
+                   (ecase way
+                     (:close (clim3-framebuffer:handle-close-request
+                              (clim3-framebuffer:find-zone-entry port window)))
+                     (:call (clim3:call-in-application
+                             application (lambda () (ask-question application)))))
+                   (handle-posted-events port))
+                 (lambda ()
+                   (when (eq question-type 'string)
+                     (holds (null (clim3:supply number))))
+                   (holds (null (clim3:supply 'note-number 'clim3:command)))
+                   (holds (null (answers application)))
+                   (clim3:supply answer))
+                 (lambda ()
+                   (holds (equal (answers application) (list answer)))
+                   (holds (null (numbers innermost)))
+                   (holds (eq (null (clim3-framebuffer:find-zone-entry port window))
+                              (eq way :close)))
+                   (clim3:supply number))
+                 (lambda ()
+                   (holds (equal (numbers innermost) (list number)))
+                   (holds (equal (answers application) (list answer)))
+                   (clim3:exit-application innermost)))))
+    (setf (scripted-port-script port)
+          (if inside-p
+              (list (lambda ()
+                      (setf (scripted-port-script port) script)
+                      (clim3:run-application innermost :port port)
+                      (clim3:exit-application application)))
+              script))
+    (call-with-application-list
+     (lambda () (clim3:run-application application :port port)))
+    (holds (null (clim3-framebuffer:zone-entries port)))
+    (holds (null (test-port-problems port)))))

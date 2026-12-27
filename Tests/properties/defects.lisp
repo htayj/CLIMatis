@@ -3754,3 +3754,14 @@
                             (unless (eq clim3:*application* application)
                               (clim3:handle-command-error application condition)))))
       (call-original application))))
+
+(define-planted-defect application.requests-stay-in-other-calls
+    (:suite :clim3.properties.application
+     :function clim3-application::call-as-application)
+  (lambda (application function)
+    (let ((contexts clim3-ext:*input-context*) (command-table clim3-ext:*command-table*))
+      (call-original application
+                     (lambda ()
+                       (let ((clim3-ext:*input-context* contexts)
+                             (clim3-ext:*command-table* command-table))
+                         (funcall function)))))))

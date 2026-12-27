@@ -56,9 +56,7 @@
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
-;;; Keys.
-
-(defclass application-key-handler (clim3:key-handler) ())
+;;; Keys.  See the function CALL-AS-APPLICATION for the class.
 
 (defmethod clim3:handle-key-press
     ((key-handler application-key-handler) key-code modifiers)
@@ -133,8 +131,10 @@
    (list :call nil
 	 (lambda ()
 	   (when (member window (windows application) :test #'eq)
-	     (let ((clim3:*application* application))
-	       (clim3:window-close-requested application window))))))
+	     (call-as-application
+	      application
+	      (lambda ()
+		(clim3:window-close-requested application window)))))))
   (invoke-restart 'continue))
 
 ;;; Return true if there can be no more windows.
@@ -189,19 +189,16 @@
 	do (clim3:disconnect (pop (windows application)) (port application))))
 
 (defun run-on-port (application)
-  (let ((clim3:*application* application)
-	(clim3:*port* (port application))
-	(clim3:*key-handler* (make-instance 'application-key-handler))
-	(clim3:*button-handler* clim3:*null-button-handler*)
-	(clim3-ext:*input-context* nil)
-	(clim3-ext:*command-table* nil))
-    (catch application
-      (unwind-protect
-	   (progn
-	     (clim3:open-window
-	      application (clim3:make-application-window application))
-	     (run-command-loop application))
-	(close-windows application)))))
+  (call-as-application
+   application
+   (lambda ()
+     (catch application
+       (unwind-protect
+	    (progn
+	      (clim3:open-window
+	       application (clim3:make-application-window application))
+	      (run-command-loop application))
+	 (close-windows application))))))
 
 ;;; Run APPLICATION in a window on PORT, or on a new port if PORT is
 ;;; NIL, and return when the application exits.  If NEW-PROCESS is

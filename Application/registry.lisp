@@ -78,9 +78,24 @@
 		      (or (null port) (eq port its-port)))
 	     (return application))))
 
-;;; Have the thread of APPLICATION call FUNCTION, without arguments and with
-;;; *APPLICATION* bound to APPLICATION.  Any thread can call this function,
-;;; and it does not wait.  Return true if FUNCTION has been posted, and NIL if
+;;; It gives the keys that no zone accepts to the current application.
+(defclass application-key-handler (clim3:key-handler) ())
+
+;;; Call FUNCTION, without arguments, as APPLICATION, which must have a port.
+;;; Nothing is asked for at first, whatever the command loops around the call
+;;; are waiting for.
+(defun call-as-application (application function)
+  (let ((clim3:*application* application)
+	(clim3:*port* (port application))
+	(clim3:*key-handler* (make-instance 'application-key-handler))
+	(clim3:*button-handler* clim3:*null-button-handler*)
+	(clim3-ext:*input-context* '())
+	(clim3-ext:*command-table* nil))
+    (funcall function)))
+
+;;; Have the thread of APPLICATION call FUNCTION, without arguments and as
+;;; CALL-AS-APPLICATION does.  Any thread can call this function, and it does
+;;; not wait.  Return true if FUNCTION has been posted, and NIL if
 ;;; APPLICATION is not running.  FUNCTION is not called if the application
 ;;; exits first.
 (defun clim3:call-in-application (application function)
@@ -92,5 +107,4 @@
 	 port
 	 (lambda ()
 	   (when (eq (find-entry application) entry)
-	     (let ((clim3:*application* application))
-	       (funcall function))))))))
+	     (call-as-application application function)))))))
