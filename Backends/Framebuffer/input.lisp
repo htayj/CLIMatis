@@ -776,6 +776,9 @@
 	   (or (if (typep event 'clim3:key-press-event)
 		   (offer-typed-event entry event)
 		   (not (null (offer-event entry (focus-path entry) event))))
+	       (and (typep event 'clim3:key-press-event)
+		    (clim3-ext:offer-unclaimed-key
+		     (or (input-layer entry) (zone entry)) event))
 	       (not (null (handle-tab entry event))))))
     (if (keystroke-press-p event)
 	(call-and-end-target (port entry) #'offer)

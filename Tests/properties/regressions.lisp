@@ -777,6 +777,117 @@
   ((:margins 5 6 ((:string "ab") (:margins 1 2 ((:terpri) (:string "c") (:block 5 5)))
                   (:collect ((:string "d")))))))
 
+(define-regression select-text.every-gap-round-trips-after-insertion.fractional
+  select-text.every-gap-round-trips-after-insertion 5/4 t "Wi" 17)
+
+(define-regression select-text.every-gap-round-trips-after-insertion.double
+  select-text.every-gap-round-trips-after-insertion 2 nil "abc" 4)
+
+(define-regression select-text.gaps-follow-the-paint.midpoint
+  select-text.gaps-follow-the-paint 3/2 nil "Wi" 7)
+
+(define-regression select-text.gaps-follow-the-paint.combining
+  select-text.gaps-follow-the-paint 5/4 t "ạb" 4)
+
+(define-regression select-text.each-row-owns-its-top.zero-height
+  select-text.each-row-owns-its-top (3 0 5 0 1 6))
+
+(define-regression select-text.hit-inside-a-presentation.red
+  select-text.hit-inside-a-presentation t 3/2)
+
+(define-regression select-text.soft-line-end-keeps-its-side.spaces
+  select-text.soft-line-end-keeps-its-side :center 32)
+
+(define-regression select-text.shift-reserves-text-not-the-click.wildcard
+  select-text.shift-reserves-text-not-the-click t nil)
+
+(define-regression select-text.shift-reserves-text-not-the-click.block
+  select-text.shift-reserves-text-not-the-click :extend-selection t)
+
+(define-regression select-text.question-is-local-to-the-window.here
+  select-text.question-is-local-to-the-window t nil)
+
+(define-regression select-text.question-is-local-to-the-window.elsewhere
+  select-text.question-is-local-to-the-window t t)
+
+(define-regression select-text.mark-without-interrupting-a-command.keep-typing
+  select-text.mark-without-interrupting-a-command nil :f7)
+
+(define-regression select-text.mark-without-interrupting-a-command.field-first
+  select-text.mark-without-interrupting-a-command t :tab)
+
+(define-regression select-text.only-copy-reports-refusal.missing-primary
+  select-text.only-copy-reports-refusal :primary nil)
+
+(define-regression select-text.only-copy-reports-refusal.no-clipboard
+  select-text.only-copy-reports-refusal :clipboard nil)
+
+(define-regression select-text.only-copy-reports-refusal.driver-fault
+  select-text.only-copy-reports-refusal :primary t)
+
+(define-regression select-text.notice-has-visible-lettering.covered
+  select-text.notice-has-visible-lettering 1)
+
+(define-regression select-text.primary-is-one-complete-snapshot.exact
+  select-text.primary-is-one-complete-snapshot 0 t nil)
+
+(define-regression select-text.primary-is-one-complete-snapshot.over
+  select-text.primary-is-one-complete-snapshot -1 nil nil)
+
+(define-regression select-text.primary-is-one-complete-snapshot.abort
+  select-text.primary-is-one-complete-snapshot 1 nil t)
+
+(define-regression select-text.scroll-by-elapsed-time.fractional
+  select-text.scroll-by-elapsed-time 1440 19 1 60)
+
+(define-regression select-text.stationary-pointer.far
+  select-text.stationary-pointer 100 :release)
+
+(define-regression select-text.stationary-pointer.stale
+  select-text.stationary-pointer 1 :clear)
+
+(define-regression select-text.release-and-abort.last-event
+  select-text.release-and-abort 2 t)
+
+(define-regression select-text.release-and-abort.whole-line
+  select-text.release-and-abort 3 nil)
+
+(define-regression select-text.drag-through-output.reversed
+  select-text.drag-through-output t t :chord)
+
+(define-regression select-text.drag-through-output.trim
+  select-text.drag-through-output nil nil :trim)
+
+(define-regression select-text.presentation-drag-keeps-its-threshold.drag
+  select-text.presentation-drag-keeps-its-threshold 5)
+
+(define-regression select-text.update-keeps-only-live-places.inner
+  select-text.update-keeps-only-live-places t t)
+
+(define-regression select-text.keyboard-and-pixels.through-a-presentation
+  select-text.keyboard-and-pixels t 3/2 8)
+
+(define-regression select-text.a-mark-survives-only-its-output.trim
+  select-text.a-mark-survives-only-its-output nil 3)
+
+(define-regression select-text.motion-reads-each-unit-once.over-a-line
+  select-text.motion-reads-each-unit-once (:split :nested :blank :deep :letters) t)
+
+(define-regression select-text.slices-in-reading-order.closed-inside
+  select-text.slices-in-reading-order (:closed :split :deep :word) nil)
+
+(define-regression select-text.places-stay-with-their-row.trim
+  select-text.places-stay-with-their-row 2 t)
+
+(define-regression select-text.slices-in-reading-order.terminal-newline
+  select-text.slices-in-reading-order (:letters :word :icon :blank :blank) t)
+
+(define-regression select-text.slices-in-reading-order.no-columns
+  select-text.slices-in-reading-order (:empty :letters) nil)
+
+(define-regression select-text.slices-in-reading-order.nested
+  select-text.slices-in-reading-order (:stop :nested :block :letters) nil)
+
 (define-regression text-streams.margins-move-the-output.wrapped
   text-streams.margins-move-the-output
   ((:string "abff ab. fbffa ab. fbfa ab.") (:block 20 5)) 5 7 60 t 3/2)

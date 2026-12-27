@@ -70,6 +70,7 @@
 
 (defmethod clim3-ext:accepts-press-p ((zone clim3:presentation) event)
   (or (and (eq zone clim3-ext:*pointed-zone*)
+	   (not (clim3-input::reserved-press-p zone event))
 	   (not (null (clim3:applicable-translators
 		       zone clim3-ext:*input-context* event))))
       (call-next-method)))
@@ -85,6 +86,7 @@
 (defmethod clim3:handle-event
     ((zone clim3:presentation) (event clim3:button-press-event))
   (or (and (eq zone clim3-ext:*pointed-zone*)
+	   (not (clim3-input::reserved-press-p zone event))
 	   (handle-gesture zone event))
       (call-next-method)))
 

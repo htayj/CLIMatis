@@ -169,17 +169,20 @@
 		   applicable)))))
 
 (defun compute-entries (presentation applicable gestures)
-  (loop for entry in (best-by-gesture applicable gestures)
+  (loop with note = (nth-value 1 (clim3-input::reserved-gestures presentation))
+	for entry in (best-by-gesture applicable gestures)
+	for first-p = t then nil
 	for (name . best) = entry
 	for other = (other-kind entry applicable gestures)
 	collect (list name
-		      (format nil "~{~a~^; ~}"
+		      (format nil "~{~a~^; ~}~@[; ~a~]"
 			      (loop for (translator . context)
 				      in (cons best (if (null other)
 							'()
 							(list other)))
 				    collect (document-translator
-					     translator presentation context)))
+					     translator presentation context))
+			      (and first-p note))
 		      (car best))))
 
 (defun compute-documentation (presentation applicable gestures

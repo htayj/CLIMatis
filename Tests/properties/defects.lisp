@@ -734,6 +734,87 @@
                      (lambda ()
                        (clim3-text::call-with-line-format stream format thunk))))))
 
+(define-planted-defect select-text.a-wildcard-steals-the-mark
+    (:suite :clim3.properties.select-text :function clim3-input::reserved-press-p)
+  (constantly nil))
+
+(define-planted-defect select-text.update-forgets-the-mark
+    (:suite :clim3.properties.select-text :function clim3-text::output-place-current-p)
+  (constantly nil))
+
+(define-planted-defect select-text.marking-takes-the-keyboard
+    (:suite :clim3.properties.select-text :function clim3-gadgets::keep-input-focus-p)
+  (lambda (surface) (declare (ignore surface)) nil))
+
+(define-planted-defect select-text.ignore-driver-faults
+    (:suite :clim3.properties.select-text :function clim3-gadgets::transfer-output)
+  (lambda (surface selection limit)
+    (ignore-errors (call-original surface selection limit))))
+
+(define-planted-defect select-text.overwrite-the-clipboard
+    (:suite :clim3.properties.select-text :function clim3-gadgets::publish-output-selection)
+  (lambda (surface) (clim3:copy-output-selection surface)))
+
+(define-planted-defect select-text.publish-a-prefix
+    (:suite :clim3.properties.select-text :function clim3-gadgets::output-snapshot)
+  (lambda (surface limit)
+    (let ((text (call-original surface nil)))
+      (if (and limit (> (length text) limit)) (subseq text 0 limit) text))))
+
+(define-planted-defect select-text.lose-fractional-pixels
+    (:suite :clim3.properties.select-text :function clim3-gadgets::output-scroll-amount)
+  (lambda (distance line size seconds fraction)
+    (declare (ignore fraction))
+    (values (call-original distance line size seconds 0) 0)))
+
+(define-planted-defect select-text.scroll-only-on-motion
+    (:suite :clim3.properties.select-text :function clim3-gadgets::scroll-output-axis)
+  (lambda (surface axis distance move-p)
+    (declare (ignore move-p))
+    (call-original surface axis distance nil)))
+
+(define-planted-defect select-text.clear-keeps-the-old-range
+    (:suite :clim3.properties.select-text :function clim3-gadgets::invalidate-output-places)
+  (constantly nil))
+
+(define-planted-defect select-text.cannot-move-to-another-row
+    (:suite :clim3.properties.select-text :function clim3-text::adjacent-output-row)
+  (constantly nil))
+
+(define-planted-defect select-text.walk-the-background
+    (:suite :clim3.properties.select-text
+     :method (clim3-text::output-content (clim3-presentation::presented-block)))
+  (lambda (zone) (clim3-presentation::background zone)))
+
+(define-planted-defect select-text.print-the-gem
+    (:suite :clim3.properties.select-text
+     :method (clim3-text::output-content (clim3-text::row)))
+  (lambda (zone)
+    (if (typep zone 'clim3-ext:presented-line)
+        (clim3:paragraph (princ-to-string (clim3:gem zone)))
+        (call-original zone))))
+
+(define-planted-defect select-text.the-midpoint-belongs-to-the-left
+    (:suite :clim3.properties.select-text :function clim3-text::output-on-right-p)
+  (lambda (x left right) (> (* 2 x) (+ left right))))
+
+(define-planted-defect select-text.the-border-belongs-to-the-row-above
+    (:suite :clim3.properties.select-text :function clim3-text::output-row-at)
+  (lambda (output y) (call-original output (max 0 (- y 1/2)))))
+
+(define-planted-defect select-text.the-last-newline-is-lost
+    (:suite :clim3.properties.select-text :function clim3-text::closed-output-row-p)
+  (lambda (output row)
+    (and (call-original output row)
+         (< (clim3:zone-index row) (1- (clim3:zone-count output))))))
+
+(define-planted-defect select-text.columns-are-places
+    (:suite :clim3.properties.select-text :function clim3-text::row-end-index)
+  (lambda (row)
+    (if (typep row 'clim3-text::row)
+        (clim3-text::column row)
+        (call-original row))))
+
 (define-planted-defect text-streams.only-the-left-margin-counts-for-the-size
     (:suite :clim3.properties.text-streams :function clim3-text::margins)
   (lambda (format)

@@ -642,9 +642,20 @@
 	     (lambda ()
 	       (mapc #'follow-contents (fields-of-sessions))))))))
 
+;;; Return the window that shows QUESTION now, or NIL.  The question can move to
+;;; another one.
+(defun question-window (question)
+  (let ((typein (shown-typein question))
+	(pane (if (typep question 'session) (pane question) nil)))
+    (cond ((not (null pane)) (clim3-ext:root-zone pane))
+	  ((not (null typein)) (clim3-ext:root-zone typein))
+	  (t nil))))
+
 (defun call-with-session (session)
   (let ((clim3-ext:*input-context* clim3-ext:*input-context*)
-	(*questions* (cons session *questions*)))
+	(*questions* (cons session *questions*))
+	(clim3-gadgets::*question-window*
+	  (lambda () (question-window session))))
     (unwind-protect
 	 (progn
 	   (place-session session)

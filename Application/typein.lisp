@@ -84,7 +84,9 @@
 (defun call-with-prompt (application context thunk)
   (let* ((question (make-instance 'pointing-question
 		     :application application :context context))
-	 (*questions* (cons question *questions*)))
+	 (*questions* (cons question *questions*))
+	 (clim3-gadgets::*question-window*
+	   (lambda () (question-window question))))
     (unwind-protect
 	 (progn
 	   (place-if-lost question)
