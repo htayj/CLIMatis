@@ -144,9 +144,10 @@
 
 (defun write-object (stream type object label)
   (let* ((label (or label type))
-	 (string (text-of-answer object label)))
-    (cond ((secret-type-p type)
-	   (write-string *secret-text* stream))
+	 (secret (secret-answer-type type object label))
+	 (string (text-of-answer object (or secret label))))
+    (cond (secret
+	   (write-string (or string *secret-text*) stream))
 	  ((and (not (null string)) (secret-text-p type string))
 	   (write-secret-text stream type string))
 	  (t

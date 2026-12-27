@@ -279,7 +279,14 @@
                                     (list (cons 'person (vector (clim3:buffer-object person 'typed-name)))
                                           (cons 'secret (vector (clim3:buffer-object *canary* 'typed-secret)))))))
                        (holds (equal result (list 'typed-login person *canary*))))
-                     (clim3:acquire-action clim3:*application*))
+                     (prog1 (clim3:acquire-action clim3:*application*)
+                       (clim3:with-typeout (stream :window *typing-pane*)
+                         (clim3:present action :type 'clim3:command :stream stream)
+                         (terpri stream))
+                       (let ((zone (first (clim3-application::shown-typeouts clim3:*port*))))
+                         (holds zone)
+                         (look-for-canary :typeout
+                                          (shown-answers (clim3-application::transcript zone))))))
                    (list (supply-action action) #'check-canary-dialog #'check-canary-next-line)
                    :command-table table)))
     (holds (null *canary-places*) "Leaks: ~S" *canary-places*)))
@@ -295,6 +302,12 @@
                      (holds (equal (if replace-p "new" *canary*)
                                    (clim3:accept 'typed-secret :default *canary*)))
                      (check-canary-records)
+                     (let ((message (handler-case
+                                        (clim3:accepting-values ()
+                                          (clim3:field :key 'typed-secret :default (list *canary*)))
+                                      (error (condition) (princ-to-string condition)))))
+                       (holds (stringp message))
+                       (look-for-canary :error message))
                      (let ((values (clim3:accepting-values ()
                                      (clim3:field :key 'typed-secret :default *canary*))))
                        (holds (equal (getf values :key) *canary*)))
@@ -347,6 +360,23 @@
                        (clim3:acquire-action clim3:*application*))
                      (list #'answer #'check-canary-next-line) :command-table table))))
     (holds (null *canary-places*) "Leaks: ~S" *canary-places*)))
+
+(defproperty input-history.a-foreign-default-has-its-own-text
+    ((value (gen-member :auto 7 nil)))
+    (:suite :clim3.properties.input-history :cost :heavy)
+  (let ((text (clim3:present-to-string value)))
+    (holds (eql value
+                (first (accept-typed
+                        'string
+                        (list (lambda ()
+                                (clim3:focus (typing-field))
+                                (holds (search text (clim3:current-prompt)))
+                                (holds (equal text (clim3-gadgets::prompt (typing-field))))
+                                (type-keystroke (typing-entry) '(#\/ :control))
+                                (holds (member (format nil "The default is ~A." text)
+                                               (shown-help) :test #'equal))
+                                (type-keystroke (typing-entry) '(#\Return))))
+                        :default value))))))
 
 ;;; A click on a line of the list does what yanking the same entry does. An entry that is not
 ;;; there any more is refused.

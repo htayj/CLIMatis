@@ -63,24 +63,25 @@
 (defun parameter-text (parameter)
   (format nil ":~(~a~)" (clim3-ext:parameter-name parameter)))
 
-(defun unparse-argument (type argument stream view)
+(defun unparse-argument (type argument stream view display-p)
   (write-char #\Space stream)
-  (if (eq argument 'clim3:?)
-      (write-char #\? stream)
-      (clim3:unparse type argument stream view)))
+  (cond ((eq argument 'clim3:?) (write-char #\? stream))
+	(display-p
+	 (write-string (clim3-presentation:display-text type argument view) stream))
+	(t (clim3:unparse type argument stream view))))
 
 ;;; Write a space and the text of each of the ARGUMENTS of COMMAND-NAME.  A
 ;;; named argument comes after its name.
-(defun unparse-arguments (command-name arguments stream view)
+(defun unparse-arguments (command-name arguments stream view &optional display-p)
   (let* ((parameters (clim3-ext:command-parameters command-name))
 	 (named (parameters-of-kind :key parameters)))
     (loop for parameter in parameters
 	  until (or (null arguments) (member parameter named))
 	  do (unparse-argument (clim3-ext:parameter-type parameter)
-			       (pop arguments) stream view))
+			       (pop arguments) stream view display-p))
     (if (null named)
 	(loop for argument in arguments
-	      do (unparse-argument (clim3:ptype t) argument stream view))
+	      do (unparse-argument (clim3:ptype t) argument stream view display-p))
 	(loop for (keyword argument) on arguments by #'cddr
 	      for parameter = (find keyword named
 				    :key #'clim3-ext:parameter-keyword)
@@ -88,10 +89,29 @@
 		 (unparse-argument (if (null parameter)
 				       (clim3:ptype t)
 				       (clim3-ext:parameter-type parameter))
-				   argument stream view)))))
+				   argument stream view display-p)))))
 
 (defun action-arguments (action)
   (if (consp action) (rest action) '()))
+
+;;; The text need not be readable, for instance when an earlier argument
+;;; is missing.  The command itself says which arguments have been given.
+(defmethod clim3-presentation:secret-type ((type clim3:command-type) object)
+  (when (and (consp object) (action-p object))
+    (loop for (parameter . argument)
+	    in (given-parameters (clim3-ext:command-parameters (first object))
+				 (rest object))
+	  thereis (and (not (eq argument 'clim3:?))
+		       (clim3-presentation:secret-type
+			(clim3-ext:parameter-type parameter) argument)))))
+
+(defmethod clim3-presentation:display-text ((type clim3:command-type) object view)
+  (if (null (clim3:history-key type))
+      "***"
+      (with-output-to-string (stream)
+	(let ((name (action-command-name object)))
+	  (clim3:unparse (clim3:ptype 'clim3:command-name) name stream view)
+	  (unparse-arguments name (action-arguments object) stream view t)))))
 
 (defmethod clim3:unparse ((type clim3:command-type) object stream view)
   (let ((command-name (action-command-name object)))
@@ -131,7 +151,7 @@
        (unparse-arguments command-name
 			  (given-arguments command-name
 					   (action-arguments object))
-			  text (clim3-presentation:default-view)))
+			  text (clim3-presentation:default-view) t))
      stream)))
 
 ;;; While this is true, required arguments can be missing at the end of the

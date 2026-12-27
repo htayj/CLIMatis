@@ -39,7 +39,7 @@
   (:argument-precedence-order object type view))
 
 (defmethod clim3:presentation-content (type object view)
-  (clim3-text:text (clim3:present-to-string object type view)
+  (clim3-text:text (display-text type object view)
 		   clim3:*default-text-style*
 		   clim3:*presentation-text-color*))
 
@@ -53,7 +53,9 @@
 	(make-instance 'clim3:standard-presentation
 	  :gem object :type type
 	  :content (clim3:presentation-content type object view))
-	(let ((text (clim3:present-to-string object type view)))
-	  (clim3-ext:call-with-output-as-presentation
-	   stream object type
-	   (lambda () (write-string text stream)))))))
+	(let ((text (display-text type object view)))
+	  (if (secret-type type object)
+	      (write-string text stream)
+	      (clim3-ext:call-with-output-as-presentation
+	       stream object type
+	       (lambda () (write-string text stream))))))))

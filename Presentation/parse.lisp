@@ -354,6 +354,15 @@
   (with-output-to-string (stream)
     (clim3:unparse (clim3:ptype type) object stream view)))
 
+;;; A generated label, unlike the text that UNPARSE writes, does not have
+;;; to be readable as OBJECT.
+(defgeneric display-text (type object view))
+
+(defmethod display-text (type object view)
+  (if (secret-type type object)
+      "***"
+      (clim3:present-to-string object type view)))
+
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
 ;;; Generic function PARSE.

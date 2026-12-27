@@ -4796,6 +4796,9 @@
 (define-regression input-history.a-secret-inside-an-object-stays-private.annotation
   input-history.a-secret-inside-an-object-stays-private :annotation 6)
 
+(define-regression input-history.a-foreign-default-has-its-own-text.symbol
+  input-history.a-foreign-default-has-its-own-text :auto)
+
 (define-regression input-history.secrets-are-not-remembered.argument
   input-history.secrets-are-not-remembered 5 t)
 
