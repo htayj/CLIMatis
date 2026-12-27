@@ -704,6 +704,42 @@ addition to what is laid out when nothing changes. Another highlight color is sh
       (5am:is (eq (label-of (clim3:present 1 :stream stream))
                   (label-of (clim3:with-output-as-presentation (stream 1))))))))
 
+(5am:test (text-streams.distances-are-checked-first :suite :clim3.properties.text-streams)
+  (let* ((transcript (clim3:transcript :wrap t))
+         (stream (clim3:make-text-output-stream transcript))
+         (largest (1- (expt 2 24))))
+    (dolist (value (list (1+ largest) (ash 1 31) (ash 1 64) -1 7/2 3.5))
+      (5am:signals type-error (clim3:tab-to stream value))
+      (5am:signals type-error (clim3-ext:append-tab transcript value))
+      (5am:signals type-error (clim3:with-margins (stream :left value)))
+      (5am:signals type-error (clim3:with-margins (stream :right value)))
+      (5am:signals type-error (clim3:with-filled-output (stream :width value))))
+    (5am:signals type-error
+      (clim3:with-margins (stream :left largest)
+        (clim3:with-margins (stream :left 1))))
+    (5am:is (zerop (clim3:zone-count transcript)))
+    (clim3:with-margins (stream :left largest :right largest)
+      (clim3:with-filled-output (stream :width largest)
+        (clim3:tab-to stream largest)
+        (write-line "ab" stream)))
+    (loop with root = (clim3:vscroll transcript)
+          for scale in '(1 3)
+          do (call-with-damage-window
+              root 100 100 scale
+              (lambda (entry)
+                (5am:finishes (clim3-framebuffer:update-entry entry)))))))
+
+(5am:test (text-streams.an-empty-string-has-no-margins :suite :clim3.properties.text-streams)
+  (let ((stream (clim3:make-text-output-stream (clim3:transcript))))
+    (flet ((write-nothing ()
+             (clim3:with-margins (stream :left 50)
+               (clim3:with-filled-output (stream :width 120)
+                 (write-string "" stream)))))
+      (5am:is (null (clim3-text::line-format
+                     (clim3:with-output-to-zone (stream) (write-nothing)))))
+      (5am:is (typep (clim3:with-output-as-presentation (stream 1) (write-nothing))
+                     'clim3-ext:presented-line)))))
+
 (5am:test (text-streams.a-drag-stays-in-its-layer :suite :clim3.properties.text-streams)
   (with-translators ('())
     (clim3-ext:add-translator

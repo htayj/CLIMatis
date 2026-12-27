@@ -8,6 +8,10 @@
 ;;; are broken.  Nobody modifies it.  NIL means the same as a format without
 ;;; margins that leaves the breaking to the sink.
 
+;;; Margins, widths and stops can not be larger, so that all places on a line
+;;; can be computed with fixnums and stored in 32 bits.
+(deftype distance () '(unsigned-byte 24))
+
 (defclass line-format ()
   ((%left :initarg :left :reader clim3-ext:line-format-left)
    (%right :initarg :right :reader clim3-ext:line-format-right)
@@ -18,9 +22,9 @@
 ;;; then the lines are broken so that they fit between the margins, and so
 ;;; that they are not wider than WIDTH, unless it is NIL.
 (defun clim3-ext:make-line-format (&key (left 0) (right 0) wrap width)
-  (check-type left (integer 0))
-  (check-type right (integer 0))
-  (check-type width (or null (integer 0)))
+  (check-type left distance)
+  (check-type right distance)
+  (check-type width (or null distance))
   (make-instance 'line-format
     :left left :right right :wrap wrap :width width))
 

@@ -45,8 +45,9 @@
 			 0 count (style stream) (color stream)))
 
 (defun write-part (stream string start end)
-  (clim3-ext:append-text (prepared-sink stream) string start end
-			 (style stream) (color stream)))
+  (when (< start end)
+    (clim3-ext:append-text (prepared-sink stream) string start end
+			   (style stream) (color stream))))
 
 (defun control-character-p (char)
   (member char '(#\Newline #\Tab #\Return)))
@@ -109,7 +110,7 @@
 ;;; right of the left margin.  This also works before the text can be
 ;;; measured, and in a proportional font.
 (defun clim3:tab-to (stream position)
-  (check-type position (and fixnum (integer 0)))
+  (check-type position distance)
   (clim3-ext:append-tab (prepared-sink stream) position)
   nil)
 
@@ -148,8 +149,8 @@
       (setf (line-format stream) format))))
 
 (defun clim3-ext:call-with-margins (stream left right thunk)
-  (check-type left (integer 0))
-  (check-type right (integer 0))
+  (check-type left distance)
+  (check-type right distance)
   (let* ((format (line-format stream))
 	 (width (wrap-width format)))
     (call-with-line-format

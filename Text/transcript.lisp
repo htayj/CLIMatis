@@ -36,6 +36,10 @@
 ;;; the right of the left margin.  This does not count as a character.
 (defgeneric clim3-ext:append-tab (sink position))
 
+(defmethod clim3-ext:append-tab :before (sink position)
+  (declare (ignore sink))
+  (check-type position distance))
+
 (defmethod clim3-ext:append-tab (sink position)
   (declare (ignore sink position))
   nil)
