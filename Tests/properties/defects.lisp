@@ -2013,6 +2013,15 @@
     (:suite :clim3.properties.dialogs :function clim3-application::unfinished-p)
   (constantly nil))
 
+(define-planted-defect dialogs.gadgets-are-only-shown
+    (:suite :clim3.properties.dialogs :function clim3-application::note-object)
+  (constantly nil))
+
+(define-planted-defect dialogs.another-style-starts-empty
+    (:suite :clim3.properties.dialogs :function clim3-application::change-style)
+  (lambda (entry style)
+    (setf (clim3-application::style entry) style)))
+
 (define-planted-defect dialogs.complaints-are-ignored
     (:suite :clim3.properties.dialogs :function clim3-application::find-complaints)
   (constantly '()))

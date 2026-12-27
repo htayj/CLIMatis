@@ -3015,6 +3015,15 @@
 (define-regression dialogs.only-the-contents-matter.refused
   dialogs.only-the-contents-matter nil t ((:set 2) (:focus 1) (:type 6) (:finish)))
 
+(define-regression dialogs.each-style-shows-the-value.nothing-chosen
+  dialogs.each-style-shows-the-value 1 0 t ())
+
+(define-regression dialogs.each-style-shows-the-value.operating-a-gadget
+  dialogs.each-style-shows-the-value 0 0 t ((:key (#\Space))))
+
+(define-regression dialogs.each-style-shows-the-value.from-a-gadget-to-a-text
+  dialogs.each-style-shows-the-value 1 0 t ((:set 1) (:style 3) (:style 1)))
+
 (define-regression dialogs.return-goes-to-what-is-missing.before-it
   dialogs.return-goes-to-what-is-missing (t nil t nil) 3)
 

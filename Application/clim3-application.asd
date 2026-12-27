@@ -16,5 +16,6 @@
    (:file "typed-field")
    (:file "interactor")
    (:file "typein")
+   (:file "field-style")
    (:file "dialog")
    (:file "changes")))

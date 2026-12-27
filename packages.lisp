@@ -238,6 +238,7 @@
    #:typed-field #:typed-field-object
    #:accepting-values #:accept-values #:field #:fields #:field-value
    #:finish-dialog #:cancel-dialog
+   #:field-style #:unsuitable-style
    #:no-dialog #:duplicate-field #:dialog-effect-in-body
    #:dialog-does-not-settle
    #:with-typeout
@@ -296,6 +297,7 @@
    #:supply-default
    #:part-request-p #:current-request
    #:wait-for-answer #:await-answer
+   #:make-field-control
    #:add-translator #:perform-translator
    #:presentation-menu-entries #:choose-from-presentation-menu
    #:refresh-pointer

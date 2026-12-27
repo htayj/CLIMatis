@@ -40,10 +40,13 @@
 (defclass entry ()
   ((%id :initarg :id :reader id)
    (%entry-type :initarg :type :accessor entry-type)
+   ;; See FIELD-STYLE.
+   (%style :initarg :style :accessor style)
    (%prompt :initform nil :accessor entry-prompt)
    (%required-p :initform t :accessor required-p)
    (%enabled-p :initform t :accessor entry-enabled-p)
-   ;; The contents, as a string or a fragment and as the parser wants them.
+   ;; The contents of a field for text, as a string or a fragment and as the
+   ;; parser wants them.
    (%text :initform "" :accessor entry-text)
    (%elements :initform #() :accessor entry-elements)
    (%caret :initform nil :accessor entry-caret)
@@ -51,7 +54,7 @@
    (%touched-p :initform nil :accessor touched-p)
    ;; A list of the object that the contents stand for, or NIL.
    (%objects :initform '() :accessor entry-objects)
-   ;; The zone that shows the contents, or NIL.
+   ;; The gadget that the user operates, or NIL.
    (%control :initform nil :accessor control)))
 
 (defclass dialog (status-mixin)
@@ -112,8 +115,13 @@
 ;;;
 ;;; Entries.
 
+(defun text-entry-p (entry)
+  (eq (style entry) :text))
+
 (defun blank-entry-p (entry)
-  (clim3-presentation::blank-p (entry-elements entry)))
+  (if (text-entry-p entry)
+      (clim3-presentation::blank-p (entry-elements entry))
+      (null (entry-objects entry))))
 
 ;;; A field that can stay blank has no value then, even if there is an object
 ;;; without a text.
@@ -122,12 +130,16 @@
       '()
       (objects-of reading)))
 
-;;; Read the contents, and return true if they stand for something else than
-;;; before.
+;;; Find out again what the entry stands for, and return true if that is
+;;; something else than before.
 (defun read-entry (entry)
-  (let ((objects (value-of-reading
-		  entry (clim3-presentation::read-contents
-			 (entry-type entry) (entry-elements entry)))))
+  (let ((objects (if (text-entry-p entry)
+		     (value-of-reading
+		      entry (clim3-presentation::read-contents
+			     (entry-type entry) (entry-elements entry)))
+		     (remove-if-not (lambda (object)
+				      (clim3:ptypep object (entry-type entry)))
+				    (entry-objects entry)))))
     (not (equal objects (shiftf (entry-objects entry) objects)))))
 
 (defun put-text-into-entry (entry text)
@@ -137,6 +149,12 @@
 	(if (stringp text)
 	    (coerce text 'simple-vector)
 	    (map 'simple-vector #'third (clim3-edit::text-extents text)))))
+
+;;; Give ENTRY the value OBJECT without asking the user.
+(defun put-object-into-entry (entry object)
+  (if (text-entry-p entry)
+      (put-text-into-entry entry (text-for-object object (entry-type entry)))
+      (setf (entry-objects entry) (list object))))
 
 ;;; Take what is in FIELD, which READING is about.  Return true if it stands
 ;;; for something else than before.
@@ -187,26 +205,73 @@
     (unless (null caret)
       (clim3-gadgets::move-caret field (cons 0 caret)))))
 
-(defun make-control (dialog entry)
-  (make-instance 'dialog-field
-    :host dialog :entry entry :type (entry-type entry)
-    :enabled-p (entry-enabled-p entry)))
+(defun find-gadget (zone)
+  (labels ((search-zone (zone)
+	     (when (typep zone 'clim3-gadgets:value-gadget)
+	       (return-from find-gadget zone))
+	     (clim3-ext:map-over-children #'search-zone zone)))
+    (search-zone zone)
+    (error "There is no instance of ~s in ~s."
+	   'clim3-gadgets:value-gadget zone)))
 
-(defun make-entry (id type default)
-  (let ((entry (make-instance 'entry :id id :type type)))
+;;; The user has given the gadget of ENTRY the value OBJECT.
+(defun note-object (dialog entry object)
+  (setf (touched-p entry) t)
+  (unless (equal (list object)
+		 (shiftf (entry-objects entry) (list object)))
+    (when (member (id entry) (read-ids dialog) :test #'equal)
+      (refresh dialog))
+    (check-again dialog))
+  (when (current-dialog-p dialog)
+    (show-current-status dialog)))
+
+;;; A gadget can have a value from the start.
+(defun make-gadget-control (dialog entry)
+  (let* ((objects (entry-objects entry))
+	 (type (entry-type entry))
+	 (zone (clim3-ext:make-field-control
+		(style entry) type
+		:value (first objects) :value-p (not (null objects))
+		:enabled-p (entry-enabled-p entry)
+		:on-change (lambda (gadget object)
+			     (declare (ignore gadget))
+			     (note-object dialog entry object)))))
+    (when (null objects)
+      (let ((value (clim3-gadgets:value (find-gadget zone))))
+	(when (clim3:ptypep value type)
+	  (setf (entry-objects entry) (list value)))))
+    zone))
+
+(defun make-control (dialog entry)
+  (if (text-entry-p entry)
+      (make-instance 'dialog-field
+	:host dialog :entry entry :type (entry-type entry)
+	:enabled-p (entry-enabled-p entry))
+      (make-gadget-control dialog entry)))
+
+(defun make-entry (id type style default)
+  (let ((entry (make-instance 'entry :id id :type type :style style)))
     (unless (null default)
       (unless (clim3:ptypep (first default) type)
 	(error "The default ~s of the field ~s is not ~a."
 	       (first default) id (clim3-presentation:type-description type)))
-      (put-text-into-entry entry (text-for-object (first default) type)))
+      (put-object-into-entry entry (first default)))
     entry))
+
+;;; The value stays when the field looks different from now on.
+(defun change-style (entry style)
+  (unless (eq style (style entry))
+    (setf (style entry) style)
+    (unless (or (null (entry-objects entry)) (not (text-entry-p entry)))
+      (put-object-into-entry entry (first (entry-objects entry))))))
 
 ;;; Return the field with the id ID, for the zone that the body of a dialog
 ;;; returns.  Ids are compared using EQUAL.  DEFAULT is what the field
 ;;; contains when there has not been any with that id.  The type can be
-;;; another one each time, and the text stays.
-(defun clim3:field (id type &key prompt (default nil default-p) (required t)
-			      (enabled-p t))
+;;; another one each time, and the text stays.  STYLE is a style, or NIL for
+;;; the one that FIELD-STYLE returns.
+(defun clim3:field (id type &key prompt (default nil default-p) style
+			      (required t) (enabled-p t))
   (check-dialog 'clim3:field)
   (check-type prompt (or null string))
   (let ((evaluation *evaluation*))
@@ -216,24 +281,30 @@
       (error 'clim3:duplicate-field :id id))
     (push id (ids evaluation))
     (let* ((type (clim3:ptype type))
+	   (style (or style (clim3:field-style type)))
 	   (known (find-dialog-entry *dialog* id))
 	   (entry (or known
-		      (make-entry id type (if default-p (list default) '()))))
+		      (make-entry id type style
+				  (if default-p (list default) '()))))
+	   (objects (if (null known) '() (entry-objects entry)))
 	   (same-p (and (not (null known))
 			(eq type (entry-type entry))
+			(eq style (style entry))
 			(eq required (required-p entry)))))
+      (change-style entry style)
       (setf (entry-type entry) type
 	    (entry-prompt entry) prompt
 	    (required-p entry) required
 	    (entry-enabled-p entry) enabled-p
 	    (gethash id (entries *dialog*)) entry)
-      (when (and (not same-p)
-		 (read-entry entry)
-		 (member id (read-ids evaluation) :test #'equal))
-	(setf (outdated-p evaluation) t))
-      (clim3:keyed id (make-instance 'clim3:field
-			:id id :prompt prompt
-			:child (make-control *dialog* entry))))))
+      (unless same-p
+	(read-entry entry))
+      (let ((control (make-control *dialog* entry)))
+	(when (and (not (equal objects (entry-objects entry)))
+		   (member id (read-ids evaluation) :test #'equal))
+	  (setf (outdated-p evaluation) t))
+	(clim3:keyed id (make-instance 'clim3:field
+			  :id id :prompt prompt :child control))))))
 
 (defun splice (items)
   (loop for item in items
@@ -277,15 +348,16 @@
     (unless (clim3:ptypep object type)
       (error "The object ~s is not ~a."
 	     object (clim3-presentation:type-description type)))
-    (cond ((null field)
-	   (put-text-into-entry entry (text-for-object object type))
+    (cond ((or (null field) (not (text-entry-p entry)))
+	   (put-object-into-entry entry object)
 	   (read-entry entry))
 	  (t
 	   (put-objects field (list object))
 	   (take-contents entry field (parse-again field))))
     (setf (touched-p entry) t)
     (refresh dialog)
-    (show-focused-field dialog))
+    (check-again dialog)
+    (show-current-status dialog))
   object)
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -329,17 +401,22 @@
   (labels ((search-zone (zone)
 	     (if (typep zone 'clim3:field)
 		 (setf (control (find-dialog-entry dialog (id zone)))
-		       (clim3:child zone))
+		       (find-gadget (clim3:child zone)))
 		 (clim3-ext:map-over-children #'search-zone zone))))
     (search-zone (body-wrap dialog))))
 
+(defun focused-control-p (control)
+  (and (typep control 'clim3-gadgets::focus-mixin)
+       (clim3-gadgets::focused-p control)))
+
 (defun focused-entry (dialog)
   (find-if (lambda (entry)
-	     (clim3-gadgets::focused-p (control entry)))
+	     (focused-control-p (control entry)))
 	   (shown-entries dialog)))
 
 ;;; Evaluate the body again.  The user goes on in the same field, if it is
-;;; still there.  What is wrong is found out for the fields that are new or have another type.
+;;; still there.  What is wrong is found out for the fields that are new or
+;;; have another type.
 (defun refresh (dialog)
   (let ((focused (focused-entry dialog)))
     (update-body dialog)
@@ -348,9 +425,9 @@
 	   nil)
 	  ((null (control focused))
 	   (leave-fields dialog))
-	  ((not (clim3-gadgets::focused-p (control focused)))
-	   (clim3:focus (control focused))))
-    (loop for entry in (shown-entries dialog)
+	  ((not (focused-control-p (control focused)))
+	   (focus-control focused)))
+    (loop for entry in (remove-if-not #'text-entry-p (shown-entries dialog))
 	  for field = (control entry)
 	  for reading = (reading field)
 	  do (unless (and (not (null reading))
@@ -414,17 +491,25 @@
   (multiple-value-bind (elements indices caret) (contents field)
     (parse-field field elements indices caret activated-p)))
 
-(defun show-focused-field (dialog &optional activated-p)
+(defun show-current-status (dialog &optional activated-p)
   (let ((entry (focused-entry dialog)))
-    (unless (null entry)
-      (show-contents (control entry) activated-p))))
+    (if (or (null entry) (not (text-entry-p entry)))
+	(show-status dialog (complaint-status dialog))
+	(show-contents (control entry) activated-p))))
+
+;;; Return true if the gadget of ENTRY has the focus after that.
+(defun focus-control (entry)
+  (let ((control (control entry)))
+    (and (typep control 'clim3:focusable)
+	 (clim3:focus control))))
 
 ;;; The user has left the field of ENTRY, so a text that is incomplete is
 ;;; wrong.  One that is missing is only wrong when the user wants to finish.
 (defun mark-field (dialog entry)
-  (parse-again (control entry)
-	       (or (not (blank-entry-p entry))
-		   (and (required-p entry) (finish-requested-p dialog)))))
+  (when (text-entry-p entry)
+    (parse-again (control entry)
+		 (or (not (blank-entry-p entry))
+		     (and (required-p entry) (finish-requested-p dialog))))))
 
 (defun status-of-field (dialog reading candidates activated-p)
   (cond ((failure-shown-p reading activated-p)
@@ -538,8 +623,13 @@
 		   (list (id entry) (first (entry-objects entry))))))
 
 (defun go-to-field (dialog entry)
-  (clim3:focus (control entry))
-  (show-focused-field dialog (finish-requested-p dialog)))
+  (focus-control entry)
+  (if (text-entry-p entry)
+      (show-current-status dialog (finish-requested-p dialog))
+      (show-status dialog
+		   (list :hint (sentence
+				(clim3-presentation:type-description
+				 (entry-type entry)))))))
 
 ;;; Go to the first field after the one of ENTRY, in order and around, that
 ;;; something has to be done to, and return NIL.  If ENTRY is NIL, start with
@@ -564,10 +654,8 @@
   (let ((entry (find-dialog-entry dialog
 				  (second (first (complaints dialog))))))
     (unless (or (null entry) (null (control entry)))
-      (clim3:focus (control entry)))
-    (if (null (focused-entry dialog))
-	(show-status dialog (complaint-status dialog))
-	(show-focused-field dialog))))
+      (focus-control entry))
+    (show-current-status dialog)))
 
 (defmethod field-activated ((dialog dialog) field)
   (let ((entry (entry field)))
@@ -588,7 +676,7 @@
   (let ((dialog *dialog*))
     (setf (finish-requested-p dialog) t)
     (loop for entry in (shown-entries dialog)
-	  do (unless (clim3-gadgets::focused-p (control entry))
+	  do (unless (focused-control-p (control entry))
 	       (mark-field dialog entry)))
     (go-on dialog nil)))
 
@@ -625,7 +713,7 @@
     (loop for entry in (remove nil (cons (find initial-focus entries
 					       :key #'id :test #'equal)
 					 entries))
-	    thereis (clim3:focus (control entry)))))
+	    thereis (focus-control entry))))
 
 (defun run-dialog (dialog initial-focus)
   (let ((clim3-ext:*input-context* clim3-ext:*input-context*))

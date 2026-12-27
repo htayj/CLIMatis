@@ -46,10 +46,11 @@
   (let ((count (if dependent-p (clim3:field-value 'count 0) 0)))
     (list (clim3:field 'count '(integer :low 0 :high 9) :prompt "Count" :default 1)
           (loop for index below (min count 3)
-                collect (clim3:field (list 'person index) 'typed-name
+                collect (clim3:field (list 'person index) 'typed-name :style :text
                                      :prompt (format nil "Person ~D" index)))
-          (clim3:field 'limit (if (> count 1) 'typed-name 'integer) :prompt "Limit")
-          (clim3:field 'note 'typed-name :required nil))))
+          (clim3:field 'limit (if (> count 1) 'typed-name 'integer) :style :text
+                              :prompt "Limit")
+          (clim3:field 'note 'typed-name :style :text :required nil))))
 
 (defun refuse-two ()
   (if (eql 2 (clim3:field-value 'count))
@@ -258,6 +259,104 @@
       (holds (null (clim3-ext:layers window)))
       (unless (eq ending :close)
         (holds (eq field (clim3:focused-zone window)))))))
+
+;;; What a field looks like does not matter for its value.
+
+(defparameter *styled-types*
+  '((boolean (:toggle :text) (t nil))
+    ((member :choices (:red :green :blue)) (:radio :option :list :text) (:red :green :blue))
+    ((clim3:subset :choices (:red :green :blue)) (:check :list :text)
+     ((:red) () (:red :blue) (:red :green :blue)))
+    ((integer :low 0 :high 9) (:slider :text) (0 4 9))))
+
+(defun styled-entry ()
+  (find 'it (dialog-entries) :key #'clim3-application::id))
+
+(defun check-styled-entry (type)
+  "Check that the field shows its value, and return a list of that, or NIL."
+  (let* ((entry (styled-entry))
+         (gadget (entry-field entry)))
+    (multiple-value-bind (object found-p) (clim3:field-value 'it)
+      (cond ((eq (clim3-application::style entry) :text)
+             (holds (equal (expected-entry-objects entry) (if found-p (list object) '())))
+             (holds (equalp (coerce (clim3-gadgets:text-elements gadget) 'list)
+                            (coerce (clim3-application::entry-elements entry) 'list))))
+            (found-p
+             (holds (clim3:ptypep object type))
+             (holds (equal object (clim3-gadgets:value gadget))))
+            (t
+             (holds (not (clim3:ptypep (clim3-gadgets:value gadget) type)))))
+      (if found-p (list object) '()))))
+
+(defproperty dialogs.each-style-shows-the-value
+    ((kind (gen-integer-in 0 3)) (first-style (gen-natural)) (required-p (gen-boolean))
+     (steps (list (frequency (5 (tuple :key (gen-member '(:down) '(:up) '(#\Space))))
+                             (2 (tuple :set (gen-natural)))
+                             (3 (tuple :style (gen-natural))))
+                  :max-length 10)))
+    (:suite :clim3.properties.dialogs :cost :stateful)
+  (destructuring-bind (type-name styles objects) (elt *styled-types* kind)
+    (let ((type (clim3:ptype type-name))
+          (style (elt styles (mod first-style (length styles))))
+          (known '()))
+      (flet ((perform (step)
+               (destructuring-bind (name argument) step
+                 (ecase name
+                   (:key
+                    ;; The space key opens the menu of an option pane.
+                    (unless (or (eq style :text)
+                                (and (eq style :option) (equal argument '(#\Space))))
+                      (clim3:focus (entry-field (styled-entry)))
+                      (apply #'press-key argument)
+                      (setf known (check-styled-entry type))))
+                   (:set
+                    (let ((object (elt objects (mod argument (length objects)))))
+                      (setf (clim3:field-value 'it) object
+                            known (list object))))
+                   (:style
+                    (setf style (elt styles (mod argument (length styles))))
+                    (setf (clim3:field-value 'again) argument)
+                    (when (null known)
+                      (setf known (check-styled-entry type))))))
+               (settle)
+               (classify (list style (first step)))
+               (holds (equal known (check-styled-entry type)))))
+        (with-edges (:height 400)
+          (let ((result
+                  (run-script
+                   (append
+                    (list (lambda ()
+                            (settle)
+                            (setf known (check-styled-entry type))))
+                    (loop for step in steps
+                          collect (let ((step step)) (lambda () (perform step))))
+                    (list (lambda ()
+                            (clim3:finish-dialog)
+                            (holds (and required-p (null known))))))
+                   (lambda ()
+                     (clim3:accepting-values ()
+                       (clim3:fields
+                        (clim3:field 'it type-name :style style :required required-p)
+                        (clim3:field 'again 'integer :default 0)))))))
+            (when (consp result)
+              (holds (eq t (second result)))
+              (holds (equal (append (if known (list 'it (first known)) '())
+                                    (list 'again (getf (first result) 'again)))
+                            (first result))))))))))
+
+(5am:test (dialogs.styles-of-types :suite :clim3.properties.dialogs)
+  (loop for (type style) in '((boolean :toggle) (integer :text) (typed-name :option)
+                              ((member :choices (1 2 3 4)) :radio)
+                              ((member :choices (1 2 3 4 5)) :option)
+                              ((clim3:subset :choices (1 2 3 4 5 6)) :check)
+                              ((clim3:subset :choices (1 2 3 4 5 6 7)) :list))
+        do (5am:is (eq style (clim3:field-style (clim3:ptype type)))))
+  (with-edges ()
+    (loop for (type style) in '((integer :slider) (integer :radio) (boolean :nothing))
+          do (5am:signals clim3:unsuitable-style
+               (clim3:accepting-values ()
+                 (clim3:field 'it type :style style))))
+    (5am:is (null (clim3-ext:layers (edge-window))))))
 
 ;;; The body reads a value before the form of its field, in the first evaluation.
 (5am:test (dialogs.a-value-is-read-before-its-field :suite :clim3.properties.dialogs)
