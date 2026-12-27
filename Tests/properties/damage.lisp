@@ -1513,7 +1513,8 @@ is the one that has an entire number of pixels at the scale 5/4.")
 (defun let-go-p (entry)
   (and (zerop (array-total-size (clim3-framebuffer:pixel-array entry)))
        (null (clim3-framebuffer::hierarchy entry))
-       (null (clim3-framebuffer::environment entry))))
+       (null (clim3-framebuffer::environment entry))
+       (null (clim3-framebuffer::motion-zones entry))))
 
 ;;; Somebody can keep the entry of a window that is closed, and the window can also be
 ;;; closed by what its own update calls.

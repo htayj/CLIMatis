@@ -3653,3 +3653,11 @@
 (define-regression children.a-handler-can-move-other-motion-zones.closes-the-window
   children.a-handler-can-move-other-motion-zones
   ((2 0 :close)))
+
+(define-regression children.motion-zones-are-found-wherever-they-are.after-a-motion
+  children.motion-zones-are-found-wherever-they-are
+  (:motion :put))
+
+(define-regression limits.a-motion-only-looks-at-the-motion-zones-of-its-window.many-elsewhere
+  limits.a-motion-only-looks-at-the-motion-zones-of-its-window
+  2 40)

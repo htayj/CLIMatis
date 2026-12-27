@@ -64,7 +64,8 @@
 ;;;
 ;;; A zone keeps its client when it is detached, and it is not told when it
 ;;; gets from one window of a port into another one.  So the port lists all of
-;;; them, and which ones are in a window is found out when the pointer moves.
+;;; them, and which ones are in a window is found out when the pointer moves
+;;; and something was attached meanwhile.
 ;;; The zone that was listed most recently comes first.
 
 (defstruct (listing (:copier nil) (:predicate nil))
@@ -83,14 +84,26 @@
 	zone
 	nil)))
 
-(defun motion-zones (port)
-  (remove nil (mapcar #'listed-zone (motion-listings port))))
+;;; Return the listings of the zones in the window of ENTRY.  Some of them can
+;;; have been detached since then.
+(defun find-motion-zones (entry)
+  (unless (eql (attachments-seen entry) *attachments*)
+    (setf (attachments-seen entry) *attachments*)
+    (setf (motion-zones entry)
+	  (remove-if-not (lambda (listing)
+			   (let ((zone (listed-zone listing)))
+			     (and (not (null zone))
+				  (eq (clim3-ext:root-zone zone)
+				      (zone entry)))))
+			 (motion-listings (port entry)))))
+  (motion-zones entry))
 
 (defun list-motion-zone (port zone entry)
   (let ((listing (make-listing :port port
 			       :zone (sb-ext:make-weak-pointer zone)
 			       :entry (sb-ext:make-weak-pointer entry))))
     (setf (clim3-input::listing zone) listing)
+    (incf *attachments*)
     (push listing (motion-listings port)))
   (when (minusp (decf (motion-room port)))
     (setf (motion-listings port)
@@ -112,9 +125,11 @@
 (defun call-motion-handlers (entry hpos vpos)
   (loop with hplace = (scale-place hpos (window-scale entry))
 	with vplace = (scale-place vpos (window-scale entry))
-	for zone in (motion-zones (port entry))
+	for listing in (find-motion-zones entry)
+	for zone = (sb-ext:weak-pointer-value (listing-zone listing))
 	do ;; The handlers before can have moved it, or closed the window.
-	   (when (and (attached-p entry zone)
+	   (when (and (not (null zone))
+		      (attached-p entry zone)
 		      (reachable-p entry zone))
 	     (clim3-ext:with-scale-of (zone)
 	       (multiple-value-call (clim3:handler zone)

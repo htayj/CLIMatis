@@ -3005,9 +3005,22 @@
     (sb-ext:weak-pointer-value (clim3-framebuffer::listing-zone listing))))
 
 (define-planted-defect children.the-oldest-motion-zone-comes-first
-    (:suite :clim3.properties.children :function clim3-framebuffer::motion-zones)
-  (lambda (port)
-    (reverse (call-original port))))
+    (:suite :clim3.properties.children :function clim3-framebuffer::find-motion-zones)
+  (lambda (entry)
+    (reverse (call-original entry))))
+
+(define-planted-defect children.a-window-looks-once-for-its-motion-zones
+    (:suite :clim3.properties.children :function clim3-framebuffer::find-motion-zones)
+  (lambda (entry)
+    (if (clim3-framebuffer::attachments-seen entry)
+        (clim3-framebuffer::motion-zones entry)
+        (call-original entry))))
+
+(define-planted-defect limits.each-motion-looks-at-the-motion-zones-of-other-windows
+    (:suite :clim3.properties.limits :function clim3-framebuffer::find-motion-zones)
+  (lambda (entry)
+    (setf (clim3-framebuffer::attachments-seen entry) nil)
+    (call-original entry)))
 
 (define-planted-defect children.motion-zones-are-only-listed-in-a-window
     (:suite :clim3.properties.children

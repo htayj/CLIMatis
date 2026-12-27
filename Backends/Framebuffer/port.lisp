@@ -65,6 +65,11 @@
    ;; most nodes again.
    (%largest-damage-size :initform nil :accessor largest-damage-size)
    (%most-nodes-made-p :initform nil :accessor most-nodes-made-p)
+   ;; The listings of the motion zones that were in the window when
+   ;; *ATTACHMENTS* had the value ATTACHMENTS-SEEN, or NIL if nobody has
+   ;; looked yet.
+   (%motion-zones :initform '() :accessor motion-zones)
+   (%attachments-seen :initform nil :accessor attachments-seen)
    ;; The zones that have been told that the pointer is inside them,
    ;; innermost zone first.
    (%entered-zones :initform '() :accessor entered-zones)
@@ -792,7 +797,8 @@
 (defun let-go-of-window (entry)
   (setf (pixel-array entry) (make-array '(0 0) :element-type '(unsigned-byte 32)))
   (give-up-hierarchy entry)
-  (setf (environment entry) nil))
+  (setf (environment entry) nil)
+  (setf (motion-zones entry) '()))
 
 ;;; Make sure the window of ENTRY shows the current state of its zone
 ;;; hierarchy, and that the zones containing the pointer know about
