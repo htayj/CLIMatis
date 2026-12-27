@@ -183,7 +183,7 @@
       (update-entries port))
     count))
 
-(defmethod clim3-ext:event-loop-thread ((port framebuffer-port))
+(defmethod clim3-port:event-loop-thread ((port framebuffer-port))
   (let ((thread (loop-thread port)))
     (if (or (null thread) (not (bt:thread-alive-p thread)))
 	nil
@@ -191,7 +191,7 @@
 
 (defun enter-event-loop (port)
   (bt:with-lock-held ((loop-lock port))
-    (let ((thread (clim3-ext:event-loop-thread port)))
+    (let ((thread (clim3-port:event-loop-thread port)))
       (cond ((null thread)
 	     (setf (loop-depth port) 1)
 	     (setf (loop-thread port) (bt:current-thread)))

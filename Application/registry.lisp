@@ -33,7 +33,7 @@
 ;;; Return the thread, other than the current one, that looks after PORT, or
 ;;; NIL.  While it executes a command, it does not run the event loop.
 (defun other-thread-of-port (port entries)
-  (let ((threads (cons (clim3-ext:event-loop-thread port)
+  (let ((threads (cons (clim3-port:event-loop-thread port)
 		       (loop for entry in entries
 			     when (eq (port (entry-application entry)) port)
 			       collect (entry-thread entry)))))

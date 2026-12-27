@@ -304,7 +304,6 @@
    #:system-clipboard-text
    #:destroyed-p
    #:set-cursor
-   #:event-loop-thread
    #:event-queue #:post-event #:next-event
    #:focused-zone #:press-gives-focus-p
    #:window-focused-p #:set-text-input #:cancel-composition
