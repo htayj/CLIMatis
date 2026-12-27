@@ -15,6 +15,33 @@
 (clim3:define-gesture :next-target (:key :down :meta))
 (clim3:define-gesture :previous-target (:key :up :meta))
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Hints.
+;;;
+;;; Hints are letters at everything that can be clicked.  The first gesture
+;;; shows them at any time.  The second one is for a key that also has other
+;;; meanings, and it counts only if there is no such meaning right now.
+
+(clim3:define-gesture :hints (:key #\j :meta))
+(clim3:define-gesture :hints-if-free (:key #\f))
+
+;;; Show hints in all windows of PORT that can get input.  Return true if
+;;; there is anything to click.
+(defgeneric clim3-ext:show-hints (port))
+
+(defmethod clim3-ext:show-hints (port)
+  (declare (ignore port))
+  nil)
+
+;;; Return true if something else than an action is asked for.
+(defgeneric clim3-ext:argument-wanted-p ()
+  (:method () nil))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; What can be the target.
+
 ;;; Return true if ZONE can be the target right now, and :LATER if that is
 ;;; not known because nothing is asked for.  GESTURES is the value of
 ;;; KEY-GESTURES.

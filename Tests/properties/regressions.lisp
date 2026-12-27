@@ -3938,6 +3938,20 @@
   keyboard.the-target-matches-a-model (:gem 3 (:empty)) () ((integer nil))
   ((:key :next) (:new-object 0) (:key :select)))
 
+(define-regression keyboard.a-hint-is-a-click.half-covered
+  keyboard.a-hint-is-a-click
+  (:field (:corner (:brick 45 45 (:gem 3 (:empty))))) () ((integer nil))
+  nil nil)
+
+(define-regression keyboard.hints-are-beside-each-other.small-targets
+  keyboard.hints-are-beside-each-other 6 6 8 8 () 0)
+
+(define-regression keyboard.hints-are-beside-each-other.dense-table
+  keyboard.hints-are-beside-each-other 20 10 64 22 () 0)
+
+(define-regression keyboard.hints-are-beside-each-other.many-in-a-corner
+  keyboard.hints-are-beside-each-other 20 10 4 4 () 0)
+
 (define-regression typed-input.an-outer-text-stays-as-it-is.a-number
   typed-input.an-outer-text-stays-as-it-is "1" 23 45)
 
@@ -4033,3 +4047,9 @@
 
 (define-regression typein.a-question-without-a-window.given-up
   typein.a-question-without-a-window nil 2 "4" :abort)
+
+(define-regression keyboard.each-usable-entry-of-a-menu-has-a-hint.part-of-a-submenu
+  keyboard.each-usable-entry-of-a-menu-has-a-hint ((nil nil) (t nil) (t 3)) (1 2))
+
+(define-regression keyboard.a-plain-key-shows-hints-only-if-it-is-free.free
+  keyboard.a-plain-key-shows-hints-only-if-it-is-free nil nil t)

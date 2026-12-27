@@ -1,0 +1,477 @@
+;;; Letters at everything that can be clicked.
+
+(cl:in-package #:clim3-framebuffer)
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Hints.
+;;;
+;;; While hints are shown, each zone in view that a click does something to
+;;; has a label at its corner.  Typing the letters of a label is the same as
+;;; a click on that zone.  The last letter together with the shift key is a
+;;; click with the button for menus.  Together with the control key, it makes
+;;; the zone the target of the keys, or gives it the focus.
+;;;
+;;; The labels are chosen once, so what an application writes meanwhile does
+;;; not change any of them.  They follow the zones that they belong to.
+
+(defparameter *hint-letters* "asdfghjkl")
+
+(defparameter *hint-text-style* (clim3:text-style :free :sans :bold 9))
+
+(defparameter *hint-color* (clim3:make-color 1.0 0.87 0.35))
+
+(defparameter *hint-text-color* (clim3:make-color 0.1 0.1 0.1))
+
+(defparameter *hint-typed-color* (clim3:make-color 0.72 0.55 0.2))
+
+(defparameter *hint-edge-color* (clim3:make-color 0.45 0.33 0.05))
+
+(defstruct (hint (:copier nil) (:predicate nil))
+  (entry nil :read-only t)
+  (zone nil :read-only t)
+  (object nil :read-only t)
+  ;; The zone that takes the press for ZONE, or NIL.  See PRESS-PARTS.
+  (whole nil :read-only t)
+  (label nil :read-only t)
+  ;; The zone that shows the label.
+  (sign nil :read-only t))
+
+(defstruct (hint-set (:copier nil) (:predicate nil))
+  (hints '() :read-only t)
+  ;; True if gadgets have a label although an argument is asked for.
+  (everything-p nil :read-only t)
+  (typed "")
+  ;; An element (WINDOW . LAYER) for each window.
+  (layers '()))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; The labels.
+
+(defun number-word (number length letters)
+  (let ((word (make-string length)))
+    (loop for i from (1- length) downto 0
+	  do (multiple-value-bind (quotient digit)
+		 (floor number (length letters))
+	       (setf (char word i) (char letters digit))
+	       (setf number quotient)))
+    word))
+
+;;; Return a list of COUNT different words, none of which starts another
+;;; one.  They have the same length, except that the first ones can be
+;;; shorter by one letter, and there are as many of those as possible.
+(defun hint-labels (count &optional (letters *hint-letters*))
+  (let* ((base (length letters))
+	 (length (loop for length from 1
+		       when (>= (expt base length) count)
+			 return length))
+	 (long-count (expt base length))
+	 (short-count (if (= length 1)
+			  0
+			  (floor (- long-count count) (1- base)))))
+    (append (loop for i below short-count
+		  collect (number-word i (1- length) letters))
+	    (loop for i from (* base short-count)
+		  repeat (- count short-count)
+		  collect (number-word i length letters)))))
+
+(defun sign-content (label typed-count)
+  (flet ((text (string color)
+	   (clim3-text:text string *hint-text-style* color))
+	 (on-color (zone color)
+	   (let ((background (clim3:opaque color)))
+	     (setf (clim3:depth background) (1+ (clim3:depth zone)))
+	     (clim3:pile* zone background))))
+    (let ((label (string-upcase label)))
+      (on-color
+       (clim3:border
+	1 (on-color
+	   (clim3:border
+	    1 (clim3:hbox* (text (subseq label 0 typed-count)
+				 *hint-typed-color*)
+			   (text (subseq label typed-count)
+				 *hint-text-color*)))
+	   *hint-color*))
+       *hint-edge-color*))))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; What has a label.
+
+(defun click-event ()
+  (cdr (assoc :select (clim3-ext:press-gestures) :test #'eq)))
+
+;;; Return the zone that EVENT, which is the press of a button, is for when
+;;; the zones in PATH are the ones at the pointer.  See OFFER-PRESS.
+(defun press-taker (path event)
+  (let ((clim3-ext:*pointed-zone* (clim3-ext:find-sensitive-zone path)))
+    (find-if (lambda (zone) (clim3-ext:accepts-press-p zone event)) path)))
+
+(defun press-at-pixel (entry hpos vpos)
+  (let ((hplace (scale-place hpos (window-scale entry)))
+	(vplace (scale-place vpos (window-scale entry))))
+    (make-instance 'clim3:button-press-event
+      :window (zone entry)
+      :hpos (clim3-ext:unit-at hplace) :vpos (clim3-ext:unit-at vplace)
+      :hplace hplace :vplace vplace)))
+
+;;; Return the position of a pixel where a click is for ZONE, or NIL.  If
+;;; WHOLE is true, it is the zone that takes the press for ZONE.
+(defun find-click-place (entry zone event &optional whole)
+  (find-place entry zone
+	      (lambda (path hpos vpos)
+		(let ((taker (press-taker path event)))
+		  (when (and (not (null whole)) (eq taker whole))
+		    (setf taker (clim3-ext:pressed-part
+				 whole (press-at-pixel entry hpos vpos))))
+		  (values (eq taker zone)
+			  (if (or (null taker) (inside-p taker zone))
+			      nil
+			      taker))))))
+
+;;; Return true if a click could be for ZONE if it were the pointed zone.  A
+;;; layer takes a click only to go away.
+(defun clickable-p (zone event)
+  (and (not (typep zone 'clim3-ext:layer))
+       (let ((clim3-ext:*pointed-zone* zone))
+	 (clim3-ext:accepts-press-p zone event))))
+
+;;; Return the zones in the window of ENTRY that are to have a label, topmost
+;;; one first, each one in a list with the zone that takes the press for it,
+;;; or NIL.
+(defun zones-to-hint (entry everything-p)
+  (multiple-value-bind (layer blocked-p) (input-layer entry)
+    (let ((event (click-event))
+	  (gestures (clim3-ext:key-gestures))
+	  (found '()))
+      (labels ((note (zone whole)
+		 (destructuring-bind (hpos vpos . rest)
+		     (visible-area entry zone)
+		   (declare (ignore rest))
+		   (push (list vpos hpos zone whole) found)))
+	       (wanted-p (zone)
+		 (and (or everything-p
+			  (eq (clim3-ext:key-target-p zone gestures) t))
+		      (clickable-p zone event)
+		      (find-click-place entry zone event)))
+	       (traverse (zone)
+		 (when (wanted-p zone)
+		   (note zone nil))
+		 (when everything-p
+		   (dolist (part (clim3-ext:press-parts zone))
+		     (when (find-click-place entry part event zone)
+		       (note part zone))))
+		 (mapc #'traverse (children-in-view entry zone nil))))
+	(unless (or blocked-p
+		    (null event)
+		    (not (typep (zone entry) 'clim3:window)))
+	  (traverse (or layer (zone entry)))))
+      (mapcar #'cddr
+	      (stable-sort (nreverse found)
+			   (lambda (place1 place2)
+			     (or (< (first place1) (first place2))
+				 (and (= (first place1) (first place2))
+				      (< (second place1) (second place2))))))))))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Class HINT-LAYER.
+;;;
+;;; The layer is not an instance of VISIT, and it does not get any input.
+
+(defclass hint-layer (clim3-ext:layer)
+  ((%entry :initarg :entry :reader entry)
+   ;; All hints in the window.  The children are the signs of those that
+   ;; start with what has been typed.
+   (%hints :initarg :hints :reader hints)))
+
+(defun hint-alive-p (hint)
+  (let ((zone (hint-zone hint)))
+    (and (attached-p (hint-entry hint) zone)
+	 (eql (hint-object hint) (clim3-ext:key-object zone)))))
+
+;;; Distances from the place where a label should be, in sizes of a label,
+;;; shortest one first.  A step to the side is longer than one up or down.
+(defparameter *hint-shifts*
+  (flet ((distance (shift)
+	   (+ (* 5 (abs (car shift))) (* 2 (abs (cdr shift))))))
+    (stable-sort (loop for v from -40 to 40
+		       append (loop for h from -20 to 20
+				    collect (cons h v)))
+		 #'< :key #'distance)))
+
+(defun areas-meet-p (area1 area2)
+  (destructuring-bind (hmin1 vmin1 hmax1 vmax1) area1
+    (declare (type fixnum hmin1 vmin1 hmax1 vmax1))
+    (destructuring-bind (hmin2 vmin2 hmax2 vmax2) area2
+      (declare (type fixnum hmin2 vmin2 hmax2 vmax2))
+      (and (< hmin1 hmax2) (< hmin2 hmax1)
+	   (< vmin1 vmax2) (< vmin2 vmax1)))))
+
+;;; Return the area for a sign of the size WIDTH, HEIGHT that is as close as
+;;; possible to HPOS, VPOS, inside LAYER, and not in one of the areas TAKEN.
+;;; Signs cover each other only if there is no room at all.
+(defun free-area (layer hpos vpos width height taken)
+  (let* ((hmax (max 0 (- (clim3:width layer) width)))
+	 (vmax (max 0 (- (clim3:height layer) height)))
+	 (hpos (max 0 (min hpos hmax)))
+	 (vpos (max 0 (min vpos vmax))))
+    (flet ((area (hpos vpos)
+	     (list hpos vpos (+ hpos width) (+ vpos height))))
+      (loop for (h . v) in *hint-shifts*
+	    for left = (+ hpos (* h width))
+	    for top = (+ vpos (* v height))
+	    do (when (and (<= 0 left hmax) (<= 0 top vmax))
+		 (let ((area (area left top)))
+		   (when (notany (lambda (other) (areas-meet-p area other))
+				 taken)
+		     (return area))))
+	    finally (return (area hpos vpos))))))
+
+;;; The signs that are not shown keep their places, so that the others do not
+;;; move while the user types.
+(defmethod clim3-ext:impose-child-layouts ((layer hint-layer))
+  (let ((taken '())
+	(scale (window-scale (entry layer))))
+    (dolist (hint (hints layer))
+      (let ((sign (hint-sign hint))
+	    (area (if (hint-alive-p hint)
+		      (visible-area (entry layer) (hint-zone hint))
+		      '(0 0 0 0))))
+	(when (eq (clim3-ext:parent sign) layer)
+	  (clim3-ext:ensure-hsprawl-valid sign)
+	  (clim3-ext:ensure-vsprawl-valid sign))
+	(cond ((not (empty-area-p area))
+	       (let* ((width (clim3-sprawl:size (clim3:hsprawl sign)))
+		      (height (clim3-sprawl:size (clim3:vsprawl sign)))
+		      (place (free-area layer
+					(floor (first area) scale)
+					(floor (second area) scale)
+					width height taken)))
+		 (push place taken)
+		 (when (eq (clim3-ext:parent sign) layer)
+		   (setf (clim3-ext:hpos sign) (first place))
+		   (setf (clim3-ext:vpos sign) (second place))
+		   (clim3-ext:impose-size sign width height))))
+	      ((eq (clim3-ext:parent sign) layer)
+	       (setf (clim3-ext:hpos sign) 0)
+	       (setf (clim3-ext:vpos sign) 0)
+	       (clim3-ext:impose-size sign 0 0)))))))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Showing the hints and taking them away.
+
+(defun end-hints (port)
+  (let ((set (shiftf (hint-set port) nil)))
+    (unless (null set)
+      (loop for (window . layer) in (hint-set-layers set)
+	    do (setf (clim3:children layer) '())
+	       (clim3-ext:remove-layer window layer)))))
+
+(defun make-hints (port everything-p)
+  (let ((places (loop for entry in (zone-entries port)
+		      append (loop for place in (zones-to-hint
+						 entry everything-p)
+				   collect (cons entry place)))))
+    (loop for (entry zone whole) in places
+	  for label in (hint-labels (length places))
+	  collect (make-hint :entry entry :zone zone :whole whole
+			     :object (clim3-ext:key-object zone)
+			     :label label
+			     :sign (clim3:wrap (sign-content label 0))))))
+
+(defun show-hint-set (port hints everything-p)
+  (setf (hint-set port)
+	(make-hint-set
+	 :hints hints
+	 :everything-p everything-p
+	 :layers
+	 (loop for entry in (remove-duplicates (mapcar #'hint-entry hints))
+	       for its-hints = (remove entry hints
+				       :key #'hint-entry :test-not #'eq)
+	       for layer = (make-instance 'hint-layer
+			     :entry entry :hints its-hints
+			     :children (mapcar #'hint-sign its-hints))
+	       do (push layer (clim3-ext:layers (zone entry)))
+		  (setf (clim3-ext:parent layer) (zone entry))
+	       collect (cons (zone entry) layer)))))
+
+;;; While an argument is asked for, only what can be one has a label, unless
+;;; there is nothing of that kind.
+(defun show-hints (port &optional (everything-p
+				   (not (clim3-ext:argument-wanted-p))))
+  (end-hints port)
+  (let ((hints (make-hints port everything-p)))
+    (cond ((not (null hints))
+	   (show-hint-set port hints everything-p)
+	   t)
+	  (everything-p
+	   nil)
+	  (t
+	   (show-hints port t)))))
+
+(defmethod clim3-ext:show-hints ((port framebuffer-port))
+  (if (some #'captured-zone (zone-entries port))
+      nil
+      (show-hints port)))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Doing what a click does.
+
+;;; Offer the press EVENT to the zones at the pixel HPOS, VPOS, and then the
+;;; release, and put the pointer back to where it was.  Nobody is told that it
+;;; has moved.  The press can run the event loop, for example in a menu, so
+;;; the release is also in the queue.  It is there as well if the press
+;;; transfers control.
+(defun click-at-pixel (entry hpos vpos event)
+  (let ((position (pointer-position entry))
+	(last-position (last-position entry))
+	(place (cons hpos vpos))
+	(button (clim3:event-button event))
+	(over-p nil))
+    (labels ((make-event (class)
+	       (setf (modifiers entry) (clim3:event-modifiers event))
+	       (make-pointer-event entry class :button button
+				   :click-count (clim3:event-click-count event)))
+	     (put-back ()
+	       (setf (modifiers entry) '())
+	       (when (eq (last-position entry) place)
+		 (setf (last-position entry) last-position)
+		 (setf (pointer-position entry) position)
+		 (refresh-entry entry)))
+	     (release ()
+	       (unless over-p
+		 (setf over-p t)
+		 (setf (buttons entry) (remove button (buttons entry)))
+		 (when (member entry (zone-entries (port entry)) :test #'eq)
+		   (unwind-protect
+			(offer-release
+			 entry (make-event 'clim3:button-release-event))
+		     (put-back))))))
+      (clim3-ext:post-event (port entry) (list :call nil #'release))
+      (setf (last-position entry) place)
+      (setf (pointer-position entry) place)
+      (refresh-entry entry)
+      (pushnew button (buttons entry))
+      (offer-pointer-event entry (make-event 'clim3:button-press-event))
+      (release))))
+
+;;; Make ZONE the target of the keys, or give the focus to the innermost zone
+;;; around it that accepts it.
+(defun choose-zone (entry zone)
+  (if (eq (clim3-ext:key-target-p zone (clim3-ext:key-gestures)) t)
+      (setf (target (port entry))
+	    (make-target :entry entry :zone zone
+			 :object (clim3-ext:key-object zone)))
+      (let ((zone (next-focused-zone entry (cons zone (ancestors zone)))))
+	(unless (null zone)
+	  (clim3:focus zone)))))
+
+;;; KIND is the name of a gesture that a button can make, or :CHOOSE.
+(defun perform-hint (hint kind)
+  (let ((entry (hint-entry hint))
+	(zone (hint-zone hint))
+	(event (cdr (assoc kind (clim3-ext:press-gestures) :test #'eq))))
+    (end-target (port entry))
+    (when (and (hint-alive-p hint) (reachable-p entry zone))
+      (multiple-value-bind (hpos vpos)
+	  (find-click-place entry zone (click-event) (hint-whole hint))
+	(cond ((null hpos)
+	       nil)
+	      ((eq kind :choose)
+	       (choose-zone entry zone))
+	      ((not (null event))
+	       (click-at-pixel entry hpos vpos event)))))))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Typing a label.
+
+;;; Return the zones that show the labels that start with what has been
+;;; typed.
+(defun update-signs (set)
+  (let* ((typed (hint-set-typed set))
+	 (count (length typed)))
+    (flet ((shown-p (hint)
+	     (alexandria:starts-with-subseq typed (hint-label hint))))
+      (dolist (hint (hint-set-hints set))
+	(when (shown-p hint)
+	  (setf (clim3:child (hint-sign hint))
+		(sign-content (hint-label hint) count))))
+      (loop for (nil . layer) in (hint-set-layers set)
+	    do (setf (clim3:children layer)
+		     (mapcar #'hint-sign
+			     (remove-if-not #'shown-p (hints layer))))))))
+
+(defun type-hint-letter (port letter kind)
+  (let* ((set (hint-set port))
+	 (typed (concatenate 'string (hint-set-typed set) (string letter)))
+	 (hints (remove-if-not (lambda (hint)
+				 (alexandria:starts-with-subseq
+				  typed (hint-label hint)))
+			       (hint-set-hints set)))
+	 (hint (find typed hints :key #'hint-label :test #'string=)))
+    (cond ((null hints)
+	   (end-hints port))
+	  ((null hint)
+	   (setf (hint-set-typed set) typed)
+	   (update-signs set))
+	  (t
+	   (end-hints port)
+	   (perform-hint hint kind)))))
+
+(defun take-letter-back (port)
+  (let* ((set (hint-set port))
+	 (typed (hint-set-typed set)))
+    (cond ((string= typed "")
+	   (end-hints port))
+	  (t
+	   (setf (hint-set-typed set) (subseq typed 0 (1- (length typed))))
+	   (update-signs set)))))
+
+;;; A letter can be in upper case because Caps Lock is on.
+(defun type-hint-character (port char modifiers)
+  (type-hint-letter port (char-downcase char)
+		    (cond ((member :control modifiers)
+			   :choose)
+			  ((or (member :shift modifiers)
+			       (and (upper-case-p char)
+				    (not (member :lock modifiers))))
+			   :menu)
+			  (t
+			   :select))))
+
+;;; Return true if EVENT, which is the press of a key, is for the hints or
+;;; shows them.
+(defun offer-to-hints (port event)
+  (destructuring-bind (key . modifiers) (clim3:event-keystroke event)
+    (cond ((clim3:event-matches-p event :hints)
+	   (if (null (hint-set port))
+	       (clim3-ext:show-hints port)
+	       (show-hints port (not (hint-set-everything-p (hint-set port))))))
+	  ((null (hint-set port))
+	   nil)
+	  ((clim3:event-matches-p event :abort)
+	   (end-hints port)
+	   t)
+	  ((eql key #\Backspace)
+	   (take-letter-back port)
+	   t)
+	  ((and (characterp key) (graphic-char-p key) (char/= key #\Space))
+	   (type-hint-character port key modifiers)
+	   t)
+	  (t
+	   (end-hints port)
+	   nil))))
+
+(defun offer-text-to-hints (port text)
+  (cond ((null (hint-set port))
+	 nil)
+	(t
+	 (loop for char across text
+	       until (null (hint-set port))
+	       do (type-hint-character port char '()))
+	 t)))

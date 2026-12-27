@@ -87,8 +87,9 @@
 
 ;;; Return the position of a pixel of ZONE for which TEST returns true, as two
 ;;; values, or NIL if there is none.  TEST is called with the path at the
-;;; pixel, innermost zone first.  If it returns false, its second value is the
-;;; zone that is in the way, or NIL if that is not known.
+;;; pixel, innermost zone first, and with the position.  If it returns false,
+;;; its second value is the zone that is in the way, or NIL if that is not
+;;; known.
 (defun find-place (entry zone test)
   (loop with areas = (remove-if #'empty-area-p (list (visible-area entry zone)))
 	repeat *place-count*
@@ -97,7 +98,7 @@
 	     (let* ((hpos (floor (+ hmin hmax) 2))
 		    (vpos (floor (+ vmin vmax) 2))
 		    (path (path-at-pixel entry hpos vpos)))
-	       (multiple-value-bind (found-p obstacle) (funcall test path)
+	       (multiple-value-bind (found-p obstacle) (funcall test path hpos vpos)
 		 (when found-p
 		   (return (values hpos vpos)))
 		 (setf areas
@@ -110,7 +111,8 @@
 
 ;;; Return true if the pointer could be on ZONE.
 (defun on-top-p (entry zone)
-  (flet ((test (path)
+  (flet ((test (path hpos vpos)
+	   (declare (ignore hpos vpos))
 	   (or (and (member zone path :test #'eq) t)
 	       (values nil
 		       (find-if (lambda (other)

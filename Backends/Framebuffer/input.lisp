@@ -511,7 +511,8 @@
 ;;; Return the last two arguments for SET-TEXT-INPUT.
 (defun wanted-text-input (entry)
   (let* ((zone (clim3-ext:focused-zone (port entry) (zone entry)))
-	 (kind (if (or (null zone) (not (reachable-p entry zone)))
+	 (kind (if (or (null zone) (not (reachable-p entry zone))
+		       (not (null (hint-set (port entry)))))
 		   nil
 		   (clim3:accepts-text-p zone))))
     (if (null kind)
@@ -673,6 +674,7 @@
 (defun handle-button-press (entry button-code modifiers &key (click-count 1))
   (destructuring-bind (button . names)
       (clim3-ext:standard-button-decoder (port entry) button-code modifiers)
+    (end-hints (port entry))
     (end-target (port entry))
     (setf (modifiers entry) names)
     (pushnew button (buttons entry))
@@ -714,6 +716,7 @@
 ;;; by, for the button handler.
 (defun handle-scroll (entry dx dy modifiers
 		      &key (hsteps (truncate dx)) (vsteps (truncate dy)))
+  (end-hints (port entry))
   (end-target (port entry))
   (setf (modifiers entry) (decode-modifiers (port entry) modifiers))
   (unless (offer-pointer-event
@@ -769,6 +772,8 @@
 ;;; application.  Return true if one of them accepted it.
 (defun offer-key-event (entry event)
   (or (abort-capture entry event)
+      (and (keystroke-press-p event)
+	   (offer-to-hints (port entry) event))
       (nth-value 1 (input-layer entry))
       (and (typep event 'clim3:key-press-event)
 	   (preview entry event))
@@ -830,10 +835,11 @@
 (defun handle-text-input (entry text)
   (let ((repeat-p (text-of-keystroke-p
 		   text (shiftf (held-keystroke entry) nil))))
-    (unless (offer-text-event entry
-			      (make-instance 'clim3:text-input-event
-				:window (zone entry) :text text
-				:repeat-p repeat-p))
+    (unless (or (offer-text-to-hints (port entry) text)
+		(offer-text-event entry
+				  (make-instance 'clim3:text-input-event
+				    :window (zone entry) :text text
+				    :repeat-p repeat-p)))
       (loop for char across text
 	    do (when (member entry (zone-entries (port entry)) :test #'eq)
 		 (handle-key-press entry (char-code char) 0
@@ -857,6 +863,7 @@
   (setf (keyboard-p entry) nil)
   (setf (held-keystroke entry) nil)
   (setf (buttons entry) '())
+  (end-hints (port entry))
   (end-capture entry)
   (offer-event entry (focus-path entry)
 	       (make-instance 'clim3:focus-out-event :window (zone entry))))

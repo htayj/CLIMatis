@@ -148,6 +148,19 @@
   (declare (ignore zone event))
   nil)
 
+;;; Some zones take a press for something inside them that does not take it
+;;; itself, such as an entry of a menu.  Return a list of all such parts.
+(defgeneric clim3-ext:press-parts (zone)
+  (:method (zone)
+    (declare (ignore zone))
+    '()))
+
+;;; Return the part of ZONE that the press EVENT is for, or NIL.
+(defgeneric clim3-ext:pressed-part (zone event)
+  (:method (zone event)
+    (declare (ignore zone event))
+    nil))
+
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
 ;;; Generic function PREVIEW-EVENT.

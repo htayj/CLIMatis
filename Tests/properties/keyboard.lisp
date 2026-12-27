@@ -404,3 +404,441 @@ presentations of OBJECTS, is the user."
       (setf *zones-asked* 0)
       (clim3-framebuffer:update-entry entry :force t)
       (holds (<= *zones-asked* 2)))))
+
+;;; Hints.
+
+(defproperty keyboard.no-hint-label-starts-another-one
+    ((count (gen-integer-in 0 400))
+     (letters (gen-member "ab" "asd" "asdfghjkl" "asdfghjklqwertyuiopzxcvbnm")))
+    (:suite :clim3.properties.keyboard)
+  (let* ((labels (clim3-framebuffer::hint-labels count letters))
+         (lengths (mapcar #'length labels))
+         (sorted (sort (copy-list labels) #'string<)))
+    (holds (= count (length labels)))
+    (holds (every (lambda (label) (every (lambda (char) (find char letters)) label))
+                  labels))
+    ;; If one started another, it would come right before one that it starts.
+    (loop for (label next) on sorted
+          while next do (holds (not (alexandria:starts-with-subseq label next))))
+    (when labels
+      (let ((longest (reduce #'max lengths)))
+        (holds (equal lengths (sort (copy-list lengths) #'<)))
+        (holds (<= (- longest (first lengths)) 1))
+        ;; One letter less would not be enough.
+        (holds (or (= longest 1)
+                   (< (expt (length letters) (1- longest)) count)))
+        ;; No other short label would leave enough long ones.
+        (let ((short (count (1- longest) lengths)))
+          (holds (or (= longest 1)
+                     (> (- count short 1)
+                        (* (length letters)
+                           (- (expt (length letters) (1- longest)) short 1))))))))))
+
+(defun type-hint-key (entry char &optional (modifiers 0))
+  (clim3-framebuffer:handle-key-press entry (char-code char) modifiers))
+
+(defun show-hints (entry)
+  (type-hint-key entry #\j 256))
+
+(defun hints-in (port)
+  (let ((set (clim3-framebuffer::hint-set port)))
+    (and set (clim3-framebuffer::hint-set-hints set))))
+
+(defun type-label (entry hint &optional (last-modifiers 0))
+  (let ((label (clim3-framebuffer::hint-label hint)))
+    (loop for char across label
+          for i from 1
+          do (type-hint-key entry char (if (= i (length label)) last-modifiers 0)))))
+
+(defun pointer-signature (entry)
+  (list (clim3-framebuffer::pointer-position entry)
+        (clim3-framebuffer::last-position entry)
+        (clim3-framebuffer::buttons entry)
+        (clim3-framebuffer::entered-zones entry)
+        (clim3-framebuffer::highlighted-zone entry)
+        (clim3-ext:pointer-window (clim3-framebuffer:port entry))))
+
+(defun paths-in (root size)
+  "The different paths in ROOT, innermost zone first, each with a place."
+  (let ((columns '(0)) (rows '(0)) (paths '()))
+    (dolist (zone (zones-in-order root))
+      (multiple-value-bind (root hpos vpos) (clim3-ext:root-zone zone)
+        (declare (ignore root))
+        (pushnew hpos columns)
+        (pushnew (+ hpos (clim3:width zone)) columns)
+        (pushnew vpos rows)
+        (pushnew (+ vpos (clim3:height zone)) rows)))
+    (dolist (hpos columns)
+      (dolist (vpos rows)
+        (when (and (< -1 hpos size) (< -1 vpos size))
+          (let ((path '()))
+            (clim3-ext:map-over-zones-at-position
+             (lambda (zone h v) (declare (ignore h v)) (push zone path))
+             root hpos vpos)
+            (pushnew (list path hpos vpos) paths :key #'first :test #'equal)))))
+    paths))
+
+(defun model-clickable (root specifications open)
+  "The zones that take a click somewhere."
+  (remove-duplicates
+   (loop for (path) in (paths-in root 60)
+         for pointed = (model-pointed-zone path specifications open)
+         for taker = (model-press path pointed specifications open :select)
+         when taker collect taker)))
+
+(defproperty keyboard.a-hint-is-a-click
+    ((descriptor (gen-pointing))
+     (specifications (list (gen-translator) :max-length 3))
+     (requests (list (gen-request) :min-length 1 :max-length 3))
+     (menu-p (gen-boolean))
+     (position (gen-member nil '(5 . 5) '(40 . 30))))
+    (:suite :clim3.properties.keyboard)
+  "What takes a click somewhere has one label, and typing it does the same as a click."
+  (with-translators (specifications)
+    (let* ((*highlighted* '())
+           (*pressed* '())
+           (clim3-ext:*command-table* (probe-table '(probe-none probe-one)))
+           (open (open-requests requests))
+           (clim3-ext:*input-context* (requests-of open))
+           (motions 0)
+           (contents (build-pointing descriptor))
+           (window (clim3:window
+                    (clim3:pile* contents
+                                 (clim3:motion (lambda (zone hpos vpos)
+                                                 (declare (ignore zone hpos vpos))
+                                                 (incf motions)))))))
+      (with-window (entry window 60 60)
+        (let ((port (clim3-framebuffer:port entry)))
+          (when position
+            (clim3-framebuffer:handle-pointer-position entry (car position)
+                                                       (cdr position)))
+          (clim3-framebuffer:update-entry entry)
+          (setf motions 0)
+          (let ((expected (model-clickable window specifications open)))
+            (show-hints entry)
+            (when (and (hints-in port)
+                       (not (clim3-framebuffer::hint-set-everything-p
+                             (clim3-framebuffer::hint-set port))))
+              ;; Only what can be an argument has a label at first.
+              (let ((targets (model-targets window specifications open)))
+                (dolist (hint (hints-in port))
+                  (holds (member (clim3-framebuffer::hint-zone hint) targets))))
+              (show-hints entry))
+            (let ((zones (mapcar #'clim3-framebuffer::hint-zone (hints-in port))))
+              (classify (min 3 (length zones)))
+              (holds (= (length zones) (length (remove-duplicates zones))))
+              (holds (null (set-exclusive-or zones expected))
+                     "~S have labels, but ~S take clicks." zones expected))
+            (clim3-framebuffer::end-hints port)
+            (clim3-framebuffer:update-entry entry)
+            (dolist (zone expected)
+              (let ((before (pointer-signature entry)))
+                (show-hints entry)
+                (let ((hint (find zone (hints-in port)
+                                  :key #'clim3-framebuffer::hint-zone)))
+                  (unless hint
+                    (show-hints entry)
+                    (setf hint (find zone (hints-in port)
+                                     :key #'clim3-framebuffer::hint-zone)))
+                  (multiple-value-bind (hpos vpos)
+                      (clim3-framebuffer::find-click-place
+                       entry zone (clim3-framebuffer::click-event))
+                    (setf *pressed* '())
+                    (let ((answer (catch :accept
+                                    (type-label entry hint (if menu-p 1 0))
+                                    :nothing))
+                          (pressed (shiftf *pressed* '())))
+                      (clim3:process-events port)
+                      (holds (null (hints-in port)))
+                      (holds (equal before (pointer-signature entry)))
+                      (holds (zerop motions))
+                      (unless menu-p
+                        (holds (equal pressed (list zone))))
+                      ;; The same with the pointer.
+                      (clim3-framebuffer:handle-pointer-position entry hpos vpos)
+                      (clim3-framebuffer:update-entry entry)
+                      (holds (eql answer
+                                  (catch :accept
+                                    (clim3-framebuffer:handle-button-press
+                                     entry (if menu-p 3 1) 0)
+                                    :nothing)))
+                      (holds (equal pressed (shiftf *pressed* '())))
+                      (clim3-framebuffer:handle-button-release entry (if menu-p 3 1) 0)
+                      (if position
+                          (clim3-framebuffer:handle-pointer-position
+                           entry (car position) (cdr position))
+                          (clim3-framebuffer:handle-pointer-leave entry))
+                      (clim3-framebuffer:update-entry entry)
+                      (setf motions 0))))))))))))
+
+;;; What the labels cover.
+
+(defun sign-areas (port)
+  (loop for hint in (hints-in port)
+        for sign = (clim3-framebuffer::hint-sign hint)
+        when (and (clim3-ext:parent sign) (plusp (clim3:width sign)))
+          collect (multiple-value-bind (root hpos vpos) (clim3-ext:root-zone sign)
+                    (declare (ignore root))
+                    (list hpos vpos (+ hpos (clim3:width sign))
+                          (+ vpos (clim3:height sign))))))
+
+(defproperty keyboard.hints-are-beside-each-other
+    ((rows (gen-integer-in 1 20)) (columns (gen-integer-in 1 10))
+     (width (gen-integer-in 4 64)) (height (gen-integer-in 4 24))
+     (removed (list (gen-natural) :max-length 5))
+     (added (gen-integer-in 0 3)))
+    (:suite :clim3.properties.keyboard)
+  "They do not cover each other, and output that arrives does not change them."
+  (let* ((*highlighted* '())
+         (clim3-ext:*command-table* (probe-table))
+         (clim3-ext:*input-context* (nested-contexts 'integer))
+         (gems (loop for i below (* rows columns)
+                     collect (make-instance 'gem-area
+                               :gem i :children (clim3:brick width height))))
+         (rest gems)
+         (row-zones (loop repeat rows
+                          collect (clim3:hbox (loop repeat columns
+                                                    collect (pop rest)))))
+         (box (clim3:vbox row-zones))
+         (window (clim3:window (clim3:top-left box))))
+    (with-window (entry window 640 480)
+      (let ((port (clim3-framebuffer:port entry)))
+        (flet ((check ()
+                 (clim3-framebuffer:update-entry entry)
+                 (let ((areas (sign-areas port)))
+                   (loop for (area . others) on areas
+                         do (holds (<= 0 (first area) (third area) 640))
+                            (holds (<= 0 (second area) (fourth area) 480))
+                            (dolist (other others)
+                              (holds (clim3-framebuffer::empty-area-p
+                                      (clim3-framebuffer::area-intersection
+                                       area other)))))
+                   (length areas))))
+          (show-hints entry)
+          (holds (= (check) (* rows columns)))
+          (let ((before (loop for hint in (hints-in port)
+                              collect (cons (clim3-framebuffer::hint-zone hint)
+                                            (clim3-framebuffer::hint-label hint))))
+                (staying row-zones))
+            (dolist (index removed)
+              (setf staying (remove (nth (mod index rows) row-zones) staying)))
+            (setf (clim3:children box)
+                  (append (loop repeat added
+                                collect (make-instance 'gem-area :gem 1000
+                                          :children (clim3:brick 30 height)))
+                          staying))
+            (holds (= (check) (* columns (length staying))))
+            (holds (equal before
+                          (loop for hint in (hints-in port)
+                                collect (cons (clim3-framebuffer::hint-zone hint)
+                                              (clim3-framebuffer::hint-label hint)))))))))))
+
+(5am:test (keyboard.keys-while-hints-are-shown :suite :clim3.properties.keyboard)
+  (let* ((clicks '())
+         (window (clim3:window
+                  (clim3:hbox (loop for i below 12
+                                    collect (let ((i i))
+                                              (clim3-gadgets:button
+                                               (clim3:brick 20 20)
+                                               (lambda (gadget)
+                                                 (declare (ignore gadget))
+                                                 (push i clicks)))))))))
+    (with-window (entry window 400 60)
+      (let ((port (clim3-framebuffer:port entry))
+            (plain (copy-pixels entry)))
+        (flet ((plain-p ()
+                 (clim3-framebuffer:update-entry entry)
+                 (equalp plain (copy-pixels entry))))
+          (show-hints entry)
+          (5am:is (= 12 (length (hints-in port))))
+          (5am:is (not (plain-p)))
+          ;; Two letters are needed, and the first one is taken back.
+          (let ((hint (first (last (hints-in port)))))
+            (type-hint-key entry (char (clim3-framebuffer::hint-label hint) 0))
+            (type-hint-key entry #\Backspace)
+            (type-label entry hint)
+            (5am:is (equal '(11) clicks)))
+          (5am:is-true (plain-p))
+          (show-hints entry)
+          (type-hint-key entry (code-char 27))
+          (5am:is (null (hints-in port)))
+          (5am:is-true (plain-p))
+          (show-hints entry)
+          (type-hint-key entry #\q)
+          (5am:is (null (hints-in port)))
+          (show-hints entry)
+          (clim3-framebuffer:handle-scroll entry 0 1 0)
+          (5am:is (null (hints-in port)))
+          (5am:is (equal '(11) clicks)))))))
+
+(5am:test (keyboard.hints-while-one-types :suite :clim3.properties.keyboard)
+  "Typed text is for the hints and not for the field, and control gives the focus."
+  (let* ((field (clim3-gadgets:text-field :value ""))
+         (window (clim3:window (clim3:vbox* field (clim3-gadgets:text-field)))))
+    (with-window (entry window 200 60)
+      (let ((port (clim3-framebuffer:port entry)))
+        (clim3:focus field)
+        (show-hints entry)
+        (let ((other (second (hints-in port))))
+          (clim3-framebuffer::handle-text-input
+           entry (clim3-framebuffer::hint-label other))
+          (5am:is (eq (clim3-framebuffer::hint-zone other)
+                      (clim3:focused-zone window))))
+        (show-hints entry)
+        (type-label entry (first (hints-in port)) 64)
+        (5am:is (eq field (clim3:focused-zone window)))
+        (5am:is (string= "" (clim3-gadgets:value field)))))))
+
+(5am:test (keyboard.a-menu-that-a-hint-opens-stays-open
+           :suite :clim3.properties.keyboard)
+  (let* ((pane (clim3-gadgets:option-pane '("one" "two" "three")))
+         (window (clim3:window (clim3:top-left pane)))
+         (seen '()))
+    (with-window (entry window 200 120)
+      (let ((port (clim3-framebuffer:port entry)))
+        (show-hints entry)
+        (labels ((later (count)
+                   (clim3-ext:post-event
+                    port
+                    (list :call nil
+                          (lambda ()
+                            (cond ((plusp count)
+                                   (later (1- count)))
+                                  (t
+                                   (push (length (clim3-ext:layers port)) seen)
+                                   (push (clim3-framebuffer::buttons entry) seen)
+                                   (type-hint-key entry (code-char 27)))))))))
+          (later 3)
+          (type-label entry (first (hints-in port)))
+          (clim3:process-events port))
+        (5am:is (equal '(() 1) seen))
+        (5am:is (null (clim3-ext:layers port)))
+        (5am:is (null (clim3-framebuffer::pointer-position entry)))))))
+
+(5am:test (keyboard.a-covered-field-has-no-hint :suite :clim3.properties.keyboard)
+  "The prompt of an inner question covers the field of the outer one."
+  (with-edges (:height 400)
+    (flet ((zones ()
+             (settle)
+             (clim3-framebuffer::show-hints clim3:*port* t)
+             (prog1 (mapcar #'clim3-framebuffer::hint-zone (hints-in clim3:*port*))
+               (clim3-framebuffer::end-hints clim3:*port*))))
+      (5am:is
+       (eql 5 (first
+               (run-script
+                (list (lambda ()
+                        (let ((zones (zones)))
+                          (5am:is-true (member (typein-field) zones))
+                          (5am:is-true (member (content-field) zones)))
+                        (clim3:accept 'pointed-person :prompt "Point!")
+                        (clim3:supply 5))
+                      (lambda ()
+                        (let ((zones (zones)))
+                          (5am:is-false (member (typein-field) zones))
+                          (5am:is-true (member (content-field) zones)))
+                        (clim3:supply (first *typed-persons*))))
+                (lambda () (clim3:accept 'integer)))))))))
+
+;;; Menus.
+
+(defun menu-items (descriptions)
+  "Each description is (ENABLED-P SIZE), where SIZE is the number of items of a submenu, or
+NIL. The value of an item is where it is."
+  (loop for (enabled-p size) in descriptions
+        for i from 0
+        collect (if size
+                    (list (format nil "Item ~D" i) :enabled-p enabled-p
+                          :items (loop for j below size
+                                       collect (list (format nil "Part ~D" j)
+                                                     :value (list i j))))
+                    (list (format nil "Item ~D" i) :enabled-p enabled-p
+                          :value (list i)))))
+
+(defproperty keyboard.each-usable-entry-of-a-menu-has-a-hint
+    ((descriptions (list (tuple (gen-member t t t nil) (gen-member nil nil 1 3))
+                         :min-length 1 :max-length 6))
+     (choices (list (gen-natural) :min-length 2 :max-length 2)))
+    (:suite :clim3.properties.keyboard)
+  (let ((window (clim3:window (clim3:brick 300 300)))
+        (path '())
+        (shown nil))
+    (with-window (entry window 300 300)
+      (let ((port (clim3-framebuffer:port entry)))
+        (labels ((usable ()
+                   (loop for panel in (clim3-gadgets::panels
+                                       (first (clim3-ext:layers port)))
+                         append (remove-if-not #'clim3-gadgets::usable-p
+                                               (clim3-gadgets::entries panel))))
+                 (choose (candidates choice)
+                   (let ((zone (nth (mod choice (length candidates)) candidates)))
+                     (type-label entry (find zone (hints-in port)
+                                             :key #'clim3-framebuffer::hint-zone))))
+                 (later (function)
+                   (clim3-ext:post-event port (list :call nil function)))
+                 (step-into (choices)
+                   (clim3-framebuffer:update-entry entry)
+                   (show-hints entry)
+                   (let* ((usable (usable))
+                          (panel (first (clim3-gadgets::panels
+                                         (first (clim3-ext:layers port)))))
+                          (zones (mapcar #'clim3-framebuffer::hint-zone (hints-in port)))
+                          (candidates (remove-if-not
+                                       (lambda (zone)
+                                         (member zone (clim3-gadgets::entries panel)))
+                                       zones)))
+                     (setf shown (list usable zones))
+                     (cond ((null candidates)
+                            (type-hint-key entry (code-char 27))
+                            (later (lambda () (type-hint-key entry (code-char 27)))))
+                           (t
+                            (let ((index (mod (first choices) (length candidates))))
+                              (setf path
+                                    (append path
+                                            (list (position (nth index candidates)
+                                                            (clim3-gadgets::entries panel)))))
+                              (when (rest choices)
+                                (later (lambda ()
+                                         (when (clim3-ext:layers port)
+                                           (step-into (rest choices))))))
+                              (choose candidates (first choices))))))))
+          (later (lambda () (step-into choices)))
+          (multiple-value-bind (value chosen-p)
+              (clim3:menu-choose (menu-items descriptions) :window window :hpos 5 :vpos 5)
+            (classify (cond ((not chosen-p) :nothing) ((rest path) :submenu) (t :item)))
+            (holds (eq chosen-p (some #'first descriptions)))
+            (when chosen-p (holds (equal value path))))
+          (destructuring-bind (usable zones) shown
+            ;; A submenu can cover all of an entry, but nothing else is without a label.
+            (holds (subsetp zones usable))
+            (holds (<= (- (length usable) 1) (length zones))))
+          (holds (null (clim3-ext:layers port))))))))
+
+;;; The key without a modifier shows hints only where it means nothing else.
+(defproperty keyboard.a-plain-key-shows-hints-only-if-it-is-free
+    ((bound-p (gen-boolean)) (field-p (gen-boolean)) (argument-p (gen-boolean)))
+    (:suite :clim3.properties.keyboard)
+  (with-edges (:height 400)
+    (let ((field (content-field))
+          (table (clim3:make-command-table
+                  :inherit-from (list *typed-table*)
+                  :keystrokes (if bound-p '((((#\f)) typed-none)) '())))
+          (result nil)
+          (shown-p nil))
+      (when field-p (clim3:focus field))
+      (let ((clim3-ext:*command-table* table))
+        (setf result
+              (run-script
+               (list (lambda ()
+                       (settle)
+                       (press-key #\f)
+                       (setf shown-p (not (null (hints-in clim3:*port*))))
+                       (throw 'end-of-script '(:end))))
+               (lambda ()
+                 (if argument-p
+                     (clim3:accept 'pointed-person)
+                     (clim3:accept 'clim3:command))))))
+      (let ((command-p (and bound-p (not field-p) (not argument-p))))
+        (classify (cond (field-p :field) (command-p :command) (t :free)))
+        (holds (string= (if field-p "f" "") (clim3-gadgets:value field)))
+        (holds (eq shown-p (not (or field-p command-p))))
+        (holds (eq command-p (not (equal result '(:end)))))))))

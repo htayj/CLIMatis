@@ -4123,3 +4123,20 @@
     (:suite :clim3.properties.keyboard
      :function clim3-framebuffer::target-state)
   (constantly t))
+
+(define-planted-defect keyboard.hints-are-tried-only-in-the-middle
+    (:suite :clim3.properties.keyboard
+     :function clim3-framebuffer::area-difference)
+  (constantly '()))
+
+(define-planted-defect keyboard.a-submenu-does-not-cover-a-menu
+    (:suite :clim3.properties.keyboard :function clim3-framebuffer::press-at-pixel)
+  (lambda (entry hpos vpos)
+    (declare (ignore hpos vpos))
+    (call-original entry 1 1)))
+
+(define-planted-defect keyboard.hints-cover-each-other
+    (:suite :clim3.properties.keyboard :function clim3-framebuffer::free-area)
+  (lambda (layer hpos vpos width height taken)
+    (declare (ignore taken))
+    (call-original layer hpos vpos width height '())))
