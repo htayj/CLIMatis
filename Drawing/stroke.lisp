@@ -154,7 +154,7 @@
 (defun aligned-subpaths (path thickness alignment)
   (if (eq alignment :exact)
       (path-subpaths path)
-      (let ((key (list thickness alignment))
+      (let ((key (list thickness alignment (and (eq alignment :snap) *half-down-p*)))
 	    (cached (cached-aligned-subpaths path)))
 	(if (and (not (null cached)) (equal (car cached) key))
 	    (cdr cached)
