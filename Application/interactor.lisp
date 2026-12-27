@@ -63,14 +63,10 @@
    ;; The requests outside this one.
    (%outer-requests :initarg :outer-requests :reader outer-requests)
    (%incomplete-command-p :initarg :incomplete-command-p
-			  :reader incomplete-command-p)
-   ;; The contents and the position of the caret that the pane is about.
-   (%known-elements :initform nil :accessor known-elements)
-   (%known-caret :initform nil :accessor known-caret)))
+			  :reader incomplete-command-p)))
 
-(defclass interactor-field (clim3-gadgets:text-field)
-  ((%session :initarg :session :reader session))
-  (:default-initargs :edit-table clim3-gadgets:*text-field-table*))
+;;; The host is a session.
+(defclass interactor-field (typed-field) ())
 
 (defun request-type (session)
   (clim3:input-context-type (request session)))
@@ -90,15 +86,13 @@
 	    :tag (clim3-presentation::tag request)))
     (setf (field session)
 	  (make-instance 'interactor-field
-	    :session session
+	    :host session
+	    :type (request-type session)
 	    :columns (columns (pane session))
 	    :prompt (if (null (default-of session))
 			nil
 			(clim3:present-to-string
-			 (first (default-of session)) (request-type session)))
-	    :on-activate (lambda (field value)
-			   (declare (ignore field value))
-			   (activate session))))))
+			 (first (default-of session)) (request-type session)))))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -248,84 +242,41 @@
 ;;;
 ;;; Following what the user does.
 
-(defclass part-request (clim3:input-context)
-  ((%session :initarg :session :reader session)
-   ;; The indices in the text of what the object takes the place of.
-   (%range :initarg :range :reader range)))
-
-(defmethod clim3-ext:part-request-p ((context part-request))
-  t)
-
-(defun element-index (caret indices)
-  (position-if (lambda (index) (>= index caret)) indices))
-
-(defun contents (session)
-  (multiple-value-bind (elements indices)
-      (clim3-gadgets:text-elements (field session))
-    (values elements indices
-	    (element-index (clim3-gadgets:caret-index (field session))
-			   indices))))
-
 ;;; What can be supplied depends on where the caret is, so the requests are
 ;;; replaced while the event loop is running.  WAIT-FOR-ANSWER has bound the
 ;;; variable for that.
-(defun set-requests (session parts indices blank-p)
+(defun set-requests (session part-requests blank-p)
   (setf clim3-ext:*input-context*
-	(append
-	 (loop for (type start end) in parts
-	       collect (make-instance 'part-request
-			 :type type
-			 :prompt (format nil "Choose ~a"
-					 (clim3-presentation:type-description
-					  type))
-			 :tag nil
-			 :session session
-			 :range (cons (aref indices start)
-				      (aref indices end))))
-	 (list (if blank-p
-		   (request session)
-		   (request-without-default session)))
-	 (outer-requests session)))
+	(append part-requests
+		(list (if blank-p
+			  (request session)
+			  (request-without-default session)))
+		(outer-requests session)))
   (clim3-presentation::note-input-context (first clim3-ext:*input-context*)))
 
-(defun hint (session reading parts)
+(defun hint (session reading part-requests)
   (if (null (clim3-presentation::failure reading))
       "Return enters this."
       (sentence (clim3-presentation:type-description
-		 (if (null parts)
+		 (if (null part-requests)
 		     (request-type session)
-		     (first (first parts)))))))
+		     (clim3:input-context-type (first part-requests)))))))
 
-(defun show-failure (session reading indices)
-  (multiple-value-bind (start end)
-      (clim3-presentation::failure-bounds reading)
-    (setf (clim3-gadgets:wrong-range (field session))
-	  (cons (aref indices start) (aref indices end)))
-    (show-status (pane session)
-		 (list :error (clim3:parse-error-message
-			       (clim3-presentation::failure reading))))))
-
-;;; Show what the contents mean.  They are parsed once.  A text that is
-;;; merely incomplete is not wrong until the user presses the return key.
-(defun show-reading (session elements indices caret &optional activated-p)
-  (setf (known-elements session) elements
-	(known-caret session) caret)
-  (let* ((reading (clim3-presentation::read-contents
-		   (request-type session) elements))
-	 (parts (clim3-presentation::parts-at reading caret))
-	 (candidates (clim3-presentation::candidates-at reading caret)))
-    (set-requests session parts indices
-		  (clim3-presentation::blank-p elements))
-    (cond ((not (or (null (clim3-presentation::failure reading))
-		    (and (not activated-p)
-			 (clim3-presentation::incomplete-p reading))))
-	   (show-failure session reading indices))
-	  (t
-	   (setf (clim3-gadgets:wrong-range (field session)) nil)
-	   (show-status (pane session)
-			(if (null candidates)
-			    (list :hint (hint session reading parts))
-			    (list :candidates candidates)))))))
+(defmethod note-reading
+    ((session session) field reading part-requests candidates activated-p)
+  (declare (ignore field))
+  (set-requests session part-requests
+		(clim3-presentation::blank-p
+		 (clim3-presentation::elements reading)))
+  (show-status
+   (pane session)
+   (cond ((failure-shown-p reading activated-p)
+	  (list :error (clim3:parse-error-message
+			(clim3-presentation::failure reading))))
+	 ((null candidates)
+	  (list :hint (hint session reading part-requests)))
+	 (t
+	  (list :candidates candidates)))))
 
 ;;; Return true if SESSION is what the user is being asked for right now,
 ;;; and not in the background of a menu or of another request.
@@ -336,132 +287,21 @@
 	 (eq (clim3-presentation::tag request)
 	     (clim3-presentation::tag (request session))))))
 
-(defun follow-contents (session)
-  (when (current-session-p session)
-    (multiple-value-bind (elements indices caret) (contents session)
-      (unless (and (eql caret (known-caret session))
-		   (= (length elements) (length (known-elements session)))
-		   (every #'eql elements (known-elements session)))
-	(show-reading session elements indices caret)))))
+(defmethod field-current-p ((session session) field)
+  (declare (ignore field))
+  (current-session-p session))
 
-;;; All that the user can do to the field is an event for it.  This way,
-;;; one of them never causes more than one call of the parser.
-(defmethod clim3:handle-event :around ((field interactor-field) event)
-  (declare (ignore event))
-  (multiple-value-prog1 (call-next-method)
-    (follow-contents (session field))))
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;;;
-;;; Modifying the contents on behalf of the user, who can undo it.
-
-;;; Put TEXT, which is a string or a fragment, in the place of what is
-;;; between the indices START and END, and the caret after it.
-(defun replace-text (session start end text)
-  (let* ((field (field session))
-	 (buffer (clim3-gadgets::buffer field)))
-    (clim3-gadgets::operate
-     field
-     (lambda ()
-       (clim3-edit:delete-region buffer (cons 0 start) (cons 0 end))
-       (clim3-edit:insert buffer (cons 0 start) text)
-       (clim3-gadgets::put-caret
-	field (cons 0 (+ start (length (clim3-edit:text-string text)))))
-       (setf (clim3-gadgets::selection-kind field) nil)))))
-
-;;; Insert TEXT as above.  If it is at the end, and something else must
-;;; follow, then insert a space as well.
-(defun insert-part (session start end text)
-  (let ((field (field session)))
-    (replace-text session start end text)
-    (when (= (clim3-gadgets:caret-index field)
-	     (length (clim3-gadgets:value field)))
-      (let ((elements (contents session)))
-	(when (clim3-presentation::incomplete-p
-	       (clim3-presentation::read-contents
-		(request-type session)
-		(concatenate 'vector elements " ")))
-	  (clim3-edit:with-edit-step
-	      ((clim3-gadgets::buffer field) :amend-p t)
-	    (let ((end (clim3-gadgets:caret-index field)))
-	      (replace-text session end end " "))))))))
-
-(defun object-fragment (object label)
-  (let ((string (substitute #\Space #\Newline
-			    (clim3:present-to-string object label))))
-    (when (string= string "")
-      (setf string (clim3-presentation:type-description label)))
-    (clim3-edit:make-fragment
-     string
-     (list (list 0 (length string) (clim3:buffer-object object label))))))
-
-;;; An object for a part of the text goes into the text.
-(defmethod clim3-presentation::supply-to
-    ((context part-request) object label gesture)
-  (declare (ignore gesture))
-  (let ((session (session context))
-	(label (or label (clim3:input-context-type context))))
-    (destructuring-bind (start . end) (range context)
-      (insert-part session start end (object-fragment object label)))
-    (follow-contents session)
-    (clim3:focus (field session))
-    t))
-
-;;; Return what completes TYPED, and true if that is an entire token.
-(defun completion-of (typed candidates)
-  (multiple-value-bind (text only-p)
-      (clim3:common-completion
-       (clim3-presentation::candidate-completions candidates))
-    (cond ((null text)
-	   (values typed nil))
-	  ((and (not only-p)
-		(string/= typed "")
-		(char= (char typed 0) #\")
-		(or (string= text "") (char/= (char text 0) #\")))
-	   ;; The user wants quotes.
-	   (values (concatenate 'string "\"" text) nil))
-	  (t
-	   (values text only-p)))))
-
-;;; Complete the token at the caret.  Return NIL if there is no text and
-;;; nothing to complete.
-(defun complete-input (session)
-  (multiple-value-bind (elements indices caret) (contents session)
-    (multiple-value-bind (candidates start)
-	(clim3-presentation::candidates-at
-	 (clim3-presentation::read-contents (request-type session) elements)
-	 caret)
-      (let* ((start (aref indices start))
-	     (end (aref indices caret))
-	     (typed (subseq (clim3-gadgets:value (field session)) start end)))
-	(multiple-value-bind (text only-p) (completion-of typed candidates)
-	  (cond ((and only-p (string= text typed))
-		 (insert-part session end end ""))
-		(only-p
-		 (insert-part session start end text))
-		((string/= text typed)
-		 (replace-text session start end text)))
-	  (not (and (clim3-presentation::blank-p elements)
-		    (string= text typed))))))))
-
-(defun erase-input (session)
-  (replace-text session 0 (length (clim3-gadgets:value (field session))) ""))
-
-;;; This method is called before the one of the text field.
-(defmethod clim3:handle-event
-    ((field interactor-field) (event clim3:key-press-event))
-  (let ((session (session field)))
-    (cond ((and (equal (clim3:event-keystroke event) '(#\Tab))
-		(complete-input session))
-	   t)
-	  ((and (clim3:event-matches-p event :abort)
-		(command-session-p session)
-		(null (clim3-gadgets::selection-kind field))
-		(string/= "" (clim3-gadgets:value field)))
-	   (erase-input session)
-	   t)
-	  (t
-	   (call-next-method)))))
+(defmethod handle-key-first ((field interactor-field) event)
+  (cond ((call-next-method)
+	 t)
+	((and (clim3:event-matches-p event :abort)
+	      (command-session-p (host field))
+	      (null (clim3-gadgets::selection-kind field))
+	      (string/= "" (clim3-gadgets:value field)))
+	 (erase-input field)
+	 t)
+	(t
+	 nil)))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -475,30 +315,22 @@
 	  (incomplete-command-p session)))
     (clim3-presentation::read-contents (request-type session) elements)))
 
-;;; Answer the request if the text is right.  Otherwise, replace each token
-;;; that is the beginning of a single name by that name, and try again.  A
-;;; text that is right is never completed, so a name can be the beginning of
-;;; another one.
-(defun activate (session)
-  (loop
-    (multiple-value-bind (elements indices caret) (contents session)
-      (when (clim3-presentation::blank-p elements)
-	(cond ((not (null (default-of session)))
-	       (answer session (first (default-of session)) nil))
-	      ((command-session-p session)
-	       (return))))
-      (let ((reading (read-answer session elements)))
-	(when (null (clim3-presentation::failure reading))
+(defmethod field-activated ((session session) field)
+  (activate session field))
+
+(defun activate (session field)
+  (if (and (clim3-presentation::blank-p (contents field))
+	   (or (not (null (default-of session)))
+	       (command-session-p session)))
+      (unless (null (default-of session))
+	(answer session (first (default-of session)) nil))
+      (let ((reading (complete-reading
+		      field (lambda (elements)
+			      (read-answer session elements)))))
+	(unless (null reading)
 	  (answer session
 		  (clim3-presentation::object reading)
-		  (clim3-presentation::label reading)))
-	(multiple-value-bind (text start end)
-	    (clim3-presentation::unique-completion reading)
-	  (when (null text)
-	    (show-reading session elements indices caret t)
-	    (return))
-	  (replace-text session (aref indices start) (aref indices end)
-			text))))))
+		  (clim3-presentation::label reading))))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -528,8 +360,8 @@
 		     (not (command-session-p session))
 		     (and (not (null outer)) (eq focused (field outer))))
 	     (clim3:focus field))
-	   (multiple-value-bind (elements indices caret) (contents session)
-	     (show-reading session elements indices caret))
+	   (multiple-value-bind (elements indices caret) (contents field)
+	     (show-reading field elements indices caret))
 	   (clim3:event-loop clim3:*port*))
       (let ((had-focus-p (eq field (focused-zone-of field))))
 	(show-session pane outer outer-status)

@@ -125,13 +125,12 @@ a list of the values of FUNCTION, or a keyword that says how it was left."
 
 (defun set-typing-contents (contents)
   (destructuring-bind (text extents caret) contents
-    (let ((session (typing-session)))
+    (let ((field (typing-field)))
       (clim3-application::replace-text
-       session 0 0 (clim3-edit:make-fragment text extents))
+       field 0 0 (clim3-edit:make-fragment text extents))
       (clim3-gadgets::operate
-       (typing-field)
-       (lambda () (clim3-gadgets::put-caret (typing-field) (cons 0 caret))))
-      (clim3-application::follow-contents session))))
+       field (lambda () (clim3-gadgets::put-caret field (cons 0 caret))))
+      (clim3-application::follow-contents field))))
 
 (defun typing-signature ()
   "What the user sees, and what can be supplied."
@@ -220,7 +219,7 @@ a list of the values of FUNCTION, or a keyword that says how it was left."
         (:paste (setf (clim3:clipboard clim3:*port*) (if argument "12 " "Al"))
          (type-keystroke entry '(#\v :control)))
         (:clear (setf (clim3-gadgets:value field) "")))
-      (clim3-application::follow-contents (typing-session))
+      (clim3-application::follow-contents field)
       (clim3-framebuffer:update-entries clim3:*port*))))
 
 (defun new-field-signature (type contents default)
