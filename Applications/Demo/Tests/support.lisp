@@ -382,15 +382,33 @@
 			 missing))
 	       (and passed (null missing))))))))
 
+;;; Say how often the checking mode could compare a window.  Return true
+;;; unless it is on and there was nothing that it could compare.
+(defun print-check-counts (suite-name)
+  (let ((counts clim3-framebuffer::*check-counts*))
+    (when clim3-ext:*check-noted-changes-p*
+      (format t "~&DEMO-CHECKS ~(~a~)~@{ ~(~a~)=~d~}~%" suite-name
+	      :compared (getf counts :compared 0)
+	      :marks-left (getf counts :marks-left 0)
+	      :other-answers (getf counts :other-answers 0)
+	      :marks-not-believed (getf counts :marks-not-believed 0)))
+    (or (not clim3-ext:*check-noted-changes-p*)
+	(plusp (getf counts :compared 0)))))
+
 ;;; Run the tests of the suite with the name NAME, which is a string.
-;;; Return true if they pass.
+;;; Return true if they pass and, with the checking mode, if a window was
+;;; compared.
 (defun main (name)
   (let ((suite (find name *suites* :key #'first :test #'string-equal)))
     (cond ((null suite)
 	   (format t "~&There is no suite with the name ~a.~%" name)
 	   nil)
 	  (t
-	   (run-suite suite)))))
+	   (let ((passed (run-suite suite)))
+	     (cond ((print-check-counts (first suite)) passed)
+		   (t
+		    (format t "~&No window could be compared.~%")
+		    nil)))))))
 
 (defun suite-names ()
   (mapcar #'first *suites*))
