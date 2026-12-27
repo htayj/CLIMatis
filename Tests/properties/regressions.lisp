@@ -1031,6 +1031,9 @@
 (define-regression text-streams.a-line-can-be-deleted-under-the-pointer.pressed
   text-streams.a-line-can-be-deleted-under-the-pointer 2 3 t 0)
 
+(define-regression limits.one-line-costs-the-same-in-a-long-transcript.append
+  limits.one-line-costs-the-same-in-a-long-transcript :append)
+
 (define-regression graphs.merged-objects-have-one-node-each.diamond
   graphs.merged-objects-have-one-node-each
   ((0 1) (1 2) (0 2)) ((5 5) (6 6) (7 7) (5 5) (5 5) (5 5)) (0) :horizontal nil)

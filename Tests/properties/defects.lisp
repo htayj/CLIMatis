@@ -870,6 +870,15 @@
     (:suite :clim3.properties.transcript :function clim3-text::release-output)
   (constantly nil))
 
+(define-planted-defect limits.a-new-line-makes-all-lines-forget-their-sizes
+    (:suite :clim3.properties.limits :function clim3-text::add-at-end)
+  (lambda (transcript zone)
+    (call-original transcript zone)
+    (when (> (clim3:zone-count transcript) 5000)
+      (dotimes (i (clim3:zone-count transcript))
+        (clim3-text::invalidate-row (clim3:find-zone transcript i))))
+    zone))
+
 (define-planted-defect scrolling.position-is-not-limited
     (:suite :clim3.properties.scrolling :function clim3-layout::limit-position)
   (lambda (position size available-size)
