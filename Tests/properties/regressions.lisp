@@ -2579,6 +2579,30 @@
 (define-regression limits.one-change-costs-the-same-among-many.layouts
   limits.one-change-costs-the-same-among-many :vbox 0 :child)
 
+(define-regression marks.anything-can-happen-in-the-middle-of-a-check.two-readers
+  marks.anything-can-happen-in-the-middle-of-a-check
+  (clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard)
+  4
+  ((((:move 4 0) (:reconnect 0)) :appearance 0 nil 0)
+   (((:move 3 0)) :layout 1
+    ((:move 2 6) (:class 3 reads-what-is-before) (:class 2 reads-what-is-before)) 0)))
+
+(define-regression marks.anything-can-happen-in-the-middle-of-a-check.two-readers-in-a-row
+  marks.anything-can-happen-in-the-middle-of-a-check
+  (clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard)
+  4
+  ((((:update 1) (:move 2 4)) :appearance 0 nil 0)
+   (nil :layout 2 ((:class 3 reads-what-is-before) (:class 2 reads-what-is-before)) 1)))
+
+(define-regression marks.an-image-does-not-hide-who-must-be-asked.zone
+  marks.an-image-does-not-hide-who-must-be-asked :zone ((t 5)))
+
+(define-regression marks.an-image-does-not-hide-who-must-be-asked.slider
+  marks.an-image-does-not-hide-who-must-be-asked :slider ((t 5)))
+
+(define-regression marks.an-image-does-not-hide-who-must-be-asked.child
+  marks.an-image-does-not-hide-who-must-be-asked :child ((t 5)))
+
 (define-regression marks.anything-can-happen-in-the-middle-of-a-round.reads-what-is-before
   marks.anything-can-happen-in-the-middle-of-a-round
   (clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard)

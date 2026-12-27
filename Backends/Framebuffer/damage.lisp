@@ -284,6 +284,16 @@
 		 (null (skeleton-asked-children skeleton)))
       (setf (skeleton-asked-children skeleton) asked-children))))
 
+;;; Return true if ZONE must be asked each time whether it has changed, and as a
+;;; second value false if some child of it can not tell it about a change.
+(defun find-whether-asked (zone)
+  (multiple-value-bind (noted-p connected-p)
+      (if (typep zone 'clim3-ext:compound-mixin)
+	  (children-noted-p zone)
+	  (values t t))
+    (values (not (and noted-p (clim3-ext:changes-noted-p zone)))
+	    connected-p)))
+
 ;;; Find out whether the zone of SKELETON must be asked each time whether it
 ;;; has changed, and which of its children lead to such a zone.  This has been
 ;;; done for the children.  A child of a kind that nobody knows also counts,
@@ -297,13 +307,9 @@
 (defun examine-node (skeleton)
   (count-work counters-zones-examined)
   (let ((zone (skeleton-zone skeleton)))
-    (multiple-value-bind (noted-p connected-p)
-	(if (typep zone 'clim3-ext:compound-mixin)
-	    (children-noted-p zone)
-	    (values t t))
-      (let ((asked-p (not (and noted-p (clim3-ext:changes-noted-p zone)))))
-	(unless (eq asked-p (skeleton-asked-p skeleton))
-	  (setf (skeleton-asked-p skeleton) asked-p)))
+    (multiple-value-bind (asked-p connected-p) (find-whether-asked zone)
+      (unless (eq asked-p (skeleton-asked-p skeleton))
+	(setf (skeleton-asked-p skeleton) asked-p))
       (collect-asked-children skeleton)
       (and connected-p (has-marks-p zone)))))
 
@@ -587,6 +593,14 @@
 		:test #'eq)
 	 zone))))
 
+;;; Return true if ZONE must be asked, whatever its node says.  The answer can
+;;; change when ZONE is marked.  Whoever lays out the window between two updates,
+;;; for instance for an image, only leaves the mark for the look.
+(defun asked-now-p (zone node)
+  (or (skeleton-asked-p node)
+      (and (marked-p zone +look-changed+)
+	   (values (find-whether-asked zone)))))
+
 ;;; Lay out those of ZONE and the visible zones below it that are marked, that
 ;;; must be asked, or that have no node, because they were not visible or have
 ;;; been interrupted.  A child of any other zone can only have come into view
@@ -595,8 +609,8 @@
 (defun lay-out-changed-zones (zone)
   (let* ((node (current-node zone *life*))
 	 (due-p (or (null node)
-		    (skeleton-asked-p node)
-		    (marked-p zone +layout-needed+))))
+		    (marked-p zone +layout-needed+)
+		    (asked-now-p zone node))))
     (when due-p
       (lay-out-zone zone))
     (multiple-value-bind (children all-p)

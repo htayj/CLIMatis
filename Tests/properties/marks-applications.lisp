@@ -2091,6 +2091,38 @@ scroller, and the zones that hold the contents of the rows.  Every fifth row mus
          (holds-current entry))
        (holds-complete entry)))))
 
+;;; An image of a zone in a window lays it out, so its layout is not due any more
+
+(defproperty marks.an-image-does-not-hide-who-must-be-asked
+    ((kind (gen-member :zone :slider :child))
+     (steps (list (tuple (gen-boolean) (gen-integer-in 0 9)) :min-length 1 :max-length 4)))
+    (:suite :clim3.properties.marks)
+  "A zone gets a class that nobody has declared, and an image is made before the update."
+  (let* ((*outside* 0)
+         (changing (ecase kind
+                     ((:zone :child) (clim3:wrap (color-tile 1 5 4)))
+                     (:slider (clim3-gadgets:slider :min 0 :max 10 :value 0))))
+         (root (clim3:wrap
+                (clim3:brick 60 20 (if (eq kind :slider)
+                                       changing
+                                       (clim3:hbox* changing (color-tile 2 6 4)
+                                                    (clim3:sponge)))))))
+    (call-with-marks-window
+     root
+     (lambda (entry)
+       (clim3-framebuffer:update-entry entry)
+       (change-class changing (ecase kind
+                                (:zone 'lays-out-outside)
+                                (:slider 'slider-outside)
+                                (:child 'wants-outside)))
+       (loop for (image-p value) in steps
+             do (when image-p
+                  (clim3:zone-pixels root))
+                (setf *outside* value)
+                (clim3-framebuffer:update-entry entry)
+                (holds-current entry)
+                (holds-complete entry))))))
+
 (defun update-in-one-round (entry)
   (let ((clim3-framebuffer::*maximum-update-rounds* 1))
     (clim3-framebuffer:update-entry entry))
@@ -2578,6 +2610,7 @@ next round repairs it."
                                    'reads-what-is-before)))
              (2 (tuple :update (gen-integer-in 0 1)))
              (1 (tuple :reconnect (gen-integer-in 0 1)))
+             (1 (tuple :image (gen-integer-in 0 1)))
              (1 (gen-member '(:throw)))))
 
 (defstruct (stirred (:copier nil))
@@ -2657,6 +2690,9 @@ two containers are also the last two zones, and only the first six ever contain 
                       (when (clim3-framebuffer:find-zone-entry port root)
                         (clim3:disconnect root port)
                         (clim3:connect root port))))
+        (:image (let ((root (elt (stirred-roots stirred) i)))
+                  (when (live-entry stirred i)
+                    (clim3:zone-pixels root))))
         (:throw (throw 'interrupted nil))))))
 
 (defun call-with-stirred-windows (kinds function)

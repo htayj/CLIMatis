@@ -2189,6 +2189,12 @@
     (:suite :clim3.properties.marks :function clim3-framebuffer::lay-out-changed-zones)
   (layout-with-fault :asked-below))
 
+(define-planted-defect marks.a-node-is-believed-about-who-must-be-asked
+    (:suite :clim3.properties.marks :function clim3-framebuffer::asked-now-p)
+  (lambda (zone node)
+    (declare (ignore zone))
+    (clim3-framebuffer::skeleton-asked-p node)))
+
 (define-planted-defect marks.changed-zones-are-laid-out-in-any-order
     (:suite :clim3.properties.marks :function clim3-framebuffer::in-order-of-children)
   (lambda (children zone)
