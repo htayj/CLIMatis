@@ -146,7 +146,7 @@ character in visual order. With COMBINE-MARKS apply L3 as well."
 	     (let* ((i (logical-index line position)) (level (level-at line i)))
 	       (funcall function i (mirrored-character (char string i) level) level))))
       (loop while (< x count)
-	    do (let* ((first x) (level (level-at line (logical-index line x))))
+	    do (let ((first x) (level (level-at line (logical-index line x))))
 		 (when (and combine-marks (oddp level))
 		   (loop while (and (< (1+ x) count)
 				    (= level (level-at line (logical-index line (1+ x))))

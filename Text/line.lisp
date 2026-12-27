@@ -47,7 +47,7 @@
 
 ;;; Characters that have the same text style and the same color.
 (defclass run ()
-  ((%chars :initform (make-array 8 :element-type 'character
+  ((%chars :initarg :chars :initform (make-array 8 :element-type 'character
 				   :adjustable t :fill-pointer 0)
 	   :reader chars)
    (%style :initarg :style :reader style)

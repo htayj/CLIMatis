@@ -24,9 +24,14 @@
 ;;; A visual line in pixels.  A stop is a gap between RIGHT and the next
 ;;; LEFT.  There is no place inside a base character with its accents.
 (defstruct output-edges
-  key start end top height lefts rights indices objects monotone-p)
+  key start end top height lefts rights indices objects monotone-p visual-line)
 
 (defun output-edges-for-line (row line key)
+  (when (and line (line-visual line))
+    (return-from output-edges-for-line
+      (make-output-edges :key key :start (line-start line) :end (line-end line)
+			 :top (line-vpos line) :height (+ (line-ascent line) (line-depth line))
+			 :visual-line line)))
   (let* ((start (if line (line-start line) 0))
 	 (end (if line (line-end line) (row-end-index row)))
 	 (count (- end start))
@@ -137,6 +142,18 @@
 		      (when place (output-place row index :inner place))))
 	       (values (or (inside gap) before) (inside char) edges)))))))
 
+(defun output-visual-hit (row x y edges cache)
+  (let ((line (output-edges-visual-line edges)))
+    (multiple-value-bind (index trailing-p cell)
+	(visual-hit line (- (* x clim3-ext:*scale*) (line-hpos line)))
+      (let ((item (and cell (visual-cell-object cell))))
+	(if (and item (clim3-ext:output-content item))
+	    (output-item-hit row (visual-cell-start cell) item
+			     (- x (clim3:hpos item)) (- y (clim3:vpos item)) cache)
+	    (values (output-place row index :trailing-p trailing-p
+				     :upstream-p (and trailing-p (= index (line-end line))))
+		    (when cell (output-place row (visual-cell-start cell))) edges))))))
+
 (defun output-row-hit (row x y cache)
   (unless (typep row 'row)
     (let ((item (block-item row)))
@@ -146,7 +163,9 @@
       (return-from output-row-hit (output-item-hit row 0 item x y cache))))
   (let* ((edges (output-edges-at row y cache))
 	 (pixel (* x clim3-ext:*scale*))
-	 (i (output-edge-at edges pixel))
+	 (i (if (output-edges-visual-line edges)
+		(return-from output-row-hit (output-visual-hit row x y edges cache))
+		(output-edge-at edges pixel)))
 	 (indices (output-edges-indices edges))
 	 (count (length indices))
 	 (end (output-edges-end edges)))
@@ -169,14 +188,7 @@
 
 (defun output-place-line (row place)
   (when (typep row 'clim3:paragraph)
-    (let* ((lines (current-lines row))
-	   (index (output-place-index place))
-	   (line (last-line lines #'line-start index)))
-      (if (and (output-place-upstream-p place) (plusp index)
-	       (= (line-start line) index))
-	  (let ((previous (last-line lines #'line-start (1- index))))
-	    (if (= (line-end previous) index) previous line))
-	  line))))
+    (line-at-index row (output-place-index place) (output-place-upstream-p place))))
 
 (defun output-gap-x (row line edges i)
   (let ((count (length (output-edges-indices edges))))
@@ -216,8 +228,14 @@
 		      (i (first-index (lambda (i) (>= (aref indices i) index))
 				      (length indices))))
 		 (if inner
-		     (inside (aref (output-edges-objects edges) i))
-		     (values (output-gap-x row line edges i)
+		     (inside (if (output-edges-visual-line edges)
+				 (output-item-at row index)
+				 (aref (output-edges-objects edges) i)))
+		     (values (if (output-edges-visual-line edges)
+				 (/ (+ (line-hpos line)
+				       (visual-gap line index (output-place-trailing-p place)))
+				    clim3-ext:*scale*)
+				 (output-gap-x row line edges i))
 			     (+ top (output-edges-top edges))
 			     (output-edges-height edges)))))
 	      (inner (inside (block-item row)))

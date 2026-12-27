@@ -7,6 +7,33 @@
     (not (or (null content) (eq content item)
 	     (eq (clim3-ext:parent content) item)))))
 
+;;; The intersection of a logical interval with a visual line can have
+;;; several components.  Merge adjoining cells, not the two endpoints.
+(defun map-visual-bands (line a b tail-p band partial)
+  (let ((lo (output-place-index a)) (hi (output-place-index b))
+	(left nil) (right nil))
+    (flet ((flush ()
+	     (when left (funcall band left right) (setf left nil))))
+      (loop for cell across (visual-layout-cells (line-visual line))
+	    for start = (visual-cell-start cell)
+	    for from = (and (= lo start) (output-place-inner a))
+	    for to = (and (= hi start) (output-place-inner b))
+	    do (cond ((or from to)
+		      (flush)
+		      (funcall partial (visual-cell-object cell) from to))
+		     ((and (< lo hi) (< lo (visual-cell-end cell)) (< start hi))
+		      (when (and left (> (visual-cell-left cell) right)) (flush))
+		      (unless left (setf left (visual-cell-left cell)))
+		      (setf right (visual-cell-right cell)))
+		     (t (flush))))
+      (flush))
+    (when tail-p
+      (let ((edge (visual-gap line (line-end line) t))
+	    (delta (* 4 clim3-ext:*scale*)))
+	(if (zerop edge)
+	    (funcall band (- edge delta) edge)
+	    (funcall band edge (+ edge delta)))))))
+
 ;;; Call FUNCTION for each selected band that meets [TOP,BOTTOM).  A
 ;;; partially selected child owns its bands instead of the outer line.
 (defun map-output-bands (function output start end top bottom &optional cache)
@@ -30,6 +57,15 @@
 		    (height (output-edges-height edges))
 		    (v (+ y (output-edges-top edges)))
 		    (count (length indices)))
+	       (when (output-edges-visual-line edges)
+		 (return-from visual
+		   (map-visual-bands
+		    line a b tail-p
+		    (lambda (left right)
+		      (band (+ x (/ (+ (line-hpos line) left) clim3-ext:*scale*)) v
+			    (+ x (/ (+ (line-hpos line) right) clim3-ext:*scale*)) height))
+		    (lambda (item from to)
+		      (inside item (+ x (clim3:hpos item)) (+ y (clim3:vpos item)) from to)))))
 	       (flet ((edge (place)
 			(first-index (lambda (i) (>= (aref indices i) (output-place-index place)))
 				     count))
