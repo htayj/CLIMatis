@@ -271,3 +271,14 @@
 
 (define-regression input-combinations.no-history-for-the-parts.span
   input-combinations.no-history-for-the-parts 1)
+
+;;; Without a parameter there is nowhere to correct extra text in a dialog.
+(defproperty input-combinations.an-extra-argument-stays-on-the-line
+    ((extra (gen-member " EXTRA" " 1" " :a 3")))
+    (:suite :clim3.properties.input-combinations :cost :stateful)
+  (let ((line (concatenate 'string "typed-none" extra)) (after nil))
+    (ask-for-line line (list (lambda () (setf after (field-value)))))
+    (holds (equal line after))))
+
+(define-regression input-combinations.an-extra-argument-stays-on-the-line.extra
+  input-combinations.an-extra-argument-stays-on-the-line " EXTRA")
