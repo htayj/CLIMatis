@@ -73,8 +73,8 @@
       (block-item row)))
 
 (defun output-place-current-p (output place)
-  (let* ((row (output-place-row place))
-	 (inner (output-place-inner place)))
+  (let ((row (output-place-row place))
+	(inner (output-place-inner place)))
     (and (if (typep output 'clim3:transcript)
 	     (let ((leaf (clim3-ext:parent row)))
 	       (and (typep leaf '2-3-tree:leaf)
