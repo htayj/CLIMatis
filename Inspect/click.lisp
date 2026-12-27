@@ -20,6 +20,9 @@
 	    ((null (clim3:applicable-translators zone clim3-ext:*input-context*))
 	     :no-translation)
 	    ((not (eq zone pointed)) :not-pointed)
+	    ((null (clim3:applicable-translators
+		    zone clim3-ext:*input-context* event))
+	     :no-matching-gesture)
 	    (t :press-declined))))
 
 (defun acceptance (zone event translations)

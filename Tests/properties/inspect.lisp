@@ -19,6 +19,8 @@
   (let* ((entry (inspect-entry))
          (focus (clim3:focused-zone (clim3-framebuffer:zone entry)))
          (presents (test-port-present-count clim3:*port*))
+         (message (clim3-demo::message clim3:*application*))
+         (before (clim3-ext:zone-copy-text message))
          (data (clim3-inspect:snapshot))
          (window (first (getf data :windows)))
          (rows (getf window :presentations))
@@ -46,6 +48,8 @@
     (holds (eq :drag-or-click (getf press :reason)))
     (holds (eq zone (getf press :taker)))
     (holds (eq :menu (getf (first (getf menu :translations)) :kind)))
+    (holds (eq :no-matching-gesture
+               (getf (clim3-inspect:why-click zone :modifiers '(:hyper)) :reason)))
     (holds (not (getf (clim3-inspect:why-click zone :hpos -1) :clickable-p)))
     (holds (= scale (getf window :scale)))
     (holds (eq focus (getf window :focus)))
@@ -53,7 +57,7 @@
     (holds (eq (first clim3-ext:*input-context*)
                (getf (first (getf data :requests)) :request)))
     (holds (null (clim3:captured-zone clim3:*port*)))
-    (holds (null (clim3-demo::chosen-command clim3:*application*)))
+    (holds (equal before (clim3-ext:zone-copy-text message)))
     (holds (= presents (test-port-present-count clim3:*port*)))
     ;; Try the predicted pixel by the ordinary input route.
     (clim3-framebuffer:handle-pointer-position entry (getf press :hpos) (getf press :vpos))))
@@ -76,10 +80,24 @@
      (lambda () (clim3-framebuffer:handle-button-press (inspect-entry) 1 0))
      (lambda () (clim3-framebuffer:handle-button-release (inspect-entry) 1 0))
      (lambda ()
-       (holds (eq 'clim3-demo-presentations::describe-anything
-                  (clim3-demo::chosen-command clim3:*application*)))
-       (holds (search name (clim3-ext:zone-copy-text
-                            (clim3-demo::message clim3:*application*))))))))
+       (holds (search (format nil "~A earns " name)
+                      (clim3-ext:zone-copy-text
+                       (clim3-demo::message clim3:*application*))))
+       (type-keystroke (inspect-entry) '(#\t)))
+     ;; Choose that person for a transfer. The same pixel is now for
+     ;; the department around the person, not for another description.
+     (lambda () (clim3-framebuffer:handle-button-press (inspect-entry) 1 0))
+     (lambda () (clim3-framebuffer:handle-button-release (inspect-entry) 1 0))
+     (lambda ()
+       (let* ((data (clim3-inspect:snapshot))
+              (window (first (getf data :windows)))
+              (row (inspected-row name :text (getf window :presentations)))
+              (press (clim3-inspect:why-click (getf row :zone)))
+              (department (clim3:ptype 'clim3-demo-presentations::department)))
+         (holds (eq department (getf (first (getf data :requests)) :type)))
+         (holds (not (getf press :clickable-p)))
+         (holds (eq :another-zone-accepts (getf press :reason)))
+         (holds (eq department (clim3:presentation-label (getf press :taker)))))))))
 
 (defproperty inspect.a-dialog-shows-its-fields
     ((place (gen-member :modal :window :edge :own)))
