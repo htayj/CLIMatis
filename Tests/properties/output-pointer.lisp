@@ -3,7 +3,8 @@
 (defproperty select-text.shift-reserves-text-not-the-click
     ((gesture (gen-member :extend-selection t)) (block-p (gen-boolean)))
     (:suite :clim3.properties.select-text :cost :heavy)
-  (with-translators ((list (list 'integer 'integer gesture 2 t 5)))
+  ;; The body of a non-action also runs to predict applicability.
+  (with-translators ((list (list 'integer 'integer gesture 2 t :action)))
     (let* ((clim3-ext:*input-context* (nested-contexts 'integer))
            (output (clim3:transcript))
            (surface (clim3:selectable-output output))
@@ -16,8 +17,9 @@
         (clim3-framebuffer:handle-pointer-position entry 1 1)
         (clim3-framebuffer:update-entry entry)
         (holds (search "Shift-1" (second (first (clim3:pointer-documentation)))))
-        (holds (= (if (eq gesture t) 5 42)
+        (holds (= (if (eq gesture t) -1 42)
                   (catch :accept (clim3-framebuffer:handle-button-press entry 1 0) -1)))
+        (holds (equal *bodies-run* (when (eq gesture t) '(0))))
         (clim3-framebuffer:handle-button-release entry 1 0)
         (holds (null (clim3:focused-zone (root-of surface))))
         (setf *bodies-run* nil)
