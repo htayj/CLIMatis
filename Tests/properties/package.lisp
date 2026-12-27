@@ -106,6 +106,7 @@
     damage
     text-streams
     select-text
+    wide-values
     graphs
     moves
     cover

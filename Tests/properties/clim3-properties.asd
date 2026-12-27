@@ -102,6 +102,7 @@
    (:file "output-hit")
    (:file "output-selection")
    (:file "output-pointer")
+   (:file "wide-values")
    (:file "graphs")
    (:file "moves")
    (:file "covers")

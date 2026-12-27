@@ -1122,6 +1122,10 @@
       (loop while (> (clim3:zone-count transcript) (clim3-text::limit transcript))
             do (clim3:delete-zone transcript (1- (clim3:zone-count transcript)))))))
 
+(define-planted-defect wide-values.every-value-is-a-box
+    (:suite :clim3.properties.wide-values :function clim3-text::inline-line-p)
+  (constantly nil))
+
 (define-planted-defect transcript.zones-in-deleted-lines-keep-their-parent
     (:suite :clim3.properties.transcript :function clim3-text::release-output)
   (constantly nil))

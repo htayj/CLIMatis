@@ -990,6 +990,9 @@
 (define-regression text-streams.a-highlight-lays-nothing-out.fourth
   text-streams.a-highlight-lays-nothing-out 10 3)
 
+(define-regression wide-values.the-text-flows-with-its-neighbors.long-name
+  wide-values.the-text-flows-with-its-neighbors 56 1 "ID: " "oneverylongunbrokenname" "!" nil)
+
 (define-regression text-streams.zones-in-a-deleted-presentation-can-be-used-again.line
   text-streams.zones-in-a-deleted-presentation-can-be-used-again :clear :line)
 
