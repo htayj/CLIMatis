@@ -5,8 +5,15 @@ A \emph{text output stream} is a character output stream, so that
 standard \cl{} functions such as \code{format} and \code{print} can be
 used to write to it.\mfigTranscriptStream{}  It sends its output to a
 \emph{sink}, which turns the output into zones.  The cursor is always
-at the end of the output.  To arrange output in columns with a
-proportional font, use a \code{table} or \code{grid} zone.  Once its
+at the end of the output.  All arranging is done by zones, and the
+stream only says in which order they come.  Code that writes its output
+once and in order uses a stream.  Data whose display is made again from
+them is better shown by zones and \code{update}.  To arrange output in a
+proportional font in columns, use \code{tab-to} if the number of lines
+is not limited, or collect the cells by means of
+\code{with-output-to-zone} and insert a \code{table} zone.  There is no
+way to go back or up; to change something later, keep the zone that
+\code{with-output-as-zone} returned.  Once its
 sink is connected to a port, a stream must only be used in the thread
 that runs the event loop.
 
@@ -23,16 +30,27 @@ A \emph{transcript} is both a sink and a zone that shows the output.
 It is a \code{vtree}.  Adding output modifies at most the last logical
 line.
 
-\Defun {transcript} {\key style color wrap}
+\Defun {transcript} {\key style color wrap limit}
 
 Create a transcript.  \code{style} (which may be partial, and is
 merged with \code{*default-text-style*}) and \code{color} (defaulting
 to black) are the initial text style and color of the streams that
-write to the transcript.  By default each child is a
+write to the transcript.  By default each line is a
 \code{clim3-text:line} that never wraps.  Put such a transcript in a
-\code{scroll} zone.  If \code{wrap} is true, each child is a paragraph
+\code{scroll} zone.  If \code{wrap} is true, each line is a paragraph
 that wraps to the width of the transcript.  A \code{vscroll} zone is
-then appropriate.
+then appropriate.  \code{limit} is \code{nil} or a positive integer.
+When a line has ended and there are more than \code{limit} lines, the
+first ones are deleted, and the zones in them have no parent any more,
+also those that were written in \code{with-output-as-presentation}.  A
+block counts as a line.  The innermost zone around the transcript that
+scrolls vertically then moves its view, so that the visible lines stay
+where they are.  It does not if the view is at the end of the last
+layout, because such a view shows what is new; it does not matter
+whether a program or the user has moved it there.  A zone beside the
+transcript moves relative to it.  If a zone in between has more room
+than the transcript needs and puts it at the bottom or in the middle,
+the visible lines still move.
 
 \Defun {clear-transcript} {transcript}
 
@@ -56,7 +74,7 @@ Execute \code{body}.  The text style of the output to \code{stream} is
 Execute \code{body}.  The color of the output to \code{stream} is
 \code{color}.
 
-\Defmacro {with-output-as-zone} {(stream zone) \body body}
+\Defmacro {with-output-as-zone} {(stream zone \key block) \body body}
 
 Insert \code{zone} (which must not already have a parent) at the
 cursor, and return it.\mfigDemoTranscript{}  If \code{body} is not empty, execute it first;
@@ -64,6 +82,59 @@ its output to \code{stream} goes to a new transcript, which becomes
 the child of \code{zone} (for a single-child zone) or is appended to
 its list of children (for a multi-child zone with list children).  If
 \code{body} transfers control, \code{zone} is not inserted.
+
+If \code{block} is true, \code{zone} becomes a line of its own.  A line
+that is not empty is ended first, and the output that follows starts a
+new line.  In a transcript, \code{zone} gets the width of the transcript
+between the margins, so that for example a \code{flow} is broken there.
+
+\Defmacro {with-output-to-zone} {(stream \key wrap) \body body}
+
+Execute \code{body} and return a new zone that shows what it writes to
+\code{stream}.  Nothing is inserted.  If the output contains no newline
+and no block, the zone is a \code{clim3-text:line}, or a
+\code{paragraph} if \code{wrap} is true.  Otherwise it is a
+\code{transcript}, which wraps if \code{wrap} is true.  At the beginning
+of \code{body}, the text style and the color are those of \code{stream},
+and there are no margins.  If \code{body} transfers control, the output
+is lost.
+
+\Defmacro {with-margins} {(stream \key (left 0) (right 0)) \body body}
+
+Execute \code{body}.  The lines that its output starts begin \code{left}
+units further to the right, and end \code{right} units further to the
+left, than they would otherwise.  The margins of nested forms add up.  A
+line that contains something already keeps its margins.  Blocks have
+margins as well.  In \code{with-filled-output} with a width, that width
+becomes smaller by \code{left} and \code{right}.  Every margin, width
+and position in this chapter is an integer that is not negative and
+below $2^{24}$, also the sum of nested margins; anything else is a
+\code{type-error} before something is written.
+
+\Defmacro {with-filled-output} {(stream \key width) \body body}
+
+Execute \code{body}.  The lines that its output starts are paragraphs,
+also in a transcript that does not wrap.  They are at most \code{width}
+units wide, not counting the margins.  A word that is wider is on a line
+by itself, and the other lines are not affected.  If \code{width} is
+\code{nil}, they fill the space between the margins of a transcript that
+wraps, and that of one that is \code{*fill-width*} units wide, including
+the margins, if it does not wrap.
+
+\Defvar {*fill-width*}
+
+The initial value is $600$.
+
+\Defun {tab-to} {stream position}
+
+Make the next output on the current line start at least \code{position}
+units to the right of the left margin.  If the line is already longer,
+nothing happens.  This works before the text can be measured.  It does
+not count as a character, so that \code{\~{}T} does not take notice of
+it, but the line is not empty any more, so that \code{fresh-line} ends
+it.  In a paragraph, a stop is like a space: a line can be broken there,
+and it is exact if the line has not been broken before it.  Return
+\code{nil}.
 
 \Defclass {clim3-text:line}
 
@@ -164,6 +235,17 @@ There is no newline among them, and \code{style} is not partial.
 
 Add \code{zone} at the cursor.
 
+\Defgeneric {clim3-ext:append-block} {sink zone}
+
+Add \code{zone} as a line of its own.  The default method ends a line
+that is not empty, adds \code{zone} by means of
+\code{clim3-ext:append-zone}, and ends the line.  An error is signaled
+if \code{zone} has a parent.
+
+\Defgeneric {clim3-ext:append-tab} {sink position}
+
+See \code{tab-to}.  The default method does nothing.
+
 \Defgeneric {clim3-ext:end-line} {sink}
 
 Make the output that follows start a new line.
@@ -175,6 +257,31 @@ Remove all of the output.
 \Defgeneric {clim3-ext:sink-column} {sink}
 
 Return the number of characters and zones after the last newline.
+
+\Defgeneric {clim3-ext:sink-start-line-p} {sink}
+
+Return true if nothing has been added since the last newline.  This is
+what \code{fresh-line} asks.  The default method returns true if
+\code{clim3-ext:sink-column} returns $0$, which is wrong for a sink with
+a method on \code{clim3-ext:append-tab}.
+
+\Defgeneric {clim3-ext:sink-line-format} {sink}
+
+\Defgeneric {(setf clim3-ext:sink-line-format)} {format sink}
+
+The format of the lines that are started from now on, or \code{nil}.  A
+stream sets it before it writes something if it is not the same object
+as its own format.  The default methods return \code{nil} and do
+nothing, so that a sink can ignore margins.
+
+\Defun {clim3-ext:make-line-format} {\key (left 0) (right 0) wrap width}
+
+\defgeneric {clim3-ext:line-format-left} {format}
+\defgeneric {clim3-ext:line-format-right} {format}
+\defgeneric {clim3-ext:line-format-wrap} {format}
+\Defgeneric {clim3-ext:line-format-width} {format}
+
+Create and inspect an immutable line format.
 
 \Defgeneric {clim3-ext:sink-defaults} {sink}
 
@@ -189,8 +296,19 @@ black.
 Functional equivalents of \code{with-text-style} and
 \code{with-text-color}, calling \code{thunk} without arguments.
 
-\Defun {clim3-ext:call-with-output-as-zone} {stream thunk make-zone}
+\Defun {clim3-ext:call-with-output-as-zone} {stream thunk make-zone \newline
+  \key block}
 
 Call \code{thunk} with its output to \code{stream} collected in a new
-transcript.  Then call \code{make-zone} with that transcript, and
-insert the zone that it returns at the cursor.
+transcript.  Then call \code{make-zone} with that transcript, and insert
+the zone that it returns at the cursor, or as a line of its own if
+\code{block} is true.
+
+\Defun {clim3-ext:call-with-output-to-zone} {stream thunk \key wrap}
+
+\Defun {clim3-ext:call-with-margins} {stream left right thunk}
+
+\Defun {clim3-ext:call-with-filled-output} {stream width thunk}
+
+Functional equivalents of \code{with-output-to-zone},
+\code{with-margins}, and \code{with-filled-output}.

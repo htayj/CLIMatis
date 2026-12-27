@@ -100,28 +100,22 @@ ordinary applications can not be written.
 \subsection{Text}
 
 \begin{itemize}
-\item \emph{Essential.}  Margins and arbitrary cursor positioning on
-  text output streams.  Paragraphs and wrapping transcripts already
-  provide automatic line breaking.  \seechap{chap-text-streams}
-\item Stream-level formatting of tables, item lists, and graphs, and
-  filled and indented output.  The \code{table} and \code{item-list}
-  zones provide layout for tables and item lists.
+\item Stream-level formatting macros for tables and item lists, and
+  arbitrary cursor positioning on text output streams.
 \end{itemize}
 
 \subsection{Input}
 
 \begin{itemize}
-\item \emph{Essential.}  An input-editing stream.  Text fields and editors
-  already support objects embedded in text \seesec{sec-gadgets-text}.
+\item Input history, showing the full list of completions, inline
+  prompts for arguments in a command line, help on what is expected,
+  named and typed optional command arguments, Lisp form evaluation in
+  an interactor, and a scrolling interactor transcript.
 \end{itemize}
 
 \subsection{Presentations and commands}
 
 \begin{itemize}
-\item A textual command-line processor
-  (command-table inheritance, keystroke sequences, menus, command
-  labels, enabling/disabling commands, and
-  \code{standard-key-processor} now exist \seechap{chap-command-loop}).
 \item Dialogs, i.e., the equivalent of \code{accepting-values}.
 \end{itemize}
 
@@ -134,7 +128,8 @@ ordinary applications can not be written.
   \code{make-application-window}, \code{exit-application}, and
   \code{quit} now provide the application lifecycle).
 \item Frame managers.
-\item Standard panes such as an interactor and a title pane.
+\item Standard panes such as a title pane (an \code{interactor-pane}
+  and a \code{pointer-documentation-pane} now exist).
 \item Multiprocessing: portable processes, locks, and running the
   event loop in a thread of its own (posting UI updates from worker
   threads is now supported via \code{call-in-event-loop}, and multiple
