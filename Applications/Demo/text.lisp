@@ -166,7 +166,7 @@
   (clim3:paint-text (visible-chars zone clim3:*port*)
 		    (style zone) (clim3:color zone)))
 
-(defparameter *line* "The quick brown fox jumps over the lazy dog.")
+(defparameter *line* "A quick brown fox jumps over the lazy dog")
 
 (defun update-line (demo)
   (setf (clim3:children (line-wrap demo))
@@ -239,3 +239,9 @@
      (clim3:vbrick 8)
      (toolbar (command-button "Choose a style" 'choose-style))
      (clim3:sponge)))))
+
+(defmethod action-useful-p ((demo text) action)
+  (if (and (consp action) (eq (first action) 'change-width))
+      (<= *minimum-width* (+ (line-width demo) (second action))
+	  *maximum-width*)
+      t))

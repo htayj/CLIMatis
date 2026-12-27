@@ -209,3 +209,7 @@
 		  ,(check-red 0)
 		  (:release 1)
 		  ,(check-red 0)))))
+
+(test colors.limits
+  (check-limit 'clim3-demo-colors:colors '(clim3-demo-colors::step-level :red 1)
+	       '(clim3-demo-colors::step-level :red -1) 1))

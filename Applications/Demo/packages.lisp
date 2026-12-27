@@ -13,6 +13,7 @@
    #:make-zone
    #:page-width
    #:keystroke-action
+   #:action-useful-p
    #:start-activity
    #:stop-activity
    #:*demos*
@@ -23,6 +24,7 @@
    #:back
    #:quit
    #:show-message
+   #:show-state
    #:request-line
    #:*catch-errors*
    ;; Widgets.

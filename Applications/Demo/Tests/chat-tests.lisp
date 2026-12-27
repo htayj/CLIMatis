@@ -195,3 +195,30 @@
 		(:snapshot "said")
 		(:key :page-up)
 		,(check-chat-locked 0))))
+
+;;; What the user says is shown, also when the view was locked.
+(test chat.own-message-is-shown
+  (run-script
+   'clim3-demo-chat:chat
+   `((:run-posted 60)
+     (:key :home)
+     ,(check-chat-following-p nil)
+     ,(click-control 'clim3-demo-chat::message-field)
+     ,@(type-events "mine")
+     (:key #\Return)
+     ,(check-chat-following-p t)
+     ,(check (lambda (demo) (is (= 0 (last-row-distance demo)))))
+     (:snapshot "own-message"))))
+
+;;; A new speed does not start the messages.
+(test chat.speed-while-paused
+  (run-script
+   'clim3-demo-chat:chat
+   `(,(check-text "Pause")
+     ,(click-event 'clim3-demo-chat::pause)
+     ,(check-text "Continue")
+     ,(click-event '(clim3-demo-chat::change-speed 1))
+     ,(check-producers 0)
+     ,(check-text "Paused, 100 messages per second.")
+     ,(click-event 'clim3-demo-chat::pause)
+     ,(check-producers 1))))

@@ -374,8 +374,10 @@
 	   (unless (eql (shown-count zone) (unseen-count scroller))
 	     (setf (shown-count zone) (unseen-count scroller))
 	     (setf (clim3:children (count-wrap zone))
-		   (label (format nil "~d new ~a~:*~:*~p"
-				  (unseen-count scroller) (noun zone)))))
+		   (let ((count (unseen-count scroller)))
+		     (label (format nil "~a new ~a~p"
+				    (if (zerop count) "No" count)
+				    (noun zone) count)))))
 	   (setf (clim3:children zone) (notice zone))))))
 
 (defmethod clim3-ext:impose-child-layouts :after ((zone unseen-notice))

@@ -15,6 +15,10 @@
    (%chosen-command :initform nil :accessor chosen-command)
    ;; The name of the command that waits for an argument, or NIL.
    (%waiting-command :initform nil :accessor waiting-command)
+   ;; What the header says when the last command said nothing.
+   (%state-text :initform "" :accessor state-text)
+   ;; True if the last command has said something.
+   (%message-shown-p :initform nil :accessor message-shown-p)
    ;; What to say about a command that was given up, or NIL.
    (%given-up-text :initform nil :accessor given-up-text)
    ;; True if there is a window.
@@ -35,13 +39,22 @@
 (defun first-line (string)
   (subseq string 0 (position #\Newline string)))
 
-;;; Show STRING in the header until another view becomes current.
+;;; Show STRING in the header until another command has been executed.
 (defun show-message (string &optional (color *ink*))
+  (setf (message-shown-p clim3:*application*) t)
   (setf (clim3:children (message clim3:*application*))
 	(clim3:left (label (format nil "~a~@[  ~a~]"
 				   (first-line string)
 				   (given-up-text clim3:*application*))
 			   *label-style* color))))
+
+;;; Show STRING, which says how things are, in the header.  It comes back
+;;; after a command that says nothing.
+(defun show-state (string)
+  (setf (state-text clim3:*application*) string)
+  (show-message string))
+
+(defparameter *header-height* 48)
 
 (defun show-view (view title message button zone)
   (let ((application clim3:*application*))
@@ -50,7 +63,7 @@
     (setf (message application) (clim3:hscroll))
     (setf (clim3:children (header application))
 	  (clim3:vbrick
-	   48
+	   *header-height*
 	   (panel
 	    (limit-width
 	     *header-width*
@@ -67,7 +80,7 @@
     (setf (clim3:children (content application))
 	  (limit-width (page-width view) zone))
     (setf (clim3:current-view application) view)
-    (show-message message)
+    (show-state message)
     (when (window-p application)
       (start-activity view))))
 
@@ -118,6 +131,7 @@
 	 (name (if (consp action) (first action) action))
 	 (waiting (shiftf (waiting-command application) nil)))
     (setf (given-up-text application) nil)
+    (setf (message-shown-p application) nil)
     (unless (or (null waiting) (eq waiting name))
       (report-given-up application waiting))
     (setf (chosen-command application) name)
@@ -125,7 +139,9 @@
 
 (defmethod clim3:redisplay-application :after
     ((application demo-application))
-  (setf (waiting-command application) nil))
+  (setf (waiting-command application) nil)
+  (unless (message-shown-p application)
+    (show-state (state-text application))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -133,7 +149,7 @@
 
 (clim3:define-command start (name)
   (let* ((demo (make-instance name))
-	 (zone (make-zone demo)))
+	 (zone (let ((*demo-in-preparation* demo)) (make-zone demo))))
     (show-view demo (title demo) (or (documentation name 'type) "")
 	       (command-button "Back" 'back) zone)))
 
@@ -186,11 +202,17 @@
 ;;;
 ;;; Entry point.
 
+;;; The tab key visits the zones in the order of the children.  The header
+;;; is the last child, so that the first zone it comes to is one of the
+;;; demo, and not the button for leaving it.
 (defun make-root-zone (application)
   (clim3:frame
    0 900 nil 0 640 nil
-   (panel (clim3:vbox* (header application)
-		       (clim3:sponge (content application))))))
+   (panel (clim3:pile*
+	   (clim3:vbox* (clim3:vbrick *header-height*)
+			(clim3:sponge (content application)))
+	   (clim3:vbox* (header application)
+			(clim3:sponge))))))
 
 (defmethod clim3:make-application-window ((application demo-application))
   (back)

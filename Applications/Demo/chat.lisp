@@ -19,7 +19,9 @@
      ;; The thread that has messages added, or NIL when paused.
      (%producer :initform nil :accessor producer)
      ;; The field for what the user has to say.
-     (%message-field :accessor message-field))
+     (%message-field :accessor message-field)
+     ;; A WRAP that contains what the button for pausing does.
+     (%pause-wrap :initform (clim3:wrap) :reader pause-wrap))
   :title "Chat"
   :group :live
   :page-width 1000
@@ -33,6 +35,7 @@
 	       ((:home) view-oldest)
 	       ((:end) jump-to-bottom)
 	       ((#\+) (change-speed 1))
+	       ((#\=) (change-speed 1))
 	       ((#\-) (change-speed -1))
 	       ((#\Space) pause)))
 
@@ -148,9 +151,10 @@ to show to anybody else"
 (defun add-message (demo)
   (append-message demo (make-message demo)))
 
-;;; Add what the user has typed.
+;;; Add what the user has typed, and show it.
 (defun say (demo text)
   (unless (string= text "")
+    (setf (following-p (follower demo)) t)
     (append-message demo (make-row (time-of-day) "you" *accent* text))
     (setf (clim3-gadgets:value (message-field demo)) "")))
 
@@ -158,10 +162,20 @@ to show to anybody else"
 ;;;
 ;;; The thread, and the commands that control it.
 
+(defun show-pause-button (demo)
+  (setf (clim3:children (pause-wrap demo))
+	(label (if (null (producer demo)) "Continue" "Pause"))))
+
 (defmethod stop-activity ((demo chat))
   (unless (null (producer demo))
     (stop-producer (producer demo))
-    (setf (producer demo) nil)))
+    (setf (producer demo) nil))
+  (show-pause-button demo))
+
+(defun show-rate (demo)
+  (show-state (format nil "~:[Paused, ~;~]~d message~:p per second.  ~a"
+		      (producer demo) (rate demo)
+		      (documentation 'chat 'type))))
 
 (defmethod start-activity ((demo chat))
   (stop-activity demo)
@@ -170,14 +184,16 @@ to show to anybody else"
     (setf (producer demo)
 	  (start-producer (lambda () (/ (random 2.0 random-state) rate))
 			  (lambda () (add-message demo))))
-    (show-message (format nil "~d message~:p per second.  ~a"
-			  rate (documentation 'chat 'type)))))
+    (show-pause-button demo)
+    (show-rate demo)))
 
 (clim3:define-command change-speed ((steps integer))
   (let ((demo (current-demo)))
     (setf (rate-index demo)
 	  (max 0 (min (1- (length *rates*)) (+ (rate-index demo) steps))))
-    (start-activity demo)))
+    (if (null (producer demo))
+	(show-rate demo)
+	(start-activity demo))))
 
 ;;; Stop the messages, or let them continue if they are stopped.
 (clim3:define-command pause ()
@@ -186,13 +202,14 @@ to show to anybody else"
 	   (start-activity demo))
 	  (t
 	   (stop-activity demo)
-	   (show-message "Paused.")))))
+	   (show-rate demo)))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
 ;;; The zone of the demo.
 
 (defmethod make-zone ((demo chat))
+  (show-pause-button demo)
   (setf (message-field demo)
 	(clim3-gadgets:text-field
 	 :prompt "Say something"
@@ -204,7 +221,8 @@ to show to anybody else"
    (clim3:vbox*
     (toolbar (command-button "Slower" '(change-speed -1))
 	     (command-button "Faster" '(change-speed 1))
-	     (command-button "Pause or continue" 'pause)
+	     (command-button (clim3:hbrick 60 (clim3:center (pause-wrap demo)))
+			     'pause :key "Space")
 	     (command-button "Oldest message" 'view-oldest)
 	     (command-button "Page up" '(view-pages -1))
 	     (command-button "Page down" '(view-pages 1)))
@@ -212,3 +230,8 @@ to show to anybody else"
     (follow-zone (follower demo) "message")
     (clim3:vbrick 8)
     (message-field demo))))
+
+(defmethod action-useful-p ((demo chat) action)
+  (cond ((and (consp action) (eq (first action) 'change-speed))
+	 (< -1 (+ (rate-index demo) (second action)) (length *rates*)))
+	(t t)))

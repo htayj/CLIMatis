@@ -257,3 +257,11 @@
 		(:click 50 300)
 		(:key #\Esc)
 		,(check-header "A demo for testing."))))
+
+;;; What a command said goes away with the next command.
+(test message-goes-with-the-next-command
+  (run-script 'clim3-demo-boxes:boxes
+	      `(,@(loop repeat 5 collect '(:key #\-))
+		,(check-header "There is no box left.")
+		(:key #\+)
+		,(check-header "Zones that lay out other zones."))))

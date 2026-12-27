@@ -112,3 +112,16 @@
 			   (place vertical (- (clim3:height zone)
 					      (clim3:height child)))))))
 	 nil)))))
+
+(test boxes.limits
+  (check-limit 'clim3-demo-boxes:boxes 'clim3-demo-boxes::add-box
+	       'clim3-demo-boxes::remove-box 8)
+  (check-limit 'clim3-demo-boxes:boxes 'clim3-demo-boxes::remove-box
+	       'clim3-demo-boxes::add-box 4))
+
+;;; The same key without the shift key.
+(test boxes.equals-sign-adds
+  (run-script 'clim3-demo-boxes:boxes
+	      `((:key #\=)
+		,(check (lambda (demo)
+			  (is (= 5 (clim3-demo-boxes::box-count demo))))))))

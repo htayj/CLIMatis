@@ -114,6 +114,9 @@
       (entry demo)
       (format-number (result demo))))
 
+(defparameter *operator-signs*
+  '((+ . "+") (- . "−") (* . "×") (/ . "÷")))
+
 (defun update-display (demo)
   (clim3:update
    (display demo)
@@ -124,7 +127,7 @@
 	   (label (if (null (pending demo))
 		      ""
 		      (format nil "~a ~a" (format-number (result demo))
-			      (pending demo))))))
+			      (cdr (assoc (pending demo) *operator-signs*)))))))
       (clim3:sponge
        (clim3:right (label string
 			   (if (> (length string) 14)

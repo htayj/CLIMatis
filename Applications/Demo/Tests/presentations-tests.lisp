@@ -66,7 +66,7 @@
      (:move 1 639)
      ,(check-text "Set Salary: choose a salary")
      (:snapshot "asking")
-     ,(click-number 4000 'clim3-demo-presentations::hours)
+     ,(click-number 160 'clim3-demo-presentations::hours)
      ,(check-pay "Ada" 5200)
      ,(click-number 4000 'clim3-demo-presentations::salary)
      ,(check-pay "Ada" 4000)
@@ -111,8 +111,8 @@
      ,(check-text "Transfer: choose a department")
      ;; Another command takes the place of the transfer.
      ,(click-event 'clim3-demo-presentations::describe-anything)
-     ,(click-number 3000 'clim3-demo-presentations::hours)
-     ,(check-text "This is the object 3000.")
+     ,(click-number 120 'clim3-demo-presentations::hours)
+     ,(check-text "This is the object 120.")
      (:move 1 639)
      ,(check-text "Click on a person")
      ,(department-event "Workshop")
@@ -273,3 +273,14 @@
      ,(click-event 'clim3-demo-presentations::transfer)
      ,(check-header "Set Salary was given up.")
      ,(check-request-line "Transfer: choose a person.  Escape gives up."))))
+
+(test presentations.control-z
+  (run-script
+   'clim3-demo-presentations:presentations
+   `(,(check-dimmed 'clim3-demo-presentations::undo-transfer t)
+     (:key #\t)
+     ,(click-person "Ada")
+     ,(department-event "Workshop")
+     ,(check-dimmed 'clim3-demo-presentations::undo-transfer nil)
+     (:key #\z :control)
+     ,(check-text "Ada now works in Research."))))

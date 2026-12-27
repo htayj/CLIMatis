@@ -137,3 +137,37 @@
 	      (:key #\Esc)
 	      ,(check-header "Delete Document was given up."))
 	    :width width :height height)))
+
+(test menus.keys-move-the-view
+  (run-script 'clim3-demo-menus:menus
+	      `(,@(loop repeat 60 collect '(:key #\n))
+		,@(view-key-events))
+	      :height 300))
+
+(defun document-frame-pixel (demo)
+  (let ((zone (first (zones-inside (clim3-demo-menus::documents-wrap demo)
+				   'clim3:presentation))))
+    (multiple-value-call #'pixel (current-frame) (zone-origin zone 1 1))))
+
+;;; A click changes nothing, and the pointer lights the document up.
+(test menus.click-on-a-document
+  (let ((before nil))
+    (run-script
+     'clim3-demo-menus:menus
+     `((:move 850 600)
+       ,(check (lambda (demo) (setf before (document-frame-pixel demo))))
+       ,(click-text "Letter")
+       ,(check (lambda (demo) (is (/= before (document-frame-pixel demo)))))
+       (:snapshot "hover")
+       ,(click-text "Letter")
+       ,(check-documents "Letter" "Budget" "Plan" "Recipe")
+       ,(check-header "Letter is yellow.  The right button shows its menu.")))))
+
+(test menus.copies-have-names-of-their-own
+  (run-script
+   'clim3-demo-menus:menus
+   `(,@(loop repeat 3
+	     append `(,(click-text "Document") ,(click-text "Copy")
+		      ,(click-text "Plan")))
+     ,(check-documents "Letter" "Budget" "Plan" "Recipe"
+		       "Plan copy" "Plan copy 2" "Plan copy 3"))))

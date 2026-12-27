@@ -217,13 +217,15 @@
 	       ((#\s) start-response)
 	       ((#\x) stop-response)
 	       ((#\+) (change-speed 1))
+	       ((#\=) (change-speed 1))
 	       ((#\-) (change-speed -1))))
 
 (defun rate (demo)
   (elt *rates* (rate-index demo)))
 
 (defun show-rate (demo)
-  (show-message (format nil "~d chunks per second" (rate demo))))
+  (show-state (format nil "A text that arrives in small pieces, ~d per second."
+		      (rate demo))))
 
 ;;; Forget the previous response, and prepare for receiving a new one.
 (defun prepare-response (demo)
@@ -242,7 +244,7 @@
 (defun end-response (demo message)
   (stop-activity demo)
   (hide-cursor (transcript demo))
-  (show-message (format nil "~a after ~d of ~d characters." message
+  (show-state (format nil "~a after ~d of ~d characters." message
 			(received-count demo) (length (response demo)))))
 
 (defun receive-chunk (demo)
@@ -311,3 +313,10 @@
 	     (command-button "Faster" '(change-speed 1)))
     (clim3:vbrick 12)
     (follow-zone (follower demo) "line"))))
+
+(defmethod action-useful-p ((demo stream) action)
+  (cond ((and (consp action) (eq (first action) 'change-speed))
+	 (< -1 (+ (rate-index demo) (second action)) (length *rates*)))
+	((eq action 'stop-response)
+	 (not (null (producer demo))))
+	(t t)))

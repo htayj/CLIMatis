@@ -390,6 +390,43 @@
 		 (is (= (floor (- 5120 width) 2) (zone-origin zone))))))))))
    :width 5120 :height 1440))
 
+;;; The first zone that the tab key comes to is not the button for leaving
+;;; the demo, unless there is no other one.
+(defun check-first-tab (name)
+  (run-script
+   name
+   `((:key #\Tab)
+     ,(check
+       (lambda (demo)
+	 (declare (ignore demo))
+	 (let ((root (clim3-framebuffer:zone (script-entry *script-port*)))
+	       (zones (remove-if-not #'clim3:accepts-focus-p
+				     (find-zones-if
+				      (lambda (zone)
+					(typep zone 'clim3:focusable)))))
+	       (back (find-action-zone 'clim3-demo:back)))
+	   (is (not (null (clim3:focused-zone root))))
+	   (is (or (null (rest zones))
+		   (not (eq back (clim3:focused-zone root)))))))))))
+
+(defun check-dimmed (action expected)
+  (check (lambda (demo)
+	   (declare (ignore demo))
+	   (is (eq expected
+		   (not (clim3-gadgets:active-p (find-action-zone action))))
+	       "The button for ~s should~:[ not~;~] be dimmed."
+	       action expected))))
+
+;;; Check that the button for ACTION is dimmed after it was clicked on
+;;; COUNT times, and that the one for the opposite is not.
+(defun check-limit (name action opposite count)
+  (run-script name
+	      `(,(check-dimmed action nil)
+		,@(loop repeat count collect (click-event action))
+		,(check-dimmed action t)
+		,(check-dimmed opposite nil)
+		(:snapshot "limit"))))
+
 ;;; Define the tests that every demo must pass, in the current suite.
 (defmacro define-standard-tests (demo-name)
   (flet ((test-name (suffix)
@@ -398,7 +435,8 @@
     `(progn
        (test ,(test-name '#:launch) (check-launch ',demo-name))
        (test ,(test-name '#:sizes) (check-sizes ',demo-name))
-       (test ,(test-name '#:width) (check-width ',demo-name)))))
+       (test ,(test-name '#:width) (check-width ',demo-name))
+       (test ,(test-name '#:first-tab) (check-first-tab ',demo-name)))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;

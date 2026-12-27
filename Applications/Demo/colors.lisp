@@ -9,7 +9,8 @@
 (defparameter *maximum-level* 10)
 
 (defparameter *components*
-  '((:red "Red") (:green "Green") (:blue "Blue") (:opacity "Opacity")))
+  '((:red "Red (r, R)") (:green "Green (g, G)") (:blue "Blue (b, B)")
+    (:opacity "Opacity (o, O)")))
 
 (define-demo colors
     ((%levels :initform (list :red 9 :green 5 :blue 1 :opacity 7)
@@ -150,7 +151,7 @@
    (clim3:vbrick
     36
     (clim3:hbox*
-     (clim3:hbrick 68 (clim3:left (label title)))
+     (clim3:hbrick 108 (clim3:left (label title)))
      (clim3:hbrick 32 (command-button "-" `(step-level ,component -1)))
      (clim3:hbrick
       56 (clim3:center
@@ -207,3 +208,9 @@
      (section "Masked" (icons-zone))
      (clim3:hbrick 24)
      (section "Mixer" (mixer demo))))))
+
+(defmethod action-useful-p ((demo colors) action)
+  (if (and (consp action) (eq (first action) 'step-level))
+      (destructuring-bind (component amount) (rest action)
+	(<= 0 (+ (level demo component) amount) *maximum-level*))
+      t))

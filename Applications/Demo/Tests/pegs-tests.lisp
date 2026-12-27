@@ -222,3 +222,13 @@
 	      (:snapshot ,(format nil "end-~d" (length positions)))))))
     (end-with '((3 1) (3 2)) "Solved!")
     (end-with '((3 1) (3 2) (6 4)) "No peg can jump.  2 pegs left.")))
+
+(test pegs.control-z
+  (run-script
+   'clim3-demo-pegs:pegs
+   `(,(check-dimmed 'clim3-demo-pegs::undo t)
+     ,(click-spot 3 1)
+     ,(click-spot 3 3)
+     ,(check-dimmed 'clim3-demo-pegs::undo nil)
+     (:key #\z :control)
+     ,(check-pegs (lambda (demo) (is (= 32 (count t (peg-positions demo)))))))))

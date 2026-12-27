@@ -24,7 +24,10 @@
      ;; The scroll zone.
      (%scroller :accessor scroller)
      ;; The number of rows that have been inserted by the user.
-     (%inserted-count :initform 0 :accessor inserted-count))
+     (%inserted-count :initform 0 :accessor inserted-count)
+     ;; The index of the row with the number 1, which is negative when that
+     ;; row has been deleted.
+     (%first-index :initform 0 :accessor first-index))
   :title "Scrolling"
   :group :layout
   :documentation "2000 rows.  Use the bars, the wheel, the arrow keys, or the buttons."
@@ -61,7 +64,7 @@
   (clim3:scroll-by (scroller (current-demo)) distance 0))
 
 (clim3:define-command scroll-to-top ()
-  (clim3:scroll-to (scroller (current-demo)) nil 0))
+  (clim3:scroll-to (scroller (current-demo)) 0 0))
 
 (clim3:define-command scroll-to-bottom ()
   (let ((scroller (scroller (current-demo))))
@@ -73,11 +76,12 @@
 	 (rows (rows demo))
 	 (count (clim3:zone-count rows)))
     (unless (zerop count)
-      (let ((row (clim3:find-zone rows (1- (max 1 (min number count))))))
-	(clim3:scroll-to (scroller demo) nil (clim3:offset row))))))
+      (let* ((index (+ (1- number) (first-index demo)))
+	     (row (clim3:find-zone rows (max 0 (min index (1- count))))))
+	(clim3:scroll-to (scroller demo) 0 (clim3:offset row))))))
 
 (defun show-count (demo)
-  (show-message (format nil "~d row~:p" (clim3:zone-count (rows demo)))))
+  (show-state (format nil "~d row~:p" (clim3:zone-count (rows demo)))))
 
 (clim3:define-command insert-row ()
   (let ((demo (current-demo)))
@@ -86,13 +90,15 @@
 				      (incf (inserted-count demo)))
 			      *label-style* *accent*)
 		       0)
+    (incf (first-index demo))
     (show-count demo)))
 
 (clim3:define-command delete-row ()
   (let* ((demo (current-demo))
 	 (rows (rows demo)))
     (unless (zerop (clim3:zone-count rows))
-      (clim3:delete-zone rows 0))
+      (clim3:delete-zone rows 0)
+      (decf (first-index demo)))
     (show-count demo)))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -127,3 +133,8 @@
 	(make-tools)
 	(clim3:vbrick 12)
 	(panel zone (clim3:make-color 1 1 1)))))))
+
+(defmethod action-useful-p ((demo scrolling) action)
+  (if (eq action 'delete-row)
+      (plusp (clim3:zone-count (rows demo)))
+      t))

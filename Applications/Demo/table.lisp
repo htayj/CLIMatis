@@ -136,3 +136,9 @@
 	   demo
 	   (cons (list* name (concatenate 'string "approximately " diameter) others)
 		 rows))))))
+
+(defmethod action-useful-p ((demo table) action)
+  (case action
+    (add-row (< (length (rows demo)) (length *planets*)))
+    ((remove-row lengthen-cell) (not (null (rows demo))))
+    (t t)))

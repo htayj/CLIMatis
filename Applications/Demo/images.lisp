@@ -20,6 +20,7 @@
   :documentation "Generated images, some with transparent pixels, on two backgrounds."
   :commands (finer coarser)
   :keystrokes (((#\+) coarser)
+	       ((#\=) coarser)
 	       ((#\-) finer)))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -130,3 +131,9 @@
     (toolbar (command-button "Finer" 'finer)
 	     (command-button "Coarser" 'coarser))
     (clim3:sponge))))
+
+(defmethod action-useful-p ((demo images) action)
+  (case action
+    (finer (>= (grain demo) (* 2 *minimum-grain*)))
+    (coarser (<= (* 2 (grain demo)) *maximum-grain*))
+    (t t)))

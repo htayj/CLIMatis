@@ -75,7 +75,7 @@
   (move-into-gap (tiles demo) index)
   (incf (move-count demo))
   (show-board demo)
-  (show-message (format nil "~:[~;Solved!  ~]~d move~:p"
+  (show-state (format nil "~:[~;Solved!  ~]~d move~:p"
 			(solved-p (tiles demo)) (move-count demo))))
 
 (clim3:define-command move-tile ((number integer))
@@ -95,7 +95,7 @@
     (shuffle-tiles (tiles demo))
     (setf (move-count demo) 0)
     (show-board demo)
-    (show-message "The tiles have been shuffled.")))
+    (show-state "The tiles have been shuffled.")))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;

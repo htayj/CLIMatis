@@ -28,6 +28,11 @@
 ;;; Return the names of the commands that are specific to DEMO.
 (defgeneric commands (demo))
 
+;;; Return false if ACTION, which is that of a button, would not change
+;;; anything right now.  DEMO is NIL if the launcher is shown.
+(defgeneric action-useful-p (demo action)
+  (:method (demo action) (declare (ignore demo action)) t))
+
 ;;; Return a list of elements of the form (KEYSTROKE ACTION).
 (defgeneric keystrokes (demo))
 
@@ -98,6 +103,7 @@
 ;;; BACK and QUIT are added.  KEYSTROKES is a list of elements of the
 ;;; form (KEYSTROKE ACTION).  MENU is what the command table of the demo
 ;;; has as its menu.  COMMANDS, KEYSTROKES, and MENU are not evaluated.
+;;; PAGE-WIDTH is what the function of that name returns.
 ;;; The first line of DOCUMENTATION is shown in the header
 ;;; while the demo is running.
 (defmacro define-demo (name slots
