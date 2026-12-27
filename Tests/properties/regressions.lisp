@@ -2332,6 +2332,12 @@
 (define-regression update.unused-zones-can-change-places.at-the-end
   update.unused-zones-can-change-places (:brick 0 nil (:following-vscroll 0 nil (:canvas 0 nil))) t)
 
+(define-regression update.unused-zones-can-change-places.a-table-at-the-end
+  update.unused-zones-can-change-places
+  (:following-vscroll 0 nil (:table 0 nil (:mixer 0 nil) (:opaque 0 nil) (:opaque 0 nil)
+                             (:opaque 0 nil)))
+  nil)
+
 (define-regression modal.return-presses-the-framed-button.first
   modal.return-presses-the-framed-button 2 nil)
 
