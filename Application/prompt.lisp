@@ -61,6 +61,10 @@
 
 ;;; Return a pane that shows the prompt of the innermost request of the
 ;;; current application, or DEFAULT if there is none.
+;;;
+;;; The prompt is seen once in a window.  If there is a field with it, no pane
+;;; shows it.  Of several panes, the first one that the current layout shows
+;;; does, and the others show DEFAULT.
 (defun clim3:prompt-pane (&key (default "") command-loop-p)
   (make-instance 'clim3:prompt-pane
     :default default :command-loop-p command-loop-p))
