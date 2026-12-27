@@ -104,7 +104,7 @@
    (%status :initform '(:hint "") :accessor status)
    ;; True if the field got the focus because the pane was to keep it.
    (%kept-p :initform nil :accessor kept-p)
-   ;; The window that the field was in when the session ended, or NIL.
+   ;; Remember the window even if the pane is removed from it.
    (%last-window :initform nil :accessor last-window)
    (%field :accessor field)
    ;; The request, and one that is the same except that it has no default.
@@ -528,7 +528,8 @@
 	 (outer (member-if-not (lambda (other) (member other inside :test #'eq))
 			       (sessions pane)))
 	 (innermost-p (eq outer (sessions pane))))
-    (setf (pane session) pane)
+    (setf (pane session) pane
+	  (last-window session) (clim3-ext:root-zone pane))
     (setf (sessions pane)
 	  (append (ldiff (sessions pane) outer) (cons session outer)))
     (fit-field (field session) pane)
@@ -662,8 +663,18 @@
   (let ((pane (pane session)))
     (when (or (null pane)
 	      (not (in-window-of-p pane clim3:*port*)))
+      (hide-possibilities session)
+      (hide-picker (field session))
       (leave-pane session)
       (hide-typein session)
+      ;; TAKE-FOCUS will remember the focus in the new window instead.
+      (let ((window (last-window session))
+	    (focused (focused-before session)))
+	(when (and (connected-window-p window) (not (null focused))
+		   (eq window (clim3-ext:root-zone focused)))
+	  (give-focus-back session)))
+      (setf (focused-before session) nil
+	    (last-window session) nil)
       (place-session session)
       (when (and (not (eq (null pane) (null (pane session))))
 		 (current-session-p session))

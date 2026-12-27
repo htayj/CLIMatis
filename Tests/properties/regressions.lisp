@@ -5341,6 +5341,12 @@
 (define-regression typed-input.a-key-paints-only-the-line.longer-argument
   typed-input.a-key-paints-only-the-line 4 ((#\2) (#\1) (:left) (:right)))
 
+(define-regression application.a-moving-question-leaves-its-window.picker-and-help
+  application.a-moving-question-leaves-its-window t t nil)
+
+(define-regression application.a-moving-question-leaves-its-window.new-focus
+  application.a-moving-question-leaves-its-window nil nil t)
+
 (define-regression pickers.the-picker-is-for-the-caret.key-twice
   pickers.the-picker-is-for-the-caret :accept nil ((:toggle) (:toggle)))
 
