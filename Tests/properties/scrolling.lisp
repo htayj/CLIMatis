@@ -546,7 +546,7 @@ along the track: its position in the track and its size."
 
 ;;; What gets the focus is scrolled into view, unless it is clicked.
 
-(define-generator gen-view-operation () #'consp
+(define-generator gen-focus-view-operation () #'consp
   (frequency (3 (tuple :tab))
              (2 (tuple :back-tab))
              (2 (tuple :focus (gen-natural)))
@@ -565,7 +565,7 @@ along the track: its position in the track and its size."
 (defproperty focus.is-scrolled-into-view
     ((factor (gen-member 1/2 1 3))
      (heights (list (gen-integer-in 4 40) :min-length 1 :max-length 12))
-     (operations (list (gen-view-operation) :max-length 8)))
+     (operations (list (gen-focus-view-operation) :max-length 8)))
     (:suite :clim3.properties.focus)
   (let* ((*zone-log* '())
          (fields (loop repeat (length heights)
