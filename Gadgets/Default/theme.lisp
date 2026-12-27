@@ -16,6 +16,8 @@
    :icon-border-thickness 5
    :outline-color (clim3:make-color 0.4 0.4 0.5)
    :outline-thickness 1
+   :focus-color (clim3:make-color 0.15 0.42 0.88)
+   :focus-thickness 2
    :vscrollbar-class 'vscrollbar
    :hscrollbar-class 'hscrollbar
    :slider-class 'slider

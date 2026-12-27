@@ -34,11 +34,10 @@
       (setf (marked-p zone +listed+) nil))))
 
 ;;; How many times MARK has been called.
-(declaim (type fixnum *marks-set*))
-(defvar *marks-set* 0)
+(defvar *marks-set* (make-counter))
 
 (defun mark (zone marks)
-  (incf *marks-set*)
+  (count-up *marks-set*)
   (setf (marks zone) (logior (the fixnum (marks zone)) marks))
   (loop for child = zone then parent
 	for parent = (clim3-ext:parent child)
@@ -124,6 +123,13 @@
       (mark zone +new-zone+)
       (clim3-ext:note-changed zone)))
 
+;;; Like MARK-CHANGED, for a change that has no influence on where the zones
+;;; in ZONE are.
+(defun mark-look-changed (zone)
+  (if (look-known-p zone)
+      (mark zone +look-changed+)
+      (clim3-ext:note-changed zone)))
+
 (defmethod clim3-ext:note-changed ((zone clim3-ext:update-mixin))
   (incf (revision zone))
   (mark zone +new-zone+)
@@ -138,8 +144,7 @@
 ;;; How many times a zone in a window has left its parent while a port was
 ;;; making something out of the zones.  So the port can find out whether they
 ;;; have stayed where they were.
-(declaim (type fixnum *moves*))
-(defvar *moves* 0)
+(defvar *moves* (make-counter))
 
 ;;; True while a port does that.
 (defvar *moves-count-p* nil)
@@ -151,7 +156,7 @@
 
 (defun note-move (zone)
   (when (and *moves-count-p* (in-window-p zone))
-    (incf *moves*)))
+    (count-up *moves*)))
 
 ;;; This is for every zone, because one without marks can contain others that
 ;;; have a node.
@@ -292,12 +297,12 @@
 ;;; A zone that had marks before it had a class without them can still be
 ;;; displayed with the revision that it had then, so it must not count from the
 ;;; same number again.
-(defvar *first-revision* 0)
+(defvar *first-revision* (make-counter))
 
 (defmethod update-instance-for-different-class :after
     (previous (current clim3-ext:update-mixin) &key)
   (unless (typep previous 'clim3-ext:update-mixin)
-    (setf (revision current) (incf *first-revision* (ash 1 32)))
+    (setf (revision current) (ash (1+ (count-up *first-revision*)) 32))
     (list-changed-children current))
   (clim3-ext:note-changed current)
   (mark-parent current +new-zone+))

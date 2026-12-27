@@ -7,7 +7,9 @@
 (defun transcript-text (demo)
   (let ((zone (clim3-demo-transcript::transcript-zone demo)))
     (loop for i below (clim3:zone-count zone)
-	  collect (clim3-text:line-string (clim3:find-zone zone i)))))
+	  for line = (clim3:find-zone zone i)
+	  when (typep line 'clim3:paragraph)
+	    collect (clim3-text:line-string line))))
 
 (test transcript.output
   (run-script
@@ -23,8 +25,8 @@
 	   (is (string= "This text was written using FORMAT." (first lines)))
 	   (is (string= "Text can be bold and larger and larger, in another family, or in color."
 			(third lines)))
-	   (is (string= "n       square      in words" (fourth lines)))
-	   (is (string= "8       64          sixty-four" (fifth lines)))
+	   (is (string= "nsquarein words" (fourth lines)))
+	   (is (string= "864sixty-four" (fifth lines)))
 	   (is (string= "A line can contain a color  or a button  or ."
 			(nth 9 lines))))
 	 nil))
@@ -62,6 +64,13 @@
 	       (is (null (transcript-text demo)))
 	       nil)))))
 
+(test transcript.old-lines-can-be-reached
+  (run-script
+   'clim3-demo-transcript:transcript
+   `(,@(loop repeat 10 collect '(:key #\t))
+     (:snapshot "long")
+     ,@(scrollbar-events :vertical))))
+
 ;;; The last line is visible after there is more output than fits.
 (test transcript.end-is-visible
   (run-script
@@ -78,3 +87,27 @@
 	   (is (= bottom (+ (nth-value 1 (zone-origin line))
 			    (clim3:height line)))))
 	 nil)))))
+
+(defun presentation-of (name)
+  (find-if (lambda (zone)
+	     (string= name (clim3-demo-transcript::name (clim3:gem zone))))
+	   (find-zones-if
+	    (lambda (zone)
+	      (and (typep zone 'clim3:presentation)
+		   (typep (clim3:gem zone) 'clim3-demo-transcript::dialect))))))
+
+;;; Each way to write the dialects gives presentations of them that react.
+(test transcript.presentations
+  (dolist (key '(#\r #\i #\g))
+    (run-script
+     'clim3-demo-transcript:transcript
+     `((:key ,key)
+       (:snapshot ,(format nil "dialects-~a" key))
+       (:call ,(lambda (demo)
+		 (declare (ignore demo))
+		 (list (click-on (presentation-of "Interlisp")))))
+       (:snapshot ,(format nil "described-~a" key))
+       (:call ,(lambda (demo)
+		 (is (string= " is from 1967. It led to ."
+			      (car (last (transcript-text demo)))))
+		 nil))))))

@@ -69,6 +69,13 @@
      ,(click-text "Letter")
      ,(check-color "Letter" :blue))))
 
+(test menus.documents-below-the-window-can-be-reached
+  (run-script
+   'clim3-demo-menus:menus
+   `((:snapshot "low-window")
+     ,@(scrollbar-events :vertical))
+   :height 200))
+
 (test menus.notification
   (run-script
    'clim3-demo-menus:menus

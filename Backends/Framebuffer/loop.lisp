@@ -183,7 +183,7 @@
       (update-entries port))
     count))
 
-(defmethod clim3-ext:event-loop-thread ((port framebuffer-port))
+(defmethod clim3-port:event-loop-thread ((port framebuffer-port))
   (first (live-runners port)))
 
 ;;; The windows of PORT that belong to nobody now belong to THREAD.

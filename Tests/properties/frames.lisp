@@ -939,3 +939,158 @@ the first one that failed."
                        (clim3-browser::list-only "zone is chosen." ,count 0)
                        (clim3-browser::both "zone is chosen." ,count 100))
                      (reverse seen))))))
+
+;;; What the panes for prompts show, while requests come and go in every way, in
+;;; applications that run inside each other. A scope is a list of its kind, its
+;;; application, and its prompt; the innermost one is first. The third element of the
+;;; scope of a command loop is true while that waits for an argument.
+
+(defvar *scopes*)
+
+(defclass prompting-application (clim3:paned-application) ()
+  (:default-initargs
+   :command-table (clim3:make-command-table :commands '(prompt-ask))))
+
+(clim3:define-command prompt-ask ((number integer))
+  (declare (ignore number)))
+
+(defclass part-request (clim3:input-context) ())
+
+(defmethod clim3-ext:part-request-p ((context part-request))
+  t)
+
+(defmethod clim3-ext:pane-names append ((application prompting-application))
+  '(object documentation plain all))
+
+(defmethod clim3-ext:make-pane ((application prompting-application) pane-name)
+  (ecase pane-name
+    (object (clim3:vbrick 20 (clim3:present 5)))
+    (documentation (clim3:pointer-documentation-pane))
+    (plain (clim3:prompt-pane :default "Nothing."))
+    (all (clim3:prompt-pane :command-loop-p t))))
+
+(defun activation (application)
+  "The scopes of what APPLICATION does last, innermost first, and as the last one the
+scope that it began with."
+  (loop for scope in (member application *scopes* :key #'second)
+        collect scope
+        until (member (first scope) '(:loop :posted))))
+
+(defun expected-prompt (application command-loop-p)
+  "The second value is true if there is a request, with a prompt or without one."
+  (let ((requests
+          (loop for (kind nil prompt) in (activation application)
+                append (ecase kind
+                         ((:question :command) (list (list kind prompt)))
+                         ((:part :posted) '())
+                         (:loop (if prompt
+                                    (list (list :question
+                                                (clim3-command::argument-prompt
+                                                 'prompt-ask (clim3:ptype 'integer)))
+                                          (list :command nil))
+                                    (list (list :command nil))))))))
+    (if (and (= (length requests) 1) (eq (caar requests) :command) (not command-loop-p))
+        nil
+        (second (first requests)))))
+
+(defun check-prompts ()
+  (dolist (application (remove-duplicates (mapcar #'second *scopes*)))
+    (loop for (name command-loop-p default) in '((plain nil "Nothing.") (all t ""))
+          do (holds (equal (shown-text (clim3:find-pane name application))
+                           (or (expected-prompt application command-loop-p) default))))))
+
+(define-generator gen-prompt-operation () #'consp
+  (frequency (4 (tuple :ask))
+             (3 (tuple :answer))
+             (2 (tuple :reply))
+             (2 (tuple :abort))
+             (3 (tuple :question (gen-integer-in 0 9)))
+             (2 (tuple :command (gen-member nil "What next?")))
+             (2 (tuple :part))
+             (2 (tuple :leave))
+             (2 (tuple :post (gen-natural)))
+             (2 (tuple :run))
+             (1 (tuple :exit))
+             (2 (tuple :point (gen-boolean)))))
+
+(defun wait-in-scope (kind prompt)
+  "Ask for something of that KIND until it is there or something else happens."
+  (let ((*scopes* (acons kind (list clim3:*application* prompt) *scopes*)))
+    (catch 'leave-scope
+      (ecase kind
+        (:question (clim3:with-input-context ('string :prompt prompt)
+                     (clim3:event-loop clim3:*port*)))
+        (:command (clim3:with-input-context ('clim3:command :prompt prompt)
+                    (clim3:event-loop clim3:*port*)))
+        (:part (let ((clim3-ext:*input-context*
+                       (cons (make-instance 'part-request
+                                            :type (clim3:ptype 'symbol) :tag 'part
+                                            :prompt "This is only a part.")
+                             clim3-ext:*input-context*)))
+                 (clim3:event-loop clim3:*port*)))))))
+
+(defun run-prompting-application (port)
+  (let* ((application (make-instance 'prompting-application))
+         (*scopes* (cons (list :loop application nil) *scopes*)))
+    (clim3:run-application application :port port)))
+
+(defun note-waiting (scope waiting-p)
+  (when (eq (first scope) :loop)
+    (setf (third scope) waiting-p)))
+
+(defun perform-prompt-operation (port kind &optional argument)
+  (let ((applications (remove-duplicates (mapcar #'second *scopes*)))
+        (activation (activation clim3:*application*))
+        (loop-scope (find :loop *scopes* :key #'first)))
+    (classify (list kind (first (first *scopes*)) (min 3 (length applications))))
+    (ecase kind
+      (:ask (note-waiting (find-if (lambda (scope) (member (first scope) '(:command :loop)))
+                                   activation)
+                          t)
+       (clim3:supply 'prompt-ask 'clim3:command))
+      (:answer (note-waiting (alexandria:lastcar activation) nil)
+       (clim3:supply 1))
+      (:reply (clim3:supply "text"))
+      (:abort (note-waiting loop-scope nil)
+       (clim3:abort))
+      (:question (wait-in-scope :question (format nil "Question ~D" argument)))
+      (:command (wait-in-scope :command argument))
+      (:part (wait-in-scope :part nil))
+      (:leave (when (member (first (first *scopes*)) '(:question :command :part))
+                (throw 'leave-scope nil)))
+      (:post
+       (let ((application (nth (mod argument (length applications)) applications)))
+         (clim3:call-in-application
+          application
+          (lambda ()
+            (let ((*scopes* (cons (list :posted application) *scopes*)))
+              (wait-in-scope :question "Posted"))))
+         (handle-posted-events port)))
+      (:run (when (< (length applications) 3)
+              (run-prompting-application port)))
+      (:exit (clim3:exit-application (second loop-scope)))
+      (:point (clim3-framebuffer:handle-pointer-position
+               (first (clim3-framebuffer:zone-entries port))
+               5 (if argument 5 45))))))
+
+(defproperty frames.prompts-follow-the-requests
+    ((operations (list (gen-prompt-operation) :max-length 14)))
+    (:suite :clim3.properties.frames :cost :stateful)
+  (let ((port (make-instance 'scripted-port)) (*scopes* '()))
+    (setf (scripted-port-script port)
+          (append (loop for operation in operations
+                        collect (let ((operation operation))
+                                  (lambda ()
+                                    (check-prompts)
+                                    (apply #'perform-prompt-operation port operation))))
+                  (list #'check-prompts)))
+    (call-with-application-list
+     (lambda ()
+       (catch 'end-of-script
+         (run-prompting-application port))))))
+
+(5am:def-test frames.prompt-panes-need-an-application (:suite :clim3.properties.frames)
+  (5am:signals error (clim3:prompt-pane))
+  (let ((clim3:*application* (make-instance 'clim3:paned-application)))
+    (5am:signals error (clim3:prompt-pane :default nil))
+    (5am:is (equal (shown-text (clim3:prompt-pane :default "Nothing.")) "Nothing."))))

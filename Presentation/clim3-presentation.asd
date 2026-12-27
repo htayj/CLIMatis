@@ -18,4 +18,6 @@
    (:file "presentation-menu")
    (:file "drag")
    (:file "present")
-   (:file "accept")))
+   (:file "stream")
+   (:file "accept")
+   (:file "typing")))

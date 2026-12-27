@@ -128,7 +128,10 @@
 ;;; If the path is a function, then it must return the same path whenever
 ;;; it is given the same size.
 (defmethod clim3-ext:appearance ((zone clim3:figure))
-  (list* (path zone) (filled-p zone) (rule zone) (line-style zone)
+  (list* (path zone) (filled-p zone) (rule zone)
+	 (if (filled-p zone)
+	     nil
+	     (clim3-ext:line-style-components (line-style zone)))
 	 clim3-rendering:*line-alignment*
 	 (call-next-method)))
 

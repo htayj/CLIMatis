@@ -6,6 +6,7 @@
    #:*application-thread-function*
    #:call-as-runner
    #:make-mailbox
+   #:event-loop-thread
    #:mailbox-push
    #:mailbox-pop
    #:mailbox-wait

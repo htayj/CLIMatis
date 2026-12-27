@@ -23,6 +23,7 @@
 		#:has-marks-p #:forget-listed-children #:children-noted-p #:node #:revision
 		#:listed-children #:take-listed-children
 		#:*moves* #:*moves-count-p* #:*sprawls-set* #:*marks-set*
+		#:*attachments* #:make-counter #:counter-value #:count-up
 		#:display-environment)
   (:export
    #:framebuffer-port

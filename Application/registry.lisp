@@ -40,7 +40,7 @@
 ;;; While a thread executes a command, it does not run the event loop.
 (defun other-thread-of-port
     (port entries &optional (thread (bordeaux-threads:current-thread)))
-  (let ((owners (cons (clim3-ext:event-loop-thread port)
+  (let ((owners (cons (clim3-port:event-loop-thread port)
 		      (loop for entry in entries
 			    when (eq (port (entry-application entry)) port)
 			      collect (or (entry-thread entry) entry)))))
@@ -125,7 +125,12 @@
 ;;; Nothing is asked for at first, whatever the command loops around the call
 ;;; are waiting for.
 (defun call-as-application (application function)
-  (let ((clim3:*application* application)
+  (let ((clim3-presentation:*other-requests*
+	  (if (boundp 'clim3:*application*)
+	      (acons clim3:*application* clim3-ext:*input-context*
+		     clim3-presentation:*other-requests*)
+	      clim3-presentation:*other-requests*))
+	(clim3:*application* application)
 	(clim3:*port* (port application))
 	(clim3:*key-handler* (make-instance 'application-key-handler))
 	(clim3:*button-handler* clim3:*null-button-handler*)

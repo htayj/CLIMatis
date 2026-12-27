@@ -6,4 +6,5 @@
   :components
   ((:file "graphics-packages" :depends-on ())
    (:file "graphics" :depends-on ("graphics-packages"))
-   (:file "figures" :depends-on ("graphics"))))
+   (:file "figures" :depends-on ("graphics"))
+   (:file "graph" :depends-on ("graphics"))))

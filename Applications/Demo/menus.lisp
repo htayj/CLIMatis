@@ -180,7 +180,9 @@
   (clim3:vbox*
    (clim3-gadgets:menu-bar (clim3:command-table demo))
    (clim3:sponge
-    (clim3:border 10 (clim3:hsponge (clim3:vscroll (documents-wrap demo)))))
+    (clim3:border 10 (clim3:hsponge
+		      (clim3-gadgets:scroller (documents-wrap demo)
+					      :horizontal nil))))
    (clim3:vbrick 24 (panel (clim3:pointer-documentation-pane
 			    :default "Nothing is under the pointer.")
 			   (clim3-gadgets:background-color

@@ -226,15 +226,15 @@
 ;;;
 ;;; Generic function EVENT-LOOP.
 ;;;
-;;; Only one thread at a time can run the event loop of PORT.  An error is
-;;; signaled in any other thread that calls this function meanwhile.
+;;; At present, an error is signaled if some other thread is running the event
+;;; loop of PORT.
 
 (defgeneric clim3:event-loop (port))
 
 ;;; Return the thread that runs the event loop of PORT, or NIL if none does.
-(defgeneric clim3-ext:event-loop-thread (port))
+(defgeneric clim3-port:event-loop-thread (port))
 
-(defmethod clim3-ext:event-loop-thread (port)
+(defmethod clim3-port:event-loop-thread (port)
   (declare (ignore port))
   nil)
 

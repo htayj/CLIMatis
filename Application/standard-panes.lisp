@@ -19,7 +19,7 @@
 ;;; Return everything that determines what PANE is to show, which includes
 ;;; what an update can change in PANE.  Nothing is done if that is the same as
 ;;; before according to SAME-CONTENTS-P.
-(defgeneric contents (pane))
+(defgeneric pane-contents (pane))
 
 (defgeneric same-contents-p (pane old new))
 
@@ -30,7 +30,7 @@
 (defgeneric make-contents-zone (pane contents))
 
 (defun follow (pane)
-  (let ((contents (contents pane)))
+  (let ((contents (pane-contents pane)))
     (unless (and (slot-boundp pane '%shown)
 		 (same-contents-p pane (shown pane) contents))
       (setf (clim3:child pane) (make-contents-zone pane contents))
@@ -68,7 +68,7 @@
 (defclass status-pane (following-pane)
   ((%default :initarg :default :reader default-text)))
 
-(defmethod contents ((pane status-pane))
+(defmethod pane-contents ((pane status-pane))
   (or (clim3:application-status (application-of pane)) (default-text pane)))
 
 (defmethod make-contents-zone ((pane status-pane) contents)
@@ -90,7 +90,7 @@
 (defclass title-pane (following-pane)
   ((%style :initarg :style :reader style)))
 
-(defmethod contents ((pane title-pane))
+(defmethod pane-contents ((pane title-pane))
   (list (or (clim3:application-title (application-of pane)) "")
 	(style pane)))
 
@@ -121,7 +121,7 @@
 (defclass menu-bar-pane (following-pane)
   ((%enabled-p :initarg :enabled-p :reader enabled-p)))
 
-(defmethod contents ((pane menu-bar-pane))
+(defmethod pane-contents ((pane menu-bar-pane))
   (list (clim3:command-table (clim3:current-view (application-of pane)))
 	(enabled-p pane)))
 

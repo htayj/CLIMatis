@@ -143,7 +143,7 @@
   (:command-table *command-table*)
   (:panes (object :display (lambda (application)
 			     (inspect-object (first (stack application))))))
-  (:layouts (default (clim3:scroll object)))
+  (:layouts (default (clim3-gadgets:scroller object)))
   (:size 800 500)
   (:background (clim3:make-color 1.0 1.0 1.0)))
 
