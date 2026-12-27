@@ -304,6 +304,14 @@ which has no element if ARITY is :NONE and any number if it is :ANY."
 (define-update-kind :button :one (v children)
   (clim3-gadgets:button (if children (first children) (update-text v))
                         (teller :button v) :enabled-p (< v 4)))
+(define-update-kind :command-button :one (v children)
+  (make-instance 'clim3-demo:command-button
+                 :label (if children (first children) (update-text v))
+                 :action (teller :command-button v) :enabled-p (< v 4)))
+(define-update-kind :calculator-key :one (v children)
+  (make-instance 'clim3-demo-calculator::key
+                 :label (if children (first children) (update-text v))
+                 :action (teller :calculator-key v) :enabled-p (< v 4)))
 (define-update-kind :butcon :one (v children)
   (clim3-gadgets:butcon (if children (first children) (update-text v))
                         (teller :butcon v) :enabled-p (< v 4)))
