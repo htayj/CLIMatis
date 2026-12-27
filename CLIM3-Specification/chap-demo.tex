@@ -145,7 +145,7 @@ not caught.
 
 \section{The demos}
 
-The twenty-two demos are organized into five groups:\mfigDemoColors[-7.0cm]{}
+The twenty-four demos are organized into five groups:\mfigDemoColors[-7.0cm]{}
 
 \subsection*{Layout}
 
@@ -157,6 +157,9 @@ The twenty-two demos are organized into five groups:\mfigDemoColors[-7.0cm]{}
 \item[Table] (\code{clim3-demo-table:table}) displays a table inside a
   \code{table} and \code{scroll} zone, with commands to add or remove
   rows and lengthen a cell so that column and row sprawls recompute.
+\item[Panes] (\code{clim3-demo-panes:panes}) shows a list beside a text
+  above a drawing, in an \code{hsplit} that contains a \code{vsplit},
+  with commands that remember and restore the proportions.
 \item[Scrolling] (\code{clim3-demo-scrolling:scrolling}) holds $2000$
   rows in a \code{vtree} inside a \code{scroll} zone observed by
   \code{clim3-gadgets:vscrollbar} and \code{clim3-gadgets:hscrollbar},
@@ -174,7 +177,7 @@ The twenty-two demos are organized into five groups:\mfigDemoColors[-7.0cm]{}
   buttons and keys for changing the color components and opacity.
 \item[Shapes] (\code{clim3-demo-shapes:shapes}) has atomic zones that
   call \code{paint-polygons}, \code{paint-trapezoids}, and
-  \code{paint-paths}.\mfigDemoShapes[-6.5cm]{}  The polygon zone supplies a method on
+  \code{paint-paths}.\mfigDemoShapes{}  The polygon zone supplies a method on
   \code{clim3-ext:appearance} so that the zone is painted again when
   the number of sides, the hole or the angle changes.  Dragging the
   polygon turns it with \code{track-pointer}; Escape cancels the drag.
@@ -202,7 +205,7 @@ The twenty-two demos are organized into five groups:\mfigDemoColors[-7.0cm]{}
 \subsection*{Input}
 
 \begin{description}
-\item[Events] (\code{clim3-demo-events:events})\mfigDemoPresentations[-4cm]{} pairs a \code{motion}
+\item[Events] (\code{clim3-demo-events:events})\mfigDemoPresentations[-2cm]{} pairs a \code{motion}
   zone and a $4\times 4$ \code{grid} of \code{visit}/\code{clickable}
   tiles (highlighting via \code{(setf color)}) with a scrollable log,
   and overrides \code{clim3-demo:keystroke-action} to record every
@@ -232,6 +235,12 @@ a scroller.  A toggle enables and disables the other gadgets.
 \item[Typein and typeout] (\code{clim3-demo-typeout:typeout}): tools
   that are lent, in a window that has no place for questions and none
   for lists.
+\item[Dialogs] (\code{clim3-demo-dialogs:dialogs}) asks for the text,
+  size, color, and optional day of a note at once with
+  \code{accepting-values} (with a choice of modal, edge, inline
+  \code{dialog-place}, or own-window placement), using a custom
+  color-mixer gadget supplied via \code{field-style} and
+  \code{clim3-ext:make-field-control}.
 \end{description}
 
 \subsection*{Games}

@@ -620,9 +620,9 @@
 (defun run-suite (suite)
   (destructuring-bind (suite-name &optional demo-name) suite
     (let* ((*commands-run* '())
-	   (results (run suite-name))
-	   (passed (results-status results)))
-      (explain! results)
+	   (passed (multiple-value-bind (results complete-p)
+		       (clim3-test-guard:run-tests suite-name)
+		     (and (explain! results) complete-p))))
       (cond ((or (null demo-name)
 		 (not (member demo-name clim3-demo:*demos*)))
 	     passed)
