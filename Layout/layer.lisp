@@ -73,6 +73,11 @@
 ;;;   :BELOW   below the anchor, with the left edges aligned
 ;;;   :RIGHT   to the right of the anchor, with the top edges aligned
 ;;;   :CENTER  in the center of the window, no matter where the anchor is
+;;;   :TOP     at the top of the window, and as wide as the window
+;;;   :BOTTOM  at the bottom of the window, and as wide as the window
+;;;
+;;; All other zones leave room for the ones at the bottom.  Those have the
+;;; height of the highest one, so the most recent one covers the others.
 ;;;
 ;;; If there is not enough room there, then the floating zone is on the
 ;;; opposite side of the anchor, or the opposite edges are aligned.  If
@@ -119,7 +124,11 @@
 		 (place-along vpos vend height max-height)))
 	(:center
 	 (values (place-in-center width max-width)
-		 (place-in-center height max-height)))))))
+		 (place-in-center height max-height)))
+	(:top
+	 (values 0 0))
+	(:bottom
+	 (values 0 (- max-height height)))))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -184,19 +193,37 @@
 			 (ceiling (* scale (clim3:height anchor))))))))
     (anchor-area floating)))
 
+;;; Return the height of the floating zones at the bottom of LAYER when it has
+;;; the size WIDTH, HEIGHT.
+(defun bottom-height (layer width height)
+  (loop for floating in (clim3:children layer)
+	when (eq (side floating) :bottom)
+	  do (clim3-ext:ensure-hsprawl-valid floating)
+	  and collect (height-for-width floating width) into heights
+	finally (return (min height (reduce #'max heights :initial-value 0)))))
+
 (defun lay-out-floating-zone (floating layer)
-  (let ((max-width (clim3:width layer))
-	(max-height (clim3:height layer))
-	(area (current-anchor-area floating (clim3-ext:parent layer))))
+  (let* ((max-width (clim3:width layer))
+	 (full-height (clim3:height layer))
+	 (max-height (if (eq (side floating) :bottom)
+			 full-height
+			 (- full-height
+			    (bottom-height layer max-width full-height))))
+	 (area (current-anchor-area floating (clim3-ext:parent layer))))
     (clim3-ext:ensure-hsprawl-valid floating)
-    (let* ((width (min max-width
-		       (clim3-sprawl:size (clim3:hsprawl floating))))
-	   (height (min max-height (height-for-width floating width))))
+    (let* ((bottom-p (eq (side floating) :bottom))
+	   (width (if (or bottom-p (eq (side floating) :top))
+		      max-width
+		      (min max-width
+			   (clim3-sprawl:size (clim3:hsprawl floating)))))
+	   (height (if bottom-p
+		       (bottom-height layer width full-height)
+		       (min max-height (height-for-width floating width)))))
       (multiple-value-bind (hpos vpos)
 	  (floating-position area (side floating) width height
-			     max-width max-height)
+			     max-width full-height)
 	(setf (clim3-ext:hpos floating) hpos)
-	(setf (clim3-ext:vpos floating) vpos)
+	(setf (clim3-ext:vpos floating) (min vpos (- max-height height)))
 	(clim3-ext:impose-size floating width height)))))
 
 ;;; The anchor of a floating zone can be in one that is below it.
@@ -207,7 +234,7 @@
 ;;; Show ZONE on top of the other zones in LAYER, and return the floating
 ;;; zone that contains it.
 (defun clim3-ext:float-zone (layer zone &key (anchor '(0 0 0 0)) (side :below))
-  (check-type side (member :below :right :center))
+  (check-type side (member :below :right :center :top :bottom))
   (let ((floating (make-instance 'clim3-ext:floating
 		    :child zone :anchor anchor :side side)))
     (push floating (clim3:children layer))
@@ -255,6 +282,26 @@
     (funcall function (clim3:child zone)))
   (mapc function (reverse (clim3-ext:layers zone))))
 
+;;; Return true if what the window shows leaves room for the floating zones
+;;; at the bottom of LAYER.  Then everything in the window can still be seen
+;;; if it can be scrolled.
+(defgeneric clim3-ext:takes-space-p (layer))
+
+(defmethod clim3-ext:takes-space-p (layer)
+  (declare (ignore layer))
+  nil)
+
+(defmethod clim3-ext:impose-child-layouts ((zone clim3:window))
+  (call-next-method)
+  (let ((child (clim3:child zone))
+	(width (clim3:width zone))
+	(height (clim3:height zone)))
+    (unless (null child)
+      (loop for layer in (clim3-ext:layers zone)
+	    do (when (clim3-ext:takes-space-p layer)
+		 (clim3-ext:impose-size
+		  child width (- height (bottom-height layer width height))))))))
+
 (defmethod clim3-ext:impose-child-layouts :after ((zone clim3:window))
   (loop for layer in (clim3-ext:layers zone)
 	do (setf (clim3-ext:hpos layer) 0)
@@ -273,6 +320,21 @@
     (push layer (clim3-ext:layers port))
     (setf (clim3-ext:parent layer) window)
     layer))
+
+;;; Put LAYER on top of what WINDOW shows, but below the layers that get all
+;;; input.  An overlay is an instance of VISIT, and where the pointer is
+;;; not inside it, the zones behind it get the input as if it were not
+;;; there.
+(defun clim3-ext:add-overlay (window layer)
+  (clim3-ext:check-unconnected (list layer))
+  (setf (clim3-ext:layers window)
+	(append (clim3-ext:layers window) (list layer)))
+  (setf (clim3-ext:parent layer) window)
+  layer)
+
+(defmethod clim3-ext:preview-event ((layer clim3-ext:layer) event)
+  (loop for floating in (copy-list (clim3:children layer))
+	  thereis (clim3-ext:preview-event floating event)))
 
 ;;; Remove LAYER.  This does not call any client code, and it is all that
 ;;; has to be done, because whoever got input before is determined anew.

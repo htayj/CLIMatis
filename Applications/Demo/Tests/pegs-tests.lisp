@@ -209,6 +209,35 @@
 	 (is (= 32 (count t (peg-positions demo))))
 	 (is (null (clim3-demo-pegs::selected-peg demo))))))))
 
+;;; The line at the bottom says what is asked for, so that nothing else has to
+;;; appear, and the board stays where it is.
+(test pegs.board-stays-in-place
+  (let ((before nil))
+    (flet ((board-place (demo)
+	     (let ((zone (clim3-demo-pegs::board-wrap demo)))
+	       (list (multiple-value-list (zone-origin zone))
+		     (clim3:width zone) (clim3:height zone))))
+	   (check-prompt (count)
+	     (is (= count (length (find-texts "choose a hole"))))
+	     (is (null (find-zones-if
+			(lambda (zone)
+			  (typep zone 'clim3-application::typein)))))))
+      (run-script
+       'clim3-demo-pegs:pegs
+       `(,(check-pegs (lambda (demo)
+			(setf before (board-place demo))
+			(check-prompt 0)))
+	 ,(click-spot 3 1)
+	 (:move 1 639)
+	 ,(check-pegs (lambda (demo)
+			(check-prompt 1)
+			(is (equal before (board-place demo)))))
+	 ,(click-spot 3 3)
+	 (:move 1 639)
+	 ,(check-pegs (lambda (demo)
+			(check-prompt 0)
+			(is (equal before (board-place demo))))))))))
+
 (test pegs.end-of-game
   (flet ((end-with (positions text)
 	   (run-script

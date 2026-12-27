@@ -1780,6 +1780,35 @@
   ((:bboard ((0 0 (:brick 20 20 (:opaque 0))))) (:bboard nil))
   (((nil (:title "a"))) ((t (:icon 2)))) 20 20 1)
 
+(define-regression typed-input.nothing-but-the-contents-matters.caret
+  typed-input.nothing-but-the-contents-matters 3 nil
+  ((:type 18) (:type 9) (:type 6) (:key (:home)) (:key (:end))))
+
+(define-regression typed-input.nothing-but-the-contents-matters.object-and-undo
+  typed-input.nothing-but-the-contents-matters 3 nil
+  ((:type 18) (:supply 0) (:supply 8) (:key (#\Backspace)) (:key (#\z :control)) (:update)))
+
+(define-regression typed-input.return-completes-a-single-name.ambiguous
+  typed-input.return-completes-a-single-name ((#\a #\b) (#\a #\a)) (#\a))
+
+(define-regression typed-input.return-completes-a-single-name.right-as-it-is
+  typed-input.return-completes-a-single-name ((#\a #\b) (#\a)) (#\a))
+
+(define-regression typed-input.each-key-is-parsed-once.command
+  typed-input.each-key-is-parsed-once 3 ((:type 18) (:type 9) (:type 6) (:key (:left))))
+
+(define-regression typed-input.an-object-replaces-one-word.first
+  typed-input.an-object-replaces-one-word (1 2) 0 0 nil)
+
+(define-regression typed-input.an-object-replaces-one-word.wrong-word
+  typed-input.an-object-replaces-one-word (1 1) 1 3 t)
+
+(define-regression typed-input.missing-arguments-are-asked-for.none-given
+  typed-input.missing-arguments-are-asked-for 0 (t nil) t 7)
+
+(define-regression typed-input.a-default-is-for-an-empty-field.wrong-text
+  typed-input.a-default-is-for-an-empty-field "x" nil)
+
 (define-regression outlines.are-those-in-the-file.curves
   outlines.are-those-in-the-file :truetype ((97 600 0 (:blob 0 0 60 60))) 400)
 
@@ -1878,6 +1907,9 @@
 
 (define-regression pdf.late-fonts-are-waited-for.no-window
   pdf.late-fonts-are-waited-for nil 3/2)
+
+(define-regression typed-input.an-update-describes-the-pane.wider
+  typed-input.an-update-describes-the-pane 5 14 nil)
 
 (define-regression image-files.inflates-what-was-compressed.nothing
   image-files.inflates-what-was-compressed 0 1 :fixed)
@@ -2862,6 +2894,60 @@
 
 (define-regression marks.reviewed-programs-show-what-is-new.default-style-in-a-box
   marks.reviewed-programs-show-what-is-new :default-style-in-a-box)
+
+(define-regression typed-input.a-removed-pane-is-not-used.at-once
+  typed-input.a-removed-pane-is-not-used 0)
+
+(define-regression typein.nothing-is-left-behind.pointing-inside-typing
+  typein.nothing-is-left-behind ((:ask 0) (:ask 2) (:list 0)))
+
+(define-regression typein.nothing-is-left-behind.modal
+  typein.nothing-is-left-behind
+  ((:ask 0) (:modal) (:ask 1) (:list 3) (:key (#\Esc)) (:ask 0) (:throw)))
+
+(define-regression typein.nothing-is-left-behind.long-output
+  typein.nothing-is-left-behind ((:list 30) (:ask 0) (:resize 200 60) (:answer 0)))
+
+(define-regression typein.gives-the-focus-back.two-questions
+  typein.gives-the-focus-back t (0 1) :type)
+
+(define-regression typein.every-answer-can-be-reached.last-row
+  typein.every-answer-can-be-reached 40 39 150 1)
+
+(define-regression typein.goes-to-another-window.typed-text
+  typein.goes-to-another-window "42" nil)
+
+(define-regression typein.shows-what-is-needed.prompt-in-a-pane
+  typein.shows-what-is-needed 2 t nil)
+
+(define-regression typein.the-next-input-hides-the-output.space
+  typein.the-next-input-hides-the-output 1 nil (:key (#\Space)))
+
+(define-regression typein.the-next-input-hides-the-output.held-key
+  typein.the-next-input-hides-the-output 1 nil (:repeat (#\x)))
+
+(define-regression typein.the-next-input-hides-the-output.scrolled
+  typein.the-next-input-hides-the-output 30 nil (:key (#\Space)))
+
+(define-regression typein.the-output-helps-to-answer.after-typing
+  typein.the-output-helps-to-answer 3 1 ("A") :click)
+
+(define-regression typein.the-output-is-as-high-as-needed.hidden-meanwhile
+  typein.the-output-is-as-high-as-needed (3 2) (t nil) nil)
+
+(define-regression typein.the-output-is-as-high-as-needed.left
+  typein.the-output-is-as-high-as-needed (3) (nil) t)
+
+(define-regression typein.a-press-in-the-output-is-for-what-is-there.dragged
+  typein.a-press-in-the-output-is-for-what-is-there 2 2)
+
+(define-regression application.runs-and-exits-like-model.question
+  application.runs-and-exits-like-model ((:ask 0) (:supply 0) (:ask 0) (:escape 0)) nil nil)
+
+(define-regression damage.equals-a-complete-repaint.pane-without-a-field
+  damage.equals-a-complete-repaint
+  (:hbox 0 nil (:sponge 0 nil (:hbox 0 nil (:interactor-pane 0 nil))))
+  ((:hide 26) (:edit (:insert 0 1 (:paragraph 0 nil (:spacer 0 nil))))) 60 40 1)
 
 (define-regression update.successor-replaces-zones-in-sequences.adjustable-vector
   update.successor-replaces-zones-in-sequences :adjustable (:zone :atom) :nil 0)

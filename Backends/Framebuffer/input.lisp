@@ -58,6 +58,15 @@
 			(clim3:handle-event zone event)))
 	     (return zone))))
 
+;;; Return true if a layer has used up EVENT before any zone was asked.
+(defun preview (entry event)
+  (multiple-value-bind (layer blocked-p) (input-layer entry)
+    (loop for layer in (cond (blocked-p '())
+			     ((not (null layer)) (list layer))
+			     ((typep (zone entry) 'clim3:window)
+			      (copy-list (clim3-ext:layers (zone entry)))))
+	    thereis (clim3-ext:preview-event layer event))))
+
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
 ;;; Motion zones.
@@ -522,13 +531,15 @@
 	     (clim3:handle-event (first (clim3-ext:layers (port entry))) event))
 	   t)
 	  ((typep event 'clim3:button-press-event)
-	   (offer-press entry (path-at-pointer entry) event))
+	   (or (preview entry event)
+	       (offer-press entry (path-at-pointer entry) event)))
 	  (t
 	   (not (null (offer-event entry (path-at-pointer entry) event)))))))
 
 ;;; Give the release EVENT to the zone that has the pointer.  Return
 ;;; false if there is none.
 (defun offer-release (entry event)
+  (preview entry event)
   (finish-capture entry)
   (unless (null (captured-zone entry))
     (let ((capture (capture entry)))
@@ -648,6 +659,8 @@
 (defun offer-key-event (entry event)
   (or (abort-capture entry event)
       (nth-value 1 (input-layer entry))
+      (and (typep event 'clim3:key-press-event)
+	   (preview entry event))
       (not (null (offer-event entry (focus-path entry) event)))
       (not (null (handle-tab entry event)))
       (and (boundp 'clim3:*application*)
@@ -682,7 +695,8 @@
 (defun offer-text-event (entry event)
   (if (nth-value 1 (input-layer entry))
       nil
-      (offer-event entry (focus-path entry) event)))
+      (or (preview entry event)
+	  (offer-event entry (focus-path entry) event))))
 
 ;;; The backend can be a little late to notice that text is no longer
 ;;; wanted.  If no zone accepts TEXT, then its characters are what the keys

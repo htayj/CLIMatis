@@ -1891,6 +1891,44 @@
       (unless (eq attributes (clim3-framebuffer::attributes entry))
         (setf (clim3-framebuffer::hierarchy entry) nil)))))
 
+(define-planted-defect typed-input.moving-the-caret-does-not-count
+    (:suite :clim3.properties.typed-input :function clim3-application::follow-contents)
+  (lambda (session)
+    (unless (equalp (clim3-application::contents session)
+                    (clim3-application::known-elements session))
+      (call-original session))))
+
+(define-planted-defect typed-input.the-first-of-several-names-is-taken
+    (:suite :clim3.properties.typed-input
+     :function clim3-presentation::candidates-between)
+  (lambda (&rest arguments)
+    (let ((candidates (apply #'call-original arguments)))
+      (if candidates (list (first candidates)) '()))))
+
+(define-planted-defect typed-input.completing-parses-again
+    (:suite :clim3.properties.typed-input :function clim3-presentation::candidates-at)
+  (lambda (reading caret)
+    (clim3-presentation::read-contents (clim3-presentation::reading-type reading)
+                                       (clim3-presentation::elements reading))
+    (call-original reading caret)))
+
+(define-planted-defect typed-input.the-last-word-is-replaced
+    (:suite :clim3.properties.typed-input :function clim3-presentation::token-around)
+  (lambda (reading caret)
+    (declare (ignore caret))
+    (first (clim3-presentation::tokens reading))))
+
+(define-planted-defect typed-input.a-command-must-be-complete
+    (:suite :clim3.properties.typed-input :function clim3-application::read-answer)
+  (lambda (session elements)
+    (clim3-presentation::read-contents (clim3-application::request-type session)
+                                       elements)))
+
+(define-planted-defect typed-input.the-default-stays
+    (:suite :clim3.properties.typed-input
+     :function clim3-application::request-without-default)
+  #'clim3-application::request)
+
 (define-planted-defect outlines.curves-are-lines
     (:suite :clim3.properties.outlines :function clim3-outline::curve-to)
   (lambda (sink x1 y1 x2 y2 x y)
@@ -2690,6 +2728,13 @@
   (lambda (indices characters &optional (digits 4))
     (call-original (if (= digits 2) '() indices) characters digits)))
 
+(define-planted-defect typed-input.an-update-keeps-the-old-width
+    (:suite :clim3.properties.typed-input
+     :method (clim3-ext:take-over (clim3:interactor-pane t)))
+  (lambda (old new)
+    (declare (ignore new))
+    (clim3-application::show-prompt old)))
+
 (define-planted-defect image-files.nothing-is-compressed-like-anything
     (:suite :clim3.properties.image-files :function clim3-pdf::compress)
   (lambda (octets)
@@ -2832,6 +2877,71 @@
     (:suite :clim3.properties.pdf :function clim3-pdf::necessary-glyphs)
   (lambda (glyf offsets indices)
     (call-original glyf offsets (rest indices))))
+
+(define-planted-defect typed-input.a-removed-pane-counts
+    (:suite :clim3.properties.typed-input :function clim3-application::usable-pane-p)
+  (lambda (pane)
+    (eq (clim3-ext:client pane) clim3:*port*)))
+
+(define-planted-defect typein.the-question-covers-the-contents
+    (:suite :clim3.properties.typein
+     :method (clim3-ext:takes-space-p (clim3-gadgets::overlay)))
+  (constantly nil))
+
+(define-planted-defect typein.the-strip-stays
+    (:suite :clim3.properties.typein :function clim3-gadgets:hide-edge-zone)
+  (lambda (transient)
+    (unless (typep transient 'clim3-application::typein)
+      (call-original transient))))
+
+(define-planted-defect typein.an-empty-overlay-stays
+    (:suite :clim3.properties.typein :function clim3-gadgets:hide-edge-zone)
+  (lambda (transient)
+    (let ((layer (clim3-ext:parent transient)))
+      (when layer
+        (clim3-gadgets:hide-transient-zone layer transient)))))
+
+(define-planted-defect typein.a-modal-zone-is-not-noticed
+    (:suite :clim3.properties.typein :function clim3-gadgets::edge-layer)
+  (lambda (window)
+    (or (clim3-gadgets::find-overlay window)
+        (clim3-ext:add-overlay window (make-instance 'clim3-gadgets::overlay)))))
+
+(define-planted-defect typein.everything-can-be-typed
+    (:suite :clim3.properties.typein :function clim3-application::typable-p)
+  (constantly t))
+
+(define-planted-defect typein.the-prompt-is-shown-twice
+    (:suite :clim3.properties.typein :function clim3-application::prompt-shown-p)
+  (constantly nil))
+
+(define-planted-defect typein.a-closed-window-keeps-the-question
+    (:suite :clim3.properties.typein
+     :method (clim3-gadgets:note-window-closed (clim3-application::typein t)))
+  (constantly nil))
+
+(define-planted-defect typein.typing-hides-the-output
+    (:suite :clim3.properties.typein :function clim3-application::input-expected-p)
+  (constantly nil))
+
+(define-planted-defect typein.the-space-bar-is-used-twice
+    (:suite :clim3.properties.typein :function clim3-application::hide-for-keystroke)
+  (lambda (typeout keystroke abort-p)
+    (call-original typeout keystroke abort-p)
+    nil))
+
+(define-planted-defect typein.output-is-hidden-before-the-press
+    (:suite :clim3.properties.typein :function clim3-application::hide-typeout-later)
+  #'clim3-application::hide-typeout)
+
+(define-planted-defect typein.output-stays-after-the-answer
+    (:suite :clim3.properties.typein :function clim3-application::note-request-over)
+  (constantly nil))
+
+(define-planted-defect typein.later-output-is-lost
+    (:suite :clim3.properties.typein :function clim3-application::usable-typeout-p)
+  (constantly t))
+
 
 (define-planted-defect update.successor-ignores-non-simple-vectors
     (:suite :clim3.properties.update :function clim3-update::contains-zones-p)

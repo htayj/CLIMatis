@@ -83,6 +83,8 @@
     fields
     editors
     text-objects
+    typed-input
+    typein
     transcript
     buffers
     paragraph
