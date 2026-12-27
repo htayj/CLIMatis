@@ -3656,6 +3656,22 @@
                                 (logior #x1000 modifiers)
                                 modifiers))))
 
+(define-planted-defect keys.caps-lock-changes-shortcuts
+    (:suite :clim3.properties.keys :function clim3-sdl::level-modifiers)
+  (lambda (modifiers)
+    (logior (logand modifiers #x2000) (call-original modifiers))))
+
+(define-planted-defect keys.caps-lock-is-ignored
+    (:suite :clim3.properties.keys :function clim3-sdl::level-modifiers)
+  (lambda (modifiers)
+    (logandc2 (call-original modifiers) #x2000)))
+
+(define-planted-defect events.clx-caps-lock-changes-shortcuts
+    (:suite :clim3.properties.events
+     :function clim3-clx-framebuffer::caps-lock-applies-p)
+  (lambda (port keysym modifiers)
+    (call-original port keysym (logand modifiers 3))))
+
 (define-planted-defect events.clx-shift-selects-digits
     (:suite :clim3.properties.events :function clim3-clx-framebuffer::decode-keysyms)
   (lambda (port keysyms modifiers)
