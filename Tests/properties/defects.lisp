@@ -3685,6 +3685,10 @@
         (values (clim3:event-dy event) (clim3:event-dx event))
         (call-original event))))
 
+(define-planted-defect fields.the-caret-is-on-the-prompt
+    (:suite :clim3.properties.fields :function clim3-gadgets::look-indentation)
+  (constantly 0))
+
 (define-planted-defect focus.stays-out-of-view
     (:suite :clim3.properties.focus :function clim3:focus)
   (lambda (zone)

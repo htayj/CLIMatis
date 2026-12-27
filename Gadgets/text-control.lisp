@@ -379,6 +379,8 @@
 	(multiple-value-bind (start end) (selection control)
 	  (make-look
 	   :chars (if (prompting-p control) (prompt control) chars)
+	   ;; The caret is before the prompt and not on it.
+	   :indentation (if (prompting-p control) *caret-width* 0)
 	   :color (if (prompting-p control)
 		      (prompt-color *theme*)
 		      (gadget-text-color *theme*))
