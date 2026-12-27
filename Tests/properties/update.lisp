@@ -377,6 +377,8 @@ which has no element if ARITY is :NONE and any number if it is :ANY."
 (define-update-kind :prompt-pane :none (v)
   (let ((clim3:*application* *update-application*))
     (clim3:prompt-pane :default (update-word v) :command-loop-p (oddp v))))
+(define-update-kind :dialog-place :none (v)
+  (clim3:dialog-place))
 (define-update-kind :menu-bar-pane :none (v)
   (let ((clim3:*application* *update-application*))
     (clim3:menu-bar-pane :enabled-p (evenp v))))
@@ -669,8 +671,12 @@ for its number and the node."
     clim3-application::display-pane
     ;; It is only there while something is asked for.
     clim3-application::interactor-field clim3:field clim3-application::dialog-field
+    clim3-application::dialog-frame clim3-application::dialog-window
     clim3-gadgets::overlay clim3-application::typein
-    clim3-application::typein-pane clim3-application::typeout))
+    clim3-application::typein-pane clim3-application::typeout
+    clim3-application::possibility clim3-application::line-button
+    clim3-application::more-names clim3-application::history-line
+    clim3-application::edge-column))
 
 (defun zone-classes-of-the-library ()
   (let ((classes '()))

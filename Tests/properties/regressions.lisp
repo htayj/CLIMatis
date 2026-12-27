@@ -3585,6 +3585,63 @@
 (define-regression dialogs.return-goes-to-what-is-missing.nothing
   dialogs.return-goes-to-what-is-missing (nil nil) 0)
 
+(define-regression dialogs.every-place-is-left-clean.left-alone
+  dialogs.every-place-is-left-clean :edge :escape nil)
+
+(define-regression dialogs.every-place-is-left-clean.window-closed
+  dialogs.every-place-is-left-clean :edge :lost nil)
+
+(define-regression dialogs.every-place-is-left-clean.nested-windows
+  dialogs.every-place-is-left-clean :window :lost t)
+
+(define-regression dialogs.every-place-is-left-clean.place-removed
+  dialogs.every-place-is-left-clean :place :lost nil)
+
+(define-regression dialogs.every-place-is-left-clean.nested-in-a-place
+  dialogs.every-place-is-left-clean :place :cancel t)
+
+(define-regression dialogs.every-place-is-left-clean.return-in-a-place
+  dialogs.every-place-is-left-clean :place :finish nil)
+
+(define-regression dialogs.every-place-is-left-clean.outer-request
+  dialogs.every-place-is-left-clean :edge :supply nil)
+
+(define-regression dialogs.every-place-is-left-clean.outer-request-from-a-window
+  dialogs.every-place-is-left-clean :window :supply t)
+
+(define-regression dialogs.an-update-leaves-the-place-alone.twice
+  dialogs.an-update-leaves-the-place-alone (1 2))
+
+(define-regression dialogs.the-parts-stay-together.edge
+  dialogs.the-parts-stay-together :edge 5120 1440)
+
+(define-regression dialogs.the-parts-stay-together.window
+  dialogs.the-parts-stay-together :window 5120 1440)
+
+(define-regression dialogs.the-parts-stay-together.place
+  dialogs.the-parts-stay-together :place 5120 1440)
+
+(define-regression dialogs.only-the-contents-matter.fields-go-away
+  dialogs.only-the-contents-matter t nil ((:focus 11) (:key (#\Tab)) (:set 0)))
+
+(define-regression dialogs.what-has-the-focus-can-be-seen.first-field
+  dialogs.what-has-the-focus-can-be-seen :edge 1 (100))
+
+(define-regression dialogs.what-has-the-focus-can-be-seen.window
+  dialogs.what-has-the-focus-can-be-seen :window 8 (:next :next :next :next :next 200 :next))
+
+(define-regression dialogs.what-has-the-focus-can-be-seen.buttons
+  dialogs.what-has-the-focus-can-be-seen :window 6 (200 :previous :previous 150 600 120))
+
+(define-regression dialogs.what-has-the-focus-can-be-seen.place
+  dialogs.what-has-the-focus-can-be-seen :place 12 (150 :previous :next :next))
+
+(define-regression dialogs.an-edge-moves-with-its-texts.nothing-typed
+  dialogs.an-edge-moves-with-its-texts ())
+
+(define-regression dialogs.an-edge-moves-with-its-texts.something-typed
+  dialogs.an-edge-moves-with-its-texts (0 1))
+
 (define-regression dialogs.nothing-is-left-behind.nested
   dialogs.nothing-is-left-behind :finish t)
 
@@ -4512,6 +4569,14 @@
   modal.a-pane-does-not-keep-its-layer
   t t)
 
+(define-regression frames.each-layout-keeps-its-proportions.there-and-back
+  frames.each-layout-keeps-its-proportions
+  ((:drag 0 40) (:switch 1) (:drag 1 150) (:switch 0) (:switch 1)))
+
+(define-regression frames.each-layout-keeps-its-proportions.in-a-drag
+  frames.each-layout-keeps-its-proportions
+  ((:drag 0 40) (:switch-in-drag 0 120 2) (:switch 0)))
+
 (define-regression frames.prompts-follow-the-requests.answers-and-aborts
   frames.prompts-follow-the-requests
   ((:ask) (:answer) (:ask) (:abort) (:ask) (:ask) (:question 1) (:answer)))
@@ -4527,6 +4592,9 @@
 (define-regression frames.prompts-follow-the-requests.two-applications
   frames.prompts-follow-the-requests
   ((:ask) (:run) (:ask) (:post 1) (:reply) (:answer) (:exit) (:answer)))
+
+(define-regression frames.prompts-follow-the-requests.both-ask
+  frames.prompts-follow-the-requests ((:ask) (:run) (:ask)))
 
 (define-regression frames.prompts-follow-the-requests.command-loop
   frames.prompts-follow-the-requests
@@ -4796,6 +4864,72 @@
 (define-regression typein.a-switch-keeps-the-question-in-sight.field
   typein.a-switch-keeps-the-question-in-sight 0 (interactor nothing interactor prompt))
 
+(define-regression modal.panes-are-forgotten-without-a-display.many
+  modal.panes-are-forgotten-without-a-display 40)
+
+(define-regression typein.nothing-is-left-behind.a-window-is-closed-behind-a-modal-zone
+  typein.nothing-is-left-behind
+  ((:keyboard t) (:ask 0) (:keyboard nil) (:modal) (:close) (:focus nil)))
+
+(define-regression typein.no-default-while-something-is-asked-for.a-field
+  typein.no-default-while-something-is-asked-for (:documentation :prompt) t "Question")
+
+(define-regression typein.no-default-while-something-is-asked-for.two-panes
+  typein.no-default-while-something-is-asked-for (:documentation :prompt) nil "Question")
+
+(define-regression typein.wide-windows-have-a-column.900
+  typein.wide-windows-have-a-column 900 t 0)
+
+(define-regression typein.wide-windows-have-a-column.1100
+  typein.wide-windows-have-a-column 1100 nil 0)
+
+(define-regression typein.wide-windows-have-a-column.5120
+  typein.wide-windows-have-a-column 5120 t 0)
+
+(define-regression typein.wide-windows-have-a-column.wide-output
+  typein.wide-windows-have-a-column 5120 t 3000)
+
+(define-regression typein.the-list-begins-where-the-field-does.900
+  typein.the-list-begins-where-the-field-does 900 nil)
+
+(define-regression typein.the-list-begins-where-the-field-does.1100
+  typein.the-list-begins-where-the-field-does 1100 200)
+
+(define-regression typein.the-list-begins-where-the-field-does.5120
+  typein.the-list-begins-where-the-field-does 5120 nil)
+
+(define-regression typein.the-list-begins-where-the-field-does.in-the-page
+  typein.the-list-begins-where-the-field-does 5120 2000)
+
+(define-regression typein.the-prompt-of-a-part-is-in-the-line.both-panes
+  typein.the-prompt-of-a-part-is-in-the-line (:documentation :prompt) "typed-pay 5 " nil)
+
+(define-regression dialogs.the-label-is-the-prompt.two-windows
+  dialogs.the-label-is-the-prompt :documentation :prompt :modal (0 1))
+
+(define-regression dialogs.the-label-is-the-prompt.edge
+  dialogs.the-label-is-the-prompt :prompt :documentation :edge (0 1))
+
+(define-regression dialogs.the-label-is-the-prompt.place
+  dialogs.the-label-is-the-prompt :prompt :prompt :place (1 0))
+
+(define-regression dialogs.a-place-goes-away-with-what-is-around-it.gadget
+  dialogs.a-place-goes-away-with-what-is-around-it t 1 nil)
+
+(define-regression dialogs.a-place-goes-away-with-what-is-around-it.nested
+  dialogs.a-place-goes-away-with-what-is-around-it nil 2 t)
+
+(define-regression typein.the-prompt-is-seen-once.each-place
+  typein.the-prompt-is-seen-once
+  ((documentation other-prompt prompt) () (documentation) (interactor prompt))
+  ((:ask 2) (:point t) (:layout 1) (:layout 2) (:layout 3) (:layout 0) (:answer)
+   (:ask 0) (:layout 1) (:layout 3) (:answer)))
+
+(define-regression typein.the-prompt-is-seen-once.zones-taken-away
+  typein.the-prompt-is-seen-once ((prompt other-documentation documentation))
+  ((:ask 2) (:detach 0) (:detach 1) (:detach 2) (:attach) (:attach) (:attach) (:ask 0)
+   (:wait) (:detach 0) (:abort)))
+
 (define-regression typein.a-prompt-goes-to-another-window.edge
   typein.a-prompt-goes-to-another-window nil nil)
 
@@ -5050,3 +5184,64 @@
 
 (define-regression marks.the-check-finds-a-button-that-is-not-asked.asked
   marks.the-check-finds-a-button-that-is-not-asked nil nil 1)
+
+(define-regression layers.a-zone-stays-clear-of-its-anchor.above
+  layers.a-zone-stays-clear-of-its-anchor 100 70 20 200)
+
+(define-regression layers.a-zone-stays-clear-of-its-anchor.below
+  layers.a-zone-stays-clear-of-its-anchor 100 10 20 30)
+
+(define-regression typed-input.the-list-follows-the-text.narrower-and-wider
+  typed-input.the-list-follows-the-text
+  ((:type "typed-p") (:key (#\Backspace)) (:choose 0) (:type "5 ") (:type "b")))
+
+(define-regression typed-input.the-list-follows-the-text.nothing-possible
+  typed-input.the-list-follows-the-text ((:type "zz") (:key (#\Backspace)) (:key (#\Backspace))))
+
+(define-regression typed-input.a-name-that-is-gone-is-refused.gone
+  typed-input.a-name-that-is-gone-is-refused 1 1)
+
+(define-regression typed-input.a-name-that-is-gone-is-refused.still-there
+  typed-input.a-name-that-is-gone-is-refused 1 2)
+
+(define-regression typed-input.the-help-knows-the-defaults.nothing-given
+  typed-input.the-help-knows-the-defaults 3 nil nil)
+
+(define-regression typed-input.the-help-knows-the-defaults.one-given
+  typed-input.the-help-knows-the-defaults 3 7 t)
+
+(define-regression input-history.a-line-of-the-list-is-yanked.second-line
+  input-history.a-line-of-the-list-is-yanked "" 1 nil)
+
+(define-regression input-history.a-line-of-the-list-is-yanked.part
+  input-history.a-line-of-the-list-is-yanked "typed-pay " 1 nil)
+
+(define-regression input-history.a-line-of-the-list-is-yanked.cleared
+  input-history.a-line-of-the-list-is-yanked "" 0 t)
+
+(define-regression typed-input.broken-help-costs-nothing.default-form
+  typed-input.broken-help-costs-nothing 0 (1 2))
+
+(define-regression typed-input.broken-help-costs-nothing.unparse
+  typed-input.broken-help-costs-nothing 1 (1 2))
+
+(define-regression typed-input.broken-help-costs-nothing.description
+  typed-input.broken-help-costs-nothing 2 (1 2))
+
+(define-regression fields.annotations-are-only-shown.typing-after-one
+  fields.annotations-are-only-shown "ab" ((2 "(who) ")) ((:key (:end)) (:text "b") (:key (:left))))
+
+(define-regression fields.annotations-are-only-shown.a-press-in-one
+  fields.annotations-are-only-shown "ab" ((1 "(who) ")) ((:click 20) (:key (:right :shift))))
+
+(define-regression fields.annotations-look-like-text.around-a-range
+  fields.annotations-look-like-text "aB. a" ((1 "(who) ") (3 "x")) 1 2)
+
+(define-regression typed-input.prompts-are-in-the-line.default
+  typed-input.prompts-are-in-the-line 4 t)
+
+(define-regression typed-input.prompts-are-in-the-line.part-in-a-part
+  typed-input.prompts-are-in-the-line 8 nil)
+
+(define-regression typed-input.a-key-paints-only-the-line.longer-argument
+  typed-input.a-key-paints-only-the-line 4 ((#\2) (#\1) (:left) (:right)))

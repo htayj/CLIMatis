@@ -3,6 +3,9 @@
 (defun shown-pixels (entry)
   (clim3-framebuffer:pixel-array entry))
 
+;;; A pixel that no painting gives.
+(defconstant +poison+ #xff123456)
+
 (defproperty render.matches-reference
     ((descriptor (gen-zone))
      (width (gen-window-size))

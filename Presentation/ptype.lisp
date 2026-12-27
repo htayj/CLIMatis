@@ -235,3 +235,17 @@
 (defun type-description (type)
   (with-output-to-string (stream)
     (clim3:describe-type type stream)))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Generic function DESCRIBE-EXPECTED.
+;;;
+;;; Write sentences to STREAM that help the user type a member of TYPE.  They
+;;; are shown after what DESCRIBE-TYPE writes.  This function can be called for
+;;; every key, so a method must not have any effects.
+
+(defgeneric clim3:describe-expected (type stream view))
+
+(defmethod clim3:describe-expected (type stream view)
+  (declare (ignore type stream view))
+  nil)

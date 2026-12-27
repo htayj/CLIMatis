@@ -8,7 +8,10 @@
 (define-demo dialogs
     (;; The most recent one first.
      (%notes :initform '() :accessor notes)
-     (%board :initform (clim3:wrap) :reader board))
+     (%board :initform (clim3:wrap) :reader board)
+     ;; Where the next dialog is.
+     (%place :initform :modal :accessor place)
+     (%own-place :initform (clim3:dialog-place) :reader own-place))
   :title "Dialogs"
   :group :input
   :documentation "Several values at once, and a gadget of the application for one of them."
@@ -135,6 +138,15 @@
 
 (defparameter *longest-text* 24)
 
+(defparameter *places*
+  '((:modal "On top") (:edge "At the edge") (:own "Beside the notes")
+    (:window "In a window")))
+
+(defun place-for-dialog (demo)
+  (if (eq (place demo) :own)
+      (own-place demo)
+      (place demo)))
+
 (defun complain-about-text ()
   (if (> (length (clim3:field-value :text)) *longest-text*)
       '(("This text is too long for a note." :text))
@@ -143,7 +155,8 @@
 ;;; The dialog only has a field for the day while the note is urgent.
 (clim3:define-command add-note ()
   (multiple-value-bind (values done-p)
-      (clim3:accepting-values (:title "New note" :check #'complain-about-text)
+      (clim3:accepting-values (:title "New note" :check #'complain-about-text
+			       :place (place-for-dialog (current-demo)))
 	(list (clim3:field :text 'string :prompt "Text")
 	      (clim3:field :size '(member :choices (:small :large))
 			   :prompt "Size" :default :small)
@@ -192,8 +205,19 @@
   (clim3:border
    16
    (clim3:vbox*
-    (toolbar (command-button "New note" 'add-note))
+    (toolbar (command-button "New note" 'add-note)
+	     (clim3-gadgets:radio-box
+	      (mapcar #'first *places*)
+	      :value (place demo)
+	      :label (lambda (place) (second (assoc place *places*)))
+	      :orientation :horizontal
+	      :on-change (lambda (gadget place)
+			   (declare (ignore gadget))
+			   (setf (place demo) place))))
     (clim3:vbrick 12)
     (heading "Notes")
     (clim3:vbrick 6)
-    (clim3:sponge (clim3:vscroll (board demo))))))
+    (clim3:sponge
+     (clim3:hbox*
+      (clim3:sponge (clim3:vscroll (board demo)))
+      (clim3:hsnug (own-place demo)))))))
