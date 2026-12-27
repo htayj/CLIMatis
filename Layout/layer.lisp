@@ -291,16 +291,45 @@
   (declare (ignore layer))
   nil)
 
+;;; Return the height that the layers of WINDOW leave for what it shows.
+(defun height-above-layers (window)
+  (let ((width (clim3:width window))
+	(height (clim3:height window)))
+    (- height
+       (loop for layer in (clim3-ext:layers window)
+	     when (clim3-ext:takes-space-p layer)
+	       maximize (bottom-height layer width height) into taken
+	     finally (return (or taken 0))))))
+
+;;; The size is set once, because each other value marks the child.
 (defmethod clim3-ext:impose-child-layouts ((zone clim3:window))
-  (call-next-method)
   (let ((child (clim3:child zone))
-	(width (clim3:width zone))
-	(height (clim3:height zone)))
+	(width (clim3:width zone)))
+    (ensure-child-sprawls-valid zone width)
     (unless (null child)
-      (loop for layer in (clim3-ext:layers zone)
-	    do (when (clim3-ext:takes-space-p layer)
-		 (clim3-ext:impose-size
-		  child width (- height (bottom-height layer width height))))))))
+      (setf (clim3-ext:hpos child) 0)
+      (setf (clim3-ext:vpos child) 0)
+      (clim3-ext:impose-size child width (height-above-layers zone)))))
+
+;;; The window lays out what it shows according to the height of the zones at
+;;; the bottom of LAYER, so it must hear when that can be another one.
+(defun note-bottom-changed (layer)
+  (when (clim3-ext:takes-space-p layer)
+    (clim3-zone::mark-parent layer clim3-zone::+layout-needed+)))
+
+(defmethod (setf clim3:children) :after (new-children (layer clim3-ext:layer))
+  (declare (ignore new-children))
+  (note-bottom-changed layer))
+
+(defmethod clim3-ext:notify-child-hsprawl-changed :after
+    ((child clim3-ext:floating) (layer clim3-ext:layer))
+  (when (eq (side child) :bottom)
+    (note-bottom-changed layer)))
+
+(defmethod clim3-ext:notify-child-vsprawl-changed :after
+    ((child clim3-ext:floating) (layer clim3-ext:layer))
+  (when (eq (side child) :bottom)
+    (note-bottom-changed layer)))
 
 (defmethod clim3-ext:impose-child-layouts :after ((zone clim3:window))
   (loop for layer in (clim3-ext:layers zone)
