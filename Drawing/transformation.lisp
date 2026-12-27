@@ -61,7 +61,9 @@
 		     (clim3:transformation condition)))))
 
 (defun clim3:invert (transformation)
-  (destructuring-bind (a b c d e f) (coefficients transformation)
+  ;; Two different products can round to the same double.  Invert the
+  ;; stored coefficients exactly and round only in MAKE-TRANSFORMATION.
+  (destructuring-bind (a b c d e f) (mapcar #'rational (coefficients transformation))
     (let ((determinant (- (* a d) (* b c))))
       (when (zerop determinant)
 	(error 'clim3:singular-transformation :transformation transformation))
