@@ -660,6 +660,27 @@
 		   '()
 		   (list (id entry) (first (entry-objects entry))))))
 
+;;; Return a list like that of VALUES-OF-FIELDS, and true.  The text in a field
+;;; can still turn out to be wrong now.  Then show that, and return NIL and NIL.
+(defun finished-values (dialog)
+  (loop for entry in (shown-entries dialog)
+	do (when (and (text-entry-p entry) (not (null (entry-objects entry))))
+	     (handler-case
+		 (setf (entry-objects entry)
+		       (list (clim3:finish-object
+			      (entry-type entry) (first (entry-objects entry)))))
+	       (clim3:parse-error* (condition)
+		 (show-failure entry condition)
+		 (return (values '() nil)))))
+	finally (return (values (values-of-fields dialog) t))))
+
+(defun show-failure (entry condition)
+  (let ((field (control entry)))
+    (unless (null field)
+      (focus-control entry)
+      (multiple-value-bind (elements indices caret) (contents field)
+	(show-reading field elements indices caret t condition)))))
+
 (defun go-to-field (dialog entry)
   (focus-control entry)
   (if (text-entry-p entry)
@@ -680,9 +701,12 @@
 	   (go-to-field dialog next))
 	  (t
 	   (setf (complaints dialog) (find-complaints dialog))
-	   (when (null (complaints dialog))
-	     (throw (tag dialog) (list (values-of-fields dialog))))
-	   (complain dialog)))
+	   (if (null (complaints dialog))
+	       (multiple-value-bind (values finished-p)
+		   (finished-values dialog)
+		 (when finished-p
+		   (throw (tag dialog) (list values))))
+	       (complain dialog))))
     nil))
 
 (defun complain (dialog)

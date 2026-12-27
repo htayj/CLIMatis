@@ -5167,3 +5167,6 @@
 
 (define-regression forms.killing-and-transposing-keep-objects.object
   forms.killing-and-transposing-keep-objects (27 22) 0 nil)
+
+(define-regression dialogs.forms-are-read-at-the-end.wrong
+  dialogs.forms-are-read-at-the-end t t)

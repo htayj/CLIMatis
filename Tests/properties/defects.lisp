@@ -5337,3 +5337,8 @@
     (:suite :clim3.properties.forms :function clim3-edit::join-texts)
   (lambda (text1 text2)
     (concatenate 'string (clim3-edit:text-string text1) (clim3-edit:text-string text2))))
+
+(define-planted-defect dialogs.a-form-is-returned-as-a-text
+    (:suite :clim3.properties.dialogs :function clim3-application::finished-values)
+  (lambda (dialog)
+    (values (clim3-application::values-of-fields dialog) t)))

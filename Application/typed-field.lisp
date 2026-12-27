@@ -510,9 +510,12 @@
 ;;; and NIL if they are not right.
 (defun clim3:typed-field-object (field)
   (check-type field clim3:typed-field)
-  (let ((objects (objects-of (clim3-presentation::read-contents
-			      (field-type field) (contents field)))))
-    (values (first objects) (not (null objects)))))
+  (let ((reading (clim3-presentation::read-contents
+		  (field-type field) (contents field))))
+    (if (and (null (clim3-presentation::failure reading))
+	     (clim3-presentation::finish-reading reading))
+	(values (clim3-presentation::object reading) t)
+	(values nil nil))))
 
 ;;; The text only follows the client if it wants another object than the one
 ;;; that it knows about.  Many texts stand for the same object.  What is wrong
