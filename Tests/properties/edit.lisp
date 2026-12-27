@@ -246,6 +246,19 @@ string that is inserted where it is, and the mark before it."
                (#\. (format stream "-~C" (code-char #x338)))
                (t (write-char char stream))))))
 
+(defproperty edit.a-space-keeps-its-accents
+    ((before (gen-integer-in 0 4)) (after (gen-integer-in 0 4))
+     (accents (gen-integer-in 1 3)))
+    (:suite :clim3.properties.edit)
+  (let* ((spaces (concatenate 'string (make-string (1+ before) :initial-element #\Space)
+                              (make-string accents :initial-element (code-char #x301))
+                              (make-string after :initial-element #\Space)))
+         (buffer (clim3-edit:make-buffer (concatenate 'string spaces "a"))))
+    (dotimes (i (length spaces))
+      (multiple-value-bind (start end) (clim3-edit:word-bounds buffer (cons 0 i))
+        (holds (equal start '(0 . 0)))
+        (holds (equal end (cons 0 (length spaces))))))))
+
 (defproperty edit.accents-belong-to-their-letters
     ((text (gen-edit-text)) (operations (list (gen-edit-operation) :max-length 25))
      (column (gen-integer-in 0 40)))

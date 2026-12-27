@@ -2500,6 +2500,9 @@
 (define-regression pdf.mixed-text-can-be-extracted.several-fonts
   pdf.mixed-text-can-be-extracted (("Wave" "語text" "「カ」" "end。")) t)
 
+(define-regression edit.a-space-keeps-its-accents.acute
+  edit.a-space-keeps-its-accents 0 0 1)
+
 (define-regression edit.accents-belong-to-their-letters.word-after-an-accent
   edit.accents-belong-to-their-letters ".a" nil 2)
 
