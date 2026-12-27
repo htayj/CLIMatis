@@ -155,24 +155,24 @@
      ,(check-entries '("ada.adler" 20) '("ada.adler" 70))
      (:snapshot "transcript-clicked"))))
 
-;;; The value of a form is an object like any other.
+;;; The value of a form is an integer, which is good for the limit.  It would not
+;;; be good for an amount, which is a type of its own.
 (test typed-input.form
   (run-script
    'clim3-demo-typed-input:typed-input
-   `(,@(type-events "(* 7 50)")
+   `(,@(type-events "(* 7 100)")
      (:snapshot "form")
      (:key #\Return)
      (:snapshot "value")
-     ,@(type-events "pay ada.adler ")
+     ,(click-event 'clim3-demo-typed-input::set-limit)
      (:call ,(lambda (demo)
 	       (declare (ignore demo))
 	       (list (click-on
 		      (or (first (find-zones-if
 				  (lambda (zone)
 				    (and (typep zone 'clim3:presentation)
-					 (eql 350 (clim3:gem zone))
+					 (eql 700 (clim3:gem zone))
 					 (inside-interactor-p zone)))))
 			  (error "The value is not in the transcript."))))))
-     ,(check-line "pay ada.adler 350 ")
-     (:key #\Return)
-     ,(check-entries '("ada.adler" 350)))))
+     ,(check (lambda (demo)
+	       (is (= 700 (clim3-demo-typed-input::limit demo))))))))

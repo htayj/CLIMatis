@@ -391,11 +391,11 @@ that was posted for any of them."
 
 (5am:test (application.an-error-in-a-form-is-for-the-application
            :suite :clim3.properties.application)
-  (let* ((port (make-instance 'scripted-port))
-         (application (make-instance 'asked-application
-                                     :command-table (clim3:make-command-table
-                                                     :commands '(clim3:evaluate-form))))
-         (action (list 'clim3:evaluate-form '(fail-and-go-on))))
+  (let ((port (make-instance 'scripted-port))
+        (application (make-instance 'asked-application
+                                    :command-table (clim3:make-command-table
+                                                    :commands '(clim3:evaluate-form))))
+        (action (list 'clim3:evaluate-form '(fail-and-go-on))))
     (setf (scripted-port-script port)
           (list (supply-action action) (supply-action action)
                 (lambda () (clim3:exit-application application))))

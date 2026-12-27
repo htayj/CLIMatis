@@ -547,9 +547,9 @@
                        (clim3:finish-dialog))))
               (lambda ()
                 (clim3:accepting-values ()
-                  (clim3:field 'box 'clim3:form)
-                  (when read-p
-                    (clim3:field-value 'box)))))))
+                  (prog1 (clim3:field 'box 'clim3:form)
+                    (when read-p
+                      (clim3:field-value 'box))))))))
       (holds (equal result '((box (red 1)) t))))))
 
 ;;; What a field looks like does not matter for its value.
