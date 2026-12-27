@@ -13,33 +13,44 @@
       (field-color *theme*)
       (read-only-color *theme*)))
 
+;;; Return a list with the thickness and the color of each band along the
+;;; edges, the innermost one first.  A band covers the outer part of the one
+;;; before it, so the focus is visible while something is wrong.
 (defun frame-of-text (control)
-  (cond ((not (null (wrong-marks control)))
-	 (list 2 (error-color *theme*)))
-	((focused-p control)
-	 (list 2 (selection-color *theme*)))
-	(t
-	 (list 1 (outline-color *theme*)))))
+  (let ((wrong-p (not (null (wrong-marks control)))))
+    (if (focused-p control)
+	(let ((focus (list (focus-thickness *theme*) (focus-color *theme*))))
+	  (if wrong-p
+	      (list (list (1+ (first focus)) (error-color *theme*)) focus)
+	      (list focus)))
+	(list (if wrong-p
+		  (list 2 (error-color *theme*))
+		  (list 1 (outline-color *theme*)))))))
 
 (defmethod clim3-ext:appearance ((zone text-background))
-  (cons (background-of-text (gadget zone)) (frame-of-text (gadget zone))))
+  (cons (background-of-text (gadget zone))
+	(apply #'append (frame-of-text (gadget zone)))))
 
 (defmethod clim3-ext:covers-p ((zone text-background))
   (clim3-color:solid-ink-p (background-of-text (gadget zone))))
 
 (defmethod clim3-ext:looks-the-same-anywhere-p ((zone text-background))
-  :clipped)
+  (if (some #'thin-band-p (mapcar #'first (frame-of-text (gadget zone))))
+      t
+      :clipped))
 
 (defmethod clim3-paint:even-part ((zone text-background))
-  (destructuring-bind (thickness color) (frame-of-text (gadget zone))
-    (if (clim3-color:even-ink-p (background-of-text (gadget zone)))
+  (destructuring-bind ((thickness color) . more) (frame-of-text (gadget zone))
+    (if (and (clim3-color:even-ink-p (background-of-text (gadget zone)))
+	     (or (null more)
+		 (< (* 2 thickness) (min (clim3:width zone) (clim3:height zone)))))
 	(part-inside-band thickness color zone)
 	nil)))
 
 (defmethod clim3-ext:paint ((zone text-background))
   (clim3:paint-opaque (background-of-text (gadget zone)))
-  (destructuring-bind (thickness color) (frame-of-text (gadget zone))
-    (paint-band thickness color (clim3:width zone) (clim3:height zone))))
+  (loop for (thickness color) in (frame-of-text (gadget zone))
+	do (paint-band thickness color (clim3:width zone) (clim3:height zone))))
 
 ;;; The space for the frame.
 (defparameter *text-frame-size* 3)

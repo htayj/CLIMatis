@@ -114,7 +114,9 @@
 ;;;   vpos
 
 (defclass clim3:motion (clim3:input)
-  ((%handler :initarg :handler :reader clim3:handler)))
+  ((%handler :initarg :handler :reader clim3:handler)
+   ;; What the port has put into its list for the zone, or NIL.
+   (%listing :initform nil :accessor listing)))
 
 (defun clim3:motion (handler)
   (make-instance 'clim3:motion :handler handler))

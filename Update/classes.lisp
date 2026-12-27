@@ -38,6 +38,7 @@
     (clim3-zone::%previous-listed :derived)
     (clim3-zone::%parent :derived) (clim3-zone::%client :derived)
     (clim3-zone::%scale :derived) (clim3-zone::%measured-with :derived)
+    (clim3-zone::%tell-again-p :derived)
     (clim3-zone::%hpos :derived) (clim3-zone::%vpos :derived)
     (clim3-zone::%width :derived) (clim3-zone::%height :derived)
     (clim3-zone::%depth :derived)
@@ -53,7 +54,7 @@
   '((clim3-input::%inside-p :invisible)))
 
 (defmethod clim3-ext:slot-roles append ((zone clim3:motion))
-  '((clim3-input::%handler :invisible)))
+  '((clim3-input::%handler :invisible) (clim3-input::%listing :derived)))
 
 (defmethod clim3-ext:slot-roles append ((zone clim3:clickable))
   '((clim3-input::%attentive-p :derived)))

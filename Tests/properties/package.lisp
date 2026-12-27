@@ -83,6 +83,8 @@
     fields
     editors
     text-objects
+    typed-input
+    typein
     transcript
     buffers
     paragraph
@@ -91,6 +93,8 @@
     displays
     update
     damage
+    text-streams
+    graphs
     moves
     cover
     runs

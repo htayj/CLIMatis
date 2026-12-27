@@ -1,0 +1,9 @@
+;;; These zones only look at what they are told and at the theme.  See
+;;; DECLARE-CHANGES-NOTED.
+
+(cl:in-package #:clim3-application)
+
+(clim3-ext:declare-changes-noted
+ '(column clim3:pointer-documentation-pane
+   clim3:interactor-pane typein-pane interactor-field typein typeout)
+ :any-function-p t)

@@ -33,6 +33,11 @@
 		   #'chars #'style)
 	     clim3-zone::*object-first-functions*))
 
+;;; A window asks its layers whether they take space.
+(setf clim3-zone::*child-functions*
+      (append clim3-zone::*child-functions*
+	      (list #'clim3-ext:takes-space-p)))
+
 (clim3-zone::remember-plain-methods)
 
 (setf clim3-zone::*measure-functions*
@@ -56,8 +61,8 @@
    clim3:htree clim3-layout::hleaf clim3-layout::h2-node clim3-layout::h3-node
    clim3:input clim3:motion
    clim3:image clim3:opaque clim3:translucent clim3:lighten
-   clim3:darken clim3:figure
-   text line clim3:paragraph clim3:transcript clim3:at)
+   clim3:darken clim3:figure clim3:graph
+   text line clim3:paragraph indented clim3:transcript clim3:at)
  :variables '(clim3-rendering:*line-alignment* clim3:*default-text-style*)
  :any-function-p t)
 
@@ -88,19 +93,38 @@
   (and (call-next-method)
        (clim3-ext:object-noted-p (clim3-graphics::line-style zone))))
 
+(defmethod clim3-ext:changes-noted-p ((zone clim3:graph))
+  (and (call-next-method)
+       (clim3-ext:object-noted-p (clim3:ink zone))
+       (clim3-ext:object-noted-p (clim3-graphics::line-style zone))))
+
 (defmethod clim3-ext:changes-noted-p ((zone text))
   (and (call-next-method)
        (clim3-ext:object-noted-p (style zone))))
 
-;;; The zones in a row stand on its baseline, and a method on BASELINE can
-;;; look at anything.
+;;; The baseline of these zones only depends on their own sprawls and contents.
+(clim3-ext:declare-changes-noted
+ '(line clim3:paragraph clim3:brick)
+ :functions (list #'clim3-ext:baseline))
+
+;;; Return true if the row that ITEM is in is marked whenever its baseline can
+;;; change.  A method on BASELINE can look at anything, for example at the
+;;; zones below, which only mark the zones above when their sprawls change.
+(defun baseline-noted-p (item)
+  (and (typep item '(or row clim3:brick))
+       (clim3-ext:methods-noted-p item #'clim3-ext:baseline)
+       (clim3-ext:changes-noted-p item)))
+
+;;; The zones in a row stand on its baseline.
 (defmethod clim3-ext:changes-noted-p ((zone row))
   (and (call-next-method)
        (clim3-ext:object-noted-p (style zone))
        (every (lambda (item)
-		(and (not (clim3:zone-p item))
-		     (clim3-ext:object-noted-p (style item))
-		     (clim3-ext:object-noted-p (color item))))
+		(or (integerp item)
+		    (and (typep item 'run)
+			 (clim3-ext:object-noted-p (style item))
+			 (clim3-ext:object-noted-p (color item)))
+		    (baseline-noted-p item)))
 	      (items zone))))
 
 ;;; The same is true of a zone that moves itself to a baseline.
