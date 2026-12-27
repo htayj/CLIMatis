@@ -1,5 +1,24 @@
 (cl:in-package #:clim3-properties)
 
+(defclass labelled-output-icon (clim3:wrap)
+  ((label :initarg :label :accessor output-icon-label)))
+
+(clim3-ext:declare-changes-noted '(labelled-output-icon))
+
+(defmethod clim3-ext:zone-copy-text ((zone labelled-output-icon))
+  (output-icon-label zone))
+
+(defproperty select-text.an-icon-is-one-item
+    ((label (gen-member "[ok]" "" "漢字" (format nil "one~%two"))))
+    (:suite :clim3.properties.select-text)
+  (let* ((icon (make-instance 'labelled-output-icon :label "old"
+                              :children (clim3:paragraph "private")))
+         (row (clim3:paragraph (list "a" icon "b"))))
+    (setf (output-icon-label icon) label)
+    (holds (string= label (clim3-text::output-string row (clim3-text::output-place row 1)
+                                                    (clim3-text::output-place row 2))))
+    (holds (string= (concatenate 'string "a" label "b") (clim3-text::output-string row)))))
+
 (defun write-selection-sample (stream operation)
   (ecase operation
     (:letters (write-string "id " stream))
