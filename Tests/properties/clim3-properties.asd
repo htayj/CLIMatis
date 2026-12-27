@@ -83,6 +83,7 @@
    (:file "typed-fields")
    (:file "typein")
    (:file "pickers")
+   (:file "keep-line")
    (:file "dialogs")
    (:file "keyboard")
    (:file "transcript")

@@ -474,6 +474,12 @@
     (mapc #'clim3-ext:ensure-vsprawl-valid children)
     (mapcar #'clim3:vsprawl children)))
 
+(define-planted-defect wrapping.the-height-of-a-column-is-for-all-of-the-width
+    (:suite :clim3.properties.wrapping
+     :method (clim3-ext:compute-vsprawl-for-width (clim3-application::edge-column t)))
+  (lambda (zone width)
+    (clim3-ext:vsprawl-for-width (clim3:child zone) width)))
+
 (define-planted-defect wrapping.missing-method-is-ignored
     (:suite :clim3.properties.wrapping
      :method (clim3-ext:compute-vsprawl-for-width (t t)))
@@ -3589,6 +3595,60 @@
     (:suite :clim3.properties.dialogs
      :method (clim3-application::labeled-zone (clim3-application::dialog-request)))
   (constantly nil))
+
+(define-planted-defect keep-line.the-place-is-looked-up-each-time
+    (:suite :clim3.properties.keep-line :function clim3-layout::place-to-keep)
+  (lambda (child old-place)
+    (declare (ignore old-place))
+    (call-original child nil)))
+
+(define-planted-defect keep-line.the-place-survives-scrolling
+    (:suite :clim3.properties.keep-line :function clim3-layout::place-to-keep)
+  (let ((last (list nil)))
+    (lambda (child old-place)
+      (if (and (eq (first last) child) (rest last))
+          (rest last)
+          (let ((place (call-original child old-place)))
+            (setf last (cons child place))
+            place)))))
+
+(define-planted-defect keep-line.the-hidden-part-is-forgotten
+    (:suite :clim3.properties.keep-line :function clim3-layout::find-place)
+  (lambda (zone vpos)
+    (let ((place (call-original zone vpos)))
+      (setf (clim3-layout::place-distance place) 0)
+      place)))
+
+(define-planted-defect keep-line.the-place-is-not-found
+    (:suite :clim3.properties.keep-line :function clim3-layout::place-to-keep)
+  (constantly nil))
+
+(define-planted-defect keep-line.deleted-lines-forget-the-place
+    (:suite :clim3.properties.keep-line
+     :method (clim3-layout::call-keeping-place (clim3:vscroll t)))
+  (lambda (zone thunk)
+    (declare (ignore zone))
+    (funcall thunk)))
+
+(define-planted-defect keep-line.a-text-editor-notes-the-row-each-time
+    (:suite :clim3.properties.keep-line :function clim3-gadgets::top-still-there-p)
+  (constantly nil))
+
+(define-planted-defect keep-line.old-positions-are-believed
+    (:suite :clim3.properties.keep-line :function clim3-layout::find-place)
+  (lambda (zone vpos)
+    (loop
+      (let ((part (clim3-layout::part-at zone vpos)))
+        (unless (clim3:zone-p part)
+          (return (multiple-value-bind (top height) (clim3-layout::part-extent zone part)
+                    (clim3-layout::make-place zone part (- vpos top) height))))
+        (setf vpos (- (/ vpos (clim3-ext:child-scale zone)) (clim3:vpos part))
+              zone part)))))
+
+(define-planted-defect typein.columns-with-an-anchor-are-not-asked
+    (:suite :clim3.properties.typein
+     :method (clim3-ext:changes-noted-p (clim3-application::edge-column)))
+  (constantly t))
 
 (define-planted-defect typein.the-default-is-shown-while-asking
     (:suite :clim3.properties.typein :function clim3-application::text-without-prompt)

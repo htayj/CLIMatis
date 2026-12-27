@@ -92,6 +92,7 @@
     typed-fields
     pickers
     typein
+    keep-line
     dialogs
     keyboard
     transcript

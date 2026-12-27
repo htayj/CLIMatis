@@ -376,6 +376,13 @@
 ;;; is :HORIZONTAL or :VERTICAL.
 (defgeneric clim3-ext:scrollable-p (zone orientation))
 
+;;; What is in a view that moves by itself does not count.
+(defmethod part-at ((zone clim3-ext:scroll-mixin) vpos)
+  (declare (ignore vpos))
+  (if (clim3-ext:scrollable-p zone :vertical)
+      nil
+      (call-next-method)))
+
 ;;; Return the position closest to POSITION for which nothing outside the
 ;;; child is visible, or 0 if the child is smaller than the zone.
 (defun limit-position (position size available-size)
@@ -498,6 +505,9 @@
 ;;; The child always has its natural height.  Client code can set its
 ;;; vertical position; see SCROLL-MIXIN for the limits.  The horizontal position and
 ;;; the width of the child are imposed.
+;;;
+;;; When the child gets another width, its lines can be broken differently.
+;;; What is at the top of the view stays there.
 
 (defclass clim3:vscroll
     (clim3:standard-zone
@@ -509,7 +519,22 @@
      clim3-ext:changing-children-changes-hsprawl-mixin
      clim3-ext:changing-child-position-changes-nothing-mixin
      clim3-ext:child-depth-insignificant-mixin)
-  ())
+  (;; What a change of the width has left at the top of the view, or NIL if
+   ;; the view has been moved since then.
+   (%place :initform nil :accessor place)))
+
+(defmethod clim3-ext:slot-roles append ((zone clim3:vscroll))
+  '((%place :derived)))
+
+(defmethod clim3-ext:notify-child-position-changed :after
+    (child (zone clim3:vscroll))
+  (declare (ignore child))
+  (setf (place zone) nil))
+
+(defmethod call-keeping-place ((zone clim3:vscroll) thunk)
+  (let ((place (place zone)))
+    (multiple-value-prog1 (funcall thunk)
+      (setf (place zone) place))))
 
 (defmethod clim3-ext:compute-hsprawl ((zone clim3:vscroll))
   (clim3-ext:map-over-children #'clim3-ext:ensure-hsprawl-valid zone)
@@ -522,10 +547,22 @@
   (let ((child (clim3:children zone)))
     (unless (null child)
       (clim3-ext:ensure-hsprawl-valid child)
-      (setf (clim3-ext:hpos child) 0)
-      (clim3-ext:impose-size child
-			     (clim3:width zone)
-			     (height-for-width child (clim3:width zone)))
+      (let ((new-width-p (and (laid-out-p child)
+			      (/= (clim3:width child) (clim3:width zone)))))
+	(when new-width-p
+	  (setf (place zone) (place-to-keep child (place zone))))
+	(setf (clim3-ext:hpos child) 0)
+	(clim3-ext:impose-size child
+			       (clim3:width zone)
+			       (height-for-width child (clim3:width zone)))
+	(when (and new-width-p (not (null (place zone))))
+	  ;; A zone can give itself other children for another width.
+	  (let ((position (place-position (place zone) child)))
+	    (if (null position)
+		(setf (place zone) nil)
+		(setf (clim3-ext:vpos child) (- position)))))
+	(unless (null (place zone))
+	  (setf (place-view-height (place zone)) (clim3:height zone))))
       (limit-child-position zone child))))
 
 (defmethod clim3-ext:scrollable-p ((zone clim3:vscroll) orientation)

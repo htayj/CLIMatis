@@ -5,7 +5,8 @@
 	       "clim3-port" "clim3-input" "clim3-update")
   :components
   ((:file "layout-packages" :depends-on ())
-   (:file "layout" :depends-on ("layout-packages"))
+   (:file "place" :depends-on ("layout-packages"))
+   (:file "layout" :depends-on ("layout-packages" "place"))
    (:file "table" :depends-on ("layout"))
    (:file "flow" :depends-on ("table"))
    (:file "trees" :depends-on ("layout"))

@@ -1344,6 +1344,14 @@
 (define-regression sprawl.nothing-is-smaller-than-it-can-be.text-beside-a-button
   sprawl.nothing-is-smaller-than-it-can-be ((:sprawl 80 0 nil) (:sprawl 32 0 0)))
 
+;;; A view that has never been shown has nothing at its top that could stay there.
+(define-regression wrapping.layout-does-not-depend-on-history.first-layout
+  wrapping.layout-does-not-depend-on-history
+  (:vbox ((:border 0 (:puddle 2 0)) (:vbox ((:vbox ((:puddle 119 0))))))) ((:scroll 1)) 2)
+
+(define-regression wrapping.nothing-is-cut.in-a-column wrapping.nothing-is-cut
+  (:edge-column 0 (:puddle 8000 50)) 150)
+
 (define-regression wrapping.nothing-is-cut.beside-a-button wrapping.nothing-is-cut
   (:hbox ((:puddle 8000 50) (:rigid 50 32))) 150)
 
@@ -4871,6 +4879,41 @@
   typein.nothing-is-left-behind
   ((:keyboard t) (:ask 0) (:keyboard nil) (:modal) (:close) (:focus nil)))
 
+(define-regression keep-line.the-view-comes-back.a-paragraph
+  keep-line.the-view-comes-back ((:paragraph 120) (:paragraph 120)) 107 (90 600 150))
+
+(define-regression keep-line.a-limited-transcript-keeps-its-line.after-another-width
+  keep-line.a-limited-transcript-keeps-its-line (7) nil 60 ((0 187 20) (1 60 20)))
+
+(define-regression keep-line.a-limited-transcript-keeps-its-line.selectable
+  keep-line.a-limited-transcript-keeps-its-line (7) t 60 ((0 187 20) (1 60 20)))
+
+;;; The line at the top is deleted itself.
+(define-regression keep-line.a-limited-transcript-keeps-its-line.the-line-is-gone
+  keep-line.a-limited-transcript-keeps-its-line (7) t 20 ((0 187 20) (3 60 20) (0 300 40)))
+
+(define-regression keep-line.a-text-editor-comes-back.narrow
+  keep-line.a-text-editor-comes-back 704 ((130 60)))
+
+;;; A part of a unit of the scaled text is hidden.
+(define-regression keep-line.the-view-comes-back.scaled
+  keep-line.the-view-comes-back ((:scaled 10 2)) 37 (60))
+
+(define-regression keep-line.other-children-for-each-width.narrow
+  keep-line.other-children-for-each-width 100 ((120 60) (400 100)))
+
+(define-regression keep-line.the-top-stays.width-and-height
+  keep-line.the-top-stays ((:paragraph 120) (:flow 40) (:paragraph 120)) 107
+  ((:both 120 60) (:both 400 90) (:scroll 40) (:both 90 60) (:width 200)))
+
+(define-regression keep-line.the-top-stays.scaled
+  keep-line.the-top-stays ((:scaled 80 4/3) (:paragraph 120)) 50 ((:width 120) (:width 200)))
+
+(define-regression keep-line.a-limited-transcript-keeps-its-line.in-one-frame
+  keep-line.a-limited-transcript-keeps-its-line
+  (30) nil 607
+  ((3 150 100) (2 400 80)))
+
 (define-regression typein.no-default-while-something-is-asked-for.a-field
   typein.no-default-while-something-is-asked-for (:documentation :prompt) t "Question")
 
@@ -4888,6 +4931,12 @@
 
 (define-regression typein.wide-windows-have-a-column.wide-output
   typein.wide-windows-have-a-column 5120 t 3000)
+
+(define-regression typein.the-list-follows-the-field.divider
+  typein.the-list-follows-the-field :divider (3 6))
+
+(define-regression typein.the-list-follows-the-field.scrolling
+  typein.the-list-follows-the-field :scrolling (3 6))
 
 (define-regression typein.the-list-begins-where-the-field-does.900
   typein.the-list-begins-where-the-field-does 900 nil)
