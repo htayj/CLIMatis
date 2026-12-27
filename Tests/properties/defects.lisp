@@ -2307,6 +2307,15 @@
     (:suite :clim3.properties.marks :function clim3-framebuffer::check-disturbed-p)
   (constantly nil))
 
+(define-planted-defect marks.a-check-compares-marks-with-an-old-skeleton
+    (:suite :clim3.properties.marks :function clim3-framebuffer::call-without-vain-marks)
+  (lambda (function skeleton)
+    (let ((revisions (clim3-framebuffer::sum-of-revisions skeleton)))
+      (multiple-value-prog1 (funcall function)
+        (when (and (= revisions (clim3-framebuffer::sum-of-revisions skeleton))
+                   (clim3-framebuffer::marked-in-vain-p skeleton))
+          (clim3-framebuffer::remove-marks skeleton))))))
+
 (define-planted-defect marks.moves-of-zones-without-a-node-do-not-count
     (:suite :clim3.properties.marks :function clim3-zone::in-window-p)
   (lambda (zone)

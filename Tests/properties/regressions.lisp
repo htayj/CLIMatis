@@ -2615,6 +2615,13 @@
   4
   ((nil :layout 0 ((:class 5 clim3:wrap)) 1)))
 
+(define-regression marks.anything-can-happen-in-the-middle-of-a-check.updated-while-laid-out
+  marks.anything-can-happen-in-the-middle-of-a-check
+  (clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard clim3:bboard)
+  4
+  ((nil :appearance 0 nil 0)
+   (nil :layout 2 ((:move 7 3) (:update 1) (:move 7 6) (:image 1)) 1)))
+
 (define-regression marks.an-undeclared-layout-comes-after-the-zones-before-it.sibling
   marks.an-undeclared-layout-comes-after-the-zones-before-it (9) 0 0 0 :vbox)
 

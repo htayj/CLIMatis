@@ -1005,11 +1005,14 @@
   (mapc #'remove-marks (skeleton-children skeleton)))
 
 ;;; Call FUNCTION, which lays out zones below SKELETON.  Remove the marks
-;;; that this has left if nothing has changed.
+;;; that this has left if nothing has changed.  An update from inside of
+;;; FUNCTION can have put another skeleton on display, and then SKELETON does
+;;; not tell what has changed.
 (defun call-without-vain-marks (function skeleton)
   (let ((revisions (sum-of-revisions skeleton)))
     (multiple-value-prog1 (funcall function)
-      (when (and (= revisions (sum-of-revisions skeleton))
+      (when (and (eq (hierarchy *checked-entry*) skeleton)
+		 (= revisions (sum-of-revisions skeleton))
 		 (marked-in-vain-p skeleton))
 	(remove-marks skeleton)))))
 
