@@ -1915,6 +1915,12 @@
   windows.agree-with-model
   ((:open t "a") (:title 0 "") (:title 1 "Main") (:icon 1 2) (:icon 1 0)))
 
+(define-regression application.a-window-has-one-owner.same-port
+  application.a-window-has-one-owner t)
+
+(define-regression application.a-window-has-one-owner.twice
+  application.a-window-has-one-owner nil)
+
 (define-regression application.a-close-is-for-one-opening.reopened
   application.a-close-is-for-one-opening t)
 

@@ -573,6 +573,15 @@
      :function clim3-application::close-windows)
   (constantly nil))
 
+(define-planted-defect application.a-rejected-window-is-kept
+    (:suite :clim3.properties.application :function clim3:open-window)
+  (lambda (application zone)
+    (when (and (typep zone 'clim3:window)
+               (eq (clim3-ext:parent zone) (clim3:port application))
+               (not (member zone (clim3-application::windows application))))
+      (push zone (clim3-application::windows application)))
+    (call-original application zone)))
+
 (define-planted-defect application.a-close-is-for-any-opening
     (:suite :clim3.properties.application
      :function clim3-application::request-close-later)
