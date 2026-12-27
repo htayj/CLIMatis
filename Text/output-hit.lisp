@@ -111,9 +111,9 @@
 	  (t (output-row-hit output x y cache)))))
 
 (defun output-item-hit (row index item x y cache)
-  (let* ((content (output-content item))
-	 (before (output-place row index))
-	 (after (output-place row (1+ index))))
+  (let ((content (output-content item))
+	(before (output-place row index))
+	(after (output-place row (1+ index))))
     (cond ((minusp x) (values before nil))
 	  ((>= x (clim3:width item)) (values after nil))
 	  ((or (null content) (minusp y) (>= y (clim3:height item)))
