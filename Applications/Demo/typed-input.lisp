@@ -248,14 +248,17 @@
 			(name person)
 			(clim3:present-to-string period 'period-of-days))))
 
-;;; This command asks for its argument itself, because there is a default.
-(clim3:define-command set-limit ()
-  (let ((demo (current-demo)))
-    (setf (limit demo)
-	  (nth-value 0 (clim3:accept '(integer :low 1)
-				     :prompt "The most that can be paid at once"
-				     :default (limit demo))))
-    (show-message (format nil "Up to ~d can be paid at once." (limit demo)))))
+;;; The user is asked for the limit in a dialog, which shows the present one.
+(clim3:define-command set-limit
+    ((limit (integer :low 1)
+	    :default (limit (current-demo))
+	    :prompt "The most that can be paid at once"))
+  (setf (limit (current-demo)) limit)
+  (show-message (format nil "Up to ~d can be paid at once." limit)))
+
+(defmethod clim3-ext:argument-style
+    ((application clim3:application) (command-name (eql 'set-limit)))
+  :dialog)
 
 (clim3:define-command remove-entry ((entry existing-entry))
   (let ((demo (current-demo)))

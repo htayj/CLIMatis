@@ -322,6 +322,7 @@
     (:typed-input clim3-demo-typed-input:typed-input)
     (:typeout clim3-demo-typeout:typeout)
     (:dialogs clim3-demo-dialogs:dialogs)
+    (:booking clim3-demo-booking:booking)
     (:calculator clim3-demo-calculator:calculator)
     (:fifteen clim3-demo-fifteen:fifteen)
     (:pegs clim3-demo-pegs:pegs)
