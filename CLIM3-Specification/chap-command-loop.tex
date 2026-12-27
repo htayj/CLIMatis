@@ -128,8 +128,9 @@ and run the command loop until the application exits.\mfigAppLifecycleKeys{}
 Then close all its windows, destroy the port if \code{run-application}
 created it, and return \code{nil}.  If \code{port} is \code{nil}, a
 port is made by calling \code{make-port} with the argument
-\code{:default}.  An error is signaled if the application is already
-running.
+\code{:default}.  An error is signaled, before any window is opened, if
+the application is already running, or if some other thread runs the
+event loop of \code{port} or an application on it.
 
 During the call, \code{*application*}, \code{*port*},
 \code{*key-handler*}, \code{*button-handler*},
@@ -179,7 +180,9 @@ This function is called when the user asks for \code{window} to be closed, with
 \code{close-window}.  A method that returns without closing the window refuses.
 When the main window is concerned, the command that is being acquired or
 executed is abandoned first.  For another window the event loop posts
-the request for later handling without abandoning the command.
+the request for later handling without abandoning the command.  The
+method can ask the user something.  The answer is then not taken for an
+argument of that command, which goes on waiting afterwards.
 
 \Defgeneric {exit-application} {application}
 
@@ -187,7 +190,7 @@ Make the call to \code{run-application} for \code{application} return.
 This function can be called at any time during that call and in the
 same thread, for instance while an argument is being acquired.  The
 default method of \code{window-close-requested} calls it indirectly
-for the main window.
+for the main window.  It does not return when the application exits.
 
 A method that returns without calling the next method prevents the
 application from exiting.
@@ -197,10 +200,44 @@ application from exiting.
 A command that calls \code{exit-application} with the current
 application.
 
+\Defmethod {port} {(application standard-application)}
+
+Return the port that the \code{standard-application} \code{application}
+is running on, or \code{nil} if it is not running.
+
+\Defun {map-over-applications} {function}
+
+Call \code{function} with each application that is running, in any
+thread, the oldest one first.
+
+\Defun {find-application} {class-name \key port}
+
+Return the oldest running application that is an instance of the class
+named \code{class-name}, or \code{nil}.  If \code{port} is given, only
+the applications on that port count.  An application that is started
+with \code{:new-process} is found as soon as its thread has made the
+port.
+
+\Defun {call-in-application} {application function}
+
+Have the thread of \code{application} call \code{function} without
+arguments, in the dynamic environment of a function that is posted to
+the application: \code{*application*} and \code{*port*} are bound to it
+and its port, and no request of a command that is being acquired or
+executed can be answered.  \code{function} can ask for something itself.
+It returns, or calls \code{exit-application} or \code{abort}; any other
+transfer of control out of it has undefined consequences.  Any thread
+can call this function, and it does not wait.  Return \emph{true} if
+\code{function} has been posted, as by \code{call-in-event-loop}, and
+\code{nil} if the application is not running.  If the application exits
+first, \code{function} is not called, and nobody is told.
+
 \Defgeneric {handle-command-error} {application condition}
 
-This function is called when an error is signaled in the command loop,
-in the dynamic context of the error.  A method handles the error by a
+This function is called when an error is signaled while a command of
+\code{application} is acquired or executed, in the dynamic context of
+the error.  An error in another application that runs at the same time
+is not for \code{application}.  A method handles the error by a
 transfer of control, for instance by calling \code{abort}, and
 declines to handle it by returning.  The default method declines.
 
@@ -387,10 +424,283 @@ A command without parameters that abandons the current iteration of
 the command loop.  The symbol \code{abort} is shadowed in the
 \code{clim3} package.
 
+\section{Declarative applications}
+\label{sec-declarative-applications}
+
+A \emph{paned application} has named panes and named layouts.  A
+\concept{pane} is a zone that is made once.  A \concept{layout} is a
+hierarchy of zones with a slot for each pane that it shows.  It is also
+made once, and one of the layouts is the current one.  When another
+layout becomes the current one, the panes are moved from the slots of
+the old one to the slots of the new one.  Therefore a pane keeps its
+scroll position, its text, and any other state, and so do the zones of a
+layout.
+
+Panes and layouts are made when they are first needed.  The application
+object keeps them when \code{run-application} returns, and shows them
+again when the same object is run again.
+
+\begin{verbatim}
+(define-command increment () (incf (count *application*)))
+
+(define-application counter ()
+  ((%count :initform 0 :accessor count))
+  (:command-table
+   (make-command-table
+    :commands '(increment quit)
+    :keystrokes '((((#\+)) increment) (((#\q)) quit))))
+  (:panes
+   (number :display
+           (lambda (app)
+             (center
+              (clim3-gadgets:text
+               (format nil "~d" (count app))))))
+   (more (clim3-gadgets:button
+          (clim3-gadgets:text "One more")
+          'increment)))
+  (:layouts
+   (default (vbox* (sponge number) (vbrick 40 more))))
+  (:size 300 200))
+
+(run-application (make-instance 'counter))
+\end{verbatim}
+
+\Defmacro {define-application} {name superclasses slots \rest options}
+
+Define the class \code{name} as by \code{defclass}, with
+\code{paned-application} added after \code{superclasses} if it is not
+one of them.  An unknown option, an option that occurs twice, a pane or
+a layout that is named twice, and a pane name that is \code{nil}, a
+keyword or another constant are errors when the macro is expanded.  The
+options are:
+
+\Defoption {:panes}
+
+Each element is either \code{(}\emph{pane-name form}\code{)} or
+\code{(}\emph{pane-name} \code{:display} \emph{function}
+\code{[:redisplay} \emph{when}\code{])}.  In the first case, \emph{form}
+is evaluated once for each instance, with \code{*application*} bound,
+and returns the zone.  In the second case, \emph{function} is evaluated
+once for each instance, and the resulting function is called with the
+application whenever the pane is to be brought up to date.  It returns a
+zone or \code{nil}, and the pane shows that as by \code{update}.
+\emph{when} is \code{:command}, the default, if that is to happen after
+each command that returns, or \code{:explicit} if only
+\code{redisplay-pane} is to do it.  The function is only called for a
+pane of the current layout, or of a layout that is about to become the
+current one.
+
+\Defoption {:layouts}
+
+Each element is \code{(}\emph{layout-name form}\code{)}.  \emph{form}
+returns a zone.  Inside \emph{form}, the name of each pane is a
+variable, the value of which is the slot for that pane.  This includes
+the panes of the superclasses that \code{define-application} has
+defined.  If a class that \code{defclass} defines is in between, it must
+exist when the macro is expanded; otherwise \code{clim3-ext:pane-slot}
+returns the slot.  A layout need not use all of them, and it can use
+each one only once.  The first layout is the initial one.  An
+application without any layout has one with the name \code{:default},
+which shows all panes below each other.
+
+\Defoption {:command-table}
+
+A form that returns the command table.  It is evaluated once, when the
+definition is loaded.
+
+\Defoption {:title}
+
+A form that returns the title.  The default is \code{command-label} of
+\code{name}.
+
+\Defoption {:icon}
+
+A form that returns the icon.
+
+\Defoption {:size}
+
+Two forms that return the natural width and height of the main window.
+Any other size is possible.  Without this option, the layout determines
+the size.
+
+\Defoption {:background}
+
+A form that returns the color behind the layout.  The default is the
+background color of \code{clim3-gadgets:*theme*} when the application
+starts to run.
+
+The options \code{:default-initargs}, \code{:documentation} and
+\code{:metaclass} are as for \code{defclass}.  An initarg in
+\code{:default-initargs} takes precedence over a default of the macro.
+
+Panes and layouts are inherited.  A class that defines one with the same
+name replaces it.
+
+\Defclass {paned-application}
+
+A subclass of \code{standard-application}.  The initargs \code{:title},
+\code{:icon}, \code{:size} (a list of a width and a height) and
+\code{:background} are as for the options above.
+
+\Definitarg {:layout}
+
+The name of the initial layout.  \code{run-application} signals
+\code{no-such-layout} if there is none with that name.
+
+\Defun {application-panes} {application}
+
+\Defun {application-layouts} {application}
+
+Return the names of all panes or layouts, the ones of the class itself
+first.
+
+\Defun {find-pane} {pane-name \optional (application *application*)}
+
+Return the zone that is the pane named \code{pane-name}.  It is made if
+that has not happened yet, and it is always the same zone.  Signal
+\code{no-such-pane} if there is no such pane.
+
+\Defun {current-layout} {application}
+
+\Defun {(setf current-layout)} {layout-name application}
+
+Return the name of the current layout, or make another one the current
+layout.  \code{no-such-layout} is signaled if there is none with that
+name.  Nothing happens if it is already the current one.  The writer can
+be called when the application is not running.  Otherwise only the
+thread of the application can call it, but not while a pane or a layout
+is being made or displayed.
+
+Display panes of the new layout that are not up to date are displayed
+first.  If that, or making the layout, fails or transfers control, then
+the current layout stays what it was.  The drag of a zone in the old
+layout is given up, but not one in some other window.  If the pane that
+shows an open question of \code{accept} is not in the new layout, the
+question is shown somewhere else, together with what the user has typed.
+The focus stays where it is if the new layout shows that pane as well.
+An error is signaled if client code has put one of the panes into some
+other zone.
+
+\Defun {redisplay-pane} {pane-name \newline
+  \optional (application *application*)}
+
+Bring a pane that was defined with \code{:display} up to date.  If the
+current layout does not show it, this is done when some layout is about
+to show it.  Return the child of the pane.
+
+\Defgeneric {application-title} {application}
+
+\Defgeneric {(setf application-title)} {title application}
+
+Return or set the title, a string or \code{nil}.  The main window gets
+the same title.
+
+\Defgeneric {application-status} {application}
+
+\Defgeneric {(setf application-status)} {status application}
+
+Return or set the status, a string or \code{nil}.  Every
+\code{status-pane} of the application shows it until it is set again.
+
+\Deferror {no-such-pane}
+
+\Defgeneric {pane-name} {condition}
+
+\Deferror {no-such-layout}
+
+\Defgeneric {layout-name} {condition}
+
+\Defgeneric {application} {condition}
+
+Signaled when a pane or layout name is not defined for an application.
+\code{pane-name}, \code{layout-name}, and \code{application} return the
+missing name and the application, respectively.
+
+The method of \code{redisplay-application} for paned applications
+displays the panes that are stale and then calls
+\code{call-next-method}.  An error in a display function leaves the pane
+as it was.  That pane, and those that would have been next, are tried
+again after the next command.
+
+\subsection{Standard panes}
+
+These functions must be called while \code{*application*} is bound to a
+\code{paned-application}, for instance by the form of a pane.  For
+\code{prompt-pane}, any application will do.  See also
+\code{pointer-documentation-pane}.  Such a pane shows changes even when
+it is behind a modal zone and, except for a \code{prompt-pane}, in no
+window.
+
+\Defun {status-pane} {\key (default "")}
+
+Return a zone with one line of text, the status of the application, or
+\code{default} if that is \code{nil}.
+
+\Defun {title-pane} {\key style}
+
+Return a zone with the title of the application, in the text style
+\code{style} or in the one of the theme.
+
+\Defun {menu-bar-pane} {\key (enabled-p t)}
+
+Return a zone with the menu bar for the command table of the current
+view.  The bar is made anew when \code{(setf current-view)} makes some
+other command table the current one.
+
+\Defclass {prompt-pane}
+
+\Defun {prompt-pane} {\key (default "") command-loop-p}
+
+Return a zone with one line of text that says what the application asks
+for: the prompt of its innermost request that is not for a part of the
+answer to another one.  The pane shows \code{default} if nothing is
+asked for, if that request has no prompt, or if there is a single
+request and it is for a command, because this is the one of the command
+loop.  If \code{command-loop-p} is \emph{true}, the prompt of the
+command loop is shown as well, for instance the one of a method of
+\code{acquire-action}.
+
+The pane shows the prompt also while the pointer is on something, unlike
+a \code{pointer-documentation-pane} when there is no prompt.  Any number
+of them can be in the windows of an application, for instance beside the
+button that starts a command.  A pane shows the requests of the
+application that was the current one when the pane was made, also while
+another application runs inside that one.  In no window it shows
+\code{default}.  When a window has a \code{prompt-pane} of the
+application or a \code{pointer-documentation-pane}, \code{accept} does
+not add a separate prompt strip at the bottom edge of that window for a
+non-typable type \seesec{sec-typein}.
+
+\subsection{Defining panes and layouts by means of methods}
+
+\code{define-application} only defines methods on these functions, and a
+subclass of \code{paned-application} can do so without the macro.
+
+\Defgeneric {clim3-ext:pane-names} {application}
+
+\Defgeneric {clim3-ext:layout-names} {application}
+
+Return a list of the names that a class adds.  The method combination is
+\code{append}.
+
+\Defgeneric {clim3-ext:make-pane} {application pane-name}
+
+Return a new zone without a parent, which is the pane.
+
+\Defgeneric {clim3-ext:make-layout} {application layout-name}
+
+Return a new zone without a parent, which is the root of the layout.
+
+\Defun {clim3-ext:pane-slot} {pane-name}
+
+Return the slot for the pane in the layout that is being made.  Only a
+method of \code{clim3-ext:make-layout} can call this function.
+
 \section{Modal zones}
 \label{sec-command-loop-modal}
 
-While a modal zone is shown, no other zone in any window of the port gets input.
+While a modal zone is shown, no other zone in any window of the
+application (or elsewhere on its port) gets input.
 This includes the wheel, the keys, the focus, highlighting, and callbacks of
 gadgets.  A drag that is in progress is given up before the zone is shown.
 Timers and functions that other threads have posted go on.

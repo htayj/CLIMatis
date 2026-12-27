@@ -322,7 +322,11 @@ in the window has focus, they go to the active layer or, in its absence,
 the root zone.  An unhandled \code{Tab} or \code{Shift+Tab} moves focus
 forward or backward if a zone accepts it.  If the focused zone is
 removed, focus goes to its nearest remaining ancestor that accepts it,
-if any.
+if any.  This is decided when the window is next updated, or when a key
+arrives or the focus is set before that.  A zone that has been attached
+to the same window again by then, even in another place, keeps the focus
+and is told nothing.  The same holds for a zone behind a layer that is
+to get the focus back.
 
 \Defclass {focusable}
 

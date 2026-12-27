@@ -620,12 +620,13 @@ instance of \code{class}.
 
 Remove what \code{clim3-gadgets:show-transient-zone} has returned.
 
-\Defun {clim3-gadgets:show-edge-zone} {window zone side class}
+\Defun {clim3-gadgets:show-edge-zone} {window zone side class \newline
+  \optional layer}
 
 Show \code{zone} at the edge \code{side} (\code{:top} or
-\code{:bottom}) of \code{window}, using the active input layer of
-\code{window} if there is one or an edge overlay otherwise, and return
-the resulting instance of \code{class}.
+\code{:bottom}) of \code{window}, using \code{layer} (by default the
+active input layer of \code{window} if there is one) or an edge overlay
+otherwise, and return the resulting instance of \code{class}.
 
 \Defun {clim3-gadgets:hide-edge-zone} {transient}
 
