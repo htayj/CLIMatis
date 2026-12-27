@@ -1961,6 +1961,47 @@
     (:suite :clim3.properties.typed-fields :function clim3-application::told-objects)
   (constantly '(:nothing)))
 
+(define-planted-defect dialogs.texts-are-in-the-zones
+    (:suite :clim3.properties.dialogs :function clim3-application::find-controls)
+  (lambda (dialog)
+    (call-original dialog)
+    (loop for entry being the hash-values of (clim3-application::entries dialog)
+          do (when (null (clim3-application::control entry))
+               (clim3-application::put-text-into-entry entry "")))))
+
+(define-planted-defect dialogs.every-event-evaluates-the-body
+    (:suite :clim3.properties.dialogs :function clim3-application::take-contents)
+  (lambda (&rest arguments)
+    (apply #'call-original arguments)
+    t))
+
+(define-planted-defect dialogs.the-body-is-evaluated-once
+    (:suite :clim3.properties.dialogs :function clim3-application::outdated-p)
+  (constantly nil))
+
+(define-planted-defect dialogs.an-object-ends-the-dialog
+    (:suite :clim3.properties.dialogs
+     :method (clim3-presentation::supply-to (clim3-application::dialog-request t t t)))
+  (lambda (context object label gesture)
+    (declare (ignore label gesture))
+    (throw (clim3-application::tag (clim3-application::dialog context))
+      (list (list 'count object)))))
+
+(define-planted-defect dialogs.the-request-stays-with-the-first-field
+    (:suite :clim3.properties.dialogs :function clim3-application::set-dialog-requests)
+  (lambda (dialog field part-requests)
+    (unless (and field (typep (clim3-ext:current-request) 'clim3-application::dialog-request)
+                 (clim3-application::field (clim3-ext:current-request)))
+      (call-original dialog field part-requests))))
+
+(define-planted-defect dialogs.done-does-not-look-for-missing-values
+    (:suite :clim3.properties.dialogs :function clim3-application::unfinished-p)
+  (constantly nil))
+
+(define-planted-defect dialogs.complaints-are-ignored
+    (:suite :clim3.properties.dialogs :function clim3-application::find-complaints)
+  (constantly '()))
+
 (define-planted-defect outlines.curves-are-lines
     (:suite :clim3.properties.outlines :function clim3-outline::curve-to)
   (lambda (sink x1 y1 x2 y2 x y)

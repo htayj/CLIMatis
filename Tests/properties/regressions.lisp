@@ -2980,6 +2980,35 @@
 (define-regression typein.every-answer-can-be-reached.last-row
   typein.every-answer-can-be-reached 40 39 150 1)
 
+(define-regression dialogs.only-the-contents-matter.a-field-comes-back
+  dialogs.only-the-contents-matter t nil
+  ((:set 1) (:focus 1) (:type 1) (:set 0) (:set 1) (:finish)))
+
+(define-regression dialogs.only-the-contents-matter.supplied-objects
+  dialogs.only-the-contents-matter t nil
+  ((:supply 0) (:focus 1) (:supply 6) (:key (#\Tab)) (:supply 7)))
+
+(define-regression dialogs.only-the-contents-matter.keys-in-a-flat-dialog
+  dialogs.only-the-contents-matter nil nil ((:type 6) (:type 7) (:key (#\Tab)) (:type 6)))
+
+(define-regression dialogs.only-the-contents-matter.moving-the-caret
+  dialogs.only-the-contents-matter t nil ((:type 6) (:key (:left)) (:key (:left))))
+
+(define-regression dialogs.only-the-contents-matter.refused
+  dialogs.only-the-contents-matter nil t ((:set 2) (:focus 1) (:type 6) (:finish)))
+
+(define-regression dialogs.return-goes-to-what-is-missing.before-it
+  dialogs.return-goes-to-what-is-missing (t nil t nil) 3)
+
+(define-regression dialogs.return-goes-to-what-is-missing.nothing
+  dialogs.return-goes-to-what-is-missing (nil nil) 0)
+
+(define-regression dialogs.nothing-is-left-behind.nested
+  dialogs.nothing-is-left-behind :finish t)
+
+(define-regression dialogs.nothing-is-left-behind.error
+  dialogs.nothing-is-left-behind :error t)
+
 (define-regression typein.goes-to-another-window.typed-text
   typein.goes-to-another-window "42" nil)
 

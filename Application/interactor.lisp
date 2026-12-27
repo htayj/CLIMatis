@@ -1,5 +1,15 @@
 (cl:in-package #:clim3-application)
 
+;;; What has a line that says what is wrong or what can be typed.
+(defclass status-mixin ()
+  ((%status-wrap :initform (clim3:wrap) :reader status-wrap)
+   ;; What the last line shows.  See SHOW-STATUS.
+   (%status :initform nil :accessor status)
+   ;; The zone that contains the candidates while they are what the last line
+   ;; shows, and an element (CANDIDATE . ZONE) for each of those.
+   (%candidate-box :initform nil :accessor candidate-box)
+   (%candidate-zones :initform '() :accessor candidate-zones)))
+
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
 ;;; Class INTERACTOR-PANE.
@@ -15,7 +25,7 @@
 ;;; For each request there is a session with a field of its own, so an
 ;;; inner request does not disturb what has been typed for an outer one.
 
-(defclass clim3:interactor-pane (listed-pane clim3:wrap)
+(defclass clim3:interactor-pane (status-mixin listed-pane clim3:wrap)
   (;; What to show in the place of the prompt when an action is asked for.
    (%command-prompt :initarg :command-prompt :reader command-prompt)
    ;; The natural width of the field, in characters.
@@ -25,14 +35,7 @@
    ;; True if the next field gets the focus because the last one had it.
    (%keeps-focus-p :initarg :focused-p :accessor keeps-focus-p)
    (%prompt-wrap :initform (clim3:wrap) :reader prompt-wrap)
-   (%field-wrap :initform (clim3:wrap) :reader field-wrap)
-   (%status-wrap :initform (clim3:wrap) :reader status-wrap)
-   ;; What the last line shows.  See SHOW-STATUS.
-   (%status :initform nil :accessor status)
-   ;; The zone that contains the candidates while they are what the last line
-   ;; shows, and an element (CANDIDATE . ZONE) for each of those.
-   (%candidate-box :initform nil :accessor candidate-box)
-   (%candidate-zones :initform '() :accessor candidate-zones))
+   (%field-wrap :initform (clim3:wrap) :reader field-wrap))
   (:default-initargs :command-prompt "Command" :columns 40 :focused-p nil))
 
 (defmethod clim3-ext:slot-roles append ((zone clim3:interactor-pane))

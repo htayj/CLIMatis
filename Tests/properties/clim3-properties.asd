@@ -77,6 +77,7 @@
    (:file "typed-input")
    (:file "typed-fields")
    (:file "typein")
+   (:file "dialogs")
    (:file "transcript")
    (:file "buffers")
    (:file "paragraph")

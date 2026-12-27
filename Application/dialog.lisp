@@ -1,0 +1,676 @@
+(cl:in-package #:clim3-application)
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Dialogs.
+;;;
+;;; A dialog asks for several values at once.  Its body is a function that
+;;; returns the zones to show, and it has no effects.  It is called again
+;;; when a value changes that it has read, and the dialog is updated.  So
+;;; what a dialog shows and returns only depends on what is in its fields,
+;;; and not on how that came about.
+;;;
+;;; What is in a field belongs to the dialog and not to the zone, so nothing
+;;; is lost when the body leaves out a field for a while.
+
+(define-condition clim3:no-dialog (error)
+  ((%operator :initarg :operator :reader operator))
+  (:report (lambda (condition stream)
+	     (format stream "~s has been called outside of a dialog."
+		     (operator condition)))))
+
+(define-condition clim3:duplicate-field (error)
+  ((%id :initarg :id :reader duplicated-id))
+  (:report (lambda (condition stream)
+	     (format stream "There is more than one field with the id ~s."
+		     (duplicated-id condition)))))
+
+(define-condition clim3:dialog-effect-in-body (error)
+  ((%operator :initarg :operator :reader operator))
+  (:report (lambda (condition stream)
+	     (format stream "~s has been called by a function that must not ~
+			     have any effects."
+		     (operator condition)))))
+
+(define-condition clim3:dialog-does-not-settle (error) ()
+  (:report "Each evaluation of the body of a dialog changes a value that it ~
+	    has read."))
+
+;;; What the dialog knows about the field with some id.
+(defclass entry ()
+  ((%id :initarg :id :reader id)
+   (%entry-type :initarg :type :accessor entry-type)
+   (%prompt :initform nil :accessor entry-prompt)
+   (%required-p :initform t :accessor required-p)
+   (%enabled-p :initform t :accessor entry-enabled-p)
+   ;; The contents, as a string or a fragment and as the parser wants them.
+   (%text :initform "" :accessor entry-text)
+   (%elements :initform #() :accessor entry-elements)
+   (%caret :initform nil :accessor entry-caret)
+   ;; True if the contents are not the default any more.
+   (%touched-p :initform nil :accessor touched-p)
+   ;; A list of the object that the contents stand for, or NIL.
+   (%objects :initform '() :accessor entry-objects)
+   ;; The zone that shows the contents, or NIL.
+   (%control :initform nil :accessor control)))
+
+(defclass dialog (status-mixin)
+  ((%body :initarg :body :reader body)
+   (%check :initarg :check :reader check)
+   ;; A table from the ids to the entries of all fields that there have been.
+   (%entries :initform (make-hash-table :test #'equal) :reader entries)
+   ;; The ids of the fields in the most recent evaluation, in their order, and
+   ;; those of the values that it has read.
+   (%ids :initform '() :accessor ids)
+   (%read-ids :initform '() :accessor read-ids)
+   ;; Messages about the values together, each with the ids that it is about.
+   (%complaints :initform '() :accessor complaints)
+   ;; True if the user has tried to finish.
+   (%finish-requested-p :initform nil :accessor finish-requested-p)
+   (%open-p :initform nil :accessor open-p)
+   (%tag :initform (list 'dialog) :reader tag)
+   (%body-wrap :initform (clim3:wrap) :reader body-wrap)
+   (%outer-requests :initform '() :accessor outer-requests)))
+
+;;; The innermost dialog.
+(defvar *dialog* nil)
+
+(defclass evaluation ()
+  ((%ids :initform '() :accessor ids)
+   (%read-ids :initform '() :accessor read-ids)
+   ;; True if a value has changed after it was read.
+   (%outdated-p :initform nil :accessor outdated-p)))
+
+;;; The evaluation of a body that is going on, :CHECK during a call of the
+;;; function that checks the values, or NIL.
+(defvar *evaluation* nil)
+
+(defun check-dialog (operator)
+  (when (null *dialog*)
+    (error 'clim3:no-dialog :operator operator)))
+
+(defun check-effects-allowed (operator)
+  (unless (null *evaluation*)
+    (error 'clim3:dialog-effect-in-body :operator operator)))
+
+(defmethod clim3-ext:wait-for-answer :before
+    ((application clim3:application) context &key incomplete-command-p)
+  (declare (ignore context incomplete-command-p))
+  (check-effects-allowed 'clim3:accept))
+
+(defun find-dialog-entry (dialog id)
+  (values (gethash id (entries dialog))))
+
+;;; A body can also leave the zone of a field out of what it returns.
+(defun shown-entries (dialog)
+  (loop for id in (ids dialog)
+	for entry = (find-dialog-entry dialog id)
+	unless (null (control entry))
+	  collect entry))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Entries.
+
+(defun blank-entry-p (entry)
+  (clim3-presentation::blank-p (entry-elements entry)))
+
+;;; A field that can stay blank has no value then, even if there is an object
+;;; without a text.
+(defun value-of-reading (entry reading)
+  (if (and (not (required-p entry)) (blank-entry-p entry))
+      '()
+      (objects-of reading)))
+
+;;; Read the contents, and return true if they stand for something else than
+;;; before.
+(defun read-entry (entry)
+  (let ((objects (value-of-reading
+		  entry (clim3-presentation::read-contents
+			 (entry-type entry) (entry-elements entry)))))
+    (not (equal objects (shiftf (entry-objects entry) objects)))))
+
+(defun put-text-into-entry (entry text)
+  (setf (entry-text entry) text
+	(entry-caret entry) nil
+	(entry-elements entry)
+	(if (stringp text)
+	    (coerce text 'simple-vector)
+	    (map 'simple-vector #'third (clim3-edit::text-extents text)))))
+
+;;; Take what is in FIELD, which READING is about.  Return true if it stands
+;;; for something else than before.
+(defun take-contents (entry field reading)
+  (let ((buffer (clim3-gadgets::buffer field))
+	(elements (clim3-presentation::elements reading)))
+    (unless (and (= (length elements) (length (entry-elements entry)))
+		 (every #'eql elements (entry-elements entry)))
+      (setf (touched-p entry) t))
+    (setf (entry-text entry) (clim3-edit::region-text
+			      buffer '(0 . 0) (clim3-gadgets::text-end buffer))
+	  (entry-elements entry) elements
+	  (entry-caret entry) (clim3-gadgets:caret-index field))
+    (let ((objects (value-of-reading entry reading)))
+      (not (equal objects (shiftf (entry-objects entry) objects))))))
+
+;;; Return true if the user has to do something to the field of ENTRY.  A
+;;; field that is not enabled does not keep the user from finishing.
+(defun unfinished-p (entry)
+  (and (entry-enabled-p entry)
+       (null (entry-objects entry))
+       (or (required-p entry) (not (blank-entry-p entry)))))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Class FIELD.
+
+(defclass clim3:field (clim3:wrap)
+  ((%id :initarg :id :reader id)
+   (%prompt :initarg :prompt :reader entry-prompt)))
+
+(defmethod clim3-ext:slot-roles append ((zone clim3:field))
+  '((%id :invisible) (%prompt :invisible)))
+
+;;; The host is a dialog.
+(defclass dialog-field (clim3:typed-field)
+  ((%entry :initarg :entry :reader entry)))
+
+(defmethod clim3-ext:slot-roles append ((zone dialog-field))
+  '((%entry :invisible)))
+
+(defmethod clim3-gadgets::make-control-buffer ((field dialog-field) string)
+  (declare (ignore string))
+  (clim3-edit:make-one-line-buffer (entry-text (entry field))))
+
+(defmethod initialize-instance :after ((field dialog-field) &key)
+  (let ((caret (entry-caret (entry field))))
+    (unless (null caret)
+      (clim3-gadgets::move-caret field (cons 0 caret)))))
+
+(defun make-control (dialog entry)
+  (make-instance 'dialog-field
+    :host dialog :entry entry :type (entry-type entry)
+    :enabled-p (entry-enabled-p entry)))
+
+(defun make-entry (id type default)
+  (let ((entry (make-instance 'entry :id id :type type)))
+    (unless (null default)
+      (unless (clim3:ptypep (first default) type)
+	(error "The default ~s of the field ~s is not ~a."
+	       (first default) id (clim3-presentation:type-description type)))
+      (put-text-into-entry entry (text-for-object (first default) type)))
+    entry))
+
+;;; Return the field with the id ID, for the zone that the body of a dialog
+;;; returns.  Ids are compared using EQUAL.  DEFAULT is what the field
+;;; contains when there has not been any with that id.  The type can be
+;;; another one each time, and the text stays.
+(defun clim3:field (id type &key prompt (default nil default-p) (required t)
+			      (enabled-p t))
+  (check-dialog 'clim3:field)
+  (check-type prompt (or null string))
+  (let ((evaluation *evaluation*))
+    (unless (typep evaluation 'evaluation)
+      (error 'clim3:no-dialog :operator 'clim3:field))
+    (when (member id (ids evaluation) :test #'equal)
+      (error 'clim3:duplicate-field :id id))
+    (push id (ids evaluation))
+    (let* ((type (clim3:ptype type))
+	   (known (find-dialog-entry *dialog* id))
+	   (entry (or known
+		      (make-entry id type (if default-p (list default) '()))))
+	   (same-p (and (not (null known))
+			(eq type (entry-type entry))
+			(eq required (required-p entry)))))
+      (setf (entry-type entry) type
+	    (entry-prompt entry) prompt
+	    (required-p entry) required
+	    (entry-enabled-p entry) enabled-p
+	    (gethash id (entries *dialog*)) entry)
+      (when (and (not same-p)
+		 (read-entry entry)
+		 (member id (read-ids evaluation) :test #'equal))
+	(setf (outdated-p evaluation) t))
+      (clim3:keyed id (make-instance 'clim3:field
+			:id id :prompt prompt
+			:child (make-control *dialog* entry))))))
+
+(defun splice (items)
+  (loop for item in items
+	append (if (listp item) (splice item) (list item))))
+
+;;; Return a zone with a row for each of ITEMS, which are zones and lists of
+;;; them.  The prompt of a field is on its left.
+(defun clim3:fields (&rest items)
+  (clim3:table
+   (loop for item in (splice items)
+	 collect (if (typep item 'clim3:field)
+		     (list (clim3:keyed
+			    (list 'prompt (id item))
+			    (clim3-gadgets:text (or (entry-prompt item) "")))
+			   item)
+		     (list (clim3:wrap) item)))
+   :columns '((:align :right) (:align :left))
+   :hspacing 8 :vspacing 6))
+
+;;; Return the value of the field with the id ID, and true, or OTHERWISE and
+;;; NIL if there is no such field, or if what is in it is not right.
+(defun clim3:field-value (id &optional otherwise)
+  (check-dialog 'clim3:field-value)
+  (when (typep *evaluation* 'evaluation)
+    (pushnew id (read-ids *evaluation*) :test #'equal))
+  (let ((entry (find-dialog-entry *dialog* id)))
+    (if (or (null entry) (null (entry-objects entry)))
+	(values otherwise nil)
+	(values (first (entry-objects entry)) t))))
+
+;;; This is for what the user does to a gadget in the dialog.  The user can
+;;; undo it.
+(defun (setf clim3:field-value) (object id)
+  (check-dialog '(setf clim3:field-value))
+  (check-effects-allowed '(setf clim3:field-value))
+  (let* ((dialog *dialog*)
+	 (entry (or (find-dialog-entry dialog id)
+		    (error "There is no field with the id ~s." id)))
+	 (type (entry-type entry))
+	 (field (control entry)))
+    (unless (clim3:ptypep object type)
+      (error "The object ~s is not ~a."
+	     object (clim3-presentation:type-description type)))
+    (cond ((null field)
+	   (put-text-into-entry entry (text-for-object object type))
+	   (read-entry entry))
+	  (t
+	   (put-objects field (list object))
+	   (take-contents entry field (parse-again field))))
+    (setf (touched-p entry) t)
+    (refresh dialog)
+    (show-focused-field dialog))
+  object)
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Evaluating the body.
+
+(defparameter *settling-rounds* 3)
+
+;;; Return the zone, and true if it is right.  It is not if a field that is
+;;; new, or has another type, came after some place where it was read.
+(defun evaluate (dialog)
+  (let* ((evaluation (make-instance 'evaluation))
+	 (zone (let ((*evaluation* evaluation))
+		 (body-zone (funcall (body dialog)))))
+	 (right-p (not (outdated-p evaluation))))
+    (when right-p
+      (setf (ids dialog) (reverse (ids evaluation))
+	    (read-ids dialog) (read-ids evaluation)))
+    (values zone right-p)))
+
+(defun body-zone (result)
+  (if (or (listp result) (typep result 'clim3:field))
+      (clim3:fields result)
+      result))
+
+(defun update-body (dialog)
+  (loop repeat *settling-rounds*
+	do (block round
+	     (clim3:update (body-wrap dialog)
+			   (multiple-value-bind (zone right-p)
+			       (evaluate dialog)
+			     (unless right-p
+			       (return-from round))
+			     zone))
+	     (return-from update-body)))
+  (error 'clim3:dialog-does-not-settle))
+
+(defun find-controls (dialog)
+  (loop for entry being the hash-values of (entries dialog)
+	do (setf (control entry) nil))
+  (labels ((search-zone (zone)
+	     (if (typep zone 'clim3:field)
+		 (setf (control (find-dialog-entry dialog (id zone)))
+		       (clim3:child zone))
+		 (clim3-ext:map-over-children #'search-zone zone))))
+    (search-zone (body-wrap dialog))))
+
+(defun focused-entry (dialog)
+  (find-if (lambda (entry)
+	     (clim3-gadgets::focused-p (control entry)))
+	   (shown-entries dialog)))
+
+;;; Evaluate the body again.  The user goes on in the same field.
+(defun refresh (dialog)
+  (let ((focused (focused-entry dialog)))
+    (update-body dialog)
+    (find-controls dialog)
+    (when (and (not (null focused)) (not (null (control focused)))
+	       (not (clim3-gadgets::focused-p (control focused))))
+      (clim3:focus (control focused)))
+    (loop for entry in (shown-entries dialog)
+	  for field = (control entry)
+	  for reading = (reading field)
+	  do (unless (or (null reading)
+			 (eq (clim3-presentation::reading-type reading)
+			     (field-type field)))
+	       (if (clim3-gadgets::focused-p field)
+		   (show-field field)
+		   (mark-field dialog entry))))))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Following what the user does.
+
+;;; The request for the entire contents of the field that has the focus.  If
+;;; none has it, nothing can be supplied, but this request still says that the
+;;; dialog is what the user is busy with.
+(defclass dialog-request (clim3:input-context)
+  ((%dialog :initarg :dialog :reader dialog)
+   (%field :initarg :field :reader field)))
+
+(defun set-dialog-requests (dialog field part-requests)
+  (setf clim3-ext:*input-context*
+	(append part-requests
+		(list (make-instance 'dialog-request
+			:dialog dialog :field field
+			:type (if (null field)
+				  (clim3:ptype nil)
+				  (field-type field))
+			:prompt (if (null field)
+				    nil
+				    (entry-prompt (entry field)))
+			:tag nil))
+		(outer-requests dialog)))
+  (clim3-presentation::note-input-context (first clim3-ext:*input-context*)))
+
+;;; Return true if the user is busy with DIALOG, and not with a menu or
+;;; another question that something in it has led to.
+(defun current-dialog-p (dialog)
+  (let ((request (clim3-ext:current-request)))
+    (and (open-p dialog)
+	 (typep request 'dialog-request)
+	 (eq (dialog request) dialog))))
+
+(defmethod field-current-p ((dialog dialog) field)
+  (declare (ignore field))
+  (current-dialog-p dialog))
+
+;;; The object goes into the field, and the dialog goes on.
+(defmethod clim3-presentation::supply-to
+    ((context dialog-request) object label gesture)
+  (declare (ignore gesture))
+  (let ((field (field context)))
+    (replace-text field 0 (length (clim3-gadgets:value field))
+		  (object-fragment
+		   object (or label (clim3:input-context-type context))))
+    (follow-contents field)
+    (clim3:focus field)
+    t))
+
+(defun parse-again (field &optional activated-p)
+  (multiple-value-bind (elements indices caret) (contents field)
+    (parse-field field elements indices caret activated-p)))
+
+(defun show-field (field &optional activated-p)
+  (multiple-value-bind (elements indices caret) (contents field)
+    (show-reading field elements indices caret activated-p)))
+
+(defun show-focused-field (dialog &optional activated-p)
+  (let ((entry (focused-entry dialog)))
+    (unless (null entry)
+      (show-field (control entry) activated-p))))
+
+;;; The user has left the field of ENTRY, so a text that is incomplete is
+;;; wrong.  One that is missing is only wrong when the user wants to finish.
+(defun mark-field (dialog entry)
+  (parse-again (control entry)
+	       (or (not (blank-entry-p entry))
+		   (and (required-p entry) (finish-requested-p dialog)))))
+
+(defun status-of-field (dialog reading candidates activated-p)
+  (cond ((failure-shown-p reading activated-p)
+	 (list :error (clim3:parse-error-message
+		       (clim3-presentation::failure reading))))
+	((not (null (complaints dialog)))
+	 (list :error (first (first (complaints dialog)))))
+	((not (null candidates))
+	 (list :candidates candidates))
+	((null (clim3-presentation::failure reading))
+	 (list :hint "Return goes on."))
+	(t
+	 (list :hint (sentence
+		      (clim3-presentation:type-description
+		       (clim3-presentation::reading-type reading)))))))
+
+(defmethod note-reading
+    ((dialog dialog) field reading part-requests candidates activated-p)
+  (let ((entry (entry field)))
+    (when (take-contents entry field reading)
+      (when (member (id entry) (read-ids dialog) :test #'equal)
+	(refresh dialog))
+      (check-again dialog))
+    ;; Otherwise, the field has got another type, and it has been shown.
+    (when (and (eq reading (reading field))
+	       (clim3-gadgets::focused-p field))
+      (set-dialog-requests dialog field part-requests)
+      (show-status dialog
+		   (status-of-field dialog reading candidates activated-p)))))
+
+(defun select-everything (field)
+  (let ((buffer (clim3-gadgets::buffer field)))
+    (clim3-gadgets::operate
+     field
+     (lambda ()
+       (clim3-edit::put-mark buffer '(0 . 0))
+       (clim3-gadgets::put-caret field (clim3-gadgets::text-end buffer))
+       (setf (clim3-gadgets::selection-kind field) :extended)))))
+
+;;; The other methods have to be called first, because one of
+;;; them notes who has the focus.
+(defmethod clim3:focus-gained :around ((field dialog-field))
+  (call-next-method)
+  (when (current-dialog-p (host field))
+    (unless (or (touched-p (entry field))
+		(string= "" (clim3-gadgets:value field)))
+      (select-everything field))
+    (show-field field)))
+
+(defmethod clim3:focus-lost :around ((field dialog-field))
+  (call-next-method)
+  (let ((dialog (host field))
+	(entry (entry field)))
+    (when (and (current-dialog-p dialog) (eq field (control entry)))
+      (mark-field dialog entry)
+      (set-dialog-requests dialog nil '())
+      (show-status dialog (complaint-status dialog)))))
+
+(defun complaint-status (dialog)
+  (if (null (complaints dialog))
+      (list :hint "")
+      (list :error (first (first (complaints dialog))))))
+
+;;; The tab key goes to the next field if there is nothing to complete.
+(defmethod handle-key-first ((field dialog-field) event)
+  (if (equal (clim3:event-keystroke event) '(#\Tab))
+      (let ((before (clim3-gadgets:value field)))
+	(complete-input field)
+	(string/= before (clim3-gadgets:value field)))
+      (call-next-method)))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Finishing.
+
+;;; Return a list of elements (MESSAGE ID*).
+(defun find-complaints (dialog)
+  (if (null (check dialog))
+      '()
+      (let ((answer (let ((*evaluation* :check))
+		      (funcall (check dialog)))))
+	(if (stringp answer)
+	    (list (list answer))
+	    answer))))
+
+;;; Once there was something to complain about, the user sees at once whether
+;;; it has been repaired.
+(defun check-again (dialog)
+  (unless (null (complaints dialog))
+    (setf (complaints dialog)
+	  (if (some #'unfinished-p (shown-entries dialog))
+	      '()
+	      (find-complaints dialog)))))
+
+;;; What a type admits can have changed without any event.
+(defun read-everything (dialog)
+  (let ((changed (remove-if-not #'read-entry (shown-entries dialog))))
+    (when (intersection (mapcar #'id changed) (read-ids dialog) :test #'equal)
+      (refresh dialog))))
+
+(defun values-of-fields (dialog)
+  (loop for entry in (shown-entries dialog)
+	append (if (null (entry-objects entry))
+		   '()
+		   (list (id entry) (first (entry-objects entry))))))
+
+(defun go-to-field (dialog entry)
+  (clim3:focus (control entry))
+  (show-focused-field dialog (finish-requested-p dialog)))
+
+;;; Go to the first field after the one of ENTRY, in order and around, that
+;;; something has to be done to, and return NIL.  If ENTRY is NIL, start with
+;;; the first one.  If there is no such field, and there are no complaints,
+;;; leave the dialog.
+(defun go-on (dialog entry)
+  (read-everything dialog)
+  (let* ((entries (shown-entries dialog))
+	 (rest (rest (member entry entries)))
+	 (next (find-if #'unfinished-p
+			(append rest (ldiff entries rest)))))
+    (cond ((not (null next))
+	   (go-to-field dialog next))
+	  (t
+	   (setf (complaints dialog) (find-complaints dialog))
+	   (when (null (complaints dialog))
+	     (throw (tag dialog) (list (values-of-fields dialog))))
+	   (complain dialog)))
+    nil))
+
+(defun complain (dialog)
+  (let ((entry (find-dialog-entry dialog
+				  (second (first (complaints dialog))))))
+    (unless (or (null entry) (null (control entry)))
+      (clim3:focus (control entry)))
+    (if (null (focused-entry dialog))
+	(show-status dialog (complaint-status dialog))
+	(show-focused-field dialog))))
+
+(defmethod field-activated ((dialog dialog) field)
+  (let ((entry (entry field)))
+    (when (or (and (not (required-p entry))
+		   (clim3-presentation::blank-p (contents field)))
+	      (complete-reading
+	       field (lambda (elements)
+		       (clim3-presentation::read-contents
+			(field-type field) elements))))
+      (follow-contents field)
+      (go-on dialog entry))))
+
+;;; Finish the innermost dialog.  Return NIL if something is missing or wrong,
+;;; and show the user what it is.  Otherwise this function does not return.
+(defun clim3:finish-dialog ()
+  (check-dialog 'clim3:finish-dialog)
+  (check-effects-allowed 'clim3:finish-dialog)
+  (let ((dialog *dialog*))
+    (setf (finish-requested-p dialog) t)
+    (loop for entry in (shown-entries dialog)
+	  do (unless (clim3-gadgets::focused-p (control entry))
+	       (mark-field dialog entry)))
+    (go-on dialog nil)))
+
+(defun clim3:cancel-dialog ()
+  (check-dialog 'clim3:cancel-dialog)
+  (check-effects-allowed 'clim3:cancel-dialog)
+  (throw (tag *dialog*) nil))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Running a dialog.
+
+(defparameter *dialog-width* 320)
+
+(defun dialog-zone (dialog done cancel)
+  (clim3:border
+   14
+   (column (body-wrap dialog)
+	   (clim3:vbrick 8)
+	   (clim3:hframe 0 *dialog-width* nil
+			 (clim3:vbrick *status-height* (status-wrap dialog)))
+	   (clim3:vbrick 8)
+	   (clim3:vsnug
+	    (choice-buttons
+	     (list (cons done #'clim3:finish-dialog)
+		   (cons cancel #'clim3:cancel-dialog))
+	     (lambda (function)
+	       (lambda (&optional gadget)
+		 (declare (ignore gadget))
+		 (funcall function))))))))
+
+(defun focus-first-field (dialog initial-focus)
+  (let ((entries (shown-entries dialog)))
+    (loop for entry in (remove nil (cons (find initial-focus entries
+					       :key #'id :test #'equal)
+					 entries))
+	    thereis (clim3:focus (control entry)))))
+
+(defun run-dialog (dialog initial-focus)
+  (let ((clim3-ext:*input-context* clim3-ext:*input-context*))
+    (setf (outer-requests dialog) clim3-ext:*input-context*)
+    (unwind-protect
+	 (progn
+	   (setf (open-p dialog) t)
+	   (set-dialog-requests dialog nil '())
+	   (focus-first-field dialog initial-focus)
+	   (clim3:event-loop clim3:*port*))
+      (setf (open-p dialog) nil))))
+
+;;; Ask for the values of the fields that BODY describes.  Return a property
+;;; list of the ids and the objects of those that have a value, in their
+;;; order, and true.  Return NIL and NIL if the user cancels the dialog.
+;;;
+;;; CHECK is a function without parameters that is called when every field has
+;;; a value, and before the dialog is left.  It returns NIL if the values go
+;;; together, and otherwise a message, or a list of elements (MESSAGE ID*).
+;;; INITIAL-FOCUS is the id of the field that has the focus first.  The dialog
+;;; is shown on top of WINDOW, which is as for WITH-MODAL-ZONE.
+(defun clim3:accept-values
+    (body &key title window check (done "Done") (cancel "Cancel")
+	    initial-focus)
+  (check-effects-allowed 'clim3:accept-values)
+  (let* ((outer *dialog*)
+	 (dialog (make-instance 'dialog :body body :check check))
+	 (answer (let ((*dialog* dialog))
+		   (update-body dialog)
+		   (find-controls dialog)
+		   (show-status dialog '(:hint ""))
+		   (catch (tag dialog)
+		     (call-with-modal-zone
+		      (lambda ()
+			(run-dialog dialog initial-focus)
+			nil)
+		      (dialog-zone dialog done cancel)
+		      :window window
+		      :title title
+		      :on-return #'clim3:finish-dialog)))))
+    ;; The state of the application can be another one now.
+    (unless (or (null outer) (not (current-dialog-p outer)))
+      (let ((*dialog* outer))
+	(refresh outer)))
+    (if (null answer)
+	(values nil nil)
+	(values (first answer) t))))
+
+(defmacro clim3:accepting-values
+    ((&rest options
+      &key title window check done cancel initial-focus)
+     &body body)
+  (declare (ignore title window check done cancel initial-focus))
+  `(clim3:accept-values (lambda () ,@body) ,@options))

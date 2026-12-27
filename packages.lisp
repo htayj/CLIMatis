@@ -236,6 +236,10 @@
    #:pointer-documentation-pane
    #:interactor-pane
    #:typed-field #:typed-field-object
+   #:accepting-values #:accept-values #:field #:fields #:field-value
+   #:finish-dialog #:cancel-dialog
+   #:no-dialog #:duplicate-field #:dialog-effect-in-body
+   #:dialog-does-not-settle
    #:with-typeout
   ))
 

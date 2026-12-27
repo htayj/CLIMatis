@@ -86,6 +86,7 @@
     typed-input
     typed-fields
     typein
+    dialogs
     transcript
     buffers
     paragraph
