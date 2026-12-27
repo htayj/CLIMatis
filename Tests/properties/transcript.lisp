@@ -311,7 +311,7 @@
              (mapcar (lambda (line) (cons line (clim3-ext:appearance line)))
                      (transcript-lines transcript))))
       (let* ((versions (versions))
-             (open-p (plusp (sb-gray:stream-line-column stream)))
+             (open-p (not (null (clim3-text::open-line transcript))))
              (finished (if open-p (butlast versions) versions)))
         (write-string text stream)
         (loop for (line . version) in finished
@@ -512,6 +512,59 @@
       (holds (equal (list zone)
                     (clim3:children (clim3:find-zone transcript 0))))
       (clim3:disconnect transcript port))))
+
+;;; A transcript that forgets its first lines
+
+(defproperty transcript.a-limit-keeps-the-last-lines
+    ((operations (list (gen-output-operation 1) :max-length 25))
+     (limit (gen-integer-in 1 6)))
+    (:suite :clim3.properties.transcript)
+  (flet ((transcript (limit)
+           (clim3:transcript :style (aref *text-styles* 0) :color (aref *zone-colors* 0)
+                             :limit limit)))
+    (let* ((limited (transcript limit))
+           (entire (transcript nil))
+           (limited-stream (clim3:make-text-output-stream limited))
+           (entire-stream (clim3:make-text-output-stream entire))
+           (children '()))
+      (dolist (operation operations)
+        (run-output-operation limited-stream operation)
+        (run-output-operation entire-stream operation)
+        (let ((open-p (not (null (clim3-text::open-line limited))))
+              (lines (transcript-lines limited)))
+          (holds (<= (length lines) (if open-p (1+ limit) limit)))
+          (holds (equal (transcript-cells limited)
+                        (last (transcript-cells entire) (length lines))))
+          (holds (<= (min limit (clim3:zone-count entire)) (length lines)))
+          (dolist (line lines)
+            (when (typep line '(or clim3-text::row clim3-text::indented))
+              (clim3-ext:map-over-children (lambda (child) (pushnew (list child line) children
+                                                                    :test #'equal))
+                                           line)))
+          (loop for (child line) in children
+                do (holds (eq (clim3-ext:parent child)
+                              (if (member line lines) line nil)))))))))
+
+(5am:test (transcript.lines-beyond-the-limit-are-garbage
+           :suite :clim3.properties.transcript)
+  (let* ((transcript (clim3:transcript :limit 5))
+         (stream (clim3:make-text-output-stream transcript)))
+    (call-with-damage-window
+     (clim3:vscroll transcript) 100 60 1
+     (lambda (entry)
+       (let ((lines '()))
+         (dotimes (i 30)
+           (clim3:present i :stream stream)
+           (terpri stream)
+           (push (sb-ext:make-weak-pointer
+                  (clim3:find-zone transcript (1- (clim3:zone-count transcript))))
+                 lines)
+           (clim3-framebuffer:update-entry entry))
+         (dotimes (i 3)
+           (clim3-framebuffer:update-entry entry))
+         (sb-ext:gc :full t)
+         ;; The stack can contain one of them by accident.
+         (5am:is (<= 5 (count-if #'sb-ext:weak-pointer-value lines) 7)))))))
 
 ;;; Collecting output
 

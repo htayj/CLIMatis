@@ -344,3 +344,43 @@ addition to what is laid out when nothing changes. Another highlight color is sh
                    (not (find #\Newline text))))
         (when (typep presentation 'clim3-ext:presented-line)
           (holds (string= (remove #\Return text) (clim3-text:line-string presentation))))))))
+
+(defproperty text-streams.a-line-can-be-deleted-under-the-pointer
+    ((limit (gen-integer-in 1 5)) (count (gen-integer-in 1 12)) (pressed-p (gen-boolean))
+     (row (gen-natural)))
+    (:suite :clim3.properties.text-streams)
+  "Also while a button is pressed on a presentation in it."
+  (let* ((clim3-ext:*input-context* (nested-contexts 'integer))
+         (clim3-ext:*command-table* nil)
+         (transcript (clim3:transcript :limit limit))
+         (stream (clim3:make-text-output-stream transcript)))
+    (flet ((write-row (number)
+             (clim3:present number :stream stream)
+             (terpri stream)))
+      (dotimes (i limit)
+        (write-row i))
+      (call-with-damage-window
+       (clim3:vscroll transcript) 100 120 1
+       (lambda (entry)
+         (clim3-framebuffer:update-entry entry)
+         (let* ((height (clim3:height (clim3:find-zone transcript 0)))
+                (row (mod row limit))
+                (vpos (+ 2 (* row height))))
+           (flet ((click ()
+                    (prog1 (catch :accept
+                             (clim3-framebuffer:handle-button-press entry 1 0)
+                             :nothing)
+                      (clim3-framebuffer:handle-button-release entry 1 0))))
+             (clim3-framebuffer:handle-pointer-position entry 2 vpos)
+             (clim3-framebuffer:update-entry entry)
+             (when pressed-p
+               (catch :accept
+                 (clim3-framebuffer:handle-button-press entry 1 0)))
+             (dotimes (i count)
+               (write-row (+ limit i))
+               (clim3-framebuffer:update-entry entry))
+             (when pressed-p
+               (clim3-framebuffer:handle-button-release entry 1 0))
+             (clim3-framebuffer:handle-pointer-position entry 3 vpos)
+             (clim3-framebuffer:update-entry entry)
+             (holds (eql (+ row count) (click))))))))))

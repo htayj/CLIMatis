@@ -859,6 +859,17 @@
           painted
           (rest painted)))))
 
+(define-planted-defect transcript.the-limit-deletes-the-last-lines
+    (:suite :clim3.properties.transcript :function clim3-text::delete-first-lines)
+  (lambda (transcript)
+    (unless (null (clim3-text::limit transcript))
+      (loop while (> (clim3:zone-count transcript) (clim3-text::limit transcript))
+            do (clim3:delete-zone transcript (1- (clim3:zone-count transcript)))))))
+
+(define-planted-defect transcript.zones-in-deleted-lines-keep-their-parent
+    (:suite :clim3.properties.transcript :function clim3-text::release-output)
+  (constantly nil))
+
 (define-planted-defect scrolling.position-is-not-limited
     (:suite :clim3.properties.scrolling :function clim3-layout::limit-position)
   (lambda (position size available-size)

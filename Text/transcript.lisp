@@ -80,13 +80,19 @@
   ((%style :initarg :style :reader style)
    (%color :initarg :color :reader color)
    (%wrap-p :initarg :wrap-p :initform nil :reader wrap-p)
+   ;; The largest number of lines that are kept, or NIL.
+   (%limit :initarg :limit :initform nil :reader limit)
    (%line-format :initform nil :accessor clim3-ext:sink-line-format)
    ;; The last line, or NIL if subsequent output starts a new one.
    (%open-line :initform nil :accessor open-line)))
 
-(defun clim3:transcript (&key style color wrap)
+;;; If LIMIT is not NIL, then the first lines are deleted when a line has
+;;; ended and there are more than LIMIT of them.
+(defun clim3:transcript (&key style color wrap limit)
+  (check-type limit (or null (integer 1)))
   (make-instance 'clim3:transcript
     :wrap-p wrap
+    :limit limit
     :style (if (null style)
 	       clim3:*default-text-style*
 	       (clim3:merge-text-styles style))
@@ -129,10 +135,28 @@
 (defmethod clim3-ext:append-tab ((sink clim3:transcript) position)
   (append-stop (ensure-open-line sink) position))
 
+;;; CHILD is a line or a block that is not shown any more.  The zones in it
+;;; can be used again.
+(defun release-output (child)
+  (typecase child
+    (row (clim3-ext:map-over-children
+	  (lambda (zone) (setf (clim3-ext:parent zone) nil))
+	  child))
+    (indented (setf (clim3:children child) nil))
+    (t (setf (clim3-ext:parent child) nil))))
+
+(defun delete-first-lines (transcript)
+  (unless (null (limit transcript))
+    (loop while (> (clim3:zone-count transcript) (limit transcript))
+	  do (let ((line (clim3:find-zone transcript 0)))
+	       (clim3:delete-zone transcript 0)
+	       (release-output line)))))
+
 (defmethod clim3-ext:end-line ((sink clim3:transcript))
   (when (null (open-line sink))
     (add-line sink))
-  (setf (open-line sink) nil))
+  (setf (open-line sink) nil)
+  (delete-first-lines sink))
 
 (defmethod clim3-ext:append-block ((sink clim3:transcript) zone)
   (setf (open-line sink) nil)
@@ -142,21 +166,13 @@
 			 (make-instance 'indented
 			   :left (left-margin format)
 			   :right (right-margin format)
-			   :children zone)))))
+			   :children zone))))
+  (delete-first-lines sink))
 
 (defmethod clim3-ext:sink-column ((sink clim3:transcript))
   (if (null (open-line sink))
       0
       (column (open-line sink))))
-
-;;; CHILD is a line or a block that is not shown any more.
-(defun release-output (child)
-  (typecase child
-    (row (clim3-ext:map-over-children
-	  (lambda (zone) (setf (clim3-ext:parent zone) nil))
-	  child))
-    (indented (setf (clim3:children child) nil))
-    (t (setf (clim3-ext:parent child) nil))))
 
 ;;; The zones that were in the output can be used again.
 (defmethod clim3-ext:clear-sink ((sink clim3:transcript))

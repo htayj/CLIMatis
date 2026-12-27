@@ -1023,6 +1023,14 @@
 (define-regression paragraph.characters-are-found.second-line
   paragraph.characters-are-found ((:text "aaaa bbbb" 0 0)) 40 :center 6)
 
+(define-regression transcript.a-limit-keeps-the-last-lines.zones
+  transcript.a-limit-keeps-the-last-lines
+  ((:zone 5 5) (:terpri) (:string "a") (:block 5 6) (:margins 1 2 ((:block 5 7)))
+   (:terpri) (:string "b")) 2)
+
+(define-regression text-streams.a-line-can-be-deleted-under-the-pointer.pressed
+  text-streams.a-line-can-be-deleted-under-the-pointer 2 3 t 0)
+
 (define-regression graphs.merged-objects-have-one-node-each.diamond
   graphs.merged-objects-have-one-node-each
   ((0 1) (1 2) (0 2)) ((5 5) (6 6) (7 7) (5 5) (5 5) (5 5)) (0) :horizontal nil)
