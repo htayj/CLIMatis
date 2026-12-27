@@ -131,9 +131,15 @@
   (clim3-ext:ensure-hsprawl-valid (page-view zone))
   (setf (clim3-ext:hsprawl zone) (clim3:hsprawl (page-view zone))))
 
+(defun page-vsprawl (page)
+  (clim3-sprawl:sprawl 0 (needed-height page) nil))
+
 (defmethod clim3-ext:compute-vsprawl ((zone page))
-  (setf (clim3-ext:vsprawl zone)
-	(clim3-sprawl:sprawl 0 (needed-height zone) nil)))
+  (setf (clim3-ext:vsprawl zone) (page-vsprawl zone)))
+
+(defmethod clim3-ext:compute-vsprawl-for-width ((zone page) width)
+  (declare (ignore width))
+  (page-vsprawl zone))
 
 (defmethod clim3-ext:impose-child-layouts ((zone page))
   (let ((view (page-view zone))
