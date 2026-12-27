@@ -22,6 +22,9 @@
 
 ;;; Cases that catch the planted defects.
 
+(define-regression inspect.secrets-are-absent.command-and-field
+  inspect.secrets-are-absent 7251)
+
 (define-regression inspect.a-person-can-be-described.undo-is-disabled
   inspect.a-person-can-be-described "Ada" 5/4)
 

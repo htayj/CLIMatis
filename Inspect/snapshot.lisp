@@ -8,12 +8,31 @@
       (error "There is no current application on a framebuffer port."))
     application))
 
+;;; A request, a parameter or a field can have no value yet.  In that
+;;; case even an empty sequence or an unchosen alternative matters.
+(defun secret-declaration-p (type)
+  (or (clim3-presentation:secret-type type nil)
+      (typecase type
+	(clim3:sequence-type
+	 (secret-declaration-p (clim3:element-type type)))
+	((or clim3:and-type clim3:or-type)
+	 (some #'secret-declaration-p (clim3:types type)))
+	(clim3:satisfying-type
+	 (secret-declaration-p (clim3-presentation::leading-type type))))))
+
+(defun secret-request-p (request)
+  (let ((type (clim3:input-context-type request))
+	(default (clim3-presentation::default request)))
+    (or (secret-declaration-p type)
+	(and default (clim3-presentation:secret-type type (first default))))))
+
 (defun request-data (request)
-  (list :request request
-	:type (clim3:input-context-type request)
-	:prompt (clim3:input-context-prompt request)
-	:part-p (clim3-ext:part-request-p request)
-	:active-p (not (null (member request clim3-ext:*input-context*)))))
+  (list* :request request
+	 :type (clim3:input-context-type request)
+	 :prompt (clim3:input-context-prompt request)
+	 :part-p (clim3-ext:part-request-p request)
+	 :active-p (not (null (member request clim3-ext:*input-context*)))
+	 (when (secret-request-p request) (list :secret-p t))))
 
 ;;; Name the check that failed.  An application need not say why its
 ;;; COMMAND-ENABLED-P method returned false.
@@ -33,7 +52,11 @@
       (clim3:map-over-command-names
        (lambda (name)
 	 (let ((reason (inactive-reason name)))
-	   (push (list :name name :active-p (null reason) :reason reason)
+	   (push (list* :name name :active-p (null reason) :reason reason
+			(when (loop for parameter in (clim3-ext:command-parameters name)
+				    thereis (secret-declaration-p
+					     (clim3-ext:parameter-type parameter)))
+			  (list :secret-p t)))
 		 result)))
        table))
     (nreverse result)))
@@ -41,7 +64,7 @@
 ;;; TRANSLATE is the applicability query, not CALL-TRANSLATOR.  Only
 ;;; ordinary translations have an answer now.  In particular, a drag
 ;;; needs a destination, and an action must never be tried here.
-(defun translation-data (zone translator request)
+(defun translation-data (zone translator request secret-p)
   (let* ((kind (cond ((typep translator 'clim3:drag-translator) :drag)
 		     ((typep translator 'clim3:menu-translator) :menu)
 		     ((clim3-presentation::action-p translator) :action)
@@ -50,19 +73,36 @@
 		   (clim3-presentation::translate
 		    translator (clim3:gem zone)
 		    (clim3:presentation-label zone) request))))
-    (list :translator (clim3:translator-name translator)
-	  :request request :kind kind
-	  :gesture (clim3:translator-gesture translator)
-	  :menu-p (clim3:translator-menu-p translator)
-	  :priority (clim3:translator-priority translator)
-	  :command (when (typep (second result) 'clim3:command-type)
-		     (first result)))))
+    (list* :translator (clim3:translator-name translator)
+	   :request request :kind kind
+	   :gesture (clim3:translator-gesture translator)
+	   :menu-p (clim3:translator-menu-p translator)
+	   :priority (clim3:translator-priority translator)
+	   (cond ((or secret-p (secret-request-p request)
+		      (and result (clim3-application::secret-answer-type
+				   (clim3:input-context-type request)
+				   (first result) (second result))))
+		  (list :secret-p t))
+		 (t (list :command (when (typep (second result) 'clim3:command-type)
+				     (first result))))))))
 
-(defun translations (zone &optional (gesture t))
+;;; Copying the text of an enclosing presentation would copy the secret too.
+(defun secret-content-p (zone)
+  (when (and (typep zone 'clim3:presentation)
+	     (clim3-presentation:secret-type
+	      (clim3:presentation-label zone) (clim3:gem zone)))
+    (return-from secret-content-p t))
+  (clim3-ext:map-over-children
+   (lambda (child)
+     (when (secret-content-p child) (return-from secret-content-p t)))
+   zone)
+  nil)
+
+(defun translations (zone &optional (gesture t) (secret-p (secret-content-p zone)))
   (loop for (translator . request)
 	  in (clim3:applicable-translators zone clim3-ext:*input-context*
 					    gesture)
-	collect (translation-data zone translator request)))
+	collect (translation-data zone translator request secret-p)))
 
 ;;; Half-open pixel bounds, before clipping.  A child of a zone with
 ;;; no space need not have a layout at all.
@@ -78,24 +118,32 @@
 	      (pixel (+ top (* scale (clim3:height zone)))))))))
 
 (defun presentation-data (entry zone)
-  (let ((translations (translations zone)))
-    (list :zone zone :object (clim3:gem zone)
-	  :type (clim3:presentation-label zone)
-	  :text (copy-seq (clim3-ext:zone-copy-text zone))
-	  :bounds (bounds entry zone)
-	  :sensitive-p (not (null (clim3:sensitive-p zone)))
-	  :translations translations
-	  :commands (loop for data in translations
-			  for command = (getf data :command)
-			  when command collect command))))
+  (let* ((secret-p (secret-content-p zone))
+	 (translations (translations zone t secret-p)))
+    (list* :zone zone :type (clim3:presentation-label zone)
+	   :bounds (bounds entry zone)
+	   :sensitive-p (not (null (clim3:sensitive-p zone)))
+	   :translations translations
+	   :commands (loop for data in translations
+			   for command = (getf data :command)
+			   when command collect command)
+	   (if secret-p
+	       (list :secret-p t)
+	       (list :object (clim3:gem zone)
+		     :text (copy-seq (clim3-ext:zone-copy-text zone)))))))
 
 (defun field-data (entry)
-  (list :id (clim3-application::id entry)
-	:prompt (clim3-application::entry-prompt entry)
-	:type (clim3-application::entry-type entry)
-	:required-p (clim3-application::required-p entry)
-	:enabled-p (clim3-application::entry-enabled-p entry)
-	:control (clim3-application::control entry)))
+  (let ((type (clim3-application::entry-type entry)))
+    (list* :id (clim3-application::id entry)
+	   :prompt (clim3-application::entry-prompt entry)
+	   :type type
+	   :required-p (clim3-application::required-p entry)
+	   :enabled-p (clim3-application::entry-enabled-p entry)
+	   :control (clim3-application::control entry)
+	   (when (or (secret-declaration-p type)
+		     (some (lambda (object) (clim3-presentation:secret-type type object))
+			   (clim3-application::entry-objects entry)))
+	     (list :secret-p t)))))
 
 (defun dialog-data (dialog)
   (list :dialog dialog
