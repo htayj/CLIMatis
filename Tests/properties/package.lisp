@@ -89,6 +89,7 @@
     typed-input
     input-history
     typed-fields
+    pickers
     typein
     dialogs
     keyboard

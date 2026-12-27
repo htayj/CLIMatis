@@ -124,3 +124,73 @@
    'clim3-demo-typed-input:typed-input
    `(,@(type-events "pay zoe")
      ,(check-line-status :error "Nobody has the name zoe."))))
+
+(defun calendars ()
+  (find-zones-if (lambda (zone) (typep zone 'clim3-application::picker-zone))))
+
+(defun check-calendar (shown-p)
+  (check (lambda (demo)
+	   (declare (ignore demo))
+	   (is (eq shown-p (not (null (calendars))))))))
+
+(defun zones-in-calendar (predicate)
+  (let ((zones '()))
+    (labels ((walk (zone)
+	       (when (funcall predicate zone)
+		 (push zone zones))
+	       (clim3-ext:map-over-children #'walk zone)))
+      (mapc #'walk (calendars)))
+    (nreverse zones)))
+
+(defun click-date (date)
+  `(:call ,(lambda (demo)
+	     (declare (ignore demo))
+	     (list (click-on
+		    (first (zones-in-calendar
+			    (lambda (zone)
+			      (and (typep zone 'clim3:presentation)
+				   (typep (clim3:gem zone)
+					  'clim3-demo-typed-input::day)
+				   (= date (clim3-demo-typed-input::date
+					    (clim3:gem zone))))))))))))
+
+;;; INDEX is 0 for the month before, and 1 for the next one.
+(defun turn-month (index)
+  `(:call ,(lambda (demo)
+	     (declare (ignore demo))
+	     (list (click-on
+		    (elt (zones-in-calendar
+			  (lambda (zone) (typep zone 'clim3-gadgets:button)))
+			 index))))))
+
+(test typed-input.calendar
+  (run-script
+   'clim3-demo-typed-input:typed-input
+   `(,@(type-events "book-leave ada.abel ")
+     ,(check-calendar nil)
+     (:key :f4)
+     ,(check-calendar t)
+     ,(turn-month 1)
+     (:snapshot "calendar")
+     ,(click-date 30)
+     ,(check-line "book-leave ada.abel 2027-01-30 ")
+     ,@(type-events "to ")
+     (:key :f4)
+     ,(turn-month 1)
+     ,(turn-month 1)
+     ,(turn-month 1)
+     ,(turn-month 0)
+     ,(click-date 2)
+     (:snapshot "calendar-end")
+     (:key #\Esc)
+     ,(check-calendar nil)
+     (:key #\Return)
+     ,(check-entries '("ada.abel" "2027-01-30 to 2027-02-02")))))
+
+(test typed-input.weekdays
+  (is (= 3 (clim3-demo-typed-input::weekday
+	    (clim3-demo-typed-input::find-day "2026-12-24"))))
+  (is (= 1 (clim3-demo-typed-input::weekday
+	    (clim3-demo-typed-input::find-day "2000-02-29"))))
+  (is (= 4 (clim3-demo-typed-input::weekday
+	    (clim3-demo-typed-input::find-day "1999-12-31")))))

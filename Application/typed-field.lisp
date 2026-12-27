@@ -39,7 +39,9 @@
    (%yanked :initform nil :accessor yanked)
    ;; Either NIL, or a list of the entries, the index of the one that has
    ;; replaced the contents, what was there before, and the contents after that.
-   (%recalled :initform nil :accessor recalled))
+   (%recalled :initform nil :accessor recalled)
+   ;; See the class PICKER.
+   (%picker :initform nil :accessor picker))
   (:default-initargs
    :host nil :given-objects '()
    :edit-table clim3-gadgets:*text-field-table*))
@@ -48,7 +50,7 @@
   '((%host :invisible) (%given-objects :object) (%told-objects :derived)
     (%known-objects :derived) (%modified-p :derived) (%known-elements :derived)
     (%known-caret :derived) (%reading :derived) (%indices :derived)
-    (%yanked :derived) (%recalled :derived)))
+    (%yanked :derived) (%recalled :derived) (%picker :derived)))
 
 ;;; This function is called when the contents of FIELD mean READING.
 ;;; PART-REQUESTS are the requests for the parts at the caret, innermost
@@ -179,7 +181,8 @@
 		  (part-requests
 		   field (clim3-presentation::parts-at reading caret) indices)
 		  (clim3-presentation::candidates-at reading caret)
-		  activated-p)))
+		  activated-p)
+    (follow-picker field)))
 
 (defun objects-of (reading)
   (if (null (clim3-presentation::failure reading))
@@ -395,9 +398,16 @@
 (defgeneric handle-key-first (field event))
 
 (defmethod handle-key-first ((field clim3:typed-field) event)
-  (if (equal (clim3:event-keystroke event) '(#\Tab))
-      (complete-input field)
-      (handle-history-key field event)))
+  (cond ((equal (clim3:event-keystroke event) '(#\Tab))
+	 (complete-input field))
+	((clim3:event-matches-p event :picker)
+	 (toggle-picker field)
+	 t)
+	((and (picker-shown-p field) (clim3:event-matches-p event :abort))
+	 (dismiss-picker field)
+	 t)
+	(t
+	 (handle-history-key field event))))
 
 (defmethod clim3:handle-event
     ((field clim3:typed-field) (event clim3:key-press-event))
