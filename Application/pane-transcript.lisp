@@ -20,13 +20,20 @@
 		    :wrap t
 		    :limit limit))
 
+;;; Return the zone for the frame.  The text starts where the one in the field
+;;; does.
+(defun transcript-area (pane)
+  (clim3:hbox* (clim3:hbrick *line-margin*) (transcript-scroller pane)))
+
 ;;; The frame of the transcript is always there, so that an update that adds or
 ;;; removes the transcript does not touch the field.
 (defun show-transcript (pane)
   (let ((lines (transcript-lines pane))
 	(frame (transcript-frame pane)))
     (cond ((null lines)
-	   (setf (clim3:children frame) nil)
+	   (unless (null (clim3:children frame))
+	     (setf (clim3:children (clim3:children frame)) '())
+	     (setf (clim3:children frame) nil))
 	   (setf (clim3:vsprawl frame) (clim3-sprawl:sprawl 0 0 0)))
 	  (t
 	   (when (null (transcript pane))
@@ -38,8 +45,8 @@
 		     (clim3-gadgets::make-scroller
 		      (clim3:following-vscroll
 		       (clim3:selectable-output transcript))))))
-	   (unless (eq (clim3:children frame) (transcript-scroller pane))
-	     (setf (clim3:children frame) (transcript-scroller pane)))
+	   (when (null (clim3:children frame))
+	     (setf (clim3:children frame) (transcript-area pane)))
 	   (setf (clim3:vsprawl frame)
 		 (clim3-sprawl:sprawl *transcript-line-height*
 				      (* lines *transcript-line-height*)

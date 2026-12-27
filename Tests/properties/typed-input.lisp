@@ -1744,3 +1744,49 @@ paints in RECTANGLE, and the first one outside of it as (COLUMN ROW), or NIL."
          (holds (equal '("What: 7") (mapcar #'first (shown-answers transcript))))))
      (append (loop repeat wrong-count collect (lambda () (throw :accept "wrong")))
              (list (lambda () (clim3:supply 7 'integer)))))))
+
+;;; The lines of a pane begin at the same place, also in a typein.
+
+(defun zone-left-edge (zone)
+  (loop for ancestor = zone then (clim3-ext:parent ancestor)
+        while (clim3:zone-p (clim3-ext:parent ancestor))
+        sum (clim3:hpos ancestor)))
+
+(defun left-edges (pane)
+  "Where the text of the prompt, of the field, of the status line, and of the transcript starts."
+  (clim3-framebuffer:update-entry (typing-entry))
+  (flet ((edge (class zone)
+           (zone-left-edge (first (zones-in class zone)))))
+    (append (list (edge 'clim3-text:text (clim3-application::prompt-wrap pane))
+                  (+ clim3-gadgets::*text-margin*
+                     (edge 'clim3-gadgets::edit-line (clim3-application::field-wrap pane)))
+                  (edge 'clim3-text:text (clim3-application::status-wrap pane)))
+            (if (null (clim3-application::transcript pane))
+                '()
+                (list (edge 'clim3-text::row (clim3-application::transcript pane)))))))
+
+(defproperty typed-input.the-lines-of-a-pane-begin-at-the-same-place
+    ((text (gen-member "" "Al" "12" "x")) (transcript-p (gen-boolean)) (typein-p (gen-boolean)))
+    (:suite :clim3.properties.typed-input)
+  (let ((*typing-pane-options* (if transcript-p '(:transcript-lines 4) '()))
+        (checked-p nil))
+    (call-with-typing
+     (lambda ()
+       (set-test-entry-size (typing-entry) 500 300)
+       (when transcript-p
+         (write-line "output" (clim3:interactor-stream clim3:*application*)))
+       (when typein-p
+         (setf (clim3:child (clim3:child (clim3-framebuffer:zone (typing-entry))))
+               (clim3-gadgets:text-field)))
+       (clim3:accept 'typed-name))
+     (list (lambda ()
+             (let* ((pane (if typein-p
+                              (first (zones-in 'clim3-application::typein-pane
+                                               (clim3-framebuffer:zone (typing-entry))))
+                              *typing-pane*))
+                    (field (clim3-application::field (clim3-application::session pane))))
+               (clim3:focus field)
+               (clim3-framebuffer:handle-text-input (typing-entry) text)
+               (holds (= 1 (length (remove-duplicates (left-edges pane)))))
+               (setf checked-p t)))))
+    (holds checked-p)))

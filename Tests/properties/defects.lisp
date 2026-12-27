@@ -5342,3 +5342,7 @@
     (:suite :clim3.properties.dialogs :function clim3-application::finished-values)
   (lambda (dialog)
     (values (clim3-application::values-of-fields dialog) t)))
+
+(define-planted-defect typed-input.the-status-line-begins-elsewhere
+    (:suite :clim3.properties.typed-input :function clim3-application::status-margin)
+  (lambda () (clim3:hbrick 0)))

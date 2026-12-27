@@ -5170,3 +5170,9 @@
 
 (define-regression dialogs.forms-are-read-at-the-end.wrong
   dialogs.forms-are-read-at-the-end t t)
+
+(define-regression typed-input.the-lines-of-a-pane-begin-at-the-same-place.transcript
+  typed-input.the-lines-of-a-pane-begin-at-the-same-place "x" t nil)
+
+(define-regression typed-input.the-lines-of-a-pane-begin-at-the-same-place.typein
+  typed-input.the-lines-of-a-pane-begin-at-the-same-place "Al" nil t)

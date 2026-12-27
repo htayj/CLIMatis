@@ -154,13 +154,25 @@
 ;;;
 ;;; What the pane shows.
 
-(defun line-of-text (string)
-  (clim3:hscroll (clim3:left (clim3-gadgets:text string))))
+;;; The space to the left of all lines of the pane.  Their text starts where the
+;;; text in the field does.
+(defparameter *line-margin* 5)
 
-;;; What the last line shows has the same margin as a name that can be
-;;; clicked on.
+(defun line-of-text (string)
+  (clim3:hbox* (clim3:hbrick *line-margin*)
+	       (clim3:hscroll (clim3:left (clim3-gadgets:text string)))))
+
+;;; The space around a name that can be clicked on.
+(defparameter *candidate-margin* 3)
+
+;;; What comes before a zone with that space around it.
+(defun status-margin ()
+  (clim3:hbrick (- *line-margin* *candidate-margin*)))
+
 (defun status-line (zone)
-  (clim3:hscroll (clim3:left (clim3:border 3 zone))))
+  (clim3:hbox* (status-margin)
+	       (clim3:hscroll
+		(clim3:left (clim3:border *candidate-margin* zone)))))
 
 (defun show-prompt (pane)
   (let ((session (session pane)))
@@ -189,9 +201,9 @@
   (make-instance 'clim3:standard-presentation
     :gem (clim3-presentation::candidate-object candidate)
     :type (shown-type candidate)
-    :content (clim3:border 3 (clim3-gadgets:text
-			      (clim3-presentation::candidate-name
-			       candidate)))))
+    :content (clim3:border *candidate-margin*
+			   (clim3-gadgets:text
+			    (clim3-presentation::candidate-name candidate)))))
 
 ;;; Return true if a zone for either one of two candidates looks and does the
 ;;; same.
@@ -218,7 +230,8 @@
 		    collect (or known
 				(cons candidate (candidate-zone candidate))))))
     (setf (clim3:children box)
-	  (append (loop for (nil . zone) in now
+	  (append (list (status-margin))
+		  (loop for (nil . zone) in now
 			collect zone
 			collect (clim3:hbrick 6))
 		  (if (null rest)
