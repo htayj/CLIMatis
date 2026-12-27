@@ -100,7 +100,7 @@
 
 (clim3-ext:declare-changes-noted
  '(raise sink outline decorated shadowed labelled-vbox labelled-hbox
-   cover backdrop focus-mark button butcon toggle
+   cover backdrop focus-mark button-edges button butcon toggle
    choice item-zone box radio-box check-box list-box option-pane option-label
    menu-bar menu-heading menu-entry menu-panel bar-action
    scroller text-control text-field text-editor text-rows
@@ -134,6 +134,10 @@
  :functions (list #'active-p #'actions #'enabled-p #'clim3:action
 		  #'on-change #'on-drag
 		  #'backdrop-opacity #'highlighted-p #'marked-p #'focused-p))
+
+(clim3-ext:declare-changes-noted
+ '(button butcon)
+ :functions (list #'pressed-p #'armed-button #'entered-p))
 
 ;;; The track is not told when a slider gets another range, so it is one of
 ;;; the parts that are marked together with the slider.
@@ -174,6 +178,10 @@
   (and (call-next-method)
        (part-noted-p zone #'marked-p #'focused-p)))
 
+(defmethod clim3-ext:changes-noted-p ((zone button-edges))
+  (and (call-next-method)
+       (part-noted-p zone #'pressed-p #'armed-button #'entered-p)))
+
 (defun map-over-parts (function gadget)
   (mapc function (distant-parts gadget))
   (when (typep gadget 'clim3-ext:compound-mixin)
@@ -203,6 +211,22 @@
   (define-state-writers
     (enabled-p gadget) (on-change value-gadget) (on-drag value-gadget)
     (highlighted-p highlight-mixin) (focused-p focus-mixin)))
+
+;;; The pointer goes over many buttons without pressing them.
+(defun mark-edges (button)
+  (map-over-parts (lambda (part)
+		    (when (typep part 'button-edges)
+		      (clim3-zone::mark-changed part)))
+		  button))
+
+(defmethod (setf armed-button) :after (new-value (button release-action))
+  (declare (ignore new-value))
+  (mark-edges button))
+
+(defmethod (setf entered-p) :after (new-value (button release-action))
+  (declare (ignore new-value))
+  (unless (null (armed-button button))
+    (mark-edges button)))
 
 (defmethod (setf content) :after (new-content (zone decorated))
   (declare (ignore new-content))

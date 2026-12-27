@@ -44,6 +44,29 @@
 (define-regression keys.keypad-follows-num-lock.shift-with-num-lock
   keys.keypad-follows-num-lock 7 #x1001)
 
+(define-regression keys.caps-lock-is-not-for-shortcuts.control
+  keys.caps-lock-is-not-for-shortcuts #x2040)
+
+(define-regression keys.caps-lock-is-not-for-shortcuts.typed
+  keys.caps-lock-is-not-for-shortcuts #x2000)
+
+(define-regression gadgets.a-held-button-is-sunk.leave-and-return
+  gadgets.a-held-button-is-sunk :button
+  ((:move t) (:press 1) (:move nil) (:move t) (:release 1)))
+
+(define-regression gadgets.a-held-button-is-sunk.flat
+  gadgets.a-held-button-is-sunk :butcon ((:move t) (:press 1) (:lose)))
+
+(define-regression scrolling.view-matches-a-model.shift-and-wheel
+  scrolling.view-matches-a-model clim3:scroll (300 300)
+  ((:shift-wheel 0 2) (:shift-wheel 1 0) (:wheel 0 1)))
+
+(define-regression focus.is-scrolled-into-view.tab
+  focus.is-scrolled-into-view 3 (30 30 30) ((:tab) (:tab) (:back-tab) (:focus 2)))
+
+(define-regression focus.is-scrolled-into-view.click
+  focus.is-scrolled-into-view 1 (30 30 30 30) ((:scroll 10) (:click 1) (:click 69)))
+
 (define-regression mailbox.drops-only-superseded-events.pin-1
   mailbox.drops-only-superseded-events ((:push :motion 1 0) (:push :motion 0 0)))
 
@@ -368,6 +391,14 @@
   sdl.keypad-of-a-real-keymap t
   ((7 nil nil) (7 t nil) (7 nil t) (7 t t) (5 nil nil) (10 nil nil) (10 t nil)))
 
+(define-regression sdl.caps-lock-of-a-real-keymap.shortcuts
+  sdl.caps-lock-of-a-real-keymap nil
+  ((:control nil t) (:control t t) (:meta nil t) (:super nil t) (:control nil nil)))
+
+(define-regression sdl.caps-lock-of-a-real-keymap.text
+  sdl.caps-lock-of-a-real-keymap t
+  ((:none nil t) (:none t t) (:none t nil) (:none nil nil) (:control nil t)))
+
 (define-regression sdl.hyper-of-a-real-keymap.modifier-of-super
   sdl.hyper-of-a-real-keymap "Hyper_L" "Mod4" t ((0 t) (2 t) (4 t) (3 nil)))
 
@@ -388,6 +419,15 @@
 
 (define-regression events.clx-keypad-follows-num-lock.shift-with-num-lock
   events.clx-keypad-follows-num-lock 7 4 #x11)
+
+(define-regression events.clx-caps-lock-is-not-for-shortcuts.control
+  events.clx-caps-lock-is-not-for-shortcuts 25 #x06)
+
+(define-regression events.clx-caps-lock-is-not-for-shortcuts.typed
+  events.clx-caps-lock-is-not-for-shortcuts 0 #x02)
+
+(define-regression events.clx-caps-lock-is-not-for-shortcuts.typed-with-shift
+  events.clx-caps-lock-is-not-for-shortcuts 0 #x03)
 
 (define-regression events.clx-clicks-are-counted.far-apart
   events.clx-clicks-are-counted 0 ((0 1 0 0 0) (0 1 10 12 0)))
@@ -781,6 +821,12 @@
 
 (define-regression pointer-documentation.changes-are-noted-once.request
   pointer-documentation.changes-are-noted-once (:empty) () ((:context integer)))
+
+;;; The pointer stays on a presentation that a gesture is for.
+(define-regression pointer-documentation.changes-are-noted-once.request-under-gestures
+  pointer-documentation.changes-are-noted-once
+  (:gem 5 (:empty)) ((t t :select 0 t :action))
+  ((:move 5 5) (:context string)))
 
 (define-regression presentation-types.admission-matches-reference.keyword
   presentation-types.admission-matches-reference (keyword symbol real))

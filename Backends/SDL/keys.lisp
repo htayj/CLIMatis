@@ -63,6 +63,17 @@
 	(t
 	 (logior +mod-hyper+ modifiers))))
 
+;;; Return the modifiers that select which character a key gives.  Caps Lock
+;;; is for writing, so it does not count together with a modifier that makes
+;;; a shortcut of the key.
+(defun level-modifiers (modifiers)
+  (logand modifiers
+	  (logior +mod-shift+ +mod-mode+ +mod-num+
+		  (if (logtest modifiers (logior +mod-control+ +mod-alt+
+						 +mod-gui+ +mod-hyper+))
+		      0
+		      +mod-caps+))))
+
 ;;; Keys that do not correspond to any character.  The value is the
 ;;; first element of the keystroke, or NIL for a key that does not
 ;;; give a keystroke at all, such as a modifier key.  For a key of the

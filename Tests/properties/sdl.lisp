@@ -518,6 +518,59 @@ return all events, oldest first."
                                   when keystroke collect keystroke)
                             '((#\Return))))))))
 
+;;; Caps Lock. The numbers of a modifier are the code of evdev for its key and its bit.
+
+(defparameter *virtual-modifiers*
+  '((:control 29 4) (:meta 56 8) (:super 125 64)))
+
+(defproperty sdl.caps-lock-of-a-real-keymap
+    ((text-p (gen-boolean))
+     (keys (list (tuple (gen-member :none :none :control :meta :super)
+                        (gen-boolean) (gen-boolean))
+                 :max-length 8)))
+    (:suite :clim3.properties.sdl :cost :window :skip-when (screen-skip-reason))
+  (with-virtual-keyboard (keyboard "")
+    (with-sdl-window (zone port entry '(:area 0 :all :all (:brick 60 60 (:empty))))
+      (holds (wait-for-focus port zone))
+      (when text-p
+        (clim3-ext:set-text-input port zone :text '(0 0 1 1))
+        (sdl-settle port))
+      (setf *zone-log* '())
+      (loop for (name shift-p caps-lock-p) in keys
+            for (code bit) = (rest (assoc name *virtual-modifiers*))
+            for locked = (if caps-lock-p 2 0)
+            for shift = (if shift-p 1 0)
+            do (send-virtual-modifiers keyboard 0 locked)
+               (when shift-p
+                 (send-virtual-key keyboard 42 t)
+                 (send-virtual-modifiers keyboard shift locked))
+               (when code
+                 (send-virtual-key keyboard code t)
+                 (send-virtual-modifiers keyboard (logior shift bit) locked))
+               (tap-virtual-key keyboard 44)
+               (when code
+                 (send-virtual-key keyboard code nil)
+                 (send-virtual-modifiers keyboard shift locked))
+               (when shift-p
+                 (send-virtual-key keyboard 42 nil)
+                 (send-virtual-modifiers keyboard 0 locked)))
+      (send-virtual-modifiers keyboard 0)
+      (tap-virtual-key keyboard 28)
+      (holds (equal (pressed-keystrokes (run-until-return port))
+                    (append (loop for (name shift-p caps-lock-p) in keys
+                                  for typed-p = (eq name :none)
+                                  collect (cond ((not typed-p)
+                                                 (list (if shift-p #\Z #\z) name))
+                                                ((not (eq shift-p caps-lock-p))
+                                                 '(#\Z))
+                                                ;; The text of a letter says nothing
+                                                ;; about Shift.
+                                                ((and shift-p (not text-p))
+                                                 '(#\z :shift))
+                                                (t
+                                                 '(#\z))))
+                            '((#\Return))))))))
+
 (5am:def-test sdl.keypad-in-a-text-field (:suite :clim3.properties.sdl)
   (if (screen-skip-reason)
       (5am:skip (screen-skip-reason))

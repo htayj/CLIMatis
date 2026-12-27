@@ -216,6 +216,9 @@
 				     (clim3:height parent))))))
     moved-p))
 
+(defmethod clim3-ext:show-focus ((zone clim3:focusable))
+  (clim3:scroll-into-view zone))
+
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
 ;;; The wheel.
@@ -223,6 +226,10 @@
 ;;; An event of the wheel is handled by the innermost scroll zone that
 ;;; can still move in the direction of the event.  This does not involve
 ;;; any command, so it also works while a command waits for an argument.
+;;;
+;;; Together with the shift key, the wheel only moves the view sideways.
+;;; Some window systems have already turned such an event around, so the
+;;; larger one of its distances counts.
 
 ;;; The number of lines that one step of the wheel stands for.
 (defparameter *vertical-wheel-lines* 3)
@@ -257,12 +264,22 @@
 	   (setf (wheel-remainder zone orientation) 0))
 	 nil)))
 
+;;; Return the number of steps to the right and the number of steps down.
+(defun wheel-steps (event)
+  (let ((dx (clim3:event-dx event))
+	(dy (clim3:event-dy event)))
+    (cond ((not (member :shift (clim3:event-modifiers event)))
+	   (values dx dy))
+	  ((> (abs dy) (abs dx))
+	   (values dy 0))
+	  (t
+	   (values dx 0)))))
+
 (defmethod clim3:handle-event
     ((zone clim3-ext:scroll-mixin) (event clim3:scroll-event))
-  (let ((horizontal-p (turn-wheel zone :horizontal
-				  (* *horizontal-wheel-lines*
-				     (clim3:event-dx event))))
-	(vertical-p (turn-wheel zone :vertical
-				(* *vertical-wheel-lines*
-				   (clim3:event-dy event)))))
-    (or horizontal-p vertical-p (call-next-method))))
+  (multiple-value-bind (dx dy) (wheel-steps event)
+    (let ((horizontal-p (turn-wheel zone :horizontal
+				    (* *horizontal-wheel-lines* dx)))
+	  (vertical-p (turn-wheel zone :vertical
+				  (* *vertical-wheel-lines* dy))))
+      (or horizontal-p vertical-p (call-next-method)))))

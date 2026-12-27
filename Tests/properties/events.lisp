@@ -110,3 +110,22 @@ list of a window, a button, a time, and a position."
                                     (loop for (bit name) in '((0 :shift) (2 :control)
                                                               (3 :meta) (6 :super))
                                           when (logbitp bit state) collect name))))))
+
+(defproperty events.clx-caps-lock-is-not-for-shortcuts
+    ((letter (gen-integer-in 0 25))
+     (state (gen-integer-in 0 #xff)))
+    (:suite :clim3.properties.events)
+  (let* ((port (make-instance 'clim3-clx-framebuffer::clx-framebuffer-port))
+         (small (+ letter (char-code #\a)))
+         (large (+ letter (char-code #\A)))
+         (names (loop for (bit name) in '((2 :control) (3 :meta) (6 :super))
+                      when (logbitp bit state) collect name))
+         (shift-p (logbitp 0 state))
+         (capital-p (if (and (null names) (logbitp 1 state)) (not shift-p) shift-p)))
+    (holds (equal (clim3-clx-framebuffer::decode-keysyms
+                   port (vector small large) state)
+                  (cons (code-char (if capital-p large small)) names)))
+    ;; Caps Lock leaves the other keys alone.
+    (holds (equal (clim3-clx-framebuffer::decode-keysyms
+                   port (vector (char-code #\1) (char-code #\!)) state)
+                  (cons (if shift-p #\! #\1) names)))))

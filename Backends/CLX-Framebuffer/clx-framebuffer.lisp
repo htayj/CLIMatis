@@ -213,6 +213,7 @@
     names))
 
 (defparameter +shift-mask+      #b00000001)
+(defparameter +lock-mask+       #b00000010)
 
 ;;; Any mask is accepted.  The bits above the lowest 8 are the ones of
 ;;; the buttons.
@@ -274,6 +275,15 @@
 	  (member keycode modifiers))
 	(multiple-value-list (xlib:modifier-mapping (display port)))))
 
+;;; Caps Lock exchanges the two characters of the key of a letter, but not
+;;; those of a shortcut.
+(defun caps-lock-applies-p (port keysym modifiers)
+  (let ((char (decode-keysym keysym)))
+    (and (logtest +lock-mask+ modifiers)
+	 (characterp char)
+	 (both-case-p char)
+	 (subsetp (decode-modifier-mask port modifiers) '(:shift)))))
+
 (defun keypad-navigation-keysym-p (keysym)
   (<= #xff95 keysym #xff9f))
 
@@ -293,6 +303,9 @@
 			modifiers))
 	    ((or (= first second) (= second #xfe20))
 	     (keystroke first modifiers))
+	    ((caps-lock-applies-p port first modifiers)
+	     (keystroke (if (logtest +shift-mask+ modifiers) first second)
+			(logandc2 modifiers +shift-mask+)))
 	    ((logtest +shift-mask+ modifiers)
 	     (keystroke second (logandc2 modifiers +shift-mask+)))
 	    (t

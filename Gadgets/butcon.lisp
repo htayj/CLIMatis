@@ -8,6 +8,7 @@
 ;;;   CENTER  
 ;;;     BORDER (surrounding label)
 ;;;       label
+;;;   BUTTON-EDGES
 ;;;   WRAP (for highlighting)
 ;;;   BASE
 ;;;   FOCUS-MARK
@@ -25,7 +26,9 @@
     (setf (clim3:depth wrap) 100)
     (setf (highlight-wrap gadget) wrap)
     (setf (clim3:children gadget)
-	  (list c wrap base
+	  (list c
+		(make-instance 'button-edges :gadget gadget :raised-p nil)
+		wrap base
 		(make-instance 'focus-mark :gadget gadget)
 		(make-instance 'cover :gadget gadget)))))
 
