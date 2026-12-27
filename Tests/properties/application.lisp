@@ -261,6 +261,26 @@ appears or goes away."
   (holds (eq (clim3:find-application 'other-listed-application :port port)
              (find 'other-listed-application running :key #'type-of :from-end t))))
 
+(defproperty application.a-close-is-for-one-opening
+    ((reopen-p (gen-boolean)))
+    (:suite :clim3.properties.application :cost :stateful)
+  (let ((port (make-instance 'scripted-port))
+        (application (make-instance 'listed-application)))
+    (setf (scripted-port-script port)
+          (list (lambda ()
+                  (let* ((other (clim3:open-window application (clim3:sponge)))
+                         (window (clim3:open-window application (clim3:sponge))))
+                    (clim3-framebuffer:handle-close-request
+                     (clim3-framebuffer:find-zone-entry port window))
+                    (clim3:close-window application other)
+                    (when reopen-p
+                      (clim3:close-window application window)
+                      (clim3:open-window application window))
+                    (handle-posted-events port)
+                    (holds (eq reopen-p (eq port (clim3-ext:parent window))))
+                    (clim3:exit-application application)))))
+    (clim3:run-application application :port port)))
+
 (defun check-calls-in-applications (port running)
   "Functions that are posted for RUNNING are called with the right application."
   (let ((called '()))
