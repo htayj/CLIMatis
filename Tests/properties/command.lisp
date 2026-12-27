@@ -298,10 +298,27 @@ the calls and the input contexts of the event loop, both in order."
                             '((probe-late 9 3 5))
                             (list (list 'probe-late a (isqrt a) 5)))))))
 
-;;; Also when a command has optional and named parameters.
-(5am:test (command.a-wrong-name-is-an-error :suite :clim3.properties.command)
-  (let ((*calls* '()))
-    (5am:signals error (funcall 'probe-named 1 2 :wrong 3))
-    (5am:is (null *calls*))
-    (funcall 'probe-named 1 2 :d 'blue)
-    (5am:is (equal '((probe-named 1 2 3 blue)) *calls*))))
+;;; A program calls a command with optional and named parameters like any other function. A
+;;; wrong name is an error before the body has done anything.
+(defproperty command.a-direct-call-checks-the-names
+    ((a (gen-integer-in 0 9)) (b (gen-member nil 7))
+     (names (list (gen-member :c :d :wrong) :max-length 3)))
+    (:suite :clim3.properties.command)
+  (let* ((*calls* '())
+         ;; A name needs the optional argument before it.
+         (b (if (and (null b) names) 7 b))
+         (named (loop for name in names
+                      append (list name (ecase name (:c 40) (:d 'blue) (:wrong 3)))))
+         (failure (handler-case (progn (apply 'probe-named a (append (when b (list b)) named))
+                                       nil)
+                    (error (condition) (princ-to-string condition))))
+         (final-b (or b (* 2 a))))
+    (classify (cond (failure :wrong) (names :named) (b :optional) (t :required)))
+    (cond ((member :wrong names)
+           (holds (search ":WRONG is not the name" failure))
+           (holds (null *calls*)))
+          (t
+           (holds (null failure))
+           (holds (equal *calls* (list (list 'probe-named a final-b
+                                             (getf named :c (+ a final-b))
+                                             (getf named :d 'red)))))))))

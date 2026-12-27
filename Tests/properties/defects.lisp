@@ -4185,3 +4185,7 @@
   (lambda (token)
     (let ((clim3-presentation::*parsing* (last clim3-presentation::*parsing*)))
       (call-original token))))
+
+(define-planted-defect command.any-name-is-taken
+    (:suite :clim3.properties.command :function clim3-command::check-argument-names)
+  (constantly nil))

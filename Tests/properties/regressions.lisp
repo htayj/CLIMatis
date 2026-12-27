@@ -4118,3 +4118,12 @@
 
 (define-regression syntax.a-type-has-words-for-a-wrong-name.inside
   syntax.a-type-has-words-for-a-wrong-name ((#\a #\b)) (#\b) t t)
+
+(define-regression command.a-direct-call-checks-the-names.wrong-name
+  command.a-direct-call-checks-the-names 1 7 (:wrong))
+
+(define-regression command.a-direct-call-checks-the-names.wrong-after-right
+  command.a-direct-call-checks-the-names 1 7 (:d :wrong))
+
+(define-regression command.a-direct-call-checks-the-names.optional-without-names
+  command.a-direct-call-checks-the-names 1 7 ())
