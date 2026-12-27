@@ -9,9 +9,8 @@
 ;;; presentation, so the user can click on an old answer to give it again.
 ;;; The text can be marked and copied.
 
-;;; The height of a line for the natural height of the transcript, which is also
-;;; the largest one.  A transcript can become smaller, but it never takes room
-;;; from what the application shows.
+;;; The height of a line for the natural height of the transcript.  By
+;;; default that is also the largest height, to leave room for other panes.
 (defparameter *transcript-line-height* 18)
 
 (defun make-pane-transcript (limit)
@@ -51,10 +50,12 @@
 	   (when (null (clim3:children frame))
 	     (setf (clim3:children frame)
 		   (transcript-area (transcript-scroller pane))))
-	   (setf (clim3:vsprawl frame)
-		 (clim3-sprawl:sprawl *transcript-line-height*
-				      (* lines *transcript-line-height*)
-				      (* lines *transcript-line-height*)))))))
+	   (let ((height (* lines *transcript-line-height*)))
+	     (setf (clim3:vsprawl frame)
+		   (clim3-sprawl:sprawl *transcript-line-height* height
+					(if (grow-transcript-p pane)
+					    nil
+					    height))))))))
 
 ;;; Return the pane with a transcript that belongs to APPLICATION, or NIL.  If
 ;;; there are several, it is the one where something was asked for last.  It

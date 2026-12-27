@@ -5466,6 +5466,12 @@
 (define-regression select-text.the-text-of-a-row-can-be-anywhere-in-it.indented
   select-text.the-text-of-a-row-can-be-anywhere-in-it 20 10 6)
 
+(define-regression typed-input.a-growing-transcript-gets-the-extra-room.interactor
+  typed-input.a-growing-transcript-gets-the-extra-room 5 200 nil)
+
+(define-regression typed-input.a-growing-transcript-gets-the-extra-room.command-pane
+  typed-input.a-growing-transcript-gets-the-extra-room 3 160 t)
+
 (define-regression typed-input.a-transcript-leaves-the-room-to-others.demo
   typed-input.a-transcript-leaves-the-room-to-others 5 500)
 

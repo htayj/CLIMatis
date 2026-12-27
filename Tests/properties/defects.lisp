@@ -5610,6 +5610,11 @@
     (:suite :clim3.properties.typein :function clim3-gadgets::below-pointer-p)
   (constantly t))
 
+(define-planted-defect typed-input.a-transcript-never-grows
+    (:suite :clim3.properties.typed-input
+     :method (clim3-application::grow-transcript-p (clim3:interactor-pane)))
+  (constantly nil))
+
 (define-planted-defect typed-input.a-transcript-takes-all-room
     (:suite :clim3.properties.typed-input :function clim3-application::show-transcript)
   (lambda (pane)

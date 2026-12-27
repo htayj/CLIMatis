@@ -166,10 +166,10 @@
 ;;; An interactor for this application alone, with the focus at first.
 (defun clim3:command-pane
     (&key (prompt "Command") (columns *default-columns*) (focused-p t)
-       transcript-lines (transcript-limit 2000))
+       transcript-lines grow-transcript-p (transcript-limit 2000))
   (check-type clim3:*application* clim3:paned-application)
   (make-interactor-pane 'command-pane prompt columns focused-p
-			transcript-lines transcript-limit))
+			transcript-lines grow-transcript-p transcript-limit))
 
 (defclass output-pane (application-pane listed-pane clim3:frame)
   ((%transcript-stream :initarg :stream :reader transcript-stream)))
@@ -181,7 +181,7 @@
 (defmethod clim3-ext:own-children-p ((zone output-pane))
   t)
 
-;;; LINES is the natural height, not the maximum as in an interactor.
+;;; LINES is the natural height, not a maximum.
 (defun clim3:output-pane (&key (lines 12) (limit 2000))
   (check-type clim3:*application* clim3:paned-application)
   (check-type lines (integer 1))
