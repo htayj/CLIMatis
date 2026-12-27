@@ -5238,3 +5238,6 @@
 (define-regression pickers.always-shown.dialog pickers.always-shown t 5)
 
 (define-regression pickers.always-shown.prompt pickers.always-shown nil 5)
+
+(define-regression pickers.the-picker-is-for-the-caret.begins-at-the-part
+  pickers.the-picker-is-for-the-caret :accept t ((:type "3 to ") (:toggle) (:click 5)))

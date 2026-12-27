@@ -91,6 +91,29 @@
              (2 (tuple :slide (gen-integer-in 1 9)))
              (2 (tuple :target (gen-integer-in 1 9)))))
 
+(defun place-of-number (field)
+  "The index in the text at which the part starts that the picker is for."
+  (loop for (type start) in (clim3-application::picker-places
+                             (clim3-application::reading field)
+                             (clim3-application::known-caret field))
+        when (typep type 'picked-number)
+          return (aref (clim3-application::indices field) start)))
+
+(defun check-picker-place (field)
+  "The picker begins at its part, unless it has no room to the right of that."
+  (let ((left (zone-origin (picker-zone)))
+        (field-left (zone-origin field))
+        (line-left (zone-origin (clim3-gadgets::field-line field)))
+        (start (place-of-number field)))
+    (classify (list :start (plusp start)))
+    (cond ((>= (+ left (clim3:width (picker-zone))) (+ field-left (clim3:width field) -2)))
+          ((zerop start)
+           (holds (<= left (+ line-left 2))))
+          (t
+           ;; The place in the window is an integer.
+           (holds (= start (rest (clim3-gadgets::position-at
+                                  field (- (1+ left) line-left) 0))))))))
+
 (defun check-picker (wanted-p)
   (let ((field (picking-field)))
     (holds (typep field 'clim3:typed-field))
@@ -105,7 +128,8 @@
              (clim3-application::picker-places (clim3-application::reading field)
                                                (clim3-application::known-caret field)))
       (when (picker-zone)
-        (holds (eql number (first *picker-calls*)))))))
+        (holds (eql number (first *picker-calls*)))
+        (check-picker-place field)))))
 
 (defun choose-with-keys (count)
   "Move the target of the keys COUNT times, and select it if it is in the picker. Return its

@@ -5359,3 +5359,8 @@
 (define-planted-defect pickers.no-button-for-a-picker
     (:suite :clim3.properties.pickers :function clim3-application::has-picker-p)
   (constantly nil))
+
+(define-planted-defect pickers.a-picker-begins-at-the-edge
+    (:suite :clim3.properties.pickers
+     :method (clim3-layout::anchor-indent (clim3-application::picker-zone)))
+  (constantly 0))
