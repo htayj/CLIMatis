@@ -5151,3 +5151,6 @@
 
 (define-regression typein.a-drag-marks-the-output.click-after-a-mark
   typein.a-drag-marks-the-output 0 3 nil nil :object)
+
+(define-regression select-text.the-text-of-a-row-can-be-anywhere-in-it.indented
+  select-text.the-text-of-a-row-can-be-anywhere-in-it 20 10 6)

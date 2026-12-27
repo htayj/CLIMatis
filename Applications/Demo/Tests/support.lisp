@@ -236,8 +236,44 @@
   (let* ((scroller (clim3-demo:follower demo))
 	 (rows (clim3-demo:rows-of scroller))
 	 (row (clim3:find-zone rows (1- (clim3:zone-count rows)))))
-    (- (+ (clim3:vpos rows) (clim3:offset row) (clim3:height row))
+    (- (+ (clim3:vpos (clim3-demo:contents-of scroller))
+	  (clim3:offset row) (clim3:height row))
        (clim3:height scroller))))
+
+;;; Return events that drag from the start of the last text but one to the end
+;;; of the last one, and check what is marked then.
+(defun mark-last-texts-events ()
+  (let ((expected nil))
+    (list
+     `(:call
+       ,(lambda (demo)
+	  (let* ((rows (clim3-demo:rows-of (clim3-demo:follower demo)))
+		 (texts (loop for i below (clim3:zone-count rows)
+			      collect (clim3-ext:output-content
+				       (clim3:find-zone rows i))))
+		 (end (position nil texts :test-not #'eq :from-end t))
+		 (start (position nil texts :test-not #'eq :from-end t :end end))
+		 (first (elt texts start))
+		 (last (elt texts end)))
+	    (setf expected
+		  (format nil "~{~a~^~%~}"
+			  (loop for text in (subseq texts start (1+ end))
+				collect (if (null text)
+					    ""
+					    (clim3-text:line-string text)))))
+	    (multiple-value-bind (left top) (zone-origin first)
+	      (multiple-value-bind (hpos vpos) (zone-origin last)
+		`((:move ,left ,(+ top 2))
+		  (:press 1)
+		  (:move ,(+ hpos (clim3:width last) -1)
+			 ,(+ vpos (clim3:height last) -2))
+		  (:release 1)))))))
+     '(:snapshot "marked")
+     (check (lambda (demo)
+	      (is (equal expected
+			 (clim3:output-selection-string
+			  (clim3-demo:contents-of
+			   (clim3-demo:follower demo))))))))))
 
 ;;; Return the pixels of the part of the view that the notice never
 ;;; covers.

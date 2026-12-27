@@ -279,6 +279,9 @@ which has no element if ARITY is :NONE and any number if it is :ANY."
                  collect " and "))
    :style (update-style v) :color (update-color v)
    :align (aref #(:left :center :right) (mod v 3))))
+(define-update-kind :message-row :none (v)
+  (clim3-demo-chat::make-row (update-word v) (update-word (- 5 v)) (update-color v)
+                             (update-word (floor v 2))))
 (define-update-kind :selectable-output :any (v children)
   (clim3:selectable-output
    (clim3:paragraph (cons (update-word v) children) :style (update-style v))))

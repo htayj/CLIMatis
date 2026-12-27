@@ -412,7 +412,7 @@
    #:append-zone
    #:append-block
    #:append-tab
-   #:zone-copy-text
+   #:zone-copy-text #:output-content
    #:end-line
    #:clear-sink
    #:sink-column

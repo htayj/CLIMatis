@@ -11,7 +11,9 @@
 (defparameter *rates* #(1 2 5 10 20 50 100 200 500 1000 2000))
 
 (define-demo chat
-    ((%scroller :initform (make-instance 'follow-scroll) :reader follower)
+    ((%scroller :initform (make-instance 'follow-scroll
+			    :children (selectable-rows))
+		:reader follower)
      ;; An index into *RATES*.
      (%rate-index :initform 5 :accessor rate-index)
      (%random-state :initform (sb-ext:seed-random-state 1)
@@ -104,7 +106,7 @@ to show to anybody else"
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
-;;; A zone that shows a message in three columns.
+;;; A zone that shows the time and the text of a message.
 
 (defparameter *nickname-style* (clim3:text-style :free :sans :bold 12))
 
@@ -114,25 +116,41 @@ to show to anybody else"
 
 (defparameter *time-width* 80)
 
-(defparameter *nickname-width* 108)
-
 (defparameter *right-margin* 8)
 
 (defparameter *smallest-text-width* 60)
 
+(defclass message-row (clim3:wrap)
+  ((%paragraph :initarg :paragraph :reader paragraph)))
+
+(defmethod clim3-ext:slot-roles append ((row message-row))
+  '((%paragraph :description)))
+
+;;; The user can mark the text of a message, which starts with the name.
+(defmethod clim3-ext:output-content ((row message-row))
+  (paragraph row))
+
 (defun make-row (time nickname color text)
-  (flet ((column (width string style color)
-	   (clim3:hbrick width (clim3:top-left
-				(clim3-text:text string style color)))))
-    (clim3:hbox*
-     (clim3:hbrick *left-margin*)
-     (column *time-width* time *label-style* *time-color*)
-     (column *nickname-width* nickname *nickname-style* color)
-     ;; The columns are aligned whatever the words are.
-     (clim3:hframe *smallest-text-width* *smallest-text-width* nil
-		   (clim3:paragraph text :style *label-style* :color *ink*
-					 :line-spacing 2))
-     (clim3:hbrick *right-margin*))))
+  (let ((paragraph (clim3:paragraph "" :style *label-style* :color *ink*
+				       :line-spacing 2)))
+    (flet ((add (string style color)
+	     (clim3-ext:append-text paragraph string 0 (length string)
+				    style color)))
+      (add nickname *nickname-style* color)
+      (add ": " *nickname-style* color)
+      (add text *label-style* *ink*))
+    (make-instance 'message-row
+      :paragraph paragraph
+      :children
+      (clim3:hbox*
+       (clim3:hbrick *left-margin*)
+       (clim3:hbrick *time-width*
+		     (clim3:top-left
+		      (clim3-text:text time *label-style* *time-color*)))
+       ;; The texts are aligned whatever the words are.
+       (clim3:hframe *smallest-text-width* *smallest-text-width* nil
+		     paragraph)
+       (clim3:hbrick *right-margin*)))))
 
 (defun make-message (demo)
   (let* ((random-state (message-random-state demo))

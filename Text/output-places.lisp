@@ -17,18 +17,29 @@
   (declare (ignore zone))
   (string (code-char #xfffc)))
 
-;;; Only zones that show output in reading order let us look inside.
-(defgeneric output-content (zone))
+;;; Only zones that show output in reading order let us look inside.  Return
+;;; the row or the transcript in ZONE that has its text, or NIL.  It can be at
+;;; any depth in ZONE.
+(defgeneric clim3-ext:output-content (zone))
 
-(defmethod output-content (zone)
+(defmethod clim3-ext:output-content (zone)
   (declare (ignore zone))
   nil)
 
-(defmethod output-content ((zone row)) zone)
-(defmethod output-content ((zone clim3:transcript)) zone)
+(defmethod clim3-ext:output-content ((zone row)) zone)
+(defmethod clim3-ext:output-content ((zone clim3:transcript)) zone)
 
-(defmethod output-content ((zone indented))
-  (output-content (clim3:child zone)))
+(defmethod clim3-ext:output-content ((zone indented))
+  (clim3-ext:output-content (clim3:child zone)))
+
+;;; Return the position of CONTENT in ITEM.
+(defun content-position (item content)
+  (loop with hpos = 0 with vpos = 0
+	for zone = content then (clim3-ext:parent zone)
+	until (eq zone item)
+	do (incf hpos (clim3:hpos zone))
+	   (incf vpos (clim3:vpos zone))
+	finally (return (values hpos vpos))))
 
 (defun block-item (zone)
   (if (typep zone 'indented) (clim3:child zone) zone))
@@ -84,7 +95,7 @@
 	 (or (not (typep row 'row)) (eq (items row) (output-place-items place)))
 	 (or (not (output-place-after-p place)) (closed-output-row-p output row))
 	 (or (null inner)
-	     (let ((content (output-content (output-item-at row (output-place-index place)))))
+	     (let ((content (clim3-ext:output-content (output-item-at row (output-place-index place)))))
 	       (and content (output-place-current-p content inner)))))))
 
 (defun output-place< (a b)
@@ -154,7 +165,7 @@
 				       (lambda (i)
 					 (funcall wrap (output-place row (+ index i))))
 				       nil)
-			      (let ((content (output-content item)))
+			      (let ((content (clim3-ext:output-content item)))
 				(if content
 				    (let ((from (or a (output-start content)))
 					  (to (or b (output-end content))))

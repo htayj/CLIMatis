@@ -62,7 +62,7 @@
 	 (:run-posted 150)
 	 ,(check-chat-locked 220)
 	 ,(check (lambda (demo)
-		   (is (= 0 (clim3:vpos (clim3-demo:rows-of
+		   (is (= 0 (clim3:vpos (clim3-demo:contents-of
 					 (clim3-demo:follower demo)))))))
 	 ,(click-event 'clim3-demo:jump-to-bottom)
 	 ,(check-chat-follows)
@@ -154,7 +154,7 @@
 (test chat.slow-scrolling-stays-locked
   (let ((position nil))
     (flet ((view-position (demo)
-	     (clim3:vpos (clim3-demo:rows-of (clim3-demo:follower demo)))))
+	     (clim3:vpos (clim3-demo:contents-of (clim3-demo:follower demo)))))
       (run-script 'clim3-demo-chat:chat
 		  `((:run-posted 100)
 		    (:move 400 300)
@@ -223,3 +223,21 @@
      ,(check-text "Paused, 100 messages per second.")
      ,(click-event 'clim3-demo-chat::pause)
      ,(check-producers 1))))
+
+;;; What is marked says who has said it.
+(test chat.text-can-be-marked
+  (run-script
+   'clim3-demo-chat:chat
+   `((:run-posted 40)
+     ,(click-event 'clim3-demo-chat::pause)
+     ,(click-control 'clim3-demo-chat::message-field)
+     ,@(type-events "first")
+     (:key #\Return)
+     ,@(type-events "second")
+     (:key #\Return)
+     ,@(mark-last-texts-events)
+     ,(check (lambda (demo)
+	       (is (equal (format nil "you: first~%you: second")
+			  (clim3:output-selection-string
+			   (clim3-demo:contents-of
+			    (clim3-demo:follower demo))))))))))

@@ -783,12 +783,12 @@
 
 (define-planted-defect select-text.walk-the-background
     (:suite :clim3.properties.select-text
-     :method (clim3-text::output-content (clim3-presentation::presented-block)))
+     :method (clim3-ext:output-content (clim3-presentation::presented-block)))
   (lambda (zone) (clim3-presentation::background zone)))
 
 (define-planted-defect select-text.print-the-gem
     (:suite :clim3.properties.select-text
-     :method (clim3-text::output-content (clim3-text::row)))
+     :method (clim3-ext:output-content (clim3-text::row)))
   (lambda (zone)
     (if (typep zone 'clim3-ext:presented-line)
         (clim3:paragraph (princ-to-string (clim3:gem zone)))
@@ -5303,3 +5303,14 @@
     (:suite :clim3.properties.typein
      :method (clim3:accepts-focus-p (clim3-application::typeout-output)))
   (constantly t))
+
+(define-planted-defect select-text.only-one-zone-around-the-text-counts
+    (:suite :clim3.properties.select-text :function clim3-text::content-position)
+  (lambda (item content)
+    (if (eq item content)
+        (values 0 0)
+        (values (clim3:hpos content) (clim3:vpos content)))))
+
+(define-planted-defect select-text.what-is-next-to-the-text-is-marked
+    (:suite :clim3.properties.select-text :function clim3-text::deep-content-p)
+  (constantly nil))
