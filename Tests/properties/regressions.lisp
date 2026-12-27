@@ -4769,6 +4769,21 @@
   input-history.earlier-lines-are-recalled
   ("x" :up :up :down :down :up "7" :up :down) ("7" "8"))
 
+(define-regression input-history.a-supplied-secret-stays-private.gap
+  input-history.a-supplied-secret-stays-private :missing 7)
+
+(define-regression input-history.a-supplied-secret-stays-private.same-spelling
+  input-history.a-supplied-secret-stays-private :ambiguous 8)
+
+(define-regression input-history.a-supplied-secret-stays-private.nested
+  input-history.a-supplied-secret-stays-private :named 9)
+
+(define-regression input-history.a-secret-default-stays-private.return
+  input-history.a-secret-default-stays-private nil 1)
+
+(define-regression input-history.a-secret-default-stays-private.replaced
+  input-history.a-secret-default-stays-private t 2)
+
 (define-regression input-history.secrets-are-not-remembered.argument
   input-history.secrets-are-not-remembered 5 t)
 
