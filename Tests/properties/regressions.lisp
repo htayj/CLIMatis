@@ -721,6 +721,9 @@
 (define-regression select-text.shift-reserves-text-not-the-click.block
   select-text.shift-reserves-text-not-the-click :extend-selection t)
 
+(define-regression select-text.notice-has-visible-lettering.covered
+  select-text.notice-has-visible-lettering 1)
+
 (define-regression select-text.primary-is-one-complete-snapshot.exact
   select-text.primary-is-one-complete-snapshot 0 t nil)
 

@@ -108,8 +108,11 @@
 (defun output-message (surface message)
   (setf (output-notice surface)
 	(when message
-	  (clim3:pile* (clim3:opaque (background-color *theme*))
-		       (clim3:border 3 (coerce-to-label message)))))
+	  (let* ((base (clim3:opaque (background-color *theme*)))
+		 (label (clim3:border 3 (coerce-to-label message)))
+		 (notice (clim3:pile* label base)))
+	    (setf (clim3:depth base) 100 (clim3:depth notice) -1)
+	    notice)))
   (output-changed surface)
   nil)
 

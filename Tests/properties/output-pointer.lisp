@@ -102,6 +102,29 @@
           (holds (equal text (clim3:output-selection-string surface)))
           (holds (null (clim3:captured-zone clim3:*port*))))))))
 
+(defproperty select-text.notice-has-visible-lettering
+    ((scale (gen-member 1 2)))
+    (:suite :clim3.properties.select-text :cost :heavy)
+  (let* ((output (clim3:transcript))
+         (surface (clim3:selectable-output output))
+         (stream (clim3:make-text-output-stream output)))
+    (dotimes (i 4) (write-line "a" stream))
+    (call-with-damage-window
+     (clim3:vscroll surface) (* 260 scale) (* 80 scale) scale
+     (lambda (entry)
+       (clim3-framebuffer:update-entry entry)
+       (let ((before (copy-pixels entry)))
+         (clim3-gadgets::output-message surface "Large selection: use Copy")
+         (let* ((shown (check-damage entry before))
+                (notice (clim3-gadgets::output-notice surface))
+                (background (aref shown (* 2 scale) (* 2 scale))))
+           ;; The background is not allowed to cover its own label.
+           (holds (loop for y from (* 3 scale) below (* scale (- (clim3:height notice) 3))
+                        thereis (loop for x from (* 4 scale) below (* scale (- (clim3:width notice) 3))
+                                      thereis (/= background (aref shown y x)))))
+           (clim3:clear-output-selection surface)
+           (check-damage entry shown)))))))
+
 (defproperty select-text.primary-is-one-complete-snapshot
     ((delta (gen-member -1 0 1)) (reverse-p (gen-boolean)) (cancel-p (gen-boolean)))
     (:suite :clim3.properties.select-text :cost :heavy)
