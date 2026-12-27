@@ -13,6 +13,11 @@
 
 (defclass framebuffer-port (clim3-port:clipping-port)
   ((%zone-entries :initform '() :accessor zone-entries)
+   ;; Listings of the motion zones that have the port as their client, in
+   ;; whatever window they are, or in none, and how many can be added before
+   ;; somebody looks which ones are still needed.
+   (%motion-listings :initform '() :accessor motion-listings)
+   (%motion-room :initform 16 :accessor motion-room)
    (%mailbox :initform (clim3-port:make-mailbox)
 	     :reader clim3-ext:event-queue)
    ;; Images that are shown with another number of pixels than they have.

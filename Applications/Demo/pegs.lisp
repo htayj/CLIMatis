@@ -242,15 +242,21 @@
 
 (defmethod make-zone ((demo pegs))
   (show-board demo)
-  (clim3:border
-   16
-   (clim3:vbox*
-    (toolbar (command-button "Undo" 'undo)
-	     (command-button "New game" 'new-game)
-	     (request-line demo))
-    (clim3:vbrick 12)
-    (make-instance 'square
-      :children (panel (clim3:border 10 (board-wrap demo)) *board-color*)))))
+  (clim3:vbox*
+   (clim3:sponge
+    (clim3:border
+     16
+     (clim3:vbox*
+      (toolbar (command-button "Undo" 'undo)
+	       (command-button "New game" 'new-game)
+	       (label "Another peg can be chosen instead, and Escape deselects it."))
+      (clim3:vbrick 12)
+      (make-instance 'square
+	:children (panel (clim3:border 10 (board-wrap demo)) *board-color*)))))
+   (clim3:vbrick 24 (panel (clim3:pointer-documentation-pane
+			    :default "Choose a peg.")
+			   (clim3-gadgets:background-color
+			    clim3-gadgets:*theme*)))))
 
 (defmethod action-useful-p ((demo pegs) action)
   (if (eq action 'undo)

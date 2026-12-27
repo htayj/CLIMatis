@@ -7,7 +7,8 @@
 ;;; An input context is a request for an object of some type.  Requests
 ;;; are nested: while the command loop waits for an argument, it still
 ;;; waits for an action.  An object that answers an outer request makes
-;;; the inner ones go away.
+;;; the inner ones go away.  The requests for the parts of an outer answer
+;;; are not there meanwhile, because the user does not see that answer.
 
 (defclass clim3:input-context ()
   ((%type :initarg :type :reader clim3:input-context-type)
@@ -27,9 +28,12 @@
 ;;; The tag of the outermost request is :ACCEPT, so that throwing an
 ;;; object to that tag answers it.  SUPPLY is preferable, because it
 ;;; finds the request that the object is for.
+(defun requests-for-inner-one ()
+  (remove-if #'clim3-ext:part-request-p clim3-ext:*input-context*))
+
 (defun clim3-ext:call-with-input-context
     (thunk type &key prompt default override)
-  (let* ((outer (if override '() clim3-ext:*input-context*))
+  (let* ((outer (if override '() (requests-for-inner-one)))
 	 (tag (if (null outer) :accept (list 'request)))
 	 (context (make-instance 'clim3:input-context
 		    :type (clim3:ptype type) :prompt prompt
@@ -43,6 +47,26 @@
 		(funcall thunk))))
 	(values object (or label (clim3:ptype-of object)) gesture)))))
 
+;;; This function is called in the dynamic extent of the innermost request
+;;; when there is nothing to do but to wait for its answer.  A method can
+;;; give the user other means to answer it than the event loop does.  If
+;;; INCOMPLETE-COMMAND-P is true, then arguments can be missing in an action.
+(defgeneric clim3-ext:wait-for-answer
+    (application context &key incomplete-command-p))
+
+(defmethod clim3-ext:wait-for-answer
+    (application context &key incomplete-command-p)
+  (declare (ignore application context incomplete-command-p))
+  (clim3:event-loop clim3:*port*))
+
+(defun clim3-ext:await-answer (&rest options)
+  (apply #'clim3-ext:wait-for-answer
+	 (if (boundp 'clim3:*application*)
+	     (symbol-value 'clim3:*application*)
+	     nil)
+	 (first clim3-ext:*input-context*)
+	 options))
+
 ;;; Evaluate FORMS while an object of type TYPE is asked for.  Return
 ;;; what the last form returns, or, if such an object is supplied before
 ;;; that, the object, its label, and the gesture that supplied it, or NIL
@@ -55,8 +79,23 @@
   `(clim3-ext:call-with-input-context
     (lambda () ,@forms) ,type :prompt ,prompt :override ,override))
 
-(defun supply-to (context object label gesture)
+;;; This function returns only if something else is asked for after that,
+;;; and then it returns true.
+(defgeneric supply-to (context object label gesture))
+
+(defmethod supply-to ((context clim3:input-context) object label gesture)
   (throw (tag context) (values object label gesture)))
+
+;;; Return true if CONTEXT asks for a part of the answer to another request
+;;; that is there, too.  The user has not been asked for that part alone.
+(defgeneric clim3-ext:part-request-p (context))
+
+(defmethod clim3-ext:part-request-p ((context clim3:input-context))
+  nil)
+
+;;; Return the innermost request that is not for a part, or NIL.
+(defun clim3-ext:current-request ()
+  (find-if-not #'clim3-ext:part-request-p clim3-ext:*input-context*))
 
 ;;; Answer the innermost request that OBJECT is good for.  If LABEL is
 ;;; given, OBJECT counts as a presentation with that label, and
@@ -80,7 +119,7 @@
 ;;; Answer the innermost request with its default.  Return NIL if it has
 ;;; none.
 (defun clim3-ext:supply-default ()
-  (let ((context (first clim3-ext:*input-context*)))
+  (let ((context (clim3-ext:current-request)))
     (if (or (null context) (null (default context)))
 	nil
 	(supply-to context (first (default context)) nil nil))))

@@ -218,6 +218,45 @@
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
+;;; Function KEEP-VIEW.
+;;;
+;;; The first HEIGHT units of ZONE are about to be deleted.  Move the view of
+;;; the innermost zone around ZONE that scrolls vertically, so that what is
+;;; visible stays where it is.  Nothing is moved if the view is above what is
+;;; deleted, or if it is at the end, because then the user wants to see what
+;;; is new.  All of this is about the last layout, so nothing is laid out.
+;;;
+;;; When there is a scale in between, the distance may not be an integer.
+;;; REMAINDER is what the last call for ZONE has returned, or 0.
+
+(defun move-view-back (zone scrollee top height remainder)
+  (let* ((position (- (clim3:vpos scrollee)))
+	 (end (- (clim3:height scrollee) (clim3:height zone)))
+	 (hidden-height (min height (- position top))))
+    (if (or (not (plusp hidden-height)) (>= position end))
+	0
+	(multiple-value-bind (distance remainder)
+	    (floor (+ hidden-height remainder))
+	  (setf (clim3:vpos scrollee) (- (max 0 (- position distance))))
+	  remainder))))
+
+(defun keep-view (zone height remainder)
+  (loop with top = 0
+	for child = zone then parent
+	for parent = (clim3-ext:parent child)
+	while (and (clim3:zone-p parent)
+		   (not (null (clim3:height child)))
+		   (not (null (clim3:height parent))))
+	do (when (and (typep parent 'clim3-ext:scroll-mixin)
+		      (clim3-ext:scrollable-p parent :vertical))
+	     (return (move-view-back parent child top height remainder)))
+	   (let ((scale (clim3-ext:child-scale parent)))
+	     (setf top (* scale (+ top (clim3:vpos child)))
+		   height (* scale height)))
+	finally (return 0)))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
 ;;; The wheel.
 ;;;
 ;;; An event of the wheel is handled by the innermost scroll zone that

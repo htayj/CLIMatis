@@ -497,3 +497,52 @@ had it before. Signal an error if an event goes elsewhere meanwhile."
                                                       (if (consp entry) (first entry) nil)))
         (classify moment)))
     (holds (equal kept searched))))
+
+;;; A layer hears of a press before anybody else, and what it does then can change which
+;;; zones the pointer is in without a mark.
+
+(defvar *open-tile* 0)
+(defvar *pressed-tiles* '())
+
+(defclass openable-tile (clim3:wrap clim3:visit)
+  ((number :initarg :number :reader tile-number)))
+
+(defmethod clim3:handle-event ((zone openable-tile) (event clim3:button-press-event))
+  (push (tile-number zone) *pressed-tiles*)
+  t)
+
+(defclass previewing-floating (clim3-gadgets:transient-zone) ())
+
+(defmethod clim3-ext:preview-event
+    ((zone previewing-floating) (event clim3:button-press-event))
+  (setf *open-tile* (- 1 *open-tile*))
+  nil)
+
+(defproperty pointer.a-layer-hears-of-a-press-before-the-path-is-found
+    ((known-p (gen-boolean)) (tile (gen-integer-in 0 1)))
+    (:suite :clim3.properties.pointer)
+  (let* ((*open-tile* tile)
+         (*pressed-tiles* '())
+         (window (clim3:window
+                  (clim3:pile
+                   (loop for i below 2
+                         collect (let ((i i))
+                                   (make-instance
+                                    'openable-tile :number i :child (color-tile i 40 40)
+                                    :inside-p (lambda (hpos vpos)
+                                                (declare (ignore hpos vpos))
+                                                (= i *open-tile*)))))))))
+    (call-with-marks-window
+     window
+     (lambda (entry)
+       (clim3-gadgets:show-edge-zone window (clim3:brick 5 5) :bottom 'previewing-floating)
+       (clim3-framebuffer:update-entry entry)
+       (clim3-framebuffer:handle-pointer-position entry 20 10)
+       (let ((finder (clim3-framebuffer::make-path-finder entry)))
+         (when (classify known-p)
+           (clim3-framebuffer::found-path finder))
+         (clim3-framebuffer::offer-pointer-event
+          entry (clim3-framebuffer::make-pointer-event
+                 entry 'clim3:button-press-event :button :button-1 :click-count 1)
+          finder)
+         (holds (equal *pressed-tiles* (list (- 1 tile)))))))))

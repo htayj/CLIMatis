@@ -171,6 +171,16 @@ which has no element if ARITY is :NONE and any number if it is :ANY."
 (define-update-kind :presentation :one (v children)
   (make-instance 'clim3:standard-presentation
                  :gem v :type (clim3:ptype 'integer) :content (first children)))
+(define-update-kind :presented-line :none (v)
+  (let ((stream (clim3:make-text-output-stream (clim3:transcript))))
+    (clim3:with-output-to-zone (stream)
+      (clim3:with-output-as-presentation (stream v)
+        (write-string (update-word v) stream)))))
+(define-update-kind :presented-block :none (v)
+  (let ((stream (clim3:make-text-output-stream (clim3:transcript))))
+    (clim3:with-output-to-zone (stream)
+      (clim3:with-output-as-presentation (stream v)
+        (format stream "~A~%~D" (update-word v) v)))))
 (define-update-kind :framed :one (v children)
   (clim3-gadgets:framed (update-pair children)
                         :padding v :thickness (mod v 3)
@@ -212,7 +222,8 @@ which has no element if ARITY is :NONE and any number if it is :ANY."
   (clim3:bboard children))
 (define-update-kind :flow :any (v children)
   (clim3:flow children :hspacing v :vspacing (- 5 v)
-                       :align (aref #(:top :center :bottom) (mod v 3))))
+                       :align (aref #(:top :center :bottom) (mod v 3))
+                       :uniform (> v 3)))
 (define-update-kind :grid :any (v children)
   (let ((columns (max 1 (min (length children) (1+ (mod v 3))))))
     (clim3:grid
@@ -245,6 +256,19 @@ which has no element if ARITY is :NONE and any number if it is :ANY."
     (dolist (child children)
       (clim3-demo::append-row scroller child))
     (clim3:hbrick 60 (clim3-demo::follow-zone scroller "row"))))
+(define-update-kind :graph :any (v children)
+  (let ((count (length children)))
+    (clim3:graph (if children '(0) '())
+                 :children (lambda (index)
+                             (loop for child from (1+ (* index (1+ (mod v 3))))
+                                   repeat (1+ (mod v 3))
+                                   when (< child count)
+                                     collect child))
+                 :node (lambda (index) (elt children index))
+                 :merge-duplicates t
+                 :orientation (if (< v 3) :horizontal :vertical)
+                 :generation-spacing (+ 8 v) :sibling-spacing v
+                 :ink (update-color v))))
 (define-update-kind :paragraph :any (v children)
   (clim3:paragraph
    (append (list (update-word v))
@@ -256,13 +280,14 @@ which has no element if ARITY is :NONE and any number if it is :ANY."
 (define-update-kind :transcript :any (v children)
   (let* ((transcript (clim3:transcript :wrap (evenp v)))
          (stream (clim3:make-text-output-stream transcript)))
-    (loop repeat v
-          for index from v
-          do (write-string (update-word (mod index 6)) stream)
-             (when (oddp index)
-               (terpri stream)))
-    (dolist (child children)
-      (clim3-ext:append-zone transcript child))
+    (clim3:with-margins (stream :left (* 3 (floor v 2)) :right (mod v 3))
+      (loop repeat v
+            for index from v
+            do (write-string (update-word (mod index 6)) stream)
+               (when (oddp index)
+                 (terpri stream)))
+      (dolist (child children)
+        (clim3:with-output-as-zone (stream child :block (> v 3)))))
     transcript))
 
 (defun update-tree (tree children)
@@ -325,6 +350,9 @@ which has no element if ARITY is :NONE and any number if it is :ANY."
    :orientation (if (< v 4) :horizontal :vertical)))
 (define-update-kind :pointer-documentation-pane :none (v)
   (clim3:pointer-documentation-pane :default (update-word (mod v 4))))
+(define-update-kind :interactor-pane :none (v)
+  (clim3:interactor-pane :command-prompt (update-word v) :columns (+ 3 v)
+                         :focused-p (oddp v)))
 (define-update-kind :text-field :none (v)
   (clim3-gadgets:text-field :value (update-word v) :prompt (update-word v)
                             :columns (+ 3 v) :hidden-p (= v 3)
@@ -578,7 +606,11 @@ for its number and the node."
     clim3-gadgets::option-layer clim3-presentation::drag-layer
     clim3-gadgets::menu-panel clim3-gadgets::menu-entry
     clim3-gadgets::submenu-mark clim3-application::column
-    clim3-application::return-mark))
+    clim3-application::return-mark
+    ;; It is only there while something is asked for.
+    clim3-application::interactor-field
+    clim3-gadgets::overlay clim3-application::typein
+    clim3-application::typein-pane clim3-application::typeout))
 
 (defun zone-classes-of-the-library ()
   (let ((classes '()))
@@ -772,6 +804,9 @@ for its number and the node."
     ((before (gen-update-zone 2)) (after (gen-update-zone 2))
      (kind (gen-member :form :duplicate-key :memo :warning)))
     (:suite :clim3.properties.update)
+  ;; A memo with the same value does not make its zone again, so nothing fails.
+  (when (and (eq kind :memo) (equal before after))
+    (discard))
   (with-update-window (holder entry)
     (flet ((show (descriptor)
              (clim3:hbox* (clim3:memo-zone (:row descriptor) (build-update descriptor))

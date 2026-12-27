@@ -18,11 +18,11 @@
      (let ((*print-circle* t))
        (prin1 object stream)))))
 
+(defparameter *any-text-type*
+  (clim3:ptype 'or :types '(real character symbol string)))
+
 (defmethod clim3:parse ((type clim3:presentation-type) buffer view)
-  (nth-value 0 (clim3:parse
-		(load-time-value
-		 (clim3:ptype 'or :types '(real character symbol string)))
-		buffer view)))
+  (nth-value 0 (clim3:parse *any-text-type* buffer view)))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;

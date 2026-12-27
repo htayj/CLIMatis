@@ -52,9 +52,9 @@
 
 ;;; Return true if the innermost request is one for an action.
 (defun acquiring-action-p ()
-  (or (null clim3-ext:*input-context*)
-      (typep (clim3:input-context-type (first clim3-ext:*input-context*))
-	     'clim3:command-type)))
+  (let ((context (clim3-ext:current-request)))
+    (or (null context)
+	(typep (clim3:input-context-type context) 'clim3:command-type))))
 
 (defmethod clim3:submit-keystroke
     ((key-processor clim3:standard-key-processor) keystroke)

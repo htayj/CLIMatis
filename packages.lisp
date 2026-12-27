@@ -46,6 +46,7 @@
    #:read-image #:write-image #:image-file-error
    #:zone-pixels
    #:figure #:figure-contains-p
+   #:graph
    #:line #:polyline #:polygon #:rectangle #:ellipse #:circle #:arrow
    #:connect #:disconnect
    #:event-loop
@@ -160,6 +161,11 @@
    #:with-text-style
    #:with-text-color
    #:with-output-as-zone
+   #:with-output-to-zone
+   #:with-margins
+   #:with-filled-output
+   #:tab-to
+   #:*fill-width*
    #:highlight #:unhighlight
    #:presentation #:gem #:presentation-label
    #:presentation-type #:define-presentation-type
@@ -176,6 +182,7 @@
    #:low #:high #:choices #:element-type #:types
    #:present #:present-to-string #:unparse #:presentation-content
    #:standard-presentation
+   #:with-output-as-presentation
    #:*presentation-highlight-color* #:*presentation-text-color*
    #:accept #:accept-from-string
    #:parse #:completions
@@ -234,6 +241,8 @@
    #:quit
    #:menu-choose #:with-modal-zone #:notify-user
    #:pointer-documentation-pane
+   #:interactor-pane
+   #:with-typeout
   ))
 
 (defpackage #:clim3-ext
@@ -278,7 +287,7 @@
    #:attentive-p
    #:find-sensitive-zone
    #:note-sensitive-zone
-   #:accepts-press-p
+   #:accepts-press-p #:preview-event
    #:*pointed-zone*
    #:request-rank
    #:press-gestures
@@ -287,10 +296,12 @@
    #:type-matches-p
    #:call-with-input-context
    #:supply-default
+   #:part-request-p #:current-request
+   #:wait-for-answer #:await-answer
    #:add-translator #:perform-translator
    #:presentation-menu-entries #:choose-from-presentation-menu
    #:refresh-pointer
-   #:layers #:layer #:add-layer #:remove-layer
+   #:layers #:layer #:add-layer #:remove-layer #:add-overlay #:takes-space-p
    #:floating #:float-zone #:sink-zone #:move-floating #:floating-at-p #:fitting-scroll
    #:note-disconnected
    #:capture-pointer #:pointer-position
@@ -366,13 +377,24 @@
    #:paragraph-lines #:paragraph-index-at #:paragraph-index-position
    #:append-text
    #:append-zone
+   #:append-block
+   #:append-tab
    #:end-line
    #:clear-sink
    #:sink-column
+   #:sink-start-line-p
    #:sink-defaults
    #:call-with-text-style
    #:call-with-text-color
    #:call-with-output-as-zone
+   #:call-with-output-to-zone
+   #:call-with-output-as-presentation #:presented-line
+   #:graph-node
+   #:call-with-margins
+   #:call-with-filled-output
+   #:sink-line-format
+   #:make-line-format #:line-format-left #:line-format-right
+   #:line-format-wrap #:line-format-width
    #:register-font-family
    #:register-image-reader #:*maximum-image-size* #:image-source #:cause
    #:*command-table* #:*disabled-commands-count-p*

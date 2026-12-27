@@ -59,7 +59,7 @@
 (defun wait-for-action (view)
   (let ((*acquisition* (list view)))
     (nth-value 0 (clim3:with-input-context ('clim3:command)
-		   (clim3:event-loop clim3:*port*)))))
+		   (clim3-ext:await-answer :incomplete-command-p t)))))
 
 ;;; The zone or the key processor that supplied the action may have
 ;;; decided to do so before the command was disabled.

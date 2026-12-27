@@ -23,6 +23,8 @@
    (%event :initarg :event :reader event)
    ;; The root of the hierarchy that contains the source.
    (%root :initarg :root :reader root)
+   ;; The layer that the source was in when the button was pressed, or NIL.
+   (%source-layer :initarg :source-layer :reader source-layer)
    ;; Where the button was pressed.
    (%start :initarg :start :reader start)
    ;; True when the pointer has moved far enough.
@@ -71,16 +73,26 @@
 ;;;
 ;;; What accepts the object.
 
-;;; Something that was dragged from a layer stays in that layer.
+(defun enclosing-layer (zone)
+  (loop for ancestor = zone then (clim3-ext:parent ancestor)
+	while (clim3:zone-p ancestor)
+	do (when (typep ancestor 'clim3-ext:layer)
+	     (return ancestor))))
+
+;;; Something that was dragged from a layer stays in that layer, also when
+;;; the source is deleted meanwhile.  Nothing accepts it when the layer is
+;;; gone.
 (defun drag-container (drag)
-  (let ((root (root drag)))
-    (or (loop for zone = (source drag) then (clim3-ext:parent zone)
-	      while (clim3:zone-p zone)
-	      do (when (typep zone 'clim3-ext:layer)
-		   (return zone)))
-	(if (typep root 'clim3:window)
-	    (clim3:child root)
-	    root))))
+  (let ((root (root drag))
+	(layer (source-layer drag)))
+    (cond ((not (typep root 'clim3:window))
+	   (or layer root))
+	  ((null layer)
+	   (clim3:child root))
+	  ((member layer (clim3-ext:layers root))
+	   layer)
+	  (t
+	   nil))))
 
 ;;; Return the presentations at a position relative to the root, innermost one
 ;;; first, without the source.
@@ -170,6 +182,11 @@
 	     (supply-to context object label
 			(event-gesture (event drag) translator)))))))
 
+;;; The client code that makes the feedback can take the pointer away, for
+;;; instance by closing the window.  Then the drag is over.
+(defun pointer-kept-p (drag)
+  (eq (clim3:captured-zone (clim3-ext:client (root drag))) (source drag)))
+
 ;;; The root can only have a layer if it is a window.  Otherwise there is
 ;;; nothing that follows the pointer, and the port still highlights what the
 ;;; pointer is on, so the drag does not.
@@ -179,10 +196,12 @@
     (setf (started-p drag) t)
     (unless (null drags)
       (when (typep root 'clim3:window)
-	(let ((layer (make-instance 'drag-layer :drag drag)))
+	(let ((layer (make-instance 'drag-layer :drag drag))
+	      (feedback (make-feedback drag (car (first drags)))))
+	  (unless (pointer-kept-p drag)
+	    (return-from start-dragging))
 	  (setf (floating drag)
-		(clim3-ext:float-zone layer
-				      (make-feedback drag (car (first drags)))
+		(clim3-ext:float-zone layer feedback
 				      :anchor (feedback-anchor hpos vpos)))
 	  (clim3-ext:add-layer root layer)
 	  (setf (layer drag) layer)))
@@ -217,6 +236,7 @@
 		    :gem (clim3:gem presentation)
 		    :label (clim3:presentation-label presentation)
 		    :source presentation :event event
+		    :source-layer (enclosing-layer presentation)
 		    :root root :start (cons hpos vpos))))
 	(clim3:track-pointer presentation
 	  :relative-to root
