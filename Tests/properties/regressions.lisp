@@ -715,6 +715,9 @@
 (define-regression select-text.soft-line-end-keeps-its-side.spaces
   select-text.soft-line-end-keeps-its-side :center 32)
 
+(define-regression select-text.update-keeps-only-live-places.inner
+  select-text.update-keeps-only-live-places t t)
+
 (define-regression select-text.keyboard-and-pixels.through-a-presentation
   select-text.keyboard-and-pixels t 3/2 8)
 

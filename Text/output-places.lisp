@@ -5,7 +5,9 @@
 ;;; the newline that closes a row of a transcript, not for a soft break.
 (defstruct (output-place (:constructor output-place
 			      (row index &key inner after-p upstream-p)))
-  row index inner after-p upstream-p)
+  row index inner after-p upstream-p
+  ;; INSTALL-CHILDREN replaces the vector; appending to a row does not.
+  (items (when (typep row 'row) (items row))))
 
 ;;; Return a string to copy for an indivisible zone.  A method may include
 ;;; newlines.  It is called at copy time and must have no side effects.
@@ -62,6 +64,28 @@
 		     (eq row (clim3:find-zone output rank)))
 	  (error "~s is no longer in ~s." row output))
 	rank)))
+
+(defun output-item-at (row index)
+  (if (typep row 'row)
+      (loop with offset = 0 for item across (items row)
+	    when (and (= offset index) (clim3:zone-p item)) return item
+	    do (incf offset (item-length item)))
+      (block-item row)))
+
+(defun output-place-current-p (output place)
+  (let* ((row (output-place-row place))
+	 (inner (output-place-inner place)))
+    (and (if (typep output 'clim3:transcript)
+	     (let ((leaf (clim3-ext:parent row)))
+	       (and (typep leaf '2-3-tree:leaf)
+		    (clim3-layout::contains-node-p output leaf)
+		    (eq row (clim3:find-zone output (clim3:zone-index row)))))
+	     (eq row output))
+	 (or (not (typep row 'row)) (eq (items row) (output-place-items place)))
+	 (or (not (output-place-after-p place)) (closed-output-row-p output row))
+	 (or (null inner)
+	     (let ((content (output-content (output-item-at row (output-place-index place)))))
+	       (and content (output-place-current-p content inner)))))))
 
 (defun output-place< (a b)
   (let ((row-a (output-place-row a)) (row-b (output-place-row b))

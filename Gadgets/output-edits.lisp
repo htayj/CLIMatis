@@ -15,21 +15,41 @@
 (defmethod clim3-ext:clear-sink :before ((output clim3:paragraph))
   (invalidate-output-places output))
 
+;;; An update installs children from the inside out.  A deletion while
+;;; it is rebuilding a tree is not the removal of a line by :LIMIT.
+(defvar *installing-output* nil)
+
+(defmethod clim3-ext:install-children :around ((output clim3:transcript) new)
+  (let ((*installing-output* output))
+    (call-next-method)))
+
+(defmethod clim3-ext:own-children-p ((wash output-wash)) t)
+
+(defmethod clim3-ext:install-children :around ((surface output-surface) new)
+  (let ((document (document-of surface)))
+    (prog1 (call-next-method)
+      (unless (eq document (document-of surface))
+	(clear-output-selection surface)))))
+
 (defmethod clim3-ext:take-over :after ((surface output-surface) new)
   (declare (ignore new))
-  (clear-output-selection surface))
+  (clrhash (output-edge-cache surface))
+  (dolist (place (list (output-anchor surface) (output-point surface)))
+    (when (and place (not (clim3-text::output-place-current-p (document-of surface) place)))
+      (clear-output-selection surface)
+      (return))))
 
 (defmethod (setf clim3-ext:parent) :before (parent (surface output-surface))
   (when (null parent) (clear-output-selection surface)))
 
 (defmethod clim3:insert-zone :before ((output clim3:transcript) zone position)
   (declare (ignore zone))
-  (unless (eql position (clim3:zone-count output))
+  (unless (or (eq output *installing-output*) (eql position (clim3:zone-count output)))
     (invalidate-output-places output)))
 
 ;;; Clip before the tree can release a row, never after it has been reused.
 (defmethod clim3:delete-zone :before ((output clim3:transcript) position)
-  (let ((surface (enclosing-output-surface output)))
+  (let ((surface (unless (eq output *installing-output*) (enclosing-output-surface output))))
     (when surface
       (clrhash (output-edge-cache surface))
       (cond ((or (not (eq output (document-of surface))) (not (eql position 0))

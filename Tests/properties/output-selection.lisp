@@ -31,6 +31,32 @@
              (holds (null (clim3-gadgets::output-selection-string surface)))
              (check-damage entry end))))))))
 
+(defproperty select-text.update-keeps-only-live-places
+    ((nested-p (gen-boolean)) (wrap-p (gen-boolean)))
+    (:suite :clim3.properties.select-text :cost :heavy)
+  (flet ((build (text)
+           (let* ((output (clim3:transcript :wrap wrap-p))
+                  (stream (clim3:make-text-output-stream output)))
+             (if nested-p
+                 (clim3:with-output-as-presentation (stream 42) (write-string text stream))
+                 (write-string text stream))
+             (clim3-gadgets::selectable-output output))))
+    (with-update-window (holder entry)
+      (let ((surface (clim3:update holder (build "abc"))))
+        (clim3-framebuffer:update-entry entry)
+        (holds (clim3:focus surface))
+        (type-keystroke entry '(:right :shift))
+        (clim3-framebuffer:update-entry entry)
+        (holds (equal "a" (clim3-gadgets::output-selection-string surface)))
+        (let ((pixels (copy-pixels entry)))
+          (holds (eq surface (clim3:update holder (build "abc"))))
+          (clim3-framebuffer:update-entry entry)
+          (holds (equal "a" (clim3-gadgets::output-selection-string surface)))
+          (holds (null (first-difference pixels (copy-pixels entry)))))
+        (holds (eq surface (clim3:update holder (build "xyz"))))
+        (clim3-framebuffer:update-entry entry)
+        (holds (null (clim3-gadgets::output-selection-string surface)))))))
+
 (defproperty select-text.a-mark-survives-only-its-output
     ((wrap-p (gen-boolean)) (count (gen-integer-in 2 9)))
     (:suite :clim3.properties.select-text :cost :heavy)
