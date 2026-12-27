@@ -497,6 +497,23 @@ that it leads to."
          (clim3-framebuffer:update-entry entry)
          (5am:is (not (null (first-difference before (copy-pixels entry))))))))))
 
+(5am:test (figures.a-line-style-can-change :suite :clim3.properties.figures)
+  "A filled figure does not need a line style."
+  (let ((style (make-instance 'changing-line-style
+                 :dashes '() :dash-phase 0 :joint :miter :cap :butt)))
+    (flet ((figure (&rest arguments)
+             (apply #'make-instance 'clim3:figure :path (clim3:line-path 10 20 50 20)
+                                                  :bounds '(0 0 60 40) arguments)))
+      (call-with-damage-window
+       (clim3:bboard* (figure :filled nil :line-style style) (figure :line-style nil))
+       60 40 1
+       (lambda (entry)
+         (clim3-framebuffer:update-entry entry)
+         (let ((before (copy-pixels entry)))
+           (setf (thickness-now style) 4)
+           (clim3-framebuffer:update-entry entry)
+           (5am:is (not (null (first-difference before (copy-pixels entry)))))))))))
+
 (defun arrowhead (x y size orientation graph)
   "A zone below the nodes that shows an arrowhead with its tip at a point of GRAPH."
   (let* ((half (/ size 2))
