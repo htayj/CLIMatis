@@ -5245,3 +5245,9 @@
   (lambda (buffer prompt type default)
     (push (list (clim3:buffer-position buffer) prompt type default)
           (clim3-presentation::prompts buffer))))
+
+(define-planted-defect typed-input.every-reading-shows-its-status-again
+    (:suite :clim3.properties.typed-input :function clim3-application::same-status-p)
+  (lambda (status1 status2)
+    (declare (ignore status1 status2))
+    nil))

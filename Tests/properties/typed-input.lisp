@@ -1374,3 +1374,53 @@ a list of the values of FUNCTION, or a keyword that says how it was left."
              (5am:is (notany (lambda (annotation) (search "pw" (second annotation)))
                              annotations)))))
    :command-table *prompt-table*))
+
+;;; A key that changes neither the prompts nor the status only paints the line.
+
+(defun painted-pixels-outside (entry rectangle function)
+  "Call FUNCTION and update the window of ENTRY. Return the number of pixels that this
+paints in RECTANGLE, and the first one outside of it as (COLUMN ROW), or NIL."
+  (clim3-framebuffer:update-entry entry)
+  (let ((pixels (sb-ext:array-storage-vector (shown-pixels entry)))
+        (clim3-framebuffer::*check-pixels-p* nil))
+    (fill pixels +poison+)
+    (funcall function)
+    (clim3-framebuffer:update-entry entry)
+    (destructuring-bind (left top width height) rectangle
+      (loop with new = (shown-pixels entry)
+            with inside = 0
+            for index below (array-total-size new)
+            do (multiple-value-bind (row column) (floor index (array-dimension new 1))
+                 (unless (= (row-major-aref new index) +poison+)
+                   (if (and (<= left column (+ left width -1)) (<= top row (+ top height -1)))
+                       (incf inside)
+                       (return (values inside (list column row))))))
+            finally (return (values inside nil))))))
+
+(defparameter *keys-in-a-line*
+  '((#\1) (#\2) (#\Space) (#\x) (#\Backspace) (:left) (:right) (:home) (:end) (:left :shift)))
+
+(defproperty typed-input.a-key-paints-only-the-line
+    ((line (gen-integer-in 0 (1- (length *prompt-lines*))))
+     (keys (list (apply #'gen-member *keys-in-a-line*) :min-length 1 :max-length 5)))
+    (:suite :clim3.properties.typed-input)
+  (call-with-typing
+   (lambda () (clim3:acquire-action clim3:*application*))
+   (list (lambda ()
+           (clim3:focus (typing-field))
+           (clim3-framebuffer:handle-text-input
+            (typing-entry) (first (elt *prompt-lines* line)))
+           (dolist (key keys)
+             (let ((before (subseq (typing-signature) 0 4))
+                   (prompts-p (not (null (clim3-gadgets:annotations (typing-field))))))
+               (multiple-value-bind (inside outside)
+                   (painted-pixels-outside
+                    (typing-entry)
+                    (rectangle-in-root (clim3-gadgets::field-line (typing-field)))
+                    (lambda () (type-keystroke (typing-entry) key)))
+                 (cond ((not (equal before (subseq (typing-signature) 0 4)))
+                        (classify :something-else-changes))
+                       (t
+                        (classify (list prompts-p (plusp inside)))
+                        (holds (null outside) "~S paints ~S." key outside))))))))
+   :command-table *prompt-table*))

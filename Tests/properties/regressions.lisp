@@ -5093,3 +5093,6 @@
 
 (define-regression typed-input.prompts-are-in-the-line.part-in-a-part
   typed-input.prompts-are-in-the-line 8 nil)
+
+(define-regression typed-input.a-key-paints-only-the-line.longer-argument
+  typed-input.a-key-paints-only-the-line 4 ((#\2) (#\1) (:left) (:right)))
