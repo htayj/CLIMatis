@@ -86,17 +86,22 @@
 		 (t (list :command (when (typep (second result) 'clim3:command-type)
 				     (first result))))))))
 
-;;; Copying the text of an enclosing presentation would copy the secret too.
+(defun secret-presentation-p (zone)
+  (and (typep zone 'clim3:presentation)
+       (clim3-presentation:secret-type
+	(clim3:presentation-label zone) (clim3:gem zone))))
+
+;;; Copying an enclosing presentation would copy the secret too.  Conversely,
+;;; a secret can be displayed using presentations with ordinary labels.
 (defun secret-content-p (zone)
-  (when (and (typep zone 'clim3:presentation)
-	     (clim3-presentation:secret-type
-	      (clim3:presentation-label zone) (clim3:gem zone)))
-    (return-from secret-content-p t))
-  (clim3-ext:map-over-children
-   (lambda (child)
-     (when (secret-content-p child) (return-from secret-content-p t)))
-   zone)
-  nil)
+  (labels ((visit (child)
+	     (when (secret-presentation-p child)
+	       (return-from secret-content-p t))
+	     (clim3-ext:map-over-children #'visit child)))
+    (visit zone))
+  (loop for parent = (clim3-ext:parent zone) then (clim3-ext:parent parent)
+	while (clim3:zone-p parent)
+	thereis (secret-presentation-p parent)))
 
 (defun translations (zone &optional (gesture t) (secret-p (secret-content-p zone)))
   (loop for (translator . request)
