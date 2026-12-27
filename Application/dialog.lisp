@@ -338,7 +338,8 @@
 	     (clim3-gadgets::focused-p (control entry)))
 	   (shown-entries dialog)))
 
-;;; Evaluate the body again.  The user goes on in the same field.
+;;; Evaluate the body again.  The user goes on in the same field.  What is
+;;; wrong is found out for the fields that are new or have another type.
 (defun refresh (dialog)
   (let ((focused (focused-entry dialog)))
     (update-body dialog)
@@ -349,9 +350,9 @@
     (loop for entry in (shown-entries dialog)
 	  for field = (control entry)
 	  for reading = (reading field)
-	  do (unless (or (null reading)
-			 (eq (clim3-presentation::reading-type reading)
-			     (field-type field)))
+	  do (unless (and (not (null reading))
+			  (eq (clim3-presentation::reading-type reading)
+			      (field-type field)))
 	       (if (clim3-gadgets::focused-p field)
 		   (show-contents field)
 		   (mark-field dialog entry))))))

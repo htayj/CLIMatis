@@ -3009,6 +3009,9 @@
 (define-regression dialogs.only-the-contents-matter.moving-the-caret
   dialogs.only-the-contents-matter t nil ((:type 6) (:key (:left)) (:key (:left))))
 
+(define-regression dialogs.only-the-contents-matter.a-new-field-after-done
+  dialogs.only-the-contents-matter t nil ((:finish) (:set 2)))
+
 (define-regression dialogs.only-the-contents-matter.refused
   dialogs.only-the-contents-matter nil t ((:set 2) (:focus 1) (:type 6) (:finish)))
 
@@ -3020,6 +3023,9 @@
 
 (define-regression dialogs.nothing-is-left-behind.nested
   dialogs.nothing-is-left-behind :finish t)
+
+(define-regression dialogs.nothing-is-left-behind.window-closed
+  dialogs.nothing-is-left-behind :close nil)
 
 (define-regression dialogs.nothing-is-left-behind.error
   dialogs.nothing-is-left-behind :error t)

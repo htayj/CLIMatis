@@ -223,7 +223,9 @@
                  (:finish (press-key #\Return))
                  (:throw (throw 'end-of-script :left))
                  (:close (clim3-application::forget-window clim3:*application* window)
-                  (clim3:disconnect window clim3:*port*))
+                  (clim3:disconnect window clim3:*port*)
+                  ;; The dialog hears of it by an event.
+                  (settle))
                  (:error (error "This is a test.")))))
         (let* ((outer-goes-on-p nil)
                (result
