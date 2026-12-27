@@ -1062,6 +1062,30 @@
   graphs.merged-objects-have-one-node-each
   ((5 3) (2 5) (3 3) (4 5)) ((2 12) (10 6) (14 4) (6 5) (29 5) (6 4)) (4 0 0) :vertical nil)
 
+(define-regression graphs.no-edge-touches-another-node.generation-between
+  graphs.no-edge-touches-another-node
+  ((0 1) (1 2) (0 2)) ((5 5) (6 6) (7 7) (5 5) (5 5) (5 5)) (0) :horizontal t 1 8)
+
+(define-regression graphs.no-edge-touches-another-node.cycles
+  graphs.no-edge-touches-another-node
+  ((0 1) (1 2) (2 0) (1 1) (2 1) (0 3)) ((5 5) (6 6) (7 7) (20 5) (5 5) (5 5)) (0)
+  :vertical t 2 8)
+
+(define-regression graphs.no-edge-touches-another-node.wide-neighbor
+  graphs.no-edge-touches-another-node
+  ((0 3) (2 3)) ((5 5) (30 20) (2 2) (5 5) (5 5) (5 5)) (0 1 2) :horizontal t 1 1)
+
+(define-regression graphs.a-line-with-nothing-beside-it-is-straight.even-height
+  graphs.a-line-with-nothing-beside-it-is-straight
+  ((5 5) (5 5) (5 20) (5 5) (5 5) (5 5)) 1)
+
+(define-regression graphs.places-are-as-many-as-generations-that-are-skipped.two
+  graphs.places-are-as-many-as-generations-that-are-skipped
+  ((0 1) (1 2) (2 3) (0 3)) (0))
+
+(define-regression graphs.places-are-as-many-as-generations-that-are-skipped.not-reached
+  graphs.places-are-as-many-as-generations-that-are-skipped ((0 0)) ())
+
 (define-regression graphs.pixels-are-lines-and-nodes.thick-line
   graphs.pixels-are-lines-and-nodes
   ((0 2)) ((0 0) (0 0) (10 0) (0 0) (0 0) (0 0)) :vertical 3 3/2 ())

@@ -134,6 +134,119 @@ less than that many steps away. If it is NIL, any number of steps is allowed."
 (defun edge-key (edge)
   (princ-to-string edge))
 
+(defun edge-ends (edge)
+  (append (subseq edge 0 2) (last edge 2)))
+
+(defun line-touches-p (x1 y1 x2 y2 rectangle)
+  "True if the line has a point in RECTANGLE or on its border."
+  (destructuring-bind (left top right bottom) rectangle
+    (let ((from 0) (to 1))
+      (loop for (start end low high) in (list (list x1 x2 left right) (list y1 y2 top bottom))
+            for distance = (- end start)
+            do (if (zerop distance)
+                   (unless (<= low start high)
+                     (return-from line-touches-p nil))
+                   (let ((a (/ (- low start) distance)) (b (/ (- high start) distance)))
+                     (setf from (max from (min a b))
+                           to (min to (max a b))))))
+      (<= from to))))
+
+(defproperty graphs.no-edge-touches-another-node
+    ((pairs (gen-graph-pairs)) (sizes (gen-graph-sizes))
+     (roots (list (gen-integer-in 0 (1- *graph-size*)) :max-length 3))
+     (orientation (gen-member :horizontal :vertical)) (merge-p (boolean))
+     (thickness (gen-integer-in 1 4)) (spacing (gen-integer-in 1 12)))
+    (:suite :clim3.properties.graphs)
+  "An edge that does not go to the next generation has places that are as wide as its line.
+No line leaves the graph."
+  (let* ((sizes (loop for (width height) in sizes collect (list (1+ width) (1+ height))))
+         (horizontal-p (eq orientation :horizontal))
+         (graph (clim3:graph roots :children (children-in-pairs pairs)
+                                   :node (graph-node-maker sizes) :orientation orientation
+                                   :merge-duplicates merge-p :max-depth 4
+                                   :generation-spacing spacing
+                                   :sibling-spacing (+ thickness spacing)
+                                   :line-style (clim3:line-style :thickness thickness)))
+         (bends 0) (cycles 0))
+    (call-with-graph-window
+     graph
+     (lambda (entry)
+       (declare (ignore entry))
+       (let ((rectangles (mapcar #'node-rectangle (clim3:children graph))))
+         (loop for edge across (clim3-graphics::edges graph)
+               for (x1 y1 x2 y2) = (edge-ends edge)
+               for back-p = (if horizontal-p (<= x2 x1) (<= y2 y1))
+               do (loop for (x y) on edge by #'cddr
+                        do (holds (<= 0 x (clim3:width graph)))
+                           (holds (<= 0 y (clim3:height graph))))
+                  (cond (back-p (incf cycles))
+                        ((> (length edge) 4) (incf bends)))
+                  (dolist (rectangle rectangles)
+                    (destructuring-bind (left top right bottom) rectangle
+                      (unless (or (equal (if horizontal-p
+                                             (list right (/ (+ top bottom) 2))
+                                             (list (/ (+ left right) 2) bottom))
+                                         (list x1 y1))
+                                  (equal (if horizontal-p
+                                             (list left (/ (+ top bottom) 2))
+                                             (list (/ (+ left right) 2) top))
+                                         (list x2 y2)))
+                        (let ((area (if horizontal-p
+                                        (list left (- top (/ thickness 2))
+                                              right (+ bottom (/ thickness 2)))
+                                        (list (- left (/ thickness 2)) top
+                                              (+ right (/ thickness 2)) bottom))))
+                          (loop for (x y next-x next-y) on edge by #'cddr
+                                until (null next-x)
+                                do (holds (not (line-touches-p x y next-x next-y
+                                                               area))))))))))
+       (classify (cond ((plusp cycles) :cycle) ((plusp bends) :bends) (t :straight)))))))
+
+(defproperty graphs.a-line-with-nothing-beside-it-is-straight
+    ((sizes (gen-graph-sizes)) (thickness (gen-integer-in 1 4)))
+    (:suite :clim3.properties.graphs)
+  "The node 2 has an edge that passes the generation of 3, and nothing else. A node that is
+not as high as the line is thick can be half a unit beside the line."
+  (let ((graph (clim3:graph '(0) :children (children-in-pairs
+                                            '((0 1) (0 2) (1 3) (3 4) (2 4)))
+                                 :node (graph-node-maker
+                                        (loop for (width height) in sizes
+                                              collect (list width (max height thickness))))
+                                 :merge-duplicates t
+                                 :line-style (clim3:line-style :thickness thickness))))
+    (call-with-graph-window
+     graph
+     (lambda (entry)
+       (declare (ignore entry))
+       (clim3-ext:impose-child-layouts graph)
+       (destructuring-bind (left top right bottom)
+           (node-rectangle (clim3-ext:graph-node graph 2))
+         (declare (ignore left))
+         (let ((edge (find (list right (/ (+ top bottom) 2)) (clim3-graphics::edges graph)
+                           :key (lambda (edge) (subseq edge 0 2)) :test #'equal)))
+           (holds (<= 6 (length edge)))
+           (loop for (nil y) on (butlast edge 2) by #'cddr
+                 do (holds (= y (second edge))))))))))
+
+(defproperty graphs.places-are-as-many-as-generations-that-are-skipped
+    ((pairs (gen-graph-pairs)) (roots (list (gen-integer-in 0 (1- *graph-size*)) :max-length 3)))
+    (:suite :clim3.properties.graphs)
+  (let* ((graph (clim3:graph roots :children (children-in-pairs pairs)
+                                   :node (lambda (object)
+                                           (declare (ignore object))
+                                           (clim3:brick 5 5))
+                                   :merge-duplicates t))
+         (objects (clim3-graphics::objects graph))
+         (shape (clim3-graphics::shape graph)))
+    (flet ((generation (object)
+             (first (elt shape (position object objects)))))
+      (holds (= (length shape)
+                (+ (length objects)
+                   (loop for (parent child) in (remove-duplicates pairs :test #'equal)
+                         when (member parent objects)
+                           sum (let ((distance (- (generation child) (generation parent))))
+                                 (if (plusp distance) (1- distance) (- 1 distance))))))))))
+
 (defproperty graphs.merged-objects-have-one-node-each
     ((pairs (gen-graph-pairs)) (sizes (gen-graph-sizes))
      (roots (list (gen-integer-in 0 (1- *graph-size*)) :max-length 3))
@@ -164,38 +277,47 @@ cycle, they lead forward."
        graph
        (lambda (entry)
          (declare (ignore entry))
-         (loop for (zone . rest) on (clim3:children graph)
-               for (left top right bottom) = (node-rectangle zone)
-               do (holds (<= 0 left right (clim3:width graph)))
-                  (holds (<= 0 top bottom (clim3:height graph)))
-                  (dolist (other rest)
-                    (destructuring-bind (other-left other-top other-right other-bottom)
-                        (node-rectangle other)
-                      (holds (or (<= right other-left) (<= other-right left)
-                                 (<= bottom other-top) (<= other-bottom top))))))
-         (let ((expected
-                 (loop for (parent child) in (remove-duplicates pairs :test #'equal)
-                       when (member parent inside)
-                         collect (destructuring-bind
-                                     ((left top right bottom)
-                                      (child-left child-top child-right child-bottom))
-                                     (list (node-rectangle (clim3-ext:graph-node graph parent))
-                                           (node-rectangle (clim3-ext:graph-node graph child)))
-                                   (when (acyclic-p reached children)
-                                     (holds (if horizontal-p
-                                                (<= (+ right 10) child-left)
-                                                (<= (+ bottom 10) child-top))))
-                                   (if horizontal-p
-                                       (list right (/ (+ top bottom) 2)
-                                             child-left (/ (+ child-top child-bottom) 2))
-                                       (list (/ (+ left right) 2) bottom
-                                             (/ (+ child-left child-right) 2) child-top))))))
-           (holds (equal (sort (copy-list expected) #'string< :key #'edge-key)
-                         (sort (coerce (copy-seq (clim3-graphics::edges graph)) 'list)
-                               #'string< :key #'edge-key))))
-         (let ((edges (clim3-graphics::edges graph)))
-           (clim3-ext:impose-child-layouts graph)
-           (holds (eq edges (clim3-graphics::edges graph)))))))))
+         (flet ((generation (object)
+                  (first (elt (clim3-graphics::shape graph)
+                              (position object (clim3-graphics::objects graph))))))
+           (loop for (zone . rest) on (clim3:children graph)
+                 for (left top right bottom) = (node-rectangle zone)
+                 do (holds (<= 0 left right (clim3:width graph)))
+                    (holds (<= 0 top bottom (clim3:height graph)))
+                    (dolist (other rest)
+                      (destructuring-bind (other-left other-top other-right other-bottom)
+                          (node-rectangle other)
+                        (holds (or (<= right other-left) (<= other-right left)
+                                   (<= bottom other-top) (<= other-bottom top))))))
+           (let ((expected
+                   (loop for (parent child) in (remove-duplicates pairs :test #'equal)
+                         when (member parent inside)
+                           collect (destructuring-bind
+                                       ((left top right bottom)
+                                        (child-left child-top child-right child-bottom))
+                                       (list (node-rectangle (clim3-ext:graph-node graph parent))
+                                             (node-rectangle (clim3-ext:graph-node graph child)))
+                                     ;; Where an edge leaves and arrives says whether it
+                                     ;; closes a cycle.
+                                     (holds (eq (> (generation child) (generation parent))
+                                                (if horizontal-p
+                                                    (< right child-left)
+                                                    (< bottom child-top))))
+                                     (when (acyclic-p reached children)
+                                       (holds (if horizontal-p
+                                                  (<= (+ right 10) child-left)
+                                                  (<= (+ bottom 10) child-top))))
+                                     (if horizontal-p
+                                         (list right (/ (+ top bottom) 2)
+                                               child-left (/ (+ child-top child-bottom) 2))
+                                         (list (/ (+ left right) 2) bottom
+                                               (/ (+ child-left child-right) 2) child-top))))))
+             (holds (equal (sort (copy-list expected) #'string< :key #'edge-key)
+                           (sort (map 'list #'edge-ends (clim3-graphics::edges graph))
+                                 #'string< :key #'edge-key))))
+           (let ((edges (clim3-graphics::edges graph)))
+             (clim3-ext:impose-child-layouts graph)
+             (holds (eq edges (clim3-graphics::edges graph))))))))))
 
 (defun acyclic-p (objects children)
   (loop for object in objects
@@ -225,9 +347,10 @@ the edges of the graph, and so is the reference."
          (clim3-framebuffer:update-entry entry)
          (let* ((vpos (clim3:vpos graph))
                 (path (clim3:make-path
-                       (loop for (x1 y1 x2 y2) across (clim3-graphics::edges graph)
-                             collect (list :move x1 y1)
-                             collect (list :line x2 y2))))
+                       (loop for edge across (clim3-graphics::edges graph)
+                             append (loop for (x y) on edge by #'cddr
+                                          for first-p = t then nil
+                                          collect (list (if first-p :move :line) x y)))))
                 (bricks (loop for zone in (clim3:children graph)
                               for object in (clim3-graphics::objects graph)
                               for brick = (funcall (graph-node-maker sizes) object)

@@ -832,20 +832,32 @@
     (loop for node across nodes
           do (setf (clim3-graphics::node-generation node) (clim3-graphics::node-level node)))
     (loop for node across nodes
+          for i from 0
           do (dolist (target (clim3-graphics::node-targets node))
                (let ((target-node (aref nodes target)))
-                 (when (and (not (clim3-graphics::node-owned-p target-node))
+                 (when (and (null (clim3-graphics::node-owner target-node))
                             (= (clim3-graphics::node-level target-node)
                                (1+ (clim3-graphics::node-level node))))
-                   (setf (clim3-graphics::node-owned-p target-node) t)
-                   (setf (clim3-graphics::node-dependents node)
-                         (append (clim3-graphics::node-dependents node) (list target)))))))
-    nodes))
+                   (setf (clim3-graphics::node-owner target-node) i)))))))
+
+(define-planted-defect graphs.a-long-edge-is-straight
+    (:suite :clim3.properties.graphs :function clim3-graphics::compute-edges)
+  (lambda (graph &rest arguments)
+    (map 'vector #'edge-ends (apply #'call-original graph arguments))))
+
+(define-planted-defect graphs.an-edge-turns-inside-its-generation
+    (:suite :clim3.properties.graphs :function clim3-graphics::compute-edges)
+  (lambda (graph &rest arguments)
+    (map 'vector (lambda (edge)
+                   (if (> (length edge) 4)
+                       (append (subseq edge 0 2) (nthcdr 4 edge))
+                       edge))
+         (apply #'call-original graph arguments))))
 
 (define-planted-defect graphs.a-large-node-has-no-space-of-its-own
     (:suite :clim3.properties.graphs :function clim3-graphics::cross-positions)
-  (lambda (structure sizes spacing)
-    (call-original structure
+  (lambda (structure node-count roots sizes spacing)
+    (call-original structure node-count roots
                    (loop for (nil dependents) in structure
                          for size in sizes
                          collect (if dependents (min size 1) size))

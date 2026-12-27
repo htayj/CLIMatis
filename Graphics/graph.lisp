@@ -17,9 +17,9 @@
   (targets '())
   ;; The rest is computed by ARRANGE-NODES.
   (generation 0)
-  ;; The indices of the nodes that this one is centered beside.
-  (dependents '())
-  (owned-p nil))
+  ;; The index of the node in the generation before that is centered beside
+  ;; this one, or NIL.
+  (owner nil))
 
 ;;; Return two functions.  The first one returns the index of an object, or
 ;;; NIL, and the second one remembers the index of an object.
@@ -122,17 +122,87 @@
    nodes)
   (map-over-nodes-in-order
    (lambda (i targets)
-     (loop with node = (aref nodes i)
+     (loop with next = (1+ (node-generation (aref nodes i)))
 	   for target in targets
-	   for target-node = (aref nodes target)
-	   do (when (and (not (node-owned-p target-node))
-			 (= (node-generation target-node)
-			    (1+ (node-generation node))))
-		(setf (node-owned-p target-node) t)
-		(push target (node-dependents node))))
-     (setf (node-dependents (aref nodes i))
-	   (reverse (node-dependents (aref nodes i)))))
+	   for node = (aref nodes target)
+	   do (when (and (null (node-owner node))
+			 (= (node-generation node) next))
+		(setf (node-owner node) i))))
    nodes))
+
+;;; Return a list with an element for each of NODES, and then one for each
+;;; place where an edge passes a generation.  An element has the generation,
+;;; the indices of the elements that this one is centered beside, and those
+;;; of the elements that lines go to from here.  So no edge has to cross a
+;;; node on its way.  An edge that leads forward has a place in each
+;;; generation between those of its nodes.  One that closes a cycle also has
+;;; places in these two, and they are beside the node that it leads to.  The
+;;; second value is a list of the elements of the first generation in the
+;;; order in which they are shown.
+(defun graph-shape (nodes)
+  (let ((places '())
+	(next (length nodes))
+	;; The steps of each node, and for each node the places in its own
+	;; generation of the edges that lead back to it.
+	(steps (make-array (length nodes) :initial-element '()))
+	(returns (make-array (length nodes) :initial-element '())))
+    (labels ((generation (i)
+	       (node-generation (aref nodes i)))
+	     (add-place (generation dependents target)
+	       (push (list generation dependents (list target)) places)
+	       (1- (incf next)))
+	     (add-places-forward (i target)
+	       (loop with first = next
+		     with end = (generation target)
+		     for generation from (1+ (generation i)) below end
+		     do (if (= (1+ generation) end)
+			    (add-place generation '() target)
+			    (add-place generation
+				       (list (1+ next)) (1+ next)))
+		     finally (return first)))
+	     (add-places-back (i target)
+	       (loop with last = (generation i)
+		     with previous = target
+		     for generation from (generation target) to last
+		     for place = (add-place generation
+					    (if (= generation last)
+						'()
+						(list (1+ next)))
+					    previous)
+		     do (when (= previous target)
+			  (push place (aref returns target)))
+			(setf previous place)
+		     finally (return previous)))
+	     (with-returns (i)
+	       (cons i (reverse (aref returns i)))))
+      (dotimes (i (length nodes))
+	(setf (aref steps i)
+	      (loop for target in (node-targets (aref nodes i))
+		    for distance = (- (generation target) (generation i))
+		    collect (cond ((= distance 1) target)
+				  ((plusp distance)
+				   (add-places-forward i target))
+				  (t
+				   (add-places-back i target))))))
+      (values
+       (append
+	(loop for i from 0 below (length nodes)
+	      collect
+	      (list (generation i)
+		    (loop for target in (node-targets (aref nodes i))
+			  for step in (aref steps i)
+			  if (= step target)
+			    when (eql i (node-owner (aref nodes target)))
+			      append (with-returns target)
+			    end
+			  else
+			    when (> (generation target) (generation i))
+			      collect step)
+		    (aref steps i)))
+	(reverse places))
+       (loop for i from 0 below (length nodes)
+	     when (zerop (generation i))
+	       append (with-returns i))))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -154,10 +224,10 @@
      clim3-ext:changing-children-changes-both-sprawls-mixin
      clim3-ext:changing-child-position-not-allowed-mixin
      clim3-ext:child-depth-insignificant-mixin)
-  (;; A list with an element for each child: its generation, the indices of
-   ;; the nodes that it is centered beside, and those that it has edges to.
+  (;; What GRAPH-SHAPE returned.  The first elements are for the children.
    ;; It is a list so that an update can tell whether it is different.
    (%shape :initarg :shape :reader shape)
+   (%roots :initarg :roots :reader roots)
    (%objects :initarg :objects :reader objects)
    (%test :initarg :test :reader test)
    (%orientation :initarg :orientation :reader orientation)
@@ -167,16 +237,25 @@
    (%ink :initarg :ink :reader clim3:ink)
    (%line-style :initarg :line-style :reader line-style)
    ;; A vector of the edges of the last layout, each a list of the
-   ;; positions of its two ends.  They are sorted by the upper end.
+   ;; positions X1 Y1 X2 Y2... of its ends and of the bends between them.
+   ;; They are sorted by the upper edge.
    (%edges :initform #() :accessor edges)))
 
 (defun generation-count (shape)
   (reduce #'max shape :key (lambda (node) (1+ (first node)))
 		      :initial-value 0))
 
-;;; Return a list of the positions of the nodes along the main axis, and the
-;;; size of the graph.  SIZES has the size of each node.
-(defun main-positions (shape sizes spacing)
+;;; Return true if one of PLACES, which are elements of a shape, is in
+;;; GENERATION.
+(defun place-in-generation-p (places generation)
+  (not (null (find generation places :key #'first))))
+
+;;; Return a list of the positions of the elements of SHAPE along the main
+;;; axis, and the size of the graph.  SIZES has the size of each element.
+;;; PLACES are the elements that are not for a node.  There is a margin of
+;;; the size MARGIN where edges turn before the first generation or after
+;;; the last one, which only those do that lead back.
+(defun main-positions (shape places sizes spacing margin)
   (let* ((count (generation-count shape))
 	 (widest (make-array count :initial-element 0))
 	 (starts (make-array count)))
@@ -184,18 +263,24 @@
 	  for size in sizes
 	  do (setf (aref widest generation)
 		   (max size (aref widest generation))))
-    (let ((position 0))
+    (let ((position (if (place-in-generation-p places 0) margin 0)))
       (dotimes (generation count)
 	(setf (aref starts generation) position)
 	(incf position (+ (aref widest generation) spacing)))
       (values (loop for (generation) in shape
 		    collect (aref starts generation))
-	      (max 0 (- position spacing))))))
+	      (max 0 (+ (- position spacing)
+			(if (place-in-generation-p places (1- count))
+			    margin
+			    0)))))))
 
 ;;; The same along the cross axis.  Each node has a band for itself and for
 ;;; everything that depends on it.  The node is in the middle of its band,
 ;;; and so are the bands of its dependents.
-(defun cross-positions (shape sizes spacing)
+;;; ROOTS are the elements of the first generation in their order.  The
+;;; first NODE-COUNT elements are for nodes, and only these have to be at
+;;; integer positions.  A line that has nothing beside it stays straight.
+(defun cross-positions (shape node-count roots sizes spacing)
   (let* ((count (length shape))
 	 (nodes (coerce shape 'simple-vector))
 	 (sizes (coerce sizes 'simple-vector))
@@ -221,33 +306,48 @@
 		   do (setf (aref positions i) start)
 		      (incf start (+ (aref bands i) spacing)))
 	     (- start spacing)))
-      (let ((size (max 0 (place (if (zerop (length generations))
-				    '()
-				    (aref generations 0))
-				0))))
+      (let ((size (max 0 (place roots 0))))
 	(loop for generation across generations
 	      do (dolist (i generation)
-		   (let ((start (aref positions i))
-			 (band (aref bands i)))
-		     (place (second (aref nodes i))
-			    (+ start (floor (- band (aref inner i)) 2)))
+		   (let* ((start (aref positions i))
+			  (band (aref bands i))
+			  (dependents (second (aref nodes i)))
+			  (space (/ (- band (aref inner i)) 2)))
+		     (place dependents
+			    (+ start
+			       (if (some (lambda (i) (< i node-count))
+					 dependents)
+				   (floor space)
+				   space)))
 		     (setf (aref positions i)
 			   (+ start (floor (- band (aref sizes i)) 2))))))
 	(values (coerce positions 'list) size)))))
 
+;;; The space for an edge that passes a generation.
+(defun place-size (zone)
+  (values (ceiling (clim3:thickness (line-style zone)))))
+
+;;; Return the positions of the children and then those of the other places,
+;;; and the size of the graph.  SIZES has the size of each child.
+(defun positions-along (zone axis sizes)
+  (let* ((shape (shape zone))
+	 (places (nthcdr (length sizes) shape)))
+    (flet ((all-sizes (size)
+	     (append sizes (make-list (length places) :initial-element size))))
+      (if (eq axis (orientation zone))
+	  (main-positions shape places (all-sizes 0) (generation-spacing zone)
+			  (ceiling (+ (generation-spacing zone)
+				      (clim3:thickness (line-style zone)))
+				   2))
+	  (cross-positions shape (length sizes) (roots zone)
+			   (all-sizes (place-size zone))
+			   (sibling-spacing zone))))))
+
 (defun horizontal-positions (zone widths)
-  (ecase (orientation zone)
-    (:horizontal
-     (main-positions (shape zone) widths (generation-spacing zone)))
-    (:vertical
-     (cross-positions (shape zone) widths (sibling-spacing zone)))))
+  (positions-along zone :horizontal widths))
 
 (defun vertical-positions (zone heights)
-  (ecase (orientation zone)
-    (:horizontal
-     (cross-positions (shape zone) heights (sibling-spacing zone)))
-    (:vertical
-     (main-positions (shape zone) heights (generation-spacing zone)))))
+  (positions-along zone :vertical heights))
 
 (defun node-widths (zone)
   (loop for child in (clim3:children zone)
@@ -277,51 +377,102 @@
 ;;; The edges.
 
 (defun edge-top (edge)
-  (destructuring-bind (x1 y1 x2 y2) edge
-    (declare (ignore x1 x2))
-    (min y1 y2)))
+  (loop for (nil y) on edge by #'cddr
+	minimize y))
 
 (defun edge-bottom (edge)
-  (destructuring-bind (x1 y1 x2 y2) edge
-    (declare (ignore x1 x2))
-    (max y1 y2)))
+  (loop for (nil y) on edge by #'cddr
+	maximize y))
 
-;;; Return the edge from the node PARENT to the node CHILD.
-(defun edge-between (zone parent child)
-  (flet ((side (node horizontal-part vertical-part)
-	   (list (+ (clim3:hpos node) (* horizontal-part (clim3:width node)))
-		 (+ (clim3:vpos node) (* vertical-part (clim3:height node))))))
-    (ecase (orientation zone)
-      (:horizontal
-       (append (side parent 1 1/2) (side child 0 1/2)))
-      (:vertical
-       (append (side parent 1/2 1) (side child 1/2 0))))))
-
-(defun compute-edges (zone)
-  (let ((nodes (coerce (clim3:children zone) 'simple-vector)))
-    (sort (coerce (loop for (nil nil targets) in (shape zone)
-			for parent across nodes
-			nconc (loop for target in targets
-				    collect (edge-between
-					     zone parent (aref nodes target))))
-		  'simple-vector)
-	  #'< :key #'edge-top)))
+;;; Return a vector of all edges.  MAIN and CROSS have the positions and the
+;;; sizes of the elements of the shape of ZONE along the two axes.
+;;;
+;;; Nodes of the same generation can have different sizes, so an edge leaves
+;;; its generation at a right angle, and only has another direction between
+;;; two generations.  Every edge begins at the far side of a node and ends at
+;;; the near side of one.  An edge that closes a cycle turns in the middle
+;;; between two generations, and goes back through its places.
+(defun compute-edges (zone main main-sizes cross cross-sizes)
+  (let* ((shape (coerce (shape zone) 'simple-vector))
+	 (node-count (length (clim3:children zone)))
+	 (half (/ (generation-spacing zone) 2))
+	 (ends (make-array (generation-count (shape zone))
+			   :initial-element 0)))
+    (labels ((generation (i) (first (aref shape i)))
+	     (start (i) (aref main i))
+	     (end (i) (+ (aref main i) (aref main-sizes i)))
+	     (generation-end (i) (aref ends (generation i)))
+	     (middle (i) (+ (aref cross i) (/ (aref cross-sizes i) 2)))
+	     (point (main cross)
+	       (ecase (orientation zone)
+		 (:horizontal (list main cross))
+		 (:vertical (list cross main))))
+	     (edge (i step)
+	       (let ((points (list (point (end i) (middle i)))))
+		 (flet ((add (main cross)
+			  (let ((point (point main cross)))
+			    (unless (equal point (first points))
+			      (push point points))))
+			(next (step)
+			  (first (third (aref shape step)))))
+		   (cond ((> (generation step) (generation i))
+			  (add (generation-end i) (middle i))
+			  (loop until (< step node-count)
+				do (add (start step) (middle step))
+				   (add (generation-end step) (middle step))
+				   (setf step (next step))))
+			 (t
+			  (let ((turn (+ (generation-end i) half)))
+			    (add turn (middle i))
+			    (add turn (middle step)))
+			  (loop until (< (next step) node-count)
+				do (setf step (next step)))
+			  (let ((turn (- (start step) half)))
+			    (add turn (middle step))
+			    (setf step (next step))
+			    (add turn (middle step)))))
+		   (add (start step) (middle step)))
+		 (loop for point in (nreverse points)
+		       append point))))
+      (dotimes (i node-count)
+	(setf (aref ends (generation i))
+	      (max (end i) (aref ends (generation i)))))
+      (sort (coerce (loop for i below node-count
+			  nconc (loop for step in (third (aref shape i))
+				      collect (edge i step)))
+		    'simple-vector)
+	    #'< :key #'edge-top))))
 
 ;;; The vector of the edges stays the same one as long as no edge moves.
 (defmethod clim3-ext:impose-child-layouts ((zone clim3:graph))
-  (let ((widths (node-widths zone))
-	(heights (node-heights zone)))
+  (let* ((widths (node-widths zone))
+	 (heights (node-heights zone))
+	 (hpositions (horizontal-positions zone widths))
+	 (vpositions (vertical-positions zone heights)))
     (loop for child in (clim3:children zone)
-	  for hpos in (horizontal-positions zone widths)
-	  for vpos in (vertical-positions zone heights)
+	  for hpos in hpositions
+	  for vpos in vpositions
 	  for width in widths
 	  for height in heights
 	  do (setf (clim3-ext:hpos child) hpos)
 	     (setf (clim3-ext:vpos child) vpos)
-	     (clim3-ext:impose-size child width height)))
-  (let ((edges (compute-edges zone)))
-    (unless (equalp edges (edges zone))
-      (setf (edges zone) edges))))
+	     (clim3-ext:impose-size child width height))
+    (flet ((elements (list size)
+	     (replace (make-array (length (shape zone)) :initial-element size)
+		      list)))
+      (let ((edges (if (eq (orientation zone) :horizontal)
+		       (compute-edges zone
+				      (elements hpositions 0)
+				      (elements widths 0)
+				      (elements vpositions 0)
+				      (elements heights (place-size zone)))
+		       (compute-edges zone
+				      (elements vpositions 0)
+				      (elements heights 0)
+				      (elements hpositions 0)
+				      (elements widths (place-size zone))))))
+	(unless (equalp edges (edges zone))
+	  (setf (edges zone) edges))))))
 
 (defmethod clim3-ext:appearance ((zone clim3:graph))
   (list (edges zone) (clim3-color:ink-appearance (clim3:ink zone))
@@ -357,9 +508,10 @@
 ;;; All edges are in one path, so that a translucent ink has the same color
 ;;; where two of them cross.
 (defun edge-path (edges)
-  (clim3:make-path (loop for (x1 y1 x2 y2) in edges
-			 collect `(:move ,x1 ,y1)
-			 collect `(:line ,x2 ,y2))))
+  (clim3:make-path (loop for edge in edges
+			 nconc (loop for (x y) on edge by #'cddr
+				     for operator = :move then :line
+				     collect (list operator x y)))))
 
 (defmethod clim3-ext:paint ((zone clim3:graph))
   (let* ((line-style (line-style zone))
@@ -419,19 +571,18 @@
     (clim3-ext:check-unconnected zones)
     (give-keys zones objects)
     (arrange-nodes nodes)
-    (make-instance 'clim3:graph
-      :children zones
-      :shape (loop for node across nodes
-		       collect (list (node-generation node)
-				     (node-dependents node)
-				     (node-targets node)))
-      :objects objects
-      :test test
-      :orientation orientation
-      :generation-spacing generation-spacing
-      :sibling-spacing sibling-spacing
-      :ink ink
-      :line-style line-style)))
+    (multiple-value-bind (shape roots) (graph-shape nodes)
+      (make-instance 'clim3:graph
+	:children zones
+	:shape shape
+	:roots roots
+	:objects objects
+	:test test
+	:orientation orientation
+	:generation-spacing generation-spacing
+	:sibling-spacing sibling-spacing
+	:ink ink
+	:line-style line-style))))
 
 ;;; Return the zone of the first node of GRAPH that shows OBJECT, or NIL.
 (defun clim3-ext:graph-node (graph object)
