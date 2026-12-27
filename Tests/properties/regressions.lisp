@@ -4797,6 +4797,9 @@
   typein.nothing-is-left-behind
   ((:keyboard t) (:ask 0) (:keyboard nil) (:modal) (:close) (:focus nil)))
 
+(define-regression typein.the-prompt-of-a-part-is-in-the-line.both-panes
+  typein.the-prompt-of-a-part-is-in-the-line (:documentation :prompt) "typed-pay 5 " nil)
+
 (define-regression dialogs.the-label-is-the-prompt.two-windows
   dialogs.the-label-is-the-prompt :documentation :prompt (0 1))
 

@@ -1003,6 +1003,43 @@ panes show."
        (catch 'end-of-script
          (clim3:run-application application :port port))))))
 
+;;; The prompt of a part of a command is in the line that is typed, and the one of the
+;;; command is above it. No pane in the same window repeats either of them.
+(defproperty typein.the-prompt-of-a-part-is-in-the-line
+    ((places (list (gen-prompt-place) :max-length 3))
+     (text (gen-member "typed-pay " "typed-pay 5 " "typed-span "))
+     (point-p (gen-boolean)))
+    (:suite :clim3.properties.typein)
+  (with-edges (:height 400)
+    (setf (clim3:child (edge-window))
+          (clim3:vbox (list* (edge-content 2) (clim3:interactor-pane)
+                             (mapcan #'prompt-place-panes places))))
+    (settle)
+    (run-script
+     (list (lambda ()
+             (let ((field (typein-field)))
+               (clim3:focus field)
+               (clim3-framebuffer:handle-text-input (edge-entry) text)
+               (when point-p
+                 (clim3-framebuffer:handle-pointer-position (edge-entry) 5 45))
+               (settle)
+               (let* ((request (first clim3-ext:*input-context*))
+                      (annotation (second (alexandria:lastcar
+                                           (clim3-gadgets:annotations field))))
+                      (window (edge-window))
+                      (panes (append (zones-in 'clim3:prompt-pane window)
+                                     (zones-in 'clim3:pointer-documentation-pane window))))
+                 (holds (clim3-ext:part-request-p request))
+                 (holds (stringp annotation))
+                 (holds (= 1 (occurrences "Which command?" (shown-text window))))
+                 (dolist (pane panes)
+                   (dolist (prompt (list "Which command?" annotation
+                                         (clim3:input-context-prompt request)))
+                     (holds (not (search prompt (shown-text pane))))))))))
+     (lambda ()
+       (clim3:with-input-context ('clim3:command :prompt "Which command?")
+         (clim3-ext:await-answer :incomplete-command-p t))))))
+
 ;;; The output.
 
 (define-generator gen-edge-input () #'consp
