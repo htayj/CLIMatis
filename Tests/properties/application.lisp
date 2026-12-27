@@ -268,8 +268,8 @@ appears or goes away."
         (application (make-instance 'listed-application)))
     (setf (scripted-port-script port)
           (list (lambda ()
-                  (let* ((other (clim3:open-window application (clim3:sponge)))
-                         (window (clim3:open-window application (clim3:sponge))))
+                  (let ((other (clim3:open-window application (clim3:sponge)))
+                        (window (clim3:open-window application (clim3:sponge))))
                     (clim3-framebuffer:handle-close-request
                      (clim3-framebuffer:find-zone-entry port window))
                     (clim3:close-window application other)
