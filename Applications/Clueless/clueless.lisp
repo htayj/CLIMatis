@@ -151,7 +151,7 @@
   (let ((background (clim3:opaque (clim3:make-color 1.0 1.0 1.0))))
     (setf (clim3:depth background) 100)
     (clim3:redisplay-application application)
-    (clim3:pile* (clim3:scroll (wrap application))
+    (clim3:pile* (clim3-gadgets:scroller (wrap application))
 		 (clim3:brick 800 500)
 		 background)))
 

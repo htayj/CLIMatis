@@ -36,7 +36,7 @@ processor.
 | `timers`   | which timers give an event, and when, with a clock that the test sets  |
 | `gestures` | which events match a gesture, and inheritance between gesture tables    |
 | `keys`     | the key and button decoders accept anything and lose nothing           |
-| `events`   | the parts of the CLX backend that need no display: clicks, buttons     |
+| `events`   | the parts of the CLX backend that need no display: clicks, buttons, modifiers |
 | `render`   | the pixels equal those of a naive reference renderer                   |
 | `drawing`  | filled shapes agree with areas computed in rational arithmetic          |
 | `color`    | inks, and what painting with them does to the pixels                    |
@@ -88,6 +88,8 @@ processor.
 | `fields`   | text fields against a model, operated by keys, the pointer, the clipboard, text events and updates |
 | `editors`  | the same for text editors, and which zones stay when lines change       |
 | `text-objects` | parts of a text that stand for objects, against a model, and what the client is told about the selection |
+| `typed-input` | typing the answer to a request: a new field with the same contents gives the same, one parse for each key, command lines |
+| `typein` | a question at the bottom of a window without panes, and output at the top: afterwards everything is as before, every answer can be reached, the next input hides the output |
 | `transcript` | an output stream makes the lines, characters and pixels of a model    |
 | `buffers`  | what the compositor has is not written to, and the last pixels win, against a model |
 | `paragraph` | lines, pixels and positions of wrapped text against a naive breaker     |
@@ -122,5 +124,7 @@ Tests of text with characters that FreeFont lacks are inside `with-test-fonts`, 
 `defects.lisp` contains deliberate defects, each of which must be caught by a
 pinned case in `regressions.lisp`.
 
-The events of the `sdl` module are written with the same structure offsets that the
-driver reads, so the module cannot detect a wrong offset.
+Most events of the `sdl` module are written with the same structure offsets that the
+driver reads, so these properties cannot detect a wrong offset. The ones about Hyper
+and Super use `virtual-keyboard.lisp`, which gives the compositor a keyboard with a
+keymap of its own.

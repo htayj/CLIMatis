@@ -90,13 +90,13 @@
 
 ;;; This is incremented when a zone can be asked in vain although nothing
 ;;; has marked it.
-(defvar *definition-count* 0)
+(defvar *definition-count* (make-counter))
 
 (defun clim3-ext:definition-count ()
-  *definition-count*)
+  (counter-value *definition-count*))
 
 (defun forget-answers ()
-  (incf *definition-count*)
+  (count-up *definition-count*)
   (setf *known-answers* (make-hash-table :test #'eq)))
 
 ;;; Several systems remember what they have found out about a class until a
@@ -240,7 +240,7 @@
 ;;; Two lists that are EQUAL if and only if nothing has happened that is not
 ;;; told to the zones.
 (defun display-environment ()
-  (cons *definition-count*
+  (cons (clim3-ext:definition-count)
 	(loop for variable in *noted-variables*
 	      collect (if (symbolp variable)
 			  (symbol-value variable)
@@ -250,17 +250,17 @@
 ;;; would not show.  This is incremented for each of them, and it is one of the
 ;;; things that sizes are measured with.  A zone that has never been in a window
 ;;; does not know what it was measured with, and it keeps its sprawls.
-(defvar *size-definition-count* 0)
+(defvar *size-definition-count* (make-counter))
 
 (defun size-definition-count ()
-  *size-definition-count*)
+  (counter-value *size-definition-count*))
 
 (defclass size-watcher () ())
 
 (defmethod sb-mop:update-dependent
     (generic-function (dependent size-watcher) &rest arguments)
   (declare (ignore generic-function arguments))
-  (incf *size-definition-count*))
+  (count-up *size-definition-count*))
 
 (defvar *size-watcher* (make-instance 'size-watcher))
 

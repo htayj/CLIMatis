@@ -22,6 +22,8 @@
    (:file "gadgets-tests")
    (:file "fields-tests")
    (:file "presentations-tests")
+   (:file "typed-input-tests")
+   (:file "typeout-tests")
    (:file "menus-tests")
    (:file "calculator-tests")
    (:file "fifteen-tests")

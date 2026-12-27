@@ -28,7 +28,11 @@
    ;; Where the last token starts, and the types that were being parsed
    ;; then, in the same form as in *PARSING*.
    (%token-start :initform nil :accessor token-start)
-   (%token-types :initform '() :accessor token-types)))
+   (%token-types :initform '() :accessor token-types)
+   ;; A list of (START END TYPES) for each token that has been read, the
+   ;; most recent one first.  A method that tries several possibilities
+   ;; reads the same token several times.
+   (%tokens :initform '() :accessor tokens)))
 
 ;;; ELEMENTS is a string, or a sequence of characters and instances of
 ;;; BUFFER-OBJECT.
@@ -195,14 +199,18 @@
     (setf (token-start buffer) start
 	  (token-types buffer) *parsing*
 	  (open-p buffer) nil)
-    (cond ((null element)
-	   (fail-at-end buffer start))
-	  ((not (characterp element))
-	   (next-element buffer))
-	  ((eql element #\")
-	   (values (read-quoted-token buffer start) t))
-	  (t
-	   (values (read-plain-token buffer start) nil)))))
+    ;; A token that is wrong counts as well.
+    (unwind-protect
+	 (cond ((null element)
+		(fail-at-end buffer start))
+	       ((not (characterp element))
+		(next-element buffer))
+	       ((eql element #\")
+		(values (read-quoted-token buffer start) t))
+	       (t
+		(values (read-plain-token buffer start) nil)))
+      (push (list start (clim3:buffer-position buffer) *parsing*)
+	    (tokens buffer)))))
 
 ;;; Like READ-TOKEN, but signal an error if an object comes next.
 (defun clim3:read-text-token (buffer)
@@ -347,8 +355,13 @@
 	(values (first entry) start)
 	nil)))
 
+;;; While this is true, BUFFER starts with the token, and the types whose
+;;; text starts there are known.  This method does not look for them then.
+(defvar *token-known-p* nil)
+
 (defmethod clim3:completions ((type clim3:presentation-type) buffer view)
-  (multiple-value-bind (inner-type start) (type-at-end type buffer view)
+  (multiple-value-bind (inner-type start)
+      (if *token-known-p* nil (type-at-end type buffer view))
     (cond ((null inner-type)
 	   (values '() (end buffer)))
 	  (t

@@ -2261,6 +2261,44 @@
       (unless (eq attributes (clim3-framebuffer::attributes entry))
         (setf (clim3-framebuffer::hierarchy entry) nil)))))
 
+(define-planted-defect typed-input.moving-the-caret-does-not-count
+    (:suite :clim3.properties.typed-input :function clim3-application::follow-contents)
+  (lambda (session)
+    (unless (equalp (clim3-application::contents session)
+                    (clim3-application::known-elements session))
+      (call-original session))))
+
+(define-planted-defect typed-input.the-first-of-several-names-is-taken
+    (:suite :clim3.properties.typed-input
+     :function clim3-presentation::candidates-between)
+  (lambda (&rest arguments)
+    (let ((candidates (apply #'call-original arguments)))
+      (if candidates (list (first candidates)) '()))))
+
+(define-planted-defect typed-input.completing-parses-again
+    (:suite :clim3.properties.typed-input :function clim3-presentation::candidates-at)
+  (lambda (reading caret)
+    (clim3-presentation::read-contents (clim3-presentation::reading-type reading)
+                                       (clim3-presentation::elements reading))
+    (call-original reading caret)))
+
+(define-planted-defect typed-input.the-last-word-is-replaced
+    (:suite :clim3.properties.typed-input :function clim3-presentation::token-around)
+  (lambda (reading caret)
+    (declare (ignore caret))
+    (first (clim3-presentation::tokens reading))))
+
+(define-planted-defect typed-input.a-command-must-be-complete
+    (:suite :clim3.properties.typed-input :function clim3-application::read-answer)
+  (lambda (session elements)
+    (clim3-presentation::read-contents (clim3-application::request-type session)
+                                       elements)))
+
+(define-planted-defect typed-input.the-default-stays
+    (:suite :clim3.properties.typed-input
+     :function clim3-application::request-without-default)
+  #'clim3-application::request)
+
 (define-planted-defect outlines.curves-are-lines
     (:suite :clim3.properties.outlines :function clim3-outline::curve-to)
   (lambda (sink x1 y1 x2 y2 x y)
@@ -2709,13 +2747,14 @@
     (when (and clim3-zone::*moves-count-p*
                (clim3-zone::has-marks-p zone)
                (clim3-zone::in-window-p zone))
-      (incf clim3-zone::*moves*))))
+      (clim3-zone::count-up clim3-zone::*moves*))))
 
 (define-planted-defect marks.a-mark-in-any-window-counts
     (:suite :clim3.properties.marks :function clim3-framebuffer::changed-since-layout-p)
   (lambda (zone)
     (declare (ignore zone))
-    (/= clim3-framebuffer::*marks-before* clim3-framebuffer::*marks-set*)))
+    (/= clim3-framebuffer::*marks-before*
+        (clim3-zone::counter-value clim3-zone::*marks-set*))))
 
 (define-planted-defect marks.nothing-that-was-painted-is-doubtful
     (:suite :clim3.properties.marks :function clim3-framebuffer::doubtful-areas)
@@ -3060,6 +3099,13 @@
   (lambda (indices characters &optional (digits 4))
     (call-original (if (= digits 2) '() indices) characters digits)))
 
+(define-planted-defect typed-input.an-update-keeps-the-old-width
+    (:suite :clim3.properties.typed-input
+     :method (clim3-ext:take-over (clim3:interactor-pane t)))
+  (lambda (old new)
+    (declare (ignore new))
+    (clim3-application::show-prompt old)))
+
 (define-planted-defect image-files.nothing-is-compressed-like-anything
     (:suite :clim3.properties.image-files :function clim3-pdf::compress)
   (lambda (octets)
@@ -3203,6 +3249,81 @@
   (lambda (glyf offsets indices)
     (call-original glyf offsets (rest indices))))
 
+(define-planted-defect typed-input.a-removed-pane-counts
+    (:suite :clim3.properties.typed-input :function clim3-application::usable-pane-p)
+  (lambda (pane)
+    (eq (clim3-ext:client pane) clim3:*port*)))
+
+(define-planted-defect typein.the-question-covers-the-contents
+    (:suite :clim3.properties.typein
+     :method (clim3-ext:takes-space-p (clim3-gadgets::overlay)))
+  (constantly nil))
+
+(define-planted-defect typein.the-strip-stays
+    (:suite :clim3.properties.typein :function clim3-gadgets:hide-edge-zone)
+  (lambda (transient)
+    (unless (typep transient 'clim3-application::typein)
+      (call-original transient))))
+
+(define-planted-defect typein.an-empty-overlay-stays
+    (:suite :clim3.properties.typein :function clim3-gadgets:hide-edge-zone)
+  (lambda (transient)
+    (let ((layer (clim3-ext:parent transient)))
+      (when layer
+        (clim3-gadgets:hide-transient-zone layer transient)))))
+
+(define-planted-defect typein.a-modal-zone-is-not-noticed
+    (:suite :clim3.properties.typein :function clim3-gadgets::edge-layer)
+  (lambda (window)
+    (or (clim3-gadgets::find-overlay window)
+        (clim3-ext:add-overlay window (make-instance 'clim3-gadgets::overlay)))))
+
+(define-planted-defect typein.everything-can-be-typed
+    (:suite :clim3.properties.typein :function clim3-application::typable-p)
+  (constantly t))
+
+(define-planted-defect typein.the-prompt-is-shown-twice
+    (:suite :clim3.properties.typein :function clim3-application::prompt-shown-p)
+  (constantly nil))
+
+(define-planted-defect typein.a-closed-window-keeps-the-question
+    (:suite :clim3.properties.typein
+     :method (clim3-gadgets:note-window-closed (clim3-application::typein t)))
+  (constantly nil))
+
+(define-planted-defect typein.typing-hides-the-output
+    (:suite :clim3.properties.typein :function clim3-application::input-expected-p)
+  (constantly nil))
+
+(define-planted-defect typein.the-space-bar-is-used-twice
+    (:suite :clim3.properties.typein :function clim3-application::hide-for-keystroke)
+  (lambda (typeout keystroke abort-p)
+    (call-original typeout keystroke abort-p)
+    nil))
+
+(define-planted-defect typein.the-space-bar-never-removes-the-output
+    (:suite :clim3.properties.typein :function clim3-application::hide-for-keystroke)
+  (lambda (typeout keystroke abort-p)
+    (cond ((not (equal keystroke '(#\Space)))
+           (call-original typeout keystroke abort-p))
+          ((clim3-application::scroll-output typeout keystroke)
+           t)
+          (t
+           (not (clim3-application::input-expected-p typeout))))))
+
+(define-planted-defect typein.output-is-hidden-before-the-press
+    (:suite :clim3.properties.typein :function clim3-application::hide-typeout-later)
+  #'clim3-application::hide-typeout)
+
+(define-planted-defect typein.output-stays-after-the-answer
+    (:suite :clim3.properties.typein :function clim3-application::note-request-over)
+  (constantly nil))
+
+(define-planted-defect typein.later-output-is-lost
+    (:suite :clim3.properties.typein :function clim3-application::usable-typeout-p)
+  (constantly t))
+
+
 (define-planted-defect update.successor-ignores-non-simple-vectors
     (:suite :clim3.properties.update :function clim3-update::contains-zones-p)
   (lambda (value)
@@ -3307,14 +3428,87 @@
     (:suite :clim3.properties.modal :function clim3-application::in-window-of-p)
   (constantly t))
 
-(define-planted-defect modal.detached-panes-keep-their-client
-    (:suite :clim3.properties.modal :function clim3-zone::forget-client)
+(define-planted-defect modal.detached-panes-are-not-told-again
+    (:suite :clim3.properties.modal :function clim3-zone::tell-again)
   (constantly nil))
 
-(define-planted-defect modal.only-the-pane-forgets-its-client
-    (:suite :clim3.properties.modal :function clim3-zone::forget-client)
+(define-planted-defect modal.only-the-pane-is-told-again
+    (:suite :clim3.properties.modal :function clim3-zone::tell-again)
   (lambda (zone)
-    (setf (slot-value zone 'clim3-zone::%client) nil)))
+    (setf (clim3-zone::tell-again-p zone) t)))
+
+(define-planted-defect modal.zones-around-a-detached-pane-lose-their-client
+    (:suite :clim3.properties.modal :function clim3-zone::tell-again)
+  (lambda (zone)
+    (call-original zone)
+    (loop while (clim3:zone-p zone)
+          do (setf (slot-value zone 'clim3-zone::%client) nil)
+             (setf zone (clim3-ext:parent zone)))))
+
+(define-planted-defect modal.zones-are-told-again-for-ever
+    (:suite :clim3.properties.modal :function clim3-zone::tell-zones)
+  (lambda (zone client connecting-p)
+    (let ((again-p (clim3-zone::tell-again-p zone)))
+      (call-original zone client connecting-p)
+      (when again-p
+        (clim3-zone::tell-again zone)))))
+
+(define-planted-defect modal.a-pane-that-is-told-outside-of-a-window-is-content
+    (:suite :clim3.properties.modal
+     :method ((setf clim3-ext:client) :after
+              (clim3:port clim3:pointer-documentation-pane)))
+  (lambda (new-client pane)
+    (unless (eq (clim3-application::listing-port pane) new-client)
+      (clim3-application::list-pane pane new-client))
+    (clim3-application::show-current-documentation pane)))
+
+(define-planted-defect modal.a-drag-goes-on-without-the-pointer
+    (:suite :clim3.properties.modal :function clim3-presentation::pointer-kept-p)
+  (constantly t))
+
+(define-planted-defect children.motion-zones-are-listed-for-ever
+    (:suite :clim3.properties.children :function clim3-framebuffer::list-motion-zone)
+  (lambda (port zone entry)
+    (setf (clim3-framebuffer::motion-room port) 1000)
+    (call-original port zone entry)))
+
+(define-planted-defect children.a-motion-zone-is-listed-twice
+    (:suite :clim3.properties.children :function clim3-framebuffer::listed-zone)
+  (lambda (listing)
+    (sb-ext:weak-pointer-value (clim3-framebuffer::listing-zone listing))))
+
+(define-planted-defect children.the-oldest-motion-zone-comes-first
+    (:suite :clim3.properties.children :function clim3-framebuffer::find-motion-zones)
+  (lambda (entry)
+    (reverse (call-original entry))))
+
+(define-planted-defect children.threads-count-over-each-other
+    (:suite :clim3.properties.children :function clim3-zone::count-up)
+  (lambda (counter)
+    (let ((value (clim3-zone::counter-value counter)))
+      (sb-thread:thread-yield)
+      (setf (clim3-zone::counter-value counter) (1+ value)))))
+
+(define-planted-defect children.a-window-looks-once-for-its-motion-zones
+    (:suite :clim3.properties.children :function clim3-framebuffer::find-motion-zones)
+  (lambda (entry)
+    (if (clim3-framebuffer::attachments-seen entry)
+        (clim3-framebuffer::motion-zones entry)
+        (call-original entry))))
+
+(define-planted-defect limits.each-motion-looks-at-the-motion-zones-of-other-windows
+    (:suite :clim3.properties.limits :function clim3-framebuffer::find-motion-zones)
+  (lambda (entry)
+    (setf (clim3-framebuffer::attachments-seen entry) nil)
+    (call-original entry)))
+
+(define-planted-defect children.motion-zones-are-only-listed-in-a-window
+    (:suite :clim3.properties.children
+     :method ((setf clim3-ext:client) :after
+              (clim3-framebuffer:framebuffer-port clim3:motion)))
+  (lambda (new-client zone)
+    (when (clim3-framebuffer:find-zone-entry new-client (clim3-ext:root-zone zone))
+      (call-original new-client zone))))
 
 (define-planted-defect modal.a-layer-finds-its-port-by-its-client
     (:suite :clim3.properties.modal :function clim3-ext:remove-layer)
@@ -3974,6 +4168,99 @@
     (loop for row in (let ((rows (loop for row from vstart below vend collect row)))
                        (if (plusp dv) rows (reverse rows)))
           do (call-original vector width hstart row hend (1+ row) dh dv))))
+
+(define-planted-defect limits.a-window-gives-its-contents-two-sizes
+    (:suite :clim3.properties.limits
+     :method (clim3-ext:impose-child-layouts (clim3:window)))
+  (lambda (window)
+    (let ((child (clim3:child window)))
+      (unless (null child)
+        (clim3-ext:impose-size child (clim3:width window) (clim3:height window))))
+    (call-original window)))
+
+(define-planted-defect typein.the-window-does-not-hear-of-the-bottom
+    (:suite :clim3.properties.typein :function clim3-layout::note-bottom-changed)
+  (constantly nil))
+
+(define-planted-defect typein.the-heights-of-the-layers-are-added
+    (:suite :clim3.properties.typein :function clim3-layout::height-above-layers)
+  (lambda (window)
+    (- (clim3:height window)
+       (loop for layer in (clim3-ext:layers window)
+             when (clim3-ext:takes-space-p layer)
+               sum (clim3-layout::bottom-height
+                    layer (clim3:width window) (clim3:height window))))))
+
+(define-planted-defect typein.an-overlay-is-always-asked
+    (:suite :clim3.properties.typein
+     :method (clim3-ext:changes-noted-p (clim3-gadgets::overlay)))
+  (constantly nil))
+
+(define-planted-defect typein.an-overlay-is-never-asked
+    (:suite :clim3.properties.typein
+     :method (clim3-ext:changes-noted-p (clim3-gadgets::overlay)))
+  (constantly t))
+
+(define-planted-defect typein.candidates-get-new-zones
+    (:suite :clim3.properties.typein :function clim3-application::same-candidate-p)
+  (constantly nil))
+
+(define-planted-defect typein.what-is-gone-stays-in-the-list
+    (:suite :clim3.properties.typein :function clim3-application::in-window-of-p)
+  (constantly t))
+
+(define-planted-defect pointer.the-path-of-a-press-is-older-than-the-preview
+    (:suite :clim3.properties.pointer :function clim3-framebuffer::offer-pointer-event)
+  (lambda (entry event
+           &optional (finder (clim3-framebuffer::make-path-finder entry)))
+    (if (and (typep event 'clim3:button-press-event)
+             (null (clim3-framebuffer::captured-zone entry))
+             (not (nth-value 1 (clim3-framebuffer::input-layer entry))))
+        (let ((path (clim3-framebuffer::found-path finder)))
+          (or (clim3-framebuffer::preview entry event)
+              (clim3-framebuffer::offer-press entry path event)))
+        (call-original entry event finder))))
+
+(define-planted-defect keys.hyper-is-forgotten-with-one-of-two-keys
+    (:suite :clim3.properties.keys :function clim3-sdl::note-key)
+  (lambda (held-keys key-code scancode down-p)
+    (if down-p
+        (call-original held-keys key-code scancode down-p)
+        (remove (if (<= #x20000006 key-code #x20000007) :hyper :super)
+                held-keys :key #'cdr))))
+
+(define-planted-defect keys.hyper-is-super-as-well
+    (:suite :clim3.properties.keys :function clim3-sdl::complete-modifiers)
+  (lambda (modifiers held-keys)
+    (logior modifiers (call-original modifiers held-keys))))
+
+(define-planted-defect events.clx-hyper-hides-super
+    (:suite :clim3.properties.events :function clim3-clx-framebuffer::bit-names)
+  (lambda (keysyms)
+    (let ((clim3-clx-framebuffer::*modifier-keysyms*
+            (reverse clim3-clx-framebuffer::*modifier-keysyms*)))
+      (call-original keysyms))))
+
+(define-planted-defect events.clx-num-lock-is-hyper
+    (:suite :clim3.properties.events :function clim3-clx-framebuffer::bit-names)
+  (lambda (keysyms)
+    (call-original (mapcar (lambda (bit-keysyms) (remove #xff7f bit-keysyms))
+                           keysyms))))
+
+(define-planted-defect keys.keypad-always-gives-digits
+    (:suite :clim3.properties.keys :function clim3-sdl:decode-key)
+  (lambda (key-code modifiers)
+    (call-original key-code (if (integerp modifiers)
+                                (logior #x1000 modifiers)
+                                modifiers))))
+
+(define-planted-defect events.clx-shift-selects-digits
+    (:suite :clim3.properties.events :function clim3-clx-framebuffer::decode-keysyms)
+  (lambda (port keysyms modifiers)
+    (call-original port keysyms
+                   (if (logtest 1 modifiers)
+                       (logxor modifiers (clim3-clx-framebuffer::num-lock port))
+                       modifiers))))
 
 (define-planted-defect moves.rounds-say-nothing-about-unknown-zones
     (:suite :clim3.properties.moves :function clim3-framebuffer::damage-of-round)

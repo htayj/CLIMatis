@@ -6,7 +6,8 @@
 	       :clim3-command :clim3-application :clim3-edit
 	       :clim3-image-files :clim3-pdf :clim3-outline
 	       :clim3-characters :cl-jpeg :flexi-streams :salza2 :skippy
-	       :check-it :fiveam :alexandria :bordeaux-threads :sb-posix)
+	       :check-it :fiveam :alexandria :bordeaux-threads :sb-posix
+	       "sb-bsd-sockets" "cffi")
   :serial t
   :components
   ((:file "package")
@@ -73,11 +74,14 @@
    (:file "fields")
    (:file "editors")
    (:file "text-objects")
+   (:file "typed-input")
+   (:file "typein")
    (:file "transcript")
    (:file "buffers")
    (:file "paragraph")
    (:file "scaled")
    (:file "pdf")
+   (:file "virtual-keyboard")
    (:file "sdl")
    (:file "displays")
    (:file "update")
@@ -89,6 +93,7 @@
    (:file "runs")
    (:file "measuring")
    (:file "limits")
+   (:file "edges")
    (:file "marks")
    (:file "marks-applications")
    (:file "connection")

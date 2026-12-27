@@ -55,13 +55,23 @@
 		 (write-char #\? stream)
 		 (clim3:unparse type argument stream view)))))
 
+;;; While this is true, required arguments can be missing at the end of the
+;;; text.  The action has ? in their place.
+(defvar *incomplete-command-p* nil)
+
 ;;; The required arguments must be there, and any others are taken to be
 ;;; optional arguments.
 (defmethod clim3:parse ((type clim3:command-type) buffer view)
   (flet ((parse-argument (type)
-	   (nth-value 0 (clim3:parse (clim3:ptype type) buffer view))))
+	   (nth-value 0 (clim3:parse (clim3:ptype type) buffer view)))
+	 (missing-p ()
+	   (and *incomplete-command-p*
+		(not (clim3-presentation:more-tokens-p buffer)))))
     (let* ((command-name (parse-argument 'clim3:command-name))
-	   (required (mapcar #'parse-argument (required-types command-name)))
+	   (required (loop for type in (required-types command-name)
+			   collect (if (missing-p)
+				       'clim3:?
+				       (parse-argument type))))
 	   (optional (loop while (clim3-presentation:more-tokens-p buffer)
 			   collect (parse-argument t)))
 	   (arguments (append required optional)))

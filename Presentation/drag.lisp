@@ -182,6 +182,11 @@
 	     (supply-to context object label
 			(event-gesture (event drag) translator)))))))
 
+;;; The client code that makes the feedback can take the pointer away, for
+;;; instance by closing the window.  Then the drag is over.
+(defun pointer-kept-p (drag)
+  (eq (clim3:captured-zone (clim3-ext:client (root drag))) (source drag)))
+
 ;;; The root can only have a layer if it is a window.  Otherwise there is
 ;;; nothing that follows the pointer, and the port still highlights what the
 ;;; pointer is on, so the drag does not.
@@ -191,10 +196,12 @@
     (setf (started-p drag) t)
     (unless (null drags)
       (when (typep root 'clim3:window)
-	(let ((layer (make-instance 'drag-layer :drag drag)))
+	(let ((layer (make-instance 'drag-layer :drag drag))
+	      (feedback (make-feedback drag (car (first drags)))))
+	  (unless (pointer-kept-p drag)
+	    (return-from start-dragging))
 	  (setf (floating drag)
-		(clim3-ext:float-zone layer
-				      (make-feedback drag (car (first drags)))
+		(clim3-ext:float-zone layer feedback
 				      :anchor (feedback-anchor hpos vpos)))
 	  (clim3-ext:add-layer root layer)
 	  (setf (layer drag) layer)))

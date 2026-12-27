@@ -58,29 +58,87 @@
 			(clim3:handle-event zone event)))
 	     (return zone))))
 
+;;; Return true if a layer has used up EVENT before any zone was asked.
+(defun preview (entry event)
+  (multiple-value-bind (layer blocked-p) (input-layer entry)
+    (loop for layer in (cond (blocked-p '())
+			     ((not (null layer)) (list layer))
+			     ((typep (zone entry) 'clim3:window)
+			      (copy-list (clim3-ext:layers (zone entry)))))
+	    thereis (clim3-ext:preview-event layer event))))
+
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
 ;;; Motion zones.
+;;;
+;;; A zone keeps its client when it is detached, and it is not told when it
+;;; gets from one window of a port into another one.  So the port lists all of
+;;; them, and which ones are in a window is found out when the pointer moves
+;;; and something was attached meanwhile.
+;;; The zone that was listed most recently comes first.
 
+(defstruct (listing (:copier nil) (:predicate nil))
+  (port nil :read-only t)
+  ;; Weak pointers to the zone, and to the entry of the window that it was in.
+  (zone nil :read-only t)
+  (entry nil :read-only t))
+
+;;; Return the zone of LISTING, or NIL if it does not exist any more, has
+;;; been listed again, or belongs to some other client now.
+(defun listed-zone (listing)
+  (let ((zone (sb-ext:weak-pointer-value (listing-zone listing))))
+    (if (and (not (null zone))
+	     (eq (clim3-input::listing zone) listing)
+	     (eq (clim3-ext:client zone) (listing-port listing)))
+	zone
+	nil)))
+
+;;; Return the listings of the zones in the window of ENTRY.  Some of them can
+;;; have been detached since then.
+(defun find-motion-zones (entry)
+  (unless (eql (attachments-seen entry) (counter-value *attachments*))
+    (setf (attachments-seen entry) (counter-value *attachments*))
+    (setf (motion-zones entry)
+	  (remove-if-not (lambda (listing)
+			   (let ((zone (listed-zone listing)))
+			     (and (not (null zone))
+				  (eq (clim3-ext:root-zone zone)
+				      (zone entry)))))
+			 (motion-listings (port entry)))))
+  (motion-zones entry))
+
+(defun list-motion-zone (port zone entry)
+  (let ((listing (make-listing :port port
+			       :zone (sb-ext:make-weak-pointer zone)
+			       :entry (sb-ext:make-weak-pointer entry))))
+    (setf (clim3-input::listing zone) listing)
+    (count-up *attachments*)
+    (push listing (motion-listings port)))
+  (when (minusp (decf (motion-room port)))
+    (setf (motion-listings port)
+	  (remove-if-not #'listed-zone (motion-listings port)))
+    (setf (motion-room port) (max 16 (length (motion-listings port))))))
+
+;;; A zone keeps its place in the list until it is told in another window.
 (defmethod (setf clim3-ext:client) :after
     ((new-client framebuffer-port) (zone clim3:motion))
-  (let ((entry (find-zone-entry new-client (clim3-ext:root-zone zone))))
-    (unless (null entry)
-      (pushnew zone (motion-zones entry) :test #'eq))))
+  (let ((entry (find-zone-entry new-client (clim3-ext:root-zone zone)))
+	(listing (clim3-input::listing zone)))
+    (unless (and (not (null listing))
+		 (eq (listing-port listing) new-client)
+		 (or (null entry)
+		     (eq (sb-ext:weak-pointer-value (listing-entry listing))
+			 entry)))
+      (list-motion-zone new-client zone entry))))
 
 (defun call-motion-handlers (entry hpos vpos)
-  ;; A zone that now belongs to some other client will never come back
-  ;; without being registered again, so we can forget about it.
-  (setf (motion-zones entry)
-	(remove (port entry) (motion-zones entry)
-		:key #'clim3-ext:client :test-not #'eq))
   (loop with hplace = (scale-place hpos (window-scale entry))
 	with vplace = (scale-place vpos (window-scale entry))
-	for zone in (motion-zones entry)
-	do ;; A zone that is in a part of the hierarchy that is
-	   ;; temporarily detached keeps its client, so we must check
-	   ;; that it is still in this hierarchy.
-	   (when (and (eq (clim3-ext:root-zone zone) (zone entry))
+	for listing in (find-motion-zones entry)
+	for zone = (sb-ext:weak-pointer-value (listing-zone listing))
+	do ;; The handlers before can have moved it, or closed the window.
+	   (when (and (not (null zone))
+		      (attached-p entry zone)
 		      (reachable-p entry zone))
 	     (clim3-ext:with-scale-of (zone)
 	       (multiple-value-call (clim3:handler zone)
@@ -350,8 +408,8 @@
 ;;; Return the same as PATH-AT-POINTER, but do not search again unless some
 ;;; zone has been marked since.
 (defun found-path (finder)
-  (unless (eql (finder-marks finder) *marks-set*)
-    (setf (finder-marks finder) *marks-set*)
+  (unless (eql (finder-marks finder) (counter-value *marks-set*))
+    (setf (finder-marks finder) (counter-value *marks-set*))
     (setf (finder-path finder) (path-at-pointer (finder-entry finder))))
   (finder-path finder))
 
@@ -549,13 +607,16 @@
 	     (clim3:handle-event (first (clim3-ext:layers (port entry))) event))
 	   t)
 	  ((typep event 'clim3:button-press-event)
-	   (offer-press entry (found-path finder) event))
+	   (or (preview entry event)
+	       (progn (forget-path finder)
+		      (offer-press entry (found-path finder) event))))
 	  (t
 	   (not (null (offer-event entry (found-path finder) event)))))))
 
 ;;; Give the release EVENT to the zone that has the pointer.  Return
 ;;; false if there is none.
 (defun offer-release (entry event)
+  (preview entry event)
   (finish-capture entry)
   (unless (null (captured-zone entry))
     (let ((capture (capture entry)))
@@ -676,6 +737,8 @@
 (defun offer-key-event (entry event)
   (or (abort-capture entry event)
       (nth-value 1 (input-layer entry))
+      (and (typep event 'clim3:key-press-event)
+	   (preview entry event))
       (not (null (offer-event entry (focus-path entry) event)))
       (not (null (handle-tab entry event)))
       (and (boundp 'clim3:*application*)
@@ -710,7 +773,8 @@
 (defun offer-text-event (entry event)
   (if (nth-value 1 (input-layer entry))
       nil
-      (offer-event entry (focus-path entry) event)))
+      (or (preview entry event)
+	  (offer-event entry (focus-path entry) event))))
 
 ;;; The backend can be a little late to notice that text is no longer
 ;;; wanted.  If no zone accepts TEXT, then its characters are what the keys

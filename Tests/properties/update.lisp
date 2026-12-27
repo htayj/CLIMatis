@@ -350,6 +350,9 @@ which has no element if ARITY is :NONE and any number if it is :ANY."
    :orientation (if (< v 4) :horizontal :vertical)))
 (define-update-kind :pointer-documentation-pane :none (v)
   (clim3:pointer-documentation-pane :default (update-word (mod v 4))))
+(define-update-kind :interactor-pane :none (v)
+  (clim3:interactor-pane :command-prompt (update-word v) :columns (+ 3 v)
+                         :focused-p (oddp v)))
 (define-update-kind :text-field :none (v)
   (clim3-gadgets:text-field :value (update-word v) :prompt (update-word v)
                             :columns (+ 3 v) :hidden-p (= v 3)
@@ -603,7 +606,11 @@ for its number and the node."
     clim3-gadgets::option-layer clim3-presentation::drag-layer
     clim3-gadgets::menu-panel clim3-gadgets::menu-entry
     clim3-gadgets::submenu-mark clim3-application::column
-    clim3-application::return-mark))
+    clim3-application::return-mark
+    ;; It is only there while something is asked for.
+    clim3-application::interactor-field
+    clim3-gadgets::overlay clim3-application::typein
+    clim3-application::typein-pane clim3-application::typeout))
 
 (defun zone-classes-of-the-library ()
   (let ((classes '()))
@@ -797,6 +804,9 @@ for its number and the node."
     ((before (gen-update-zone 2)) (after (gen-update-zone 2))
      (kind (gen-member :form :duplicate-key :memo :warning)))
     (:suite :clim3.properties.update)
+  ;; A memo with the same value does not make its zone again, so nothing fails.
+  (when (and (eq kind :memo) (equal before after))
+    (discard))
   (with-update-window (holder entry)
     (flet ((show (descriptor)
              (clim3:hbox* (clim3:memo-zone (:row descriptor) (build-update descriptor))

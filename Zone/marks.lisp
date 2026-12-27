@@ -34,11 +34,10 @@
       (setf (marked-p zone +listed+) nil))))
 
 ;;; How many times MARK has been called.
-(declaim (type fixnum *marks-set*))
-(defvar *marks-set* 0)
+(defvar *marks-set* (make-counter))
 
 (defun mark (zone marks)
-  (incf *marks-set*)
+  (count-up *marks-set*)
   (setf (marks zone) (logior (the fixnum (marks zone)) marks))
   (loop for child = zone then parent
 	for parent = (clim3-ext:parent child)
@@ -145,8 +144,7 @@
 ;;; How many times a zone in a window has left its parent while a port was
 ;;; making something out of the zones.  So the port can find out whether they
 ;;; have stayed where they were.
-(declaim (type fixnum *moves*))
-(defvar *moves* 0)
+(defvar *moves* (make-counter))
 
 ;;; True while a port does that.
 (defvar *moves-count-p* nil)
@@ -158,7 +156,7 @@
 
 (defun note-move (zone)
   (when (and *moves-count-p* (in-window-p zone))
-    (incf *moves*)))
+    (count-up *moves*)))
 
 ;;; This is for every zone, because one without marks can contain others that
 ;;; have a node.

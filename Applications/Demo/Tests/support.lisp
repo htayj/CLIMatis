@@ -157,6 +157,56 @@
 			`(:move ,(+ hpos distance) ,vpos))
 		   ,@(if release-p '((:release 1)) '())))))))
 
+;;; Return the first scrollbar in the window for ORIENTATION.
+(defun find-scrollbar (orientation)
+  (or (first (find-zones-if
+	      (lambda (zone)
+		(and (typep zone 'clim3-gadgets:draggable-scrollbar)
+		     (eq (clim3-gadgets:orientation zone) orientation)))))
+      (error "There is no ~(~a~) scrollbar." orientation)))
+
+;;; Check that the window shows a bar that is shorter than its track, and
+;;; that is at the start of it.
+(defun check-bar-is-visible (orientation)
+  (let* ((track (clim3-gadgets:track (find-scrollbar orientation)))
+	 (bar (clim3:children track))
+	 (frame (current-frame)))
+    (flet ((pixel-in (zone hpos vpos)
+	     (multiple-value-call #'pixel frame
+	       (zone-origin zone hpos vpos))))
+      (let ((hmiddle (floor (clim3:width track) 2))
+	    (vmiddle (floor (clim3:height track) 2)))
+	(is (/= (pixel-in bar (floor (clim3:width bar) 2)
+			  (floor (clim3:height bar) 2))
+		(if (eq orientation :vertical)
+		    (pixel-in track hmiddle (- (clim3:height track) 2))
+		    (pixel-in track (- (clim3:width track) 2) vmiddle))))))))
+
+;;; Return a list of events that check that there is something to scroll,
+;;; and that the bar can be seen and dragged from one end to the other.
+(defun scrollbar-events (orientation)
+  (flet ((drag (distance)
+	   (drag-bar-event (lambda (demo)
+			     (declare (ignore demo))
+			     (find-scrollbar orientation))
+			   distance))
+	 (check-position (function)
+	   (check (lambda (demo)
+		    (declare (ignore demo))
+		    (let ((control (find-scrollbar orientation)))
+		      (is (= (funcall function
+				      (clim3-gadgets::scroll-limit control))
+			     (clim3-gadgets::scroll-position control))))))))
+    (list (drag -2000)
+	  (check-position (constantly 0))
+	  (check (lambda (demo)
+		   (declare (ignore demo))
+		   (is (plusp (clim3-gadgets::scroll-limit
+			       (find-scrollbar orientation))))
+		   (check-bar-is-visible orientation)))
+	  (drag 2000)
+	  (check-position #'identity))))
+
 ;;; Return the vertical position in the window of the last row, relative
 ;;; to the position for which it touches the bottom of the view.
 (defun last-row-distance (demo)
@@ -245,6 +295,8 @@
     (:menus clim3-demo-menus:menus)
     (:fields clim3-demo-fields:fields)
     (:presentations clim3-demo-presentations:presentations)
+    (:typed-input clim3-demo-typed-input:typed-input)
+    (:typeout clim3-demo-typeout:typeout)
     (:calculator clim3-demo-calculator:calculator)
     (:fifteen clim3-demo-fifteen:fifteen)
     (:pegs clim3-demo-pegs:pegs)
