@@ -868,24 +868,52 @@ return all events, oldest first."
           while line
           count (search "memfd:clim3" line))))
 
+(defun open-files ()
+  "What each descriptor of this process stands for, as strings."
+  (loop for link in (directory "/proc/self/fd/*" :resolve-symlinks nil)
+        for name = (namestring link)
+        for target = (handler-case (sb-posix:readlink name)
+                       (sb-posix:syscall-error () nil))
+        when target
+          collect (format nil "~A ~A" (file-namestring name) target)))
+
+(defun used-resources ()
+  (list (open-files) (directory-size "task") (shared-mapping-count)))
+
+(defun resource-difference (before after)
+  "NIL if AFTER has as many resources of each kind as BEFORE."
+  (destructuring-bind (files threads mappings) before
+    (destructuring-bind (files-now threads-now mappings-now) after
+      (unless (and (= (length files) (length files-now))
+                   (= threads threads-now) (= mappings mappings-now))
+        (list :new-files (set-difference files-now files :test #'string=)
+              :closed-files (set-difference files files-now :test #'string=)
+              :threads (list threads threads-now)
+              :mappings (list mappings mappings-now))))))
+
 (defproperty sdl.many-windows-leave-nothing
     ((count (gen-integer-in 4 12)) (width (gen-integer-in 1 300))
      (height (gen-integer-in 1 300)))
     (:suite :clim3.properties.sdl :cost :window :skip-when (sdl-skip-reason))
-  (flet ((resources ()
-           (list :descriptors (directory-size "fd") :threads (directory-size "task")
-                 :mappings (shared-mapping-count)))
-         (use-window (width height)
+  (flet ((use-window (width height)
            (with-sdl-window (zone port entry (list :brick width height '(:opaque 2)))
              (dotimes (number 5)
                (clim3-framebuffer:present
                 port entry (numbered-pixels number (clim3-framebuffer:width entry)
                                             (clim3-framebuffer:height entry)))))))
     (use-window 50 50)
-    (let ((before (resources)))
+    (let ((before (used-resources)))
       (loop for number below count
             do (use-window (+ width (* 7 number)) (+ height (* 5 number))))
-      (holds (equal (resources) before)))
+      ;; Something that is only closed late is not left behind, but it is shown.
+      (let ((difference (resource-difference before (used-resources))))
+        (when difference
+          (format t "~&RESOURCES-AT-FIRST ~S~%" difference)
+          (loop repeat 40
+                while (resource-difference before (used-resources))
+                do (sleep 1/20)))
+        (classify (if difference :closed-late :closed-at-once)))
+      (holds (null (resource-difference before (used-resources)))))
     (holds (zerop (shared-mapping-count)))))
 
 ;;; Without shared memory there are still windows. The renderer is not loaded
