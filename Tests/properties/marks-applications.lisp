@@ -2042,6 +2042,55 @@ scroller, and the zones that hold the contents of the rows.  Every fifth row mus
          (stop (make-instance 'stops-the-layout :child (clim3:brick 40 60 scroller))))
     (values (clim3:hbox* panel stop) panel stop scroller holders)))
 
+;;; A class that nobody has declared can read what the layout of an earlier zone has set
+
+(defclass follows-another (clim3:wrap)
+  ((followed :initarg :followed :reader followed)))
+
+(defmethod clim3-ext:impose-child-layouts :after ((zone follows-another))
+  (setf (clim3-ext:hpos (clim3:child zone)) (clim3:width (followed zone))))
+
+(defun deep-brick (zone depth)
+  "A zone that contains ZONE and has the same size whatever that contains."
+  (loop repeat depth
+        do (setf zone (clim3:brick 40 8 (clim3:bboard* zone))))
+  (clim3:brick 40 8 zone))
+
+(defproperty marks.an-undeclared-layout-comes-after-the-zones-before-it
+    ((sizes (list (gen-integer-in 1 20) :min-length 1 :max-length 5))
+     (depth (gen-integer-in 0 2)) (followed-depth (gen-integer-in 0 2))
+     (between (gen-integer-in 0 3)) (container (gen-member :vbox :pile :window)))
+    (:suite :clim3.properties.marks)
+  "Nothing marks the zone that reads, so it has to be laid out in the right order."
+  (let* ((followed (clim3:wrap (color-tile 1 5 4)))
+         (follower (make-instance 'follows-another
+                                  :followed followed :child (color-tile 2 6 4)))
+         (first (deep-brick (clim3:bboard* followed) followed-depth))
+         (last (deep-brick follower depth))
+         (tiles (loop for i below between collect (color-tile i 40 4)))
+         (window (clim3:window
+                  (ecase container
+                    (:vbox (clim3:vbox (append (list first) tiles (list last))))
+                    (:pile (clim3:pile (append (list first) tiles (list last))))
+                    (:window (clim3:vbox (cons first tiles)))))))
+    (when (eq container :pile)
+      (setf (clim3:depth last) -1))
+    (call-with-marks-window
+     window
+     (lambda (entry)
+       (when (eq container :window)
+         (let ((layer (make-instance 'clim3-ext:layer)))
+           (clim3-ext:float-zone layer last)
+           (clim3-ext:add-layer window layer))
+         (clim3-framebuffer:update-entry entry))
+       (dolist (size sizes)
+         (setf (clim3:child followed) (color-tile size size 4))
+         (clim3-framebuffer:update-entry entry)
+         (holds (= size (clim3:width followed)))
+         (holds (= size (clim3:hpos (clim3:child follower))))
+         (holds-current entry))
+       (holds-complete entry)))))
+
 (defun update-in-one-round (entry)
   (let ((clim3-framebuffer::*maximum-update-rounds* 1))
     (clim3-framebuffer:update-entry entry))

@@ -2585,6 +2585,21 @@
   4
   ((nil :layout 0 ((:class 5 clim3:wrap)) 1)))
 
+(define-regression marks.an-undeclared-layout-comes-after-the-zones-before-it.sibling
+  marks.an-undeclared-layout-comes-after-the-zones-before-it (9) 0 0 0 :vbox)
+
+(define-regression marks.an-undeclared-layout-comes-after-the-zones-before-it.deeper
+  marks.an-undeclared-layout-comes-after-the-zones-before-it (9) 2 0 1 :vbox)
+
+(define-regression marks.an-undeclared-layout-comes-after-the-zones-before-it.less-deep
+  marks.an-undeclared-layout-comes-after-the-zones-before-it (9 3) 0 2 1 :vbox)
+
+(define-regression marks.an-undeclared-layout-comes-after-the-zones-before-it.on-top
+  marks.an-undeclared-layout-comes-after-the-zones-before-it (9) 0 0 1 :pile)
+
+(define-regression marks.an-undeclared-layout-comes-after-the-zones-before-it.in-a-layer
+  marks.an-undeclared-layout-comes-after-the-zones-before-it (9) 0 0 1 :window)
+
 (define-regression marks.new-contents-are-noticed.changed
   marks.new-contents-are-noticed :changed 3)
 

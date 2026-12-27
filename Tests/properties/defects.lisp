@@ -2189,6 +2189,23 @@
     (:suite :clim3.properties.marks :function clim3-framebuffer::lay-out-changed-zones)
   (layout-with-fault :asked-below))
 
+(define-planted-defect marks.changed-zones-are-laid-out-in-any-order
+    (:suite :clim3.properties.marks :function clim3-framebuffer::in-order-of-children)
+  (lambda (children zone)
+    (declare (ignore zone))
+    children))
+
+(define-planted-defect marks.changed-zones-are-laid-out-in-the-order-of-depth
+    (:suite :clim3.properties.marks :function clim3-framebuffer::in-order-of-children)
+  (lambda (children zone)
+    (let ((found '()))
+      (clim3-ext:map-over-children-top-to-bottom
+       (lambda (child)
+         (when (member child children :test #'eq)
+           (push child found)))
+       zone)
+      (nreverse found))))
+
 (define-planted-defect limits.every-zone-is-laid-out
     (:suite :clim3.properties.limits :function clim3-framebuffer::lay-out-changed-zones)
   (layout-with-fault :everything))

@@ -542,6 +542,25 @@
 (defun too-many-to-enter-p (children)
   (not (null (nthcdr *maximum-children-to-enter* children))))
 
+;;; Return CHILDREN, which are children of ZONE, in the order of
+;;; MAP-OVER-CHILDREN.  The layout of a zone can read what that of an earlier
+;;; one has set, and nobody marks it then.  The node of ZONE does not help,
+;;; because its children are in the order of their depths.
+(defun in-order-of-children (children zone)
+  (if (null (rest children))
+      children
+      (let ((found '())
+	    (count (length children)))
+	(block nil
+	  (clim3-ext:map-over-children
+	   (lambda (child)
+	     (when (member child children :test #'eq)
+	       (push child found)
+	       (when (zerop (decf count))
+		 (return))))
+	   zone))
+	(nreverse found))))
+
 ;;; Return the children of ZONE, which has NODE and is where it was, in which
 ;;; something has to be laid out, or as a second value true if every child must
 ;;; be looked at.
@@ -551,8 +570,10 @@
     (if (or (too-many-to-enter-p listed-children)
 	    (too-many-to-enter-p asked-children))
 	(values '() t)
-	(union listed-children (mapcar #'skeleton-zone asked-children)
-	       :test #'eq))))
+	(in-order-of-children
+	 (union listed-children (mapcar #'skeleton-zone asked-children)
+		:test #'eq)
+	 zone))))
 
 ;;; Lay out those of ZONE and the visible zones below it that are marked, that
 ;;; must be asked, or that have no node, because they were not visible or have
