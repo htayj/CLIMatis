@@ -4382,6 +4382,11 @@
           (clim3:child (clim3-application::holder application)) nil)
     (call-original application layout holder)))
 
+(define-planted-defect frames.typing-leaves-the-caret-out-of-view
+    (:suite :clim3.properties.frames
+     :method (clim3-ext:show-focus-area (clim3-gadgets::text-control)))
+  (constantly nil))
+
 (define-planted-defect frames.a-pane-that-is-not-shown-is-made-again
     (:suite :clim3.properties.frames :function clim3:find-pane)
   (lambda (pane-name &optional (application clim3:*application*))
