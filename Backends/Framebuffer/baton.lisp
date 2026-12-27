@@ -54,6 +54,12 @@
 ;;; where a thread that takes or gives a baton can be interrupted.
 (defvar *transition-hook* nil)
 
+;;; The places, each between two transitions: a thread can be ended, leave
+;;; or be interrupted there and nowhere inside of a transition.
+(defparameter *transition-places*
+  '(:entered :waiting :started :registered :before-giving :given :waited
+    :taken :leaving))
+
 (declaim (inline transition))
 (defun transition (name)
   (unless (null *transition-hook*)
@@ -143,7 +149,11 @@
 	   (when (null (baton-row baton))
 	     (setf (baton-head-end baton) (offer-end now)))
 	   (setf (baton-row baton) (append (baton-row baton) (list ticket))))
-	 *baton-look-seconds*)))
+	 ;; A thread that is given the baton is woken at once.  It also
+	 ;; never sleeps longer than half the time for which the baton is
+	 ;; kept for it, so that a thread that runs at all in that time
+	 ;; does take it, and the row does not go round without end.
+	 (min *baton-look-seconds* (/ *baton-offer-seconds* 2)))))
 
 ;;; Wait until the current thread has BATON, and return true.  If TIMEOUT
 ;;; is not NIL, return false after that many seconds without it.

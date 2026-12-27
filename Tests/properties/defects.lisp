@@ -4673,19 +4673,19 @@
           do (call-original vector width hstart row hend (1+ row) dh dv))))
 
 (define-planted-defect ports.every-thread-can-run-the-event-loop
-    (:suite :clim3.properties.ports :function clim3-framebuffer::enter-event-loop)
-  (lambda (port &optional (loop-p t))
-    (declare (ignore loop-p))
-    (setf (clim3-framebuffer::runners port)
-          (list (list (bt:current-thread)
-                      (1+ (reduce #'+ (clim3-framebuffer::runners port) :key #'second))
-                      0)))))
+    (:suite :clim3.properties.ports :function clim3-framebuffer::register-runner)
+  (lambda (port loop-p strict-p)
+    (declare (ignore strict-p))
+    (call-original port loop-p nil)))
 
 (define-planted-defect ports.an-inner-loop-gives-the-port-away
-    (:suite :clim3.properties.ports :function clim3-framebuffer::leave-event-loop)
-  (lambda (port &optional (loop-p t))
-    (call-original port loop-p)
-    (setf (clim3-framebuffer::runners port) '())))
+    (:suite :clim3.properties.ports :function clim3-framebuffer::count-runner)
+  (lambda (port loop-p delta)
+    (prog1 (call-original port loop-p delta)
+      (when (minusp delta)
+        (setf (clim3-framebuffer::runners port)
+              (remove (bt:current-thread) (clim3-framebuffer::runners port)
+                      :key #'first))))))
 
 (define-planted-defect ports.a-window-goes-to-the-thread-that-connects
     (:suite :clim3.properties.ports
@@ -4696,12 +4696,18 @@
 
 (define-planted-defect ports.a-window-without-owner-is-not-adopted
     (:suite :clim3.properties.ports :function clim3-framebuffer::adopt-entries)
-  (constantly nil))
+  (lambda (port thread ownerless-p)
+    (declare (ignore ownerless-p))
+    (call-original port thread nil)))
 
 (define-planted-defect ports.a-window-keeps-an-owner-that-is-gone
     (:suite :clim3.properties.ports
-     :function clim3-framebuffer::adopt-when-alone)
-  (constantly nil))
+     :function clim3-framebuffer::adopt-entries)
+  (lambda (port thread ownerless-p)
+    (when ownerless-p
+      (loop for entry in (clim3-framebuffer:zone-entries port)
+            do (when (null (clim3-framebuffer::owner entry))
+                 (setf (clim3-framebuffer::owner entry) thread))))))
 
 (define-planted-defect application.stays-listed
     (:suite :clim3.properties.application :function clim3-application::remove-entry)
@@ -5318,13 +5324,6 @@
     (setf (clim3-framebuffer::baton-owner baton) (bt:current-thread))
     :taken))
 
-(define-planted-defect session.a-thread-that-does-not-get-the-baton-stays-a-runner
-    (:suite :clim3.properties.session
-     :function clim3-framebuffer::leave-event-loop)
-  (lambda (port &optional (loop-p t))
-    (when (clim3-framebuffer::holds-baton-p (clim3-framebuffer::baton port))
-      (call-original port loop-p))))
-
 (define-planted-defect session.a-thread-takes-the-events-of-another
     (:suite :clim3.properties.session :function clim3-framebuffer::claim-event)
   (constantly :take))
@@ -5539,11 +5538,6 @@
   (lambda (baton function)
     (declare (ignore baton))
     (funcall function)))
-
-(define-planted-defect session.a-thread-that-leaves-keeps-dead-windows-for-the-last
-    (:suite :clim3.properties.session
-     :function clim3-framebuffer::disconnect-before-leaving)
-  (constantly nil))
 
 (define-planted-defect application.an-application-that-is-killed-leaves-its-windows
     (:suite :clim3.properties.application
@@ -5826,3 +5820,13 @@
     (unless (null (clim3-application::transcript-lines pane))
       (setf (clim3:vsprawl (clim3-application::transcript-frame pane))
             (clim3-sprawl:sprawl 18 (* 18 (clim3-application::transcript-lines pane)) nil)))))
+
+(define-planted-defect session.a-thread-that-leaves-stays-a-runner
+    (:suite :clim3.properties.session :function clim3-framebuffer::count-runner)
+  (lambda (port loop-p delta)
+    (when (plusp delta)
+      (call-original port loop-p delta))))
+
+(define-planted-defect session.a-thread-that-waits-sleeps-through-its-turn
+    (:suite :clim3.properties.session :function clim3-framebuffer::wake-row)
+  (constantly nil))

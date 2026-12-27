@@ -79,13 +79,9 @@
 	    (let ((owner (owner entry)))
 	      (cond ((null owner) :take)
 		    ((eq owner thread) (if (closing-p entry) :leave :take))
-		    ((not (bt:thread-alive-p owner))
-		     ;; A thread that is alone with the port adopts the
-		     ;; window; otherwise the event is the reason to
-		     ;; disconnect it.
-		     (when (null (other-runner port thread))
-		       (setf (owner entry) thread))
-		     :take)
+		    ;; The event is the reason to disconnect the window.
+		    ;; To look changes nothing.
+		    ((not (bt:thread-alive-p owner)) :take)
 		    ((and (close-event-p event)
 			  (not (active-runner-p port owner)))
 		     :take)
@@ -109,11 +105,10 @@
 ;;; window is gone.  A thread that is alone with the port adopts them
 ;;; instead, see ADOPT-ENTRIES.
 (defun disconnect-windows-of-dead-threads (port)
-  (unless (null (other-runner port (bt:current-thread)))
-    (loop for entry in (copy-list (zone-entries port))
-	  for owner = (owner entry)
-	  do (unless (or (null owner) (bt:thread-alive-p owner))
-	       (disconnect-abandoned port entry)))))
+  (loop for entry in (copy-list (zone-entries port))
+	for owner = (owner entry)
+	do (unless (or (null owner) (bt:thread-alive-p owner))
+	     (disconnect-abandoned port entry))))
 
 ;;; Return the next event that the current thread is to handle, or NIL.
 ;;; An event that it takes for a window of another thread is the reason to
@@ -338,7 +333,6 @@
     (unless (null lost-entry)
       (handle-close-request lost-entry 'clim3:connection-lost))
     (disconnect-windows-of-dead-threads port)
-    (adopt-when-alone port)
     (update-entries port)
     (setf (last-poll port) (get-internal-real-time))
     (call-without-baton (baton port)
@@ -377,25 +371,32 @@
 			(let ((*baton-released-p* t))
 			  (funcall function)))))
 
+;;; A thread that calls this without running the event loop counts as one
+;;; that runs it for the whole call, also while it waits or is in the
+;;; debugger, so what it posts for itself there is its own.
 (defmethod clim3:process-events ((port framebuffer-port) &key (timeout 0))
   (check-not-destroyed port)
   (check-may-wait port (baton port))
-  (call-with-baton (baton port)
-		   (lambda ()
-		     (call-with-debugger-hook
-		      (baton port)
-		      (lambda ()
-			(process-events-with-baton port timeout))))))
+  (if (and (member port *counted-ports* :test #'eq)
+	   (holds-baton-p (baton port)))
+      (process-events-with-baton port timeout)
+      (call-as-counted-runner
+       port nil
+       (lambda ()
+	 (process-events-with-baton port timeout))
+       :strict-p nil)))
 
 (defmethod clim3-port:event-loop-thread ((port framebuffer-port))
   (first (live-runners port)))
 
-;;; THREAD is the only one that looks after PORT, as when one thread
-;;; after another runs its event loop.  All windows now belong to it.
-;;; The lock of the mailbox is held.
-(defun adopt-entries (port thread)
+;;; THREAD starts to look after PORT and is the only one, as when one
+;;; thread after another runs its event loop.  The windows now belong to
+;;; it; those without an owner do so only if OWNERLESS-P is true.  The
+;;; lock of the mailbox is held.
+(defun adopt-entries (port thread ownerless-p)
   (loop for entry in (zone-entries port)
-	do (setf (owner entry) thread)))
+	do (when (or ownerless-p (not (null (owner entry))))
+	     (setf (owner entry) thread))))
 
 (defun other-runner (port thread)
   (first (find-if (lambda (runner)
@@ -403,131 +404,130 @@
 			 (bt:thread-alive-p (first runner))))
 		  (runners port))))
 
-;;; A thread that handles events of PORT without running its event loop
-;;; while nobody runs it gets the windows of the threads that ran it
-;;; before.
-(defun adopt-when-alone (port)
-  (let ((thread (bt:current-thread)))
-    (when (and (null (other-runner port thread))
-	       (some (lambda (entry)
-		       (let ((owner (owner entry)))
-			 (not (or (null owner) (eq owner thread)))))
-		     (zone-entries port)))
-      (clim3-port:with-mailbox-locked ((clim3-ext:event-queue port))
-	(when (null (other-runner port thread))
-	  (loop for entry in (zone-entries port)
-		do (unless (null (owner entry))
-		     (setf (owner entry) thread))))))))
+;;; The ports for which the current thread counts as one that runs the
+;;; event loop.
+(defvar *counted-ports* '())
 
-;;; The current thread runs the event loop of PORT once more, or, if
-;;; LOOP-P is false, something around it.  A runner is a list of a thread,
-;;; the number of its invocations of the event loop that are active, the
-;;; number of its other reasons to count, and whether it had the baton
-;;; before it started to count.
-;;;
-;;; A thread that starts to count takes the baton of PORT, and only then
-;;; becomes a runner and adopts windows; one that stops counting gives the
-;;; baton back and keeps its windows.  The list of runners changes with
-;;; the lock of the mailbox held, and the threads that wait are woken,
-;;; because what they may take has changed.
-(defun count-runner (port loop-p)
-  (let ((runner (assoc (bt:current-thread) (runners port) :test #'eq)))
-    (cond ((null runner)
-	   nil)
-	  (t
-	   (if loop-p
-	       (incf (second runner))
-	       (incf (third runner)))
-	   t))))
+(defun find-runner (port thread)
+  (assoc thread (runners port) :test #'eq))
 
 (defun check-may-run (port)
   (let ((other (other-runner port (bt:current-thread))))
     (unless (or (null other) clim3-port:*several-runners-p*)
       (error "The thread ~s is running the event loop of ~s." other port))))
 
-(defun enter-event-loop (port &optional (loop-p t))
-  (check-may-wait port (baton port))
-  (let ((mailbox (clim3-ext:event-queue port))
-	(thread (bt:current-thread))
-	(borrowed-p (holds-baton-p (baton port)))
-	(entered-p nil))
-    (unless (clim3-port:with-mailbox-locked (mailbox)
-	      (count-runner port loop-p))
-      (check-may-run port)
-      (unwind-protect
-	   (progn
-	     (transition :entered)
-	     (unless borrowed-p
-	       (take-baton (baton port)))
-	     (let ((allowed-p t))
-	       (clim3-port:with-mailbox-locked (mailbox)
-		 (setf (runners port)
-		       (remove-if-not #'bt:thread-alive-p (runners port)
-				      :key #'first))
-		 (cond ((and (not (null (other-runner port thread)))
-			     (not clim3-port:*several-runners-p*))
-			(setf allowed-p nil))
-		       (t
-			(setf (runners port)
-			      (append (runners port)
-				      (list (list thread 0 0 borrowed-p))))
-			(count-runner port loop-p)
-			(when (null (other-runner port thread))
-			  (adopt-entries port thread))
-			(setf entered-p t))))
-	       (clim3-port:mailbox-wake mailbox)
-	       (unless allowed-p
-		 (check-may-run port))))
-	(unless (or entered-p borrowed-p)
-	  (give-baton (baton port))))
-      (disconnect-windows-of-dead-threads port))))
+;;; A runner is a list of a thread, the number of its invocations of the
+;;; event loop that are active, and the number of its other reasons to
+;;; count.  The list of runners is read and written with the lock of the
+;;; mailbox.  A thread that has ended is no runner, whatever the list says.
 
-;;; The current thread is about to stop running the event loop of PORT.
-;;; While it is still one of several, it disconnects the windows of
-;;; threads that have ended, so that it does not depend on who leaves
-;;; first whether the last one adopts them.
-(defun disconnect-before-leaving (port)
-  (let ((runner (assoc (bt:current-thread) (runners port) :test #'eq)))
-    (when (and (not (null runner))
-	       (= (+ (second runner) (third runner)) 1)
-	       (holds-baton-p (baton port)))
-      (disconnect-windows-of-dead-threads port))))
+;;; With the lock.  The current thread, which is a runner, counts once
+;;; more, or once less if DELTA is -1.  Return true if it is no runner any
+;;; more.
+(defun count-runner (port loop-p delta)
+  (let ((runner (find-runner port (bt:current-thread))))
+    (cond ((null runner)
+	   t)
+	  (t
+	   (if loop-p
+	       (incf (second runner) delta)
+	       (incf (third runner) delta))
+	   (when (and (zerop (second runner)) (zerop (third runner)))
+	     (setf (runners port) (remove runner (runners port)))
+	     t)))))
 
-(defun leave-event-loop (port &optional (loop-p t))
-  (unwind-protect (disconnect-before-leaving port)
-    (stop-counting-runner port loop-p)))
-
-(defun stop-counting-runner (port loop-p)
-  (let ((gone-p nil)
-	(mailbox (clim3-ext:event-queue port)))
-    (clim3-port:with-mailbox-locked (mailbox)
-      (let ((runner (assoc (bt:current-thread) (runners port) :test #'eq)))
-	(unless (null runner)
-	  (if loop-p
-	      (decf (second runner))
-	      (decf (third runner)))
-	  (when (and (zerop (second runner)) (zerop (third runner)))
-	    (setf gone-p (not (fourth runner)))
-	    (setf (runners port) (remove runner (runners port)))))))
-    (clim3-port:mailbox-wake mailbox)
-    (when gone-p
-      (give-baton (baton port)))))
+;;; With the lock and the baton.  The current thread becomes a runner, in
+;;; one stretch with what follows from that: a thread that is alone with
+;;; the port takes over its windows.  Return false if another thread runs
+;;; the loop and that is not allowed.
+(defun register-runner (port loop-p strict-p)
+  (let ((thread (bt:current-thread)))
+    (setf (runners port)
+	  (remove-if-not #'bt:thread-alive-p (runners port) :key #'first))
+    (let ((other (other-runner port thread)))
+      (cond ((and strict-p
+		  (not (null other))
+		  (not clim3-port:*several-runners-p*))
+	     nil)
+	    (t
+	     (setf (runners port)
+		   (append (runners port)
+			   (list (list thread (if loop-p 1 0) (if loop-p 0 1)))))
+	     ;; A thread that only handles events once leaves windows
+	     ;; without an owner as they are.
+	     (when (null other)
+	       (adopt-entries port thread strict-p))
+	     t)))))
 
 ;;; Call FUNCTION while the current thread counts as one that runs the
-;;; event loop of PORT.  Starting to count and establishing that it stops
-;;; are one step.
-(defun call-as-counted-runner (port loop-p function)
-  (let ((entered-p nil))
+;;; event loop of PORT.
+;;;
+;;; A thread that starts to count takes the baton and then becomes a
+;;; runner.  What it has done so far is noted in STATE with interrupts
+;;; off, inside of the form that undoes it, so wherever control leaves,
+;;; exactly what was done is undone: the thread is no runner and gives the
+;;; baton, unless it had it before.  Code of clients runs only inside:
+;;; the windows of threads that have ended are disconnected after the
+;;; thread is a runner and before it stops being one, so that it does not
+;;; depend on who leaves first what becomes of them.  If that code
+;;; leaves, the thread stops being a runner all the same.
+(defun call-as-counted-runner (port loop-p function &key (strict-p t))
+  (let* ((baton (baton port))
+	 (mailbox (clim3-ext:event-queue port))
+	 (thread (bt:current-thread))
+	 (borrowed-p (holds-baton-p baton))
+	 (state nil))
+    (check-may-wait port baton)
     (sb-sys:without-interrupts
       (unwind-protect
 	   (progn
-	     (sb-sys:allow-with-interrupts
-	       (enter-event-loop port loop-p))
-	     (setf entered-p t)
+	     (cond ((clim3-port:with-mailbox-locked (mailbox)
+		      (unless (null (find-runner port thread))
+			(count-runner port loop-p 1)
+			t))
+		    (setf state :nested))
+		   (t
+		    (sb-sys:with-local-interrupts
+		      (when strict-p
+			(check-may-run port))
+		      (transition :entered))
+		    (unless borrowed-p
+		      (sb-sys:allow-with-interrupts
+			(take-baton baton))
+		      (setf state :taken))
+		    (when (clim3-port:with-mailbox-locked (mailbox)
+			    (register-runner port loop-p strict-p))
+		      (setf state :entered))
+		    (clim3-port:mailbox-wake mailbox)
+		    (unless (eq state :entered)
+		      (sb-sys:with-local-interrupts
+			(check-may-run port)))))
 	     (sb-sys:with-local-interrupts
-	       (call-with-debugger-hook (baton port) function)))
-	(when entered-p
-	  (leave-event-loop port loop-p))))))
+	       (let ((*counted-ports* (cons port *counted-ports*)))
+		 (call-with-debugger-hook
+		  baton
+		  (lambda ()
+		    (when (eq state :entered)
+		      (transition :registered)
+		      (disconnect-windows-of-dead-threads port))
+		    (funcall function))))))
+	(case state
+	  (:nested
+	   (clim3-port:with-mailbox-locked (mailbox)
+	     (count-runner port loop-p -1)))
+	  (:entered
+	   (unwind-protect
+		(when (holds-baton-p baton)
+		  (sb-sys:with-local-interrupts
+		    (transition :leaving)
+		    (disconnect-windows-of-dead-threads port)))
+	     (clim3-port:with-mailbox-locked (mailbox)
+	       (count-runner port loop-p -1))
+	     (clim3-port:mailbox-wake mailbox)
+	     (unless borrowed-p
+	       (give-baton baton))))
+	  (:taken
+	   (give-baton baton)))))))
 
 (defmethod clim3-port:call-as-runner ((port framebuffer-port) function)
   (call-as-counted-runner port nil function))

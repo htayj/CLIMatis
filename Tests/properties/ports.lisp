@@ -241,12 +241,14 @@ or the error that it signals."
 (defproperty ports.a-window-belongs-to-a-runner
     ((count (gen-integer-in 0 2))
      (connect-first-p (gen-boolean))
-     (connector (gen-member :stranger :runner :application)))
+     (connector (gen-member :stranger :runner :application))
+     (owner-first-p (gen-boolean)))
     (:suite :clim3.properties.ports)
   (let ((port (clim3:make-port :test))
         (zone (clim3:wrap))
         (runners '())
-        (result nil))
+        (result nil)
+        (disconnected-p nil))
     (labels ((threads ()
                (mapcar #'loop-runner-thread runners))
              (start-runners ()
@@ -289,12 +291,27 @@ or the error that it signals."
                                     (if (eq connector :stranger)
                                         (first (threads))
                                         (alexandria:lastcar (threads)))))))))
-        (mapc #'end-loop-runner runners))
-      ;; The threads that ran the loop have ended.  A window keeps its owner
-      ;; until a thread looks after the port again, alone, which adopts it.
+        ;; The thread that the window belongs to ends before the others or
+        ;; after them.  A thread that still runs when the owner has ended
+        ;; disconnects the window.
+        (let* ((owner (find (window-owner port zone) runners
+                            :key #'loop-runner-thread))
+               (others (remove owner runners)))
+          (setf disconnected-p
+                (and owner-first-p
+                     (not (null owner))
+                     (not (null others))))
+          (mapc #'end-loop-runner
+                (cond ((null owner) runners)
+                      (owner-first-p (cons owner others))
+                      (t (append others (list owner)))))))
+      ;; The threads that ran the loop have ended.  A window that is still
+      ;; there keeps its owner until a thread looks after the port again,
+      ;; alone, which adopts it.
       (clim3:process-events port)
       (holds (eq (window-owner port zone)
                  (cond ((not (eq result :connected)) :none)
+                       (disconnected-p :none)
                        ((zerop count) nil)
                        (t (bt:current-thread)))))
       (clim3:destroy-port port))))

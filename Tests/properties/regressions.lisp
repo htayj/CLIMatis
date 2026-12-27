@@ -155,25 +155,25 @@
   ports.a-window-is-not-missed-by-a-thread-that-enters 1)
 
 (define-regression ports.a-window-belongs-to-a-runner.nobody-runs
-  ports.a-window-belongs-to-a-runner 0 nil :stranger)
+  ports.a-window-belongs-to-a-runner 0 nil :stranger nil)
 
 (define-regression ports.a-window-belongs-to-a-runner.adopted
-  ports.a-window-belongs-to-a-runner 1 t :stranger)
+  ports.a-window-belongs-to-a-runner 1 t :stranger nil)
 
 (define-regression ports.a-window-belongs-to-a-runner.the-only-runner
-  ports.a-window-belongs-to-a-runner 1 nil :stranger)
+  ports.a-window-belongs-to-a-runner 1 nil :stranger nil)
 
 (define-regression ports.a-window-belongs-to-a-runner.a-guess-is-refused
-  ports.a-window-belongs-to-a-runner 2 nil :stranger)
+  ports.a-window-belongs-to-a-runner 2 nil :stranger nil)
 
 (define-regression ports.a-window-belongs-to-a-runner.the-runner-that-connects
-  ports.a-window-belongs-to-a-runner 2 nil :runner)
+  ports.a-window-belongs-to-a-runner 2 nil :runner nil)
 
 (define-regression ports.a-window-belongs-to-a-runner.the-thread-of-the-application
-  ports.a-window-belongs-to-a-runner 2 nil :application)
+  ports.a-window-belongs-to-a-runner 2 nil :application nil)
 
 (define-regression ports.a-window-belongs-to-a-runner.adopted-by-the-first
-  ports.a-window-belongs-to-a-runner 2 t :stranger)
+  ports.a-window-belongs-to-a-runner 2 t :stranger nil)
 
 (define-regression ports.another-thread-can-destroy.pin-1
   ports.another-thread-can-destroy 2 nil)
@@ -5693,3 +5693,87 @@
 
 (define-regression typed-input.a-transcript-leaves-the-room-to-others.little-room
   typed-input.a-transcript-leaves-the-room-to-others 8 130)
+
+(define-regression session.every-transition-can-be-left.entered-kill
+  session.every-transition-can-be-left :entered :kill t 1 2)
+
+(define-regression session.every-transition-can-be-left.entered-throw
+  session.every-transition-can-be-left :entered :throw nil 1 2)
+
+(define-regression session.every-transition-can-be-left.entered-continue
+  session.every-transition-can-be-left :entered :continue t 1 2)
+
+(define-regression session.every-transition-can-be-left.registered-kill
+  session.every-transition-can-be-left :registered :kill nil 1 2)
+
+(define-regression session.every-transition-can-be-left.registered-throw
+  session.every-transition-can-be-left :registered :throw t 1 2)
+
+(define-regression session.every-transition-can-be-left.registered-continue
+  session.every-transition-can-be-left :registered :continue nil 1 2)
+
+(define-regression session.every-transition-can-be-left.before-giving-kill
+  session.every-transition-can-be-left :before-giving :kill t 1 2)
+
+(define-regression session.every-transition-can-be-left.before-giving-throw
+  session.every-transition-can-be-left :before-giving :throw nil 1 2)
+
+(define-regression session.every-transition-can-be-left.before-giving-continue
+  session.every-transition-can-be-left :before-giving :continue t 1 2)
+
+(define-regression session.every-transition-can-be-left.given-kill
+  session.every-transition-can-be-left :given :kill nil 1 2)
+
+(define-regression session.every-transition-can-be-left.given-throw
+  session.every-transition-can-be-left :given :throw t 1 2)
+
+(define-regression session.every-transition-can-be-left.given-continue
+  session.every-transition-can-be-left :given :continue nil 1 2)
+
+(define-regression session.every-transition-can-be-left.waited-kill
+  session.every-transition-can-be-left :waited :kill t 1 2)
+
+(define-regression session.every-transition-can-be-left.waited-throw
+  session.every-transition-can-be-left :waited :throw nil 1 2)
+
+(define-regression session.every-transition-can-be-left.waited-continue
+  session.every-transition-can-be-left :waited :continue t 1 2)
+
+(define-regression session.every-transition-can-be-left.taken-kill
+  session.every-transition-can-be-left :taken :kill nil 1 2)
+
+(define-regression session.every-transition-can-be-left.taken-throw
+  session.every-transition-can-be-left :taken :throw t 1 2)
+
+(define-regression session.every-transition-can-be-left.taken-continue
+  session.every-transition-can-be-left :taken :continue nil 1 2)
+
+(define-regression session.every-transition-can-be-left.leaving-kill
+  session.every-transition-can-be-left :leaving :kill t 1 2)
+
+(define-regression session.every-transition-can-be-left.leaving-throw
+  session.every-transition-can-be-left :leaving :throw nil 1 2)
+
+(define-regression session.every-transition-can-be-left.leaving-continue
+  session.every-transition-can-be-left :leaving :continue t 1 2)
+
+(define-regression session.every-transition-can-be-left.second-wait
+  session.every-transition-can-be-left :given :throw t 2 3)
+
+(define-regression session.every-transition-can-be-left.second-wait-alone
+  session.every-transition-can-be-left :waited :kill nil 3 1)
+
+(define-regression session.every-place-of-a-transition-is-listed.loop
+  session.every-place-of-a-transition-is-listed t)
+
+(define-regression session.every-place-of-a-transition-is-listed.alone
+  session.every-place-of-a-transition-is-listed nil)
+
+(define-regression session.a-short-offer-does-not-go-round-without-end.twenty
+  session.a-short-offer-does-not-go-round-without-end 20)
+
+(define-regression ports.a-window-belongs-to-a-runner.the-owner-ends-first
+  ports.a-window-belongs-to-a-runner 2 nil :runner t)
+
+(define-regression ports.a-window-belongs-to-a-runner.adopted-and-the-owner-ends-first
+  ports.a-window-belongs-to-a-runner 2 t :stranger t)
