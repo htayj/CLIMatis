@@ -53,14 +53,16 @@
 ;;; where there is nothing in it.
 
 (defclass typeout (listed-pane clim3-gadgets:transient-zone)
-  ((%transcript :accessor transcript)
+  (;; NIL if it shows something else.
+   (%transcript :initform nil :accessor transcript)
    ;; True if it goes away as soon as the user has let go of what is in it.
    (%spent-p :initform nil :accessor spent-p)))
 
 ;;; It is never shown again, so the zones in the output can be used again.
 (defun hide-typeout (typeout)
   (clim3-gadgets:hide-edge-zone typeout)
-  (clim3-ext:clear-sink (transcript typeout)))
+  (unless (null (transcript typeout))
+    (clim3-ext:clear-sink (transcript typeout))))
 
 (defmethod clim3-gadgets:note-window-closed ((typeout typeout) port)
   (declare (ignore port))
