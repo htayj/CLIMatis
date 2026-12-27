@@ -208,10 +208,14 @@
 (defun clim3:run-application (application &key port new-process)
   (check-type application clim3:standard-application)
   (cond (new-process
-	 (bordeaux-threads:make-thread
-	  (lambda ()
-	    (clim3:run-application application :port port))
-	  :name (format nil "Application ~a" (type-of application))))
+	 (let* ((specials (when (boundp 'clim3-gadgets:*theme*)
+			    '(clim3-gadgets:*theme*)))
+		(values (mapcar #'symbol-value specials)))
+	   (bordeaux-threads:make-thread
+	    (lambda ()
+	      (progv specials values
+		(clim3:run-application application :port port)))
+	    :name (format nil "Application ~a" (type-of application)))))
 	(t
 	 (let ((entry (make-entry application))
 	       (own-port nil))

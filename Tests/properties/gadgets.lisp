@@ -53,6 +53,23 @@
       (holds (= 2 calls))
       (holds (eq original clim3-gadgets:*theme*)))))
 
+;;; Binding the theme for construction alone does not theme the button.
+(5am:test (gadgets.a-button-can-have-two-themes :suite :clim3.properties.gadgets)
+  (let* ((dark (make-instance 'clim3-gadgets-default::theme
+                              :foreground-color clim3:+black+ :raise-border-opacity 0))
+         (light (make-instance 'clim3-gadgets-default::theme
+                               :foreground-color clim3:+white+ :raise-border-opacity 1))
+         (button (clim3-gadgets:with-theme (dark)
+                   (clim3-gadgets:button (clim3:sponge) (constantly nil)))))
+    (clim3-gadgets:with-theme (light)
+      (with-window (entry button 60 40)
+        ;; The dark base remains, but the raised edge is now white.
+        (5am:is (= #x000000 (aref (shown-pixels entry) 20 30)))
+        (5am:is (= #xffffff (aref (shown-pixels entry) 1 30)))
+        (clim3-gadgets:with-theme (dark)
+          (clim3-framebuffer:update-entry entry)
+          (5am:is (= #x000000 (aref (shown-pixels entry) 1 30))))))))
+
 ;;; Commands.
 
 (defun action-tree-p (tree)
