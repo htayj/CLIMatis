@@ -191,8 +191,8 @@
 ;;; While active this layout depends on the clip of the ancestors.  Reuse
 ;;; strip zones; unchanged strips need no damage or new parents.
 (defmethod clim3-ext:impose-child-layouts ((wash output-wash))
-  (let ((surface (clim3-ext:parent wash)) (remaining (clim3:children wash))
-	(used '()) (notice (and (typep surface 'output-surface) (output-notice surface))))
+  (let* ((surface (clim3-ext:parent wash)) (remaining (clim3:children wash))
+	 (used '()) (notice (and (typep surface 'output-surface) (output-notice surface))))
     (when (and remaining (not (typep (first remaining) 'output-strip))) (pop remaining))
     (when (and (typep surface 'output-surface)
 	       (or (output-anchor surface) (focused-p surface)))
