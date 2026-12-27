@@ -329,4 +329,4 @@
 		    (clim3:sponge (entries-wrap demo))))))
     (clim3:vbrick 10)
     (clim3:interactor-pane :command-prompt "Command" :columns 60
-			   :focused-p t))))
+			   :focused-p t :transcript-lines 5))))

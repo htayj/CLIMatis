@@ -124,3 +124,33 @@
    'clim3-demo-typed-input:typed-input
    `(,@(type-events "pay zoe")
      ,(check-line-status :error "Nobody has the name zoe."))))
+
+(defun inside-interactor-p (zone)
+  (loop for ancestor = zone then (clim3-ext:parent ancestor)
+	while (clim3:zone-p ancestor)
+	  thereis (typep ancestor 'clim3:interactor-pane)))
+
+;;; What has been answered before is above the line, and a click on a part of it
+;;; is an answer again.
+(test typed-input.transcript
+  (run-script
+   'clim3-demo-typed-input:typed-input
+   `(,@(type-events "pay ada.adler 70")
+     (:key #\Return)
+     (:snapshot "transcript")
+     ,@(type-events "pay ")
+     (:call ,(lambda (demo)
+	       (declare (ignore demo))
+	       (list (click-on
+		      (or (first (find-zones-if
+				  (lambda (zone)
+				    (and (typep zone 'clim3:presentation)
+					 (typep (clim3:gem zone)
+						'clim3-demo-typed-input::person)
+					 (inside-interactor-p zone)))))
+			  (error "Nobody is in the transcript."))))))
+     ,(check-line "pay ada.adler ")
+     ,@(type-events "20")
+     (:key #\Return)
+     ,(check-entries '("ada.adler" 20) '("ada.adler" 70))
+     (:snapshot "transcript-clicked"))))
