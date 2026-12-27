@@ -792,6 +792,12 @@
 (define-regression select-text.gaps-follow-the-paint.combining
   select-text.gaps-follow-the-paint 5/4 t "ạb" 4)
 
+(define-regression select-text.a-nested-trim-clips-only-places-in-the-deleted-row.before
+  select-text.a-nested-trim-clips-only-places-in-the-deleted-row :before 1)
+
+(define-regression select-text.a-nested-trim-clips-only-places-in-the-deleted-row.backward
+  select-text.a-nested-trim-clips-only-places-in-the-deleted-row :backward 2)
+
 (define-regression select-text.a-nested-transcript-starts-after-the-previous-block.brick
   select-text.a-nested-transcript-starts-after-the-previous-block 25)
 

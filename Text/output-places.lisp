@@ -155,6 +155,19 @@
 	     (let ((content (clim3-ext:output-content (output-item-at row (output-place-index place)))))
 	       (and content (output-place-current-p content inner)))))))
 
+;;; Return PLACE unchanged unless it is in OLD at some depth.  When OLD
+;;; is trimmed, the closest surviving gap is at the start of NEXT.
+(defun place-after-trim (place old next)
+  (cond ((null place) nil)
+	((eq old (output-place-row place)) (output-place next 0))
+	(t (let* ((inner (output-place-inner place))
+		  (new (place-after-trim inner old next)))
+	     (if (eq inner new)
+		 place
+		 (let ((copy (copy-output-place place)))
+		   (setf (output-place-inner copy) new)
+		   copy))))))
+
 (defun output-place< (a b)
   (let ((row-a (output-place-row a)) (row-b (output-place-row b))
 	(i (output-place-index a)) (j (output-place-index b)))

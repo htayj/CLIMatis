@@ -82,6 +82,48 @@
            (holds (null (clim3-gadgets::output-selection-string surface)))
            (check-damage entry after)))))))
 
+(defproperty select-text.a-nested-trim-clips-only-places-in-the-deleted-row
+    ((where (gen-member :before :forward :backward)) (depth (gen-integer-in 1 3)))
+    (:suite :clim3.properties.select-text)
+  (let* ((outer (clim3:transcript)) (before-p (eq where :before))
+         (inner (clim3:transcript :limit (if before-p 1 2)))
+         (stream (clim3:make-text-output-stream inner))
+         (surface (clim3:selectable-output outer))
+         (path (list inner)))
+    (write-line "abc" (clim3:make-text-output-stream outer))
+    (write-line "old" stream)
+    (unless before-p (write-line "kept" stream))
+    (loop repeat (1- depth) do
+      (let ((middle (clim3:transcript)))
+        (clim3-ext:append-block middle (first path))
+        (push middle path)))
+    (clim3-ext:append-block outer (first path))
+    (with-window (entry (clim3:vscroll surface) 180 100)
+      (clim3:focus surface)
+      (type-keystroke entry '(:right :shift))
+      (flet ((inside (rank index)
+               (let ((place (clim3-text::output-place (clim3:find-zone inner rank) index)))
+                 (dolist (row (reverse path) place)
+                   (setf place (clim3-text::output-place row 0 :inner place))))))
+        (let* ((start (inside 0 1)) (end (if before-p start (inside 1 2)))
+               (drag (clim3-gadgets::make-output-drag
+                      :start start :end end :previous-anchor start :previous-point end)))
+          (unless before-p
+            (when (eq where :backward) (rotatef start end))
+            (setf (clim3-gadgets::output-anchor surface) start
+                  (clim3-gadgets::output-point surface) end))
+          (setf (clim3-gadgets::output-tracking surface) drag)
+          (write-line "new" stream)
+          (holds (equal (if before-p "a" "ke") (clim3:output-selection-string surface)))
+          (holds (eq drag (clim3-gadgets::output-tracking surface)))
+          (clim3-gadgets::map-drag-places
+           (lambda (place)
+             (holds (clim3-text::output-place-current-p outer place))
+             place)
+           surface)
+          (setf (clim3-gadgets::output-tracking surface) nil)
+          (clim3-framebuffer:update-entry entry))))))
+
 (defproperty select-text.a-nested-transcript-starts-after-the-previous-block
     ((above (gen-integer-in 1 50)))
     (:suite :clim3.properties.select-text)
