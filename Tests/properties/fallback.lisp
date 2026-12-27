@@ -45,6 +45,18 @@
         (list (reduce #'min columns) (1+ (reduce #'max columns))
               (reduce #'min rows) (1+ (reduce #'max rows))))))
 
+(5am:def-test fallback.sizes-and-runs-are-bounded (:suite :clim3.properties.fallback)
+  (with-fonts ()
+    (let ((clim3-fonts::*maximum-scaled-fonts* 2)
+          (clim3-fonts::*maximum-run-characters* 3))
+      (loop for size from 12 to 14
+            for style = (clim3:make-text-style "FreeSans" :roman size)
+            for font = (clim3-fonts:text-style-to-font style)
+            do (clim3-fonts:text-width font "abcd")
+               (5am:is (zerop (clim3-fonts::known-run-characters
+                               (clim3-fonts::known-characters font)))))
+      (5am:is (<= (hash-table-count clim3-fonts::*fonts*) 2)))))
+
 (defproperty fallback.measured-like-painted
     ((style (gen-text-style)) (text (gen-mixed-text)))
     (:suite :clim3.properties.fallback)
