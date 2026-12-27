@@ -207,6 +207,37 @@
 (define-regression input-combinations.a-picker-inserts-in-its-own-field.drop
   input-combinations.a-picker-inserts-in-its-own-field :other :drop 7)
 
+;;; A new interaction in a picker callback has its own destinations.
+(defproperty input-combinations.a-picker-callback-can-ask-a-question
+    ((dialog-p (gen-boolean)) (number (gen-integer-in 3 9)))
+    (:suite :clim3.properties.input-combinations :cost :stateful)
+  (with-edges (:width 600 :height 450)
+    (let ((field (clim3:typed-field 'picked-number :value 2))
+          (*picker-calls* '()))
+      (setf (clim3-application::port clim3:*application*) clim3:*port*)
+      (setf (clim3:child (edge-window)) (clim3:top (clim3:vsnug field)))
+      (settle)
+      (clim3:focus field)
+      (press-key :f4)
+      (settle)
+      (let ((clim3-presentation::*supply-source*
+              (first (zones-in 'clim3-gadgets:slider (picker-zone)))))
+        (holds clim3-presentation::*supply-source*)
+        (if dialog-p
+            (let ((result
+                    (run-script (list (supply number) #'clim3:finish-dialog)
+                                (lambda () (clim3:accepting-values (:place :window)
+                                             (clim3:field :n 'integer))))))
+              (holds (equal result (list (list :n number) t))))
+            (clim3-application::call-as-application
+             clim3:*application* (lambda () (holds (not (clim3:supply number)))))))
+      (holds (eql 2 (clim3:typed-field-object field))))))
+
+(define-regression input-combinations.a-picker-callback-can-ask-a-question.application
+  input-combinations.a-picker-callback-can-ask-a-question nil 7)
+(define-regression input-combinations.a-picker-callback-can-ask-a-question.dialog
+  input-combinations.a-picker-callback-can-ask-a-question t 7)
+
 ;;; A non-modal dialog leaves whole requests, not invisible parts.
 (defproperty input-combinations.a-dialog-covers-the-part
     ((number (gen-integer-in 2 9)) (whole-p (gen-boolean)))

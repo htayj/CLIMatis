@@ -910,7 +910,8 @@
 	    thereis (focus-control entry))))
 
 (defun run-dialog (dialog initial-focus)
-  (let ((clim3-ext:*input-context* (clim3-presentation::requests-for-inner-one)))
+  (let ((clim3-ext:*input-context* (clim3-presentation::requests-for-inner-one))
+	(clim3-presentation::*supply-source* nil))
     (setf (outer-requests dialog) clim3-ext:*input-context*)
     (unwind-protect
 	 (progn
