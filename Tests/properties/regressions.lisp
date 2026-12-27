@@ -3854,3 +3854,42 @@
 (define-regression children.threads-count-every-mark.a-thousand
   children.threads-count-every-mark
   1000)
+
+(define-regression typed-input.an-outer-text-stays-as-it-is.a-number
+  typed-input.an-outer-text-stays-as-it-is "1" 23)
+
+(define-regression typed-input.a-restriction-holds-for-the-names.the-only-one-is-excluded
+  typed-input.a-restriction-holds-for-the-names ((#\a)) (t nil nil nil nil nil) (#\a))
+
+(define-regression typed-input.return-comes-to-an-end.nothing-changes
+  typed-input.return-comes-to-an-end (0) (:same) 1 nil)
+
+(define-regression typed-input.return-comes-to-an-end.to-and-fro
+  typed-input.return-comes-to-an-end (0) (:other) 2 nil)
+
+(define-regression typein.a-question-survives-its-window.pane
+  typein.a-question-survives-its-window t nil 1 ("4" "" "") t)
+
+(define-regression typein.a-question-survives-its-window.two-panes
+  typein.a-question-survives-its-window t t 2 ("4" "42" "") t)
+
+(define-regression typein.a-question-survives-its-window.edge
+  typein.a-question-survives-its-window nil nil 3 ("4" "" "4x") t)
+
+(define-regression typein.a-question-is-not-put-into-a-modal-zone.edge
+  typein.a-question-is-not-put-into-a-modal-zone nil "4")
+
+(define-regression typein.a-question-is-not-put-into-a-modal-zone.pane
+  typein.a-question-is-not-put-into-a-modal-zone t "4")
+
+(define-regression typein.a-prompt-goes-to-another-window.which
+  typein.a-prompt-goes-to-another-window "Which?")
+
+(define-regression typein.output-in-another-window-stays.typed
+  typein.output-in-another-window-stays :type nil nil nil)
+
+(define-regression typein.output-in-another-window-stays.clicked-there
+  typein.output-in-another-window-stays :click-there nil nil nil)
+
+(define-regression typein.output-added-to-older-output-stays.left
+  typein.output-added-to-older-output-stays 1 2 t)
