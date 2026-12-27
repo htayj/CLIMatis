@@ -64,6 +64,10 @@
   (and (typep (clim3-ext:parent line) 'clim3:paragraph)
        (inline-line-p line)))
 
+;;; There are no children to place or unbroken line to measure in this case.
+(defmethod clim3-ext:impose-child-layouts ((zone inline-line))
+  (unless (inline-p zone) (call-next-method)))
+
 ;;; A selection in an inline child has indices in the paragraph itself.
 ;;; Replace the paragraph's item vector if those places no longer survive.
 (defmethod clim3-ext:same-contents-p ((old clim3:paragraph) new)
@@ -1046,7 +1050,10 @@
 	appearance
 	(cons (loop for (line start) in (spans zone)
 		    for ink = (inline-background line)
-		    when ink collect (list start (clim3-color:ink-appearance ink)))
+		    for changes = (changing-inks line)
+		    when (or ink changes)
+		      collect (list start (when ink (clim3-color:ink-appearance ink))
+				    changes))
 	      appearance))))
 
 ;;; Return a list with an element for each part of LINE that is not a zone: the
