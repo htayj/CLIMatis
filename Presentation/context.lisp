@@ -21,6 +21,17 @@
 ;;; this variable to NIL around code that is not part of any of them.
 (defvar clim3-ext:*input-context* '())
 
+;;; An association list with the value that *INPUT-CONTEXT* has for each
+;;; application around the current one in the same thread.
+(defvar *other-requests* '())
+
+;;; Return the requests of APPLICATION, innermost first.
+(defun requests-of (application)
+  (if (and (boundp 'clim3:*application*)
+	   (eq application (symbol-value 'clim3:*application*)))
+      clim3-ext:*input-context*
+      (cdr (assoc application *other-requests*))))
+
 ;;; This function is called when *INPUT-CONTEXT* has been bound.
 (defgeneric note-input-context (context))
 
@@ -57,6 +68,13 @@
 
 (defun supply-to (context object label gesture)
   (throw (tag context) (values object label gesture)))
+
+;;; Return true if CONTEXT asks for a part of the answer to another request
+;;; that is there, too.  The user has not been asked for that part alone.
+(defgeneric clim3-ext:part-request-p (context))
+
+(defmethod clim3-ext:part-request-p ((context clim3:input-context))
+  nil)
 
 ;;; Answer the innermost request that OBJECT is good for.  If LABEL is
 ;;; given, OBJECT counts as a presentation with that label, and

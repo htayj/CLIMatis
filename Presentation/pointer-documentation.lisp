@@ -198,6 +198,20 @@
   (declare (ignore application view entries))
   nil)
 
+;;; This function is called when the requests of APPLICATION, or of one that
+;;; is around it, are no longer the same.  It can modify the zones.
+(defgeneric note-requests (application))
+
+(defmethod note-requests (application)
+  (declare (ignore application))
+  nil)
+
+;;; The arguments are lists that UPDATE-DOCUMENTATION has made.
+(defun same-requests-p (key old-key)
+  (and (eq (first key) (first old-key))
+       (eq (third key) (third old-key))
+       (eq (fourth key) (fourth old-key))))
+
 ;;; Tell the application if the documentation has changed.  This function
 ;;; is called whenever the zones are displayed, so it only computes the
 ;;; texts if the reason for them has changed.
@@ -209,7 +223,7 @@
 	   (gestures (gestures state))
 	   (applicable (applicable-now presentation gestures))
 	   (key (list* application view (first clim3-ext:*input-context*)
-		       (drop-text state) presentation
+		       *other-requests* (drop-text state) presentation
 		       (if (null presentation) nil (clim3:gem presentation))
 		       (length gestures)
 		       (append (mapcar #'car gestures)
@@ -221,11 +235,15 @@
 	(let ((entries (compute-documentation
 			presentation applicable gestures (drop-text state)))
 	      (same-view-p (and (eq application (first (key state)))
-				(eq view (second (key state))))))
+				(eq view (second (key state)))))
+	      (same-requests-p (and (not (null (key state)))
+				    (same-requests-p key (key state)))))
 	  (setf (key state) key)
 	  (unless (and same-view-p (equal entries (entries state)))
 	    (setf (entries state) entries)
-	    (clim3:note-pointer-documentation application view entries)))))))
+	    (clim3:note-pointer-documentation application view entries))
+	  (unless same-requests-p
+	    (note-requests application)))))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;

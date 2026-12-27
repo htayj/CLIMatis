@@ -3750,3 +3750,23 @@
 (define-regression modal.a-pane-does-not-keep-its-layer.in-a-closed-window
   modal.a-pane-does-not-keep-its-layer
   t t)
+
+(define-regression frames.prompts-follow-the-requests.answers-and-aborts
+  frames.prompts-follow-the-requests
+  ((:ask) (:answer) (:ask) (:abort) (:ask) (:ask) (:question 1) (:answer)))
+
+(define-regression frames.prompts-follow-the-requests.inside-each-other
+  frames.prompts-follow-the-requests
+  ((:ask) (:question 1) (:part) (:leave) (:reply) (:question 2) (:leave) (:abort)))
+
+(define-regression frames.prompts-follow-the-requests.while-something-is-pointed-at
+  frames.prompts-follow-the-requests
+  ((:ask) (:point t) (:question 1) (:reply) (:point nil) (:answer)))
+
+(define-regression frames.prompts-follow-the-requests.two-applications
+  frames.prompts-follow-the-requests
+  ((:ask) (:run) (:ask) (:post 1) (:reply) (:answer) (:exit) (:answer)))
+
+(define-regression frames.prompts-follow-the-requests.command-loop
+  frames.prompts-follow-the-requests
+  ((:post 0) (:reply) (:command "What next?") (:ask)))

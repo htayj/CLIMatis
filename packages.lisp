@@ -239,7 +239,7 @@
    #:quit
    #:menu-choose #:with-modal-zone #:notify-user
    #:pointer-documentation-pane
-   #:status-pane #:title-pane #:menu-bar-pane
+   #:status-pane #:title-pane #:menu-bar-pane #:prompt-pane
   ))
 
 (defpackage #:clim3-ext
@@ -293,6 +293,7 @@
    #:type-matches-p
    #:call-with-input-context
    #:supply-default
+   #:part-request-p
    #:add-translator #:perform-translator
    #:presentation-menu-entries #:choose-from-presentation-menu
    #:refresh-pointer

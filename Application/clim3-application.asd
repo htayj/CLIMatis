@@ -13,6 +13,7 @@
    (:file "run")
    (:file "modal")
    (:file "panes")
+   (:file "prompt")
    (:file "layouts")
    (:file "standard-panes")
    (:file "define")))

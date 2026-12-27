@@ -3842,3 +3842,23 @@
   (lambda (reports skeleton size)
     (clim3-framebuffer::damage-of-move '() '() (make-hash-table) skeleton '(0 0 400 400) 0 1)
     (call-original reports skeleton size)))
+
+(define-planted-defect frames.prompts-are-those-of-any-application
+    (:suite :clim3.properties.frames :function clim3-presentation:requests-of)
+  (lambda (application)
+    (declare (ignore application))
+    clim3-ext:*input-context*))
+
+(define-planted-defect frames.prompts-of-parts-are-shown
+    (:suite :clim3.properties.frames :function clim3-application::prompt-text)
+  (lambda (requests command-loop-p)
+    (if (and requests (clim3-ext:part-request-p (first requests)))
+        (clim3:input-context-prompt (first requests))
+        (call-original requests command-loop-p))))
+
+(define-planted-defect frames.prompts-wait-for-another-documentation
+    (:suite :clim3.properties.frames
+     :function clim3-presentation::same-requests-p)
+  (lambda (key old-key)
+    (declare (ignore key old-key))
+    t))

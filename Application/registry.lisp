@@ -85,7 +85,12 @@
 ;;; Nothing is asked for at first, whatever the command loops around the call
 ;;; are waiting for.
 (defun call-as-application (application function)
-  (let ((clim3:*application* application)
+  (let ((clim3-presentation:*other-requests*
+	  (if (boundp 'clim3:*application*)
+	      (acons clim3:*application* clim3-ext:*input-context*
+		     clim3-presentation:*other-requests*)
+	      clim3-presentation:*other-requests*))
+	(clim3:*application* application)
 	(clim3:*port* (port application))
 	(clim3:*key-handler* (make-instance 'application-key-handler))
 	(clim3:*button-handler* clim3:*null-button-handler*)
