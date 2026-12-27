@@ -74,6 +74,7 @@
   :title "Pegs"
   :group :games
   :documentation "Click on a peg, then on the hole that it should jump to."
+  :command-table *command-table*
   :commands (jump undo new-game)
   :keystrokes (((#\u) undo)
 	       ((#\z :control) undo)
@@ -109,7 +110,8 @@
 	 (not (null (targets (board demo) spot))))))
 
 (clim3:define-translator choose-peg (spot clim3:command)
-    (:tester #'movable-p :documentation "Choose this peg")
+    (:command-table *command-table*
+     :tester #'movable-p :documentation "Choose this peg")
   (spot)
   `(jump ,spot clim3:?))
 

@@ -28,11 +28,6 @@
 (defun make-inspectable-object-zone (object)
   (clim3:present object :view *inspection-view*))
 
-(clim3:define-translator inspect-this (t clim3:command)
-    (:documentation "Inspect this object")
-  (object)
-  `(inspect-item ,object))
-
 (clim3:define-command inspect-item (object)
   (push object (stack clim3:*application*)))
 
@@ -46,6 +41,11 @@
    :commands '(inspect-item last-item clim3:quit)
    :keystrokes '((((#\q)) clim3:quit)
 		 (((#\l)) last-item))))
+
+(clim3:define-translator inspect-this (t clim3:command)
+    (:command-table *command-table* :documentation "Inspect this object")
+  (object)
+  `(inspect-item ,object))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;

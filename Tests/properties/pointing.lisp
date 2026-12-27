@@ -162,9 +162,8 @@ positions of requests in OPEN."
                 (error "No modifiers make the gesture ~S." gesture)))))
 
 (defun check-pointing (descriptor specifications requests position)
-  (with-translators (specifications)
+  (with-translators (specifications (probe-table '(probe-none probe-one)))
     (let* ((*highlighted* '())
-           (clim3-ext:*command-table* (probe-table '(probe-none probe-one)))
            (open (open-requests requests))
            (clim3-ext:*input-context*
              (loop for (nil type) in open

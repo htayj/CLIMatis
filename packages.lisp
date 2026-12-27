@@ -337,6 +337,7 @@
    #:argument-style #:accept-command
    #:make-field-control
    #:add-translator #:perform-translator
+   #:*default-translator-table* #:*check-translators-p*
    #:presentation-menu-entries #:choose-from-presentation-menu
    #:refresh-pointer
    #:layers #:layer #:add-layer #:remove-layer #:add-overlay #:takes-space-p

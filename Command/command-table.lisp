@@ -34,7 +34,12 @@
   (string-capitalize (substitute #\Space #\- (symbol-name command-name))))
 
 (defclass clim3:command-table ()
-  ((%commands-names :initarg :command-names :reader command-names)))
+  ((%commands-names :initarg :command-names :reader command-names)
+   ;; Elements (NAME PRIORITY TRANSLATOR) in definition order.
+   (%translators :initform '() :accessor own-translators)
+   (%translator-cache :initform nil :accessor translator-cache)
+   ;; Tables that used this one to compute their cache.
+   (%dependents :initform nil :accessor dependents)))
 
 (defmethod clim3:command-typable-p
     (command-name (command-table clim3:command-table))
@@ -94,8 +99,8 @@
 ;;;
 ;;; Tables with inheritance, keystrokes, and a menu.
 ;;;
-;;; Such a table is not modified after it has been created, and it
-;;; can only inherit from tables that already exist, so there are no
+;;; Only translators can be changed after the table has been created.
+;;; It can only inherit from tables that already exist, so there are no
 ;;; cycles.
 
 (defclass standard-command-table (clim3:list-command-table)
@@ -109,6 +114,9 @@
    (%menu :initarg :menu :reader menu)))
 
 (defmethod parents ((command-table clim3:command-table))
+  '())
+
+(defmethod ancestors ((command-table clim3:command-table))
   '())
 
 (defun compute-ancestors (parents)
@@ -157,6 +165,65 @@
       (mapc #'visit (command-names command-table))
       (dolist (table (ancestors command-table))
 	(clim3:map-over-command-names #'visit table)))))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; Translators.
+;;;
+;;; Only a change or a cache miss takes the lock.  No translator code
+;;; runs with the lock held, not even the readers of name and priority.
+
+(defvar *translator-lock* (sb-thread:make-mutex :name "Translators"))
+
+(defun forget-translators (table)
+  (setf (translator-cache table) nil)
+  (unless (null (dependents table))
+    (maphash (lambda (dependent present-p)
+	       (declare (ignore present-p))
+	       (setf (translator-cache dependent) nil))
+	     (dependents table))
+    (clrhash (dependents table))))
+
+;;; A replacement keeps its place.  NIL removes only a local definition.
+(defun set-translator (table name translator &optional priority)
+  (sb-thread:with-mutex (*translator-lock*)
+    (let* ((own (own-translators table))
+	   (old (assoc name own :test #'eq))
+	   (new (list name priority translator))
+	   (updated (cond ((null translator) (remove old own :test #'eq))
+			  ((null old) (append own (list new)))
+			  (t (substitute new old own :test #'eq)))))
+      ;; Even an interruption must not leave a cache of an old definition.
+      (forget-translators table)
+      (setf (own-translators table) updated))))
+
+;;; A nearer name hides a farther one even if the gestures differ.
+;;; Remember all ancestors, including those with no translators yet.
+(defun compute-translators (table identity)
+  (let ((seen (make-hash-table :test #'eq))
+	(entries '()))
+    (dolist (other (cons table (ancestors table)))
+      (unless (eq other table)
+	(when (null (dependents other))
+	  (setf (dependents other) (make-hash-table :test #'eq :weakness :key)))
+	(setf (gethash table (dependents other)) t))
+      (dolist (entry (own-translators other))
+	(unless (gethash (first entry) seen)
+	  (setf (gethash (first entry) seen) t)
+	  (push entry entries))))
+    (setf entries (nreverse entries))
+    (unless (gethash :identity seen)
+      (push (list :identity 0 identity) entries))
+    (mapcar #'third (stable-sort entries #'> :key #'second))))
+
+;;; The returned list always contains at least the identity translator.
+;;; Never modify a list that a reader can be using.
+(defun table-translators (table identity)
+  (or (translator-cache table)
+      (sb-thread:with-mutex (*translator-lock*)
+	(or (translator-cache table)
+	    (setf (translator-cache table)
+		  (compute-translators table identity))))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;

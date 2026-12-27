@@ -1204,6 +1204,24 @@
   ((integer integer :select 0 t 5) (integer integer :select 1 t 5))
   ((integer nil)) 3 t)
 
+(define-regression input-contexts.checking-translator-bodies.drop-has-no-value
+  input-contexts.checking-translator-bodies :no-values t t)
+
+(define-regression input-contexts.checking-translator-bodies.different-labels
+  input-contexts.checking-translator-bodies :label t nil)
+
+(define-regression input-contexts.the-requesting-table-counts.command-disabled
+  input-contexts.the-requesting-table-counts t t nil)
+
+(define-regression input-contexts.translators-belong-to-tables.diamond
+  input-contexts.translators-belong-to-tables
+  ((3 :a 2 :select) (2 :a 1 nil) (1 :a 0 :select) (1 :b 0 nil)
+   (1 :a 0 nil) (0 :c 0 :select) (4 :a 2 :select) (1 :a nil nil) (2 :a nil nil)) nil)
+
+(define-regression input-contexts.translators-belong-to-tables.interrupted
+  input-contexts.translators-belong-to-tables
+  ((3 :a 0 :select) (3 :a 1 nil)) t)
+
 (define-regression input-contexts.translators-match-reference.tester
   input-contexts.translators-match-reference
   ((integer integer :select 0 nil 5)) ((integer nil)) 3 t)
@@ -2605,6 +2623,9 @@
 
 (define-regression pdf.gadgets-can-be-printed.option-pane
   pdf.gadgets-can-be-printed :option-pane 200 150)
+
+(define-regression presentation-menus.the-choice-can-go-away.replacement
+  presentation-menus.the-choice-can-go-away :replace)
 
 (define-regression presentation-menus.agree-with-reference.disabled-command
   presentation-menus.agree-with-reference
