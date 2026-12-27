@@ -4719,6 +4719,11 @@
     (call-original port)
     (setf (clim3-framebuffer::loop-thread port) nil)))
 
+(define-planted-defect application.the-port-keeps-the-last-request
+    (:suite :clim3.properties.application
+     :function clim3-presentation::forget-documentation)
+  (constantly nil))
+
 (define-planted-defect application.stays-listed
     (:suite :clim3.properties.application :function clim3-application::remove-entry)
   (constantly nil))

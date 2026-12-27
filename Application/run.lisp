@@ -207,7 +207,8 @@
 	      (clim3:open-window
 	       application (clim3:make-application-window application))
 	      (run-command-loop application))
-	 (close-windows application))))))
+	 (unwind-protect (close-windows application)
+	   (clim3-presentation::forget-documentation (port application))))))))
 
 ;;; Run APPLICATION in a window on PORT, or on a new port if PORT is
 ;;; NIL, and return when the application exits.  If NEW-PROCESS is
