@@ -4914,6 +4914,15 @@
   (30) nil 607
   ((3 150 100) (2 400 80)))
 
+(define-regression typein.a-menu-leaves-the-question-in-sight.prompt-pane
+  typein.a-menu-leaves-the-question-in-sight (:prompt) :pointed (:escape :choice))
+
+(define-regression typein.a-menu-leaves-the-question-in-sight.documentation
+  typein.a-menu-leaves-the-question-in-sight (:documentation) :pointed (:escape :choice))
+
+(define-regression typein.a-menu-leaves-the-question-in-sight.at-the-edge
+  typein.a-menu-leaves-the-question-in-sight () :typed (:escape :choice))
+
 (define-regression typein.no-default-while-something-is-asked-for.a-field
   typein.no-default-while-something-is-asked-for (:documentation :prompt) t "Question")
 

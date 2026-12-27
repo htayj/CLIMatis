@@ -28,11 +28,17 @@
 ;;; application around the current one in the same thread.
 (defvar *other-requests* '())
 
-;;; Return the requests of APPLICATION, innermost first.
+;;; What *INPUT-CONTEXT* was when a menu was opened, as long as that is open.
+;;; None of these requests can be answered now, but the user must still see
+;;; what the menu is for.
+(defvar *requests-behind-menu* '())
+
+;;; Return the requests of APPLICATION that the user is to see, innermost
+;;; first.
 (defun requests-of (application)
   (if (and (boundp 'clim3:*application*)
 	   (eq application (symbol-value 'clim3:*application*)))
-      clim3-ext:*input-context*
+      (or clim3-ext:*input-context* *requests-behind-menu*)
       (cdr (assoc application *other-requests*))))
 
 ;;; This function is called when *INPUT-CONTEXT* has been bound.

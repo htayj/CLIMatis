@@ -132,7 +132,9 @@
 ;;; This is called whenever the zones are displayed, so the text is only made
 ;;; if the reason for it has changed.
 (defmethod follow-state ((pane clim3:pointer-documentation-pane) entries)
-  (let* ((context (clim3-ext:current-request))
+  (let* ((context (find-if-not #'clim3-ext:part-request-p
+			       (clim3-presentation:requests-of
+				(current-application))))
 	 (prompt (if (and (not (null context))
 			  (place-for-prompt-p pane (current-application)))
 		     (clim3:input-context-prompt context)
