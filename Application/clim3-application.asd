@@ -23,6 +23,7 @@
    (:file "typein")
    (:file "prompt-place")
    (:file "field-style")
+   (:file "dialog-place")
    (:file "dialog")
    (:file "layouts")
    (:file "standard-panes")

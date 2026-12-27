@@ -73,6 +73,8 @@
    ;; True if the user has tried to finish.
    (%finish-requested-p :initform nil :accessor finish-requested-p)
    (%open-p :initform nil :accessor open-p)
+   ;; The entry of the field that had the focus last, or NIL.
+   (%last-entry :initform nil :accessor last-entry)
    (%refreshing-p :initform nil :accessor refreshing-p)
    (%tag :initform (list 'dialog) :reader tag)
    (%body-wrap :initform (clim3:wrap) :reader body-wrap)
@@ -597,6 +599,7 @@
 (defmethod clim3:focus-gained :around ((field dialog-field))
   (call-next-method)
   (when (current-dialog-p (host field))
+    (setf (last-entry (host field)) (entry field))
     (unless (or (touched-p (entry field))
 		(string= "" (clim3-gadgets:value field)))
       (select-everything field))
@@ -728,6 +731,36 @@
 ;;;
 ;;; Running a dialog.
 
+;;; Around a dialog that is not in a layer of its own.  It does with the keys
+;;; that no zone in the dialog wants what a transient layer does.
+(defclass dialog-frame (clim3:wrap)
+  ((%dialog :initarg :dialog :reader dialog)))
+
+(defmethod clim3-ext:slot-roles append ((zone dialog-frame))
+  '((%dialog :invisible)))
+
+;;; While something else is asked for, the keys are not for the dialog.
+(defmethod clim3:handle-event
+    ((frame dialog-frame) (event clim3:key-press-event))
+  (let ((keystroke (clim3:event-keystroke event))
+	(window (clim3-ext:root-zone frame)))
+    (cond ((not (and (eq (dialog frame) *dialog*)
+		     (current-dialog-p (dialog frame))))
+	   nil)
+	  ((clim3:event-matches-p event :abort)
+	   (clim3:cancel-dialog))
+	  ((equal keystroke '(#\Return))
+	   (clim3:finish-dialog)
+	   t)
+	  ((equal keystroke '(#\Tab))
+	   (clim3:focus-next window frame)
+	   t)
+	  ((equal keystroke '(#\Tab :shift))
+	   (clim3:focus-previous window frame)
+	   t)
+	  (t
+	   nil))))
+
 (defparameter *dialog-width* 320)
 
 (defun dialog-zone (dialog done cancel)
@@ -765,6 +798,49 @@
 	   (clim3:event-loop clim3:*port*))
       (setf (open-p dialog) nil))))
 
+;;; Give the focus to the field that had it before the dialog has moved.
+(defun focus-again (dialog)
+  (when (open-p dialog)
+    (let ((entry (last-entry dialog)))
+      (focus-first-field dialog (if (null entry) nil (id entry))))))
+
+;;; A place can be much larger than the dialog, whose parts stay together.  It
+;;; can also be smaller, whatever the dialog says: the size of a window is up to
+;;; the user and the window manager.  A typein scrolls by itself.
+(defun zone-for-place (place title zone)
+  (let ((snug (clim3:hsnug
+	       (clim3:vsnug (if (or (null title) (eq place :window))
+				zone
+				(titled-zone title zone))))))
+    (case place
+      (:edge
+       (clim3:center snug))
+      (:window
+       (clim3-gadgets:framed
+	(clim3-gadgets::overflow-scroll (clim3:center snug))
+	:thickness 0
+	:background (clim3-gadgets:foreground-color clim3-gadgets:*theme*)))
+      (t
+       (clim3-gadgets::overflow-scroll (clim3:top (clim3:left snug)))))))
+
+(defun show-dialog (dialog place window title zone initial-focus)
+  (flet ((run ()
+	   (run-dialog dialog initial-focus)
+	   nil))
+    (if (eq place :modal)
+	(call-with-modal-zone #'run zone
+			      :window window
+			      :title title
+			      :on-return #'clim3:finish-dialog)
+	(call-with-placed-dialog
+	 #'run place
+	 (make-instance 'dialog-frame
+	   :child (zone-for-place place title zone)
+	   :dialog dialog)
+	 title
+	 (lambda () (focus-again dialog))
+	 (lambda () (throw (tag dialog) nil))))))
+
 ;;; Ask for the values of the fields that BODY describes.  Return a property
 ;;; list of the ids and the objects of those that have a value, in their
 ;;; order, and true.  Return NIL and NIL if the user cancels the dialog.
@@ -775,6 +851,13 @@
 ;;; INITIAL-FOCUS is the id of the field that has the focus first.  The dialog
 ;;; is shown on top of WINDOW, which is as for WITH-MODAL-ZONE.
 ;;;
+;;; PLACE says where the dialog is: :MODAL, :EDGE for the bottom of the window,
+;;; where it takes space, :WINDOW for a window of its own, or a zone of class
+;;; DIALOG-PLACE.  WINDOW is only for the first one, which is also used when a
+;;; modal zone keeps the place from getting any input, or when the zone is not
+;;; in a window.  NIL and NIL are returned if the window of the dialog is
+;;; closed, or if the zone goes away.
+;;;
 ;;; An error in BODY, in CHECK, or in the parser of a type is signaled here
 ;;; the first time, before anything is shown, and later in the event loop, as
 ;;; one in any other function that is called for an event.  The dialog does
@@ -782,8 +865,8 @@
 ;;; go with its values.  So it goes away together with the command, and the
 ;;; values are lost.
 (defun clim3:accept-values
-    (body &key title window check (done "Done") (cancel "Cancel")
-	    initial-focus)
+    (body &key title (place :modal) window check (done "Done")
+	    (cancel "Cancel") initial-focus)
   (check-effects-allowed 'clim3:accept-values)
   (let* ((outer *dialog*)
 	 (dialog (make-instance 'dialog :body body :check check))
@@ -792,14 +875,9 @@
 		   (find-controls dialog)
 		   (show-status dialog '(:hint ""))
 		   (catch (tag dialog)
-		     (call-with-modal-zone
-		      (lambda ()
-			(run-dialog dialog initial-focus)
-			nil)
-		      (dialog-zone dialog done cancel)
-		      :window window
-		      :title title
-		      :on-return #'clim3:finish-dialog)))))
+		     (show-dialog dialog (usable-place place) window title
+				  (dialog-zone dialog done cancel)
+				  initial-focus)))))
     ;; The state of the application can be another one now.
     (unless (or (null outer) (not (current-dialog-p outer)))
       (let ((*dialog* outer))
@@ -810,7 +888,7 @@
 
 (defmacro clim3:accepting-values
     ((&rest options
-      &key title window check done cancel initial-focus)
+      &key title place window check done cancel initial-focus)
      &body body)
-  (declare (ignore title window check done cancel initial-focus))
+  (declare (ignore title place window check done cancel initial-focus))
   `(clim3:accept-values (lambda () ,@body) ,@options))

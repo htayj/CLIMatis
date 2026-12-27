@@ -15,7 +15,53 @@
   ;; -1 for the strip above the contents, and 1 for the other one.
   ((%direction :initarg :direction :reader direction)))
 
-(defclass overflow-viewport (clim3-ext:fitting-scroll) ())
+(defclass overflow-viewport (clim3-ext:fitting-scroll)
+  (;; The height and the one of the child in the most recent layout.
+   (%old-height :initform 0 :accessor old-height)
+   (%old-child-height :initform 0 :accessor old-child-height)))
+
+(defmethod clim3-ext:slot-roles append ((zone overflow-viewport))
+  '((%old-height :derived) (%old-child-height :derived)))
+
+;;; Return the start and the end of what has the focus, relative to CHILD, or
+;;; NIL if that is not inside CHILD.
+(defun focus-extent (child)
+  (let ((focused (clim3:focused-zone (clim3-ext:root-zone child))))
+    (if (null focused)
+	nil
+	(loop with start = 0
+	      with end = (clim3:height focused)
+	      for zone = focused then parent
+	      for parent = (clim3-ext:parent zone)
+	      until (eq zone child)
+	      do (unless (clim3:zone-p parent)
+		   (return nil))
+		 (let ((scale (clim3-ext:child-scale parent)))
+		   (setf start (floor (* scale (+ start (clim3:vpos zone))))
+			 end (ceiling (* scale (+ end (clim3:vpos zone))))))
+	      finally (return (values start end))))))
+
+;;; When the view becomes smaller, for instance because the user has made the
+;;; window smaller, what has the focus stays in the view.  It does not come
+;;; back into it if the user has scrolled away.  The zones inside the child are
+;;; laid out later, so where they are is only known if the child is as before.
+(defmethod clim3-ext:impose-child-layouts :after ((zone overflow-viewport))
+  (let* ((child (clim3:child zone))
+	 (child-height (if (null child) 0 (clim3:height child)))
+	 (old-height (old-height zone))
+	 (height (clim3:height zone))
+	 (same-child-p (= child-height (old-child-height zone))))
+    (setf (old-height zone) height
+	  (old-child-height zone) child-height)
+    (when (and same-child-p (< height old-height) (< height child-height))
+      (multiple-value-bind (start end) (focus-extent child)
+	(unless (null start)
+	  (let ((position (- (clim3:vpos child))))
+	    (when (and (<= position start)
+		       (<= end (+ position old-height))
+		       (> end (+ position height)))
+	      (setf (clim3-ext:vpos child)
+		    (- (min start (- end height)))))))))))
 
 ;;; This function is called when EVENT has scrolled something in LAYER.
 (defgeneric note-scrolled (layer event))

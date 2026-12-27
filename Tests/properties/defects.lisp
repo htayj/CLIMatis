@@ -2447,6 +2447,47 @@
     (:suite :clim3.properties.typed-fields :function clim3-application::told-objects)
   (constantly '(:nothing)))
 
+;; The dialog can be anywhere, but the keys that no field wants do nothing.
+(define-planted-defect dialogs.the-frame-wants-no-keys
+    (:suite :clim3.properties.dialogs
+     :method (clim3:handle-event (clim3-application::dialog-frame
+                                  clim3:key-press-event)))
+  (constantly nil))
+
+(define-planted-defect dialogs.every-place-is-modal
+    (:suite :clim3.properties.dialogs :function clim3-application::usable-place)
+  (constantly :modal))
+
+(define-planted-defect dialogs.an-update-empties-the-place
+    (:suite :clim3.properties.dialogs
+     :method (clim3-ext:own-children-p (clim3:dialog-place)))
+  (constantly nil))
+
+(define-planted-defect dialogs.a-wide-place-pulls-the-parts-apart
+    (:suite :clim3.properties.dialogs :function clim3-application::zone-for-place)
+  (lambda (place title zone)
+    (declare (ignore place title))
+    zone))
+
+(define-planted-defect dialogs.a-smaller-view-forgets-the-focus
+    (:suite :clim3.properties.dialogs :function clim3-gadgets::focus-extent)
+  (constantly nil))
+
+(define-planted-defect dialogs.nobody-looks-for-the-place
+    (:suite :clim3.properties.dialogs
+     :method (clim3-application::misplaced-p (clim3-application::placed-dialog)))
+  (constantly nil))
+
+(define-planted-defect dialogs.a-place-keeps-the-last-dialog
+    (:suite :clim3.properties.dialogs :function clim3-application::show-innermost-dialog)
+  (lambda (place)
+    (unless (null (clim3-application::dialog-zones place))
+      (call-original place))))
+
+(define-planted-defect dialogs.a-dialog-that-has-moved-has-no-focus
+    (:suite :clim3.properties.dialogs :function clim3-application::focus-again)
+  (constantly nil))
+
 (define-planted-defect dialogs.texts-are-in-the-zones
     (:suite :clim3.properties.dialogs :function clim3-application::find-controls)
   (lambda (dialog)

@@ -3585,6 +3585,63 @@
 (define-regression dialogs.return-goes-to-what-is-missing.nothing
   dialogs.return-goes-to-what-is-missing (nil nil) 0)
 
+(define-regression dialogs.every-place-is-left-clean.left-alone
+  dialogs.every-place-is-left-clean :edge :escape nil)
+
+(define-regression dialogs.every-place-is-left-clean.window-closed
+  dialogs.every-place-is-left-clean :edge :lost nil)
+
+(define-regression dialogs.every-place-is-left-clean.nested-windows
+  dialogs.every-place-is-left-clean :window :lost t)
+
+(define-regression dialogs.every-place-is-left-clean.place-removed
+  dialogs.every-place-is-left-clean :place :lost nil)
+
+(define-regression dialogs.every-place-is-left-clean.nested-in-a-place
+  dialogs.every-place-is-left-clean :place :cancel t)
+
+(define-regression dialogs.every-place-is-left-clean.return-in-a-place
+  dialogs.every-place-is-left-clean :place :finish nil)
+
+(define-regression dialogs.every-place-is-left-clean.outer-request
+  dialogs.every-place-is-left-clean :edge :supply nil)
+
+(define-regression dialogs.every-place-is-left-clean.outer-request-from-a-window
+  dialogs.every-place-is-left-clean :window :supply t)
+
+(define-regression dialogs.an-update-leaves-the-place-alone.twice
+  dialogs.an-update-leaves-the-place-alone (1 2))
+
+(define-regression dialogs.the-parts-stay-together.edge
+  dialogs.the-parts-stay-together :edge 5120 1440)
+
+(define-regression dialogs.the-parts-stay-together.window
+  dialogs.the-parts-stay-together :window 5120 1440)
+
+(define-regression dialogs.the-parts-stay-together.place
+  dialogs.the-parts-stay-together :place 5120 1440)
+
+(define-regression dialogs.only-the-contents-matter.fields-go-away
+  dialogs.only-the-contents-matter t nil ((:focus 11) (:key (#\Tab)) (:set 0)))
+
+(define-regression dialogs.what-has-the-focus-can-be-seen.first-field
+  dialogs.what-has-the-focus-can-be-seen :edge 1 (100))
+
+(define-regression dialogs.what-has-the-focus-can-be-seen.window
+  dialogs.what-has-the-focus-can-be-seen :window 8 (:next :next :next :next :next 200 :next))
+
+(define-regression dialogs.what-has-the-focus-can-be-seen.buttons
+  dialogs.what-has-the-focus-can-be-seen :window 6 (200 :previous :previous 150 600 120))
+
+(define-regression dialogs.what-has-the-focus-can-be-seen.place
+  dialogs.what-has-the-focus-can-be-seen :place 12 (150 :previous :next :next))
+
+(define-regression dialogs.an-edge-moves-with-its-texts.nothing-typed
+  dialogs.an-edge-moves-with-its-texts ())
+
+(define-regression dialogs.an-edge-moves-with-its-texts.something-typed
+  dialogs.an-edge-moves-with-its-texts (0 1))
+
 (define-regression dialogs.nothing-is-left-behind.nested
   dialogs.nothing-is-left-behind :finish t)
 
@@ -4818,7 +4875,19 @@
   typein.the-prompt-of-a-part-is-in-the-line (:documentation :prompt) "typed-pay 5 " nil)
 
 (define-regression dialogs.the-label-is-the-prompt.two-windows
-  dialogs.the-label-is-the-prompt :documentation :prompt (0 1))
+  dialogs.the-label-is-the-prompt :documentation :prompt :modal (0 1))
+
+(define-regression dialogs.the-label-is-the-prompt.edge
+  dialogs.the-label-is-the-prompt :prompt :documentation :edge (0 1))
+
+(define-regression dialogs.the-label-is-the-prompt.place
+  dialogs.the-label-is-the-prompt :prompt :prompt :place (1 0))
+
+(define-regression dialogs.a-place-goes-away-with-what-is-around-it.gadget
+  dialogs.a-place-goes-away-with-what-is-around-it t 1 nil)
+
+(define-regression dialogs.a-place-goes-away-with-what-is-around-it.nested
+  dialogs.a-place-goes-away-with-what-is-around-it nil 2 t)
 
 (define-regression typein.the-prompt-is-seen-once.each-place
   typein.the-prompt-is-seen-once
