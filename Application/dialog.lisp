@@ -755,6 +755,13 @@
 ;;; together, and otherwise a message, or a list of elements (MESSAGE ID*).
 ;;; INITIAL-FOCUS is the id of the field that has the focus first.  The dialog
 ;;; is shown on top of WINDOW, which is as for WITH-MODAL-ZONE.
+;;;
+;;; An error in BODY, in CHECK, or in the parser of a type is signaled here
+;;; the first time, before anything is shown, and later in the event loop, as
+;;; one in any other function that is called for an event.  The dialog does
+;;; not go on after that, because it would show a description that does not
+;;; go with its values.  So it goes away together with the command, and the
+;;; values are lost.
 (defun clim3:accept-values
     (body &key title window check (done "Done") (cancel "Cancel")
 	    initial-focus)

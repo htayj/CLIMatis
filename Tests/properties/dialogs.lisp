@@ -271,6 +271,60 @@
       (unless (eq ending :close)
         (holds (eq field (clim3:focused-zone window)))))))
 
+;;; An error in the code of the application ends the dialog, and all those around it.
+
+(defun fail-on-five (object)
+  (if (eql object 5)
+      (error "This is a test.")
+      t))
+
+(defproperty dialogs.an-error-ends-the-dialog
+    ((place (gen-member :body :check :type)) (nested-p (gen-boolean)) (first-p (gen-boolean)))
+    (:suite :clim3.properties.dialogs)
+  (with-edges ()
+    (let ((field (content-field))
+          (key-pressed-p nil))
+      (clim3:focus field)
+      (labels ((read-number ()
+                 (fail-on-five (clim3:field-value 'number)))
+               (ask ()
+                 (clim3:accepting-values (:check (if (eq place :check) #'read-number nil))
+                   (prog1 (clim3:field 'number
+                                       (if (eq place :type)
+                                           '(clim3:satisfying :type integer
+                                                              :predicate fail-on-five)
+                                           'integer)
+                                       :default (if first-p 5 1))
+                     (when (eq place :body)
+                       (read-number)))))
+               (fail ()
+                 (setf key-pressed-p t)
+                 (clim3-framebuffer:handle-text-input (edge-entry) "5")
+                 (settle)
+                 (when (eq place :check)
+                   (holds (current-dialog))
+                   (press-key #\Return))))
+        (let ((result
+                (run-script
+                 (if nested-p
+                     (list #'ask #'fail)
+                     (list #'fail))
+                 (lambda ()
+                   (handler-case
+                       (if nested-p
+                           (clim3:accepting-values () (clim3:field 'outer 'integer :default 1))
+                           (ask))
+                     (simple-error () :failed))))))
+          (holds (equal result '(:failed)))
+          ;; Nothing calls the function that checks the values before the user is done.
+          (holds (eq key-pressed-p (or (eq place :check) (not first-p))))))
+      (settle)
+      (holds (null (current-dialog)))
+      (holds (null clim3-application::*evaluation*))
+      (holds (null clim3-ext:*input-context*))
+      (holds (null (clim3-ext:layers (edge-window))))
+      (holds (eq field (clim3:focused-zone (edge-window)))))))
+
 ;;; The object can be a new one each time the text is read, as for a date.
 
 (clim3:define-presentation-type boxed-number () ((tag :initarg :tag)))
