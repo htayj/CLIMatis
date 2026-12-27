@@ -5405,6 +5405,12 @@
 (define-regression application.a-dialog-ends-its-typeout.nested
   application.a-dialog-ends-its-typeout t t)
 
+(define-regression application.a-modal-dialog-suspends-the-question.cancel
+  application.a-modal-dialog-suspends-the-question nil t)
+
+(define-regression application.a-modal-dialog-suspends-the-question.finish
+  application.a-modal-dialog-suspends-the-question t nil)
+
 (define-regression typein.output-in-another-window-stays.typed
   typein.output-in-another-window-stays :type nil nil nil)
 

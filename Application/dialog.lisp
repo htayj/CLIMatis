@@ -909,7 +909,7 @@
 					 entries))
 	    thereis (focus-control entry))))
 
-(defun run-dialog (dialog initial-focus)
+(defun run-dialog (dialog initial-focus pending-requests)
   (let ((clim3-ext:*input-context* (clim3-presentation::requests-for-inner-one))
 	(clim3-presentation::*supply-source* nil))
     (setf (outer-requests dialog) clim3-ext:*input-context*)
@@ -923,9 +923,8 @@
       (loop for entry in (shown-entries dialog)
 	    do (when (text-entry-p entry)
 		 (hide-picker (control entry))))
-      ;; The field can have requests for parts ahead of the dialog's own.
       (note-request-over (clim3-ext:root-zone (body-wrap dialog))
-			 (outer-requests dialog)))))
+			 pending-requests))))
 
 ;;; Give the focus to the field that had it before the dialog has moved.
 (defun focus-again (dialog)
@@ -953,16 +952,19 @@
        (clim3-gadgets::overflow-scroll (clim3:top (clim3:left snug)))))))
 
 (defun show-dialog (dialog place window title zone initial-focus)
-  (flet ((run ()
-	   (run-dialog dialog initial-focus)
-	   nil))
+  ;; A modal layer hides the outer requests from SUPPLY, but they still
+  ;; need their output when the dialog is over.
+  (let* ((pending-requests clim3-ext:*input-context*)
+	 (run (lambda ()
+		(run-dialog dialog initial-focus pending-requests)
+		nil)))
     (if (eq place :modal)
-	(call-with-modal-zone #'run zone
+	(call-with-modal-zone run zone
 			      :window window
 			      :title title
 			      :on-return #'clim3:finish-dialog)
 	(call-with-placed-dialog
-	 #'run place
+	 run place
 	 (make-instance 'dialog-frame
 	   :child (zone-for-place place title zone)
 	   :dialog dialog)
