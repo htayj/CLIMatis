@@ -7,7 +7,7 @@
 	       :clim3-image-files :clim3-pdf :clim3-outline
 	       :clim3-characters :cl-jpeg :flexi-streams :salza2 :skippy
 	       :check-it :fiveam :alexandria :bordeaux-threads :sb-posix
-	       "sb-bsd-sockets" "cffi" "clim3-test-guard")
+	       "sb-bsd-sockets" "sb-introspect" "cffi" "clim3-test-guard")
   :serial t
   :components
   ((:file "package")
