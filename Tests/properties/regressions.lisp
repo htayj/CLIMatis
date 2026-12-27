@@ -709,6 +709,12 @@
 (define-regression select-text.soft-line-end-keeps-its-side.spaces
   select-text.soft-line-end-keeps-its-side :center 32)
 
+(define-regression select-text.keyboard-and-pixels.through-a-presentation
+  select-text.keyboard-and-pixels t 3/2 8)
+
+(define-regression select-text.a-mark-survives-only-its-output.trim
+  select-text.a-mark-survives-only-its-output nil 3)
+
 (define-regression select-text.motion-reads-each-unit-once.over-a-line
   select-text.motion-reads-each-unit-once (:split :nested :blank :deep :letters) t)
 

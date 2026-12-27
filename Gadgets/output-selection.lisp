@@ -1,0 +1,145 @@
+(cl:in-package #:clim3-gadgets)
+
+;;; One focus stop for a whole document.  The second child does not take
+;;; space and does not participate in pointer dispatch.
+(defclass output-surface (clim3:pile clim3:focusable)
+  ((%point :initform nil :accessor output-point)
+   (%anchor :initform nil :accessor output-anchor)
+   (%marking-p :initform nil :accessor output-marking-p)
+   (%focused-p :initform nil :accessor focused-p)
+   (%goal-x :initform nil :accessor output-goal-x)))
+
+(defclass output-wash
+    (clim3:standard-zone clim3-ext:list-children-mixin
+     clim3-ext:changing-child-hsprawl-changes-nothing-mixin
+     clim3-ext:changing-child-vsprawl-changes-nothing-mixin
+     clim3-ext:changing-children-changes-nothing-mixin
+     clim3-ext:changing-child-position-changes-nothing-mixin
+     clim3-ext:child-depth-insignificant-mixin)
+  ()
+  (:default-initargs :depth -10 :hsprawl (clim3-sprawl:sprawl 0 0 nil)
+		     :vsprawl (clim3-sprawl:sprawl 0 0 nil)))
+
+(defclass output-strip (part)
+  ((%opacity :initform 0 :accessor strip-opacity)))
+
+(defmethod clim3-ext:slot-roles append ((zone output-surface))
+  '((%point :derived) (%anchor :derived) (%marking-p :derived)
+    (%focused-p :derived) (%goal-x :derived)))
+
+(defmethod clim3-ext:slot-roles append ((zone output-strip))
+  '((%opacity :derived)))
+
+(defun selectable-output (output)
+  (check-type output (or clim3:transcript clim3-text::row))
+  (make-instance 'output-surface :children (list output (make-instance 'output-wash))))
+
+(defun document-of (surface)
+  (first (clim3:children surface)))
+
+(defmethod clim3-ext:baseline ((surface output-surface))
+  (clim3-ext:baseline (document-of surface)))
+
+(defmethod clim3-ext:press-gives-focus-p ((surface output-surface) event)
+  (declare (ignore event))
+  nil)
+
+(defun output-changed (surface)
+  (let ((wash (second (clim3:children surface))))
+    (when wash (clim3-zone::mark-changed wash))))
+
+(defun clear-output-selection (surface)
+  (setf (output-point surface) nil (output-anchor surface) nil
+	(output-marking-p surface) nil (output-goal-x surface) nil)
+  (output-changed surface))
+
+(defun output-selection-string (surface)
+  (let ((a (output-anchor surface)) (b (output-point surface)))
+    (when (and a b)
+      (let ((string (clim3-text::output-string (document-of surface) a b)))
+	(unless (zerop (length string)) string)))))
+
+(defun copy-output-selection (surface)
+  (let ((text (output-selection-string surface)))
+    (when text
+      (setf (clim3:clipboard (clim3-ext:client surface)) text)
+      t)))
+
+;;; The edges of the visible rectangle in units of the surface.
+(defun output-view (surface)
+  (let ((left 0) (top 0) (right (clim3:width surface)) (bottom (clim3:height surface))
+	(x 0) (y 0) (scale 1))
+    (loop for child = surface then parent for parent = (clim3-ext:parent child)
+	  while (clim3:zone-p parent)
+	  do (decf x (* scale (clim3:hpos child)))
+	     (decf y (* scale (clim3:vpos child)))
+	     (setf scale (/ scale (clim3-ext:child-scale parent))
+		   left (max left x) top (max top y)
+		   right (min right (+ x (* scale (clim3:width parent))))
+		   bottom (min bottom (+ y (* scale (clim3:height parent))))))
+    (values left top right bottom)))
+
+(defmethod clim3-ext:appearance ((strip output-strip))
+  (list (strip-opacity strip) (clim3-color:ink-appearance (selection-color *theme*))))
+
+(defmethod clim3-ext:looks-the-same-anywhere-p ((strip output-strip)) :clipped)
+
+(defmethod clim3-ext:paint ((strip output-strip))
+  (clim3:paint-translucent (selection-color *theme*) (strip-opacity strip)))
+
+(defun place-output-strip (strip x y width height opacity)
+  (setf (clim3-ext:hpos strip) x (clim3-ext:vpos strip) y)
+  (clim3-ext:impose-size strip width height)
+  (unless (= opacity (strip-opacity strip))
+    (setf (strip-opacity strip) opacity)
+    (clim3-zone::mark-look-changed strip)))
+
+(defun map-surface-bands (function surface)
+  (multiple-value-bind (left top right bottom) (output-view surface)
+    (let ((output (document-of surface)) (anchor (output-anchor surface))
+	  (point (output-point surface)) (focused (focused-p surface)))
+      (when (and (< left right) (< top bottom))
+	(flet ((add (x y width height opacity)
+		 (let ((l (floor (max x left))) (u (floor (max y top)))
+		       (r (ceiling (min right (+ x width))))
+		       (b (ceiling (min bottom (+ y height)))))
+		   (when (and (< l r) (< u b))
+		     (funcall function l u (- r l) (- b u) opacity)))))
+	  (when (and anchor point)
+	    (clim3-text::map-output-bands
+	     (lambda (x y w h) (add x y w h (if focused 0.35 0.18)))
+	     output anchor point top bottom))
+	  (when focused
+	    (when point
+	      (multiple-value-bind (x y height) (clim3-text::output-place-position output point)
+		(add (min x (1- (clim3:width output))) y 1 height 1)))
+	    (add left top (- right left) 1 1)
+	    (add left (1- bottom) (- right left) 1 1)
+	    (add left top 1 (- bottom top) 1)
+	    (add (1- right) top 1 (- bottom top) 1)))))))
+
+;;; While active this layout depends on the clip of the ancestors.  Reuse
+;;; strip zones; unchanged strips need no damage or new parents.
+(defmethod clim3-ext:impose-child-layouts ((wash output-wash))
+  (let ((surface (clim3-ext:parent wash)) (remaining (clim3:children wash))
+	(used '()))
+    (when (and (typep surface 'output-surface)
+	       (or (output-anchor surface) (focused-p surface)))
+      (map-surface-bands
+       (lambda (x y width height opacity)
+	 (let ((strip (or (pop remaining) (make-instance 'output-strip))))
+	   (place-output-strip strip x y width height opacity)
+	   (push strip used)))
+       surface))
+    (setf used (nreverse used))
+    (unless (equal used (clim3:children wash))
+      (setf (clim3:children wash) used))))
+
+(defmethod clim3-ext:changes-noted-p ((wash output-wash))
+  (let ((surface (clim3-ext:parent wash)))
+    (and (call-next-method)
+	 (or (not (typep surface 'output-surface))
+	     (not (or (output-anchor surface) (focused-p surface)))))))
+
+(defmethod clim3-ext:changes-noted-p ((strip output-strip))
+  (and (call-next-method) (clim3-ext:object-noted-p (selection-color *theme*))))

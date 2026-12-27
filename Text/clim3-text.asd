@@ -28,4 +28,5 @@
    (:file "output-places")
    (:file "output-hit")
    (:file "output-motion")
+   (:file "output-bands")
    (:file "changes")))

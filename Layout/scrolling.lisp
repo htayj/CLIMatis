@@ -189,11 +189,10 @@
   (let ((container (clim3-ext:parent zone)))
     (when (clim3:zone-p container)
       (clim3-ext:ensure-layout-valid container)))
-  (let ((hpos 0)
-	(vpos 0)
-	(width (clim3:width zone))
-	(height (clim3:height zone))
-	(moved-p nil))
+  (show-rectangle zone 0 0 (clim3:width zone) (clim3:height zone)))
+
+(defun show-rectangle (zone hpos vpos width height)
+  (let ((moved-p nil))
     (loop for child = zone then parent
 	  for parent = (clim3-ext:parent child)
 	  while (clim3:zone-p parent)

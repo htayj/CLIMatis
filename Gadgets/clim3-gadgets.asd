@@ -39,5 +39,8 @@
    (:file "text-control")
    (:file "text-field")
    (:file "text-editor")
+   (:file "output-selection")
+   (:file "output-keys")
+   (:file "output-edits")
    (:file "update")
    (:file "changes")))

@@ -728,6 +728,10 @@
                      (lambda ()
                        (clim3-text::call-with-line-format stream format thunk))))))
 
+(define-planted-defect select-text.clear-keeps-the-old-range
+    (:suite :clim3.properties.select-text :function clim3-gadgets::invalidate-output-places)
+  (constantly nil))
+
 (define-planted-defect select-text.cannot-move-to-another-row
     (:suite :clim3.properties.select-text :function clim3-text::adjacent-output-row)
   (constantly nil))

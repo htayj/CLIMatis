@@ -89,6 +89,7 @@
    (:file "text-streams")
    (:file "select-text")
    (:file "output-hit")
+   (:file "output-selection")
    (:file "graphs")
    (:file "moves")
    (:file "covers")
