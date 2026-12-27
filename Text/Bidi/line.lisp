@@ -138,21 +138,32 @@ whether the glyph needs mirroring, even if Unicode has no substitute."
       (values (or (sb-unicode:bidi-mirroring-glyph char) char) t)
       (values char nil)))
 
+(defun map-visual-characters (function string line &key combine-marks)
+  "Call FUNCTION with the logical index, L4 substitute and level of each
+character in visual order. With COMBINE-MARKS apply L3 as well."
+  (let ((count (visual-length line)) (x 0))
+    (flet ((emit (position)
+	     (let* ((i (logical-index line position)) (level (level-at line i)))
+	       (funcall function i (mirrored-character (char string i) level) level))))
+      (loop while (< x count)
+	    do (let* ((first x) (level (level-at line (logical-index line x))))
+		 (when (and combine-marks (oddp level))
+		   (loop while (and (< (1+ x) count)
+				    (= level (level-at line (logical-index line (1+ x))))
+				    (eq (sb-unicode:bidi-class
+					 (char string (logical-index line x))) :nsm))
+			 do (incf x)))
+		 (loop for p downfrom x to first do (emit p))
+		 (incf x))))))
+
 (defun visual-string (string line &key combine-marks)
   "Return STRING's characters in LINE's visual order with L4 substitutions.
 When COMBINE-MARKS is true apply L3 for renderers expecting marks after
 their base. This does not shape text or change the L2 index maps."
-  (let ((result (make-string (visual-length line)))
-	(marks nil))
-    (loop for x below (length result) for i = (logical-index line x)
-	  for level = (level-at line i) for char = (char string i)
-	  do (setf (char result x) (mirrored-character char level))
-	     (when combine-marks
-	       (cond ((evenp level) (setf marks nil))
-		     ((eq (sb-unicode:bidi-class char) :nsm)
-		      (unless marks (setf marks x)))
-		     (marks
-		      (when (= level (level-at line (logical-index line marks)))
-			(reverse-span result marks (1+ x)))
-		      (setf marks nil)))))
+  (let ((result (make-string (visual-length line))) (x 0))
+    (map-visual-characters (lambda (i char level)
+			     (declare (ignore i level))
+			     (setf (char result x) char)
+			     (incf x))
+			   string line :combine-marks combine-marks)
     result))

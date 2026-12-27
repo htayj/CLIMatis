@@ -3,15 +3,16 @@
 ;;; Unicode Bidirectional Algorithm, UAX #9.  Indices are always into the
 ;;; original string, even after removing the formatting characters of X9.
 
-(defun simple-ltr-p (string)
+(defun simple-ltr-p (string &key multiple-paragraphs-p)
   "True if this paragraph needs no reordering, level changes or removals
-in automatic or left-to-right mode.  No allocation, even for non-ASCII."
+in automatic or left-to-right mode. MULTIPLE-PARAGRAPHS-P permits embedded
+paragraph separators. No allocation, even for non-ASCII."
   (loop for i below (length string)
 	for char = (char string i)
 	always (or (<= 32 (char-code char) 126)
 		   (case (sb-unicode:bidi-class char)
 		     ((:l :en :es :et :cs :nsm :s :ws :on) t)
-		     (:b (= i (1- (length string))))))))
+		     (:b (or multiple-paragraphs-p (= i (1- (length string)))))))))
 
 (defun isolate-p (type)
   (member type '(:lri :rli :fsi)))
