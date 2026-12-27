@@ -14,6 +14,7 @@
 ;;;   (:inside-block operations)  the same for the output of the operations
 ;;;   (:margins left right operations)
 ;;;   (:fill width operations)  the width can be NIL
+;;;   (:present gem operations)
 ;;;   (:collect operations)  the output is collected in a zone, and then inserted
 
 (defparameter *transcript-characters* (format nil "ab f~%.~C" #\Tab))
@@ -41,6 +42,8 @@
                           (every #'output-operation-p (third arguments))))
            (:fill (and (typep (first arguments) '(or null (integer 0 200)))
                        (every #'output-operation-p (second arguments))))
+           (:present (and (integerp (first arguments))
+                          (every #'output-operation-p (second arguments))))
            ((:inside :inside-block :collect)
             (every #'output-operation-p (first arguments)))))
        t))
@@ -73,6 +76,7 @@
                     (1 (tuple :color (gen-integer-in 0 3) (inner)))
                     (1 (tuple :margins (gen-integer-in 0 20) (gen-integer-in 0 20) (inner)))
                     (1 (tuple :fill (gen-member nil 0 60 200) (inner)))
+                    (2 (tuple :present (gen-integer-in 0 9) (inner)))
                     (1 (tuple :inside (inner)))
                     (1 (tuple :inside-block (inner)))
                     (2 (tuple :collect (inner))))))))
@@ -106,6 +110,8 @@
                     (run-all (third arguments))))
         (:fill (clim3:with-filled-output (stream :width (first arguments))
                  (run-all (second arguments))))
+        (:present (clim3:with-output-as-presentation (stream (first arguments))
+                    (run-all (second arguments))))
         (:style (clim3:with-text-style (stream (aref *partial-styles* (first arguments)))
                   (run-all (second arguments))))
         (:color (clim3:with-text-color (stream (aref *zone-colors* (first arguments)))
@@ -115,7 +121,7 @@
 
 ;;; The model: the lines, newest first, each a list of cells, newest first. A
 ;;; cell is (char style color), (:zone width height), (:inside lines),
-;;; (:row cells), or (:tab n). The only cell of a line that is a block begins with :BLOCK or
+;;; (:row cells), (:tab n), (:presented gem cells), or (:framed gem cell). The only cell of a line that is a block begins with :BLOCK or
 ;;; :INSIDE-BLOCK instead. If a line or a block has margins, its first cell is
 ;;; (:margins left right). A line that is filled to a width of its own
 ;;; begins with (:fill width) after that.
@@ -196,13 +202,22 @@
                          color output))
         (:color (run-all (second arguments) style
                          (aref *zone-colors* (first arguments)) output))
-        ((:inside :inside-block :collect)
+        ((:inside :inside-block :collect :present)
          (let ((inner (make-output)))
            (let ((*model-margins* '(0 0))
                  (*model-fill* nil))
-             (run-all (first arguments) style color inner))
+             (run-all (alexandria:lastcar arguments) style color inner))
            (let ((cells (output-cells inner)))
-             (cond ((eq kind :inside-block)
+             (cond ((eq kind :present)
+                    (output-add
+                     output
+                     (cond ((not (output-row-p inner))
+                            (list :framed (first arguments) (list :inside cells)))
+                           ((find :fill (first cells) :key #'first)
+                            (list :framed (first arguments) (list :row (first cells))))
+                           (t
+                            (list :presented (first arguments) (first cells))))))
+                   ((eq kind :inside-block)
                     (output-block output (list :inside-block cells)))
                    ((and (eq kind :collect) (output-row-p inner))
                     (output-add output (list :row (first cells))))
@@ -224,6 +239,19 @@
             (if fill-width (list (list :fill fill-width)) '()))
           (item-cells row)))
 
+(defun zone-cells (zone)
+  "A list of the cell for a zone in a line."
+  (list (etypecase zone
+          (clim3:standard-presentation
+           (list :framed (clim3:gem zone)
+                 (first (zone-cells (find-if-not (lambda (child) (typep child 'clim3:wrap))
+                                                 (clim3:children zone))))))
+          (clim3:wrap (list :inside (transcript-cells (clim3:child zone))))
+          (clim3:transcript (list :inside (transcript-cells zone)))
+          (clim3-ext:presented-line (list :presented (clim3:gem zone) (row-cells zone)))
+          (clim3-text::row (list :row (row-cells zone)))
+          (clim3:brick (list* :zone (brick-size zone))))))
+
 (defun item-cells (row)
   (loop for item across (clim3-text::items row)
         append (etypecase item
@@ -232,14 +260,7 @@
                         collect (list char (clim3-text:style item)
                                       (clim3-text::color item))))
                  (integer (list (list :tab item)))
-                 (clim3:wrap
-                  (list (list :inside (transcript-cells (clim3:child item)))))
-                 (clim3:transcript
-                  (list (list :inside (transcript-cells item))))
-                 (clim3-text::row
-                  (list (list :row (row-cells item))))
-                 (clim3:brick
-                  (list (list* :zone (brick-size item)))))))
+                 (clim3:zone (zone-cells item)))))
 
 (defun line-cells (line)
   (etypecase line
@@ -423,7 +444,8 @@
                         (with-output-to-string (stream) (output data stream))))))))
 
 (defproperty transcript.leaving-restores-the-stream
-    ((kind (gen-member :style :color :inside :collect :block :margins :fill))
+    ((kind (gen-member :style :color :inside :collect :block :margins :fill
+                       :present))
      (before (gen-text)))
     (:suite :clim3.properties.transcript)
   (with-transcript (transcript stream)
@@ -444,6 +466,9 @@
                     (throw 'leave nil)))
         (:fill (clim3:with-filled-output (stream)
                  (throw 'leave nil)))
+        (:present (clim3:with-output-as-presentation (stream 1)
+                    (write-string "lost" stream)
+                    (throw 'leave nil)))
         (:collect (clim3:with-margins (stream :left 0)
                     (format stream ""))
                   (clim3:with-output-to-zone (stream)

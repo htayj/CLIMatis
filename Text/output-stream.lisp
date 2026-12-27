@@ -197,15 +197,20 @@
       (setf (sink stream) sink
 	    (line-format stream) format))))
 
+;;; Call THUNK, and return the zone that a new collector makes of what it
+;;; writes to STREAM.
+(defun collect-output (stream thunk &rest initargs)
+  (let ((collector (apply #'make-instance 'collector
+			  :style (style stream) :color (color stream)
+			  initargs)))
+    (call-with-sink stream collector thunk)
+    (collected-zone collector)))
+
 ;;; Call THUNK, and return a new zone that shows what it writes to STREAM.
 ;;; It is a line, or a paragraph if WRAP is true, unless the output
 ;;; contains a newline or a block.  Then it is a transcript.
 (defun clim3-ext:call-with-output-to-zone (stream thunk &key wrap)
-  (let ((collector (make-instance 'collector
-		     :style (style stream) :color (color stream)
-		     :wrap-p wrap)))
-    (call-with-sink stream collector thunk)
-    (collected-zone collector)))
+  (collect-output stream thunk :wrap-p wrap))
 
 ;;; Execute BODY, and return a new zone that shows what it writes to
 ;;; STREAM.

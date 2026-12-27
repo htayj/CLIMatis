@@ -697,6 +697,20 @@
 (define-regression text-streams.a-stop-behind-a-break-is-a-space.many
   text-streams.a-stop-behind-a-break-is-a-space 8 45 100)
 
+(define-regression transcript.lines-match-the-model.presentations
+  transcript.lines-match-the-model
+  ((:present 1 ((:string "ab") (:present 2 ((:tab 9) (:string "c")))))
+   (:present 3 ((:string "ab") (:terpri)))
+   (:present 4 ((:fill 60 ((:string "ab")))))))
+
+(define-regression text-streams.the-innermost-presentation-gets-the-click.nested
+  text-streams.the-innermost-presentation-gets-the-click
+  ((:present 1 ((:string "ab") (:present 2 ((:string "cd"))))))
+  ((0 1 3) (1 1 3)))
+
+(define-regression text-streams.a-highlight-is-a-rectangle-behind-the-text.text
+  text-streams.a-highlight-is-a-rectangle-behind-the-text "ab" "cd" "ef" 1)
+
 (define-regression text-streams.margins-are-part-of-the-natural-size.line
   text-streams.margins-are-part-of-the-natural-size "ab" 5 7 nil nil)
 

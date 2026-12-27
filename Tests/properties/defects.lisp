@@ -793,6 +793,32 @@
     (:suite :clim3.properties.text-streams :function clim3-text::after-newline-p)
   (constantly t))
 
+(define-planted-defect text-streams.a-highlight-is-not-noted
+    (:suite :clim3.properties.text-streams
+     :method (clim3:unhighlight (clim3-ext:presented-line)))
+  (lambda (zone)
+    (setf (clim3-presentation::highlighted-p zone) nil)))
+
+(define-planted-defect text-streams.a-highlight-does-not-change-the-look
+    (:suite :clim3.properties.text-streams
+     :method (clim3-ext:appearance (clim3-ext:presented-line)))
+  (lambda (zone)
+    (rest (call-original zone))))
+
+(define-planted-defect text-streams.a-highlight-changes-the-size
+    (:suite :clim3.properties.text-streams
+     :method (clim3:highlight (clim3-ext:presented-line)))
+  (lambda (zone)
+    (call-original zone)
+    (setf (clim3:hsprawl zone) nil)))
+
+(define-planted-defect text-streams.a-presentation-has-the-wrong-object
+    (:suite :clim3.properties.text-streams
+     :function clim3-ext:call-with-output-as-presentation)
+  (lambda (stream object type thunk)
+    (declare (ignore type))
+    (call-original stream (list object) nil thunk)))
+
 (define-planted-defect scrolling.position-is-not-limited
     (:suite :clim3.properties.scrolling :function clim3-layout::limit-position)
   (lambda (position size available-size)

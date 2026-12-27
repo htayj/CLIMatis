@@ -181,6 +181,7 @@
    #:low #:high #:choices #:element-type #:types
    #:present #:present-to-string #:unparse #:presentation-content
    #:standard-presentation
+   #:with-output-as-presentation
    #:*presentation-highlight-color* #:*presentation-text-color*
    #:accept #:accept-from-string
    #:parse #:completions
@@ -381,6 +382,7 @@
    #:call-with-text-color
    #:call-with-output-as-zone
    #:call-with-output-to-zone
+   #:call-with-output-as-presentation #:presented-line
    #:call-with-margins
    #:call-with-filled-output
    #:sink-line-format

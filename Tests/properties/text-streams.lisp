@@ -221,3 +221,126 @@ stream."
           do (let ((operations (list (list :margins left right operations))))
                (update-and-compare holder entry
                                    (lambda () (written-transcript wrap-p operations)))))))
+
+;;; Presentations
+
+(defun zones-of-class (class root)
+  "The instances of CLASS below ROOT, each before those inside it."
+  (let ((zones '()))
+    (labels ((walk (zone)
+               (when (typep zone class)
+                 (push zone zones))
+               (when (typep zone 'clim3-ext:compound-mixin)
+                 (clim3-ext:map-over-children #'walk zone))))
+      (walk root))
+    (nreverse zones)))
+
+(defun call-with-presented-output (operations function)
+  "Call FUNCTION with a transcript, its window, and the presentations in it, while integers
+are asked for."
+  (let* ((clim3-ext:*input-context* (nested-contexts 'integer))
+         (clim3-ext:*command-table* nil)
+         (transcript (clim3:transcript :style (aref *text-styles* 0)))
+         (stream (clim3:make-text-output-stream transcript)))
+    (dolist (operation operations)
+      (run-output-operation stream operation))
+    (call-with-damage-window
+     (clim3:vscroll transcript) 300 300 1
+     (lambda (entry)
+       (clim3-framebuffer:update-entry entry)
+       (funcall function transcript entry
+                (zones-of-class 'clim3:presentation transcript))))))
+
+(defun root-of (zone)
+  (loop for parent = (clim3-ext:parent zone)
+        while (clim3:zone-p parent)
+        do (setf zone parent))
+  zone)
+
+(defproperty text-streams.the-innermost-presentation-gets-the-click
+    ((operations (list (gen-output-operation 3) :max-length 6))
+     (indices (list (tuple (gen-natural) (gen-natural) (gen-natural))
+                    :min-length 1 :max-length 5)))
+    (:suite :clim3.properties.text-streams)
+  (call-with-presented-output
+   operations
+   (lambda (transcript entry presentations)
+     (classify (if presentations :presentations :none))
+     (dolist (index (if presentations indices '()))
+       (destructuring-bind (index column row) index
+         (let ((zone (elt presentations (mod index (length presentations)))))
+           (multiple-value-bind (hpos vpos) (zone-origin zone)
+             (let* ((hpos (+ hpos (mod column (max 1 (clim3:width zone)))))
+                    (vpos (+ vpos (mod row (max 1 (clim3:height zone)))))
+                    (expected (first (expected-zones (root-of transcript) 300 300
+                                                     (list hpos vpos)))))
+               (when (and (< hpos 300) (< vpos 300))
+                 (clim3-framebuffer:handle-pointer-position entry hpos vpos)
+                 (clim3-framebuffer:update-entry entry)
+                 (holds (eql (if expected (clim3:gem expected) :nothing)
+                             (catch :accept
+                               (clim3-framebuffer:handle-button-press entry 1 0)
+                               :nothing)))
+                 (clim3-framebuffer:handle-button-release entry 1 0))))))))))
+
+(defproperty text-streams.a-highlight-is-a-rectangle-behind-the-text
+    ((before (gen-text)) (text (gen-text)) (after (gen-text)) (count (gen-integer-in 0 4)))
+    (:suite :clim3.properties.text-streams)
+  "Nothing outside the presentation changes, and only the presentation itself is laid out in
+addition to what is laid out when nothing changes. Another highlight color is shown at once."
+  (call-with-presented-output
+   (append (loop repeat count collect '(:terpri))
+           (list (list :string before)
+                 (list :present 1 (list (list :string "x") (list :string text)))
+                 (list :string after)))
+   (lambda (transcript entry presentations)
+     (declare (ignore transcript))
+     (let ((zone (first presentations))
+           (idle-work (work-of-an-update entry))
+           (plain (copy-pixels entry))
+           (highlight (reference-pixel clim3:*presentation-highlight-color*)))
+       (holds (= 1 (length presentations)))
+       (multiple-value-bind (left top) (zone-origin zone)
+         (let ((right (min 300 (+ left (clim3:width zone))))
+               (bottom (+ top (clim3:height zone))))
+           (when (< left 300)
+             (clim3-framebuffer:handle-pointer-position entry left (1- bottom))
+             (flet ((check-highlight (color pixels)
+                      (dotimes (row 300)
+                        (dotimes (column 300)
+                          (if (and (<= left column (1- right)) (<= top row (1- bottom)))
+                              (when (= #xffffff (aref plain row column))
+                                (holds (= color (aref pixels row column))))
+                              (holds (= (aref plain row column)
+                                        (aref pixels row column))))))))
+               (let ((work (work-of-an-update entry)))
+                 (holds (<= (getf work :layouts) (1+ (getf idle-work :layouts)))
+                        "~S ~S" work idle-work)
+                 (check-highlight highlight (copy-pixels entry)))
+               (let ((clim3:*presentation-highlight-color* (aref *zone-colors* 3)))
+                 (clim3-framebuffer:update-entry entry)
+                 (check-highlight (reference-pixel clim3:*presentation-highlight-color*)
+                                  (copy-pixels entry)))
+               ;; Otherwise every zone is asked when the highlight goes away.
+               (clim3-framebuffer:update-entry entry)
+               (check-highlight highlight (copy-pixels entry)))
+             (clim3-framebuffer:handle-pointer-position entry 299 299)
+             (clim3-framebuffer:update-entry entry)
+             (holds (null (first-difference plain (copy-pixels entry)))))))))))
+
+(defproperty text-streams.presenting-an-object-writes-its-text
+    ((type (gen-simple-type)) (seed (gen-integer-in 0 200)) (before (gen-text)))
+    (:suite :clim3.properties.text-streams)
+  (with-transcript (transcript stream)
+    (let ((object (object-of-type type seed)))
+      (write-string before stream)
+      (let ((presentation (clim3:present object :type type :view nil :stream stream))
+            (text (clim3:present-to-string object type nil)))
+        (holds (eql object (clim3:gem presentation)))
+        (holds (clim3:ptype-admits-p type (clim3:presentation-label presentation)))
+        (holds (eq presentation
+                   (alexandria:lastcar (clim3:children (clim3:find-zone transcript 0)))))
+        (holds (eq (typep presentation 'clim3-ext:presented-line)
+                   (not (find #\Newline text))))
+        (when (typep presentation 'clim3-ext:presented-line)
+          (holds (string= (remove #\Return text) (clim3-text:line-string presentation))))))))

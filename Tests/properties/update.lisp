@@ -171,6 +171,11 @@ which has no element if ARITY is :NONE and any number if it is :ANY."
 (define-update-kind :presentation :one (v children)
   (make-instance 'clim3:standard-presentation
                  :gem v :type (clim3:ptype 'integer) :content (first children)))
+(define-update-kind :presented-line :none (v)
+  (let ((stream (clim3:make-text-output-stream (clim3:transcript))))
+    (clim3:with-output-to-zone (stream)
+      (clim3:with-output-as-presentation (stream v)
+        (write-string (update-word v) stream)))))
 (define-update-kind :framed :one (v children)
   (clim3-gadgets:framed (update-pair children)
                         :padding v :thickness (mod v 3)

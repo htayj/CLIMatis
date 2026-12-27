@@ -6,13 +6,18 @@
 ;;;
 ;;; A collector is a sink that makes a zone out of the output.  The zone is
 ;;; a single row as long as that is possible.  When a line ends, or when a
-;;; block is added, the row turns into the first line of a transcript.
+;;; block is added, the contents of the row move to the first line of a
+;;; transcript.
 
 (defclass collector ()
   ((%style :initarg :style :reader style)
    (%color :initarg :color :reader color)
-   (%wrap-p :initarg :wrap-p :reader wrap-p)
+   (%wrap-p :initarg :wrap-p :initform nil :reader wrap-p)
    (%line-format :initform nil :accessor clim3-ext:sink-line-format)
+   ;; The class of a row that does not wrap, and more initargs for it.
+   (%line-class :initarg :line-class :initform 'line :reader line-class)
+   (%line-initargs :initarg :line-initargs :initform '()
+		   :reader line-initargs)
    ;; Either NIL, a row, or a transcript.
    (%zone :initform nil :accessor zone)))
 
@@ -26,8 +31,9 @@
 	 :style (style collector) :color (color collector)
 	 :line-format row-format))
       (line
-       (make-instance 'line
-	 :style (style collector) :line-format row-format)))))
+       (apply #'make-instance (line-class collector)
+	      :style (style collector) :line-format row-format
+	      (line-initargs collector))))))
 
 ;;; Return the row or the transcript that all of the output is in.
 (defun collected-zone (collector)
