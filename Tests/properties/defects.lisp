@@ -4189,3 +4189,8 @@
 (define-planted-defect command.any-name-is-taken
     (:suite :clim3.properties.command :function clim3-command::check-argument-names)
   (constantly nil))
+
+(define-planted-defect layers.the-anchor-is-covered
+    (:suite :clim3.properties.layers :function clim3-layout::room-clear-of)
+  (lambda (area max-height)
+    (values max-height (nth-value 1 (call-original area max-height)))))

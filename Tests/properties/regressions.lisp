@@ -4127,3 +4127,9 @@
 
 (define-regression command.a-direct-call-checks-the-names.optional-without-names
   command.a-direct-call-checks-the-names 1 7 ())
+
+(define-regression layers.a-zone-stays-clear-of-its-anchor.above
+  layers.a-zone-stays-clear-of-its-anchor 100 70 20 200)
+
+(define-regression layers.a-zone-stays-clear-of-its-anchor.below
+  layers.a-zone-stays-clear-of-its-anchor 100 10 20 30)
