@@ -142,12 +142,15 @@
 	(failure demo) nil))
 
 ;;; Execute BODY with DEMO bound to the current demo and then show the
-;;; new state.  Any command after a failure starts over.
+;;; new state.  Any command after a failure starts over.  The focus is
+;;; taken from the button in the header, so that the return key does not
+;;; press it.
 (defmacro with-calculator ((demo) &body body)
   `(let ((,demo (current-demo)))
      (unless (null (failure ,demo))
        (reset ,demo))
      ,@body
+     (setf (clim3:focused-zone (clim3-ext:root-zone (display ,demo))) nil)
      (update-display ,demo)))
 
 (defun add-to-entry (demo character)
@@ -216,11 +219,20 @@
     (("1" (digit 1)) ("2" (digit 2)) ("3" (digit 3)) ("−" (operator -)))
     (("0" (digit 0)) ("." decimal-point) ("=" equals) ("+" (operator +)))))
 
+;;; What a key does can be typed, so it does not need the focus.  If it
+;;; had the focus, the return key would press it instead of giving the
+;;; result.
+(defclass key (clim3-gadgets:button) ())
+
+(defmethod clim3:accepts-focus-p ((zone key))
+  nil)
+
 (defun key (string action)
   (clim3:frame
    0 40 nil 0 85 nil
-   (clim3:border 2 (clim3-gadgets:button (label string *key-style*)
-					 action))))
+   (clim3:border 2 (make-instance 'key
+		     :label (label string *key-style*)
+		     :action action))))
 
 (defun keypad ()
   (let ((keys (make-array '(4 4))))
