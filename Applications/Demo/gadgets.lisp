@@ -123,11 +123,13 @@
    (clim3:vsnug (add-gadget demo
 			    (clim3-gadgets:slider
 			     :min 0 :max 20 :step 5 :value 10 :label "Size"
+			     :show-value t
 			     :on-change '(set-size clim3:?))))
    (clim3:vbrick 6)
    (clim3:vsnug (add-gadget demo
 			    (clim3-gadgets:slider
 			     :min -1 :max 1 :step 1/100 :value 0 :label "Balance"
+			     :show-value t
 			     :on-drag (reporter demo "Balance")
 			     :on-change (reporter demo "Balance, finally"))))))
 

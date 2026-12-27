@@ -171,3 +171,8 @@
 		(:snapshot "question")
 		(:key #\Esc)
 		,(check-header "Describe Planet was given up."))))
+
+(test gadgets.sliders-show-their-values
+  (run-script 'clim3-demo-gadgets:gadgets
+	      `(,(check-not-cut "10" "0.00")
+		(:snapshot "slider-values"))))
