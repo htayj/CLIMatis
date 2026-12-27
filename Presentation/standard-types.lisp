@@ -335,12 +335,7 @@
 (defgeneric clim3:history-key (type))
 
 (defmethod clim3:history-key ((type clim3:presentation-type))
-  (let ((class-name (class-name (class-of type))))
-    (loop for name being the hash-keys of *class-names*
-	    using (hash-value other)
-	  when (eq other class-name)
-	    return name
-	  finally (return class-name))))
+  (registered-type-name (class-name (class-of type))))
 
 (defmethod clim3:history-key ((type clim3:class-type))
   (class-name (lisp-class type)))
