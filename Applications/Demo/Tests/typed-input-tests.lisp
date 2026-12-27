@@ -154,3 +154,25 @@
      (:key #\Return)
      ,(check-entries '("ada.adler" 20) '("ada.adler" 70))
      (:snapshot "transcript-clicked"))))
+
+;;; The value of a form is an object like any other.
+(test typed-input.form
+  (run-script
+   'clim3-demo-typed-input:typed-input
+   `(,@(type-events "(* 7 50)")
+     (:snapshot "form")
+     (:key #\Return)
+     (:snapshot "value")
+     ,@(type-events "pay ada.adler ")
+     (:call ,(lambda (demo)
+	       (declare (ignore demo))
+	       (list (click-on
+		      (or (first (find-zones-if
+				  (lambda (zone)
+				    (and (typep zone 'clim3:presentation)
+					 (eql 350 (clim3:gem zone))
+					 (inside-interactor-p zone)))))
+			  (error "The value is not in the transcript."))))))
+     ,(check-line "pay ada.adler 350 ")
+     (:key #\Return)
+     ,(check-entries '("ada.adler" 350)))))

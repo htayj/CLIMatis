@@ -225,8 +225,8 @@
 ;;; Exchange the expression before the point, or around it if that is an atom,
 ;;; with the one after it.
 (define-edit-command transpose-expressions (buffer count)
-  (let* ((whole (buffer-expression buffer))
-	 (index (position-index buffer (point buffer))))
+  (let ((whole (buffer-expression buffer))
+	(index (position-index buffer (point buffer))))
     (multiple-value-bind (start1 end1) (neighbor-bounds whole index t)
       (multiple-value-bind (start2 end2)
 	  (if (null start1) nil (neighbor-bounds whole (max index end1) nil))

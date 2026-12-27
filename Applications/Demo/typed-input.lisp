@@ -16,7 +16,7 @@
   :group :input
   :page-width 1100
   :documentation "Type a command.  Tab completes, and a click also gives an argument."
-  :commands (pay book-leave set-limit remove-entry))
+  :commands (pay book-leave set-limit remove-entry clim3:evaluate-form))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -315,7 +315,7 @@
 	     (command-button "Book leave" 'book-leave)
 	     (command-button "Set limit" 'set-limit)
 	     (command-button "Remove entry" 'remove-entry)
-	     (label "Any of 1000 people can be typed.  Escape gives up."))
+	     (label "Any of 1000 people can be typed, and any Lisp form."))
     (clim3:vbrick 12)
     (clim3:sponge
      (clim3:hbox*

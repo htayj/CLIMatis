@@ -387,6 +387,29 @@ that was posted for any of them."
            (run applications))))
       (holds (equal (mapcar #'times-asked applications) expected)))))
 
+;;; An error in a form that the user has typed is one of the command that evaluates it.
+
+(5am:test (application.an-error-in-a-form-is-for-the-application
+           :suite :clim3.properties.application)
+  (let* ((port (make-instance 'scripted-port))
+         (application (make-instance 'asked-application
+                                     :command-table (clim3:make-command-table
+                                                     :commands '(clim3:evaluate-form))))
+         (action (list 'clim3:evaluate-form '(fail-and-go-on))))
+    (setf (scripted-port-script port)
+          (list (supply-action action) (supply-action action)
+                (lambda () (clim3:exit-application application))))
+    (call-with-application-list
+     (lambda ()
+       (handler-bind ((simple-error
+                        (lambda (condition)
+                          (let ((restart (find-restart 'go-on condition)))
+                            (unless (null restart)
+                              (invoke-restart restart))))))
+         (let ((*standard-output* (make-broadcast-stream)))
+           (clim3:run-application application :port port)))))
+    (5am:is (= 2 (times-asked application)))))
+
 ;;; A function that is called for an application while a command waits for an argument has
 ;;; nothing to do with that request, and can ask for something itself.
 
