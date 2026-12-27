@@ -53,6 +53,7 @@
     sensitivity
     presentation-types
     syntax
+    forms
     input-contexts
     pointer-documentation
     pointing

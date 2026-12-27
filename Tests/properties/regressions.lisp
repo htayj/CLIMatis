@@ -5133,3 +5133,19 @@
 
 (define-regression typed-input.a-wrong-object-leaves-no-line.one
   typed-input.a-wrong-object-leaves-no-line 1)
+
+(define-regression forms.a-form-is-read-as-the-reader-reads-it.comments
+  forms.a-form-is-read-as-the-reader-reads-it
+  ((:atom 0) (:atom 2) (:list 2) (:atom 7) (:list 3)) " x")
+
+(define-regression forms.the-beginning-of-a-form-is-incomplete.block-comment
+  forms.the-beginning-of-a-form-is-incomplete ((:atom 0) (:atom 2) (:list 2)) 21)
+
+(define-regression forms.symbols-are-made-once-and-at-the-end.two
+  forms.symbols-are-made-once-and-at-the-end ("a" "b" "a"))
+
+(define-regression forms.an-object-in-a-form-is-its-value.symbol
+  forms.an-object-in-a-form-is-its-value 2 "")
+
+(define-regression forms.an-object-in-a-form-is-its-value.list
+  forms.an-object-in-a-form-is-its-value 3 "'x ")

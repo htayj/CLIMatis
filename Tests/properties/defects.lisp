@@ -5286,3 +5286,22 @@
       (unless (null limit)
         (loop while (> (clim3:zone-count transcript) limit)
               do (clim3:delete-zone transcript (1- (clim3:zone-count transcript))))))))
+
+(define-planted-defect forms.a-block-comment-ends-at-the-first-sign
+    (:suite :clim3.properties.forms :function clim3-presentation::skip-block-comment)
+  (lambda (buffer start)
+    (loop for last = nil then character
+          for character = (clim3-presentation::next-character buffer start)
+          until (and (eql last #\|) (char= character #\#)))))
+
+(define-planted-defect forms.symbols-are-made-at-every-key
+    (:suite :clim3.properties.forms :function clim3-presentation::skip-atom)
+  (lambda (buffer start)
+    (call-original buffer start)
+    (intern (coerce (subseq (clim3-presentation::elements buffer) start
+                            (clim3:buffer-position buffer))
+                    'string))))
+
+(define-planted-defect forms.an-object-is-evaluated
+    (:suite :clim3.properties.forms :function clim3-presentation::form-for-object)
+  #'identity)

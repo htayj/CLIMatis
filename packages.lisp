@@ -193,6 +193,9 @@
    #:parse #:completions
    #:parse-name #:complete-names #:describe-wrong-name
    #:parse-part
+   #:finish-object
+   #:form #:form-type #:form-text #:form-text-string #:form-text-objects
+   #:read-form-text
    #:describe-expected
    #:common-completion
    #:parse-error* #:parse-error-position #:parse-error-message

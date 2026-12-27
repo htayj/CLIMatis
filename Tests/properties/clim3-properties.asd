@@ -54,6 +54,7 @@
    (:file "follow")
    (:file "command")
    (:file "syntax")
+   (:file "forms")
    (:file "input-contexts")
    (:file "pointer-documentation")
    (:file "pointing")
