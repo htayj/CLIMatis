@@ -345,8 +345,11 @@ for."
              until (null new)
              do (let ((*contents-layouts* 0))
                   (setf (clim3:child holder) (edge-tile new 3))
-                  (clim3-framebuffer:update-entry entry)
-                  (holds (= *contents-layouts* (if (classify (= old new)) 0 1)))))))))
+                  ;; The check lays out everything once more.
+                  (let ((clim3-ext:*check-noted-changes-p* nil))
+                    (clim3-framebuffer:update-entry entry))
+                  (holds (= *contents-layouts* (if (classify (= old new)) 0 1)))
+                  (clim3-framebuffer:update-entry entry)))))))
 
 ;;; Moving pixels below them
 
