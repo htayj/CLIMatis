@@ -3628,3 +3628,11 @@
     (call-original key-code (if (integerp modifiers)
                                 (logior #x1000 modifiers)
                                 modifiers))))
+
+(define-planted-defect events.clx-shift-selects-digits
+    (:suite :clim3.properties.events :function clim3-clx-framebuffer::decode-keysyms)
+  (lambda (port keysyms modifiers)
+    (call-original port keysyms
+                   (if (logtest 1 modifiers)
+                       (logxor modifiers (clim3-clx-framebuffer::num-lock port))
+                       modifiers))))

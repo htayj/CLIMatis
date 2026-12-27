@@ -88,3 +88,25 @@ list of a window, a button, a time, and a position."
                                                 ((= bit 6) :super))))
                           when (and name (logbitp bit state))
                             collect name))))))
+
+(defparameter *keypad-keysyms*
+  '((#xff9e #xffb0) (#xff9c #xffb1) (#xff99 #xffb2) (#xff9b #xffb3) (#xff96 #xffb4)
+    (#xff9d #xffb5) (#xff98 #xffb6) (#xff95 #xffb7) (#xff97 #xffb8) (#xff9a #xffb9)
+    (#xff9f #xffae))
+  "The keysyms of the keys in the order of KEYPAD-KEYSTROKE.")
+
+(defproperty events.clx-keypad-follows-num-lock
+    ((number (gen-integer-in 0 10))
+     (num-lock-bit (gen-member 4 5 7))
+     (state (gen-integer-in 0 #xff)))
+    (:suite :clim3.properties.events)
+  (let ((port (make-instance 'clim3-clx-framebuffer::clx-framebuffer-port)))
+    (setf (clim3-clx-framebuffer::num-lock port)
+          (clim3-clx-framebuffer::num-lock-mask
+           (loop for bit below 8 collect (if (= bit num-lock-bit) '(#xff7f) '()))))
+    (holds (equal (clim3-clx-framebuffer::decode-keysyms
+                   port (coerce (nth number *keypad-keysyms*) 'vector) state)
+                  (keypad-keystroke number (logbitp num-lock-bit state)
+                                    (loop for (bit name) in '((0 :shift) (2 :control)
+                                                              (3 :meta) (6 :super))
+                                          when (logbitp bit state) collect name))))))

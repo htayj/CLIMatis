@@ -383,6 +383,12 @@
 (define-regression events.clx-modifiers-follow-the-keymap.hyper-with-num-lock
   events.clx-modifiers-follow-the-keymap ((4 :num-lock 0) (4 :hyper 0)) #x10)
 
+(define-regression events.clx-keypad-follows-num-lock.home
+  events.clx-keypad-follows-num-lock 7 4 0)
+
+(define-regression events.clx-keypad-follows-num-lock.shift-with-num-lock
+  events.clx-keypad-follows-num-lock 7 4 #x11)
+
 (define-regression events.clx-clicks-are-counted.far-apart
   events.clx-clicks-are-counted 0 ((0 1 0 0 0) (0 1 10 12 0)))
 
