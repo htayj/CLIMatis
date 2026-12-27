@@ -537,3 +537,28 @@
       (holds (equal (shown-text apart) "nothing")))
     (dolist (place places)
       (close-place place nil))))
+
+;;; A pane in a modal zone is told when it is not in a window any more. The layer around it
+;;; must leave the port all the same.
+(defproperty modal.a-pane-does-not-keep-its-layer
+    ((pane-p (gen-boolean)) (close-p (gen-boolean)))
+    (:suite :clim3.properties.modal)
+  (with-connected-zone (zone port entry '(:empty) 60 60)
+    (let* ((clim3:*port* port)
+           (window (clim3:window (clim3:brick 50 50)))
+           (layer (make-instance 'clim3-gadgets:transient-layer)))
+      (clim3:connect window port)
+      (clim3-gadgets:call-with-transient-layer
+       port window layer
+       (lambda ()
+         (clim3-gadgets:show-transient-zone
+          layer (if (classify pane-p)
+                    (clim3:pointer-documentation-pane :default "nothing")
+                    (clim3:brick 5 5)))
+         (holds (equal (clim3-ext:layers port) (list layer)))
+         (when close-p
+           (clim3:disconnect window port))
+         (clim3-application::listed-panes port)))
+      (holds (null (clim3-ext:layers port)))
+      (unless close-p
+        (clim3:disconnect window port)))))
