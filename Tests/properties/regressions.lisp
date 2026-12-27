@@ -4277,6 +4277,11 @@
   ((:scroll-slot 0 7) (:scroll 0 50) (:switch 1) (:type 0) (:switch 0) (:switch 2)
    (:switch 0) (:run-again 1) (:run-again 0)))
 
+(define-regression frames.layouts-match-a-model.typing-out-of-view
+  frames.layouts-match-a-model (:field) ((0) ())
+  ((:type 0) (:type 0) (:scroll-slot 0 10) (:type 0) (:scroll-slot 0 0) (:type 0) (:switch 1)
+   (:switch 0)))
+
 (define-regression frames.layouts-match-a-model.trouble
   frames.layouts-match-a-model (:scroll :field :field) ((0) (0 1) (2))
   ((:trouble :pane 1 :error 1) (:trouble :layout 1 :throw 1) (:trouble :layout 1 :switch 1)
