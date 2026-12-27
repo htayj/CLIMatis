@@ -338,6 +338,9 @@
 
 (defparameter *chosen-day-color* (clim3:make-color 0.75 0.8 1.0))
 
+;;; As large as the other days.
+(defparameter *today-style* (clim3:text-style :free :sans :bold 12))
+
 (defun date-zone (day chosen-day)
   (calendar-cell
    (make-instance 'clim3:standard-presentation
@@ -346,7 +349,7 @@
      :content (let* ((text (format nil "~d" (date day)))
 		     (zone (clim3:border
 			    3 (if (same-day-p day (funcall *today-function*))
-				  (label text *heading-style* *accent*)
+				  (label text *today-style* *accent*)
 				  (label text)))))
 		(if (same-day-p day chosen-day)
 		    (panel zone *chosen-day-color*)
