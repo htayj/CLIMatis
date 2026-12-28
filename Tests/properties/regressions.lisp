@@ -5879,3 +5879,60 @@
 
 (define-regression application.a-call-runs-in-the-thread-of-its-application.three
   application.a-call-runs-in-the-thread-of-its-application 3)
+
+(define-regression session.a-thread-that-waits-is-woken-for-its-turn.three
+  session.a-thread-that-waits-is-woken-for-its-turn 3)
+
+(define-regression session.a-connect-that-is-left-leaves-nothing.published-kill-runner
+  session.a-connect-that-is-left-leaves-nothing :published :kill t)
+
+(define-regression session.a-connect-that-is-left-leaves-nothing.published-kill-stranger
+  session.a-connect-that-is-left-leaves-nothing :published :kill nil)
+
+(define-regression session.a-connect-that-is-left-leaves-nothing.published-throw-runner
+  session.a-connect-that-is-left-leaves-nothing :published :throw t)
+
+(define-regression session.a-connect-that-is-left-leaves-nothing.published-throw-stranger
+  session.a-connect-that-is-left-leaves-nothing :published :throw nil)
+
+(define-regression session.a-connect-that-is-left-leaves-nothing.published-throw-twice-runner
+  session.a-connect-that-is-left-leaves-nothing :published :throw-twice t)
+
+(define-regression session.a-connect-that-is-left-leaves-nothing.published-throw-twice-stranger
+  session.a-connect-that-is-left-leaves-nothing :published :throw-twice nil)
+
+(define-regression session.a-connect-that-is-left-leaves-nothing.realized-kill-runner
+  session.a-connect-that-is-left-leaves-nothing :realized :kill t)
+
+(define-regression session.a-connect-that-is-left-leaves-nothing.realized-kill-stranger
+  session.a-connect-that-is-left-leaves-nothing :realized :kill nil)
+
+(define-regression session.a-connect-that-is-left-leaves-nothing.realized-throw-runner
+  session.a-connect-that-is-left-leaves-nothing :realized :throw t)
+
+(define-regression session.a-connect-that-is-left-leaves-nothing.realized-throw-stranger
+  session.a-connect-that-is-left-leaves-nothing :realized :throw nil)
+
+(define-regression session.a-connect-that-is-left-leaves-nothing.realized-throw-twice-runner
+  session.a-connect-that-is-left-leaves-nothing :realized :throw-twice t)
+
+(define-regression session.a-connect-that-is-left-leaves-nothing.realized-throw-twice-stranger
+  session.a-connect-that-is-left-leaves-nothing :realized :throw-twice nil)
+
+(define-regression session.a-disconnect-that-is-left-leaves-nothing.kill
+  session.a-disconnect-that-is-left-leaves-nothing :kill)
+
+(define-regression session.a-disconnect-that-is-left-leaves-nothing.throw
+  session.a-disconnect-that-is-left-leaves-nothing :throw)
+
+(define-regression session.a-disconnect-that-is-left-leaves-nothing.continue
+  session.a-disconnect-that-is-left-leaves-nothing :continue)
+
+(define-regression session.a-window-of-a-thread-that-does-not-run-is-kept.somebody-runs
+  session.a-window-of-a-thread-that-does-not-run-is-kept t)
+
+(define-regression session.a-window-of-a-thread-that-does-not-run-is-kept.nobody-runs
+  session.a-window-of-a-thread-that-does-not-run-is-kept nil)
+
+(define-regression session.input-for-a-window-that-is-being-connected-waits.three
+  session.input-for-a-window-that-is-being-connected-waits 3)

@@ -1746,3 +1746,262 @@ gets the original function and the arguments."
       (setf clim3-framebuffer::*baton-offer-seconds* offer)
       (setf clim3-framebuffer::*baton-look-seconds* look))
     (holds (session-baton-free-p baton))))
+
+;;; The times after which a waiting thread looks again are long.  It is
+;;; woken when it is its turn all the same.
+(defproperty session.a-thread-that-waits-is-woken-for-its-turn
+    ((rounds (gen-integer-in 1 3)))
+    (:suite :clim3.properties.session)
+  (let ((baton (clim3-framebuffer::make-baton))
+        (offer clim3-framebuffer::*baton-offer-seconds*)
+        (look clim3-framebuffer::*baton-look-seconds*)
+        (got 0)
+        (waiter nil))
+    (unwind-protect
+         (progn
+           (setf clim3-framebuffer::*baton-offer-seconds* 20)
+           (setf clim3-framebuffer::*baton-look-seconds* 5)
+           (clim3-framebuffer::take-baton baton)
+           (setf waiter
+                 (bt:make-thread
+                  (lambda ()
+                    (dotimes (i rounds)
+                      (clim3-framebuffer::take-baton baton)
+                      (incf got)
+                      (clim3-framebuffer::give-baton baton)
+                      (sleep 1/50)))
+                  :name "woken"))
+           (sleep 1/10)
+           (dotimes (i rounds)
+             (clim3-framebuffer::give-baton baton)
+             (holds (session-wait-until (lambda () (> got i)) 2)
+                    "A thread that waits sleeps through its turn.")
+             (clim3-framebuffer::take-baton baton))
+           (clim3-framebuffer::give-baton baton))
+      (setf clim3-framebuffer::*baton-offer-seconds* offer)
+      (setf clim3-framebuffer::*baton-look-seconds* look)
+      (unless (null waiter)
+        (sb-thread:join-thread waiter :default nil :timeout 20)))
+    (holds (session-baton-free-p baton))))
+
+;;; A thread connects a window and leaves in the middle: after the entry is
+;;; in the list, or after the window exists.  It is ended, it throws to a
+;;; caller that lives on, or what undoes the connecting is left as well.
+;;; Nothing of the window stays, and another thread that runs the loop goes
+;;; on.
+(defproperty session.a-connect-that-is-left-leaves-nothing
+    ((place (gen-member :published :realized))
+     (way (gen-member :kill :throw :throw-twice))
+     (runner-p (gen-boolean)))
+    (:suite :clim3.properties.session)
+  (let* ((port (clim3:make-port :test))
+         (sleeper (make-session-runner port))
+         (zone (clim3:wrap))
+         (done (bt:make-semaphore))
+         (gate (bt:make-semaphore))
+         (handled 0)
+         (thrown-p nil)
+         (victim nil))
+    (flet ((hook (name)
+             (when (eq name place)
+               (if (eq way :kill)
+                   (sb-thread:abort-thread)
+                   (throw 'left nil))))
+           (connect ()
+             (if runner-p
+                 (clim3-port:call-as-runner
+                  port (lambda () (clim3:connect zone port)))
+                 (clim3:connect zone port))))
+      (unwind-protect
+           (call-recording
+            'clim3-framebuffer::remove-zone-entry
+            (lambda (original port entry)
+              ;; What undoes the connecting is left once, too.
+              (when (and (eq way :throw-twice)
+                         (eq (bt:current-thread) victim)
+                         (not thrown-p))
+                (setf thrown-p t)
+                (throw 'left nil))
+              (funcall original port entry))
+            (lambda ()
+              (setf victim
+                    (bt:make-thread
+                     (lambda ()
+                       (let ((clim3-port:*several-runners-p* t)
+                             (clim3-framebuffer::*transition-hook* #'hook))
+                         (unwind-protect
+                              (catch 'left
+                                (connect))
+                           (bt:signal-semaphore done))
+                         (bt:wait-on-semaphore gate :timeout 20)))
+                     :name "victim"))
+              (holds (bt:wait-on-semaphore done :timeout 20))
+              (dotimes (i 2)
+                (post-to-runner port sleeper (lambda () (incf handled))))
+              (holds (session-wait-until (lambda () (= handled 2)) 5)
+                     "A thread that runs the loop does not go on after ~
+                      another left its connecting at ~s by ~s." place way)
+              (holds (session-wait-until
+                      (lambda ()
+                        (null (clim3-framebuffer::find-zone-entry port zone)))
+                      5)
+                     "A window that was never connected stays in the list.")
+              (holds (null (clim3-ext:parent zone)))
+              (holds (null (assoc victim (clim3-framebuffer::runners port))))))
+        (bt:signal-semaphore gate)
+        (sb-thread:join-thread victim :default nil :timeout 20)
+        (end-session-runner port sleeper)
+        (holds (session-baton-free-p (clim3-framebuffer::baton port)))
+        (clim3:destroy-port port)))))
+
+;;; A thread disconnects its window and leaves when the window is out of
+;;; the list and the zones are about to be told.  Nothing of the window
+;;; stays, and another thread that runs the loop goes on.
+(defproperty session.a-disconnect-that-is-left-leaves-nothing
+    ((way (gen-member :kill :throw :continue)))
+    (:suite :clim3.properties.session)
+  (let* ((port (clim3:make-port :test))
+         (sleeper (make-session-runner port))
+         (zone (clim3:wrap))
+         (ready (bt:make-semaphore))
+         (go-on (bt:make-semaphore))
+         (done (bt:make-semaphore))
+         (gate (bt:make-semaphore))
+         (handled 0)
+         (listed-p nil)
+         (victim nil))
+    (flet ((hook (name)
+             (when (eq name :detached)
+               (setf listed-p
+                     (not (null (clim3-framebuffer::find-zone-entry
+                                 port zone))))
+               (leave-at-place way))))
+      (unwind-protect
+           (progn
+             (setf victim
+                   (bt:make-thread
+                    (lambda ()
+                      (let ((clim3-port:*several-runners-p* t))
+                        (unwind-protect
+                             (catch 'left
+                               (handler-bind ((leave-probe #'continue))
+                                 (clim3-port:call-as-runner
+                                  port
+                                  (lambda ()
+                                    (clim3:connect zone port)
+                                    (bt:signal-semaphore ready)
+                                    (waiting-as-runner
+                                     port
+                                     (lambda ()
+                                       (bt:wait-on-semaphore go-on
+                                                             :timeout 20)))
+                                    (let ((clim3-framebuffer::*transition-hook*
+                                            #'hook))
+                                      (clim3:disconnect zone port))))))
+                          (bt:signal-semaphore done))
+                        (bt:wait-on-semaphore gate :timeout 20)))
+                    :name "victim"))
+             (holds (bt:wait-on-semaphore ready :timeout 20))
+             (holds (eq (window-owner port zone) victim))
+             (bt:signal-semaphore go-on)
+             (holds (bt:wait-on-semaphore done :timeout 20))
+             (dotimes (i 2)
+               (post-to-runner port sleeper (lambda () (incf handled))))
+             (holds (session-wait-until (lambda () (= handled 2)) 5))
+             (holds (not listed-p)
+                    "A window is in the list while its zones are told ~
+                     that it is gone.")
+             (holds (eq (window-owner port zone) :none)
+                    "A window whose disconnecting was left at once stays ~
+                     in the list.")
+             (holds (null (clim3-ext:parent zone)))
+             (holds (null (assoc victim (clim3-framebuffer::runners port)))))
+        (bt:signal-semaphore go-on)
+        (bt:signal-semaphore gate)
+        (sb-thread:join-thread victim :default nil :timeout 20)
+        (end-session-runner port sleeper)
+        (holds (session-baton-free-p (clim3-framebuffer::baton port)))
+        (clim3:destroy-port port)))))
+
+;;; A thread that lives owns a window and does not run the loop.  Another
+;;; thread may disconnect that window only if no thread runs the loop at
+;;; all.
+(defproperty session.a-window-of-a-thread-that-does-not-run-is-kept
+    ((runner-p (gen-boolean)))
+    (:suite :clim3.properties.session)
+  (let* ((port (clim3:make-port :test))
+         (gate (bt:make-semaphore))
+         ;; The other thread runs the loop first, so that it does not take
+         ;; over the window as a thread does that enters alone.
+         (other (if runner-p (make-session-runner port) nil))
+         (owner (make-session-runner port :loop-p nil :gate gate))
+         (zone (session-runner-zone owner))
+         (result nil))
+    (unwind-protect
+         (progn
+           (holds (eq (window-owner port zone) (session-runner-thread owner)))
+           (setf result
+                 (handler-case (progn (clim3:disconnect zone port)
+                                      :disconnected)
+                   (error () :refused)))
+           (cond (runner-p
+                  (holds (eq result :refused)
+                         "A thread disconnected the window of a thread ~
+                          that lives while another runs the loop.")
+                  (holds (eq (window-owner port zone)
+                             (session-runner-thread owner))))
+                 (t
+                  (holds (eq result :disconnected))
+                  (holds (eq (window-owner port zone) :none)))))
+      (bt:signal-semaphore gate)
+      (sb-thread:join-thread (session-runner-thread owner)
+                             :default nil :timeout 20)
+      (unless (null other)
+        (end-session-runner port other))
+      (clim3:destroy-port port))))
+
+;;; Input that arrives for a window while it is being connected is handled
+;;; after the window is there, and not before.  The window is connected by
+;;; a thread that does not run the loop, so it belongs to the one that does.
+(defproperty session.input-for-a-window-that-is-being-connected-waits
+    ((calls (gen-integer-in 1 3)))
+    (:suite :clim3.properties.session)
+  (let* ((port (clim3:make-port :test))
+         (sleeper (make-session-runner port))
+         (zone (clim3:wrap))
+         (early :unknown)
+         (seen '())
+         (thread nil))
+    (flet ((hook (name)
+             (when (eq name :realized)
+               (let ((entry (clim3-framebuffer::find-zone-entry port zone)))
+                 (dotimes (i calls)
+                   (let ((i i))
+                     (clim3-ext:post-event
+                      port (list :call entry (lambda () (push i seen)))))))
+               ;; The thread that runs the loop has time to take what it
+               ;; must not take yet.
+               (sleep 1/5)
+               (setf early (copy-list seen)))))
+      (unwind-protect
+           (progn
+             (setf thread
+                   (bt:make-thread
+                    (lambda ()
+                      (let ((clim3-port:*several-runners-p* t)
+                            (clim3-framebuffer::*transition-hook* #'hook))
+                        (clim3:connect zone port)))
+                    :name "connects"))
+             (sb-thread:join-thread thread :default nil :timeout 20)
+             (holds (eq (window-owner port zone)
+                        (session-runner-thread sleeper)))
+             (holds (null early)
+                    "Input for a window was handled before the window was ~
+                     there.")
+             (holds (session-wait-until (lambda () (= (length seen) calls)) 5)
+                    "Input that came while a window was being connected is ~
+                     lost.")
+             (holds (equal (reverse seen)
+                           (loop for i from 0 below calls collect i))))
+        (end-session-runner port sleeper)
+        (clim3:destroy-port port)))))

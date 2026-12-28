@@ -58,7 +58,7 @@
 ;;; or be interrupted there and nowhere inside of a transition.
 (defparameter *transition-places*
   '(:entered :waiting :started :registered :before-giving :given :waited
-    :taken :leaving))
+    :taken :leaving :published :realized :detached))
 
 (declaim (inline transition))
 (defun transition (name)
@@ -260,12 +260,6 @@
 		    (transition :started)
 		    (funcall function)))
 	     (give-baton baton))))))
-
-;;; Let the threads that wait for BATON have a turn.  A thread whose
-;;; work never runs out calls this now and then.
-(defun yield-baton (baton)
-  (when (baton-waited-for-p baton)
-    (call-without-baton baton (constantly nil))))
 
 ;;; True while the current thread has let go of a baton with
 ;;; WITH-BATON-RELEASED.

@@ -5577,8 +5577,11 @@
 
 (define-planted-defect session.a-thread-with-endless-work-keeps-the-baton
     (:suite :clim3.properties.session
-     :function clim3-framebuffer::yield-baton)
-  (constantly nil))
+     :function clim3-framebuffer::turn-p)
+  (lambda (baton ticket)
+    (and (clim3-framebuffer::takeable-p (clim3-framebuffer::baton-owner baton))
+         (or (null ticket)
+             (eq (first (clim3-framebuffer::baton-row baton)) ticket)))))
 
 (define-planted-defect session.the-registry-is-asked-with-the-mailbox-locked
     (:suite :clim3.properties.session
@@ -5949,3 +5952,39 @@
            port
            (lambda ()
              (clim3-application::call-as-application application function)))))))
+
+(define-planted-defect session.a-connect-that-is-left-keeps-its-entry
+    (:suite :clim3.properties.session
+     :function clim3-framebuffer::roll-back-zone-entry)
+  (constantly nil))
+
+(define-planted-defect session.an-entry-without-a-debtor-stays
+    (:suite :clim3.properties.session
+     :function clim3-framebuffer::entry-duty)
+  (lambda (port entry)
+    (let ((duty (call-original port entry)))
+      (if (eq duty :roll-back) nil duty))))
+
+(define-planted-defect session.a-window-of-a-thread-that-does-not-run-is-taken
+    (:suite :clim3.properties.session
+     :function clim3-framebuffer::check-may-disconnect)
+  (lambda (port zone)
+    (let* ((entry (clim3-framebuffer::find-zone-entry port zone))
+           (owner (if (null entry) nil (clim3-framebuffer::owner entry))))
+      (or (null owner)
+          (null (assoc owner (clim3-framebuffer::runners port)))
+          (call-original port zone)))))
+
+(define-planted-defect session.input-for-a-window-that-is-being-connected-is-taken
+    (:suite :clim3.properties.session
+     :function clim3-framebuffer::add-zone-entry)
+  (lambda (port entry)
+    (call-original port entry)
+    (setf (clim3-framebuffer::entry-state entry) :live)))
+
+(define-planted-defect session.a-disconnect-that-is-left-keeps-its-window
+    (:suite :clim3.properties.session
+     :function clim3-framebuffer::begin-close)
+  (lambda (port entry)
+    (declare (ignore port))
+    (setf (clim3-framebuffer::entry-state entry) :closing)))

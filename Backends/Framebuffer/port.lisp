@@ -21,8 +21,19 @@
    ;; The thread that the window belongs to, or NIL.  See
    ;; OWNER-FOR-NEW-WINDOW.
    (%owner :initform nil :accessor owner)
-   ;; True if a thread other than the owner is disconnecting the window.
-   (%closing-p :initform nil :accessor closing-p)
+   ;; :PROVISIONAL from the moment the entry is in the list of the port
+   ;; until its window exists, then :LIVE, and :CLOSING from the moment it
+   ;; is taken out of the list until nothing of it is left.  This, the
+   ;; debtor and the list itself change with the lock of the mailbox.
+   (%state :initform :live :accessor entry-state)
+   ;; The thread that is connecting or disconnecting the window and has to
+   ;; finish that, or NIL.
+   (%debtor :initform nil :accessor debtor)
+   ;; True from the moment the window exists until it is destroyed.
+   (%realized-p :initform nil :accessor realized-p)
+   ;; True if the user has asked to close the window and a thread other
+   ;; than its owner has taken that request.
+   (%close-wanted-p :initform nil :accessor close-wanted-p)
    ;; The size of the window as last reported by the window system.
    (%width :initform 0 :accessor width)
    (%height :initform 0 :accessor height)
@@ -886,6 +897,7 @@
   ;; Updating an entry can run code that disconnects a zone.
   (loop for entry in (copy-list (zone-entries port))
 	do (when (and (own-entry-p entry)
+		      (eq (entry-state entry) :live)
 		      (member entry (zone-entries port) :test #'eq))
 	     (update-entry entry :force force))))
 
@@ -984,6 +996,8 @@
 	       (setf refused-p t))
 	      (t
 	       (setf (owner entry) owner)
+	       (setf (entry-state entry) :provisional)
+	       (setf (debtor entry) (bt:current-thread))
 	       (push entry (zone-entries port))))))
     (when refused-p
       (error "Several threads run the event loop of ~s, and the thread ~
@@ -997,21 +1011,27 @@
 (defmethod clim3:connect :around ((zone clim3:zone) (port framebuffer-port))
   (call-with-baton (baton port) #'call-next-method))
 
+;;; The entry that the current thread may disconnect although it belongs
+;;; to a living thread: see DISCONNECT-ABANDONED.
+(defvar *authorized-entry* nil)
+
 ;;; A window is disconnected by the thread that it belongs to, because
-;;; that runs code of its application.  Another thread does it only for a
-;;; window whose thread will not: see DISCONNECT-ABANDONED, and when the
-;;; port is destroyed.  Return true if the current thread may disconnect
-;;; ZONE.  Otherwise an error is signaled, with a restart that leaves it to
-;;; the owner, after which this returns false.
+;;; that runs code of its application.  Another thread does it for a
+;;; window whose thread has ended, when no thread runs the event loop at
+;;; all, when the port is destroyed, and for the one window that the user
+;;; has asked to close while its thread does not run the loop.  Return
+;;; true if the current thread may disconnect ZONE.  Otherwise an error is
+;;; signaled, with a restart that leaves it to the owner, after which this
+;;; returns false.
 (defun check-may-disconnect (port zone)
   (let* ((entry (find-zone-entry port zone))
 	 (owner (if (null entry) nil (owner entry))))
     (cond ((or (null owner)
 	       (eq owner (bt:current-thread))
-	       (closing-p entry)
+	       (eq entry *authorized-entry*)
 	       (clim3-ext:destroyed-p port)
 	       (not (bt:thread-alive-p owner))
-	       (null (assoc owner (runners port) :test #'eq)))
+	       (null (live-runners port)))
 	   t)
 	  (t
 	   (restart-case
@@ -1029,12 +1049,118 @@
 			   (lambda () (clim3:disconnect zone port))))
 	       nil))))))
 
+;;; Connecting and disconnecting a window.
+;;;
+;;; Each of the functions below that says "in one step" changes what it
+;;; changes with the lock of the mailbox and without interrupts, so a
+;;; thread is ended or leaves only between two of them.  The thread that
+;;; has begun is noted in the entry as its debtor.  It finishes in its own
+;;; cleanup forms, each of which is protected against the one before
+;;; leaving.  An entry whose debtor is gone is finished by any thread that
+;;; has the baton: see FINISH-ABANDONED-ENTRIES.
+
+;;; In one step: the window of ENTRY exists and is like any other.  The
+;;; threads that wait are woken, because input for it may have come.
+(defun commit-zone-entry (port entry)
+  (let ((mailbox (clim3-ext:event-queue port)))
+    (clim3-port:with-mailbox-locked (mailbox)
+      (setf (entry-state entry) :live)
+      (setf (debtor entry) nil))
+    (clim3-port:mailbox-wake mailbox)))
+
+;;; In one step: ENTRY is out of the list of PORT.
+(defun remove-zone-entry (port entry)
+  (clim3-port:with-mailbox-locked ((clim3-ext:event-queue port))
+    (setf (zone-entries port) (remove entry (zone-entries port)))
+    (setf (debtor entry) nil)))
+
+;;; In one step: the current thread has left the entry unfinished.
+(defun abandon-zone-entry (port entry)
+  (clim3-port:with-mailbox-locked ((clim3-ext:event-queue port))
+    (when (eq (debtor entry) (bt:current-thread))
+      (setf (debtor entry) nil))))
+
+;;; Make the window of ENTRY and note that it exists, or destroy it and
+;;; note that it is gone.  The thread can not be interrupted between the
+;;; effect and the note, so the window is neither made twice nor left over.
+(defun realize-noted (port entry width height)
+  (sb-sys:without-interrupts
+    (realize-zone-entry port entry width height)
+    (setf (realized-p entry) t)))
+
+(defun destroy-noted (port entry)
+  (sb-sys:without-interrupts
+    (when (realized-p entry)
+      (setf (realized-p entry) nil)
+      (destroy-zone-entry port entry))))
+
+;;; Undo what CONNECT has done for ENTRY, which never became a window like
+;;; any other.  If this is left, the entry stays without a debtor.
+(defun roll-back-zone-entry (port entry)
+  (let ((finished-p nil))
+    (unwind-protect
+	 (unwind-protect
+	      (destroy-noted port entry)
+	   (unwind-protect
+		(when (eq (clim3-ext:parent (zone entry)) port)
+		  (setf (clim3-ext:parent (zone entry)) nil))
+	     (remove-zone-entry port entry)
+	     (setf finished-p t)))
+      (unless finished-p
+	(abandon-zone-entry port entry)))))
+
+;;; In one step: ENTRY is being disconnected by the current thread, and is
+;;; out of the list of PORT, so no event is dispatched to it any more.
+(defun begin-close (port entry)
+  (clim3-port:with-mailbox-locked ((clim3-ext:event-queue port))
+    (setf (entry-state entry) :closing)
+    (setf (debtor entry) (bt:current-thread))
+    (setf (close-wanted-p entry) nil)
+    (setf (zone-entries port) (remove entry (zone-entries port)))))
+
+;;; In one step: nothing of ENTRY is left.
+(defun end-close (port entry)
+  (clim3-port:with-mailbox-locked ((clim3-ext:event-queue port))
+    (setf (zone-entries port) (remove entry (zone-entries port)))
+    (setf (debtor entry) nil)))
+
+;;; The entry that the primary method of DISCONNECT is called for.
+(defvar *detached-entry* nil)
+
+;;; Disconnect ENTRY.  It is out of the list, its window is destroyed and
+;;; its zone has no parent before any code of a client runs, and none of
+;;; that can be interrupted.  CONTINUATION then tells the zones, which
+;;; runs code of clients and can be left.
+(defun close-zone-entry (port entry continuation)
+  (let ((begun-p nil))
+    (sb-sys:without-interrupts
+      (unwind-protect
+	   (progn
+	     (begin-close port entry)
+	     (setf begun-p t)
+	     (unwind-protect
+		  (destroy-noted port entry)
+	       (setf (clim3-ext:parent (zone entry)) nil))
+	     (sb-sys:with-local-interrupts
+	       (transition :detached)
+	       (let ((*detached-entry* entry))
+		 (funcall continuation))))
+	(when begun-p
+	  (unwind-protect
+	       (destroy-noted port entry)
+	    (end-close port entry)))))))
+
 (defmethod clim3:disconnect :around ((zone clim3:zone) (port framebuffer-port))
   (call-with-baton (baton port)
 		   (lambda ()
-		     (if (check-may-disconnect port zone)
-			 (call-next-method)
-			 zone))))
+		     (let ((entry (find-zone-entry port zone)))
+		       (cond ((null entry)
+			      zone)
+			     ((check-may-disconnect port zone)
+			      (close-zone-entry port entry #'call-next-method)
+			      zone)
+			     (t
+			      zone))))))
 
 (defmethod clim3:connect ((zone clim3:zone) (port framebuffer-port))
   (unless (null (clim3-ext:parent zone))
@@ -1042,22 +1168,31 @@
   (check-not-destroyed port)
   (let ((entry (make-zone-entry port zone))
 	(clim3:*port* port)
-	(connected-p nil))
-    ;; The entry must exist when we set the parent of the zone,
-    ;; because that is when the motion zones look for it.
-    (add-zone-entry port entry)
-    (unwind-protect
-	 (progn
-	   (setf (clim3-ext:parent zone) port)
-	   (multiple-value-bind (width height) (initial-window-size zone)
-	     (realize-zone-entry port entry width height)
-	     (setf connected-p t)
-	     (when (window-size-p (width entry) (height entry)
-				  (window-scale entry) width height)
-	       (fit-window-to-zone entry))))
-      (unless connected-p
-	(setf (zone-entries port) (remove entry (zone-entries port)))
-	(setf (clim3-ext:parent zone) nil)))
+	(published-p nil)
+	(committed-p nil)
+	(width 0)
+	(height 0))
+    (sb-sys:without-interrupts
+      (unwind-protect
+	   (progn
+	     ;; The entry must exist when we set the parent of the zone,
+	     ;; because that is when the motion zones look for it.
+	     (add-zone-entry port entry)
+	     (setf published-p t)
+	     (sb-sys:with-local-interrupts
+	       (transition :published)
+	       (setf (clim3-ext:parent zone) port)
+	       (setf (values width height) (initial-window-size zone)))
+	     (realize-noted port entry width height)
+	     (sb-sys:with-local-interrupts
+	       (transition :realized))
+	     (commit-zone-entry port entry)
+	     (setf committed-p t))
+	(when (and published-p (not committed-p))
+	  (roll-back-zone-entry port entry))))
+    (when (window-size-p (width entry) (height entry)
+			 (window-scale entry) width height)
+      (fit-window-to-zone entry))
     ;; The thread that the window belongs to updates it.
     (if (own-entry-p entry)
 	(update-entry entry :force t)
@@ -1065,12 +1200,8 @@
     zone))
 
 (defmethod clim3:disconnect ((zone clim3:zone) (port framebuffer-port))
-  (let ((entry (find-zone-entry port zone)))
-    (unless (null entry)
-      (setf (zone-entries port) (remove entry (zone-entries port)))
-      (unwind-protect
-	   (destroy-zone-entry port entry)
-	(setf (clim3-ext:parent zone) nil))
+  (let ((entry *detached-entry*))
+    (unless (or (null entry) (not (eq (zone entry) zone)))
       ;; Tell the zones containing the pointer that the pointer is no
       ;; longer there.  We do this last, because it runs client code.
       (setf (pointer-position entry) nil)
@@ -1103,11 +1234,16 @@
   nil)
 
 ;;; Disconnecting a zone runs client code, which can transfer control.
+;;; An entry that is still in the list afterwards is taken out, so that
+;;; this ends.
 (defun disconnect-every-zone (port)
   (unless (null (zone-entries port))
-    (unwind-protect
-	 (clim3:disconnect (zone (first (zone-entries port))) port)
-      (disconnect-every-zone port))))
+    (let ((entry (first (zone-entries port))))
+      (unwind-protect
+	   (unwind-protect
+		(clim3:disconnect (zone entry) port)
+	     (remove-zone-entry port entry))
+	(disconnect-every-zone port)))))
 
 (defun tear-down (port)
   (setf (clim3-ext:destroyed-p port) t)

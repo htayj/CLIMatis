@@ -81,12 +81,17 @@
 	    :take
 	    (let ((owner (owner entry)))
 	      (cond ((null owner) :take)
-		    ((eq owner thread) (if (closing-p entry) :leave :take))
+		    ;; Input for a window that is being connected waits.
+		    ((eq (entry-state entry) :provisional) :leave)
+		    ((eq owner thread) :take)
 		    ;; The event is the reason to disconnect the window.
 		    ;; To look changes nothing.
 		    ((not (bt:thread-alive-p owner)) :take)
+		    ;; The request is noted in the entry, where it stays
+		    ;; whatever becomes of the thread that takes the event.
 		    ((and (close-event-p event)
 			  (not (active-runner-p port owner)))
+		     (setf (close-wanted-p entry) t)
 		     :take)
 		    (t :leave)))))))
 
@@ -98,20 +103,46 @@
 ;;; The window of ENTRY belongs to a thread that will not handle a request
 ;;; to close it.  The current thread has the baton.
 (defun disconnect-abandoned (port entry)
-  (clim3-port:with-mailbox-locked ((clim3-ext:event-queue port))
-    (setf (closing-p entry) t))
   (when (member entry (zone-entries port) :test #'eq)
-    (clim3:disconnect (zone entry) port)))
+    (let ((*authorized-entry* entry))
+      (clim3:disconnect (zone entry) port))))
 
-;;; Disconnect the windows of PORT that belong to threads that have ended,
-;;; if other threads run the event loop: then the application of such a
-;;; window is gone.  A thread that is alone with the port adopts them
-;;; instead, see ADOPT-ENTRIES.
+;;; Return what the current thread, which has the baton, is to do with
+;;; ENTRY: :ROLL-BACK for a window whose connecting was left unfinished by
+;;; a thread that is gone, :DISCONNECT for a window of a thread that has
+;;; ended, or that the user has asked to close while its thread does not
+;;; run the event loop, :REQUEST if that thread runs it again, or NIL.
+(defun entry-duty (port entry)
+  (let ((owner (owner entry))
+	(debtor (debtor entry)))
+    (cond ((eq (entry-state entry) :provisional)
+	   (if (or (null debtor) (not (bt:thread-alive-p debtor)))
+	       :roll-back
+	       nil))
+	  ((and (not (null owner)) (not (bt:thread-alive-p owner)))
+	   :disconnect)
+	  ((not (close-wanted-p entry))
+	   nil)
+	  ((or (null owner) (active-runner-p port owner))
+	   :request)
+	  (t
+	   :disconnect))))
+
+;;; Finish what threads that are gone have left: see ENTRY-DUTY.  The
+;;; current thread runs the event loop and has the baton.  A window is
+;;; never taken over here; that happens only when a thread starts to look
+;;; after the port alone, see ADOPT-ENTRIES.
 (defun disconnect-windows-of-dead-threads (port)
   (loop for entry in (copy-list (zone-entries port))
-	for owner = (owner entry)
-	do (unless (or (null owner) (bt:thread-alive-p owner))
-	     (disconnect-abandoned port entry))))
+	do (ecase (entry-duty port entry)
+	     ((nil) nil)
+	     (:roll-back (roll-back-zone-entry port entry))
+	     (:disconnect (disconnect-abandoned port entry))
+	     (:request
+	      ;; The owner is back; it is asked like for any request.
+	      (clim3-port:with-mailbox-locked ((clim3-ext:event-queue port))
+		(setf (close-wanted-p entry) nil))
+	      (clim3-ext:post-event port (list :close entry))))))
 
 ;;; Return the next event that the current thread is to handle, or NIL.
 ;;; An event that it takes for a window of another thread is the reason to
@@ -352,9 +383,11 @@
 	     (dispatch-event port event)
 	     (setf (last-poll port) (get-internal-real-time))
 	  until (>= (last-poll port) deadline))
+    ;; The thread has given the baton when it waited above, and it stands
+    ;; behind whoever waited then, so nothing more is needed to let the
+    ;; others have their turn.
     (unless (zerop count)
-      (update-entries port)
-      (yield-baton (baton port)))
+      (update-entries port))
     count))
 
 (defmethod clim3-port:call-holding-baton ((port framebuffer-port) function)
@@ -373,6 +406,10 @@
 		      (lambda ()
 			(let ((*baton-released-p* t))
 			  (funcall function)))))
+
+;;; The ports for which the current thread counts as one that runs the
+;;; event loop.
+(defvar *counted-ports* '())
 
 ;;; A thread that calls this without running the event loop counts as one
 ;;; that runs it for the whole call, also while it waits or is in the
@@ -406,10 +443,6 @@
 		    (and (not (eq (first runner) thread))
 			 (bt:thread-alive-p (first runner))))
 		  (runners port))))
-
-;;; The ports for which the current thread counts as one that runs the
-;;; event loop.
-(defvar *counted-ports* '())
 
 (defun find-runner (port thread)
   (assoc thread (runners port) :test #'eq))
