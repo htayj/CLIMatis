@@ -6557,3 +6557,135 @@
 
 (define-regression session.a-destruction-that-is-left-is-finished.left-after-the-windows
   session.a-destruction-that-is-left-is-finished :drained :throw)
+
+(define-regression session.a-destruction-is-done-by-one-call.before-the-baton
+  session.a-destruction-is-done-by-one-call :destroying)
+
+(define-regression session.a-destruction-is-done-by-one-call.with-the-baton
+  session.a-destruction-is-done-by-one-call :drained)
+
+(define-regression session.a-loop-finishes-a-destruction-that-was-left.ended-one-loop
+  session.a-loop-finishes-a-destruction-that-was-left :kill 1)
+
+(define-regression session.a-loop-finishes-a-destruction-that-was-left.ended-two-loops
+  session.a-loop-finishes-a-destruction-that-was-left :kill 2)
+
+(define-regression session.a-loop-finishes-a-destruction-that-was-left.left-one-loop
+  session.a-loop-finishes-a-destruction-that-was-left :throw 1)
+
+(define-regression session.a-loop-finishes-a-destruction-that-was-left.left-two-loops
+  session.a-loop-finishes-a-destruction-that-was-left :throw 2)
+
+(define-regression session.a-window-that-is-not-disconnected-goes-with-its-port.first
+  session.a-window-that-is-not-disconnected-goes-with-its-port t)
+
+(define-regression session.a-window-that-is-not-disconnected-goes-with-its-port.second
+  session.a-window-that-is-not-disconnected-goes-with-its-port nil)
+
+(define-regression session.every-record-has-one-outcome.entered-calls-kill
+  session.every-record-has-one-outcome :entered :kill :calls 1)
+
+(define-regression session.every-record-has-one-outcome.entered-calls-throw
+  session.every-record-has-one-outcome :entered :throw :calls 1)
+
+(define-regression session.every-record-has-one-outcome.registered-close-kill
+  session.every-record-has-one-outcome :registered :kill :close 1)
+
+(define-regression session.every-record-has-one-outcome.registered-close-throw
+  session.every-record-has-one-outcome :registered :throw :close 1)
+
+(define-regression session.every-record-has-one-outcome.before-giving-timer-kill
+  session.every-record-has-one-outcome :before-giving :kill :timer 1)
+
+(define-regression session.every-record-has-one-outcome.before-giving-timer-throw
+  session.every-record-has-one-outcome :before-giving :throw :timer 1)
+
+(define-regression session.every-record-has-one-outcome.given-disconnect-kill
+  session.every-record-has-one-outcome :given :kill :disconnect 1)
+
+(define-regression session.every-record-has-one-outcome.given-disconnect-throw
+  session.every-record-has-one-outcome :given :throw :disconnect 1)
+
+(define-regression session.every-record-has-one-outcome.waited-calls-kill
+  session.every-record-has-one-outcome :waited :kill :calls 1)
+
+(define-regression session.every-record-has-one-outcome.waited-calls-throw
+  session.every-record-has-one-outcome :waited :throw :calls 1)
+
+(define-regression session.every-record-has-one-outcome.taken-close-kill
+  session.every-record-has-one-outcome :taken :kill :close 1)
+
+(define-regression session.every-record-has-one-outcome.taken-close-throw
+  session.every-record-has-one-outcome :taken :throw :close 1)
+
+(define-regression session.every-record-has-one-outcome.started-calls-kill
+  session.every-record-has-one-outcome :started :kill :calls 1)
+
+(define-regression session.every-record-has-one-outcome.started-calls-throw
+  session.every-record-has-one-outcome :started :throw :calls 1)
+
+(define-regression session.every-record-has-one-outcome.leaving-destroy-kill
+  session.every-record-has-one-outcome :leaving :kill :destroy 1)
+
+(define-regression session.every-record-has-one-outcome.leaving-destroy-throw
+  session.every-record-has-one-outcome :leaving :throw :destroy 1)
+
+(define-regression session.every-record-has-one-outcome.published-calls-kill
+  session.every-record-has-one-outcome :published :kill :calls 2)
+
+(define-regression session.every-record-has-one-outcome.published-calls-throw
+  session.every-record-has-one-outcome :published :throw :calls 2)
+
+(define-regression session.every-record-has-one-outcome.realized-close-kill
+  session.every-record-has-one-outcome :realized :kill :close 2)
+
+(define-regression session.every-record-has-one-outcome.realized-close-throw
+  session.every-record-has-one-outcome :realized :throw :close 2)
+
+(define-regression session.every-record-has-one-outcome.detached-disconnect-kill
+  session.every-record-has-one-outcome :detached :kill :disconnect 1)
+
+(define-regression session.every-record-has-one-outcome.detached-disconnect-throw
+  session.every-record-has-one-outcome :detached :throw :disconnect 1)
+
+(define-regression session.every-record-has-one-outcome.detached-destroy-kill
+  session.every-record-has-one-outcome :detached :kill :destroy 1)
+
+(define-regression session.every-record-has-one-outcome.detached-destroy-throw
+  session.every-record-has-one-outcome :detached :throw :destroy 1)
+
+(define-regression session.every-record-has-one-outcome.detached-destroy-kill-second
+  session.every-record-has-one-outcome :detached :kill :destroy 2)
+
+(define-regression session.every-record-has-one-outcome.detached-destroy-throw-second
+  session.every-record-has-one-outcome :detached :throw :destroy 2)
+
+(define-regression session.every-record-has-one-outcome.destroying-destroy-kill
+  session.every-record-has-one-outcome :destroying :kill :destroy 1)
+
+(define-regression session.every-record-has-one-outcome.destroying-destroy-throw
+  session.every-record-has-one-outcome :destroying :throw :destroy 1)
+
+(define-regression session.every-record-has-one-outcome.drained-destroy-kill
+  session.every-record-has-one-outcome :drained :kill :destroy 1)
+
+(define-regression session.every-record-has-one-outcome.drained-destroy-throw
+  session.every-record-has-one-outcome :drained :throw :destroy 1)
+
+(define-regression session.every-record-has-one-outcome.waiting-timer-kill
+  session.every-record-has-one-outcome :waiting :kill :timer 1)
+
+(define-regression session.every-record-has-one-outcome.waiting-timer-throw
+  session.every-record-has-one-outcome :waiting :throw :timer 1)
+
+(define-regression session.every-record-has-one-outcome.taken-timer-continue
+  session.every-record-has-one-outcome :taken :continue :timer 1)
+
+(define-regression session.every-record-has-one-outcome.given-close-continue
+  session.every-record-has-one-outcome :given :continue :close 1)
+
+(define-regression session.every-record-has-one-outcome.detached-destroy-continue
+  session.every-record-has-one-outcome :detached :continue :destroy 1)
+
+(define-regression session.every-record-has-one-outcome.waited-disconnect-continue
+  session.every-record-has-one-outcome :waited :continue :disconnect 1)

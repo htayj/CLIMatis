@@ -528,9 +528,13 @@
 ;;; there; the loop finds it out next.
 (defvar *loop-turn-p* nil)
 
+;;; True while the current thread processes events, so in every handler.
+(defvar *processing-events-p* nil)
+
 (defmethod clim3:process-events ((port framebuffer-port) &key (timeout 0))
   (let ((turn-p *loop-turn-p*)
-	(*loop-turn-p* nil))
+	(*loop-turn-p* nil)
+	(*processing-events-p* t))
     (unless turn-p
       (check-not-destroyed port))
     (check-may-wait port (baton port))
@@ -696,11 +700,24 @@
 (defmethod clim3-port:call-as-runner ((port framebuffer-port) function)
   (call-as-counted-runner port nil function))
 
+;;; Go on with destroying PORT, which is marked, if no thread is at it.
+(defun finish-destruction (port)
+  (unless (eq (destroy-stage port) :done)
+    (tear-down port)))
+
 (defmethod clim3:event-loop ((port framebuffer-port))
   (check-not-destroyed port)
-  (call-as-counted-runner
-   port t
-   (lambda ()
-     (loop until (clim3-ext:destroyed-p port)
-	   do (let ((*loop-turn-p* t))
-		(clim3:process-events port :timeout 1/2))))))
+  ;; A loop that a handler of this thread runs is not the outermost.
+  (let ((outermost-p (not *processing-events-p*)))
+    (call-as-counted-runner
+     port t
+     (lambda ()
+       (loop until (clim3-ext:destroyed-p port)
+	     do (let ((*loop-turn-p* t))
+		  (clim3:process-events port :timeout 1/2)))
+       ;; The thread that marked the port may have ended or left before
+       ;; it was done.  Then this thread, which is in no handler, goes on
+       ;; with it, unless another does.
+       (when outermost-p
+	 (finish-destruction port))
+       nil))))

@@ -2871,9 +2871,9 @@ gets the original function and the arguments."
 ;;; A thread that destroys a port is ended, or leaves, after it has marked
 ;;; the port or after it has taken the windows out.  After the mark nothing
 ;;; new is begun on the port: an event is not kept, a timer is canceled, a
-;;; window is refused.  If the thread has ended, the next call finishes; if
-;;; it lives, others leave it to that thread, which goes on when it calls
-;;; again.  Later than that the thread finishes where it leaves.
+;;; window is refused.  A thread that has ended or has left is at it no
+;;; more, so the next call, of whichever thread, finishes.  Later than
+;;; that the thread finishes where it leaves.
 (defproperty session.a-destruction-that-is-left-is-finished
     ((place (gen-member :destroying :drained))
      (way (gen-member :kill :throw)))
@@ -2934,17 +2934,13 @@ gets the original function and the arguments."
                 (holds (not (null (clim3-framebuffer::find-zone-entry port zone))))
                 (when (eq way :kill)
                   (join-thread-quietly thread 20))
-                (holds (eq (clim3:destroy-port port) (eq way :kill))
-                       "The value does not say whether the port is destroyed.")
-                (ecase way
-                  (:kill
-                   (holds-nothing-left port))
-                  (:throw
-                   (holds (eq (session-destroy-stage port) :draining)
-                          "A thread finishes what a living thread is at.")
-                   (bt:signal-semaphore again)
-                   (holds (bt:wait-on-semaphore finished :timeout 20))
-                   (holds-nothing-left port)))))
+                (holds (eq (clim3:destroy-port port) t)
+                       "The next call does not finish what a thread that ~
+                        ended or left has begun.")
+                (holds-nothing-left port)
+                (when (eq way :throw)
+                  (bt:signal-semaphore again)
+                  (holds (bt:wait-on-semaphore finished :timeout 20)))))
              (holds (null (clim3-ext:parent zone)))
              (holds (= closes 1)
                     "The connection is closed ~d times." closes))
@@ -2953,6 +2949,155 @@ gets the original function and the arguments."
           (join-thread-quietly thread 20))
         (clim3:destroy-port port)
         (unwrap-function 'clim3-framebuffer:close-port 'session-closes)))))
+
+;;; While a thread destroys a port, before it has the baton or while it
+;;; takes the windows out, a call of its own further in and a call of
+;;; another thread do nothing and say so.  The connection is closed once.
+(defproperty session.a-destruction-is-done-by-one-call
+    ((place (gen-member :destroying :drained)))
+    (:suite :clim3.properties.session)
+  (let ((port (clim3:make-port :test))
+        (zones (list (clim3:wrap) (clim3:wrap)))
+        (closes 0)
+        (asked-p nil)
+        (seen '()))
+    (flet ((hook (name)
+             (when (and (eq name place) (not asked-p))
+               (setf asked-p t)
+               (let ((other nil))
+                 (join-thread-quietly
+                  (bt:make-thread
+                   (lambda () (setf other (list (clim3:destroy-port port))))
+                   :name "other")
+                  20)
+                 (push (list (clim3:destroy-port port)
+                             other
+                             (session-destroy-stage port)
+                             closes)
+                       seen)))))
+      (unwind-protect
+           (progn
+             (wrap-function 'clim3-framebuffer:close-port 'session-closes
+                            (lambda (original port)
+                              (incf closes)
+                              (funcall original port)))
+             (dolist (zone zones)
+               (clim3:connect zone port))
+             (holds (eq (let ((clim3-framebuffer::*transition-hook* #'hook))
+                          (clim3:destroy-port port))
+                        t))
+             (holds (equal seen '((nil (nil) :draining 0)))
+                    "At ~s, of: the value of a call further in, that of ~
+                     another thread, the stage, how often the connection ~
+                     was closed: ~s"
+                    place seen)
+             (holds (= closes 1)
+                    "The connection is closed ~d times." closes)
+             (holds-nothing-left port))
+        (clim3:destroy-port port)
+        (unwrap-function 'clim3-framebuffer:close-port 'session-closes)))))
+
+;;; A thread that runs the loop marks the port in a handler and is ended,
+;;; or leaves, before it has taken anything out.  The other threads that
+;;; run the loop return from it because the port is marked, and one of them
+;;; finishes.  The connection is closed once.
+(defproperty session.a-loop-finishes-a-destruction-that-was-left
+    ((way (gen-member :kill :throw))
+     (loops (gen-integer-in 1 2)))
+    (:suite :clim3.properties.session)
+  (let ((port (clim3:make-port :test))
+        (zone (clim3:wrap))
+        (ready (bt:make-semaphore))
+        (done (bt:make-semaphore))
+        (gate (bt:make-semaphore))
+        (left-p nil)
+        (closes 0)
+        (runners '())
+        (thread nil))
+    (flet ((hook (name)
+             (when (and (eq name :destroying) (not left-p))
+               (setf left-p t)
+               (if (eq way :kill)
+                   (end-this-thread)
+                   (throw 'left nil)))))
+      (unwind-protect
+           (progn
+             (wrap-function 'clim3-framebuffer:close-port 'session-closes
+                            (lambda (original port)
+                              (incf closes)
+                              (funcall original port)))
+             (setf runners (loop repeat loops
+                                 collect (make-session-runner port)))
+             (setf thread
+                   (bt:make-thread
+                    (lambda ()
+                      (let ((clim3-port:*several-runners-p* t)
+                            (clim3-framebuffer::*transition-hook* #'hook))
+                        (unwind-protect
+                             (catch 'left
+                               (clim3-port:call-as-runner
+                                port
+                                (lambda ()
+                                  (clim3:connect zone port)
+                                  (bt:signal-semaphore ready)
+                                  (clim3:event-loop port))))
+                          (bt:signal-semaphore done))
+                        (bt:wait-on-semaphore gate :timeout 20)))
+                    :name "destroyer"))
+             (holds (bt:wait-on-semaphore ready :timeout 20))
+             (clim3-ext:post-event
+              port (list :call (clim3-framebuffer::find-zone-entry port zone)
+                         (lambda () (clim3:destroy-port port))))
+             (holds (bt:wait-on-semaphore done :timeout 20))
+             (holds left-p "The port was not marked in the handler.")
+             (dolist (runner runners)
+               (join-thread-quietly (session-runner-thread runner) 20)
+               (holds (not (bt:thread-alive-p (session-runner-thread runner)))
+                      "A loop does not return from a port that is marked."))
+             (holds-nothing-left port)
+             (holds (null (clim3-ext:parent zone)))
+             (holds (= closes 1)
+                    "The connection is closed ~d times." closes))
+        (bt:signal-semaphore gate)
+        (unless (null thread)
+          (join-thread-quietly thread 20))
+        (clim3:destroy-port port)
+        (unwrap-function 'clim3-framebuffer:close-port 'session-closes)))))
+
+;;; Code of a client leaves the disconnecting of a window before anything
+;;; of the window is taken away, while the port is destroyed.  The window
+;;; goes all the same, with what the window system has for it, and so do
+;;; the windows after it.
+(defproperty session.a-window-that-is-not-disconnected-goes-with-its-port
+    ((first-p (gen-boolean)))
+    (:suite :clim3.properties.session)
+  (let ((port (clim3:make-port :test))
+        (zones (list (clim3:wrap) (clim3:wrap)))
+        (entries '())
+        (victim nil)
+        (left-p nil))
+    (unwind-protect
+         (progn
+           (dolist (zone zones)
+             (clim3:connect zone port))
+           (setf entries (copy-list (clim3-framebuffer::zone-entries port)))
+           (setf victim (if first-p (first entries) (second entries)))
+           (wrap-function 'clim3-framebuffer::close-zone-entry 'session-left
+                          (lambda (original port entry continuation)
+                            (when (and (eq entry victim) (not left-p))
+                              (setf left-p t)
+                              (throw 'left nil))
+                            (funcall original port entry continuation)))
+           (catch 'left
+             (clim3:destroy-port port))
+           (holds left-p "The disconnecting was not left, so nothing is tried.")
+           (holds (notany #'clim3-framebuffer::realized-p entries)
+                  "The window system keeps a window of a port that is gone: ~s"
+                  (mapcar #'clim3-framebuffer::realized-p entries))
+           (holds (every (lambda (zone) (null (clim3-ext:parent zone))) zones))
+           (holds-nothing-left port))
+      (unwrap-function 'clim3-framebuffer::close-zone-entry 'session-left)
+      (clim3:destroy-port port))))
 
 ;;; A thread that connects a window has passed the test whether the port
 ;;; exists when another thread marks the port.  The window is refused, and
@@ -3016,3 +3161,438 @@ gets the original function and the arguments."
             (holds-nothing-left port)))
       (bt:signal-semaphore go-on)
       (clim3:destroy-port port)))))
+
+;;; What becomes of each record.
+;;;
+;;; Every record that is put into the mailbox of a port gets exactly one
+;;; outcome, and it gets it at the moment at which it leaves the list, not
+;;; by what is true later.  The log below notes each record when it is put
+;;; in, when it is replaced by a later one of its kind, and when it is
+;;; taken out, with the thread that does it, the reason, and the thread
+;;; that the record was for at that moment.  A call notes when it starts
+;;; and when it has ended.
+
+(defstruct (record-log (:constructor make-record-log (port)))
+  (lock (bt:make-lock "record log"))
+  port
+  ;; Each note is a list: the event, what happened, the thread, more.
+  (notes '())
+  ;; For each thread, what it last answered when it was asked whether a
+  ;; record is its own.
+  (claims '()))
+
+(defvar *record-log* nil)
+
+;;; Why the current thread takes records out of the list, if that is known
+;;; where it happens.
+(defvar *record-reason* nil)
+
+(defun note-record (log event what &optional more)
+  (bt:with-lock-held ((record-log-lock log))
+    (push (list event what (bt:current-thread) more) (record-log-notes log))))
+
+(defun record-target (port event token)
+  "The thread that EVENT is for now, and whether its window is known.  The
+caller holds the lock of the mailbox."
+  (let ((entry (second event)))
+    (cond ((null entry)
+           (values token t))
+          ((and (typep entry 'clim3-framebuffer::zone-entry)
+                (member entry (clim3-framebuffer::zone-entries port) :test #'eq))
+           (values (clim3-framebuffer::owner entry) t))
+          (t
+           (values nil nil)))))
+
+(defun call-with-record-log (port function)
+  "Call FUNCTION with a log of what becomes of the records of PORT."
+  (let ((log (make-record-log port))
+        (mailbox (clim3-ext:event-queue port))
+        (names '()))
+    (labels ((wrap (name wrapper)
+               (push name names)
+               (wrap-function name 'record-log wrapper))
+             (reason (name reason)
+               (wrap name
+                     (lambda (original &rest arguments)
+                       (let ((*record-reason* (or *record-reason* reason)))
+                         (apply original arguments))))))
+      (unwind-protect
+           (progn
+             (setf *record-log* log)
+             (wrap 'clim3-port::append-record
+                   (lambda (original box event token)
+                     (when (eq box mailbox)
+                       (note-record log event :born))
+                     (funcall original box event token)))
+             (wrap 'clim3-port::replaces-p
+                   (lambda (original new old)
+                     (let ((result (funcall original new old)))
+                       (when result
+                         (note-record log old :merged)
+                         (note-record log new :born))
+                       result)))
+             (wrap 'clim3-framebuffer::claim-event
+                   (lambda (original port thread event token &optional take-p)
+                     (let ((claim (funcall original port thread event token
+                                           take-p)))
+                       (bt:with-lock-held ((record-log-lock log))
+                         (setf (getf (record-log-claims log) thread) claim))
+                       claim)))
+             (wrap 'clim3-port::remove-record
+                   (lambda (original box previous cell)
+                     (when (and (eq box mailbox) (not (null (car cell))))
+                       (let* ((event (car (car cell)))
+                              (thread (bt:current-thread))
+                              (claim (bt:with-lock-held ((record-log-lock log))
+                                       (getf (record-log-claims log) thread))))
+                         (multiple-value-bind (target known-p)
+                             (record-target port event (cdr (car cell)))
+                           (note-record
+                            log event :gone
+                            (list (cond ((not (null *record-reason*))
+                                         *record-reason*)
+                                        ((eq claim :drop) :dropped)
+                                        ((eq claim :take) :claimed)
+                                        (t :unknown))
+                                  target
+                                  (or (null target) (bt:thread-alive-p target))
+                                  known-p)))))
+                     (funcall original box previous cell)))
+             (reason 'clim3-framebuffer::begin-close :window)
+             (reason 'clim3-framebuffer::settle-firing :claimed)
+             (reason 'clim3-port:cancel-timer :cancelled)
+             (reason 'clim3-port:mailbox-clear :port)
+             (reason 'clim3-port:delete-records-if :decided)
+             (funcall function log))
+        (setf *record-log* nil)
+        (dolist (name names)
+          (unwrap-function name 'record-log))))))
+
+(defun post-noted-call (log port entry function &key token)
+  "Post a call of FUNCTION for the window of ENTRY, or for the thread TOKEN,
+that notes in LOG when it starts and when it has ended.  Return the event."
+  (let ((event (list :call entry nil)))
+    (setf (third event)
+          (lambda ()
+            (note-record log event :started)
+            (funcall function)
+            (note-record log event :ended)))
+    (if (null entry)
+        (clim3-port:mailbox-push (clim3-ext:event-queue port) event :token token)
+        (clim3-ext:post-event port event))
+    event))
+
+(defun record-outcomes (log leavers)
+  "Return a list with the outcome of each record in LOG, as a list of the
+event and a keyword, in the order in which the records were put in, and a
+list of what is wrong.  LEAVERS are the threads that have left what they
+were doing."
+  (let* ((port (record-log-port log))
+         (mailbox (clim3-ext:event-queue port))
+         (notes (reverse (bt:with-lock-held ((record-log-lock log))
+                           (copy-list (record-log-notes log)))))
+         (events '())
+         (outcomes '())
+         (wrong '()))
+    (dolist (note notes)
+      (when (eq (second note) :born)
+        (pushnew (first note) events :test #'eq)))
+    (setf events (reverse events))
+    (flet ((notes-of (event what)
+             (remove-if-not (lambda (note)
+                              (and (eq (first note) event)
+                                   (eq (second note) what)))
+                            notes))
+           (wrong (event control &rest arguments)
+             (push (list* (first event) (apply #'format nil control arguments))
+                   wrong)))
+      (dolist (event events)
+        (let ((gone (notes-of event :gone))
+              (merged (notes-of event :merged))
+              (started (notes-of event :started))
+              (ended (notes-of event :ended))
+              (outcome nil))
+          (cond ((> (+ (length gone) (length merged)) 1)
+                 (wrong event "has left the list more than once: ~s"
+                        (mapcar #'fourth gone)))
+                ((not (null merged))
+                 (setf outcome :merged))
+                ((null gone)
+                 (if (clim3-port:with-mailbox-locked (mailbox)
+                       (clim3-port:record-present-p mailbox event))
+                     (setf outcome :pending)
+                     (wrong event "is not in the list and never left it")))
+                (t
+                 (destructuring-bind (reason target alive-p known-p)
+                     (fourth (first gone))
+                   (let ((taker (third (first gone))))
+                     (ecase reason
+                       (:claimed
+                        (cond ((not known-p)
+                               (setf outcome :revoked-with-its-window))
+                              ((not (or (null target)
+                                        (eq target taker)
+                                        (not alive-p)
+                                        (eq (first event) :close)))
+                               (wrong event "was for ~s and was taken by ~s"
+                                      target taker))
+                              ((not (eq (first event) :call))
+                               (setf outcome :handled))
+                              ((and (not (null target)) (not alive-p))
+                               (setf outcome :dropped-with-its-thread))
+                              ((and (= (length started) 1) (= (length ended) 1))
+                               (setf outcome :handled))
+                              ((member taker leavers :test #'eq)
+                               (setf outcome :abandoned))
+                              (t
+                               (wrong event "was taken by ~s and not handled"
+                                      taker))))
+                       (:dropped
+                        (if alive-p
+                            (wrong event "was dropped though ~s lives" target)
+                            (setf outcome :dropped-with-its-thread)))
+                       (:window (setf outcome :revoked-with-its-window))
+                       (:port (setf outcome :revoked-with-the-port))
+                       (:cancelled (setf outcome :cancelled))
+                       (:decided
+                        (if (eq (first event) :close)
+                            (setf outcome :decided)
+                            (wrong event "was deleted like a request to close")))
+                       (:unknown
+                        (wrong event "left the list for no known reason")))))))
+          (when (> (length started) 1)
+            (wrong event "was handled ~d times" (length started)))
+          (when (and (not (null started))
+                     (not (member outcome '(:handled :abandoned))))
+            (wrong event "was handled and is ~s" outcome))
+          (when (and (not (null started)) (not (null gone))
+                     (not (eq (third (first started)) (third (first gone)))))
+            (wrong event "was taken by ~s and handled by ~s"
+                   (third (first gone)) (third (first started))))
+          (push (list event outcome) outcomes)))
+      ;; What a thread handles, it handles in the order of arrival.
+      (let ((order (remove-if-not (lambda (note) (eq (second note) :started))
+                                  notes))
+            (threads '()))
+        (dolist (note order)
+          (pushnew (third note) threads :test #'eq))
+        (dolist (thread threads)
+          (let ((positions (loop for note in order
+                                 when (eq (third note) thread)
+                                   collect (position (first note) events
+                                                     :test #'eq))))
+            (unless (equal positions (sort (copy-list positions) #'<))
+              (push (list :call (format nil "~s handled its calls in the order ~s"
+                                        thread positions))
+                    wrong))))))
+    (values (reverse outcomes) (reverse wrong))))
+
+;;; Return true if a thread passes PLACE in SCENE for certain.
+(defun record-scene-reaches-p (place scene)
+  (case place
+    (:started (eq scene :calls))
+    ((:destroying :drained :leaving) (eq scene :destroy))
+    (:detached (member scene '(:disconnect :destroy)))
+    (:waiting nil)
+    (t t)))
+
+;;; A thread that runs the loop leaves at one of the places between two
+;;; transitions, in one of three ways, while records of every kind are
+;;; under way: calls for both threads, calls for the thread itself, moves,
+;;; requests to close, events of timers, and what follows when the thread
+;;; disconnects the first of its two windows or destroys the port.  Each record gets exactly
+;;; one outcome that is right at the moment at which it leaves the list.
+;;; What the other thread is to handle, it handles.
+(defproperty session.every-record-has-one-outcome
+    ((place (apply #'gen-member clim3-framebuffer::*transition-places*))
+     (way (gen-member :kill :throw :continue))
+     (scene (gen-member :calls :close :timer :disconnect :destroy))
+     (occurrence (gen-integer-in 1 3)))
+    (:suite :clim3.properties.session)
+  (let* ((port (clim3:make-port :test))
+         (sleeper (make-session-runner port))
+         (zone (make-session-timer-zone #'identity))
+         (second-zone (clim3:wrap))
+         (client (make-instance 'session-timer-client :function #'identity))
+         (ready (bt:make-semaphore))
+         (gate (bt:make-semaphore))
+         (seen 0)
+         (left-p nil)
+         (refused-p nil)
+         (timers '())
+         (victim nil))
+    (labels ((hook (name)
+               (when (and (eq name place) (not left-p))
+                 (incf seen)
+                 (when (= seen occurrence)
+                   (setf left-p t)
+                   (leave-at-place way))))
+             (decide (condition)
+               (let ((restart (find-restart 'continue condition)))
+                 (unless (or refused-p (null restart))
+                   (setf refused-p t)
+                   (invoke-restart restart))))
+             (work ()
+               (clim3-port:call-as-runner
+                port
+                (lambda ()
+                  (clim3:connect zone port)
+                  (clim3:connect second-zone port)
+                  (bt:signal-semaphore ready)
+                  (catch 'session-end
+                    (loop
+                      (when (clim3-ext:destroyed-p port)
+                        (return))
+                      (with-simple-restart (abort "Run the loop again.")
+                        (handler-bind ((clim3:close-requested #'decide))
+                          (return (clim3:event-loop port)))))))))
+             (entry ()
+               (clim3-framebuffer::find-zone-entry port zone))
+             (act (log entry)
+               (ecase scene
+                 (:calls
+                  ;; The thread gives the baton and takes it again.
+                  (post-noted-call
+                   log port entry
+                   (lambda ()
+                     (let ((baton (clim3-framebuffer::baton port)))
+                       (clim3-framebuffer::call-without-baton
+                        baton
+                        (lambda ()
+                          (clim3-framebuffer::call-with-baton
+                           baton (constantly nil))))))))
+                 (:close
+                  (clim3-ext:post-event port (list :close entry))
+                  (post-noted-call log port entry (constantly nil))
+                  (clim3-ext:post-event port (list :close entry)))
+                 (:timer
+                  (post-noted-call
+                   log port entry
+                   (lambda ()
+                     (push (clim3:schedule zone 0 :repeat 1/100 :port port)
+                           timers)
+                     (push (clim3:schedule client 0 :port port) timers))))
+                 (:disconnect
+                  (post-noted-call log port entry
+                                   (lambda () (clim3:disconnect zone port))))
+                 (:destroy
+                  (post-noted-call log port entry
+                                   (lambda () (clim3:destroy-port port)))))))
+      (call-with-record-log
+       port
+       (lambda (log)
+         (unwind-protect
+              (progn
+                (setf victim
+                      (bt:make-thread
+                       (lambda ()
+                         (let ((clim3-port:*several-runners-p* t)
+                               (clim3-framebuffer::*transition-hook* #'hook))
+                           (unwind-protect
+                                (catch 'left
+                                  (handler-bind ((leave-probe #'continue))
+                                    (handler-case (work)
+                                      (clim3:connection-lost () nil))))
+                             (bt:signal-semaphore ready))
+                           (bt:wait-on-semaphore gate :timeout 20)))
+                       :name "victim"))
+                (holds (bt:wait-on-semaphore ready :timeout 20))
+                (let ((own '()))
+                  (flet ((post-round ()
+                           (push (post-noted-call log port
+                                                  (session-entry port sleeper)
+                                                  (constantly nil))
+                                 own)
+                           (let ((entry (entry)))
+                             (unless (null entry)
+                               (post-noted-call log port entry (constantly nil))
+                               (clim3-ext:post-event
+                                port (list :motion entry 1 1))
+                               (clim3-ext:post-event
+                                port (list :motion entry 2 2))))
+                           (post-noted-call log port nil (constantly nil)
+                                            :token victim)))
+                    (post-round)
+                    (let ((entry (entry)))
+                      (unless (null entry)
+                        (act log entry)))
+                    (post-round)
+                    (sleep 1/10)
+                    (unless (eq scene :destroy)
+                      (post-round))
+                    (sleep 1/10)
+                    ;; A record that is put in for a thread that has ended
+                    ;; goes when a thread next takes one that comes later.
+                    (unless (eq scene :destroy)
+                      (push (post-noted-call log port
+                                             (session-entry port sleeper)
+                                             (constantly nil))
+                            own)))
+                  ;; If the thread that was to destroy the port has ended,
+                  ;; somebody else must, or the port stays as it is.
+                  (when (eq scene :destroy)
+                    (clim3:destroy-port port))
+                  (mapc #'clim3:cancel timers)
+                  ;; Until the last call has been handled or the port is
+                  ;; gone, and nothing more happens.
+                  (session-wait-until
+                   (lambda ()
+                     (let ((count (length (record-log-notes log))))
+                       (sleep 1/10)
+                       (and (= count (length (record-log-notes log)))
+                            (or (clim3-ext:destroyed-p port)
+                                (null own)
+                                (find-if (lambda (note)
+                                           (and (eq (first note) (first own))
+                                                (eq (second note) :ended)))
+                                         (record-log-notes log))))))
+                   5)
+                  (when (and (= occurrence 1)
+                             (record-scene-reaches-p place scene))
+                    (holds left-p "The place ~s is not passed in the scene ~s."
+                           place scene))
+                  (multiple-value-bind (outcomes wrong)
+                      (record-outcomes
+                       log (if (and left-p (not (eq way :continue)))
+                               (list victim)
+                               '()))
+                    (holds (null wrong)
+                           "After a thread left at ~s by ~s in the scene ~s: ~
+                            ~{~%  ~s~}"
+                           place way scene wrong)
+                    ;; A record waits only for a thread that lives and
+                    ;; does not run the loop.
+                    (holds (every (lambda (pair)
+                                    (or (not (eq (second pair) :pending))
+                                        (and (bt:thread-alive-p victim)
+                                             (null (assoc victim
+                                                          (clim3-framebuffer::runners
+                                                           port))))))
+                                  outcomes)
+                           "Records wait though their thread runs or is gone: ~s"
+                           (remove :pending outcomes
+                                   :key #'second :test-not #'eq))
+                    ;; The thread that sleeps gets what is its own.
+                    (unless (eq scene :destroy)
+                      (holds (every (lambda (event)
+                                      (eq (second (assoc event outcomes
+                                                         :test #'eq))
+                                          :handled))
+                                    own)
+                             "The other thread has not handled its calls: ~s"
+                             (mapcar (lambda (event)
+                                       (second (assoc event outcomes
+                                                      :test #'eq)))
+                                     own))))))
+           (mapc #'clim3:cancel timers)
+           (bt:signal-semaphore gate)
+           (let ((entry (entry)))
+             (unless (null entry)
+               (clim3-ext:post-event
+                port (list :call entry (lambda () (throw 'session-end nil))))))
+           (join-thread-quietly victim 5)
+           (when (bt:thread-alive-p victim)
+             (kill-thread victim)
+             (join-thread-quietly victim 5))
+           (end-session-runner port sleeper)
+           (clim3:destroy-port port)))))))

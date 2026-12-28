@@ -6540,6 +6540,31 @@
      :function clim3-framebuffer::end-destruction)
   (constantly nil))
 
+(define-planted-defect session.a-thread-that-left-stays-the-destroyer
+    (:suite :clim3.properties.session
+     :function clim3-framebuffer::leave-destruction)
+  (constantly nil))
+
+(define-planted-defect session.a-loop-leaves-a-port-half-destroyed
+    (:suite :clim3.properties.session
+     :function clim3-framebuffer::finish-destruction)
+  (constantly nil))
+
+(define-planted-defect session.a-call-further-in-destroys-the-port-too
+    (:suite :clim3.properties.session
+     :function clim3-framebuffer::begin-destruction)
+  (lambda (port)
+    (let ((clim3-framebuffer::*draining-ports* '()))
+      (call-original port))))
+
+(define-planted-defect session.a-window-that-is-not-disconnected-keeps-its-native-window
+    (:suite :clim3.properties.session
+     :function clim3-framebuffer::roll-back-zone-entry)
+  (lambda (port entry)
+    (if (clim3-ext:destroyed-p port)
+        (clim3-framebuffer::remove-zone-entry port entry)
+        (call-original port entry))))
+
 (define-planted-defect session.a-timer-that-nobody-handles-is-not-reported
     (:suite :clim3.properties.session
      :function clim3-framebuffer::report-waiting-timers)

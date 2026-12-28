@@ -1268,7 +1268,6 @@
   (check-not-destroyed port)
   (let ((entry (make-zone-entry port zone))
 	(clim3:*port* port)
-	(published-p nil)
 	(committed-p nil)
 	(width 0)
 	(height 0))
@@ -1278,7 +1277,6 @@
 	     ;; The entry must exist when we set the parent of the zone,
 	     ;; because that is when the motion zones look for it.
 	     (add-zone-entry port entry)
-	     (setf published-p t)
 	     (clim3-runtime:with-leaving-allowed
 	       (transition :published)
 	       (setf (clim3-ext:parent zone) port)
@@ -1288,7 +1286,8 @@
 	       (transition :realized))
 	     (commit-zone-entry port entry)
 	     (setf committed-p t))
-	(when (and published-p (not committed-p))
+	(when (and (not committed-p)
+		   (member entry (zone-entries port) :test #'eq))
 	  (roll-back-zone-entry port entry))))
     (when (window-size-p (width entry) (height entry)
 			 (window-scale entry) width height)
@@ -1354,7 +1353,9 @@
       (unwind-protect
 	   (unwind-protect
 		(clim3:disconnect (zone entry) port)
-	     (remove-zone-entry port entry))
+	     ;; DISCONNECT was left before it took the window out.
+	     (when (member entry (zone-entries port) :test #'eq)
+	       (roll-back-zone-entry port entry)))
 	(disconnect-every-zone port)))))
 
 ;;; Destroying a port has three stages.  First, in one step, the port is
@@ -1366,7 +1367,7 @@
 ;;; is never closed: a thread that waits for it, or comes later, takes it
 ;;; and finds that there is nothing for it to do.
 
-;;; The ports that the current thread is taking everything out of.
+;;; The ports that the current thread is destroying, from the mark on.
 (defvar *draining-ports* '())
 
 ;;; In one step: PORT is marked as being destroyed by the current thread.
@@ -1394,6 +1395,19 @@
 	       (wake-row (baton port))
 	       t))))))
 
+;;; In one step: the current thread, which has marked PORT, is at it no
+;;; more.  If the port is not done, whoever calls next goes on with it.
+(defun leave-destruction (port)
+  (clim3-port:with-mailbox-locked ((clim3-ext:event-queue port))
+    (when (eq (destroyer port) (bt:current-thread))
+      (setf (destroyer port) nil))))
+
+;;; Return true if it is still the current thread that destroys PORT.
+(defun destroyer-p (port)
+  (clim3-port:with-mailbox-locked ((clim3-ext:event-queue port))
+    (and (eq (destroy-stage port) :draining)
+	 (eq (destroyer port) (bt:current-thread)))))
+
 ;;; In one step: nothing of PORT is left.
 (defun end-destruction (port)
   (let ((mailbox (clim3-ext:event-queue port)))
@@ -1404,21 +1418,27 @@
       (wake-row (baton port)))))
 
 (defun tear-down (port)
-  (when (begin-destruction port)
-    (transition :destroying)
-    (call-with-baton
-     (baton port)
-     (lambda ()
-       (let ((*draining-ports* (cons port *draining-ports*)))
-	 (unwind-protect
-	      (progn
-		(disconnect-every-zone port)
-		(transition :drained))
-	   (clim3-port:mailbox-clear (clim3-ext:event-queue port))
-	   ;; The connection is closed and that is noted, or neither.
-	   (clim3-runtime:without-leaving
-	     (close-port port)
-	     (end-destruction port)))))))
+  (clim3-runtime:without-leaving
+    (when (begin-destruction port)
+      (unwind-protect
+	   (clim3-runtime:with-leaving-allowed
+	     (let ((*draining-ports* (cons port *draining-ports*)))
+	       (transition :destroying)
+	       (call-with-baton
+		(baton port)
+		(lambda ()
+		  (when (destroyer-p port)
+		    (unwind-protect
+			 (progn
+			   (disconnect-every-zone port)
+			   (transition :drained))
+		      (clim3-port:mailbox-clear (clim3-ext:event-queue port))
+		      ;; The connection is closed and that is noted, or
+		      ;; neither.
+		      (clim3-runtime:without-leaving
+			(close-port port)
+			(end-destruction port))))))))
+	(leave-destruction port))))
   (eq (destroy-stage port) :done))
 
 (defmethod clim3:destroy-port ((port framebuffer-port))
