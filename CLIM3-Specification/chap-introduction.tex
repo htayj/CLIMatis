@@ -34,11 +34,13 @@ full library, including the Wayland and X11 display backends
 (\code{:sdl} and \code{:clx-framebuffer}), Fontconfig font lookup, and
 image file reading and writing.
 
-Clozure CL (tested on x86-64 Linux, version 1.13) is supported for
-headless use, covering the core library through \code{clim3-application}
-and the offscreen \code{clim3-framebuffer} backend (layout, painting,
-bidirectional text, paragraphs, streams, tables, presentations,
-commands, dialogs, and inspection).  Unicode character properties and
+On Clozure CL (x86-64 Linux, version 1.13), headless use is partly
+tested: the test modules for layout, tables, painting, text,
+bidirectional text, children, paths, and drawing pass on the offscreen
+\code{clim3-framebuffer} backend.  The systems through
+\code{clim3-application} and \code{clim3-inspect} load there and pass a
+smoke test, while presentations, commands, dialogs, and typed input have
+not yet been tested on Clozure CL.  Unicode character properties and
 NFC pair normalization are loaded from ICU via CFFI; set the environment
 variable \code{CLIM3\_ICU\_LIBRARY} to the versioned \code{libicuuc.so}
 file before loading \code{clim3-characters}.  Fontconfig queries are not
