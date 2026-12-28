@@ -71,8 +71,10 @@
 ;;; and take LOCK again, also when the wait is left.  Between the release
 ;;; and the wait no call of WAKE-ALL by a thread that holds LOCK is missed.
 ;;; The wait can end without such a call, so the caller looks again.
-(defmacro wait-with-lock (place lock seconds)
-  `(sb-thread:condition-wait ,place ,lock :timeout ,seconds))
+(defun wait-with-lock (place lock seconds)
+  (or (sb-thread:condition-wait place lock :timeout seconds)
+      ;; After a timeout the lock is not held.
+      (progn (sb-thread:grab-mutex lock) nil)))
 
 ;;; Every thread that waits at PLACE goes on.  The caller holds the lock
 ;;; that they wait with.
