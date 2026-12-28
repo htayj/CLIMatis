@@ -1074,19 +1074,37 @@
 ;;; leaving.  An entry whose debtor is gone is finished by any thread that
 ;;; has the baton: see FINISH-ABANDONED-ENTRIES.
 
-;;; In one step: the window of ENTRY exists and is like any other.  The
-;;; threads that wait are woken, because input for it may have come.
+;;; With the lock.  Return true if ENTRY is still being connected to PORT:
+;;; code that ran meanwhile has neither taken it away nor destroyed the
+;;; port.
+(defun connecting-p (port entry)
+  (and (not (clim3-ext:destroyed-p port))
+       (eq (entry-state entry) :provisional)
+       (member entry (zone-entries port) :test #'eq)))
+
+(defun check-connecting (port entry)
+  (unless (clim3-port:with-mailbox-locked ((clim3-ext:event-queue port))
+	    (connecting-p port entry))
+    (check-not-destroyed port)
+    (error "The window of ~s was taken away while it was being connected."
+	   (zone entry))))
+
+;;; In one step: the window of ENTRY exists and is like any other, if it is
+;;; still being connected; return true then.  The threads that wait are
+;;; woken, because input for it may have come.
 (defun commit-zone-entry (port entry)
   (let ((mailbox (clim3-ext:event-queue port)))
-    (clim3-port:with-mailbox-locked (mailbox)
-      (setf (entry-state entry) :live)
-      (setf (debtor entry) nil))
-    (clim3-port:mailbox-wake mailbox)))
+    (when (clim3-port:with-mailbox-locked (mailbox)
+	    (when (connecting-p port entry)
+	      (setf (entry-state entry) :live)
+	      (setf (debtor entry) nil)
+	      t))
+      (clim3-port:mailbox-wake mailbox)
+      t)))
 
 ;;; In one step: ENTRY is out of the list of PORT.
 (defun remove-zone-entry (port entry)
   (clim3-port:with-mailbox-locked ((clim3-ext:event-queue port))
-    (setf (reservations port) (remove entry (reservations port)))
     (setf (zone-entries port) (remove entry (zone-entries port)))
     (setf (debtor entry) nil)))
 
@@ -1104,11 +1122,24 @@
     (realize-zone-entry port entry width height)
     (setf (realized-p entry) t)))
 
+;;; If the window system signals an error instead of destroying the
+;;; window, the note stays, and whoever finishes with the entry tries
+;;; again; a backend destroys what is left of a window that was destroyed
+;;; in part.
 (defun destroy-noted (port entry)
   (clim3-runtime:without-leaving
     (when (realized-p entry)
-      (setf (realized-p entry) nil)
-      (destroy-zone-entry port entry))))
+      (destroy-zone-entry port entry)
+      (setf (realized-p entry) nil))))
+
+;;; Return true if no other entry of PORT has the zone of ENTRY.  Code that
+;;; ran while the zone was being connected can have disconnected it and
+;;; connected it again.
+(defun only-entry-of-its-zone-p (port entry)
+  (notany (lambda (other)
+	    (and (not (eq other entry))
+		 (eq (zone other) (zone entry))))
+	  (zone-entries port)))
 
 ;;; Undo what CONNECT has done for ENTRY, which never became a window like
 ;;; any other.  If this is left, the entry stays without a debtor.
@@ -1118,7 +1149,8 @@
 	 (unwind-protect
 	      (destroy-noted port entry)
 	   (unwind-protect
-		(when (eq (clim3-ext:parent (zone entry)) port)
+		(when (and (eq (clim3-ext:parent (zone entry)) port)
+			   (only-entry-of-its-zone-p port entry))
 		  (setf (clim3-ext:parent (zone entry)) nil))
 	     (remove-zone-entry port entry)
 	     (setf finished-p t)))
@@ -1134,13 +1166,11 @@
 ;;; thread itself in an event loop that the handler runs; its other events
 ;;; are handled as always.  The request is settled, and is out of the
 ;;; mailbox, when the thread disconnects the window, when a handler
-;;; refuses with CONTINUE, or, if a handler has transferred control, when
-;;; the thread next looks for an event, which counts as a refusal.  If the
-;;; thread ends instead, the request goes with the window.  Nothing is
-;;; decided where the handler is left, since the thread can not know there
-;;; whether it is ending.  The requests to close the window that arrive
-;;; while a handler runs are part of the one that is being decided; one
-;;; that arrives later is a new request.
+;;; refuses with CONTINUE, or where the handlers are left in any other
+;;; way, which counts as a refusal: a transfer of control, or the end of
+;;; the thread, whose window then goes for that reason.  The requests to
+;;; close the window that arrive while a handler runs are part of the one
+;;; that is being decided; one that arrives later is a new request.
 
 ;;; The entries whose request to close the current thread is deciding.
 (defvar *deciding* '())
@@ -1157,14 +1187,12 @@
        (clim3-ext:event-queue port)
        (lambda (other) (eq other event)))
       (setf (reserved-close entry) nil)
-      (setf (decider entry) nil)
-      (setf (reservations port) (remove entry (reservations port))))))
+      (setf (decider entry) nil))))
 
 ;;; With the lock: EVENT is put to the current thread.
-(defun reserve-close (port entry event)
+(defun reserve-close (entry event)
   (setf (reserved-close entry) event)
-  (setf (decider entry) (bt:current-thread))
-  (push entry (reservations port)))
+  (setf (decider entry) (bt:current-thread)))
 
 ;;; In one step: the request that was put to the current thread for ENTRY
 ;;; is settled.
@@ -1173,35 +1201,34 @@
     (when (eq (decider entry) (bt:current-thread))
       (forget-reservation port entry))))
 
-;;; Settle the requests whose handlers the current thread has left by a
-;;; transfer of control.
-(defun settle-left-closes (port)
-  (let ((thread (bt:current-thread)))
-    (unless (null (reservations port))
-      (clim3-port:with-mailbox-locked ((clim3-ext:event-queue port))
-	(loop for entry in (reservations port)
-	      do (when (and (eq (decider entry) thread)
-			    (not (member entry *deciding* :test #'eq)))
-		   (forget-reservation port entry)))))))
-
-;;; In one step: the requests to close ENTRY that have arrived while its
-;;; thread decided are part of the one that it decided.
-(defun merge-closes (port entry)
+;;; In one step: the handlers of the current thread have been asked about
+;;; ENTRY.  The requests to close it that have arrived meanwhile are part
+;;; of the one that was decided.  If LEFT-P is true, the handlers were left
+;;; by a transfer of control, or because the thread is being ended, which
+;;; is a refusal: the request is settled.
+(defun end-deciding (port entry left-p)
   (clim3-port:with-mailbox-locked ((clim3-ext:event-queue port))
     (let ((reserved (reserved-close entry)))
       (clim3-port:delete-records-if
        (clim3-ext:event-queue port)
        (lambda (event)
 	 (and (not (eq event reserved))
-	      (close-of-entry-p port entry event)))))))
+	      (close-of-entry-p port entry event)))))
+    (when (and left-p
+	       (eq (decider entry) (bt:current-thread))
+	       (not (member entry *deciding* :test #'eq)))
+      (forget-reservation port entry))))
 
 ;;; Call FUNCTION, which asks the handlers of the current thread whether
 ;;; the window of ENTRY is to be closed.
 (defun call-deciding (port entry function)
-  (unwind-protect
-       (let ((*deciding* (cons entry *deciding*)))
-	 (funcall function))
-    (merge-closes port entry)))
+  (let ((left-p t))
+    (unwind-protect
+	 (multiple-value-prog1
+	     (let ((*deciding* (cons entry *deciding*)))
+	       (funcall function))
+	   (setf left-p nil))
+      (end-deciding port entry left-p))))
 
 ;;; In one step: ENTRY is being disconnected by the current thread, and is
 ;;; out of the list of PORT, so no event is dispatched to it any more.
@@ -1236,6 +1263,9 @@
     (clim3-runtime:without-leaving
       (unwind-protect
 	   (progn
+	     ;; The event of a timer whose zone has gone to another window
+	     ;; goes with the zone, not with this window.
+	     (retarget-firings port)
 	     (begin-close port entry)
 	     (setf begun-p t)
 	     (unwind-protect
@@ -1281,13 +1311,21 @@
 	       (transition :published)
 	       (setf (clim3-ext:parent zone) port)
 	       (setf (values width height) (initial-window-size zone)))
+	     ;; What ran since the entry was published can have taken it away
+	     ;; again, or destroyed the port.
+	     (check-connecting port entry)
 	     (realize-noted port entry width height)
 	     (clim3-runtime:with-leaving-allowed
 	       (transition :realized))
-	     (commit-zone-entry port entry)
-	     (setf committed-p t))
+	     (if (commit-zone-entry port entry)
+		 (setf committed-p t)
+		 (check-connecting port entry)))
+	;; Also when the entry is not in the list any more: what the window
+	;; system has for it goes, and the zone has no parent.
 	(when (and (not committed-p)
-		   (member entry (zone-entries port) :test #'eq))
+		   (or (member entry (zone-entries port) :test #'eq)
+		       (realized-p entry)
+		       (eq (clim3-ext:parent zone) port)))
 	  (roll-back-zone-entry port entry))))
     (when (window-size-p (width entry) (height entry)
 			 (window-scale entry) width height)
@@ -1437,22 +1475,40 @@
 		      ;; neither.
 		      (clim3-runtime:without-leaving
 			(close-port port)
-			(end-destruction port))))))))
+			(end-destruction port)))))
+		;; If the thread leaves with the port not done, it is at it
+		;; no more before it gives the baton, so that whoever has the
+		;; baton next goes on instead of finding it busy.
+		(lambda ()
+		  (leave-destruction port)))))
 	(leave-destruction port))))
   (eq (destroy-stage port) :done))
 
+;;; Return true if the current thread destroys PORT itself: it has the
+;;; baton, whether it runs the event loop or not; or it counts as a thread
+;;; that runs the loop, in which case it takes the baton, for instance from
+;;; the debugger; or no thread runs the loop; or the port is marked
+;;; already.
+(defun destroys-itself-p (port)
+  (or (clim3-ext:destroyed-p port)
+      (holds-baton-p (baton port))
+      (clim3-port:with-mailbox-locked ((clim3-ext:event-queue port))
+	(or (not (null (assoc (bt:current-thread) (runners port) :test #'eq)))
+	    (null (live-runners port))))))
+
+;;; A thread that does not destroy the port itself asks the threads that
+;;; run the loop: the request is for none of them in particular, so
+;;; whichever looks first takes it, and it does not go with a thread that
+;;; leaves.
 (defmethod clim3:destroy-port ((port framebuffer-port))
-  (let ((thread (clim3-port:event-loop-thread port)))
-    (cond ((eq (destroy-stage port) :done)
-	   t)
-	  ((or (clim3-ext:destroyed-p port)
-	       (null thread)
-	       (eq thread (bt:current-thread))
-	       (not (bt:thread-alive-p thread)))
-	   (tear-down port))
-	  (t
-	   (clim3-ext:post-event port (list :destroy nil))
-	   nil))))
+  (cond ((eq (destroy-stage port) :done)
+	 t)
+	((destroys-itself-p port)
+	 (tear-down port))
+	(t
+	 (clim3-port:mailbox-push (clim3-ext:event-queue port)
+				  (list :destroy nil))
+	 nil)))
 
 ;;; Some other thread has destroyed PORT.
 (defun handle-destruction (port)

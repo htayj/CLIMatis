@@ -53,3 +53,26 @@ function and the arguments."
 
 (defun unwrap-function (name tag)
   (sb-int:unencapsulate name tag))
+
+(defun deadlines-p ()
+  t)
+
+(defun call-with-deadline (seconds function)
+  "Call FUNCTION with a deadline of SECONDS and return its values, or
+:TIMEOUT if the deadline expires."
+  (handler-case (sb-sys:with-deadline (:seconds seconds) (funcall function))
+    (sb-sys:deadline-timeout () :timeout)))
+
+(defun deadline-in-force-p ()
+  "True if a deadline is in force here, as the Lisp itself sees it."
+  (not (null sb-impl::*deadline*)))
+
+(defun call-cancelling-deadline (function)
+  "Call FUNCTION; a deadline that expires in it is cancelled where it expires."
+  (handler-bind ((sb-sys:deadline-timeout
+                   (lambda (condition) (sb-sys:cancel-deadline condition))))
+    (funcall function)))
+
+(defun holding-lock-p (lock)
+  "True if the current thread holds LOCK."
+  (sb-thread:holding-mutex-p lock))

@@ -90,3 +90,20 @@ function and the arguments."
     (when entry
       (setf *wrapped-functions* (remove entry *wrapped-functions*)
             (fdefinition name) (third entry)))))
+
+(defun deadlines-p ()
+  nil)
+
+(defun call-with-deadline (seconds function)
+  (declare (ignore seconds))
+  (funcall function))
+
+(defun deadline-in-force-p ()
+  nil)
+
+(defun call-cancelling-deadline (function)
+  (funcall function))
+
+(defun holding-lock-p (lock)
+  (declare (ignore lock))
+  t)

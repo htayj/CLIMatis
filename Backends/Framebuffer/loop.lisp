@@ -101,7 +101,7 @@
 				(member entry *deciding* :test #'eq))
 			    :leave)
 			   ((not take-p) :take)
-			   (t (reserve-close port entry event)
+			   (t (reserve-close entry event)
 			      :reserve)))
 		    ;; The event is the reason to disconnect the window.
 		    ;; To look changes nothing.
@@ -112,7 +112,8 @@
 		    ;; whatever becomes of the thread that takes the event.
 		    ((and (close-event-p event)
 			  (not (active-runner-p port owner)))
-		     (setf (close-wanted-p entry) t)
+		     (when take-p
+		       (setf (close-wanted-p entry) t))
 		     :take)
 		    (t :leave)))))))
 
@@ -172,15 +173,18 @@
 	     (:disconnect (disconnect-abandoned port entry))
 	     (:request
 	      ;; The owner is back; it is asked like for any request.
-	      (clim3-port:with-mailbox-locked ((clim3-ext:event-queue port))
-		(setf (close-wanted-p entry) nil))
-	      (clim3-ext:post-event port (list :close entry))))))
+	      (let ((mailbox (clim3-ext:event-queue port)))
+		(clim3-port:with-mailbox-locked (mailbox)
+		  (when (close-wanted-p entry)
+		    (setf (close-wanted-p entry) nil)
+		    (clim3-port:push-record mailbox (list :close entry)
+					    nil))))))))
 
 ;;; Return the next event that the current thread is to handle, or NIL.
 ;;; An event that it takes for a window of another thread is the reason to
 ;;; disconnect that window.  The current thread has the baton.
 (defun take-event (port)
-  (settle-left-closes port)
+  (retarget-firings port)
   (loop with thread = (bt:current-thread)
 	with claim = (claim-function port t)
 	for raw = (clim3-port:mailbox-pop (clim3-ext:event-queue port)
@@ -387,6 +391,17 @@
 	  (t
 	   (clim3:cancel timer)))))
 
+;;; The events of timers in the mailbox of PORT are for the windows in
+;;; which the zones of their timers are now.  The current thread has the
+;;; baton, without which nobody walks from a zone to its window; so this
+;;; is done before a thread chooses what is its own, and before the events
+;;; of a window that goes are taken out.
+(defun retarget-firings (port)
+  (let ((mailbox (clim3-ext:event-queue port)))
+    (dolist (event (clim3-port:window-firings mailbox))
+      (clim3-port:retarget-firing mailbox event
+				  (firing-window port (third event))))))
+
 ;;; In one step: EVENT, the event of a timer that the current thread has
 ;;; reserved, is settled.  WINDOW is what FIRING-WINDOW returns for the
 ;;; timer now.  If the event has left the mailbox meanwhile, nothing
@@ -511,6 +526,7 @@
 
 (defmethod clim3-port:call-releasing-baton ((port framebuffer-port) function)
   (check-holds-baton port (baton port))
+  (check-not-critical port "releases the baton of")
   (call-without-baton (baton port)
 		      (lambda ()
 			(let ((*baton-released-p* t))
@@ -528,16 +544,19 @@
 ;;; there; the loop finds it out next.
 (defvar *loop-turn-p* nil)
 
-;;; True while the current thread processes events, so in every handler.
-(defvar *processing-events-p* nil)
+;;; The ports whose events the current thread is processing, so the ports
+;;; that it is in a handler of.
+(defvar *processing-ports* '())
 
 (defmethod clim3:process-events ((port framebuffer-port) &key (timeout 0))
   (let ((turn-p *loop-turn-p*)
 	(*loop-turn-p* nil)
-	(*processing-events-p* t))
+	(*processing-ports* (cons port *processing-ports*)))
     (unless turn-p
       (check-not-destroyed port))
     (check-may-wait port (baton port))
+    (when (plusp timeout)
+      (check-not-critical port "waits for an event of"))
     (if (and (member port *counted-ports* :test #'eq)
 	     (holds-baton-p (baton port)))
 	(process-events-with-baton port timeout)
@@ -634,7 +653,9 @@
 ;;; runner.  What it has done so far is noted in STATE with interrupts
 ;;; off, inside of the form that undoes it, so wherever control leaves,
 ;;; exactly what was done is undone: the thread is no runner and gives the
-;;; baton, unless it had it before.  Code of clients runs only inside:
+;;; baton, unless it had it before.  A thread that counts already and does
+;;; not have the baton takes it for the call and gives it afterwards, so
+;;; FUNCTION never runs without it.  Code of clients runs only inside:
 ;;; the windows of threads that have ended are disconnected after the
 ;;; thread is a runner and before it stops being one, so that it does not
 ;;; depend on who leaves first what becomes of them.  If that code
@@ -644,16 +665,30 @@
 	 (mailbox (clim3-ext:event-queue port))
 	 (thread (bt:current-thread))
 	 (borrowed-p (holds-baton-p baton))
+	 (marked-p nil)
 	 (state nil))
     (check-may-wait port baton)
     (clim3-runtime:without-leaving
       (unwind-protect
 	   (progn
 	     (cond ((clim3-port:with-mailbox-locked (mailbox)
-		      (unless (null (find-runner port thread))
-			(count-runner port loop-p 1)
-			t))
-		    (setf state :nested))
+		      (let ((runner (find-runner port thread)))
+			(unless (null runner)
+			  (count-runner port loop-p 1)
+			  ;; The first run of the thread that is not just
+			  ;; one call of PROCESS-EVENTS begins here.
+			  (when (and strict-p (null (fourth runner)))
+			    (setf (fourth runner)
+				  (clim3-port:timer-mark mailbox))
+			    (setf marked-p t))
+			  t)))
+		    (setf state :nested)
+		    ;; To count is not to have the baton: the thread may be
+		    ;; in the debugger, or in an interruption of its wait.
+		    (unless borrowed-p
+		      (clim3-runtime:with-leaving-as-outside
+			(take-baton baton))
+		      (setf state :nested-taken)))
 		   (t
 		    (clim3-runtime:with-leaving-allowed
 		      (when strict-p
@@ -680,9 +715,17 @@
 		      (disconnect-windows-of-dead-threads port))
 		    (funcall function))))))
 	(case state
-	  (:nested
+	  ((:nested :nested-taken)
 	   (clim3-port:with-mailbox-locked (mailbox)
-	     (count-runner port loop-p -1)))
+	     (when marked-p
+	       (let ((runner (find-runner port thread)))
+		 (unless (null runner)
+		   (clim3-port:cancel-timers-since mailbox thread
+						   (fourth runner))
+		   (setf (fourth runner) nil))))
+	     (count-runner port loop-p -1))
+	   (when (eq state :nested-taken)
+	     (give-baton baton)))
 	  (:entered
 	   (unwind-protect
 		(when (holds-baton-p baton)
@@ -707,8 +750,8 @@
 
 (defmethod clim3:event-loop ((port framebuffer-port))
   (check-not-destroyed port)
-  ;; A loop that a handler of this thread runs is not the outermost.
-  (let ((outermost-p (not *processing-events-p*)))
+  ;; A loop that a handler of this port runs is not the outermost.
+  (let ((outermost-p (not (member port *processing-ports* :test #'eq))))
     (call-as-counted-runner
      port t
      (lambda ()

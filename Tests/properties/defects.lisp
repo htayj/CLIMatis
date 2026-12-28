@@ -6356,20 +6356,21 @@
 
 (define-planted-defect session.a-close-that-was-left-is-never-settled
     (:suite :clim3.properties.session
-     :function clim3-framebuffer::settle-left-closes)
-  (constantly nil))
+     :function clim3-framebuffer::end-deciding)
+  (lambda (port entry left-p)
+    (declare (ignore left-p))
+    (call-original port entry nil)))
 
 (define-planted-defect session.a-close-that-was-left-comes-again
     (:suite :clim3.properties.session
-     :function clim3-framebuffer::settle-left-closes)
-  (lambda (port)
-    (clim3-port:with-mailbox-locked ((clim3-ext:event-queue port))
-      (dolist (entry (clim3-framebuffer::reservations port))
+     :function clim3-framebuffer::end-deciding)
+  (lambda (port entry left-p)
+    (call-original port entry nil)
+    (when left-p
+      (clim3-port:with-mailbox-locked ((clim3-ext:event-queue port))
         (when (eq (clim3-framebuffer::decider entry) (bt:current-thread))
           (setf (clim3-framebuffer::reserved-close entry) nil)
-          (setf (clim3-framebuffer::decider entry) nil)
-          (setf (clim3-framebuffer::reservations port)
-                (remove entry (clim3-framebuffer::reservations port))))))))
+          (setf (clim3-framebuffer::decider entry) nil))))))
 
 (define-planted-defect session.a-close-of-a-dead-thread-stays-reserved
     (:suite :clim3.properties.session
@@ -6398,8 +6399,13 @@
 
 (define-planted-defect session.closes-that-came-meanwhile-are-new-requests
     (:suite :clim3.properties.session
-     :function clim3-framebuffer::merge-closes)
-  (constantly nil))
+     :function clim3-framebuffer::end-deciding)
+  (lambda (port entry left-p)
+    (when left-p
+      (clim3-port:with-mailbox-locked ((clim3-ext:event-queue port))
+        (when (and (eq (clim3-framebuffer::decider entry) (bt:current-thread))
+                   (not (member entry clim3-framebuffer::*deciding*)))
+          (clim3-framebuffer::forget-reservation port entry))))))
 
 (define-planted-defect session.a-window-is-closed-whatever-happened-meanwhile
     (:suite :clim3.properties.session
@@ -6545,6 +6551,13 @@
      :function clim3-framebuffer::leave-destruction)
   (constantly nil))
 
+(define-planted-defect session.a-handler-of-any-port-keeps-a-loop-from-finishing
+    (:suite :clim3.properties.session
+     :function clim3-framebuffer::finish-destruction)
+  (lambda (port)
+    (when (null clim3-framebuffer::*processing-ports*)
+      (call-original port))))
+
 (define-planted-defect session.a-loop-leaves-a-port-half-destroyed
     (:suite :clim3.properties.session
      :function clim3-framebuffer::finish-destruction)
@@ -6579,3 +6592,80 @@
     (:suite :clim3.properties.runtime :function clim3-runtime:wake-all)
   (lambda (place)
     (sb-thread:condition-notify place)))
+
+(define-planted-defect mailbox.a-call-for-the-window-does-not-end-the-merging
+    (:suite :clim3.properties.mailbox :function clim3-port::input-p)
+  (lambda (event)
+    (not (eq (first event) :call))))
+
+(define-planted-defect runtime.a-deadline-leaves-a-wait-without-the-lock
+    (:suite :clim3.properties.runtime :function clim3-runtime:wait-with-lock)
+  (lambda (place lock seconds)
+    (or (sb-thread:condition-wait place lock :timeout seconds)
+        (progn (sb-thread:grab-mutex lock) nil))))
+
+(define-planted-defect session.a-thread-in-the-debugger-does-not-wait-for-the-baton
+    (:suite :clim3.properties.session :function clim3-framebuffer::take-baton)
+  (lambda (baton &key timeout)
+    (if (clim3-framebuffer::in-debugger-p)
+        t
+        (call-original baton :timeout timeout))))
+
+(define-planted-defect session.a-critical-section-gives-the-baton
+    (:suite :clim3.properties.session
+     :function clim3-framebuffer::check-not-critical)
+  (constantly nil))
+
+(define-planted-defect session.a-connect-does-not-look-again
+    (:suite :clim3.properties.session :function clim3-framebuffer::connecting-p)
+  (constantly t))
+
+(define-planted-defect session.a-window-that-was-not-connected-takes-the-parent
+    (:suite :clim3.properties.session
+     :function clim3-framebuffer::only-entry-of-its-zone-p)
+  (constantly t))
+
+(define-planted-defect session.who-has-the-baton-asks-the-threads-that-run
+    (:suite :clim3.properties.session
+     :function clim3-framebuffer::destroys-itself-p)
+  (lambda (port)
+    (or (clim3-ext:destroyed-p port)
+        (let ((runners (clim3-framebuffer::live-runners port)))
+          (or (null runners)
+              (eq (first runners) (bt:current-thread)))))))
+
+(define-planted-defect session.a-runner-without-the-baton-asks-itself
+    (:suite :clim3.properties.session
+     :function clim3-framebuffer::destroys-itself-p)
+  (lambda (port)
+    (or (clim3-ext:destroyed-p port)
+        (clim3-framebuffer::holds-baton-p (clim3-framebuffer::baton port))
+        (null (clim3-framebuffer::live-runners port)))))
+
+(define-planted-defect session.a-timer-event-stays-with-the-window-it-left
+    (:suite :clim3.properties.session
+     :function clim3-framebuffer::retarget-firings)
+  (constantly nil))
+
+(define-planted-defect session.who-left-a-destruction-is-at-it-until-the-baton-went
+    (:suite :clim3.properties.session
+     :function clim3-framebuffer::leave-destruction)
+  (lambda (port)
+    (unless (clim3-framebuffer::holds-baton-p (clim3-framebuffer::baton port))
+      (call-original port))))
+
+(define-planted-defect session.a-look-notes-a-request-to-close
+    (:suite :clim3.properties.session :function clim3-framebuffer::claim-event)
+  (lambda (port thread event token &optional take-p)
+    (declare (ignore take-p))
+    (call-original port thread event token t)))
+
+(define-planted-defect session.a-run-inside-of-a-call-counts-as-the-call
+    (:suite :clim3.properties.session
+     :function clim3-framebuffer::call-as-counted-runner)
+  (lambda (port loop-p function &key (strict-p t))
+    (call-original
+     port loop-p function
+     :strict-p (and strict-p
+                    (null (clim3-framebuffer::find-runner
+                           port (bt:current-thread)))))))

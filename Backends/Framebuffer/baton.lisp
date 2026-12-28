@@ -243,10 +243,14 @@
 
 ;;; Call FUNCTION with BATON, and return its values.  If the current thread
 ;;; did not have it before, it gives it back.  The wait for it can be
-;;; interrupted.
-(defun call-with-baton (baton function)
+;;; interrupted.  FINALLY, if it is given, is called when this is left in
+;;; any way, also when FUNCTION was not called, and before the baton is
+;;; given.
+(defun call-with-baton (baton function &optional finally)
   (cond ((holds-baton-p baton)
-	 (funcall function))
+	 (unwind-protect (funcall function)
+	   (unless (null finally)
+	     (funcall finally))))
 	(t
 	 (clim3-runtime:without-leaving
 	   (unwind-protect
@@ -256,6 +260,8 @@
 		  (clim3-runtime:with-leaving-allowed
 		    (transition :started)
 		    (funcall function)))
+	     (unless (null finally)
+	       (funcall finally))
 	     (give-baton baton))))))
 
 ;;; True while the current thread has let go of a baton with
@@ -276,6 +282,15 @@
     (error "The thread ~s waits for an event of ~s inside of WITH-BATON, ~
             which would let other threads run in the middle of it."
 	   (bt:current-thread) port)))
+
+;;; Inside of a critical section the other threads must not run, so the
+;;; baton is not given there.  Only the debugger is entered there, and it
+;;; keeps the baton: see ENTER-DEBUGGER.
+(defun check-not-critical (port what)
+  (when (plusp clim3-ext:*critical-sections*)
+    (error "The thread ~s ~a ~s inside of a critical section, which would ~
+            let other threads see what is half done."
+	   (bt:current-thread) what port)))
 
 (defun check-holds-baton (port baton)
   (unless (holds-baton-p baton)

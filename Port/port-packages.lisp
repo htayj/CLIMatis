@@ -20,7 +20,8 @@
    #:mailbox-clear #:delete-records-if #:record-present-p #:wake-waiters
    #:mailbox-timers
    #:mailbox-clock
-   #:due-timers #:fire-timers #:cancel-timer #:cancel-timers-if #:close-mailbox #:mailbox-closed-p #:timer-mark #:cancel-timers-since
+   #:due-timers #:fire-timers #:cancel-timer #:cancel-timers-if #:close-mailbox #:mailbox-closed-p #:push-record
+   #:window-firings #:retarget-firing #:timer-mark #:cancel-timers-since
    #:timer-listed-p #:timer-fired-at #:timer-reported-p
    #:client
    #:tag

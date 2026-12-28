@@ -293,3 +293,141 @@ and in a part whose waits can be left."
   (holds (equal (multiple-value-list
                  (clim3-runtime:without-deadline (values-list numbers)))
                 numbers)))
+
+;;; A deadline and a request to end the thread act at the same places.  A
+;;; deadline that runs out while a stretch waits for a lock that another
+;;; thread holds does not expire there.  It expires in a part that can be
+;;; left, in a wait that can be left, and at the first wait after the
+;;; stretch.  What a handler does to it in such a part holds afterwards.
+(defproperty runtime.a-deadline-expires-only-where-a-stretch-can-be-left
+    ((shape (gen-member :plain :allowed :allowed-in-nested :as-outside
+                        :nested-in-allowed :cancelled)))
+    (:suite :clim3.properties.runtime :cost :window
+     :skip-when (if (deadlines-p) nil "This Lisp has no deadlines."))
+  (let* ((lock (bt:make-lock "Runtime trial"))
+         (held-p nil)
+         (marks '())
+         (holder (bt:make-thread
+                  (lambda ()
+                    (bt:with-lock-held (lock)
+                      (setf held-p t)
+                      (sleep 3/10)))
+                  :name "Runtime holder")))
+    (flet ((mark (name)
+             (push name marks))
+           (take ()
+             (bt:with-lock-held (lock)
+               (push :got marks))))
+      (runtime-wait-until (lambda () held-p))
+      (let ((result
+              (call-with-deadline
+               1/10
+               (lambda ()
+                 (ecase shape
+                   (:plain
+                    (clim3-runtime:without-leaving
+                      (take)))
+                   (:allowed
+                    (clim3-runtime:without-leaving
+                      (clim3-runtime:with-leaving-allowed
+                        (take))
+                      (mark :past)))
+                   (:allowed-in-nested
+                    (clim3-runtime:without-leaving
+                      (clim3-runtime:without-leaving
+                        (clim3-runtime:with-leaving-allowed
+                          (take)))
+                      (mark :past)))
+                   (:as-outside
+                    (clim3-runtime:without-leaving
+                      (clim3-runtime:with-leaving-as-outside
+                        (take))
+                      (mark :past)))
+                   (:nested-in-allowed
+                    (clim3-runtime:without-leaving
+                      (clim3-runtime:with-leaving-allowed
+                        (clim3-runtime:without-leaving
+                          (take))
+                        (mark :inner)
+                        (sleep 1/100)
+                        (mark :past))))
+                   (:cancelled
+                    (clim3-runtime:without-leaving
+                      (clim3-runtime:with-leaving-allowed
+                        (call-cancelling-deadline #'take)))))
+                 (mark :end)
+                 (sleep 1/100)
+                 :returned))))
+        (bt:join-thread holder)
+        (holds (equal (list result (reverse marks))
+                      (ecase shape
+                        (:plain '(:timeout (:got :end)))
+                        ((:allowed :as-outside) '(:timeout ()))
+                        (:allowed-in-nested '(:timeout (:got :past :end)))
+                        (:nested-in-allowed '(:timeout (:got :inner)))
+                        (:cancelled '(:returned (:got :end)))))
+               "With a deadline in the shape ~s: ~s" shape
+               (list result (reverse marks)))))))
+
+;;; The deadline that a stretch takes away and gives back is the one that
+;;; the Lisp looks at.
+(defproperty runtime.a-stretch-knows-the-deadline-of-the-lisp
+    ((seconds (gen-integer-in 10 20)))
+    (:suite :clim3.properties.runtime
+     :skip-when (if (deadlines-p) nil "This Lisp has no deadlines."))
+  (holds (not (deadline-in-force-p)))
+  (holds (equal (call-with-deadline
+                 seconds
+                 (lambda ()
+                   (list (deadline-in-force-p)
+                         (clim3-runtime:without-leaving
+                           (list (deadline-in-force-p)
+                                 (clim3-runtime:with-leaving-allowed
+                                   (deadline-in-force-p))
+                                 (clim3-runtime:with-leaving-as-outside
+                                   (deadline-in-force-p))
+                                 (clim3-runtime:without-leaving
+                                   (clim3-runtime:with-leaving-allowed
+                                     (deadline-in-force-p)))
+                                 (clim3-runtime:without-deadline
+                                   (deadline-in-force-p))))
+                         (deadline-in-force-p))))
+                '(t (nil t t nil nil) t)))
+  (holds (not (deadline-in-force-p))))
+
+;;; A deadline runs out while a wait that can be left takes the lock again,
+;;; which another thread holds.  However the wait ends then, the thread
+;;; holds the lock.
+(defproperty runtime.the-lock-is-held-when-a-deadline-ends-a-wait
+    ((woken-p (gen-boolean)))
+    (:suite :clim3.properties.runtime :cost :window
+     :skip-when (if (deadlines-p) nil "This Lisp has no deadlines."))
+  (let* ((lock (bt:make-lock "Runtime trial"))
+         (place (clim3-runtime:make-waiting-place "Runtime trial"))
+         (waiting-p nil)
+         (seen :none)
+         (holder (bt:make-thread
+                  (lambda ()
+                    (runtime-wait-until (lambda () waiting-p))
+                    (bt:with-lock-held (lock)
+                      (when woken-p
+                        (clim3-runtime:wake-all place))
+                      (sleep 3/10)))
+                  :name "Runtime holder")))
+    (call-with-deadline
+     15/100
+     (lambda ()
+       (bt:with-lock-held (lock)
+         (clim3-runtime:without-leaving
+           (unwind-protect
+                (progn
+                  (setf waiting-p t)
+                  (clim3-runtime:with-leaving-as-outside
+                    (clim3-runtime:wait-with-lock place lock
+                                                  (if woken-p 2 1/20))))
+             (setf seen (holding-lock-p lock)))))))
+    (bt:join-thread holder)
+    (holds (eq seen t)
+           "After a wait that a deadline ended, the thread holds the lock: ~s"
+           seen)
+    (holds (not (runtime-held-p lock)))))

@@ -6576,6 +6576,12 @@
 (define-regression session.a-loop-finishes-a-destruction-that-was-left.left-two-loops
   session.a-loop-finishes-a-destruction-that-was-left :throw 2)
 
+(define-regression session.a-loop-in-a-handler-of-another-port-finishes.ended
+  session.a-loop-in-a-handler-of-another-port-finishes :kill)
+
+(define-regression session.a-loop-in-a-handler-of-another-port-finishes.left
+  session.a-loop-in-a-handler-of-another-port-finishes :throw)
+
 (define-regression session.a-window-that-is-not-disconnected-goes-with-its-port.first
   session.a-window-that-is-not-disconnected-goes-with-its-port t)
 
@@ -6689,3 +6695,120 @@
 
 (define-regression session.every-record-has-one-outcome.waited-disconnect-continue
   session.every-record-has-one-outcome :waited :continue :disconnect 1)
+
+(define-regression session.a-deadline-leaves-nothing-behind.leaving
+  session.a-deadline-leaves-nothing-behind :leaving)
+
+(define-regression session.a-deadline-leaves-nothing-behind.entered
+  session.a-deadline-leaves-nothing-behind :entered)
+
+(define-regression session.a-deadline-leaves-nothing-behind.registered
+  session.a-deadline-leaves-nothing-behind :registered)
+
+(define-regression session.a-critical-section-does-not-give-the-baton.release
+  session.a-critical-section-does-not-give-the-baton :release)
+
+(define-regression session.a-critical-section-does-not-give-the-baton.wait
+  session.a-critical-section-does-not-give-the-baton :wait)
+
+(define-regression session.a-handler-in-the-debugger-has-the-baton.long
+  session.a-handler-in-the-debugger-has-the-baton 3/10)
+
+(define-regression session.a-handler-in-the-debugger-has-the-baton.short
+  session.a-handler-in-the-debugger-has-the-baton 1/10)
+
+(define-regression session.a-timer-goes-to-the-thread-of-its-zone.alone
+  session.a-timer-goes-to-the-thread-of-its-zone 0)
+
+(define-regression session.a-timer-goes-to-the-thread-of-its-zone.before-a-call
+  session.a-timer-goes-to-the-thread-of-its-zone 1)
+
+(define-regression session.who-has-the-baton-destroys.runner
+  session.who-has-the-baton-destroys t)
+
+(define-regression session.who-has-the-baton-destroys.borrower
+  session.who-has-the-baton-destroys nil)
+
+(define-regression session.a-close-refused-by-leaving-is-settled.thrown
+  session.a-close-refused-by-leaving-is-settled :throw)
+
+(define-regression session.a-close-refused-by-leaving-is-settled.ended
+  session.a-close-refused-by-leaving-is-settled :kill)
+
+(define-regression session.a-record-of-the-window-ends-the-merging-of-moves.call
+  session.a-record-of-the-window-ends-the-merging-of-moves :call)
+
+(define-regression session.a-record-of-the-window-ends-the-merging-of-moves.close
+  session.a-record-of-the-window-ends-the-merging-of-moves :close)
+
+(define-regression session.a-record-of-the-window-ends-the-merging-of-moves.timer
+  session.a-record-of-the-window-ends-the-merging-of-moves :timer)
+
+(define-regression session.a-connect-finds-the-port-gone.published
+  session.a-connect-finds-the-port-gone :published)
+
+(define-regression session.a-connect-finds-the-port-gone.realized
+  session.a-connect-finds-the-port-gone :realized)
+
+(define-regression runtime.a-deadline-expires-only-where-a-stretch-can-be-left.plain
+  runtime.a-deadline-expires-only-where-a-stretch-can-be-left :plain)
+
+(define-regression runtime.a-deadline-expires-only-where-a-stretch-can-be-left.allowed
+  runtime.a-deadline-expires-only-where-a-stretch-can-be-left :allowed)
+
+(define-regression runtime.a-deadline-expires-only-where-a-stretch-can-be-left.allowed-in-nested
+  runtime.a-deadline-expires-only-where-a-stretch-can-be-left :allowed-in-nested)
+
+(define-regression runtime.a-deadline-expires-only-where-a-stretch-can-be-left.as-outside
+  runtime.a-deadline-expires-only-where-a-stretch-can-be-left :as-outside)
+
+(define-regression runtime.a-deadline-expires-only-where-a-stretch-can-be-left.nested-in-allowed
+  runtime.a-deadline-expires-only-where-a-stretch-can-be-left :nested-in-allowed)
+
+(define-regression runtime.a-deadline-expires-only-where-a-stretch-can-be-left.cancelled
+  runtime.a-deadline-expires-only-where-a-stretch-can-be-left :cancelled)
+
+(define-regression runtime.the-lock-is-held-when-a-deadline-ends-a-wait.woken
+  runtime.the-lock-is-held-when-a-deadline-ends-a-wait t)
+
+(define-regression runtime.the-lock-is-held-when-a-deadline-ends-a-wait.timed-out
+  runtime.the-lock-is-held-when-a-deadline-ends-a-wait nil)
+
+(define-regression session.a-runner-without-the-baton-destroys-itself.debugger
+  session.a-runner-without-the-baton-destroys-itself :debugger)
+
+(define-regression session.a-runner-without-the-baton-destroys-itself.released
+  session.a-runner-without-the-baton-destroys-itself :released)
+
+(define-regression session.a-zone-connected-again-meanwhile-keeps-its-window.published
+  session.a-zone-connected-again-meanwhile-keeps-its-window :published)
+
+(define-regression session.a-zone-connected-again-meanwhile-keeps-its-window.realized
+  session.a-zone-connected-again-meanwhile-keeps-its-window :realized)
+
+(define-regression session.who-leaves-a-destruction-is-not-at-it-when-the-baton-goes.thrown
+  session.who-leaves-a-destruction-is-not-at-it-when-the-baton-goes :throw)
+
+(define-regression session.who-leaves-a-destruction-is-not-at-it-when-the-baton-goes.ended
+  session.who-leaves-a-destruction-is-not-at-it-when-the-baton-goes :kill)
+
+(define-regression session.a-run-inside-of-one-call-takes-its-timers-along.returned
+  session.a-run-inside-of-one-call-takes-its-timers-along :return)
+
+(define-regression session.a-run-inside-of-one-call-takes-its-timers-along.thrown
+  session.a-run-inside-of-one-call-takes-its-timers-along :throw)
+
+(define-regression session.a-wait-in-a-critical-section-is-refused-before-anything-happens.short
+  session.a-wait-in-a-critical-section-is-refused-before-anything-happens 1/50)
+
+(define-regression session.a-wait-in-a-critical-section-is-refused-before-anything-happens.long
+  session.a-wait-in-a-critical-section-is-refused-before-anything-happens 1/2)
+
+(define-regression mailbox.matches-model.a-call-for-the-window-between-two-moves
+  mailbox.matches-model ((:push :motion 2 0) (:push :call 2 0) (:push :motion 2 0)))
+
+(define-regression mailbox.matches-model.a-call-for-no-window-between-two-moves
+  mailbox.matches-model ((:push :motion 2 0) (:push :call 0 0) (:push :motion 2 0)))
+
+(define-regression runtime.a-stretch-knows-the-deadline-of-the-lisp.fifteen
+  runtime.a-stretch-knows-the-deadline-of-the-lisp 15)

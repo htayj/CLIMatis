@@ -26,8 +26,11 @@
 
 (defparameter *replaceable-kinds* '(:motion :resize))
 
+;;; True if EVENT is for a window.  Every such event is the last of its
+;;; window when it arrives, so a move replaces an earlier move only if
+;;; nothing else for that window lies between them.
 (defun input-p (event)
-  (not (eq (first event) :call)))
+  (not (null (second event))))
 
 (defun seconds-now ()
   (/ (get-internal-real-time) internal-time-units-per-second))
@@ -58,6 +61,8 @@
   ;; The timers whose event in the list is for no window, and so waits for
   ;; the thread of the timer.
   (waiting-timers '())
+  ;; The events of timers in the list that are for a window.
+  (window-firings '())
   ;; True when the port is being destroyed or is gone.  Nothing is put
   ;; into the mailbox any more then.
   (closed-p nil)
@@ -122,21 +127,25 @@
 ;;; that it is for, or NIL.
 (defun mailbox-push (mailbox event &key token)
   (with-mailbox-locked (mailbox)
-    (unless (mailbox-closed-p mailbox)
-      (let ((cell (if (input-p event)
-		      (last-input-cell mailbox (second event))
-		      nil)))
-	(cond ((or (null cell) (not (replaces-p event (car (car cell)))))
-	       (append-record mailbox event token))
-	      ((eq cell (mailbox-last mailbox))
-	       (setf (car (car cell)) event))
-	      (t
-	       (setf (car cell) nil)
-	       (decf (mailbox-count mailbox))
-	       (forget-last-input mailbox cell)
-	       (append-record mailbox event token))))
-      (wake-waiters mailbox)))
+    (push-record mailbox event token))
   event)
+
+;;; The caller holds the lock.
+(defun push-record (mailbox event token)
+  (unless (mailbox-closed-p mailbox)
+    (let ((cell (if (input-p event)
+		    (last-input-cell mailbox (second event))
+		    nil)))
+      (cond ((or (null cell) (not (replaces-p event (car (car cell)))))
+	     (append-record mailbox event token))
+	    ((eq cell (mailbox-last mailbox))
+	     (setf (car (car cell)) event))
+	    (t
+	     (setf (car cell) nil)
+	     (decf (mailbox-count mailbox))
+	     (forget-last-input mailbox cell)
+	     (append-record mailbox event token))))
+    (wake-waiters mailbox)))
 
 ;;; Nothing is put into MAILBOX from now on, and the threads that wait
 ;;; there look again.  The caller holds the lock.
@@ -156,6 +165,9 @@
   (let ((event (car (car cell))))
     (when (eq (first event) :timer)
       (setf (timer-listed-p (third event)) nil)
+      (unless (null (mailbox-window-firings mailbox))
+	(setf (mailbox-window-firings mailbox)
+	      (delete event (mailbox-window-firings mailbox) :test #'eq)))
       (unless (null (mailbox-waiting-timers mailbox))
 	(setf (mailbox-waiting-timers mailbox)
 	      (delete (third event) (mailbox-waiting-timers mailbox)
@@ -386,10 +398,35 @@
 	 (unless (timer-listed-p timer)
 	   (setf (timer-listed-p timer) t)
 	   (setf (timer-fired-at timer) now)
-	   (when (null window)
-	     (push timer (mailbox-waiting-timers mailbox)))
-	   (append-record mailbox (list :timer window timer)
-			  (if (null window) (timer-thread timer) nil))))))
+	   (let ((event (list :timer window timer)))
+	     (if (null window)
+		 (push timer (mailbox-waiting-timers mailbox))
+		 (push event (mailbox-window-firings mailbox)))
+	     (append-record mailbox event
+			    (if (null window) (timer-thread timer) nil)))))))
+
+;;; Return the events of timers in the list of MAILBOX that are for a
+;;; window.
+(defun window-firings (mailbox)
+  (if (null (mailbox-window-firings mailbox))
+      '()
+      (with-mailbox-locked (mailbox)
+	(copy-list (mailbox-window-firings mailbox)))))
+
+;;; In one step: EVENT, the event of a timer, is for WINDOW from now on, at
+;;; the place where it is, if it is still in the list.  If WINDOW is :NONE,
+;;; the timer is cancelled.  A move for the new window that comes later
+;;; does not replace one from before.
+(defun retarget-firing (mailbox event window)
+  (with-mailbox-locked (mailbox)
+    (when (member event (mailbox-window-firings mailbox) :test #'eq)
+      (cond ((eq window :none)
+	     (cancel-timer mailbox (third event)))
+	    ((not (eq window (second event)))
+	     (setf (second event) window)
+	     (setf (mailbox-last-inputs mailbox)
+		   (delete window (mailbox-last-inputs mailbox) :key #'car))
+	     (wake-waiters mailbox))))))
 
 ;;; In one step, each of TIMERS that is still due at the time NOW leaves
 ;;; the schedule or moves on in it, and its event is in the list.  WINDOWS

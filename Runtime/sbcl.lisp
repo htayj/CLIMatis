@@ -33,25 +33,51 @@
 ;;; interrupt the thread that arrives before or during it is kept and takes
 ;;; effect at once when the outermost such stretch ends, or inside it where
 ;;; WITH-LEAVING-ALLOWED says so; none is lost and none acts in between.  A
-;;; deadline does not expire in it.  Code in BODY can still leave by itself,
-;;; with THROW or an error, and a cleanup form established in BODY then runs
-;;; inside the stretch.
+;;; deadline does not expire in it, however long it waits, for a lock too;
+;;; the deadline is in force again where the thread can be left, inside and
+;;; afterwards.  Code in BODY can still leave by itself, with THROW or an
+;;; error, and a cleanup form established in BODY then runs inside the
+;;; stretch.
+;;;
+;;; Interrupts that are off do not keep a deadline from expiring in a wait,
+;;; so the deadline is taken away for the stretch.  The Lisp has no
+;;; exported name for the deadline that is in force: SB-IMPL::*DEADLINE* is
+;;; the variable that SB-SYS:WITH-DEADLINE binds.  OUTER-DEADLINE is a
+;;; lexical variable for the two macros that are used inside.  What a
+;;; handler does to the deadline in a part that can be left, with the
+;;; restarts that defer or cancel it, is carried back out.
 (defmacro without-leaving (&body body)
-  `(sb-sys:without-interrupts ,@body))
+  `(let ((outer-deadline sb-impl::*deadline*))
+     (unwind-protect
+	  (let ((sb-impl::*deadline* nil))
+	    (sb-sys:without-interrupts ,@body))
+       (setf sb-impl::*deadline* outer-deadline))))
 
 ;;; Inside of WITHOUT-LEAVING, BODY is a part that can be left.  A request
 ;;; that was kept takes effect when BODY begins, and one that arrives
 ;;; during BODY at once, also while BODY waits.  When BODY has returned,
 ;;; the thread can not be left again before the next form has begun.
 (defmacro with-leaving-allowed (&body body)
-  `(sb-sys:with-local-interrupts ,@body))
+  `(sb-sys:with-local-interrupts
+     (let ((sb-impl::*deadline* (if sb-sys:*interrupts-enabled*
+				    outer-deadline
+				    nil)))
+       (unwind-protect (progn ,@body)
+	 (when sb-sys:*interrupts-enabled*
+	   (setf outer-deadline sb-impl::*deadline*))))))
 
 ;;; Inside of WITHOUT-LEAVING, a wait in BODY can be left if the thread
 ;;; could be left where the outermost stretch began, and only while it
 ;;; waits; what BODY does besides waiting can not be left.  If the thread
 ;;; could not be left there, BODY is like the rest of the stretch.
 (defmacro with-leaving-as-outside (&body body)
-  `(sb-sys:allow-with-interrupts ,@body))
+  `(sb-sys:allow-with-interrupts
+     (let ((sb-impl::*deadline* (if sb-sys:*allow-with-interrupts*
+				    outer-deadline
+				    nil)))
+       (unwind-protect (progn ,@body)
+	 (when sb-sys:*allow-with-interrupts*
+	   (setf outer-deadline sb-impl::*deadline*))))))
 
 ;;; True if the thread can be left here, or could be in a
 ;;; WITH-LEAVING-AS-OUTSIDE that began here.
@@ -73,9 +99,13 @@
 ;;; is missed.  The wait can end without such a call, so the caller looks
 ;;; again.  A wait that can be left is left within 1/10 s of the request.
 (defun wait-with-lock (place lock seconds)
-  (or (sb-thread:condition-wait place lock :timeout seconds)
-      ;; After a timeout the lock is not held.
-      (progn (sb-thread:grab-mutex lock) nil)))
+  (unwind-protect
+       (sb-thread:condition-wait place lock :timeout seconds)
+    ;; The lock is not held after a timeout, and not when a deadline has
+    ;; expired while it was taken again.
+    (unless (sb-thread:holding-mutex-p lock)
+      (without-deadline
+	(sb-thread:grab-mutex lock)))))
 
 ;;; Every thread that waits at PLACE goes on.  The caller holds the lock
 ;;; that they wait with.
