@@ -5955,3 +5955,20 @@
 
 (define-regression command-dialogs.giving-up-leaves-the-line.wrong-name
   command-dialogs.giving-up-leaves-the-line 3)
+
+(define-regression damage.scrolled-contents.a-half-is-rounded-as-before
+  damage.scrolled-contents
+  (((:framed 5) (:figure 0) (:paragraph 4)) ((:text 0) (:text 0) (:text 0)))
+  nil (((:scroll t 0 23))) 5/4)
+
+(define-regression moves.equal-a-complete-repaint.a-half-is-rounded-as-before
+  moves.equal-a-complete-repaint
+  (((:text 0) (:text 0) (:text 0)) ((:text 0) (:text 0) (:text 0)))
+  nil (((:around 4 11))) 3/2)
+
+(define-regression moves.of-one-view.a-half-is-rounded-as-before
+  moves.of-one-view
+  ((:figure 2) (:text 0) (:text 0)) :pattern ((0 2 nil)) 3/2)
+
+(define-regression scaled.a-part-of-a-tile-is-the-same-as-in-the-whole.a-single-row
+  scaled.a-part-of-a-tile-is-the-same-as-in-the-whole 1 2 5/4 0 0 12 1)

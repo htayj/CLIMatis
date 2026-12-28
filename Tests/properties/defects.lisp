@@ -6023,3 +6023,11 @@
 (define-planted-defect keyboard.what-covers-an-obstacle-is-not-looked-at
     (:suite :clim3.properties.keyboard :function clim3-framebuffer::zones-to-look-at)
   (constantly '()))
+
+(define-planted-defect scaled.the-size-of-the-part-chooses-the-order
+    (:suite :clim3.properties.scaled :function clim3-color::resample)
+  (lambda (pixels column-weights row-weights &optional rows-first-p)
+    (declare (ignore rows-first-p))
+    (call-original pixels column-weights row-weights
+                   (> (* (array-dimension pixels 0) (length column-weights))
+                      (* (array-dimension pixels 1) (length row-weights))))))
