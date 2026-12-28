@@ -54,11 +54,12 @@
 (defun reference-break-p (line column)
   "True if a row can end before COLUMN, which is neither 0 nor the end."
   (let ((before (char line (1- column)))
+        (base (find-if-not #'clim3-characters:combining-p line :end column :from-end t))
         (after (char line column)))
     (and (char/= after #\Space)
          (not (clim3-characters:combining-p after))
          (or (char= before #\Space)
-             (clim3-characters:break-allowed-p before after)))))
+             (clim3-characters:break-allowed-p (or base before) after)))))
 
 (defun reference-rows (port line width)
   (if (null width)

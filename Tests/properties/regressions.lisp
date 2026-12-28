@@ -2911,6 +2911,10 @@
 (define-regression editors.rows-agree-with-reference.accent-on-a-space-that-hangs
   editors.rows-agree-with-reference #.(format nil "a  ~c" (code-char #x301)) 15)
 
+(define-regression editors.rows-agree-with-reference.accent-on-an-ideograph
+  editors.rows-agree-with-reference
+  #.(format nil "~c~caBBa." (code-char #x65e5) (code-char #x301)) 30)
+
 (define-regression marks.an-idle-window-is-not-looked-at.twice
   marks.an-idle-window-is-not-looked-at 2)
 
