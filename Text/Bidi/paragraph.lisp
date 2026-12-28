@@ -53,9 +53,9 @@
     (loop for index across indices for type across types for i from 0
 	  when (eq type :on)
 	    do (let ((char (canonical-bracket (char string index))))
-		 (case (sb-unicode:general-category char)
+		 (case (clim3-characters:general-category char)
 		   (:ps
-		    (let ((mirror (sb-unicode:bidi-mirroring-glyph char)))
+		    (let ((mirror (clim3-characters:bidi-mirroring-glyph char)))
 		      (when mirror
 			(when (= (length stack) 63) (return))
 			(push (cons mirror i) stack))))
@@ -142,7 +142,7 @@ across line breaks and does not retain STRING."
   (let ((length (length string)))
     (if (and (not (eq direction :rtl)) (simple-ltr-p string))
 	(make-paragraph :length length :level 0)
-	(let* ((classes (map 'vector #'sb-unicode:bidi-class string))
+	(let* ((classes (map 'vector #'clim3-characters:bidi-class string))
 	       (separator (position :b classes)))
 	  (when (and separator (< separator (1- length)))
 	    (error "A paragraph separator at ~D precedes the end of the string." separator))

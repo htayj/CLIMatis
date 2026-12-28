@@ -173,7 +173,7 @@
 ;;; Only a change or a cache miss takes the lock.  No translator code
 ;;; runs with the lock held, not even the readers of name and priority.
 
-(defvar *translator-lock* (sb-thread:make-mutex :name "Translators"))
+(defvar *translator-lock* (bt:make-lock "Translators"))
 
 (defun forget-translators (table)
   (setf (translator-cache table) nil)
@@ -186,7 +186,7 @@
 
 ;;; A replacement keeps its place.  NIL removes only a local definition.
 (defun set-translator (table name translator &optional priority)
-  (sb-thread:with-mutex (*translator-lock*)
+  (bt:with-lock-held (*translator-lock*)
     (let* ((own (own-translators table))
 	   (old (assoc name own :test #'eq))
 	   (new (list name priority translator))
@@ -205,7 +205,7 @@
     (dolist (other (cons table (ancestors table)))
       (unless (eq other table)
 	(when (null (dependents other))
-	  (setf (dependents other) (make-hash-table :test #'eq :weakness :key)))
+	  (setf (dependents other) (clim3-runtime:make-shared-table #'eq :weakness :key)))
 	(setf (gethash table (dependents other)) t))
       (dolist (entry (own-translators other))
 	(unless (gethash (first entry) seen)
@@ -220,7 +220,7 @@
 ;;; Never modify a list that a reader can be using.
 (defun table-translators (table identity)
   (or (translator-cache table)
-      (sb-thread:with-mutex (*translator-lock*)
+      (bt:with-lock-held (*translator-lock*)
 	(or (translator-cache table)
 	    (setf (translator-cache table)
 		  (compute-translators table identity))))))

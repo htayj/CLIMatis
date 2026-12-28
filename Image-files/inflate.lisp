@@ -70,6 +70,19 @@
 (defparameter *code-length-order*
   '(16 17 18 0 8 7 9 6 10 5 11 4 12 3 13 2 14 1 15))
 
+;;; Salza2's Adler-32 update indexes a circular buffer of 65536 octets.
+;;; Here the output is a single vector that can be larger than that.
+(defun adler32 (octets)
+  (declare (type octets octets))
+  (let ((a 1) (b 0))
+    (declare (type fixnum a b))
+    (loop for start from 0 below (length octets) by 4096
+	  do (loop for i from start below (min (+ start 4096) (length octets))
+		   do (incf a (aref octets i))
+		      (incf b a))
+	     (setf a (mod a 65521) b (mod b 65521)))
+    (+ (ash b 16) a)))
+
 ;;; Return a vector with the SIZE octets that INPUT contains.  Signal an
 ;;; error if it contains fewer or more.
 (defun inflate (input size)
@@ -203,8 +216,10 @@
 		 (2 (apply #'decode-block (read-tables)))
 		 (3 (malformed "The kind of a compressed block is not valid.")))
 	    until last-p)
-      (when (> (- position (floor bit-count 8)) (length input))
-	(malformed "The compressed data are truncated."))
       (when (< end size)
 	(malformed "There are not enough compressed data."))
+      ;; Whole unused octets have been read ahead from the trailer.
+      (let ((trailer (- position (floor bit-count 8))))
+	(unless (= (big-endian input trailer 4) (adler32 output))
+	  (malformed "The checksum of the decompressed data is wrong.")))
       output)))

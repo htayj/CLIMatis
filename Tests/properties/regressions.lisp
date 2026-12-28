@@ -281,6 +281,9 @@
 (define-regression image-files.large-images-are-refused.pin-1
   image-files.large-images-are-refused :png 150 150)
 
+(define-regression image-files.large-images-are-refused.pnm-dimension
+  image-files.large-images-are-refused :pnm 142 20001)
+
 (define-regression image-files.reads-every-kind-of-png.two-bits
   image-files.reads-every-kind-of-png (0 2) 5 3 nil)
 
@@ -498,6 +501,33 @@
 
 (define-regression events.clx-caps-lock-is-not-for-shortcuts.typed-with-shift
   events.clx-caps-lock-is-not-for-shortcuts 0 #x03)
+
+(define-regression backends.no-call-after-a-memory-fault.while-advancing
+  backends.no-call-after-a-memory-fault :advance :memory-fault)
+
+(define-regression backends.no-call-after-a-memory-fault.while-preparing
+  backends.no-call-after-a-memory-fault :prepare :memory-fault)
+
+(define-regression backends.no-call-after-a-memory-fault.error-while-waiting
+  backends.no-call-after-a-memory-fault :wait :error)
+
+(define-regression backends.no-cleanup-in-a-library-after-a-memory-fault.while-preparing
+  backends.no-cleanup-in-a-library-after-a-memory-fault :prepare :memory-fault)
+
+(define-regression backends.no-cleanup-in-a-library-after-a-memory-fault.command
+  backends.no-cleanup-in-a-library-after-a-memory-fault :command :memory-fault)
+
+(define-regression backends.window-of-a-caller-that-left-is-closed.reopening
+  backends.window-of-a-caller-that-left-is-closed :while-opening t)
+
+(define-regression sdl.window-of-an-interrupted-caller-is-closed.reopening
+  sdl.window-of-an-interrupted-caller-is-closed t)
+
+(define-regression backends.no-window-is-destroyed-after-a-memory-fault.fault
+  backends.no-window-is-destroyed-after-a-memory-fault :memory-fault)
+
+(define-regression backends.failed-reopening-is-not-tried-again.two-updates
+  backends.failed-reopening-is-not-tried-again 2)
 
 (define-regression backends.commands-are-for-the-same-live-window.replaced
   backends.commands-are-for-the-same-live-window :replaced)
@@ -2292,6 +2322,33 @@
 (define-regression damage.single-rows-of-a-paragraph.another-width-at-the-same-scale
   damage.single-rows-of-a-paragraph (("g" 0 0 nil)) :right 0 ((60 1) (40 1)))
 
+(define-regression limits.a-key-looks-only-at-the-adjacent-character.middle
+  limits.a-key-looks-only-at-the-adjacent-character 100000 1)
+
+(define-regression limits.motion-ignores-style-changes-but-not-newlines.closed
+  limits.motion-ignores-style-changes-but-not-newlines t 2)
+
+(define-regression limits.motion-uses-the-characters-of-a-flowing-value.changed
+  limits.motion-uses-the-characters-of-a-flowing-value "abc" :flowing)
+
+(define-regression limits.motion-uses-the-characters-of-a-flowing-value.fence
+  limits.motion-uses-the-characters-of-a-flowing-value "x" :zone)
+
+(define-regression limits.a-reordering-only-detaches-the-children-that-left.inline
+  limits.a-reordering-only-detaches-the-children-that-left :paragraph 12)
+
+(define-regression limits.a-reordering-only-detaches-the-children-that-left.backgrounds
+  limits.a-reordering-only-detaches-the-children-that-left :table 12)
+
+(define-regression limits.one-search-finds-a-whole-run-of-expressions.backwards
+  limits.one-search-finds-a-whole-run-of-expressions 100 t)
+
+(define-regression limits.changing-case-replaces-a-region-once.long-word
+  limits.changing-case-replaces-a-region-once 100 nil)
+
+(define-regression limits.changing-case-replaces-a-region-once.many-lines
+  limits.changing-case-replaces-a-region-once 100 t)
+
 (define-regression limits.a-caret-paints-its-line.middle
   limits.a-caret-paints-its-line 20 10 1)
 
@@ -2865,6 +2922,10 @@
 
 (define-regression editors.rows-agree-with-reference.accent-on-a-space-that-hangs
   editors.rows-agree-with-reference #.(format nil "a  ~c" (code-char #x301)) 15)
+
+(define-regression editors.rows-agree-with-reference.accent-on-an-ideograph
+  editors.rows-agree-with-reference
+  #.(format nil "~c~caBBa." (code-char #x65e5) (code-char #x301)) 30)
 
 (define-regression marks.an-idle-window-is-not-looked-at.twice
   marks.an-idle-window-is-not-looked-at 2)
@@ -4993,6 +5054,10 @@
   limits.a-motion-only-looks-at-the-motion-zones-of-its-window
   2 40)
 
+(define-regression children.count-up-returns-the-previous-value.first
+  children.count-up-returns-the-previous-value
+  1)
+
 (define-regression children.threads-count-every-attachment.a-thousand
   children.threads-count-every-attachment
   1000)
@@ -5140,6 +5205,12 @@
   keyboard.a-hint-is-a-click
   (:gem 4 (:corner (:brick 45 45 (:gem 3 (:empty))))) () ((integer nil))
   nil nil)
+
+(define-regression keyboard.a-hint-is-a-click.above-what-covers-it
+  keyboard.a-hint-is-a-click
+  (:gem 0 (:pile ((:gem 5 (:pile ((:corner (:brick 20 20 (:gem 1 (:empty))))
+                                  (:pan (:gem 0 (:empty)))))))))
+  () (((or :types (salary dog)) nil)) nil nil)
 
 (define-regression keyboard.a-hint-is-a-click.focus-around-something
   keyboard.a-hint-is-a-click
@@ -5386,6 +5457,12 @@
 
 (define-regression application.a-dialog-ends-its-typeout.nested
   application.a-dialog-ends-its-typeout t t)
+
+(define-regression application.a-modal-dialog-suspends-the-question.cancel
+  application.a-modal-dialog-suspends-the-question nil t)
+
+(define-regression application.a-modal-dialog-suspends-the-question.finish
+  application.a-modal-dialog-suspends-the-question t nil)
 
 (define-regression typein.output-in-another-window-stays.typed
   typein.output-in-another-window-stays :type nil nil nil)
@@ -5894,3 +5971,20 @@
 
 (define-regression command-dialogs.giving-up-leaves-the-line.wrong-name
   command-dialogs.giving-up-leaves-the-line 3)
+
+(define-regression damage.scrolled-contents.a-half-is-rounded-as-before
+  damage.scrolled-contents
+  (((:framed 5) (:figure 0) (:paragraph 4)) ((:text 0) (:text 0) (:text 0)))
+  nil (((:scroll t 0 23))) 5/4)
+
+(define-regression moves.equal-a-complete-repaint.a-half-is-rounded-as-before
+  moves.equal-a-complete-repaint
+  (((:text 0) (:text 0) (:text 0)) ((:text 0) (:text 0) (:text 0)))
+  nil (((:around 4 11))) 3/2)
+
+(define-regression moves.of-one-view.a-half-is-rounded-as-before
+  moves.of-one-view
+  ((:figure 2) (:text 0) (:text 0)) :pattern ((0 2 nil)) 3/2)
+
+(define-regression scaled.a-part-of-a-tile-is-the-same-as-in-the-whole.a-single-row
+  scaled.a-part-of-a-tile-is-the-same-as-in-the-whole 1 2 5/4 0 0 12 1)

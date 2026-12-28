@@ -80,6 +80,7 @@
 
 (defmethod (setf cached-arrangement) :after ((new null) (zone clim3:paragraph))
   (setf (cached-text-items zone) nil
+	(cached-motion-text zone) nil
 	(spans zone) '()))
 
 ;;; Keep ITEMS for parentage, updating and collecting output.  The text
@@ -355,6 +356,19 @@
 		 (setf pen (+ position (clim3-fonts:word-width word)))
 		 (extend-word (+ pen (clim3-fonts:word-right-overhang word))
 			      style-ascent style-depth)))
+	     ;; A mark keeps the line breaking class of its base, also when
+	     ;; they belong to different runs.
+	     (word-end (string start end)
+	       (declare (type (simple-array character (*)) string)
+			(fixnum start end))
+	       (loop for i from start below end
+		     for char = (schar string i)
+		     unless (clim3-characters:combining-p char)
+		       do (when (and (> i start) previous
+				     (clim3-characters:break-allowed-p previous char))
+			    (return i))
+			  (setf previous char)
+		     finally (return end)))
 	     ;; Add the characters of STRING from START to END, none of which
 	     ;; is a space.  Return the dimensions of the last word.
 	     (add-solid-chars (string start end after-space-p)
@@ -367,12 +381,7 @@
 	       (loop
 		 with lead = nil
 		 do
-		 (let* ((next (or (loop for i from (1+ start) below end
-					when (clim3-characters:break-allowed-p
-					      (schar string (1- i))
-					      (schar string i))
-					  return i)
-				  end))
+		 (let* ((next (word-end string start end))
 			(word (clim3-fonts:word-metrics-between
 			       metrics string start next buffer)))
 		   (declare (fixnum next))
@@ -381,7 +390,6 @@
 					 (clim3-fonts:word-lead word))
 					(t 0)))
 		   (incf index (- next start))
-		   (setf previous (schar string (1- next)))
 		   (when (= next end)
 		     (return word))
 		   (finish-word)

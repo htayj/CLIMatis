@@ -148,14 +148,14 @@
 
 (defun make-class-info (zone)
   (let ((roles (clim3-ext:slot-roles zone))
-	(slots (sb-mop:class-slots (class-of zone)))
+	(slots (closer-mop:class-slots (class-of zone)))
 	(described '()) (state '()) (references '())
 	(atomic-p (not (typep zone 'clim3-ext:compound-mixin))))
     (loop for slot in slots
-	  for name = (sb-mop:slot-definition-name slot)
-	  for location = (sb-mop:slot-definition-location slot)
+	  for name = (closer-mop:slot-definition-name slot)
+	  for location = (closer-mop:slot-definition-location slot)
 	  for role = (or (second (assoc name roles))
-			 (if (null (sb-mop:slot-definition-initargs slot))
+			 (if (null (closer-mop:slot-definition-initargs slot))
 			     :state
 			     :description))
 	  ;; The location of a slot that the class has is a CONS.
@@ -186,7 +186,7 @@
      :special-p (not (null (rest (compute-applicable-methods
 				  #'clim3-ext:take-over (list zone zone))))))))
 
-(defvar *infos* (make-hash-table :test #'eq :synchronized t))
+(defvar *infos* (clim3-runtime:make-shared-table #'eq))
 
 (defvar *known-methods* '())
 
@@ -198,7 +198,7 @@
 					      #'clim3-ext:own-children-p
 					      #'clim3-ext:positions-described-p
 					      #'clim3-ext:places-itself-p))
-		       collect (sb-mop:generic-function-methods function))))
+		       collect (closer-mop:generic-function-methods function))))
     (unless (and (= (length methods) (length *known-methods*))
 		 (every #'eq methods *known-methods*))
       (forget-infos)
@@ -212,7 +212,7 @@
 (defun find-info (class zone)
   (let ((info (gethash class *infos*)))
     (if (and (not (null info))
-	     (eq (info-class-slots info) (sb-mop:class-slots class)))
+	     (eq (info-class-slots info) (closer-mop:class-slots class)))
 	info
 	(setf (gethash class *infos*) (make-class-info zone)))))
 

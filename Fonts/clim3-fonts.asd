@@ -12,6 +12,7 @@
   :serial t
   :components
   ((:file "packages")
-   (:file "fontconfig")
+   (:file "fontconfig" :if-feature :sbcl)
+   (:file "no-fontconfig" :if-feature :ccl)
    (:file "fallback")
    (:file "fonts")))

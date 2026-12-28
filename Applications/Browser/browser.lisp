@@ -26,7 +26,7 @@
 (defun descriptions (symbol)
   (flet ((lambda-list (function)
 	   (format nil "Arguments: ~:[none~;~:*~(~{~a~^ ~}~)~]"
-		   (sb-introspect:function-lambda-list function)))
+		   (clim3-application::operator-lambda-list function)))
 	 (documentation-of (kind)
 	   (let ((string (documentation symbol kind)))
 	     (if (null string) '() (list string)))))
@@ -40,7 +40,7 @@
 	    (list (list* "Generic function"
 			 (lambda-list (fdefinition symbol))
 			 (format nil "Methods: ~d"
-				 (length (sb-mop:generic-function-methods
+				 (length (closer-mop:generic-function-methods
 					  (fdefinition symbol))))
 			 (documentation-of 'function))))
 	   (t
@@ -51,7 +51,7 @@
 	 (list (list* "Class"
 		      (format nil "Superclasses: ~(~{~s~^ ~}~)"
 			      (mapcar #'class-name
-				      (sb-mop:class-direct-superclasses
+				      (closer-mop:class-direct-superclasses
 				       (find-class symbol))))
 		      (documentation-of 'type))))
      (if (boundp symbol)

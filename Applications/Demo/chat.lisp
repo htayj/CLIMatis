@@ -16,7 +16,7 @@
 		:reader follower)
      ;; An index into *RATES*.
      (%rate-index :initform 5 :accessor rate-index)
-     (%random-state :initform (sb-ext:seed-random-state 1)
+     (%random-state :initform (clim3-runtime:seed-random-state 1)
 		    :reader message-random-state)
      ;; The thread that has messages added, or NIL when paused.
      (%producer :initform nil :accessor producer)
@@ -198,7 +198,7 @@ to show to anybody else"
 (defmethod start-activity ((demo chat))
   (stop-activity demo)
   (let ((rate (rate demo))
-	(random-state (sb-ext:seed-random-state 2)))
+	(random-state (clim3-runtime:seed-random-state 2)))
     (setf (producer demo)
 	  (start-producer (lambda () (/ (random 2.0 random-state) rate))
 			  (lambda () (add-message demo))))

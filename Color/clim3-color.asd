@@ -1,7 +1,7 @@
 (in-package #:common-lisp-user)
 
 (asdf:defsystem "clim3-color"
-  :depends-on ("climatis-packages")
+  :depends-on ("climatis-packages" "clim3-runtime")
   :components
   ((:file "packages" :depends-on ())
    (:file "ink" :depends-on ("packages"))

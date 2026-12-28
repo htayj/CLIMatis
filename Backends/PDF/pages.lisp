@@ -121,7 +121,7 @@
     (let ((operations
 	    (with-output-to-string (stream)
 	      (setf (operations port) stream)
-	      (emit port "~a cm" (decimals (matrix port)))
+	      (emit port "~a cm" (matrix-decimals (matrix port)))
 	      (with-entire-array ((* zone-scale width)
 				  (* zone-scale (- bottom top)))
 		(let ((*vpos* (- (* zone-scale top)))
@@ -227,10 +227,13 @@
 (defun map-over-rows (function zone &optional (top 0))
   (typecase zone
     (clim3:paragraph
-     (clim3-text:map-over-lines
-      (lambda (line-top line-bottom)
-	(funcall function (+ top line-top) (+ top line-bottom) t))
-      zone))
+     ;; The width determines all the lines, even those below a fixed height.
+     (let ((height (clim3:height zone)))
+       (clim3-text:map-over-lines
+	(lambda (line-top line-bottom)
+	  (when (< line-top height)
+	    (funcall function (+ top line-top) (+ top (min line-bottom height)) t)))
+	zone)))
     ((or clim3-text:text clim3-text:line)
      (clim3-ext:ensure-vsprawl-valid zone)
      (funcall function

@@ -32,9 +32,18 @@
 (defun window-title (zone)
   (or (clim3:title zone) *default-title*))
 
+;;; Have the driver destroy what it has opened for ENTRY.
+(defun close-abandoned-window (entry)
+  (post-to-driver
+   (lambda (driver)
+     (loop for native in (alexandria:hash-table-values (driver-windows driver))
+	   do (when (eq (native-window-entry native) entry)
+		(destroy-native-window driver native))))))
+
 (defmethod clim3-framebuffer:realize-zone-entry
     ((port sdl-port) (entry sdl-zone-entry) width height)
   (let ((abandoned-p nil)
+	(done-p nil)
 	(presentation (presentation)))
     (unwind-protect
 	 (multiple-value-bind (native width height scale)
@@ -51,16 +60,12 @@
 	   (setf (native entry) native
 		 (clim3-framebuffer:width entry) width
 		 (clim3-framebuffer:height entry) height)
-	   (clim3-framebuffer:change-window-scale entry scale))
-      (when (null (native entry))
+	   (clim3-framebuffer:change-window-scale entry scale)
+	   (setf done-p t))
+      ;; ENTRY can still have its previous window, which is gone.
+      (unless done-p
 	(setf abandoned-p t)
-	(post-to-driver
-	 (lambda (driver)
-	   (let ((native (find entry (alexandria:hash-table-values
-				      (driver-windows driver))
-			       :key #'native-window-entry :test #'eq)))
-	     (unless (null native)
-	       (destroy-native-window driver native)))))))))
+	(close-abandoned-window entry)))))
 
 ;;; Return true if NATIVE is a window that DRIVER still has.  This is for the
 ;;; driver thread, which is the one that destroys windows.

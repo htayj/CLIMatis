@@ -794,7 +794,9 @@
 (defparameter *maximum-update-rounds* 4)
 
 ;;; The window system has closed the window of ENTRY, but its zone is still
-;;; connected, so whoever was asked wants to keep it.  Open it again.
+;;; connected, so whoever was asked wants to keep it.  Open it again.  If that
+;;; fails, then no update tries it again, but the zone can be disconnected and
+;;; connected.
 (defun reopen-entry (entry)
   (setf (gone-p entry) nil)
   (setf (attributes entry) '(nil nil))

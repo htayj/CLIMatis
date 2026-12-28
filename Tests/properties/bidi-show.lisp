@@ -63,12 +63,6 @@
         (check-bidi-hits paragraph visual positions origin rtl-p)
         (unless rtl-p (check-split-selection paragraph logical positions origin))))))
 
-(define-planted-defect bidi.every-gap-has-only-one-edge
-    (:suite :clim3.properties.bidi :function clim3-text::visual-gap)
-  (lambda (line index trailing-p)
-    (declare (ignore trailing-p))
-    (call-original line index nil)))
-
 (define-regression bidi.paint-hit-and-copy.two-edges
   bidi.paint-hit-and-copy "אב" :left-to-right :left)
 
@@ -184,4 +178,7 @@
                                 (white-background))
                    :width 480 :height 142)))
       (5am:is-true (ink-box pixels))
-      (when path (clim3:write-image pixels path)))))
+      (when path
+        (unless (fboundp 'clim3:write-image)
+          (error "CLIM3_BIDI_PICTURE needs the clim3-image-files system."))
+        (uiop:symbol-call "CLIM3" "WRITE-IMAGE" pixels path)))))

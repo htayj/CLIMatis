@@ -248,10 +248,6 @@ COLUMN, and return it."
       (setf (edit-model-mark model) (first anchor)
             (edit-model-point model) (max (second anchor) (second unit)))))
 
-(defun one-line-text (string)
-  (format nil "~{~a~^ ~}"
-          (remove "" (uiop:split-string string :separator '(#\Newline)) :test #'string=)))
-
 (defun shown-focus (entry)
   (clim3:focused-zone (clim3-framebuffer::zone entry)))
 

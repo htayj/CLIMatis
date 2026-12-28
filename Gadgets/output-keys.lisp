@@ -3,17 +3,19 @@
 ;;; A pointer mark need not have the keyboard focus.  Remember its
 ;;; document, not a string or a path into the document.  Neither a
 ;;; detached document nor a closed window is kept alive by this index.
-(defvar *marked-output* (make-hash-table :test #'eq :weakness :key-and-value :synchronized t))
+(defvar *marked-output-pointers* (clim3-runtime:make-shared-table #'eq :weakness :key))
 
 (defun remember-output (surface)
-  (setf (gethash (clim3-ext:root-zone surface) *marked-output*) surface))
+  (setf (gethash (clim3-ext:root-zone surface) *marked-output-pointers*)
+	(trivial-garbage:make-weak-pointer surface)))
 
 (defun in-scope-p (surface scope)
   (loop for zone = surface then (clim3-ext:parent zone)
 	while (clim3:zone-p zone) thereis (eq zone scope)))
 
 (defun output-in-scope (root scope)
-  (let ((surface (gethash root *marked-output*)))
+  (let* ((pointer (gethash root *marked-output-pointers*))
+	 (surface (and pointer (trivial-garbage:weak-pointer-value pointer))))
     (when (and surface (eq root (clim3-ext:root-zone surface))
 	       (in-scope-p surface scope))
       surface)))

@@ -3,4 +3,5 @@
 (defsystem "clim3-test-guard"
   :depends-on ("fiveam")
   :components
-  ((:file "guard")))
+  ((:file "guard")
+   (:file "sbcl" :if-feature :sbcl :depends-on ("guard"))))

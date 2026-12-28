@@ -26,6 +26,7 @@ a load error, a warning in the property system or a failure.
 USAGE
 }
 
+unset CLIM3_HEADLESS_SUITES
 display=1
 seen=" "
 while [ $# -gt 0 ]; do
@@ -50,22 +51,40 @@ while [ $# -gt 0 ]; do
   esac
 done
 
-if [ "${CLIM3_DEVSHELL:-}" != 1 ]; then
+root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)
+headless=0
+if [ "$display" = 0 ] && [ -z "${CLIM3_PROPERTY_PLANTED:-}${CLIM3_PROPERTY_REPLAY:-}${CLIM3_PROPERTY_DEFECT:-}" ]; then
+  case "${CLIM3_PROPERTY_SUITE:-}" in
+    bidi|sprawl|children|mailbox|render|tables|text|edit|drawing|path|transformation|placement|timers|gestures)
+      headless=1
+      export CLIM3_HEADLESS_SUITES="$CLIM3_PROPERTY_SUITE" ;;
+  esac
+fi
+if [ -n "${CLIM3_ICU_LIBRARY:-}" ] && [ "$headless" != 1 ]; then
+  echo 'CCL requires --no-display and a portable --suite (e.g. sprawl or render).' >&2
+  exit 2
+fi
+if [ "${CLIM3_DEVSHELL:-}" != 1 ] && [ -z "${CLIM3_ICU_LIBRARY:-}" ]; then
   echo "Run this through the flake: nix develop -c $0" >&2
   exit 2
 fi
 
-root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)
-lisp=(sbcl --noinform --no-sysinit --no-userinit --non-interactive
-      --load "$root/scripts/run-properties.lisp")
+lisp=(sbcl --noinform --no-sysinit --no-userinit --non-interactive)
+if [ -n "${CLIM3_ICU_LIBRARY:-}" ]; then
+  lisp=(ccl -n -b -l "$root/scripts/run-headless-properties.lisp")
+else
+  lisp+=(--load "$root/scripts/run-properties.lisp")
+fi
 
 log=$(mktemp "${TMPDIR:-/tmp}/clim3-properties.XXXXXX")
 trap 'rm -f "$log"' EXIT
-CLIM3_PROPERTY_STAGE=build "${lisp[@]}" > "$log" 2>&1 || {
-  grep -vE '^[0-9]+: ' "$log" | tail -n 80
-  echo "FAIL: the property system did not build without warnings"
-  exit 1
-}
+if [ -z "${CLIM3_ICU_LIBRARY:-}" ]; then
+  CLIM3_PROPERTY_STAGE=build "${lisp[@]}" > "$log" 2>&1 || {
+    grep -vE '^[0-9]+: ' "$log" | tail -n 80
+    echo "FAIL: the property system did not build without warnings"
+    exit 1
+  }
+fi
 
 if [ "$display" = 1 ]; then
   run=("$root/scripts/headless" "${lisp[@]}")

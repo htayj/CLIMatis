@@ -23,6 +23,17 @@
         always (<= (abs (- (ldb (byte 8 shift) a) (ldb (byte 8 shift) b)))
                    tolerance)))
 
+(5am:def-test color.resampling-shrinks-the-long-axis-first (:suite :clim3.properties.color)
+  (let* ((pixels (make-array '(512 1) :element-type '(unsigned-byte 32)
+                                       :initial-element #xff336699))
+         (start (sb-ext:get-bytes-consed))
+         (result (clim3-color:scale-image-array pixels 512 1))
+         (allocated (- (sb-ext:get-bytes-consed) start)))
+    (5am:is (equal '(1 512) (array-dimensions result)))
+    (5am:is (= #xff336699 (aref result 0 511)))
+    ;; Two 512 by 512 arrays of four doubles would take 16 MiB.
+    (5am:is (< allocated (expt 2 23)))))
+
 (defproperty color.compose-over-is-associative
     ((a (gen-ink)) (b (gen-ink)) (c (gen-ink)))
     (:suite :clim3.properties.color)

@@ -14,7 +14,7 @@
   (loop for char across (concatenate 'string "aאج3٣ +$,!"
                                      (bidi-chars 9 10 #xad #x300 #x202a #x202b #x202c
                                                  #x202d #x202e #x2066 #x2067 #x2068 #x2069))
-        collect (cons (symbol-name (sb-unicode:bidi-class char)) char)))
+        collect (cons (symbol-name (clim3-characters:bidi-class char)) char)))
 
 (defun check-bidi-file (path character-test-p)
   (let ((representatives (bidi-representatives))

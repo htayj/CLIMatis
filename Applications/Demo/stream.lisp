@@ -209,7 +209,7 @@
      (%response-count :initform 0 :accessor response-count)
      ;; An index into *RATES*.
      (%rate-index :initform 4 :accessor rate-index)
-     (%random-state :initform (sb-ext:seed-random-state 1)
+     (%random-state :initform (clim3-runtime:seed-random-state 1)
 		    :reader stream-random-state)
      ;; The thread that has chunks added, or NIL when nothing arrives.
      (%producer :initform nil :accessor producer))
@@ -277,7 +277,7 @@
 (defun run-producer (demo)
   (stop-activity demo)
   (let ((rate (rate demo))
-	(random-state (sb-ext:seed-random-state (response-count demo))))
+	(random-state (clim3-runtime:seed-random-state (response-count demo))))
     (setf (producer demo)
 	  (start-producer (lambda () (chunk-delay rate random-state))
 			  (lambda () (receive-chunk demo))))

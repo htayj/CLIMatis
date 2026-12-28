@@ -30,11 +30,11 @@
 	   :own))))
 
 ;;; Like *KINDS*, for ways.
-(defvar *ways* (make-hash-table :test #'eq :synchronized t))
+(defvar *ways* (clim3-runtime:make-shared-table #'eq))
 
 (defun zone-way (zone)
   (let* ((class (class-of zone))
-	 (precedence-list (sb-mop:class-precedence-list class))
+	 (precedence-list (closer-mop:class-precedence-list class))
 	 (entry (gethash class *ways*)))
     (if (and (not (null entry)) (eq (car entry) precedence-list))
 	(cdr entry)
@@ -49,15 +49,15 @@
 
 (defclass way-watcher () ())
 
-(defmethod sb-mop:update-dependent
+(defmethod closer-mop:update-dependent
     (generic-function (dependent way-watcher) &rest arguments)
   (declare (ignore generic-function arguments))
   (forget-ways))
 
 (defvar *way-watcher*
   (let ((watcher (make-instance 'way-watcher)))
-    (sb-mop:add-dependent #'clim3-ext:paint watcher)
-    (sb-mop:add-dependent #'clim3-ext:covers-p watcher)
+    (closer-mop:add-dependent #'clim3-ext:paint watcher)
+    (closer-mop:add-dependent #'clim3-ext:covers-p watcher)
     watcher))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;

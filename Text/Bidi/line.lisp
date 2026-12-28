@@ -134,8 +134,8 @@ to START. A removed character always breaks a run."
 (defun mirrored-character (char level)
   "The L4 substitute for CHAR, or CHAR itself. The second value indicates
 whether the glyph needs mirroring, even if Unicode has no substitute."
-  (if (and (oddp level) (sb-unicode:mirrored-p char))
-      (values (or (sb-unicode:bidi-mirroring-glyph char) char) t)
+  (if (and (oddp level) (clim3-characters:mirrored-p char))
+      (values (or (clim3-characters:bidi-mirroring-glyph char) char) t)
       (values char nil)))
 
 (defun map-visual-characters (function string line &key combine-marks)
@@ -150,7 +150,7 @@ character in visual order. With COMBINE-MARKS apply L3 as well."
 		 (when (and combine-marks (oddp level))
 		   (loop while (and (< (1+ x) count)
 				    (= level (level-at line (logical-index line (1+ x))))
-				    (eq (sb-unicode:bidi-class
+				    (eq (clim3-characters:bidi-class
 					 (char string (logical-index line x))) :nsm))
 			 do (incf x)))
 		 (loop for p downfrom x to first do (emit p))

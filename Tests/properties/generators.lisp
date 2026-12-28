@@ -47,6 +47,10 @@ are in the domain; REALIZE builds the object."
 
 ;;; Named generators. The self-test draws from each of them.
 
+(defun one-line-text (string)
+  (format nil "~{~a~^ ~}"
+          (remove "" (uiop:split-string string :separator '(#\Newline)) :test #'string=)))
+
 (defvar *generators* '())
 
 (defun register-generator (name domain)

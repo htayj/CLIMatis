@@ -17,7 +17,7 @@
 ;;; Each hard paragraph gets its own base level.  A stop separates fields
 ;;; on a line, so a caller can also restrict the range to one field.
 (defun map-hard-paragraphs (function string direction start end)
-  (flet ((separator-p (char) (eq (sb-unicode:bidi-class char) :b)))
+  (flet ((separator-p (char) (eq (clim3-characters:bidi-class char) :b)))
     (loop while (< start end)
 	  do (let* ((separator (position-if #'separator-p string :start start :end end))
 		    (next (if separator (1+ separator) end))

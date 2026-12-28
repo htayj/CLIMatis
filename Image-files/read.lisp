@@ -53,7 +53,7 @@
 (defun clim3-ext:register-image-reader (name recognizer reader)
   (setf *readers*
 	(cons (list name recognizer reader)
-	      (remove name *readers* :key #'first)))
+	      (remove name *readers* :key #'first :test #'equal)))
   name)
 
 (defun starts-with-p (octets prefix)

@@ -3,6 +3,18 @@
 ;;; Mutants of the backend. Each must be caught by a pinned case in
 ;;; regressions.lisp; see scripts/properties --planted.
 
+(define-planted-defect bidi.brackets-are-ordinary-neutrals
+    (:suite :clim3.properties.bidi :function clim3-bidi::resolve-brackets)
+  (lambda (string classes indices types embedding sos)
+    (declare (ignore string classes indices types embedding sos))
+    nil))
+
+(define-planted-defect bidi.every-gap-has-only-one-edge
+    (:suite :clim3.properties.bidi :function clim3-text::visual-gap)
+  (lambda (line index trailing-p)
+    (declare (ignore trailing-p))
+    (call-original line index nil)))
+
 (define-planted-defect mailbox.never-coalesces
     (:suite :clim3.properties.mailbox :function clim3-port::replaces-p)
   (lambda (new old)
@@ -59,6 +71,31 @@
     (:suite :clim3.properties.backends :function clim3-clx-framebuffer::decode-keysym)
   (lambda (keysym)
     (if (= keysym #xfe51) (code-char keysym) (call-original keysym))))
+
+(define-planted-defect backends.a-memory-fault-is-only-noted
+    (:suite :clim3.properties.backends :function clim3-sdl::note-error)
+  (lambda (driver condition)
+    (declare (ignore condition))
+    (incf (clim3-sdl::driver-error-count driver))))
+
+(define-planted-defect backends.every-update-opens-the-window-again
+    (:suite :clim3.properties.backends :function clim3-framebuffer::reopen-entry)
+  (lambda (entry)
+    (let ((opened-p nil))
+      (unwind-protect (progn (call-original entry)
+                             (setf opened-p t))
+        (unless opened-p
+          (setf (clim3-framebuffer::gone-p entry) t))))))
+
+(define-planted-defect backends.cleanup-forms-do-not-know-of-a-fault
+    (:suite :clim3.properties.backends :function clim3-sdl::note-fault)
+  (constantly nil))
+
+(define-planted-defect backends.only-a-first-window-is-closed
+    (:suite :clim3.properties.backends :function clim3-sdl::close-abandoned-window)
+  (lambda (entry)
+    (when (null (clim3-sdl::native entry))
+      (call-original entry))))
 
 (define-planted-defect backends.window-of-the-same-identity-will-do
     (:suite :clim3.properties.backends :function clim3-sdl::current-window-p)
@@ -188,6 +225,32 @@
 (define-planted-defect pointer.a-path-is-kept-after-telling-a-zone
     (:suite :clim3.properties.pointer :function clim3-framebuffer::forget-path)
   (constantly nil))
+
+(define-planted-defect limits.motion-leaves-out-a-flowing-value
+    (:suite :clim3.properties.limits :function clim3-text::motion-text)
+  (lambda (row)
+    (if (and (typep row 'clim3:paragraph)
+             (some #'clim3-text::inline-line-p (clim3-text::items row)))
+        (clim3-text:line-string row)
+        (call-original row))))
+
+(define-planted-defect limits.a-key-reads-the-whole-row
+    (:suite :clim3.properties.limits :function clim3-text::motion-text)
+  (constantly nil))
+
+(define-planted-defect limits.removed-children-keep-their-parent
+    (:suite :clim3.properties.limits :function clim3-zone::release-removed-children)
+  (constantly nil))
+
+(define-planted-defect limits.only-one-neighbor-is-remembered
+    (:suite :clim3.properties.limits :function clim3-edit::neighboring-expressions)
+  (lambda (whole index backward-p)
+    (let ((parts (call-original whole index backward-p)))
+      (when parts (list (first parts))))))
+
+(define-planted-defect limits.case-is-changed-one-character-at-a-time
+    (:suite :clim3.properties.limits :function clim3-edit::change-unmarked-words)
+  #'clim3-edit::change-marked-words)
 
 (define-planted-defect limits.a-path-is-searched-for-each-time
     (:suite :clim3.properties.limits :function clim3-framebuffer::found-path)
@@ -3976,6 +4039,12 @@
     (declare (ignore arguments))
     (clim3-application::hide-typeout typeout)))
 
+(define-planted-defect application.a-modal-dialog-forgets-the-question
+    (:suite :clim3.properties.application :function clim3-application::run-dialog)
+  (lambda (dialog initial-focus pending-requests)
+    (declare (ignore pending-requests))
+    (call-original dialog initial-focus clim3-ext:*input-context*)))
+
 (define-planted-defect application.output-stays-after-a-dialog
     (:suite :clim3.properties.application :function clim3-application::note-request-over)
   (lambda (window &optional (outer (rest clim3-ext:*input-context*)))
@@ -4159,12 +4228,18 @@
   (lambda (entry)
     (reverse (call-original entry))))
 
+(define-planted-defect children.count-up-returns-the-new-value
+    (:suite :clim3.properties.children :function clim3-zone::count-up)
+  (lambda (counter)
+    (1+ (call-original counter))))
+
 (define-planted-defect children.threads-count-over-each-other
     (:suite :clim3.properties.children :function clim3-zone::count-up)
   (lambda (counter)
     (let ((value (clim3-zone::counter-value counter)))
       (sb-thread:thread-yield)
-      (setf (clim3-zone::counter-value counter) (1+ value)))))
+      (setf (clim3-zone::counter-value counter) (1+ value))
+      value)))
 
 (define-planted-defect children.a-window-looks-once-for-its-motion-zones
     (:suite :clim3.properties.children :function clim3-framebuffer::find-motion-zones)
@@ -4485,7 +4560,8 @@
 
 (define-planted-defect threads.each-has-fonts-of-its-own
     (:suite :clim3.properties.threads :function clim3-fonts::remember)
-  (lambda (key value table)
+  (lambda (key value table &optional limit)
+    (declare (ignore limit))
     (sleep 1/1000)
     (setf (gethash key table) value)))
 
@@ -4559,11 +4635,13 @@
     (call-original damage width height width height)))
 
 (define-planted-defect damage.interrupted-updates-are-thought-to-be-finished
-    (:suite :clim3.properties.damage :function clim3-framebuffer::repaint-entry)
-  (lambda (entry old-skeleton skeleton find-damage width height force)
-    (unwind-protect
-         (call-original entry old-skeleton skeleton find-damage width height force)
-      (setf (clim3-framebuffer::hierarchy entry) skeleton))))
+    (:suite :clim3.properties.damage :function clim3-framebuffer::update-entry-once)
+  (lambda (entry force)
+    (let ((skeleton (clim3-framebuffer::hierarchy entry)) (finished-p nil))
+      (unwind-protect (multiple-value-prog1 (call-original entry force)
+                        (setf finished-p t))
+        (unless finished-p
+          (setf (clim3-framebuffer::hierarchy entry) skeleton))))))
 
 (define-planted-defect buffers.the-edge-is-not-reported
     (:suite :clim3.properties.buffers :function clim3-sdl::contents-size-p)
@@ -5952,3 +6030,15 @@
   (lambda (zone child)
     (declare (ignore zone))
     (/= 0 (clim3:vpos child))))
+
+(define-planted-defect keyboard.what-covers-an-obstacle-is-not-looked-at
+    (:suite :clim3.properties.keyboard :function clim3-framebuffer::zones-to-look-at)
+  (constantly '()))
+
+(define-planted-defect scaled.the-size-of-the-part-chooses-the-order
+    (:suite :clim3.properties.scaled :function clim3-color::resample)
+  (lambda (pixels column-weights row-weights &optional rows-first-p)
+    (declare (ignore rows-first-p))
+    (call-original pixels column-weights row-weights
+                   (> (* (array-dimension pixels 0) (length column-weights))
+                      (* (array-dimension pixels 1) (length row-weights))))))

@@ -1,20 +1,54 @@
 (cl:in-package #:asdf-user)
 
-(defsystem :clim3-properties
-  :depends-on (:clim3-framebuffer :clim3-sdl :clim3-clx-framebuffer
-	       :clim3-gadgets-default :clim3-demo "clim3-browser" "clim3-listener"
-	       :clim3-command :clim3-application :clim3-edit "clim3-inspect"
-	       :clim3-image-files :clim3-pdf :clim3-outline
-	       :clim3-characters "clim3-bidi" :cl-jpeg :flexi-streams :salza2 :skippy
-	       :check-it :fiveam :alexandria :bordeaux-threads :sb-posix
+;;; Suites that need neither display backend, nor fault injection.
+(defsystem "clim3-properties/headless"
+  :depends-on ("clim3-framebuffer" "clim3-application" "clim3-edit"
+               "check-it" "fiveam" "alexandria" "bordeaux-threads" "clim3-test-guard"
+               (:feature :ccl "babel"))
+  :serial t
+  :components
+  ((:file "package")
+   (:file "sbcl" :if-feature :sbcl)
+   (:file "ccl" :if-feature :ccl)
+   (:file "harness")
+   (:file "generators")
+   (:file "test-port")
+   (:file "zones")
+   (:file "sprawl")
+   (:file "children")
+   (:file "mailbox")
+   (:file "render")
+   (:file "drawing")
+   (:file "path")
+   (:file "transformation")
+   (:file "placement")
+   (:file "timers")
+   (:file "gestures")
+   (:file "tables")
+   (:file "text")
+   (:file "paragraph-reference")
+   (:file "bidi")
+   (:file "bidi-conformance")
+   (:file "bidi-show")
+   (:file "edit")))
+
+(defsystem "clim3-properties"
+  :depends-on ("clim3-framebuffer" "clim3-sdl" "clim3-clx-framebuffer"
+	       "clim3-gadgets-default" "clim3-demo" "clim3-browser" "clim3-listener"
+	       "clim3-command" "clim3-application" "clim3-edit" "clim3-inspect"
+	       "clim3-image-files" "clim3-pdf" "clim3-outline"
+	       "clim3-characters" "clim3-bidi" "cl-jpeg" "flexi-streams" "salza2" "skippy"
+	       "check-it" "fiveam" "alexandria" "bordeaux-threads" "sb-posix"
 	       "sb-bsd-sockets" "sb-introspect" "cffi" "clim3-test-guard")
   :serial t
   :components
   ((:file "package")
+   (:file "sbcl")
    (:file "harness")
    (:file "planted")
    (:file "generators")
    (:file "test-port")
+   (:file "test-port-sdl")
    (:file "zones")
    (:file "sprawl")
    (:file "children")
@@ -92,6 +126,7 @@
    (:file "keyboard")
    (:file "transcript")
    (:file "buffers")
+   (:file "paragraph-reference")
    (:file "paragraph")
    (:file "bidi")
    (:file "bidi-conformance")

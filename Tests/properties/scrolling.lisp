@@ -2,24 +2,6 @@
 
 ;;; Scroll zones, their operations, the wheel, and bars that are dragged.
 
-(defun call-with-window (zone width height function)
-  "Connect ZONE to a new test port and call FUNCTION with the entry of its window,
-which has the size WIDTH, HEIGHT."
-  (let* ((port (make-instance 'test-port))
-         (clim3:*port* port)
-         (clim3:*key-handler* clim3:*null-key-handler*)
-         (clim3:*button-handler* clim3:*null-button-handler*))
-    (clim3:connect zone port)
-    (let ((entry (clim3-framebuffer:find-zone-entry port zone)))
-      (set-test-entry-size entry width height)
-      (clim3-framebuffer:update-entry entry)
-      (unwind-protect (funcall function entry)
-        (clim3:disconnect zone port)))))
-
-(defmacro with-window ((entry zone width height) &body body)
-  `(call-with-window ,zone ,width ,height
-                     (lambda (,entry) (declare (ignorable ,entry)) ,@body)))
-
 (defun plain-brick (width height)
   (clim3:brick width height))
 

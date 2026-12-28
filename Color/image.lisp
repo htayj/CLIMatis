@@ -31,8 +31,8 @@
   (let ((result (make-array (array-dimensions pixels)
 			    :element-type '(unsigned-byte 32))))
     (if (typep pixels 'image-array)
-	(replace (sb-ext:array-storage-vector result)
-		 (sb-ext:array-storage-vector pixels))
+	(replace (clim3-runtime:storage-vector result)
+		 (clim3-runtime:storage-vector pixels))
 	(dotimes (i (array-total-size pixels))
 	  (let ((element (row-major-aref pixels i)))
 	    (setf (row-major-aref result i)
@@ -51,7 +51,7 @@
 (defun solid-image-p (pixels)
   (declare (type image-array pixels) (optimize speed))
   (loop for argb across (the (simple-array (unsigned-byte 32) (*))
-			     (sb-ext:array-storage-vector pixels))
+			     (clim3-runtime:storage-vector pixels))
 	always (= (ldb (byte 8 24) argb) 255)))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -171,25 +171,30 @@
 	(t
 	 (destructuring-bind (source-height source-width)
 	     (array-dimensions pixels)
+	   ;; Choose the smaller intermediate image, especially when one
+	   ;; dimension grows while the other shrinks.
 	   (resample pixels
 		     (scaling-weights source-width width)
-		     (scaling-weights source-height height))))))
+		     (scaling-weights source-height height)
+		     (> (* source-height width) (* source-width height)))))))
 
 ;;; Return an image with an element for each element of ROW-WEIGHTS and of
-;;; COLUMN-WEIGHTS.
-(defun resample (pixels column-weights row-weights)
-  (pack-channels
-   (transpose
-    (scale-rows
-     (transpose (scale-rows (premultiplied-channels pixels) column-weights))
-     row-weights))))
+;;; COLUMN-WEIGHTS.  The order can change how a half is rounded, so whoever
+;;; asks for a part of an image must use the same one for every part.
+(defun resample (pixels column-weights row-weights &optional rows-first-p)
+  (let ((channels (premultiplied-channels pixels)))
+    (pack-channels
+     (if rows-first-p
+	 (scale-rows (transpose (scale-rows (transpose channels) row-weights))
+		     column-weights)
+	 (transpose (scale-rows (transpose (scale-rows channels column-weights))
+				row-weights))))))
 
 ;;; Return a list that identifies the contents of PIXELS.  The array
 ;;; itself can not be used, because client code can reuse it.
 (defun image-key (pixels)
   (declare (type (simple-array (unsigned-byte 32) (* *)) pixels)
-	   (optimize speed)
-	   (sb-ext:muffle-conditions sb-ext:compiler-note))
+	   (optimize speed))
   (let ((a #xcbf29ce484222325)
 	(b 0))
     (declare (type (unsigned-byte 64) a b))

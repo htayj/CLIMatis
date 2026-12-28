@@ -14,26 +14,36 @@
    ;; Maps the index of each glyph that is used to its character.
    (%characters :initform (make-hash-table) :reader characters)))
 
-(defun font-pathname (loader)
-  (pathname (zpb-ttf::input-stream loader)))
-
 ;;; Return the number of the font in a file that can contain several.
 (defun font-number (loader)
   (or (zpb-ttf::collection-font-index loader) 0))
 
 (defun ensure-font (port loader)
-  (ensure-resource (fonts port) (list (namestring (font-pathname loader))
-				      (font-number loader))
+  (ensure-resource (fonts port) loader
 		   (lambda ()
 		     (make-instance 'font
 		       :loader loader
 		       :object (allocate-object (objects port))))))
 
-(defun file-octets (pathname)
-  (with-open-file (stream pathname :element-type '(unsigned-byte 8))
-    (let ((octets (make-octets (file-length stream))))
-      (read-sequence octets stream)
-      octets)))
+(defun file-octets (source)
+  (if (streamp source)
+      (let ((octets (make-octets (file-length source))))
+	(unless (= (read-sequence octets source) (length octets))
+	  (error "The font file has become shorter."))
+	octets)
+      (with-open-file (stream source :element-type '(unsigned-byte 8))
+	(file-octets stream))))
+
+;;; Subset the file from which the indices came, even if its name now
+;;; refers to another file.
+(defun loader-octets (loader)
+  (clim3-truetype::call-with-reading-lock
+   (lambda ()
+     (let* ((stream (zpb-ttf::input-stream loader))
+	    (position (file-position stream)))
+       (unwind-protect
+	    (progn (file-position stream 0) (file-octets stream))
+	 (file-position stream position))))))
 
 ;;; Return the width of a glyph in thousandths of the size of the font.
 (defun glyph-width (loader glyph)
@@ -84,7 +94,7 @@
 				of (characters font)
 			      collect index)
 			#'<))
-	 (file (subset-font (file-octets (font-pathname loader)) indices
+	 (file (subset-font (loader-octets loader) indices
 			    (font-number loader)))
 	 (name (format nil "~a+~a" (subset-tag file) (font-name loader))))
     (flet ((scaled (value)
@@ -150,18 +160,20 @@
 ;;; Return the font, the code as a string, and the width in thousandths of
 ;;; the size, of the glyph that shows CHAR.
 (defun glyph-code (port instance glyph char)
-  (let ((own (clim3-truetype:glyph glyph)))
-    (if (or (null own) (zerop (zpb-ttf:font-index own)))
-	(multiple-value-bind (font code width)
-	    (drawn-glyph port instance glyph char)
-	  (values font (format nil "<~2,'0x>" code) width))
-	(let* ((loader (clim3-truetype:font-loader instance))
-	       (font (ensure-font port loader))
-	       (index (zpb-ttf:font-index own)))
-	  (unless (gethash index (characters font))
-	    (setf (gethash index (characters font)) char))
-	  (values font (format nil "<~4,'0x>" index)
-		  (glyph-width loader own))))))
+  (let* ((own (clim3-truetype:glyph glyph))
+	 (index (if (null own) 0 (zpb-ttf:font-index own))))
+    (when (plusp index)
+      (let* ((loader (clim3-truetype:font-loader instance))
+	     (font (ensure-font port loader))
+	     (known (gethash index (characters font))))
+	;; One code can have only one ToUnicode mapping.  Draw aliases
+	;; in a Type 3 font, which assigns codes by character.
+	(when (or (null known) (eql known char))
+	  (setf (gethash index (characters font)) char)
+	  (return-from glyph-code
+	    (values font (format nil "<~4,'0x>" index) (glyph-width loader own))))))
+    (multiple-value-bind (font code width) (drawn-glyph port instance glyph char)
+      (values font (format nil "<~2,'0x>" code) width))))
 
 ;;; A character that is shown by the glyph before it has a glyph without
 ;;; anything in it.

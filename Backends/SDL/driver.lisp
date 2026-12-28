@@ -88,11 +88,6 @@
 ;;; been started.
 (defvar *latest-driver* nil)
 
-;;; True if a function of SDL, or of a library that it uses, accessed
-;;; memory that is not there.  Such a function can hold locks and leave
-;;; anything in disorder, so SDL is not called again in this process.
-(defvar *broken-p* nil)
-
 (defvar *driver-lock* (bt:make-lock "CLIM3 SDL driver start"))
 
 ;;; What the driver does right now, and since when.  The first element is
@@ -409,10 +404,11 @@
 					   +window-high-pixel-density+))))
     (when (cffi:null-pointer-p window)
       (sdl-failure "SDL_CreateWindow"))
-    (let* ((output (handler-case (make-output driver window presentation)
-		     (error (condition)
-		       (sdl-destroy-window window)
-		       (error condition))))
+    (let* ((output (let ((output nil))
+		     (unwind-protect
+			  (setf output (make-output driver window presentation))
+		       (when (null output)
+			 (sdl-destroy-window window)))))
 	   (native (make-native-window :id (sdl-get-window-id window)
 				       :pointer window
 				       :output output
@@ -473,7 +469,7 @@
 (defun advance-windows (driver)
   (note-activity "showing pixels that had to wait")
   (loop for native in (alexandria:hash-table-values (driver-windows driver))
-	do (handler-case (update-output driver native #'advance)
+	do (handler-case (noting-faults (update-output driver native #'advance))
 	     (error (condition)
 	       (note-error driver condition)))))
 
@@ -488,7 +484,8 @@
 	  while (plusp delay)
 	  do (handler-case
 		 (setf delay (min delay
-				  (or (update-output driver native #'prepare)
+				  (or (noting-faults
+					(update-output driver native #'prepare))
 				      delay)))
 	       (error (condition)
 		 (note-error driver condition))))
@@ -618,9 +615,12 @@
       (sdl-failure "SDL_RegisterEvents"))
     (setf (driver-wake-type driver) type)))
 
+;;; The driver goes on after an error, but not after a memory fault.
 (defun note-error (driver condition)
   (incf (driver-error-count driver))
-  (setf (driver-last-error driver) (princ-to-string condition)))
+  (setf (driver-last-error driver) (princ-to-string condition))
+  (when (typep condition 'sb-sys:memory-fault-error)
+    (note-broken driver)))
 
 (defun fulfill-with-loss (promise)
   (fulfill promise '()
@@ -656,7 +656,9 @@
   (handler-case
       (if (driver-finished-p driver)
 	  (fulfill-with-loss promise)
-	  (fulfill promise (multiple-value-list (funcall function)) nil))
+	  (fulfill promise
+		   (multiple-value-list (noting-faults (funcall function)))
+		   nil))
     (sb-sys:memory-fault-error ()
       (note-broken driver)
       (fulfill-with-loss promise))
@@ -679,9 +681,7 @@
 
 (defun try-to-translate-event (driver event)
   (note-activity "translating an event")
-  (handler-case (translate-event driver event)
-    (sb-sys:memory-fault-error ()
-      (note-broken driver))
+  (handler-case (noting-faults (translate-event driver event))
     (error (condition)
       (note-error driver condition))))
 
@@ -711,12 +711,13 @@
 	(when (driver-finished-p driver)
 	  (return))
 	(run-commands driver)
-	(when (driver-finished-p driver)
-	  (return))
 	(advance-windows driver)
 	;; If nothing is to be prepared, the time limit is only there in case
 	;; an event that was meant to wake us up got lost.
 	(let ((limit (prepare-windows driver 1000)))
+	  ;; Each of the three can have ended in a memory fault.
+	  (when (driver-finished-p driver)
+	    (return))
 	  (note-activity "waiting for events")
 	  (when (sdl-wait-event-timeout event limit)
 	    (try-to-translate-event driver event)
@@ -731,11 +732,15 @@
 	  (setf *broken-p* t))))))
 
 ;;; If the thread ends in any other way than by returning, nobody knows what
-;;; state SDL is in.
+;;; state SDL is in.  An error that nothing else handles ends it as well,
+;;; because every window would be frozen while the driver is in the debugger.
 (defun driver-main (driver promise)
   (let ((returned-p nil))
-    (unwind-protect (progn (run-driver driver promise)
-			   (setf returned-p t))
+    (unwind-protect
+	 (handler-case (progn (noting-faults (run-driver driver promise))
+			      (setf returned-p t))
+	   (serious-condition (condition)
+	     (note-error driver condition)))
       (unless returned-p
 	(note-broken driver)
 	(unless (promise-done-p promise)

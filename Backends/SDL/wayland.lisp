@@ -55,12 +55,10 @@
 
 (defmacro define-wayland-function (name c-name return-type &rest parameters)
   `(defun ,name ,(mapcar #'first parameters)
-     (cffi:foreign-funcall-pointer
-      (wayland-symbol ,c-name) ()
-      ,@(loop for (parameter type) in parameters
-	      collect type
-	      collect parameter)
-      ,return-type)))
+     (call-library (wayland-symbol ,c-name) ,return-type
+		   ,@(loop for (parameter type) in parameters
+			   collect type
+			   collect parameter))))
 
 (define-wayland-function wl-display-flush "wl_display_flush" :int
   (display :pointer))
