@@ -11,7 +11,7 @@
 (declaim (inline combining-p))
 (defun combining-p (char)
   (and (>= (char-code char) #x300)
-       (not (null (member (sb-unicode:general-category char) '(:mn :me))))))
+       (not (null (member (general-category char) '(:mn :me))))))
 
 (defun boundary-p (string index)
   (or (<= index 0)
@@ -42,8 +42,8 @@
 
 (defun ideographic-p (char)
   (and (>= (char-code char) #x2e80)
-       (member (sb-unicode:line-break-class char) '(:id :cj))
-       (member (sb-unicode:east-asian-width char) '(:w :f :h))
+       (member (line-break-class char) '(:id :cj))
+       (member (east-asian-width char) '(:w :f :h))
        t))
 
 ;;; Characters that no line begins with, and that no line ends with.
@@ -67,5 +67,5 @@
 	       (<= #xff00 (char-code char) #xff65))))
     (and (or (wide-p before) (wide-p after))
 	 (not (combining-p after))
-	 (not (member (sb-unicode:line-break-class after) *no-line-start*))
-	 (not (member (sb-unicode:line-break-class before) *no-line-end*)))))
+	 (not (member (line-break-class after) *no-line-start*))
+	 (not (member (line-break-class before) *no-line-end*)))))

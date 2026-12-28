@@ -244,8 +244,8 @@ return the array."
          (points (loop for i from 0 below 64
                        for angle = (/ (* 2 pi i) 64)
                        collect (cons (* radius (cos angle)) (* radius (sin angle)))))
-         (before (sb-ext:get-bytes-consed)))
+         (before (allocated-bytes)))
     (holds (= 2500 (painted-area
                     (painting (50 50)
                       (clim3:paint-polygons (list points) *drawing-ink*)))))
-    (holds (< (- (sb-ext:get-bytes-consed) before) 5000000))))
+    (holds (< (- (allocated-bytes) before) 5000000))))

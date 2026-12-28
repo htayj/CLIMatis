@@ -134,7 +134,7 @@
 ;;; The registered families in the order of registration.
 (defvar *font-families* '())
 
-(defvar *search-lock* (sb-thread:make-mutex :name "missing characters"))
+(defvar *search-lock* (bt:make-recursive-lock "missing characters"))
 
 ;;; Keys are lists of a generic family, a face, and the name of one of the
 ;;; three parts of the search.  Values are lists of candidates.
@@ -143,11 +143,11 @@
 ;;; Keys are lists of a generic family, a face, and a character.  A value is a
 ;;; list of a font and the index of a glyph, or NIL if no font has the
 ;;; character.
-(defvar *found-glyphs* (make-hash-table :test #'equal :synchronized t))
+(defvar *found-glyphs* (clim3-runtime:make-shared-table #'equal))
 
 ;;; Keys are fonts, and values are lists of how far the letters of the font
 ;;; reach above and below the baseline, as fractions of its size.
-(defvar *letter-extents* (make-hash-table :test #'eq :synchronized t))
+(defvar *letter-extents* (clim3-runtime:make-shared-table #'eq))
 
 (defun family-candidate (family face patient-p)
   (loop for candidate in (list face (similar-face face) :roman)
@@ -191,7 +191,7 @@
   (let ((key (list generic face part))
 	(table *candidates*))
     (flet ((known ()
-	     (sb-thread:with-recursive-lock (*search-lock*)
+	     (bt:with-recursive-lock-held (*search-lock*)
 	       (gethash key table))))
       (multiple-value-bind (candidates found-p) (known)
 	(if found-p
@@ -200,7 +200,7 @@
 		(find-candidates part generic face patient-p)
 	      (if late-p
 		  (values '() t)
-		  (sb-thread:with-recursive-lock (*search-lock*)
+		  (bt:with-recursive-lock-held (*search-lock*)
 		    ;; Another thread can have been faster.
 		    (multiple-value-bind (others found-p)
 			(gethash key table)
@@ -217,8 +217,8 @@
   (candidate-font candidate))
 
 (defun blank-character-p (char)
-  (not (null (or (member (sb-unicode:general-category char) '(:zs :cf))
-		 (sb-unicode:default-ignorable-p char)))))
+  (not (null (or (member (clim3-characters:general-category char) '(:zs :cf))
+		 (clim3-characters:default-ignorable-p char)))))
 
 ;;; Return a list of the font of CANDIDATE and the index of the glyph for CHAR,
 ;;; and as a second value its outline, or NIL if it can not be used for CHAR.
@@ -257,7 +257,7 @@
 		     (when late-p
 		       (return nil))
 		     (multiple-value-bind (glyph outline)
-			 (sb-thread:with-recursive-lock (*search-lock*)
+			 (bt:with-recursive-lock-held (*search-lock*)
 			   (loop for candidate in candidates
 				 do (multiple-value-bind (found outline)
 					(candidate-glyph candidate char)
@@ -269,10 +269,10 @@
 		finally (return (setf (gethash key table) nil)))))))
 
 (defun forget-found-glyphs ()
-  (sb-thread:with-recursive-lock (*search-lock*)
+  (bt:with-recursive-lock-held (*search-lock*)
     ;; An outstanding search publishes into the tables it started with.
     (setf *candidates* (make-hash-table :test #'equal)
-	  *found-glyphs* (make-hash-table :test #'equal :synchronized t))
+	  *found-glyphs* (clim3-runtime:make-shared-table #'equal))
     (clrhash *letter-extents*)))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;

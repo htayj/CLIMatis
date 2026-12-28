@@ -38,7 +38,7 @@
 
 (defun followers (application)
   (loop for pointer in (follower-pointers application)
-	for pane = (sb-ext:weak-pointer-value pointer)
+	for pane = (trivial-garbage:weak-pointer-value pointer)
 	unless (null pane)
 	  collect pane))
 
@@ -50,7 +50,7 @@
     (check-type application clim3:paned-application)
     (follow pane)
     (setf (follower-pointers application)
-	  (mapcar #'sb-ext:make-weak-pointer
+	  (mapcar #'trivial-garbage:make-weak-pointer
 		  (cons pane (followers application))))))
 
 ;;; An update leaves the contents alone.

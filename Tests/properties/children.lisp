@@ -474,7 +474,7 @@ and only if a zone would get a second parent or a second place."
     (loop repeat 10
           do (loop repeat count
                    do (setf (clim3:child root) (clim3:motion #'list)))
-             (sb-ext:gc))
+             (trivial-garbage:gc))
     (holds (< (length (clim3-framebuffer::motion-listings port)) (* 5 count)))
     (clim3:disconnect root port)))
 
@@ -521,16 +521,24 @@ and only if a zone would get a second parent or a second place."
     (dotimes (index count)
       (setf (clim3:children parent) (elt zones (mod index 2))))))
 
+(defproperty children.count-up-returns-the-previous-value
+    ((count (gen-integer-in 1 1000)))
+    (:suite :clim3.properties.children)
+  (let ((counter (clim3-zone::make-counter)))
+    (dotimes (i count)
+      (holds (= i (clim3-zone::count-up counter))))
+    (holds (= count (clim3-zone::counter-value counter)))))
+
 (defun counted-by-threads (counter thread-count function)
-  (let* ((start (sb-thread:make-semaphore))
+  (let* ((start (bt2:make-semaphore))
          (threads (loop repeat thread-count
                         collect (bt:make-thread
                                  (lambda ()
-                                   (sb-thread:wait-on-semaphore start)
+                                   (bt2:wait-on-semaphore start)
                                    (funcall function))
                                  :name "counting")))
          (before (clim3-zone::counter-value counter)))
-    (sb-thread:signal-semaphore start thread-count)
+    (bt2:signal-semaphore start :count thread-count)
     (mapc #'bt:join-thread threads)
     (- (clim3-zone::counter-value counter) before)))
 

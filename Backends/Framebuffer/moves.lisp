@@ -366,7 +366,7 @@
 		 (from (* (- row dv) width)))
 	     (replace vector vector
 		      :start1 (+ to hstart) :end1 (+ to hend)
-		      :start2 (+ from (- hstart dh))))))
+		      :start2 (+ from (- hstart dh)) :end2 (+ from (- hend dh))))))
     (if (plusp dv)
 	(loop for row from (1- vend) downto vstart
 	      do (copy row))
@@ -376,6 +376,6 @@
 (defun move-pixels (pixel-array move)
   (destructuring-bind (hstart vstart hend vend) (move-area move)
     (count-work counters-pixels-moved (area-size (move-area move)))
-    (copy-rows (sb-ext:array-storage-vector pixel-array)
+    (copy-rows (clim3-runtime:storage-vector pixel-array)
 	       (array-dimension pixel-array 1)
 	       hstart vstart hend vend (move-dh move) (move-dv move))))

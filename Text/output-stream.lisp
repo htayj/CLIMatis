@@ -6,7 +6,7 @@
 ;;;
 ;;; The cursor of the stream is always at the end of the output.
 
-(defclass text-output-stream (sb-gray:fundamental-character-output-stream)
+(defclass text-output-stream (trivial-gray-streams:fundamental-character-output-stream)
   ((%sink :initarg :sink :accessor sink)
    (%style :initarg :style :accessor style)
    (%color :initarg :color :accessor color)
@@ -66,7 +66,7 @@
     (#\Return
      nil)))
 
-(defmethod sb-gray:stream-write-string
+(defmethod trivial-gray-streams:stream-write-string
     ((stream text-output-stream) string &optional (start 0) end)
   (loop with end = (or end (length string))
 	for control = (position-if #'control-character-p string
@@ -77,31 +77,31 @@
 	   (setf start (1+ control)))
   string)
 
-(defmethod sb-gray:stream-write-char ((stream text-output-stream) char)
+(defmethod trivial-gray-streams:stream-write-char ((stream text-output-stream) char)
   (if (control-character-p char)
       (write-control-character stream char)
       (write-part stream (string char) 0 1))
   char)
 
-(defmethod sb-gray:stream-line-column ((stream text-output-stream))
+(defmethod trivial-gray-streams:stream-line-column ((stream text-output-stream))
   (clim3-ext:sink-column (sink stream)))
 
-(defmethod sb-gray:stream-start-line-p ((stream text-output-stream))
+(defmethod trivial-gray-streams:stream-start-line-p ((stream text-output-stream))
   (clim3-ext:sink-start-line-p (sink stream)))
 
-(defmethod sb-gray:stream-terpri ((stream text-output-stream))
+(defmethod trivial-gray-streams:stream-terpri ((stream text-output-stream))
   (clim3-ext:end-line (prepared-sink stream))
   nil)
 
-(defmethod sb-gray:stream-fresh-line ((stream text-output-stream))
-  (if (sb-gray:stream-start-line-p stream)
+(defmethod trivial-gray-streams:stream-fresh-line ((stream text-output-stream))
+  (if (trivial-gray-streams:stream-start-line-p stream)
       nil
       (progn (clim3-ext:end-line (prepared-sink stream))
 	     t)))
 
-(defmethod sb-gray:stream-advance-to-column
+(defmethod trivial-gray-streams:stream-advance-to-column
     ((stream text-output-stream) column)
-  (let ((count (- column (sb-gray:stream-line-column stream))))
+  (let ((count (- column (trivial-gray-streams:stream-line-column stream))))
     (when (plusp count)
       (write-spaces stream count)))
   t)

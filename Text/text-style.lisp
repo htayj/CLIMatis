@@ -56,8 +56,7 @@
 ;;; number of points, or :SMALLER or :LARGER.  Any component can be
 ;;; NIL.
 
-(defvar *text-styles*
-  (make-hash-table :test #'equal :synchronized t :weakness :value))
+(defvar *text-styles* (clim3-runtime:make-shared-table #'equal :weakness :value))
 
 (defun clim3:make-text-style (family face size)
   (check-type family family)
@@ -65,7 +64,7 @@
 	 (size (canonical-size size))
 	 (key (list family face size)))
     (or (gethash key *text-styles*)
-	(sb-ext:with-locked-hash-table (*text-styles*)
+	(clim3-runtime:with-locked-table (*text-styles*)
 	  (or (gethash key *text-styles*)
 	      (setf (gethash key *text-styles*)
 		    (make-instance 'clim3:text-style

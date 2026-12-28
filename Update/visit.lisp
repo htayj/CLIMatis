@@ -155,7 +155,7 @@
 ;;; Comparing two zones.
 
 (defmacro slot-at (zone location)
-  `(sb-mop:standard-instance-access ,zone ,location))
+  `(closer-mop:standard-instance-access ,zone ,location))
 
 ;;; Return true if the slots of NEW make a visible difference, and as a
 ;;; second value true if some value must be given to OLD.  A function can

@@ -3,6 +3,10 @@
 (defpackage #:clim3-characters
   (:use #:common-lisp)
   (:export
+   #:general-category
+   #:default-ignorable-p
+   #:combining-class
+   #:normalized-pair
    #:combining-p
    #:boundary-p
    #:next-boundary
