@@ -55,7 +55,7 @@ root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)
 headless=0
 if [ "$display" = 0 ] && [ -z "${CLIM3_PROPERTY_PLANTED:-}${CLIM3_PROPERTY_REPLAY:-}${CLIM3_PROPERTY_DEFECT:-}" ]; then
   case "${CLIM3_PROPERTY_SUITE:-}" in
-    bidi|sprawl|children|mailbox|render|tables|text|edit|drawing|path|transformation|placement|timers|gestures)
+    bidi|sprawl|children|mailbox|render|tables|text|edit|drawing|path|transformation|placement|timers|gestures|ports|session)
       headless=1
       export CLIM3_HEADLESS_SUITES="$CLIM3_PROPERTY_SUITE" ;;
   esac

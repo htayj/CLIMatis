@@ -1285,7 +1285,7 @@ the thread is ended then."
 (defun call-recording-locks (function)
   "Call FUNCTION with a function that returns the violations so far: a lock
 of the library taken while another is held."
-  (let ((held (make-hash-table :test #'eq :synchronized t))
+  (let ((held (clim3-runtime:make-shared-table #'eq))
         (violations '()))
     (unwind-protect
          (progn

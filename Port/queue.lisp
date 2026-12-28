@@ -41,7 +41,7 @@
 
 (defstruct (mailbox (:constructor %make-mailbox))
   (lock (bt:make-lock "CLIM3 mailbox"))
-  (condition (bt:make-condition-variable :name "CLIM3 mailbox"))
+  (condition (clim3-runtime:make-waiting-place "CLIM3 mailbox"))
   ;; A list of records in the order of arrival, of which we also keep the
   ;; last CONS.  A record is a CONS of an event and its token.  A record
   ;; that has been dropped is replaced by NIL until somebody passes it.
@@ -218,9 +218,9 @@
 				 (funcall (mailbox-clock mailbox))))))
 		 (when (<= remaining 0)
 		   (return (ready-now-p)))
-		 (bt:condition-wait (mailbox-condition mailbox)
-				    (mailbox-lock mailbox)
-				    :timeout remaining))
+		 (clim3-runtime:wait-with-lock (mailbox-condition mailbox)
+					       (mailbox-lock mailbox)
+					       remaining))
 	    finally (return t))))))
 
 ;;; Remove the earliest event for the caller from MAILBOX and return it.

@@ -17,6 +17,18 @@
 (when (uiop:getenvp "CLIM3_DISBELIEVE_MARKS")
   (setf clim3-framebuffer::*marks-believed-p* nil))
 
+;;; In the batch mode CCL exits at an error that nobody handles, without
+;;; calling *DEBUGGER-HOOK*, which some of the tests establish.
+#+ccl
+(setf ccl::*batch-flag* nil
+      *debugger-hook* (lambda (condition hook)
+                        (declare (ignore hook))
+                        (format *error-output* "~&Unhandled in ~a: ~a~%"
+                                ccl:*current-process* condition)
+                        (ccl:print-call-history :detailed-p nil)
+                        (finish-output *error-output*)
+                        (ccl:quit 1)))
+
 (let ((passed (every #'identity
                      (mapcar #'clim3-properties:main
                              (uiop:split-string (uiop:getenvp "CLIM3_HEADLESS_SUITES"))))))
