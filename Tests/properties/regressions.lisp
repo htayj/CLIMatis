@@ -511,6 +511,18 @@
 (define-regression backends.no-call-after-a-memory-fault.error-while-waiting
   backends.no-call-after-a-memory-fault :wait :error)
 
+(define-regression backends.no-cleanup-in-a-library-after-a-memory-fault.while-preparing
+  backends.no-cleanup-in-a-library-after-a-memory-fault :prepare :memory-fault)
+
+(define-regression backends.no-cleanup-in-a-library-after-a-memory-fault.command
+  backends.no-cleanup-in-a-library-after-a-memory-fault :command :memory-fault)
+
+(define-regression backends.window-of-a-caller-that-left-is-closed.reopening
+  backends.window-of-a-caller-that-left-is-closed :while-opening t)
+
+(define-regression sdl.window-of-an-interrupted-caller-is-closed.reopening
+  sdl.window-of-an-interrupted-caller-is-closed t)
+
 (define-regression backends.no-window-is-destroyed-after-a-memory-fault.fault
   backends.no-window-is-destroyed-after-a-memory-fault :memory-fault)
 

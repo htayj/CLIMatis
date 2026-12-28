@@ -79,7 +79,35 @@
       ;; mallet:suppress no-ignore-errors -- any error means that it is not
       (not (null (ignore-errors (load-sdl-library))))))
 
+;;; True if a function of SDL, or of a library that it uses, accessed
+;;; memory that is not there.  Such a function can hold locks and leave
+;;; anything in disorder, so SDL is not called again in this process.
+(defvar *broken-p* nil)
+
+(defun note-fault (condition)
+  (declare (ignore condition))
+  (setf *broken-p* t))
+
+;;; Whoever handles a memory fault that BODY signals puts this around BODY.
+;;; The cleanup forms in BODY run before that handler does, and they must
+;;; already know.
+(defmacro noting-faults (&body body)
+  `(handler-bind ((sb-sys:memory-fault-error #'note-fault))
+     ,@body))
+
 (cffi:defctype sdl-bool (:boolean :unsigned-char))
+
+;;; Call the function that the form POINTER finds.  Every call to SDL and to
+;;; the library for Wayland is made here, except those for loading them.  After
+;;; a memory fault, nothing is called, and the value is false, zero, or a null
+;;; pointer.  What cleanup forms would have released is given up then.
+(defmacro call-library (pointer return-type &rest arguments)
+  `(if *broken-p*
+       ,(ecase return-type
+	  ((:void :string sdl-bool) nil)
+	  (:pointer '(cffi:null-pointer))
+	  ((:int :uint16 :uint32 :uint64) 0))
+       (cffi:foreign-funcall-pointer ,pointer () ,@arguments ,return-type)))
 
 (defmacro define-sdl-function (name c-name return-type &rest parameters)
   (let ((pointer (intern (format nil "*~a-POINTER*" name))))
@@ -94,12 +122,10 @@
                                                       function named ~a"
 						 ,c-name))))))
        (defun ,name ,(mapcar #'first parameters)
-	 (cffi:foreign-funcall-pointer
-	  ,pointer ()
-	  ,@(loop for (parameter type) in parameters
-		  collect type
-		  collect parameter)
-	  ,return-type)))))
+	 (call-library ,pointer ,return-type
+		       ,@(loop for (parameter type) in parameters
+			       collect type
+			       collect parameter))))))
 
 (define-sdl-function sdl-get-error "SDL_GetError" :string)
 (define-sdl-function sdl-set-hint "SDL_SetHint" sdl-bool

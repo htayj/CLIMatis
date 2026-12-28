@@ -176,41 +176,97 @@ arguments when the driver would wait for events."
                                              collect (clim3-port:mailbox-pop mailbox))
                                        :test #'equal)))))))
 
+;;; Functions of the libraries are replaced by this one, which is called in the same way
+;;; as they are.
+(defvar *library-calls* 0)
+
+(cffi:defcallback count-library-call :void ((argument :pointer))
+  (declare (ignore argument))
+  (incf *library-calls*))
+
+(defun call-with-counted-library (function)
+  "Call FUNCTION, and return how often it has destroyed a window of SDL or an object of
+Wayland in this thread."
+  (let* ((*library-calls* 0)
+         (pointer (cffi:callback count-library-call))
+         (clim3-sdl::*sdl-destroy-window-pointer* pointer)
+         (clim3-sdl::*wayland-symbols* (make-hash-table :test #'equal)))
+    (setf (gethash "wl_proxy_destroy" clim3-sdl::*wayland-symbols*) pointer)
+    (funcall function)
+    *library-calls*))
+
 (defproperty backends.no-window-is-destroyed-after-a-memory-fault
     ((kind (gen-member :memory-fault :error)))
     (:suite :clim3.properties.backends)
   (let ((clim3-sdl::*broken-p* nil)
         (driver (clim3-sdl::make-driver))
-        (promise (clim3-sdl::make-promise))
-        (window (cffi:make-pointer 1))
-        (destroyed '()))
-    (call-with-replaced
-     'clim3-sdl::sdl-create-window
-     (lambda (original &rest arguments)
-       (declare (ignore original arguments))
-       window)
-     (lambda ()
-       (call-with-replaced
-        'clim3-sdl::sdl-destroy-window
-        (lambda (original pointer)
-          (declare (ignore original))
-          (push pointer destroyed))
-        (lambda ()
-          (call-with-replaced
-           'clim3-sdl::make-output
-           (lambda (original &rest arguments)
-             (declare (ignore original arguments))
-             (error (planned-condition kind)))
-           (lambda ()
-             (clim3-sdl::run-command
-              driver
-              (lambda ()
-                (clim3-sdl::create-native-window
-                 driver "" 1 1 :automatic nil nil (constantly t)))
-              promise)))))))
-    (holds (= (length destroyed) (if (eq kind :error) 1 0)))
+        (promise (clim3-sdl::make-promise)))
+    (holds (= (if (eq kind :error) 1 0)
+              (call-with-counted-library
+               (lambda ()
+                 (call-with-replaced
+                  'clim3-sdl::sdl-create-window
+                  (lambda (original &rest arguments)
+                    (declare (ignore original arguments))
+                    (cffi:make-pointer 1))
+                  (lambda ()
+                    (call-with-replaced
+                     'clim3-sdl::make-output
+                     (lambda (original &rest arguments)
+                       (declare (ignore original arguments))
+                       (error (planned-condition kind)))
+                     (lambda ()
+                       (clim3-sdl::run-command
+                        driver
+                        (lambda ()
+                          (clim3-sdl::create-native-window
+                           driver "" 1 1 :automatic nil nil (constantly t)))
+                        promise)))))))))
     (holds (eq clim3-sdl::*broken-p* (eq kind :memory-fault)))
     (holds (typep (clim3-sdl::promise-error promise) 'clim3-sdl:sdl-error))))
+
+;;; Whatever the driver was doing, the cleanup forms on the way out release something.
+(defproperty backends.no-cleanup-in-a-library-after-a-memory-fault
+    ((place (gen-member :command :event :advance :prepare :wait))
+     (kind (gen-member :memory-fault :error)))
+    (:suite :clim3.properties.backends)
+  (let ((clim3-sdl::*broken-p* nil)
+        (clim3-sdl::*activity* clim3-sdl::*activity*)
+        (driver (clim3-sdl::make-driver))
+        (thread (bt:current-thread))
+        (left-p nil))
+    (labels ((leave ()
+               (setf left-p t)
+               (unwind-protect (error (planned-condition kind))
+                 (clim3-sdl::sdl-destroy-window (cffi:make-pointer 1))
+                 (clim3-sdl::wl-proxy-destroy (cffi:make-pointer 1))))
+             (act ()
+               (setf (gethash 1 (clim3-sdl::driver-windows driver))
+                     (clim3-sdl::make-native-window
+                      :id 1 :entry 1 :mailbox (clim3-port:make-mailbox)
+                      :output (make-instance 'failing-output
+                                :window nil
+                                :failure (lambda (step)
+                                           (when (eq step place) (leave))))))
+               (ecase place
+                 (:command (clim3-sdl::run-command driver #'leave (clim3-sdl::make-promise)))
+                 (:advance (clim3-sdl::advance-windows driver))
+                 (:prepare (clim3-sdl::prepare-windows driver 1000))
+                 (:wait (call-without-sdl
+                         #'leave
+                         (lambda ()
+                           (clim3-sdl::driver-main driver (clim3-sdl::make-promise)))))
+                 (:event (call-with-replaced
+                          'clim3-sdl::translate-event
+                          (lambda (original &rest arguments)
+                            (if (eq (bt:current-thread) thread)
+                                (leave)
+                                (apply original arguments)))
+                          (lambda ()
+                            (clim3-sdl::try-to-translate-event
+                             driver (cffi:null-pointer))))))))
+      (holds (= (if (eq kind :error) 2 0) (call-with-counted-library #'act)))
+      (holds left-p))))
 
 ;;; The close comes after the caller's check, before the driver runs the command.
 (defproperty backends.commands-are-for-the-same-live-window
@@ -238,6 +294,65 @@ arguments when the driver would wait for events."
         (lambda (owner window) (setf called-p (and (eq driver owner) (eq native window))))
         entry)))
     (holds (eq called-p (eq change :none)))))
+
+(defun call-with-replacements (replacements function)
+  "Call FUNCTION while each function in REPLACEMENTS, a list of lists of a name and a
+function, is replaced as by CALL-WITH-REPLACED."
+  (if (null replacements)
+      (funcall function)
+      (destructuring-bind ((name replacement) . others) replacements
+        (call-with-replaced name replacement
+                            (lambda () (call-with-replacements others function))))))
+
+;;; Another thread opens the window. Its caller leaves before that, while that is done, or
+;;; when it has the window but not the scale yet.
+(defproperty backends.window-of-a-caller-that-left-is-closed
+    ((moment (gen-member :never :before :while-opening :with-the-window))
+     (reopening-p (gen-boolean)))
+    (:suite :clim3.properties.backends)
+  (let* ((driver (clim3-sdl::make-driver))
+         (windows (clim3-sdl::driver-windows driver))
+         (port (make-instance 'clim3-sdl:sdl-port))
+         (entry (clim3-framebuffer:make-zone-entry port (clim3:window (clim3:wrap))))
+         (posted '()))
+    (when reopening-p
+      (setf (clim3-sdl::native entry) (clim3-sdl::make-native-window :id 1 :alive-p nil)))
+    (flet ((open-window (original &rest arguments)
+             (declare (ignore original arguments))
+             (values (setf (gethash 2 windows)
+                           (clim3-sdl::make-native-window :id 2 :entry entry))
+                     10 10 1))
+           (close-window (original driver native)
+             (declare (ignore original driver))
+             (remhash (clim3-sdl::native-window-id native) windows))
+           (call-in-driver (original function)
+             (declare (ignore original))
+             (when (eq moment :before)
+               (push function posted)
+               (throw 'left nil))
+             (multiple-value-prog1 (funcall function driver)
+               (when (eq moment :while-opening)
+                 (throw 'left nil))))
+           (post (original function)
+             (declare (ignore original))
+             (push function posted))
+           (change-scale (original &rest arguments)
+             (if (eq moment :with-the-window)
+                 (throw 'left nil)
+                 (apply original arguments))))
+      (call-with-replacements
+       `((clim3-sdl::create-native-window ,#'open-window)
+         (clim3-sdl::destroy-native-window ,#'close-window)
+         (clim3-sdl::call-in-driver ,#'call-in-driver)
+         (clim3-sdl::post-to-driver ,#'post)
+         (clim3-framebuffer:change-window-scale ,#'change-scale))
+       (lambda ()
+         (catch 'left
+           (clim3-framebuffer:realize-zone-entry port entry 10 10))
+         (dolist (function (reverse posted))
+           (handler-case (funcall function driver)
+             (clim3-sdl:sdl-error () nil))))))
+    (holds (= (hash-table-count windows) (if (eq moment :never) 1 0)))))
 
 ;;; The window goes away while a button is down in the field, and while it has
 ;;; the keyboard or not.
