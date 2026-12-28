@@ -573,6 +573,11 @@
 	       (incf (third runner) delta))
 	   (when (and (zerop (second runner)) (zerop (third runner)))
 	     (setf (runners port) (remove runner (runners port)))
+	     ;; What the thread has set for itself while it ran is of no
+	     ;; use to anybody when it runs no more.
+	     (unless (null (fourth runner))
+	       (clim3-port:cancel-timers-since
+		(clim3-ext:event-queue port) (first runner) (fourth runner)))
 	     t)))))
 
 ;;; With the lock and the baton.  The current thread becomes a runner, in
@@ -591,7 +596,11 @@
 	    (t
 	     (setf (runners port)
 		   (append (runners port)
-			   (list (list thread (if loop-p 1 0) (if loop-p 0 1)))))
+			   (list (list thread (if loop-p 1 0) (if loop-p 0 1)
+				       (if strict-p
+					   (clim3-port:timer-mark
+					    (clim3-ext:event-queue port))
+					   nil)))))
 	     ;; A thread that only handles events once leaves windows
 	     ;; without an owner as they are.
 	     (when (null other)

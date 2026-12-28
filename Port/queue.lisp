@@ -261,6 +261,8 @@
    ;; Of two timers with the same deadline, the one with the smaller
    ;; number comes first.
    (%number :accessor timer-number)
+   ;; The number that the timer had when it was set.
+   (%first-number :accessor timer-first-number)
    (%mailbox :initarg :mailbox :reader timer-mailbox)
    ;; The thread that set the timer.
    (%thread :initform (bt:current-thread) :reader timer-thread)
@@ -292,6 +294,7 @@
 			      (rational delay)))))
     (with-mailbox-locked (mailbox)
       (insert-timer mailbox timer)
+      (setf (timer-first-number timer) (timer-number timer))
       (wake-waiters mailbox))
     timer))
 
@@ -329,6 +332,23 @@
 (defun cancel-timers-if (mailbox predicate)
   (with-mailbox-locked (mailbox)
     (dolist (timer (remove-if-not predicate (mailbox-timers mailbox)))
+      (cancel-timer mailbox timer))))
+
+;;; A value for CANCEL-TIMERS-SINCE that stands for now.  The caller holds
+;;; the lock.
+(defun timer-mark (mailbox)
+  (mailbox-timer-count mailbox))
+
+;;; Cancel the timers that THREAD has set since MARK was taken and whose
+;;; client is not a zone, also those whose event is in the list.  The
+;;; caller holds the lock.
+(defun cancel-timers-since (mailbox thread mark)
+  (dolist (timer (union (mailbox-timers mailbox)
+			(mailbox-waiting-timers mailbox)
+			:test #'eq))
+    (when (and (eq (timer-thread timer) thread)
+	       (> (timer-first-number timer) mark)
+	       (not (clim3:zone-p (client timer))))
       (cancel-timer mailbox timer))))
 
 ;;; TIMER is due at the time NOW.  WINDOW is what stands for the window of

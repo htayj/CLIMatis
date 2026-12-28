@@ -6491,6 +6491,18 @@
      :function clim3-port:cancel-timers-if)
   (constantly nil))
 
+(define-planted-defect session.the-timers-of-a-run-stay-when-it-is-over
+    (:suite :clim3.properties.session
+     :function clim3-port:cancel-timers-since)
+  (constantly nil))
+
+(define-planted-defect session.a-thread-that-leaves-takes-every-timer-along
+    (:suite :clim3.properties.session
+     :function clim3-port:cancel-timers-since)
+  (lambda (mailbox thread mark)
+    (declare (ignore mark))
+    (call-original mailbox thread 0)))
+
 (define-planted-defect session.a-timer-that-nobody-handles-is-not-reported
     (:suite :clim3.properties.session
      :function clim3-framebuffer::report-waiting-timers)

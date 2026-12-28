@@ -1609,11 +1609,12 @@ the thread is ended then."
            (bt:make-thread
             (lambda ()
               (let ((clim3-port:*several-runners-p* t))
+                ;; Set before the thread runs, so only its end takes it away.
+                (setf timer (clim3:schedule client (* hours 3600) :port port))
                 (clim3-port:call-as-runner
                  port
                  (lambda ()
                    (clim3:connect zone port)
-                   (setf timer (clim3:schedule client (* hours 3600) :port port))
                    (bt:signal-semaphore ready)
                    (bt:wait-on-semaphore gate :timeout 20)))))
             :name "session application")))
@@ -2615,3 +2616,83 @@ gets the original function and the arguments."
                            (loop for i from 0 below calls collect i))))
         (end-session-runner port sleeper)
         (clim3:destroy-port port)))))
+
+;;; An application that quits disconnects its windows itself, so nothing
+;;; tells later that it is gone.  When its thread stops being a runner, in
+;;; any way, the timers without a zone that it has set since it began are
+;;; cancelled, also one whose event waits in the list.  Those that it set
+;;; before stay, and nothing happens when an inner call ends.
+(defproperty session.a-thread-that-leaves-takes-the-timers-of-its-run-along
+    ((way (gen-member :return :throw))
+     (due-p (gen-boolean)))
+    (:suite :clim3.properties.session)
+  (let* ((port (clim3:make-port :test))
+         (runner (make-session-runner port))
+         (client (make-instance 'session-timer-client :function #'identity))
+         (before nil)
+         (since nil)
+         (inner nil)
+         (inner-kept-p nil)
+         (left (bt:make-semaphore))
+         (go-on (bt:make-semaphore))
+         (gate (bt:make-semaphore))
+         (application
+           (bt:make-thread
+            (lambda ()
+              (let ((clim3-port:*several-runners-p* t))
+                (setf before (clim3:schedule client 3600 :port port))
+                (catch 'out
+                  (clim3-port:call-as-runner
+                   port
+                   (lambda ()
+                     (setf since (clim3:schedule client (if due-p 0 3600)
+                                                 :port port))
+                     (clim3-port:call-as-runner
+                      port
+                      (lambda ()
+                        (setf inner (clim3:schedule client 3600 :port port))))
+                     (setf inner-kept-p
+                           (not (clim3-port:timer-cancelled-p inner)))
+                     (when due-p
+                       (clim3-port:call-releasing-baton
+                        port
+                        (lambda ()
+                          (bt:wait-on-semaphore go-on :timeout 20))))
+                     (when (eq way :throw)
+                       (throw 'out nil)))))
+                (bt:signal-semaphore left)
+                (bt:wait-on-semaphore gate :timeout 20)))
+            :name "session application")))
+    (unwind-protect
+         (progn
+           (when due-p
+             (holds (session-wait-until
+                     (lambda ()
+                       (call-in-runner port runner (constantly nil))
+                       (and (not (null since))
+                            (= (session-firings port since) 1)))
+                     10)
+                    "The event of a timer that is due is not in the list.")
+             (bt:signal-semaphore go-on))
+           (holds (bt:wait-on-semaphore left :timeout 20))
+           (holds inner-kept-p
+                  "A timer is gone when an inner call ends.")
+           (holds (clim3-port:timer-cancelled-p since)
+                  "A timer of the run stays when its thread runs no more.")
+           (holds (clim3-port:timer-cancelled-p inner)
+                  "A timer set in an inner call stays.")
+           (holds (zerop (session-firings port since))
+                  "The event of a timer of the run stays in the list.")
+           (holds (not (clim3-port:timer-cancelled-p before))
+                  "A timer from before the run is gone.")
+           (let ((mailbox (clim3-ext:event-queue port)))
+             (holds (equal (clim3-port:with-mailbox-locked (mailbox)
+                             (copy-list (clim3-port:mailbox-timers mailbox)))
+                           (list before)))))
+      (bt:signal-semaphore go-on)
+      (bt:signal-semaphore gate)
+      (join-thread-quietly application 10)
+      (unless (null before)
+        (clim3:cancel before))
+      (end-session-runner port runner)
+      (clim3:destroy-port port))))

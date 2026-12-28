@@ -6515,3 +6515,12 @@
 
 (define-regression session.the-timers-of-a-thread-that-ended-are-gone.hour
   session.the-timers-of-a-thread-that-ended-are-gone 1)
+
+(define-regression session.a-thread-that-leaves-takes-the-timers-of-its-run-along.return
+  session.a-thread-that-leaves-takes-the-timers-of-its-run-along :return nil)
+
+(define-regression session.a-thread-that-leaves-takes-the-timers-of-its-run-along.throw
+  session.a-thread-that-leaves-takes-the-timers-of-its-run-along :throw nil)
+
+(define-regression session.a-thread-that-leaves-takes-the-timers-of-its-run-along.due
+  session.a-thread-that-leaves-takes-the-timers-of-its-run-along :return t)
