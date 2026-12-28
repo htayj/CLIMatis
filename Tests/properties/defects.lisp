@@ -5662,8 +5662,8 @@
 
 (define-planted-defect session.the-events-of-another-thread-are-dropped
     (:suite :clim3.properties.session :function clim3-framebuffer::claim-event)
-  (lambda (port thread event token)
-    (let ((answer (call-original port thread event token)))
+  (lambda (port thread event token &optional take-p)
+    (let ((answer (call-original port thread event token take-p)))
       (if (eq answer :leave) :drop answer))))
 
 (define-planted-defect session.a-thread-waits-behind-the-events-of-another
@@ -6352,3 +6352,60 @@
         (let ((saved (copy-alist (clim3-port::mailbox-last-inputs mailbox))))
           (call-original mailbox event token)
           (setf (clim3-port::mailbox-last-inputs mailbox) saved)))))
+
+(define-planted-defect session.a-close-that-was-left-is-never-settled
+    (:suite :clim3.properties.session
+     :function clim3-framebuffer::settle-left-closes)
+  (constantly nil))
+
+(define-planted-defect session.a-close-that-was-left-comes-again
+    (:suite :clim3.properties.session
+     :function clim3-framebuffer::settle-left-closes)
+  (lambda (port)
+    (clim3-port:with-mailbox-locked ((clim3-ext:event-queue port))
+      (dolist (entry (clim3-framebuffer::reservations port))
+        (when (eq (clim3-framebuffer::decider entry) (bt:current-thread))
+          (setf (clim3-framebuffer::reserved-close entry) nil)
+          (setf (clim3-framebuffer::decider entry) nil)
+          (setf (clim3-framebuffer::reservations port)
+                (remove entry (clim3-framebuffer::reservations port))))))))
+
+(define-planted-defect session.a-close-of-a-dead-thread-stays-reserved
+    (:suite :clim3.properties.session
+     :function clim3-framebuffer::forget-reservation)
+  (lambda (port entry)
+    (let ((decider (clim3-framebuffer::decider entry)))
+      (when (or (null decider) (bt:thread-alive-p decider))
+        (call-original port entry)))))
+
+(define-planted-defect session.a-window-that-is-decided-gets-no-input
+    (:suite :clim3.properties.session
+     :function clim3-framebuffer::claim-event)
+  (lambda (port thread event token &optional take-p)
+    (if (and (not (null (second event)))
+             (member (clim3-framebuffer::event-entry port event)
+                     clim3-framebuffer::*deciding*))
+        :leave
+        (call-original port thread event token take-p))))
+
+(define-planted-defect session.a-close-is-taken-while-one-is-decided
+    (:suite :clim3.properties.session
+     :function clim3-framebuffer::claim-event)
+  (lambda (port thread event token &optional take-p)
+    (let ((clim3-framebuffer::*deciding* '()))
+      (call-original port thread event token take-p))))
+
+(define-planted-defect session.closes-that-came-meanwhile-are-new-requests
+    (:suite :clim3.properties.session
+     :function clim3-framebuffer::merge-closes)
+  (constantly nil))
+
+(define-planted-defect session.a-window-is-closed-whatever-happened-meanwhile
+    (:suite :clim3.properties.session
+     :function clim3-framebuffer::still-to-close-p)
+  (constantly t))
+
+(define-planted-defect session.a-timer-whose-window-is-closed-still-waits
+    (:suite :clim3.properties.session
+     :function clim3-framebuffer::forget-firing)
+  (constantly nil))

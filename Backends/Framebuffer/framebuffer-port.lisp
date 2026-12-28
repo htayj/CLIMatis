@@ -33,6 +33,10 @@
    ;; The threads that run the event loop, the one that has done so for
    ;; the longest time first.  See ENTER-EVENT-LOOP.
    (%runners :initform '() :accessor runners)
+   ;; The entries with a request to close that has been put to the thread
+   ;; of the window and is not settled.  It changes with the lock of the
+   ;; mailbox.
+   (%reservations :initform '() :accessor reservations)
    ;; See baton.lisp.  It shares the lock of the mailbox of the port.
    (%baton :reader baton)
    ;; The timers that are in the mailbox for the thread that they belong

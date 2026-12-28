@@ -17,7 +17,7 @@
    #:timer-thread #:timer-cancelled-p
    #:replaces-p
    #:mailbox-count
-   #:mailbox-clear
+   #:mailbox-clear #:delete-records-if
    #:mailbox-timers
    #:mailbox-clock
    #:map-over-due-timers

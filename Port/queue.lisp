@@ -147,9 +147,10 @@
 ;;; Return the earliest event that the caller is to take, or NIL if there
 ;;; is none, and remove it if TAKE-P is true.  CLAIM is NIL, or a function
 ;;; that is called with an event and its token and returns :TAKE, :LEAVE
-;;; for an event of somebody else, or :DROP for an event of nobody, which
-;;; is removed.  The places of dropped events are removed on the way.  The
-;;; caller holds the lock.
+;;; for an event of somebody else, :DROP for an event of nobody, which
+;;; is removed, or :RESERVE for an event that the caller is to have and
+;;; that stays where it is.  The places of dropped events are removed on
+;;; the way.  The caller holds the lock.
 (defun find-own-event (mailbox claim take-p)
   (loop with previous = nil
 	with cell = (mailbox-events mailbox)
@@ -165,10 +166,28 @@
 		    (when take-p
 		      (remove-record mailbox previous cell))
 		    (return (car record)))
+		   (:reserve
+		    (return (car record)))
 		   (:drop
 		    (remove-record mailbox previous cell))
 		   (:leave
 		    (setf previous cell))))
+	     (setf cell next))))
+
+;;; Remove every event for which PREDICATE returns true.  The caller holds
+;;; the lock.
+(defun delete-records-if (mailbox predicate)
+  (loop with previous = nil
+	with cell = (mailbox-events mailbox)
+	until (null cell)
+	do (let ((record (car cell))
+		 (next (cdr cell)))
+	     (cond ((null record)
+		    (unlink-cell mailbox previous cell))
+		   ((funcall predicate (car record))
+		    (remove-record mailbox previous cell))
+		   (t
+		    (setf previous cell)))
 	     (setf cell next))))
 
 ;;; Return true if there is an event for the caller or a timer that is

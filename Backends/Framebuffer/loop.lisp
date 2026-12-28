@@ -69,9 +69,13 @@
 ;;; run the event loop, in order to disconnect that window; see
 ;;; TAKE-EVENT.  Every other event for a window of another thread stays.
 ;;;
+;;; A request to close a window of the thread itself is reserved if
+;;; TAKE-P is true: see RESERVE-CLOSE.  A request that is reserved, and any
+;;; other one for a window whose request the thread is deciding, stays.
+;;;
 ;;; This is called with the lock of the mailbox held, under which the
 ;;; owner of a window and the list of runners change.
-(defun claim-event (port thread event token)
+(defun claim-event (port thread event token &optional take-p)
   (if (null (second event))
       (cond ((or (null token) (eq token thread)) :take)
 	    ((bt:thread-alive-p token) :leave)
@@ -83,10 +87,19 @@
 	      (cond ((null owner) :take)
 		    ;; Input for a window that is being connected waits.
 		    ((eq (entry-state entry) :provisional) :leave)
-		    ((eq owner thread) :take)
+		    ((eq owner thread)
+		     (cond ((not (close-event-p event)) :take)
+			   ((or (eq event (reserved-close entry))
+				(member entry *deciding* :test #'eq))
+			    :leave)
+			   ((not take-p) :take)
+			   (t (reserve-close port entry event)
+			      :reserve)))
 		    ;; The event is the reason to disconnect the window.
 		    ;; To look changes nothing.
 		    ((not (bt:thread-alive-p owner)) :take)
+		    ;; The request has been put to the owner.
+		    ((eq event (reserved-close entry)) :leave)
 		    ;; The request is noted in the entry, where it stays
 		    ;; whatever becomes of the thread that takes the event.
 		    ((and (close-event-p event)
@@ -95,10 +108,10 @@
 		     :take)
 		    (t :leave)))))))
 
-(defun claim-function (port)
+(defun claim-function (port &optional take-p)
   (let ((thread (bt:current-thread)))
     (lambda (event token)
-      (claim-event port thread event token))))
+      (claim-event port thread event token take-p))))
 
 ;;; The window of ENTRY belongs to a thread that will not handle a request
 ;;; to close it.  The current thread has the baton.
@@ -148,8 +161,9 @@
 ;;; An event that it takes for a window of another thread is the reason to
 ;;; disconnect that window.  The current thread has the baton.
 (defun take-event (port)
+  (settle-left-closes port)
   (loop with thread = (bt:current-thread)
-	with claim = (claim-function port)
+	with claim = (claim-function port t)
 	for raw = (clim3-port:mailbox-pop (clim3-ext:event-queue port)
 					  :claim claim)
 	until (null raw)

@@ -34,6 +34,11 @@
    ;; True if the user has asked to close the window and a thread other
    ;; than its owner has taken that request.
    (%close-wanted-p :initform nil :accessor close-wanted-p)
+   ;; The request to close the window that has been put to its thread,
+   ;; which is the decider, and that thread.  The request stays in the
+   ;; mailbox until it is settled: see RESERVE-CLOSE.
+   (%reserved-close :initform nil :accessor reserved-close)
+   (%decider :initform nil :accessor decider)
    ;; The size of the window as last reported by the window system.
    (%width :initform 0 :accessor width)
    (%height :initform 0 :accessor height)
@@ -1077,6 +1082,7 @@
 ;;; In one step: ENTRY is out of the list of PORT.
 (defun remove-zone-entry (port entry)
   (clim3-port:with-mailbox-locked ((clim3-ext:event-queue port))
+    (setf (reservations port) (remove entry (reservations port)))
     (setf (zone-entries port) (remove entry (zone-entries port)))
     (setf (debtor entry) nil)))
 
@@ -1115,13 +1121,107 @@
       (unless finished-p
 	(abandon-zone-entry port entry)))))
 
+;;; A request to close a window.
+;;;
+;;; When the thread of a window takes a request to close it, the request
+;;; stays in the mailbox and is noted in the entry, with the lock: it is
+;;; reserved.  Then the thread signals CLOSE-REQUESTED.  While a handler
+;;; runs, no thread takes a request to close that window, also not the
+;;; thread itself in an event loop that the handler runs; its other events
+;;; are handled as always.  The request is settled, and is out of the
+;;; mailbox, when the thread disconnects the window, when a handler
+;;; refuses with CONTINUE, or, if a handler has transferred control, when
+;;; the thread next looks for an event, which counts as a refusal.  If the
+;;; thread ends instead, the request goes with the window.  Nothing is
+;;; decided where the handler is left, since the thread can not know there
+;;; whether it is ending.  The requests to close the window that arrive
+;;; while a handler runs are part of the one that is being decided; one
+;;; that arrives later is a new request.
+
+;;; The entries whose request to close the current thread is deciding.
+(defvar *deciding* '())
+
+;;; The caller holds the lock.
+(defun close-of-entry-p (port entry event)
+  (and (close-event-p event)
+       (eq (event-entry port event) entry)))
+
+(defun forget-reservation (port entry)
+  (let ((event (reserved-close entry)))
+    (unless (null event)
+      (clim3-port:delete-records-if
+       (clim3-ext:event-queue port)
+       (lambda (other) (eq other event)))
+      (setf (reserved-close entry) nil)
+      (setf (decider entry) nil)
+      (setf (reservations port) (remove entry (reservations port))))))
+
+;;; With the lock: EVENT is put to the current thread.
+(defun reserve-close (port entry event)
+  (setf (reserved-close entry) event)
+  (setf (decider entry) (bt:current-thread))
+  (push entry (reservations port)))
+
+;;; In one step: the request that was put to the current thread for ENTRY
+;;; is settled.
+(defun settle-close (port entry)
+  (clim3-port:with-mailbox-locked ((clim3-ext:event-queue port))
+    (when (eq (decider entry) (bt:current-thread))
+      (forget-reservation port entry))))
+
+;;; Settle the requests whose handlers the current thread has left by a
+;;; transfer of control.
+(defun settle-left-closes (port)
+  (let ((thread (bt:current-thread)))
+    (unless (null (reservations port))
+      (clim3-port:with-mailbox-locked ((clim3-ext:event-queue port))
+	(loop for entry in (reservations port)
+	      do (when (and (eq (decider entry) thread)
+			    (not (member entry *deciding* :test #'eq)))
+		   (forget-reservation port entry)))))))
+
+;;; In one step: the requests to close ENTRY that have arrived while its
+;;; thread decided are part of the one that it decided.
+(defun merge-closes (port entry)
+  (clim3-port:with-mailbox-locked ((clim3-ext:event-queue port))
+    (let ((reserved (reserved-close entry)))
+      (clim3-port:delete-records-if
+       (clim3-ext:event-queue port)
+       (lambda (event)
+	 (and (not (eq event reserved))
+	      (close-of-entry-p port entry event)))))))
+
+;;; Call FUNCTION, which asks the handlers of the current thread whether
+;;; the window of ENTRY is to be closed.
+(defun call-deciding (port entry function)
+  (unwind-protect
+       (let ((*deciding* (cons entry *deciding*)))
+	 (funcall function))
+    (merge-closes port entry)))
+
+;;; EVENT leaves the mailbox of PORT without being handled.  If a timer
+;;; put it there, that timer is no longer waiting in the mailbox.  The
+;;; current thread has the baton.
+(defun forget-firing (port event)
+  (when (eq (first event) :timer)
+    (setf (pending-timers port)
+	  (remove (third event) (pending-timers port) :test #'eq))))
+
 ;;; In one step: ENTRY is being disconnected by the current thread, and is
 ;;; out of the list of PORT, so no event is dispatched to it any more.
+;;; Its events are out of the mailbox, and with them a request to close it.
 (defun begin-close (port entry)
   (clim3-port:with-mailbox-locked ((clim3-ext:event-queue port))
     (setf (entry-state entry) :closing)
     (setf (debtor entry) (bt:current-thread))
     (setf (close-wanted-p entry) nil)
+    (forget-reservation port entry)
+    (clim3-port:delete-records-if
+     (clim3-ext:event-queue port)
+     (lambda (event)
+       (when (eq (event-entry port event) entry)
+	 (forget-firing port event)
+	 t)))
     (setf (zone-entries port) (remove entry (zone-entries port)))))
 
 ;;; In one step: nothing of ENTRY is left.
@@ -1222,15 +1322,27 @@
 		(let-go-of-window entry))))))))
   zone)
 
+;;; The handlers of CLOSE-REQUESTED have returned.  One of them may have
+;;; disconnected the zone of ENTRY, or have run an event loop in which that
+;;; happened, and the zone may be connected again since.
+(defun still-to-close-p (port entry)
+  (and (member entry (zone-entries port) :test #'eq)
+       (own-entry-p entry)))
+
 ;;; The backend calls this function when the user asks for the window
 ;;; of ENTRY to be closed.
 (defun handle-close-request (entry &optional (condition 'clim3:close-requested))
   (let ((zone (zone entry))
 	(port (port entry)))
     (with-simple-restart (continue "Go on, and leave ~s connected." zone)
-      (signal condition :zone zone :port port)
-      (clim3:disconnect zone port)
-      (abort))))
+      (call-deciding port entry
+		     (lambda ()
+		       (signal condition :zone zone :port port)))
+      (if (still-to-close-p port entry)
+	  (clim3:disconnect zone port)
+	  (settle-close port entry))
+      (abort))
+    (settle-close port entry)))
 
 ;;; Close the connection to the display server, if there is one.  No zone
 ;;; is connected to PORT any more.

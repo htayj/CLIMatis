@@ -1041,6 +1041,245 @@ the thread is ended then."
         (end-session-runner port busy)
         (clim3:destroy-port port)))))
 
+;;; A thread that runs the event loop of a port with a window and a handler
+;;; for CLOSE-REQUESTED, which calls DECIDE with the condition.  The loop
+;;; is run again when DECIDE throws to AGAIN, as long as the window is
+;;; there.  The thread does not take its window with it when it ends.
+(defun make-deciding-runner (port decide)
+  (let ((runner (%make-session-runner)))
+    (setf (session-runner-thread runner)
+          (bt:make-thread
+           (lambda ()
+             (let ((clim3-port:*several-runners-p* t)
+                   (zone (session-runner-zone runner)))
+               (clim3-port:call-as-runner
+                port
+                (lambda ()
+                  (clim3:connect zone port)
+                  (bt:signal-semaphore (session-runner-ready runner))
+                  (catch 'session-end
+                    (loop until (null (session-entry port runner))
+                          do (catch 'again
+                               (with-simple-restart (abort "Run the loop again.")
+                                 (handler-bind
+                                     ((clim3:close-requested decide))
+                                   (clim3:event-loop port))))))))))
+           :name "decider"))
+    (bt:wait-on-semaphore (session-runner-ready runner) :timeout 20)
+    runner))
+
+(defun session-mailbox-empty-p (port)
+  (zerop (clim3-port:mailbox-count (clim3-ext:event-queue port))))
+
+(defun session-settled-p (port)
+  (and (session-mailbox-empty-p port)
+       (null (clim3-framebuffer::reservations port))))
+
+;;; A handler of CLOSE-REQUESTED transfers control.  The window stays, the
+;;; request is over and is not put to the thread again; a request that
+;;; arrives afterwards is a new one.
+(defproperty session.a-close-refused-by-a-transfer-is-asked-once
+    ((others (gen-integer-in 0 3))
+     (again-p (gen-boolean)))
+    (:suite :clim3.properties.session)
+  (let* ((port (clim3:make-port :test))
+         (asked 0)
+         (handled 0)
+         (runner (make-deciding-runner
+                  port (lambda (condition)
+                         (declare (ignore condition))
+                         (incf asked)
+                         (throw 'again nil)))))
+    (unwind-protect
+         (let ((entry (session-entry port runner)))
+           (flet ((ask (expected)
+                    (clim3-ext:post-event port (list :close entry))
+                    (dotimes (i others)
+                      (post-to-runner port runner (lambda () (incf handled))))
+                    (holds (session-wait-until (lambda () (= asked expected)) 5)
+                           "The thread of a window is not asked whether it ~
+                            is to be closed.")
+                    (holds (session-wait-until (lambda () (session-settled-p port)) 5)
+                           "A request to close that was refused by a ~
+                            transfer of control stays.")
+                    (sleep 1/10)
+                    (holds (= asked expected)
+                           "A request to close that was refused by a ~
+                            transfer of control is put ~d times."
+                           asked)))
+             (ask 1)
+             (when again-p
+               (ask 2))
+             (holds (= handled (* others (if again-p 2 1))))
+             (holds (eq (session-entry port runner) entry)
+                    "The window is closed though its thread refused.")))
+      (end-session-runner port runner)
+      (clim3:destroy-port port))))
+
+;;; The thread of a window ends in its handler of CLOSE-REQUESTED.  The
+;;; request goes with the window, and the others go on.
+(defproperty session.a-thread-that-ends-while-it-decides-leaves-nothing
+    ((way (gen-member :end :kill)))
+    (:suite :clim3.properties.session)
+  (let* ((port (clim3:make-port :test))
+         (other (make-session-runner port))
+         (inside (bt:make-semaphore))
+         (handled 0)
+         (runner (make-deciding-runner
+                  port (lambda (condition)
+                         (declare (ignore condition))
+                         (bt:signal-semaphore inside)
+                         (ecase way
+                           (:end (end-this-thread))
+                           (:kill (sleep 20)))))))
+    (unwind-protect
+         (let ((entry (session-entry port runner)))
+           (clim3-ext:post-event port (list :close entry))
+           (holds (bt:wait-on-semaphore inside :timeout 20))
+           (when (eq way :kill)
+             (kill-thread (session-runner-thread runner)))
+           (join-thread-quietly (session-runner-thread runner) 20)
+           (holds (session-wait-until
+                   (lambda ()
+                     (not (member entry (clim3-framebuffer::zone-entries port))))
+                   5)
+                  "The window of a thread that ended while it decided stays.")
+           (holds (session-wait-until (lambda () (session-settled-p port)) 5)
+                  "The request to close of a thread that ended stays.")
+           (post-to-runner port other (lambda () (incf handled)))
+           (holds (session-wait-until (lambda () (= handled 1)) 5)))
+      (end-session-runner port other)
+      (clim3:destroy-port port))))
+
+;;; A handler of CLOSE-REQUESTED asks its question inside the window that
+;;; is to be closed and runs the event loop for the answer.  It gets the
+;;; input of that window.  The requests to close it that arrive meanwhile
+;;; are part of the one that it decides.
+(defproperty session.a-question-in-the-window-to-be-closed-gets-its-input
+    ((closes (gen-integer-in 0 2)))
+    (:suite :clim3.properties.session)
+  (let* ((port (clim3:make-port :test))
+         (asked 0)
+         (answer nil)
+         (inside (bt:make-semaphore))
+         (runner (make-deciding-runner
+                  port (lambda (condition)
+                         (declare (ignore condition))
+                         (incf asked)
+                         (setf answer nil)
+                         (bt:signal-semaphore inside)
+                         (loop repeat 100
+                               until answer
+                               do (clim3:process-events port :timeout 1/10))
+                         (invoke-restart 'continue)))))
+    (unwind-protect
+         (let ((entry (session-entry port runner)))
+           (flet ((ask (expected)
+                    (clim3-ext:post-event port (list :close entry))
+                    (holds (bt:wait-on-semaphore inside :timeout 20))
+                    (dotimes (i closes)
+                      (clim3-ext:post-event port (list :close entry)))
+                    (post-to-runner port runner (lambda () (setf answer t)))
+                    (holds (session-wait-until (lambda () answer) 5)
+                           "A handler that asks in the window that is to be ~
+                            closed gets no input of that window.")
+                    (holds (session-wait-until (lambda () (session-settled-p port)) 5)
+                           "A request to close that arrived while its ~
+                            thread decided stays.")
+                    (sleep 1/10)
+                    (holds (= asked expected)
+                           "The thread was asked ~d times." asked)))
+             (ask 1)
+             (ask 2)
+             (holds (eq (session-entry port runner) entry))))
+      (end-session-runner port runner)
+      (clim3:destroy-port port))))
+
+;;; While a handler of CLOSE-REQUESTED runs the event loop, the window is
+;;; disconnected there, and connected again if AGAIN-P.  When the handler
+;;; returns, nothing more is done: a window that is new stays.
+(defproperty session.a-window-closed-while-its-thread-decides-is-left-alone
+    ((again-p (gen-boolean)))
+    (:suite :clim3.properties.session)
+  (let* ((port (clim3:make-port :test))
+         (done nil)
+         (inside (bt:make-semaphore))
+         (handled 0)
+         (runner (make-deciding-runner
+                  port (lambda (condition)
+                         (declare (ignore condition))
+                         (bt:signal-semaphore inside)
+                         (loop repeat 100
+                               until done
+                               do (clim3:process-events port :timeout 1/10))))))
+    (unwind-protect
+         (let ((entry (session-entry port runner))
+               (zone (session-runner-zone runner)))
+           (clim3-ext:post-event port (list :close entry))
+           (holds (bt:wait-on-semaphore inside :timeout 20))
+           (post-to-runner port runner
+                           (lambda ()
+                             (clim3:disconnect zone port)
+                             (when again-p
+                               (clim3:connect zone port))
+                             (setf done t)))
+           (holds (session-wait-until (lambda () done) 5))
+           (holds (session-wait-until (lambda () (session-settled-p port)) 5))
+           (sleep 1/10)
+           (holds (not (member entry (clim3-framebuffer::zone-entries port))))
+           (cond (again-p
+                  (holds (not (null (session-entry port runner)))
+                         "A window that was connected while its thread ~
+                          decided about the one before is closed.")
+                  (post-to-runner port runner (lambda () (incf handled)))
+                  (holds (session-wait-until (lambda () (= handled 1)) 5)))
+                 (t
+                  (holds (null (session-entry port runner))))))
+      (end-session-runner port runner)
+      (clim3:destroy-port port))))
+
+;;; A timer of a zone is due while the thread of its window is busy, so
+;;; another thread puts it into the mailbox for that thread.  Then the
+;;; window is disconnected, and connected again if AGAIN-P.  The timer is
+;;; not noted as waiting in the mailbox any more.
+(defproperty session.a-timer-whose-window-is-closed-waits-no-longer
+    ((again-p (gen-boolean)))
+    (:suite :clim3.properties.session)
+  (let* ((port (clim3:make-port :test))
+         (other (make-session-runner port))
+         (runner (make-session-runner port))
+         (zone (session-runner-zone runner))
+         (state nil))
+    (unwind-protect
+         (progn
+           (post-to-runner
+            port runner
+            (lambda ()
+              (let ((timer (clim3:schedule zone 1/20 :port port)))
+                (clim3-port:call-releasing-baton
+                 port
+                 (lambda ()
+                   (session-wait-until
+                    (lambda ()
+                      (member timer (clim3-framebuffer::pending-timers port)))
+                    5)))
+                (let ((waiting-p (member timer (clim3-framebuffer::pending-timers port))))
+                  (clim3:disconnect zone port)
+                  (when again-p
+                    (clim3:connect zone port))
+                  (setf state
+                        (list waiting-p
+                              (member timer (clim3-framebuffer::pending-timers port))))))))
+           (holds (session-wait-until (lambda () (not (null state))) 10))
+           (holds (first state)
+                  "The timer was not put into the mailbox for its thread.")
+           (holds (null (second state))
+                  "A timer whose event left the mailbox with its window ~
+                   still counts as waiting there."))
+      (end-session-runner port runner)
+      (end-session-runner port other)
+      (clim3:destroy-port port))))
+
 ;;; What tests record about locks: which locks of the library a thread has
 ;;; when it takes another, and when it gives the baton.
 (defun call-recording-locks (function)

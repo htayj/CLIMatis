@@ -6392,3 +6392,33 @@
 
 (define-regression mailbox.matches-model.motion-behind-a-key
   mailbox.matches-model ((:push :motion 1 0) (:push :key-press 1 0) (:push :motion 1 1)))
+
+(define-regression session.a-close-refused-by-a-transfer-is-asked-once.again
+  session.a-close-refused-by-a-transfer-is-asked-once 2 t)
+
+(define-regression session.a-close-refused-by-a-transfer-is-asked-once.once
+  session.a-close-refused-by-a-transfer-is-asked-once 0 nil)
+
+(define-regression session.a-thread-that-ends-while-it-decides-leaves-nothing.end
+  session.a-thread-that-ends-while-it-decides-leaves-nothing :end)
+
+(define-regression session.a-thread-that-ends-while-it-decides-leaves-nothing.kill
+  session.a-thread-that-ends-while-it-decides-leaves-nothing :kill)
+
+(define-regression session.a-question-in-the-window-to-be-closed-gets-its-input.alone
+  session.a-question-in-the-window-to-be-closed-gets-its-input 0)
+
+(define-regression session.a-question-in-the-window-to-be-closed-gets-its-input.two
+  session.a-question-in-the-window-to-be-closed-gets-its-input 2)
+
+(define-regression session.a-window-closed-while-its-thread-decides-is-left-alone.gone
+  session.a-window-closed-while-its-thread-decides-is-left-alone nil)
+
+(define-regression session.a-window-closed-while-its-thread-decides-is-left-alone.again
+  session.a-window-closed-while-its-thread-decides-is-left-alone t)
+
+(define-regression session.a-timer-whose-window-is-closed-waits-no-longer.gone
+  session.a-timer-whose-window-is-closed-waits-no-longer nil)
+
+(define-regression session.a-timer-whose-window-is-closed-waits-no-longer.again
+  session.a-timer-whose-window-is-closed-waits-no-longer t)
