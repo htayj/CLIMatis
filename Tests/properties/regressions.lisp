@@ -6389,3 +6389,6 @@
 
 (define-regression scaled.a-part-of-a-tile-is-the-same-as-in-the-whole.a-single-row
   scaled.a-part-of-a-tile-is-the-same-as-in-the-whole 1 2 5/4 0 0 12 1)
+
+(define-regression mailbox.matches-model.motion-behind-a-key
+  mailbox.matches-model ((:push :motion 1 0) (:push :key-press 1 0) (:push :motion 1 1)))

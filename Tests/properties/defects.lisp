@@ -6342,3 +6342,13 @@
     (call-original pixels column-weights row-weights
                    (> (* (array-dimension pixels 0) (length column-weights))
                       (* (array-dimension pixels 1) (length row-weights))))))
+
+(define-planted-defect mailbox.a-move-replaces-one-behind-other-input
+    (:suite :clim3.properties.mailbox :function clim3-port::append-record)
+  (lambda (mailbox event token)
+    (if (or (not (clim3-port::input-p event))
+            (member (first event) clim3-port::*replaceable-kinds*))
+        (call-original mailbox event token)
+        (let ((saved (copy-alist (clim3-port::mailbox-last-inputs mailbox))))
+          (call-original mailbox event token)
+          (setf (clim3-port::mailbox-last-inputs mailbox) saved)))))
