@@ -9,6 +9,23 @@
 
 (asdf:load-system "clim3-application")
 (asdf:load-system "clim3-framebuffer")
+(asdf:load-system "clim3-inspect")
+
+;;; A live style stays interned for EQUAL keys, but the keys must not
+;;; keep discarded styles alive. Leave the creating frame before the GC.
+(defun make-temporary-styles ()
+  (dotimes (i 1000)
+    (clim3:make-text-style :sans :roman (+ 1000 i))))
+
+(let* ((clim3-text-style::*text-styles*
+         (clim3-runtime:make-shared-table #'equal :weakness :value))
+       (live (clim3:make-text-style (copy-seq "Example") :roman 12)))
+  (make-temporary-styles)
+  (trivial-garbage:gc :full t)
+  (assert (eq live (clim3:make-text-style (copy-seq "Example") :roman 12)))
+  (let ((count (hash-table-count clim3-text-style::*text-styles*)))
+    (assert (<= 1 count 10))
+    (format t "~&Weak EQUAL styles: ~D remaining, live style shared: PASS~%" count)))
 
 (let ((counter (clim3-zone::make-counter)))
   (dotimes (i 100)

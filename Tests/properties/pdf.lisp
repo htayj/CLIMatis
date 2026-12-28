@@ -111,11 +111,6 @@ a few samples."
                        (incf sum (/ (max 0 (- low (component y)) (- (component y) high))
                                     3))))))))))
 
-(defun white-background ()
-  (let ((zone (clim3:opaque clim3:+white+)))
-    (setf (clim3:depth zone) 1000)
-    zone))
-
 (defun pixels-on-white (zone)
   "What ZONE looks like on white. It is 60 pixels wide and high."
   (let ((screen (clim3:zone-pixels (clim3:pile* zone (white-background))

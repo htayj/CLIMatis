@@ -26,6 +26,10 @@
    (:file "gestures")
    (:file "tables")
    (:file "text")
+   (:file "paragraph-reference")
+   (:file "bidi")
+   (:file "bidi-conformance")
+   (:file "bidi-show")
    (:file "edit")))
 
 (defsystem "clim3-properties"
@@ -122,6 +126,7 @@
    (:file "keyboard")
    (:file "transcript")
    (:file "buffers")
+   (:file "paragraph-reference")
    (:file "paragraph")
    (:file "bidi")
    (:file "bidi-conformance")

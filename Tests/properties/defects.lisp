@@ -3,6 +3,18 @@
 ;;; Mutants of the backend. Each must be caught by a pinned case in
 ;;; regressions.lisp; see scripts/properties --planted.
 
+(define-planted-defect bidi.brackets-are-ordinary-neutrals
+    (:suite :clim3.properties.bidi :function clim3-bidi::resolve-brackets)
+  (lambda (string classes indices types embedding sos)
+    (declare (ignore string classes indices types embedding sos))
+    nil))
+
+(define-planted-defect bidi.every-gap-has-only-one-edge
+    (:suite :clim3.properties.bidi :function clim3-text::visual-gap)
+  (lambda (line index trailing-p)
+    (declare (ignore trailing-p))
+    (call-original line index nil)))
+
 (define-planted-defect mailbox.never-coalesces
     (:suite :clim3.properties.mailbox :function clim3-port::replaces-p)
   (lambda (new old)

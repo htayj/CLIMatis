@@ -32,19 +32,6 @@
           (multiple-value-list (clim3:text-ink-extents port style text))
           (mixed-text-pixels text style 1))))
 
-(defun ink-box (pixels)
-  "The left, right, top and bottom edge of what is not white, or NIL."
-  (let ((rows '()) (columns '()))
-    (dotimes (row (array-dimension pixels 0))
-      (dotimes (column (array-dimension pixels 1))
-        (unless (= #xffffff (ldb (byte 24 0) (aref pixels row column)))
-          (push row rows)
-          (push column columns))))
-    (if (null rows)
-        nil
-        (list (reduce #'min columns) (1+ (reduce #'max columns))
-              (reduce #'min rows) (1+ (reduce #'max rows))))))
-
 (5am:def-test fallback.replacing-a-font-file (:suite :clim3.properties.fallback)
   (with-fonts ()
     (let ((clim3-fonts::*font-loaders* (make-hash-table :test #'equal :synchronized t))

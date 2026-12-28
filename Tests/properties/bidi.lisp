@@ -28,7 +28,7 @@
     (loop for i from start below end
           for level = (clim3-bidi:level-at line i)
           for position = (clim3-bidi:visual-position line i)
-          for class = (sb-unicode:bidi-class (char string i))
+          for class = (clim3-characters:bidi-class (char string i))
           do (if (member class '(:lro :rlo :lre :rle :pdf :bn))
                  (holds (and (null level) (null position)))
                  (let ((left (if (oddp level) (1+ i) i))
@@ -93,12 +93,6 @@
          (line (clim3-bidi:resolve-line (clim3-bidi:resolve-paragraph string :direction :ltr))))
     (loop for char across string for i from 0
           do (holds (eql (unless (= (char-code char) #x200d) 1) (clim3-bidi:level-at line i))))))
-
-(define-planted-defect bidi.brackets-are-ordinary-neutrals
-    (:suite :clim3.properties.bidi :function clim3-bidi::resolve-brackets)
-  (lambda (string classes indices types embedding sos)
-    (declare (ignore string classes indices types embedding sos))
-    nil))
 
 (define-regression bidi.brackets-follow-their-contents.mark-after-a-joiner
   bidi.brackets-follow-their-contents "()" "אב" t)
