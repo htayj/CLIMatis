@@ -42,8 +42,8 @@
 ;;; declared can say something else, because the others are asked, and one
 ;;; that can not answer.
 (defun same-look-p (new-value old-value zone)
-  (or (equal new-value old-value)
-      (same-p new-value old-value)
+  ;; SAME-P bounds its comparison of lists, which can be circular.
+  (or (same-p new-value old-value)
       (and (functionp new-value)
 	   (functionp old-value)
 	   (clim3-zone::look-known-p zone)
@@ -94,7 +94,12 @@
 	(setf (clim3:hsprawl old) hsprawl)))
     (let ((vsprawl (new-sprawl (clim3:vsprawl new) (clim3:vsprawl old)
 			       +vsprawl-described+)))
-      (unless (eq vsprawl (clim3:vsprawl old))
+      ;; Forget the dependence on width and any remembered height, unless
+      ;; setting the horizontal sprawl has already done that.
+      (when (or (not (eq vsprawl (clim3:vsprawl old)))
+		(and resized-p (null vsprawl)
+		     (typep old 'clim3-ext:sprawls-mixin)
+		     (not (eq :unknown (clim3-zone::height-dependence old)))))
 	(setf (clim3:vsprawl old) vsprawl)))
     (note-described-sprawls old new)))
 

@@ -37,25 +37,59 @@
 (defun to-type (translator)
   (clim3:ptype (to-designator translator)))
 
-;;; In the order of definition.
-(defvar *translators* '())
+;;; Supply the object itself.  Every table has this translator unless
+;;; it defines or inherits another one by the same name.
+(defclass identity-translator (clim3:translator) ()
+  (:default-initargs
+   :name :identity :from-type t :to-type t :function #'identity))
 
-(defun clim3:find-translator (name)
-  (find name *translators* :key #'clim3:translator-name :test #'eq))
+(defvar *identity-translator* (make-instance 'identity-translator))
 
-(defun clim3:remove-translator (name)
-  (setf *translators*
-	(remove name *translators* :key #'clim3:translator-name :test #'eq))
+;;; For requests made without a command table.  An application does not
+;;; inherit these translators unless it asks to.
+(defvar clim3-ext:*default-translator-table* (clim3:make-command-table))
+
+(defun current-translator-table ()
+  (if (typep clim3-ext:*command-table* 'clim3:command-table)
+      clim3-ext:*command-table*
+      clim3-ext:*default-translator-table*))
+
+(defun effective-translators (&optional (table (current-translator-table)))
+  (clim3-command:table-translators table *identity-translator*))
+
+(defun clim3:find-translator (name &optional (table (current-translator-table)))
+  (find name (effective-translators table)
+	:key #'clim3:translator-name :test #'eq))
+
+(defun clim3:remove-translator (name &optional (table (current-translator-table)))
+  (clim3-command:set-translator table name nil)
   name)
 
-;;; A translator with the same name is replaced and keeps its place.
-(defun clim3-ext:add-translator (translator)
-  (let ((old (clim3:find-translator (clim3:translator-name translator))))
-    (setf *translators*
-	  (if (null old)
-	      (append *translators* (list translator))
-	      (substitute translator old *translators* :test #'eq))))
+(defun clim3-ext:add-translator
+    (translator &optional (table (current-translator-table)))
+  (check-type translator clim3:translator)
+  (check-type table clim3:command-table)
+  (let ((priority (clim3:translator-priority translator)))
+    (check-type priority real)
+    (clim3-command:set-translator table (clim3:translator-name translator)
+				  translator priority))
   translator)
+
+;;; COMMAND-TABLE is an option of the definition, not of the translator.
+;;; The same translator can be installed in several tables.
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun require-translator-table (name options)
+    (unless (get-properties options '(:command-table))
+      (error "Specify :COMMAND-TABLE for the translator ~s.  For requests ~
+	      outside an application use CLIM3-EXT:*DEFAULT-TRANSLATOR-TABLE*."
+	     name))))
+
+(defun register-translator (class name &rest initargs)
+  (let ((table (getf initargs :command-table)))
+    (remf initargs :command-table)
+    (clim3-ext:add-translator (apply #'make-instance class :name name initargs)
+			      table))
+  name)
 
 ;;; Define a translator NAME from FROM-TYPE to TO-TYPE, which are
 ;;; designators and are not evaluated.  VARIABLE is bound to the object of
@@ -72,21 +106,18 @@
 ;;; If TO-TYPE is T, then the label of the object decides which requests
 ;;; it is good for.
 ;;;
-;;; The options are GESTURE, PRIORITY, MENU, TESTER, DOCUMENTATION, and
-;;; ACTION.  They are evaluated.
+;;; The options are COMMAND-TABLE, GESTURE, PRIORITY, MENU, TESTER,
+;;; DOCUMENTATION, and ACTION.  They are evaluated.  COMMAND-TABLE is required.
 (defmacro clim3:define-translator
     (name (from-type to-type) (&rest options) (variable) &body body)
-  `(progn
-     (clim3-ext:add-translator
-      (make-instance 'clim3:translator
-	:name ',name
-	:from-type ',from-type
-	:to-type ',to-type
-	:function (lambda (,variable)
-		    (declare (ignorable ,variable))
-		    ,@body)
-	,@options))
-     ',name))
+  (require-translator-table name options)
+  `(register-translator 'clim3:translator ',name
+     :from-type ',from-type
+     :to-type ',to-type
+     :function (lambda (,variable)
+		 (declare (ignorable ,variable))
+		 ,@body)
+     ,@options))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -100,12 +131,19 @@
 ;;; Return NIL if the translator is not applicable.
 (defgeneric translate (translator gem label context))
 
+;;; A diagnostic for bodies that are evaluated just to test applicability.
+(defvar clim3-ext:*check-translators-p* nil)
+
 ;;; Return a list of what the function of TRANSLATOR returns for ARGUMENTS and
 ;;; its label, or NIL if that is not good for CONTEXT.
 (defun translation (translator context &rest arguments)
-  (let ((to-type (to-type translator))
-	(values (multiple-value-list
-		 (apply (translator-function translator) arguments))))
+  (let* ((to-type (to-type translator))
+	 (function (translator-function translator))
+	 (values (multiple-value-list (apply function arguments))))
+    (when clim3-ext:*check-translators-p*
+      (unless (equal values (multiple-value-list (apply function arguments)))
+	(error "The translator ~s returned different values for the same arguments."
+	       (clim3:translator-name translator))))
     (if (null values)
 	nil
 	(let ((object (first values))
@@ -131,11 +169,6 @@
 	    (translation translator context gem))
 	nil)))
 
-;;; Supply the object itself.
-(defclass identity-translator (clim3:translator) ()
-  (:default-initargs
-   :name :identity :from-type t :to-type t :function #'identity))
-
 (defmethod translate
     ((translator identity-translator) gem label context)
   (if (and (not (typep label 'clim3:blank-area-type))
@@ -143,8 +176,6 @@
 	    (clim3:input-context-type context) gem label))
       (list gem label)
       nil))
-
-(clim3-ext:add-translator (make-instance 'identity-translator))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
@@ -178,18 +209,15 @@
 (defmacro clim3:define-drag-translator
     (name (from-type destination-type to-type) (&rest options)
      (object destination) &body body)
-  `(progn
-     (clim3-ext:add-translator
-      (make-instance 'clim3:drag-translator
-	:name ',name
-	:from-type ',from-type
-	:destination-type ',destination-type
-	:to-type ',to-type
-	:function (lambda (,object ,destination)
-		    (declare (ignorable ,object ,destination))
-		    ,@body)
-	,@options))
-     ',name))
+  (require-translator-table name options)
+  `(register-translator 'clim3:drag-translator ',name
+     :from-type ',from-type
+     :destination-type ',destination-type
+     :to-type ',to-type
+     :function (lambda (,object ,destination)
+		 (declare (ignorable ,object ,destination))
+		 ,@body)
+     ,@options))
 
 ;;; A drag can start if there is a request that a drop could answer.  Whether
 ;;; something accepts the object is not known before the pointer is there.
@@ -246,8 +274,8 @@
 
 ;;; Return a list with an element (TRANSLATOR . CONTEXT) for each way in
 ;;; which GESTURE on PRESENTATION does something.  Those for an inner
-;;; request come first, then those with a higher priority, and then
-;;; those that were defined first.
+;;; request come first, then those with a higher priority, then those
+;;; in a nearer table, and then those that were defined first.
 (defun clim3:applicable-translators
     (presentation contexts &optional (gesture t))
   (applicable-to (clim3:gem presentation)
@@ -256,19 +284,17 @@
 
 ;;; The same for an object and a label that no presentation may have any more.
 (defun applicable-to (gem label contexts gesture)
-  (if (null contexts)
-      '()
-      (let ((translators
-	      ;; REMOVE-IF-NOT can return its argument.
-	      (stable-sort (remove-if-not (lambda (translator)
-					    (translator-matches-p
-					     translator gesture))
-					  (copy-list *translators*))
-			   #'> :key #'clim3:translator-priority)))
-	(loop for context in contexts
-	      append (loop for translator in translators
-			   when (translate translator gem label context)
-			     collect (cons translator context))))))
+  (unless (null contexts)
+    (let ((translators (effective-translators)))
+      (unless (eq gesture t)
+	(setf translators
+	      (remove-if-not (lambda (translator)
+			       (translator-matches-p translator gesture))
+			     translators)))
+      (loop for context in contexts
+	    append (loop for translator in translators
+			 when (translate translator gem label context)
+			   collect (cons translator context))))))
 
 ;;; Do what TRANSLATOR, which has the option ACTION, is for.
 (defgeneric clim3-ext:perform-translator (translator presentation))
@@ -287,7 +313,8 @@
     (cond ((typep translator 'clim3:drag-translator)
 	   nil)
 	  ((action-p translator)
-	   (clim3-ext:perform-translator translator presentation))
+	   (let ((*supply-source* presentation))
+	     (clim3-ext:perform-translator translator presentation)))
 	  (t
 	   (let ((result (translate translator gem
 				    (clim3:presentation-label presentation)

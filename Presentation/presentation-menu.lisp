@@ -16,15 +16,13 @@
    :documentation "Menu" :function #'identity))
 
 ;;; Have a gesture on a presentation of FROM-TYPE show its menu.  The options
-;;; are GESTURE, PRIORITY, TESTER, and DOCUMENTATION, as for
+;;; are COMMAND-TABLE, GESTURE, PRIORITY, TESTER, and DOCUMENTATION, as for
 ;;; DEFINE-TRANSLATOR.  The priority is lower than the usual one, so that a
 ;;; translator for the same gesture comes first.
 (defmacro clim3:define-presentation-menu (name (from-type) &rest options)
-  `(progn
-     (clim3-ext:add-translator
-      (make-instance 'clim3:menu-translator
-	:name ',name :from-type ',from-type ,@options))
-     ',name))
+  (require-translator-table name options)
+  `(register-translator 'clim3:menu-translator ',name
+     :from-type ',from-type ,@options))
 
 ;;; There is no menu if nothing in it could be chosen.
 (defmethod translate ((translator clim3:menu-translator) gem label context)
@@ -33,7 +31,7 @@
 	   (some (lambda (other)
 		   (and (clim3:translator-menu-p other)
 			(translate other gem label context)))
-		 *translators*))
+		 (effective-translators)))
       (list gem label)
       nil))
 
@@ -50,7 +48,7 @@
 ;;; is there once, for the innermost one.  A translator to a command of the
 ;;; command table that is not enabled is there, too, but ENABLED-P is false.
 (defun clim3-ext:presentation-menu-entries
-    (presentation &optional (contexts clim3-ext:*input-context*))
+    (presentation &optional (contexts (requests-for-zone presentation)))
   (let ((enabled (entries-for-menu presentation contexts)))
     (loop for entry
 	    in (let ((clim3-ext:*disabled-commands-count-p* t))
@@ -86,7 +84,9 @@
     (unless (null entry)
       (destructuring-bind (string enabled-p chosen . context) entry
 	(declare (ignore string enabled-p))
-	(when (translate chosen (clim3:gem presentation)
-			 (clim3:presentation-label presentation) context)
+	(when (and (eq chosen (clim3:find-translator
+			       (clim3:translator-name chosen)))
+		   (translate chosen (clim3:gem presentation)
+			      (clim3:presentation-label presentation) context))
 	  (let ((clim3-ext:*menu-anchor* nil))
 	    (clim3:call-translator chosen presentation context)))))))

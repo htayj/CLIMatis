@@ -1805,3 +1805,33 @@ paints in RECTANGLE, and the first one outside of it as (COLUMN ROW), or NIL."
              (room (- height (- (clim3:height pane) shown))))
         (holds (= shown (min wanted room)))
         (holds (= (clim3:height sponge) (- room shown)))))))
+
+(defproperty typed-input.a-growing-transcript-gets-the-extra-room
+    ((lines (gen-integer-in 1 8)) (extra (gen-integer-in 1 300))
+     (command-p (gen-boolean)))
+    (:suite :clim3.properties.typed-input)
+  (let* ((clim3:*application* (make-instance 'clim3:paned-application))
+         (pane (funcall (if command-p #'clim3:command-pane #'clim3:interactor-pane)
+                        :transcript-lines lines :grow-transcript-p t
+                        :transcript-limit nil))
+         (frame (clim3-application::transcript-frame pane)))
+    (with-window (entry pane 400 300)
+      (let ((before (clim3:height frame)))
+        (holds (= (clim3-sprawl:size (clim3:vsprawl frame))
+                  (* lines clim3-application::*transcript-line-height*)))
+        (set-test-entry-size entry 400 (+ 300 extra))
+        (clim3-framebuffer:update-entry entry)
+        (holds (= (clim3:height frame) (+ before extra)))
+        (set-test-entry-size entry 400 300)
+        (clim3-framebuffer:update-entry entry)
+        (holds (= (clim3:height frame) before))))))
+
+(5am:def-test typed-input.a-transcript-can-keep-more-than-the-default
+    (:suite :clim3.properties.typed-input)
+  (let ((*typing-pane-options* '(:transcript-lines 3 :transcript-limit nil)))
+    (call-with-typing
+     (lambda ()
+       (let ((stream (clim3:interactor-stream clim3:*application*)))
+         (dotimes (i 2001) (write-line "Line" stream))
+         (5am:is (= 2001 (clim3:zone-count (clim3-application::transcript *typing-pane*))))))
+     '())))

@@ -67,7 +67,7 @@
 (defun document-object (object label stream)
   (write-abbreviated
    (lambda (text)
-     (write-string (clim3:present-to-string object label) text))
+     (write-string (display-text label object (default-view)) text))
    stream))
 
 (defun document-translator (translator presentation context)
@@ -154,7 +154,7 @@
   (if (or (null presentation) (null gestures))
       '()
       (clim3:applicable-translators
-       presentation clim3-ext:*input-context*)))
+       presentation (requests-for-zone presentation))))
 
 ;;; Pressing a button can be the start of a click and that of a drag.  Return
 ;;; the best translator of the other kind for the same press, or NIL.
@@ -251,6 +251,17 @@
   (and (eq (first key) (first old-key))
        (eq (third key) (third old-key))
        (eq (fourth key) (fourth old-key))))
+
+;;; The key can keep both the current application and those around it.
+;;; When one exits, compute the documentation anew on the next display.
+;;; Keep the pointer and the list of panes of any remaining windows.
+(defun forget-documentation (port)
+  (let ((state (clim3-port:pointer-state port)))
+    (unless (null state)
+      (setf (key state) '()
+	    (entries state) '()
+	    (shown-prompt state) nil
+	    (shown-keys-p state) nil))))
 
 ;;; Tell the application if the documentation has changed.  This function
 ;;; is called whenever the zones are displayed, so it only computes the

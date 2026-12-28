@@ -810,13 +810,15 @@
 		       (t
 			(terpri stream)))))))
 
-;;; Return a string or a fragment.
+;;; Return a string or a fragment.  Another program can copy something at any
+;;; time, so the clipboard is read only once.
 (defun text-to-paste (control)
-  (let* ((port (clim3-ext:client control))
-	 (copied (clim3:clipboard port)))
+  (multiple-value-bind (copied kind)
+      (clim3:clipboard (clim3-ext:client control))
     (if (and (typep copied 'clim3-edit:fragment) (not (hidden-p control)))
 	copied
-	(normalize-line-ends (or (clim3:clipboard-text port) "")))))
+	(normalize-line-ends
+	 (or (clim3-ext:text-of-contents copied kind) "")))))
 
 ;;; If nothing would be inserted, then the selection stays.
 (defun paste (control)

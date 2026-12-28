@@ -326,3 +326,53 @@
   (if (eq (class-of type) (find-class 'clim3:satisfying-type))
       (clim3:describe-type (leading-type type) stream)
       (call-next-method)))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;
+;;; A type without a history key is for secrets.  This matters already
+;;; when offering a default, before there is a text to parse.
+
+(defgeneric clim3:history-key (type))
+
+(defmethod clim3:history-key ((type clim3:presentation-type))
+  (registered-type-name (class-name (class-of type))))
+
+(defmethod clim3:history-key ((type clim3:class-type))
+  (class-name (lisp-class type)))
+
+(defmethod clim3:history-key ((type clim3:and-type))
+  (clim3:history-key (leading-type type)))
+
+(defmethod clim3:history-key ((type clim3:satisfying-type))
+  (clim3:history-key (leading-type type)))
+
+;;; Return a type that makes OBJECT or a part of it secret, or NIL.
+(defgeneric secret-type (type object))
+
+(defmethod secret-type :around ((type clim3:presentation-type) object)
+  (declare (ignore object))
+  ;; The key of the empty type is NIL because that is its name.  It
+  ;; serves as a label for objects that answer no request.
+  (if (and (not (eq (class-of type) (find-class 'clim3:empty-type)))
+	   (null (clim3:history-key type)))
+      type
+      (call-next-method)))
+
+(defmethod secret-type (type object)
+  (declare (ignore type object))
+  nil)
+
+(defmethod secret-type ((type clim3:sequence-type) object)
+  (when (or (vectorp object) (proper-list-p object))
+    (let ((element-type (clim3:element-type type)))
+      (some (lambda (element) (secret-type element-type element)) object))))
+
+(defmethod secret-type ((type clim3:satisfying-type) object)
+  (secret-type (leading-type type) object))
+
+(defmethod secret-type ((type clim3:and-type) object)
+  (some (lambda (part) (secret-type part object)) (clim3:types type)))
+
+(defmethod secret-type ((type clim3:or-type) object)
+  (loop for part in (clim3:types type)
+	thereis (and (clim3:ptypep object part) (secret-type part object))))

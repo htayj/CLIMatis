@@ -295,10 +295,9 @@
 
 ;;; This function is called when what was asked for in WINDOW has been
 ;;; answered or given up.
-(defun note-request-over (window)
+(defun note-request-over (window &optional (outer (rest clim3-ext:*input-context*)))
   (unless (null clim3:*port*)
-    (let ((over-p (notany #'argument-context-p
-			  (rest clim3-ext:*input-context*))))
+    (let ((over-p (notany #'argument-context-p outer)))
       (loop for typeout in (shown-typeouts clim3:*port*)
 	    do (when (eq (clim3-ext:root-zone typeout) window)
 		 (setf (due-p typeout) t))

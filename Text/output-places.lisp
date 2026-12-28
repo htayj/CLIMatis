@@ -4,8 +4,10 @@
 ;;; inside an item, INDEX is the place before the item.  AFTER-P is for
 ;;; the newline that closes a row of a transcript, not for a soft break.
 (defstruct (output-place (:constructor output-place
-			      (row index &key inner after-p upstream-p)))
+			      (row index &key inner after-p upstream-p trailing-p)))
   row index inner after-p upstream-p
+  ;; A gap at a direction change has two positions even on one line.
+  trailing-p
   ;; INSTALL-CHILDREN replaces the vector; appending to a row does not.
   (items (when (typep row 'row) (items row))))
 
@@ -83,21 +85,27 @@
 (defmethod clim3-ext:output-content ((zone indented))
   (clim3-ext:output-content (clim3:child zone)))
 
-;;; Return the position of CONTENT in ITEM.
+;;; Lay out the path even if ITEM is out of view, and return the position
+;;; of CONTENT and the size of one of its units in ITEM.
 (defun content-position (item content)
-  (loop with hpos = 0 with vpos = 0
-	for zone = content then (clim3-ext:parent zone)
-	until (eq zone item)
-	do (incf hpos (clim3:hpos zone))
-	   (incf vpos (clim3:vpos zone))
-	finally (return (values hpos vpos))))
+  (let ((path '()))
+    (loop for zone = content then (clim3-ext:parent zone)
+	  until (eq zone item) do (push zone path))
+    (loop with scale = 1
+	  for child in path for parent = (clim3-ext:parent child)
+	  do (clim3-ext:with-scale-of (parent)
+	       (clim3-ext:impose-child-layouts parent))
+	     (setf scale (* scale (clim3-ext:child-scale parent)))
+	  sum (* scale (clim3:hpos child)) into x
+	  sum (* scale (clim3:vpos child)) into y
+	  finally (return (values x y scale)))))
 
 (defun block-item (zone)
   (if (typep zone 'indented) (clim3:child zone) zone))
 
 (defun row-end-index (row)
   (if (typep row 'row)
-      (reduce #'+ (items row) :key #'item-length :initial-value 0)
+      (reduce #'+ (text-items row) :key #'item-length :initial-value 0)
       1))
 
 (defun closed-output-row-p (output row)
@@ -129,7 +137,7 @@
 
 (defun output-item-at (row index)
   (if (typep row 'row)
-      (loop with offset = 0 for item across (items row)
+      (loop with offset = 0 for item across (text-items row)
 	    when (and (= offset index) (clim3:zone-p item)) return item
 	    do (incf offset (item-length item)))
       (block-item row)))
@@ -148,6 +156,19 @@
 	 (or (null inner)
 	     (let ((content (clim3-ext:output-content (output-item-at row (output-place-index place)))))
 	       (and content (output-place-current-p content inner)))))))
+
+;;; Return PLACE unchanged unless it is in OLD at some depth.  When OLD
+;;; is trimmed, the closest surviving gap is at the start of NEXT.
+(defun place-after-trim (place old next)
+  (cond ((null place) nil)
+	((eq old (output-place-row place)) (output-place next 0))
+	(t (let* ((inner (output-place-inner place))
+		  (new (place-after-trim inner old next)))
+	     (if (eq inner new)
+		 place
+		 (let ((copy (copy-output-place place)))
+		   (setf (output-place-inner copy) new)
+		   copy))))))
 
 (defun output-place< (a b)
   (let ((row-a (output-place-row a)) (row-b (output-place-row b))
@@ -235,7 +256,7 @@
 			(when (and fence (clim3:zone-p item)) (funcall fence))
 			(setf index next))))
 	       (if (typep row 'row)
-		   (loop for item across (items row) while (<= index hi)
+		   (loop for item across (text-items row) while (<= index hi)
 			 do (part item))
 		   (part (block-item row)))))))
       (walk output start end #'identity))))

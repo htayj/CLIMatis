@@ -1,17 +1,20 @@
 (cl:in-package #:clim3-presentation)
 
+;;; DEFAULT, a list of one object or NIL, is still available to Return
+;;; when there is no text to show.
+(defun default-text (type default &optional (view (default-view)))
+  (when default
+    (let ((object (first default)))
+      (unless (secret-type type object)
+	(let ((label (if (clim3:ptypep object type)
+			 type
+			 (clim3:ptype-of object))))
+	  (unless (and (not (eq label type)) (secret-type label object))
+	    (clim3:present-to-string object label view)))))))
+
 (defun default-prompt (type default view)
   (format nil "Choose ~a~@[ [~a]~]"
-	  (type-description type)
-	  (if (null default)
-	      nil
-	      (let ((object (first default)))
-		(clim3:present-to-string
-		 object
-		 (if (clim3:ptypep object type)
-		     type
-		     (clim3:ptype-of object))
-		 view)))))
+	  (type-description type) (default-text type default view)))
 
 ;;; What the user has typed to answer a request takes the place of the
 ;;; gesture, which is one of the values of WITH-INPUT-CONTEXT.

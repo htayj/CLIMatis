@@ -74,6 +74,8 @@
    (%read-ids :initform '() :accessor read-ids)
    ;; Messages about the values together, each with the ids that it is about.
    (%complaints :initform '() :accessor complaints)
+   ;; After the first complaint, check every complete set of values.
+   (%checking-p :initform nil :accessor checking-p)
    ;; True if the user has tried to finish.
    (%finish-requested-p :initform nil :accessor finish-requested-p)
    (%open-p :initform nil :accessor open-p)
@@ -144,13 +146,28 @@
 				    (entry-objects entry)))))
     (not (equal objects (shiftf (entry-objects entry) objects)))))
 
+;;; Each extent is one element.  Keep the characters between them as well.
+(defun elements-of-text (text)
+  (if (stringp text)
+      (coerce text 'simple-vector)
+      (let ((string (clim3-edit:text-string text))
+	    (index 0)
+	    (elements '()))
+	(flet ((copy-until (end)
+		 (loop while (< index end)
+		       do (push (char string index) elements)
+			  (incf index))))
+	  (loop for (start end object) in (clim3-edit:text-extents text)
+		do (copy-until start)
+		   (push object elements)
+		   (setf index end))
+	  (copy-until (length string)))
+	(coerce (nreverse elements) 'simple-vector))))
+
 (defun put-text-into-entry (entry text)
   (setf (entry-text entry) text
 	(entry-caret entry) nil
-	(entry-elements entry)
-	(if (stringp text)
-	    (coerce text 'simple-vector)
-	    (map 'simple-vector #'third (clim3-edit::text-extents text)))))
+	(entry-elements entry) (elements-of-text text)))
 
 ;;; Give ENTRY the value OBJECT without asking the user.
 (defun put-object-into-entry (entry object)
@@ -242,7 +259,8 @@
 		:enabled-p (entry-enabled-p entry)
 		:on-change (lambda (gadget object)
 			     (when (shown-gadget-p gadget entry)
-			       (note-object dialog entry object))))))
+			       (let ((*dialog* dialog))
+				 (note-object dialog entry object)))))))
     (when (null objects)
       (let ((value (clim3-gadgets:value (find-gadget zone))))
 	(when (clim3:ptypep value type)
@@ -286,7 +304,8 @@
     (unless (null default)
       (unless (clim3:ptypep (first default) type)
 	(error "The default ~s of the field ~s is not ~a."
-	       (first default) id (clim3-presentation:type-description type)))
+	       (value-for-error type (first default))
+	       id (clim3-presentation:type-description type)))
       (put-object-into-entry entry (first default)))
     (unless (null text)
       (put-text-into-entry entry text)
@@ -300,9 +319,7 @@
   (let ((type (entry-type entry)))
     (cond ((text-entry-p entry)
 	   (setf (placeholder entry)
-		 (if (or (null offer) (secret-type-p type))
-		     nil
-		     (clim3:present-to-string (first offer) type))))
+		 (clim3-presentation:default-text type offer)))
 	  ((and (not (null offer)) (not (touched-p entry)))
 	   (setf (entry-objects entry) offer)))))
 
@@ -413,7 +430,7 @@
 	 (field (control entry)))
     (unless (clim3:ptypep object type)
       (error "The object ~s is not ~a."
-	     object (clim3-presentation:type-description type)))
+	     (value-for-error type object) (clim3-presentation:type-description type)))
     (cond ((or (null field) (not (text-entry-p entry)))
 	   (put-object-into-entry entry object)
 	   (read-entry entry))
@@ -576,6 +593,18 @@
   (declare (ignore field))
   (current-dialog-p dialog))
 
+;;; A field in another window can still be edited.  Keep its own dialog
+;;; up to date even if an exit from the inner one is not a normal return.
+(defmethod follow-contents ((field dialog-field))
+  (let* ((dialog (host field))
+	 (*dialog* dialog))
+    (cond ((current-dialog-p dialog)
+	   (call-next-method))
+	  ((and (open-p dialog) (shown-gadget-p field (entry field))
+		(not (contains-elements-p field (entry-elements (entry field)))))
+	   (forget-old-yank field)
+	   (show-contents field)))))
+
 ;;; The object goes into the field, and the dialog goes on.
 (defmethod clim3-presentation::supply-to
     ((context dialog-request) object label gesture)
@@ -583,7 +612,8 @@
   (let ((field (field context)))
     (replace-text field 0 (length (clim3-gadgets:value field))
 		  (object-fragment
-		   object (or label (clim3:input-context-type context))))
+		   object (or label (clim3:input-context-type context))
+		   (clim3:input-context-type context)))
     (follow-contents field)
     (clim3-ext:focus-in-place field)
     t))
@@ -714,7 +744,7 @@
 ;;; Once there was something to complain about, the user sees at once whether
 ;;; it has been repaired.
 (defun check-again (dialog)
-  (unless (null (complaints dialog))
+  (when (checking-p dialog)
     (setf (complaints dialog)
 	  (if (some #'unfinished-p (shown-entries dialog))
 	      '()
@@ -726,25 +756,24 @@
     (when (intersection (mapcar #'id changed) (read-ids dialog) :test #'equal)
       (refresh dialog))))
 
-(defun values-of-fields (dialog)
+(defun values-of-fields (dialog &optional finish)
   (loop for entry in (shown-entries dialog)
-	append (if (null (entry-objects entry))
-		   '()
-		   (list (id entry) (first (entry-objects entry))))))
+	for objects = (entry-objects entry)
+	unless (null objects)
+	  append (list (id entry)
+		       (if (and finish (text-entry-p entry))
+			   (funcall finish entry (first objects))
+			   (first objects)))))
 
-;;; Return a list like that of VALUES-OF-FIELDS, and true.  The text in a field
-;;; can still turn out to be wrong now.  Then show that, and return NIL and NIL.
+;;; Finish into the result, not into the entries: a later field can still
+;;; turn out to be wrong, and then the dialog goes on with its old values.
 (defun finished-values (dialog)
-  (loop for entry in (shown-entries dialog)
-	do (when (and (text-entry-p entry) (not (null (entry-objects entry))))
-	     (handler-case
-		 (setf (entry-objects entry)
-		       (list (clim3:finish-object
-			      (entry-type entry) (first (entry-objects entry)))))
-	       (clim3:parse-error* (condition)
-		 (show-failure entry condition)
-		 (return (values '() nil)))))
-	finally (return (values (values-of-fields dialog) t))))
+  (flet ((finish (entry object)
+	   (handler-case (clim3:finish-object (entry-type entry) object)
+	     (clim3:parse-error* (condition)
+	       (show-failure entry condition)
+	       (return-from finished-values (values '() nil))))))
+    (values (values-of-fields dialog #'finish) t)))
 
 (defun show-failure (entry condition)
   (let ((field (control entry)))
@@ -782,6 +811,7 @@
     nil))
 
 (defun complain (dialog)
+  (setf (checking-p dialog) t)
   (let ((entry (find-dialog-entry dialog
 				  (second (first (complaints dialog))))))
     (unless (or (null entry) (null (control entry)))
@@ -789,15 +819,17 @@
     (show-current-status dialog)))
 
 (defmethod field-activated ((dialog dialog) field)
-  (let ((entry (entry field)))
-    (when (or (and (not (required-p entry))
-		   (clim3-presentation::blank-p (contents field)))
-	      (complete-reading
-	       field (lambda (elements)
-		       (clim3-presentation::read-contents
-			(field-type field) elements))))
-      (follow-contents field)
-      (go-on dialog entry))))
+  (when (current-dialog-p dialog)
+    (let ((entry (entry field)))
+      (when (or (and (not (required-p entry))
+		     (clim3-presentation::blank-p (contents field)))
+		(complete-reading
+		 field (lambda (elements)
+			 (clim3-presentation::read-contents
+			  (field-type field) elements))
+		 :finish-p nil))
+	(follow-contents field)
+	(go-on dialog entry)))))
 
 ;;; Finish the innermost dialog.  Return NIL if something is missing or wrong,
 ;;; and show the user what it is.  Otherwise this function does not return.
@@ -867,7 +899,8 @@
 	     (lambda (function)
 	       (lambda (&optional gadget)
 		 (declare (ignore gadget))
-		 (funcall function))))))))
+		 (when (and (eq dialog *dialog*) (current-dialog-p dialog))
+		   (funcall function)))))))))
 
 (defun focus-first-field (dialog initial-focus)
   (let ((entries (shown-entries dialog)))
@@ -877,7 +910,8 @@
 	    thereis (focus-control entry))))
 
 (defun run-dialog (dialog initial-focus)
-  (let ((clim3-ext:*input-context* clim3-ext:*input-context*))
+  (let ((clim3-ext:*input-context* (clim3-presentation::requests-for-inner-one))
+	(clim3-presentation::*supply-source* nil))
     (setf (outer-requests dialog) clim3-ext:*input-context*)
     (unwind-protect
 	 (progn
@@ -888,7 +922,10 @@
       (setf (open-p dialog) nil)
       (loop for entry in (shown-entries dialog)
 	    do (when (text-entry-p entry)
-		 (hide-picker (control entry)))))))
+		 (hide-picker (control entry))))
+      ;; The field can have requests for parts ahead of the dialog's own.
+      (note-request-over (clim3-ext:root-zone (body-wrap dialog))
+			 (outer-requests dialog)))))
 
 ;;; Give the focus to the field that had it before the dialog has moved.
 (defun focus-again (dialog)
@@ -933,6 +970,31 @@
 	 (lambda () (focus-again dialog))
 	 (lambda () (throw (tag dialog) nil))))))
 
+;;; On a non-local exit, restore the requests without calling the body,
+;;; the parser or the check.  Only a reading of the same text counts.
+(defun known-part-requests (field)
+  (let ((reading (reading field)))
+    (when (and reading (eq (clim3-presentation::reading-type reading) (field-type field)))
+      (multiple-value-bind (elements indices caret) (contents field)
+	(let ((known (clim3-presentation::elements reading)))
+	  (when (and (= (length elements) (length known)) (every #'eql elements known))
+	    (part-requests field (clim3-presentation::parts-at reading caret) indices)))))))
+
+;;; Even without an edit, the focus or the caret may have moved while
+;;; the inner dialog was open.  Ask for what is there now.
+(defun resume-dialog (dialog returned-p)
+  (when returned-p
+    (refresh dialog))
+  (let* ((entry (focused-entry dialog))
+	 (field (and entry (text-entry-p entry) (control entry))))
+    (cond ((null field)
+	   (leave-fields dialog))
+	  (t
+	   (setf (last-entry dialog) entry)
+	   (if returned-p
+	       (show-contents field)
+	       (set-dialog-requests dialog field (known-part-requests field)))))))
+
 ;;; Ask for the values of the fields that BODY describes.  Return a property
 ;;; list of the ids and the objects of those that have a value, in their
 ;;; order, and true.  Return NIL and NIL if the user cancels the dialog.
@@ -960,20 +1022,22 @@
     (body &key title (place :modal) window check (done "Done")
 	    (cancel "Cancel") initial-focus)
   (check-effects-allowed 'clim3:accept-values)
-  (let* ((outer *dialog*)
-	 (dialog (make-instance 'dialog :body body :check check))
-	 (answer (let ((*dialog* dialog))
-		   (update-body dialog)
-		   (find-controls dialog)
-		   (show-status dialog '(:hint ""))
-		   (catch (tag dialog)
-		     (show-dialog dialog (usable-place place) window title
-				  (dialog-zone dialog done cancel)
-				  initial-focus)))))
-    ;; The state of the application can be another one now.
-    (unless (or (null outer) (not (current-dialog-p outer)))
-      (let ((*dialog* outer))
-	(refresh outer)))
+  (let ((outer *dialog*)
+	(dialog (make-instance 'dialog :body body :check check))
+	(answer nil)
+	(returned-p nil))
+    (unwind-protect
+	 (let ((*dialog* dialog))
+	   (update-body dialog)
+	   (find-controls dialog)
+	   (show-status dialog '(:hint ""))
+	   (setf answer (catch (tag dialog)
+			  (show-dialog dialog (usable-place place) window title
+				       (dialog-zone dialog done cancel)
+				       initial-focus))
+		 returned-p t))
+      (when (and outer (current-dialog-p outer))
+	(resume-dialog outer returned-p)))
     (if (null answer)
 	(values nil nil)
 	(values (first answer) t))))

@@ -6,7 +6,7 @@
 		#:copy-output-selection #:clear-output-selection)
   (:export
    #:theme
-   #:*theme*
+   #:*theme* #:with-theme
    #:foreground-color #:background-color
    #:highlight-opacity #:highlight-color
    #:raise-border-thickness #:raise-border-opacity

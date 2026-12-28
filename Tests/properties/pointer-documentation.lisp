@@ -56,11 +56,8 @@
      (specifications (list (gen-translator) :max-length 4))
      (operations (list (gen-documentation-operation))))
     (:suite :clim3.properties.pointer-documentation)
-  (with-translators (specifications)
+  (with-translators (specifications (probe-table '(first-command)))
     (let* ((*highlighted* '())
-           (clim3-ext:*command-table*
-             (make-instance 'clim3:list-command-table
-                            :command-names '(first-command)))
            (clim3-ext:*input-context* (prompted-contexts nil))
            (application (make-instance 'documented-application
                                        :command-table clim3-ext:*command-table*))

@@ -2,10 +2,10 @@
 
 (defsystem :clim3-properties
   :depends-on (:clim3-framebuffer :clim3-sdl :clim3-clx-framebuffer
-	       :clim3-gadgets-default :clim3-demo "clim3-browser"
-	       :clim3-command :clim3-application :clim3-edit
+	       :clim3-gadgets-default :clim3-demo "clim3-browser" "clim3-listener"
+	       :clim3-command :clim3-application :clim3-edit "clim3-inspect"
 	       :clim3-image-files :clim3-pdf :clim3-outline
-	       :clim3-characters :cl-jpeg :flexi-streams :salza2 :skippy
+	       :clim3-characters "clim3-bidi" :cl-jpeg :flexi-streams :salza2 :skippy
 	       :check-it :fiveam :alexandria :bordeaux-threads :sb-posix
 	       "sb-bsd-sockets" "sb-introspect" "cffi" "clim3-test-guard")
   :serial t
@@ -33,6 +33,7 @@
    (:file "stroke")
    (:file "transformation")
    (:file "figures")
+   (:file "regions")
    (:file "placement")
    (:file "borders")
    (:file "tables")
@@ -86,22 +87,29 @@
    (:file "keep-line")
    (:file "command-dialogs")
    (:file "dialogs")
+   (:file "input-combinations")
+   (:file "inspect")
    (:file "keyboard")
    (:file "transcript")
    (:file "buffers")
    (:file "paragraph")
+   (:file "bidi")
+   (:file "bidi-conformance")
    (:file "scaled")
    (:file "pdf")
+   (:file "bidi-show")
    (:file "virtual-keyboard")
    (:file "sdl")
    (:file "displays")
    (:file "update")
    (:file "damage")
    (:file "text-streams")
+   (:file "stream-tables")
    (:file "select-text")
    (:file "output-hit")
    (:file "output-selection")
    (:file "output-pointer")
+   (:file "wide-values")
    (:file "graphs")
    (:file "moves")
    (:file "covers")
@@ -112,6 +120,8 @@
    (:file "edges")
    (:file "marks")
    (:file "marks-applications")
+   (:file "listener")
+   (:file "backends")
    (:file "connection")
    (:file "defects")
    (:file "regressions")

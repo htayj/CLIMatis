@@ -14,6 +14,7 @@
   :group :graphics
   :page-width 1000
   :documentation "Text written to a stream, with styles, colors, and zones."
+  :command-table *command-table*
   :commands (write-styles write-table write-zones write-long-line
 	     write-report write-items write-graph describe-dialect clear-text
 	     view-lines view-pages view-oldest jump-to-bottom)
@@ -161,7 +162,8 @@
     (show-end demo)))
 
 (clim3:define-translator describe-dialect (dialect clim3:command)
-    (:documentation (lambda (dialect stream)
+    (:command-table *command-table*
+     :documentation (lambda (dialect stream)
 		      (format stream "Describe ~a" (name dialect))))
   (dialect)
   `(describe-dialect ,dialect))

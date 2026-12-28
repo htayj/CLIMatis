@@ -35,14 +35,13 @@
 	(clim3:ptype type))))
 
 (defmethod clim3:sensitive-p ((zone clim3:presentation))
-  (or (and (not (null clim3-ext:*input-context*))
-	   (not (null (innermost-request zone (clim3-ext:press-gestures)))))
+  (or (not (null (innermost-request zone (clim3-ext:press-gestures))))
       (call-next-method)))
 
 ;;; Return true if some translator is applicable.
 (defun handle-gesture (presentation event)
   (let ((applicable (clim3:applicable-translators
-		     presentation clim3-ext:*input-context* event)))
+		     presentation (requests-for-zone presentation) event)))
     (cond ((null applicable)
 	   nil)
 	  ((some #'drag-p applicable)
@@ -72,12 +71,12 @@
   (or (and (eq zone clim3-ext:*pointed-zone*)
 	   (not (clim3-input::reserved-press-p zone event))
 	   (not (null (clim3:applicable-translators
-		       zone clim3-ext:*input-context* event))))
+		       zone (requests-for-zone zone) event))))
       (call-next-method)))
 
 (defmethod clim3-ext:press-effect ((zone clim3:presentation) event)
   (let ((applicable (clim3:applicable-translators
-		     zone clim3-ext:*input-context* event)))
+		     zone (requests-for-zone zone) event)))
     (if (null applicable)
 	(call-next-method)
 	(destructuring-bind (translator . context) (first applicable)
@@ -92,18 +91,20 @@
 
 ;;; Return the position in the input context of the innermost request for
 ;;; which one of the presses does something.
-(defun innermost-request (presentation gestures)
+(defun innermost-request
+    (presentation gestures &optional (requests (requests-for-zone presentation)))
+  (when (null requests)
+    (return-from innermost-request nil))
   (let ((applicable
 	  (find-if (lambda (translator)
 		     (some (lambda (gesture)
 			     (translator-matches-p translator (cdr gesture)))
 			   gestures))
-		   (clim3:applicable-translators
-		    presentation clim3-ext:*input-context*)
+		   (clim3:applicable-translators presentation requests)
 		   :key #'car)))
     (if (null applicable)
 	nil
-	(position (cdr applicable) clim3-ext:*input-context* :test #'eq))))
+	(position (cdr applicable) requests :test #'eq))))
 
 (defmethod clim3-ext:request-rank ((zone clim3:presentation) gestures)
   (innermost-request zone gestures))
@@ -111,16 +112,14 @@
 ;;; The target of the keys answers the innermost request, or a request for a
 ;;; part of that answer.
 (defmethod clim3-ext:key-target-p ((zone clim3:presentation) gestures)
-  (cond ((typep zone 'clim3:focusable)
-	 nil)
-	((null clim3-ext:*input-context*)
-	 :later)
-	(t
-	 (let ((rank (innermost-request zone gestures))
-	       (current (position-if-not #'clim3-ext:part-request-p
-					 clim3-ext:*input-context*)))
-	   (and (not (null rank))
-		(or (null current) (<= rank current)))))))
+  (let ((requests (requests-for-zone zone)))
+    (cond ((typep zone 'clim3:focusable) nil)
+	  ((null requests) :later)
+	  (t
+	   (let ((rank (innermost-request zone gestures requests))
+		 (current (position-if-not #'clim3-ext:part-request-p requests)))
+	     (and (not (null rank))
+		  (or (null current) (<= rank current))))))))
 
 (defmethod clim3-ext:key-object ((zone clim3:presentation))
   (clim3:gem zone))
@@ -131,7 +130,7 @@
 
 (defmethod clim3-ext:key-action ((zone clim3:presentation) event)
   (let ((applicable (clim3:applicable-translators
-		     zone clim3-ext:*input-context* event)))
+		     zone (requests-for-zone zone) event)))
     (if (null applicable)
 	nil
 	(lambda ()

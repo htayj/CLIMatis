@@ -47,6 +47,7 @@ processor.
 | `stroke`   | strokes agree with distances from the path, dashes with their pattern  |
 | `transformation` | laws of composition and inverses, and what happens to paths       |
 | `figures`  | figures are as large as their ink, and are where they say               |
+| `regions`  | sets of pixels, exact cuts, winding and area, affine images, masks and pointer hits |
 | `placement` | texts and rectangles are where their alignment says                     |
 | `borders`  | outlines, frames, shadows and labels against a function of the position |
 | `tables`   | tables, item lists and the zones of rows against a reference layout    |
@@ -74,6 +75,7 @@ processor.
 | `command-table` | names, keystrokes and menus of tables that inherit, against a model |
 | `key-processor` | sequences of keystrokes against a model, and disabled commands |
 | `application` | running, nesting and leaving applications, and the list of those that run, against a model |
+| `listener` | typed commands, evaluation, recovery, packages, inspecting and reusing values, and copying a file listing on a scripted port |
 | `windows`  | several windows of an application, their titles, icons and close requests, against a model |
 | `frames`   | panes that are moved from one place of a window to another keep the focus and their state; panes and layouts of an application against a model, when its panes are displayed, and the status, title and menu bar |
 | `layers`   | floating zones against a naive placement; a window that had menus looks the same as one that never had any |
@@ -94,6 +96,7 @@ processor.
 | `typed-fields` | typed fields in an application against reading their contents: what the client is told, what an update leaves alone |
 | `typein` | a question at the bottom of a window without panes, and output at the top: afterwards everything is as before, every answer can be reached, the next input hides the output |
 | `dialogs` | dialogs against a table of the contents of their fields: what is evaluated, marked, asked for and returned; each style shows the same value; afterwards everything is as before |
+| `inspect` | snapshots and predicted presses against the Presentations and Dialogs demos on a scripted port |
 | `keyboard` | what the pointer can do is done by keys: scrollers with the focus, and the presentation that the keys are for, against models; a hint is a click |
 | `transcript` | an output stream makes the lines, characters and pixels of a model    |
 | `buffers`  | what the compositor has is not written to, and the last pixels win, against a model |
@@ -103,6 +106,7 @@ processor.
 | `damage`   | only the pixels that can have changed are painted, and they equal those of a complete repaint |
 | `text-streams` | where margins, stops and blocks put what is written to a stream, against the same output without them; presentations in the output |
 | `select-text` | places in output and the text between them, including nested presentations |
+| `wide-values` | a presentation across visual lines compared with plain text; highlighting, clicks, hints and copying |
 | `graphs`   | which nodes and edges a graph has, where they are, and its pixels, against a naive layout |
 | `moves`    | what a zone says about its place is right for its pixels, so that they can be moved |
 | `cover`    | what a solid color hides is not painted, and the pixels equal those of painting everything |
@@ -112,6 +116,7 @@ processor.
 | `limits`   | how much work a change may cause, whatever else is in the window        |
 | `marks`    | a window for which only the marked zones are looked at shows what a complete update shows |
 | `sdl`      | real windows: the pixels SDL draws, resizing, input order, no leaks    |
+| `backends` | faults between the window system and the port: a driver that ends or starts slowly, a window that goes away and comes back, the clipboard, keysyms |
 | `connection` | the compositor is killed: applications end, and the driver connects again |
 
 All modules but `sdl`, `connection` and `buffers` use `test-port`, a port without a window system.

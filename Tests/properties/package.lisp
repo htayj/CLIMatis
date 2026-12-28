@@ -44,6 +44,7 @@
     stroke
     transformation
     figures
+    regions
     placement
     borders
     tables
@@ -95,10 +96,13 @@
     typein
     keep-line
     dialogs
+    input-combinations
+    inspect
     keyboard
     transcript
     buffers
     paragraph
+    bidi
     pdf
     sdl
     displays
@@ -106,6 +110,7 @@
     damage
     text-streams
     select-text
+    wide-values
     graphs
     moves
     cover
@@ -114,4 +119,6 @@
     threads
     limits
     marks
+    listener
+    backends
     connection))

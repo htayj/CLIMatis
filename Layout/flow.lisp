@@ -24,16 +24,12 @@
    (%align :initarg :align :reader align)
    (%uniform-p :initarg :uniform-p :initform nil :reader uniform-p)))
 
-(defun natural-width (zone)
-  (clim3-ext:ensure-hsprawl-valid zone)
-  (clim3-sprawl:size (clim3:hsprawl zone)))
-
 ;;; A flow can be as narrow as its widest child, and it prefers to have a
 ;;; single row.
 (defmethod clim3-ext:compute-hsprawl ((zone clim3:flow))
   (clim3-ext:map-over-children #'clim3-ext:ensure-hsprawl-valid zone)
   (setf (clim3-ext:hsprawl zone)
-	(let* ((widths (mapcar #'natural-width (clim3:children zone)))
+	(let* ((widths (mapcar #'clim3:natural-width (clim3:children zone)))
 	       (widest (reduce #'max widths :initial-value 0)))
 	  (clim3-sprawl:sprawl
 	   widest
@@ -63,7 +59,7 @@
   (let ((hspacing (hspacing zone))
 	(uniform-width (if (uniform-p zone)
 			   (reduce #'max (clim3:children zone)
-				   :key #'natural-width :initial-value 0)
+				   :key #'clim3:natural-width :initial-value 0)
 			   nil))
 	(rows '()) (row '()) (row-width 0) (row-height 0))
     (flet ((finish-row ()

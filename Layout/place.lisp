@@ -15,7 +15,7 @@
 (defgeneric part-at (zone vpos))
 
 ;;; Return the vertical position in ZONE of what has the index INDEX, and
-;;; its height.
+;;; its height, or NIL if that part is no longer there.
 (defgeneric part-extent (zone index))
 
 (defmethod part-extent (zone (index null))
@@ -83,6 +83,7 @@
       (mapc #'clim3-ext:impose-child-layouts (reverse (rest path)))
       (multiple-value-bind (top height)
 	  (part-extent (place-zone place) (place-index place))
+	(when (null top) (return-from place-position nil))
 	(let* ((distance (place-distance place))
 	       (beyond (- distance (place-height place)))
 	       (inside-p (minusp beyond))
@@ -117,7 +118,8 @@
 ;;; laid out again.
 (defun place-to-keep (child old-place)
   (let ((width (clim3:width child))
-	(view-position (- (clim3:vpos child))))
+	(view-position (- (clim3:vpos child)))
+	(top (shiftf (unrounded-top (clim3-ext:parent child)) nil)))
     (clim3-ext:impose-size child width (height-for-width child width))
     (let ((position (if (null old-place)
 			nil
@@ -129,6 +131,8 @@
 					(place-view-height old-place)))))
 	     old-place)
 	    ((plusp view-position)
-	     (find-place child view-position))
+	     ;; Rounding up after a trim can cross into the following line.
+	     (find-place child (if (and top (= (ceiling top) view-position))
+				   top view-position)))
 	    (t
 	     nil)))))

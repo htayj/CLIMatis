@@ -34,6 +34,7 @@
 
 (defstruct driver
   (thread nil)
+  (startup (make-promise))
   (lock (bt:make-lock "CLIM3 SDL driver"))
   ;; A list of commands, each one a CONS of a function and a promise.
   (commands '())
@@ -640,31 +641,41 @@
 		   (native-window-alive-p native) nil))
     (loop for (nil . promise) in commands
 	  do (fulfill-with-loss promise))
-    (unless *broken-p*
-      (loop for native in windows
-	    do (abandon-output (native-window-output native))))
     (loop for native in windows
 	  do (mailbox-push (native-window-mailbox native)
-			   (list :lost (native-window-entry native))))))
+			   (list :lost (native-window-entry native))))
+    (unless *broken-p*
+      (loop for native in windows
+	    do (abandon-output (native-window-output native))))))
 
 (defun note-broken (driver)
   (setf *broken-p* t)
   (finish-driver driver))
 
+(defun run-command (driver function promise)
+  (handler-case
+      (if (driver-finished-p driver)
+	  (fulfill-with-loss promise)
+	  (fulfill promise (multiple-value-list (funcall function)) nil))
+    (sb-sys:memory-fault-error ()
+      (note-broken driver)
+      (fulfill-with-loss promise))
+    (error (condition)
+      (fulfill promise '() condition))))
+
 (defun run-commands (driver)
   (let ((commands (bt:with-lock-held ((driver-lock driver))
 		    (shiftf (driver-commands driver) '()))))
-    (loop for (function . promise) in commands
-	  do (handler-case
-		 (if (driver-finished-p driver)
-		     (fulfill-with-loss promise)
-		     (fulfill promise
-			      (multiple-value-list (funcall function)) nil))
-	       (sb-sys:memory-fault-error ()
-		 (note-broken driver)
-		 (fulfill-with-loss promise))
-	       (error (condition)
-		 (fulfill promise '() condition))))))
+    (unwind-protect
+	 (loop until (null commands)
+	       do (destructuring-bind (function . promise) (first commands)
+		    (run-command driver function promise))
+		  (pop commands))
+      ;; Some are left only if one of them has ended the thread.
+      (unless (null commands)
+	(note-broken driver)
+	(loop for (nil . promise) in commands
+	      do (fulfill-with-loss promise))))))
 
 (defun try-to-translate-event (driver event)
   (note-activity "translating an event")
@@ -680,7 +691,7 @@
 	while (sdl-poll-event event)
 	do (try-to-translate-event driver event)))
 
-(defun driver-main (driver promise)
+(defun run-driver (driver promise)
   ;; Libraries that SDL uses for drawing do arithmetic that the Lisp
   ;; system would otherwise report as errors.
   (sb-int:with-float-traps-masked
@@ -688,8 +699,10 @@
     (note-activity "starting SDL")
     (handler-case (initialize-sdl driver)
       (error (condition)
+	(when (typep condition 'sb-sys:memory-fault-error)
+	  (note-broken driver))
 	(fulfill promise '() condition)
-	(return-from driver-main)))
+	(return-from run-driver)))
     (fulfill promise '(t) nil)
     (cffi:with-foreign-object (event :uint8 +event-size+)
       (loop
@@ -698,6 +711,8 @@
 	(when (driver-finished-p driver)
 	  (return))
 	(run-commands driver)
+	(when (driver-finished-p driver)
+	  (return))
 	(advance-windows driver)
 	;; If nothing is to be prepared, the time limit is only there in case
 	;; an event that was meant to wake us up got lost.
@@ -715,28 +730,41 @@
 	(sb-sys:memory-fault-error ()
 	  (setf *broken-p* t))))))
 
+;;; If the thread ends in any other way than by returning, nobody knows what
+;;; state SDL is in.
+(defun driver-main (driver promise)
+  (let ((returned-p nil))
+    (unwind-protect (progn (run-driver driver promise)
+			   (setf returned-p t))
+      (unless returned-p
+	(note-broken driver)
+	(unless (promise-done-p promise)
+	  (fulfill-with-loss promise))))))
+
 (defun ensure-driver ()
   (bt:with-lock-held (*driver-lock*)
-    (when (and (not (null *driver*)) (driver-finished-p *driver*))
-      (bt:join-thread (driver-thread *driver*)))
+    (when (and (not (null *latest-driver*)) (driver-finished-p *latest-driver*))
+      (sb-thread:join-thread (driver-thread *latest-driver*) :default nil))
     (when *broken-p*
       (error 'sdl-error
 	     :message (format nil "it, or a library that it uses, has failed, ~
 				   and it can not be used again before Lisp ~
 				   is restarted")))
-    (when (or (null *driver*)
-	      (not (bt:thread-alive-p (driver-thread *driver*))))
+    (when (or (null *latest-driver*)
+	      (not (bt:thread-alive-p (driver-thread *latest-driver*))))
       (when (exiting-p)
 	(error 'sdl-error :message "Lisp is about to exit"))
       (load-sdl-library)
-      (let ((driver (make-driver))
-	    (promise (make-promise)))
-	(setf *latest-driver* driver)
-	(setf (driver-thread driver)
-	      (bt:make-thread (lambda () (driver-main driver promise))
-			      :name "CLIM3 SDL driver"))
-	(await promise (driver-thread driver))
-	(setf *driver* driver)))
+      (let ((driver (make-driver)))
+	(sb-sys:without-interrupts
+	  (setf (driver-thread driver)
+		(bt:make-thread (lambda () (driver-main driver (driver-startup driver)))
+				:name "CLIM3 SDL driver")
+		*latest-driver* driver))))
+    ;; Whoever started it can have stopped waiting for it.
+    (unless (eq *driver* *latest-driver*)
+      (await (driver-startup *latest-driver*) (driver-thread *latest-driver*))
+      (setf *driver* *latest-driver*))
     *driver*))
 
 ;;; Have DRIVER execute the command FUNCTION, and return the promise of

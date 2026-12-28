@@ -52,6 +52,8 @@
    (%transient :initform nil :accessor transient)
    ;; Where the part starts that the picker is for.
    (%start :initform 0 :accessor start)
+   ;; Only this request can be answered from inside the picker.
+   (%requests :initform '() :accessor picker-requests)
    ;; What the picker was made for.  See PICKER-PLACES.
    (%places :initform '() :accessor places)))
 
@@ -65,7 +67,7 @@
   (loop for ancestor = (clim3-ext:parent zone)
 	  then (clim3-ext:parent ancestor)
 	while (clim3:zone-p ancestor)
-	  thereis (typep ancestor 'picker-zone)))
+	  when (typep ancestor 'picker-zone) return ancestor))
 
 (defmethod clim3:accepts-focus-p :around ((zone clim3:focusable))
   (and (call-next-method) (not (inside-picker-p zone))))
@@ -84,22 +86,45 @@
 	  (list (list (clim3-presentation::reading-type reading)
 		      0 (objects-of reading)))))
 
-;;; A parser can make new types each time.
+;;; A parser can make a fresh type each time.  Compare its parameters,
+;;; including types inside them, without following a circular value forever.
+;;; When in doubt, make a new picker.
+(defun same-picker-type-p (type1 type2)
+  (let ((left 256))
+    (labels ((same-slot-p (a b name)
+	       (if (slot-boundp a name)
+		   (and (slot-boundp b name)
+			(same (slot-value a name) (slot-value b name)))
+		   (not (slot-boundp b name))))
+	     (same (a b)
+	       (cond ((eql a b) t)
+		     ((minusp (decf left)) nil)
+		     ((typep a 'clim3:presentation-type)
+		      (and (eq (class-of a) (class-of b))
+			   (loop for slot in (sb-mop:class-slots (class-of a))
+				 always (same-slot-p a b (sb-mop:slot-definition-name slot)))))
+		     ((and (consp a) (consp b))
+		      (and (same (car a) (car b)) (same (cdr a) (cdr b))))
+		     ((and (simple-vector-p a) (simple-vector-p b))
+		      (and (= (length a) (length b)) (every #'same a b)))
+		     (t (clim3-ext:same-value-p a b)))))
+      (same type1 type2))))
+
 (defun same-places-p (places1 places2)
   (and (= (length places1) (length places2))
        (loop for (type1 start1 objects1) in places1
 	     for (type2 start2 objects2) in places2
-	     always (and (eq (class-of type1) (class-of type2))
-			 (= start1 start2)
-			 (equal objects1 objects2)))
-       (eq (first (first (last places1))) (first (first (last places2))))))
+	     always (and (= start1 start2)
+			 (clim3-update::same-p objects1 objects2)
+			 (same-picker-type-p type1 type2)))))
 
-;;; Return a zone and where the part starts that it is for, or NIL.
+;;; The last place is for the entire field, after all the parts.
 (defun make-picker-for (places view)
   (loop for (type start objects) in places
+	for index from 0
 	for zone = (clim3:make-picker type (first objects) view)
 	do (unless (null zone)
-	     (return (values zone start)))))
+	     (return (values zone start type index)))))
 
 (defun hide-picker (field)
   (let ((picker (shiftf (picker field) nil)))
@@ -128,13 +153,65 @@
        (eq (focused-zone-of field) field)
        (field-current-p (host field) field)))
 
+;;; A picker has a private destination, even for a field that asks for
+;;; nothing.  Do not add it to the requests of the rest of the window.
+(defclass picker-request (part-request)
+  ((%index :initarg :index :reader place-index)))
+
+;;; Use the same insertion and labeling as for any other part.  A picker
+;;; for the entire field replaces all its text without leaving the field.
+(defmethod range ((request picker-request))
+  (let* ((field (field request))
+	 (part (nth (place-index request)
+		    (clim3-presentation::parts-at (reading field) (known-caret field)))))
+    (if (null part)
+	(cons 0 (length (clim3-gadgets:value field)))
+	(cons (aref (indices field) (second part)) (aref (indices field) (third part))))))
+
+(defmethod clim3-presentation::requests-for-zone ((zone clim3:zone))
+  (let ((floating (inside-picker-p zone)))
+    (if (null floating)
+	(call-next-method)
+	(let* ((field (clim3-layout::anchor floating))
+	       (picker (picker field)))
+	  (when (and (not (null picker)) (eq floating (transient picker))
+		     (picker-possible-p field))
+	    (picker-requests picker))))))
+
+;;; A gadget can supply an object in its event handler or in a callback
+;;; such as the one at the end of a drag.
+(defmethod clim3:handle-event :around ((zone clim3:zone) event)
+  (let ((clim3-presentation::*supply-source* zone))
+    (call-next-method)))
+
+(defmethod clim3-gadgets:value-changed :around
+    ((gadget clim3-gadgets:value-gadget) value)
+  (let ((clim3-presentation::*supply-source* gadget))
+    (call-next-method)))
+
+(defmethod clim3-gadgets:value-dragged :around
+    ((gadget clim3-gadgets:value-gadget) value)
+  (let ((clim3-presentation::*supply-source* gadget))
+    (call-next-method)))
+
+(defmethod clim3-presentation::supply-to
+    ((request picker-request) object label gesture)
+  (declare (ignore object label gesture))
+  (let* ((field (field request))
+	 (picker (picker field))
+	 (clim3-presentation::*supply-source* nil))
+    (when (and (not (null picker)) (picker-shown-p field)
+	       (eq request (first (picker-requests picker)))
+	       (picker-possible-p field) (up-to-date-p field))
+      (call-next-method))))
+
 ;;; Show the picker for what is at the caret now, or none if there is none.
 (defun update-picker (field)
   (let* ((reading (reading field))
 	 (places (picker-places reading (known-caret field)))
 	 (picker (picker field)))
     (unless (and (not (null picker)) (same-places-p places (places picker)))
-      (multiple-value-bind (zone start)
+      (multiple-value-bind (zone start type index)
 	  (make-picker-for places (clim3-presentation::view reading))
 	(cond ((null zone)
 	       (hide-picker field))
@@ -143,7 +220,10 @@
 		 (setf picker (make-instance 'picker)
 		       (picker field) picker))
 	       (setf (places picker) places
-		     (start picker) start)
+		     (start picker) start
+		     (picker-requests picker)
+		     (list (make-instance 'picker-request
+			     :type type :field field :index index :tag nil)))
 	       (show-picker field picker zone)))))))
 
 ;;; This function is called when the contents of FIELD have been read.

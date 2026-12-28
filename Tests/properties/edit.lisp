@@ -246,6 +246,19 @@ string that is inserted where it is, and the mark before it."
                (#\. (format stream "-~C" (code-char #x338)))
                (t (write-char char stream))))))
 
+(defproperty edit.a-space-keeps-its-accents
+    ((before (gen-integer-in 0 4)) (after (gen-integer-in 0 4))
+     (accents (gen-integer-in 1 3)))
+    (:suite :clim3.properties.edit)
+  (let* ((spaces (concatenate 'string (make-string (1+ before) :initial-element #\Space)
+                              (make-string accents :initial-element (code-char #x301))
+                              (make-string after :initial-element #\Space)))
+         (buffer (clim3-edit:make-buffer (concatenate 'string spaces "a"))))
+    (dotimes (i (length spaces))
+      (multiple-value-bind (start end) (clim3-edit:word-bounds buffer (cons 0 i))
+        (holds (equal start '(0 . 0)))
+        (holds (equal end (cons 0 (length spaces))))))))
+
 (defproperty edit.accents-belong-to-their-letters
     ((text (gen-edit-text)) (operations (list (gen-edit-operation) :max-length 25))
      (column (gen-integer-in 0 40)))
@@ -534,6 +547,28 @@ string that is inserted where it is, and the mark before it."
                     (edit-model-point model))
                  "After ~S." operation))))))
 
+(defproperty edit.history-keeps-what-was-inserted
+    ((text (gen-edit-text)) (fragment-p (gen-boolean)) (grow-p (gen-boolean)))
+    (:suite :clim3.properties.edit)
+  (let* ((buffer (clim3-edit:make-buffer "SAFE"))
+         (original (concatenate 'string "a" text))
+         (input (make-array (+ 3 (length original)) :element-type 'character
+                            :initial-element #\b :fill-pointer (length original))))
+    (replace input original)
+    (clim3-edit:beginning-of-buffer buffer)
+    (if fragment-p
+        (clim3-edit:insert buffer (clim3-edit:point buffer)
+                           (clim3-edit:make-fragment input '((0 1 :object))))
+        (clim3-edit:type-string buffer input))
+    (setf (char input 0) #\z)
+    (when grow-p (incf (fill-pointer input) 3))
+    (clim3-edit:undo buffer)
+    (holds (string= "SAFE" (clim3-edit:buffer-string buffer)))
+    (clim3-edit:redo buffer)
+    (holds (string= (concatenate 'string original "SAFE") (clim3-edit:buffer-string buffer)))
+    (holds (equal (and fragment-p '(((0 . 0) (0 . 1) :object)))
+                  (clim3-edit:buffer-extents buffer)))))
+
 ;;; A buffer with a single line, and one that commands can not modify.
 
 (defproperty edit.one-line-buffers-have-one-line
@@ -553,6 +588,27 @@ string that is inserted where it is, and the mark before it."
                                      (subseq before index))))))
     (setf (clim3-edit:buffer-string buffer) (format nil "~{~a~%~}" strings))
     (holds (= 1 (clim3-edit:line-count buffer)))))
+
+(defproperty edit.a-refused-kill-leaves-the-ring-alone
+    ((command (gen-member :kill-word :kill-line :kill-region :kill-expression
+                          :backward-kill-word :backward-kill-line :backward-kill-expression))
+     (text (gen-edit-text)))
+    (:suite :clim3.properties.edit)
+  (let* ((clim3-edit:*kill-ring* (list "old"))
+         (buffer (clim3-edit:make-buffer (concatenate 'string "a" text "b")))
+         (refused-p nil))
+    (case command
+      (:kill-region (clim3-edit:select-all buffer))
+      ((:kill-word :kill-line :kill-expression) (clim3-edit:beginning-of-buffer buffer)))
+    (let ((clim3-edit:*read-only-p* t))
+      (handler-bind ((clim3-edit:edit-event
+                       (lambda (event)
+                         (when (eq :read-only (clim3-edit:event-name event))
+                           (setf refused-p t)))))
+        (clim3-edit:execute-command (edit-command-name command) buffer)))
+    (holds refused-p)
+    (holds (equal '("old") clim3-edit:*kill-ring*))
+    (holds (not (eq :kill (clim3-edit:command-kind buffer))))))
 
 (defproperty edit.commands-do-not-modify-a-read-only-buffer
     ((text (gen-edit-text)) (before (list (gen-edit-operation) :max-length 5))

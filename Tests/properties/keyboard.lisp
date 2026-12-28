@@ -208,10 +208,9 @@
                (list (if (eq result :action) :nothing result)))))))
 
 (defun check-targets (descriptor specifications requests operations)
-  (with-translators (specifications)
+  (with-translators (specifications (probe-table '(probe-none probe-one)))
     (let* ((*highlighted* '())
            (*pressed* '())
-           (clim3-ext:*command-table* (probe-table '(probe-none probe-one)))
            (open (open-requests requests))
            (clim3-ext:*input-context* (requests-of open)))
       (with-connected-zone (zone port entry '(:empty) 60 60)
@@ -313,9 +312,8 @@
 
 (5am:test (keyboard.the-documentation-names-the-keys
            :suite :clim3.properties.keyboard)
-  (with-translators ('((integer integer :menu 0 t 5)))
-    (let* ((clim3-ext:*command-table* (probe-table))
-           (clim3-ext:*input-context* (prompted-contexts 'integer))
+  (with-translators ('((integer integer :menu 0 t 5)) (probe-table))
+    (let* ((clim3-ext:*input-context* (prompted-contexts 'integer))
            (clim3:*application* (make-instance 'documented-application
                                                :command-table clim3-ext:*command-table*))
            (pane (clim3:pointer-documentation-pane))
@@ -523,10 +521,9 @@ presentations of OBJECTS, is the user."
     (:suite :clim3.properties.keyboard)
   "What takes a click somewhere has one label, unless there is one inside it that does the
 same, and typing it does the same as a click."
-  (with-translators (specifications)
+  (with-translators (specifications (probe-table '(probe-none probe-one)))
     (let* ((*highlighted* '())
            (*pressed* '())
-           (clim3-ext:*command-table* (probe-table '(probe-none probe-one)))
            (open (open-requests requests))
            (clim3-ext:*input-context* (requests-of open))
            (motions 0)

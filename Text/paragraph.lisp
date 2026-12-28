@@ -27,6 +27,7 @@
 
 (defclass clim3:paragraph (row)
   ((%align :initarg :align :initform :left :reader align)
+   (%base-direction :initarg :base-direction :initform :left-to-right :reader base-direction)
    ;; The color of the text of a stream that writes to the paragraph.
    (%color :initarg :color :initform *default-color* :reader color)
    ;; The paragraph prefers to be this wide if its lines are longer.
@@ -34,13 +35,68 @@
 		     :reader preferred-width)
    ;; The number of additional units below each line.
    (%line-spacing :initarg :line-spacing :initform 0
-		  :reader line-spacing)))
+		  :reader line-spacing)
+   (%text-items :initform nil :accessor cached-text-items)
+   (%spans :initform '() :accessor spans)))
+
+(defmethod clim3-ext:slot-roles append ((zone clim3:paragraph))
+  '((%text-items :derived) (%spans :derived)))
+
+;;; A line of text that can be broken with the paragraph around it.  It is
+;;; still one child, but the paragraph measures and paints its characters.
+(defclass inline-line (line)
+  ((%bands :initform '() :accessor bands)))
+
+(defmethod clim3-ext:slot-roles append ((zone inline-line))
+  '((%bands :derived)))
+
+(defgeneric inline-background (line))
+
+(defmethod inline-background ((line inline-line))
+  nil)
+
+(defun inline-line-p (item)
+  (and (typep item 'inline-line)
+       (plusp (length (items item)))
+       (zerop (margins (line-format item)))
+       (every (lambda (part) (typep part 'run)) (items item))))
+
+(defun inline-p (line)
+  (and (typep (clim3-ext:parent line) 'clim3:paragraph)
+       (inline-line-p line)))
+
+;;; There are no children to place or unbroken line to measure in this case.
+(defmethod clim3-ext:impose-child-layouts ((zone inline-line))
+  (unless (inline-p zone) (call-next-method)))
+
+;;; A selection in an inline child has indices in the paragraph itself.
+;;; Replace the paragraph's item vector if those places no longer survive.
+(defmethod clim3-ext:same-contents-p ((old clim3:paragraph) new)
+  (and (call-next-method)
+       (loop for a across (items old) for b across (items new)
+	     always (if (inline-line-p a)
+			(and (inline-line-p b) (clim3-ext:same-contents-p a b))
+			(not (inline-line-p b))))))
+
+(defmethod (setf cached-arrangement) :after ((new null) (zone clim3:paragraph))
+  (setf (cached-text-items zone) nil
+	(spans zone) '()))
+
+;;; Keep ITEMS for parentage, updating and collecting output.  The text
+;;; view counts the characters in a span, even before there is a port.
+(defun text-items (row)
+  (if (typep row 'clim3:paragraph)
+      (or (cached-text-items row)
+	  (setf (cached-text-items row) (expand-lines row)))
+      (items row)))
 
 ;;; CONTENTS is either an item or a list of items.  An item is a string, a
 ;;; zone, or a list of a string and the keyword arguments :STYLE and
 ;;; :COLOR.  The style of an item is merged with STYLE.
 (defun clim3:paragraph (contents &key style color (align :left)
+				   (base-direction :left-to-right)
 				   (preferred-width 400) (line-spacing 0))
+  (check-type base-direction (member :left-to-right :right-to-left :automatic))
   (check-type align (member :left :center :right))
   (check-type line-spacing (integer 0))
   (check-type preferred-width (integer 0))
@@ -53,6 +109,7 @@
 		      :style style
 		      :color color
 		      :align align
+		      :base-direction base-direction
 		      :preferred-width preferred-width
 		      :line-spacing line-spacing)))
     (clim3-ext:check-unconnected (remove-if-not #'clim3:zone-p items))
@@ -82,6 +139,8 @@
 (deftype positions () '(simple-array (signed-byte 32) (*)))
 
 (defstruct (words (:copier nil) (:constructor make-words ()))
+  ;; NIL unless some of the text needs the bidirectional algorithm.
+  bidi
   ;; The index of the first character and of the one after the last.
   (starts nil :type (or null positions))
   (ends nil :type (or null positions))
@@ -168,9 +227,40 @@
   (values (clim3:text-style-ascent port style)
 	  (1+ (clim3:text-style-descent port style))))
 
+(defun item-length (item)
+  (etypecase item
+    (run (length (chars item)))
+    (integer 0)
+    (clim3:zone 1)))
+
+;;; Join adjacent runs just as ordinary writes do, so even kerning across
+;;; the ends of a presentation is the same as for plain text.
+(defun expand-lines (paragraph)
+  (let ((items (items paragraph)))
+    (if (notany #'inline-line-p items)
+	items
+	(let ((expanded (make-array (length items) :adjustable t :fill-pointer 0))
+	      (index 0)
+	      (spans '()))
+	  (flet ((add (item)
+		   (incf index (item-length item))
+		   (if (typep item 'run)
+		       (add-to-runs expanded (chars item) 0 (length (chars item))
+				    (style item) (color item))
+		       (vector-push-extend item expanded))))
+	    (loop for item across items
+		  do (if (inline-line-p item)
+			 (let ((start index))
+			   (map nil #'add (items item))
+			   (push (list item start index) spans))
+			 (add item))))
+	  (setf (spans paragraph) (nreverse spans))
+	  expanded))))
+
 (defun measure-words (paragraph)
   (let ((port (clim3-ext:client paragraph))
 	(words (make-words))
+	(direction (bidi-direction (base-direction paragraph))) (bidi-p nil)
 	(starts '()) (ends '()) (origins '()) (lefts '()) (rights '())
 	(ascents '()) (depths '()) (breaks '()) (stop-widths '())
 	(count 0) (index 0) (pen 0)
@@ -326,7 +416,7 @@
 					     string start next after-space-p))))
 			  (setf after-space-p space-p
 				start next)))))
-      (loop for item across (items paragraph)
+      (loop for item across (text-items paragraph)
 	    for position from 0
 	    do (etypecase item
 		 (clim3:zone (add-zone item))
@@ -334,6 +424,7 @@
 		 (run
 		  (let ((string (coerce (chars item)
 					'(simple-array character (*)))))
+		    (unless bidi-p (setf bidi-p (needs-bidi-p string direction)))
 		    (use-style (style item))
 		    (loop with start = 0
 			  for newline = (position #\Newline string
@@ -347,6 +438,8 @@
       (when (null metrics)
 	(use-style (style paragraph)))
       (finish-line))
+    (when (or bidi-p (eq direction :rtl))
+      (setf (words-bidi words) (resolve-contents paragraph direction)))
     (setf (words-starts words) (to-positions starts)
 	  (words-ends words) (to-positions ends)
 	  (words-origins words) (to-positions origins)
@@ -375,12 +468,6 @@
 ;;;
 ;;; Breaking lines.
 
-(defun item-length (item)
-  (etypecase item
-    (run (length (chars item)))
-    (integer 0)
-    (clim3:zone 1)))
-
 (defun item-starts (paragraph)
   (let ((words (paragraph-words paragraph)))
     (or (words-item-starts words)
@@ -390,7 +477,7 @@
 		     (lambda (item)
 		       (prog1 start
 			 (incf start (item-length item))))
-		     (items paragraph)))))))
+		     (text-items paragraph)))))))
 
 ;;; Return the number of pixels that the characters of ITEM from FROM to TO
 ;;; need on a line.
@@ -408,7 +495,7 @@
       (let* ((starts (item-starts paragraph))
 	     (i (1- (first-index (lambda (i) (>= (aref starts i) index))
 				 (length starts))))
-	     (item (aref (items paragraph) i)))
+	     (item (aref (text-items paragraph) i)))
 	(and (typep item 'run)
 	     (char= (char (chars item) (- index (aref starts i) 1))
 		    #\Newline)))))
@@ -466,7 +553,7 @@
 ;;; line, provided that the line is not closed up.  A part is only measured if
 ;;; there is another one after it.  The stops are left out.
 (defun map-line-parts (function paragraph start end)
-  (loop with items = (items paragraph)
+  (loop with items = (text-items paragraph)
 	with starts of-type positions = (item-starts paragraph)
 	with pen = 0
 	;; What is known when there is a stop: whether it is on a line that is
@@ -781,7 +868,7 @@
 ;;; The place of each line.
 
 (defstruct (paragraph-line (:copier nil) (:conc-name line-))
-  start end
+  start end visual
   ;; The position of the first character in pixels, and of the top.
   hpos vpos
   ascent depth
@@ -794,9 +881,8 @@
 ;;; Return a vector of COUNT distances that makes a line EXCESS pixels
 ;;; narrower.  No space becomes less than half as wide.  If that is not
 ;;; enough, then all characters move closer together.
-(defun closing-shifts (paragraph start count excess origins rights)
-  (let ((characters (characters-between paragraph start (+ start count)))
-	 (shifts (make-array count)))
+(defun character-shifts (characters count excess origins rights)
+  (let ((shifts (make-array count)))
     ;; What comes after a stop does not start where the space before it ends.
     (flet ((space-width (i)
 	     (if (and (eql (aref characters i) #\Space) (< (1+ i) count))
@@ -816,6 +902,10 @@
 	    do (when (combining-at-p characters i)
 		 (setf (aref shifts i) (aref shifts (1- i))))))
     shifts))
+
+(defun closing-shifts (paragraph start count excess origins rights)
+  (character-shifts (characters-between paragraph start (+ start count))
+		    count excess origins rights))
 
 ;;; Return the width in pixels of the line from START to END, the position of
 ;;; its left edge relative to where its first character starts, and its
@@ -838,6 +928,7 @@
   (let ((vpos 0)
 	(left (left-margin (line-format paragraph)))
 	(left-pixels (left-margin-pixels paragraph))
+	(source (words-bidi (paragraph-words paragraph)))
 	(lines '()))
     (multiple-value-bind (width space) (text-width paragraph width)
       (map-lines
@@ -848,13 +939,13 @@
 	   (let ((limit (max 0 (- (floor (* (+ left (max width line-width))
 					    clim3-ext:*scale*))
 				  left-pixels))))
-	     (multiple-value-bind (line-width ink-left shifts)
-		 (if (= clim3-ext:*scale* 1)
-		     (values line-width ink-left nil)
-		     (fit-line paragraph start end limit))
+	     (multiple-value-bind (line-width ink-left shifts visual)
+		 (cond (source (arrange-visual-line paragraph source start end limit))
+		       ((= clim3-ext:*scale* 1) (values line-width ink-left nil))
+		       (t (fit-line paragraph start end limit)))
 	       (let ((free (max 0 (- limit line-width))))
 		 (push (make-paragraph-line
-			:start start :end end
+			:start start :end end :visual visual
 			:hpos (+ left-pixels
 				 (ecase (align paragraph)
 				   (:left 0)
@@ -880,6 +971,8 @@
 ;;; interrupted: the item, the part as two positions in it, and the
 ;;; horizontal position in PARAGRAPH, in pixels.
 (defun map-placed-parts (function paragraph line)
+  (when (line-visual line)
+    (return-from map-placed-parts (map-visual-parts function line)))
   (let ((index (line-start line))
 	(origins (if (null (line-shifts line))
 		     nil
@@ -953,7 +1046,7 @@
 		     0)))
 
 (defmethod clim3-ext:impose-child-layouts ((zone clim3:paragraph))
-  (when (some #'clim3:zone-p (items zone))
+  (when (some #'clim3:zone-p (text-items zone))
     (loop for line across (current-lines zone)
 	  do (map-placed-parts
 	      (lambda (item from to hpos)
@@ -968,7 +1061,16 @@
 	      zone line))))
 
 (defmethod clim3-ext:appearance ((zone clim3:paragraph))
-  (call-next-method))
+  (let ((appearance (call-next-method)))
+    (if (null (spans zone))
+	appearance
+	(cons (loop for (line start) in (spans zone)
+		    for ink = (inline-background line)
+		    for changes = (changing-inks line)
+		    when (or ink changes)
+		      collect (list start (when ink (clim3-color:ink-appearance ink))
+				    changes))
+	      appearance))))
 
 ;;; Return a list with an element for each part of LINE that is not a zone: the
 ;;; characters, the run that they belong to, and their horizontal position in
@@ -990,14 +1092,17 @@
   (let ((words (paragraph-words paragraph)))
     (when (null (words-ink-top words))
       (let ((top 0) (bottom 0))
-	(loop for item across (items paragraph)
-	      do (when (typep item 'run)
-		   (multiple-value-bind (item-top item-bottom)
-		       (clim3-fonts:text-ink-rows
-			(clim3-fonts:font-metrics clim3:*port* (style item))
-			(chars item))
-		     (setf top (min top item-top)
-			   bottom (max bottom item-bottom)))))
+	(flet ((include (item string)
+		 (multiple-value-bind (item-top item-bottom)
+		     (clim3-fonts:text-ink-rows
+		      (clim3-fonts:font-metrics clim3:*port* (style item)) string)
+		   (setf top (min top item-top) bottom (max bottom item-bottom)))))
+	  (if (words-bidi words)
+	      (loop for line across (words-lines words)
+		    do (loop for (string item) in (painted-parts paragraph line)
+			     do (include item string)))
+	      (loop for item across (text-items paragraph)
+		    when (typep item 'run) do (include item (chars item)))))
 	(setf (words-ink-top words) top
 	      (words-ink-bottom words) bottom)))
     (values (words-ink-top words) (words-ink-bottom words))))
@@ -1026,6 +1131,12 @@
 
 (defmethod clim3-ext:paint ((zone clim3:paragraph))
   (let ((lines (current-lines zone)))
+    (loop for (child) in (spans zone)
+	  for ink = (inline-background child)
+	  when ink
+	    do (loop for (x y width height) in (bands child)
+		     do (clim3:with-area (x y width height)
+			  (clim3:paint-rectangle ink))))
     (multiple-value-bind (first end) (lines-to-paint zone lines)
       (loop for i from first below end
 	    for line = (aref lines i)
@@ -1045,13 +1156,14 @@
 ;;; character with the index INDEX, the vertical position of the top of its
 ;;; line, and the height of that line.  A place between two lines is at the
 ;;; beginning of the second one, unless there are spaces after it that are
-;;; not shown.
-(defun clim3-ext:paragraph-index-position (paragraph index)
+;;; not shown.  TRAILING-P chooses the edge of the preceding character
+;;; rather than the following one where they differ.
+(defun clim3-ext:paragraph-index-position (paragraph index &key trailing-p)
   (check-type index (integer 0))
-  (unless (<= index (reduce #'+ (items paragraph) :key #'item-length))
+  (unless (<= index (reduce #'+ (text-items paragraph) :key #'item-length))
     (error "There is no index ~d in ~s." index paragraph))
   (clim3-ext:with-scale-of (paragraph)
-    (index-position paragraph index)))
+    (index-position paragraph index trailing-p)))
 
 ;;; The place at the top of a view is the start of a line.
 (defmethod clim3-layout::part-at ((zone clim3:paragraph) vpos)
@@ -1059,10 +1171,12 @@
     (line-start (last-line (current-lines zone) #'line-vpos vpos))))
 
 (defmethod clim3-layout::part-extent ((zone clim3:paragraph) (index integer))
-  (multiple-value-bind (hpos vpos height)
-      (clim3-ext:paragraph-index-position zone index)
-    (declare (ignore hpos))
-    (values vpos height)))
+  (clim3-ext:with-scale-of (zone)
+    (let ((lines (current-lines zone)))
+      ;; The paragraph can have become shorter since the last layout.
+      (when (<= index (line-end (aref lines (1- (length lines)))))
+	(let ((line (last-line lines #'line-start index)))
+	  (values (line-vpos line) (+ (line-ascent line) (line-depth line))))))))
 
 ;;; Return a vector of the distances in pixels from where LINE starts to the
 ;;; place before each of its characters, and to the end of the last one.  The
@@ -1086,32 +1200,45 @@
 		   (line-shift line (min (+ start i) (max start (1- end))))))
     places))
 
-(defun index-position (paragraph index)
-  (let* ((line (last-line (current-lines paragraph) #'line-start index))
+(defun line-at-index (paragraph index trailing-p)
+  (let* ((lines (current-lines paragraph))
+	 (line (last-line lines #'line-start index)))
+    (if (and trailing-p (plusp index) (= (line-start line) index))
+	(let ((previous (last-line lines #'line-start (1- index))))
+	  (if (= (line-end previous) index) previous line))
+	line)))
+
+(defun index-position (paragraph index &optional trailing-p)
+  (let* ((line (line-at-index paragraph index trailing-p))
 	 (offset (- (min index (line-end line)) (line-start line)))
-	 (hpos (aref (places-in-line paragraph line) offset)))
+	 (hpos (if (line-visual line)
+		   (visual-gap line index trailing-p)
+		   (aref (places-in-line paragraph line) offset))))
     (values (values (floor (+ (line-hpos line) hpos) clim3-ext:*scale*))
 	    (line-vpos line)
 	    (+ (line-ascent line) (line-depth line)))))
 
 ;;; Return the index of the place between two characters that is nearest to
-;;; the unit at a position in PARAGRAPH.
+;;; the unit at a position in PARAGRAPH.  For bidirectional lines the
+;;; second value says whether this is the trailing edge.
 (defun clim3-ext:paragraph-index-at (paragraph hpos vpos)
   (clim3-ext:with-scale-of (paragraph)
     (let* ((line (last-line (current-lines paragraph) #'line-vpos vpos))
 	   (start (line-start line))
-	   (places (places-in-line paragraph line))
-	   (rights (nth-value 1 (character-edges
-				 paragraph start (line-end line) nil)))
-	   (characters (characters-between paragraph start (line-end line)))
-	   (count (length characters))
 	   (hpos (- (* hpos clim3-ext:*scale*) (line-hpos line))))
-      (+ start
-	 (or (loop for offset from 0 below count
-		   for right = (- (aref rights offset)
-				  (line-shift line (min (+ start offset 1)
-							(1- (line-end line)))))
-		   when (and (< (* 2 hpos) (+ (aref places offset) right))
-			     (not (combining-at-p characters offset)))
-		     return offset)
-	     count)))))
+      (when (line-visual line)
+	(multiple-value-bind (index trailing-p) (visual-hit line hpos)
+	  (return-from clim3-ext:paragraph-index-at (values index trailing-p))))
+      (let* ((places (places-in-line paragraph line))
+	     (rights (nth-value 1 (character-edges paragraph start (line-end line) nil)))
+	     (characters (characters-between paragraph start (line-end line)))
+	     (count (length characters)))
+	(+ start
+	   (or (loop for offset from 0 below count
+		     for right = (- (aref rights offset)
+				    (line-shift line (min (+ start offset 1)
+							  (1- (line-end line)))))
+		     when (and (< (* 2 hpos) (+ (aref places offset) right))
+			       (not (combining-at-p characters offset)))
+		       return offset)
+	       count))))))
