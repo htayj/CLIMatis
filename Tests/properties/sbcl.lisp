@@ -33,3 +33,23 @@ in the kernel, which can be many times longer when the machine is short of memor
 
 (defun heap-usage ()
   (sb-kernel:dynamic-usage))
+
+(defun end-this-thread ()
+  "End the current thread as another thread would: its cleanup forms run."
+  (sb-thread:abort-thread))
+
+(defun kill-thread (thread)
+  (sb-thread:terminate-thread thread))
+
+(defun join-thread-quietly (thread &optional timeout)
+  "Wait until THREAD has ended, for at most TIMEOUT seconds, and return its
+value, or NIL if it was ended or is still running."
+  (sb-thread:join-thread thread :default nil :timeout timeout))
+
+(defun wrap-function (name tag function)
+  "From now on a call of the function NAME calls FUNCTION with the original
+function and the arguments."
+  (sb-int:encapsulate name tag function))
+
+(defun unwrap-function (name tag)
+  (sb-int:unencapsulate name tag))

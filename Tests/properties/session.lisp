@@ -27,7 +27,7 @@
                 (lambda ()
                   (unless (zerop inside) (incf violations))
                   (incf inside)
-                  (sb-thread:thread-yield)
+                  (bt:thread-yield)
                   (incf turns)
                   (decf inside))))))
       (mapc #'bt:join-thread
@@ -50,16 +50,16 @@
               (let ((clim3-framebuffer::*transition-hook*
                       (lambda (name)
                         (when (eq name place)
-                          (sb-thread:abort-thread)))))
+                          (end-this-thread)))))
                 (clim3-framebuffer::call-with-baton
                  baton
                  (lambda ()
                    (unwind-protect
                         (clim3-framebuffer::call-without-baton
-                         baton (lambda () (sb-thread:thread-yield)))
+                         baton (lambda () (bt:thread-yield)))
                      (setf seen (clim3-framebuffer::holds-baton-p baton)))))))
             :name "baton")))
-    (sb-thread:join-thread thread :default nil)
+    (join-thread-quietly thread)
     (holds (eq seen t) "A form that cleans up ran without the baton.")
     (holds (session-baton-free-p baton))))
 
@@ -71,9 +71,9 @@
                   (lambda ()
                     (clim3-framebuffer::take-baton baton)
                     (when killed-p
-                      (sb-thread:abort-thread)))
+                      (end-this-thread)))
                   :name "baton")))
-    (sb-thread:join-thread thread :default nil)
+    (join-thread-quietly thread)
     (holds (eq (clim3-framebuffer::baton-owner baton) thread))
     (holds (session-baton-free-p baton))))
 
@@ -161,10 +161,10 @@
                     (let ((clim3-framebuffer::*transition-hook*
                             (lambda (name)
                               (when (eq name place)
-                                (sb-thread:abort-thread)))))
+                                (end-this-thread)))))
                       (clim3-port:call-as-runner port (constantly nil))))
                   :name "runner"))
-           (sb-thread:join-thread thread :default nil)
+           (join-thread-quietly thread)
            (holds (null (clim3-framebuffer::runners port))
                   "A thread that has ended is still in the list of runners."))
       (clim3-framebuffer::give-baton baton)
@@ -208,22 +208,22 @@ once and waits for GATE."
           (bt:make-thread
            (lambda ()
              (let ((clim3-port:*several-runners-p* t)
-                   (clim3-framebuffer::*transition-hook* hook)
-                   (sb-ext:*invoke-debugger-hook* debugger))
-               (clim3-port:call-as-runner
-                port
-                (lambda ()
-                  (clim3:connect (session-runner-zone runner) port)
-                  (bt:signal-semaphore (session-runner-ready runner))
-                  ;; As an application does, the thread takes its window
-                  ;; with it however it ends.
-                  (when loop-p
-                    (unwind-protect
-                         (catch 'session-end
-                           (clim3:event-loop port))
-                      (clim3:disconnect (session-runner-zone runner) port)))))
-               (unless (null gate)
-                 (bt:wait-on-semaphore gate :timeout 20))))
+                   (clim3-framebuffer::*transition-hook* hook))
+               (clim3-runtime:with-debugger-entry-hook (debugger)
+                 (clim3-port:call-as-runner
+                  port
+                  (lambda ()
+                    (clim3:connect (session-runner-zone runner) port)
+                    (bt:signal-semaphore (session-runner-ready runner))
+                    ;; As an application does, the thread takes its window
+                    ;; with it however it ends.
+                    (when loop-p
+                      (unwind-protect
+                           (catch 'session-end
+                             (clim3:event-loop port))
+                        (clim3:disconnect (session-runner-zone runner) port)))))
+                 (unless (null gate)
+                   (bt:wait-on-semaphore gate :timeout 20)))))
            :name "session"))
     (bt:wait-on-semaphore (session-runner-ready runner) :timeout 20)
     runner))
@@ -239,8 +239,7 @@ once and waits for GATE."
        (list :call nil (lambda () (throw 'session-end nil)))
        :token (session-runner-thread runner))
       (post-to-runner port runner (lambda () (throw 'session-end nil))))
-  (sb-thread:join-thread (session-runner-thread runner)
-                         :default nil :timeout 20))
+  (join-thread-quietly (session-runner-thread runner) 20))
 
 (defun session-wait-until (function &optional (seconds 10))
   (loop repeat (* seconds 100)
@@ -362,12 +361,12 @@ once and waits for GATE."
                      (lambda ()
                        (clim3:connect zone port)
                        (bt:signal-semaphore connected)
-                       (sb-thread:abort-thread)))))
+                       (end-this-thread)))))
                 :name "dead")))
     (unwind-protect
          (progn
            (holds (bt:wait-on-semaphore connected :timeout 20))
-           (sb-thread:join-thread dead :default nil)
+           (join-thread-quietly dead)
            (let ((entry (clim3-framebuffer::find-zone-entry port zone)))
              (unless (null entry)
                (dotimes (i events)
@@ -412,7 +411,7 @@ once and waits for GATE."
            (holds (zerop called)
                   "A thread handled an event for a window of another."))
       (bt:signal-semaphore gate)
-      (sb-thread:join-thread (session-runner-thread gone) :default nil)
+      (join-thread-quietly (session-runner-thread gone))
       (end-session-runner port runner)
       (clim3:destroy-port port))))
 
@@ -454,7 +453,7 @@ once and waits for GATE."
                     seen)
               (cond (again
                      (setf again nil)
-                     (let ((sb-ext:*invoke-debugger-hook* hook))
+                     (clim3-runtime:with-debugger-entry-hook (hook)
                        (invoke-debugger condition)))
                     (t
                      (bt:signal-semaphore in-debugger)
@@ -467,7 +466,7 @@ once and waits for GATE."
            (post-to-runner
             port failing
             (lambda ()
-              (setf hook sb-ext:*invoke-debugger-hook*)
+              (setf hook (clim3-runtime:debugger-entry-hook))
               (let ((*error-output* output))
                 (with-simple-restart (abort "Leave the debugger.")
                   (if critical-p
@@ -539,7 +538,7 @@ once and waits for GATE."
            (holds (session-wait-until (lambda () done-p) 5)))
       (bt:signal-semaphore gate)
       (unless (null other)
-        (sb-thread:join-thread other :default nil :timeout 20))
+        (join-thread-quietly other 20))
       (end-session-runner port runner)
       (clim3:destroy-port port))))
 
@@ -591,8 +590,7 @@ once and waits for GATE."
   "The thread of VICTIM has ended.  Return true if the thread of QUICK still
 handles its events and the window of VICTIM gets disconnected."
   (let ((handled-p nil))
-    (sb-thread:join-thread (session-runner-thread victim)
-                           :default nil :timeout 20)
+    (join-thread-quietly (session-runner-thread victim) 20)
     (post-to-runner port quick (lambda () (setf handled-p t)))
     (and (session-wait-until (lambda () handled-p) 5)
          (session-wait-until (lambda () (null (session-entry port victim)))
@@ -614,7 +612,7 @@ handles its events and the window of VICTIM gets disconnected."
                           (when (and armed-p (eq name place))
                             (incf seen)
                             (when (= seen occurrence)
-                              (sb-thread:abort-thread)))))))
+                              (end-this-thread)))))))
     (unwind-protect
          (progn
            (setf armed-p t)
@@ -645,10 +643,10 @@ handles its events and the window of VICTIM gets disconnected."
              (progn
                (dotimes (i 20)
                  (post-to-runner port victim
-                                 (lambda () (sb-thread:thread-yield)))
+                                 (lambda () (bt:thread-yield)))
                  (post-to-runner port quick (lambda () (incf handled))))
                (sleep (/ (next 5000) 1000000))
-               (sb-thread:terminate-thread (session-runner-thread victim))
+               (kill-thread (session-runner-thread victim))
                (holds (session-works-after-a-kill-p port quick victim)
                       "The session does not work after a thread was ended.")
                (holds (session-wait-until (lambda () (= handled 20)) 5)
@@ -692,14 +690,14 @@ handles its events and the window of VICTIM gets disconnected."
            (bt:signal-semaphore gate)
            (sleep 1/10)
            (if kill-p
-               (sb-thread:terminate-thread thread)
-               (sb-thread:interrupt-thread
+               (kill-thread thread)
+               (bt:interrupt-thread
                 thread (lambda () (throw 'session-out nil))))
            (sleep 3/10)
            (holds (eq seen :not-run)
                   "A thread went on without the baton while another had it."))
       (clim3-framebuffer::give-baton baton)
-      (sb-thread:join-thread thread :default nil :timeout 20))
+      (join-thread-quietly thread 20))
     (holds (equal seen '(t nil)))
     (holds (session-baton-free-p baton))))
 
@@ -716,10 +714,10 @@ the thread is ended then."
                                 (error (condition) condition))
                               (funcall function))))
                   :name "session")))
-    (sb-thread:join-thread thread :default nil :timeout seconds)
+    (join-thread-quietly thread seconds)
     (when (bt:thread-alive-p thread)
-      (sb-thread:terminate-thread thread)
-      (sb-thread:join-thread thread :default nil :timeout 20))
+      (kill-thread thread)
+      (join-thread-quietly thread 20))
     result))
 
 ;;; A thread that has the baton because of WITH-BATON must not wait for
@@ -799,24 +797,24 @@ the thread is ended then."
          (result
            (run-in-thread
             (lambda ()
-              (let ((sb-ext:*invoke-debugger-hook*
-                      (lambda (condition hook)
-                        (declare (ignore condition hook))
-                        (setf held (clim3-framebuffer::holds-baton-p baton))
-                        (invoke-restart 'abort)))
-                    (*error-output* (make-broadcast-stream)))
-                (clim3:connect (clim3:wrap) port)
-                (clim3-ext:post-event
-                 port
-                 (list :call nil
-                       (lambda ()
-                         (with-simple-restart (abort "Leave the debugger.")
-                           (if critical-p
-                               (clim3:with-critical-section
-                                 (error "An error."))
-                               (error "An error."))))))
-                (clim3:process-events port :timeout 1)
-                :done))
+              (clim3-runtime:with-debugger-entry-hook
+                  ((lambda (condition hook)
+                     (declare (ignore condition hook))
+                     (setf held (clim3-framebuffer::holds-baton-p baton))
+                     (invoke-restart 'abort)))
+                (let ((*error-output* (make-broadcast-stream)))
+                  (clim3:connect (clim3:wrap) port)
+                  (clim3-ext:post-event
+                   port
+                   (list :call nil
+                         (lambda ()
+                           (with-simple-restart (abort "Leave the debugger.")
+                             (if critical-p
+                                 (clim3:with-critical-section
+                                   (error "An error."))
+                                 (error "An error."))))))
+                  (clim3:process-events port :timeout 1)
+                  :done)))
             :catch-errors-p nil)))
     (unwind-protect
          (progn
@@ -911,10 +909,10 @@ the thread is ended then."
                        (lambda ()
                          (clim3:connect zone port)
                          (bt:signal-semaphore connected)
-                         (sb-thread:abort-thread)))))
+                         (end-this-thread)))))
                   :name "dead"))
            (holds (bt:wait-on-semaphore connected :timeout 20))
-           (sb-thread:join-thread dead :default nil)
+           (join-thread-quietly dead)
            (dotimes (i events)
              (post-to-runner port leaving (constantly nil)))
            (end-session-runner port leaving)
@@ -990,8 +988,8 @@ the thread is ended then."
                   :name "baton"))
            (sleep 1/20)
            (when (eq how :ended)
-             (sb-thread:terminate-thread first)
-             (sb-thread:join-thread first :default nil))
+             (kill-thread first)
+             (join-thread-quietly first))
            (let ((given (get-internal-real-time)))
              (clim3-framebuffer::give-baton baton)
              (holds (session-wait-until (lambda () (not (null got))) 5)
@@ -1000,9 +998,9 @@ the thread is ended then."
              (holds (< (- got given)
                        (* 3/4 internal-time-units-per-second)))))
       (bt:signal-semaphore resume)
-      (sb-thread:join-thread first :default nil :timeout 20)
+      (join-thread-quietly first 20)
       (unless (null second)
-        (sb-thread:join-thread second :default nil :timeout 20)))
+        (join-thread-quietly second 20)))
     (holds (session-baton-free-p baton))))
 
 ;;; A thread always has an event of its own waiting.  The other thread gets
@@ -1156,9 +1154,9 @@ of the library taken while another is held."
 gets the original function and the arguments."
   (unwind-protect
        (progn
-         (sb-int:encapsulate name 'session-recording function)
+         (wrap-function name 'session-recording function)
          (funcall body))
-    (sb-int:unencapsulate name 'session-recording)))
+    (unwrap-function name 'session-recording)))
 
 ;;; A window is updated, and its timers are handled, by the thread that it
 ;;; belongs to, also when another thread has connected it or set the timer.
@@ -1401,8 +1399,7 @@ gets the original function and the arguments."
                 (lambda ()
                   (clim3:disconnect zone port)
                   (throw 'script-end nil)))
-    (sb-thread:join-thread (script-runner-thread runner)
-                           :default nil :timeout 20)
+    (join-thread-quietly (script-runner-thread runner) 20)
     (holds (not (bt:thread-alive-p (script-runner-thread runner))))
     (dolist (window (script-state-windows model))
       (when (eq (script-window-zone window) zone)
@@ -1410,8 +1407,8 @@ gets the original function and the arguments."
     (script-orphan model runner)))
 
 (defun script-kill (model runner)
-  (sb-thread:terminate-thread (script-runner-thread runner))
-  (sb-thread:join-thread (script-runner-thread runner) :default nil :timeout 20)
+  (kill-thread (script-runner-thread runner))
+  (join-thread-quietly (script-runner-thread runner) 20)
   (script-orphan model runner))
 
 (defun script-post (model window)
@@ -1509,10 +1506,10 @@ gets the original function and the arguments."
         (script-tell model runner (lambda () (throw 'script-end nil))))
       (dolist (runner (script-state-live model))
         (let ((thread (script-runner-thread runner)))
-          (sb-thread:join-thread thread :default nil :timeout 5)
+          (join-thread-quietly thread 5)
           (when (bt:thread-alive-p thread)
-            (sb-thread:terminate-thread thread)
-            (sb-thread:join-thread thread :default nil :timeout 5))))
+            (kill-thread thread)
+            (join-thread-quietly thread 5))))
       (clim3:destroy-port port))))
 
 ;;; A thread leaves at one of the places between two transitions, in one of
@@ -1527,7 +1524,7 @@ gets the original function and the arguments."
 
 (defun leave-at-place (way)
   (ecase way
-    (:kill (sb-thread:abort-thread))
+    (:kill (end-this-thread))
     (:throw (throw 'left nil))
     (:continue
      (with-simple-restart (continue "Go on.")
@@ -1681,10 +1678,10 @@ gets the original function and the arguments."
           (unless (or (null entry) (not loop-p))
             (clim3-ext:post-event
              port (list :call entry (lambda () (throw 'session-end nil))))))
-        (sb-thread:join-thread victim :default nil :timeout 5)
+        (join-thread-quietly victim 5)
         (when (bt:thread-alive-p victim)
-          (sb-thread:terminate-thread victim)
-          (sb-thread:join-thread victim :default nil :timeout 5))
+          (kill-thread victim)
+          (join-thread-quietly victim 5))
         (end-session-runner port sleeper)
         (holds (session-baton-free-p (clim3-framebuffer::baton port)))
         (clim3:destroy-port port)))))
@@ -1706,7 +1703,7 @@ gets the original function and the arguments."
                     (clim3:process-events port :timeout 1/50))
                 (clim3-port:call-holding-baton port (constantly nil))))
             :name "places")))
-    (sb-thread:join-thread thread :default nil :timeout 20)
+    (join-thread-quietly thread 20)
     (clim3:destroy-port port)
     (holds (subsetp names clim3-framebuffer::*transition-places*)
            "A place where a thread can leave is not in the list: ~s"
@@ -1742,7 +1739,7 @@ gets the original function and the arguments."
                     "Two threads that give the baton to each other do not ~
                      get on.")
              (dolist (thread threads)
-               (sb-thread:join-thread thread :default nil :timeout 20))))
+               (join-thread-quietly thread 20))))
       (setf clim3-framebuffer::*baton-offer-seconds* offer)
       (setf clim3-framebuffer::*baton-look-seconds* look))
     (holds (session-baton-free-p baton))))
@@ -1781,7 +1778,7 @@ gets the original function and the arguments."
       (setf clim3-framebuffer::*baton-offer-seconds* offer)
       (setf clim3-framebuffer::*baton-look-seconds* look)
       (unless (null waiter)
-        (sb-thread:join-thread waiter :default nil :timeout 20)))
+        (join-thread-quietly waiter 20)))
     (holds (session-baton-free-p baton))))
 
 ;;; A thread connects a window and leaves in the middle: after the entry is
@@ -1805,7 +1802,7 @@ gets the original function and the arguments."
     (flet ((hook (name)
              (when (eq name place)
                (if (eq way :kill)
-                   (sb-thread:abort-thread)
+                   (end-this-thread)
                    (throw 'left nil))))
            (connect ()
              (if runner-p
@@ -1849,7 +1846,7 @@ gets the original function and the arguments."
               (holds (null (clim3-ext:parent zone)))
               (holds (null (assoc victim (clim3-framebuffer::runners port))))))
         (bt:signal-semaphore gate)
-        (sb-thread:join-thread victim :default nil :timeout 20)
+        (join-thread-quietly victim 20)
         (end-session-runner port sleeper)
         (holds (session-baton-free-p (clim3-framebuffer::baton port)))
         (clim3:destroy-port port)))))
@@ -1918,7 +1915,7 @@ gets the original function and the arguments."
              (holds (null (assoc victim (clim3-framebuffer::runners port)))))
         (bt:signal-semaphore go-on)
         (bt:signal-semaphore gate)
-        (sb-thread:join-thread victim :default nil :timeout 20)
+        (join-thread-quietly victim 20)
         (end-session-runner port sleeper)
         (holds (session-baton-free-p (clim3-framebuffer::baton port)))
         (clim3:destroy-port port)))))
@@ -1954,8 +1951,7 @@ gets the original function and the arguments."
                   (holds (eq result :disconnected))
                   (holds (eq (window-owner port zone) :none)))))
       (bt:signal-semaphore gate)
-      (sb-thread:join-thread (session-runner-thread owner)
-                             :default nil :timeout 20)
+      (join-thread-quietly (session-runner-thread owner) 20)
       (unless (null other)
         (end-session-runner port other))
       (clim3:destroy-port port))))
@@ -1992,7 +1988,7 @@ gets the original function and the arguments."
                             (clim3-framebuffer::*transition-hook* #'hook))
                         (clim3:connect zone port)))
                     :name "connects"))
-             (sb-thread:join-thread thread :default nil :timeout 20)
+             (join-thread-quietly thread 20)
              (holds (eq (window-owner port zone)
                         (session-runner-thread sleeper)))
              (holds (null early)

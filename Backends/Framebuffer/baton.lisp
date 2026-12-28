@@ -32,7 +32,7 @@
   (row '())
   ;; The time at which the first of the row has missed its turn.
   (head-end 0)
-  (turn (sb-thread:make-waitqueue :name "CLIM3 baton") :read-only t))
+  (turn (clim3-runtime:make-waiting-place "CLIM3 baton") :read-only t))
 
 (defun make-baton (&optional (mailbox (clim3-port:make-mailbox)))
   (%make-baton mailbox))
@@ -110,7 +110,7 @@
 	   (eq (first (baton-row baton)) ticket))))
 
 (defun wake-row (baton)
-  (sb-thread:condition-broadcast (baton-turn baton)))
+  (clim3-runtime:wake-all (baton-turn baton)))
 
 ;;; With the lock.  Take TICKET out of the row.
 (defun withdraw-ticket (baton ticket now)
@@ -166,14 +166,13 @@
 ;;; Whether the sleep can be interrupted is up to the caller: it can if
 ;;; interrupts are enabled or allowed there.
 (defun take-baton (baton &key timeout)
-  (let* ((interruptible-p (or sb-sys:*interrupts-enabled*
-			      sb-sys:*allow-with-interrupts*))
+  (let* ((interruptible-p (clim3-runtime:leaving-allowed-p))
 	 (start (get-internal-real-time))
 	 (ticket (cons (bt:current-thread) start))
 	 (mutex (clim3-port:mailbox-mutex (baton-mailbox baton)))
 	 (reported-p nil)
 	 (result nil))
-    (sb-sys:without-interrupts
+    (clim3-runtime:without-leaving
       (unwind-protect
 	   (loop
 	     (let ((look (with-baton-state (baton)
@@ -189,17 +188,15 @@
 		 (setf reported-p t)
 		 (handler-case (report-baton baton waited)
 		   (error () nil)))
-	       (sb-sys:with-local-interrupts
+	       (clim3-runtime:with-leaving-allowed
 		 (transition :waiting))
-	       (sb-thread:with-mutex (mutex)
+	       (bt:with-lock-held (mutex)
 		 ;; Somebody may have given the baton since the look.
 		 (unless (turn-p baton ticket)
 		   (if interruptible-p
-		       (sb-sys:allow-with-interrupts
-			 (sb-thread:condition-wait (baton-turn baton) mutex
-						   :timeout look))
-		       (sb-thread:condition-wait (baton-turn baton) mutex
-						 :timeout look))))))
+		       (clim3-runtime:with-leaving-as-outside
+			 (clim3-runtime:wait-with-lock (baton-turn baton) mutex look))
+		       (clim3-runtime:wait-with-lock (baton-turn baton) mutex look))))))
 	(unless result
 	  (with-baton-state (baton)
 	    (withdraw-ticket baton ticket (get-internal-real-time))))))))
@@ -222,7 +219,7 @@
 ;;; be interrupted or left either: a thread that is ended while another
 ;;; has the baton ends when it has had its turn.
 (defun retake-baton (baton)
-  (sb-sys:with-deadline (:seconds nil :override t)
+  (clim3-runtime:without-deadline
     (take-baton baton)))
 
 (defun call-without-baton (baton function)
@@ -233,11 +230,11 @@
 	(t
 	 (transition :before-giving)
 	 (multiple-value-prog1
-	     (sb-sys:without-interrupts
+	     (clim3-runtime:without-leaving
 	       (unwind-protect
 		    (progn
 		      (give-baton baton)
-		      (sb-sys:with-local-interrupts
+		      (clim3-runtime:with-leaving-allowed
 			(transition :given)
 			(multiple-value-prog1 (funcall function)
 			  (transition :waited))))
@@ -251,12 +248,12 @@
   (cond ((holds-baton-p baton)
 	 (funcall function))
 	(t
-	 (sb-sys:without-interrupts
+	 (clim3-runtime:without-leaving
 	   (unwind-protect
 		(progn
-		  (sb-sys:allow-with-interrupts
+		  (clim3-runtime:with-leaving-as-outside
 		    (take-baton baton))
-		  (sb-sys:with-local-interrupts
+		  (clim3-runtime:with-leaving-allowed
 		    (transition :started)
 		    (funcall function)))
 	     (give-baton baton))))))
@@ -339,14 +336,14 @@
   (if (member baton *hooked-batons* :test #'eq)
       (funcall function)
       (let* ((*hooked-batons* (cons baton *hooked-batons*))
-	     (outer sb-ext:*invoke-debugger-hook*)
-	     (sb-ext:*invoke-debugger-hook*
-	       (lambda (condition hook)
-		 (declare (ignore hook))
-		 (enter-debugger
-		  baton
-		  (lambda ()
-		    (unless (null outer)
-		      (funcall outer condition outer))
-		    (invoke-debugger condition))))))
-	(funcall function))))
+	     (outer (clim3-runtime:debugger-entry-hook)))
+	(clim3-runtime:with-debugger-entry-hook
+	    ((lambda (condition hook)
+	       (declare (ignore hook))
+	       (enter-debugger
+		baton
+		(lambda ()
+		  (unless (null outer)
+		    (funcall outer condition outer))
+		  (invoke-debugger condition)))))
+	  (funcall function)))))

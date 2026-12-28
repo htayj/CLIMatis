@@ -71,7 +71,7 @@
   (mailbox-lock mailbox))
 
 (defmacro with-mailbox-locked ((mailbox) &body body)
-  `(sb-sys:without-interrupts
+  `(clim3-runtime:without-leaving
      (clim3-ext:in-library-lock (:mailbox)
        (bt:with-lock-held ((mailbox-lock ,mailbox))
 	 ,@body))))
@@ -106,7 +106,7 @@
 ;;; again whether there is something for them.  Each has its own idea of
 ;;; what it takes, so all of them are woken.  The caller holds the lock.
 (defun wake-waiters (mailbox)
-  (sb-thread:condition-broadcast (mailbox-condition mailbox)))
+  (clim3-runtime:wake-all (mailbox-condition mailbox)))
 
 (defun mailbox-wake (mailbox)
   (with-mailbox-locked (mailbox)
@@ -184,7 +184,7 @@
 ;;; one.  See FIND-OWN-EVENT for CLAIM, which must not wait for anything.
 (defun mailbox-wait (mailbox timeout &key claim)
   (flet ((ready-now-p ()
-	   (sb-sys:without-interrupts
+	   (clim3-runtime:without-leaving
 	     (ready-p mailbox claim))))
     (clim3-ext:in-library-lock (:mailbox)
      (bt:with-lock-held ((mailbox-lock mailbox))

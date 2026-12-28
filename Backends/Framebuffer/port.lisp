@@ -1090,12 +1090,12 @@
 ;;; note that it is gone.  The thread can not be interrupted between the
 ;;; effect and the note, so the window is neither made twice nor left over.
 (defun realize-noted (port entry width height)
-  (sb-sys:without-interrupts
+  (clim3-runtime:without-leaving
     (realize-zone-entry port entry width height)
     (setf (realized-p entry) t)))
 
 (defun destroy-noted (port entry)
-  (sb-sys:without-interrupts
+  (clim3-runtime:without-leaving
     (when (realized-p entry)
       (setf (realized-p entry) nil)
       (destroy-zone-entry port entry))))
@@ -1139,7 +1139,7 @@
 ;;; runs code of clients and can be left.
 (defun close-zone-entry (port entry continuation)
   (let ((begun-p nil))
-    (sb-sys:without-interrupts
+    (clim3-runtime:without-leaving
       (unwind-protect
 	   (progn
 	     (begin-close port entry)
@@ -1147,7 +1147,7 @@
 	     (unwind-protect
 		  (destroy-noted port entry)
 	       (setf (clim3-ext:parent (zone entry)) nil))
-	     (sb-sys:with-local-interrupts
+	     (clim3-runtime:with-leaving-allowed
 	       (transition :detached)
 	       (let ((*detached-entry* entry))
 		 (funcall continuation))))
@@ -1178,19 +1178,19 @@
 	(committed-p nil)
 	(width 0)
 	(height 0))
-    (sb-sys:without-interrupts
+    (clim3-runtime:without-leaving
       (unwind-protect
 	   (progn
 	     ;; The entry must exist when we set the parent of the zone,
 	     ;; because that is when the motion zones look for it.
 	     (add-zone-entry port entry)
 	     (setf published-p t)
-	     (sb-sys:with-local-interrupts
+	     (clim3-runtime:with-leaving-allowed
 	       (transition :published)
 	       (setf (clim3-ext:parent zone) port)
 	       (setf (values width height) (initial-window-size zone)))
 	     (realize-noted port entry width height)
-	     (sb-sys:with-local-interrupts
+	     (clim3-runtime:with-leaving-allowed
 	       (transition :realized))
 	     (commit-zone-entry port entry)
 	     (setf committed-p t))

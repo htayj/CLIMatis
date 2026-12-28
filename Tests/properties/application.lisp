@@ -217,7 +217,7 @@ appears or goes away."
   (error "This display server always fails."))
 
 (defmethod clim3:make-port ((display-server (eql :killing)))
-  (sb-thread:abort-thread))
+  (end-this-thread))
 
 (defun call-with-claim (replacement function)
   "Call FUNCTION while REPLACEMENT is called in place of CLAIM-ENTRY."
@@ -320,7 +320,7 @@ which gets the original function as its first argument."
                           thread)))
                  (case end
                    (:no-thread (error "No thread can be made."))
-                   (:killed-at-once (start-thread #'sb-thread:abort-thread))
+                   (:killed-at-once (start-thread #'end-this-thread))
                    (t (start-thread function)))))
              (lambda ()
                (unwind-protect
@@ -337,7 +337,7 @@ which gets the original function as its first argument."
                            (call-with-claim
                             (lambda (entry)
                               (declare (ignore entry))
-                              (sb-thread:abort-thread))
+                              (end-this-thread))
                             (lambda ()
                               (holds (signals-error-p #'start)
                                      "A thread that is killed counts as started."))))
@@ -347,7 +347,7 @@ which gets the original function as its first argument."
                                     "The error of the start is not signaled in the caller."))))
                  (bt:signal-semaphore gate)
                  (dolist (thread threads)
-                   (sb-thread:join-thread thread :default nil)))))
+                   (join-thread-quietly thread)))))
             (holds (not nested-p)
                    "A thread is started for an application on a port that is reserved.")
             (holds (null (clim3-application::find-entry application)))
@@ -831,10 +831,10 @@ and the command is one of that other one."
                thread))
            (end (application thread killed-p)
              (if killed-p
-                 (sb-thread:terminate-thread thread)
+                 (kill-thread thread)
                  (clim3:call-in-event-loop
                   port (lambda () (clim3:exit-application application))))
-             (sb-thread:join-thread thread :default nil :timeout 20)))
+             (join-thread-quietly thread 20)))
       (call-with-application-list
        (lambda ()
          ;; A thread that a defect leaves behind must not end the tests.
@@ -929,7 +929,7 @@ and the command is one of that other one."
               (bt:signal-semaphore go-on)
               (bt:signal-semaphore gate)
               (unless (null child)
-                (sb-thread:join-thread child :default nil :timeout 20)))
+                (join-thread-quietly child 20)))
             (holds (null (entry)))
             (holds (null (clim3:port application))))))))))
 
@@ -998,6 +998,6 @@ and the command is one of that other one."
                  application
                  (lambda () (clim3:exit-application application))))
               (dolist (thread threads)
-                (sb-thread:join-thread thread :default nil :timeout 20))
+                (join-thread-quietly thread 20))
               (setf clim3-port:*several-runners-p* several-p)
               (clim3:destroy-port port)))))))))

@@ -325,7 +325,7 @@
 	(start (make-start))
 	(thread nil)
 	(added-p nil))
-    (sb-sys:without-interrupts
+    (clim3-runtime:without-leaving
       (unwind-protect
 	   (progn
 	     (add-entry entry port)
@@ -366,12 +366,12 @@
 	       (added-p nil))
 	   ;; Taking the place and establishing that it is given back are
 	   ;; one step.
-	   (sb-sys:without-interrupts
+	   (clim3-runtime:without-leaving
 	     (unwind-protect
 		  (progn
 		    (add-entry entry port)
 		    (setf added-p t)
-		    (sb-sys:with-local-interrupts
+		    (clim3-runtime:with-leaving-allowed
 		      (run-entry entry port nil)))
 	       (when added-p
 		 (release-entry entry)))))

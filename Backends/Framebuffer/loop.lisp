@@ -514,7 +514,7 @@
 	 (borrowed-p (holds-baton-p baton))
 	 (state nil))
     (check-may-wait port baton)
-    (sb-sys:without-interrupts
+    (clim3-runtime:without-leaving
       (unwind-protect
 	   (progn
 	     (cond ((clim3-port:with-mailbox-locked (mailbox)
@@ -523,12 +523,12 @@
 			t))
 		    (setf state :nested))
 		   (t
-		    (sb-sys:with-local-interrupts
+		    (clim3-runtime:with-leaving-allowed
 		      (when strict-p
 			(check-may-run port))
 		      (transition :entered))
 		    (unless borrowed-p
-		      (sb-sys:allow-with-interrupts
+		      (clim3-runtime:with-leaving-as-outside
 			(take-baton baton))
 		      (setf state :taken))
 		    (when (clim3-port:with-mailbox-locked (mailbox)
@@ -536,9 +536,9 @@
 		      (setf state :entered))
 		    (clim3-port:mailbox-wake mailbox)
 		    (unless (eq state :entered)
-		      (sb-sys:with-local-interrupts
+		      (clim3-runtime:with-leaving-allowed
 			(check-may-run port)))))
-	     (sb-sys:with-local-interrupts
+	     (clim3-runtime:with-leaving-allowed
 	       (let ((*counted-ports* (cons port *counted-ports*)))
 		 (call-with-debugger-hook
 		  baton
@@ -554,7 +554,7 @@
 	  (:entered
 	   (unwind-protect
 		(when (holds-baton-p baton)
-		  (sb-sys:with-local-interrupts
+		  (clim3-runtime:with-leaving-allowed
 		    (transition :leaving)
 		    (disconnect-windows-of-dead-threads port)))
 	     (clim3-port:with-mailbox-locked (mailbox)
