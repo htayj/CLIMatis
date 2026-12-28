@@ -4914,6 +4914,9 @@
   frames.prompts-follow-the-requests
   ((:post 0) (:reply) (:command "What next?") (:ask)))
 
+(define-regression frames.prompts-follow-the-requests.abort-of-a-posted-question
+  frames.prompts-follow-the-requests ((:ask) (:post 0) (:abort)))
+
 (define-regression typein.nothing-is-left-behind.output-in-a-modal-zone-of-a-closed-window
   typein.nothing-is-left-behind
   ((:click t 0 0) (:modal) (:ask 0) (:list 1) (:close)))
