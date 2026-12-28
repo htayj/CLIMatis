@@ -1,7 +1,7 @@
 (in-package #:asdf-user)
 
-(defsystem :clim3-zone
-  :depends-on (:climatis-packages :clim3-sprawl "clim3-runtime")
+(defsystem "clim3-zone"
+  :depends-on ("climatis-packages" "clim3-sprawl" "clim3-runtime")
   :serial t
   :components
   ((:file "zone-packages")

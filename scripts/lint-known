@@ -1,5 +1,2 @@
-18 asdf-component-strings Backends/Framebuffer/clim3-framebuffer.asd
-22 asdf-component-strings Tests/properties/clim3-properties.asd
-3 asdf-component-strings Zone/clim3-zone.asd
 1 trailing-whitespace Port/port-packages.lisp
 2 trailing-whitespace Zone/children.lisp
