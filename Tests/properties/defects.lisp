@@ -72,6 +72,21 @@
   (lambda (keysym)
     (if (= keysym #xfe51) (code-char keysym) (call-original keysym))))
 
+(define-planted-defect backends.a-memory-fault-is-only-noted
+    (:suite :clim3.properties.backends :function clim3-sdl::note-error)
+  (lambda (driver condition)
+    (declare (ignore condition))
+    (incf (clim3-sdl::driver-error-count driver))))
+
+(define-planted-defect backends.every-update-opens-the-window-again
+    (:suite :clim3.properties.backends :function clim3-framebuffer::reopen-entry)
+  (lambda (entry)
+    (let ((opened-p nil))
+      (unwind-protect (progn (call-original entry)
+                             (setf opened-p t))
+        (unless opened-p
+          (setf (clim3-framebuffer::gone-p entry) t))))))
+
 (define-planted-defect backends.window-of-the-same-identity-will-do
     (:suite :clim3.properties.backends :function clim3-sdl::current-window-p)
   (lambda (driver native)
