@@ -223,6 +223,17 @@ are similar and so is the time that they take."
 (defun planted-seconds-since (start)
   (/ (- (get-internal-real-time) start) (float internal-time-units-per-second 1.0)))
 
+(defun failing-property-after-pin (pin properties seed)
+  "Like FAILING-PROPERTY, but try the property of PIN first, because it probably fails.
+Nobody reads the shrunk descriptors when a pinned case has already caught the defect."
+  (if (null pin)
+      (failing-property properties seed)
+      (let ((*shrink-evaluations* 0) (likely (first pin)))
+        (failing-property (if (member likely properties)
+                              (cons likely (remove likely properties))
+                              properties)
+                          seed))))
+
 (defun check-planted-defect (defect pins properties seed)
   "Return true if a pinned case catches DEFECT. The random trials of SEED run as
 well and are reported, but whether they catch it depends on the seed. A stale defect is not
@@ -238,7 +249,8 @@ tried."
          (lambda ()
            (multiple-value-bind (pin condition) (catching-pin pins)
              (setf pin-seconds (planted-seconds-since start))
-             (values pin condition (failing-property properties seed)))))
+             (values pin condition
+                     (failing-property-after-pin pin properties seed)))))
       (when pin
         (with-descriptor-syntax
           (format t "~&PLANTED-CAUGHT ~(~A~) by ~(~A~)~{ ~S~}~%  condition: ~A~%"
